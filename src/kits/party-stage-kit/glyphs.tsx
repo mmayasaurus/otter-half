@@ -38,7 +38,7 @@ function scallop(cx: number, cy: number, r: number, n: number, amp: number): str
  * `rim` tints the rim (identity colour, already validated by the caller). `shimmer` adds the sweeping glint.
  */
 export function BubbleArt(p: {
-  size: number; variant: 'empty' | 'full'; rim?: string | null; shimmer?: boolean; className?: string;
+  size: number | string; variant: 'empty' | 'full'; rim?: string | null; shimmer?: boolean; className?: string;
   children?: ReactNode;
 }): JSX.Element {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');

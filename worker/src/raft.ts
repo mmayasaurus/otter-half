@@ -355,12 +355,14 @@ export class RaftRoom extends DurableObject<AppEnv> {
    * One page of a collection's changes after `since` (0 = everything), as `member` sees them, as the JSON
    * text of a DocsPage. When the page is not the last one, `more` is true and `seq` is the next cursor.
    */
-  async read(member: string, coll: string, since: number): Promise<string> {
+  async read(member: string, coll: string, since: number, cont: boolean): Promise<string> {
     this.ensureSchema();
-    const reset = since > 0 && since < this.tombFloor;
+    // a cursor older than the oldest tombstone we kept cannot be answered with a delta: start over.
+    // (`cont` marks the follow-up pages of a read that is already in progress.)
+    const reset = !cont && since > 0 && since < this.tombFloor;
     const from = reset ? 0 : since;
     const cursor =
-      from === 0
+      from === 0 && !cont
         ? this.sql.exec<Row>('SELECT * FROM docs WHERE coll = ? AND deleted = 0 ORDER BY seq LIMIT ?', coll, PAGE_DOCS + 1)
         : this.sql.exec<Row>('SELECT * FROM docs WHERE coll = ? AND seq > ? ORDER BY seq LIMIT ?', coll, from, PAGE_DOCS + 1);
     const docs: WireDoc[] = [];

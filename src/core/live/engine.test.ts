@@ -592,6 +592,88 @@ describe('LiveEngine — solo', () => {
   });
 });
 
+describe('LiveEngine — awkward arrivals', () => {
+  it('a mount, unmount, mount in quick succession (React StrictMode) still ends in one shared lobby', () => {
+    const b = make('bo', 'amy');
+    b.start();
+    run(1000);
+    const a1 = make('amy', 'bo');
+    a1.start();
+    a1.stop();
+    const a2 = make('amy', 'bo');
+    a2.start();
+    run(100);
+    expect(view(a2)).toMatchObject({ phase: 'lobby', partnerConnected: true });
+    expect(view(b)).toMatchObject({ phase: 'lobby', partnerConnected: true });
+    expect(view(a2).hostId).toBe(view(b).hostId);
+    a2.setReady(true);
+    b.setReady(true);
+    run(3200);
+    expect(view(a2).phase).toBe('playing');
+    expect(view(b).phase).toBe('playing');
+  });
+
+  it('a partner who joins the Raft later is picked up without a restart', () => {
+    const a = make('amy', null);
+    a.start();
+    expect(view(a)).toMatchObject({ phase: 'lobby', players: ['amy'] });
+    const b = make('bo', 'amy');
+    b.start();
+    a.setPartner('bo');
+    run(1200);
+    expect(view(a)).toMatchObject({ partnerConnected: true, players: ['amy', 'bo'] });
+    expect(view(b)).toMatchObject({ phase: 'lobby', partnerConnected: true, hostId: 'amy' });
+  });
+
+  it('messages from anyone but my partner are ignored', () => {
+    const a = make('amy', 'bo');
+    a.start();
+    run(1000);
+    const stranger = hub.transport('mallory');
+    stranger.send({ t: 'hi', i: 'zz', c: [99, 'mallory', 'zz', 1], r: 0, q: 0 });
+    run(50);
+    expect(view(a)).toMatchObject({ isHost: true, partnerConnected: false });
+  });
+
+  it('garbage on the channel is ignored', () => {
+    const { a, b } = playing();
+    const raw = hub.transport('bo');
+    for (const junk of [null, 42, 'hi', [], { t: 'nope' }, { t: 's', x: 5, q: 'x' }, { t: 'i', x: 'bad', n: 1, d: [{ tap: 1 }] }, { t: 'i', d: 'x' }, { t: 'hi' }]) {
+      raw.send(junk);
+    }
+    run(100);
+    expect(view(a)).toMatchObject({ phase: 'playing', isHost: true });
+    expect(view(a).state!.taps).toEqual({ amy: 0, bo: 0 });
+    expect(view(b).phase).toBe('playing');
+  });
+
+  it('the guest keeps its prediction when a snapshot arrives that has not seen its input yet', () => {
+    const { a, b } = playing({}, { predict: true });
+    hub.setLatency(200);
+    b.send({ tap: 1 });
+    run(10);
+    a.send({ tap: 1 }); // the host's snapshot for this leaves before the guest's input arrives
+    run(250);
+    expect(view(b).state!.taps).toEqual({ amy: 1, bo: 1 });
+    run(500);
+    expect(view(b).state!.taps).toEqual({ amy: 1, bo: 1 });
+    expect(view(a).state!.taps).toEqual({ amy: 1, bo: 1 });
+  });
+
+  it('the guest can send the moment its own countdown ends, even if the host is a few ms behind', () => {
+    const { a, b } = pair();
+    a.setReady(true);
+    b.setReady(true);
+    run(20);
+    hub.setLatency(30);
+    run(view(b).startAt! - Date.now());
+    expect(view(b).phase).toBe('playing');
+    expect(b.send({ tap: 1 })).toBe(true);
+    run(300);
+    expect(view(a).state!.taps.bo).toBe(1);
+  });
+});
+
 describe('LiveEngine — housekeeping', () => {
   it('measures latency with ping / pong', () => {
     const { a, b } = pair();

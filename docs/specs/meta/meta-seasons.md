@@ -476,7 +476,8 @@ up", "Washed up: open it" (button), or "In the Cove since Saturday 9 January 202
 "Which season is it where you are?" with three choices built from the device guess: "{Winter}" (the guessed
 season, preselected), "{Summer}" (the opposite), and "We're in different seasons". The third reveals a second
 step: "The Cove can keep its own seasons: Welling, Longlight, Gathering, Stormlight." with "Follow my seasons" /
-"Follow {partner}'s seasons". Confirm writes the settings and closes the sheet on both phones.
+"Follow {partner}'s seasons". Buttons: "That's right" (confirm) and "Not now". Confirm writes the settings and
+closes the sheet on both phones. Offline it still works: the write is a plain merge that syncs later.
 
 **H1 Home card** (`almanacSlots.homeCard`)
 
@@ -484,8 +485,9 @@ Returns, in this order of precedence, at most one card:
 
 1. `PrepCard` for the nearest prompt (priority 70, dismissible; private to this phone).
 2. `SeasonPathCard` when paths are open: path title, a seven-node window of the trail centred on the next step,
-   "step 11 of 28", `TodayRibbon`, and "Open gift" when `claimable.length > 0`. Priority 60 when there is a gift
-   to open or a headline entry today, otherwise 30.
+   "step 11 of 28", `TodayRibbon`, and "Open gift" when any path or washed-up tide has something to open (the
+   button links to where it is). Priority 60 when there is a gift to open or a headline entry today, otherwise
+   30. When `allWalked` and there is nothing to open and no headline, the slot returns `null`.
 3. A calendar-only card when paths are locked but there is a headline entry today (tide, Raft Day, Your Day):
    `SeasonBadge`, `TodayRibbon`, link to A6. Priority 50.
 4. Otherwise `null`.
@@ -524,9 +526,10 @@ Returns, in this order of precedence, at most one card:
   labelled as one in the sheet.
 - **Before anyone answers.** Each phone merges its own guess into `settings.guess[myId]`. Until `confirmed`, the
   Raft's hemisphere is the guess of the member who created the Raft (the first member), so both phones agree.
-- **The one question.** `SeasonQuestionSheet` opens the first time either partner visits `/almanac` while
-  `confirmed` is false. It is never shown on the first day of onboarding screens and never blocks home. If the
-  two stored guesses differ, "We're in different seasons" is preselected. Confirming writes `hemisphere`,
+- **The one question.** `SeasonQuestionSheet` opens the first time a partner visits `/almanac` while
+  `confirmed` is false and they have not tapped "Not now" before (`MineDoc.seasonSheetSeen`). It appears only on
+  `/almanac`; it never interrupts home or onboarding. "Not now" keeps the guess and the question stays available
+  in settings. If the two stored guesses differ, "We're in different seasons" is preselected. Confirming writes `hemisphere`,
   `names` and `confirmedAt` with one merge (last write wins; two confirmations within the same second are
   harmless). The other phone then never shows the sheet; if it is open there, it closes with a toast: "Seasons
   are set: {Winter} now."
@@ -800,10 +803,11 @@ resolveActive(explicitId, progress, currentSeason):
   if open, shows "Now walking: {Greenwater} Path" when a state change by the partner arrives with `pickedAt`
   less than ten seconds old. No notice, no feed line.
 - A season change never switches the path. The new season's path is offered by the calm card in A2.
-- When the explicit path is finished, `explicit` becomes false and the default rule takes over. `useSeasonPath`
-  keeps returning the finished path as `active` only while it still has unopened gifts and no other path has
-  been stepped on since; otherwise `active` is the resolved path. While `allWalked` is true, `active` is the
-  most recently finished path and no steps are earned.
+- When the explicit path is finished, `explicit` becomes false and the default rule takes over at once.
+  `useSeasonPath().active` is always the resolved path. A finished path with gifts still wrapped shows its gift
+  count on its shelf card, and A2 shows one strip: "{Frostglass} is walked. 2 gifts are still wrapped there."
+  with a link to A3. While `allWalked` is true, `active` is the path that reached 28 last (latest step document)
+  and no steps are earned.
 - One path is active at a time. Unfinished and finished paths stay on the shelf for good and can be viewed,
   resumed and claimed from at any time.
 
@@ -818,10 +822,11 @@ resolveActive(explicitId, progress, currentSeason):
   3. `OfflineError`: `{ ok: false, reason: 'offline' }`.
   4. `ConflictError`: the partner created it first. Return `{ ok: true, by: 'partner' }`. Do not grant.
   5. Success: **settle** (below), then return `{ ok: true, by: 'me' }`.
-- **Settle** a claim: for a Shell reward call `rewards.grant({ key, moduleId: 'meta-seasons', sourceId: claimId,
-  memberId })` once for each member of the Raft; for a Pearl reward call it once with no `memberId`; for an item
-  nothing more is needed (the claim is the record, 3.7). Then merge `{ settled: true }`. Grants are idempotent by
-  `sourceId`, so settling twice pays once.
+- **Settle** a claim: call `rewards.grant({ key, moduleId: 'meta-seasons', sourceId: claimId, memberId })` with
+  the step's key. If the reward has Shells, call it once for each member of the Raft (Shells are per partner);
+  otherwise call it once with no `memberId` (Pearls and Bond belong to the Raft). An item needs nothing beyond
+  that: the claim document is the record that the Raft owns it (3.7). Then merge `{ settled: true }`. Grants are
+  idempotent by key, scope and `sourceId`, so settling twice pays once.
 - **Repair.** `AlmanacRuntime` settles any claim that is unsettled and either was made by me, or is more than 60
   seconds old. This covers a phone that closed between the claim and the grants.
 - `claimAll` claims ascending, one at a time, stopping at the first `offline`.
@@ -910,6 +915,7 @@ interface StepDoc { day: DayKey; slot: 's1' | 's2' | 'hold'; at: number }
 interface ClaimDoc {
   kind: 'path' | 'tide' | 'tide-return';
   pathId?: string; n?: number; tideId?: string; year?: number;
+  key: RewardKey;                                       // the economy key to settle with
   itemRef?: string;                                     // present when the reward is an item
   by: MemberId; at: number;
   settled: boolean;                                     // merged to true after the grants were requested
@@ -953,8 +959,9 @@ documents (under a second while both are online).
 
 ### 5.3 Sizes
 
-Per year: at most 84 step documents per finished path (28 each, four paths at launch, 112 in total, ever), 8
-washed markers, about 40 marks, 12 Raft Days with two answers each, up to 6 Your Days. The kit loads
+Step documents: 28 per path, so 112 in total for the four launch paths, ever. Claims: at most 112 for paths
+plus one per tide per year. Per year: 8 washed markers, about 40 marks, 12 Raft Days with two answers each. Up
+to 6 Your Days. The kit loads
 `settings`, `state`, `claims`, `washed`, `yourdays`, `marks`, `mine` and the step collections of all defined
 paths at start (a few hundred tiny documents after years of use); `raftday` and `prep` load on first use.
 
@@ -1045,8 +1052,7 @@ Blurb examples (the builder writes all 24 items plus 4 path blurbs and 4 finish 
 - Bobble Hats: "One each. The bobbles are, by long tradition, slightly too big."
 - Rain-Bell Chime: "Only rings when it rains, which makes rain rather more welcome."
 - Storm-Glass Stove: "A driftwood-fed stove with a round glass door. The glow keeps time with the wind."
-- Finish line, Greenwater: "Walked, start to finish. The first green of the year is pressed in the Logbook of
-  your Cove now."
+- Finish line, Greenwater: "Walked, start to finish. The first green of the year is yours to keep."
 
 ### 6.4 Raft Day questions (24 monthly + 4 yearly)
 
@@ -1118,7 +1124,7 @@ Welling, Longlight, Gathering, Stormlight (shared with the pet domain's in-world
 The kit requests keys only (overview D9). Proposed config rows for `meta-economy` (all one-off `milestone.*`,
 uncapped, outside the daily ceilings, idempotent by `sourceId` alone with no day in the grant id):
 
-| Key | Shells (each partner) | Pearls (Raft) | Bond XP | `sourceId` |
+| Key | Shells (each partner) | Pearls (Raft) | Bond XP (per grant) | `sourceId` |
 |---|---|---|---|---|
 | `milestone.path.shells-s` | 15 | | 5 | `path.<pathId>.<n>` |
 | `milestone.path.shells-m` | 25 | | 5 | same |
@@ -1282,16 +1288,24 @@ no separate Almanac notification switch.
     something not done; `lintCopy` passes on every string.
 19. Before the unlock opens, `/almanac/paths` shows the dated locked state and no steps are recorded; the year
     view, tides, Raft Day and Your Days are fully usable.
-20. **Two-phone scenario** (`e2e.play.mjs`, dev clock and unlock forced open through the dev ports): A and B
-    open `/almanac`. A confirms "Winter"; B's sheet never appears and B's badge reads Winter. Both open Season
-    paths: step 0 of 28 on Frostglass. A's day is stamped: both phones show step 1 and "Today: 1 step". B's day
-    is stamped and the Paw Hold completes: both show step 3. The dev port fast-forwards one more together day to
-    step 6; A opens the gift at step 4 while B watches: B's node changes to opened within a second and B's
-    wallet shows the Shells from steps 1 to 3 that A opened with "Open all". B switches to Greenwater: A sees
-    "Now walking: Greenwater Path"; the next stamp lands on Greenwater while Frostglass stays at 6. A adds "Our
-    anniversary" eight days ahead... then the dev clock moves one day: A and B each see a private `PrepCard`; A
-    types a note; B's phone shows no trace of it. On the Raft Day route A seals an answer: B sees a sealed
-    envelope, answers, both phones reveal both answers and the purse shows 3 more Pearls exactly once.
+20. **Two-phone scenario** (`e2e.play.mjs`, using the dev handle in 11.2 to set the day, stamp days and open the
+    unlock). Day is set to 2027-01-04 (north winter) on both phones.
+    1. A and B open `/almanac`. A confirms "Winter". B's sheet does not appear and B's badge reads Winter.
+    2. Both open Season paths: "step 0 of 28" on the Frostglass Path.
+    3. A's day is stamped: both phones show step 1 and one filled pip. B's day is stamped and the Paw Hold
+       completes: both show step 3 and three filled pips. Running the stamps again changes nothing.
+    4. The day moves to 2027-01-05 and both are stamped with a hold: both show step 6 with six wrapped nodes.
+    5. A taps "Open all (6)". Within a second B's nodes 1 to 6 show as opened, B's Shell balance has risen by
+       exactly 75 (steps 1, 2, 3, 5 and 6 at 15 each), and B sees the strip "{A} opened 6 gifts". The Frost
+       Fern Pane (step 4) is in `useEarnedItems()` on both phones.
+    6. B switches to the Greenwater Path. A sees "Now walking: Greenwater Path". The day moves to 2027-01-06
+       and A is stamped: Greenwater shows step 1 on both phones, Frostglass still shows 6.
+    7. A adds "Our anniversary" on 13 January. Both phones list it as "Wednesday 13 January". Each phone shows
+       its own `PrepCard`; A types a plan note; nothing of it is visible on B.
+    8. With the pairing day set to 2026-12-06, both open `/almanac/raft-days/1`. A seals an answer: B sees the
+       sealed envelope. B answers: both phones show both answers, and the Pearl purse has risen by exactly 3.
+    9. The day moves to 2027-01-08 (First Slides) and A is stamped: both phones show "Washed up: open it" on
+       the tide's sheet; B opens it and A sees the Snow-Slide Ramp as in the Cove.
 
 ---
 
@@ -1342,6 +1356,11 @@ interface AlmanacPorts {
 export function setAlmanacPorts(p: Partial<AlmanacPorts>): void;    // tests and the e2e dev build only
 ```
 
+Dev handle for `e2e.play.mjs`, present only when `import.meta.env.DEV` is true and never in a production
+bundle: `window.__almanacDev = { setDay(day: DayKey), stamp(who: 'me' | 'both', hold?: boolean), openPaths(),
+setPairedDay(day: DayKey) }`. It swaps the `localDay`, `chart` and `unlock` ports for in-memory ones on that
+page and writes `pairedDay` directly. Each phone in the scenario sets the same values.
+
 If a `@/core/*` facade named in the overview is not in the tree yet, `ports.ts` maps to what PLATFORM.md section
 11 provides (`rewards.grant({ feature, reason, key })`, `notify.partner`, `activity.post`, `day.today()`,
 `useMutualOptIn`) and the README records which mapping is in use. Optional ports that are missing are skipped.
@@ -1350,7 +1369,7 @@ If a `@/core/*` facade named in the overview is not in the tree yet, `ports.ts` 
 
 `seasonOn`, `seasonKeyOn`, `guessHemisphere` (a dozen zones) · nth-Saturday and `tideWindow` (both hemispheres,
 two years, a month whose first day is a Saturday, a window whose Friday falls in the previous month) · `moonAt`,
-`moonTideOn`, `moonPeaksBetween` (reference values, no overlaps over ten years, exactly 24 to 26 peaks a year) ·
+`moonTideOn`, `moonPeaksBetween` (reference values, no overlaps over ten years, 24 or 25 peaks in any year) ·
 `raftDayDate`, `raftDayNumberOn` (clamps, leap years, 100 months) · `yourDayOn`, `nextOccurrence`, prep window
 (29 February, year boundary, created inside the window) · `computeAlmanac` (tags, strong set, precedence,
 de-duplication) · `rankSeasonal` (every consequence in 4.9) · `wantSlots`, `creditPlan` (caps, idempotence,

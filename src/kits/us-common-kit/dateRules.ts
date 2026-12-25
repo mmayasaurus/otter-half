@@ -77,7 +77,8 @@ function allMilestones(since: LocalDay): Milestone[] {
   return out;
 }
 
-const byDayThenKind = (a: Milestone, b: Milestone): number =>
+/** Day first, then kind priority: years, months, days, fun. */
+export const byDayThenKind = (a: Pick<Milestone, 'day' | 'kind'>, b: Pick<Milestone, 'day' | 'kind'>): number =>
   a.day < b.day ? -1 : a.day > b.day ? 1 : KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind];
 
 /** Every milestone with from ≤ day ≤ to, sorted by day, then years, months, days, fun. */
@@ -95,8 +96,13 @@ export function nextMilestone(since: LocalDay, today: LocalDay): Milestone | nul
  * per day only the highest-priority one fires a moment (`fires`).
  */
 export function milestonesToNotice(since: LocalDay, today: LocalDay): Array<Milestone & { fires: boolean }> {
+  return markFiring(milestones(since, addDays(today, -6), today));
+}
+
+/** Flags the first (highest-priority) milestone of each day in an already sorted list. */
+export function markFiring<M extends Pick<Milestone, 'day'>>(sorted: M[]): Array<M & { fires: boolean }> {
   const seen = new Set<LocalDay>();
-  return milestones(since, addDays(today, -6), today).map((m) => {
+  return sorted.map((m) => {
     const fires = !seen.has(m.day);
     seen.add(m.day);
     return { ...m, fires };

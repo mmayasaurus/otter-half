@@ -39,8 +39,7 @@ export function settleUpdate(
     if (pinned === d.promptId && d.promptText) return undefined;
     const fields = lookup(pinned);
     if (!fields) return undefined;
-    const passed = d.promptId && d.promptId !== pinned && !d.passed.includes(d.promptId) ? [...d.passed, d.promptId] : d.passed;
-    return { ...d, ...fields, passed: passed.filter((p) => p !== pinned) };
+    return { ...d, ...fields, passed: d.passed.filter((p) => p !== pinned) };
   }
   if (d.promptId) return undefined;
   return fallback ? { ...d, ...fallback } : undefined;

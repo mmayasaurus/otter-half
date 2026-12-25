@@ -119,14 +119,36 @@ export function quietEnd(at: number, place: PlaceInfo | undefined): number {
   return Math.floor(at / 60_000) * 60_000 + minutesUntil(q.to, localMinutes(at, place)) * 60_000;
 }
 
-/** Wall-clock text of an instant in a zone; the viewer's locale decides 12- or 24-hour. */
-export function clockText(at: number, tz: string, locale?: string): string {
-  const opts: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
-  try {
-    return new Intl.DateTimeFormat(locale, { ...opts, timeZone: tz }).format(new Date(at));
-  } catch {
-    return new Intl.DateTimeFormat(locale, opts).format(new Date(at));
+const twelveHour = new Map<string, boolean>();
+
+/** Does this locale write clock times with am/pm? */
+export function usesTwelveHour(locale?: string): boolean {
+  const key = locale ?? '';
+  let h12 = twelveHour.get(key);
+  if (h12 === undefined) {
+    try {
+      const o = new Intl.DateTimeFormat(locale, { hour: 'numeric' }).resolvedOptions();
+      h12 = o.hour12 ?? (o.hourCycle === 'h12' || o.hourCycle === 'h11');
+    } catch {
+      h12 = false;
+    }
+    twelveHour.set(key, h12);
   }
+  return h12;
+}
+
+/** Wall-clock text of an instant in a zone ('19:05' or '7:05 PM'); the viewer's locale decides 12- or 24-hour. */
+export function clockText(at: number, tz: string, locale?: string): string {
+  const opts: Intl.DateTimeFormatOptions = usesTwelveHour(locale)
+    ? { hour: 'numeric', minute: '2-digit', hour12: true }
+    : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  let text: string;
+  try {
+    text = new Intl.DateTimeFormat(locale, { ...opts, timeZone: tz }).format(new Date(at));
+  } catch {
+    text = new Intl.DateTimeFormat(locale, opts).format(new Date(at));
+  }
+  return text.replace(/\u202f|\u00a0/g, ' ');
 }
 
 /** Both local times of one instant. With no partner zone, theirs equals mine. */

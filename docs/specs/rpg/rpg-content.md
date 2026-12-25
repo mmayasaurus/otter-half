@@ -372,7 +372,7 @@ All 72 skills. `S2` means Soaked for 2 rounds; `cash D/W` means cash Dizzy or Wa
 | `wc-quick-hitch` | Quick Hitch | 9 | 1 | Swift | one | untie 1; 50 |
 | `wc-whip-finish` | Whip Finish | 11 | 3 | Steady | one | cash S/Lit then tether +1; 230 |
 | `wc-thread-the-needle` | Thread the Needle (Fine Work) | 10 | 2 | Swift | one | 80 twice |
-| `wc-small-tugs` | A Thousand Small Tugs (Fine Work) | 20 | 3 | Steady | one | 60 five times |
+| `wc-small-tugs` | A Thousand Small Tugs (Fine Work) | 20 | 3 | Steady | one | 55 five times |
 | `wc-clear-the-throat` | Clear the Throat (Loud and Clear) | 10 | 1 | Swift | all | Listening 2 |
 | `wc-round-of-applause` | Round of Applause (Loud and Clear) | 20 | 3 | Swift | all | 90, Dizzy 2, Listening 2 |
 
@@ -848,9 +848,10 @@ never fell back to the hand-made layout.
   speeds, unlock levels, AI rules, loot weights, tuning numbers, recipe costs, any added or deprecated id.
   Text-only edits (names, descriptions, lines, alt text) do not bump it.
 - `fingerprint(pack, 'mechanics')` is `hash32` of a canonical JSON of the pack (keys sorted, arrays in order)
-  with every key in the text set removed (`name`, `title`, `desc`, `text`, `blurb`, `line`, `lines`, `card`,
-  `look`, `settleLine`, `docket`, `sendOffLines`, `nameFragment` excluded from the text set because it is
-  shown in saved codex entries). `fingerprint.json` records `{ contentV, mechanics }` for core.
+  with every key in the text set removed. The text set is `name`, `title`, `desc`, `text`, `blurb`, `line`,
+  `lines`, `card`, `look`, `settleLine`, `docket` and `sendOffLines`. `nameFragment` is deliberately not in
+  it: Splice names are shown in saved codex entries, so changing one is a version bump.
+  `fingerprint.json` records `{ contentV, mechanics }` for core.
   `fingerprint.test.ts` fails when the fingerprint differs from the record and `CONTENT_V` is not greater than
   the recorded one. Running the test with `RPG_LOCK_WRITE=1` rewrites the record.
 - `ids.lock.json` lists every id ever shipped, by kind, sorted. `ids.lock.test.ts` fails if a locked id is no
@@ -965,4 +966,529 @@ the shapes in section 5. Before writing data the builder opens `@/kits/rpg-engin
    weather rule, the cash-one rule), writes `docs/requests/rpg-content--engine-contract.md` with the exact
    shape, ships the definitions that do work, and lists the cut ones in the kit `README.md`. Nothing is faked.
 
-<!--NEXT-->
+---
+
+## 5. Data model
+
+### 5.1 What is stored
+
+**Nothing.** This kit owns no collection, writes no document, holds no private document, performs no
+compare-and-set and sends no channel message. All of its data is bundled code.
+
+What other kits store that points back at this kit's ids (the reason ids are forever):
+
+| Stored by `rpg-save` | Fields holding content ids |
+|---|---|
+| `heroes/{memberId}` | `calling`, `origin`, `temperaments`, `skillIds`, `knownSkillIds`, `path` |
+| `orders/{memberId}`, `assists/{memberId}` | `rules[].use`, the banked skill id |
+| `items/{uid}` | `baseId`, `traitId` |
+| `mats/{memberId}.{materialId}` | the material id in the document id |
+| `campaign/main` | `chapterId`, `knacks`, `contentV`, `linesTied` |
+| `runs/{runId}`, `expeditions/{id}` | `defId`, node `defId`s, buff ids, unit `defId`s, status ids, `windUp.effectId` |
+| `flags/{chapterId}`, `quests/{questId}`, `codex/{kind}.{id}`, `yarn/{id}` | flag names, quest and step ids, Loose End / Splice / recipe ids, `kind` and `chapterId` |
+
+### 5.2 `CorePack` (the lazy core chunk's default export)
+
+```ts
+interface CorePack {
+  contentV: number;
+  callings: CallingDef[];          // 6
+  actions: ActionText[];           // 3: basic, guard, rally (names, icons, text only)
+  skills: SkillDef[];              // 72
+  spliceHalves: SpliceHalfDef[];   // 12
+  marks: MarkDef[];                // 6
+  statuses: StatusDef[];           // 14
+  weathers: WeatherDef[];          // 4
+  families: FamilyDef[];           // 8: id, name, behavior, blurb, shape (art base), keepId, homeChapters
+  looseEnds: LooseEndDef[];        // 32
+  moves: MoveDef[];                // 19
+  keeps: KeepDef[];                // 8
+  materials: MaterialDef[];        // 16
+  buffs: BuffDef[];                // 4
+  items: ItemBaseDef[];            // 60
+  traits: ItemTraitDef[];          // 26
+  twins: TwinDef[];                // 8
+  recipes: RecipeDef[];            // 5 upgrades + 8 crafts + 4 Storied
+  lootTables: LootTableDef[];      // about 27
+  knacks: KnackDef[];              // 30
+  origins: OriginDef[];            // 6
+  temperaments: TemperamentDef[];  // 8
+  errands: ErrandDef[];            // 6
+  oddJobs: OddJobDef[];            // 40
+  npcs: NpcDef[];                  // 10: id, name, species, role, art (voice notes live in cast.md, not the bundle)
+  banter: BanterSetDef[];          // 4
+  lines: Record<Id, string>;       // battle lines for { t: 'say' } events: about 64
+  tuning: {
+    gear: { rarityBase: [2, 3, 5, 7]; ilvlDiv: 10; plusStep: 1; rarityWeights: [62, 28, 10, 0];
+            traitChancePct: [0, 35, 100, 100]; pityRare: 10; callingLean: 3; staleAfter: 8 };
+    upgradeRarityMult: [1, 1, 2, 3];
+    breakDown: Record<Rarity, Record<Id, number>>;
+    trader: { itemShells: [12, 25, 50]; materialShells: Record<Id, number> };   // prices only; spending goes through rewards.spend
+    defaultBands: Record<'untangle' | 'knotty' | 'snarl', { settledPct: [number, number]; rounds: [number, number] }>;
+    tierMinLevel: [1, 3, 6, 9];
+  };
+  extras: {                        // display-only fields the engine's types may not carry (section 4.15)
+    cards: Record<Id, string[]>;   // rule-card lines per Loose End, by rule index
+    looks: Record<Id, string>;     // alt text per Loose End, item, NPC, material
+    settleLines: Record<Id, string>;
+    basicNames: Record<CallingId, string>;
+    markShapes: Record<MarkId, string>;
+  };
+}
+```
+
+Shapes this kit authors against where the overview only names the type (field lists are exact; the engine's
+published type wins on conflict):
+
+```ts
+interface CallingDef { id: CallingId; name: string; blurb: string;
+  mods: { poisePct: number; powerPct: number; wardPct: number };
+  keyTrait: TraitId; secondTrait: TraitId; traitPct: 2;
+  applies: [MarkId, MarkId]; cashes: [MarkId, MarkId];
+  protectSkillId: Id; pathIds: [Id, Id]; paths: { id: Id; name: string; blurb: string }[];
+  spliceOpenId: Id; spliceFinishId: Id; loadoutPriority: Id[];
+  defaultOrders: { from: number; orders: StandingOrders }[]; crest: Id; voice: [string, string, string] }
+
+type Mod =                                            // shared by traits, Twins, Knacks and buffs; 17 kinds, frozen for v1
+  | { k: 'statPct'; stat: 'poise' | 'power' | 'ward'; pct: number }
+  | { k: 'markTurns'; mark: MarkId | 'any'; plus: number }
+  | { k: 'cashBonusPct'; mark: MarkId | 'any'; pct: number }
+  | { k: 'onCash'; mark: MarkId | 'any'; effects: Effect[]; perRound?: 1 }
+  | { k: 'startFocus'; n: number } | { k: 'startTether'; n: number }
+  | { k: 'startCover'; power: number } | { k: 'startStatus'; id: Id; turns: number }
+  | { k: 'onGuard'; effects: Effect[]; to: 'self' | 'partner' }
+  | { k: 'afterGuardHitPct'; pct: number }
+  | { k: 'rallyPct'; pct: number } | { k: 'lastStand' }
+  | { k: 'speedUp'; from: 'slow'; to: 'steady' | 'swift'; uses: number }
+  | { k: 'untiePlus'; n: number } | { k: 'checkPlus'; trait: TraitId | 'any'; n: number }
+  | { k: 'paws'; plus: number } | { k: 'spliceCost'; minus: number; uses: number } | { k: 'noWeather' };
+
+interface MarkDef { id: MarkId; name: string; desc: string; shape: string; appliedBy: [CallingId, CallingId];
+  cashedBy: [CallingId, CallingId]; fadeLine: string }
+interface StatusDef { id: Id; name: string; desc: string; tag: 'boon' | 'bother'; maxStacks: 1; charges?: number;
+  mods?: { powerPct?: number; wardPct?: number; hitTakenPct?: number; hitDealtPct?: number; focusGain?: number; speedShift?: -1 | 1 };
+  roundEnd?: Effect[]; special?: 'repeat-last' | 'avoid-next-hit' | 'halve-next-hit' | 'cannot-target-source'; icon: Id }
+interface WeatherDef { id: Id; name: string; desc: string; rules: (
+  | { k: 'markNoFade'; mark: MarkId } | { k: 'markTurns'; mark: MarkId; plus: number }
+  | { k: 'heroSpeed'; from: 'swift'; to: 'steady' } | { k: 'steadyPct'; pct: number }
+  | { k: 'roundEndMark'; mark: MarkId; turns: number } | { k: 'heroHitTakenPct'; pct: number })[] }
+interface MoveDef { id: Id; name: string; speed: Speed; target: 'hero' | 'heroes' | 'self' | 'kin';
+  effects: Effect[]; card: string; drivenBy?: Behavior }
+interface KeepDef { id: Id; name: string; line: string; dropId: Id }
+interface MaterialDef { id: Id; name: string; desc: string; class: 'material' | 'ingredient' | 'supply'; buffId?: Id; icon: Id }
+interface BuffDef { id: Id; name: string; desc: string; scope: 'untangling' | 'check'; charges: number; mods: Mod[] }
+interface ItemBaseDef { id: Id; name: string; text: string; slot: Slot; stat: 'poise' | 'power' | 'ward';
+  minIlvl: number; weight: number; callings?: CallingId[]; traits: Id[]; fixedTrait?: Id;
+  twin?: { id: Id; half: 'a' | 'b' }; keep?: true; storied?: true; art: Id }
+interface ItemTraitDef { id: Id; name: string; desc: string; mods: Mod[]; minRarity?: Rarity }
+interface TwinDef { id: Id; name: string; halves: [Id, Id]; mods: Mod[]; line: string }
+interface KnackDef { id: Id; name: string; desc: string; tier: 1 | 2 | 3; tag: CallingId | 'open'; mods: Mod[] }
+interface RecipeDef { id: Id; kind: 'upgrade' | 'craft'; name?: string; toPlus?: 1 | 2 | 3 | 4 | 5; resultBaseId?: Id;
+  resultRarity?: Rarity; cost?: Record<Id, number>; each?: Record<Id, number> /* two-key */;
+  station: 'workbench'; stationLevel: 1 | 2 | 3 | 4 | 5; requires?: { flag: string } }
+interface OriginDef { id: Id; name: string; blurb: string; leanTrait: TraitId; mementoId: Id; flag: string }
+interface TemperamentDef { id: Id; name: string; blurb: string }
+interface BanterSetDef { id: Id; exchanges: { a?: Id; b?: Id; lines: ['a' | 'b', string][] }[] }
+interface ErrandDef { id: Id; name: string; hours: 2 | 4 | 8; lootTableId: Id; rolls: number; docket: string[]; sendOffLines: string[] }
+interface OddJobDef { id: Id; title: string; text: string; pair: boolean; weight: number; minChapter: number; n: number;
+  goal: { k: 'settle'; family?: Id } | { k: 'cash'; partners?: true } | { k: 'untie' } | { k: 'splice' }
+      | { k: 'node'; kind: NodeKind } | { k: 'check'; band?: CheckBand } | { k: 'kettle' } | { k: 'gift' }
+      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } }
+interface NpcDef { id: Id; name: string; species: string; role: string; art: Id }
+```
+
+Every definition may also carry `deprecated?: true` and `replacedBy?: Id`.
+
+### 5.3 `ChapterPackInput` and what `definePack` fills in
+
+```ts
+interface ChapterPackInput {
+  id: ChapterId | 'fx0';
+  chapter: ChapterDef; region: RegionDef;                 // engine types
+  looseEnds?: LooseEndDef[]; moves?: MoveDef[]; snarls?: SnarlDef[]; encounters?: EncounterInput[];
+  scenes?: SceneDef[]; camps?: CampDef[]; prompts?: KettlePromptDef[]; quests?: QuestDef[];
+  oddJobs?: OddJobDef[]; errands?: ErrandDef[]; lootTables?: LootTableDef[]; items?: ItemBaseDef[];
+  recipes?: RecipeDef[]; npcs?: NpcDef[]; banter?: BanterSetDef[]; lines?: Record<Id, string>;
+  fallbackMaps?: ExpeditionMap[];                         // the hand-made layouts generateExpedition falls back to
+  extras?: Partial<CorePack['extras']>;
+}
+type EncounterInput = Omit<EncounterDef, 'band'> & { band?: EncounterDef['band'] };
+type PromptInput = Omit<KettlePromptDef, 'depth' | 'form'> & { depth?: 'sparks' | 'embers' | 'deep-coals'; form?: string };
+```
+
+`definePack` returns a `ChapterPack` with: every omitted list as `[]` and `lines` as `{}`; `contentV` set to
+`CONTENT_V`; each encounter's missing `band` set from `tuning.defaultBands` by its kind (Snarl if `snarl` is
+set, knotty if any Loose End id ends in a tier-4 definition or is in the pack's own `looseEnds` with tier 4,
+otherwise untangle; core tier lookup uses a 32-entry id-to-tier table kept in the eager entry); every string
+trimmed. It performs no validation and allocates nothing else, so it costs nothing at runtime.
+
+### 5.4 Files this kit keeps beside its code
+
+| File | Shape | Rule |
+|---|---|---|
+| `ids.lock.json` | `IdLock` | append-only; checked by test |
+| `fingerprint.json` | `{ contentV: number; mechanics: string }` | rewritten only with `RPG_LOCK_WRITE=1` |
+| `lint-allow.json` | `LintAllow` | every entry has a human-written `why`; stale entries fail |
+
+---
+
+## 6. Content needed
+
+Tone for everything: seaside warmth with dry bureaucratic humour; verbs of care and ropework (tug, soothe,
+listen, coax, hitch, whip, belay, splice, loosen, steady, rattle); nobody is ever harmed; gear is modest and
+specific; no apostrophes in names; US spelling. The builder writes the full sets; the examples below are
+original and may be used as written.
+
+| Set | Quantity (v1) | Structure | Notes |
+|---|---|---|---|
+| Calling blurbs, Path blurbs | 6 + 12 | one sentence, 90 characters | say what the Calling does *for the other hero* |
+| Skill flavour lines | 72 | one sentence, 90 characters | names and effects are fixed in 4.3 |
+| Splice half fragments | 12 | fixed in 4.5 | |
+| Mark, status, weather text | 6 + 14 + 4 | name, one sentence | plus one fade line per mark |
+| Loose Ends | 32 | name (fixed in 4.6), `look`, `settleLine`, 2 to 4 rule cards | |
+| Keeps | 8 | name, one line | |
+| Item bases | 60 | name, one dry line, slot, stat, trait pool | 40 with `minIlvl` 13 or lower are written first |
+| Traits, Twins | 26 + 8 | name, one sentence | fixed in 4.8 |
+| Storied items and recipes | 4 | name, line, fixed trait, two-key cost | one per island in chapters 0 to 3 |
+| Pair Knacks | 30 | name, one sentence, mods | |
+| Origins, Temperaments | 6 + 8 | name, blurb | |
+| Core banter sets | 4 sets of 9 exchanges | 2 to 6 lines each | `banter-settled`, `banter-regroup`, `banter-level-up`, `banter-quiet-night` |
+| Battle lines | about 64 | at most 90 characters | 8 temperaments by 4 moments (cash-in, Rally, sitting down Frazzled, all settled), plus 32 settle lines |
+| Errand dockets | 6 errands by 5 notes + 3 send-off lines | 220 characters | written as short return notes |
+| Odd Jobs | 40 | title in form-number style, one line | 28 solo, 12 pair |
+| Loading lines | 12 | 90 characters | eager |
+| Cast sheet | 9 members | `cast.md`: role, one exaggerated trait, voice rules, 3 sample lines, never-says | not bundled |
+| Fixture chapter `fx0` | 1 | see below | published first |
+
+**Calling blurbs** (examples)
+
+- Breakwater: "Stands where the trouble is headed, so your partner does not have to."
+- Kelpwright: "Brews what the two of you will need in three rounds, and is usually right."
+- Rigger: "Builds a small machine to take the blame."
+
+**Skill flavour lines** (examples)
+
+- Slosh: "A bucket, applied with conviction."
+- Hear Me Out: "Says its name gently. Works more often than it ought to."
+- Sidestep: "Was there. Is now slightly to the left."
+- Good Advice: "It was listening, so tell it something worth hearing."
+- Decoy Duck: "Painted in a hurry. Convincing from most angles."
+- Steadying Song: "Two verses, no chorus, exactly long enough."
+
+**Loose Ends** (examples: name, look, settle line)
+
+- Stray Thread: "A short squiggle of rope with two dot eyes." / "It stops wriggling and lies in a tidy coil."
+- Odd Sock: "A striped sock on stick legs, plainly missing its pair." / "It remembers whose foot it belongs to."
+- Hearsay: "A small speech bubble, slightly smudged." / "It says one true thing, quietly, and thins out."
+- Sulk: "A low grey cloud with a furrowed brow." / "It lets out a long breath and goes white at the edges."
+- Old Habit: "A stubborn dome with one eye that will not look at you." / "It lets go on its own, which was the point."
+- Someday: "A very large spiral shell that has been meaning to move." / "It decides today is as good as any."
+- Kettle Left On: "A tin box with a bell and a rising plume of steam." / "Someone takes it off the heat. It sighs."
+
+**Item bases** (examples: name, slot, stat, text)
+
+- Second-Best Oar (Tool, power): "The best one is on loan. Nobody will say to whom."
+- Lucky Bailer (Tool, power): "Has bailed out three boats and one awkward conversation."
+- Bent Boat Hook (Tool, power): "Bent in exactly the right place, by accident."
+- Scarf of Reasonable Warmth (Garb, poise): "Makes no promises it cannot keep."
+- Oilskin, Mostly Dry (Garb, ward): "The 'mostly' is doing honest work."
+- Boots With Opinions (Garb, ward): "They would have gone the other way."
+- Spare Button (Charm, ward): "Belongs to no coat you own. Reassuring anyway."
+- Smooth Stone, Nice One (Charm, poise): "You were told to pick a nice one. You did."
+- Whistle That Works (Charm, power): "One of very few."
+- Receipt for a Kindness (Memento, poise): "Itemized. Marked 'no charge'."
+
+Origin starter Mementos (all six): Ticket Punch (Ferry Deckhand), Pocket Tide Table (Tide-Table Clerk),
+Chipped Tea Tin (Night-Market Stallholder), Worn Rubber Stamp (Mail Sorter), Good Pebble (Shoreline Gleaner),
+Old Work Badge (Second Career).
+
+**Origins** (all six: id, name, lean, blurb)
+
+- `deckhand` Ferry Deckhand, Brawn: "Grew up coiling other people's rope." (written without the apostrophe in
+  data: "Grew up coiling rope that belonged to other people.")
+- `clerk` Tide-Table Clerk, Wits: "Knows when everything is due, including the sea."
+- `stallholder` Night-Market Stallholder, Heart: "Sold tea to people who could not sleep. Listened a lot."
+- `sorter` Mail Sorter, Finesse: "Could read any handwriting and find any door."
+- `gleaner` Shoreline Gleaner, Finesse: "Walks the tideline and is rarely surprised by what turns up."
+- `second-career` Second Career, any (the player picks): "Did something else entirely for years. Mentions it rarely."
+
+**Temperaments** (all eight, with the blurb shown at creation)
+
+Steady ("says it once"), Curious ("has a follow-up question"), Bold ("already halfway there"), Gentle ("asks
+the knot first"), Wry ("noticed, and will mention it later"), Fussy ("has a system"), Dreamy ("was looking at
+the clouds, usefully"), Sunny ("thinks this is going well").
+
+**Banter** (examples from `banter-settled`)
+
+- a Wry, b Sunny: a "That went better than the plan." / b "There was a plan?" / a "There is now. I am writing it down."
+- a Fussy, b any: a "You coiled that left-handed." / b "It is coiled." / a "It is *a* coil."
+- neither set (the required fallback): a "Good tug." / b "Good catch."
+
+**Pair Knacks** (examples; tier 1 unless marked)
+
+- Two Behind One Wall (Breakwater): "When one of you Guards, the other takes less too." `onGuard` cover 30 to partner.
+- Quick Study (Whipcord): "Your first cash-in each untangling hands 1 Focus back." `onCash` any, focus +1, once.
+- Packed Lunch (Kelpwright): "You both start every untangling sipping something sensible." `startStatus` sipping 2.
+- Second Verse (Lightkeeper): "Tether starts at 1." `startTether` 1.
+- Spare Decoy (Rigger): "Once per untangling, whoever would sit down stays up at 1 Poise." `lastStand`.
+- Finishing Each Other's Knots (open; in data "Finishing Each Others Knots" is over the limit, so the shipped
+  name is **Shared Knots**): "Cashing your partner's mark is worth a little more." `cashBonusPct` any +10.
+- Good Sleepers (open): "A Rally restores 40 percent." `rallyPct` 40.
+- Well Rehearsed (open, tier 3): "The first Splice of every untangling costs 2 Tether." `spliceCost` 1, 1 use.
+
+**Odd Jobs** (examples: title, text, goal)
+
+- "Form 3-A: Settle Three of Anything" — "Any three. The form is not fussy." (`settle`, 3)
+- "Tidy As You Go" — "Cash two marks your partner left lying about." (`cash` partners, 2)
+- "Return One Sock" — "Settle a Left-Behind. Its owner has been informed." (`settle` left-behinds, 1)
+- "Biscuit Audit" — "Stop at a Kettle and count what is left." (`kettle`, 1)
+- "Sign Here, and Here" (pair) — "Each of you seals a plan in the same untangling." (`node` untangle, 1 each)
+- "Small Kindness, Itemized" — "Give something away, with a note." (`gift`, 1)
+- "Proof of Splice" (pair) — "Land one Splice. Either of you may start it." (`splice`, 1)
+- "Leave Word" — "Pin a Waymark where your partner will find it." (`waymark`, 1)
+- "Stretch Your Legs" — "Send a Tender on any errand." (`errand`, 1)
+- "Mind the Knots" — "Untie two Knots before they land." (`untie`, 2)
+
+**Errand dockets** (examples for Borrow Sugar Next Door)
+
+- "Sugar obtained. Also a casserole dish we now owe back. Signed, {a}."
+- "They were out of sugar. They had opinions about the ferry instead. Brought those."
+- Send-off line: "Went off with a wave from the dock, which helps more than the form admits."
+
+**Loading lines** (examples)
+
+- "Coiling the lines."
+- "Counting biscuits. This will not take long."
+- "Filing Form 1-A: Intent to Open the Adventure."
+
+**Cast sheet** (`cast.md`; one entry shown in full, the builder writes all nine)
+
+> **Marigold Bilge** (`marigold-bilge`), heron, keeper of the Ropewalk. *Exaggerated trait:* proud of being a
+> dreadful cook. *Job in the party's life:* feeds, scolds and briefs. *Voice:* short sentences; gives orders as
+> offers ("You will want a scarf."); never praises directly, praises the work ("That knot will do."); food is
+> always described by what it was meant to be. *Samples:* "Sit. It is soup. It was going to be bread." / "Two of
+> you went out, two of you came back. I do not need the rest of the report." / "The biscuit tin is a matter of
+> record." *Never:* sarcasm at the heroes, baby talk, exclamation marks. *Warms by:* chapter 4 (a third and
+> fourth mug on the shelf).
+
+The other eight: Dabble (duckling apprentice, earnest and slightly wrong, writes the Yarn), Fray (the rope-end
+mascot: wordless, so its "voice" is three stage directions and a list of what it never does), Barnaby Crank
+(hermit crab trader; sells you back what you lost; prices in "shells, or a good story"), Oona Tack (pelican
+ferry captain; narrates her own deeds in the third person), Captain Sorrel Quay (sea lion; impeccable manners,
+always has a leaflet; referred to as "they"), Postmaster Hawser (puffin; cannot act without the correct form),
+Bosun Thistle (sandpiper; speaks only in measurements), and Hale Oarlock and Hartley Splice (the old pair,
+heard only in tall tales until the finale; two ids, one entry).
+
+**Fixture chapter `fx0`** ("The Practice Shoal"; region `fx0-practice-shoal`). Small, real, and written to
+exercise every code path the Wave 2 features need before the Shallows pack exists:
+
+| Kind | Contents |
+|---|---|
+| Encounters | `fx0-two-threads` (level 1: two Stray Threads), `fx0-sock-and-sulk` (level 3: Odd Sock, Sulk), `fx0-granny` (level 5: Granny Knot, Kink), `fx0-the-muddle` (level 5 Snarl) |
+| Snarl | `fx0-the-muddle`: two phases (below 100 and below 50 percent), Knot pattern of two then three Knots (`soaked`, `any`, then `lit`, `snagged`, `any`), a centre object and a pull |
+| Scenes | `fx0-hello` (lines only), `fx0-fork` (a choice with a gated option and a `goto`), `fx0-vote` (a `together` Crossroads then a check with all four outcomes), `fx0-tie-up` (a `pull`, a `toast`, a `name` star beat, a `give`) |
+| Camp and prompts | one camp; three Kettle prompts (one per depth) |
+| Other | two Odd Jobs, one quest of two steps, one regional errand, region rules for `short` and `story` maps, one hand-made fallback map, one banter set, eight lines |
+
+---
+
+## 7. Rewards, notifications, activity-feed moments, stats tracked
+
+This kit calls no platform service. It never grants, notifies, posts or counts. What it contributes is data
+that the owners of those calls read:
+
+- **Rewards.** No definition names an amount of Shells, Pearls or Bond XP (rule `loot.currency`). XP amounts
+  are the engine's constants. Trader prices in `tuning.trader` are *costs* that `rpg-expedition` passes to
+  `rewards.spend`; they are listed in `docs/requests/rpg-content--trader-prices.md` for the meta owner to
+  sanity-check against Shell income.
+- **Joint acts.** Pair Odd Jobs, two-key recipes and Twins are flagged in data (`pair`, `each`, `twin`) so
+  `rpg-quests` and `rpg-gear` know which completions to report through `rpgMoments.jointAct`.
+- **Feed.** The Twin name and both half names are available for the "Twin gear completed" post; Splice names
+  for the "first use of a new Splice" post. No feed text lives here.
+- **Notifications.** None.
+- **Stats.** None. The test suite prints one summary line per gate (encounters checked, worst pair, slowest
+  median) so a balance regression is visible in the log.
+
+---
+
+## 8. Juice and delight
+
+A data kit earns its delight through what it gives the screens to play with:
+
+- **Thirty-six Splice names from twelve words.** The first time a couple reads "Fairwind Tonic" on the reveal
+  it is theirs; the mirrored joke names (Jury-Rig Contraption) are a small reward for matching Callings.
+- **Rule cards that read like character.** "Hides once it is half found." "Postpones whoever has been saving
+  up." The AI is legible and funny in the same line.
+- **Settle lines.** Every Loose End has its own one-line ending for the knot-coming-undone animation, and each
+  family turns into something visibly useful, named on the reward card.
+- **Lines chosen by temperament.** Two words picked at creation make the heroes sound like themselves in
+  banter and battle lines for the whole campaign.
+- **Dry item text** that rewards reading the Kitbag, and Twin halves whose names are incomplete on purpose
+  ("Lantern, Unlit" and "Flint, Looking for Work").
+- **Loading lines** in the forms-and-biscuits register, available before the core chunk arrives, so even the
+  half-second wait is in voice.
+- **Sound, haptics, animation and otter cameos** belong to `rpg-ui`, `rpg-art` and the features. This kit only
+  supplies stable ids for them to key on (skill `icon`, mark `shape`, Loose End `art`, family `shape`).
+
+---
+
+## 9. Accessibility and settings
+
+- **Nothing by colour alone.** Every mark has a named `shape`; every status has an icon id and a name.
+- **A text description for every figure.** `altText` returns a sentence for each Loose End, item, mark, NPC and
+  material; rule `art.unused` flags a drawable definition with none.
+- **Rules as plain text.** `explainSkill`, `explainEffects` and `explainOrder` generate complete sentences
+  ("Loosens one Loose End by 90 percent of a basic move. Leaves it Soaked for 2 rounds.") from the same data
+  the engine executes, for skill cards, the battle log and screen readers. No rule exists only as an icon.
+- **Length limits** keep every string inside its control at 360 px with text scaled to 200 percent for the
+  short kinds (`button`, `name`); the limits in 4.14 are the tested values.
+- **Plain language.** One idea per sentence in descriptions; numbers as digits; no idiom carries a rule (the
+  joke is in the name, the rule is in the generated text).
+- **Inclusive by test.** The tone rules in 4.14 run on every string in every pack, on every commit.
+- **No timing, no motion, no sound** originate here.
+- **Settings:** none. The kit reads no preference. Gentler, standard and knottier tuning is applied by the
+  engine to the same data.
+
+---
+
+## 10. Acceptance checklist
+
+1. `node scripts/check.mjs rpg-content` is clean: no type errors in the kit's files and every test passes.
+2. `loadCore()` resolves a `CorePack` whose counts match section 5.2 exactly (6 Callings, 72 skills, 12 Splice
+   halves, 6 marks, 14 statuses, 4 weathers, 8 families, 32 Loose Ends, 19 moves, 16 materials, 60 items, 26
+   traits, 8 Twins, 30 Knacks, 6 Origins, 8 Temperaments, 6 errands, 40 Odd Jobs, 10 NPC ids).
+3. `validateAll({ core, chapters: [fixture], lock, allow })` returns `[]`, and a deliberately broken copy of
+   the fixture trips each rule in 4.14 at least once (one negative test per rule, so no rule passes vacuously).
+4. `matrix.overview` and `skill.level-one-link` pass on the shipped skills: all 15 mixed pairs have a link using
+   only level-1 skills; all 36 Splice names are distinct and at most 22 characters.
+5. `balanceGate` with 500 seeds puts all four fixture encounters in band, with no Calling pair more than 15
+   points under the band's floor.
+6. `curveGate` with 200 seeds passes for every level 1 to 30 in all three mixes, and removing the mark rules
+   from the policy lengthens the knotty mix by at least one round at every level.
+7. `mapGate` with 1,000 seeds on the fixture region produces zero invalid maps and zero fallbacks.
+8. `offerKnacks`, `pickBanter`, `spliceName`, `defaultLoadout` and `defaultOrders` are pure: 1,000 repeated
+   calls with the same arguments return deep-equal results; `offerKnacks` returns three distinct ids for all 21
+   pairs at all three tiers.
+9. `explainSkill` returns at least one sentence for each of the 72 skills and none contains a word from the
+   `tone.harm` list.
+10. Removing an id from the core fails `ids.lock.test.ts` with `id.removed`; changing a skill's power without
+    bumping `CONTENT_V` fails `fingerprint.test.ts`; changing only a skill's flavour line fails neither.
+11. With no `rpg-pack-*` folder present, `manifest.chapters` has ten entries all `available: false`,
+    `hasChapter('ch1')` is `false`, `loadChapter('ch1')` rejects with reason `not-built`, and
+    `useContent(['ch1'])` reports `missing` without throwing. With `rpg-pack-shallows` present, chapters 0 to 3
+    flip to available with no edit to this kit.
+12. A simulated import failure makes `useContent` report `missing` with reason `offline`; calling `retry()`
+    after the failure is lifted reaches `ready` (the failed promise was not cached).
+13. After `vite build`: the entry chunk contains no skill name (the core is its own chunk); the core chunk is at
+    most 40 KB gzipped; the eager part of this kit is at most 4 KB gzipped; no chunk contains the string
+    `validateAll`; the fixture chapter is absent from `dist`.
+14. No file under `src/` other than `*.test.ts` imports `@/kits/rpg-content/testing`.
+15. No engine rule is duplicated here: the kit contains no hit formula, no XP table and no resolver; it calls
+    the engine's for the gates.
+16. Every `review` issue in the shipped data has a matching `lint-allow.json` entry with a reason, and there are
+    no stale entries.
+17. **Two phones.** In a two-client test (two fresh module registries standing in for phones A and B) both
+    load core and `fx0`; `fingerprint(core, 'all')` and the fixture's fingerprint are equal on both;
+    `offerKnacks` for the same campaign seed is equal on both; phone A resolves round 1 of `fx0-two-threads`
+    with `resolveRound`, phone B (which only reads the written state) resolves the same plans with its own
+    index and gets the same `stateHash`; every id in A's events resolves to the same name through B's index.
+    The same scenario is repeated on real phones by `rpg-battle`'s `e2e.play.mjs`, which this kit unblocks by
+    shipping `fx0`.
+18. **One phone alone.** With the partner never present, a hero with no Standing Orders written is run by
+    `defaultOrders` for its Calling through the engine's `echoAction` for a full fixture battle without an
+    illegal action at levels 1, 3 and 12.
+19. The kit `README.md` documents both entry points with examples, the pack-authoring rules, how to update the
+    lock and fingerprint, and any definition cut under section 4.15.
+
+---
+
+## 11. Build notes
+
+**Size.** L. Roughly 900 lines of code (loader, helpers, builders, validators, gates), 500 of tests and 2,200
+of data. The data is long but flat; the code is small.
+
+**Order of work** (the first two steps are what unblock everyone else, so they ship within the first hour):
+
+1. `index.ts`, `ids.ts`, `manifest.ts`, `registry.ts`, `useContent.ts`, `define.ts` and the fixture chapter
+   with just enough core to resolve it (the six Callings, the 18 level-1 skills, Ravels, Left-Behinds and
+   Squalls tier 1, the universal actions). Publish. Features and packs compile from here.
+2. `testing.ts` with shape, id, reference, text and tone rules; `lintText`; the lock and fingerprint tests.
+3. The remaining skills, Splice halves, statuses and weathers; `matrix` and `skill` rules; `gateParty`,
+   `baselinePlans`, `balanceGate`, `curveGate`. Tune powers until the gates pass.
+4. Loose Ends tiers 2 to 4 and the other five families; moves; rule cards.
+5. Items, traits, Twins, recipes, loot tables and the loot simulation test.
+6. Knacks, Origins, Temperaments, banter, lines, errands, Odd Jobs, `cast.md`, `AUTHORING.md`, `README.md`.
+
+**Suggested files**
+
+```
+src/kits/rpg-content/
+  index.ts              public runtime entry (re-exports only)
+  ids.ts                CORE_IDS, id unions, SYSTEM_FLAG, tier table
+  manifest.ts           the ten chapters and their level bands
+  registry.ts           glob, caches, loadCore / loadChapter / hasChapter / preloadChapter / loadIndex
+  useContent.ts         the hook
+  define.ts             definePack, definePrompts, fx builders, move()
+  helpers.ts            knownSkillsAt, defaultLoadout, defaultOrders, offerKnacks, spliceName, twinActive, pickBanter
+  explain.ts            explainSkill, explainEffects, explainOrder, altText
+  fingerprint.ts        canonical JSON and hash
+  loading-lines.ts      12 lines (eager)
+  core/index.ts         assembles CorePack (the lazy chunk)
+  core/callings.ts  core/skills-<calling>.ts (6)  core/splices.ts  core/marks.ts  core/statuses.ts
+  core/weathers.ts  core/families.ts  core/loose-ends.ts  core/moves.ts  core/materials.ts
+  core/items-tool.ts  core/items-garb.ts  core/items-charm.ts  core/items-memento.ts  core/traits.ts
+  core/twins.ts  core/recipes.ts  core/loot.ts  core/knacks.ts  core/origins.ts  core/temperaments.ts
+  core/banter.ts  core/lines.ts  core/errands.ts  core/odd-jobs.ts  core/cast.ts  core/tuning.ts
+  fixture/index.ts      chapter fx0
+  testing.ts            public test-only entry
+  testing/schema.ts  testing/rules-*.ts  testing/words.ts  testing/policy.ts  testing/gates.ts
+  ids.lock.json  fingerprint.json  lint-allow.json
+  cast.md  AUTHORING.md  README.md
+  *.test.ts             content, lock, fingerprint, matrix, loader, helpers, explain, gates, loot-sim, two-phones
+```
+
+**Pure logic that needs unit tests:** `offerKnacks` (all 21 pairs by 3 tiers, mirrored pairs, determinism),
+`pickBanter` (scoring, tie-break, fallback), `spliceName`, `knownSkillsAt` and `defaultLoadout` (levels 1, 2,
+3, 9, 10, 11, 20, with and without a Path), `defaultOrders`, `twinActive` (one each, both on one hero, none),
+`definePack` defaults and band inference, `fingerprint` (key order independence, text-only edits ignored),
+`lintText` (one positive and one negative case per rule, whole-word matching so "Deadline" style substrings do
+not trip `tone.harm` by accident, placeholder length counting), every `validateAll` rule (negative cases built
+by mutating the fixture), `baselinePlans` (each rule fires in a crafted state), the loader state machine with a
+stubbed glob map (not-built, offline, bad-pack, retry), and the loot simulation targets in 4.9.
+
+**Bundle tactics.** Author data through the `fx` builders and small per-file helper functions so repeated
+structure costs bytes once; keep voice notes and authoring guidance in Markdown, not in the bundle; keep ids
+short; never import `./core` from the eager entry (a test greps for it). Expected core size is 15 to 20 KB
+gzipped, well under the 40 KB budget, leaving room for the "later" list.
+
+**Risks**
+
+| Risk | Mitigation |
+|---|---|
+| The engine's published types differ from the shapes in 5.2 | Step 1 of the work order starts by reading the engine's `types.ts`; section 4.15 says what to do for each kind of difference. `Mod`, `StatusDef.special` and `WeatherDef.rules` are the likeliest gaps: raise the request on day one. |
+| The engine sums several `cash` ops instead of cashing one | The cash-either skills would then pay +100 percent when both marks are present. The `skill.budget` rule and `curveGate` catch it; fall back to one `cash` op per skill plus an `if` on the second mark. |
+| Art ids do not match what the art kits draw | The builder writes `docs/requests/rpg-content--art-ids.md` from `collectArtRefs(core, [fixture])` as soon as step 1 is done, and `art.test.ts` loads `ART_IDS` and `WORLD_ART_IDS` through a test-only glob when those kits exist (the test is conditional on the folder being present, and a second test fails if the folder is present but the check did not run). |
+| Service worker does not cache lazy chunks, so solo offline play breaks | Verify after a build by loading once, going offline and reloading; if it fails, file `docs/requests/rpg-content--sw-chunks.md` for the shell owner. |
+| A cross-folder glob resolves nothing in the test environment | The loader takes the glob map as an injectable default argument, so tests pass a stub and production passes the real one. |
+| The baseline policy is too clever or too dim, making bands meaningless | `curveGate`'s "mark rules matter by at least one round" assertion pins its skill level; the worst-pair column shows when one Calling is carrying the number. |
+| Tone lint false positives slow pack writers down | Whole-word matching, a per-kit allow file with reasons, and `review` severity for the judgement calls. |
+| Thirty-two Loose Ends with unique rule cards is a lot of writing | Higher tiers add one rule to the tier below; `explainOrder` generates a default card line, so a hand-written card is an improvement, not a requirement. |
+
+**v1** (must ship): everything in sections 3, 4 and 5; all counts in checklist item 2; the fixture chapter;
+the full test suite including the three gates; `cast.md`, `AUTHORING.md` and `README.md`. If time runs short,
+cut in this order and say so in the README: Reruns and Tin Things tiers 3 and 4, the 20 item bases with
+`minIlvl` above 13, tier 3 Knacks, the second Path skill of each Path. Nothing chapters 0 to 3 need is on that
+list.
+
+**Later**
+
+- Base skills 9 to 12 per Calling (unlocks at 13, 15, 17, 19) and full four-skill Paths with capstones at 30.
+- Six more Storied recipes (chapters 4 to 9) and about 30 more item bases with higher `minIlvl`.
+- Meals and brews (`kind: 'brew'` recipes) and their buffs, with `rpg-galley`; bait and fish, with `rpg-fishing`.
+- A core pool of evergreen Kettle prompts for Tending and Far Lines; Far Lines condition definitions.
+- An Echo column in `balanceGate` asserting that a fight with Fray on one end runs about one round longer than
+  a coordinated one.
+- Knack re-picks after the level cap, which will give `offerKnacks` a `taken` argument.
+- Per-mark passive effects, if playtests show marks need more than cash-ins and Knots to feel distinct.
+- A preloader that warms the next chapter's art along with its data.
+

@@ -1,0 +1,171 @@
+// Background listeners the main frame mounts once: presence reporting, toasts for new inbox items and sync
+// errors, reward feedback, and the little party when the second partner comes aboard.
+import { useEffect, useRef } from 'react';
+import { useLocation } from 'wouter';
+import { onSyncError, setPresenceRoute, usePartner, useSpace } from '@/core/sdk';
+import { toast } from '@/core/ui';
+import { celebrate, haptics, sfx } from '@/core/fx';
+import { rewards, useInbox, useWallet, type RewardEvent } from '@/core/services';
+import { getFeature } from '@/core/registry';
+import { go } from '@/core/nav';
+import { getPref, setPref } from '@/core/prefs';
+import { gainText, walletGain, type WalletLike } from '../logic/home';
+import { safeLink } from '../logic/inbox';
+import { presenceAt } from '../logic/places';
+import { sentence } from '../parts/common';
+
+/** Tell the partner which screen we are on (top-level screen or feature id only — never a sub-path). */
+function usePresenceReporting(): void {
+  const [path] = useLocation();
+  const at = presenceAt(path);
+  useEffect(() => {
+    setPresenceRoute(at);
+  }, [at]);
+  useEffect(() => () => setPresenceRoute(null), []);
+}
+
+/** A toast for each inbox item that arrives while the app is open (not for the backlog found at start-up). */
+function useInboxToasts(): void {
+  const inbox = useInbox();
+  const [path] = useLocation();
+  const seen = useRef<Set<string> | null>(null);
+  const pathRef = useRef(path);
+  pathRef.current = path;
+
+  useEffect(() => {
+    if (inbox.loading) return;
+    if (seen.current === null) {
+      seen.current = new Set(inbox.items.map((item) => item.id + ':' + item.at));
+      return;
+    }
+    const known = seen.current;
+    const fresh = inbox.items.filter((item) => item.readAt == null && !known.has(item.id + ':' + item.at));
+    for (const item of inbox.items) known.add(item.id + ':' + item.at);
+    if (fresh.length === 0) return;
+
+    const here = pathRef.current;
+    const worth = fresh.filter((item) => {
+      const target = safeLink(item.link) ?? `/f/${item.feature}`;
+      // Already looking at it (or at the inbox itself): no need to announce it.
+      return here !== '/inbox' && !here.startsWith(target);
+    });
+    if (worth.length === 0) return;
+    sfx.play('notify');
+    haptics.light();
+    const first = worth[0];
+    const icon = getFeature(first.feature)?.icon ?? '💌';
+    if (worth.length === 1) {
+      const target = safeLink(first.link) ?? `/f/${first.feature}`;
+      toast(sentence(first.title, first.body), {
+        icon,
+        action: { label: 'Open', onClick: () => go(target) },
+      });
+    } else {
+      toast(`${worth.length} new things washed up for you`, { icon: '💌', action: { label: 'See them', onClick: () => go('/inbox') } });
+    }
+  }, [inbox.items, inbox.loading]);
+}
+
+/** A write the server refused has already been rolled back by the SDK; say so, once, calmly. */
+function useSyncErrorToasts(): void {
+  useEffect(() => {
+    let last = 0;
+    return onSyncError((error) => {
+      const t = Date.now();
+      if (t - last < 4000) return; // one message for a burst of failures
+      last = t;
+      const tooBig = error.code === 'too_large';
+      toast(tooBig ? 'That was too big to save, so it was undone.' : 'A change could not be saved, so it was undone. Try it again in a moment.', { tone: 'warn' });
+      haptics.error();
+    });
+  }, []);
+}
+
+/**
+ * Reward feedback.
+ * - Something earned on this phone (rewards.onGranted): a toast with the amounts, a coin or pearl sound, and a
+ *   burst for Pearls and level-ups.
+ * - The wallet growing for any other reason (the partner earned something): a quiet toast, no fanfare.
+ */
+function useRewardFeedback(): void {
+  const wallet = useWallet();
+  const partner = usePartner();
+  const prev = useRef<WalletLike | null>(null);
+  const ownUntil = useRef(0);
+  const partnerName = partner?.name ?? null;
+
+  useEffect(() => {
+    return rewards.onGranted((event: RewardEvent) => {
+      ownUntil.current = Date.now() + 5000;
+      const text = gainText({ shells: event.shells, pearls: event.pearls, xp: event.xp, levelUp: null });
+      if (event.levelUp) {
+        celebrate('stars');
+        sfx.play('levelup');
+        haptics.success();
+        toast(`Bond level ${event.levelUp.to}! ${text}`.trim(), { icon: '✨', tone: 'pearl', duration: 5000 });
+        return;
+      }
+      if (!text) return;
+      if (event.pearls > 0) {
+        celebrate('pearls');
+        sfx.play('pearl');
+        haptics.success();
+      } else {
+        sfx.play('coin');
+        haptics.light();
+      }
+      toast(sentence(text, event.reason), { icon: event.pearls > 0 ? '🫧' : '🐚', tone: event.pearls > 0 ? 'pearl' : 'shell' });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (wallet.loading) return;
+    const next: WalletLike = { shells: wallet.shells, pearls: wallet.pearls, xp: wallet.xp, level: wallet.level };
+    const before = prev.current;
+    prev.current = next;
+    if (!before) return;
+    const gain = walletGain(before, next);
+    if (!gain || Date.now() < ownUntil.current) return; // our own grant already had its moment
+    const text = gainText(gain);
+    if (gain.levelUp !== null) {
+      celebrate('stars');
+      sfx.play('levelup');
+      toast(`Bond level ${gain.levelUp}! You two keep growing.`, { icon: '✨', tone: 'pearl', duration: 5000 });
+    } else if (text && partnerName) {
+      toast(`${partnerName} brought home ${text.slice(1)}`, { icon: gain.pearls > 0 ? '🫧' : '🐚', tone: gain.pearls > 0 ? 'pearl' : 'shell' });
+    }
+  }, [wallet.loading, wallet.shells, wallet.pearls, wallet.xp, wallet.level, partnerName]);
+}
+
+const PARTNER_SEEN_PREF = 'shell.partnerSeen.';
+
+/** Remember on this device that the pairing party has happened for this Raft. */
+export function markPartnerSeen(spaceId: string): void {
+  setPref(PARTNER_SEEN_PREF + spaceId, true);
+}
+
+/** The moment the second partner joins: hearts, a chime, and a warm line. Once per device per Raft. */
+function usePartnerArrival(): void {
+  const space = useSpace();
+  const partner = usePartner();
+  const partnerId = partner?.id ?? null;
+  const partnerName = partner?.name ?? '';
+  useEffect(() => {
+    if (!partnerId) return;
+    if (getPref<boolean>(PARTNER_SEEN_PREF + space.id, false)) return;
+    markPartnerSeen(space.id);
+    celebrate('hearts');
+    sfx.play('success');
+    haptics.success();
+    toast(`${partnerName} is aboard! The Raft has both of you now.`, { icon: '🦦', tone: 'accent', duration: 6000 });
+  }, [partnerId, partnerName, space.id]);
+}
+
+export function Watchers(): null {
+  usePresenceReporting();
+  useInboxToasts();
+  useSyncErrorToasts();
+  useRewardFeedback();
+  usePartnerArrival();
+  return null;
+}

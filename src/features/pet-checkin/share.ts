@@ -227,10 +227,9 @@ export function planTakeDown(input: {
 }): { ops: BatchOp[]; clear: string[]; fullCount: number; sky?: Sky | null } {
   const candidates = skyCandidates(input.myRecent, input.now);
   let recent = [...input.myRecent];
-  let currentSky = input.currentSky ?? null;
+  const currentSky = input.currentSky ?? null;
   const ops: BatchOp[] = [];
   const clear: string[] = [];
-  let touched = false;
   for (const entry of candidates) {
     const plan = planSetShare({
       entry, next: { share: 'me' }, myRecent: recent, reactions: input.reactions, now: input.now, me: input.me, currentSky,
@@ -238,7 +237,6 @@ export function planTakeDown(input: {
     ops.push(...plan.ops.filter((o) => o.coll !== COLL.sky));
     clear.push(...plan.clear);
     recent = recent.map((e) => (e.id === entry.id ? plan.entry : e));
-    touched = true;
   }
   const out: { ops: BatchOp[]; clear: string[]; fullCount: number; sky?: Sky | null } = {
     ops, clear, fullCount: candidates.filter((e) => e.share === 'full').length,
@@ -246,7 +244,6 @@ export function planTakeDown(input: {
   const s = skyOps(recent, input.now, input.me, currentSky);
   ops.push(...s.ops);
   if ('sky' in s) out.sky = s.sky;
-  else if (touched) currentSky = null;
   return out;
 }
 

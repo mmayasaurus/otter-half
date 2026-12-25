@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  daysTogether, daysTogetherLabel, milestones, milestonesToNotice, nextMilestone, nextOccurrence, sortKeyDates,
+  byDayThenKind, markFiring, daysTogether, daysTogetherLabel, milestones, milestonesToNotice, nextMilestone, nextOccurrence, sortKeyDates,
   togetherSinceDate,
 } from './dateRules';
 import type { KeyDate } from './types';
@@ -120,31 +120,20 @@ describe('milestones', () => {
     expect(milestones(since, '2023-01-01', '2023-12-31')).toEqual([]);
     // inclusive on both ends
     expect(milestones(since, '2024-02-01', '2024-04-01').map((m) => m.id)).toEqual(['months-1', 'months-3']);
-    // a same-day tie: 1,001 nights and nothing else; craft a tie with days and years instead
-    const tie = milestones('2023-01-01', '2023-01-01', '2030-01-01').filter((m) => m.day === '2025-09-27');
-    expect(tie.map((m) => m.id)).toEqual(['days-1000']);
     expect(milestones('invalid', '0000-01-01', '9999-12-31')).toEqual([]);
   });
 
-  it('orders a same-day tie by kind priority', () => {
-    // 365 days is not a milestone, so build a tie from months and fun: 1 Mar + 111 days = 20 Jun; no.
-    // Year 1 and "A dozen dozen" never tie either, so check the comparator through the notice list below
-    // and through a known natural tie: since 2023-04-10, months-9 (2024-01-10) vs none. Use an exhaustive scan.
-    let found = false;
-    for (let d = 1; d <= 28 && !found; d++) {
-      for (let m = 1; m <= 12 && !found; m++) {
-        const since = `2023-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const all = milestones(since, '0000-01-01', '9999-12-31');
-        for (let i = 1; i < all.length; i++) {
-          if (all[i].day === all[i - 1].day) {
-            const order = ['years', 'months', 'days', 'fun'];
-            expect(order.indexOf(all[i - 1].kind)).toBeLessThan(order.indexOf(all[i].kind));
-            found = true;
-          }
-        }
-      }
-    }
-    expect(found).toBe(true);
+  it('orders a same-day tie by kind priority and lets only the first of a day fire', () => {
+    // Natural ties are rare (57½ years ≈ 21,000 days), so the comparator is exercised directly.
+    const tied = [
+      { id: 'fun-x', day: '2030-01-01', kind: 'fun' as const },
+      { id: 'days-x', day: '2030-01-01', kind: 'days' as const },
+      { id: 'early', day: '2029-12-31', kind: 'fun' as const },
+      { id: 'months-x', day: '2030-01-01', kind: 'months' as const },
+      { id: 'years-x', day: '2030-01-01', kind: 'years' as const },
+    ].sort(byDayThenKind);
+    expect(tied.map((m) => m.id)).toEqual(['early', 'years-x', 'months-x', 'days-x', 'fun-x']);
+    expect(markFiring(tied).map((m) => m.fires)).toEqual([true, true, false, false, false]);
   });
 
   it('finds the next milestone on or after today', () => {

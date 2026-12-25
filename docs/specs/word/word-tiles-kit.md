@@ -60,9 +60,9 @@ merge, or reveal.
 
 ---
 
-## 3. Public API
+## 3. Screens and flows — for this kit, the public API
 
-Everything below is exported from `@/kits/word-tiles-kit`. Names refine the sketch in overview 4.5; the one
+The kit has no screens. Everything below is exported from `@/kits/word-tiles-kit`. Names refine the sketch in overview 4.5; the one
 structural change is that functions take a **`TileLexicon`** (built from the word-kit `Dictionary`) instead of the
 raw `Dictionary`, because the board needs two things the core dictionary does not have: two-letter words and a
 "common" judgement for two- and three-letter words. See 3.2.
@@ -144,7 +144,7 @@ export interface BoardTile { letter: string; blank: boolean; seat: Seat; move: n
 export interface ScoredWord {
   word: string; cells: number[];                        // in reading order
   base: number;                                         // letter values with letter premiums applied
-  multiplier: 1 | 2 | 3 | 4 | 6 | 9;                    // product of word premiums newly covered
+  multiplier: number;                                   // product of word premiums newly covered (1, 2, 3 or 4 on this board)
   score: number;                                        // base * multiplier
 }
 export interface ScoredMove {
@@ -298,7 +298,7 @@ export const game = defineGame<Stored, string /* encoded move */, { mode: TileMo
   },
   result: (s) => { const st = replay(s.seed, s.mode, decodeMoves(s.log));
     if (st.phase !== 'over') return null; const f = finalScores(st);
-    return { winner: f.winner ?? 'draw', scores: f.scores }; },
+    return { winner: f.winner ?? 'draw', scores: f.scores }; },   // co-op has no winner; the feature words it as shared score vs par
   ai: (s, seat, level, rng) => encodeMove(botMove(replay(s.seed, s.mode, decodeMoves(s.log)), lexOrThrow(),
         level === 'easy' ? 1 : level === 'medium' ? 2 : 3, () => rng.next())),
 });
@@ -497,7 +497,7 @@ Worked examples (all verified with a reference scorer; the first eight are requi
 | F | same as E | same cells, the `s` is a blank | SEA (0 + 1 + 2) ×3 = 9 · RAFTS 8 ×3 = 24 | **33** |
 | G | empty | `seaweed` across `(5,2)`–`(5,8)` | (2+1+1+5+1+1+4) ×2 = 30, + 35 full rack | **65** |
 | H | `cod` down column 3, rows 3–5 | `a` `(3,1)`, `n` `(3,2)`, `h` `(3,4)`, `o` `(3,5)`, `r` `(3,6)` | ANCHOR (1+1+2+6+1+1) = 12, two currents ×4 | **48** |
-| J | C's board before C (i.e. B) | lone `t` at `(6,5)` | NOT 3 · ET 2 (main axis across) | **5** |
+| J | the board after B | lone `t` at `(6,5)` | NOT 3 · ET 2 (main axis across) | **5** |
 | K | A | lone `s` at `(5,6)` | TIDES 6 (no premium reused) | **6** |
 
 ### 4.8 Ending the game
@@ -539,7 +539,7 @@ whose cross-words all pass the chosen tier. It is an anchor-based search over th
 3. For each axis, each of the 11 lines with an anchor, each anchor (left to right / top to bottom):
    - if the cell before the anchor is occupied, the left part is the existing run: descend it letter by letter
      (stop if the range dies) and extend right from the anchor;
-   - otherwise build left parts from the rack, up to `min(rackSize − 1, emptyNonAnchorCellsBefore)` letters, each
+   - otherwise build left parts from the rack, up to `min(tilesOnRack − 1, emptyNonAnchorCellsBefore)` letters, each
      step `lex.extend`, then extend right from the anchor.
    - *Extend right:* on an empty cell, try each distinct rack letter allowed by the cell's mask; a blank tries
      every letter in the mask. On an occupied cell, follow its letter. A word is recorded when at least one tile
@@ -657,15 +657,14 @@ Example A above (`tide` at cells 57–60) → `p1lt1mi1nd1oe`. Swap → `s` + th
 
 All lists are plain lowercase arrays in `data/`, inlined in JS (they total under 3 KB).
 
-### 6.1 `TWO_LETTER_WORDS` (124, complete)
+### 6.1 `TWO_LETTER_WORDS` (124, derived, not authored)
 
-Exactly the two-letter entries of the installed `word-list` package (the same source `word-kit` builds from). A
-node-environment unit test reads `node_modules/word-list/words.txt` and asserts set equality.
-
-`aa ab ad ae ag ah ai al am an ar as at aw ax ay ba be bi bo by ch da de di do ea ed ee ef eh el em en er es et
-ex fa fe fy gi go gu ha he hi hm ho id if in io is it ja jo ka ki ko ky la li lo ma me mi mm mo mu my na ne no nu
-ny ob od oe of oh oi om on oo op or os ou ow ox oy pa pe pi po qi re sh si so st ta te ti to ug uh um un up ur us
-ut we wo xi xu ya ye yo yu za zo`
+Exactly the two-letter entries of the installed `word-list` package (the same MIT-packaged source `word-kit`
+builds from). Produce `data/twos.ts` once with a throwaway node script that filters
+`node_modules/word-list/words.txt` to length 2, and commit the result (124 words, sorted). A node-environment
+unit test reads the package file and asserts set equality, so the list can never drift.
+It runs from `aa`, `ab`, `ad` … to `za`, `zo`, and includes the ones the fixtures rely on: `at ax do ed en et ex id
+in it no on ox qi re ti xi`.
 
 ### 6.2 `COMMON_TWOS` (39, complete; the builder may trim, never add words outside 6.1)
 
@@ -803,9 +802,10 @@ No sound, haptics or animation in the kit, but its output is shaped so the consu
 12. `replay(seed, mode, moves)` deep-equals the state reached by applying the same moves one by one, needs no
     lexicon, and throws `TileReplayError` with the index for a corrupt log.
 13. Fixtures BM1, BM2 and BM3 return the stated counts, top plays, scores and ordering.
-14. On 50 random mid-game positions with the real dictionary, `searchMoves` (tier `all`, unlimited budget) returns
-    exactly the set of plays found by a brute-force reference in the test (every 2–8 letter word at every
-    position, filtered by `validateMove`).
+14. On 40 random mid-game positions, using a test lexicon made from a seeded 4,000-word sample of the real
+    dictionary plus the two-letter list, `searchMoves` (tier `all`, unlimited budget) returns exactly the set of
+    plays found by a brute-force reference in the test (every 2–8 letter word at every position, filtered by
+    `validateMove`). One slower run repeats this on 3 positions with the full dictionary.
 15. For 300 random positions and each level, `botMove` returns a move for which `validateMove` is `ok`; level 1
     never plays a main word or cross-word that is not `isCommon`.
 16. The benchmark test prints nodes and milliseconds for 30 positions; a blank-free search finishes within the

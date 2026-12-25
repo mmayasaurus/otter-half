@@ -111,8 +111,7 @@ export function localInstant(d: LocalDay, t: ClockTime): number {
   const hh = Number(m[1]);
   const mm = Number(m[2]);
   if (hh > 23 || mm > 59) throw new RangeError('bad time');
-  const date = new Date(2000, p.m - 1, p.d, hh, mm);
-  date.setFullYear(p.y, p.m - 1, p.d);
-  date.setHours(hh, mm, 0, 0);
+  const date = new Date(p.y, p.m - 1, p.d, hh, mm);
+  if (p.y < 100) date.setFullYear(p.y); // the Date constructor maps years 0–99 to 1900–1999
   return date.getTime();
 }

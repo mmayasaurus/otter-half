@@ -1,175 +1,947 @@
-// First drop of the data layer: the complete public surface over an in-memory store, so that everything
-// that imports '@/core/sdk' type-checks and runs. Replaced by the real engine (IndexedDB cache, outbox,
-// WebSocket sync) behind the same exports.
-import { createIdGenerator, compareIds } from './ids';
-import { applyData, validateOp, type WireOp } from './protocol';
-import type {
-  BatchOp, BlobInfo, Channel, CodeTicket, ConnectionState, Doc, ExportBundle, Json, Member, MemberInit,
-  Presence, Session, Space, SyncError, UploadOpts, WriteOpts,
+// The browser runtime of the data layer: device token, REST calls, session, server clock, the one
+// realtime socket (backoff reconnect + resume), presence, channels — and the `db` facade over the sync
+// engine. Importing this module is safe anywhere (node, tests, workers): it only starts when a window exists.
+
+import { SyncEngine, toWireOp } from './engine';
+import { createIdGenerator } from './ids';
+import {
+  LIMITS, byteLength, cloneJson, isValidName,
+  type ClientMsg, type DocsPage, type ServerMsg, type WireOp, type WirePresence,
+} from './protocol';
+import { deleteKV, openKV } from './store';
+import {
+  ApiError, ConflictError, OfflineError,
+  type BatchOp, type Channel, type CodeTicket, type ConnectionState, type Doc, type ExportBundle, type Json,
+  type Member, type MemberInit, type Presence, type Session, type Space, type SyncError, type WriteOpts,
 } from './types';
 
-export const now = (): number => Date.now();
+type Listener = () => void;
+
+const hasWindow = typeof window !== 'undefined' && typeof document !== 'undefined';
+const isDevBuild = Boolean(import.meta.env?.DEV);
+
+/** '' in development (same origin, Vite proxies /api) or the deployed Worker origin in production. */
+export const API_BASE: string = String(import.meta.env?.VITE_API_URL ?? '').replace(/\/+$/, '');
+
+function socketBase(): string {
+  if (API_BASE) return API_BASE.replace(/^http/i, 'ws');
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Small local storage (token, cached session, clock offset)
+// ---------------------------------------------------------------------------------------------------------
+
+const K_TOKEN = 'oh.token';
+const K_SESSION = 'oh.session';
+const K_CLOCK = 'oh.clock';
+const K_DEVTOKEN = 'oh.devtoken';
+
+function storageOf(kind: 'local' | 'session'): Storage | null {
+  if (!hasWindow) return null;
+  try {
+    return kind === 'local' ? window.localStorage : window.sessionStorage;
+  } catch {
+    return null; // storage blocked
+  }
+}
+
+function devToken(): string | null {
+  if (!isDevBuild) return null;
+  try {
+    return storageOf('session')?.getItem(K_DEVTOKEN) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where this page keeps its sign-in: the tab (dev sign-in) or the device. */
+function area(): Storage | null {
+  return storageOf(devToken() ? 'session' : 'local');
+}
+
+function readItem(key: string): string | null {
+  try {
+    return area()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeItem(key: string, value: string | null): void {
+  try {
+    if (value === null) area()?.removeItem(key);
+    else area()?.setItem(key, value);
+  } catch {
+    // storage full or blocked: the session lives for this page only
+  }
+}
+
+let memoryToken: string | null = null;
+
+function getToken(): string | null {
+  return devToken() ?? readItem(K_TOKEN) ?? memoryToken;
+}
+
+function setToken(token: string | null): void {
+  memoryToken = token;
+  if (token === null && devToken()) {
+    try {
+      storageOf('session')?.removeItem(K_DEVTOKEN);
+    } catch {
+      // ignore
+    }
+  }
+  writeItem(K_TOKEN, token);
+}
+
+/** Dev builds only: `#devtoken=<token>` signs this tab in as that device and is removed from the URL. */
+function consumeDevToken(): void {
+  if (!isDevBuild || !hasWindow) return;
+  const match = /(^#|[#&])devtoken=([^&]*)/.exec(location.hash);
+  if (!match) return;
+  const token = decodeURIComponent(match[2] ?? '');
+  const session = storageOf('session');
+  try {
+    if (token) {
+      if (session?.getItem(K_DEVTOKEN) !== token) session?.removeItem(K_SESSION);
+      session?.setItem(K_DEVTOKEN, token);
+    }
+  } catch {
+    memoryToken = token || null;
+  }
+  const rest = location.hash.replace(/(^#|&)devtoken=[^&]*/, '$1').replace(/^#&/, '#').replace(/^#$/, '');
+  history.replaceState(history.state, '', location.pathname + location.search + rest);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Server clock and ids
+// ---------------------------------------------------------------------------------------------------------
+
+let clockOffset = 0;
+let clockRtt = Infinity;
+let clockAt = 0;
+
+/** Server-synchronised epoch milliseconds. Use instead of Date.now(). */
+export function now(): number {
+  return Date.now() + clockOffset;
+}
+
+/** Unique, time-sortable id — the same order on both phones. */
 export const newId = createIdGenerator(now);
 
-type Listener = () => void;
-const EMPTY: Doc[] = [];
-const colls = new Map<string, { docs: Map<string, Doc>; list: Doc[] | null; subs: Set<Listener> }>();
-function coll(name: string) {
-  let c = colls.get(name);
-  if (!c) colls.set(name, (c = { docs: new Map(), list: null, subs: new Set() }));
-  return c;
-}
-function emit(name: string) {
-  const c = coll(name);
-  c.list = null;
-  c.subs.forEach((fn) => fn());
+function clockSample(serverNow: number, sentAt: number, receivedAt: number): void {
+  const rtt = Math.max(0, receivedAt - sentAt);
+  if (!Number.isFinite(serverNow) || rtt > 15_000) return;
+  // prefer the sample with the shortest round trip, but let it age out
+  if (rtt > clockRtt && receivedAt - clockAt < 10 * 60_000) return;
+  clockRtt = rtt;
+  clockAt = receivedAt;
+  clockOffset = Math.round(serverNow + rtt / 2 - receivedAt);
+  try {
+    storageOf('local')?.setItem(K_CLOCK, String(clockOffset));
+  } catch {
+    // ignore
+  }
 }
 
-let sessionState: Session = { status: 'signed-out', space: null, me: null, partner: null };
+// ---------------------------------------------------------------------------------------------------------
+// REST
+// ---------------------------------------------------------------------------------------------------------
+
+interface RequestOpts {
+  body?: unknown;
+  raw?: Blob;
+  /** send the device token (default true) */
+  auth?: boolean;
+}
+
+/** One API call. Rejects with OfflineError (unreachable) or ApiError (refused). */
+export async function request<T>(method: string, path: string, opts: RequestOpts = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = opts.auth === false ? null : getToken();
+  if (opts.auth !== false) {
+    if (!token) throw new ApiError('unauthorized', 'Not signed in', 401);
+    headers.Authorization = `Bearer ${token}`;
+  }
+  let body: BodyInit | undefined;
+  if (opts.raw) {
+    body = opts.raw;
+    headers['Content-Type'] = opts.raw.type || 'application/octet-stream';
+  } else if (opts.body !== undefined) {
+    body = JSON.stringify(opts.body);
+    headers['Content-Type'] = 'application/json';
+  }
+  const sentAt = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { method, headers, body, cache: 'no-store' });
+  } catch {
+    throw new OfflineError();
+  }
+  const receivedAt = Date.now();
+  let data: unknown = null;
+  const isJsonBody = (res.headers.get('content-type') ?? '').includes('application/json');
+  if (isJsonBody) {
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+  }
+  if (!res.ok) {
+    const error = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    if (!error && res.status >= 500) throw new OfflineError('The server cannot be reached right now'); // a proxy answered, not the API
+    if (res.status === 401 && token && token === getToken()) void signedOutByServer();
+    throw new ApiError(error?.code ?? 'internal', error?.message ?? `Request failed (${res.status})`, res.status);
+  }
+  const serverNow = (data as { now?: unknown } | null)?.now;
+  if (typeof serverNow === 'number') clockSample(serverNow, sentAt, receivedAt);
+  return data as T;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Session
+// ---------------------------------------------------------------------------------------------------------
+
+const SIGNED_OUT: Session = { status: 'signed-out', space: null, me: null, partner: null };
+let sessionState: Session = hasWindow ? { status: 'loading', space: null, me: null, partner: null } : SIGNED_OUT;
 const sessionSubs = new Set<Listener>();
-function setSession(next: Session) {
+let sessionRetry: ReturnType<typeof setTimeout> | null = null;
+let lastSessionCheck = 0;
+
+function setSessionState(next: Session): void {
+  if (JSON.stringify(next) === JSON.stringify(sessionState)) return;
   sessionState = next;
-  sessionSubs.forEach((fn) => fn());
+  syncEngineToSession();
+  for (const fn of [...sessionSubs]) fn();
 }
 
-function toWire(op: BatchOp): WireOp {
-  switch (op.op) {
-    case 'set': return { op: 'set', coll: op.coll, id: op.id, data: op.data, ...op.opts };
-    case 'merge': return { op: 'merge', coll: op.coll, id: op.id, patch: op.patch, ...op.opts };
-    case 'inc': return { op: 'inc', coll: op.coll, id: op.id, field: op.field, by: op.by };
-    case 'del': return { op: 'del', coll: op.coll, id: op.id, ifRev: op.opts?.ifRev };
+function applySession(space: Space, meId: string): Session {
+  const me = space.members.find((m) => m.id === meId) ?? null;
+  if (!me) {
+    setSessionState(SIGNED_OUT);
+    return sessionState;
+  }
+  const partner = space.members.find((m) => m.id !== meId) ?? null;
+  writeItem(K_SESSION, JSON.stringify({ space, me: meId }));
+  setSessionState({ status: 'ready', space, me, partner });
+  return sessionState;
+}
+
+interface SessionPayload {
+  token?: string;
+  space: Space;
+  me: Member;
+  now?: number;
+}
+
+function adopt(payload: SessionPayload): Space {
+  if (payload.token) setToken(payload.token);
+  applySession(payload.space, payload.me.id);
+  return payload.space;
+}
+
+/** Re-reads who we are from the server. Offline: keeps what we have and tries again later. */
+async function refreshSession(): Promise<void> {
+  if (!getToken()) {
+    setSessionState(SIGNED_OUT);
+    return;
+  }
+  lastSessionCheck = Date.now();
+  try {
+    adopt(await request<SessionPayload>('GET', '/api/me'));
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return; // handled by signedOutByServer()
+    if (sessionState.status === 'loading' && !sessionRetry) {
+      sessionRetry = setTimeout(() => {
+        sessionRetry = null;
+        void refreshSession();
+      }, 3_000);
+    }
   }
 }
-function apply(op: BatchOp): Doc | undefined {
-  const wire = toWire(op);
-  validateOp(wire);
-  const c = coll(op.coll);
-  const cur = c.docs.get(op.id);
-  const data = applyData(cur?.data as Json | undefined, wire);
-  if (data === undefined) {
-    c.docs.delete(op.id);
-    emit(op.coll);
-    return undefined;
+
+async function clearLocal(): Promise<void> {
+  const name = engineName;
+  stopEngine();
+  setToken(null);
+  writeItem(K_SESSION, null);
+  setSessionState(SIGNED_OUT);
+  if (name) await deleteKV(name);
+}
+
+/** The server no longer knows this device (signed out elsewhere, or the Raft was deleted). */
+async function signedOutByServer(): Promise<void> {
+  await clearLocal();
+}
+
+function requireSession(): { space: Space; me: Member } {
+  const { space, me } = sessionState;
+  if (!space || !me) throw new ApiError('unauthorized', 'Not signed in', 401);
+  return { space, me };
+}
+
+export const session = {
+  /** The current session (stable identity until it changes). */
+  get: (): Session => sessionState,
+  subscribe(cb: Listener): () => void {
+    sessionSubs.add(cb);
+    return () => {
+      sessionSubs.delete(cb);
+    };
+  },
+  /** Starts a new Raft with you as its first member and signs this device in. */
+  async createSpace(me: MemberInit, opts: { name?: string } = {}): Promise<Space> {
+    return adopt(await request<SessionPayload>('POST', '/api/spaces', { auth: false, body: { me, name: opts.name } }));
+  },
+  /** Joins your partner's Raft with their invite code and signs this device in. */
+  async joinSpace(code: string, me: MemberInit): Promise<Space> {
+    return adopt(await request<SessionPayload>('POST', '/api/spaces/join', { auth: false, body: { code, me } }));
+  },
+  /** A fresh invite code for your partner (single use, expires; replaces your previous one). */
+  invite(): Promise<CodeTicket> {
+    return request<CodeTicket>('POST', '/api/invite');
+  },
+  /** Changes your name, colour or otter. */
+  async updateMe(patch: Partial<MemberInit>): Promise<Member> {
+    const payload = await request<SessionPayload>('PATCH', '/api/me', { body: patch });
+    adopt(payload);
+    return payload.me;
+  },
+  /** Renames the Raft. */
+  async updateSpace(patch: { name: string }): Promise<Space> {
+    return adopt(await request<SessionPayload>('PATCH', '/api/space', { body: patch }));
+  },
+  /** A short-lived code that signs another of your devices in as you. */
+  linkDevice(): Promise<CodeTicket> {
+    return request<CodeTicket>('POST', '/api/devices/link');
+  },
+  /** Signs this device in with a code from linkDevice() on another device. */
+  async claimDevice(code: string): Promise<Space> {
+    return adopt(await request<SessionPayload>('POST', '/api/devices/claim', { auth: false, body: { code } }));
+  },
+  /** Signs this device out and erases its local copy. Writes that never reached the server are lost. */
+  async signOut(): Promise<void> {
+    if (engine && socketReady) await Promise.race([engine.flush(), delay(1_500)]);
+    try {
+      await request('DELETE', '/api/devices/current');
+    } catch {
+      // offline or already signed out: the local sign-out still happens
+    }
+    await clearLocal();
+  },
+  /** Everything you can see in the Raft, as plain JSON. */
+  exportAll(): Promise<ExportBundle> {
+    return request<ExportBundle>('GET', '/api/export');
+  },
+  /** Irreversibly deletes the whole Raft for both partners, then signs this device out. */
+  async deleteSpace(): Promise<void> {
+    const { space } = requireSession();
+    await request('DELETE', `/api/space?confirm=${encodeURIComponent(space.id)}`);
+    await clearLocal();
+  },
+};
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Engine lifecycle
+// ---------------------------------------------------------------------------------------------------------
+
+let engine: SyncEngine | null = null;
+let engineName = '';
+let engineWaiters: Array<() => void> = [];
+const collSubs = new Map<string, Set<Listener>>();
+const syncErrorSubs = new Set<(error: SyncError) => void>();
+
+function emitColl(coll: string): void {
+  const subs = collSubs.get(coll);
+  if (subs) for (const fn of [...subs]) fn();
+}
+
+function reportSyncError(error: SyncError): void {
+  if (!syncErrorSubs.size) console.warn('[sdk] a queued write was refused by the server and rolled back', error);
+  for (const fn of [...syncErrorSubs]) {
+    try {
+      fn(error);
+    } catch (err) {
+      console.error(err);
+    }
   }
-  const me = sessionState.me?.id ?? 'local';
-  const t = now();
-  const opts = 'opts' in op ? op.opts : undefined;
-  const doc: Doc = {
-    coll: op.coll, id: op.id, data, rev: (cur?.rev ?? 0) + 1,
-    createdAt: cur?.createdAt ?? t, createdBy: cur?.createdBy ?? me, updatedAt: t, updatedBy: me,
-    private: cur ? cur.private : Boolean(opts?.private || opts?.sealed), locked: false, pending: false,
+}
+
+/** Called for every queued write the server refuses after it was applied locally (it has been rolled back). */
+export function onSyncError(cb: (error: SyncError) => void): () => void {
+  syncErrorSubs.add(cb);
+  return () => {
+    syncErrorSubs.delete(cb);
   };
-  c.docs.set(op.id, doc);
-  emit(op.coll);
-  return doc;
+}
+
+function stopEngine(): void {
+  closeSocket(false);
+  if (engine) {
+    engine.dispose();
+    engine = null;
+    engineName = '';
+    for (const coll of collSubs.keys()) emitColl(coll);
+  }
+  setPartnerPresence(null);
+  updateConnection();
+}
+
+function syncEngineToSession(): void {
+  const { status, space, me } = sessionState;
+  const name = status === 'ready' && space && me ? `otter-half.${space.id}.${me.id}` : '';
+  if (name !== engineName) {
+    stopEngine();
+    if (name && me) {
+      engineName = name;
+      engine = new SyncEngine({
+        me: me.id,
+        kv: openKV(name),
+        now,
+        newId,
+        isOpen: () => socketReady,
+        isOffline: () => hasWindow && navigator.onLine === false,
+        send: socketSend,
+        fetchDocs: (coll, since, cont) =>
+          request<DocsPage>('GET', `/api/docs?coll=${encodeURIComponent(coll)}&since=${since}${cont ? '&cont=1' : ''}`),
+        emit: emitColl,
+        onState: updateConnection,
+        onSyncError: reportSyncError,
+      });
+      for (const coll of collSubs.keys()) emitColl(coll);
+      connect();
+    }
+  }
+  if (status !== 'loading') {
+    const waiters = engineWaiters;
+    engineWaiters = [];
+    for (const fn of waiters) fn();
+  }
+}
+
+/** Runs `fn` with the engine: at once when signed in, after the session has loaded otherwise. */
+function withEngine<T>(fn: (e: SyncEngine) => Promise<T>): Promise<T> {
+  if (engine) {
+    try {
+      return fn(engine);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
+  if (sessionState.status !== 'loading') return Promise.reject(new ApiError('unauthorized', 'Not signed in', 401));
+  return new Promise<void>((resolve) => engineWaiters.push(resolve)).then(() => {
+    if (!engine) throw new ApiError('unauthorized', 'Not signed in', 401);
+    return fn(engine);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Documents
+// ---------------------------------------------------------------------------------------------------------
+
+const EMPTY_DOCS: Doc[] = [];
+
+/** JSON round trip: drops `undefined` fields, detaches the value from the caller, rejects what JSON cannot hold. */
+function clean(value: unknown, what: string): Json {
+  let text: string | undefined;
+  try {
+    text = JSON.stringify(value);
+  } catch {
+    text = undefined;
+  }
+  if (text === undefined) throw new ApiError('invalid', `${what} must be plain JSON data`);
+  return JSON.parse(text) as Json;
+}
+
+function wire(op: BatchOp): { wire: WireOp; user: BatchOp } {
+  let user: BatchOp;
+  if (op.op === 'set') user = { ...op, data: clean(op.data, 'data') };
+  else if (op.op === 'merge') user = { ...op, patch: clean(op.patch, 'patch') };
+  else user = op;
+  return { wire: toWireOp(user), user };
+}
+
+function write(ops: BatchOp[]): Promise<SyncEngine> {
+  return withEngine(async (e) => {
+    const prepared = ops.map(wire);
+    await e.submit(prepared.map((p) => p.wire), prepared.map((p) => p.user));
+    return e;
+  });
+}
+
+function writeOne<T>(op: BatchOp): Promise<Doc<T>> {
+  // the optimistic document exists as soon as submit() has run its synchronous part
+  let optimistic: Doc<T> | undefined;
+  return withEngine(async (e) => {
+    const { wire: w, user } = wire(op);
+    const done = e.submit([w], [user]);
+    optimistic = e.get(op.coll, op.id) as Doc<T> | undefined;
+    await done;
+    return (e.get(op.coll, op.id) ?? optimistic) as Doc<T>;
+  });
 }
 
 export const db = {
-  get<T = any>(c: string, id: string): Doc<T> | undefined { return coll(c).docs.get(id) as Doc<T> | undefined; },
-  list<T = any>(c: string): Doc<T>[] {
-    const entry = coll(c);
-    if (!entry.list) entry.list = entry.docs.size ? [...entry.docs.values()].sort((a, b) => compareIds(a.id, b.id)) : EMPTY;
-    return entry.list as Doc<T>[];
+  /** Sync read from the local cache. */
+  get<T = any>(coll: string, id: string): Doc<T> | undefined {
+    return engine?.get(coll, id) as Doc<T> | undefined;
   },
-  async load(_c: string): Promise<void> {},
-  isLoading(_c: string): boolean { return false; },
-  async fetch<T = any>(c: string): Promise<Doc<T>[]> { return db.list<T>(c); },
-  async set<T = any>(c: string, id: string, data: T, opts?: WriteOpts): Promise<Doc<T>> {
-    return apply({ op: 'set', coll: c, id, data: data as Json, opts }) as Doc<T>;
+  /** Sync read from the local cache, ordered by id. The array keeps its identity until the collection changes. */
+  list<T = any>(coll: string): Doc<T>[] {
+    return (engine?.list(coll) ?? EMPTY_DOCS) as Doc<T>[];
   },
-  async add<T = any>(c: string, data: T, opts?: WriteOpts): Promise<Doc<T>> { return db.set<T>(c, newId(), data, opts); },
-  async merge<T = any>(c: string, id: string, patch: Partial<T> | Json, opts?: WriteOpts): Promise<Doc<T>> {
-    return apply({ op: 'merge', coll: c, id, patch: patch as Json, opts }) as Doc<T>;
+  /** True until the collection's local cache has been read (milliseconds) — never waits for the network. */
+  isLoading(coll: string): boolean {
+    return engine ? engine.isLoading(coll) : sessionState.status === 'loading';
   },
-  async inc(c: string, id: string, field: string, by: number): Promise<Doc> {
-    return apply({ op: 'inc', coll: c, id, field, by }) as Doc;
+  /** Makes sure a collection is loaded (cache, then server). Offline it resolves with what the cache has. */
+  load(coll: string): Promise<void> {
+    if (!isValidName(coll)) return Promise.reject(new ApiError('invalid', `Bad collection name "${coll}"`));
+    return withEngine((e) => e.load(coll));
   },
-  async del(c: string, id: string, opts?: WriteOpts): Promise<void> { apply({ op: 'del', coll: c, id, opts }); },
-  async reveal(c: string, id: string): Promise<Doc> {
-    const cur = coll(c).docs.get(id);
-    if (!cur) throw new Error('not found');
-    const doc = { ...cur, private: false };
-    coll(c).docs.set(id, doc);
-    emit(c);
-    return doc;
+  /** load + list */
+  async fetch<T = any>(coll: string): Promise<Doc<T>[]> {
+    await db.load(coll);
+    return db.list<T>(coll);
   },
-  async update<T = any>(c: string, id: string, fn: (cur: T | undefined) => T | undefined, _opts?: WriteOpts): Promise<Doc<T> | undefined> {
-    const next = fn(db.get<T>(c, id)?.data);
-    if (next === undefined) { await db.del(c, id); return undefined; }
-    return db.set<T>(c, id, next);
+  /** Create or replace (last write wins). */
+  set<T = any>(coll: string, id: string, data: T, opts?: WriteOpts): Promise<Doc<T>> {
+    return writeOne<T>({ op: 'set', coll, id, data: data as Json, opts });
   },
-  async batch(ops: BatchOp[]): Promise<void> { ops.forEach(apply); },
-  subscribe(c: string, cb: () => void): () => void {
-    const entry = coll(c);
-    entry.subs.add(cb);
-    return () => { entry.subs.delete(cb); };
+  /** set with a fresh newId() */
+  add<T = any>(coll: string, data: T, opts?: WriteOpts): Promise<Doc<T>> {
+    return writeOne<T>({ op: 'set', coll, id: newId(), data: data as Json, opts });
   },
-  async flush(): Promise<void> {},
+  /** JSON merge patch: null removes a key, arrays are replaced whole, nested objects merge; creates the doc if missing. */
+  merge<T = any>(coll: string, id: string, patch: unknown, opts?: WriteOpts): Promise<Doc<T>> {
+    return writeOne<T>({ op: 'merge', coll, id, patch: patch as Json, opts });
+  },
+  /** Atomic add on a numeric field ('score' or dotted 'a.b'); both partners' increments always both count. */
+  inc<T = any>(coll: string, id: string, field: string, by: number): Promise<Doc<T>> {
+    return writeOne<T>({ op: 'inc', coll, id, field, by });
+  },
+  async del(coll: string, id: string, opts?: WriteOpts): Promise<void> {
+    await write([{ op: 'del', coll, id, opts }]);
+  },
+  /** Makes my private (or sealed) doc visible to my partner. One-way. Needs the server. */
+  reveal<T = any>(coll: string, id: string): Promise<Doc<T>> {
+    return withEngine(async (e) => {
+      await e.submit([{ op: 'reveal', coll, id }], null);
+      const doc = e.get(coll, id);
+      if (!doc) throw new ApiError('not_found', 'There is no such document to reveal');
+      return doc as Doc<T>;
+    });
+  },
+  /**
+   * Read → fn → compare-and-set, retried on conflict (up to 5 attempts). Return undefined from `fn` to delete
+   * the document. Needs the server: rejects with OfflineError when it cannot be reached.
+   */
+  update<T = any>(
+    coll: string,
+    id: string,
+    fn: (cur: T | undefined) => T | undefined,
+    opts?: WriteOpts,
+  ): Promise<Doc<T> | undefined> {
+    return withEngine(async (e) => {
+      await e.load(coll);
+      for (let attempt = 0; ; attempt++) {
+        await e.settled(coll, id);
+        const cur = e.get(coll, id);
+        if (cur?.locked) throw new ApiError('forbidden', 'This document is still sealed by your partner');
+        const next = fn(cur ? (cloneJson(cur.data as Json) as T) : undefined);
+        let op: BatchOp;
+        if (next === undefined) {
+          if (!cur) return undefined;
+          op = { op: 'del', coll, id, opts: { ifRev: cur.rev } };
+        } else {
+          op = { op: 'set', coll, id, data: next as Json, opts: { private: opts?.private, sealed: opts?.sealed, ifRev: cur?.rev ?? 0 } };
+        }
+        try {
+          const { wire: w, user } = wire(op);
+          await e.submit([w], [user]);
+          return e.get(coll, id) as Doc<T> | undefined;
+        } catch (err) {
+          if (!(err instanceof ConflictError) || attempt >= 4) throw err;
+          // the refusal carried the current version: read it again and retry
+        }
+      }
+    });
+  },
+  /** Applied together on the server, all or nothing (≤ 100 ops). With any `ifRev` it needs the server. */
+  async batch(ops: BatchOp[]): Promise<void> {
+    if (!ops.length) return;
+    await write(ops);
+  },
+  /** Local change listener for one collection (the hooks use this). */
+  subscribe(coll: string, cb: () => void): () => void {
+    let subs = collSubs.get(coll);
+    if (!subs) collSubs.set(coll, (subs = new Set()));
+    subs.add(cb);
+    return () => {
+      subs.delete(cb);
+      if (!subs.size) collSubs.delete(coll);
+    };
+  },
+  /** Resolves when every queued write has been confirmed by the server. */
+  flush(): Promise<void> {
+    return engine ? engine.flush() : Promise.resolve();
+  },
 };
 
+// ---------------------------------------------------------------------------------------------------------
+// Connection state
+// ---------------------------------------------------------------------------------------------------------
+
+let connectionState: ConnectionState = { online: false, syncing: false, pendingWrites: 0 };
+const connectionSubs = new Set<Listener>();
+
+function updateConnection(): void {
+  const next: ConnectionState = {
+    online: socketReady,
+    syncing: engine ? engine.syncing() : false,
+    pendingWrites: engine ? engine.pendingWrites() : 0,
+  };
+  const cur = connectionState;
+  if (cur.online === next.online && cur.syncing === next.syncing && cur.pendingWrites === next.pendingWrites) return;
+  connectionState = next;
+  for (const fn of [...connectionSubs]) fn();
+}
+
+export const connection = {
+  get: (): ConnectionState => connectionState,
+  subscribe(cb: Listener): () => void {
+    connectionSubs.add(cb);
+    return () => {
+      connectionSubs.delete(cb);
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// Presence
+// ---------------------------------------------------------------------------------------------------------
+
+const NO_PRESENCE: Presence = { online: false, at: null, lastSeen: null, state: {} };
+let partnerPresence: Presence = NO_PRESENCE;
+const presenceSubs = new Set<Listener>();
+let myState: Record<string, Json> = {};
+let myRoute: string | null | undefined; // undefined: follow location.pathname
+let sentRoute: string | null | undefined;
+let routeTimer: ReturnType<typeof setInterval> | null = null;
+
+function setPartnerPresence(p: WirePresence | null): void {
+  const next: Presence = p
+    ? { online: p.online, at: p.online ? p.at : null, lastSeen: p.lastSeen, state: p.online ? p.state : {} }
+    : partnerPresence.lastSeen === null
+      ? NO_PRESENCE
+      : { online: false, at: null, lastSeen: partnerPresence.lastSeen, state: {} };
+  if (JSON.stringify(next) === JSON.stringify(partnerPresence)) return;
+  partnerPresence = next;
+  for (const fn of [...presenceSubs]) fn();
+}
+
+export const presence = {
+  get: (): Presence => partnerPresence,
+  subscribe(cb: Listener): () => void {
+    presenceSubs.add(cb);
+    return () => {
+      presenceSubs.delete(cb);
+    };
+  },
+};
+
+function currentRoute(): string | null {
+  if (myRoute !== undefined) return myRoute;
+  return hasWindow ? location.pathname.slice(0, LIMITS.routeLength) : null;
+}
+
+function sendPresence(force: boolean): void {
+  if (!socketReady) return;
+  const at = currentRoute();
+  if (!force && at === sentRoute) return;
+  sentRoute = at;
+  socketSend({ t: 'presence', at, state: myState });
+}
+
+/**
+ * Publishes small ephemeral state to the partner (shown in their usePresence().state). Keys merge into what
+ * you published before; a key set to null is removed. Everything is cleared when you disconnect. ≤ 1 KB.
+ */
+export function setPresence(state: Record<string, Json>): void {
+  const next: Record<string, Json> = { ...myState };
+  for (const [key, value] of Object.entries(state)) {
+    if (value === null || value === undefined) delete next[key];
+    else next[key] = value;
+  }
+  if (byteLength(JSON.stringify(next)) > LIMITS.presenceBytes) {
+    console.error('[sdk] setPresence: state is larger than 1 KB — ignored');
+    return;
+  }
+  if (JSON.stringify(next) === JSON.stringify(myState)) return;
+  myState = next;
+  sendPresence(true);
+}
+
+/**
+ * Tells the partner where in the app you are (usePresence().at). By default the SDK follows
+ * location.pathname by itself; the shell may call this to publish something else, or null to hide it.
+ */
+export function setPresenceRoute(route: string | null): void {
+  myRoute = route === null ? null : route.slice(0, LIMITS.routeLength);
+  sendPresence(false);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Channels
+// ---------------------------------------------------------------------------------------------------------
+
 const channelSubs = new Map<string, Set<(msg: any, from: string) => void>>();
+
+/** An ephemeral, best-effort channel between the two phones. Nothing is stored. */
 export function channel<T = Json>(name: string): Channel<T> {
+  if (!isValidName(name)) throw new ApiError('invalid', `Bad channel name "${name}"`);
   return {
-    send() {},
-    on(cb) {
-      let set = channelSubs.get(name);
-      if (!set) channelSubs.set(name, (set = new Set()));
-      set.add(cb);
-      return () => { set.delete(cb); };
+    send(msg: T): void {
+      if (!socketReady) return; // best effort: dropped while offline
+      const text = JSON.stringify(msg);
+      if (text === undefined) return;
+      if (byteLength(text) > LIMITS.channelBytes) {
+        console.error(`[sdk] channel "${name}": message larger than 16 KB — dropped`);
+        return;
+      }
+      socketSend({ t: 'msg', ch: name, d: JSON.parse(text) as Json });
+    },
+    on(cb: (msg: T, fromMemberId: string) => void): () => void {
+      let subs = channelSubs.get(name);
+      if (!subs) channelSubs.set(name, (subs = new Set()));
+      subs.add(cb);
+      return () => {
+        subs.delete(cb);
+        if (!subs.size) channelSubs.delete(name);
+      };
     },
   };
 }
 
-const OFFLINE: Presence = { online: false, at: null, lastSeen: null, state: {} };
-export const presence = {
-  get: (): Presence => OFFLINE,
-  subscribe: (_cb: Listener): (() => void) => () => {},
-};
-export function setPresence(_state: Record<string, Json>): void {}
-export function setPresenceRoute(_route: string | null): void {}
+// ---------------------------------------------------------------------------------------------------------
+// The realtime socket
+// ---------------------------------------------------------------------------------------------------------
 
-const CONN: ConnectionState = { online: false, syncing: false, pendingWrites: 0 };
-export const connection = {
-  get: (): ConnectionState => CONN,
-  subscribe: (_cb: Listener): (() => void) => () => {},
-};
+const PING_EVERY = 25_000;
+const PONG_WITHIN = 10_000;
+const MAX_BACKOFF = 15_000;
 
-export function onSyncError(_cb: (error: SyncError) => void): () => void { return () => {}; }
+let socket: WebSocket | null = null;
+let socketReady = false;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectAttempt = 0;
+let pingTimer: ReturnType<typeof setInterval> | null = null;
+let pongTimer: ReturnType<typeof setTimeout> | null = null;
 
-function ready(space: Space, me: Member): Space {
-  setSession({ status: 'ready', space, me, partner: space.members.find((m) => m.id !== me.id) ?? null });
-  return space;
+function socketSend(msg: ClientMsg): boolean {
+  if (!socket || !socketReady || socket.readyState !== 1) return false;
+  try {
+    socket.send(JSON.stringify(msg));
+    return true;
+  } catch {
+    return false;
+  }
 }
-export const session = {
-  get: (): Session => sessionState,
-  subscribe(cb: Listener): () => void { sessionSubs.add(cb); return () => { sessionSubs.delete(cb); }; },
-  async createSpace(me: MemberInit, opts?: { name?: string }): Promise<Space> {
-    const member: Member = { id: newId(), ...me, joinedAt: now() };
-    return ready({ id: newId(), name: opts?.name ?? 'Our Raft', createdAt: now(), members: [member] }, member);
-  },
-  async joinSpace(_code: string, _me: MemberInit): Promise<Space> { throw new Error('not connected'); },
-  async invite(): Promise<CodeTicket> { throw new Error('not connected'); },
-  async updateMe(patch: Partial<MemberInit>): Promise<Member> {
-    const { space, me } = sessionState;
-    if (!space || !me) throw new Error('not signed in');
-    const next = { ...me, ...patch };
-    ready({ ...space, members: space.members.map((m) => (m.id === me.id ? next : m)) }, next);
-    return next;
-  },
-  async updateSpace(patch: { name?: string }): Promise<Space> {
-    const { space, me } = sessionState;
-    if (!space || !me) throw new Error('not signed in');
-    return ready({ ...space, ...patch }, me);
-  },
-  async linkDevice(): Promise<CodeTicket> { throw new Error('not connected'); },
-  async claimDevice(_code: string): Promise<Space> { throw new Error('not connected'); },
-  async signOut(): Promise<void> { setSession({ status: 'signed-out', space: null, me: null, partner: null }); },
-  async exportAll(): Promise<ExportBundle> { throw new Error('not connected'); },
-  async deleteSpace(): Promise<void> { setSession({ status: 'signed-out', space: null, me: null, partner: null }); },
-};
 
-export const blobs = {
-  async upload(_file: Blob, _opts?: UploadOpts): Promise<BlobInfo> { throw new Error('not connected'); },
-  url(id: string): string { return `/api/blobs/${id}`; },
-  async remove(_id: string): Promise<void> {},
-};
+function ping(within: number): void {
+  if (!socket || !socketReady) return;
+  try {
+    socket.send('ping');
+  } catch {
+    closeSocket(true);
+    return;
+  }
+  if (pongTimer) clearTimeout(pongTimer);
+  pongTimer = setTimeout(() => closeSocket(true), within); // no answer: the connection is dead
+}
+
+function connect(): void {
+  if (!hasWindow || socket || !engine || sessionState.status !== 'ready') return;
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (navigator.onLine === false) return; // the 'online' event reconnects
+  const token = getToken();
+  if (!token) return;
+  const forEngine = engine;
+  const since = forEngine.connectSince();
+  let sock: WebSocket;
+  try {
+    sock = new WebSocket(`${socketBase()}/api/ws?token=${encodeURIComponent(token)}${since === null ? '' : `&since=${since}`}`);
+  } catch {
+    scheduleReconnect();
+    return;
+  }
+  socket = sock;
+  sock.onmessage = (event: MessageEvent) => {
+    if (socket !== sock || engine !== forEngine) return;
+    if (event.data === 'pong') {
+      if (pongTimer) clearTimeout(pongTimer);
+      pongTimer = null;
+      return;
+    }
+    if (typeof event.data !== 'string') return;
+    let msg: ServerMsg;
+    try {
+      msg = JSON.parse(event.data) as ServerMsg;
+    } catch {
+      return;
+    }
+    onServerMessage(msg, since, forEngine);
+  };
+  sock.onclose = () => {
+    if (socket === sock) closeSocket(true);
+  };
+  sock.onerror = () => {
+    // a close event follows
+  };
+}
+
+function onServerMessage(msg: ServerMsg, since: number | null, e: SyncEngine): void {
+  switch (msg.t) {
+    case 'ready': {
+      socketReady = true;
+      reconnectAttempt = 0;
+      if (clockRtt === Infinity) clockOffset = msg.now - Date.now(); // rough until /api/time answers
+      const me = sessionState.me?.id;
+      const other = msg.presence.find((p) => p.member !== me) ?? null;
+      setPartnerPresence(other ?? null);
+      sentRoute = undefined;
+      sendPresence(true);
+      if (pingTimer) clearInterval(pingTimer);
+      pingTimer = setInterval(() => ping(PONG_WITHIN), PING_EVERY);
+      if (routeTimer) clearInterval(routeTimer);
+      routeTimer = setInterval(() => sendPresence(false), 1_000);
+      e.handleReady(msg.seq, msg.resync, since);
+      updateConnection();
+      void request<{ now: number }>('GET', '/api/time', { auth: false }).catch(() => undefined);
+      return;
+    }
+    case 'changes':
+      e.handleChanges(msg.seq, msg.docs);
+      return;
+    case 'ack':
+      e.handleAck(msg.id, msg.result);
+      return;
+    case 'presence':
+      if (msg.presence.member !== sessionState.me?.id) setPartnerPresence(msg.presence);
+      return;
+    case 'msg': {
+      const subs = channelSubs.get(msg.ch);
+      if (subs) {
+        for (const fn of [...subs]) {
+          try {
+            fn(msg.d, msg.from);
+          } catch (err) {
+            console.error(err);
+          }
+        }
+      }
+      return;
+    }
+    case 'space':
+    case 'gone':
+      void refreshSession();
+      return;
+    case 'error':
+      console.warn('[sdk] the server refused a realtime message:', msg.error.message);
+      return;
+  }
+}
+
+/** Drops the socket now (without waiting for a close handshake) and optionally schedules a reconnect. */
+function closeSocket(reconnect: boolean): void {
+  const sock = socket;
+  socket = null;
+  const wasReady = socketReady;
+  socketReady = false;
+  if (pingTimer) clearInterval(pingTimer);
+  if (pongTimer) clearTimeout(pongTimer);
+  if (routeTimer) clearInterval(routeTimer);
+  pingTimer = pongTimer = routeTimer = null;
+  if (reconnectTimer) clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  if (sock) {
+    sock.onmessage = sock.onclose = sock.onerror = null;
+    try {
+      sock.close();
+    } catch {
+      // already closed
+    }
+    engine?.handleClose();
+    if (wasReady) setPartnerPresence(null);
+    updateConnection();
+  }
+  if (reconnect) scheduleReconnect();
+}
+
+function scheduleReconnect(): void {
+  if (reconnectTimer || !engine) return;
+  const base = Math.min(MAX_BACKOFF, 500 * 2 ** Math.min(reconnectAttempt, 6));
+  reconnectAttempt++;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connect();
+  }, base * (0.6 + Math.random() * 0.4));
+  // a socket that keeps failing may mean this device was signed out: ask the API (which can say 401)
+  if (reconnectAttempt >= 2 && Date.now() - lastSessionCheck > 30_000 && navigator.onLine !== false) void refreshSession();
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Start-up
+// ---------------------------------------------------------------------------------------------------------
+
+function boot(): void {
+  consumeDevToken();
+  try {
+    const savedOffset = Number(storageOf('local')?.getItem(K_CLOCK));
+    if (Number.isFinite(savedOffset)) clockOffset = savedOffset;
+  } catch {
+    // ignore
+  }
+  if (!getToken()) {
+    setSessionState(SIGNED_OUT);
+  } else {
+    // show the cached session at once (works offline), then confirm it with the server
+    let restored = false;
+    try {
+      const cached = JSON.parse(readItem(K_SESSION) ?? 'null') as { space?: Space; me?: string } | null;
+      if (cached?.space && cached.me && Array.isArray(cached.space.members)) {
+        restored = applySession(cached.space, cached.me).status === 'ready';
+      }
+    } catch {
+      restored = false;
+    }
+    if (!restored) setSessionState({ status: 'loading', space: null, me: null, partner: null });
+    void refreshSession();
+  }
+
+  window.addEventListener('online', () => {
+    reconnectAttempt = 0;
+    if (sessionState.status === 'loading') void refreshSession();
+    connect();
+  });
+  window.addEventListener('offline', () => closeSocket(false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (socket && socketReady) ping(5_000);
+    else {
+      reconnectAttempt = 0;
+      connect();
+    }
+  });
+}
+
+if (hasWindow) boot();

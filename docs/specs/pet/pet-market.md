@@ -143,8 +143,9 @@ Layout, top to bottom:
 
 Each item is the goods kit's `ItemCard` with:
 
-- `owned` true when `owns(itemId, 'either')`; the card then carries the text ribbon "Yours" (mine), "Theirs"
-  is never shown; a partner-owned or raft-owned item shows "In the Raft".
+- `owned` true when I own it or the Raft owns it. The card then carries a text ribbon: "Yours" when
+  `owns(itemId, me.id)`, otherwise "In the Raft". An item only my partner owns is not marked as owned (I can
+  still get one); its footer adds the small text "{partnerName} has one", which helps avoid doubled gifts.
 - `wished` true when it is on my wish list.
 - `footer`: `PriceTag` with `affordable` from the wallet, and, when the item is on the partner's wish list, a
   small heart with the partner's `OtterAvatar size={24}` and the accessible text "On {partnerName}'s wishes".
@@ -523,7 +524,7 @@ States: `open`, `agreed`, `bought`, `parked`, `withdrawn`, `closed`.
 
 | Current | Event (by whom) | Guard | Next |
 |---|---|---|---|
-| none, `withdrawn` | `ask` (anyone) | not `raftOwns`; `myOpenAsks < MAX_OPEN_ASKS` | `open`, `by` = asker, `round` + 1 |
+| none, `withdrawn`, `closed` | `ask` (anyone) | not `raftOwns`; `myOpenAsks < MAX_OPEN_ASKS` | `open`, `by` = asker, `round` + 1 |
 | `parked` | `ask` (the earlier asker) | as above, and `day.diff(today, parkedDay) >= REASK_DAYS` | `open`, `round` + 1 |
 | `parked` | `ask` or `yes` (the one who parked it) | not `raftOwns` | `agreed` |
 | `open` | `ask` or `yes` (not the asker) | none | `agreed`, `answeredBy` set |
@@ -532,14 +533,15 @@ States: `open`, `agreed`, `bought`, `parked`, `withdrawn`, `closed`.
 | `open`, `agreed` | `withdraw` (either partner) | none | `withdrawn` |
 | `agreed` | `bought` (system, with `ownedId`) | none | `bought` |
 | `open`, `agreed`, `parked` | `owned-elsewhere` (system) | `raftOwns` | `closed` |
-| `bought`, `closed` | anything | | error `done` |
+| `bought` | `sent-back` (system, after a refund) | none | `withdrawn` |
+| `bought` | anything else | | error `done` |
 | any | any other pairing | | error `not-allowed` |
 
 Guard failures return `{ error: 'owned' | 'too-many' | 'cooling' | 'not-allowed' | 'done' }`.
 
 Writes:
 
-- `ask` from "none", `withdrawn` or `parked` (cool-off passed) is a plain `db.set` of the whole document. It
+- `ask` from "none", `withdrawn`, `closed` or `parked` (cool-off passed) is a plain `db.set` of the whole document. It
   works offline. If both partners ask for the same item while apart, the later write wins and stays `open`
   with that partner as asker; the other partner then sees it as their partner's idea and one tap agrees.
 - Every other event is `db.update('pet-market.proposals', itemId, fn)` where `fn` applies `proposalReduce`
@@ -649,7 +651,8 @@ than `/recent`, which excludes gifts.
 The first time each member opens `/`, the market calls
 `rewards.grant({ feature: 'pet-market', reason: 'pet.market.welcome', shells: WELCOME_SHELLS, key:
 'pet-market:welcome:' + me.id })`. If the returned amount is above zero, Marigold's bubble shows the welcome
-line and `floatText('+30', walletPill)` plays. The key makes it once per member, ever.
+line and `floatText('+30', walletPill)` plays. The key makes it once per member, ever. Thirty each keeps both
+partners' baskets inside the platform's per-feature daily Shell cap of 60 even when they arrive on the same day.
 
 ### 4.12 Sending back (refunds)
 
@@ -661,9 +664,9 @@ line and `floatText('+30', walletPill)` plays. The key makes it once per member,
   purchases are not listed on my phone.
 - When a partner sends back a Raft purchase the other made, the other gets one inbox line (section 7). No feed
   post.
-- A proposal document whose item was sent back stays `bought` (history); the item can be asked for again
-  because `ask` from `bought` is not allowed. To allow it, the phone that performs the refund also sets the
-  proposal to `withdrawn` with a plain merge.
+- `ask` from `bought` is not allowed. So when an item that has a `bought` proposal is sent back, the phone
+  that performs the refund also applies the `sent-back` event (`db.update`), which sets the proposal to
+  `withdrawn` and lets the item be asked for again.
 
 ### 4.13 Offline and sync summary
 
@@ -809,7 +812,7 @@ Examples:
 
 1. Quill, bought: "Oh, it's you. I mean the {item}. The {item} is you."
 2. Quill, wrapped: "Wrapped and ribboned. I only kept one tiny bit of ribbon, for my shell."
-3. Quill, fresh: "A fresh table! I've been dying to show you these. The others can stay; I'm not a monster."
+3. Quill, fresh: "A fresh table! I've been itching to show you these. The others can stay; I'm not a monster."
 4. Marigold, fresh: "Fresh table. Same care, new things, slightly straighter this time."
 5. Marigold, bought: "The {item} will be happy with you. I can always tell."
 6. Marigold, wrapped: "Off it goes to {partnerName}. I tucked the corners in twice."
@@ -956,8 +959,8 @@ head-to-head anything. Kindness has no ledger.
 3. Asking for a fresh table while offline shows the new table at once and reaches the partner after
    reconnecting; two partners asking at the same moment end with three tables, not two.
 4. There is no way to pay for a fresh table, no timer, no countdown, no "last chance" or sale wording on any
-   screen (checked against the copy in `content/` by a unit test for the words "last chance", "hurry",
-   "only today", "sale", "% off", "ends").
+   screen (checked against the copy in `content/` by a unit test that matches these as whole words or
+   phrases, ignoring case: "last chance", "hurry", "only today", "sale", "% off", "ends").
 5. Opening an item shows `ItemArt`, name, blurb, rarity and price; a wearable is shown on my otter through the
    kit's `preview` prop without changing what the otter wears, and can be switched to the partner's otter.
 6. Buying a Shell item for me lowers the shared wallet by its price on both phones, adds the instance to my
@@ -1038,7 +1041,7 @@ src/features/pet-market/
 | `splitStall`, `unionSeen` | 4 and 4; all wearables; empty; unknown ids skipped; union is order-stable and deduplicated across tables |
 | `availability` | each of the six results; order of precedence (a staple that is also on a table is `staple`; a Pearl item on a wish list is `pearl`); held by me, by partner, by both |
 | `actionsFor` | every row of the matrix in 4.4; owned wearable; decor owned with and without `another` support; offline; short by exact amount; unpaired removes gift |
-| `proposalReduce` | every row of the table in 4.7; all five error codes; ask during cool-off on day 6 and day 7; the one who parked changes their mind; asker's `yes` only in open mode; `owned-elsewhere` from each live state; terminal states reject everything; `round` increments |
+| `proposalReduce` | every row of the table in 4.7; all five error codes; ask during cool-off on day 6 and day 7; the one who parked changes their mind; asker's `yes` only in open mode; `owned-elsewhere` from each live state; `bought` rejects everything except `sent-back`; re-ask from `closed`; `round` increments |
 | `canSettle`, `shellRoute` | funds short; stale and fresh claims at 59 s and 61 s; mixed Shell and Pearl price |
 | `cleanNote`, `validateDeliverAt`, `giftsToday`, `nextPendingStep` | 140 and 141 code points with emoji; whitespace runs; 9 and 10 minutes; 60 and 61 days; marks from yesterday do not count; pending without `ownedId` at 1 and 3 minutes; pending with a past `deliver.at` |
 | `pickLine`, `pickReaction` | deterministic for the same inputs; differs across keepers; never equals yesterday's index; pool of one |

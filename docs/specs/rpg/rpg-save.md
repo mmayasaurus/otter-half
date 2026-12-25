@@ -456,4 +456,992 @@ const d = useBattleDriver(runId);
 
 ---
 
-<!--PART2-->
+## 4. Rules and mechanics
+
+### 4.1 The transaction pattern (every write in section 3.7 follows it)
+
+```
+tx(name, key, derive):
+  for attempt in 1..4:
+    1. if needsUpdate()                      -> throw RpgError('needs-update')      (nothing written)
+    2. if key and receipts/{key} is in cache -> return its stored result, duplicate: true
+    3. snap = fresh read of every document the transaction touches (through migrate, section 4.2)
+    4. plan = derive(snap)                   -> { ops, result } | throw RpgError(...)   (pure, no I/O)
+    5. ops = [ ...guarded ops carrying ifRev, set receipts/{key} with ifRev: 0, ...increments and plain sets ]
+    6. await db.batch(ops)                   -> all or nothing
+         ok            -> run post-commit effects (best effort, each idempotent) and return result
+         OfflineError  -> throw RpgError('offline')
+         ConflictError -> wait for the next change on a touched collection or 1,500 ms, whichever comes
+                          first, then go to 1. NOTHING from this attempt is reused: not the ops, not the
+                          rolls, not the result.
+  throw RpgError('stale')
+```
+
+Rules that follow from it:
+
+1. **Idempotent.** A key names one logical act: `run.{runId}`, `joint.{pairId}`, `timer.{id}`,
+   `break.{uid}`, `spend.{callerKey}`, `grant.{callerKey}`, `x.{callerKey}` (exchange), `buy.{callerKey}`,
+   `pledge.{callerKey}`, `plaque.{callerKey}`. Keys and caller keys match `[A-Za-z0-9._-]{1,64}`; the key is
+   the receipt's document id. Calling any transaction again with the same key returns the first result.
+2. **Guarded.** Any document whose current value was read to decide the outcome is written with `ifRev`.
+   Increments (`inc`) never carry a guard and are only issued inside a batch that carries the receipt.
+3. **Never retry a stale write.** After a conflict the transaction re-reads and re-derives. A transaction
+   whose precondition no longer holds after the re-read (the partner already opened that node, already
+   claimed that timer) returns the partner's result, not an error.
+4. **Single-document owner writes** (`updateHero`, `setOrders`, `bankAssist`, `equip`) use the same loop
+   without a receipt: the write is its own idempotence (setting the same value twice is harmless).
+5. **Plain writes** (seals, `say`, `setFlag`, `bumpFlag`, `questStep`, `discover`) are optimistic, work
+   offline, and are only refused by the needs-update guard.
+6. Batches stay under 100 operations: a bundle may carry at most 12 items, 8 material kinds, 16 flags and 10
+   codex marks; `derive` throws `RpgError('invalid')` beyond that.
+7. A batch never contains `inc` on a document that might not exist without a preceding
+   `merge { v, ...identity fields }` on the same document in the same batch (merge creates it).
+
+### 4.2 Versions, migrations and the newer-than-me guard
+
+- Every document carries `v`. `DOC_V[collection]` is the version this build writes.
+- `MIGRATIONS[collection]` is an array of pure functions; entry `i` turns a `v = i + 1` document into
+  `v = i + 2` and returns a new object. `migrate(collection, doc)` applies every hop from `doc.v` to
+  `DOC_V[collection]` in order. A document with no integer `v >= 1` throws `RpgError('invalid')`; hooks skip
+  such a document and log once in dev builds. `doc.v > DOC_V[collection]` throws `NewerThanMe`.
+- **Lazy, on read.** All reads go through `read(coll, id)`: cache lookup, then `migrate`, memoised on
+  `coll/id/rev`. A document that needed a hop is written back once, in the background, with
+  `db.set(coll, id, migrated, { ifRev: doc.rev })`. `ConflictError` is ignored (the partner's phone did it, or
+  the document moved on); offline, the write-back waits. Write-backs are spaced 50 ms apart, at most 40 per
+  session start, so a big migration never floods the outbox.
+- **Additive fields need no bump:** readers use `doc.field ?? default`. Section 5 marks every optional field.
+- **Frozen fixtures.** `fixtures/v{n}/{collection}.json` holds at least two real-shaped documents per
+  collection per shipped version and is never edited after release. The test migrates each to latest and
+  runs it through the hand-written shape guard `isValid[collection]` (no schema library at runtime).
+- **Breaking hops** set `campaign.minClientV` inside the campaign migration.
+- **The guard.** `needsUpdate()` is true when any of these holds for a loaded `rpg-save` document:
+  `doc.v > DOC_V[coll]`; `campaign.minClientV > CLIENT_V`; `campaign.engineV > ENGINE_V`;
+  `campaign.contentV > CONTENT_V`; an open run's `battle.engineV > ENGINE_V`. While true: `useCampaign`
+  reports `needs-update`, `RpgGate` shows the update screen, every transaction and every plain write throws
+  `RpgError('needs-update')` before touching the SDK, and no write-back runs.
+- When this build is the newer one (`ENGINE_V > campaign.engineV` or `CONTENT_V > campaign.contentV`), the
+  background sync raises both fields on the campaign with CAS. Open battles keep running: the resolver always
+  uses the engine it has and stamps `battle.engineV` with it (overview decision R3).
+
+### 4.3 Presence and derived facts
+
+- While `RpgGate` is mounted the kit calls `setPresence({ rpg: 1 })`, and `setPresence({ rpg: null })` on
+  unmount. `useBattleDriver`, and the run screens of `rpg-story` and `rpg-campfire` through `useRun`, also
+  set `rpgRun: runId` (cleared on unmount).
+- `partnerHere` = partner presence is online and `state.rpg === 1`, **or** that was true less than
+  `PRESENCE_GRACE_MS` ago (moving between two `rpg-*` features remounts the gate; the grace hides the gap).
+- `partnerInRun(runId)` = online and `state.rpgRun === runId` (no grace).
+- `partnerAshore` comes from the platform port (section 4.13); false if the platform has no away mode.
+- `waitsForPartner` = paired, partner has a Tender, partner is not Ashore, and partner's id is not in
+  `campaign.settings.dontWaitFor`.
+- No hook or return value exposes `lastSeen` or any duration of absence.
+
+### 4.4 Seats, the party snapshot and Fray's place
+
+- `campaign.seats.a` is the member who created the campaign; `seats.b` is set (CAS) when the other member
+  creates their Tender. Seats never change. In every battle the heroes' unit uids are `'a'` and `'b'`.
+- `createHero` requires a campaign (it calls `createCampaign` first), writes `heroes/{me}` with `ifRev: 0`,
+  and in the same batch writes `orders/{me}` (the default orders below), `steps/{me}` (3 banked) and
+  `assists/{me}` (empty). A second call is a no-op. The initial `equip` is `{}`.
+- **Default Standing Orders** (also what Fray's loaned kit uses):
+  stance `steady`; rules, in order: `partnerFrazzled → rally → partner`,
+  `selfPoiseBelow 35 → guard → self`, `always → basic → threatening`.
+- **Fray's place.** If only one Tender exists (partner unpaired, or paired without a Tender), the party's
+  second hero is a deterministic loan: `memberId: 'fray'`, name "Fray", the Calling at index
+  `rollInt(campaign.seed, 'fray|calling', 5)` of the five Callings other than mine (in `CallingId`
+  declaration order), all four traits 1, `knownSkillIds` = that Calling's skills with `unlock <= 1`,
+  `skillIds` = the first four of those, default orders, no gear, a fixed neutral `look`. Screens never draw
+  that look: when `useParty().fray` is true they draw the Fray mascot. Fray's place earns no loot, no
+  materials and no Pearls, never waits, never votes, and disappears the moment the partner's Tender exists
+  (open runs keep the party they started with).
+- `snapshot(expeditionId?)` builds the engine's `PartySnapshot`: `level = levelFromXp(partyXp).level`;
+  heroes in seat order with `stats = deriveStats(build, level, equippedItems, campaign.knacks, c)`;
+  `tether` and `buffs` from the expedition (0 and `[]` without one); `tuning` = the effective tuning.
+- **Effective settings.** `tuning` is `'gentler'` if `settings.tuning === 'gentler'` (one partner asking is
+  enough); `'knottier'` only if `settings.tuning === 'knottier'` **and** the mutual switch
+  `custom.rpg.knottier` is active; otherwise `'standard'`. `openTable` is true only if `settings.openTable`
+  and `custom.rpg.open-table` is active. `setSettings({ dontWaitForMe })` adds or removes only my own id.
+
+### 4.5 Steps
+
+- One `steps/{memberId}` document per partner, written only by its owner.
+- **Accrual is derived, then stored on the next spend:**
+
+```
+accrue(doc, today, cap):
+  if no doc              -> { banked: 3, day: today }
+  d = max(0, dayDiff(doc.day, today))              // whole local days
+  if d == 0              -> unchanged
+  banked = max(doc.banked, min(cap, doc.banked + 3 * d));  day = today
+```
+
+  `cap = STEPS_CAP[campaign.settings.pace]`. Switching from weekends to daily never removes banked Steps
+  (the `max` keeps them); they simply stop growing until they drop below 9. A clock that moves backwards
+  earns nothing and loses nothing.
+- **A Step is charged per node, not per run.** `expedition.paid` lists node ids whose Step has been paid or
+  waived; re-opening a node after a regroup is free.
+- **A node costs 0 Steps when** any of: the partner is here right now (`partnerHere` and they have a
+  Tender); the node is a Together moment; the expedition's kind is `far`; the node is already in `paid`.
+  Otherwise it costs the opener 1 Step. With 0 banked the answer is `{ blocked: 'steps' }` and nothing is
+  written.
+- `useSteps().freeNow` mirrors the first condition, so the map can show the free state before a tap.
+- Off-path runs never cost Steps. The opener's `offPathN` for today is counted on `steps/{me}`; an off-path
+  run opened when `offPathN >= OFF_PATH_FULL_XP_RUNS` gets `xpPct: 50`, otherwise 100. Runs opened while the
+  partner is here, and Together runs, are not counted and always get 100. The percentage is stored on the
+  run when it opens.
+
+### 4.6 Route votes
+
+A **fork** is the set of nodes reachable now: `map.start` when `expedition.at` is null, else the `next` of
+the node at `expedition.at`. Votes are courtesy seals with context `sealCtx('route', expeditionId, at ??
+'start')` and payload `{ nodeId }`.
+
+1. Tapping a reachable node calls `openNode`, which first locks my vote for that fork. `voteRoute` locks a
+   vote for **any** fork on the map at any time (planning ahead); a vote can be changed until its fork
+   resolves. A vote naming a node that is not in the fork is ignored.
+2. One reachable node: no vote, `decidedBy: 'only'`.
+3. Both votes locked and equal: `'agreed'`.
+4. Both locked and different: if `expedition.lastRouteWonBy` is one of the partners, the **other** partner's
+   pick wins (`'turn'`); otherwise a keyed coin decides (`'coin'`):
+   `rollInt(campaign.seed, rollKey('exp', expeditionId, row, 'party', 'pick'), 2)`, 0 = seat a's pick.
+   Either way `lastRouteWonBy` becomes the partner whose pick was used. Sway never applies to routes.
+5. Only my vote is locked. It stands at once (`'solo'`) if `waitsForPartner` is false, **or** the fork has
+   been reachable for `ROUTE_WAIT_MS` (`now >= expedition.forkSince + ROUTE_WAIT_MS`), **or** the partner is
+   not online in the app and `ROUTE_WAIT_WHEN_PARTNER_OFFLINE` is false. Otherwise `openNode` returns
+   `{ blocked: 'vote', until: forkSince + ROUTE_WAIT_MS }` and sends one `vote` notice for the expedition.
+6. The winning node is opened even when it is not the node that was tapped; the result's `nodeId` says which.
+7. Route seals are swept when the expedition ends.
+
+### 4.7 The run contract
+
+**Together moments.** A node is one when its kind is `snarl` or `tieup`, or its `tags` include
+`'together'` (packs tag Crossroads scenes). An off-path run is one when `openRun` is given `together: true`.
+
+**`startExpedition`.** Story and short expeditions: `chapterId` must be `campaign.chapterId`, `index` must
+equal `campaign.expeditionsDone[chapterId] ?? 0`, and `campaign.expeditionId` must be null. The id is
+`x-{chapterId}-{index}`; if it already exists the call returns that id. Far Lines: one at a time
+(`campaign.farExpeditionId`), id `x-far-{campaign.farCount}`. The map is generated once with
+`generateExpedition({ seed: campaign.seed, chapterId, index, kind, rules, chartLevel })` and stored whole.
+Starting values: `at: null`, `forkSince: now`, `paws: 3`, `grit: 0`, `tether: 0`, `supplies: {}`,
+`buffs: []`, `paid: []`. One batch: expedition (`ifRev: 0`), campaign (`ifRev`), a Yarn entry
+`expedition.set-out`. Starting costs nothing.
+
+**`openNode(expeditionId, nodeId)`** (one transaction, re-derived on conflict):
+
+```
+1. expedition must be active, else RpgError('stale').
+2. if expedition.openRunId -> return { runId: openRunId, nodeId: openNodeId, resumed: true, decidedBy: 'only' }
+3. fork = reachable nodes; nodeId not in fork -> RpgError('stale')
+4. route vote (4.6). Waiting -> return { blocked: 'vote', until }. Otherwise nodeId = the winner.
+5. together = isTogether(node)
+6. Step (4.5). Short -> return { blocked: 'steps' }.
+7. run = { id: newId(), kind: node.kind, defId: node.defId, level: party level now,
+           seedKey: campaign.seed + '|run:' + id, origin: { expeditionId, nodeId },
+           returnTo: rpgLinks.expedition(expeditionId), status: 'open', together,
+           openedBy: me, openedAt: now, xpPct: 100,
+           waitUntil: together ? (waitsForPartner ? now + TOGETHER_WAIT_MS : now) : undefined }
+8. batch: set runs/{id} (ifRev 0) · merge expeditions/{id} { openRunId, openNodeId, paid, lastRouteWonBy }
+          (ifRev) · if a Step is charged: set steps/{me} with banked - 1, spent + 1 (ifRev)
+9. after commit: if together and the gate is 'waiting' -> rpgMoments.waiting('together', run.id, link)
+                 and return { blocked: 'waiting', runId, until: waitUntil }
+   else return { runId, nodeId, decidedBy, resumed: false }
+```
+
+`{ blocked: 'waiting' }` is information, not a wall: the run exists, the caller shows the Together card,
+and the partner who is here may enter the run to seal their own plan, vote or answer. Calling `openNode`
+again later returns the same run (step 2), still as `blocked: 'waiting'` until the gate changes.
+
+**The Together gate** (`useTogetherGate`, pure function `togetherGate(run, facts)`):
+
+| State | When | Meaning |
+|---|---|---|
+| `open` | the run is not a Together moment | play at once; Fray may hold the other end |
+| `ready` | Together, and the partner is in the Adventure | play it together |
+| `released` | Together, partner not here, and `now >= run.waitUntil` or `waitsForPartner` is false | the partner who is here may continue with Fray |
+| `waiting` | otherwise; `until = run.waitUntil` | get your part ready, or do something else |
+
+The gate is derived on every read; nothing is written to release it. `waitUntil` is set once and never
+extended. Waiting spends no Steps because Together nodes are free.
+
+**`openRun`** creates an off-path run. `origin: { questId }`: at most one open run per quest; if
+`quests/{questId}.runId` names an open run, that id is returned. `origin: { free: true }`: pass `key` to
+make the call idempotent (`receipts/open.{key}` stores the run id). `xpPct` follows 4.5. `level` is the party
+level now. Together runs get `waitUntil` and the `together` notice exactly as in `openNode`.
+
+**`patchRun`** lets a scene or camp screen store its progress (`run.scene`) with CAS so either phone can
+resume. The function receives the latest run and returns the new `scene` or null to leave it. `history`
+is capped at 40 entries.
+
+**`finishRun(runId, outcome)`** — the only way a run pays out:
+
+```
+1. run missing -> RpgError('not-found'). run.status == 'done' -> return receipt 'run.{runId}', duplicate: true.
+2. Battle runs (kind untangle, knotty, snarl): run.battle.phase must be 'done' (else RpgError('invalid')).
+   result = run.battle.state.outcome; took = run.battle.real. The caller's result and took are ignored.
+   Other runs: result = outcome.result; took = outcome.took ?? [me], filtered to real members.
+3. advances = result is neither 'regroup' nor 'withdrew'.
+4. joint = took holds both partners.
+5. xpBase = outcome.bundle.xp ?? (advances ? DEFAULT_XP[run.kind] : 0)
+   xp = floor(floor(xpBase * (joint ? 125 : 100) / 100) * run.xpPct / 100)
+6. Grant (4.8) of outcome.bundle to both real heroes, keyed rolls from run.id, foundBy = run.openedBy.
+7. Yarn entry: kind 'run.' + run.kind ('run.regroup' when result is 'regroup'), by = joint ? 'both' : took[0],
+   chapterId = campaign.chapterId, data = { defId, result, runId, fray: joint ? 0 : 1, ...outcome.yarn }.
+8. Expedition origin:
+     advances -> at = nodeId, path += nodeId, openRunId = openNodeId = null, forkSince = now,
+                 apply outcome.expedition; if nodeId == map.finale: status 'done', doneAt = now,
+                 campaign.expeditionId (or farExpeditionId) = null, and for story/short kinds
+                 campaign.expeditionsDone[chapterId] += 1
+     otherwise -> openRunId = openNodeId = null, apply outcome.expedition (the node stays reachable and paid)
+   Quest origin: quests/{questId}.runId = null.
+9. Kind 'tieup' and advances: apply tieLine(campaign.chapterId) in the same batch (4.11).
+10. Counters in the same batch: rpg.nodes +1 when advances; rpg.together +1 when joint; rpg.settled + the
+    number of foe units with settled == true (battle runs).
+11. joint: also set receipts/joint.run.{runId} (ifRev 0) so each phone can claim its Pearl half (4.13).
+12. batch: merge runs/{id} { status: 'done', doneAt, outcome: { result, bundleKey: 'run.' + id } } (ifRev)
+           · set receipts/run.{id} (ifRev 0) · campaign merge (ifRev, only if pity, expedition, chapter or
+           level-independent fields change) · inc campaign.partyXp · everything from steps 6 to 11
+13. after commit (best effort): sweep seals whose runId is this run; rpgMoments.resolved(run.id);
+    emit onRpgMoment 'drops' and, when the level rose, 'level-up'; level feed and milestone (4.13);
+    one stats.record for the platform (4.13).
+```
+
+`DEFAULT_XP = { untangle: 10, knotty: 20, snarl: 60, scene: 8, tieup: 8, camp: 5, trader: 0, cache: 0 }`
+(overview 2.4; if `rpg-engine` exports these numbers, import them instead of this table).
+
+`ExpeditionPatch` values are absolute and clamped: `tether` 0 to 5, `paws` 0 to 3, `grit` 0 to 3, `buffs`
+at most 8 ids, `supplies` at most 12 keys of non-negative integers. `patchExpedition` applies the same
+clamps mid-run (a lend-a-paw spends a Paw when the dice are rolled, not when the scene ends).
+
+`leaveExpedition` marks a Far Lines expedition `left`, clears `farExpeditionId`, and refuses story
+expeditions (`RpgError('invalid')`): the main path is never abandoned, only resumed.
+
+### 4.8 Grants
+
+`grant(bundle, key, o)` and the grant inside `finishRun`, `exchange`, `claimTimer` and `addHalf` share one
+pure function `deriveGrant(snap, bundle, { key, to, rollScope, foundBy, xp })`:
+
+1. **Recipients** = the real members selected by `to` (`'each'`, the default: both real heroes; a member
+   id: that hero only). Fray's place never receives anything.
+2. **XP** goes to `campaign.partyXp` by `inc` (shared, never per hero). `level.from` and `level.to` come from
+   `levelFromXp` before and after; `unlocks = unlocksBetween(from, to)`.
+3. **Loot tables.** For each `bundle.loot[i]`: `rollLoot({ tableId, level, heroes: recipients' builds,
+   pity, seed: campaign.seed, key: rollKey(rollScope, id, i, 'party', 'loot') }, c)`; `pity` is threaded
+   from one table to the next and written back to `campaign.pity` (that write is what puts `ifRev` on the
+   campaign).
+4. **Items** (rolled drops and `bundle.items`, each granted once per recipient) become `items/{uid}`
+   documents: `uid = newId()`, `v`, `ownerId` = the recipient, `foundBy`, `foundAt = now`, rolled values
+   stored as rolled. Two drops in one grant that share a `twinKey` and belong to different recipients get
+   each other's uid in `twinOf`.
+5. **Materials** (material drops and `bundle.mats`, per recipient): `merge mats/{member}.{material}
+   { v, memberId, materialId }` then `inc n`.
+6. **Flags** `bundle.flags`: `merge flags/{chapterId} { v, chapterId, flags }` (values set, not added).
+7. **Codex** `bundle.codex`: `merge codex/{kind}.{id}` (with `firstAt`, `by` only when the document is not
+   in the cache) then `inc count`. `codexNew` lists the ones that were new.
+8. **Yarn**: at most one entry per grant (`o.yarn`, or the run entry).
+9. The stored receipt holds exactly the `GrantReceipt` fields, so the second phone shows the same summary.
+
+Bundles never contain Shells or Pearls (overview R10). A bundle field this kit does not know is ignored.
+
+### 4.9 Courtesy seals
+
+- One document per partner per context: `seals/{contextId}.{memberId}` (`.fray` for Fray's place).
+- `draft(p)`: after 600 ms without another call, `merge { v, ctx, memberId, epoch, payload: p, locked:
+  false, by: me, runId }`. Plain write; works offline.
+- `lock(p)`: `set` the same document with `locked: true, lockedAt: now, by: me`. Payload at most 2 KB of
+  JSON (`RpgError('invalid')` beyond).
+- `unlock()`: allowed only while the partner's seal is not locked for this epoch as far as this phone knows;
+  it merges `locked: false`. If a resolver saw both locked before the unlock arrived, the resolution stands
+  and the next read shows the new epoch: the UI says the round has already played.
+- **Withholding.** The hook returns `theirs` only when both seals are locked for the same epoch, or when
+  `o.open` is true. `theirsLocked` and `theirsByFray` are always visible. The partner's document is in the
+  local cache (courtesy, not secrecy); no kit function other than the resolver and the hook reads its
+  payload, and nothing logs it.
+- **Epoch.** A seal whose `epoch` differs from the requested one counts as absent. Battle plans reuse one
+  context per run and use the round number as epoch, so a fight leaves two seal documents, not two per round.
+- **Fray's lock.** `{ locked: true, by: 'fray' }` merged onto the partner's seal document with CAS (`ifRev`
+  of what was read, 0 if none). Any draft payload the partner left is not touched and not used. A later
+  real `lock()` by the partner replaces it.
+- **Strict seals** (`o.strict`): `lock` writes the document with the SDK's `sealed: contextId` option, so
+  the server withholds it until both exist; the draft lives in a separate private document
+  `seals/{contextId}.{memberId}.draft` (`private: true`) that is deleted on lock. `unlock` deletes the
+  sealed document (allowed until the partner's exists). `open` and Fray's lock are not available on strict
+  seals. Used only for Deep Coals answers and the optional "unsaid" beat.
+- **Seals are working state.** Whoever consumes a completed pair copies what has to last (the pick into
+  `run.scene.history`, Kettle answers into the Yarn or the campfire's own collection). Seals with a
+  `runId` are deleted when that run or expedition finishes; any seal untouched for 30 days is swept.
+
+### 4.10 The battle driver
+
+One instance per mounted battle screen. All logic is in a pure `DriverCore` (testable against the fake
+store); the hook only binds it to React.
+
+**Start.** If `run.battle` is missing: status `starting`; compute
+`startBattle(c.encounter(run.defId), snapshot(expeditionId), c, run.seedKey)` and CAS-write
+`battle = { engineV: ENGINE_V, round: 1, phase: 'plan', state, lastEvents: [], lastFrom: 0, exchanges: 0,
+resolvedBy: me, tempo: 'live', real: [] }`. On `ConflictError` the partner's phone started it: read theirs.
+
+**Tempo** (what this phone shows; the stored `battle.tempo` records what the last exchange was):
+
+| Tempo | When | Plan length |
+|---|---|---|
+| `live` | the partner is in this run (`partnerInRun`) | exactly 1 action |
+| `echo` | not live, and Fray holds the partner's end for this exchange (Fray's place, `frayMode`, or a Fray lock exists) | 1 to 3 actions; the plan screen defaults to 1 |
+| `relay` | otherwise | 1 to 3 actions and one Signal |
+
+`lock` rejects a plan with 0 actions or more than `maxActions` (`RpgError('invalid')`).
+
+**Fray.** `canFray` = I have a Tender, the run is open, the partner is not in the run, the partner has no
+real lock for this epoch, and the Together gate is `open` or `released`. `continueWithFray()` requires
+`canFray` and my own plan locked, then writes Fray's lock (4.9). With `frayMode` on (always on for Fray's
+place) the driver calls it by itself right after every lock of mine while `canFray` holds. `frayMode` is
+per screen instance and starts off; `rpg-battle` decides when to offer it.
+
+**The resolve loop** runs on every change of the run, either plan seal, or the partner's orders:
+
+```
+if run.status != 'open' or battle.phase != 'plan' or needsUpdate -> stop
+r = battle.round;  A, B = the seals of seat a and seat b for context plan/{runId}, epoch r
+if not (A.locked and B.locked) -> stop
+if this phone did not write the most recent of the two locks -> wait 700 ms, then start over
+real = seats whose lock is not by Fray                      // at least one, by construction
+k = min over real seats of payload.actions.length, clamped to 1..3
+state = battle.state; events = []; n = 0
+for i in 0 .. k-1:
+    if state.outcome -> break
+    for each seat s:
+        real lock      -> act = payload.actions[i]
+        Fray's lock    -> act = echoAction(state, s, orders(s), c, run.seedKey).action
+                          unless the other seat's payload.assist names round i and a token that exists in
+                          this seat's assists document: then act = { use: token.skillId,
+                          targets: assist.targets, assistOf: memberOf(s) } and the token is marked used
+        if act is not among legalActions(state, s, c) (compared by use and targets)
+                       -> act = { use: 'guard', targets: [s] }   (dev builds log a warning)
+    { state, events: e } = resolveRound(state, { a: actA, b: actB }, c, run.seedKey)
+    events += e; n += 1
+write, as ONE batch:
+    set runs/{id} with battle = { engineV: ENGINE_V, round: r + n, phase: state.outcome ? 'done' : 'plan',
+        state, lastEvents: events, lastFrom: r, exchanges: exchanges + 1, resolvedBy: me,
+        tempo: both real ? (partnerInRun ? 'live' : 'relay') : 'echo',
+        real: union(battle.real, members of real seats), hash: stateHash(state) }      (ifRev: the run's rev)
+    + for each used assist token: set assists/{member} without it                       (ifRev)
+ConflictError -> throw the whole result away. Do not retry. The next change notification restarts the loop
+                 from the top with whatever the winner wrote.
+OfflineError  -> waitingOffline = true; start over when the connection returns.
+```
+
+Notes:
+
+- Rounds resolve one at a time through `resolveRound` so real plans, Fray and assists mix freely; the result
+  equals `resolveVolley` when both plans are real (a unit test asserts this).
+- Actions beyond `k` in the longer plan are dropped. The next exchange starts from fresh plans.
+- Orders are read at resolve time, so an edit made a minute ago already counts.
+- The engine never sees who is real. Fray "can finish a Splice but not start one" is the engine's
+  `echoAction` rule; half a Splice arriving without its partner half is the engine's to degrade.
+- The driver does not finish the run. When `status` is `done` either phone's screen calls `finishRun`.
+
+**Playing events.** Each phone remembers, per run, the highest round it has shown (`device.played`, a small
+`localStorage` map with an in-memory fallback, pruned when the run is gone). `eventsToPlay` is
+`battle.lastEvents` when `device.played < battle.round`, else empty; `playingFrom = battle.lastFrom`;
+`missedExchanges = max(0, battle.exchanges - device.exchangesSeen - 1)` (earlier exchanges are not stored;
+the screen points to the Yarn instead of replaying them). `ackPlayed(round)` stores both numbers.
+
+**Banked Assists.** `bankAssist(skillId)`: the skill must be one of my four equipped; capacity is 1, or 2
+at Bunkroom level 2 and above; a full bank rejects with `RpgError('full')`. Token id = `newId()`. Tokens
+persist across runs until used or removed with `unbankAssist`. Only the partner who is here can trigger
+one, only while Fray holds the owner's end, one per exchange.
+
+### 4.11 Gear, materials, exchange and two-key pledges
+
+- **`equip(slot, uid | null)`**: the item must be mine and its base's slot must equal `slot`
+  (`RpgError('not-yours' | 'invalid')`). CAS on my hero. Equipping during an open battle changes nothing
+  in that battle (stats were snapshotted at its start).
+- **`gift(uid, note?)`**: the item must be mine; `note` is trimmed to 140 characters. One batch: item
+  `{ ownerId: partner, giftedBy: me, note }` (`ifRev`), and my hero without it if it was equipped. Then
+  `rpgMoments.tell('gift', ...)` and a Yarn entry `gift.given`. Gifting to Fray's place is refused
+  (`RpgError('not-available')`). Calling again once the partner owns it is a no-op.
+- **`breakDown(uid)`**: mine and not equipped. Yield = `breakdownYield(item, c)` from `rpg-engine`. One batch:
+  delete the item (`ifRev`), receipt `break.{uid}`, material increments. Returns the bundle of materials.
+- **`upgrade(uid)`**: mine; `plus < 3` (the +4 and +5 steps are two-key, through `pledge`); cost and the
+  Workbench level it needs come from `upgradeCost(item, c)` in `rpg-engine`; too low a Workbench is
+  `RpgError('not-available')`; too few materials returns `false`. One batch: item `plus + 1` (`ifRev`),
+  receipt `up.{uid}.{plus + 1}`, material decrements. Only `plus` is stored; the stat value stays as rolled.
+- **`spendMaterials(cost, key)`**: every `cost[id]` must be a positive integer and my cached stock must
+  cover it, else `false` with nothing written. Batch: receipt `spend.{key}`, decrements. Only a member's own
+  materials are ever decremented, so two phones cannot race one stock; a member's own two devices could, and
+  `useMaterials` clamps at 0.
+- **`exchange`**: `spendMaterials` and `grant` in a single batch under receipt `x.{key}`. This is the solo
+  craft, the cooking pot and any materials-for-things trade. `to: 'me'` (default) or `'each'`.
+- **`buy`** (Shells): receipt `buy.{key}` moves through `paying → paid → done`. Write `paying`; call
+  `rpgMoments.spendShells`; on `'ok'` merge `paid`, then `grant(bundle, 'buy.' + key + '.g')`, then `done`.
+  A retry that finds `paid` skips the spend. A retry that finds `paying` older than 30 seconds treats it as
+  paid (the couple is favoured over the ledger; there is no real money anywhere). `'short'` and `'offline'`
+  delete the receipt and are returned as values.
+- **Two-key pledge.** `pledge` spends `myCost` and creates `timers/{id}` with `kind: 'two-key'`,
+  `durationMs: 0` and `payload: { ...payload, starter: me, partnerCost, bundle, halves: { [me]: now } }`
+  (receipt `pledge.{key}`), then sends the `two-key` notice. `addHalf(pledgeId)` (the other partner only):
+  spends `partnerCost`, grants `bundle` to the starter (`to: starter`; a Twin bundle uses `'each'` by
+  setting `payload.to`), stamps `craftedBy: [starter, me]` on every item made, marks the timer claimed,
+  notes the joint act `joint.craft.{pledgeId}`, resolves the notice, writes Yarn `twokey.made`. All one
+  batch. `cancelPledge` (starter, before the second half) refunds `myCost` and deletes the timer.
+
+### 4.12 Timers, stations, quests, flags, Sway, lines and stars
+
+- **`startTimer(t)`**: `timers/{id}` with `ownerId: me`, `startedAt: now`, `status: 'running'`; a caller
+  id makes it idempotent (`ifRev: 0`; an existing id is returned). Slot limits are the caller's rule.
+- **`sendOff(timerId)`**: only the partner who is not the owner, once, only while running and before
+  `startedAt + durationMs`. CAS sets `sendOff: { by, at }`. The engine applies the +20 percent when
+  `resolveTimed` sees `sendOff: true`.
+- **`claimTimer(timerId)`**: `resolveTimed(task, now, c)`; not done → `null`. Done → one batch: timer
+  `{ status: 'claimed', claimed: { by: me, at, receiptKey: 'timer.' + id } }` (`ifRev`), receipt, and the
+  grant of the rewards to `payload.to ?? 'each'`. The first phone to open it claims for both; the second
+  call returns the same bundle from the receipt. Nothing accrues past the duration.
+- **`contribute(stationId, part, key)`**: Shells go through `rpgMoments.spendShells`, materials through the
+  guarded batch. One batch under receipt `plaque.{key}`: `merge stations/{id} { v, stationId }`, `inc
+  progress.shells` and `progress.{materialId}`, `set plaques/{key}`. Then, if progress covers the cost of
+  the next level (`c` station definitions), a CAS raises `level`, subtracts the cost from `progress` and
+  appends `now` to `builtAt`; whoever wins that CAS posts the feed line. Level is capped at 5. If the
+  content has no station definitions the call rejects with `RpgError('not-available')`.
+- **`useStations()`** returns level 1 and empty progress for each of the six stations that has no document.
+- **`setFlag` / `bumpFlag`**: flag names match `[a-z0-9-]{1,40}`; `setFlag` merges `flags.{name} = n`;
+  `bumpFlag` is `db.inc` on `flags.{name}` after a creating merge.
+- **`questStep(questId, stepId, o)`**: merges `steps.{stepId} = { doneAt: now, by: o.by ?? me }` if absent
+  (a step already present is left alone), `state: 'active'`, and with `o.done` also `state: 'done', doneAt`.
+- **`passSway(to)`**: CAS `campaign.swayHeldBy = to`. Setting the value it already has is a no-op.
+- **`pickKnack(level, knackId)`**: party level must be at least `level`; CAS writes `campaign.knacks[index]`
+  (8 → 0, 16 → 1, 24 → 2; an earlier index must already be filled). The same pick twice is a no-op.
+- **`tieLine(chapterId)`**: if `linesTied` already has it, no-op. Otherwise CAS: append to `linesTied`;
+  `next` = the chapter after it in `rpg-content`'s `manifest.chapters`; if `next` exists and is `available`:
+  `chapterId = next.id`, `phase = 'chapter'`; else `phase = 'tending'`; `expeditionId = null`; counter
+  `rpg.chapters` +1; Yarn `line.tied`. Then `onRpgMoment('line-tied')`.
+- **`nameStar(chapterId, name)`**: the chapter's line must be tied; `name` is trimmed, 1 to 24 characters;
+  one star per chapter with id `star-{chapterId}`; the first name written stands (a different name later is
+  `RpgError('stale')`); Yarn `star.named`.
+
+### 4.13 Background sync (mounted by `RpgGate`, once per app session per phone)
+
+In this order, each step skipped while offline or `needs-update`:
+
+1. Raise `campaign.engineV` / `contentV` if this build is newer (4.2). Run pending migration write-backs.
+2. **Claim my halves.** For every `receipts/joint.*` whose `members` include me and whose `claimed` does
+   not: call the platform's pair half for `pairId`, then merge `claimed.{me} = now`.
+3. **Claim my milestones.** From the campaign derive the list `chapter.{id}` for each tied line,
+   `level.10 / 20 / 30` reached, `finale` when the last chapter's line is tied; for each one not in
+   `receipts/claims.{me}.done`, request the reward key and merge the mark.
+4. **Sweep**, at most 60 deletes per session: done runs with `doneAt` older than 30 days; claimed timers
+   older than 7 days; `left` or done Far Lines expeditions older than 30 days; seals untouched for 30
+   days. Run receipts older than 30 days are compacted to `{ v, key, kind, at, slim: true }`, never deleted.
+5. Emit `partner-arrived` when `partnerHere` turns true.
+
+### 4.14 Platform adapters (`rpgMoments`) and the port
+
+All platform calls go through one file, `platform.ts`, which implements this port. No other file in the
+domain imports rewards, notices, feed, stats, days or consent.
+
+```ts
+export interface RpgPlatform {
+  grantKey(key: 'quest.scene' | 'first.try' | `milestone.rpg.${string}`, sourceId: string, moduleId: string): Promise<RewardReceipt>;
+  pairHalf(pairId: string, moduleId: string, complete: boolean): Promise<RewardReceipt>;
+  spendShells(amount: number, moduleId: string, itemRef: string): Promise<'ok' | 'short' | 'offline'>;
+  stampQuestDay(moduleId: string): Promise<void>;
+  today(): DayKey; dayDiff(a: DayKey, b: DayKey): number;
+  usePartnerAshore(): boolean; useMutual(id: 'custom.rpg.knottier' | 'custom.rpg.open-table' | 'custom.rpg.deep-coals'): boolean;
+  notice(n: { cls: 'turn' | 'partner' | 'app'; kind: string; moduleId: string; title: string; body?: string; link: string; tag: string }): Promise<void>;
+  resolveNotice(tag: string): Promise<void>;
+  feed(p: { kind: string; moduleId: string; line: string; weight: 1 | 2 | 3; dedupeKey: string; link?: string; together: boolean }): Promise<void>;
+  recordPlay(moduleId: string, o: { vs: 'partner' | 'solo'; mode: string }): void;
+}
+```
+
+The builder binds it to whatever the platform ships. If the meta facades exist (`@/core/rewards`,
+`@/core/days`, `@/core/notify`, `@/core/feed`, `@/core/consent`), map one to one (reward **keys**, never
+amounts). If only `@/core/services` from `docs/PLATFORM.md` section 11 exists, use this table:
+
+| Port call | `@/core/services` binding |
+|---|---|
+| `grantKey('quest.scene')` | `rewards.grant({ feature, reason: 'quest.scene', shells: 10, xp: 10, key: 'rpg:scene:' + sourceId + ':' + me })` |
+| `grantKey('first.try')` | `rewards.grant({ ..., shells: 20, key: 'rpg:first:' + moduleId + ':' + me })` |
+| `grantKey('milestone.rpg.chapter' / '.finale' / '.level')` | Shells 50 / 100 / 25, 50, 100 for level 10, 20, 30; key `'rpg:' + key + ':' + sourceId + ':' + me` |
+| `pairHalf` | only when `complete` (the other half is already claimed): `rewards.grant({ ..., pearls: 1, xp: 10, key: 'rpg:pair:' + pairId })`; otherwise a zero receipt |
+| `spendShells` | `rewards.spend({ feature, reason: itemRef, shells })` → `'ok'` or `'short'`; `OfflineError` → `'offline'` |
+| `stampQuestDay` | `streaks.mark('quest')` is **not** used (no streaks in the Adventure); no-op |
+| `today`, `dayDiff` | `day.today()`, `day.diff(a, b)` |
+| `usePartnerAshore` | `false` |
+| `useMutual(id)` | `useMutualOptIn(id).active` |
+| `notice` | `notify.partner({ feature, title, body, link, kind: cls == 'turn' ? 'turn' : cls == 'partner' ? 'gift' : 'info', key: tag })` |
+| `resolveNotice` | `notify.clear(tag)` |
+| `feed` | `activity.post({ feature, text: line, link, together, key: dedupeKey })` |
+| `recordPlay` | `stats.record(moduleId, { result: 'done', vs, mode })` |
+
+What each `rpgMoments` call does:
+
+| Call | Effect |
+|---|---|
+| `nodeDone(runId, moduleId)` | Only if the run's receipt lists me in `took`: `grantKey('quest.scene', runId)`, `stampQuestDay`, `recordPlay`. Otherwise a zero receipt. Each partner's own phone calls it for itself |
+| `jointAct(pairId, moduleId)` | `set receipts/joint.{pairId}` (`ifRev: 0`, conflict ignored) with both real members; then claims my half as in 4.13 step 2 and returns its receipt. The partner's half is claimed by their own phone's sync, today or any later day. Refused quietly (zero receipt) when Fray holds the second place |
+| `firstTry(moduleId)` | `grantKey('first.try', moduleId)` |
+| `milestone('chapter', chapterId)` | feed line (weight 3, `rpg.chapter.{id}`), my reward key `milestone.rpg.chapter`; the partner's is picked up by their sync |
+| `milestone('finale')` | feed (weight 3), `milestone.rpg.finale` |
+| `milestone('level', n)` | n in 5, 10, 15, 20, 25, 30: feed (weight 2, `rpg.level.{n}`); n in 10, 20, 30: also `milestone.rpg.level`. Called by the kit itself after any grant that raises the level |
+| `milestone('splice-book')` | feed (weight 2) and nothing else; there is no reward key for it |
+| `waiting(kind, tag, link)` | One live notice per tag: reads `receipts/notice.{tag}`; if it is open for the same kind and recipient, nothing happens; else sends class `turn` with tag `rpg.{tag}` and stores `{ kind, to, at, open: true }`. A different kind for the same tag replaces the notice. No-op when unpaired |
+| `resolved(tag)` | `resolveNotice('rpg.' + tag)`, marks the note closed |
+| `tell(kind, o)` | `gift`, `waymark`: class `partner`. `errand-back`, `flag-up`: class `app`. Tag `rpg.{kind}.{hash of link}` so repeats collapse |
+| `post(kind, line, o)` | feed with `dedupeKey` (default `rpg.{kind}.{today}`), weight default 1 |
+| `bump(stat, n)` | `db.inc` on `codex/stat.{stat}` (after a creating merge). These counters are the domain's source of truth (`useCounters`) |
+| `spendShells` | the port call; used by the trader, station builds and `rpg.buy` |
+
+Feed lines the kit posts by itself: hero created (`rpg.hero.{memberId}`), level 5 / 10 / ... , station
+level raised. Every other feed line is posted by the feature that owns the moment, through `post`.
+
+### 4.15 What this kit assumes from `rpg-engine` and `rpg-content`
+
+These kits are specified in parallel. Each assumption is used in exactly one file, named here, so a
+mismatch is a one-file fix and never a change to this kit's public API.
+
+| Assumption | Used in |
+|---|---|
+| `Bundle` has optional `xp: number`, `loot: { tableId: Id; level: number }[]`, `items: ItemSeed[]` (an `ItemInstance` without `v, uid, ownerId, foundBy, foundAt`, plus optional `twinKey`), `mats: Record<Id, number>` (per recipient), `flags: Record<string, number>`, `codex: { kind: CodexKind; id: Id }[]` | `bundle.ts` |
+| `rollLoot(...).drops[memberId]` is a list of `{ k: 'item'; item: ItemSeed } \| { k: 'material'; id: Id; n: number } \| { k: 'nothing' }` | `bundle.ts` |
+| `breakdownYield(item, c): Record<Id, number>` and `upgradeCost(item, c): { mats: Record<Id, number>; workbench: number }` exist | `gear.ts` |
+| `resolveRound` advances exactly one round and sets `state.outcome` when the fight ends; `legalActions` returns options with `use` and `targets`; `'guard'` targeting self is always legal; `echoAction` never throws | `driver.ts` |
+| `Action.assistOf` makes the engine treat the action as a Banked Assist (no Focus cost) | `driver.ts` |
+| `resolveTimed` honours `sendOff: true` and returns `rewards` as a `Bundle` | `timers.ts` |
+| `c.all('station')` yields `{ id: StationId; levels: { shells: number; mats: Record<Id, number> }[] }` (cost to reach level 2 to 5) or is empty | `stations.ts` |
+| `manifest.chapters` is ordered by `index`; `c.chapter(id).regionId` and `c.region(id).rules` exist | `expedition.ts`, `campaign.ts` |
+| `c.item(baseId).slot` and `c.all('skill')` entries with `calling` and `unlock` exist | `gear.ts`, `party.ts` |
+
+If a needed function is missing at build time, write `docs/requests/rpg-save--<topic>.md`, build the rest,
+and keep the transaction's signature (the overview allows station, timer and quest bodies to follow).
+
+---
+
+## 5. Data model
+
+Eighteen collections of small documents. "CAS" = written with `ifRev` (alone or inside a batch). "Plain" =
+optimistic last-write-wins. Every shape has `v: number` first. Fields marked `?` are optional and read with
+a default. Nothing here is private except strict seals and their drafts. Size caps are tested (section 10).
+
+| Collection | Document id | Writes | Cap |
+|---|---|---|---|
+| `rpg-save.campaign` | `main` | CAS; `partyXp` by `inc`; settings by CAS | 2 KB |
+| `rpg-save.heroes` | `{memberId}` | CAS, owner only (a gift may also unequip the giver's own hero) | 1 KB |
+| `rpg-save.orders` | `{memberId}` | plain, owner only | 600 B |
+| `rpg-save.assists` | `{memberId}` | CAS: owner banks, resolver removes a used token | 300 B |
+| `rpg-save.items` | `{uid}` | create in a guarded batch; later CAS by the owner | 300 B |
+| `rpg-save.mats` | `{memberId}.{materialId}` | `inc` inside a guarded batch | 120 B |
+| `rpg-save.steps` | `{memberId}` | CAS, owner only | 200 B |
+| `rpg-save.expeditions` | `x-{chapterId}-{index}` or `x-far-{n}` | CAS | 2 KB |
+| `rpg-save.runs` | `{runId}` (time-sortable) | CAS | 8 KB (battle state at most 4 KB) |
+| `rpg-save.seals` | `{contextId}.{memberId}` (+ `.draft` when strict) | plain by the author; CAS for Fray's lock | 2.5 KB |
+| `rpg-save.flags` | `{chapterId}` | plain merge and `inc` | 2 KB |
+| `rpg-save.quests` | `{questId}` | plain merge | 600 B |
+| `rpg-save.stations` | `{stationId}` | `inc` for progress; CAS for a level | 300 B |
+| `rpg-save.plaques` | `{callerKey}` | create once in a guarded batch | 250 B |
+| `rpg-save.timers` | `{timerId}` | create once; CAS for send-off, claim and pledge halves | 1 KB |
+| `rpg-save.yarn` | time-sortable id | append only | 400 B |
+| `rpg-save.codex` | `{kind}.{id}` and `stat.{counter}` | merge then `inc` | 150 B |
+| `rpg-save.receipts` | the transaction key; `joint.{pairId}`; `notice.{tag}`; `claims.{memberId}` | create with `ifRev: 0`; later plain merges of own marks | 700 B (60 B once slim) |
+
+```ts
+export interface Campaign { v: number; seed: string; engineV: number; contentV: number; minClientV: number;
+  createdAt: number; createdBy: MemberId; seats: { a: MemberId; b: MemberId | null };
+  chapterId: Id; phase: 'prologue' | 'chapter' | 'tending';
+  expeditionId: string | null; farExpeditionId: string | null; farCount: number;
+  expeditionsDone: Record<Id, number>;                 // story and short expeditions finished per chapter
+  partyXp: number; knacks: Id[]; swayHeldBy: MemberId | null;
+  pity: Record<string, number>; linesTied: Id[];
+  stars: { id: string; name: string; chapterId: Id; by: MemberId; at: number }[];
+  settings: { pace: 'daily' | 'weekends'; tuning: Tuning; openTable: boolean; dontWaitFor: MemberId[] } }
+// created with: seed 'c-' + newId(), chapterId = manifest.chapters[0].id, phase 'prologue', partyXp 0,
+// settings { pace: 'daily', tuning: 'standard', openTable: false, dontWaitFor: [] }
+
+export type HeroDoc = HeroBuild & { v: number; seat: Seat; createdAt: number };
+export interface OrdersDoc { v: number; memberId: MemberId; orders: StandingOrders; updatedAt: number }
+export interface AssistsDoc { v: number; memberId: MemberId; tokens: { id: string; skillId: Id; bankedAt: number }[] }
+// items: the engine's ItemInstance, stored as is (it carries v, uid, ownerId)
+export interface MatDoc { v: number; memberId: MemberId; materialId: Id; n: number }
+export interface StepsDoc { v: number; memberId: MemberId; banked: number; day: DayKey; spent: number;
+  offPathDay?: DayKey; offPathN?: number }
+
+export interface ExpeditionDoc { v: number; id: string; kind: 'story' | 'far' | 'short'; chapterId: Id; index: number;
+  level: number;                                       // party level when it set out
+  map: ExpeditionMap;                                  // materialised once, never regenerated
+  at: string | null; path: string[]; forkSince: number;
+  openRunId: string | null; openNodeId: string | null;
+  paid: string[]; lastRouteWonBy: MemberId | null;
+  supplies: Record<Id, number>; paws: number; grit: number; tether: number; buffs: Id[];
+  status: 'active' | 'done' | 'left'; startedBy: MemberId; startedAt: number; doneAt?: number }
+export interface ExpeditionPatch { supplies?: Record<Id, number>; paws?: number; grit?: number; tether?: number; buffs?: Id[] }
+
+export type RunOrigin = { expeditionId: string; nodeId: string } | { questId: Id } | { free: true };
+export interface RunDoc { v: number; id: string; kind: NodeKind; defId: Id; level: number; seedKey: string;
+  origin: RunOrigin; returnTo: string; status: 'open' | 'done'; together: boolean;
+  openedBy: MemberId; openedAt: number; waitUntil?: number; xpPct: 50 | 100; doneAt?: number;
+  battle?: { engineV: number; round: number; phase: 'plan' | 'done'; state: BattleState;
+             lastEvents: BattleEvent[]; lastFrom: number; exchanges: number; resolvedBy: MemberId;
+             tempo: Tempo; real: MemberId[]; hash?: string };
+  scene?: { at: Id; history: { beat: Id; pick?: Id; band?: CheckBand; by: MemberId | 'both' }[] };
+  outcome?: { result: string; bundleKey: string } }
+
+export interface SealDoc<T = unknown> { v: number; ctx: string; memberId: MemberId | 'fray'; epoch?: number;
+  payload?: T; locked: boolean; lockedAt?: number; by: MemberId | 'fray'; runId?: string; touchedAt: number }
+
+export interface FlagsDoc { v: number; chapterId: Id; flags: Record<string, number> }
+export interface QuestDoc { v: number; questId: Id; state: 'active' | 'done'; startedAt: number; doneAt?: number;
+  steps: Record<Id, { doneAt: number; by: MemberId | 'both' }>; runId?: string | null }
+export interface StationDoc { v: number; stationId: StationId; level: 1 | 2 | 3 | 4 | 5;
+  progress: Record<Id, number>;                         // 'shells' and material ids, toward the next level
+  builtAt: number[] }
+export interface PlaqueDoc { v: number; id: string; stationId: StationId; towardLevel: number; by: MemberId;
+  at: number; shells?: number; mats?: Record<Id, number> }
+export interface TimerDoc { v: number; id: string; ownerId: MemberId; kind: Id; startedAt: number; durationMs: number;
+  seedKey: string; payload: unknown; status: 'running' | 'claimed';
+  sendOff?: { by: MemberId; at: number }; claimed?: { by: MemberId; at: number; receiptKey: string } }
+export type YarnDoc = YarnEntry & { v: number };
+export interface CodexDoc { v: number; kind: CodexKind | 'stat'; id: Id; firstAt?: number; by?: MemberId | 'both'; count: number }
+export interface ReceiptDoc { v: number; key: string; at: number; by: MemberId; slim?: boolean;
+  kind: 'run' | 'grant' | 'spend' | 'exchange' | 'buy' | 'break' | 'upgrade' | 'timer' | 'pledge' | 'plaque'
+      | 'open' | 'joint' | 'notice' | 'claims';
+  receipt?: GrantReceipt;                               // grants
+  state?: 'paying' | 'paid' | 'done'; runId?: string;   // buy; open
+  joint?: { pairId: string; moduleId: string; members: MemberId[]; claimed: Record<MemberId, number> };
+  notice?: { kind: string; to: MemberId; at: number; open: boolean };
+  done?: Record<string, number> }                       // claims.{memberId}
+```
+
+Ephemeral traffic: presence state `{ rpg: 1 | null, rpgRun: string | null }` only. This kit opens no
+channel and stores nothing in presence that needs to survive.
+
+Device-local (not synced): `localStorage['rpg-save.played']` = `{ [runId]: { round, exchanges } }`, at most
+20 runs, oldest dropped.
+
+Growth: about 1 run receipt, 1 Yarn line and 0 to 4 items a node. At 20 nodes a week a year is roughly
+1,000 receipts (60 KB once slim), 1,100 Yarn lines (300 KB at the cap, about 150 KB typical), a few hundred
+items after break-downs (60 KB), and under 100 other documents. The Yarn is one collection; if it passes
+2,500 entries, shard by chapter (a migration for later, section 11.4).
+
+---
+
+## 6. Content needed
+
+This kit ships no game content. It needs four small sets of data, all freshly written, all in its own folder.
+
+### 6.1 `strings.ts` (about 45 lines of copy)
+
+Flat record, linted with the platform copy lint where it exists and with `rpg-content/testing`'s `lintText`.
+Voice: seaside warmth, dry maritime paperwork, invitations and never debts. Banned words per the overview
+section 8. `{hero}` is the sender's Tender's name; no line names what the reader has not done, and no line
+contains a duration or a countdown.
+
+Structure: `notice.{kind}.title` and `.body` for the five waiting kinds; `tell.{kind}.title` for the four
+tell kinds; `feed.*` for the three kit-posted moments; `refusal.{reason}` for the nine refusals; `gate.*`
+for the update screen; `steps.*` and `fork.*` helper lines for the expedition screen.
+
+Examples (the builder writes the full set in this register):
+
+| Key | Text |
+|---|---|
+| `notice.plan.title` / `.body` | "A plan in a shell" / "{hero} has sealed a move. Yours opens it." |
+| `notice.vote.body` | "{hero} has a favourite way at the fork. Which way looks good to you?" |
+| `notice.together.title` / `.body` | "Saved you a spot" / "{hero} found something worth two pairs of paws." |
+| `notice.two-key.body` | "{hero} left half a thing on the Workbench. It is the right shape for yours." |
+| `notice.kettle.body` | "The Kettle asked a question and {hero} has answered. The lid lifts when you do." |
+| `feed.level` | "The Tenders reached party level {n}. Form 3-A (Notice of Getting Better at This) is filed." |
+| `refusal.offline` | "The lines need a connection for this one. Nothing is lost." |
+| `refusal.stale` | "The sea moved while you tapped. Have another look." |
+| `refusal.short` | "Not quite enough in the Kitbag yet." |
+| `steps.none` | "Three fresh Steps arrive with the morning. Walking together is always free." |
+
+### 6.2 Yarn kinds (the contract with `rpg-chronicle` and the engine's `recap`)
+
+`yarnKinds.ts` exports `YARN_KINDS`: about 20 entries of `{ kind: Id; data: string[] }` naming the data
+keys each kind carries (values are short strings or integers; at most 8 keys, strings at most 60
+characters). The kit writes the kinds marked K itself; features write the rest through `rpg.say`. Dabble's
+sentences are templates in `rpg-content`, not here.
+
+| Kind | Written by | Data keys |
+|---|---|---|
+| `hero.sworn` | K | `name`, `calling` |
+| `expedition.set-out` | K | `expeditionId`, `index` |
+| `run.untangle`, `run.knotty`, `run.snarl` | K | `defId`, `result`, `runId`, `fray`, `rounds`, plus what the battle screen adds (`splice`, `closest`) |
+| `run.scene`, `run.camp`, `run.tieup` | K | `defId`, `result`, `runId`, `fray`, plus the screen's own (`band`, `pick`) |
+| `run.regroup` | K | `defId`, `runId`, `fray` |
+| `line.tied`, `star.named` | K | `chapterId`; `name` |
+| `gift.given`, `twokey.made` | K | `baseId`, `to`; `baseId` |
+| `level.up` | K | `to` |
+| `fray.held`, `splice.first`, `kettle.answered`, `waymark.left`, `station.built`, `errand.back` | features | free, within the limits |
+
+Example data, with the kind of sentence `rpg-chronicle` might spin from it (illustration only):
+`run.untangle { defId: 'odd-socks-two', result: 'settled', fray: 1, rounds: 4 }` → "They settled two Odd
+Socks in four goes. Fray held one end and has asked for this to be written down twice."
+
+### 6.3 Frozen fixtures and the size fixture
+
+- `fixtures/v1/{collection}.json`: two or three realistic documents for each of the 18 collections (a
+  mid-fight run, a done run, a Fray-locked seal, a pledged two-key timer, a slim receipt ...). About 45
+  documents. Hand-written once, never edited.
+- `fixtures/synthetic/` plus one test-only generator `yearOfPlay(seed)` that produces a plausible year
+  (1,000 nodes) through the real transactions against the fake store; the size test measures it.
+- `fixtures/migration-demo/`: a three-version toy collection that exists only so the migration machinery
+  has real hops to prove before the first real one is written.
+
+### 6.4 Fray's loaned kit
+
+`FRAY_LOOK` (one neutral `HeroLook` constant; screens never draw it) and `DEFAULT_ORDERS` (section 4.4).
+
+---
+
+## 7. Rewards, notifications, activity-feed moments, stats tracked
+
+**Rewards** (keys, never amounts; all through `rpgMoments`):
+
+| Moment | Key | Who gets it | Idempotence |
+|---|---|---|---|
+| A finished run I took part in | `quest.scene` (platform cap: 2 a day) | each partner who took part, on their own phone | source id = run id |
+| Both sealed real plans in one fight; an In Sync vote; both Kettle answers; a two-key craft; a two-ended pull | `pair.play` half each | the Raft, when the second half lands, any later day | pair id; `receipts/joint.*` |
+| First visit to a feature | `first.try` | the member | module id |
+| A line tied; the finale; party level 10, 20, 30 | `milestone.rpg.chapter`, `.finale`, `.level` | each partner, on their own phone's sync | chapter id; level |
+| Trader and station builds | `spendShells` | spends from the wallet | `buy.{key}` / `plaque.{key}` receipts |
+
+Pearls are never spent here. A run played with Fray pays the same party XP and loot to both heroes and no
+Pearl. Shells never appear in a bundle.
+
+**Notices**
+
+| Class | Kind | Sent when | Tag | Resolved when |
+|---|---|---|---|---|
+| turn | `plan` | I lock a Relay plan and my partner has not (sent by `rpg-battle` through `waiting`) | run id | the round resolves, or the run finishes |
+| turn | `vote` | my fork pick waits (kit); a Crossroads vote waits (`rpg-story`) | `route.{expeditionId}`; run id | the fork resolves; the vote opens |
+| turn | `together` | a Together run opens and the partner is not here (kit) | run id | the run finishes |
+| turn | `two-key` | a pledge is made (kit) | pledge id | second half or cancel |
+| turn | `kettle` | my Kettle answer is sealed (`rpg-campfire`) | run id | both answered or run finished |
+| partner | `gift`, `waymark` | a gift with or without a note (kit); a Waymark (`rpg-expedition`) | per link | opened |
+| app | `errand-back`, `flag-up` | by `rpg-lodge`, `rpg-quests` | per link | opened |
+
+One live turn notice per tag. Never a second notice for the same thing, never a reminder, never a line
+about how long anything has been open. `finishRun` resolves the run's notice.
+
+**Feed** (posted by the kit): hero sworn in; party level 5, 10, 15, 20, 25, 30; station level raised.
+Everything else in the overview's feed list is posted by the owning feature through `rpgMoments.post` with a
+dedupe key (`rpg.chapter.{id}`, `rpg.splice.{today}`, `rpg.star.{chapterId}` ...). Ordinary nodes never post.
+
+**Stats.** "We" counters only, in `codex/stat.*`, read with `useCounters()`: `rpg.nodes`, `rpg.settled`,
+`rpg.together`, `rpg.chapters` (bumped by the kit inside the guarded batches), and `rpg.splices`,
+`rpg.insync`, `rpg.flourishes`, `rpg.kettle`, `rpg.fish`, `rpg.meals` (bumped by features through `bump`).
+One `recordPlay` per finished run per partner who took part feeds the platform's per-feature play count
+(`vs: 'partner'` when joint, else `'solo'`; `mode` = the run kind). No head-to-head record exists.
+
+---
+
+## 8. Juice and delight
+
+The kit is almost headless; its job is to make the delight possible and exactly-once.
+
+- `onRpgMoment` gives screens one place to hang ceremony: `level-up` (with the unlock list, so the hero
+  screen can open on the new skill), `drops` (the reward summary), `line-tied` (the map lights the line),
+  `round-resolved` (a light haptic on the phone that did not resolve), `partner-arrived` (the Steps chip
+  flips to "free while you are both here" with a small wobble). Events fire once per phone per cause.
+- Because loot for the away hero is real documents, their Kitbag has unopened parcels to find: items carry
+  `foundBy`, so the card can say who picked it up for them.
+- The stored last exchange means the away partner still gets the shell-cracking reveal of the final round
+  when they open a finished fight, before the summary.
+- Notice copy is Fray's and Dabble's voice (section 6.1): small, warm, a little official.
+- `RpgGate`'s update screen keeps the fiction ("a newer chart") and uses the UI kit's `EmptyState` with a
+  gentle scale-in; with reduced motion it simply appears.
+- No sound in this kit. Features play `rpgSfx` in response to moments.
+
+---
+
+## 9. Accessibility and settings
+
+- `RpgGate` uses `Screen`, real buttons (at least 44 px), a heading, and text that scales to 200 percent.
+  The update state is announced once through the UI kit's status role.
+- Every refusal has a plain-language line (`rpgErrorLine`) that says what to do next; screens show it with
+  the UI kit's `toast` or inline, never as a bare code.
+- Times this kit returns (`until`, `waitUntil`, `resolvesAt`) are for soft labels ("this evening",
+  "tomorrow morning") through the platform's date helpers. Screens do not render ticking countdowns.
+- Nothing depends on timing a tap: no transaction has a deadline; the 700 ms resolver delay and the 600 ms
+  draft delay are invisible to the player.
+- The battle log stays readable as text because `lastEvents` is stored data, not animation state.
+- Settings stored here (edited from `rpg-hero`'s settings tab and the hub; each is one `setSettings` call):
+
+| Setting | Values | Who can change | Notes |
+|---|---|---|---|
+| Pace | daily (bank 9) · weekends (bank 21) | either partner | shared; never removes banked Steps |
+| Tuning | gentler · standard · knottier | gentler or standard: either; knottier: needs the mutual switch too | gentler never reduces story or loot |
+| Open table | on · off | needs the mutual switch too | plans visible while drafting |
+| Don't wait for me | on · off | each partner for themself only | skips Together and fork waits for my partner |
+
+- Privacy: no hook exposes `lastSeen`, time away, or which partner did fewer of anything. Counters are
+  joint. `took` on a receipt exists to decide Pearls and Yarn wording, and screens must not turn it into a
+  comparison.
+
+---
+
+## 10. Acceptance checklist
+
+1. `node scripts/check.mjs rpg-save` is clean, and a test greps the folder to prove that only `platform.ts`
+   imports platform services and that no logic file calls `Math.random` or `Date.now`.
+2. Every fixture in `fixtures/v1` migrates to the current version and passes its shape guard; the
+   three-version demo collection migrates hop by hop; a document with `v` above `DOC_V` throws `NewerThanMe`.
+3. With one document one version too new in the fake store, `useCampaign` reports `needs-update`, every
+   transaction and plain write rejects, and no document revision on the fake server changes.
+4. Two simulated clients both lock a plan: exactly one compare-and-set on the run succeeds, the round
+   number rises by the number of rounds resolved (never twice that), both clients read identical
+   `battle.state` and `lastEvents`, and the losing client issued no second write.
+5. Relay: plans of 3 and 2 actions resolve 2 rounds. A fight that ends in round 1 of a 3-round exchange
+   stops there with `phase: 'done'`.
+6. Echo: A locks and calls `continueWithFray`; the round resolves using B's Standing Orders document as it
+   is at that moment; `battle.real` is `[A]`; `tempo` is `echo`. If B locks a real plan before A's
+   resolution is written, the stored result used B's plan or Fray's, never both, and the round count rose once.
+7. A's Banked Assist token is used when B's plan names it while Fray holds A's end; the token is gone
+   afterwards; a plan naming a token that does not exist resolves normally without it.
+8. `finishRun` called at the same moment by both clients yields one receipt: party XP rises once, each hero
+   receives each item once, there is one Yarn entry, both callers get the same `GrantReceipt` (one with
+   `duplicate: true`).
+9. A campaign change injected between derive and batch makes `finishRun` re-read and succeed on the next
+   attempt with freshly derived operations (the test asserts no operation object is reused).
+10. XP: a joint untangling pays `floor(10 * 125 / 100) = 12`; the 7th off-path run of a local day opened
+    alone pays half XP and full loot; a regroup pays 0 XP by default and leaves the node reachable and paid.
+11. Steps: `accrue` passes the table (banked 1, two days later, daily → 7; 8 → 9 next day; 9 on weekends
+    pace after four days → 21; 15 banked after switching to daily stays 15). A node costs 1 alone, 0 when
+    the partner is here, 0 for a Together node, 0 when re-opened; with 0 banked `openNode` returns
+    `{ blocked: 'steps' }` and writes nothing.
+12. Route votes: all five outcomes (`only`, `agreed`, `turn`, `coin`, `solo`) and the waiting case are
+    covered by `resolveRoute` tests, including a vote left ahead of time and the "partner is in the app,
+    so wait until `forkSince + 2 h`" case.
+13. Together gate: `open`, `ready`, `waiting`, `released` each reached in a test; turning on "don't wait for
+    me" or going Ashore releases a waiting run without any write to the run.
+14. Seals: `theirs` is undefined until both are locked for the same epoch; `open: true` shows it at once; a
+    seal from another epoch counts as absent; Fray's lock sets `theirsByFray` and never exposes a payload;
+    a plain lock made offline is delivered on reconnect.
+15. With one Tender only, `snapshot()` holds two heroes, the second with `memberId: 'fray'`; a finished run
+    creates no items or materials for it; `jointAct` returns a zero receipt.
+16. Gear: gifting an equipped item moves it and unequips it in one batch; a second call is a no-op;
+    `spendMaterials` and `exchange` return `false` / `null` when stock is short and leave every revision
+    unchanged; a repeated key returns the first receipt.
+17. Offline: every CAS transaction rejects with `RpgError('offline')` and leaves the local cache untouched.
+18. Size: every document produced by the `yearOfPlay` fixture is within its cap in section 5, and the whole
+    year is under 700 KB.
+19. `rpgMoments.waiting` called three times for one tag sends one notice; `resolved` clears it; a pending
+    Pearl half is claimed by the second client's sync on a later simulated day.
+20. **Two phones** (played through `rpg-expedition` and `rpg-battle` in their `e2e.play.mjs`, or the same
+    script against two fake clients): A and B each make a Tender. Both in the Adventure: A opens a node and
+    no Step is spent on either phone; both seal a plan; both phones show the same round within a second; A
+    finishes and both see the same level and their own new item. B closes the app. A opens the next node:
+    one Step is spent, Fray holds B's end, A finishes. A reaches the Snarl: A sees the Together card and
+    B has exactly one new notice. B reopens: B's Kitbag holds the item from the node B was away for, the
+    Yarn lists it, and both can now play the Snarl together.
+
+---
+
+## 11. Build notes
+
+### 11.1 Size and order
+
+L. Wave 1 is about 2,900 lines of non-test code; the follow-up bodies are about 600 more in files of their
+own. Publish in this order so wave 2 never waits:
+
+1. **Hour one:** `types.ts`, `constants.ts`, `index.ts` with every signature in section 3 (bodies that are
+   not ready reject with `RpgError('not-available')`), and `testing.ts` with the fake server. Features
+   compile and test against this.
+2. **Wave 1 must-have:** campaign, heroes, orders, items, materials, Steps, expeditions, runs, seals, the
+   Yarn, the battle driver, grants, `rpgMoments` core (`nodeDone`, `jointAct`, `waiting`, `resolved`,
+   `post`, `bump`, `milestone`), `rpgLinks`, `RpgGate`, migrations and fixtures.
+3. **May follow** (signatures already live): `contribute` and plaques, `startTimer` / `sendOff` /
+   `claimTimer`, `questStep` and quest runs, `pledge` / `addHalf` / `cancelPledge`, `buy`, the sweep.
+
+### 11.2 Suggested files
+
+| File | Holds | About |
+|---|---|---|
+| `index.ts`, `types.ts`, `constants.ts`, `strings.ts`, `yarnKinds.ts` | public surface, shapes, copy | 420 |
+| `env.ts` | `Env` (db, now, newId, members, presence, port, content, device) and the real binding | 80 |
+| `platform.ts` | the port and its binding (the only platform-service imports) | 150 |
+| `store.ts` | `read`, memoised migrate, write-back queue, `needsUpdate`, `tx` | 170 |
+| `migrations.ts`, `guards.ts` | hops, `DOC_V`, shape guards | 200 |
+| `selectors.ts`, `hooks.ts` | pure selectors; hooks over `useSyncExternalStore` | 400 |
+| `party.ts`, `steps.ts`, `route.ts` | seats, snapshot, Fray's kit; `accrue`; `resolveRoute` | 260 |
+| `seals.ts` | seal reads and writes, `useSealedPair`, `sealCtx` | 190 |
+| `campaign.ts` | create, heroes, orders, settings, Sway, Knacks, `tieLine`, `nameStar` | 200 |
+| `expedition.ts`, `runs.ts`, `bundle.ts` | `startExpedition`, `openNode`; `openRun`, `finishRun`, `togetherGate`; `deriveGrant` | 560 |
+| `driver.ts`, `useBattleDriver.ts`, `device.ts` | `DriverCore`, the hook, played markers | 380 |
+| `gear.ts` | equip, gift, break down, upgrade, `spendMaterials`, `exchange` | 190 |
+| `moments.ts`, `links.ts`, `sync.ts`, `RpgGate.tsx` | adapters, links, background sync, the gate | 380 |
+| *follow-up:* `timers.ts`, `stations.ts`, `quests.ts`, `pledge.ts`, `buy.ts` | section 4.11 and 4.12 bodies | 600 |
+| `fake.ts`, `testing.ts` | fake server, clients, `makeKit`, `seedCampaign` | 320 |
+
+All logic takes `env` as its first argument (`createKit(env)` returns `{ rpg, rpgMoments, read, driver }`);
+`index.ts` builds one kit from the real environment on first use. Hooks contain no rules.
+
+### 11.3 Pure units that need unit tests
+
+`migrate` and every hop · shape guards · `accrue` · `resolveRoute` · `togetherGate` · `isTogether` ·
+`deriveGrant` (XP floors, pity threading, twin linking, recipients, caps) · `finishRun` planning (advance,
+finale, regroup, tie-up) · `openNode` planning (every branch of section 4.7) · `DriverCore` (start, tempo,
+`k`, sanitising, assists, the equality with `resolveVolley`) · the two-client simulation (checklist 4 to 9)
+· seal withholding and epochs · `sealCtx` (stable, at most 40 characters, distinct for distinct inputs) ·
+`rpgLinks` (each path parses back) · effective settings · Fray's kit (deterministic per seed, valid
+against the content index) · receipt compaction · the size fixture · the strings lint.
+
+### 11.4 Risks, and v1 versus later
+
+Risks:
+
+1. **Platform surface not final.** Rewards, notices, feed, days and consent exist as two sketches
+   (`docs/PLATFORM.md` section 11 and the meta overview). The port in 4.14 absorbs either; read
+   `docs/api/*.md` before binding.
+2. **SDK details to confirm in `docs/api/sdk.md`:** whether `inc` creates a missing document (rule 4.1.7
+   makes the answer irrelevant); whether a batch may mix `ifRev` operations with `inc`; whether a `sealed`
+   document may be deleted before its pair exists (if not, strict seals lose `unlock`; set `canUnlock`
+   false); whether `setPresence` merges keys (if it replaces, keep one module-level presence object).
+3. **Campaign contention.** Most finished runs CAS the campaign (pity). Two partners finishing different
+   off-path runs in the same second conflict; the loser re-derives once. If this shows up in play, move
+   `pity` to its own document.
+4. **Engine drift.** Section 4.15 lists every assumption with its file.
+5. **Courtesy is not secrecy.** The partner's sealed payload is in the local cache. Acceptable for co-op by
+   overview decision R4; strict seals exist for the two places where it is not.
+6. **Presence is one phone's view.** A Step waived because the partner looked present, or a fork that did
+   not wait because they looked offline, is never corrected afterwards. Both errors favour the player.
+
+v1: everything in sections 3 to 5 as staged in 11.1.
+
+Later: left-over Relay actions carried into the next exchange as a draft · a Standing Order that triggers
+a Banked Assist by itself · storing more than the last exchange for replays · Yarn shards per chapter ·
+`pity` in its own document · Pair Knack re-picks in Tending · fork-and-reunite maps (two open runs per
+expedition) · exporting a chapter's receipts and Yarn as a keepsake card · replacing this kit's seal with a
+core seal facade if the platform adds one (overview open question 6).
+
+### 11.5 Where this spec changes or settles the overview's sketch
+
+Other `rpg-*` specs should follow these; none changes the run contract's shape.
+
+1. **`rpg-save.receipts`** is an 18th collection: the idempotency ledger, pending Pearl halves, notice
+   dedupe and milestone claims. The "we" counters live in `rpg-save.codex` as `stat.*`.
+2. **Forks.** A pick stands at once when the partner is not in the app; the overview's 2 hours applies when
+   they are, counted from when the fork became reachable. Picks can be left ahead of time, and a split
+   alternates after the first coin. Setting `ROUTE_WAIT_WHEN_PARTNER_OFFLINE = true` restores the literal
+   "stands after 2 hours" in one line; it is off because three Steps in one solo sitting would otherwise
+   take four hours.
+3. **Steps** are charged per node (a retry after a regroup is free), and Together nodes cost none.
+4. **Fray's place**: with one Tender the party's second hero is Fray's loaned kit, so a partner can start
+   before the other has made a hero or joined the Raft. Screens draw the Fray mascot for it.
+5. **`openNode`** returns `nodeId`, `decidedBy`, `resumed`, and `blocked: 'waiting'` carries the run id (the
+   run exists and can be prepared). `rpg-expedition` and the packs must tag Crossroads nodes `'together'`.
+6. **`finishRun`** takes `took`, `yarn` and `expedition` beside `result` and `bundle`; for battle runs the
+   result and who took part are read from the run, not from the caller. Loot tables are rolled here (pity
+   lives on the campaign), so features pass table references, not rolled items.
+7. **Banked Assists** are triggered through `PlanPayload.assist`, and replace Fray's action for that round.
+8. **Settings**: `setSettings({ dontWaitForMe })` instead of editing the list; knottier and open table take
+   effect only while their mutual switch is on (`useRpgSettings` gives the effective values).
+9. **Additions to the sketch**: `RpgGate`, `voteRoute`, `patchRun`, `patchExpedition`, `leaveExpedition`,
+   `pickKnack`, `exchange`, `buy`, `pledge` / `addHalf` / `cancelPledge`, `bumpFlag`, `discover`, a `key` on
+   `contribute`; hooks `useRpgSettings`, `useEquipped`, `useReachable`, `useTogetherGate`, `useQuest(s)`,
+   `useCounters`, `useAssists`, `useReceipt`, `onRpgMoment`; `rpgMoments.firstTry` and `spendShells`;
+   `rpgLinks.parse`; driver fields `status`, `maxActions`, `canFray`, `frayMode`, `unbankAssist`,
+   `partnerAssists`, `playingFrom`, `missedExchanges`, `waitingOffline`; seal fields `status`,
+   `theirsByFray`, `canUnlock` and options `epoch`, `runId`. `rpgMoments.waiting` takes a tag (a run id or
+   any stable id). `createHero` takes a build without `memberId` and `equip`.
+10. **Not offline.** Everything that changes shared progress needs a connection (compare-and-set). Reading,
+    drafting and sealing work offline. `rpg-fishing`'s offline play must keep its own local state and settle
+    through `rpg.grant` with a key when the connection returns.

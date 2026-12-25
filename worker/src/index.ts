@@ -494,7 +494,7 @@ app.get('/api/docs', async (c) => {
   if (!isValidName(coll)) fail('invalid', 'coll must be 1–80 characters of [A-Za-z0-9._-]');
   const sinceText = c.req.query('since') ?? '0';
   if (!/^\d{1,15}$/.test(sinceText)) fail('invalid', 'since must be a non-negative integer');
-  return jsonText(await raft(c, a.spaceId).read(a.memberId, coll, Number(sinceText)));
+  return jsonText(await raft(c, a.spaceId).read(a.memberId, coll, Number(sinceText), c.req.query('cont') === '1'));
 });
 
 app.post('/api/docs/batch', async (c) => {

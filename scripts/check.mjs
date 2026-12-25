@@ -117,7 +117,11 @@ async function checkTests(target, project, tmpDir, extraArgs) {
     timeoutMs: 10 * 60_000,
   });
   const report = readJson(jsonFile);
-  const output = stripAnsi(res.output).trim();
+  const output = stripAnsi(res.output)
+    .split('\n')
+    .filter((line) => !/^\s*JSON report written to /.test(line))
+    .join('\n')
+    .trim();
   const counts = {
     files: report?.numTotalTestSuites !== undefined ? (report.testResults?.length ?? files.length) : files.length,
     passed: report?.numPassedTests ?? 0,
@@ -198,7 +202,8 @@ function printResult(r, opts) {
       const skipped = u.skipped ? `, ${u.skipped} skipped` : '';
       console.log(`  tests  ${c.green('ok')}  ${u.passed} passed${skipped} in ${plural(u.files, 'file')}  ${c.dim(formatMs(u.ms))}`);
     } else {
-      const head = u.note ?? `${u.failed} failed, ${u.passed} passed in ${plural(u.files, 'file')}`;
+      const broken = u.failed === 0 && u.failedFiles?.length ? `${plural(u.failedFiles.length, 'test file')} failed to load` : null;
+      const head = u.note ?? broken ?? `${u.failed} failed, ${u.passed} passed in ${plural(u.files, 'file')}`;
       console.log(`  tests  ${c.red('FAIL')}  ${head}  ${c.dim(formatMs(u.ms))}`);
       if (u.output) console.log(indent(u.output));
     }
