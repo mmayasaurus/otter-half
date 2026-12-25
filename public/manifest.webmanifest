@@ -1,0 +1,54 @@
+{
+  "name": "Otter Half",
+  "short_name": "Otter Half",
+  "description": "A cozy private world for two: your otters, everyday couple tools, and a big arcade of games.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#fbf3e3",
+  "theme_color": "#0f5f5c",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["lifestyle", "games", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    {
+      "name": "The Cove",
+      "short_name": "Cove",
+      "description": "Visit your otters",
+      "url": "/cove",
+      "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Together",
+      "short_name": "Together",
+      "description": "Lists, notes and everyday things for two",
+      "url": "/together",
+      "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Play",
+      "short_name": "Play",
+      "description": "Pick a game for two",
+      "url": "/play",
+      "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Inbox",
+      "short_name": "Inbox",
+      "description": "See what is waiting for you",
+      "url": "/inbox",
+      "icons": [{ "src": "/icons/shortcut-96.png", "sizes": "96x96", "type": "image/png" }]
+    }
+  ]
+}

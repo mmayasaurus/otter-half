@@ -1,0 +1,30 @@
+// Otter Half API — one generic Worker: directory data in D1, each Raft's documents in its own
+// SQLite-backed Durable Object. See worker/README.md for local development and deployment.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "otter-half-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "otter-half",
+      "database_id": "6c05f3c4-8616-43a3-b4b3-dfa875ee96a8",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "RAFT", "class_name": "RaftRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RaftRoom"] }],
+  "vars": {
+    // Comma-separated list of browser origins allowed to call the API. Netlify deploy previews
+    // (https://<anything>--otter-half.netlify.app) are always allowed; localhost only when DEV is "1".
+    "ALLOWED_ORIGINS": "https://otter-half.netlify.app"
+  }
+}

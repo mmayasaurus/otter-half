@@ -1,0 +1,638 @@
+// The match engine: every write the kit makes, behind an injectable set of dependencies so the whole flow
+// (compare-and-set moves, conflicts, the AI seat, sealed simultaneous turns, finishing, rematch, cleanup) is
+// unit-tested with an in-memory database in engine.test.ts. runtime.ts binds it to the real SDK and services.
+import { AI_PLAYER, isIllegalMove, type AiLevel, type AnyGame, type Game, type MatchDoc, type Seat } from './game';
+import {
+  abandonMatch,
+  activityPost,
+  aiSeat,
+  applyBoth,
+  applyMove,
+  arrangePlayers,
+  checkSealedMove,
+  cleanupPlan,
+  clone,
+  createMatch,
+  isMatchDoc,
+  markId,
+  matchPath,
+  mayMove,
+  otherSeat,
+  outcomeFor,
+  rematchSpec,
+  resignMatch,
+  rewardGrants,
+  sealKey,
+  sealedId,
+  seatOf,
+  statsEntry,
+  turnKey,
+  type FirstPlayer,
+  type RewardGrant,
+  type StatsEntry,
+} from './logic';
+import { createRng, hashString, matchRng } from './rng';
+
+// ---- dependencies ------------------------------------------------------------------------------------------
+
+export interface DbDocLike<T = unknown> {
+  id: string;
+  data: T;
+  rev: number;
+  pending?: boolean;
+  locked?: boolean;
+}
+/** The part of `db` from '@/core/sdk' the engine uses. */
+export interface MatchDb {
+  get(coll: string, id: string): DbDocLike | undefined;
+  list(coll: string): DbDocLike[];
+  load(coll: string): Promise<void>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  set(coll: string, id: string, data: any, opts?: { ifRev?: number; sealed?: string }): Promise<DbDocLike>;
+  del(coll: string, id: string, opts?: { ifRev?: number }): Promise<void>;
+}
+export interface TurnNotice {
+  feature: string;
+  title: string;
+  body?: string;
+  link?: string;
+  kind?: 'turn' | 'nudge' | 'gift' | 'info';
+  key?: string;
+}
+export interface EngineDeps {
+  db: MatchDb;
+  now(): number;
+  newId(): string;
+  isConflict(err: unknown): boolean;
+  isOffline(err: unknown): boolean;
+  notify: { partner(n: TurnNotice): unknown; clear(key: string): unknown };
+  stats: { record(feature: string, entry: StatsEntry): unknown };
+  rewards: { grant(g: RewardGrant): unknown };
+  activity: {
+    post(p: { feature: string; text: string; icon?: string; link?: string; together?: boolean; key?: string }): unknown;
+  };
+  /** Absolute in-app link of a feature screen (from '@/core/nav'). */
+  link(feature: string, sub: string): string;
+}
+
+/** A player as the engine needs them. */
+export interface Who {
+  id: string;
+  name: string;
+}
+
+export type FailReason =
+  | 'missing'
+  | 'not-player'
+  | 'finished'
+  | 'not-your-turn'
+  | 'illegal'
+  | 'conflict'
+  | 'offline'
+  | 'unpaired'
+  | 'no-ai'
+  | 'error';
+
+export type ActionResult =
+  | {
+      ok: true;
+      /** The match the action ended on (for create / rematch: the new match). */
+      id: string;
+      match: MatchDoc;
+      /** A sealed move was stored and the other seat has not moved yet. */
+      waiting?: boolean;
+    }
+  | { ok: false; reason: FailReason; message: string };
+
+export interface CreateOptions<C = unknown> {
+  vs: 'partner' | 'ai';
+  aiLevel?: AiLevel;
+  config?: C;
+  /** Who sits in seat 0 (moves first in most games). Default 'me'. */
+  first?: FirstPlayer;
+}
+
+export interface SettleResult {
+  status: 'settled' | 'already' | 'offline' | 'skipped';
+  /** What this phone granted, as far as the rewards service reported it. */
+  granted: { shells: number; pearls: number; xp: number };
+}
+
+export const MESSAGES: Record<FailReason, string> = {
+  missing: 'This game has drifted away — it is no longer here.',
+  'not-player': 'You are watching this one from the shore.',
+  finished: 'This game is already over.',
+  'not-your-turn': 'Hold on — it is not your turn yet.',
+  illegal: 'That move is not allowed.',
+  conflict: 'The board changed while you were moving — here is the latest. Have another look.',
+  offline: 'You are offline. Moves need a connection — try again when you are back.',
+  unpaired: 'Your partner has not joined the Raft yet — play the otter in the meantime.',
+  'no-ai': 'This game has no otter opponent.',
+  error: 'Something went sideways. Give it another go.',
+};
+
+function fail(reason: FailReason, message?: string): ActionResult {
+  return { ok: false, reason, message: message || MESSAGES[reason] };
+}
+
+export function sealedCollection(game: AnyGame): string {
+  return `${game.id}.match-sealed`;
+}
+export function marksCollection(game: AnyGame): string {
+  return `${game.id}.match-marks`;
+}
+
+export interface SealedMove<M = unknown> {
+  match: string;
+  n: number;
+  seat: Seat;
+  move: M;
+}
+
+export type Engine = ReturnType<typeof createEngine>;
+
+export function createEngine(deps: EngineDeps) {
+  const { db } = deps;
+  const settling = new Set<string>();
+  const aiBusy = new Set<string>();
+
+  async function read<S, M, C>(game: Game<S, M, C>, id: string): Promise<DbDocLike<MatchDoc<S, M, C>> | undefined> {
+    let doc = db.get(game.collection, id);
+    if (!doc) {
+      await db.load(game.collection).catch(() => undefined);
+      doc = db.get(game.collection, id);
+    }
+    return doc && isMatchDoc(doc.data, game.id) ? (doc as DbDocLike<MatchDoc<S, M, C>>) : undefined;
+  }
+
+  /** Pull the newest version of a collection after a conflict. */
+  async function refresh(coll: string): Promise<void> {
+    await db.load(coll).catch(() => undefined);
+  }
+
+  function matchLink(game: AnyGame, id: string): string {
+    return deps.link(game.feature, `${game.basePath}${matchPath(id)}`);
+  }
+
+  function quietly(fn: () => unknown): void {
+    try {
+      const out = fn();
+      if (out && typeof (out as Promise<unknown>).then === 'function') {
+        (out as Promise<unknown>).then(undefined, (err) => console.warn('[match] side effect failed', err));
+      }
+    } catch (err) {
+      console.warn('[match] side effect failed', err);
+    }
+  }
+
+  /** Notifications that follow a successful write of `next` by `me`. */
+  function announce(game: AnyGame, id: string, next: MatchDoc, me: Who): void {
+    const mySeat = seatOf(next.players, me.id);
+    if (mySeat === null) return;
+    const partnerSeat = next.players[otherSeat(mySeat)] === AI_PLAYER ? null : otherSeat(mySeat);
+    const link = matchLink(game, id);
+    if (next.status === 'active') {
+      if (partnerSeat !== null && mayMove(next.turn, partnerSeat)) {
+        const detail = game.summary ? safeSummary(game, next) : '';
+        quietly(() =>
+          deps.notify.partner({
+            feature: game.feature,
+            title: `Your turn in ${game.name}`,
+            body: next.moveCount === 0 ? `${me.name} set up a new game.` : detail ? `${me.name} moved · ${detail}` : `${me.name} made a move.`,
+            link,
+            kind: 'turn',
+            key: turnKey(id),
+          }),
+        );
+      }
+      if (!mayMove(next.turn, mySeat)) quietly(() => deps.notify.clear(turnKey(id)));
+      return;
+    }
+    quietly(() => deps.notify.clear(turnKey(id)));
+    if (partnerSeat === null) return;
+    let title: string;
+    let body: string | undefined = 'Fancy a rematch?';
+    if (next.status === 'abandoned') {
+      title = `${me.name} called off ${game.name}`;
+      body = 'No harm done — start a fresh one whenever you like.';
+    } else {
+      const theirs = outcomeFor(next.result, partnerSeat);
+      const resigned = next.result?.reason === 'resign';
+      if (game.coop) title = theirs === 'win' ? `You two finished ${game.name}!` : `${game.name} got away this time`;
+      else if (theirs === 'draw') title = `${game.name} ended in a tie`;
+      else if (theirs === 'win') title = resigned ? `${me.name} bowed out — ${game.name} is yours` : `You won ${game.name}!`;
+      else title = `${me.name} won ${game.name}`;
+    }
+    quietly(() => deps.notify.partner({ feature: game.feature, title, body, link, kind: 'info', key: `over:${id}` }));
+  }
+
+  function safeSummary(game: AnyGame, match: MatchDoc): string {
+    try {
+      return game.summary ? String(game.summary(match.state) ?? '') : '';
+    } catch {
+      return '';
+    }
+  }
+
+  /** Compare-and-set write of the next match document, then the notifications. */
+  async function commit(game: AnyGame, id: string, rev: number, next: MatchDoc, me: Who): Promise<ActionResult> {
+    try {
+      await db.set(game.collection, id, next, { ifRev: rev });
+    } catch (err) {
+      if (deps.isConflict(err)) {
+        await refresh(game.collection);
+        return fail('conflict');
+      }
+      if (deps.isOffline(err)) return fail('offline');
+      console.error('[match] write failed', err);
+      return fail('error');
+    }
+    announce(game, id, next, me);
+    return { ok: true, id, match: next };
+  }
+
+  /** The AI's move for the current state, checked against the rules (falls back to a random legal move). */
+  function computeAi<S, M, C>(game: Game<S, M, C>, match: MatchDoc<S, M, C>, seat: Seat): M {
+    if (!game.ai) throw new Error(`${game.id}: this game has no ai()`);
+    const rng = matchRng(match.seed, match.moveCount).fork(`ai${seat}`);
+    const level = match.aiLevel ?? 'medium';
+    const legal = (move: M): boolean => {
+      try {
+        if (match.turn === 'both') checkSealedMove(game, match, move, seat, match.updatedAt);
+        else applyMove(game, match, move, seat, { now: match.updatedAt, by: AI_PLAYER });
+        return true;
+      } catch (err) {
+        if (isIllegalMove(err)) return false;
+        throw err;
+      }
+    };
+    let move: M | undefined;
+    try {
+      move = game.ai(clone(match.state), seat, level, rng);
+    } catch (err) {
+      console.error(`[match] ${game.id}: ai() threw`, err);
+    }
+    if (move !== undefined && legal(move)) return move;
+    const options = game.moves ? game.moves(clone(match.state), seat).filter(legal) : [];
+    if (options.length === 0) throw new Error(`${game.id}: ai() gave an illegal move and no legal move is known`);
+    console.warn(`[match] ${game.id}: ai() gave an illegal move — playing a random legal one instead`);
+    return rng.pick(options);
+  }
+
+  // ---- public operations -----------------------------------------------------------------------------------
+
+  /** Start a match. Needs the server (the match is created with create-if-absent). */
+  async function create<S, M, C>(game: Game<S, M, C>, me: Who, partner: Who | null, opts: CreateOptions<C>): Promise<ActionResult> {
+    if (opts.vs === 'partner' && !partner) return fail('unpaired');
+    if (opts.vs === 'ai' && !game.ai) return fail('no-ai');
+    const id = deps.newId();
+    const seed = hashString(`${id}/${deps.now()}/${deps.newId()}`);
+    const other = opts.vs === 'ai' ? AI_PLAYER : (partner as Who).id;
+    const players = arrangePlayers(me.id, other, opts.first ?? 'me', createRng(`${seed}/seats`));
+    let match: MatchDoc<S, M, C>;
+    try {
+      match = createMatch(game, {
+        players,
+        config: (opts.config ?? game.defaultConfig ?? {}) as C,
+        seed,
+        now: deps.now(),
+        by: me.id,
+        aiLevel: opts.vs === 'ai' ? (opts.aiLevel ?? game.aiLevels[Math.min(1, game.aiLevels.length - 1)] ?? 'medium') : null,
+        seriesId: id,
+      });
+    } catch (err) {
+      console.error('[match] setup failed', err);
+      return fail('error');
+    }
+    try {
+      await db.set(game.collection, id, match, { ifRev: 0 });
+    } catch (err) {
+      if (deps.isOffline(err)) return fail('offline', 'You are offline. Starting a game needs a connection — try again when you are back.');
+      console.error('[match] create failed', err);
+      return fail('error');
+    }
+    announce(game, id, match as MatchDoc, me);
+    return { ok: true, id, match: match as MatchDoc };
+  }
+
+  /** Play a move for `me`. Validates locally, then writes with compare-and-set. Never throws for expected problems. */
+  async function play<S, M, C>(game: Game<S, M, C>, id: string, me: Who, move: M): Promise<ActionResult> {
+    const doc = await read(game, id);
+    if (!doc) return fail('missing');
+    const match = doc.data;
+    const seat = seatOf(match.players, me.id);
+    if (seat === null) return fail('not-player');
+    if (match.status !== 'active') return fail('finished');
+    if (!mayMove(match.turn, seat)) return fail('not-your-turn');
+    try {
+      if (match.turn === 'both') return await playSealed(game, id, doc, me, seat, move);
+      const next = applyMove(game, match, move, seat, { now: deps.now(), by: me.id });
+      return await commit(game, id, doc.rev, next as MatchDoc, me);
+    } catch (err) {
+      if (isIllegalMove(err)) return fail('illegal', err.message);
+      console.error(`[match] ${game.id}: move failed`, err);
+      return fail('error');
+    }
+  }
+
+  async function playSealed<S, M, C>(
+    game: Game<S, M, C>,
+    id: string,
+    doc: DbDocLike<MatchDoc<S, M, C>>,
+    me: Who,
+    seat: Seat,
+    move: M,
+  ): Promise<ActionResult> {
+    const match = doc.data;
+    checkSealedMove(game, match, move, seat, deps.now());
+    const ai = aiSeat(match.players);
+    if (ai !== null) {
+      // The AI chooses from the same pre-move state, without looking at the human's choice.
+      const aiMove = computeAi(game, match, ai);
+      const moves: [M, M] = seat === 0 ? [move, aiMove] : [aiMove, move];
+      const next = applyBoth(game, match, moves, { now: deps.now(), by: me.id });
+      return commit(game, id, doc.rev, next as MatchDoc, me);
+    }
+    const coll = sealedCollection(game);
+    await db.load(coll).catch(() => undefined);
+    const mine = sealedId(id, match.moveCount, seat);
+    if (db.get(coll, mine)) return fail('not-your-turn', 'Your move is already locked in.');
+    const theirs = db.get(coll, sealedId(id, match.moveCount, otherSeat(seat)));
+    const payload: SealedMove<M> = { match: id, n: match.moveCount, seat, move: clone(move) };
+    try {
+      await db.set(coll, mine, payload, { sealed: sealKey(id, match.moveCount) });
+    } catch (err) {
+      if (deps.isOffline(err)) return fail('offline');
+      console.error('[match] sealed write failed', err);
+      return fail('error');
+    }
+    if (!theirs) {
+      quietly(() =>
+        deps.notify.partner({
+          feature: game.feature,
+          title: `Your turn in ${game.name}`,
+          body: `${me.name} has locked in a move — your turn to choose.`,
+          link: matchLink(game, id),
+          kind: 'turn',
+          key: turnKey(id),
+        }),
+      );
+    }
+    quietly(() => deps.notify.clear(turnKey(id)));
+    const resolved = await resolveSealed(game, id, me);
+    if (resolved.ok && resolved.match.moveCount > match.moveCount) return resolved;
+    return { ok: true, id, match: match as MatchDoc, waiting: true };
+  }
+
+  /**
+   * Finish a simultaneous step once both sealed moves are revealed: apply seat 0's, then seat 1's, with
+   * compare-and-set (so two phones doing this at once produce one step). Safe to call at any time.
+   */
+  async function resolveSealed<S, M, C>(game: Game<S, M, C>, id: string, me: Who): Promise<ActionResult> {
+    const doc = await read(game, id);
+    if (!doc) return fail('missing');
+    const match = doc.data;
+    if (match.status !== 'active' || match.turn !== 'both') return { ok: true, id, match: match as MatchDoc };
+    if (seatOf(match.players, me.id) === null) return fail('not-player');
+    const coll = sealedCollection(game);
+    const ids: [string, string] = [sealedId(id, match.moveCount, 0), sealedId(id, match.moveCount, 1)];
+    const sealed = ids.map((sid) => db.get(coll, sid) as DbDocLike<SealedMove<M> | null> | undefined);
+    const [s0, s1] = sealed;
+    if (!s0 || !s1 || s0.locked || s1.locked || !s0.data || !s1.data) {
+      return { ok: true, id, match: match as MatchDoc, waiting: true };
+    }
+    let next: MatchDoc<S, M, C>;
+    try {
+      next = applyBoth(game, match, [s0.data.move, s1.data.move], { now: deps.now(), by: me.id });
+    } catch (err) {
+      // The two halves do not fit together: clear the step so both seats choose again.
+      console.error(`[match] ${game.id}: sealed moves could not be applied`, err);
+      for (const sid of ids) await db.del(coll, sid).catch(() => undefined);
+      return fail('illegal', 'Those two moves did not fit together — please both choose again.');
+    }
+    const done = await commit(game, id, doc.rev, next as MatchDoc, me);
+    if (done.ok) for (const sid of ids) void db.del(coll, sid).catch(() => undefined);
+    else if (done.reason === 'conflict') {
+      const latest = await read(game, id);
+      if (latest) return { ok: true, id, match: latest.data as MatchDoc };
+    }
+    return done;
+  }
+
+  /** My sealed move for the current simultaneous step, if I have locked one in. */
+  function mySealedMove<M>(game: AnyGame, id: string, match: MatchDoc, seat: Seat | null): M | undefined {
+    if (seat === null || match.turn !== 'both') return undefined;
+    const doc = db.get(sealedCollection(game), sealedId(id, match.moveCount, seat)) as DbDocLike<SealedMove<M> | null> | undefined;
+    return doc?.data ? doc.data.move : undefined;
+  }
+
+  /**
+   * Let the AI seat move if it is its turn. Only a human player of the match drives it; compare-and-set makes
+   * sure the AI never moves twice when the match is open on two devices. Quiet no-op otherwise.
+   */
+  async function aiTurn<S, M, C>(game: Game<S, M, C>, id: string, me: Who): Promise<ActionResult> {
+    const key = `${game.collection}/${id}`;
+    if (aiBusy.has(key)) return fail('conflict');
+    aiBusy.add(key);
+    try {
+      const doc = await read(game, id);
+      if (!doc) return fail('missing');
+      const match = doc.data;
+      const seat = aiSeat(match.players);
+      if (match.status !== 'active' || seat === null || match.turn !== seat) return { ok: true, id, match: match as MatchDoc };
+      if (seatOf(match.players, me.id) === null) return fail('not-player');
+      let next: MatchDoc<S, M, C>;
+      try {
+        next = applyMove(game, match, computeAi(game, match, seat), seat, { now: deps.now(), by: me.id });
+      } catch (err) {
+        console.error(`[match] ${game.id}: the AI could not move`, err);
+        return fail('error', 'The otter got stuck on its move. You can resign this game and start a new one.');
+      }
+      const done = await commit(game, id, doc.rev, next as MatchDoc, me);
+      // A conflict here means another device already moved for the AI: nothing to tell the player.
+      if (!done.ok && done.reason === 'conflict') {
+        const latest = await read(game, id);
+        if (latest) return { ok: true, id, match: latest.data as MatchDoc };
+      }
+      return done;
+    } finally {
+      aiBusy.delete(key);
+    }
+  }
+
+  /** Give up (or call the match off when it has barely started). Retries over a concurrent move. */
+  async function resign<S, M, C>(game: Game<S, M, C>, id: string, me: Who): Promise<ActionResult> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const doc = await read(game, id);
+      if (!doc) return fail('missing');
+      const match = doc.data;
+      const seat = seatOf(match.players, me.id);
+      if (seat === null) return fail('not-player');
+      if (match.status !== 'active') return fail('finished');
+      const done = await commit(game, id, doc.rev, resignMatch(game, match, seat, deps.now()) as MatchDoc, me);
+      if (done.ok || done.reason !== 'conflict') return done;
+    }
+    return fail('conflict');
+  }
+
+  /**
+   * Start (or join) the rematch of a finished match. The new match has a deterministic id, so both phones
+   * tapping "Rematch" end up in the same one; seats are swapped, so the other player starts.
+   */
+  async function rematch<S, M, C>(game: Game<S, M, C>, id: string, me: Who): Promise<ActionResult> {
+    const doc = await read(game, id);
+    if (!doc) return fail('missing');
+    const match = doc.data;
+    if (seatOf(match.players, me.id) === null) return fail('not-player');
+    if (match.status === 'active') return fail('error', 'Finish this game first — then a rematch is one tap away.');
+    const spec = rematchSpec(id, match);
+    const existing = await read(game, spec.id);
+    if (existing) return { ok: true, id: spec.id, match: existing.data as MatchDoc };
+    let next: MatchDoc<S, M, C>;
+    try {
+      next = createMatch(game, {
+        players: spec.players,
+        config: match.config,
+        seed: spec.seed,
+        now: deps.now(),
+        by: me.id,
+        aiLevel: match.aiLevel,
+        seriesId: spec.seriesId,
+        seriesGame: spec.seriesGame,
+      });
+    } catch (err) {
+      console.error('[match] rematch setup failed', err);
+      return fail('error');
+    }
+    try {
+      await db.set(game.collection, spec.id, next, { ifRev: 0 });
+    } catch (err) {
+      if (deps.isConflict(err)) {
+        // The other phone created it a moment ago: join that one.
+        await refresh(game.collection);
+        const theirs = await read(game, spec.id);
+        return theirs ? { ok: true, id: spec.id, match: theirs.data as MatchDoc } : fail('conflict');
+      }
+      if (deps.isOffline(err)) return fail('offline', 'You are offline. A rematch needs a connection — try again when you are back.');
+      console.error('[match] rematch failed', err);
+      return fail('error');
+    }
+    // Point the old match at its rematch (best effort — the id is derivable anyway).
+    void db.set(game.collection, id, { ...match, rematchId: spec.id }, { ifRev: doc.rev }).catch(() => undefined);
+    announce(game, spec.id, next as MatchDoc, me);
+    return { ok: true, id: spec.id, match: next as MatchDoc };
+  }
+
+  /**
+   * Record a finished match for `me`, exactly once per member however many devices or reloads see it: claim a
+   * marker document with create-if-absent, then record stats, grant rewards (keyed) and post the feed item (keyed).
+   */
+  async function settle<S, M, C>(game: Game<S, M, C>, id: string, me: Who, opponentName: string): Promise<SettleResult> {
+    const none = { shells: 0, pearls: 0, xp: 0 };
+    const key = `${game.collection}/${id}/${me.id}`;
+    if (settling.has(key)) return { status: 'already', granted: none };
+    settling.add(key);
+    try {
+      const doc = await read(game, id);
+      if (!doc) return { status: 'skipped', granted: none };
+      const match = doc.data;
+      const seat = seatOf(match.players, me.id);
+      const entry = statsEntry(game, match, seat);
+      if (!entry || seat === null) return { status: 'skipped', granted: none };
+      const marks = marksCollection(game);
+      const mark = markId(id, me.id);
+      if (!db.get(marks, mark)) await db.load(marks).catch(() => undefined);
+      if (db.get(marks, mark)) return { status: 'already', granted: none };
+      try {
+        await db.set(marks, mark, { match: id, member: me.id, at: deps.now(), result: entry.result }, { ifRev: 0 });
+      } catch (err) {
+        if (deps.isConflict(err)) return { status: 'already', granted: none };
+        if (deps.isOffline(err)) return { status: 'offline', granted: none };
+        console.error('[match] could not claim the result marker', err);
+        return { status: 'offline', granted: none };
+      }
+      quietly(() => deps.stats.record(game.feature, entry));
+      const granted = { ...none };
+      for (const grant of rewardGrants(game, id, match, seat)) {
+        try {
+          const paid = (await deps.rewards.grant(grant)) as Partial<typeof none> | undefined | null;
+          if (paid && typeof paid === 'object') {
+            granted.shells += Number(paid.shells) || 0;
+            granted.pearls += Number(paid.pearls) || 0;
+            granted.xp += Number(paid.xp) || 0;
+          }
+        } catch (err) {
+          console.warn('[match] reward grant failed', err);
+        }
+      }
+      const post = activityPost(game, id, match, seat, opponentName);
+      if (post) quietly(() => deps.activity.post({ ...post, link: matchLink(game, id) }));
+      return { status: 'settled', granted };
+    } finally {
+      settling.delete(key);
+    }
+  }
+
+  /**
+   * Housekeeping for a game's collections: put stale matches away as abandoned, delete old finished matches
+   * with their markers, and remove left-over sealed moves. Best effort; never throws.
+   */
+  async function cleanup<S, M, C>(game: Game<S, M, C>, me: Who): Promise<{ abandoned: number; removed: number }> {
+    const out = { abandoned: 0, removed: 0 };
+    try {
+      await db.load(game.collection);
+      const docs = db.list(game.collection).filter((d) => isMatchDoc(d.data, game.id)) as DbDocLike<MatchDoc<S, M, C>>[];
+      const plan = cleanupPlan(game, docs, deps.now());
+      for (const id of plan.abandon) {
+        const doc = docs.find((d) => d.id === id);
+        if (!doc) continue;
+        try {
+          await db.set(game.collection, id, abandonMatch(doc.data, deps.now()), { ifRev: doc.rev });
+          out.abandoned++;
+          if (seatOf(doc.data.players, me.id) !== null) quietly(() => deps.notify.clear(turnKey(id)));
+        } catch {
+          /* changed meanwhile or offline: the next visit tries again */
+        }
+      }
+      const gone = new Set(plan.remove);
+      for (const id of plan.remove) {
+        await db.del(game.collection, id).catch(() => undefined);
+        out.removed++;
+      }
+      const alive = new Map(docs.filter((d) => !gone.has(d.id)).map((d) => [d.id, d.data]));
+      const marks = marksCollection(game);
+      await db.load(marks).catch(() => undefined);
+      for (const mark of db.list(marks)) {
+        const of = (mark.data as { match?: string } | null)?.match;
+        if (of && !alive.has(of)) await db.del(marks, mark.id).catch(() => undefined);
+      }
+      const sealed = sealedCollection(game);
+      await db.load(sealed).catch(() => undefined);
+      for (const s of db.list(sealed)) {
+        const data = s.data as SealedMove | null;
+        if (!data) continue; // the partner's still-sealed move
+        const match = alive.get(data.match);
+        if (!match || match.status !== 'active' || data.n < match.moveCount) await db.del(sealed, s.id).catch(() => undefined);
+      }
+    } catch (err) {
+      console.warn('[match] cleanup skipped', err);
+    }
+    return out;
+  }
+
+  /** A gentle "your move" reminder. The caller throttles it (once an hour per match). */
+  function nudge(game: AnyGame, id: string, me: Who): void {
+    quietly(() =>
+      deps.notify.partner({
+        feature: game.feature,
+        title: `${me.name} is waiting in ${game.name}`,
+        body: 'Your move — whenever you are ready.',
+        link: matchLink(game, id),
+        kind: 'nudge',
+        key: `nudge:${id}`,
+      }),
+    );
+  }
+
+  return { create, play, resolveSealed, mySealedMove, aiTurn, resign, rematch, settle, cleanup, nudge, matchLink };
+}
