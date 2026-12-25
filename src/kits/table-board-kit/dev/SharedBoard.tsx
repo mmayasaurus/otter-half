@@ -10,6 +10,8 @@ const BENCH = 'table-board-kit.bench';
 const G = squareGrid(6, 6, { checkered: true });
 const START: Token[] = [1, 3, 5, 8].map((cell, i): Token => ({ id: `d${i}`, cell, side: 0 })).concat([27, 30, 32, 34].map((cell, i): Token => ({ id: `l${i}`, cell, side: 1 })));
 
+const QUICKER = 'The other phone was quicker. Here is the board as it stands.';
+
 interface BenchDoc { n: number; by: string; tokens: Token[]; last: BoardAnim[] }
 
 export function SharedBoard({ id }: { id: string }): ReactElement {
@@ -66,6 +68,11 @@ function Bench({ id }: { id: string }): ReactElement {
 
   const play = async (): Promise<void> => {
     if (!trying || !doc || !data) return;
+    if (trying.n !== data.n) {
+      setTrying(null);
+      setNote(QUICKER);
+      return;
+    }
     const next: BenchDoc = {
       n: data.n + 1, by: me.id, last: [{ t: 'move', token: trying.token, from: trying.from, to: trying.to }],
       tokens: data.tokens.map((t) => (t.id === trying.token ? { ...t, cell: trying.to } : t)),
@@ -78,7 +85,7 @@ function Bench({ id }: { id: string }): ReactElement {
       if (e instanceof OfflineError) setNote("You're offline, so that move was not sent.");
       else {
         ignoreRace(e);
-        setNote('The other phone was quicker. Here is the board as it stands.');
+        setNote(QUICKER);
       }
       toast('That move was not played.');
     }
@@ -92,7 +99,7 @@ function Bench({ id }: { id: string }): ReactElement {
     ...(trying && ghost ? [{ cell: trying.from, kind: 'selected' as const }, { cell: trying.to, kind: 'ghost' as const, side: ghost.side as 0 | 1 }] : []),
   ];
   return (
-    <Screen title="Shared board" subtitle={`${me.name}, step ${shown?.n ?? '…'}`} back={false} tone="play">
+    <Screen title="Shared board" subtitle={`${me.name}, step ${shown?.n ?? '…'}`} back={false} tone="play" headerExtra={<a className="text-sm font-bold underline" href="?">Gallery</a>}>
       <div className="flex flex-col gap-4 pb-8" data-step={shown?.n ?? -1}>
         <Board geometry={G} tokens={tokens} marks={marks} piece="checker" flip={seat === 1} anim={anim} onCell={trying ? () => setTrying(null) : sel.onCell} label="Shared board" />
         <p className="min-h-6 text-sm text-ink-2" data-note="">{note}</p>

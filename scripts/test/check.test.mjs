@@ -5,11 +5,14 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { CHECK_LOCK_DIR } from '../lib/semaphore.mjs';
+import { CHECK_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from '../lib/semaphore.mjs';
 import { ROOT, rmrf, run, uniqueTag } from '../lib/util.mjs';
 
 const FX = path.join(ROOT, '.tmp', 'tooling', `check-fixture-${uniqueTag()}`);
 const CHECK = path.join(ROOT, 'scripts', 'check.mjs');
+const LOCKS = path.join(ROOT, '.tmp', 'tooling', `check-locks-${uniqueTag()}`);
+const ENV = { NO_COLOR: '1', OH_CHECK_LOCK_DIR: LOCKS };
+let release;
 
 function write(relative, content) {
   const file = path.join(FX, relative);
@@ -18,7 +21,7 @@ function write(relative, content) {
 }
 
 async function check(...args) {
-  const res = await run(process.execPath, [CHECK, ...args], { cwd: ROOT, env: { NO_COLOR: '1' } });
+  const res = await run(process.execPath, [CHECK, ...args], { cwd: ROOT, env: ENV });
   return { code: res.code, out: res.output, stdout: res.stdout };
 }
 async function checkJson(target, ...extra) {
@@ -26,7 +29,8 @@ async function checkJson(target, ...extra) {
   return { code: res.code, json: JSON.parse(res.stdout) }; // queue messages go to stderr
 }
 
-before(() => {
+before(async () => {
+  release = await acquireMachineSlot({ dir: CHECK_LOCK_DIR, slots: slotsFromEnv('OH_CHECK_MAX', 4), label: 'tooling self-test', noun: 'check slots' });
   write('tsconfig.json', JSON.stringify({
     compilerOptions: {
       target: 'ES2022', lib: ['ES2023', 'DOM'], module: 'ESNext', moduleResolution: 'bundler', jsx: 'react-jsx', strict: true,
@@ -67,7 +71,11 @@ export default defineConfig({
   write('src/features/meta-bad-play/e2e.play.mjs', `export default async function ({ a }) {\n  await a.click(;\n}\n`);
 });
 
-after(() => rmrf(FX));
+after(() => {
+  release?.();
+  rmrf(FX);
+  rmrf(LOCKS);
+});
 
 test('a clean module passes: types and tests', async () => {
   const { code, json } = await checkJson('src/features/meta-clean');
@@ -192,7 +200,7 @@ test('twelve checks at once do not disturb each other and leave no temp folders'
 
 test('checks queue behind the machine-wide limit, say so, and leave no ticket behind', async () => {
   const target = path.join(FX, 'src/features/meta-clean');
-  const go = (...extra) => run(process.execPath, [CHECK, target, ...extra], { cwd: ROOT, env: { NO_COLOR: '1', OH_CHECK_MAX: '1' } });
+  const go = (...extra) => run(process.execPath, [CHECK, target, ...extra], { cwd: ROOT, env: { ...ENV, OH_CHECK_MAX: '1' } });
   const [first, second, third] = await Promise.all([go(), go(), go('--json')]);
   for (const res of [first, second, third]) assert.equal(res.code, 0, res.output);
   assert.match(first.output + second.output + third.output, /queued: position \d+ of \d+ waiting for one of 1 check slots/);
@@ -200,15 +208,15 @@ test('checks queue behind the machine-wide limit, say so, and leave no ticket be
 });
 
 test('a terminated check stops its tools and removes its ticket and temp folder', async () => {
-  const child = spawn(process.execPath, [CHECK, path.join(FX, 'src/features/meta-clean')], { cwd: ROOT, stdio: 'ignore' });
+  const child = spawn(process.execPath, [CHECK, path.join(FX, 'src/features/meta-clean')], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, ...ENV } });
   const closed = new Promise((resolve) => child.on('close', resolve));
   const mine = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.includes(`-${child.pid}-`)) : []);
   const tmp = path.join(ROOT, '.tmp', 'check');
-  for (let i = 0; i < 200 && mine(tmp).length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+  for (let i = 0; i < 3000 && mine(tmp).length === 0; i++) await new Promise((r) => setTimeout(r, 10));
   assert.equal(mine(tmp).length, 1, 'the check is under way');
   child.kill('SIGTERM');
   assert.equal(await closed, 130);
-  assert.deepEqual([...mine(tmp), ...mine(CHECK_LOCK_DIR)], []);
+  assert.deepEqual([...mine(tmp), ...mine(LOCKS)], []);
 });
 
 test('usage errors exit with status 2', async () => {

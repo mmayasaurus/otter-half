@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeRaft, type FakeRaft } from '../testing/fakeDocs';
 import type { RewardReceipt } from '../types';
 
+// Each test boots fresh phones, modules and all; on a busy machine that alone can take longer than the defaults allow.
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
+
 let raft: FakeRaft;
 let ui: typeof import('../ui/RewardChips') & typeof import('../ui/WalletChip') & typeof import('../ui/PriceTag') & typeof import('../ui/BondRing') & typeof import('../ui/UnlockGate');
 let react: typeof import('react');

@@ -10,6 +10,12 @@ export default defineFeature({
   widget: () => import('./Widget'),
   keywords: ['anniversary', 'days', 'milestones', 'dates', 'settings'],
   order: 90,
+  shelf: 'remember',
   models: ['shared-state'],
+  minutes: [1, 3],
+  soloPlay: 'full',
+  offlineSolo: true,
   featurable: false,
+  tags: ['milestones'],
+  description: 'Your days together, the dates that matter and everything you two have done here, on one calm page.',
 });

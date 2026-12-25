@@ -44,7 +44,7 @@ describe('links', () => {
     expect(links.item(none, 'pet-goals', 'x')).toBeNull();
   });
   it('carries from=pet-cove so the target can come home', () => {
-    expect(links.fluffUp(all)).toEqual({ feature: 'pet-checkin', sub: '/?from=pet-cove' });
+    expect(links.fluffUp(all)).toEqual({ feature: 'pet-checkin', sub: '/new?from=pet-cove' });
     expect(links.breath(all)).toEqual({ feature: 'pet-calm', sub: '/?tool=breath&pattern=even-tide&seconds=60&from=pet-cove' });
     expect(links.forageAdd(all)).toEqual({ feature: 'pet-goals', sub: '/new?from=pet-cove' });
     expect(links.chirp(all)?.sub).toBe('/?to=chirp&from=pet-cove');

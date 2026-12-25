@@ -4,8 +4,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { go, useNav } from '@/core/nav';
 import { useConnection } from '@/core/sdk';
-import { Button, Card, Row, Section, Sheet, Stack, toast } from '@/core/ui';
-import { TidePoolMeter, TodayList, completeCareItem, useLowTide, usePearlHalf, useRaftUp, useTides, useToday } from '@/kits/pet-cove-kit';
+import { Badge, Button, Card, ListRow, Row, Section, Sheet, Stack, toast } from '@/core/ui';
+import { TidePoolMeter, TodayList, completeCareItem, useLowTide, usePearlHalf, useRaftUp, useRipples, useTides, useToday } from '@/kits/pet-cove-kit';
 import type { CareItem } from '@/kits/pet-cove-kit';
 import { canLeaveWelcome } from './first/firstRun';
 import { launchPath, links } from './links';
@@ -90,6 +90,23 @@ function TodayBlock(): ReactNode {
   );
 }
 
+/** Three small daily invitations, exactly as the kit deals them (none until it ships them). */
+function RipplesBlock(): ReactNode {
+  const ripples = useRipples();
+  if (ripples.length === 0) return null;
+  return (
+    <Section title={S.ripples}>
+      <Card padded={false}>
+        {ripples.map((r) => (
+          <ListRow key={r.id} title={r.title} leading={r.done ? '✅' : '🫧'} trailing={<Badge tone="cove">{S.rippleLane[r.lane]}</Badge>}
+            onClick={r.hint ? () => go(r.hint ?? '') : undefined} />
+        ))}
+      </Card>
+      <p className="m-0 mt-2 text-center text-sm text-ink-2">{S.ripplesFoot}</p>
+    </Section>
+  );
+}
+
 function TogetherBlock(): ReactNode {
   const { waiting } = usePearlHalf();
   const { together } = useTides();
@@ -141,6 +158,7 @@ export function TodayPanel({ waiting, morning, onMorningDone, tucked }: TodayPan
           <Tray waiting={waiting} />
           <QuickActions />
           <TodayBlock />
+          <RipplesBlock />
           <TogetherBlock />
         </>
       )}

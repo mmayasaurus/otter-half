@@ -23,10 +23,10 @@ export const RECAP_CONFIG = {
     weights: { crate: 90, day: 80, 'season-step': 70, feature: 60, 'date-idea': 50, evergreen: 10 } as Record<SuggestionClass, number>,
     classRepeatExempt: ['crate', 'day'] as readonly SuggestionClass[],
   },
-  raftDay: { rewardKey: 'milestone.raft-day', homeCardDays: 3, repairDays: 30, repairAfterMs: 120_000 },
+  raftDay: { homeCardDays: 3, repairDays: 30, repairAfterMs: 120_000 },
   ashore: { minGapDays: 3, lookbackDays: 14, rewardKey: 'milestone.welcome-back', giftCooldownDays: 14 },
   firstSeason: {
-    unlockId: 'meta.first-season-keepsake', rewardKey: 'milestone.first-season', homeCardDays: 3, lookbackDays: 90,
+    unlockId: 'meta.first-season', rewardKey: 'milestone.first-season', homeCardDays: 3, lookbackDays: 90,
   },
   // The Logbook's own limits for a card (meta-keepsakes spec 4.13).
   keepsake: { titleMax: 48, lineMax: 96, maxLines: 6 },

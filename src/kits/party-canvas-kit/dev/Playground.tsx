@@ -23,7 +23,8 @@ interface Bench {
   mountedAt?: number;
   saves: { chunks: number; chars: number; ms: number }[];
   png?: { type: string; width: number; height: number; erased: number[]; inked: number[] };
-  probe?: { sampleMs: number; redrawMs: number };
+  /** redraw: median and best of 15; loopMs: a fixed 20-million-step loop, to judge how busy the machine is */
+  probe?: { sampleMs: number; redrawMs: number; bestMs: number; loopMs: number };
 }
 declare global {
   interface Window {
@@ -251,7 +252,7 @@ function ProbeView() {
   const [d, setD] = useState<Drawing>(() => emptyDrawing());
   const [result, setResult] = useState<Bench['probe']>();
   const box = useRef<HTMLDivElement>(null);
-  const run = (): void => {
+  const run = async (): Promise<void> => {
     const el = box.current?.querySelector<HTMLElement>('[data-canvas-kit="sheet"]');
     if (!el) return;
     const r = el.getBoundingClientRect();
@@ -274,22 +275,30 @@ function ProbeView() {
     const ctx = canvas.getContext('2d')!;
     renderDrawing(ctx, heavy, { x: 0, y: 0, width: 716 });
     ctx.getImageData(0, 0, 1, 1);
-    const times: number[] = [];
-    for (let k = 0; k < 9; k++) {
+    const pause = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
+    const redraws: number[] = [];
+    const loops: number[] = [];
+    for (let k = 0; k < 15; k++) {
+      await pause();
       const t0 = performance.now();
       renderDrawing(ctx, heavy, { x: 0, y: 0, width: 716 });
-      times.push(performance.now() - t0);
+      redraws.push(performance.now() - t0);
+      await pause();
+      const t1 = performance.now();
+      let x = 0;
+      for (let i = 0; i < 2e7; i++) x = (x * 31 + i) | 0;
+      loops.push(performance.now() - t1 + (x === 0.5 ? 1 : 0));
     }
-    times.sort((a, b) => a - b);
-    const probe = { sampleMs, redrawMs: times[4] };
+    redraws.sort((m, n) => m - n);
+    const probe = { sampleMs, redrawMs: redraws[7], bestMs: redraws[0], loopMs: Math.min(...loops) };
     bench.probe = probe;
     setResult(probe);
   };
   return (
     <div ref={box} className="flex flex-col gap-3">
       <DrawPad value={d} onChange={setD} />
-      <Button onClick={run}>Run probe</Button>
-      {result && <Note>{result.sampleMs.toFixed(3)} ms per sample, {result.redrawMs.toFixed(1)} ms per redraw</Note>}
+      <Button onClick={() => void run()}>Run probe</Button>
+      {result && <Note>{result.sampleMs.toFixed(3)} ms per sample, {result.redrawMs.toFixed(1)} ms per redraw (best {result.bestMs.toFixed(1)})</Note>}
     </div>
   );
 }

@@ -45,7 +45,7 @@ export function Play({ setId, n }: { setId: string; n: BoardNo }) {
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Screen title={set?.name ?? 'Tidepool'} subtitle={set ? <span className="flex items-center gap-2">{STYLE_LABEL[set.style]} <Pips rows={rows} at={n} /></span> : undefined} back={() => nav.go(`/set/${setId}`)} actions={<Options help={false} />}>
+    <Screen title={set?.name ?? 'Tidepool'} subtitle={set ? <span className="flex items-center gap-2">{STYLE_LABEL[set.style]} <Pips rows={rows} at={n} /></span> : undefined} back={() => nav.go(`/set/${setId}`)} actions={<Options />}>
       <PartnerGate>
         {!set || !row ? (loading ? <PuzzleShimmer /> : <Drained />) : target ? null : <Board setId={setId} n={n} set={set} row={row} run={runOf(n)} />}
       </PartnerGate>

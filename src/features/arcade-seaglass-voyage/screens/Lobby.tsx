@@ -1,9 +1,9 @@
 // The game's front door. Also the one place that turns arcade links on the root into the right screen.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CloudOff } from 'lucide-react';
 import { useCollection, useConnection } from '@/core/sdk';
 import { useNav } from '@/core/nav';
-import { Badge, toast } from '@/core/ui';
+import { Badge, Card, ListRow, toast } from '@/core/ui';
 import { ArcadeLobby, useArcadeLaunch, type ModeCard } from '@/kits/arcade-kit';
 import { COMFORT_FOOTER, HOW_TO, copy, describeComfort } from '../content/copy';
 import { COLL, sweepOldDips, type Voyage } from '../data/store';
@@ -11,6 +11,7 @@ import { GAME_ID, RULES_VERSION, TIDE_VARIANT } from '../logic/constants';
 import type { AttemptDoc } from '../logic/types';
 import { BoardsWaiting } from './BoardsWaiting';
 import { ChartStrip } from './ChartStrip';
+import { VoyageLog } from './VoyageLog';
 import { placeName } from './level/Intro';
 
 export function Lobby({ voyage }: { voyage: Voyage }) {
@@ -18,6 +19,7 @@ export function Lobby({ voyage }: { voyage: Voyage }) {
   const launch = useArcadeLaunch(GAME_ID, RULES_VERSION);
   const { online } = useConnection();
   const { chart, partner } = voyage;
+  const [log, setLog] = useState(false);
   const target = launch.kind === 'daily' ? `/tide?daily=${launch.daily.raftDay}`
     : launch.kind === 'challenge' ? (launch.challenge ? `/tide?challenge=${launch.challenge.id}` : null)
       : launch.kind === 'mode' ? (launch.modeId === TIDE_VARIANT ? '/tide' : launch.modeId === 'voyage' ? '/map' : null) : null;
@@ -52,7 +54,13 @@ export function Lobby({ voyage }: { voyage: Voyage }) {
           <ChartStrip voyage={voyage} />
         </div>
       )}
-      extras={<BoardsWaiting voyage={voyage} />}
+      extras={(
+        <div className="flex flex-col gap-5">
+          <BoardsWaiting voyage={voyage} />
+          <Card padded={false}><ListRow leading="🧭" title="The voyage so far" subtitle="Stars, islands and settings" onClick={() => setLog(true)} chevron /></Card>
+          <VoyageLog open={log} onClose={() => setLog(false)} voyage={voyage} />
+        </div>
+      )}
     />
   );
 }

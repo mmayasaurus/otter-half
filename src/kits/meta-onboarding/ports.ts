@@ -163,6 +163,8 @@ export interface PartsPort {
   PawPad: ComponentType<{ size?: number }>;
   TideGoal: ComponentType;
   Chips: ComponentType<{ receipt: RewardReceipt | null }>;
+  /** A button that wants to be held (or tapped twice), for things that cannot be undone. */
+  Hold: ComponentType<{ label: string; onConfirm(): void }>;
 }
 
 // ---- the device -------------------------------------------------------------------------------------------

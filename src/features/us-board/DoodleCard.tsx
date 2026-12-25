@@ -47,8 +47,8 @@ function InkCanvas({ id, width, hasThumb }: { id: string; width: number; hasThum
     if (!el || !ready) return;
     painter.current ??= createPainter(el);
     if (fitCanvas(el, width, MIN_BACKING)) painter.current.reset();
-    const did = painter.current.sync(strokes);
-    if (did === 'none' || strokes.length === 0) return;
+    painter.current.sync(strokes);
+    if (rows.length === 0) return;
     const timer = setTimeout(() => void saveThumb(id, signature(rows), el, now()), 700);
     return () => clearTimeout(timer);
   }, [id, rows, strokes, width, ready]);

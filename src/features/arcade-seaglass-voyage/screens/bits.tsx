@@ -93,3 +93,16 @@ function Column({ member, name, doc, comfort, line }: { member: Member; name: st
     </div>
   );
 }
+
+/** The board in a bottle, floating off the top of the screen to my partner. */
+export function SentBottle() {
+  return (
+    <svg viewBox="0 0 60 90" width={84} height={126} aria-hidden="true" className="sgv-bottle pointer-events-none fixed bottom-6 left-1/2 z-50">
+      <path d="M24 6h12v16c0 6 14 8 14 24v30a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8V46c0-16 14-18 14-24z" fill="#CDEBF2" fillOpacity="0.85" stroke="#22405C" strokeWidth="3" strokeLinejoin="round" />
+      <path d="M23 2h14v8H23z" fill="#C98F5A" stroke="#22405C" strokeWidth="3" strokeLinejoin="round" />
+      {['#F0705A', '#4FA3D1', '#F4C95D', '#6CBF7E', '#B48BE0', '#F0705A', '#F4C95D', '#4FA3D1', '#6CBF7E'].map((c, i) => (
+        <rect key={i} x={16 + (i % 3) * 10} y={46 + Math.floor(i / 3) * 11} width="8" height="9" rx="2.5" fill={c} stroke="#22405C" strokeWidth="1.5" />
+      ))}
+    </svg>
+  );
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CareEntry, Schedule } from '@/kits/pet-cove-kit';
 import { canopySpans, previewLine, scheduleWords } from './canopy';
 import { PAW_WINDOW_MS, SETTLE_MS } from './constants';
-import { checkpoint, foldEntries, historyDays, initialStalk, liveStalk, readStalk, stalkView } from './growth';
+import { checkpoint, foldEntries, historyBeads, initialStalk, liveStalk, owedEffects, paidAfter, readStalk, stalkView } from './growth';
 import type { GrowthEvent, HoldfastMode, StalkDoc } from './types';
 
 const A = 'ma';
@@ -132,8 +132,13 @@ describe('Side by side', () => {
   it('a paw that arrives after it stood changes nothing', () => {
     const stood = all(plant('side-by-side'), [mark], mark.at + 2 * DAY).stalk;
     const late = all(stood, [mark, paw], mark.at + 2 * DAY);
-    expect(late.stalk).toMatchObject({ spans: 2, lanterns: 1 });
+    expect(late.stalk).toMatchObject({ spans: 2, lanterns: 1, took: { [A]: true, [B]: true } });
     expect(late.events).toEqual([]);
+  });
+
+  it('a paw after midnight lights its own day', () => {
+    const next = entry(B, 1, -60, { together: true, confirms: mark.id });
+    expect(all(plant('side-by-side'), [mark, next], next.at).stalk.lit).toEqual([dayKey(1)]);
   });
 
   it('two marks for the same occasion are one session', () => {
@@ -165,13 +170,13 @@ describe('the canopy', () => {
     const now = entries[7].at + 60_000;
     const pass = checkpoint(stalk, { entries, members, now });
     expect(pass.stalk).toMatchObject({ spans: 7, canopyAt: now });
-    expect(kinds(pass.events).filter((k) => k === 'canopy')).toHaveLength(1);
+    expect(pass.reached).toBe(true);
     const undone = liveStalk(pass.stalk, { entries: entries.slice(0, 7), members, now });
     expect(undone.spans).toBe(7);
     expect(stalkView(undone, A)).toMatchObject({ stage: 'canopy', fraction: 1 });
     const settled = checkpoint(pass.stalk, { entries, members, now: now + SETTLE_MS });
     expect(settled.stalk.spans).toBe(8);
-    expect(kinds(settled.events)).toEqual(['span']);
+    expect(settled).toMatchObject({ reached: false, stalk: { canopyAt: now } });
   });
 
   it('leaves the stored stalk alone while nothing has settled', () => {
@@ -182,14 +187,29 @@ describe('the canopy', () => {
   it('holds a Twin Pearl until both have grown it', () => {
     const twin = { ...plant('parallel'), goal: 3 };
     const alone = checkpoint(twin, { entries: run(3), members, now: T0 + 5 * DAY });
-    expect(kinds(alone.events)).not.toContain('pearl');
+    expect(owedEffects(alone.stalk).map((o) => o.t)).toEqual(['canopy']);
     expect(stalkView(alone.stalk, A).pearlWaiting).toBe(true);
     expect(stalkView(alone.stalk, A, false).pearlWaiting).toBe(false);
     const theirs = entry(B, 6);
     const joined = checkpoint(alone.stalk, { entries: [...run(3), theirs], members, now: theirs.at + 1 });
-    expect(kinds(joined.events)).toEqual(['pearl']);
-    expect(kinds(checkpoint(joined.stalk, { entries: [...run(3), theirs], members, now: theirs.at + 2 }).events)).toEqual([]);
-    expect(kinds(checkpoint(twin, { entries: run(3), members: [A], now: T0 + 5 * DAY }).events)).not.toContain('pearl');
+    expect(owedEffects(joined.stalk).map((o) => o.t)).toEqual(['canopy', 'pearl']);
+    expect(checkpoint(joined.stalk, { entries: [...run(3), theirs], members, now: theirs.at + 2 }).stalk).toBe(joined.stalk);
+    expect(checkpoint(twin, { entries: run(3), members: [A], now: T0 + 5 * DAY }).stalk.pearlAt).toBeUndefined();
+  });
+});
+
+describe('what is still owed', () => {
+  const stalk = { ...plant('parallel'), lanterns: 3, fronds: 1, canopyAt: 5, pearlAt: 6 };
+  it('is everything when nothing has been paid, however late', () => {
+    expect(owedEffects(stalk)).toEqual([{ t: 'lantern', n: 1 }, { t: 'lantern', n: 2 }, { t: 'lantern', n: 3 }, { t: 'canopy' }, { t: 'frond', n: 1 }, { t: 'pearl' }]);
+    expect(owedEffects(plant('parallel'))).toEqual([]);
+  });
+  it('is nothing once paid, and paying never lowers a field', () => {
+    const paid = paidAfter(undefined, owedEffects(stalk));
+    expect(paid).toEqual({ l: 3, f: 1, c: true, p: true });
+    expect(owedEffects({ ...stalk, paid })).toEqual([]);
+    expect(paidAfter(paid, [{ t: 'lantern', n: 1 }])).toEqual(paid);
+    expect(owedEffects({ ...stalk, lanterns: 4, paid })).toEqual([{ t: 'lantern', n: 4 }]);
   });
 });
 
@@ -208,11 +228,29 @@ describe('stalkView', () => {
   });
 });
 
-it('draws history from grown days and lit days only', () => {
-  const s = plant('parallel');
-  const h = historyDays({ ...s, spans: 40, canopyAt: 5 }, { entries: [entry(A, 0), entry(B, 0), entry(B, 2)], members, now: T0 + 3 * DAY });
-  expect([...h.grew]).toEqual([dayKey(0), dayKey(2)]);
-  expect([...h.lit]).toEqual([dayKey(0)]);
+describe('the bead string', () => {
+  const week = [0, 1, 2, 3, 4].map(dayKey);
+  const states = (mode: HoldfastMode, entries: CareEntry[], now: number, rest?: Set<string>, who = members): string[] => historyBeads(entries, mode, who, now, week, rest).map((b) => b.state);
+
+  it('Twin: a lantern where both tended it, a knot where I rested, cord for the rest', () => {
+    expect(states('parallel', [entry(A, 0), entry(B, 0), entry(B, 2)], T0, new Set([dayKey(1), dayKey(2)]))).toEqual(['lantern', 'rest', 'grew', 'cord', 'cord']);
+    expect(states('parallel', [entry(A, 0)], T0, undefined, [A])[0]).toBe('grew');
+  });
+  it('reaches back further than the stalk remembers', () => {
+    const long = Array.from({ length: 28 }, (_, d) => dayKey(d));
+    const beads = historyBeads([entry(A, 7), entry(B, 7), entry(A, 27)], 'parallel', members, T0 + 27 * DAY, long);
+    expect(beads).toHaveLength(28);
+    expect(beads[7].state).toBe('lantern');
+    expect(beads.filter((b) => b.state !== 'cord')).toHaveLength(2);
+  });
+  it('Side by side: answered, stood, and still open', () => {
+    const [m0, m2, m4] = [0, 2, 4].map((d) => entry(A, d, 0, { together: true }));
+    const paw = entry(B, 0, 5, { together: true, confirms: m0.id });
+    expect(states('side-by-side', [m0, paw, m2, m4], m4.at + 1000)).toEqual(['lantern', 'cord', 'lantern', 'cord', 'grew']);
+  });
+  it('Either: only ever grows', () => {
+    expect(states('either', [entry(A, 0), entry(B, 0)], T0 + 5 * DAY)[0]).toBe('grew');
+  });
 });
 
 it('reads only stalks', () => {

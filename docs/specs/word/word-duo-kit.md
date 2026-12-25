@@ -535,7 +535,8 @@ close marker `c.<roundId>`.
 2. Casual: `db.set(coll, id, { v: 1, round, by, at: now(), sealing: 'casual', blob })` where
    `blob = sealBlob(result, "<moduleId>|<roundId>|<memberId>")`.
    Strict: `db.set(coll, id, { v: 1, round, by, at: now(), sealing: 'strict', result }, { sealed: roundId })`.
-   Both are plain optimistic writes, so finishing offline works.
+   Both are plain optimistic writes, so finishing offline works. If the two phones ask for different sealing (an
+   older app version on one of them), the second finisher follows the sealing of the first document.
 3. `completedPair` = the partner's result document exists in the cache at that moment (locked counts).
    If so and `opts.notify !== false`, send the "reveal is ready" notice to the partner (section 7.2).
 
@@ -1141,7 +1142,6 @@ store and tests, the demo and its two-phone run, the README.
 - A "race my own best" ghost (`keep: true` runs chosen automatically) and ghost-versus-ghost replays.
 - If core adopts these patterns for Party and Arcade (overview open question 7), this kit becomes a thin
   re-export with the word-specific strings and the `wordMoment` table.
-
 
 ## Changes
 

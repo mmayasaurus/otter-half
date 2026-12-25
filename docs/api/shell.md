@@ -51,7 +51,8 @@ and the built-in one is what appears if the kit's screen crashes.
 - **`needsPartner`**: an unpaired person sees a warm "this one takes two" with an invite button.
 - **Scroll memory**: going back to a screen puts its scrolling element where it was. It works for `Screen` bodies and
   for any element that scrolls; opening a new screen starts at the top.
-- **Presence**: the partner's Home shows "Sam is playing Tidestack", from your title. Sub-paths are never shared.
+- **Presence**: the partner's Home says "Sam is in Tidestack", from your title. Sub-paths are never shared, features of
+  the Cove only ever read "in the Cove", and hidden features are not named.
 - **Recents**: opening you puts you in "Jump back in" (this device only).
 
 Expected of you: render a `Screen` (it draws the header, safe areas and back button), keep your sub-screens under
@@ -128,8 +129,17 @@ Mounted once for the signed-in app, on every screen:
 | the partner joining | hearts and a welcome, once per device |
 | channel `core.shell.wave` | hearts when the partner taps your otter |
 
-So **do not toast** your own rewards or incoming notices. When a kit claims `/inbox` it also takes over inbox toasts;
-when a kit claims `/purse` it takes over level-ups, its own payouts and the partner's earnings.
+So **do not toast** your own rewards or incoming notices.
+
+Two duties move to a kit together with its screen, so nothing is said twice. When a kit claims `/inbox`, the shell stops
+announcing inbox items. When a kit claims `/purse`, the shell stops announcing level-ups, grants whose key starts with
+`meta-economy:`, and the wallet growing on its own; plain `rewards.grant` calls still get their toast.
+
+### Presence and privacy
+
+The shell publishes the place through `shapePresence` from `@/core/consent`, and reads as unseen until that
+level is loaded (before a privacy document exists: here, without a place). Someone who chose not to be seen publishes `'unseen'` (`usePresence().at`), and someone on a quiet tide has
+`veil: true` in `meta-home.float/<member>`. Home treats both as "not here". If you show presence yourself, do the same.
 
 ## Shell extensions (for kits)
 
@@ -167,15 +177,19 @@ replaces `/`, `/settings` or a hub renders those slots itself with `<ShellBlocks
 4. The creator lands on the invite screen and can go in alone; the joiner lands on Home. Home keeps an invite card
    until the partner has joined.
 
-Signing out and deleting the Raft clear recents, drafts and hub filters on this device. The theme and sound stay.
+When the session ends (signed out or Raft deleted, here or from the other phone) `Root` clears recents, drafts, hub
+filters, cached photos and the push subscription on this device and shows the welcome page. Screens that call
+`session.signOut()` have nothing to tidy. The theme and sound stay.
 
 ## Offline, updates and installing
 
 - `public/sw.js` runs only in production builds. The page itself is network-first with the cached copy as fallback;
   hashed files under `/assets/` are cache-first. `/api/` is never cached.
-- A new version waits for the person: "A new version is ready" with "Update".
-- Installing is offered on Home once, and always from Settings: the browser's own prompt where it exists, steps with
-  pictures on iPhone and iPad.
+- `public/push-sw.js` (a copy of `src/kits/meta-push/public/push-sw.js`; copy it again when that file changes) is loaded
+  by `sw.js` and adds the push listeners. `icons/badge-96.png` is its status-bar icon.
+- A new version waits for the person: a small card with "Refresh".
+- Installing is offered on Home once, and always from Settings: the browser's own prompt where it exists, written
+  steps on iPhone and iPad.
 - In a feature that was never opened online, being offline shows a clear message instead of an error.
 
 ## Exports

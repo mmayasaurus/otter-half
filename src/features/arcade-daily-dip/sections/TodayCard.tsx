@@ -19,8 +19,8 @@ import { GameTile } from './common';
 
 const FEATURE = 'arcade-daily-dip';
 
-function Slot({ who, name, mood, look, status, wiggle, bubble, still }: {
-  who: Member; name: string; mood: OtterMood; look: 'closed' | 'open' | 'empty'; status: string;
+function Slot({ who, name, mood, look, status, wiggle, bubble, still, testId }: {
+  testId: string; who: Member; name: string; mood: OtterMood; look: 'closed' | 'open' | 'empty'; status: string;
   wiggle?: boolean; bubble?: boolean; still: boolean;
 }) {
   return (
@@ -31,7 +31,7 @@ function Slot({ who, name, mood, look, status, wiggle, bubble, still }: {
       </div>
       <p className="mt-1.5 max-w-full rounded-control bg-surface px-2.5 py-1 text-center text-sm leading-tight text-ink">
         <span className="block truncate font-bold">{name}</span>
-        <span className="block text-ink-2">{status}</span>
+        <span className="block text-ink-2" data-testid={testId}>{status}</span>
       </p>
     </div>
   );
@@ -120,11 +120,11 @@ export function TodayCard({ dip, onBrowse }: { dip: Dip; onBrowse: () => void })
         <div className="px-3 pb-3 pt-4">
           <div className="flex flex-wrap items-end justify-center gap-3">
             <Slot
-              who={me} name={me.name} status={myStatus} still={still} look={both ? 'open' : mineIn ? 'closed' : 'empty'}
+              testId="dip-mine" who={me} name={me.name} status={myStatus} still={still} look={both ? 'open' : mineIn ? 'closed' : 'empty'}
               mood={state === 'pair-ready' ? 'excited' : both ? 'happy' : 'calm'} wiggle={state === 'pair-ready'} bubble={state === 'sealed'}
             />
             {partner
-              ? <Slot who={partner} name={partner.name} status={theirStatus} still={still} look={theirLook} mood={state === 'pair-ready' ? 'excited' : both || theirLook === 'closed' ? 'happy' : 'sleepy'} wiggle={state === 'pair-ready'} />
+              ? <Slot testId="dip-theirs" who={partner} name={partner.name} status={theirStatus} still={still} look={theirLook} mood={state === 'pair-ready' ? 'excited' : both || theirLook === 'closed' ? 'happy' : 'sleepy'} wiggle={state === 'pair-ready'} />
               : <EmptySeat />}
           </div>
         </div>

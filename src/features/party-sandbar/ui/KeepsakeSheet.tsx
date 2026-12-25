@@ -15,7 +15,7 @@ function Heart({ k, hearts }: { k: KeepsakeLike; hearts: Hearts }) {
   const motion = useMotion();
   const button = useRef<HTMLButtonElement>(null);
   const [beat, setBeat] = useState(0);
-  const state = hearts.of(k.id);
+  const state = hearts.of(k);
   const first = useRef(true);
   useEffect(() => { // fills live when the other phone hearts it, too
     if (first.current) first.current = false;
@@ -46,7 +46,7 @@ export function KeepsakeSheet({ keepsake: k, hearts, open, onClose }: { keepsake
   const kind = kindRowOf(shown);
   const makers = [me, partner].filter((m) => m !== null && shown.by.includes(m.id));
   const here = games.some((g) => g.id === shown.moduleId);
-  const theirs = hearts.of(shown.id).theirs;
+  const theirs = hearts.of(shown).theirs;
   return (
     <Sheet open={open} onClose={onClose} title={shown.title}
       footer={here

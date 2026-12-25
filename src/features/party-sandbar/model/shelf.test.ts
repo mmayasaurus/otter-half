@@ -2,25 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { feedTextFor, heartState, keepsakesOfKind, sectionLabel, shelfRows, shelfSections, stickerAngle, titlesByHolder } from './shelf';
 import { keep } from './fixtures';
 
-const both = (a: number, b: number) => ({ by: { a, b } });
+const both = { a: true, b: true } as const;
 
 describe('heartState', () => {
-  it('reads each side and ignores removed hearts', () => {
-    expect(heartState(undefined, 'a', 'b')).toEqual({ mine: false, theirs: false, both: false, count: 0, bothAt: 0 });
-    expect(heartState({ by: { a: 3 } }, 'a', 'b')).toMatchObject({ mine: true, theirs: false, count: 1 });
-    expect(heartState({ by: { a: null, b: 3 } }, 'a', 'b')).toMatchObject({ mine: false, theirs: true, count: 1 });
-    expect(heartState(both(3, 8), 'a', 'b')).toMatchObject({ both: true, count: 2, bothAt: 8 });
-    expect(heartState({ by: { a: 3, someoneElse: 4 } }, 'a', null)).toMatchObject({ both: false, count: 1 });
+  it('reads each side and ignores strangers', () => {
+    expect(heartState(undefined, 'a', 'b')).toEqual({ mine: false, theirs: false, both: false, count: 0 });
+    expect(heartState({ a: true }, 'a', 'b')).toEqual({ mine: true, theirs: false, both: false, count: 1 });
+    expect(heartState({ b: true }, 'a', 'b')).toEqual({ mine: false, theirs: true, both: false, count: 1 });
+    expect(heartState(both, 'a', 'b')).toEqual({ mine: true, theirs: true, both: true, count: 2 });
+    expect(heartState({ a: true, someoneElse: true }, 'a', null)).toMatchObject({ both: false, count: 1 });
   });
 });
 
 describe('sections and rows', () => {
   const list = [
-    ...Array.from({ length: 8 }, (_, i) => keep(`d${i}`, { createdAt: i })),
-    keep('book', { kind: 'book' }), keep('odd', { kind: 'whatever' }), keep('t', { kind: 'title' }), keep('fake', { kind: 'ours' }),
+    ...Array.from({ length: 8 }, (_, i) => keep(`d${i}`, { createdAt: i, ...(i === 1 || i === 2 ? { hearts: both } : i === 3 ? { hearts: { a: true as const } } : {}) })),
+    keep('book', { kind: 'book' }), keep('odd', { kind: 'whatever' }), keep('t', { kind: 'title', hearts: both }), keep('fake', { kind: 'ours' }),
   ];
-  const hearts = { d1: both(1, 50), d2: both(60, 2), d3: { by: { a: 1 } }, t: both(1, 1), ghost: both(1, 1) };
-  const sections = shelfSections(list, hearts, 'a', 'b');
+  const sections = shelfSections(list, 'a', 'b');
 
   it('puts what both hearted first, then the kinds in order, then odds and ends', () => {
     expect(sections.map((s) => [s.kind.key, s.total])).toEqual([['ours', 2], ['doodle', 8], ['book', 1], ['other', 2]]);
@@ -29,7 +28,7 @@ describe('sections and rows', () => {
     expect(sections.slice(1, 3).map(sectionLabel)).toEqual(['Doodles', '1 book']);
   });
   it('breaks ties by id, newest first', () => {
-    expect(keepsakesOfKind('doodle', [keep('a'), keep('b')], {}, 'a', 'b').map((k) => k.id)).toEqual(['b', 'a']);
+    expect(keepsakesOfKind('doodle', [keep('a'), keep('b')], 'a', 'b').map((k) => k.id)).toEqual(['b', 'a']);
   });
   it('flattens to a header and rows of two', () => {
     const rows = shelfRows(sections);

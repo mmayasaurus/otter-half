@@ -185,8 +185,8 @@ export function derivePair<T>(snap: PairSnapshot<T>, ctx: PairCtx): PairState<T>
   return state;
 }
 
-/** The next moment the derived state can change by time alone, as a delay clamped to 1 s … 12 h. */
-export function nextBoundaryDelay<T>(snap: PairSnapshot<T>, now: number): number | undefined {
+/** The next moment the derived state can change by time alone. */
+export function nextBoundaryAt<T>(snap: PairSnapshot<T>, now: number): number | undefined {
   const times: number[] = [];
   for (const d of [snap.mine?.data, snap.theirs?.data]) {
     if (!d) continue;
@@ -194,9 +194,7 @@ export function nextBoundaryDelay<T>(snap: PairSnapshot<T>, now: number): number
     const t = rule.type === 'at' ? rule.when : lapsesAt(d);
     if (t !== undefined) times.push(t, t - GUARD_MS);
   }
-  const next = times.filter((t) => t > now).sort((a, b) => a - b)[0];
-  if (next === undefined) return undefined;
-  return Math.min(12 * HOUR, Math.max(1000, next - now));
+  return times.filter((t) => t > now).sort((a, b) => a - b)[0];
 }
 
 // ------------------------------------------------------------------------------------------------ planning

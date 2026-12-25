@@ -2,6 +2,9 @@
 
 From: `table-bot-kit` · To: the lead (`package.json` or `vite.config.ts`); for information, the owner of `table-core-kit`
 
+Status: **done**. The lead added the `worker` option to `vite.config.ts`. Checked with that config: the same tiny game's
+worker builds to 12 KB with no React and no SDK. Nothing more is needed; the text below is the original request.
+
 ## What
 
 Tell the bundler that the TypeScript modules under `src/core` and `src/kits` have no import side effects, so an import

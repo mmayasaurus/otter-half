@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+// The parts of the screens a picture cannot prove: what a tap does and when, and that a pause stays a pause.
+import { act, useState } from 'react';
+import type { ReactNode } from 'react';
+import { MotionGlobalConfig } from 'motion/react';
+import { createRoot } from 'react-dom/client';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Member } from '@/core/sdk';
+import type { ChallengeView, RunOutcome, RunResult } from '../types';
+import { ChallengeReveal } from './Challenge';
+import { PeopleProvider } from './common';
+import { ResultsScreen } from './Results';
+import { ArcadeShell } from './Shell';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// The test DOM rejects a cancelled browser animation, which no browser reports; jump to the end instead.
+MotionGlobalConfig.skipAnimations = true;
+vi.setConfig({ testTimeout: 40_000 });
+
+const look = { fur: '#8a5a3c', belly: '#e8cfa8', eyes: 'round' } as const;
+const MARA: Member = { id: 'ma', name: 'Mara', color: '#2a9d8f', otter: look, joinedAt: 1 };
+const JO: Member = { id: 'jo', name: 'Jo', color: '#e76f51', otter: look, joinedAt: 2 };
+
+let box: HTMLElement;
+let root: Root;
+const show = (node: ReactNode, partner: Member | null = JO) =>
+  act(async () => root.render(<PeopleProvider value={{ me: MARA, partner }}>{node}</PeopleProvider>));
+const find = (testId: string) => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+const tap = (testId: string) => act(async () => find(testId)!.click());
+const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+
+beforeEach(() => {
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+});
+
+const result: RunResult = {
+  gameId: 'arcade-tidestack', variantId: 'sprint', seed: 1, rulesVersion: 1, score: 12400, durationMs: 60_000, comfort: 'calm',
+  context: { kind: 'free' },
+};
+const outcome: RunOutcome = {
+  personalBest: true, raftBest: false, previousBest: 11200, countedAs: 'free',
+  rewards: [{ moment: 'run.personal-best', shells: 3, pearls: 0, xp: 1 }],
+};
+
+describe('ResultsScreen', () => {
+  it('ignores the thumb that was still playing, then retries on a real tap', async () => {
+    const onRetry = vi.fn();
+    let at = 5000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => at);
+    await show(<ResultsScreen result={result} outcome={undefined} onRetry={onRetry} onExit={() => {}} />);
+    at += 200;
+    await tap('ak-retry');
+    expect(onRetry).not.toHaveBeenCalled();
+    at += 100;
+    await tap('ak-retry');
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    clock.mockRestore();
+  });
+
+  it('adds the credits when the outcome arrives', async () => {
+    await show(<ResultsScreen result={result} outcome={undefined} onRetry={() => {}} onExit={() => {}} />);
+    expect(find('ak-rewards')).toBeNull();
+    await show(<ResultsScreen result={result} outcome={outcome} onRetry={() => {}} onExit={() => {}} />);
+    expect(find('ak-rewards')!.textContent).toContain('3');
+    expect(box.textContent).toContain('11,200');
+  });
+
+  it('works without a partner and offers no challenge then', async () => {
+    await show(<ResultsScreen result={result} outcome={outcome} onRetry={() => {}} onExit={() => {}} />, null);
+    expect(find('ak-results')).not.toBeNull();
+    expect(find('ak-challenge')).toBeNull();
+  });
+});
+
+describe('ArcadeShell', () => {
+  it('pauses when the page goes to the background and stays paused until the player resumes', async () => {
+    const seen: boolean[] = [];
+    function Game() {
+      const [paused, setPaused] = useState(false);
+      seen.push(paused);
+      return <ArcadeShell gameId="arcade-tidestack" hud={null} paused={paused} onPausedChange={setPaused} onQuit={() => {}} howTo={[]} />;
+    }
+    await show(<Game />);
+    const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(seen.at(-1)).toBe(true);
+    state.mockReturnValue('visible');
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await wait(50);
+    expect(seen.at(-1)).toBe(true);
+    await tap('ak-resume');
+    expect(seen.at(-1)).toBe(false);
+    state.mockRestore();
+  });
+});
+
+describe('ChallengeReveal', () => {
+  const view: ChallengeView = {
+    id: 'c1', gameId: 'arcade-tidestack', variantId: 'sprint', seed: 1, rulesVersion: 1, style: 'blind', status: 'revealed',
+    createdBy: JO.id, createdAt: 0, expiresAt: 259_200_000, role: 'answerer', theirsIn: true, attemptsLeft: 0, canPlay: false, seen: false,
+    winner: JO.id, payout: { shellsEach: 5, pearls: 0, xp: 6 },
+    mine: { score: 7000, durationMs: 1, comfort: 'rolling', at: 1 }, theirs: { score: 12400, durationMs: 1, comfort: 'calm', at: 1 },
+  };
+  it('says nothing about the scores before it is opened', async () => {
+    await show(<ChallengeReveal view={view} onDone={() => {}} />);
+    expect(box.textContent).not.toMatch(/12,400|7,000|takes the knot/);
+    expect(find('ak-reveal')).not.toBeNull();
+  });
+  it('goes straight to the still result once it has been watched', async () => {
+    await show(<ChallengeReveal view={{ ...view, seen: true }} onDone={() => {}} />);
+    expect(find('ak-reveal')).toBeNull();
+    expect(find('ak-reveal-line')!.textContent).toContain('12,400 to 7,000');
+  });
+});

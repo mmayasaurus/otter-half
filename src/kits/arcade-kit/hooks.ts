@@ -1,11 +1,12 @@
 // Every hook of the kit except the versus link and the launch parser. Each one is a memo over live documents.
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useCollection, useConnection, useDoc, useSession } from '@/core/sdk';
-import type { Doc } from '@/core/sdk';
 import { useToday } from '@/core/services';
 import { getVariant } from './catalog';
 import { SealedPairError } from './errors';
-import { DEFAULT_COMFORT, asComfort } from './logic/comfort';
+import { holdTarget, shownBest, stillSealed } from './logic/bests';
+import type { BestDoc } from './logic/bests';
+import { DEFAULT_COMFORT } from './logic/comfort';
 import { openChallenges } from './logic/challenge';
 import type { ChallengeDoc } from './logic/challenge';
 import { dailyCollection } from './logic/daily';
@@ -28,7 +29,7 @@ import { C, background, loadLocal } from './store/io';
 import { ensureKit } from './store/kit';
 import { readWeek } from './store/outcomes';
 import { bestId, coopRecordId } from './store/runs';
-import type { BestDoc, CoopRecordDoc } from './store/runs';
+import type { CoopRecordDoc } from './store/runs';
 import { putSealed, putVoid } from './store/sealed';
 import { sweepSoon } from './store/signal';
 import type {
@@ -78,24 +79,36 @@ export function useBeatPings(): [boolean, (on: boolean) => void] {
 
 // ---------------------------------------------------------------- bests, rivalry, records
 
-function toBest(doc: Doc<BestDoc> | undefined, memberId: string | undefined): BestEntry | undefined {
-  if (!memberId || typeof doc?.data?.score !== 'number') return undefined;
-  return { memberId, score: doc.data.score, at: doc.data.at, comfort: asComfort(doc.data.comfort) };
+/** Is the partner's best the result of a dip that is still sealed on this phone? Reading counts as sealed. */
+function useHeld(best: Partial<BestDoc> | null | undefined): boolean {
+  const { meId, partnerId } = useKit();
+  const today = useToday();
+  const hold = best?.hold;
+  const target = useMemo(() => (hold ? holdTarget(hold) : undefined), [hold]);
+  const key = hold ? docKey(hold) : '';
+  const mine = useDoc<SealedData<unknown>>(C.sealed, hold && meId ? sealedId(key, meId) : null);
+  const theirs = useDoc<SealedData<unknown>>(C.sealed, hold && partnerId ? sealedId(key, partnerId) : null);
+  const header = useDoc<ChallengeDoc>(C.challenges, target?.kind === 'challenge' ? target.id : null);
+  if (!hold) return false;
+  if (mine.loading || theirs.loading || header.loading) return true;
+  return stillSealed(target, pairView(mine.doc, theirs.doc), { today, challengeOpen: header.data?.status === 'open' });
 }
 
+/** Mine is always my true best. The partner's waits with me until a sealed dip opens (`arcade-kit.bests`, `hold`). */
 export function useBests(gameId: ArcadeGameId, variantId: string): { mine?: BestEntry; partner?: BestEntry; raft?: BestEntry } {
   const { meId, partnerId } = useKit();
-  const mineDoc = useDoc<BestDoc>(C.bests, meId ? bestId(gameId, variantId, meId) : null).doc;
-  const theirDoc = useDoc<BestDoc>(C.bests, partnerId ? bestId(gameId, variantId, partnerId) : null).doc;
+  const mineDoc = useDoc<BestDoc>(C.bests, meId ? bestId(gameId, variantId, meId) : null).data;
+  const theirDoc = useDoc<BestDoc>(C.bests, partnerId ? bestId(gameId, variantId, partnerId) : null).data;
+  const held = useHeld(theirDoc);
   return useMemo(() => {
-    const mine = toBest(mineDoc, meId);
-    const partner = toBest(theirDoc, partnerId);
+    const mine = meId ? shownBest(mineDoc, meId, false) : undefined;
+    const partner = partnerId ? shownBest(theirDoc, partnerId, held) : undefined;
     const spec = getVariant(gameId, variantId).score;
     // An equal score belongs to whoever set it first.
     const mineLeads = !!mine && (!partner || isBetter(spec, mine.score, partner.score)
       || (mine.score === partner.score && mine.at <= partner.at));
     return { mine, partner, raft: mineLeads ? mine : partner };
-  }, [mineDoc, theirDoc, meId, partnerId, gameId, variantId]);
+  }, [mineDoc, theirDoc, held, meId, partnerId, gameId, variantId]);
 }
 
 export function useRivalry(gameId: ArcadeGameId): Rivalry {
@@ -250,10 +263,13 @@ export function useGhost(
     if (owner) docId = bestGhostId(gameId, variantId, owner);
   }
   const { data } = useDoc<GhostDoc>(C.ghosts, docId);
+  // Their best ghost swims out the score of a sealed dip, so it waits for the pair to open as well.
+  const theirBest = useDoc<BestDoc>(C.bests, whose === 'partner-best' && partnerId ? bestId(gameId, variantId, partnerId) : null);
+  const held = useHeld(theirBest.data) || theirBest.loading;
   return useMemo(() => {
-    if (!data || data.v !== 1 || (rulesVersion !== undefined && data.rulesVersion !== rulesVersion)) return undefined;
+    if (held || !data || data.v !== 1 || (rulesVersion !== undefined && data.rulesVersion !== rulesVersion)) return undefined;
     return { v: 1, seed: data.seed, rulesVersion: data.rulesVersion, score: data.score, inputs: data.inputs };
-  }, [data, rulesVersion]);
+  }, [data, held, rulesVersion]);
 }
 
 const DRAFT_EVERY_MS = 1500;

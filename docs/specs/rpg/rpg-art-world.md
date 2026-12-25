@@ -32,8 +32,8 @@ accessory a local wears) is derived from ids with `hash32` and `stream` from `rp
 `Math.random` or the clock. Two phones given the same props draw the same shapes in the same places. Idle
 loops may be out of phase between phones; one-shot animations can be aligned (below).
 
-**Stable seats, not "me first".** Wherever two heroes appear (`CampScene`, `MooringKnot`), seat `a` is the
-partner whose member id sorts first and seat `b` is the other, on both phones. The optional `me` prop adds a
+**Stable seats, not "me first".** Wherever two heroes appear (`CampScene`, `MooringKnot`), seats `a` and `b` are
+`rpg-save`'s `campaign.seats` (`a` created the campaign), the same as in battles, on both phones. The optional `me` prop adds a
 small amber ground tick under the viewer's own hero. A screenshot from either phone shows the same scene.
 
 **What each partner sees**
@@ -66,7 +66,7 @@ import type { Id, MarkId, HeroLook } from '@/kits/rpg-engine';
 
 export type RegionId = 'pebble-harbor' | 'greenhush' | 'the-mutterings' | 'tin-whistle-cliffs' | 'ledger-shoals'
   | 'emberglass-springs' | 'the-becalm' | 'winterline' | 'belowdecks' | 'the-first-mooring';
-export type FamilyId = 'frays' | 'left-behinds' | 'murmurs' | 'squalls' | 'clingers' | 'dawdles' | 'reruns' | 'tin-things';
+export type FamilyId = 'ravels' | 'left-behinds' | 'murmurs' | 'squalls' | 'clingers' | 'dawdles' | 'reruns' | 'tin-things';
 export type SnarlArtId = 'harbor-knot' | 'overgrowth' | 'rumor' | 'return-to-sender' | 'misfile' | 'cold-shoulder'
   | 'rut' | 'long-quiet' | 'unsaid';
 export type CastId = 'marigold-bilge' | 'dabble' | 'barnaby-crank' | 'oona-tack' | 'sorrel-quay'
@@ -288,7 +288,7 @@ Anchors below are starting values in the 64 box; tune by eye within 3 units and 
 
 | Family | Base shape | Construction | Eyes (x1, x2, y) | Top-knot | Tier mark | Hat |
 |---|---|---|---|---|---|---|
-| `frays` | squiggle | one rope stroke, width 8, along `M22 54 C10 44 40 40 30 30 C22 22 40 18 42 12`; three short frayed strands at the top end | 26, 35, 36 | 42, 12 (its own end) | 30, 48 | 24, 27 |
+| `ravels` | squiggle | one rope stroke, width 8, along `M22 54 C10 44 40 40 30 30 C22 22 40 18 42 12`; three short frayed strands at the top end | 26, 35, 36 | 42, 12 (its own end) | 30, 48 | 24, 27 |
 | `left-behinds` | object on stick legs | object in x 18 to 46, y 14 to 44; two ink stick legs to y 57 with 4-unit feet | 28, 38, 28 | 40, 14 | 40, 38 | 30, 13 |
 | `murmurs` | speech bubble | rounded rect x 12 to 52, y 14 to 44, radius 12, tail to (20, 54); three detail dots at y 37; floats | 26, 38, 28 | 44, 14 | 46, 38 | 24, 12 |
 | `squalls` | cloud | four circles (r 9, 11, 10, 8) on a flat base at y 42; one ink brow across both eyes; three detail ticks under it; floats | 26, 38, 32 | 42, 17 | 48, 36 | 26, 18 |
@@ -631,8 +631,9 @@ Total in v1: 8 + 3 + 4 + 4 + 8 + 20 + 10 + 6 + 6 + 4 = 73 ids.
 
 | Input | Behaviour |
 |---|---|
-| Unknown `family` | the `frays` squiggle with a neutral grey-green body (`#A9B8A6`); one `console.warn` per id in development only |
+| Unknown `family` | the `ravels` squiggle with a neutral grey-green body (`#A9B8A6`); one `console.warn` per id in development only |
 | Unknown `art` or variant | the family default |
+| `frays`, `le-frays…` (the family's first name) | accepted as aliases of `ravels`, `le-ravels…`; not listed in `WORLD_ART_IDS` |
 | Unknown `snarlId`, or one that is only planned | the generic composition: twelve Fray squiggles around a plain coil of line; Knot row as normal |
 | Unknown `npcId` | a neutral islander bust (a rounded hooded figure) whose accessory and tint come from `hash32(npcId)` |
 | Unknown `regionId` | Pebble Harbor's palette with no landmark; `WorldMap` skips the island |
@@ -697,7 +698,7 @@ interface StationArt { id: StationArtId; label: string; bay: [number, number, nu
 | `WorldMap.islands[].flag` | Tending quest state |
 | `LooseEnd.tangle`, `marks`, `mood` | the unit in `run.battle.state` and the event currently being played back |
 | `SnarlFigure.knots`, `phase`, `staggered`, `windUpIn` | `run.battle.state.knots`, the Snarl unit's Tangle against `SnarlDef.phases`, the `stagger` event, `state.windUp.lands - state.round` |
-| `CampScene.frayHolds`, `frayHoldsSeat` | whether the partner has joined this camp run; seat order by member id |
+| `CampScene.frayHolds`, `frayHoldsSeat` | whether the partner has joined this camp run; seats from `campaign.seats` |
 | `MooringKnot.ends` | `rpg-story`'s pull state: the live channel while both are present, the present partner's value plus Fray's otherwise |
 | `RopewalkScene.stations`, `guests` | `useStations()` levels; the lodge's guest list |
 
@@ -747,7 +748,7 @@ upside down at 35 percent; `floes` five `b` slabs on the field; `trench` two dar
 
 | Family | Label | Tier 1 | Tier 2 | Tier 3 | Tier 4 | Detail |
 |---|---|---|---|---|---|---|
-| `frays` | Fray | `#D9B77E` | `#C99A5B` | `#B07A4A` | `#8C5E3C` | `#F4E6C3` |
+| `ravels` | Ravel | `#D9B77E` | `#C99A5B` | `#B07A4A` | `#8C5E3C` | `#F4E6C3` |
 | `left-behinds` | Left-Behind | `#7FA8D9` | `#5F8FCB` | `#4A6FB0` | `#3B548C` | `#F2EFE6` |
 | `murmurs` | Murmur | `#F7D9C4` | `#F2B9A0` | `#E8937E` | `#C96A5F` | `#FFF6EC` |
 | `squalls` | Squall | `#C9D6E2` | `#A9BCD0` | `#8798B8` | `#66709A` | `#E8F1F7` |
@@ -968,7 +969,7 @@ lines are path strings and tables.
 | `CampScene.tsx` | camp | 170 |
 | `MooringKnot.tsx` | tie-up knot | 80 |
 | `RopewalkScene.tsx`, `stations.ts` | cutaway, six stations, levels 1 to 3 | 280 |
-| `Gallery.tsx`, `e2e.play.mjs`, `README.md` | QA page, two-phone script, API notes and deviations | 150 |
+| `Gallery.tsx`, `dev/demo.html`, `dev/demo.tsx`, `e2e.play.mjs`, `README.md` | QA page, two-phone script, API notes and deviations | 150 |
 
 **Build order** (each step leaves something usable; if time runs short, stop after any step and list the rest
 in the README): 1 `ids`, `palette`, `geom`, `describe` with tests · 2 `rig`, `LooseEnd` (all eight families),
@@ -998,24 +999,25 @@ level 3, weather motion.
 
 - Packs set `LooseEndDef.art` to an `le-…` id, `SnarlDef.art` to `snarl-…`, `SnarlDef.center` to `center-…`,
   `NpcDef.art` to `npc-…` or `folk-…`, and region ids to the ten `RegionId` values. The content test should
-  pass `[...ART_IDS, ...WORLD_ART_IDS]` as `artIds`. Family ids in `rpg-content`'s `CORE_IDS.families` must be
+  pass `[...ART_IDS, ...WORLD_ART_IDS]` as `artIds` and `WORLD_ART_PLANNED` as `plannedArtIds`. Family ids in `rpg-content`'s `CORE_IDS.families` must be
   the eight `FamilyId` values.
 - `rpg-ui`'s `SceneFrame` should pass `NpcDef.art` (not the definition id) as `npcId`.
 - `rpg-save`'s station ids should be the six `StationArtId` values; other keys are ignored here.
 - The chapter 9 tie has no island-to-island line; the hub marks island 9 `tied`.
 - Midwaters and Deeps packs need the planned Snarls, landmarks, Hale and Hartley and the three later species
-  before their content test can pass. That work is this kit's "later" list.
+  to look their best, not to pass: ids in `WORLD_ART_PLANNED` are accepted with a printed warning and draw the fallbacks of
+  4.12 meanwhile. The drawings are this kit's "later" list.
 
 **Risks**
 
 | Risk | Mitigation |
 |---|---|
-| `HeroFigure` and `MarkIcon` from `rpg-art` are nested inside this kit's SVGs (a nested `<svg>` in a `<g transform>`). If `rpg-art` sizes its root with CSS pixels only, nesting may mis-scale | Check against the built kit first. Fallback: `CampScene` and the Knot row become a positioned `<div>` with the SVG layers and the `rpg-art` components placed by percentages; props do not change |
+| `HeroFigure` and `MarkIcon` from `rpg-art` are nested inside this kit's SVGs (a nested `<svg>` in a `<g transform>`). | Settled: `rpg-art` 4.1 now sets `width`, `height` and `viewBox` attributes on every root. Check against the built kit. Fallback if it still mis-scales: `CampScene` and the Knot row become a positioned `<div>` with the SVG layers and the `rpg-art` components placed by percentages; props do not change |
 | `rpg-art` not built yet | Build steps 1 to 4 need only its `MarkIcon` in mark rows; render without marks until it exists, then re-check |
 | Dark tier-4 bodies on dark fields | The sticker rim; acceptance item 17 is a manual screenshot pass over all 8 by 4 by 10 combinations in the gallery |
 | Many animated SVG nodes on mid-range phones | transform and opacity only, budgets in 4.13, `still` for lists, loops paused when hidden |
-| The kit has no route, and the two-phone tool opens routes | Export `WorldArtGallery`; if the tooling offers no kit harness, ask through `docs/requests/` for one and meanwhile verify items 18 to 20 with a Playwright script in `.tmp/` that mounts the gallery through the Vite dev server |
-| The dark-theme selector is not known yet | `--rw-dusk` is set in `world.css` under the selector documented in `docs/api/ui.md`; until then it defaults to 0 |
+| The kit has no route | Settled: `dev/demo.html` mounts `WorldArtGallery`; `e2e.play.mjs` sets `export const route = '/src/kits/rpg-art-world/dev/demo.html'`, and `scripts/shot.mjs` opens the same path |
+| The dark theme has two cases | `world.css` sets `--rw-dusk` under `:root[data-theme='dark']` and, inside `@media (prefers-color-scheme: dark)`, under `:root:not([data-theme='light']):not([data-theme='dark'])`; it is 0 otherwise |
 | Art quality drifts between families | One rig, one outline weight, one eye size, anchors in data; the gallery shows everything side by side |
 
 **v1**
@@ -1038,4 +1040,14 @@ level 3, weather motion.
 - Ropewalk level 4 and 5 art; a festival dressing of the Ropewalk and of tied islands (bunting, lanterns).
 - A family-specific flourish in the settling one-shot (a Squall clearing to a small sun, a Tin Thing's key
   winding down).
-- Seasonal map dressing through `@/core/almanac` once that facade exists.
+- Seasonal map dressing through `@/core/almanac`.
+
+## 12. Changes
+
+Made after this file was first readable.
+
+1. The first Loose End family is `ravels` (label "Ravel", art `le-ravels`), the id `rpg-content` and the packs use. `frays` and
+   `le-frays` still resolve. Fray the mascot is not a Loose End, and the old name read as if he were.
+2. Seats `a` and `b` are `campaign.seats` from `rpg-save`, not the order of member ids.
+3. Planned art ids no longer block a pack's content test; they warn and draw the fallback.
+4. The dark-theme selectors, the dev page and the nesting of `rpg-art` SVGs are settled (risk table).

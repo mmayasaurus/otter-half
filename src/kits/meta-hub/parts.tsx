@@ -184,21 +184,21 @@ export function RightNowCard({ pillar }: { pillar?: Pillar }): ReactElement | nu
   const pop = reduced ? { duration: 0 } : { type: 'spring' as const, duration: 0.45, bounce: 0.35 };
 
   return (
-    <section className="relative pt-9" aria-label={heading}>
-      <div className="pointer-events-none absolute right-5 top-0 flex h-14 items-start overflow-hidden" aria-hidden="true">
+    <section className="relative -mt-3 pt-12" aria-label={heading}>
+      <div className="pointer-events-none absolute right-5 top-0 flex h-16 items-start overflow-hidden" aria-hidden="true">
         <AnimatePresence initial={false}>
           {here && (
-            <motion.span key="them" initial={{ y: 56 }} animate={{ y: 0 }} exit={{ y: 56 }} transition={pop} className="-mr-2">
-              <OtterAvatar look={partner?.otter} size={64} mood="happy" />
+            <motion.span key="them" initial={{ y: 64 }} animate={{ y: 0 }} exit={{ y: 64 }} transition={pop} className="-mr-2">
+              <OtterAvatar look={partner?.otter} size={72} mood="happy" />
             </motion.span>
           )}
         </AnimatePresence>
-        <OtterAvatar look={me.otter} size={64} mood={here ? 'happy' : 'calm'} />
+        <OtterAvatar look={me.otter} size={72} mood={here ? 'happy' : 'calm'} />
       </div>
       <Card className="relative">
         <h2 className="font-display text-[1.25rem] font-semibold leading-tight text-ink">{heading}</h2>
         {ideas.length > 0 ? (
-          <ul className="mt-2 grid grid-cols-3 gap-2">
+          <ul className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] gap-2">
             <AnimatePresence initial={false} mode="popLayout">
               {ideas.map((f) => (
                 <motion.li
@@ -214,7 +214,8 @@ export function RightNowCard({ pillar }: { pillar?: Pillar }): ReactElement | nu
           <p className="py-6 text-center text-[0.95rem] text-ink-2">{t('now.none')}</p>
         )}
         <SegmentedControl
-          className="mt-3" size="sm" label={t('now.time')} value={String(minutes)} onChange={(v) => setMinutes(v === 'null' ? null : (Number(v) as Time))}
+          // Labels wrap rather than being cut off on narrow phones and with large text.
+          className="mt-3 [&_[role=radio]]:min-h-11 [&_[role=radio]]:px-1.5 [&_[role=radio]>span]:whitespace-normal [&_[role=radio]>span]:leading-tight" size="sm" label={t('now.time')} value={String(minutes)} onChange={(v) => setMinutes(v === 'null' ? null : (Number(v) as Time))}
           options={[{ value: '5', label: t('now.few') }, { value: '20', label: t('now.while') }, { value: 'null', label: t('now.norush') }]}
         />
       </Card>
@@ -259,8 +260,8 @@ function Spin({ filter }: { filter: FeatureFilter }): ReactElement {
   const [turns, setTurns] = useState(0);
   const [found, setFound] = useState<{ pick: HubFeature | null; roll: number }>({ pick: null, roll: 0 });
   const [spinning, setSpinning] = useState(true);
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
+  const quick = rejected.length > 0;
+  const seconds = quick ? 0.3 : 0.6;
 
   const spin = (without: string[], first: boolean): void => {
     const roll = readRoll(day);
@@ -274,19 +275,19 @@ function Spin({ filter }: { filter: FeatureFilter }): ReactElement {
     setPref(SURPRISE_PREF, { day, roll: roll + 1 });
     setSpinning(true);
     setTurns((n) => n + (first ? 450 : 540));
-    const ms = reduced ? 150 : first ? 600 : 300;
-    timers.current.forEach((id) => window.clearTimeout(id));
-    timers.current = [];
-    if (!reduced) {
-      const ticks = first ? 10 : 4;
-      for (let i = 0; i < ticks; i++) sfx.play('tick', { volume: 0.5, pitch: 1.2 - (i / ticks) * 0.5, delay: (ms / 1000) * Math.sqrt(i / ticks) });
-    }
-    timers.current.push(window.setTimeout(() => {
+    if (reduced) return;
+    const ticks = first ? 10 : 4;
+    for (let i = 0; i < ticks; i++) sfx.play('tick', { volume: 0.5, pitch: 1.2 - (i / ticks) * 0.5, delay: (first ? 0.6 : 0.3) * Math.sqrt(i / ticks) });
+  };
+  useEffect(() => {
+    if (!spinning) return;
+    const timer = window.setTimeout(() => {
       setSpinning(false);
       sfx.play('pop');
       haptics.light();
-    }, ms));
-  };
+    }, reduced ? 150 : seconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [spinning, seconds, reduced]);
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -299,7 +300,7 @@ function Spin({ filter }: { filter: FeatureFilter }): ReactElement {
   const { pick, roll } = found;
   return (
     <div className="flex flex-col items-center gap-4 pb-2">
-      <Compass size={112} angle={turns} seconds={rejected.length > 0 ? 0.3 : 0.6} />
+      <Compass size={112} angle={turns} seconds={seconds} />
       <div className="flex min-h-[21rem] w-full flex-col gap-3" aria-live="polite">
         {spinning ? (
           <p className="text-center text-ink-2">{t('surprise.spinning')}</p>

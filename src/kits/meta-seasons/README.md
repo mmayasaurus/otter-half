@@ -139,4 +139,5 @@ only in development builds.
 - The step counter is bumped under two names, `meta-seasons.steps` (this spec) and `meta-seasons.pathSteps` (the Logbook's).
 - `useSeasonPath().open` is also true once any step exists, so the trail does not flicker shut while the reward kit loads.
 - The `path` variable of a `season-step` suggestion is the bare name ("Greenwater"): the recap's own sentences add "path".
+- The `resolve` port takes a second argument, `'me' | 'both'`: a gift one partner opens clears the notice on both phones.
 - Nothing from the v1 list or its "cut in this order" list was cut.

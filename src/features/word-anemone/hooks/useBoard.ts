@@ -12,6 +12,7 @@ import { copy } from '../data/copy';
 import { rankName } from '../data/ranks';
 import { catchUp } from '../logic/day';
 import type { CatchUp } from '../logic/day';
+import { rankToCelebrate } from '../logic/moments';
 import { fitsLetters } from '../logic/ring';
 import { classify, tideOf } from '../logic/score';
 import type { Tide, TideRules } from '../logic/score';
@@ -131,7 +132,7 @@ export function useBoard(input: BoardInput): Board {
       toast.say('nice', line, { silent: true });
       react(find.bloom ? 'bloom' : 'gulp', word);
       if (find.bloom) {
-        [...word].forEach((_, i) => sfx.tone(semitones(440, [0, 2, 4, 7, 9, 12, 14, 16][Math.min(i, 7)]), 0.16, { delay: i * 0.09 }));
+        [...word].forEach((_, i) => sfx.tone(440 * semitones([0, 2, 4, 7, 9, 12, 14, 16][Math.min(i, 7)]), 0.16, { delay: i * 0.09 }));
         celebrate('stars');
         haptics.heavy();
       }
@@ -164,7 +165,7 @@ export function useBoard(input: BoardInput): Board {
         return by && by !== me.id ? copy.repeatPartner(people.nameOf(by)) : copy.repeatMine;
       },
       unknown: (word) => {
-        if (word && partner && lexicon.stateOf(word) === 'asked') return copy.unknownAsked(partner.name);
+        if (word && partner && lexicon.stateOf(word)?.status === 'asked') return copy.unknownAsked(partner.name);
         if (word && word.length > 8 && !words.hasLong) return copy.unknownLong(partner?.name ?? null);
         return copy.unknown;
       },
@@ -250,13 +251,14 @@ export function useBoard(input: BoardInput): Board {
   useEffect(() => {
     if (!loaded || !visit || max <= 0 || document.visibilityState === 'hidden') return;
     if (shown.current?.ringKey !== ringKey) shown.current = { ringKey, rank: visit.before.rank };
-    if (tide.rank > shown.current.rank) {
-      shown.current.rank = tide.rank;
-      setRankUp((r) => ({ rank: tide.rank, key: (r?.key ?? 0) + 1 }));
-      sfx.play(tide.rank === 7 ? 'win' : 'levelup');
+    const reached = rankToCelebrate(shown.current.rank, tide.rank);
+    if (reached) {
+      shown.current.rank = reached;
+      setRankUp((r) => ({ rank: reached, key: (r?.key ?? 0) + 1 }));
+      sfx.play(reached === 7 ? 'win' : 'levelup');
       haptics.success();
-      if (tide.rank === 7) celebrate('confetti');
-      else if (tide.rank >= 4) celebrate('stars', { count: 14, power: 0.6 });
+      if (reached === 7) celebrate('confetti');
+      else if (reached >= 4) celebrate('stars', { count: 14, power: 0.6 });
     }
     mark(tide.rank);
   }, [loaded, visit, max, ringKey, tide.rank, finds.length, mark]);

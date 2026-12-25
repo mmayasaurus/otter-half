@@ -1,11 +1,12 @@
 // The one file that leans on platform details this module does not own (spec 11.4).
 import { useEffect, useMemo, useState } from 'react';
-import { useFeatures, useShellRoute, type Feature } from '@/core/registry';
+import { useFeatures, type Feature } from '@/core/registry';
 import { db, useConnection } from '@/core/sdk';
 import { useWallet } from '@/core/services';
 
 export const FEATURE = 'us-almanac';
-export const NOTIFICATION_SETTINGS = '/settings/notifications';
+/** The app's own settings screen; notifications and quiet hours are on it. */
+export const APP_SETTINGS = '/settings';
 
 /** Kit and platform collections this page waits for before it says that something is not there. Read-only. */
 export const KIT_PROFILE = 'us-common-kit.profile';
@@ -52,8 +53,6 @@ export function useGameIds(): string[] {
   const { features } = useFeatures();
   return useMemo(() => features.filter((f) => f.category === 'play' || f.category === 'adventure').map((f) => f.id), [features]);
 }
-
-export const useHasNotificationSettings = (): boolean => useShellRoute(NOTIFICATION_SETTINGS).match !== null;
 
 /** Documents sibling features keep for this page to read (spec 4.8). Never written here. */
 export const CONTRACTS = {

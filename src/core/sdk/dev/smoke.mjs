@@ -52,6 +52,9 @@ try {
     await a.page.getByText(/Blake: online at \/src/).waitFor();
     await b.page.evaluate(() => window.sdk.setPresence({ typing: true }));
     await a.page.getByText('{"typing":true}').waitFor();
+    await b.page.evaluate(() => window.sdk.setPresenceArea(['/src/core/'], 'bench'));
+    await a.page.getByText('Blake: online at bench').waitFor();
+    assert.equal(await a.page.evaluate(() => window.sdk.connection.get().online), true);
   });
   await step('a write reaches the other phone within a second', async () => {
     await a.page.getByRole('button', { name: 'Add' }).click();

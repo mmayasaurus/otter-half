@@ -16,14 +16,14 @@ export function NeighbourArt({ id, size = 96, pose = 'idle', animate = true, lab
   const still = !animate || reduced;
   const [gx, gy] = art.gift;
   return (
-    <svg className="pwk-art" style={{ overflow: 'visible' }} role="img" aria-label={label ?? who.alt} width={size} height={size} viewBox="0 0 100 100" data-still={still ? '' : undefined}>
+    <svg className="pwk-art" style={{ overflow: 'visible', flex: 'none' }} role="img" aria-label={label ?? who.alt} width={size} height={size} viewBox="0 0 100 100" data-still={still ? '' : undefined}>
       <g className="pwk-bob">
         {art.body}
-        {/* a still picture of a wave is a raised limb */}
+        {/* a still picture of a wave is a raised limb; transform-origin already puts the turn at the pivot */}
         <g
           className={pose === 'wave' ? 'pwk-wave' : undefined}
           style={{ transformOrigin: `${px}px ${py}px`, '--pwk-turn': `${turn}deg` } as CSSProperties}
-          transform={pose === 'wave' && still ? `rotate(${turn} ${px} ${py})` : undefined}
+          transform={pose === 'wave' && still ? `rotate(${turn})` : undefined}
         >
           {art.limb}
         </g>

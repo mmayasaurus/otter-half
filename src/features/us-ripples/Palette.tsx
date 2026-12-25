@@ -54,7 +54,7 @@ function Tile({ emoji, label, name, dashed, onTap, onHold, corner }: {
         onClick={(e) => { if (!held.current) onTap(e.currentTarget); held.current = false; }}
       >
         <span aria-hidden="true" className="text-[1.75rem] leading-none">{emoji}</span>
-        <span className="line-clamp-2 text-[0.8125rem] font-bold leading-tight [overflow-wrap:anywhere]">{label}</span>
+        <span className="line-clamp-3 text-[0.8125rem] font-bold leading-tight [overflow-wrap:anywhere]">{label}</span>
       </button>
       {corner}
     </div>

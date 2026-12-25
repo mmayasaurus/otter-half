@@ -5,7 +5,6 @@ import type { GrantReceipt } from '@/core/services';
 import { Button, Card, Currency, ListRow, ProgressBar, Row, Section, Stack } from '@/core/ui';
 import { FEATURE } from './ids';
 
-const PRICE = 10;
 const BOTTLE = `${FEATURE}:bottle`;
 
 function describe(receipt: GrantReceipt): string {
@@ -18,7 +17,11 @@ function describe(receipt: GrantReceipt): string {
 export function WalletSection() {
   const wallet = useWallet();
   const room = useDailyRoom(FEATURE);
-  const { entries } = useLedger(4);
+  const { entries } = useLedger(200);
+  // Other modules pay into the same purse, so this page also keeps count of its own lines.
+  const own = entries.filter((entry) => entry.feature === FEATURE);
+  const ownShells = own.reduce((sum, entry) => sum + entry.shells, 0);
+  const ownPearls = own.reduce((sum, entry) => sum + entry.pearls, 0);
   const me = useMe();
   const partner = usePartner();
   const [last, setLast] = useState('Nothing collected yet');
@@ -40,12 +43,13 @@ export function WalletSection() {
       setLast('This needs a connection. Try again in a moment');
     }
   };
+  /** Costs the whole purse: when both phones buy at once, only one can have it. */
   const buyBoat = (): Promise<void> =>
     online(async () => {
       const key = `${FEATURE}:boat:${newId()}`;
-      if (!(await rewards.spend({ feature: FEATURE, reason: 'A paper boat', shells: PRICE, key }))) return 'Not quite enough Shells yet';
+      if (!(await rewards.spend({ feature: FEATURE, reason: 'A very fine boat', shells: wallet.shells, key }))) return 'Not quite enough Shells yet';
       setBoat(key);
-      return 'One paper boat, folded for you';
+      return 'One very fine boat, all yours';
     });
   const returnBoat = (key: string): Promise<void> =>
     online(async () => {
@@ -63,23 +67,25 @@ export function WalletSection() {
             <span data-testid="shells"><Currency kind="shells" amount={wallet.shells} size="lg" /></span>
             <span data-testid="pearls"><Currency kind="pearls" amount={wallet.pearls} size="lg" /></span>
           </Row>
-          <div data-testid="level">
+          <div>
+            <p className="mb-1 font-semibold" data-testid="level">Bond level {wallet.level}</p>
             <ProgressBar value={wallet.levelProgress} label={`Bond level ${wallet.level}`} showValue={`${wallet.xpIntoLevel} of ${wallet.xpForNext}`} />
           </div>
           <Row gap={2} wrap>
             <Button size="sm" onClick={() => void grant({ reason: 'Skipped a stone', shells: 5 })}>Collect 5 Shells</Button>
-            <Button size="sm" variant="accent" onClick={() => void grant({ reason: 'Found a tide pool together', shells: 5, pearls: 1, key: `${FEATURE}:tide-pool` })}>
+            <Button size="sm" variant="secondary" onClick={() => void grant({ reason: 'Found a tide pool together', shells: 5, pearls: 1, key: `${FEATURE}:tide-pool` })}>
               Shared find
             </Button>
-            <Button size="sm" variant="accent" onClick={() => void grant({ reason: 'A message in a bottle', pearls: 1, key: BOTTLE })}>
+            <Button size="sm" variant="secondary" onClick={() => void grant({ reason: 'A message in a bottle', pearls: 1, key: BOTTLE })}>
               Open the bottle
             </Button>
             <Button size="sm" variant="secondary" onClick={() => void grant({ reason: 'A whole bucket', shells: 100 })}>Collect a bucket</Button>
-            <Button size="sm" variant="secondary" onClick={() => void buyBoat()}>Buy a boat for {PRICE}</Button>
+            <Button size="sm" variant="secondary" disabled={wallet.shells === 0} onClick={() => void buyBoat()}>Spend it all on a boat</Button>
             {boat && <Button size="sm" variant="secondary" onClick={() => void returnBoat(boat)}>Return the boat</Button>}
             <Button size="sm" variant="ghost" onClick={() => void undoBottle()}>Put the bottle back</Button>
           </Row>
           <p role="status" data-testid="receipt" className="text-ink-2">{last}</p>
+          <p className="text-ink-2 text-sm" data-testid="own">From this page: {ownShells} Shells, {ownPearls} Pearls</p>
           <p className="text-ink-3 text-sm">
             <span data-testid="room">{room.resting ? 'Resting until morning' : `${room.shells} Shells left to find here today`}</span>
             {' · '}
@@ -87,9 +93,9 @@ export function WalletSection() {
           </p>
         </Stack>
       </Card>
-      {entries.length > 0 && (
+      {own.length > 0 && (
         <Card padded={false} data-testid="ledger">
-          {entries.map((entry) => (
+          {own.slice(0, 4).map((entry) => (
             <ListRow
               key={entry.id}
               title={entry.reason}

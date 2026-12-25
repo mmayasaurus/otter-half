@@ -9,8 +9,8 @@ Originality: picture logic is a traditional public-domain puzzle (genre words in
 Pebble), the Cove pixel pictures, the gift flow with its validator and repair, Half the Clues, the copy.
 Never name or imitate another product, in UI or in code comments.
 
-Kit and platform names follow the sketches in the domain overview (section 4) and `PLATFORM.md`. Where a real
-export differs once the kits land, bind to the real name; section 11.4 lists every assumption.
+Kit and platform names have been checked against the published kits; section 11.4 records the bindings and section
+12 lists what changed.
 
 Vocabulary used strictly throughout:
 
@@ -115,9 +115,14 @@ redirect (replace) to `/pattern` with the same parameter; `?mode=pack` → `/pac
 `?mode=split` → `/together` (split preselects the Half the Clues toggle), `?mode=gift` → `/draw`,
 `?mode=pattern10` → `/pattern`; `?match=` is ignored (no Match kit modes).
 
+`/pattern` reads its launch with `useArcadeLaunch('arcade-sand-sketches', RULES_VERSION)`. `state: 'play'` starts or
+resumes the attempt; every other state (already dipped, past day, another game, spent, closed, older rules, unknown)
+renders the kit's `<LaunchNotice>`. Keep the query while the attempt is open, so a reload resumes it, and call
+`launch.clear()` only when leaving.
+
 ### 3.1 Lobby (`/`)
 
-- `<ArcadeLobby gameId="arcade-sand-sketches" modes hero extras />`.
+- `<ArcadeLobby gameId="arcade-sand-sketches" modes hero extras howTo describeComfort />`.
 - **Hero** — `ShoreStrip`: a 96 px strip of sand with the last three uncovered pictures as small coloured
   tiles half-buried at the tide line, and a primary button that is, in order of precedence: "Unwrap Sam's
   sketch" (a gift waits for me) · "Back to our sketch" (an open shared board) · "Next sketch · Shell Shelf 4"
@@ -140,7 +145,7 @@ redirect (replace) to `/pattern` with the same parameter; `?mode=pack` → `/pac
   - `GalleryStrip`: the six most recently uncovered pictures as 48 px thumbnails and "Gallery" → `/gallery`.
 - The kit lobby also renders bests for `pattern10`, open challenges, today's dip entry, the comfort picker and
   how-to-play.
-- `<ComfortPicker describe>` strings:
+- `describeComfort` strings (a prop of `ArcadeLobby`):
   - calm: "Slips ripple the moment you make them" · "Sniff: your otter points at a line worth a look"
   - rolling: "No ripples while you work" · "Tide check shows slips when you ask"
   - choppy: "No slip checking and no Sniff" · "Finished clues still fade"
@@ -364,15 +369,18 @@ States: a draft exists → it loads. Unpaired → the screen works; **Wrap it** 
 
 ### 3.10 Tide Pattern (`/pattern`)
 
-- Inside `<ArcadeShell wakeLock>` with `<Hud timerMs objective="10×10 · Tide pattern" />`. Challenge and
-  daily runs show `<ChallengeBanner>` or the daily strip from the kit.
+- Inside `<ArcadeShell wakeLock>` with `<Hud timerMs objective="10×10 · Tide pattern" />`. Pass the
+  shell `context`; it draws the challenge banner or the daily strip itself.
 - **Cover**: the board is hidden behind a sand cover: "Tap to uncover the clues. The clock starts when you
   do." (or "Tap to keep going · 1:12 so far" when resuming). Clues are never visible while the clock is
   stopped: the pause sheet and the visibility pause both restore the cover.
 - **Play**: `<SketchBoard>`; the HUD timer counts active time.
 - **Solved**: reveal in the pattern's two colours, then `<ResultsScreen result outcome onRetry onExit
-  canChallenge extra={<PatternCard />} />`. `onRetry` starts a fresh free pattern in under 300 ms (also from
-  a daily or challenge result, where it reads "Dip again on a fresh pattern").
+  canChallenge={false} extra={<PatternCard />} />`. The kit's own challenge button also offers a chase, which here would
+  mean solving a picture already seen, so `PatternCard` holds a **Send it sealed** button (free runs, paired) that calls
+  `createChallenge` with `style: 'blind'` and this run as `first`, and says so kindly when the kit answers `too-many`.
+  `onRetry` starts a fresh free pattern in under 300 ms (also from a daily or challenge result, where it reads "Dip
+  again on a fresh pattern").
 - Free play keeps one resumable attempt; **Dip again** discards it. A daily or challenge already answered
   shows the kit's result view instead of the board.
 
@@ -713,12 +721,17 @@ strings are used everywhere a grid has a single writer).
   whose content is the same whichever phone writes it (except `startedBy`, which is cosmetic), so both
   partners tapping "Sketch it together" at once end up on one board.
 - **Completion** is settled with compare-and-set so its once-only effects fire once:
-  `db.update(BOARDS, id, cur => cur.status === 'open' && isSolved(cur) ? done(cur) : undefined)`, where
+  `updateIf(BOARDS, id, cur => cur && !boardDone(cur) && isSolved(cur) ? done(cur) : null)` (a `db.update` that
+  writes nothing on `null`; 11.4), where
   `done` sets `status: 'done'`, `doneAt: now()`, `final` (the mask, packed 1 bit per grain), `by` (who traced
   each mask grain, packed 2 bits per grain) and empties `cells`. The phone whose update made the change runs
   the effects in section 7. Any phone that opens a solved-but-open board tries the same update.
-- A `done` board is rendered from `final` and `by`; `cells` is ignored from then on, so a late offline
+- A board is finished when `status` is `done` **or** `final` is present. A phone that opened the same picture offline
+  can send its header (`status: 'open'`) after the board was finished; `final` wins, so the picture never reopens.
+- A finished board is rendered from `final` and `by`; `cells` is ignored from then on, so a late offline
   patch cannot disturb a finished picture.
+- A board document without `source` or `size` (a late stroke on a board that was smoothed over) is ignored everywhere
+  and does not count toward `OPEN_BOARDS_MAX`.
 - **Offline finish.** If I place the last grain while offline, my phone plays the reveal at once and the
   settle waits. If, when we reconnect, my partner's queued strokes have made the merged grid unsolved, the
   board simply reopens with a toast: "The tide moved a few grains while you were apart. Nearly there."
@@ -824,6 +837,7 @@ interface WorkDoc {             // private; id `<memberId>.<workKey>`
   // Tide Pattern only
   seed?: number;
   rv?: number;                  // RULES_VERSION when the attempt began
+  runId?: string;               // newId() at the start; passed to submitRun
   activeMs?: number;
 }
 ```
@@ -1172,19 +1186,22 @@ Ribbon names: kelp ribbon · shell paper · star net · driftwood box.
 
 ## 7. Rewards, notifications, activity-feed moments, stats
 
-**Rewards** (all through `rewardMoment`; amounts and daily caps belong to the platform)
+**Rewards** (all through `rewardMoment`; amounts and daily caps belong to the platform). Personal Shells go only to the
+phone that makes the call, so for boards and gifts **each partner's phone claims its own share**, with the same key,
+the first time it sees the finished board or gift: on its screen, or from `useSettle()` for ones finished since this
+member's private setting `arcade-sand-sketches.collectedAt`.
 
 | Moment | When | Who triggers it |
 |---|---|---|
 | `run.first-of-day` | Any picture uncovered: Sketchbook, shared board, gift (the kit pays it once per game per day) | The solving phone |
-| `coop.win` | A shared or split board is completed (first of the day gives a Pearl) | The phone whose completion update made the change |
-| `gift.solved` | A gift is uncovered (Shells for author and solver) | The receiver's phone, after its compare-and-set succeeds |
-| `coop.milestone` | A Sketchbook page is completed between the two of you | The phone whose ledger update added the page |
+| `coop.win`, key `<boardId>` | A shared or split board is completed (first of the day gives a Pearl) | Each partner's phone |
+| `gift.solved`, key `<giftId>` | A gift is uncovered (Shells for author and solver) | The receiver's phone after its compare-and-set succeeds; the author's phone when it next sees the gift solved |
+| `coop.milestone`, key `page-<setId>` | A Sketchbook page is completed between the two of you (one grant for the couple) | The phone whose ledger update added the page |
 | Tide Pattern | Everything inside `submitRun` (first of day, personal best, daily, challenge) | The kit |
 
 No reward depends on comfort, on speed in the Sketchbook, or on who traced more. Replaying a picture grants
 nothing beyond the day's first-run Shells. Completing a shared board also calls
-`recordOutcome({ gameId, kind: 'coop' })` so it fills the Kelp Tug "together" meter.
+`recordOutcome({ gameId, kind: 'coop', key: '<boardId>' })` so it fills the Kelp Tug "together" meter.
 
 **Notifications** (event-driven only; every one has a key so it is sent once and can be cleared)
 
@@ -1214,7 +1231,7 @@ daily notifications come from the kit.
 **Stats** (`stats.record('arcade-sand-sketches', …)`)
 
 - Sketchbook solve: `{ result: 'done', vs: 'solo', mode: 'pack' }`.
-- Shared or split board completed: `{ result: 'done', vs: 'partner', mode: 'together' }` (settling phone).
+- Shared or split board completed: `{ result: 'done', vs: 'partner', mode: 'together', key: 'board:<boardId>' }` (settling phone).
 - Gift sent: `{ result: 'done', mode: 'gift-drawn' }`; gift uncovered: `{ result: 'done', vs: 'partner',
   mode: 'gift-uncovered' }`.
 - Joint records via `submitCoopRecord`: `pictures-together` (count of `us` solves plus done pattern boards),
@@ -1305,8 +1322,8 @@ daily notifications come from the kit.
    the board in the lobby. With both on the board, each sees the other's cursor and stroke ghost; a stroke by
    A appears on B within about a second with A's tint and hatch. A and B stroke different rows at the same
    moment and both strokes survive. B's undo does not remove a grain A changed afterwards.
-10. **Two phones, completion.** When the last grain is placed both phones play the reveal; `coop.win` is
-    granted once; the picture appears in the gallery as "together" with working paw prints; the board
+10. **Two phones, completion.** When the last grain is placed both phones play the reveal; each
+    partner gets the `coop.win` Shells once and the couple gets one Pearl at most; the picture appears in the gallery as "together" with working paw prints; the board
     leaves the open list on both phones.
 11. **Two phones, offline merge.** A goes offline, traces three grains, B traces others; when A reconnects
     both grids are identical and contain every stroke.
@@ -1430,7 +1447,7 @@ traced: number; total: number } }`, and the editor registers `window.__ss.draw(a
 applies the mask row by row through the same `onStroke` path a finger uses, optionally leaving the last
 `leave` grains for a real tap. It is not present in production builds.
 
-### 11.4 Assumptions about kits and platform (check before building)
+### 11.4 Bindings to the kits and platform (checked)
 
 1. **Sketchbook, shared-board and gift solves are not catalog variants**, so they do not go through
    `submitRun` or `<ResultsScreen>`; the reveal and outro replace them and rewards go through
@@ -1439,8 +1456,8 @@ applies the mask row by row through the same `onStroke` path a finger uses, opti
 2. `db.merge` applies JSON merge patch semantics to nested objects exactly as PLATFORM section 7 states
    (nested keys merge, `null` removes a key), both optimistically and on the server, and queued offline
    patches are applied in order on reconnect. The whole shared-grid design rests on this.
-3. `db.update(coll, id, fn)` makes no write when `fn` returns `undefined`, and the caller can tell whether
-   its own call made the change (a flag set inside `fn` on the call that resolved).
+3. To make `db.update(coll, id, fn)` write nothing, throw a private marker error inside `fn` and catch it outside
+   (`updateIf` in `data/store.ts`). The caller then knows whether its own call made the change.
 4. `useSpace().members` has a stable order for the life of the Raft (used for seats). If it does not, sort
    by `joinedAt`, then `id`.
 5. `packCells` / `unpackCells` round-trip exactly for 1, 2 and 3 bits per cell.
@@ -1448,25 +1465,22 @@ applies the mask row by row through the same `onStroke` path a finger uses, opti
    If the kit's sand cell does not suit a paint surface, draw the base here too.
 7. `rng(seed).fork(label).int(min, max)` is inclusive at both ends and identical on every device. If the
    platform RNG differs, wrap it once in `logic/pattern.ts`; the draw order in 4.8 is what matters.
-8. `rewardMoment('run.first-of-day')` de-duplicates per game per day inside the kit, and
-   `rewardMoment('gift.solved')` pays both author and solver from one call.
+8. `rewardMoment('run.first-of-day')` de-duplicates per game per day inside the kit. `gift.solved` and `coop.win` pay
+   only the member whose phone calls them (section 7).
 9. `notify.clear(key)` clears an inbox item for the Raft whichever partner calls it.
 10. `<ArcadeShell>` covers the playfield while paused and reports visibility pauses through
     `onPausedChange`, so the Tide Pattern cover can follow it.
-11. Query parameters are readable through the nav or arcade-kit helper the platform provides; this module
-    never touches `window.location`.
-12. Semantic token colours can be read for canvas drawing (a board-kit helper or computed CSS custom
-    properties, re-read on theme change). Picture pigments and papers in `render/palette.ts` are fixed art
+11. Launch parameters come from `useArcadeLaunch`; this module never touches `window.location`.
+12. Semantic token colours for canvas drawing come from `useThemeColors` in `@/core/gamekit`. Picture pigments and papers in `render/palette.ts` are fixed art
     colours, the same in both themes, drawn only inside picture tiles and reveals.
 
 Requests for other owners (file under `docs/requests/` when building, per PLATFORM rule 1):
 
-- `arcade-kit` owner: the `pattern10` catalog row (ms, lower, daily and duel, no ghost, `approxSeconds` 240,
-  par band for the daily pair score about 120 s to 480 s), and a way to offer **blind challenges only** for
-  this variant (`<ChallengeButton styles={['blind']}>` or a catalog flag), because a chase with retries on
-  the same seed would be solving a puzzle already seen.
-- `arcade-board-kit` owner: confirm `drawSandCell` states and whether a token-colour helper for canvas
-  exists.
+- `arcade-kit` owner: the `saved` prop of `docs/requests/arcade-sand-sketches--shell-saved-play.md`. Pass it on the
+  Sketchbook, shared-board and gift screens once it exists.
+
+The `pattern10` catalog row exists (180 s, par 420 s to 90 s). Attempts are saved, so give each Tide Pattern work document
+a `runId` when it starts and pass it to `submitRun`: a repeat after a crash then counts once.
 
 ### 11.5 Risks
 
@@ -1477,7 +1491,7 @@ Requests for other owners (file under `docs/requests/` when building, per PLATFO
   of the fifteen drafted for this spec did). The test's repair hints make fixes quick. Ship whole pages only.
 - **Merge semantics.** If nested merge patches do not behave as assumed, fall back to one field per grain at
   the top level of the document (`c00` … `c3z`); nothing else changes.
-- **Kit not final.** All kit contact goes through `data/store.ts`, `screens/PatternScreen.tsx` and
+- **Kit changes.** All kit contact goes through `data/store.ts`, `screens/PatternScreen.tsx` and
   `render/cells.ts`, so a renamed export changes a handful of lines.
 - **Offline completion.** Reveal from derived state, settle later, reopen gracefully (4.9). Do not gate the
   reveal on the network.
@@ -1506,3 +1520,18 @@ editor; a small home-screen `Widget` ("A sketch from Sam is waiting").
 - Keeping a Tide Pattern in the gallery with a name of your own.
 - Uncovered pictures as stickers for the Cove and for chat.
 - Seasonal extra pages for the Sketchbook.
+
+---
+
+## 12. Changes
+
+Corrections made after the kits landed; check these against code already written.
+
+1. **Both partners are paid (7, acceptance 10)** for a shared board and for a gift, each by their own phone. `data/settle.ts`
+   already does this; keep it.
+2. **`final` means finished (4.9)**, and half-made board documents are ignored. Already coded.
+3. **Tide Pattern (3, 3.10, 5.2)** is not built yet at the time of writing: launch through `useArcadeLaunch` and
+   `<LaunchNotice>`, `context` on the shell, `runId` in the work document, and sealed challenges only, from the module's
+   own button with `canChallenge={false}`.
+4. **`db.update` that writes nothing (4.9, 11.4)** throws a marker error. Returning `undefined` **deletes the document**:
+   as first written, the losing phone would have deleted the finished picture. `data/store.ts` already has it right.

@@ -3,12 +3,12 @@
 import type { ItemDef, ItemSource, PaletteId, Rarity } from '../types';
 import { tints } from './decor';
 
-function k(id: string, name: string, rarity: Rarity, blurb: string, tint?: PaletteId) {
+export function k(id: string, name: string, rarity: Rarity, blurb: string, tint?: PaletteId) {
   return { id, name, rarity, blurb, tint };
 }
-type Row = ReturnType<typeof k>;
+export type Row = ReturnType<typeof k>;
 
-function group(set: string, sources: ItemSource[], rows: Row[]): ItemDef[] {
+export function group(set: string, sources: ItemSource[], rows: Row[]): ItemDef[] {
   return rows.map((r) => {
     const def: ItemDef = { id: `keep-${r.id}`, kind: 'keepsake', name: r.name, blurb: r.blurb, rarity: r.rarity, set, sources };
     if (r.tint) def.variants = tints(r.tint);
@@ -24,14 +24,6 @@ export const KEEPSAKES: ItemDef[] = [
     k('canopy-bead', 'Canopy Bead', 'uncommon', 'Glass the colour of light through leaves.'),
     k('climbers-shell', "Climber's Shell", 'uncommon', 'It went up a whole kelp to be here. Respect.'),
     k('topmost-blade', 'The Topmost Blade', 'rare', 'From the very top, where the light gets in first.'),
-  ]),
-  ...group('bristle-flats', ['voyage'], [
-    k('empty-urchin', 'Empty Urchin Shell', 'common', 'Round, purple and finished with. Rings when flicked.', 'shellpink'),
-    k('blunt-spine', 'Blunt Spine', 'common', 'Used to be sharp. Has mellowed with age.'),
-    k('bare-rock-chip', 'Chip of Bare Rock', 'common', 'Plain. Somebody has to be.', 'ember'),
-    k('pink-crust', 'Pink-Crusted Pebble', 'uncommon', 'The rock grew a blush and kept it.'),
-    k('planters-twine', "Planter's Twine", 'uncommon', 'It tied young kelp to old rock. The knot held.'),
-    k('first-green-sprig', 'First Green Sprig', 'rare', 'The first new kelp on the flats. You were there.'),
   ]),
   ...group('slowwater-slough', ['voyage'], [
     k('eelgrass-braid', 'Eelgrass Braid', 'common', 'Three blades, one afternoon, no hurry.'),
@@ -83,11 +75,14 @@ export const KEEPSAKES: ItemDef[] = [
     k('jar-of-glimmer', 'Jar of Glimmer', 'treasure', 'Shake gently. Night water, kept for later.'),
   ]),
   ...group('cove-edge', ['voyage', 'wrack'], [
-    k('sea-glass-bead', 'Sea-Glass Bead', 'common', 'The sea spent years on it. You found it before lunch.'),
+    k('sea-glass-bead', 'Sea-Glass Bead', 'common', 'The sea spent years on it. You found it before lunch.', 'coral'),
     k('driftwood-spoon', 'Driftwood Spoon', 'common', 'Not carved. Just very nearly a spoon.'),
-    k('morning-limpet', 'Morning Limpet', 'common', 'An empty one, still warm from the sun.'),
+    k('morning-limpet', 'Morning Limpet', 'common', 'An empty one, still warm from the sun.', 'shellpink'),
     k('two-tone-stone', 'Two-Tone Stone', 'uncommon', "Half dark, half pale. Couldn't decide, didn't need to."),
-    k('good-stick', 'A Very Good Stick', 'common', 'Every outing has one. This was the one.'),
+  ]),
+  ...group('cove-edge', ['voyage'], [
+    k('tidy-kelp-knot', 'Tidy Kelp Knot', 'uncommon', 'Dried exactly as it was found.'),
+    k('horizon-glass', 'Horizon Glass', 'rare', 'Clear on one side. Sea on the other.'),
   ]),
   ...group('first-things', ['starter'], [
     k('smooth-pebble', 'Smooth Pebble', 'common', "Fits a paw exactly. That's the whole review."),

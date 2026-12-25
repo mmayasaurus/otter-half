@@ -10,8 +10,8 @@ the behaviour described here does not change.
 
 Vocabulary (ours; keep it in UI and in code): **splash** (one micro-game, 8 to 25 seconds), **series** (a live
 best of five), **gauntlet** (three seeded splashes scored as points), **tide clock** (the draining time bar
-every splash shares), **slip** (any mistake: false start, wrong tap, wrong key), **washed out** (a splash that
-was interrupted and counts for nobody), **Pebble** (the practice otter bot), **clap** (one High Five attempt).
+every splash shares), **slip** (any mistake: false start, wrong tap, wrong key), **washed out** (a splash
+interrupted part-way: it starts over with fresh prompts and costs nothing), **Pebble** (the practice otter bot), **clap** (one High Five attempt).
 Never use lives, game over, lose, loser, fail, streak, easy mode.
 
 **Naming change against the architect's brief.** The rhythm tug-of-war splash is called **Heave Ho**
@@ -47,7 +47,7 @@ Exactly what each partner sees and does:
 - **Best of five, both online.** Each phone shows the same splash title and instruction under the same synced
   3-2-1, then its own copy of the splash. During play a slim partner strip shows the partner's otter and a
   progress bar (and, in Heave Ho, the shared rope). Points are hidden until both have finished; then both
-  phones show the same split result card. Each taps **Next splash**; the next countdown starts when both have.
+  phones show the same split result card, and about five seconds later the next splash starts by itself.
   Nothing either player does can change what the other sees mid-splash.
 - **Gauntlet.** One partner plays three splashes alone, any time, online or offline. Sent as a challenge it
   is sealed (blind) or shown as a target (chase) by `arcade-kit`; the other partner plays the same seed later.
@@ -66,9 +66,9 @@ When the partner is away, offline or busy:
 | Partner is online but elsewhere in the app | Best of five opens the kit's `LiveLobby` (which carries the invite nudge). No repeated pings |
 | Not paired yet (`usePartner() === null`) | Gauntlet (free play), practice and same-phone (top seat labelled "Guest otter") work. Best of five, High Five and the challenge button render inside `PartnerGate` |
 | No connection | Free gauntlets and practice work fully offline; `submitRun` is optimistic and syncs later. Live modes need both phones online |
-| Partner leaves mid-series | The series is banked **unfinished**: no knot, no result, no head-to-head entry (section 4.5) |
+| Partner leaves mid-series | The finished splashes are kept and the kit's live lobby offers to pick the series up for 12 hours. Not picked up, it stays **unfinished**: no knot, no result, no head-to-head entry (section 4.5) |
 
-Comfort levels are per member and shown openly on the lobby, the live ready check and every result card. In
+Comfort levels are per member and shown openly on the lobby, every live intro card and every result card. In
 versus they change only that player's own generosity windows, never the prompts (section 4.2).
 
 ---
@@ -93,7 +93,7 @@ rivalry line, open challenges, today's dip entry, the comfort picker and how-to-
   `same-phone`) and *High Five* ("Tap together. That's the whole game.", `live-coop`, `needsPartnerOnline`).
   Unbuilt modes are not listed.
 - **Extras panel "Recent series"**: up to five rows from the series documents (section 5), newest first:
-  "Tue · Mara 3, Sam 1" or "Mon · unfinished at 2–1 · no knot, no worries". Empty state: "No series yet.
+  "Tue · Mara 3, Sam 1" or "Mon · unfinished at 2–1 · no knot, no worries", or for one that can still be picked up "2–1 so far · pick it up". Empty state: "No series yet.
   Best of five takes about three minutes."
 - **Extras row "Splashes we sit out"** opens a sheet (section 9).
 - `<ComfortPicker describe>` lists the levers from section 4.2 in plain words.
@@ -129,38 +129,42 @@ Phases:
 4. The runner returns a `SplashScore` to the mode screen.
 
 A splash is never paused. If the page becomes hidden or the pause sheet is opened during the play phase, the
-splash is **washed out** on this phone (section 4.6). The pause button during play shows a confirm:
-"Stepping out washes out this splash. Nobody takes it." with **Stay** / **Step out**.
+splash is **washed out** on this phone and starts over with fresh prompts (sections 4.5 and 4.6). In solo modes the
+pause button during play shows a confirm: "Step out? This splash will start over with new prompts." with **Stay** /
+**Step out**. In live play the kit's shell owns pausing and leaving.
 
 ### 3.3 Best of five (`/live`)
 
-1. `const link = useVersusLink<SplashEvent, SplashView>({ gameId, variantId: 'gauntlet3', bestOf: 5 })`.
-2. Partner offline → `EmptyState` "Best of five needs you both here." with **Practice with Pebble** and
-   **Send a gauntlet**.
-3. `idle` / `waiting` → `<LiveLobby link />` (ready check; both comfort levels shown). Under it, our panel
-   "Tonight's pool": icons of the splashes in the shared pool (both partners' sit-outs removed). A
-   rules-version mismatch from the hello exchange replaces the lobby with a card: "One of you has a newer
-   tide table. Reload both phones and you're set." and a **Back** button.
-4. `countdown` → the runner's intro card for this round under the kit's synced 3-2-1 and otter high-five,
-   with `<SeriesScore>` and "Splash 2 of 5".
-5. `playing` → play phase starting at `link.startAt`. The partner strip shows `link.partnerView.p`.
-6. My splash ends → outro, then a waiting card over the dimmed playfield: my points, "{Partner} is still
+1. `const link = useVersusLink<SplashEvent, SplashView>({ gameId, variantId: 'gauntlet3', bestOf: 5,
+   rulesVersion: RULES_VERSION })`.
+2. `idle` / `waiting` → `<LiveLobby link onSolo />`, a whole screen of the kit's: ready check, invite nudge when the
+   partner is away, the refresh notice when the two apps differ, and "pick up 2–1" for an open series. `onSolo` opens
+   `/practice`. It has no room for panels of ours.
+3. `countdown` → the board in `<ArcadeShell link>`, which draws the synced 3-2-1. Under it, the runner's intro card
+   for this round with `<SeriesScore>`, "Splash 2 of 5" and
+   both players' comfort chips (`usePartnerComfort` for theirs).
+4. `playing` → play phase starting at `link.startAt`. The partner strip shows `link.partnerView.p`.
+5. My splash ends → outro, then a waiting card over the dimmed playfield: my points, "{Partner} is still
    splashing…" and their progress bar. There is no time limit on this wait while the link is `playing`.
-7. Both results in → **split result card**: left half mine, right half theirs, each filling like water to its
-   points (count-up 900 ms), the stat line under each, each player's comfort chip, and a ribbon:
-   "{Name} takes the splash", "Dead heat" or "Washed out. Nobody takes it." `<SeriesScore>` updates. One
-   button, **Next splash** (the kit's ready mechanism); a small paw chip shows when the partner is ready.
-8. `ended` → **series card**: both otters, final pips, "{Name} takes the knot, 3 to 1. Same Shells for you
-   both." or "Dead heat. The rope stays put."; a per-splash table (icon, both points); buttons **Rematch**
-   (kit), **High five?** (when that mode is built and the partner is still connected) and **Done**.
-9. `partner-away` → `<HoldingYourSpot status onKeepWaiting onContinueSolo onSaveForLater />`. Continue solo →
-   bank the series, `link.leave()`, open `/practice/series`. Save for later → bank, `link.leave()`, lobby.
-   Their return while I keep waiting → the link resumes; the current splash, if it was interrupted on either
-   phone, resolves as washed out and the series carries on.
+6. Both results in (`link.rounds` grows) → **split result card**: left half mine, right half theirs, each filling
+   like water to its points (count-up 900 ms), the stat line under each, each player's comfort chip, and a ribbon:
+   "{Name} takes the splash" or "Dead heat". `<SeriesScore>` updates. **The kit starts the next round by itself
+   5 seconds after both results**, and there is no ready step between rounds. So the card stays until
+   `link.startAt − 3000` (about 2 seconds), then the next intro card takes over under the 3-2-1. There is no button.
+   The series card keeps every splash's numbers, so nothing is missed by a slow reader.
+7. `ended` → the split card for 2,500 ms, then the **series card**: both otters, final pips, "{Name} takes the
+   knot, 3 to 1. Same Shells for you both." or "Dead heat. The rope stays put."; a per-splash table (icon, both
+   points); buttons **Rematch** (`link.rematch()`, then `<LiveLobby>` while the link waits), **High five?** (when
+   that mode is built and the partner is still connected) and **Done**.
+8. `partner-away` → `ArcadeShell` shows the kit's "Holding your spot" by itself. Pass `onContinueSolo`: call
+   `link.leave()` first (otherwise the kit would submit the splash as a solo run of `gauntlet3`), then open
+   `/practice/series`. Pass `onSaveForLater`: go to the lobby. If the partner comes back in time, the kit gives the
+   same round a new start time and it carries on (4.5, step 6).
 
 ### 3.4 Gauntlet (`/gauntlet`)
 
-- **Entry.** Context from the query: daily (`useDaily(raftDay)`), challenge (`useChallenge(id)`) or free
+- **Entry.** Use `useArcadeLaunch(gameId, RULES_VERSION)`; for any launch whose `state` is not `play` render the kit's
+  `<LaunchNotice>`, which has the words for the cases below. Context from the query: daily (`useDaily(raftDay)`), challenge (`useChallenge(id)`) or free
   (`newSeed()`). Guards before play: daily already played by me → show the kit's daily view with "Dip again
   for fun" (starts a *free* gauntlet with a fresh seed); challenge not `open` or `attemptsLeft === 0` →
   `<ChallengeReveal>` or the sealed banner; challenge `rulesVersion !== RULES_VERSION` → the drifted card
@@ -325,9 +329,9 @@ with `EASE.rolling` at every level (Pebble's skill, not Pebble's generosity, is 
   a restart after a wash-out uses `seedFrom(seed, 'splash', i, 'again', n)` with `n = 1, 2, …`.
 - **Series lineup.** `pickSeries(seed, pool)`: sort `pool` by id, shuffle with the `lineup` stream, take the
   first five; if the pool has fewer than five, repeat the shuffled order (a pool always has at least two, so
-  no splash runs twice in a row). Round `i` uses `seedFrom(seriesSeed, 'round', i)`; if a series runs past
-  the lineup (see below) round `i` uses `order[i % order.length]`.
-- **Round winner.** Higher points takes the splash; equal points is a tie; a washed-out round is a tie.
+  no splash runs twice in a row). Round `i` plays `order[i % order.length]` (a voided round uses up an index).
+  Bot series: prompt seed `seedFrom(seriesSeed, 'round', i)`. Live: see 4.5.
+- **Round winner.** Higher points takes the splash; equal points is a tie, and a tie counts as one of the five.
 - **Series state machine** (`series.ts`, pure):
 
 ```ts
@@ -338,10 +342,9 @@ export function tally(rounds: readonly RoundOutcome[]): SeriesTally;
 // winner (only when over) = a > b ? 'a' : b > a ? 'b' : 'tie'
 ```
 
-  Bot and same-phone series follow `tally` exactly. **In live play the link is the referee of when the
-  series ends**: the series card appears when `link.status === 'ended'` and its pips come from `link.rounds`.
-  `tally` drives the HUD in between. Should the kit's best-of-five rule ever disagree with `tally` (for
-  example by not counting ties), the series simply continues with further rounds until the link ends.
+  Bot and same-phone series follow `tally`. The kit's live link uses the same rule (first to three, or five played
+  with ties counted), and is the referee: in live play the pips come from `link.rounds`, the result from
+  `link.series`, and `tally` is not used.
 
 ### 4.4 The splashes
 
@@ -415,9 +418,10 @@ Ten sums, three answer choices each.
   once. Wrong pick: a slip. A free slip crosses that choice out and the sum stays (pick again). A paid slip
   marks the sum wrong, shows the right answer, locks input for 500 ms, then moves on.
 - **Points.** `c` = correct sums. If all ten were answered at time `T`:
-  `bonus = floor(min(200, floor((windowMs - T) / 50)) × c / 10)`, else 0. `points = 80 × c + bonus`.
+  `bonus = floor(clamp(floor((20000 - T) / 50), 0, 200) × c / 10)`, else 0. The bonus counts from the **base** window, so
+  comfort's extra seconds help you finish but never add bonus. `points = 80 × c + bonus`.
   `raw = c`. Line: "9 of 10 · 14.2 s" (or "7 of 10 · tide's out").
-- **Pebble.** Per sum: thinks for `2300 / 1700 / 1150` ms ±25 %, right with chance 80 / 90 / 97 %.
+- **Pebble.** Per sum: thinks for `2500 / 1900 / 1300` ms ±25 %, right with chance 75 / 85 / 96 %.
 - **Look.** Each sum is written on a wet-sand slate; the three answers are clam shells in a row in the
   thumb zone (each at least 96 × 64 px). A row of ten small fish fills as sums are nibbled.
 
@@ -434,9 +438,9 @@ Type five short sea words on our own keyboard. There is no input element and the
 - **Events.** `1` KEY(letter 0..25).
 - **Rules.** A key while input is locked is ignored. The right next letter advances; a finished word slides
   away and the next is ready at once. A wrong letter is a slip; a paid slip locks input for `slipMs`.
-- **Points.** `floor(typed × 700 / L)` plus, when all five words were finished at time `T`,
-  `min(300, floor((windowMs - T) × 300 / 12000))`. `raw = typed`. Line: "5 words · 11.8 s · 2 slips".
-- **Pebble.** Letter interval `560 / 400 / 280` ms ±25 %; before a letter, with chance 6 / 4 / 2 %, a wrong
+- **Points.** `floor(typed × 500 / L)` plus, when all five words were finished at time `T`,
+  `clamp(floor((20000 - T) × 500 / 14000), 0, 500)` (full marks at 6 s; from the base window, as in Number Nibbles). `raw = typed`. Line: "5 words · 11.8 s · 2 slips".
+- **Pebble.** Letter interval `760 / 560 / 400` ms ±25 %; before a letter, with chance 6 / 4 / 2 %, a wrong
   neighbouring key 150 ms earlier.
 - **Look.** The current word in large display capitals on a driftwood sign, typed letters turning teal, the
   next two words small beneath it. With `hints`, the next key glows softly.
@@ -458,7 +462,7 @@ Shells flash briefly; pick how many there were. Five peeks.
   paid slip ends the peek with 0.
 - **Points.** A right pick `answerMs` after the cover scores `160 + floor((2500 - answerMs) × 40 / 2500)`;
   five peeks sum to at most 1,000. `raw` = right picks. Line: "4 of 5".
-- **Pebble.** Answers after `1500 / 1100 / 750` ms ±25 %, right with chance 62 / 80 / 93 %.
+- **Pebble.** Answers after `1500 / 1100 / 750` ms ±25 %, right with chance 55 / 70 / 90 %.
 - **Look.** Shells are `pearl`-toned fans from the board kit's sea tokens; pebbles are `slate` rounds with a
   different outline, so the difference never rests on colour. The cover is a wave sliding in, not a flash
   of brightness.
@@ -475,9 +479,9 @@ Tap the numbered bubbles in order. Two boards of twelve.
   open water records nothing.
 - **Rules.** A pop while locked is ignored. The right label pops the bubble. A wrong label is a slip; a
   paid slip locks input for `slipMs` while the bubble wobbles.
-- **Points.** `floor(popped × 700 / 24)` plus, when both boards were cleared at time `T`,
-  `min(300, floor((windowMs - T) × 300 / 10000))`. `raw = popped`. Line: "24 bubbles · 13.1 s".
-- **Pebble.** Interval `640 / 480 / 350` ms ±25 %; before a pop, with chance 5 / 3 / 1 %, a wrong label.
+- **Points.** `floor(popped × 500 / 24)` plus, when both boards were cleared at time `T`,
+  `clamp(floor((20000 - T) × 500 / 12000), 0, 500)` (full marks at 8 s; from the base window). `raw = popped`. Line: "24 bubbles · 13.1 s".
+- **Pebble.** Interval `760 / 580 / 430` ms ±25 %; before a pop, with chance 5 / 3 / 1 %, a wrong label.
 - **Look.** Glassy bubbles drifting a few pixels in place (cosmetic only; the hit centre does not move).
   A small arrow chip says "1 → 12" or "12 → 1". With `hints`, the next bubble wears a faint ring.
 
@@ -520,43 +524,44 @@ Drag your otter along the waterline to catch falling pearls.
 
 ### 4.5 Live series protocol
 
-Channel traffic goes through the link (`link.send` is reliable and de-duplicated; `publishView` is throttled).
+Channel traffic goes through the link. `link.send` is reliable and in order, but only inside a round: anything sent in
+the lobby is dropped, and each new round starts with an empty queue. `publishView` is throttled. Round 0's countdown is
+3.5 seconds; later ones start 5 seconds after both results.
 
 ```ts
-type SplashEvent =
-  | { k: 'hello'; rv: number; splashes: SplashId[]; comfort: ComfortLevel }
-  | { k: 'lineup'; sid: string; seed: Seed; order: SplashId[] }
-  | { k: 'done'; round: number; points: number; raw: number; line: string; washed?: true };
+type SplashEvent = { k: 'lineup'; sid: string; order: SplashId[] };
 type SplashView = { round: number; p: number; x?: number };
 ```
 
-1. **Hello.** When the link first shows the partner connected (`waiting`), each phone sends `hello` with its
-   `RULES_VERSION`, its built splashes minus its own sit-outs, and its comfort. Different `rv` → the
-   mismatch card (3.3).
-2. **Lineup.** The **caller** is the member whose id sorts first. After both hellos, the caller computes the
-   shared pool (intersection of both lists; if that has fewer than two splashes, the intersection of the
-   built lists ignoring sit-outs), `order = pickSeries(link.seed, pool)`, mints `sid = newId()` and sends
-   `lineup`. Both phones use only the received or sent `lineup`. Each then creates its series half document
-   (section 5).
-3. **Round `r`** (`r = link.rounds.length` at countdown). Prompt seed `seedFrom(lineup.seed, 'round', r)`.
-   Play starts at `link.startAt`: the runner's clock zero is
-   `performance.now() + (link.startAt - link.sharedNow())`. Each phone publishes `{ round, p, x }` whenever
-   `progress` changes.
-4. **Done.** When my splash ends I send `done` with my points and store them in my half document. If my own
-   play was interrupted (page hidden, pause sheet, lineup missing at `startAt`), I send `done` with
-   `washed: true` and 0 points, at once if the socket is still up, otherwise on return.
-5. **Resolve.** When a phone holds both `done` messages for round `r`: if either is washed, the round is
-   washed out (a tie) and both call `link.finishRound({ score: 0, survived: true })`; otherwise each calls
-   `link.finishRound({ score: myPoints, survived: true })`. Both phones hold the same two messages, so both
-   show the same card.
-6. **Away.** On `partner-away` the kit overlay appears. A phone whose own splash had already finished keeps
-   its result and waits. If the partner returns, step 5 completes as soon as their `done` arrives.
-7. **End.** `ended` → series card. The kit settles the knot and the versus reward from `link.rounds`; this
-   module then closes its half document as `finished` and posts the feed moment (section 7).
-8. **Banking.** Leaving before `ended` by any path (Continue solo, Save for later, back button, reload,
-   app killed) leaves the series **unfinished**. The leaver's phone writes `closed: 'unfinished'` when it
-   can; a half that was never closed counts as unfinished once it is more than 10 minutes old. Unfinished
-   series award no knot, no versus reward, no head-to-head entry, and appear only in "Recent series".
+1. **Sit-outs.** Each member keeps `arcade-splash-duels.prefs/<memberId>` (section 5) up to date: their sit-outs and the
+   splashes their build has. The pool is what both builds have minus both sit-out lists; if that leaves fewer than
+   two, ignore the sit-outs. A missing document counts as no sit-outs and the v1 six.
+2. **Lineup.** The **caller** is the member whose id sorts first. In the countdown of **every** round the caller sends
+   `lineup`. With `link.rounds` empty that is a new series: `order = pickSeries(link.seed, pool)`, `sid = newId()`.
+   Otherwise it repeats the same `sid` and `order`, taken after a reload from the caller's newest unfinished half
+   document (or a new one if there is none). Both phones use only the sent or received lineup, and create their
+   half document (section 5) when they first see its `sid`.
+3. **Round** `r = link.rounds.length`, splash `order[r % order.length]`. `link.seed` is new for every round. The prompt
+   seed is `seedFrom(link.seed, 'splash', link.startAt)`. The runner's clock zero is
+   `performance.now() + (link.startAt - link.sharedNow())`. If the lineup has not arrived by then, show "Getting the
+   lineup…" and start 1,500 ms after it does; the splashes run in parallel, so a late start costs nothing. Publish
+   `{ round, p, x }` whenever `progress` changes, and ignore a `partnerView` with another `round`.
+4. **Finish.** When my outro ends: write my round into my half document, then call
+   `link.finishRound({ score: points, survived: true })` once. The kit retries it by itself.
+5. **Resolve.** The round is over when `link.rounds` has an entry for `r`; its `winner` is the ribbon. The kit does not
+   pass on the partner's score to whoever finished first, so the card reads their points and stat line from their
+   half document, with a soft placeholder until it syncs. Until the round is over no screen shows anything from the
+   partner's entry for it.
+6. **Interruptions.** A phone that already has its result keeps it and waits. Otherwise the splash starts over there:
+   - my page was hidden or the pause sheet opened while the round went on: after Resume, a local 3-2-1 and the seed
+     `seedFrom(link.seed, 'splash', link.startAt, 'again', n)`, `n = 1, 2, …`;
+   - the kit held the round and moved `link.startAt`: its synced 3-2-1, and step 3's seed is new by itself.
+   My half document counts these in `again`, and the split card shows "started over" beside those points, so both
+   see it.
+7. **Leaving mid-round** voids the round in the kit (a `void` entry; nobody takes it). The series stays open and can be
+   picked up from the live lobby for 12 hours.
+8. **End.** `ended` → series card. The kit has already settled the knot, `versus.played` and the head-to-head entry.
+   Each phone closes its own half document as `finished` and posts the feed moment (section 7).
 
 ### 4.6 Wash-outs outside live play
 
@@ -600,13 +605,10 @@ type HfMsg = { k: 'paw'; up: boolean } | { k: 'go'; n: number; at: number }
   seats (one pointer per seat).
 - Touch hardware and display latency differ between phones and cannot be measured. This is accepted and
   stated in how-to-play ("Phones differ a little. Comfort levels are there to even things out.").
-- A `done` for a round other than the current one is ignored. Duplicate `done` messages are ignored.
-- If the partner's `hello` never arrives before the first countdown, the lobby panel shows "Getting the
-  lineup…" and the caller sends `lineup` the moment it can; a round that starts without a lineup is washed out.
 - Equal series tallies after five rounds are a dead heat: no knot moves.
 - Challenge or daily opened in a browser tab that already finished it → the reveal or sealed view, never a
   second scored run.
-- Reload during a live series → that phone has left; the series is unfinished.
+- Reload during a live series → that round is void; both can pick the series up from the live lobby for 12 hours.
 
 ---
 
@@ -617,43 +619,46 @@ type HfMsg = { k: 'paw'; up: boolean } | { k: 'go'; n: number; at: number }
 | `arcade-splash-duels.series` | shared | `<sid>.<memberId>` | plain `db.set` on create, `db.merge` per round and on close; **owner only**, so partners never overwrite each other |
 | `arcade-splash-duels.records` | shared | `<memberId>.<splashId>` | plain `db.set` by its owner when a splash best improves |
 | `arcade-splash-duels.saves` | **private** | `<memberId>.<slot>` | plain `db.set` after each gauntlet splash, `db.del` on submit |
-| `arcade-splash-duels.once` | shared | `hf-<raftDay>` (and `series-<sid>` if the fallback in section 7 is needed) | `db.set` with `ifRev: 0` (**compare-and-set**, once-only guard) |
+| `arcade-splash-duels.prefs` | shared | `<memberId>` | plain `db.set`, **owner only**: on a sit-out change, and on opening the lobby when `splashes` differs from this build |
 
 ```ts
 interface SeriesHalfDoc {
-  v: 1; rulesVersion: number; sid: string; seed: number; startedAt: number;   // now()
+  v: 1; rulesVersion: number; sid: string; startedAt: number; updatedAt: number;   // now()
   order: SplashId[]; comfort: ComfortLevel;
-  rounds: Record<string, { splash: SplashId; points: number; washed?: true }>;   // key: round index; mine only
-  closed?: 'finished' | 'unfinished'; closedAt?: number;
+  rounds: Record<string, {                       // key: round index; mine only
+    splash: SplashId; points: number; raw: number; line: string; again?: number;
+  }>;
+  closed?: 'finished';
 }
+interface PrefsDoc { v: 1; sitOut: SplashId[]; splashes: SplashId[]; }   // sitOut: at most two
 interface SplashRecordDoc { points: number; raw: number; comfort: ComfortLevel; at: number; }
 interface GauntletSave {
   v: 1; rulesVersion: number;
+  runId: string;                                                            // newId() at the start
   slot: 'free' | `daily-${string}` | `ch-${string}`;
   seed: number; lineup: SplashId[];
   done: Array<{ points: number; raw: number; line: string; ms: number }>;   // finished splashes, in order
   again: number;                                                            // wash-outs of the current splash
   savedAt: number;
 }
-interface OnceDoc { at: number; by: string; }
 ```
 
-- `seriesView(mine, theirs, nowMs)` (pure) merges the two halves: per-round outcome where both sides have a
-  result, running tally, and status `finished` (both closed `finished`), `live` (not closed, younger than
-  10 minutes) or `unfinished` (anything else).
+- `seriesView(mine, theirs, nowMs, newest)` (pure) merges the two halves: per-round outcome where both sides have a
+  result, running score, and status `finished` (either half closed), `open` (the newest series, updated less than
+  12 hours ago) or `unfinished` (anything else).
 - Housekeeping: on opening the lobby each member deletes their own halves beyond the newest 20 (at most ten
   deletes per visit) and a `free` save older than a day.
 - Kit-owned data reached only through `arcade-kit`: gauntlet bests, challenge and daily entries
   (`submitRun`), the High Five joint record (`submitCoopRecord`, key `high-five`, better `lower`), comfort,
   the weekly rope.
-- Member settings (`useMySetting`): `arcade-splash-duels.sitOut` (`SplashId[]`, at most two, default empty),
-  `arcade-splash-duels.beatTone` (boolean, default true).
+- Member setting (`useMySetting`): `arcade-splash-duels.beatTone` (boolean, default true). Sit-outs live in `prefs`,
+  because the partner's phone has to read them.
 - **Ephemeral traffic** (nothing stored): `SplashEvent` and `SplashView` through `useVersusLink`; `HfMsg` on
   channel `arcade-splash-duels.hf`. No private or sealed documents are needed beyond the resume save:
   sealing of gauntlet results is done by the kit's challenges and daily.
 
 `RunResult` for a gauntlet: `{ gameId, variantId: 'gauntlet3', seed, rulesVersion: RULES_VERSION, score:
-sum of the three points, durationMs: sum of the three play phases, comfort, context, detail: { 'Quick Paws':
+sum of the three points, durationMs: sum of the three play phases, comfort, context, runId, detail: { 'Quick Paws':
 875, 'Number Nibbles': 640, 'Tide Order': 910 } }`. No ghost.
 
 ---
@@ -681,13 +686,13 @@ Other sets:
 | Set | Quantity | Structure | Examples |
 |---|---|---|---|
 | Splash cards | one per splash | title, verb line (2–5 words), blurb (≤ 50 chars), two how-to sentences | Quick Paws · "Tap when the fish jumps" · "Leaf? Not a fish. Wait for the sprat." — Heave Ho · "Tap on every swell" · "Flat water means rest your paws." — Shell Count · "How many shells?" · "Pebbles don't count." — Tide Order · "Pop them in order" · "Up to twelve, then back down." |
-| Splash result ribbons | 8 | ≤ 40 chars, credit the winner without teasing | "{name} takes the splash", "{name} by a whisker", "Dead heat", "Washed out. Nobody takes it.", "{name} had the quicker paws" |
+| Splash result ribbons | 8 | ≤ 40 chars, credit the winner without teasing | "{name} takes the splash", "{name} by a whisker", "Dead heat", "Nothing in it. Share the towel.", "{name} had the quicker paws" |
 | Series lines | 8 | one sentence, both named or both credited, same-Shells line | "{winner} takes the knot, {a} to {b}. Same Shells for you both.", "Dead heat. The rope stays put.", "{a} to {b}. Closer than it looks." |
 | Unfinished lines | 4 | kind, no blame | "The tide went out at {a}–{b}. No knot, no worries.", "Paused by real life. It happens." |
 | Pebble lines | 12 (6 when Pebble is ahead, 6 behind) | ≤ 36 chars, dry and friendly | "Pebble yawns. Politely.", "Pebble demands a recount.", "Pebble was distracted by a crab.", "Pebble nods, impressed." |
 | Slip lines | 8 | ≤ 24 chars, in a small bubble | "Too keen!", "That was a leaf.", "Rest on the flat ones.", "Nearly." |
 | High Five lines | 4 per star band | ≤ 30 chars | 3: "One clap, two paws." · 2: "A proper clap." · 1: "Fingertips. Counts." · 0: "A wave instead. Still friendly." |
-| How to play | 5 steps | title + ≤ 2 sentences | "Five splashes, five skills. Most splashes takes the knot.", "You each play on your own screen. Only scores travel.", "Comfort levels widen your own windows. They're shown openly.", "Step away mid-splash and it washes out for both of you.", "Phones differ a little. Comfort levels are there to even things out." |
+| How to play | 5 steps | title + ≤ 2 sentences | "Five splashes, five skills. Most splashes takes the knot.", "You each play on your own screen. Only scores travel.", "Comfort levels widen your own windows. They're shown openly.", "Step away mid-splash and yours starts over with new prompts.", "Phones differ a little. Comfort levels are there to even things out." |
 
 Notification and feed templates are in section 7.
 
@@ -702,12 +707,8 @@ Amounts and daily caps belong to the platform; grants go through `arcade-kit`.
 | Gauntlet finished | `submitRun` (covers `run.first-of-day`, `run.personal-best`, `daily.done` / `daily.both`, `challenge.both-played`) | the player |
 | Live series reaches `ended` | settled by the kit's live link: one knot for the winner (none on a dead heat) and `versus.played`, same Shells for both | both |
 | Bot series finished | `rewardMoment('run.first-of-day', { gameId })` | the player |
-| High Five with 2 or 3 stars, first of the Raft day | the phone that wins `db.set('arcade-splash-duels.once', 'hf-<raftDay>', …, { ifRev: 0 })` calls `recordOutcome({ gameId, kind: 'coop' })` and `rewardMoment('coop.win', { gameId })` | the couple |
+| High Five with 2 or 3 stars | **each** phone, when its result card opens: `rewardMoment('coop.win', { gameId, key })` and `recordOutcome({ gameId, kind: 'coop', key })` with `key = 'arcade-splash-duels:hf:' + raftDay`. The key makes it once per Raft day; the personal Shells go only to the phone that calls | both |
 | Single practice splash, same-phone play, unfinished series | nothing | — |
-
-If the kit's reference says features settle live series themselves, do it once behind the guard
-`once/series-<sid>`: `recordOutcome({ gameId, kind: 'versus', winner })` and
-`rewardMoment('versus.played', { gameId })`.
 
 **Notifications.** None of our own. Challenge received and revealed, daily revealed and the live invite
 nudge all belong to the kit. No reminders, no "waiting for you".
@@ -725,7 +726,7 @@ nudge all belong to the kit. No reminders, no "waiting for you".
 
 **Stats.** Gauntlet plays and bests, and live head-to-head, are recorded by the kit. This module records:
 `stats.record(feature, { result, vs: 'ai', mode: 'bot-series' })` for finished bot series; per-splash bests
-in `records` from gauntlet, practice and live plays at seat `full` (never washed-out or same-phone plays).
+in `records` from gauntlet, practice and live plays at seat `full` (never same-phone plays).
 
 ---
 
@@ -758,7 +759,8 @@ in `records` from gauntlet, practice and live plays at seat `full` (never washed
 
 ## 9. Accessibility and settings
 
-- **Sit-outs.** "Splashes we sit out" lets each member switch off up to two splashes. They are removed from
+- **Sit-outs.** "Splashes we sit out" lets each member switch off up to two splashes and shows what is left, with whose
+  choice each one is. They are removed from
   live and bot series lineups for both partners (section 4.5). Gauntlets use the fixed pool so both partners
   play the same three; the sheet says so.
 - **Nothing depends on sound.** Every beat, tick and tone has a visual twin; Echo Shells is playable by
@@ -814,15 +816,15 @@ in `records` from gauntlet, practice and live plays at seat `full` (never washed
     scores a 250 ms reaction at both 60 Hz and 120 Hz emulation; a tap on a decoy is a false start.
 13. **Two phones, best of five.** A and B ready up; both see the same splash title under the same countdown;
     each plays on its own screen; neither sees the other's points until both are done; both then show the
-    same split card and the same series pips; after the deciding splash both show the same series card, one
+    same split card and the same series pips, and the next countdown starts by itself; after the deciding splash both show the same series card, one
     knot moves on the weekly rope, both receive the same Shells, and one feed post appears.
 14. **Two phones, sit-outs and comfort.** A sits out Thumb Type; the lineup on both phones omits it. A on
-    calm and B on choppy see each other's comfort chips at the ready check and on every result card, and A's
+    calm and B on choppy see each other's comfort chips on every intro and result card, and A's
     Number Nibbles window is five seconds longer than B's.
-15. **Two phones, interruption.** B backgrounds the app mid-splash: A's splash finishes and A waits; when B
-    returns the round shows "Washed out" on both phones and counts for nobody; the series continues. If B
-    stays away and A chooses Save for later, "Recent series" on both phones lists the series as unfinished
-    and no knot, reward or head-to-head entry exists.
+15. **Two phones, interruption.** B backgrounds the app mid-splash and returns: A's result stands, B's splash starts
+    over with different prompts, and the round then resolves with "started over" beside B's points. If B stays away
+    and A chooses Save for later, no knot, reward or head-to-head entry exists; when both ready up again within
+    12 hours the series goes on from the same score with the same lineup.
 16. Throttling one phone's network to 400 ms latency changes neither player's points in any splash.
 17. Not paired: gauntlet and practice work; Best of five and the challenge button show `PartnerGate`.
     Partner offline: the Best of five card offers practice and sending a gauntlet instead.
@@ -883,22 +885,21 @@ end to end with `submitRun`; (4) the other five splashes; (5) practice and bot s
 (7) next items in this order: High Five, same-phone, Echo Shells, Pearl Catch.
 
 **Pure units that need tests.** Every splash's `generate`, `step`, `settle` and `bot`; `judge` tick
-invariance; `pickGauntlet`, `pickSeries`; `tally`, `roundWinner`, `seriesView` (including the 10-minute
-rule); round resolution from two `done` messages (washed and not); `judgeClap` and `tapStamp`; the word-list
+invariance; `pickGauntlet`, `pickSeries`; `tally`, `roundWinner`, `seriesView` (including the 12-hour
+rule); the pool and lineup rules of 4.5; `judgeClap` and `tapStamp`; the word-list
 shape test.
 
 **Bindings and assumptions to verify when the kits and `docs/api/*.md` land.**
 
-- `useVersusLink`: whether `link.seed` is stable across a series (this spec captures it once in `lineup`),
-  how the kit ends a best of five when rounds tie, that it settles the knot and `versus.played` at `ended`,
-  the `variantId` to pass for a live mode (`'gauntlet3'` here), how a feature marks itself ready for the
-  next round, and whether `finishRound` may be called while the status is `partner-away`.
+- `useVersusLink` (checked in the kit's code): a new `link.seed` per round; ties count towards the five; the knot,
+  `versus.played` and stats are settled by the kit at `ended`; no ready step between rounds; `finishRound` is durable
+  and may be called while the partner is away; `partnerResult` is only there while the round is open.
 - `rng(seed).fork(label)`, `.int(min, max)` inclusive, `.shuffle`, `.pick`, `.chance`. Golden prompt tests
   will catch a change, which then needs a `RULES_VERSION` bump.
 - `activity.post` de-duplicates on `key` across both phones; `now()` is smooth enough for High Five (if it
   can jump, sample the offset once per clap and use `performance.now()` between).
-- How `useNav` exposes query parameters for the entry translation.
-- Catalog entry must read: Splash Duels · genre `micro-duels` · `gauntlet3` (points, higher, about 60 s,
+- `useNav().query` is a `URLSearchParams`, for the entry translation.
+- Catalog entry must read: Splash Duels · genre `micro-duels` · `gauntlet3` (points, higher, about 90 s,
   daily, duel, no ghost) · models `solo`, `async-duel`, `live-versus`, and later `live-coop`, `same-phone`.
 
 **Risks.**
@@ -909,13 +910,13 @@ shape test.
 - *Reducer and component drift.* A `Play` component that keeps its own idea of the current item will
   disagree with `step`. Mitigation: `Play` renders from the runner's `state` only.
 - *Keyboard feel at 360 px.* Prototype `SeaKeys` early on a real phone.
-- *Live link unknowns* (list above). The gauntlet and practice modes do not depend on them, so the module
-  is useful even if the live series has to follow the kit by a day.
+- *Five seconds between splashes* is the kit's fixed pace. If play shows it is too short to read the card, ask the
+  `arcade-kit` owner for a longer gap per game; do not build a second ready check.
 - *Audio latency on Bluetooth.* Heave Ho's tone can lag the crest; the visual is the authority and
   `beatTone` can be switched off.
 
 **v1 (must-have).** The splash interface and runner; Quick Paws, Heave Ho, Number Nibbles, Thumb Type,
-Shell Count, Tide Order; best-of-five live series with wash-outs and unfinished banking; `gauntlet3` for
+Shell Count, Tide Order; best-of-five live series with fresh restarts and picking up later; `gauntlet3` for
 free play, challenges and the Daily Dip with the resume save; practice and bot series with Pebble; comfort
 levers; sit-outs; the 300-word list; all tests above.
 
@@ -925,3 +926,23 @@ sofa series; High Five from the series card and the lobby.
 **Later.** A co-op gauntlet with a shared pool of slips and speed-up beats; couple-authored word lists for
 Thumb Type (stored as a shared document, checked against the same character rules); more splashes through
 the same interface; a "winner picks the next splash" option; rematch with the same lineup reversed.
+
+---
+
+## Changes
+
+Review pass against the finished `arcade-kit` and a simulation of Pebble.
+
+- Live series (3.3, 4.3, 4.5, 4.8): no **Next splash** button, because the kit starts the next round 5 seconds after both
+  results. The `hello` and `done` events are gone; `lineup` is sent in every countdown; the partner's points come from
+  their half document. An interrupted splash starts over on that phone and no longer washes out the round for both.
+  An unfinished series can be picked up for 12 hours.
+- `LiveLobby` is a full screen, so the "Tonight's pool" panel and our own version card are gone.
+- Data (section 5): new shared `prefs` (sit-outs were unreadable for the partner); `once` removed; `SeriesHalfDoc` rounds
+  hold `raw`, `line` and `again`; `GauntletSave` holds `runId`.
+- Scoring: the time bonus of Number Nibbles, Thumb Type and Tide Order counts from the base window, so calm no longer
+  earns more; Thumb Type and Tide Order are 500 for the work and 500 for speed. Pebble's numbers changed for those three
+  and Shell Count. A simulation of the old values had Pebble at or near 1,000. With the new ones it averages, calm /
+  rolling / choppy: Quick Paws 514 / 703 / 847, Heave Ho 432 / 615 / 793, Number Nibbles 485 / 725 / 923, Thumb Type
+  571 / 741 / 877, Shell Count 488 / 720 / 909, Tide Order 552 / 735 / 887, which meets checklist item 6.
+- High Five: both phones claim `coop.win`, with a key.

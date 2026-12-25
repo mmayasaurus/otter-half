@@ -4,6 +4,8 @@ const HOUR = 60 * MINUTE;
 
 export const ID = 'pet-holdfasts';
 export const STALKS = 'pet-holdfasts.stalks';
+/** Private to each of us: what I have already been shown. */
+export const MINE = 'pet-holdfasts.me';
 
 /** Live (not archived) holdfasts per Raft. */
 export const MAX_LIVE = 12;
@@ -15,6 +17,8 @@ export const PAW_WINDOW_MS = 24 * HOUR;
 export const INVITE_MS = 7 * 24 * HOUR;
 /** Remembered day keys per member, and lit days. */
 export const RING = 14;
+/** A holdfast without a stalk document may simply still be arriving; after this it gets a new one. */
+export const ORPHAN_MS = MINUTE;
 
 export const GOAL = { weeks: 6, min: 8, max: 60 } as const;
 

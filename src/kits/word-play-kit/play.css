@@ -332,10 +332,9 @@ button.wpk-chip::after { content: ''; position: absolute; inset: -6px 0; }
 .wpk-bob { animation: wpk-bob 3s ease-in-out infinite; }
 
 /* ---- toasts ----
-   In the middle of a column the host takes no space and its toast floats just above whatever comes next (keyboard,
-   rack, preview strip). As the first or last child it pins to the bottom of its positioned parent instead. */
+   The host takes no space and its toast floats just above whatever comes next (keyboard, rack, found list).
+   As the last child it pins to the bottom of its positioned parent instead. */
 .wpk-host { position: relative; z-index: 30; width: 100%; height: 0; flex: none; pointer-events: none; }
-.wpk-host[data-placement='inline']:first-child,
 .wpk-host[data-placement='inline']:last-child { position: absolute; inset-inline: 0; bottom: 0; }
 .wpk-host[data-placement='top'] { position: fixed; inset-inline: 0; top: calc(env(safe-area-inset-top, 0px) + 64px); }
 .wpk-host__slot { position: absolute; inset-inline: 0; bottom: 8px; display: flex; justify-content: center; padding-inline: 12px; }

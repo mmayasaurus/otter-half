@@ -549,7 +549,8 @@ In words:
 
 ### 4.9 Input log and echoes
 
-- Events use the kit's `(step, code)` varint format (`arcade-kit.md` 4.7). Codes: `0` release, `1` press,
+- Events use the kit's codec: `encodeInputs`, `decodeInputs`, `createInputLog` and `ghostCursor` from
+  `@/kits/arcade-kit`. Codes: `0` release, `1` press,
   `2` end of run, `8 + pace + 3 × gaps + 9 × coop` the header at step 0 (`gaps` is the level index, `coop` 1 when
   `COOP_PAD` applied).
 - A press or release is logged with the step count **before** the step that consumes it. Log on change only. Input
@@ -624,9 +625,9 @@ Local only (`useMySetting` / device storage): `seenEcho` (the `at` of the partne
 - **Never** from a daily or challenge run, so a sealed score cannot leak through an echo.
 - **Which echo Echo Swim uses:** the newer (`at`) of the partner's two docs with my `RULES_VERSION`; otherwise the
   helper with a fresh `newSeed()`.
-- **Kit ghosts:** when `KIT_CAPS.ghosts` is true, pass `ghost` to `submitRun` for every Drift run, and in a chase
+- **Kit ghosts:** pass `ghost` to `submitRun` for every Drift run, and in a chase
   challenge draw `useGhost(..., { challengeId })`. Daily and blind runs never show an echo. Race always uses our
-  own doc and does not depend on the flag.
+  own doc.
 
 ### 5.3 Live (ephemeral)
 
@@ -723,18 +724,23 @@ Day and night palettes from `boardTheme()`. Otters only through `drawArcadeOtter
 
 ## 7. Rewards, notifications, feed, stats
 
-**Rewards** (the kit sets the amounts and pays both partners equally):
+**Rewards** (the kit sets the amounts). `rewardMoment('coop.win')` pays the couple part once but the personal
+Shells **only to the phone that calls it**, so each phone must call it for itself: right after settling, and
+again from an effect over `.swims` in the lobby for every `echo` or `live` swim with `linked >= 100` whose `day` is
+`day.today()`. So the partner whose echo was used is paid too, if they look in that day. Never call it for an older
+swim: the kit's "first co-op win of the day" Pearl is keyed by the calling day, so an old key would mint a new Pearl.
 
 | When | Call | Key |
 |---|---|---|
 | Drift or Race finished | `submitRun(...)` pays itself | `runId` |
-| Echo or live swim with a link of at least 100 m, real echo or partner | `rewardMoment('coop.win', …)` | `hp:<day>`: once per day for the couple |
-| Landmark reached | `rewardMoment('coop.milestone', { …, big: at >= 60 km })` | `hp-river:<landmark id>` |
+| Echo or live swim with a link of at least 100 m, real echo or partner | `rewardMoment('coop.win', …)` | `arcade-hold-paws:<swim.day>`: once per day for each partner |
+| Landmark reached | `rewardMoment('coop.milestone', { …, big: at >= 60 km })` | `river:<landmark id>` (the kit adds the game id) |
 
 Helper swims grow the river but do not pay `coop.win`. Practice pays nothing.
 
 **Together meter and rivalry count:** `recordOutcome({ gameId, kind: 'coop', key })` for a live swim of at least
-100 m (`key: swimId`) and for the first such Echo Swim of the day (`key: 'hp-echo:' + day`).
+100 m (`key: 'arcade-hold-paws:' + swimId`) and for the first such Echo Swim of the day
+(`key: 'arcade-hold-paws:echo:' + day`). These keys are shared by all games, hence the prefix.
 
 **Co-op records:** `submitCoopRecord('arcade-hold-paws', key, value, 'higher')` with keys `live.together`,
 `echo.together`, `chain`. Helper swims set no records.
@@ -743,12 +749,12 @@ Helper swims grow the river but do not pay `coop.win`. Practice pays nothing.
 
 | Event | Call |
 |---|---|
-| I finished an Echo Swim of at least 100 m with their real echo, first of the day | `notify.partner({ kind: 'info', key: 'hp-echo', title: 'Someone held your paw', body: '{me} swam 540 m with your echo.', link: '?mode=echo' })` |
+| I finished an Echo Swim of at least 100 m with their real echo, first of the day | `notify.partner({ feature: 'arcade-hold-paws', kind: 'info', key: 'arcade-hold-paws:echo', title: 'Someone held your paw', body: '{me} swam 540 m with your echo.', link: '/f/arcade-hold-paws?mode=echo' })` |
 | Invite to Side by Side | Live lobby's own invite; nothing extra |
 
-`notify.clear('hp-echo')` when the lobby opens. No reminders, no "waiting for you".
+`notify.clear('arcade-hold-paws:echo')` when the lobby opens. No reminders, no "waiting for you".
 
-**Activity feed:** at most one routine post per day (`key: 'hp:' + day`, `together: true`): "Ana and Jo swam 1,204
+**Activity feed:** at most one routine post per day (`key: 'arcade-hold-paws:day:' + day`, `together: true`): "Ana and Jo swam 1,204
 m paw in paw." Always: a new together record ("New record: 1,611 m together") and landmarks ("Reached Lantern
 Reeds: 3 km paw in paw"). Personal bests are posted by the kit.
 
@@ -820,8 +826,7 @@ Draw budget: 60 fps on a mid-range phone; at most `particleBudget(60)` particles
    while linked uses a grip and tows; a bump while apart ends the swim with the matching copy.
 8. **Race:** the echo appears at its true river position; the result says how far past or short; the partner gets
    no notification.
-9. Daily and blind runs show no echo and write no echo doc; a chase shows a ghost only when `KIT_CAPS.ghosts` is
-   true.
+9. Daily and blind runs show no echo and write no echo doc; only a chase shows a ghost.
 10. **Two phones, async:** A swims Drift for at least 60 m. Within about a second B's lobby offers "Hold paws with
     A's swim". B swims it past 100 m: A gets one inbox note; both phones show the same river total, record and
     rewards. A second swim on the same day adds river meters, but no second note and no second `coop.win`.
@@ -872,7 +877,7 @@ The kit catalog already lists the game with par 100 → 1500; keep it unless pla
 |---|---|---|
 | `App.tsx` | Routes `/`, `/live`, `/river`; `useArcadeLaunch`; mode switch | 170 |
 | `logic/course.ts`, `swim.ts`, `helper.ts`, `ledger.ts` | Section 4 code | 330 |
-| `logic/log.ts` | Header codes, recorder, replayer, codec | 130 |
+| `logic/log.ts` | Header codes, recorder, replayer (the kit's codec) | 90 |
 | `logic/rows.ts` | Live row packing, ack window, settle queue, lag control (pure) | 170 |
 | `logic/*.test.ts` | Section 11.4 | 420 |
 | `useSwim.ts` | Fixed-step driver for solo, race, echo, practice | 190 |
@@ -881,10 +886,6 @@ The kit catalog already lists the game with par 100 → 1500; keep it unless pla
 | `Lobby.tsx`, `SwimResults.tsx`, `River.tsx` | Screens | 280 |
 | `settle.ts`, `content.ts` | Section 5.4, 7; copy and landmarks | 200 |
 | `e2e.play.mjs`, `README.md`, `feature.ts` | | 150 |
-
-`log.ts` carries its own 30-line copy of the varint codec when `KIT_CAPS.ghosts` is false at build time, because
-Echo Swim is must-have and the kit's codec is in its next tier. If the kit already exports a working
-`encodeInputs` and `decodeInputs`, use those.
 
 ### 11.3 Pinned vectors
 
@@ -957,3 +958,12 @@ Race → Practice → polish → live.
 - **Same phone:** two thumb zones, left and right half, same ledger with `live: true` and no network.
 - **Seasonal river skins:** palette and prop swaps only; never a change to shapes or rules.
 - Share a favorite swim as a replay card; duet echoes that replay both otters of a past swim.
+
+---
+
+## Changes
+
+- Section 7: each phone claims `coop.win` for itself, from `.swims` as well as after settling; reward, outcome, feed
+  and notification keys carry the game id; the echo note has `feature` and a full in-app `link`.
+- 4.9, 5.2, 11.2: the kit's input codec and ghosts exist, so there is no local copy and no `KIT_CAPS` check.
+- The vectors in 11.3 were re-run from the listings here against the repository's `rng`; all match.

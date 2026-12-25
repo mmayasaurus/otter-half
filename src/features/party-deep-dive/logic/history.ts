@@ -92,9 +92,14 @@ export function purgeTargets(x: PurgeInput): { answers: string[]; drafts: string
     const ids = Object.values(e.answers).map((a) => a.docId);
     ids.forEach((id) => paired.add(id));
     if (e.kept) continue;
-    const closed = x.plans.get(e.sessionId)?.closed ?? {};
-    const bothClosed = x.members.length === 2 && x.members.every((m) => closed[m]);
-    if (bothClosed || x.now - e.at >= KEEP_WINDOW_MS) ids.forEach((id) => answers.add(id));
+    const plan = x.plans.get(e.sessionId);
+    const age = x.now - e.at;
+    const both = (has: (m: MemberId) => boolean): boolean => x.members.length === 2 && x.members.every(has);
+    // Whoever answered first gets to read the reply, however long they are away. Only the 45 days end that.
+    const over = plan
+      ? both((m) => plan.closed?.[m] === true) || (both((m) => plan.seen?.[m]?.[e.slot] === true) && age >= KEEP_WINDOW_MS)
+      : age >= SETTLE_MS;
+    if (over || age >= ORPHAN_TTL_MS) ids.forEach((id) => answers.add(id));
   }
   for (const d of x.answers) {
     if (d.createdBy !== x.me || paired.has(d.id) || !d.data) continue;

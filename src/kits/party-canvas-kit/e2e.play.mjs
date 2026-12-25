@@ -6,7 +6,7 @@ export const timeout = 600;
 const SHEET = '[data-canvas-kit="sheet"]';
 const at = (query) => `${route}?${new URLSearchParams(query)}`;
 
-export default async function ({ a, b, shot, step, expect, goto: load, reload, log, allowErrors }) {
+export default async function ({ a, b, shot, step, expect, goto: load, reload, log, allowErrors, pair, baseUrl }) {
   /** Another view of the playground, without loading the page again. */
   const goto = (page, path) => page.evaluate((q) => window.__canvasKitGo(q), path.split('?')[1]);
   const sheet = (page) => page.locator(`[data-canvas-kit="pad"] ${SHEET}`).first();
@@ -247,6 +247,13 @@ export default async function ({ a, b, shot, step, expect, goto: load, reload, l
     await reload(a);
     await expect.poll(eraserX).toBeLessThan(195);
     await shot('left-hand');
+    // the same member on another device: a browser with empty storage
+    const other = await a.context().browser().newContext({ viewport: { width: 390, height: 844 } });
+    const page = await other.newPage();
+    await page.goto(`${baseUrl}${at({ view: 'pad' })}#devtoken=${encodeURIComponent(pair.a.token)}`, { timeout: 90000 });
+    await expect(page.getByRole('radio', { name: 'Left' })).toBeChecked({ timeout: 30000 });
+    expect((await page.getByRole('button', { name: 'Eraser' }).boundingBox()).x).toBeLessThan(195);
+    await other.close();
   });
 
   await step('performance probe', async () => {
@@ -254,7 +261,8 @@ export default async function ({ a, b, shot, step, expect, goto: load, reload, l
     await a.getByRole('button', { name: 'Run probe' }).click();
     await expect.poll(async () => Boolean(await bench(a, 'probe'))).toBe(true);
     const p = await bench(a, 'probe');
-    log(`${p.sampleMs.toFixed(3)} ms per sample, ${p.redrawMs.toFixed(1)} ms per full redraw of the heavy page`);
+    log(`${p.sampleMs.toFixed(3)} ms per sample; full redraw of the heavy page: median ${p.redrawMs.toFixed(1)} ms, best ${p.bestMs.toFixed(1)} ms`);
+    log(`(a fixed 20M-step loop took ${p.loopMs.toFixed(0)} ms at best on this machine; the redraw target of 8 ms is for an idle desktop)`);
     expect(p.sampleMs).toBeLessThan(1);
   });
 }

@@ -10,6 +10,7 @@ import { BottleEditor, bottleSlot, useCustomCards, type BottleSlot, type CustomC
 import { useAvailableGames } from '@/kits/party-play-kit';
 import { sparksFor } from '../model/misc';
 import type { Family } from '../model/types';
+import { HIDDEN_SLOTS } from '../store/bottles';
 import { STASH } from '../strings';
 import { dayWord, OfflineChip } from '../ui/common';
 import { VirtualList } from '../ui/VirtualList';
@@ -111,7 +112,7 @@ export function StashSlot({ deckId }: { deckId: string }) {
   const nav = useNav();
   const { loading } = useFeatures();
   const games = useAvailableGames();
-  const slot = bottleSlot(deckId);
+  const slot = HIDDEN_SLOTS.has(deckId) ? undefined : bottleSlot(deckId);
   const game = slot && games.find((g) => g.id === slot.moduleId);
   const lost = !loading && !game;
   useEffect(() => { if (lost) nav.go('/stash', { replace: true }); }, [lost, nav]);

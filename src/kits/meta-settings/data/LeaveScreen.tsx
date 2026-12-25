@@ -39,7 +39,8 @@ export default function LeaveScreen(): ReactElement {
         sayFarewell();
         return;
       }
-      if (!ok) setProblem(lineFor(reason)); // when it went through, the panel above takes over by itself
+      if (ok) setStep(1); // the panel above takes over; should the notice be called off, the steps start afresh
+      else setProblem(lineFor(reason));
     } catch (err) {
       console.warn('[meta-settings] giving notice', err);
       setProblem(lineFor(undefined));

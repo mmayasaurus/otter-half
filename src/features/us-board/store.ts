@@ -1,10 +1,9 @@
 // Every write to the board and what follows from it: sound, one growing inbox line, a reward moment (spec 4, 7).
-import { db, newId, now, type Member } from '@/core/sdk';
+import { ConflictError, OfflineError, blobs, db, newId, now, type Member } from '@/core/sdk';
 import { day, notify } from '@/core/services';
 import { haptics, sfx } from '@/core/fx';
 import { link } from '@/core/nav';
 import { toast } from '@/core/ui';
-import { blobs, ConflictError, OfflineError } from '@/core/sdk';
 import { keep, moment, unkeep, type UsRef } from '@/kits/us-common-kit';
 import { boardView } from './boardUi';
 import { burstKey, burstTitle, burstTotal, nextBurst } from './burst';

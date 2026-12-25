@@ -6,13 +6,15 @@ import { activity, day, notify, stats } from '@/core/services';
 import { getGame, getVariant } from '../catalog';
 import { feed, push } from '../copy';
 import { ArcadeError } from '../errors';
+import { holdTarget, shownBest, stillSealed } from '../logic/bests';
+import type { BestDoc, PriorBest } from '../logic/bests';
 import { asComfort } from '../logic/comfort';
 import { dailyCollection } from '../logic/daily';
 import { formatScore, isBetter, normalizeScore } from '../logic/scores';
-import { docKey } from '../logic/sealed';
+import { challengeScope, dailyScope, docKey } from '../logic/sealed';
 import { newSeed, shiftDay } from '../logic/seeds';
 import type {
-  ArcadeGameId, ArcadeMoment, ChallengeEntry, ComfortLevel, GhostBlob, RewardGrant, RunContext, RunOutcome, RunResult, Seed,
+  ArcadeGameId, ArcadeMoment, BestEntry, ChallengeEntry, GhostBlob, RewardGrant, RunContext, RunOutcome, RunResult, Seed,
 } from '../types';
 import { acceptsRun, enterChallenge, readChallenge, readHeader, routineFeedKey } from './challenges';
 import { wantsPings } from './comfort';
@@ -24,15 +26,22 @@ import { C, background, id, json, loadLocal, readData, readDoc, updateIf, who } 
 import { noteGame } from './outcomes';
 import { grantMine } from './rewards';
 import type { MomentContext } from './rewards';
+import { readPair } from './sealed';
 import { noteRules, sweepSoon } from './signal';
 
-/** `arcade-kit.bests/<gameId>.<variantId>.<memberId>`: written only by that member. */
-export interface BestDoc {
-  score: number; at: number; comfort: ComfortLevel; seed: Seed; rulesVersion: number; runs: number;
-}
 export interface CoopRecordDoc { value: number; better: 'higher' | 'lower'; at: number; }
 
 export const bestId = (gameId: string, variantId: string, memberId: string): string => `${gameId}.${variantId}.${memberId}`;
+
+/** The partner's best as this phone may show it. */
+function partnerBest(gameId: string, variantId: string, partnerId: string): BestEntry | undefined {
+  const doc = readData<BestDoc>(C.bests, bestId(gameId, variantId, partnerId));
+  const target = holdTarget(doc?.hold ?? '');
+  const sealed = !!doc?.hold && stillSealed(target, readPair(doc.hold), {
+    today: day.today(), challengeOpen: target?.kind === 'challenge' && readHeader(target.id)?.data.status === 'open',
+  });
+  return shownBest(doc, partnerId, sealed);
+}
 
 const TWIN_WINDOW_MS = 2000;
 /** How long the results screen may wait for the wallet's answer before the outcome goes out without it. */
@@ -65,6 +74,23 @@ export function submitRun(result: RunResult): Promise<RunOutcome> {
   });
   if (byFacts.size > 40) byFacts.delete(byFacts.keys().next().value!);
   return outcome;
+}
+
+/** What the partner goes on seeing while my new best is sealed: the old best, or what was already standing in for it. */
+function priorFor(mine: BestDoc | undefined): PriorBest | null {
+  if (typeof mine?.score !== 'number') return null;
+  const target = holdTarget(mine.hold ?? '');
+  // My own side is readable to me at once, so "open" here means that both sides are in.
+  const quiet = !!mine.hold && stillSealed(target, openToBoth(mine.hold), {
+    today: day.today(), challengeOpen: target?.kind === 'challenge' && readHeader(target.id)?.data.status === 'open',
+  });
+  const shown = quiet ? mine.prev : mine;
+  return shown ? { score: shown.score, at: shown.at, comfort: shown.comfort } : null;
+}
+
+function openToBoth(scope: string): { open: boolean; theirsIn: boolean } {
+  const pair = readPair(scope);
+  return { open: pair.open, theirsIn: pair.mineIn }; // seen from the partner's phone, "theirs" is my side
 }
 
 async function process(raw: RunResult): Promise<RunOutcome> {
@@ -100,25 +126,38 @@ async function process(raw: RunResult): Promise<RunOutcome> {
     if (verdict === 'yes') countedAs = 'challenge';
   } else if (context.kind === 'daily' && dailyAccepts(context.raftDay)) countedAs = 'daily';
 
+  // A daily or blind dip: nothing this phone shares may give its score away before the pair opens.
+  const seal = countedAs === 'daily' && context.kind === 'daily' ? dailyScope(context.raftDay)
+    : countedAs === 'challenge' && header?.data.style === 'blind' ? challengeScope(header.id) : undefined;
+
   // ---- bests, run counter, ghost
   const myId = bestId(gameId, variantId, me.id);
   const mine = readData<BestDoc>(C.bests, myId);
   const previousBest = typeof mine?.score === 'number' ? mine.score : undefined;
-  const theirs = partner ? readData<BestDoc>(C.bests, bestId(gameId, variantId, partner.id))?.score : undefined;
+  const theirs = partner ? partnerBest(gameId, variantId, partner.id)?.score : undefined;
   const personalBest = isBetter(spec, score, previousBest);
   const raftBest = personalBest && isBetter(spec, score, theirs);
   const ops: BatchOp[] = [];
   if (personalBest) {
-    const best: Omit<BestDoc, 'runs'> = { score, at: entry.at, comfort: entry.comfort, seed: raw.seed, rulesVersion: raw.rulesVersion };
-    ops.push({ op: 'merge', coll: C.bests, id: id(myId), patch: json(best) });
+    const best = { score, at: entry.at, comfort: entry.comfort, seed: raw.seed, rulesVersion: raw.rulesVersion };
+    // null takes a field away: a free best is nobody's secret.
+    ops.push({
+      op: 'merge', coll: C.bests, id: id(myId),
+      patch: json({ ...best, hold: seal ?? null, prev: seal ? priorFor(mine) : null }),
+    });
   }
   ops.push({ op: 'inc', coll: C.bests, id: id(myId), field: 'runs', by: 1 });
-  if (ghost && (personalBest || !readDoc(C.ghosts, bestGhostId(gameId, variantId, me.id)))) {
+  const ghostId = bestGhostId(gameId, variantId, me.id);
+  if (ghost && (personalBest || (!seal && !readDoc(C.ghosts, ghostId)))) {
     ops.push(writeBestGhostOp(gameId, variantId, me.id, { ...ghost, score, seed: raw.seed, rulesVersion: raw.rulesVersion }));
+  } else if (personalBest && mine?.hold && readDoc(C.ghosts, ghostId)) {
+    // The old ghost belongs to a sealed dip and has lost the hold that kept it quiet.
+    ops.push({ op: 'del', coll: C.ghosts, id: id(ghostId) });
   }
   await db.batch(ops);
   background('run stats', () => stats.record(gameId, {
-    result: 'done', vs: 'solo', mode: variantId, score, best: spec.better === 'higher' ? 'high' : 'low',
+    // Platform statistics are open to both, so a sealed dip counts as a play without its score.
+    result: 'done', vs: 'solo', mode: variantId, ...(seal ? {} : { score }), best: spec.better === 'higher' ? 'high' : 'low',
   }));
 
   // ---- the context's own entry
@@ -137,7 +176,7 @@ async function process(raw: RunResult): Promise<RunOutcome> {
   }
 
   // ---- feed and ping
-  if (raftBest && partner && theirs !== undefined) {
+  if (!seal && raftBest && partner && theirs !== undefined) {
     const game = getGame(gameId);
     const shown = formatScore(spec, score);
     background('raft best feed', () => activity.post({

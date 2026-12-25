@@ -103,10 +103,14 @@ function SideBadgeLine({ badge }: { badge: SideBadge }): ReactElement | null {
 }
 
 /** The compact row: laughs, answers, milestones, and anything in the Tucked away list. */
-export function LineCard({ k, shot, onOpen, trailing }: { k: Keepsake; shot?: Shot; onOpen(): void; trailing?: ReactNode }): ReactElement {
+export function LineCard({ k, shot, onOpen, trailing, plain = false }: {
+  k: Keepsake; shot?: Shot; onOpen(): void; trailing?: ReactNode;
+  /** in a list, where a milestone is a row like any other */
+  plain?: boolean;
+}): ReactElement {
   const { ctx } = useDriftwood();
   const info = kindInfo(k.kind);
-  if (k.kind === 'milestone') {
+  if (k.kind === 'milestone' && !plain) {
     return (
       <article className="relative flex items-center gap-1 rounded-card py-1" data-keepsake={k.id}>
         <CoverButton name={cardName(k)} onClick={onOpen} />

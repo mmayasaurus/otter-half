@@ -7,7 +7,6 @@ import { composeFirstSeason } from '../logic/firstSeason';
 import { deriveGated, findForbiddenPhrases, findMemberLeaks, isReportable } from '../logic/privacy';
 import { composeRaftDay } from '../logic/raftday';
 import { NOTICES, S } from '../strings';
-import { FRESH_QUESTIONS } from '../questions';
 import { ANA, BO, ashoreInput, item, raftDayInput, reportInput, seasonInput } from './fixtures';
 
 const HIDDEN = 'party-ember';
@@ -67,7 +66,7 @@ describe('sentences a recap must never say', () => {
     expect(findForbiddenPhrases([line], ['Ana', 'Sam'])).toEqual([line]);
   });
   it('finds none in our own words', () => {
-    expect(findForbiddenPhrases([...Object.values(S), ...Object.values(NOTICES), ...FRESH_QUESTIONS.map((q) => q.text)])).toEqual([]);
+    expect(findForbiddenPhrases([...Object.values(S), ...Object.values(NOTICES)])).toEqual([]);
   });
 });
 

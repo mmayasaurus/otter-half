@@ -55,8 +55,8 @@ const PARTS: Record<ChessKind, Part> = {
     body: 'M-16 22L-28 -17L-16 -5L-15 -27L-6 -8L0 -35L6 -8L15 -27L16 -5L28 -17L16 22Z',
     shade: 'M5 22L10 -2L16 -5L28 -17L16 22Z',
     extra: ({ ink }) => (
-      <g fill={ink.edge}>
-        {[[-28, -18], [-15, -28], [0, -36], [15, -28], [28, -18]].map(([x, y]) => <circle key={x} cx={x} cy={y} r={4.6} />)}
+      <g fill={ink.body} stroke={ink.edge} strokeWidth={3}>
+        {[[-28, -18], [-15, -28], [0, -36], [15, -28], [28, -18]].map(([x, y]) => <circle key={x} cx={x} cy={y} r={4.4} />)}
       </g>
     ),
   },
@@ -65,7 +65,7 @@ const PARTS: Record<ChessKind, Part> = {
     shade: 'M5 22C16 12 21 0 18 -13C28 -8 28 11 16 22Z',
     extra: ({ ink, simple }) => (
       <>
-        <path d={`M${STAR}Z`} fill={ink.edge} stroke={ink.edge} strokeWidth={3} strokeLinejoin="round" />
+        <path d={`M${STAR}Z`} fill={ink.body} stroke={ink.edge} strokeWidth={simple ? 4 : 3.4} strokeLinejoin="round" />
         {!simple && <path d="M0 -4V13" stroke={ink.edge} strokeWidth={3} strokeLinecap="round" opacity={0.6} />}
       </>
     ),

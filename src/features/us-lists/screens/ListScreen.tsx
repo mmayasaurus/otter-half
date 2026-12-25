@@ -199,11 +199,8 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
     if (!groceries) return n === 1 ? `${title}: done` : `${n} things done`;
     return n === 1 ? `${title} is in the basket` : `${n} things in the basket`;
   };
-  const release = (id: string): Held | undefined => {
-    const h = held.get(id);
-    if (h) setHeld((m) => new Map([...m].filter(([k]) => k !== id)));
-    return h;
-  };
+  // Undo closures outlive the render they were made in, so this must not look at `held` itself.
+  const release = (id: string): void => setHeld((m) => (m.has(id) ? new Map([...m].filter(([k]) => k !== id)) : m));
   const toggle = (row: Row): void => {
     const title = nice(row.data.title);
     const waiting = held.get(row.id);
@@ -358,7 +355,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
     nav.go(routes.run(list.id));
   };
   const saveTemplate = async (): Promise<void> => {
-    const title = await promptDialog({ title: 'Save as template', label: 'Name', value: list.data.title, confirmLabel: 'Save' });
+    const title = await promptDialog({ title: 'Save as template', label: 'Name', initialValue: list.data.title, maxLength: 40, confirmLabel: 'Save' });
     if (title === null) return;
     act.saveTemplate(list, title);
     toast('Saved to Templates', { icon: '📎' });
@@ -410,7 +407,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
       <div ref={content} data-list={list.id}>
         <p aria-live="polite" className="sr-only">{said}</p>
         <OfflineLine />
-        {active && <RunCard run={active} rows={rows} quiet={quietCall} onJoin={() => nav.go(routes.run(list.id))} />}
+        {active && <RunCard run={active} rows={rows} shared={paired} quiet={quietCall} onJoin={() => nav.go(routes.run(list.id))} />}
         {!active && landed && <LandedCard list={list} run={landed} rows={rows} />}
         {packed && (
           <PackedCard

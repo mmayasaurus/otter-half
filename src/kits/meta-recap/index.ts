@@ -12,7 +12,7 @@ export { configureRecap } from './wiring';
 
 // pure logic
 export { hash32 } from './logic/hash';
-export { latestRaftDay, nextDueReport } from './logic/dates';
+export { nextDueReport, previousRaftDay } from './logic/dates';
 export { isReportable } from './logic/privacy';
 export { composeReport, pickNumber, pickSuggestion, scoreMoment, weekHasActivity } from './logic/compose';
 export { fillCard, toKeepsake } from './logic/cards';
@@ -23,9 +23,9 @@ export { composeAshore } from './logic/ashore';
 // hooks
 export { recapSystemCards } from './systemCards';
 export {
-  useAshoreCards, useRaftDay, useReportList, useReportSettings, useTideReport, useTideReportState, useWelcomeBackSetting,
+  useAshoreCards, useRaftDayCard, useReportList, useReportSettings, useTideReport, useTideReportState, useWelcomeBackSetting,
 } from './hooks';
-export type { RaftDayState, TideReportState } from './hooks';
+export type { RaftDayCardState, TideReportState } from './hooks';
 
 // components
 export { RecapHost } from './ui/RecapHost';

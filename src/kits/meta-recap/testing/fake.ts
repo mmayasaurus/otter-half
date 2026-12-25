@@ -151,7 +151,7 @@ export function createFakeRaft(opts: FakeRaftOptions = {}) {
     };
 
     const AMOUNTS: Record<string, [shells: number, pearls: number]> = {
-      'milestone.raft-day': [0, 3], 'milestone.welcome-back': [15, 0], 'milestone.first-season': [0, 5],
+      'milestone.welcome-back': [15, 0], 'milestone.first-season': [0, 5],
     };
     const services: Services = {
       localDay: (id, atMs) => new Date(atMs + (zone(id) - 4) * 3_600_000).toISOString().slice(0, 10),

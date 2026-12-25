@@ -56,7 +56,9 @@ export function ConfirmBody({ onDone, onPhase }: { onDone(): void; onPhase?(answ
         <h2 className="text-xl text-ink">{t('confirm.remove.title', { name: partner.name })}</h2>
         <p className="text-ink-2">{t(env.identity.removal === 'restart' ? 'confirm.remove.restart' : 'confirm.remove.body')}</p>
         <p aria-live="polite" className="text-ink-2 empty:hidden">{!online ? t('confirm.remove.offline') : phase.trouble ?? ''}</p>
-        <Button block variant="secondary" disabled={!online} loading={busy} onClick={() => void remove()}>{t('confirm.remove.btn')}</Button>
+        {env.identity.removal === 'restart' && online && !busy
+          ? <env.parts.Hold label={t('confirm.remove.btn.restart')} onConfirm={() => void remove()} />
+          : <Button block variant="secondary" disabled={!online} loading={busy} onClick={() => void remove()}>{t(env.identity.removal === 'restart' ? 'confirm.remove.btn.restart' : 'confirm.remove.btn')}</Button>}
         <Button block variant="ghost" disabled={busy} onClick={() => setPhase({ kind: 'ask' })}>{t('confirm.remove.btn.back')}</Button>
       </div>
     );

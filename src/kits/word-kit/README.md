@@ -218,7 +218,7 @@ LEXICON_LIMITS      // 2 to 15 letters, 20 pending per member, 2,000 entries, as
 |---|---|---|
 | `ask` | new word, or declined at least 24 hours ago, by either partner | `invalid`, `in-dictionary`, `cooling-off`, `too-many-pending`, `full` |
 | `decide` | the partner who did not ask; the decliner may still vouch later | `own-ask`, `not-found`, `invalid` (declining a vouched word: use `remove`) |
-| `remove` | a vouched or declined word: either partner; a pending ask: the asker | `invalid`; a missing word is fine |
+| `remove` | a vouched or declined word: either partner; a pending ask: the asker | `invalid` (decline the partner's ask instead); a missing word is fine |
 
 ```tsx
 const { pendingForMe, ask, decide } = useLexicon();
@@ -227,8 +227,9 @@ await decide('yeet', 'vouched');                     // the other phone
 useEffect(() => onLexiconEvent((e) => { if (e.type === 'vouched' && !e.byMe) toastVouched(e.entry.word); }), []);
 ```
 
-The kit sends the one notification, pays the vouching phone (2 Shells, 2 XP) and writes the feed line. Do not add
-your own. Events are live only: what happened while the app was closed is in the lists, not in an event.
+The usual way to ask is `VouchPrompt` of `word-play-kit`, which is stricter than these hard limits. The kit sends
+the one notification (offered every 30 minutes at most; the service lets one an hour through), pays the vouching
+phone (2 Shells, 2 XP) and writes the feed line. Do not add your own. Events are live only: what happened while the app was closed is in the lists, not in an event.
 
 ## 6. Deep finds
 
@@ -294,6 +295,7 @@ Values you store in your own documents: `SealedWord` `{ v: 1, n, salt, slots }`,
 - Don't generate from `words(len)`: it holds obscure and unkind words.
 - Don't mutate returned arrays, read files under `data/`, or import anything but the two entries.
 - Don't unseal before the end, and don't put the plain secret next to its sealed value.
+- Don't pay, post or notify for vouches, deep finds or find milestones: this kit does, exactly once.
 - Don't block play on `ask`, `decide` or `recordFind`.
 
 ## 11. Authoring the lists
@@ -326,12 +328,8 @@ list changes `Dictionary.version`. **An ordinary word is celebrated as a deep fi
 
 ## 12. Differences from the spec
 
-- **Notification rate.** The kit offers a notification at most every 30 minutes as specified, but the notification
-  service lets one key through only once an hour. In effect: at most one an hour per asker.
 - **Reward reasons** are readable ("Vouched for a word", "Found a rare word", "25 deep finds"), because the services
   show them to people. The spec's slugs are not used.
-- **Lexicon rules the spec left open.** `remove` of a missing word does nothing. The partner cannot remove someone's
-  pending ask (`invalid`; decline it instead). Declining a vouched word is `invalid`. Repeating a decision does nothing.
 - **Identity** comes from the SDK's `session.get()`, not from hooks, so `recordFind` works before any hook is mounted.
 - **Queued finds** are also sent on the browser's `online` event and every 20 seconds while something is waiting.
 - **A lost answer.** If our own create reached the server but its answer did not, the retry recognises the find as

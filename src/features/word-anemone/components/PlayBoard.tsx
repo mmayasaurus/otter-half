@@ -31,6 +31,7 @@ export interface PlayBoardProps {
   partnerHere?: boolean;
   sheet: SheetName;
   onSheet: (sheet: SheetName) => void;
+  /** the counts are on screen; must be stable */
   onSoundings: () => void;
   menu?: readonly (MenuItem | null | false)[];
   /** banners and ribbons above the gauge */
@@ -38,7 +39,7 @@ export interface PlayBoardProps {
   /** a line that matters more than the points to the next rank */
   notice?: ReactNode;
   buds?: ReactNode;
-  bud?: { label: string; onPress: () => void };
+  bud?: { label: string; left: number; onPress: () => void };
   crownLine: string;
   /** below the ring */
   children?: ReactNode;
@@ -64,11 +65,6 @@ export function PlayBoard({ board, subtitle, solo, partnerHere, sheet, onSheet, 
   };
   useKeys({ letters, type, backspace, submit });
   useDevHook(board);
-  useEffect(() => {
-    if (sheet === 'soundings') onSoundings();
-    // Only the opening counts, not every new callback.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet]);
 
   const partner = people.partner?.name ?? '';
   const status =
@@ -108,7 +104,7 @@ export function PlayBoard({ board, subtitle, solo, partnerHere, sheet, onSheet, 
             setSwirl((n) => n + 1);
           }}
           onAdd={submit}
-          bud={bud && { ...bud, enabled: entry.value.length >= MIN_WORD && board.ready }}
+          bud={bud && { ...bud, enabled: bud.left > 0 && entry.value.length >= MIN_WORD && board.ready }}
         />
       }
     >
@@ -176,12 +172,12 @@ function useKeys(keys: { letters: string; type: (ch: string) => void; backspace:
 declare global {
   interface Window {
     /** Development builds only: lets the end-to-end script play without a word list of its own. */
-    __anemone?: { letters(): string; words(n: number): string[]; bloom(): string | null; deep(): string | null; max(): number };
+    __anemone?: { letters(): string; words(n: number): string[]; bloom(): string | null; deep(): string | null; max(): number; day(): string };
   }
 }
 
 function useDevHook(board: Board): void {
-  const { finds, input: { letters, solved, max } } = board;
+  const { finds, input: { letters, solved, max, ringKey } } = board;
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const taken = new Set(finds.map((f) => f.w));
@@ -192,9 +188,10 @@ function useDevHook(board: Board): void {
       bloom: () => left(solved?.fullBlooms ?? []).find((w) => solved?.everyday.has(w)) ?? null,
       deep: () => left(solved?.bonus ?? [])[0] ?? null,
       max: () => max,
+      day: () => ringKey.slice(2),
     };
     return () => {
       delete window.__anemone;
     };
-  }, [finds, letters, solved, max]);
+  }, [finds, letters, solved, max, ringKey]);
 }

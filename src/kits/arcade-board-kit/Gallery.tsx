@@ -27,7 +27,7 @@ const STAND_INS: readonly OtterColors[] = [
   { body: '#4B3A33', belly: '#CDB8A2', accent: '#2FA7A0' },
 ];
 
-/** A canvas that redraws on every theme change, or every frame when `animate` is set. */
+/** A canvas that redraws on every theme change, or every frame while it is on screen when `animate` is set. */
 function Sheet({ w, h, draw, animate = false, label, id }: {
   w: number; h: number; draw: (ctx: CanvasRenderingContext2D, timeMs: number) => void;
   animate?: boolean; label: string; id?: string;
@@ -44,9 +44,12 @@ function Sheet({ w, h, draw, animate = false, label, id }: {
     canvas.height = Math.round(h * dpr);
     let raf = 0;
     let shown = '';
+    let visible = true;
+    const watcher = new IntersectionObserver((entries) => { visible = entries.at(-1)?.isIntersecting ?? true; });
+    watcher.observe(canvas);
     const paint = (time: number) => {
-      const key = animate ? '' : boardTheme();
-      if (animate || key !== shown) {
+      const key = boardTheme();
+      if ((animate && visible) || key !== shown) {
         shown = key;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
@@ -55,9 +58,12 @@ function Sheet({ w, h, draw, animate = false, label, id }: {
       raf = requestAnimationFrame(paint);
     };
     raf = requestAnimationFrame(paint);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      watcher.disconnect();
+    };
   }, [w, h, animate]);
-  return <canvas ref={ref} id={id} role="img" aria-label={label} style={{ width: w, height: h, display: 'block' }} />;
+  return <canvas ref={ref} id={id} role="img" aria-label={label} style={{ width: w, maxWidth: '100%', height: 'auto', display: 'block' }} />;
 }
 
 function Block({ title, children }: { title: string; children: ReactNode }) {

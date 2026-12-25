@@ -94,7 +94,7 @@ and draw them as a highlight with `tone: 'live'`.
 | `<RoundTimer endsAt onExpire warnAt? calm? onFinish? totalMs? paused? size? label? />` | Server clock. `onExpire` fires once per `endsAt`, never while `calm` or `paused`. With `totalMs` it fills its container's width. |
 | `useServerCountdown(endsAt, { paused }?)`, `ROUND_GRACE_MS`, `withinRound(endsAt, at)` | |
 | `<FoundWordList items layout sort? emptyText? max? freshWord? onWordPress? />` | `chips` or `columns`. |
-| `<WordToastHost placement? />` | One per screen. `inline` between two siblings takes no height and floats toasts above the next one; as a first or last child it sits at the bottom of the nearest positioned parent. `top` is fixed under the header. |
+| `<WordToastHost placement? />` | One per screen. `inline` takes no height and floats toasts just above the next sibling: put it right before the keyboard or rack, or right after a `TraceGrid` (the toast then covers the idle strip). As a last child it sits at the bottom of the nearest positioned parent. `top` is fixed under the header. |
 | `useWordToast(): { say(kind, text?, { word, moduleId, silent }?), clear() }` | Kinds: `unknown repeat short rule deep-find nice`. `unknown` with `word` and `moduleId` offers "That's a word!". Without a host, falls back to the platform toast. |
 | `<VouchPrompt word moduleId onDone? compact? />`, `<VouchInbox variant? showEmpty? />`, `useVouchCount()` | Verdicts wait 4 seconds for an Undo, and are saved at once when the screen or app is left. |
 | `<HowToSheet title steps open onClose legend? footer? />`, `useHowTo(moduleId)` | |

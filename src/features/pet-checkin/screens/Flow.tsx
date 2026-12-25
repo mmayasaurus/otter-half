@@ -92,7 +92,7 @@ export default function Flow({ who }: { who: Who }): ReactNode {
         </Row>
       )}>
       {!draft ? <Skeleton className="mx-auto aspect-square w-full max-w-80 rounded-card" /> : (
-        <Stack gap={5}>
+        <Stack gap={4}>
           <PadCard draft={draft} set={set} list={list} />
           {state && (
             <>

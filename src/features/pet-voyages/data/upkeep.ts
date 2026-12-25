@@ -10,7 +10,7 @@ import { VOYAGE } from '../logic/config';
 import { careWhileAboard } from '../logic/loot';
 import { crewIds } from '../logic/phase';
 import { replyWindow, standInReply, standInSeed } from '../logic/reveal';
-import type { MemberId, StandIn, Voyage } from '../types';
+import type { MemberId, ReplyView, StandIn, Voyage } from '../types';
 import {
   claimSideFinds, completePostcard, finishLoot, finishPaying, noticeReturn, openReplies, quietly, setSideCare, writePostcard,
 } from './actions';
@@ -66,8 +66,6 @@ export function useVoyageUpkeep(): void {
   const next = Object.values(dock?.berths ?? {}).reduce((n, b) => (b && b.returnsAt > now() ? Math.min(n, b.returnsAt) : n), Infinity);
   const at = useNow(30_000, Number.isFinite(next) ? next : undefined);
   const { voyages, replies } = useMyVoyages(at);
-  const { input } = useArriveInputs();
-  const otters = useOtters();
   useSideCare(voyages, me);
 
   useEffect(() => {
@@ -77,31 +75,51 @@ export function useVoyageUpkeep(): void {
     }
   }, [dock, at, online]);
 
+  useTending(voyages, replies, at);
+}
+
+/**
+ * The same care for one voyage that is open on screen. A trip from last winter is not in the lists above, but its
+ * question can still be answered from the log, and then its replies have to open too.
+ */
+export function useTendVoyage(id: string, data: Voyage['data'] | null, list: readonly ReplyView[], at: number): void {
+  const voyages = useMemo(() => (data ? [{ id, data }] : []), [id, data]);
+  const replies = useMemo(() => new Map([[id, list]]), [id, list]);
+  useTending(voyages, replies, Math.floor(at / 10_000) * 10_000);
+}
+
+function useTending(voyages: readonly Voyage[], replies: ReadonlyMap<string, readonly ReplyView[]>, at: number): void {
+  const { online } = useConnection();
+  const me = useMe()?.id;
+  const { input } = useArriveInputs();
+  const otters = useOtters();
   useEffect(() => {
     if (!online || !me) return;
-    for (const { id, data } of voyages) {
-      const seat = data.crew[me];
-      if (!seat) continue;
-      if (seat.role === 'paddling' && seat.paidAt === undefined && at - seat.joinedAt > VOYAGE.unpaidMs) quietly(finishPaying(id));
-      if (!data.story) continue;
-      if (!data.lootDone && at - (data.settledAt ?? at) > VOYAGE.takeoverMs) quietly(finishLoot(id, input));
-
-      const list = replies.get(id) ?? [];
-      const mine = list.find((r) => r.memberId === me);
-      const other = crewIds(data).find((m) => m !== me);
-      const theirs = list.find((r) => r.memberId === other);
-      if (!data.reveal && mine) {
-        const ready = other === undefined || (theirs ? !theirs.locked : at >= mine.createdAt + replyWindow(data));
-        if (ready) quietly(open(id, data, (m) => (m === other ? otters.theirs?.traits : otters.mine?.traits) ?? EVEN));
-      }
-      if (data.reveal) {
-        const card = data.postcard;
-        const stuck = !card ? at - data.reveal.at > VOYAGE.takeoverMs : !card.ownedId && !card.none && at - card.at > VOYAGE.takeoverMs;
-        if (stuck) quietly(writePostcard(id));
-        if (data.reveal.standIns?.[me] && mine && theirs && !theirs.locked && card?.ownedId) quietly(completePostcard(id));
-      }
+    for (const v of voyages) {
+      tend(v, replies.get(v.id) ?? [], me, at, input, (m) => (m === me ? otters.mine : otters.theirs)?.traits ?? EVEN);
     }
   }, [voyages, replies, at, online, me, input, otters]);
+}
+
+function tend({ id, data }: Voyage, list: readonly ReplyView[], me: MemberId, at: number, input: ArriveInputs, traitsOf: (m: MemberId) => Traits): void {
+  const seat = data.crew[me];
+  if (!seat) return;
+  if (seat.role === 'paddling' && seat.paidAt === undefined && at - seat.joinedAt > VOYAGE.unpaidMs) quietly(finishPaying(id));
+  if (!data.story) return;
+  if (!data.lootDone && at - (data.settledAt ?? at) > VOYAGE.takeoverMs) quietly(finishLoot(id, input));
+
+  const mine = list.find((r) => r.memberId === me);
+  const other = crewIds(data).find((m) => m !== me);
+  const theirs = list.find((r) => r.memberId === other);
+  if (!data.reveal) {
+    const ready = mine && (other === undefined || (theirs ? !theirs.locked : at >= mine.createdAt + replyWindow(data)));
+    if (ready) quietly(open(id, data, traitsOf));
+    return;
+  }
+  const card = data.postcard;
+  const stuck = !card ? at - data.reveal.at > VOYAGE.takeoverMs : !card.ownedId && !card.none && at - card.at > VOYAGE.takeoverMs;
+  if (stuck) quietly(writePostcard(id));
+  if (data.reveal.standIns?.[me] && mine && theirs && !theirs.locked && card?.ownedId) quietly(completePostcard(id));
 }
 
 async function open(id: string, data: Voyage['data'], traitsOf: (m: MemberId) => Traits): Promise<void> {

@@ -2,8 +2,8 @@
 import type { ArtLayer, ArtRecipe, PaletteId, PrimitiveId } from '../types';
 
 type More = Pick<ArtLayer, 'r' | 'flip' | 'c' | 'c2' | 'pat'>;
-const l = (p: PrimitiveId, v: number, x: number, y: number, s: number, more: More = {}): ArtLayer => ({ p, v, x, y, s, ...more });
-const art = (pal: PaletteId, layers: ArtLayer[], anim?: ArtRecipe['anim']): ArtRecipe => (anim ? { pal, layers, anim } : { pal, layers });
+export const l = (p: PrimitiveId, v: number, x: number, y: number, s: number, more: More = {}): ArtLayer => ({ p, v, x, y, s, ...more });
+export const art = (pal: PaletteId, layers: ArtLayer[], anim?: ArtRecipe['anim']): ArtRecipe => (anim ? { pal, layers, anim } : { pal, layers });
 
 const DECOR_ART: Record<string, ArtRecipe> = {
   // first things
@@ -156,13 +156,6 @@ const KEEPSAKE_ART: Record<string, ArtRecipe> = {
   'keep-canopy-bead': art('moss', [l('glass', 3, 50, 50, 1.6)]),
   'keep-climbers-shell': art('sunwarm', [l('plant', 0, 32, 48, 1.05, { r: -10, c: 'b' }), l('shell', 1, 58, 52, 1.15)]),
   'keep-topmost-blade': art('lantern', [l('button', 4, 50, 46, 1.75, { c: 'e', c2: 'b' }), l('plant', 0, 50, 50, 1.4, { r: 12, c: 'a' })]),
-  // bristle flats
-  'keep-empty-urchin': art('pearl', [l('shell', 5, 50, 50, 1.55, { c: 'c', c2: 'e' })]),
-  'keep-blunt-spine': art('pearl', [l('plank', 2, 38, 52, 0.95, { r: 22, c: 'a' }), l('plank', 2, 60, 50, 1.35, { r: 34, c: 'c' })]),
-  'keep-bare-rock-chip': art('slate', [l('stone', 2, 50, 50, 1.5)]),
-  'keep-pink-crust': art('shellpink', [l('stone', 0, 50, 54, 1.5, { c: 'c' }), l('plant', 5, 46, 38, 0.85)]),
-  'keep-planters-twine': art('reed', [l('rope', 2, 50, 48, 1.4, { c: 'b', c2: 'a' }), l('plant', 4, 66, 34, 0.5, { c: 'c' })]),
-  'keep-first-green-sprig': art('moss', [l('stone', 0, 50, 76, 1.05, { c: 'e' }), l('plant', 0, 50, 42, 1.15, { c: 'b' })]),
   // slowwater slough
   'keep-eelgrass-braid': art('moss', [l('plant', 1, 50, 38, 1.1), l('rope', 3, 50, 72, 0.72, { c: 'e', c2: 'b' })]),
   'keep-mud-marble': art('driftwood', [l('button', 4, 50, 50, 1.55, { c: 'c', c2: 'a' }), l('stone', 1, 50, 60, 0.6, { c: 'a' })]),
@@ -211,7 +204,8 @@ const KEEPSAKE_ART: Record<string, ArtRecipe> = {
   'keep-driftwood-spoon': art('driftwood', [l('plank', 2, 44, 60, 1.05, { r: 38 }), l('stone', 0, 66, 30, 0.86, { r: -50 })]),
   'keep-morning-limpet': art('sunwarm', [l('shell', 2, 50, 50, 1.6)]),
   'keep-two-tone-stone': art('slate', [l('stone', 0, 50, 50, 1.55, { c: 'e' }), l('stone', 1, 50, 61, 1.05, { c: 'c' })]),
-  'keep-good-stick': art('driftwood', [l('plank', 2, 50, 52, 1.35, { r: 58 }), l('plant', 0, 66, 36, 0.62, { r: 40, c: 'b' })]),
+  'keep-tidy-kelp-knot': art('kelp', [l('plant', 0, 72, 44, 0.8, { r: 64, c: 'b' }), l('rope', 3, 46, 54, 1.35)]),
+  'keep-horizon-glass': art('foam', [l('glass', 3, 50, 50, 1.75, { c: 'e' }), l('rope', 1, 50, 56, 0.9, { c: 'c', c2: 'b' })]),
   // first things
   'keep-smooth-pebble': art('storm', [l('stone', 0, 50, 50, 1.6, { c: 'b' })]),
   'keep-cork-boat': art('sunwarm', [l('feather', 0, 54, 36, 0.95, { r: 8, c: 'e' }), l('button', 3, 50, 70, 1.35, { c: 'c' })]),

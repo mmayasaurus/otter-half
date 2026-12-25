@@ -43,11 +43,11 @@ export function Finish({ puzzle, seats, tally, elapsedMs }: { puzzle: Puzzle; se
         )}
       </div>
       <h2 className="mt-1 text-balance font-display text-2xl leading-tight" data-testid="mosaic-headline">{headlineFor(puzzle.id, both || !!gift, partner?.name)}</h2>
-      <p className="mt-1 text-ink-2 nums">
+      <p className="mt-1 text-ink-2 tabular-nums">
         {seats.me.name} {tally[seats.mySeat]}{partner && ` · ${partner.name} ${tally[seats.theirSeat]}`}
       </p>
       {elapsedMs !== undefined && (
-        <p className="mt-1 flex flex-wrap items-center justify-center gap-2 nums">
+        <p className="mt-1 flex flex-wrap items-center justify-center gap-2 tabular-nums">
           <span>{formatDuration(elapsedMs, 'clock')} on the table</span>
           {record === elapsedMs && elapsedMs > 0 && <Badge tone="shell" variant="solid">New joint record for {n} pieces</Badge>}
         </p>
@@ -62,7 +62,7 @@ export function Finish({ puzzle, seats, tally, elapsedMs }: { puzzle: Puzzle; se
           </motion.div>
           {!calm && (
             <motion.div
-              className="pointer-events-none absolute inset-0 overflow-hidden rounded-paper" aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden rounded-card" aria-hidden="true"
               initial={{ y: 0, rotate: 0, opacity: 1 }} animate={{ y: -70, rotate: -16, opacity: 0 }} transition={{ delay: 0.45, duration: 0.5, ease: 'easeIn' }}
             >
               <Parcel wrap={gift.wrap} />

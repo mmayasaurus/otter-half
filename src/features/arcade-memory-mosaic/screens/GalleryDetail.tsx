@@ -66,8 +66,8 @@ function Detail({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
       footer={<Button block size="lg" onClick={() => nav.go(`/new?again=${puzzle.id}`)}>Puzzle it again</Button>}
     >
       <div className="flex flex-col gap-5 pt-3">
-        <Card padded="sm"><Picture picture={data.source} crop={data.crop} cut={cut} alt={title} className="rounded-field" /></Card>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-bold nums" data-testid="gallery-tally">
+        <Card padded="sm"><Picture picture={data.source} crop={data.crop} cut={cut} alt={title} className="rounded-control" /></Card>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-bold tabular-nums" data-testid="gallery-tally">
           <span className="flex items-center gap-2"><Avatar member={seats.me} size={32} decorative />{seats.me.name} {tally[seats.mySeat]}</span>
           {seats.partner && <span className="flex items-center gap-2"><Avatar member={seats.partner} size={32} decorative />{seats.partner.name} {tally[seats.theirSeat]}</span>}
           {data.elapsedMs !== undefined && <span className="font-normal text-ink-2">{formatDuration(data.elapsedMs, 'clock')} on the table</span>}

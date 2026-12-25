@@ -24,7 +24,14 @@ import { useHandOrder } from './useHandOrder';
 import { useHandSelection } from './useHandSelection';
 
 const c = (text: string): CardId[] => parseCards(text);
-const START: CardStyle = { back: 'kelp-weave', fourColour: false, largeIndex: false, leftHanded: false, drag: true, speed: 1 };
+
+/** The gallery opens in the state its address asks for: ?tab=hand&cards=14&on=melds,left,large */
+const query = new URLSearchParams(location.search);
+const asked = new Set((query.get('on') ?? '').split(','));
+const START: CardStyle = {
+  back: query.get('back') ?? 'kelp-weave', fourColour: asked.has('four'), largeIndex: asked.has('large'), leftHanded: asked.has('left'),
+  drag: !asked.has('nodrag'), speed: 1,
+};
 
 function Shelf({ children, tight }: { children: ReactNode; tight?: boolean }) {
   return <div className={`flex flex-wrap items-end ${tight ? 'gap-1.5' : 'gap-3'}`}>{children}</div>;
@@ -90,10 +97,10 @@ function FlipCard() {
 }
 
 function HandLab({ drag }: { drag: boolean }) {
-  const [n, setN] = useState(10);
-  const [grouped, setGrouped] = useState(false);
-  const [multi, setMulti] = useState(false);
-  const [limited, setLimited] = useState(false);
+  const [n, setN] = useState(Number(query.get('cards') ?? 10));
+  const [grouped, setGrouped] = useState(asked.has('melds'));
+  const [multi, setMulti] = useState(asked.has('multi'));
+  const [limited, setLimited] = useState(asked.has('limited'));
   const [log, setLog] = useState('Tap a card to lift it, tap again to play it.');
   const all = useMemo(() => deal({ seed: 'gallery-hand', n: 0 }, freshDeck(), [30]).hands[0]!, []);
   const cards = useMemo(() => all.slice(0, n), [all, n]);
@@ -140,7 +147,7 @@ function Zones() {
   const [cells, setCells] = useState(() => c('?? 4H ?? ?? 4C KD'));
   const under = c('9S 2D 6H');
   const [talk, setTalk] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(asked.has('open'));
   return (
     <>
       <Section title="Piles">
@@ -247,7 +254,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]['value'];
 
 function firstTab(): Tab {
-  const wanted = new URLSearchParams(location.search).get('tab');
+  const wanted = query.get('tab');
   return TABS.find((t) => t.value === wanted)?.value ?? 'hand';
 }
 

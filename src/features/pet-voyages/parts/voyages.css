@@ -2,6 +2,12 @@
    (wood, kelp, paper) are fixed because the art brings its own light; everything else uses the theme's tokens. */
 .pvy-place svg { display: block; width: 100%; height: 100%; }
 
+/* The banners drift a little against the page while it scrolls. */
+@supports (animation-timeline: view()) {
+  .pvy-drift svg { animation: pvy-drift linear both; animation-timeline: view(); scale: 1.05; }
+}
+@keyframes pvy-drift { from { translate: 0 -2px; } to { translate: 0 2px; } }
+
 .pvy-bob { animation: pvy-bob 3.4s ease-in-out infinite; transform-origin: 50% 90%; }
 .pvy-flag { animation: pvy-flag 2.6s ease-in-out infinite; transform-origin: left center; transform-box: fill-box; }
 .pvy-zz { animation: pvy-zz 3.2s ease-in-out infinite; }
@@ -36,7 +42,7 @@
 @keyframes pvy-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes pvy-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
 @keyframes pvy-tumble { from { opacity: 0; transform: translate(-28px, -34px) rotate(-70deg); } to { opacity: 1; transform: none; } }
-@keyframes pvy-stamp { from { opacity: 0; transform: scale(2.1) rotate(-16deg); } to { opacity: 1; transform: rotate(-8deg); } }
+@keyframes pvy-stamp { from { opacity: 0; transform: scale(2.1) rotate(-16deg); } to { opacity: 1; transform: none; } }
 @keyframes pvy-pulse { 0%, 100% { transform: none; } 45% { transform: scale(1.12); } }
 @keyframes pvy-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pvy-ripple { from { opacity: 0.55; transform: scale(0.75); } to { opacity: 0; transform: scale(1.25); } }
@@ -44,7 +50,7 @@
 
 /* The device setting; the app's own switch adds data-still to the screen. */
 @media (prefers-reduced-motion: reduce) {
-  [class*='pvy-'] { animation: none !important; transition: none !important; }
+  [class*='pvy-'], .pvy-drift svg { animation: none !important; transition: none !important; }
 }
 .pvy-still [class*='pvy-'], .pvy-still[class*='pvy-'] { animation: none !important; transition: none !important; }
 .pvy-still .pvy-cross { animation: pvy-fade 0.4s ease both !important; }

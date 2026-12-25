@@ -110,7 +110,7 @@ export function Aboard(): ReactElement {
       <Beat id={at}>
         <div className="mx-auto w-full max-w-[26rem] pb-6 pt-6" data-beat={at}>
           {at === 'knot' && (
-            <div className="-mx-4 mb-8 bg-primary-soft pt-10">
+            <div className="-mx-4 -mt-10 mb-8 bg-primary-soft pt-20">
               <RaftScene otters={[partner && { look: partner.otter, color: partner.color, memberId: partner.id, mood: 'excited' as const }, { look: me.otter, color: me.color, memberId: me.id, mood: 'excited' as const }].map((o) => o ?? null)} together lit height={250} />
             </div>
           )}

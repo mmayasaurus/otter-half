@@ -67,6 +67,7 @@ export const LANTERN_COPY = {
   wrapped: 'Already wrapped in kelp.',
   back: 'Back to the lantern',
   again: 'Once more',
+  done: 'Done',
   lit: 'Lit',
   notLit: 'Not lit',
   // the line for tomorrow

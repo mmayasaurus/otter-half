@@ -24,7 +24,10 @@ export function Composer({ id, us }: { id: string; us: Us }): ReactElement {
   const nav = useNav();
   const still = useReducedMotion();
   const keyboard = useKeyboardInset();
-  const { draft, loading, save, flush } = useDraft(id);
+  const { draft: live, loading, save, flush } = useDraft(id);
+  // Corking deletes the draft a moment before the scene starts: keep showing what is being corked.
+  const [held, setHeld] = useState<BottleDraft | null>(null);
+  const draft = live ?? held ?? undefined;
   const { capsule } = useCapsule(draft?.cap ?? '');
   const sent = useSent();
   const sealCtx = useSealCtx(us);
@@ -75,6 +78,7 @@ export function Composer({ id, us }: { id: string; us: Us }): ReactElement {
   const seal = async (rule: DraftRule): Promise<void> => {
     if (busy) return;
     setBusy(true);
+    setHeld(draft);
     try {
       await flush();
       const final: BottleDraft = { ...draft, rule };
@@ -100,6 +104,7 @@ export function Composer({ id, us }: { id: string; us: Us }): ReactElement {
       return;
     }
     setBusy(true);
+    setHeld(draft);
     try {
       await flush();
       await dropIn(capsule, { text: draft.text, photo: draft.photo });

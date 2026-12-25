@@ -141,7 +141,6 @@ expect(r.wins[0]).toBeGreaterThanOrEqual(28);                // wins[0] belongs 
 - Do take all randomness in a policy from `rng`. Never `Math.random` or the clock.
 - Don't use `alphaBeta` where `apply` rolls or draws.
 - Don't keep a match seed anywhere in the state except in a `{ seed, n }` cursor, or supply `reseed`.
-- Don't use dynamic `import()` in code the worker loads: Vite builds workers as one self-contained bundle by default.
 - Don't show `blundered`, and offer hints in solo practice only.
 
 ## Deviations from the spec, and small print
@@ -166,3 +165,8 @@ Later, not exported: `expectimax`, `monteCarlo`, a transposition table, richer h
 
 `node scripts/check.mjs table-bot-kit` runs the unit tests. `node scripts/play.mjs table-bot-kit` opens
 `dev/worker-check.html` on two pages and proves the protocol against a real Web Worker.
+
+In a build, a small game's worker is about 12 KB: `vite.config.ts` drops what the kits' index files re-export but a bot
+never calls (React, the SDK). The dev server does not do that. It loads every one of those files separately, so on a busy
+machine a worker may miss the 2 s limit there and the Tide searches on the page instead. The game still plays; do not
+make a scenario fail on `status.where` without retrying, as `dev/worker-check.ts` does.

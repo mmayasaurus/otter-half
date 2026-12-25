@@ -89,7 +89,8 @@ export function useNowUntil(at: number | null): number {
   const [time, setTime] = useState(now);
   useEffect(() => {
     const tick = (): void => setTime(now());
-    const timer = at === null ? undefined : setTimeout(tick, Math.min(Math.max(0, at - now()) + 30, 2_000_000_000));
+    const wait = at === null ? 0 : at - now();
+    const timer = wait > 0 ? setTimeout(tick, Math.min(wait + 30, 2_000_000_000)) : undefined;
     const seen = (): void => { if (document.visibilityState === 'visible') tick(); };
     document.addEventListener('visibilitychange', seen);
     return () => {

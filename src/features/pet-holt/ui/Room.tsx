@@ -86,7 +86,7 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
     const sounding = piece.def.sound !== undefined;
     if (mode === 'close' && piece.spot.slot && onSlotPiece) { onSlotPiece(piece.spot.slot); return; }
     if (mode === 'den' && !sounding && !piece.def.animated && !flagged.has(id)) { onOpen?.({ x: box.x, y: box.y }); return; }
-    if (sounding && den.sound !== 'off') ring(id, piece.def.sound!, now());
+    if (sounding && den.sound !== 'off') ring(id, piece.def.itemId, now());
     setTaps((t) => ({ ...t, [id]: (t[id] ?? 0) + 1 }));
   };
 
@@ -98,8 +98,7 @@ export function Room({ room, cell, scene, mode, onOpen, onSlotPiece, selected, d
       onClick={(event) => {
         const at = cellsAt(event.clientX, event.clientY);
         const near = nearestBox(pieces.map((p) => ({ id: p.piece.id, box: p.box })), at, TOUCH_REACH / cell);
-        if (near && mode !== 'edit') tapPiece(near.id, at);
-        else if (near && !onOpen) tapPiece(near.id, at);
+        if (near) tapPiece(near.id, at);
         else onOpen?.(at);
       }}
     >

@@ -115,7 +115,7 @@ export const GEAR: GearTuning;             // section 4.18; the default when a c
 export const XP_REWARD: { untangle: 10; knotty: 20; scene: 8; camp: 5; snarl: 60; tieup: 8; trader: 0; cache: 0;
   firstSplice: 5; oddJob: 5; togetherPct: 125; offPathAfter: 6; offPathPct: 50 };
 export const UNLOCKS: readonly Unlock[];   // the whole schedule, levels 1..30
-export const POWER_BUDGET: Record<0 | 1 | 2 | 3, { single: number; all: number; cashSingle: number; cashAll: number;
+export const POWER_BUDGET: Record<0 | 1 | 2 | 3, { single: number; marked: number; cash: number; all: number;
   steadyOne: number; steadyBoth: number; coverOne: number; coverBoth: number }>;   // content guidance, section 6.2
 export const BUILTIN_STATUSES: readonly StatusDef[];      // guarded, covering, decoy, staggered (section 4.12)
 export const SIGNATURE_MOVES: Record<Behavior, readonly Id[]>;    // section 4.13
@@ -176,14 +176,14 @@ export type Mod =
   | { k: 'statPct'; stat: StatId; pct: number }
   | { k: 'markTurns'; mark: MarkId | 'any'; plus: number }
   | { k: 'cashBonusPct'; mark: MarkId | 'any'; pct: number }
-  | { k: 'onCash'; mark: MarkId | 'any'; effects: Effect[]; perRound?: 1 }
+  | { k: 'onCash'; mark: MarkId | 'any'; effects: Effect[]; perRound?: 1; perUntangling?: 1; partnerMark?: true /* only a mark my partner left */ }
   | { k: 'startFocus'; n: number } | { k: 'startTether'; n: number }
   | { k: 'startCover'; power: number } | { k: 'startStatus'; id: Id; turns: number }
   | { k: 'onGuard'; effects: Effect[]; to: 'self' | 'partner' }
   | { k: 'afterGuardHitPct'; pct: number }
   | { k: 'rallyPct'; pct: number } | { k: 'lastStand' }
   | { k: 'speedUp'; from: 'slow'; to: 'steady' | 'swift'; uses: number }
-  | { k: 'untiePlus'; n: number } | { k: 'checkPlus'; trait: TraitId | 'any'; n: number }
+  | { k: 'untiePlus'; n: number } | { k: 'checkPlus'; trait: TraitId | 'any'; n: number; withPaw?: true /* only when a Paw is lent */ }
   | { k: 'paws'; plus: number } | { k: 'spliceCost'; minus: number; uses: number } | { k: 'noWeather' }
   // the 17 above are rpg-content's list; three more serve meals and Far Lines:
   | { k: 'steadyPct'; pct: number } | { k: 'firstHitPct'; pct: number } | { k: 'startCoverPct'; pct: number };
@@ -210,7 +210,8 @@ export function rollCheck(i: { seed: string; key: string; trait: number; difficu
   band: CheckBand; modifier: number; gritGain: 0 | 1 };
 export function checkOdds(modifier: number, pawLent: boolean): Record<CheckBand, number>;   // integer percent, sums to 100
 export function bandOf(total: number): CheckBand;
-export function checkBonus(stats: HeroStats, trait: TraitId): number;    // sum of matching checkPlus mods, 0..2
+export function checkBonus(stats: HeroStats, trait: TraitId, pawLent?: boolean): number;   // sum of matching checkPlus mods, 0..2;
+                                                                         // a `withPaw` mod counts only when pawLent is true
 export function pawsFor(party: readonly HeroStats[]): number;            // 3, or 4 with a `paws` mod on either hero
 ```
 
@@ -368,7 +369,7 @@ export interface GearTuning { rarityBase: [number, number, number, number]; ilvl
 export interface MapNode { id: string; row: number; lane: 0 | 1 | 2; kind: NodeKind; defId?: Id; next: string[]; tags?: string[] }
 export interface ExpeditionMap { genV: number; nodes: MapNode[]; start: string[]; finale: string; fallback?: true }
 export type FreeKind = 'untangle' | 'knotty' | 'scene' | 'cache' | 'trader';
-export type Pools = Partial<Record<FreeKind, Id[]>>;       // encounter, scene, loot-table and trader ids
+export type Pools = Partial<Record<FreeKind, Id[]>>;       // encounter, scene, cache (or loot-table) and trader ids
 export interface RegionRules {
   weights: Partial<Record<FreeKind, number>>;               // free rows only
   nodesPerRow?: [min: 2 | 3, max: 2 | 3] | { early: [2 | 3, 2 | 3]; late: [2 | 3, 2 | 3] };   // default [2, 3]
@@ -543,7 +544,7 @@ export interface KettlePromptDef { id: Id; depth: 'sparks' | 'embers' | 'deep-co
 export interface OddJobDef { id: Id; title: string; text: string; pair: boolean; weight: number; minChapter: number; n: number;
   goal: { k: 'settle'; family?: Id } | { k: 'cash'; partners?: true } | { k: 'untie' } | { k: 'splice' }
       | { k: 'node'; kind: NodeKind } | { k: 'check'; band?: CheckBand } | { k: 'kettle' } | { k: 'gift' }
-      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } }
+      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } | { k: 'fish' } }
 export interface QuestDef { id: Id; chapterId: Id; title: string; giver?: Id; blurb?: string; requires: FlagCond[]; give: Bundle;
   steps: { id: Id; text: string; onDone?: Bundle; by?: 'either' | 'each' | 'a' | 'b';
     goal: { k: 'run'; kind: NodeKind; defId: Id } | { k: 'flag'; cond: FlagCond } | { k: 'settle'; looseEndId: Id; n: number }
@@ -551,6 +552,7 @@ export interface QuestDef { id: Id; chapterId: Id; title: string; giver?: Id; bl
 export interface TendingDef { id: Id; chapterId: Id; sceneId: Id; weight: number; once?: boolean; requires?: FlagCond[] }
 export interface TraderDef { id: Id; npcId: Id; shell: string; greetings: string[];
   stock: { baseId?: Id; materialId?: Id; n?: number; price: 'small' | 'medium' | 'large'; limit: number }[] }
+export interface CacheDef { id: Id; lootTableId: Id; finds: string[] }     // a named cache; a pool may also name a loot table directly
 export interface PickListDef { id: Id; title: string; options: { id: Id; label: string; blurb: string }[] }
 export interface LessonDef { id: Id; title: string; body: string; by: Id; trigger: string }
 export interface NpcDef { id: Id; name: string; species?: string; role: string; regionId?: Id; art: Id }
@@ -574,13 +576,13 @@ export interface ChapterPack { id: Id; contentV: number; chapter: ChapterDef; re
   looseEnds?: LooseEndDef[]; moves?: MoveDef[]; snarls?: SnarlDef[]; pulls?: PullDef[]; scenes?: SceneDef[]; camps?: CampDef[];
   prompts?: KettlePromptDef[]; oddJobs?: OddJobDef[]; quests?: QuestDef[]; errands?: ErrandDef[]; lootTables?: LootTableDef[];
   items?: ItemBaseDef[]; twins?: TwinDef[]; recipes?: RecipeDef[]; npcs?: NpcDef[]; banter?: BanterSetDef[];
-  conditions?: ConditionDef[]; tending?: TendingDef[]; traders?: TraderDef[]; pickLists?: PickListDef[]; lessons?: LessonDef[];
+  conditions?: ConditionDef[]; tending?: TendingDef[]; traders?: TraderDef[]; caches?: CacheDef[]; pickLists?: PickListDef[]; lessons?: LessonDef[];
   lines?: Record<Id, string>; fallbackMaps?: (ExpeditionMap & { id: Id })[]; [more: string]: unknown }
 
 export type ContentKind = 'calling' | 'skill' | 'move' | 'status' | 'weather' | 'mark' | 'spliceHalf' | 'family' | 'looseEnd'
   | 'keep' | 'snarl' | 'pull' | 'encounter' | 'item' | 'trait' | 'twin' | 'material' | 'recipe' | 'lootTable' | 'knack'
   | 'condition' | 'origin' | 'temperament' | 'npc' | 'errand' | 'station' | 'campAction' | 'banter' | 'scene' | 'camp'
-  | 'prompt' | 'oddJob' | 'quest' | 'tending' | 'trader' | 'pickList' | 'lesson' | 'map' | 'region' | 'chapter';
+  | 'prompt' | 'oddJob' | 'quest' | 'tending' | 'trader' | 'cache' | 'pickList' | 'lesson' | 'map' | 'region' | 'chapter';
 export interface ContentIndex {
   contentV: number; tuning: GearTuning;
   calling(id: CallingId): CallingDef; skill(id: Id): SkillDef; looseEnd(id: Id): LooseEndDef; snarl(id: Id): SnarlDef;
@@ -669,6 +671,9 @@ Nothing in the sketch is renamed or removed. Additions, so that sibling specs ca
 | Asked by | Request | Answer |
 |---|---|---|
 | `rpg-content` 4.15 | execute all 17 `Mod` kinds, status `special`s, weather rules, one cash per action | Yes: 4.3, 4.9, 4.12. Its data shapes are adopted in 3.12. Off Balance uses `speedShift: 2` |
+| `rpg-content` 4.8, 6 | "first cash-in each untangling", "of the partner's mark", "a lent Paw adds +1" | `onCash.perUntangling` and `onCash.partnerMark`; `checkPlus.withPaw` (3.4). Uses are counted in `mem.spent`, keyed by the mod's index |
+| `rpg-fishing` row 4, `rpg-quests` C3 | an Odd Job goal for a landed fish | `{ k: 'fish' }` in `OddJobDef.goal` (3.12) |
+| `rpg-quests` S3, `rpg-fishing`, `rpg-galley` | Yarn kinds of their own | `errand`, `fish.first`, `galley.page`, `path.taken`, `knack.picked` (6.3) |
 | `rpg-save` 4.15 | `Bundle.loot` and `items`, `ItemSeed`, `breakdownYield`, `upgradeCost`, stations, Guard always legal | Yes: 3.8, 4.8, 4.18. `Bundle.drops` from the earlier draft is gone |
 | `rpg-battle` S2, E1, E2, E3, S5 | `ctx` for `echoAction`; round marker; `away`; the rule sections; loot by reference | Yes: `round`, `away`, all of section 4, and `battleLoot` instead of `battleRewards` |
 | `rpg-expedition`, `rpg-gear` | roll one named item | `rollItem` |
@@ -685,7 +690,7 @@ Nothing in the sketch is renamed or removed. Additions, so that sibling specs ca
   `conditionIds: [region.conditionId]` to `startBattle`, and `ctx` to `echoAction`.
 - `rpg-battle`: the warning `looped-extra` now means "this target is about to tie you in a loop, so you will be
   repeating this move"; its line should say so ("About to tie you in a loop. Pick something worth doing twice.").
-- `rpg-content`: the gate policy needs the two corrections in 11.5, risk 1.
+- `rpg-content`: the gate policy needs the two corrections in 11.5, risk 1 (now in its 4.12).
 
 ---
 
@@ -739,7 +744,7 @@ anybody else made: adding a new effect to one skill cannot shift another unit's 
 | 10 | `path` n 1: choose a Path and learn its first skill |
 | 20 | `path` n 2: the Path's second skill |
 
-`capstone` is a reserved kind and never appears in v1. `unlocksBetween(9, 11)` returns trait 10, path 10, skill 11:
+`capstone` is a reserved kind and never appears in v1. `unlocksBetween(9, 11)` returns path 10, trait 10, skill 11:
 within a level the order is skill, path, trait, knack.
 
 `validateBuild` codes: `bad-calling`, `bad-trait` (under 0, over 4 or not an integer), `trait-total` (sum is not 3 plus
@@ -1009,7 +1014,8 @@ Tether). On a Snarl with a wind-up it moves the landing one round later, once pe
 - **One cash per target per action.** The first `cash` op, in effect order, whose mark is on the target removes the mark and
   gives that action's hits on that target `bonusPct`. Later `cash` ops skip that target. `then` runs once per action, at the
   first cash. Tether +1 once per action, if at least one cashed mark was left by the partner. `onCash` mods run once per
-  cashed mark.
+  cashed mark; one with `partnerMark` only for a mark the partner left, one with `perRound` or `perUntangling` at most once a
+  round or once a fight (`mem.spent`).
 - **Mirror pairs** (two heroes of one Calling). Neither can normally cash what the pair leaves, so: if no `cash` op
   matched, the action may cash one mark the **partner** left, the first in `MARKS` order, at half the bonus (25 instead of
   50). Everything else is as usual, Tether included.
@@ -1139,9 +1145,10 @@ A condition's text must say exactly what its data does. The content suite checks
   at a hero who has since sat down goes to the other hero.
 - **Regroup** is not a loss state for the engine: `outcome: 'regroup'`, full stop. XP kept, loot kept, route kept are
   `rpg-save`'s and `rpg-expedition`'s rules.
-- **Long fights lean your way.** From round `softCap + 1`, at each round end every Loose End loses 10 percent of its `maxHp`
-  (at least 1), ignoring cover, and nothing restores Tangle. No battle can therefore last longer than `softCap + 10`
-  rounds, whatever the plans are. `say` with line id `fray-long-one` marks the first such round.
+- **Long fights lean your way.** From round `softCap + 1`, at each round end every Loose End loses a tenth of its `maxHp`
+  **rounded up**, `floor((maxHp + 9) / 10)`, ignoring cover; from that round on `steady` does nothing for Loose Ends. This is
+  the one place that rounds up: rounded down, small ones could last up to nine rounds longer. No battle can therefore last
+  longer than `softCap + 10` rounds, whatever the plans are. `say` with line id `fray-long-one` marks the first such round.
 - `withdraw` sets `outcome: 'withdrew'` and emits `end`. Nothing else changes.
 
 ### 4.16 The rule evaluator, stances and Fray
@@ -1256,7 +1263,8 @@ other pinned row, unless its pins name `lanes`. Every other row is free. Ids are
    take all lanes; two take `[0,1]`, `[1,2]` or `[0,2]` evenly.
 2. **Links** to the next row. A row with one node links to everything. Otherwise: same lane to same lane; then every node
    without a way on links to the nearest lane; then every node without a way in, the same; then each remaining neighbor
-   pair is linked with a 40 percent chance if it crosses no existing link. Nearest ties go to the lower lane.
+   pair (lanes one apart, by lower row lane, then upper) draws `streamInt(next, 100)` and is linked under 40 if it crosses no
+   existing link. The draw is made even when the link would cross. Nearest ties go to the lower lane.
 3. **Kinds**, by row then lane. For each node keep the smallest and largest number of fights on any route to it (`lo`, `hi`).
    A kind is allowed if it has weight; it is not knotty before row 3; it is not in `noRepeat` while a linked node has it;
    its `max` is not reached; a fight keeps `hi + 1` within the limit; and a quiet stop leaves enough free rows to reach the
@@ -1375,29 +1383,31 @@ from production bundles when unused (no top-level side effects; `/*#__PURE__*/` 
 | Items, traits, Twins, Knacks, tables, recipes | 8, 6, 1, 3, 4 and 5 |
 | Region, chapter, maps | one nine-row and one five-row plan, two fallback layouts |
 
-`fixtures.party` is a level 1 Breakwater and Whipcord, uids `a` and `b`, member ids `m-a` and `m-b`, and `fixtures.battle` is
+`fixtures.party` is a level 1 Breakwater and Whipcord, uids `a` and `b`, member ids `m-a` and `m-b`, no gear, with Traits
+Brawn 2 and Heart 1, and Finesse 2 and Brawn 1; that is what the worked round in 4.6 uses. `fixtures.battle` is
 `fx-two-threads` at round 1.
 
 ### 6.2 Power budget (`POWER_BUDGET`, for authors)
 
-| Cost | Hit one | Hit all | Cashing hit, one | Cashing hit, all | Steady one / both | Cover one / both |
+| Cost | Hit one, plain (`single`) | Hit one with a mark or rider (`marked`) | Cashing hit, before the +50 (`cash`) | Hit all (`all`) | Steady one / both | Cover one / both |
 |---|---|---|---|---|---|---|
-| 0 | 100 | 50 | not used | not used | not used | not used |
+| 0 | 100 | 0 | 0 | 0 | 0 / 0 | 0 / 0 |
 | 1 | 130 | 90 | 120 | 70 | 150 / 80 | 100 / 60 |
 | 2 | 190 | 150 | 170 | 110 | 220 / 130 | 170 / 110 |
 | 3 | 270 | 220 | 230 | 160 | 320 / 200 | 260 / 200 |
 
-Swift costs 30 points of single-target power (20 for all); Slow adds 20. A mark, an untie or 1 Tether is worth about 40 points.
+A 0 means that nothing of that kind is authored at that cost. Swift costs 30 points of single-target power (20 for all); Slow adds 20. A mark, an untie or 1 Tether is worth about 40 points.
 Loose End moves: 100 is an ordinary single hit, 150 a saved-up one; both heroes 60 to 80; a wind-up 150 to 200.
 
 ### 6.3 Yarn templates
 
 `YARN_KINDS` matches `rpg-save` 6.2: `hero.sworn`, `expedition.set-out`, `run.untangle`, `run.knotty`, `run.snarl`, `run.scene`,
 `run.camp`, `run.tieup`, `run.regroup`, `line.tied`, `star.named`, `gift.given`, `twokey.made`, `level.up`, `fray.held`,
-`splice.first`, `kettle.answered`, `waymark.left`, `station.built`, `errand.back`. Each has 2 or 3 `one` lines, the last without
-any data key, and `many` lines where a crowd makes sense: about 60 lines in all, at most 120 characters. Weights: line tied
+`splice.first`, `kettle.answered`, `waymark.left`, `station.built`, `errand.back`, and five more that features write: `errand` (a
+side errand from the Slate), `fish.first`, `galley.page`, `path.taken`, `knack.picked`. Each has 2 or 3 `one` lines, the last without
+any data key, and `many` lines where a crowd makes sense: about 75 lines in all, at most 120 characters. Weights: line tied
 100, Snarl 90, star 85, first Splice 80, gift 70, two-key 65, Kettle 60, level 55, regroup 50, knotty 45, scene 40, waymark 35,
-station 30, tie-up and sworn 30, untangle 20, camp 15, errand 10, set-out 5, Fray 25.
+station 30, tie-up and sworn 30, Path and Knack 50, first fish 25, a side errand 20, a galley page 15, untangle 20, camp 15, errand 10, set-out 5, Fray 25.
 
 Voice: Dabble, the apprentice who spins the Yarn slightly wrong. Warm, precise about the wrong detail, never about who did more.
 
@@ -1410,6 +1420,9 @@ Voice: Dabble, the apprentice who spins the Yarn slightly wrong. Warm, precise a
 7. `fray.held` one: "Fray held the other end and would like the word 'heroically' put somewhere in this sentence."
 8. `line.tied` one: "An island is tied on again. It looks exactly the same, only less likely to leave."
 9. `errand.back` one: "The errand came home damp and pleased, with its pockets full."
+10. `fish.first` one: "{by} landed a {fish}. It was asked to sign the book, and did."
+11. `galley.page` one: "{by} wrote a new page for the galley. There is flour on this one too."
+12. `knack.picked` one: "The two of them have a new habit in common. I am told it is a good one."
 
 ### 6.4 Log lines (`logLine`)
 
@@ -1585,15 +1598,18 @@ A throwaway prototype, not the kit, was used to compute the numbers printed here
 worked round, the pity shares and the map algorithm.
 
 - **Maps.** The algorithm in 4.19, steps 1 to 4, ran 5,000 seeds for seven rule sets drawn from the three packs, with and without
-  a pinned row 1: no fallback in 70,000 maps, 8 attempts at most, about three quarters right on the first. The three rule sets for
+  a pinned row 1: no fallback in 70,000 maps, 7 attempts at most, and 70 to 93 percent right on the first, depending on the rules. (The
+  prototype named its streams more simply, so its maps are not golden values.) The three rule sets for
   the acceptance test: `untangle 56, scene 20, cache 16, trader 8` with at least 2 caches; `50, 28, 10, 12` with exactly 2
   nodes a row and at least 3 scenes; `54, 20, 10, 16` with 3 nodes on early rows, 1 to 2 traders; all three with
   `noRepeat: ['scene', 'cache', 'trader']`. Step 5 was not simulated.
-- **Pacing.** A simplified fight (real hit formula, Focus, marks, mirror rule, Tether, Splices, Knots and Rally; no statuses,
-  behaviors or cover) with two sensible players landed on these median rounds at standard tuning, levels 4 to 30: two plain 3, bruiser
-  and slippery 3 to 4, three plain 5, one knotty and one plain 5, one knotty with a bruiser and a slippery 6 to 8, a Snarl alone 10 to
-  13, a Snarl with a helper 12 to 15. The tuning levels moved these by one to three rounds. These are indications, not proof: the
-  real evidence is `rpg-content`'s balance gate on the finished engine.
+- **Pacing.** A simplified fight: the hit formula, Focus, marks, mirror rule, Tether, Splices, Knots and Rally as here, but
+  stand-in skills and gear, a Snarl rhythm of its own, and no statuses, behaviors, redirects or cover. All 21 pairs, 630 fights per
+  cell, played by the corrected policy of risk 1. Median rounds at standard tuning, levels 4 to 30: two plain 3; bruiser and slippery 3
+  to 4; three plain 5; knotty and plain 5; knotty, bruiser and slippery 6 to 8; a Snarl alone 10 to 13; a Snarl with a helper 12 to 15.
+  Every one of those fights settled. Tuning hardly moves small fights and moves Snarls by up to five rounds either way.
+  These are indications, not proof: the real evidence is `rpg-content`'s balance gate on the finished engine. Solo play with
+  Fray, the behaviors and conditions were not simulated, so the 80 percent in checklist 13 is a target.
 
 ### 11.4 v1 and later
 
@@ -1610,18 +1626,34 @@ worked round, the pity shares and the map algorithm.
 
 ### 11.5 Risks
 
-1. **The gate policy can fail good content.** In the pacing prototype, a player who follows `rpg-content` 4.12 to the letter often lost to
-   three plain Loose Ends: setting up on the *most* tangled target spreads the work, and guarding on every round under 35 percent
-   Poise turns into guarding until the end. Aiming set-ups at the *least* tangled one and never protecting two rounds running took
-   the same fights to 99 percent or better. The stances in 4.16 already do both. The policy in `rpg-content` needs the same two
-   changes before anybody tunes numbers against it.
-2. **Marks may matter too little.** The same prototype got only zero to two rounds out of the mark game, while content's `curveGate`
-   asks for at least one in the knotty mix. If the real gate agrees, raise the power of cashing skills in content first; `cashPct` is
-   shared vocabulary ("half as much again") and is the last thing to move.
-3. **Snarls with a helper run long** (medians up to 15 at mid levels, and 18 at level 1, against a band of 9 to 12). Levers, in order:
-   the helper's archetype, `scale.tanglePct`, wind-up power. Not the shared formulas.
+1. **The gate policy can fail good content.** In the pacing prototype, a pair that sets up on the *most* tangled target and
+   Guards on every round under 35 percent Poise, as `rpg-content` 4.12 first said, settled only 64 to 81 percent of fights against
+   three plain Loose Ends at levels 1 to 16, and 3 to 24 percent against a Snarl with a helper. Aiming set-ups at the *least*
+   tangled one took three plain to 99 percent or better by itself. Snarls also needed the second change: never protecting two
+   rounds running, and from level 3 using a small steady instead of Guard. The stances in 4.16 do all of this. The policy in
+   `rpg-content` 4.12 now says the same; tune no numbers against an older reading of it.
+2. **Marks may matter too little.** With marks switched off, the same prototype's medians moved by two rounds at most, often not at
+   all, and now and then the other way. Content's `curveGate` asks for at least one round in the knotty mix, which the prototype
+   met at some levels only. If the real gate agrees, raise the power of cashing skills in content first; `cashPct` is shared
+   vocabulary ("half as much again") and is the last thing to move.
+3. **Snarls with a helper run long and can be harsh early.** Medians reach 15 at level 4 and 18 at level 1, against a band of 9
+   to 12, and at level 1 only 91 percent settled. On knottier tuning they settled 8 percent at level 1, 70 at level 4 and 87 at
+   level 8, and a lone Snarl 53 percent at level 1. Levers, in order: no helper before level 8, the helper's archetype,
+   `scale.tanglePct`, wind-up power. Not the shared formulas.
 4. **Type drift.** Six specs were written before this one was complete. Section 3.16 is the reconciliation; `types.ts` is
    authoritative from the moment it lands, and siblings adapt in the one file each has set aside for it.
 5. **Scope creep in `effects.ts`.** New ideas become data (a status, a condition, a move) or wait. A 17th op is a version bump.
 6. **Accidental nondeterminism:** object key order, `sort` without a full tie-break, a `Set` iterated in rules code. The twin run
    catches the first two; review catches the third.
+
+### 11.6 Changes
+
+Made after this file was first readable. All are additions except the first.
+
+1. `POWER_BUDGET` fields are `single`, `marked`, `cash`, `all` (they were `single`, `all`, `cashSingle`, `cashAll`, whose names did not
+   match the numbers; the numbers are the same and are `rpg-content` 4.3's columns). The cost-0 row has only `single: 100`.
+2. `Mod`: `onCash` gains `perUntangling?` and `partnerMark?`; `checkPlus` gains `withPaw?`; `checkBonus` gains an optional third
+   argument `pawLent`.
+3. `OddJobDef.goal` gains `{ k: 'fish' }`.
+4. `CacheDef`, `ChapterPack.caches` and the content kind `cache` (the Shallows pack's shape).
+5. `YARN_KINDS` gains `errand`, `fish.first`, `galley.page`, `path.taken`, `knack.picked`.

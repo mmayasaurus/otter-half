@@ -1,11 +1,11 @@
 // The sheets over a play screen: the words so far, Soundings, how to play, settings.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { useMySetting } from '@/core/services';
 import { Button, SegmentedControl, Sheet, Skeleton, Switch, TabPanel, Tabs } from '@/core/ui';
 import { useLexicon } from '@/kits/word-kit';
-import { FoundWordList, HowToSheet } from '@/kits/word-play-kit';
+import { FoundWordList, HowToSheet, OwnerBadge } from '@/kits/word-play-kit';
 import { MODULE } from '../config';
 import { copy } from '../data/copy';
 import type { People } from '../hooks/usePeople';
@@ -15,7 +15,6 @@ import { LENGTHS, soundings } from '../logic/soundings';
 import type { FoundDoc } from '../types';
 import { MiniRing } from './AnemoneRing';
 import { BloomMark, DeepShelf, FinderColumns, WordChip } from './Lists';
-import { OwnerBadge } from '@/kits/word-play-kit';
 
 export interface WordsSheetProps {
   open: boolean;
@@ -97,7 +96,7 @@ export function SoundingsSheet({ open, onClose, letters, solved, finds, onTaken 
   return (
     <Sheet open={open} onClose={onClose} title={copy.soundingsTitle}>
       {ok ? (
-        <SoundingsBody letters={letters} solved={solved} finds={finds} />
+        <SoundingsBody letters={letters} solved={solved} finds={finds} onTaken={onTaken} />
       ) : (
         <div className="flex flex-col items-center gap-4 pb-2 text-center">
           <PlumbMark size={64} />
@@ -105,7 +104,7 @@ export function SoundingsSheet({ open, onClose, letters, solved, finds, onTaken 
           <p className="text-ink-2">{copy.soundingsRule}</p>
           <div className="flex w-full gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{copy.notNow}</Button>
-            <Button className="flex-1" onClick={() => { void setOk(true); onTaken(); }}>{copy.takeSoundings}</Button>
+            <Button className="flex-1" onClick={() => void setOk(true)}>{copy.takeSoundings}</Button>
           </div>
         </div>
       )}
@@ -113,8 +112,12 @@ export function SoundingsSheet({ open, onClose, letters, solved, finds, onTaken 
   );
 }
 
-function SoundingsBody({ letters, solved, finds }: { letters: string; solved: Solved | null; finds: readonly FoundDoc[] }) {
+function SoundingsBody({ letters, solved, finds, onTaken }: Pick<SoundingsSheetProps, 'letters' | 'solved' | 'finds' | 'onTaken'>) {
   const [tab, setTab] = useState<'grid' | 'starts'>('grid');
+  const shown = solved !== null;
+  useEffect(() => {
+    if (shown) onTaken();
+  }, [shown, onTaken]);
   if (!solved) return <Skeleton variant="card" height={280} />;
   const s = soundings(solved.required, new Set(finds.map((f) => f.w)), letters);
   return (

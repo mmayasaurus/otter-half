@@ -112,3 +112,7 @@
 
 /* The calm kit's pacer keeps its swell 20rem tall; around it on a small phone there is less room than that. */
 .rt-fit .pck-scene { min-height: clamp(11rem, 34vh, 20rem); }
+.rt-place { position: absolute; transition: transform 0.9s ease-in-out; }
+.rt-place--drift { animation: rt-place 0.9s cubic-bezier(0.3, 0.1, 0.3, 1) both; }
+.rt-lean { position: absolute; inset: 0; transition: transform 0.9s ease-in-out; }
+@keyframes rt-place { from { transform: translateX(var(--rt-from)); } to { transform: translateX(0); } }

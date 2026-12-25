@@ -114,7 +114,7 @@ export function CorkSheet({ open, onClose, draftId, draft, us, sent, busy, onCha
                 {chips.map((i) => <Chip key={i.id} size="sm" selected={cleanCondition(rule.cond) === i.text} onClick={() => choose({ rk: 'when', cond: i.text })}>…{i.text}</Chip>)}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button variant="ghost" size="sm" icon={Shuffle} onClick={() => { setShuffles((n) => n + 1); sfx.play('shuffle', { volume: 0.5 }); }}>Shuffle</Button>
+                <Button variant="ghost" size="sm" icon={Shuffle} onClick={() => { setShuffles((n) => n + 1); sfx.play('slide', { volume: 0.5 }); }}>Shuffle</Button>
                 <Button variant="ghost" size="sm" onClick={onBrowse}>Browse all ideas</Button>
               </div>
             </div>

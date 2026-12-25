@@ -83,8 +83,8 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open })
     await shot('curtain');
     for (const page of [a, b]) {
       await expect(button(page, 'Rematch')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText('BEACH', { exact: true })).toBeVisible();
-      await expect(page.getByText('CORAL', { exact: true })).toBeVisible();
+      await expect(page.getByText('BEACH', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('CORAL', { exact: true }).first()).toBeVisible();
       await expect(page.getByText(/one guess/).first()).toBeVisible();
     }
     await a.waitForTimeout(1500);

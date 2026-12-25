@@ -125,6 +125,12 @@ export default function Home({ who }: { who: Who }): ReactNode {
         {gentleDay && <HardDayCard who={who} />}
         {withPartner && <BackFrom who={withPartner} />}
         {withPartner && <FromPartner who={withPartner} />}
+        <Card padded={false}>
+          <div className="divide-y divide-line">
+            <ListRow leading="🗓️" title="Calendar" chevron onClick={() => nav.go('/calendar')} />
+            <ListRow leading="🔎" title="Insights" chevron onClick={() => nav.go('/insights')} />
+          </div>
+        </Card>
       </Stack>
     </Screen>
   );

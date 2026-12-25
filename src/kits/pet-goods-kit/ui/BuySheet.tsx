@@ -37,7 +37,7 @@ function BuySheetBody({ itemId, variant, open, onClose, onDone, allowFor, ctx }:
   const reduced = useReducedMotion();
   const def = getItem(itemId);
   const targets = buyTargets(def, true).filter((t) => def?.duo || !allowFor || allowFor.includes(t));
-  const offered = partner ? targets : targets.filter((t) => t !== 'gift');
+  const offered = partner ? targets : def?.duo ? [] : targets.filter((t) => t !== 'gift');
   const [picked, setPicked] = useState<BuyFor | null>(null);
   const [phase, setPhase] = useState<Phase>({ is: 'ready' });
   const tag = useRef<HTMLSpanElement>(null);

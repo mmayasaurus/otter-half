@@ -84,6 +84,11 @@ export default async function play({ a, b, shot, step, expect }) {
     await expect(fact(a, 'theirs')).toHaveText('resting', slow);
   });
 
+  await step('one careful vote wins over an open one cast at the same moment', async () => {
+    await Promise.all([press(a, 'Ask first'), press(b, 'Open')]);
+    for (const page of [a, b]) await expect(fact(page, 'mode')).toHaveText('ask-first, mirrored ask-first', slow);
+  });
+
   await step('both paws at once raft up, for one Pearl', async () => {
     const pads = [a, b].map((page) => page.getByRole('button', { name: 'Hold paws' }).first());
     for (const pad of pads) await pad.scrollIntoViewIfNeeded();

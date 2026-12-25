@@ -1,6 +1,7 @@
 // Mounted once above the whole app, draws nothing. It keeps the engine's live inputs current and decides when the
 // engine looks whether something is due: on start, on reconnect, on a new day and after a longer pause.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAlmanacSettings, useRaftDay } from '@/core/almanac';
 import { useLocalDay, usePawHold, useTideChart } from '@/core/days';
 import { useStat } from '@/core/keepsakes';
 import { SEALED } from '@/core/copy';
@@ -40,10 +41,9 @@ function safely<T>(what: string, read: (() => T) | undefined, fallback: T): T {
 interface Offers {
   suggestions: Readonly<Record<string, readonly SuggestionCandidate[]>>;
   fresh: Readonly<Record<string, readonly FreshItem[]>>;
-  pairedAt: number | null;
   favourite: { fn?: FavouriteQuestionFn };
 }
-const NO_OFFERS: Offers = { suggestions: {}, fresh: {}, pairedAt: null, favourite: {} };
+const NO_OFFERS: Offers = { suggestions: {}, fresh: {}, favourite: {} };
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 function useOffers(): { offers: Offers; props: RecapSourceProps } {
@@ -53,7 +53,7 @@ function useOffers(): { offers: Offers; props: RecapSourceProps } {
       offerSuggestions: (id, list) =>
         setOffers((o) => (same(o.suggestions[id], list) ? o : { ...o, suggestions: { ...o.suggestions, [id]: [...list] } })),
       offerFresh: (id, list) => setOffers((o) => (same(o.fresh[id], list) ? o : { ...o, fresh: { ...o.fresh, [id]: [...list] } })),
-      offerPairedAt: (ms) => setOffers((o) => (o.pairedAt === ms ? o : { ...o, pairedAt: ms })),
+      offerPairedAt: () => {},
       offerFavouriteQuestion: (fn) => setOffers((o) => (o.favourite.fn === fn ? o : { ...o, favourite: { fn } })),
     }),
     [],
@@ -71,6 +71,8 @@ function Host({ wiring }: { wiring: RecapWiring }) {
   const unlock = useUnlock(RECAP_CONFIG.firstSeason.unlockId);
   const { waiting } = useInbox();
   const today = useLocalDay();
+  const raftDay = useRaftDay();
+  const [almanac] = useAlmanacSettings();
   const stats = {
     'meta.pairs.question': useStat('meta.pairs.question'),
     'meta.together': useStat('meta.together'),
@@ -82,7 +84,6 @@ function Host({ wiring }: { wiring: RecapWiring }) {
   const hiddenModules = safely('the hidden list', wiring.useHiddenModules, []);
   const wiredFresh = safely('fresh things', wiring.useFresh, []);
   const season = safely('the season', wiring.useSeason, null);
-  const wiredPairedAt = safely('the pairing day', wiring.usePairedAt, null);
   const wiredSuggestions = (wiring.suggestionProviders ?? []).flatMap((read) => [...safely('a suggestion source', read, [])]);
 
   const top = waiting.find((n) => n.moduleId !== MODULE_ID);
@@ -104,7 +105,8 @@ function Host({ wiring }: { wiring: RecapWiring }) {
       suggestions: [...wiredSuggestions, ...Object.values(offers.suggestions).flat()],
       fresh: [...wiredFresh, ...Object.values(offers.fresh).flat()],
       season,
-      pairedAt: offers.pairedAt ?? wiredPairedAt,
+      raftDay: raftDay && { n: raftDay.n, date: raftDay.date, question: raftDay.question },
+      pairedDay: almanac.pairedDay ?? null,
       favouriteQuestion: offers.favourite.fn ?? wiring.favouriteQuestion,
       links: wiring.links,
     });
@@ -117,13 +119,12 @@ function Host({ wiring }: { wiring: RecapWiring }) {
     mountedAt.current = performance.now();
   }, []);
 
-  const pairedAt = offers.pairedAt ?? wiredPairedAt;
   useEffect(() => {
     if (!ready || (online && syncing)) return;
     const grace = online ? RECAP_CONFIG.sourcesGraceMs : OFFLINE_GRACE_MS;
     const timer = setTimeout(run, Math.max(0, mountedAt.current + grace - performance.now()));
     return () => clearTimeout(timer);
-  }, [run, ready, online, syncing, today, firstSeasonOpen, pairedAt]);
+  }, [run, ready, online, syncing, today, firstSeasonOpen, raftDay?.date]);
 
   useEffect(() => {
     let hiddenAt = 0;

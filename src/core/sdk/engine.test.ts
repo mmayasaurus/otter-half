@@ -294,6 +294,20 @@ describe('loading and resuming', () => {
     expect(second.engine.list('c').map((d) => d.id)).toEqual(['b']);
   });
 
+  it('refreshNow() fetches what the socket has not delivered, and says when it cannot', async () => {
+    const server = new FakeServer();
+    const p = new Phone(server);
+    expect(await p.engine.refreshNow('c')).toBe(false);
+    p.connect();
+    expect(await p.engine.refreshNow('c')).toBe(true);
+    server.write('w', [{ op: 'set', coll: 'c', id: 'a', data: 1 }], 'partner'); // no broadcast
+    expect(p.data('a')).toBeUndefined();
+    expect(await p.engine.refreshNow('c')).toBe(true);
+    expect(p.data('a')).toBe(1);
+    p.drop();
+    expect(await p.engine.refreshNow('c')).toBe(false);
+  });
+
   it('ignores versions older than the one it has', async () => {
     const server = new FakeServer();
     const p = new Phone(server);

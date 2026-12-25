@@ -41,6 +41,10 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
       await a.waitForTimeout(600);
     }
     await expect(ask).toBeVisible();
+    // The toast floats above the keys and never covers them.
+    const toast = await a.locator('.wpk-toast').boundingBox();
+    const keys = await a.getByRole('group', { name: 'Letter keyboard' }).boundingBox();
+    if (toast) expect(toast.y + toast.height).toBeLessThan(keys.y + 1);
     await expect(a.getByRole('img', { name: 'Word: S, N, O, R, F, L, E.' })).toBeVisible();
   });
   await shot('unknown word');
@@ -115,7 +119,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await tab(b, 'Pool');
     await swipe(a, [[1, 1], [1, 2], [1, 3], [1, 4]]);
     for (const page of [a, b]) {
-      await expect(page.getByText(`tide, found by ${A}, 1 point`)).toBeVisible();
+      await expect(page.getByText(`tide, found by ${A}, 2 points`)).toBeVisible();
       await expect(cell(page, 1, 1)).toHaveAttribute('aria-label', new RegExp(`part of a word found by ${A}`));
     }
     const ropes = b.locator('g[data-owner]');
@@ -157,7 +161,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await expect(b.locator('[role=gridcell][aria-selected=true]')).toHaveCount(0);
     for (const [r, c] of [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5]]) await cell(b, r, c).click();
     await b.getByRole('button', { name: 'Catch it' }).click();
-    await expect(a.getByText(`tides, found by ${B}, 2 points`)).toBeVisible();
+    await expect(a.getByText(`tides, found by ${B}, 4 points`)).toBeVisible();
     await expect(a.locator('g[data-owner][data-pattern="dashed"]')).toHaveCount(1);
   });
   await shot('pool');
@@ -185,6 +189,8 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
   await step('settings follow the member: A to Z keys after a reload', async () => {
     await tab(a, 'Round');
     // The first visit opens the how-to by itself, once.
+    await a.getByRole('button', { name: 'Got it' }).waitFor();
+    await shot('how to');
     await a.getByRole('button', { name: 'Got it' }).click();
     await a.getByRole('radio', { name: 'A to Z' }).click();
     await reload(a);

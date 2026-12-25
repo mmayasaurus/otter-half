@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { db, now, useCollection } from '@/core/sdk';
 import { refKey, type UsRef } from '@/kits/us-common-kit';
-import { cacheReady, myId, useWake } from './platform';
+import { cacheReady, myId, useWakeAt } from './platform';
 import { cleanTalkText, findOpen, selectTalkLater } from './talk-logic';
 import type { TalkLaterDoc, TalkLaterItem, TalkWhere } from './types';
 
@@ -26,7 +26,7 @@ export async function saveForLater(target: UsRef, text: string, where: TalkWhere
 export function useTalkLater(where?: TalkWhere, o?: { includeDone?: boolean }): TalkLaterItem[] {
   const { docs } = useCollection<TalkLaterDoc>(TALK);
   const includeDone = o?.includeDone === true;
-  const tick = useWake(undefined);
+  const tick = useWakeAt(undefined);
   return useMemo(() => selectTalkLater(docs, { where, includeDone, now: now() }), [docs, where, includeDone, tick]);
 }
 

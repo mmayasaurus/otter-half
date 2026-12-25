@@ -43,7 +43,7 @@ export function Items() {
 | --- | --- |
 | Documents | `db`, `newId`, `now`, `onSyncError`, `LIMITS` |
 | Hooks | `useCollection`, `useDoc`, `useSession`, `useMe`, `usePartner`, `useMembers`, `useSpace`, `useConnection`, `usePresence`, `useChannel` |
-| Realtime | `channel`, `setPresence`, `setPresenceRoute` |
+| Realtime | `channel`, `setPresence`, `setPresenceRoute`, `setPresenceArea`, `connection` |
 | Images | `blobs` |
 | Identity | `session` |
 | Errors | `ConflictError`, `OfflineError`, `ApiError` |
@@ -59,6 +59,7 @@ db.list<T>(coll): Doc<T>[]                         // sync, local cache, ordered
 db.isLoading(coll): boolean                        // true until the local cache of the collection has been read
 db.load(coll): Promise<void>                       // cache, then server. Offline: resolves with what the cache has
 db.fetch<T>(coll): Promise<Doc<T>[]>               // load + list
+db.refresh(coll): Promise<boolean>                 // ask the server now. true: the cache is current; false: offline or failed
 db.set<T>(coll, id, data, opts?): Promise<Doc<T>>
 db.add<T>(coll, data, opts?): Promise<Doc<T>>      // set with a fresh newId()
 db.merge<T>(coll, id, patch, opts?): Promise<Doc<T>>
@@ -151,6 +152,7 @@ usePresence(): Presence          useChannel<T>(name, handler): (msg: T) => void
 - `data` is `undefined` for a locked (sealed) document; check `doc?.locked`.
 - `useMe` and `useSpace` throw outside a signed-in session; inside a feature they are always safe.
 - `useConnection()` → `{ online, syncing, pendingWrites }`. `online` means the realtime connection is open.
+  Outside React: `connection.get()` and `connection.subscribe(cb): () => void`.
 
 ## Recipes
 
@@ -241,6 +243,8 @@ setPresence({ typing: true });   // merged into what you published; null removes
 - `setPresence` state is at most 1 KB and is **global to the phone**: name keys after your module and set them to
   `null` when your screen unmounts.
 - The SDK publishes the current route by itself. `setPresenceRoute(route | null)` overrides it.
+- `setPresenceArea(['/f/pet-'], 'cove')` publishes the label instead of any route starting with one of the prefixes, so
+  the exact screen never leaves the phone. Call it at module level: routes opened before the call are published exactly.
 - A phone that vanishes without closing its connection is reported offline after 75–120 seconds; closing the app
   is reported at once.
 

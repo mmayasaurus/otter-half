@@ -1,5 +1,7 @@
 // Both bubbles pop: one dilemma, two answers, in the same instant on both phones (spec 3.5).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { useReducedMotion } from '@/core/fx';
 import { now } from '@/core/sdk';
 import { FollowUp, PromptCard, RevealStage, TalkingOverlay, popDelay } from '@/kits/party-stage-kit';
 import type { Who } from '@/kits/party-stage-kit';
@@ -19,6 +21,7 @@ export function DilemmaReveal(p: {
   const { me, partner, other } = usePair();
   const { step, mine, theirs } = p;
   const [delay] = useState(() => popDelay(Math.max(mine.sealedAt, theirs.sealedAt), now()));
+  const reduced = useReducedMotion();
   const [settled, setSettled] = useState(false);
   const [talking, setTalking] = useState(false);
   const x = mine.answer!;
@@ -26,15 +29,20 @@ export function DilemmaReveal(p: {
   const { verdict, caption, called } = verdictFor(x, y, mine.prediction);
   const author: Who | undefined = step.authorId === me.id ? me : step.authorId !== undefined && step.authorId === partner?.id ? partner : undefined;
 
-  // Once the ritual is over, whatever ends up below the stage is brought into view.
-  useEffect(() => { if (settled) p.onSeen(); /* once */ }, [settled]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { onSeen } = p;
+  const seen = useRef(false);
+  useEffect(() => {
+    if (!settled || seen.current) return;
+    seen.current = true;
+    onSeen();
+  }, [settled, onSeen]);
 
   return (
     <>
-      <div className={settled && author ? 'motion-safe:animate-[rather-rock_700ms_ease-in-out_1]' : undefined}>
+      <motion.div animate={settled && author && !reduced ? { rotate: [0, -2, 2, -1, 0] } : { rotate: 0 }} transition={{ duration: 0.7 }}>
         <PromptCard size="md" text={step.lead ?? NO_LEAD} {...(author ? { from: author } : { eyebrow: step.pack ? TONE_LABELS[step.pack] : 'A bottle' })}
-          note={`${step.a}, or ${lowerFirst(step.b)}`} />
-      </div>
+          note={`${step.a}  ·  ${step.b}`} />
+      </motion.div>
       <RevealStage me={me} partner={other} verdict={verdict} caption={caption} delayMs={delay} onDone={() => setSettled(true)}
         answers={{ me: step[x], partner: step[y] }}
         left={<Side pick={step[x]} note={mine.note} guess={mine.prediction && { about: other.name, text: step[mine.prediction], called }} />}
@@ -45,9 +53,4 @@ export function DilemmaReveal(p: {
       {talking ? <TalkingOverlay onResume={() => setTalking(false)} /> : null}
     </>
   );
-}
-
-function lowerFirst(s: string): string {
-  // "I …", "TV …" and names keep their capital: only an ordinary capitalised word followed by lower case changes
-  return /^[A-Z][a-z]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s;
 }

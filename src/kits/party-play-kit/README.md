@@ -18,6 +18,10 @@ import { PartyProviders, useSession, useSealedStep, finishPlay } from '@/kits/pa
 4. Call `finishPlay` once per member when their cursor says `done` (or on an early end with at least one revealed
    step). Never call the platform's rewards, notify, activity or stats yourself.
 5. Never write copy about the partner not having answered. Show what is ready for *me*.
+6. A dealt card that is no longer available seals itself: on `answer` call `seal(null)` at once without rendering it, on
+   `reveal` call `markWatched()`. If every step ends that way, finish with tier `none` and show no reward line.
+7. To stop early, `seal(null)` the rest of my steps: the partner can still answer theirs. `finishPlay` with open steps
+   closes the round for **both**, and a step only one of them sealed never opens.
 
 ## A round, start to finish
 
@@ -117,10 +121,10 @@ has sealed. A skip is `seal(null)` and is never labelled anywhere.
 
 | Export | What it does |
 |---|---|
-| `finishPlay(target, input): Promise<FinishResult>` | Pays, records and posts, once per target and member. Call it as often as you like |
+| `finishPlay(target, input): Promise<FinishResult>` | Pays, records and posts, once per target and member. Call it as often as you like, and show the summary without waiting for it |
 | `useFinishReceipt(id)` | The same receipt, live; the Pearl appears when the other phone earns it |
 | `leaveTo(returnTo)` | Back to Moonpath (replaces the history entry) |
-| `rewardDeckComplete({ moduleId, deckId, cycle, deckTitle })` | 10 Bond XP and a feed line, once per deck and cycle |
+| `rewardDeckComplete({ moduleId, deckId, cycle, deckTitle })` | Only counts a finished deck in the `_party` stats, once per tide (`cycle = deck.cycle - 1`). The Deck Kit pays the 10 Bond XP and posts the line |
 | `usePartyStats(moduleId or '_party')` | `{ me, partner, sum, max, best }` |
 | `notifyPartner(target, kind, text)` | `turn`, `invite`, or your own words for `waiting` / `reveal`; at most 100 characters |
 | `checkCopy(text): string[]` | Phrases that must not appear in notices or the feed |
@@ -166,6 +170,13 @@ const session = await ensureHandoffSession(launch, async () => ({ moduleId, mode
 const r = await finishPlay(session, { /* … */ summaryLine: matchLine(t.same, t.answered) });
 if (r.returnTo) leaveTo(r.returnTo);
 ```
+
+### Notices
+
+At most one per game and three in total per sender and day, never while the partner is in the game. The recipient's
+switches in `party-sandbar.notifyPrefs/<memberId>` are read before sending: `false` for a kind means it is not sent and
+costs no allowance; `vague: true` means the generic text. A phone that has never been online since a switch was changed
+only knows the older setting.
 
 ## Data
 
@@ -216,13 +227,13 @@ Nothing here changes a name or a signature.
 - **Offline cursor.** When my own queued seal completes a pair, `cursor` carries on with the next answer (or
   `waiting`) until the server has opened it, instead of offering a reveal with nothing in it.
 - **Counter keys** may also be written `party.<game>.<key>`, as several game specs do; they are stored as `<key>`.
+- **The recipient's notice switches** are honoured (`docs/requests/party-sandbar--notify-prefs.md`); the spec does not
+  mention them.
 - **Orphaned entries** are tidied only when they are over 45 days old themselves, so a session that has not loaded yet
   can never cost anybody an answer.
 - **Failures after the receipt** (a counter, the feed, a keepsake) are logged and do not reject `finishPlay`.
-- **Platform stats** are recorded with a key, so they cannot double either.
 - **`finishPlay` with only the ids of a stored session** picks up its `quiet` and `launch` by itself.
 - **Launch links** drop `DealFilter.have`, and drop the whole filter if the link would exceed 900 characters.
-- **Catalog rows** follow the game specs where those differ from section 6.1.
 - **`ensureHandoffSession`** deals once even if the effect that calls it runs twice.
 
 ## Testing

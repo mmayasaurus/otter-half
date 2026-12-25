@@ -125,7 +125,7 @@ function Contents<T>({ envelope: e, look, renderBody, onOpened, actions }: Pick<
   });
 
   return (
-    <div className="flex flex-col items-center gap-4 pb-2" data-still={still ? '' : undefined} data-envelope-sheet={opening ? 'opening' : e.state}>
+    <div className="flex flex-col items-center gap-4 pt-5 pb-2" data-still={still ? '' : undefined} data-envelope-sheet={opening ? 'opening' : e.state}>
       <LookArt look={look} size={showBody ? 116 : 184} stage={stage} ready={e.state === 'openable' && !e.mine && !opening} days={daysUntil(e.rule, today)} color={sender.color} />
       <p className="sr-only" role="status" aria-live="polite">{opening ? '' : words.spoken}</p>
       {!showBody && !opening && <p aria-hidden="true" className="text-center font-display text-lg text-balance">{e.mine ? ENVELOPE_COPY.yourOwn : words.rule}</p>}
@@ -163,7 +163,7 @@ function WavingOtter({ person }: { person: Person }): JSX.Element {
   return (
     <span aria-hidden="true" className="relative -mb-1 inline-block">
       <OtterAvatar look={person.otter} size={48} mood="happy" />
-      <svg className="sk-hand absolute -right-2 bottom-0" width="18" height="26" viewBox="0 0 18 26">
+      <svg className="sk-hand absolute -right-1 -bottom-0.5" width="15" height="22" viewBox="0 0 18 26">
         <path d="M9 25 C4 25 3 20 4 14 C5 7 6 2 10 2 C15 2 16 7 15 13 C14.500 19 13 25 9 25 Z" fill={person.otter.fur} stroke="#3a2418" strokeOpacity="0.35" strokeWidth="1.4" />
         <ellipse cx="10.300" cy="7.500" rx="3" ry="3.400" fill={person.otter.belly} />
       </svg>

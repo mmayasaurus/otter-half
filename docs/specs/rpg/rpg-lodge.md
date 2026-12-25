@@ -165,8 +165,8 @@ A `Sheet` titled with the station name. Contents:
    line per finished level: "Level 2, by {name} and {name}" with a two-color rope mark when both added
    something, one color otherwise.
 6. **Use it.** Secondary button to where the station matters, shown only when that module is in the registry:
-   Workbench → `rpgLinks.gear()` "To the bench" · Galley → `rpgLinks.galley()` "To the stove" · Chart Table →
-   `rpgLinks.expedition()` "To the map" · Glasshouse → `rpgLinks.galley()` "To the plots" · Bunkroom →
+   Workbench → `/f/rpg-gear/bench` "To the bench" · Galley → `rpgLinks.galley()` "To the stove" · Chart Table →
+   `rpgLinks.expedition()` "To the map" · Glasshouse → `/f/rpg-galley/plots` "To the plots" · Bunkroom →
    `rpgLinks.hero(me.id, 'orders')` "Standing Orders" · Hearth → `rpgLinks.yarn()` "Read the Yarn". Galley and
    Glasshouse links also need chapter 2 tied (the hub's gate).
 
@@ -189,7 +189,7 @@ seen and returns to `/`. If the document is gone (swept) or not finished, replac
 
 Heading "The spare bunk". Three candidate cards (portrait, name, blurb from the pack). Selecting one drafts it;
 `SealedPairPanel what="pick" revealStyle="envelope"` holds the seal. After both seals: reveal, then "{lodger}
-moves in." with, on a split, "Two good ideas, one bunk. Marigold flipped a biscuit." Button "Make up the bunk"
+moves in." with, on a split, "Two good ideas, one bunk. Marigold flipped a spoon." Button "Make up the bunk"
 returns to `/`. Solo rules in 4.6.
 
 ### 3.6 Who lives here (`/lodgers`)
@@ -215,7 +215,7 @@ The lodge is open when chapter 0 is tied. Everything in it is free of Steps and 
 ### 4.2 Stations and contributions
 
 Six stations, levels 1 to 5, level 1 from the start, never lowered. Costs are **data in `rpg-content`**, read
-through `c.all('station')` (request C1). The lodge never holds a second cost table. Values to ship:
+through `c.all('station')` (type `StationDef` in `rpg-engine` 3.12; data requested in C1). The lodge never holds a second cost table. Values to ship:
 
 `S` Shells, `L` spare line, `G` tumbled glass, `P` weathered plank, `E` ember salt.
 
@@ -238,15 +238,15 @@ What each level gives. The effect is implemented by the module in the last colum
 | Station | Level 1 | Level 2 | Level 3 | Level 4 | Level 5 | Implemented by |
 |---|---|---|---|---|---|---|
 | Workbench | upgrades to +2 | upgrades to +3 | upgrades to +4, with two keys | upgrades to +5, with two keys | one extra spare line from every spare taken apart | `rpg-gear` |
-| Galley | 1 meal pinned up, simple recipes | second-tier recipes | 2 meals pinned up | third-tier recipes | 3 meals pinned up | `rpg-galley` |
+| Galley | 1 meal aboard each trip | second-tier recipes | 2 meals aboard each trip | third-tier recipes | 3 meals aboard each trip | `rpg-galley` |
 | Chart Table | from the engine's `revealedRows` | same | same | same | same | `rpg-expedition` |
 | Glasshouse | 3 plots | 4 plots | 5 plots, uncommon seeds | 6 plots | 8 plots, rare seeds | `rpg-galley` |
 | Bunkroom | 1 Banked Assist | a second Banked Assist | a fourth Standing Order | a second errand each | errands bring one more find | `rpg-battle`, `rpg-hero`, this module |
-| Hearth | the Yarn, as written | re-read scenes with pictures | the first legend pages | the cast's later notes | the last legend pages | `rpg-chronicle` |
+| Hearth | the Yarn, as written | a picture on every scene page | Dabble's margin notes on Splices | margin notes in Lost and Settled | a last word on every tied island | `rpg-chronicle` |
 
 **Honesty rule.** A `gives` string never promises something no module does. The Chart Table text is computed, not
-written: `n = revealedRows(0, level)`, "See what is up to {n|# row|# rows} ahead". If two neighboring levels
-compute the same `n`, tell `rpg-engine`'s owner; do not hide it. Where a sibling ships a different number, change the string in
+written: `n = revealedRows(0, level)`, "See what is up to {n|# row|# rows} ahead". (The engine
+returns `level + 1`, so levels 1 to 5 read 2 to 6 rows.) Where a sibling ships a different number, change the string in
 `rpg-content`, not the lodge.
 
 **Contributing.**
@@ -323,7 +323,7 @@ chapter is tied.
 | Take the Long Way Round, Keep the Night Watch | 8 | 8 | 9 | 1.0 |
 
 - Wave bonus: `max(1, floor(rolls * 20 / 100))` more rolls. Bunkroom level 5 adds 1 roll.
-- The engine resolves everything (`resolveTimed`) from `campaign.seed` and `seedKey`, so both phones, and any
+- The engine resolves everything (`resolveTimed`) from the timer's `seedKey`, so both phones, and any
   retry, get the same finds. **Both heroes receive the full finds** (`to: 'each'`).
 - No errand gives Shells, Pearls or party XP. A roll may find nothing; if a whole errand finds nothing, the
   docket says "Mostly weather." and the engine's result is still shown honestly.
@@ -356,6 +356,8 @@ After each chapter with a pick list (chapters 0 to 6 in the current packs) one o
 - **Record:** `rpg-save.flags/{chapterId}` flag `bunk` = 1-based index into that chapter's pick list. Released
   lists never change order. The `rpg-story` tie-up scene writes this flag when its `pick` beat exists (request
   T1). Until then, and for any chapter where the flag is unset, the lodge offers the pick itself.
+- **Finding the list** (`pickListFor(chapterId)`): `chapter.festival?.pickListId`, else the `pickList` with id
+  `{chapterId}-bunk`; for chapters 4 to 6 `ls-lodgers`, `es-lodgers`, `bc-lodgers`. No list, no pick.
 - **Open pick:** the earliest chapter in `campaign.linesTied` that has a pick list and no `bunk` flag. One at a
   time. A candidate who already lives here is left out of the cards; indexes keep their list position. Options
   with an `if` are filtered by that chapter's flags. If only one candidate remains, no vote: "Make up the bunk"
@@ -566,7 +568,7 @@ home: "I told somebody this was my address. It just came out."
 | Moment | Call | Note |
 |---|---|---|
 | First visit | `rpgMoments.firstTry('rpg-lodge')` | once per member, by the platform |
-| First contribution of the day | reward key `quest.scene`, source `lodge.{localDay}.{memberId}` | "a contribution counts as a finished scene, at most once a day". No kit call exists for it (request S2). Until it does, contributions pay nothing and no UI mentions a reward |
+| First contribution of the local day | `rpgMoments.dayDone('rpg-lodge')`, after every successful `contribute` (it pays once a day) | "a contribution counts as a finished scene, at most once a day". `rpg-save` does not have this call yet (request S2). Until it does, contributions pay nothing and no UI mentions a reward |
 | Errand finds | inside `rpg.claimTimer` | materials to both heroes |
 
 **Notices.** One kind, class `app` (goes to the daily digest, never an instant push): on a claim, the claiming
@@ -703,7 +705,7 @@ beam. If time runs short cut the beam first, then lodger detail.
 - `limits`, `pct`, `stuck`: zero cost rows, overshoot, unknown item, level 5.
 - `errandId`: same inputs give the same id; count within a day; length at most 58 with a 36-character member id.
 - `errandRows`: every row state, both slots, Fray, no partner, a slot 2 errand still out.
-- `errandView`: all three definition shapes in 11.4 map to the same view.
+- `errandView`: the engine's `ErrandDef` maps to the view; an unknown errand id gives the 4.9 row.
 - `docketFor`: stable; note and send-off line picked independently; empty arrays fall back to a fixed line.
 - `resolveBunk`: symmetric in who calls it, agreement, both split outcomes over seeds; `openPick` order,
   filtering of current lodgers, single candidate.
@@ -725,12 +727,12 @@ File each as `docs/requests/rpg-lodge--<topic>.md` at build time if it is still 
 
 | # | To | Gap and request | Fallback |
 |---|---|---|---|
-| C1 | `rpg-content`, `rpg-engine` | `rpg.contribute` reads `c.all('station')`, but neither `ContentKind` nor `CorePack` has stations. Add kind `'station'`, `CorePack.stations`, and the data of 4.2: `{ id: StationId; name; desc; gives: [string, string, string, string, string]; levels: { shells: number; mats: Record<Id, number> }[4] }` | **Blocks building stations** (not the rest). Read-only stations; errands and lodgers work |
-| C2 | `rpg-engine`, `rpg-content` | `ErrandDef` has three shapes: engine (`tiers[].hours/yields`, `docketLines`), content (`hours`, `lootTableId`, `rolls`, `docket`, `sendOffLines`), Deeps pack (`title`, `tableId`, `dockets`). Adopt the content shape, and have `resolveTimed` read `payload.errandId`, `level`, `bonusRolls` for kind `'errand'` | `errandView` maps all three: engine shape uses the first tier, `rolls = yields.length`, one built-in send-off line |
+| C1 | `rpg-content` | **Type settled:** `rpg-engine` 3.12 has `StationDef { id, name, desc, gives[5], levels[] }`, kind `'station'` and `CorePack.stations?`. Still needed: the six definitions with the data of 4.2 | **Blocks building stations** (not the rest). Read-only stations; errands and lodgers work |
+| C2 | `rpg-pack-deeps` | **Settled in the engine:** `ErrandDef` has content's shape, and `resolveTimed` reads `errandId`, `bonusRolls` and the send-off for kind `'errand'` (its 4.20). Only the Deeps pack still writes `title`, `tableId`, `dockets` | An errand that lacks `hours`, `rolls` or `lootTableId` is not offered |
 | C3 | `rpg-content` | Loot weights for `loot-errand-2h/-4h/-8h` (4.4) | Whatever ships |
-| C4 | `rpg-content`, packs | Expose each chapter's pick list: `c.all('pickList')`, ids `c0-bunk` to `c3-bunk`, `ls-`, `es-`, `bc-lodgers`; option `id` is the NPC or Loose End id; order frozen after release | `chatter.ts` holds the 12 candidates of chapters 0 to 3 (id, name, blurb copied from the Shallows pack); later chapters show no card |
+| C4 | packs | **Type settled:** kind `'pickList'`, `PickListDef { id, title, options: { id, label, blurb }[] }`. Lists are found as in 4.6; option `id` is the NPC or Loose End id; order frozen after release | `chatter.ts` holds the 12 candidates of chapters 0 to 3 (id, name, blurb copied from the Shallows pack); later chapters show no card |
 | S1 | `rpg-save` | `usePlaques(stationId?): PlaqueDoc[]`, oldest first | Read-only `useCollection(COLLECTIONS.plaques)` through `migrate('plaques', …)` |
-| S2 | `rpg-save` | `rpgMoments.lodgeDay(): Promise<RewardReceipt>`: `quest.scene` once per member per local day, plus the quest day stamp. `nodeDone` cannot do this: it needs a run receipt | No reward, no mention of one; noted in the README |
+| S2 | `rpg-save` | `rpgMoments.dayDone(moduleId): Promise<RewardReceipt>`, one call shared with `rpg-fishing` and `rpg-galley`: `grantKey('quest.scene', 'day.' + moduleId + '.' + today, moduleId)` plus `stampQuestDay(moduleId)`; safe to repeat. `nodeDone` cannot do this: it needs a run receipt | No reward, no mention of one; noted in the README |
 | S2b | `rpg-save` | `contribute` spends Shells before its batch. Give its receipt the `paying → paid → done` states `buy` has, so a retry with the same key never spends twice | The pending note still avoids a second tap; the small crash window is noted in the README |
 | S3 | `rpg-save` | `contribute` accepts an empty part and re-checks the cost (4.2, "Set it in place") | One spare line under a new key |
 | T1 | `rpg-story` | When the `pick` beat is built, write flag `bunk` (1-based index) on the chapter, resolve a split with 4.6's rule, and skip the beat if the flag is set | The lodge asks; both can exist because the flag is the only truth |
@@ -780,3 +782,11 @@ motion; development routes and the two-phone scenario.
 - Choosing your own send-off line; a one-word note tucked in the coat pocket.
 - Pair chatter between two lodgers who know each other; chatter for chapters 4 to 6 (nine candidates).
 - Regional errand destinations with their own dockets; a scrapbook of favorite dockets.
+
+### 11.8 Changes
+
+1. "To the bench" opens `/f/rpg-gear/bench` and "To the plots" opens `/f/rpg-galley/plots` (3.2).
+2. `gives` of Galley and Hearth now say what `rpg-galley` and `rpg-chronicle` ship (4.2).
+3. Pick lists are `ch0-bunk` to `ch3-bunk`, not `c0-bunk`; lookup in 4.6.
+4. `rpgMoments.lodgeDay()` is renamed `rpgMoments.dayDone(moduleId)`, shared by three modules (7, S2).
+5. `errandView` maps one shape, the engine's. C1, C2 and C4 are settled at type level.

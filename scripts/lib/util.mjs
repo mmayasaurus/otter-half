@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 /** Absolute path of the repository root (the folder that holds package.json). */
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+/** Where the app is served from. Browsers of a run with its own copy of the app find it at this address too (./site.mjs). */
 export const VITE_URL = (process.env.OTTER_BASE_URL || 'http://127.0.0.1:5173').replace(/\/+$/, '');
 export const API_URL = (process.env.OTTER_API_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '');
 

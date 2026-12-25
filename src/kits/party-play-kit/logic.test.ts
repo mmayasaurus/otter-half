@@ -217,7 +217,7 @@ describe('Barnacle (acceptance 19)', () => {
       if (Number.isInteger(truth)) expect(guesses.every(Number.isInteger)).toBe(true);
     }
     expect(SEEDS.some((s) => barnacle.guessNumber(s, -20) < 0)).toBe(true);
-  });
+  }, 30_000); // 90,000 samples: slow only when the machine is very busy
   it('picks by weight and refuses nonsense', () => {
     const n = SEEDS.filter((s) => barnacle.pick(s, ['a', 'b'], [3, 1]) === 'a').length;
     expect(Math.abs(n / SEEDS.length - 0.75)).toBeLessThan(0.02);

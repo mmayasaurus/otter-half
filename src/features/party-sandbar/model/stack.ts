@@ -41,7 +41,9 @@ export function badgeText(count: number): string | null {
   return count > 99 ? STACK.badgeMax : String(count);
 }
 
-const live = (s: SessionRef) => s.status !== 'finished' && s.status !== 'archived';
+/** The first phone at the summary finishes the round for both, and that is just when the other has a reveal to watch. */
+const toWatch = (s: SessionRef) => s.status !== 'archived';
+const toAnswer = (s: SessionRef) => s.status !== 'finished' && s.status !== 'archived';
 
 /** One item per session or turn, for the games that can be opened. */
 export function stackItems(feeds: readonly ModuleFeed[], games: readonly GameLike[]): StackItem[] {
@@ -55,8 +57,8 @@ export function stackItems(feeds: readonly ModuleFeed[], games: readonly GameLik
   for (const feed of feeds) {
     if (!known.has(feed.moduleId)) continue;
     const m = feed.moduleId;
-    for (const s of feed.toReveal) if (live(s)) put(m, 'reveal', s.id, s.createdAt, s.quiet, sessionLinkOf(m, s.id));
-    for (const s of feed.forMe) if (live(s)) put(m, 'answer', s.id, s.createdAt, s.quiet, sessionLinkOf(m, s.id));
+    for (const s of feed.toReveal) if (toWatch(s)) put(m, 'reveal', s.id, s.createdAt, s.quiet, sessionLinkOf(m, s.id));
+    for (const s of feed.forMe) if (toAnswer(s)) put(m, 'answer', s.id, s.createdAt, s.quiet, sessionLinkOf(m, s.id));
     for (const t of feed.turns) put(m, 'turn', t.id, t.at, false, t.link);
   }
   return [...items.values()];

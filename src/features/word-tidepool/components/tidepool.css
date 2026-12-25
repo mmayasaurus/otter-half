@@ -3,4 +3,7 @@
 .tidepool-rise { animation: tidepool-rise 10s linear both; border-top: 3px solid var(--oh-cove); }
 @keyframes tidepool-burst { 60% { transform: scale(1.25); opacity: 0.6; } to { transform: scale(1.7); opacity: 0; } }
 .tidepool-burst { animation: tidepool-burst 0.35s ease-out 0.25s both; }
-@media (prefers-reduced-motion: reduce) { .tidepool-rise, .tidepool-burst { animation: none; } }
+/* The winner's otter: one slow barrel roll. */
+@keyframes tidepool-roll { to { transform: rotate(360deg); } }
+.tidepool-roll { animation: tidepool-roll 1.6s ease-in-out 0.5s both; }
+@media (prefers-reduced-motion: reduce) { .tidepool-rise, .tidepool-burst, .tidepool-roll { animation: none; } }

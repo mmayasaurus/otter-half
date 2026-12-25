@@ -61,7 +61,12 @@ export interface CrateDoc {
   openedBy: MemberId;
   openedAt: ServerTime;
   items: ItemId[];
+  /** all three pieces have been handed over */
+  granted?: true;
 }
+
+/** `pet-holt.me/{memberId}`, private */
+export interface MeDoc { seenAt?: ServerTime }
 
 /** The three rooms as they are drawn: the first member's nook is always on the left. */
 export type RoomKey = 'west' | 'east' | 'commons';

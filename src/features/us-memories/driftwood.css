@@ -35,3 +35,5 @@
 @keyframes dw-giggle { 0%, 50%, 100% { rotate: 0deg; } 25%, 75% { rotate: 8deg; } }
 @keyframes dw-lean { 45% { rotate: calc(var(--dw-lean, 1) * 14deg); translate: calc(var(--dw-lean, 1) * 4px) 0; } }
 .dw-sides[data-two] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.25rem), 1fr)); }
+/* Dark behind photos in both themes, from the tokens. */
+.dw-viewer { background: light-dark(color-mix(in srgb, var(--oh-ink) 95%, transparent), var(--oh-bg)); }

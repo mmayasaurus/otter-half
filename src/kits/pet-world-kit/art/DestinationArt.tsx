@@ -4,14 +4,14 @@ import { useId } from 'react';
 import type { ReactElement } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { destination } from '../destinations';
-import type { DestinationArtProps, TimeOfDay } from '../types';
-import { SCENES, WATER_SHIFT } from './habitats';
+import type { Destination, DestinationArtProps, TimeOfDay } from '../types';
+import { MOON_AT, SCENES, WATER_SHIFT } from './habitats';
 import { darken, lighten, mix, wavePath } from './paint';
 import './world.css';
 
 const WATER_TOP = { low: 150, mid: 132, high: 114 } as const;
 const LIGHT: Record<TimeOfDay, string | undefined> = {
-  dawn: 'rgba(255,190,150,.18)', day: undefined, dusk: 'rgba(240,130,90,.22)', night: 'rgba(20,30,70,.45)',
+  dawn: 'rgba(255,190,150,.18)', day: undefined, dusk: 'rgba(240,130,90,.22)', night: 'rgba(16,26,66,.34)',
 };
 const STARS = [[28, 26], [74, 14], [118, 38], [160, 18], [208, 30], [252, 12], [300, 34], [338, 18]] as const;
 /** Deckled paper edge: small uneven steps round the card. */
@@ -24,22 +24,30 @@ const DECKLE = (() => {
   return `M${[...top, ...right, ...bottom, ...left].join('L')}Z`;
 })();
 
+/** The same place by night: a deep blue sky over darker water. */
+const afterDark = (p: Destination['palette']): Destination['palette'] => ({
+  sky: mix(p.sky, '#2b3a78', 0.8), water: mix(p.water, '#1b3a66', 0.45), accent: p.accent,
+});
+
 export function DestinationArt({
   id, width, height, timeOfDay = 'day', tide = 'mid', variant = 'scene', animate = true, dimmed = false, children, label,
 }: DestinationArtProps): ReactElement {
   const uid = `pwk${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const reduced = useReducedMotion();
-  const dest = destination(id);
+  const place = destination(id);
+  // the grotto and the bight are painted dark already
+  const dark = place.habitat === 'sea-cave' || place.habitat === 'bay';
+  const night = timeOfDay === 'night' && !dark;
+  const dest = night ? { ...place, palette: afterDark(place.palette) } : place;
   const { sky, water } = dest.palette;
   const { far: Far, feature: Feature } = SCENES[dest.habitat];
   const top = WATER_TOP[tide] + (WATER_SHIFT[dest.habitat] ?? 0);
   const postcard = variant === 'postcard';
   const fine = variant !== 'thumb' && !dimmed;
   const still = !animate || reduced || variant === 'thumb' || dimmed;
-  // the grotto and the bight are painted dark already
-  const dark = dest.habitat === 'sea-cave' || dest.habitat === 'bay';
   const light = timeOfDay === 'night' && dark ? undefined : LIGHT[timeOfDay];
-  const scene = { dest, top, fine, uid };
+  const scene = { dest, top, fine, uid, night };
+  const moon = night ? MOON_AT[dest.habitat] : undefined;
 
   return (
     <svg
@@ -49,8 +57,8 @@ export function DestinationArt({
     >
       <defs>
         <linearGradient id={`${uid}-sky`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={dark ? darken(sky, 0.15) : mix(sky, water, 0.14)} />
-          <stop offset=".62" stopColor={dark ? lighten(sky, 0.12) : lighten(sky, 0.35)} />
+          <stop offset="0" stopColor={dark ? darken(sky, 0.15) : night ? darken(sky, 0.3) : mix(sky, water, 0.14)} />
+          <stop offset=".62" stopColor={dark || night ? lighten(sky, 0.12) : lighten(sky, 0.35)} />
         </linearGradient>
         <radialGradient id={`${uid}-edge`} cx=".5" cy=".46" r=".78">
           <stop offset=".68" stopColor={darken(water, 0.45)} stopOpacity="0" /><stop offset="1" stopColor={darken(water, 0.45)} stopOpacity=".2" />
@@ -68,7 +76,16 @@ export function DestinationArt({
         </g>
         <Feature {...scene} />
         {light && <rect x="-10" y="-10" width="380" height="260" fill={light} />}
-        {timeOfDay === 'night' && !dark && (
+        {moon && (
+          <g transform={`translate(${moon[0]} ${moon[1]})`}>
+            <circle r="34" fill="#fbeecb" opacity=".1" /><circle r="24" fill="#fbeecb" opacity=".12" />
+            <path d="M4-16A16 16 0 1 0 14 9A13 13 0 0 1 4-16Z" fill="#fbeecb" />
+          </g>
+        )}
+        {night && fine && dest.habitat === 'pier' && (
+          <g fill="#ffd27a"><circle cx="263" cy="120" r="30" opacity=".12" /><circle cx="263" cy="120" r="18" opacity=".22" /><rect x="257.5" y="113" width="11" height="13" rx="4" fill="#ffe3a0" /></g>
+        )}
+        {night && (
           <g fill="#fff6dc">{STARS.map(([x, y], i) => <circle key={x} className="pwk-glim" style={{ animationDelay: `${-i * 0.7}s` }} cx={x} cy={y} r={i % 3 ? 1.3 : 1.9} />)}</g>
         )}
         {children}

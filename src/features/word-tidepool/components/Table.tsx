@@ -1,7 +1,7 @@
 // The table every way of playing shares: the letters, the net of found words, and the two or three buttons below.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { RotateCw } from 'lucide-react';
-import { celebrate, floatText, haptics, sfx, useReducedMotion } from '@/core/fx';
+import { celebrate, floatText, haptics, pulse, sfx, useReducedMotion } from '@/core/fx';
 import { useMySetting } from '@/core/services';
 import { useMe } from '@/core/sdk';
 import { Button, cx } from '@/core/ui';
@@ -40,6 +40,11 @@ export interface Caught {
   points: number;
 }
 
+/** Already in the net: its chip answers. */
+export interface Repeat {
+  repeat: string;
+}
+
 export interface TableProps {
   board: BoardPayload;
   hud: ReactNode;
@@ -48,7 +53,9 @@ export interface TableProps {
   items: FoundItem[];
   emptyText: string;
   /** Judges a trace (original cell numbers) and says what became of it. */
-  onTrace(path: number[]): TraceOutcome | Caught | void;
+  onTrace(path: number[]): 'bad' | Repeat | Caught | void;
+  /** Sum shown to me, for the spoken line. */
+  total: number;
   turns: number;
   onSwirl(): void;
   highlights?: TraceHighlight[];
@@ -62,7 +69,7 @@ export interface TableProps {
   buttons: ReactNode;
 }
 
-export function Table({ board, hud, extra, items, emptyText, onTrace, turns, onSwirl, highlights, dimmed, locked, concealed, tide, cover, buttons }: TableProps) {
+export function Table({ board, hud, extra, items, emptyText, onTrace, total, turns, onSwirl, highlights, dimmed, locked, concealed, tide, cover, buttons }: TableProps) {
   const me = useMe();
   const still = useReducedMotion();
   const [showPreview] = useMySetting(SETTING.showPreview, true);
@@ -74,22 +81,28 @@ export function Table({ board, hud, extra, items, emptyText, onTrace, turns, onS
   const cells = useMemo(() => rotateCells(size, board.cells, turns), [size, board.cells, turns]);
   const toView = useCallback((path: readonly number[]) => path.map((i) => rotateIndex(size, i, turns)), [size, turns]);
 
-  const latest = useRef({ onTrace, count: items.length });
+  const net = useRef<HTMLDivElement>(null);
+  const latest = useRef({ onTrace, count: items.length, total });
   useEffect(() => {
-    latest.current = { onTrace, count: items.length };
+    latest.current = { onTrace, count: items.length, total };
   });
 
   const commit = useCallback((path: number[]): TraceOutcome | void => {
     const out = latest.current.onTrace(path.map((i) => unrotateIndex(size, i, turns)));
     if (!out || typeof out === 'string') return out;
+    if ('repeat' in out) {
+      const chip = [...(net.current?.querySelectorAll('li') ?? [])].find((li) => li.textContent?.split(/[^a-z]/i).includes(out.repeat));
+      if (chip) pulse(chip);
+      return 'repeat';
+    }
     const { word, points } = out;
     setFresh(word);
-    setSaid(`${word}, ${points} ${points === 1 ? 'point' : 'points'}. ${praise(word, latest.current.count)}`);
+    setSaid(`${word}, ${points} ${points === 1 ? 'point' : 'points'}, total ${latest.current.total + points}`);
     wordFx.accept(word.length);
     const cell = box.current?.querySelectorAll('[role="gridcell"]')[path[path.length - 1]];
     if (cell) floatText(`+${points}`, cell as HTMLElement);
     if (!still) setRipple((r) => ({ id: (r?.id ?? 0) + 1, path }));
-    if (word.length >= 8) celebrate('stars', { count: 18, origin: box.current ?? undefined });
+    if (word.length >= 8 && !still) celebrate('stars', { count: 18, origin: box.current ?? undefined });
     return 'ok';
   }, [size, turns, still]);
 
@@ -104,7 +117,7 @@ export function Table({ board, hud, extra, items, emptyText, onTrace, turns, onS
     <div className="mx-auto flex w-full max-w-md flex-col gap-3">
       {hud}
       {extra}
-      <div className="h-[5.5rem] overflow-y-auto overscroll-contain rounded-card bg-surface-2 px-2.5 py-2" aria-label="Found words" role="region" tabIndex={0}>
+      <div className="h-[5.5rem] overflow-y-auto overscroll-contain rounded-card bg-surface-2 px-2.5 py-2" aria-label="Found words" role="region" ref={net} tabIndex={0}>
         <FoundWordList items={items} layout="chips" sort="recent" emptyText={emptyText} freshWord={fresh} max={200} />
       </div>
       <div className="relative">

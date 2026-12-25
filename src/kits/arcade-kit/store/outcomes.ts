@@ -104,7 +104,7 @@ export function settleWeek(): void {
     onceEver(`${me.id}:full:${view.week}`, 'together meter', async () => {
       await grantCouple('coop.milestone', { gameId: milestoneGame(), key: TOGETHER_PREFIX + view.week });
       await activity.post({
-        ...feedHome(), icon: '🌿', together: true, key: `ak:week-full:${view.week}`, text: feed.together(partner.name),
+        ...feedHome(), icon: '🌿', together: true, key: `ak:week-full:${view.week}`, text: feed.together,
       });
     });
   }

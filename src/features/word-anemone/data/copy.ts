@@ -37,7 +37,7 @@ export const copy = {
   add: 'Add',
   unpacking: 'Unpacking the dictionary…',
   bud: 'Bud',
-  budHint: (partner: string) => `Leave for ${partner}`,
+  budHint: (partner: string, left: number) => (left > 0 ? `Leave for ${partner}, ${left} left` : "That's all five for today"),
   entryLabel: (word: string) => (word ? [...word].join(' ').toUpperCase() : 'No letters yet'),
 
   // ---- toasts --------------------------------------------------------------------------------------------------------
@@ -136,7 +136,7 @@ export const copy = {
   budMineKeep: (partner: string) => `Keep it for ${partner}`,
   budMineMenu: 'Add it myself after all',
   budIsBud: "That one's already a bud.",
-  budFull: 'Five buds on this ring already. Any more and it is a hedge.',
+  budFull: "That's all five for today. Any more and it is a hedge.",
   budFailed: 'The bud did not take. Try again in a moment.',
   budElsewhere: 'That bud was left from another phone of yours. Type the word to take it back.',
   budIncoming: (from: string, label: string) => `A bud from ${from}: a word that starts with ${label.replace(' · ', ', ')} letters long.`,

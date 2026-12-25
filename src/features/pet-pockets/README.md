@@ -1,0 +1,49 @@
+# pet-pockets: Pockets and Chirps
+
+Ten otter calls whose meanings belong to the couple, a pocket for notes, coupons and wrapped things, and a comfort jar of
+kind words. Spec: `docs/specs/pet/pet-pockets.md`.
+
+## What is built (all of v1)
+
+- **Home** `/`: both otters on the water, pocket bulge and tray (three at most, never a count), the ten-call palette,
+  live and replayed calls, Quiet water chip, answer ring, rainy-day release, the "What goes in?" sheet.
+- **Paper** `/slip`, `/open/p.<id>`: notes and coupons, six wraps, a draft kept for a day, tap or slow untie, one optional
+  thank-you, cashing in. **Wrapped things** use the goods kit's `GiftSheet` and `GiftReveal` (`/open/g.<id>`).
+- **Kept drawer** `/kept`, **Comfort jar** `/jar`, **Call meanings** `/meanings`, **Settings** `/settings`.
+- **Home widget** with the status line and three quick calls.
+- One private `kindness` care entry a day for the giver, with undo.
+
+## Where things are
+
+| Path | |
+| --- | --- |
+| `logic/` | pure rules and their tests: chirps, parcels and tray, jar draw, kept order, kindness, text cleaning |
+| `content/` | meaning ideas, openers, coupon ideas, otter lines, prompts, every interface string |
+| `act/` | the writes: calls and meanings, paper, jar, drawer and housekeeping |
+| `data.ts` | collection names, typed hooks, the private `me` document |
+| `context.tsx` | the kindness entry with its toast, and the bundle on its way across the scene |
+| `ui/useReel.ts` | incoming calls: queue, cursor, captions, clearing the bundled notice |
+| `screens/`, `ui/` | screens and drawn pieces |
+
+## Deviations from the spec, and why
+
+- The private `me` document is created by `db.merge(..., { private: true })` on first use, not by an `ensureMe` that sets
+  `{}`. A set on a new device could wipe what another device had stored.
+- The scene is a little taller than 16:9 (1.55:1), so a caption fits under two 120 px otters.
+- Tucking in: the paper folds and the wrapped bundle slides across. The tie does not draw itself, because the stroke lives
+  inside the goods kit's art.
+- A released rainy-day gift opens by itself once per device. After "Keep it for later" it waits in the tray.
+- `ui/useQuery.ts` imports wouter's `useSearch`, because `useNav()` has no query yet
+  (`docs/requests/pet-pockets--nav-query.md`).
+- `GiftReveal` gets `onUse` only when every item in the gift has an installed place to go.
+
+## Known gaps
+
+- Paper is not in the goods kit's pocket, so `pet-cove`'s own pocket tray does not show it (spec 11.3). The notification,
+  the home card and this module's tray do.
+- The bundled call notice relies on the platform's one-an-hour throttle per key.
+
+## Later (spec 11.4)
+
+Timed and rainy-day paper with the care-parcel composer, the nudge menu, tending the partner's otter, the sheltering reply
+card, exercise pointers. The document shapes in `types.ts` already carry their fields.

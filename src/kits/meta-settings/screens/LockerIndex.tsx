@@ -1,5 +1,5 @@
 // /settings: every setting in one scroll, with its current value.
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 import { ChevronRight, CloudUpload } from 'lucide-react';
 import { Link } from 'wouter';
@@ -40,9 +40,27 @@ function Group({ title, children }: { title: string; children: ReactNode }): Rea
   );
 }
 
+const WAITING_MS = 3_000;
+
+/** How many changes really wait: an ordinary save is gone within a moment and is not worth a word. */
+function useWaiting(): number {
+  const { online, pendingWrites } = useConnection();
+  const some = pendingWrites > 0;
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!some) return;
+    const timer = setTimeout(() => setSlow(true), WAITING_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [some]);
+  return slow || !online ? pendingWrites : 0;
+}
+
 export function LockerIndex(): ReactElement {
   const me = useMe();
-  const { pendingWrites } = useConnection();
+  const waiting = useWaiting();
   const { sections } = useFeatureSections();
   const extras = useShellBlocks('settings.sections');
   const still = useReducedMotion();
@@ -54,9 +72,9 @@ export function LockerIndex(): ReactElement {
     ));
   return (
     <LockerPage title={str('index.title')} subtitle={str('index.sub')} actions={me && <OtterAvatar look={me.otter} size={56} animated={!still} />}>
-      {pendingWrites > 0 && (
+      {waiting > 0 && (
         <p role="status" className="flex w-fit items-center gap-2 rounded-pill bg-surface-2 px-4 py-2 text-sm font-bold text-ink-2">
-          <CloudUpload size={16} aria-hidden="true" />{str('index.outbox', { n: pendingWrites })}
+          <CloudUpload size={16} aria-hidden="true" />{str('index.outbox', { n: waiting })}
         </p>
       )}
       <Group title={str('index.group.you')}>{rows('you', 0)}</Group>

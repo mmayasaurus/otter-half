@@ -140,9 +140,9 @@ function Front({ face, size = 'full', showWhy = 'toggle', onSwap, onRetire, onUn
         <p className={cx('pk-text font-display', `pk-text--${size}`)}>{text}</p>
         {(face.why || onSwap) && (
           <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
-            <div className="min-w-0 flex-1 basis-48">{face.why && showWhy !== false && <Why text={face.why} mode={showWhy} />}</div>
+            {face.why && showWhy !== false && <div className="min-w-0 flex-1 basis-40"><Why text={face.why} mode={showWhy} /></div>}
             {onSwap && face.canSwap && (
-              <Button data-pk-swap="" variant="secondary" size="sm" icon={RefreshCw} aria-label="Swap this question" onClick={onSwap}>Swap</Button>
+              <Button data-pk-swap="" className="ml-auto" variant="secondary" size="sm" icon={RefreshCw} aria-label="Swap this question" onClick={onSwap}>Swap</Button>
             )}
           </div>
         )}

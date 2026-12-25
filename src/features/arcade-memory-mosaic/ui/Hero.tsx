@@ -37,7 +37,7 @@ export function Hero({ seats }: { seats: Seats }) {
     );
   };
   return (
-    <div className="relative overflow-hidden rounded-paper bg-cove-soft" aria-hidden="true">
+    <div className="relative overflow-hidden rounded-card bg-cove-soft" aria-hidden="true">
       <svg viewBox="0 0 900 430" className="block w-full">
         <path d="M0 300 Q112 276 225 300 T450 300 T675 300 T900 300 V430 H0Z" fill="var(--oh-cove)" opacity="0.28" />
         <path d="M0 348 Q112 326 225 348 T450 348 T675 348 T900 348 V430 H0Z" fill="var(--oh-cove)" opacity="0.34" />

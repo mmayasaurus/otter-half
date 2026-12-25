@@ -11,6 +11,7 @@ import { COPY, KIND_WORD, RARITY_WORD } from '../content/copy';
 import { actionsFor, formOf } from '../logic/availability';
 import { LONG_PRESS_MOVE_PX, LONG_PRESS_MS } from '../logic/constants';
 import type { MarketCtx, TableSlot } from '../logic/types';
+import './market.css';
 
 export interface StallGridProps {
   slots: readonly TableSlot[];
@@ -18,7 +19,7 @@ export interface StallGridProps {
   partner: Member | null;
   onOpen(itemId: ItemId, variant?: string): void;
   onHeart(itemId: ItemId): void;
-  /** ms between two cards turning over; undefined = they simply lie there */
+  /** The cards turn over one after another, from this place in the row; left out, they simply lie there. */
   dealt?: { from: number; reduced: boolean };
 }
 

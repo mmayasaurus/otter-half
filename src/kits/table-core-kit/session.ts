@@ -197,7 +197,7 @@ export class MatchSession {
       this.comfortReady = true;
       this.emit();
     });
-    void ready(RESULTS);
+    void ready(RESULTS).then(() => this.onResult());
     void ready(INDEX);
     this.onDoc();
   }

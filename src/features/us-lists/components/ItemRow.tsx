@@ -40,6 +40,7 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
   const [open, setOpen] = useState(false);
   const swipe = useRef<{ id: number; x: number; y: number; from: number; on: boolean } | null>(null);
   const swiped = useRef(false);
+  const mouse = useRef(false);
   const { data, view } = row;
   const title = nice(data.title);
   const holder = holderOf(data.dibs, now());
@@ -49,7 +50,8 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
   };
   const down = (e: PointerEvent): void => {
     swiped.current = false;
-    if (e.pointerType === 'mouse') return;
+    mouse.current = e.pointerType === 'mouse';
+    if (mouse.current) return;
     swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: x.get(), on: false };
   };
   const move = (e: PointerEvent): void => {
@@ -91,7 +93,7 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
         onPointerCancel={up}
         onContextMenu={(e) => {
           e.preventDefault();
-          onMore();
+          if (mouse.current) onMore(); // a finger's long press is the drag layer's to judge
         }}
       >
         <div className="flex min-h-14 items-center pr-1">

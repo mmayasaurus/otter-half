@@ -37,7 +37,7 @@ const gap = (a: Point, b: Point): number => Math.hypot(a.clientX - b.clientX, a.
 
 export function attachGestures(host: GestureHost): () => void {
   const { scroller } = host;
-  let mode: Mode = { kind: 'idle' };
+  let mode = { kind: 'idle' } as Mode;
   let frame = 0;
   let last = 0;
   let swallowClick = false;
@@ -125,7 +125,7 @@ export function attachGestures(host: GestureHost): () => void {
         clearTimeout(mode.timer);
         mode = { kind: 'idle' };
       }
-      if (mode.kind !== 'drag') return false;
+      if ((mode as Mode).kind !== 'drag') return false; // lift() may just have changed it
     }
     if (mode.kind === 'drag') {
       mode.pointer = p;

@@ -10,6 +10,7 @@ import { readSession } from './session-docs';
 import { bucketsOf, cursorOf, listsOf } from './session-logic';
 import { createSessionOn, ensureHandoffSessionOn, markWatchedOn, withdrawOn } from './sessions';
 import { finishPlayOn } from './finish';
+import { comparePairs, tally } from './scoring';
 import { FakeRaft } from './testing/fakeRaft';
 import type { DraftDoc, NewSession, PackDoc, PartySession } from './types';
 import type { AnySealed } from './sealed-logic';
@@ -199,6 +200,35 @@ describe('sealing', () => {
     await settle();
     expect(view(A, s, 0).mine?.answer).toBe('first');
     expect(raft.rows.get(`${COLL.entries}\n${entryId(s.id, 0, A.me)}`)?.rev).toBe(1);
+  });
+
+  it('moves on when both seal nothing, on both phones, and counts it nowhere (acceptance 22)', async () => {
+    const s = await createSessionOn(A, init());
+    for (const rt of [A, B]) { await sealOn(rt, s.id, 0, null); await settle(); }
+    for (const rt of [A, B]) {
+      expect(cursor(rt, s)).toEqual({ phase: 'reveal', step: 0 });
+      await markWatchedOn(rt, s.id, [0]);
+      expect(cursor(rt, s)).toEqual({ phase: 'answer', step: 1 });
+      const v = view(rt, s, 0);
+      expect(tally(comparePairs([v.mine!], [v.partner!]))).toMatchObject({ answered: 0, same: 0 });
+    }
+  });
+
+  it('closes an early finish for both: revealed steps stay, open ones never open (acceptance 22)', async () => {
+    const s = await createSessionOn(A, init({ pace: 'live' }));
+    for (const rt of [A, B]) { await sealOn(rt, s.id, 0, rt.me); await settle(); }
+    await sealOn(A, s.id, 1, 'only mine');
+    await settle();
+    await markWatchedOn(A, s.id, [0]);
+    await finishPlayOn(A, see(A, s), both(s));
+    await settle();
+    expect(cursor(A, s)).toEqual({ phase: 'done', step: -1 });
+    expect(cursor(B, s)).toEqual({ phase: 'reveal', step: 0 });
+    await markWatchedOn(B, s.id, [0]);
+    expect(cursor(B, s)).toEqual({ phase: 'done', step: -1 });
+    for (const step of [1, 2]) await expect(sealOn(B, s.id, step, 'late')).rejects.toMatchObject({ code: 'not-ready' });
+    expect(view(B, s, 1)).toMatchObject({ revealed: false });
+    expect(view(B, s, 1).partner).toBeUndefined();
   });
 
   it('refuses what cannot be sealed', async () => {

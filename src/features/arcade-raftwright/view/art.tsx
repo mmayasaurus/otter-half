@@ -5,6 +5,8 @@ import { motion } from 'motion/react';
 import { OtterAvatar } from '@/core/ui';
 import type { Member } from '@/core/sdk';
 import { SEA_TOKENS, ShapeIcon, tokenSet, useCalmEffects } from '@/kits/arcade-board-kit';
+import type { HowToStep } from '@/kits/arcade-kit';
+import { HOW_TO } from '../content';
 import { bundle } from '../logic/bundles';
 import { SECTIONS_PER_RAFT, raftLook } from '../logic/fleet';
 
@@ -32,7 +34,7 @@ export function RaftArt({ k, sections = SECTIONS_PER_RAFT, label, className }: {
       viewBox="0 0 160 112" className={className} focusable="false"
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      <ellipse cx="80" cy="97" rx="74" ry="9" fill="var(--oh-info, #6fb3c8)" opacity="0.28" />
+      <ellipse cx="80" cy="97" rx="74" ry="9" fill="var(--color-cove)" opacity="0.28" />
       {done && (
         <g>
           <path d="M80 70 V14" stroke={wood.dark} strokeWidth="4.5" strokeLinecap="round" />
@@ -100,7 +102,7 @@ const Frame = ({ children }: { children: ReactNode }) => (
 const Icon = ({ code, cell = 11 }: { code: number; cell?: number }) => <ShapeIcon shape={bundle(code).shape} tone={bundle(code).tone} cell={cell} label="" />;
 
 /** One sketch for each how-to step, in order. */
-export const HOW_TO_ART: readonly ReactNode[] = [
+const HOW_TO_ART: readonly ReactNode[] = [
   <Frame key="lay">
     <MiniDeck grid={['.......', '..***..', 'pp...rr', 'pp..rr.']}>
       <g transform="translate(44 20)">
@@ -138,6 +140,8 @@ export const HOW_TO_ART: readonly ReactNode[] = [
     <Icon code={12} /><Icon code={3} />
   </Frame>,
 ];
+
+export const HOW_TO_STEPS: HowToStep[] = HOW_TO.map((step, i) => ({ ...step, art: HOW_TO_ART[i] }));
 
 // ---------------------------------------------------------------- the lobby strip
 

@@ -16,7 +16,7 @@ wirePorts({
   grant: (req) => rewards.grant({ ...req, moduleId: MODULE }),
   preview: (key) => rewards.preview(key),
   notify: (n) => notify.send({ ...n, title: n.title.slice(0, NOTICE_TITLE_MAX) }),
-  resolve: (tag) => notify.resolve(tag),
+  resolve: (tag, whose = 'me') => notify.resolve(tag, { for: whose }),
   async post(p) {
     await feed.post(p);
   },

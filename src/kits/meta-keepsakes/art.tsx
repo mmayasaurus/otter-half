@@ -208,7 +208,7 @@ const HINGE: Point = [50, 86];
 function fan(ridges: number, radius: number, bump: number, spread: number): { outline: string; ribs: string } {
   const point = (i: number, r: number): Point => {
     const a = -Math.PI / 2 - spread / 2 + (i / ridges) * spread;
-    return [HINGE[0] + Math.cos(a) * r * 0.98, HINGE[1] - 6 + Math.sin(a) * r];
+    return [HINGE[0] + Math.cos(a) * r * 0.7, HINGE[1] - 6 + Math.sin(a) * r];
   };
   let outline = `M${HINGE[0]} ${HINGE[1]}L${n1(point(0, radius)[0])} ${n1(point(0, radius)[1])}`;
   let ribs = '';

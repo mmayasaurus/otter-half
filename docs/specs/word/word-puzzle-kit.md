@@ -679,7 +679,8 @@ cream!" → `icecream`). Words are content, never dictionary-checked. Duplicates
    uniformly from the multiset of letters of the placed words (near-misses).
 5. Post-scan, always in all eight directions regardless of level: (a) each word must occur exactly once,
    counting occurrences as distinct line segments so a palindrome is not counted twice; (b) no substring of 4
-   to 8 letters on any line in any direction satisfies `opts.isDenied`. For each violation re-roll the filler
+   to 8 letters on any line in any direction satisfies `opts.isDenied`, except one lying wholly inside a word or the
+   message the author chose (`skillet` holds `kill`; no filler could cure that). For each violation re-roll the filler
    cells it touches and scan again, up to 30 passes; a violation touching no filler cell fails the attempt.
 
 Result: `placements` in the caller's (normalised, de-duplicated) word order. `placementCells(grid, i)` lists a
@@ -1019,7 +1020,6 @@ validators and tests.
 - Keyword ciphers and number or glyph ciphers.
 - Word-search themes that bias filler toward decoy fragments of the hidden words.
 - Moving generation to a Web Worker if real-phone profiling shows a visible hitch.
-
 
 ## Changes
 

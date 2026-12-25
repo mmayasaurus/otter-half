@@ -287,7 +287,7 @@ several jobs, and toward jobs on both boards when done together.
 | `errand` | 1 each | Yarn `errand.back`, `by` me | `rpg-lodge` registered |
 | `craft` | 1 each | receipts of kind `exchange` and `pledge` for a recipe, by me (request S1) | S1 has shipped and `rpg-gear` registered |
 | `upgrade` | 1 each | receipts of kind `upgrade`, by me (request S1) | the same |
-| `fish`, `cook`, `insync`, `counter` | present counter value − `slot.base` | `useCounters()`: `rpg.fish`, `rpg.meals`, `rpg.insync`, or the named one | the counter exists in `useCounters()` and, for fish and cook, the module is registered |
+| `insync`; `fish`, `cook`, `counter` once a definition uses them (C3) | present counter value − `slot.base` | `useCounters()`: `rpg.fish`, `rpg.meals`, `rpg.insync`, or the named one | the counter exists in `useCounters()` and, for fish and cook, the module is registered |
 
 - "Registered" = `getFeature(id)` is defined and its status is not `hidden`.
 - Counter goals store `base` = the counter's value when the job is drawn. Counters belong to the pair, so either
@@ -386,7 +386,11 @@ previous step (`start` for the first). A step is complete when:
 
 When the current step is complete, any phone on the Slate or the errand screen writes
 `rpg.questStep(questId, stepId, { by })`, `by` = the member of the entry, or `'both'` when two members or a joint run did it. It then looks
-at the next step. This works offline, since `questStep` is a plain merge.
+at the next step. This works offline, since `questStep` is a plain merge that skips a step it already sees. (Two phones ticking in
+the same second may both write; the later `doneAt` stands and nothing depends on which.)
+
+A step with its own reward (`onDone` in the engine's type; no shipped pack uses it yet) is ticked online only: first
+`rpg.grant(step.onDone, 'qstep.' + questId + '.' + stepId, { to: 'each' })`, then `questStep`.
 
 **`stepAction` for `run` steps.** `rpg.openRun({ kind, defId, origin: { questId }, returnTo })`, then
 `const p = rpgLinks.parse(rpgLinks.run({ id, kind })); nav.open(p.moduleId, p.rest)`. If `quest.runId` names an open run the button is "Go back in" and opens it.
@@ -658,7 +662,7 @@ Closings, used when the errand has none of its own (the giver says it):
 1. "Well. That is that, and better than it was."
 2. "I would have managed. It would not have been as nice."
 3. "Thank you. I have written it down so I cannot deny it."
-4. "Off you go. Take a biscuit. One each."
+4. "Off you go. There would be biscuits, if there were biscuits."
 
 Feed: "“{title}” is settled at {region}. {a} and {b} did it in halves." (`by: 'both'`) · "“{title}” is settled at {region}. Everyone
 is pleased and one person admits it." (otherwise)
@@ -844,20 +848,21 @@ intervals or timers. All pure functions take `today`, `week` and `now` as argume
 
 File each as `docs/requests/rpg-quests--<topic>.md` at build time if it is still open.
 
-**Shapes mapped by `normalize.ts`** (accept all; prefer whatever `rpg-engine` publishes in the end):
+**Shapes mapped by `normalize.ts`.** The engine's published types (its 3.12) are the contract, and packs are compiled against
+them. Build and test the rows marked **engine** first. The others are a tolerant reading of what the pack specs still
+say; add one only if the shipped pack really has that shape.
 
 | Thing | Shape | Mapped to |
 |---|---|---|
-| Odd Job | content: `goal.k`, `n` beside `goal`, `pair`, `weight`, `minChapter` | as is |
-| | engine: `goal: { k, n, tag? }`, `give` | `runs` → `node`; `settle` tag → `family`; `check` tag → `band`; `camp` → `kettle`; `weight` 10, `minChapter` 0 |
+| Odd Job | **engine** (same as content): `{ title, text, pair, weight, minChapter, n, goal: { k, … } }` | as is |
 | | Deeps: `goal: { counter, n, regionId? }`, `reward` | `counter`; `minChapter` = the pack's chapter; one with a `regionId` is uncountable in v1 and never drawn |
 | | rewards on the definition | ignored: every Odd Job pays the same (section 7) |
-| Errand step | Shallows `goal.k`: `scene`, `both`, `settle`, `bring` | `run` either, `run` each, `settle`, `bring` |
+| Errand step | **engine**: `goal.k` `run`, `flag`, `settle`, `collect`, `both { act }`, with `by: 'either' \| 'each' \| 'a' \| 'b'` | `run` with `who` from `by` (letters as in the Deeps row; no `by` → `either`), `flag`, `settle`, `bring`; `both` → `run` each when `act` is a scene id, else `done` |
+| | Shallows `goal.k`: `scene`, `both`, `settle`, `bring` | `run` either, `run` each, `settle`, `bring` |
 | | Midwaters: `sceneId`, `by: 'either' \| 'each'` | `run` with that `who` |
 | | Deeps: `by: 'a' \| 'b' \| 'either' \| 'both'`, `run?` | first lettered step → `either`; a later step with the other letter → `other`; `both` → `each`; no `run` → `done` |
-| | engine `goal.k`: `run`, `flag`, `collect`, `both` | `run` either, `flag`, `bring`; `both` with an act that is a scene id → `run` each, else `done` |
-| Errand reward | `xp` + `bundle`; `rewards.{xp,bundle,flag}`; `reward`; `give` | one Bundle; `loot: 'id'` → `[{ tableId: 'id', level }]` |
-| Tending | Shallows `chapter.tendingIds` + `TendingDef`; Midwaters `chapter.tendingSceneIds`; Deeps `chapter.tending[]` with `if`, `once` | `{ sceneId, chapterId, regionId, weight, once, requires }` |
+| Errand reward | **engine** `give: Bundle`; also `xp` + `bundle`; `rewards.{xp,bundle,flag}`; `reward` | one Bundle; `loot: 'id'` → `[{ tableId: 'id', level }]` |
+| Tending | **engine**: `index.all('tending')`, `TendingDef { id, chapterId, sceneId, weight, once?, requires? }`; also Midwaters `chapter.tendingSceneIds`; Deeps `chapter.tending[]` with `if` | `{ sceneId, chapterId, regionId, weight, once, requires }` |
 
 Which errands belong to a chapter: `chapter.questIds` if present, else `index.all('quest')` by `chapterId`, else by the pack's id prefix.
 
@@ -866,11 +871,12 @@ Which errands belong to a chapter: `chapter.questIds` if present, else `index.al
 | B1 | `rpg-battle` | Add `tally: 'c{cashes}u{unties}'` to the Yarn data of a finished fight (it already holds both numbers; the entry stays within 8 keys) | `HAS_TALLY = false`: `cash` and `untie` jobs are not drawn |
 | S1 | `rpg-save` | `useReceipts({ kinds, since, by }): { kind, at }[]` for `upgrade`, `exchange` and `pledge`, with a marker that tells a craft from cooking | `craft` and `upgrade` jobs are not drawn |
 | S2 | `rpg-save` | `useSteps().offPathToday: number` | No line in advance; after a run with `xpPct` 50 (`useRun`) the banner shows for the rest of the day |
-| S3 | `rpg-save` | List `errand` in `YARN_KINDS`; treat `start`, `up`, `visit` as ordinary step ids | The entry is accepted anyway; the Yarn screen uses its default sentence |
+| S3 | `rpg-save` | List `errand` (data `questId`, `title`) in `YARN_KINDS`; treat `start`, `up`, `visit` as ordinary step ids | The entry is accepted anyway; `rpg-chronicle` has lines for it |
 | S4 | `rpg-save`, `rpg-engine` (release 2) | `startExpedition` for `kind: 'far'` takes `rows: 5 \| 9` and `conditionIds`, stored on the document | Far Lines stays closed |
 | S5 | `rpg-save` (later) | Counters `rpg.jobs`, `rpg.sideErrands`, `rpg.visits`, for the platform's milestones | Numbers stay derived and local to the folder |
-| C1 | `rpg-content` | `index.all('tending')`, or one agreed field on `ChapterDef` | The adapter |
+| C1 | packs | **Settled:** the engine has kind `'tending'` and `ChapterPack.tending`. Packs fill it | The adapter |
 | C2 | `rpg-content` | `loot-odd-job` gives one or two common materials and never an item, since up to six are filed a day | Whatever ships |
+| C3 | `rpg-engine`, `rpg-content` | Neither goal union has fishing or cooking, though both briefs want them on the Slate. Add `{ k: 'fish' }` and `{ k: 'cook' }` (`n` stays beside `goal`) and two or three jobs of each | No such jobs are drawn; the counting rows in 4.4 are ready |
 | D1 | `rpg-pack-deeps`, `rpg-content` (release 2) | Far Lines conditions move to core | 4.10 |
 | H1 | `rpg-hub` | `useSlateItems()` follows 5.2, including the new-chalk item | The hub shows stored jobs and flags only |
 | T1 | `rpg-story` | Write `band` in the Yarn data of scenes with a check; for `each` scenes hide the option already taken | `check` jobs only count entries that have it |
@@ -917,3 +923,10 @@ two-phone scenario.
 4. Pair Knack re-picks past level 30; region-bound Odd Jobs from the Deeps pack.
 5. An errand told as a two-page keepsake: both halves side by side, for the folder.
 6. Answering a doodle with a doodle: two margins that meet in the middle once both are drawn.
+
+### 11.8 Changes
+
+1. The engine's published Odd Job, quest and Tending types are the contract for `normalize.ts`; the older engine shape
+   (`runs`, `tag`, `camp`) is dropped (11.4).
+2. Steps may carry `onDone` (4.7).
+3. `fish`, `cook` and `counter` goals are ready but not drawn until C3 lands.

@@ -9,7 +9,7 @@ import { FeatureIcon } from '../parts/common';
 import { targetOf } from '../logic/inbox';
 import { groupByDay } from '../logic/days';
 
-const KIND: Record<InboxItem['kind'], string> = { turn: 'Your move', nudge: 'A little wave', gift: 'Left for you', info: '' };
+const KIND: Record<InboxItem['kind'], string> = { turn: 'Your move', nudge: 'A little nudge', gift: 'Left for you', info: '' };
 
 export function InboxScreen() {
   const inbox = useInbox();

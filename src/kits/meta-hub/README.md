@@ -106,10 +106,13 @@ Device prefs: `hub.minutes`, `hub.surprise`, `hub.pinHintSeen`, `hub.answers`.
 - Badges sit on the icon's corner, not the tile's: on `md` and `lg` the tile corner holds the info button.
 - `sm` titles wrap to two lines instead of being cut after one.
 - With large text the grid falls to one column of `md` tiles, not `lg` ones, and it does so by available width.
+- The "This week" ribbon hangs over the card's top edge. Across the corner it covered the icon.
 - `?sheet=` is removed when the sheet opens, not when it closes. Back behaves the same.
 - Invites carry an extra `today` counter. A re-invite overwrites its document, so without it re-sends would not count
   towards the five a day.
 - "First seen" uses compare-and-set on `meta-hub.me`, which reaches the server by itself, instead of `db.fetch` first.
 - `listFeatures()` includes `listed: false` features (check `listed`); shelves, suggestions and Surprise leave them out.
 - `stores.ts` is split into `data.ts` (writes) and `stores.ts` (hooks); `HubPage.tsx` and `ports.ts` are extra.
+- Four invite lines differ from the spec's examples: Bottle Post refuses a name beside "fancies", "has in mind",
+  "thought of" or "pencilled in". A name may only sit beside a finished, generous act; `data.test.ts` lints the filled lines.
 - `TileBadges.fresh` is always `false`, as the spec reserves it.

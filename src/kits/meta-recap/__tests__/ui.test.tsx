@@ -40,6 +40,7 @@ async function setup(now = noon('2026-12-13')) {
     store: a.store,
     parts: { RewardChips: ({ receipt }) => <i data-chip={receipt.shells + receipt.pearls} />, KeepsakeCardView: ({ card }) => <i>{card.title}</i> },
     useOtters: () => [ANA, BO].map((id) => ({ id, name: id, look: { fur: '#a9653a', belly: '#f7e0bb', eyes: 'round' } })),
+    useAnswersOpen: () => false,
   };
   const show = async (ui: React.ReactNode) => {
     host = document.body.appendChild(document.createElement('div'));
@@ -96,6 +97,21 @@ describe('one report', () => {
     host.remove();
     await show(<TideReportScreen params={{ '*': '' }} />);
     expect(host.textContent).toContain('Tide Report');
+  });
+});
+
+describe('a Raft Day', () => {
+  it('shows the question, leads to the Almanac for the answers, and pays nothing itself', async () => {
+    const { raft, a, show } = await setup(noon('2027-01-01'));
+    a.store.setLive({ ...LIVE, pairedDay: '2026-12-01', raftDay: { n: 1, date: '2027-01-01', question: { id: 'q', text: 'What did the tide bring us?' } } });
+    await a.store.ensureCurrent();
+    await show(<TideReportScreen params={{ '*': 'raft-day/2027-01' }} />);
+    expect(host.textContent).toContain('What did the tide bring us?');
+    expect(host.querySelector('[data-chip]')).toBeNull();
+    expect(a.store.homeRaftDay()).toBeNull();
+    expect(raft.grants.size).toBe(0);
+    await press('Answer together');
+    expect(window.location.pathname).toBe('/almanac/raft-days/1');
   });
 });
 

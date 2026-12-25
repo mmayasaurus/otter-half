@@ -74,7 +74,7 @@ export function Board({ id }: { id: string }) {
     const recut = async (): Promise<void> => {
       if (!(await confirmDialog({ title: 'Re-cut it fresh?', body: 'Pieces you already joined start over.', confirmLabel: 'Re-cut it' }))) return;
       const n = countOf(puzzle.data) as 12 | 24 | 48 | 96;
-      await removePuzzleKeepingPhoto(puzzle, () => createPuzzle({ source, title, stopwatch, count: n }, seats), (next) => nav.go(`/p/${next}`, { replace: true }));
+      await removePuzzleKeepingPhoto(puzzle, () => createPuzzle({ source, title, stopwatch, count: n, replaces: puzzle.id }, seats), (next) => nav.go(`/p/${next}`, { replace: true }));
     };
     return (
       <Notice title="This mosaic was cut before an update.">
@@ -290,8 +290,11 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
       stage.tick();
       const t = performance.now();
       const s = live.current;
-      if (stage.held) lastTouch.current = t;
-      setAwake(t - lastTouch.current < IDLE_MS);
+      if (stage.held?.kind === 'drag') lastTouch.current = t;
+      const here = t - lastTouch.current < IDLE_MS;
+      setAwake(here);
+      // A piece picked with a tap and then forgotten must not stay locked for the other phone.
+      if (!here) stage.letGo(true);
       const r = running.current;
       const dt = t - r.last;
       r.last = t;
@@ -317,8 +320,8 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   useEffect(() => {
     const leave = (): void => {
       flushClock();
-      if (!db.get(PUZZLES, id)) return;
-      markVisit(id, mySeat);
+      // Only a table that was really looked at counts as a visit; the news keeps until then.
+      if (opened.current && db.get(PUZZLES, id)) markVisit(id, mySeat);
     };
     const hidden = (): void => {
       if (document.hidden) leave();
@@ -357,17 +360,26 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
     return () => clearTimeout(timer);
   }, [finishing, calmMotion, id, mySeat]);
   const writing = useRef(false);
+  const owed = useRef(false);
+  const [tries, setTries] = useState(0);
   const complete = board.complete;
   useEffect(() => {
-    if (!complete || done || !online || writing.current) return;
+    if (!complete || (done && !owed.current) || !online || writing.current) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     writing.current = true;
     flushClock();
     void finishPuzzle(id, fresh(), { seats, partnerHere: partnerHere.current })
-      .catch(() => undefined)
+      .then(() => {
+        owed.current = false;
+      }, () => {
+        owed.current = true;
+        timer = setTimeout(() => setTries((k) => k + 1), 4000);
+      })
       .finally(() => {
         writing.current = false;
       });
-  }, [complete, done, online, id, fresh, seats, flushClock]);
+    return () => clearTimeout(timer);
+  }, [complete, done, online, id, fresh, seats, flushClock, tries]);
 
   // ---- dev hook for the two-phone scenario
   useEffect(() => {
@@ -435,9 +447,9 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
           timerMs={data.stopwatch ? clockMs : undefined}
           objective={(
             <span className="flex items-center gap-2.5">
-              <span className="font-display text-lg nums" data-testid="mosaic-progress">{joined} of {n}</span>
-              <span className="flex items-center gap-1 nums"><Avatar member={seats.me} size={24} decorative />{tally[mySeat]}</span>
-              {partner && <span className="flex items-center gap-1 nums"><Avatar member={partner} size={24} decorative />{tally[theirSeat]}</span>}
+              <span className="font-display text-lg tabular-nums" data-testid="mosaic-progress">{joined} of {n}</span>
+              <span className="flex items-center gap-1 tabular-nums"><Avatar member={seats.me} size={24} decorative />{tally[mySeat]}</span>
+              {partner && <span className="flex items-center gap-1 tabular-nums"><Avatar member={partner} size={24} decorative />{tally[theirSeat]}</span>}
               {!online && <span className="size-2.5 flex-none rounded-pill bg-warn" role="img" aria-label="Saved on this phone. It'll catch up." title="Saved on this phone. It'll catch up." />}
             </span>
           )}
@@ -490,7 +502,7 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
           {lid && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-scrim p-5" data-testid="mosaic-lid">
               <Card padded="sm" className="flex max-h-full" style={{ width: `min(100%, calc(58vh * ${crop.w / crop.h}))` }}>
-                <Picture picture={source} crop={crop} alt="The whole picture, from the lid of the box" className="w-full rounded-field" />
+                <Picture picture={source} crop={crop} alt="The whole picture, from the lid of the box" className="w-full rounded-control" />
               </Card>
             </div>
           )}
@@ -524,7 +536,7 @@ function LidButton({ open, onOpen, children }: { open: boolean; onOpen: (open: b
   return (
     <button
       type="button" aria-label="Look at the lid" aria-pressed={open} data-testid="mosaic-lid-button"
-      className="oh-press relative flex size-11 flex-none touch-none items-center justify-center overflow-hidden rounded-field border-2 border-line-strong"
+      className="transition-transform active:scale-95 motion-reduce:transform-none relative flex size-11 flex-none touch-none items-center justify-center overflow-hidden rounded-control border-2 border-line-strong"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
         pressed.current = performance.now();
@@ -540,7 +552,7 @@ function LidButton({ open, onOpen, children }: { open: boolean; onOpen: (open: b
       }}
     >
       {children}
-      <BookImage size={16} aria-hidden="true" className="absolute bottom-0 right-0 rounded-tl-field bg-surface p-0.5 text-ink" />
+      <BookImage size={16} aria-hidden="true" className="absolute bottom-0 right-0 rounded-tl-control bg-surface p-0.5 text-ink" />
     </button>
   );
 }

@@ -5,7 +5,7 @@ import { blobs } from '@/core/sdk';
 import { haptics, pulse, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { Button, Card, Chip, Dialog, Menu, confirmDialog, cx, formatDay, toast, type MenuItem } from '@/core/ui';
-import { ReactionRow, RefChip, Sticker, useIsKept, useReactions } from '@/kits/us-common-kit';
+import { ReactionRow, RefChip, Sticker, isKept, useIsKept, useReactions } from '@/kits/us-common-kit';
 import { sealErrorMessage } from '@/kits/us-seal-kit';
 import { needsTellFirst } from './logic';
 import { metaOf, noteRef, routes, type Bottle, type PhotoRef } from './model';
@@ -80,19 +80,20 @@ export function useLetterMenu(e: Bottle | undefined, after: () => void): MenuIte
       toast('Copying is blocked here. You can select the words instead.', { tone: 'warn' });
     }
   };
-  const remove = async (): Promise<void> => {
-    const sure = await confirmDialog({
-      title: 'Remove this letter?', body: 'It leaves your tin. You can put it back from settings for 30 days.', confirmLabel: 'Remove', cancelLabel: 'Leave it', danger: true,
-    });
-    if (!sure) return;
-    const undo = await removeLetter(e);
-    toast('Out of your tin.', { duration: 8000, action: { label: 'Undo', onClick: () => quietly(undo()) } });
-    after();
-  };
   return [
     ...(e.body.text ? [{ label: 'Copy the words', onSelect: () => void copy() }] : []),
-    ...(e.mine ? [] : [{ label: 'Remove from my tin', danger: true, onSelect: () => void remove() }]),
+    ...(e.mine ? [] : [{ label: 'Remove from my tin', danger: true, onSelect: () => void askToRemove(e, after) }]),
   ];
+}
+export async function askToRemove(e: Bottle, after?: () => void): Promise<void> {
+  const sure = await confirmDialog({
+    title: 'Remove this letter?', body: `It leaves your tin. You can put it back from settings for 30 days.${isKept(noteRef(e.id, e.label)) ? ' It also comes off the scrapbook for you both.' : ''}`,
+    confirmLabel: 'Remove', cancelLabel: 'Leave it', danger: true,
+  });
+  if (!sure) return;
+  const undo = await removeLetter(e);
+  toast('Out of your tin.', { duration: 8000, action: { label: 'Undo', onClick: () => quietly(undo()) } });
+  after?.();
 }
 
 /** The reader's letter with everything under it. `inSheet` leaves "Tell them now" to the kit's own button. */

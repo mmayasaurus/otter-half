@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChevronDown } from 'lucide-react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
-import { Button, Chip, SegmentedControl, Select, Switch, TextArea, TextField, cx, toast } from '@/core/ui';
+import { Button, Chip, ChipGroup, SegmentedControl, Select, Switch, TextArea, TextField, cx, toast } from '@/core/ui';
 import {
   CUSTOM_FIELD_MAX, CUSTOM_MIN_LEN, DEPTH_NAMES, MAX_WAITING_BOTTLES, TOPICS, TOPIC_LABELS,
 } from '../constants';
@@ -13,6 +13,7 @@ import { updateBottle } from '../store/customStore';
 import type { BottleSlot, CustomCard, Depth, Setting, Topic } from '../types';
 import { useCustomCards } from '../useCustomCards';
 import { BottleGlyph } from './glyphs';
+import { isLargeText } from './largeText';
 
 interface Draft { text: string; extra: Record<string, string>; sealed: boolean; depth: Depth; setting: Setting; topics: Topic[] }
 
@@ -118,7 +119,7 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
         const value = draft.extra[f.key] ?? '';
         const change = (v: string) => patch({ extra: { ...draft.extra, [f.key]: v } });
         return f.options
-          ? <Select key={f.key} label={f.label} optional={!f.required} options={f.options} value={value} onChange={change} disabled={full} />
+          ? <Select key={f.key} label={f.label} optional={!f.required} options={f.options.map((o) => ({ value: o, label: o[0].toUpperCase() + o.slice(1) }))} value={value} onChange={change} disabled={full} />
           : <TextField key={f.key} label={f.label} optional={!f.required} value={value} onChange={change} disabled={full}
             autoComplete="off" error={overlong.has(f.key) ? `Keep it to ${fieldLimit(f.maxLen)} characters.` : undefined} />;
       })}
@@ -134,8 +135,8 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
         </button>
         <div id={tagsId} hidden={!tagsOpen} className="pt-2">
           <div className="flex flex-col gap-4">
-            <SegmentedControl className="[&_button]:px-1" label="Depth" options={DEPTHS} value={String(draft.depth)} onChange={(d) => patch({ depth: Number(d) as Depth })} />
-            <SegmentedControl className="[&_button]:px-1" label="Where it fits" options={SETTINGS} value={draft.setting} onChange={(setting) => patch({ setting })} />
+            <Pick label="Depth" options={DEPTHS} value={String(draft.depth)} onChange={(d) => patch({ depth: Number(d) as Depth })} />
+            <Pick label="Where it fits" options={SETTINGS} value={draft.setting} onChange={(setting) => patch({ setting })} />
             <div role="group" aria-label="Touches on">
               <p className="mb-2 text-sm font-bold text-ink-2">Touches on…</p>
               <div className="flex flex-wrap gap-2">
@@ -157,6 +158,16 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
       </div>
     </form>
   );
+}
+
+/** One of a few: a segmented row, or chips that wrap when the text is large. */
+function Pick<T extends string>({ label, options, value, onChange }: {
+  label: string; options: { value: T; label: string }[]; value: T; onChange: (v: T) => void;
+}) {
+  const [large] = useState(isLargeText);
+  return large
+    ? <ChipGroup label={label} options={options} value={value} onChange={(v) => { if (v) onChange(v); }} />
+    : <SegmentedControl className="[&_button]:px-1" label={label} options={options} value={value} onChange={onChange} />;
 }
 
 /** The form has turned into a bottle: it bobs twice and drifts out of sight. */

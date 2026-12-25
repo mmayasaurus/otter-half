@@ -10,6 +10,7 @@ import EntryDetail from './screens/EntryDetail';
 import Flow from './screens/Flow';
 import Fluffed from './screens/Fluffed';
 import Home from './screens/Home';
+import Insights from './screens/Insights';
 import Settings from './screens/Settings';
 import Shared from './screens/Shared';
 import { openJobs, retryCare } from './store';
@@ -54,6 +55,7 @@ export default function App(): ReactNode {
   if (nav.path === '/') return item ? <Redirect to={`/new${query}`} /> : <Home who={who} />;
   if (nav.path === '/new') return <Flow who={who} />;
   if (nav.path === '/calendar') return <Calendar who={who} />;
+  if (nav.path === '/insights') return <Insights who={who} />;
   if (nav.path === '/shared') return <Shared who={who} />;
   if (nav.path === '/settings') return <Settings who={who} />;
   const saved = nav.match('/saved/:id');

@@ -192,8 +192,10 @@ export interface RaftDayInput {
   /** 'YYYY-MM' */
   month: string;
   day: DayKey;
-  /** Months since pairing, >= 1. */
+  /** Months since pairing, >= 1. Like `day`, from the Almanac's useRaftDay(). */
   n: number;
+  /** The Almanac's question for this Raft Day. */
+  question: { id: string; text: string };
   members: MemberId[];
   /** Items since the previous Raft Day (or the pairing). */
   feed: readonly RecapFeedItem[];
@@ -203,8 +205,6 @@ export interface RaftDayInput {
   hiddenModules: readonly string[];
   /** Prompt text only, never an answer. */
   favourite: { text: string; link?: DeepLink } | null;
-  /** Fresh questions of earlier Raft Days. */
-  usedQuestionIds: readonly string[];
 }
 export interface RaftDayRow {
   key: string;
@@ -220,7 +220,7 @@ export interface RaftDayCardData {
   /** "Raft Day 7" or "One year on the Raft". */
   title: string;
   rows: RaftDayRow[];
-  /** The fresh question, always present. */
+  /** Copied from the input, always present. */
   question: { id: string; text: string };
 }
 
@@ -272,8 +272,6 @@ export interface RecapWiring {
   useFresh?: () => readonly FreshItem[];
   /** Hook. Season for the card tint. Default: null (neutral paper). */
   useSeason?: () => SeasonId | null;
-  /** Hook. Server ms of pairing. Default: the later `joinedAt`; null in solo float. */
-  usePairedAt?: () => number | null;
   /** A favourite kept question from a window, prompt text only, or null. */
   favouriteQuestion?: FavouriteQuestionFn;
   links?: Partial<RecapLinks>;
@@ -284,6 +282,7 @@ export interface RecapSourceProps {
   /** Replaces that provider's last offer. */
   offerSuggestions(providerId: string, candidates: readonly SuggestionCandidate[]): void;
   offerFresh(providerId: string, items: readonly FreshItem[]): void;
+  /** @deprecated Accepted and ignored: the pairing day comes from the Almanac. Contributors built earlier still call it. */
   offerPairedAt(ms: number | null): void;
   offerFavouriteQuestion(fn: FavouriteQuestionFn | undefined): void;
 }

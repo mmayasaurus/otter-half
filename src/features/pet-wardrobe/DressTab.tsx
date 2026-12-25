@@ -1,5 +1,5 @@
 // Dress: eight slots, the pieces for one of them, and nothing saved until "Wear this" (spec 3.2).
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { Store } from 'lucide-react';
 import { haptics, sfx } from '@/core/fx';
@@ -22,6 +22,12 @@ import { BareTile, Mark, Tile } from './Tile';
 
 function SlotRow({ slot, shown, onPick }: { slot: WearSlot; shown: Worn; onPick: (slot: WearSlot) => void }): ReactNode {
   const row = useRef<HTMLDivElement>(null);
+  // Coming back to a slot further along, or arriving on one from a link, must not leave it out of sight.
+  useEffect(() => {
+    const box = row.current;
+    const chip = box?.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
+    if (box && chip) box.scrollTo?.({ left: chip.offsetLeft - (box.clientWidth - chip.offsetWidth) / 2 });
+  }, [slot]);
   const onKeyDown = (e: KeyboardEvent): void => {
     const at = SLOT_ORDER.indexOf(slot);
     const to = e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowLeft' ? at - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? SLOT_ORDER.length - 1 : null;
@@ -42,10 +48,7 @@ function SlotRow({ slot, shown, onPick }: { slot: WearSlot; shown: Worn; onPick:
             aria-label={`${SLOT_LABEL[s]}, ${filled ? nameOf(shown[s] ?? '') : 'bare'}`}
             className={cx('flex min-h-14 min-w-14 flex-none flex-col items-center justify-center gap-0.5 rounded-control border-2 px-2 py-1 text-xs font-bold',
               on ? 'border-primary bg-primary-soft text-primary' : 'border-transparent bg-surface text-ink-2')}
-            onClick={(e) => {
-              onPick(s);
-              e.currentTarget.scrollIntoView?.({ inline: 'center', block: 'nearest' });
-            }}>
+            onClick={() => onPick(s)}>
             <SlotGlyph slot={s} />
             <span className="flex items-center gap-1">
               {SLOT_LABEL[s]}

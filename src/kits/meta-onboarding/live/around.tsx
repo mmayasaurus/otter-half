@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useSyncExternalStore, type ReactElement } from 'react';
 import { OfflineError, useConnection } from '@/core/sdk';
 import { useFeatures } from '@/core/registry';
-import { NotAvailableError, useRaftKey, useRaftKeyStatus } from '@/core/consent';
+import { HoldButton, NotAvailableError, useRaftKey, useRaftKeyStatus } from '@/core/consent';
 import { PawHoldPad, TideGoalCard, useAshore, usePawHold } from '@/core/days';
 import { useStat } from '@/core/keepsakes';
 import { RewardChips, useBond, useUnlock } from '@/core/rewards';
@@ -84,4 +84,5 @@ export const parts: PartsPort = {
   PawPad: PawHoldPad,
   TideGoal: TideGoalCard,
   Chips: ({ receipt }) => (receipt ? <RewardChips receipt={receipt} anchor="inline" /> : null),
+  Hold: HoldButton,
 };

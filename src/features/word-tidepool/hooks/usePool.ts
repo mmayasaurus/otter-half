@@ -214,8 +214,9 @@ export async function reportPool(poolId: string, pool: PoolDoc, meId: string, pa
   if (!final || !mine || mine.count === 0) return;
   if (!(await claimReport(COLL.dips, dipId(poolId, meId)))) return;
   const bothSwam = partnerId !== null && (final.by[partnerId]?.count ?? 0) > 0;
-  await wordMoment(ID, { type: 'finished', ref: poolId, mode: 'coop', outcome: final.stars > 0 ? 'clear' : 'miss', score: final.score });
-  if (final.stars > 0 && bothSwam) await wordMoment(ID, { type: 'together', ref: poolId, reason: 'coop' });
+  // A clear pays the pair, so stars earned by one of us alone are reported without an outcome.
+  const outcome = final.stars === 0 ? 'miss' : bothSwam ? 'clear' : undefined;
+  await wordMoment(ID, { type: 'finished', ref: poolId, mode: 'coop', ...(outcome ? { outcome } : {}), score: final.score });
   if (final.pct > 0) await wordMoment(ID, { type: 'best', key: `coop-pct-${pool.board}`, value: final.pct, higherIsBetter: true });
   if (final.stars === 3 || final.cleared) {
     await wordMoment(ID, { type: 'milestone', key: `coop:${poolId}`, feedText: `cleared ${pool.name} together ${starText(final.stars)}`, link: link(ID, `/coop/${poolId}/result`), icon: '🌊', together: true });

@@ -64,7 +64,7 @@ export function DiscoveryGlyph({ kind, destinationId, size = 48, fresh = false }
   const dark = dest.habitat === 'sea-cave' || dest.habitat === 'bay';
   const ink = dark ? '#f4f7ea' : darken(water, 0.55);
   return (
-    <svg className="pwk-art" role="img" aria-label={`${KIND_WORDS[kind]} at ${dest.inText}`} width={size} height={size} viewBox="-24 -24 48 48" data-still={reduced || !fresh ? '' : undefined}>
+    <svg className="pwk-art" style={{ flex: 'none' }} role="img" aria-label={`${KIND_WORDS[kind]} at ${dest.inText}`} width={size} height={size} viewBox="-24 -24 48 48" data-still={reduced || !fresh ? '' : undefined}>
       <clipPath id={`pwkd${uid}`}><circle r="20.6" /></clipPath>
       <circle r="22.6" fill={dark ? lighten(water, 0.35) : '#fffaf0'} /><circle r="22.6" fill="none" stroke={mix(accent, water, 0.3)} strokeWidth="1.6" />
       <g clipPath={`url(#pwkd${uid})`}>

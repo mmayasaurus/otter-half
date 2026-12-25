@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // node scripts/play-all.mjs [--only <prefix>] [--jobs <n>] [--hd] [--bail]
 //
-// Runs every module's e2e.play.mjs through the two-phone harness (scripts/play.mjs — same machine-wide browser
+// Builds one private copy of the app (lib/site.mjs) and runs every module's e2e.play.mjs on it through the two-phone harness (scripts/play.mjs — same machine-wide browser
 // semaphore) and reports pass / fail per module. Logs: .tmp/play-all/<id>.log, report: .tmp/play-all/report.json
 // Exit status: 0 everything passed · 1 at least one scenario failed or could not run · 2 usage.
 import fs from 'node:fs';
 import path from 'node:path';
 import { browserSlots, planRun } from './lib/harness.mjs';
+import { openSite, scenarioTexts, siteEntries, usePrivateSite } from './lib/site.mjs';
 import { ROOT, c, die, formatMs, intOption, knownModules, parseArgs, plural, readJson, rel, run, stripAnsi, writeFileAtomic } from './lib/util.mjs';
 
 const USAGE = `
@@ -53,6 +54,19 @@ fs.mkdirSync(OUT, { recursive: true });
 const started = Date.now();
 console.log(`${c.bold('play-all')}  ${plural(modules.length, 'scenario')}, ${jobs} at a time${prefixes ? `, only ${prefixes.join(', ')}` : ''}`);
 
+// One copy for all runs: they test the same state of the tree, and the build is paid for once. If it fails, every run
+// builds its own, which also shows whose fault it was.
+let site = null;
+if (usePrivateSite()) {
+  try {
+    const entries = modules.flatMap((m) => siteEntries(rel(m.dir), scenarioTexts(path.join(m.dir, 'e2e.play.mjs'))));
+    site = await openSite({ entries: [...new Set(entries)] });
+    console.log(c.dim(`  ${site.shared ? 'using a shared copy of the app' : `built the app in ${formatMs(site.ms)}`}${site.problems.length ? `, ${plural(site.problems.length, 'unfinished import')} in it` : ''}`));
+  } catch (err) {
+    console.log(c.yellow(`  no shared build (${String(err?.message ?? err).split('\n')[0].slice(0, 200)}); every scenario builds its own`));
+  }
+}
+
 const results = [];
 let next = 0;
 let stop = false;
@@ -70,8 +84,8 @@ async function worker() {
     const logFile = path.join(OUT, `${m.id}.log`);
     const promise = run(process.execPath, [path.join(ROOT, 'scripts', 'play.mjs'), m.arg, ...(args.hd ? ['--hd'] : [])], {
       cwd: ROOT,
-      env: { NO_COLOR: '1', FORCE_COLOR: '0' },
-      timeoutMs: 30 * 60_000, // far above any scenario budget; queueing time counts here
+      env: { NO_COLOR: '1', FORCE_COLOR: '0', ...(site ? { OH_SITE: site.url } : {}) },
+      timeoutMs: 6 * 60 * 60_000, // only a safety net: the wait in the machine-wide queue counts here
     });
     children.add(promise);
     const res = await promise;
@@ -93,6 +107,7 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: Math.min(jobs, modules.length) }, () => worker()));
+site?.close();
 
 results.sort((a, b) => a.id.localeCompare(b.id));
 const failed = results.filter((r) => r.status !== 'pass');

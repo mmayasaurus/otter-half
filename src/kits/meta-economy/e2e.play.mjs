@@ -6,7 +6,6 @@ export const timeout = 420;
 
 export default async function ({ a, b, goto, reload, shot, step, expect, allowErrors }) {
   const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
-  const receipt = async (page) => JSON.parse(await page.locator('[data-receipt]').innerText());
   /** The number on a wallet chip, from its label ("312 Shells"). */
   const has = (page, n, what) => expect(page.getByRole('button', { name: `${n} ${what}`, exact: true })).toBeVisible({ timeout: 30_000 });
   const purse = async (page, shells, pearls) => {
@@ -14,6 +13,8 @@ export default async function ({ a, b, goto, reload, shot, step, expect, allowEr
     await has(page, pearls, pearls === 1 ? 'Pearl' : 'Pearls');
   };
   const lovely = (page) => page.getByRole('button', { name: 'Lovely', exact: true });
+  const toastUndo = (page) => page.locator('.oh-toast').getByRole('button', { name: 'Undo', exact: true });
+  const ledgerUndo = (page) => page.getByRole('listitem').filter({ hasText: 'Undo until' }).getByRole('button', { name: 'Undo', exact: true });
   const bondPill = (page) => page.locator('.eco-pill', { hasText: /^Bond/ });
 
   await step('both start with their starter Shells in one purse', async () => {
@@ -82,47 +83,68 @@ export default async function ({ a, b, goto, reload, shot, step, expect, allowEr
     await expect(bondPill(b)).toHaveCount(0);
   });
 
-  await step('A buys for 25 Pearls, B sees it, A takes it back', async () => {
+  await step('A buys for 25 Pearls, B sees it live, A takes it back', async () => {
     for (let i = 0; i < 4; i++) await press(a, '5 Pearls');
     for (const page of [a, b]) await purse(page, 430, 26);
+    await b.getByRole('button', { name: '430 Shells', exact: true }).click(); // the chip leads to the purse
+    await expect(b.getByText('Our Pearls')).toBeVisible();
     await press(a, 'Buy for 25 Pearls');
     await expect(a.locator('[data-said]')).toContainText('"ok":true');
-    for (const page of [a, b]) await purse(page, 430, 1);
-    await goto(b, '/purse');
-    await expect(b.getByText(/driftwood arch/).first()).toBeVisible();
+    await expect(toastUndo(a)).toBeVisible();
+    await purse(a, 430, 1);
+    const line = b.getByText(/driftwood arch/).first();
+    await line.scrollIntoViewIfNeeded();
+    await expect(line).toBeVisible();
+    await a.getByRole('button', { name: '430 Shells', exact: true }).click();
+    const undo = ledgerUndo(a);
+    await undo.scrollIntoViewIfNeeded();
     await shot('bought', { settle: 200 });
-    await a.locator('.oh-toast', { hasText: 'driftwood arch' }).getByRole('button', { name: 'Undo' }).click();
-    await purse(a, 430, 26);
+    await expect(b.getByText(/^Undo until/)).toHaveCount(0); // only the one who spent it
+    await undo.click();
+    await expect(undo).toHaveCount(0);
+    await a.goBack();
+    await b.goBack();
+    for (const page of [a, b]) await purse(page, 430, 26);
+  });
+
+  await step('the toast after a purchase takes it back too', async () => {
+    await press(a, 'Buy for 60 Shells');
+    await toastUndo(a).last().click();
+    await expect(a.getByText(/back in the purse/i).first()).toBeVisible();
+    for (const page of [a, b]) await purse(page, 430, 26);
   });
 
   await step('a treat set aside leaves the purse and comes back when opened', async () => {
-    await goto(a, '/purse?view=gifts');
-    await a.getByText('25', { exact: true }).first().click();
+    const gifts = async (page) => {
+      await page.getByRole('button', { name: /^\d+ Shells$/ }).click();
+      await page.getByText('Set a treat aside', { exact: true }).click();
+      await expect(page.getByRole('textbox')).toBeVisible();
+    };
+    await gifts(a);
     await a.getByRole('textbox').fill('For the good bakery');
-    await a.getByRole('button', { name: /^Set/ }).click();
+    await a.getByRole('button', { name: /^Set it aside/ }).click();
     await has(a, 405, 'Shells');
-    await shot('pouch-sent');
-    await goto(b, '/purse?view=gifts');
+    await gifts(b);
     await has(b, 405, 'Shells');
-    await b.getByRole('button', { name: /pouch|treat/i }).first().click();
-    await b.getByRole('dialog').getByRole('button', { name: /Open/ }).click();
+    await shot('pouch-sent');
+    await b.getByRole('button', { name: /A pouch from/ }).click();
+    await press(b, 'Open it');
     await expect(b.getByText('For the good bakery')).toBeVisible();
     await b.waitForTimeout(1000);
     await shot('pouch-opened');
-    await b.getByRole('button', { name: 'Done', exact: true }).click();
+    await press(b, 'Done');
     for (const page of [a, b]) await has(page, 430, 'Shells');
-    await expect(a.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+    await expect(a.getByText(/^Undo until/)).toHaveCount(0);
   });
 
-  await step('the purse, whole, after all that', async () => {
+  await step('the same purse in the app itself', async () => {
     await goto(a, '/purse');
-    await goto(b, '/purse?view=ledger');
     await expect(a.getByText('Coming up', { exact: true })).toBeVisible();
-    await shot('purse-and-ledger', { settle: 600 });
-    for (const page of [a, b]) {
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      if (wide > 0) throw new Error(`the page is ${wide}px too wide`);
-    }
-    await expect(a.getByRole('dialog')).toHaveCount(0);
+    await expect(a.getByText('430', { exact: true })).toBeVisible();
+    await expect(a.getByText('26', { exact: true })).toBeVisible();
+    await shot('purse-in-the-app', { only: 'a', settle: 600 });
+    const wide = await a.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (wide > 0) throw new Error(`the page is ${wide}px too wide`);
+    await expect(a.getByRole('dialog')).toHaveCount(0); // the ceremony was seen; it does not come back
   });
 }

@@ -4,9 +4,9 @@ import { gamesOf, gamesPlayed, labelFor, mergeSources, NUMBER_DEFS, pickTiles, s
 const stats = (me: number, partner: number | null, shared: number) => ({ me: { plays: me }, partner: partner === null ? null : { plays: partner }, h2h: { plays: shared } });
 
 describe('our numbers', () => {
-  it('lists 23, each once', () => {
-    expect(NUMBER_DEFS).toHaveLength(23);
-    expect(new Set(NUMBER_DEFS.map((d) => d.key)).size).toBe(23);
+  it('lists 27, each once', () => {
+    expect(NUMBER_DEFS).toHaveLength(27);
+    expect(new Set(NUMBER_DEFS.map((d) => d.key)).size).toBe(27);
   });
   it('takes the larger source and never adds them', () => {
     const v = mergeSources({ messagesSent: 5, ripplesSent: 9 }, { messagesSent: 8, ripplesSent: 2 });

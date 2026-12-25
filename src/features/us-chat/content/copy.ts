@@ -42,6 +42,8 @@ export const COPY = {
   'composer.replyingTo': 'Replying to {name}',
   'composer.emptyEdit': 'Unsend instead?',
   'composer.returned': "That one didn't go. It's back in the box.",
+  'composer.attach': 'Add photos, a sticker or an ear',
+  'composer.reading': 'Getting your photos ready…',
   'edit.closed': "Edits close after 15 minutes. It's here as a new message if you want it.",
 
   // photos

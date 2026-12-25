@@ -547,6 +547,10 @@ most 50 per visit. Mail is not deleted, because the windowsill opens it.
 | `word-sea-glass.ghosts/…` | recorded runs | shared | through `saveGhost` | then |
 | channels `word-sea-glass.live.<gridId>`, `word-sea-glass.here.<gridId>` | race, presence | ephemeral | — | then / core |
 
+Pass `{ private: true }` on **every** write to `lists` and `progress`, merges included: a merge creates a missing
+document, and without the flag it would be created shared. Keep the `progress` document after the
+finish (the mail result holds only counts, and a reopened pane shows which words I found), but write nothing more to it.
+
 On this phone only: `idb-keyval` keys `word-sea-glass:draft:<for>`, `word-sea-glass:solo`, `word-sea-glass:pending`; prefs
 `word-sea-glass.seen.<gridId>` (removed when the pane is finished), `word-sea-glass.swept`, `word-sea-glass.big-list`.
 
@@ -737,6 +741,8 @@ last 14 days. The kit's once-per-ref guard makes repeats harmless.
 | Ghost ready | partner | `turn`, "{me} set the pace", "{theme}, {n} words." | kit: `word-sea-glass:ghost:<id>` | when raced |
 | Hint tossed | recipient | kit's own notice | kit | on opening |
 
+The kit's own keys also end with the recipient's member id; clear them through the kit's calls, not by hand.
+
 Never sent: single finds in a Together pane, progress, times, or anything that begins "you haven't".
 
 ### 7.3 Activity feed
@@ -898,10 +904,9 @@ times, words the ghost never found) · content and demo tests.
 
 | Risk or assumption | What to do |
 |---|---|
-| The word kits are not built yet; names here follow their specs | Check each kit's `index.ts` first. Behaviour in this spec wins; adapt the calls |
-| `sealBlob` and `openBlob` are not exported | Copy the overview's casual obfuscation into `logic/pane.ts` |
+| The word kits | Built. Import `sealBlob` and `openBlob` from `word-duo-kit`; behaviour in this spec wins, adapt the calls |
 | `mail-secret` reveal is slower than expected | Nothing to change: the message does not depend on it |
-| `TraceGrid` rejects a one-cell `hint` highlight | Draw the pulse in `PaneBoard` as an overlay using the kit's pitch |
+| `TraceGrid` has a `hint` highlight tone; if a one-cell highlight looks wrong | Draw the pulse in `PaneBoard` as an overlay using the kit's pitch |
 | Drag conflicts with scrolling on small phones | The kit sets `touch-action: none` on the grid; keep the list above it, never beside it |
 | `idb-keyval` unavailable (private window) | Fall back to memory; solo progress is then lost on reload, silently |
 | A long session on the lobby re-reads `found` | At most 6 open panes × 12 documents, plus one day of finished ones |
@@ -920,3 +925,8 @@ on the pane on screen, for `e2e.play.mjs`.
 4. Suggested words from lists the couple already share, asked for each time and never automatic.
 5. A list both partners add to without seeing each other's words until the pane is laid out.
 6. Saving a finished pane as a picture.
+
+## 12. Changes after the first draft
+
+- 5.1: `{ private: true }` on every write to `lists` and `progress`; `progress` is kept, read-only, after the finish.
+- 7.2, 11.4: kit keys and kit facts checked against the built code.

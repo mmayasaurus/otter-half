@@ -1,3 +1,4 @@
+import { link } from '@/core/nav';
 import { defineFeature } from '@/core/registry';
 
 export default defineFeature({
@@ -9,12 +10,13 @@ export default defineFeature({
   needsPartner: false,
   load: () => import('./App'),
   widget: () => import('./Widget'),
-  keywords: ['thanks', 'thank you', 'gratitude', 'appreciation', 'notes', 'mosaic', 'jar'],
-  shelf: 'care',
-  models: ['shared-state', 'realtime'],
-  minutes: [1, 10],
+  keywords: ['thanks', 'gratitude', 'appreciation', 'jar'],
+  shelf: 'remember',
+  models: ['shared-state', 'same-room'],
+  minutes: [1, 5],
   soloPlay: 'prepare',
   offlineSolo: true,
-  tags: ['thanks', 'cozy', 'weekly', 'keepsakes'],
-  description: 'Drop a small, specific thank-you into the jar. Some are read straight away, some wait for jar day. Every piece you turn over joins a mosaic that belongs to both of you.',
+  tags: ['gratitude'],
+  quickActions: [{ id: 'thank', label: 'Drop in a thank-you', icon: '🫙', link: link('us-jar', '/new') }],
+  description: 'Small, specific thank-yous turn into sea glass, tip out once a week and build a mosaic that only ever grows.',
 });

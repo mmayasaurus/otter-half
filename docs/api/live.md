@@ -268,7 +268,12 @@ and last-write-wins (`isNewer`, `nextStamp`, `mergeLww`).
 ## 9. Testing
 
 Test `reduce`, `tick` and `result` as plain functions. For a whole session, join two `LiveEngine`s with
-`createFakeHub()` — see `src/core/live/engine.test.ts`. In `e2e.play.mjs` use generous timeouts around the countdown.
+`createFakeHub()` from `@/core/live/testkit` (tests only) — see `src/core/live/engine.test.ts`.
+
+In `e2e.play.mjs`, anything that happens on the clock (the countdown, a ten-second round) must be watched and tapped
+from inside the page with `page.evaluate`: a browser round trip per tap is too slow on a busy machine, and the round is
+over before the test looks. `src/features/meta-demo-live/e2e.play.mjs` has two small helpers to copy, `burst` and
+`countdownSeen`.
 
 ## 10. Checklist for a live game
 

@@ -1,7 +1,7 @@
 // Bottle Post and the Wake on a pretend Raft: no session, no server. Two phones share one fake store; you hold
 // Kit's, and the strip at the bottom plays Sam.
 // http://127.0.0.1:5173/src/kits/meta-notify/dev/demo.html
-//   ?sheet=1|2 the states side by side, six phones at a time (1200 by 1620 px)
+//   ?sheet=1|2|3 the states side by side, six phones at a time (1200 by 1620 px)
 //   ?theme=dark  ?view=/|/inbox|/wake|/settings/notifications|/stamps  ?raft=empty|solo  ?tide=1  ?toast=<action id>  ?bare=1
 import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -60,7 +60,7 @@ const notices = {
 
 const moments = {
   dive: { kind: 'match.done', moduleId: 'word-dive', line: '{actors} finished a round of Word Dive', lineMany: '{actors} finished {n} rounds of Word Dive', actors: 'raft', dedupeKey: 'dive' },
-  question: { kind: 'question.open', moduleId: 'us-questions', line: "We opened both clamshells on today's question", actors: 'raft', weight: 2, link: '/f/us-questions' },
+  question: { kind: 'question.open', moduleId: 'us-questions', line: "We opened both clamshells on a question", actors: 'raft', weight: 2, link: '/f/us-questions' },
   bond: { kind: 'bond.level', moduleId: 'us-bond', line: 'We reached Bond level 7', actors: 'raft', weight: 3, icon: '🏅', link: '/logbook' },
   list: { kind: 'list.done', moduleId: 'us-lists', line: '{actors} ticked the last thing off a list', actors: [SAM.id], link: '/f/us-lists' },
   paws: { kind: 'touch.hold', moduleId: 'us-touch', line: 'We held paws', actors: 'raft', icon: '🐾' },
@@ -179,9 +179,14 @@ function Demo() {
     const act = ACTIONS[query.get('toast') ?? ''];
     // After the runtime has started: what is on the Raft before that is no news.
     const timer = act ? setTimeout(() => void act.run(), 900) : undefined;
+    const tap = query.get('tap');
+    const finger = tap === null ? undefined : setTimeout(() => {
+      const named = [...document.querySelectorAll<HTMLElement>('button')].find((el) => (el.getAttribute('aria-label') ?? el.textContent) === tap);
+      (named ?? document.querySelectorAll<HTMLElement>('[role=switch]')[2])?.click();
+    }, 900);
     // In a picture the toast stays put, however long the camera takes.
     const freeze = act && query.has('bare') ? setInterval(() => mine.toasts.pause(), 400) : undefined;
-    return () => { clearTimeout(timer); clearInterval(freeze); };
+    return () => { clearTimeout(timer); clearTimeout(finger); clearInterval(freeze); };
   }, [ready]);
   useEffect(() => mine.runtime.onLocation(), [path]);
   useEffect(() => theirs?.runtime.start(), []);
@@ -204,15 +209,18 @@ function Demo() {
 const WALL = [
   'view=/', 'view=/inbox', 'view=/wake', 'view=/settings/notifications', 'view=/stamps&toast=undo', 'view=/&toast=turn', 'view=/inbox&tide=1&toast=sea',
   'view=/&toast=gift', 'raft=empty&view=/inbox', 'raft=empty&view=/wake', 'raft=empty&view=/&toast=many', 'raft=solo&view=/',
+  // At the narrowest width, with things open.
+  'w=360&raft=empty&view=/inbox', 'w=360&view=/wake&tap=React', 'w=360&view=/inbox&tap=Quiet tide',
+  'w=360&theme=dark&raft=empty&view=/inbox', 'w=360&theme=dark&view=/inbox&tap=More for this bottle', 'w=360&theme=dark&view=/settings/notifications&tap=1',
 ];
+const widthOf = (q: string): number => Number(new URLSearchParams(q).get('w') ?? 390);
 
 function Wall() {
-  const w = Number(query.get('w') ?? 390);
   const theme = query.get('theme') ?? 'light';
   const sheet = Number(query.get('sheet'));
   return (
     <div className="flex flex-wrap gap-2">
-      {WALL.slice(sheet * 6 - 6, sheet * 6).map((q) => <iframe key={q} title={q} src={`${location.pathname}?bare=1&theme=${theme}&${q}`} style={{ width: w, height: 800, border: 0 }} />)}
+      {WALL.slice(sheet * 6 - 6, sheet * 6).map((q) => <iframe key={q} title={q} src={`${location.pathname}?${q}&bare=1&theme=${theme}`} style={{ width: widthOf(q), height: 800, border: 0 }} />)}
     </div>
   );
 }

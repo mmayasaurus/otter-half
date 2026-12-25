@@ -4,8 +4,8 @@ Feature · size M · priority 1 · domain `word-` (the Word Shore)
 Depends on: `word-kit`, `word-puzzle-kit`, `word-play-kit`, `word-duo-kit`, platform (`@/core/sdk`, `ui`, `fx`,
 `gamekit` for `rng` only, `services`, `nav`). No Match kit, no Live kit, no canvas.
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/word/_overview.md` (sections 3, 4, 6).
-Kit signatures quoted here are the sketches from the overview and from `word-play-kit.md`; where a kit's own
-spec or `README.md` differs, the kit wins and this module adapts (the division of ownership does not change).
+The four kits are built; calls quoted here follow their real `index.ts` and `README.md`. "Changes" at the end says
+what moved since the first version.
 
 Manifest: `id: 'word-anemone'`, `title: 'Anemone'`, `tagline: 'Seven letters, one shared list, all day'`,
 `icon: '🌺'`, `keywords: ['word', 'letters', 'ring', 'daily', 'co-op', 'together']`, `order: 40`,
@@ -303,7 +303,9 @@ shuffle of the stored petals (`rng(hashSeed('word-anemone', ringKey, 'order'))`)
   fewer than 12 required answers or no full bloom, try `position + 1, + 2 …` (at most 5 tries, then accept).
 - The payload (5.2) stores the letters plus `requiredCount`, `maxScore` and `bloomCount` from that solve, so
   both phones use the same thresholds even on different builds. Created with
-  `usePuzzle('word-anemone', ringKey, generate)` only after the dictionary is ready.
+  `usePuzzle('word-anemone', ringKey, generate, { genVersion, dictVersion, enabled })`, where `enabled` is
+  `useRaftDay().ready` and (the ring is already stored, or the dictionary is ready). The hook's `offline` status is
+  the "no ring yet and no connection" empty state.
 - Pack contract (owned by `word-puzzle-kit`): every ring has at least one common full bloom, no letter `s`,
   20 to 45 required common answers, nothing denied.
 
@@ -450,13 +452,17 @@ All derived from confirmed documents; each guarded so it happens once (section 7
 | The rank after this claim is higher than before | Rank-up animation; remember that my visit raised the rank |
 | My word is a full bloom and no earlier confirmed full bloom exists on this ring | Full-bloom celebration; notify partner; feed moment |
 | Any full bloom of mine after the first | Full-bloom celebration only |
-| Rank became 7 | King Tide celebration; feed moment |
+| The rank **is** 7, however it got there (my claim, my partner's claim, or found on opening) | King Tide celebration once per device (`seenRank`); the keyed `king:<dayKey>` milestone |
 | Rank ≥ 4 and I have at least 1 word | Report my finish once (7.1) |
 | Rank ≥ 5 and both partners have at least 1 word | Report together once (7.1); `markToday()` on the tally |
 | Both partners have at least 1 word | `useBothPlayedTally('word-anemone').markToday()` |
 
 A phone that observes a higher rank than it last showed (`seenRank`, local) plays the rank-up animation once,
 whoever caused it. This is how the partner's phone celebrates, live or on the next open.
+
+**Two last words at once.** If both partners claim the final missing words in the same moment, neither phone sees
+rank 7 at the time of its own claim. So the King Tide post must never hang on "my claim completed it": every phone that
+observes rank 7 on a daily ring sends the milestone, and its key makes the feed show it once.
 
 **Rank notification on leaving.** When the Today screen unmounts or the page becomes hidden: if the current
 rank is higher than `MeDoc.notifiedRank`, I confirmed at least one word during this visit, and I have a
@@ -470,10 +476,11 @@ ringKey)` with `kind: 'bud'`.
 
 - **Leaving one**: with 4+ letters typed, tap **Bud**. The entry is checked exactly as in 4.3; any rejection
   shows the same toast. If valid and unfound: (confirm, unless switched off) "Leave BLANKET for Robin? They'll
-  see BL · 7." → `send('bud', { prefix: word.slice(0, 2), length: word.length, sealed: sealWord(word, salt) })`
-  with `salt = newId()`. The plaintext is kept only in this device's local map (`word-anemone:buds`) so my own
+  see BL · 7." → `send('bud', { prefix: word.slice(0, 2), length: word.length, sealed: sealWord(word, salt) },
+  { notify: false })` with `salt = newId()` (the one-per-day notice of 7.2 replaces the kit's own). The plaintext is kept only in this device's local map (`word-anemone:buds`) so my own
   strip can show it. Toast: "Left as a bud for Robin: BL · 7."
-- **Limits**: at most 5 open buds from me per ring; no bud for a word that is already found or already a bud.
+- **Limits**: the kit allows 5 buds from me per ring in total, opened or not (show "{n} left" on the button; at 0 it is
+  disabled with "That's all five for today"); no bud for a word that is already found or already a bud.
 - **State is derived, never written**: a bud is **open** while no confirmed found word satisfies
   `matchesSealed(bud.sealed, word)`; otherwise it is **opened** (finder = partner, the found document carries
   `assist`) or **taken back** (finder = me). At rollover an open bud is **unopened**.
@@ -514,7 +521,7 @@ condition; no daily rewards or rank notifications. `markOpened(id)` on first vie
   phone, and only for the optional note.
 - **A little help**: first tap reveals the secret's first letter, second tap its second letter (each after a
   confirm). The recipient's phone cannot read the plaintext, so it finds the letters by testing the 7 ring
-  letters against the sealed slots (`scoreSealed` with a probe word, or the kit's equivalent); `helps` (0, 1
+  letters against the sealed slots (`sealedLetterAt(sealed, index, letter)` from `word-kit`); `helps` (0, 1
   or 2) is stored in my `MeDoc` for the ring and shown on the solved card.
 - **Show me the bloom**: confirm, then `finish(id, 'gave-up')`. The screen says "Asked Sam's phone for the
   word. It surfaces when they do." and shows the word once the secret is revealed.
@@ -523,8 +530,8 @@ condition; no daily rewards or rank notifications. `markOpened(id)` on first vie
 ### 4.11 Rollover and the day card
 
 - A daily ring is **open** while `raftDayKey(now()) === dayKey`, and **closed** afterwards. No write closes it.
-- While Today is mounted, re-check the day key every 30 s, on `visibilitychange` and on focus. When it has
-  changed: a claim already in flight is honoured if `raftDayKey(now() − 3000) === dayKey` (3-second grace);
+- `useRaftDay()` from the duo kit re-renders at the rollover and on coming back to the app; no timer of our own. When
+  `dayKey` has changed: a claim already in flight is honoured if `raftDayKey(now() − 3000) === dayKey` (3-second grace);
   otherwise the entry is cleared and a `Dialog` says "The tide went out on yesterday's ring." with **See
   yesterday's card** and **Today's ring**.
 - Offline words found before rollover stay pending and are still claimed against the old ring when the
@@ -617,6 +624,7 @@ interface MeDoc {
 }
 
 interface DayDoc {
+  swept?: true;                                   // its found documents were tidied away (then-tier housekeeping)
   v: 1; letters: string; max: number; requiredCount: number;
   final: {
     n: number;                                    // number of found documents summarised
@@ -747,29 +755,33 @@ their phone next does." · "Robin is 12 words in and hasn't found your bloom yet
 Rewards and stats go through `wordMoment('word-anemone', event)`; the platform's caps decide amounts and this
 module never names an amount. Each member's phone reports that member's own events, guarded by a `db.update`
 on their own `MeDoc` that sets the `reported` flag: report only if this call made the change; if offline,
-retry on the next visit. (If the built kit accepts an idempotency key, also pass
-`'word-anemone:<event>:<ringKey>:<memberId>'`.)
+retry on the next visit. Every `finished` and `together` also carries a `ref` (the kit's idempotency key): `ringKey`
+for a daily ring (`d.<dayKey>`), `c.<mailId>` for a made-for-you ring. `finished` is sent **without** an `outcome`:
+in co-op the kit pays the pair a Pearl for `outcome: 'clear'`, and Half Tide can be reached alone.
 
 ### 7.1 Events
 
 | When | Event sent by my phone |
 |------|------------------------|
-| The couple's rank is 4 (Half Tide) or higher and I have at least 1 word on that day's ring | `finished` · `mode: 'coop'` · `outcome: 'clear'` (once per member per day) |
-| The rank is 5 (High Tide) or higher and both partners have at least 1 word | `together` · `reason: 'anemone-high-tide'` (once per member per day; the kit and platform cap the Pearl) |
-| King Tide reached | `milestone` · `key: 'king:<dayKey>'` · feed text below (sent by the phone whose claim completed it) |
+| The couple's rank is 4 (Half Tide) or higher and I have at least 1 word on that day's ring | `finished` · `ref: ringKey` · `mode: 'coop'`, no outcome (once per member per day) |
+| The rank is 5 (High Tide) or higher and both partners have at least 1 word | `together` · `reason: 'anemone-high-tide'` with `ref: ringKey` (from both phones; the shared `ref` makes it one Pearl) |
+| King Tide reached | `milestone` · `key: 'king:<dayKey>'` · feed text below (sent by every phone that sees rank 7; shown once) |
 | First full bloom of the day | `milestone` · `key: 'bloom:<dayKey>'` (sent by the finder's phone) |
-| A day's summary is written and its percentage beats every earlier `final.pct` | `best` · `key: 'day-pct'` · higher is better (closing phone) |
-| …and its word count beats every earlier day | `best` · `key: 'day-words'` |
-| I find the secret of a made-for-you ring | `finished` · `mode: 'coop'` · `outcome: 'clear'`, then `together` · `reason: 'gift-ring'`, then `milestone` · `key: 'gift:<mailId>'` |
+| A day's summary is written and its percentage beats every earlier `final.pct` | `best` · `key: 'day-pct'` · higher is better (the kit keeps bests per member, so each phone reports it for itself when it first sees the summary) |
+| …and its word count beats every earlier day | `best` · `key: 'day-words'`, likewise |
+| I find the secret of a made-for-you ring | `finished` · `mode: 'coop'`, no outcome, then `together` · `reason: 'gift-ring'` (both with `ref: 'c.<mailId>'`), then `milestone` · `key: 'gift:<mailId>'` |
 
 Nothing is reported below Half Tide, for replays, for giving up on a made-for-you ring, or for opening
 Soundings. Deep-find Shells and milestones are handled inside `word-play-kit` / `word-kit`.
 
 ### 7.2 Notifications (`notify.partner`, all keyed; nothing else is ever sent)
 
+Every key below also ends in `:<recipient's member id>`: clearing a key clears it in both inboxes, and the partner's
+own rank notice must survive my opening the ring. Sending a key again replaces the old item and marks it unread.
+
 | Trigger | Kind | Title · body | Key | Cleared |
 |---------|------|--------------|-----|---------|
-| I leave the ring having raised the rank (4.8) | `info` | "High Tide in the Anemone" · "{me} took today's ring up to High Tide. 19 words in." | `word-anemone:rank:<dayKey>` (same key all day, so one item, always the highest rank; if the service treats a repeated key as a no-op, `notify.clear(key)` first) | when the partner opens that ring, or at rollover |
+| I leave the ring having raised the rank (4.8) | `info` | "High Tide in the Anemone" · "{me} took today's ring up to High Tide. 19 words in." | `word-anemone:rank:<dayKey>` (same key all day, so one item, always the highest rank) | when the partner opens that ring, or at rollover |
 | First full bloom of the day | `info` | "Full bloom!" · "{me} found today's seven-letter stunner." (the word is not in the text) | `word-anemone:bloom:<dayKey>` | when the partner opens the ring |
 | I leave a bud (then) | `gift` | "{me} left you a bud" · "First two letters and a length. The rest is yours." | `word-anemone:bud:<dayKey>` (one per day) | when the partner opens the ring |
 | I send a made-for-you ring (then) | `gift` | "{me} made you a ring" · "{title}" | `word-anemone:mail:<mailId>` | on `markOpened` |
@@ -778,7 +790,7 @@ Soundings. Deep-find Shells and milestones are handled inside `word-play-kit` / 
 Links: `link('word-anemone', '/')`, `link('word-anemone', '/ring/<mailId>')`. Never: reminders, "the ring is
 waiting", anything about a day nobody played, anything reporting how little a partner did.
 
-### 7.3 Activity feed (each once, keyed)
+### 7.3 Activity feed (each once, posted by the `milestone` moments of 7.1; no separate `activity.post`)
 
 - King Tide: "reached King Tide in the Anemone together" (`together: true`, link to the day).
 - First full bloom of the day: "found the full bloom in today's Anemone".
@@ -964,20 +976,13 @@ through `/day/<today>?preview=1`. Rollover itself is covered by unit tests, not 
 
 ### 11.5 Risks
 
-- **Kits not built yet.** Signatures here are the overview's sketches. Build the logic and solo play first,
-  then align with each kit's `index` and `README.md`. Never stub a kit's files; write a request under
-  `docs/requests/` if something is missing. Likely candidates: a derived-state-friendly `useHintGifts`
-  (payload passthrough is all buds need), probing a `SealedWord` for a letter at a position, an idempotency
-  key on `wordMoment`, and whether `together` should be sent by one phone or both.
 - **Answer-list quality decides fairness.** A word the couple considers everyday but the common list lacks
   scores nothing. The deep-find shelf and toast soften it; real relief is a good `common-*.txt`.
-- **Pack size and drift.** If `RING_PACK` ships short of 1,500 the cycle just repeats sooner. The stored
+- **Pack size and drift.** `RING_PACK` is guaranteed 366 rings (`RING_PACK_MIN`), so a cycle lasts at least a year. The stored
   letters, not the index, are the truth, so pack changes between builds never split a Raft.
 - **Compare-and-set needs the server.** Ring creation, every claim, the summary and the reporting guards
   fail offline; each has a stated fallback (explained empty state, pending queue, retry on next visit).
   Claims add a round trip per word, so the chip must appear optimistically (4.4).
-- **Notification coalescing.** The one-item-per-day rank rule relies on a stable key; confirm the inbox
-  replaces or ignores repeats and adapt as noted in 7.2.
 - **Rollover.** All day logic goes through `raftDayKey()` and `now()`; never `Date.now()` or the device zone.
 - **Dictionary reach.** Without `dict-long`, 9+ letter words can only be vouched; the toast says so honestly.
 - **Document growth.** About 30 found documents a day. Then-tier housekeeping: for days older than 30 days
@@ -1000,3 +1005,15 @@ must talk to combine them); a weekly giant ring (nine letters, open for a Raft w
 holding an ordered letter pair); a "thinking" indicator for the partner over a realtime channel (dots, never
 letters); choosing the heart yourself when making a ring; scheduling a made-for-you ring for a date;
 fair-play options from the domain's deferred list.
+
+---
+
+## Changes (critic pass, after the kits were built)
+
+- **Change in code needed:** the `king:<dayKey>` milestone is sent whenever a phone *observes* rank 7, not only right
+  after its own claim (4.8). Otherwise two simultaneous last words lose the feed post.
+- **Moments:** `ref` on every `finished` and `together`; co-op `finished` carries no `outcome`, so a ring finished by
+  one partner alone pays no Pearl (7.1). `best` is per member.
+- **Notices:** keys end with the recipient; buds pass `notify: false`. Five buds per ring in total.
+- **Rollover** comes from `useRaftDay()`; the 30-second check is gone. `usePuzzle` options are spelled out.
+- **Data:** `DayDoc.swept`. **Help letters** use `sealedLetterAt`.

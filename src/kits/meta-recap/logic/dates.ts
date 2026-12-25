@@ -92,29 +92,12 @@ export function nextDueReport(a: DueInput): DueReport | null {
   };
 }
 
-/** The Raft Day of a month: the pairing day of month, or the last day of a shorter month. */
-function raftDayIn(year: number, month: number, pairedDom: number): DayKey {
-  return `${pad(year, 4)}-${pad(month)}-${pad(Math.min(pairedDom, daysInMonth(year, month)))}`;
-}
-
-/** The latest Raft Day on or before `today`, or null before the first one. `n` counts months since pairing. */
-export function latestRaftDay(today: DayKey, pairedDay: DayKey): { day: DayKey; month: string; n: number } | null {
-  const [py, pm, pd] = pairedDay.split('-').map(Number);
-  let [y, m] = today.split('-').map(Number);
-  if (raftDayIn(y, m, pd) > today) {
-    m -= 1;
-    if (m === 0) {
-      m = 12;
-      y -= 1;
-    }
-  }
-  const n = (y - py) * 12 + (m - pm);
-  if (n < 1) return null;
-  const day = raftDayIn(y, m, pd);
-  return { day, month: day.slice(0, 7), n };
-}
-
-/** The Raft Day before this one, or the pairing day itself. */
+/** Where the window of a Raft Day starts: the Raft Day before it (a short month clamps), or the pairing day. */
 export function previousRaftDay(day: DayKey, pairedDay: DayKey): DayKey {
-  return latestRaftDay(addDays(day, -1), pairedDay)?.day ?? pairedDay;
+  const [y, m] = day.split('-').map(Number);
+  const year = m === 1 ? y - 1 : y;
+  const month = m === 1 ? 12 : m - 1;
+  const dom = Math.min(Number(pairedDay.slice(8)), daysInMonth(year, month));
+  const before = `${pad(year, 4)}-${pad(month)}-${pad(dom)}`;
+  return before > pairedDay ? before : pairedDay;
 }

@@ -5,7 +5,7 @@ import { Settings2 } from 'lucide-react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { now, useConnection } from '@/core/sdk';
-import { useInbox } from '@/core/services';
+import { notify } from '@/core/services';
 import {
   Avatar, Badge, Button, Card, Chip, EmptyState, IconButton, ListRow, OtterAvatar, PartnerGate, Row, Screen, Section, Sheet, Skeleton, Stack,
 } from '@/core/ui';
@@ -34,20 +34,15 @@ export function Home(): ReactElement {
   const jar = useJar();
   const { me, partner, profile, today, all, ready, partnerPour, dropped, setDropped } = jar;
   const nav = useNav();
-  const inbox = useInbox();
   const [settings, setSettings] = useState(false);
   const [yours, setYours] = useState(false);
   const [reveal, setReveal] = useState<{ id: string; open: boolean; turned: boolean } | null>(null);
   const [flying, setFlying] = useState<ThanksView | null>(null);
   const mosaicCard = useRef<HTMLDivElement>(null);
 
-  const markRead = useRef(inbox.markAllRead);
-  useEffect(() => {
-    markRead.current = inbox.markAllRead;
-  });
   useEffect(() => {
     const read = (): void => {
-      if (document.visibilityState === 'visible') void markRead.current('us-jar');
+      if (document.visibilityState === 'visible') background('marking the inbox read', notify.markAllRead('us-jar'));
     };
     read();
     document.addEventListener('visibilitychange', read);

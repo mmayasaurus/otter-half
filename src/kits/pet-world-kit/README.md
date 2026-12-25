@@ -101,7 +101,7 @@ otterPicksReply(d: Discovery, traits: Traits, seed: string): 'a' | 'b' | 'c'
 <DiscoveryGlyph kind destinationId size? fresh? />
 ```
 
-Shared logs, one document per find or fact, whoever came first:
+Shared logs, one document per find or fact, whoever got there first:
 
 ```ts
 useDiscoveries(): DiscoveryEntry[]                // { id, by, firstAt, times }
@@ -204,9 +204,9 @@ To add content, write it in `pack/` or the definition files and raise the counts
   halfway, the next `syncHiddenCoves` a minute or more later finishes the delivery. Every payment is keyed, so nothing is paid twice.
 - **Water height.** The kelp forest, sand flats and sea cave have their waterline moved from the spec's 150 / 132 /
   114, because those scenes need more forest, more sand or more roof.
-- **Goods links.** Only items the goods catalog has are linked (`goodsLinks.ts`). The catalog has no postcard for Cove's
-  Edge, so `destination('cove-edge').postcardItemId` is undefined, and Cove's Edge borrows the cork float of the Old
-  Pilings as its third side find. Its Bristle Flats items wait for that place.
+- **Goods links.** Only items the goods catalog has are linked (`goodsLinks.ts`), and a test holds every one against the
+  real catalog. Cove's Edge has two side finds of its own and borrows the cork float of the Old Pilings as its third.
+- **Night.** After dark the scenes swap sun for moon and use a deeper palette, on top of the spec's light overlay.
 
 ## Later
 

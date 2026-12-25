@@ -59,7 +59,7 @@ export function BlockTitle({ children, action }: { children: ReactNode; action?:
 /** A text-only link-style button used for "See all" and similar. */
 export function TextAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="-my-2 rounded-pill px-2 py-2 text-sm font-bold text-primary underline-offset-4 active:underline">
+    <button type="button" onClick={onClick} className="-my-2 whitespace-nowrap rounded-pill px-2 py-2 text-sm font-bold text-primary underline-offset-4 active:underline">
       {children}
     </button>
   );

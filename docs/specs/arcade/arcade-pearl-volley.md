@@ -167,9 +167,21 @@ Pearl Volley has no score variants, so the kit's `ResultsScreen`, `ResultCard`, 
 Timing matches the kit: a 250 ms tap guard after the card appears, buttons live by 300 ms, and "Dip again"
 reaches the next serve without passing through the lobby.
 
-**Dip again in live modes.** The first phone to tap calls `live.reset()` and `live.setReady(true)` and shows
-"Waiting for Sam". The other phone's card gains the line "Sam wants to dip again" and its button becomes
-"I'm in". When both are ready the countdown starts. Leaving instead returns the waiting phone to the lobby.
+**Dip again in live modes.** `live.reset()` moves *both* phones to the `lobby` phase and clears `live.state` and
+`live.result`, so:
+
+1. When the phase becomes `ended`, copy the result into component state. The card draws only that copy and stays up
+   through the `lobby` phase; `LiveLobby` is not shown under it.
+2. A tap sets a local `again = true` and, if the phase is still `ended`, calls `live.reset()`.
+3. An effect calls `live.setReady(true)` once `again` is true **and** `live.phase === 'lobby'`. Do not call it straight
+   after `reset()`: on the guest's phone `reset()` is only a request to the host, and `setReady` is ignored outside
+   the lobby phase, so the rematch would hang for whoever is not the host.
+4. The phone that tapped shows "Waiting for Sam". The other one sees `live.partnerReady`, adds the line "Sam wants to
+   dip again" and turns its button into "I'm in", which does step 2.
+5. With both ready, `autoStart` (the default) begins the countdown. On `countdown`, drop the card and `again`.
+
+If `live.partnerConnected` turns false during the `lobby` phase, drop the card and show `LiveLobby`. "Back to the
+lobby" on either phone leaves the route, which has the same effect on the other.
 
 ---
 
@@ -426,6 +438,16 @@ useLiveSession<CourtState, CourtInput, CourtResult>({
 Seats come from the session's sorted `players`: `players[0]` is seat 0. The host is irrelevant to play. No
 `tick` is used.
 
+`init` is a pure function of `ctx.seed`; the 3-2-1 has already run when play begins, so only the normal wait is left:
+
+```ts
+const init = ({ seed }: { seed: number }): CourtState => ({
+  score: [0, 0], rally: 1, serveNo: 1,
+  toward: rng(seed).fork('first').int(0, 1) as Seat,       // 4.6
+  serveAt: 1400, heldBy: null, longest: 0, last: null,
+});
+```
+
 ```ts
 interface CourtState {
   score: [number, number];
@@ -540,7 +562,10 @@ times for a third of a second in the half of the court farthest from the player.
 - **A `slip` caught by a pause** carries an old `serveNo` after the replay and is dropped. The rally is simply
   played again.
 - **Leaving on purpose** during a match asks first: "Leave at 4–3? This one will be kept as unfinished." The
-  other phone sees the normal wait, with a "Stop here" button that ends it at once.
+  other phone sees the normal wait. The phone that leaves writes the `unfinished` document first. On the waiting phone
+  `ReconnectOverlay`'s own "Leave the game" button gets an `onLeave` that writes the same document from the last state
+  and returns to the lobby, so nobody has to sit out the 45 s. (Do not use `live.end()` for this: from a guest it is
+  a request to a host who may be gone.) In `rally-live` neither writes anything.
 - `endReason === 'partner-left'` → write the `unfinished` document and show "Left at 4–3. We'll call that one
   unfinished." No `recordOutcome`, `stats.record` or rewards. In `rally-live`, nothing is stored.
 
@@ -605,7 +630,7 @@ Each has a looping picture drawn with the real court renderer.
 | `sofa` finished, paired | `recordOutcome({gameId, kind:'versus', winner, key: matchKey})`; `rewardMoment('versus.played', {gameId, key: matchKey})`; `stats.record(id, {result, vs:'partner', mode:'sofa', key: matchKey})`; write `MatchDoc` |
 | `live` finished | The same on **both** phones, with `mode:'live'` |
 | `sofa` with a guest | `stats.record(id, {result:'done', vs:'solo', mode:'guest', key})` only |
-| `pebble` finished | `stats.record(id, {result, vs:'ai', mode:'pebble-' + level, key})`; the first-of-day grant below |
+| `pebble` finished | `stats.record(id, {result, vs:'ai', mode:'pebble-' + level, key})`; the first-of-day reward below |
 | `rally`, `rally-live` finished with at least 1 return, paired | `recordOutcome({gameId, kind:'coop', key})`; `stats.record(id, {result:'done', score:n, vs:'partner', mode, key})`; `submitCoopRecord(gameId, mode, n, 'higher')`; rewards below |
 | Unfinished, any mode | Nothing except the `unfinished` document for `live` |
 
@@ -620,9 +645,8 @@ it from either side.
   `'arcade-pearl-volley:' + day.today()`, so repeat runs do not pay again.
 - `coop.milestone`: once ever for each joint rally of 10, 25, 50 and 100 (use `big` for 100). Key
   `'rally:' + milestone`. A run that passes several pays each.
-- First finished match against Pebble each day: `rewards.grant({feature: id, reason: 'First volley of the day',
-  shells: 3, key: id + ':first:' + day.today() + ':' + me.id})`. This matches the kit's first-run amount, which
-  the game cannot reach through `submitRun`.
+- First finished match against Pebble each day: `rewardMoment('run.first-of-day', {gameId})`, 3 Shells. The kit keys it
+  by game, day and member, so call it after every Pebble match.
 
 ### 7.3 Notifications
 
@@ -732,7 +756,8 @@ Particles go through `particleBudget`; the pool is capped at 120.
 17. **Keep it up.** The count matches the number of returns, a new record is saved once, milestone rewards are paid
     once ever, and the result does not say who missed.
 18. **Retry.** "Dip again" is live within 300 ms of the result card in every mode; offline modes serve again
-    without passing through the lobby.
+    without passing through the lobby. In live modes the rematch starts whichever phone taps first: test it once from
+    the host's phone and once from the guest's.
 19. **Look and feel.** Both themes; no horizontal scroll at 360 px; the whole court is visible at 360 × 640;
     reduced motion removes slow motion, shake and sparkle without changing any result; no console errors. On a
     mid-range phone the game holds 60 frames a second with both otters, two bands and a full trail.
@@ -750,8 +775,9 @@ live 260, content and small UI 160.
 
 ```
 src/features/arcade-pearl-volley/
-  feature.ts               title 'Pearl Volley', icon '🏓', shelf 'arcade', needsPartner false,
-                           models: solo, live-coop, live-versus, same-phone (as in the kit catalogue)
+  feature.ts               title 'Pearl Volley', tagline 'Bat a pearl through curving currents', icon '🏓',
+                           shelf 'arcade', needsPartner false, models ['versus', 'coop', 'realtime', 'same-room'],
+                           minutes [2, 5], soloPlay 'full', offlineSolo true
   App.tsx                  routes and entry links
   logic/tuning.ts          every number in section 4, RULES_VERSION
   logic/pearl.ts           stepPearl, bounce, speed, legTime
@@ -787,14 +813,13 @@ scenario must still move an otter with a real drag.
 - `LiveLobby` and `ReconnectOverlay` from `@/core/live` take the session directly. Use these, not the kit's
   `LiveLobby` and `HoldingYourSpot`, which expect a `VersusLink`. Do not pass `link` to `ArcadeShell`.
 
+- `LiveLobby` takes `onSolo` and `soloLabel`: go to `/pebble`, labelled "Play Pebble while you wait". Without `onSolo`
+  its button would start a solo *live* round, which this game does not have.
+- `submitCoopRecord` is implemented, accepts free-form keys (`'rally'`, `'rally-live'`) and works offline.
+- The rematch flow of 3.5 follows the live engine as built (`reset`, `setReady`, `autoStart`).
+
 **To confirm while building**
 
-- That `live.reset()` followed by `setReady(true)` gives the rematch flow in section 3.5 on both phones, and how
-  the other phone learns of it. If it moves both phones straight to the lobby phase, keep the result card on
-  screen over that phase.
-- That `LiveLobby`'s `onSolo` can go to `/pebble`; set `soloLabel` to "Play Pebble while you wait".
-- That the kit's real `submitCoopRecord` accepts free-form record keys (`'rally'`, `'rally-live'`). It was still
-  a stub when this was written.
 - That the real `drawArcadeOtter` paws line up with the drawn paddle bar in pose `bat`.
 
 **Risks**
@@ -814,3 +839,16 @@ rewards, pearl looks.
 **Later.** Best-of-three sets; drifting obstacles such as a kelp frond; a power current that one player can call
 once a match; resuming an unfinished match at its old score; Pebble joining as a third otter in Keep it up; court
 themes that follow the season in The Cove.
+
+---
+
+## Changes
+
+Review pass, for anyone who has already started from this file:
+
+- 3.5: the live rematch is rewritten. `setReady(true)` directly after `reset()` does nothing on the guest's phone.
+- 5.4.1: the first `CourtState` is given. 5.4.6: how the waiting phone leaves early, and who writes `unfinished`.
+- 7.2: Pebble's first-of-day reward uses `rewardMoment('run.first-of-day')` instead of a direct grant, so the key is
+  different.
+- 11: the manifest's `models` were kit catalogue values, which `defineFeature` does not accept. Open questions about
+  `LiveLobby` and `submitCoopRecord` are answered. The bends in 4.5 were run again and hold within the tolerance.

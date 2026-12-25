@@ -112,11 +112,20 @@ export function CardFace({ id, width: w, largeIndex, leftHanded, fourColour }: C
   const lean = w * 0.05 * (leftHanded ? -1 : 1);
   const cx = w / 2 + lean;
   const cy = h * (largeIndex ? 0.64 : 0.6);
+  // Rings and medallions are wide: they are drawn once around (cx, cy), then shrunk and moved clear of the index
+  // (of both indexes on a large card, which carries one in each corner).
+  const side = leftHanded ? -1 : 1;
+  const frame = big
+    ? { scale: largeIndex ? 0.64 : 0.76, x: w / 2, y: h / 2 }
+    : w < 51
+      ? { scale: largeIndex ? 0.68 : 0.8, x: w * (0.5 + side * (largeIndex ? 0.15 : 0.1)), y: h * (largeIndex ? 0.71 : 0.66) }
+      : { scale: largeIndex ? 0.78 : 0.92, x: w * (0.5 + side * (largeIndex ? 0.1 : 0.065)), y: h * (largeIndex ? 0.66 : 0.62) };
+  const framed = `translate(${frame.x} ${frame.y}) scale(${frame.scale}) translate(${-cx} ${-cy})`;
   let centre: ReactNode;
   if (joker) {
     const size = w * 0.62;
     centre = (
-      <g>
+      <g transform={framed}>
         <circle cx={cx} cy={cy} r={w * 0.36} style={{ fill: color, opacity: 0.1 }} />
         <Starfish outlined={outlined} cx={cx} cy={cy} size={size} />
         {[0, 1, 2, 3, 4].map((i) => {
@@ -139,7 +148,7 @@ export function CardFace({ id, width: w, largeIndex, leftHanded, fourColour }: C
     const top = cy - mh / 2 + h * 0.02;
     const letter = w * 0.4;
     centre = (
-      <g>
+      <g transform={framed}>
         <rect x={cx - mw / 2} y={top} width={mw} height={mh} rx={mw / 2} style={{ fill: color, opacity: 0.11 }} />
         <rect
           x={cx - mw / 2 + w * 0.035}
@@ -158,14 +167,16 @@ export function CardFace({ id, width: w, largeIndex, leftHanded, fourColour }: C
       </g>
     );
   } else {
-    const size = w * (rank === 1 ? 0.5 : 0.42);
-    const y = big && rank !== 1 ? cy - h * 0.05 : cy;
+    const ace = rank === 1;
+    const size = w * (ace ? 0.5 : big ? 0.4 : 0.42);
+    const x = big && !ace ? w / 2 : cx;
+    const y = big && !ace ? h * 0.46 : cy;
     centre = (
-      <g>
-        {rank === 1 && <circle cx={cx} cy={cy} r={w * 0.365} style={{ fill: 'none', stroke: color, strokeWidth: Math.max(0.8, w * 0.018), opacity: 0.75 }} />}
-        <Shape d={SUIT_PATHS[suit!]} cx={cx} cy={y} size={size} />
-        {big && rank !== 1 && (
-          <text x={cx} y={y + size / 2 + h * 0.045 + w * 0.18 * DISPLAY_CAP} textAnchor="middle" dominantBaseline="alphabetic" className="tck-court" style={{ fontSize: w * 0.18 }}>
+      <g transform={ace ? framed : undefined}>
+        {ace && <circle cx={x} cy={y} r={w * 0.365} style={{ fill: 'none', stroke: color, strokeWidth: Math.max(0.8, w * 0.018), opacity: 0.75 }} />}
+        <Shape d={SUIT_PATHS[suit!]} cx={x} cy={y} size={size} />
+        {big && !ace && (
+          <text x={x} y={y + size / 2 + h * 0.045 + w * 0.16 * DISPLAY_CAP} textAnchor="middle" dominantBaseline="alphabetic" className="tck-court" style={{ fontSize: w * 0.16 }}>
             {label}
           </text>
         )}

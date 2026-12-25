@@ -5,6 +5,12 @@
 @keyframes sgv-drift { from { background-position: 0 0; } to { background-position: 120px 48px; } }
 @keyframes sgv-hoist { from { transform: translateY(34px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes sgv-paw { 0% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } 60%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@keyframes sgv-wakeup { 0%, 100% { transform: none; } 45% { transform: scale(0.94, 1.16); } }
+@keyframes sgv-bottle {
+  0% { transform: translate(-50%, 0) scale(1.5) rotate(0); opacity: 0; }
+  15% { transform: translate(-50%, 0) scale(1.5) rotate(-6deg); opacity: 1; }
+  100% { transform: translate(-50%, -78vh) scale(0.6) rotate(14deg); opacity: 0.9; }
+}
 
 .sgv-bob { animation: sgv-bob 3.4s ease-in-out infinite; }
 .sgv-bob-lively { animation-duration: 1.7s; }
@@ -12,6 +18,8 @@
 .sgv-ring { animation: sgv-ring 2.4s ease-out infinite; }
 .sgv-flag { animation: sgv-hoist 0.9s cubic-bezier(0.34, 1.4, 0.64, 1) 0.3s both; }
 .sgv-paw { animation: sgv-paw 0.28s ease-out both; transform: translate(-50%, -50%); }
+.sgv-wakeup { display: block; transform-origin: bottom; animation: sgv-wakeup 0.7s ease-in-out 0.2s; }
+.sgv-bottle { animation: sgv-bottle 1.5s ease-in both; }
 .sgv-water {
   background-image:
     radial-gradient(ellipse 22px 3px at 30px 14px, color-mix(in srgb, var(--oh-primary) 22%, transparent) 98%, transparent),
@@ -21,6 +29,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sgv-bob, .sgv-wake, .sgv-ring, .sgv-flag, .sgv-paw, .sgv-water { animation: none; }
+  .sgv-bob, .sgv-wake, .sgv-ring, .sgv-flag, .sgv-paw, .sgv-wakeup, .sgv-water { animation: none; }
+  .sgv-bottle { display: none; }
 }
 .sgv-still .sgv-bob, .sgv-still .sgv-wake, .sgv-still .sgv-ring, .sgv-still .sgv-flag, .sgv-still .sgv-paw, .sgv-still.sgv-water, .sgv-still .sgv-water { animation: none; }

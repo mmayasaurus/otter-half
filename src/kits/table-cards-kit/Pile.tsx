@@ -5,13 +5,12 @@ import { KitStyles } from './KitStyles';
 import { CardView } from './PlayingCard';
 import { backId } from './art/backs';
 import { PawPrint } from './art/suits';
-import { heightOf, widthOf } from './geometry';
+import { heightOf, indexMetrics, widthOf } from './geometry';
 import { StyleScope, useCardStyle } from './style';
 import { TEXT } from './text';
 import { HIDDEN, type CardId } from './types';
 import { zoneName } from './zones';
 
-const FAN_STRIP = 14;
 
 export interface PileProps {
   top?: CardId;
@@ -52,11 +51,12 @@ export function Pile(p: PileProps): JSX.Element {
   const style = useCardStyle();
   const w = widthOf(p.size ?? 'md');
   const h = heightOf(w);
+  const strip = Math.round(indexMetrics(w, style.largeIndex).column + w * 0.08); // the whole index shows
   const top = p.top ?? p.cards?.[p.cards.length - 1];
   const fanned = !p.faceDown && p.fan && p.cards && p.cards.length > 0 ? p.cards.slice(-p.fan) : null;
   const layers = p.faceDown ? (p.count >= 10 ? 2 : p.count >= 2 ? 1 : 0) : 0;
   const wobble = useLastCardWobble(p.count, p.faceDown === true);
-  const spread = fanned ? (fanned.length - 1) * FAN_STRIP : 0;
+  const spread = fanned ? (fanned.length - 1) * strip : 0;
   const canTap = !!p.onTap && !p.disabled;
   const spokenTop = p.faceDown ? undefined : top;
   const radius = w * 0.09;
@@ -83,7 +83,7 @@ export function Pile(p: PileProps): JSX.Element {
             ))}
             {fanned ? (
               fanned.map((c, i) => (
-                <span key={`${c}-${i}`} className="absolute top-0" style={{ left: style.leftHanded ? (fanned.length - 1 - i) * FAN_STRIP : i * FAN_STRIP }}>
+                <span key={`${c}-${i}`} className="absolute top-0" style={{ left: style.leftHanded ? (fanned.length - 1 - i) * strip : i * strip }}>
                   <CardView quiet id={c} size={w} anchor={{ slot: i }} />
                 </span>
               ))

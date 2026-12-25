@@ -1,7 +1,7 @@
 // What a message looks like, by kind (spec 3.1). The row around it owns gestures, time and reactions.
 import { memo, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { motion, useInView } from 'motion/react';
-import { haptics, sfx, useReducedMotion } from '@/core/fx';
+import { haptics, useReducedMotion } from '@/core/fx';
 import { blobs, now } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
 import { useFeature } from '@/core/registry';
@@ -67,10 +67,7 @@ function Tap({ msg, sender, other }: { msg: Msg; sender: Member | null; other: M
   const tap = quickTap(msg.d.tap);
   const run = (): void => {
     setPlay((n) => n + 1);
-    if (tap?.id === 'home-safe' && actions.soundOn()) {
-      sfx.tone(523, 0.22, { delay: 0.55 });
-      sfx.tone(784, 0.34, { delay: 0.78 });
-    }
+    if (tap?.id === 'home-safe') actions.chime();
     if (tap?.id === 'hug') setTimeout(() => haptics.medium(), 620);
   };
   const first = useRef(run);

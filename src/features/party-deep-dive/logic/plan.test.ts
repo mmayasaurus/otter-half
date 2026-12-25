@@ -44,7 +44,8 @@ describe('isDrifted', () => {
 describe('isQuiet and needsKeep', () => {
   it('turns on with a dealt Dive or Warm card only', () => {
     expect(isQuiet(undefined)).toBe(false);
-    expect(isQuiet({ ...base, cap: 4 })).toBe(false);
+    const picked: Plan = { ...base, cap: 4 };
+    expect(isQuiet(picked)).toBe(false);
     expect(isQuiet(withSlot(base, 3, slot('d', 4)))).toBe(true);
     expect(isQuiet(withSlot(base, 3, slot('w', 1, { heat: 2 })))).toBe(true);
   });

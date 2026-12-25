@@ -46,7 +46,6 @@ export const POOL_LIFE_MS = 7 * 86_400_000;
 export const STAR_SHARES = [0.4, 0.6, 0.8] as const;
 
 export const COLL = {
-  boards: `${ID}.daily`,
   sets: `${ID}.sets`,
   runs: `${ID}.runs`,
   pools: `${ID}.pools`,

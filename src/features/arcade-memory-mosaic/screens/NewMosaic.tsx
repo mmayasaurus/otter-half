@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { useNav } from '@/core/nav';
-import { ApiError, blobs, useConnection } from '@/core/sdk';
+import { blobs, useConnection } from '@/core/sdk';
 import { Button, Card, EmptyState, Menu, PartnerGate, Screen, Section, SegmentedControl, Spinner, Switch, TextArea, TextField, confirmDialog, cx, toast } from '@/core/ui';
 import { newSeed } from '@/kits/arcade-kit';
 import { COUNT_LINES, MAX_ACTIVE, NOTE_MAX, NOTE_PLACEHOLDERS, TITLE_MAX, TITLE_PLACEHOLDERS, WRAPS } from '../content';
@@ -140,27 +140,32 @@ export function NewMosaic({ gift, blob, again }: NewMosaicProps) {
   const take = async (f: File | undefined): Promise<void> => {
     if (!f) return;
     const before = source;
+    let local: LocalPhoto;
     try {
-      const local = await openFile(f);
-      file.current = f;
-      setPicture(local);
-      setChoosing(false);
-      if (!gift) return;
-      // A draft can only remember a picture the server already keeps.
-      setUploading(true);
+      local = await openFile(f);
+    } catch {
+      toast("This phone can't read that picture. Try another?", { tone: 'warn' });
+      return;
+    }
+    file.current = f;
+    setPicture(local);
+    setChoosing(false);
+    if (!gift) return;
+    // A draft can only remember a picture the server already keeps.
+    setUploading(true);
+    try {
       const kept = await upload(f);
       file.current = null;
       setPicture(kept);
       if (before) releaseBlob(before);
-    } catch (err) {
-      if (!gift || file.current === null || (err instanceof ApiError && err.code === 'invalid')) toast("This phone can't read that picture. Try another?", { tone: 'warn' });
-      else toast("That photo didn't make it. Try again?", { tone: 'warn' });
+    } catch {
+      toast("That photo didn't make it. Try again?", { tone: 'warn' });
     } finally {
       setUploading(false);
     }
   };
 
-  const useScene = (next: PictureSource): void => {
+  const chooseScene = (next: PictureSource): void => {
     if (gift && source) releaseBlob(source);
     file.current = null;
     setPicture(next);
@@ -174,6 +179,8 @@ export function NewMosaic({ gift, blob, again }: NewMosaicProps) {
     if (!ready && file.current) {
       try {
         ready = await upload(file.current);
+        file.current = null;
+        setPicture(ready);
       } catch {
         toast("That photo didn't make it. Try again?", { tone: 'warn' });
         setBusy(false);
@@ -251,10 +258,10 @@ export function NewMosaic({ gift, blob, again }: NewMosaicProps) {
             <figure className="mb-3 flex flex-col items-center gap-2">
               <div className="relative w-full" style={{ maxWidth: `min(100%, ${Math.round((320 * grid.crop.w) / grid.crop.h)}px)` }} data-testid="mosaic-preview">
                 <Picture
-                  picture={picture} crop={grid.crop} cut={cut} className="rounded-field"
+                  picture={picture} crop={grid.crop} cut={cut} className="rounded-control"
                   alt={picture.kind === 'scene' ? SCENE_TITLES[picture.sceneId] : 'Your picture with the cut drawn over it'}
                 />
-                {uploading && <span className="absolute inset-0 flex items-center justify-center rounded-field bg-scrim"><Spinner label="Tucking the photo away" /></span>}
+                {uploading && <span className="absolute inset-0 flex items-center justify-center rounded-control bg-scrim"><Spinner label="Tucking the photo away" /></span>}
               </div>
               {grid.trimmed !== 'none' && (
                 <figcaption className="text-center text-sm text-ink-2">
@@ -276,16 +283,16 @@ export function NewMosaic({ gift, blob, again }: NewMosaicProps) {
               <Button block variant="secondary" size="lg" icon={ImagePlus} onClick={() => input.current?.click()} disabled={gift && !online}>Choose a photo</Button>
               {gift && !online && <p className="mt-1.5 text-sm text-ink-2">Photos need a connection to upload. Cove scenes work offline.</p>}
               <h3 className="mb-2 mt-5 font-bold">Cove scenes</h3>
-              <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2" role="group" aria-label="Cove scenes">
+              <div className="-mx-4 flex snap-x scroll-px-4 items-start gap-3 overflow-x-auto px-4 pb-3 pt-1" role="group" aria-label="Cove scenes">
                 {SCENE_IDS.map((id) => {
                   const on = picture?.kind === 'scene' && picture.sceneId === id;
                   return (
                     <Card
-                      key={id} padded={false} onClick={() => useScene({ kind: 'scene', sceneId: id })} aria-pressed={on} data-testid={`scene-${id}`}
+                      key={id} padded={false} onClick={() => chooseScene({ kind: 'scene', sceneId: id })} aria-pressed={on} data-testid={`scene-${id}`}
                       className={cx('w-32 flex-none snap-start', on && 'outline-3 outline-primary')}
                     >
                       <span className="block aspect-3/4"><Picture picture={{ kind: 'scene', sceneId: id }} cover alt="" /></span>
-                      <span className="block px-2 py-1.5 text-center text-sm font-bold leading-tight">{SCENE_TITLES[id]}</span>
+                      <span className="flex min-h-12 items-center justify-center px-2 py-1.5 text-center text-sm font-bold leading-tight">{SCENE_TITLES[id]}</span>
                     </Card>
                   );
                 })}

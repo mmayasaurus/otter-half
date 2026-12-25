@@ -19,3 +19,11 @@ the exact route still reaches the other phone.
 
 The kit ignores everything finer than "in the Cove". Features are asked not to show `usePresence().at` for `pet-`
 routes.
+
+---
+
+## Answer (data layer)
+
+Done: `setPresenceArea(prefixes, label)` is exported from `@/core/sdk`. Call it at module level; `usePresence().at` on
+the partner's phone then holds the label. A route published before your module has loaded still goes out exactly, so
+call it from something that loads at app start.

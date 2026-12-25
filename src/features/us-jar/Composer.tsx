@@ -55,7 +55,8 @@ function Form({ partner, hold }: { partner: Member; hold: boolean }): ReactEleme
     if (taken.current) return;
     taken.current = true;
     setAbout(h.draft.about);
-    if (h.draft.current) setDraft((d) => ({ ...d, current: h.draft.current }));
+    const { current } = h.draft;
+    if (current && Object.hasOwn(CARE_CURRENTS, current)) setDraft((d) => ({ ...d, current }));
   }, [h]);
 
   const sent = useRef(false);
@@ -102,10 +103,15 @@ function Form({ partner, hold }: { partner: Member; hold: boolean }): ReactEleme
   const send = async (): Promise<void> => {
     if (sent.current || !isComplete(words)) return;
     sent.current = true;
-    const id = await giveThanks(toThanksInput(words, partner.id, about));
+    let id = '';
+    try {
+      id = await giveThanks(toThanksInput(words, partner.id, about));
+    } catch (error) {
+      console.error('us-jar: giving a thank-you failed', error);
+    }
     if (!id) {
       sent.current = false;
-      toast("That didn't go in. Have another go.", { tone: 'warn' });
+      toast(COPY.notSent, { tone: 'warn' });
       return;
     }
     clearDraft(window.localStorage);

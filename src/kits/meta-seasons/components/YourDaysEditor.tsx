@@ -154,7 +154,7 @@ export function DaysList({ editing, onEdit }: { editing: string | null; onEdit(i
 }
 
 function EmptyArt(): ReactElement {
-  return <DayGarland kind="custom" width={200} />;
+  return <span className="flex"><DayGarland kind="custom" width={84} /></span>;
 }
 
 export function YourDaysEditor(): ReactElement {

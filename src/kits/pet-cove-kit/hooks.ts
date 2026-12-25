@@ -3,6 +3,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { db, now, useSession } from '@/core/sdk';
 import type { Doc } from '@/core/sdk';
 import { COVE } from './constants';
+import { watchPearlMode } from './pearlMode';
 import { settle } from './settle';
 import { BASE_COLLS, cached, crewOrNull } from './store';
 
@@ -62,6 +63,7 @@ export function useMinute(): number {
 
 // The heartbeat: while any kit hook is mounted, the reconciler runs at once, on reconnect, and every 30 s.
 let mounted = 0;
+let unwatch: (() => void) | null = null;
 let beat: ReturnType<typeof setInterval> | null = null;
 const run = (): void => { if (crewOrNull()) void settle(); };
 const onOnline = (): void => { run(); setTimeout(run, 3000); };
@@ -70,11 +72,14 @@ function retain(): () => void {
   if (mounted++ === 0) {
     beat = setInterval(run, COVE.settleEveryMs);
     window.addEventListener('online', onOnline);
+    unwatch = watchPearlMode();
   }
   return () => {
     if (--mounted > 0) return;
     if (beat) clearInterval(beat);
     beat = null;
+    unwatch?.();
+    unwatch = null;
     window.removeEventListener('online', onOnline);
   };
 }

@@ -298,15 +298,15 @@ export const push = {
   passedBody: (score: string) => `${score} is the one to look at now.`,
 };
 
+/**
+ * Predicates. The platform writes the subject: the poster's name, or "You two" for a `together` line. Lines about a
+ * sealed contest name no score and no winner, because the feed may be read before the shells are opened.
+ */
 export const feed = {
-  ahead: (game: string, mine: string, theirs: string) => `took the knot in a ${game} duel, ${mine} to ${theirs}`,
-  behind: (game: string, name: string, theirs: string, mine: string) =>
-    `dipped a ${game} duel with ${name}. ${name} takes the knot, ${theirs} to ${mine}`,
-  tie: (game: string, name: string, score: string) => `tied a ${game} duel with ${name} at ${score}`,
+  duel: (game: string) => `finished a ${game} duel. The shells are ready to open`,
   raftBest: (game: string, variant: string, score: string) => `set a new raft best in ${game} ${variant}: ${score}`,
-  daily: (name: string, pair: number, band: PairBand) =>
-    `dipped the Daily Dip with ${name}: pair score ${pair}, ${BAND_NAME[band]}`,
-  together: (name: string) => `filled this week's together meter with ${name}`,
+  daily: (game: string) => `both dipped in ${game}. The shells are open`,
+  together: "filled this week's together meter",
   week: (a: string, ak: number, b: string, bk: number, together: number) =>
     `wrapped up the week's Kelp Tug: ${a} ${copy.tug.knots(ak)}, ${b} ${bk}, together meter ${together}`,
 };

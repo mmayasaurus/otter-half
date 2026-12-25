@@ -241,6 +241,22 @@ export class SyncEngine {
     return c.loading;
   }
 
+  /**
+   * Asks the server for everything newer than what we hold. True: the cache has everything the server had when
+   * it answered. False: offline or failed.
+   */
+  async refreshNow(coll: string): Promise<boolean> {
+    const c = this.coll(coll);
+    const first = !c.loading; // the first load reads from the server itself
+    await this.load(coll);
+    if (!first) {
+      if (c.refreshing) await c.refreshing; // may have been answered before we were called: ask again
+      if (this.disposed) return false;
+      await this.refresh(c);
+    }
+    return !c.stale && !this.disposed;
+  }
+
   // -------------------------------------------------------------------------------------------------------
   // Writes
   // -------------------------------------------------------------------------------------------------------

@@ -146,6 +146,7 @@ export const COPY = {
   plantIt: 'Plant it',
   save: 'Save',
   saved: 'Saved.',
+  listFull: 'Your list is as full as it gets. Put one thing away and plant this after.',
   invalid: 'That did not take. Check the title and try once more.',
   titleNeeded: 'Give it a name of up to 60 characters.',
   dayNeeded: 'Pick at least one day.',
@@ -172,7 +173,6 @@ export const COPY = {
   toSeed: 'Let it go to seed',
   toSeedTitle: 'Let {title} go to seed?',
   toSeedBody: 'What it grew stays grown.',
-  toSeedShared: 'What it grew stays grown. {partner} is growing it too, so it leaves your list and stays in the garden.',
   toSeedDone: 'Gone to seed. What it grew stays grown.',
   more: 'More',
 

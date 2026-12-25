@@ -166,24 +166,62 @@ async function ledgerEffects(diff: Ledger, next: Ledger): Promise<void> {
   const { me } = people();
   if (diff.paired > 0) {
     background('record paired levels', submitCoopRecord(GAME_ID, 'paired-levels', next.paired, 'higher'));
-    announce(await rewardMoment('coop.win', { gameId: GAME_ID, key: `paired-${next.paired}` }));
+    background('reward a pairing', rewardMoment('coop.win', { gameId: GAME_ID, key: `paired-${next.paired}` }).then(announce));
   }
   if (diff.furthest > 0) {
     background('record charted levels', submitCoopRecord(GAME_ID, 'levels-charted', next.furthest - 1, 'higher'));
   }
   for (let c = next.chapters - diff.chapters; c < next.chapters; c++) {
     const { name } = chapterInfo(c);
-    const to = link(GAME_ID, `/map?focus=${firstLevelOf(c)}`);
-    background('tell the feed', activity.post({
-      feature: GAME_ID, together: true, icon: '⛵', link: to, key: keyOf('chapter', c),
-      text: `charted ${name} on the Sea Glass Voyage, together`,
-    }));
     background('tell the partner', notify.partner({
-      feature: GAME_ID, kind: 'info', key: keyOf('chapter', c), link: to,
+      feature: GAME_ID, kind: 'info', key: keyOf('chapter', c), link: chapterLink(c),
       title: `${name}, charted together`, body: `${me.name} just finished the last level. The next island is open.`,
     }));
-    announce(await rewardMoment('coop.milestone', { gameId: GAME_ID, key: `chapter-${c}` }));
+    await rewardChapter(c);
   }
+}
+
+const chapterLink = (c: number): string => link(GAME_ID, `/map?focus=${firstLevelOf(c)}`);
+
+/** The feed moment and the milestone of one island. Both are keyed, so either phone may ask again. */
+async function rewardChapter(c: number): Promise<void> {
+  await activity.post({
+    feature: GAME_ID, together: true, icon: '⛵', link: chapterLink(c), key: keyOf('chapter', c),
+    text: `charted ${chapterInfo(c).name} on the Sea Glass Voyage, together`,
+  });
+  announce(await rewardMoment('coop.milestone', { gameId: GAME_ID, key: `chapter-${c}` }));
+}
+
+/**
+ * My share of what the ledger has recorded since I last looked: the Shells of a pairing go to each of us, on our own
+ * phone. The same keys are used by the phone that settled, so asking twice pays once, and it repairs a phone that
+ * closed between the write and the reward. "Seen" is only raised once the server has answered.
+ */
+export function useClaims(map: MapDoc | undefined, ready: boolean): void {
+  const { online } = useConnection();
+  const { seen, setSeen } = useSeen();
+  const { paired, chapters } = ledgerOf(map);
+  const raise = useRef(setSeen);
+  useEffect(() => { raise.current = setSeen; });
+  const claiming = useRef({ paired: 0, chapters: 0 });
+  useEffect(() => {
+    if (!ready || !online || paired <= seen.paired || claiming.current.paired >= paired) return;
+    claiming.current.paired = paired;
+    background('collect a pairing', rewardMoment('coop.win', { gameId: GAME_ID, key: `paired-${paired}` })
+      .then((grants) => { announce(grants); raise.current({ paired }); })
+      .catch((err: unknown) => { claiming.current.paired = 0; throw err; }));
+  }, [ready, online, paired, seen.paired]);
+  useEffect(() => {
+    if (!ready || !online || chapters <= seen.chapters || claiming.current.chapters >= chapters) return;
+    claiming.current.chapters = chapters;
+    const from = seen.chapters;
+    background('collect an island', (async () => {
+      try {
+        for (let c = from; c < chapters; c++) await rewardChapter(c);
+        raise.current({ chapters });
+      } catch (err) { claiming.current.chapters = 0; throw err; }
+    })());
+  }, [ready, online, chapters, seen.chapters]);
 }
 
 /** Mounted once: keeps the ledger level with the chart, and tidies my own old requests. */

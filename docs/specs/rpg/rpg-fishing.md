@@ -543,22 +543,23 @@ distribution rules of 6.2; unique ids; `mm[0] < mm[1]`; every `bycatch` id passe
 | Crate parcels | `rpg.grant`, key `fish.{day}.{memberId}.{k}`, to both heroes | 3 per member per local day |
 | First species with both hooks at a spot | `rpgMoments.jointAct('fishing.{spotId}', 'rpg-fishing')` | once per spot, ever |
 | First landing ever by a member | `rpgMoments.firstTry('rpg-fishing')` | once per member |
-| First session of a local day as a finished scene | **not paid in v1**, see 11.4 row 2 | — |
+| First landing of a local day, as a finished scene | `rpgMoments.dayDone('rpg-fishing')` when the kit has it (11.4 row 2), called after parcel 1 has settled. Until then **not paid** and not mentioned | once per member per local day |
 
 - **Notifications:** none in v1. Fishing never pushes and never asks. (Later: "{partner} made you some bait" through
   `rpgMoments.tell('gift', …)`.)
 - **Activity feed:** one kind only. When all regular species of a spot have been landed by the two of you together:
   `rpgMoments.post('fish-spot', 'The two of you have met everyone at {spot}.', { weight: 2, dedupeKey:
   'rpg.fish-spot.' + spotId, link: rpgLinks.fishing() })`. Single catches do not post.
-- **The Yarn:** a species' first landing by either partner writes a line only if `YARN_KINDS` contains `'fish.first'`:
-  `rpg.say({ kind: 'fish.first', by: me.id, data: { fish: speciesId, spot: spotId } })`. Otherwise nothing.
+- **The Yarn:** a regular species' first landing by either partner (no record of it by anyone in my cache) writes
+  `rpg.say({ kind: 'fish.first', by: me.id, chapterId: spot.needs, data: { fish: species.name, spot: spot.name } })`. Names, not ids:
+  `rpg-chronicle` cannot read this module's content. Two offline phones may each write one; accepted.
 - **Stats:** `rpg.fish` through `rpgMoments.bump`, a "we" counter. `rpg-hub` owns the Keystone "Something on the Line"
   that reads it. This module declares no Keystones and **no keepsake set** (11.4 row 1).
 - **Registry:** no `todayItem`, no `homeCard`; only `rpg-hub` supplies those.
 
 `feature.ts`: `id: 'rpg-fishing'`, `title: 'Line Fishing'`, `tagline: 'One thumb, one line'`, `icon: '🎣'`, `shelf:
-'adventure'`, `models: ['async']`, `minutes: 3`, `soloPlay: 'full'`, `offlineSolo: true`; the shelf hides it until the hub's
-gate opens.
+'adventure'`, `models: ['shared-state', 'coop']`, `minutes: [1, 10]`, `soloPlay: 'full'`, `offlineSolo: true`, `needsPartner: false`,
+`listed: true`. It is a tile from the start; before `ch1` is tied it opens on the closed state of section 3.
 
 ---
 
@@ -609,6 +610,8 @@ share `body`, `tail` and `mark`.
 | Ease | descending slide | medium |
 | Landed | three-note rise; a fourth note if it is new for the pair | success |
 | Slipped | one soft falling note, quiet | none |
+
+Haptic words map to `haptics.light()`, `.medium()` and `.success()`; "strong double" is `haptics.pattern([28, 60, 28])`.
 
 Many phones give no vibration, so no cue is haptic only. Every cue also has its bobber movement and its status text.
 
@@ -701,7 +704,6 @@ Cut order if time runs short: gull, second bobber, pegs. Never cut relaxed mode,
   book until the member first receives bait, so nobody is shown a gap that the partner is responsible for.
 - **Oddity errands.** Returning each Left-Behind to its `owner` through `rpg-quests`.
 - **Seven more spots** with their 35 regular species, 7 oddities; content only.
-- A Yarn line for first landings; the daily finished-scene reward.
 
 ### 11.3 Files and tests
 
@@ -731,12 +733,12 @@ File each request as `docs/requests/rpg-fishing--<topic>.md`. None blocks v1.
 | # | Point | Settled as | Request |
 |---|---|---|---|
 | 1 | Brief: the ledger is "registered as a keepsake set". Keepsake sets hold 6 to 8 items won by a draw, and `rpg-hub` settled on "no sets" | The Catch Book is this module's own page; no set is defined | none |
-| 2 | Brief: the first session of a local day counts as a finished scene. `rpgMoments.nodeDone` needs a run receipt, and fishing has no run | Not paid and not mentioned in the interface. The crate's 5 XP stands in | `rpg-save`: `rpgMoments.dayDone(moduleId)`, `quest.scene` once per member per local day. Same need as `rpg-lodge`'s S2; one function can serve both. Then call it after the first landing of the day |
-| 3 | Brief: fish are ingredients for the galley. `rpg-content` registers no fish material, and there is no galley spec yet | The crate pays registered ingredients as "by-catch"; fish themselves go back in the water | `rpg-content`: up to three pantry materials (small catch, flat catch, large catch). If `content.has('material', id)` for one, replace the second by-catch entry with it |
-| 4 | Brief: catches count toward Odd Jobs. The engine's `OddJobDef.goal` has `fish`; `rpg-content`'s goal union does not | `rpg.fish` and the codex counts are written on every landing, so `rpg-quests` can read progress | `rpg-content`: add `{ k: 'fish'; n: number; tag?: spotId }` |
+| 2 | Brief: the first session of a local day counts as a finished scene. `rpgMoments.nodeDone` needs a run receipt, and fishing has no run | Not paid and not mentioned in the interface until the call exists. The crate's 5 XP stands in | `rpg-save`: `rpgMoments.dayDone(moduleId)`, exactly as in `rpg-lodge` 11.4, S2 |
+| 3 | Brief: fish are ingredients for the galley. `rpg-content` registers no fish material, and `rpg-galley` 4.11 keeps fish for later (any material id starting `fish-` is one pot letter) | The crate pays registered ingredients as "by-catch"; fish themselves go back in the water | Later, with the galley: `rpg-content` adds `fish-small`, `fish-flat`, `fish-large`. If `content.has('material', id)` for one, replace the second by-catch entry with it |
+| 4 | Brief: catches count toward Odd Jobs. Neither the engine's nor `rpg-content`'s goal union has a fishing goal | `rpg.fish` is bumped on every regular landing, and `rpg-quests` already counts it | `rpg-engine`, `rpg-content`: `{ k: 'fish' }` (the same request as `rpg-quests` C3) |
 | 5 | Brief: a first joint catch is a joint act, meant for live mode | v1 has no live mode, so it is the first species both have landed, once per spot | none |
 | 6 | Brief: 6 to 8 species per island and about 60 in all | 6 per spot in v1; 5 plus one partner-bait species for the later seven; 63 fish in total | none |
-| 7 | The Yarn has no template for a first landing | Written only if the kind exists | `rpg-engine`: kind `fish.first`, "{hero} landed a {fish}. It was asked to sign, and did." |
+| 7 | `YARN_KINDS` has no kind for a first landing | Written anyway; `rpg-chronicle` has lines for `fish.first` | `rpg-save`: list it (`rpg-chronicle` R7) |
 
 ### 11.5 Risks
 
@@ -749,3 +751,10 @@ File each request as `docs/requests/rpg-fishing--<topic>.md`. None blocks v1.
 - **Receipts:** at most 6 per day for the pair, slimmed by `rpg-save` after 30 days only for run receipts. Tell its owner if grants need
   the same treatment.
 - **`rpg-save` API drift:** all calls to it are in `state/useFishing.ts`, so a changed signature is one file's work.
+
+### 11.6 Changes
+
+1. The manifest was not valid: `models` is now `['shared-state', 'coop']`, `minutes` a pair, and the feature is `listed` (7).
+2. `fish.first` is always written, with names instead of ids (7).
+3. The daily scene reward is `rpgMoments.dayDone('rpg-fishing')` once the kit has it (7, 11.4 row 2).
+4. Future fish materials start with `fish-`, as `rpg-galley` expects (11.4 row 3).

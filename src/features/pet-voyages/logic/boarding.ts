@@ -66,11 +66,9 @@ export function bestAffordable(warmth: number, allowed: readonly VoyageLength[] 
   return [...LENGTH_ORDER].reverse().find((l) => allowed.includes(l) && LENGTHS[l].cost <= warmth) ?? null;
 }
 
-export function durationMs(length: VoyageLength, fast: boolean): number {
-  return (LENGTHS[length].minutes * 60_000) / (fast ? VOYAGE.fastDivisor : 1);
-}
-export function returnsAtFor(length: VoyageLength, departedAt: ServerTime, fast: boolean): ServerTime {
-  return Math.round(departedAt + durationMs(length, fast));
+/** `speed` is 1 everywhere except in fast mode, which needs a dev build. */
+export function returnsAtFor(length: VoyageLength, departedAt: ServerTime, speed = 1): ServerTime {
+  return Math.round(departedAt + (LENGTHS[length].minutes * 60_000) / speed);
 }
 
 function seat(how: CrewSeat['how'], at: ServerTime, cost: number, packed: string | undefined): CrewSeat {
@@ -92,7 +90,7 @@ const berthFor = (id: VoyageId, v: VoyageDoc): Berth => ({
  */
 export function planBoarding(
   dock: DockDoc | null | undefined, voyage: VoyageDoc | undefined, me: MemberId, partner: MemberId | null,
-  choice: BoardChoice, at: ServerTime, fast = false,
+  choice: BoardChoice, at: ServerTime, speed = 1,
 ): BoardPlan {
   if (berthOf(dock, me, at)) return { kind: 'blocked', why: 'away' };
 
@@ -115,8 +113,19 @@ export function planBoarding(
     kind: 'new',
     berth: {
       destinationId: choice.destinationId, length: choice.length, departedAt: at,
-      returnsAt: returnsAtFor(choice.length, at, fast),
+      returnsAt: returnsAtFor(choice.length, at, speed),
     },
     seat: seat('launch', at, cost, choice.packed),
   };
+}
+
+/**
+ * Is it worth offering an earlier month? Not once the two oldest loaded months are empty and lie before the Raft
+ * itself (`months` runs from new to old).
+ */
+export function monthsLeft(months: readonly string[], countOf: Readonly<Record<string, number>>, raftSince: number | undefined): boolean {
+  const oldest = months.slice(-2);
+  const empty = oldest.every((m) => !countOf[m]);
+  const before = oldest.every((m) => raftSince !== undefined && m < utcMonth(raftSince));
+  return !(empty && before) && (raftSince === undefined || (months[months.length - 1] ?? '') > prevMonth(utcMonth(raftSince), 2));
 }

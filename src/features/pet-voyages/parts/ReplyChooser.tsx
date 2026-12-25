@@ -10,8 +10,11 @@ import { COPY, fill } from '../content/copy';
 import type { Named } from '../data/store';
 import { VOYAGE } from '../logic/config';
 
-export function ReplyChooser({ found, blank, otter, duo, busy, onSend, onLater }: {
-  found: Discovery; blank: { prompt: string; stem: string }; otter: Named; duo: boolean; busy: boolean;
+export function ReplyChooser({ found, blank, note, otter, duo, busy, onSend, onLater }: {
+  found: Discovery; blank: { prompt: string; stem: string };
+  /** what my otter already answered in my place */
+  note?: string | undefined;
+  otter: Named; duo: boolean; busy: boolean;
   onSend: (reply: Reply, line: string) => void; onLater: () => void;
 }): ReactNode {
   const { online } = useConnection();
@@ -22,6 +25,7 @@ export function ReplyChooser({ found, blank, otter, duo, busy, onSend, onLater }
   return (
     <div className="flex flex-col gap-5">
       <h2 id={group} className="font-display text-2xl leading-snug font-semibold text-balance text-ink">{found.question}</h2>
+      {note && <p className="pvy-pencil rounded-card border-2 border-dashed border-line px-3.5 py-2.5 text-ink-2">{note}</p>}
       <div role="radiogroup" aria-labelledby={group} className="flex flex-col gap-2.5">
         {found.replies.map((r, i) => {
           const on = picked?.id === r.id;

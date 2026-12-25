@@ -6,10 +6,9 @@ Depends on: `word-kit`, `word-puzzle-kit`, `word-play-kit`, `word-duo-kit`, plat
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/word/_overview.md` (sections 3, 4, 6, 8).
 
 Platform alignment: SDK and services calls use the names in `docs/PLATFORM.md` sections 7 and 11. The Match
-kit is used as its code in `src/core/match/game.ts` defines it (`defineGame` with `coop: true`, `rewards`
-overrides, `MatchResult.winner: 'both' | 'nobody'`); hook names (`useMatch`, `useMatches`, `MatchShell`) follow
-PLATFORM section 12 and must be checked against `docs/api/match.md` when it exists. Word-kit calls follow the
-sketches in the overview section 4; section 11.3 lists every assumption and what to do if one is wrong.
+kit (`docs/api/match.md`) and the four word kits are built; every call below was checked against their code.
+Section 11.3 lists the facts this module relies on. Corrections made after the first draft are listed in
+section 12.
 
 Build tiers used throughout this spec:
 
@@ -299,10 +298,15 @@ The board inside `MatchShell` (both otters, whose turn, resign shown as "Swim fo
 - "Toss it back" (ghost button): enabled on my turn if I have not used mine and the previous move was not a
   toss. Confirm-free; toast "Tossed to Robin. No step counted."
 - The last move is announced once per visit: "Robin laid SANE." or "Robin stepped back from LAME."
-- Move errors from the kit (`ConflictError` shown as the kit's message, offline) leave the draft in place.
+- `play(move)` never rejects: it resolves `false` when the move did not land (illegal, conflict or offline) and
+  the reason is in the hook's `error`. Clear the draft only on `true`.
+- `MatchShell` brings its own wave / nudge for the partner's turn, so Relay has no "Give a nudge" of ours.
 - When the match is over the route shows the **finish card** (3.7) with "Another relay" (→ `/new` with the
   same mode, length and distance) and "Back to the stream". The kit's own rematch control is never shown
-  (it would reuse the config, which holds the same crossing).
+  (`showRematch={false}`: it would reuse the config, which holds the same crossing).
+- **"Swim for it" before the second move** makes the kit put the match away: status `'abandoned'`, no result,
+  nothing paid or recorded. Show the finish card with grade "Swam for it" and no reward line; leave it out of
+  History.
 
 ### 3.5 Versus (`/v/:roundId`)
 
@@ -408,7 +412,8 @@ the note. For the author it is a read-only card: banks, par, status ("Not opened
 
 One light card, first match wins: "Your stone: WAVE → SAND" (relay on my turn) → `/m/:id`; "A crossing is
 waiting" (Versus unplayed or mail unsolved) → its route; otherwise "Practise a crossing" → `/solo`. Reads
-only `useMatches` and the two small collections; no dictionary load.
+only `useMatches` and the two small collections; no dictionary load. Once Made for You is built it also calls
+`sweepMail('word-stepping-stones')` on mount, so a waiting note is released without opening the module.
 
 ---
 
@@ -450,7 +455,8 @@ only `useMatches` and the two small collections; no dictionary load.
    compute `par = checkLadder(dict, start, target).par`.
 5. Normalise the everyday route: drop a leading start word if present, make sure the target is last.
 
-The puzzle kit already guarantees that generated banks and route words are common, not denied, that the
+The puzzle kit already guarantees that generated banks and route words are `isFamiliar` (the wider everyday
+list, not only `isCommon`; do not test generated routes for `isCommon`), not denied, that the
 banks share at most `len − 2` letters in place and that each bank has at least 3 common neighbours.
 
 Seeds: Solo uses `dailySeed('word-stepping-stones', 'solo', `${len}.${tier}.${n}`)` with `n` the member's
@@ -568,7 +574,8 @@ the board checks the dictionary (rule 3 of 4.3) before calling `play`.
   kit's `first: 'me' | 'partner'`).
 - `result(s)`: `across` → `{ winner: 'both', reason: s.steps ≤ par ? 'par' : 'across', scores: [s.steps, par] }`;
   `cap` → `{ winner: 'nobody', reason: 'cap', scores: [s.steps, par] }`; otherwise `null`. A kit resign
-  ends it as the kit defines (`reason: 'resign'`); the finish card treats it as `swam`.
+  ends it as the kit defines (`reason: 'resign'`, or no result at all before `minMoves`, see 3.4); the finish
+  card treats both as `swam`.
 - Because a turn can always be used (lay any neighbour, step back, or toss), a relay can never be stuck.
 
 ### 4.9 Limits in progress
@@ -610,7 +617,8 @@ Grade: `gradeOf(total, par, kind === 'met')`. The ears set `meet.ears` through t
 - **Who may toss:** the author of a written crossing while its mail status is `sent` or `opened`; a Versus
   partner whose own result is submitted while the round is unrevealed. Never in Relay, Meet or Solo.
 - **Tossing:** `useHintGifts('word-stepping-stones', key).send('stone', {})` with `key = 'm.' + mailId` or
-  `'v.' + roundId`, then the notification in 7.2. Disabled after `GIFTS_MAX` sent for that key.
+  `'v.' + roundId`, passing our wording as the third argument, `{ notify: { title, link } }` (7.2): the kit
+  sends the notice. Disabled after `GIFTS_MAX` sent for that key.
 - **Using:** an unopened gift shows "Use Robin's stone" on the receiver's board. Tapping it computes
   `nextStone(dict, D, tip, path ∪ {start})`. If there is one: `open(giftId)`, lay it as a normal step
   (`steps += 1`, `gifts += 1`), toast "Robin's stone: SANE." If there is none (the tip has no known route):
@@ -637,8 +645,8 @@ partners write for each other is theirs, overview section 8). The recipient's ru
 - **A vouched word as a stone** may be missing from `D`: ears read `lost` until the path returns to a base
   word; gifts cannot land from it.
 - **Vouch arrives mid-crossing.** The word can be laid from then on; nothing already played changes.
-- **Relay conflict** (both phones move at once, only possible across two devices of one member): the kit's
-  `ConflictError` message; the board re-renders from the stored state and keeps the draft if still legal.
+- **Relay conflict** (both phones move at once, only possible across two devices of one member): `play`
+  resolves `false` and the kit's message shows; the board re-renders from the stored state and keeps the draft if still legal.
 - **Versus on two devices of one member:** the private run document is last-write-wins; the first submitted
   result stands (`useSealedRound.submit` is called only when `round.mine` is null).
 - **Round put away while the partner is mid-crossing:** their board shows "Robin put this one away before
@@ -762,11 +770,13 @@ export interface Tally { crossings: number; atPar: number }
 Versus write order on my phone:
 
 1. Start: `db.set(runs, 'v.' + roundId + '.' + letter, { v: 1, run: stepRun(newRun(), start) }, { private: true })`.
-2. Each step: `db.merge(runs, id, { run })` (plain; offline-safe).
+2. Each step: `db.merge(runs, id, { run }, { private: true })` (plain; offline-safe). **Pass
+   `{ private: true }` on every write to `runs` and `practice`**, the `m.<mailId>` runs included: a merge
+   creates a missing document, and without the flag it would be created shared.
 3. When `run.end` is set: an effect (`VersusSettler`, mounted by `App.tsx` so it also runs from the lobby)
    calls `round.submit(result)` once while `round.mine` is null, then merges `submitted: true`; once
-   `round.mine` is non-null it deletes the run document. If I finished second it sends the "reveal is
-   ready" notification (7.2).
+   `round.mine` is non-null it deletes the run document. Nothing may write the run after that delete. The
+   kit's `submit` sends the "reveal is ready" notice itself when I finish second (7.2).
 4. At the reveal each phone reports once (`flags.reported`) as in 7.1.
 
 ### 5.3 Relay (Match kit)
@@ -795,7 +805,7 @@ export const game = defineGame<RelayState, RelayMove, RelayConfig>({
   result: (s) => relayResult(s),
   summary: (s) => `${s.x.start.toUpperCase()} → ${s.x.target.toUpperCase()} · step ${s.steps}`,
   minMoves: 2, staleDays: 21,
-  rewards: { coopWinPearls: 0 },                         // the Pearl is requested only at par (7.1)
+  rewards: { coopWinPearls: 0 },                         // the Pearl is asked for only at par (7.1)
 });
 ```
 
@@ -829,7 +839,7 @@ export interface MailResult { crossed: boolean; steps: number; backs: number; pa
 Mail flow: `send({ kind: 'ladder', title: 'WAVE → SAND', pub, secret: hasNote ? { note } : undefined })`;
 recipient `markOpened(id)` on first open, run stored in `runs/m.<mailId>` (private), then
 `finish(id, crossed ? 'solved' : 'gave-up', result)`. The duo kit reveals the secret from the author's
-phone once the mail is finished; the recipient reads it with `secretOf(id)`. This is the one place in the
+phone once the mail is finished (default `revealOn: 'finished'`, so swimming opens it too); the recipient reads it with `secretOf(id)`. This is the one place in the
 module where a reveal waits on the other phone, accepted explicitly (overview 3.4): the note is the part
 that would hurt to leak, and the crossing itself never waits.
 
@@ -879,7 +889,7 @@ one. Examples are original; the builder writes the full sets.
 
 **6.4 Idea pairs for "Need an idea?"** — 40 pairs, about 28 four-letter and 12 five-letter, everyday words
 with a small story between them, each verified crossable with par 2 to 7 by a unit test against the real
-dictionary. The pairs below were checked against the installed word list while writing this spec:
+dictionary. The words must be known (`dict.has`), not common: HUGS and TIDES are not. The pairs below were checked against the installed word list while writing this spec:
 
 | Near → far | Par | Near → far | Par |
 |------------|-----|------------|-----|
@@ -913,21 +923,30 @@ Avoid the famous textbook pairs; write our own. Nothing that assumes marriage, k
 
 **6.7 Fallback crossings** — `FALLBACKS: Record<4 | 5, { start: Word; target: Word; route: Word[] }[]>`,
 12 four-letter and 6 five-letter entries, used only when generation fails. Every word must be on the common
-list, every link a one-letter change (unit-tested); par is computed at use with `checkLadder`. Checked
-examples (route excludes the start):
+list, every link a one-letter change (unit-tested); par is computed at use with `checkLadder`. The entries
+(route excludes the start):
 
 - wave → save, sane, sand
-- kiss → hiss, hits, huts, hugs
-- salt → sale, same, lame, lime
-- lost → lose, lone, line, fine, find
-- seed → feed, fled, flee, free, tree
-- dawn → darn, dark, dank, dunk, dusk
+- wool → cool, coal, coat
+- cake → care, cart, tart
 - wind → wild, will, wall, call, calm
-- heart → hears, bears, beats
+- corn → cork, fork, form, farm
+- game → tame, time, dime, dice
+- hike → like, lime, limp, lamp, camp
+- milk → mink, mine, mane, cane, cake
+- book → boot, boat, beat, bead, read
+- lake → lane, land, band, bond, pond
+- sand → land, lane, line, dine, dune
+- pack → pick, pink, pint, tint, tent
 - shark → share, shale, whale
-- flour → floor, flood, blood, brood, broad, bread
+- share → stare, store, stone
+- crane → crank, prank, plank, plane
+- store → stare, state, slate, plate
+- plate → place, peace, peach, beach
+- blank → blink, brink, brine, bride, pride, prime
 
-If a fallback word turns out not to be on the authored common list, replace the entry rather than the list.
+This is the full set: 12 and 6. All were run against the built dictionary: every word `isCommon`, every link
+legal. If the common list changes and a test fails, replace the entry rather than the list.
 
 ---
 
@@ -940,15 +959,17 @@ The module names events, never amounts; caps are the platform's. Nothing ever co
 | Event | Who reports | Call |
 |-------|-------------|------|
 | Relay finished (crossed, capped or resigned) | **Match kit**, once per match | built in: finish Shells and XP for both, stats, the single co-op feed post on a crossing |
-| Relay crossed at par (`result.reason === 'par'`) | either phone, at the finish card | `wordMoment('word-stepping-stones', { type: 'together', reason: 'relay-par:' + matchId })` |
-| Versus revealed | each phone once (`flags.reported`) | `wordMoment(…, { type: 'finished', mode: 'versus', outcome })` with `win` / `loss` / `draw` (`in-step`) / `miss` (`both-swam`, both phones) |
-| Versus `in-step` | either phone | `wordMoment(…, { type: 'together', reason: 'versus-draw:' + roundId })` |
-| Versus round put away | the finisher's phone | `wordMoment(…, { type: 'finished', mode: 'solo', outcome: crossed ? 'win' : 'miss' })` |
-| Solo crossing finished | once per crossing (`reported`) | `wordMoment(…, { type: 'finished', mode: 'solo', outcome: crossed ? 'win' : 'miss' })` |
-| Meet done | each phone once (`flags.reported`) | `wordMoment(…, { type: 'finished', mode: 'coop', outcome: met ? 'clear' : 'miss' })` |
-| Meet at par | either phone | `wordMoment(…, { type: 'together', reason: 'meet-par:' + meetId })` |
-| Written crossing finished | recipient's phone | `wordMoment(…, { type: 'finished', mode: 'solo', outcome: crossed ? 'win' : 'miss' })` |
+| Relay crossed at par (`result.reason === 'par'`) | either phone, at the finish card | `wordMoment(M, { type: 'together', ref: 'relay-par.' + matchId, reason: 'relay-par' })` |
+| Versus revealed | each phone once (`flags.reported`) | `wordMoment(M, { type: 'finished', ref: roundId, mode: 'versus', outcome })` with `win` / `loss` / `draw` (`in-step`) / `miss` (`both-swam`, both phones) |
+| Versus round put away | the finisher's phone | `wordMoment(M, { type: 'finished', ref: roundId, mode: 'solo', outcome: crossed ? 'win' : 'miss' })` |
+| Solo crossing finished | once per crossing (`reported`) | `wordMoment(M, { type: 'finished', ref: 'solo.<len>.<tier>.<n>', mode: 'solo', outcome: crossed ? 'win' : 'miss' })` |
+| Meet done | each phone once (`flags.reported`) | `wordMoment(M, { type: 'finished', ref: meetId, mode: 'coop', outcome: met ? 'clear' : 'miss' })` |
+| Written crossing finished | recipient's phone | `wordMoment(M, { type: 'finished', ref: 'mail.' + mailId, mode: 'solo', outcome: crossed ? 'win' : 'miss' })` |
 | Deep find laid as a stone | `useWordEntry` | automatic |
+
+`M` is `'word-stepping-stones'`. `ref` is required and is what makes a moment pay once, so it must be the same
+on both phones. The kit already pays the together Pearl for a Versus `draw` and for a co-op `clear`: never
+add a separate `together` call for an in-step round or a Meet, it would pay twice.
 
 Do not call `wordMoment({ type: 'finished' })` for relays: the Match kit already records and pays them.
 Losing a Versus round pays the same finish reward as winning apart from the platform's win bonus.
@@ -964,28 +985,33 @@ the lobby card. Per-length Solo totals come from the practice document.
 |---------|----|-------------------------|---------|
 | Relay turn | player to move | Match kit (its own wording and key) | Match kit |
 | Versus round created | partner | `kind: 'turn'`, title "A Versus crossing is waiting", body "{n} letters, par {p}. Cross whenever.", link `/v/<id>`, key `word-stepping-stones:v:<id>` | when they finish or the round is put away |
-| Versus second result in | first finisher | `kind: 'info'`, title "The reveal is ready", body "Both routes are in.", link `/v/<id>`, key `word-stepping-stones:reveal:<id>` | on opening the reveal |
+| Versus second result in | first finisher | **kit**, through `useSealedRound(…, { notify: { title: 'The reveal is ready', body: 'Both routes are in.', link } })`, link `/v/<id>` | kit, by `markSeen()` |
 | Meet created | partner | `kind: 'turn'`, title "{me} is waiting on the other bank", body "Meet in the middle: {n} letters, par {p}.", link `/x/<id>`, key `word-stepping-stones:x:<id>` | when they lay their first stone or the meet ends |
 | Meet confirmed while the other is away | the walker who did not confirm | `kind: 'info'`, title "You met in the middle!", link `/x/<id>`, key `word-stepping-stones:met:<id>` | on opening |
-| Written crossing sent | recipient | `kind: 'gift'`, title "{me} wrote you a crossing", body "{n} letters, par {p}.", link `/mail/<id>`, key `word-stepping-stones:mail:<id>` | when finished or taken back |
-| Written crossing finished | author | `kind: 'info'`, title "{me} crossed your ladder in {s} (par {p})" or "{me} swam for it", link `/mail/<id>`, key `word-stepping-stones:done:<id>` | on opening |
-| Stone tossed | receiver | `kind: 'gift'`, title "{me} tossed you a stone", link to the crossing, key `word-stepping-stones:gift:<key>` (one per crossing) | when used or the crossing ends |
-| "Ask for a stone" | partner | `kind: 'nudge'`, title "{me} could use a stone", body "Toss one from the far bank?", link to the waiting view, key `word-stepping-stones:ask:<key>` | when a stone is tossed |
-| "Give a nudge" | partner | `kind: 'nudge'`, title "{me} is on the bank", body "No rush. It's in Stepping Stones when you are.", link, key `word-stepping-stones:nudge:<thingId>` | when they open the link |
+| Written crossing sent | recipient | **kit**, through the `notify` option of `send`: title "{me} wrote you a crossing", body "{n} letters, par {p}.", link `/mail/<id>` | kit |
+| Written crossing finished, **with a note** | author | **kit**, its own wording ("{me} finished your puzzle"); send nothing of ours | kit |
+| Written crossing finished, **no note** (the kit stays silent) | author | `kind: 'info'`, title "{me} crossed your ladder in {s} (par {p})" or "{me} swam for it", link `/mail/<id>`, key `word-stepping-stones:done:<id>` | on opening |
+| Stone tossed | receiver | **kit**, through `send(…, { notify })`: title "{me} tossed you a stone", link to the crossing | kit, by `open(giftId)` |
+| "Ask for a stone" | partner | `kind: 'nudge'`, title "{me} could use a stone", body "Toss one from the far bank?", link to the waiting view, key `word-stepping-stones:ask:<key>:<recipientId>` | when a stone is tossed |
+| "Give a nudge" (not Relay) | partner | `kind: 'nudge'`, title "{me} is on the bank", body "No rush. It's in Stepping Stones when you are.", link, key `word-stepping-stones:nudge:<thingId>:<recipientId>` | when they open the link |
+
+`notify.clear(key)` clears that key in **both** inboxes, so a key that either partner may send ends with the
+recipient's member id.
 
 Never sent: reminders to play, step counts or grades before a reveal, anything about Solo practice.
 
 ### 7.3 Activity-feed moments
 
-Through `wordMoment(…, { type: 'milestone', key, feedText, link })`, each once per key:
+Through `wordMoment(M, { type: 'milestone', key, feedText, link })`, each once per key. Texts are predicates of
+at most 90 characters without a final full stop. The kit posts a Versus tie by itself ("finished dead level in
+Stepping Stones"), so there is no row for it here.
 
 | Key | When | `feedText` (a predicate) |
 |-----|------|--------------------------|
-| `in-step:<roundId>` | Versus tie | "crossed {START} → {TARGET} in {n} steps each. In step!" |
-| `meet-par:<meetId>` | Meet at par | "met {partner} in the middle of {START} → {TARGET}, right on par." |
-| `mail:<mailId>` | written crossing crossed | "crossed the ladder {author} wrote: {START} → {TARGET}." |
-| `under-par:<thingId>` | any crossing finished under par | "found a shortcut the otter didn't know, {START} → {TARGET} in {n}." |
-| `crossings:<k>` | tally passes k ∈ {10, 25, 50, 100, 250} | "have laid stones across {k} streams together." |
+| `meet-par:<meetId>` | Meet at par | "met {partner} in the middle of {START} → {TARGET}, right on par" |
+| `mail:<mailId>` | written crossing crossed | "crossed the ladder {author} wrote: {START} → {TARGET}" |
+| `under-par:<thingId>` | any crossing finished under par | "found a shortcut the otter didn't know, {START} → {TARGET} in {n}" |
+| `crossings:<k>` | tally passes k ∈ {10, 25, 50, 100, 250} | "have laid stones across {k} streams together" |
 
 Relay crossings use the Match kit's single co-op post; this module adds none for them. Routine Versus wins
 and Solo crossings are never posted. Feed texts for Versus never appear before the reveal.
@@ -1073,7 +1099,7 @@ Core:
     B's phone never shows A's route. When B finishes, B sees the reveal at once and A gets "The reveal is
     ready"; both see both routes and the same verdict.
 11. **Versus outcomes:** unit-tested and visible: fewer steps wins; equal steps within 15 s is "In step"
-    (together reward requested once, feed moment posted once); equal steps further apart goes to the faster
+    (reported as a `draw`: one Pearl for the pair and one kit feed post, no extra call); equal steps further apart goes to the faster
     when the clock counts, and is a tie when it does not; crossed beats swam; both swam is no result.
 12. **Finish card** always shows the otter's crossing; when par is shorter than it, the shortcut row
     appears and expands.
@@ -1158,36 +1184,24 @@ lets five modes share one board.
 - Wave 2: `foldTrail`, `meetState` (adjacent tips, equal tips, one side empty, both spent), mail check-line
   state function.
 
-### 11.3 Assumptions about the kits, and what to do if one is wrong
+### 11.3 Facts about the kits (checked in code)
 
-| Assumption | If it does not hold |
-|------------|---------------------|
-| Match kit: a match can be created in code with a config and `first`; `useMatches` lists matches with state and result; `useMatch(id)` gives `play(move)`; `MatchShell` can wrap a custom board; `rewards: { coopWinPearls: 0 }` is honoured | Plan B below |
-| `generateLadder` returns `{ start, target, par, commonPath }` and may throw when it finds nothing | Already wrapped in try / catch with the distance step-down and fallbacks |
-| `commonPath` may or may not include the start word | Normalised in `generate.ts` |
-| `ladderDistances(dict, target)` covers the full base graph (distance to the target, target itself 0) | If it is common-only, par display still works; ears read `lost` more often: file `docs/requests/word-stepping-stones--full-graph-distances.md` |
-| `dict.neighbours(word, 'all')` returns base-dictionary neighbours | Needed only for `nextStone`; if missing, derive candidates by trying 25 letters at each position against `dict.has` |
-| `useSealedRound(moduleId, roundId)`: `round.mine` set after `submit`, `theirDone` once the partner's result exists, `theirs` only when revealed | As Tide Table's notes: submit once, guard on `round.mine`; correct for casual and server sealing alike |
-| `wordMoment` is idempotent per `reason` / `key` | Local guards (`flags.reported`, practice `reported`) already prevent repeats from one phone; add `flags.togetherAt` if two phones double-pay |
-| `usePuzzleMail` stores the secret privately and reveals it from the author's phone after `finish` | If there is no secret support, send the note in `pub` (honour system) and say so in the README |
-| `useHintGifts.send` does not notify by itself | If it does, drop the module's own gift notification |
-| `SealedWaiting` takes `actions: { label, href }[]` built with `link()` | Render the same three buttons with `ListRow` |
-
-**Plan B for Relay** (no usable Match kit surface): keep `rules.ts` and `game.ts` unchanged and back the
-relay with `word-stepping-stones.relays/<id>`: `{ state: RelayState; players: [MemberId, MemberId];
-result: MatchResult | null; resignedBy?: MemberId }`. Moves are
-`db.update(coll, id, (cur) => apply(cur, move, seat))`. On the transition to a result each phone runs once
-(keys `word-stepping-stones:<id>:finish:<memberId>`): `stats.record('word-stepping-stones', { result: 'done',
-vs: 'partner', mode: 'relay' })`, `rewards.grant({ feature, reason: 'match-finish', shells: 5, xp: 5, key })`,
-and `notify.partner({ kind: 'turn', key: 'word-stepping-stones:turn:<id>' })` after each move with
-`notify.clear` on the mover's side. Record the deviation in the README and raise
-`docs/requests/word-stepping-stones--match-create.md`.
+| Kit | Fact |
+|-----|------|
+| Match | `useMatches(game).create({ vs, config, first })`; `play()` resolves a boolean and never rejects; `rewards: { coopWinPearls: 0 }` is honoured; resigning before `minMoves` abandons the match without a result |
+| Ladders | `generateLadder` may throw (wrapped in try / catch, 4.2). `commonPath` runs from the start to the target, **both included**; 4.2 step 5 drops the start |
+| Ladders | `ladderWarmth(dict, distances, from, to)` gives the same four readings, but answers `lost` when stepping back onto the map; 4.4 calls that `warmer`, so keep `earsRead` |
+| Sealed round | `submit` returns `{ completedPair }` and sends the reveal notice itself. Submit once, guarded on `round.mine` |
+| Moments | `finished` with `draw` or a co-op `clear` pays the Pearl; repeats of one `ref` answer `skipped: 'duplicate'`. `together` before pairing answers `skipped: 'no-partner'` |
+| Mail | `finish` on finished mail throws `DuoError('forbidden')`; `recall` works only while the mail is unopened and needs the server |
+| Hint gifts | `send` notifies by itself; at most 5 per sender and puzzle (we stop at `GIFTS_MAX`) |
+| `SealedWaiting` | `actions: { label, hint?, icon?, href?, onPress? }[]` |
 
 ### 11.4 Risks
 
 - **Thin common graph at five letters.** Long five-letter crossings may rarely generate; the step-down and
-  fallbacks keep the feature working, and the crossing shows its real par whatever tier was asked for. If
-  Long · 5 letters falls back more than half the time in a 200-seed test, hide that combination.
+  fallbacks keep the feature working, and the crossing shows its real par whatever tier was asked for. In a
+  check with the built kit, 200 of 200 tries succeeded at every distance from 3 to 7 for both lengths.
 - **Distance map cost.** One breadth-first pass per crossing measured about 11 ms on a server; expect 50 to
   150 ms on a phone. Compute it in an effect after first paint, memoise by target, and never in render.
   Meet recomputes when the partner's tip changes; debounce by 200 ms.
@@ -1196,9 +1210,7 @@ and `notify.partner({ kind: 'turn', key: 'word-stepping-stones:turn:<id>' })` af
   document (the partner's phone must render it after the crossing without waiting on mine).
 - **Versus privacy depends on private run documents.** Never write in-progress Versus steps to a shared
   collection, and never post step counts before the reveal.
-- **Build order when kits are late:** `rules.ts`, `generate.ts` and tests need only types and a stub
-  dictionary; Solo needs `word-kit`, `word-puzzle-kit`, `word-play-kit`; Versus adds `word-duo-kit`; Relay
-  adds the Match kit. Build in that order and re-check missing pieces at the end (PLATFORM rule 10).
+- **Build order:** `rules.ts`, `generate.ts` and their tests, then Solo, Versus, Relay, then the second wave.
 - **Layout at 360 px:** board with a 5-letter `lg` entry row, pinned far bank and keyboard is tight on short
   screens; let the chain area shrink to two visible stones before anything else moves.
 
@@ -1228,3 +1240,16 @@ the Middle; gifted stones with asking.
 7. **Themed written crossings:** a title line and an emoji for the mail row; saving favourites to the
    Pocket (needs a shared contract with `word-pocket`).
 8. **Relay with three stones each** (lay up to three per turn) for faster async play.
+
+---
+
+## 12. Changes after the first draft
+
+- 7.1: every `wordMoment` call now has its required `ref`; the extra `together` calls for an in-step Versus
+  round and a Meet at par are gone (the kit pays those). 7.3: the `in-step` milestone is gone (the kit posts it).
+- 7.2, 4.11, 5.2: the reveal, mail and gifted-stone notices are sent by the kits with our wording; two-way keys
+  end with the recipient's id.
+- 5.2: every write to `runs` and `practice` passes `{ private: true }`.
+- 3.4: `play` resolves `false` instead of throwing; an early "Swim for it" abandons the match with no result.
+- 6.7: new fallback list. Seven of the ten old examples used words that are not on the common list.
+- 11.3: assumptions replaced by checked facts; Plan B for Relay removed.

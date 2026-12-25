@@ -350,13 +350,13 @@ Lines of text:
   `tending`: "Tending · every line lit".
 - Under the beats, first match: chapter tied → "Tied. {region} is snug." · expedition active → "Leg
   {done + 1} of {E} · stop {min(cleared + 1, R)} of {R}" · none active and `done < E` → "Leg {done + 1} of
-  {E} is ready when you are." · pack not available → "The chart past here is still being inked."
+  {E} is ready when you are." · none active, `done === E` and not tied → "The line is ready to be tied." · pack not available → "The chart past here is still being inked."
 
 ### 4.4 The next tiny thing
 
 ```ts
 export type ThingKind = 'begin' | 'make-hero' | 'my-half' | 'together-now' | 'resume' | 'swear-in' | 'next-node'
-  | 'fork' | 'set-out' | 'tending' | 'odd-job' | 'learn' | 'knack' | 'orders' | 'kitbag' | 'sheet';
+  | 'follow-up' | 'tie-up' | 'fork' | 'set-out' | 'tending' | 'odd-job' | 'learn' | 'knack' | 'orders' | 'kitbag' | 'sheet';
 export type Act =
   | { t: 'go'; path: string }                                   // a full app path, opened with goTo()
   | { t: 'open-node'; expeditionId: string; nodeId: string; kind: NodeKind }
@@ -377,8 +377,9 @@ export interface HubInput {
   expedition: null | { id: string; myVote?: string; voteWaiting: boolean;
                        reachable: { nodeId: string; kind: NodeKind; title?: string;
                                     together: boolean; paid: boolean }[] };
+  followUp: null | { nodeId: string; kind: NodeKind; title?: string };   // the second half of a stop, not finished (rule 6)
   swearIn: null | { defId: Id };                                 // the prologue scene, while it is still to be played
-  chapter: null | { id: Id; index: number; title: string; available: boolean; tied: boolean;
+  chapter: null | { id: Id; index: number; title: string; regionName: string; available: boolean; tied: boolean;
                     legs: number; legsDone: number; nextKind: 'story' | 'short' };
   flags: { regionId: Id; regionName: string }[];                 // Tending flags up
   oddJobs: { id: Id; title: string }[];                          // mine, open today
@@ -412,6 +413,8 @@ const canStep = steps.freeNow || steps.banked >= 1;                       // for
 | 3 | `resume` | `mainRun` exists and is not a Together run; or it is one and `waitsForPartner` is false; or it is one and its gate is `open` | "Back to {title}" (Together and not waiting for the partner: "{title}, with Fray") | go `links.run` | none |
 | 4 | `resume` | one row per `sideRuns`, oldest first | "Back to {title}" | go `links.run` | none |
 | 5 | `swear-in` | `swearIn`, no `mainRun`, no `expedition`, and its run is not already open (then row 1 or 4 has it) | "Get sworn in properly" | swear-in | none |
+| 5a | `follow-up` | `followUp`, no `mainRun`, its kind is not `tieup` | "First: {title}" | go `links.expedition()` | none |
+| 5a | `tie-up` | no `mainRun`, no `expedition`, not `chapter.tied`, and `followUp.kind` is `tieup` or `legsDone >= legs` with `legs > 0` | "Tie up {regionName}" | go `links.expedition()` | none |
 | 5b | `fork` | `expedition`, no `mainRun`, 2 or more `reachable`, no `myVote`, `canOpen` holds for at least one | "Choose the way" | go `links.expedition()` | the dearest `costOf` among them |
 | 6 | `next-node` | `expedition`, no `mainRun`, exactly 1 `reachable`, `canOpen` | by node kind (6.2) | open-node | `costOf` |
 | 7 | `set-out` | no `expedition`, no `swearIn`, `chapter.available`, not `chapter.tied`, `legsDone < legs`, `canStep` | first leg: "Set out: {chapterTitle}" · later: "Set out again: leg {n} of {legs}" | set-out | none |
@@ -442,7 +445,8 @@ Rules that keep the button kind:
 4. `knackPending` = my partner has a Tender and `campaign.knacks.length < [8, 16, 24].filter(n => n <=
    level).length`.
 5. **The swearing-in scene.** `swearIn` is `{ defId }` when all of these hold, else `null`: the current
-   chapter's `ChapterDef.prologue` is set (chapter 0: `c0-sworn-in`), `rpg-story` is in the registry, chapter
+   chapter's `ChapterDef.prologueSceneId` is set (chapter 0: `ch0-sworn-in`; while the pack still writes `prologue`, read
+   that as a fallback), `rpg-story` is in the registry, chapter
    0 is not tied, no expedition has been started (`expeditionsDone.ch0` is 0 and no active one), and the flag
    `signed` is not set in `useFlags('ch0')`. It is offered as soon as **my** Tender exists, with or without
    the other one, so nobody has to wait to begin. (The Shallows pack describes it as played once both Tenders
@@ -450,6 +454,11 @@ Rules that keep the button kind:
    scene in the Yarn.) If the field or the module is missing, `swearIn` is `null` and "Set out" comes first.
    The hub never reads `campaign.phase === 'prologue'` for anything: no transaction changes it before
    `tieLine('ch0')` does, and nothing depends on it.
+6. **Second halves.** Some stops have one: a camp leads into a scene, a last leg into the chapter's Turn, a Snarl into the
+   tie-up (`rpg-expedition` 4.10). `usePendingFollowUp()` (11.4) finds it on the active expedition or, when none is active,
+   on the newest finished one of this chapter. While one is pending, rows 5b, 6 and 7 are left out, so a Turn is never
+   skipped by setting out again. If its run is already open and no expedition run is, that run **is** `mainRun`: a Together
+   tie-up then lives on the "For two" card like any other Together moment, and never appears among `sideRuns`.
 
 Caption above the button, first match: primary cost `step` → "Uses 1 of your {banked} Steps" · cost
 `free-together` → "Free while you are both here" · note `steps-resting` → "Your Steps are resting until
@@ -525,7 +534,8 @@ export function recapView(i: { entries: YarnEntry[]; recapAt: number; meId: Memb
   our story; it never appears to tell me nothing happened.
 - When `theirs` is empty and `fresh` is not, the hub quietly merges `seen.recapAt = max(at of fresh)` (my own
   play and joint play are not news to me). This write is debounced by 1 s.
-- `lines` = `recap(fresh, recapAt, meId, { include: 'all', max: 3 }).lines` (Dabble's sentences from the
+- `lines` = `recap(fresh, recapAt, meId, { include: 'all', max: 3, names, label }).lines`, where `label` turns a content id into
+  its display name (Dabble's sentences from the
   engine's templates).
 - Highlights come from `theirs` through one adapter, `yarnFacts(e)`. Rows marked "kit" need only what
   `rpg-save` writes by itself, so the card is worth reading before any other module adds detail. Each row is
@@ -534,16 +544,15 @@ export function recapView(i: { entries: YarnEntry[]; recapAt: number; meId: Memb
   | Row | Pick, first match | Text |
   |---|---|---|
   | Best roll | newest `run.scene`, `run.camp` or `run.tieup` with `band === 'flourish'`, preferring the highest `total` | with `trait` and `total`: "Best roll: a flourish on {trait}, {total} on the dice." · otherwise: "Best roll: a flourish. Somebody wrote it down." |
-  | Best roll (battle) | the entry with the highest `best` | "Biggest tug: {best}, from {hero}." |
+  | Best roll (battle) | the entry with the highest `best` | "Biggest tug: {best} in one go." |
   | Funniest setback | newest entry with `band === 'setback'`, or of kind `run.regroup` (kit) | with `line`: "Funniest setback: {line}" · otherwise: "Funniest setback: a tactical retreat, conducted with great dignity." |
   | Fray, on my orders | newest `fray.held` with `frayFor === meId` | "Fray, on your orders: Standing Order {frayRule}, {skillName}. It worked. Fray is unbearable about it." (no skill name: "Fray followed your Standing Order {frayRule} to the letter.") |
   | Fray, on my orders (kit) | newest `run.untangle`, `run.knotty` or `run.snarl` with `fray === 1` and `result !== 'regroup'` | "Fray held your end throughout and has asked for a certificate." |
 
 - The rows not marked "kit" need data keys that other modules add, inside the kit's limits (8 keys an entry,
-  strings up to 60 characters). `rpg-battle.md` currently writes `rounds`, `splice`, `closest` and `assist`
-  only, so three things are requests, not facts (11.5): from `rpg-battle`, `best` (integer) and `bestBy`
-  (member id) on its run entries, and one `fray.held` entry per run with `frayFor` (member id), `frayRule`
-  (1-based) and `fraySkill` (skill id); from `rpg-story`, `band`, `trait`, `total` and `line` on scene entries.
+  strings up to 60 characters). Both modules now specify them: `rpg-battle` 4.10 writes `best` (integer) on its run
+  entries and one `fray.held` entry per run with `frayFor` (member id), `frayRule` (1-based) and `fraySkill` (skill
+  id); `rpg-story` 5.2 writes `band`, `trait`, `total` and, on a setback, `line`. Older entries simply lack them.
 - `kitbag` is true when an item with `ownerId === meId`, `foundBy !== meId` and `foundAt > recapAt` exists:
   "Something new is in your Kitbag." with a link to `rpgLinks.gear()` (when `rpg-gear` exists).
 - `level` is set when `levelNow > levelSeen`: "The pair of you are Level {level} now." (the level-up
@@ -780,6 +789,8 @@ and varied across things. `{title}` falls back to the generic noun when content 
 | `my-half`, pick | "Your pick is wanted: {title}" |
 | `resume` | "Back to {title}" · "Pick up the line: {title}" |
 | `swear-in` | "Get sworn in properly" · "Sign Form 7-C" |
+| `follow-up` | "First: {title}" · "There is more to it: {title}" |
+| `tie-up` | "Tie up {regionName}" · "Two ends, one rope: {regionName}" |
 | `next-node`, untangle | "Onward: an untangling" · "Onward: something needs settling" |
 | `next-node`, knotty | "Onward: a knotty one" |
 | `next-node`, scene | "Onward: {title}" · "Onward: a scene" |
@@ -956,7 +967,9 @@ got up to.
    exists for every generated input (property test over at least 2,000 random `HubInput`s).
 7. With Steps at 0 and the partner away, the big button is enabled, offers an off-path thing, and the
    caption reads "Your Steps are resting until morning. Plenty else to do."
-8. "Get sworn in properly" comes before the first "Set out", opens one run even when both tap it, and never
+8. After a Snarl the big button reads "Tie up {region}" and leads to the expedition's follow-up; after a last leg with a Turn it
+   offers the Turn before "Set out again"; an open Together tie-up is on the "For two" card, not the big button.
+   "Get sworn in properly" comes before the first "Set out", opens one run even when both tap it, and never
    returns once the scene is finished. A single reachable node with a Step available: the button opens the node and lands in the right run
    feature; `{ blocked: ... }` results follow 4.4 and never leave a spinner.
 9. A Together moment reached alone is absent from the big button, present on the "For two" card with a
@@ -1056,10 +1069,11 @@ function in `selectors.ts` or `recap.ts`; prefer a kit hook if one has appeared.
 
 | Adapter | Reads | How |
 |---|---|---|
-| `useOpenRuns()` | `COLLECTIONS.runs` through `migrate('runs', ...)` | `status === 'open'`. The main run is the one whose id is `expedition.openRunId`; the rest are `sideRuns` |
-| `useWaitingOnMe()` | `COLLECTIONS.seals` through `migrate('seals', ...)` | group by `ctx`; keep a context when my partner's document is `locked` with `by !== 'fray'`, its `runId` is an open run, and mine is absent, unlocked or of another `epoch`. For battle runs only `epoch === run.battle.round` counts. `what` comes from the run's kind: `untangle`, `knotty`, `snarl` → `plan`; `scene`, `tieup` → `vote`; `camp` → `kettle`; anything else → `pick`. It never touches `payload`. Strict (Deep Coals) seals are withheld by the server and simply produce no row; the kit's `kettle` notice still arrives |
+| `useOpenRuns()` | `COLLECTIONS.runs` through `migrate('runs', ...)` | `status === 'open'`. The main run is the one whose id is `expedition.openRunId`, else the open run of the pending follow-up (4.4 rule 6); the rest are `sideRuns` |
+| `usePendingFollowUp()` | `COLLECTIONS.expeditions` (active, else `x-{chapterId}-{expeditionsDone - 1}`), `COLLECTIONS.runs`, and `rpg-expedition.trips/{expId}.follow` (a read contract of that module) | the last node of `path`: its tag `then:<kind>:<defId>`, or for a `snarl` the chapter's `tieupSceneId`. Pending while no run of it is done with a result other than `regroup` or `withdrew`; its runs are `follow[nodeId]` plus later free runs with the same `defId` and `returnTo`. A swept run counts as finished. A `tieup` is pending exactly while the line is untied |
+| `useWaitingOnMe()` | `COLLECTIONS.seals` through `migrate('seals', ...)` | group by `ctx`; keep a context when my partner's document is `locked` with `by !== 'fray'`, its `runId` is an open run, and mine is absent, unlocked or of another `epoch`. For battle runs only `epoch === run.battle.round` counts. `what` comes from the run's kind: `untangle`, `knotty`, `snarl` → `plan`; `scene`, `tieup` → `vote`; `camp` → `kettle`; anything else → `pick`. It never touches `payload`. Strict (Deep Coals) seals are withheld by the server and simply produce no row; the kit's `kettle` notice still arrives. **Kettle answers outlive the run:** also read `rpg-campfire.answers` (shared contract) when that module exists. The newest `runId` where my partner's document exists and mine does not gives one row `what: 'kettle'`, `mainPath: false`, opening `/f/rpg-campfire/r/{runId}`; it replaces a seal row for the same run. Newest only, and no count |
 | `useChapterProgress()` | `useCampaign()`, `useExpedition()` | `campaign.expeditionsDone`, `expedition.at`, `expedition.map.nodes` (4.3) |
-| `useSwearIn()` | `useContent`, `useFlags('ch0')`, registry | 4.4 rule 5. Assumes the pack's `ChapterDef.prologue?: Id` and its flag `signed` |
+| `useSwearIn()` | `useContent`, `useFlags('ch0')`, registry | 4.4 rule 5: `ChapterDef.prologueSceneId` and the flag `signed` that the Shallows' scene sets (1 or 2) |
 | `useSlateItems()` | `useQuests()` | returns two empty lists unless `getFeature('rpg-quests')` exists; the split into Tending flags and Odd Jobs follows the `rpg-quests` spec once written |
 | `useMyOrdersExist()` | `COLLECTIONS.orders/{me.id}` | `createHero` writes default orders, so "has orders" means `updatedAt` is later than my hero's `createdAt` by more than 5 s |
 | `useHeroAges()` | `COLLECTIONS.heroes` | `HeroDoc.createdAt` of both, for the `joined` ceremony |
@@ -1081,7 +1095,7 @@ Any adapter that meets `NewerThanMe` reports `needs-update` and Home shows the u
   | shell owner | the Adventure tab opens `/f/rpg-hub` (or the built-in hub shows it as a full-width first tile) | the tile sorts first (`order: 10`) |
   | `rpg-save` | `useOpenRuns()` and `useWaitingOnMe()` as kit hooks | the adapters in 11.4 |
   | `rpg-save` | mirror every `codex/stat.*` increment to `bumpStat(name, n, { for: 'raft' })` once `@/core/keepsakes` exists, including the ones made inside `finishRun` | the Keystones are declared and stay at their first tier's start |
-  | `rpg-battle`, `rpg-story` | the Yarn data keys of 4.7 | the rows marked "kit" |
+  | `rpg-pack-shallows` | name the swear-in scene in `prologueSceneId`, the engine's field, not `prologue` | the adapter reads both |
   | `rpg-campfire` | read `rpg-hub.asks` with `effectiveKettle` | Embers |
   | `meta-notify` | a per-feature mute in the router, so the switches also cover push | the receiving-phone filter in 4.8 |
 
@@ -1133,6 +1147,22 @@ missing-content states; dev routes.
 - A one-tap "match our pace" suggestion when chapter 6 (The Becalm) sets its `going-in-circles` pace flag.
 - A per-chapter page in the island sheet with re-readable scenes (with
   `rpg-chronicle`).
-- Two-key craft halves and gifts with notes listed on the "For two" card.
+- Two-key craft halves, gifts with notes and an open festival (`rpg-story.festivals`: my toast or the star still open →
+  `/f/rpg-story/r/{runId}/festival`) listed on the "For two" card.
 - A "start over" and "export the Yarn" pair in settings, behind a two-signature confirmation.
 - Per-device memory of the map's open or folded state.
+
+---
+
+## Changes
+
+Items marked * touch something that may already be coded.
+
+1. * 4.4, 6.2, 11.4: new rows `follow-up` and `tie-up`, `HubInput.followUp`, `HubInput.chapter.regionName` and
+   `usePendingFollowUp()`. Before, the big button had no main path between a Snarl and its tie-up, and "Set out again" could
+   jump over a chapter's Turn.
+2. * 11.4 `useOpenRuns()`: an open follow-up run counts as the main run, so a Together tie-up follows the Together rules.
+3. * 4.4 rule 5: the field is `prologueSceneId`, the scene `ch0-sworn-in`.
+4. 11.4 `useWaitingOnMe()`: a Kettle question stays offered after its run is finished.
+5. 4.7: `recap` gets `names` and `label`; the Yarn keys are now specified by `rpg-battle` and `rpg-story`; "Biggest tug" no
+   longer names a hero (2.3 rule 3: no comparison).

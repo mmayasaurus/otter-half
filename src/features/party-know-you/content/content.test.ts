@@ -14,7 +14,8 @@ const PLAN: Record<Exclude<AreaId, 'us'>, [number, number, number]> = {
 };
 const OPTS = { textOf: (c: KyCard) => c.text, maxLen: 90, maxHeat: 1 as const, require: ['category', 'mood', 'minutes'] as ('category' | 'mood' | 'minutes')[] };
 
-describe('the shared lint', () => {
+// Pairwise comparison of a whole deck: slow on a busy machine.
+describe('the shared lint', { timeout: 60_000 }, () => {
   it('finds nothing in the Both Ways deck', () => {
     expect(lintDeck(ME_CARDS, { ...OPTS, categories: [...ME_AREAS] })).toEqual([]);
   });

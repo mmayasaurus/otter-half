@@ -145,7 +145,7 @@ export function EdgeGrid(p: EdgeGridProps): ReactElement {
           })}
         </g>
         {focusEdge && <Bar edge={focusEdge}><path d="M0 0H100" stroke="var(--oh-focus)" strokeWidth={38} /><path d="M0 0H100" stroke={FOCUS_INNER} strokeWidth={30} /></Bar>}
-        {last.map((e) => <Bar key={e.id} edge={e}><path d="M0 0H100" stroke={theme.mark} strokeWidth={27} /></Bar>)}
+        {last.map((e) => <Bar key={e.id} edge={e}><path d="M0 0H100" stroke={theme.ground} strokeWidth={34} /><path d="M0 0H100" stroke={theme.mark} strokeWidth={27} /></Bar>)}
         {drawnIds.map((id) => {
           const fresh = shown.freshEdges.get(id);
           const motion = factor && fresh !== undefined ? (reduced ? fade(REDUCED_MS * factor) : grow(LINE_MS * factor)) : null;

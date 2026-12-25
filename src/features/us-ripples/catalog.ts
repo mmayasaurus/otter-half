@@ -325,6 +325,8 @@ export const COPY = {
   sqIdleTap: 'Tap to hold, tap again to let go.',
   sqTheirs: "{name}'s paw is out. Press yours.",
   sqAloneOnline: "Holding… {name}'s getting a paw tap.",
+  sqAloneNear: 'Holding… {name} is close by.',
+  sqWarm: 'Warm. Let go to leave a paw print, or keep holding.',
   sqAloneAway: 'Hold a moment to warm a paw print.',
   sqLinked: 'Both paws. Hold on…',
   sqComplete: 'Squeezed.',

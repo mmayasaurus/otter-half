@@ -208,12 +208,16 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors }) 
   });
 
   await step('text at 200% on B, reduced motion on A: nothing scrolls sideways', async () => {
+    await b.addInitScript(() => {
+      const grow = () => { document.documentElement.style.fontSize = '200%'; };
+      if (document.documentElement) grow();
+      else new MutationObserver((_, o) => { if (document.documentElement) { grow(); o.disconnect(); } }).observe(document, { childList: true });
+    });
     await a.emulateMedia({ reducedMotion: 'reduce' });
     await a.setViewportSize({ width: 360, height: 780 });
     for (const part of ['progress,packs', 'comfort', 'bottles', 'ceremony']) {
       for (const p of [a, b]) {
         await goto(p, `${PAGE}?only=${part}&theme=${p === a ? 'dark' : 'light'}`);
-        if (p === b) await p.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
       }
       for (const p of [a, b]) {
         if (part === 'comfort') await p.getByRole('button', { name: /^Topics to leave out/ }).click();

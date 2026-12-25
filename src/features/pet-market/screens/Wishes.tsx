@@ -78,7 +78,7 @@ function Mine({ m }: { m: Market }): ReactNode {
       {Array.from({ length: free }, (_, i) => (
         <div key={i} className="flex min-h-[88px] items-center gap-4 rounded-card border-2 border-dashed border-line-strong px-4 text-sm text-ink-3">
           <svg viewBox="0 0 24 24" width={36} height={36} aria-hidden="true" className="shrink-0" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.4 2" strokeLinejoin="round">
-            <path d="M12 21.400 8.900 20.200C3.400 17.600 1.200 9.900 4.600 6 6.200 3.100 9.400 2.400 12 2.400s5.800.7 7.400 3.600c3.400 3.900 1.200 11.600-4.300 14.200Z" />
+            <path d="M12 21.4 8.9 20.2C3.400 17.600 1.200 9.900 4.600 6 6.200 3.100 9.400 2.400 12 2.400s5.800.7 7.400 3.600c3.400 3.900 1.200 11.600-4.300 14.200Z" />
           </svg>
           {myWishes.length === 0 && i === 0 ? COPY.wishes.hint : COPY.wishes.free}
         </div>

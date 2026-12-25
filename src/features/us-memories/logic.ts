@@ -42,6 +42,19 @@ export function addMonthsDay(day: LocalDay, n: number): LocalDay {
   return `${pad(y, 4)}-${pad(m)}-${pad(Math.min(p.d, lastDayOf(y, m)))}`;
 }
 
+export function addDays(day: LocalDay, n: number): LocalDay {
+  const d = parseDay(day);
+  return d ? new Date(Date.UTC(d.y, d.m - 1, d.d + n)).toISOString().slice(0, 10) : day;
+}
+/** 'Today', 'Yesterday', '5 days ago', then the day itself. */
+export function agoLabel(day: LocalDay, today: LocalDay): string {
+  const n = daysBetween(day, today);
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Yesterday';
+  if (n > 1 && n < 7) return `${n} days ago`;
+  return longDay(day, day.slice(0, 4) !== today.slice(0, 4)).replace(/^\w+ /, '');
+}
+
 /** 'Saturday 12 December 2026' */
 export function longDay(day: LocalDay, year = true): string {
   const p = parseDay(day);

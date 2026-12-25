@@ -73,7 +73,7 @@ describe('journey', () => {
   it('knows when a crate is a pair and where it leads', () => {
     const [q] = deriveCrates(input({ opened: new Map([['question', ['a', 'b', 'b']]]), features: new Set(['us-tide-question']) }));
     expect(q).toMatchObject({ paired: true, openedBy: ['a', 'b'], link: '/f/us-tide-question' });
-    expect(deriveCrates(input({}))[0].link).toBe('/hub/together');
+    expect(deriveCrates(input({}))[0].link).toBe('/together');
   });
   it('card states', () => {
     const view = (over: Partial<JourneyInput>, allOpenDay?: string) => {
@@ -169,8 +169,9 @@ describe('basket and first question', () => {
   it('sums up drafts, tucked and opened items', () => {
     expect(basketOf({})).toEqual({ tuckedCount: 0 });
     expect(basketOf({ noteDraft: note() })).toEqual({ note: { text: 'hi', state: 'draft' }, tuckedCount: 0 });
-    const b = basketOf({ note: note({ openedAt: 50 }), answer: answer('a', { viaBasket: true, openedAt: 40 }) });
-    expect(b).toMatchObject({ note: { state: 'tucked' }, answer: { state: 'tucked' }, tuckedCount: 2, openedAt: 40 });
+    const b = basketOf({ note: note({ openedAt: 50 }), answer: answer('a', { viaBasket: true }) });
+    expect(b).toMatchObject({ note: { state: 'tucked' }, answer: { state: 'tucked' }, tuckedCount: 2, openedAt: 50 });
+    expect(basketOf({ answer: { memberId: 'a', questionId: '', text: '', locked: true } })).toMatchObject({ answer: { state: 'tucked' }, tuckedCount: 1 });
     expect(basketOf({ note: note({ openedAt: null }) }).openedAt).toBeUndefined();
   });
   it('an answer given outside the basket is not a basket item', () => {

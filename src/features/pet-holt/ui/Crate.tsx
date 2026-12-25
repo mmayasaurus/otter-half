@@ -33,7 +33,7 @@ export function Crate({ kind, cell, cols, onOpened, onArrange }: {
       }
       onOpened(true);
       setStage('open');
-      sfx.play('reveal');
+      sfx.play('success');
       celebrate('confetti', { origin: el, count: 24 });
       setItems(result.items);
     } catch (error) {

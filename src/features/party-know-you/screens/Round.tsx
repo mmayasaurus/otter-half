@@ -66,11 +66,16 @@ function Playing({ round }: { round: RoundData }): JSX.Element {
   const [eager, setEager] = useState(false);
   /** Something popped while this screen was open, so the ending gets its follow-up and its stars. */
   const [popped, setPopped] = useState(false);
+  /** Live pace: my seal completed this question, and it is on its way open. */
+  const [opensNext, setOpensNext] = useState<number | null>(null);
+  const redoing = useRef(false);
   const [asked, setAsked] = useState(false);
   const steps = session!.steps;
 
   let view = holdView(held, state);
   if (view.kind === 'sealed' && eager) view = nextView(state);
+  if (opensNext !== null && online && live.includes(opensNext) && !state.revealed.has(opensNext)) view = { kind: 'sealed' };
+  if (redoing.current && held) view = held;
   useEffect(() => { if (!same(held, view)) setHeld(view); }, [held, view]);
   const advance = useCallback(() => setHeld(null), []);
   const exit = nav.back;
@@ -113,7 +118,6 @@ function Playing({ round }: { round: RoundData }): JSX.Element {
 
   // A question set aside after I sealed it goes back in as a skip, as long as nobody has opened anything.
   const redo = online ? steps.findIndex((_, i) => !live.includes(i) && !state.revealed.has(i) && Boolean(round.entry(pair.me, i)?.answer) && (state.perStep ? seals[i]!.canUnseal : !round.partnerTouched)) : -1;
-  const redoing = useRef(false);
   const redoNow = useCallback(async (i: number) => {
     if (redoing.current) return;
     redoing.current = true;
@@ -145,6 +149,7 @@ function Playing({ round }: { round: RoundData }): JSX.Element {
       haptics.light();
       quietly(clearDrafts(id, pair.me, [step]));
       if (live.every((i) => i === step || state.sealedMine.has(i))) tell();
+      setOpensNext(seals[step]!.partnerSealed ? step : null);
       advance();
     } catch (err) { console.warn(`[${MODULE_ID}] could not seal`, err); toast("That didn't seal. Try once more.", { tone: 'bad' }); }
   };
@@ -198,7 +203,7 @@ function Playing({ round }: { round: RoundData }): JSX.Element {
     case 'reveal':
       return <RevealView key={`reveal.${view.step}`} round={round} step={view.step} partner={partner} onExit={exit} onWatched={(step) => { setPopped(true); setAsked(false); watch([step]); advance(); }} />;
     case 'sealed':
-      return <SealedView round={round} partner={partner} ready={ready} busy={opening} onExit={exit} onPop={advance} onChange={!round.partnerTouched && !state.perStep ? () => { void change(); } : undefined} />;
+      return <SealedView round={round} partner={partner} ready={ready && !state.perStep} busy={opening} onExit={exit} onPop={advance} onChange={!round.partnerTouched && !state.perStep ? () => { void change(); } : undefined} />;
     case 'summary': {
       const surprise = popped && !asked
         ? pickSurprise({ outcomes: round.outcome.steps, me: pair.me, depth: (s) => round.card(s)?.depth ?? 1, mine: (s) => round.entry(pair.me, s)?.answer ?? null }) : null;

@@ -74,8 +74,9 @@ describe('surfacing', () => {
 
 describe('bottle slots', () => {
   it('list every deck once and know their module', () => {
-    expect(BOTTLE_SLOTS).toHaveLength(13);
-    expect(new Set(BOTTLE_SLOTS.map((s) => s.deckId)).size).toBe(13);
+    expect(BOTTLE_SLOTS).toHaveLength(12);
+    expect(new Set(BOTTLE_SLOTS.map((s) => s.deckId)).size).toBe(12);
+    expect(bottleSlot('party-trivia.about-us')).toBeUndefined();
     for (const s of BOTTLE_SLOTS) {
       expect(s.deckId.startsWith(`${s.moduleId}.`)).toBe(true);
       expect(s.deckId.length).toBeLessThanOrEqual(40);

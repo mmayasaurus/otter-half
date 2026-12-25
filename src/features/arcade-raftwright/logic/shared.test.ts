@@ -3,7 +3,7 @@ import { emptyBoard, packBoard, unpackBoard } from './deck';
 import { liveMarks, tapMark, type MarkOwner } from './marks';
 import { RuleError } from './rules';
 import {
-  canUndoShared, countsAsJointWin, launchShared, mergeComfort, newSharedDeck, placeShared, seatOf, undoShared, whyNot,
+  canUndoShared, countsAsJointWin, launchShared, mergeComfort, newSharedDeck, placeShared, seatOf, traySplit, undoShared, whyNot,
 } from './shared';
 import type { MarksDoc, Seat, SharedDeckDoc } from './types';
 
@@ -184,5 +184,21 @@ describe('emotes', () => {
     expect(liveMarks(owner, next, after).map((m) => m.cell)).toEqual([20]);
     // It stays gone after an undo, and old keys are dropped once their mark is.
     expect(undoShared(next, 0, 10).doc.swept).toEqual(['1.0.7']);
+  });
+});
+
+describe('traySplit', () => {
+  const owners = (list: Array<0 | 1 | null>) => ({
+    ...newSharedDeck({ deckNo: 1, seed: 5, seats: ['a', 'b'], comfort: 'rolling', at: 0 }).core,
+    tray: list.map((owner) => (owner === null ? null : { code: 1, owner })),
+  });
+  test('gives each seat its own two places on a full tray', () => {
+    expect(traySplit(owners([0, 0, 1, 1]), 0)).toEqual({ mine: [0, 1], theirs: [2, 3] });
+    expect(traySplit(owners([1, 1, 0, 0]), 0)).toEqual({ mine: [2, 3], theirs: [0, 1] });
+  });
+  test('keeps the places while the tray empties', () => {
+    expect(traySplit(owners([null, 1, 0, null]), 1)).toEqual({ mine: [0, 1], theirs: [2, 3] });
+    expect(traySplit(owners([null, null, 0, null]), 1)).toEqual({ mine: [0, 1], theirs: [2, 3] });
+    expect(traySplit(owners([null, null, 0, null]), 0)).toEqual({ mine: [2, 3], theirs: [0, 1] });
   });
 });

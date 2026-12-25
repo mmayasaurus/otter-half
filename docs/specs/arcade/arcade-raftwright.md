@@ -72,13 +72,15 @@ Routes inside the feature (all restorable from the URL):
 | `/shared` | Shared Deck |
 | `/fleet` | Fleet gallery |
 
-Deep-link parameters honoured at `/` (redirect with `replace`): `?daily=<raftDay>` → `/play/deck20?daily=…`;
+Deep-link parameters are read with `useArcadeLaunch('arcade-raftwright', RULES_VERSION)`; a daily or challenge launch
+whose `state` is not `play` renders the kit's `<LaunchNotice>`, which replaces any notice card described below.
+Parameters honoured at `/` (redirect with `replace`): `?daily=<raftDay>` → `/play/deck20?daily=…`;
 `?challenge=<id>` → `/play/<variant of that challenge>?challenge=<id>`; `?mode=endless|deck20|shared|fleet` →
 the matching route; `?match=<anything>` → `/shared` (this module has only one turn-based board).
 
 ### 3.1 Lobby (`/`)
 
-`<ArcadeLobby gameId="arcade-raftwright" modes hero extras />`. The kit renders bests, the rivalry line, open
+`<ArcadeLobby gameId="arcade-raftwright" modes hero extras howTo describeComfort />`. The kit renders bests, the rivalry line, open
 challenges, today's dip entry, the comfort picker and how-to-play.
 
 - **Hero:** a code-drawn strip: a half-built deck on water, both otters floating beside it.
@@ -92,7 +94,7 @@ challenges, today's dip entry, the comfort picker and how-to-play.
 - **Extras:** the fleet strip: up to five mini rafts, then "Fleet: 4 rafts · 3 of 5 sections on the next".
   Tapping opens `/fleet`. With zero sections the strip reads "No rafts yet. Lash a row and a column together to
   launch your first section."
-- **Comfort picker text** (`<ComfortPicker describe>`):
+- **Comfort picker text** (`describeComfort` on `ArcadeLobby`):
   - calm: "Tap a bundle to turn it" · "A tick marks the bundles that still fit" · "Standard lumber pile"
   - rolling: "Bundles stay the way they are tied" · "Standard lumber pile"
   - choppy: "Five-cell beams, knees, thwarts and crossbraces join the pile in Endless and on the Shared Deck" ·
@@ -108,8 +110,7 @@ Layout, top to bottom (portrait, 360–430 px wide):
 1. **HUD** (`<Hud>`): `score`, `best` (my best for the variant from `useBests`), `moves` (bundles placed; in
    Deck of 20 the objective slot shows "7 / 20"), objective slot: chain pill ("Chain 3", hidden at 0) and the
    section counter ("⛵ 2"). No timer. The player's otter sits in the HUD corner.
-2. **Challenge or daily strip** (only in those contexts): `<ChallengeBanner view>` or a one-line "Today's dip ·
-   sealed until you both finish".
+2. **Challenge or daily strip** (only in those contexts): drawn by `ArcadeShell` itself from its `context` prop; do not add another.
 3. **Deck:** the 7×9 board, sized by `fitBoard({cols:7, rows:9}, area)`. At 360×640 the cell is about 44 px;
    minimum supported cell is 32 px. Water shows in the margins.
 4. **Pile strip** (44 px tall): left, "Next up" with the next tray's four bundles drawn small (6 px cells);
@@ -155,13 +156,11 @@ End of a run:
 
 Daily and challenge specifics:
 
-- **Daily.** `useDaily(raftDay)`. If the day's game or variant is not ours: "Today's dip is a different game."
-  with a button to the Daily Dip. If `mine` already exists: show my result card, the sealed or revealed state,
-  and "Play a free Deck of 20". Otherwise play; there is no "Start over", and Quit says "Your deck is kept.
+- **Daily.** Another game's day, a past day and a day I have already dipped are `<LaunchNotice>` states. Otherwise
+  play; there is no "Start over", and Quit says "Your deck is kept.
   Come back any time today."
-- **Challenge.** `useChallenge(id)`. Undefined while loading: deck skeleton. `drifted`: "This one drifted.
-  Nobody's behind." with "Send a fresh one". `attemptsLeft === 0`: reveal or sealed card. Otherwise play with
-  the challenge seed. If `view.rulesVersion !== RULES_VERSION` the kit drifts it; show the drifted copy.
+- **Challenge.** Loading, drifted, spent, unknown and other-rules challenges are `<LaunchNotice>` states. Otherwise
+  play with the challenge seed.
 
 States: loading is a deck-shaped `Skeleton` (milliseconds). A saved run whose `rulesVersion` differs is
 discarded and a toast says "Fresh deck after an update." Offline: free runs are unaffected; a small "offline"
@@ -486,7 +485,8 @@ interface RunDoc {
   undo: CoreState | null;
   activeMs: number;                  // play time; each gap between placements counts at most 60 s
   startedAt: number;                 // now()
-  submitted?: true;                  // submitRun has resolved; results screen is restorable
+    submitted?: true;                  // submitRun has resolved; results screen is restorable
+  runId: string;                     // newId() at the start; passed to submitRun, which counts it once
 }
 
 /** arcade-raftwright.decks/shared — the one Shared Deck */
@@ -509,7 +509,10 @@ interface SharedDeckDoc {
   };
   undo: null | { by: Seat; core: CoreState; turn: Seat | null;
                  placedBy: [number, number]; lashesBy: [number, number] };
-  startedAt: number; finishedAt?: number;
+    startedAt: number; finishedAt?: number;
+  record?: true;                     // set at launch when the score beat the joint best
+  swept?: string[];                  // emotes the latest placement covered (4.11)
+  prev?: { deckNo: number; score: number; counts: boolean };   // the launched deck this one replaced (section 7)
 }
 
 /** arcade-raftwright.marks/<memberId> */
@@ -535,7 +538,9 @@ packed document guarded by compare-and-set, plus platform notifications.
 
 - **Start:** `db.set(decks, 'shared', fresh, { ifRev: 0 })`, or `ifRev: <rev of the finished deck>` when
   replacing a launched one. If both partners tap at once, the loser's `ConflictError` is swallowed and the
-  winner's deck appears.
+  winner's deck appears. When replacing a launched deck, the new document carries
+  `prev = { deckNo, score, counts }` of the old one (`counts`: each partner placed at least 5 bundles), so a partner
+  who has not opened the app since the launch still gets their share.
 - **Place:** compute `next` with the pure rules, then
   `db.batch([{ op: 'set', coll, id: 'shared', data: next, opts: { ifRev: doc.rev } }, …fleetIncs])`, where
   `fleetIncs` are `{ op: 'inc', coll: fleet, id: 'total', field: 'sections', by: 1 }` and the same for
@@ -618,15 +623,21 @@ No levels, word lists or item catalogs. Piles are generated; nothing is hand-aut
 |---|---|---|
 | First dip of the day, personal best, daily done, daily both, challenge both played | any solo, daily or challenge run | handled inside `submitRun` |
 | First Shared Deck placement of my day | my first successful placement there on a Raft day | `rewardMoment('run.first-of-day', { gameId })` |
-| Shared Deck launched | at launch, if each partner placed at least 5 bundles on it | `rewardMoment('coop.win', { gameId })` and `recordOutcome({ gameId, kind: 'coop' })` |
-| Fleet milestone (1, 5, 10, 25, 50 rafts) | when the raft count first reaches it | `rewardMoment('coop.milestone', { gameId })` |
+| Shared Deck launched | at launch, if each partner placed at least 5 bundles on it | `recordOutcome({ gameId, kind: 'coop', key })` by the launching phone; `rewardMoment('coop.win', { gameId, key })` by **each** partner's phone; `key = 'arcade-raftwright:deck:<deckNo>'` |
+| Fleet milestone (1, 5, 10, 25, 50 rafts) | when the raft count first reaches it | `rewardMoment('coop.milestone', { gameId, key: 'arcade-raftwright:fleet:<n>', big: n >= 25 })` |
 
-Once-only guards: launch effects run only on the phone whose compare-and-set launch succeeded. A fleet
-milestone is claimed with `db.update(fleet, 'milestones', cur => cur?.claimed.includes(n) ? undefined :
-{ claimed: [...(cur?.claimed ?? []), n] })`; only a phone whose update applied grants and posts. The claim
+`coop.win` pays 5 Shells to the phone that calls it. Each phone therefore claims its own share together with its own
+stats: the first time it sees a finished deck, or a `prev`, with a `deckNo` above its `arcade-raftwright.statsDeck`
+setting and enough bundles from both, it calls `rewardMoment` and `stats.record`, then stores the `deckNo`. Check this
+on the lobby as well as on `/shared`, `prev` before the current deck.
+
+Once-only guards: the other launch effects run only on the phone whose compare-and-set launch succeeded. A fleet
+milestone is claimed with `db.update(fleet, 'milestones', …)`: when `n` is already in `claimed` return the list
+unchanged, otherwise return it with `n` added; only a phone whose update added `n` grants and posts. **Never return
+`undefined` from `db.update`: that deletes the document.** The claim
 needs the server, so it is attempted after banking a section and again on lobby mount, and an `OfflineError` is
-ignored. If the final `rewardMoment` signature accepts an idempotency key, also pass
-`arcade-raftwright:deck:<deckNo>` and `arcade-raftwright:fleet:<n>`.
+ignored. Claim from the counter as it stood **before** the latest section, or after undo has closed: a section that
+can still be taken back must never trigger a milestone.
 
 **Notifications** (event-driven only):
 
@@ -654,12 +665,10 @@ daily and "beat your best" notifications belong to the kit.
   `durationMs = activeMs`.
 - Shared Deck at launch: `submitCoopRecord(gameId, 'shared-deck', score, 'higher')` and
   `submitCoopRecord(gameId, 'shared-chain', bestChain, 'higher')`.
-- Each member's phone, the first time it sees a finished deck with `deckNo` above its
-  `arcade-raftwright.statsDeck` setting: `stats.record('arcade-raftwright', { result: 'done', score,
-  vs: 'partner', mode: 'shared' })`, then store the `deckNo`.
+- Each member's phone, once per launched deck (rule above): `stats.record('arcade-raftwright', { result: 'done',
+  score, vs: 'partner', mode: 'shared', key: 'arcade-raftwright:deck:<deckNo>' })`.
 - Fleet totals per member in `fleet/total`.
-- Suggested values for the kit's catalog: `deck20` `approxSeconds` 240, par band 250 (low) to 1,100 (high);
-  `endless` `approxSeconds` 420. Tune after the calibration test in section 11.
+- The kit's catalog uses par 400 to 2,000 for `deck20` and 600 to 5,000 for `endless`.
 
 ---
 
@@ -754,7 +763,8 @@ daily and "beat your best" notifications belong to the kit.
     corrupting the deck.
 16. If the partner whose turn it would be has no bundle that fits, the turn stays with the other partner; when
     neither can place, the deck shows "The deck is full. Launch it?" and either partner can launch it, which
-    records the joint score once, posts one feed entry and frees "Build another".
+    records the joint score once, posts one feed entry and frees "Build another". Each partner's wallet gets the
+    launch Shells once, also when the other partner starts the next deck before they look.
 17. Offline: Endless and free Deck of 20 play normally and sync later; a Shared Deck placement is refused
     kindly and the bundle returns to the tray.
 18. Unpaired: solo modes work; the Shared Deck card shows the partner gate.
@@ -823,15 +833,11 @@ at it.
 
 **Binding notes and risks.**
 
-- `arcade-kit` and `arcade-board-kit` signatures in the overview are sketches. Bind to the published `index`
-  files. If `fullRows`, `fullCols`, `fitsAt`, `shapeCellsAt` or `packCells` differ, adapt the thin wrappers in
-  `logic/rules.ts`; the feature's own tests pin the behaviour. Do not use the kit's `rotateShape` or `makeBag`
-  for anything stored.
-- Query parameters: read them through whatever `@/core/nav` or `arcade-kit` exposes for deep links; if neither
-  does, read `location.search` once on mount (read-only) and file a request.
+- `fullRows`, `fullCols`, `fitsAt`, `shapeCellsAt` and `packCells` exist in the board kit as used here; keep them
+  behind thin wrappers. Bundles are this module's own table: several kit shape ids share a name with a bundle but not
+  its cells, and kit shapes have no mirror images. Do not use the kit's `rotateShape` or `makeBag` for anything stored.
 - `submitRun` may be called twice if the app dies between the call and the `submitted` flag. Call it again on
-  reload when `core.status === 'over' && !submitted`; raise a request if the kit is not idempotent per
-  `(seed, context, score)`.
+  reload when `core.status === 'over' && !submitted`, with the same `runId`; the kit counts a `runId` once.
 - Launch effects have a small crash window after the compare-and-set. Feed and reward keys keep repeats
   harmless; a missed Kelp Tug tick is accepted.
 - Touch feel is the main product risk: test the lift, the snap radius and the tray slot size on a real 360 px
@@ -849,3 +855,23 @@ emotes and catch-up replay; one-step undo; three comfort levels; tap-to-place; f
 weekly fleet goals; a home-screen widget showing whose turn it is; couples naming their own rafts; a history of
 launched Shared Decks with thumbnails (`<PackedBoardPreview>`); a screen-reader cell grid for the deck; an
 optional "otter points at a spot" hint in calm.
+
+---
+
+## 12. Changes
+
+Corrections made after the kits landed; check these against code already written.
+
+1. **A launched Shared Deck pays both partners (7, acceptance 16).** Before, only the launching phone was paid. Move the
+   `coop.win` call next to the per-member stats call, with the same key.
+2. **`prev` on the new deck (5).** New optional field, so a partner who missed the launch still gets their share. Decks
+   without it are fine.
+3. **Launches (3, 3.2)** use `useArcadeLaunch` and `<LaunchNotice>`.
+4. **Fields now written down (5):** `runId` on runs; `record`, `swept` on the deck.
+5. **Milestones (7)** never fire from a section that can still be undone.
+6. **Milestone claim (7)** no longer returns `undefined` from `db.update`, which would have deleted the list.
+7. **Balance check, no rule changed** (scripted players on the coded rules, 20 runs per setting). Deck of 20: ignoring
+   cross-lashes gave none at all and about 780 points; aiming hard for them gave about 1.4 a deck and about 1,040. So the
+   signature move must be taught: how-to step 3 and the row-and-column glow while dragging are not optional polish.
+   Endless: median runs of 159 to 367 bundles on the standard pile (about 7,000 to 16,000 points, above the catalog par of
+   5,000) and 47 to 103 on the choppy one. If real couples last that long too, ask the `arcade-kit` owner for a higher par.

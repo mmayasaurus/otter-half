@@ -1,6 +1,6 @@
 // Stand-ins for the neighbours' visual parts (Paw Hold pad, Tide Goal card, reward chips) in the demo and tests.
 import { useState } from 'react';
-import { Card, Currency, ProgressBar } from '@/core/ui';
+import { Button, Card, Currency, ProgressBar } from '@/core/ui';
 import type { PartsPort } from '../ports';
 
 let press: (() => void) | null = null;
@@ -10,6 +10,7 @@ export function onDemoPaw(fn: (() => void) | null): void {
 }
 
 export const FakeParts: PartsPort = {
+  Hold: ({ label, onConfirm }) => <Button block variant="secondary" onClick={onConfirm}>{label}</Button>,
   PawPad: function DemoPawPad({ size = 200 }) {
     const [held, setHeld] = useState(false);
     return (

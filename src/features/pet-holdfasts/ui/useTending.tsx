@@ -9,13 +9,14 @@ import { CoveError, completeCareItem, joinCareItem, saveCareItem, undoCare, useC
 import type { CareItem } from '@/kits/pet-cove-kit';
 import { COPY, POOLS } from '../content/copy';
 import { ID, TINY_MAX } from '../logic/constants';
+import { clearNote, joinedKey, plantedKey } from '../logic/effects';
 import { fill, pick } from '../logic/text';
 import type { Garden, Growing } from '../logic/useGarden';
 
 export function explain(error: unknown): string {
   if (error instanceof CoveError && error.code === 'done-for-today') return COPY.doneAlready;
   if (error instanceof CoveError && error.code === 'not-yours') return COPY.otherList;
-  if (error instanceof CoveError && error.code === 'invalid') return COPY.invalid;
+  if (error instanceof CoveError && error.code === 'invalid') return COPY.listFull;
   if (!(error instanceof CoveError) && !(error instanceof OfflineError)) console.warn(`[${ID}] an action did not go through`, error);
   return COPY.hiccup;
 }
@@ -59,9 +60,10 @@ export function useTending(garden: Garden, onPaw?: () => void): Tending {
 
   const tellJoined = useCallback((item: CareItem): void => {
     if (!partner) return;
+    clearNote(plantedKey(item.id));
     void notify.partner({
       feature: ID, kind: 'info', title: fill(COPY.joinedNote, { otter: myOtter, title: item.title }),
-      link: link(ID, `/stalk/${item.id}`), key: `${ID}:joined:${item.id}:${me.id}`,
+      link: link(ID, `/stalk/${item.id}`), key: joinedKey(item.id, me.id),
     }).catch((error: unknown) => console.warn(`[${ID}] the note stayed behind`, error));
   }, [partner, myOtter, me.id]);
 

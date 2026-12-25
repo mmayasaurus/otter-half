@@ -4,12 +4,12 @@ import { StrictMode, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useSession } from '@/core/sdk';
-import { day } from '@/core/services';
+import { day, useSpaceSetting } from '@/core/services';
 import { Button, Card, Section, UiRoot } from '@/core/ui';
 import { Otter } from '@/kits/pet-otter-kit';
 import {
   CovePeek, LowTideSheet, PawHold, RhythmString, ShareDial, TidePoolMeter, TodayList, WarmthMeter, completeCareItem, joinCareItem,
-  logCare, saveCareItem, setCareShare, setLowTide, setSky, useCareItems, useCareRange, useCareToast, useCoveTotals, useGlints, usePearlHalf,
+  logCare, saveCareItem, setCareShare, setLowTide, setSky, useCareItems, useCareRange, useCareToast, useCoveSettings, useCoveTotals, useGlints, usePearlHalf,
   useTides, useToday, useWhereabouts,
 } from '..';
 import type { Bead, CareItem, CareKind, CareResult, ShareLevel, TidePoolView, TodayRow } from '..';
@@ -124,6 +124,8 @@ function Live(): ReactNode {
   const half = usePearlHalf();
   const tides = useTides();
   const totals = useCoveTotals();
+  const [cove, saveCove] = useCoveSettings();
+  const [mirrored] = useSpaceSetting<string>('pet.pearlSpending', 'open');
   const theirs = useWhereabouts(partner?.id ?? '');
   const run = (task: Promise<unknown>): void => { task.catch((e: unknown) => setNote(e instanceof Error ? `${e.name}: ${e.message}` : String(e))); };
   const log = (kind: CareKind, share?: ShareLevel): void => run(logCare({ kind, source: 'pet-calm', share, label: `Demo ${kind}`, minutes: 3 }).then((r) => { setLast(r); show(r); }));
@@ -148,6 +150,7 @@ function Live(): ReactNode {
           <dt>Their otter</dt><dd data-testid="theirs">{theirs.state}</dd>
           <dt>Tended</dt><dd data-testid="tended">{rows.filter((r) => r.done > 0).map((r) => r.item.title).join(', ') || 'nothing'}</dd>
           <dt>Last</dt><dd data-testid="last">{last ? `${last.pearlHalf}, ${last.warmthGained} Warmth, ${last.pearls} Pearls` : 'nothing'}</dd>
+          <dt>Pearl mode</dt><dd data-testid="mode">{cove.pearlSpending}, mirrored {mirrored}</dd>
           <dt>Raft</dt><dd data-testid="raft">{raft || 'open'}</dd>
         </dl>
         {note && <p role="alert" className="text-sm text-bad">{note}</p>}
@@ -169,6 +172,8 @@ function Live(): ReactNode {
           <Button size="sm" variant="secondary" onClick={() => setSheet(true)}>Low Tide</Button>
           <Button size="sm" variant="secondary" onClick={() => run(setLowTide({ on: true, visibleToPartner: true, wish: 'space' }))}>Rest, shown</Button>
           <Button size="sm" variant="secondary" onClick={() => run(setSky('foggy'))}>Foggy sky</Button>
+          <Button size="sm" variant="secondary" onClick={() => run(saveCove({ myPearlVote: 'ask-first' }))}>Ask first</Button>
+          <Button size="sm" variant="secondary" onClick={() => run(saveCove({ myPearlVote: 'open' }))}>Open</Button>
         </div>
         <LiveDial />
       </Section>

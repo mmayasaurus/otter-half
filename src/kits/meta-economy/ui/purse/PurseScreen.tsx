@@ -83,8 +83,8 @@ function Today({ solo }: { solo: boolean }): ReactElement {
           </dl>
         )}
         {nouns.length > 0 && (
-          <p className={rows.length ? 'mt-3 border-t border-line pt-3 text-ink' : 'text-ink'}>
-            <span className="mr-1.5 inline-flex items-center gap-1 font-bold"><CurrencyIcon kind="pearls" size={16} />{t('today.pearls')}</span>
+          <p className={`flex flex-wrap items-baseline gap-x-2 text-ink ${rows.length ? 'mt-3 border-t border-line pt-3' : ''}`}>
+            <span className="inline-flex items-center gap-1 font-bold"><CurrencyIcon kind="pearls" size={16} />{t('today.pearls')}</span>
             <span className="text-ink-2">{cap(nouns.join(', '))}</span>
           </p>
         )}

@@ -321,4 +321,21 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, r
     await expect(a.locator('[data-pending="true"]')).toHaveCount(0, { timeout: 30_000 });
   });
   await shot('back-online');
+
+  await step('360 px wide, one phone in Night Cove, one with reduced motion', async () => {
+    await a.emulateMedia({ colorScheme: 'dark' });
+    await b.emulateMedia({ reducedMotion: 'reduce' });
+    for (const p of [a, b]) await p.setViewportSize({ width: 360, height: 740 });
+    await drop(a, 'One for the small screen', { hold: true });
+    for (const [sub, name] of [['/', 'narrow-home'], ['/new', 'narrow-composer'], ['/pour/today', 'narrow-pour'], ['/mosaic', 'narrow-mosaic']]) {
+      for (const p of [a, b]) {
+        await open(p, sub);
+        await p.waitForTimeout(700);
+        await fits(p);
+      }
+      const loops = await b.evaluate(() => document.getAnimations().filter((x) => x.effect?.getComputedTiming().iterations === Infinity && x.playState === 'running').length);
+      expect(loops).toBe(0);
+      await shot(name);
+    }
+  });
 }

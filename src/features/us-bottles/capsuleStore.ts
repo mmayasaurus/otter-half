@@ -1,8 +1,9 @@
 // Writes for capsules (spec 4.13 and 4.14). Halves and drops go through the seal kit.
 import { ConflictError, db, newId, now, session } from '@/core/sdk';
+import { celebrate } from '@/core/fx';
 import { day, deviceZone } from '@/core/services';
 import { formatDate } from '@/core/ui';
-import { keep, moment } from '@/kits/us-common-kit';
+import { hasMoment, keep, moment } from '@/kits/us-common-kit';
 import { openEnvelope, sealEnvelope, unsendEnvelope } from '@/kits/us-seal-kit';
 import { bothOpened, dueCapsuleNotices, isShort, yearCapsule, type Season } from './capsule';
 import { NOTICE, say } from './copy';
@@ -34,19 +35,27 @@ export async function announceHalf(c: CapsuleRow): Promise<void> {
     title: say(NOTICE.half, { me: mine.name }), body: `It opens ${formatDate(c.openDay)}.`, path: routes.capsule(c.id), key: `${FEATURE}:half:${c.id}:${mine.id}`,
   });
 }
-/** Both halves are in. Idempotent per capsule. */
-export const halvesTogether = (c: CapsuleRow): void => moment('capsule.sealed', { key: c.id, about: capsuleRef(c) });
+const together = new Set<string>();
+/** Both halves are in: once per capsule, whichever phone sees it first. */
+export function halvesTogether(c: CapsuleRow): void {
+  if (together.has(c.id) || hasMoment('capsule.sealed', c.id)) return;
+  together.add(c.id);
+  moment('capsule.sealed', { key: c.id, about: capsuleRef(c) });
+}
 
 export async function markOpened(c: CapsuleRow): Promise<void> {
   const { id } = me();
   if (c.opened[id] === undefined) await db.merge(CAPSULES, c.id, { opened: { [id]: now() } });
 }
 const settled = new Set<string>();
+/** True while "the hardest thing" is on screen: that page stays plain, whatever arrives. */
+export const plainPage = { open: false };
 /** Once both of us have opened it: the reward and the keepsake, each once per capsule. */
 export async function settleOpened(c: CapsuleRow): Promise<void> {
   const s = session.get();
   if (settled.has(c.id) || !s.me || !bothOpened(c, s.me.id, s.partner?.id)) return;
   settled.add(c.id);
+  if (!isShort(c) && !hasMoment('capsule.opened', c.id) && !plainPage.open) celebrate('pearls');
   moment('capsule.opened', { key: c.id, about: capsuleRef(c), quiet: isShort(c) });
   await keep({ kind: 'capsule', day: c.openDay, title: c.title, by: 'both', source: capsuleRef(c) }, { auto: true });
 }
@@ -80,7 +89,7 @@ export async function runCapsuleNotices(capsules: CapsuleRow[]): Promise<void> {
   const partner = session.get().partner;
   if (!partner) return;
   for (const c of dueCapsuleNotices(capsules, { partner: partner.id, now: now(), today: day.today() })) {
-    await noticeOnce(`cap.${c.id}`, () => send({
+    await noticeOnce(`cap-ready.${c.id}`, () => send({
       title: NOTICE.capReady, body: `Sealed on ${formatDate(c.startDay)}.`, path: routes.capsule(c.id), key: `${FEATURE}:cap-ready:${c.id}:${partner.id}`,
     }));
   }

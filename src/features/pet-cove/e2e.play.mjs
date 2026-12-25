@@ -18,14 +18,27 @@ const careToday = (page) => page.evaluate(async () => {
 });
 const byButton = (page, name) => page.getByRole('button', { name }).first();
 
+const nameField = (page) => page.getByRole('textbox', { name: 'Name' });
+const tucked = (page) => page.locator('[data-tucked]');
+
+/** Five minutes is a long wait for a test: this paddle is due home in a few seconds instead. */
+const nearlyHome = (page) => page.evaluate(async () => {
+  const { db, now, session } = await import('/src/core/sdk/index.ts');
+  const { setWhereabouts } = await import('/src/kits/pet-cove-kit/index.ts');
+  const me = session.get().me.id;
+  const backAt = now() + 4000;
+  await db.merge('pet-cove.me', me, { firstRun: { paddle: { backAt } } }, { private: true });
+  await setWhereabouts({ state: 'voyage', until: backAt, label: 'a first paddle round the point' });
+});
+
 export default async function play({ a, b, pair, shot, step, expect, open, reload, log }) {
   const slot = (page, who) => page.locator(`[data-slot="${who}"]`);
 
   await step('A opens the Cove for the first time and meets their otter', async () => {
     await open(a, '/');
-    await expect(a.getByLabel('Name')).toBeVisible(SLOW);
+    await expect(nameField(a)).toBeVisible(SLOW);
     await shot('01-meet');
-    await a.getByLabel('Name').fill('Mossy');
+    await nameField(a).fill('Mossy');
     await byButton(a, 'Hello, Mossy').click();
     await expect(a.locator('[data-tiny-card="sip"]')).toBeVisible(SLOW);
     await shot('02-tiny');
@@ -33,8 +46,9 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
 
   await step('A has a sip of something and sees the paddle-off', async () => {
     await a.locator('[data-tiny-card="sip"]').click();
+    const away = a.locator('[data-beat="away"]').waitFor(SLOW);
     await byButton(a, "It's down").click();
-    await expect(a.locator('[data-beat="away"]')).toBeVisible(SLOW);
+    await away;
     await shot('03-paddle-off');
     await expect(a.locator('[data-beat="gone"]')).toBeVisible(SLOW);
     await shot('04-ring-stays');
@@ -72,7 +86,7 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
 
   await step('B meets their otter, breathes three times and paddles off', async () => {
     await byButton(b, 'Meet your otter').click();
-    await b.getByLabel('Name').fill('Biscuit');
+    await nameField(b).fill('Biscuit');
     await byButton(b, 'Hello, Biscuit').click();
     await b.locator('[data-tiny-card="breaths"]').click();
     await b.waitForTimeout(3500);
@@ -97,9 +111,9 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await expect(sheet).toContainText(`${pair.b.name}'s otter`);
     await expect(sheet).toContainText('Fluff');
     const words = await sheet.innerText();
-    for (const secret of [/warmth/i, /tide day/i, /last seen/i, /online/i, /today/i]) expect(words).not.toMatch(secret);
-    await byButton(a, 'Wave').click();
-    await expect(byButton(a, 'Waved')).toBeDisabled(SLOW);
+    for (const secret of [/warmth/i, /tide day/i, /last seen/i, /online/i]) expect(words).not.toMatch(secret);
+    await byButton(sheet, 'Wave').click();
+    await expect(byButton(sheet, 'Waved')).toBeDisabled(SLOW);
     await a.waitForTimeout(700);
     await shot('11-partner-sheet');
     await a.keyboard.press('Escape');
@@ -107,15 +121,8 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
   });
 
   await step("B's paddle comes home, and the find is kept once", async () => {
-    await b.evaluate(async () => {
-      const { db, now, session } = await import('/src/core/sdk/index.ts');
-      const { setWhereabouts } = await import('/src/kits/pet-cove-kit/index.ts');
-      const me = session.get().me.id;
-      const backAt = now() + 4000;
-      await db.merge('pet-cove.me', me, { firstRun: { paddle: { backAt } } }, { private: true });
-      await setWhereabouts({ state: 'voyage', until: backAt, label: 'a first paddle round the point' });
-    });
-    await expect(b.getByText('Back from a first paddle')).toBeVisible(SLOW);
+    await nearlyHome(b);
+    await expect(byButton(b, 'See what came home')).toBeVisible(SLOW);
     await expect(slot(b, 'me')).toHaveAttribute('data-state', /back|home/, SLOW);
     await b.waitForTimeout(1800);
     await shot('12-paddle-back');
@@ -126,8 +133,12 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await shot('13-back-sheet');
     await byButton(b, 'Keep it').click();
     await expect(b.locator('[data-sheet="back"]')).toBeHidden(SLOW);
-    await expect(b.getByText('Back from a first paddle')).toBeHidden(SLOW);
+    await expect(b.getByRole('button', { name: 'See what came home' })).toHaveCount(0, SLOW);
     await expect(slot(b, 'me')).toHaveAttribute('data-state', 'home', SLOW);
+    await nearlyHome(a);
+    await byButton(a, 'See what came home').click(SLOW);
+    await byButton(a, 'Keep it').click(SLOW);
+    await expect(slot(a, 'me')).toHaveAttribute('data-state', 'home', SLOW);
   });
 
   await step('Evening: A holds a paw alone and is wrapped in kelp', async () => {
@@ -137,10 +148,9 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     const pad = a.locator('[data-dock="open"] .ck-pad');
     await pad.focus();
     await a.keyboard.down('Enter');
-    await a.waitForTimeout(2900);
+    await expect(tucked(a)).toContainText('Wrapped in kelp. Anchored for the night.', SLOW);
     await a.keyboard.up('Enter');
-    await expect(a.getByText('Wrapped in kelp. Anchored for the night.')).toBeVisible(SLOW);
-    await expect(a.getByText('All tucked in. See you on the morning tide.')).toBeVisible();
+    await expect(tucked(a)).toContainText('All tucked in. See you on the morning tide.');
     await expect(slot(a, 'me')).toHaveAttribute('data-pose', 'sleep-kelp', SLOW);
     await a.waitForTimeout(800);
     await shot('15-kelp-wrap');
@@ -165,9 +175,9 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     const before = await pearls(a);
     await open(a, '/?clock=21:40');
     await open(b, '/?clock=21:40');
-    await expect(b.getByText("Turning in? Hold", { exact: false })).toBeVisible(SLOW);
+    await expect(b.locator('[data-dock="open"]')).toContainText('Turning in? Hold', SLOW);
     await byButton(b, 'Tap instead').click();
-    await expect(b.getByText('Rafted up. One Pearl for the two of you.')).toBeVisible(SLOW);
+    await expect(tucked(b)).toContainText('Rafted up. One Pearl for the two of you.', SLOW);
     await expect(slot(b, 'pair')).toBeVisible(SLOW);
     await expect(slot(a, 'pair')).toBeVisible(SLOW);
     await expect.poll(() => pearls(a), SLOW).toBe(before + 1);

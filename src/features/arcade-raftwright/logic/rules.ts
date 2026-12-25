@@ -169,7 +169,7 @@ export function place(core: CoreState, slot: number, col: number, row: number, a
       return { core: draft, info };
     }
     info.dealt = deal(draft, board);
-    info.swapped = draft.tray[0]?.swapped === true;
+    info.swapped = draft.swaps > core.swaps;
   }
   if (!trayFits(draft, board).some(Boolean)) draft.status = 'stuck';
   return { core: draft, info };

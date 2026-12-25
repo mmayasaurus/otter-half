@@ -79,6 +79,7 @@ All sketch names and signatures are kept. Differences:
 | `ArcadeShell` | adds `context?`, `link?`, `resumeCountdown?` | Banner, partner-away pause, action-game resume |
 | `RewardGrant` | defined by the kit (`moment`, `shells`, `pearls`, `xp`) | The platform returns plain amounts |
 | New exports | `useArcadeLaunch`, `LaunchNotice`, `compareScores`, `isBetter`, `pairBand`, `callChallenge`, `withdrawChallenge`, `markChallengeSeen`, `createInputLog`, `ghostCursor`, `useShellOtter`, `KelpRope`, `GameIcon`, `Hud`, `KIT_CAPS`, `useAvailableGames`, `useRunDraft`, error classes | Shared so no feature re-invents them |
+| Added while building | `retryRun`, `markDailySeen`; `ChallengeEntry.onDay?`, `DailyView.mixedRules?`, `VersusLink.solo?`; `ArcadeShell` props `onRestart?`, `onContinueSolo?`, `onSaveForLater?`; types `PairBand`, `ShorelineDay`, `InputEvent`, `InputLog`, `GhostCursor`, `OutcomeInput`, `VersusLinkOpts` and one `<Name>Props` per component | Needed by the features; all additive |
 
 ### 3.1 Catalog
 
@@ -198,6 +199,8 @@ export interface RunOutcome {
 }
 
 export function submitRun(result: RunResult): Promise<RunOutcome>;
+/** What "Dip again" should start: the same challenge while it still has a dip for me (a chase), else a free run. */
+export function retryRun(result: Pick<RunResult, 'context' | 'seed'>): { seed: Seed; context: RunContext };
 
 export interface BestEntry { memberId: MemberId; score: number; at: number; comfort: ComfortLevel; }
 export function useBests(gameId: ArcadeGameId, variantId: string):
@@ -240,7 +243,10 @@ export type ChallengeStyle = 'blind' | 'chase';
 export type ChallengeStatus = 'open' | 'revealed' | 'drifted';
 export type CloseReason = 'expired' | 'version' | 'withdrawn';
 
-export interface ChallengeEntry { score: number; durationMs: number; comfort: ComfortLevel; at: number; }
+export interface ChallengeEntry {
+  score: number; durationMs: number; comfort: ComfortLevel; at: number;
+  onDay?: boolean;                    // daily entries only: finished while it was still that day for the dipper
+}
 
 export interface ChallengeInput {
   gameId: ArcadeGameId; variantId: string; seed?: Seed; rulesVersion: number;
@@ -285,12 +291,15 @@ export interface DailyView {
   closed: boolean;                    // the day is over on this phone
   canPlay: boolean;                   // today, I have not dipped, the game is installed
   split?: boolean;                    // the two entries are for different picks (build skew), see 4.5.3
+  mixedRules?: boolean;               // the two entries used different rules versions, see 4.5.4
 }
+export type PairBand = 'ripple' | 'swell' | 'wave' | 'spring-tide';
+export interface ShorelineDay { raftDay: string; gameId: ArcadeGameId; pairScore?: number; }
 export function useDaily(raftDay?: string): DailyView | undefined;     // default: day.today()
 export function dailyLink(view: Pick<DailyView, 'raftDay' | 'gameId'>): string;
-export function useShoreline(limit?: number):                          // default 30, newest first
-  Array<{ raftDay: string; gameId: ArcadeGameId; pairScore?: number }>;
-export function pairBand(pairScore: number): 'ripple' | 'swell' | 'wave' | 'spring-tide';
+export function useShoreline(limit?: number): ShorelineDay[];           // default 30, newest first; see 4.5.6
+export function pairBand(pairScore: number): PairBand;
+export function markDailySeen(raftDay: string): void;                  // call when a reveal opens: clears its inbox item
 ```
 
 ### 3.9 Ghosts
@@ -364,6 +373,7 @@ export interface VersusLink<E, V> {
   publishView(view: V): void;                   // throttled to one message per 333 ms, latest wins
   partnerView?: V;
   partnerResult?: { score: number; survived: boolean };   // set as soon as the partner finishes the round
+  solo?: boolean;                               // true after "Continue solo": finishRound submits a free run
   finishRound(mine: { score: number; survived: boolean }): void;
   rounds: Array<{ winner?: MemberId | 'tie'; void?: boolean }>;
   series: { myWins: number; partnerWins: number; need: number; winner?: MemberId | 'tie' };
@@ -406,7 +416,7 @@ export interface HowToStep { title: string; body: string; art?: ReactNode; }
 | Component | Props | What it renders and does |
 |---|---|---|
 | `ArcadeLobby` | `gameId`, `modes: ModeCard[]`, `hero?`, `extras?`, `howTo?: HowToStep[]`, `describeComfort?: (l: ComfortLevel) => string[]` | The game's home screen inside a UI kit `Screen`. Top to bottom: hero strip; today's dip card (only if today's dip is this game); `OpenChallengesList` for this game (hidden when empty); mode cards; bests strip (up to 3 scored variants: mine, partner's, crown on the raft best, comfort glyphs); rivalry line (hidden while all zero); comfort row (opens `ComfortPicker`, shows both partners' levels); `extras`; "How to play" row (opens the steps in a `Sheet`). |
-| `ArcadeShell` | `gameId`, `hud: ReactNode`, `paused`, `onPausedChange`, `onQuit`, `howTo: HowToStep[]`, `settings?`, `wakeLock?` (default false), `context?: RunContext`, `link?: VersusLink<any, any>`, `resumeCountdown?` (default false), `children` | The in-game frame. Fixed full-viewport surface with safe areas, gesture blocking, visibility pause, wake lock, pause sheet with mute. Renders `ChallengeBanner` when `context` is a challenge and a small "Today's dip" tag when it is the daily. With `link`, shows `HoldingYourSpot` and forces pause while the partner is away. Rules in 4.11. |
+| `ArcadeShell` | `gameId`, `hud: ReactNode`, `paused`, `onPausedChange`, `onQuit`, `howTo: HowToStep[]`, `settings?`, `wakeLock?` (default false), `context?: RunContext`, `link?: VersusLink<any, any>`, `resumeCountdown?` (default false), `onRestart?` (shows "Dip again" in the pause sheet), `onContinueSolo?`, `onSaveForLater?`, `children` | The in-game frame. Fixed full-viewport surface with safe areas, gesture blocking, visibility pause, wake lock, pause sheet with mute. Renders `ChallengeBanner` when `context` is a challenge and a small "Today's dip" tag when it is the daily. With `link`, shows `HoldingYourSpot` and forces pause while the partner is away. Rules in 4.11. |
 | `Hud` | `score?`, `best?`, `timerMs?`, `timerMode?: 'up' \| 'down'`, `moves?`, `objective?: ReactNode`, `spec?: ScoreSpec` | The standard HUD row for `ArcadeShell`'s `hud` slot: up to three stat pills plus the objective; the player's otter sits at the right and reacts. Numbers use `font-display`, tabular figures. |
 | `ResultsScreen` | `result: RunResult`, `outcome: RunOutcome \| undefined`, `onRetry`, `onExit`, `canChallenge?` (default true), `extra?` | End-of-run screen. Retry is tappable no later than 300 ms after mount (4.12). |
 | `ResultCard` | `gameId`, `variantId`, `score?`, `detail?`, `outcome?`, `sealed?`, `who?: MemberId` | A compact spoiler-free card: game icon, title, variant, score or a "Sealed" shell when `sealed`. Used in lists, the reveal and by `arcade-daily-dip`. |
@@ -439,7 +449,7 @@ A complete feature root, showing the module contract:
 ```tsx
 // src/features/arcade-cairn/App.tsx
 import { ArcadeLobby, ArcadeShell, Hud, ResultsScreen, LaunchNotice, useArcadeLaunch, useComfort,
-         submitRun, newSeed, type RunContext, type RunResult, type RunOutcome } from '@/kits/arcade-kit';
+         submitRun, retryRun, newSeed, type RunContext, type RunResult, type RunOutcome } from '@/kits/arcade-kit';
 import { useEffect, useState } from 'react';
 import { newId } from '@/core/sdk';
 import { RULES_VERSION, HOW_TO, describeComfort } from './rules';
@@ -449,35 +459,43 @@ export default function App() {
   const [comfort] = useComfort('arcade-cairn');
   const [run, setRun] = useState<{ seed: number; context: RunContext; runId: string } | null>(null);
   const [done, setDone] = useState<{ result: RunResult; outcome?: RunOutcome } | null>(null);
+  const start = (seed: number, context: RunContext = { kind: 'free' }) => {
+    setDone(null);
+    setRun({ seed, context, runId: newId() });
+  };
 
-  // Deep links: a playable daily or challenge starts its run straight away.
+  // Deep links: a playable daily or challenge starts its run straight away. Clear the query once it has started,
+  // or leaving the run would start it again.
   useEffect(() => {
-    if (launch.kind === 'daily' && launch.state === 'play')
-      setRun({ seed: launch.daily.seed, context: { kind: 'daily', raftDay: launch.daily.raftDay }, runId: newId() });
-    if (launch.kind === 'challenge' && launch.state === 'play' && launch.challenge)
-      setRun({ seed: launch.challenge.seed,
-               context: { kind: 'challenge', challengeId: launch.challenge.id }, runId: newId() });
+    if (launch.kind === 'daily' && launch.state === 'play') {
+      start(launch.daily.seed, { kind: 'daily', raftDay: launch.daily.raftDay });
+      launch.clear();
+    } else if (launch.kind === 'challenge' && launch.state === 'play' && launch.challenge) {
+      start(launch.challenge.seed, { kind: 'challenge', challengeId: launch.challenge.id });
+      launch.clear();
+    }
   }, [launch.kind, 'state' in launch ? launch.state : null]);
 
   if (done) return (
     <ResultsScreen result={done.result} outcome={done.outcome}
-      onRetry={() => { setDone(null); setRun({ seed: newSeed(), context: { kind: 'free' }, runId: newId() }); }}
-      onExit={() => { setDone(null); setRun(null); launch.clear(); }} />
+      onRetry={() => { const next = retryRun(done.result); start(next.seed, next.context); }}
+      onExit={() => { setDone(null); setRun(null); }} />
   );
   if (run) return (
-    <CairnGame seed={run.seed} comfort={comfort} context={run.context}
+    <CairnGame key={run.runId} seed={run.seed} comfort={comfort} context={run.context}
       onEnd={(score, durationMs, ghost) => {
         const result: RunResult = { gameId: 'arcade-cairn', variantId: 'height', seed: run.seed,
           rulesVersion: RULES_VERSION, score, durationMs, comfort, context: run.context, ghost, runId: run.runId };
         setDone({ result });                                   // results screen appears this frame
-        void submitRun(result).then((outcome) => setDone({ result, outcome }));
+        void submitRun(result).then((outcome) => setDone((d) => (d?.result === result ? { result, outcome } : d)));
       }} />
   );
   if ((launch.kind === 'daily' || launch.kind === 'challenge') && launch.state !== 'play')
-    return <LaunchNotice launch={launch} onBack={launch.clear} />;
+    return <LaunchNotice launch={launch} onBack={launch.clear}
+      onFreeRun={(seed) => { launch.clear(); start(seed ?? newSeed()); }} />;
   return <ArcadeLobby gameId="arcade-cairn" howTo={HOW_TO} describeComfort={describeComfort}
     modes={[{ id: 'solo', title: 'Stack', blurb: 'How high can you go?', model: 'solo', variantId: 'height',
-              onSelect: () => setRun({ seed: newSeed(), context: { kind: 'free' }, runId: newId() }) }]} />;
+              onSelect: () => start(newSeed()) }]} />;
 }
 ```
 
@@ -547,21 +565,30 @@ offline). It never waits for the network. Steps, in order:
    - Anything else counts as `'free'`. A run that falls back to `'free'` still does steps 4 to 7.
 4. **Bests.** Read `arcade-kit.bests/<gameId>.<variantId>.<me>`. `personalBest = isBetter(spec, score, prev)`.
    If so, write the new best (section 5 gives the write) and set `previousBest`.
-   `raftBest = personalBest && isBetter(spec, score, partnerBest)`. Increment `runs` on the same document.
-5. **Platform stats.** `stats.record(gameId, { result: 'done', vs: 'solo', mode: variantId, score })`; pass
-   `score` only for `higher` variants (the platform keeps a maximum).
+   `raftBest = personalBest && isBetter(spec, score, partnerBest)`, where `partnerBest` is the one `useBests`
+   shows me. Increment `runs` on the same document.
+   **Sealed runs must not leak.** A best set by a run counted as the daily or as a blind challenge carries
+   `hold: '<scope>'` (`d.<raftDay>` or `c.<id>`) and `prev: { score, at, comfort }` (the best it replaced, if
+   any). A free run that sets a newer best removes both fields. On the partner's phone `useBests` returns `prev`
+   (or nothing) for as long as the pair of that scope is not open there, and `useGhost(…, 'partner-best')`
+   returns `undefined` for the same time. A missing sealed document counts as open once the scope's challenge is
+   closed or its day has ended. The owner always sees their own new best.
+5. **Platform stats.** `stats.record(gameId, { result: 'done', vs: 'solo', mode: variantId, score, best })` with
+   `best: 'high'` for `higher` variants and `'low'` for `lower` ones.
 6. **Personal rewards.** `run.first-of-day` always (the key makes it once per game per day); `run.personal-best`
    when `personalBest` and a previous best existed (a first-ever score is not rewarded twice).
 7. **Ghosts.** If a ghost survived step 1: store it as my best ghost when `personalBest` (or when no best ghost
    exists yet), and as my challenge ghost when counted as a challenge.
 8. **Context write.** Daily: put my sealed entry, then `rewardMoment('daily.done', { gameId, key: raftDay })`.
    Challenge: write my entry (4.3.3) and `notify.clear` my "your turn" item.
-9. **Feed and ping.** If `raftBest` and the partner had a best for this variant: post "set a new raft best"
+9. **Feed and ping.** Skip this whole step for a run counted as the daily or as a blind challenge: both texts
+   carry the score that was just sealed. Otherwise, if `raftBest` and the partner had a best for this variant: post "set a new raft best"
    (routine key, one post per game per day). If the raft best changed hands and the partner's ping switch is
    on: `notify.partner` "passed your best" (one per game per day).
 10. **Kick the settle sweep** (4.13) without awaiting it, then resolve with the outcome. `outcome.challenge`
     and `outcome.daily` are snapshots taken after step 8; the reveal usually arrives a moment later through
-    `useChallenge` / `useDaily`.
+    `useChallenge` / `useDaily`. A grant that has not answered within 1.2 s is still paid but is not listed in
+    `outcome.rewards`.
 
 ### 4.3 Challenges
 
@@ -576,7 +603,7 @@ joined (`'not-paired'`).
 |---|---|---|
 | Setter (creator) attempts | 1 | 1 (their score is the pace) |
 | Answerer attempts | 1 | 3, best one counts |
-| Entry storage | sealed pair, scope `c.<id>` | plain documents in `arcade-kit.entries` |
+| Entry storage | sealed pair, scope `c.<id>` (stored as `c-<id>`, see 4.4) | plain documents in `arcade-kit.entries` |
 | Who sees what while open | each sees only their own score; "their dip is in" is visible | the answerer sees the pace; the setter sees only "being chased" |
 | Opens when | both entries exist | the answerer strictly beats the pace, or has used 3 dips, or calls it after at least 1 |
 
@@ -589,7 +616,8 @@ joined (`'not-paired'`).
   ends with "Dip now" (`onPlayNow`) and "Later". Chase: the creator must set the pace first, so the sheet's
   confirm button reads "Set the pace" and calls `onPlayNow` (the feature navigates with `challengeLink`). Until
   the pace exists the answerer sees "Mara is still setting the pace" and cannot play this challenge.
-  `createChallenge` never rejects a chase without `first`. An answerer's run submitted before the pace
+  `createChallenge` never rejects a chase without `first`, and `createChallenge({ first })` does not touch
+  bests: the run was already counted by `submitRun`. An answerer's run submitted before the pace
   exists counts as a free run.
 - Creation is one `db.batch` without compare-and-set (works offline): header, optional entry, optional ghost.
   Then `notify.partner({ feature: gameId, kind: 'turn', key: 'ak:ch:<id>:turn', link: challengeLink, … })`.
@@ -650,6 +678,7 @@ sweep, in this order:
    than the header's, write nothing: the launch state is `'update-needed'`.
 5. `now() >= expiresAt`: if both sides have an entry (chase with at least one answerer dip) → **reveal**;
    otherwise → **drift**, reason `expired`.
+   A blind pair whose two documents both exist but have not opened on this phone yet waits for the next sweep.
 6. Otherwise nothing.
 
 **Reveal** is one atomic `db.batch`:
@@ -671,8 +700,9 @@ guarded status change, the rope moves exactly once.
 After a successful reveal batch, the settling phone (and, idempotently, any phone that later sees a revealed
 header without `payout`) does the couple-level effects: `rewardMoment('challenge.both-played', { gameId,
 key: id })`, merges `payout = { shellsEach: 5, pearls, xp }` into the header (`pearls` and `xp` are what the
-couple grant actually paid), posts the feed line, and sends the partner a "ready to open" notification
-(`kind: 'info'`, key `ak:ch:<id>:rev`). Each phone grants its own personal Shells for the challenge the first
+couple grant actually paid), posts the feed line, and, when the settler dipped last, sends the partner a "ready
+to open" notification (`kind: 'info'`, key `ak:ch:<id>:rev`). A phone that did not settle waits 15 s before it
+steps in for a missing `payout`. Each phone grants its own personal Shells for the challenge the first
 time it shows the reveal (the key includes the member id). The reveal draws `shellsEach` under both names; if
 my own grant was cut by my daily cap, a muted line under my chip says "daily Shell cap reached".
 
@@ -703,7 +733,8 @@ first), then `canPlay`, then the rest, each group newest first.
 Built on the platform's sealed documents (`WriteOpts.sealed`): the server hides each side until both partners
 have written a document with the same seal key, then reveals both at once.
 
-- Collection `arcade-kit.sealed`. Seal key `k = docKey(scope)`; my document id is `k + '.' + myMemberId`.
+- Collection `arcade-kit.sealed`. Seal key `k = docKey(scope)`, so the scopes this spec writes as `c.<id>` and
+  `d.<raftDay>` are stored as `c-<id>` and `d-<raftDay>`; my document id is `k + '.' + myMemberId`.
   `docKey` replaces every character outside `[A-Za-z0-9_-]` with `-` and, if the result is longer than 40
   characters, keeps the first 28 and appends `-` plus `seedFrom(scope).toString(36)`.
 - `put(value)` writes `{ v: value, at: now() }` with `{ sealed: k }`. It is optimistic and offline-safe. It is
@@ -801,23 +832,27 @@ reveal says "You dipped in different pools today. Still counts."
 - One counted dip per member per day: the first finished run with `context.kind === 'daily'`. Further runs on
   the daily seed are free runs ("Dip again, just for fun").
 - The entry is a sealed pair, scope `d.<raftDay>`, value
-  `{ score, durationMs, comfort, at, gameId, variantId, seed, rulesVersion }`.
+  `{ score, durationMs, comfort, at, onDay, gameId, variantId, seed, rulesVersion }`.
+- **Today only.** There is no catch-up: a dip can be *started* only while it is that day on this phone. A pair
+  can still complete late, because of the midnight grace below or because a dip was made offline.
 - **Closed** on a phone means `day.today() > raftDay` there. `canPlay` is `raftDay === day.today() && !mine`
   and the picked game is installed.
 - **Midnight grace:** a daily run still mounted in an `ArcadeShell` when the day rolls over may finish and
   count (step 3 of 4.2 accepts yesterday). While such a run is mounted on this device the sweep does not void
   that day.
-- **Sweep rule:** for yesterday and the day before, if the day is closed, I have no entry, no daily run for it
-  is mounted, and I have not written a void: write my void. This opens the partner's lone result for me.
+- **Sweep rule:** for yesterday and the day before, if the day is closed, **the partner has a sealed entry**, I
+  have none, no daily run for it is mounted, and I have not written a void: write my void. This opens the
+  partner's lone result for me. A day nobody dipped gets no void.
 - `revealed` is `pair.open || (closed && !theirsIn)`. So the lone dipper sees "You dipped solo on the 25th" as
   soon as their own day ends, without waiting for the partner's phone.
 - **Both dipped** (pair open with two real values): the phone that sees it runs one atomic batch:
   `merge` the day document `{ both: true, pairScore, revealedAt, scores }` with `ifRev`, plus
   `inc arcade-kit.weeks/<weekKey>.raft 'together' 1`. Then `rewardMoment('daily.both', { gameId, key: raftDay })`,
-  the feed line, and a "today's dip is ready to open" notification to the partner (`kind: 'info'`).
+  the feed line, and, when the settler dipped last, a "today's dip is ready to open" notification to the partner
+  (`kind: 'info'`). Any day both dipped pays its Pearl, also one that completed late.
   The daily never moves a knot and never touches rivalry: it is a shared ritual, not a duel.
 - **Rules version:** the day document stores the `rulesVersion` of the first entry. If the second entry's
-  version differs, the reveal shows both results and the pair score but omits the "who was ahead" line.
+  version differs the day is `mixedRules: true`; the reveal shows both results and the pair score but omits the "who was ahead" line.
 - A day closed with one entry gets `{ scores }` merged by the dipper's phone (plain merge). A day nobody
   played has only its pin, which the prune removes after 30 days.
 
@@ -840,6 +875,10 @@ Vectors: Tidestack sprint (floor 2000, target 12000), scores 12400 and 7000 → 
 `useShoreline(limit)` lists day documents with `both: true`, newest first, from `arcade-kit.daily.<thisYear>`
 and, when that yields fewer than `limit`, `arcade-kit.daily.<lastYear>`. There is no streak counter anywhere,
 and gaps are not drawn.
+
+**Known limit, to fix after v1:** older years are not read, so a beach loses a year of shells every second new
+year. The fix is in this hook alone: subscribe to one shard per year from the year the Raft was created. Until
+then nothing may treat the length of this list as an all-time count that can only grow.
 
 ### 4.6 Comfort levels
 
@@ -886,8 +925,9 @@ and gaps are not drawn.
   Sources: challenge reveals and live series (the kit), the daily (the kit), and anything a feature reports
   through `recordOutcome`.
 - **Together meter.** Goal 7 per week. The first time a phone sees `together >= 7` it calls
-  `rewardMoment('coop.milestone', { gameId: <the game that filled it>, key: 'together:' + week })` (1 Pearl)
-  and posts "filled the together meter". Further fills that week only raise the number.
+  `rewardMoment('coop.milestone', …)` once per Raft per week under the key `ak:ms:together:<week>` (1 Pearl). That
+  key carries no game id: the two phones may disagree about which game filled the meter, and it must pay once. It
+  then posts "filled the together meter". Further fills that week only raise the number.
 - **Captain.** `captainLastWeek` compares last week's knots: more knots → that member; equal with any activity
   (knots or together above zero) → `'tie'` ("co-captains"); no documents → `undefined`. It is a title with a
   small knot badge beside the name in arcade lobbies. No reward.
@@ -916,8 +956,11 @@ is `day.today()`.
 | `challenge.both-played` | 5 Shells | 6 XP; 1 Pearl for the first of the day | `ak:ch:<key>:<me>`, `ak:ch:<key>:xp`, `ak:ch-pearl:<day>` |
 | `versus.played` | 5 Shells | | `ak:vs:<key>:<me>` |
 | `coop.win` | 5 Shells | 6 XP; 1 Pearl for the first of the day | `ak:coop:<key>:<me>`, `ak:coop:<key>:xp`, `ak:coop-pearl:<day>` |
-| `coop.milestone` | | 1 Pearl (3 with `big`), 15 XP | `ak:ms:<gameId>:<key>` |
+| `coop.milestone` | | 1 Pearl (3 with `big`), 15 XP | `ak:ms:<gameId>:<key>`; the together meter uses `ak:ms:together:<week>` |
 | `gift.solved` | 5 Shells | | `ak:gift:<gameId>:<key>:<me>` |
+
+The first-of-the-day Pearl grants carry 0 XP; the XP in the table comes from the other couple grant of the same
+moment.
 
 Winner and loser of any duel receive the identical "mine" amount; no moment pays extra for winning.
 `rewardMoment` returns one `RewardGrant` per call that paid something. A missing `key` on a moment that needs
@@ -982,8 +1025,9 @@ type VsMsg<E, V> =
   false, or when the link document shows my current round voided by the partner (`'round-void'`).
 - **While away.** `ArcadeShell` (given `link`) forces pause and shows `HoldingYourSpot` with a 45 s grace
   ring. If traffic resumes during grace and the round is still current, either phone writes a new
-  `startAt = countdownStart(now(), 3500)` on the link document and both resume on that 3-2-1. After grace the
-  three buttons appear: **Keep waiting** (another 45 s), **Continue solo** (Void the round; my board resumes as
+  `startAt = countdownStart(now(), 3500)` on the link document and both resume on that 3-2-1 (so `link.startAt` can
+  change during a round: measure elapsed play in your own clock, not from it). The three buttons appear after grace
+  for `'silent'`, and at once for `'left'` and `'round-void'`: **Keep waiting** (another 45 s), **Continue solo** (Void the round; my board resumes as
   a free run and its result goes through `submitRun` with `context: free`), **Save for later** (Void with
   `savedAt`; leave). A saved series keeps its `rounds` for 12 h and `LiveLobby` offers "Pick up at 1-1" or
   "Fresh series".
@@ -1008,7 +1052,7 @@ type VsMsg<E, V> =
 - **Resume.** "Keep going" calls `onPausedChange(false)`; with `resumeCountdown` a 3-beat count (500 ms each,
   tap sounds, numbers 3-2-1) runs first. Live rounds resume only on the shared `startAt`.
 - **Pause sheet rows,** top to bottom: Sound (mute switch bound to `PREF.sound`, so muting is two taps from
-  any game), Haptics (`PREF.haptics`), Calm effects (my setting `arcade.calmEffects`), Comfort (locked inside
+  any game), Haptics (`PREF.haptics`), Calm effects (`arcade.calmEffects` in `@/core/prefs`, see section 9), Comfort (locked inside
   sealed runs), the feature's `settings`, How to play, Dip again (hidden in daily and challenge runs and in
   live rounds), Leave.
 - **Leave.** Free run under 10 s of play: leave at once. Otherwise `confirmDialog`: free run "Leave this dip?
@@ -1078,9 +1122,9 @@ read through the hooks, never through `db`. "CAS" means compare-and-set (`ifRev`
 
 ```ts
 // arcade-kit.bests / <gameId>.<variantId>.<memberId>          one writer: that member
-interface BestDoc { score: number; at: number; comfort: ComfortLevel; seed: Seed; rulesVersion: number; runs: number; }
-//   new best: db.update (CAS, keeps the better of stored and new); on OfflineError fall back to db.merge.
-//   runs: db.inc.
+interface BestDoc { score: number; at: number; comfort: ComfortLevel; seed: Seed; rulesVersion: number; runs: number;
+  hold?: string; prev?: { score: number; at: number; comfort: ComfortLevel }; }      // see 4.2 step 4
+//   one optimistic batch per run: merge (only for a new best) plus inc 'runs'. One writer, so no CAS.
 
 // arcade-kit.coopRecords / <gameId>.<docKey(key)>              shared
 interface CoopRecordDoc { value: number; better: 'higher' | 'lower'; at: number; }
@@ -1109,7 +1153,7 @@ type SealedDoc<T> = { v: T; at: number } | { void: true; at: number };
 // arcade-kit.daily.<YYYY> / <raftDay>                          shared day document
 interface DayDoc {
   gameId: ArcadeGameId; variantId: string; seed: Seed;         // the pin, written with ifRev: 0
-  rulesVersion?: number; both?: boolean; pairScore?: number; split?: boolean; revealedAt?: number;
+  rulesVersion?: number; both?: boolean; pairScore?: number; split?: boolean; mixedRules?: boolean; revealedAt?: number;
   scores?: Record<MemberId, number>;
 }
 
@@ -1145,7 +1189,7 @@ Privacy summary: **sealed** = `arcade-kit.sealed` (server-enforced until both si
 Ephemeral channel traffic: `arcade-kit.vs.<gameId>` (heartbeats, events, mini-views, bye). Nothing else.
 
 Device-local (`@/core/prefs`): `arcade-kit.outbox` (pending outcomes), `arcade-kit.lastPrune` (day key),
-`arcade-kit.handledEpochs` (last 20 series ids). My synced setting (`useMySetting`): `arcade.calmEffects`.
+`arcade-kit.handledEpochs` (last 20 series ids), and the shared switch `arcade.calmEffects` (section 9).
 
 Document id budget: ids stay under 80 characters because `docKey` is at most 40 and member ids are short; the
 build must assert this in development for every write.
@@ -1156,32 +1200,42 @@ build must assert this in development for every write.
 
 ### 6.1 The catalog (the kit author writes this file; feature specs must match it)
 
-`par` values are the kit author's first estimates. Each feature owner confirms or corrects theirs with a
-request file before release; they affect only the daily pair score.
+**This table is the only source of `par` values.** They feed only the daily pair score (4.5.5): `floor` is a
+gentle first run (tide 20), `target` a great one (tide 100), so an ordinary run should land near 50 to 70. No
+feature, `arcade-daily-dip` included, keeps its own copy. The values marked † were corrected in the review from
+the numbers in the game's own spec or from bot runs; `catalog.ts` must follow. Every value deserves one look after
+real play: on a poorly tuned variant the couple sees the same band every time.
 
 | Game | Icon | Genre | Variant | Unit, better | About | Daily | Duel | Ghost | Par floor → target |
 |---|---|---|---|---|---|---|---|---|---|
 | Tidestack | 🪵 | stacker | `sprint` | points, higher | 120 s | yes | yes | yes | 2000 → 12000 |
 | | | | `endless` | points, higher | 240 s | no | yes | no | 3000 → 30000 |
-| Sea Glass Voyage | ⛵ | swap-match | `tide15` | points, higher | 150 s | yes | yes | no | 3000 → 15000 |
-| Tug of Tides | 🌊 | swap-match duel | `same-tide` | points, higher | 120 s | no | yes | no | 3000 → 15000 |
-| Raftwright | 🛶 | block-fitting | `deck20` | points, higher | 180 s | yes | yes | no | 400 → 2000 |
-| | | | `endless` | points, higher | 300 s | no | yes | no | 600 → 5000 |
+| Sea Glass Voyage | ⛵ | swap-match | `tide15` | points, higher | 150 s | yes | yes | no | 1500 → 6000 † |
+| Tug of Tides | 🌊 | swap-match duel | `same-tide` | points, higher | 120 s | no | yes | no | 1500 → 6000 † (unused: never a daily) |
+| Raftwright | 🛶 | block-fitting | `deck20` | points, higher | 240 s † | yes | yes | no | 250 → 1100 † |
+| | | | `endless` | points, higher | 420 s † | no | yes | no | 600 → 5000 |
 | Urchin Hunt | 🔎 | sweeper | `solo10` | ms, lower | 150 s | yes | yes | no | 300000 → 75000 |
-| Sand Sketches | 🏖️ | picture logic | `pattern10` | ms, lower | 180 s | yes | yes | no | 420000 → 90000 |
+| Sand Sketches | 🏖️ | picture logic | `pattern10` | ms, lower | 240 s † | yes | yes | no | 480000 → 120000 † |
 | Hold Paws | 🦦 | one-button swimmer | `drift` | meters, higher | 60 s | yes | yes | yes | 100 → 1500 |
 | Tide Tables | 🔢 | sudoku | `quick6` | ms, lower | 180 s | yes | yes | no | 480000 → 120000 |
 | | | | `full9` | ms, lower | 900 s | no | yes | no | 1800000 → 480000 |
-| Tidepool Drop | 🌕 | drop-merge | `drops30` | points, higher | 120 s | yes | yes | no | 300 → 3000 |
+| Tidepool Drop | 🌕 | drop-merge | `drops30` | points, higher | 120 s | yes | yes | no | 600 → 2600 † |
 | | | | `endless` | points, higher | 420 s | no | yes | no | 500 → 6000 |
 | Bubble Reef | 🫧 | bubble shooter | `shots` | moves, lower (`shot`, `shots`) | 180 s | yes | yes | no | 60 → 25 |
-| Splash Duels | 💦 | micro-duels | `gauntlet3` | points, higher | 90 s | yes | yes | no | 300 → 2400 |
-| Glass Jars | 🫙 | sort puzzle | `pours` | moves, lower (`pour`, `pours`) | 150 s | yes | yes | no | 70 → 30 |
-| Clam Clatter | 🐚 | breaker | `launch15` | points, higher | 150 s | yes | yes | no | 500 → 5000 |
-| Pup Parade | 🐾 | snake | `classic` | points, higher | 120 s | yes | yes | no | 5 → 60 |
+| Splash Duels | 💦 | micro-duels | `gauntlet3` | points, higher | 90 s | yes | yes | no | 900 → 2700 † |
+| Glass Jars | 🫙 | sort puzzle | `pours` | moves, lower (`pour`, `pours`) | 150 s | yes | yes | no | 55 → 28 † |
+| Clam Clatter | 🐚 | breaker | `launch15` | points, higher | 150 s | yes | yes | no | 1500 → 6000 † |
+| | | | `endless` † (title "Endless") | rows, higher | 300 s | no | no | no | 10 → 45 |
+| Pup Parade | 🐾 | snake | `classic` | points, higher | 120 s | yes | yes | no | 80 → 600 † |
 | Cairn | 🪨 | stack and timing | `height` | stones, higher | 60 s | yes | yes | yes | 5 → 30 |
 | Memory Mosaic | 🧩 | jigsaw | none | | | | | | |
 | Pearl Volley | 🏓 | paddle duel | none | | | | | | |
+
+Where the numbers came from: `tide15`, 300 seeds with the engine's bot: a random mover scores 1,500 to 2,900
+(middle half), a careful one 3,000 to 4,900, the best single run 9,100; the old target of 15,000 was out of
+reach. `classic` counted friends instead of points, which gave everybody 100. The rest follow the calibration
+notes in the game specs. Still a guess: `drift` (a regular swimmer reaches about 200 m and a skilled one about
+600 m, so 1500 may prove too far).
 
 Titles and pitches come from the overview lineup (section 2 there), copied once into `catalog.ts`. `models`
 per game come from the overview's table 2.1. A unit test asserts: 17 entries, unique ids, every id starts with
@@ -1249,33 +1303,34 @@ visible). About 40 words each.
 | Blind challenge received | `turn` | "Mara sent you a sealed Tidestack challenge" (body: the note, else "One dip each. Opens when you've both played.") | `ak:ch:<id>:turn` | when the recipient submits, or it closes |
 | Chase pace set | `turn` | "Mara set a pace in Hold Paws: 1,240 m" (body "Three dips to catch it.") | `ak:ch:<id>:turn` | same |
 | Challenge revealed | `info` | "Your Tidestack challenge is ready to open" | `ak:ch:<id>:rev` | when they watch the reveal |
-| Daily revealed (second dip landed) | `info` | "Today's dip is ready to open" | `ak:dip:<raftDay>:rev` | when they open it |
+| Daily revealed (second dip landed) | `info` | "Today's dip is ready to open" (body "You both dipped in Tidestack. The shells open when you are."); links to `/f/arcade-daily-dip/reveal/<raftDay>`, or to `dailyLink` when that module is not installed | `ak:dip:<raftDay>:rev` | when they open it (`markDailySeen`) |
 | Passed your best | `info` | "Jo just passed your Tidestack best" | `ak:beat:<gameId>:<day>` | on open |
 
 No notification for drifts, expiry warnings, day-end closes, rope changes or "your partner is waiting".
 The "passed your best" ping is at most one per game per day and is skipped when the recipient's
 `pings.beatBest` is `false` (a switch in every `ComfortPicker` sheet footer: "Tell me when Jo passes my best").
 
-**Activity feed** (`activity.post`; `text` is a predicate after the poster's name, `link` opens the reveal).
+**Activity feed** (`activity.post`). `text` is a predicate, and **the platform writes its subject**: the poster's
+name, or "You two" when `together` is true. So a `together` line must read correctly after "You two", for both
+partners, and must not name either of them as the actor. Lines about a sealed contest carry **no scores and no
+winner**: the partner may read the feed before opening the shells. `link` opens the reveal.
 The platform feed is text-only, so the "result card in the feed" is this line plus a link to the screen that
 renders `ResultCard`:
 
-| Moment | Text example (poster's point of view) | `together` | Key |
+| Moment | Text example | `together` | Key |
 |---|---|---|---|
-| Challenge reveal, poster ahead | "took the knot in a Tidestack duel, 12,400 to 11,900" | yes | `ak:feed:<gameId>:<day>` |
-| Challenge reveal, partner ahead | "dipped a Tidestack duel with Jo. Jo takes the knot, 12,400 to 11,900" | yes | same |
-| Challenge reveal, tie | "tied a Glass Jars duel with Jo at 31 pours" | yes | same |
-| New raft best | "set a new raft best in Tidestack sprint: 14,200" | no | same |
-| Daily reveal | "dipped today's Dip with Jo: pair score 78, a proper wave" | yes | `ak:dipfeed:<raftDay>` |
-| Together meter full | "filled this week's together meter with Jo" | yes | `ak:week-full:<week>` |
-| Week wrap-up | "wrapped up the week's Kelp Tug: Mara 5 knots, Jo 3, together meter 6" | yes | `ak:week:<week>` |
+| Challenge reveal (any result) | "finished a Tidestack duel. The shells are ready to open" | yes | `ak:feed:<gameId>:<day>` |
+| New raft best | "set a new raft best in Tidestack sprint: 14,200" (never for a sealed run, 4.2 step 9) | no | same |
+| Daily reveal | "both dipped in Tidestack. The shells are open" (posted under `arcade-daily-dip` when installed) | yes | `ak:dipfeed:<raftDay>` |
+| Together meter full | "filled this week's together meter" | yes | `ak:week-full:<week>` |
+| Week wrap-up | "wrapped up the week's Kelp Tug: Mara 5 knots, Jo 3, together meter 6" (links to `/f/arcade-daily-dip/tug` when installed; no other module posts the week) | yes | `ak:week:<week>` |
 
 The shared routine key means at most one routine post per game per day. Feed lines never mention attempt
 counts, durations or times of day.
 
 **Stats.** Kit counters (authoritative for arcade UI): bests per variant, `runs` per variant, rivalry per
 game, weekly rope, co-op records. Mirrored to platform stats so platform-wide pages work:
-`stats.record(gameId, { result: 'done', vs: 'solo', mode: variantId, score? })` per run, and
+`stats.record(gameId, { result: 'done', vs: 'solo', mode: variantId, score, best })` per run, and
 `{ result: 'win' | 'loss' | 'draw', vs: 'partner', mode: 'duel' | 'live' }` once per member per revealed
 challenge or finished live series (each phone records its own side when it first shows the result). Outcomes
 reported through `recordOutcome` are not mirrored (the Match kit already records them). Nothing time-of-day or
@@ -1330,7 +1385,9 @@ document.
   only clocks are live countdowns.
 - **Sound and haptics:** only through `@/core/fx`; haptics never carry information.
 - **Settings the kit owns:** comfort level per game (synced, visible to the partner); "tell me when my
-  partner passes my best" (synced, default on); calm effects (synced per member); sound and haptics shortcuts
+  partner passes my best" (synced, default on); calm effects (a choice of this device, key `arcade.calmEffects` in
+  `@/core/prefs`, shared with `arcade-board-kit`; the first time a device asks, it is seeded from the member's
+  synced setting of the same name); sound and haptics shortcuts
   (device prefs) in the pause sheet.
 - **Left-handed use:** the pause button mirrors to the top right when my setting `arcade.leftHanded` is on;
   features read the same setting for their own controls.
@@ -1373,6 +1430,8 @@ document.
     granted once, the shoreline gains exactly one shell, the together meter gains one.
 14. With an injected clock past midnight and only A having dipped, B's phone writes a void and both phones
     show A's lone result; no Pearl, no shoreline shell, no notification.
+    Nothing about a sealed score is visible on the partner's phone before the reveal: not in the lobby's bests
+    strip, the records wall, a ghost, the feed or a notification, even when the run set a new raft best.
 15. `useSealedPair` on two phones: after only A's `put`, B reads `theirsIn: true`, `theirs: undefined`; after
     B's `put` both read both values; a second `put` throws `already-put`.
 16. Comfort: A switches Tidestack to calm; B's lobby shows "Mara: Calm" within a second; A's next result and
@@ -1464,24 +1523,9 @@ the kit is finished, say so in the README and rely on the `fakeDb` flows until o
    instead of voiding; custom activity-feed cards if the platform adds them; code-drawn SVG game icons in place
    of emoji; "winner picks tomorrow's dip"; per-variant rope history.
 
-**Things to verify against `docs/api/*.md` when the owners publish them, and requests to file if they differ**
-(`docs/requests/arcade-kit--<topic>.md`):
-
-- **Navigation query.** `useNav()` exposes no query string today. `launch.ts` is the only place that reads
-  it (wouter's `useSearch`), and links are built as `link(gameId, '?challenge=<id>')` and
-  `link(gameId, '?daily=<raftDay>')`. Request: `nav.query: Record<string, string>` and a `link` overload that
-  takes a query object.
-- **Session snapshot outside React.** `submitRun`, `createChallenge` and the sweep need my id, the partner's
-  id and the space id without a hook; use the SDK `session` object's current snapshot.
-- **`db.inc` on a missing document** must create it. If it does not, the batches in 4.3.5 and 4.8 first
-  `merge` an empty object.
-- **Sealing details:** a void written days after the other side must still complete the pair; deleting my own
-  revealed sealed document must be allowed (prune).
-- **`seedFrom` and `randomSeed` exported from `@/core/gamekit`** (they exist in its `rng.ts`). If not exported,
-  request it rather than copying the algorithm; the vectors in 4.5.2 guard against drift either way.
-- **`rewards.grant` return shape** (amounts after caps) to fill `RewardGrant`.
-- **Calm effects key.** The pause-sheet switch writes `useMySetting('arcade.calmEffects', false)`;
-  `arcade-board-kit`'s `useCalmEffects()` must read the same key. Agree it with that kit's owner.
+**Platform questions, settled during the build:** the query string is read in `launch.ts` alone; `db.inc` creates
+a missing document; a void written days later completes its pair; `seedFrom` and `randomSeed` come from
+`@/core/gamekit`; `rewards.grant` returns the amounts after caps; the calm-effects key is the one in section 9.
 
 **Risks:**
 
@@ -1498,3 +1542,25 @@ the kit is finished, say so in the README and rely on the `fakeDb` flows until o
   and the durable link document cover it, but this needs a real two-phone check early (overview section 6).
 - *Scope.* The must-have tier is the kit. If time runs short, ship tier 1 complete and correct with the
   capability flags `false`, and list tier 2 in the README; never ship a half-working link.
+- *Leaks around the seal.* Any new surface that shows a best, a ghost or a score must go through `useBests` or
+  `useGhost`, never through the documents.
+
+## 12. Changes
+
+Made in the review, after the kit was first built. **Code that must follow** (`src/kits/arcade-kit/`):
+
+1. `catalog.ts`: the values marked † in 6.1, the new Clam Clatter variant `endless`, and the title "Quick Dip" for
+   Urchin Hunt's `solo10` (its spec's name; the build says "Ten-urchin pool").
+2. `store/runs.ts`, `hooks.ts`: no feed post and no "passed your best" ping for a daily or blind run; `hold` and
+   `prev` on the best document; `useBests` and `useGhost('partner-best')` respect them (4.2 steps 4 and 9).
+   Today a sealed score that beats the raft best is announced to the partner in plain text.
+3. `copy.ts`, `store/challenges.ts`, `store/daily.ts`, `store/outcomes.ts`: the feed lines of section 7. The built
+   lines read "You two took the knot in a duel, 12,400 to 11,900" and "You two dipped the Daily Dip with Jo: pair
+   score 78": wrong subject, and they give the result away.
+
+Spec text brought in line with the build, no code change: names added in section 3; the usage example (it lost
+chase retries and restarted a finished deep link); best writes, reward timing, payout and void rules; scopes as
+stored; the together-meter key; device-local calm effects; the daily is today-only with no catch-up.
+
+Requests noted for later: a blind-only option for `ChallengeButton` (Sand Sketches `pattern10`, where a chase gives
+the picture away on the second try); all years in `useShoreline` (4.5.6).

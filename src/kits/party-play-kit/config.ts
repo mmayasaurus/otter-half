@@ -38,7 +38,6 @@ export const REWARDS: Readonly<Record<RewardTier, { shells: number; xp: number }
   standard: { shells: 4, xp: 2 },
   long: { shells: 8, xp: 5 },
 });
-export const DECK_XP = 10;
 
 /** Notification budget: one per module per local day, three per day for the whole domain. */
 export const NOTICES_PER_DAY = 3;
@@ -57,3 +56,5 @@ export const COLL = {
 export const LIVE_CHANNEL = 'party-play-kit.live';
 export const PARTY_STATS_ID = '_party';
 export const SANDBAR_ID = 'party-sandbar';
+/** The Sandbar's switches: one shared document per member, written only by that member (party-sandbar spec 4.11, 5.2). */
+export const NOTIFY_PREFS = 'party-sandbar.notifyPrefs';

@@ -47,3 +47,8 @@ export const newDoodle = {
     }
   },
 };
+
+/** A link to a pin that has been washed: the wash page opens it. */
+export const washViewer = { id: '' };
+/** Pins that have already wiggled in this session, by what was new about them. */
+export const wiggled = new Map<string, number>();

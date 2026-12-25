@@ -11,7 +11,7 @@ vi.mock('@/kits/pet-otter-kit', async (original) => ({
   },
 }));
 
-import { rewards } from '@/core/services';
+import { rewards, settings } from '@/core/services';
 import { RAFT_UP_REF, logCare, setCareShare, undoCare } from './care';
 import { COLL, COVE, KIT_ID } from './constants';
 import { archiveCareItem, completeCareItem, joinCareItem, leaveCareItem, saveCareItem } from './items';
@@ -407,6 +407,30 @@ describe('exactly once, and at once', () => {
     await drain();
     expect(one<DayMark>(COLL.days, `${DAY}_${A}`)?.p).toBe('set');
   });
+});
+
+describe('the Pearl spending mode', () => {
+  const vote = (ids: Record<string, string>) => db.merge(COLL.raft, 'settings', { pearlVotes: ids });
+  const mirror = (): string => settings.getSpace<string>('pet.pearlSpending', 'open');
+  it('puts a mirror right that a vote in the same second left behind', async () => {
+    await vote({ [A]: 'ask-first', [B]: 'open' });
+    await settings.setSpace('pet.pearlSpending', 'open');
+    await as('b', () => settle());
+    expect(mirror()).toBe('ask-first');
+    await vote({ [A]: 'open' });
+    await as('a', () => settle());
+    expect(mirror()).toBe('open');
+  });
+  it('writes nothing while the two agree', async () => {
+    await as('a', () => settle());
+    expect(raw()).not.toContain('pet.pearlSpending');
+  });
+});
+
+it('leaves the stage line in the feed to the otter kit', async () => {
+  await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+  expect(growth.calls.length).toBeGreaterThan(0);
+  expect(raw()).not.toMatch(/grew into/);
 });
 
 describe('living alone on the Raft', () => {

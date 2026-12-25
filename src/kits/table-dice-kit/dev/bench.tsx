@@ -72,6 +72,8 @@ function Table({ id }: { id: string }): ReactElement {
   const seat = members[0]?.id === me.id ? 0 : 1;
   const rolling = shown !== null && shown !== data.rollNo;
   const canHold = left < 3 && left > 0;
+  // A roll names the revision it builds on, so it has to wait until the server has confirmed this one.
+  const unconfirmed = doc.rev === 0 || doc.pending;
 
   const write = async (next: BenchDoc): Promise<void> => {
     setBusy(true);
@@ -117,8 +119,8 @@ function Table({ id }: { id: string }): ReactElement {
           onToggle={toggle}
           onSettled={() => setShown(data.rollNo)}
         />
-        <RollButton left={left} busy={busy} disabled={rolling} onRoll={onRoll} />
-        <Button variant="secondary" block disabled={left === 3 || rolling} onClick={() => void write({ ...data, dice: EMPTY, held: NONE })}>
+        <RollButton left={left} busy={busy} disabled={rolling || unconfirmed} onRoll={onRoll} />
+        <Button variant="secondary" block disabled={left === 3 || rolling || unconfirmed} onClick={() => void write({ ...data, dice: EMPTY, held: NONE })}>
           New turn
         </Button>
         <LuckCard report={luckReport(data.rolls, { names })} names={names} />

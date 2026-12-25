@@ -10,6 +10,11 @@ import { chapterTotals } from '../logic/chart';
 import { campaignChapters, campaignLen } from '../logic/levels';
 import { Landmark } from './map/Landmarks';
 
+// Shown on the outro, an island's card is not shown again when the chart opens a moment later.
+let shown = 0;
+export const cardShown = (): number => shown;
+export function showCard(chaptersDone: number): void { shown = Math.max(shown, chaptersDone); }
+
 export function ChapterCard({ chapter, voyage, onOnward }: { chapter: number; voyage: Voyage; onOnward?: () => void }) {
   const { chart, me, partner } = voyage;
   const calm = useCalmEffects();

@@ -35,9 +35,9 @@ function Shelf({ x, y, w }: { x: number; y: number; w: number }) {
   return (
     <g>
       {[x + 7, x + w - 7].map((at) => (
-        <path key={at} d={`M${at - 4.5} ${y + 1.5}q4.5 9 9 0`} fill="none" stroke="var(--h-rope-2)" strokeWidth={1.8} />
+        <path key={at} d={`M${at - 3.4} ${y - 1}l3.4 12l3.4 -12`} fill="none" stroke="var(--h-rope-2)" strokeWidth={1.7} strokeLinejoin="round" />
       ))}
-      <path d={`M${x + 1} ${y + 0.4}q${w * 0.2} -1.2 ${w * 0.42} -0.2t${w * 0.4} 0.1q3 0.2 2.6 2.4t-3 2q-${w * 0.3} 0.9 -${w * 0.62} 0.1t-${w * 0.32} -0.2q-3 -0.2 -2.8 -2.3t2.6 -1.9z`} fill="var(--h-wood)" {...line} strokeWidth={1} />
+      <path d={`M${x + 2.4} ${y + 0.5}Q${x + w * 0.3} ${y - 0.7} ${x + w * 0.5} ${y + 0.2}T${x + w - 2} ${y + 0.3}Q${x + w - 0.4} ${y + 2.6} ${x + w - 2.8} ${y + 4.4}Q${x + w * 0.7} ${y + 5.2} ${x + w * 0.45} ${y + 4.6}T${x + 2.2} ${y + 4.6}Q${x - 0.2} ${y + 2.6} ${x + 2.4} ${y + 0.5}Z`} fill="var(--h-wood)" {...line} strokeWidth={1} />
       <path d={`M${x + 6} ${y + 1.9}h${w * 0.3}M${x + w * 0.55} ${y + 2.6}h${w * 0.25}`} stroke="var(--h-wood-3)" strokeWidth={0.9} strokeLinecap="round" />
       <circle cx={x + w * 0.47} cy={y + 2.2} r={0.9} fill="var(--h-wood-2)" />
     </g>
@@ -147,6 +147,23 @@ export const MouthWater = memo(function MouthWater() {
           <path d="M4 127h9M26 131h12M12 135h6" stroke="var(--h-foam)" strokeWidth={1} strokeLinecap="round" opacity={0.5} />
         </g>
       </g>
+    </svg>
+  );
+});
+
+/** The bank the den is dug into: packed earth, stones and root threads, with moss along the top. */
+export const Earth = memo(function Earth() {
+  return (
+    <svg aria-hidden="true" className="absolute inset-0 size-full">
+      <defs>
+        <pattern id="holt-earth" width={180} height={150} patternUnits="userSpaceOnUse">
+          <rect width={180} height={150} fill="var(--h-earth-2)" />
+          <path d="M0 40Q40 28 92 40T180 36V96Q130 108 84 96T0 100Z" fill="var(--h-earth)" opacity={0.35} />
+          <Pebbles at={[[24, 30, 4], [70, 62, 3], [128, 22, 5], [158, 84, 3.6], [42, 112, 5], [104, 128, 3], [150, 134, 4]]} />
+          <path d="M88 0q-8 22 4 40t-6 36M4 70q18 6 30 -2t26 4M140 50q12 10 8 24t10 24" fill="none" stroke="var(--h-root)" strokeWidth={2} strokeLinecap="round" opacity={0.6} />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#holt-earth)" />
     </svg>
   );
 });

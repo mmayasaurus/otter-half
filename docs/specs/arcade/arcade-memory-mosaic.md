@@ -81,13 +81,12 @@ Routes inside the feature (all restorable from the URL):
 Deep-link parameters honoured at `/` (redirect with `replace`): `?blob=<id>` → `/new?blob=<id>` (the link
 Memories uses); `?mode=new` → `/new`; `?mode=gift` → `/new?gift=1`; `?mode=gallery` → `/gallery`;
 `?match=<puzzleId>` → `/p/<puzzleId>`. `?daily=` and `?challenge=` are never issued for this game; if present
-they are dropped and the lobby shows. The query string is read only (never written) by this module; use the
-nav reference's query helper if `docs/api` provides one, otherwise parse `nav.full`/the location search once in
-`App.tsx`.
+they are dropped and the lobby shows. The query string is read only (never written) by this module, in one place:
+`App.tsx`, with the router's `useSearch()` (the kit's `useArcadeLaunch` knows nothing of `blob`).
 
 ### 3.1 Lobby (`/`)
 
-`<ArcadeLobby gameId="arcade-memory-mosaic" modes hero extras />`. The kit renders the comfort picker and
+`<ArcadeLobby gameId="arcade-memory-mosaic" modes hero extras howTo describeComfort />`. The kit renders the comfort picker and
 how-to-play; bests and challenges are empty for this game and the kit hides them.
 
 - **Hero:** a code-drawn strip: a sand-coloured frame half filled with pieces, a few loose pieces drifting on
@@ -105,7 +104,7 @@ how-to-play; bests and challenges are empty for this game and the kit hides them
     you". Tap → `/p/<id>`. Long-press or the row menu: "Remove from the table" (section 4.13).
   - **Gallery strip**: the three most recently finished pictures and "See all 12" → `/gallery`. With none:
     "Finished mosaics hang here."
-- **Comfort picker text** (`<ComfortPicker describe>`):
+- **Comfort picker text** (`describeComfort` on `ArcadeLobby`):
   - calm: "Pieces snap from further away" · "A faint picture shows in the frame" · "Any piece can click
     straight into its place"
   - rolling: "Standard snap" · "The lid is there when you want a look" · "Edge pieces click into the frame;
@@ -159,7 +158,9 @@ States and errors:
 
 ### 3.3 Board (`/p/:puzzleId`)
 
-Inside `<ArcadeShell gameId hud paused onPausedChange onQuit howTo settings wakeLock>`.
+Inside `<ArcadeShell gameId hud paused onPausedChange onQuit howTo settings wakeLock>`. Every drop is saved, so also
+pass `saved` once the kit has it (requested in `docs/requests/arcade-sand-sketches--shell-saved-play.md`); until then
+the shell's "Leave this dip?" question is wrong here.
 
 Layout, top to bottom (portrait, 360–430 px wide):
 
@@ -469,8 +470,10 @@ Because a redundant link is harmless and a link document has a fixed id per edge
 
 ### 4.7 Completion
 
-When `resolveBoard(...).complete` is true and the puzzle doc says `active`, **any** phone that sees it runs
-`finish`:
+When `resolveBoard(...).complete` is true and the puzzle doc says `active`, a phone that sees it runs `finish`. The
+feed post and the notice speak for the phone that writes them ("<Name> finished…"), so the phone of `doneBy` runs it at
+once, and the other phone runs steps 2 to 5 only if the puzzle is still `active` 10 s after it first saw it complete
+(the finisher closed the app or dropped off):
 
 1. Play the finish sequence locally at once (even offline; the picture is whole and the joy should not wait).
 2. Compute `tally`, `doneBy` (author of the last effective join), `elapsedMs` (sum of both clock docs, if a
@@ -481,7 +484,7 @@ When `resolveBoard(...).complete` is true and the puzzle doc says `active`, **an
    tally, elapsedMs }, { ifRev: doc.rev })`. On `ConflictError` re-read: if it is already `done`, stop; else
    retry (5 times at most). On `OfflineError` retry when `useConnection().online` turns true.
 5. Only the phone whose write succeeds runs the once-only effects in section 7 (each also carries an
-   idempotency key).
+   idempotency key). Personal Shells are not among them: each phone claims its own when it shows the finish sequence.
 
 Each member's phone shows the finish sequence once: after showing it, write the marker
 `seen/<puzzleId>.<seat>` (plain `db.set`). A phone that opens a `done` puzzle without its member's marker
@@ -589,6 +592,9 @@ is actively puzzling, counted once when both are.
   A blob that arrived by `?blob=` belongs to Memories and is never removed here.
 - **"Puzzle it again"** creates a new puzzle from the same source with a new seed; for a photo it reuses the
   blob id and copies `owned`.
+- **Late writes.** A phone that was offline while the puzzle was removed may still send joins, a caption or a clock
+  tick. A `puzzles` document without a `source`, `crop`, `cols`, `rows` and `status` is ignored everywhere; stray board
+  documents of a removed puzzle are never read.
 - Title 40 characters, caption 140, note 280; trimmed; empty title falls back to the scene title or
   "Mosaic · <formatDay(createdAt)>".
 
@@ -782,19 +788,20 @@ goes with it, unread.")
 ## 7. Rewards, notifications, activity-feed moments, stats
 
 All grants go through `arcade-kit` (`rewardMoment`), which maps to platform rewards and its daily caps. The
-once-only effects below run on the phone that wins the completion compare-and-set (4.7); each also passes an
-idempotency key where the API takes one.
+once-only effects below run on the phone that wins the completion compare-and-set (4.7); each passes the puzzle id as
+its `key`. The kit pays personal Shells only to the phone that calls it, so the two rows marked "own phone" are
+claimed by each member when their phone shows the finish sequence (3.4), however much later that is.
 
 | Event | Call | Notes |
 |---|---|---|
 | My first effective join of the Raft day in this game | `rewardMoment('run.first-of-day', { gameId })` | a few Shells; the kit limits it to once per member per game per day |
-| Mosaic finished, both partners have at least one join, or it is a surprise | `rewardMoment('coop.milestone', { gameId })` | the Pearl moment; "together" is real here |
-| Mosaic finished by one partner alone (no surprise) | `rewards.grant({ feature, reason: 'mosaic-finished', shells: 5 (12 or 24 pieces) or 10 (48 or 96), key: 'arcade-memory-mosaic:done:<id>' })` | no Pearl: Pearls are for together. This is the one direct platform grant; switch to a kit moment if the kit owner adds one |
-| Surprise finished [next] | `rewardMoment('gift.solved', { gameId })` | Shells for author and solver alike |
-| Any finish | `recordOutcome({ gameId, kind: 'coop' })` | fills the Kelp Tug "together" meter |
+| Mosaic finished, both partners have at least one join, or it is a surprise | `rewardMoment('coop.milestone', { gameId, key: id })` | the Pearl moment; "together" is real here |
+| Mosaic finished by one partner alone (no surprise) | `rewards.grant({ feature, reason: 'mosaic-finished', shells: 5 (12 or 24 pieces) or 10 (48 or 96), key: 'arcade-memory-mosaic:done:<id>' })` | own phone: only the partner who made all the joins claims it, not one who was watching. No Pearl: Pearls are for together. This is the one direct platform grant; switch to a kit moment if the kit owner adds one |
+| Surprise finished [next] | `rewardMoment('gift.solved', { gameId, key: id })` | own phone: Shells for author and solver alike, each claimed by their own phone |
+| Any finish | `recordOutcome({ gameId, kind: 'coop', key: id })` | fills the Kelp Tug "together" meter |
 | Any finish | `submitCoopRecord(gameId, 'finished', <number of done puzzles>, 'higher')` | "Mosaics finished: 7" on the records wall |
 | Finish with stopwatch [next] | `submitCoopRecord(gameId, 'time-<count>', elapsedMs, 'lower')` | one joint record per piece count; `record: true` shown in the finish card |
-| Any finish | `stats.record(feature, { result: 'done', vs: bothJoined ? 'partner' : 'solo', mode: 'p<count>' })` | once, by the finishing phone |
+| Any finish | `stats.record(feature, { result: 'done', vs: bothJoined ? 'partner' : 'solo', mode: 'p<count>', key: id })` | once, by the finishing phone |
 
 **Notifications** (event-driven only; never a reminder to come back):
 
@@ -896,7 +903,7 @@ time per piece count. Nothing about when or how long either partner puzzled is e
     from both survives, no group is torn or duplicated, and both tallies agree and sum to the progress number.
 13. The last join plays the finish sequence on that phone at once; the puzzle flips to `done` exactly once;
     one Pearl-moment reward, one feed post and at most one notification are produced even when both phones
-    see the completion together; the other partner sees the sequence once on their next visit.
+    see the completion together, and they name the partner who placed the last piece; the other partner sees the sequence once on their next visit.
 14. Finished mosaics appear in the gallery with picture, date, piece count, tally and an editable caption;
     "Puzzle it again" starts a fresh cut of the same picture.
 15. Removing a puzzle removes it from both phones and never deletes a photo that came from Memories.
@@ -946,8 +953,7 @@ pinch and drag gestures, `rng`, `createParticles`, tweens, `clamp`, `lerp`), `@/
 `@/core/registry`, and `@/kits/arcade-kit` (`ArcadeLobby`, `ArcadeShell`, `Hud`, `ComfortPicker`,
 `useComfort`, `usePartnerComfort`, `byComfort`, `rewardMoment`, `recordOutcome`, `submitCoopRecord`,
 `useCoopRecord`, `newSeed`). Nothing from `arcade-board-kit`: the 48 px lift is a local constant with the
-same value as that kit's `DRAG_LIFT_PX`. The kit signatures above are the overview's sketches; bind to the
-kit's final `index.ts`, and if `rewardMoment` accepts an idempotency key pass the puzzle id.
+same value as that kit's `DRAG_LIFT_PX`. All of these exist in the published kit.
 
 ### 11.2 Pure-logic units that need unit tests
 
@@ -1014,8 +1020,6 @@ homeCenter(i), joined(), groups() }` (client pixel coordinates), so the script c
   working around it.
 - **Clock skew offline.** Anchor and link times come from `now()`; a phone long offline may stamp slightly
   off. The `n`-first rule keeps this cosmetic.
-- **Kit not landed.** Build the logic and the board screen first (they need only core); wrap in
-  `ArcadeLobby` / `ArcadeShell` when `arcade-kit` exports them.
 
 ### 11.5 v1 versus later
 
@@ -1032,3 +1036,17 @@ pieces" sweep; a "show me one" hint at calm; adjustable crop before cutting; liv
 board; a home-screen widget with the current mosaic's progress; pruning board documents of finished puzzles;
 baking the placed group into one layer if profiling ever asks for it; scheduled delivery of a surprise for a
 chosen day.
+
+---
+
+## 12. Changes
+
+Corrections made after the kits landed; check these against code already written.
+
+1. **Who finishes (4.7).** The phone of `doneBy` settles first; the other waits 10 s. Before, the two phones raced, so the
+   feed could say the watcher finished it.
+2. **Solo-finish Shells (7)** go to the partner who made the joins, from their own phone at the finish sequence. Before,
+   the phone that won the race was paid. The key is unchanged.
+3. **Surprises (7)** pay both partners because each phone claims `gift.solved`; one call pays one phone only.
+4. **Keys** on every `rewardMoment` (except `run.first-of-day`), `recordOutcome` and `stats.record` call.
+5. **Late writes (4.13)** to a removed puzzle are ignored.

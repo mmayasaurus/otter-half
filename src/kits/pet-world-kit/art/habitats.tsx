@@ -13,8 +13,15 @@ export interface SceneProps {
   fine: boolean;
   /** prefix for ids inside this svg */
   uid: string;
+  /** after dark the sun is left out; DestinationArt hangs the moon in its place */
+  night?: boolean;
 }
 type Layer = (p: SceneProps) => ReactElement;
+
+/** Where the moon hangs at night: where the sun was, or near it. The cave and the bay have their own light. */
+export const MOON_AT: Partial<Record<Habitat, [x: number, y: number]>> = {
+  'home-shallows': [262, 66], 'kelp-forest': [180, 28], estuary: [104, 58], 'sand-flats': [288, 60], pier: [92, 56], reef: [262, 40],
+};
 
 /** Where the water starts at mid tide, moved by the tide. A cut-away of the kelp forest sits higher. */
 export const WATER_SHIFT: Partial<Record<Habitat, number>> = { 'kelp-forest': -62, 'sand-flats': -8, 'sea-cave': 22 };
@@ -113,12 +120,11 @@ const bird = (x: number, y: number, s: number): string => `M${x - 6 * s} ${y - 2
 
 // ---- home shallows ---------------------------------------------------------------------------------------------
 
-const homeFar: Layer = ({ dest, fine }) => {
+const homeFar: Layer = ({ dest, fine, night }) => {
   const { sky, water, accent } = dest.palette;
   return (
     <g>
-      <circle cx="262" cy="74" r="38" fill="#fff3d2" opacity=".45" />
-      <circle cx="262" cy="74" r="22" fill="#fff0c4" />
+      {!night && <><circle cx="262" cy="74" r="38" fill="#fff3d2" opacity=".45" /><circle cx="262" cy="74" r="22" fill="#fff0c4" /></>}
       {fine && <><Cloud x={92} y={48} s={0.95} fill="#fff8ea" /><Cloud x={318} y={38} s={0.6} fill="#fff8ea" /></>}
       <path d="M-10 172V104C22 92 50 98 78 110C108 100 134 116 160 126C186 132 206 142 226 156L240 172Z" fill={mix(water, sky, 0.55)} />
       <path d="M-10 172V122C16 114 44 118 66 130C92 126 116 138 138 150L156 172Z" fill={mix(water, accent, 0.24)} />
@@ -152,10 +158,9 @@ const homeFeature: Layer = ({ dest, top, fine }) => {
 
 // ---- kelp forest -------------------------------------------------------------------------------------------------
 
-const forestFar: Layer = ({ dest, fine }) => (
+const forestFar: Layer = ({ dest, fine, night }) => (
   <g>
-    <circle cx="180" cy="26" r="60" fill="#fff6cf" opacity=".55" />
-    <circle cx="180" cy="26" r="17" fill="#fffbe6" />
+    {!night && <><circle cx="180" cy="26" r="60" fill="#fff6cf" opacity=".55" /><circle cx="180" cy="26" r="17" fill="#fffbe6" /></>}
     {fine && <><Cloud x={70} y={34} s={0.8} fill="#ffffff" opacity={0.6} /><Cloud x={302} y={28} s={0.65} fill="#ffffff" opacity={0.6} /></>}
     <path d="M-10 90C40 62 74 74 110 82C160 66 220 72 262 80C300 66 340 70 370 78V120H-10Z" fill={mix(dest.palette.water, dest.palette.sky, 0.62)} />
   </g>
@@ -198,11 +203,11 @@ const forestFeature: Layer = ({ dest, top, fine, uid }) => {
 
 // ---- estuary -------------------------------------------------------------------------------------------------------
 
-const sloughFar: Layer = ({ dest, fine }) => {
+const sloughFar: Layer = ({ dest, fine, night }) => {
   const { sky, water, accent } = dest.palette;
   return (
     <g>
-      <circle cx="104" cy="66" r="19" fill="#fbf7e6" opacity=".9" />
+      {!night && <circle cx="104" cy="66" r="19" fill="#fbf7e6" opacity=".9" />}
       {fine && <><Cloud x={226} y={44} s={1.1} fill="#f7f8f2" /><Cloud x={42} y={34} s={0.6} fill="#f7f8f2" /></>}
       <path d="M-10 170V112C40 104 96 108 132 116C176 106 236 104 284 110C320 104 350 104 370 108V170Z" fill={mix(water, sky, 0.5)} />
       <path d="M-10 170V126C30 118 78 122 116 132L150 142L118 170ZM370 170V122C330 114 286 120 250 130L212 142L246 170Z" fill={mix(accent, '#8a8a5c', 0.42)} />
@@ -254,11 +259,11 @@ const sloughFeature: Layer = ({ dest, top, fine }) => {
 
 // ---- sand flats ----------------------------------------------------------------------------------------------------
 
-const flatsFar: Layer = ({ dest, fine }) => {
+const flatsFar: Layer = ({ dest, fine, night }) => {
   const { sky, water } = dest.palette;
   return (
     <g>
-      <circle cx="288" cy="62" r="32" fill="#fff6d8" opacity=".55" /><circle cx="288" cy="62" r="17" fill="#fffaf0" />
+      {!night && <><circle cx="288" cy="62" r="32" fill="#fff6d8" opacity=".55" /><circle cx="288" cy="62" r="17" fill="#fffaf0" /></>}
       {fine && <><Cloud x={74} y={52} s={1.15} fill="#fffaf0" /><Cloud x={186} y={36} s={0.7} fill="#fffaf0" /></>}
       <path d="M-10 160V118C34 110 70 114 120 116C178 108 226 114 268 118C306 112 340 112 370 114V160Z" fill={mix(water, sky, 0.45)} />
       <path d="M-10 160V124C54 118 108 122 164 124C220 118 300 120 370 122V160Z" fill="#d9c08c" opacity=".7" />
@@ -311,11 +316,11 @@ const flatsFeature: Layer = ({ dest, top, fine }) => {
 
 const WOOD = '#8a5a41';
 
-const pierFar: Layer = ({ dest, fine }) => {
+const pierFar: Layer = ({ dest, fine, night }) => {
   const { sky, water, accent } = dest.palette;
   return (
     <g>
-      <circle cx="84" cy="102" r="44" fill="#ffd9a8" opacity=".5" /><circle cx="84" cy="102" r="24" fill="#ffdca6" />
+      {!night && <><circle cx="84" cy="102" r="44" fill="#ffd9a8" opacity=".5" /><circle cx="84" cy="102" r="24" fill="#ffdca6" /></>}
       {fine && <><Cloud x={152} y={48} s={1.1} fill={mix(sky, accent, 0.18)} opacity={0.75} /><Cloud x={44} y={34} s={0.75} fill={mix(sky, accent, 0.24)} opacity={0.75} /></>}
       <path d="M-10 172V128C34 118 60 128 108 124C158 116 192 128 236 126C286 122 330 126 370 120V172Z" fill={mix(water, sky, 0.52)} />
       {fine && <path d={`${bird(204, 74, 1)}${bird(222, 84, 0.7)}${bird(188, 88, 0.6)}`} stroke={darken(sky, 0.5)} strokeWidth="1.6" fill="none" strokeLinecap="round" />}
@@ -411,7 +416,7 @@ const reefFeature: Layer = ({ dest, top, fine }) => {
       <g className="pwk-spray">
         {([['#cfe6ec', 3], ['#ffffff', 0]] as const).map(([fill, dy]) => (
           <g key={fill} fill={fill}>
-            {[[204, 2, 8], [194, 7, 9.5], [186, 17, 9], [174, 24, 8], [167, 35, 9], [160, 47, 9.5], [148, 55, 8], [136, 61, 8.5], [125, 71, 8], [119, 84, 7], [112, 97, 6]].map(([x, y, r]) => <circle key={x} cx={x} cy={top + y! + dy} r={r! - dy / 2} />)}
+            {[[205, 1, 6], [197, 4, 10], [184, 10, 7], [181, 20, 11], [168, 22, 6], [166, 34, 9], [156, 37, 6.5], [157, 49, 11], [143, 51, 7], [139, 62, 9], [127, 63, 5.5], [124, 75, 9.5], [114, 80, 5], [116, 92, 7.5], [107, 101, 6]].map(([x, y, r]) => <circle key={x} cx={x} cy={top + y! + dy} r={r! - dy / 2} />)}
           </g>
         ))}
         <g fill="#fff">

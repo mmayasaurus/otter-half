@@ -25,9 +25,9 @@ function lazyFor(feature: Feature, attempt: number): LazyExoticComponent<Compone
 }
 
 /** Shown while a feature's code is on its way. */
-export function FeatureLoading({ title }: { title?: string }) {
+export function FeatureLoading({ title, back: canLeave = true }: { title?: string; back?: boolean }) {
   return (
-    <Screen title={title ?? 'One moment'} back>
+    <Screen title={title ?? 'One moment'} back={canLeave}>
       <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading">
         <Skeleton className="h-28 w-full rounded-card" />
         <Skeleton className="h-16 w-full rounded-card" />
@@ -62,7 +62,7 @@ function CrashScreen({ feature, error, onRetry }: { feature: Feature; error: Err
   }, [chunk, offline]);
 
   let title = `${feature.title} tipped over`;
-  let body = 'Nothing is lost — what you saved is safe. Try again, or head back and come in again later.';
+  let body = 'What you saved is safe. Try again, or head back and come in again later.';
   if (chunk && offline) {
     title = `${feature.title} has not been opened on this phone yet`;
     body = 'It needs a connection the first time. Once you have opened it online, it works offline too.';
@@ -103,7 +103,7 @@ function NeedsPartner({ feature }: { feature: Feature }) {
           <span aria-hidden="true" className="mb-2 grid h-[5.2rem] w-[5.2rem] place-items-center rounded-full border-2 border-dashed border-line-strong text-3xl text-ink-3">+</span>
         </div>
         <h2 className="font-display text-2xl font-semibold text-ink">{feature.title} takes two</h2>
-        <p className="max-w-[19rem] text-ink-2">It opens as soon as your partner is aboard. Send them the invite — it takes about a minute on their side.</p>
+        <p className="max-w-[19rem] text-ink-2">It opens as soon as your partner is aboard. Send them the invite. It takes about a minute on their side.</p>
         <div className="mt-2 flex w-full max-w-[19rem] flex-col gap-2.5">
           <Button block onClick={() => go('/invite')}>Invite your partner</Button>
           <Button block variant="ghost" onClick={back}>Not now</Button>

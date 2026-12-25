@@ -669,6 +669,10 @@ Settings: `useMySetting` keys `arcade-clam-clatter.fireMode` (`'release'` | `'bu
 animate. Saving *before* the animation means closing the app cannot re-roll a launch. `activeMs` adds the time spent
 on each launch (aim plus flight), at most 60 s per launch, paused time excluded.
 
+**Cleaning up runs.** Set `submitted: true` in the same step as `submitRun`; a submitted run is never resumed. Delete
+the document when the results screen or `ShoreCard` is left or "Dip again" is tapped. On lobby mount, delete my own
+runs that are submitted, `daily-*` runs from a Raft day before yesterday, and `c-*` runs not written for 14 days.
+
 **Shared Wall launch.** During `windup`:
 
 ```ts
@@ -981,3 +985,12 @@ before animating, the replay, button mode, the vectors in 4.11.
 every 25 rows; live co-op with both otters aiming from opposite banks; the partner's aim line shown live over a
 channel; a once-per-wall sandbag that holds the bottom row for one launch; themed tides; a home-screen widget
 showing whose launch it is; replaying the best clatter from the wall list.
+
+---
+
+## Changes
+
+Review pass, for anyone who has already started from this file:
+
+- 5.2: added when a solo run document is deleted. Before this, daily and challenge runs piled up for ever.
+- Nothing else changed. All of 4.11 was run again with the platform `rng` and holds; `db.batch` accepts `opts.ifRev`.

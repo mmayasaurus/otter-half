@@ -150,7 +150,7 @@ export function JoinScreen({ params }: { params?: Record<string, string> }): Rea
               <span className="rounded-pill bg-surface p-2" style={{ boxShadow: `0 0 0 5px ${peek?.inviter.color ?? 'var(--oh-primary)'}` }}>
                 <Figure look={peek?.inviter.otter ?? PRESETS[1].look} pose="wave" mood="excited" size={138} />
               </span>
-              <p className="mt-5 font-display text-[1.6rem] leading-tight text-ink">
+              <p className="mt-5 text-balance font-display text-[1.6rem] leading-tight text-ink">
                 {peek ? t('join.found', { name: peek.inviter.name, raft: peek.raftName }) : t('join.found.plain')}
               </p>
               {!peek && <p className="mt-2 text-ink-2">{t('join.found.plain.body')}</p>}

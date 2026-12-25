@@ -5,7 +5,7 @@ import { useNav } from '@/core/nav';
 import { now } from '@/core/sdk';
 import { day, useMySetting } from '@/core/services';
 import { Avatar, Badge, Button, Card, cx, EmptyState, formatDay, ListRow, Screen, SegmentedControl, Sheet, Skeleton, Stack, toast } from '@/core/ui';
-import { keep, moment, US_MOMENTS, type ThanksView } from '@/kits/us-common-kit';
+import { keep, moment, type ThanksView } from '@/kits/us-common-kit';
 import { memberOf, useAfter, useJar, useOnLeave } from './context';
 import { COPY } from './content/copy';
 import { Glass } from './Glass';
@@ -14,6 +14,7 @@ import { orderOf, panesOf, viewBoxOf, type PaneTemplate, type PaneView } from '.
 import { Pane } from './Pane';
 import { background, FaceUp, pieceLabel, writtenOn } from './PieceCard';
 import { flat } from './pieces';
+import { paneRef } from './refs';
 import { MARKS } from './SettingsSheet';
 
 const PAGE = 30;
@@ -114,9 +115,8 @@ function useFinishedPanes(panes: PaneView[], calm: boolean, today: string): numb
     handled.current = full;
     for (let k = from; k < full; k++) {
       const { title } = panes[k].template;
-      const source = { module: 'us-jar', kind: 'pane', id: String(k), title, emoji: '🫙' };
-      background('keeping a finished pane', Promise.resolve(keep({ kind: 'milestone', day: today, title: `Finished a mosaic pane: ${title}`, by: 'both', source }, { auto: true })));
-      if (Object.hasOwn(US_MOMENTS, 'jar.pane')) moment('jar.pane', { key: String(k), text: title });
+      background('keeping a finished pane', Promise.resolve(keep({ kind: 'milestone', day: today, title: `Finished a mosaic pane: ${title}`, by: 'both', source: paneRef(k, title) }, { auto: true })));
+      moment('jar.pane', { key: String(k), text: title });
     }
     setSweep(full - 1);
     sfx.play('success');

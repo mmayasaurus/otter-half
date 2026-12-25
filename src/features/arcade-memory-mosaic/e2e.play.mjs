@@ -1,0 +1,244 @@
+// Two phones, one table: tap-to-move, a live hold with its soft lock, joins on both phones, hand-over and reload, the
+// finish and the gallery, a surprise with its note, and a photo cut into 24.
+import { deflateSync } from 'node:zlib';
+
+export const timeout = 420;
+
+const WAIT = 20_000;
+const HOOK = '__mosaic';
+
+/** A small colourful PNG made here, so no picture has to live in the repository. */
+function png(w, h) {
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    let crc = 0xffffffff;
+    for (const b of body) crc = table[(crc ^ b) & 255] ^ (crc >>> 8);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE((crc ^ 0xffffffff) >>> 0, body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const raw = Buffer.alloc(h * (w * 3 + 1));
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const at = y * (w * 3 + 1) + 1 + x * 3;
+      const ring = Math.sin(Math.hypot(x - w * 0.6, y - h * 0.4) / 26);
+      raw[at] = 120 + (x / w) * 110 + ring * 24;
+      raw[at + 1] = 90 + (y / h) * 100 + ring * 40;
+      raw[at + 2] = 190 - (x / w) * 100 - ring * 30;
+    }
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+const ready = (page) => page.waitForFunction((k) => window[k]?.ready === true, HOOK, { timeout: WAIT });
+const joined = (page, n) => page.waitForFunction(([k, want]) => window[k]?.joined() === want, [HOOK, n], { timeout: WAIT });
+const spot = (page, fn, p) => page.evaluate(([k, f, i]) => window[k][f](i), [HOOK, fn, p]);
+const settle = (page) => page.waitForTimeout(450);
+
+async function place(page, p) {
+  const from = await spot(page, 'pieceCenter', p);
+  await page.touchscreen.tap(from.x, from.y);
+  await page.getByText('Tap where it should go').waitFor({ timeout: 5000 });
+  const to = await spot(page, 'homeCenter', p);
+  await page.touchscreen.tap(to.x, to.y);
+  await page.getByText('Tap where it should go').waitFor({ state: 'detached', timeout: 5000 });
+  await settle(page);
+}
+
+async function start(page, scene, count) {
+  await page.getByTestId('ak-mode-new').tap();
+  await page.getByTestId(`scene-${scene}`).tap();
+  await page.getByRole('radio', { name: `${count} pieces`, exact: true }).tap();
+}
+
+const home = (page) => page.goto(new URL('/f/arcade-memory-mosaic', page.url()).href);
+
+export default async function ({ a, b, pair, shot, step, expect, reload }) {
+  if (!b) {
+    await step('alone: the lobby invites, and a mosaic can still be cut', async () => {
+      await expect(a.getByText('Nothing on the table yet')).toBeVisible();
+      await shot('unpaired-lobby');
+      await start(a, 'lantern-raft', 12);
+      await a.getByTestId('mosaic-cut').tap();
+      await ready(a);
+      await place(a, 0);
+      await joined(a, 1);
+      await shot('unpaired-board');
+    });
+    return;
+  }
+  const nameA = pair?.a?.name;
+
+  await step('the empty lobby', async () => {
+    await expect(a.getByText('Nothing on the table yet')).toBeVisible();
+    await shot('lobby-empty');
+  });
+
+  await step('A cuts a Cove scene into 12; B finds it in the lobby', async () => {
+    await start(a, 'lantern-raft', 12);
+    await a.waitForTimeout(600);
+    await shot('new-mosaic');
+    await a.getByTestId('mosaic-cut').tap();
+    await ready(a);
+    const row = b.getByTestId('mosaic-row');
+    await expect(row).toBeVisible();
+    await shot('row-arrives');
+    await row.getByRole('button').first().tap();
+    await ready(b);
+    await expect(a.getByTestId('partner-here')).toBeVisible();
+    await a.waitForTimeout(700);
+    await shot('table');
+  });
+
+  await step('A places a corner with two taps; both phones see it', async () => {
+    await place(a, 0);
+    await joined(a, 1);
+    await joined(b, 1);
+  });
+
+  await step('A holds a piece; B sees who has it and cannot take it', async () => {
+    const from = await spot(a, 'pieceCenter', 1);
+    const to = await spot(a, 'homeCenter', 1);
+    const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+    await a.mouse.move(from.x, from.y);
+    await a.mouse.down();
+    await a.mouse.move(mid.x, mid.y, { steps: 8 });
+    await expect(b.getByTestId('partner-hold')).toBeVisible();
+    await b.waitForTimeout(500);
+    const held = await spot(b, 'pieceCenter', 1);
+    await b.touchscreen.tap(held.x, held.y);
+    await b.waitForTimeout(300);
+    await expect(b.getByText('Tap where it should go')).toHaveCount(0);
+    await shot('partner-hold');
+    // The lift keeps the piece above the finger, so aim below the slot by as much.
+    const now = await spot(a, 'pieceCenter', 1);
+    await a.mouse.move(to.x + (mid.x - now.x), to.y + (mid.y - now.y), { steps: 8 });
+    await a.waitForTimeout(200);
+    await shot('about-to-snap');
+    await a.mouse.up();
+    await joined(a, 2);
+    await joined(b, 2);
+    await expect(b.getByTestId('partner-hold')).toBeHidden();
+    await shot('two-joined');
+  });
+
+  await step('A leaves; B carries on alone; A comes back to the news', async () => {
+    await a.getByTestId('ak-pause').tap();
+    await shot('pause');
+    await home(a);
+    await expect(a.getByTestId('mosaic-row')).toBeVisible();
+    for (const p of [2, 3, 5]) await place(b, p);
+    await joined(b, 5);
+    await expect(a.getByText('5 of 12')).toBeVisible();
+    await shot('lobby-progress');
+    await a.getByTestId('mosaic-row').getByRole('button').first().tap();
+    await ready(a);
+    await joined(a, 5);
+    await expect(a.getByText(/joined 3 pieces while you were away/)).toBeVisible();
+    await shot('while-you-were-away');
+  });
+
+  await step('a reload keeps the table exactly', async () => {
+    const before = await b.evaluate((k) => window[k].layout(), HOOK);
+    await reload(b);
+    await ready(b);
+    await joined(b, 5);
+    const after = await b.evaluate((k) => window[k].layout(), HOOK);
+    expect(after).toEqual(before);
+  });
+
+  await step('edges filter, guide and lid', async () => {
+    await b.getByRole('button', { name: /^Edges/ }).tap();
+    await expect(b.getByRole('button', { name: /hidden/ })).toBeVisible();
+    await b.getByRole('button', { name: 'Guide' }).tap();
+    await b.waitForTimeout(300);
+    await shot('edges-and-guide');
+    await b.getByRole('button', { name: /^Edges/ }).tap();
+    await b.getByTestId('mosaic-lid-button').tap();
+    await expect(b.getByTestId('mosaic-lid')).toBeVisible();
+    await b.waitForTimeout(300);
+    await shot('lid');
+    await b.getByTestId('mosaic-lid-button').tap();
+    await expect(b.getByTestId('mosaic-lid')).toHaveCount(0);
+  });
+
+  await step('B finishes; both phones celebrate', async () => {
+    for (const p of [6, 8, 9, 10, 11, 4]) await place(b, p);
+    await joined(b, 11);
+    await shot('one-to-go');
+    await place(b, 7);
+    await expect(a.getByTestId('mosaic-headline')).toBeVisible();
+    await expect(b.getByTestId('mosaic-headline')).toBeVisible();
+    await a.waitForTimeout(1200);
+    await shot('finish');
+    const words = await Promise.all([a, b].map((p) => p.getByTestId('mosaic-headline').innerText()));
+    expect(words[0]).toBe(words[1]);
+  });
+
+  await step('it hangs in the gallery with the tally', async () => {
+    await a.getByRole('button', { name: 'Hang it in the gallery' }).tap();
+    const tally = a.getByTestId('gallery-tally');
+    await expect(tally).toContainText('2');
+    await expect(tally).toContainText('10');
+    if (nameA) await expect(tally).toContainText(`${nameA} 2`);
+    await a.getByLabel('Caption').fill('The night we made lanterns.');
+    await a.waitForTimeout(1000);
+    await shot('gallery-detail');
+    await a.goto(new URL('/f/arcade-memory-mosaic/gallery', a.url()).href);
+    await expect(a.getByTestId('gallery-card')).toHaveCount(1);
+    await shot('gallery');
+  });
+
+  await step('A wraps a surprise; B unwraps it and reads the note at the end', async () => {
+    await home(a);
+    await a.getByTestId('ak-mode-gift').tap();
+    await a.getByTestId('scene-night-cove').tap();
+    await a.getByRole('radio', { name: '12 pieces', exact: true }).tap();
+    await a.getByLabel('Your note').fill('For the night we could not sleep. Same time tomorrow?');
+    await a.waitForTimeout(1000);
+    await shot('wrap');
+    await a.getByTestId('mosaic-cut').tap();
+    await home(b);
+    await expect(b.getByText('For you', { exact: true })).toBeVisible();
+    await shot('surprise-row');
+    await b.getByTestId('mosaic-row').getByRole('button').first().tap();
+    await ready(b);
+    await expect(b.getByTestId('mosaic-lid-button')).toHaveCount(0);
+    await b.waitForTimeout(1000);
+    await a.getByTestId('mosaic-row').getByRole('button').first().tap();
+    await ready(a);
+    await expect(a.getByText(/You can watch/)).toBeVisible();
+    await shot('surprise-board');
+    for (let p = 0; p < 12; p++) await place(b, p);
+    await expect(b.getByTestId('mosaic-note')).toContainText('Same time tomorrow?');
+    await b.waitForTimeout(1500);
+    await shot('surprise-finish');
+  });
+
+  await step('A cuts a photo into 24, with the stopwatch on', async () => {
+    await home(a);
+    await a.getByTestId('ak-mode-new').tap();
+    await a.getByTestId('mosaic-file').setInputFiles({ name: 'beach.png', mimeType: 'image/png', buffer: png(900, 700) });
+    await expect(a.getByTestId('mosaic-preview')).toBeVisible();
+    await a.getByRole('radio', { name: '24 pieces', exact: true }).tap();
+    await a.getByRole('switch', { name: /Stopwatch/ }).tap();
+    await a.waitForTimeout(400);
+    await shot('photo-preview');
+    await a.getByTestId('mosaic-cut').tap();
+    await ready(a);
+    expect(await a.evaluate((k) => window[k].groups(), HOOK)).toBe(24);
+    await a.waitForTimeout(1200);
+    await shot('photo-board');
+  });
+}

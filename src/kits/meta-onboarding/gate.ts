@@ -42,8 +42,9 @@ export function resolveGate(ctx: GateCtx): GateDecision {
   // 2. The install coach is for browser tabs only.
   if (underInstall) return ctx.standalone ? redirect('/') : ALLOW;
 
-  // 3. No session.
+  // 3. No session. Coming back aboard is another kit's screen and needs no welcome first.
   if (!ctx.hasSession) {
+    if (path === '/aboard') return ALLOW;
     if (!ctx.standalone && !ctx.installSkipped) return redirect(code ? `/install?c=${code}` : '/install');
     if (path === '/join' || path.startsWith('/join/')) return ALLOW;
     if (underWelcome) {

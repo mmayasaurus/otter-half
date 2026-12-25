@@ -8,7 +8,7 @@ import { bySlot, MODULE } from '../data';
 import { deepDeck } from '../deck';
 import type { Dive } from '../hooks';
 import { useCardTexts } from '../hooks';
-import { isDrifted, needsKeep } from '../logic/plan';
+import { isDrifted, isQuiet, needsKeep } from '../logic/plan';
 import type { Plan, Sum } from '../logic/plan';
 import { KeepToggle } from './KeepToggle';
 import { storyTextOf } from './RevealView';
@@ -23,15 +23,13 @@ export function answeredSlots(dive: Pick<Dive, 'mine' | 'theirs'>, plan: Plan): 
 export async function finishDive(dive: Dive, plan: Plan, extra: { hearts: number; stories: number }): Promise<FinishResult> {
   const cards = answeredSlots(dive, plan).length;
   return finishPlay<Sum>({
-    // Quiet in the kit's sense: a conversation never reaches the feed, not even as a first try.
-    id: dive.sid, moduleId: MODULE, quiet: true, ...(dive.session?.launch ? { launch: dive.session.launch } : {}),
+    id: dive.sid, moduleId: MODULE, quiet: isQuiet(plan), ...(dive.session?.launch ? { launch: dive.session.launch } : {}),
   }, {
     tier: cards === 0 ? 'none' : plan.arc === 'connect' ? 'quick' : 'standard',
     outcome: { kind: 'shared' },
     participants: dive.partner ? [dive.me.id, dive.partner.id] : [dive.me.id],
     mode: dive.session?.mode,
     stats: { sessions: 1, cards },
-    feed: null,
     summary: { cards, ...extra },
     summaryLine: cards === 0 ? 'Back at the surface.' : cards === 1 ? 'One card, talked through.' : `${cards} cards, talked through.`,
   });

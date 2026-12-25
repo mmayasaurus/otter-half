@@ -1,13 +1,12 @@
-// Postcards: the 8 places of spec 6.3 plus Cove's Edge, 3 views each. The place's scene is data; art/special.tsx draws it.
+// Postcards: 8 places, 3 views each (spec 6.3). The place's scene is data; art/special.tsx draws it.
 import type { ItemDef } from '../types';
 
-export type PostcardMotif = 'fronds' | 'urchins' | 'eelgrass' | 'clams' | 'cairn' | 'pilings' | 'arch' | 'sparkles' | 'shore';
+export type PostcardMotif = 'fronds' | 'urchins' | 'eelgrass' | 'clams' | 'cairn' | 'pilings' | 'arch' | 'sparkles' | 'edge';
 export interface PostcardScene { place: string; sky: string; water: string; accent: string; motif: PostcardMotif }
 
 export const POSTCARD_SCENES: Readonly<Record<string, PostcardScene>> = {
-  'postcard-cove-edge': { place: "Cove's Edge", sky: '#F8E3C4', water: '#5FA8A6', accent: '#E9896F', motif: 'shore' },
+  'postcard-cove-edge': { place: "Cove's Edge", sky: '#F6DDB8', water: '#5FA7A3', accent: '#E8825A', motif: 'edge' },
   'postcard-tall-green': { place: 'The Tall Green', sky: '#BFE3C0', water: '#2F6F5E', accent: '#F2D06B', motif: 'fronds' },
-  'postcard-bristle-flats': { place: 'Bristle Flats', sky: '#D9D3E8', water: '#5C6E91', accent: '#B56BA8', motif: 'urchins' },
   'postcard-slowwater-slough': { place: 'Slowwater Slough', sky: '#E6E0CF', water: '#7FA39A', accent: '#F0B78A', motif: 'eelgrass' },
   'postcard-clam-shallows': { place: 'Clam Shallows', sky: '#FBE3B5', water: '#6DB7C4', accent: '#E98F6F', motif: 'clams' },
   'postcard-mussel-steps': { place: 'Mussel Steps', sky: '#CFE4F2', water: '#3E6C8F', accent: '#F4F1E6', motif: 'cairn' },
@@ -17,9 +16,8 @@ export const POSTCARD_SCENES: Readonly<Record<string, PostcardScene>> = {
 };
 
 const BLURBS: Record<string, string> = {
-  'postcard-cove-edge': 'Home is that bump behind us. Wave.',
+  'postcard-cove-edge': 'Not far. Far enough to wave at home.',
   'postcard-tall-green': 'The light comes down in ribbons here.',
-  'postcard-bristle-flats': 'Bare for now. We left it a bit greener.',
   'postcard-slowwater-slough': 'Everything here takes its time. So did we.',
   'postcard-clam-shallows': 'Dug by feel. Found by luck.',
   'postcard-mussel-steps': 'Loud water. Brave little dives.',

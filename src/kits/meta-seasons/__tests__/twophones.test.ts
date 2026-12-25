@@ -49,7 +49,7 @@ function phone(id: string): Phone {
     },
     preview: () => ({ shells: 0, pearls: 0, bondXp: 0 }),
     notify: async (n) => void w.notices.push(n), post: async (f) => void w.feed.push(f),
-    resolve: async (tag) => void w.resolved.push(tag), bump: (s, by = 1) => void (w.stats[s] = (w.stats[s] ?? 0) + by),
+    resolve: async (tag, whose = 'me') => void w.resolved.push(`${tag} ${whose}`), bump: (s, by = 1) => void (w.stats[s] = (w.stats[s] ?? 0) + by),
     saveCard: async (c) => void w.cards.push(c.id),
   };
   const core = createCore(data, () => p);
@@ -105,7 +105,7 @@ describe('two phones walk a path', () => {
     expect(w.purse.shells).toBe(100);
     expect(b.core.snap().earned.map((e) => e.itemRef)).toEqual(['season.frostglass.frost-fern-pane']);
     expect(a.core.snap().earned).toEqual(b.core.snap().earned);
-    expect(w.resolved).toContain('path.frostglass');
+    expect(w.resolved).toContain('path.frostglass both');
 
     await switchPath(b.core, 'greenwater');
     goTo('2027-01-06');

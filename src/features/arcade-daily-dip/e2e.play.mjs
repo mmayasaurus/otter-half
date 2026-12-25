@@ -1,0 +1,234 @@
+// Two phones, two Raft days: a solo dip and a late pair across a midnight, then a whole day done together.
+// Dips are made on this module's own /dev bench, so no game has to be played.
+export const timeout = 900;
+
+/** Two time zones that are one calendar day apart right now, so a phone can cross midnight without waiting for it. */
+function zones() {
+  return new Date().getUTCHours() < 12 ? { early: 'Etc/GMT+12', late: 'UTC' } : { early: 'UTC', late: 'Etc/GMT-14' };
+}
+const dayIn = (timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+export default async function ({ a, b, pair, shot, step, expect, goto, reload, allowErrors }) {
+  allowErrors(/Failed to load resource/);
+  const today = (page) => page.getByTestId('dip-today');
+  const state = (page, value) => expect(today(page)).toHaveAttribute('data-state', value, { timeout: 25_000 });
+  const count = (page, text) => expect(page.getByTestId('shore-count')).toHaveText(text, { timeout: 25_000 });
+  const devices = new Map();
+  const travel = async (page, timezoneId) => {
+    if (!devices.has(page)) devices.set(page, await page.context().newCDPSession(page));
+    await devices.get(page).send('Emulation.setTimezoneOverride', { timezoneId });
+  };
+  /** Any game may be the day's pick, so scores are a share of the variant's middling run. */
+  const dip = async (page, which, share) => {
+    await goto(page, '/dev');
+    const field = page.getByLabel(`Score for ${which}`);
+    await field.fill(String(Math.round(Number(await field.getAttribute('placeholder')) * share)));
+    await page.getByTestId(`dev-${which}`).tap();
+    await expect(page.getByTestId(`dev-${which}-note`)).toHaveText('counted as daily', { timeout: 20_000 });
+  };
+
+  if (await a.getByTestId('dip-today-empty').or(today(a)).first().waitFor({ timeout: 60_000 }).then(() => a.getByTestId('dip-today-empty').isVisible())) {
+    await step('no dip-ready game installed: the rest of the hub still renders', async () => {
+      for (const id of ['dip-challenges', 'tug-card', 'records-wall', 'games-dir']) await expect(a.getByTestId(id)).toBeAttached();
+    });
+    await shot('hub-empty');
+    return;
+  }
+
+  const { early, late } = zones();
+  const [firstDay, secondDay] = [dayIn(early), dayIn(late)];
+
+  await step('both phones show the same pool', async () => {
+    await travel(a, early);
+    await travel(b, early);
+    await reload(a);
+    await reload(b);
+    await state(a, 'open');
+    await state(b, 'open');
+    for (const id of ['dip-game', 'dip-variant']) {
+      await expect(b.getByTestId(id)).toHaveText(await a.getByTestId(id).innerText(), { timeout: 15_000 });
+    }
+  });
+  await shot('hub-open');
+
+  await step('the buttons lead into the game: the dip with its day, the warm-up without', async () => {
+    await a.getByRole('button', { name: 'Dip in' }).tap();
+    await a.waitForURL((url) => url.searchParams.get('daily') === firstDay && !url.pathname.includes('daily-dip'));
+    await goto(a, '/');
+    await a.getByRole('button', { name: 'Warm up first' }).tap();
+    await a.waitForURL((url) => !url.search && !url.pathname.includes('daily-dip'));
+    await goto(a, '/');
+  });
+
+  await step('midnight passes for B, who dipped alone: a solo reveal, once', async () => {
+    await travel(b, late);
+    await reload(b);
+    await dip(b, 'yesterday', 1);
+    await goto(b, '/');
+    await b.getByTestId('dip-yesterday').getByRole('button').tap();
+    await expect(b.getByTestId('dip-ceremony')).toHaveAttribute('data-kind', 'solo');
+    await b.getByTestId('reveal-open').tap();
+    await expect(b.getByTestId('reveal-mark')).toBeVisible({ timeout: 15_000 });
+    await expect(b.getByRole('button', { name: 'Back to the Dip' })).toBeVisible({ timeout: 15_000 });
+    await expect(b.getByTestId('reveal-pair')).toHaveCount(0);
+    await expect(b.getByTestId('reveal-caption')).toHaveCount(0);
+    await shot('solo-reveal', { only: 'b' });
+    await b.getByRole('button', { name: 'Back to the Dip' }).tap();
+    await state(b, 'open');
+    await expect(b.getByTestId('dip-yesterday')).toHaveCount(0);
+  });
+
+  await step('A, still on the day before, dips too: a late pair for both, with no Pearl', async () => {
+    await state(a, 'open-partner-in');
+    await dip(a, 'today', 0.9);
+    await goto(a, '/');
+    await state(a, 'pair-ready');
+    const chip = b.getByTestId('dip-unopened').getByRole('button');
+    await expect(chip).toContainText(`${pair.a.name} caught up on`, { timeout: 25_000 });
+    await shot('late-pair-waits');
+    await chip.tap();
+    await b.getByTestId('reveal-open').tap();
+    await expect(b.getByRole('button', { name: 'Skip' })).toBeFocused();
+    await b.getByRole('button', { name: 'Skip' }).tap();
+    await expect(b.getByTestId('reveal-caption')).toContainText('Late dips earn Shells');
+    await expect(b.getByTestId('reveal-spoken')).toContainText('Pair score');
+    await shot('late-reveal', { only: 'b' });
+  });
+
+  await step('A opens that one alone, and both read the same number', async () => {
+    await a.getByRole('button', { name: 'Open the shells' }).tap();
+    await a.getByTestId('reveal-open').tap();
+    await expect(a.getByRole('button', { name: 'Back to the Dip' })).toBeVisible({ timeout: 20_000 });
+    await expect(a.getByTestId('reveal-pair')).toHaveText(await b.getByTestId('reveal-pair').innerText());
+  });
+
+  await step('midnight for A as well: a new pool, and yesterday is settled', async () => {
+    await travel(a, late);
+    await goto(a, '/');
+    await reload(a);
+    await goto(b, '/');
+    await state(a, 'open');
+    await state(b, 'open');
+    await expect(a.getByTestId('dip-unopened')).toHaveCount(0);
+    await count(a, '1 day you both dipped');
+  });
+
+  let mine = '';
+  await step('A dips: sealed for A, a closed shell with no score for B', async () => {
+    await dip(a, 'today', 1.17);
+    await goto(a, '/');
+    await state(a, 'sealed');
+    mine = await a.getByTestId('dip-mine').innerText();
+    expect(mine).toMatch(/\d/);
+    await state(b, 'open-partner-in');
+    expect(await b.locator('body').innerText()).not.toContain(mine);
+  });
+
+  await step('A waves once', async () => {
+    await a.getByRole('button', { name: 'Send a wave' }).tap();
+    await expect(a.getByText('Wave sent')).toBeVisible();
+    await expect(a.getByRole('button', { name: 'Send a wave' })).toHaveCount(0);
+    await reload(a);
+    await expect(a.getByText('Wave sent')).toBeVisible();
+    await expect(a.getByRole('button', { name: 'Send a wave' })).toHaveCount(0);
+  });
+  await shot('hub-sealed');
+
+  await step('B dips: both shells are ready and neither phone shows a score', async () => {
+    await dip(b, 'today', 1.02);
+    await goto(b, '/');
+    await state(a, 'pair-ready');
+    await state(b, 'pair-ready');
+    for (const page of [a, b]) {
+      expect(await today(page).innerText()).not.toMatch(/Pair score/);
+      for (const id of ['dip-mine', 'dip-theirs']) await expect(page.getByTestId(id)).toHaveText('Ready to open');
+    }
+  });
+  await shot('hub-pair-ready');
+
+  await step('one tap opens both phones', async () => {
+    await a.getByRole('button', { name: 'Open the shells' }).tap();
+    await b.getByRole('button', { name: 'Open the shells' }).tap();
+    await expect(a.getByText(`${pair.b.name} is here too.`)).toBeVisible({ timeout: 15_000 });
+    await shot('reveal-ready');
+    await a.getByTestId('reveal-open').tap();
+    await expect(b.getByTestId('dip-ceremony')).not.toHaveAttribute('data-phase', 'ready', { timeout: 4_000 });
+    await shot('reveal-counting');
+    await expect(b.getByTestId('reveal-pair')).toBeVisible({ timeout: 15_000 });
+    for (const page of [a, b]) await expect(page.getByRole('button', { name: 'Back to the Dip' })).toBeVisible({ timeout: 20_000 });
+    for (const id of ['reveal-pair', 'reveal-line', 'reveal-band']) {
+      expect(await b.getByTestId(id).innerText()).toBe(await a.getByTestId(id).innerText());
+    }
+    await expect(a.getByTestId('reveal-mine')).toHaveText(mine);
+    await expect(b.getByTestId('reveal-theirs')).toHaveText(mine);
+    await expect(a.getByTestId('reveal-caption')).toContainText('Pearl day');
+    await expect(b.getByTestId('reveal-spoken')).toContainText('Pair score');
+  });
+  await shot('reveal-done');
+
+  await step('back on the hub everything is open, and survives a reload', async () => {
+    for (const page of [a, b]) {
+      await page.getByRole('button', { name: 'Back to the Dip' }).tap();
+      await state(page, 'pair-seen');
+      await count(page, '2 days you both dipped');
+    }
+    await reload(b);
+    await state(b, 'pair-seen');
+    await expect(b.getByRole('button', { name: 'Replay the reveal' })).toBeVisible();
+  });
+  await shot('hub-pair-seen');
+
+  await step('with "Open together" off, B is left alone', async () => {
+    await b.getByRole('button', { name: 'Dip settings' }).tap();
+    await b.getByRole('switch', { name: 'Open together' }).tap();
+    await expect(b.getByRole('switch', { name: 'Open together' })).toHaveAttribute('aria-checked', 'false');
+    await shot('settings', { only: 'b' });
+    await b.keyboard.press('Escape');
+    for (const page of [a, b]) {
+      await goto(page, `/reveal/${secondDay}`);
+      await page.getByRole('button', { name: 'Replay', exact: true }).tap();
+    }
+    await expect(a.getByText(`${pair.b.name} is here too.`)).toBeVisible({ timeout: 15_000 });
+    await a.getByTestId('reveal-open').tap();
+    await expect(a.getByTestId('dip-ceremony')).not.toHaveAttribute('data-phase', 'ready');
+    await b.waitForTimeout(2_000);
+    await expect(b.getByTestId('dip-ceremony')).toHaveAttribute('data-phase', 'ready');
+  });
+
+  await step('two shells on the beach, and the rope is where the link says', async () => {
+    await goto(a, '/shoreline');
+    const shells = a.getByRole('button', { name: /you both dipped/ });
+    await expect(shells).toHaveCount(2);
+    await goto(b, '/tug');
+    await expect(b.getByTestId('tug-card')).toBeInViewport({ ratio: 0.6 });
+    await shot('shoreline-and-tug');
+    await shells.last().tap();
+    await a.getByRole('button', { name: 'Replay the reveal' }).tap();
+    await expect(a.getByRole('button', { name: 'Replay', exact: true })).toBeVisible();
+  });
+
+  await step('records and the games list', async () => {
+    await goto(a, '/records');
+    await expect(a.getByTestId('records-wall')).toBeInViewport();
+    await a.getByTestId('records-wall').getByRole('button', { expanded: false }).first().tap();
+    await shot('records', { only: 'a' });
+    await goto(a, '/games');
+    await a.getByTestId('games-dir').getByRole('button', { name: 'Together', exact: true }).tap();
+    await shot('games', { only: 'a' });
+  });
+
+  await step('offline: the hub still renders and says so', async () => {
+    await goto(b, '/');
+    await b.context().setOffline(true);
+    await expect(b.getByText('Offline. You can still dip')).toBeVisible({ timeout: 30_000 });
+    await state(b, 'pair-seen');
+    await b.context().setOffline(false);
+    await expect(b.getByText('Offline. You can still dip')).toHaveCount(0, { timeout: 40_000 });
+  });
+
+  await step('a link to a day that is not open says so kindly', async () => {
+    await goto(b, '/reveal/not-a-day');
+    await expect(b.getByText('This pool isn’t open for you right now.')).toBeVisible();
+    await expect(b.getByRole('button', { name: 'Back to the Dip' })).toBeVisible();
+  });
+}

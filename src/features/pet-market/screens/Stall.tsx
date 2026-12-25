@@ -176,7 +176,7 @@ export function Stall({ m, welcomed }: { m: Market; welcomed: boolean }): ReactN
 }
 
 function PeekingOtter({ id }: { id: string }): ReactNode {
-  return <span className="pointer-events-none absolute -bottom-3 -left-1" aria-hidden="true"><Otter memberId={id} pose="peek" face="curious" size={64} /></span>;
+  return <span className="pointer-events-none -mb-4 -ml-1 flex h-12 items-start overflow-hidden" aria-hidden="true"><Otter memberId={id} pose="peek" face="curious" size={76} /></span>;
 }
 
 function Waiting(): ReactNode {

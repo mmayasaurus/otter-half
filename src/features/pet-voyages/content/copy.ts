@@ -58,6 +58,8 @@ export const COPY = {
   seasonBadge: '{season} only',
   noPlaces: "The tide's between places. Give it a moment.",
 
+  fluffOnly: "{name} starts closer to home. This one keeps.",
+
   length: 'How far?',
   meet: 'You might meet',
   lockDrift: 'Drift opens when {name} is a Paddler.',

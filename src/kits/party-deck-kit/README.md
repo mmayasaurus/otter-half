@@ -111,6 +111,9 @@ expect(errors).toEqual([]);
 - Treat `resting` as a skip for both. Never say why: it can be a fence, a switch, a retired card or an old app version.
 - Never render `remaining()` or `available()`, and never write a sentence that hints at a partner's private choice.
 - Show a bottle's author only after the round's reveal.
+- A dealt bottle keeps only the payload of `fromCustom`: its depth, setting and topics come from the author's tags, and its category
+  is always `'bottle'`. A game that groups cards its own way returns that under a payload name of its own.
+- Do not pay or post a finished deck: the kit does both, once. A game only shows `DeckCompleteCeremony`.
 - Never reuse a card id for a different card. Set `retired: true` to take one out of circulation. `wild-` and `btl_` are reserved.
 - Put heat 2 cards in a `warm` pack of their own file: it is only fetched once both have chosen Warm.
 
@@ -148,6 +151,9 @@ the union are ordinary shared documents, so someone who inspects the database ca
 - **Undo** of "Not for us" exists only in `CardMenu`; `DeckHandle.retire` is one-way, as specified.
 - **`PackShelf`** lays its rows out itself instead of using `ListRow`, so that a switch keeps its whole row as the target and the
   other states can wrap under the title.
+- **The bottle slot of Know Your Otter** keeps the id `party-know-you.questions` with four 40-character options. The kit's spec
+  renamed it to `.me` with other fields, while the game and its newer spec use the first form. A bottle under an id that no
+  deck has would never be dealt. The two specs need to agree: `docs/requests/party-deck-kit--know-you-bottle-id.md`.
 - **`BottleEditor`** also refuses a 301st bottle in one deck, with its own message.
 
 ## Tests

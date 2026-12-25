@@ -3,10 +3,12 @@
 import type { ReactElement } from 'react';
 import { motion } from 'motion/react';
 import { useReducedMotion } from '@/core/fx';
-import { OtterAvatar, type OtterMood } from '@/core/ui';
+import { OtterAvatar } from '@/core/ui';
 import { asLook } from '../content/otters';
 import { useSlots } from '../slots';
 import type { MemberId, OtterPose } from '../types';
+
+export type OtterMood = 'happy' | 'calm' | 'excited' | 'love';
 
 const WOOD = { light: '#d7a56d', mid: '#bd8750', dark: '#8f5f35', line: '#6d4627' };
 const ROPE = '#ecd9ae';
@@ -16,7 +18,8 @@ export interface FigureProps { look: unknown; memberId?: MemberId; pose?: OtterP
 /** One otter, drawn by whoever does it best. */
 export function Figure({ look, memberId, pose = 'float', size = 120, mood = 'happy' }: FigureProps): ReactElement {
   const { OtterFigure } = useSlots();
-  if (OtterFigure) return <OtterFigure look={look} memberId={memberId} pose={pose} size={size} />;
+  // Below this a whole body is a smudge; a face still reads.
+  if (OtterFigure && size >= 60) return <OtterFigure look={look} memberId={memberId} pose={pose} size={size} mood={mood} />;
   return <OtterAvatar look={asLook(look)} size={size} mood={mood} />;
 }
 
@@ -77,7 +80,8 @@ export interface RaftSceneProps {
 /** 360 units wide, anchored to the water line. `null` in `otters` leaves a dotted seat. */
 export function RaftScene({ otters, lit = true, lightUp, flag, flagColor = '#c6553b', together, height = 230, className = '' }: RaftSceneProps): ReactElement {
   const reduced = useReducedMotion();
-  const size = 112;
+  const { OtterFigure } = useSlots();
+  const size = OtterFigure ? 130 : 112;
   const seat = (i: number): number => (otters.length === 1 ? 0 : (i === 0 ? -1 : 1) * (together ? 46 : 66));
   return (
     <div className={`relative w-full overflow-hidden ${className}`} style={{ height }} aria-hidden="true">
@@ -99,12 +103,12 @@ export function RaftScene({ otters, lit = true, lightUp, flag, flagColor = '#c65
           <motion.div
             key={o?.memberId ?? i}
             className="absolute"
-            style={{ left: 180 - size / 2, bottom: 40 }}
+            style={{ left: 180 - size / 2, bottom: OtterFigure ? 46 : 40 }}
             initial={false}
             animate={{ x: seat(i), rotate: together ? (i === 0 ? 5 : -5) : 0 }}
             transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 70, damping: 11 }}
           >
-            {o ? <Figure look={o.look} memberId={o.memberId} pose={o.pose ?? (together ? (i === 0 ? 'hold-right' : 'hold-left') : 'float')} mood={o.mood} size={size} /> : (
+            {o ? <Figure look={o.look} memberId={o.memberId} pose={o.pose ?? 'sit'} mood={o.mood} size={size} /> : (
               <svg viewBox="0 0 112 112" width={size} height={size}>
                 <circle cx="56" cy="64" r="38" fill="none" stroke="var(--oh-line-strong)" strokeWidth="3" strokeDasharray="7 8" strokeLinecap="round" />
               </svg>
@@ -133,10 +137,10 @@ export function RaftScene({ otters, lit = true, lightUp, flag, flagColor = '#c65
 /** Both otters camping on the beach next to a dark raft: what a browser tab shows before the move. */
 export function BeachScene({ looks, waving }: { looks: [unknown, unknown]; waving?: boolean }): ReactElement {
   return (
-    <div className="relative h-[190px] w-full overflow-hidden rounded-card bg-shell-soft" aria-hidden="true">
+    <div className="relative h-[190px] w-full overflow-hidden rounded-card" style={{ background: 'linear-gradient(#f3c58f, #fbe3b0 60%)' }} aria-hidden="true">
       <svg viewBox="0 0 360 190" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full">
         <circle cx="300" cy="44" r="20" fill={GLOW} opacity=".9" />
-        <path d="M0 108h360v44H0z" fill="var(--oh-primary)" opacity=".85" />
+        <path d="M0 108h360v44H0z" fill="#33817c" />
         <path d="M0 110q22-9 45 0t45 0 45 0 45 0 45 0 45 0 45 0 45 0" fill="none" stroke="#fffdf6" strokeOpacity=".5" strokeWidth="2.5" />
         <g opacity=".92">
           <path d="M232 112h104a8 8 0 0 1 0 15H232a8 8 0 0 1 0-15z" fill="#7b5a3d" />
@@ -154,8 +158,8 @@ export function BeachScene({ looks, waving }: { looks: [unknown, unknown]; wavin
           <path d="M0-14c5 6 6 10 0 14-6-4-5-8 0-14z" fill={GLOW} />
         </g>
       </svg>
-      <div className="absolute bottom-3 left-[37%]"><Figure look={looks[0]} size={78} pose={waving ? 'wave' : 'float'} mood={waving ? 'excited' : 'happy'} /></div>
-      {!waving && <div className="absolute bottom-3 left-[72%]"><Figure look={looks[1]} size={78} mood="calm" /></div>}
+      <div className="absolute bottom-3 left-[37%]"><Figure look={looks[0]} size={78} pose="sit" mood={waving ? 'excited' : 'happy'} /></div>
+      {!waving && <div className="absolute bottom-3 left-[72%]"><Figure look={looks[1]} size={78} pose="sit" mood="calm" /></div>}
     </div>
   );
 }

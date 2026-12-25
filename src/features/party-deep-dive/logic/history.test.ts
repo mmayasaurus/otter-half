@@ -53,10 +53,15 @@ describe('purgeTargets', () => {
     expect(run({ answers, plans: new Map([['s', plan('s', { closed: { a: true } })]]) }).answers).toEqual([]);
     expect(run({ answers, plans: new Map([['s', plan('s', { closed: { a: true, b: true } })]]) }).answers).toEqual(['s.0.a', 's.0.b']);
   });
-  it('or after a day, whatever happened to the session', () => {
-    const answers = pair('s', 0, warm);
-    expect(run({ answers, now: T0 + 5 + KEEP_WINDOW_MS - 1 }).answers).toEqual([]);
-    expect(run({ answers, now: T0 + 5 + KEEP_WINDOW_MS }).answers).toHaveLength(2);
+  it('counts the day only once both have seen the reveal', () => {
+    const answers = pair('s', 0, deep);
+    const late = T0 + 5 + KEEP_WINDOW_MS;
+    const seen = (...who: string[]) => new Map([['s', plan('s', { seen: Object.fromEntries(who.map((m) => [m, { 0: true as const }])) })]]);
+    expect(run({ answers, plans: seen('a', 'b'), now: late - 1 }).answers).toEqual([]);
+    expect(run({ answers, plans: seen('a', 'b'), now: late }).answers).toHaveLength(2);
+    expect(run({ answers, plans: seen('a'), now: T0 + 3 * KEEP_WINDOW_MS }).answers).toEqual([]);
+    expect(run({ answers, plans: seen('a'), now: T0 + 5 + ORPHAN_TTL_MS }).answers).toHaveLength(2);
+    expect(run({ answers, plans: new Map(), now: late }).answers).toHaveLength(2);
   });
   it('never touches a kept or an ordinary exchange', () => {
     const answers = [...pair('s', 0, { ...deep, keep: true }), ...pair('s', 1)];

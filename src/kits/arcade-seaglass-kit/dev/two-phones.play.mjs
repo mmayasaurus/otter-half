@@ -66,7 +66,8 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
       expect(await sg(to, 'score')).toBe(await sg(from, 'score'));
     }
     expect(shifts).toBe(2);
-    await expect(a.getByTestId('sg-status')).toHaveText(await b.getByTestId('sg-status').innerText().then((t) => t.split(' · last beat')[0]), { exact: false });
+const shown = async (page) => (await page.getByTestId('sg-status').innerText()).split(' · ').slice(0, 3);
+    expect((await shown(a)).join(' · ')).toBe((await shown(b)).join(' · '));
   });
   await shot('after-ten');
 

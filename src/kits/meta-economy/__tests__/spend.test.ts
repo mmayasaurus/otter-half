@@ -5,6 +5,9 @@ import { boot, type App } from '../testing/phone';
 import type { LedgerEntry } from '../types';
 import type { PurseLine } from '../workers';
 
+// Each test boots fresh phones, modules and all; on a busy machine that alone can take longer than the defaults allow.
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
+
 const M = 'pet-shop';
 const LEDGER = 'meta-economy.ledger';
 const item = { currency: 'shells', amount: 60, itemRef: 'pet-shop:hammock', moduleId: M, label: 'kelp hammock' } as const;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RING_SCORE } from '@/kits/word-kit';
-import { FLAG, acceptsClaims, catchUp, daysToClose, daysToSweep, findsOf, isClosed, summarise, unfound } from './day';
+import { FLAG, acceptsClaims, catchUp, daysToClose, firstDay, daysToSweep, findsOf, isClosed, summarise, unfound } from './day';
 import { closingLine } from './lines';
 import { RING, ROBIN, SAM, find } from './fixtures';
 
@@ -67,4 +67,9 @@ it('closing lines never leave a gap', () => {
       }
     }
   }
+});
+
+it('the archive begins at the first ring, even when the founding day moved past it', () => {
+  expect(firstDay('2026-03-10', [])).toBe('2026-03-10');
+  expect(firstDay('2026-03-10', ['2026-03-12', '2026-03-09'])).toBe('2026-03-09');
 });

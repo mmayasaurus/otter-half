@@ -1,4 +1,4 @@
-// Numbers and switches of Rather Otter (spec section 4). The only place they live.
+// Numbers and switches of Rather Otter (spec section 4): the only place they live.
 import { FLAGS } from '@/kits/party-play-kit';
 
 export const MODULE_ID = 'party-rather';
@@ -33,3 +33,6 @@ export const HERE_EVERY_MS = 10_000;
 export const THINKING_WINDOW_MS = 15_000;
 export const PRESENT_WINDOW_MS = 25_000;
 export const START_LEAD_MS = 3500;
+
+/** Finished sessions whose totals the lobby tries to add again on one visit. */
+export const COUNT_RETRY_MAX = 5;

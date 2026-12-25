@@ -53,12 +53,12 @@ export interface SandTones {
   sand: string; speck: string; line: string; guide: string; groove: string; grooveDeep: string; grooveRim: string;
   pebble: string; pebbleShine: string; pebbleShade: string; ripple: string; glow: string; shell: string; shellLine: string;
 }
-export const SAND: Readonly<Record<'light' | 'dark', SandTones>> = {
-  light: {
+export const SAND: Readonly<Record<'day' | 'night', SandTones>> = {
+  day: {
     sand: '#F3E3BF', speck: '#DFC896', line: '#DCC799', guide: '#A98E5B', groove: '#A67A48', grooveDeep: '#855C31', grooveRim: '#C39A66',
     pebble: '#8C95A3', pebbleShine: '#C6CCD5', pebbleShade: '#6A7382', ripple: '#1E6E8C', glow: '#FFC93C', shell: '#FFF6E6', shellLine: '#C96A5B',
   },
-  dark: {
+  night: {
     sand: '#5E5442', speck: '#746850', line: '#75684F', guide: '#B09B70', groove: '#E0B679', grooveDeep: '#C49A5E', grooveRim: '#F2D2A0',
     pebble: '#2E3542', pebbleShine: '#5A6476', pebbleShade: '#1C212B', ripple: '#7FD6EE', glow: '#FFD35C', shell: '#FFF6E6', shellLine: '#A5483A',
   },

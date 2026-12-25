@@ -257,7 +257,7 @@ export function stateFromArt(rows: readonly string[], opts?: {
 export interface SwapBoardProps {
   state: SgState;                        // the logical, already resolved board
   steps?: Step[];                        // steps that led to `state`; played once per `stepsKey`
-  stepsKey?: string | number;            // defaults to state.movesMade
+  stepsKey?: string | number;            // defaults to state.movesMade; a new list starting with 'invalid' also plays
   onMove: (move: Move) => void;          // a committed gesture; the parent calls applyMove
   disabled?: boolean;                    // not my turn, paused, offline: gestures ignored
   hintAfterMs?: number | null;           // idle hint pulse; default 7000; null turns it off
@@ -265,6 +265,7 @@ export interface SwapBoardProps {
   tintColors?: { mine: string; theirs: string };              // member colours for the rims
   onStepsDone?: () => void;              // the queued animation has finished
   onBeat?: (beat: BoardBeat) => void;    // moments the HUD otter can react to
+  hintMove?: Move | null;                // show this move as the hint instead of the kit's own pick
   className?: string;
 }
 export type BoardBeat = 'chain3' | 'chain5' | 'special' | 'combo' | 'current' | 'reshuffle' | 'won' | 'lost';
@@ -284,14 +285,15 @@ export interface SwapGame {
   totals: RunTotals;
   animating: boolean;
   play(move: Move): MoveTally;           // applyMove + bookkeeping; returns the tally
-  load(next: SgState | string, steps?: Step[]): void;    // adopt a remote or stored board
-  restart(seed?: number): void;
+  load(next: SgState | string, steps?: Step[]): void;    // adopt a remote or stored board; clears moves, keeps totals
+  restart(seed?: number): void;                          // clears moves and totals
   boardProps: Pick<SwapBoardProps, 'state' | 'steps' | 'stepsKey' | 'onMove' | 'onStepsDone'>;
 }
-export function useSwapGame(level: LevelDef, seed: number, opts?: {
+export interface SwapGameOptions {
   initial?: SgState | string;
   onResolved?: (r: { move: Move; state: SgState; steps: Step[]; tally: MoveTally }) => void;
-}): SwapGame;
+}
+export function useSwapGame(level: LevelDef, seed: number, opts?: SwapGameOptions): SwapGame;
 
 /** Bundled copy: how-to steps for ArcadeShell and the lines the board shows itself. */
 export const SG_HOWTO: ReadonlyArray<{ title: string; body: string }>;
@@ -302,26 +304,33 @@ export function describeCell(state: SgState, index: number): string;   // 'Row 3
 ### 3.6 Usage: a solo level (Voyage)
 
 ```tsx
-import { VOYAGE_LEVELS, useSwapGame, SwapBoard, ObjectiveBar, MovesPill, CurrentMarker, starsFor,
+import { VOYAGE_LEVELS, useSwapGame, SwapBoard, ObjectiveBar, MovesPill, CurrentMarker, starsFor, sgSeed,
          serializeState } from '@/kits/arcade-seaglass-kit';
 
-function LevelScreen({ index, seed }: { index: number; seed: number }) {
-  const level = VOYAGE_LEVELS[index];
-  const game = useSwapGame(level, seed, {
+// Render as <LevelScreen key={`${index}:${attempt}`} …/> so a new level or attempt starts a new game.
+function LevelScreen({ index, attempt }: { index: number; attempt: number }) {
+  const level = VOYAGE_LEVELS[index];                    // memoise it if you change `moves` for comfort (9.3)
+  const game = useSwapGame(level, sgSeed(level.id, attempt), {
     onResolved: ({ state }) => saveResumePoint(serializeState(state)),     // feature-owned storage
   });
   const { state } = game;
+  const over = state.status !== 'playing' && !game.animating;              // the last animation has finished
+  useEffect(() => {
+    if (over) showResults(state.status === 'won' ? Math.max(1, starsFor(level, state.score)) : 0);
+  }, [over]);
   return (
     <>
       <ObjectiveBar state={state} />
       <MovesPill movesLeft={state.movesLeft} />
       {level.current && <CurrentMarker spec={level.current} movesUntil={state.currentIn} />}
-      <SwapBoard {...game.boardProps}
-        onStepsDone={() => { if (state.status !== 'playing') showResults(starsFor(level, state.score)); }} />
+      <SwapBoard {...game.boardProps} />
     </>
   );
 }
 ```
+
+Do not pass your own `onStepsDone` after spreading `boardProps`: it replaces the hook's, and `game.animating` then
+stays `true` for ever. If you need the moment, watch `game.animating`.
 
 ### 3.7 Usage: a shared board (Tug of Tides)
 
@@ -330,7 +339,7 @@ function LevelScreen({ index, seed }: { index: number; seed: number }) {
 const { state: next, tally } = applyMove(state, move);
 if (tally.valid) {
   await db.set('arcade-seaglass-duel.boards', boardId,
-    { packed: serializeState(next), seq: doc.data.seq + 1, last: { a: move.a, b: move.b, by: me.id } },
+    { packed: serializeState(next), rulesVersion: SG_RULES_VERSION, seq: doc.data.seq + 1, last: { a: move.a, b: move.b, by: me.id } },
     { ifRev: doc.rev });                              // ConflictError -> re-read, the partner moved first
 }
 
@@ -366,7 +375,7 @@ const { passRate } = calibrateLevel(VOYAGE_LEVELS[30], 200);    // about 0.6 to 
   `sgSeed`, `sgRng`, `comfortMoves`, `parseLevelArt`, `stateFromArt`, `useSwapGame`, `useSgPrefs`,
   `SgSettingsRows`, `objectiveLabel`, `describeCell`, `SG_HOWTO`.
 - `botMove` takes the structural `BotRng` (the platform `Rng` fits) and an optional `glassWeight`.
-- `SwapBoard` gains `stepsKey`, `tintColors`, `onBeat`, `className`.
+- `SwapBoard` gains `stepsKey`, `tintColors`, `onBeat`, `hintMove`, `className`.
 
 ---
 
@@ -519,11 +528,7 @@ gesture moved to). Each emits a single `activate` step with `combo` set, at `b`,
 
 Tangled tiles converted by a tide combo are freed instead of converted. Anchors are immune as always.
 
-**Until combos are built** (the must-have scope), a special pair is still a legal move and behaves as two
-ordinary activations: both cells seed the clear set and each special fires by the rules of 4.7 at its
-post-swap position (for a Moonstone that means "most numerous glass"; with a Moonstone and a Wave or
-Whirlpool, the Moonstone's target is the other special's glass). Landing combos later changes results, so it
-bumps `SG_RULES_VERSION`.
+Combos are built and are part of `SG_RULES_VERSION` 1.
 
 ### 4.9 Gravity and refill
 
@@ -619,8 +624,7 @@ When a level with objectives is won with `m = movesLeft > 0`:
 3. All of them go into one clear set (chain 1) and resolve with normal passes and cascades. No current shift,
    no reshuffle, and objective progress is frozen. `movesLeft` becomes 0.
 
-**Until the finale is built**, a win with moves left scores step 1 only, and emits a `finale` step with empty
-`cells` and `specials`.
+The finale is built and is part of `SG_RULES_VERSION` 1.
 
 ### 4.14 Scoring
 
@@ -682,7 +686,9 @@ re-rolls internally (seed + 1, up to 20 times) until `validateLevel` passes. `ba
 
 **`freePlayLevel(seed, moves)`**: id `f-<seed base 36>-<moves>`, 5 glasses, no holes, no presets, no
 objectives, `specials: 3`, `band: 'rolling'`, `stars: [moves × 60, moves × 90, moves × 130]`, and a current
-with `row = 2 + (seed % 4)`, `dir = seed & 4 ? 1 : -1`, `every = 4`.
+with `row = 2 + (seed % 4)`, `dir = seed & 4 ? 1 : -1`, `every = 4`. The `stars` only complete the shape: random
+play passes all three, so **never show stars for a score run**; compare scores instead. Do not retune them, the
+codec and stored boards depend on the level being rebuilt exactly.
 
 **`calibrateLevel(level, runs = 200, opts)`**: for run i, `seed_i = sgSeed(level.id, opts.seedBase ?? 0, i)`;
 create the state, and play `botMove` at `opts.skill ?? 0.75` (bot generator `sgRng(sgSeed('bot', seed_i))`)
@@ -1242,8 +1248,8 @@ guarantee with reshuffle; serialise and deserialise; `freePlayLevel`; generator,
 script and the 120 levels; `SwapBoard` with swipe and tap-tap, staggered cascades, pitch ladder and tint rims;
 `ObjectiveBar`, `MovesPill`, `CurrentMarker`; `useSwapGame`; all unit tests in 11.2.
 
-**Next (build in this order if time allows, each with its tests):** tangles; anchors and `sink-anchors`;
-two-special combos (4.8); the finale (4.13); keyboard and screen-reader layer if it was cut for time.
+**Also built, no longer optional:** tangles; anchors and `sink-anchors`; two-special combos (4.8); the finale
+(4.13); the keyboard and screen-reader layer.
 
 **Later:** new blockers (a spreading kelp, a drifting ice floe), timed levels, per-level colour weights,
 a bot that reads the current one shift ahead, a "partner's finger" peek on shared boards, a level editor,
@@ -1274,3 +1280,19 @@ appended after index 119, and any change that alters what a seed plus moves prod
   board or closes it.
 - **Dependencies not built yet.** `arcade-board-kit` sprites and the platform game kit may land late. The
   engine, levels and tests do not need them; the renderer does.
+
+## 12. Changes
+
+Made in the review, after the kit was built. The kit's code needs no change.
+
+- **For features that copied the old example in 3.6:** remove your own `onStepsDone` after `{...game.boardProps}`
+  and use `!game.animating`; apply `Math.max(1, …)` to stars on a win; give the screen a `key` per level and
+  attempt.
+- 3.5 lists `hintMove`, `SwapGameOptions` and what `load` and `restart` clear. 3.7's sample writes the
+  `rulesVersion` that 5.4 requires.
+- 4.8, 4.13 and 11.5: combos, finale, tangles, anchors and the keyboard layer are built, not optional.
+- Score runs show no stars. Measured range of a `tide15` run (300 seeds, the kit's bot): random play 1,000 to
+  4,100, median 2,050; careful play median 3,730, best 9,140. `arcade-kit`'s `par` for it is now 1500 → 6000.
+- Small choices the build made, accepted: in the last move before the current shifts, the end tabs pulse twice
+  and stay lit; the Moonstone shimmers only while something else moves; under calm effects a hint is a ring
+  instead of a lean; a blocker is guaranteed only on the level that introduces it; the board draws on demand.

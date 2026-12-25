@@ -1,6 +1,3 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { lintDeck, type Card, type Deck } from '@/kits/party-deck-kit';
 import { checkCopy } from '@/kits/party-play-kit';
@@ -10,7 +7,7 @@ import {
 import { LINES, RESTING_LINE } from './lines';
 import { countLines, countWords } from './textCheck';
 
-const HOME = fileURLToPath(new URL('.', import.meta.url));
+const SOURCES = import.meta.glob<string>(['./**/*.{ts,tsx,mjs}', '!./content.test.ts'], { query: '?raw', import: 'default', eager: true });
 const load = async <P>(deck: Deck<P>, id: string) =>
   (await deck.def.packs.find((p) => p.id === id)?.load()) ?? [];
 
@@ -81,7 +78,7 @@ describe('shares', () => {
   });
   it('offer a follow-up on at least a hundred', () => {
     const asked = [...shares, ...warmShares].filter((c) => c.followUps);
-    for (const c of asked) { expect(c.followUps, c.id).toHaveLength(1); expect(c.followUps?.[0], c.id).toMatch(/^Ask them: .+[?.]$/); }
+    for (const c of asked) { expect(c.followUps, c.id).toHaveLength(1); expect(c.followUps?.[0], c.id).toMatch(/^Ask them: .+\?$/); }
     expect(count(shares, (c) => Boolean(c.followUps))).toBeGreaterThanOrEqual(100);
   });
 });
@@ -171,10 +168,9 @@ describe('Warm cards', () => {
     near(count(warmDares, (c) => c.apart?.via === 'report'), 4, 'report');
   });
   it('are only ever loaded through the pack', () => {
-    const files = readdirSync(HOME, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(tsx?|mjs)$/.test(f) && !f.endsWith('content.test.ts'));
-    const mention = files.filter((f) => /['"`][^'"`\n]*\.warm(?:\.ts)?['"`]/.test(readFileSync(join(HOME, f), 'utf8'))).map((f) => relative('.', f));
-    expect(mention).toEqual(['decks.ts']);
-    const lines = readFileSync(join(HOME, 'decks.ts'), 'utf8').split('\n').filter((l) => l.includes(".warm'"));
+    const mention = Object.keys(SOURCES).filter((f) => /['"`][^'"`\n]*\.warm(?:\.ts)?['"`]/.test(SOURCES[f] ?? ''));
+    expect(mention).toEqual(['./decks.ts']);
+    const lines = (SOURCES['./decks.ts'] ?? '').split('\n').filter((l) => l.includes(".warm'"));
     expect(lines).toHaveLength(2);
     for (const l of lines) expect(l).toMatch(/load: \(\) => import\('\.\/content\/\w+\.warm'\)/);
   });

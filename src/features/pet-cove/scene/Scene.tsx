@@ -1,5 +1,5 @@
 // The living scene: sky and water from the kit, both otters or their rings, the Pearl plank, captions (3.1).
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import type { Member } from '@/core/sdk';
@@ -29,26 +29,33 @@ export function useSceneBox(): { ref: (el: HTMLDivElement | null) => void; width
 
 export interface Backdrop { timeOfDay: TimeOfDay; weather: Weather; tide: Tide3; kelp: number }
 
+const BLEED_X = 0.05;
+const BLEED_TOP = 0.08;
+
 /** The water alone, in the scene's own box: painted before any data has answered. */
-export function Water({ backdrop, height, width, children }: { backdrop: Backdrop; height: number; width: number; children?: ReactNode }): ReactNode {
+export function Water({ backdrop, height, width }: { backdrop: Backdrop; height: number; width: number }): ReactNode {
   const reduced = useReducedMotion();
-  const before = useRef(backdrop.timeOfDay);
+  const [time, setTime] = useState(backdrop.timeOfDay);
   const [old, setOld] = useState<TimeOfDay | null>(null);
-  if (before.current !== backdrop.timeOfDay) {
-    if (!reduced) setOld(before.current);
-    before.current = backdrop.timeOfDay;
+  if (time !== backdrop.timeOfDay) {
+    setTime(backdrop.timeOfDay);
+    if (!reduced) setOld(time);
   }
-  const aspect = width / height;
+  // The kit softens the picture's edges into the page. Here it runs edge to edge, so the soft sides and top are
+  // drawn just outside the box; the soft foot stays and meets the panel.
+  const wide = width * (1 + 2 * BLEED_X);
+  const tall = height * (1 + BLEED_TOP);
+  const aspect = wide / tall;
+  const box: CSSProperties = { left: -width * BLEED_X, top: -height * BLEED_TOP, width: wide, height: tall };
   return (
-    <div className="absolute inset-0 overflow-hidden" aria-hidden={children ? undefined : true}>
+    <div className="absolute inset-0 overflow-hidden" aria-hidden="true"><div className="absolute" style={box}>
       <FloatBackdrop {...backdrop} aspect={aspect} />
       {old && (
         <div className="absolute inset-0 transition-opacity duration-[2000ms] starting:opacity-100 opacity-0" onTransitionEnd={() => setOld(null)}>
           <FloatBackdrop {...backdrop} timeOfDay={old} aspect={aspect} animate={false} />
         </div>
       )}
-      {children}
-    </div>
+    </div></div>
   );
 }
 

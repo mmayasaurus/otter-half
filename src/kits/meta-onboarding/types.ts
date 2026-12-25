@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 export type MemberId = string;
 export type RaftId = string;
-/** An absolute in-app path, e.g. '/hub/together' or '/f/us-lists'. */
+/** An absolute in-app path, e.g. '/together' or '/f/us-lists'. */
 export type DeepLink = string;
 /** Member-local date label 'YYYY-MM-DD' (04:00 rollover, owned by meta-rhythm). */
 export type DayKey = string;
@@ -196,11 +196,15 @@ export interface ConceptIntro {
 
 // ---- slots --------------------------------------------------------------------------------------------
 
-export type OtterPose = 'wave' | 'float' | 'cheer' | 'hold-left' | 'hold-right';
+export type OtterPose = 'sit' | 'wave' | 'float' | 'cheer' | 'hold-left' | 'hold-right';
 export type PushSlotState = 'unsupported' | 'needs-install' | 'not-asked' | 'denied' | 'subscribed' | 'lapsed';
 export interface OnboardingSlots {
   OtterCreator?: (p: { value: unknown; onChange(next: unknown): void; compact?: boolean }) => ReactElement;
-  OtterFigure?: (p: { memberId?: MemberId; look?: unknown; pose?: OtterPose; size?: number }) => ReactElement;
+  OtterFigure?: (p: { memberId?: MemberId; look?: unknown; pose?: OtterPose; size?: number; mood?: 'happy' | 'calm' | 'excited' | 'love' }) => ReactElement;
+  /** Why this otter cannot set out yet (no name, say), in words for the screen. */
+  otterProblem?: (value: unknown) => string | undefined;
+  /** Last touch on Next: whatever the creator shows for `value`, ready to keep. */
+  finishOtter?: (value: unknown) => unknown;
   /** Pet catalog: gifts and charms. */
   grantItem?: (itemRef: string, to: MemberId) => Promise<void>;
   push?: {

@@ -65,7 +65,7 @@ export function ReadAloudBook(p: ReadAloudBookProps): JSX.Element {
         <div onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => { press.current = null; }}
           data-book-region="" className="flex min-h-0 flex-1 touch-pan-y overflow-hidden px-4 pb-6 pt-1">
           <SrOnly live="polite" atomic>{said}</SrOnly>
-          <div key={at} className={cx('relative mx-auto flex min-h-0 w-full max-w-[26rem] flex-col overflow-hidden rounded-[0.5rem_1.375rem_1.375rem_0.5rem] shadow-pop', at === COVER ? 'bg-primary text-primary-ink dark:bg-primary-soft dark:text-ink' : 'bg-surface text-ink', slide)}>
+          <div key={at} className={cx('relative mx-auto flex min-h-0 w-full max-w-[26rem] flex-col overflow-hidden rounded-[0.5rem_1.375rem_1.375rem_0.5rem] shadow-card', at === COVER ? 'bg-primary text-primary-ink dark:bg-primary-soft dark:text-ink' : 'bg-surface text-ink', slide)}>
             {/* the spine */}
             <span aria-hidden="true" className={cx('absolute inset-y-0 left-0 w-3 border-r', at === COVER ? 'border-primary-ink/25 bg-primary-ink/10' : 'border-line bg-surface-2')} />
 

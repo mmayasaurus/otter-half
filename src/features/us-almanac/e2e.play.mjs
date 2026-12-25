@@ -82,7 +82,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await expect(card(b)).toBeVisible();
     await expect(card(a)).toHaveCount(0);
     expect((await docs(b, 'us-common-kit.keepsakes')).filter((d) => d.data?.title === '1,000 days together')).toHaveLength(1);
-    const lines = (await docs(b, 'core.activity')).filter((d) => JSON.stringify(d.data).includes('reached 1,000 days together'));
+    const lines = (await docs(b, `core.activity.${new Date().toISOString().slice(0, 7)}`)).filter((d) => JSON.stringify(d.data).includes('reached 1,000 days together'));
     expect(lines).toHaveLength(1);
     const paid = (await docs(a, 'core.grants')).filter((d) => JSON.stringify(d).includes('milestone.reached'));
     expect(paid.filter((d) => JSON.stringify(d).includes('days-1000'))).toHaveLength(1);
@@ -149,7 +149,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await expect(a.getByRole('dialog').getByRole('button', { name: 'Remove' })).toHaveCount(0);
     await a.keyboard.press('Escape');
     await expect(a.getByRole('dialog')).toHaveCount(0);
-    await goto(a, `${HOME}/dates/new/visit`);
+    await goto(a, `${HOME}/dates/new?kind=visit`);
     await expect(a.getByRole('radio', { name: 'Visit' })).toHaveAttribute('aria-checked', 'true');
     await a.keyboard.press('Escape');
     await expect(a.getByRole('dialog')).toHaveCount(0);
@@ -177,7 +177,8 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
 
   await step('changing the date is shown plainly, with one inbox line however often', async () => {
     for (const n of [-999, -400]) {
-      await button(a, 'Change the date').click();
+      await button(a, 'Counter options').click();
+      await a.getByRole('menuitem', { name: 'Change the date' }).click();
       await a.getByLabel('The day you two began').fill(await dayFrom(a, n));
       await a.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
       await expect(a.getByRole('dialog')).toHaveCount(0);

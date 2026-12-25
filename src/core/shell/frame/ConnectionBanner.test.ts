@@ -15,7 +15,7 @@ describe('connection banner', () => {
     expect(bannerState({ online: true, syncing: false, pendingWrites: 0 }, true, true)).toEqual({ kind: 'hidden' });
   });
   it('words it without alarm', () => {
-    expect(bannerText({ kind: 'offline', pending: 0 })).toContain('keep going');
+    expect(bannerText({ kind: 'offline', pending: 0 })).toContain('kept on this phone');
     expect(bannerText({ kind: 'offline', pending: 1 })).toContain('1 change is');
     expect(bannerText({ kind: 'offline', pending: 4 })).toContain('4 changes are');
     expect(bannerText({ kind: 'syncing', pending: 1 })).toBe('Sending 1 change…');

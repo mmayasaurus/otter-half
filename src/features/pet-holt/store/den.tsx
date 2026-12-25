@@ -5,7 +5,7 @@ import { link } from '@/core/nav';
 import { ConflictError, OfflineError, db, now, useCollection, useConnection, useMe, usePartner, useSpace, type Member } from '@/core/sdk';
 import { activity, day, rewards, useMySetting, useNudge, useSpaceSetting } from '@/core/services';
 import { toast } from '@/core/ui';
-import { useCoveSettings } from '@/kits/pet-cove-kit';
+import { noteRippleEvent, useCoveSettings } from '@/kits/pet-cove-kit';
 import { getItem, itemName, markInUse, useGoodsReady, useInventory, type OwnedItem } from '@/kits/pet-goods-kit';
 import { useOtter } from '@/kits/pet-otter-kit';
 import { S, hint } from '../content/strings';
@@ -46,7 +46,9 @@ export interface Den {
   announce(text: string): void;
   /** Close an arranging session: feed line, first-time reward, the offer to show my partner. */
   wrapUp(): void;
-  /** Write a whole arrangement at once. */
+  /** The newest state, for code that runs after an await. */
+  peek(): DenState;
+  /** A plan went up: count its arrivals and close the session. */
   noteLayout(writes: readonly PlacementWrite[]): void;
 }
 
@@ -85,7 +87,7 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   const state = useMemo(() => buildState({ nooks, owned, rows, claims, defOf }), [nooks, owned, rows, claims]);
   const live = useLiveDen(room, partner?.id ?? null);
   const crates = useCrates(me.id, space.id, owned, ready);
-  const away = useAway();
+  const away = useAway(me.id);
   const [tapped, setTapped] = useState<ReadonlySet<string>>(new Set());
   const flags = useMemo(() => (showFlags && partner ? flagsOf(state, me.id, away, tapped) : { shown: [], more: 0 }), [showFlags, partner, state, me.id, away, tapped]);
   const [spoken, setSpoken] = useState('');
@@ -104,32 +106,39 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
 
   /** pieces I brought into a room since the last wrap-up */
   const session = useRef(new Map<string, { to: RoomKey; at: number }>());
-  const settled = useCallback((write: PlacementWrite) => {
-    const { next, id } = write;
-    const shown = next.room === 'nook' || next.room === 'commons';
-    void markInUse(id, shown ? 'holt' : null).catch(report('could not tag the piece as in use'));
-    if (shown && next.arrived?.by === me.id && next.arrived.at === next.moved.at) {
+  const inFlight = useRef(new Set<Promise<void>>());
+  const noteArrival = useCallback(({ id, next }: PlacementWrite) => {
+    if ((next.room === 'nook' || next.room === 'commons') && next.arrived?.by === me.id && next.arrived.at === next.moved.at) {
       session.current.set(id, { to: next.room === 'commons' ? 'commons' : ref.current.myNook, at: next.moved.at });
     }
   }, [me.id]);
+  const tag = useCallback(({ id, next }: PlacementWrite) => {
+    void markInUse(id, next.room === 'nook' || next.room === 'commons' ? 'holt' : null).catch(report('could not tag the piece as in use'));
+  }, []);
 
   const write = useCallback((change: PlacementWrite, wasShown: boolean): void => {
+    noteArrival(change);
     if (change.ifRev === undefined) {
       void db.set(PLACEMENTS, change.id, change.next).catch(report('a move in my nook was refused'));
-      settled(change);
+      tag(change);
       return;
     }
     setClaims((s) => new Set(s).add(change.id));
-    db.set(PLACEMENTS, change.id, change.next, { ifRev: change.ifRev })
-      .then(() => settled(change))
+    const claim = db.set(PLACEMENTS, change.id, change.next, { ifRev: change.ifRev })
+      .then(() => tag(change))
       .catch((error: unknown) => {
+        session.current.delete(change.id);
         const message = error instanceof ConflictError ? (wasShown ? S.conflictMoved(partnerName) : S.conflictFirst(partnerName)) : S.slow;
         if (!(error instanceof ConflictError) && !(error instanceof OfflineError)) report('a move was refused')(error);
         toast(message, { key: 'pet-holt', tone: 'warn' });
         setSpoken(message);
       })
-      .finally(() => setClaims((s) => { const rest = new Set(s); rest.delete(change.id); return rest; }));
-  }, [settled, partnerName]);
+      .finally(() => {
+        inFlight.current.delete(claim);
+        setClaims((s) => { const rest = new Set(s); rest.delete(change.id); return rest; });
+      });
+    inFlight.current.add(claim);
+  }, [noteArrival, tag, partnerName]);
 
   const act = useCallback((id: string, action: Action): MoveReason | null => {
     const { state: current } = ref.current;
@@ -164,6 +173,19 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
     }
   }, [ready, rows, state, partner?.id, partnerName]);
 
+  /* -------------------------------------------- tags that never arrived -------------------------------------- */
+  const mended = useRef(false);
+  useEffect(() => {
+    if (!ready || !online || mended.current) return;
+    mended.current = true;
+    for (const item of owned) {
+      const row = rows.get(item.id);
+      if (!row || row.pending) continue;
+      const shown = row.data.room === 'nook' || row.data.room === 'commons';
+      if (shown ? item.inUse !== 'holt' : item.inUse === 'holt') void markInUse(item.id, shown ? 'holt' : null).catch(report('could not mend an in-use tag'));
+    }
+  }, [ready, online, owned, rows]);
+
   /* -------------------------------------------- two things on one spot -------------------------------------- */
   const [hopTick, setHopTick] = useState(0);
   useEffect(() => {
@@ -190,7 +212,7 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   }, [ready, state, myNook, me.id, context, write, hopTick, online]);
 
   /* -------------------------------------------- closing a session ------------------------------------------- */
-  const wrapUp = useCallback(() => {
+  const close = useCallback(() => {
     const { state: current, feedOn: tell, partner: other, partnerRoom, nudge: wave } = ref.current;
     const arrivals = [...session.current].filter(([id, a]) => current.pieces.get(id)?.where === a.to);
     session.current = new Map();
@@ -203,11 +225,12 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
         text: carried.length === 1 && first ? S.feed.one(soft(first.def.name)) : S.feed.many(carried.length),
       }).catch(report('the feed line did not go out'));
     }
+    void noteRippleEvent('decor-placed').catch(report('the ripple waits'));
     void rewards.grant({ feature: 'pet-holt', reason: S.reward, shells: 20, xp: 5, uncapped: true, key: `pet-holt:first:${me.id}` }).catch(report('the first arrangement reward waits'));
     if (piecesIn(current, 'west').length && piecesIn(current, 'east').length && piecesIn(current, 'commons').length) {
       void announceMovedIn().catch(report('the moved-in line waits'));
     }
-    if (other && !partnerRoom && wave.can) {
+    if (other && !partnerRoom && wave.can && document.visibilityState === 'visible') {
       const newest = arrivals.reduce((a, b) => (b[1].at > a[1].at ? b : a));
       const target = newest[1].to === 'commons' ? '/room/commons' : '/room/theirs';
       toast(S.show.ask, {
@@ -222,6 +245,11 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
     }
   }, [me.id, otterName]);
 
+  /** moves still waiting for their answer get it first, so nothing is announced that did not happen */
+  const wrapUp = useCallback(() => {
+    if (inFlight.current.size) void Promise.all([...inFlight.current]).then(close); else close();
+  }, [close]);
+
   const wrap = useRef(wrapUp);
   useLayoutEffect(() => { wrap.current = wrapUp; });
   useEffect(() => {
@@ -231,12 +259,16 @@ export function DenProvider({ room, children }: { room: LiveRoom; children: Reac
   }, []);
 
   const tapFlag = useCallback((id: string) => setTapped((s) => (s.has(id) ? s : new Set(s).add(id))), []);
-  const noteLayout = useCallback((writes: readonly PlacementWrite[]) => writes.forEach(settled), [settled]);
+  const noteLayout = useCallback((writes: readonly PlacementWrite[]) => {
+    for (const change of writes) { noteArrival(change); tag(change); }
+    close();
+  }, [noteArrival, tag, close]);
+  const peek = useCallback(() => ref.current.state, []);
 
   const value = useMemo<Den>(() => ({
     ready, state, me, partner, spaceId: space.id, myNook, online, quiet: cove.quietCalls, sound, live, crates, flags,
-    tapFlag, otterName, personName, act, canLift, hintFor, announce: setSpoken, wrapUp, noteLayout,
-  }), [ready, state, me, partner, space.id, myNook, online, cove.quietCalls, sound, live, crates, flags, tapFlag, otterName, personName, act, canLift, hintFor, wrapUp, noteLayout]);
+    tapFlag, otterName, personName, act, canLift, hintFor, announce: setSpoken, wrapUp, noteLayout, peek,
+  }), [ready, state, me, partner, space.id, myNook, online, cove.quietCalls, sound, live, crates, flags, tapFlag, otterName, personName, act, canLift, hintFor, wrapUp, noteLayout, peek]);
 
   return (
     <DenContext.Provider value={value}>

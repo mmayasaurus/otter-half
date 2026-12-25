@@ -4,7 +4,7 @@ import type { UsRef } from '@/kits/us-common-kit';
 import { SealError } from './errors';
 import {
   boxEnvelopes, canOpen, checkEnvelopeSizes, cleanChoiceLabel, cleanLabel, dayGap, dayLabel, defaultTellSender, describeRule,
-  nextOpeningDelay, normaliseRule, viewEnvelope, type EnvelopeEntry, type ViewCtx,
+  nextOpeningAt, normaliseRule, viewEnvelope, type EnvelopeEntry, type ViewCtx,
 } from './envelope-logic';
 import type { Envelope, EnvelopeDoc, RevealRule } from './types';
 
@@ -253,11 +253,10 @@ describe('viewer state and boxes', () => {
     expect(all).toHaveLength(12);
   });
 
-  it('nextOpeningDelay: the soonest future `at`, capped, nothing for other rules', () => {
+  it('nextOpeningAt: the soonest future `at`, nothing for other rules', () => {
     const at = (id: string, when: number): EnvelopeEntry<Body> => ({ id, main: doc({ rule: { type: 'at', when } }) });
-    expect(nextOpeningDelay([at('a', NOW + 9000), at('b', NOW + 4000), at('past', NOW - 1)], NOW)).toBe(4020);
-    expect(nextOpeningDelay([at('far', NOW + 90 * 86_400_000)], NOW)).toBe(12 * 3_600_000);
-    expect(nextOpeningDelay([{ id: 'x', main: doc() }, { id: 'none' }], NOW)).toBeUndefined();
+    expect(nextOpeningAt([at('a', NOW + 9000), at('b', NOW + 4000), at('past', NOW - 1)], NOW)).toBe(NOW + 4000);
+    expect(nextOpeningAt([{ id: 'x', main: doc() }, { id: 'none' }], NOW)).toBeUndefined();
   });
 
   it('sent: everything I authored, including unreleased strict ones, newest first', () => {

@@ -94,6 +94,9 @@ export const PREFS = {
   confirmIntent: 'meta-onboarding.confirmIntent',
   /** "Start over" in progress: finished on the next launch if the app closes half way. */
   restart: 'meta-onboarding.restart',
+  /** The otter creator's draft and the Raft it was last saved in (live/otter.tsx). */
+  otter: 'meta-onboarding.otter',
+  otterSavedIn: 'meta-onboarding.otterSavedIn',
   timings: 'meta-onboarding.timings',
   ticket: 'meta-onboarding.ticket',
   /** Raft in which I am aboard but not confirmed yet; explains a sudden sign-out as "set ashore". */

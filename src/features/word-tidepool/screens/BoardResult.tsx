@@ -240,7 +240,7 @@ function Page({ dict, board, setId, n, set, mine, theirWords, cmp, missed, onRep
         <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-end gap-3">
           {([[me, cmp.scoreA, margin >= 0, 'You'], [partner, cmp.scoreB, margin <= 0, partner.name]] as const).map(([m, score, up, name], i) => (
             <div key={m.id} className={`min-w-0 ${i === 1 ? 'order-3' : ''}`}>
-              <OtterAvatar look={m.otter} size={72} mood={margin === 0 ? 'love' : up ? 'excited' : 'happy'} className="mx-auto" />
+              <OtterAvatar look={m.otter} size={72} mood={margin === 0 ? 'love' : up ? 'excited' : 'happy'} className={`mx-auto ${margin !== 0 && up ? 'tidepool-roll' : ''}`} />
               <CountUp value={score} className="nums block font-display text-4xl leading-tight font-bold" />
               <p className="truncate font-bold">{name}</p>
             </div>

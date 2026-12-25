@@ -56,6 +56,8 @@ export interface BoardHandle {
   /** Pulses cells one after another; returns how long it takes. */
   recap(cells: readonly number[]): number;
   sonar(cell: number): void;
+  /** A drop falls from above onto the cell. */
+  droplet(cell: number): void;
 }
 
 export interface PoolBoardProps {
@@ -80,6 +82,8 @@ export interface PoolBoardProps {
   ping?: { cell: number; value: number } | null;
   /** The 3×3 the sonar would listen to. */
   footprint?: number | null;
+  /** 'hunt': softer single dips, and the other hunter's moves are left to the match kit's own sounds. */
+  sounds?: 'pool' | 'hunt';
   handle?: React.Ref<BoardHandle>;
 }
 
@@ -90,7 +94,7 @@ const RIM_MS = 620;
 const RECAP_MS = 150;
 
 interface Effect {
-  kind: 'plant' | 'lift' | 'ouch' | 'wiggle' | 'notYet' | 'nod' | 'paw' | 'found' | 'pulse' | 'sonar' | 'snore' | 'shimmer';
+  kind: 'plant' | 'lift' | 'ouch' | 'wiggle' | 'notYet' | 'nod' | 'paw' | 'found' | 'pulse' | 'sonar' | 'snore' | 'shimmer' | 'drop';
   cell: number;
   at: number;
   ms: number;
@@ -179,6 +183,11 @@ function Board(props: PoolBoardProps) {
     const d = diffViews(old.view, view);
     if (!d) return;
     const opened = d.mine.length + d.theirs.length;
+    const hunt = now.current.sounds === 'hunt';
+    const mute = hunt && d.who === 2;
+    const play: typeof sfx.play = (name, opts) => {
+      if (!mute) sfx.play(name, opts);
+    };
     const loud = d.who === 1 ? 1 : 0.55;
 
     if (opened > 0) {
@@ -190,11 +199,13 @@ function Board(props: PoolBoardProps) {
       const step = calm ? 0 : Math.min(RING_MS, FLOOD_CAP_MS / Math.max(1, rings));
       for (const c of all) state.reveal.set(c, { at: t + chebyshev(view.spec, c, from) * step, who: theirs.has(c) ? 2 : 1 });
       if (opened === 1) {
-        sfx.play('tap', { volume: loud });
+        play(hunt ? 'flip' : 'tap', { volume: loud });
         puff(from);
-      } else if (calm) sfx.play('pop', { volume: loud });
+      } else if (calm) play('pop', { volume: loud });
       else {
-        for (let r = 0; r <= rings; r++) sounds.current.push(setTimeout(() => playChainPop(r + 1), r * step));
+        for (let r = 0; r <= rings; r++) sounds.current.push(setTimeout(() => {
+          if (!mute) playChainPop(r + 1);
+        }, r * step));
         add('shimmer', from, 900, { cells: all, at: t + 80 });
       }
       if (d.who === 1) haptics.light();
@@ -202,7 +213,7 @@ function Board(props: PoolBoardProps) {
     }
     for (const c of d.planted) add('plant', c, 260);
     for (const c of d.lifted) add('lift', c, 520, { who: old.view.kelp[c] === 2 ? 2 : 1 });
-    if (d.planted.length > 0) sfx.play('place', { volume: loud });
+    if (d.planted.length > 0) play('place', { volume: loud });
     for (const c of d.ouched) add('ouch', c, 900);
     if (d.ouched.length > 0) {
       sfx.play('fail', { volume: 0.5 });
@@ -283,6 +294,9 @@ function Board(props: PoolBoardProps) {
       sfx.tone(990, 0.09, { type: 'sine', volume: 0.35, delay: 0.16 });
       haptics.light();
       add('sonar', cell, calm ? 200 : 700);
+    },
+    droplet(cell) {
+      if (!calm) add('drop', cell, 480);
     },
   }), [add, calm]);
 
@@ -500,6 +514,15 @@ function Board(props: PoolBoardProps) {
           ctx.stroke();
           ctx.restore();
         }
+      } else if (e.kind === 'drop') {
+        const cx = x + cell / 2 + (1 - q) * cell * 1.6;
+        const cy = y + cell / 2 - (1 - q * q) * (y + cell * 2);
+        ctx.save();
+        ctx.fillStyle = ink.primary;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, cell * 0.16, cell * 0.24, 0.3 * (1 - q), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       } else if (e.kind === 'found' && !still) {
         // A hop into the finder's bucket above the board: mine on the left, theirs on the right.
         const tx = l.x + l.w * (e.who === 1 ? 0.2 : 0.8);

@@ -17,3 +17,16 @@ blocks without editing shell code. The shell needs three small things:
 
 Please describe the slots in `docs/api/shell.md`. Nothing else in the shell has to change: built-in screens
 stay as the fallback whenever no kit claims a path.
+
+---
+
+## Answer (shell)
+
+Done, all three. Details in `docs/api/shell.md`, "Shell extensions".
+
+1. `Root` loads manifests and extensions at start and holds the splash until the extensions are known.
+2. Every path outside `/f/` goes through `useShellRoute` first. A match renders in the frame, without the tab bar when
+   `fullscreen`, with `route.tab` lit; the built-in screen (or not-found) is its error fallback. While signed out only
+   `/welcome`, `/start`, `/join`, `/link`, `/install` and `/aboard` may reach a kit, because there is no session there.
+3. All listed slots are rendered. `app.overlay` is mounted while signed in. The `home.*`, `settings.sections` and
+   `hub.*` slots are in the built-in screens, so a kit that replaces one of those screens renders its slots itself.

@@ -53,6 +53,7 @@ export const COPY = {
   opensToday: "Goes into today's tip-out",
   anyTime: (name: string) => `${name} can open it any time`,
   trimAsk: "That's longer than this holds. Trim it?",
+  notSent: "That didn't drop in. Try again?",
   offlineGive: "It'll land when you're back online.",
 
   rimMine: "There's glass in here for you.",

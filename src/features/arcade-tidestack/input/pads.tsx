@@ -60,7 +60,7 @@ export function Pads({ mirrored, onPress, onRelease }: PadsProps) {
     <button
       type="button" aria-label={label} data-pad={code}
       className={cx(
-        'flex min-h-14 min-w-14 touch-none items-center justify-center rounded-control border-2 border-line-strong text-ink shadow-card',
+        'flex min-h-[56px] min-w-[56px] touch-none items-center justify-center rounded-control border-2 border-line-strong text-ink shadow-card',
         'data-[on]:translate-y-0.5 data-[on]:border-tone data-[on]:bg-tone data-[on]:text-tone-ink data-[on]:shadow-none', look,
       )}
       // Pointer taps have already been handled; this is Enter, Space or a screen reader.
@@ -77,15 +77,15 @@ export function Pads({ mirrored, onPress, onRelease }: PadsProps) {
   return (
     <div
       ref={bar} data-testid="ts-pads" role="group" aria-label={COPY.controls.pads}
-      className={cx('flex w-full flex-none touch-none select-none items-stretch justify-between gap-2 px-3 pt-2 pb-3', mirrored && 'flex-row-reverse')}
+      className={cx('flex w-full flex-none touch-none select-none items-stretch justify-between gap-[8px] px-[12px] pt-[8px] pb-[12px]', mirrored && 'flex-row-reverse')}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
     >
-      <div className="grid grid-cols-2 grid-rows-[4rem_3.5rem] gap-2">
-        {pad(IN.LEFT, COPY.pads.left, <ArrowLeft size={28} aria-hidden="true" />, 'w-18 bg-surface')}
-        {pad(IN.RIGHT, COPY.pads.right, <ArrowRight size={28} aria-hidden="true" />, 'w-18 bg-surface')}
+      <div className="grid grid-cols-[72px_72px] grid-rows-[64px_56px] gap-[8px]">
+        {pad(IN.LEFT, COPY.pads.left, <ArrowLeft size={28} aria-hidden="true" />, 'bg-surface')}
+        {pad(IN.RIGHT, COPY.pads.right, <ArrowRight size={28} aria-hidden="true" />, 'bg-surface')}
         {pad(IN.DOWN, COPY.pads.down, <ArrowDown size={26} aria-hidden="true" />, 'col-span-2 bg-surface')}
       </div>
-      <div className={cx('grid grid-cols-[3.75rem_5.5rem] grid-rows-[4rem_3.5rem] gap-2', mirrored && '[direction:rtl]')}>
+      <div className={cx('grid grid-cols-[60px_88px] grid-rows-[64px_56px] gap-[8px]', mirrored && '[direction:rtl]')}>
         {pad(IN.CCW, COPY.pads.ccw, <RotateCcw size={24} aria-hidden="true" />, 'bg-surface')}
         {pad(IN.CW, COPY.pads.cw, <RotateCw size={32} aria-hidden="true" />, 'bg-tone-soft')}
         {pad(IN.POCKET, COPY.pads.pocket, <Shell size={24} aria-hidden="true" />, 'bg-surface')}

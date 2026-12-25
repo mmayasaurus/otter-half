@@ -317,8 +317,8 @@ interface Camp { id: Id; regionId: Id; vignettes: { id: string; text: string; if
 
 | Source shape | Rule |
 |---|---|
-| engine `CampDef.intro`, `BanterSet.lines` | one vignette; each line's `temperaments` becomes `temps` |
-| core `exchanges: { a?, b?, lines: ['a' \| 'b', string][] }` | direct |
+| engine `CampDef.vignettes { id, text, if?, withGuest? }` | direct; `withGuest` becomes `lodger` |
+| engine `BanterSetDef.exchanges { a?, b?, lines: ['a' \| 'b', string][] }`, found by `banterSetId` | direct; `a` and `b` become `temps` of one entry |
 | Shallows `vignettes`, `{ who: 'p' \| 'q', text, by? }` | `p` = the run opener's seat, `q` = the other; `{p}` `{q}` become names; `withGuest` becomes `lodger` |
 | Midwaters `settle`, `lodgerLines`, `{ slot, text, variants? }` | `settle` plus one vignette per lodger; `variants` becomes `by` |
 | Deeps `settles: string[]` | ids `s0`, `s1`, ... |
@@ -579,7 +579,7 @@ M: about 1,250 lines of code plus about 350 of content.
 
 | File | Holds | About |
 |---|---|---|
-| `feature.ts` | manifest: `listed: false`, `shelf: 'adventure'`, `minutes: [1, 3]`, `soloPlay: true`, icon 🫖 | 20 |
+| `feature.ts` | manifest: `listed: false`, `shelf: 'adventure'`, `minutes: [1, 3]`, `soloPlay: 'stand-in'`, icon 🫖 | 20 |
 | `App.tsx` | gate, routes | 60 |
 | `Camp.tsx` | stage shell, footer, `CampScene` | 150 |
 | `Actions.tsx`, `Outcome.tsx` | picks, combine, banter | 220 |
@@ -605,19 +605,19 @@ form · `effectiveKettle` truth table · the content lint. Use `@/kits/rpg-save/
 2. **Buff ids.** Never write a buff id the content index does not know; see 11.4.
 3. **Two overlapping writers.** All once-only steps hang on a successful CAS, never on a component mounting.
 4. **Courtesy is not secrecy.** Sparks and Embers text is in the partner's local cache. This is overview decision R4.
-5. **Late answers have few doorways.** The notice is opt-in and the hub's row ends with the run, so the Settle link and the
-   shelf matter; do not cut them.
+5. **Late answers have few doorways.** The notice is opt-in and the hub offers only the newest open question, so the Settle
+   link and the shelf matter; do not cut them.
 
 ### 11.4 Requests to siblings, with fallbacks
 
 | Ask | Of | Until then |
 |---|---|---|
-| Buff `warm-supper` (start status `sipping` 2 for both, one untangling charge) | `rpg-content` | Cook gives `fair-weather` (+1 Focus each); the row and chip use that buff's own text |
-| Buff `scouted` (no charge, no battle effect), and reading it as +2 revealed rows | `rpg-content`, `rpg-expedition` | Scout gives `straight-story`. With `scout+scout` or `scout+tinker` the second one follows the limit chain |
-| Confirm who removes a spent buff | `rpg-save`, `rpg-battle` | not handled here; a held buff follows the limit chain |
-| Read `rpg-campfire.answers` for the "my half" Kettle row, so it survives the run | `rpg-hub` | the marker seal (4.7), Settle link and shelf |
+| Buff `warm-supper` (start status `sipping` 2 for both, one untangling charge) | **Resolved**: `rpg-content` defines it | if the id is unknown at run time, Cook gives `fair-weather` and the row and chip use that buff's own text |
+| Buff `scouted` (no charge, no battle effect); `rpg-expedition` 4.4 reads it as +2 revealed rows | **Resolved**: `rpg-content` defines it | if the id is unknown, Scout gives `straight-story`. With `scout+scout` or `scout+tinker` the second one follows the limit chain |
+| Who removes a spent buff | **Resolved**: `rpg-expedition` 4.8, after a run that advanced | not handled here; a held buff follows the limit chain |
+| Read `rpg-campfire.answers` for the "my half" Kettle row, so it survives the run | **Resolved**: `rpg-hub` 11.4 | none needed; the marker seal (4.7), Settle link and shelf stay |
 | A door to the shelf | `rpg-hub`, `rpg-chronicle` | reachable from the Banked stage and by link |
-| End-of-festival link to `/evening/:runId` | `rpg-story` | the route simply has no visitors |
+| End-of-festival link to `/evening/:runId` | **Resolved**: `rpg-story` 3.9 | none needed |
 | Which lodgers live at the Ropewalk | `rpg-lodge` | `residents()` returns none; lodger vignettes stay out of the pool |
 | Barnaby's inserts and the bonus vignette in the Midwaters | `rpg-pack-midwaters` | played only if they arrive as ordinary vignettes; the flag-driven version is later |
 
@@ -635,3 +635,11 @@ pass, keep, burn, hide, shelf with camp book, festival evening, 120 prompts.
 3. Legend seeds that continue across nights, one line per partner per night, with `rpg-chronicle`.
 4. Lodger questions at the Kettle, Barnaby's flag-driven inserts, and choosing one of the two names in `naming`.
 5. Hearth level effects (a better log, a second vignette). Never a reward for answering more.
+
+---
+
+## Changes
+
+1. 11.1: `soloPlay` is `'stand-in'` (the manifest type has no boolean).
+2. 4.8: the engine shapes are `CampDef.vignettes` and `BanterSetDef.exchanges`; the older row described fields that do not exist.
+3. 11.3, 11.4: six requests are answered by siblings, the buffs `warm-supper` and `scouted` included.

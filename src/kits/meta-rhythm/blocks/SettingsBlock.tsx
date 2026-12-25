@@ -1,8 +1,10 @@
-// Shell slot `settings.sections`: pace, going ashore, tap instead of hold, and what the partner can see.
+// Shell slot `settings.sections`: pace, going ashore, tap instead of hold, and what the partner can see. When another
+// kit owns the settings screens, it has its own pages for pace and going ashore: only the rest is shown then.
 import { useState } from 'react';
 import { ListRow, Section, Switch, Card } from '@/core/ui';
 import { dateLabel } from '@/core/copy';
 import { usePref } from '@/core/prefs';
+import { findShellRoute } from '@/core/registry';
 import { AshoreSheet } from '../components/Ashore';
 import { Suitcase } from '../components/art';
 import { PacePicker } from '../components/PacePicker';
@@ -14,14 +16,17 @@ export default function SettingsBlock() {
   const [open, setOpen] = useState(false);
   const { ashore, until } = useAshore();
   const [tap, setTap] = usePref(PREFS.pawOneTap, false);
+  const ownPages = Boolean(findShellRoute('/settings/pace'));
   return (
     <Section title={t('settings.title')}>
-      <Card><PacePicker /></Card>
+      {!ownPages && <Card><PacePicker /></Card>}
       <Card padded="sm" className="flex flex-col gap-1">
-        <ListRow
-          leading={<Suitcase size={28} />} title={t('settings.ashore')} clamp={false} onClick={() => setOpen(true)}
-          subtitle={ashore && until ? t('ashore.now', { date: dateLabel(until, 'soft') }) : t('settings.ashore.sub')}
-        />
+        {!ownPages && (
+          <ListRow
+            leading={<Suitcase size={28} />} title={t('settings.ashore')} clamp={false} onClick={() => setOpen(true)}
+            subtitle={ashore && until ? t('ashore.now', { date: dateLabel(until, 'soft') }) : t('settings.ashore.sub')}
+          />
+        )}
         <Switch label={t('settings.tap')} description={t('settings.tap.sub')} value={tap} onChange={setTap} />
       </Card>
       <Card variant="inset">

@@ -1,7 +1,7 @@
 // PartyProviders: tells the kit's plain functions who is here, and warms up what every party screen needs.
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { COLL } from './config';
+import { COLL, NOTIFY_PREFS } from './config';
 import { scheduleHousekeeping } from './housekeeping';
 import { setInstalled } from './notices';
 import { getPorts } from './ports';
@@ -30,7 +30,7 @@ function Binder({ moduleId }: { moduleId: ModuleId }): null {
   useLayoutEffect(() => {
     if (!rt) return undefined;
     const unmount = mountRuntime(rt);
-    background('loading', Promise.all([COLL.sessions, COLL.entries, COLL.finishes, COLL.stats].map((c) => ports.docs.load(c))));
+    background('loading', Promise.all([COLL.sessions, COLL.entries, COLL.finishes, COLL.stats, NOTIFY_PREFS].map((c) => ports.docs.load(c))));
     scheduleHousekeeping(rt);
     return unmount;
   }, [rt, ports]);

@@ -41,7 +41,7 @@ export interface PlayButtonsProps {
   onClear: () => void;
   onSway: () => void;
   onAdd: () => void;
-  bud?: { label: string; enabled: boolean; onPress: () => void };
+  bud?: { label: string; left: number; enabled: boolean; onPress: () => void };
 }
 
 export function PlayButtons({ canAdd, unpacking, onDelete, onClear, onSway, onAdd, bud }: PlayButtonsProps) {
@@ -68,7 +68,11 @@ export function PlayButtons({ canAdd, unpacking, onDelete, onClear, onSway, onAd
         }}
       />
       <IconButton size="lg" variant="soft" label={copy.sway} icon={Shuffle} title={copy.swayHint} onClick={onSway} />
-      {bud && <IconButton size="lg" variant="tone" label={bud.label} icon={Sprout} disabled={!bud.enabled} onClick={bud.onPress} />}
+      {bud && (
+        <IconButton size="lg" variant="tone" label={bud.label} title={bud.label} disabled={!bud.enabled} onClick={bud.onPress}>
+          <span className="flex items-center" aria-hidden="true"><Sprout size={22} /><small className="text-sm font-bold tabular-nums">{bud.left}</small></span>
+        </IconButton>
+      )}
       <Button size="lg" className="min-w-0 flex-1" disabled={!canAdd && !unpacking} loading={false} onClick={onAdd} data-testid="add">
         {unpacking ? <span className="wan-unpack text-sm">{copy.unpacking}</span> : copy.add}
       </Button>

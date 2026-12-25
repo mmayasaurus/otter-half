@@ -72,7 +72,7 @@ export function OpponentHand(p: OpponentHandProps): JSX.Element {
               </div>
             </div>
           ))}
-          {drawn === 0 && <span className="absolute inset-0 grid place-items-center text-center text-sm font-bold text-ink-2">{TEXT.noCards}</span>}
+          {drawn === 0 && <span className="absolute inset-0 grid place-items-center justify-center whitespace-nowrap text-sm font-bold text-ink-2">{TEXT.noCards}</span>}
           {drawn > 0 && (
             <span className="nums absolute -bottom-1 -right-4 grid h-6 min-w-6 place-items-center rounded-pill bg-surface px-1.5 text-sm font-extrabold text-ink shadow-card ring-1 ring-line" style={{ zIndex: 60 }}>
               {count}

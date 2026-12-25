@@ -11,7 +11,7 @@ import { Kelp } from '../components/art';
 import { Drained, Gate } from '../components/Gate';
 import { Options } from '../components/Options';
 import { StarMeter } from '../components/StarMeter';
-import { Table, useDevWords, type Caught } from '../components/Table';
+import { Table, useDevWords, type Caught, type Repeat } from '../components/Table';
 import { ASKS_PER_ROUND, BOARDS, ID, noticeKey, SETTING } from '../config';
 import { fill, TOAST } from '../data/copy';
 import { extra } from '../hooks/boards';
@@ -25,7 +25,7 @@ import type { BoardPayload } from '../logic/types';
 import { dipIsOver } from '../logic/views';
 import { askedOf } from '../components/Round';
 
-const FLASH_MS = 900;
+const FLASH_MS = 600;
 
 export function CoopPlay({ poolId }: { poolId: string }) {
   const nav = useNav();
@@ -36,7 +36,7 @@ export function CoopPlay({ poolId }: { poolId: string }) {
     if (over) nav.go(`/coop/${poolId}/result`, { replace: true });
   }, [over]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Screen title={pool?.name ?? 'Clear the Pool'} subtitle={pool ? `${BOARDS[pool.board].label} · Clear the Pool` : undefined} back={() => nav.go('/')} actions={<Options help={false} />}>
+    <Screen title={pool?.name ?? 'Clear the Pool'} subtitle={pool ? `${BOARDS[pool.board].label} · Clear the Pool` : undefined} back={() => nav.go('/')} actions={<Options />}>
       <PartnerGate>
         {!pool ? (loading ? <PuzzleShimmer /> : <Drained />) : over ? null : <Gate handle={view.handle}>{(_, board) => board && <Water poolId={poolId} view={view} board={board} />}</Gate>}
       </PartnerGate>
@@ -84,7 +84,7 @@ function Water({ poolId, view, board }: { poolId: string; view: PoolView; board:
     return () => clearTimeout(timer);
   }, [flash]);
 
-  const trace = useCallback((path: number[]): Caught | 'bad' | 'repeat' | void => {
+  const trace = useCallback((path: number[]): Caught | Repeat | 'bad' | void => {
     if (!dict) return;
     const { words: seen, asked: used } = latest.current;
     const verdict = judge(path, { dict, grid: gridOf(board), minLength: board.minLength, seen, at: now(), startedAt: 0, endsAt: null });
@@ -100,7 +100,7 @@ function Water({ poolId, view, board }: { poolId: string; view: PoolView; board:
     }
     if (verdict.reason === 'repeat') {
       toast.say('repeat', TOAST.repeat);
-      return 'repeat';
+      return { repeat: verdict.word };
     }
     if (verdict.reason === 'too-short') toast.say('short', TOAST.short[board.kind]);
     else {
@@ -138,7 +138,7 @@ function Water({ poolId, view, board }: { poolId: string; view: PoolView; board:
   return (
     <div data-testid="coop">
       <Table
-        board={board} turns={turns} onSwirl={() => setTurns((t) => (t + 1) % 4)} onTrace={trace} concealed={!inside} locked={spent} dimmed={inside ? dimmed : undefined}
+        board={board} turns={turns} onSwirl={() => setTurns((t) => (t + 1) % 4)} onTrace={trace} total={score} concealed={!inside} locked={spent} dimmed={inside ? dimmed : undefined}
         highlights={flash ? [flash] : undefined} emptyText="The shared net is empty."
         items={net.map((f) => ({ word: f.w, by: f.by, score: f.pts, deep: dict?.isDeepFind(f.w) }))}
         hud={

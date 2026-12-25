@@ -98,7 +98,7 @@ export function Reveal({ duel, shore, partner }: { duel: Duel; shore: Shore; par
     <Screen title={t('revealTitle')} back={() => nav.go('/')} actions={<OfflineChip />}>
       <div className="mx-auto max-w-md">
         <SealedRevealCard
-          title={t('letters', { n: length })} instant={instant} verdictTone={TONE[verdict.kind]} onDone={() => nav.go('/')}
+          title={t('revealSub')} instant={instant} verdictTone={TONE[verdict.kind]} onDone={() => nav.go('/')}
           left={
             <Column heading={mineHeading} word={theirWord} deep={isDeep(theirWord)} later={t('later', { ps: owns(partner.name) })}
               board={duel.mine} length={length} onOpen={() => setZoom('mine')} />
@@ -116,7 +116,7 @@ export function Reveal({ duel, shore, partner }: { duel: Duel; shore: Shore; par
           }
           footer={
             <div className="flex flex-col gap-2">
-              <Button variant="accent" size="lg" block disabled={shore.plateFull || (sent && !theirs)} onClick={again}>
+              <Button variant="secondary" size="lg" block icon="🌿" disabled={shore.plateFull || (sent && !theirs)} onClick={again}>
                 {theirs ? t('rematchTheirs', { p: partner.name }) : t(sent ? 'rematchSent' : 'rematch')}
               </Button>
               {shore.plateFull && !sent && <p className="text-center text-sm text-ink-2">{t('plateFull')}</p>}

@@ -69,8 +69,14 @@ export function useSynced(collection: string): boolean {
   return state.synced && online && loaded;
 }
 
-/** Re-renders after `delay` ms and whenever the app comes back to the foreground. Returns a counter for deps. */
-export function useWake(delay: number | undefined): number {
+const WAKE_MAX_MS = 12 * 3_600_000; // longer timers overflow or sleep with the phone; look again instead
+
+/**
+ * Re-renders once server time reaches `at`, and whenever the app comes back to the foreground. Put the returned value
+ * in the dependencies of whatever is derived from the clock. It holds `at` itself as well as a counter: any other
+ * render that happens after the moment but before the timer already sees a different `at`, which cancels the timer.
+ */
+export function useWakeAt(at: number | undefined): string {
   const [tick, bump] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     const onVisible = (): void => {
@@ -80,9 +86,9 @@ export function useWake(delay: number | undefined): number {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
   useEffect(() => {
-    if (delay === undefined) return;
-    const timer = setTimeout(bump, delay);
+    if (at === undefined) return;
+    const timer = setTimeout(bump, Math.min(WAKE_MAX_MS, Math.max(0, at - now()) + 20));
     return () => clearTimeout(timer);
-  }, [delay, tick]);
-  return tick;
+  }, [at, tick]);
+  return `${tick}:${at ?? ''}`;
 }

@@ -1,6 +1,6 @@
 // Everything the module writes. Screens call these; the rules live in logic/, the documents in the SDK. Plain
 // writes apply at once and queue offline, so nothing here makes a screen wait except sharing and claiming.
-import { channel, db, newId, now } from '@/core/sdk';
+import { db, newId, now } from '@/core/sdk';
 import type { BatchOp, Json, Member } from '@/core/sdk';
 import { link } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
@@ -9,7 +9,7 @@ import { moment } from '@/kits/us-common-kit';
 import type { UsRef, Who } from '@/kits/us-common-kit';
 import { keyAt, keyBetween, nameId, normalizeName, patchKeepingPrev, restore, softDelete } from '@/kits/us-plan-kit';
 import type { QuickAddResult } from '@/kits/us-plan-kit';
-import { COLL, FEATURE, FLARES_PER_DAY, MAX_LIST_TITLE, MAX_TITLE, RUN_CHANNEL, SETTING } from './constants';
+import { COLL, FEATURE, FLARES_PER_DAY, MAX_LIST_TITLE, MAX_TITLE, SETTING } from './constants';
 import { COUNTABLES } from './content/packing.data';
 import { itemRowsOf, listRowsOf, overridesOf } from './hooks';
 import type { ListRowData } from './hooks';
@@ -34,7 +34,7 @@ import { planComplete, planUndoComplete } from './logic/todo';
 import type { CompletePlan } from './logic/todo';
 import { doneRef, itemRef, listRef, routes, runRef } from './refs';
 import type {
-  DoneDoc, FlareLog, HistoryDoc, ItemDoc, ListDoc, ListKind, LocalDay, RunDoc, RunMsg, SectionId, SectionOverrideDoc, TripTag,
+  DoneDoc, FlareLog, HistoryDoc, ItemDoc, ListDoc, ListKind, LocalDay, RunDoc, SectionId, SectionOverrideDoc, TripTag,
 } from './types';
 
 export interface Scope { me: Member; partner: Member | null; today: LocalDay }
@@ -461,8 +461,6 @@ export function createActions(scope: Scope) {
   };
 }
 export type Actions = ReturnType<typeof createActions>;
-
-export const runChannel = (): { send(msg: RunMsg): void } => channel<RunMsg>(RUN_CHANNEL);
 
 /** First open ever: the two lists everyone starts with. Both phones may do this at once and still agree. */
 export async function seedOnce(): Promise<void> {

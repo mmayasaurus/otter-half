@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WEARABLES } from '@/kits/pet-otter-kit';
+import { DESTINATIONS } from '@/kits/pet-world-kit';
 import { SHAPE_BOX, cellViewBox, recipeBounds } from '../art/bounds';
 import { PALETTES, PALETTE_IDS } from '../art/palettes';
 import { PATTERN_IDS } from '../art/patterns';
@@ -12,6 +13,7 @@ import {
 } from '../catalog';
 import { POSTCARD_SCENES } from '../catalog/postcards';
 import { WEARABLE_ROWS, defaultWearableRow, hasReservedPrefix, joinWearables } from '../catalog/wearables';
+import { BRISTLE_ART, BRISTLE_KEEPSAKES } from '../later/bristleFlats';
 import { S, theItem } from '../strings';
 
 const ALL = Object.values(CATALOG);
@@ -22,8 +24,8 @@ describe('catalog integrity', () => {
     const n = (kind: string) => ALL.filter((d) => d.kind === kind).length;
     expect(ALL.filter((d) => d.kind === 'decor' && !d.duo)).toHaveLength(40);
     expect(ALL.filter((d) => d.kind === 'decor' && d.duo)).toHaveLength(8);
-    expect(n('keepsake')).toBeGreaterThanOrEqual(60);
-    expect(n('postcard')).toBe(9);
+    expect(n('keepsake')).toBe(71);
+    expect(n('postcard')).toBe(8);
     expect(ALL.filter((d) => d.kind === 'postcard').every((d) => d.variants?.length === 2)).toBe(true);
     expect(n('keepstone')).toBe(8);
     expect(n('wrap')).toBe(6);
@@ -81,7 +83,7 @@ describe('catalog integrity', () => {
   });
 
   it('gives every destination three common, two uncommon and one rare find', () => {
-    const places = Object.keys(POSTCARD_SCENES).map((id) => id.replace('postcard-', '')).filter((id) => id !== 'cove-edge');
+    const places = Object.keys(POSTCARD_SCENES).map((id) => id.replace('postcard-', ''));
     expect(places).toHaveLength(8);
     for (const place of places) {
       const finds = findItems({ kind: 'keepsake', set: place });
@@ -90,8 +92,19 @@ describe('catalog integrity', () => {
       expect(finds.every((d) => d.sources.includes('voyage'))).toBe(true);
     }
     const keeps = findItems({ kind: 'keepsake' });
-    expect(keeps.filter((d) => d.rarity === 'treasure').length).toBeGreaterThanOrEqual(4);
+    expect(keeps.filter((d) => d.rarity === 'treasure')).toHaveLength(4);
     expect(keeps.filter((d) => d.rarity === 'common' && d.variants?.length === 1)).toHaveLength(12);
+  });
+
+  it('sells and hands out only things from places the world kit has (spec 10.21)', () => {
+    const places = DESTINATIONS.map((d) => d.id);
+    for (const id of places) expect(getItem(`postcard-${id}`)?.kind, id).toBe('postcard');
+    for (const d of findItems({ kind: 'keepsake', source: 'voyage' })) expect(places, d.id).toContain(d.set);
+    for (const id of [...ALL.map((d) => d.id), ...SETS.map((s) => s.id)]) expect(id).not.toContain('bristle-flats');
+    for (const d of BRISTLE_KEEPSAKES) {
+      expect(getItem(d.id), d.id).toBeUndefined();
+      expect(BRISTLE_ART[d.id]?.layers.length, d.id).toBeGreaterThan(0);
+    }
   });
 
   it('covers every source other kits draw from', () => {

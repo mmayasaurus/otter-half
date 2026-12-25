@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
-import { Button, Dialog, OtterAvatar, Sheet } from '@/core/ui';
+import { Button, Dialog, OtterAvatar, Sheet, cx } from '@/core/ui';
 import { bottleSlot } from '../bottleSlots';
 import { tideName } from '../constants';
 import { useRuntime } from '../runtime';
@@ -9,6 +9,7 @@ import type { Deck } from '../types';
 import { useCustomCards } from '../useCustomCards';
 import { useDeckAndEngine } from '../useDeck';
 import { BottleEditor } from './BottleEditor';
+import { isLargeText } from './largeText';
 import { Water } from './Water';
 
 /** Where the water stands once the tide is in, as a share of the screen. */
@@ -21,6 +22,8 @@ export function DeckCompleteCeremony({ deck, onClose }: { deck: Deck<unknown>; o
   const { mine, shared } = useCustomCards(deck.def.id);
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<'rising' | 'in' | 'writing' | 'leaving'>('rising');
+  const [large] = useState(isLargeText); // then the words get the whole screen, on plain water
+  const high = large ? 1 : HIGH_WATER;
   const main = useRef<HTMLButtonElement>(null);
   const slot = bottleSlot(deck.def.id);
   const washedUp = [...mine, ...shared].filter((c) => c.dealtAt !== undefined).length;
@@ -46,14 +49,14 @@ export function DeckCompleteCeremony({ deck, onClose }: { deck: Deck<unknown>; o
     <>
       <Dialog open={phase !== 'writing'} onClose={close} initialFocus={main} tone="cove" title="You finished the deck."
         body={`Every card in ${deck.def.title} has had its turn. The ${tideName(handle.cycle)} is in: reshuffled, with a few more bottles in the mix.`}
-        className="fixed inset-0 isolate max-h-none max-w-none rounded-none border-0 bg-bg pt-[min(40dvh,24rem)] pb-safe-4 text-center"
+        className={cx('fixed inset-0 isolate max-h-none max-w-none rounded-none border-0 bg-bg pb-safe-4 text-center', large ? 'pt-safe' : 'pt-[min(40dvh,24rem)]')}
         actions={
           <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
             <Button ref={main} block size="lg" onClick={close}>Bring in the tide</Button>
             {slot && <Button block variant="ghost" onClick={() => setPhase('writing')}>Write a bottle for it</Button>}
           </div>
         }>
-        <dl className="mx-auto mt-2 grid max-w-sm grid-cols-3 gap-2">
+        <dl className={cx('mx-auto mt-2 grid max-w-sm gap-2', large ? 'grid-cols-1' : 'grid-cols-3')}>
           {([['Hearted by both', handle.hearts.ours.size], ['Bottles washed up', washedUp], ['Tides completed', handle.cycle - 1]] as const).map(([label, n]) => (
             <div key={label} className="flex flex-col-reverse justify-end rounded-card bg-surface p-3">
               <dt className="text-sm leading-tight text-ink-2">{label}</dt>
@@ -62,8 +65,8 @@ export function DeckCompleteCeremony({ deck, onClose }: { deck: Deck<unknown>; o
           ))}
         </dl>
         <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden">
-          <Water level={reduced || up ? HIGH_WATER : 0} tone="text-cove-soft" crestHeight={22} />
-          <motion.div className="absolute inset-x-0 flex justify-center" style={{ bottom: `calc(${HIGH_WATER * 100}% - 2.2rem)` }}
+          <Water level={reduced || up ? high : 0} tone="text-cove-soft" crestHeight={22} />
+          {!large && <motion.div className="absolute inset-x-0 flex justify-center" style={{ bottom: `calc(${HIGH_WATER * 100}% - 2.2rem)` }}
             initial={reduced ? { opacity: 0 } : { y: 240, opacity: 0 }} animate={up ? { y: 0, opacity: 1 } : reduced ? { opacity: 0 } : { y: 240, opacity: 0 }}
             transition={{ duration: reduced ? 0.15 : 0.7, ease: 'easeOut' }}>
             <div className="dk-bob relative flex">
@@ -72,10 +75,10 @@ export function DeckCompleteCeremony({ deck, onClose }: { deck: Deck<unknown>; o
               ))}
               {otters.length === 2 && <Paws left={otters[0].otter.fur} right={otters[1].otter.fur} />}
             </div>
-          </motion.div>
+          </motion.div>}
           {/* A strip of the same water in front, so the two are in it rather than on it. */}
           <div className="absolute inset-x-0 bottom-0" style={{ height: `calc(${HIGH_WATER * 100}% - 1.1rem)` }}>
-            {up && <Water level={1} tone="text-cove-soft" crestHeight={14} className="overflow-visible" />}
+            {up && !large && <Water level={1} tone="text-cove-soft" crestHeight={14} className="overflow-visible" />}
           </div>
         </div>
       </Dialog>

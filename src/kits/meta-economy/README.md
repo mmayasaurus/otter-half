@@ -117,6 +117,8 @@ Old names still work: `milestone.pairing` is `milestone.paired`; `meta.logbook.s
 
 ## Testing your module
 
+The examples in this file are kept honest by `__tests__/readme.test.tsx`.
+
 ```ts
 import { createFakeRewards } from '@/kits/meta-economy/testing/fakeRewards';
 
@@ -158,7 +160,9 @@ cleared after 35 days, crates and one-offs never.
   countdown words.
 - Two phones that ask for the same `raft` one-off at the same moment may both show chips. It is paid once.
 
-## Open
+- The Bond pill sits in the header band only when no control is there; otherwise below it, or above the tab bar.
 
-The shell still shows its own toast for every grant, beside this kit's chips and ceremony. See
-`docs/requests/meta-economy--grant-feedback.md`.
+## With the shell
+
+The shell (`src/core/shell/frame/Watchers.tsx`) leaves keyed rewards to this kit: no toast for grants whose key starts with
+`meta-economy:`, none when the purse grows. Plain `@/core/services` grants still get the shell's toast.

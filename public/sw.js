@@ -20,6 +20,14 @@
  *
  * Bump VERSION only when the caching rules in this file change; it drops every older cache.
  */
+// Push notifications (a copy of src/kits/meta-push/public/push-sw.js: 'push' and 'notificationclick' listeners).
+// Caching must keep working even if that file is missing from a deploy.
+try {
+  importScripts('/push-sw.js');
+} catch (error) {
+  console.warn('[sw] push handlers did not load', error);
+}
+
 const VERSION = '1';
 const SHELL = `oh-shell-${VERSION}`;
 const ASSETS = `oh-assets-${VERSION}`;

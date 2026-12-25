@@ -1,15 +1,15 @@
 // Everything play left behind (spec 3.3): keepsakes by kind, stickers, titles, and one of them up close.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNav } from '@/core/nav';
-import { useCollection, useMe, usePartner } from '@/core/sdk';
+import { useMe, usePartner } from '@/core/sdk';
 import { Button, EmptyState, Screen, SegmentedControl, Skeleton, Tabs, TabPanel, cx, toast } from '@/core/ui';
-import { useAvailableGames, useKeepsakes, useStamps, type Keepsake } from '@/kits/party-play-kit';
+import { PARTY_CATALOG, useAvailableGames, useKeepsakes, useStamps, type Keepsake } from '@/kits/party-play-kit';
 import { KeepsakeTile, partySfx } from '@/kits/party-stage-kit';
 import { HERE } from '../links';
 import { gamesByFamily } from '../model/games';
 import { keepsakesOfKind, kindRow, sectionLabel, shelfRows, shelfSections, stickerAngle, tileRows, titlesByHolder, type ShelfRow } from '../model/shelf';
 import type { StampLike } from '../model/types';
-import { useHearts, usePairMoments, HEARTS, type Hearts } from '../store/hearts';
+import { useHearts, usePairMoments, type Hearts } from '../store/hearts';
 import { COMMON, SHELF, STICKER_PAGE, STICKERS, TITLES } from '../strings';
 import { dayWord, HeartMarker, OfflineChip, useMotion } from '../ui/common';
 import { KeepsakePreview } from '../ui/KeepsakePreview';
@@ -29,7 +29,7 @@ function Tile({ k, hearts, tilt, onOpen }: { k: Keepsake; hearts: Hearts; tilt: 
   return (
     <div className="relative mx-auto w-full max-w-[11.5rem]" data-tile={k.id} style={{ transform: `rotate(${tilt}deg)` }}>
       <KeepsakeTile kind={k.kind} title={k.title} subtitle={dayWord(k.createdAt)} preview={<KeepsakePreview keepsake={k} />} onOpen={() => onOpen(k.id)} />
-      <HeartMarker hearts={hearts.of(k.id)} className="pointer-events-none absolute right-2 top-2" />
+      <HeartMarker hearts={hearts.of(k)} className="pointer-events-none absolute right-2 top-2" />
     </div>
   );
 }
@@ -69,6 +69,7 @@ function Stickers() {
   const [wobble, setWobble] = useState<{ key: string; n: number } | null>(null);
   const name = partner?.name ?? COMMON.partnerFallback;
   const list = useMemo(() => stamps.filter((s) => (whose === 'me' ? s.to === me.id : s.to !== me.id)), [stamps, whose, me.id]);
+  const glyphOf = (id: string) => PARTY_CATALOG.find((g) => g.id === id)?.glyph ?? '🏖️';
   const totals = Object.entries(STICKERS).map(([id, s]) => ({ ...s, n: list.filter((x) => x.stamp === id).length })).filter((s) => s.n > 0).sort((a, b) => b.n - a.n);
   const rows = Math.ceil(list.length / 3);
   const rowHeight = useCallback(() => 172, []);
@@ -84,7 +85,7 @@ function Stickers() {
           <span key={on ? wobble.n : 0} className={cx('flex', on && motion('sb-wobble'))}><StickerArt stamp={s.stamp} className="size-[4.6rem]" /></span>
         </span>
         <span className="mt-2 line-clamp-2 text-xs font-bold leading-tight text-ink [overflow-wrap:anywhere]">{s.label}</span>
-        <span className="mt-0.5 max-w-full truncate text-xs text-ink-2">{dayWord(s.at)}</span>
+        <span className="mt-0.5 max-w-full truncate text-xs text-ink-2"><span aria-hidden="true">{glyphOf(s.moduleId)} </span>{dayWord(s.at)}</span>
       </button>
     );
   };
@@ -123,14 +124,14 @@ function Titles({ keepsakes, hearts, onOpen }: { keepsakes: Keepsake[]; hearts: 
       action={games.some((x) => x.id === 'party-confessions') ? <Button onClick={() => nav.open('party-confessions')}>{TITLES.emptyAction}</Button> : undefined} />;
   }
   const plaque = (k: Keepsake) => (
-    <button type="button" data-title={k.id} onClick={() => onOpen(k.id)} aria-label={TITLES.a11y(k.title, dayWord(k.createdAt), SHELF.marker[hearts.of(k.id).count])}
+    <button type="button" data-title={k.id} onClick={() => onOpen(k.id)} aria-label={TITLES.a11y(k.title, dayWord(k.createdAt), SHELF.marker[hearts.of(k).count])}
       className="flex h-[4.75rem] w-full items-center gap-3 rounded-[0.7rem_1.1rem_0.8rem_1.3rem] border-2 border-line-strong bg-shell-soft px-4 text-left">
       <span aria-hidden="true" className="size-2 flex-none rounded-full bg-line-strong" />
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 font-display text-lg font-semibold leading-tight text-ink">{k.title}</span>
         <span className="block text-xs text-ink-2">{dayWord(k.createdAt)}</span>
       </span>
-      <HeartMarker hearts={hearts.of(k.id)} />
+      <HeartMarker hearts={hearts.of(k)} />
     </button>
   );
   return (
@@ -147,13 +148,23 @@ function Titles({ keepsakes, hearts, onOpen }: { keepsakes: Keepsake[]; hearts: 
   );
 }
 
+/** The kit does not say when its shelf has been read, so an empty one is believed only after a moment. */
+function useFirstLook(ms = 600): boolean {
+  const [first, setFirst] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setFirst(false), ms);
+    return () => clearTimeout(timer);
+  }, [ms]);
+  return first;
+}
+
 export function Shelf({ view, openId, cameFromShelf }: { view: ShelfView; openId: string | null; /** the sheet was opened from a shelf screen in this visit */ cameFromShelf: boolean }) {
   const nav = useNav();
   const me = useMe();
   const partner = usePartner();
   const games = useAvailableGames();
   const keepsakes = useKeepsakes({ limit: SHELF_LIMIT });
-  const loading = useCollection(HEARTS).loading;
+  const loading = useFirstLook() && keepsakes.length === 0;
   const hearts = useHearts();
   usePairMoments(keepsakes, hearts);
 
@@ -184,8 +195,8 @@ export function Shelf({ view, openId, cameFromShelf }: { view: ShelfView; openId
   const kind = 'kind' in view ? view.kind : null;
   const tab = 'tab' in view ? view.tab : 'keepsakes';
   const rows = useMemo(() => (kind
-    ? tileRows(keepsakesOfKind(kind, keepsakes, hearts.docs, me.id, partner?.id ?? null))
-    : shelfRows(shelfSections(keepsakes, hearts.docs, me.id, partner?.id ?? null))), [kind, keepsakes, hearts.docs, me.id, partner?.id]);
+    ? tileRows(keepsakesOfKind(kind, keepsakes, me.id, partner?.id ?? null))
+    : shelfRows(shelfSections(keepsakes, me.id, partner?.id ?? null))), [kind, keepsakes, me.id, partner?.id]);
   const row = kind ? kindRow(kind) : null;
 
   let body: ReactNode;

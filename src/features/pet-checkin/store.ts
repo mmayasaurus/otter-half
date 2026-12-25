@@ -194,6 +194,15 @@ async function loadAll(maxWaitMs: number): Promise<void> {
   await Promise.race([Promise.all(colls.map((c) => quiet(db.load(c)))), sleep(maxWaitMs)]);
 }
 const COLD_START_MS = 600;
+/** True only when this phone holds everything the server has in these collections. */
+async function current(colls: readonly string[]): Promise<boolean> {
+  try {
+    return (await Promise.all(colls.map((c) => db.refresh(c)))).every(Boolean);
+  } catch (error) {
+    sayNoMore(error);
+    return false;
+  }
+}
 
 function snapshot(me: Member): { myRecent: EntryRow[]; reactions: ReactionRow[]; now: number; me: MemberId; currentSky: Sky | null } {
   const at = now();
@@ -375,7 +384,9 @@ export async function deleteAll(who: Who): Promise<number> {
   const mine = <T,>(docs: readonly Doc<T>[]): Doc<T>[] => docs.filter((d) => d.createdBy === who.me.id);
   const ops: BatchOp[] = [];
   let count = 0;
-  const [shared, reactions] = await Promise.all([db.fetch<SharedEntry>(COLL.shared), db.fetch<Reaction>(COLL.reactions)]);
+  if (!(await current([COLL.shared, COLL.reactions, ...months.map((m) => COLL.entries(m))]))) throw new Error('not everything could be read');
+  const shared = db.list<SharedEntry>(COLL.shared);
+  const reactions = db.list<Reaction>(COLL.reactions);
   const myShared = new Set(mine(shared).map((d) => d.id));
   const clear: string[] = [];
   for (const id of myShared) {
@@ -385,7 +396,7 @@ export async function deleteAll(who: Who): Promise<number> {
   for (const r of reactions) if (myShared.has(r.data?.entryId)) ops.push({ op: 'del', coll: COLL.reactions, id: r.id });
   ops.push({ op: 'del', coll: COLL.sky, id: who.me.id });
   for (const month of months) {
-    for (const d of mine(await db.fetch<Entry>(COLL.entries(month)))) {
+    for (const d of mine(db.list<Entry>(COLL.entries(month)))) {
       ops.push({ op: 'del', coll: COLL.entries(month), id: d.id });
       count++;
     }
@@ -450,12 +461,15 @@ export async function openJobs(who: Who, online: boolean, inbox: () => readonly 
   const me = who.me.id;
   const sky = db.get<Sky>(COLL.sky, me)?.data;
   if (sky && !liveSky(sky, now())) await execute({ ops: [{ op: 'del', coll: COLL.sky, id: me }], clear: [], sky: null });
-  if (!online) return;
+  await retryCare();
+
+  // "It is not here" must mean "it does not exist": without a current copy of everything, nothing is judged today.
+  if (!online || !(await current([...recentMonths(day.today()).map((m) => COLL.entries(m)), COLL.shared, COLL.reactions]))) return;
 
   // 60 days on, a shared copy drifts back to being just mine.
   for (const old of dueForPrune(listShared(), day.today(), me)) {
     const month = monthOf(old.day);
-    await quiet(db.load(COLL.entries(month)));
+    if (!(await current([COLL.entries(month)]))) continue;
     const entry = listEntries(month).find((e) => e.id === old.id);
     if (entry?.share === 'full') await execute(planSetShare({ ...snapshot(who.me), entry, next: { share: 'me' } }));
     else await takeBackShared(who, old);
@@ -473,7 +487,6 @@ export async function openJobs(who: Who, online: boolean, inbox: () => readonly 
   }));
 
   await tidyInbox(inbox());
-  await retryCare();
 }
 
 /** An inbox item about a share that no longer exists says nothing useful to anyone. */

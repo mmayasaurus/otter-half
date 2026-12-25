@@ -35,6 +35,15 @@ export function seatOf(doc: SharedDeckDoc, memberId: string | undefined): Seat |
   return doc.seats[0] === memberId ? 0 : doc.seats[1] === memberId ? 1 : null;
 }
 
+/** The two tray places of a seat and of the other one; a used bundle leaves its place empty instead of moving things. */
+export function traySplit(core: CoreState, seat: Seat): { mine: number[]; theirs: number[] } {
+  const [a, b, c, d] = core.tray.map((slot) => slot?.owner);
+  const front = a ?? b;
+  const back = c ?? d;
+  const first: Seat = front ?? (back === undefined ? 0 : otherSeat(back));
+  return first === seat ? { mine: [0, 1], theirs: [2, 3] } : { mine: [2, 3], theirs: [0, 1] };
+}
+
 /** Whether this seat still owns a bundle that fits somewhere. */
 export function seatCanMove(core: CoreState, board: Board, seat: Seat): boolean {
   const fits = trayFits(core, board);
@@ -66,7 +75,7 @@ export function placeShared(
   const other = otherSeat(seat);
   if (draft.tray.every((s) => s === null)) {
     info.dealt = deal(draft, board, other);
-    info.swapped = draft.tray[0]?.swapped === true;
+    info.swapped = draft.swaps > doc.core.swaps;
   }
   let turn: Seat | null = null;
   if (seatCanMove(draft, board, other)) turn = other;

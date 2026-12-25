@@ -284,7 +284,7 @@ export const STORIES = {
   whoBoth: 'Both of us',
   save: 'Add to the menu',
   saved: 'On the menu.',
-  full: 'The menu is full of stories. Tell a few first.',
+  full: 'Fifty stories on the menu already. Tell one first.',
   toldSection: (n: number) => `Told (${n})`,
   toldOn: (dayText: string) => `Told ${dayText}`,
   emptyTitle: 'No stories on the menu.',

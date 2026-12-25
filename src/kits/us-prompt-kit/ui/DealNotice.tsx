@@ -15,12 +15,15 @@ export function DealNotice({ deal, onTopics, onWrite }: {
   if (deal.status === 'ready' || deal.status === 'idle') return null;
   if (deal.status === 'empty') {
     return (
-      <EmptyState compact icon={<EmptyClamOtter member={me} />} title={COPY.emptyTitle} body={COPY.emptyBody} action={(onTopics || onWrite) && (
-        <div className="flex flex-wrap justify-center gap-2">
-          {onTopics && <Button onClick={onTopics}>Open topics</Button>}
-          {onWrite && <Button variant="secondary" onClick={onWrite}>Write one of your own</Button>}
-        </div>
-      )} />
+      <div className="flex flex-col items-center pt-4">
+        <EmptyClamOtter member={me} />
+        <EmptyState compact title={COPY.emptyTitle} body={COPY.emptyBody} action={(onTopics || onWrite) && (
+          <div className="flex flex-wrap justify-center gap-2">
+            {onTopics && <Button onClick={onTopics}>Open topics</Button>}
+            {onWrite && <Button variant="secondary" onClick={onWrite}>Write one of your own</Button>}
+          </div>
+        )} />
+      </div>
     );
   }
   if (deal.offline) return <EmptyState compact icon={CloudOff} title="Still ashore" body={COPY.offlineCards} />;

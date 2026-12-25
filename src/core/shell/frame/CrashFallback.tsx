@@ -7,7 +7,7 @@ export function CrashFallback({ error, onRetry, standalone = false }: { error: E
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-4 bg-bg px-6 pt-safe pb-safe text-center text-ink">
       <img src="/favicon.svg" alt="" width={88} height={88} className="rounded-[1.6rem]" />
       <h1 className="font-display text-2xl font-semibold">This screen sprang a leak</h1>
-      <p className="max-w-[19rem] text-ink-2">Nothing is lost — everything you saved is safe. Try again, or start from Home.</p>
+      <p className="max-w-[19rem] text-ink-2">Everything you saved is safe. Try again, or start from Home.</p>
       <div className="mt-1 flex w-full max-w-[18rem] flex-col gap-2.5">
         <button type="button" onClick={onRetry} className="min-h-12 rounded-pill bg-primary px-5 font-extrabold text-primary-ink">
           Try again

@@ -31,6 +31,8 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
       await expect(row(b)).toHaveAttribute('data-my-turn', 'true');
       await expect(row(b).getByText('Your turn')).toBeVisible();
       await shot('a-waits-b-lobby');
+      await a.getByRole('button', { name: `Wave at ${pair.b.name}` }).tap();
+      await expect(a.getByText('Wave sent.', { exact: false })).toBeVisible();
       await row(b).getByRole('button').tap();
       await expect(cell(b, 0)).toHaveAttribute('data-mark', 'shell');
       await expect(banner(b)).toHaveAttribute('data-banner', 'you');

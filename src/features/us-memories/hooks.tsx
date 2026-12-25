@@ -1,17 +1,17 @@
 // One join of everything a Driftwood screen reads: keepsakes, what we know about them, sealed sides, the vault, the outbox.
 import { createContext, use, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { get, set } from 'idb-keyval';
-import { rng, dailySeed } from '@/core/gamekit';
-import { blobs, newId, useCollection, useSpace, type Doc } from '@/core/sdk';
-import { useInbox, useMySetting } from '@/core/services';
+import { blobs, newId, useCollection, useSpace } from '@/core/sdk';
+import { useInbox } from '@/core/services';
 import { useKeepsakes, useUs, type Keepsake } from '@/kits/us-common-kit';
 import { useSealedPairs } from '@/kits/us-seal-kit';
 import { pairIdOf } from './ids';
-import { echoesFor, pickResurface, type Echo, type Pair } from './logic';
-import { COLL, ID, PAIR_OPTIONS, type KeepsakeMeta, type Laugh, type SideBody, type VaultEntry } from './model';
+import type { Pair } from './logic';
+import { COLL, ID, PAIR_OPTIONS, type KeepsakeMeta, type Laugh, type SideBody } from './model';
 import { Outbox, type OutboxItem } from './outbox';
 import { releaseUrls } from './photos';
-import { dayOf, isOffline, landPhotos, type Ctx } from './store';
+import { isOffline, landPhotos, type Ctx } from './store';
+import { useSwitches, useVault, useWashed, type Washed } from './washed';
 
 // --------------------------------------------------------------------------------------------- the one outbox
 
@@ -33,32 +33,6 @@ export function outboxFor(space: string, me: string): Outbox {
     })));
   }
   return box;
-}
-
-// ------------------------------------------------------------------------------------------ what floats back up
-
-export interface Washed { echoes: Echo[]; laugh: Laugh | null }
-
-const asLaugh = (d: Doc<VaultEntry>): Laugh => ({ ...d.data, id: d.id, pending: d.pending });
-
-export function useVault(): { laughs: Laugh[]; loading: boolean } {
-  const { docs, loading } = useCollection<VaultEntry>(COLL.vault);
-  const laughs = useMemo(() => docs.filter((d) => d.data).map(asLaugh).sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1)), [docs]);
-  return { laughs, loading };
-}
-
-/** The same on both phones whenever their dates agree (4.3, 4.7). */
-export function useWashed(list: Keepsake[], laughs: Laugh[], today: string): Washed {
-  return useMemo(() => {
-    const echoes = echoesFor(list, today);
-    return { echoes, laugh: pickResurface(laughs, today, echoes.length === 0, rng(dailySeed(`${ID}.laugh`)), dayOf) };
-  }, [list, laughs, today]);
-}
-
-export function useSwitches(): { echoes: boolean; setEchoes(v: boolean): void; laughs: boolean; setLaughs(v: boolean): void } {
-  const [echoes, setEchoes] = useMySetting(`${ID}.showEchoes`, true);
-  const [laughs, setLaughs] = useMySetting(`${ID}.resurface`, true);
-  return useMemo(() => ({ echoes, setEchoes: (v) => void setEchoes(v), laughs, setLaughs: (v) => void setLaughs(v) }), [echoes, setEchoes, laughs, setLaughs]);
 }
 
 // -------------------------------------------------------------------------------------------------- the context

@@ -238,7 +238,8 @@ again on the next mount with a connection.
       gets the same receipt.
    2. `merge tags/{id} { v, seedId, picked: { by, at, got } }`.
    3. If the receipt was not a duplicate: `inc book/main.harvests` by 1.
-   4. `rpg.claimTimer(id)`, best effort: it only retires the timer. A rejection is ignored; rule 3 already frees the plot.
+   4. `rpg.claimTimer(id)`: it only retires the timer (the engine finishes a `plot` by time and gives nothing). Best effort:
+      a rejection is ignored; rule 3 already frees the plot.
 
    A crash after step 1 leaves the plot looking ready; picking again returns the same receipt and finishes the rest.
 10. **Rolled seeds** pick their ingredients when picked, with
@@ -315,7 +316,7 @@ experiments ink every page as far as it goes, and no page depends on luck.
 - Step 3 may run twice after an interruption; the "made n times" count can then be one high, which is accepted.
 - **Repair.** On mount and on reconnect, any dish with `state: 'pot'`, `by: me` and older than 10 s resumes at step 2; the
   key makes paying idempotent. No reveal plays; it shows in "Lately".
-- `made` is `{ [supplyId]: n }`; `to` is `'each'`, or `me` with `2n` when `useParty().fray`.
+- `made` is `{ [supplyId]: n }`; `to` is `'each'`, or the literal `'me'` with `2n` when `useParty().fray` (`exchange` takes no member id).
 - **The shelf** holds 6 meals. A mix that is not a known provision needs a free place before cooking. Two phones cooking
   into the last place may make 7; that is accepted and nothing is thrown away.
 - Something Warm is a meal and goes on the shelf like any other.
@@ -634,7 +635,7 @@ Accord".
 | Moment | Pays | How |
 |---|---|---|
 | First visit | the platform's "first try" | `rpgMoments.firstTry('rpg-galley')` on the first finished pot |
-| First pot of a local day, per member | as one finished scene (`quest.scene`) | request S2, the daily call `rpg-lodge` also asked for. Until it exists: nothing is paid and no text mentions a reward |
+| First pot of a local day, per member | as one finished scene (`quest.scene`) | `rpgMoments.dayDone('rpg-galley')`, request S2. Until it exists: nothing is paid and no text mentions a reward |
 | Further pots, planting, picking, watering | only what is grown and cooked | **Watering never pays Shells, and no line suggests that it might** |
 | Pot-luck (later) | joint act | 4.11 |
 
@@ -786,12 +787,12 @@ File `docs/requests/<module>--<topic>.md` at build time for each row still open.
 |---|---|---|---|
 | C1 | `rpg-content` | `MaterialDef`s for the seven ingredients of 6.1 (class `ingredient`), so Stores lists them | names come from `content/ingredients.ts`; Stores may leave them out; cooking is unaffected |
 | C2 | `rpg-content` | the six `meal-*` buffs (4.5) and five `snack-*` / `brew-*` buffs with their `pv-*` supplies (4.7), as `ConditionDef`s the engine applies, with `charges` and `scope` as `rpg-expedition` 4.8 reads them | a missing meal buff is +1 Tether; a missing provision is swapped (4.7) |
-| E1 | `rpg-engine` | `resolveTimed` for kind `plot`: `done` by time, no rewards | step 4 of picking is best effort; `tags/{id}.picked` already frees the plot |
-| S1 | `rpg-save` | sweep unclaimed `plot` timers whose `grant.plot.{id}` receipt exists | they stay as small unused documents, filtered by rule 3 of 4.2. Tags of such timers are then not swept |
-| S2 | `rpg-save` | the once-a-day scene reward `rpg-lodge` requested, usable by any module | no reward and no mention of one |
+| E1 | `rpg-engine` | **Settled** (its 4.20): kind `plot` is `done` by time alone, with no rewards | — |
+| S1 | `rpg-save` | sweep unclaimed `plot` timers whose `grant.plot.{id}` receipt exists (left only by a crash between picking and claiming) | they stay as small unused documents, filtered by rule 3 of 4.2. Tags of such timers are then not swept |
+| S2 | `rpg-save` | `rpgMoments.dayDone(moduleId)`, exactly as in `rpg-lodge` 11.4, S2 | no reward and no mention of one |
 | X1 | `rpg-expedition` | on the Briefing, when no meal is aboard, a quiet link "See what is cooking" → `rpgLinks.galley()`; show `meal-*` buffs by name | its pause list already links here; the menu board shows what is aboard |
-| L1 | `rpg-lodge` | `gives` strings: Galley 1 / 3 / 5 "1 / 2 / 3 meals aboard each trip"; send "To the plots" to `/f/rpg-galley/plots` | the Stove opens instead; one tap away |
-| R1 | `rpg-chronicle` | Yarn lines for `galley.page` ("{by} wrote a new page: {recipe}.") | its generic line |
+| L1 | `rpg-lodge` | **Settled:** its Galley strings say "1 / 2 / 3 meals aboard each trip", and "To the plots" opens `/f/rpg-galley/plots` | — |
+| R1 | `rpg-chronicle` | **Settled:** it has lines for `galley.page` and reads `data.recipe` | — |
 | P1 | `rpg-content`, packs | an occasional `seed-{shortId}` flag in cache, errand and Tending bundles | seeds open by their own rules |
 | O1 | overview | add the pot-luck to the joint acts of 6.2, rule 4 (later work) | the pot-luck pays nothing |
 
@@ -817,3 +818,9 @@ meals aboard, provisions with the swap rule, solo and offline behavior.
 dents.
 **Later, in this order:** pot-luck (4.11) · bait and fish with `rpg-fishing` · the Soup Shortage Memorial · a kept menu card per
 expedition for `rpg-chronicle` · packed meals at the Kettle stop, which `rpg-campfire` lists as later work.
+
+### 11.7 Changes
+
+1. The provision `exchange` passes `to: 'me'`, not the member id, when there is no partner Tender (4.4).
+2. The daily reward call is named: `rpgMoments.dayDone('rpg-galley')` (7.1, S2).
+3. E1, L1 and R1 are settled.

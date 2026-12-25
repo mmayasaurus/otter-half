@@ -4,12 +4,12 @@ Feature · size M · priority 2 · domain `word-` (the Word Shore)
 Depends on: `word-kit`, `word-puzzle-kit`, `word-play-kit`, `word-duo-kit`, platform (`@/core/sdk`, `ui`, `fx`,
 `gamekit`, `services`, `live`, `nav`).
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/word/_overview.md` (sections 3, 4, 6).
-Kit signatures quoted here are the overview's sketches as refined by `docs/specs/word/word-play-kit.md`;
-where a kit's own spec, `index` or `README.md` differs, the kit wins and this module adapts (the division of
-ownership does not change). Flotsam imports no other feature; it shares only kits, the lexicon and deep finds.
+The kits and the Live kit are built; calls quoted here follow their real `index.ts`, `README.md` and
+`docs/api/live.md`. "Common word" always means a word in `solveRack(...).common`: an expected everyday word (common
+or familiar tier) of 4 or more letters. "Changes" at the end says what moved since the first version. Flotsam imports no other feature; it shares only kits, the lexicon and deep finds.
 
 Manifest: `id: 'word-flotsam'`, `title: 'Flotsam'`, `tagline: 'Seven letters wash ashore. Ninety seconds to
-comb them.'`, `icon: '🪵'`, `keywords: ['anagram', 'letters', 'rack', 'race', 'ghost', 'untangle']`,
+comb them.'`, `icon: '🪣'`, `keywords: ['anagram', 'letters', 'rack', 'race', 'ghost', 'untangle']`,
 `needsPartner: false` (Solo run works unpaired and offline).
 
 Contents: 1 Summary · 2 Modes · 3 Screens · 4 Rules · 5 Data · 6 Content · 7 Rewards and notices ·
@@ -250,8 +250,9 @@ in smaller type.
 
 `LiveLobby session={live}` from the Live kit: both otters at the tideline, Ready toggles, the kit's invite
 nudge, and an always-visible fallback **Play it now and leave a ghost** (goes to `/r/:roundId` as a Ghost
-round). Ready is enabled only when the dictionary is ready and the rack document is cached. When the session
-enters `countdown`, both phones navigate to `/r/:roundId` in its curtain phase.
+round). The lobby is mounted only once the dictionary is ready and the rack document is cached (a shimmer until
+then), so nobody can be ready without letters. At `session.startAt` both phones move to `/r/:roundId` with the clock
+running (4.8).
 
 ### 3.6 Solo run `/solo` and `/solo/run/:runId`
 
@@ -313,12 +314,13 @@ Constants live in `config.ts` and are named here in `CODE_STYLE`.
   `byLength` (number of common words per length), `commonCount`, `maxCommonScore` (sum of `TRACE_SCORE` over
   `common`) and `catchCount` (`fullLength.length`). Solution lists are never stored (overview 3.5).
 - Each rack gets a display name from `rackName(seed)` (6.6).
-- Shared racks are created once with `usePuzzle('word-flotsam', 'r.' + roundId, generate)`. The `generate`
+- Shared racks are created once with `ensurePuzzle('word-flotsam', 'r.' + roundId, generate, {
+  kind: 'round', genVersion, dictVersion })` when the round is set up, and read with `usePuzzle(…, { enabled })`, where
+  `enabled` waits for the dictionary (either call creates the rack if it is missing; one wins). The `generate`
   callback receives the kit's seed and builds `const r = rng(seed); const next = () => r.next();`. Solo racks
   are generated locally and never stored in shared documents (4.9).
 
-With today's `word-kit` there is no common list for three-letter words, so `common` holds words of 4 to 7
-letters. Three-letter words are playable and score, but are never "common": they are **small fry**. The spec
+`common` holds words of 4 to 7 letters by design of the kit. Three-letter words are playable and score, but are never "common": they are **small fry**. The spec
 never hard-codes this; everything derives from `solveRack(...).common`.
 
 ### 4.2 Building and submitting a word
@@ -333,8 +335,8 @@ On **Catch** (or Enter), in this order:
 2. `const r = entry.submitWord(rack.word)`, where
    `entry = useWordEntry(dict, { minLength: 3, maxLength: 7, multiset: letters.join(''), seen }, opts)` and
    `seen` is the set of my accepted words this round.
-3. `r.ok` → **accept**: append `[word, elapsedMs]` to my words, add `TRACE_SCORE(word.length)` to my raw
-   score, `recorder.mark('w', points)`, persist the draft, send a Live tick when in a Live round, call
+3. `r.ok` → **accept**: append the word to my words, add `TRACE_SCORE(word.length)` to my raw
+   score, `recorder.mark('w', points, rawScore)` (the third argument is the running total the ghost bar draws), persist the draft, send a Live tick when in a Live round, call
    `rack.clear()`, play the juice (section 8). If `word.length === 7`, run the catch step (4.5).
 4. `repeat` → the kit's toast ("Already in the net."), the existing chip pulses, `rack.clear()`.
 5. `unknown` → the kit's toast, with its **That's a word!** button when the word is askable. The picked
@@ -394,15 +396,16 @@ headlines the winner. Echo headlines the pair:
   8 to 12 "In step" · 13 or more "One haul".
 - **Joint total** = both Echo scores added; the Raft's best joint total is a record.
 
-**Tide chart.** `tideChart(byLength, foundWords, isCommon)` returns, for each length in `byLength`,
+**Tide chart.** `tideChart(byLength, foundWords, isCommonAnswer)` returns, for each length in `byLength`,
 `{ length, total, found }` where `found` counts my accepted words of that length for which
-`dict.isCommon(word)` is true, clamped to `total`. It is shown to both partners in every rack mode, so it is
-part of the game and not a hint (no badge). A **clean sweep** is `found === total` in every bucket.
+`isExpected(dict, word)` (from `word-puzzle-kit`) is true, clamped to `total`. It is shown to both partners in every rack mode, so it is
+part of the game and not a hint (no badge). Do **not** use `dict.isCommon`: it knows only the narrower common tier, so
+familiar words would never count and a clean sweep could not be reached. A **clean sweep** is `found === total` in every bucket.
 
 ### 4.5 The catch
 
 - Any accepted word of seven letters is a catch (so a vouched seven-letter word counts too).
-- First catch of a rack for me: set `catchAt = elapsedMs`, `recorder.mark('c')`, send the Live tick with
+- First catch of a rack for me: set `catchAt = elapsedMs`, `recorder.mark('c', undefined, rawScore)`, send the Live tick with
   `caught: true`, fill the flag on the tide chart, play the big moment (section 8). The moment is an overlay
   with `pointer-events: none`; it never blocks input and the clock keeps running.
 - Further catches on a rack with several full-length words are ordinary 9-point words with the smaller
@@ -417,7 +420,7 @@ part of the game and not a hint (no badge). A **clean sweep** is `found === tota
 - Ghost and Solo: tapping **Start** sets `startedAt = now() + COUNTDOWN_MS` (3000) and
   `endsAt = startedAt + seconds × 1000`, and immediately writes my run document (versus) or local run
   (solo). Letters turn over at `startedAt`.
-- Live: `startedAt = live.startAt` (the Live kit's shared start instant), same formula for `endsAt`.
+- Live: `startedAt = session.startAt` (the Live kit's shared start instant), same formula for `endsAt`.
 - The clock never pauses in a versus round: not when backgrounded, not on reload. A rack cannot be
   restarted or replayed by the same member.
 - The last submit is accepted up to 250 ms after `endsAt`. `RoundTimer` warns from 10 seconds.
@@ -434,11 +437,12 @@ part of the game and not a hint (no badge). A **clean sweep** is `found === tota
 
 ### 4.7 Ghost rules
 
-- Every versus run is recorded with `useGhostRecorder()`: `start()` at `startedAt`, `mark('w', points)` per
-  accepted word, `mark('c')` at the first catch, `finish(rawScore)`; then
-  `saveGhost('word-flotsam', roundId, run)`. Times and points only, never words, so the run is safe to read
-  before the reveal. Cap: `GHOST_MAX_EVENTS = 80`; later words still score and are folded into the last
-  event's points.
+- Every versus run is recorded with `useGhostRecorder()`: `start()` at `startedAt`,
+  `mark('w', points, rawScore)` per accepted word, `mark('c', undefined, rawScore)` at the first catch,
+  `finish(rawScore)`; then `saveGhost('word-flotsam', roundId, run, { keep: true, notify: false })` (`keep`: an open
+  round may outlive the kit's 14-day clean-up; no kit notice, because 7.2 sends its own). Times and points only, never words, so the run is safe to read
+  before the reveal. The kit caps a run at 300 events and 3,800 bytes, far above what 90 seconds
+  can produce; no cap of our own.
 - When I tap Start, my partner's ghost (`useGhost`) is snapshotted if it exists. If it does not exist yet I
   set the pace, even if my partner finishes while I am still playing.
 - The ghost bar shows raw points. The curtain says once: "The ghost shows raw points. Clashes are settled
@@ -447,24 +451,23 @@ part of the game and not a hint (no badge). A **clean sweep** is `found === tota
 
 ### 4.8 Live rules (then-tier)
 
-`useLiveSession<LiveState, LiveInput>({ feature: 'word-flotsam', init, reduce, onDrop: 'solo' })` and
-`LiveLobby` (shapes in 5.5). Align names with the Live kit's `index` and reference.
+The Live kit does the meeting and the countdown, nothing else: it pauses its own round when a phone drops or goes to
+the background, and this clock never pauses. Tidepool works the same way.
 
-1. The Live room for `roundId` ensures the rack document exists (`usePuzzle`). `init` returns the round id
-   from the host's route and empty maps. A guest whose route has a different `roundId` navigates to the
-   host's (toast "Joining Robin's rack") when that round exists and they have not played it.
-2. Both tap Ready; the kit runs its server-clock countdown (3 s). Both phones show 3-2-1 against
-   `live.startAt` and turn the tiles over at that instant. Each phone writes its own run document with
-   `startedAt` and `endsAt` at that moment.
-3. Each accepted word sends `{ k: 'tick', raw, count, caught }`; `reduce` stores it under the sender's id.
-   Ticks are best-effort; a missed one is corrected by the next.
-4. **I'm done** sends `{ k: 'done' }`. When both are done or `endsAt` passes, each phone finalises its own
-   round (4.6) and the host calls `live.end`. The reveal appears on both phones as soon as both sealed
-   entries exist.
-5. No pausing. If my partner's phone drops, mine continues and the chip reads "Robin drifted out of sight.
-   The clock keeps going." Their phone resumes from its draft if it returns in time, or finalises from the
-   draft afterwards. If they never saw the tiles turn over they have no run document and simply race my
-   ghost later.
+1. The Live room mounts `useLiveSession({ feature: 'word-flotsam', sessionId: roundId, init: {}, onDrop: 'end' })` and
+   `<LiveLobby soloLabel="Play it now and leave a ghost" onSolo={…}>`. One session per round, so nothing has to be
+   reset for **Another rack**. The lobby's Live banner links to the round the partner is waiting in.
+2. Both tap Ready; the kit counts down to `session.startAt`, the same server instant on both phones. At that instant
+   each phone writes its own run document and replaces the route with the play screen. A countdown called off more
+   than 1.5 s before zero returns to the lobby; closer than that, the start stands.
+3. Each accepted word sends `{ k: 'tick', raw, count, caught }` on `useChannel('word-flotsam.ticks.<roundId>')`.
+   Best-effort: the last tick is repeated every 4 s. Never words.
+4. **I'm done** ends my own round. Each phone finalises its own (4.6). The reveal appears on both phones as soon as
+   both sealed entries exist.
+5. No pausing, and no `ReconnectOverlay`. If my partner's phone drops (presence), mine continues and the chip reads
+   "Robin drifted out of sight. The clock keeps going." Their phone resumes from its draft if it returns in time, or
+   finalises from the draft afterwards. If they never saw the tiles turn over they have no run document and simply
+   race my ghost later.
 6. **Another rack** on a Live result creates a new round with the same style and `way: 'live'`, merges
    `next: newRoundId` into the finished round document and goes to `/live/<newRoundId>`. The other phone's
    result footer then shows **Join Robin for another**.
@@ -516,6 +519,8 @@ part of the game and not a hint (no badge). A **clean sweep** is `found === tota
   Confirming merges `status: 'banked', bankedBy: me.id` into the round document, reports it as a solo
   finish (7.1), records my deep finds, and clears the partner's inbox item. The partner's lobby card
   disappears.
+- Do not call `forceReveal()` when banking: a partner who was mid-run still submits, and the round then reveals as
+  usual. `RunDoc.reported` keeps each member to one finish.
 - Then-tier housekeeping on lobby open: for rounds beyond the 30 most recent finished ones, delete their
   run documents; keep at most 20 Solo run summaries per member. Round documents keep their summaries.
 
@@ -561,8 +566,8 @@ part of the game and not a hint (no badge). A **clean sweep** is `found === tota
 
 ## 5. Data model
 
-No strict-private documents. Sealing is whatever `useSealedRound` provides (platform sealed documents keyed
-by round id; "casual" in overview terms). Hidden information otherwise follows the honour system: the rack
+No strict-private documents. Sealing is `useSealedRound`'s default, `casual`: the entry is scrambled in a shared
+document and the app never shows it early, but the server does not lock it. Honour system throughout: the rack also
 sits in the local cache before Start and is simply not shown.
 
 ### 5.1 Collections
@@ -572,7 +577,7 @@ sits in the local cache before Start and is simply not shown.
 | `word-flotsam.daily` / `r.<roundId>`, `u.<roundId>` | `usePuzzle` (first opener) | compare-and-set create-if-absent | `StoredPuzzle<RackPayload>` / `StoredPuzzle<UntanglePayload>` |
 | `word-flotsam.rounds` / `<roundId>` | both phones | create: plain `set`; later: plain `merge` of member-keyed or deterministic fields; `pairReported` by compare-and-set | `RoundDoc` |
 | `word-flotsam.runs` / `<roundId>.<memberId>` | its member | plain `set` / `merge`; `reported` by compare-and-set | `RunDoc` |
-| `word-flotsam.sealed` / kit-defined | `useSealedRound` | sealed create, once | `FlotsamEntry` / `UntangleEntry` |
+| `word-flotsam.sealed` / kit-defined | `useSealedRound` | create, once; casually sealed; at most 2,000 bytes | `FlotsamEntry` / `UntangleEntry` |
 | `word-flotsam.ghosts` / kit-defined | `saveGhost` | plain | `GhostRun`, under 4 KB |
 | `word-flotsam.solo` / `<runId>` | its member, at run end | plain `set` | `SoloRunDoc` |
 | `word-flotsam.records` / `<memberId>` | its member | plain `merge`, `db.inc` for counters | `RecordsDoc` |
@@ -626,7 +631,7 @@ interface RunDoc {
 
 interface FlotsamEntry {                    // sealed result R for a rack round
   v: 1;
-  words: [word: string, tMs: number][];    // accepted words in the order found
+  words: string[];                         // accepted words in the order found (no times: nothing shows them)
   raw: number;
   catchAt: number | null;                  // ms from start to my first seven-letter word
   startedAt: number; endedAt: number;
@@ -655,13 +660,13 @@ interface RecordsDoc {
   bestUntangleMs?: number;
   catches?: number; words?: number;        // lifetime counters (db.inc)
   longest?: { w: string; at: number };
-  bestJointEcho?: number;                  // same value merged by both members
+  bestJointEcho?: number;                  // each phone merges it into its own record at the reveal
 }
 ```
 
 ### 5.3 Ghost events
 
-`{ t, k: 'w', v: points }` per accepted word and `{ t, k: 'c' }` at the first catch. `finalScore` is the raw
+`{ t, k: 'w', v: points, s: rawScore }` per accepted word and `{ t, k: 'c', s: rawScore }` at the first catch. `finalScore` is the raw
 score. Nothing else is recorded.
 
 ### 5.4 Local-only state (`idb-keyval`, never synced)
@@ -678,12 +683,8 @@ Settings: `useMySetting('word-flotsam.lastSetup', …)`, `…confirmEndEarly` (t
 ### 5.5 Ephemeral traffic (Live, then-tier)
 
 ```ts
-interface LiveState {
-  roundId: string;
-  raw: Record<MemberId, number>; count: Record<MemberId, number>;
-  caught: Record<MemberId, boolean>; done: Record<MemberId, boolean>;
-}
-type LiveInput = { k: 'tick'; raw: number; count: number; caught: boolean } | { k: 'done' };
+// useChannel('word-flotsam.ticks.<roundId>')
+interface Tick { k: 'tick'; raw: number; count: number; caught: boolean }
 ```
 
 Presence: `setPresence({ flotsam: { at: 'live', id: roundId } })` while in the Live room (cleared on
@@ -783,7 +784,7 @@ rules) if the dictionary disagrees.
 - **Fixture B**, letters of PAINTER: expected to have three full-length words (painter, pertain, repaint),
   for the several-catches rules.
 - **Untangle fixture**, ten scrambles with their intended answers, for example `nlogao` → lagoon ·
-  `bbleep` → pebble · `rdeipl` → ripple · `rrcunet` → current · `lhtsiwe` → whistle · `nkbtale` → blanket ·
+  `bbleep` → pebble · `rpeipl` → ripple · `rrcunet` → current · `lhtsiwe` → whistle · `nkbtale` → blanket ·
   `drite` → tired (also accepts tried) · `lhsoa` → shoal (also accepts halos).
 
 ---
@@ -799,6 +800,12 @@ and Flotsam never names an amount. Two once-only guards:
 - **Pair-level events** (`together`, feed posts about both partners): the same pattern on the round
   document with `{ pairReported: me.id }`. Only the phone whose write succeeds sends them.
 
+Every `finished` and `together` also carries a `ref`, the kit's idempotency key: the round id for a shared round (also
+when banked), the run id for a Solo run, and `day.<raftDayKey()>` for `together`. So catches, echoes and clean
+Untangles earn **one Pearl per Raft day** between them (Pearls have no platform cap); the moment itself plays every
+time. `best` values are kept per member by the kit, and the first value is a silent baseline: take "new best" from
+`RecordsDoc`.
+
 ### 7.1 Events
 
 | When | Event(s) |
@@ -807,7 +814,7 @@ and Flotsam never names an amount. Two once-only guards:
 | A revealed rack round is a shared catch (pair-level) | `together` · `reason: 'catch'` |
 | Echo round revealed in the top tier, 13+ echoes (pair-level) | `together` · `reason: 'echo'` |
 | My raw score on a 90-second rack beats `bestRaw` (versus or timed solo) | `best` · `key: 'raw'` · higher is better |
-| Echo joint total beats `bestJointEcho` (pair-level) | `best` · `key: 'echo-joint'` · higher is better |
+| Echo joint total beats my `bestJointEcho` (member-level: each phone for itself) | `best` · `key: 'echo-joint'` · higher is better |
 | A Solo run ends having played at least one rack | `finished` · `mode: 'solo'` |
 | A timed Solo run beats `bestSolo` (`isBetterRun`) | `best` · `key: 'solo-racks'` · `value: cleared` · higher is better |
 | An Untangle is revealed (member-level) | `finished` · `mode: 'versus'` · `outcome` |
@@ -816,16 +823,18 @@ and Flotsam never names an amount. Two once-only guards:
 | A round is banked | `finished` · `mode: 'solo'` |
 
 A loss pays the same finish reward as a win apart from the platform's small win bonus (overview 3.8). A draw
-maps to `together` inside the kit. Calm Solo runs send only `finished`. Pearls are requested only through
+maps to `together` inside the kit (its own `ref`, the round id). Calm Solo runs send only `finished`. Pearls are requested only through
 `together`.
 
-### 7.2 Notifications (`notify.partner`, all keyed; nothing else is ever sent)
+### 7.2 Notifications (all keyed; nothing else is ever sent)
+
+Our own keys also end in `:<recipient's member id>`, because clearing a key clears it in both inboxes.
 
 | Trigger | Kind | Title · body | Key | Cleared |
 |---------|------|--------------|-----|---------|
 | I finish a round my partner has not played | `turn` | "{me} left a ghost on the tideline" · "{name} · {style}. Race it whenever." (Untangle: "{me} untangled ten" · "Same ten are waiting for you.") | `word-flotsam:ghost:<roundId>` | when they submit, or on banking |
 | I send it as a challenge | `turn` | "{me} sent you a Flotsam challenge" · the tease, or "{name} · {style}" | same key (the newer item replaces the older) | same |
-| I finish a round my partner played first | `info` | "The haul is in" · "{name}: come and see who found what." | `word-flotsam:reveal:<roundId>` | when they open the result |
+| I finish a round my partner played first | `info` | "The haul is in" · "{name}: come and see who found what." | the kit's: pass this text as `useSealedRound`'s `notify: { title, body, link }`; never send a second one | `markSeen()` when they open the result |
 | Live invite | — | the Live kit's own nudge (at most hourly) | — | — |
 | Vouch asks | — | sent and batched by the word kits | — | — |
 
@@ -836,7 +845,7 @@ route for reveals. No reminders, no "you haven't played", no report of the partn
 
 | Moment | Text (a predicate) | Key | Notes |
 |--------|--------------------|-----|-------|
-| Challenge sent | "left a Flotsam challenge: “{tease}”" (no tease: "left a Flotsam challenge on the tideline") | `word-flotsam:challenge:<roundId>` | link to the rack; icon 🪵 |
+| Challenge sent | "left a Flotsam challenge: “{tease}”" (no tease: "left a Flotsam challenge on the tideline") | `word-flotsam:challenge:<roundId>` | link to the rack; icon 🪣 |
 | Shared catch | "both hauled in {WORD}" | `word-flotsam:catch:<raftDayKey>` | `together: true`; at most one per Raft day |
 | Echo top tier | "echoed {n} words in Flotsam" | `word-flotsam:echo:<roundId>` | `together: true` |
 | Clean sweep (every common word, alone, in a versus round or a timed solo rack) | "swept a whole rack clean in Flotsam" | `word-flotsam:sweep:<roundId or runId.index>` | rare |
@@ -931,11 +940,11 @@ All sound, haptics and bursts go through `@/core/fx` and `wordFx`, so device pre
    ghost card and an inbox item within about a second; B's letters equal A's; B sees the ghost bar move
    and, if A found the catch, the ghost's flag at the right moment; when B finishes, the haul plays on B
    and A's phone shows "The haul is in" with identical scores; shared words appear as clashed on both.
-9. Before B plays, A sees only their own list and no missed words; B's entry is locked on A's phone.
+9. Before both have played, A sees only their own list and no missed words, and B sees only the ghost's points.
 10. **Send as a challenge** posts exactly one feed card and updates the single inbox item with the chosen
     tease; both link to the rack; the panel cannot be used twice.
 11. When both partners found the catch on the same rack, the catch card says so on both phones and the
-    together reward is requested exactly once across both phones and reloads.
+    together reward is requested exactly once across both phones and reloads (one Pearl per Raft day, 7.1).
 12. The result lists every word neither partner found: common words first (longest first, then A to Z),
     then the collapsed remainder; no denied word appears; deep finds show their finder.
 13. Reloading mid-round restores my words and the true remaining time; opening after time is up submits
@@ -1011,12 +1020,12 @@ e2e.play.mjs  README.md
 - `compareLists` / `roundOutcome`: Clash and Echo totals, shared detection, empty lists, the 4.4 example,
   equal margin under both styles (property test over random lists), draw.
 - `echoTier` boundaries (3 / 4, 7 / 8, 12 / 13).
-- `tideChart`: counts only common words, clamps to totals, ignores three-letter and deep words;
+- `tideChart`: counts only common words (a familiar-tier word counts; `dict.isCommon` would miss it), clamps to totals, ignores three-letter and deep words;
   `isCleanSweep`.
 - `missedWords`: common first, longest then A to Z, remainder second, denied words removed, words found by
   either partner removed.
 - Round reducer: acceptance order of 4.2, the 250 ms grace, catch detection and `catchAt` set once,
-  several catches on fixture B, the 80-event ghost cap, early end, recovery from a draft.
+  several catches on fixture B, ghost marks carrying the running score, early end, recovery from a draft.
 - Solo: `soloSeconds` at 1, 3, 4, 6, 7, 9, 10, 25; float loss on timeout without a catch; no loss with
   one; run ends on the third loss; **End the run here** loses nothing; reopen after `endsAt` resolves the
   rack from saved words; `isBetterRun` ordering; `toRunDoc` caps rows at 40.
@@ -1039,17 +1048,10 @@ and Untangle are covered when built; report anything unverified.
 
 ### 11.5 Risks
 
-- **Kits not built yet.** Signatures here are sketches. Build logic and Solo run first, then align with
-  each kit's `index` and `README.md`. Never stub a kit's files; write a request under `docs/requests/` for
-  anything missing. Likely candidates: reading the partner's ghost by round id before the reveal; knowing
-  whether the partner's sealed entry exists while it is locked; an idempotency key on `wordMoment`; a
-  `generateRack` that reports its own band so 4.1's defensive check can be dropped.
 - **Rack quality** depends on the authored common lists. If golden tests show racks with too few or too
   many answers, tune the kit's band, never a per-feature list.
-- **Live kit session per round.** If one session cannot be reused for "Another rack", fall back to a tiny
-  protocol on `useChannel('word-flotsam.live')`: `{ k: 'ready', roundId }`, `{ k: 'go', roundId, startAt }`
-  (sent by the member with the lower id), `{ k: 'tick', … }`, `{ k: 'done' }`. Everything durable already
-  lives in documents.
+- **Live is a meeting place only** (4.8). Anything that waits on the session after the tiles turn over would inherit
+  the kit's pause.
 - **Compare-and-set needs the server.** Rack creation and the reporting guards fail offline; each has a
   stated fallback (explain, retry on next visit). Solo run needs none of them until its end-of-run write,
   which is a plain offline-safe `set`.
@@ -1078,3 +1080,16 @@ calm practice mode with computed hints (first letter, length reveal) and the ott
 with a set result; a daily rack keyed on `raftDayKey()`; fair-play handicaps (extra seconds or a raised
 minimum length for one partner); a home-screen widget showing a waiting ghost; a race replay chart drawn
 from both ghost runs; free-text challenge messages (belongs with Together's chat).
+
+---
+
+## Changes (critic pass, after the kits were built)
+
+- **Icon** is 🪣 (🪵 is Raft Tiles).
+- **Common words:** the tide chart uses `isExpected`, not `dict.isCommon`; with the latter a clean sweep was impossible.
+- **Entry:** `FlotsamEntry.words` is `string[]`, which stays well under the kit's 2,000-byte limit.
+- **Ghosts:** marks carry the running score; ghosts are kept and silent; the 80-event cap is gone.
+- **Live:** the session does the ready check and countdown only; ticks go over `word-flotsam.ticks.<roundId>`.
+- **Moments:** `ref` everywhere; at most one `together` Pearl per Raft day besides draws.
+- **Notices:** "The haul is in" is the kit's own reveal notice. Sealing is casual. Banking never forces a reveal.
+- **Fixture:** `rpeipl` → ripple (the old scramble was not an anagram).

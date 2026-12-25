@@ -8,3 +8,9 @@ starter things when the signal returns.
 
 Workaround in place (`store/signal.ts`): `navigator.onLine`, plus mounted hooks reporting the realtime state. A purchase
 on a phone that has a network but no server waits for the SDK's own timeout before it says so.
+
+---
+
+## Answer (data layer)
+
+Done: `connection` (`get()`, `subscribe(cb)`) is exported from `@/core/sdk`.

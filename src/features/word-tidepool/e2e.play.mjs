@@ -1,6 +1,5 @@
 // Two phones at the Tidepool: practice (also offline), a ghost race with a reload, a live race, and one shared net.
 export const timeout = 900;
-export const allowErrors = [/word-tidepool: .* did not go through/];
 
 export default async function ({ a, b, pair, shot, step, expect, open, reload, ready }) {
   const A = pair.a.name;
@@ -71,7 +70,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, r
     const before = await raw(a);
     expect(before).toBeGreaterThan(0);
     await tap(a, w1.path);
-    await expect(a.getByText("That one's in the net already").first()).toBeVisible();
+    await expect(a.getByText("Already in the net.").first()).toBeVisible();
     expect(await raw(a)).toBe(before);
     await shot('practice', { only: 'a' });
     await finish(a);

@@ -520,7 +520,9 @@ clever from here. Take a few back." Marks the run `nudged`. Never offered in Few
 | `arcade-glass-jars.gifts` | `newId()` | both | author creates; receiver solves | create plain `set`; solve `db.update`; reaction plain `merge`; take back `del` with `ifRev` |
 | `arcade-glass-jars.drafts` | `<memberId>` | author only (`private: true`) | that member | plain `set`, `del` on send |
 
-`slot`: `journey`, `pours`, `daily`, `c-<challengeId>` or `g-<giftId>`. No sealed documents (the kit owns those)
+`slot`: `journey`, `pours`, `daily`, `c-<challengeId>` or `g-<giftId>`. A saved run is resumed only if it belongs to
+what was opened: a `daily` run whose `context.raftDay` is not the launched day, or a `journey` run for another set,
+is replaced by a fresh one. No sealed documents (the kit owns those)
 and no channel traffic. Presence is read with `usePresence()` only.
 
 ### 5.2 Shapes
@@ -603,9 +605,18 @@ hides a paw whose container is part of the latest pour.
 - **Joint pour, undo, reset:** compute with the pure rules, then `db.set(…, { ifRev: doc.rev })`. Input is
   locked while the write is in flight. No blind retry on `ConflictError`.
 - **Joint clear:** `db.del(…, { ifRev: doc.rev })`.
-- **Gift solve:** `db.update(gifts, id, cur => cur?.status === 'sent' ? { ...cur, status: 'solved', pours,
-  glints } : undefined)`. Offline the note still opens at once; the update is retried on lobby mount and when
-  `useConnection().online` rises, from the kept run document.
+- **Gift solve:** `db.update` with a function that never returns `undefined`, because that **deletes** the document:
+
+  ```ts
+  await db.update<GiftDoc>(GIFTS, id, (cur) => {
+    if (!cur) throw new GiftGone();                       // taken back meanwhile: aborts, writes nothing
+    return cur.status === 'sent' ? { ...cur, status: 'solved', pours, glints } : cur;   // first solve counts
+  });
+  ```
+
+  On `GiftGone` keep the note on screen, delete the run document and skip the reward, feed post, stat and notice.
+  Offline the note still opens at once; the update is retried on lobby mount and when `useConnection().online`
+  rises, from the kept run document.
 - A phone writes a joint tray only if `doc.rulesVersion === RULES_VERSION`. Newer: "Jo's app is newer. Refresh to
   keep pouring." Older: "This tray was set out before an update." with **Clear this tray**.
 
@@ -807,7 +818,8 @@ first time; `{ result: 'done', vs: 'partner', mode: 'joint', key: jointId }` on 
     tray. Finishing over budget records no win and uses kind copy.
 16. **Two phones, gift.** A muddles 5 colours from sorted jars, coats two units, writes a note and sends. B sees a
     corked parcel with no hint of a note, unwraps, solves and reads it. A gets "Jo sorted your tray" with the
-    pour count, and B's reaction appears on A's phone.
+    pour count, and B's reaction appears on A's phone. Solving the same gift again leaves the document as it was,
+    and a gift taken back while B was solving it does not come back.
 17. The builder refuses every backward pour that the forward pour would not exactly undo. Property test: 500
     random backward scrambles are all solved by their reversed line.
 18. Offline: the Window, free Fewest Pours and a received gift are fully playable and sync later; a joint pour is
@@ -880,7 +892,19 @@ is.
   the domain's module contract, the same one `arcade-sand-sketches` makes.
 - *Why not the Match kit.* Its matches have two seats and a winner; Joint Budget is a joint board with a shared
   undo. As the overview allows, it is one compare-and-set document plus notifications.
-- *Reward keys.* `gift.solved` and `coop.win` pay the calling member, so both phones must call them. Check this
-  against the finished kit.
+- *Reward keys.* `gift.solved` and `coop.win` pay the calling member, so both phones must call them (confirmed in the
+  finished kit). `coop.win` and `recordOutcome` keys are not scoped by game; `jointId` comes from `newId()`, so it is
+  safe.
 - *Undo tug-of-war.* Either partner can undo the other's pour. The button names whose pour it is and the copy is
   gentle; if it annoys in play, limit undoing a partner's pour to one per turn.
+
+---
+
+## Changes
+
+Review pass, for anyone who has already started from this file:
+
+- 5.3 Gift solve: the update function returned `undefined` for a gift that was already solved, which deletes it. It now
+  returns the document unchanged, and throws when the gift is gone. Checklist 16 covers both.
+- 5.1: a saved daily run from another day, or a journey run for another set, is replaced instead of resumed.
+- 11: the reward-key question is answered. The vectors in 4.5 and the example in 4.11 were run again and hold.

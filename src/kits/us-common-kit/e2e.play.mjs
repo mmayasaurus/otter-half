@@ -135,9 +135,11 @@ export default async function ({ a, b, shot, step, expect, log }) {
       const clash = await p.evaluate(() => [...document.querySelectorAll('.uck-sky')].some((sky) => {
         const range = document.createRange();
         range.selectNodeContents(sky.querySelector('[data-clock]'));
-        const time = range.getBoundingClientRect();
+        // Width from the words, height from their line: the font's own box reaches well past the visible digits.
+        const right = range.getBoundingClientRect().right;
+        const line = sky.querySelector('[data-clock]').getBoundingClientRect();
         const otter = sky.querySelector('[data-otter]').getBoundingClientRect();
-        return time.right > otter.left && time.bottom > otter.top + 1;
+        return right > otter.left && line.bottom > otter.top + 1;
       }));
       expect(clash).toBe(false);
     }

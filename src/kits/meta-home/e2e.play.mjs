@@ -1,4 +1,6 @@
 // Two phones on the real route '/': a live touch, a bottle and its replay, no signal, privacy, the dock and the nap.
+export const timeout = 420; // several waits for presence and for a page to come back
+
 const docsOf = (page, coll) => page.evaluate(async (c) => {
   const { db } = await import('/src/core/sdk/index.ts');
   return (await db.fetch(c)).map((d) => ({ id: d.id, data: d.data ?? null, locked: d.locked ?? false }));

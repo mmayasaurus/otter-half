@@ -159,14 +159,14 @@ function opensSoonest(e: Envelope<unknown>): number | undefined {
   return undefined;
 }
 
-/** When the next `at` envelope of a collection opens, as a delay capped at 12 h; undefined when none is waiting. */
-export function nextOpeningDelay(entries: Iterable<EnvelopeEntry<unknown>>, now: number): number | undefined {
+/** When the next `at` envelope of a collection opens; undefined when none is waiting. */
+export function nextOpeningAt(entries: Iterable<EnvelopeEntry<unknown>>, now: number): number | undefined {
   let next: number | undefined;
   for (const { main } of entries) {
     if (!main || main.rule?.type !== 'at' || main.rule.when <= now) continue;
     if (next === undefined || main.rule.when < next) next = main.rule.when;
   }
-  return next === undefined ? undefined : Math.min(12 * 3_600_000, next - now + 20);
+  return next;
 }
 
 const newestFirst = (a: Envelope<unknown>, b: Envelope<unknown>): number =>

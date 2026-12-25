@@ -6,10 +6,10 @@ import { SealError } from './errors';
 import { assertCollection, assertMemberId, assertSealId, draftId } from './ids';
 import { pairIndex, snapshotFrom, snapshotNow } from './pair-index';
 import {
-  derivePair, nextBoundaryDelay, planEdit, planMarkSeen, planRelease, planRemove, planSaveDraft, planSeal, planUnsend,
+  derivePair, nextBoundaryAt, planEdit, planMarkSeen, planRelease, planRemove, planSaveDraft, planSeal, planUnsend,
   runCompareAndSet, type PairCtx, type PairIO, type PairPlan, type PairSnapshot,
 } from './pair-logic';
-import { cacheReady, report, useSynced, useWake } from './platform';
+import { cacheReady, report, useSynced, useWakeAt } from './platform';
 import type { PairOptions, PairState, SealedPair } from './types';
 
 const FLUSH_TIMEOUT_MS = 8_000;
@@ -42,7 +42,7 @@ export function useSealedPair<T extends Json>(collection: string, pairId: string
   const { online } = useConnection();
 
   const snap = useMemo(() => snapshotFrom<T>(docs, pairId, me), [docs, pairId, me]);
-  const tick = useWake(nextBoundaryDelay(snap, now()));
+  const tick = useWakeAt(nextBoundaryAt(snap, now()));
   const state = useMemo<PairState<T>>(
     () => derivePair(snap, { me, now: now(), synced, defaults, ready: !loading }),
     // `tick` stands for the clock: the derivation is repeated when a boundary passes
@@ -120,12 +120,12 @@ export function useSealedPairs<T extends Json>(collection: string, opts?: PairOp
     const ids = [...pairIndex(docs)].filter(([, rows]) => rows.parts.size > 0).map(([id]) => id);
     return ids.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)).map((pairId) => ({ pairId, snap: snapshotFrom<T>(docs, pairId, me) }));
   }, [docs, me]);
-  let delay: number | undefined;
+  let next: number | undefined;
   for (const p of pairs) {
-    const d = nextBoundaryDelay(p.snap, now());
-    if (d !== undefined && (delay === undefined || d < delay)) delay = d;
+    const at = nextBoundaryAt(p.snap, now());
+    if (at !== undefined && (next === undefined || at < next)) next = at;
   }
-  const tick = useWake(delay);
+  const tick = useWakeAt(next);
   return useMemo(
     () => pairs.map(({ pairId, snap }) => ({ pairId, state: derivePair(snap, { me, now: now(), synced, defaults, ready: !loading }) })),
     [pairs, me, synced, defaults, loading, tick],

@@ -119,6 +119,12 @@ describe('pickSuggestion', () => {
     const history = { ...EMPTY, suggestions: [{ cls: 'crate' as const, ref: 'crate:1' }] };
     expect(pickSuggestion([crate(1), crate(2)], history, 's').ref).toBe('crate:2');
   });
+  it('takes one season step when two sources offer the same', () => {
+    const step = (ref: string): SuggestionCandidate => ({ cls: 'season-step', ref, vars: { path: 'Tidewater' }, link: '/almanac/paths' });
+    const [mine, theirs] = [step('season-step:a'), step('step:b')];
+    const history = { ...EMPTY, suggestions: [{ cls: 'day' as const, ref: 'season-step:a' }] };
+    expect(pickSuggestion([theirs, mine], history, 's').cls).toBe('evergreen');
+  });
   it('falls back to an evergreen idea with a shell link', () => {
     const { suggestion } = composeReport(reportInput());
     expect(suggestion.key).toBe('suggest.evergreen');

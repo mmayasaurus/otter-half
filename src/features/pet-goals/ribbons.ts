@@ -36,6 +36,13 @@ export function updateRibbon(entryId: string, change: Partial<Pick<Ribbon, 'wave
   emit(ribbons.map((r) => (r.entryId === entryId ? { ...r, ...change } : r)));
 }
 
+/** Take the one wave this ribbon has. False when it is already used, however fast the second tap came. */
+export function claimWave(entryId: string): boolean {
+  if (!ribbons.some((r) => r.entryId === entryId && r.canWave && !r.waved)) return false;
+  updateRibbon(entryId, { waved: true });
+  return true;
+}
+
 export function clearRibbons(): void {
   emit([]);
 }

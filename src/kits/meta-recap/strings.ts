@@ -151,6 +151,8 @@ export const S = {
   'raftday.row.game.label': 'Most played together',
   'raftday.row.kept-question.label': 'A question we kept',
   'raftday.question.heading': 'One to talk about',
+  'btn.answer': 'Answer together',
+  'btn.answers': 'Read our answers',
   'raftday.home.fallback': 'The Raft has another month in its timbers.',
 
   // ---- First Season Together
@@ -244,14 +246,12 @@ export const S = {
 
   // ---- feed lines (stored; read by both)
   'feed.kept': 'We kept a Tide Report in the Logbook',
-  'feed.raftday': 'We reached Raft Day {n}',
   'feed.season': 'We finished our first season together',
 } as const;
 
 /** The titles of the three notices; they also pass the stricter nudge lint. */
 export const NOTICES = {
   'notice.app.report.title': "This week's Tide Report is in",
-  'notice.app.raftday.title': "It's Raft Day {n} on the Raft",
   'notice.app.season.title': 'Your first season is in the Logbook',
 } as const;
 

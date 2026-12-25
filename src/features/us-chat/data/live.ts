@@ -1,5 +1,5 @@
 // Typing dots over the realtime channel. Never written to a document (spec 4.10).
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { now, setPresence, useChannel, usePartner, usePresence } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { sfx } from '@/core/fx';
@@ -22,8 +22,9 @@ export function usePartnerInThread(): boolean {
   return online && state?.[IN_THREAD] === true;
 }
 
-export function usePublishInThread(): void {
+export function usePublishInThread(active: boolean): void {
   useEffect(() => {
+    if (!active) return;
     const publish = (): void => setPresence({ [IN_THREAD]: document.visibilityState === 'visible' ? true : null });
     publish();
     document.addEventListener('visibilitychange', publish);
@@ -31,7 +32,7 @@ export function usePublishInThread(): void {
       document.removeEventListener('visibilitychange', publish);
       setPresence({ [IN_THREAD]: null });
     };
-  }, []);
+  }, [active]);
 }
 
 export interface Typing {
@@ -80,10 +81,20 @@ export function useTyping(): Typing {
   return { theirs: active && isTyping(state, now()), mine, arrived };
 }
 
+export interface ChatSound {
+  (name: SfxName, options?: SfxOptions): void;
+}
 /** Chat's own little sounds: they obey the Chat switch and the app-wide one. */
-export function useChatSound(): (name: SfxName, options?: SfxOptions) => void {
+export function useChatSound(): { play: ChatSound; chime(): void } {
   const [on] = useMySetting<boolean>(SETTING.sounds, true);
-  return useCallback((name, options) => {
-    if (on) sfx.play(name, options);
-  }, [on]);
+  return useMemo(() => ({
+    play: (name, options) => {
+      if (on) sfx.play(name, options);
+    },
+    chime: () => {
+      if (!on) return;
+      sfx.tone(523, 0.22, { delay: 0.55 });
+      sfx.tone(784, 0.34, { delay: 0.78 });
+    },
+  }), [on]);
 }

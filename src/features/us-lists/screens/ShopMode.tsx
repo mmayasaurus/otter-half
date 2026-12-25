@@ -109,7 +109,11 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
   });
   useEffect(() => arrivals(), [inRun]);
 
-  const groups = useMemo(() => tileGroups(list, inRun, run.data, hide), [list, inRun, run.data, hide]);
+  // A tick lowers the flare, but the tile keeps its place up top for the rest of the run.
+  const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
+  const flared = inRun.filter((r) => r.data.flare != null && !pinned.has(r.id));
+  if (flared.length > 0) setPinned(new Set([...pinned, ...flared.map((r) => r.id)]));
+  const groups = useMemo(() => tileGroups(list, inRun, run.data, hide, pinned), [list, inRun, run.data, hide, pinned]);
   const toggle = (r: ItemRow): void => {
     if (!live) return;
     const title = nice(r.data.title);
@@ -238,11 +242,10 @@ function Island({ look }: { look: Parameters<typeof OtterAvatar>[0]['look'] }) {
 
 interface TileGroup { id: string; label: string; emoji: string; rows: ItemRow[] }
 
-function tileGroups(list: ListRowData, rows: readonly ItemRow[], run: RunDoc, hide: boolean): TileGroup[] {
+function tileGroups(list: ListRowData, rows: readonly ItemRow[], run: RunDoc, hide: boolean, pinned: ReadonlySet<string>): TileGroup[] {
   // Position never depends on the tick, so nothing moves under the thumb. A last-call tile stays up top all run.
   const visible = hide ? rows.filter(isOpen) : rows;
-  const flares = visible.filter((r) => r.data.flare != null);
-  const top = [...flares, ...visible.filter((r) => r.data.flare == null && isLastCallItem(r, run))];
+  const top = [...visible.filter((r) => pinned.has(r.id)), ...visible.filter((r) => !pinned.has(r.id) && isLastCallItem(r, run))];
   const out: TileGroup[] = top.length ? [{ id: 'top', label: 'Up top', emoji: '🚩', rows: top }] : [];
   for (const id of mergeSectionOrder(list.data.sectionOrder)) {
     const inIt = visible.filter((r) => !top.includes(r) && (isSectionId(r.data.section) ? r.data.section : 'other') === id);

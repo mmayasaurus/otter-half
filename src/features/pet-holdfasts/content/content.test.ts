@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { POOLS } from './copy';
 import { GROUPS, QUICK_STARTS, TEMPLATES, template } from './templates';
 
+const SOURCES = import.meta.glob<string>(['./copy.ts', './templates.ts'], { query: '?raw', import: 'default', eager: true });
 const len = (s: string): number => [...s].length;
 
 describe('templates', () => {
@@ -38,8 +38,9 @@ describe('copy', () => {
   });
   it('never uses a banned word', () => {
     const banned = /\b(streaks?|missed|failed|lapsed|forgot|overdue|lonely|sad otter|come back|should|must|pets?)\b/i;
-    for (const file of ['templates.ts', 'copy.ts']) {
-      const lines = readFileSync(new URL(file, import.meta.url), 'utf8').split('\n').filter((l) => !/^\s*\/\/|^import /.test(l));
+    expect(Object.keys(SOURCES)).toHaveLength(2);
+    for (const text of Object.values(SOURCES)) {
+      const lines = text.split('\n').filter((l) => !/^\s*\/\/|^import /.test(l));
       for (const line of lines) expect(line).not.toMatch(banned);
     }
   });

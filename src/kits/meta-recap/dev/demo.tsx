@@ -56,6 +56,8 @@ async function build(): Promise<Engine> {
     ...EMPTY_LIVE, ready: true, togetherDays: 23, pawHolds: 6, bondLevel: 7, season: (query.get('season') as SeasonId | null) ?? 'winter',
     stats: { 'meta.pairs.question': 14, 'meta.together': 31, 'meta.wake.reactions': 12 },
     features: [{ id: 'word-foam', title: 'Foam Letters', game: true, link: '/f/word-foam', minutes: [5, 10] }],
+    raftDay: { n: 1, date: '2026-12-01', question: { id: 'demo-1', text: 'Which part of this month would you happily live twice?' } },
+    pairedDay: start,
     waiting: { title: 'Wren left a move in Crab Shuffle', link: '/f/table-crabs' },
   };
   stores.forEach((s) => s.setLive(live));
@@ -65,6 +67,7 @@ async function build(): Promise<Engine> {
   };
   const run = async (day: string) => {
     raft.clock.now = noon(day);
+    stores.forEach((s) => s.setLive({ ...live, raftDay: day >= '2026-12-01' ? live.raftDay : null }));
     for (const s of stores) await s.ensureCurrent();
   };
   if (view !== 'empty' && view !== 'wiped') {
@@ -78,8 +81,9 @@ async function build(): Promise<Engine> {
       await run(addDays('2026-11-08', week * 7));
     }
     if (view === 'season') {
+      raft.clock.now = noon('2026-12-21');
       stores.forEach((s) => s.setLive({ ...live, firstSeasonOpen: true, togetherDays: 61, bondLevel: 20 }));
-      await run('2026-12-21');
+      await mine.ensureCurrent();
     }
   }
   if (view === 'home') {
@@ -103,7 +107,7 @@ async function build(): Promise<Engine> {
     await mine.ensureCurrent();
   }
   Object.assign(window, { __demo: { raft, mine, theirs } });
-  return { store: mine, parts, useOtters: () => people.map((p) => ({ ...p, look: LOOKS[p.id] })) };
+  return { store: mine, parts, useOtters: () => people.map((p) => ({ ...p, look: LOOKS[p.id] })), useAnswersOpen: () => query.has('answered') };
 }
 
 const START: Record<string, string> = {

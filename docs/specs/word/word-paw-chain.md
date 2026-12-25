@@ -628,6 +628,9 @@ examples in the tone:
 | Milestones 100 and 250 | same | `pearls: 3, shells: 10`, same key pattern |
 | Milestones 500, 1000 and every 500 after | same | `pearls: 5, shells: 10`, same key pattern |
 
+Milestone grants pass `uncapped: true`: a key is used up by its first grant, so a day already at the Shell cap would
+otherwise lose the milestone Shells for good.
+
 Nothing else pays: not further links, tricky paws, stars, practice or own paws. Milestones are together moments by
 construction, since nobody can place more than two links in a row. Knots and help never reduce a reward. Deep finds and
 vouches are paid by `word-kit`. On a receipt with `shells > 0`, `floatText('+3', linkElement)`; a capped or queued
@@ -807,8 +810,7 @@ a.evaluate(async () => { const { db } = await import('/src/core/sdk/index.ts'); 
 Screenshots: empty, mid-chain on both phones, knot, waiting, Peek, milestone card, dark theme.
 
 - **Head revision hygiene.** Only link batches may write the head. Any other write there makes an honest link conflict.
-- **Kits still being built.** Names here follow `word-kit.md` and `word-play-kit.md`; re-check both `index` files first.
-  The two specs disagree on who pays for a deep find; this module calls `recordFind` itself with the hook's recording
+- **Who records a deep find.** Both kits are built. This module calls `recordFind` itself with the hook's recording
   switched off, so either answer works.
 - **Deep finds over 8 letters** are a gap in the kit's rule, not only here (4.5). Worth a request to the `word-kit`
   owner if another module uses the long scope.
@@ -832,3 +834,7 @@ fact. Never cut: compare-and-set landing, own paws, knots, milestones, Peek.
 4. House rules both agree on: a longer minimum, no plurals.
 5. A year-end keepsake: the chain drawn as one long picture to scroll or save.
 6. "On this day" in Peek: the link from exactly a year ago.
+
+## 12. Changes after the first draft
+
+- 7.1: milestone grants pass `uncapped: true`.

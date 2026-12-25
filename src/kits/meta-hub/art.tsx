@@ -73,10 +73,10 @@ export function PinMark({ kind, size = 20 }: { kind: 'ours' | 'mine'; size?: num
   );
 }
 
-/** The thin kelp band across a featured card's corner. */
+/** The kelp tag that hangs over a featured card's top edge, clear of the icon. */
 export function KelpRibbon({ children }: { children: string }): ReactElement {
   return (
-    <span className="pointer-events-none absolute left-0 top-0 rounded-br-card rounded-tl-card bg-good px-3 py-1 text-[0.72rem] font-extrabold text-good-ink">
+    <span className="pointer-events-none absolute left-5 top-0 rounded-pill bg-good px-3 py-1 text-[0.72rem] font-extrabold leading-none text-good-ink">
       {children}
     </span>
   );

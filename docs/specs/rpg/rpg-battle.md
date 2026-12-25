@@ -209,8 +209,8 @@ Only the phase area scrolls, and only when the text size is enlarged. No horizon
 - The stage enters first: foes pop in one at a time (120 ms apart). Skippable by any tap.
 - One line of narration (`loadingLine` while loading; then the encounter's line if content has one, else section 6.2).
 - **Rule cards**, one per distinct Loose End, in a vertical list: portrait 48, name, count ("x2"), tier word, then each
-  behaviour as a readable sentence from `CorePack.extras.cards` (same text the content kit supplies; fallback
-  `explainOrder`). Example: "**Odd Sock.** Wanders off at the end of round 3 unless both of you have reached for it in
+  behaviour as a readable sentence from `extras.cards[looseEndId][ruleIndex]` (read through `loadCore()`, or
+  `loadChapter()` for a chapter's own Loose Ends; it is not on `ContentIndex`; fallback `explainOrder`). Example: "**Odd Sock.** Wanders off at the end of round 3 unless both of you have reached for it in
   one round." Then "Settles into: spare line." A Snarl's card shows phase count, "winds up every 3 rounds", and its
   first Knots.
 - The regional condition as a card when one applies.
@@ -327,7 +327,8 @@ steps forward, Fray steps aside and salutes.
 4. `RewardSummary` with finds for **both** heroes, viewer first, the "+25% together" ribbon when the receipt is joint,
    and the platform chips from `nodeDone`.
 5. Footer: "Onward" → `returnTo`. For a Snarl: a full-width `celebrate('stars')`, the centre object revealed on its own
-   for 1.5 s, and the button "To the tie-up" when the pack chained one, else "Onward".
+   for 1.5 s, and the button "To the tie-up" when the chapter is not tied yet, else "Onward". Both go to
+   `run.returnTo`: the expedition map offers the follow-up (`rpg-expedition` 4.10). This module never opens it.
 
 **Loading:** receipt not there yet: skeleton in the reward card only. **Error:** retry inline; nothing is lost because
 `finishRun` is idempotent. **Revisit** of a finished run: the summary with `instant`, no animation.
@@ -339,8 +340,8 @@ steps forward, Fray steps aside and salutes.
 - `CampScene kettle="whistling"` with both heroes on their bedrolls. No minor-key sting, no haptic, no red.
 - Heading "Regrouping at the Kettle". Two short lines (content's regroup line and one `banter-regroup` exchange).
 - One **hint** card, chosen by 4.10, worded as Marigold's note.
-- Buttons: **"Once more"** (primary), "Come back later". From the second regroup on the same encounter a quiet text
-  button appears: "Try gentler untanglings" → `rpgLinks.hub()` settings.
+- Buttons: **"Once more"** (primary), "Come back later". When the Yarn holds two or more `run.regroup` entries with this
+  `defId` (this one included) a quiet text button appears: "Try gentler untanglings" → `/f/rpg-hub/settings`.
 - A "how close it was" line when the remaining Tangle is under 35 percent: "That was nearly all of it."
 - The first partner to tap "Once more" opens the new run; the other partner's button becomes "Join {partner}".
 
@@ -379,7 +380,8 @@ interface Draft { slots: Slot[]; active: 0 | 1 | 2; signals: Signal[]; assist?: 
   `resolveRound` with my first action and `guard` for the partner, seed key `'preview'`; for slot 3, twice. The result
   is used only for legality, Focus, Tether and target lists. Memoised on `stateHash + JSON(slots)`. If the projection
   has an outcome, later slots read "It may be settled by then" and stay optional.
-- If I am Frazzled, slots 2 and 3 are evaluated on a copy where I stand at 30 percent Poise with 0 Focus.
+- If I am Frazzled, slots 2 and 3 are evaluated on a copy where I stand at 30 percent Poise with 1 Focus (Rally leaves
+  0, and the round end adds 1).
 - **Default target**, first that applies: the target the other slots share if legal; a legal target where the preview
   has `cashReady`; the foe with the lowest Tangle share that is not settled; the first legal choice. `self`, `party`
   and `allFoes` moves have one choice and skip targeting. For `partner` moves tap either hero to choose.
@@ -393,10 +395,12 @@ interface Draft { slots: Slot[]; active: 0 | 1 | 2; signals: Signal[]; assist?: 
 
 ### 4.2 Order ribbon and timing (`logic/order.ts`)
 
-A row of three lanes, Swift, Steady, Slow. Each lane lists small tokens in resolution order: heroes, then Loose Ends.
+A row of three lanes, Swift, Steady, Slow. Each lane lists small tokens in resolution order: a
+completed Splice (always in Swift), heroes without a cash-in, heroes with one, then Loose Ends. So two moves of the same
+speed set up and cash in the same round, whichever hero makes which.
 My token is my portrait with the move's icon; foes use their intent; the partner is a portrait with "?" in no lane
 (sealed), the real lane (open table), or Fray's likely lane marked "likely". On a reversed round the lanes are drawn
-Slow, Steady, Swift with the flag.
+Slow, Steady, Swift with the flag, and "faster" and "slower" below mean earlier and later **in that round's order**.
 
 Timing sentence, first match wins:
 
@@ -416,7 +420,7 @@ prefixed "About". Warnings map to words:
 
 | Warning | Line |
 |---|---|
-| `looped-extra` | "Kinks loop on repeats. A different move this time does more." |
+| `looped-extra` | "About to tie you in a loop. Pick something worth doing twice." |
 | `will-be-put-off` | "The Dawdler will put this off a round." |
 | `no-grip` | "It has already seen this one. Half effect." |
 | `not-cornered` | "Reach for it together and it stays put." |
@@ -460,16 +464,16 @@ In Relay the exchange is planned past the landing round: slots show a coil on th
 
 ### 4.6 Reading a finished exchange (`logic/reveal.ts`, `logic/rewind.ts`)
 
-**Plan rows from events.** Split `lastEvents` into rounds: a new round starts at the first `act` after every hero with
-an `act` in the current round has already acted, or use the round marker if the engine publishes one (11.4, E1). For
+**Plan rows from events.** Split `lastEvents` into rounds at each `{ t: 'round', n }` event, which opens every round. For
 each round and hero: `use` from `act`; `was` gives the original choice ("Splice, then Tug instead"); target = `dst` of
 the first following `hit`, `mark`, `steady` or `status` by that hero before the next `act`. `splice` events make a
 merged row. A Frazzled hero without an `act` reads "Biscuit". `byRule` marks Fray's rows.
 
 **Start-of-playback state.** The run stores only the state after the exchange. If this phone still holds the state it
 planned on in memory, and its `round === lastFrom`, use that. Otherwise `rewind(state, events)` walks the events
-backwards: `hit` adds the amount back to `dst`, `steady` subtracts it, `mark add` removes, `mark cash|fade` re-adds,
-`tether` subtracts `delta`, `settle`, `frazzle`, `rally` and `knot untie` are undone; values are clamped to their
+backwards: `hit` adds `amount - (covered ?? 0)` back to `dst`, `steady` subtracts it, `mark add` removes, `mark cash|fade`
+re-adds, `tether` and `focus` subtract `delta`, `cover` restores the `amount` of the previous `cover` event on that unit (0
+if none), `settle`, `away`, `frazzle`, `rally` and `knot untie|retie` are undone; values are clamped to their
 ranges; a Knot id that no longer exists is recreated as `any`. The rewound state is for drawing only. **When playback
 ends or is skipped the display snaps to the true stored state**, so a rounding difference never lasts.
 
@@ -485,24 +489,27 @@ its word (`cover-me` answered with a protective move on me; `untying` followed b
 
 | Event | Duration at 1x | On stage |
 |---|---|---|
+| `round` | 500 ms, only when the exchange has more than one round | a small paper card, "Round 4", with the flag on a reversed round |
 | `act` | 420 ms | the figure steps forward 10 px into `act` (or `guard`); foes squash and stretch; the move's name floats |
 | `hit` | 260 | `tug` wobble, bar slides, number floats up; `cashed`: 420, `Fx glow`, "Cash-in!" and the partner's name |
 | `steady`, `rally` | 260, 600 | bar refills; Rally: the hero gets up, crumbs fall |
+| `cover`, `focus` | 120 | the cover ring or the Focus pips change; overlaps the next cue |
 | `mark` | 160 | badge pops, folds (cash) or drifts off (fade) |
 | `status` | 160 | chip; `field` changes the weather overlay |
 | `tether` | 200 | a pip slides along the line between the two heroes |
-| `knot` | 340 | loop opens, `Fx knot-undo` |
+| `knot` | 340 | `untie`: loop opens, `Fx knot-undo`. `retie`: the loop closes again with a soft tug. `show`: the row slides in |
 | `stagger` | 700 | the Snarl tilts, curls drift up |
 | `splice` | 1,600 (first time 2,600) | 4.9 |
 | `frazzle` | 500 | sits, biscuit, "oops" face. Soft sound, no haptic |
 | `settle` | 1,200 | the settling one-shot; overlaps the next cue after 600 ms |
+| `away` | 600 | it wanders off stage, unhurried |
 | `say` | 900 | speech pill, does not block the next cue after 300 ms |
 | `end` | 0 | hands over to the outcome |
 
 - A round longer than 6,000 ms is compressed evenly to 6,000 (floor 60 percent of each duration). Speed 2x halves.
 - Hits from one `act` on several targets play together.
-- `HitNote` words: `guarded` "Guarded", `misted` "Through the mist", `slipped` "Slipped past", `seen-it` "Seen it
-  before", `no-grip` "No grip", `staggered` "Off balance".
+- `HitNote` words: `guarded` "Guarded", `misted` "Through the mist", `slipped` "Slipped past", `decoyed`
+  "Went for the decoy", `no-grip` "No grip", `staggered` "Off balance".
 - One hero line per round at most, picked by a keyed roll from content's battle `lines` for the acting temperament, on:
   cash-in, Rally, Frazzled, all settled.
 - Hidden tab: the player pauses. Returning resumes at the start of the current cue.
@@ -527,23 +534,27 @@ app closes. The summary simply waits for playback.
 ```ts
 bundleFor(run, index): Bundle
   outcome 'settled':
-    loot  = one { tableId: looseEnd.lootTableId, level: run.level } per foe unit with settled === true and kind
-            'looseEnd', in unit order; then { tableId: encounter.lootTableId, level } when defined (Snarls use this)
+    loot  = battleLoot(index.encounter(run.defId), state, index)      // rpg-engine: tables, order and item level
     codex = one { kind: 'looseEnd', id: defId } per distinct settled Loose End
   otherwise: {}
 ```
 
 - `xp` is left out on purpose: `finishRun` fills the default for the kind and applies the together bonus.
 - Call: `rpg.finishRun(runId, { result: state.outcome, bundle, yarn, expedition: { tether: state.tether } })`. `yarn` =
-  `{ rounds, splice?: name of the last Splice, closest?: remaining Tangle percent on a regroup, assist?: skill id }`.
+  `{ rounds, best, tally, splice? | closest? }`. The kit adds four keys of its own and an entry holds 8 at most, so nothing
+  else fits. `best` = the largest single `hit` by a hero (integer), `tally` = `'c{cashes}u{unties}'` (`rpg-quests` reads it),
+  `splice` = name of the last Splice when settled, `closest` = remaining Tangle percent on a regroup.
   Omit `expedition` when the run has no expedition origin.
 - The bundle depends only on the stored state, so both phones compute the same one and the second call is a duplicate.
 - Then, per phone, if I am in `receipt.took`: `rpgMoments.nodeDone(runId, 'rpg-battle')`. The Pearl half for joint fights
   is claimed by the kit from its `joint.run.*` receipt: do not call `jointAct` for battles.
 - On the phone whose receipt has `duplicate: false`: `bump('rpg.splices', n)`, feed posts (section 7), `resolved(runId)`,
-  delete both signals documents, and `discover` any Splice in the tally that the codex lacks.
+  delete both signals documents, and `discover` any Splice in the tally that the codex lacks. The same phone writes, with
+  `rpg.say`: `splice.first` `{ name: spliceId, runId }` for each Splice that was new, `by: 'both'`; and, when `fray` in the
+  tally is set and the result is `settled`, one `fray.held` `{ frayFor, frayRule, fraySkill, runId }`, `by` = the partner who
+  played (`rpg-hub` 4.7 and `rpg-chronicle` read both).
 
-**Hint choice for a regroup**, first match wins: the pack's hint for this encounter; a wind-up landed with Knots tied;
+**Hint choice for a regroup** (from the summed tallies), first match wins: the pack's hint for this encounter; a wind-up landed with Knots tied;
 a wind-up landed on two unguarded heroes; no mark was cashed all fight; Tether ended at 3 or more; a hero stayed
 Frazzled for two rounds; the family's rule was ignored (repeat, wander, adapt); a general hint.
 
@@ -605,7 +616,13 @@ interface FightDoc { v: 1; runId: string; at: number;
   [k: `x${number}`]: ExchangeTally;                    // key = 'x' + lastFrom; the same content from either phone
   [k: `f_${string}`]: true }                           // a Splice that was new to the couple
 interface ExchangeTally { rounds: number; splices: string[] /* opener-finisher */; cashes: number; unties: number;
-  staggers: number; rallies: number; guards: number; landed: number /* wind-ups that landed */; assists: Id[] }
+  staggers: number; rallies: number; guards: number; assists: Id[];
+  landed: number /* wind-ups that landed */; landedTied: number /* with Knots still tied */;
+  landedBare: number /* while neither hero had guarded that round */;
+  frazzled: number /* longest run of rounds one hero stayed Frazzled */;
+  ignored: number /* `no-grip` notes on hero hits, plus loops, plus `away` events */;
+  best: number /* largest hero hit */;
+  fray?: { for: MemberId; rule: number /* 1-based */; skill: Id } /* last `act` with `byRule` */ }
 
 interface SeenDoc { v: 1; memberId: MemberId; lessons: Record<Id, true> }
 ```
@@ -665,8 +682,8 @@ weather and biscuits, never about a player's choices.
 **6.4 Notable captions**
 
 1. Same target: "You both went for the {foe}."
-2. Mark and cash-in: "{a} set it up. {b} did the honours."
-3. Both Guarded: "Two shields up. Very cosy."
+2. Mark and cash-in: "{a} set it up. {b} did the honors."
+3. Both Guarded: "Two shields up. Very cozy."
 4. Signal kept: "Asked for cover. Got cover."
 5. Knots: "One each. That is how knots like it."
 6. Both Slow: "Nobody was in a hurry."
@@ -886,11 +903,12 @@ Write a request file `docs/requests/rpg-battle--<topic>.md` for each row still o
 | S2 | `rpg-save` | The resolve loop calls `echoAction` without `ctx`, so `partnerSignal` and `sameAsPartner` orders never fire | ask it to pass `{ partnerAction, partnerSignal }` from the real seat's plan | Fray ignores those two orders |
 | S3 | `rpg-save` | Retrying a regrouped Snarl through `openNode` starts a new 24 h Together window | ask that a node with an earlier `regroup` run opens with `waitUntil = now` | the Together card shows again; "don't wait for me" releases it |
 | S4 | `rpg-save` | Only the state after an exchange is stored | optional `battle.prevState` would replace `rewind` | `rewind` (4.6) |
-| S5 | `rpg-save`, `rpg-engine` | `Bundle.loot` table references (save) against `Bundle.drops` from `battleRewards` (engine) | follow `rpg-save`: pass `loot`. Do not call `battleRewards` | if `Bundle` ends up without `loot`, call `battleRewards` inside `bundleFor` only |
-| E1 | `rpg-engine` | `BattleEvent` has no round marker | ask for `{ t: 'round'; n }` | the split rule in 4.6 |
-| E2 | `rpg-engine` | No flag for a Loose End that wandered off | ask for `Unit.away?: true` | a foe that is unsettled and in nobody's `targetChoices` is drawn as wandered |
-| E3 | `rpg-engine` | Its spec stops at section 3.15 while citing later rule sections | rules here follow the overview 2.4 and the engine's API; previews are read from the engine, never recomputed | none needed |
-| C1 | `rpg-content`, packs | `chapter.lessons`, `chapter.regroup`, `chapter.feed`, `signalsPerPlan` and `reverseOrderEvery` are pack-side shapes the engine types do not list | read them through one tolerant adapter, `logic/packExtras.ts`, that returns `undefined` when absent | section 6 copy; one Signal; no flag |
+| S5 | `rpg-save`, `rpg-engine` | **Resolved.** `Bundle` has `loot` and `items` in both kits | `battleLoot` builds the list; the save kit rolls it | none needed |
+| S6 | `rpg-save` | `startBattle` in the driver passes no `conditionIds`, and plans are checked against `legalActions` by hand | ask it to pass the region's `conditionId` and to call `isLegal` (`rpg-engine` 3.15) | no condition card; a plan on a settled target may turn into a Guard |
+| E1 | `rpg-engine` | **Resolved.** `{ t: 'round'; n }` opens every round | 4.6 | none needed |
+| E2 | `rpg-engine` | **Resolved.** `Unit.away` and the `away` event | draw it as wandered | none needed |
+| E3 | `rpg-engine` | **Resolved.** Its section 4 now states every rule | previews are read from the engine, never recomputed | none needed |
+| C1 | `rpg-content`, packs | **Mostly resolved.** `lessons`, `regroup { lines, hints }`, `feed` and `together` are typed on `ChapterDef`; `signalsPerPlan` and `reverseOrderEvery` are condition rules in `state.rules` | keep one tolerant adapter, `logic/packExtras.ts`, that returns `undefined` when absent | section 6 copy; one Signal; no flag |
 | U1 | `rpg-ui` | It says the partner's Signal is seen at the reveal; the overview, engine and brief say once sealed | **visible once sealed.** A hint that arrives after planning is no hint | none needed: own document, `SignalBadge` in the partner strip |
 | U2 | `rpg-ui` | Its example acknowledges playback in `onRevealed` | `ackPlayed` runs after playback, or a reload would lose the round | none needed |
 
@@ -913,3 +931,20 @@ playback with 1x, 2x and skip, log, Knots, Banked Assists, lessons, both outcome
 **Later:** quick emotes on the stage · more speed presets and auto-advance · watching a finished fight again as a replay ·
 a "what if" button that replays the last round with a different move, for fun only · a shareable Splice card · withdraw
 as an explicit choice (S1) · a photo pose after a Snarl · spoken log.
+
+---
+
+## Changes
+
+Corrections after the kit specs settled. Items marked * touch something that may already be coded.
+
+1. * 4.10: loot comes from `battleLoot`; the Yarn keys are `rounds, best, tally, splice | closest` (`assist` is gone); new
+   `splice.first` and `fray.held` entries.
+2. * Section 5: `ExchangeTally` has the fields the hint order and the Yarn need.
+3. * 4.6, 4.8: rounds split on the `round` event; cues and rewind for `round`, `cover`, `focus`, `away`, `retie`; the
+   `HitNote` words follow the engine's list (`decoyed` in, `seen-it` out). `seen-it` stays a preview warning in 4.3.
+4. 4.1, 4.2: Rally leaves 1 Focus for the next round; at equal speed a cash-in resolves after the other hero's setup;
+   reversed rounds compare in their own order.
+5. 4.3: new wording for `looped-extra`.
+6. 3.3, 3.10, 3.11: where rule cards are read; "To the tie-up" returns to the map; when the gentler button shows.
+7. 6.4: US spelling. 11.4: resolved rows marked, S6 added.

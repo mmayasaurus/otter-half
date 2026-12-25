@@ -14,7 +14,12 @@
   --hg-shaft: var(--oh-surface);
   --hg-night: color-mix(in oklab, var(--oh-ink) 78%, var(--oh-cove));
   --hg-dim: 0.34;
+  --hg-foam: var(--oh-surface);
+  --hg-beams: 0.8;
 }
+/* the shine on a lantern: the lightest token of either theme */
+.hg, .hg-lamp { --hg-gleam: var(--oh-surface); }
+:root[data-theme='dark'] :is(.hg, .hg-lamp) { --hg-gleam: var(--oh-ink); }
 :root[data-theme='dark'] .hg {
   --hg-deep: color-mix(in oklab, var(--oh-bg) 74%, var(--oh-cove-soft));
   --hg-sky: color-mix(in oklab, var(--oh-bg) 60%, var(--oh-pearl-soft));
@@ -27,8 +32,11 @@
   --hg-shaft: var(--oh-cove);
   --hg-night: var(--oh-bg);
   --hg-dim: 0.3;
+  --hg-foam: color-mix(in oklab, var(--oh-cove) 70%, var(--oh-ink));
+  --hg-beams: 0.34;
 }
 @media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) :is(.hg, .hg-lamp) { --hg-gleam: var(--oh-ink); }
   :root:not([data-theme='light']):not([data-theme='dark']) .hg {
     --hg-deep: color-mix(in oklab, var(--oh-bg) 74%, var(--oh-cove-soft));
     --hg-sky: color-mix(in oklab, var(--oh-bg) 60%, var(--oh-pearl-soft));
@@ -41,6 +49,8 @@
     --hg-shaft: var(--oh-cove);
     --hg-night: var(--oh-bg);
     --hg-dim: 0.3;
+  --hg-foam: color-mix(in oklab, var(--oh-cove) 70%, var(--oh-ink));
+  --hg-beams: 0.34;
   }
 }
 

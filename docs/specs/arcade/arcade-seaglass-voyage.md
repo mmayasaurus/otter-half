@@ -9,8 +9,8 @@ tokens, Wave / Whirlpool / Moonstone specials, sand, barnacles, tangles, anchors
 `arcade-seaglass-kit`. The chart, islands, names, copy and the rescue hand-off are written fresh for this
 module. Never name or imitate another product, in UI or in code comments.
 
-Kit and platform names below follow the sketches in the domain overview (section 4) and `PLATFORM.md`. Where a
-real export differs once the kits land, bind to the real name; section 11.4 lists every assumption.
+Kit and platform names below have been checked against the published kits; section 11.4 records the bindings and
+section 12 lists what changed.
 
 Two words that are easy to confuse, used strictly throughout:
 
@@ -94,13 +94,15 @@ Routes inside the feature (all restorable from the URL):
 
 Deep-link parameters on the feature root (module contract rule 2): `?daily=<raftDay>` and `?challenge=<id>`
 redirect (replace) to `/tide` with the same parameter; `?mode=tide15` redirects to `/tide`; `?mode=voyage`
-redirects to `/map`; `?match=` is ignored (no Match kit modes here).
+redirects to `/map`; `?match=` is ignored (no Match kit modes here). `/tide` reads its launch with
+`useArcadeLaunch('arcade-seaglass-voyage', RULES_VERSION)`: only `state: 'play'` starts a board, every other state
+renders the kit's `<LaunchNotice>`.
 
 ### 3.1 Lobby (`/`)
 
 Purpose: entry point, one tap from playing.
 
-- `<ArcadeLobby gameId="arcade-seaglass-voyage" modes hero extras />`.
+- `<ArcadeLobby gameId="arcade-seaglass-voyage" modes hero extras howTo describeComfort />`.
 - **Hero** — `ChartStrip`: a 96 px tall slice of the chart showing the five nodes around the shared frontier,
   both boats, and a primary button **"Sail on · Level 38"** that goes straight to `/level/<frontier>`. Tapping
   the strip itself opens `/map`.
@@ -114,7 +116,7 @@ Purpose: entry point, one tap from playing.
   - "Your Level 37 board is with Sam" with a **Cancel** text button (my open request).
   - "Sam passed Level 40 to you" → `/level/40`.
 - The kit lobby already renders bests, open challenges, today's dip entry, the comfort picker and how-to-play.
-- `<ComfortPicker describe>` strings:
+- `describeComfort` strings (a prop of `ArcadeLobby`):
   - calm: "+5 moves on every voyage level" · "Idle hint after 4 seconds"
   - rolling: "Standard moves" · "Idle hint after 8 seconds"
   - choppy: "3 fewer moves on every voyage level" · "No idle hint"
@@ -205,7 +207,9 @@ locked-level toast.
 - `<SwapBoard state steps onMove hintAfterMs disabled onStepsDone />`.
 - Pause sheet rows (`ArcadeShell settings`): "Idle hint" switch; **"Ask for a paw…"** (opens the rescue
   sheet, 3.4); "Start over" (new board, no penalty, no confirmation needed if fewer than 3 moves were made,
-  otherwise `confirmDialog`); "Back to the chart" with the line "Your board will keep."
+  otherwise `confirmDialog`); "Back to the chart" with the line "Your board will keep." Voyage boards are saved, so
+  pass `saved` to the shell once the kit has it (`docs/requests/arcade-sand-sketches--shell-saved-play.md`); until then
+  its "Leave this dip?" question is wrong here.
 - Backgrounding the app or `visibilitychange` pauses and saves; nothing is ever recorded as an unsuccessful
   attempt.
 
@@ -295,7 +299,7 @@ charted. The Open Sea starts here."
 
 ### 3.7 Tide 15 (`/tide`)
 
-- Inside `<ArcadeShell>`: HUD with score and `<MovesPill>` counting down from 15; `<ChallengeBanner>` when the
+- Inside `<ArcadeShell>`: HUD with score and `<MovesPill>` counting down from 15; the shell's own `<ChallengeBanner>` (pass `context`) when the
   run answers a challenge; a "Today's dip" tag when it is the daily.
 - Pause sheet: "Idle hint" switch and "Save for later" (the run is kept and resumed). Free runs also get
   "Start over". Daily and challenge runs have no restart.
@@ -400,7 +404,8 @@ that once-only shared effects happen exactly once even when both phones notice a
 
 ```ts
 export interface Ledger { furthest: number; paired: number; chapters: number; }
-/** Returns undefined when nothing needs raising, so no write happens. */
+/** Returns undefined when nothing needs raising. The caller then throws a marker inside db.update to write nothing;
+ *  returning undefined from db.update itself would DELETE the ledger. */
 export function raiseLedger(cur: Ledger | undefined, target: Ledger): { next: Ledger; diff: Ledger } | undefined;
 ```
 
@@ -408,9 +413,16 @@ The phone whose compare-and-set succeeds performs the effects for the `diff` of 
 
 | Ledger field raised | Effects, performed once by the winning phone |
 |---|---|
-| `paired` | `rewardMoment('coop.win')` once per settle (the kit gives the day's first one a Pearl); `submitCoopRecord(gameId, 'paired-levels', paired, 'higher')` |
-| `chapters` | For each newly finished chapter: `rewardMoment('coop.milestone')`, the feed post and the partner notification of section 7 |
+| `paired` | `rewardMoment('coop.win', { gameId, key: 'paired-<ledger.paired>' })` once per settle (the kit gives the day's first one a Pearl); `submitCoopRecord(gameId, 'paired-levels', paired, 'higher')` |
+| `chapters` | For each newly finished chapter `c`: `rewardMoment('coop.milestone', { gameId, key: 'chapter-<c>' })`, the feed post and the partner notification of section 7 |
 | `furthest` | `submitCoopRecord(gameId, 'levels-charted', furthest − 1, 'higher')` |
+
+**Both partners are paid for a pairing.** `coop.win` gives 5 Shells to the phone that calls it, so the winner of the
+settle write must not be the only caller. Whenever the chart is shown online and `map.paired > seenPaired` (5.5), that
+phone calls `rewardMoment('coop.win', { gameId, key: 'paired-<map.paired>' })` before raising `seenPaired`. The key
+makes it harmless on the phone that already called it, and it also repairs a winner that closed the app between the
+write and the reward. For the same reason each phone repeats the feed post and `coop.milestone` for every chapter
+between `seenChapters` and `map.chapters`; both are keyed and happen once.
 
 `OfflineError` is swallowed (settle runs again when the connection returns). A phone that loses the race
 finds nothing left to raise and does nothing. Both phones show the celebration UI from their own "seen"
@@ -439,8 +451,7 @@ the new id. One wheel per attempt, whether or not it comes back.
 /** One free move: lend a single move, apply, and count it only if it was a real move. */
 export function helpMove(state: SgState, move: Move):
   { state: SgState; steps: Step[]; counted: boolean } {
-  const lent = { ...state, movesLeft: state.movesLeft + 1 };
-  const r = applyMove(lent, move);
+    const r = applyMove(withExtraMoves(state, 1), move);   // withExtraMoves is the seaglass kit's
   if (r.steps[0]?.t === 'invalid') return { state, steps: r.steps, counted: false };
   return { state: r.state, steps: r.steps, counted: true };
 }
@@ -454,7 +465,7 @@ export function helpMove(state: SgState, move: Move):
 - **Sending back** is a compare-and-set write on the rescue document (`ifRev` = the revision the helper
   loaded): `status: 'returned'`, `moves`, `after = serializeState(state)`, `won`, `backNote`, `returnedAt`.
   At least one counted move is required. On success the helper's phone, once:
-  clears the request's inbox item, notifies the requester, calls `rewardMoment('gift.solved')`, records the
+  clears the request's inbox item, notifies the requester, calls `rewardMoment('gift.solved', { gameId, key: rid })`, records the
   stat, deletes its draft, and — if `won` — raises `ledger.furthest` to at least `level + 1` with the same
   `db.update` raise that `settle` uses (passed as an explicit target, because no progress document exists
   yet), so the next level opens for both at once.
@@ -489,13 +500,14 @@ or `returned` and `seen`, once they are older than `RETURNED_KEEP_MS`.
 
 - Board: `level = freePlayLevel(seed, TIDE_MOVES)`, `state = createState(level, seed)`.
 - Seed: `useDaily(raftDay).seed` for the daily, `useChallenge(id).seed` for a challenge, `newSeed()` for a
-  free run. A challenge or daily whose `rulesVersion` differs from `RULES_VERSION` is not started; the kit's
-  gentle "drifted" state is shown.
+  free run. A challenge or daily whose `rulesVersion` differs from `RULES_VERSION` is not started;
+  `<LaunchNotice>` explains it.
 - Comfort changes only hint timing here; the move count is always 15 so the same seed is the same contest.
 - The run ends when `movesLeft === 0` or the status leaves `playing`, after the last steps settle.
   Score = `state.score`. No finale.
 - `submitRun({ gameId, variantId: 'tide15', seed, rulesVersion: RULES_VERSION, score, durationMs, comfort,
-  context, detail: { bestMove, longestChain } })`. `durationMs` counts unpaused play time only.
+  context, detail: { bestMove, longestChain }, runId })`, with `runId = newId()` made when the run starts and kept in
+  the saved board, so sending a finished run a second time after a reload counts once. `durationMs` counts unpaused play time only.
   `bestMove` = the largest `tally.points` of a single move; `longestChain` = the largest `tally.chains`.
 - Daily and challenge runs are saved after every move and can only be resumed, never restarted (4.2 does not
   apply; each context has its own saved run, section 5.4).
@@ -619,8 +631,9 @@ interface AttemptDoc {          // private; one per member per slot
   wheelUsed: boolean;
   rescueId?: string;            // set while this board is moored
   helped: boolean;
-  bestMove: number;
+    bestMove: number;
   longestChain: number;
+  runId?: string;               // tide only: made at the start, passed to submitRun
 }
 
 interface HelpDraftDoc { rid: string; moves: Move[]; }   // private; id `<memberId>.help`
@@ -734,8 +747,8 @@ choppy levels in a row; the twelfth level of each island a generous `rolling` se
 | Moment | When | Who triggers it |
 |---|---|---|
 | `run.first-of-day` | Every campaign clear (the kit pays it once per game per day) | The clearing phone |
-| `coop.win` | The ledger's `paired` count rises (first of the day gives a Pearl) | The phone that wins the settle write |
-| `coop.milestone` | An island is finished (one per chapter) | The phone that wins the settle write |
+| `coop.win`, key `paired-<n>` | The ledger's `paired` count rises (first of the day gives a Pearl) | Each partner's own phone, once per value it sees (4.4) |
+| `coop.milestone`, key `chapter-<c>` | An island is finished (one per chapter; one grant for the couple) | Whichever phone gets there first |
 | `gift.solved` | A wheel rescue is sent back | The helper's phone, after the compare-and-set succeeds |
 | Tide 15 | Everything inside `submitRun` | The kit |
 
@@ -830,7 +843,8 @@ no reminders, no "your partner is waiting", and no notification for ordinary cle
    agree and the ledger shows the right `furthest`.
 5. Both partners' stars appear side by side on the node, the intro and the outro, mine always on the left.
 6. When both partners have cleared a level it shows the gold paired pin on both phones; the day's first new
-   pairing grants exactly one Pearl even if both phones settle at the same moment.
+   pairing grants exactly one Pearl even if both phones settle at the same moment, and each partner's wallet gets
+   the 5 Shells once: the settling phone at the settle, the other when it next shows the chart.
 7. Replaying a cleared level never lowers stars or best score.
 8. Comfort changes the move count (calm +5, rolling 0, choppy −3, never below 6) and hint timing only; star
    thresholds are identical at every comfort level; the partner's comfort icon is visible next to their stars.
@@ -938,24 +952,22 @@ register `window.__sgv = { autoplay(maxMoves?: number): Promise<void>, peek(): {
 `autoplay` feeds `botMove(state, rng, 1)` through the same `onMove` path a finger uses and waits for the
 steps to settle. It is not present in production builds.
 
-### 11.4 Assumptions about kits and platform (check before building)
+### 11.4 Bindings to the kits and platform (checked)
 
 1. **Campaign levels are not catalog variants**, so a campaign clear does not go through `submitRun` or
    `<ResultsScreen>`; the outro replaces them and rewards go through `rewardMoment`. Only `tide15` uses
    `submitRun`. This is the one deliberate departure from module contract rule 1.
 2. `applyMove` on an illegal swap returns the unchanged state with a first step of type `invalid`.
 3. The winning `applyMove` includes the leftover-moves finale and its points in `state.score`.
-4. `SgState` is a plain serialisable object whose `movesLeft` may be raised by one before a move (`helpMove`).
-   If the kit forbids this, ask the kit owner for `applyMove(state, move, { free: true })`.
+4. `withExtraMoves(state, 1)` lends the helper's move. Never spread `SgState` by hand.
 5. `serializeState` output is self-contained (includes the level) and deterministic, so equal states produce
-   equal strings. If it is not deterministic, compare `score`, `movesLeft` and packed cells instead.
-6. `generateLevel(index, seed)` is deterministic and fast enough to call on a phone (under about 50 ms). If
-   it is slower, generate in an idle callback and show a short "charting…" state on the intro.
+   equal strings.
+6. `generateLevel(index, seed)` is deterministic. Generate the frontier and the next level in an idle callback and
+   show a short "charting…" state on the intro if a level is asked for sooner.
 7. `state.progress[i]` counts progress toward `level.objectives[i]` (used only by `remainingText`).
 8. `rewardMoment('run.first-of-day')` de-duplicates per game per day inside the kit.
 9. `notify.clear(key)` clears an inbox item for the Raft whichever partner calls it.
-10. Query parameters are readable through the nav or arcade-kit helper the platform provides; this module
-    never touches `window.location`.
+10. Launch parameters come from `useArcadeLaunch`; this module never touches `window.location`.
 
 Requests for other owners (file under `docs/requests/` when building, per PLATFORM rule 1): the level-set
 shape in 6.4 for the seaglass kit owner; the `tide15` catalog row (points, higher, daily and duel, no ghost,
@@ -963,8 +975,7 @@ about 90 seconds) for the arcade-kit owner, which the overview already lists.
 
 ### 11.5 Risks
 
-- **Kit not final.** The biggest risk. All kit contact goes through `logic/*` and `data/store.ts`, so a
-  renamed export changes a handful of lines.
+- **Kit changes.** All rules contact with the kits goes through `logic/*` and `data/store.ts`; keep it that way.
 - **Offline plus compare-and-set.** Unlock is derived from progress precisely so play never waits for the
   ledger; only once-only effects wait for a connection. Keep it that way.
 - **Chart performance.** Up to about 130 buttons plus SVG is fine; mount only nearby segments so deep Open
@@ -994,3 +1005,17 @@ board waiting").
 - Live cheering: when both are online, emoji cheers appear on the other's board.
 - Gifted helpers (hint or shuffle in a bottle) and partner-authored levels.
 - A voyage log: a scrollable keepsake of islands charted and the notes exchanged in rescues.
+
+---
+
+## 12. Changes
+
+Corrections made after the kits landed; check these against code already written.
+
+1. **Pairing pays both partners (4.4, 7, acceptance 6).** The settling phone alone was paid before. Add the keyed
+   `coop.win` call where the chart compares `map.paired` with `seenPaired`; the keys already in use stay the same.
+2. **Chapter effects repair themselves (4.4).** Each phone repeats the keyed feed post and milestone from `seenChapters`.
+3. **Every `rewardMoment` here has a `key`** except `run.first-of-day`.
+4. **Launches (3, 3.7, 4.7)** use `useArcadeLaunch` and `<LaunchNotice>`.
+5. **`helpMove` (4.5)** uses the kit's `withExtraMoves`.
+6. **Tide 15 (4.7, 5.4)** carries a `runId` from start to `submitRun`.

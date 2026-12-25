@@ -119,7 +119,7 @@ export function Picture({ src, alt, className }: { src: string; alt: string; cla
     return (
       <button
         type="button"
-        className="relative z-10 flex size-full flex-col items-center justify-center gap-1 bg-surface-2 p-2 text-center text-xs font-semibold text-ink-2"
+        className="pointer-events-auto relative z-10 flex size-full flex-col items-center justify-center gap-1 bg-surface-2 p-2 text-center text-xs font-semibold text-ink-2"
         aria-label={`${COPY.photoGone}. Try again`}
         onClick={() => { setAttempt((n) => n + 1); setState('loading'); }}
       >

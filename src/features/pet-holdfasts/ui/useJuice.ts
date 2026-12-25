@@ -2,19 +2,24 @@
 // remembers it as seen (spec 4.8, 8). On the first look it returns what grew while nobody was here.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { celebrate, floatText, haptics, sfx } from '@/core/fx';
-import { useMySetting } from '@/core/services';
+import { db } from '@/core/sdk';
 import { useCoveSettings } from '@/kits/pet-cove-kit';
 import { playOtterCall } from '@/kits/pet-otter-kit';
 import type { PairScene } from '@/kits/pet-otter-kit';
 import { COPY, POOLS } from '../content/copy';
-import { ID } from '../logic/constants';
+import { ID, MINE } from '../logic/constants';
 import { momentsSince, seenAfter } from '../logic/seen';
 import type { Moment, Seen, Watched } from '../logic/seen';
 import { fill, pick } from '../logic/text';
 import type { Garden, Growing } from '../logic/useGarden';
 
-const NOTHING: Seen = {};
-const watch = (live: readonly Growing[]): Watched[] => live.map((g) => ({ itemId: g.item.id, view: g.view }));
+const watch = (live: readonly Growing[], me: string): Watched[] => live.map((g) => ({ itemId: g.item.id, mine: g.live.plantedBy === me, view: g.view }));
+const seenBy = (me: string): Seen | undefined => db.get<{ seen?: Seen }>(MINE, me)?.data.seen;
+/** Writes down what has now been shown. Private to me, on all my devices. */
+function markSeen(me: string, live: readonly Growing[]): void {
+  const next = seenAfter(seenBy(me), watch(live, me));
+  if (next) void db.merge(MINE, me, { seen: next }, { private: true }).catch((error: unknown) => console.warn(`[${ID}] could not write down what was shown`, error));
+}
 
 /** Where the tip of a stalk is on the screen, for a floating "+1 span". */
 function tipOf(id: string): { x: number; y: number } | null {
@@ -35,8 +40,9 @@ export interface Juice {
 
 export function useJuice(garden: Garden, say: (line: string) => void, opts: { since: boolean }): Juice {
   const { live, ready, loading, today } = garden;
-  const { quietCalls } = useCoveSettings();
-  const [seen, setSeen] = useMySetting<Seen>(`${ID}.seen`, NOTHING);
+  const [{ quietCalls }] = useCoveSettings();
+  const me = garden.me.id;
+  const [known, setKnown] = useState(false);
   const [mood, setMoodState] = useState<PairScene>('float');
   const [fresh, setFresh] = useState<Record<string, number>>({});
   const [ripple, setRipple] = useState<string>();
@@ -53,6 +59,13 @@ export function useJuice(garden: Garden, say: (line: string) => void, opts: { si
     const all = timers.current;
     return () => { for (const t of all) clearTimeout(t); all.clear(); };
   }, []);
+  // Until this has been read there is no telling what is news: a fallback would replay everything.
+  useEffect(() => {
+    let on = true;
+    const done = (): void => { if (on) setKnown(true); };
+    void db.load(MINE).then(done, done);
+    return () => { on = false; };
+  }, []);
   const setMood = useCallback((scene: PairScene, ms: number): void => {
     setMoodState(scene);
     later(() => setMoodState('float'), ms);
@@ -63,25 +76,25 @@ export function useJuice(garden: Garden, say: (line: string) => void, opts: { si
     celebrate('stars');
     sfx.play('levelup');
     haptics.success();
-    if (!quietCalls) later(() => playOtterCall('chuckle', { memberId: garden.me.id }), 500);
-  }, [setMood, later, quietCalls, garden.me.id]);
+    if (!quietCalls) later(() => playOtterCall('chuckle', { memberId: me }), 500);
+  }, [setMood, later, quietCalls, me]);
 
   useEffect(() => {
-    if (!ready || loading) return;
+    if (!ready || loading || !known) return;
     const last = before.current;
     before.current = new Map(live.map((g) => [g.item.id, g]));
     if (!last) {
-      const news = momentsSince(seen, watch(live));
-      setSince(news);
+      if (!wantsSince) return;
+      setSince(momentsSince(seenBy(me), watch(live, me)));
       // The detail screen has no cards, so it leaves the news for the garden to tell.
-      if (wantsSince && news.length) { const next = seenAfter(seen, watch(live)); if (next) void setSeen(next); }
+      markSeen(me, live);
       return;
     }
     const changed: Growing[] = [];
     for (const g of live) {
       const was = last.get(g.item.id);
       const v = g.view;
-      if (!was) { if (v.lanterns || v.stage === 'canopy') changed.push(g); continue; }
+      if (!was) { changed.push(g); continue; }
       const u = was.view;
       if (v.spans > u.spans) floatText(COPY.span, tipOf(g.item.id));
       if (v.lanterns > u.lanterns) {
@@ -102,8 +115,8 @@ export function useJuice(garden: Garden, say: (line: string) => void, opts: { si
         later(() => { sfx.play('pearl'); celebrate('pearls'); }, v.stage !== u.stage ? 900 : 0);
       }
     }
-    if (changed.length) { const next = seenAfter(seen, watch(changed)); if (next) void setSeen(next); }
-  }, [live, ready, loading, seen, setSeen, wantsSince, say, today, cheer, later]);
+    if (changed.length) markSeen(me, changed);
+  }, [live, ready, loading, known, me, wantsSince, say, today, cheer, later]);
 
   return { mood, setMood, fresh, ripple, since, cheer };
 }

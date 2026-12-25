@@ -3,7 +3,7 @@ import { db, now } from '@/core/sdk';
 import { activity, day, notify } from '@/core/services';
 import { findVariant, getGame } from '../catalog';
 import { feed, push } from '../copy';
-import { acceptsEntry, dailyCollection, dailyView, nextDailyAction, pairBand, pickDaily } from '../logic/daily';
+import { acceptsEntry, dailyCollection, dailyView, nextDailyAction, pickDaily } from '../logic/daily';
 import type { DailyEntry, DailyPick, DayDoc } from '../logic/daily';
 import { dailyLink } from '../logic/links';
 import { dailyInc } from '../logic/rope';
@@ -121,11 +121,10 @@ async function bothDipped(raftDay: string): Promise<void> {
     const pin = readDay(raftDay);
     if (!pin?.both) return;
     await grantCouple('daily.both', { gameId: pin.gameId, key: raftDay });
-    const pair = pin.pairScore ?? 0;
     await activity.post({
       feature: isInstalled(DAILY_HUB) ? DAILY_HUB : pin.gameId, icon: getGame(pin.gameId).icon, together: true,
       link: dailyRevealLink({ raftDay, gameId: pin.gameId }), key: `ak:dipfeed:${raftDay}`,
-      text: feed.daily(w.partner.name, pair, pairBand(pair)),
+      text: feed.daily(getGame(pin.gameId).title),
     });
   } catch (error) {
     rewarded.delete(once); // the next sweep tries again

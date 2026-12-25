@@ -2,8 +2,8 @@
 import { Screen } from '@/core/ui';
 
 const PRIVACY = [
-  ['Only the two of you', 'Everything on your Raft is visible to its two members and nobody else. Things marked private stay with the person who wrote them.'],
-  ['No accounts, no ads, no tracking', 'There is no email or password, nothing is sold, and no analytics or outside services are loaded.'],
+  ['Only the two of you', 'Everything on your Raft is shown to its two members only. Things marked private stay with the person who wrote them.'],
+  ['No accounts, no ads, no tracking', 'There is no email or password, nothing is sold, and nothing here watches what you do.'],
   ['Where it lives', 'A copy is on each of your devices, and one on the server that keeps you in sync. The server stores it unscrambled so it can deliver it, so treat it like any small private website.'],
   ['Your devices are your keys', 'Whoever holds a signed-in phone can open the Raft. Keep a second device linked, or download a copy now and then, in case a phone is lost.'],
   ['Yours to take or delete', 'Download everything, or delete the whole Raft, from Settings at any time. Deleting is final for both of you.'],
@@ -34,7 +34,7 @@ export function AboutScreen() {
         </section>
         <section>
           <h2 className="mb-2 font-display text-[1.3rem] font-semibold text-ink">Credits</h2>
-          <p className="text-ink-2">Every otter, game, sound and word was made for this app. The lettering is Fraunces and Nunito, both under the SIL Open Font License. Icons are from Lucide (ISC). Built with React, Motion, Vite and Tailwind CSS (MIT).</p>
+          <p className="text-ink-2">Every otter, game and sound was made for this app. The lettering is Fraunces and Nunito, both under the SIL Open Font License. Icons are from Lucide (ISC). Built with React, Motion, Vite and Tailwind CSS (MIT).</p>
         </section>
       </div>
     </Screen>

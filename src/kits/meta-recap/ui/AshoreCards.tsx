@@ -24,8 +24,8 @@ function CompactCard({ card }: { card: ReportCard }) {
     </>
   );
   const { link } = card;
-  // The row scrolls sideways; above 150% text it stands up as a column instead.
-  const box = 'w-[17rem] shrink-0 snap-start overflow-hidden text-left max-[17em]:w-full';
+  // The row scrolls sideways; above about 150% text it stands up as a column instead.
+  const box = 'w-[17rem] shrink-0 snap-start overflow-hidden text-left @max-[15em]:w-full';
   return link ? (
     <Card padded={false} onClick={() => go(link)} className={box}>{inner}</Card>
   ) : (
@@ -102,9 +102,9 @@ export function AshoreCards() {
   const headers = bank('ashore.header');
   const gifts = bank('ashore.gift');
   return (
-    <section aria-label={text('ashore.region.aria')} className="flex flex-col gap-3">
+    <section aria-label={text('ashore.region.aria')} className="@container flex flex-col gap-3">
       <h2 className="font-display text-xl leading-tight font-semibold text-balance text-ink">{headers[seed % headers.length]}</h2>
-      <div ref={row} className="scrollbar-none -mx-4 flex snap-x scroll-px-4 items-stretch gap-3 overflow-x-auto px-4 py-1 max-[17em]:flex-col">
+      <div ref={row} className="scrollbar-none -mx-4 flex snap-x scroll-px-4 items-stretch gap-3 overflow-x-auto px-4 py-1 @max-[15em]:flex-col">
         {cards.map((card) => <CompactCard key={card.slot} card={card} />)}
       </div>
       {gift !== 'none' && (

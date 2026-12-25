@@ -5,6 +5,7 @@ import { COVE } from './constants';
 import { addDays, prevWeek, weekOf } from './logic/dates';
 import { settleNight } from './nights';
 import { settlePearl } from './pearl';
+import { mirrorPearlMode } from './pearlMode';
 import { payTiers, sealWeek } from './pool';
 import { closeLowTide } from './rest';
 import { crewOrNull, ensureCove, knownTideDays, marks, nights, noNetwork, report } from './store';
@@ -34,6 +35,7 @@ async function pass(): Promise<void> {
     const open = nights().filter((n) => Object.keys(n.holds).length >= 2).sort((a, b) => (a.night < b.night ? 1 : -1)).slice(0, 2).filter((n) => !n.paid);
     steps.push(
       ...owed.map((d): [string, () => Promise<unknown>] => ['the Pearl half', () => settlePearl(d)]),
+      ['the Pearl setting', mirrorPearlMode],
       ['the week', () => sealWeek(week)],
       ['last week’s tide marks', () => payTiers(prevWeek(week), today)],
       ['this week’s tide marks', () => payTiers(week, today)],

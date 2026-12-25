@@ -66,6 +66,7 @@ export function emptyPicture(): Picture {
 const FLASH_MS = 100;
 const SETTLE_MS = 130;
 const SPLINTERS = ['#E9D2A6', '#D9A441', '#B5623A', '#8A9A4B'] as const;
+const WAVE = ['#3E9FB8', '#7FCBD8', '#CDEFF2'] as const;
 const DASH = [5, 4];
 const NONE: number[] = [];
 
@@ -186,6 +187,15 @@ export function createPainter(): Painter {
             for (let i = 0; i < 4; i++) particles.burst('splash', board.x + board.w * (0.14 + i * 0.24), y);
           }
           if (ev.cause === 'swell') this.pose('ouch', 900);
+        } else if (ev.t === 'swell-out' && scene.pane && !isCalmEffects()) {
+          // A wave rolls out of my well and into theirs.
+          const to = scene.pane;
+          const x = to.x > board.x ? board.x + board.w : board.x;
+          const y = screenRowY(board, 6);
+          const dx = to.x + to.w / 2 - x;
+          const dy = to.y + to.h / 2 - y;
+          const speed = Math.hypot(dx, dy) / 0.5;
+          particles.emit({ x, y, count: particleBudget(8 + ev.rows * 5), angle: Math.atan2(dy, dx), spread: 0.35, speed: [speed * 0.8, speed * 1.15], life: [0.4, 0.55], size: [4, 8], color: WAVE, radius: cell });
         } else if (ev.t === 'bail') {
           flashing = false;
           this.pose('dive', 1700);

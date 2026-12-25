@@ -209,6 +209,7 @@ export function Gallery({ query }: { query: URLSearchParams }): ReactElement {
       title="Board Kit" subtitle="Everything on the driftwood table" back={false} tone="play"
       headerExtra={only ? undefined : (
         <div className="flex flex-col gap-2">
+          <a className="text-sm font-bold underline" href="?bench=main">Shared board, for two phones</a>
           <SegmentedControl label="Board" size="sm" value={theme} onChange={setTheme} options={BOARD_THEMES.map((t) => ({ value: t.id, label: t.name }))} />
           <SegmentedControl label="Pieces" size="sm" value={style} onChange={setStyle} options={PIECE_STYLES.map((t) => ({ value: t.id, label: t.name }))} />
         </div>

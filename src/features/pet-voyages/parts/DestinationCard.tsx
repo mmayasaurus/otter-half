@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Badge, Card, Chip, cx, formatTime } from '@/core/ui';
 import { SEASON_NAMES, tideState } from '@/kits/pet-world-kit';
 import type { Destination, TideLevel, TimeOfDay } from '@/kits/pet-world-kit';
@@ -10,15 +10,17 @@ import { PlaceArt } from './PlaceArt';
 const SHORT: Record<VoyageLength, string> = { paddle: '90 min', drift: '5 h', long: '10 h' };
 const habitatName = (h: string): string => h.charAt(0).toUpperCase() + h.slice(1).replaceAll('-', ' ');
 
-export const DestinationCard = forwardRef<HTMLDivElement, {
-  place: Destination; lengths: readonly VoyageLength[]; finds: number; at: number; timeOfDay: TimeOfDay; tide: TideLevel; lit: boolean; onOpen: () => void;
-}>(function DestinationCard({ place, lengths, finds, at, timeOfDay, tide, lit, onOpen }, ref) {
+export function DestinationCard({ place, lengths, finds, at, timeOfDay, tide, lit, onOpen, ref }: {
+  place: Destination; lengths: readonly VoyageLength[]; finds: number; at: number; timeOfDay: TimeOfDay; tide: TideLevel;
+  /** the card a link pointed at */
+  lit: boolean; onOpen: () => void; ref?: Ref<HTMLDivElement>;
+}): ReactNode {
   const special = tideState(new Date(at));
   const seasons = place.unlock.season === undefined ? [] : [place.unlock.season].flat();
   return (
     <div ref={ref} data-testid={`place-${place.id}`} className="scroll-mt-4">
       <Card onClick={onOpen} className={cx('w-full overflow-hidden !p-0 text-left', lit && 'outline-3 outline-offset-2 outline-tone')} aria-label={`${place.name}. ${place.blurb}`}>
-        <PlaceArt id={place.id} height={120} timeOfDay={timeOfDay} tide={tide} />
+        <PlaceArt id={place.id} height={120} timeOfDay={timeOfDay} tide={tide} className="pvy-drift" />
         <div className="flex flex-col gap-2 p-4">
           <div>
             <p className="font-display text-xl leading-tight font-semibold text-ink">{place.name}</p>
@@ -36,4 +38,4 @@ export const DestinationCard = forwardRef<HTMLDivElement, {
       </Card>
     </div>
   );
-});
+}

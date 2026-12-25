@@ -1,6 +1,7 @@
 // Installs the live engine. Every entry the app can reach (index.ts and the shell's blocks) imports this file.
 import { useMemo } from 'react';
 import { useSession } from '@/core/sdk';
+import { useRaftDay } from '@/core/almanac';
 import { KeepsakeCardView } from '@/core/keepsakes';
 import { RewardChips } from '@/core/rewards';
 import { installEngine } from './engine';
@@ -22,4 +23,5 @@ installEngine({
       [me, partner],
     );
   },
+  useAnswersOpen: (n) => useRaftDay(n)?.state === 'revealed',
 });

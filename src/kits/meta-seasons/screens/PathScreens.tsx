@@ -289,7 +289,7 @@ export function PathsScreen(): ReactElement {
             <InSeasonCard />
           </>
         )}
-        <Section title={t('paths.shelf')} description={t('paths.shelf.note')}>
+        <Section title={t('paths.shelf')} description={allWalked ? undefined : t('paths.shelf.note')}>
           <ul className="flex flex-col gap-3">{(allWalked ? PATHS : shelf).map((p) => <ShelfCard key={p.id} path={p} />)}</ul>
         </Section>
       </div>

@@ -3,7 +3,7 @@ import { act, createElement, type HTMLAttributes, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogbookContext } from '../context';
-import { TOAST_GAP_MS, TOAST_MS, TOAST_SEEN_MS } from '../config';
+import { TOAST_GAP_MS, TOAST_GATHER_MS, TOAST_MS, TOAST_SEEN_MS } from '../config';
 import { FakeRaft, type Phone } from '../dev/fakeRaft';
 import { ToastLayer, useQuietScreen } from '../toasts';
 import { keystone } from './fixtures';
@@ -17,6 +17,7 @@ vi.mock('motion/react', () => {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const stone = keystone({ tiers: [1, 2, 3], pace: 1 });
+const other = keystone({ id: 'word-dive.wordy', title: 'Wordy', source: { stat: 'word-dive.words' }, tiers: [1, 90, 200], pace: 9 });
 function Calm() {
   useQuietScreen();
   return <p>calm</p>;
@@ -31,7 +32,7 @@ beforeEach(async () => {
   box = document.body.appendChild(document.createElement('div'));
   root = createRoot(box);
   raft = new FakeRaft();
-  me = raft.phone('ann', [{ keystones: [stone] }]);
+  me = raft.phone('ann', [{ keystones: [stone, other] }]);
   await me.book.engine.run();
   raft.clock += 1000;
 });
@@ -46,6 +47,7 @@ const show = (calm: boolean) => act(async () => {
 const raise = () => act(async () => {
   me.book.bumpStat('word-dive.plays');
   await me.book.engine.run();
+  await vi.advanceTimersByTimeAsync(TOAST_GATHER_MS + 1);
 });
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const toast = (): string => box.querySelector('[role=status] button')?.textContent ?? '';
@@ -90,8 +92,21 @@ describe('the Keystone toast', () => {
       me.book.bumpStat('word-dive.plays', 2);
       await me.book.engine.run();
     });
+    await wait(TOAST_GATHER_MS + 1);
     expect(toast()).toContain('Sandstone');
-    await wait(TOAST_MS + TOAST_GAP_MS + 1000);
+    for (const ms of [TOAST_MS + 1, TOAST_GAP_MS + 1, TOAST_GATHER_MS + 1]) await wait(ms);
     expect(toast()).toContain('Sea-glass');
+  });
+  it('gathers many stones of one breath into one summary', async () => {
+    await show(false);
+    await act(async () => {
+      me.book.bumpStat('word-dive.plays', 3);
+      me.book.bumpStat('word-dive.words', 1);
+      await me.book.engine.run();
+    });
+    await wait(TOAST_GATHER_MS + 1);
+    expect(toast()).toContain('4 Keystones');
+    await wait(TOAST_SEEN_MS + 50);
+    expect(me.book.engine.waiting(me.book.core.world()!)).toHaveLength(0);
   });
 });

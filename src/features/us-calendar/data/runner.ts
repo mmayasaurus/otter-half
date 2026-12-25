@@ -7,16 +7,17 @@ import { notify, settings, useSpaceSetting } from '@/core/services';
 import { toast } from '@/core/ui';
 import { keep } from '@/kits/us-common-kit';
 import { addDays, purgeRemoved, softDelete } from '@/kits/us-plan-kit';
+import { useEnvelopes } from '@/kits/us-seal-kit';
 import {
   EVENTS, EXCEPTIONS, FEATURE, HEADS_UP_DEFAULT, LEDGER_KEEP_DAYS, PREP, PURGE_DAYS, RUNNER_TICK_MS, SENT, SETTING, SLOTS, SOMEDAY, isWrapped, occRef,
-  occRoute, routes, type CalException, type LocalDay, type Occ, type PrepDoc, type Row, type SentMark, type SlotIndex,
+  occRoute, routes, type CalException, type LocalDay, type Occ, type PrepDoc, type Row, type SentMark, type SlotBody, type SlotIndex,
 } from '../model';
 import { expand, orphans } from '../logic/expand';
 import { needsTripKeepsake } from '../logic/outcome';
 import {
   dueHeadsUps, dueReminders, headsUpLine, noteGiftId, pickNearest, reminderLine, type Due, type RemindCtx,
 } from '../logic/remind';
-import { movedSlots } from '../logic/shelf';
+import { movedSlots, visibleSlots } from '../logic/shelf';
 import { wallAt } from '../logic/time';
 import { background, toRows, useCalendarCore, type CalendarCore } from './core';
 import { followDate, labelFor } from './dates';
@@ -199,4 +200,18 @@ export function useReminderRunner(): CalendarCore & { headsUp: number[]; prep: R
   }, [ready]);
 
   return useMemo(() => ({ ...core, headsUp, prep, sent }), [core, headsUp, prep, sent]);
+}
+
+/** Notes tucked in for me that I can open now, newest day first. */
+export function useWaitingNotes(core: CalendarCore & { prep: Row<PrepDoc>[] }): { dateId: string; title: string }[] {
+  const envelopes = useEnvelopes<SlotBody>(SLOTS);
+  return useMemo(() => {
+    const openable = new Set(envelopes.filter((e) => !e.mine && e.state === 'openable').map((e) => e.id));
+    return visibleSlots(core.prep, core.me.id, core.today)
+      .filter((s) => s.data.by !== core.me.id && s.data.occ >= addDays(core.today, -14) && openable.has(s.data.env))
+      .flatMap((s) => {
+        const title = core.dates.find((d) => d.id === s.data.dateId)?.title;
+        return title ? [{ dateId: s.data.dateId, title }] : [];
+      });
+  }, [envelopes, core.prep, core.me.id, core.today, core.dates]);
 }

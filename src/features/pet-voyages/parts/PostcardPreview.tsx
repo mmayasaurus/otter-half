@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { sfx } from '@/core/fx';
+import { now } from '@/core/sdk';
 import { formatDate } from '@/core/ui';
 import { DestinationArt, backdropTide, fillBlank } from '@/kits/pet-world-kit';
 import { COPY } from '../content/copy';
@@ -14,7 +15,7 @@ export function PostcardPreview({ voyage, view, otters }: { voyage: Voyage; view
   const { data } = voyage;
   const place = placeOf(data.destinationId);
   const stamped = useRef(false);
-  const fresh = data.reveal !== undefined && Date.now() - data.reveal.at < 15_000;
+  const fresh = data.reveal !== undefined && now() - data.reveal.at < 15_000;
   useEffect(() => {
     if (!fresh || stamped.current) return;
     stamped.current = true;

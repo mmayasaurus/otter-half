@@ -30,12 +30,25 @@ function Drawing({ areas, fresh, colors }: { areas: KyAreas; fresh?: KyAreas; co
   );
 }
 
-/** The top of the real reef, small, for the lobby. */
+/** The real reef with its ten corners side by side in two rows, for the lobby. */
 export function ReefMiniature({ areas, colors }: { areas: KyAreas; colors?: ReefColors }): JSX.Element {
   const still = useReducedMotion();
   return (
-    <div aria-hidden="true" className={cx('ky-water relative h-36 overflow-hidden', still && 'ky-still')}>
-      <div className="absolute inset-x-0 bottom-0 -mb-6"><Drawing areas={areas} colors={colors} /></div>
+    <div aria-hidden="true" className={cx('ky-water', still && 'ky-still')}>
+      <svg viewBox="0 0 600 230" className="block h-auto w-full" focusable="false">
+        <path d="M110 0 L60 230 H170 L176 0Z M360 0 L330 230 H440 L420 0Z" className="ky-ray" />
+        <path d="M0 96 Q150 78 300 92 T600 88 V230 H0Z" className="ky-sand-2" opacity=".35" />
+        <path d="M0 192 Q160 172 310 186 T600 180 V230 H0Z" className="ky-sand" />
+        {[...AREAS].sort((a, b) => Number(a.id === 'us') - Number(b.id === 'us')).map((a, i) => {
+          // Us goes to the middle of the front row, as in the full scene.
+          const slot = a.id === 'us' ? 7 : i >= 7 ? i + 1 : i;
+          return (
+            <g key={a.id} transform={`translate(${60 + (slot % 5) * 120} ${slot < 5 ? 100 : 206})`} style={{ '--ky-sway': `${6 + (i * 7) % 4}s`, '--ky-phase': `${-i * 0.9}s` } as CSSProperties}>
+              <CoralCluster area={a.id} pieces={areas[a.id] ?? 0} colors={colors} />
+            </g>
+          );
+        })}
+      </svg>
     </div>
   );
 }

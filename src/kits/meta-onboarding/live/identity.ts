@@ -9,10 +9,11 @@ import { COLL, CONFIRM_ID, JOURNEY_ID, PREFS, type ConfirmDoc, type JourneyDoc }
 import { no, ok, type CodeTicket, type IdentityPort, type MemberSetup, type RaftInfo, type Res } from '../ports';
 import type { MemberId } from '../types';
 import { isServerTrouble, joinFailure } from './errors';
+import { keepOtter, saveKeptOtter, sendable } from './otter';
 import { isOnTrial, raftOf, type JourneyFacts } from './raft';
 
 type Look = Parameters<typeof session.createSpace>[0];
-const toInit = (me: MemberSetup): Look => ({ name: me.name, color: me.color, otter: (me.otter ?? {}) as Look['otter'] });
+const toInit = (me: MemberSetup): Look => ({ name: me.name, color: me.color, otter: sendable(me.otter) });
 
 // ---- a Raft being swapped for a fresh one: nobody may look at the session in between ----
 let swapping = false;
@@ -68,6 +69,7 @@ async function restart(memberId: MemberId): Promise<Res<void, 'already-confirmed
     setSwapping(true);
     await session.deleteSpace();
     await session.createSpace(toInit(mine), { name: raft.name });
+    saveKeptOtter();
     return ok(undefined);
   } catch (err) {
     if (isServerTrouble(err)) return no('offline');
@@ -89,6 +91,8 @@ export const identity: IdentityPort = {
   async createRaft({ raftName, me }) {
     try {
       await session.createSpace(toInit(me), { name: raftName });
+      keepOtter(me.otter);
+      saveKeptOtter();
       return ok(undefined);
     } catch (err) {
       if (err instanceof ApiError && err.code === 'invalid') return no('invalid');
@@ -116,6 +120,8 @@ export const identity: IdentityPort = {
   async joinByCode({ code, me }) {
     try {
       const space = await session.joinSpace(code, toInit(me));
+      keepOtter(me.otter);
+      saveKeptOtter();
       setPref(PREFS.unconfirmed, space.id); // cleared by watchTrial() if nobody needs to say yes
       return ok(undefined);
     } catch (err) {
@@ -153,7 +159,7 @@ export const identity: IdentityPort = {
   async updateMe(patch) {
     try {
       const { otter, ...rest } = patch;
-      await session.updateMe({ ...rest, ...(otter === undefined ? null : { otter: otter as Look['otter'] }) });
+      await session.updateMe({ ...rest, ...(otter === undefined ? null : { otter: sendable(otter) }) });
       return ok(undefined);
     } catch (err) {
       if (isServerTrouble(err)) return no('offline');

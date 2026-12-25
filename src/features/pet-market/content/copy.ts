@@ -31,6 +31,7 @@ export const COPY = {
   wallet: (shells: number, pearls: number) => `The raft has ${currency(shells, 'shells')} and ${currency(pearls, 'pearls')}`,
 
   stall: {
+    welcomeReason: 'A welcome basket',
     welcome: 'New neighbours! Here are a few Shells to start you off. Look as long as you like.',
     out: {
       quill: 'Quill is out combing the wrack for stock. Marigold has the whole table today.',

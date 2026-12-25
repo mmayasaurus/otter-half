@@ -524,6 +524,15 @@ export const db = {
     if (!isValidName(coll)) return Promise.reject(new ApiError('invalid', `Bad collection name "${coll}"`));
     return withEngine((e) => e.load(coll));
   },
+  /**
+   * Brings a collection up to date now. True: the cache holds everything the server had when it answered;
+   * false: offline or failed. Rarely needed (changes arrive by themselves): for decisions that must not be
+   * made from an outdated cache.
+   */
+  refresh(coll: string): Promise<boolean> {
+    if (!isValidName(coll)) return Promise.reject(new ApiError('invalid', `Bad collection name "${coll}"`));
+    return withEngine((e) => e.refreshNow(coll));
+  },
   /** load + list */
   async fetch<T = any>(coll: string): Promise<Doc<T>[]> {
     await db.load(coll);
@@ -678,9 +687,13 @@ export const presence = {
   },
 };
 
+const presenceAreas = new Map<string, string>(); // route prefix → what the partner is told instead
+
 function currentRoute(): string | null {
-  if (myRoute !== undefined) return myRoute;
-  return hasWindow ? location.pathname.slice(0, LIMITS.routeLength) : null;
+  const route = myRoute !== undefined ? myRoute : hasWindow ? location.pathname : null;
+  if (route === null) return null;
+  for (const [prefix, label] of presenceAreas) if (route.startsWith(prefix)) return label;
+  return route.slice(0, LIMITS.routeLength);
 }
 
 function sendPresence(force: boolean): void {
@@ -716,6 +729,15 @@ export function setPresence(state: Record<string, Json>): void {
  */
 export function setPresenceRoute(route: string | null): void {
   myRoute = route === null ? null : route.slice(0, LIMITS.routeLength);
+  sendPresence(false);
+}
+
+/**
+ * Publishes `label` instead of the exact route for every route that starts with one of `prefixes`: the exact
+ * route then never leaves this phone. Call it at module level, as early as possible.
+ */
+export function setPresenceArea(prefixes: string[], label: string): void {
+  for (const prefix of prefixes) presenceAreas.set(prefix, label.slice(0, LIMITS.routeLength));
   sendPresence(false);
 }
 

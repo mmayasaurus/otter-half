@@ -75,10 +75,10 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
     >
       <div className="flex flex-col gap-6">
         <div className="@container">
-          <div role="radiogroup" aria-label="Weather" className="grid grid-cols-1 gap-2 @min-[17.5rem]:grid-cols-4">
+          <div role="group" aria-label="Weather" className="grid grid-cols-1 gap-2 @min-[17.5rem]:grid-cols-4">
             {WEATHER.map((w) => (
               <button
-                key={w.id} type="button" role="radio" aria-checked={kind === w.id}
+                key={w.id} type="button" aria-pressed={kind === w.id}
                 onClick={touch(() => { setKind(w.id); haptics.tap(); })}
                 className={cx(
                   'flex min-h-14 items-center gap-3 rounded-control border-2 px-3 py-2 text-left transition-transform duration-150 ease-squish active:scale-95 motion-reduce:transition-none @min-[17.5rem]:min-h-28 @min-[17.5rem]:flex-col @min-[17.5rem]:gap-1 @min-[17.5rem]:px-1 @min-[17.5rem]:text-center',
@@ -137,7 +137,7 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
                     })}
                   />
                 ) : null}
-                {backAt != null ? <p className="text-sm text-ink-2">Your whole sky clears at {clockLabel(localMinutes(backAt))}, when you're back.</p> : null}
+                {backAt != null ? <p className="text-sm text-ink-2">Your sky clears when you're back.</p> : null}
               </div>
             </>
           ) : null}

@@ -55,8 +55,8 @@ function useDecisionWatcher(): void {
 
 export interface WordToastHostProps {
   /**
-   * 'inline' (default): between two siblings its toasts float just above the next one; as the first or last child
-   * they sit at the bottom of the nearest positioned parent. 'top': fixed under the screen header.
+   * 'inline' (default): toasts float just above whatever comes next (keyboard, rack, found list); with nothing after
+   * it, they sit at the bottom of the nearest positioned parent. 'top': fixed under the screen header.
    */
   placement?: 'inline' | 'top';
 }

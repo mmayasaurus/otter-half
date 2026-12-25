@@ -12,18 +12,14 @@ import { announcePair, pairDay, setAside, settleDay } from './store';
 import { useAnswerPair, useTide } from './tide';
 
 const report = (what: string) => (e: unknown): void => console.error(`[${FEATURE}] ${what} failed`, e);
-const RETRY_MS = 15_000;
 
-/** Runs one job per key at a time; a job that ended in 'offline' may be tried again a little later. */
+/** One job per key at a time. The effects below run again whenever something changes, which is the retry. */
 function useJobs(): (key: string, job: () => Promise<unknown>) => void {
-  const last = useRef(new Map<string, number>());
+  const running = useRef(new Set<string>());
   return useCallback((key: string, job: () => Promise<unknown>) => {
-    const at = last.current.get(key);
-    if (at !== undefined && now() - at < RETRY_MS) return;
-    last.current.set(key, now());
-    job().then((out) => {
-      if (out === 'offline') last.current.delete(key);
-    }, report(key));
+    if (running.current.has(key)) return;
+    running.current.add(key);
+    job().catch(report(key)).finally(() => running.current.delete(key));
   }, []);
 }
 

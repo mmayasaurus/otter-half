@@ -13,7 +13,7 @@ import { gridOf } from '../logic/boards';
 import { addWord, judge, seenIn, tallyOf, type Draft, type Tally } from '../logic/round';
 import type { BoardPayload, TidepoolEntry } from '../logic/types';
 import { Kelp } from './art';
-import { Table, useDevWords, type Caught } from './Table';
+import { Table, useDevWords, type Caught, type Repeat } from './Table';
 
 const TIDE_MS = 10_000;
 
@@ -98,7 +98,7 @@ export function Round({ dict, board, startedAt, endsAt, initial, chip, extra, on
     setTimeout(() => end('clock'), GRACE_MS + 20);
   }, [end]);
 
-  const trace = useCallback((path: number[]): Caught | 'bad' | 'repeat' | void => {
+  const trace = useCallback((path: number[]): Caught | Repeat | 'bad' | void => {
     const { tally: old, unknown: turnedDown, asked: used } = latest.current;
     const at = now();
     const verdict = judge(path, { dict, grid, minLength: board.minLength, seen: seenIn(old), at, startedAt, endsAt });
@@ -113,7 +113,7 @@ export function Round({ dict, board, startedAt, endsAt, initial, chip, extra, on
     }
     if (verdict.reason === 'repeat') {
       toast.say('repeat', TOAST.repeat);
-      return 'repeat';
+      return { repeat: verdict.word };
     }
     if (verdict.reason === 'too-short') {
       toast.say('short', TOAST.short[board.kind]);
@@ -150,7 +150,7 @@ export function Round({ dict, board, startedAt, endsAt, initial, chip, extra, on
 
   return (
     <Table
-      board={board} items={items} turns={turns} onSwirl={swirl} onTrace={trace} locked={!started || over} concealed={!started} tide={tide && !over && started}
+      board={board} items={items} turns={turns} onSwirl={swirl} onTrace={trace} total={tally.raw} locked={!started || over} concealed={!started} tide={tide && started}
       emptyText={started ? 'Your net is empty. Trace a word.' : 'Paws ready…'} extra={extra?.(tally.raw)}
       hud={
         <div className="grid grid-cols-[minmax(5.5rem,1fr)_auto_minmax(5.5rem,1.3fr)] items-center gap-3">

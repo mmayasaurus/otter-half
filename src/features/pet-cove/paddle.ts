@@ -6,7 +6,7 @@ import type { Json } from '@/core/sdk';
 import { activity, rewards } from '@/core/services';
 import { setWhereabouts } from '@/kits/pet-cove-kit';
 import type { Whereabouts } from '@/kits/pet-cove-kit';
-import { findItems, goodsReady, grantItem, itemName, pickUnowned } from '@/kits/pet-goods-kit';
+import { STARTER_KIT, findItems, goodsReady, grantItem, itemName, pickUnowned } from '@/kits/pet-goods-kit';
 import { neighbourNote, storyIdFor } from './content';
 import { claimWelcome, firstRunReducer, leaveWelcome, welcomeCandidates } from './first/firstRun';
 import type { FirstEvent } from './first/firstRun';
@@ -17,14 +17,14 @@ import type { CoveDoc, FirstRun, ItemId, MyCoveDoc, Welcome } from './types';
 
 type Step = (ev: FirstEvent) => FirstRun;
 
-/** Keepsakes a newcomer may be handed: the starter shelf, or the common keepsakes when it is empty. */
-export function starterPool(): ItemId[] {
-  const starters = findItems({ kind: 'keepsake', source: 'starter' });
-  return (starters.length > 0 ? starters : findItems({ kind: 'keepsake', rarity: 'common' })).map((i) => i.id);
+/** Keepsakes a newcomer may be handed: the common ones, minus what the goods kit already gives everybody. */
+export function keepsakePool(): ItemId[] {
+  const everyoneHas = new Set<ItemId>([...STARTER_KIT.member, ...STARTER_KIT.raft]);
+  return findItems({ kind: 'keepsake', rarity: 'common' }).map((i) => i.id).filter((id) => !everyoneHas.has(id));
 }
 
 export function candidates(raftId: string): ItemId[] {
-  return welcomeCandidates(starterPool(), (items) => rng('welcome:' + raftId).shuffle([...items]));
+  return welcomeCandidates(keepsakePool(), (items) => rng('welcome:' + raftId).shuffle([...items]));
 }
 
 /**
@@ -59,7 +59,7 @@ export async function launchPaddle(meId: string, mine: Whereabouts, step: Step):
     return false;
   }
   await goodsReady();
-  const findItemId = pickUnowned(starterPool(), 'first:' + meId) ?? 'shells';
+  const findItemId = pickUnowned(keepsakePool(), 'first:' + meId) ?? 'shells';
   const fr = step({ type: 'launch', now: at, storyId: storyIdFor(meId), findItemId });
   if (fr.paddle) aside('the paddle flag', setWhereabouts({ state: 'voyage', until: fr.paddle.backAt, label: S.firstPaddleLabel }));
   reward();
@@ -103,7 +103,7 @@ export async function keepFind(meId: string): Promise<boolean> {
   if (find === 'shells') {
     await rewards.grant({ feature: 'pet-cove', reason: 'pet.first-find', shells: 10, key: `pet-cove:first-find:${meId}` });
   } else {
-    await grantItem(find, { to: meId, via: 'starter', key: `pet-cove:first-find:${meId}` });
+    await grantItem(find, { to: meId, via: 'starter', key: `cove:first:${meId}` });
   }
   aside('the paddle moment', activity.post({ feature: 'pet-cove', text: S.feedPaddle(findPhrase(find)), icon: '🌊', key: `pet-cove:first-paddle:${meId}` }));
   return true;
@@ -137,7 +137,7 @@ export async function openWelcome(meId: string, raftId: string): Promise<Welcome
   });
   const welcome = got as Welcome | null;
   if (!welcome) return null;
-  await grantItem(welcome.itemId, { to: meId, via: 'starter', key: `pet-cove:welcome:${meId}`, meta: { from: welcome.from }, quiet: true });
+  await grantItem(welcome.itemId, { to: meId, via: 'starter', key: 'cove:welcome', meta: { from: welcome.from }, quiet: true });
   aside('the both-home Pearl', rewards.grant({ feature: 'pet-cove', reason: 'pet.both-home', pearls: 1, xp: 10, key: 'pet-cove:both-home' }));
   aside('the arrival moment', activity.post({ feature: 'pet-cove', text: S.feedArrived, icon: '🏡', together: true, key: `pet-cove:arrived:${meId}` }));
   return welcome;

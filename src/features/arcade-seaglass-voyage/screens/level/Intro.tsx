@@ -13,7 +13,7 @@ import { GAME_ID } from '../../logic/constants';
 import type { AttemptRun } from '../../logic/attempt';
 import { chapterOf, isOpenSea, leagueOf, movesText, tipsFor, withComfort } from '../../logic/levels';
 import type { RescueDoc } from '../../logic/types';
-import { NoteBubble, StarColumns } from '../bits';
+import { NoteBubble, SentBottle, StarColumns } from '../bits';
 
 export const placeName = (n: number): string => (isOpenSea(n) ? `${OPEN_SEA_INFO.name} · League ${leagueOf(n)}` : chapterInfo(chapterOf(n)).name);
 
@@ -46,12 +46,14 @@ export interface IntroProps {
   /** A board of this level my partner sent back. */
   returned: Doc<RescueDoc> | undefined;
   busy: boolean;
+  /** The board left for my partner a moment ago. */
+  justSent: boolean;
   onResume(): void;
   onFresh(): void;
   onTakeOver(): void;
 }
 
-export function Intro({ n, level, voyage, saved, moored, returned, busy, onResume, onFresh, onTakeOver }: IntroProps) {
+export function Intro({ n, level, voyage, saved, moored, returned, busy, justSent, onResume, onFresh, onTakeOver }: IntroProps) {
   const nav = useNav();
   const { chart, me, partner } = voyage;
   const [comfort] = useComfort(GAME_ID);
@@ -77,6 +79,7 @@ export function Intro({ n, level, voyage, saved, moored, returned, busy, onResum
   return (
     <Screen title={`Level ${n}`} subtitle={placeName(n)} back tone="play" footer={footer}>
       <div className="flex flex-col gap-5 pt-3 pb-4" data-testid="sgv-intro">
+        {moored && justSent && <SentBottle />}
         {moored && (
           <Card tone="play" className="flex items-center gap-3" data-testid="sgv-moored">
             <OtterAvatar look={partner?.otter} size={56} mood="happy" />

@@ -47,3 +47,7 @@ export function drawMini(
   }
   ctx.restore();
 }
+
+export function emptyMini(): MiniPicture {
+  return { cells: new Uint8Array(CELL_COUNT), tide: 0, piece: null };
+}

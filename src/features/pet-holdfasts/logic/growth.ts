@@ -3,7 +3,7 @@
 import type { CareEntry, CareItem, LocalDay, MemberId, ServerTime } from '@/kits/pet-cove-kit';
 import { canopySpans } from './canopy';
 import { PAW_WINDOW_MS, RING, SETTLE_MS } from './constants';
-import type { GrowthEvent, HoldfastMode, OpenSession, Stage, StalkDoc, StalkView } from './types';
+import type { GrowthEvent, HoldfastMode, OpenSession, Owed, Paid, Stage, StalkDoc, StalkView } from './types';
 
 export function initialStalk(
   item: Pick<CareItem, 'id' | 'mode' | 'schedule'>, plantedBy: MemberId, plantedAt: ServerTime, plantedDay: LocalDay, templateId?: string,
@@ -31,7 +31,7 @@ export function readStalk(data: unknown): StalkDoc | null {
     took: isRecord(d.took) ? d.took : {}, through: isRecord(d.through) ? d.through : {},
     throughDay: typeof d.throughDay === 'string' ? d.throughDay : d.plantedDay,
     recent: isRecord(d.recent) ? Object.fromEntries(Object.entries(d.recent).map(([m, v]) => [m, days(v)])) : {},
-    lit: days(d.lit), open: Array.isArray(d.open) ? d.open : [],
+    lit: days(d.lit), ...(isRecord(d.paid) ? { paid: { ...d.paid, l: count(d.paid.l), f: count(d.paid.f) } } : {}), open: Array.isArray(d.open) ? d.open : [],
   };
 }
 
@@ -93,8 +93,10 @@ export function foldEntries(i: FoldInput): { stalk: StalkDoc; events: GrowthEven
       if (session) {
         s.open = s.open.filter((o) => o !== session);
         span(e);
-        lantern(session.day, 'paw');
-      } else if (!e.confirms) {
+        lantern(e.day, 'paw');
+      } else if (e.confirms) {
+        s.took[e.by] = true; // it already stood by itself; a late paw still counts as taking part
+      } else {
         span(e);
         s.open = [...s.open, { entryId: e.id, by: e.by, at: e.at, day: e.day }];
       }
@@ -137,20 +139,37 @@ export const liveStalk = (stalk: StalkDoc, i: PassInput): StalkDoc => foldEntrie
  * One checkpoint pass (spec 4.4): entries that can no longer be undone become part of the stalk. The canopy and
  * the Twin Pearl are stamped at once from the live fold, so reaching them is never taken back by an undo.
  */
-export function checkpoint(stalk: StalkDoc, i: PassInput): { stalk: StalkDoc; events: GrowthEvent[] } {
-  const settled = foldEntries({ ...i, stalk, cutoff: i.now - SETTLE_MS });
-  const live = liveStalk(settled.stalk, i);
-  let next = settled.stalk;
-  const events = [...settled.events];
-  if (next.canopyAt === undefined && live.canopyAt !== undefined) {
-    next = { ...next, canopyAt: i.now };
-    events.push({ t: 'canopy' });
-  }
+export function checkpoint(stalk: StalkDoc, i: PassInput): { stalk: StalkDoc; reached: boolean } {
+  const settled = foldEntries({ ...i, stalk, cutoff: i.now - SETTLE_MS }).stalk;
+  const live = liveStalk(settled, i);
+  let next = settled;
+  if (next.canopyAt === undefined && live.canopyAt !== undefined) next = { ...next, canopyAt: i.now };
   if (next.mode === 'parallel' && next.canopyAt !== undefined && next.pearlAt === undefined && i.members.length > 1 && i.members.every((m) => live.took[m])) {
     next = { ...next, pearlAt: i.now };
-    events.push({ t: 'pearl' });
   }
-  return { stalk: next, events };
+  return { stalk: next, reached: stalk.canopyAt === undefined && next.canopyAt !== undefined };
+}
+
+/** What the stored stalk has earned and nobody has paid out yet, however long ago that was. */
+export function owedEffects(s: Pick<StalkDoc, 'lanterns' | 'fronds' | 'canopyAt' | 'pearlAt' | 'paid'>): Owed[] {
+  const paid = s.paid ?? { l: 0, f: 0 };
+  const owed: Owed[] = [];
+  for (let n = paid.l + 1; n <= s.lanterns; n++) owed.push({ t: 'lantern', n });
+  if (s.canopyAt !== undefined && !paid.c) owed.push({ t: 'canopy' });
+  for (let n = paid.f + 1; n <= s.fronds; n++) owed.push({ t: 'frond', n });
+  if (s.pearlAt !== undefined && !paid.p) owed.push({ t: 'pearl' });
+  return owed;
+}
+/** `paid` once those are granted. No field ever goes down, whichever phone writes last. */
+export function paidAfter(paid: Paid | undefined, granted: readonly Owed[]): Paid {
+  const next: Paid = { l: 0, f: 0, ...paid };
+  for (const o of granted) {
+    if (o.t === 'lantern') next.l = Math.max(next.l, o.n);
+    else if (o.t === 'frond') next.f = Math.max(next.f, o.n);
+    else if (o.t === 'canopy') next.c = true;
+    else next.p = true;
+  }
+  return next;
 }
 
 export function stageOf(spans: number, fraction: number): Stage {
@@ -172,15 +191,30 @@ export function stalkView(live: StalkDoc, me: MemberId, paired = true): StalkVie
   };
 }
 
-/** Days the stalk grew and days a lantern lit, folded afresh from the entries of the history on screen. */
-export function historyDays(stalk: StalkDoc, i: PassInput): { grew: Set<LocalDay>; lit: Set<LocalDay> } {
-  const blank: StalkDoc = { ...stalk, spans: 0, lanterns: 0, fronds: 0, took: {}, through: {}, recent: {}, lit: [], open: [], canopyAt: 1 };
-  const { events } = foldEntries({ ...i, stalk: blank, cutoff: Number.POSITIVE_INFINITY });
-  const grew = new Set<LocalDay>();
+export interface HistoryBead { day: LocalDay; state: 'lantern' | 'grew' | 'rest' | 'cord' }
+
+/**
+ * The last weeks, oldest first, straight from one holdfast's care entries: the stalk itself remembers only two
+ * weeks. A day is a lantern, a day it grew, a rest day of mine, or bare cord; there is no fifth kind.
+ */
+export function historyBeads(
+  entries: readonly CareEntry[], mode: HoldfastMode, members: readonly MemberId[], now: ServerTime, days: readonly LocalDay[], rest: ReadonlySet<LocalDay> = new Set(),
+): HistoryBead[] {
+  const counted = entries.filter((e) => mode !== 'side-by-side' || e.together).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const grew = new Set(counted.map((e) => e.day));
   const lit = new Set<LocalDay>();
-  for (const e of events) {
-    if (e.t === 'span') grew.add(e.day);
-    else if (e.t === 'lantern') lit.add(e.day);
+  if (mode === 'parallel' && members.length > 1) {
+    for (const d of grew) if (members.every((m) => counted.some((e) => e.by === m && e.day === d))) lit.add(d);
+  } else if (mode === 'side-by-side') {
+    let open: CareEntry[] = [];
+    for (const e of counted) {
+      const session = e.confirms ? open.find((o) => o.id === e.confirms) : open.find((o) => o.by !== e.by && (o.day === e.day || e.at - o.at < PAW_WINDOW_MS));
+      if (session) {
+        lit.add(session.day);
+        open = open.filter((o) => o !== session);
+      } else if (!e.confirms) open.push(e);
+    }
+    for (const o of open) if (o.at + PAW_WINDOW_MS <= now) lit.add(o.day);
   }
-  return { grew, lit };
+  return days.map((day) => ({ day, state: lit.has(day) ? 'lantern' : grew.has(day) ? 'grew' : rest.has(day) ? 'rest' : 'cord' }));
 }

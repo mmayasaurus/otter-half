@@ -179,11 +179,11 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
   });
 
   await step('matching: glints and the chip on both phones, and gone again', async () => {
-    // No two-otter piece is drawn by the otter kit yet, so both pages mark the cap as one for this step.
+    // No two-otter piece is drawn by the otter kit yet, so both pages list the cap as one, in memory, for this step.
     for (const page of [a, b]) {
       await page.evaluate(async () => {
-        const k = await import('/src/kits/pet-goods-kit/index.ts');
-        k.getItem('hat-limpet').duo = true;
+        const { ITEM_OF } = await import('/src/features/pet-wardrobe/bridge.ts');
+        ITEM_OF['hat-limpet'] = { ...ITEM_OF['hat-limpet'], duo: true };
       });
     }
     await press(b, 'Back');
@@ -291,5 +291,35 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     expect(await at(a)).toMatch(/^\/f\/pet-wardrobe\/?(\?slot=head)?$/);
     await expect(a.getByRole('tab', { name: /^Head, (?!bare)/ })).toBeVisible();
     expect(await a.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  await step('a small phone, dark and still: every tab fits, nothing moves', async () => {
+    const fits = () => a.evaluate(() => ({
+      page: document.documentElement.scrollWidth <= window.innerWidth,
+      body: [...document.querySelectorAll('main')].every((m) => m.scrollWidth <= m.clientWidth + 1),
+      running: document.querySelectorAll('.wd-scene[data-moving]').length,
+    }));
+    await a.setViewportSize({ width: 360, height: 640 });
+    await a.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    for (const [name, path] of [['dress', '/?slot=held'], ['coat', '/coat'], ['looks', '/looks'], ['about', '/about'], ['partner', '/partner']]) {
+      await open(a, path);
+      await expect(a.getByRole('heading', { level: 1 }).first()).toBeVisible(slow);
+      await a.waitForTimeout(900);
+      expect(await fits(), name).toEqual({ page: true, body: true, running: 0 });
+      await shot(`small-dark-${name}`, { only: 'a', full: name === 'about' });
+    }
+    await open(a, '/about');
+    await a.getByRole('button', { name: /^Paddler/ }).first().click();
+    await a.waitForTimeout(5000);
+    await expect(btn(a, 'Skip')).toBeVisible();
+    await expect(a.getByText('The baby coat has been getting ideas.')).toBeVisible();
+    await press(a, 'Next');
+    await press(a, 'Next');
+    await a.waitForTimeout(500);
+    await shot('small-dark-replay', { only: 'a' });
+    await press(a, 'Next');
+    await expect(btn(a, /^Invite /, false)).toHaveCount(0);
+    await press(a, 'Lovely');
+    await expect.poll(() => at(a), slow).toBe('/f/pet-wardrobe/about');
   });
 }

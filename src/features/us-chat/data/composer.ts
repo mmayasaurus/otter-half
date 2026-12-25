@@ -25,6 +25,7 @@ class ComposerStore {
   private dirty = false;
   /** the newest draft this phone has written or taken over */
   private stamp = 0;
+  private waiting: Pick<Composing, 'text' | 'replyTo' | 'share'> | null = null;
 
   constructor(private readonly me: string) {}
 
@@ -101,6 +102,27 @@ class ComposerStore {
     const gone = this.state.photos.find((p) => p.key === key);
     if (gone) URL.revokeObjectURL(gone.url);
     this.set({ photos: this.state.photos.filter((p) => p.key !== key) });
+  }
+
+  /** Put one of my messages in the box. What was being written waits until the edit is done. */
+  beginEdit(target: { m: MonthKey; id: string }, text: string): void {
+    if (!this.state.editing) this.waiting = { text: this.state.text, replyTo: this.state.replyTo, share: this.state.share };
+    this.set({ text, replyTo: null, share: null, editing: target });
+  }
+
+  /** Saved or cancelled: back to what was in the box before. */
+  endEdit(): void {
+    this.set({ text: '', replyTo: null, share: null, ...this.waiting, editing: null });
+    this.waiting = null;
+    this.flush();
+  }
+
+  /** Too late to edit: keep every word as a new draft. */
+  editBecomesDraft(): void {
+    const had = this.waiting?.text.trimEnd();
+    const { text } = this.state;
+    this.set({ replyTo: null, share: null, ...this.waiting, text: had ? `${had}\n${text}` : text, editing: null });
+    this.waiting = null;
   }
 
   /** Add words after what is already there (a handoff, a reply starter). */

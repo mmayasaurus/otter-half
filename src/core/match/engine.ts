@@ -168,15 +168,29 @@ export function markIsOpen(mark: ResultMark | null | undefined, now: number): bo
 
 export type Engine = ReturnType<typeof createEngine>;
 
+/** How often, and for how long at most, to look whether an unconfirmed write has been answered. */
+const SETTLE_POLL_MS = 40;
+const SETTLE_LIMIT_MS = 15_000;
+
 export function createEngine(deps: EngineDeps) {
   const { db } = deps;
-  const settling = new Map<string, Promise<SettleResult>>();
+  const settling = new Map<string, { run: Promise<SettleResult>; listeners: Set<(granted: SettleResult['granted']) => void> }>();
   const aiBusy = new Set<string>();
 
+  /**
+   * A match as the server has it. A move is drawn before the server has answered, but it still carries the old
+   * revision then: building on it (the otter's reply, the payout for a win) would be refused or, worse, count
+   * something that never happened. So wait for the answer; the SDK settles every compare-and-set within 10 s.
+   */
   async function read<S, M, C>(game: Game<S, M, C>, id: string): Promise<DbDocLike<MatchDoc<S, M, C>> | undefined> {
     let doc = db.get(game.collection, id);
     if (!doc) {
       await db.load(game.collection).catch(() => undefined);
+      doc = db.get(game.collection, id);
+    }
+    for (let waited = 0; doc?.pending; waited += SETTLE_POLL_MS) {
+      if (waited > SETTLE_LIMIT_MS) return undefined;
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
       doc = db.get(game.collection, id);
     }
     return doc && isMatchDoc(doc.data, game.id) ? (doc as DbDocLike<MatchDoc<S, M, C>>) : undefined;
@@ -558,16 +572,33 @@ export function createEngine(deps: EngineDeps) {
    * then complete the marker. A phone that died halfway leaves an incomplete marker, which a later visit picks up;
    * the keys make sure nothing counts twice. Simultaneous calls on one phone share one run and one answer.
    */
-  function settle<S, M, C>(game: Game<S, M, C>, id: string, me: Who, opponentName: string): Promise<SettleResult> {
+  function settle<S, M, C>(
+    game: Game<S, M, C>,
+    id: string,
+    me: Who,
+    opponentName: string,
+    /** Told what was earned as soon as it is known, before the rest is finished. */
+    onGranted?: (granted: SettleResult['granted']) => void,
+  ): Promise<SettleResult> {
     const key = `${game.collection}/${id}/${me.id}`;
-    const running = settling.get(key);
-    if (running) return running;
-    const run = settleOnce(game, id, me, opponentName).finally(() => settling.delete(key));
-    settling.set(key, run);
-    return run;
+    let running = settling.get(key);
+    if (!running) {
+      const listeners = new Set<(granted: SettleResult['granted']) => void>();
+      const run = settleOnce(game, id, me, opponentName, (g) => listeners.forEach((fn) => fn({ ...g }))).finally(() => settling.delete(key));
+      running = { run, listeners };
+      settling.set(key, running);
+    }
+    if (onGranted) running.listeners.add(onGranted);
+    return running.run;
   }
 
-  async function settleOnce<S, M, C>(game: Game<S, M, C>, id: string, me: Who, opponentName: string): Promise<SettleResult> {
+  async function settleOnce<S, M, C>(
+    game: Game<S, M, C>,
+    id: string,
+    me: Who,
+    opponentName: string,
+    onGranted?: (granted: SettleResult['granted']) => void,
+  ): Promise<SettleResult> {
     const none = { shells: 0, pearls: 0, xp: 0 };
     const doc = await read(game, id);
     if (!doc) return { status: 'skipped', granted: none };
@@ -598,19 +629,26 @@ export function createEngine(deps: EngineDeps) {
         return undefined;
       }
     };
+    // Side by side, so the "+10" on the result banner does not wait for the statistics and the feed.
     const entry = statsEntry(game, match, seat);
-    if (entry) await attempt(() => deps.stats.record(game.feature, { ...entry, key: `match:${game.id}:${id}` }));
-    const granted = { ...none };
-    for (const grant of rewardGrants(game, id, match, seat)) {
-      const paid = (await attempt(() => deps.rewards.grant(grant))) as Partial<typeof none> | undefined | null;
-      if (paid && typeof paid === 'object') {
-        granted.shells += Number(paid.shells) || 0;
-        granted.pearls += Number(paid.pearls) || 0;
-        granted.xp += Number(paid.xp) || 0;
-      }
-    }
     const post = activityPost(game, id, match, seat, opponentName);
-    if (post) await attempt(() => deps.activity.post({ ...post, link: matchLink(game, id) }));
+    const others = Promise.all([
+      entry && attempt(() => deps.stats.record(game.feature, { ...entry, key: `match:${game.id}:${id}` })),
+      post && attempt(() => deps.activity.post({ ...post, link: matchLink(game, id) })),
+    ]);
+    const granted = { ...none };
+    await Promise.all(
+      rewardGrants(game, id, match, seat).map(async (grant) => {
+        const paid = (await attempt(() => deps.rewards.grant(grant))) as Partial<typeof none> | undefined | null;
+        if (paid && typeof paid === 'object') {
+          granted.shells += Number(paid.shells) || 0;
+          granted.pearls += Number(paid.pearls) || 0;
+          granted.xp += Number(paid.xp) || 0;
+        }
+      }),
+    );
+    onGranted?.(granted);
+    await others;
     if (complete) await db.set(marks, mark, { ...claim, done: true }).catch(() => undefined);
     return { status: 'settled', granted };
   }

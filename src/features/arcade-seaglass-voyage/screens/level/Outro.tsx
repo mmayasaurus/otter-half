@@ -7,7 +7,7 @@ import type { RewardGrant } from '@/kits/arcade-kit';
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { ALL_CHARTED_CAPPED } from '../../content/chapters';
 import { OUTRO_LINES, pick } from '../../content/copy';
-import type { Voyage } from '../../data/store';
+import { useClaims, type Voyage } from '../../data/store';
 import { campaignLen, chapterOf, isOpenSea, lastLevelOf, levelFor } from '../../logic/levels';
 import { ChapterCard } from '../ChapterCard';
 import { GoldPin, StarColumns, StarIcon, StarRow, fmt, starsWord } from '../bits';
@@ -68,6 +68,9 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
     }, 300 + i * STAR_GAP_MS));
     return () => timers.forEach(clearTimeout);
   }, [run.stars, calm]);
+
+  // The island's card counts as seen here, once its keyed moments are safely with the server.
+  useClaims(voyage.map, finishedIsland);
 
   const pearled = useRef(false);
   useEffect(() => {

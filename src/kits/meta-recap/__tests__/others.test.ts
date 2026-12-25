@@ -3,15 +3,13 @@ import { RECAP_CONFIG } from '../config';
 import { composeAshore } from '../logic/ashore';
 import { composeFirstSeason } from '../logic/firstSeason';
 import { composeRaftDay, raftDayTitle } from '../logic/raftday';
-import { FRESH_QUESTIONS } from '../questions';
 import { ANA, BO, ashoreInput, item, raftDayInput, seasonInput } from './fixtures';
 
 describe('composeRaftDay', () => {
   it('describes what is there and leaves out what is not', () => {
     const bare = composeRaftDay(raftDayInput({ togetherDays: 0 }));
     expect(bare.rows).toEqual([]);
-    expect(bare.question.text).not.toBe('');
-    const feed = [
+        const feed = [
       item('a', { count: 2 }), item('b', { moduleId: 'word-foam', actorIds: [ANA, BO], count: 5 }),
       item('c', { actorIds: [ANA], count: 40 }), item('d', { moduleId: 'us-lists', count: 90 }),
     ];
@@ -25,17 +23,8 @@ describe('composeRaftDay', () => {
       'Raft Day 1', 'Raft Day 7', 'One year on the Raft', 'Raft Day 13', '2 years on the Raft', '10 years on the Raft',
     ]);
   });
-  it('asks all 48 questions before it repeats one, and then goes round again', () => {
-    const used: string[] = [];
-    for (let i = 0; i < 96; i++) used.push(composeRaftDay(raftDayInput({ usedQuestionIds: used })).question.id);
-    expect(new Set(used.slice(0, 48)).size).toBe(48);
-    expect(used.slice(48)).toEqual(used.slice(0, 48));
-  });
-  it('has 48 short questions, each one its own', () => {
-    expect(FRESH_QUESTIONS).toHaveLength(48);
-    expect(FRESH_QUESTIONS[47].id).toBe('fq48');
-    expect(new Set(FRESH_QUESTIONS.map((q) => q.text)).size).toBe(48);
-    for (const q of FRESH_QUESTIONS) expect(q.text.length, q.text).toBeLessThanOrEqual(90);
+  it('carries the question of the Almanac word for word', () => {
+    expect(composeRaftDay(raftDayInput()).question).toEqual({ id: 'q7', text: 'What did the tide bring us?' });
   });
 });
 

@@ -6,9 +6,8 @@ Route: `/f/arcade-daily-dip` · Collections: `arcade-daily-dip.*` · Binding ref
 
 This module imports **only** `@/core/*` and `@/kits/arcade-kit`. It never imports a game, never imports
 `arcade-board-kit`, and never reads or writes an `arcade-kit.*` collection directly: every piece of kit data
-arrives through a kit hook, and every game is opened by deep link. Where this spec depends on kit behaviour that
-the overview only sketches, section 5.3 states the assumption, and section 11 says what to do if the built kit
-differs. The kit spec and `src/kits/arcade-kit/index.ts` win on names and signatures.
+arrives through a kit hook, and every game is opened by deep link. Section 5.3 lists the kit behaviour this module
+relies on. The kit spec and `src/kits/arcade-kit/index.ts` win on names and signatures.
 
 ---
 
@@ -29,7 +28,7 @@ both dipped wash up as shells on a beach that only ever grows.
 |---|---|
 | Both dip on the same Raft day | Results seal as they land, both open together, the couple earns one Pearl (granted by the kit at the second submit), a shell is added to the shoreline. |
 | Only I dip | My result seals. While my day lasts the card reads "sealed". When my Raft day ends I get a **solo reveal** (my score and my own tide mark, no pair score). I already have my Shells. |
-| Partner catches up the next day | Yesterday's dip stays open for one more Raft day for Shells only. When their result lands, both results open as a **late pair reveal**: pair score yes, shoreline shell yes, Pearl no. |
+| Partner's result lands after my day ended | A dip can only be started on its own day, but it can arrive late: made in a later time zone, finished across midnight, or made offline. Both results then open as a pair reveal under "Unopened", with pair score, shoreline shell and Pearl as usual. When a dip was not on-day (section 5.3) the late captions and lines are used. |
 | Partner never dips that day | Nothing more happens. The day is not drawn on the shoreline and is never mentioned again. |
 | Both on the reveal screen at once | The first tap opens both phones' shells at the same instant ("watch together", section 4.7). |
 | Not paired yet | The dip is fully playable solo; reveals are solo reveals; pair-only sections show a short invite line. |
@@ -77,7 +76,7 @@ Records · Games`) scrolls to sections with `scrollIntoView({ block: 'start' })`
 │ │ Warm up first ›                  │ │
 │ └──────────────────────────────────┘ │
 │ Unopened: [Tue · Glass Jars ›]       │  B  only when something is unopened
-│ Yesterday's pool is still open ›     │  C  only in 'catch-up' or 'solo-ready'
+│ Yesterday's dip has washed in ›      │  C  only in 'solo-ready'
 │ ── Shoreline ── 43 days you both dipped   D
 │  ◖ ◗ ◖ ◗ ◖ ◗ ◖ ◗ ◖ ◗   Walk the shoreline ›
 │ ── Open challenges (2) ──            │  E
@@ -90,7 +89,7 @@ Records · Games`) scrolls to sections with `scrollIntoView({ block: 'start' })`
 **A. Today card** (`data-testid="dip-today"`, `data-state={DipState}`). Always shows: pool art, "Today's pool",
 game icon and title, variant title, typical length (section 4.9), and the scoring rule in words (from
 `ScoreSpec`: `higher` → "Most {unit} wins the tide", `lower` + `ms` → "Fastest time wins the tide", `lower` +
-`moves` → "Fewest moves wins the tide"). Below that, two shell slots: mine on the left, partner's on the right,
+`moves` → "Fewest {plural unit} wins the tide", taking the word from `unitLabel` when there is one: "Fewest pours"). Below that, two shell slots: mine on the left, partner's on the right,
 each with the member's `OtterAvatar`. Content per state (state machine in section 4.2):
 
 | State | Shell slots | Body copy | Primary action (thumb zone) | Secondary |
@@ -115,15 +114,10 @@ spinner for sync.
 
 **B. Unopened reveals** (only when the list in section 4.3 is non-empty): a row of chips, oldest first, each
 "{weekday} · {game}" → `/reveal/:day`. If my seen level for that day is `solo`, the chip reads
-"{partner} caught up on {weekday}'s dip".
+"{partner}'s {weekday} dip came in".
 
-**C. Yesterday row** (only when yesterday's state is `catch-up` or `solo-ready`):
-
-- `catch-up`, partner has dipped: highlighted `ListRow`, "{partner} left a dip in yesterday's pool ({game}).
-  Catch up to open both shells. Shells only for late dips." → game deep link for yesterday.
-- `catch-up`, partner has not dipped: quiet `ListRow`, "Yesterday's pool is still open ({game}). Shells only." →
-  game deep link for yesterday.
-- `solo-ready`: `ListRow`, "Yesterday's dip has washed in. Open your shell." → `/reveal/:yesterday`.
+**C. Yesterday row** (only when yesterday's state is `solo-ready`): `ListRow`, "Yesterday's dip has washed in",
+"Open your shell" → `/reveal/:yesterday`. Yesterday's pool cannot be played any more and is never offered.
 
 **D. Shoreline strip.** Header "Shoreline" with the count "{n} days you both dipped" (`data-testid=
 "shore-count"`; n = 1 → "1 day you both dipped"). Below: the newest 14 shells on one wavy line, oldest left,
@@ -183,7 +177,7 @@ the day's state (section 4.2):
 | `pair-ready`, `pair-seen` | **Pair ceremony** (below). `pair-seen` starts at the final frame with a "Replay" button. |
 | `solo-ready`, `solo-seen` | **Solo ceremony**: my clam opens, the partner's stays shut with a sleeping otter; my score counts up; my own tide mark (half score) fills a single gauge; one solo line; no pair score, no Pearl. |
 | `sealed` | Both clams shut. "Still sealed. It opens when {partner} dips, or when today ends." Button: "Back to the Dip". |
-| `open`, `open-partner-in`, `catch-up` | "You haven't dipped this one yet." Button: **Dip in** (deep link for that day). |
+| `open`, `open-partner-in` | "You haven't dipped this one yet." Button: **Dip in** (deep link for that day). |
 | `closed`, `not-yet`, `unavailable` | "This pool isn't open for you right now." Button: "Back to the Dip". |
 | invalid `:raftDay` (not `YYYY-MM-DD`) | same as `closed`. |
 
@@ -199,11 +193,11 @@ Pair ceremony phases (timings in section 4.6):
 4. `line` — the kind line fades in (`reveal-line`).
 5. `rewards` — if the day is a Pearl day, a pearl drops into the gauge with "Pearl day: you both dipped
    today"; then one shell flies down to a strip of sand with "{n} days you both dipped". For a late pair
-   reveal the caption is "Late dips earn Shells, and the shell still lands on your beach."
+   reveal the caption is "This one came in on a later tide. The pearl and the shell still count."
 6. `done` — buttons: **Back to the Dip**, "Practise {game}", "Walk the shoreline".
 
-Variants of the pair ceremony: **mixed rules** (section 4.5) and **unrated** (no par band for the variant) skip
-phase 3 and use their own line set. Tapping anywhere during phases 2 to 5 skips to `done`.
+Variants of the pair ceremony: **mixed rules**, **split** and **unrated** (section 4.5) skip phase 3 and use their
+own line set. Tapping anywhere during phases 2 to 5 skips to `done`.
 
 Error handling: the screen reads only cached documents, so it works offline. If the game named by the day is not
 in this build's catalog, the title falls back to "a pool from another tide" and scores format as plain points.
@@ -235,10 +229,11 @@ shell", `pair-ready` "Both dipped: open the shells", `pair-seen` "Pair score {n}
   `useDaily().raftDay`**, and the module never computes "today" any other way.
 - Both partners get the identical challenge for a label. Partners in different time zones play the same label
   during different absolute hours; that is intended and never penalised.
-- A result is **on-day** when it was submitted while the submitter's own today equalled the label. A result
-  submitted the next day is a **catch-up**. Results for older labels cannot be submitted.
-- "The day ends" for a viewer when their own today moves past the label. To notice the rollover the hub
-  re-renders on `visibilitychange` (to visible) and on a 60-second interval while mounted.
+- A result is **on-day** when it was submitted while the submitter's own today equalled the label
+  (`entry.onDay`). A dip can only be started on its day; the kit still accepts one that was running at midnight.
+- "The day ends" for a viewer when their own today moves past the label. The hub
+  takes today from the platform's `useToday()`, which changes at local midnight and on return to the foreground.
+  There is no timer of our own.
 - `age = day.diff(today, raftDay)`: 0 today, 1 yesterday, 2 or more older, negative when the partner is ahead
   of me and the label has not started for me.
 - Day arithmetic the platform lacks lives in `logic/dayMath.ts`: `prevDay(key)`, `monthOf(key)`,
@@ -259,7 +254,7 @@ export interface DipFacts {
 export type DipState =
   | 'open' | 'open-partner-in' | 'sealed' | 'unavailable'
   | 'pair-ready' | 'pair-seen' | 'solo-ready' | 'solo-seen'
-  | 'catch-up' | 'closed' | 'not-yet';
+  | 'closed' | 'not-yet';
 export function dipState(f: DipFacts): DipState;
 ```
 
@@ -271,14 +266,13 @@ Evaluate in this order; the first match wins:
 | 2 | `age < 0` | `not-yet` |
 | 3 | `mineIn && age === 0` | `sealed` |
 | 4 | `mineIn && age >= 1` | `seen === 'none'` → `solo-ready`, else `solo-seen` |
-| 5 | `age >= 2` | `closed` |
+| 5 | `age >= 1` | `closed` |
 | 6 | `!playable` | `unavailable` |
-| 7 | `age === 1` | `catch-up` |
-| 8 | otherwise (`age === 0`) | `theirsIn` → `open-partner-in`, else `open` |
+| 7 | otherwise (`age === 0`) | `theirsIn` → `open-partner-in`, else `open` |
 
 Notes: rule 1 uses `theirsVisible`, so in the second or so between the partner's write and the server opening
-both seals the state stays `sealed`. Rule 4 means a solo dipper gets their reveal at day end; if the partner
-then catches up, rule 1 takes over and the reveal becomes a pair reveal. A day I never dipped never produces a
+both seals the state stays `sealed`. Rule 4 means a solo dipper gets their reveal at day end; if the partner's
+result then arrives, rule 1 takes over and the reveal becomes a pair reveal. A day I never dipped never produces a
 reveal for me, whatever the partner did.
 
 One attempt counts: the kit accepts one daily result per member per label. A dip that is interrupted before it
@@ -288,7 +282,7 @@ honour system, by design. Free practice on other seeds lives in the game lobby a
 ### 4.3 Which days the hub looks at
 
 - **Today**: `useDaily()`.
-- **Yesterday**: `useDaily(prevDay(today))`, shown only as row C in states `catch-up` and `solo-ready`.
+- **Yesterday**: `useDaily(prevDay(today))`, shown only as row C in state `solo-ready`.
 - **Unopened pair reveals**: days from `useShoreline(14)` with `0 < day.diff(today, raftDay) <= 14` whose seen
   level is not `pair`. Today is excluded (the Today card handles it). The hub never calls `useDaily` for
   arbitrary old days; only the reveal screen does, for the one day in its URL.
@@ -334,49 +328,54 @@ Rules:
 
 A missed day leaves no slot, no gap and no marker. The same input always yields the same beach on both phones.
 
-Milestones: when `useShoreline().length` first reaches a value in `SHORE_MILESTONES`, the hub posts one feed
-moment and grants a small Pearl reward, both idempotent by key (section 7).
+Milestones: when the length of the beach reaches a value in `SHORE_MILESTONES`, the hub grants a small Pearl
+reward and, only when that grant was not a `duplicate`, posts one feed moment (section 7). It looks at the newest
+milestone reached and no other. Ask the kit for every day (`useShoreline(4000)`; its default is 30).
+
+**Known limit:** the kit reads this calendar year and the last one, so from the third calendar year the oldest
+shells and the count drop at New Year, and milestones above 365 are rarely reached. The reward keys keep anything
+from paying twice. The fix belongs to the kit (its spec, 4.5.6); this module needs no change when it lands.
 
 ### 4.5 Pair score (pure, `logic/pairScore.ts`)
 
+**The kit owns the pair score.** It computes one number from the variant's `par` in the catalog, stores it on the
+day document and returns it as `view.pairScore`; `pairBand` names its band. This module displays that number and
+never computes another: no par table, no formula and no thresholds of its own.
+
 ```ts
-export interface ParBand { shallow: number; deep: number }        // in the variant's own score unit
 export type TideBand = 'ripple' | 'swell' | 'high-tide' | 'spring-tide';
-export function halfScore(score: number, band: ParBand): number;  // integer 10..100
-export function pairScore(halfA: number, halfB: number): number;  // integer 10..100
-export function tideBand(pair: number): TideBand;
-export function parBandFor(gameId: string, variantId: string): ParBand | undefined;   // section 6.1
+export function bandFromKit(band: PairBand): TideBand;            // the kit's 'wave' is shown as "High tide"
+export function halfScore(score: number, spec: ScoreSpec, par: { floor: number; target: number }): number;
 ```
 
-- `shallow` is a relaxed first try and maps to 25. `deep` is an excellent run and maps to 100. For
-  lower-is-better variants `shallow > deep`; the same formula covers both directions.
-- `halfScore`: if `deep === shallow` return 50. Otherwise `t = (score - shallow) / (deep - shallow)` and the
-  result is `clamp(Math.round(25 + 75 * t), 10, 100)`. Finishing at all is worth at least 10.
-- `pairScore`: with `hi = max(halfA, halfB)` and `lo = min(halfA, halfB)`, the result is
-  `Math.round((6 * hi + 4 * lo) / 10)`. The stronger dip carries a little more, so one rough run never sinks
-  the pair, and both halves always matter.
-- `tideBand`: 10 to 39 `ripple`, 40 to 64 `swell`, 65 to 84 `high-tide`, 85 to 100 `spring-tide`. Display names:
+- `halfScore` exists only to fill the two bars in the ceremony and the solo gauge. It is the kit's own formula
+  (its spec, 4.5.5), so the two bars always average to the number on the gauge:
+  `p = higher ? (score - floor) / (target - floor) : (floor - score) / (floor - target)`, then
+  `round(20 + 80 * clamp(p, 0, 1))`. `spec` and `par` come from `getVariant(gameId, variantId)`.
+- Bands: 0 to 39 `ripple`, 40 to 59 `swell`, 60 to 79 `high-tide`, 80 to 100 `spring-tide`. Display names:
   "Ripple", "Swell", "High tide", "Spring tide".
 - Comfort levels do not change the maths. They are shown beside each score.
 
-Worked examples (use these as unit-test fixtures):
+Worked examples (unit-test fixtures; the pair column is what the kit returns):
 
-| Variant, band | A | B | half A | half B | pair | band |
+| Variant, par | A | B | half A | half B | pair | band |
 |---|---|---|---|---|---|---|
-| points, higher, 3,000 / 15,000 | 12,400 | 11,900 | 84 | 81 | 83 | high tide |
-| ms, lower, 300,000 / 90,000 | 142,300 | 240,000 | 81 | 46 | 67 | high tide |
-| moves, lower, 45 / 22 | 22 | 60 | 100 | 10 | 64 | swell |
-| stones, higher, 6 / 30 | 6 | 6 | 25 | 25 | 25 | ripple |
-| any, `deep === shallow` | x | y | 50 | 50 | 50 | swell |
+| points, higher, 2,000 → 12,000 | 12,400 | 7,000 | 100 | 60 | 80 | spring tide |
+| points, higher, 2,000 → 12,000 | 8,000 | 5,000 | 68 | 44 | 56 | swell |
+| ms, lower, 300,000 → 75,000 | 131,000 | 402,000 | 80 | 20 | 50 | swell |
+| shots, lower, 60 → 25 | 25 | 60 | 100 | 20 | 60 | high tide |
+| stones, higher, 5 → 30 | 5 | 5 | 20 | 20 | 20 | ripple |
 
-Which number is displayed: `view.pairScore` when the kit supplies one, otherwise
-`pairScore(halfScore(mine), halfScore(theirs))`. The bars in the ceremony always use `halfScore`. Special cases:
+Special cases:
 
-- **Unrated**: `parBandFor` returns `undefined` and the kit supplied no pair score → no gauge, no band; both
-  scores still count up; line from the `unrated` set.
-- **Mixed rules**: the two results were played on different rules versions (`view.mixedRules === true`,
-  section 5.3) → no gauge, no band, no starfish; line from the `mixed` set. The Pearl and the shoreline shell
-  are unaffected, because they reward dipping together, not the comparison.
+- **Unrated**: `view.pairScore` is undefined, or this build does not know the game or variant → no gauge, no
+  band; both scores still count up; line from the `unrated` set.
+- **Mixed rules** (`view.mixedRules`): the two results were played on different rules versions → no gauge, no
+  band, no starfish; line from the `mixed` set. The Pearl and the shoreline shell are unaffected, because they
+  reward dipping together, not the comparison.
+- **Split** (`view.split`): the two phones dipped in different pools (they ran different builds). Show each
+  score alone in plain figures, no gauge, no bars, no starfish; caption "You dipped in different pools today.
+  Still counts."; line from the `mixed` set.
 - **Solo reveal**: the gauge shows my own `halfScore` labelled "Your tide mark". No pair score.
 - **Better result** (starfish): by `ScoreSpec.better`; equal scores are a dead heat and both get one. No
   winner banner, no "beat" wording anywhere on this screen.
@@ -408,20 +407,18 @@ it replay unasked. "Replay" restarts from `ready` without any writes.
 
 ### 4.8 Kelp Tug display
 
-From `useKelpTug()` (`week`, `myKnots`, `partnerKnots`, `together`, `captainLastWeek`); pure helpers in
+From `useKelpTug()` (`myKnots`, `partnerKnots`, `together`, `captainLastWeek`); pure helpers in
 `logic/weekly.ts`:
 
 - `ropeOffset(my, partner) = clamp(my - partner, -6, 6)`. The bow sits `offset * 18` px from the rope's centre,
   toward my side (left) when positive. The clamp means the bow never reaches either otter.
+  (The kit's own `week.pull` clamps at 7 because its rope has 15 marks; this card does not use it.)
 - Beads: one per knot on the owner's side, at most 8 drawn, then "+{n}".
 - Fronds: `min(together, 12)` leaves, then "+{n}" beside the label.
 - Captain: `captainLastWeek` equal to a member id → that member; `'tie'` → co-captains; `undefined` → no line.
-- Weekly reset: the kit starts a new week when its week key changes. This module's only job is the feed post:
-  whenever the hub mounts with a partner present and `captainLastWeek !== undefined`, call `activity.post` once
-  with key `arcade-daily-dip:rope:before:<week>` (the *current* week key, so no week arithmetic is needed) and
-  the text from `ropePost` (section 7). The key makes the post happen once per Raft per week, whichever phone
-  gets there first.
-- The Daily Dip itself never moves the rope or the together meter. Its together reward is the Pearl.
+- Weekly reset and the weekly feed line belong to the kit (key `ak:week:<week>`, linking to `/tug` here). This
+  module posts nothing about the rope.
+- A day you both dipped adds one leaf to the together meter (the kit does it). It never ties a knot.
 
 ### 4.9 Catalog helpers (pure, `logic/catalogView.ts`)
 
@@ -440,17 +437,18 @@ From `useKelpTug()` (`week`, `myKnots`, `partnerKnots`, `together`, `captainLast
 
 | Case | Behaviour |
 |---|---|
-| Partners in different time zones | Each plays label D on their own calendar. If my day ends first I get a solo reveal; if the partner then dips D while it is still their today, it is a full on-day pair: Pearl granted, and my hub shows it under "Unopened". |
+| Partners in different time zones | Each plays label D on their own calendar. If my day ends first I get a solo reveal; if the partner then dips D while it is still their today, it is a full pair: Pearl granted, and my hub shows it under "Unopened". |
 | Partner is ahead of me and already on D+1 | I still see D as today. Their D+1 does not appear on my phone until my own rollover. A link to `/reveal/D+1` shows `not-yet`. |
-| I travel and my local date repeats or skips | The state machine is a pure function of facts, so a repeated day shows what I already did, and a skipped day is just yesterday (catch-up) or older (closed). |
+| I travel and my local date repeats or skips | The state machine is a pure function of facts, so a repeated day shows what I already did, and a skipped day is simply closed. |
 | The rollover happens while the hub is open | Next tick or return-to-foreground re-renders: yesterday's `sealed` becomes `solo-ready` in row C, the Today card shows the new pool. No toast, no sound. |
-| The rollover happens while I am mid-dip in the game | The game was opened with `?daily=D`; the kit accepts the result as a catch-up for D if it lands on D+1 (Shells only). The hub needs no special handling. |
+| The rollover happens while I am mid-dip in the game | The game was opened with `?daily=D`; the kit accepts that one run for D even though it lands on D+1. The hub needs no special handling. |
 | Picked game is not on this phone (older build, or hidden) | State `unavailable` while I have not dipped: explanatory card, no penalty, the rest of the hub works. If the id is not even in this build's static catalog, the title reads "a brand-new pool". Days I already dipped still reveal normally. |
 | Picked game is not on the partner's phone | Invisible to me: my dip stays sealed and I get a solo reveal at day end. |
 | The kit replaces an unplayed pick | The hub is reactive: it renders whatever `useDaily()` returns. |
 | Rules version differs, my build is older than the partner's result | Handled inside the game on launch by the kit ("update to dip the same water"). I return to the hub with no result; state unchanged. |
 | Rules version differs, my build is newer | I play on my version; the kit marks the day mixed; the reveal uses the mixed-rules variant (section 4.5). |
-| One partner sees the reveal first | Seen levels are per member and private. Until I have opened a pair reveal myself, my Today card, widget, chips and every notification or feed text show no scores and no pair score. Each partner gets the full ceremony once; replays are free. The records wall is not hidden (a new best may be visible there); that small leak is accepted. |
+| The two phones dipped in different games | The kit marks the day split; the reveal uses the split variant (section 4.5). |
+| One partner sees the reveal first | Seen levels are per member and private. Until I have opened a pair reveal myself, my Today card, widget, chips and every notification or feed text show no scores and no pair score. Each partner gets the full ceremony once; replays are free. The records wall needs no special case: `useBests` keeps a best that was set in a sealed run hidden until the pair opens. |
 | Both finish within the same second | The server opens both seals; both hubs flip to `pair-ready`; either tap can open both phones (section 4.7). |
 | My result is still pending (submitted offline) | State `sealed` with the offline note. The partner sees nothing until it syncs. Any reveal follows normally afterwards. |
 | Partner's result arrives while I am watching my solo reveal | The ceremony in progress finishes as solo. The hub then lists the day under "Unopened" as a late pair reveal. |
@@ -494,72 +492,44 @@ Settings (platform `useMySetting`, synced across my devices): `arcade-daily-dip.
 
 ### 5.3 Kit contract (read-only use of `arcade-kit`)
 
-Hooks and helpers used, exactly as sketched in the overview section 4.1: `availableGames`, `ARCADE_GAMES`,
-`getGame`, `getVariant`, `formatScore`, `seedFrom`, `useDaily`, `dailyLink`, `useShoreline`,
+Hooks and helpers used: `useAvailableGames`, `ARCADE_GAMES`, `getGame`, `getVariant`, `formatScore`, `seedFrom`,
+`useDaily`, `dailyLink`, `pairBand`, `markDailySeen`, `useShoreline`,
 `useOpenChallenges`, `<OpenChallengesList>`, `useKelpTug`, `useBests`, `useRivalry`, `useCoopRecord`, and in
 the dev harness only `submitRun`. Kit behaviour this module relies on:
 
-| # | Assumed kit behaviour |
+| # | Kit behaviour (as built) |
 |---|---|
 | K1 | `useDaily()` returns the viewer's current Raft day (platform `day.today()` label) and `useDaily(d)` returns day `d`; both are safe to call for today and yesterday and never throw. |
 | K2 | The day's `{ gameId, variantId, seed }` is stored once and is identical on both phones; it is chosen deterministically from installed daily-capable variants and is never the same game as the previous day's pick when two or more games qualify. |
-| K3 | `submitRun` with `context: { kind: 'daily', raftDay }` stores one sealed result per member per label, for today or yesterday only, and returns `RunOutcome.daily`. Both results become visible together when the second lands. |
-| K4 | Rewards are granted inside `submitRun`: `daily.done` (Shells) for every accepted daily result, `daily.both` (one Pearl, Bond XP) when the second result lands and both results are on-day. This module never grants either. |
+| K3 | `submitRun` with `context: { kind: 'daily', raftDay }` stores one sealed result per member per label, for today (or for yesterday when the run crossed midnight or was made offline), and returns `RunOutcome.daily`. Both results become visible together when the second lands. |
+| K4 | Rewards are granted inside `submitRun`: `daily.done` (Shells) for every accepted daily result, `daily.both` (one Pearl, Bond XP) once per day on which both results exist, late ones included. This module never grants either. |
 | K5 | When the second result lands the kit notifies the first dipper and posts the feed card, with the texts, links and keys in section 7. |
 | K6 | The game's results screen, for a daily run, exits to `/f/arcade-daily-dip` (or `/f/arcade-daily-dip/reveal/<day>` when both results are in). |
 | K7 | A rules-version difference is detected by the kit when the game launches with `?daily=`; the hub is not involved. |
-| K8 | `useShoreline(limit?)` lists every day on which both results exist, on-day or catch-up. This module sorts and de-duplicates itself. |
+| K8 | `useShoreline(limit?)` lists the days on which both results exist, for this calendar year and the last one (default `limit` 30). This module sorts and de-duplicates itself. |
 | K9 | `useKelpTug().captainLastWeek` is `undefined` when last week had no recorded outcome at all. |
 
 Deep link: `openDip(view)` calls `nav.open(view.gameId, '/?daily=' + view.raftDay)`, which is the same target
 as `dailyLink(view)`. The lobby link is `nav.open(gameId, '/')`.
 
-Two optional additions requested from the kit, each with a fallback so this module works without them:
-
-| Request | Used for | Fallback when absent |
-|---|---|---|
-| `ChallengeEntry.onDay?: boolean` on daily entries | "Pearl day" caption in the ceremony | `day.key(entry.at) === raftDay` (exact when both partners share a time zone) |
-| `DailyView.mixedRules?: boolean` | mixed-rules reveal variant | treated as `false` |
-
-Derived values: `pearlDay = revealed && onDay(mine) && onDay(theirs)`; `late = revealed && !pearlDay`.
+Derived values: `pearlDay` = both results exist (the kit pays every such day); `late` = both exist and at least one
+entry has `onDay === false`. An entry without `onDay` counts as on-day.
 
 ## 6. Content needed
 
 All content ships as small data files in `content/`. The builder writes the full sets; examples below are
 original and set the tone: warm, short, lightly witty, never blaming, never mentioning who scored less.
 
-### 6.1 Par bands (`content/parBands.ts`)
+### 6.1 Par bands (removed)
 
-`PAR_BANDS: Record<string, ParBand>` keyed `"<gameId>/<variantId>"`, one entry per daily variant in the
-catalog (14 at the time of writing). The values below are starting points; before shipping, set each from
-that game's spec (its scoring section) so that a relaxed first try lands near `shallow` and a very good run
-near `deep`. A variant with no entry is "unrated" (section 4.5), which is safe.
-
-| Key | Unit, better | shallow | deep |
-|---|---|---|---|
-| `arcade-tidestack/sprint` | points, higher | 3,000 | 15,000 |
-| `arcade-seaglass-voyage/tide15` | points, higher | 1,500 | 6,000 |
-| `arcade-raftwright/deck20` | points, higher | 300 | 1,200 |
-| `arcade-urchin-hunt/solo10` | ms, lower | 240,000 | 75,000 |
-| `arcade-sand-sketches/pattern10` | ms, lower | 360,000 | 120,000 |
-| `arcade-hold-paws/drift` | meters, higher | 150 | 1,200 |
-| `arcade-tide-tables/quick6` | ms, lower | 300,000 | 90,000 |
-| `arcade-tidepool-drop/drops30` | points, higher | 400 | 2,500 |
-| `arcade-bubble-reef/shots` | moves, lower | 45 | 22 |
-| `arcade-splash-duels/gauntlet3` | points, higher | 900 | 2,700 |
-| `arcade-glass-jars/pours` | moves, lower | 60 | 32 |
-| `arcade-clam-clatter/launch15` | points, higher | 500 | 3,000 |
-| `arcade-pup-parade/classic` | points, higher | 80 | 600 |
-| `arcade-cairn/height` | stones, higher | 6 | 30 |
-
-A unit test asserts that every band's direction matches the catalog (`deep > shallow` exactly when the
-variant's `better` is `'higher'`) and that every key names a real daily variant.
+There is no `content/parBands.ts`. The bands live in the kit's catalog, `getVariant(gameId, variantId).par`, and
+its spec (6.1) is the only place to tune them. Two tables would show a gauge that disagrees with its own bars.
 
 ### 6.2 Reveal lines (`content/lines.ts`)
 
 `LINES: Record<LineSet, string[]>` with placeholders `{me}`, `{partner}`, `{game}`. The line for a day is
 `set[seedFrom('dip-line', raftDay) % set.length]`, so both partners read the same sentence. Set choice, first
-match wins: `mixed` → `unrated` → `late` or `late-me` (pair reveal that is not a Pearl day) → `dead-heat`
+match wins: `mixed` (also for split days) → `unrated` → `late` or `late-me` (a late pair, section 5.3) → `dead-heat`
 (equal scores) → `close` (`|halfA - halfB| <= 3`) → the tide band's set. Solo ceremonies use `solo`.
 
 Quantities: 10 lines for each of the four bands; 6 each for `close`, `dead-heat`, `late`, `late-me` and `solo`;
@@ -576,14 +546,14 @@ Examples:
 - `ripple`: "Small splash, good company. That is the part that counts."
 - `close`: "Nearly the same splash. Are you two sharing a brain?"
 - `dead-heat`: "Dead heat. The clams cannot tell you apart."
-- `late`: "{partner} caught up on this one. Better late than landlocked."
+- `late`: "{partner}'s dip came in on a later tide. Better late than landlocked."
 - `solo`: "Just you and the tide today. Still counts, still lovely."
 - `mixed`: "The pool changed shape mid-day, so no tide mark. Two good dips all the same."
 - `unrated`: "First time anyone has measured this pool. You two set the tide line."
 
 Late pair reveals have two sets, chosen by who submitted later (compare the two entries' `at`): the viewer
-who dipped first reads a `late` line, where `{partner}` is the one who caught up; the viewer who caught up
-reads the `late-me` line at the same index ("You caught up on this one. Better late than landlocked."). Write
+who dipped first reads a `late` line, where `{partner}` is the later one; the later one reads the `late-me` line at
+the same index ("Your dip came in on a later tide. Better late than landlocked."). Write
 the two sets as index-aligned twins so both partners read the same thought.
 
 ### 6.3 Shell art and mapping (`content/shellMap.ts`, `art/Shells.tsx`)
@@ -599,7 +569,12 @@ and paddle → `whelk`; drop-merge, bubbles, breaker → `limpet`; everything el
 `COOP_RECORDS: Record<string /* gameId */, Array<{ key: string; label: string; unit: ScoreSpec['unit'] }>>`.
 The keys must equal the `key` each game passes to `submitCoopRecord`; collect them from the game specs
 (section 7 of each). At most three per game. A key with no stored value renders nothing, so a wrong or
-missing key can never show false data. Label examples: "Rows survived in one shared well", "Tallest shared
+missing key can never show false data; it also means a missing entry goes unnoticed, so check this list against the
+specs. Easily missed keys: `arcade-cairn` `shared-height` ("Tallest shared cairn") and `pass-height` ("Tallest cairn
+on one phone"), unit stones; `arcade-bubble-reef` `journey-stars` ("Stars on one journey") and `biggest-fall`
+("Biggest fall"); `arcade-tidepool-drop` `pool-score` ("Best shared pool") and `pool-moons` ("Most moons in one
+pool"); `arcade-hold-paws` `live.together`, `echo.together` (unit meters) and `chain`; `arcade-glass-jars`
+`joint-spare-<size>` ("Most pours to spare", unit moves). Label examples: "Rows survived in one shared well", "Tallest shared
 cairn", "Longest rally", "Best paws-held swim", "Fewest ouches on a shared pool", "Longest-lived clam wall".
 
 ### 6.5 Small copy tables
@@ -616,8 +591,8 @@ Rewards:
 
 | Moment | Granted by | Amount intent | Key |
 |---|---|---|---|
-| Daily result accepted (on-day or catch-up) | kit, `rewardMoment('daily.done')` | Shells (daily ritual band) | kit's |
-| Both dipped on-day | kit, `rewardMoment('daily.both')` | 1 Pearl + Bond XP | kit's |
+| Daily result accepted | kit, `rewardMoment('daily.done')` | Shells (daily ritual band) | kit's |
+| Both dipped (late pairs included) | kit, `rewardMoment('daily.both')` | 1 Pearl + Bond XP | kit's |
 | Shoreline milestone reached | this module, `rewards.grant({ feature: 'arcade-daily-dip', reason: 'shoreline-milestone', pearls, key })` | 1 Pearl; 3 Pearls at 100 and at 365 | `arcade-daily-dip:shore:<n>` |
 
 The ceremony never prints reward amounts it cannot verify. It shows the qualitative captions from section 3.2;
@@ -627,30 +602,32 @@ Notifications:
 
 | Event | Sent by | To | Title / body | Link | Key |
 |---|---|---|---|---|---|
-| Daily revealed (second result lands) | kit (K5) | the first dipper | "Today's dip is ready to open" / "You both dipped in {game}. The shells open when you are." (`kind: 'info'`) | `link('arcade-daily-dip', '/reveal/<day>')` | `arcade-daily:<day>:revealed` |
-| Late reveal (catch-up lands) | kit (K5) | the first dipper | "{name} caught up on {weekday}'s dip" / "Both shells are ready to open." | same | same key |
+| Daily revealed (second result lands) | kit (K5) | the first dipper | "Today's dip is ready to open" / "You both dipped in {game}. The shells open when you are." (`kind: 'info'`) | `link('arcade-daily-dip', '/reveal/<day>')` | `ak:dip:<day>:rev` |
 | Challenge received, challenge revealed | kit | per kit spec | per kit spec | into the game | kit's |
 | Wave (manual, optional) | this module | partner | "{me} dipped in today's pool" / "It is {game}. Sealed until you have had a go. No rush." (`kind: 'nudge'`) | `link('arcade-daily-dip', '/')` | `arcade-daily-dip:wave:<day>:<meId>` |
 
 - No notification text ever contains a score.
 - The wave is user-initiated, available only in state `sealed` with a partner present, once per member per
   Raft day (`log.waved`), and never sent automatically. After sending, the link reads "Wave sent".
-- Opening a reveal calls `notify.clear('arcade-daily:<day>:revealed')`.
+- Opening a reveal calls the kit's `markDailySeen(day)`, which clears that inbox item.
 - This module sends no reminders, no "come back" prompts and nothing about missed days.
 
 Activity feed:
 
+The platform writes the subject of a `together: true` line itself ("You two …"), so the text starts after it and
+names nobody.
+
 | Moment | Posted by | Text (a predicate; `together: true`) | Link | Key |
 |---|---|---|---|---|
-| Daily reveal card | kit (K5) | "and {partner} both dipped in {game}. The shells are open." (spoiler-free: no scores) | `/reveal/<day>` | `arcade-daily:<day>:feed` |
-| Weekly rope result | this module | captain is the poster: "takes the kelp crown for the week"; captain is the partner: "hands the kelp crown to {partner} for the week"; tie: "and {partner} tied the rope dead even. Co-captains." (icon 🪢) | `link('arcade-daily-dip', '/tug')` | `arcade-daily-dip:rope:before:<week>` |
-| Shoreline milestone | this module | "and {partner} have dipped together on {n} days" (icon 🐚) | `link('arcade-daily-dip', '/shoreline')` | `arcade-daily-dip:shore:<n>` |
+| Daily reveal card | kit (K5) | "both dipped in {game}. The shells are open" (spoiler-free: no scores, no band) | `/reveal/<day>` | `ak:dipfeed:<day>` |
+| Weekly rope result | kit | per kit spec | `link('arcade-daily-dip', '/tug')` | `ak:week:<week>` |
+| Shoreline milestone | this module | "have dipped together on {n} days" (icon 🐚), only when the milestone grant was not a `duplicate` | `link('arcade-daily-dip', '/shoreline')` | `arcade-daily-dip:shore:<n>` |
 
-Solo reveals and catch-up Shells never post to the feed.
+Solo reveals never post to the feed.
 
 Stats (`stats.record('arcade-daily-dip', …)`), written at most once per member per day, at the moment
-`markSeen` first raises a day to `pair`: `{ result: 'done', score: pairScore, vs: 'partner', mode: 'pair' }`
-(omit `score` for mixed or unrated days). This yields "pair reveals opened" (plays) and "best pair score"
+`markSeen` first raises a day to `pair`: `{ result: 'done', score: pairScore, vs: 'partner', mode: 'pair', key: 'dip:' + day }`
+(omit `score` for mixed, split or unrated days). This yields "pair reveals opened" (plays) and "best pair score"
 (bestScore), shown in the shoreline header as "Best pair tide: {n}" when present. Per-game plays, bests and
 head-to-head are recorded by the kit, not here. Nothing about time of day or time spent is stored.
 
@@ -694,8 +671,8 @@ head-to-head are recorded by the kit, not here. Nothing about time of day or tim
   - **Reveal style**: Full / Quick (`revealStyle`).
   - **Open together**: on / off (`openTogether`) — "When {partner} opens the shells while you are both here,
     open mine too."
-  - A short "How the Dip works" block: one dip each per day; sealed until both dip or the day ends; both on the
-    same day earns a Pearl; yesterday stays open for Shells; missed days are never shown.
+  - A short "How the Dip works" block: one dip each per day; sealed until both dip or the day ends; when
+    you both dip you earn a Pearl; each pool is open for its own day only; days without a dip are never shown.
 - Notification muting is the platform inbox's job; this module adds no extra switches.
 
 ## 10. Acceptance checklist
@@ -711,22 +688,22 @@ head-to-head are recorded by the kit, not here. Nothing about time of day or tim
 5. After both results are in, both cards are `pair-ready` and show no scores until that member opens the
    ceremony; the member who has not opened it still sees no scores after the other has.
 6. The pair ceremony shows both scores, the same pair score and the same kind line on both phones; the pair
-   score matches `pairScore(halfScore(a), halfScore(b))` for the fixtures in section 4.5.
+   score is `view.pairScore`, its band is the kit's, and the two bars average to it (fixtures in section 4.5).
 7. Two-phone scenario: with both phones on `/reveal/<today>` in phase `ready`, tapping "Open the shells" on A
    starts the ceremony on B within a second without a tap on B; with "Open together" off on B, B does not start.
 8. After the ceremony the Today card is `pair-seen` with a "Replay the reveal" link, the shoreline count rose
    by one on both phones, and the new shell appears on `/shoreline` under the right month.
 9. A solo result on a past day (age 1, partner absent) yields `solo-ready`, a solo ceremony with no pair
-   score, and then `solo-seen`; when the partner's catch-up result arrives, the day appears under "Unopened"
-   and opens as a late pair reveal with the late caption and no Pearl caption.
-10. A day I did not dip that is two or more days old appears nowhere; the shoreline shows no gap or marker for
+   score, and then `solo-seen`; when the partner's result arrives late, the day appears under "Unopened" and
+   opens as a late pair reveal with the late caption. Yesterday's pool is never offered for play.
+10. A past day I did not dip appears nowhere; the shoreline shows no gap or marker for
     any missed day; the words "streak", "missed" and "waiting" appear nowhere in the UI.
 11. With the day's game absent from `availableGames()`, the card shows the `unavailable` state and the rest of
     the hub works; with no daily-capable game at all, the empty state shows and rows B and C are hidden.
 12. The Kelp Tug card matches `useKelpTug()`: bow offset `clamp(my − partner, −6, 6)`, beads and fronds capped
     with "+n", captain line for a member, a tie, and undefined; the slack-rope empty state appears at 0/0/0.
-13. The weekly rope post appears in the feed exactly once per week even when both phones open the hub at the
-    same time, and not at all when `captainLastWeek` is undefined.
+13. This module posts nothing about the rope: after a week change the feed holds exactly one rope line (the
+    kit's). The daily feed line and notification contain no score and no band.
 14. The records wall lists every available game; expanding one shows mine, partner and raft best per variant
     (formatted by `formatScore`), head-to-head, co-op wins and any joint records; games without variants show
     no empty score table.
@@ -739,7 +716,7 @@ head-to-head are recorded by the kit, not here. Nothing about time of day or tim
 18. Reduced motion and the Quick style both produce the final ceremony frame without count-up or flights, and
     the live region announces the result once.
 19. `node scripts/check.mjs arcade-daily-dip` is clean and covers: pair-score maths, the full dip state table,
-    shoreline derivation, day maths, line selection, weekly helpers, catalog helpers, par-band table sanity.
+    shoreline derivation, day maths, line selection, weekly helpers, catalog helpers.
 20. `node scripts/play.mjs arcade-daily-dip` passes the two-phone scenario of section 11 and the screenshots
     look right at phone size; the module writes only to `arcade-daily-dip.log` (plus kit calls in the dev
     harness) and makes no network requests other than `/api`.
@@ -754,16 +731,16 @@ head-to-head are recorded by the kit, not here. Nothing about time of day or tim
 feature.ts                 manifest
 App.tsx                    route switch (nav.match), hub section scroll targets
 Widget.tsx                 home card
-screens/HubScreen.tsx      layout, chip row, day tick, once-only effects (rope post, milestones)
+screens/HubScreen.tsx      layout, chip row, once-only effects (milestones)
 screens/RevealScreen.tsx   ceremony phases, watch together, seen write, stats write
 screens/ShorelineScreen.tsx
 screens/DevHarness.tsx     DEV only
 sections/TodayCard.tsx  YesterdayRow.tsx  UnopenedChips.tsx  ShorelineStrip.tsx
 sections/ChallengesSection.tsx  KelpTugCard.tsx  RecordsWall.tsx  GamesDirectory.tsx  SettingsSheet.tsx
 art/PoolArt.tsx  Clam.tsx  Shells.tsx  Rope.tsx  TideGauge.tsx
-hooks/useMyDipLog.ts  useDayTick.ts  useDipState.ts  useAllRivalry.ts
+hooks/useMyDipLog.ts  useDip.ts  useShore.ts  useMilestones.ts  useAllRivalry.ts
 logic/dipState.ts  pairScore.ts  shoreline.ts  dayMath.ts  lines.ts  weekly.ts  catalogView.ts  log.ts
-content/parBands.ts  lines.ts  shellMap.ts  coopRecords.ts  lengthNotes.ts
+content/lines.ts  shellMap.ts  coopRecords.ts  lengthNotes.ts
 *.test.ts next to each logic file · e2e.play.mjs · README.md
 ```
 
@@ -771,15 +748,14 @@ content/parBands.ts  lines.ts  shellMap.ts  coopRecords.ts  lengthNotes.ts
 
 | Unit | Must cover |
 |---|---|
-| `pairScore.ts` | the five fixtures in 4.5; clamp at 10 and 100; both score directions; `deep === shallow`; symmetry of `pairScore`; band edges 39/40, 64/65, 84/85; unrated lookup |
+| `pairScore.ts` | the half scores of the five fixtures in 4.5 and that they average to the pair column; clamp at 20 and 100; both score directions; `bandFromKit` for all four bands |
 | `dipState.ts` | every row of the table in 4.2 in priority order, including late pair (`seen: 'solo'` with both in), negative age, the seal-lag case (`theirsIn && !theirsVisible`), unplayable with and without my result |
 | `shoreline.ts` | empty input; de-duplication; invalid keys dropped; ascending index across months and years; newest month first; snake rows; milestones at 10 and 25; determinism (same input, deep-equal output); `x` within bounds; `stripPreview` keeps real indices |
 | `dayMath.ts` | `prevDay` across month, year and leap-day boundaries; `isDayKey`; `monthOf` |
 | `lines.ts` | set priority order; same day gives the same line; every line under 110 characters; no banned words; placeholders resolve |
-| `weekly.ts` | `ropeOffset` clamp; bead and frond caps; `ropePost` for poster-captain, partner-captain, tie, undefined |
+| `weekly.ts` | `ropeOffset` clamp; bead and frond caps; captain line for me, partner, tie, undefined |
 | `catalogView.ts` | length labels at 44, 45, 89, 90, 599, 600 and with a note; badge order and cap; each filter |
 | `log.ts` | `pruneLog` keeps 14 days; `markSeen` never downgrades; patch shape uses `null` for removals |
-| `content/parBands` | direction matches catalog; keys are real daily variants |
 
 **Hook discipline**: components that call kit hooks per game or per variant are one component per game or
 variant (`<GameRecordRow>`, `<VariantBests>`, `<JointRecord>`), so hook order is static. `useAllRivalry` loops
@@ -788,10 +764,10 @@ mount only when a row is expanded.
 
 **Dev harness and e2e.** The module cannot import a game, so `e2e.play.mjs` must not depend on one being
 built. `/dev` (present only when `import.meta.env.DEV`; the route does not exist in production builds) offers
-buttons "Test dip: today" and "Test dip: yesterday" that call the kit's `submitRun` with the day's
+a button "Test dip: today" that calls the kit's `submitRun` with the day's
 `{ gameId, variantId, seed }`, `rulesVersion: view.rulesVersion || 1`, `comfort: 'rolling'`,
-`durationMs: 60000`, and a score typed into a field (default: midway between the variant's `shallow` and
-`deep`, or 100 when unrated). Scenario:
+`durationMs: 60000`, and a score typed into a field (default: midway between the variant's `par.floor`
+and `par.target`). Scenario:
 
 1. Both phones open the hub. If `dip-today-empty` is present, assert sections E to H render and stop.
 2. Assert both Today cards name the same game. Screenshot `hub-open`.
@@ -804,44 +780,44 @@ buttons "Test dip: today" and "Test dip: yesterday" that call the kit's `submitR
 7. Open `/shoreline` on A and assert one shell button; open `/tug` on B and assert `tug-card` is in view.
    Screenshot `shoreline-and-tug`.
 
-**If the built kit differs from section 5.3** (decide without asking, record the choice in `README.md`):
-
-- Names or signatures differ → follow the kit; this spec's behaviour stands.
-- The kit does not send the "daily revealed" notification or the feed card (K5) → add them to the hub's
-  once-only effects, fired when a day first reaches `pair-ready` on this phone, using exactly the texts, links
-  and keys in section 7, and file `docs/requests/arcade-daily-dip--daily-reveal-effects.md` asking the kit to
-  take them over (they belong at submit time).
-- The kit does not grant the Pearl (K4) → do **not** grant it here (double-pay risk); file a request instead
-  and say so in the README.
-- `onDay` or `mixedRules` are absent → use the fallbacks in 5.3.
-- `useDaily(yesterday)` is unsafe or unsupported → hide row C and the catch-up path, keep everything else.
-- `useShoreline` is missing → hide section D and `/shoreline`'s content behind the empty state.
-
 **Risks**:
 
-- The kit is specified and built in parallel; section 5.3 is the seam. Build pure logic and sections that need
-  no kit data first, then bind.
-- Par bands are estimates until each game's scoring is final. Wrong bands only skew the 0 to 100 number; the
-  clamps keep every result in range, and both phones always agree because the table is static.
-- Time zones: the cross-zone on-day fallback (`day.key(entry.at)`) can mislabel a Pearl day caption by a few
-  hours' worth of cases until the kit supplies `onDay`. It affects one caption, never the reward.
-- The hub mounts many small hooks (17 rivalry reads). Keep rows collapsed by default and avoid re-rendering the
-  whole hub on the 60-second tick: the tick lives in a context that only the Today card and rows B and C read.
+- Par bands are estimates until real play. A wrong band only skews the 20 to 100 number, and both phones always
+  agree because the kit stores it. Ask the kit to retune; never correct it here.
+- The beach covers two calendar years for now (4.4).
+- The hub mounts many small hooks (17 rivalry reads). Keep rows collapsed by default.
 - Idempotent keys assume `activity.post`, `notify.partner` and `rewards.grant` de-duplicate across both phones,
-  as `docs/PLATFORM.md` section 11 states. Verify in `docs/api/services.md` before relying on it.
+  as `docs/api/services.md` states. The feed forgets its keys after two months, the wallet never does, so a one-off
+  feed post follows its grant (section 7).
 
 **v1** (everything above): today's dip flow with every Today card state, sealed reveal with pair, solo, late,
-mixed and unrated variants, watch together, the Pearl-day caption (Pearl granted by the kit), yesterday
-catch-up, shoreline strip and full beach with milestones, open challenges section, Kelp Tug card and weekly
-feed post, records wall, games directory with filters, widget, settings, dev harness, tests and e2e.
+mixed, split and unrated variants, watch together, the Pearl-day caption (Pearl granted by the kit), shoreline strip and full beach with milestones, open challenges section, Kelp Tug card, records
+wall, games directory with filters, widget, settings, dev harness, tests and e2e.
 
 **Later**:
 
+- Catch-up: yesterday's pool stays open one more day, for Shells. Needs a kit change first: today the kit closes a
+  day at midnight and opens the lone result.
 - Winner (or last week's captain) picks tomorrow's game from three offered pools.
 - Weekend double dip: a second, co-op-flavoured pool on Saturdays and Sundays.
 - Monthly shoreline postcards: a keepsake image of the month's shells, posted to the feed and saved to Memories.
 - Captain's call: the week's captain writes one small pick for the couple ("Captain chooses Friday's film").
 - Self-calibrating par bands that learn from the couple's own results, frozen per day at reveal.
-- Per-shell pair score and Pearl glint on the beach (needs per-day data from `useShoreline`).
-- Last week's full rope numbers in the weekly post (needs `lastWeek` counts from `useKelpTug`).
+- Per-shell pair score on the beach (`useShoreline` returns `pairScore`).
 - A reveal highlight card that can be sent into chat.
+
+## 12. Changes
+
+Made in the review, with the module nearly built. **Code that must follow** (`src/features/arcade-daily-dip/`):
+
+1. Delete `content/parBands.ts` and its test. In `logic/pairScore.ts` drop `pairScore`, `tideBand` and
+   `parBandFor`, and use the kit's formula in `halfScore` (4.5). Callers: `hooks/useCeremony.ts`,
+   `logic/ceremony.ts`, `screens/DevHarness.tsx`. The bars and the gauge currently follow different formulas.
+2. Drop the `catch-up` state from `logic/dipState.ts` (and the mapping to `closed` in `hooks/useDip.ts`), and the
+   "yesterday" button of the dev harness. No screen may invite anyone to play yesterday's pool.
+3. `content/coopRecords.ts`: add the five games listed in 6.4; their joint records never show on the wall now.
+4. `content/lines.ts` and captions: late lines no longer say "caught up", and a late day still has its Pearl.
+5. Split days get the plain variant of 4.5.
+
+Already right in the code, the spec was behind: `useToday()`, `markDailySeen`, the kit's keys, no weekly rope post,
+the milestone order. The kit's own feed and leak fixes are listed in `arcade-kit.md`, section 12.

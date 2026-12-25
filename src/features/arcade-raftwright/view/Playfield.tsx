@@ -69,6 +69,7 @@ export interface PlayfieldProps {
   /** The first moment a bundle is picked up (closes solo undo). */
   onPick?: () => void;
   onUndo?: () => void;
+  undoLabel?: string;
   marks?: readonly DeckMark[];
   /** A tap on an empty cell with nothing selected. */
   onCell?: (cell: number) => void;
@@ -96,7 +97,7 @@ interface DevHook {
 }
 
 export function Playfield({
-  core, codes, mine, theirs = [], partner, live, onPlace, onTurn, onBlocked, onPick, onUndo, marks = [], onCell, middle, strip, banner, ref,
+  core, codes, mine, theirs = [], partner, live, onPlace, onTurn, onBlocked, onPick, onUndo, undoLabel = copy.play.undo, marks = [], onCell, middle, strip, banner, ref,
 }: PlayfieldProps) {
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
@@ -465,7 +466,7 @@ export function Playfield({
         <Button size="sm" variant="ghost" icon={Layers} onClick={() => setPileOpen(true)} aria-label={copy.play.pileLabel(core.pile.length)} data-testid="rw-pile">
           <span className="nums">{selected === null && !strip ? `${copy.play.pile} · ${core.pile.length}` : core.pile.length}</span>
         </Button>
-        {onUndo && <IconButton size="sm" variant="tone" icon={Undo2} label={copy.play.undo} onClick={onUndo} data-testid="rw-undo" />}
+        {onUndo && <IconButton size="sm" variant="tone" icon={Undo2} label={undoLabel} onClick={onUndo} data-testid="rw-undo" />}
       </div>
       <div className="relative flex-none px-2.5 pb-2">
         {theirs.length > 0 && (

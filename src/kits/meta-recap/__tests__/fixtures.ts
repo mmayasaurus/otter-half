@@ -27,7 +27,8 @@ export function reportInput(patch: Partial<ReportInput> = {}): ReportInput {
 export function raftDayInput(patch: Partial<RaftDayInput> = {}): RaftDayInput {
   return {
     raftId: 'raft-1', month: '2027-01', day: '2027-01-05', n: 1, members: [ANA, BO], feed: [], togetherDays: 12,
-    games: { 'table-crabs': 'Crabs', 'word-foam': 'Foam' }, hiddenModules: [], favourite: null, usedQuestionIds: [], ...patch,
+    games: { 'table-crabs': 'Crabs', 'word-foam': 'Foam' }, hiddenModules: [], favourite: null,
+    question: { id: 'q7', text: 'What did the tide bring us?' }, ...patch,
   };
 }
 

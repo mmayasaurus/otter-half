@@ -67,7 +67,7 @@ export async function claimStep(core: Core, pathId: string, n: number): Promise<
   const by = await create(core, pathClaimId(pathId, n), pathClaim(pathId, step));
   if (by === 'offline') return { ok: false, step: n, reason: 'offline' };
   if (step.reward.itemRef && wrappedItemSteps(core.snap(), pathId).length === 0) {
-    core.ports().resolve?.(`path.${pathId}`).catch(() => undefined);
+    core.ports().resolve?.(`path.${pathId}`, 'both').catch(() => undefined);
   }
   return { ok: true, step: n, reward: step.reward, by };
 }
@@ -90,7 +90,7 @@ export async function claimTide(core: Core, gift: TideGift): Promise<Outcome> {
   if (gift.itemRef) claim.itemRef = gift.itemRef;
   const by = await create(core, gift.claimId, claim);
   if (by === 'me' && gift.kind === 'tide') core.ports().bump?.('meta-seasons.tides-caught');
-  if (by !== 'offline') core.ports().resolve?.(`${gift.tide.id}.${gift.year}`).catch(() => undefined);
+  if (by !== 'offline') core.ports().resolve?.(`${gift.tide.id}.${gift.year}`, 'both').catch(() => undefined);
   return by;
 }
 

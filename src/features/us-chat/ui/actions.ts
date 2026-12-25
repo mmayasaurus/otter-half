@@ -11,8 +11,8 @@ export interface RowActions {
   jump(to: { m: MonthKey; id: string }): void;
   photo(msg: Msg, n: number): void;
   sound(name: SfxName, options?: SfxOptions): void;
-  /** Chat's own sound switch, for sounds that are not a named effect */
-  soundOn(): boolean;
+  /** two soft notes, under the same switch */
+  chime(): void;
 }
 export const RowActionsContext = createContext<RowActions | null>(null);
 export function useRowActions(): RowActions {

@@ -114,7 +114,7 @@ export function Sweep() {
       footer={
         outro ? (
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="lg" onClick={() => step('back')}>{SWEEP_COPY.back}</Button>
+            <Button variant="ghost" size="lg" onClick={() => step('back')} aria-label="Back one tray">{SWEEP_COPY.back}</Button>
             <Button block size="lg" onClick={stop}>{SWEEP_COPY.done}</Button>
           </div>
         ) : (
@@ -129,7 +129,7 @@ export function Sweep() {
               <Button variant="ghost" onClick={() => step('skip')} disabled={full}>{SWEEP_COPY.skip}</Button>
             </div>
             <div className="flex min-h-11 justify-center">
-              {active > 0 && <Button variant="ghost" size="sm" onClick={() => step('back')}>{SWEEP_COPY.back}</Button>}
+              {active > 0 && <Button variant="ghost" size="sm" onClick={() => step('back')} aria-label="Back one tray">{SWEEP_COPY.back}</Button>}
             </div>
           </div>
         )

@@ -14,14 +14,14 @@ import { OpenBottle, ruleLine } from './NoteView';
 import { MainTabs } from './Paper';
 import { Driftwood, Horizon, Waves } from './Tide';
 import { useBay, useBayNews, useNotesLoading, useSeenNotices, type Us } from './useNotes';
-import { useCapsuleLine } from './useCapsuleLine';
+import { useCapsuleLine } from './useYear';
 
 const LOOK = { ready: { size: 96, clamp: 1, cols: 'grid-cols-3' }, whenever: { size: 76, clamp: 3, cols: 'grid-cols-3' }, onTheWay: { size: 60, clamp: 2, cols: 'grid-cols-4' } } as const;
 
 export function Bay({ us }: { us: Us }): ReactElement {
   const nav = useNav();
   const still = useReducedMotion();
-  const { pending } = useConnection();
+  const { pendingWrites } = useConnection();
   const groups = useBay(us.today, us.myTz);
   const loading = useNotesLoading();
   const capsuleLine = useCapsuleLine(us);
@@ -76,7 +76,7 @@ export function Bay({ us }: { us: Us }): ReactElement {
   };
 
   return (
-    <Screen title={<span className="inline-flex items-center gap-2">Bottle Notes <SyncWave pending={pending > 0} /></span>} padded={false}
+    <Screen title={<span className="inline-flex items-center gap-2">Bottle Notes <SyncWave pending={pendingWrites > 0} /></span>} padded={false}
       actions={<IconButton label="Bottle Notes settings" icon={Gear} onClick={() => nav.go(routes.settings)} />}
       headerExtra={<MainTabs value="/" />}
       footer={(

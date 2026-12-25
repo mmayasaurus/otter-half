@@ -106,16 +106,17 @@ export function You(): ReactElement {
 export function OtterStep(): ReactElement {
   const env = useEnv();
   const { draft, save } = useDraft();
-  const { OtterCreator } = useSlots();
+  const { OtterCreator, otterProblem, finishOtter } = useSlots();
   const flow = useFlow();
   const seeded = PRESETS[hash(draft.id) % PRESETS.length].look;
   const value = draft.otter ?? seeded;
   const joining = Boolean(draft.joining);
+  const problem = otterProblem?.(value);
   useEffect(() => { if (!draft.name && !joining) env.nav.go('/welcome/you', { replace: true }); }, [draft.name, joining, env]);
   if (flow.kind === 'tying' || flow.kind === 'tied') return <Tying tight={flow.kind === 'tied'} />;
 
   const next = () => {
-    const kept = save({ otter: value, step: joining ? 'otter' : 'raft' });
+    const kept = save({ otter: finishOtter ? finishOtter(value) : value, step: joining ? 'otter' : 'raft' });
     if (joining) void runJoin(env, kept);
     else env.nav.go('/welcome/raft');
   };
@@ -125,14 +126,11 @@ export function OtterStep(): ReactElement {
     save({ otter: PRESETS[(at + 1 + (hash(`${draft.id}:${draft.touchedAt}`) % (PRESETS.length - 1))) % PRESETS.length].look });
   };
   return (
-    <Frame title={t('otter.title')} footer={<Button size="lg" block onClick={next}>{joining ? 'Climb aboard' : 'Next'}</Button>}>
+    <Frame title={t('otter.title')} footer={<Button size="lg" block disabled={Boolean(problem)} onClick={next}>{joining ? 'Climb aboard' : 'Next'}</Button>}>
       <div className="mx-auto flex max-w-[26rem] flex-col gap-4">
         <p className="text-ink-2">{t('otter.line')}</p>
         {OtterCreator ? (
-          <>
-            <div className="flex justify-center"><Figure look={value} size={148} /></div>
-            <OtterCreator value={value} onChange={(otter) => save({ otter })} compact />
-          </>
+          <OtterCreator value={value} onChange={(otter) => save({ otter })} compact />
         ) : (
           <div role="radiogroup" aria-label={t('otter.title')} className="flex flex-col gap-3">
             {PRESETS.map((p) => {

@@ -139,7 +139,7 @@ Counts are the v1 budget and are asserted by a test.
 | `lines` | about 40 | about 40 | about 30 | Snarl phases, hints, settles, Yarn, feed, invitations (4.10) |
 | `banter` | 1 set of 8 | 1 set of 8 | 1 set of 6 | flavored by temperament |
 | `camps` | 1 | 1 | 1 | plus 4 settle lines each |
-| `prompts` | 12 | 12 | 8 | depth split in 6.7 |
+| `prompts` | 12 | 12 | 8 | depth split in 6.8 |
 | `quests` | 3 | 3 | 1 | side errands |
 | `oddJobs` | 6 | 6 | 3 | |
 | `errands` | 2 | 2 | 0 | timed |
@@ -147,7 +147,9 @@ Counts are the v1 budget and are asserted by a test.
 | `items` | 5 + 2 Twin halves | 4 + 2 Twin halves + 6 found things | 2 + 4 Storied | 25 bases |
 | `recipes` | 0 | 0 | 4 | two-key, Storied |
 | `conditions` | 0 | 0 | 12 | in chapter 9 because Far Lines open after the finale |
-| `fallbackMaps` | 2 | 2 | 1 | |
+| `pulls`, `twins`, `tending` | 1, 1, 3 | 1, 1, 4 | 1, 0, 3 | 4.9, 6.2 to 6.5; the scenes of `tending` are counted above |
+| `traders` | 1 | 1 | 0 | `chN-trader`: Barnaby, his shell, 4 greetings, 3 rows of stock (4.9) |
+| hand layouts, in `rules.fallbacks` | 2 | 2 | 1 | 4.2 |
 
 Levels in `ChapterDef.levels`: `ch7` `[18, 20]`, `ch8` `[20, 22]`, `ch9` `[22, 24]`. A test compares them with the
 `rpg-content` manifest and fails with a readable message if they differ; this kit never edits the manifest. Far Lines
@@ -165,11 +167,10 @@ The pack is authored directly against the published types, with no local copies:
 Points authors get wrong, stated once:
 
 - A scene is `sections: { id, beats }[]`. `goto`, `Option.to` and check results name a **section of the same scene**.
-  `goto` has no condition: to vary text, put `if` on `line` beats.
-- `FlagCond.op` is `set`, `unset`, `gte` or `lt`. There is no equality; flag value 2 is written `gte 2`, value 1 is
-  `[{ op: 'gte', n: 1 }, { op: 'lt', n: 2 }]`. `_kit.ts` has `is(flag, n)` that returns the pair.
+  Any beat may have `if`, a `goto` too; prefer `if` on `line` beats, which keeps a scene easy to read.
+- `FlagCond.op` is `set`, `unset`, `eq`, `gte` or `lt`. `_kit.ts` has `is(flag, n)`, which returns `[{ flag, op: 'eq', n }]`.
 - `Option.set` is `{ flag, n? }[]`.
-- Another chapter's flag is read as `ch7:flag-name`.
+- Another chapter's flag is read with `chapterId: 'ch7'` on the condition. This document writes it `ch7:flag-name` for short.
 - Every `choice`, `crossroads`, `check`, `pull`, `toast`, `name` and `unsaid` beat also carries an `id` (`rpg-story`
   request S5), so later text edits never move a saved decision.
 
@@ -190,7 +191,7 @@ export const ch7 = definePack({
     expeditions: [e1, e2, e3, e4], snarlId: 'ch7-long-quiet', tieupSceneId: 'ch7-tieup' },
   region: { id: 'winterline', name: 'Winterline', blurb: 'Two halves of one village, drifting.', rules },
   npcs, looseEnds, moves, encounters, snarls: [longQuiet], scenes, lines, banter, camps, prompts, quests, oddJobs,
-  errands, lootTables, items, fallbackMaps,
+  errands, lootTables, items,             // plus pulls, twins, tending, traders: see P1 in 4.12
 });
 ```
 
@@ -241,24 +242,25 @@ powers of its own moves, Knot patterns, check difficulties, and Far Lines condit
 | **The Turn** | fixed at row 7 of expedition 3, so every route passes it just before the finale | `ch9-one-end`, fixed at row 7 |
 | **Tie up** | trailhead of expedition 4 (the plan, Crossroads 2), the Snarl at row 8, then `chapter.tieupSceneId` | expedition 2: word out, word back, the Kettle, the first knot |
 
-No scene is chained after another node. Everything uses `trailhead`, `fixed`, `finale` and `tieupSceneId`, which the
-engine already has.
+Everything is a pin of the expedition plan. Only the tie-up is a follow-up stop (`then`) of another node.
 
 ### 4.2 Expeditions and maps
 
-**Chapters 7 and 8** (`kind: 'story'`, 9 rows). `N` is the chapter number.
+Every expedition is an engine `ExpeditionPlan { index, kind, title, level, rows, pins, pools }`; a pin is alone in its row, in lane 1.
 
-| Exp. | `trailhead` | `fixed` | `finale` | Foe level | `pools.untangle` | `pools.knotty` |
+**Chapters 7 and 8** (`kind: 'story'`, `rows: 9`). `N` is the chapter number.
+
+| Exp. | Pin, row 0 | Pins between | Pin, row 8 | Foe level | `pools.untangle` | `pools.knotty` |
 |---|---|---|---|---|---|---|
-| 1 | `chN-arrive` | row 4 camp | knotty K1 | 18 / 20 | U1 to U4 | — |
-| 2 | `chN-settle` | row 4 camp | knotty K2 | 19 / 21 | U3 to U7 | K4 |
+| 1 | `chN-arrive` | row 4 camp | knotty K1 | 18 / 20 | U1 to U4 | K2 |
+| 2 | `chN-settle`, `together` | row 4 camp | knotty K2 | 19 / 21 | U3 to U7 | K4 |
 | 3 | `chN-third` | row 4 camp, row 7 scene `chN-turn` | knotty K3 | 19 / 21 | U5 to U9 | K4 |
-| 4 | `chN-plan` | row 4 camp | snarl | 20 / 22 | U8 to U12 | K4 |
+| 4 | `chN-plan`, `together` | row 4 camp | snarl, `together`, `then: { kind: 'tieup', defId: 'chN-tieup' }` | 20 / 22 | U8 to U12 | K4 |
 
 - The level printed on an encounter (4.3) is the authored one. The band also has to hold at one level either side.
 - `pools.scene` holds all pool scenes of the chapter in every expedition; `rpg-save` keeps played scenes out where the
-  generator is given that list. `pools.cache` is `['chN-loot-cache']`, `pools.trader` is `['barnaby-crank']`,
-  `pools.camp` is `['chN-camp']`.
+  generator is given that list. `pools.cache` is `['chN-loot-cache']`, `pools.trader` is `['chN-trader']`.
+  The camp is a pin, not a pool. No pool may be empty while its kind has weight.
 
 | Region | `weights` (untangle / scene / knotty / cache / trader) | Flavor |
 |---|---|---|
@@ -266,38 +268,39 @@ engine already has.
 | `belowdecks` | 44 / 24 / 6 / 20 / 6 | shelves everywhere, so caches are common |
 | `the-first-mooring` | 56 / 30 / 0 / 14 / 0 | nobody has traded here in a very long time |
 
-**Chapter 9, expedition 1** (`kind: 'story'`): trailhead `ch9-arrive`; fixed row 3 `ch9-hale`, row 4 camp, row 7
-`ch9-one-end`; finale knotty `ch9-enc-the-slack`. Foe level 22 to 23.
+**Chapter 9, expedition 1** (`kind: 'story'`, `rows: 9`): pins row 0 `ch9-arrive`, row 3 `ch9-hale`, row 4 camp, row 7
+`ch9-one-end`, row 8 knotty `ch9-enc-the-slack`. Foe level 22 to 23. `the-first-mooring` sets `fightsPerRoute: [1, 5]`, because
+expedition 2 has one untangling in all and shares the region's rules.
 
-**Chapter 9, expedition 2** (`kind: 'short'`, 5 rows, everything fixed, no generation):
+**Chapter 9, expedition 2** (`kind: 'short'`, `rows: 5`, every row a pin, so nothing is left to draw):
 
 | Row | Kind | Definition | Notes |
 |---|---|---|---|
-| 0 | scene | `ch9-far-light` | trailhead; Hartley |
+| 0 | scene | `ch9-far-light` | Hartley |
 | 1 | untangle | `ch9-enc-last-errand` | level 24, the gentlest pairing in the pack: two tier 1 Loose Ends that have come to see |
 | 2 | scene | `ch9-word-back` | the one Crossroads |
 | 3 | camp | `ch9-camp` | the last Kettle before the knot |
 | 4 | tieup | `ch9-tieup` | finale; Together; not a fight |
 
-**Hand-made fallbacks.** Two layouts each for Winterline and Belowdecks, one for the First Mooring. `mapGate` has to
-pass 1,000 seeds with none used. Winterline fallback 1 (`U` untangle, `S` scene, `C` cache, `T` trader, `K` camp,
-`F` finale; expedition 3 replaces row 7 with the single fixed scene):
+**Hand layouts**, in `RegionRules.fallbacks`, for safety only. `mapGate` has to pass 1,000 seeds with none used. The engine's letters,
+row 0 first (`U` untangle, `S` scene, `C` cache, `T` trader, `M` camp, `F` finale; pins override their row, so expedition 3's row 7 becomes
+the Turn). Every route holds exactly four untanglings before the finale:
 
 ```
-row 8   .  F  .
-row 7   U  .  S
-row 6   C  U  .
-row 5   U  .  U
-row 4   .  K  .
-row 3   S  .  U
-row 2   U  T  .
-row 1   U  .  U
-row 0   .  S  .
+winterline           .S.  U.U  UU.  S.T  .M.  UU.  U.U  S.C  .F.
+                     .S.  UU.  S.C  U.U  .M.  U.U  UU.  C.S  .F.
+belowdecks           .S.  UU.  U.U  C.S  .M.  U.U  .UU  S.C  .F.
+                     .S.  U.U  C.C  UU.  .M.  .UU  U.U  C.S  .F.
+the-first-mooring    .S.  U.U  UU.  .S.  .M.  UU.  U.U  .S.  .F.
 ```
 
-**Lanes at Winterline.** Lane 0 is drawn north and lane 2 south, and `lines['ch7-lane-0' | 'ch7-lane-1' | 'ch7-lane-2']`
-hold the words "Toward the north floe", "Open water", "Toward the south floe" for `rpg-expedition` to show if it
-wishes. No scene depends on the lane it was found in.
+**Lanes at Winterline.** `RegionRules.laneTags` is `['north', 'open', 'south']`; the words "Toward the north floe", "Open water" and
+"Toward the south floe" are in `lines['ch7-lane-north' | 'ch7-lane-open' | 'ch7-lane-south']` for `rpg-expedition` to show if it wishes. No
+scene depends on the lane it was found in.
+
+**Far Lines.** Each region also fills `rules.far`, from which the engine builds a Far Line: `untangle` all of the chapter's untanglings,
+`knotty` its knotty ones (chapter 9: `ch9-enc-the-slack`), `scene` its pool scenes, `cache` its cache table,
+`trader` where there is one, `campId: 'chN-camp'`. A Turn, a tie-up or a Snarl is never in it.
 
 ### 4.3 Encounters
 
@@ -365,10 +368,10 @@ Knot, Plot Twist; 4.1).
 
 ### 4.4 The two Snarls
 
-`KnotPattern` in the engine is `{ count, rounds, every, effectId, firstAt? }`: `count` Knots show, first in round
-`firstAt` and then every `every` rounds; if they are not all untied within `rounds` rounds, `effectId` lands. Every
-Knot in this pack is `need: 'any'`, so all 21 Calling pairs, and Fray, can untie every one. With `count: 2` seat `a` owns
-the first and seat `b` the second; with `count: 3` the third is either's (request P3).
+`KnotPattern` is `{ count, rounds, every, effectId, firstAt?, sameRound? }`: `count` Knots show, first in round `firstAt` and then every
+`every` rounds; `rounds` is how many rounds there are to untie them, counting the one they show in; otherwise `effectId` lands.
+Every Knot in this pack takes any mark, so all 21 Calling pairs, and Fray, can untie every one. With `count: 2` seat `a` owns
+the first and seat `b` the second; with `count: 3` the third is either's.
 
 **The Long Quiet** (`ch7-long-quiet`, art `long-quiet`, center `center-two-lanterns`, level 20)
 
@@ -377,15 +380,14 @@ never changes, so it becomes a rhythm the pair falls into rather than a puzzle.
 
 | Phase | `belowPct` | AI, first match wins | Knots | Phase line |
 |---|---|---|---|---|
-| 1 | 100 | Hush at 2 Focus, else White Breath on the hero with more Poise | `count 2, rounds 2, every 3, firstAt 2`, Gutter | "Fog, with a village on either side of it. Nobody is calling out. They tried that." |
+| 1 | 100 | Hush at 2 Focus, else White Breath on the hero with more Poise | `count 2, rounds 2, every 3, firstAt 2, sameRound true`, Gutter | "Fog, with a village on either side of it. Nobody is calling out. They tried that." |
 | 2 | 66 | Settle In at 2 Focus, else White Breath | same | "Two lights now, both small. The fog is not sure which one to sit on." |
 | 3 | 33 | Hush at 1 Focus, else White Breath | same | "Somebody on the far side has started ringing a pan. Somebody on this side is ringing back." |
 
 - Lantern rounds are therefore 2 and 3, 5 and 6, 8 and 9, 11 and 12. In Relay that is slots two and three of every
   volley. The first hint line says so: "Lanterns come second and third. First is for getting ready."
-- **Same round.** Ideally both Knots have to be untied in one round, and a lone lantern gutters and shows again next
-  round (request P4, the same flag as Shallows E3). *Fallback, which is fully playable:* both untied anywhere inside
-  the two-round window. No text promises more than "together"; the wording is safe under both.
+- **Same round** (`sameRound: true`). Both lanterns have to be lit in one round; a lone one gutters and shows again next round.
+  With two rounds to do it in, one miss is allowed. Fray lights its own in the round the present hero does.
 - Untying both cancels Gutter, Staggers the Snarl for a round and gives +1 Tether (engine rule). Three lit pairs is
   typical; the third phase plays the pan line.
 
@@ -401,7 +403,7 @@ Path skill (cost 3) to come round two or three times.
 | 2 | 66 | It Can Wait at 2 Focus on the hero with most Focus, else Trail Off | `count 3, rounds 2, every 3` | "It unfolds one, reads it, and folds it up smaller." |
 | 3 | 33 | Clear Its Throat at 2 Focus, else Never Mind | `count 3, rounds 3, every 4` | "It has stopped hiding the pages. It is holding them out." |
 
-**Snarl moves** (powers are starting values for the gate)
+**Snarl moves** (powers are starting values for the gate; a rule that waits for *n* Focus spends *n*, so no move needs its own `cost`)
 
 | id | Name | Speed | Target | Effects |
 |---|---|---|---|---|
@@ -425,11 +427,13 @@ Path skill (cost 3) to come round two or three times.
 3. *Second Path skill report.* At level 20 and up, for each Calling, the share of Snarl runs in which its level 20
    Path skill was used at least once. Printed, not failed, with a warning under 25 percent. Hint line 3 of each Snarl
    names the idea: "Save up once. The big one was made for this."
-4. *If a gate fails:* change Gutter or Change the Subject by up to 30 points first, then move `firstAt` by one round, then
+4. *Length.* The engine's pacing runs put a Snarl with a tier 1 beside it at 12 to 15 rounds. Start both at
+   `scale: { tanglePct: 80, hitPct: 100 }` and move it by 10 at a time to land in 9 to 12.
+5. *If a gate fails:* change Gutter or Change the Subject by up to 30 points first, then move `firstAt` by one round, then
    lower the encounter level by 1. Never change the pattern of lantern rounds.
 
-**Regroup.** Both Frazzled means `outcome: 'regroup'`: a line from `lines['chN-regroup-1..3']`, a hint from
-`lines['chN-hint-1..3']` in order of attempts, and another go. Example: "You sit down on the same sled. It was not a
+**Regroup.** Both Frazzled means `outcome: 'regroup'`: a line from
+`chapter.regroup.lines` (3), a hint from `chapter.regroup.hints['chN-enc-<snarl>']` (3, in order of attempts), and another go. Example: "You sit down on the same sled. It was not a
 two-person sled. It is now."
 
 ### 4.5 Upper-tier Loose Ends
@@ -500,8 +504,8 @@ for the unset case. So a couple who left pages blank reads exactly what everybod
    best answer and nothing hints at one.
 3. **The one Crossroads** is in `ch9-word-back`: who goes down to the root first, the heroes or the two old Tenders. It
    sets `way` and changes the framing of the pull.
-4. **The pull** `ch9-first-knot`: ends "The standing end" and "The working end", three heaves. Hale holds on with seat
-   `a`, Hartley with seat `b`. Heave lines are plain; there is no joke inside the last one.
+4. **The pull** `ch9-first-knot` (6.5): three heaves and no questions, like the very first pull. Hale is beside "The standing end",
+   Hartley beside "The working end", whoever takes which. There is no joke inside the last heave.
 5. **Order inside `ch9-tieup`:** the two old Tenders meet (six lines, plain); the pull; the last line lights and every
    line on the chart follows; Hale sits down; Sorrel; the handover; then `festivalSceneId: 'ch9-epilogue'`, which
    `rpg-story` appends: toast, star, and the small flags going up on islands that would like a visit.
@@ -555,13 +559,15 @@ const isFoul = (c: ConditionDef) => !!c.weather || (c.foePct?.tangle ?? 0) > 0 |
 
 `minIlvl` 18 for chapter 7, 20 for chapter 8, 22 for chapter 9. Tag `deeps` on everything except found things, Twin
 halves and Storied. Traits are **core trait ids only** (`tr-…`), because pack input has no list for new ones. The full
-list of 25 bases is in 6.6.
+list of 25 bases is in 6.7.
 
 - **Twins.** `ch7-twin-knobs` (North Doorknob, South Doorknob) and `ch8-twin-labels` (Label Reading Lost, Label Reading
   Found). One half to each hero, linked by `twinOf`, granted once with the key `twin.<chapterId>` when the Snarl is
-  first settled, including a hero Fray was holding for. Never in a loot table. Together: the doorknobs start the party
-  with 1 Tether (`tr-good-company`); the labels make Listening, left by either
-  hero, last 1 round longer (`tr-has-their-ear`). Both are core traits, so nothing new is needed (4.12, P6).
+  first settled, including a hero Fray was holding for. Never in a loot table, `keep: true`. They are `TwinDef`s in the
+  pack's `twins`: the doorknobs `mods: [{ k: 'startTether', n: 1 }]`; the labels `mods: [{ k: 'markTurns', mark: 'listening', plus: 1 }]`.
+- **Trader.** `chN-trader` has three rows: one regional item (`large`, limit 1), 3 tumbled glass and 3 weathered plank (`small`, limit
+  2); `rpg-expedition` adds the fourth, whatever the party is shortest of. Shells: a lamp-oil can at Winterline ("Mind the wick. That is
+  my hallway."), a pigeonhole at Belowdecks ("I was handed in. I have decided to make the best of it.").
 - **Found things** (`ch8-loot-found`, one roll per hero): six bases tagged `ch8-found`, each with exactly one Calling in
   `callings`. The table's only entry is an item of that tag, so each hero gets the one that is theirs. Two heroes of the
   same Calling get one each of the same thing, and the docket has a line for it: "Two of these. Of course there are."
@@ -586,22 +592,22 @@ At the Far Lines rates in 4.8 one recipe is about three or four expeditions for 
 
 Chapter 9 has the cache table only. No table, `give` or quest mentions Shells or Pearls.
 
-### 4.10 Lines by convention
+### 4.10 Small texts, and where each lives
 
-Small texts with no typed home live in `lines` under fixed ids, so any feature can look one up and fall back to its own
-generic line if it is absent.
+Texts with a field in the engine's types go there; the rest live in `lines` under fixed ids, so any feature can look one up and
+fall back to its own generic line if it is absent.
 
-| id | Used by | Count |
+| Field or line id | Used by | Count |
 |---|---|---|
 | `chN-p1`, `-p2`, `-p3`, `-stagger`, `-settled` | battle: Snarl phases | 5 |
-| `chN-regroup-1..3`, `chN-hint-1..3` | battle: regroup | 6 |
-| `chN-camp-1..4` | campfire: settle lines, one per visit in order | 4 |
-| `chN-yarn-<kind>-1..2` | Dabble's Yarn templates for `arrive`, `crossroads`, `turn`, `snarl`, `tied` | 10 |
-| `chN-feed-snarl`, `chN-feed-tied`, `chN-feed-star` | feed posts | 3 |
-| `chN-invite-crossroads`, `-snarl`, `-tieup` | the Together card's invitation line | 3 |
-| `chN-recap-1..3` | "the Yarn so far" at the top of the next chapter | 3 |
-| `chN-trader-1..3` | Barnaby's greetings | 3 |
-| `ch7-lane-0..2` | expedition map (4.2) | 3 |
+| `chapter.regroup { lines, hints }` | battle: regroup | 6 |
+| `CampDef.vignettes` | campfire: one per visit | 4 |
+| `SceneDef.yarn` | Dabble's line for each scene | one a scene |
+| `chapter.feed { snarl, tied, star }` | feed posts | 3 |
+| `chapter.together { crossroads, snarl, tieup }` | the Together card's invitation line | 3 |
+| `chapter.recap` | "the Yarn so far" at the top of the next chapter | 3 |
+| `TraderDef.greetings` | Barnaby's greetings | 4 |
+| `ch7-lane-north`, `-open`, `-south` | expedition map (4.2) | 3 |
 
 Chapter 9 leaves out Snarl, regroup and trader lines.
 
@@ -612,7 +618,8 @@ Chapter 9 leaves out Snarl, regroup and trader lines.
 - **Checks.** Difficulty 2 by default, 3 at most twice per chapter, one sealed check in each of chapters 7 and 8. All bands
   deliver the fact the story needs. A setback is the world misbehaving; the hero is never the joke. Each Trait is asked
   for at least twice in chapters 7 and 8 and once in chapter 9.
-- **Crossroads.** Two plain options plus two gated by Trait or Calling, four in all. Both ways are good ways.
+- **Crossroads.** Two ways, `a` and `b`; two plain options and two gated by a Trait at 2, four in all, each carrying its `way`, so two
+  partners who picked one way for different reasons are In Sync. Both ways are good ways. All five are written out in 6.5.
 - **Flags** only select lines or make a side errand available. Every flag written is read, and the reverse.
 - **Tone.** Winterline is tender, not sad: every scene there holds one person being practical. Belowdecks is the funniest
   of the three until the Snarl. The First Mooring is plain. Jokes live in item text, forms and Dabble; dialogue between
@@ -627,16 +634,11 @@ Chapter 9 leaves out Snarl, regroup and trader lines.
 
 | # | Owner | Wanted | If it is not there |
 |---|---|---|---|
-| P1 | `rpg-content` | `conditions?: ConditionDef[]` in `ChapterPackInput` (the engine's `ChapterPack` already has it) | Spread it onto the result: `{ ...definePack(input), conditions }` in `ch9/index.ts`, with `kind: 'far-line'` |
-| P2 | `rpg-content`, `rpg-engine` | a place for a pull that belongs to no Snarl (`pulls?: PullDef[]`, `index.pull(id)`) | Declare `ch9-old-knot`, a one-phase `SnarlDef` that no encounter references, whose only purpose is its `pull`; `rpg-story`'s `resolvePull` searches Snarl pulls by id. A test asserts that it is never in an encounter |
-| P3 | `rpg-engine` | a two-Knot pattern gives one Knot to each seat, a three-Knot pattern adds one for either, all `need: 'any'` | Knots are either's. The two-seat labels on the lanterns are then dropped; the fight still works |
-| P4 | `rpg-engine` | `KnotPattern.sameRound?: true` | leave the field out; both inside the two-round window (4.4) |
+| P1, P2, P6 | `rpg-content` | `conditions`, `pulls`, `twins`, and also `tending` and `traders`, in `ChapterPackInput`. The engine's `ChapterPack` has them all, and `index.pull(id)` | Spread them onto the result: `{ ...definePack(input), conditions, pulls, twins, tending, traders }` |
+| P3, P4, P8, P10 | `rpg-engine` | **Granted:** Knot ownership by count; `sameRound`; `callings` as a hard filter on a tagged drop; `LooseEndDef.params.fuseMoveId` (Clonk; Flap About, `mv-flap`, for False Alarm) | — |
 | P5 | `rpg-story` | `unsaid` beat with the rules in 4.6 | v1: skipped, chapter complete |
-| P6 | `rpg-content` | a `twins` list in pack input, so a pair can have its own `mods` | `twin.traitId` names a core trait: doorknobs `tr-good-company`, labels `tr-has-their-ear` |
 | P7 | `rpg-save` | Twin halves granted by key on first settling a Snarl, as the Midwaters pack asks | put one `twin` drop of weight 100 in the Snarl's loot table |
-| P8 | `rpg-engine` | the item drop's `tag` filter respects `callings` as a hard filter when every tagged base names one | give the found thing by the core weighting (three times likelier to be your own Calling's) and let the docket line read "Close enough. You have a good home for it." |
-| P9 | `rpg-quests` | Tending scenes found by the id prefix `chN-tend-`; Far Line loot by the ids in 3.1 | the ids are listed in `README.md`; a one-line table in that feature |
-| P10 | `rpg-engine` | the move a `fuse` swaps in on its last tick can be named per Loose End (Clonk, and Flap About for False Alarm) | both use the core Commotion. Clonk is then left out of the pack, and False Alarm's look and settle line still make the joke |
+| P9 | `rpg-quests` | Tending read from the `tending` list and `chapter.tendingIds`; Far Line loot by the ids in 3.1 | the ids are listed in `README.md`; a one-line table in that feature |
 | P11 | `rpg-art-world` | `center-two-lanterns`, `center-paper-boat`, landmarks for the three regions (all marked later there) | the art kit's own fallbacks; no content changes |
 
 ---
@@ -809,7 +811,53 @@ friend, retired, whom Sorrel does not introduce).
 nobody else would laugh at the goose." From Hartley to Hale: 1 "Tell Hale I heard it, every night, from there." 2 "Say my
 shoulders are no better and I am coming anyway." 3 "Say I counted wrong. Shortly was a poor word."
 
-### 6.5 Example lines (use as written)
+### 6.5 Crossroads and pulls, in full
+
+**Crossroads.** Option ids are `a`, `b` and the Trait id. The narration just before each states both ways in full. A Trait option
+plays its preface, then joins its way.
+
+| Scene, flag | Way `a` (1) | Way `b` (2) | Trait option, way a | Trait option, way b |
+|---|---|---|---|---|
+| `ch7-settle`, `side` | "Sleep on the north" | "Sleep on the south" | Brawn, "Move a stove first": "The stove goes north. It is grateful, in its way." | Wits, "Count the chimneys": "The south has one fewer. Somebody there is cold." |
+| `ch7-plan`, `way` | "Two big lanterns" | "Many small ones" | Heart, "One from each side": "Rowan brings a wick. Aster has already brought the oil." | Finesse, "Trim every wick": "Forty wicks, one paw each. Nobody speaks. It is nice." |
+| `ch8-settle`, `form` | "Fill in the form" | "Walk past boldly" | Finesse, "Use best lettering": "Nettle turns the form to the light. 'Somebody taught you that.'" | Heart, "Admire the desk": "Nettle looks at the desk as if it had just come in." |
+| `ch8-plan`, `way` | "Read one aloud" | "Wait for it" | Wits, "Start at the end": "The last word is the only one not crossed out." | Brawn, "Hold the lamp up": "It takes a while. You do not put it down." |
+| `ch9-word-back`, `way` | "We go down first" | "They go first" | Brawn, "Clear the roots": "The path is wide enough for two now." | Heart, "Hold the lantern": "Hartley walks ahead into the light of it." |
+
+**Pulls** (`PullDef.steps`, played by `rpg-story`). A clue shows only at one end and its question only at the other; the first tap
+takes an end. A wrong answer shows its line and costs nothing. A partner alone finishes their whole end in one
+visit, and the clues they hold are attached for the other.
+
+**`ch7-across-the-crack` "Across the Crack".** Ends: 0 "The north floe" (beside Rowan), 1 "The south floe" (beside Aster).
+
+| Step | Clue | Asked of the other end | Options (right one first) | Wrong |
+|---|---|---|---|---|
+| 1 | end 1, Aster: "They ring a pan over there, at eight. It is the second ring they mean." | end 0: "When do you pull?" | "On the second ring"; "On the first ring"; "When it goes quiet" | "The floes bump and drift apart again, politely." |
+| 1 | end 0, Rowan: "Our half has the till. Theirs has the drawer for the change. It was one counter." | end 1: "Three planks stick out of the snow. Which lines up?" | "The one with a drawer"; "The one with a bell"; "The longest one" | "It does not fit. Rowan says nothing, helpfully." |
+| 2 | end 0, Rowan: "They put their lamp by the door. Every night. I could set a clock by it." | end 1: "Where does the lantern go?" | "By the door"; "On the roof"; "Out on the ice" | "It looks wrong there. Aster moves it an inch, then back." |
+| 3 | none | none: both simply pull | | |
+
+Heaves: 1 "The gap is a stride wide. Then it is half a stride." 2 "Two lanterns, and for the first time all winter, one shadow."
+3 "The floes touch. It makes a very small sound for something that size." Done: "The counter lines up, slightly crooked. Somebody
+puts a kettle on it." Fray: "Fray holds the far floe with everything it has, which is one end."
+
+**`ch8-paper-boat` "The Paper Boat".** Ends: 0 "The left fold" (beside Comfrey), 1 "The right fold" (beside Nettle).
+
+| Step | Clue | Asked of the other end | Options (right one first) | Wrong |
+|---|---|---|---|---|
+| 1 | end 1, Nettle: "Corners to the middle before anything else. There is a form. It is also folded that way." | end 0: "The page is flat. What first?" | "Corners to the middle"; "Straight in half"; "Roll it up" | "It makes a very good hat. Try again." |
+| 2 | end 0, Comfrey: "Mine had a crease down it already. I had nearly sent it, once." | end 1: "Where does the next fold go?" | "Along the old crease"; "Across the words"; "Wherever there is room" | "The paper resists. It knows where it bends." |
+| 3 | end 1, Nettle: "Words on the inside. A boat keeps them dry, and it is nobody's business." | end 0: "Which side do the words go?" | "Inside"; "Outside"; "Underneath" | "The ink would run. Nettle turns it over, gently." |
+
+Heaves: 1 "Two corners meet. Neither of the keepers looks at the other." 2 "It has a bow. It has, arguably, a stern." 3 "It is a boat. It
+is quite a good boat." Done: "Comfrey says it was about the kettle. Nettle says it was always about the kettle." Fray: "Fray lies along the
+fold and presses. It is very flat for a moment."
+
+**`ch9-first-knot` "The First Knot".** No questions. Ends: 0 "The standing end" (beside Hale), 1 "The working end" (beside Hartley). Heaves:
+1 "The rope comes up out of the dark, worn smooth in one place." 2 "A hand's width of slack. Then none." 3 "It holds." Done: "Hale lets
+go. Nothing falls." Fray: "Fray takes the place in the line it once left, for exactly as long as it is needed."
+
+### 6.6 Example lines (use as written)
 
 1. Rowan, `ch7-arrive`: "They went south. We keep the light on out of habit. It is a habit we do every night at eight."
 2. Aster, `ch7-settle`: "They went north. We put a lamp out. Not *for* anybody. Facing that way."
@@ -826,7 +874,7 @@ Banter, `ch7-banter` (fallback pair): a "If the ice split, which half would you 
 which half that is." / b "I would look for the lantern." Banter, `ch8-banter`, a Fussy: a "They have it all in order." / b
 "You are going to ask for a job." / a "I am going to ask about the *labels*."
 
-### 6.6 Items
+### 6.7 Items
 
 | id | Name | Slot, stat | Traits | Text |
 |---|---|---|---|---|
@@ -849,7 +897,7 @@ which half that is." / b "I would look for the lantern." Banter, `ch8-banter`, a
 | `ch9-st-compass` | Compass, Points Home | Charm, power | Good Company | "Useless for north." |
 | `ch9-st-strand` | Strand of the First Line | Memento, ward | Lends a Paw | "Fray checked it over and approved." |
 
-### 6.7 Kettle prompts
+### 6.8 Kettle prompts
 
 | Depth | ch7 | ch8 | ch9 |
 |---|---|---|---|
@@ -870,7 +918,7 @@ which half that is." / b "I would look for the lantern." Banter, `ch8-banter`, a
 
 None asks for a complaint, a comparison or a promise. Prompt 8 is silly by design and gets one human read for warmth.
 
-### 6.8 Odd Jobs, timed errands, camps
+### 6.9 Odd Jobs, timed errands, camps
 
 - Odd Jobs (15; examples): "Trim Three Wicks" (untie 3), "Both Sides Reporting" (pair; one node each), "Description of
   Item" (pass a check), "Return to Pigeonhole" (settle 2 Left-Behinds), "Two Signatures" (pair; one Splice), "Hold This a
@@ -1021,7 +1069,7 @@ recomputed from archetypes and compared with the tables; the Knot timetable for 
 | Risk | Mitigation |
 |---|---|
 | Upstream types move | one constructor file; the table in 4.12 has a working answer for each gap |
-| The finale's pull has no home without a Snarl | the unused `ch9-old-knot` holder (P2), with a test that nothing fights it |
+| The finale's pull has no home without a Snarl | the pack's `pulls` list and `index.pull('ch9-first-knot')`; a test asserts it resolves |
 | The unsaid beat goes wrong in a way that hurts | it is skipped in v1, sits after the knot, and needs its own privacy review before `rpg-story` turns it on |
 | Winterline reads as a comment on a couple who play apart | rule in 2: only villagers wonder about each other; human reading in 10.14 |
 | Fray too weak or too strong at lantern rounds | the seat-swapped Fray gate |
@@ -1040,3 +1088,15 @@ recomputed from archetypes and compared with the tables; the Knot timetable for 
 3. Letting each partner pick what their hero lost, when `pick` beats are playable; the six found things become the list.
 4. New trait data for the two Twin pairs (P6), and Storied pieces for chapters 7 and 8 of their own.
 5. A second round of Tending: three more scenes per island, one of which is the salt argument, concluded.
+
+### 11.6 Changes
+
+For anyone who built from an earlier version of this file. No id, name, foe list, level or line of story changed.
+
+1. Expedition plans are `pins` and `pools` (they were `trailhead`, `fixed`, `finale`); no camp pool; `pools.trader` is `chN-trader`, a new
+   `TraderDef` in chapters 7 and 8. Expedition 1's knotty pool is K2 (it was empty).
+2. Hand layouts are `RegionRules.fallbacks`; lanes are `laneTags`; Far Lines read `rules.far`. `the-first-mooring` sets `fightsPerRoute`.
+3. `sameRound` is on for The Long Quiet. Both Snarls start at 80 percent Tangle because of their helper.
+4. Regroup, invitations, feed, recap, Yarn and Tending moved from `lines` to their typed fields.
+5. The holder Snarl `ch9-old-knot` is gone; the pull is in `pulls`. Twins are `TwinDef`s.
+6. New: full text for the five Crossroads and three pulls (6.5). Later parts of section 6 moved down by one number.

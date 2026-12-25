@@ -67,7 +67,7 @@ export function HubScreen() {
 
   const spot = (t: Target) => ({
     ref: (el: HTMLDivElement | null) => { spots.current[t] = el; },
-    className: 'scroll-mt-3',
+    className: 'scroll-mt-5',
   });
 
   return (

@@ -12,7 +12,6 @@ const SET_TEXT: readonly [id: string, name: string, blurb: string][] = [
   ['old-pilings', 'Old Pilings', 'Cork, rope and glass from the harbour that was.'],
   ['blankets', 'The Blanket Rail', 'Something to be under.'],
   ['tall-green', 'Finds from the Tall Green', 'Picked up between the ribbons of light.'],
-  ['bristle-flats', 'Finds from Bristle Flats', 'Bare rock, good company, one green sprig.'],
   ['slowwater-slough', 'Finds from Slowwater Slough', 'Nothing here was found in a hurry.'],
   ['clam-shallows', 'Finds from Clam Shallows', 'Dug by feel.'],
   ['mussel-steps', 'Finds from Mussel Steps', 'Snatched between one wave and the next.'],

@@ -190,7 +190,7 @@ export function SketchBoard(props: SketchBoardProps) {
       el.height = Math.round(side * dpr);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const t = SAND[boardTheme() === 'dark' ? 'dark' : 'light'];
+    const t = SAND[boardTheme()];
     const now = performance.now();
     let moving = false;
     const since = (map: Map<number, number>, i: number, ms: number): number => {
@@ -338,7 +338,7 @@ export function SketchBoard(props: SketchBoardProps) {
           <div
             data-testid="ss-grid" data-size={size}
             className={cx('absolute overflow-hidden rounded-lg shadow-card outline-2 outline-line-strong', solved && 'rounded-xl')}
-            style={{ left: layout.gridX, top: layout.gridY, width: layout.cell * size, height: layout.cell * size, touchAction: 'none' }}
+            style={{ left: layout.gridX, top: layout.gridY, width: layout.cell * size, height: layout.cell * size, touchAction: solved ? 'pan-y' : 'none' }}
             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}
           >
             <canvas ref={canvas} aria-hidden="true" className="block" style={{ width: layout.cell * size, height: layout.cell * size }} />

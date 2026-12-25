@@ -4,11 +4,25 @@ export const route = '/';
 export const timeout = 600;
 
 const sdk = (page, fn, arg) => page.evaluate(`import('/src/core/sdk/index.ts').then((m) => (${fn.toString()})(m, ${JSON.stringify(arg ?? null)}))`);
-const docs = (page, name) => sdk(page, async ({ db }, coll) => (await db.fetch(coll)).map((d) => ({ id: d.id, data: d.data, private: d.private })), `meta-onboarding.${name}`);
+const docs = (page, name) => sdk(page, async ({ db }, coll) => (await db.fetch(coll)).map((d) => ({ id: d.id, data: d.data, private: d.private, locked: d.locked })), `meta-onboarding.${name}`);
 const tap = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 const HERS = 'The bakery downstairs, before anyone is up.';
 const MINE = 'Rain on a warm pavement.';
+const choose = (page, name) => page.getByText(name, { exact: true }).click(); // the radio itself is visually hidden
 const path = (page) => new URL(page.url()).pathname;
+
+const otters = async (page) => (await sdk(page, async ({ db }) => (await db.fetch('pet-otter-kit.otters')).map((d) => d.data)))
+  .map((o) => `${o.name} in ${o.look.coat}`).sort();
+
+async function comeAboard(page, { name, otter, coat }) {
+  await tap(page, "It's from my person");
+  await page.getByLabel('What should we call you?').fill(name);
+  await page.getByRole('radio', { name: 'Kelp teal' }).click(); // the same colour as Wren
+  await tap(page, 'Next');
+  await page.getByLabel('Name', { exact: true }).fill(otter);
+  await choose(page, coat);
+  await tap(page, 'Climb aboard');
+}
 
 async function carryOn(page) {
   await page.getByRole('button', { name: 'Carry on in the browser' }).click();
@@ -36,9 +50,12 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await a.getByLabel('What should we call you?').fill('Wren');
     await a.getByRole('radio', { name: 'Kelp teal' }).click();
     await tap(a, 'Next');
-    await a.getByRole('radio', { name: /Drizzle/ }).click();
+    await a.getByLabel('Name', { exact: true }).fill('Pickle');
+    await choose(a, 'Storm');
     await reload(a); // closing the app half way loses nothing
-    await expect(a.getByRole('radio', { name: /Drizzle/ })).toBeChecked();
+    await expect(a.getByRole('radio', { name: 'Storm' })).toBeChecked();
+    await expect(a.getByLabel('Name', { exact: true })).toHaveValue('Pickle');
+    await shot('otter');
     await tap(a, 'Next');
     await a.getByLabel('Raft name').fill('The Kelp Knot');
     await tap(a, 'Launch');
@@ -49,6 +66,7 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     expect(code).toMatch(/^[A-Z2-9]{8}$/);
     expect(await sdk(a, ({ session }) => session.get().space.name)).toBe('The Kelp Knot');
     expect((await docs(a, 'journey')).find((d) => d.id === 'raft').data).toMatchObject({ launched: true });
+    await expect.poll(() => otters(a)).toEqual(['Pickle in storm']);
     await reload(a);
     await expect(a.locator('[data-code]')).toHaveAttribute('data-code', code);
     await shot('invite');
@@ -74,28 +92,50 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await at(b, '/install');
     await carryOn(b);
     await at(b, '/join');
-    await tap(b, "It's from my person");
-    await b.getByLabel('What should we call you?').fill('Juno');
-    await b.getByRole('radio', { name: 'Kelp teal' }).click(); // the same colour as Wren
-    await tap(b, 'Next');
-    await b.getByRole('radio', { name: /Biscuit/ }).click();
-    await tap(b, 'Climb aboard');
+    await comeAboard(b, { name: 'Moss', otter: 'Bean', coat: 'Ember' });
     await at(b, '/join');
-    await expect(b.getByText(/No Raft answers to that code/)).toBeVisible();
+    await expect(b.getByText(/A fresh one from your person takes two taps/)).toBeVisible();
     await shot('wrong-code');
   });
 
-  await step('with the right code the seat is taken and the first phone is asked', async () => {
+  await step('the wrong person boards, and is set ashore again; everything of mine is packed anew', async () => {
     await goto(b, `/join?c=${code}`);
     await tap(b, "It's from my person");
-    await expect(b.getByLabel('What should we call you?')).toHaveValue('Juno');
+    await expect(b.getByLabel('What should we call you?')).toHaveValue('Moss');
     await tap(b, 'Next');
     await tap(b, 'Climb aboard');
     await at(b, '/welcome/aboard');
     await expect(a.getByText('Is this your person?')).toBeVisible({ timeout: 30_000 });
     await shot('is-this-your-person');
+    const mine = (await docs(b, 'firstq')).find((d) => d.id !== undefined);
+    expect(mine).toMatchObject({ locked: true, data: null }); // the server keeps Wren's answer to itself
+    await tap(a, "That's not my person");
+    await expect(a.getByText('Remove Moss from the Raft?')).toBeVisible();
+    await shot('not-my-person');
+    const hold = await a.getByRole('button', { name: /Set out again/ }).boundingBox();
+    await a.mouse.move(hold.x + hold.width / 2, hold.y + hold.height / 2);
+    await a.mouse.down();
+    await a.waitForTimeout(1900);
+    await a.mouse.up();
+    await at(a, '/welcome/invite');
+    await expect(a.locator('[data-code]')).not.toHaveAttribute('data-code', code);
+    code = await a.locator('[data-code]').getAttribute('data-code');
+    await expect(a.getByText(/3 of 3 tucked in/)).toBeVisible();
+    expect(await sdk(a, ({ session }) => session.get().space.name)).toBe('The Kelp Knot');
+    await expect.poll(() => otters(a)).toEqual(['Pickle in storm']);
+    await at(b, '/welcome/adrift');
+    await shot('back-ashore');
+  });
+
+  await step('with the new code my person takes the seat and is confirmed', async () => {
+    await tap(b, 'Enter a different code');
+    await goto(b, `/join?c=${code}`);
+    await comeAboard(b, { name: 'Juno', otter: 'Clementine', coat: 'Sand' });
+    await at(b, '/welcome/aboard');
+    await expect(a.getByText('Is this your person?')).toBeVisible({ timeout: 30_000 });
     await tap(a, "Yes, that's Juno");
     await expect(a.getByText('Tied together')).toBeVisible();
+    await shot('tied-together');
     await expect.poll(async () => (await docs(b, 'journey')).find((d) => d.id === 'confirm')?.data.by).toBeTruthy();
   });
 

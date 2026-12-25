@@ -25,7 +25,7 @@ import type { ForageDay } from '../hooks';
 import { formatLong } from '../logic/dates';
 import { draftFromIdea } from '../logic/ideas';
 import { launchLabel, parseLink, returnPath, withReturn } from '../logic/launch';
-import { anchorSentence, itemInputFromDraft } from '../logic/schedule';
+import { itemInputFromDraft } from '../logic/schedule';
 import { GROUP_LABELS, GROUP_ORDER, canSetAside, entriesFor, finishedOnce, focusGroup, partOfDay, rowStateText } from '../logic/today';
 import type { GroupId, TodayRowView, WheneverRowView } from '../logic/today';
 import { ribbonFor, useRibbons } from '../ribbons';
@@ -273,7 +273,7 @@ function TideRow({ row, ...ctx }: RowContext & { row: TodayRowView }): ReactNode
   const sub = row.awaitingMyPaw ? <span className="text-together">{partnerOtter} marked it. Add your paw?</span>
     : complete ? (row.tiny ? 'The tiny version. Counted.' : undefined)
     : row.target > 1 ? `${row.done} of ${row.target}`
-    : anchorSentence(item.anchor, item.title) ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined);
+    : item.anchor ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined);
 
   return (
     <GoalRow title={item.title} icon={item.icon} sub={sub} state={rowStateText(row)} done={complete} tiny={row.tiny} launch={row.launchable} ours={p.ours}
@@ -297,7 +297,7 @@ function ShelfRow({ row, ...ctx }: RowContext & { row: WheneverRowView }): React
     p.holdTiny && { label: 'Did the tiny version', icon: '🐚', onSelect: p.holdTiny },
     canUntick && { label: 'Untick', icon: Undo2, onSelect: () => void actions.untick(row.lastEntryId as string, p.ribbon !== undefined) },
   ];
-  const sub = row.cue ?? (did ? 'Gathered today. Another dive is welcome.' : anchorSentence(item.anchor, item.title) ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined));
+  const sub = row.cue ?? (did ? 'Gathered today. Another dive is welcome.' : item.anchor ?? (p.tiny ? `Tiny: ${p.tiny}` : undefined));
   return (
     <GoalRow title={item.title} icon={item.icon} sub={sub} state={state} done={did} tiny={row.tiny} launch={row.launchable} ours={p.ours}
       pending={actions.pending.has(item.id)} spotlight={ctx.spotlit === item.id} menu={menu}

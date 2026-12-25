@@ -4,12 +4,12 @@ import { db, useDoc } from '@/core/sdk';
 import { useFeatureBadge } from '@/core/services';
 import { useBothPlayedTally } from '@/kits/word-duo-kit';
 import { ME_COLL, MODULE, dailyKey, foundColl, meId } from '../config';
-import { momentsForClaim, momentsOwed, rankToTell } from '../logic/moments';
+import { isFirstBloom, momentsOwed, rankToTell } from '../logic/moments';
 import { legalFinds, tideOf } from '../logic/score';
 import type { Tide } from '../logic/score';
 import type { DayKey, FoundDoc, MeDoc, RingPayload } from '../types';
 import { claims } from './claims';
-import { announceBloom, announceKing, announceRank, clearMyNotices, mergeMe, reportOwed, warn } from './report';
+import { announceBloom, announceRank, clearMyNotices, mergeMe, reportOwed, warn } from './report';
 import type { People } from './usePeople';
 
 export function useDailyMoments(input: {
@@ -31,16 +31,19 @@ export function useDailyMoments(input: {
   const reported = mine?.reported;
   const busy = useRef(false);
   const tallied = useRef('');
+  const crowned = useRef('');
   useEffect(() => {
     if (!tide || loading) return;
     const owed = momentsOwed(tide, meIdNow, partnerId, reported);
-    if (owed.some((m) => m.type === 'tally') && !tally.today && tallied.current !== dayKey) {
+    if (owed.includes('tally') && !tally.today && tallied.current !== dayKey) {
       tallied.current = dayKey;
       tally.markToday().catch(warn('the shared day was not counted'));
     }
-    if (busy.current || !owed.some((m) => m.type !== 'tally')) return;
+    const due = owed.filter((m) => m !== 'tally' && !(m === 'king' && crowned.current === dayKey));
+    if (busy.current || due.length === 0) return;
     busy.current = true;
-    reportOwed(dayKey, owed)
+    if (due.includes('king')) crowned.current = dayKey;
+    reportOwed(dayKey, due)
       .catch(warn('a result was not reported'))
       .finally(() => {
         busy.current = false;
@@ -57,22 +60,17 @@ export function useDailyMoments(input: {
       if (key !== ringKey || outcome !== 'confirmed') return;
       claimed.current = true;
       const others = db.list<FoundDoc>(foundColl(ringKey)).filter((d) => !d.pending && d.id !== find.w).map((d) => d.data);
-      const rules = { joint: [meIdNow, partnerId] as const };
-      const before = tideOf(legalFinds(others, letters), max, rules);
-      const after = tideOf(legalFinds([...others, find], letters), max, rules);
-      for (const moment of momentsForClaim(before, after, find)) {
-        if (moment.type === 'bloom' && moment.first) void announceBloom(dayKey).catch(warn('the full bloom was not announced'));
-        if (moment.type === 'king') void announceKing(dayKey).catch(warn('King Tide was not announced'));
-      }
+      const earlier = tideOf(legalFinds(others, letters), max, { joint: [meIdNow, partnerId] });
+      if (isFirstBloom(earlier, find)) void announceBloom(dayKey).catch(warn('the full bloom was not announced'));
     });
   }, [letters, max, ringKey, meIdNow, partnerId, dayKey]);
 
   // ---- on leaving: tell the partner how high it got ----
+  const told = useRef(0);
   const latest = useRef({ rank: tide?.rank ?? 1, total: tide?.total ?? 0, told: mine?.notifiedRank ?? 0, here: partnerHere, paired: partnerId !== null });
   useEffect(() => {
     latest.current = { rank: tide?.rank ?? 1, total: tide?.total ?? 0, told: Math.max(mine?.notifiedRank ?? 0, told.current), here: partnerHere, paired: partnerId !== null };
   });
-  const told = useRef(0);
   useEffect(() => {
     claimed.current = false;
     told.current = 0;

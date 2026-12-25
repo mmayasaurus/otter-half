@@ -15,7 +15,7 @@ import type { Pillar } from './types';
 
 export function FeaturedTile({ id }: { id: string }): ReactElement {
   return (
-    <div className="relative">
+    <div className="relative pt-2.5">
       <FeatureTile id={id} size="lg" />
       <KelpRibbon>{t('ribbon.week')}</KelpRibbon>
     </div>

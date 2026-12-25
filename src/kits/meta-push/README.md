@@ -129,28 +129,20 @@ await store.ask(); // 'denied'
 
 ## Deviations from the spec
 
-PLATFORM.md section 16 wins over the spec wherever they differ.
+The spec was revised on 2026-12-25 (its section 12) and now describes the inbox join, the place of the Worker half,
+the injected `NotifyLogic`, the tables and `sendPushDetailed` as built. What still differs:
 
-1. **The inbox is `core.inbox`** joined with `meta-notify.notices`, not a `meta-notify.inbox` collection.
-   `server/notice.ts` mirrors `hydrate()` of `meta-notify`. A plain nudge of the core service counts as a quick touch
-   for the budget (there: `core.nudge`, here: `touch.nudge`).
-2. **The Worker half lives in `server/`**, not `worker/src/push/`, because `worker/` has another owner.
-3. **`meta-notify`'s logic is handed in** (`NotifyLogic`, first argument of `decide` and `decideDigest`, second of
-   `PushDispatcher`), so the kit has no relative import into another kit and the table still exists once.
-4. **`needs-install` and `unsupported` do not delete the server's row** in a health check (spec 4.4 step 3). An
+1. **`needs-install` and `unsupported` do not delete the server's row** in a health check (spec 4.4 step 3). An
    Android browser tab shares its storage and subscription with the installed app, so opening a link in the browser
    would have switched the app off. A service worker that starts slowly would have done the same.
-5. **`shouldOffer` takes `optedOut`** as an optional field of its second argument; `parsePushData` an optional origin.
-6. `sendPush` is only `sendPushDetailed`, with keys and clock as arguments. `buildPush` returns the `tag` (the caller
-   hashes it with `topicFor`) and takes `sealedLine`.
-7. Extra columns and one extra table: `push_seen` (one verdict per send, so a read mark is not news), `push_member.tz`,
-   and `push_id`, `member_id`, `kind`, `count_json` on `push_retry` (two phones count once).
-8. **A retry looks at the clock again.** One that would ring inside quiet hours waits for the morning.
-9. A bottle older than 7 days that arrives late (a phone that was offline) does not ring.
-10. The chip shows on shell screens only. The spec's `holdRef` flag has no counterpart in the shell.
-11. The sheet's rows have a short title and a text; with no partner aboard the lines do not name one. The "report"
-    digest body has a singular form.
-12. `recentSignals()` is an addition, for the diagnostics screen.
+2. **`shouldOffer` takes `optedOut`** as an optional field of its second argument; `parsePushData` an optional origin.
+3. **A retry looks at the clock again.** One that would ring inside quiet hours waits for the morning.
+4. The chip shows on shell screens only (`featureId === null`). The spec's `holdRef` flag has no counterpart in the
+   shell.
+5. The sheet's rows have a short title and a text; with no partner aboard the lines do not name one.
+6. `recentSignals()` is an addition, for the diagnostics screen.
+7. The mounting patch builds `sealedLine` from `meta-notify/nudgeStrings.ts` and `pick` of `meta-voice/text.ts`
+   instead of `logic/notice.ts`, so the Worker build needs no `@/` alias.
 
 Not built: everything in the spec's "Later" list (11.6). The dot on the tab bar belongs to the shell; its number is
 `useBadgeCount()`.

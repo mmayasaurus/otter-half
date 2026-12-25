@@ -168,6 +168,7 @@ export const T = {
   plateFull: 'Three duels on your plate. Finish one, or practise.',
 
   noDuels: 'No duels yet.',
+  noneOpened: 'First reveal still to come.',
   forYou: 'For you',
   waitingOn: 'Waiting on {p}',
   history: 'History',

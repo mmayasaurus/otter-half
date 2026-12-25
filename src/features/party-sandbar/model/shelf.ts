@@ -1,9 +1,9 @@
 // The shelf (spec 4.7): sections, rows for the virtual list, hearts, titles and the feed line.
 import { FEED, KINDS, type KindRow } from '../strings';
-import type { HeartDoc, KeepsakeLike, MemberId } from './types';
+import type { KeepsakeLike, MemberId } from './types';
 
-export type HeartDocs = Readonly<Record<string, HeartDoc | undefined>>;
-export interface HeartState { mine: boolean; theirs: boolean; both: boolean; count: 0 | 1 | 2; /** The later heart, when both. */ bothAt: number }
+/** Hearts belong to the keepsake (play-kit keeps them), so every game's own gallery shows the same ones. */
+export interface HeartState { mine: boolean; theirs: boolean; both: boolean; count: 0 | 1 | 2 }
 
 export const SECTION_MAX = 6;
 export const HEADER_H = 48;
@@ -12,15 +12,10 @@ export const TILE_ROW_H = 196;
 export const newestFirst = (a: KeepsakeLike, b: KeepsakeLike) =>
   b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
-export function heartState(doc: HeartDoc | undefined, meId: MemberId, partnerId: MemberId | null): HeartState {
-  const at = (id: MemberId | null) => {
-    const v = id ? doc?.by?.[id] : undefined;
-    return typeof v === 'number' ? v : null;
-  };
-  const [a, b] = [at(meId), at(partnerId)];
-  const [mine, theirs] = [a !== null, b !== null];
-  const both = mine && theirs;
-  return { mine, theirs, both, count: (Number(mine) + Number(theirs)) as 0 | 1 | 2, bothAt: both ? Math.max(a!, b!) : 0 };
+export function heartState(hearts: KeepsakeLike['hearts'], meId: MemberId, partnerId: MemberId | null): HeartState {
+  const mine = hearts?.[meId] === true;
+  const theirs = partnerId !== null && hearts?.[partnerId] === true;
+  return { mine, theirs, both: mine && theirs, count: (Number(mine) + Number(theirs)) as 0 | 1 | 2 };
 }
 
 const TABLE = new Map(KINDS.map((k) => [k.key, k]));
@@ -34,20 +29,16 @@ export const kindOf = (kind: string): KindRow => TABLE.get(kindKey(kind) ?? 'oth
 
 export interface ShelfSection<K extends KeepsakeLike> { kind: KindRow; total: number; items: K[] }
 
-/** Everything of one shelf row, newest first ("ours": by the later of the two hearts). */
-export function keepsakesOfKind<K extends KeepsakeLike>(key: string, keepsakes: readonly K[], hearts: HeartDocs, meId: MemberId, partnerId: MemberId | null): K[] {
-  if (key !== 'ours') return keepsakes.filter((k) => kindKey(k.kind) === key).sort(newestFirst);
+/** Everything of one shelf row, newest first. "ours" is whatever both have hearted, titles aside. */
+export function keepsakesOfKind<K extends KeepsakeLike>(key: string, keepsakes: readonly K[], meId: MemberId, partnerId: MemberId | null): K[] {
   return keepsakes
-    .filter((k) => kindKey(k.kind) !== null)
-    .map((k) => ({ k, h: heartState(hearts[k.id], meId, partnerId) }))
-    .filter((x) => x.h.both)
-    .sort((x, y) => y.h.bothAt - x.h.bothAt || newestFirst(x.k, y.k))
-    .map((x) => x.k);
+    .filter((k) => (key === 'ours' ? kindKey(k.kind) !== null && heartState(k.hearts, meId, partnerId).both : kindKey(k.kind) === key))
+    .sort(newestFirst);
 }
 
-export function shelfSections<K extends KeepsakeLike>(keepsakes: readonly K[], hearts: HeartDocs, meId: MemberId, partnerId: MemberId | null): ShelfSection<K>[] {
+export function shelfSections<K extends KeepsakeLike>(keepsakes: readonly K[], meId: MemberId, partnerId: MemberId | null): ShelfSection<K>[] {
   return KINDS.map((kind) => {
-    const all = keepsakesOfKind(kind.key, keepsakes, hearts, meId, partnerId);
+    const all = keepsakesOfKind(kind.key, keepsakes, meId, partnerId);
     return { kind, total: all.length, items: all.slice(0, SECTION_MAX) };
   }).filter((s) => s.total > 0);
 }

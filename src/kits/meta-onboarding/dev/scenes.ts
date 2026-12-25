@@ -60,7 +60,7 @@ export const SCENES = {
   'aboard-twin': { group: 'Join', title: 'Arrival, same colour', shown: 'juno', to: '/welcome/aboard', prep: async (s) => { await launch(s); await board(s, { ...JUNO, color: WREN.color }); } },
   'first-choose': { group: 'Join', title: 'First question', shown: 'juno', to: '/welcome/first-question', prep: async (s) => { await launch(s); await board(s); } },
   'first-both': { group: 'Join', title: 'Both answers', to: '/welcome/first-question', prep: async (s) => {
-    await launch(s); await pack(s); await board(s); await openBasket(s.juno.env); await answerFirst(s.juno.env, 'You singing the wrong words, completely sure of yourself.');
+    await launch(s); await pack(s); await board(s); await openBasket(s.juno.env); await answerFirst(s.juno.env, 'You singing the wrong words, completely sure of yourself.'); await confirmYes(s.wren.env);
   } },
   confirm: { group: 'Join', title: 'Is this your person?', to: '/', prep: async (s) => { await launch(s); await seen(s.wren); await saveDraft(s.wren.env, 'note', 'Not quite finished'); await board(s); } },
   'confirm-restart': { group: 'Join', title: 'The same, today\'s server', wren: { removal: 'restart' }, to: '/', prep: async (s) => { await launch(s); await board(s); } },

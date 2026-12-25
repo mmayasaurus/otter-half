@@ -4,7 +4,7 @@ Feature · size L · priority 2 · depends on `word-kit`, `word-puzzle-kit`, `wo
 Route `/f/word-squid-ink` · shelf `word` · two-player model C, "made for you"
 
 `docs/BRIEF.md` and `docs/PLATFORM.md` are binding, then `docs/specs/word/_overview.md`. Kit signatures quoted here
-come from the kit specs; if a kit's `index.ts` differs, the kit wins and section 11.4 gives the fallback.
+come from the kit specs; all four kits are built and were checked; if an `index.ts` differs later, the kit wins.
 "Robin" and "Sam" are placeholder names: Robin writes, Sam solves.
 
 Words used below:
@@ -172,7 +172,8 @@ Drafts autosave 800 ms after the last change and on `visibilitychange`; reopenin
 **Clear** in the overflow menu asks once. Leaving never prompts.
 
 Errors: `DuoError('limit')` → "Twenty notes are still in the water. Let Sam catch up." Anything else → "That didn't
-send. It's saved here, try again." The draft is deleted only after `send` resolves.
+send. It's saved here, try again." The draft is deleted only after `send` resolves; cancel the
+pending autosave first and write nothing after the delete, or the sent text comes back as a draft.
 
 Reply screen: seal fixed, header "One back for Robin", its own draft. If `:mailId` is missing, is not addressed to
 me, or has no swap, replace with `/write`. If I have already replied, replace with that note.
@@ -665,10 +666,10 @@ same line pays the finish reward for whichever came first; that is intended.
 |---|---|---|---|---|
 | Note sent | solver | `gift`, `…:mail:<id>` | kit, with our `DuoNotice` | "Something inky washed up" / title or "A sealed note from Robin" |
 | Letter gifted | solver | `gift`, `…:hint:<id>` | kit | "A letter from Robin" |
-| Note solved | writer | `info`, `…:maildone:<id>` | kit | "Your note developed" |
+| Note solved | writer | `info`, `…:maildone:<id>` | kit | the kit's own: "Sam finished your puzzle" (no override). The lobby and shelf say "Your note developed" |
 | Solver asks to be read to | writer | `nudge`, `word-squid-ink:ask:<id>` | this module, `useNudge` (once an hour) | "The tide has your note" / "Sam would like you to read it to them." |
 
-All link to `/note/:id`. Asking also sets `progress.askedAt`, so the writer's lobby shows it without the
+Kit keys end with the recipient's member id. All link to `/note/:id`. Asking also sets `progress.askedAt`, so the writer's lobby shows it without the
 notification. `notify.clear` for the ask key runs when the writer opens the note. Nothing is sent about unopened
 notes, paw prints, unanswered swaps or time passing.
 
@@ -835,16 +836,15 @@ end cards and shelf → swap → keep, post, widget, polish. After the mail step
 | Short notes drown people | forecast, starting letters, gifts, otter letters, and a loss that leads to a conversation |
 | Overlap with Bottle Notes | Bottles are for letters you open when the moment is right; Squid Ink is a puzzle first and at most a few sentences. No scheduling here |
 
-### 11.4 Assumptions about kits and platform, with fallbacks
+### 11.4 Facts about kits and platform (checked in code)
 
-| Assumption | If it does not hold |
-|---|---|
-| `revealSecret(id)` works when the author calls it by hand after `gave-up` with `revealOn: 'solved'` | call `db.reveal('word-squid-ink.mail-secret', id)` and note it in the README |
-| `finish` after `gave-up` with `revealOn: 'solved'` sends the writer no notice | if it does, drop the text of our ask to match and keep the ask |
-| `sweepMail` never reveals an unsolved note | this is required, not optional: if it does, file `docs/requests/word-squid-ink--reveal-on-solved.md` before shipping |
-| `@/core/keepsakes` exists | hide **Keep it** and skip `bumpStat` until it does |
-| `LetterKeyboard` accepts `disabledKeys`, `dimmed` and `enterLabel` | without them, wrap `onKey` and ignore dead letters |
-| `db.merge` removes keys set to null inside nested objects | write the whole `map` with `db.set` semantics on that field and accept last-write-wins |
+- `revealSecret(id)` works when the author calls it by hand after `gave-up` with `revealOn: 'solved'`.
+- `finish` with `gave-up` and `revealOn: 'solved'` sends the writer nothing; our ask is the only notice.
+- `sweepMail` never reveals an unsolved note whose `revealOn` is `'solved'`.
+- The kit's "finished" notice has fixed wording and no override.
+- `finish` on a note that is already finished throws `DuoError('forbidden')`: treat it as done and render the result.
+- `@/core/keepsakes` exists (`saveCard`, `bumpStat`). `LetterKeyboard` accepts `disabledKeys`, `dimmed` and `enterLabel`.
+- `db.merge` removes keys set to null inside nested objects.
 
 ### 11.5 v1 and later
 
@@ -854,3 +854,9 @@ rows are fine), paw print, squid eye tracking.
 
 **Later:** number and glyph ciphers; keyword keys the couple choose; scheduled delivery; two-cursor live solving on one
 cipher; guessing the whole Tideline sentence at once; a yearly page of the shelf.
+
+## 12. Changes after the first draft
+
+- 7.2: the kit words the "finished" notice; ours lives in the lobby and shelf.
+- 3.2: cancel the pending autosave before deleting a sent draft.
+- 11.4: assumptions replaced by checked facts.

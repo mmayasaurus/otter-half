@@ -55,7 +55,6 @@ export const SETTING = {
   cheered: 'us-calendar.cheered',
   lastSweep: 'us-calendar.lastSweep',
   headsUp: 'us-calendar.headsUp',
-  /** shared: count down to the together-since day every year (README, "Deviations") */
 } as const;
 
 export type EventKind = 'plain' | 'date' | 'trip';

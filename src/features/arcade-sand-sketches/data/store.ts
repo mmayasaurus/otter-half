@@ -64,6 +64,10 @@ export function useAllWork(): ReadonlyMap<string, WorkDoc> {
   return useMemo(() => new Map(docs.filter((d) => d.data && d.id.startsWith(`${me.id}.`)).map((d) => [d.data.key, d.data])), [docs, me.id]);
 }
 
+export function useWorkLoading(): boolean {
+  return useCollection<WorkDoc>(C.work).loading;
+}
+
 export function saveWork(memberId: string, doc: WorkDoc): void {
   later(db.set<WorkDoc>(C.work, workId(memberId, doc.key), doc, { private: true }));
 }

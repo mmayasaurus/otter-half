@@ -58,13 +58,17 @@ export function ceremonyFor(kind: 'pair' | 'solo', c: CeremonyInput): Ceremony {
   // The kit's number comes with the kit's band, so the reveal and its feed card use the same word.
   const band = pair === undefined ? undefined
     : (c.kitScore !== undefined && c.kitBand ? bandFromKit(c.kitBand) : undefined) ?? tideBand(pair);
-  const pearlDay = onDay(mine, c.raftDay, c.dayOf) && onDay(theirs, c.raftDay, c.dayOf);
+  const mineOnDay = onDay(mine, c.raftDay, c.dayOf);
+  const theirsOnDay = onDay(theirs, c.raftDay, c.dayOf);
+  const pearlDay = mineOnDay && theirsOnDay;
+  // Whoever dipped after their own day had ended caught up. Clocks only decide when both did.
+  const iCaughtUp = mineOnDay === theirsOnDay ? mine.at > theirs.at : !mineOnDay;
   const level = mine.score === theirs.score;
   const ahead = c.better === 'higher' ? mine.score > theirs.score : mine.score < theirs.score;
   return {
     kind: 'pair', halves, pair, band,
     starfish: mixed ? { mine: false, theirs: false } : { mine: level || ahead, theirs: level || !ahead },
-    lineSet: lineSetFor({ mixed, rated: pair !== undefined, late: !pearlDay, iCaughtUp: mine.at > theirs.at, level, halves, band }),
+    lineSet: lineSetFor({ mixed, rated: pair !== undefined, late: !pearlDay, iCaughtUp, level, halves, band }),
     pearlDay, late: !pearlDay, comparable: c.split !== true,
   };
 }

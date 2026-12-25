@@ -13,10 +13,9 @@ the glass tokens, the specials, the current, and above all the colour-ownership 
 each partner no matter who lines them up) are ours. There are no levels, no lives, no boosters and no other
 product's names or art anywhere in this module, in UI copy or in code comments.
 
-Honest note on numbers: the engine was still stubs when this was written. The match-length and balance figures
-in section 4.9 come from a throwaway prototype of the kit's written rules (3,000 bot matches per setting), not
-from the real engine. They already show that the brief's three-piece head start is probably too generous.
-Section 11.4 defines the gate that settles it on the real engine, with an exact tuning rule.
+Note on numbers: the balance table in section 4.9 was measured on the kit's real engine (1,000 bot matches per
+row). The brief's three-piece head start failed the fairness test there, so `HEAD_START` ships as **1**.
+Section 11.4 keeps the gate that guards it.
 
 ---
 
@@ -61,7 +60,7 @@ There is no co-op mode in v1 (see "later").
 | Situation | What I can do right now |
 |---|---|
 | It is my turn in a passed board | Take my two swaps. They need the server, not the partner. The partner gets a "your turn" inbox item |
-| It is their turn | Watch nothing, wait for nothing: the turn strip offers "Dip a Same Tide" and "Practice with the otter". No nudge button of our own, no "waiting" escalation |
+| It is their turn | Watch nothing, wait for nothing: the turn strip offers "Dip a Same Tide" and "Practice with the otter". No nudge button of our own (the match frame has the kit's gentle hourly wave), no "waiting" escalation |
 | No match is running | Start one. If it is the partner's turn to open, the match is created and waits for them; I begin with the head start |
 | Any time | Play a Same Tide free run (works offline), turn it into a sealed challenge, answer an open challenge, play a practice match |
 | Partner has not joined the Raft yet | Same Tide free runs and Practice work. Pass the Board shows the platform `PartnerGate`; the challenge button is disabled by the kit with its own reason |
@@ -126,10 +125,10 @@ their own screens.
 A UI kit `Sheet` opened from the Pass the Board card when no partner match is active.
 
 - Title: "A fresh tide".
-- Opener line, decided by `nextOpener` (4.2): "You open this one. Jo begins 3 pieces up." or "Jo opens this
-  one. You begin 3 pieces up."
-  The number is `HEAD_START`; if tuning (11.4) sets it to 0, the second sentence is left out here and in the
-  how-to.
+- Opener line, decided by `nextOpener` (4.2): "You open this one. Jo begins 1 piece up." or "Jo opens this
+  one. You begin 1 piece up."
+  The number is `HEAD_START`, always written through `headStartWords()` ("1 piece", "2 pieces") so the copy
+  survives a later tuning; at 0 the second sentence is left out here and in the how-to.
 - Three rule chips: "3 colours each (dealt at the start)", "2 swaps a turn", "First tide to 60".
 - Primary button "Deal the colours": `create({ vs: 'partner', first })` through the Match kit, then
   `nav.go('/pass/m/<id>')`. While the create call is pending the button shows `loading`.
@@ -153,13 +152,14 @@ Layout at 390×844, top to bottom, inside the kit frame:
    Each row: `Avatar` (32 px) · name · three `SeaTokenIcon`s for that partner's colours inside the same rim
    style the board uses (mine: solid ring with a notch; theirs: dashed ring) · a water-fill bar from 0 to 60
    with tick marks at 20 and 40 · the count in `font-display` ("31"). When a tide is within 10 of the target
-   the count is followed by "9 to go". The head start is drawn as a paler first segment with a tiny "+3" tag
-   until that tide passes 3 + 10.
+   the count is followed by "9 to go". The head start is drawn as a paler first segment with a tiny
+   "+1" tag (`+HEAD_START`) until that tide passes 10.
 2. **Turn strip** (`TurnStrip`, 40 px): left "Round 5 of 12" ("Last round" in round 12); centre the status
    line (table below); right the kit's `CurrentMarker` ("drifts in 2").
 3. **Board**: `SwapBoard` at full screen width (the frame content is unpadded here), `tintFor` set from the
    deal, `tintColors={{ mine: me.color, theirs: opponentColor }}`.
-4. **Footer** (thumb zone, 56 px): contextual buttons (table below).
+4. **Footer** (thumb zone, 56 px): contextual buttons (table below). The frame's `footer` slot shows on my turn
+   only; in every other state these buttons sit in a row directly under the board.
 
 | State | Status line | Board | Footer |
 |---|---|---|---|
@@ -191,11 +191,11 @@ Interactions on my turn:
   each row that gained. They never jump ahead of a replay (4.7).
 - On a first visit that also has an unseen turn, the deal card comes first and the replay starts after "Got it".
 
-**Result card** (replaces the footer and slides up over the lower third of the board once the last animation
-ends): the result line; a three-cell stat row ("Rounds 9", "Washed your way 14", "Best swap 9"); the compact
-`KelpRope` with the knot animating toward the winner (partner matches only); "Same Shells for you both."; and
-the buttons "Rematch" (the Match kit's rematch, which swaps the opener) and "Back". In a practice match the
-rope and the Shells line are replaced by "Practice tides don't move the rope."
+**Result card** (the match frame's `result` slot, above the board, once the last animation ends; until then pass
+nothing): the result line; a three-cell stat row ("Rounds 9", "Washed your way 14", "Best swap 9"); the compact
+`KelpRope` with the knot animating toward the winner (partner matches only); "Same Shells for you both." In a
+practice match the rope and the Shells line are replaced by "Practice tides don't move the rope." "Rematch"
+(which swaps the opener) and "All games" are the frame's own footer buttons.
 
 ### 3.4 All matches (`/pass`)
 
@@ -272,7 +272,7 @@ export const DUEL_RULES = 1;                                // bump when anythin
 export const RULES_VERSION = SG_RULES_VERSION * 100 + DUEL_RULES;   // an engine bump is a bump here too
 
 export const TARGET = 60;            // pieces
-export const HEAD_START = 3;         // pieces, to the partner who plays second; starting value, settled by 11.4
+export const HEAD_START = 1;         // pieces, to the partner who plays second; measured, see 4.9 and 11.4
 export const SWAPS_PER_TURN = 2;
 export const MAX_ROUNDS = 12;        // 24 turns, 48 swaps
 export const DUEL_GLASSES = 6;
@@ -379,8 +379,8 @@ What counts, precisely:
   Otherwise the turn passes: `turnSeat = other`, `swapsLeft = 2`.
 - Consequences, all intended: a mover whose first swap pushed the other tide past 60 still has a second swap
   to overtake; both tides can be at 60 or more, then the higher wins; equal tides are a tie at any point
-  ("ties allowed"); seat 0 may reach 60 before seat 1 has had the matching turn, which the head start is
-  meant to offset (4.9 measures whether it needs to).
+  ("ties allowed"); seat 0 may reach 60 before seat 1 has had the matching turn, which the head start
+  offsets (4.9).
 - No clocks. A match with no move for 21 days is put away by the Match kit as abandoned: no result, no rope.
 - Resigning is the Match kit's "resign". A resigned match records the kit's own stats but **does not move the
   Kelp rope** (4.5).
@@ -531,31 +531,30 @@ board and the result card.
 
 ### 4.9 Balance notes (prototype figures; the gate in 11.4 decides)
 
-A throwaway prototype of the kit's written rules (six colours, all specials, the drift, the bot's evaluation with
-the ownership weights) played 3,000 bot matches per row. Special pairs used the kit's "until combos are built"
-rule, and the refill stream was not the kit's exact one, so treat these as close, not final.
+Measured on the real `arcade-seaglass-kit` engine: two `botMove` bots with the ownership weights, 1,000 matches
+per row, seeds `sgSeed('tot-balance', i)`. One row's win rate is good to about 3 points either way.
 
 | Both bots | Target | Head start | Seat 0 wins (of decided) | Ties | Rounds: 10% / median / 90% | Reached round 12 |
 |---|---|---|---|---|---|---|
-| skill 0.6 | 60 | 0 | 49.7% | 2.1% | 3 / 5 / 6 | 0% |
-| skill 0.6 | 60 | 2 | 43.3% | 1.6% | 3 / 4 / 6 | 0% |
-| skill 0.6 | 60 | **3 (brief)** | **40.2%** | 1.8% | 3 / 4 / 6 | 0% |
-| skill 1 | 60 | 0 | 50.0% | 2.0% | 3 / 4 / 5 | 0% |
-| skill 1 | 60 | 3 | 40.5% | 1.9% | 3 / 4 / 5 | 0% |
-| skill 0.6 | 100 | 3 | 41.3% | 1.8% | 6 / 7 / 9 | 0% |
+| skill 0.6 | 60 | 0 | 50.3% | 2.5% | 3 / 5 / 6 | 0% |
+| skill 0.6 | 60 | **1 (shipped)** | **46.7%** | 1.7% | 3 / 4 / 6 | 0% |
+| skill 0.6 | 60 | 2 | 43.5% | 1.5% | 3 / 4 / 6 | 0% |
+| skill 0.6 | 60 | 3 (brief) | 41.0% | 1.3% | 3 / 4 / 6 | 0% |
+| skill 0.9 | 60 | 0 | 55.2% | 1.6% | 3 / 4 / 5 | 0% |
+| skill 0.9 | 60 | 2 | 49.6% | 1.9% | 3 / 4 / 5 | 0% |
+| skill 0.6 | 80 | 1 | 49.1% | 1.8% | 4 / 6 / 7 | 0% |
+| skill 0.6 | 80 | 3 | 42.4% | 2.0% | 4 / 6 / 7 | 0% |
 
 What this says:
 
-- A swap clears about 6.8 pieces, cascades and drift included, and the mover's side keeps about 62% of them.
-  Each tide rises by roughly 13 a round.
-- **Opening appears to be worth nothing**, so any head start tilts the match toward the second player; three
-  pieces costs the opener about ten points of win rate. The brief asks for three, so three stays the starting
-  value, and 11.4 says exactly when to lower it. Alternating openers keeps a pair of matches even either way.
+- A swap clears about 7 pieces, cascades and drift included, and the mover's side keeps about 62% of them.
+  Each tide rises by roughly 14 a round.
+- Opening is worth nothing between casual players and about five points of win rate between sharp ones. One
+  piece sits between the two; three pieces costs the opener about nine points. Alternating openers keeps a
+  pair of matches even either way.
 - A match lasts four or five rounds, eight to ten turns: a few days of passing the board at one or two turns
   each a day. That suits async play, so the target stays at 60.
 - The 12-round cap is a safety net that ordinary matches never reach. It still has to work and be tested.
-- Skill matters gently: a 0.9 bot opening against a 0.35 bot with the head start won 49.8%, against 40% to 41%
-  for equal bots in the same seats.
 
 ### 4.10 Race the Tide (next tier)
 
@@ -574,6 +573,8 @@ What this says:
 - The kit resolves the round by score (equal is a tie), records the outcome on the rope, pays `versus.played`
   and records stats. The feature calls none of those itself, and a race is **not** submitted as a `same-tide`
   run (different rules, so it must not touch the 20-swap bests).
+- **Continue solo:** pass `onContinueSolo` to `ArcadeShell`, call `link.leave()` in it and open a Same Tide free run.
+  Left alone, the kit would keep the race going and submit its score as a `same-tide` run.
 - No hints in a race, whatever the comfort level.
 
 ### 4.11 Comfort levels
@@ -599,10 +600,10 @@ What this says:
   //                                                 { glassWeight: weightsFor(state.colours, seat) })
   ```
 
-  In Pass the Board and Practice the board's built-in hint is switched off (`hintAfterMs={null}`), because it
-  ignores ownership and would happily suggest feeding the other side. The module runs its own idle timer
-  (reset by any touch, any animation and any turn change; my turn only) and shows `duelHint` (see 11.5 for how
-  it is drawn). Same Tide uses the board's built-in hint with `hintAfterMs={HINT_MS[comfort]}`.
+  In Pass the Board and Practice pass `hintMove={duelHint(…)}`, because the board's built-in hint ignores
+  ownership and would happily suggest feeding the other side. Compute it once per shown board (`useMemo`), only on
+  my turn. All three modes use `hintAfterMs={HINT_MS[comfort]}`; the board resets the wait by itself and respects
+  "Show hints".
 - The bot never reads the refill stream and never looks past one pass, exactly like the kit's hint.
 
 ### 4.12 Edge cases
@@ -707,13 +708,13 @@ listed in the overview (no "lose", "fail", "game over", "streak"). "Pieces" is t
 
 | Group | Quantity | Examples (the builder writes the rest) |
 |---|---|---|
-| How-to, Pass the Board (`HOW_TO`) | 6 steps, then the kit's `SG_HOWTO` steps for swapping, Wave, Whirlpool, Moonstone and the current | 1. "Three colours are yours" / "The tide deals three glass colours to each of you. Yours wear a solid rim, your partner's a dashed one." 2. "Every piece pays its owner" / "Whoever lines them up, cleared glass fills its owner's tide. Clear their coral and their tide rises." 3. "Two swaps, then pass" / "Make two swaps and the board is theirs. They'll watch your turn play back before taking their own." 4. "Waves pay everyone" / "A Wave or a Whirlpool sweeps up every colour in its path, and each piece still goes to its owner." 5. "The current turns with the round" / "After both of you have played, the marked row drifts one step. Plan for the water you'll get back." 6. "First tide to 60" / "Reach 60 pieces by the end of a turn and the knot is yours. After 12 rounds the higher tide takes it; level tides share it. Whoever plays second starts 3 pieces up." |
+| How-to, Pass the Board (`HOW_TO`) | 6 steps, then the kit's `SG_HOWTO` steps for swapping, Wave, Whirlpool, Moonstone and the current | 1. "Three colours are yours" / "The tide deals three glass colours to each of you. Yours wear a solid rim, your partner's a dashed one." 2. "Every piece pays its owner" / "Whoever lines them up, cleared glass fills its owner's tide. Clear their coral and their tide rises." 3. "Two swaps, then pass" / "Make two swaps and the board is theirs. They'll watch your turn play back before taking their own." 4. "Waves pay everyone" / "A Wave or a Whirlpool sweeps up every colour in its path, and each piece still goes to its owner." 5. "The current turns with the round" / "After both of you have played, the marked row drifts one step. Plan for the water you'll get back." 6. "First tide to 60" / "Reach 60 pieces by the end of a turn and the knot is yours. After 12 rounds the higher tide takes it; level tides share it. Whoever plays second starts 1 piece up." |
 | How-to, Same Tide (`TIDE_HOWTO`) | 3 steps | "Same starting tide" / "You both begin on the identical board. After your first swaps your pools go their own ways." · "20 swaps" / "Chains multiply your score. Plan around the drifting row." · "Sealed until you've both dipped" / "Neither score shows until both are in. Then you open them together." |
 | Turn strip | 10 | "Your turn · 2 swaps" · "1 swap left" · "Jo's turn · swap 1 of 2" · "Jo is here, choosing…" · "Jo's turn. We'll let you know." · "The otter is thinking…" · "Last round" |
 | Gift lines (toast-sized line under the strip after a swap pays the other side 4 or more; one of 5 variants, cosmetic random pick) | 5 for my swap, 5 for theirs | Mine: "That one washed 5 Jo's way." · "A generous tide: 6 for Jo." · "The sea shares. 4 to Jo." Theirs, during replay: "Jo's swap washed 5 your way." · "A gift on the tide: 6 for you." |
 | Milestones | 6 | "Your tide passes 20." · "Halfway up the rocks." (40) · "9 to go." · "Jo is 5 from the top." |
 | Result lines | 8 (table 4.5) plus the stat labels "Rounds", "Washed your way", "Washed their way", "Best swap" | "Mara takes the knot, 61 to 54." · "Dead heat at 58. The rope stays put." · "Same Shells for you both." · "Practice tides don't move the rope." |
-| Start sheet and deal card | 8 | "A fresh tide" · "You open this one. Jo begins 3 pieces up." · "The tide has dealt." · "Every piece pays its owner, whoever lines it up." |
+| Start sheet and deal card | 8 | "A fresh tide" · "You open this one. Jo begins 1 piece up." · "The tide has dealt." · "Every piece pays its owner, whoever lines it up." |
 | Same Tide and reveal | 8 | "Your biggest splash: swap 14 · chain ×4 · 23 pieces · 680 points" · "Jo's splash is still drifting in." · "Send this tide to Jo" · "Dip a fresh tide" |
 | Notices | 6 | "Swaps need a connection. A Same Tide dip works offline." · "This board was started on a newer tide. Refresh to keep playing." · "This board has drifted out of sight." |
 | Comfort lines | 9 (table 4.11) | — |
@@ -808,9 +809,9 @@ attempt counts is shown to the partner.
 - **No time pressure** in the must-have modes. The only timed mode is Race the Tide, which is optional and
   labelled with its length.
 - **Replays are optional:** the setting "Replay partner's turn" (default on) lives in the match frame's
-  settings and in the Same Tide pause sheet. When off, the board opens on the current position and the strip
+  menu and in the Same Tide pause sheet. When off, the board opens on the current position and the strip
   shows the summary line for 4 seconds instead.
-- **Settings rows** (pause sheet in Same Tide; settings sheet in the match frame): the kit's `SgSettingsRows`
+- **Settings rows** (pause sheet in Same Tide; the match frame's `menu` slot): the kit's `SgSettingsRows`
   ("Show hints", "Bigger glyphs"), "Replay partner's turn", and Comfort (through the lobby's `ComfortPicker`).
 - **Themes and scaling:** chrome uses semantic tokens only and works in both themes; the board draws its own
   water. Text scales to 200%: at large sizes the meter rows wrap the colour chips under the name and the board
@@ -824,7 +825,7 @@ attempt counts is shown to the partner.
 
 Rules and logic (unit tests):
 
-- [ ] `setupDuel` deals a partition of the six colours into two sets of three, starts the meters at `[0, 3]`,
+- [ ] `setupDuel` deals a partition of the six colours into two sets of three, starts the meters at `[0, HEAD_START]`,
       seat 0 to move with 2 swaps, and a settled board that passes `validateLevel`.
 - [ ] Ownership scoring: with a stubbed engine tally of `byGlass = [3, 0, 2, 0, 1, 0]` and colours
       `[[0, 2, 5], [1, 3, 4]]`, a swap by either seat adds 5 to seat 0 and 1 to seat 1; with the real engine,
@@ -906,7 +907,6 @@ src/features/arcade-seaglass-duel/
   screens/TideReveal.tsx   ChallengeReveal plus CascadeReplay
   screens/Race.tsx         next tier
   ui/TideMeters.tsx  ui/TurnStrip.tsx  ui/DealCard.tsx  ui/ResultCard.tsx  ui/CascadeReplay.tsx
-  ui/HintOverlay.tsx       only if the board cannot take an external hint (11.5)
   ui/useSharedBoard.ts     shown state, step queue, trailing meters
   e2e.play.mjs
 ```
@@ -923,7 +923,7 @@ export default defineFeature({
 
 ### 11.2 Build order
 
-1. `rules/` with tests, using an injected engine so they run before the kit's engine lands: `createDuelRules(
+1. `rules/` with tests, using an injected engine so exact numbers can be asserted: `createDuelRules(
    engine)` takes `{ createState, applyMove, isLegalMove, legalMoves, serializeState, deserializeState,
    botMove }` and `rules/duel.ts` exports the instance bound to the real kit. Exact-number tests use a fake
    engine; invariant, replay and balance tests use the real one.
@@ -952,48 +952,43 @@ weights, seeds `sgSeed('tot-balance', i)`) and asserts:
 - the median match ends in rounds 4 to 8;
 - fewer than 5% of matches end on the round cap; fewer than 8% are ties.
 
-**Expect the first assertion to fail with `HEAD_START = 3`** (the prototype gave 40.2%). The tuning rule, so
-nobody has to ask:
+All of these hold for the shipped `HEAD_START = 1`, `TARGET = 60` (4.9). If an engine change ever breaks one:
 
 1. Run the batch for `HEAD_START` 3, 2, 1 and 0 and ship the **largest value that passes** the 45% to 55% test.
-   The prototype points to 1 or 0. All copy interpolates the constant; at 0 the head-start sentences and the
-   "+3" tag on the meter are left out, and the opener still alternates.
+   All copy interpolates the constant; at 0 the head-start sentences and the tag on the meter are left out, and
+   the opener still alternates.
 2. If the median is outside rounds 4 to 8, change `TARGET` in steps of 10 (50 to 100), then repeat step 1.
 3. Never move the assertions to fit the numbers. Record the final constants and the measured table in the README.
 
-If 1,000 matches take longer than 30 seconds, run 300 in the normal suite with the band widened to 42% to 58%,
-and the full batch behind an environment variable. Any change to `TARGET` or `HEAD_START` after release bumps
+1,000 matches take about 15 seconds. In the normal suite run 300 with the band widened to 40% to 58% and a test
+timeout of 30 seconds, and keep the full batch behind an environment variable. Any change to `TARGET` or `HEAD_START` after release bumps
 `DUEL_RULES`.
 
-### 11.5 Bindings to confirm before coding (read `docs/api/*.md` and the kit READMEs)
+### 11.5 Bindings (checked against the code; the READMEs win if they move)
 
-1. **Match kit mounting.** The game id `arcade-seaglass-duel.pass` gives the kit base path `/pass`, so the
-   kit's lobby and match frame mount at `/pass` and `/pass/m/:id` (`MatchLobby`, `MatchShell`, `useMatch`,
-   `useMatches`) while `ArcadeLobby` owns `/`. If the kit can only mount through `createMatchFeature` at the
-   feature root, file `docs/requests/arcade-seaglass-duel--match-mount.md` and fall back to the overview's
-   section 5.1 alternative: one document per match in `arcade-seaglass-duel.pass.matches` holding `DuelState`,
-   swaps applied with `db.update` and the same `reduceSwap`, `notify.partner({ kind: 'turn' })` when the turn
-   passes, and the practice otter moved by the human's phone.
-   Checked at spec time in `src/core/match`: `defineGame` accepts the dotted id and derives the base path and
-   the collection; `useMatch`, `useMatches`, `create({ first, aiLevel })`, seat-swapping rematches, two moves in
-   a row by one seat (the AI seat included) and "your turn" only when the turn passes all work as used here.
-   `MatchLobby` and `MatchShell` were not written yet. If `MatchLobby` cannot route "New game" to our start
-   sheet, leave its own dialog in place: whoever it seats first is seat 0 and every rule still holds.
-2. **Hint override.** Request `SwapBoardProps.hintMove?: Move | null` from the seaglass kit
-   (`docs/requests/arcade-seaglass-duel--hint-move.md`): when given, the board pulses that move instead of its
-   own. Until it exists, draw `HintOverlay`: two pulsing rings in a DOM layer over the board, positioned with
-   the board kit's `fitBoard(SG_SIZE, area, { pad: 6 })` (the same call the renderer makes).
-3. **Negative colour weights.** `botMove`'s `glassWeight` must accept `-1`. If the kit clamps at zero, use
-   `[2, 0]` and note it.
+1. **Match kit mounting.** The game id `arcade-seaglass-duel.pass` gives the kit base path `/pass`, so
+   `MatchLobby` and `MatchShell` mount at `/pass` and `/pass/m/:id` while `ArcadeLobby` owns `/`. All of this
+   exists in `@/core/match`: dotted ids, `useMatch`, `useMatches` (`active`, `finished`,
+   `create({ vs, first, aiLevel })`), seat-swapping rematches, two moves in a row by one seat (the AI seat
+   included), and "your turn" only when the turn passes. Route the kit lobby's new-game button to our start
+   sheet with `MatchLobby`'s `onNewGame`.
+2. **Hint override.** `SwapBoard` takes `hintMove?: Move | null`: the board pulses that move instead of its own.
+   Pass `duelHint(…)` while it is my turn (null otherwise) and `hintAfterMs={HINT_MS[level] …}` for the wait. No
+   overlay and no idle timer of our own.
+3. **Negative colour weights.** `botMove`'s `glassWeight` accepts `-1` as it is.
 4. **`tally.byGlass`** must include pieces removed by the drift's free cascade. The 300-swap invariant test
    compares it with a count taken from the `clear` and `activate` steps and will show any gap.
 5. **Catalog.** The arcade-kit entry must read: icon 🌊, genre "swap-match duel", models `async-turns`,
    `async-duel`, `solo`, `live-versus`; variant `same-tide`, title "Same Tide", points, higher,
    `approxSeconds: 120`, `daily: false`, `duel: true`, `ghost: false`. Its par is unused (no daily). The entry in
    `src/kits/arcade-kit/catalog.ts` already matches.
-6. **Match frame.** Confirm what `MatchShell` renders around the board (settings entry, otter moods, whether
-   its content area can be unpadded) and where the resign and rematch buttons live, so the result card does
-   not duplicate them.
+6. **Match frame.** `<MatchShell padded={false} effects={false} resign={…} menu={close => …} result={…}>`. The frame
+   draws both otters, the banner, "How to play" and resign in its menu, and "All games" and "Rematch" in the
+   footer when the match is over, so our result card holds neither button. `effects={false}` because the kit
+   would otherwise play its win sound as soon as the document arrives, before our replay has reached the end; the
+   module then plays every match sound itself (section 8). Our settings rows go in `menu`. `footer` shows only on
+   my own turn; on the partner's turn the kit fills that place with its hourly "Wave at Jo" button, so put
+   "Dip a Same Tide" and "Practice with the otter" in the content under the board.
 7. **Device preferences.** Use the `@/core/prefs` get and set helpers for the three device-local keys of 5.3.
 8. **Dev hook for the two-phone run.** In development builds only, the match and run screens expose
    `window.__tot = { hint(): Move | null, play(move): Promise<void>, packed(): string, meters(): number[] }`
@@ -1001,8 +996,7 @@ and the full batch behind an environment variable. Any change to `TARGET` or `HE
 
 ### 11.6 Risks
 
-- **Head start.** The brief's value of three looks unfair to the opener (4.9). Do not ship it untested; follow
-  the tuning rule in 11.4.
+- **Head start.** Measured with bots, not people (4.9). If openers feel hard done by, follow the rule in 11.4.
 - **Match length in async play.** Eight to ten turns is a few days at one or two turns each a day. The result
   card, the rematch and the 21-day stale rule keep that tidy. If the real engine gives very different lengths,
   tune `TARGET` by 11.4.
@@ -1015,8 +1009,6 @@ and the full batch behind an environment variable. Any change to `TARGET` or `HE
   (needs a failed write), explained by the kit's toast.
 - **Old-version matches** cannot be resumed and leave quietly through the stale rule; a resign to clear one
   from the lobby would record a kit loss. Accepted for v1; a kit "call off" action would fix it.
-- **Kit timing.** The engine was stubs at spec time. The injected-engine tests keep this module moving; the
-  screens need `SwapBoard`.
 
 ### 11.7 Scope
 
@@ -1033,3 +1025,16 @@ test in 11.3; the two-phone run.
 drafting your colours instead of a random deal; best-of-three matches with a carried head start; a calling-off
 action for boards from an old rules version; per-member records for biggest single swap; a "partner's finger"
 peek on shared boards.
+
+---
+
+## Changes
+
+Review pass; the engine and both kits now exist, so these replace guesses with checked facts.
+
+- `HEAD_START` is **1**, not 3 (3.2, 3.3, 4.1, 4.9, 6, 11.4), measured on the real engine. Copy goes through
+  `headStartWords()` for the singular.
+- `ui/HintOverlay.tsx` and the hint request are gone: use `SwapBoard.hintMove` with `hintAfterMs`.
+- Race the Tide (4.10): `onContinueSolo` must leave the link, or a 90-second score lands in the 20-swap bests.
+- 11.5 describes the real `MatchShell` and `MatchLobby` props. Use `effects={false}` and leave Rematch, "All games"
+  and resign to the frame.

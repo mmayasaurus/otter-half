@@ -88,13 +88,15 @@ export interface Live {
   suggestions: readonly SuggestionCandidate[];
   fresh: readonly FreshItem[];
   season: SeasonId | null;
-  /** null: fall back to the day the second member joined. */
-  pairedAt: number | null;
+  /** The latest Raft Day, as the Almanac tells it; null in solo float and before the first one. */
+  raftDay: { n: number; date: DayKey; question: { id: string; text: string } } | null;
+  /** The Almanac's pairing day. */
+  pairedDay: DayKey | null;
   favouriteQuestion?: FavouriteQuestionFn;
   links?: Partial<RecapLinks>;
 }
 
 export const EMPTY_LIVE: Live = {
   ready: false, togetherDays: 0, pawHolds: 0, bondLevel: 0, firstSeasonOpen: false, stats: {}, waiting: null, features: [],
-  hiddenModules: [], suggestions: [], fresh: [], season: null, pairedAt: null,
+  hiddenModules: [], suggestions: [], fresh: [], season: null, raftDay: null, pairedDay: null,
 };

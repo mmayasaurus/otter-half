@@ -18,7 +18,7 @@ export function bannerState(conn: { online: boolean; syncing: boolean; pendingWr
 
 export function bannerText(state: BannerState): string {
   if (state.kind === 'offline') {
-    if (state.pending === 0) return 'Offline. You can keep going — changes are saved on this phone.';
+    if (state.pending === 0) return 'Offline. Changes are kept on this phone.';
     return `Offline. ${state.pending} ${state.pending === 1 ? 'change is' : 'changes are'} saved here and will be sent when you are back.`;
   }
   if (state.kind === 'syncing') return `Sending ${state.pending} ${state.pending === 1 ? 'change' : 'changes'}…`;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { useMySetting } from '@/core/services';
-import { Button, Card, cx, EmptyState, IconButton, Menu, ProgressBar, Skeleton, TimeAgo } from '@/core/ui';
+import { Button, Card, cx, EmptyState, Menu, ProgressBar, Skeleton, TimeAgo } from '@/core/ui';
 import { useUs, type LocalDay } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
 import { diff } from '../days';
@@ -61,9 +61,16 @@ function Counter({ since, onChangeDate }: { since: LocalDay; onChangeDate(): voi
   return (
     <Card className="relative overflow-hidden" padded={false}>
       {since >= today ? <Sunrise /> : null}
-      <div className="relative flex items-start justify-between px-1.5 pt-1.5">
-        <Menu label={COPY.counter.showAs} items={UNITS.map((u) => ({ label: UNIT_LABELS[u], checked: u === unit, onSelect: () => show(u) }))} />
-        <IconButton label={COPY.counter.change} icon={Pencil} onClick={onChangeDate} />
+      <div className="relative flex justify-end px-1.5 pt-1.5">
+        <Menu
+          label={COPY.counter.options}
+          icon={Pencil}
+          items={[
+            { label: COPY.counter.change, onSelect: onChangeDate },
+            'divider',
+            ...UNITS.map((u) => ({ label: `${COPY.counter.showAs} ${UNIT_LABELS[u].toLowerCase()}`, checked: u === unit, onSelect: () => show(u) })),
+          ]}
+        />
       </div>
       <button
         type="button"

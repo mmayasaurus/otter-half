@@ -34,7 +34,7 @@ describe('ItemArt', () => {
     }
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
-  });
+  }, 60_000); // several hundred drawings on a shared machine
   it('hides itself when decorative and names a wrapped something when unknown', () => {
     expect(renderToStaticMarkup(<ItemArt itemId="decor-fog-bell" decorative />)).toContain('aria-hidden="true"');
     expect(renderToStaticMarkup(<ItemArt itemId="toString" />)).toContain('A wrapped something');

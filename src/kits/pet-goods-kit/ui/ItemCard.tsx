@@ -32,7 +32,7 @@ export function ItemCard({ itemId, variant, owned, wished = false, onPress, foot
     </>
   ) : (
     <>
-      <Plate className={cx('relative w-full py-2.5', (badge || ribbon) && 'pt-8')}>
+      <Plate className={cx('relative min-h-29 w-full py-2.5', (badge || ribbon) && '!items-end')}>
         <ItemArt {...art} size={84} />
         {(badge || ribbon) && <span className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">{ribbon}{badge}</span>}
         {heart && <span className="absolute right-1.5 bottom-1.5">{heart}</span>}

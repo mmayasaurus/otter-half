@@ -11,11 +11,12 @@ import { DEFAULT_WIDTH_PX, cellAt, cellOf, cellTowards, flipPoint, hitBox, sameG
 import { Ground, isWell } from './Ground';
 import { DEFAULT_TONES, LookContext, useBoardLook, type BoardLookContext } from './look-context';
 import { FOCUS_INNER, boardTheme, pieceStyle } from './looks';
-import { GhostRing, HIDDEN_WHILE_HELD, LOW, MARK_ORDER, MarkLayer, StrokeLine, type PlacedMark } from './Marks';
+import { GhostRing, HIDDEN_WHILE_HELD, MARK_ORDER, MarkLayer, StrokeLine, type PlacedMark } from './Marks';
 import { fadeIn, start } from './motion';
 import { DRAG_MIN_CELL_PX, GLIDE_HOME_MS, LOUPE_MAX_CELL_PX, usePress } from './riders/press';
 import { Loupe } from './riders/Loupe';
 import { FADE_MS, lookKey, sameTokens } from './scene';
+import { markSpot } from './riders/points';
 import { ExtraLayer, KitArt, TokenLayer, defaultPiece, isKnownKind } from './Tokens';
 import type { BoardProps, Cell, CellId, Geometry, MarkKind, Token, Tone } from './types';
 import { warn } from './warn';
@@ -109,7 +110,7 @@ export function Board(p: BoardProps): ReactElement {
   useLayoutEffect(() => controller?.connect(host), [controller, host]);
   useLayoutEffect(() => (root.current ? registerBoard(root.current, setLinked) : undefined), []);
 
-  const drawn = scene ? scene.tokens.filter((t) => cellOf(g, t.cell)) : tokens;
+  const drawn = useMemo(() => (scene ? scene.tokens.filter((t) => cellOf(g, t.cell)) : tokens), [scene, tokens, g]);
   useFadeIns(pieces, drawn, g, flip, fallback, scene?.running ?? false);
 
   // ---- input ----
@@ -158,6 +159,8 @@ export function Board(p: BoardProps): ReactElement {
   const placed = useMemo((): PlacedMark[] => {
     const seen = new Set<string>();
     const out: PlacedMark[] = [];
+    const heights = new Map<CellId, number>();
+    for (const t of drawn) if (t.stack !== undefined) heights.set(t.cell, (heights.get(t.cell) ?? 0) + 1);
     const add = (kind: MarkKind, id: CellId, side?: 0 | 1, token?: Partial<Token>): void => {
       const cell = cellOf(g, id);
       if (!cell) return warn(`a "${kind}" mark is on cell ${id}, which this board does not have`);
@@ -177,13 +180,13 @@ export function Board(p: BoardProps): ReactElement {
           </>
         );
       }
-      out.push({ kind, cell, side, ghost });
+      out.push({ kind, cell, side, ghost, ...(cell.shape === 'triangle' ? { shift: markSpot(kind, cell, heights.get(id) ?? 0, flipPoint(g, cell.x, cell.y, flip)[1] > g.height / 2) } : {}) });
     };
     for (const m of p.marks ?? []) if (!scene || !HIDDEN_WHILE_HELD.includes(m.kind)) add(m.kind, m.cell, m.side, m.token);
     for (const id of scene?.flash ?? []) add('last-to', id);
     if (drag && drag.over !== null) add('selected', drag.over);
     return out.sort((a, b) => MARK_ORDER.indexOf(a.kind) - MARK_ORDER.indexOf(b.kind));
-  }, [g, p.marks, p.renderToken, scene, drag, scale, fallback, style, tone0, tone1]);
+  }, [g, flip, drawn, p.marks, p.renderToken, scene, drag, scale, fallback, style, tone0, tone1]);
 
   const uid = useId().replace(/\W/g, '');
   const layerIds = [`tb${uid}-low`, `tb${uid}-high`] as const;
@@ -210,7 +213,7 @@ export function Board(p: BoardProps): ReactElement {
               <Border key={i} g={g} flip={flip} points={b.points} ink={style[[tone0, tone1][b.side] as Tone]} />
             ))}
             {p.underlay}
-            <MarkLayer {...markProps} layer="low" marks={placed.filter((m) => LOW.includes(m.kind))} />
+            <MarkLayer {...markProps} layer="low" marks={placed} />
           </g>
         </svg>
         <svg ref={pieces} viewBox={viewBox} aria-hidden="true" className="pointer-events-none absolute inset-0 block size-full overflow-visible">
@@ -220,7 +223,7 @@ export function Board(p: BoardProps): ReactElement {
               rotateSide={p.rotateSide ?? null} dimToken={dragged?.id ?? null} render={p.renderToken}
             />
             {scene && <ExtraLayer extras={scene.extras} g={g} paws={false} />}
-            <MarkLayer {...markProps} layer="high" marks={placed.filter((m) => m.kind === 'last-to' || !LOW.includes(m.kind))} />
+            <MarkLayer {...markProps} layer="high" marks={placed} />
             {p.strokes?.map((s, i) => <StrokeLine key={i} g={g} flip={flip} stroke={s} theme={theme} style={style} tones={look.tones} />)}
             {scene?.strokes.map((s) => <StrokeLine key={s.id} g={g} flip={flip} stroke={s} theme={theme} style={style} tones={look.tones} drawMs={s.drawMs} />)}
             {scene && <ExtraLayer extras={scene.extras} g={g} paws />}

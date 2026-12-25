@@ -52,7 +52,7 @@ describe('applyAnim', () => {
     expect(run([pit(1, 4)], { t: 'scoop', from: [1], to: 6 })).toEqual([pit(1, 0), pit(6, 4)]);
   });
   it('pulse and line change nothing', () => {
-    expect(run(base, { t: 'pulse', cell: 0 }, { t: 'line', cells: [0, 5, 9] })).toEqual(base);
+    expect(run(base, { t: 'pulse', cell: 0 }, { t: 'line', cells: [0, 5, 9], side: 0 })).toEqual(base);
   });
   it('never changes its input', () => {
     const frozen = Object.freeze(base.map((t) => Object.freeze({ ...t })));
@@ -92,7 +92,7 @@ describe('planTimeline', () => {
     ['remove', { t: 'remove', cell: 0 }, 200],
     ['promote', { t: 'promote', cell: 0 }, 320],
     ['pulse', { t: 'pulse', cell: 0 }, 420],
-    ['a line of four', { t: 'line', cells: [0, 1, 2, 3] }, 540],
+    ['a line of four', { t: 'line', cells: [0, 1, 2, 3], side: 1 }, 540],
     ['a step that cannot be played', { t: 'remove', cell: 40 }, 0],
   ])('%s takes the time in the table', (_, a, ms) => {
     expect(planTimeline(base, [a], g)[0]?.end).toBeCloseTo(ms);

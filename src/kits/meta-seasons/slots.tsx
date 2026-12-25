@@ -67,7 +67,7 @@ function SettingsRows() {
         onChange={(showMoon) => save(saveMine(almanacCore(), { showMoon }))}
       />
       <ListRow
-        leading="🎏" title={t('settings.days')} clamp={false} onClick={() => go('/almanac/days')}
+        className="-mx-4" leading="🎏" title={t('settings.days')} clamp={false} onClick={() => go('/almanac/days')}
         subtitle={yourDays.length > 0 ? t('settings.days.count', { n: yourDays.length, max: YOUR_DAYS_MAX }) : t('settings.days.none')}
       />
     </Card>

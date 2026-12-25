@@ -488,6 +488,27 @@ describe('the end', () => {
     expect(grant).not.toHaveBeenCalled();
     expect(server.grants.size).toBe(paid);
   });
+  it('settles my side when I open the match later', async () => {
+    const id = await create(pebbles, { pile: 10 });
+    const a = await enter(sam, pebbles, id);
+    const b = await enter(robin, pebbles, id);
+    await playOut(a, b, finish.slice(0, 7));
+    a.leave();
+    sam.setOnline(false);
+    see(b).markSeen();
+    await run(see(b).play(take(3)));
+    await b.idle();
+    expect(server.grants.has(`table:${id}:shells:${SAM}`)).toBe(false);
+    sam.setOnline(true);
+    await sam.load();
+    await pass(50);
+    const again = await enter(sam, pebbles, id);
+    await pass(100);
+    await again.idle();
+    expect(see(again)).toMatchObject({ phase: 'over', outcome: { winner: 1 } });
+    expect(server.grants.get(`table:${id}:shells:${SAM}`)!.shells).toBe(4);
+    expect(see(again).catchUp).toMatchObject({ by: ROBIN, live: false });
+  });
   it('settles without feats when the finishing phone never came back', async () => {
     const id = await create(pebbles, { pile: 10 });
     const a = await enter(sam, pebbles, id);

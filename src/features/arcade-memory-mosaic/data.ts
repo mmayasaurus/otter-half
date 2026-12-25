@@ -112,6 +112,8 @@ export const countOf = (p: Pick<PuzzleDoc, 'cols' | 'rows'>): number => p.cols *
 // ---------------------------------------------------------------- creating
 
 export interface NewPuzzle {
+  /** A puzzle about to be removed in favour of this one: it does not count towards a full table. */
+  replaces?: string;
   source: PictureSource;
   count: PieceCount;
   title: string;
@@ -134,7 +136,7 @@ export function puzzleDoc(input: NewPuzzle, seats: Pick<Seats, 'mySeat' | 'their
 }
 
 export async function createPuzzle(input: NewPuzzle, seats: Seats): Promise<string> {
-  const active = db.list<PuzzleDoc>(PUZZLES).filter((d) => d.data?.status === 'active').length;
+  const active = db.list<PuzzleDoc>(PUZZLES).filter((d) => d.data?.status === 'active' && d.id !== input.replaces).length;
   if (active >= MAX_ACTIVE) throw new TableFullError('The table is full');
   const id = newId();
   const doc = puzzleDoc(input, seats);
@@ -206,21 +208,34 @@ export interface FinishContext {
  * active → done, exactly once per puzzle (spec 4.7). Resolves true on the one phone whose write went through; rejects
  * with OfflineError when the server is out of reach, so the caller can try again once it is back.
  */
+/** Finishes sent without an answer (`OfflineError`): the server may have them, and then the rest is still owed. */
+const unanswered = new Map<string, number>();
+
 export async function finishPuzzle(id: string, board: Board, ctx: FinishContext): Promise<boolean> {
   const plan = planFinish(board);
   if (!plan) return false;
   if (plan.home) await db.set(boardOf(id), plan.home.id, json(plan.home.doc));
   for (let i = 0; i < TRIES; i++) {
     const doc = db.get<PuzzleDoc>(PUZZLES, id);
-    if (!doc || doc.data.status === 'done') return false;
+    if (!doc) return false;
+    if (doc.data.status === 'done') {
+      const mine = unanswered.get(id) === doc.data.doneAt;
+      unanswered.delete(id);
+      if (mine) onceOnly(id, doc.data, ctx);
+      return mine;
+    }
     const elapsedMs = doc.data.stopwatch ? clockOf(id, 0) + clockOf(id, 1) : undefined;
     const done = { status: 'done' as const, doneAt: now(), doneBy: plan.doneBy, tally: plan.tally, ...(elapsedMs === undefined ? {} : { elapsedMs }) };
     try {
       await db.merge(PUZZLES, id, json(done), { ifRev: doc.rev });
+      unanswered.delete(id);
       onceOnly(id, { ...doc.data, ...done }, ctx);
       return true;
     } catch (err) {
-      if (!(err instanceof ConflictError)) throw err;
+      if (!(err instanceof ConflictError)) {
+        unanswered.set(id, done.doneAt);
+        throw err;
+      }
       await db.load(PUZZLES);
     }
   }

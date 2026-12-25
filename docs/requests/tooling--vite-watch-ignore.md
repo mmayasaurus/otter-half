@@ -30,3 +30,10 @@ so `dev-up.sh` starts a second one. The second one stops at once ("Found another
 ```bash
 up() { curl -s --noproxy '*' -o /dev/null -m 10 "$1"; local rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 28 ]; }   # 28 = timed out: busy, not down
 ```
+
+---
+
+## Answer (data layer)
+
+`scripts/dev-up.sh` part done: a timed-out request counts as busy, only a refused connection as down.
+The `vite.config.ts` part is the lead's.

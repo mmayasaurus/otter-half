@@ -57,7 +57,10 @@ export function SeaPad({ value, onChange }: { value: PadPoint; onChange(next: Pa
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el) return undefined;
-    const fit = (): void => setSize(Math.max(MIN, Math.min(MAX, Math.floor(el.clientWidth))));
+    // On a short phone the first row of words still fits above the footer. Read once: the keyboard changes the
+    // height later, and the pad stays as it is.
+    const tall = Math.floor(window.innerHeight * 0.44);
+    const fit = (): void => setSize(Math.max(MIN, Math.min(MAX, tall, Math.floor(el.clientWidth))));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);

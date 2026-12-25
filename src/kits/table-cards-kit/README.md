@@ -4,7 +4,7 @@ A 52-card deck as plain numbers, the pure helpers a card game's rules need, and 
 one hand, one opponent's hand, piles, melds, a grid, and cards in flight. Import only from `@/kits/table-cards-kit`.
 
 Gallery, no session needed: `http://127.0.0.1:5173/src/kits/table-cards-kit/dev/demo.html`
-(`?tab=hand|table|cards|zones|phones`, `?theme=dark`). The `phones` tab is a two-phone sandbox and needs a Raft.
+(`?tab=hand|table|cards|zones|phones`, `&theme=dark`, and for the hand `&cards=14&on=melds,left,large,four,multi,limited,nodrag`). The `phones` tab is a two-phone sandbox and needs a Raft.
 
 The kit owns no synced data, sends no notifications and grants nothing.
 
@@ -139,6 +139,8 @@ A step is `{ t, card, from, to, faceUp?, stagger? }` with `t` one of `deal`, `dr
   before any index is covered.
 - **The arrow buttons** also show while dragging is on: whenever exactly one loose card is lifted and `onReorder` is given.
 - **The `new` dot** in a fan sits on the top edge above the visible strip; the far corner would be covered.
+- **A fanned pile** shows 27 px of each lower card (at `md`) instead of 14, which cut their indexes in half.
+- **Rings and medallions** are smaller on large cards, so the index in the opposite corner stays clear of them.
 - **Dealing into an empty hand** spreads the cards across the zone instead of stacking them on one point.
 - **Retired arrangements** become `null` because `@/core/prefs` has no delete.
 - **`bounce`** is accepted and does nothing, as planned for v1.

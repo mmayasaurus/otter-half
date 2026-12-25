@@ -29,15 +29,15 @@ export interface LobbyBuckets {
   floating: RoundView[];
 }
 
-/** `openSets`: rounds of a live set in progress belong to that set, not to the lobby's stacks. */
+/** `openSets`: my own rounds of a live set in progress belong to that set; one left for me to guess always shows. */
 export function lobbyBuckets(rounds: readonly RoundView[], opts: {
   resting: ReadonlySet<string>; seen: ReadonlySet<string>; openSets: ReadonlySet<string>;
 }): LobbyBuckets {
   const out: LobbyBuckets = { forMe: [], cameBack: [], floating: [] };
   for (const r of rounds) {
-    if (r.config.set && opts.openSets.has(r.config.set.id)) continue;
     const view = roundView(r, opts.resting);
     if (view === 'guess') out.forMe.push(r);
+    else if (r.config.set && opts.openSets.has(r.config.set.id)) continue;
     else if (view === 'floating') out.floating.push(r);
     else if (view === 'result' && r.iDraw && !opts.seen.has(r.id)) out.cameBack.push(r);
   }

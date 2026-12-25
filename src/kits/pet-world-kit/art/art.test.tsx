@@ -8,6 +8,9 @@ import { NeighbourArt } from './NeighbourArt';
 import { DiscoveryGlyph, MoonGlyph, litPath } from './glyphs';
 import { PORTRAITS } from './portraits';
 
+// hundreds of drawings, on a machine that may be busy
+vi.setConfig({ testTimeout: 30_000 });
+
 const motion = vi.hoisted(() => ({ reduced: false }));
 vi.mock('@/core/fx', async (original) => ({ ...(await original<typeof import('@/core/fx')>()), useReducedMotion: () => motion.reduced }));
 afterEach(() => { motion.reduced = false; });
@@ -73,7 +76,8 @@ describe('NeighbourArt', () => {
     motion.reduced = true;
     const html = renderToStaticMarkup(<NeighbourArt id="bramble" pose="wave" />);
     expect(html).toContain('data-still');
-    expect(html).toMatch(/transform="rotate\(-15 /);
+    expect(html).toContain('transform="rotate(-15)"');
+    expect(html).toContain('transform-origin:80px 70px');
   });
 });
 

@@ -96,9 +96,16 @@ export const fadeIn = (ms: number): Motion => ({ ms, easing: 'linear', frames: [
 /** The same motion played faster or slower. */
 export const atSpeed = (m: Motion, speed: number): Motion => ({ ...m, ms: m.ms / speed });
 
-/** Starts a motion on an element. Returns a function that cancels it; does nothing where animation is missing. */
-export function start(el: Element | null, m: Motion | null | undefined): () => void {
-  if (!el || !m || typeof el.animate !== 'function') return () => {};
-  const a = el.animate(m.frames, { duration: Math.max(1, m.ms), easing: m.easing ?? 'linear', fill: m.stay ? 'forwards' : 'none' });
+/** `element.animate` where it exists; returns the way to stop it. Stopping one is ordinary here, not a failure. */
+export function animate(el: Element | null | undefined, frames: Keyframe[], options: KeyframeAnimationOptions): () => void {
+  if (!el || typeof el.animate !== 'function') return () => {};
+  const a = el.animate(frames, options);
+  a.finished?.catch(() => undefined); // rejects when cancelled; some DOMs report that as an unhandled error
   return () => a.cancel();
+}
+
+/** Plays a motion on an element. */
+export function start(el: Element | null | undefined, m: Motion | null | undefined): () => void {
+  if (!m) return () => {};
+  return animate(el, m.frames, { duration: Math.max(1, m.ms), easing: m.easing ?? 'linear', fill: m.stay ? 'both' : 'none' });
 }

@@ -1,7 +1,7 @@
 // Notices to the partner, and the budget that keeps them rare: one per game per day, three a day for the whole
 // Sandbar, no exceptions, no re-nudges (spec 4.12).
 import { gameTitle } from './catalog-data';
-import { COLL, NOTICES_PER_DAY, SANDBAR_ID } from './config';
+import { COLL, NOTICES_PER_DAY, NOTIFY_PREFS, SANDBAR_ID } from './config';
 import { checkCopy } from './copy-check';
 import { outboxId } from './ids';
 import { ensureLoaded, runtime } from './runtime';
@@ -38,6 +38,9 @@ export function noticeContent(moduleId: ModuleId, kind: NoticeKind, quiet: boole
   return { feature: moduleId, title: NOTICE[kind].title(title), body: text ?? '' };
 }
 
+/** What the recipient chose on the Sandbar's Comfort screen. Anything missing means on; `vague` means off. */
+export type NoticePrefs = Partial<Record<NoticeKind | 'vague', boolean>>;
+
 let installed: readonly InstalledFeature[] = [];
 /** PartyProviders keeps this current, so a quiet notice knows whether there is a Sandbar to point at. */
 export function setInstalled(features: readonly InstalledFeature[]): void {
@@ -56,10 +59,12 @@ export function sendNotice(rt: Runtime, target: { moduleId: ModuleId; quiet?: bo
 async function deliver(rt: Runtime, target: { moduleId: ModuleId; quiet?: boolean }, kind: NoticeKind, text?: string): Promise<void> {
   const { ports, me, partner } = rt;
   if (!partner || isInGame(rt.whereabouts(), ports.link(target.moduleId))) return;
-  await ensureLoaded(rt, COLL.outbox);
+  await ensureLoaded(rt, COLL.outbox, NOTIFY_PREFS);
+  const prefs = ports.docs.get<NoticePrefs>(NOTIFY_PREFS, partner)?.data;
+  if (prefs?.[kind] === false) return;
   const id = outboxId(ports.today(), me);
   if (budgetDecision(ports.docs.get<OutboxDoc>(COLL.outbox, id)?.data, target.moduleId) === 'drop') return;
-  const { feature, title, body } = noticeContent(target.moduleId, kind, Boolean(target.quiet), text,
+  const { feature, title, body } = noticeContent(target.moduleId, kind, Boolean(target.quiet) || prefs?.vague === true, text,
     installed.some((f) => f.id === SANDBAR_ID));
   const sent = await ports.notifyPartner({
     feature, title, body, kind: PLATFORM_KIND[kind], link: ports.link(feature), key: noticeKey(target.moduleId, partner),

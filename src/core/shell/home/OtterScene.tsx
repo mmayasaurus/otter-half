@@ -72,8 +72,8 @@ export function OtterScene({ me, partner, partnerOnline, part, onTapMe, onTapPar
       <svg viewBox="0 0 400 212" preserveAspectRatio="xMidYMax slice" className="absolute inset-0 h-full w-full" aria-hidden="true">
         <Sky part={part} />
         {/* the headland that shelters the Cove */}
-        <path d="M-10 132c30-34 62-44 92-40 22 3 30 16 52 14 20-2 28-18 54-16v52H-10z" className="fill-cove-soft dark:fill-cove/20" />
-        <path d="M250 136c22-22 46-30 70-24 20 5 30 2 46-10 18-12 34-10 44-4v48H250z" className="fill-adventure-soft dark:fill-adventure/15" />
+        <path d="M-10 132c30-34 62-44 92-40 26 3 42 18 64 29 28 14 52 42 92 79H-10z" className="fill-cove-soft dark:fill-cove/20" />
+        <path d="M186 200c44-26 76-94 130-88 22 3 32 0 50-10 18-12 34-10 44-4v102H186z" className="fill-adventure-soft dark:fill-adventure/15" />
         <Wave y={134} amp={5} depth={90} className="fill-cove/30 dark:fill-cove/15" seconds={15} />
         <Wave y={148} amp={6} depth={80} className="fill-cove/45 dark:fill-cove/25" seconds={11} reverse />
       </svg>

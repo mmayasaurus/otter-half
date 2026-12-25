@@ -1,0 +1,56 @@
+# us-ripples — Ripples & Skies
+
+Tiny one-tap hellos and one-tap answers, a little weather over each otter, wins that get cheered properly, and a paw
+pad that makes two phones beat together. Spec: `docs/specs/us/us-ripples.md`. No read receipts, no counts of anything
+left open, no history of skies: please keep it that way.
+
+## What is built
+
+| Part | Where |
+|---|---|
+| Pond: both otters, skies, "For you", palette, "Out on the water", poke | `Pond`, `PondStrip`, `PartnerSky`, `ForYou`, `Palette`, `RippleCard`, `RippleDetail` |
+| Sheets over the Pond: My sky, Look at this, own ripples, settings | `SkySheet`, `LookSheet`, `CustomSheet`, `SettingsSheet` |
+| Squeeze: live holds, paw prints, tap-to-hold, keyboard | `Squeeze`, `PawPad`, `useHold` |
+| Good Tide: share, self-celebration, curious reply, the rest of the story, shelf | `WinNew`, `WinDetail`, `Shelf`, `Trophy` |
+| Home card | `Widget` |
+| Rules, all pure and tested | `delivery`, `ripples`, `squeeze`, `sky`, `wins`, `catalog`, `anims` |
+| Every write | `actions` |
+
+Routes: `/`, `/ripple/:id`, `/look`, `/custom/:slot`, `/sky`, `/settings`, `/squeeze`, `/print/:id`, `/win/new`,
+`/win/:id`, `/wins`, plus the aliases of spec section 3. Anything else goes to the Pond. Sheets are routes too; the
+Pond stays mounted beneath them.
+
+Data: exactly the collections of spec section 5. `us-ripples.squeezes` is the only compare-and-set write.
+`seen.<memberId>` is a private document: the other phone never receives it.
+
+## Checks
+
+```bash
+node scripts/check.mjs us-ripples
+node scripts/play.mjs us-ripples
+```
+
+## Deviations from the spec, and why
+
+- **After sending, a small bar above the footer** carries "Take back" and "Add a few words" for 8 seconds. The
+  platform toast holds one action only. The Home card uses the toast, with "Take back".
+- **The weather pins over the otters are this module's own buttons** around the kit's `SkyGlyph`. The kit's `SkyBadge`
+  opens its own dialog, and here a tap must open the sheet or the partner-sky card. The Home card uses `SkyBadge`.
+- **Own ripples choose their animation from chips**, not a segmented control: six names do not fit at 360 px.
+- **"Holding… {name}'s getting a paw tap." appears only when a tap really went out.** Otherwise the line says that the
+  partner is close by, or explains the paw print.
+- **Opening Squeeze clears paw taps and paw print notes only**, instead of marking everything of this feature read. A
+  win nobody has opened yet should keep its note.
+- **The Home card does not mark a ripple as landed.** It still plays its arrival on the next visit to the Pond.
+- **A win's celebration replays once on the sharer's phone** using one extra private key, `wo:<winId>`.
+
+## Known gaps
+
+- A scheduled good morning or goodnight arrives without a notification: nothing can be sent later from a closed phone.
+- Driftwood holds at most 500 characters of a win and its story. The win itself always shows all of it.
+- "Longest hold" is timed by each phone; the longer reading is kept.
+
+## Later (not v1)
+
+As listed in spec section 11: shelf polish and a drawer for removed wins, drawn ripple art and more slots, rhythm
+squeezes, answering "something good" with a win, an offline photo outbox, longer Open Water, otter pair poses.

@@ -168,7 +168,7 @@ export function Lobby(): JSX.Element {
           <ReefMiniature areas={reef.totals.areas} colors={reef.colors} />
           <div className="flex items-center justify-between gap-3 p-4">
             <p className="min-w-0 font-semibold leading-snug">{pieces > 0 ? piecesLine(pieces) : 'Your reef starts with one round.'}</p>
-            <Button size="sm" variant="secondary" onClick={() => nav.go('/reef')}>Visit the reef</Button>
+            <Button size="sm" variant="secondary" className="flex-none whitespace-nowrap" onClick={() => nav.go('/reef')}>Visit the reef</Button>
           </div>
         </Card>
 

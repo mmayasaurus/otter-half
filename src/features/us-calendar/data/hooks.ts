@@ -1,10 +1,11 @@
 // What the screens read: one shared view of the calendar, held in a context by App.tsx.
 import { createContext, use, useEffect, useMemo, useRef, useState } from 'react';
 import { now, useCollection } from '@/core/sdk';
+import { useMySetting } from '@/core/services';
 import { milestones } from '@/kits/us-common-kit';
 import { addDays } from '@/kits/us-plan-kit';
 import {
-  EXCEPTIONS, SOMEDAY, exceptionId, isWrapped, routes, occRoute, type LocalDay, type Occ, type Row, type SlotIndex, type SomedayIdea,
+  EVENTS, EXCEPTIONS, SETTING, SOMEDAY, exceptionId, isWrapped, routes, type LocalDay, type Occ, type Row, type SlotIndex, type SomedayIdea,
 } from '../model';
 import { expand, findOcc, nextOccDay } from '../logic/expand';
 import { faceOf, type Face } from '../logic/face';
@@ -54,6 +55,13 @@ export function useCalendarValue(): Calendar {
       prepOf: (dateId, occ) => prepProgress(prep, dateId, occ, me.id),
     };
   }, [base, tray]);
+}
+
+/** Settings read a stored `null` as "never set", so "None" is kept as -1. */
+const NO_REMINDER = -1;
+export function useDefaultRemind(): [number | null, (minutes: number | null) => void] {
+  const [stored, set] = useMySetting<number>(SETTING.defaultRemind, 60);
+  return [stored === NO_REMINDER ? null : stored, (minutes) => void set(minutes ?? NO_REMINDER)];
 }
 
 /** Every occurrence that touches the range; `cap` per repeating plan. */
@@ -136,7 +144,7 @@ export function useBanners(isNoteOpen: (env: string) => boolean): Banner[] {
 export function useArrivalNotice(): string {
   const { me } = useCalendar();
   const { docs } = useCollection(EXCEPTIONS);
-  const events = useCollection('us-calendar.events');
+  const events = useCollection(EVENTS);
   const newest = useMemo(
     () => [...docs, ...events.docs].reduce((max, d) => (d.updatedBy !== me.id && d.updatedAt > max ? d.updatedAt : max), 0),
     [docs, events.docs, me.id],
@@ -156,4 +164,3 @@ export function useArrivalNotice(): string {
   }, [newest]);
   return text;
 }
-export { occRoute };

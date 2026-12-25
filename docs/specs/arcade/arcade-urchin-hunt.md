@@ -69,7 +69,7 @@ Routes (all below `/f/arcade-urchin-hunt`):
 
 | Path | Screen |
 |---|---|
-| `/` | Lobby. Redirects with `replace` when a deep-link parameter is present: `?daily=<raftDay>` → `/run?daily=…`; `?challenge=<id>` → `/run?challenge=…`; `?match=<id>` → `/hunt/m/<id>`; `?mode=solo\|quick\|pool\|hunt` → `/solo`, `/run`, `/pools`, `/hunt` |
+| `/` | Lobby. Launch parameters are read with `useArcadeLaunch('arcade-urchin-hunt', RULES_VERSION)`. Redirects with `replace` when one is present: `?daily=<raftDay>` → `/run?daily=…`; `?challenge=<id>` → `/run?challenge=…`; `?match=<id>` → `/hunt/m/<id>`; `?mode=solo\|quick\|pool\|hunt` → `/solo`, `/run`, `/pools`, `/hunt` |
 | `/solo` | Size picker; `/solo/:size` (`s`, `m`, `l`) a solo pool |
 | `/run` | Quick Dip. No parameter = free run with a new seed; `?daily=`, `?challenge=` use the kit's seed |
 | `/pools` | Shared pools list; `/pool/new/:size` an unfilled pool; `/pool/:poolId` a shared pool |
@@ -77,7 +77,7 @@ Routes (all below `/f/arcade-urchin-hunt`):
 
 ### 3.1 Lobby (`/`)
 
-`<ArcadeLobby gameId="arcade-urchin-hunt" modes={…} hero={…} extras={…} />`.
+`<ArcadeLobby gameId="arcade-urchin-hunt" modes={…} hero={…} extras={…} howTo={…} describeComfort={…} />`.
 
 - Hero strip: a code-drawn tide pool with two urchins asleep and both otters peering in (member colours).
 - Mode cards, in this order:
@@ -150,12 +150,10 @@ Left of the toolbar: **Hint** (calm comfort, pool modes) or **Sonar** (hunt). A 
 
 ### 3.4 Quick Dip (`/run`)
 
-- Intro card over a covered 10×10: variant title, the challenge or daily banner (`<ChallengeBanner>`), my best,
+- Intro card over a covered 10×10: variant title, the challenge or daily banner (drawn by `ArcadeShell` from `context`), my best,
   a **Dip** button. Pressing it opens the seeded start area and starts the clock at the same moment.
-- Daily already played (`useDaily(raftDay).mine` exists): no board; show the kit's result state and a button
-  "Dip a free 10×10 instead". Challenge with `attemptsLeft === 0`, or `status !== 'open'`: the same treatment
-  with `<ChallengeReveal>` when revealed. Rules-version mismatch on a challenge: "This challenge was set under
-  older tide rules, so it has drifted. No knots for anyone." and a button to start a free run.
+- A daily or challenge launch whose `state` is not `play` (already dipped, past, another game, spent, closed, older
+  rules, unknown) shows no board: render the kit's `<LaunchNotice launch onBack onFreeRun>`.
 - End: `submitRun(result)` then `<ResultsScreen result outcome onRetry onExit canChallenge />`; retry is
   hidden for daily and for a spent blind challenge. `extra` shows ouches, hints used and cells opened.
 
@@ -183,7 +181,7 @@ Left of the toolbar: **Hint** (calm comfort, pool modes) or **Sonar** (hunt). A 
 
 - **Lobby**: the Match kit lobby (your-turn first, new hunt with partner, new hunt against the otter bot with
   a level, history). New hunts are created through our `startHunt()` helper (section 4.8) so the starter
-  alternates. Empty state copy: "No hunts yet. Thirty-odd urchins are napping somewhere."
+  alternates. Empty state copy: "No hunts yet. Twenty-nine urchins are napping somewhere."
 - **Match screen**: the Match kit frame (both otters, whose turn, resign, rematch) around `HuntBoard`:
   - Score row: two buckets with counts "7 · 5", a thin track to 15 for each, and "17 urchins still hidden".
   - Board: `PoolBoard` in careful-tap style by default.
@@ -411,10 +409,11 @@ document has no `done`:
    finishing move's `at`, `tideMs`, the ouch count, cells opened per member, `both`, and a packed snapshot of
    the final board.
 2. Only on success, run the once-only effects in this order: `submitCoopRecord` (cleared and `both`),
-   `rewardMoment` (section 7), `recordOutcome({ kind: 'coop' })` (cleared and `both`), `activity.post`,
+   `recordOutcome({ gameId, kind: 'coop', key: 'arcade-urchin-hunt:pool:<poolId>' })` (cleared and `both`), `activity.post`,
    `notify.partner` (if they are not in this pool), `notify.clear` of the pool-open key, then merge
    `jointBest` into `done`, then delete the log documents in `db.batch` groups of 100 and this member's `seen`
    document (best effort).
+   Personal Shells and stats are **not** in this list: each phone claims its own (section 7).
 3. `ConflictError` → the other phone settled; re-read and show the card. `OfflineError` → show the card from
    the derived state and retry the settlement when `useConnection().online` turns true.
 
@@ -473,7 +472,8 @@ export function openingCell(spec, layout, counts, cells, target: number): number
   - **Safe**: the cell opens and shows its count; a zero floods exactly as in pool modes. `passes += 1`.
     If `phase === 'opening'` (this was the starter's first safe dip): apply the **second splash**,
     `flood(openingCell(…, PATCH_TARGET))` evaluated on the board as it now stands, store those cells in
-    `splash`, and set `phase = 'play'`. The turn passes to the other seat and `recap` restarts for them.
+    `splash`, and set `phase = 'play'`. The turn passes to the other seat. `recap` is kept until
+     that seat's first dip, which starts a new one, so the arriving player always sees the turn that just ended.
 - Illegal (throw `IllegalMove`): not your turn, cell not covered, cell out of range, ping already used, match over.
 
 There is no ouch in The Hunt, no kelp on the shared state, no chord and no solver guarantee: reading the
@@ -527,9 +527,10 @@ shared match document and is simply never drawn. Only the sonar centre and the n
    random covered cell 50 % of the time and otherwise plays as hard.
 
 **Settling a hunt.** The kit records stats and head-to-head, grants its standard rewards and posts the result
-once. In addition, for partner hunts only, the board calls `recordOutcome({ gameId, kind: 'versus', winner })`
-behind a once-only guard: `db.set('arcade-urchin-hunt.settled', matchId, { at: now() }, { ifRev: 0 })`, and
-only the phone whose write succeeds calls it. A resigned hunt counts for the other partner.
+once. In addition, for partner hunts only, the board calls
+`recordOutcome({ gameId, kind: 'versus', winner, key: 'arcade-urchin-hunt:hunt:<matchId>' })` when it shows a finished
+hunt; `winner` is a member id. The call is idempotent on its key, safe from both phones, and waits for a connection
+by itself, so it needs no guard document of its own. A resigned hunt counts for the other partner.
 
 ### 4.9 Comfort levels
 
@@ -543,7 +544,7 @@ only the phone whose write succeeds calls it. A resigned hunt counts for the oth
 | Quick Dip cost of a hint | +10 s each | — | — |
 | The Hunt | careful taps cannot be switched off | — | — |
 
-`<ComfortPicker describe>` strings: calm → "Ask for a hint: a safe cell lights up, with the numbers that prove
+`describeComfort` strings: calm → "Ask for a hint: a safe cell lights up, with the numbers that prove
 it", "Long-presses wait a little longer, so a slow tap never plants kelp by accident", "Three ouches before the
 tide comes in". rolling → "No hints", "Three ouches before the tide comes in". choppy → "No hints",
 "Solo pools end on the first ouch", "Shared pools keep the team's three".
@@ -579,7 +580,7 @@ All collections belong to this module. `MemberId` is the platform member id.
 | `arcade-urchin-hunt.pools` | shared | `newId()` | create: plain `db.set`; `done`: `db.merge` with `ifRev` (compare-and-set) |
 | `arcade-urchin-hunt.log.<poolId>` | shared | `newId()` | append-only plain `db.add`; deleted in batches after settlement |
 | `arcade-urchin-hunt.matches` | shared | Match kit | Match kit, compare-and-set per move |
-| `arcade-urchin-hunt.settled` | shared | `<matchId>` or `first-clear-<size>` | `db.set` with `ifRev: 0` (once-only guard) |
+| `arcade-urchin-hunt.settled` | shared | (optional) `<matchId>`, `first-clear-l` | not needed: the kit's keys already make both moments once-only. Code that has these guards may keep them |
 | `arcade-urchin-hunt.records` | shared | `<memberId>.solo-s\|solo-m\|solo-l\|chain` | plain `db.set` by its owner only |
 | `arcade-urchin-hunt.pings` | **private** | `<matchId>.<memberId>` | plain `db.set` once |
 | `arcade-urchin-hunt.notes` | **private** | `<matchId>.<memberId>` | plain `db.merge`, debounced |
@@ -663,11 +664,12 @@ Amounts and daily caps belong to the platform; calls go through `arcade-kit`.
 |---|---|---|
 | Quick Dip finished | `submitRun` (covers first-of-day, personal best, daily, challenge) | the kit |
 | Solo pool cleared | `rewardMoment('run.first-of-day', { gameId })` | the kit's per-day cap |
-| Shared Pool cleared, both took part | `rewardMoment('coop.win')`, `submitCoopRecord`, `recordOutcome({ kind: 'coop' })` | settlement compare-and-set (section 4.6) |
+| Shared Pool cleared, both took part | `submitCoopRecord`, `recordOutcome({ kind: 'coop', key })` | settlement compare-and-set (section 4.6) |
+| … and each partner's share of it | `rewardMoment('coop.win', { gameId, key })` on **each** phone, the first time it shows the finished pool (at the settlement, on `/pool/:id` or on `/pools`); `key = 'arcade-urchin-hunt:pool:<poolId>'` | the key |
 | Shared Pool cleared by one partner alone | `rewardMoment('run.first-of-day')` for the settling member | settlement compare-and-set |
-| First Deep Pool ever cleared together | `rewardMoment('coop.milestone')` | `settled/first-clear-l` with `ifRev: 0` |
+| First Deep Pool ever cleared together | `rewardMoment('coop.milestone', { gameId, key: 'first-clear-l' })` | the key |
 | Shared Pool washed or drained | nothing | — |
-| Hunt finished | Match kit standard grant (ask the kit to pay both seats the same; see section 11) and `recordOutcome({ kind: 'versus', winner })` for partner hunts | Match kit; `settled/<matchId>` |
+| Hunt finished | Match kit standard grant with `rewards: { win: 0 }` in `defineGame`, so both hunters get the same, and `recordOutcome({ kind: 'versus', winner, key })` for partner hunts. No `versus.played` on top | Match kit; the key |
 
 Notifications (event-driven only, never a reminder):
 
@@ -690,7 +692,8 @@ Activity feed:
 Stats:
 
 - `stats.record('arcade-urchin-hunt', { result: 'done', vs: 'solo', mode: 'solo-<size>' })` on a solo clear;
-  `{ result: 'done', vs: 'partner', mode: 'pool-<size>' }` once per member at settlement of a cleared pool.
+  `{ result: 'done', vs: 'partner', mode: 'pool-<size>', key: 'pool:<poolId>:<memberId>' }` by each member's own phone,
+  together with its `coop.win` claim.
 - Hunts: plays, wins and head-to-head by the Match kit.
 - `records` documents: best solo time per size per member; longest single-turn find chain in a hunt.
 - Joint bests per size through `submitCoopRecord`. Rivalry line through `useRivalry`.
@@ -775,14 +778,14 @@ Stats:
     board, and A's next visit shows the "while you were away" tint and count.
 11. `replayPool` gives an identical state for the log in id order, for any shuffled arrival order, and with
     every dip duplicated. `tideMs` caps each gap at 20 s.
-12. Clearing a shared pool settles exactly once across both phones: one reward grant, one feed post, one Kelp
-    Tug "together" tick, and a joint best only when both partners opened cells. A washed pool grants nothing
+12. Clearing a shared pool settles exactly once across both phones: 5 Shells once in **each** wallet (the absent
+    partner's when they next open the pools), one feed post, one Kelp Tug "together" tick, and a joint best only when both partners opened cells. A washed pool grants nothing
     and shows the kind end card on both phones.
 13. **Two phones, The Hunt**: A starts a hunt; the low-tide patch is open for both; the starter is the right
     member (alternating on the next hunt); a found urchin scores and keeps the turn; a safe dip passes it,
     triggers the second splash exactly once, and B gets a "your turn" item; B sees the recap, then plays.
 14. The hunt ends the moment a score reaches 15, with the kit's result, the same Shells for both, one Kelp Tug
-    knot, and no further moves accepted. An out-of-turn or covered-cell violation throws `IllegalMove`.
+    knot, and no further moves accepted. A dip out of turn or on a cell that is not covered throws `IllegalMove`.
 15. Sonar: usable once per member on their own turn without ending it; the value equals the urchins in the
     clipped 3×3 block; the ring and badge persist for the owner across reloads; the partner's phone shows only
     that the sonar is spent. Killing the app between the two writes leaves a "charged" sonar that can still be
@@ -846,24 +849,18 @@ src/features/arcade-urchin-hunt/
   win at 15, every `IllegalMove` case, ping legality and `pingValue` at corners and edges.
 - Bot: always returns a legal move; the 400-hunt balance band of acceptance item 16.
 
-**Bindings to confirm against `docs/api/*.md` and the kit READMEs before coding.**
+**Bindings (checked against `docs/api/*.md` and the kits).**
 
-1. *Match kit mounting.* This module needs `ArcadeLobby` at `/`, so it must mount the kit's lobby and match
-   frame under `/hunt` and `/hunt/m/:id` (via `MatchLobby`, `MatchShell`, `useMatch`, `useMatches`). If the kit
-   can only be mounted through `createMatchFeature` at the feature root, file
-   `docs/requests/arcade-urchin-hunt--match-mount.md` and fall back to the overview's section 5.1 alternative:
-   one hunt document per match in `arcade-urchin-hunt.matches`, moves applied with `db.update` using the same
-   pure reducer, plus `notify.partner` with `kind: 'turn'`.
-2. *Equal rewards.* The arcade rule is the same Shells for both hunters. If the Match kit always pays a win
-   bonus, request an option to switch it off for this game; do not add a second grant on top.
-3. *Setup inputs.* `setup` must receive our `config` (seed and starter). If the kit generates its own seed,
-   use `rng.int(0, 0xffffffff)` there and keep `starter` in the config.
-4. *Query parameters.* Read `daily`, `challenge`, `match`, `mode` through the nav API if it exposes the query
-   string; otherwise read `location.search` once, read-only, at the feature root.
-5. *RNG.* `rng(seed).fork(label).int(min, max)` is assumed inclusive at both ends. The golden layout test is
+1. *Match kit mounting.* `ArcadeLobby` is at `/`; mount the Match kit under `/hunt` and `/hunt/m/:id` with
+   `MatchLobby`, `MatchShell`, `useMatch` and `useMatches`, not with `createMatchFeature`. The kit's default match links
+   point at `/m/<id>`, so `/m/:matchId` must redirect (replace) to `/hunt/m/<matchId>`.
+2. *Equal rewards.* `rewards: { win: 0 }` in `defineGame`.
+3. *Setup inputs.* `setup` receives our `config` (seed and starter).
+4. *Launch parameters.* `useArcadeLaunch`.
+5. *RNG.* `rng(seed).fork(label).int(min, max)` is inclusive at both ends. The golden layout test is
    what protects seeds if that ever changes; bump `RULES_VERSION` if it must.
 6. *Gestures.* If `createInput` cannot take a per-call hold time and slop, handle pointer events directly.
-7. *Catalog.* The kit catalog entry must read: variant `solo10`, title "Quick Dip", unit `ms`, better `lower`,
+7. *Catalog.* The kit's entry has other words today (see `docs/requests/arcade-urchin-hunt--catalog.md`); it must read: variant `solo10`, title "Quick Dip", unit `ms`, better `lower`,
    `approxSeconds: 120`, `daily: true`, `duel: true`, `ghost: false`; models `solo`, `async-duel`,
    `async-coop`, `live-coop`, `async-turns`.
 
@@ -901,3 +898,16 @@ alternating starter and the three-level bot; comfort levers and hints; all conte
 partner sees only half the numbers and may only dip the other half; cell-by-cell screen-reader and switch
 navigation; a magnifier lens during aim slide; hunt variants (first to 8 on 8×10, team hunt against the bot);
 custom pool sizes and densities; replay of a finished shared pool as a time-lapse card for the feed.
+
+---
+
+## 12. Changes
+
+Corrections made after the kits landed; check these against code already written.
+
+1. **A cleared Shared Pool pays both partners (4.6, 7, acceptance 12):** each phone claims its own keyed `coop.win` and
+   stats; the settling phone does the rest. `/pools` must also claim for recently finished pools, or a partner who never
+   reopens that pool gets nothing.
+2. **Keys everywhere:** `recordOutcome` and `rewardMoment` calls carry keys; the `settled` guards are now optional.
+3. **The Hunt** uses `rewards: { win: 0 }` and redirects `/m/:matchId` to `/hunt/m/:matchId`.
+4. **Launches (3, 3.4)** use `useArcadeLaunch` and `<LaunchNotice>`.

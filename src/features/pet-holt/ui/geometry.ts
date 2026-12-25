@@ -11,7 +11,7 @@ export const ROOM_HEIGHT = 7;
 /** the waterline of the Mouth, and where the keel of a floating piece rests */
 export const WATER_TOP = 5.35;
 const KEEL = 6.2;
-const RUG = { top: 6.12, height: 0.8 };
+const RUG = { top: 6.05, height: 0.9 };
 
 export function boxOf(room: RoomKey, def: Shape, spot: Spot): Box {
   const x = spot.x ?? 0;

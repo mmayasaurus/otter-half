@@ -1,22 +1,19 @@
 // The monthly Raft Day card: `full` on its own screen, `home` as a tile.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { celebrate } from '@/core/fx';
+import { celebrate, sfx } from '@/core/fx';
 import { go } from '@/core/nav';
 import { LABEL } from '@/core/copy';
 import { Button, Card, ListRow } from '@/core/ui';
-import { RECAP_CONFIG } from '../config';
-import { useRaftDay } from '../hooks';
-import { openKey } from '../store';
+import { useEngine, useRaftDayCard } from '../hooks';
 import { text } from '../strings';
-import { useFirstOpenReceipt } from './FirstSeasonBody';
 import { PennantScene } from './Scenes';
-import { ReactionRow, useParts } from './parts';
+import { ReactionRow } from './parts';
 
 const ICON: Readonly<Record<string, string>> = { together: '🦦', game: '🎲', 'kept-question': '💬' };
 
 export function RaftDayCard({ month, variant = 'full' }: { month?: string; variant?: 'home' | 'full' }) {
-  const { card } = useRaftDay(month);
+  const { card } = useRaftDayCard(month);
   if (!card) return null;
   if (variant === 'full') return <FullCard month={card.month} />;
   const first = card.rows[0];
@@ -42,22 +39,21 @@ export function RaftDayCard({ month, variant = 'full' }: { month?: string; varia
 }
 
 function FullCard({ month }: { month: string }) {
-  const { card, reactions, react, opened, markOpened } = useRaftDay(month);
-  const { RewardChips } = useParts();
-  const receipt = useFirstOpenReceipt(openKey.raftDay(month), RECAP_CONFIG.raftDay.rewardKey, card !== null);
+  const { card, reactions, react, opened, markOpened } = useRaftDayCard(month);
+  const answersOpen = useEngine().useAnswersOpen(card?.n ?? 0);
+  const pennant = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!opened) markOpened();
+    if (opened) return;
+    markOpened();
+    sfx.play('success');
+    celebrate('stars', { origin: pennant.current, count: 24 });
   }, [opened, markOpened]);
-  useEffect(() => {
-    if (receipt) celebrate('pearls', { count: 24, sound: 'pearl' });
-  }, [receipt]);
   if (!card) return null;
   return (
     <div className="flex flex-col gap-5" data-tone="together">
       <article className="oh-card overflow-hidden" data-variant="raised" data-pad="none">
-        <PennantScene n={card.n} />
+        <div ref={pennant}><PennantScene n={card.n} /></div>
         <h2 className="px-5 pt-5 pb-2 text-center font-display text-3xl font-semibold text-balance text-ink">{card.title}</h2>
-        {receipt && <div className="flex justify-center pb-2"><RewardChips receipt={receipt} anchor="inline" /></div>}
         {card.rows.map((row) => (
           <ListRow
             key={row.key}
@@ -68,9 +64,10 @@ function FullCard({ month }: { month: string }) {
             onClick={row.link ? () => go(row.link!) : undefined}
           />
         ))}
-        <div className="m-4 rounded-card border-2 border-dashed border-shell bg-shell-soft px-5 py-4 text-center">
-          <h3 className="text-sm font-bold text-shell">{text('raftday.question.heading')}</h3>
-          <p className="mt-1 font-display text-xl leading-snug text-pretty text-ink">{card.question.text}</p>
+        <div className="m-4 flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-shell bg-shell-soft px-5 py-4 text-center">
+          <h3 className="text-sm font-bold text-ink-2">{text('raftday.question.heading')}</h3>
+          <p className="font-display text-xl leading-snug text-pretty text-ink">{card.question.text}</p>
+          <Button variant="secondary" onClick={() => go(`/almanac/raft-days/${card.n}`)}>{text(answersOpen ? 'btn.answers' : 'btn.answer')}</Button>
         </div>
       </article>
       <ReactionRow reactions={reactions} onReact={react} />

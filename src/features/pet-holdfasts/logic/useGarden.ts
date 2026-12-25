@@ -9,9 +9,9 @@ import type { CareEntry, CareItem, LocalDay, MemberId } from '@/kits/pet-cove-ki
 import { useMyOtter, usePartnerOtter } from '@/kits/pet-otter-kit';
 import { bedOf, byBed } from './bed';
 import type { Bed } from './bed';
-import { ID, PASS, STALKS } from './constants';
-import { runEffects } from './effects';
-import { checkpoint, initialStalk, liveStalk, readStalk, stalkView } from './growth';
+import { ID, ORPHAN_MS, PASS, STALKS } from './constants';
+import { payOut, tellCanopy } from './effects';
+import { checkpoint, initialStalk, liveStalk, owedEffects, paidAfter, readStalk, stalkView } from './growth';
 import type { StalkDoc, StalkView } from './types';
 import { careFrom } from './window';
 
@@ -104,8 +104,8 @@ export function useGardenData(): Garden {
   }, []);
 
   // ---- checkpoints -------------------------------------------------------------------------------------------
-  const latest = useRef({ live, stalks, entries, members, online, syncing, me, partner });
-  latest.current = { live, stalks, entries, members, online, syncing, me, partner };
+  const latest = useRef({ growing, entries, members, online, syncing, me, partner });
+  latest.current = { growing, entries, members, online, syncing, me, partner };
   const running = useRef(false);
 
   const pass = useCallback(async (): Promise<void> => {
@@ -115,30 +115,27 @@ export function useGardenData(): Garden {
       const l = latest.current;
       // While months are still arriving, an older one could be skipped for good. The next trigger tries again.
       if (!l.online || l.syncing) return;
-      for (const { item } of l.live) {
+      for (const { item, archived } of l.growing) {
         const doc = db.get<StalkDoc>(STALKS, item.id);
         if (!doc) {
-          await db.set<StalkDoc>(STALKS, item.id, initialStalk(item, item.acceptedBy?.[0] ?? l.me.id, item.createdAt, day.key(item.createdAt)), { ifRev: 0 })
-            .catch((error: unknown) => { if (!expected(error)) throw error; });
+          if (archived || now() - item.createdAt < ORPHAN_MS) continue;
+          await db.set<StalkDoc>(STALKS, item.id, initialStalk(item, item.acceptedBy?.[0] ?? l.me.id, item.createdAt, day.key(item.createdAt)), { ifRev: 0 }).catch(unlessExpected);
           continue;
         }
         const kept = readStalk(doc.data);
-        const input = { entries: l.entries, members: l.members, now: now() };
-        if (!kept || doc.pending || checkpoint(kept, input).stalk === kept) continue;
-        let last: ReturnType<typeof checkpoint> | undefined;
-        try {
-          await db.update<StalkDoc>(STALKS, item.id, (cur) => {
-            const base = readStalk(cur);
-            if (!base) throw new ConflictErrorLike();
-            last = checkpoint(base, { ...input, now: now() });
-            return last.stalk === base ? (cur as StalkDoc) : last.stalk;
+        if (!kept || doc.pending) continue;
+        const input = { entries: l.entries, members: l.members };
+        if (!archived && checkpoint(kept, { ...input, now: now() }).stalk !== kept) {
+          let reached = false;
+          const stored = await change(item.id, (base) => {
+            const next = checkpoint(base, { ...input, now: now() });
+            reached = next.reached;
+            return next.stalk;
           });
-        } catch (error) {
-          if (expected(error) || error instanceof ConflictErrorLike) continue;
-          throw error;
+          // `reached` is from the attempt the server accepted: an earlier one of the same call left no trace.
+          if (stored && reached && l.partner) tellCanopy(item.id, item.title);
         }
-        // Only the pass that the server accepted has effects; an earlier attempt of the same call left no trace.
-        if (last) runEffects(last.events, last.stalk, item.title, l.partner !== null);
+        await settleUp(item.id, item.title);
       }
     } catch (error) {
       console.warn(`[${ID}] a checkpoint did not finish; it will be tried again`, error);
@@ -168,7 +165,33 @@ export function useGardenData(): Garden {
 }
 
 /** Thrown inside an update to abort it: the stalk went away or cannot be read. */
-class ConflictErrorLike extends Error {}
+class NoStalk extends Error {}
+const unlessExpected = (error: unknown): undefined => { if (!expected(error)) throw error; };
+
+/** Compare-and-set on one stalk. False when it has to wait for the next pass. */
+async function change(itemId: string, next: (stalk: StalkDoc) => StalkDoc): Promise<boolean> {
+  try {
+    await db.update<StalkDoc>(STALKS, itemId, (cur) => {
+      const base = readStalk(cur);
+      if (!base || !cur) throw new NoStalk();
+      const after = next(base);
+      return after === base ? cur : after;
+    });
+    return true;
+  } catch (error) {
+    if (expected(error) || error instanceof NoStalk) return false;
+    throw error;
+  }
+}
+
+/** Pays what the stored stalk has earned, then writes down that it is paid. */
+async function settleUp(itemId: string, title: string): Promise<void> {
+  const stalk = readStalk(db.get<StalkDoc>(STALKS, itemId)?.data);
+  const owed = stalk ? owedEffects(stalk) : [];
+  if (!stalk || owed.length === 0) return;
+  await payOut(owed, stalk, title);
+  await change(itemId, (base) => (owedEffects(base).length ? { ...base, paid: paidAfter(base.paid, owed) } : base));
+}
 
 export const GardenContext = createContext<Garden | null>(null);
 export function useGarden(): Garden {

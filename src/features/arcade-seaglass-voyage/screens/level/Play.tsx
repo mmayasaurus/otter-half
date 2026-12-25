@@ -155,7 +155,7 @@ export function BoardFit({ children }: { children: React.ReactNode }) {
   }, [box]);
   return (
     <div ref={setBox} className="flex h-full w-full items-center justify-center">
-      {width > 0 && <div className="relative" style={{ width }}>{children}</div>}
+      {width > 0 && <div className="relative isolate" style={{ width }}>{children}</div>}
     </div>
   );
 }

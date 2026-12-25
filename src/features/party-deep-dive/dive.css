@@ -37,3 +37,5 @@
 @media (prefers-reduced-motion: reduce) {
   .dd-water { transition: none; }
 }
+.dd-bob { animation: dd-bob 4.2s ease-in-out infinite alternate; }
+@keyframes dd-bob { from { transform: translateY(-0.15rem) rotate(-1deg); } to { transform: translateY(0.3rem) rotate(1deg); } }

@@ -5,13 +5,13 @@ import { day, useToday } from '@/core/services';
 import { refKey, type UsRef } from '@/kits/us-common-kit';
 import { doneIndex, envelopeIndex } from './envelope-index';
 import {
-  boxEnvelopes, canOpen, checkEnvelopeSizes, cleanLabel, defaultTellSender, nextOpeningDelay, normaliseRule, viewEnvelope,
+  boxEnvelopes, canOpen, checkEnvelopeSizes, cleanLabel, defaultTellSender, nextOpeningAt, normaliseRule, viewEnvelope,
   type DoneLookup, type EnvelopeEntry, type ViewCtx,
 } from './envelope-logic';
 import { SealError } from './errors';
 import { assertCollection, assertEnvelopeId, safeKey, stampId, strictId } from './ids';
 import { MAX_CAS_ATTEMPTS } from './pair-logic';
-import { cacheReady, isNamed, myId, partnerId, useWake } from './platform';
+import { cacheReady, isNamed, myId, partnerId, useWakeAt } from './platform';
 import type { DoneDoc, Envelope, EnvelopeBox, EnvelopeDoc, MemberId, OpenStampDoc, RevealRule, SealStrength } from './types';
 
 export const DONE = 'us-seal-kit.done';
@@ -31,7 +31,7 @@ function useViewCtx(docs: readonly Doc[]): ViewCtx {
   const today = useToday();
   const { docs: doneDocs } = useCollection(DONE);
   const entries = useMemo(() => [...envelopeIndex(docs).values()], [docs]);
-  const tick = useWake(nextOpeningDelay(entries, now()));
+  const tick = useWakeAt(nextOpeningAt(entries, now()));
   // `tick` stands for the clock: a new context is made when an opening time passes
   return useMemo(() => ({ me, partner, now: now(), today, doneAt: doneLookup(doneDocs) }), [me, partner, today, doneDocs, tick, docs]);
 }
@@ -58,9 +58,7 @@ export function useEnvelope<T extends Json>(collection: string, id: string | nul
 export function useCanOpen(e: Envelope<unknown> | undefined): boolean {
   const today = useToday();
   const { docs } = useCollection(DONE);
-  const when = e?.rule.type === 'at' ? e.rule.when : undefined;
-  const wait = when === undefined ? undefined : when - now();
-  useWake(wait !== undefined && wait > 0 ? Math.min(wait + 20, 12 * 3_600_000) : undefined);
+  useWakeAt(e?.rule.type === 'at' && e.rule.when > now() ? e.rule.when : undefined);
   return !!e && canOpen(e, now(), today, doneLookup(docs));
 }
 

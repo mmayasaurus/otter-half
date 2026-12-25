@@ -8,7 +8,8 @@ import type { PlankFacts } from '../logic/planks';
 import { answerFirst, chooseQuestion, handOver, openBasket, saveDraft, tuck, untuck } from '../ops/basket';
 import { latchPlanks, openAllCrates, openCrate, openersOf } from '../ops/journey';
 import { confirmYes, declinePartner, joinRaft, launchRaft, liveCode, readPendingCode, retryConfirm, savePendingCode, shareInvite, switchRaft } from '../ops/pairing';
-import { journeyDoc, myDoc, planksDoc, readBasket } from '../ops/store';
+import { continueRestart, makePlan, restartPlan } from '../ops/restart';
+import { answerDoc, journeyDoc, myDoc, planksDoc, readBasket } from '../ops/store';
 import type { MemberSetup } from '../ports';
 import { makePhone, type Phone, type PhoneOptions } from '../testing/phone';
 import { FakeServer, HOUR } from '../testing/server';
@@ -174,6 +175,38 @@ describe.each(['member', 'restart'] as const)('not my person (removal: %s)', (re
   });
 });
 
+describe('starting over, cut short', () => {
+  beforeEach(() => setup({ removal: 'restart' }));
+  const packed = async () => {
+    await launch();
+    await saveDraft(a.env, 'answer', { questionId: 'fq-snack', text: 'Figs' });
+    await tuck(a.env, 'answer');
+    makePlan(a.env);
+  };
+  it('goes on from the plan when the old Raft is already gone', async () => {
+    await packed();
+    server.dissolve(raftOf(a).id);
+    expect(a.raft()).toBeNull();
+    a.set({ offline: true });
+    expect(await continueRestart(a.env)).toBe(false);
+    expect(restartPlan(a.env)).not.toBeNull();
+    a.set({ offline: false });
+    expect(await continueRestart(a.env)).toBe(true);
+    expect(raftOf(a)).toMatchObject({ name: 'The Kelp Knot', launched: true });
+    expect(answerDoc(a.env, a.me() ?? '')).toMatchObject({ text: 'Figs', memberId: a.me() });
+    expect(a.raft()?.code?.code).toBeTruthy();
+    expect(restartPlan(a.env)).toBeNull();
+    expect(await continueRestart(a.env)).toBe(false);
+  });
+  it('drops the plan when nothing had happened yet', async () => {
+    await packed();
+    const before = raftOf(a).id;
+    expect(await continueRestart(a.env)).toBe(false);
+    expect(raftOf(a).id).toBe(before);
+    expect(restartPlan(a.env)).toBeNull();
+  });
+});
+
 describe('switching Rafts', () => {
   const draft = (code: string): WelcomeDraft => ({ id: 'd', step: 'join', name: 'Bo', color: BO.color, otter: BO.otter, joining: { code, peek: null, attemptId: 'sw-1', switching: true }, touchedAt: 0 });
   it('leaves the solo Raft and joins the other', async () => {
@@ -279,6 +312,18 @@ describe('first question', () => {
     expect(a.raft()?.feed.map((f) => f.line)).toContain('We opened our first question.');
     expect(await answerFirst(b.env, 'changed my mind')).toMatchObject({ shells: 0 });
     expect(server.row(raftOf(a).id, COLL.firstq, b.me() ?? '')?.data).toMatchObject({ text: 'Crisps' });
+  });
+  it('is sealed by the server: they can see that it is there, not what it says', async () => {
+    const code = await launch();
+    await saveDraft(a.env, 'answer', { questionId: 'fq-snack', text: 'Figs' });
+    await tuck(a.env, 'answer');
+    await join(code);
+    expect(b.env.docs.get(COLL.firstq, a.me() ?? '')).toMatchObject({ locked: true, data: null });
+    expect(basketOf(readBasket(b.env, a.me() ?? '')).answer).toMatchObject({ text: '', state: 'tucked' });
+    expect(await saveDraft(a.env, 'answer', { questionId: 'fq-snack', text: 'Ripe figs' })).toBe(true);
+    expect(await answerFirst(b.env, 'Crisps')).toMatchObject({ pearls: 1 });
+    expect(answerDoc(b.env, a.me() ?? '')).toMatchObject({ text: 'Ripe figs' });
+    expect(await saveDraft(a.env, 'answer', { questionId: 'fq-snack', text: 'Too late' })).toBe(false);
   });
   it('can be changed while it is the only one, without paying twice', async () => {
     await aboard();

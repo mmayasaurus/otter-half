@@ -45,9 +45,15 @@ describe('since you were here', () => {
     expect(m.map((x) => `${x.itemId}:${x.kind}:${x.count}`)).toEqual(['i2:canopy:1', 'i2:lantern:1', 'i1:lantern:2']);
     expect(playlist(m)).toMatchObject({ cards: [m[0], m[1]], rest: { lanterns: 2, other: 0 } });
   });
+  it('is quiet on a new phone, and about what I planted myself', () => {
+    expect(momentsSince(undefined, [w('i1', 3, 'canopy')])).toEqual([]);
+    expect(momentsSince({}, [{ ...w('i1', 3), mine: true }])).toEqual([]);
+    expect(momentsSince({ i1: { l: 0, f: 0 } }, [{ ...w('i1', 3), mine: true }])).toHaveLength(1);
+    expect(momentsSince({}, [w('i1', 3)])).toHaveLength(1);
+  });
   it('never repeats itself, and never forgets when an undo takes a lantern away', () => {
     const seen = seenAfter({}, [w('i1', 2), w('i2', 0)]);
-    expect(seen).toEqual({ i1: { l: 2, f: 0 } });
+    expect(seen).toEqual({ i1: { l: 2, f: 0 }, i2: { l: 0, f: 0 } });
     expect(seenAfter(seen!, [w('i1', 1)])).toBeNull();
     expect(momentsSince(seen!, [w('i1', 2)])).toEqual([]);
   });

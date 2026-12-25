@@ -227,10 +227,12 @@ interface Facts {
   band?: CheckBand; pick?: string; other?: string; how?: string;       // story: labels, not ids
   total?: number; trait?: Id; setbackLine?: string;                    // optional extras (data.line)
   frayFor?: MemberId; frayRule?: number; fraySkill?: Id;
-  name?: string; to?: string; level?: number; baseId?: Id; stationId?: Id; index?: number }
+  name?: string; to?: string; level?: number; baseId?: Id; stationId?: Id; index?: number;
+  title?: string; fish?: string; spot?: string }                       // names, not ids: errand, galley.page, fish.first
 ```
 
-Wrong types are treated as absent. `level.up` reads its number from `data.to`; `gift.given` reads a member id from `data.to`.
+Wrong types are treated as absent. `level.up` reads its number from `data.to`; `gift.given` reads a member id from `data.to`;
+`galley.page` reads `title` from `data.recipe`; `station.built` reads `stationId` from `data.station`.
 
 ### 4.2 Dabble's lines: a text that never changes
 
@@ -241,8 +243,8 @@ interface Variant { id: string; text: string; needs?: (keyof Facts)[]; when?: (f
 export const BANK: Record<Id /* kind */, { one: Variant[]; many?: Variant[] }>;
 ```
 
-1. **Authored line first.** For `run.scene` and `run.tieup`, when the loaded scene has its own Dabble line (`scene.yarn` as a string, or
-   `scene.yarn.text`), use it. Same text for every couple, and it is better than a template.
+1. **Authored line first.** For `run.scene` and `run.tieup`, when the loaded scene has its own Dabble line (`scene.yarn`, a
+   string), use it. Same text for every couple, and it is better than a template.
 2. Otherwise take the kind's `one` list. An unknown kind uses the `generic` list.
 3. Keep variants whose `needs` are all present in the entry, whose `when` passes, and whose `since` (default 0) is at or before
    `e.at`. Eligibility depends **only on the entry**, never on what content is loaded or who is reading.
@@ -262,7 +264,7 @@ lines, because a new variant carries `since` = its release time; a shipped varia
 | `{thing}` | encounter, Snarl, scene, item or station name from content | per kind: "a small tangle", "a large tangle", "a stop along the line", "something useful", "the lodge" |
 | `{place}` | region name | "the Latitudes" |
 | `{rounds}`, `{miscount}` | rounds, and rounds + 1 | not eligible |
-| `{pick}`, `{other}`, `{splice}`, `{name}`, `{level}` | from facts | not eligible |
+| `{pick}`, `{other}`, `{splice}`, `{name}`, `{level}`, `{title}`, `{fish}`, `{spot}` | from facts | not eligible |
 
 Names go through `cleanName`. A renamed Tender appears under the new name in old lines; that is intended, and it is the only
 thing about a line that can change.
@@ -306,9 +308,9 @@ No card says whose roll or whose setback it was. That is on the scene page, wher
 | 9 | `line.tied` |
 | 8 | `run.snarl` (settled), `star.named` |
 | 6 | `splice.first`, `twokey.made` |
-| 5 | `hero.sworn`, `level.up` |
+| 5 | `hero.sworn`, `level.up`, `errand` |
 | 4 | `run.scene`, `run.knotty`, `station.built`, `gift.given` |
-| 3 | `run.camp`, `kettle.answered`, `run.regroup` |
+| 3 | `run.camp`, `kettle.answered`, `run.regroup`, `galley.page`, `fish.first` |
 | 2 | `run.untangle`, `fray.held`, `errand.back`, `waymark.left` |
 | 1 | `expedition.set-out`, unknown kinds |
 
@@ -469,6 +471,7 @@ the overview's banned words, no lesson, nothing about time passing.
 | `run.knotty`, `run.snarl`, `run.camp`, `run.regroup`, `run.tieup` | 6 each |
 | `hero.sworn`, `expedition.set-out`, `line.tied`, `star.named`, `gift.given`, `twokey.made`, `level.up` | 5 each |
 | `fray.held`, `splice.first`, `kettle.answered`, `waymark.left`, `station.built`, `errand.back` | 5 each |
+| `errand`, `galley.page`, `fish.first` (written by `rpg-quests`, `rpg-galley`, `rpg-fishing`) | 5 each |
 | `generic` | 5 |
 | Openers | 6 `first`, 12 `new`, 8 `quiet` |
 | Card sets | 8 `setback`, 8 `fray` |
@@ -476,7 +479,7 @@ the overview's banned words, no lesson, nothing about time passing.
 | Shape hints, and silhouette toasts | 8 and 6 |
 | Margin notes, endpapers | 6 Splice (one per opening Calling), 8 family, 10 chapter |
 
-About 220 short lines. At least five variants of every kind must have no `needs` beyond the data keys that kind always carries, so
+About 235 short lines. At least five variants of every kind must have no `needs` beyond the data keys that kind always carries, so
 that every entry has a real choice.
 
 ### 6.2 Entry lines (examples)
@@ -493,6 +496,9 @@ that every entry has a real choice.
 10. `gift.given`: "{who} gave {thing} away and looked pleased about it. The bow was my idea. There was no bow."
 11. `level.up`: "The Tenders are Level {level}. I asked what of. Marigold said 'paperwork' and closed the hatch."
 12. `kettle.answered`: "The Kettle asked, and two answers went in. I was not told them. I only heard the lid."
+13. `errand`: "'{title}' is settled. I filed it under T, for 'the'."
+14. `galley.page`: "{who} wrote a page called {title}. I have licked it, for accuracy."
+15. `fish.first`: "{who} met a {fish} at {spot}. I asked how big. The paws went wider each time."
 
 ### 6.3 Openers and cards (examples)
 
@@ -585,7 +591,7 @@ or an instant state.
    1,000 generated windows).
 2. The same entry gives the same sentence on both phones, after a reload, with content missing, and after new variants with a later
    `since` are added.
-3. Every kind in `YARN_KINDS` has at least five variants, and an unknown kind renders a generic line without an error.
+3. Every kind in `YARN_KINDS` (from `rpg-save`), and `errand`, `galley.page` and `fish.first`, has at least five variants, and an unknown kind renders a generic line without an error.
 4. The bookmark moves on "Turn the page" or after 6 visible seconds, never backwards; leaving earlier keeps the recap new.
 5. With nothing new, the last recap is shown again. No text on any screen mentions a gap, an absence or an elapsed time.
 6. My bookmark document is private: it does not appear on my partner's phone or in their local cache.
@@ -680,12 +686,13 @@ Each step ships on its own; if time runs short, cut margins and the folding of u
 
 | # | To | Request | Fallback |
 |---|---|---|---|
-| R1 | `rpg-lodge` | `gives` for Hearth in v1: 1 "The Yarn, as written" · 2 "A picture on every scene page" · 3 "Dabble's margin notes on Splices" · 4 "Margin notes in Lost and Settled" · 5 "A last word on every tied island" | the strings there now describe the later stages and would promise too much |
+| R1 | `rpg-lodge`, `rpg-content` | **Settled:** the lodge's table (its 4.2) now has the five v1 strings for the Hearth; `rpg-content` ships them as `gives` | — |
 | R2 | `rpg-story` | name `rpg-chronicle` as a reader of `rpg-story.festivals` | leave out toasts and "Join the party" |
 | R3 | `rpg-battle`, `rpg-story` | the optional keys `rpg-hub` asked for: `best`; `trait`, `total`, `line`; a `fray.held` entry with `frayFor`, `frayRule`, `fraySkill`; and `rpg-battle` saying `splice.first` with the Splice id in `name` | cards use their simpler wording; a first Splice appears in the journal but not in the timeline |
 | R4 | `rpg-content` | export the two rule texts per behavior (its 4.6) and a codex line per Loose End | texts in 6.4; no codex line |
 | R5 | `rpg-art-world` | accept `ravels` as a family id (it lists `frays`) | map `ravels` to `frays` in one constant where figures are drawn |
 | R6 | `rpg-save` | an index by run id is not needed, but keep `runId` in every `run.*` entry | rows without one do not open a scene page |
+| R7 | `rpg-save`, `rpg-engine` | list `errand`, `galley.page`, `fish.first` in `YARN_KINDS` (one shape: the engine exports ids, `rpg-save` exports `{ kind, data }`) | `rpg.say` accepts any kind; the bank here has the lines, the hub's recap leaves them out |
 
 ### 11.5 Development
 
@@ -718,3 +725,9 @@ Hearth level, second Tender, and "content offline". Unit tests use the same buil
 5. **Keystone** "Friends of the Unpaired": distinct families settled, tiers 3 / 6 / 8, `pace: 1`, scope `raft`, mark-backed
    (`markOnce('rpg-chronicle.families', family)` when the cabinet is opened).
 6. Search across the Yarn; a printable chapter.
+
+### 11.7 Changes
+
+1. Three more kinds with their own lines: `errand`, `galley.page`, `fish.first`; facts `title`, `fish`, `spot` (4.1, 4.2, 4.4, 6.1).
+2. `scene.yarn` is only ever a string (4.2).
+3. R1 is settled; R7 is new.

@@ -337,7 +337,7 @@ export function swimRound(start: Pond, plans: readonly [Plan, Plan]): StepFrame[
   }
   return frames;
 }
-/** After the third step: count the round and top the pond up to five friends, about as near to one lead as the other. */
+/** After the third step: count the round and top the pond up to seven friends, about as near to one lead as the other. */
 export function settle(pond: Pond, rng: RngLike): Pond {
   const next = { ...pond, round: pond.round + 1, friends: pond.friends.slice() };
   if (outcome(next)) return next;
@@ -597,7 +597,7 @@ kit as a visible handicap.
 
 ```ts
 import { allCells, distance, LOG_ROWS, placeRocks, rowOf, step, stepWrapped, type Dir } from './pond';
-import { rng, type Rng } from '@/core/gamekit/rng';
+import { rng, type Rng } from '@/core/gamekit';
 export type Comfort = 'calm' | 'rolling' | 'choppy';
 export const FEEL = {
   calm: { start: 22, floor: 13, every: 5, grace: 12, wrap: true, logs: false },
@@ -768,9 +768,12 @@ Consequences to respect:
 | `arcade-pup-parade.howto` | device | how-to has been shown |
 | `arcade-pup-parade.steer` | `useMySetting` | `'swipe'` (default) or `'pad'` |
 
-When `KIT_CAPS.drafts` is true, Classic saves `JSON.stringify(swim)` with `useRunDraft(context)` after each friend and
-on pause, offers "Carry on with 14 in line?" on the next start, and clears it on the end or on leaving. Without the
-capability a killed app forgets the run; nothing is submitted and no attempt is spent.
+**Drafts.** `useRunDraft(context)` works (`KIT_CAPS.drafts` is true) for **daily and challenge runs only**. Classic saves
+`{ elapsedMs, blob: JSON.stringify({ v: RULES_VERSION, swim }) }` after each friend, on pause and on leaving; it is
+under 1 KB against a limit of 8,192 characters. Opening the same dip or challenge again finds the draft and starts
+paused under "Carry on with 14 in line", in the comfort level stored in `swim`. A draft with another `v` or one that
+does not parse is cleared and the run starts fresh. Do **not** clear it on leaving, or a sealed pond could be practised
+without end; `submitRun` clears it. Free runs keep nothing: closing the app forgets them.
 
 ### 5.4 Writes and connection
 
@@ -953,7 +956,8 @@ Avoid shaking the board: the hop travelling down a long line is the signature ef
     does not change when mine does.
 16. Classic: a 3-turn stair-step can be drawn in one touch; a turn made within the breath before a bump saves the run;
     reversing never ends it; "Dip again" starts within 300 ms.
-17. `?daily=` and `?challenge=` runs use the given seed and context and submit once. Leaving a run submits nothing.
+17. `?daily=` and `?challenge=` runs use the given seed and context and submit once. Leaving a run submits nothing, and
+    opening the same dip or challenge again carries on from the draft.
 18. Calm wraps at all four sides. In choppy a log never moves onto a pup or the friend.
 19. Unpaired: Classic and Practice work and the duel card shows the partner gate. Every state in section 3 has a
     screen with no dead end.
@@ -1026,8 +1030,7 @@ bots, to be checked with real thumbs. The first things to tune are `start` and `
   `onDown` and `onMove` in CSS pixels.
 - **Interpolation** in Classic is `1 - wait / periodFor(comfort, got)`; clamp it to 1 during the breath. Never write
   drawn positions back. A wrapping otter is drawn twice, once at each side.
-- **Kit readiness.** At the time of writing arcade-kit's hooks and components are exported from stubs with final types.
-  The Match kit's simultaneous turns, `MatchShell` and `staleDays` are implemented.
+- **Kit readiness.** arcade-kit and the Match kit's simultaneous turns, `MatchShell` and `staleDays` are all implemented.
 - **Two-phone script.** The ponds are canvases, so in development builds expose `window.__pup = { duel(): Pond | null,
   classic(): Swim | null, steer(dir: Dir): boolean }`. The planning buttons carry `data-turn="L|F|R"`, the lock button
   `data-testid="lock-plan"` and the replay `data-testid="round-replay"`. Scenario: items 6 and 7 of the checklist,
@@ -1051,3 +1054,14 @@ replay before the result, the preview, the vectors, reduced motion.
 **Later:** a guest book collecting every pup name the two of you have met; live co-op with two parades gathering from
 one pond without crossing; larger ponds; drifting logs or currents in the duel; a "same plan" flourish when both
 chose identical moves; replaying a whole finished duel in thirty seconds.
+
+---
+
+## Changes
+
+Review pass, for anyone who has already started from this file:
+
+- 4.3: a comment said five friends; the rule and the code are seven (`FRIENDS = 7`). No behaviour changed.
+- 4.8: `rng` is imported from the game kit's entry, `@/core/gamekit`.
+- 5.3: drafts cover daily and challenge runs only and survive leaving; checklist 17 follows.
+- 11.4: the kit is finished. All vectors in 4.4 and 4.8 and `testGame` with 200 games were run again and pass.

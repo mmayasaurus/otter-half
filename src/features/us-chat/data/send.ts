@@ -7,7 +7,7 @@ import { getPref, setPref } from '@/core/prefs';
 import { moment, sendWave, unkeep } from '@/kits/us-common-kit';
 import type { UsRef } from '@/kits/us-common-kit';
 import { CHAT_REF, COLL, FEATURE, TOTALS_ID, isUnsent, messageRefId, pinId } from '../model';
-import type { ChatMessage, EarPin, MemberId, Msg, PhotoRef, QuickTapId, ReplyRef, Totals } from '../model';
+import type { ChatMessage, EarPin, Msg, PhotoRef, QuickTapId, ReplyRef, Totals } from '../model';
 import { anyActive } from '../logic/ear';
 import { unsendPatch } from '../logic/edit';
 import { completesExchange } from '../logic/exchange';

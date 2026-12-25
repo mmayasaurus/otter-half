@@ -303,7 +303,8 @@ export interface AlmanacPorts {
   grant(req: { key: RewardKey; sourceId: string; memberId?: MemberId }): Promise<unknown>;
   preview(key: RewardKey): { shells: number; pearls: number; bondXp: number };
   notify?(n: NoticeInput): Promise<unknown>;
-  resolve?(tag: string): Promise<void>;
+  /** Clears the notice with this tag: mine, or both of ours when what it announced is shared. */
+  resolve?(tag: string, whose?: 'me' | 'both'): Promise<void>;
   post?(p: FeedPost): Promise<void>;
   bump?(stat: string, by?: number): void;
   holidaysActive?(): boolean;

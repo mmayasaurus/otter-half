@@ -5,12 +5,12 @@ import type {
   RecapSettingsDoc, ReportDoc, ReportHistory, SuggestionCandidate, SuggestionClass, TideReport, Weekday,
 } from './types';
 import { COLL, FIRST_SEASON_ID, RECAP_CONFIG } from './config';
-import { NOTICES, fillVars, text } from './strings';
+import { NOTICES, text } from './strings';
 import { EMPTY_LIVE, type Live, type MilestoneKey, type Platform, type Receipt, type Services, type Who } from './port';
 import { composeAshore } from './logic/ashore';
 import { keepsakeLine, toKeepsake } from './logic/cards';
 import { composeReport, pickSuggestion, weekHasActivity } from './logic/compose';
-import { addDays, dayDiff, latestRaftDay, nextDueReport, previousRaftDay, utcMidnight } from './logic/dates';
+import { addDays, dayDiff, nextDueReport, previousRaftDay, utcMidnight } from './logic/dates';
 import { composeFirstSeason } from './logic/firstSeason';
 import { composeRaftDay } from './logic/raftday';
 import { compareText } from './logic/hash';
@@ -281,55 +281,44 @@ export function createRecapStore(p: Platform, s: Services) {
   }
 
   // ---- step 3: Raft Day (spec 4.8) ----------------------------------------------------------------------------------
-  function pairedDayOf(who: Who): DayKey | null {
-    if (who.members.length < 2) return null;
-    return raftDay(who, live.pairedAt ?? Math.max(...who.members.map((m) => m.joinedAt)));
-  }
 
   async function raftDayStep(who: Who): Promise<void> {
-    const pairedDay = pairedDayOf(who);
-    const rd = pairedDay && latestRaftDay(raftDay(who, p.now()), pairedDay);
-    if (!pairedDay || !rd) return;
-    const stored = p.get<RaftDayDoc>(COLL.raftdays, rd.month)?.data;
+    // The Almanac owns the date, n, the question, the Pearls, the notice and the feed line. This is only the card.
+    const { raftDay: rd, pairedDay } = live;
+    if (!rd || !pairedDay) return;
+    const month = rd.date.slice(0, 7);
+    const stored = p.get<RaftDayDoc>(COLL.raftdays, month)?.data;
     if (stored) {
-      const age = dayDiff(raftDay(who, p.now()), rd.day);
+      const age = dayDiff(raftDay(who, p.now()), rd.date);
       const settled = p.now() - stored.composedAt >= CFG.raftDay.repairAfterMs;
       if (stored.v === 1 && !stored.effects && settled && age < CFG.raftDay.repairDays) await raftDayEffects(stored);
       return;
     }
     if (!p.online()) return;
-    const from = previousRaftDay(rd.day, pairedDay);
-    const feed = await feedOfDays(who, from, addDays(rd.day, -1));
+    const from = previousRaftDay(rd.date, pairedDay);
+    const feed = await feedOfDays(who, from, addDays(rd.date, -1));
     const favourite = live.favouriteQuestion
-      ? await live.favouriteQuestion(utcMidnight(from), utcMidnight(rd.day), `${who.raftId}|${rd.month}`).catch((e: unknown) => {
+      ? await live.favouriteQuestion(utcMidnight(from), utcMidnight(rd.date), `${who.raftId}|${month}`).catch((e: unknown) => {
           logFailure('kept question', e);
           return null;
         })
       : null;
     const card = composeRaftDay({
-      raftId: who.raftId, month: rd.month, day: rd.day, n: rd.n, members: who.members.map((m) => m.id), feed,
+      raftId: who.raftId, month, day: rd.date, n: rd.n, question: rd.question, members: who.members.map((m) => m.id), feed,
       togetherDays: live.togetherDays, games: games(), hiddenModules: live.hiddenModules, favourite,
-      usedQuestionIds: p.list<RaftDayDoc>(COLL.raftdays).map((d) => d.data.questionId).filter(Boolean),
     });
-    const doc: RaftDayDoc = { v: 1, month: rd.month, day: rd.day, n: rd.n, card, questionId: card.question.id, composedAt: p.now() };
-    if ((await p.put(COLL.raftdays, rd.month, doc, 0)) !== 'ok') return;
+    const doc: RaftDayDoc = { v: 1, month, day: rd.date, n: rd.n, card, questionId: card.question.id, composedAt: p.now() };
+    if ((await p.put(COLL.raftdays, month, doc, 0)) !== 'ok') return;
     s.bumpStat('meta-recap.raftdays');
     await raftDayEffects(doc);
   }
 
-  /** Every call here is idempotent by its own key, so a second phone may repeat it. */
+  /** Idempotent by the card's id, so a second phone may repeat it. */
   async function raftDayEffects(doc: RaftDayDoc): Promise<void> {
-    const link = `/report/raft-day/${doc.month}`;
-    await s.grant({ key: CFG.raftDay.rewardKey, sourceId: doc.month, quiet: true });
     const cardId = await s.saveCard({
       kind: 'recap.raft-day', id: doc.month, moduleId: 'meta-recap', by: 'raft', day: doc.day, title: doc.card.title,
       lines: [...doc.card.rows.map((r) => `${r.label}: ${r.text}`), doc.card.question.text].map(keepsakeLine),
-      art: '🚩', link,
-    });
-    await s.post({ kind: 'recap.raft-day', line: text('feed.raftday', { n: doc.n }), weight: 3, sourceId: openKey.raftDay(doc.month), link, icon: '🚩' });
-    await s.notice({
-      kind: 'recap.raft-day', title: fillVars(NOTICES['notice.app.raftday.title'], { n: doc.n }), link,
-      tag: openKey.raftDay(doc.month), icon: '🚩',
+      art: '🚩', link: `/report/raft-day/${doc.month}`,
     });
     await p.merge(COLL.raftdays, doc.month, { effects: true, cardId });
   }

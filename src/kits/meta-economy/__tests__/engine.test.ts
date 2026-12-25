@@ -5,6 +5,9 @@ import { boot, type App } from '../testing/phone';
 import { cumulativeXp } from '../curve';
 import type { GrantDoc, PairDoc } from '../types';
 
+// Each test boots fresh phones, modules and all; on a busy machine that alone can take longer than the defaults allow.
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 });
+
 const M = 'test-module';
 const GRANTS = 'meta-economy.grants';
 const PAIRS = 'meta-economy.pairs';

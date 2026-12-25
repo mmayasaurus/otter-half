@@ -829,8 +829,9 @@ No sound, haptics or animation in the kit, but its output is shaped so the consu
     `replay(decodeMoves(log))`. After every turn the two states are deep-equal, `visibleRacks` shows each phone its
     own rack only in `versus` and both racks in `coop`, and both report the same `finalScores` at the end.
 19. **Two-phone scenario (real phones, once `word-raft-tiles` exists):** A plays a word; within a second B's board
-    shows it with the same score; B's rack is unchanged by A's draw; B switches to flight mode, arranges a play,
-    sees a live score, and the move lands when back online.
+    shows it with the same score; B's rack is unchanged by A's draw; B switches to flight mode, arranges a play
+    and still sees a live score; Play is refused while offline (a match move needs the server, it is not queued), the
+    arrangement survives, and Play works once B is back online.
 20. The kit `README.md` documents the API with the three usage examples, lists the measured search timings, and
     states the v1 limits (no generated words over eight letters, no generated lexicon-only words).
 
@@ -902,7 +903,6 @@ and layouts through `TileRules` (the code already reads sizes from `rules`); pos
 best-move puzzle ("Low tide"); free-order co-op turns; a handicap option (bonus tiles or a head start) for
 mismatched players.
 
-
 ## Changes
 
 Corrections after review. The kit's code already follows them; the Match kit and reward points are for `word-raft-tiles`.
@@ -913,4 +913,4 @@ Corrections after review. The kit's code already follows them; the Match kit and
   Pearl (7).
 - `ok` and `ew` are playable from the first move (4.6). `long` exists but stays optional (11).
 - The search accepts tier `familiar` and never suggests a denied word unless `includeDenied` is set (3.4, 4.9).
-- `PAR_FACTOR` is 1.1 (4.11).
+- `PAR_FACTOR` is 1.1 (4.11). Offline moves are refused, not queued (checklist 19).

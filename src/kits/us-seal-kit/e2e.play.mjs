@@ -112,8 +112,28 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     await answer(b).fill('but I want to');
     await pair(b).getByRole('button', { name: 'Seal it' }).click();
     await expect(status(b)).toHaveAttribute('data-pair-status', 'revealed');
+    await a.emulateMedia({ reducedMotion: 'reduce' }); // A opens with motion switched off
+    await expect(status(a)).toHaveAttribute('data-still', '');
     await pair(a).getByRole('button', { name: 'Open together' }).click({ timeout: 20_000 });
     await expect(pair(a).getByText('but I want to')).toBeVisible();
+    await a.emulateMedia({ reducedMotion: null });
+  });
+
+  await step('a lone answer lapses into a letter: locked for its author, readable for B without answering', async () => {
+    await openPlay('three');
+    await answer(a).fill('drifting over');
+    await pair(a).getByRole('button', { name: 'Seal it' }).click();
+    await expect(status(b)).toHaveAttribute('data-pair-status', 'theirs-only');
+    await expect(pair(b).getByRole('button', { name: 'Read it' })).toHaveCount(0);
+    await a.evaluate(async (coll) => { // three days in one write
+      const { db, session, now } = await import('/src/core/sdk/index.ts');
+      await db.merge(coll, `three.p.${session.get().me.id}`, { sealedAt: now() - 73 * 3_600_000 });
+    }, COLL);
+    await expect(spoken(a)).toContainText('gone over to');
+    await expect(pair(a).getByRole('button', { name: 'Unsend' })).toHaveCount(0);
+    await pair(b).getByRole('button', { name: 'Read it' }).click({ timeout: 20_000 });
+    await expect(pair(b).getByText('drifting over')).toBeVisible();
+    await shot('letter');
   });
 
   const box = (p, name) => p.getByTestId(name);

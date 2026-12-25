@@ -6,8 +6,8 @@ Depends on: `word-kit`, `word-tiles-kit`, `word-play-kit`, `word-duo-kit`, platf
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/word/_overview.md` (sections 3, 4.5, 6),
 `docs/specs/word/word-tiles-kit.md` (the rulebook; authoritative for every rule and number of the game),
 `docs/specs/word/word-play-kit.md`, `docs/specs/word/word-duo-kit.md`.
-Kit signatures quoted here come from those specs; where a kit's `index` or `README.md` differs, the kit wins and
-this module adapts (the division of ownership does not change).
+All of these kits and the Match kit (`docs/api/match.md`) are built. Where a kit's `index` or `README.md` differs from
+a call quoted here, the kit wins and this module adapts (the division of ownership does not change).
 
 **Originality note.** Raft Tiles is our own game in a traditional genre (lay letter tiles crossword-style, score
 letter values). Everything that gives a tile game its identity is ours and lives in `word-tiles-kit`: the 11×11
@@ -828,7 +828,8 @@ head-to-head, "your turn" and "game over" notifications). Solo games and all ext
 | A Solo game ends (played out, or given up after 6+ moves) | the owner's phone, in the handler that ends it; guarded by `SoloDoc.reported` | `wordMoment(M, { type: 'finished', ref: gameId, mode: 'solo', vsBot: true, outcome, score })` |
 | I play a turn that beats my best turn score (partner games and Solo) | my phone, after a successful play | `wordMoment(M, { type: 'best', key: 'turn', value, higherIsBetter: true })` and merge `RecordsDoc.bestTurn` |
 | My final score beats my best (Versus, Solo) | my phone, when I first see the result | `best` with `key: 'game'`; merge `bestGame` |
-| A Build game's shared score beats the Raft's best | either phone | `best` with `key: 'build'`; `db.update` on `records/raft` |
+| A Build game's shared score beats the Raft's best | either phone | `db.update` on `records/raft` (the Raft's best lives there), and `best` with `key: 'build'` from each phone, because the kit keeps bests per member |
+| (Any `best`) | | The kit takes the first value as a silent baseline, so decide "New best!" from `RecordsDoc`, and merge it even for the first game |
 | I play a longer word than ever before | my phone | merge `RecordsDoc.longest` (no reward) |
 | I play a Full Haul | my phone | `db.inc(records, me, 'fullHauls', 1)` (no reward; the moment is the reward) |
 | A word I played is a first-time deep find | `word-kit`, inside `recordFind` | see 7.5 |
@@ -1049,8 +1050,9 @@ cursor typing, turn notes, the turn-by-turn bars in the recap.
 
 ### 11.3 The Match kit adapter (`platform/match.ts`)
 
-Written against the Match kit code in the tree (`src/core/match/game.ts`, `logic.ts`, `engine.ts`, `hooks.ts`); its
-public `index` and `docs/api/match.md` did not exist yet, so read them first. This file exposes exactly the
+Import only from `@/core/match`; `docs/api/match.md` is the reference. Things to know: `matchActions(game).create(…)`
+starts a match in code; `useMatches(game).finished` holds only the newest 20; `play` resolves `false` when the move
+was not accepted; the kit writes its own turn, game-over and result items (keys `turn:<id>`, `over:<id>`). This file exposes exactly the
 following and nothing of the kit leaks past it:
 
 ```ts
@@ -1148,8 +1150,8 @@ and work around it inside this file only.
 
 ### 11.7 Risks
 
-- **Kits built in parallel.** Code against the specs named at the top; before finishing, re-read each kit's
-  `index` and `README.md`. The likely gap to request rather than patch is a `feedText` hook on the Match kit (7.3).
+- **One open request.** The Match kit has no `feedText` hook (7.3); ask for it, do not patch the kit. Start from the
+  reducer pattern in the `word-tiles-kit` README.
 - **Drag performance on mid-range phones.** Follow 11.4 exactly; the tap paths are complete without drag, so
   drag may ship a step later without blocking anything.
 - **The line ceiling.** Rules, scoring, search, bot, analysis, codec and copy for failures are the kit's; if a
@@ -1182,3 +1184,10 @@ Build (point at a cell, gift a word start); a live timed mode for the same room;
 over a channel so each can watch the other arrange; the bot, par and recap in a Web Worker; a handicap for
 mismatched players (extra tile or head start); a home widget with the number of rafts waiting on me; photo-style
 sharing of a finished raft into chat; alternate board layouts through `TileRules`.
+
+---
+
+## Changes (critic pass, after the kits were built)
+
+No rule, shape or screen changed. Bests are per member in the kit, so the Raft's best Build lives in `records/raft`
+(7.1); the Match kit facts in 11.3 replace the "read them first" note.

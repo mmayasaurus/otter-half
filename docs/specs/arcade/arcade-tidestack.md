@@ -85,13 +85,14 @@ All paths are inside the feature (`useNav`). Play screens sit inside `<ArcadeShe
 
 Entry parameters on `/` (module contract rule 2) are translated once, with `nav.go(path, { replace: true })`:
 `?mode=endless|sprint|duel|well` → the matching path; `?daily=<raftDay>` → `/play/sprint/daily/<raftDay>`;
-`?challenge=<id>` → look the challenge up with `useChallenge(id)` and go to
-`/play/<its variantId>/challenge/<id>` (unknown id: stay on the lobby with a toast "That challenge has drifted
-away."); `?match=<id>` → `/well`.
+`?challenge=<id>` → `/play/<its variantId>/challenge/<id>`; `?match=<id>` → `/well`. Read them with
+`useArcadeLaunch('arcade-tidestack', RULES_VERSION)`: only a launch whose `state` is `play` is redirected; every
+other state (`done`, `past`, `other-game`, `waiting-for-pace`, `closed`, `update-needed`, `not-found`, `loading`)
+renders the kit's `<LaunchNotice launch onBack={launch.clear} onFreeRun />`, so this feature writes no copy for them.
 
 ### 3.1 Lobby (`/`)
 
-`<ArcadeLobby gameId="arcade-tidestack" modes hero extras />`. The kit renders bests, the rivalry line, open
+`<ArcadeLobby gameId="arcade-tidestack" modes hero extras howTo describeComfort />`. The kit renders bests, the rivalry line, open
 challenges, today's dip entry, the comfort picker and how-to-play.
 
 - **Hero:** a 96 px tall code-drawn strip: a tiny well with three plank cells bobbing on animated water
@@ -108,7 +109,7 @@ challenges, today's dip entry, the comfort picker and how-to-play.
      Badge: "Your turn" (accent) · "Ready to pass" (a complete draft exists) · "Stage 4 of 10" · none.
 - **Extras:** a `ListRow` "Controls — Drag, right-handed" opening `/controls`; when a voyage is sailing, a small
   card with `<PackedBoardPreview>` of the shared well, the stage name and a progress bar.
-- **Comfort picker:** `<ComfortPicker gameId describe />` with the exact lines in section 4.12.
+- **Comfort picker:** `describeComfort` on `ArcadeLobby` with the exact lines in section 4.12.
 - **Empty state:** first visit shows no bests; the kit's empty copy applies. Add one line under the hero:
   "New here? Start with Rising Tide on calm."
 - **Loading:** cached data renders at once; no spinner.
@@ -149,17 +150,17 @@ Layout, portrait, top to bottom: shell HUD · playfield (well plus one side colu
   fill) where the piece would land.
 - **Start:** a "Ready… Go" count of 90 steps (1.5 s) before step 1. **Pause** (shell button, backgrounding,
   incoming call): the simulation stops, and the well, NEXT and pocket are covered by the pause sheet so a pause
-  cannot be used to study the board. Resuming runs a 60-step "Ready… Go".
+  cannot be used to study the board. Resuming uses the shell's own three-beat count (`resumeCountdown`); do not
+  add a second one.
 - **End of run:** the well dims, a one-line message from the content pool (section 6) shows for 600 ms, then
   `submitRun` and `<ResultsScreen result outcome onRetry onExit canChallenge extra />`. `extra` shows rows
   cleared, best chain, highest tide and (sprint) bail-outs. Retry is tappable within 300 ms of the run ending.
   - Retry in a free run: new seed. Echo race: same seed and echo. Challenge: same seed while
     `attemptsLeft > 0`; otherwise the button reads "Dip again (free)" and starts a free run of that variant.
     Daily: "Dip again for fun" starts a free sprint.
-- **Entry guards:** daily already played (`useDaily(raftDay).mine` exists) → show the kit's daily result with
-  "Dip again for fun". Challenge not open, or `attemptsLeft === 0` → show `<ChallengeReveal>` or the sealed
-  banner instead of starting. Challenge `rulesVersion !== RULES_VERSION` → friendly card "This challenge was
-  made on an older tide table, so it has drifted. No winner, no worries." with a button to send a new one.
+- **Entry guards:** the daily and challenge paths re-check through `useDaily` / `useChallenge`; anything that
+  cannot be played (already dipped, closed, no attempts left, `rulesVersion !== RULES_VERSION`) goes back to
+  `/?daily=…` or `/?challenge=…` with `replace`, where `<LaunchNotice>` explains it.
   Echo missing (`useGhost` undefined on an echo path) → start a normal free sprint and toast "No echo to race
   yet — setting one now."
 - **Errors:** `submitRun` rejecting (offline writes are optimistic, so this is rare) → the results screen still
@@ -168,12 +169,16 @@ Layout, portrait, top to bottom: shell HUD · playfield (well plus one side colu
 
 ### 3.3 Swell Duel (`/duel`)
 
-1. `const link = useVersusLink<DuelEvent, DuelView>({ gameId, variantId: 'endless', bestOf: 3 })`.
+1. `const link = useVersusLink<DuelEvent, DuelView>({ gameId, variantId: 'endless', bestOf: 3,
+   rulesVersion: RULES_VERSION })`, and pass `link` to `<ArcadeShell>`: the shell then draws the synced count, the
+   away pause and `HoldingYourSpot` itself. Do not render those a second time.
 2. `link.status` `idle`/`waiting` → `<LiveLobby link />` (ready check, both comfort levels shown openly). If the
    partner is not online (`usePresence().online === false`) the screen instead shows an `EmptyState`:
    "Swell Duel needs you both here." with "Race their echo instead" and "Send a sprint challenge".
-3. `countdown` → the kit's synced 3-2-1 with the otter high-five. Each phone creates its round simulation with
-   seed `seedFrom(link.seed, 'round', link.rounds.length)` and starts stepping at `link.startAt`.
+3. `countdown` → the shell's synced 3-2-1. `link.seed` is already the seed of the **current round**: each phone
+   creates its round simulation from it whenever it changes, and starts stepping at `link.startAt`. A `countdown`
+   with an **unchanged** seed is a round going on after an absence: keep the wells and continue at the new
+   `startAt`.
 4. `playing` → the play layout from 3.2 with these changes: the side column starts with
    `<PartnerPane status={link.status}>` holding the partner's mini well (from `link.partnerView`: stack, tide,
    their falling piece, their score), then NEXT and POCKET; the bag tray is hidden. The **incoming swell rail**
@@ -181,15 +186,19 @@ Layout, portrait, top to bottom: shell HUD · playfield (well plus one side colu
    next lock are solid coral and pulse, rows that arrived during the current piece are outlined. The HUD shows
    `<SeriesScore rounds me partner />` and my score.
 5. Round end → a card over the well: "{Name} takes the round" or "Both washed over — {name} had more points"
-   or "Dead heat", both scores, and a **Next round** button (the kit's ready mechanism). The next round starts
-   when the link returns to `countdown`.
+   or "Dead heat", and both scores. There is no Next round button: the kit starts the next round by itself about
+   five seconds after both results are in, so the card is a breather and closes when `link.status` returns to
+   `countdown`.
 6. `ended` → series card: knot awarded by the kit, "Same Shells for you both", buttons **Rematch** and **Done**.
-7. `partner-away` → both wells freeze; `<HoldingYourSpot status onKeepWaiting onContinueSolo onSaveForLater />`.
-   Continue solo → `link.leave()` and open `/play/endless`. Save for later → `link.leave()` and back to the
-   lobby. Neither records a result.
-8. Pausing in a duel: the pause button sends `{ k: 'pause', on: true }`; both wells freeze and the partner sees
-   "{Name} paused". Only the pauser can resume. After 60 s paused the partner also gets the three
-   `HoldingYourSpot` choices.
+7. `partner-away` → both wells freeze and the shell shows `HoldingYourSpot`. **Continue solo** keeps my well:
+   `link.solo` becomes true, swells stop (clear `swellQueue`; ignore `outbox`), and when the well washes over
+   `link.finishRound({ score, survived: false })` saves it as a free endless run. Never call `submitRun` for it.
+   **Save for later** returns to the lobby and the series score is kept. Neither counts as a loss.
+8. Pausing in a duel: when the player's own tap pauses (`paused` true while `link.status === 'playing'`), send
+   `{ k: 'pause', on: true }`; both wells freeze and the partner sees "{Name} paused" over their well. Resuming
+   sends `on: false` and both continue at once. If both paused, both must resume. A pause flag from the partner is
+   dropped at every new `startAt`, so a phone that vanished while paused cannot hold the round. The partner can
+   always leave through their own pause sheet.
 
 ### 3.4 One Well, Two Paws (`/well`)
 
@@ -381,7 +390,7 @@ Consequences worth knowing (and testing):
 | Mode | On wash-over |
 |---|---|
 | `endless`, `duel` | Phase `over`, reason `washed`. |
-| `sprint` | **Bail-out:** the grid is emptied, `tide = 0`, `pendingRises = 0`, `chain = 0`, `score = max(0, score - 500)`, `bails += 1`, phase `bailing` for 180 steps, then the next piece spawns. The sprint clock keeps running during the freeze; the tide clock is paused for those 180 steps and then continues from where it was (so a sprint with a bail-out can have five timer rises instead of six). The pocket is kept. |
+| `sprint` | **Bail-out:** the grid is emptied, `tide = 0`, `pendingRises = 0`, `chain = 0`, `score = max(0, score - 500)`, `bails += 1`, phase `bailing` for 180 steps, then the next piece spawns. The sprint clock keeps running during the freeze; the tide clock is paused for those 180 steps and then continues from where it was (one bail-out still leaves six timer rises, with two the sixth falls on the very last step, and three or more leave five or fewer). The pocket is kept. |
 | `sandbox` | As sprint with no penalty and a 60-step freeze. |
 
 ### 4.9 Scoring
@@ -466,7 +475,7 @@ The shared well is a pure reducer (`coop.ts`) over a compact state; there is no 
 | NEXT previews | 3 | 2 | 1 |
 | Incoming swell multiplier (duel) | 0.5× | 1× | 1.5× |
 
-The tide timer, scoring and bag are identical at every level. `describe(level)` for `<ComfortPicker>`:
+The tide timer, scoring and bag are identical at every level. `describeComfort(level)` for `<ArcadeLobby>`:
 
 - calm: "Pieces drift down slowly, one row a second" · "Extra time to settle each piece" · "See the next three
   pieces" · "Swells from your partner arrive at half size"
@@ -732,14 +741,19 @@ Runs: `submitRun` does everything for endless and sprint (bests, stats, `run.fir
 | Moment | Call | Who triggers it |
 |---|---|---|
 | Swell Duel series finished | kit (`versus.played`, knot on the Kelp Tug) at link settle | kit |
-| Co-op stage completed | `rewardMoment('coop.win', { gameId })` and `recordOutcome({ gameId, kind: 'coop' })` | the phone that passed the well |
-| Voyage arrived | `rewardMoment('coop.milestone', { gameId })`, `submitCoopRecord(gameId, 'voyage-pieces', placed, 'lower')`, `submitCoopRecord(gameId, 'voyage-bails', bails, 'lower')`, `stats.record('arcade-tidestack', { result: 'done', mode: 'well' })` | the phone that passed the well |
+| Co-op stage `s` completed | `rewardMoment('coop.win', { gameId, key: '<wellId>:stage<s>' })` and `recordOutcome({ gameId, kind: 'coop', key: '<wellId>:stage<s>' })` | **both** phones: the passer after its pass succeeds, the partner when it first loads the passed well (see below) |
+| Voyage arrived | `rewardMoment('coop.milestone', { gameId, key: '<wellId>:arrived' })`, `submitCoopRecord(gameId, 'voyage-pieces', placed, 'lower')`, `submitCoopRecord(gameId, 'voyage-bails', bails, 'lower')`, `stats.record('arcade-tidestack', { result: 'done', mode: 'well' })` | the phone that passed the well |
 | Furthest stage (any pass) | `submitCoopRecord(gameId, 'well-stage', stage, 'higher')` | the phone that passed the well |
+
+`coop.win` pays 5 Shells to **the phone that calls it**, so the partner's phone must call it too or only the passer
+is paid. Every call is keyed and safe to repeat: whenever the lobby or `/well` loads, take the newest two voyages and,
+for each one's `last`, claim every stage from `last.stageBefore` up to the stage before the current one (including
+stage 10 when `arrived`). One turn can finish two stages; claim both.
 
 Notifications (event-driven only):
 
-- **Your turn (co-op):** after a successful pass, `notify.clear('arcade-tidestack:well-turn')` then
-  `notify.partner({ feature: 'arcade-tidestack', kind: 'turn', key: 'arcade-tidestack:well-turn',
+- **Your turn (co-op):** after a successful pass (not when the voyage arrived), first await
+  `notify.clear('arcade-tidestack:well-turn')` (my own item), then `notify.partner({ feature: 'arcade-tidestack', kind: 'turn', key: 'arcade-tidestack:well-turn',
   title: 'Your paws on the well', body: '{name} placed three and cleared {rows} rows.',
   link: link('arcade-tidestack', '/well') })` (body when `rows === 0`: "{name} placed three. Your move.").
   Opening `/well` on my turn also clears it.
@@ -836,7 +850,7 @@ time-spent data is stored or shown.
    cleared row recedes the tide by one, a pearl row by two, and a recede below zero pays the low-tide bonus.
 5. A piece locked across the top line ends the run unless its own clear pulls it back under; a blocked spawn
    ends the run; the result goes through `submitRun` and the results screen offers retry within 300 ms.
-6. Sprint lasts exactly 7200 steps, produces exactly six timer rises when there is no bail-out, turns a
+6. Sprint lasts exactly 7200 steps, produces six timer rises (a bail-out freeze delays the later ones), turns a
    wash-over into a bail-out (−500, 3 s), and records an echo under 8 KB.
 7. Replaying a recorded sprint from `{ seed, comfort, inputs }` reproduces the identical final state hash and
    score (unit test over at least three scripted runs, including one with a bail-out).
@@ -845,7 +859,7 @@ time-spent data is stored or shown.
 9. The three comfort levels change fall speed, settle time, preview count and swell size exactly as in 4.12
    and are described in the picker.
 10. Deep links work: `?mode=sprint`, `?daily=<raftDay>` and `?challenge=<id>` each land in the right run; a
-    played daily, a closed challenge and a rules-version mismatch each show their friendly state.
+    played daily, a closed challenge and a rules-version mismatch each show `<LaunchNotice>`.
 11. **Two phones, async:** A plays a Sprint and sends a chase challenge; B receives the notification, opens
     it, sees A's target score and A's echo stacking beside their own well, finishes, and both phones show the
     reveal with the same Shells for both.
@@ -860,8 +874,8 @@ time-spent data is stored or shown.
     finishes.
 16. **Two phones, co-op:** A sets sail, places three pieces (with an undo along the way) and passes; B gets
     "Your paws on the well", sees the replay of A's turn, places three and passes back; the tide rises after
-    the sixth piece; a stage completion celebrates on the passing phone and shows on the other; rewards fire
-    once.
+    the sixth piece; a stage completion celebrates on the passing phone and shows on the other; **each** wallet gets
+    its 5 Shells exactly once however often either phone reopens the well.
 17. A co-op turn played offline survives a reload as a draft and passes by itself when the phone reconnects;
     a top-line failure in the well bails out and restarts the stage without ending the voyage.
 18. With no partner joined, Rising Tide and free Sprint are fully playable and the other entries show
@@ -892,7 +906,7 @@ time-spent data is stored or shown.
 | `input/drag.ts`, `input/pads.ts`, `input/repeat.ts` | gesture recogniser, pad buttons, hold-repeat; both emit input codes per step | 320 |
 | `render/well.ts`, `render/side.ts`, `render/mini.ts` | canvas drawing: well, side column, mini well (echo, partner, replay) | 460 |
 | `screens/Lobby.tsx`, `Play.tsx`, `Duel.tsx`, `Well.tsx`, `Controls.tsx` | screens | 700 |
-| `App.tsx`, `useEntryParams.ts` | routing, deep-link translation | 80 |
+| `App.tsx` | routing, deep-link translation with `useArcadeLaunch` | 80 |
 | `content.ts` | all copy and pools from section 6 | 120 |
 | `README.md`, `e2e.play.mjs` | notes and the two-phone scenario | — |
 
@@ -924,21 +938,20 @@ over → both see the reveal → A opens the co-op well, sets sail, drops three 
 turn", drops three, passes → screenshots of lobby, play, results, reveal and the well on both phones. Add
 Swell Duel steps (ready up on both, a few drops each, one side washes over) once that mode is built.
 
-**Bindings and assumptions to verify when the kits and `docs/api/*.md` land:**
+**Bindings (checked against the kits):**
 
-- `rng(seed).fork(label)` and `.int(min, max)` inclusive; if the generator differs, adapt `bag.ts`. The golden
-  bag test will catch any later change, which then requires a `RULES_VERSION` bump.
+- `rng(seed).fork(label)` exists and `.int(min, max)` is inclusive. The golden bag test catches any later change,
+  which then requires a `RULES_VERSION` bump.
+- Piece names are this module's own; the board kit's shape ids differ. By geometry: cleat = kit `tee`, hook = kit
+  `crook`, boot = kit `hook`, swash = kit `zig`, backwash = kit `zag`; twig, elbow, plank, crate and pearl match.
+  Never pass a Tidestack name to a kit function that takes a shape id.
 - The exact props of `GameCanvas`, `createLoop` and `createInput` (the drag recogniser may need raw pointer
   events; attach them to the full playfield element).
-- How `useNav` exposes query parameters for the entry translation; if it does not, file a request and read
-  them through whatever the shell passes to the feature root.
-- `useVersusLink` round handling when both sides report `survived: false`, whether `link.seed` changes per
-  round (the spec derives a round seed either way), and the `variantId` to pass for a live mode that has no
-  score variant (`'endless'` here).
+- When both sides report `survived: false` the kit decides the round by score; equal scores are a tie.
 - The co-op well deliberately uses one compare-and-set document rather than the platform Match kit: the Match
   kit models seat-versus-seat games with a winner and head-to-head records, which a shared-board co-op voyage
   is not (overview section 5.1 allows this fallback).
-- Kit catalog entry must read: Tidestack · `sprint` (points, higher, daily, duel, ghost, about 120 s) ·
+- Kit catalog entry reads: Tidestack · `sprint` (points, higher, daily, duel, ghost, about 120 s) ·
   `endless` (points, higher, duel) · models `solo`, `async-duel`, `live-versus`, `async-turns`.
 
 **Risks:**
@@ -965,3 +978,20 @@ Swell Duel steps (ready up on both, a few drops each, one side washes over) once
   no-clock solo practice mode; side-by-side replay of both sprint runs after a blind reveal; live spectating
   of the partner's co-op turn; a "keep the well moving" option after a long wait; resumable endless runs;
   tide charts on the results screen; choppier voyages after the first arrival.
+
+---
+
+## 12. Changes
+
+Corrections made after the kits landed. Engineers who already coded against the earlier text should check these.
+
+1. **Rewards (7):** `rewardMoment` and `recordOutcome` need a `key`; both phones claim `coop.win` for a stage.
+2. **Swell Duel (3.3):** `link.seed` is per round, so no extra derivation; no Next round button; `ArcadeShell` gets
+   `link` and draws the count and `HoldingYourSpot`; Continue solo keeps the well and ends through `finishRound`.
+3. **Launches (3, 3.2):** `useArcadeLaunch` and `<LaunchNotice>` replace the hand-written guards and cards.
+4. **Resume count (3.2):** the shell's own count replaces the 60-step one.
+5. **Sprint rises (4.8, 10.6):** corrected arithmetic for bail-outs. No rule changed; `RULES_VERSION` stays.
+6. **Tuning note, no rule changed:** a scripted player at 1 to 2.5 seconds a piece scored 8,900 to 64,000 in endless
+   (4 to 11 minutes) and 4,500 to 12,750 in a sprint, which fits the kit's pars, but the tide stood at zero for about
+   two thirds of the time. If real play feels like the water never matters, try `riseAmount(n) = 1 + floor(n / 4)`
+   (runs become 2.5 to 4.5 minutes) and bump `RULES_VERSION`.

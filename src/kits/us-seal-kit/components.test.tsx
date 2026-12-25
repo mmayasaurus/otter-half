@@ -30,6 +30,7 @@ vi.mock('@/core/services', async (original) => {
   };
 });
 
+vi.setConfig({ testTimeout: 60_000 }); // rendering is slow while a hundred other suites share the machine
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const look = { fur: '#8a5a3c', belly: '#e8cfa9', eyes: 'round' as const };
 const people: People = { me: { id: 'a', name: 'Alex', color: '#118877', otter: look }, partner: { id: 'b', name: 'Sam', color: '#dd6655', otter: look }, paired: true };

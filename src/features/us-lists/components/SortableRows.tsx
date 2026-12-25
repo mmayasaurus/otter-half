@@ -14,7 +14,12 @@ export type Entry =
   | { type: 'row'; row: ItemRow; fixed?: boolean; /** place in a multi-add, for the cascade */ delay?: number; node: ReactNode };
 
 const HOLD_MS = 450;
-const upAndDown: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+// Moving by keyboard and screen reader lives in the row's sheet, so the library's own instructions would mislead.
+export const QUIET = {
+  screenReaderInstructions: { draggable: '' },
+  announcements: { onDragStart: () => undefined, onDragOver: () => undefined, onDragEnd: () => undefined, onDragCancel: () => undefined },
+};
+export const upAndDown: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 const idOf = (e: Entry): string => (e.type === 'head' ? `head:${e.id}` : e.row.id);
 
 export function SortableRows({ entries, onHold, onDrop, bare = false }: {
@@ -51,7 +56,7 @@ export function SortableRows({ entries, onHold, onDrop, bare = false }: {
     onDrop(entry.row, head?.type === 'head' ? head.id : null, group, at - start);
   };
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[upAndDown]} onDragStart={pickUp} onDragEnd={end}>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[upAndDown]} accessibility={QUIET} onDragStart={pickUp} onDragEnd={end}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <AnimatePresence initial={false}>
           {entries.map((e, i) => (

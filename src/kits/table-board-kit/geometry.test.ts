@@ -3,7 +3,7 @@ import { rack } from './fixtures';
 import { at, cellAt, cellCenter, cellPxAt, cellTowards, pitBoard, rowCol, sameGeometry, squareGrid } from './geometry';
 import { graphBoard } from './riders/graph';
 import { hexRhombus } from './riders/hex';
-import { pointsBoard, stackSpot } from './riders/points';
+import { markSpot, pointsBoard, stackSpot } from './riders/points';
 import type { Geometry } from './types';
 
 const chess = squareGrid(8, 8, { checkered: true, coords: true });
@@ -169,6 +169,12 @@ describe('pointsBoard', () => {
     expect(stackSpot(point, 4, 5, true)).toMatchObject({ dy: 200 - 4 * 92, numeral: null });
     expect(stackSpot(point, 7, 8, true)).toMatchObject({ dy: 200 - 368, numeral: '8' });
     expect(stackSpot(point, 6, 8, true).numeral).toBeNull();
+  });
+  it('marks the outermost checker, or the next free place', () => {
+    const point = g.cells[0] as (typeof g.cells)[number];
+    expect(markSpot('selected', point, 3, true)).toEqual([0, 200 - 2 * 92]);
+    expect(markSpot('legal', point, 3, true)).toEqual([0, 200 - 3 * 92]);
+    expect(markSpot('last-to', point, 0, false)).toEqual([0, -200]);
   });
 });
 

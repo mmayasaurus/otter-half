@@ -3,7 +3,7 @@ import type { OtterStage, Traits } from '@/kits/pet-otter-kit';
 import type { Discovery, VoyageStory } from '@/kits/pet-world-kit';
 import type { CrewSeat, DockDoc, ReplyView, VoyageDoc } from '../types';
 import {
-  allowedLengths, bestAffordable, defaultLength, isVoyageId, makeVoyageId, planBoarding, prevMonth, replyId, returnsAtFor, voyageColl,
+  allowedLengths, bestAffordable, defaultLength, isVoyageId, makeVoyageId, monthsLeft, planBoarding, prevMonth, replyId, returnsAtFor, voyageColl,
 } from './boarding';
 import { LENGTH_ORDER, VOYAGE } from './config';
 import { careWhileAboard, claimPearlDay, planLoot, rewardRow, sideEarned, sideGift } from './loot';
@@ -81,9 +81,16 @@ describe('boarding', () => {
     expect(replyId(id, 'm1')).toBe('2026-07.abc.m1');
     expect(replyId(id, 'm'.repeat(90))).toBe(`2026-07.abc.${'m'.repeat(16)}`);
   });
+  it('offers earlier months until the Raft itself is behind us', () => {
+    const born = Date.UTC(2026, 4, 9);
+    expect(monthsLeft(['2026-07', '2026-06'], {}, born)).toBe(true);
+    expect(monthsLeft(['2026-07', '2026-06', '2026-05', '2026-04'], { '2026-05': 1 }, born)).toBe(true);
+    expect(monthsLeft(['2026-05', '2026-04', '2026-03'], { '2026-05': 1 }, born)).toBe(false);
+    expect(monthsLeft(['2026-07', '2026-06'], {}, undefined)).toBe(true);
+  });
   it('shortens trips only in fast mode', () => {
-    expect(returnsAtFor('paddle', T0, true) - T0).toBe(9_000);
-    expect(returnsAtFor('long', T0, false) - T0).toBe(600 * MIN);
+    expect(returnsAtFor('paddle', T0, VOYAGE.fastDivisor) - T0).toBe(9_000);
+    expect(returnsAtFor('long', T0) - T0).toBe(600 * MIN);
   });
 });
 

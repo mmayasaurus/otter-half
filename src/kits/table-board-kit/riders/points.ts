@@ -1,5 +1,5 @@
 // R4: the backgammon board, and where a checker of a stack stands on any board (spec 4.4, 4.5).
-import type { Cell, CellId, Geometry } from '../types';
+import type { Cell, CellId, Geometry, MarkKind } from '../types';
 
 const column = (c: number): number => 50 + 100 * c;
 
@@ -36,4 +36,13 @@ export function stackSpot(cell: Cell, i: number, m: number, atBottom: boolean): 
   if ((cell.w ?? 0) > 1000) return { dx: (i - (m - 1) / 2) * 76, dy: 0, numeral: null };
   const k = i - (m - 1) / 2;
   return { dx: 14 * k, dy: -14 * k, numeral: null };
+}
+
+/** Marks on a point belong to its outermost checker, or to the place where the next one would stand. */
+export function markSpot(kind: MarkKind, cell: Cell, height: number, atBottom: boolean): readonly [number, number] {
+  const next = height === 0 || kind === 'legal' || kind === 'ghost' || kind === 'last-from';
+  const { dx, dy } = next ? stackSpot(cell, height, height + 1, atBottom) : stackSpot(cell, height - 1, height, atBottom);
+  // On a tall stack the top checker carries the count, so the last-move diamond sits on its outer rim instead.
+  const clear = kind === 'last-to' && height > TALL ? (atBottom ? -44 : 44) : 0;
+  return [dx, dy + clear];
 }

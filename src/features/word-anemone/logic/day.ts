@@ -4,6 +4,9 @@ import type { DayDoc, DayFinal, DayKey, FinalWord, FoundDoc, MemberId, Rank, Wor
 import { addDays } from './ring';
 import { legalFinds, tideOf } from './score';
 
+/** The Raft's first ring day. A changed time zone can move the founding past a day that was already played. */
+export const firstDay = (founded: DayKey, played: readonly DayKey[]): DayKey => played.reduce((a, b) => (b < a ? b : a), founded);
+
 export const FLAG = { req: 1, bloom: 2, deep: 4, raft: 8, assist: 16 } as const;
 
 /** `keyAt` is the Raft's own day clock (raftDayKey). */

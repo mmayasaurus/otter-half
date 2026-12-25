@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SealError } from './errors';
 import {
-  GUARD_MS, derivePair, lapsesAt, nextBoundaryDelay, planEdit, planMarkSeen, planRelease, planRemove, planSaveDraft,
+  GUARD_MS, derivePair, lapsesAt, nextBoundaryAt, planEdit, planMarkSeen, planRelease, planRemove, planSaveDraft,
   planSeal, planUnsend, runCompareAndSet, termsFrom, type DocLike, type PairCtx, type PairSnapshot,
 } from './pair-logic';
 import { FakeServer, Phone } from './testing/fake';
@@ -248,14 +248,12 @@ describe('derivePair: my side (openToPartner, locked, waiting, status)', () => {
     expect(derivePair({ slip: slip({ draft: [{ text: 'half a thought' }], draftAt: 4 }) }, ctx()).draft).toEqual({ text: 'half a thought' });
   });
 
-  it('nextBoundaryDelay points at the next guard or opening time, clamped', () => {
+  it('nextBoundaryAt points at the next guard or opening time', () => {
     const mine = part('a', { terms: { rule: { type: 'both-in' }, lapseHours: 1 } });
-    expect(nextBoundaryDelay({ mine }, T0)).toBe(HOUR - GUARD_MS);
-    expect(nextBoundaryDelay({ mine }, T0 + HOUR - GUARD_MS)).toBe(GUARD_MS);
-    expect(nextBoundaryDelay({ mine }, T0 + HOUR - 10)).toBe(1000); // never under a second
-    expect(nextBoundaryDelay({ mine }, T0 + HOUR)).toBeUndefined();
-    expect(nextBoundaryDelay({ mine: part('a') }, T0)).toBe(12 * HOUR); // never over twelve hours
-    expect(nextBoundaryDelay({ mine: part('a', { terms: { rule: { type: 'both-in' }, lapseHours: null } }) }, T0)).toBeUndefined();
+    expect(nextBoundaryAt({ mine }, T0)).toBe(T0 + HOUR - GUARD_MS);
+    expect(nextBoundaryAt({ mine }, T0 + HOUR - GUARD_MS)).toBe(T0 + HOUR);
+    expect(nextBoundaryAt({ mine }, T0 + HOUR)).toBeUndefined();
+    expect(nextBoundaryAt({ mine: part('a', { terms: { rule: { type: 'both-in' }, lapseHours: null } }) }, T0)).toBeUndefined();
   });
 
   it('termsFrom applies the defaults and rejects nonsense', () => {

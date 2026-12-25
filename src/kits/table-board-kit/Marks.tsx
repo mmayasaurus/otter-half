@@ -3,9 +3,14 @@ import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import type { Seat } from '@/kits/table-core-kit';
 import { cellOf, flipPoint } from './geometry';
 import { hexPoints, isWell, pitRadii } from './Ground';
+import { animate } from './motion';
 import type { BoardTheme, Cell, Geometry, MarkKind, PieceStyle, Stroke, Tone } from './types';
 
-export const LOW: readonly MarkKind[] = ['last-from', 'last-to', 'selected', 'threat'];
+const LOW: readonly MarkKind[] = ['last-from', 'last-to', 'selected', 'threat'];
+/** In a rack hole or on a backgammon point a piece would cover its own mark, so nothing goes underneath there. */
+const over = ({ cell, well }: Spot): boolean => cell.shape === 'triangle' || (well && cell.shape === 'circle');
+const layerOf = (kind: MarkKind, spot: Spot): 'low' | 'high' =>
+  LOW.includes(kind) && !over(spot) && !(kind === 'last-to' && spot.cell.shape !== 'square') ? 'low' : 'high';
 /** Drawn in this order, whatever order the View sent them in. */
 export const MARK_ORDER: readonly MarkKind[] = [
   'last-from', 'last-to', 'selected', 'threat', 'forced', 'legal', 'capture', 'ghost', 'hint', 'win', 'hit', 'miss',
@@ -48,10 +53,8 @@ const BURST = `M${Array.from({ length: 16 }, (_, i) => polar(i % 2 ? 17 : 32, i 
 function Breathing({ still, children }: { still: boolean; children: ReactNode }): ReactElement {
   const ref = useRef<SVGGElement>(null);
   useEffect(() => {
-    const el = ref.current;
-    if (still || !el || typeof el.animate !== 'function') return;
-    const a = el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' });
-    return () => a.cancel();
+    if (still) return;
+    return animate(ref.current, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 1400, iterations: Infinity, easing: 'ease-in-out' });
   }, [still]);
   return <g ref={ref}>{children}</g>;
 }
@@ -62,8 +65,7 @@ function lowMark(kind: MarkKind, spot: Spot): ReactElement | null {
   const wash = (colour: string, opacity: number): ReactElement => {
     if (tile) return <rect {...TILE} fill={colour} opacity={opacity} />;
     if (cell.shape === 'hex') return <polygon points={hexPoints(0, 0)} fill={colour} opacity={opacity} />;
-    if (cell.shape === 'triangle') return <rect x={-50} y={-(cell.h ?? 560) / 2} width={100} height={cell.h ?? 560} fill={colour} opacity={opacity} />;
-    if (cell.shape === 'circle') return <circle r={cell.r} fill={colour} opacity={opacity} />;
+    if (cell.shape === 'circle' || cell.shape === 'triangle') return <circle r={cell.r} fill={colour} opacity={opacity} />;
     const [rx, ry] = pitRadii(cell);
     return <rect x={-rx} y={-ry} width={2 * rx} height={2 * ry} rx={rx} fill={colour} opacity={opacity} />;
   };
@@ -71,13 +73,13 @@ function lowMark(kind: MarkKind, spot: Spot): ReactElement | null {
     case 'last-from':
       return tile
         ? <>{wash(ink.main, 0.18)}<path d={CORNERS} fill="none" stroke={ink.main} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" /></>
-        : <Ring spot={spot} grow={2} stroke={ink.main} strokeWidth={4} strokeDasharray="9 9" strokeLinecap="round" />;
+        : <>{over(spot) && <Ring spot={spot} grow={2} stroke={ink.halo} strokeWidth={9} />}<Ring spot={spot} grow={2} stroke={ink.main} strokeWidth={4} strokeDasharray="9 9" strokeLinecap="round" /></>;
     case 'last-to':
       return tile ? wash(ink.main, 0.3) : null;
     case 'selected':
       return tile
         ? <>{wash(ink.main, 0.38)}<rect x={-47} y={-47} width={94} height={94} fill="none" stroke={ink.main} strokeWidth={6} /></>
-        : <Ring spot={spot} grow={5} stroke={ink.main} strokeWidth={7} />;
+        : <>{over(spot) && <Ring spot={spot} grow={5} stroke={ink.halo} strokeWidth={13} />}<Ring spot={spot} grow={5} stroke={ink.main} strokeWidth={7} /></>;
     case 'threat': {
       const reach = tile ? 46 : Math.min(cell.r, 44) * 0.68;
       return (
@@ -124,13 +126,20 @@ function highMark(kind: MarkKind, spot: Spot, still: boolean, ghost: ReactNode):
     case 'hit':
       return <path d={BURST} fillRule="evenodd" fill={ink.alert} stroke={ink.halo} strokeWidth={3} strokeLinejoin="round" />;
     case 'miss':
-      return <g opacity={0.7} fill="none" stroke={ink.main} strokeWidth={5}><circle r={11} /><circle r={23} /></g>;
+      return <g opacity={0.85}><Halo ink={ink} colour={ink.main} width={5}><circle r={11} /><circle r={23} /></Halo></g>;
     default:
       return null;
   }
 }
 
-export interface PlacedMark { kind: MarkKind; cell: Cell; side?: Seat; ghost?: ReactNode }
+export interface PlacedMark {
+  kind: MarkKind;
+  cell: Cell;
+  side?: Seat;
+  ghost?: ReactNode;
+  /** From the cell's centre to where the mark belongs, as drawn; only stacks need it. */
+  shift?: readonly [dx: number, dy: number];
+}
 
 /** One layer of marks. `ghost` art is supplied by the board, which knows how pieces are drawn. */
 export function MarkLayer({ g, flip, theme, marks, layer, still }: {
@@ -138,14 +147,15 @@ export function MarkLayer({ g, flip, theme, marks, layer, still }: {
 }): ReactElement {
   return (
     <g>
-      {marks.map(({ kind, cell, ghost }) => {
+      {marks.map(({ kind, cell, ghost, shift }) => {
         const well = isWell(g, cell);
         const ink: Inks = well ? { main: theme.wellMark, alert: theme.wellMark, halo: theme.well } : { main: theme.mark, alert: theme.alert, halo: theme.ground };
         const spot: Spot = { cell, well, ink };
-        const art = layer === 'low' ? lowMark(kind, spot) : highMark(kind, spot, still, ghost);
+        if (layerOf(kind, spot) !== layer) return null;
+        const art = highMark(kind, spot, still, ghost) ?? lowMark(kind, spot);
         if (!art) return null;
         const [x, y] = flipPoint(g, cell.x, cell.y, flip);
-        return <g key={`${cell.id}-${kind}`} data-tb-mark={kind} data-tb-mark-cell={cell.id} transform={`translate(${x} ${y})`}>{art}</g>;
+        return <g key={`${cell.id}-${kind}`} data-tb-mark={kind} data-tb-mark-cell={cell.id} transform={`translate(${x + (shift?.[0] ?? 0)} ${y + (shift?.[1] ?? 0)})`}>{art}</g>;
       })}
     </g>
   );
@@ -169,11 +179,9 @@ export function StrokeLine({ g, flip, stroke, theme, style, tones, drawMs = 0 }:
   const ref = useRef<SVGGElement>(null);
   useEffect(() => {
     if (!drawMs || !ref.current) return;
-    const running = [...ref.current.querySelectorAll('path')].flatMap((p) => (
-      typeof p.animate === 'function'
-        ? [p.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: drawMs, easing: 'ease-out' })]
-        : []));
-    return () => running.forEach((a) => a.cancel());
+    const stops = [...ref.current.querySelectorAll('path')].map((p) => (
+      animate(p, [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: drawMs, easing: 'ease-out' })));
+    return () => stops.forEach((stop) => stop());
   }, [drawMs]);
   const pts = stroke.cells.map((id) => cellOf(g, id)).filter((c) => c !== undefined).map((c) => flipPoint(g, c.x, c.y, flip));
   const [a, b] = pts;

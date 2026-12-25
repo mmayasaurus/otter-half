@@ -1,11 +1,14 @@
 // Small things several screens use.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useConnection } from '@/core/sdk';
 import { Button } from '@/core/ui';
-import { useCoveTotals } from '@/kits/pet-cove-kit';
+import { useCoveSettings, useCoveTotals } from '@/kits/pet-cove-kit';
+import { playOtterCall } from '@/kits/pet-otter-kit';
+import type { OtterCall } from '@/kits/pet-otter-kit';
 import { HOME_COPY } from '../content/raft';
 import { warn } from '../data/warn';
+import { useRitual } from '../ritual';
 
 /** Said only while something I wrote has not reached the server yet. */
 export function PendingNote(): ReactNode {
@@ -51,3 +54,10 @@ export function useOnce(run: () => void): void {
 }
 
 export const quietly = (what: string, work: Promise<unknown>): void => { work.catch((error: unknown) => warn(what, error)); };
+
+/** My otter's little sounds, unless they are switched off in the Cove. */
+export function useOtterCall(): (call: OtterCall) => void {
+  const { me } = useRitual();
+  const [{ quietCalls }] = useCoveSettings();
+  return useCallback((call: OtterCall) => { if (!quietCalls) playOtterCall(call, { memberId: me.id }); }, [quietCalls, me.id]);
+}

@@ -106,7 +106,7 @@ to the lobby and the run document keeps it.
   reef 4 of 12", "Jo's shot, reef 4 of 12", or "Hang a reef together".
 - `modes`: Tandem (first, badge "Your shot" when it is), Fewest shots. If an unfinished free run exists, the
   Fewest shots card says "Carry on · 9 shots so far" and offers "New reef" in its overflow.
-- `describeComfort`: Calm "The guide shows the whole path. The reef sinks every 7th miss." · Standard "The guide
+- `describeComfort`: Calm "The guide shows the whole path. The reef sinks every 7th miss." · Rolling "The guide
   shows one bounce. The reef sinks every 5th miss." · Choppy "A short guide. Free reefs grow a sixth colour."
 - `extras`: a row "Journeys" (count, best stars) linking to `/journeys`, and "Biggest fall together: 21".
 - Opening the lobby calls `notify.markAllRead('arcade-bubble-reef')`.
@@ -166,7 +166,8 @@ counts as a normal free run). `canChallenge` is false for six-colour reefs (4.9)
   stars you have." Either partner may do it; the document's phase becomes `drifted`.
 - **Version mismatch:** if `doc.rulesVersion > RULES_VERSION`: read-only board, "This reef needs the newer app.
   Reload to catch up." If lower: "The reef rules have changed" with the drift button as the only action.
-- **Loading:** the water, both otters, no bubbles. **Error:** `ErrorState` with retry.
+- **Loading:** the water, both otters, no bubbles. **Error:** `EmptyState` with a
+  "Try again" `Button` as its action.
 
 ---
 
@@ -266,7 +267,7 @@ Inputs: core state, `seat`, `passed`, `aim`. Order is fixed:
 7. Advance the queue: `hands[seat] = [hands[seat][1], dealt]`, `dealt += 1`. `shots += 1`.
 8. If the board is empty the reef is **cleared**, whichever step emptied it.
 
-`every` is 5 (standard, choppy) or 7 (calm). A popping shot never sinks the reef and never resets the meter.
+`every` is 5 (rolling, choppy) or 7 (calm). A popping shot never sinks the reef and never resets the meter.
 
 **Score** (lower is better, everywhere): `score = shots + 3 * washes`. The tide line therefore costs three shots and
 never ends a run. Because the reef only sinks and never grows from above, every run finishes: a scripted player
@@ -330,7 +331,7 @@ unreachable for the specs below (test it): the worst seen over 400 seeds per spe
 
 | Use | rows | cells | colours | fronds | bridges |
 |---|---|---|---|---|---|
-| `shots`: daily, challenge, free (calm, standard) | 9 | 54 | 5 | 3 | 2 |
+| `shots`: daily, challenge, free (calm, rolling) | 9 | 54 | 5 | 3 | 2 |
 | `shots`: free, choppy | 9 | 54 | 6 | 3 | 2 |
 | Journey reefs | see 4.8 | | | | |
 
@@ -377,14 +378,14 @@ earns at least one star.
 | Level | Guide | `every` | Colours |
 |---|---|---|---|
 | Calm | Full path to the landing cell, all bounces; ghost bubble there; bubbles that would pop get a ring | 7 | standard |
-| Standard | Path up to the second wall contact; ghost bubble if it lands before that | 5 | standard |
+| Rolling | Path up to the second wall contact; ghost bubble if it lands before that | 5 | standard |
 | Choppy | First 160 units only, no bounce, no ghost | 5 | six in **free** `shots` runs and in choppy journeys |
 
 - Daily and challenge reefs always use the standard spec with five colours at every comfort level, so the seed means the
   same reef on both phones. Guide and sink pace may differ between partners; that is what comfort is for, and the
   results screen shows each partner's level as the kit does.
 - Comfort is fixed when a run or journey starts. A journey takes the **calmer** of the two partners' levels, using
-  `useComfort` and `usePartnerComfort`; an unknown partner level counts as standard.
+  `useComfort` and `usePartnerComfort`; an unknown partner level counts as rolling.
 - The guide is computed with the same `fly` as the real shot. It can never be wrong.
 
 ### 4.10 Edge cases
@@ -433,7 +434,7 @@ packCells(cells, 3) = SAtbCAFDAJBISRqUDgtDUAJDdMAZgBSDgBloZgsEgAAAAAAAAAAAAAA
 First 20 deals for that seed with all colours present: `32234541154352542131`; with only colours 2 and 4 present:
 `42244244444442442222`.
 
-Playing that reef, standard comfort:
+Playing that reef, rolling comfort:
 
 | Shot | Seat | Pass | Aim | Colour | Cell | Popped | Dropped | Misses after | Hands after |
 |---|---|---|---|---|---|---|---|---|---|
@@ -618,7 +619,8 @@ angles. Pass your bubble across once a turn." 4 "The reef sinks a row on every f
 **Settling.** The partner who did not make the clearing shot must be paid too. On mounting the lobby or the tandem screen,
 and on any journey change, each phone looks at the three newest journeys and, for every entry of `reefs` beyond its
 `settled` count, makes the calls above, records stats and updates `settled`. Every call is keyed, so
-repeats and two phones settling together are harmless. If I did not see a reef being cleared, its star card is shown
+two phones settling together are harmless. Do rely on `settled` and not on the keys alone: the kit's first-of-the-day
+Pearl is keyed by the calling day, so repeating an old `coop.win` on a later day would mint a new Pearl. If I did not see a reef being cleared, its star card is shown
 once, before the current board.
 
 **Notifications** (event-driven only):
@@ -705,7 +707,7 @@ per aim change.
 1. `node scripts/check.mjs arcade-bubble-reef` passes; every pinned vector in 4.11 is a unit test.
 2. Lobby, tandem board and `shots` board fit 360 × 640 in both themes without scrolling, both launchers fully visible.
 3. Three or more connected bubbles pop; everything no longer connected to row 0 falls; a shot that pops nothing drops nothing.
-4. The standard guide shows the path up to the second wall contact, calm shows the landing cell and what pops, choppy
+4. The rolling guide shows the path up to the second wall contact, calm shows the landing cell and what pops, choppy
    shows 160 units; whenever a ghost bubble is shown the shot lands exactly there.
 5. A quick tap never shoots; releasing below the launcher line cancels; a second finger cancels.
 6. The meter fills on misses only; the reef sinks after the 5th (calm: 7th); leaving the app open for ten minutes changes nothing.
@@ -796,3 +798,13 @@ reef for more stars.
 
 **Later:** live versus with small events; special bubbles (a clear one that takes any colour, a heavy one that rolls);
 boss reefs; swapping corners between reefs. None of these should leave stubs in v1.
+
+---
+
+## Changes
+
+- The middle comfort level is called **Rolling** (`'rolling'`), as in the kit, not "Standard". "Standard" now only
+  means the default reef recipe.
+- Section 7: `settled` must gate the calls; keys alone do not stop a repeat on a later day.
+- 3.7: there is no `ErrorState` in the UI kit; use `EmptyState` with a retry button.
+- The vectors in 4.11 were re-run from the listings here against the repository's `rng`, bag and pack helpers; all match.

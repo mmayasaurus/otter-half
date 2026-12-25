@@ -31,14 +31,19 @@ export interface StalkDoc {
   open: OpenSession[];
   canopyAt?: ServerTime;
   pearlAt?: ServerTime;
+  /** rewards already granted; absent = nothing yet */
+  paid?: Paid;
 }
+export interface Paid { l: number; f: number; c?: true; p?: true }
 
 export type GrowthEvent =
   | { t: 'span'; by: MemberId; day: LocalDay; entryId: string }
   | { t: 'lantern'; n: number; day: LocalDay; via: 'pair' | 'paw' | 'stood' | 'rest' }
   | { t: 'canopy' }
-  | { t: 'frond'; n: number }
-  | { t: 'pearl' };
+  | { t: 'frond'; n: number };
+
+/** A milestone whose reward has not been granted yet. */
+export type Owed = { t: 'lantern'; n: number } | { t: 'canopy' } | { t: 'frond'; n: number } | { t: 'pearl' };
 
 export type Stage = 'holdfast' | 'sprout' | 'frond' | 'tall' | 'canopy';
 

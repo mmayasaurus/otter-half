@@ -98,6 +98,9 @@ sentence), `{are}`, `{have}`, `{do}`, `{were}`, `{s}`, `{es}` and `{plural|singu
 After a change of look or stage the kit also copies a rough version to the member's own identity (`session.updateMe`), for
 shell code that must not load this kit. The profile document is always the truth.
 
+The kit posts two feed lines, each once: "welcomed an otter named Kombu" from `createOtter`, and "watched Kombu grow into a
+Paddler" from `setGrowth`. No other module should post them again.
+
 ## Do and do not
 
 - Do use this kit's `OtterAvatar`. `@/core/ui` has a simpler component of the same name, and `@/core/sdk` a type called
@@ -115,8 +118,6 @@ shell code that must not load this kit. The profile document is always the truth
 - **Loft** tufts appear between about 0.6 and 0.85, so the default 0.5 looks smooth instead of half-transparent.
 - **Calls** use `sfx.tone` only. `docs/api/fx.md` forbids a second audio context, so there is no noise, true tremolo or
   vibrato. See `docs/requests/pet-otter-kit--fx-audio.md`.
-- **Feed lines** read "welcomed an otter named Kombu" and "watched Kombu grow into a Paddler", because the feed puts "You"
-  or the partner's name in front.
 - **First write**: online, a phone that has not loaded your otter creates it only if the server has none, and otherwise
   merges just the change. This keeps a new phone from replacing an otter you already have.
 - **Creator**: the pronoun choice uses radio buttons, since `SegmentedControl` takes at most four options. The leaning

@@ -7,6 +7,7 @@ export type NumberKey = Extract<
   | 'questionsTogether' | 'bottlesSent' | 'datesDone' | 'firsts' | 'itemsTicked' | 'thanksGiven' | 'doodles' | 'messagesSent'
   | 'ripplesSent' | 'squeezes' | 'memoriesKept' | 'winsShared' | 'jarsTipped' | 'raftChecks' | 'dreamsDone' | 'picksDecided'
   | 'eventsPlanned' | 'deckNights' | 'shelfFinished' | 'routinesDone' | 'runsLanded' | 'giftsGiven'
+  | 'dateNightsKept' | 'todosDone' | 'tripsPacked' | 'greatMinds'
 > | 'gamesPlayed';
 
 export interface NumberDef {
@@ -43,6 +44,10 @@ export const NUMBER_DEFS: readonly NumberDef[] = [
   { key: 'routinesDone', many: 'routines done', one: 'routine done', emoji: '🧽', opens: 'us-chores' },
   { key: 'runsLanded', many: 'shopping runs landed', one: 'shopping run landed', emoji: '🛒', opens: 'us-lists' },
   { key: 'giftsGiven', many: 'gifts given', one: 'gift given', emoji: '🎁', opens: 'us-wishes' },
+  { key: 'dateNightsKept', many: 'date nights kept', one: 'date night kept', emoji: '🌙', opens: 'us-calendar' },
+  { key: 'todosDone', many: 'to-dos done', one: 'to-do done', emoji: '☑️', opens: 'us-lists' },
+  { key: 'tripsPacked', many: 'trips packed', one: 'trip packed', emoji: '🎒', opens: 'us-lists' },
+  { key: 'greatMinds', many: 'great-minds moments', one: 'great-minds moment', emoji: '🧠', opens: 'us-lists' },
 ];
 
 export type NumberValues = Partial<Record<NumberKey, number>>;

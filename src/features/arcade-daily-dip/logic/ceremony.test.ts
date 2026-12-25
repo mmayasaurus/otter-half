@@ -44,6 +44,10 @@ describe('a pair ceremony', () => {
     const late = { ...base, theirs: { score: 1, at: 5, onDay: false } };
     expect(ceremonyFor('pair', late)).toMatchObject({ late: true, pearlDay: false, lineSet: 'late' });
     expect(ceremonyFor('pair', { ...late, mine: late.theirs, theirs: base.mine }).lineSet).toBe('late-me');
+    // Across time zones the one who caught up can still have dipped first.
+    const zones = { ...base, mine: { score: 5, at: 9, onDay: true }, theirs: { score: 5, at: 2, onDay: false } };
+    expect(ceremonyFor('pair', zones).lineSet).toBe('late');
+    expect(ceremonyFor('pair', { ...zones, mine: zones.theirs, theirs: zones.mine }).lineSet).toBe('late-me');
     const dayOf = (at: number): string => (at > 3 ? '2026-12-26' : DAY);
     expect(ceremonyFor('pair', { ...base, dayOf, mine: { score: 1, at: 1 }, theirs: { score: 1, at: 5 } }).late).toBe(true);
     expect(ceremonyFor('pair', { ...base, dayOf, mine: { score: 1, at: 1 }, theirs: { score: 1, at: 2 } }).pearlDay).toBe(true);

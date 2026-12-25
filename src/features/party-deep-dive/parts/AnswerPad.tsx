@@ -24,19 +24,15 @@ export interface AnswerPadProps {
 
 /** The two ways to answer, and the way past. Give it a key per card. */
 export function AnswerPad(p: AnswerPadProps) {
-  const { data: draft, loading } = useDoc<Draft>(DRAFTS, bySlot(p.sid, p.slot, p.me.id));
+  const { data: draft } = useDoc<Draft>(DRAFTS, bySlot(p.sid, p.slot, p.me.id));
   const usable = draft && (draft.c === undefined || draft.c === p.cardId) ? draft.text : '';
-  const [text, setText] = useState<string | null>(loading ? null : usable);
-  const [open, setOpen] = useState(!p.together || usable.length > 0);
+  // null = nothing typed on this screen yet: the draft shows, also when it arrives a moment after the card.
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? usable;
+  const [asked, setAsked] = useState(false);
+  const open = asked || !p.together || usable.length > 0;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const unsaved = useRef<string | null>(null);
-
-  // The draft may arrive a moment after the card; anything typed by then wins.
-  useEffect(() => {
-    if (loading || text !== null) return;
-    setText(usable);
-    if (usable) setOpen(true);
-  }, [loading, text, usable]);
 
   const { sid, slot, me, cardId } = p;
   useEffect(() => {
@@ -52,7 +48,8 @@ export function AnswerPad(p: AnswerPadProps) {
   }, [sid, slot, me, cardId]);
 
   const change = (next: string): void => {
-    setText(next);
+    setTyped(next);
+    setAsked(true);
     p.onTyping();
     unsaved.current = next;
     clearTimeout(timer.current);
@@ -64,7 +61,7 @@ export function AnswerPad(p: AnswerPadProps) {
   };
   const settle = (): void => { clearTimeout(timer.current); unsaved.current = null; };
 
-  const words = (text ?? '').trim();
+  const words = text.trim();
   const aloud = (
     <Button variant={p.together ? 'primary' : 'secondary'} size={p.together ? 'lg' : 'md'} block={p.together} className={p.together ? undefined : 'flex-1'}
       icon={<MessageCircleHeart aria-hidden="true" />} disabled={p.busy} onClick={() => { settle(); p.onSeal(null); }}>
@@ -75,8 +72,8 @@ export function AnswerPad(p: AnswerPadProps) {
     <Button variant="ghost" disabled={p.busy} onClick={() => { settle(); void clearDraft(sid, slot, me); p.onSkip(); }}>Skip</Button>
   );
   const field = (
-    <TextArea label="Your answer" hideLabel placeholder="Type as much or as little as you like" value={text ?? ''} onChange={change}
-      minRows={2} maxRows={6} maxLength={ANSWER_MAX} showCount={(text ?? '').length >= COUNTER_FROM} />
+    <TextArea label="Your answer" hideLabel placeholder="Type as much or as little as you like" value={text} onChange={change}
+      minRows={2} maxRows={6} maxLength={ANSWER_MAX} showCount={text.length >= COUNTER_FROM} />
   );
   const seal = (
     <SealButton ready={words.length > 0 && !p.busy} sealed={false} onSeal={() => { settle(); p.onSeal(words); }}
@@ -89,7 +86,7 @@ export function AnswerPad(p: AnswerPadProps) {
         {aloud}
         {open ? <>{field}{seal}</> : null}
         <div className="flex justify-center gap-2">
-          {open ? null : <Button variant="ghost" onClick={() => setOpen(true)}>or type it</Button>}
+          {open ? null : <Button variant="ghost" onClick={() => setAsked(true)}>or type it</Button>}
           {skip}
         </div>
       </div>

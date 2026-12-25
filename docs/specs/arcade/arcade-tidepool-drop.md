@@ -502,7 +502,7 @@ calibration and, if it agrees, ask for floor 600 and target 2600 in `docs/reques
 | `arcade-tidepool-drop.log` | `s6` … `s11` | no | first finder | `set` with `ifRev: 0` |
 
 `slot` is `endless`, `drops30`, `daily` or `c-<challengeId>`; one more private doc, `<memberId>.shared`, holds
-`{ poolNo, seenMove }`. Ephemeral state: `arcade-tidepool-drop.aim`.
+`{ poolNo, seenMove, paidPool }`. Ephemeral state: `arcade-tidepool-drop.aim`.
 
 ```ts
 export const RULES_VERSION = 1;
@@ -655,18 +655,22 @@ How-to-play is four cards: drop, two of a kind, the swell, the brim. Avoid the o
 
 ## 7. Rewards, notifications, activity-feed moments, stats tracked
 
-Everything below fires from the phone whose write succeeded, with the key shown, so nothing is paid twice.
+Everything below fires from the phone whose write succeeded, with the key shown, so nothing is paid twice. One
+exception: `coop.win` pays its personal Shells only to the phone that calls it, so **both** phones call it, the
+partner's when it first sees the ended pool. Remember it in `paidPool` (the highest pool number I have claimed) in my
+private `<memberId>.shared` document and never call twice: the "first co-op win of the day" Pearl is keyed by the
+calling day, so repeating an old key on another day would mint a new Pearl.
 
 | Moment | Call |
 |---|---|
 | Any finished solo run | `submitRun({ gameId, variantId, seed, rulesVersion, score, durationMs: activeMs, comfort, context, runId, detail: { drops, top, chain, moons } })`; the kit pays first-of-day and personal bests |
 | Moon on the Shared Pool | `rewardMoment('coop.milestone', { gameId, key: 'pool:<poolNo>:moon:<n>', big: <the couple's first ever> })` |
-| Pool ends and each made at least 8 moves | `rewardMoment('coop.win', { gameId, key: 'pool:<poolNo>' })` and `recordOutcome({ gameId, kind: 'coop', key: 'pool:<poolNo>' })` |
+| Pool ends and each made at least 8 moves | `rewardMoment('coop.win', { gameId, key: 'arcade-tidepool-drop:pool:<poolNo>' })` on each phone, and `recordOutcome({ gameId, kind: 'coop', key: 'arcade-tidepool-drop:pool:<poolNo>' })` |
 | Pool ends | `submitCoopRecord(gameId, 'pool-score', score, 'higher')` and the same for `'pool-moons'` |
 
 Never await `submitRun` before showing results.
 
-**Notifications** (`notify.partner`, link to `/shared`). One key per receiver, so a newer message replaces the
+**Notifications** (`notify.partner` with `feature: 'arcade-tidepool-drop'`, `link: '/f/arcade-tidepool-drop/shared'`). One key per receiver, so a newer message replaces the
 older: `arcade-tidepool-drop:turn:<partnerId>`, `kind: 'turn'`.
 
 - Normal: "Your drop in the tide pool" / "Juno made a turtle. You've got a cockle next."
@@ -817,3 +821,11 @@ the log's first-finder column. Never cut the replay, the rescue lift or resume.
 **Later:** live versus where big fusions send pebbles across; ladders with other themes (kept as art only, same
 sizes); choosing an opening; letting the tide in early by agreement; a slide-merge sibling on the same ladder;
 photo cards of a finished pool.
+
+---
+
+## Changes
+
+- Section 7: at the end of a pool both phones call `coop.win`, once each (new field `paidPool`), otherwise only one partner gets the Shells. The
+  `coop.win` and outcome keys carry the game id (the kit does not add it). Notifications name `feature` and the full link.
+- Fixtures A–I and the queue and swell vectors were re-run from the listing here; all match.

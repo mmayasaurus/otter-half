@@ -7,7 +7,7 @@ import { go } from '@/core/nav';
 import { useSession } from '@/core/sdk';
 import { Currency, OtterAvatar, toast } from '@/core/ui';
 import { Medallion } from './art';
-import { TOAST_GAP_MS, TOAST_MS, TOAST_SEEN_MS } from './config';
+import { TOAST_GAP_MS, TOAST_GATHER_MS, TOAST_MS, TOAST_SEEN_MS } from './config';
 import { useLogbook, useWorld } from './context';
 import { tierName, type WaitingTier } from './engine';
 import { LogbookRuntime } from './runtime';
@@ -140,8 +140,10 @@ export function ToastLayer() {
       ...(world.seen.revealAt === undefined ? {} : { revealAt: world.seen.revealAt }),
     });
     if (plan.kind === 'silent') engine.markSeen(plan.tiers);
-    else if (plan.kind === 'single') setShow({ kind: 'single', tiers: [plan.tier] });
-    else if (plan.kind === 'summary') setShow({ kind: 'summary', tiers: plan.tiers, reveal: plan.reveal });
+    if (plan.kind !== 'single' && plan.kind !== 'summary') return;
+    const next: Show = plan.kind === 'single' ? { kind: 'single', tiers: [plan.tier] } : { kind: 'summary', tiers: plan.tiers, reveal: plan.reveal };
+    const timer = setTimeout(() => setShow(next), TOAST_GATHER_MS);
+    return () => clearTimeout(timer);
   }, [world, show, resting, hold, core, engine]);
 
   useEffect(() => {

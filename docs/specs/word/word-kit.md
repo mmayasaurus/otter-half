@@ -669,7 +669,10 @@ when the asker tries to decide). Writes the full entry with `status`, `decidedBy
 `vouched` it then grants the reward and posts the feed moment (7.1, 7.3). After any decision, if the caller's
 `pendingForMe` is now empty it calls `notify.clear('word-kit:vouch:<askerId>')`.
 
-`remove(word)`: `db.del`. Removing a vouched word does not touch finished rounds; the word is simply unknown
+Repeating a decision does nothing; declining a word that is already vouched throws `'invalid'` (remove it instead).
+
+`remove(word)`: `db.del`; a missing word is a no-op. My partner's pending ask cannot be removed, only declined
+(`'invalid'`). Removing a vouched word does not touch finished rounds; the word is simply unknown
 again from now on.
 
 Live merge into the dictionary: a module-level store subscribes to the collection once (`db.subscribe` after
@@ -1127,6 +1130,7 @@ Later:
 Corrections after review. No name, shape or rule of the kit's code changes.
 
 - 4.12: says which limits are hard (here) and which are the gentler ones of `VouchPrompt`.
+- 4.12: the edge cases of `decide` and `remove` are written down as built.
 - 7.2: the notification service's own limit makes it at most one vouch notification an hour.
 - 4.2: the size of `familiar.txt` follows the committed list.
 - 8: the suggested deep-find sound is the play kit's `wordFx.deepFind()`.

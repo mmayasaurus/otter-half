@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadTestDictionary } from '@/kits/word-kit/testing';
 import { sealWord } from '@/kits/word-kit';
 import { ringFromWord } from '@/kits/word-puzzle-kit';
-import { budLabel, budState, canLeaveBud, matchBud, readBud } from './buds';
+import { budLabel, budState, budsLeft, canLeaveBud, matchBud, readBud } from './buds';
 import { ROBIN, SAM, find } from './fixtures';
 import { probeLetters, secretShape } from './gift';
 import { addPending, readPending, settlePending, stillWaiting } from './pending';
@@ -42,6 +42,7 @@ describe('buds', () => {
     expect(matchBud([bud], 'netball')).toBeUndefined();
   });
   it('have limits', () => {
+    expect([0, 3, 5, 9].map(budsLeft)).toEqual([5, 2, 0, 0]);
     expect(canLeaveBud('table', [bud], 1, new Set())).toBeNull();
     expect(canLeaveBud('blanket', [bud], 1, new Set())).toBe('already-bud');
     expect(canLeaveBud('table', [bud], 1, new Set(['table']))).toBe('found');

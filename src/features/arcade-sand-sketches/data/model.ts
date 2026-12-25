@@ -4,7 +4,7 @@ import type { RibbonId } from '../content/copy';
 import { puzzleById, puzzleLabel, type PackPuzzle } from '../content/pack';
 import { cluesOf, maskOfArt, type Clues } from '../logic/clues';
 import { GAME_ID } from '../logic/constants';
-import type { CellMap, Seat } from '../logic/shared';
+import { unpackFinished, type CellMap, type Seat } from '../logic/shared';
 import { maskFromClues, type Given, type Grade } from '../logic/solver';
 import { packCells, tryUnpackCells } from '@/kits/arcade-board-kit';
 
@@ -127,4 +127,10 @@ export function freshCells(p: Pick<Puzzle, 'size' | 'givens'>): Uint8Array {
   const cells = new Uint8Array(p.size * p.size);
   for (const g of p.givens) cells[g.i] = g.v;
   return cells;
+}
+
+/** The finished grid of a done board: the picture's own grains, whoever traced them, and no pebbles. */
+export function finishedGrid(b: BoardDoc, mask: Uint8Array): { states: Uint8Array; owners: Uint8Array } {
+  const { mask: final, owners } = unpackFinished(b.final, b.by, b.size);
+  return { states: final ?? mask, owners };
 }

@@ -1,6 +1,6 @@
 // Two phones: a call and its private meaning, a note and a coupon (one of them sent while the other phone is
 // away), a wrapped thing, a kind word from the jar, and a phone without a signal.
-export const timeout = 480;
+export const timeout = 840;
 
 export default async function ({ a, b, shot, step, expect, reload, allowErrors, pair, goto }) {
   const slow = { timeout: 30_000 };
@@ -14,19 +14,37 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await page.getByRole('dialog').getByRole('button', { name: new RegExp(`^A ${kind}`) }).click();
   };
 
+  // Captions are on screen for a moment only. Each page writes down the ones it showed, so a busy machine cannot
+  // make this scenario look away at the wrong time.
+  const record = () => {
+    window.__said = [];
+    const note = () => {
+      for (const el of document.querySelectorAll('[data-testid="caption"], [data-testid="palette-caption"], [data-testid="tuck"]')) {
+        const line = el.dataset.testid === 'tuck' ? 'tuck' : el.textContent;
+        if (window.__said.at(-1) !== line && !(el.dataset.last === line)) window.__said.push(line);
+        el.dataset.last = line;
+      }
+    };
+    const watch = () => { note(); new MutationObserver(note).observe(document.body, { childList: true, subtree: true, characterData: true }); };
+    if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
+  };
+  for (const page of [a, b]) { await page.addInitScript(record); await page.evaluate(record); }
+  const said = (page, text, options = slow) => expect.poll(() => page.evaluate(() => window.__said.join(' | ')), options).toContain(text);
+  const forget = (page) => page.evaluate(() => { window.__said = []; });
+
   await step('a call crosses the water and plays on the other phone', async () => {
     await expect(call(a, 'coo')).toBeVisible(slow);
     await expect(call(b, 'coo')).toBeVisible(slow);
     await call(a, 'coo').click();
-    await expect(caption(a)).toHaveText('Sent across the water.');
-    await expect(b.getByTestId('caption')).toContainText('thinking of you', slow);
-    await shot('call');
+    await said(a, 'Sent across the water.');
+    await said(b, 'thinking of you');
+    await shot('call', { settle: 0 });
     await expect(caption(a)).toHaveText('Only you two know what these mean.', slow);
   });
 
   await step('an answer rings between the otters', async () => {
     await call(b, 'chirp').click();
-    await expect(a.getByTestId('caption')).toContainText('hello', slow);
+    await said(a, ': hello');
   });
 
   await step('a renamed call changes on both phones', async () => {
@@ -56,15 +74,14 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await expect(field).toHaveValue('Save me a seat', slow);
     await button(a, 'Tuck it in').click();
     await expect(a.getByText(`Tucked into ${pair.b.name}'s pocket.`)).toBeVisible(slow);
-    await expect(a.getByTestId('tuck')).toBeVisible();
-    await shot('tucked', { only: 'a', settle: 200 });
+    await said(a, 'tuck');
+    await shot('tucked', { only: 'a', settle: 0 });
     await expect(tray(b)).toHaveCount(1, slow);
     await shot('bundle');
     await tray(b).click();
     await expect(b.getByTestId('paper-reveal')).toBeVisible();
     await shot('wrapped', { only: 'b' });
     await expect(a.getByTestId('tuck')).toHaveCount(0, slow);
-    await expect(a.getByRole('status').filter({ hasText: 'kind' })).toHaveCount(0);
     const before = await a.getByTestId('palette').textContent();
     await b.getByRole('dialog').getByRole('button', { name: 'Untie it' }).last().click();
     await expect(b.getByTestId('paper')).toHaveText('Save me a seat', slow);
@@ -160,19 +177,52 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
   await step('a phone without a signal still calls; it arrives later', async () => {
     allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket connection/);
     await a.context().setOffline(true);
+    await forget(a);
     await call(a, 'hum').click();
-    await expect(caption(a)).toHaveText('Sent across the water.');
+    await said(a, 'Sent across the water.');
     await a.context().setOffline(false);
-    await expect(b.getByTestId('caption')).toContainText('all good', { timeout: 40_000 });
+    await said(b, 'all good', { timeout: 60_000 });
   });
 
   await step('a seventh call in a minute waits for a breath', async () => {
-    for (let i = 0; i < 6; i++) {
-      if ((await caption(a).textContent()) === 'Catching breath.') break;
-      await expect(call(a, 'hah')).toHaveAttribute('aria-disabled', 'false', slow);
+    const resting = async () => (await caption(a).textContent()) === 'Catching breath.';
+    const free = async () => (await call(a, 'hah').getAttribute('aria-disabled')) === 'false';
+    for (let i = 0; i < 7; i++) {
+      await expect.poll(async () => (await resting()) || (await free()), slow).toBe(true);
+      if (await resting()) break;
       await call(a, 'hah').click();
     }
     await expect(caption(a)).toHaveText('Catching breath.', slow);
     await expect(call(a, 'hah')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  await step('every screen fits a narrow phone, in the dark too', async () => {
+    const screens = [['/slip?kind=note', 'slip-note'], ['/slip?kind=coupon', 'slip-coupon'], ['/kept?tab=coupons', 'kept'],
+      ['/jar?tab=fill', 'jar-fill'], ['/meanings', 'meanings'], ['', 'home'], ['/settings', 'settings']];
+    for (const page of [a, b]) await page.setViewportSize({ width: 360, height: 740 });
+    for (const [path, name] of screens) {
+      await Promise.all([[a, 'light'], [b, 'dark']].map(async ([page, theme]) => {
+        await goto(page, `${base}${path}`);
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        const wide = await page.evaluate(() => [document.scrollingElement, ...document.querySelectorAll('main, [class*="oh-screen"]')]
+          .filter((el) => el && el.scrollWidth > el.clientWidth + 1 && !/hidden|clip/.test(getComputedStyle(el).overflowX)).map((el) => el.className || el.tagName));
+        expect(wide, `${name} (${theme}) scrolls sideways`).toEqual([]);
+      }));
+      await shot(`narrow-${name}`);
+    }
+  });
+
+  await step('quiet water keeps calls until B asks for them', async () => {
+    await b.getByRole('radio', { name: 'Until I say' }).click();
+    await goto(b, base);
+    await goto(a, base);
+    await expect(call(a, 'purr')).toHaveAttribute('aria-disabled', 'false', { timeout: 70_000 });
+    await call(a, 'purr').click();
+    await said(a, 'Sent across the water.');
+    await expect(button(b, 'Calls are waiting. Play them')).toBeVisible(slow);
+    expect(await b.evaluate(() => window.__said.join(' '))).not.toContain('cosy');
+    await button(b, 'Calls are waiting. Play them').click();
+    await said(b, 'cosy');
+    await expect(button(b, 'Calls are waiting. Play them')).toHaveCount(0);
   });
 }

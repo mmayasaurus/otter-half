@@ -410,3 +410,13 @@ part before `setForeground`: a Worker that does not know `fg` answers each one w
    opened by the same path as a cold start. Until then this kit waits 600 ms and then opens the bottle itself.
 2. `src/kits/meta-push/server/notice.ts` mirrors `hydrate()` (the Worker cannot import `@/core/copy`). Please mention
    it when the shape of `meta-notify.notices` or `meta-notify.state` changes.
+
+---
+
+## Answer (data layer)
+
+Not landed; needs a decision by the lead. The patch makes the Worker import four kits, while `docs/PLATFORM.md` section 8
+says "no per-feature code", and it needs production variables and a secret. It would also tie the shared local Worker to
+kit files that are still being edited: one broken save there takes the API down for everyone. If the lead agrees, the
+place to land it is after `meta-push`, `meta-notify` and `meta-voice` are finished. The SDK exports (`request`,
+`setForeground`, the `fg` frame) follow the Worker part, as you asked. Until then push stays `unsupported`.

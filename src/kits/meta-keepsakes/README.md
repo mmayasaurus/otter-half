@@ -159,6 +159,7 @@ Everything merges key by key, so two phones never undo each other. Payments use 
 - **Tiers are raised before the platform is fully loaded.** Everything behind an unlock waits for it.
 - **Rule C1** (60 to 80 Keystones in the app) is a warning until the tree has 60.
 - **`src/kits/us-common-kit/keepsakes.ts`** is left out of discovery. It is that kit's stream of shared moments.
+- **Toasts gather for 0.35 seconds** (`TOAST_GATHER_MS`), so that stones raised in one breath become one summary.
 - **Rarity** is shown as a word on the item's sheet.
 
 ## Counters fed by other kits
@@ -169,10 +170,9 @@ Everything merges key by key, so two phones never undo each other. Payments use 
 | Steady Paddler | `meta-rhythm.daysStamped` | fed, counted here |
 | Little Hellos | `meta-home.touchSent`, `.touchAnswered` | fed by `meta-home` |
 | Tied with Kelp, Thoughtful Paws | `meta-economy.giftSent`, `.giftOpened` | derived from the shared ledger |
-| All Unpacked | `meta-onboarding.cratesBoth` | see "Open" |
+| All Unpacked | `meta-onboarding.cratesBoth` | fed by `meta-onboarding` |
 
 ## Open
 
-- `meta-onboarding` raises its own event `crates-both`. The line that turns it into
-  `bumpStat('meta-onboarding.cratesBoth', 1, { for: 'raft' })` was not in the tree yet (`live/` was empty).
+- The "What they see" map has no line for personal Keystones yet: `docs/requests/meta-keepsakes--privacy-map-line.md`.
 - Later, by the spec: saving a card as a picture, a yearly book, search.

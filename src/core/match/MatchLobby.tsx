@@ -106,6 +106,7 @@ export function MatchLobby<S, M, C>({
           }
           trailing={done ? outcomeBadge(view, game.coop) : view.myTurn ? <Badge tone="accent">Your turn</Badge> : <Badge tone="neutral">{other.kind === 'ai' ? 'Thinking' : 'Their turn'}</Badge>}
           onClick={() => open(view.id)}
+          clamp={false}
         />
       </li>
     );

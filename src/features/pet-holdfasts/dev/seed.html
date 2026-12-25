@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="stylesheet" href="/src/styles.css"></head>
+<body><p>Seeding</p><script type="module">
+import { db, now, session } from '/src/core/sdk/index.ts';
+import { saveCareItem, completeCareItem } from '/src/kits/pet-cove-kit/index.ts';
+import { TEMPLATES } from '/src/features/pet-holdfasts/content/templates.ts';
+import { initialStalk } from '/src/features/pet-holdfasts/logic/growth.ts';
+import { day } from '/src/core/services/index.ts';
+const q = new URLSearchParams(location.search);
+try {
+  const n = Number(q.get('n') ?? 6);
+  let s; for (let i = 0; i < 100; i++) { s = session.get?.() ?? session.current?.() ?? session; if (s?.me && (s.partner || i > 40)) break; await new Promise((r) => setTimeout(r, 100)); }
+  const [me, partner] = [s.me.id, s.partner?.id];
+  const fr = [1, .12, .45, .85, .3, 0, 1, .6, .2, .95, .5, .35];
+  const ids = [];
+  const picks = TEMPLATES.filter((_, i) => i % 3 === 0 || i < 2).slice(0, n);
+  await db.load('pet-holdfasts.stalks');
+  for (let i = 0; i < picks.length; i++) {
+    const t = picks[i];
+    const item = await saveCareItem({ owner: 'raft', mode: t.mode, module: 'pet-holdfasts', title: t.title, icon: t.icon, kind: t.kind, schedule: t.schedule, share: 'full', tiny: t.mode === 'parallel' ? undefined : t.tiny, ...(t.mode === 'parallel' ? { per: { [me]: { tiny: t.tiny, perDay: i === 0 ? 2 : 1 } } } : {}) });
+    const base = initialStalk(item, me, now() - 40 * 864e5, day.add(day.today(), -40), t.id);
+    const spans = Math.round(base.goal * fr[i] * (i === 0 ? 3.2 : 1));
+    await db.set('pet-holdfasts.stalks', item.id, { ...base, spans, lanterns: t.mode === 'either' ? 0 : Math.floor(spans / 3), fronds: Math.max(0, Math.floor((spans - base.goal) / base.goal)), took: { [me]: true, ...(partner && i ? { [partner]: true } : {}) }, ...(fr[i] === 1 ? { canopyAt: now() - 864e5 } : {}), throughDay: day.today(), paid: { l: 99, f: 9, c: true, p: true } });
+    ids.push(item.id);
+    if (i === 1 || i === 3) await completeCareItem(item.id).catch(() => {});
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const to = (q.get('to') ?? '/').replace(':id', ids[Number(q.get('i') ?? 0)]);
+  await db.flush();
+  location.replace('/f/pet-holdfasts' + to);
+} catch (e) { document.body.textContent = 'seed failed: ' + (e?.stack ?? e); }
+</script></body></html>

@@ -49,6 +49,9 @@ export function presenceAt(path: string): string {
   return top;
 }
 
+/** Published instead of a place by someone who chose not to be seen. */
+export const UNSEEN = 'unseen';
+
 const PLACE_WORDS: Record<string, string> = {
   '/': 'on Home',
   '/cove': 'in the Cove',
@@ -67,7 +70,9 @@ export function describePlace(at: string | null | undefined, features: Feature[]
   if (id) {
     const f = features.find((x) => x.id === id);
     // Hidden and unlisted screens are not named.
-    return f && f.status !== 'hidden' ? `in ${f.title}` : null;
+    if (!f || f.status === 'hidden') return null;
+    // Which self-care page someone has open is their own business.
+    return f.category === 'cove' ? 'in the Cove' : `in ${f.title}`;
   }
   return PLACE_WORDS[presenceAt(at)] ?? null;
 }
@@ -77,4 +82,14 @@ export function presenceLine(name: string, online: boolean, at: string | null | 
   if (!online) return null;
   const place = describePlace(at, features);
   return place ? `${name} is ${place}` : `${name} is here too`;
+}
+
+/**
+ * What goes out as my place, given how much is known about my presence level. Still loading: unseen, so a hidden
+ * person never flashes up. No privacy document yet (a brand-new Raft): here, without saying where.
+ */
+export function placeToShare(level: 'loading' | 'unset' | 'set', shown: { here: boolean; area?: string }): string | null {
+  if (level === 'loading') return UNSEEN;
+  if (level === 'unset') return null;
+  return shown.here ? (shown.area ?? null) : UNSEEN;
 }

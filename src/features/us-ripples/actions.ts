@@ -5,7 +5,7 @@ import { getPref, setPref } from '@/core/prefs';
 import { link } from '@/core/nav';
 import { rng } from '@/core/gamekit';
 import { canHandoff, clearSky, handoff, hasMoment, keep, moment, refKey, setSky, unkeep, type Sky, type SkyInput } from '@/kits/us-common-kit';
-import { ANSWERS, CARE, RIPPLES, HELP_BY_ID, WEATHER_BY_ID, fill, ordinal } from './catalog';
+import { ANSWERS, CARE, RIPPLES, fill, ordinal } from './catalog';
 import { COLL, FEATURE, NOTE_MAX, PREF_SKY_NOTIFIED, hoursSettingKey } from './constants';
 import { cleanHours, deviceTz, minutesOfDay, planDelivery, safeTz, scheduledId } from './delivery';
 import { canAnswer, canTakeBack, coolingDown, laneOf, pruneList, seenKey, seenPatch, staleRippleLinks } from './ripples';
@@ -45,12 +45,13 @@ export const noteKey = {
   winMore: (id: string): string => `us-ripples:win-more:${id}`,
   print: (from: MemberId): string => `us-ripples:print:${from}`,
   pressed: (id: string): string => `us-ripples:pressed:${id}`,
-  sky: (from: MemberId): string => `us-ripples:sky:${from}`,
+  /** sent by the kit's `setSky` */
+  sky: (from: MemberId): string => `us-sky:${from}`,
 };
 
 /** A key replaces the item that carried it, so an absent partner never finds a pile. */
-function tell(key: string, title: string, sub: string, body?: string, kind: 'gift' | 'info' = 'gift'): void {
-  background('telling the partner', notify.partner({ feature: FEATURE, kind, title, ...(body ? { body } : {}), link: link(FEATURE, sub), key }));
+function tell(key: string, title: string, sub: string, body?: string): void {
+  background('telling the partner', notify.partner({ feature: FEATURE, kind: 'gift', title, ...(body ? { body } : {}), link: link(FEATURE, sub), key }));
 }
 
 // ── ripples ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -186,23 +187,20 @@ export function pruneOnce(): void {
   for (const id of list.blobs) background('tidying up a photo', blobs.remove(id));
 }
 
-/** My inbox items that this screen has just answered by being open. */
+/** My inbox items that this screen answers by being open. A key ending in '*' matches by its beginning. */
 export function inboxDone(items: readonly InboxItem[], keys: readonly string[], ripples: Row<Ripple>[] | null): string[] {
   const mine = items.filter((i) => i.feature === FEATURE);
-  const stale = ripples ? staleRippleLinks(mine, ripples, now()) : [];
-  const done = new Set([...keys, ...stale]);
-  return mine.filter((i) => i.key && (done.has(i.key) || (keys.includes('pressed:*') && i.key.startsWith('us-ripples:pressed:')))).map((i) => i.id);
+  const done = [...keys, ...(ripples ? staleRippleLinks(mine, ripples, now()) : [])];
+  const hit = (key: string): boolean => done.some((d) => (d.endsWith('*') ? key.startsWith(d.slice(0, -1)) : key === d));
+  return mine.filter((i) => i.key && hit(i.key)).map((i) => i.id);
 }
 
 // ── skies ────────────────────────────────────────────────────────────────────────────────────────────────
-export function saveSky({ me, partner }: Pair, sky: SkyInput, tellPartner: boolean): void {
+export function saveSky({ partner }: Pair, sky: SkyInput, tellPartner: boolean): void {
   const at = now();
-  background('setting a sky', setSky(sky, { hours: hoursUntilReset(at, deviceTz()) }));
-  if (tellPartner && partner && canNotifySky(getPref(PREF_SKY_NOTIFIED, 0), at)) {
-    setPref(PREF_SKY_NOTIFIED, at);
-    const help = sky.help ? HELP_BY_ID[sky.help].phrase : undefined;
-    tell(noteKey.sky(me.id), `${me.name}'s sky: ${WEATHER_BY_ID[sky.kind].name.toLowerCase()}`, '/', help ? help[0].toUpperCase() + help.slice(1) : undefined, 'info');
-  }
+  const announce = tellPartner && partner != null && canNotifySky(getPref(PREF_SKY_NOTIFIED, 0), at);
+  if (announce) setPref(PREF_SKY_NOTIFIED, at);
+  background('setting a sky', setSky(sky, { hours: hoursUntilReset(at, deviceTz()), tell: announce }));
 }
 export function dropSky(me: Member): void {
   background('clearing a sky', clearSky());

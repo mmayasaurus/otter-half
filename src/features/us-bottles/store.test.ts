@@ -28,7 +28,7 @@ const h = vi.hoisted(() => {
 vi.mock('@/core/sdk', () => ({
   db: h.db, newId: () => `id${h.state.n++}`, now: () => h.state.now, session: { get: () => ({ me: { id: 'a', name: 'Ari' }, partner: h.state.partner }) },
 }));
-vi.mock('@/core/nav', () => ({ link: (f: string, sub: string) => `/f/${f}${sub === '/' ? '' : sub}` }));
+vi.mock('@/core/nav', async (original) => ({ ...(await original<typeof import('@/core/nav')>()), link: (f: string, sub: string) => `/f/${f}${sub === '/' ? '' : sub}` }));
 vi.mock('@/core/services', () => ({
   day: { today: () => '2027-01-15', key: () => '2027-01-15' },
   notify: { partner: async (o: Record<string, unknown>) => { h.log.push('notify'); h.sent.push(o); }, clear: async (k: string) => { h.cleared.push(k); } },
@@ -36,7 +36,6 @@ vi.mock('@/core/services', () => ({
 vi.mock('@/kits/us-common-kit', async () => ({
   nextKeyDate: (await vi.importActual<typeof import('@/kits/us-common-kit')>('@/kits/us-common-kit')).nextKeyDate,
   moment: (kind: string, o: Record<string, unknown>) => { h.log.push(`moment ${kind}`); h.moments.push([kind, o]); if (o.key) h.state.marked.add(`${kind}:${String(o.key)}`); },
-  hasMoment: (kind: string, k: string) => h.state.marked.has(`${kind}:${k}`),
   keep: async (k: { source: { id: string } }) => { h.log.push('keep'); h.state.kept.add(k.source.id); return { ok: true, id: 'k' }; },
   unkeep: async (r: { id: string }) => { h.log.push('unkeep'); h.state.kept.delete(r.id); },
   isKept: (r: { id: string }) => h.state.kept.has(r.id),
@@ -129,7 +128,7 @@ describe('opening', () => {
     const e = letter({ tellSender: true });
     await store.onOpened(e, true);
     await store.announceOpened(e);
-    expect(h.moments).toEqual([['bottle.opened', expect.objectContaining({ key: e.id })]]);
+    expect(h.moments).toEqual([['bottle.opened', { about: expect.objectContaining({ id: e.id }) }]]);
     expect(h.sent).toHaveLength(1);
     expect(h.sent[0]).toMatchObject({ title: 'Ari opened one of your bottles', body: 'It found its moment.' });
   });
@@ -140,7 +139,7 @@ describe('opening', () => {
   });
   it('tells later, in order', async () => {
     await store.tellLater(letter());
-    expect(h.log).toEqual(['tell', 'moment bottle.opened', 'notify']);
+    expect(h.log).toEqual(['tell', `set ${MARKS}`, 'moment bottle.opened', 'notify']);
   });
 });
 
@@ -194,4 +193,11 @@ it('tidies an idea before adding it', async () => {
   expect(await store.addIdea({ text: 'x' })).toBe(false);
   await store.addIdea({ text: 'Open when The kettle sings.', starter: ' ', wish: true });
   expect([...h.docs].filter(([k]) => k.startsWith(LABELS))[0][1].data).toMatchObject({ text: 'the kettle sings', wish: true, by: 'a' });
+});
+
+it('forgets old notices but never that an opening was counted', async () => {
+  const old = { v: 1, notedAt: h.state.now - 45 * 24 * HOUR };
+  for (const id of ['n.ready.x', 'n.when.2026-11-01', 'n.opened.x']) await h.db.set(MARKS, id, old, { private: true });
+  await store.tidyNotices();
+  expect(h.db.list(MARKS).map((d) => d.id)).toEqual(['n.opened.x']);
 });

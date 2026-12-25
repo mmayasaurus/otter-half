@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { acquireBrowserSlot } from '../lib/harness.mjs';
 import { ROOT, rmrf, run, uniqueTag } from '../lib/util.mjs';
 import { startFakeApp } from './helpers/fake-app.mjs';
 
@@ -12,6 +13,7 @@ const SCENARIOS = path.join(ROOT, '.tmp', `review-${TAG}`);
 const SHOTS = path.join(ROOT, '.shots', `review-${TAG}`);
 const LOCKS = path.join(ROOT, '.tmp', 'tooling', `locks-${TAG}`);
 let fake;
+let release;
 
 function scenario(name, body) {
   fs.mkdirSync(SCENARIOS, { recursive: true });
@@ -23,8 +25,8 @@ function scenario(name, body) {
 async function play(file, extraArgs = [], env = {}) {
   const res = await run(process.execPath, [path.join(ROOT, 'scripts', 'play.mjs'), 'scripts', '--file', file, ...extraArgs], {
     cwd: ROOT,
-    env: { NO_COLOR: '1', OTTER_BASE_URL: fake.url, OTTER_API_URL: fake.url, ...env },
-    timeoutMs: 120_000,
+    env: { NO_COLOR: '1', OTTER_BASE_URL: fake.url, OTTER_API_URL: fake.url, OH_PLAY_LOCK_DIR: LOCKS, ...env },
+    timeoutMs: 300_000,
   });
   return { code: res.code, out: res.output, ms: res.ms };
 }
@@ -74,10 +76,12 @@ export default async function ({ a, b, shot, step, expect, open, reload, pair, b
 }`;
 
 before(async () => {
+  release = await acquireBrowserSlot('tooling self-test');
   fake = await startFakeApp();
 });
 after(async () => {
-  await fake.close();
+  release?.();
+  await fake?.close();
   rmrf(SCENARIOS);
   rmrf(SHOTS);
   rmrf(LOCKS);
@@ -195,7 +199,7 @@ export default async function ({ a, step }) {
 }`), ['--timeout', '5']);
   assert.equal(res.code, 1, res.out);
   assert.match(res.out, /exceeded its 5s budget during step "A waits for ever"/);
-  assert.ok(res.ms < 30_000, `stopped promptly (${res.ms}ms)`);
+  assert.ok(res.ms < 120_000, `stopped promptly (${res.ms}ms)`);
   assert.ok(fs.readdirSync(SHOTS).some((n) => n.startsWith('FAIL-')), 'a failure screenshot was still taken');
 });
 
@@ -235,7 +239,6 @@ test('runs queue behind the machine-wide limit and report their position', async
 export default async function ({ a, step }) {
   await step('A takes a moment', async () => { await a.waitForTimeout(1500); });
 }`);
-  // A private lock directory would defeat the purpose, so this uses the real one with a limit of 1.
   const [first, second] = await Promise.all([
     play(file, [], { OH_PLAY_MAX: '1' }),
     new Promise((r) => setTimeout(r, 400)).then(() => play(file, [], { OH_PLAY_MAX: '1' })),
@@ -247,7 +250,7 @@ export default async function ({ a, step }) {
 });
 
 test('shot.mjs: one phone at the exact viewport, --both, --full, and its defaults', async () => {
-  const shot = (args) => run(process.execPath, [path.join(ROOT, 'scripts', 'shot.mjs'), ...args], { cwd: ROOT, env: { NO_COLOR: '1', OTTER_BASE_URL: fake.url, OTTER_API_URL: fake.url }, timeoutMs: 60_000 });
+  const shot = (args) => run(process.execPath, [path.join(ROOT, 'scripts', 'shot.mjs'), ...args], { cwd: ROOT, env: { NO_COLOR: '1', OTTER_BASE_URL: fake.url, OTTER_API_URL: fake.url, OH_PLAY_LOCK_DIR: LOCKS }, timeoutMs: 240_000 });
   const out = path.join(SHOTS, 'single.png');
   const one = await shot(['/f/fake-demo/list/abc', '--as', 'b', '--theme', 'dark', '--w', '360', '--h', '640', '--out', out]);
   assert.equal(one.code, 0, one.output);

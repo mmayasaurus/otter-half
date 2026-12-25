@@ -14,14 +14,22 @@ const isCrate = (data: unknown): data is CrateDoc => typeof data === 'object' &&
   && (data as CrateDoc).kind === 'crate' && Array.isArray((data as CrateDoc).items);
 
 const POOL: PoolItem[] = Object.values(CATALOG).flatMap((item) => {
-  const def = item.kind === 'decor' && item.rarity === 'common' ? pieceDef(item) : null;
-  return def ? [{ id: item.id, zone: def.zone, starter: item.sources.includes('starter'), price: item.price?.shells ?? 999 }] : [];
+  const starter = item.sources.includes('starter');
+  const def = item.kind === 'decor' && (starter || item.price?.shells) ? pieceDef(item) : null;
+  return def ? [{ id: item.id, zone: def.zone, starter, price: item.price?.shells ?? 0 }] : [];
 });
 const starterIds = new Set<ItemId>([...STARTER_KIT.member, ...STARTER_KIT.raft]);
 
-async function fill(crateId: string, items: readonly ItemId[], to: MemberId | 'raft'): Promise<void> {
-  for (const id of items) await grantItem(id, { to, via: 'starter', key: `holt-crate:${crateId}`, quiet: true });
+/** Keys make a repeat harmless, so an interrupted hand-over is simply done again. */
+async function handOver(crateId: string, items: readonly ItemId[], to: MemberId | 'raft'): Promise<void> {
+  for (const id of items) await grantItem(id, { to, via: 'starter', key: `pet-holt:${crateId}:${id}`, quiet: true });
+  await db.merge(BUILDS, crateId, { granted: true });
 }
+
+/** What a crate of mine must not hold: my own things, the Raft's, and the kit's starter gifts still on their way. */
+const haveOf = (owned: readonly OwnedItem[], me: MemberId) => new Set<ItemId>([
+  ...starterIds, ...owned.filter((o) => o.owner === me || o.owner === 'raft').map((o) => o.itemId),
+]);
 
 export interface Crates { mine: boolean; raft: boolean; open(kind: CrateKind): Promise<OpenResult> }
 
@@ -36,13 +44,11 @@ export function useCrates(me: MemberId, spaceId: string, owned: readonly OwnedIt
   useEffect(() => {
     if (!ready || busy) return;
     for (const [id, crate] of crates) {
-      if (crate.openedBy !== me || checked.current.has(id)) continue;
+      if (crate.openedBy !== me || crate.granted || checked.current.has(id)) continue;
       checked.current.add(id);
-      const to = id === 'crate-raft' ? 'raft' : me;
-      const lost = crate.items.filter((item) => !owned.some((o) => o.itemId === item && o.owner === to));
-      if (lost.length) void fill(id, lost, to).catch((error: unknown) => console.warn('[pet-holt] crate repair waits for a signal', error));
+      void handOver(id, crate.items, id === 'crate-raft' ? 'raft' : me).catch((error: unknown) => console.warn('[pet-holt] crate repair waits for a signal', error));
     }
-  }, [ready, crates, owned, me, busy]);
+  }, [ready, crates, me, busy]);
 
   const open = useCallback(async (kind: CrateKind): Promise<OpenResult> => {
     const id = kind === 'raft' ? 'crate-raft' : `crate-${me}`;
@@ -51,9 +57,8 @@ export function useCrates(me: MemberId, spaceId: string, owned: readonly OwnedIt
     try {
       await goodsReady();
       const wants = kind === 'raft' ? RAFT_WANTS : MINE_WANTS;
-      const have = new Set<ItemId>([...starterIds, ...owned.map((o) => o.itemId)]);
       const opened = db.list<CrateDoc>(BUILDS).filter((d) => isCrate(d.data)).flatMap((d) => d.data.items);
-      const items = pickCrate(cratePool(POOL, wants, have), kind === 'raft' ? `crate:raft:${spaceId}` : `crate:${me}`, wants, opened);
+      const items = pickCrate(cratePool(POOL, wants, haveOf(owned, me)), kind === 'raft' ? `crate:raft:${spaceId}` : `crate:${me}`, wants, opened);
       if (!items.length) return { ok: false, reason: 'empty' };
       const crate: CrateDoc = { kind: 'crate', openedBy: me, openedAt: now(), items };
       try {
@@ -64,12 +69,17 @@ export function useCrates(me: MemberId, spaceId: string, owned: readonly OwnedIt
         const there = db.get<CrateDoc>(BUILDS, id)?.data;
         return there && isCrate(there) ? { ok: true, items: there.items, byMe: there.openedBy === me } : { ok: false, reason: 'offline' };
       }
-      await fill(id, items, kind === 'raft' ? 'raft' : me);
+      await handOver(id, items, kind === 'raft' ? 'raft' : me);
       return { ok: true, items, byMe: true };
     } finally {
       setBusy(null);
     }
   }, [me, spaceId, owned]);
 
-  return { mine: ready && !loading && !crates.has(mineId), raft: ready && !loading && !crates.has('crate-raft'), open };
+  const drawn = ready && !loading;
+  const stock = useMemo(() => {
+    const have = haveOf(owned, me);
+    return { mine: cratePool(POOL, MINE_WANTS, have).length > 0, raft: cratePool(POOL, RAFT_WANTS, have).length > 0 };
+  }, [owned, me]);
+  return { mine: drawn && stock.mine && !crates.has(mineId), raft: drawn && stock.raft && !crates.has('crate-raft'), open };
 }

@@ -328,7 +328,7 @@ visible(n)  = n.row <= revealedTo || n.kind === 'camp' || n.id === map.finale ||
 ```
 
 `chartLevel = useStations()['chart-table'].level`. `conditionReveal` is the Far Lines `reveal` mod when present, else 0.
-If `revealedRows` is not exported at build time: `rowNow + 1 + chartLevel`. The result never goes down inside one expedition: the highest
+The result never goes down inside one expedition: the highest
 value seen is kept in the trip document (`seenTo`).
 
 Fog is presentation. The stored map is readable by anybody with developer tools, which is fine between two people.
@@ -342,7 +342,8 @@ Fog is presentation. The stored map is readable by anybody with developer tools,
 2. r = await rpg.openNode(expId, nodeId)
 3. r.blocked 'steps'   -> dock 'resting' (the vote, if a fork, is already locked by the kit)
    r.blocked 'vote'    -> dock 'sealed', until r.until
-   r.blocked 'waiting' -> dock 'together'. Stay here.
+   r.blocked 'waiting' -> the stop IS open: settleSync(expId, expedition.openNodeId), the reveal if it was a fork, then dock
+                          'together'. Stay here.
    otherwise           -> settleSync(expId, r.nodeId) (4.6), at most 1.5 s, then the reveal, then goTo(rpgLinks.run(...))
 4. first time ever: rpgMoments.firstTry('rpg-expedition')
 ```
@@ -457,13 +458,22 @@ followUpOf(node, chapter):
   tag 'then:<kind>:<defId>' in node.tags                       -> { kind, defId }
   else node.kind === 'snarl' && chapter.tieupSceneId           -> { kind: 'tieup', defId: chapter.tieupSceneId }
   else none
-pending(exp): the last node of `path` with a followUp whose run, trip.follow[node.id], is absent or not 'done'
+pending(exp): the last node of `path` that has a followUp and no FINISHED run for it
+  runs of a follow-up = trip.follow[node.id], plus every free run with the same defId and the same returnTo opened after it
+  finished             = one of those runs is 'done' with a result other than 'regroup' or 'withdrew'
+  a run that has been swept (30 days) counts as finished, except a tie-up, which is finished only when the line is tied
 ```
 
-- `tieupSceneId` is read through `packExtras` (Shallows: `beats.tieup`; Midwaters and Deeps: `tieup`).
+- `tieupSceneId` is a field of the engine's `ChapterDef`. If it is absent, `packExtras` looks in the packs' older places
+  (Shallows: `beats.tieup`; Midwaters and Deeps: `tieup`).
 - Opening: `rpg.openRun({ kind, defId, origin: { free: true }, returnTo: rpgLinks.expedition(expId), together, key: 'then.' + expId +
   '.' + nodeId })`, then merge `trip.follow[nodeId] = runId`. The key makes both phones land in the same run. No Step.
-  `together` is true for `tieup` and for scenes the pack marks so.
+  `together` is true for `tieup`, and for a scene that holds a `crossroads` beat with `together: true`.
+- **After a regroup** (a chained untangling can go wrong) the follow-up stays pending. "First: {title}" then opens the retry with
+  the key `'again.' + lastRunId` and the same other arguments. That is the key `rpg-battle` uses for "Once more", so whichever
+  screen it is tapped on, both phones land in one run. Then merge `trip.follow[nodeId]` = the new run id.
+- A follow-up has a `free` origin, so a chained untangling starts with Tether 0 and without the expedition's buffs, and changes
+  neither. Packs keep chained fights short for that reason.
 - It opens by a tap on "First: {title}", not by itself, so nobody is thrown from a fight into a Crossroads.
 - While one is pending the dock offers it ahead of the next stop. If the couple leaves, it is the first thing here next time, for as
   long as it takes. Should the next stop get opened from elsewhere, the follow-up simply stays offered.
@@ -487,7 +497,8 @@ Highlights never compare the partners, count who opened more, or mention who was
 Set up once by whichever phone opens the run first online: `buildStall(...)` → `rpg-expedition.stalls/{runId}` with `ifRev: 0`. The loser of
 that race reads the winner's. Goods are concrete before anybody pays; there are no surprise boxes.
 
-1. **Read the pack.** `traderOf(content, chapter, run.defId)` accepts the three shapes the packs use and returns one:
+1. **Read the pack.** The engine's `TraderDef` (`shell`, `greetings`, `stock` of `{ baseId? | materialId?, n?, price, limit }`) is the
+   shape to expect. `traderOf(content, chapter, run.defId)` also accepts the older pack spellings and returns one:
 
    | Pack field | Becomes |
    |---|---|
@@ -602,6 +613,8 @@ interface KitLogDoc { v: 1; memberId: MemberId; items: Record<string /* uid */, 
 
 ### 5.2 Rules
 
+- **Shared read contract:** `rpg-expedition.trips` may be read by `rpg-hub` (only `follow`), which uses the rule in 4.10 to offer a
+  pending follow-up. This module stays the only writer; `follow` keeps its shape.
 - A document with `v` above 1 is read-only to this build; the feature it serves hides itself.
 - **Compare-and-set:** `trips` claims and digest, creation of `stalls`. Everything else tolerates last-write-wins because keys have one writer.
 - **Private:** none needed. Fork picks are `rpg-save` seals. Waymark drafts live in `localStorage` through `getPref`.
@@ -759,7 +772,8 @@ Sound names not in `rpgSfx` come from `sfx` in `@/core/fx`; if a name is missing
 12. Using `sturdy-patch` adds its buff once; after the next settled untangling the buff is gone; after a regroup it is still there; a meal buff and `scouted` survive all stops.
 13. After a regroup, "Once more" keeps supplies; returning to the map empties them, draws the marker at the last Kettle stop or the trailhead, and asks for no
     Step to try again. XP and loot are unchanged.
-14. A node with a `then:` tag offers its follow-up before the next stop; both phones open the same follow-up run; after a Snarl the tie-up is offered, survives an app
+14. A node with a `then:` tag offers its follow-up before the next stop; both phones open the same follow-up run; after a regroup in a
+    chained untangling it is offered again and both phones land in the same retry; after a Snarl the tie-up is offered, survives an app
     restart, and disappears once the line is tied.
 15. A Waymark written offline appears on B's phone after reconnecting, sends one notice without its text, and "Opens when we get there" stays closed in the DOM until arrival.
     Pasted markup shows as plain text.
@@ -802,7 +816,7 @@ Lazy-load Trader, Cache and Summary. Target at most 40 KB gzipped for this modul
 
 `resolveEntry` (all five branches) · `dockState` (one case per row, plus precedence) · `buttonFor` (every row of the table in 3.2) · `visible` and `revealedTo` (5 and 9 rows, each
 chart level, `scouted`, clamping) · `syncOf` (agreed, split, one seal, Fray's seal, single way) · `spentBuffs` (each scope, no check, regroup, meal) · `unpack` (conserves every
-supply; found ones; one Tender) · `followUpOf` / `pending` (tag, Snarl default, tied chapter, two phones) · `buildStall` (three pack shapes, none, brought back, cap and floor,
+supply; found ones; one Tender) · `followUpOf` / `pending` (tag, Snarl default, tied chapter, two phones, regroup then retry, swept run) · `buildStall` (three pack shapes, none, brought back, cap and floor,
 determinism, prices from `tuning`) · `diffKit` (broken down, gifted, first run, loading) · `digestOf` (size cap, no highlights, swept runs) · Waymark text cleaning · `strings.ts` lint.
 
 With `createFakeServer` from `@/kits/rpg-save/testing`: two clients racing `settleTrip` (each claim once), packing with a crash after every step, last copy bought twice, both phones
@@ -826,12 +840,12 @@ File `docs/requests/<module>--<topic>.md` for each row still open at build time.
 | S3 | `rpg-save` | packing is two transactions | `rpg.pack(expId, counts)` in one batch | 4.8 |
 | S4 | `rpg-save` | a follow-up run has a `free` origin, so the hub lists it as a side run and solo ones count toward the off-path XP limit | allow `openRun` with `origin: { expeditionId, nodeId, then: true }` that does not move `at` | `free` origin with a key. If a tie-up scene is ever opened below full XP, that is accepted |
 | S5 | `rpg-save` | `breakDown` keeps no copy of the item | keep the seed on receipt `break.{uid}` | `kitlog` (4.13) |
-| E1 | `rpg-engine` | no exported way to roll one named item (also asked for by `rpg-gear`) | `rollItem(baseId, rarity, ilvl, seed, key, c)` | `rollLoot` on `loot-knotty` with keys `stall.{slot}.{try}`, first item drop of at most 12 tries, shown before buying; if none, a material row |
-| E2 | `rpg-engine` | `then:<kind>:<defId>` and `together` tags; the `revealedRows` table | keep pack tags on `MapNode.tags`; publish the numbers | 4.4 formula; Snarl → tie-up works without tags |
-| E3 | `rpg-engine`, `rpg-save` | `Bundle.loot` and `items` against `drops` | follow `rpg-save`, whose `finishRun` and `buy` receive the bundle | shape built only in `adapt.ts` |
-| C1 | packs | three trader shapes, two cache shapes, regroup lines in three places | settle on one | `traderOf`, `cacheOf`, `packExtras`; generic stock and lines |
-| C2 | `rpg-content` | buffs `scouted` and `warm-supper` asked for by `rpg-campfire` | add them | an unknown buff id draws a plain chip and is never spent |
-| H1 | `rpg-hub` | a pending tie-up after a Snarl is not in its next-thing table | offer `rpgLinks.expedition()` when the last leg is done and the line is untied | reached from the map, the notice and the summary |
+| E1 | `rpg-engine` | **Resolved**: `rollItem(baseId, rarity, ilvl, seed, key, c)` | call it with key `stall.{slot}` | none needed |
+| E2 | `rpg-engine` | **Resolved**: `then:<kind>:<defId>` and `together` arrive on `MapNode.tags`; `revealedRows` is exported | none | none needed |
+| E3 | `rpg-engine`, `rpg-save` | **Resolved**: `Bundle` has `loot` and `items` in both | none | still built only in `adapt.ts` |
+| C1 | packs | **Mostly resolved**: the engine types `TraderDef`, `ChapterPack.traders` and `ChapterDef.regroup.lines`. The Midwaters and Deeps specs still spell some differently | use the engine's types | `traderOf`, `cacheOf`, `packExtras`; generic stock and lines |
+| C2 | `rpg-content` | **Resolved**: it defines `scouted` and `warm-supper` | none | an unknown buff id draws a plain chip and is never spent |
+| H1 | `rpg-hub` | **Resolved** in its 4.4: rows `follow-up` and `tie-up` lead here | none | none needed |
 
 ### 11.5 Dev route, risks
 
@@ -852,3 +866,16 @@ File `docs/requests/<module>--<topic>.md` for each row still open at build time.
 
 **Later:** fork-and-reunite stretches, where each partner walks a branch and the finds merge · "a good story" as payment (each partner's hero tells half) · ingredients as part payment · penciling picks for
 forks further up · Waymarks from earlier couples of legs turning up on Tending maps · a shareable picture of a finished chart · weather drifting over the map.
+
+---
+
+## Changes
+
+Items marked * touch something that may already be coded.
+
+1. * 4.10: a follow-up is finished only by a run that advanced. A regroup leaves it pending; the retry uses the key
+   `'again.' + runId`, shared with `rpg-battle`. Before, a regroup in chapter 0's chained untangling dropped it for good.
+2. * 4.5: `blocked: 'waiting'` also settles the In Sync bonus and plays the reveal; the kit has already opened the stop.
+3. 4.10: which follow-ups are `together`; what a free origin means for Tether and buffs.
+4. 4.4, 4.12, 11.4: `revealedRows`, `rollItem`, `TraderDef`, tags and `Bundle` are published by the kits; those rows are closed.
+5. 5.2: `trips.follow` is a read contract for `rpg-hub`.

@@ -22,7 +22,7 @@ export interface BuiltPush {
 }
 
 /** Kinds whose own title becomes the daily bottle's headline. */
-const HEADLINE_KINDS: readonly string[] = ['report.ready', 'recap.raft-day', 'recap.first-season'];
+const HEADLINE_KINDS: readonly string[] = ['report.ready', 'recap.first-season', 'raftday.today'];
 
 /** One name on a lock screen, never a paragraph. */
 const shortName = (name: string): string => {

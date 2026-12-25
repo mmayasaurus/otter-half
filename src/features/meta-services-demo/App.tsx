@@ -14,7 +14,7 @@ export default function App() {
   return (
     <Screen
       title="Services demo"
-      subtitle={note ? 'You followed the link in a note' : 'Everything the platform remembers for the two of you'}
+      subtitle={note ? 'You followed the link in a note' : 'What the two of you share'}
     >
       <Stack gap={6}>
         <WalletSection />

@@ -240,7 +240,6 @@ function Pool() {
   ];
   return (
     <div className="flex flex-col gap-3 px-4 pb-6">
-      <WordToastHost />
       <TraceGrid
         size={5} cells={POOL} mode="adjacent" highlights={highlights} dimmed={[24]} concealed={concealed} onPathChange={setLive}
         pathTone={live.length > 2 && dict?.has(pathLetters(POOL, live)) ? 'good' : 'neutral'}
@@ -253,6 +252,7 @@ function Pool() {
           return r.reason === 'repeat' ? 'repeat' : 'bad';
         }}
       />
+      <WordToastHost />
       <FoundWordList items={mine.map((e, i) => ({ word: words[i], by: e.by, score: TRACE_SCORE(words[i].length) }))} layout="chips" sort="recent" />
       <Button variant="secondary" size="sm" onClick={() => setConcealed((v) => !v)}>{concealed ? 'Show letters' : 'Hide letters'}</Button>
     </div>

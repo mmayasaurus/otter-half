@@ -353,8 +353,8 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
   useEffect(() => {
     if (!finished || !online) return;
     let alive = true;
-    void engine.settle(game, matchId, who, opponentLabel).then((res) => {
-      if (alive && res.status === 'settled' && (res.granted.shells > 0 || res.granted.pearls > 0)) setGranted(res.granted);
+    void engine.settle(game, matchId, who, opponentLabel, (paid) => {
+      if (alive && (paid.shells > 0 || paid.pearls > 0)) setGranted(paid);
     });
     return () => {
       alive = false;

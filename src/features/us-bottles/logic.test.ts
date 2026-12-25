@@ -40,8 +40,8 @@ describe('conditions', () => {
     ['Open when you can\'t sleep.', "you can't sleep"], ['  open   WHEN  You   miss me! ', 'you miss me'], ["I'm away", "I'm away"], ['I snore', 'I snore'],
     ['Italy calls', 'italy calls'], ['NASA rings…', 'NASA rings'], ['Open when: it rains', 'it rains'], ['open whenever', 'open whenever'], ['open when', ''],
   ])('%s → %s', (raw, clean) => expect(cleanCondition(raw)).toBe(clean));
-  it('takes 2 to 60 characters', () => {
-    expect([1, 2, 60, 61].map((len) => condOk(cleanCondition('x'.repeat(len))))).toEqual([false, true, true, false]);
+  it('takes 2 to 50 characters', () => {
+    expect([1, 2, 50, 51].map((len) => condOk(cleanCondition('x'.repeat(len))))).toEqual([false, true, true, false]);
   });
 });
 
@@ -290,4 +290,11 @@ describe('content', () => {
     const all = JSON.stringify([copy, IDEA_GROUPS, PROMPT_SET_1]) + copy.crateCaption(0, 'Bo') + copy.crateCaption(3, 'Bo') + copy.crateCaption(6, 'Bo');
     expect(all).not.toMatch(/unopened|unread|waiting on|hasn't|\bstill\b|\bshells?\b/i);
   });
+});
+
+it('built-in ideas fit the tag and the starter box', () => {
+  for (const i of BUILT_IN_IDEAS) {
+    expect(condOk(cleanCondition(i.text)), i.text).toBe(true);
+    expect((i.starter ?? '').length, i.id).toBeLessThanOrEqual(140);
+  }
 });

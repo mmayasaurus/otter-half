@@ -38,16 +38,17 @@ function stalk(k: number, size: number): string {
   return `M${at(from, -5)} Q${at(mid, bend - 3.6)} ${at(r, -2.5)} L${at(r, 2.5)} Q${at(mid, bend + 3.6)} ${at(from, 5)} Z`;
 }
 
-/** The ring without buttons: day cards, archive rows, previews, the widget. */
+/** The ring without buttons: day cards, archive rows, previews, the widget. No letters: a blank one. */
 export function MiniRing({ letters, size = 96, crown, className }: { letters: string; size?: number; crown?: boolean; className?: string }) {
   const c = size / 2;
   const showLetters = size >= 72;
   return (
     <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} className={cx('wan-mini', className)} aria-hidden="true">
-      {[...letters.slice(1)].map((ch, k) => {
+      {TILT.map((_, k) => {
         const p = place(k, size);
+        const ch = letters[k + 1] ?? '';
         return (
-          <g key={ch}>
+          <g key={k}>
             <path d={stalk(k, size)} className="wan-stalk" />
             <circle cx={c + p.x} cy={c + p.y} r={0.107 * size} className="wan-bulb" />
             {showLetters && <text x={c + p.x} y={c + p.y} dy="0.36em" fontSize={size * 0.11} className="wan-mini-letter">{ch.toUpperCase()}</text>}
@@ -55,7 +56,7 @@ export function MiniRing({ letters, size = 96, crown, className }: { letters: st
         );
       })}
       <circle cx={c} cy={c} r={0.14 * size} className="wan-core" />
-      {showLetters && <text x={c} y={c} dy="0.36em" fontSize={size * 0.15} className="wan-mini-letter" data-heart="true">{letters[0].toUpperCase()}</text>}
+      {showLetters && <text x={c} y={c} dy="0.36em" fontSize={size * 0.15} className="wan-mini-letter" data-heart="true">{(letters[0] ?? '').toUpperCase()}</text>}
       {crown && <Crown x={c} y={c - 0.15 * size} size={0.2 * size} />}
     </svg>
   );

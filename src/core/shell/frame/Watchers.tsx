@@ -2,7 +2,7 @@
 // errors, reward feedback, and the little party when the second partner comes aboard.
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
-import { onSyncError, setPresenceRoute, useChannel, usePartner, useSpace } from '@/core/sdk';
+import { onSyncError, setPresenceRoute, useChannel, useDoc, useMe, usePartner, useSpace } from '@/core/sdk';
 import { toast } from '@/core/ui';
 import { celebrate, haptics, sfx } from '@/core/fx';
 import { rewards, useInbox, useWallet, type RewardEvent } from '@/core/services';
@@ -12,16 +12,36 @@ import { getPref, setPref } from '@/core/prefs';
 import { gainText, walletGain, type WalletLike } from '../logic/home';
 import { isShowing, safeLink } from '../logic/inbox';
 import { WAVE_CHANNEL } from '../home/wave';
-import { presenceAt } from '../logic/places';
+import { UNSEEN, placeToShare, presenceAt } from '../logic/places';
 import { sentence } from '../parts/common';
 
-/** Tell the partner which screen we are on (top-level screen or feature id only — never a sub-path). */
+/**
+ * Tell the partner which screen we are on (top-level screen or feature id only, never a sub-path), as far as my
+ * presence level in the privacy settings allows. While that level is still loading I read as unseen.
+ */
 function usePresenceReporting(): void {
   const [path] = useLocation();
   const at = presenceAt(path);
+  const me = useMe();
+  const privacy = useDoc('meta-settings.privacy', me.id);
+  const level = privacy.data; // a new object whenever the document changes
+  const known = privacy.loading ? 'loading' : level ? 'set' : 'unset';
   useEffect(() => {
-    setPresenceRoute(at);
-  }, [at]);
+    let current = true;
+    import('@/core/consent').then(
+      ({ shapePresence }) => {
+        if (!current) return;
+        setPresenceRoute(placeToShare(known, shapePresence({ area: at })));
+      },
+      (error: unknown) => {
+        console.warn('[shell] privacy settings did not load; sharing no place', error);
+        if (current) setPresenceRoute(UNSEEN);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [at, level, known]);
   useEffect(() => () => setPresenceRoute(null), []);
 }
 

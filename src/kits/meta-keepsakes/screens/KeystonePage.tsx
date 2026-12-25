@@ -36,7 +36,7 @@ function TierRow({ view, index }: { view: KeystoneView; index: number }) {
           </p>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
             <Currency kind="shells" amount={TIER_SHELLS[k]} size="sm" />
-            <span>{def.scope === 'raft' ? t('keystone.reward.each', { n: TIER_SHELLS[k] }) : t('keystone.reward.mine', { n: TIER_SHELLS[k] })}</span>
+            {def.scope === 'raft' && <span>{t('keystone.reward.each')}</span>}
             {pearls && <Badge tone="pearl">{t('keystone.reward.pearls', { n: PAIR_PEARLS })}</Badge>}
           </p>
           {raised && at && (

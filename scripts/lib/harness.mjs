@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { createExpect } from './expect.mjs';
 import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, loadPlaywright, openPhone, reloadApp, waitForApp } from './pw.mjs';
 import { BROWSER_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from './semaphore.mjs';
+import { openSite, scenarioTexts, siteEntries, usePrivateSite } from './site.mjs';
 import { ROOT, VITE_URL, c, formatMs, patience, plural, rel, resolveTarget, slug, stripAnsi, toPosix, writeFileAtomic } from './util.mjs';
 
 /** How many browser-launching scripts may run at once on this machine (play, play --file, shot, play-all). */
@@ -112,6 +113,7 @@ export async function runPlay(opts) {
   const timeoutSec = opts.timeoutSec ? baseTimeoutSec : Math.min(900, baseTimeoutSec * patience());
   const startedAt = Date.now();
   let browser = null;
+  let site = null;
   let phones = [];
   let shotCount = 0;
   let currentStep = null;
@@ -210,9 +212,22 @@ export async function runPlay(opts) {
       }
     }
 
-    await ensureServers({ log: (line) => log(c.dim(`  ${line}`)) });
+    // This run's own copy of the app, built from the tree as it is now (./site.mjs).
+    if (usePrivateSite()) {
+      try {
+        const own = plan.target.isFile ? null : plan.target.rel;
+        site = await openSite({ entries: siteEntries(own, [`"${route}"`, ...scenarioTexts(plan.playFile)]) });
+        log(c.dim(site.shared ? '  using the shared copy of the app' : `  built the app in ${formatMs(site.ms)}`));
+        const mine = own ? site.problems.filter((p) => p.file.startsWith(`${own}/`)) : [];
+        if (mine.length) throw Object.assign(new Error(`this module does not build:\n${mine.slice(0, 8).map((p) => `${p.file}: ${p.text}`).join('\n')}`), { stepTitle: 'build the app' });
+      } catch (err) {
+        if (err?.stepTitle) throw err;
+        log(c.yellow(`  no private build (${cleanMessage(err, 6)}); using the shared dev server`));
+      }
+    }
+    await ensureServers({ log: (line) => log(c.dim(`  ${line}`)), app: !site });
     const pair = await createPair({ unpaired });
-    browser = await launchBrowser();
+    browser = await launchBrowser({ args: site?.browserArgs });
     browser.on('disconnected', () => {
       closing = true;
     });
@@ -365,6 +380,7 @@ export async function runPlay(opts) {
     if (result.ok) saveConsoleLogs();
     closing = true;
     if (browser) await browser.close().catch(() => {});
+    site?.close();
     release();
   }
 

@@ -1057,7 +1057,6 @@ last stone to the finger; a per-device (not per-member) calm switch if the platf
 feature prefs; multi-touch-free "magnifier" for line mode; shareable image of `ResultGlyphs`; a vouch history
 view (belongs to The Pocket); haptic patterns per mark if the FX layer grows them.
 
-
 ## Changes
 
 Corrections after review; the kit's code already follows them.

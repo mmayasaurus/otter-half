@@ -101,10 +101,14 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
 
   // ── Turning over ──
   const paidSolo = useRef(false);
+  const touched = useRef(new Set<string>());
   const turned = turnedCount(spill);
   const chimed = useRef(turned);
-  const turn = (id: string, step = 1): void => {
-    background('turning over a piece', openThanks(id));
+  const turn = (t: ThanksView, step = 1): void => {
+    // A card that is still turning can be tapped again, holding the piece as it was.
+    if (t.openedAt !== undefined || touched.current.has(t.id)) return;
+    touched.current.add(t.id);
+    background('turning over a piece', openThanks(t.id));
     sfx.tone(chimeFor(Math.max(chimed.current, turned)), 0.6, { volume: 0.5 });
     chimed.current = Math.max(chimed.current, turned) + step;
     haptics.tap();
@@ -116,7 +120,7 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
     if (gathering) return;
     setGathering(true);
     for (const t of chips) {
-      turn(t.id, 2);
+      turn(t, 2);
       await new Promise((next) => setTimeout(next, GATHER_MS));
     }
     setGathering(false);
@@ -206,7 +210,7 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
         <Rim pourDay={pourDay} partnerHere={partnerHere} online={online} tipping={tipping} theyTipped={theyTipped} otters={otters} onTip={tip} />
       ) : (
         <div onPointerDown={() => { touching.current = true; }} onPointerUp={() => { touching.current = false; }} onPointerCancel={() => { touching.current = false; }}>
-          <Column spill={spill} next={nextFor(spill, me.id)} gathering={gathering} onTurn={(t) => turn(t.id)} onGather={(chips) => void gather(chips)} />
+          <Column spill={spill} next={nextFor(spill, me.id)} gathering={gathering} onTurn={(t) => turn(t)} onGather={(chips) => void gather(chips)} />
           {phase === 'done' ? (
             <Card tone="primary" className="usj-in mt-5 text-center" data-closing>
               <Stack gap={3} align="center">

@@ -6,17 +6,25 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
   const id = (page, name) => page.getByTestId(name);
   const tap = (page, name) => page.getByRole('button', { name, exact: true }).click();
   const both = (check) => Promise.all(phones.map(check));
-  const wallet = (shells, pearls) =>
-    both(async (page) => {
-      await expect(id(page, 'shells')).toContainText(new RegExp(`(^|\\D)${shells}(\\D|$)`));
-      await expect(id(page, 'pearls')).toContainText(new RegExp(`(^|\\D)${pearls}(\\D|$)`));
-    });
+  // Other modules pay into the same purse (a welcome gift, a milestone), so exact amounts are read from this page's
+  // own ledger lines, which are written in the same all-or-nothing batch as the wallet.
+  const own = (shells, pearls) => both((page) => expect(id(page, 'own')).toHaveText(`From this page: ${shells} Shells, ${pearls} Pearls`));
+  const purse = async (page, name) => Number(((await id(page, name).textContent()) ?? '').replace(/[^0-9]/g, ''));
+  const samePurse = async () => {
+    for (const name of ['shells', 'pearls']) {
+      await expect.poll(async () => (await purse(a, name)) - (await purse(b, name)), { timeout: 20_000 }).toBe(0);
+    }
+  };
 
   await step('a reward on A lands in the shared wallet on B', async () => {
-    await wallet(0, 0);
+    await own(0, 0);
+    await samePurse();
+    const before = await purse(b, 'shells');
     await tap(a, 'Collect 5 Shells');
     await expect(id(a, 'receipt')).toHaveText('Collected 5 Shells and 0 Pearls');
-    await wallet(5, 0);
+    await own(5, 0);
+    await expect.poll(() => purse(b, 'shells')).toBeGreaterThanOrEqual(before + 5);
+    await samePurse();
     await expect(id(b, 'ledger')).toContainText('Skipped a stone');
     await expect(id(a, 'events')).toHaveText('1');
     await expect(id(b, 'events')).toHaveText('0');
@@ -30,7 +38,8 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     const receipts = await both((page) => id(page, 'receipt').textContent());
     expect(receipts.filter((text) => paid.test(text))).toHaveLength(1);
     expect(receipts.filter((text) => text === already)).toHaveLength(1);
-    await wallet(10, 1);
+    await own(10, 1);
+    await samePurse();
   });
   await shot('wallet');
 
@@ -42,24 +51,27 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await tap(a, 'Open the bottle');
     await expect(id(a, 'receipt')).toHaveText('Collected 0 Shells and 1 Pearls');
     await b.context().setOffline(false);
-    await expect(id(b, 'pearls')).toContainText('2', { timeout: 20_000 });
+    await expect(id(b, 'own')).toContainText('2 Pearls', { timeout: 20_000 });
     await reload(b); // whatever was still held is settled at start-up
-    await wallet(10, 2);
+    await own(10, 2);
   });
 
-  await step('spending takes from both and never goes below zero', async () => {
-    await both((page) => tap(page, 'Buy a boat for 10'));
-    await both((page) => expect(id(page, 'receipt')).toHaveText(/One paper boat|Not quite enough/));
+  await step('two phones spending the whole purse at once: only one can', async () => {
+    await samePurse();
+    const price = await purse(a, 'shells');
+    await both((page) => tap(page, 'Spend it all on a boat'));
+    await both((page) => expect(id(page, 'receipt')).toHaveText(/One very fine boat|Not quite enough/));
     const receipts = await both((page) => id(page, 'receipt').textContent());
-    expect(receipts.filter((text) => text.startsWith('One paper boat'))).toHaveLength(1);
-    await wallet(0, 2);
+    expect(receipts.filter((text) => text.startsWith('One very fine boat'))).toHaveLength(1);
+    await own(10 - price, 2);
+    await samePurse();
   });
 
-  await step('a purchase can be returned, once', async () => {
+  await step('the purchase can be returned', async () => {
     const buyer = (await a.getByRole('button', { name: 'Return the boat' }).count()) ? a : b;
     await tap(buyer, 'Return the boat');
     await expect(id(buyer, 'receipt')).toHaveText('Boat returned, Shells are back');
-    await wallet(10, 2);
+    await own(10, 2);
   });
 
   await step('daily caps hold and say so kindly', async () => {
@@ -109,7 +121,7 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await both((page) => tap(page, 'Check the tide'));
     await both((page) => expect(id(page, 'ritual')).toHaveText('You have both looked at the tide today'));
     await both((page) => expect(id(page, 'streak')).toHaveText('1 day for you, 1 together'));
-    await both((page) => expect(id(page, 'pearls')).toContainText('3'));
+    await both((page) => expect(id(page, 'own')).toContainText('3 Pearls'));
   });
 
   await step('a reward can be undone from either phone, once even when both ask', async () => {
@@ -117,7 +129,8 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await both((page) => expect(id(page, 'receipt')).toHaveText(/The bottle is back in the sea|No bottle to put back/));
     const receipts = await both((page) => id(page, 'receipt').textContent());
     expect(receipts.filter((text) => text === 'The bottle is back in the sea')).toHaveLength(1);
-    await both((page) => expect(id(page, 'pearls')).toContainText('2'));
+    await both((page) => expect(id(page, 'own')).toContainText('2 Pearls'));
+    await samePurse();
   });
 
   await step('the feed is worded for whoever is looking', async () => {
@@ -148,7 +161,8 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await reload(a);
     await expect(id(a, 'streak')).toHaveText('1 day for you, 1 together');
     await expect(id(a, 'h2h')).toContainText('1 drawn');
-    await expect(id(a, 'pearls')).toContainText('2');
+    await expect(id(a, 'own')).toContainText('2 Pearls');
+    await samePurse();
     await expect(a.getByRole('switch', { name: 'Show hints' })).toHaveAttribute('aria-checked', 'false');
   });
 }

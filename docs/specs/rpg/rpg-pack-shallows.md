@@ -128,52 +128,33 @@ constructors (`scene`, `line`, `choice`, `opt`, `crossroads`, `check`, `spotligh
 | the last beat of a section | a section that does not end in `goto`, `choice`, `crossroads` or `check` ends the scene |
 | every `choice`, `crossroads`, `check`, `pull`, `toast`, `name`, `pick` | gets an explicit `id`, unique in its scene and never changed: `rpg-story` keys its marks and seals by it |
 | `exchange(...)` with `by` variants | `exchanges` as `pickBanter` reads them: one with neither side set, plus one per variant with that side's Temperament set and that one line swapped |
-| `snarl(...)` phases | engine `KnotPattern { count, rounds, every, effectId, firstAt }` |
+| `snarl(...)` phases | engine `KnotPattern { knots, rounds, every, effectId, firstAt?, sameRound? }`, `knots` built from the owners in 4.7: `{ by: 'a' }`, … |
 
 Speakers are an NPC id, `narrator`, `hero-a`, `hero-b`, `both` or `kettle`. Hero names appear only as `{a}` and
 `{b}`, the stable member order, the same on both phones. Heroes are never referred to by pronoun.
 
-**Extra fields.** Some of what this pack carries has no field in the engine types. It is attached to the same
-objects, typed locally in `_kit.ts` as `ChapterDef & ChapterExtras` and so on. The features already read these
-through one tolerant adapter each, and each has its own default when a field is absent.
+**Native fields.** Nearly everything this pack once had to attach itself is now a field of the engine's types (3.9 and 3.12); fill
+those: `ChapterDef.prologueSceneId`, `tieupSceneId`, `festivalSceneId` (not used here: the festival is inside the tie-up scene),
+`tendingIds`, `unlocks`, `lessons`, `regroup { lines, hints: Record<encounterId, string[]> }`, `together`, `feed`, `recap`;
+`RegionDef.conditionId`; `PinDef.together` and `then`; `SceneDef.est`, `alt`, `yarn`; `Option.way`; `CampDef.vignettes`; `PullDef.title`,
+`intro`, `done`, `fray`, `besides`, `steps`; `KnotSlot.by`; `sameRound`; and the pack lists `conditions`, `twins`, `pulls`, `tending`, `traders`,
+`pickLists` and `lessons`.
+
+**Extra fields.** Five things still have no field. They are attached to the same objects and typed locally in `_kit.ts`; every
+reader has its own default when one is absent.
 
 ```ts
 interface ChapterExtras {
-  prologue?: Id;                              // chapter 0: the swear-in scene                       (rpg-hub)
   beats: { arrive: Id; settle: Id[]; turn: Id; plan?: Id; tieup: Id };                            // (rpg-expedition)
-  questIds: Id[]; tendingIds: Id[];                                                               // (rpg-quests)
+  questIds: Id[];                                                                                 // (rpg-quests)
   festival: { oona: string; toast: string; star: string; pickListId: Id };                        // (rpg-story, rpg-lodge)
-  lessons: Record<Id /* encounter id */, Id[]>;                                                   // (rpg-battle)
-  regroup: { lines: string[]; hints: Record<Id /* encounter id */, string> };                     // (rpg-battle, rpg-expedition)
-  together: { crossroads: string; snarl: string; tieup: string };  // line on the TogetherCard       (rpg-story, rpg-battle)
-  feed: { snarl: string; tied: string };                                                          // (rpg-battle, rpg-story)
-  recap: [string, string, string];            // in Dabble's voice                                  (rpg-hub)
-  unlocks: Id[];                              // what the tie-up opens, e.g. 'waymarks'
 }
-interface RegionExtras { conditionId: Id }
-interface FixedExtras  { tags?: string[] }    // on RegionRules.fixed and finale: 'together', 'then:<kind>:<defId>' (rpg-expedition)
-interface SceneExtras  { est: number /* seconds */; alt: string; yarn: string }
-interface OptionExtras { way?: 'a' | 'b' }    // two options with one way count as alike             (rpg-story)
-interface CampExtras   { vignettes: { id: Id; text: string; if?: FlagCond[]; withGuest?: Id }[] }  // (rpg-campfire)
-interface PullExtras   { title: string; intro: string; endCards: [EndCard, EndCard]; steps: PullStep[]; done: string; fray: string }
-interface EndCard      { beside: Id; blurb: string }
-interface PullStep     { heave: string; puzzles?: PullPuzzle[] /* at most one per asked end */ }    // (rpg-story)
-interface PullPuzzle   { clueTo: 0 | 1; clue: string; askedOf: 0 | 1; prompt: string;
-  options: { id: Id; label: string }[]; right: Id; wrong: Record<Id, string> }
-interface KnotExtras   { slots?: ('a' | 'b' | 'either')[]; sameRound?: boolean }                    // (rpg-engine, request E2)
-interface TraderDef { id: Id; npcId: Id; shell: string; greetings: string[];                       // (rpg-expedition)
-  stock: { baseId?: Id; materialId?: Id; n?: number; price: 'small' | 'medium' | 'large'; limit: number }[] }
-interface CacheDef { id: Id; lootTableId: Id; finds: string[] }
-interface TendingDef { id: Id; chapterId: Id; sceneId: Id; weight: number; requires?: FlagCond[] }
-interface PickListDef { id: Id; title: string; options: { id: Id; label: string; blurb: string }[] }
-interface LessonDef { id: Id; title: string; body: string; by: Id /* npc id or 'fray' */;
-  trigger: 'battle-start' | 'round-2' | 'wind-up' | 'frazzle' | 'solo' | 'tether-3' | 'knots-show' | 'plan-open' }
+interface PullExtras { endCards: [string, string] }   // one line under each end label                (rpg-story)
+interface CacheDef { id: Id; lootTableId: Id; finds: string[] }   // travels on the pack as `caches`; a cache pool holds the loot table id
 ```
 
-`TraderDef`, `CacheDef`, `TendingDef`, `PickListDef` and `LessonDef` lists travel on the pack object as `traders`,
-`caches`, `tending`, `pickLists` and `lessons` (request C1). The engine's required fields are always filled too:
-`CampDef.intro` is the first vignette, `PullDef.ends` holds the two end labels and `PullDef.beats` is the number of
-steps. So a feature that ignores every extra still plays a complete chapter.
+`ChapterPackInput` (`rpg-content` 5.3) does not list `conditions`, `twins`, `pulls`, `tending`, `traders`, `pickLists` and `lessons` yet. Until it
+does, spread them, and `caches`, onto the result: `{ ...definePack(input), conditions, twins, … }` (request C1).
 
 ### 3.5 Requests to sibling modules
 
@@ -181,17 +162,13 @@ File each at build time as `docs/requests/rpg-pack-shallows--<topic>.md`. Each h
 
 | # | To | Request | Fallback if refused |
 |---|---|---|---|
-| E1 | `rpg-engine`, `rpg-battle` | The region's `conditionId` is applied at `startBattle`, and `ConditionDef` may hold `signalsPerPlan` and `reverseOrderEvery` (battle already looks for both). | `ch0` and `ch1` use existing fields (`foePct`, `perks.markTurns`). `ch2` becomes `perks: { startFocus: 1 }` and `ch3` becomes `perks: { startCoverPct: 10 }`, with the reduced text in 4.9. A condition never promises a rule the engine does not apply. |
-| E2 | `rpg-engine` | `KnotPattern.slots`: who may untie each Knot. | The engine deals ownership itself. Counts and timing in 4.7 stay. |
-| E3 | `rpg-engine` | `KnotPattern.sameRound` (used once, The Rumor phase 3): Knots untied in different rounds re-tie. | Drop it; phase 3 keeps two plain Knots. |
-| E4 | `rpg-engine` | `SnarlDef.scale?: { tanglePct; hitPct }` (used once, The Harbor Knot: 60 and 85). | Encounter level 1 and an explicit band of 85 to 100 percent in 7 to 12 rounds. |
-| X1 | `rpg-engine` map generator | `tags` on a `fixed` entry and on `finale` reach `MapNode.tags`, so `then:` and `together` work (`rpg-expedition` E2 asks the same). | 4.2, last paragraph. |
-| C1 | `rpg-content` | The five extra lists survive `definePack` and are readable from the index. | Each chapter puts them on `chapter` under the same names, where every adapter also looks. |
+| E1 to E4, X1 | `rpg-engine` | **Granted**, as: `rules: [{ k: 'signalsPerPlan', value: 2 }]` and `rules: [{ k: 'reverseOrderEvery', n: 4 }]`; `KnotPattern.knots`; `sameRound: true`; `SnarlDef.scale: { tanglePct: 60, hitPct: 85 }`; `PinDef.together` and `PinDef.then`. | Not needed. |
+| C1 | `rpg-content` | `ChapterPackInput` accepts the seven lists named in 3.4. | The spread in 3.4. |
 | C2 | `rpg-content` | The placeholder rule accepts `{hero}` in `spotlight` text and `{star}` in feed lines; `rpg-story` fills both. | Spotlights start "One of you notices"; the feed line drops the sentence with the star. |
-| C3 | `rpg-content` | `twinActive` also reads `ItemBaseDef.twin`, so a pack can bring a Twin pair. | Both halves are ordinary items that carry the pair's trait. |
+| C3 | — | **Granted:** a pack brings Twin pairs as `TwinDef`s in `twins`; both halves name the pair in `ItemBaseDef.twin` and are `keep: true`. | Not needed. |
 | S1 | `rpg-story` | Shows `PullExtras.endCards` under the two end labels. | Labels only. |
 | L1 | `rpg-lodge` | Finds the pick list through `chapter.festival.pickListId` (`ch0-bunk`; its spec writes `c0` for `ch0`). Option ids are as in 6.3 to 6.6. | Its own copy of the twelve candidates. |
-| M1 | `rpg-pack-midwaters` | Renames its Fennel Bowline. That name belongs to the ferry painter here, who may already live in the couple's spare bunk by chapter 4. | Ids never clash (prefixes); the couple meets two people with one name. |
+| M1 | `rpg-pack-midwaters` | **Granted:** its Fennel Bowline is now Bracken Rowlock. | Not needed. |
 | A1 | `rpg-art`, `rpg-art-world` | The art ids in 6.12. | The fallback in 6.12. |
 
 ---
@@ -200,8 +177,8 @@ File each at build time as `docs/requests/rpg-pack-shallows--<topic>.md`. Each h
 
 The pack applies rules; it does not make them. This section is the authoring rulebook: structure, numbers and
 limits the content has to meet. Everything numeric about heroes, hits, XP and loot rolls comes from the
-overview's section 2.4 and is tuned only in `rpg-engine`. **The pack tunes exactly four things:** which foes
-stand in an encounter, the powers of its Snarl moves (4.6), Knot patterns, and check difficulties.
+overview's section 2.4 and is tuned only in `rpg-engine`. **The pack tunes exactly five things:** which foes
+stand in an encounter, the powers of its Snarl moves (4.6), Knot patterns, a Snarl's `scale`, and check difficulties.
 
 ### 4.1 Chapter shape: four beats
 
@@ -217,22 +194,27 @@ people reading everything.
 
 ### 4.2 Expedition plans
 
-Pinned nodes are `RegionRules.fixed` entries (and `trailhead`, `finale`) in `chapter.expeditions[i].rules`.
+Each expedition is an engine `ExpeditionPlan { index, kind, title, level, rows, pins, pools }`. Everything fixed is a `PinDef { row, kind, defId,
+together?, then? }`; `then` is the follow-up stop met in the same place. Pins go in lane 1 and are alone in their row.
 
 **Chapter 0** (`kind: 'short'`, rows 0 to 4). The swear-in, `ch0-sworn-in`, is not on the map: the hub offers it as a
 free scene as soon as one Tender exists.
 
-| Row | How it is set | Definition | Notes |
+| Row | Pin | Definition | Notes |
 |---|---|---|---|
-| 0 | `trailhead` | scene `ch0-quay` | 20 seconds: where the ferry was, there is rope |
-| 1 | `fixed`, tag `then:untangle:ch0-enc-sock-drawer` | untangle `ch0-enc-loose-threads` | lessons `basic`, `sealed-plans`, `marks`; then the socks that were hiding under the threads |
-| 2 | free row, `weights.scene` 1 and all others 0 | scene `ch0-chandlery` or `ch0-ferry-queue` | Settle in, two variants. The first route vote chooses between them |
-| 3 | `fixed`, tags `then:scene:ch0-turn` | camp `ch0-camp` | the Kettle arrives; then The Turn and the Crossroads (`together`) |
-| 4 | `finale`, tags `together`, `then:tieup:ch0-tieup` | snarl `ch0-enc-harbor-knot` | lessons `guard`, `rally` |
+| 0 | pin | scene `ch0-quay` | 20 seconds: where the ferry was, there is rope |
+| 1 | pin, `then: { kind: 'untangle', defId: 'ch0-enc-sock-drawer' }` | untangle `ch0-enc-loose-threads` | lessons `basic`, `sealed-plans`, `marks`; then the socks that were hiding under the threads |
+| 2 | free row, two nodes, `pools.scene` the two | scene `ch0-chandlery` or `ch0-ferry-queue` | Settle in, two variants. The first route vote chooses between them |
+| 3 | pin, `then: { kind: 'scene', defId: 'ch0-turn' }` | camp `ch0-camp` | the Kettle arrives; then The Turn and the Crossroads (`together`) |
+| 4 | pin, `together`, `then: { kind: 'tieup', defId: 'ch0-tieup' }` | snarl `ch0-enc-harbor-knot` | lessons `guard`, `rally` |
+
+`pebble-harbor` needs its own `RegionRules`: `weights: { scene: 1 }`, `nodesPerRow: [2, 2]`, `fightsPerRoute: [1, 1]`. The engine's defaults
+ask for three to five fights on every route and would reject this map. (A follow-up and the Snarl are not counted; if the
+generator counts either, raise the pair to match.)
 
 **Chapters 1 to 3** (`kind: 'story'`, rows 0 to 8). `N` is the chapter number.
 
-| Expedition | Row 0 | Row 1 | Row 4 | Row 8 finale | Chained after the finale |
+| Expedition | Row 0 | Row 1 | Row 4 | Row 8 finale | `then` of the finale |
 |---|---|---|---|---|---|
 | 1 | scene `chN-arrive` | pinned untangling U1, with the chapter's first lesson | camp `chN-camp` | knotty K1 | — |
 | 2 | scene `chN-settle` (`together`) | chapter 1 only: pinned `ch1-enc-splice-school` | camp | knotty K2 | — |
@@ -250,11 +232,6 @@ free scene as soon as one Tender exists.
 - A chained node costs no Step and is offered straight after the node before it. If the couple leaves in between,
   it is the first thing on the map next time.
 
-**If tags do not reach the map (X1):** Snarl to tie-up still works, because `rpg-expedition` reads `beats.tieup`. In
-chapters 1 to 3 the Turn becomes the `trailhead` of expedition 4 and the plan scene a `fixed` row 1 behind it. In
-chapter 0 the Turn takes row 3 and opens with the Kettle's two arrival lines, and the sock drawer is met through the
-errand `ch0-q-sole-mates`, whose first step is that untangling anyway. Each is a change to one `rules` object.
-
 ### 4.3 Region map rules
 
 | Region | Weights on free rows (untangle / scene / knotty / cache / trader) | Flavor |
@@ -264,22 +241,17 @@ errand `ch0-q-sole-mates`, whose first step is that untangling anyway. Each is a
 | `the-mutterings` | 50 / 28 / 0 / 10 / 12 | two causeways through the fog and plenty of talk |
 | `tin-whistle-cliffs` | 54 / 20 / 0 / 10 / 16 | wide ledges, a counter on most of them |
 
-- `pools.cache` is `[chN-loot-cache]`, `pools.trader` is `[chN-trader]`, `pools.camp` is `[chN-camp]`.
+- `pools.cache` is `['chN-loot-cache']` (a loot table) and `pools.trader` is `['chN-trader']`. The camp is the row 4 pin, not a pool.
 - Path rules (untanglings per path, no two scenes in a row, traders per path) belong to the engine's generator and
   `validateMap`. This pack only sets weights and pools. If `mapGate` reports a fallback, change the weights.
-- Each nine-row region supplies **two hand-made `fallbackMaps`**, for safety only. Example (Greenhush, fallback 1;
-  `U` untangle, `S` scene, `C` cache, `T` trader, `K` camp, `F` finale, `.` empty, lanes left to right):
+- Each nine-row region supplies hand layouts in `RegionRules.fallbacks`, for safety only, in the engine's letters, row 0 first
+  (`U` untangle, `S` scene, `C` cache, `T` trader, `M` camp, `F` finale; pins override their row). Every route holds exactly four
+  untanglings before the finale, inside the default three to five:
 
 ```
-row 8   .  F  .
-row 7   U  .  S
-row 6   C  U  .
-row 5   .  U  U
-row 4   .  K  .
-row 3   U  .  U
-row 2   S  U  .
-row 1   .  U  C
-row 0   .  S  .      (the pinned beat scene)
+greenhush            .S.  U.U  UU.  C.S  .M.  UU.  S.C  .UU  .F.
+the-mutterings       .S.  UU.  S.S  U.U  .M.  .UU  T.C  U.U  .F.
+tin-whistle-cliffs   .S.  .UU  U.U  .CS  .M.  U.U  UU.  T.S  .F.
 ```
 
 ### 4.4 Levels, budgets and bands
@@ -305,7 +277,7 @@ slippery 0.6, knotty 2.5). It is the one number an author budgets:
 | untangling | 2 to 4 | 2.2 to 3.2 | core default, 90 to 100 | 3 to 5 |
 | knotty | one tier 4 plus 1 or 2 others | 3.5 to 5.1 | core default, 80 to 98 | 6 to 8 |
 | Snarl | the Snarl plus one tier 1 | — | core default, 65 to 92 | 9 to 12 |
-| The Harbor Knot | the Snarl alone | scaled (request E4) | 90 to 100 (explicit) | 6 to 9 (explicit) |
+| The Harbor Knot | the Snarl alone | scaled (`scale`, 4.7) | 90 to 100 (explicit) | 6 to 9 (explicit) |
 
 At most one Clinger per encounter, so the free hero always has someone to coax off.
 
@@ -354,12 +326,12 @@ costs Focus uses the `cost` field; Thicken and Grow in the Telling cost 2, Flurr
 Every Snarl has phases by remaining Tangle, a wind-up with Knots, a visible center object and a two-ended pull. The
 Knot columns are the engine's `KnotPattern`: `firstAt` is the round of the first wind-up in the phase, `every` the
 rounds between wind-ups, `rounds` how long it takes to land, `count` how many Knots show. Every Knot in this pack
-takes **any mark**, so all 21 Calling pairs can untie every one. What makes a Knot a job for two is `slots`, who may
+takes **any mark**, so all 21 Calling pairs can untie every one. What makes a Knot a job for two is `knots[].by`, who may
 untie it. Untying them all before it lands Staggers the Snarl for a round and gives +1 Tether (engine rules).
 
-| Snarl | Phase, `belowPct` | AI, first match wins | `firstAt` / `every` / `rounds` | Knots (`slots`) | Phase line |
+| Snarl | Phase, `belowPct` | AI, first match wins | `firstAt` / `every` / `rounds` | Knots (`by`) | Phase line |
 |---|---|---|---|---|---|
-| **The Harbor Knot** `ch0-harbor-knot`, level 2 | 100 | Fuss at `threatening` | 2 / 4 / 3 | 2: either, either | "The ball of rope shifts. Somewhere inside, a ferry bell goes clonk." |
+| **The Harbor Knot** `ch0-harbor-knot`, level 2, `scale: { tanglePct: 60, hitPct: 85 }` | 100 | Fuss at `threatening` | 2 / 4 / 3 | 2: either, either | "The ball of rope shifts. Somewhere inside, a ferry bell goes clonk." |
 | | 50 | same | — / 4 / 3 | 2: a, b | "A funnel pokes out and toots. Two loops hang loose, one on each side." |
 | **The Overgrowth** `ch1-overgrowth`, level 8, with a Limpet | 100 | Thicken at 2 Focus, else Fuss at `mostTangled` | 2 / 4 / 3 | 2: a, b | "The kelp leans in. It is not unfriendly. It is just a great deal." |
 | | 66 | Thicken at 2 Focus, else Pelt | — / 3 / 2 | 2: a, b | "A window opens in the green. It is the size of a plate." |
@@ -383,6 +355,8 @@ What each partner sees and does:
 - **Return to Sender** meets the region's condition (4.9): on a turned round the Slow payload lands **before** Swift
   moves, so a wind-up due on a flagged round has to be untied one round early. The flag shows two rounds ahead, so
   this is a plan, never a surprise.
+- **Length.** The engine's pacing runs put a Snarl with a tier 1 beside it at 12 to 15 rounds, over the 9 to 12 band. For the three
+  that have one, start at `scale: { tanglePct: 80, hitPct: 100 }` and move it by 10 at a time; drop the helper only if 60 is not enough.
 - Center objects and figures are in 6.12; phase, stagger and settle lines are in 6.7.
 
 ### 4.8 Two-ended pulls
@@ -415,15 +389,12 @@ present hero.
 
 | Region | Condition | What the card says | Encoded as | Why here |
 |---|---|---|---|---|
-| Pebble Harbor | `ch0-home-waters` Home Waters | "The harbor likes you already. Loose Ends rattle you a fifth less here." | `foePct: { power: 80 }` | a forgiving first chapter that teaches no wrong number |
-| Greenhush | `ch1-thick-growth` Thick Growth | "The kelp holds on to everything. Marks last one round longer." | `perks.markTurns`: +1 for all six marks | the chapter teaches cash-ins; a mark set this round can be cashed two rounds on, which suits Relay |
-| The Mutterings | `ch2-say-it-twice` Say It Twice | "Nobody hears anything the first time. You may pin two Signals to a plan." | extra `signalsPerPlan: 2` | the chapter teaches Signals |
-| Tin Whistle Cliffs | `ch3-turned-wind` Turned Wind | "Every fourth round runs Slow first, Swift last. A flag warns you two rounds ahead." | extra `reverseOrderEvery: 4` | the chapter teaches speed order; an ordinary untangling meets it once at most, a long one several times |
+| Pebble Harbor | `ch0-home-waters` Home Waters | "The harbor likes you already. Loose Ends rattle you a fifth less here." | `foeHitPct: 80` (not `foePct`, which adds to 100) | a forgiving first chapter that teaches no wrong number |
+| Greenhush | `ch1-thick-growth` Thick Growth | "The kelp holds on to everything. Marks last one round longer." | `rules: [{ k: 'markTurns', delta: 1 }]` | the chapter teaches cash-ins; a mark set this round can be cashed two rounds on, which suits Relay |
+| The Mutterings | `ch2-say-it-twice` Say It Twice | "Nobody hears anything the first time. You may pin two Signals to a plan." | `rules: [{ k: 'signalsPerPlan', value: 2 }]` | the chapter teaches Signals |
+| Tin Whistle Cliffs | `ch3-turned-wind` Turned Wind | "Every fourth round runs Slow first, Swift last. A flag warns you two rounds ahead." | `rules: [{ k: 'reverseOrderEvery', n: 4 }]` | the chapter teaches speed order; an ordinary untangling meets it once at most, a long one several times |
 
-If request E1 is refused: Say It Twice becomes `perks: { startFocus: 1 }`, "Said twice, it sticks. Both of you start
-with one more Focus."; Turned Wind becomes `perks: { startCoverPct: 10 }`, "The wind leans on everyone, so everyone
-leans back. Both of you start with a little cover." Then the two lessons, the Rumor hint and the Return to Sender hint
-in 6.11 lose the sentence that names the rule.
+All four are `ConditionDef`s of `kind: 'region'`, named by `RegionDef.conditionId`.
 
 ### 4.10 Scenes, checks and Crossroads
 
@@ -549,7 +520,7 @@ Every `chN-tieup` scene runs these beats in this order (chapter 0 included):
   base definitions). One stat line (`poise`, `power` or `ward`), a pool of 2 core traits, `minIlvl` equal to the
   chapter's first encounter level (1, 4, 9, 12), tag `chN`. Each full chapter has at least one of each of Tool,
   Garb, Charm and Memento, and one item given by story rather than by loot.
-- **Twin pair:** two base definitions that name each other in `twin` with one core trait. Given at the tie-up, hero
+- **Twin pair:** two base definitions and one `TwinDef` (`chN-tw-…`) whose `mods` hold while each partner wears a half (6.9). Given at the tie-up, hero
   `a` the first half and hero `b` the second, linked by `twinOf`, also to a hero held by Fray. Grant key
   `twin.<chapterId>`, so it can never be given twice. Never in a loot table. Each half is an ordinary item alone.
 - **Loot tables.** Untanglings and knotty nodes use core's `loot-untangle` and `loot-knotty`; families add their own.
@@ -1264,7 +1235,9 @@ exchange('ch3-b-one-line', [
 
 ### 6.9 Regional items (30 base definitions)
 
-Item text is one dry line. "Pool" is the two core traits a Fine or better copy can roll; a Twin has one fixed trait.
+Item text is one dry line. "Pool" is the two core traits a Fine or better copy can roll; a Twin row names what the
+pair does while both halves are worn: copy that core trait's `mods` into the `TwinDef` (`ch0-tw-rungs`, `ch1-tw-grafts`, `ch2-tw-tins`,
+`ch3-tw-copies`) and leave the two halves with no trait of their own.
 
 | Ch. | id | Name | Slot | Stat | Pool | Source | Text |
 |---|---|---|---|---|---|---|---|
@@ -1611,7 +1584,7 @@ anyone's cost. One quiet scene per full chapter keeps the rest funny.
    lands, in at least 60 percent of simulated wind-ups; and in every Snarl's runs at least one full untie and at least
    one landed wind-up occur, so the test is not vacuous.
 8. The safety invariants in 4.4 hold for every encounter and every payload.
-9. `mapGate` with 1,000 seeds per region and expedition reports zero fallbacks; both hand-made maps per region pass
+9. `mapGate` with 1,000 seeds per region and expedition reports zero fallbacks; the hand layout of each nine-row region passes
    `validateMap`; every path of every chapter meets its pinned scenes in order.
 10. Every scene can be walked from `start` to an end through every option and every check band; no option set is ever
     empty; both ways of each Crossroads reach the scene's last section.
@@ -1672,7 +1645,7 @@ src/kits/rpg-pack-shallows/
   content.test.ts      the shared suite and gates
   pack.test.ts         this pack's invariants (11.3)
   ids.lock.json  lint-allow.json
-  README.md            what shipped, final encounter weights, fallbacks used from 3.5
+  README.md            what shipped, final encounter weights, fallbacks used
 ```
 
 A sharded `import()` per chapter is not needed in v1: `rpg-content` loads the pack as one lazy chunk, about 120 to 160
@@ -1697,12 +1670,12 @@ KB gzipped at the ceiling. If that proves slow on a phone, ask `rpg-content` for
 
 | Risk | Mitigation |
 |---|---|
-| Kits move while the pack is written | All construction goes through `_kit.ts`; extras are optional; every request in 3.5 has a fallback |
+| Kits move while the pack is written | All construction goes through `_kit.ts`; extras are optional; every open request in 3.5 has a fallback |
 | Chapter 0's numbers scare a new couple | The gate band is 96 to 100 percent; Home Waters softens every hit; the Knot is scaled |
 | Tier-4 finales at level 5 to 7 are too hard | Weight 3.5 to 5.1 is a budget, not a promise: drop the helper first, then swap the finale for a tier 3 with a helper, and record it in the README |
 | Volume of prose, thin jokes by chapter 3 | Ship chapter by chapter; use the lean cut below; no line is written to fill a quota |
 | A message creeps in | Checklist 20; in review, delete any line a character says about what two people need |
-| Two packs share a character name | Request M1 |
+| Two packs share a character name | Settled: the Midwaters renamed its people (3.5, M1) |
 
 ### 11.5 v1 and later
 
@@ -1722,3 +1695,16 @@ stay reserved.
 - Portraits for Bramble, Fennel, Tansy, Briar and the wrasse.
 - Second Tending visits after the finale, when the bunk has a longtime lodger.
 - Marked-up "director's" pages for scenes a couple has seen both ways.
+
+### 11.6 Changes
+
+For anyone who built from an earlier version of this file. No id, name, level, foe list or line of story changed.
+
+1. The engine granted E1 to E4 and X1, so their fallbacks are gone. Conditions use `rules`; Home Waters uses `foeHitPct: 80` (the old
+   `foePct: { power: 80 }` would have made Loose Ends hit 80 percent *harder*).
+2. Expedition plans are `ExpeditionPlan.pins` and `pools` (they were `fixed`, `trailhead`, `finale` and tag strings). There is no camp pool.
+   `pebble-harbor` needs `fightsPerRoute: [1, 1]`.
+3. Hand layouts are `RegionRules.fallbacks`, one per region, `M` for the camp. The old Greenhush example allowed routes with six fights.
+4. Knot owners are `knots: [{ by }]` (they were `slots`). `regroup.hints` values are arrays.
+5. `prologue` is `prologueSceneId`. Only `beats`, `questIds`, `festival`, `endCards` and `caches` are still extras.
+6. Twin pairs are `TwinDef`s. Snarls 1 to 3 start at 80 percent Tangle because of their helper.

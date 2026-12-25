@@ -63,8 +63,8 @@ export function WaxSeal({ color, size = 64 }: { color: string; size?: number }):
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
       <path d="M32 3 C39 2 42 8 48 10 C55 12 60 18 59 25 C58 31 63 36 59 43 C55 50 48 50 43 55 C38 61 30 62 24 58 C18 55 11 56 7 49 C3 42 6 37 4 30 C2 22 8 17 13 12 C18 7 24 4 32 3 Z" fill={color} />
-      <circle cx="32" cy="32" r="18" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="2.4" />
-      <path d="M19 32 q4.5 -6 9 0 t9 0 t8 -1 M22 40 q4 -5 8 0 t8 0" stroke="#fff" strokeOpacity="0.9" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <circle cx="32" cy="32" r="18" fill="none" className="stroke-surface" strokeOpacity="0.6" strokeWidth="2.4" />
+      <path d="M19 32 q4.5 -6 9 0 t9 0 t8 -1 M22 40 q4 -5 8 0 t8 0" className="stroke-surface" strokeOpacity="0.95" strokeWidth="3" strokeLinecap="round" fill="none" />
     </svg>
   );
 }

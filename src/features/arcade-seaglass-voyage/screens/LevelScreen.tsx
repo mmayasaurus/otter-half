@@ -6,7 +6,7 @@ import { useNav } from '@/core/nav';
 import { Button, EmptyState, Screen, Skeleton, confirmDialog, toast } from '@/core/ui';
 import { newSeed, useComfort, type RewardGrant } from '@/kits/arcade-kit';
 import { copy } from '../content/copy';
-import { COLL, BoardSaver, cancelRescue, rescueStatus, saveBoard, useCaughtUp, useGrants, useSeen, voyageId, type Voyage } from '../data/store';
+import { COLL, BoardSaver, cancelRescue, rescueStatus, saveBoard, useCaughtUp, useGrants, voyageId, type Voyage } from '../data/store';
 import { GAME_ID } from '../logic/constants';
 import { newAttempt, replaceNeedsConfirm, unpackAttempt, type AttemptRun } from '../logic/attempt';
 import { campaignLen, chapterOf, isOpenSea, lastLevelOf, levelFor } from '../logic/levels';
@@ -14,6 +14,7 @@ import { isOpen } from '../logic/rescue';
 import type { AttemptDoc } from '../logic/types';
 import type { LevelDef } from '@/kits/arcade-seaglass-kit';
 import { now } from '@/core/sdk';
+import { showCard } from './ChapterCard';
 import { Intro } from './level/Intro';
 import { Outro } from './level/Outro';
 import { Play, clearRun, type Cleared } from './level/Play';
@@ -62,14 +63,13 @@ export function LevelScreen({ voyage, param }: { voyage: Voyage; param: string }
   return <LevelRoom key={n} n={n} level={level} voyage={voyage} doc={attempt.data} />;
 }
 
-type Phase = { at: 'intro' } | { at: 'play'; run: AttemptRun } | { at: 'outro'; done: Cleared };
+type Phase = { at: 'intro'; sent?: boolean } | { at: 'play'; run: AttemptRun } | { at: 'outro'; done: Cleared };
 
 function LevelRoom({ n, level, voyage, doc }: { n: number; level: LevelDef; voyage: Voyage; doc: AttemptDoc | undefined }) {
   const nav = useNav();
   const search = useSearch();
   const { me, rescues } = voyage;
   const [comfort] = useComfort(GAME_ID);
-  const { setSeen } = useSeen();
   const saved = useMemo(() => unpackAttempt(doc), [doc]);
   const mine = saved?.level === n ? saved : null;
   const id = voyageId(me.id);
@@ -96,10 +96,9 @@ function LevelRoom({ n, level, voyage, doc }: { n: number; level: LevelDef; voya
   const finish = useCallback((done: Cleared) => {
     void done.summary.grants.then((g) => { if (g.length) setGrants((old) => [...old, ...g]); });
     setPhase({ at: 'outro', done });
-    // The one who finishes the island sees its card here, so their chart does not show it again.
-    if (done.summary.opened && !isOpenSea(n) && n === lastLevelOf(chapterOf(n), campaignLen())) setSeen({ chapters: chapterOf(n) + 1 });
+    if (done.summary.opened && !isOpenSea(n) && n === lastLevelOf(chapterOf(n), campaignLen())) showCard(chapterOf(n) + 1);
     nav.go(`/level/${n}`, { replace: true });
-  }, [n, nav, setSeen]);
+  }, [n, nav]);
 
   // A board my partner's paw has already finished: taking it back is the clear.
   const won = phase.at === 'intro' && mine?.state.status === 'won' ? mine : null;
@@ -141,7 +140,7 @@ function LevelRoom({ n, level, voyage, doc }: { n: number; level: LevelDef; voya
     return (
       <Play
         n={n} level={level} voyage={voyage} initial={phase.run} onCleared={finish} onChart={toChart}
-        onMoored={() => { setPhase({ at: 'intro' }); nav.go(`/level/${n}`, { replace: true }); }}
+        onMoored={() => { setPhase({ at: 'intro', sent: true }); nav.go(`/level/${n}`, { replace: true }); }}
       />
     );
   }
@@ -158,7 +157,7 @@ function LevelRoom({ n, level, voyage, doc }: { n: number; level: LevelDef; voya
   return (
     <Intro
       n={n} level={level} voyage={voyage} saved={mine?.state.status === 'playing' ? mine : null} moored={moored} returned={returned}
-      busy={busy} onResume={() => { if (mine) start(mine); }} onFresh={() => void fresh()} onTakeOver={() => void takeOver()}
+      busy={busy} justSent={phase.sent === true} onResume={() => { if (mine) start(mine); }} onFresh={() => void fresh()} onTakeOver={() => void takeOver()}
     />
   );
 }

@@ -27,7 +27,7 @@ function useWelcomeBasket(atStall: boolean, meId: string): boolean {
   useEffect(() => {
     if (!atStall || greeted.has(meId)) return;
     greeted.add(meId);
-    rewards.grant({ feature: 'pet-market', reason: 'pet.market.welcome', shells: WELCOME_SHELLS, key: `pet-market:welcome:${meId}` })
+    rewards.grant({ feature: 'pet-market', reason: COPY.stall.welcomeReason, shells: WELCOME_SHELLS, key: `pet-market:welcome:${meId}` })
       .then((r) => { if (r.shells > 0) setGot(true); })
       .catch((error: unknown) => { greeted.delete(meId); console.warn('[pet-market] the welcome basket did not arrive', error); });
   }, [atStall, meId]);

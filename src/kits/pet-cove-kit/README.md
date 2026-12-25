@@ -116,6 +116,10 @@ Only this kit writes these collections. Shapes: `types.ts`, "stored document sha
 | `pet-cove-kit.raft` | `pearl`, `settings` | both |
 | `pet-cove-kit.nights` | night key | both |
 
+The effective Pearl mode is mirrored into the space setting `pet.pearlSpending` (all `pet-goods-kit` reads) and
+repaired whenever it differs from the votes. A missing vote counts as `'open'`. A new stage is announced in the feed by
+`pet-otter-kit`; this kit only returns `stageUp`.
+
 Channel: `pet-cove-kit.paw` (the heartbeat while both hold).
 
 ## Do and don't
@@ -148,12 +152,9 @@ reward back on undo.
 - **`saveCareItem` can change the id** when a shown item becomes private (a shared document cannot be hidden again).
 - **Sealing a week** uses a compare-and-set update rather than "create only", because sparkle may have created the
   document first. If last week has no document, nothing is carried over.
-- **A new stage** is announced in the feed by `pet-otter-kit` (`setGrowth`). This kit posts no second line.
 - **Adding a paw** to a side-by-side item is allowed even when the daily target is reached.
 - **Undo** gives Shells back with `rewards.spend`. Pearls, Bond XP and feed lines stay (see
   `docs/requests/pet-cove-kit--reward-revoke.md`). Raft Up has no Undo in its toast.
-- **A Pearl vote nobody cast** counts as `'open'`. The effective value is also written to the space setting
-  `pet.pearlSpending`.
 - **`raftUp()`** rejects only when nobody is signed in.
 - **The home card** offers "Raft up" by opening `onOpen`; the pad itself is in the hero.
 - **The dev page** is `dev/demo.html` + `demo.tsx` instead of `dev/harness.tsx`; `e2e.play.mjs` runs against it.

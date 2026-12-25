@@ -1,5 +1,6 @@
 // Pick one, guess theirs, say why if you like, seal it (spec 3.3).
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { useReducedMotion } from '@/core/fx';
 import { Button, toast } from '@/core/ui';
@@ -14,7 +15,7 @@ const NOTE_MAX = 80;
 /** Cards without a lead still need words above the two options. */
 export const NO_LEAD = 'Which one, honestly?';
 
-function Slide(p: { children: React.ReactNode }) {
+function Slide(p: { children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
     <motion.div initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24 }}>
@@ -24,8 +25,8 @@ function Slide(p: { children: React.ReactNode }) {
 }
 
 export interface AnswerState {
-  body: React.ReactNode;
-  footer: React.ReactNode;
+  body: ReactNode;
+  footer: ReactNode;
 }
 
 export function useDilemmaAnswer(p: {

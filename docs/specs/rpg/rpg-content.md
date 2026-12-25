@@ -106,8 +106,9 @@ export const CORE_IDS: {
   readonly looseEnds: readonly LooseEndId[];    // 32
   readonly moves: readonly MoveId[];            // 19
   readonly keeps: readonly Id[];                // 8
-  readonly materials: readonly MaterialId[];    // 16: 4 materials, 8 ingredients, 4 supplies
-  readonly buffs: readonly Id[];                // 4
+  readonly materials: readonly MaterialId[];    // 28: 4 materials, 15 ingredients, 9 supplies
+  readonly buffs: readonly Id[];                // 17
+  readonly stations: readonly Id[];             // 6
   readonly items: readonly Id[];                // 60
   readonly traits: readonly Id[];               // 26
   readonly twins: readonly Id[];                // 8
@@ -133,13 +134,15 @@ export function definePack(p: ChapterPackInput): ChapterPack;     // fills defau
 export function definePrompts(p: PromptInput[]): KettlePromptDef[];   // fills depth 'sparks', form 'open', trims
 export const fx: {                                                 // terse Effect builders (shrink pack source)
   hit(power: number, hits?: number): Effect;
-  steady(power: number): Effect;
-  cover(power: number, turns?: number): Effect;                    // turns defaults to 1
+  steady(power: number, to?: To): Effect;                          // `to` (engine 3.12) defaults to the action's own targets;
+  cover(power: number, turns?: number, to?: To): Effect;           // turns defaults to 1. Warm Welcome steadies with to: 'self'
   mark(mark: MarkId, turns?: number): Effect;                      // turns defaults to 2
   cash(mark: MarkId, then?: Effect[]): Effect;                     // bonusPct is always 50
-  status(id: StatusId, turns: number): Effect;
-  cleanse(tag: 'bother' | 'weather'): Effect;
-  focus(n: number): Effect; tether(n: number): Effect; untie(n: number): Effect;
+  status(id: StatusId, turns: number, to?: To): Effect;
+  cleanse(tag: 'bother' | 'boon' | 'marks' | 'weather' | 'all', to?: To): Effect;
+  focus(n: number, to?: To): Effect; tether(n: number): Effect; untie(n: number): Effect;
+  redirect(): Effect; decoy(): Effect; delay(): Effect; rally(pct: number): Effect;
+  weather(id: Id, turns: number): Effect; when(cond: Cond, then: Effect[], otherwise?: Effect[]): Effect;
 };
 export function move(id: Id, name: string, speed: 'swift' | 'steady' | 'slow',
   target: 'hero' | 'heroes' | 'self' | 'kin', effects: Effect[], card: string): MoveDef;
@@ -150,12 +153,14 @@ export function defaultLoadout(c: ContentIndex, calling: CallingId, level: numbe
 export function defaultOrders(c: ContentIndex, calling: CallingId, level: number): StandingOrders;
 export function offerKnacks(c: ContentIndex, a: CallingId, b: CallingId, tier: 1 | 2 | 3, campaignSeed: string): [Id, Id, Id];
 export function spliceName(c: ContentIndex, opener: CallingId, finisher: CallingId): string;   // "Fairwind Tonic"
-export function twinActive(c: ContentIndex, equippedBaseIdsA: readonly Id[], equippedBaseIdsB: readonly Id[]): Id[];  // twin ids
+export function twinActive(c: ContentIndex, equippedBaseIdsA: readonly Id[], equippedBaseIdsB: readonly Id[]): Id[];  // twin ids, core and pack
+export function behaviorRules(b: Behavior): { rule: string; answer: string };                   // the two texts of 4.6
 export function pickBanter(c: ContentIndex, setId: Id, tempsA: readonly [Id, Id], tempsB: readonly [Id, Id],
   seed: string, key: string): { who: 'a' | 'b'; text: string }[];
 export function explainSkill(c: ContentIndex, skillId: Id): string[];      // rules text generated from effects
 export function explainEffects(c: ContentIndex, effects: readonly Effect[]): string[];
-export function explainOrder(c: ContentIndex, o: Order, side: 'hero' | 'looseEnd'): string;   // "When {partner} is low: Stand Between"
+export function explainOrder(c: ContentIndex, o: Order, side: 'hero' | 'looseEnd'): string;   // a Loose End's rule card when no hand-written `card` exists; wraps the
+                                                                            // engine's describeOrder. Standing Orders use rpg-ui's orderText
 export function altText(c: ContentIndex, kind: 'looseEnd' | 'item' | 'mark' | 'npc' | 'material', id: Id): string;
 export function loadingLine(seed: string): string;                          // one of 12 dry one-liners (eager)
 export function fingerprint(pack: CorePack | ChapterPack, what?: 'mechanics' | 'all'): string;   // 8 hex chars
@@ -171,7 +176,8 @@ export interface LintAllow { v: 1; allow: { path: string; rule: string; why: str
 
 export function validateAll(o: {
   core: CorePack; chapters: ChapterPack[];
-  artIds?: readonly Id[];                       // omit to leave the art rules out (they then report nothing)
+  artIds?: readonly Id[];                       // [...ART_IDS, ...WORLD_ART_IDS]; omit to leave the art rules out
+  plannedArtIds?: readonly Id[];                // WORLD_ART_PLANNED: accepted, printed as a warning, never an issue
   lock?: IdLock;                                // omit to leave the lock rules out
   allow?: LintAllow;
 }): Issue[];                                    // [] means clean; 'review' issues not in `allow` count as errors
@@ -180,7 +186,8 @@ export function lintText(s: string, kind?: TextKind): string[];                 
 export type TextKind = 'name' | 'item' | 'title' | 'button' | 'line' | 'desc' | 'card' | 'prompt' | 'toast';
 
 export function balanceGate(o: {
-  index: ContentIndex; seeds: number;           // 500 in the default test command, 100 is enough while authoring
+  index: ContentIndex; seeds: number;           // a multiple of 21, so every pair plays equally often: 105 by default,
+                                                // 504 with RPG_GATE_FULL=1, which a pack runs before it is called done
   encounterIds?: Id[];                          // default: every encounter in the index
 }): { encounterId: Id; settledPct: number; medianRounds: number; ok: boolean;
       p10Rounds: number; p90Rounds: number; frazzlePct: number; worstPair: string; worstPairSettledPct: number }[];
@@ -223,7 +230,8 @@ import { definePack, definePrompts, fx, move, CORE_IDS } from '@/kits/rpg-conten
 
 const ch1 = definePack({
   id: 'ch1',
-  chapter: { id: 'ch1', index: 1, title: 'Too Much of a Good Thing', regionId: 'greenhush', expeditions: 4 /* ... */ },
+  chapter: { id: 'ch1', index: 1, title: 'Too Much of a Good Thing', regionId: 'greenhush', levels: [4, 8],
+    expeditions: [/* ExpeditionPlan, one per expedition */] /* ... */ },
   region: { id: 'greenhush', name: 'Greenhush', /* ... */ },
   moves: [move('ch1-overshadow', 'Overshadow', 'slow', 'heroes', [fx.hit(140)], 'Grows over both of you.')],
   encounters: [{ id: 'ch1-first-fronds', level: 2, foes: ['le-limpet', 'le-stray-thread'] }],   // band filled by default
@@ -247,16 +255,17 @@ import allow from './lint-allow.json';
 const core = await loadCore();
 test('content is valid', () => expect(validateAll({ core, chapters: packs, lock: mergeLocks(coreLock, lock), allow })).toEqual([]));
 test('encounters land in band', () => {
-  const bad = balanceGate({ index: buildIndex(core, packs), seeds: 500 }).filter(r => !r.ok);
+  const seeds = process.env.RPG_GATE_FULL ? 504 : 105;
+  const bad = balanceGate({ index: buildIndex(core, packs), seeds }).filter(r => !r.ok);
   expect(bad).toEqual([]);
-});
+}, 120_000);                                               // the gate is slower than vitest's default timeout
 ```
 
 Pair Knack offer on both phones (`rpg-hero`):
 
 ```ts
-const offer = offerKnacks(index, me.calling, partner.calling, 1, campaign.seed);   // identical on both phones
-const pick = useSealedPair<Id>(`knack-t1`);                                         // sealed joint pick lives in rpg-save
+const offer = offerKnacks(index, me.calling, partner.calling, 1, campaign.seed);   // argument order does not matter (4.10)
+const pick = useSealedPair<{ knackId: Id }>(sealCtx('knack', 8));                   // the sealed joint pick lives in rpg-save
 ```
 
 ---
@@ -350,7 +359,7 @@ All 72 skills. `S2` means Soaked for 2 rounds; `cash D/W` means cash Dizzy or Wa
 | `bw-hear-me-out` | Hear Me Out | 1 | 1 | Swift | one | 60, Listening 2 |
 | `bw-shoulder-the-swell` | Shoulder the Swell | 1 | 1 | Steady | one | cash D/W, 120 |
 | `bw-stand-between` | Stand Between | 3 | 1 | Swift | partner | `redirect` this round; cover self 60 |
-| `bw-warm-welcome` | Warm Welcome | 5 | 2 | Slow | one | cash W/D then steady self 60; 190 |
+| `bw-warm-welcome` | Warm Welcome | 5 | 2 | Slow | one | cash W/D then steady 60 (`to: 'self'`); 190 |
 | `bw-ebb` | Ebb | 7 | 2 | Steady | all | 80, S2 |
 | `bw-harbor-wall` | Harbor Wall | 9 | 2 | Swift | party | cover 110 for 2 rounds |
 | `bw-spring-tide` | Spring Tide | 11 | 3 | Slow | one | cash D/W then untie 1; 250 |
@@ -605,15 +614,18 @@ through the loot table, never through `becomes`.
 
 ### 4.7 Materials, ingredients, supplies and buffs
 
-One `MaterialDef` list of 16, split by `class`. All are counted in `rpg-save.mats`.
+One `MaterialDef` list of 28, split by `class`. All are counted in `rpg-save.mats`.
 
 | Class | ids | Mostly from | Used for |
 |---|---|---|---|
 | material | `spare-line`, `tumbled-glass`, `weathered-plank`, `ember-salt` | Ravels and everything / caches and Left-Behinds / knotty nodes and 4 h errands / Snarls, 8 h errands, the Weekly Sandbar | upgrades and crafts |
-| ingredient | `claim-ticket`, `fresh-idea`, `spare-part`, `kelp-frond`, `sea-fennel`, `salt-plum`, `reed-sugar`, `kettle-moss` | Left-Behinds, Reruns, Tin Things; the last five from errands, fishing and the Glasshouse | recipes, trader part-payment, Odd Jobs; the last five are reserved for `rpg-galley` |
+| ingredient | `claim-ticket`, `fresh-idea`, `spare-part`, `kelp-frond`, `sea-fennel`, `salt-plum`, `reed-sugar`, `kettle-moss` | Left-Behinds, Reruns, Tin Things; the last five from errands, fishing and the Glasshouse | recipes, trader part-payment, Odd Jobs; the last five are for `rpg-galley` |
+| ingredient (galley) | `dune-potato`, `harbor-bean`, `bell-onion`, `tide-lemon`, `fog-mushroom`, `lantern-squash`, `pepper-dulse` | only the Glasshouse | names and texts are `rpg-galley` 6.1, copied as written |
 | supply | `true-word`, `fair-weather-token`, `sturdy-patch`, `now-stamp` | Murmurs, Squalls, Clingers, Dawdles | packed for an expedition; each adds one buff with one charge |
+| supply (galley) | `pv-crackers`, `pv-toffee`, `pv-calm-tea`, `pv-fizz`, `pv-second-wind` | only the galley pot | the same |
 
-Buffs (`BuffDef`: id, name, desc, `scope: 'untangling' | 'check'`, `charges`, `mods`):
+Buffs (`BuffDef`, which is the engine's `ConditionDef`: id, name, desc, `scope: 'untangling' | 'check'`, `charges`, `perks`,
+`mods`). A buff without `charges` lasts the whole expedition. Four from supplies:
 
 | Supply | Buff | Effect (one charge, spent by the next node of that scope) |
 |---|---|---|
@@ -621,6 +633,23 @@ Buffs (`BuffDef`: id, name, desc, `scope: 'untangling' | 'check'`, `charges`, `m
 | fair-weather token | `fair-weather` | no weather can be set in the next untangling; both heroes start with +1 Focus |
 | sturdy patch | `patched` | both heroes start the next untangling with cover 60 |
 | NOW stamp | `stamped-now` | in the next untangling, each hero's first Slow skill resolves as Swift |
+
+Thirteen more, asked for by `rpg-campfire` and `rpg-galley`:
+
+| From | Buff | Charges | Data |
+|---|---|---|---|
+| Cook at a camp | `warm-supper` | 1, untangling | `mods: [{ k: 'startStatus', id: 'sipping', turns: 2 }]` |
+| Scout at a camp | `scouted` | none | no `perks` or `mods`; `rpg-expedition` shows two more rows |
+| a meal | `meal-hearty`, `meal-steady`, `meal-cheerful`, `meal-bright`, `meal-sharp`, `meal-ready` | none | `perks`: `startCoverPct: 10`, `steadyPct: 15`, `rallyPct: 15`, `firstHitPct: 15`, `cashBonusPct: 10`, `startFocus: 1` |
+| the five `pv-` supplies, in order | `snack-crackers`, `snack-toffee`, `brew-calm`, `brew-fizz`, `brew-second-wind` | 1, untangling | `perks`: `startCoverPct: 20`, `firstHitPct: 40`, `steadyPct: 35`, `cashBonusPct: 25`, `rallyPct: 40` |
+
+`balanceGate` runs without buffs. One extra test runs the fixture's level 5 fights with `meal-hearty` and `snack-crackers` on and
+prints the result, so a meal that makes everything trivial is seen.
+
+**Stations.** Core also ships the six `StationDef`s (`workbench`, `galley`, `chart-table`, `glasshouse`, `bunkroom`, `hearth`):
+name, one line, the five `gives` strings and the cost of levels 2 to 5, copied from the two tables in `rpg-lodge` 4.2 (the
+Hearth strings as `rpg-chronicle` R1 words them). `rpg-lodge` cannot build anything until these exist, so they belong to step 1
+of the work order.
 
 ### 4.8 Items, traits, Twins
 
@@ -671,11 +700,11 @@ caches and Snarls).
 | `tw-lantern-flint` | Lantern, Unlit (Tool) · Flint, Looking for Work (Charm) | when either cashes Lit, the other gains 1 Focus |
 | `tw-ferry-ticket` | Outbound Half (Memento) · Return Half (Memento) | +1 Paw per expedition |
 | `tw-gloves` | The Left Glove (Garb) · The Right Glove (Garb) | a Guard by either gives the other cover 40 |
-| `tw-needle-thread` | Needle (Tool) · Thread (Tool) | the first cash-in of the partner's mark each untangling gives +1 extra Tether |
+| `tw-needle-thread` | Needle (Tool) · Thread (Tool) | the first cash-in of the partner's mark each untangling gives +1 extra Tether (`onCash` any, `partnerMark`, `perUntangling`) |
 | `tw-cup-saucer` | Cup (Charm) · Saucer (Charm) | Rally restores 45 percent |
 | `tw-hook-eye` | Hook (Charm) · Eye (Charm) | Snagged from either hero lasts 1 round longer |
-| `tw-pencil-sharpener` | Pencil Stub (Memento) · Sharpener (Tool) | a lent Paw also adds +1 to the total |
-| `tw-bell-clapper` | Bell, Silent (Charm) · Clapper (Memento) | the first Splice of each expedition costs 2 Tether |
+| `tw-pencil-sharpener` | Pencil Stub (Memento) · Sharpener (Tool) | a lent Paw also adds +1 to the total (`checkPlus` any 1, `withPaw`) |
+| `tw-bell-clapper` | Bell, Silent (Charm) · Clapper (Memento) | the first Splice of each untangling costs 2 Tether (`spliceCost` 1, 1 use) |
 
 ### 4.9 Recipes, loot tables, errands, Odd Jobs
 
@@ -712,6 +741,12 @@ plain copy of the base's Fine version for the other so nobody is left out. Six m
   every fourth untangling; 2 to 3 items per hero per expedition; a Rare about once per chapter per hero before
   pity; a full +3 upgrade affordable after roughly one expedition; ember salt scarce enough that a +4 takes
   both partners about one chapter.
+- Errand tables, one entry per roll (weights add up to 100). 2 h: nothing 55, spare line 25, weathered plank 5, ingredient 15.
+  4 h: nothing 55, spare line 12, tumbled glass 5, weathered plank 13, ingredient 15. 8 h: nothing 55, spare line 12, tumbled
+  glass 7, weathered plank 8, ember salt 3, ingredient 15. "Ingredient" is an even pick of `kelp-frond`,
+  `sea-fennel`, `salt-plum`, `reed-sugar` and `kettle-moss`.
+- `loot-odd-job` gives one or two spare line, tumbled glass or an ingredient, never an item and never a supply: up to six jobs
+  are filed a day.
 - No table ever drops Shells or Pearls (overview R10). Currency moves only through reward keys.
 - Every roll is made for both heroes, the absent one included (overview R7).
 
@@ -733,8 +768,8 @@ A send-off adds `max(1, floor(rolls * 20 / 100))` rolls and appends one `sendOff
 **Odd Jobs** (`OddJobDef`: id, `title`, `text`, `goal`, `n`, `pair`, `weight`, `minChapter`, reward fixed by the
 engine at 5 XP plus one `loot-odd-job` roll). Forty in core: 28 solo, 12 pair. Goal kinds: `settle` (optional
 family), `cash` (optional `partners: true`), `untie`, `splice`, `node` (kind), `check` (optional band),
-`kettle`, `gift`, `waymark`, `errand`, `upgrade`, `craft`, `insync`. A pair job needs at least one count from
-each partner, in any order, on any days. Jobs never expire and are never replaced unfinished; `rpg-quests`
+`kettle`, `gift`, `waymark`, `errand`, `upgrade`, `craft`, `insync`, `fish`. A pair job counts each partner separately: it is
+done when both have reached `n`, in any order, on any days. Jobs never expire and are never replaced unfinished; `rpg-quests`
 owns the drawing and counting.
 
 ### 4.10 Hero-side data: Origins, Temperaments, Pair Knacks, default orders
@@ -755,7 +790,8 @@ exists. Exchanges are 2 to 6 lines. Core ships four sets for moments every chapt
 **Pair Knacks** (`KnackDef`: id, name, desc, `tier: 1 | 2 | 3`, `tag: CallingId | 'open'`, `mods`). Thirty: per
 tier, one tagged for each Calling and four open. Knack mods apply to both heroes.
 
-`offerKnacks(c, a, b, tier, seed)` where `a` belongs to the member whose id sorts first:
+`offerKnacks(c, a, b, tier, seed)`. The function first puts the two Callings in `CORE_IDS.callings` order, so it returns the
+same three in the same order whichever phone calls it and whoever is named first:
 
 1. Slot 1 is the tier's knack tagged `a`.
 2. If `b` differs from `a`, slot 2 is the tier's knack tagged `b`. Otherwise slot 2 is
@@ -780,7 +816,8 @@ Every default set has stance `steady`, three rules, and uses only skills known a
   it), `sys-trait-<trait>-<n>` (either hero has that Trait at n or more), `sys-knack-<id>`, `sys-both-here`,
   `sys-fray-holding`, `sys-tied-<chapterId>`. The validator treats these as always written and checks the
   suffix resolves to a real id.
-- Placeholders: `{a}` and `{b}` are the heroes' names in stable member order; `{me}` and `{partner}` are allowed
+- Placeholders: `{a}` and `{b}` are the names of the heroes in seats `a` and `b` (`campaign.seats`, `rpg-save` 4.4);
+  `{hero}` is allowed in `spotlight` text and Yarn-like lines (the hero who qualifies), `{star}` in `chapter.feed` lines; `{me}` and `{partner}` are allowed
   only in text kinds `button`, `toast` and `card`; `{n}`, `{item}`, `{place}` are free. No other braces. There
   is no pronoun placeholder; write sentences that do not need one.
 - Speakers for `line` beats: an NPC id, or `narrator`, `hero-a`, `hero-b`, `both` (said in unison; drawn with
@@ -802,7 +839,8 @@ perfect, player. In order, for hero 0 then hero 1, the first rule that yields a 
 1. Splice: if Tether is 3 or more, the round is 2 or later, and neither hero is Frazzled, hero 0 opens and
    hero 1 finishes on the most tangled Loose End.
 2. Rally: the partner is Frazzled and I have 1 Focus.
-3. Protect: my Poise is under 35 percent: my Calling's protect tool if known and affordable, else Guard.
+3. Protect: my Poise is under 35 percent **and I did not protect or Guard last round**: my Calling's protect tool if known and
+   affordable, else, from level 3, any affordable skill with `steady` or `cover` that reaches me, else Guard.
 4. Untie: Knots are showing and I have an affordable skill that applies a needed mark or has `untie`: use it
    on the winding-up Loose End.
 5. Cash: a Loose End carries a mark I can cash (applied by the partner; or my own Calling's mark under the
@@ -810,9 +848,12 @@ perfect, player. In order, for hero 0 then hero 1, the first rule that yields a 
    partner planned a mark this round that I can cash, and their skill is at least as fast as my cash skill, I
    target the same Loose End.
 6. Set up: I can afford a skill that applies a mark the partner's Calling can cash and the target does not
-   carry it: on the most tangled Loose End (single) or all.
+   carry it: on the **least** tangled Loose End (single) or all.
 7. Spend: the highest-power affordable skill with a `hit`, on the least tangled Loose End.
 8. Basic move on the least tangled Loose End.
+
+Rules 3 and 6 are what the engine's `steady` stance does (engine 4.16). They matter: in the engine's pacing prototype the first
+version of this policy (set up on the *most* tangled, Guard every low round) failed good content (engine 11.5, risk 1).
 
 Special cases the policy must honour so behaviours are exercised: it never targets a Loose End it is `clung`
 to; against `flees-unless-cornered` both heroes target that Loose End on rounds 1 to 3; a hero `in-a-loop`
@@ -820,23 +861,29 @@ repeats.
 
 **`balanceGate`**: for each encounter, run `seeds` battles. Battle `i` uses Calling pair number `i mod 21`
 (15 mixed pairs then 6 mirrors, in `CORE_IDS.callings` order) at the encounter's level, `startBattle`, then
-`baselinePlans` and `resolveRound` until an outcome or round 20 (counted as regroup). Report the percentage
+`baselinePlans` and `resolveRound` until an outcome. No round cap is needed: the engine ends every fight by `softCap + 10`; a
+test guard at round 40 throws, because reaching it is an engine bug. Report the percentage
 settled, the median, 10th and 90th percentile round counts, the percentage of battles in which any hero was
-Frazzled, and the worst single pair. `ok` is: settled percentage inside `band.settledPct`, median rounds
-inside `band.rounds`, and the worst pair's settled percentage at least `band.settledPct[0] - 15`.
+Frazzled, and the worst single pair. `ok` is: settled percentage at least `band.settledPct[0]`, median rounds
+inside `band.rounds` (a Snarl may run up to 2 rounds over the top), and the worst pair's settled percentage at least
+`band.settledPct[0] - 15`. **The upper settled figure is reported, never enforced:** a decent pair is expected to settle nearly
+everything, and tension is judged by rounds and `frazzlePct` (aim for 20 to 70 percent at a Snarl, under 25 at a plain
+untangling). A pack that writes 98 or 92 as a ceiling therefore still passes at 100.
 
 Default bands filled by `definePack` when an encounter omits `band`:
 
 | Encounter | settledPct | rounds |
 |---|---|---|
 | untangle (no tier 4, no Snarl) | 90 to 100 | 3 to 5 |
-| knotty (contains a tier 4) | 80 to 98 | 6 to 8 |
-| Snarl | 65 to 92 | 9 to 12 |
+| knotty (contains a tier 4) | 80 to 100 | 5 to 8 |
+| Snarl | 65 to 100 | 9 to 12 |
 
 **`curveGate`** proves the core is sane before any pack exists. For every level 1 to 30 and three mixes built
 from core Loose Ends (two plain; one bruiser and one slippery; one knotty and one plain), it builds a synthetic
 encounter and runs the same loop against the default bands. It also asserts, per level, that the mark game
-matters: disabling rules 5 and 6 of the policy must lengthen the median by at least one round in the knotty mix.
+matters: from level 3 up, disabling rules 5 and 6 of the policy must raise the **mean** number of rounds by at least 0.5 in the
+knotty mix (medians are whole numbers and hide it). If it does not, raise the power of cash-in skills, never `cashPct`. The
+default command runs 42 seeds a cell; `RPG_GATE_FULL=1` runs 210.
 
 **`mapGate`**: for each region in the index and each expedition kind it has rules for, `generateExpedition`
 with `seeds` seeds (1,000 in the default command); `ok` when `validateMap` is clean for all and the generator
@@ -870,7 +917,7 @@ what it points at.
 
 | Rule | Fails when |
 |---|---|
-| `shape.type`, `shape.unknown-key`, `shape.missing` | a definition does not match its descriptor; unknown keys are errors |
+| `shape.type`, `shape.unknown-key`, `shape.missing` | a definition does not match its descriptor; unknown keys are errors, except the documented pack extras (list `PACK_EXTRAS` in `testing/schema.ts`: the `ChapterExtras`, `SceneExtras`, `CampExtras`, `PullExtras` and `OptionExtras` fields of `rpg-pack-shallows` 3.4 and their counterparts in the other packs), whose value must be plain JSON |
 | `id.grammar`, `id.duplicate`, `id.reserved`, `id.pack-prefix` | section 4.1 is broken |
 | `id.removed`, `id.unlocked` | the lock disagrees (only when `lock` is passed) |
 | `id.core-ids` | `CORE_IDS` differs from the ids actually in the core pack (order included) |
@@ -896,14 +943,14 @@ what it points at.
 | `orders.default` | a Calling's default orders fail the engine's `validateOrders` at their `from` level |
 | `encounter.band`, `encounter.foes`, `encounter.tier-level` (review) | band missing or inverted; no Loose Ends or more than 4; a tier used below its `minLevel` |
 | `snarl.phases` | phases not in falling `belowPct` order; a Knot needs a mark no Calling pair in the gate can apply together |
-| `scene.start`, `scene.reach`, `scene.dead-end`, `scene.gated-off` | start missing; a beat is unreachable; a beat neither ends, continues nor offers a choice; a choice or Crossroads where every option carries an `if` |
+| `scene.start`, `scene.reach`, `scene.dead-end`, `scene.gated-off` | a scene has no section, or an empty first one; a section is unreachable, or beats follow an unconditional `goto`, `choice`, `crossroads` or `check`; a `goto`, option or check result names a section that does not exist (running off the end of a section ends the scene and is fine); a choice or Crossroads where every option carries an `if` or `needs` |
 | `scene.crossroads` | fewer than 2 or more than 4 options; `together` on a scene whose node kind is not a Together moment; a `pull` outside a tie-up |
 | `scene.check` | an outcome id missing; difficulty outside 0 to 3; a sealed check without a `mixed` branch |
 | `flag.unwritten`, `flag.unread` (review) | a flag is read but never written (system flags excepted); written but never read |
 | `quest.acyclic`, `quest.completable` | requirement cycle; a chapter's main quest cannot be finished from an empty flag set (graph search) |
-| `chapter.shape` | a chapter does not have the expedition count in overview 2.4, or a `ch1` to `ch8` chapter has no Snarl |
+| `chapter.shape` | `expeditions` does not hold the number of plans in overview 2.4 with `index` 0, 1, 2 …; a plan's pins or pools name an id that does not resolve for their kind (a cache is a `CacheDef` or a loot table); or a `ch1` to `ch8` chapter has no Snarl |
 | `text.length` | over the limit for its kind (table below), counting each hero placeholder as `HERO_NAME_MAX` characters |
-| `text.placeholder` | unknown placeholder, or `{me}` / `{partner}` in a shared kind |
+| `text.placeholder` | unknown placeholder, `{me}` / `{partner}` in a shared kind, or `{hero}` / `{star}` outside the places in 4.11 |
 | `text.form` | apostrophe in a name; double or trailing space; emoji in a name; a non-US spelling from the short list |
 | `tone.harm` | any of: kill, slay, destroy, defeat, die, dead, attack, weapon, damage, enemy, boss, fight, and their inflections, as whole words, case-insensitive |
 | `tone.retired` | a retired research term from overview 2.2 (the Long Current, the Float, the Holt, holdfast, Duet, Winded, Kindled, Dazed, Exposed, satchel, rafting up, The Mumbles, Wrack, and "Echo" as a noun for the stand-in) |
@@ -913,7 +960,7 @@ what it points at.
 | `tone.pronoun` (review) | he, she, him, her, his, hers, himself, herself (cast pronouns are allowed case by case; heroes and partners never) |
 | `tone.assume` (prompts only) | words that assume a shared home, marriage, children, alcohol, religion, income or ability, or that fish for complaints (list in `testing/words.ts`) |
 | `tone.names` | a name on the trademark and collision deny-list in `testing/words.ts` |
-| `art.missing`, `art.unused` (review) | an art reference is not in `artIds`; (review) the core references no art for a definition that needs it |
+| `art.missing`, `art.planned` (warning), `art.unused` (review) | an art reference is not in `artIds`; one is in `plannedArtIds` (it draws a documented fallback today, so it is printed and never fails); (review) (review) the core references no art for a definition that needs it |
 | `bundle.testing-leak` | a non-test source file under `src/` imports `rpg-content/testing` (checked by a file scan) |
 | `bundle.size` | the gzipped JSON of the core pack is over 40,000 bytes (a proxy for the chunk; the real chunk is checked after a build, section 11) |
 
@@ -1003,8 +1050,9 @@ interface CorePack {
   looseEnds: LooseEndDef[];        // 32
   moves: MoveDef[];                // 19
   keeps: KeepDef[];                // 8
-  materials: MaterialDef[];        // 16
-  buffs: BuffDef[];                // 4
+  materials: MaterialDef[];        // 28
+  buffs: ConditionDef[];           // 17
+  stations: StationDef[];          // 6
   items: ItemBaseDef[];            // 60
   traits: ItemTraitDef[];          // 26
   twins: TwinDef[];                // 8
@@ -1031,14 +1079,17 @@ interface CorePack {
     cards: Record<Id, string[]>;   // rule-card lines per Loose End, by rule index
     looks: Record<Id, string>;     // alt text per Loose End, item, NPC, material
     settleLines: Record<Id, string>;
+    codexLines: Record<Id, string>;   // one line per Loose End for the Lost and Settled book (rpg-chronicle)
     basicNames: Record<CallingId, string>;
     markShapes: Record<MarkId, string>;
   };
 }
 ```
 
-Shapes this kit authors against where the overview only names the type (field lists are exact; the engine's
-published type wins on conflict):
+Shapes this kit authors against. **`rpg-engine` 3.12 has since adopted and extended them, and its list is the one to code
+against.** Where the block below is older: `StatusDef.speedShift` also takes 2 (`off-balance`), `MoveDef` may carry `cost`,
+`BuffDef` is `ConditionDef`, `RecipeDef.station` also takes `'galley'`, `OriginDef.leanTrait` also takes `'any'` (Second Career),
+`Mod` has 20 kinds, and every engine-only optional field is welcome:
 
 ```ts
 interface CallingDef { id: CallingId; name: string; blurb: string;
@@ -1109,7 +1160,9 @@ interface ChapterPackInput {
   scenes?: SceneDef[]; camps?: CampDef[]; prompts?: KettlePromptDef[]; quests?: QuestDef[];
   oddJobs?: OddJobDef[]; errands?: ErrandDef[]; lootTables?: LootTableDef[]; items?: ItemBaseDef[];
   recipes?: RecipeDef[]; npcs?: NpcDef[]; banter?: BanterSetDef[]; lines?: Record<Id, string>;
-  fallbackMaps?: ExpeditionMap[];                         // the hand-made layouts generateExpedition falls back to
+  twins?: TwinDef[]; conditions?: ConditionDef[]; pulls?: PullDef[]; tending?: TendingDef[]; traders?: TraderDef[];
+  caches?: CacheDef[]; pickLists?: PickListDef[]; lessons?: LessonDef[];     // all readable: index.all('tending'), index.pull(id) ...
+  fallbackMaps?: (ExpeditionMap & { id: Id })[];          // hand-made layouts, named by ExpeditionPlan.fixedMap
   extras?: Partial<CorePack['extras']>;
 }
 type EncounterInput = Omit<EncounterDef, 'band'> & { band?: EncounterDef['band'] };
@@ -1227,7 +1280,7 @@ the clouds, usefully"), Sunny ("thinks this is going well").
 **Pair Knacks** (examples; tier 1 unless marked)
 
 - Two Behind One Wall (Breakwater): "When one of you Guards, the other takes less too." `onGuard` cover 30 to partner.
-- Quick Study (Whipcord): "Your first cash-in each untangling hands 1 Focus back." `onCash` any, focus +1, once.
+- Quick Study (Whipcord): "Your first cash-in each untangling hands 1 Focus back." `onCash` any, focus +1, `perUntangling`.
 - Packed Lunch (Kelpwright): "You both start every untangling sipping something sensible." `startStatus` sipping 2.
 - Second Verse (Lightkeeper): "Tether starts at 1." `startTether` 1.
 - Spare Decoy (Rigger): "Once per untangling, whoever would sit down stays up at 1 Poise." `lastStand`.
@@ -1355,16 +1408,16 @@ A data kit earns its delight through what it gives the screens to play with:
 
 1. `node scripts/check.mjs rpg-content` is clean: no type errors in the kit's files and every test passes.
 2. `loadCore()` resolves a `CorePack` whose counts match section 5.2 exactly (6 Callings, 72 skills, 12 Splice
-   halves, 6 marks, 14 statuses, 4 weathers, 8 families, 32 Loose Ends, 19 moves, 16 materials, 60 items, 26
+   halves, 6 marks, 14 statuses, 4 weathers, 8 families, 32 Loose Ends, 19 moves, 28 materials, 17 buffs, 6 stations, 60 items, 26
    traits, 8 Twins, 30 Knacks, 6 Origins, 8 Temperaments, 6 errands, 40 Odd Jobs, 10 NPC ids).
 3. `validateAll({ core, chapters: [fixture], lock, allow })` returns `[]`, and a deliberately broken copy of
    the fixture trips each rule in 4.14 at least once (one negative test per rule, so no rule passes vacuously).
 4. `matrix.overview` and `skill.level-one-link` pass on the shipped skills: all 15 mixed pairs have a link using
    only level-1 skills; all 36 Splice names are distinct and at most 22 characters.
-5. `balanceGate` with 500 seeds puts all four fixture encounters in band, with no Calling pair more than 15
+5. `balanceGate` with 504 seeds passes all four fixture encounters, with no Calling pair more than 15
    points under the band's floor.
-6. `curveGate` with 200 seeds passes for every level 1 to 30 in all three mixes, and removing the mark rules
-   from the policy lengthens the knotty mix by at least one round at every level.
+6. `curveGate` with 210 seeds passes for every level 1 to 30 in all three mixes, and removing the mark rules
+   from the policy raises the mean length of the knotty mix by at least 0.5 rounds at every level from 3 up.
 7. `mapGate` with 1,000 seeds on the fixture region produces zero invalid maps and zero fallbacks.
 8. `offerKnacks`, `pickBanter`, `spliceName`, `defaultLoadout` and `defaultOrders` are pure: 1,000 repeated
    calls with the same arguments return deep-equal results; `offerKnacks` returns three distinct ids for all 21
@@ -1465,12 +1518,12 @@ gzipped, well under the 40 KB budget, leaving room for the "later" list.
 
 | Risk | Mitigation |
 |---|---|
-| The engine's published types differ from the shapes in 5.2 | Step 1 of the work order starts by reading the engine's `types.ts`; section 4.15 says what to do for each kind of difference. `Mod`, `StatusDef.special` and `WeatherDef.rules` are the likeliest gaps: raise the request on day one. |
-| The engine sums several `cash` ops instead of cashing one | The cash-either skills would then pay +100 percent when both marks are present. The `skill.budget` rule and `curveGate` catch it; fall back to one `cash` op per skill plus an `if` on the second mark. |
+| The engine's published types differ from the shapes in 5.2 | Settled on paper: engine 3.12 carries every shape here and runs all `Mod`, `special` and weather rules (its 3.16). Step 1 still starts by reading the built `types.ts`; section 4.15 covers any leftover difference. |
+| The engine sums several `cash` ops instead of cashing one | Settled: engine 4.9 cashes one mark per target per action. One test here pins it. |
 | Art ids do not match what the art kits draw | The builder writes `docs/requests/rpg-content--art-ids.md` from `collectArtRefs(core, [fixture])` as soon as step 1 is done, and `art.test.ts` loads `ART_IDS` and `WORLD_ART_IDS` through a test-only glob when those kits exist (the test is conditional on the folder being present, and a second test fails if the folder is present but the check did not run). |
 | Service worker does not cache lazy chunks, so solo offline play breaks | Verify after a build by loading once, going offline and reloading; if it fails, file `docs/requests/rpg-content--sw-chunks.md` for the shell owner. |
 | A cross-folder glob resolves nothing in the test environment | The loader takes the glob map as an injectable default argument, so tests pass a stub and production passes the real one. |
-| The baseline policy is too clever or too dim, making bands meaningless | `curveGate`'s "mark rules matter by at least one round" assertion pins its skill level; the worst-pair column shows when one Calling is carrying the number. |
+| The baseline policy is too clever or too dim, making bands meaningless | `curveGate`'s "mark rules matter by at least half a round on average" assertion pins its skill level; the worst-pair column shows when one Calling is carrying the number. |
 | Tone lint false positives slow pack writers down | Whole-word matching, a per-kit allow file with reasons, and `review` severity for the judgement calls. |
 | Thirty-two Loose Ends with unique rule cards is a lot of writing | Higher tiers add one rule to the tier below; `explainOrder` generates a default card line, so a hand-written card is an improvement, not a requirement. |
 
@@ -1484,7 +1537,8 @@ list.
 
 - Base skills 9 to 12 per Calling (unlocks at 13, 15, 17, 19) and full four-skill Paths with capstones at 30.
 - Six more Storied recipes (chapters 4 to 9) and about 30 more item bases with higher `minIlvl`.
-- Meals and brews (`kind: 'brew'` recipes) and their buffs, with `rpg-galley`; bait and fish, with `rpg-fishing`.
+- Fish for the pot, with `rpg-galley`: materials `fish-small`, `fish-flat`, `fish-large` (`rpg-fishing` 11.4, row 3). Cooking recipes
+  themselves live in `rpg-galley`, not here.
 - A core pool of evergreen Kettle prompts for Tending and Far Lines; Far Lines condition definitions.
 - An Echo column in `balanceGate` asserting that a fight with Fray on one end runs about one round longer than
   a coordinated one.
@@ -1492,3 +1546,27 @@ list.
 - Per-mark passive effects, if playtests show marks need more than cash-ins and Knots to feel distinct.
 - A preloader that warms the next chapter's art along with its data.
 
+### Art ids (what each reference has to look like)
+
+| Field | Id | Kit |
+|---|---|---|
+| `ItemBaseDef.art` | `gear-<shape>-<tint>`, a shape of the same slot | `rpg-art` 6.4 |
+| `SkillDef.icon`, status and buff `icon` | `sk-<glyph>` or `sk-<glyph>-<calling>` | `rpg-art` 6.5 |
+| `MaterialDef.icon` | `mat-<material id>`; only the four materials are drawn in v1, the rest show the tied sack, so do not list them as missing | `rpg-art` 6.6 |
+| `LooseEndDef.art`, `SnarlDef.art`, `SnarlDef.center` | `le-<family>[-<variant>]`, `snarl-…`, `center-…` | `rpg-art-world` 4.11 |
+| `NpcDef.art` | `npc-<id>` or `folk-<species>-<1..4>` | `rpg-art-world` 4.11 |
+
+### Changes
+
+Made after this file was first readable. Ids, names and skill numbers are untouched.
+
+1. `baselinePlans` rules 3 and 6; `balanceGate` without a settled ceiling and round cap, two rounds of slack for Snarls, seeds in
+   multiples of 21; default bands (knotty 80 to 100 in 5 to 8, Snarl 65 to 100); `curveGate` compares means.
+2. `fx` builders take `to`; new builders `redirect`, `decoy`, `delay`, `rally`, `weather`, `when`; `cleanse` takes five tags.
+3. New core data: 6 stations, 13 buffs, 7 ingredients, 5 supplies, codex lines, errand and Odd Job table weights. New export
+   `behaviorRules`. Odd Job goal `fish`; pair jobs need `n` from each partner.
+4. `ChapterPackInput` takes `twins`, `conditions`, `pulls`, `tending`, `traders`, `caches`, `pickLists`, `lessons`; `expeditions` is a
+   list of plans; pack extras are allowed keys; scene rules speak of sections.
+5. `offerKnacks` ignores argument order. `{a}` / `{b}` follow `campaign.seats`. `{hero}` and `{star}` are allowed where 4.11 says.
+6. `tw-bell-clapper` works once per untangling, as the engine counts it.
+7. `validateAll` takes `plannedArtIds`; those never fail a pack.

@@ -76,12 +76,9 @@ export default async function ({ a, b, shot, step, expect, reload }) {
   await step('a nudge from A lands exactly once, even with B open in two tabs', async () => {
     const before = (await read(b, 'mine')).traits.tenderness;
     const tab = await b.context().newPage();
-    // Same storage, so the same phone. It is not set up by the harness: give it time, and one more try on a busy machine.
+    // A dev sign-in belongs to one tab, so the second tab gets a copy of it.
+    await tab.addInitScript((entries) => entries.forEach(([k, v]) => sessionStorage.setItem(k, v)), await b.evaluate(() => Object.entries(sessionStorage)));
     await tab.goto(b.url(), { waitUntil: 'load', timeout: 90_000 });
-    await tab.getByTestId('mine').waitFor({ timeout: 45_000 }).catch(async () => {
-      console.log(`  the second tab showed: ${(await tab.locator('body').innerText()).slice(0, 200) || '(nothing)'}`);
-      await tab.reload({ waitUntil: 'load', timeout: 90_000 });
-    });
     await expect(tab.getByTestId('mine')).toContainText('"v":1', { timeout: 60_000 });
     const promised = await call(a, 'nudgeTraits', idB, { tenderness: 2, pluck: -3 }, 'pet-otter-kit:e2e:1');
     expect(promised.tenderness).toBe(before + 2);

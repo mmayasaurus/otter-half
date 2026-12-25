@@ -2,7 +2,9 @@
 import { useCallback, useEffect, type ReactElement } from 'react';
 import { useNav } from '@/core/nav';
 import { useMySetting } from '@/core/services';
+import { Screen, Skeleton } from '@/core/ui';
 import { useUs, WaveLanding } from '@/kits/us-common-kit';
+import { COPY } from './content/copy';
 import { useSinceReconcile, useSweepSeen } from './hooks';
 import { asKind } from './keyDateView';
 import { SETTINGS, useLoaded } from './platform';
@@ -36,6 +38,10 @@ export default function App(): ReactElement | null {
     void setSetupDone(true).catch((error: unknown) => console.error('us-almanac: could not finish setup', error));
   }, [setSetupDone]);
 
+  // Known in a blink for anyone who has been here; the first time, setup should not flash up over the page.
+  if (root && !setupDone && !offered) {
+    return <Screen title={COPY.title}><Skeleton className="h-52" /></Screen>;
+  }
   return (
     <>
       <WaveLanding />
@@ -45,17 +51,15 @@ export default function App(): ReactElement | null {
 }
 
 function Routes({ onSetupOver }: { onSetupOver(): void }): ReactElement | null {
-  const { path, match } = useNav();
+  const { path, match, query } = useNav();
   const milestone = match('/milestone/:id');
   const date = match('/date/:id');
-  const draft = match('/dates/new/:kind');
   if (path === '/') return <UsPage />;
   if (path === '/setup') return <SetupScreen onOver={onSetupOver} />;
   if (path === '/milestones') return <MilestonesScreen />;
   if (milestone) return <MilestonesScreen focus={milestone.id} />;
   if (path === '/dates') return <DatesScreen route={{ open: 'none' }} />;
-  if (path === '/dates/new') return <DatesScreen route={{ open: 'new', kind: null }} />;
-  if (draft) return <DatesScreen route={{ open: 'new', kind: asKind(draft.kind) }} />;
+  if (path === '/dates/new') return <DatesScreen route={{ open: 'new', kind: asKind(query.get('kind')) }} />;
   if (date) return <DatesScreen route={{ open: 'date', id: date.id }} />;
   if (path === '/numbers') return <NumbersScreen />;
   if (path === '/bigger-than-an-app') return <BiggerScreen />;

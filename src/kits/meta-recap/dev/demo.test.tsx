@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 // The demo page draws every view it documents.
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
+// The first import reads the whole UI kit; it gets its own time budget.
+beforeAll(async () => {
+  document.body.innerHTML = '<div id="root"></div>';
+  await import('./demo');
+  vi.resetModules();
+}, 60_000);
 afterEach(() => vi.resetModules());
 
 it.each([
@@ -13,4 +19,4 @@ it.each([
   await import('./demo');
   await vi.waitFor(() => expect(document.querySelector('h1, h2')).not.toBeNull(), 4000);
   expect(document.body.textContent).toContain(words);
-});
+}, 15_000);

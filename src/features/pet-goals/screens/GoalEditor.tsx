@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Archive, Sparkles } from 'lucide-react';
 import { haptics, sfx } from '@/core/fx';
-import { link, useNav } from '@/core/nav';
+import { go, link, useNav } from '@/core/nav';
 import { useSession } from '@/core/sdk';
 import { useToday as useDayKey } from '@/core/services';
 import { Button, Chip, ChipGroup, EmojiPicker, EmptyState, Row, Screen, Select, Sheet, Skeleton, Stack, TextField, confirmDialog, toast } from '@/core/ui';
@@ -67,7 +67,7 @@ function EditorForm({ existing, start, meId, title }: { existing?: CareItem; sta
   const actions = useGoalActions();
   // The form owns its values from here on; a sync in the background never overwrites what is being typed.
   const [first] = useState(start);
-  const [path] = useState(nav.path);
+  const [path] = useState(() => nav.path + (nav.query.size > 0 ? `?${nav.query}` : ''));
   const [draft, setDraft] = useState<GoalDraft>(() => (leftBehind?.path === path ? leftBehind.draft : first));
   const [touched, setTouched] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -80,19 +80,21 @@ function EditorForm({ existing, start, meId, title }: { existing?: CareItem; sta
   const icon = draft.icon || areaOf(draft.areaId)?.emoji || DEFAULT_ICON;
 
   // Left with the phone's own back gesture: nothing can ask first, so the draft is kept and offered back.
-  const latest = useRef({ draft, dirty, settled: false });
+  const latest = useRef({ draft, dirty, settled: false, leaving: 0 as ReturnType<typeof setTimeout> | 0 });
   latest.current.draft = draft;
   latest.current.dirty = dirty;
   useEffect(() => {
     const state = latest.current;
-    state.settled = false;
+    clearTimeout(state.leaving || undefined);
     leftBehind = null;
     return () => {
       if (state.settled || !state.dirty) return;
-      leftBehind = { path, draft: state.draft };
-      toast('Not saved yet. Your draft is still here.', { duration: 6000, key: 'pet-goals:draft', action: { label: 'Pick it up', onClick: () => nav.go(path) } });
+      // A moment later, so that a remount of the same screen (React's strict mode) does not count as leaving.
+      state.leaving = setTimeout(() => {
+        leftBehind = { path, draft: state.draft };
+        toast('Not saved yet. Your draft is still here.', { duration: 6000, key: 'pet-goals:draft', action: { label: 'Pick it up', onClick: () => go(link('pet-goals', path)) } });
+      }, 0);
     };
-    // Only when the screen is really left.
   }, [path]);
 
   const leave = async (): Promise<void> => {

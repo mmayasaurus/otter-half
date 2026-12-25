@@ -1,6 +1,6 @@
 // What outlives a single screen: the day's kindness entry with its toast, and the bundle on its way across the
 // scene (it leaves the composer and lands on the home screen).
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { newId, useMe } from '@/core/sdk';
 import { day } from '@/core/services';
@@ -18,6 +18,8 @@ export interface Pockets {
   startTuck(wrap: ItemId): void;
   endTuck(): void;
 }
+/** Longer than the animation: a bundle whose scene was left halfway does not set off again later. */
+const TUCK_MS = 3_000;
 const Ctx = createContext<Pockets | null>(null);
 
 export function usePockets(): Pockets {
@@ -31,6 +33,11 @@ export function PocketsProvider({ children }: { children: ReactNode }): ReactNod
   const [tuck, setTuck] = useState<Tuck | null>(null);
   const [result, setResult] = useState<CareResult | null>(null);
   const logging = useRef(false);
+  useEffect(() => {
+    if (!tuck) return;
+    const t = setTimeout(() => setTuck(null), TUCK_MS);
+    return () => clearTimeout(t);
+  }, [tuck]);
 
   const logKindness = useCallback(async () => {
     const today = day.today();

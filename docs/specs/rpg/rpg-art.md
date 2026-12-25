@@ -35,8 +35,9 @@ This is a presentational kit. It stores nothing, syncs nothing and sends no chan
   facing)`. The look is saved once by `rpg-save` in `rpg-save.heroes/{memberId}.look` as plain choices and hex
   colours (overview rule 4.2.1), so the two phones never compute colours separately. Random looks and
   identity-derived looks are computed on the phone of the partner who taps the button, then stored.
-- **Who stands where.** Pair scenes always draw hero `a` on the left. Callers pass the heroes in the order
-  given by the exported `pairOrder()` (earlier `joinedAt` first, then lower member id), so a screenshot one
+- **Who stands where.** Pair scenes always draw hero `a` on the left. Hero `a` is **seat `a` of `rpg-save`**
+  (`campaign.seats`), as in battles, camps and tie-ups. Callers use `pairOrder(m1, m2, campaign.seats)`; only before a
+  campaign exists does it fall back to earlier `joinedAt`, then lower member id. A screenshot one
   partner sends matches what the other sees. No screen puts "me" on the left on one phone and on the right
   on the other.
 - **Telling the two apart.** `pairContrast()` measures how close the two heroes' main colours are. Under the
@@ -111,7 +112,8 @@ export function colorDistance(hexA: string, hexB: string): number;   // OKLab di
 export interface PairContrast { main: number; trim: number; ok: boolean }
 export function pairContrast(a: HeroLook, b: HeroLook): PairContrast;
 export function suggestTrimSwap(mine: HeroLook, theirs: HeroLook): HeroLook | null;    // null when already ok
-export function pairOrder<T extends { id: MemberId; joinedAt: number }>(m1: T, m2: T): [T, T];
+export function pairOrder<T extends { id: MemberId; joinedAt: number }>(m1: T, m2: T,
+  seats?: { a: MemberId; b: MemberId | null }): [T, T];       // seats win when they name one of the two
 ```
 
 ### 3.3 Figures
@@ -186,7 +188,7 @@ import { HeroFigure, HeroPair, HeroPortrait, ItemIcon, MarkIcon, NodeGlyph, Fx,
             size={112} title={describeLook(me.look, { name: me.name, gearArt, pose: 'ready' })} />
 
 // Tie-up: both heroes on the two ends of the line
-const [first, second] = pairOrder(memberA, memberB);
+const [first, second] = pairOrder(memberA, memberB, campaign?.seats);
 <HeroPair a={heroOf(first).look} b={heroOf(second).look} ids={[first.id, second.id]}
           scene="pulling" tension={pullPct} lit={pullPct === 100} size={140}
           title={`${nameA} and ${nameB} hauling the line taut`} />
@@ -242,6 +244,8 @@ const swap = partnerLook && !pairContrast(draft, partnerLook).ok ? suggestTrimSw
 | 13 | `tool-front` | the Tool in the paw, then the **grip nub**; pose props (biscuit, line coil) |
 | 14 | `fx` | aura motes, the Frazzled scribble, sparkles |
 
+- **Root element.** Every component that renders an `<svg>` sets `width`, `height` and `viewBox` as **attributes**, never sizes by
+  CSS alone. `rpg-art-world` nests `HeroFigure` and `MarkIcon` inside its own SVGs, where a CSS-only size mis-scales.
 - **Tender's cord.** Every hero wears a short cord across the chest in `--rpg-trim` (a 2-unit band from
   body-local `(-6, -20)` to `(8, -8)`). It guarantees the trim colour is always visible. Garb draws over it,
   and every garb shape has its own trim piping path, so trim still shows.
@@ -396,7 +400,10 @@ or `var(--oh-*)`, so both themes work. Character and gear colours are fixed hex 
 tint tables; they are art, not UI, and do not change with the theme.
 
 Night Cove rim: in the dark theme, a figure whose main lightness is under 0.42 gets the class `rpga-rim`
-(`filter: drop-shadow(0 0 0.7px var(--oh-rim))`) so dark fur keeps its edge against dark water.
+(`filter: drop-shadow(0 0 0.7px var(--oh-rim))`) so dark fur keeps its edge against dark water. The class is always set; the
+rule applies in the platform's two dark cases only: `:root[data-theme='dark'] .rpga-rim`, and inside
+`@media (prefers-color-scheme: dark)` `:root:not([data-theme='light']):not([data-theme='dark']) .rpga-rim`. No component
+reads the theme in JavaScript.
 
 ### 4.8 Pair scenes
 
@@ -465,8 +472,9 @@ the back.
 - `withKin(look, kin)`: for each of ears, tail, face, markings, find the index of the current id in the old
   Kin's list (0 if missing) and take the id at the same index in the new Kin's list (clamped). Palette and
   `fur` are kept.
-- `describeLook`: `"<name>, a <kin name> Tender with <colour word> fur and <colour word> trim[, wearing
-  <garb label>][, carrying <tool label>][, with <charm label>]; <pose phrase>."` The fur word is the stock
+- `describeLook`: `"<name>, a <kin name> Tender with <colour word> <coat> and <colour word> trim[, wearing
+  <garb label>][, carrying <tool label>][, with <charm label>]; <pose phrase>."` `<coat>` is "feathers" for a heron, "skin" for a newt and "fur" for
+  every other Kin. The colour word before it is the stock
   palette's name in lower case when `fur` is a stock id and `palette.main` equals that row's main; otherwise,
   and always for trim, it is the nearest by `colorDistance` of these 18 named colours (ties to the earlier):
   brown `#7A5236`, sand `#CDAE8C`, gray `#8A8D93`, green `#557A45`, blue `#34508A`, rust `#C2532B`,
@@ -486,7 +494,7 @@ the back.
 | palette colour not `#RRGGBB` | the matching field of the first stock palette |
 | unknown gear id in `gearArt` | skipped on the figure; parcel icon in `ItemIcon` |
 | unknown skill icon id | the `sk-basic` glyph; if the id ends in a Calling name, in that Calling's roundel |
-| unknown material id | a tied sack glyph |
+| unknown material id (all supplies, ingredients and fish in v1) | a tied sack glyph; body tint `hash32(id) % 5`, and a tag on its string that is a disc, square, leaf, fish or star by `floor(hash32(id) / 5) % 5`, so 25 looks and two provisions rarely match. The name always stands next to it. No dev warning: this is the normal look until the icons exist |
 | unknown pose or expression at runtime | `idle`, `calm` |
 | `size` not a positive finite number | the component's default size |
 
@@ -715,7 +723,8 @@ Marks (24 box; **each has a unique silhouette and an inner line detail**, so sha
 | `lit` | four-point star | a centre dot | `#E2B13C` |
 
 `hollow` draws the silhouette as outline only (for "can be applied" hints). On dark theme each colour is
-lightened by mixing 25 percent `#FFFFFF`.
+lightened by mixing 25 percent `#FFFFFF`: both values are written as CSS variables (`--rpga-mark-<id>`) in `rpg-art.css` under the two
+selectors of section 4.7, so the icon itself never asks which theme is on.
 
 Crests (40 box; frame shape plus emblem): breakwater = flat-topped shield, a wave meeting a post;
 whipcord = lozenge, a figure-of-eight cord; weatherhand = circle, a small cloud over a wind curl;
@@ -765,8 +774,8 @@ text when one is passed by the caller (the kit does not compose item titles itse
 
 - "Mo, an otter Tender with river brown fur and teal trim, wearing a kelp scarf, carrying a plain oar; ready to go."
 - "A hare Tender with honey fur and violet trim; cheering."
-- "Juniper, a heron Tender with chalk fur and slate trim, wearing a brimmed hat; sitting down with a biscuit."
-- "A heron Tender with ink blue fur and gold trim, carrying a brass lantern pole, with a pewter bell; braced."
+- "Juniper, a heron Tender with chalk feathers and slate trim, wearing a brimmed hat; sitting down with a biscuit."
+- "A heron Tender with ink blue feathers and gold trim, carrying a brass lantern pole, with a pewter bell; braced."
 - "A hare Tender with teal fur and pink trim, wearing a matching gansey; standing easy." (identity-derived colours)
 - "Mo and Juniper hauling the line taut." (pair titles are written by the caller)
 
@@ -924,14 +933,13 @@ nibble.
 | `icons/ItemIcon.tsx`, `icons/SkillIcon.tsx`, `icons/glyphs.tsx` | frames, pips, 20 skill glyphs, marks, crests, materials, node glyphs, slot glyphs | 520 |
 | `Fx.tsx`, `rpg-art.css` | seven effects, all keyframes | 230 |
 | `ids.ts` | `ART_IDS`, `ART_INDEX`, `ALIASES`, `hasArt` | 60 |
-| `Gallery.tsx`, `gallery.shot.mjs` | contact sheet and a Playwright script that screenshots it | 160 |
+| `Gallery.tsx`, `dev/demo.html`, `dev/demo.tsx`, `e2e.play.mjs` | contact sheet, the page that mounts it, the two-phone script | 160 |
 | `*.test.ts`, `README.md` | tests below; API notes with examples | 420 |
 
 `Gallery.tsx` is exported as `RpgArtGallery` for `rpg-hero`'s dev tools and for screenshots.
-`gallery.shot.mjs` writes a standalone HTML contact sheet from `toSvgString` output (so it needs no route
-and no dev server), opens it in Chromium at 390 by 844 in both themes, saves to `.shots/rpg-art/`, and
-checks the two-context hash equality of acceptance item 19. If the play harness offers a way to mount a
-kit, add `e2e.play.mjs` that mounts the gallery the same way.
+A kit has no `/f/` route, but the tools open any dev page: `dev/demo.html` mounts the gallery, `e2e.play.mjs` sets
+`export const route = '/src/kits/rpg-art/dev/demo.html'` and checks the two-context hash equality of acceptance item 19, and
+`node scripts/shot.mjs /src/kits/rpg-art/dev/demo.html` takes the pictures (`docs/api/tooling.md`).
 
 **Pure units that need tests:** `color.ts` (round trips, pinned distances, the three identity vectors);
 `look.ts` (determinism, `normalizeLook` fallbacks, `withKin` index mapping, palette spacing, trim swap);
@@ -986,4 +994,15 @@ tool, then the pose table; (3) faces; (4) gear shapes; (5) hare and heron; (6) i
   landing net), Storied-only shapes, a matching ribbon drawn on both figures for a completed Twin pair.
 - Bespoke `wave` loop, a walking cycle for the map, hero reactions to being hit (a flinch one-shot).
 - Provision, bait and fish icons for `rpg-galley` and `rpg-fishing` through `MaterialIcon`.
-- Seasonal trims through `@/core/almanac` once that facade exists.
+- Seasonal trims through `@/core/almanac`.
+
+## 12. Changes
+
+Made after this file was first readable. No export was renamed.
+
+1. `pairOrder` takes an optional third argument, `campaign.seats`, and it wins: seat `a` is always on the left (sections 2, 3.2).
+2. Root SVGs carry `width` and `height` attributes, so other SVGs can nest them (4.1).
+3. Dark-theme rules use the platform's two real selectors, for the rim and for mark colours (4.7, 6.6).
+4. Unknown materials get 25 sack looks instead of one and no warning (4.11).
+5. `describeLook` says "feathers" for herons and "skin" for newts (4.10, 6.8).
+6. The gallery is a dev page opened by the normal tools; `gallery.shot.mjs` is gone (11).

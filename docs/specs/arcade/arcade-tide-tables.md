@@ -481,7 +481,9 @@ Entries live in **one document as a sparse map**, so two phones writing at once 
 **Start.** `link = useVersusLink<never, never>({ gameId, variantId, bestOf: 1, rulesVersion: RULES_VERSION })`, where
 `variantId` is `quick6` or `full9`. When `link.status` becomes `countdown`, both phones generate the grid from
 `link.seed` and create board `v.<seed base 36>` with `db.update(…, cur => cur ? undefined : fresh)`; the first wins and
-the contents are identical anyway. Input opens at `link.startAt`.
+the contents are identical anyway; the board's `startAt` is the link's **first** start time and never changes. Input
+opens at `link.startAt`. After a hold the same round goes on with the same seed and board, and the kit moves
+`link.startAt`: keep input closed until the new one, and touch nothing on the board.
 
 **Writing a symbol** `d` in empty cell `i`:
 
@@ -503,7 +505,8 @@ the contents are identical anyway. Input opens at `link.startAt`.
 The server applies writes in order, so exactly one partner gets each cell. On `ConflictError` after the SDK's retries,
 requeue once. On `OfflineError`, drop the wet entry; the link's away handling takes over.
 
-**End.** When the board is `done`: `mine` and `theirs` are counts from `by`, `took = doneAt − startAt`, and
+**End.** When the board is `done`: `mine` and `theirs` are counts from `by`, `took = doneAt − startAt` with the
+board's own `startAt` (both phones get the same number; a hold counts against par), and
 `par = empties × PAR_MS_PER_CELL` (24 empties on 6×6 → 2:24). Each phone calls
 `link.finishRound({ score: 0, survived: mine >= theirs })`. Exactly one survivor wins; both surviving with
 equal scores is a tie. Do **not** pass the claim count as the score: these variants are "lower is better" and the kit would crown
@@ -513,7 +516,8 @@ If `took <= par`, the phone whose claim finished the board also reports the join
 pays nothing extra.
 
 **Broken round.** `ArcadeShell` with `link` shows `HoldingYourSpot`. When the round is void
-(`awayReason === 'round-void'`, or I chose to continue or save), either phone runs `db.update` to change
+(`awayReason === 'round-void'`, or I chose to continue or save), first call `link.leave()` (otherwise "continue" puts
+the kit in solo mode and the race would be kept as a timed dip), then either phone runs `db.update` to change
 `mode: 'territory'` to `'shared'` if the board is open and has at least one claim; an untouched board is deleted.
 Both then go to `/board/<id>` with "The race drifted off, so the grid is yours to finish together." This may exceed
 `OPEN_BOARDS_MAX`, which only blocks starting new ones.
@@ -576,6 +580,7 @@ interface WorkDoc {
 interface LogDoc {
   solo?: Record<string, { done: number; bestMs?: number }>;      // key '9-medium'
   stamps?: Record<string, number>;                               // technique id -> first time
+  paid?: string[];                                               // boards whose coop.win I have claimed, newest 30
 }
 ```
 
@@ -655,22 +660,28 @@ themselves; long-press to swap) · "Two inks" (the page is shared; notes are you
 |---|---|---|
 | Solo grid finished, or a shared one that was not "together" | `rewardMoment('run.first-of-day', { gameId })` | the finishing phone |
 | Timed dip | inside `submitRun` | kit |
-| Shared grid finished together | `rewardMoment('coop.win', { gameId, key: boardId })` | **each** phone when it first sees `done` (personal keys; the couple part pays once) |
+| Shared grid finished together | `rewardMoment('coop.win', { gameId, key: 'arcade-tide-tables:' + boardId })` | **each** member once, when they first see `done` (then add the id to `paid` in my log) |
 | Territory finished | `versus.played`, inside the link | kit |
-| Territory at or under par | `rewardMoment('coop.win', { gameId, key: boardId })` | each phone |
+| Territory at or under par | `rewardMoment('coop.win', { gameId, key: 'arcade-tide-tables:' + boardId })` | each member once, same `paid` list |
 | Every 10th shared grid finished together | `rewardMoment('coop.milestone', { gameId, key: 'charts-' + count })` | settling phone |
 
-The settling phone also calls `recordOutcome({ gameId, kind: 'coop', key: boardId })` for a together finish and for a
-round under par (key `boardId + ':par'`), and `submitCoopRecord(gameId, key, value, better)` for `charts` (higher), `territory6` and
+Never repeat a `coop.win` on a later day: the kit's first-of-the-day Pearl is keyed by the calling day, so an old key
+would mint a new Pearl. That is what `paid` prevents.
+
+The settling phone also calls `recordOutcome({ gameId, kind: 'coop', key: 'arcade-tide-tables:' + boardId })` for a together finish and for
+a round under par (same key with `':par'` added), and `submitCoopRecord(gameId, key, value, better)` for `charts` (higher), `territory6` and
 `territory9` (ms, lower). Grade, speed and claims never change a reward.
 
 **Notifications** (keys prefixed `arcade-tide-tables:`)
 
 | Event | Kind, key | Text | Cleared |
 |---|---|---|---|
-| Shared grid started | `nudge`, `board:<id>` | "Mara started a 6×6 for two" / "Add your ink whenever you like." | partner opens it, or it is done or deleted |
+| Shared grid started | `info`, `board:<id>` | "Mara started a 6×6 for two" / "Add your ink whenever you like." | partner opens it, or it is done or deleted |
 | Finished while the partner is not on it | `info`, `done:<id>` | "Your shared grid is finished" / "Its tide chart is on the wall." | opened |
 | **Tell Sam** (manual) | `nudge`, `board:<id>` | "Your tide: our 6×6 has 9 to go" | as the first row |
+
+The start note is `info` on purpose: `notify` refuses a second `nudge` on one key within an hour, so a `nudge` here would
+block **Tell Sam**.
 
 Nothing is sent for individual entries, unfinished grids or long silences. Challenge and daily notices come from the kit.
 
@@ -805,11 +816,11 @@ src/features/arcade-tide-tables/
 
 1. Solo and Shared Grid are not catalog variants, so they skip `submitRun` and `<ResultsScreen>`; the wash and chart
    replace them. This is the only departure from module contract rule 1.
-2. `ArcadeShell`'s **Leave** warns that a free run will not be kept, which is untrue for saved grids. Request to the `arcade-kit`
-   owner: `ArcadeShell` prop `saved?: boolean` that leaves without the dialog. Until then use the "Save and leave" row (3.5) on
+2. `ArcadeShell`'s **Leave** warns that a free run will not be kept, which is untrue for saved grids. The `saved`
+   prop that leaves without the dialog is already requested (`docs/requests/arcade-sand-sketches--shell-saved-play.md`); check
+   the kit README before filing another. Until then use the "Save and leave" row (3.5) on
    solo, shared and free-dip screens.
-3. `useVersusLink` accepts `quick6` and `full9` although Territory is not a scored variant, and `finishRound` decides by
-   `survived` first (kit spec 4.10). If it validates differently, request a `territory` link id.
+3. `useVersusLink` accepts `quick6` and `full9`, and `finishRound` decides by `survived` first: checked in the kit's code.
 4. `db.merge` follows JSON merge patch on nested keys (it does in `src/core/sdk/protocol.ts` today), and `db.update` writes nothing
    when its function returns `undefined`.
 5. Several `docs/specs` names were still being built when this was written: check the kits' `index.ts` before starting.
@@ -829,9 +840,20 @@ src/features/arcade-tide-tables/
 cursors, notes, charts; both timed variants with daily, blind and chase; comfort; digits and shells; Notebook; rewards,
 notifications, feed, stats.
 
-**v1, next**: Territory (fully specified above; ship when the kit's versus link is on); the held-paws moment; a home
+**v1, next**: Territory (fully specified above; the kit's versus link is on); the held-paws moment; a home
 `Widget` ("Our 6×6 · 9 to go").
 
 **Later**: expert techniques (X-wing, simple chains) and an expert grade · relay sudoku, a few numbers per visit with a
 note attached · split-givens co-op, where each partner sees half the givens · peeking at each other's notes · fill all
 notes in one tap · best-of-three Territory · a medium 6×6 from a bank · ghost pace line in timed dips.
+
+---
+
+## Changes
+
+- Territory (4.9): the board keeps the first `startAt`; input stays closed after a hold until the new `link.startAt`; call
+  `link.leave()` before turning a broken round into a Shared Grid.
+- Section 7: "Shared grid started" is `info`, not `nudge`; `coop.win` and outcome keys carry the game id, and
+  a `paid` list in the private log keeps each claim to once.
+- 11.4: the link rule is confirmed and the `saved` shell prop is already requested by another game.
+- The seeded grids in 4.3 were re-made from the rules here by a second implementation; all three match, with one solution each.

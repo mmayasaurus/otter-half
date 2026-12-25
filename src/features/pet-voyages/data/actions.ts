@@ -72,7 +72,7 @@ export function quietly(p: Promise<unknown>): void {
 
 // ---- boarding ------------------------------------------------------------------------------------------------
 
-export interface BoardOpts { hemisphere: Hemisphere; fast: boolean; tellPartner: boolean; otterName: string }
+export interface BoardOpts { hemisphere: Hemisphere; speed: number; tellPartner: boolean; otterName: string }
 export type BoardResult =
   | { ok: true; id: VoyageId; how: SeatHow }
   | { ok: false; why: 'away' | 'gone' | 'offline' | 'warmth' | 'busy' };
@@ -90,7 +90,7 @@ async function boardNow(choice: BoardChoice, opts: BoardOpts): Promise<BoardResu
     const target = choice.kind === 'launch' ? berthOf(dockDoc?.data, partner, at)?.voyageId : choice.voyageId;
     if (target) await db.load(voyageColl(target));
     const doc = target ? db.get<VoyageDoc>(voyageColl(target), target) : undefined;
-    const plan = planBoarding(dockDoc?.data, doc?.data, me, partner ?? null, choice, at, opts.fast);
+    const plan = planBoarding(dockDoc?.data, doc?.data, me, partner ?? null, choice, at, opts.speed);
     if (plan.kind === 'blocked') return { ok: false, why: plan.why };
 
     const id = plan.kind === 'join' ? plan.berth.voyageId : makeVoyageId(at, newId());
@@ -129,7 +129,7 @@ function newVoyage(
   else if (unlock?.season) sky.special = 'season';
   return {
     v: 1, destinationId: b.destinationId, length: b.length, departedAt: b.departedAt, returnsAt: b.returnsAt, launchedBy: me, sky,
-    crew: { [me]: seat }, ...(opts.fast ? { fast: true as const } : {}),
+    crew: { [me]: seat }, ...(opts.speed > 1 ? { fast: true as const } : {}),
   };
 }
 

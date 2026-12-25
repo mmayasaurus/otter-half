@@ -243,9 +243,6 @@ async function afterReveal(challengeId: string, settledHere: boolean): Promise<v
     const { me, partner } = who();
     if (!view || view.status !== 'revealed' || !partner || !view.mine || !view.theirs) return;
     const game = getGame(view.gameId);
-    const spec = getVariant(view.gameId, view.variantId).score;
-    const mine = formatScore(spec, view.mine.score);
-    const theirs = formatScore(spec, view.theirs.score);
 
     // The later dipper just finished; the other one has been waiting and deserves the news.
     if (settledHere && view.mine.at >= view.theirs.at) {
@@ -256,9 +253,7 @@ async function afterReveal(challengeId: string, settledHere: boolean): Promise<v
     }
     await activity.post({
       feature: view.gameId, icon: game.icon, together: true, link: challengeLink(view), key: routineFeedKey(view.gameId),
-      text: view.winner === 'tie' ? feed.tie(game.title, partner.name, mine)
-        : view.winner === me.id ? feed.ahead(game.title, mine, theirs)
-          : feed.behind(game.title, partner.name, theirs, mine),
+      text: feed.duel(game.title),
     });
     const couple = await grantCouple('challenge.both-played', { gameId: view.gameId, key: challengeId });
     const payout: Payout = { shellsEach: CHALLENGE_SHELLS, pearls: couple.pearls, xp: couple.xp || 6 };

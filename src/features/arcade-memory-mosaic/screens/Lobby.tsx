@@ -26,7 +26,7 @@ function TableRow({ puzzle, seats, onOpen }: { puzzle: Puzzle; seats: Seats; onO
       <ListRow
         className="min-w-0 flex-1" clamp={false} chevron={false} onClick={onOpen}
         leading={(
-          <span className="block size-14 overflow-hidden rounded-field">
+          <span className="block size-14 overflow-hidden rounded-control">
             {hidden && data.gift ? <Parcel wrap={data.gift.wrap} /> : <Picture picture={data.source} crop={data.crop} cover alt="" />}
           </span>
         )}
@@ -39,7 +39,7 @@ function TableRow({ puzzle, seats, onOpen }: { puzzle: Puzzle; seats: Seats; onO
         subtitle={(
           <span className="mt-1 block">
             <ProgressBar value={board.joined} max={n} size="sm" label={`${title}: pieces joined`} showValue={`${board.joined} of ${n}`} />
-            <span className="mt-1.5 flex items-center gap-3 font-bold nums">
+            <span className="mt-1.5 flex items-center gap-3 font-bold tabular-nums">
               <span className="flex items-center gap-1.5"><Avatar member={seats.me} size={24} />{board.tally[seats.mySeat]}</span>
               {seats.partner && (
                 <span className="flex items-center gap-1.5">

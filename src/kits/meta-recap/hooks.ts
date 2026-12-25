@@ -68,7 +68,7 @@ export function useReportList(): { week: string; reportDay: DayKey; from: DayKey
   );
 }
 
-export interface RaftDayState {
+export interface RaftDayCardState {
   status: 'loading' | 'none' | 'ready';
   card: RaftDayCardData | null;
   reactions: Record<MemberId, ReactionId>;
@@ -76,8 +76,8 @@ export interface RaftDayState {
   react(r: ReactionId | null): Promise<void>;
   markOpened(): void;
 }
-/** Default: the latest Raft Day. */
-export function useRaftDay(month?: string): RaftDayState {
+/** Our card for a Raft Day, by default the latest. The day itself, its question and answers: useRaftDay of @/core/almanac. */
+export function useRaftDayCard(month?: string): RaftDayCardState {
   const { store } = useStore();
   const { status, doc, opened } = store.raftDayView(month);
   const id = doc?.month;

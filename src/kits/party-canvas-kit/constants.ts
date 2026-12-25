@@ -101,7 +101,7 @@ export const COPY = Object.freeze({
   widthLabel: (i: number): string => `${WIDTH_NAMES[i] ?? WIDTH_NAMES[1]} line`,
   linesLeft: (n: number): string => (n <= 0 ? 'All lines used' : n === 1 ? '1 line left' : `${n} lines left`),
   strokesRefused: (max: number, undo: boolean): string =>
-    undo ? `All ${max} lines used. Undo to swap one.` : `All ${max} lines used.`,
+    `${max === 1 ? 'Your one line is used.' : `All ${max} lines used.`}${undo ? ' Undo to swap one.' : ''}`,
   noLiftChip: 'One line, no lifting',
   noLiftRefused: (undo: boolean): string =>
     undo ? 'That was your one line. Undo to try again.' : 'That was your one line.',

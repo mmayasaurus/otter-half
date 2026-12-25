@@ -48,7 +48,7 @@ function MarigoldArt({ idle }: { idle: boolean }): ReactNode {
       <path d="M33 38c3 2 3 6 0 8M40 34c3 3 3 7 0 10M40 47c3 2 3 6 0 8" fill="none" stroke="#dd7410" />
       <path d="M58 29c-5 7-5 19 0 27" fill="none" stroke="#c8610c" />
       <circle cx="64" cy="37" r="4.6" fill="#fff8ee" /><circle cx="65.2" cy="37.4" r="2.2" fill="#3b1d0a" stroke="none" />
-      <path d="M59.6 31.4c2-2 5.400-2.200 8-.4" fill="none" />
+      <path d="M59.6 31.4c2-2 5.4-2.2 8-.4" fill="none" />
       <path d="M72 46c-3 2-6 2-8 0" fill="none" />
       <g className={idle ? 'tm-dust' : undefined}>
         <path d="M49 52 65 74" stroke="#8a5a2b" strokeWidth="2.6" fill="none" />

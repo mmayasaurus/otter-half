@@ -18,13 +18,19 @@ interface Hooks {
   animating(): boolean;
   /** Animation frames requested by the page since it loaded. */
   frames(): number;
+  /** Script time of the recent frames in ms: the median and the slowest of twenty. */
+  frameWork(): { median: number; p95: number; frames: number };
   beats(): string[];
 }
 declare global { interface Window { __sg?: Hooks; } }
 
 let frames = 0;
 const realRaf = window.requestAnimationFrame.bind(window);
-window.requestAnimationFrame = (fn) => { frames++; return realRaf(fn); };
+let work: number[] = [];
+window.requestAnimationFrame = (fn) => {
+  frames++;
+  return realRaf((now) => { const start = performance.now(); fn(now); work.push(performance.now() - start); if (work.length > 2000) work = work.slice(-1000); });
+};
 
 const ZOO = {
   tiles: [
@@ -100,6 +106,12 @@ function Play({ name, seed, setName, setSeed, query }: {
       score: () => live.current.state.score,
       animating: () => live.current.animating,
       frames: () => frames,
+      frameWork: () => {
+        const sorted = [...work].sort((x, y) => x - y);
+        work = [];
+        const at = (q: number): number => sorted[Math.floor(q * (sorted.length - 1))] ?? 0;
+        return { median: at(0.5), p95: at(0.95), frames: sorted.length };
+      },
       beats: () => beats.current,
     };
     return () => { delete window.__sg; };

@@ -9,7 +9,8 @@ export const COPY = {
     emptyTitle: 'When did you two begin?',
     emptyBody: 'First date, first message, the day you decided. Whatever counts for you two.',
     change: 'Change the date',
-    showAs: 'Show as…',
+    options: 'Counter options',
+    showAs: 'Show as',
   },
   since: {
     title: 'Together since',

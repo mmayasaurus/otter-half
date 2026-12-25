@@ -64,7 +64,7 @@ export function DepthDialView({ mine, together, me, splashUntil, onPick }: {
             </span>
             <span className="relative flex min-w-0 flex-1 flex-col items-start">
               <span className="font-display text-xl leading-tight">{DEPTHS[d].label}{mine === d && <span className="ml-2 align-middle font-body text-sm font-bold">my stop</span>}</span>
-              <span className="text-sm">{DEPTHS[d].blurb}</span>
+              <span className="pr-14 text-sm">{DEPTHS[d].blurb}</span>
               {together === d && <span className="pk-buoy"><Buoy />{"Together you're at: "}{DEPTHS[d].label}</span>}
             </span>
           </label>

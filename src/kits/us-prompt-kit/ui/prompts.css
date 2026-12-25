@@ -28,7 +28,7 @@
 .pk-text--full { font-size: 1.625rem; line-height: 1.24; }
 .pk-text--compact { font-size: 1.125rem; line-height: 1.3; }
 .pk-text--table { font-size: clamp(1.875rem, 9vw, 3.25rem); line-height: 1.16; }
-.pk-ribbon { display: flex; align-items: center; gap: 0.5rem; align-self: flex-start; padding: 0.25rem 0.75rem; border-radius: var(--radius-pill); background: var(--oh-shell-soft); color: var(--oh-ink); font-size: 0.875rem; font-weight: 700; }
+.pk-ribbon { display: flex; align-items: center; gap: 0.5rem; align-self: flex-start; padding: 0.25rem 0.75rem; border-radius: var(--radius-control); background: var(--oh-shell-soft); color: var(--oh-ink); font-size: 0.875rem; font-weight: 700; }
 .pk-ribbon > svg { flex: none; color: var(--oh-shell); }
 .pk-why { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 2.75rem; padding-right: 0.5rem; color: var(--oh-ink-2); font-size: 0.875rem; font-weight: 700; cursor: pointer; }
 .pk-cameo { position: relative; display: inline-block; flex: none; }

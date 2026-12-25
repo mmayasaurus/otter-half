@@ -5,8 +5,8 @@ export type HubCategory = Exclude<Category, 'system'>;
 
 export const HUBS: Array<{ id: HubCategory; path: string; title: string; blurb: string; emoji: string }> = [
   { id: 'cove', path: '/cove', title: 'The Cove', blurb: 'Your otters, their home, and looking after yourselves.', emoji: '🦦' },
-  { id: 'together', path: '/together', title: 'Together', blurb: 'Everyday life for two: lists, notes, plans and little rituals.', emoji: '💞' },
-  { id: 'play', path: '/play', title: 'Play', blurb: 'Games for two — a quick round now, or a move whenever.', emoji: '🎲' },
+  { id: 'together', path: '/together', title: 'Together', blurb: 'Lists, notes, plans and little rituals.', emoji: '💞' },
+  { id: 'play', path: '/play', title: 'Play', blurb: 'Quick rounds now, or a move whenever.', emoji: '🎲' },
   { id: 'adventure', path: '/adventure', title: 'Adventure', blurb: 'One long story you play through side by side.', emoji: '🗺️' },
 ];
 

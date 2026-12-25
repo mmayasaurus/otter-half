@@ -117,7 +117,11 @@ export function ResultsScreen({ result, outcome, onRetry, onExit, canChallenge =
   const variant = getVariant(result.gameId, result.variantId);
   const spec = variant.score;
   const { context } = result;
-  const shown = useRef(performance.now());
+  // Counted from the moment the screen is really there: on a slow phone the first render alone can eat the guard.
+  const shown = useRef(Infinity);
+  useEffect(() => {
+    shown.current = performance.now();
+  }, []);
   const number = useRef<HTMLParagraphElement>(null);
 
   const liveChallenge = useChallenge(context.kind === 'challenge' ? context.challengeId : undefined);

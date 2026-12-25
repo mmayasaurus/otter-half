@@ -37,7 +37,7 @@ export function ToolBar({ tool, onTool, canUndo, canRedo, onUndo, onRedo, comfor
       <div className={cx('flex items-center gap-2', mirror && 'flex-row-reverse')}>
         {!pad && (
           <SegmentedControl<Tool>
-            label="Tool" size="lg" className="min-w-0 flex-1" value={tool} onChange={onTool}
+            label="Tool" className="min-w-0 flex-1" value={tool} onChange={onTool}
             options={[{ value: 'trace', label: 'Trace', icon: Pencil }, { value: 'pebble', label: 'Pebble', icon: CircleDot }]}
           />
         )}

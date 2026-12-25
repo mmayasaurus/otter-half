@@ -13,8 +13,9 @@ exec 9>.tmp/dev/up.lock
 flock -w 90 9 || { echo "dev-up: another dev-up is still running"; exit 0; }
 
 up() { curl -s -o /dev/null -m "${2:-3}" "$1"; }
-# The machine is often saturated: only a server that stays silent for several tries counts as down.
-alive() { up "$1" 5 || { sleep 1; up "$1" 10; } || { sleep 2; up "$1" 20; }; }
+# Only a refused connection means down. The machine is often saturated: a server that accepts the connection but
+# answers late (curl exit code 28) is busy, and starting a second one would only empty its log.
+alive() { up "$1" 10; local rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 28 ]; }
 wait_for() { # url, seconds
   local i=0
   while [ "$i" -lt "$2" ]; do up "$1" && return 0; sleep 1; i=$((i + 1)); done

@@ -28,7 +28,8 @@ export function Sandbox() {
   }
   const failed = (): void => void toast('That did not reach the table. Check the connection and try again.');
   const onDeal = (): void => {
-    db.update<SandboxDoc>(COLL, ID, () => ({ ...dealTable(newId(), 0), seats: [me.id, partner.id] })).catch(failed);
+    // Whoever deals first sits down first; after that seats stay and the first turn alternates.
+    db.update<SandboxDoc>(COLL, ID, (cur) => ({ ...dealTable(newId(), cur?.turn === 0 ? 1 : 0), seats: cur?.seats ?? [me.id, partner.id] })).catch(failed);
   };
   const onMove = (move: TableMove): void => {
     // Read, change, compare-and-set: when both phones tap at once only the seat whose turn it is moves.

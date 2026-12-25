@@ -3,11 +3,11 @@ import { ConflictError, db, now as serverNow, OfflineError } from '@/core/sdk';
 import type { BatchOp, Doc, Member } from '@/core/sdk';
 import type { Dealt, DeckHandle, Wildcard } from '@/kits/party-deck-kit';
 import { createSession } from '@/kits/party-play-kit';
-import type { PartyLaunch, PartySession } from '@/kits/party-play-kit';
+import type { PartySession } from '@/kits/party-play-kit';
 import type { DiveCard } from './deck';
 import { depthForSlot, prefixLen } from './logic/arc';
 import { purgeTargets } from './logic/history';
-import { newPlan, nextWildDue, pickOurs, WILD_START, wildcardDue, withSlot } from './logic/plan';
+import { newPlan, nextWildDue, ORPHAN_TTL_MS, pickOurs, WILD_START, wildcardDue, withSlot } from './logic/plan';
 import type { Answer, Cap, Cfg, Depth, Draft, Entry, Heat, Length, Plan, DepthPick, Slot, Source, Step, Tide, WildState } from './logic/plan';
 
 export const MODULE = 'party-deep-dive';
@@ -144,13 +144,13 @@ export async function startDive(decks: Decks, me: Member, x: { length: 3 | 5 | 8
 }
 
 /** What both phones hand to the play kit for a Moonpath stage. */
-export const launchedSession = (length: Length) => ({
-  moduleId: MODULE, mode: length === 2 ? 'connect' : 'dive', pace: 'live' as const, reveal: 'per-step' as const,
+export const launchedSession = (length: Length, mode?: string) => ({
+  moduleId: MODULE, mode: mode ?? 'connect', pace: 'live' as const, reveal: 'per-step' as const,
   config: { length, source: 'deck' as const }, steps: stepsFor(length), autoNotify: false,
 });
 
 /** Both phones run this at once; the first plan stands. */
-export async function ensureLaunchedPlan(session: PartySession<Cfg, Step>, _launch: PartyLaunch): Promise<void> {
+export async function ensureLaunchedPlan(session: PartySession<Cfg, Step>): Promise<void> {
   await db.load(PLANS);
   if (db.get(PLANS, session.id)) return;
   try {
@@ -267,6 +267,9 @@ export async function clearWithdrawn(plan: Plan, me: Member): Promise<void> {
   await deleteAll(mine);
 }
 
+/** My own words on a card that drifted: they never opened, and now they are gone. */
+export const forgetOrphan = (sid: string, i: number, me: Member): Promise<void> => deleteAll([[ANSWERS, bySlot(sid, i, me.id)]]);
+
 export const forgetExchange = (docIds: readonly string[]): Promise<void> => deleteAll(docIds.map((id) => [ANSWERS, id]));
 
 async function deleteAll(targets: readonly (readonly [string, string])[]): Promise<void> {
@@ -278,10 +281,13 @@ const readable = <T>(docs: Doc<T>[]) => docs.map((d) => ({ ...d, data: d.locked 
 
 /** Clears what the rules of "Keep this" and old drafts say may go. Idempotent; both phones may run it. */
 export async function sweep(me: Member, members: readonly string[], now = serverNow()): Promise<void> {
-  await Promise.all([PLANS, ANSWERS, DRAFTS].map((c) => db.load(c)));
+  await Promise.all([PLANS, PICKS, TIDES, ANSWERS, DRAFTS].map((c) => db.load(c)));
   const plans = new Map(db.list<Plan>(PLANS).filter((d) => d.data).map((d) => [d.id, d.data]));
   const gone = purgeTargets({
     answers: readable(db.list<Answer>(ANSWERS)), drafts: readable(db.list<Draft>(DRAFTS)), plans, me: me.id, members, now,
   });
-  await deleteAll([...gone.answers.map((id) => [ANSWERS, id] as const), ...gone.drafts.map((id) => [DRAFTS, id] as const)]);
+  // Play kit lets go of a session after 45 quiet days; what this game kept beside it goes at the same age.
+  const old = [PLANS, PICKS, TIDES].flatMap((coll) => db.list(coll)
+    .filter((d) => now - d.updatedAt >= ORPHAN_TTL_MS && (!d.locked || d.createdBy === me.id)).map((d) => [coll, d.id] as const));
+  await deleteAll([...gone.answers.map((id) => [ANSWERS, id] as const), ...gone.drafts.map((id) => [DRAFTS, id] as const), ...old]);
 }

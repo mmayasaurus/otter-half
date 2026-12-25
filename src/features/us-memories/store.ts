@@ -2,7 +2,7 @@
 // inside the seal kit.
 import { link } from '@/core/nav';
 import { OfflineError, blobs, db, newId, now, type Json, type Member } from '@/core/sdk';
-import { day as days, notify } from '@/core/services';
+import { notify } from '@/core/services';
 import {
   hasMoment, isKept, keep, moment, refKey, refLink, setMySide, unkeep, type BlobId, type Keepsake, type KeepsakeKind, type LocalDay, type UsRef,
 } from '@/kits/us-common-kit';
@@ -70,9 +70,13 @@ export async function createMemory(ctx: Ctx, outbox: Outbox, m: NewMemory): Prom
   const kid = kidOf(source);
   const meta: KeepsakeMeta = { v: 1, author: ctx.me.id, from: m.from ?? null };
   const photos = m.order.filter((entry) => slotOfEntry(entry) === null);
-  const kept = await keep({ kind, day, title, body: caption, photos, by, source });
-  if (!kept.ok) return false;
+  // First, so the partner's phone never sees the keepsake without its author.
   await db.set(COLL.meta, kid, json(meta));
+  const kept = await keep({ kind, day, title, body: caption, photos, by, source });
+  if (!kept.ok) {
+    await db.del(COLL.meta, kid);
+    return false;
+  }
   if (m.staged.length > 0) await outbox.put({ type: 'memory', kid, source }, m.order, m.staged);
   moment('memory.added', { about: source });
   tell(ctx, { title: `${ctx.me.name} kept a memory`, body: "It's in Driftwood, with room for your side.", key: noticeKeys.fresh(ctx.me.id), link: refLink(source) });
@@ -211,8 +215,8 @@ export async function bankLaugh(ctx: Ctx, outbox: Outbox, l: LaughInput): Promis
   const source = laughRef(id, title);
   const kid = kidOf(source);
   await db.set(COLL.vault, id, json(entry));
-  await keep({ kind: 'laugh', day: entry.day, title, by: 'both', source });
   await db.set(COLL.meta, kid, json({ v: 1, author: ctx.me.id } satisfies KeepsakeMeta));
+  await keep({ kind: 'laugh', day: entry.day, title, by: 'both', source });
   if (l.photo) await outbox.put({ type: 'laugh', kid, source }, [localEntry(l.photo.slot)], [l.photo]);
   moment('laugh.banked', { about: source });
   tell(ctx, { kind: 'info', title: `${ctx.me.name} banked a laugh`, key: noticeKeys.laugh(ctx.me.id), link: link(ID, '/vault') });
@@ -232,20 +236,10 @@ export async function setMuted(id: string, muted: boolean): Promise<void> {
   await db.merge(COLL.vault, id, { muted: muted ? true : null });
 }
 
-const marked = new Set<string>();
-/** Today's laugh is on a screen. At most once per entry, day and phone; two phones write the same day. */
-export function markResurfaced(entry: Pick<Laugh, 'id' | 'lastShown'>, today: LocalDay): void {
-  const key = `${entry.id}/${today}`;
-  if (entry.lastShown === today || marked.has(key)) return;
-  marked.add(key);
-  Promise.all([db.merge(COLL.vault, entry.id, { lastShown: today }), db.inc(COLL.vault, entry.id, 'shown', 1)]).catch(report('marking a laugh'));
-}
-
 export const setNudge = (kid: string, prompt: string): Promise<void> => db.merge(COLL.meta, kid, { v: 1, ask: prompt }).then(() => undefined);
 
 /** No connection, whichever way it shows: the SDK's own error, or the TypeError browsers throw from fetch(). */
 export const isOffline = (e: unknown): boolean =>
   e instanceof OfflineError || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message));
 
-export const dayOf = (at: number): LocalDay => days.key(at);
 export const newSlot = (): string => hash14(newId());

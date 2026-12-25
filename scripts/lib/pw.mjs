@@ -50,11 +50,11 @@ export function loadPlaywright() {
   return cached;
 }
 
-export async function launchBrowser() {
+export async function launchBrowser({ args = [] } = {}) {
   const { chromium } = loadPlaywright();
   return chromium.launch({
     headless: true,
-    args: ['--disable-dev-shm-usage', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
+    args: ['--disable-dev-shm-usage', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...args],
   });
 }
 
@@ -73,8 +73,8 @@ async function reachable(url) {
 }
 
 /** Make sure Vite and the local Worker answer; start them through scripts/dev-up.sh (idempotent) when not. */
-export async function ensureServers({ log = () => {} } = {}) {
-  const check = async () => ({ vite: await reachable(`${VITE_URL}/`), worker: await reachable(`${API_URL}/api/health`) });
+export async function ensureServers({ log = () => {}, app = true } = {}) {
+  const check = async () => ({ vite: !app || (await reachable(`${VITE_URL}/`)), worker: await reachable(`${API_URL}/api/health`) });
   let up = await check();
   const overridden = Boolean(process.env.OTTER_BASE_URL || process.env.OTTER_API_URL);
   if ((!up.vite || !up.worker) && !overridden) {
@@ -406,8 +406,11 @@ export async function reloadApp(phone, { timeoutMs = READY_MS * patience() } = {
  * broken file, its own screen does not come up and the run fails anyway.)
  */
 export function neighbourNoise(problem, ownId) {
-  if (problem.kind !== 'console.error') return null;
   const { text } = problem;
+  // A private build replaces other people's half-written files by an error that says so (./site-build.mjs).
+  const unfinished = text.match(/\[unfinished ((?:features|kits|core)\/([^\]]+))\]/);
+  if (unfinished) return unfinished[2] !== ownId ? `${unfinished[1]} (unfinished)` : null;
+  if (problem.kind !== 'console.error') return null;
   if (text.startsWith('Failed to load resource')) {
     const m = String(problem.url ?? '').match(/\/(src\/(?:features|kits)\/([^/?#]+)\/[^?#]*)/);
     return m && m[2] !== ownId ? m[1] : null;

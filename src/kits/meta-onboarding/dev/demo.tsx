@@ -4,7 +4,9 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { FlaskConical } from 'lucide-react';
 import { Chip, IconButton, Sheet, UiRoot } from '@/core/ui';
+import { otterSlots } from '../live/otter';
 import { EnvProvider } from '../ports';
+import { registerOnboardingSlots } from '../slots';
 import { onDemoPaw } from '../testing/parts';
 import { App } from './App';
 import { DEEDS, SCENES, isScene, stage, type SceneId, type Stage } from './scenes';
@@ -13,6 +15,8 @@ const query = new URLSearchParams(window.location.search);
 const theme = query.get('theme');
 if (theme) document.documentElement.dataset.theme = theme;
 const bare = query.has('bare');
+// The real otters, as in the app; ?otters=plain shows the three ready-made ones used without the pet kit.
+if (query.get('otters') !== 'plain') registerOnboardingSlots(otterSlots);
 
 function Demo(): ReactElement | null {
   const [id, setId] = useState<SceneId>(() => { const s = query.get('s') ?? ''; return isScene(s) ? s : 'hello'; });

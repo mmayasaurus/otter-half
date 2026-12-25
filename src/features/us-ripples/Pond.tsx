@@ -114,7 +114,7 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
   const landed = useArrivals(water, at, land);
 
   useInboxSweep(
-    partner ? [noteKey.ripple(partner.id), noteKey.answer(partner.id), noteKey.sky(partner.id), 'pressed:*'] : [],
+    partner ? [noteKey.ripple(partner.id), noteKey.answer(partner.id), noteKey.sky(partner.id), noteKey.pressed('*')] : [],
     water.loading ? null : water.ripples,
   );
   useEffect(() => {
@@ -152,12 +152,17 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
   const release = (what: SendWhat, el?: HTMLElement): boolean => {
     const result = sendRipple(raft, what, { partnerSky, partnerTz: partner ? profile.places[partner.id]?.tz : undefined });
     if (!result.ok) {
-      if (result.reason === 'no-partner') setGate(true);
-      else {
-        if (result.reason === 'cooldown') pulse(el);
-        else shake(el, { intensity: 3 });
-        haptics.tap();
-        toast(result.reason === 'cooldown' ? COPY.cooldown : result.kind === 'morning' ? COPY.morningDup : COPY.nightDup, { key: 'us-ripples.pace' });
+      if (result.reason === 'no-partner') {
+        setGate(true);
+        return false;
+      }
+      haptics.tap();
+      if ('kind' in result) {
+        shake(el, { intensity: 3 });
+        toast(result.kind === 'morning' ? COPY.morningDup : COPY.nightDup, { key: 'us-ripples.pace' });
+      } else {
+        pulse(el);
+        toast(COPY.cooldown, { key: 'us-ripples.pace' });
       }
       return false;
     }
@@ -208,7 +213,7 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
               void askForWords(sentRow.id, sentRow.data.note);
             }}
           />
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-[1fr_1.25fr] gap-2">
             <Button icon="🐾" onClick={() => nav.go('/squeeze')}>Squeeze</Button>
             <Button variant="accent" icon="🏆" onClick={() => nav.go('/win/new')}>Share a win</Button>
           </div>

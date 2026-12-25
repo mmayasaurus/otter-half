@@ -34,7 +34,7 @@ function resultText({ kind, diff }: Verdict, partnerName: string): string {
   }
 }
 
-function RecordCard({ seen, partner }: { seen: readonly Duel[]; partner: Member | null }) {
+function RecordCard({ seen, begun, partner }: { seen: readonly Duel[]; begun: boolean; partner: Member | null }) {
   const { h2h } = useStats(MODULE_ID);
   const lines = useMemo(() => LENGTHS.flatMap((n) => {
     const of = seen.filter((d) => d.state.cfg.length === n);
@@ -47,7 +47,7 @@ function RecordCard({ seen, partner }: { seen: readonly Duel[]; partner: Member 
     <Card tone="good" className="flex flex-col items-center gap-2 text-center">
       <AvatarPair size={56} />
       {seen.length === 0 || !partner ? (
-        <p className="font-bold text-ink-2">{t('noDuels')}</p>
+        <p className="font-bold text-ink-2">{t(begun ? 'noneOpened' : 'noDuels')}</p>
       ) : (
         <>
           <p className="nums flex flex-wrap justify-center gap-x-2 font-display text-lg font-bold text-ink">
@@ -233,7 +233,7 @@ export function Lobby({ shore }: { shore: Shore }) {
       }
     >
       <div className="mx-auto max-w-lg">
-        <RecordCard seen={seen} partner={partner} />
+        <RecordCard seen={seen} begun={duels.length > 0} partner={partner} />
         <div className="mt-3 empty:hidden"><VouchInbox /></div>
         <div className="mt-6">{body()}</div>
       </div>

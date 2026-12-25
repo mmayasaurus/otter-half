@@ -54,7 +54,7 @@ only sees the resulting props.
 | `SealedPairPanel` | `useSealedPair(contextId)`: two courtesy-seal documents (ordinary synced documents; truly private documents only for Deep Coals with `strict`) | Drafts, seals, sees own content, never B's until both are sealed | Sees "sealed" on A's side within about a second, then both phones play the reveal when B seals | A's seal is an optimistic write and works offline (`offline` prop adds one line). B sees it on next connection. The feature offers `TogetherCard` or Fray below the panel. |
 | `DiceTray` | The roll is resolved once on one phone and stored in the run document with compare-and-set; both phones pass the stored `dice` | Plays the tumble when the result lands | Plays the same tumble when the document arrives, or on first open later | Same values, played on first view; `instant` on re-reads |
 | Battle primitives (`PoiseBar`, `TangleBar`, `FocusPips`, `TetherMeter`, `MarkChip`) | `run.battle.state` (compare-and-set, one phone resolves, overview R3) | Own hero on the left, partner on the right | Mirrored: own hero on the left | Identical; `FrayBanner` says who Fray is holding for |
-| `SignalPicker` | Part of the sealed plan payload | Picks one signal | Sees A's signal only at the reveal (`SignalBadge`) | Fray sends no signal |
+| `SignalPicker` | Part of the sealed plan payload | Picks one signal | Sees A's signal **as soon as it is sealed** (`SignalBadge`, in the partner strip, outside the sealed panel): a hint that arrives after planning is no hint | Fray sends no signal |
 | `SceneFrame` | `run.scene` (compare-and-set on advance) | Reads, chooses; tags show "only you" | Same beat; tags show "your partner picked this" | Ordinary scenes play alone; Together moments show `TogetherCard` |
 | `RewardSummary` | The receipt of `rpg.finishRun` plus the platform `RewardReceipt` | Both heroes' rewards, own column first | Both heroes' rewards, own column first | The absent hero's column is still shown, tagged "in the Kitbag" |
 | `FrayBanner` | `run.battle.tempo === 'echo'` or a plan flagged `byFray`, plus the rule index from `echoAction` | "Fray is holding Mo's end" | On return, B reads the same banner in the log with the rule that fired | This is the away state |
@@ -201,7 +201,7 @@ export function SignalPicker(p: {
   onClear?(): void;                 // tapping the selected signal again calls this when provided
   disabled?: boolean;
 }): JSX.Element;
-export function SignalBadge(p: { signal: Signal; fromName?: string }): JSX.Element;   // at the reveal: "Mo signaled: Cover me"
+export function SignalBadge(p: { signal: Signal; fromName?: string }): JSX.Element;   // once sealed: "Mo signaled: Cover me"
 
 export function FrayBanner(p: {
   heroName: string;
@@ -244,7 +244,7 @@ export function ItemCard(p: {
 }): JSX.Element;
 
 /** Structural minimum of ItemBaseDef the kit reads. Extra fields are ignored. */
-export interface ItemBaseLike { id: Id; name: string; slot: Slot; desc?: string }
+export interface ItemBaseLike { id: Id; name: string; slot: Slot; text?: string }
 ```
 
 ### 3.5 Rewards
@@ -268,11 +268,18 @@ export interface RewardHeroView {
 export interface RewardReceiptLike { shells: number; pearls: number; bondXp: number;
   duplicate?: boolean; resting?: boolean; levelUp?: { from: number; to: number } }
 
-export function toRewardView(bundle: Bundle, ctx: { party?: RpgPartyView; names?: RpgNames;
+/** Structural minimum of rpg-save's GrantReceipt: what really landed, per hero. */
+export interface GrantReceiptLike { xp: number; level: { from: number; to: number }; unlocks: Unlock[];
+  items: Record<MemberId, string[]>;                // item uids
+  mats: Record<MemberId, Record<Id, number>>; joint: boolean }
+
+export function toRewardView(bundle: Bundle | GrantReceiptLike, ctx: { party?: RpgPartyView; names?: RpgNames;
+  item?(uid: string): ItemInstance | undefined;     // needed for a receipt: look up in useItems()
   together?: boolean; level?: RewardView['level']; unlocks?: Unlock[] }): RewardView;
 
 export function RewardSummary(p: {
-  bundle: Bundle | RewardView;
+  bundle: Bundle | GrantReceiptLike | RewardView;    // after finishRun, pass its GrantReceipt
+  item?(uid: string): ItemInstance | undefined;      // with a GrantReceipt
   receipt?: RewardReceiptLike;
   forBoth?: boolean;                // same meaning as RewardView.together; either one being true shows the ribbon
   onDone(): void;
@@ -448,7 +455,7 @@ return (
     <FocusPips value={myUnit.focus} preview={picked?.cost} />
     <SealedPairPanel
       state={sealStateOf(d.plan)} partnerName={partnerHero.name} what="plan"
-      revealKey={'round-' + s.round} revealed={alreadyWatched} onRevealed={() => d.ackPlayed(s.round)}
+      revealKey={'round-' + s.round} revealed={alreadyWatched} onRevealed={startPlayback}   // d.ackPlayed(round) comes when the playback ENDS
       canSeal={planComplete} sealHint="Pick a move first"
       open={campaign.settings.openTable} theirsBy={d.tempo === 'echo' ? 'fray' : 'partner'}
       offline={!online}
@@ -677,8 +684,8 @@ Arrow keys move within the group. `disabled` dims the grid and ignores taps.
 
 - Single: `ItemIcon` (44 px), name `base.name` plus " +{plus}" when `plus > 0`, a rarity line made of
   `RARITY_LABEL` and 1 to 4 notches (rarity index plus one), `SLOT_LABEL[base.slot]`, "item level {ilvl}", the
-  stat line "{STAT_LABEL} +{statValue ?? item.stat.value}", the trait (name in bold, desc under it) when one
-  resolves, a twin glyph and "Twin" when `item.twinOf` is set, `base.desc` in italics, then `ownerLine` and the
+  stat line "{STAT_LABEL} +{statValue ?? itemStatPct(item)}%" (`itemStatPct` from `rpg-engine`), the trait (name in bold, desc under it) when one
+  resolves, a twin glyph and "Twin" when `item.twinOf` is set, `base.text` in italics, then `ownerLine` and the
   gift note (`item.note`, in quotes) when present.
 - `compact`: icon 32 px, name, rarity notches, stat line; one row of at least 48 px.
 - **Compare** (`compareTo` given): two columns headed "This one" and "Wearing now", each with icon, name (from
@@ -690,18 +697,19 @@ Arrow keys move within the group. `disabled` dims the grid and ignores taps.
   - different stat ids: "Swaps {worn stat} +{b} for {this stat} +{a}".
   - traits: "Gains: {trait}" and "Gives up: {trait}" lines when they differ.
 - `compareItems(a, b, aValue?, bValue?)` is pure and exported for tests (internal module, re-exported).
-- Whether an upgrade changes the stat is the engine's business: the feature passes `statValue`. The kit shows
-  `item.stat.value` when it is not given.
+- An upgrade adds to the stat: the kit shows the engine's `itemStatPct(item)`, or `statValue` when a feature passes one.
 
 ### 4.7 RewardSummary
 
 - Normalise: if `bundle` has a `heroes` array it is a `RewardView`; otherwise call `toRewardView(bundle, { party,
   names, together: forBoth, level, unlocks })` with `party` and `names` from the provider.
-- `toRewardView` (file `reward-view.ts`, the only place that knows the engine Bundle's field names) reads, all
-  optional: party XP as a number; item instances, grouped by `ownerId`; materials per member. Before coding it,
-  open the `Bundle` type in `rpg-engine` and map its real fields onto `RewardView`; do not change `RewardView`.
+- `toRewardView` (file `reward-view.ts`, the only place that knows these field names) takes one of two shapes:
+  - a **`GrantReceipt`** (it has `joint`; the normal case, because loot is rolled when it is granted): `xp`; per member, `items[id]`
+    looked up with `ctx.item` (an uid that is not in the cache yet is left out until it is) and `mats[id]`; `together = joint`; `unlocks`.
+  - an engine **`Bundle`** (`{ xp?, loot?, items?, mats?, flags?, codex? }`, all optional, nothing per member): every hero column shows the
+    same `items` and `mats`, because a bundle is granted to each. `loot` is still unrolled: it adds one parcel row, "something wrapped".
   Hero columns: one per entry of `party.heroes`, viewer (`party.meId`) first, even if that hero received
-  nothing. Without a provider it falls back to one column per `ownerId` found, named "Tender".
+  nothing. Without a provider it falls back to one column per member id in the receipt, or a single one, named "Tender".
   Item names come from `names.item(baseId)`, else the `baseId` with dashes turned to spaces and first letters
   capitalised. Material names likewise.
 - **Both heroes, always.** With two heroes both columns render in every case. An empty column reads "Nothing
@@ -716,8 +724,9 @@ Arrow keys move within the group. `disabled` dims the grid and ignores taps.
 - **Platform chips** (`receipt` given and not `duplicate`): `Currency kind="shells"` when `shells > 0`,
   `Currency kind="pearls"` when `pearls > 0`, and "Bond +{bondXp}" when above zero. `resting` adds the line
   "The shell jar is resting until morning. Everything else still counts." A receipt of all zeros renders
-  nothing. If the platform ships a `RewardChips` component by build time, use it here instead of the three
-  inline chips.
+  nothing. Draw them with `<RewardChips receipt={receipt} anchor="inline" />` from
+  `@/core/rewards` when the feature passes a full platform receipt (it has a `grantId`); the three inline chips are for a bare
+  `RewardReceiptLike`. This is the kit's one import from the meta layer.
 - **Staging** (skipped by `instant`, quick mode, or Skip): heading at 0 ms; XP count-up over 600 ms; if
   `level.to > level.from`, at 700 ms the bar flashes, `rpgSfx.levelUp()`, `rpgHaptics.levelUp()`,
   `celebrate('stars')`; from 900 ms items pop in alternating columns every 120 ms with the core `pop` sound;
@@ -778,7 +787,7 @@ for short payloads such as a vote). Each slot is at least 96 px tall.
 | state | My slot | Partner's slot | Actions |
 |---|---|---|---|
 | `draft` | `mine` (the feature's draft editor or summary), open frame | An open, empty frame with the invitation line for `what` (6.3). Three soft dots when `partnerActive`. | "Seal my {what}" primary, disabled when `canSeal === false` with `sealHint` under it |
-| `mine-sealed` | `mine` inside a closed-seal frame with the tag "sealed · only you can see this" | As in draft | "Unseal to change" secondary (only if `onUnseal`); the mine-sealed line for `what` |
+| `mine-sealed` | `mine` inside a closed-seal frame with the tag "sealed · closed until you are both in" ("sealed · private until you both answer" when `what` is `answer`) | As in draft | "Unseal to change" secondary (only if `onUnseal`); the mine-sealed line for `what` |
 | `theirs-sealed` | As in draft | A closed seal (art by `revealStyle`) with "{partnerName} has sealed a {what}"; it gives one soft pulse when this state is entered | "Seal my {what}" primary; the theirs-sealed line for `what` |
 | `both` | `mine`, open | `theirs`, open; headed "{partnerName's} {what}", or "Fray, by {partnerName's} Standing Orders" when `theirsBy === 'fray'` | none (the feature's `footer`) |
 
@@ -858,7 +867,9 @@ or a built-in 24 px rope-end glyph with two dot eyes) and one line.
 - With `rule`: a second line in `ink-2`: "Standing Order {ruleIndex + 1}: “{rule}”", or "“{rule}”" without an
   index. With `ruleIndex` and no `rule`: "Standing Order {n}". With neither: tone `acted` shows "By stance"; tone
   `holding` shows one Fray line (section 6.5) picked by `hash32(heroName)`.
-- `orderText(order, names)` builds the rule sentence: `{cond}: {use}{target}.`
+- `orderText(order, names)` builds the rule sentence: `{cond}: {use}{target}.` It is the player-facing text for **Standing Orders**
+  everywhere (editor, banner, log). A Loose End's rule card comes from content (`explainOrder`, which wraps the engine's
+  `describeOrder`); do not mix the two.
 
   | Cond | Phrase |
   |---|---|
@@ -876,7 +887,10 @@ or a built-in 24 px rope-end glyph with two dot eyes) and one line.
   Use: `basic` "basic move", `guard` "Guard", `rally` "Rally", otherwise `names.skill(id)` (falling back to the
   id in title case). Target suffix: none for `guard` or for target `self`; `mostTangled` " on the most
   tangled"; `leastTangled` " on the least tangled"; `threatening` " on whoever is winding up"; `markedForMe`
-  " on one I can cash"; `partner` " on my partner"; `sameAsPartner` " on my partner's pick".
+  " on one I can cash"; `partner` " on my partner"; `sameAsPartner` " on my partner's pick";
+  `mostFocus` " on whoever has the most Focus". The five `auto:` uses belong to Loose Ends and stances and never appear in a hero's
+  orders; if one does: `auto:cash` "cash a mark", `auto:setup` "leave a mark", `auto:protect` "protect", `auto:untie` "untie a Knot",
+  `auto:big` "the biggest move".
   Example: "When my Poise is under 40%: Guard." and "When a Loose End is Soaked: Cold Shoulder on one I can
   cash."
 
@@ -909,9 +923,9 @@ actions.
 ### 4.13 rpgSfx, rpgHaptics, sfxForEvent
 
 - Every sound is a short recipe of notes played through `sfx.tone(freq, seconds, opts)` from `@/core/fx`, which
-  already obeys the device sound switch and audio unlock. Check `docs/api/fx.md` for the exact option names
-  (wave type, volume, start delay). If `sfx.tone` has no start-delay option, schedule each note with
-  `setTimeout(at)` and keep the handles so `stopAll()` can clear them.
+  already obeys the device sound switch and audio unlock. Its options are `{ type, volume, attack, slideTo, delay, vibrato, tremolo }`
+  with `delay` in **seconds**. Notes that start within 100 ms use `delay`; later ones use `setTimeout(at)` with kept handles, because
+  `stopAll()` has to be able to cancel them.
 - Recipe type: `{ f: number /* Hz */; d: number /* ms */; at: number /* ms */; wave?: 'sine' | 'triangle' |
   'square' | 'sawtooth'; vol?: number /* 0..1, default 0.35 */ }[]`. The table is exported from `sfx.ts` as
   `RECIPES` for tests.
@@ -938,7 +952,8 @@ actions.
 - There is no haptic and no harsh sound for a Frazzle, a setback, a regroup or a wait.
 - `sfxForEvent`: `hit` gives `hit`; `mark` with op `add` gives `mark`, op `cash` gives `cash`, op `fade` gives
   null; `knot` with op `untie` gives `knot`, op `show` gives null; `stagger` gives `knot`; `splice` gives
-  `splice`; `settle` gives `settle`; everything else gives null.
+  `splice`; `settle` gives `settle`; everything else gives null: `round`, `act`, `steady`, `cover`, `focus`, `status`, `tether`,
+  `frazzle`, `rally`, `away`, `say`, `end`, `knot` with op `retie`, and any kind a newer engine adds.
 
 ### 4.14 fmt, cleanName, lintTemplate
 
@@ -1122,7 +1137,7 @@ Two to four words and an ellipsis, picked by `hash32` of the screen title.
 
 The `RpgNotice` table (3.2), the Steps sheet (4.2), the mark info sheet line (4.5), the countdown lines
 (4.12), `CHOICE_TAG` (4.11), `orderText` phrases (4.12), "set aside", "with a paw", "Skip", "Next", "you",
-"held by Fray", "open table", "sealed · only you can see this", "Sealed on this phone. It travels when you are
+"held by Fray", "open table", "sealed · closed until you are both in", "sealed · private until you both answer", "Sealed on this phone. It travels when you are
 back in range.", "Unseal to change". Total: about 150 strings.
 
 ---
@@ -1208,7 +1223,7 @@ that could.
    compiles unchanged (U1).
 3. A source scan test finds no import of `db`, `useDoc`, `useCollection`, `channel`, `useChannel`,
    `usePresence`, `useMe`, `usePartner`, `now`, `@/core/services` or `@/kits/rpg-art-world` outside
-   `gallery/`, and no `Math.random`, `Date.now`, `dangerouslySetInnerHTML`, `TimeAgo` or `formatRelative`
+   `gallery/` and `dev/`, that `@/core/rewards` is imported only for `RewardChips` in `RewardSummary.tsx`, and no `Math.random`, `Date.now`, `dangerouslySetInnerHTML`, `TimeAgo` or `formatRelative`
    anywhere in the kit.
 4. Every component renders without error when mounted cold in each of its states (table-driven DOM test over
    all `SealState`s, Frazzled, settled, empty bundle, no speaker, no choices, 2 and 3 dice).
@@ -1303,26 +1318,22 @@ Kits have no route. `RpgUiGallery` is a lazy component with one section per expo
 `rpg-ui.demo` (`useCollection`, plain `db.set`), a "Next round" button, and an offline indicator from
 `useConnection`. Nothing outside `gallery/` may import the SDK.
 
-To mount it: if `scripts/play.mjs` can open a kit gallery by itself, use that. Otherwise write
-`docs/requests/rpg-ui--gallery-route.md` asking the `rpg-hub` owner to render `RpgUiGallery` at
-`/f/rpg-hub/kit` when `import.meta.env.DEV` is true, and point `e2e.play.mjs` at that path. Until one of the
-two exists, run acceptance 17 and 18 against the DOM tests with two simulated members and say so in the
-README.
+To mount it: `dev/demo.html` renders `RpgUiGallery`, and `e2e.play.mjs` sets
+`export const route = '/src/kits/rpg-ui/dev/demo.html'` (`docs/api/tooling.md`). `scripts/shot.mjs` opens the same path. No
+request to another module is needed.
 
 ### 11.5 Dependencies and risks
 
-- **Core APIs are not final.** `Screen`, `Sheet`, `Button`, `Chip`, `Skeleton`, `Currency`, `sfx.tone`,
-  `haptics` and `useReducedMotion` are specified only in `docs/PLATFORM.md`. Read `docs/api/ui.md` and
-  `docs/api/fx.md` first and adapt prop names; the behaviour in this spec does not change. If `Screen` has no
-  `tone` or `banner` slot, render the stripe and the banner as the first children.
-- **Engine types are not final.** The kit reads only: `SkillDef` (`name`, `desc`, `icon`, `cost`, `speed`,
+- **Core APIs exist** (`docs/api/ui.md`, `docs/api/fx.md`). `Screen` takes `title, subtitle, back, backLabel, actions, headerExtra, footer,
+  scroll, padded, tone, hideHeader, bodyRef, className, bodyClassName`; use `tone="adventure"`. It has **no `banner` slot**: put the
+  banner and the region stripe in `headerExtra`, which stays above the scroll area. `haptics` has `tap, light, medium, heavy, success,
+  error`.
+- **Engine types** are those of `rpg-engine` section 3. The kit reads only: `SkillDef` (`name`, `desc`, `icon`, `cost`, `speed`,
   `target`, `effects`), `ItemInstance`, `ItemBaseLike`, `HeroBuild` (`name`, `calling`, `look`), `HeroStats`,
   `Order`, `BattleEvent`, `Unlock`, and `Bundle` through `toRewardView` alone. Compile against the engine's
   `types.ts` as soon as it lands; if a field differs, adapt the one view file named in 11.2.
 - **`kept` semantics.** This spec treats `rollCheck().kept` as the two kept face values. If the engine returns
   indexes instead, change `diceLayout` only and note it in the README.
-- **Effective item stats.** The kit does not know how upgrades scale a stat. Features pass `statValue`. If the
-  engine exports a helper for it, call it inside `item-view.ts` and drop the need for the prop.
 - **`rpg-art` may land later.** `HeroPortrait`, `MarkIcon`, `SkillIcon`, `ItemIcon`, `CallingCrest`,
   `MaterialIcon` and `Fx` are used as sketched in overview 5.4. Build pure logic, `fmt`, copy and sounds first;
   wire art last. Do not stub art inside this kit.
@@ -1354,3 +1365,16 @@ timeline; `DiceTray` and `OddsHint`; `SceneFrame` with typewriter, choices and t
 - A portrait row with the partners' Cove otters "reading along" (needs overview open question 7).
 - Per-region sound colour (a different octave per region) and a quiet ambient bed.
 - Localisation: `fmt` plural categories beyond one / other, and a string table per locale.
+
+### 11.7 Changes
+
+Made after this file was first readable. No export was renamed.
+
+1. A Signal is visible once sealed, not at the reveal (2.2, 3.3).
+2. The example acknowledges a round after its playback, not at the reveal (3.11).
+3. `toRewardView` and `RewardSummary` accept `rpg-save`'s `GrantReceipt` with an `item(uid)` lookup; the engine `Bundle` has no owners (3.5, 4.7).
+4. `ItemBaseLike.desc` is `text`, as in the engine; the stat line uses `itemStatPct` and a percent sign (3.4, 4.6).
+5. `orderText` covers `mostFocus` and `auto:` uses; it is the sentence for Standing Orders, `explainOrder` the one for Loose Ends (4.12).
+6. `sfx.tone` options, `Screen` props and `RewardChips` are the real ones. The banner lives in `headerExtra` (4.7, 4.13, 11.5).
+7. The sealed tag no longer claims secrecy for courtesy seals (4.10, 6.8).
+8. The gallery opens as a dev page; no `rpg-hub` route is needed (11.4).

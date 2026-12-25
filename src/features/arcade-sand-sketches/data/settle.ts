@@ -193,3 +193,6 @@ export function useSettle(people: People): void {
     }
   }, [loading, online, today, work.docs, people.me.id]);
 }
+
+/** My own share of something that is already finished. Paid once, however often it is asked for. */
+export const collect = (kind: 'coop.win' | 'gift.solved', id: string): Promise<RewardGrant[]> => rewardMoment(kind, { gameId: GAME_ID, key: id });

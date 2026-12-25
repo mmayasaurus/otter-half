@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { COLL } from './config';
+import { COLL, NOTIFY_PREFS } from './config';
 import { decodeEntry } from './entry-codec';
 import { finishPlayOn, rewardDeckCompleteOn } from './finish';
 import { planHousekeeping, runHousekeeping } from './housekeeping';
@@ -155,12 +155,12 @@ describe('finishPlay', () => {
     }
   });
 
-  it('rewards a finished deck once per cycle', async () => {
+  it('counts a finished deck once per tide, and pays and posts nothing (acceptance 21)', async () => {
     const deck = { moduleId: 'party-rather', deckId: 'dilemmas', cycle: 1, deckTitle: 'Dilemmas' };
     for (const rt of [A, B, A]) { await rewardDeckCompleteOn(rt, deck); await settle(); }
     await rewardDeckCompleteOn(A, { ...deck, cycle: 2 });
-    expect([...raft.grants.values()].map((g) => [g.reason, g.xp])).toEqual([['party.deck', 10], ['party.deck', 10]]);
-    expect(raft.feed.size).toBe(2);
+    expect(raft.grants.size).toBe(0);
+    expect(raft.feed.size).toBe(0);
     expect(stats('_party')!.n!.aa!.decksCompleted).toBe(2);
   });
 });
@@ -228,6 +228,22 @@ describe('notices (acceptance 13)', () => {
     raft.paired = true;
     await sendNotice(A, to('party-rather'), 'waiting');
     expect(raft.noticesSent).toEqual([expect.objectContaining({ kind: 'gift', title: 'Something for you on the Sandbar', body: 'A bubble is waiting for you in Rather Otter.', link: '/f/party-rather' })]);
+  });
+  it('leaves out what the recipient switched off, and keeps the day\'s allowance', async () => {
+    await B.ports.docs.set(NOTIFY_PREFS, 'bb', { waiting: false });
+    await A.ports.docs.set(NOTIFY_PREFS, 'aa', { turn: false }); // the sender's own switches do not count
+    await settle();
+    await sendNotice(A, to('party-rather'), 'waiting');
+    expect(raft.noticesSent).toEqual([]);
+    await sendNotice(A, to('party-rather'), 'turn', 'Your line');
+    expect(raft.noticesSent).toEqual([expect.objectContaining({ to: 'bb', title: 'Your go in Rather Otter' })]);
+  });
+  it('is vague for a recipient who asked for that', async () => {
+    setInstalled([{ id: 'party-sandbar', icon: 'S', status: 'ready' }]);
+    await B.ports.docs.set(NOTIFY_PREFS, 'bb', { vague: true });
+    await settle();
+    await sendNotice(A, to('party-rather'), 'invite', 'Emoji for emoji?');
+    expect(raft.noticesSent).toEqual([expect.objectContaining({ feature: 'party-sandbar', title: 'The Sandbar', body: 'Something is waiting on the Sandbar.' })]);
   });
   it('says pop to the partner who sealed first', async () => {
     const s = await make(A);

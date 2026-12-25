@@ -4,14 +4,13 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { haptics, useReducedMotion } from '@/core/fx';
-import { now, usePresence } from '@/core/sdk';
+import { now, useChannel, usePresence } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { Button, Card, Countdown, IconButton, OtterAvatar } from '@/core/ui';
 import { ThanksStamp, useThanks } from '@/kits/us-common-kit';
-import { CHEER_GAP_MS, SETTING } from '../constants';
+import { CHEER_GAP_MS, RUN_CHANNEL, SETTING } from '../constants';
 import { COPY, nice, paddlingLines, pick } from '../content/copy';
-import { runChannel } from '../actions';
 import { useListsApp, useNowAt } from '../hooks';
 import type { ListRowData, LiveRun } from '../hooks';
 import { isOpen } from '../logic/itemState';
@@ -19,6 +18,7 @@ import type { ItemRow } from '../logic/itemState';
 import { lastCallOpen, progressCaption, runProgress } from '../logic/run';
 import type { RunProgress } from '../logic/run';
 import { runRef } from '../refs';
+import type { RunMsg } from '../types';
 
 const WAVE = 'M0 14 Q10 6 20 14 T40 14 T60 14 T80 14 T100 14 T120 14 T140 14 T160 14 T180 14 T200 14';
 
@@ -64,14 +64,25 @@ export function shopperOf(run: LiveRun, me: Member, partner: Member | null): Mem
 }
 
 /** On the list, while a run is on and I am not in shop mode. */
-export function RunCard({ run, rows, quiet, onJoin }: { run: LiveRun; rows: readonly ItemRow[]; quiet: boolean; onJoin(): void }) {
+export function RunCard({ run, rows, shared, quiet, onJoin }: { run: LiveRun; rows: readonly ItemRow[]; shared: boolean; quiet: boolean; onJoin(): void }) {
   const { me, partner } = useListsApp();
   const presence = usePresence();
   const shopper = shopperOf(run, me, partner);
   const theirs = shopper.id !== me.id;
-  const progress = runProgress(rows, run.data);
+  // The shopper's taps arrive on the channel a moment before the documents; trust them for a few seconds.
+  const [ahead, setAhead] = useState<Readonly<Record<string, boolean>>>({});
+  const send = useChannel<RunMsg>(RUN_CHANNEL, (msg) => {
+    if (msg.t === 'tick' && msg.listId === run.data.listId) setAhead((a) => ({ ...a, [msg.itemId]: msg.done }));
+  });
+  useEffect(() => {
+    if (Object.keys(ahead).length === 0) return;
+    const timer = setTimeout(() => setAhead({}), 3000);
+    return () => clearTimeout(timer);
+  }, [ahead]);
+  const early = rows.map((r) => (r.id in ahead && r.data.done !== ahead[r.id] ? { ...r, data: { ...r.data, done: ahead[r.id], doneAt: run.data.lastCallUntil } } : r));
+  const progress = runProgress(early, run.data);
   const t = useNowAt(run.data.lastCallUntil);
-  const calling = lastCallOpen(run.data, t);
+  const calling = shared && lastCallOpen(run.data, t);
   const [cheeredAt, setCheeredAt] = useState(0);
   const canCheer = useNowAt(cheeredAt ? cheeredAt + CHEER_GAP_MS : undefined) - cheeredAt >= CHEER_GAP_MS;
   return (
@@ -96,7 +107,7 @@ export function RunCard({ run, rows, quiet, onJoin }: { run: LiveRun; rows: read
             size="sm" variant="secondary" disabled={!canCheer}
             onClick={() => {
               haptics.light();
-              runChannel().send({ t: 'cheer', listId: run.data.listId });
+              send({ t: 'cheer', listId: run.data.listId });
               setCheeredAt(now());
             }}
           >

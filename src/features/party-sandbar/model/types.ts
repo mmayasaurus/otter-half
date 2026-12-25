@@ -65,11 +65,11 @@ export interface KeepsakeLike {
   by: readonly MemberId[];
   preview: { text?: string; drawing?: string; blobId?: string; glyph?: string };
   link: DeepLink;
+  hearts?: Readonly<Record<MemberId, true>>;
 }
 
 /** `party-sandbar.hearts/{keepsakeId}` */
 export interface HeartDoc {
-  by?: Partial<Record<MemberId, number | null>>;
   posted?: true;
 }
 

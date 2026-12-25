@@ -10,7 +10,7 @@ Items and materials live in `rpg-save`; this module is their screens. Kit calls 
 each other, section 11.4 names the disagreement and the one adapter file that absorbs it.
 
 **Two releases.** v1 is everything not marked **(R2)**. Parts marked **(R2)** (two-key crafts, Storied recipes,
-the cherished bonus, packing presets) are specified here so that v1 data and layout already fit them. v1 shows
+packing presets) are specified here so that v1 data and layout already fit them. v1 shows
 no button, tab or teaser for an R2 part.
 
 ---
@@ -123,8 +123,9 @@ Top to bottom at 360 px:
 2. **Worn panel:** `HeroFigure` 168 px (`gearArt` from the worn tool, garb and charm; pose `idle`), with two slot
    tiles on each side: Tool and Garb left, Charm and Memento right, 64 px each. A worn tile shows `ItemIcon`; an
    empty one shows `SlotGlyph` and the word "Empty". Tap a worn tile → item detail; an empty tile → `/slot/:slot`.
-3. **Stat strip:** Poise, Power, Ward from `useParty().stats(me)`, one row, tabular numerals. If a Twin is active,
-   a line under it: two-ring glyph and "{Twin name}: {bonus sentence}".
+3. **Stat strip:** Poise, Power, Ward from `useParty().stats(me)`, one row, tabular numerals. If its `twinActive`
+   lists a Twin, a line under it: two-ring glyph and "{Twin name}: {bonus sentence}". If its `cherished` is true, the
+   line of 4.13.
 4. **New tray** (only when 4.2 yields something): `Card` "New in the bag", a horizontal row of parcels, 72 px.
    With 4 or more, a ghost button "Open all".
 5. **Tidy card** (only when 4.6 says so): "{n} spares could be rope and glass by now." → `/tidy`. Dismissible for
@@ -208,7 +209,7 @@ Drafted notes survive closing the sheet (device-local, keyed by uid, cleared on 
    `getFeature('rpg-lodge')` exists, the level is a link to `rpgLinks.lodge('workbench')`.
 2. **On the bench:** my four worn items as rows: icon, name, next step ("+2 → +3"), cost chips, and a chevron. An
    empty slot gives no row. "Something from the bag" opens a picker with the other items.
-3. **Make something:** one-key recipes as rows, sorted affordable first, then by slot, then name. A row: result
+3. **Make something:** one-key recipes (`kind: 'craft'`, `station: 'workbench'`, with a `cost`) as rows, sorted affordable first, then by slot, then name. A row: result
    icon in a Fine frame, name, slot, cost chips (`MaterialIcon`, "have / need"; short ones show a hollow dot and
    "2 more"). A recipe whose `requires` flag is unset is a silhouette: parcel icon, "Something not yet written
    down", no cost, not pressable.
@@ -361,7 +362,12 @@ the test seeds a station to prove it works.
 
 Yield *(content)*: Common 2 spare line; Fine 3 spare line, 1 tumbled glass; Rare 4 spare line, 2 tumbled glass, 1
 weathered plank; plus half, floored per material on the total, of what its upgrades cost. Test vectors: Fine +2 →
-7 spare line, 1 glass. Rare +3 → 18 spare line, 6 glass, 2 plank.
+7 spare line, 1 glass. Rare +3 → 18 spare line, 6 glass, 2 plank. Read it from the engine's `breakdownYield`.
+
+**Workbench level 5** (promised by the lodge): one extra spare line per item taken apart. The kit's `breakDown` does not
+know about stations, so after each `breakDown` that succeeded this module calls
+`rpg.grant({ mats: { 'spare-line': 1 } }, 'bench5.' + uid, { to: me.id })`. Shown totals include it. If the app closes between
+the two calls that one piece of line is lost; accepted.
 
 **Cannot be broken down:** worn items, Storied items, `keep` items (all Twin halves), and (R2) an item in an open craft.
 
@@ -385,10 +391,10 @@ Loot, gifts and crafts always arrive. Nothing is ever refused, sold or removed b
 
 1. A recipe is **known** when it has no `requires`, or its flag is above 0 in any chapter's `useFlags`. It is
    **ready** when known, my stock covers `cost`, and the Workbench level is at least `stationLevel`.
-2. Result: one item for me, `baseId` from the recipe, rarity Fine, `ilvl` = current party level.
-3. Rolling (`craftRoll`, pure): the stat value by the same rule as a drop of that rarity and level *(content:
-   `3 + floor(ilvl / 10)` for Fine)*. Trait: `rollInt(campaign.seed, rollKey('craft', key, 0, me, 'trait', 0), 100)
-   < 35`, then an even pick from the base's `traits` with index 1 of the same purpose. No traits listed → none.
+2. Result: one item for me, `resultBaseId` and `resultRarity` (default Fine) from the recipe, `ilvl` = current party level.
+3. Rolling: `seed = { ...rollItem(baseId, rarity, ilvl, campaign.seed, 'craft.' + key, c), craftedBy: [me.id] }` with the
+   engine's `rollItem`, which applies the same stat and trait rules as a drop. No dice of our own. The bundle is
+   `{ items: [seed] }`.
 4. `key = newId()` is made when the recipe screen opens and kept until a success, so a retry after a dropped
    connection returns the first result and cannot pay twice or re-roll.
 5. `rpg.exchange({ key, cost, bundle, to: 'me' })`. `null` means short on materials.
@@ -422,7 +428,7 @@ give(materialId, n):
 - Any item I own can be given, worn or not, except (R2) one in an open craft.
 - The ribbon shows whenever `giftedBy` is set, on both phones, forever. Passing a gift on replaces giver and note.
 - `ownerLine`, first match: `craftedBy` with two names → "Made by {a} and {b}"; `giftedBy` → "A gift from {giver}";
-  `foundBy` other than the owner → "Picked up by {finder}"; else "Found by {owner}". Names are Tender names; `me`
+  `craftedBy` with one name → "Made by {maker}"; `foundBy` other than the owner → "Picked up by {finder}"; else "Found by {owner}". Names are Tender names; `me`
   renders as "you".
 - **Same haul:** the partner's items with an identical `foundAt` and `foundBy`, at most 2, newest uid first. Whoever
   owns one now is shown. No match → the line is absent.
@@ -442,9 +448,10 @@ In Stores, a slot whose supply is out of stock is drawn hollow: "Out of these fo
 
 ### 4.11 Twins and unknown items
 
-- A Twin is active when each hero wears one of its two halves (`twinActive` from `rpg-content`). One hero wearing
-  both does nothing.
-- The ceremony runs when an id in `twinActive(...)` is not in `seen.twins`, on Bag or item screens, after any open
+- A Twin is active when each hero wears one of its two halves. One hero wearing both does nothing. The only source for
+  "active" (stat strip, "Awake", ceremony) is `useParty().stats(me)?.twinActive`: the engine fills it when the kit passes
+  the partner's gear, so a bonus is never shown that battles do not apply (11.4, row 1).
+- The ceremony runs when an id in that list is not in `seen.twins`, on Bag or item screens, after any open
   dialog closes. It marks `seen.twins[id]` first, then plays, then posts to the feed. Each phone does this for
   itself; the feed post has one dedupe key, so the Raft gets one line.
 - **Unknown base** (newer content, or a chapter not loaded): the item renders as a wrapped parcel icon named
@@ -467,11 +474,12 @@ In Stores, a slot whose supply is out of stock is drawn hollow: "Out of these fo
   the other sees "The sea moved while you tapped. Have another look."
 - Open crafts never expire.
 
-### 4.13 (R2) Cherished
+### 4.13 Cherished
 
 While each hero wears at least one item whose `giftedBy` is the other partner, both heroes get **+2 percent maximum
 Poise**. Does not stack with more gifts. Shown in the stat strip as a ribbon and "Cherished: you are each wearing
-something the other gave." Computed inside `deriveStats` so battles agree (request 5 in 11.4).
+something the other gave." Computed by the engine's `deriveStats` so battles agree; the line shows when
+`stats(me).cherished` is true, in v1.
 
 ---
 
@@ -641,8 +649,8 @@ wearing a fresh gift; a worn gift has its ribbon on the slot tile, so both partn
    level" case; the numbers equal `useParty().stats` after wearing the item.
 7. Mending: a Fine item goes to +1 and +2 for exactly the listed cost; a Rare one costs double; +3 needs Workbench 2
    (seeded); at +3 v1 offers no further step. Short materials change nothing.
-8. Breaking down yields the vectors in 4.6. Worn, Twin and Storied items are never listed. The shown total equals what
-   the ledger gains.
+8. Breaking down yields the vectors in 4.6, plus one spare line per item at Workbench 5 (seeded). Worn, Twin and Storied
+   items are never listed. The shown total equals what the ledger gains.
 9. Spares: the property test (random bags of 1 to 80 items) never suggests a worn, new, kept, gifted, upgraded,
    traited-and-uncovered or best-in-group item.
 10. With 65 items nothing is blocked: loot, a gift and a craft all still arrive.
@@ -651,7 +659,7 @@ wearing a fresh gift; a worn gift has its ribbon on the slot tile, so both partn
 12. Delivery saga: with a failure injected after each of steps 1 to 4, a remount completes it exactly once; the total of
     both ledgers never ends up changed.
 13. Twin: when each partner wears a half, each phone plays the ceremony once, ever; the feed gets one line; both halves
-    on one hero does nothing.
+    on one hero does nothing. (Needs row 1 of 11.4; until the kit does it, nothing about an awake Twin is shown.)
 14. The partner's bag has no action buttons and never reveals which items are unopened; `rpg-gear.seen` of A is absent
     from B's cache.
 15. Offline: browsing, comparing, pinning and packing work; change buttons are disabled with the banner; nothing is
@@ -683,7 +691,7 @@ L, about 2,300 lines without tests for v1; R2 adds about 500.
 | `logic/adapt.ts` | the only file that knows content and bundle shapes (11.4) | 190 |
 | `logic/bag.ts` | tray, `kindOf`, sort, filters, `ownerLine`, same haul, spares, capacity | 200 |
 | `logic/compare.ts` | `whatIf`, difference lines | 80 |
-| `logic/craft.ts` | known, ready, `craftRoll` | 90 |
+| `logic/craft.ts` | known, ready, the seed of 4.7 | 90 |
 | `logic/delivery.ts` | the saga as a function of injected `{ db, rpg, tell }` | 90 |
 | `useGear.ts` | one hook joining kit hooks, seen, pins, twins | 150 |
 | `screens/Bag.tsx`, `Item.tsx`, `Bench.tsx`, `Recipe.tsx`, `Tidy.tsx`, `Stores.tsx` | screens | 850 |
@@ -698,7 +706,7 @@ the delivery saga → Twins → polish.
 `adapt` (against the published fixtures and the real core pack) · tray order and `kindOf` · covering is transitive and
 irreflexive, spares property test · `whatIf` including the floor case · cost and yield vectors, **and a check that the
 shown cost and yield equal what the kit's `upgrade` and `breakDown` really move**, using `makeKit` from
-`@/kits/rpg-save/testing` · `craftRoll` determinism and a 35 percent rate within 2 points over 5,000 keys · the
+`@/kits/rpg-save/testing` · a craft gives the same seed for the same key, with `craftedBy` set · the
 delivery saga with a fault after every step · copy lint.
 
 ### 11.3 Seeding the two-phone run
@@ -715,11 +723,11 @@ these fields. For a request, write `docs/requests/<kit>--<topic>.md` and list it
 
 | # | Topic | What the specs say | What to do |
 |---|---|---|---|
-| 1 | **Twin bonus in battle** | `deriveStats` takes an optional `partnerGear`, but `rpg-save` 4.4 calls it without | Request to `rpg-save`: pass the partner's worn items in `stats()` and `snapshot()`. Until then the bonus would be shown but not applied, so hold back the bonus sentence and the ceremony and say so in the README |
-| 2 | Costs and yields | `rpg-save` relies on `upgradeCost` and `breakdownYield` from `rpg-engine`; the engine spec does not list them | Use them if exported. Otherwise compute from the upgrade recipes and `tuning` in the core pack, checked by the test in 11.2 |
-| 3 | Item and recipe fields | Item line is `desc` (engine, `rpg-ui`) or `text` (content). Twin key is `twin.pairId` or `twin.id`. A recipe is `makes` / `twoKey` or `resultBaseId` / `each` | The engine's published type wins (`rpg-content` 4.15); the adapter reads whichever exists. `materialClass(id)`: use `class` if present, else the core four are materials, the four supplies of `rpg-content` 4.7 are supplies, all others ingredients |
-| 4 | Granting one specific item | Engine bundles use `drops: { [memberId]: [{ k: 'item', roll }] }`; `rpg-save` assumes `items: ItemSeed[]`. No exported function rolls one named base | Build the bundle in the adapter in the shape `exchange` accepts. Request `rollItem(baseId, rarity, ilvl, seed, key, c)` from `rpg-engine`; until then use `craftRoll` |
-| 5 | (R2) Cherished | not mentioned by the engine | Request: `deriveStats` adds the 2 percent when both gear lists hold a gift from the other |
+| 1 | **Twin and gift bonus in battle** | The engine's `deriveStats` takes a trailing `partnerGear` and returns `twinActive` and `cherished`, but `rpg-save` 4.4 calls it without | Request to `rpg-save`: pass the partner's worn items in `stats()` and `snapshot()`. Until then both fields are absent and nothing is shown (4.11). `whatIf` passes `partnerWorn` only when the kit does (one constant in `adapt.ts`), so its numbers match `stats()` |
+| 2 | Costs and yields | **Settled:** the engine exports `upgradeCost(item, c)` → `{ mats, workbench, twoKey }` or `null` at +5, and `breakdownYield(item, c)` → `{}` when it cannot be broken down | Use them; no second table |
+| 3 | Item and recipe fields | **Settled** in the engine's types: item line `text`, Twin key `twin.id`, recipes `resultBaseId`, `resultRarity`, `cost` (one key) or `each` (two keys), `station`, `stationLevel`, `requires.flag`; materials carry `class` | Use as published. An unknown material counts as an ingredient |
+| 4 | Granting one specific item | **Settled:** bundles take `items: ItemSeed[]` (there is no `drops`), and the engine exports `rollItem` | 4.7 |
+| 5 | Cherished | **Settled:** `deriveStats` adds the 2 percent when it gets `partnerGear` | Comes with row 1 |
 | 6 | (R2) Two-key upgrade | `pledge` grants a bundle of *new* items; +4 and +5 change an existing one. A Storied craft gives each partner a different item | Request to `rpg-save`: `addHalf` honours `payload.what === 'upgrade'` (guarded by `ifRev`, `plus === toPlus - 1` and the starter still owning it, else refund), and per-member drops. Do not work around it by breaking and re-making the item: the uid, ribbon and note would be lost |
 | 7 | Moving materials | no single transaction | The saga in 4.8 needs nothing new. An `exchange` that accepts a partner id for `to` could replace it later |
 
@@ -739,9 +747,20 @@ these fields. For a request, write `docs/requests/<kit>--<topic>.md` and list it
 **v1:** Bag, partner's bag, New tray and parcels, item detail, compare, wear, gift with a note, Keep, Tidy, mending to +3,
 one-key crafts, materials ledger with giving, the packing list, Twin display and ceremony (subject to request 1).
 
-**R2 (specified above):** two-key crafts and the shared tray, +4 and +5, Storied recipes, cherished, packing presets.
+**R2 (specified above):** two-key crafts and the shared tray, +4 and +5, Storied recipes, packing presets.
 
 **Later:** a one-tap thank-you paw back to the giver · comparing any two items · trying gear on the partner's figure in
 the gift sheet · a "wish" pin the partner can see ("would love a Charm") · a shelf in the Ropewalk for retired
 favourites with their notes · brews and snacks from `rpg-galley` (they appear in Stores by themselves once content
 marks them as supplies) · choosing one trait when crafting.
+
+### 11.7 Changes
+
+After the engine spec was completed. Names of screens, routes and collections are unchanged.
+
+1. `craftRoll` is gone: crafts use the engine's `rollItem` and `bundle: { items: [seed] }`, with `craftedBy: [me]` (4.7, 4.9).
+2. "Twin active" is read from `stats(me).twinActive`, not computed here from worn items (3.2, 4.11).
+3. The cherished line moved from R2 to v1; it reads `stats(me).cherished` (4.13).
+4. New: the extra spare line at Workbench level 5 (4.6).
+5. The Bench lists only recipes whose `station` is `workbench` (3.6).
+6. Rows 2 to 5 of 11.4 are settled. Rows 1, 6 and 7 stand.

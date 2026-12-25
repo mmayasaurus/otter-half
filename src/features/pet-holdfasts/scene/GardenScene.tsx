@@ -43,6 +43,9 @@ const wave = (w: number, y: number, amp: number, phase: number): string => {
   return d;
 };
 
+/** px: wide enough to tell the two otters apart, low enough to leave the sky */
+const PAIR = 150;
+
 export interface GardenSceneProps {
   growing: readonly Growing[];
   canopyCount: number;
@@ -66,7 +69,7 @@ export function GardenScene({ growing, canopyCount, me, paired, mood = 'float', 
   const [ref, { w, h }] = useBox();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const reduced = useReducedMotion();
-  const { hemisphere } = useCoveSettings();
+  const [{ hemisphere }] = useCoveSettings();
   const clock = useCoveClock(hemisphere);
   const dark = clock.timeOfDay === 'dusk' || clock.timeOfDay === 'night';
   const surface = SURFACE * h;
@@ -107,7 +110,7 @@ export function GardenScene({ growing, canopyCount, me, paired, mood = 'float', 
         <rect width={w} height={surface + 8} fill="var(--hg-sky)" />
         <path d={`${wave(w, surface + tide, 4, 0)}V${h}H0Z`} fill={`url(#${uid}w)`} />
         {/* light coming down */}
-        <g opacity={dark ? 0.35 : 0.8}>
+        <g style={{ opacity: dark ? 0.3 : 'var(--hg-beams)' }}>
           {[0.08, 0.27, 0.44, 0.63, 0.82].map((x, i) => (
             <path key={x} className="hg-shaft" style={{ animationDelay: `-${i * 2.3}s` }} fill={`url(#${uid}s)`}
               d={`M${x * w} ${surface + 6}h${18 + 9 * (i % 3)}l${-34 - i * 5} ${h * 0.6}h${-30 - 8 * (i % 2)}Z`} />
@@ -134,7 +137,7 @@ export function GardenScene({ growing, canopyCount, me, paired, mood = 'float', 
         {places.filter((p) => p.row === 'front').map((p) => stalkAt(p))}
 
         {!reduced && [0.21, 0.52, 0.71].map((x, i) => (
-          <circle key={x} className="hg-bubble" cx={x * w + 11 * i} cy={bed - 10} r={2 + i * 0.8} fill="none" stroke="var(--oh-surface)" strokeWidth={1.2}
+          <circle key={x} className="hg-bubble" cx={x * w + 11 * i} cy={bed - 10} r={2 + i * 0.8} fill="none" stroke="var(--hg-foam)" strokeWidth={1.2}
             style={{ '--hg-up': `${-(bed - surface - 26)}px`, animationDelay: `-${i * 3.1}s` } as CSSProperties} />
         ))}
 
@@ -143,18 +146,18 @@ export function GardenScene({ growing, canopyCount, me, paired, mood = 'float', 
           <ellipse cy={3} rx={50} ry={7} fill="var(--hg-blade)" />
           <ellipse cy={1} rx={46} ry={4.6} fill="var(--hg-blade-lit)" />
         </motion.g>
-        <path d={wave(w, surface + tide + 5, 3, 1)} fill="none" stroke="var(--oh-surface)" strokeWidth={2} strokeLinecap="round" opacity={0.65} />
+        <path d={wave(w, surface + tide + 5, 3, 1)} fill="none" stroke="var(--hg-foam)" strokeWidth={2} strokeLinecap="round" opacity={0.65} />
         {ripple && !reduced && places.filter((p) => p.id === ripple).map((p) => (
-          <g key={p.id} fill="none" stroke="var(--oh-surface)" strokeWidth={2.4}>
+          <g key={p.id} fill="none" stroke="var(--hg-foam)" strokeWidth={2.4}>
             {[0, 0.25, 0.5].map((d) => <ellipse key={d} className="hg-ring" style={{ animationDelay: `${d}s` }} cx={p.x} cy={surface} rx={44} ry={9} />)}
           </g>
         ))}
       </svg>
 
       <span className="absolute top-2 right-3 opacity-90" aria-hidden="true"><MoonGlyph fraction={clock.moon.fraction} size={22} /></span>
-      <div className="pointer-events-none absolute left-1/2 -translate-x-1/2" aria-hidden="true" style={{ top: surface + tide - 50 }}>
+      <div className="pointer-events-none absolute left-1/2 -translate-x-1/2" aria-hidden="true" style={{ top: surface + tide - PAIR * 0.65 * 0.68 }}>
         {paired
-          ? <OtterPair scene={mood} size={92} animate={!reduced} />
+          ? <OtterPair scene={mood} size={PAIR} animate={!reduced} />
           : <div className="-mb-3 -translate-y-2"><Otter memberId={me} pose={mood === 'cheer' ? 'cheer' : 'float'} size={68} animate={!reduced} /></div>}
       </div>
 
@@ -198,7 +201,7 @@ export function GardenScene({ growing, canopyCount, me, paired, mood = 'float', 
 export function StalkPortrait({ growing, fresh }: { growing: Growing; fresh?: number }): ReactNode {
   const reduced = useReducedMotion();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const { hemisphere } = useCoveSettings();
+  const [{ hemisphere }] = useCoveSettings();
   const { timeOfDay } = useCoveClock(hemisphere);
   const dark = timeOfDay === 'dusk' || timeOfDay === 'night';
   return (
@@ -211,15 +214,15 @@ export function StalkPortrait({ growing, fresh }: { growing: Growing; fresh?: nu
           </linearGradient>
         </defs>
         <rect x={-200} width={720} height={200} fill="var(--hg-sky)" />
-        <path d="M-200 20Q-160 16-120 20T-40 20T40 20T120 20T200 20T280 20T360 20T440 20T520 20V200H-200Z" fill={`url(#${uid}p)`} />
+        <path d="M-200 38Q-160 34-120 38T-40 38T40 38T120 38T200 38T280 38T360 38T440 38T520 38V200H-200Z" fill={`url(#${uid}p)`} />
         <g stroke="var(--hg-deep)" strokeWidth={9} strokeLinecap="round" fill="none" opacity={0.5}>
           <path d="M42 176c-12-36 14-62-2-100M118 176c10-22-10-40 4-66M236 176c-12-30 14-58 0-88M286 176c12-20-8-40 4-56" />
         </g>
         <path d="M-200 178Q-60 166 90 176T360 172T520 176V200H-200Z" fill="var(--hg-sand)" />
         <g transform="translate(160 177)" data-stalk={growing.item.id} data-spans={growing.view.spans} data-lanterns={growing.view.lanterns}>
-          <Stalk id={growing.item.id} view={growing.view} depth={151} still={reduced} freshFrom={fresh} />
+          <Stalk id={growing.item.id} view={growing.view} depth={132} still={reduced} freshFrom={fresh} />
         </g>
-        <path d="M-200 23Q-160 27-120 23T-40 23T40 23T120 23T200 23T280 23T360 23T440 23T520 23" fill="none" stroke="var(--oh-surface)" strokeWidth={2} strokeLinecap="round" opacity={0.6} />
+        <path d="M-200 41Q-160 45-120 41T-40 41T40 41T120 41T200 41T280 41T360 41T440 41T520 41" fill="none" stroke="var(--hg-foam)" strokeWidth={2} strokeLinecap="round" opacity={0.6} />
       </svg>
     </div>
   );

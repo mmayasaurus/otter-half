@@ -67,7 +67,7 @@ export function NoteView({ id, us }: { id: string; us: Us }): ReactElement {
 
   const takeItBack = async (): Promise<void> => {
     const sure = await confirmDialog({
-      title: 'Take this bottle back?', body: `It leaves ${us.name}'s bay and comes back to your drafts.`, confirmLabel: 'Take it back', cancelLabel: 'Leave it',
+      title: 'Take this bottle back?', body: `It leaves ${us.name}'s bay and comes back to your drafts.`, confirmLabel: 'Take it back', cancelLabel: 'Leave it', danger: true,
     });
     if (!sure || busy.current) return;
     busy.current = true;

@@ -1,0 +1,148 @@
+# Launch Day (`@/kits/meta-onboarding`)
+
+Everything between "I opened a link" and "this is ours": installing, starting a Raft, the tide code, "is this your
+person?", the welcome basket, the first question, and a first week of seven crates and a few planks.
+Spec: `docs/specs/meta/meta-onboarding.md`.
+
+- **Demo, no sign-in:** `/src/kits/meta-onboarding/dev/demo.html` (`?s=<scene>&theme=light|dark&bare=1`; scene ids are
+  the keys of `SCENES` in `dev/scenes.ts`; `&otters=plain` shows it without the pet kit).
+- **Two phones, real server:** `node scripts/play.mjs meta-onboarding`.
+
+## Using it
+
+The app gets all of it through `shell.ts`: the routes `/install`, `/join`, `/join/:code`, `/welcome` and `/welcome/*`
+(fullscreen), an `app.overlay` block, two `home.cards`, a `settings.sections` block, `meta-home.invite` and
+`meta-recap.sources`. Other modules mostly need two hooks:
+
+```tsx
+import { usePairing, useJourney, ConceptLine } from '@/kits/meta-onboarding';
+
+const { state } = usePairing();              // 'no-raft' | 'solo-float' | 'awaiting-confirm' | 'paired'
+const solo = state === 'solo-float';
+
+const { pairedAt, journeyDay } = useJourney();
+
+<ConceptLine concept="shells" />             // one sentence, the first time only, once per member
+```
+
+`awaiting-confirm` means two people are aboard and everything works. Do not hold anything back until `paired`.
+
+### Pairing
+
+```ts
+usePairing(): {
+  state; code?: string; codeExpiresAt?: number;       // raw symbols, only while solo with a live code
+  firstAboard?: MemberId; askMeToConfirm: boolean;
+  regenerate(): Promise<string>;                      // the old code dies; throws OfflineError without a network
+  join(code): Promise<JoinResult>;                    // { ok: true } | { ok: false, reason }
+  peek(code): Promise<PeekResult>;                    // peek is null: today's server cannot look first
+  confirmPartner(isMyPerson: boolean): Promise<void>;
+  share(): Promise<'shared' | 'copied' | 'dismissed'>; // inside a tap handler
+}
+type JoinFailure = 'unknown' | 'expired' | 'full' | 'offline' | 'slow-down';
+```
+
+### First week
+
+```ts
+useJourney(): {
+  crates: Crate[]; planks: Plank[]; journeyDay: number; pairedAt?: number;
+  todayDone; allOpened; raftBuilt: boolean;
+  open(crateId): Promise<void>; openAll(): Promise<void>;
+}
+useBasket(): { basket; from?; canPack; saveDraft(kind, value); tuck(kind); untuck(kind); open() }
+useFirstQuestion(): { question; offered; mine?; theirs?; theirsWaiting; choose(id); answer(text) }
+useConceptIntro(concept): { due; line; done() }
+```
+
+`saveDraft('note', text)`, `saveDraft('gift', { giftId, tag? })`, `saveDraft('answer', { questionId, text })`.
+`theirs` is undefined until `mine` exists, and the server enforces it.
+
+### Pure helpers
+
+```ts
+import { formatTideCode, extractTideCode, isTideCode, resolveGate, detectPlatform } from '@/kits/meta-onboarding';
+
+formatTideCode('K7M4QX');                                           // 'K7M 4QX'
+extractTideCode('come aboard: https://x.test/join?c=K7M4QX');       // 'K7M4QX'
+isTideCode('K7M4Q0');                                               // false: no 0, O, 1, I, L, ...
+resolveGate({ path: '/', search: '', standalone: true, platform: 'ios-safari', hasSession: false,
+  removed: false, installSkipped: false });                         // { kind: 'redirect', to: '/welcome' }
+```
+
+Also: `TIDE_ALPHABET`, `TIDE_CODE_LENGTH`, `generateTideCode(randomBytes)`, `normalizeTideCode`, `spellTideCode`,
+`inviteUrl(origin, code)`, `isStandalone()`, `captureInstallPrompt()`, `useInstallState()`. `tideCode.ts` imports
+nothing, so the Worker could use it.
+
+### Components
+
+`WelcomeFlow`, `InstallCoach`, `JoinScreen` (whole screens), `OnboardingGate` (applies `resolveGate` to its children),
+`OnboardingHost` (mount once while signed in), `InviteChip`, `CratesCard`, `PlanksCard` (each hides itself),
+`useOnboardingHomeCards()`, `OnboardingHomeSlot`.
+
+`registerOnboardingSlots({ OtterCreator, OtterFigure, otterProblem, finishOtter, grantItem, push })` replaces how this
+kit draws otters, grants gifts and asks about nudges. `live/` already plugs in the pet kit. A module that can put the
+six `gift.*` items and the raft charm into the pet catalogue registers `grantItem(ref, memberId)`.
+
+## Data
+
+| Document | Who writes | Content |
+|---|---|---|
+| `meta-onboarding.journey/raft` | either, set-once fields | `{ v, startedAt, launched?, firstQuestionId?, pairedAt?, raftBuiltAt? }` |
+| `meta-onboarding.journey/confirm` | the first member, once | `{ memberId, by }` |
+| `meta-onboarding.crates/{crate}.{member}` | that member | `{ crateId, memberId }` |
+| `meta-onboarding.planks/{member}` | that member | `{ installed?, otter?, nudges?, firstTouch?, raftKey?, auto?, charm? }`, only ever true |
+| `meta-onboarding.basket/note`, `/gift` | packer; receiver sets `openedAt` | `{ kind, from, text }` or `{ kind, from, giftId, tag? }` |
+| `meta-onboarding.basket/note.draft`, `/gift.draft` | packer, private | the same, before it is tucked in |
+| `meta-onboarding.firstq/{member}` | that member, `sealed: 'first-question'` | `{ memberId, questionId, text, viaBasket? }` |
+| `meta-onboarding.firstq/{member}.draft` | that member, private | the same |
+| `meta-onboarding.me/{member}` | that member, private | what I have seen, hidden and been paid for |
+
+Until both have answered, my person's `firstq` document arrives `locked` with `data: null`.
+
+On the phone (`PREFS` in `docs.ts`): the welcome draft, a code waiting for a network, a "yes" waiting for a network,
+the invite ticket, the otter draft, and the plan of an unfinished restart.
+
+## How it is put together
+
+`ports.ts` is the seam. Screens, `ops/` and hooks only know `Env`; `live/` is the one folder that imports the SDK, the
+services, the facades and the other kits. `testing/` holds an in-memory server and two pretend phones, used by the unit
+tests and the demo alike. `ops/flow.ts` runs launching and joining outside React, because the shell replaces its tree
+when a session appears.
+
+**Do**
+
+- Read `usePairing().state` instead of counting members.
+- Put new sentences in `strings.ts`; the copy lint reads them there.
+- Pass `identityContractSuite` (`testing/contract.ts`) with any new identity adapter.
+
+**Don't**
+
+- Don't call `session.createSpace`, `joinSpace`, `invite` or `deleteSpace` elsewhere: the ticket, the trial marker and
+  the restart plan would not know.
+- Don't seal a `firstq` document that exists already. A seal only counts when a document is created.
+- Don't gate a feature on a crate or a plank. They are introductions.
+
+## Different from the spec
+
+- **Nudges** use `usePush()` and `PushExplainerSheet` from `@/kits/meta-push`, loaded when first needed, as
+  `meta-push`'s own spec says. The `meta-onboarding.nudges` slot of section 0 has no block filling it.
+- **Starting over.** The button reads "Set out again": the copy rules reserve "start over" as streak language. It is a
+  second, separate step with an explanation and the Locker's hold button. A pet-otter name changed between launching and
+  declining goes back to the one chosen at launch.
+- **Otters.** With the pet kit present its creator appears as it is, with its own preview, and Next waits for a valid
+  name. The finished otter is also saved as the member's pet profile, so nobody makes an otter twice. Two optional
+  slots were added for this: `otterProblem` and `finishOtter`.
+- **Raft key** plank, banner and `/welcome/raft-key` are built but off (`RAFT_KEYS` in `live/around.tsx`), because the
+  server has no keys yet. The plank stays laid once the server has held a key.
+- **Settings** rows show only when they lead somewhere: invite while solo, crates once paired, install in a browser tab.
+- **Crate links** use the hub's current addresses (`/together`, `/cove`, `/play`, `/adventure`) when a feature is not
+  in the build. Crate 7 is titled "The Pearls crate".
+- **Android's install button** needs the event the shell keeps to itself; see
+  `docs/requests/meta-onboarding--install-prompt.md`. Without it the two written steps show.
+- **Copy** changed to pass the lint: "{name} joined the Raft", "We tied the Raft. Aboard {raft}: {a} and {b}.", the
+  small-luxury question, and the resend chip ("Invite sent · see code").
+- **`useJourney().pairedAt`** is an addition; the recap and Raft Day read it.
+- **Wire types.** `peek` may be `null`.
+
+Requests: `docs/requests/meta-onboarding--identity.md`, `--install-prompt.md`, `--raft-key.md`.

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { acquireBrowserSlot } from './lib/harness.mjs';
 import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, openPhone } from './lib/pw.mjs';
+import { openSite, siteEntries, usePrivateSite } from './lib/site.mjs';
 import { ROOT, c, die, formatMs, intOption, parseArgs, plural, rel, slug, sleep, stripAnsi } from './lib/util.mjs';
 
 const USAGE = `
@@ -83,12 +84,22 @@ const outFile = args.out
 const started = Date.now();
 let browser = null;
 let release = null;
+let site = null;
 let status = 0;
 try {
   release = await acquireBrowserSlot(`shot ${route}`, { quick: true });
-  await ensureServers({ log: (line) => console.log(c.dim(line)) });
+  if (usePrivateSite()) {
+    try {
+      const own = moduleId ? ['src/features', 'src/kits'].map((d) => `${d}/${moduleId}`).find((d) => fs.existsSync(path.join(ROOT, d))) : null;
+      site = await openSite({ entries: siteEntries(null, [route]) });
+      for (const p of own ? site.problems.filter((x) => x.file.startsWith(`${own}/`)).slice(0, 8) : []) console.log(`${c.yellow('warning')}: ${p.file}: ${p.text}`);
+    } catch (err) {
+      console.log(c.dim(`no private build (${stripAnsi(String(err?.message ?? err)).split('\n')[0]}); using the shared dev server`));
+    }
+  }
+  await ensureServers({ log: (line) => console.log(c.dim(line)), app: !site });
   const pair = await createPair({ unpaired: opts.unpaired });
-  browser = await launchBrowser();
+  browser = await launchBrowser({ args: site?.browserArgs });
   const names = opts.both ? ['a', 'b'] : [opts.as];
   const phones = [];
   for (const name of names) {
@@ -130,6 +141,7 @@ try {
   console.error(`${c.red('error')}: ${stripAnsi(String(err?.message ?? err))}`);
 } finally {
   if (browser) await browser.close().catch(() => {});
+  site?.close();
   release?.();
 }
 process.exit(status);

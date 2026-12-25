@@ -1100,7 +1100,8 @@ and sand cells, juice presets, components, otter in nine poses, water band, squa
 If time runs short, the documented cut is: `aim` and `bat` draw as `cheer` and `float` respectively (same
 signature, noted in the README) and the frame's rope knots are omitted. Nothing in the pure modules may be cut.
 
-**Later** — extra token styles (`ink` stamps, engraved shells); a hex-shaped board frame; hex support in
+**Later** — 384 and 512 px steps on the sprite ladder for the otter's `float` and `sleep` poses (Cairn draws it at
+216 CSS px, so it looks slightly soft on dense screens); extra token styles (`ink` stamps, engraved shells); a hex-shaped board frame; hex support in
 `PackedBoardPreview`; a self-describing packed header and run-length packing for sparse boards; weighted or
 "drought-proof" bag variants; more otter frames (four-frame swim, blink); larger polyominoes and a mirror
 helper; an adaptive quality tier that lowers sprite resolution on slow phones; number and urchin stamps for
@@ -1108,11 +1109,7 @@ sand cells.
 
 **Risks and how to handle them.**
 
-- *Platform names not final.* `docs/api/*.md` did not exist when this was written. Bind at build time:
-  the `Rng` type and whether `rng(seed)` exposes `next()` (the bag needs only that); `sfx.tone` options;
-  whether `@/core/fx` offers a non-hook reduced-motion read; whether `@/core/ui` offers a theme resolver. Use
-  `RngLike` structurally so no cast is needed. If something is missing, file a request under `docs/requests/`
-  and keep the local fallback described in section 4.
+- *Platform names.* Settled: the kit is bound to the built platform. `RngLike` stays structural.
 - *Determinism drift.* A well-meant refactor of the shuffle, the rotation rule or the bit order silently
   breaks every stored board and same-seed duel. The pinned vectors in the tests are the guard; never update a
   pinned vector to make a test pass.
@@ -1127,3 +1124,17 @@ sand cells.
 - *Scope creep.* The kit does not own stacker kicks, swap-match rules, bubble physics, sweeper numbers or
   any game's piece list. When a feature asks for one of those, the answer is a helper only if two or more
   games need it.
+
+## 12. Changes
+
+Made in the review, after the kit was built. No signature changed and the kit's code needs no change.
+
+- The index also exports the types `BoardTheme`, `PreviewSwatch`, `SeaTokenIconProps`, `ScorePopProps`,
+  `PackedBoardPreviewProps`, `ShapeIconProps` and `BoardKitGalleryProps`. The names in section 3 are unchanged.
+- Drawing choices the build made, accepted: a lighter outline for ghost planks at night; a light rim on dark otter
+  fur; `bat` drawn as a stretched `float`; `breath` rounded to six steps, to keep the sprite cache small; a tinted
+  underlay for bubble tokens.
+- `ShapeIcon` without a `tone` takes it from `SHAPE_TONE`, or honey for a custom shape.
+- **For features:** ask for `tokenSprite(…)` each time you draw. A canvas you keep may be emptied when the cache
+  evicts it.
+- `arcade.calmEffects` is one switch for this kit and `arcade-kit`: a device preference, not a synced setting.

@@ -9,11 +9,12 @@ import { link, useNav } from '@/core/nav';
 import { Button, IconButton, Screen, Sheet, Skeleton, cx, toast, type OtterMood } from '@/core/ui';
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { copy } from '../content/copy';
-import { useCaughtUp, useSeen, type Voyage } from '../data/store';
+import { useCaughtUp, useClaims, useGrants, useSeen, type Voyage } from '../data/store';
 import { FOG_AHEAD, GAME_ID, OPEN_SEA } from '../logic/constants';
 import { NODE_ROW, SEG_BANNER, SEG_HEIGHT, nodeXY, nodeYUp } from '../logic/chart';
 import { campaignLen, chapterOf, isOpenSea, lastLevelOf, levelFor } from '../logic/levels';
-import { ChapterCard } from './ChapterCard';
+import { ChapterCard, cardShown, showCard } from './ChapterCard';
+import { VoyageLog } from './VoyageLog';
 import { placeName } from './level/Intro';
 import { BoatArt } from './map/Boat';
 import { Segment } from './map/Segment';
@@ -79,6 +80,8 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
   const [sail, setSail] = useState<{ from: number; to: number } | null>(null);
   const [stamps, setStamps] = useState<ReadonlyMap<number, number>>(NO_STAMPS);
   const [card, setCard] = useState<number | null>(null);
+  const stamped = useRef(0);
+  const [log, setLog] = useState(false);
   useEffect(() => {
     if (!ready || loading) return;
     const to = chart.boat.me;
@@ -87,21 +90,33 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
       const from = calm || to <= seen.furthest ? to : Math.max(old?.to ?? seen.furthest, to - 3);
       return { from: Math.min(from, to), to };
     });
-    if (chart.pairedCount > seen.paired) {
+    const known = Math.max(seen.paired, stamped.current);
+    if (chart.pairedCount > known) {
+      stamped.current = chart.pairedCount;
       const fresh = [...chart.marks]
         .filter(([, m]) => m.mine && m.theirs)
         .sort(([, a], [, b]) => Math.max(b.mine!.firstAt, b.theirs!.firstAt) - Math.max(a.mine!.firstAt, a.theirs!.firstAt))
-        .slice(0, Math.min(3, chart.pairedCount - seen.paired));
+        .slice(0, Math.min(3, chart.pairedCount - known));
       if (!calm) {
         setStamps(new Map(fresh.map(([n], i) => [n, fresh.length - 1 - i])));
         fresh.forEach((_, i) => setTimeout(() => { sfx.play('pearl', { volume: 0.7 }); haptics.success(); }, 450 + i * 350));
       }
     }
-    if (chart.chaptersDone > seen.chapters) setCard(chart.chaptersDone - 1);
-    setSeen({ furthest: chart.unlocked, paired: chart.pairedCount, chapters: chart.chaptersDone });
+    if (chart.chaptersDone > Math.max(seen.chapters, cardShown())) {
+      showCard(chart.chaptersDone);
+      setCard(chart.chaptersDone - 1);
+    }
+    setSeen({ furthest: chart.unlocked });
     // `seen` is read as it stood when the news arrived; writing it back must not replay anything.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, loading, chart.unlocked, chart.boat.me, chart.pairedCount, chart.chaptersDone, calm]);
+
+  // Declared after the celebrations above, so "seen" is raised only once they have been set off.
+  useClaims(voyage.map, ready && !loading);
+  useGrants((grants) => {
+    const shells = grants.filter((g) => g.moment === 'coop.win').reduce((sum, g) => sum + g.shells, 0);
+    if (shells > 0) toast(`Paired together. +${shells} Shells`, { icon: '🐚', key: 'sgv-paired' });
+  });
 
   // The Open Sea is generated ahead of time, when the phone has nothing better to do.
   useEffect(() => {
@@ -140,12 +155,12 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
       title="The Voyage" back padded={false} tone="play" bodyRef={body} onBodyScroll={onScroll}
       headerExtra={(
         <div className="px-4 pb-2">
-          <p className="rounded-card bg-surface px-4 py-2 text-center shadow-card" data-testid="sgv-totals">
+          <button type="button" onClick={() => setLog(true)} className="block w-full rounded-card bg-surface px-4 py-2 text-center shadow-card" data-testid="sgv-totals">
             <span className="block font-display leading-tight">{placeName(Math.min(top, inView * 12 + 1))}</span>
             <span className="text-sm text-ink-2 nums">
               You {chart.stars.me} ★{partner ? ` · ${partner.name} ${chart.stars.partner} ★ · ${chart.pairedCount} paired` : ''}
             </span>
-          </p>
+          </button>
         </div>
       )}
       footer={(
@@ -183,6 +198,7 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
           </>
         )}
       </div>
+      <VoyageLog open={log} onClose={() => setLog(false)} voyage={voyage} />
       <Sheet open={card !== null} onClose={() => setCard(null)} label="Island charted" tone="play">
         {card !== null && <div className="pb-4"><ChapterCard chapter={card} voyage={voyage} onOnward={() => setCard(null)} /></div>}
       </Sheet>

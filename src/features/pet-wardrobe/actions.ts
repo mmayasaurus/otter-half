@@ -169,7 +169,8 @@ export async function addLook(name: string, worn: Worn, coat: CoatPart | undefin
   savedMoment();
   toast(`Kept as '${name}'.`, { tone: 'good', key: TOAST });
   if (looks.length === 0) {
-    rewards.grant({ feature: FEATURE, reason: 'pet.wardrobe.first-look', shells: 3, key: `${FEATURE}:first-look:${memberId}` })
+    // the reason is shown to people, in the toast and in the ledger
+    rewards.grant({ feature: FEATURE, reason: 'First look saved', shells: 3, key: `${FEATURE}:first-look:${memberId}` })
       .catch((error: unknown) => console.warn('[pet-wardrobe] first-look thank-you not paid:', error));
   }
   return true;

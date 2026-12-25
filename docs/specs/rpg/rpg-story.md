@@ -261,6 +261,9 @@ She is clearing her throat." If the partner's is already in, Oona Tack reads bot
 followed by a reaction line. If not, the scene goes on and the reading happens whenever the second toast arrives, on
 the festival screen.
 
+**Stay for the Kettle.** A quiet row under the festival beats, shown when `getFeature('rpg-campfire')` exists: "Stay for the
+Kettle" → `nav.open('rpg-campfire', '/evening/{runId}')`. Optional, never announced, and still there on a later day.
+
 **Name a star.** `WorldMap` zoomed to this chapter's empty star slot.
 
 | State | Me | Partner |
@@ -344,7 +347,9 @@ arrive finds it and uses it unchanged. It freezes everything that could make two
 
   A flag nobody has set is 0. `set` means greater than 0; `unset` means 0 or absent.
 - **`cast`**: both seats in stable order (`a`, `b`): member id or `fray`, name, Calling, origin, Temperaments, Traits.
-  A later rename or respec never changes an old page.
+  A later rename or respec never changes an old page. Each seat also stores `plus`, its check bonus per Trait from gear and
+  Knacks: `[checkBonus(stats, trait, false), checkBonus(stats, trait, true)]`, with `stats` from
+  `useParty().snapshot(expeditionId)`.
 - **`openedBy`**, `runId`, `sceneId`, `chapterId`, `at`.
 
 ### 4.4 Replaying
@@ -440,10 +445,13 @@ Sway with the partner who did not vote.
 ### 4.7 Checks
 
 `rollCheck({ seed: campaign.seed, key: rollKey('scene', runId, visit, heroId, 'check', ord), trait, difficulty,
-pawLent, gritSpent })`.
+pawLent, gritSpent, bonus })`.
 
 1. Difficulty words: 0 "Easy", 1 "Tricky", 2 "Awkward", 3 "Stubborn". Modifier parts for the tray: Trait, difficulty,
-   Grit.
+   Grit, and the bonus when it is not 0 ("Gear and Knacks +1", "A true word +1").
+   `bonus` = the attempting seat's `plus[trait][pawLent ? 1 : 0]`, plus 1 when the expedition's `buffs` hold
+   `straight-story` and no check is marked on this page yet (it helps the next check, not every check). The odds shown
+   before the roll use the same number. `rpg-expedition` 4.8 removes the used buff after the run.
 2. `trait` is the cast's value, not the live hero's.
 3. **Volunteering** writes `draft = { beat, visit, hero, by, paw: null, grit: 0 }` with CAS; the first one stands until
    it is cleared. Anyone in the run may clear a draft whose hero's player has left the run.
@@ -451,7 +459,7 @@ pawLent, gritSpent })`.
    the run and is not the one attempting. So: my hero attempts and my partner is here → they may lend. My partner's
    hero, or Fray, attempts because they are not here → I may lend mine. My hero attempts and I am alone → no paw.
 5. **Grit**: at most 1 per check, +1 to the modifier, decided before the roll.
-6. **Rolling** writes the mark: hero, dice, kept, total, band, trait, paw, grit, gritGain; and clears the draft. The
+6. **Rolling** writes the mark: hero, dice, kept, total, band, trait, bonus, paw, grit, gritGain; and clears the draft. The
    dice are computed inside the CAS function from the draft as stored, so a paw lent at the last second either
    counts on both phones or on neither.
 7. The key does not contain paw or Grit, and a beat is rolled once per visit. Leaving and returning shows the same
@@ -493,11 +501,11 @@ interface Ask { prompt: string; clue?: string /* shown at the other end */; opti
 | Source | Mapping |
 |---|---|
 | Engine `{ id, prompt, ends, beats }` | `beats` steps with no asks; heave lines from the generic list (6.4); ends chosen freely |
-| Shallows `{ intro, ends, steps[{heave, puzzles}], done, fray }` | puzzle → an `Ask` on `askedOf` with `clue`, rule `right`; ends chosen freely |
+| Engine with `steps`, which is what the Shallows author: `{ intro, ends, steps[{heave, puzzles[{clueTo, clue, askedOf, prompt, options, right, wrong}]}], done, fray }` | puzzle → an `Ask` on `askedOf` with `clue`, rule `right`, `wrong` → `slip`; ends chosen freely |
 | Midwaters `{ steps[{prompt, options, rule, slip}], outro, frayLine }` | per-end asks; `ok` → `right`; seat `a` has end 0 (`fixedSeats`) |
 | Deeps `{ heaves, lines }` | like the engine shape with its own lines; seats fixed |
 
-`resolvePull(index, scene, pullId)` looks in the content index by id, then at `snarl.pull` with that id. Not found: a
+`resolvePull(index, scene, pullId)` tries `index.pull(id)`, then `snarl.pull` with that id. Not found: a
 generic three-step pull, so a tie-up can always be finished.
 
 **Rules.**
@@ -521,13 +529,15 @@ generic three-step pull, so a tie-up can always be finished.
 7. **Ready.** When the second end is taken and both are in the run, that CAS also writes `startAt = now() + 3000`; both
    phones show `syncedCountdown`. No countdown when apart or when either prefers reduced motion ("Whenever you both
    like.").
-8. **Held.** All steps done → `ends[i].doneAt`, and `jointAct('pull.' + runId)` for my half (real partners only).
+8. **Held.** All steps done → `ends[i].doneAt`. No reward call here: when both ends were held by real partners, `took` names
+   both, and `finishRun` itself writes the receipt `joint.run.{runId}` that pays each half.
 9. **Fray's end.** Offered when the gate is `released` and the partner is not in the run, or when the seat is Fray's. It
    writes the free end as `by: 'fray'`, all steps done, and shows the pull's `fray` line. An end already partly pulled
    by my partner keeps their steps, and Fray adds the rest (`helped: 'fray'`). The Sway goes to my partner. Fray's rope
    end moves 400 ms after mine.
 10. **A late paw.** After a pull that Fray helped with, my partner may open the page and tap **Add your paw**. They do
-    the steps of that end; the end gains `late: { by, at }`; their `jointAct` half lands and completes the pair. The
+    the steps of that end; the end gains `late: { by, at }`; then their phone calls `jointAct('run.' + runId, 'rpg-story')`, the same receipt a
+    joint finish would have written, so a tie-up pays one pair and never two. The
     story does not change. The button never expires and is never announced by a notice.
 11. **Tied.** When both ends have `doneAt`, the phone that sees it first runs the finish (4.10).
 
@@ -661,7 +671,7 @@ interface PageDoc {
   took: MemberId[]; doneAt?: number;
 }
 interface CastHero { id: MemberId | 'fray'; name: string; calling: CallingId; origin: Id; temperaments: [Id, Id];
-  traits: Record<TraitId, number> }
+  traits: Record<TraitId, number>; plus: Record<TraitId, [number, number]> /* check bonus without and with a paw lent */ }
 interface PullEndState { by?: MemberId | 'fray'; step: number; picks: Id[]; doneAt?: number; helped?: 'fray';
   late?: { by: MemberId; at: number; step: number } }
 
@@ -670,7 +680,7 @@ type Mark = { beat: Id; visit: number; at: number } & (
   | { k: 'cross'; picks: Record<string, Id>; labels: Record<Id, string>; plays: Id;
       how: 'in-sync' | 'sway' | 'coin' | 'alone' | 'solo'; swayTo?: MemberId; swayDone?: boolean }
   | { k: 'check'; hero: MemberId | 'fray'; by: MemberId; trait: number; difficulty: number; paw?: MemberId; grit: 0 | 1;
-      dice: number[]; kept: [number, number]; total: number; band: CheckBand; gritGain: 0 | 1 } );
+      bonus: number; dice: number[]; kept: [number, number]; total: number; band: CheckBand; gritGain: 0 | 1 } );
 
 interface FestivalDoc { v: 1; chapterId: Id; runId: string; at: number;
   toasts?: Record<MemberId, { text: string; at: number }>;
@@ -690,7 +700,7 @@ that reaches the festival before it arrives creates the same one.
 | Run, receipt, gate | `useRun`, `useReceipt('run.' + runId)`, `useTogetherGate` |
 | Sway | `campaign.swayHeldBy`, `rpg.passSway` |
 | Flags, items, XP | `finishRun` bundle; `rpg.grant` and `rpg.setFlag` after the knot |
-| Yarn | written by `finishRun`; `outcome.yarn` = `band`, `pick`, `how`, `other` (labels cut to 60 characters) for the last decision that has each. Full detail is on the page |
+| Yarn | written by `finishRun`; `outcome.yarn`, at most 4 keys beside the kit's own 4, every string cut to 60 characters. A scene with a check: `band`, `trait`, `total` of its best check (highest band, then total), or of its first setback when no check was a flourish and there was one; plus `line`, the first line of the setback section, on a setback, else `pick`. A scene without a check: `pick`, `how`, `other` of the last decision. `band` is always present when a check was rolled (`rpg-expedition`, `rpg-quests` and `rpg-hub` read it). Full detail is on the page |
 
 ### 5.3 Shared read contracts
 
@@ -792,7 +802,8 @@ All through `rpgMoments`; this module never states an amount.
 |---|---|---|---|
 | A run I took part in is done | `nodeDone(runId, 'rpg-story')` | each partner in `took`, on their own phone | run |
 | In Sync | `jointAct('vote.' + runId + '.' + beat + '#' + visit, 'rpg-story')` | each voter's phone, when it sees the mark | vote |
-| My end is held (or a late paw) | `jointAct('pull.' + runId, 'rpg-story')` | that partner | pull |
+| Both ends held by the two of you | automatic: `finishRun` with both in `took` writes `joint.run.{runId}` | the kit | run |
+| A late paw | `jointAct('run.' + runId, 'rpg-story')` | the partner who came later | run |
 | Line tied | `milestone('chapter', chapterId)` | each phone | chapter |
 | First scene ever | `firstTry('rpg-story')` | me | member |
 
@@ -965,8 +976,8 @@ page view, notices, feed, card.
 |---|---|---|---|
 | S1 | `rpg-save` | `finishRun` for a `tieup` ties the run's own chapter, not `campaign.chapterId` | the chapter guard in 4.10 step 2 and finishing at the knot |
 | S2 | `rpg-save` | pages are kept here, so `run.scene` may stay a short summary | mirrored as in 4.10 step 4 |
-| S3 | `rpg-engine` | optional `id` on beats, `way` on options, `if` on `goto`, optional richer `PullDef` | `script.ts` reads them as optional extras with local types |
-| S4 | `rpg-content` | `index.pull(id)` | search `snarls[].pull`, then the generic pull |
+| S3 | `rpg-engine` | **Resolved**: beat `id`, option `way`, `goto` with `if`, `PullDef.steps` | import the engine's types; keep the older spellings of 4.2 and 4.9 readable |
+| S4 | `rpg-content` | **Resolved**: `index.pull(id)` | search `snarls[].pull`, then the generic pull, when an id is unknown |
 | S5 | packs | explicit ids on `crossroads`, `check`, `pull`, `toast`, `name`, `pick`; both-hero coverage; Together tags | positional ids, which are safe only until a scene is edited |
 | S6 | `rpg-hub` | an open festival in its card for two (reads `rpg-story.festivals`); skip its own line-lit ceremony on a phone that saw it here | the notice link; seeing it twice is harmless |
 | S7 | `us-common-kit` | `handoff({ to: 'us-chat', action: 'compose', … })` | when `canHandoff` is false: `nav.open('us-chat', '/')` without a draft |
@@ -1015,3 +1026,18 @@ keepsake card. `pick` and `unsaid` pass through as in 4.11 and 4.12.
 5. **Star names are at most 18 characters** here (the kit allows 24), because the chart shows 18.
 6. **The scene's shared state is the page**, not `run.scene`, which cannot hold dice, both picks, rope ends or toasts.
 7. The Live kit's session is not used; the ready check is taking an end, and the countdown is `syncedCountdown`.
+
+---
+
+## Changes
+
+Items marked * touch something that may already be coded.
+
+1. * 4.9 rules 8 and 10, section 7: the pull no longer calls `jointAct('pull.…')`. It paid the same tie-up a second time beside
+   the kit's own `joint.run.{runId}`, and credited a partner who had not pulled yet. Only a late paw calls
+   `jointAct('run.' + runId)`.
+2. * 4.3, 4.7, section 5: checks count the bonus from gear, Knacks and `straight-story`; `cast[].plus` and `mark.bonus` are new
+   (treat a missing value on an older page as 0).
+3. * 5.2: the Yarn keys of a scene are now `band, trait, total, line | pick` or `pick, how, other`.
+4. 3.9: "Stay for the Kettle".
+5. 4.9, 11.3: the engine's `PullDef.steps` and `index.pull` are published; S3 and S4 are closed.

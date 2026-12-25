@@ -1,5 +1,10 @@
 /* Global stylesheet entry. Owned by the UI kit (src/core/ui): design tokens and base styles live in
    src/core/ui/theme.css, which this file imports. Feature modules never edit global CSS — they use
    Tailwind utility classes and the UI kit's components. */
-@import 'tailwindcss';
+/* Classes are collected from src/ only, and never from word lists: 270,000 dictionary words are not class names. */
+@import 'tailwindcss' source('../src');
+@source not '../src/**/*.txt';
+@source not '../src/**/*.md';
+@source not '../src/**/*.test.ts';
+@source not '../src/**/*.test.tsx';
 @import './core/ui/theme.css';

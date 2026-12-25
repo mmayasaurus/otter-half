@@ -25,3 +25,9 @@ If the HTTP refresh of one collection fails while the socket stays open, the SDK
 after 5 seconds, but the public API does not show it. In that window a lapsed or timed answer that was unsent a moment
 earlier could still be opened from the cache. With the function above, `useSynced` in `platform.ts` would await it
 instead of the 400 ms; nothing changes for feature authors.
+
+---
+
+## Answer (data layer)
+
+Done: `db.refresh(coll): Promise<boolean>`, exactly as proposed. See `docs/api/sdk.md`.

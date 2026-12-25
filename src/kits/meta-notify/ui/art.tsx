@@ -47,6 +47,30 @@ export function CorkArt({ size = 40, className }: ArtProps) {
   );
 }
 
+/** The rest of an otter lying on its back: tummy, folded paws, two feet and a tail. The head is the member's avatar. */
+export function OtterAfloatArt({ fur, belly, className }: { fur: string; belly: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 200 112" fill="none" className={className} aria-hidden="true" focusable="false">
+      <path d="M166 74c10 0 18-2 25-10 3-3 7 0 5 4-5 11-16 17-30 17Z" style={{ fill: fur }} />
+      <path d="M157 66c-1-9 0-17 5-19 6-2 9 4 8 12l-2 12ZM168 70c1-8 4-15 9-15 6 0 7 6 4 13l-5 9Z" style={{ fill: fur }} />
+      <path d="M62 78c4-18 26-25 52-25 30 0 56 8 58 22 1 12-24 20-56 20-32 0-56-6-54-17Z" style={{ fill: fur }} />
+      <path d="M76 74c5-10 21-15 40-15 21 0 38 5 39 13 0 8-17 13-39 13-23 0-43-4-40-11Z" style={{ fill: belly }} />
+      <path d="M88 56c6-4 17-3 20 2 2 4-2 7-7 7-6 0-14-1-17-4-1-2 1-4 4-5ZM132 57c-6-4-16-3-19 1-2 4 1 7 6 7 6 0 14 0 17-3 1-2-1-4-4-5Z" style={{ fill: fur }} />
+    </svg>
+  );
+}
+
+/** A waterline to lie in, drawn in front. */
+export function CalmWaterArt({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 200 112" fill="none" strokeLinecap="round" className={className} aria-hidden="true" focusable="false">
+      <path d="M8 80c10-5 18-5 28 0s18 5 28 0 18-5 28 0 18 5 28 0 18-5 28 0 18 5 28 0c6-3 11-4 16-3-6 20-42 32-92 32S14 98 8 80Z" className="fill-cove-soft" />
+      <path d="M8 80c10-5 18-5 28 0s18 5 28 0 18-5 28 0 18 5 28 0 18-5 28 0 18 5 28 0c6-3 11-4 16-3" className="stroke-cove" strokeWidth="2.500" />
+      <path d="M48 93c7-3 13-3 20 0M94 97c7-3 13-3 20 0M138 92c6-3 12-3 18 0" className="stroke-cove" strokeWidth="2" opacity=".45" />
+    </svg>
+  );
+}
+
 const SMALL_BOTTLE = 'M8 5.500h4v2.200c0 .6.300 1 .800 1.500 1 .900 1.700 2 1.700 3.500v2.300a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-2.300c0-1.500.700-2.600 1.700-3.500.500-.500.800-.900.800-1.500Z';
 
 /** One glyph per delivery state: adrift on a dotted wake, resting on a plank, or marked with a paw. */

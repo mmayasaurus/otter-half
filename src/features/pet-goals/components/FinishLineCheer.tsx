@@ -9,7 +9,7 @@ import { notify } from '@/core/services';
 import { Button, IconButton, cx, toast } from '@/core/ui';
 import { OtterAvatar, OtterReaction, useMyOtter, usePartnerOtter } from '@/kits/pet-otter-kit';
 import { NOT_SAVED } from '../actions';
-import { updateRibbon } from '../ribbons';
+import { claimWave, updateRibbon } from '../ribbons';
 import type { Ribbon } from '../ribbons';
 import './forage.css';
 
@@ -51,30 +51,25 @@ export function FinishLineCheer({ ribbon }: { ribbon: Ribbon }): ReactNode {
   const mine = useMyOtter();
   const theirs = usePartnerOtter();
   const [greeting, setGreeting] = useState(true);
-  const [sending, setSending] = useState(false);
 
   useEffect(() => { haptics.medium(); }, []);
   useEffect(() => {
-    if (sending) return;
     const timer = setTimeout(() => updateRibbon(ribbon.entryId, { folded: true }), OPEN_MS);
     return () => clearTimeout(timer);
-  }, [ribbon.entryId, ribbon.waved, sending]);
+  }, [ribbon.entryId, ribbon.waved]);
 
   const wave = async (): Promise<void> => {
-    if (ribbon.waved || sending) return;
-    setSending(true);
+    if (!claimWave(ribbon.entryId)) return;
+    sfx.play('whoosh');
+    haptics.tap();
     try {
       await notify.partner({
         feature: 'pet-goals', kind: 'info', title: `${mine?.name ?? 'Your other otter'} found your cheer at the finish line`, key: `pet-goals:wave:${ribbon.entryId}`,
       });
-      updateRibbon(ribbon.entryId, { waved: true });
-      sfx.play('whoosh');
-      haptics.tap();
     } catch (error) {
       console.warn('[pet-goals] a paw-wave was not sent', error);
+      updateRibbon(ribbon.entryId, { waved: false });
       toast(NOT_SAVED);
-    } finally {
-      setSending(false);
     }
   };
 

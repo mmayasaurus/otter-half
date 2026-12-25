@@ -174,6 +174,13 @@ describe('buildPush', () => {
     expect(say({ type: 'digest', bottle: [news('1'), news('2'), news('3')] })).toMatchObject({ title: 'A bottle from the Cove', body: '3 bits of news inside.' });
     expect(say({ type: 'digest', bottle: [news('1'), report, news('3')] })).toMatchObject({ title: 'Your week in the Cove', body: 'Plus 2 more bits of news in the bottle.' });
     expect(say({ type: 'digest', bottle: [report, news('3')] }).body).toBe('Plus one more bit of news in the bottle.');
+    for (const kind of ['recap.first-season', 'raftday.today']) {
+      const big = news('h', { kind, displayTitle: 'A headline' });
+      // The bottle comes newest first, so the newest headline wins.
+      expect(say({ type: 'digest', bottle: [big, report] }).title).toBe('A headline');
+      expect(say({ type: 'digest', bottle: [report, big] }).title).toBe('Your week in the Cove');
+      expect(say({ type: 'digest', bottle: [{ ...big, sealed: true }, news('1')] }).title).toBe('A bottle from the Cove');
+    }
     expect(say({ type: 'digest', bottle: [report] })).toMatchObject({ title: 'A bottle from the Cove', body: 'Your week in the Cove' });
     expect(say({ type: 'digest', bottle: [report, news('3')] }, { discreet: true })).toMatchObject({ title: 'A bottle from the Cove' });
     expect(say({ type: 'digest', bottle: [report] }, { discreet: true }).body).toBeUndefined();

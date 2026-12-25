@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFeature } from '@/core/registry';
-import { describePlace, featureIdOf, presenceAt, presenceLine, showsTabBar, tabForPath } from './places';
+import { UNSEEN, describePlace, featureIdOf, placeToShare, presenceAt, presenceLine, showsTabBar, tabForPath } from './places';
 
 const load = () => Promise.resolve({ default: () => null });
 const features = [
@@ -46,11 +46,20 @@ describe('places', () => {
   it('describes places warmly and hides hidden ones', () => {
     expect(describePlace('/f/us-lists', features)).toBe('in Lists');
     expect(describePlace('/', features)).toBe('on Home');
+    const cove = features.map((f) => ({ ...f, category: 'cove' as const }));
+    expect(describePlace('/f/us-lists', cove)).toBe('in the Cove');
     expect(describePlace('/f/meta-harness-demo', features)).toBeNull();
     expect(describePlace('/f/nope', features)).toBeNull();
     expect(describePlace(null, features)).toBeNull();
     expect(presenceLine('Sam', true, '/f/us-lists', features)).toBe('Sam is in Lists');
     expect(presenceLine('Sam', true, null, features)).toBe('Sam is here too');
     expect(presenceLine('Sam', false, '/f/us-lists', features)).toBeNull();
+  });
+  it('shares a place only as far as my presence level allows', () => {
+    expect(placeToShare('loading', { here: true, area: '/play' })).toBe(UNSEEN);
+    expect(placeToShare('unset', { here: false })).toBeNull();
+    expect(placeToShare('set', { here: true, area: '/play' })).toBe('/play');
+    expect(placeToShare('set', { here: true })).toBeNull();
+    expect(placeToShare('set', { here: false })).toBe(UNSEEN);
   });
 });

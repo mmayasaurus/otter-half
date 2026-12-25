@@ -2,7 +2,7 @@
 // rewards first, then the receipt, then the effects that have no key of their own.
 import { useMemo } from 'react';
 import { gameTitle } from './catalog-data';
-import { COLL, DECK_XP, PARTY_STATS_ID, REWARDS } from './config';
+import { COLL, PARTY_STATS_ID, REWARDS } from './config';
 import { checkCopy } from './copy-check';
 import { assertId, handoffId, keepsakeIdOf } from './ids';
 import { onePhone } from './one-phone';
@@ -230,16 +230,14 @@ export function leaveTo(returnTo: DeepLink): void {
   getPorts().go(returnTo, { replace: true });
 }
 
-export async function rewardDeckCompleteOn(rt: Runtime, p: { moduleId: ModuleId; deckId: string; cycle: number; deckTitle: string }): Promise<void> {
-  const { ports } = rt;
+/** Counts only. The Deck Kit pays for a finished deck and posts the line itself; doing it here too would pay twice. */
+export async function rewardDeckCompleteOn(rt: Runtime, p: { deckId: string; cycle: number }): Promise<void> {
+  const { docs } = rt.ports;
   const cycle = String(p.cycle);
   await ensureLoaded(rt, COLL.stats);
-  if (ports.docs.get<StatsDoc>(COLL.stats, PARTY_STATS_ID)?.data?.decks?.[p.deckId]?.[cycle]) return;
-  await ports.docs.merge(COLL.stats, PARTY_STATS_ID, { decks: { [p.deckId]: { [cycle]: true } } });
-  const key = `party:deck:${p.deckId}:${cycle}`;
-  await ports.grant({ feature: p.moduleId, reason: 'party.deck', xp: DECK_XP, key });
+  if (docs.get<StatsDoc>(COLL.stats, PARTY_STATS_ID)?.data?.decks?.[p.deckId]?.[cycle]) return;
+  await docs.merge(COLL.stats, PARTY_STATS_ID, { decks: { [p.deckId]: { [cycle]: true } } });
   await bumpStats(rt, PARTY_STATS_ID, { decksCompleted: 1 });
-  await ports.post({ feature: p.moduleId, text: FEED.deckDone(p.deckTitle), link: ports.link(p.moduleId), together: rt.partner !== null, key: `${key}:feed` });
 }
 
 export async function rewardDeckComplete(p: { moduleId: ModuleId; deckId: string; cycle: number; deckTitle: string }): Promise<void> {

@@ -118,10 +118,7 @@ A purchase claims the document first (held, invisible), then spends, then lifts 
   because at that moment nobody knows.
 - An ask for something that is already being asked about returns the existing ask, whoever sent it.
 - Long grant keys are shortened with a hash, so two of them cannot collide in the document id.
-- More than the spec lists: a ninth postcard (`postcard-cove-edge`), extra keepsakes and sources (`season`, `keystone`, `build`) that other pet kits refer to, two
-  extra shapes in the art set, `STAPLES`, `fit`, `wearSeed`, `giftRef`.
-- Wearable rows follow the otter kit's real ids. Two duo pairs (`scarf-twin-tide`, `charm-half-shell`) are ready and
-  appear as soon as the otter kit draws them.
+- More than the spec lists: the source `build`, two extra shapes in the art set, `fit`, `wearSeed`, `giftRef`.
 - A held lantern and a hanging one are both called "Bulb Lantern": the first name is the otter kit's.
 
 ## Known gaps
@@ -129,4 +126,6 @@ A purchase claims the document first (held, invisible), then spends, then lifts 
 - `rewards.spend` has no idempotency key. If the app dies in the instant between paying and noting it down, the thing is
   removed again and the Shells stay spent. See `docs/requests/pet-goods-kit--spend-key.md`.
 
-Later (spec): paid wraps, refunds, recall, trading.
+Bristle Flats is written but not in the catalog (`later/bristleFlats.ts`): everything in `CATALOG` can be had today.
+
+Later (spec): the two duo wearables, paid wraps, refunds, recall, trading.

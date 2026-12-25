@@ -77,7 +77,7 @@ describe('the two big moments', () => {
 });
 
 describe('reading today\'s session', () => {
-  const member = (id: string) => ({ id, name: id, color: '#e2654a', otter: LOOK, joinedAt: ids.indexOf(id) }) as unknown as Space['members'][number];
+  const member = (id: string, joinedAt: number) => ({ id, name: id, color: '#e2654a', otter: LOOK, joinedAt }) as unknown as Space['members'][number];
   const space = (...ids: string[]): Space => ({ id: 's', name: 'Raft', createdAt: 5, members: ids.map(member) });
   const journey: JourneyDoc = { v: 1, startedAt: 5, launched: true };
 
@@ -93,6 +93,10 @@ describe('reading today\'s session', () => {
       expect(askMe(toRaftInfo(space('a', 'b'), 'a', facts))).toBe(false);
       expect(isOnTrial(toRaftInfo(space('a', 'b'), 'b', facts))).toBe(false);
     }
+  });
+  it('the first aboard is whoever joined first, in whatever order the list comes', () => {
+    const s = space('a', 'b');
+    expect(toRaftInfo({ ...s, members: s.members.toReversed() }, 'b', { loading: false, journey }).firstAboard).toBe('a');
   });
   it('a yes for someone else does not count', () => {
     expect(askMe(toRaftInfo(space('a', 'c'), 'a', { loading: false, journey, confirm: { memberId: 'b', by: 'a' } }))).toBe(true);

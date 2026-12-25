@@ -17,9 +17,9 @@ export function Shell({ filled, size = 30 }: { filled: boolean; size?: number })
 const BULB = 'M12 3.2C15.6 4.8 19 8.6 19 13a7 7 0 0 1-14 0C5 8.6 8.4 4.8 12 3.2Z';
 export function LanternGlyph({ state, size = 26 }: { state: 'lit' | 'half'; size?: number }): ReactNode {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+    <svg className="hg-lamp" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d={state === 'lit' ? BULB : 'M5.1 12.4h13.8A7 7 0 0 1 5 13Z'} fill="var(--oh-select)" opacity={state === 'lit' ? 1 : 0.8} />
-      {state === 'lit' && <ellipse cx={9.6} cy={11} rx={1.5} ry={2.5} fill="var(--oh-surface)" opacity={0.9} />}
+      {state === 'lit' && <ellipse cx={9.6} cy={11} rx={1.5} ry={2.5} fill="var(--hg-gleam)" opacity={0.9} />}
       <path d={BULB} fill="none" stroke="var(--oh-shell)" strokeWidth={1.7} strokeLinejoin="round" strokeDasharray={state === 'half' ? '2.6 2.2' : undefined} />
     </svg>
   );

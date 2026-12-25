@@ -126,12 +126,33 @@ export default async function ({ a, b, shot, step, expect, goto, ready }) {
     await shot('tide-gift');
   });
 
-  await step('the card is on Home and the section in the settings', async () => {
-    await both((p) => dev(p, 'read'));
+  await step('Home shows the day to prepare for, then the path with the tide on it', async () => {
+    await both((p) => nav(p, '/'));
+    await both((p) => expect(p.getByText('Our anniversary is on Wednesday 13 January')).toBeVisible());
+    await b.getByText('Our anniversary is on Wednesday 13 January').scrollIntoViewIfNeeded();
+    await shot('home-prep');
+    await b.getByRole('button', { name: 'Got it' }).click();
+    await expect(b.getByText('step 2 of 28')).toBeVisible();
+    await expect(b.getByText('First Slides').first()).toBeVisible();
+    await expect(a.getByRole('button', { name: 'Got it' })).toBeVisible();
+    await b.getByText('step 2 of 28').scrollIntoViewIfNeeded();
+    await shot('home-path');
+  });
+
+  await step('an opened gift is no longer announced on either phone', async () => {
+    // the reader's own copy of each notice: it was sent, and it is settled
+    await both((p) => expect.poll(() => p.evaluate(async () => {
+      const { db, session } = await import('/src/core/sdk/index.ts');
+      const me = session.get().me.id;
+      const gifts = (await db.load('meta-notify.notices')).map((d) => d.data).filter((n) => n?.to === me && /frostglass/i.test(JSON.stringify(n)));
+      return gifts.length > 0 && gifts.every((n) => n.resolvedAt !== undefined);
+    })).toBe(true));
+  });
+
+  await step('the section is in the settings', async () => {
     await goto(a, '/settings');
+    await a.getByText('Show moon tides').scrollIntoViewIfNeeded();
     await expect(a.getByText('Show moon tides')).toBeVisible();
-    await goto(b, '/');
-    await expect(b.getByText(/Our anniversary|Path/).first()).toBeVisible();
-    await shot('home-and-settings');
+    await shot('settings');
   });
 }

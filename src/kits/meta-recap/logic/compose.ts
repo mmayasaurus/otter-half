@@ -158,7 +158,9 @@ export function pickSuggestion(
   const all = [...cands, ...(cands.some((x) => x.cls === 'evergreen') ? [] : evergreens())]
     .filter((x) => x.ref !== '' && x.cls in c.weights)
     .sort((a, b) => compareText(a.ref, b.ref) || compareText(a.link, b.link));
-  const unique = all.filter((x, i) => i === 0 || x.ref !== all[i - 1].ref);
+  // Two sources may offer the same thing: one entry per ref, and one season step per link.
+  const unique = all.filter((x, i) =>
+    all.findIndex((y) => y.ref === x.ref || (x.cls === 'season-step' && y.cls === x.cls && y.link === x.link)) === i);
   const used = new Set(history.suggestions.map((s) => s.ref));
   const fresh = unique.filter((x) => !used.has(x.ref));
   const a = fresh.length > 0 ? fresh : unique;

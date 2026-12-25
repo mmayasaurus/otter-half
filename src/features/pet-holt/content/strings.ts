@@ -81,6 +81,7 @@ export const S = {
     up: (name: string) => `“${name}” is up.`, revert: 'Put it back the way it was',
     empty: 'No plans saved yet.', emptyBody: 'Arrange a room you like, then keep it here for a rainy week.',
     offline: 'Putting a plan up needs the Raft.', shifted: 'The den shifted while that was going up. Try once more?',
+    allTheirs: (name: string) => `All six are ${name}’s. Ask for a drawer to share.`,
     bareRoom: 'There is nothing on show in here to save yet.',
   },
 

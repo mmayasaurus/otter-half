@@ -14,7 +14,6 @@ import { classifyCodeError } from '../logic/codes';
 import { confirmsDelete, exportFileName } from '../logic/home';
 import { cleanName } from '../onboarding/draft';
 import { saveFile } from '../parts/share';
-import { forgetDevice } from '../boot/forget';
 import { useInstallHint } from '../pwa/install';
 import { InstallSteps } from '../home/HomeCards';
 
@@ -53,10 +52,7 @@ function DeleteRaft({ open, onClose }: { open: boolean; onClose: () => void }) {
     if (!confirmsDelete(typed, space.name)) return;
     setBusy(true);
     session.deleteSpace().then(
-      () => {
-        forgetDevice();
-        go('/', { replace: true });
-      },
+      () => undefined, // Root notices, tidies this device and shows the welcome page
       (error: unknown) => {
         setBusy(false);
         toast(classifyCodeError(error) === 'offline' ? 'Deleting needs a connection. Nothing was changed.' : 'That did not go through. Nothing was changed.', { tone: 'warn' });
@@ -138,9 +134,7 @@ export function SettingsScreen() {
       danger: true,
     });
     if (!ok) return;
-    await session.signOut();
-    forgetDevice();
-    go('/', { replace: true });
+    await session.signOut(); // Root notices, tidies this device and shows the welcome page
   };
 
   return (

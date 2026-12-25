@@ -5,6 +5,10 @@ import { useAvailableGames } from '@/kits/party-play-kit';
 import type { BottleFeed } from '../model/types';
 import { ProbeBoundary, useSandbarStore, useSnapshot } from './store';
 
+/** Trivia Tides has no deck that deals its bottles yet, and nobody should write one that drifts for ever. */
+export const HIDDEN_SLOTS: ReadonlySet<string> = new Set(['party-trivia.about-us']);
+const SLOTS = BOTTLE_SLOTS.filter((s) => !HIDDEN_SLOTS.has(s.deckId));
+
 function BottleProbe({ slot }: { slot: BottleSlot }) {
   const store = useSandbarStore();
   const { mine, partnerWaiting } = useCustomCards(slot.deckId);
@@ -16,14 +20,14 @@ function BottleProbe({ slot }: { slot: BottleSlot }) {
 }
 
 export function BottleProbes() {
-  return BOTTLE_SLOTS.map((slot) => (
+  return SLOTS.map((slot) => (
     <ProbeBoundary key={slot.deckId} what={slot.deckId}><BottleProbe slot={slot} /></ProbeBoundary>
   ));
 }
 
 export function useAvailableSlots(): BottleSlot[] {
   const games = useAvailableGames();
-  return useMemo(() => BOTTLE_SLOTS.filter((s) => games.some((g) => g.id === s.moduleId)), [games]);
+  return useMemo(() => SLOTS.filter((s) => games.some((g) => g.id === s.moduleId)), [games]);
 }
 
 export function useBottleFeeds(): Record<string, BottleFeed> {

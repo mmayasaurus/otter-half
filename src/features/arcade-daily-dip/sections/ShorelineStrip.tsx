@@ -21,8 +21,8 @@ export function ShorelineStrip({ days }: { days: ShoreDay[] }) {
         className="block w-full overflow-hidden rounded-card border border-line bg-shell-soft text-left"
       >
         <span className="flex items-center justify-between gap-2 px-4 pt-3">
-          <span className="font-bold text-ink" data-testid="shore-count">{shoreCountLabel(days.length)}</span>
-          <span className="flex flex-none items-center text-sm font-bold text-ink-2">
+          {days.length > 0 && <span className="font-bold text-ink" data-testid="shore-count">{shoreCountLabel(days.length)}</span>}
+          <span className="ml-auto flex flex-none items-center text-sm font-bold text-ink-2">
             Walk the shoreline<ChevronRight className="size-4" aria-hidden="true" />
           </span>
         </span>

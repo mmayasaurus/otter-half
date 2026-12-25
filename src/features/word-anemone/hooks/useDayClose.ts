@@ -35,15 +35,13 @@ export async function closeDay(dayKey: DayKey): Promise<void> {
       letters: ring.letters, max: ring.maxScore, requiredCount: ring.requiredCount, finds,
       members: memberOrder(), soundings, closedAt: now(), closedBy: me.id,
     });
-    let wrote = false;
-    await db.update<DayDoc>(DAYS_COLL, dayKey, (cur) => {
-      wrote = !cur?.final || cur.final.n < finds.length;
-      return wrote ? { ...cur, ...summary } : (cur as DayDoc);
-    });
-    if (wrote) {
-      await wordMoment(MODULE, { type: 'best', key: 'day-pct', value: summary.final.pct, higherIsBetter: true });
-      await wordMoment(MODULE, { type: 'best', key: 'day-words', value: summary.final.words.length, higherIsBetter: true });
-    }
+    await db.update<DayDoc>(DAYS_COLL, dayKey, (cur) => (!cur?.final || cur.final.n < finds.length ? { ...cur, ...summary } : cur));
+  }
+  // Bests are kept per member: each phone puts the day forward for its own, and the same value twice changes nothing.
+  const final = db.get<DayDoc>(DAYS_COLL, dayKey)?.data.final;
+  if (final) {
+    await wordMoment(MODULE, { type: 'best', key: 'day-pct', value: final.pct, higherIsBetter: true });
+    await wordMoment(MODULE, { type: 'best', key: 'day-words', value: final.words.length, higherIsBetter: true });
   }
 
   const tide = tideOf(legalFinds(finds, ring.letters), ring.maxScore, { joint: [me.id, partner?.id ?? null] });
@@ -69,7 +67,7 @@ async function tidyUp(today: DayKey): Promise<void> {
   const played = db.list(DAILY_COLL).map((d) => d.id.slice(2)).filter(isDayKey);
   const days = db.list<DayDoc>(DAYS_COLL);
   const summarised = new Set(days.filter((d) => d.data?.final).map((d) => d.id));
-  for (const dayKey of daysToClose(today, played, summarised, KEEP_FOUND_DAYS)) {
+  for (const dayKey of daysToClose(today, played, summarised, KEEP_FOUND_DAYS).reverse()) {
     const id = `${raft}|${dayKey}`;
     if (checked.has(id)) continue;
     await closeDay(dayKey);

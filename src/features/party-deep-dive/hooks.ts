@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChannel, useCollection, useConnection, useDoc, useMe, usePartner, now } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
-import { surfacingDeck, useDeck, useResolved, wildcardDeck } from '@/kits/party-deck-kit';
-import type { Dealt } from '@/kits/party-deck-kit';
+import { surfacingDeck, useDeck, useResolved, useTonight, wildcardDeck } from '@/kits/party-deck-kit';
+import type { Dealt, Setting } from '@/kits/party-deck-kit';
 import { useSealedAll, useSession } from '@/kits/party-play-kit';
 import type { PartySession } from '@/kits/party-play-kit';
 import { ANSWERS, byMember, MODULE, PICKS, PLANS, TIDES } from './data';
@@ -41,16 +41,18 @@ export function useOurs(): { status: 'loading' | 'ready' | 'error'; cards: OursC
   const ids = useMemo(() => (deck.hearts.ours.size ? [...deck.hearts.ours].sort() : NO_IDS), [deck.hearts.ours]);
   const { status, cards } = useResolved(deepDeck, ids);
   return useMemo(() => ({ status, cards: cards.flatMap((c) => (c.source === 'resting' || c.source === 'wildcard' ? [] : [{
-    id: c.id, depth: c.card.depth, heat: c.card.heat, text: c.card.text, ...(c.authorId ? { authorId: c.authorId } : {}),
+    id: c.id, depth: c.card.depth, heat: c.card.heat, text: c.card.text, setting: c.card.setting ?? 'anywhere', ...(c.authorId ? { authorId: c.authorId } : {}),
   }])) }), [status, cards]);
 }
-export interface OursCardView extends OursEntry { text: string }
+export interface OursCardView extends OursEntry { text: string; setting: Setting }
 
 export function useDecks(): Decks {
   const deep = useDeck(deepDeck);
   const surfacing = useDeck(surfacingDeck);
   const wild = useDeck(wildcardDeck);
-  const { cards: ours } = useOurs();
+  const { cards } = useOurs();
+  const { tonight, isSet } = useTonight();
+  const ours = useMemo(() => cards.filter((c) => c.setting === 'anywhere' || (isSet && c.setting === tonight.setting)), [cards, isSet, tonight.setting]);
   const { exchanges } = useExchanges();
   const lastAnswered = useMemo(() => lastAnsweredOf(exchanges), [exchanges]);
   return useMemo(() => ({ deep, surfacing, wild, ours, lastAnswered }), [deep, surfacing, wild, ours, lastAnswered]);
@@ -62,8 +64,8 @@ export interface CardView {
   card: { id: string; text: string; followUp?: string; authorId?: string } | null;
 }
 
-const asView = (status: CardView['status'], d: Dealt<{ text: string }> | undefined): CardView => {
-  if (status !== 'ready' || !d) return { status: status === 'ready' ? 'loading' : status, card: null };
+const asView = (id: string, status: CardView['status'], d: Dealt<{ text: string }> | undefined): CardView => {
+  if (status !== 'ready' || !d || d.id !== id) return { status: status === 'ready' ? 'loading' : status, card: null };
   if (d.source === 'resting') return { status, card: null };
   return { status, card: { id: d.id, text: d.card.text, followUp: d.card.followUps?.[0], ...('authorId' in d && d.authorId ? { authorId: d.authorId } : {}) } };
 };
@@ -77,7 +79,7 @@ export function useSlotCard(cardId: string | undefined): CardView {
   const surf = useResolved(surfacingDeck, closingIds);
   return useMemo(() => {
     if (!cardId) return { status: 'loading', card: null };
-    return closing ? asView(surf.status, surf.cards[0]) : asView(deep.status, deep.cards[0] as Dealt<DiveCard> | undefined);
+    return closing ? asView(cardId, surf.status, surf.cards[0]) : asView(cardId, deep.status, deep.cards[0] as Dealt<DiveCard> | undefined);
   }, [cardId, closing, deep, surf]);
 }
 

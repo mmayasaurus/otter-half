@@ -9,7 +9,7 @@ import { useKit } from '../store/KitContext';
 import { t } from '../strings';
 import type { StringKey } from '../strings';
 import type { Notice } from '../types';
-import { QuietArt } from './art';
+import { CalmWaterArt, OtterAfloatArt, QuietArt } from './art';
 import { BottleCard } from './BottleCard';
 import { ErrorCatch } from './ErrorCatch';
 import { NoticeRow, WaitingCard } from './NoticeRow';
@@ -23,18 +23,23 @@ const GROUPS: readonly (readonly [StringKey, (days: number) => boolean])[] = [
   ['group.earlier', (d) => d >= 7],
 ];
 
+/** My own otter, on its back in calm water, paws on its tummy. */
 function FloatingOtter() {
   const { platform } = useKit();
   const still = useReducedMotion();
   const me = platform.me();
   if (!me) return null;
   return (
-    <motion.span
-      className="inline-block" style={{ rotate: -78 }}
-      animate={still ? undefined : { rotate: [-84, -70, -84], y: [0, -4, 0] }} transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-    >
-      <OtterAvatar look={me.otter} size={112} mood="calm" />
-    </motion.span>
+    <span className="relative -mx-14 mb-3 inline-block h-28 w-[12.5rem] shrink-0">
+      <motion.span
+        className="absolute inset-0"
+        animate={still ? undefined : { rotate: [-2, 2.5, -2], x: [-3, 4, -3], y: [0, 3, 0] }} transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
+      >
+        <span className="absolute top-1 left-3 -rotate-12"><OtterAvatar look={me.otter} size={78} mood="calm" /></span>
+        <OtterAfloatArt fur={me.otter.fur} belly={me.otter.belly} className="absolute inset-0" />
+      </motion.span>
+      <CalmWaterArt className="absolute inset-0" />
+    </span>
   );
 }
 

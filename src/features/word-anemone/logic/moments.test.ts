@@ -1,49 +1,53 @@
 import { describe, expect, it } from 'vitest';
 import { RING, ROBIN, SAM, find } from './fixtures';
-import { momentsForClaim, momentsOwed, rankToTell } from './moments';
+import { isFirstBloom, momentsOwed, rankToCelebrate, rankToTell } from './moments';
 import { legalFinds, tideOf } from './score';
 import type { FoundDoc } from '../types';
 
 const tide = (finds: FoundDoc[], max = 40) => tideOf(legalFinds(finds, RING), max, { joint: [SAM, ROBIN] });
-const types = (list: { type: string }[]) => list.map((m) => m.type);
 
 describe('after a claim', () => {
   const base = [find('tank', SAM)];
-  it('notices a rank going up, and nothing when it does not', () => {
-    const next = find('table', SAM);
-    expect(momentsForClaim(tide(base), tide([...base, next]), next)).toEqual([{ type: 'rank', rank: 2 }]);
-    const small = find('talk', SAM);
-    expect(momentsForClaim(tide([...base, next]), tide([...base, next, small]), small)).toEqual([]);
-  });
-  it('celebrates every full bloom but calls only one the first', () => {
+  it('calls only one full bloom the first', () => {
     const one = find('blanket', SAM);
-    const two = { ...find('blanket', ROBIN), w: 'blanketta' };
-    expect(momentsForClaim(tide(base), tide([...base, one]), one)[0]).toEqual({ type: 'bloom', first: true });
-    expect(momentsForClaim(tide([...base, one]), tide([...base, one, two]), two)[0]).toEqual({ type: 'bloom', first: false });
+    expect(isFirstBloom(tide(base), one)).toBe(true);
+    expect(isFirstBloom(tide([...base, one]), find('blanket', ROBIN))).toBe(false);
+    expect(isFirstBloom(tide(base), find('talk', SAM))).toBe(false);
   });
-  it('crowns King Tide once both have three words', () => {
-    const full = [find('tank', SAM), find('talk', SAM), find('table', SAM), find('tablet', ROBIN, { pts: 40 }), find('talent', ROBIN)];
-    const last = find('kentle', ROBIN, { req: false, deep: true });
-    expect(types(momentsForClaim(tide(full), tide([...full, last]), last))).toEqual(['king']);
+  it('celebrates a rank once, also when it was reached elsewhere', () => {
+    expect(rankToCelebrate(1, tide([...base, find('table', SAM)]).rank)).toBe(2);
+    expect(rankToCelebrate(2, 2)).toBeNull();
+    expect(rankToCelebrate(4, 2)).toBeNull();
   });
 });
 
 describe('what a member may report', () => {
   const half = [find('tank', SAM, { pts: 15 })];
   it('a finish from Half Tide, only for someone who added a word', () => {
-    expect(types(momentsOwed(tide(half), SAM, ROBIN, undefined))).toEqual(['finish']);
+    expect(momentsOwed(tide(half), SAM, ROBIN, undefined)).toEqual(['finish']);
     expect(momentsOwed(tide(half), ROBIN, SAM, undefined)).toEqual([]);
     expect(momentsOwed(tide(half), SAM, ROBIN, { finish: true })).toEqual([]);
     expect(momentsOwed(tide([find('tank', SAM)]), SAM, ROBIN, undefined)).toEqual([]);
   });
   it('together from High Tide, only when both added a word', () => {
     const high = [find('tank', SAM, { pts: 25 })];
-    expect(types(momentsOwed(tide(high), SAM, ROBIN, undefined))).toEqual(['finish']);
+    expect(momentsOwed(tide(high), SAM, ROBIN, undefined)).toEqual(['finish']);
     const both = [...high, find('talk', ROBIN)];
-    expect(types(momentsOwed(tide(both), SAM, ROBIN, undefined))).toEqual(['finish', 'together', 'tally']);
-    expect(types(momentsOwed(tide(both), ROBIN, SAM, { finish: true, together: true }))).toEqual(['tally']);
-    expect(types(momentsOwed(tide(both), SAM, null, undefined))).toEqual(['finish']);
+    expect(momentsOwed(tide(both), SAM, ROBIN, undefined)).toEqual(['finish', 'together', 'tally']);
+    expect(momentsOwed(tide(both), ROBIN, SAM, { finish: true, together: true })).toEqual(['tally']);
+    expect(momentsOwed(tide(both), SAM, null, undefined)).toEqual(['finish']);
   });
+});
+
+it('King Tide is reported by either phone, whoever placed the last word', () => {
+  const full = [
+    find('tank', SAM, { pts: 20 }), find('talk', SAM), find('table', SAM), find('tablet', ROBIN, { pts: 20 }), find('talent', ROBIN),
+  ];
+  expect(momentsOwed(tide(full), SAM, ROBIN, { finish: true, together: true })).toEqual(['tally']);
+  const last = [...full, find('kentle', ROBIN, { req: false, deep: true })];
+  for (const [me, other] of [[SAM, ROBIN], [ROBIN, SAM]]) {
+    expect(momentsOwed(tide(last), me, other, { finish: true, together: true })).toEqual(['tally', 'king']);
+  }
 });
 
 it('tells the partner about a rank once, and only if this visit earned it', () => {

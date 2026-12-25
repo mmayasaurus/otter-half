@@ -29,7 +29,7 @@ export const LIMITS = {
   photoEdge: 1600,
   label: 60,
   condMin: 2,
-  cond: 60,
+  cond: 50,
   leadMs: 5 * MINUTE,
   maxDays: 1826,
   autosaveMs: 600,
@@ -39,7 +39,7 @@ export const LIMITS = {
   readyLeadMs: 60 * MINUTE,
   readyWindowMs: 14 * DAY,
   removedMs: 30 * DAY,
-  ideaText: 60,
+  ideaText: 50,
   ideaStarter: 140,
   ideas: 60,
   answer: 1000,
@@ -180,3 +180,7 @@ export const routes = {
   drop: (capsuleId: string) => path('drop', capsuleId),
   capsule: (id: string) => path('capsule', id),
 };
+
+/** Settings keys: my usual paper, and the couple's capsule day as 'MM-DD'. */
+export const USUAL_PAPER = `${FEATURE}.paper`;
+export const CAPSULE_DAY = `${FEATURE}.capsuleDay`;

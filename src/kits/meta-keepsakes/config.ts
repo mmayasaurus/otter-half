@@ -28,6 +28,8 @@ export const HALF_OPEN_DAYS = 7;
 export const EVAL_DEBOUNCE_MS = 300;
 export const TOAST_MS = 4500;
 export const TOAST_GAP_MS = 600;
+/** Stones raised in one breath are gathered this long, so that many of them become one summary. */
+export const TOAST_GATHER_MS = 350;
 /** On screen this long = seen. */
 export const TOAST_SEEN_MS = 1000;
 /** More than this many waiting: one summary toast. */

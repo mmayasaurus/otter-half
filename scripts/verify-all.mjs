@@ -63,7 +63,7 @@ async function typeCheck() {
   const runs = [];
   for (const project of projects) {
     const tsc = fs.existsSync(bin(project.dir, 'tsc')) ? bin(project.dir, 'tsc') : bin(ROOT, 'tsc');
-    const res = await run(tsc, ['--noEmit', '-p', path.join(project.dir, 'tsconfig.json'), '--pretty', 'false'], { cwd: project.dir, timeoutMs: 10 * 60_000 });
+    const res = await run(tsc, ['--noEmit', '-p', path.join(project.dir, 'tsconfig.json'), '--pretty', 'false'], { cwd: project.dir, nice: 5, timeoutMs: 10 * 60_000 });
     const diags = parseTsc(stripAnsi(res.output), project.dir);
     if (res.code !== 0 && diags.length === 0) {
       diags.push({ file: null, line: 0, col: 0, code: 'TSC', message: `tsc (${project.name}) exited with status ${res.code}${res.timedOut ? ' (timed out)' : ''}`, extra: [] });
@@ -103,6 +103,7 @@ async function unitTests() {
     const res = await run(bin(project.dir, 'vitest'), ['run', '--root', project.dir, '--reporter=json', `--outputFile.json=${jsonFile}`, `--maxWorkers=${process.env.OTTER_VERIFY_WORKERS || 3}`], {
       cwd: project.dir,
       env: { NO_COLOR: '1', FORCE_COLOR: '0', CI: '1' },
+      nice: 5,
       timeoutMs: 20 * 60_000,
     });
     const report = readJson(jsonFile);
@@ -218,6 +219,7 @@ async function buildAndMeasure() {
   const res = await run(bin(ROOT, 'vite'), ['build', '--outDir', outDir, '--emptyOutDir', '--manifest', '--logLevel', 'warn'], {
     cwd: ROOT,
     env: { NO_COLOR: '1', FORCE_COLOR: '0' },
+    nice: 5,
     timeoutMs: 15 * 60_000,
   });
   const output = stripAnsi(res.output).trim();

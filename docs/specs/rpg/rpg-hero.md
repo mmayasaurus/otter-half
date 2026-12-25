@@ -135,9 +135,9 @@ All screens use `RpgScreen` with `back={rpgLinks.hub()}` on top-level screens. C
   selected one. Changing Kin uses `withKin`.
 - Part rows: Ears, Tail, Face, Markings; horizontally scrollable tiles of `HeroPortrait` or `HeroFigure`
   wearing that part. Names come from the id's last word, title-cased ("Tufted").
-- Colours: 12 `FUR_PALETTES` tiles (`withPalette`), then 8 `TRIM_SWATCHES`.
+- Colors: 12 `FUR_PALETTES` tiles (`withPalette`), then 8 `TRIM_SWATCHES`.
 - Buttons: **Shuffle** (`randomLook(seed + '|' + shuffles)`), **Undo** (previous looks, 10 deep, in memory),
-  **Start from my colours** (`lookFromIdentity`).
+  **Start from my colors** (`lookFromIdentity`).
 - Trim offer: if the partner's Tender is saved and `!pairContrast(draft.look, theirs).ok`, a card with the copy
   from `rpg-art` 4.9 and buttons "Swap my trim" / "Keep it". "Keep it" sets `draft.trimKept = true`; the offer
   does not return for this draft.
@@ -215,8 +215,8 @@ Top to bottom:
 6. **The two of you** (both Tenders exist): pair line, links, both Splice names, and picked Knacks.
 7. **Banked Assists:** "Left for {partner}: Stand Between" or "Nothing banked. You can leave a skill for
    {partner} when you step out of an untangling." with `{tokens.length} of {cap}` from `useAssists(memberId)`.
-8. Edit row (mine only): "Name", "Colours", "Temperaments", each a `Sheet` reusing the wizard component. The
-   Colours sheet offers palettes, trim and the trim offer only; Kin and parts are fixed after signing in v1.
+8. Edit row (mine only): "Name", "Colors", "Temperaments", each a `Sheet` reusing the wizard component. The
+   Colors sheet offers palettes, trim and the trim offer only; Kin and parts are fixed after signing in v1.
 
 ### 3.7 Skills tab
 
@@ -360,12 +360,14 @@ An owner who never opens the sheet still fights at full stats with the skills th
 
 1. `level = useParty().level` (1 when there is no campaign). Build the `HeroBuild` without `memberId` and `equip`:
    `knownSkillIds = knownSkillsAt(index, calling, level)`, `skillIds = defaultLoadout(index, calling, level)`, no
-   `path`, `traits` from the draft. Run `validateBuild`; any code is a bug: throw in dev, continue in production.
+   `path`, `traits` from the draft. Run `validateBuild`. `trait-unspent` is not a problem: it is normal for a partner who
+   joins at party level 5 or later. `trait-total` is ignored while `legalSpread` passes (11.4). Any other code is a bug:
+   throw in dev, continue in production.
 2. `await rpg.createHero(build)`. This is the commit point. It creates the campaign if needed, writes Steps,
    assists and generic Orders, and posts the feed line and Yarn entry itself. On `RpgError`: stop, keep the draft.
 3. `rpg.setOrders(defaultOrders(index, calling, level))`.
-4. Memento: `rpg.grant(bundle, 'origin.' + me, { to: me })` with one Common item: the Origin's `mementoId`, item
-   level 1, that base's stat at 2 percent, no trait. If the receipt is not `duplicate`, `rpg.equip('memento', uid)`.
+4. Memento: `rpg.grant({ items: [seed] }, 'origin.' + me, { to: me })`, where
+   `seed = rollItem(mementoId, 'common', 1, campaign.seed, 'origin.' + me, index)`: a Common item of level 1 without a trait. If the receipt is not `duplicate`, `rpg.equip('memento', uid)`.
 5. `rpgMoments.firstTry('rpg-hero')`; `rpgMoments.resolved('hero.' + me)`; delete the draft; send peek `done`.
 6. `nav.go('/welcome', { replace: true })`.
 
@@ -780,9 +782,10 @@ Check the published types first; each item touches one file. File requests as `d
 
 | Seam | What this module does | File |
 |---|---|---|
-| Content fields differ between the engine and content specs: `desc`/`blurb`, `word`/`name` (Temperament), `favors`/`leanTrait` (Origin), `statPct`/`mods` (Calling), `tier` and `tag` on Knacks | read through small accessors that follow the published type | `core.ts` |
-| Second Career leans to "any", which a `TraitId` field cannot say | treat that Origin id as "player picks" | `core.ts` |
-| `Bundle` items: `drops` (engine) or `items` (save's assumption) | use the published `Bundle`; the shape is built in one function | `swearIn.ts` |
+| Content fields | **Resolved**: the engine publishes `blurb`, `name` and `leanTrait`. Keep the accessors in one file | `core.ts` |
+| `validateBuild` counts 3 Trait points at level 1, but the creation array 2, 1, 1, 0 is 4 | keep 4 (`traitPoints` in 4.3); treat `trait-total` as harmless when `legalSpread` passes; ask `rpg-engine` to count 4 plus unlocks | `swearIn.ts` |
+| Second Career leans to "any" | **Resolved**: `leanTrait` is `TraitId \| 'any'`; `'any'` means the player picks | `core.ts` |
+| `Bundle` items | **Resolved**: `items: ItemSeed[]`, built with `rollItem` | `swearIn.ts` |
 | No hook reads Standing Orders | `useDoc` with `migrate`; request `useOrders(memberId)` | `saveReads.ts` |
 | `knownSkillIds` only updates when the owner opens this module | `syncHero`; request that `rpg-save`'s background sync does it | `growth.ts` |
 | `pickKnack` and `passSway` are two writes; an app closed between them leaves Sway where it was | accept (harmless); request `pickKnack(level, id, { swayTo })` | `settle.ts` |
@@ -800,3 +803,12 @@ Check the published types first; each item touches one file. File requests as `d
 4. **Pair panel turns into pressure.** It describes the pair that exists; it never ranks Callings or says what the
    partner picked was a poor fit.
 5. **`validateOrders` codes are not final.** Unknown codes use the fallback message and still block the save.
+
+---
+
+## Changes
+
+1. 4.4 step 1: `trait-unspent` and, for now, `trait-total` no longer count as bugs. As written, signing a legal Tender threw in dev.
+2. 4.4 step 4: the Memento is built with the engine's `rollItem` and granted through `Bundle.items`.
+3. 3.3, 3.6: "Colors" in visible copy (US spelling).
+4. 11.4: resolved seams marked; the Trait total seam added.

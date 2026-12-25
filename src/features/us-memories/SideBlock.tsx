@@ -32,7 +32,8 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
   const [ceremony, setCeremony] = useState(false);
   const [fresh, setFresh] = useState(false);
   const wrotePlainly = useRef(false);
-  const secondIn = useRef(false);
+  // Set before the write: the pair is ready to open while the write is still on its way.
+  const [secondIn, setSecondIn] = useState(false);
   const clams = useRef<HTMLDivElement>(null);
 
   const ready = readyToOpen(P);
@@ -47,14 +48,14 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
   }, [ceremony, ready, P.status]);
   // Second one in: the clams open by themselves. The kit's view has no prop for it, so this presses its button.
   useEffect(() => {
-    if (!ready || !secondIn.current || !online) return;
+    if (!ready || !secondIn || !online) return;
     const timer = setTimeout(() => {
-      secondIn.current = false;
+      setSecondIn(false);
       const open = [...(clams.current?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === OPEN_LABEL);
       open?.click();
     }, AUTO_OPEN_MS);
     return () => clearTimeout(timer);
-  }, [ready, online]);
+  }, [ready, secondIn, online]);
 
   const badge = sideBadge(k, P, me.id, partner?.id ?? null);
   const scene = ceremony ? 'clams' : sideScene(k, P, me.id, partner?.id ?? null);
@@ -146,8 +147,8 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
           setWriting(false);
           haptics.light();
           if (how === 'plain') wrotePlainly.current = true;
-          else if (how === 'sealed' && P.theirs?.exists) secondIn.current = true;
         }}
+        onSealing={(going) => setSecondIn(going && P.theirs?.exists === true && !P.theirs.removed)}
       />
     </section>
   );
@@ -176,9 +177,11 @@ function Line({ ctx, mine = false, text, fresh, onEdit }: { ctx: Ctx; mine?: boo
 
 // ------------------------------------------------------------------------------------------------- the sheet
 
-function SideSheet({ open, onClose, k, pair, meta, current, onWritten }: {
+function SideSheet({ open, onClose, k, pair, meta, current, onWritten, onSealing }: {
   open: boolean; onClose(): void; k: Keepsake; pair: SealedPair<SideBody>; meta: KeepsakeMeta | undefined; current: string;
   onWritten(how: 'plain' | 'edit' | 'sealed'): void;
+  /** true just before my line is sealed, false when that did not work */
+  onSealing(going: boolean): void;
 }): ReactElement {
   const { ctx } = useDriftwood();
   const partnerId = ctx.partner?.id ?? null;
@@ -212,7 +215,13 @@ function SideSheet({ open, onClose, k, pair, meta, current, onWritten }: {
   };
   const save = (): Promise<void> => attempt(async () => {
     if (!text.trim()) return;
-    await writeSide(ctx, k, pair, mode, text, !!current);
+    if (mode === 'sealed') onSealing(true);
+    try {
+      await writeSide(ctx, k, pair, mode, text, !!current);
+    } catch (e) {
+      onSealing(false);
+      throw e;
+    }
     onWritten(mode);
   });
   const takeBack = (): Promise<void> => attempt(async () => {

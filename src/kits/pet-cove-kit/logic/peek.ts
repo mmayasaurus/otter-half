@@ -23,7 +23,7 @@ const LOOK: Record<Whereabouts['state'], { pose: OtterPose; face: OtterFace }> =
   voyage: { pose: 'float', face: 'content' },
   resting: { pose: 'nap-blanket', face: 'sleepy' },
   asleep: { pose: 'sleep-kelp', face: 'sleepy' },
-  sheltering: { pose: 'peek', face: 'calm' },
+  sheltering: { pose: 'breathe', face: 'calm' },
 };
 export interface SceneOtter { id: string; name: string; where: Whereabouts }
 export interface Scene {

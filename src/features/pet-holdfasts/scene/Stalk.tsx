@@ -53,7 +53,7 @@ export function Bulb({ x, y, side, half = false, fresh = false, pearl = false }:
         <g style={{ clipPath: clip }}>
           <path d={BULB} transform="translate(0 1.6) scale(.86)" fill="var(--oh-select)" opacity={half ? 0.75 : 1} />
         </g>
-        {!half && <ellipse cx={-1.8} cy={6.6} rx={1.5} ry={2.4} fill="var(--oh-surface)" opacity={0.9} />}
+        {!half && <ellipse cx={-1.8} cy={6.6} rx={1.5} ry={2.4} fill="var(--hg-gleam)" opacity={0.9} />}
       </g>
       {pearl && <circle cy={8.8} r={3.6} fill="var(--oh-pearl-soft)" stroke="var(--oh-pearl)" strokeWidth={1} />}
       <path d={BULB} transform="translate(0 1)" fill="none" stroke="var(--oh-shell)" strokeWidth={1.5} strokeLinejoin="round" strokeDasharray={half ? '2.4 2' : undefined} />

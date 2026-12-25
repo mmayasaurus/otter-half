@@ -1,7 +1,6 @@
 // Cove settings: some shared, some mine, and two that need both of us (spec section 9).
 import { useCallback, useMemo } from 'react';
 import { db, useSession } from '@/core/sdk';
-import { settings as platformSettings } from '@/core/services';
 import { useFeatures } from '@/core/registry';
 import { COLL, COVE } from './constants';
 import { COVE_PLACES } from './content/places';
@@ -9,17 +8,10 @@ import { CoveError } from './errors';
 import { useEngine, useLists } from './hooks';
 import { SHARE_CATEGORIES } from './logic/share';
 import { colorsShown } from './pool';
+import { mirrorPearlMode, pearlModeOf } from './pearlMode';
 import { eveningHourOf } from './raft';
 import { crew, crewOrNull, ensureCove, mineOf, patchMine, settingsDoc } from './store';
-import type { CoveSettings, MemberId, RaftSettings } from './types';
-
-/** The setting `pet-goods-kit` reads before a Pearl purchase; kept equal to our effective value. */
-const PEARL_MODE_KEY = 'pet.pearlSpending';
-
-/** 'ask-first' as soon as either of us says so; going back to 'open' takes both. */
-export function pearlModeOf(doc: RaftSettings, ids: readonly MemberId[]): 'open' | 'ask-first' {
-  return ids.some((id) => doc.pearlVotes?.[id] === 'ask-first') ? 'ask-first' : 'open';
-}
+import type { CoveSettings } from './types';
 
 function read(): CoveSettings {
   const c = crewOrNull();
@@ -41,7 +33,7 @@ function read(): CoveSettings {
 
 async function save(patch: Partial<CoveSettings>): Promise<void> {
   await ensureCove();
-  const { me, ids } = crew();
+  const { me } = crew();
   const shared: Record<string, unknown> = {};
   const mine: Record<string, unknown> = {};
   if (patch.hemisphere !== undefined) shared.hemisphere = patch.hemisphere === 'south' ? 'south' : 'north';
@@ -62,7 +54,7 @@ async function save(patch: Partial<CoveSettings>): Promise<void> {
   }
   if (Object.keys(shared).length) await db.merge(COLL.raft, 'settings', shared);
   if (Object.keys(mine).length) await patchMine(mine);
-  if (vote !== undefined) await platformSettings.setSpace(PEARL_MODE_KEY, pearlModeOf(settingsDoc(), ids));
+  if (vote !== undefined) await mirrorPearlMode();
 }
 
 export function useCoveSettings(): [CoveSettings, (patch: Partial<CoveSettings>) => Promise<void>] {

@@ -1,15 +1,18 @@
-// Checklist item 20 on two real phones, through the real app: the kit's facades are imported in each page, and the
+// Checklist item 20 on two real phones, through the real app: the kit's own functions are called in each page, and the
 // screens are the shell's own /inbox and /wake.
 //   node scripts/play.mjs meta-notify            --theme dark | --w 360 | --reduced-motion
 export const route = '/wake';
 export const timeout = 420;
 
-const api = (p, facade, method, ...args) =>
-  p.evaluate(async ([from, name, params]) => {
-    const mod = await import(from);
-    return (from.includes('notify') ? mod.notify : mod.feed)[name](...params);
-  }, [`/src/core/${facade}/index.ts`, method, args]);
-const go = (p, path) => p.evaluate(async (to) => (await import('/src/core/nav/index.ts')).go(to), path);
+/** Runs in the page: a module as the page itself loaded it (the dev server adds ?t= to a file that has changed). */
+const load = `globalThis.__own ??= (path) => {
+  const urls = performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.pathname === path);
+  return import(urls.length ? urls.at(-1).pathname + urls.at(-1).search : path);
+}; performance.setResourceTimingBufferSize(5000);`;
+const API = '/src/kits/meta-notify/api.ts';
+const api = (p, area, method, ...args) =>
+  p.evaluate(async ([path, name, fn, params]) => (await globalThis.__own(path))[name][fn](...params), [API, area, method, args]);
+const go = (p, path) => p.evaluate(async ([from, to]) => (await globalThis.__own(from)).liveKit().platform.go(to), [API, path]);
 
 const TURN = {
   to: 'partner', cls: 'turn', kind: 'match.turn', moduleId: 'word-dive', title: 'Your move in Word Dive',
@@ -21,21 +24,32 @@ export default async function ({ a, b, shot, step, expect, log }) {
   const toast = (p) => p.getByTestId('otter-toast');
   const cards = (p) => p.locator('main li[data-notice]');
   /** The delivery state of a sent notice, read the way a feature reads it. */
-  const stamp = (id) => a.evaluate(async (noticeId) => (await import('/src/kits/meta-notify/api.ts')).liveKit().inbox.delivery(noticeId), id);
+  const stamp = (id) => a.evaluate(async ([path, noticeId]) => (await globalThis.__own(path)).liveKit().inbox.delivery(noticeId), [API, id]);
+
+  for (const p of [a, b]) {
+    await p.addInitScript(load); // from the start of the page: the browser's own list stops at 250 files
+    await p.reload();
+  }
 
   await step('both land on an empty Wake with its way home', async () => {
-    for (const p of [a, b]) await expect(p.getByText('Still water.', { exact: false })).toBeVisible({ timeout: 20_000 });
+    for (const p of [a, b]) await expect(p.getByText('Still water.', { exact: false })).toBeVisible({ timeout: 60_000 });
+    // The dev server hands out a screen's code on its first visit, so B has to have seen the inbox before the sea.
+    await go(b, '/inbox');
+    await expect(b.getByText('No bottles right now', { exact: false })).toBeVisible({ timeout: 60_000 });
+    await go(b, '/wake');
+    await expect(b.getByText('Still water.', { exact: false })).toBeVisible();
+    for (const p of [a, b]) await p.evaluate((path) => globalThis.__own(path).then(() => 0), API);
   });
 
   let id = '';
-  await step('(a) A sends a turn: B gets an otter toast, A reads "on their phone"', async () => {
+  await step('(a) A sends a turn: B gets an otter toast', async () => {
     const sent = Date.now();
     id = await api(a, 'notify', 'send', TURN);
-    await expect(toast(b)).toContainText('Your move in Word Dive');
+    await expect(toast(b)).toContainText('Your move in Word Dive', { timeout: 20_000 });
     log(`the toast showed ${Date.now() - sent} ms after the send was called (measured from outside the browsers)`);
-    await expect.poll(() => stamp(id), { timeout: 10_000 }).toBe('on-their-device');
   });
   await shot('toast', { settle: 300 });
+  await step('and A reads "on their phone"', () => expect.poll(() => stamp(id), { timeout: 10_000 }).toBe('on-their-device'));
 
   await step('(b) three more while B is out of range are still one bottle', async () => {
     await b.context().setOffline(true);

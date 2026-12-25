@@ -139,10 +139,11 @@ is idempotent, and every grant has a deterministic source, so running it on both
 - **The rollover timer** wakes at least hourly and looks again, instead of retrying after 60 s.
 - **Both-in lines do not promise a Pearl**, because the economy may be resting that day. The reward chips show what was paid.
 - **`home.cards` and `settings.sections` blocks.** The spec only wires `app.overlay`. The kit also offers its pieces to the
-  built-in Home and Settings. The home block disappears when another kit mounts `TideChart` or `PawHoldPad` on the screen.
+  built-in Home and Settings. The home block disappears when another kit mounts `TideChart` or `PawHoldPad` on the screen;
+  the settings block leaves out pace and going ashore when another kit owns `/settings/pace`.
 - **A `bumpStat` port**, off by default, for the Raft counters that `meta-keepsakes` lists (`meta-rhythm.pawHolds`,
   `.pawHoldLive`, `.tideGoalTiers`). Its member counter `meta-rhythm.daysStamped` is **not** sent: the spec allows no
-  per-member rhythm counter. That keystone can listen to `onRhythm('stamp')` with `first: true` and keep a private count.
+  per-member rhythm counter. `meta-keepsakes` keeps its own private count from `onRhythm('stamp')`.
 - **`postFeed` also gets `predicate`**, the line without its subject, which the default port sends to the activity feed.
 - **Extra fields and exports**, all additive: `ChartDay.stamps`, `ChartDay.held`, `marksFor`, `useMarksFor`.
 - **Extending an ashore period posts no second feed line.**

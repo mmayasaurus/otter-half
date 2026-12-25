@@ -96,7 +96,7 @@ export function PlacesCard(): ReactElement {
                   Next visit · {countdownLabel(visit.occ.inDays)}
                 </Chip>
               ) : (
-                <Button size="sm" variant="ghost" onClick={() => nav.go('/dates/new/visit')}>{T.addVisit}</Button>
+                <Button size="sm" variant="ghost" onClick={() => nav.go('/dates/new?kind=visit')}>{T.addVisit}</Button>
               )}
             </div>
           ) : null}

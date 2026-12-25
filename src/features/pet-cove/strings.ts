@@ -66,7 +66,6 @@ export const S = {
   vcLee: 'In the lee',
   vcSend: (name: string) => `Send ${name} off`,
   vcWarmth: (now: number) => `Warmth ${now}/10 for a Paddle`,
-  vcTitle: 'Voyage',
 
   // ---- my otter sheet (3.2) ------------------------------------------------------------------------------
   meetYourOtter: 'Meet your otter',
@@ -80,7 +79,6 @@ export const S = {
   rowTraits: 'Traits',
   rowDuo: 'Together you are',
   rowSky: 'Sky',
-  skyOnlyYou: 'Only you',
   skyShared: 'Sky shared',
   skyName: { sparkling: 'Sparkling', still: 'Still', choppy: 'Choppy', foggy: 'Foggy' } as Record<string, string>,
   lookingPool: 'Looking Pool',
@@ -122,7 +120,6 @@ export const S = {
   dockOpen: 'Open the paw dock',
   kelpWrapped: 'Wrapped in kelp. Anchored for the night.',
   rafted: 'Rafted up. One Pearl for the two of you.',
-  raftedNoPearl: 'Rafted up. Paws held, nobody drifts.',
   holdFailed: 'No signal just now. Try the paw again in a moment.',
   mornRafted: 'You two rafted up last night. One Pearl, already on the raft.',
   mornAnchored: (partnerOtter: string, myOtter: string) =>
@@ -234,7 +231,6 @@ export const S = {
   tinyGotIt: "I've got one",
   tinyBack: 'Pick a different one',
   offLead: (name: string) => `${name} is warm enough for a first paddle.`,
-  offGo: 'Off you go',
   offLine: 'Back in about five minutes with something for you.',
   offLook: 'Have a look around',
   offBusy: (name: string) => `${name} is already out on a voyage. The Float is all yours.`,

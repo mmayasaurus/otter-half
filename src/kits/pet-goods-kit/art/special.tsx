@@ -105,15 +105,16 @@ function Motif({ scene, c, view }: { scene: PostcardScene; c: PostcardColors; vi
           {put('button', 1, { x: 59, y: 77, s: 0.24 }, accent, 'd', L)}
         </>
       );
-    case 'shore':
+    case 'edge':
       return (
         <>
-          <path d="M10 74Q24 60 44 64T90 57V83H10Z" fill={sand.f} stroke={dark} strokeWidth={L} strokeLinejoin="round" />
-          {put('stone', 0, { x: 70, y: 62, s: 0.5 }, { f: '#AEB6B8', g: '#7B8589', d: dark, e: PAPER }, 'r', L)}
-          {put('shell', 2, { x: 66, y: 53, s: 0.27, r: -8 }, accent, 'a', L)}
-          {put('shell', 2, { x: 78, y: 56, s: 0.2, r: 12 }, { ...accent, f: PAPER, g: c.accent }, 'b', L)}
-          {put('plant', 0, { x: 26, y: 58, s: 0.4, r: -14 }, green, 'c', L)}
-          <path d="M12 79Q18 75 25 79T39 79T53 79" fill="none" stroke={PAPER} strokeWidth={2} strokeLinecap="round" />
+          <path d="M44 50Q52 47 60 50T76 50T89 50M52 58Q59 55 66 58T80 58T89 58" fill="none" stroke={mix(c.water, '#FFFFFF', 0.5)} strokeWidth={1.6} strokeLinecap="round" />
+          <circle cx={72} cy={33} r={6.5} fill={c.accent} stroke={dark} strokeWidth={L} />
+          {put('plant', 0, { x: 20, y: 52, s: 0.98 }, green, 'a', L)}
+          {put('plant', 0, { x: 35, y: 61, s: 0.74, flip: true }, green, 'b', L)}
+          {put('plant', 0, { x: 50, y: 71, s: 0.42 }, green, 'c', L)}
+          {put('bulb', 0, { x: 27, y: 72, s: 0.22 }, accent, 'd', L)}
+          <path d="M12 79Q19 75 26 79T40 79T54 79T68 79T88 79" fill="none" stroke={PAPER} strokeWidth={2} strokeLinecap="round" />
         </>
       );
     case 'arch':

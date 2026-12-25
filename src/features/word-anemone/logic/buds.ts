@@ -39,5 +39,8 @@ export function canLeaveBud(word: Word, open: readonly Bud[], sentCount: number,
   return null;
 }
 
+/** The kit counts every bud ever left on a ring, opened or not. */
+export const budsLeft = (sentCount: number): number => Math.max(0, MAX_BUDS - sentCount);
+
 export const budLabel = (payload: Pick<BudPayload, 'prefix' | 'length'>): string =>
   `${payload.prefix.toUpperCase()} · ${payload.length}`;

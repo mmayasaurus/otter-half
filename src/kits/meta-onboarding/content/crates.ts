@@ -23,36 +23,36 @@ export const CRATES: readonly CrateDef[] = [
   {
     day: 1, id: 'question', title: 'The question crate', emblem: 'clam',
     lines: ['A fresh question washes up each day.', 'Answer when it suits; both answers open together.'],
-    actions: [{ label: "Today's question", feature: 'us-tide-question', fallback: '/hub/together' }],
+    actions: [{ label: "Today's question", feature: 'us-tide-question', fallback: '/together' }],
   },
   {
     day: 2, id: 'play', title: 'The games crate', emblem: 'dice',
     lines: ['Games built for two schedules.', 'Take a turn now; the reply can come tonight.'],
-    actions: [{ label: 'Find a quick one', fallback: '/hub/play?minutes=5' }],
+    actions: [{ label: 'Find a quick one', fallback: '/play?f=quick' }],
     extra: 'nudges',
   },
   {
     day: 3, id: 'plans', title: 'The plans crate', emblem: 'pencil',
     lines: ["Lists you both edit, and a shelf for things you're looking forward to."],
     actions: [
-      { label: 'Start a list', feature: 'us-lists', fallback: '/hub/together' },
-      { label: 'Add something to look forward to', feature: 'us-calendar', fallback: '/hub/together' },
+      { label: 'Start a list', feature: 'us-lists', fallback: '/together' },
+      { label: 'Add something to look forward to', feature: 'us-calendar', fallback: '/together' },
     ],
   },
   {
     day: 4, id: 'voyage', title: "The explorer's crate", emblem: 'compass',
     lines: ['Your otter can head out exploring.', 'Expect a find and a postcard on the way home.'],
-    actions: [{ label: 'Send an otter out', feature: 'pet-voyages', fallback: '/hub/cove' }],
+    actions: [{ label: 'Send an otter out', feature: 'pet-voyages', fallback: '/cove' }],
   },
   {
     day: 5, id: 'heroes', title: 'The heroes crate', emblem: 'quill',
     lines: ['One long story for two.', 'It starts with each of you making a hero.'],
-    actions: [{ label: 'Make a hero', fallback: '/hub/adventure' }],
+    actions: [{ label: 'Make a hero', fallback: '/adventure' }],
   },
   {
     day: 6, id: 'memories', title: 'The memory crate', emblem: 'photo',
     lines: ["A place for photos, firsts and the things you'll want to find again."],
-    actions: [{ label: 'Keep a first memory', feature: 'us-memories', fallback: '/hub/together' }],
+    actions: [{ label: 'Keep a first memory', feature: 'us-memories', fallback: '/together' }],
   },
   {
     day: 7, id: 'pearls', title: 'The Pearls crate', emblem: 'pearl',

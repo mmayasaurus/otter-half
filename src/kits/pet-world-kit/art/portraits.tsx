@@ -93,7 +93,7 @@ const quill: Portrait = {
     </g>
   ),
   limb: <g><path d="M76 72C86 70 90 62 87 55" stroke={darken(crab, 0.12)} strokeWidth="5" strokeLinecap="round" fill="none" /><path d="M87 57C97 53 97 41 89 38C89 44 87 46 84 47C83 43 81 41 77 42C75 50 79 57 87 57Z" fill={crab} /></g>,
-  pivot: [77, 72], gift: [50, 88],
+  pivot: [77, 72], gift: [18, 96],
 };
 
 const hermit = '#d9764f';
@@ -283,7 +283,7 @@ const travelers: Portrait = {
   ),
   limb: <path d="M84 84C82 70 84 58 88 50C80 50 74 44 74 36C82 36 88 40 91 46C93 40 96 36 100 34C102 42 100 50 94 53C92 62 92 72 94 84Z" fill={darken(whale, 0.12)} />,
   front: (
-    <g><path d="M-4 84q8-5 16 0t16 0t16 0t16 0t16 0t16 0t16 0V104H-4Z" fill="#5d98a6" /><path d="M-4 84q8-5 16 0t16 0t16 0t16 0t16 0t16 0t16 0" stroke="#d9eff0" strokeWidth="2" fill="none" /><path d="M12 92q5-3 10 0t10 0M56 93q5-3 10 0t10 0" stroke="#a9d2d8" strokeWidth="1.6" fill="none" strokeLinecap="round" /></g>
+    <g><path d="M-4 84q8-5 16 0t16 0t16 0t16 0t16 0t16 0t16 0C110 98 88 104 52 104S-6 98-4 84Z" fill="#5d98a6" /><path d="M-4 84q8-5 16 0t16 0t16 0t16 0t16 0t16 0t16 0" stroke="#d9eff0" strokeWidth="2" fill="none" /><path d="M12 92q5-3 10 0t10 0M56 93q5-3 10 0t10 0" stroke="#a9d2d8" strokeWidth="1.6" fill="none" strokeLinecap="round" /></g>
   ),
   pivot: [89, 84], gift: [50, 82], turn: 11,
 };

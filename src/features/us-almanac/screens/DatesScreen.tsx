@@ -1,4 +1,4 @@
-// All key dates. The editor is part of the address: `/dates/new`, `/dates/new/:kind`, `/date/:id`.
+// All key dates. The editor is part of the address: `/dates/new` (with `?kind=`), `/date/:id`.
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useNav } from '@/core/nav';

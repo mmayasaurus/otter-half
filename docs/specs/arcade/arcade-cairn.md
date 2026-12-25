@@ -71,9 +71,9 @@ nothing: no timer, no decay, no expiry.
 **Solo pairing state.** Before a partner joins, the Shared Cairn and Pass the Paw cards show the kit's PartnerGate
 (the `needsPartner` default). Stack is fully available.
 
-**Ghosts.** All ghost UI is behind `KIT_CAPS.ghosts`, which is `false` in the kit today. While it is false: no
-ghost toggle, no mini tower, no "Race" row. Recording is still done (it is a few bytes) and `ghost` is still passed
-to `submitRun`.
+**Ghosts.** The kit stores ghosts now (`KIT_CAPS.ghosts` is `true`), so the mini tower (4.4) and the "Race" row (3.1) are
+live and part of v1. Keep the check: if the flag is ever false there is no ghost toggle, no mini tower and no "Race"
+row. Recording is done either way (it is a few bytes) and `ghost` is always passed to `submitRun`.
 
 ---
 
@@ -634,7 +634,11 @@ The keys pay once, so both phones may call safely and a mark cannot be farmed.
 | I covered | `turn` | "Your stone on the Shared Cairn" · "Mara put one on for you. Your turn's still here." | same key |
 | The cairn ended or reached the summit | `info` | "Your cairn stands at 31" · "It's on the shelf. Come and see its name." | `arcade-cairn:end:<no>` |
 
-- Skip the turn notice when `usePresence()` says the partner is online with `at` equal to `/f/arcade-cairn/shared`.
+- Always send the turn notice. Presence cannot tell whether the partner is on `/shared`: `usePresence().at` never holds
+  more than `/f/arcade-cairn`, so a partner in the middle of a Stack would be missed. The shell already shows no toast
+  for an item whose link is the screen being looked at.
+- While `/shared` is open, visible and it is my turn, an unread `arcade-cairn:turn:<myId>` item in `useInbox()` is
+  cleared as soon as it appears. Run this from the inbox, not from the board: the notice can arrive after the board.
 - After my drop: `notify.clear('arcade-cairn:turn:<myId>')`. When a cairn ends, clear both turn keys.
 - No reminder is ever sent for an old turn, and starting a cairn does not notify until its first stone lands.
 
@@ -720,11 +724,12 @@ No widget in v1.
 8. A finished Stack shows `<ResultsScreen>`; **Dip again** has a new stone sliding within 300 ms.
 9. A daily link plays the day's seed and is counted once; a blind challenge can be sent and answered, and shows no
    score of the partner before the reveal.
-10. With `KIT_CAPS.ghosts` false there is no trace of ghost UI and no console error. With it true (test override) a
-    chase shows the mini tower ending at the challenger's height.
+10. A chase shows the mini tower ending at the challenger's height. With `KIT_CAPS.ghosts` mocked to false there is no
+    trace of ghost UI and no console error.
 11. **Two phones:** A starts a Shared Cairn and places a stone. B gets one turn notice, opens it, sees the replay
     once, places a stone; A's open screen shows B's drop and "Your stone" without a reload. Both show height 2 and
-    the same two stones in two colours and patterns.
+    the same two stones in two colours and patterns. While both have `/shared` open, no toast appears and no unread
+    item is left behind; with B on `/play` instead, B does get the notice.
 12. **Out of turn:** while it is B's turn, A has no Ready button, and a forced `placeStone` for A returns
     `not-your-turn`.
 13. **Stale write:** two sessions of A press Ready on the same turn and both tap. Exactly one stone lands; the other
@@ -819,3 +824,14 @@ past the first eight; the ghost mini tower (leave recording in); cover for me; P
 **Later:** a versus form where partners alternate and the one whose stone holds longest takes the knot; wind gusts
 as a weekly variation; stone skins earned by height; a one-tap reaction to a partner's drop; watching the slide live
 over a channel when both are online; sharing a shelf cairn as a picture; a home-screen widget.
+
+---
+
+## Changes
+
+Review pass, for anyone who has already started from this file:
+
+- 2, 3.1 and checklist 10: `KIT_CAPS.ghosts` is true in the finished kit, so ghost racing is v1 scope. It stays in the cut
+  order of 11.6.
+- 7: the turn notice is always sent. The old test compared presence with a sub-path that presence never contains.
+- All vectors in 4.9 were run again with the platform `rng`, ghost string included, and hold.

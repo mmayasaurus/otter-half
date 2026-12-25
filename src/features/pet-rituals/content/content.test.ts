@@ -1,13 +1,12 @@
-import { readFileSync, readdirSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { BREATH_CLOSINGS, NOTE_CHIPS, OWN_CLOSINGS } from './breath';
 import { CUSTOM_ITEM, DEFAULT_ITEM_IDS, LANTERN_ITEMS, LANTERN_LINES, LINE_NEEDS_PARKED } from './lantern';
 import { RAFT_CAPTIONS, fill } from './raft';
 
 const BANNED = /\b(streaks?|missed|failed|lapsed|forgot|overdue|lonely|sad otter|come back|should|must|pets?|waiting for|not yet)\b/i;
-const files = readdirSync(import.meta.dirname).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
+const files = import.meta.glob<string>(['./*.ts', '!./*.test.ts'], { query: '?raw', import: 'default', eager: true });
 /** Every quoted string of the content files, templates included. */
-const strings = files.flatMap((f) => [...readFileSync(`${import.meta.dirname}/${f}`, 'utf8').replace(/^\s*(\/\/|\/?\*).*$/gm, '').matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? m[3]));
+const strings = Object.values(files).flatMap((text) => [...text.replace(/^\s*(\/\/|\/?\*).*$/gm, '').matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`([^`]*)`/g)].map((m) => m[1] ?? m[2] ?? m[3]));
 
 it('uses none of the banned words', () => {
   expect(strings.length).toBeGreaterThan(200);

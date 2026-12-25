@@ -23,9 +23,10 @@ export function PawsOverEyesOtter({ member, size = 76 }: { member: Member | null
     <span className="pk-cameo" style={{ width: size, height: size }} aria-hidden="true">
       <OtterAvatar look={look} size={size} mood="calm" animated={false} />
       <svg viewBox="0 0 120 120" className="pk-cameo__over">
-        <g fill={look.fur} stroke="var(--oh-ink)" strokeOpacity="0.45" strokeWidth="2">
-          <path d="M22 88 Q22 60 38 49 Q52 44 55 56 Q55 68 42 73 Q38 82 38 94Z" />
-          <path d="M98 88 Q98 60 82 49 Q68 44 65 56 Q65 68 78 73 Q82 82 82 94Z" />
+        <g style={{ fill: `color-mix(in oklab, ${look.fur} 72%, white)` }} stroke="black" strokeOpacity="0.55" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 96 Q15 66 27 52 Q38 42 52 48 Q59 54 53 63 Q44 70 40 76 Q38 86 39 98Z" />
+          <path d="M100 96 Q105 66 93 52 Q82 42 68 48 Q61 54 67 63 Q76 70 80 76 Q82 86 81 98Z" />
+          <path d="M44 49 L42 57 M51 51 L48 58 M76 49 L78 57 M69 51 L72 58" fill="none" />
         </g>
       </svg>
     </span>

@@ -176,57 +176,66 @@ describe('keeping, reacting, opening', () => {
 });
 
 describe('Raft Day', () => {
-  const raftday = (raft: ReturnType<typeof setup>['raft']) => raft.doc<RaftDayDoc>(COLL.raftdays, '2027-01');
-  it('gives one card, one grant, one keepsake, one line and one notice each, in any interleaving', async () => {
-    const { raft, a, b } = setup({ now: noon('2027-01-01') });
+  const RD: Live = {
+    ...LIVE, pairedDay: START, raftDay: { n: 1, date: '2027-01-01', question: { id: 'q7', text: 'What did the tide bring us?' } },
+  };
+  function onRaftDay() {
+    const all = setup({ now: noon('2027-01-01') });
+    [all.a, all.b].forEach((s) => s.setLive(RD));
+    return { ...all, stored: () => all.raft.doc<RaftDayDoc>(COLL.raftdays, '2027-01') };
+  }
+  it('gives one card and one keepsake in any interleaving, and leaves gift, line and notice to the Almanac', async () => {
+    const { raft, a, b, stored } = onRaftDay();
     raft.wake({ id: 'g', at: noon('2026-12-20'), moduleId: 'table-crabs' });
     await Promise.all([a.ensureCurrent(), b.ensureCurrent()]);
     raft.advanceDays(1);
     await Promise.all([b.ensureCurrent(), a.ensureCurrent()]);
-    expect(raftday(raft)).toMatchObject({ n: 1, effects: true, cardId: 'recap.raft-day.2027-01' });
-    expect([...raft.grants.values()].filter((g) => g.key === 'milestone.raft-day')).toHaveLength(1);
+    expect(stored()).toMatchObject({ n: 1, day: '2027-01-01', questionId: 'q7', effects: true, cardId: 'recap.raft-day.2027-01' });
     expect([...raft.cards.keys()]).toEqual(['recap.raft-day.2027-01']);
-    expect([...raft.posts.values()].filter((x) => x.kind === 'recap.raft-day')).toHaveLength(1);
-    expect([...raft.notices.values()].filter((n) => n.kind === 'recap.raft-day')).toHaveLength(2);
+    expect([...raft.grants.keys()].join()).not.toContain('raft-day');
+    expect([...raft.posts.values(), ...raft.notices.values()].map((x) => x.kind).join()).not.toContain('raft');
     expect(raft.stats.get('meta-recap.raftdays')).toBe(1);
     expect(a.homeRaftDay()).toEqual({ month: '2027-01' });
+    raft.advanceDays(3);
+    expect(a.homeRaftDay()).toBeNull();
   });
   it('finishes what a phone left half done', async () => {
-    const { raft, phoneA, a, b } = setup({ now: noon('2027-01-01') });
-    const grant = phoneA.services.grant;
-    phoneA.services.grant = () => Promise.reject(new Error('the phone went under'));
+    const { raft, phoneA, a, b, stored } = onRaftDay();
+    phoneA.services.saveCard = () => Promise.reject(new Error('the phone went under'));
     errors.mockImplementation(() => {});
     await a.ensureCurrent();
     expect(errors).toHaveBeenCalledTimes(1);
     errors.mockClear();
-    phoneA.services.grant = grant;
-    expect(raftday(raft)?.effects).toBeUndefined();
+    expect(stored()?.effects).toBeUndefined();
+    await b.ensureCurrent();
+    expect(raft.cards.size).toBe(0); // the other phone may still be at it
     raft.advance(3 * 60_000);
     await b.ensureCurrent();
-    expect(raftday(raft)?.effects).toBe(true);
-    expect([...raft.grants.keys()]).toContain('milestone.raft-day|2027-01');
+    expect(stored()?.effects).toBe(true);
     expect(raft.cards.size).toBe(1);
   });
-  it('waits for a partner and uses the pairing day it is given', async () => {
-    const alone = setup({ now: noon('2027-01-01'), members: [{ id: ANA, name: 'Ana' }] });
-    await alone.a.ensureCurrent();
-    expect(raftday(alone.raft)).toBeUndefined();
-    const wired = setup({ now: noon('2027-01-03') });
-    wired.a.setLive({ ...LIVE, pairedAt: noon('2026-12-04') });
-    await wired.a.ensureCurrent();
-    expect(raftday(wired.raft)).toBeUndefined();
-    wired.raft.advanceDays(1);
-    await wired.a.ensureCurrent();
-    expect(raftday(wired.raft)?.day).toBe('2027-01-04');
+  it('does nothing without a Raft Day, and waits for signal with one', async () => {
+    const { raft, phoneA, a, stored } = onRaftDay();
+    a.setLive(LIVE);
+    await a.ensureCurrent();
+    expect(stored()).toBeUndefined();
+    phoneA.setOnline(false);
+    a.setLive(RD);
+    await a.ensureCurrent();
+    expect(a.raftDayView().status).toBe('none');
+    phoneA.setOnline(true);
+    await a.ensureCurrent();
+    expect(stored()?.n).toBe(1);
+    expect(raft.cards.size).toBe(1);
   });
-  it('carries on without a kept question when that kit fails', async () => {
-    const { raft, a } = setup({ now: noon('2027-01-01') });
-    a.setLive({ ...LIVE, favouriteQuestion: () => Promise.reject(new Error('no')) });
+  it('carries on without a kept question when that source fails', async () => {
+    const { a, stored } = onRaftDay();
+    a.setLive({ ...RD, favouriteQuestion: () => Promise.reject(new Error('no')) });
     errors.mockImplementation(() => {});
     await a.ensureCurrent();
     expect(errors).toHaveBeenCalledTimes(1);
     errors.mockClear();
-    expect(raftday(raft)?.card.rows.map((r) => r.key)).toEqual(['together']);
+    expect(stored()?.card.rows.map((r) => r.key)).toEqual(['together']);
   });
 });
 

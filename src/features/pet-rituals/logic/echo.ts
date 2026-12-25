@@ -41,19 +41,15 @@ export function pushEvent(events: readonly ThumbEvent[], next: ThumbEvent): Thum
 /** Strictly alternating events that start with a breath in. */
 const alternating = (events: readonly ThumbEvent[]): ThumbEvent[] => events.reduce<ThumbEvent[]>(pushEvent, []);
 
-/** Phases shorter than a bounce are slips of the thumb: the shortest goes first and its neighbours merge. */
+/** Phases shorter than a bounce are slips of the thumb: from left to right, each goes and its neighbours merge. */
 function withoutBounces(events: readonly ThumbEvent[]): ThumbEvent[] {
   const ev = alternating(events);
-  for (;;) {
-    let at = -1;
-    let shortest: number = ECHO.bounceMs;
-    for (let i = 0; i + 1 < ev.length; i++) {
-      const len = ev[i + 1].at - ev[i].at;
-      if (len < shortest) { shortest = len; at = i; }
-    }
-    if (at < 0) return ev;
-    ev.splice(at, 2);
+  for (let i = 0; i + 1 < ev.length;) {
+    if (ev[i + 1].at - ev[i].at >= ECHO.bounceMs) { i++; continue; }
+    ev.splice(i, 2);
+    i = Math.max(0, i - 1);
   }
+  return ev;
 }
 
 /** Alternating phase lengths [in, out, in, out, …] of a recording that ended at `endMs`. Always an even count. */

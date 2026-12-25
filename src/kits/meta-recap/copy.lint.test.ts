@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { lintStrings } from '@/core/copy';
-import { FRESH_QUESTIONS } from './questions';
 import { COPY_ALLOW, NOTICES, S, bank, usableBank } from './strings';
 import { NUMBER_SOURCES } from './config';
 
@@ -10,9 +9,6 @@ describe('copy', () => {
   });
   it('passes in nudge mode where it can reach a lock screen', () => {
     expect(lintStrings(NOTICES, {}, { nudge: true })).toEqual([]);
-  });
-  it('asks gently', () => {
-    expect(lintStrings(Object.fromEntries(FRESH_QUESTIONS.map((q) => [`question.${q.id}`, q.text])))).toEqual([]);
   });
   it('has the full banks', () => {
     expect(bank('moment.title')).toHaveLength(8);

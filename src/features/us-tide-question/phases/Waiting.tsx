@@ -70,7 +70,7 @@ export function Waiting({ day, prompt, mine, justSealed, pending, busy, sentAhea
       <PartnerGate compact title="A clamshell for two" body="Your answer keeps here. It opens once your partner has joined and added theirs.">
         <Row gap={2} wrap justify="center">
           {sentAhead && <ThreadButton target={dayRef(day.day, neutral(day.promptText))} />}
-          {!waved && <Button variant="ghost" size="sm" icon="👋" disabled={busy} onClick={onWave}>Wave</Button>}
+          {!sentAhead && !waved && <Button variant="ghost" size="sm" icon="👋" disabled={busy} onClick={onWave}>Wave</Button>}
         </Row>
       </PartnerGate>
     </div>

@@ -5,7 +5,7 @@ import { go, useNav } from '@/core/nav';
 import { Card, ChipGroup, cx, ListRow, Section, SegmentedControl } from '@/core/ui';
 import { ProfileSheet, useTogetherProfile, useWavesLeftToday, WAVE_CAP, type TogetherProfile } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
-import { NOTIFICATION_SETTINGS, useHasNotificationSettings, useInstalled } from '../platform';
+import { APP_SETTINGS, useInstalled } from '../platform';
 import { longWeekday, shortWeekday } from '../words';
 
 const T = COPY.settings;
@@ -31,7 +31,6 @@ export function JarDayChips({ value, onChange, hint }: { value: Weekday; onChang
 export function TogetherSettings(): ReactElement {
   const nav = useNav();
   const installed = useInstalled();
-  const notifications = useHasNotificationSettings();
   const [profile, patch] = useTogetherProfile();
   const [zone, setZone] = useState(false);
   return (
@@ -59,7 +58,7 @@ export function TogetherSettings(): ReactElement {
           {installed.has('us-chat') ? <ListRow clamp={false} leading="💬" title={T.seen} subtitle={T.seenSub} onClick={() => nav.open('us-chat', '/settings')} /> : null}
           <Waves />
           <ListRow clamp={false} leading="🧭" title={T.zone} onClick={() => setZone(true)} />
-          {notifications ? <ListRow clamp={false} leading="🔔" title={T.notifications} onClick={() => go(NOTIFICATION_SETTINGS)} /> : null}
+          <ListRow clamp={false} leading="🔔" title={T.notifications} onClick={() => go(APP_SETTINGS)} />
           <ListRow clamp={false} leading="🪄" title={T.setup} onClick={() => nav.go('/setup')} />
         </div>
       </Card>

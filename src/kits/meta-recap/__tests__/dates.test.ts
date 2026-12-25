@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDays, dayDiff, daysInMonth, isoWeekOf, latestRaftDay, nextDueReport, previousRaftDay, rangeLabel, weekdayName, weekdayOf,
+  addDays, dayDiff, daysInMonth, isoWeekOf, nextDueReport, previousRaftDay, rangeLabel, weekdayName, weekdayOf,
 } from '../logic/dates';
 import { bestBy, hash32, pickFrom } from '../logic/hash';
 
@@ -82,20 +82,15 @@ describe('nextDueReport', () => {
   });
 });
 
-describe('latestRaftDay', () => {
-  it('uses the last day of short months', () => {
-    expect(latestRaftDay('2027-03-01', '2027-01-31')).toEqual({ day: '2027-02-28', month: '2027-02', n: 1 });
-    expect(latestRaftDay('2028-02-29', '2027-01-31')?.day).toBe('2028-02-29');
-    expect(latestRaftDay('2027-04-30', '2027-01-31')).toEqual({ day: '2027-04-30', month: '2027-04', n: 3 });
-  });
-  it('has none in the pairing month, and counts twelve on the first anniversary', () => {
-    expect(latestRaftDay('2026-12-31', '2026-12-05')).toBeNull();
-    expect(latestRaftDay('2027-01-04', '2026-12-05')).toBeNull();
-    expect(latestRaftDay('2027-01-05', '2026-12-05')).toEqual({ day: '2027-01-05', month: '2027-01', n: 1 });
-    expect(latestRaftDay('2027-12-05', '2026-12-05')?.n).toBe(12);
-  });
-  it('finds the one before', () => {
-    expect(previousRaftDay('2027-02-28', '2026-12-31')).toBe('2027-01-31');
+describe('previousRaftDay', () => {
+  it('is the pairing day for the first one', () => {
     expect(previousRaftDay('2027-01-05', '2026-12-05')).toBe('2026-12-05');
+    expect(previousRaftDay('2027-02-28', '2027-01-31')).toBe('2027-01-31');
+  });
+  it('clamps to short months and crosses the year', () => {
+    expect(previousRaftDay('2027-03-31', '2026-12-31')).toBe('2027-02-28');
+    expect(previousRaftDay('2028-03-31', '2026-12-31')).toBe('2028-02-29');
+    expect(previousRaftDay('2027-02-28', '2026-12-31')).toBe('2027-01-31');
+    expect(previousRaftDay('2028-01-05', '2026-12-05')).toBe('2027-12-05');
   });
 });

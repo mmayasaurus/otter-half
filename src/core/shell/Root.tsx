@@ -9,9 +9,10 @@ import { PREF, usePref } from '@/core/prefs';
 import { ShellRouteView, loadFeatures, loadShellExtensions, useShellRoute } from '@/core/registry';
 import { go } from '@/core/nav';
 import { useLocation } from 'wouter';
+import { forgetDevice } from './boot/forget';
 import { getLanding } from './boot/landing';
 import { useThemeSync } from './boot/theme';
-import { signedOutPath } from './logic/gate';
+import { isPublicPath, signedOutPath } from './logic/gate';
 import { startInstallWatcher } from './pwa/install';
 import { startServiceWorker } from './pwa/sw';
 import { ErrorBoundary } from './host/ErrorBoundary';
@@ -53,10 +54,18 @@ function Gate() {
   // Just signed in on this page: the built-in onboarding left word where to go. Go there before the frame mounts,
   // or its redirect for finished onboarding addresses would race us.
   const wasSignedOut = useRef(false);
+  const wasReady = useRef(false);
   const landing = ready && wasSignedOut.current ? getLanding() : null;
   useLayoutEffect(() => {
-    if (session.status === 'signed-out') wasSignedOut.current = true;
-    else if (ready) {
+    if (session.status === 'signed-out') {
+      wasSignedOut.current = true;
+      if (!wasReady.current) return;
+      // Signed out, or the Raft was deleted, here or on another device.
+      wasReady.current = false;
+      forgetDevice();
+      if (!isPublicPath(path)) go('/', { replace: true });
+    } else if (ready) {
+      wasReady.current = true;
       wasSignedOut.current = false;
       if (landing && landing !== path) go(landing, { replace: true });
     }

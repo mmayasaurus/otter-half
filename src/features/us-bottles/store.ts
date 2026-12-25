@@ -3,7 +3,7 @@
 import { link } from '@/core/nav';
 import { db, newId, now, session } from '@/core/sdk';
 import { day, notify } from '@/core/services';
-import { hasMoment, isKept, keep, moment, unkeep, type KeyDate } from '@/kits/us-common-kit';
+import { isKept, keep, moment, unkeep, type KeyDate } from '@/kits/us-common-kit';
 import { sealEnvelope, tellSenderNow, unsendEnvelope, type Envelope } from '@/kits/us-seal-kit';
 import { NOTICE, say } from './copy';
 import {
@@ -76,11 +76,11 @@ export async function noticeOnce(slot: string, work: () => Promise<void>): Promi
     busyNotices.delete(id);
   }
 }
-/** Forgets notes about notices that can no longer be due. */
+/** Forgets notes about notices that can no longer be due. Openings are remembered: a letter told late must not count twice. */
 export async function tidyNotices(): Promise<void> {
   await db.load(MARKS);
   const old = db.list<Partial<NoticeMark>>(MARKS)
-    .filter((d) => d.id.startsWith('n.') && typeof d.data?.notedAt === 'number' && now() - d.data.notedAt > LIMITS.removedMs + LIMITS.readyWindowMs);
+    .filter((d) => d.id.startsWith('n.') && !d.id.startsWith('n.opened.') && typeof d.data?.notedAt === 'number' && now() - d.data.notedAt > LIMITS.removedMs + LIMITS.readyWindowMs);
   if (old.length) await db.batch(old.slice(0, 50).map((d) => ({ op: 'del' as const, coll: MARKS, id: d.id })));
 }
 
@@ -148,15 +148,15 @@ export async function takeBack(e: Bottle, o: { myTz: string; keyDates: KeyDate[]
 
 // ------------------------------------------------------------------------------------------------- opening
 
-const announced = new Set<string>();
-/** The writer knows: count it, and for an open-when bottle tell them. Safe to call again and again. */
+/** The writer knows: count it once, and for an open-when bottle tell them. Safe to call again and again. */
 export async function announceOpened(e: Bottle): Promise<void> {
-  if (e.mine || announced.has(e.id) || hasMoment('bottle.opened', e.id)) return;
-  announced.add(e.id);
-  moment('bottle.opened', { key: e.id, about: noteRef(e.id, e.label) });
-  if (e.rule.type !== 'reader-choice') return;
-  const { me } = names();
-  await send({ title: say(NOTICE.opened, { me }), body: NOTICE.bodyOpened, path: routes.note(e.id), key: noticeKey.opened(e.id) });
+  if (e.mine) return;
+  await noticeOnce(`opened.${e.id}`, async () => {
+    moment('bottle.opened', { about: noteRef(e.id, e.label) });
+    if (e.rule.type !== 'reader-choice') return;
+    const { me } = names();
+    await send({ title: say(NOTICE.opened, { me }), body: NOTICE.bodyOpened, path: routes.note(e.id), key: noticeKey.opened(e.id) });
+  });
 }
 /** After the ceremony. A private opening touches nothing but my own inbox. */
 export async function onOpened(e: Bottle, told: boolean): Promise<void> {

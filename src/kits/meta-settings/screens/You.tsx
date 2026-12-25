@@ -60,30 +60,32 @@ export default function You(): ReactElement | null {
         <span className="block text-sm font-bold">{field.draft || names.me}</span>
         {str('you.preview')}
       </p>
-      <fieldset className="lk-set mt-6">
-        <legend className="lk-label mb-2">{str('you.colour')}</legend>
-        <div className="grid grid-cols-4 gap-x-2 gap-y-3">
-          {swatches(me.color).map((c) => {
-            const taken = partner?.color.toLowerCase() === c.color.toLowerCase();
-            const mine = colour.toLowerCase() === c.color.toLowerCase();
-            return (
-              <label key={c.id} className={`relative flex flex-col items-center gap-1 text-center text-xs font-bold ${taken ? 'text-ink-2' : 'cursor-pointer'}`}>
-                <input
-                  type="radio" name="locker-colour" className="peer absolute inset-x-0 top-0 h-12 w-full opacity-0"
-                  checked={mine} disabled={taken || !online} onChange={() => pick(c.color)}
-                />
-                <span
-                  className="grid size-12 place-items-center rounded-[45%_55%_52%_48%] text-white outline-offset-2 peer-focus-visible:outline-3 peer-focus-visible:outline-primary"
-                  style={{ background: c.color, opacity: taken ? 0.45 : 1 }}
-                >
-                  {mine && <Check size={24} strokeWidth={3.5} aria-hidden="true" style={{ filter: 'drop-shadow(0 1px 1px rgb(0 0 0 / 0.5))' }} />}
-                </span>
-                {taken ? str('you.colour.taken', { partner: names.partner }) : c.name}
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+      <div className="mt-6">
+        <fieldset className="lk-set">
+          <legend className="lk-label mb-2">{str('you.colour')}</legend>
+          <div className="grid grid-cols-4 gap-x-2 gap-y-3">
+            {swatches(me.color).map((c) => {
+              const taken = partner?.color.toLowerCase() === c.color.toLowerCase();
+              const mine = colour.toLowerCase() === c.color.toLowerCase();
+              return (
+                <label key={c.id} className={`relative flex flex-col items-center gap-1 text-center text-xs font-bold ${taken ? 'text-ink-2' : 'cursor-pointer'}`}>
+                  <input
+                    type="radio" name="locker-colour" className="peer absolute inset-x-0 top-0 h-12 w-full opacity-0"
+                    checked={mine} disabled={taken || !online} onChange={() => pick(c.color)}
+                  />
+                  <span
+                    className="grid size-12 place-items-center rounded-[45%_55%_52%_48%] text-white outline-offset-2 peer-focus-visible:outline-3 peer-focus-visible:outline-primary"
+                    style={{ background: c.color, opacity: taken ? 0.45 : 1 }}
+                  >
+                    {mine && <Check size={24} strokeWidth={3.5} aria-hidden="true" style={{ filter: 'drop-shadow(0 1px 1px rgb(0 0 0 / 0.5))' }} />}
+                  </span>
+                  {taken ? str('you.colour.taken', { partner: names.partner }) : c.name}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      </div>
       {line}
       <SettingsGroup>
         <ActionRow label={str('you.otter')} onPress={() => setOtter(true)} />

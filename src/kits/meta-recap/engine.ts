@@ -16,6 +16,8 @@ export interface Engine {
   parts: Parts;
   /** Otter looks by member, me first. */
   useOtters: () => { id: MemberId; name: string; look: OtterLook }[];
+  /** True once both answers of that Raft Day are open in the Almanac. */
+  useAnswersOpen: (n: number) => boolean;
 }
 
 let installed: Engine | null = null;

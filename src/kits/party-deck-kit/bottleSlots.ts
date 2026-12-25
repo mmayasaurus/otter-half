@@ -1,5 +1,6 @@
 // The registry of decks that take bottles. The deck ids here are a contract (spec 6.3): a game that accepts
-// bottles defines its deck with exactly the id in its row and supplies custom.fromCustom.
+// bottles defines its deck with exactly the id in its row and supplies custom.fromCustom. Every row needs a shipped
+// deck, or its bottles never wash up; 'party-trivia.about-us' is reserved for a round that does not exist yet.
 import { moduleOf } from './defineDeck';
 import type { BottleSlot } from './types';
 
@@ -14,6 +15,7 @@ export const BOTTLE_SLOTS: BottleSlot[] = [
       { key: 'b', label: '…or this', required: true, maxLen: 60 },
     ],
   }),
+  // Id and fields as party-know-you defines and reads them; see docs/requests/party-deck-kit--know-you-bottle-id.md.
   slot({
     deckId: 'party-know-you.questions', label: 'A question about you',
     hint: "Something you'd love them to guess about you.", placeholder: 'What would I order if nobody was watching?',
@@ -43,16 +45,6 @@ export const BOTTLE_SLOTS: BottleSlot[] = [
   slot({
     deckId: 'party-confessions.never', label: 'A "never have I" line', hint: 'Something small, daft and true to life.',
     placeholder: '…pretended to recognise someone who waved at me.',
-  }),
-  slot({
-    deckId: 'party-trivia.about-us', label: 'A question about us', hint: 'Only the two of you could know this one.',
-    placeholder: 'Where did we shelter from the rain that time?',
-    fields: [
-      { key: 'answer', label: 'Answer', required: true, maxLen: 40 },
-      { key: 'd1', label: 'Decoy 1', required: true, maxLen: 40 },
-      { key: 'd2', label: 'Decoy 2', required: true, maxLen: 40 },
-      { key: 'd3', label: 'Decoy 3', maxLen: 40 },
-    ],
   }),
   slot({
     deckId: 'party-doodle.words', label: 'A word to draw', hint: 'One thing, drawable in a minute.',

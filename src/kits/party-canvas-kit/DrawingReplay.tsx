@@ -23,8 +23,11 @@ const NEXT: Record<Speed, Speed> = { 1: 2, 2: 4, 4: 1 };
 /** the scrubber and onProgress move at most this often (ms) */
 const REPORT_MS = 100;
 
+/** The corner button over the page. On a small page only its icon shows; the name stays for screen readers. */
+const corner = '@container pointer-events-none absolute inset-0';
+const cornerText = 'sr-only @min-[240px]:not-sr-only';
 const cornerButton =
-  'absolute right-2.5 bottom-2.5 flex min-h-11 items-center gap-1.5 rounded-pill bg-surface px-4 text-sm font-extrabold text-ink shadow-card transition-transform active:scale-95';
+  'pointer-events-auto absolute right-2.5 bottom-2.5 flex min-w-11 justify-center min-h-11 items-center gap-1.5 rounded-pill bg-surface px-3 text-sm font-extrabold text-ink shadow-card transition-transform active:scale-95';
 
 export function DrawingReplay({
   drawing: source, alt, speed: speedProp = 1, autoPlay = true, scrub = false, skippable = false, gapCap = LIMITS.GAP_CAP,
@@ -202,22 +205,26 @@ export function DrawingReplay({
         )}
         {penTip && !still && <PenTip ref={pen} color={tipColor ?? partner?.color ?? 'var(--color-accent)'} />}
         {!still && !view.playing && !scrub && (
-          <button type="button" className={cornerButton} onClick={play}>
-            <PlayIcon size={18} aria-hidden="true" />
-            {playLabel}
-          </button>
+          <span className={corner}>
+            <button type="button" className={cornerButton} onClick={play}>
+              <PlayIcon size={18} aria-hidden="true" />
+              <span className={cornerText}>{playLabel}</span>
+            </button>
+          </span>
         )}
         {!still && view.playing && skippable && !atEnd && (
-          <button
-            type="button" className={cornerButton}
-            onClick={() => {
-              player.skip();
-              show();
-            }}
-          >
-            {COPY.skip}
-            <SkipForward size={18} aria-hidden="true" />
-          </button>
+          <span className={corner}>
+            <button
+              type="button" className={cornerButton}
+              onClick={() => {
+                player.skip();
+                show();
+              }}
+            >
+              <span className={cornerText}>{COPY.skip}</span>
+              <SkipForward size={18} aria-hidden="true" />
+            </button>
+          </span>
         )}
       </InkSurface>
       {scrub && !still && (

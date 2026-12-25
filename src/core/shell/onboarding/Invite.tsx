@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Copy, RefreshCw, Share2 } from 'lucide-react';
 import { Button, OtterAvatar, Screen, Skeleton, toast } from '@/core/ui';
 import { celebrate, haptics } from '@/core/fx';
-import { session, useMe, usePartner, useSpace, type CodeTicket } from '@/core/sdk';
+import { now, session, useMe, usePartner, useSpace, type CodeTicket } from '@/core/sdk';
 import { go } from '@/core/nav';
 import { classifyCodeError, codeLink, formatCode, type CodeKind, type CodeProblem } from '../logic/codes';
 import { QrCode } from '../parts/QrCode';
@@ -13,7 +13,7 @@ import { useNow } from '../hooks';
 
 function timeLeft(ms: number): string {
   if (ms <= 0) return 'This code has run out.';
-  const minutes = Math.ceil(ms / 60_000);
+  const minutes = Math.max(1, Math.round(ms / 60_000));
   if (minutes < 60) return `Works once, for the next ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
   const hours = Math.round(minutes / 60);
   return `Works once, for the next ${hours} ${hours === 1 ? 'hour' : 'hours'}.`;
@@ -37,7 +37,7 @@ function ask(kind: CodeKind, key: string): Promise<CodeTicket> {
   return request;
 }
 
-function useTicket(kind: CodeKind, owner: string): { ticket: CodeTicket | null; problem: CodeProblem | null; renew: () => void } {
+function useTicket(kind: CodeKind, owner: string, wanted = true): { ticket: CodeTicket | null; problem: CodeProblem | null; renew: () => void } {
   const key = `${owner}:${kind}`;
   const [ticket, setTicket] = useState<CodeTicket | null>(tickets.get(key) ?? null);
   const [problem, setProblem] = useState<CodeProblem | null>(null);
@@ -47,9 +47,10 @@ function useTicket(kind: CodeKind, owner: string): { ticket: CodeTicket | null; 
     ask(kind, key).then(setTicket, (error: unknown) => setProblem(classifyCodeError(error)));
   }, [kind, key]);
   useEffect(() => {
+    if (!wanted) return;
     const held = tickets.get(key);
-    if (!held || held.expiresAt - Date.now() < 60_000) load();
-  }, [key, load]);
+    if (!held || held.expiresAt - now() < 60_000) load();
+  }, [key, load, wanted]);
   return { ticket, problem, renew: load };
 }
 
@@ -92,7 +93,7 @@ export function InviteScreen() {
   const space = useSpace();
   // Straight from launching the Raft: "in I go" instead of a back arrow into onboarding.
   const [fresh] = useState(() => getLanding() === '/invite');
-  const { ticket, problem, renew } = useTicket('join', space.id);
+  const { ticket, problem, renew } = useTicket('join', space.id, partner === null);
   useEffect(() => {
     if (fresh && !partner) celebrate('confetti');
     return () => setLanding(null);

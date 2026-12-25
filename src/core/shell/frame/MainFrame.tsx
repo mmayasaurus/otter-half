@@ -74,7 +74,7 @@ export function MainFrame() {
       <main ref={mainRef} className="relative min-h-0 flex-1">
         <div className="absolute inset-0">
           <ErrorBoundary resetKey={path} fallback={(error, reset) => <CrashFallback error={error} onRetry={reset} />}>
-            {match ? <ShellRouteView match={match} fallback={<FeatureLoading />} errorFallback={builtIn} /> : builtIn}
+            {match ? <ShellRouteView match={match} fallback={<FeatureLoading back={!showsTabBar(path)} />} errorFallback={builtIn} /> : builtIn}
           </ErrorBoundary>
         </div>
         <UpdatePrompt />

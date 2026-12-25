@@ -26,7 +26,7 @@ function Days() {
   }, [target, found, loading, hasEarlier, oldest, loadEarlier, platform]);
 
   if (brief) return <RowSkeletons />;
-  if (days.length === 0 && !hasEarlier) return <EmptyState icon={<StillWaterArt size={112} />} title={t('wake.empty')} />;
+  if (days.length === 0 && !hasEarlier) return <EmptyState icon={<span className="grid"><StillWaterArt size={84} /></span>} title={t('wake.empty')} />;
   return (
     <div className="flex flex-col gap-6">
       {days.map((d) => <FeedDayList key={d.day} day={d} target={target} />)}

@@ -67,7 +67,7 @@ export function PackingHead({ list, rows, pane, onPane, panes }: {
               { value: me.id, label: `Mine ${tally(me.id)}` }, { value: partner.id, label: `${partner.name} ${tally(partner.id)}` }, { value: 'both', label: `Ours ${tally('both')}` },
             ]}
           />
-          <div aria-hidden="true" className="mt-2 h-1 rounded-pill" style={{ background: whoColor(pane, me, partner) }} />
+          <div aria-hidden="true" className="mt-2 h-1 rounded-pill" style={{ background: whoColor(pane) }} />
         </>
       )}
       <TripSheet key={`${trip.nights}|${trip.tags.join()}`} list={list} rows={rows} open={editing} onClose={() => setEditing(false)} />

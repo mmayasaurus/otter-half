@@ -52,7 +52,9 @@ describe('lobbyBuckets', () => {
   it('leaves the rounds of a live set in progress to the set', () => {
     const r = round('r1');
     r.config.set = { id: 's1', index: 0 };
-    expect(lobbyBuckets([r], { resting: none, seen: none, openSets: new Set(['s1']) }).forMe).toEqual([]);
+    expect(lobbyBuckets([r], { resting: none, seen: none, openSets: new Set(['s1']) }).forMe).toHaveLength(1);
+    const mine = { ...r, iDraw: true, myTurn: false };
+    expect(lobbyBuckets([mine], { resting: none, seen: none, openSets: new Set(['s1']) }).floating).toEqual([]);
     expect(lobbyBuckets([r], { resting: none, seen: none, openSets: none }).forMe).toHaveLength(1);
   });
 });

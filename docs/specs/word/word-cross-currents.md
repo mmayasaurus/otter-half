@@ -681,6 +681,9 @@ interface RunDoc {
 }
 ```
 
+Pass `{ private: true }` on **every** write to `drafts` and `runs`: a write that creates the document without it creates it
+shared, answers included. Cancel the pending save before deleting a sent draft or an old run, and write nothing after.
+
 Runs are saved whole, 800 ms after the last change, on `visibilitychange` and on unmount. Hint letters and the mail status
 come from the shared documents, so losing a run loses only typing.
 
@@ -856,12 +859,14 @@ Grids put away pay nothing. Writing pays nothing by itself: the reward for writi
 |---------|----|--------|---------|
 | Crisscross or swap grid sent | recipient | the kit's `notify` override: "{me} laid you a crisscross" / "{me} clued a grid for you", body = title or "{n} clues, no clock", link `/mail/<id>`, key `M:mail:<id>` | kit |
 | Shared grid started | partner | `kind: 'turn'`, "{me} started a grid for two", link `/fit/<n>`, key `M:fit:<n>` | when they open it, or it ends |
-| Swap dealt | partner | `kind: 'turn'`, "{me} dealt a clue swap", body "Ten words each. Explain yourself.", link `/swap/<n>`, key `M:swap:<n>` | when they send or open it |
+| Swap dealt | partner | `kind: 'turn'`, "{me} dealt a clue swap", body "Ten words each. Explain yourself.", link `/swap/<n>`, key `M:swap:<n>:<recipientId>` | when they send or open it |
 | Hint tossed | recipient | kit: "{me} tossed you a letter" / "a second clue", link `/mail/<id>` | kit |
 | Asked for a letter | author | `kind: 'nudge'`, "{me} could use a letter", link `/mail/<id>`, key `M:ask:<id>` | when a hint is tossed |
 | Reply sent | author | `kind: 'gift'`, "{me} wrote back about your crisscross", link `/mail/<id>`, key `M:reply:<id>` | on opening |
 | Mini reveal ready | first finisher | kit, link `/quick/<n>` | kit |
-| Give a nudge (swap) | partner | `kind: 'nudge'`, "{me} is ready when you are", link `/swap/<n>`, key `M:nudge:swap.<n>` | on opening |
+| Give a nudge (swap) | partner | `kind: 'nudge'`, "{me} is ready when you are", link `/swap/<n>`, key `M:nudge:swap.<n>:<recipientId>` | on opening |
+
+`notify.clear(key)` clears that key in both inboxes, so a key either partner may send ends with the recipient's id.
 
 Never sent: "Robin solved it", "Robin gave up", progress, checks, times, reminders, anything on a timer.
 
@@ -1051,14 +1056,14 @@ production builds.
 
 | Assumption | If it does not hold |
 |------------|---------------------|
-| `usePuzzleMail.send` works without `secret` and `finish` then sends no notice | Pass `notify: false` where offered; otherwise accept the notice but reword it neutrally ("Your crisscross came back") |
+| `usePuzzleMail.send` works without `secret` and `finish` then sends no notice | Checked: holds |
 | `sealPhrase` takes a plain run of up to 121 letters, and `positionsIn` indexes into `shape` (all `_`, so index = open cell) | Seal per row and offset the indexes |
 | `usePuzzle` keeps the first stored payload when two phones race | Already needed by every sibling; file a request in `docs/requests/` |
 | `useHintGifts` allows 5 per sender; this module shows 3 | UI limit only |
 | `usePresence().at` holds the full route including the sub-path | Match on the feature prefix and show "Robin is around" instead |
 | `db.batch` of plain sets is accepted offline | Write the cells one by one in reading order; the rules tolerate partial words |
-| `wordMoment` pays `together` once across both phones for one `ref` | Only the phone that writes the second `done` field calls it |
-| `RoundTimer` counts down only | The mini shows elapsed time with a small local component fed by `now()` |
+| `wordMoment` pays `together` once across both phones for one `ref` | Checked: holds |
+| `RoundTimer` counts down only (checked) | The mini shows elapsed time with a small local component fed by `now()` |
 
 ### 11.5 Risks
 
@@ -1078,3 +1083,8 @@ production builds.
 **Later:** live cursors on the shared grid; solving a partner-free crisscross together; 7×7 minis; a hand-written clue bank (overview
 backlog); endless Bay grids laid out on the phone; a photo behind the solved grid; printing a crisscross as a card; seasonal
 idea prompts; a yearly "best clues" page for Recap.
+
+## 12. Changes after the first draft
+
+- 7.2: the swap and nudge keys end with the recipient's id, so one partner's clear cannot remove the other's notice.
+- 5.2: `{ private: true }` on every write to `drafts` and `runs`; cancel pending saves before a delete.

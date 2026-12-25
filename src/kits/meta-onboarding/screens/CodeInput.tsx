@@ -55,7 +55,7 @@ export function CodeInput({ value, onChange, onWhole, disabled, pulsing, locked 
                 return (
                   <span
                     key={i}
-                    className={`grid place-items-center rounded-[10px] border-2 font-extrabold ${small ? 'h-[3.1rem] w-[2.1rem] text-[1.6rem]' : 'h-[3.7rem] w-[2.7rem] text-[2.1rem]'} ${symbol ? 'border-ink bg-ink' : next ? 'border-primary bg-surface' : 'border-line-strong bg-surface'} ${symbol && /\d/.test(symbol) ? 'text-[color:var(--oh-select)]' : 'text-bg'}`}
+                    className={`grid place-items-center rounded-[10px] border-2 font-extrabold ${small ? 'h-[3.1rem] w-[2.1rem] text-[1.6rem]' : 'h-[3.7rem] w-[2.7rem] text-[2.1rem]'} ${symbol ? 'border-[#1d3f40] bg-[#1d3f40]' : next ? 'border-primary bg-surface' : 'border-line-strong bg-surface'} ${symbol && /\d/.test(symbol) ? 'text-[#ffd36b]' : 'text-[#fff6e4]'}`}
                   >
                     {symbol ?? ''}
                   </span>

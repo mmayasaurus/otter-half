@@ -1,5 +1,7 @@
 # meta-economy → core/shell: let Tideworks tell its own reward news
 
+**Status: done** in `Watchers.tsx` (the `kitEconomy` branch). Kept for the reasons.
+
 **What.** `useRewardFeedback()` in `src/core/shell/frame/Watchers.tsx`:
 
 1. says nothing for a grant whose `key` starts with `meta-economy:`;

@@ -77,6 +77,11 @@ describe('buildStack', () => {
     expect(s.total).toBe(0);
   });
 
+  it('keeps a reveal I have not watched, also once my partner finished the round', () => {
+    const s = buildStack([feed('party-aa', { toReveal: [sess('f', 1, { status: 'finished' })] })], [A]);
+    expect([s.total, s.bubbles[0]!.label]).toEqual([1, '1 ready to pop']);
+  });
+
   it('spells numbers to twelve and caps the badge', () => {
     expect([1, 2, 12, 13].map(countWord)).toEqual(['One', 'Two', 'Twelve', '13']);
     expect([1, 2, 99, 100].map(badgeText)).toEqual([null, '2', '99', '99+']);
