@@ -1,0 +1,7 @@
+/* Placeholder — the UI kit owner replaces this file with the real design tokens (see docs/PLATFORM.md §7). */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
