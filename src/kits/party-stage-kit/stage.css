@@ -1,0 +1,108 @@
+/* Stage Kit motion. Only keyframes and the classes that play them: every colour comes from the semantic
+   Tailwind utilities on the elements themselves. A component adds one of these classes ONLY when motion is
+   allowed (useReducedMotion() is false, or RevealStage.reducedMotion === false); the reduced path uses
+   .psk-fade (a 150 ms opacity cross-fade) or nothing. Only transform and opacity ever animate. */
+
+@keyframes psk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes psk-bob { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(3px); } }
+@keyframes psk-slow-bob { 0%, 100% { transform: translateY(-1.5px); } 50% { transform: translateY(1.5px); } }
+@keyframes psk-shimmer {
+  0%, 72% { transform: rotate(-70deg); opacity: 0; }
+  78% { opacity: 0.9; }
+  94% { opacity: 0.9; }
+  100% { transform: rotate(150deg); opacity: 0; }
+}
+@keyframes psk-dot { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-2.5px); } }
+@keyframes psk-scale-in { from { transform: scale(0); } 70% { transform: scale(1.15); } to { transform: scale(1); } }
+@keyframes psk-swell { from { transform: scale(1); } to { transform: scale(1.08); } }
+@keyframes psk-burst { from { transform: scale(1.08); opacity: 1; } to { transform: scale(1.2); opacity: 0; } }
+@keyframes psk-content-in { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes psk-droplet {
+  from { transform: translate(0, 0) scale(1); opacity: 0.95; }
+  to { transform: translate(var(--psk-dx, 0), var(--psk-dy, 0)) scale(0.35); opacity: 0; }
+}
+@keyframes psk-rise { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes psk-host-in { from { transform: translateY(6px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes psk-ripple { from { transform: scale(0.15); opacity: 0.7; } to { transform: scale(1); opacity: 0; } }
+@keyframes psk-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(1.35) rotate(22deg); opacity: 0.55; }
+}
+@keyframes psk-seal-down { 0% { transform: scale(1.05); } 45% { transform: scale(0.94); } 100% { transform: scale(1); } }
+@keyframes psk-stamp { from { transform: scale(1.4) rotate(-8deg); } to { transform: scale(1) rotate(0deg); } }
+@keyframes psk-ink-ring { from { transform: scale(0.7); opacity: 0.7; } to { transform: scale(1.3); opacity: 0; } }
+@keyframes psk-hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-4px); } }
+@keyframes psk-tilt { 0%, 100% { transform: rotate(0deg); } 35%, 65% { transform: rotate(4deg); } }
+@keyframes psk-squash { from { transform: scale(0.97); } to { transform: scale(1); } }
+@keyframes psk-page-next { from { transform: translateX(28px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes psk-page-prev { from { transform: translateX(-28px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes psk-pulse { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.07); } 30% { transform: scale(1); } }
+@keyframes psk-star-pop { from { transform: scale(1.3); } to { transform: scale(1); } }
+@keyframes psk-flip { from { transform: rotateY(0deg); } to { transform: rotateY(180deg); } }
+@keyframes psk-glow { 0%, 100% { opacity: 0.55; transform: scale(0.96); } 50% { opacity: 0.9; transform: scale(1.04); } }
+
+.psk-fade { animation: psk-fade 150ms ease-out both; }
+.psk-fade-250 { animation: psk-fade 250ms ease-out both; }
+.psk-bob { animation: psk-bob 2.4s ease-in-out infinite; }
+.psk-bob-alt { animation: psk-bob 2.4s ease-in-out -1.2s infinite; }
+.psk-slow-bob { animation: psk-slow-bob 3s ease-in-out infinite; }
+.psk-shimmer { animation: psk-shimmer 4s ease-in-out infinite; transform-origin: 50% 50%; transform-box: view-box; }
+.psk-dot { animation: psk-dot 1.2s ease-in-out infinite; transform-box: fill-box; }
+.psk-dot-2 { animation-delay: 0.15s; }
+.psk-dot-3 { animation-delay: 0.3s; }
+.psk-scale-in { animation: psk-scale-in 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.psk-swell { animation: psk-swell 300ms ease-in both; }
+.psk-burst { animation: psk-burst 180ms ease-out both; }
+.psk-content-in { animation: psk-content-in 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.psk-droplet { animation: psk-droplet 460ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.psk-rise { animation: psk-rise 200ms ease-out both; }
+.psk-host-in { animation: psk-host-in 200ms ease-out both; }
+.psk-ripple { animation: psk-ripple 760ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.psk-twinkle { animation: psk-twinkle 420ms ease-in-out 2 both; transform-box: fill-box; transform-origin: 50% 50%; }
+.psk-seal-down { animation: psk-seal-down 250ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.psk-stamp { animation: psk-stamp 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.psk-ink-ring { animation: psk-ink-ring 420ms ease-out both; }
+.psk-hop { animation: psk-hop 300ms ease-out both; }
+.psk-tilt { animation: psk-tilt 900ms ease-in-out both; }
+.psk-squash { animation: psk-squash 120ms ease-out both; }
+.psk-page-next { animation: psk-page-next 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.psk-page-prev { animation: psk-page-prev 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.psk-pulse { animation: psk-pulse 1s ease-out infinite; }
+.psk-star-pop { animation: psk-star-pop 200ms cubic-bezier(0.34, 1.56, 0.64, 1) both; transform-box: fill-box; transform-origin: 50% 50%; }
+.psk-glow { animation: psk-glow 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+
+/* The flip effect: one rotating card per panel, sealed face in front, the answer on the back. */
+.psk-flip-scene { perspective: 900px; }
+.psk-flip-card { position: relative; transform-style: preserve-3d; }
+.psk-flip-card[data-flipped='true'] { transform: rotateY(180deg); }
+.psk-flip-card.psk-flipping { animation: psk-flip 420ms cubic-bezier(0.34, 1.2, 0.64, 1) both; }
+.psk-flip-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.psk-flip-back { transform: rotateY(180deg); }
+
+/* The ring between two CountdownRing updates eases linearly (steps with reduced motion: no class). */
+.psk-ring-ease { transition: stroke-dashoffset 250ms linear; }
+
+/* Driftwood edge: a soft hand-cut top rim for prompt and summary cards (decoration only). */
+.psk-driftwood { position: relative; }
+.psk-driftwood::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(104deg, transparent 0 22px, currentColor 22px 23px, transparent 23px 51px);
+  opacity: 0.05;
+  mask-image: linear-gradient(to bottom, #000 0, transparent 46px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, transparent 46px);
+}
+
+/* Author underline patterns in the read-aloud book and the summary table: pattern, never colour alone. */
+.psk-mark-solid { text-decoration: underline solid 3px; text-underline-offset: 0.22em; }
+.psk-mark-dotted { text-decoration: underline dotted 3px; text-underline-offset: 0.22em; }
+.psk-mark-wavy { text-decoration: underline wavy 2px; text-underline-offset: 0.24em; }
+
+.psk-sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.psk-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

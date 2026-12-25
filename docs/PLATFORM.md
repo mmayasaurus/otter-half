@@ -138,6 +138,16 @@ export default defineFeature({
 });
 ```
 
+Optional hub metadata — fill in what applies, the hub derives defaults for the rest: `shelf` (`'word' |
+'puzzle' | 'arcade' | 'board' | 'cards' | 'dice' | 'party' | 'quiz' | 'creative' | 'talk' | 'plan' | 'remember' |
+'care' | 'calm' | 'adventure'`), `models` (any of `'coop' | 'versus' | 'async-turns' | 'realtime' |
+'shared-state' | 'same-room'`), `minutes: [shortest, longest]`, `soloPlay` (`'full' | 'stand-in' | 'prepare'`),
+`offlineSolo`, `tags`, `description` (≤ 280 chars), `contentTier: 'spicy'` (visible only while both partners
+have the spicier tier on), `featurable: false` (utilities), `quickActions` (≤ 3 `{ id, label, icon, link }`),
+`todayItem` (a tiny React hook returning `{ id, label, icon, state, link, order } | null` for the home screen)
+and `settings: () => import('./Settings')`. Where a spec describes a different manifest shape (`manifest.ts`,
+`pillar`, an icon object, `index.tsx`), this section wins: one `feature.ts`, emoji icon, `load`.
+
 `category` (`'cove' | 'together' | 'play' | 'adventure' | 'system'`) and Play `group`
 (`'word' | 'arcade' | 'table' | 'party'`) are derived from the id prefix (`pet-`→cove, `us-`→together,
 `word-`/`arcade-`/`table-`/`party-`→play, `rpg-`→adventure, `meta-`→system); set them only to override.
@@ -509,3 +519,53 @@ solo mode. Party and conversation games usually want `useRoom` plus sealed docum
 5. Built from the UI kit and semantic tokens; works in both themes; no horizontal scroll at 360 px.
 6. Rewards, notifications, activity and stats are wired as the spec says, with idempotency keys.
 7. No console errors, no network requests other than `/api`, nothing written outside its own collections.
+
+## 16. The meta layer — cross-cutting kits on top of the services
+
+The cross-cutting systems specified in `docs/specs/meta/` (reward keys and the economy config, Together Days
+and the Tide Chart, the notice router and feed, hub, home, onboarding, settings, keepsakes, seasons, push,
+recaps, tone of voice) are kits in `src/kits/meta-*/`, built **on top of** the services of section 11.
+
+1. **One store of record.** The section 11 services stay the store of record for wallet balances and Bond XP
+   (`rewards`), the inbox (`notify`), the feed (`activity`), `stats`, `day`, `streaks` and settings. A meta kit
+   never keeps a second wallet, inbox or feed. Where a meta spec names its own collection for something a
+   service already stores, the kit uses the service and adds only what is new (reward-key config, caps, pairs,
+   ledger view, day stamps, notice classes, …) in collections named `meta-<kit>.<name>`. If a service cannot
+   carry what a kit needs, the kit's owner files `docs/requests/<kit-id>--<topic>.md`; it does not fork.
+2. **Both APIs work and hit the same data.** `rewards.grant({ …amounts })` of section 11 and the key-based
+   grants of `meta-economy` pay into the same wallet under the same idempotency rule; the same holds for
+   `notify`/`activity` and `meta-notify`. Feature authors follow their spec: when it names a meta facade that
+   does not exist yet, use the section 11 service (amounts from the reward-size guidance) and say so in the
+   module README — a later pass switches the call.
+3. **Facades.** A meta kit's public API is re-exported from a facade folder that the kit's owner also owns:
+   `src/core/copy` (meta-voice), `src/core/rewards` (meta-economy), `src/core/days` (meta-rhythm),
+   `src/core/notify` and `src/core/feed` (meta-notify), `src/core/keepsakes` (meta-keepsakes),
+   `src/core/almanac` (meta-seasons), `src/core/consent` (meta-settings). A facade is an `index.ts` of
+   re-exports and nothing else. Every module may import facades. Meta kits may import each other only through
+   facades. `src/core/registry` stays with the lead; `meta-hub` builds on it.
+4. **Screens and blocks reach the shell through shell extensions**, never by editing `src/core/shell`. A kit
+   adds `src/kits/<kit-id>/shell.ts`:
+
+   ```ts
+   import { defineShell } from '@/core/registry';
+   export default defineShell({
+     id: 'meta-economy',
+     routes: [{ path: '/purse', load: () => import('./screens/Purse'), tab: 'home' }],
+     blocks: { 'home.cards': [{ id: 'purse', load: () => import('./blocks/PurseCard'), order: 40 }] },
+   });
+   ```
+
+   - `routes`: full screens at shell paths (`'/'` is Home, `'/logbook/*'`, `'/join/:code'`; never below `/f/`).
+     The screen gets `{ params }`, renders its own `Screen`, and may set `fullscreen: true` (no tab bar) and
+     `tab`. A kit route wins over the shell's built-in screen for the same path; `priority` breaks ties.
+   - `blocks`: pieces rendered inside named slots. Slots every shell build renders: `app.overlay` (once, above
+     everything), `home.top`, `home.cards`, `home.bottom`, `settings.sections`, `hub.cove`, `hub.together`,
+     `hub.play`, `hub.adventure`. A kit may define more slots for its own screens with
+     `<ShellBlocks slot="meta-home.today" />` so other kits can contribute to them.
+   - `shell.ts` is bundled eagerly: import only types and `defineShell` in it; reach everything else through
+     `load: () => import(…)`.
+   - API (`@/core/registry`): `defineShell`, `useShellRoute(path)`, `findShellRoute(path)`,
+     `useShellBlocks(slot)`, `<ShellBlocks slot props? />`, `<ShellRouteView match fallback? errorFallback? />`.
+5. **Standalone first.** Every meta screen must also be reachable before the shell mounts it: a kit with
+   screens ships a demo page (`src/kits/<id>/dev/demo.html`) and verifies its shell routes on two phones once
+   the shell is up.

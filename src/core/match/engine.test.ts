@@ -1,0 +1,380 @@
+import { describe, expect, it } from 'vitest';
+import { createEngine, marksCollection, sealedCollection, type ActionResult } from './engine';
+import { FakePhone, FakeServer } from './fakes';
+import { lanternRelay, pebbles, tideToss } from './fixtures';
+import type { MatchDoc } from './game';
+import { rematchSpec, turnKey } from './logic';
+
+const A = { id: 'ana', name: 'Ana' };
+const B = { id: 'bo', name: 'Bo' };
+
+function raft() {
+  const server = new FakeServer();
+  const phoneA = new FakePhone(server, A.id, B.id);
+  const phoneB = new FakePhone(server, B.id, A.id);
+  return { server, phoneA, phoneB, a: createEngine(phoneA.deps()), b: createEngine(phoneB.deps()) };
+}
+
+function ok(result: ActionResult): Extract<ActionResult, { ok: true }> {
+  if (!result.ok) throw new Error(`expected success, got ${result.reason}: ${result.message}`);
+  return result;
+}
+function doc(server: FakeServer, coll: string, id: string): MatchDoc {
+  return server.docs.get(`${coll}/${id}`)!.data as MatchDoc;
+}
+
+describe('create', () => {
+  it('creates a match with me in seat 0 by default and stays quiet until there is a move to answer', async () => {
+    const { server, a } = raft();
+    const made = ok(await a.create(pebbles, A, B, { vs: 'partner' }));
+    const m = doc(server, pebbles.collection, made.id);
+    expect(m.players).toEqual([A.id, B.id]);
+    expect(m).toMatchObject({ v: 1, game: pebbles.id, status: 'active', turn: 0, moveCount: 0, aiLevel: null, seriesId: made.id, seriesGame: 1 });
+    expect(m.state).toEqual({ left: 10, next: 0, winner: null });
+    expect(server.notices).toHaveLength(0);
+  });
+
+  it("notifies the partner straight away when they move first, and honours config", async () => {
+    const { server, a } = raft();
+    const made = ok(await a.create(pebbles, A, B, { vs: 'partner', first: 'partner', config: { pebbles: 5 } }));
+    const m = doc(server, pebbles.collection, made.id);
+    expect(m.players).toEqual([B.id, A.id]);
+    expect((m.state as { left: number }).left).toBe(5);
+    expect(server.notices).toHaveLength(1);
+    expect(server.notices[0]).toMatchObject({ to: B.id, notice: { kind: 'turn', key: turnKey(made.id), feature: 'meta-fixture-pebbles' } });
+    expect(server.notices[0].notice.link).toBe(`/f/meta-fixture-pebbles/m/${made.id}`);
+  });
+
+  it('refuses a partner match before pairing and an AI match for a game without ai()', async () => {
+    const { a } = raft();
+    expect(await a.create(pebbles, A, null, { vs: 'partner' })).toMatchObject({ ok: false, reason: 'unpaired' });
+    expect(await a.create(lanternRelay, A, B, { vs: 'ai' })).toMatchObject({ ok: false, reason: 'no-ai' });
+  });
+
+  it('needs a connection', async () => {
+    const { phoneA, a, server } = raft();
+    phoneA.online = false;
+    expect(await a.create(pebbles, A, B, { vs: 'partner' })).toMatchObject({ ok: false, reason: 'offline' });
+    expect(server.docs.size).toBe(0);
+  });
+});
+
+describe('play', () => {
+  it('alternates turns with compare-and-set, notifies the partner and clears my own turn item', async () => {
+    const { server, a, b } = raft();
+    const { id } = ok(await a.create(pebbles, A, B, { vs: 'partner' }));
+    ok(await a.play(pebbles, id, A, { take: 3 }));
+    let m = doc(server, pebbles.collection, id);
+    expect(m).toMatchObject({ turn: 1, moveCount: 1, lastMove: { n: 1, seat: 0, move: { take: 3 }, by: A.id } });
+    expect(server.notices.at(-1)).toMatchObject({ to: B.id, notice: { kind: 'turn', key: turnKey(id), title: 'Your turn in Pebbles' } });
+    expect(server.cleared.at(-1)).toEqual({ member: A.id, key: turnKey(id) });
+
+    ok(await b.play(pebbles, id, B, { take: 2 }));
+    m = doc(server, pebbles.collection, id);
+    expect(m).toMatchObject({ turn: 0, moveCount: 2 });
+    expect(m.history.map((h) => h.seat)).toEqual([0, 1]);
+    expect(server.notices.at(-1)).toMatchObject({ to: A.id, notice: { kind: 'turn' } });
+    expect(server.docs.get(`${pebbles.collection}/${id}`)!.rev).toBe(3);
+  });
+
+  it('reports illegal moves and moves out of turn without writing', async () => {
+    const { server, a, b } = raft();
+    const { id } = ok(await a.create(pebbles, A, B, { vs: 'partner' }));
+    expect(await a.play(pebbles, id, A, { take: 7 })).toEqual({ ok: false, reason: 'illegal', message: 'Take one, two or three pebbles' });
+    expect(await b.play(pebbles, id, B, { take: 1 })).toMatchObject({ ok: false, reason: 'not-your-turn' });
+    expect(await a.play(pebbles, 'nope', A, { take: 1 })).toMatchObject({ ok: false, reason: 'missing' });
+    expect(await a.play(pebbles, id, { id: 'stranger', name: 'X' }, { take: 1 })).toMatchObject({ ok: false, reason: 'not-player' });
+    expect(doc(server, pebbles.collection, id).moveCount).toBe(0);
+  });
+
+  it('surfaces a conflict when the board changed underneath, and reloads the latest version', async () => {
+    const { server, phoneA, a } = raft();
+    const { id } = ok(await a.create(pebbles, A, B, { vs: 'partner' }));
+    // A second device of the same member, working from a stale cache.
+    const stale = new FakePhone(server, A.id, B.id);
+    stale.live = false;
+    await stale.load(pebbles.collection);
+    const a2 = createEngine(stale.deps());
+    ok(await a.play(pebbles, id, A, { take: 1 }));
+    const second = await a2.play(pebbles, id, A, { take: 3 });
+    expect(second).toMatchObject({ ok: false, reason: 'conflict' });
+    expect(doc(server, pebbles.collection, id).moveCount).toBe(1);
+    expect((stale.get(pebbles.collection, id)!.data as MatchDoc).moveCount).toBe(1);
+    expect(phoneA.get(pebbles.collection, id)!.rev).toBe(2);
+  });
+
+  it('does not queue moves while offline', async () => {
+    const { server, phoneA, a } = raft();
+    const { id } = ok(await a.create(pebbles, A, B, { vs: 'partner' }));
+    await phoneA.load(pebbles.collection);
+    phoneA.online = false;
+    expect(await a.play(pebbles, id, A, { take: 1 })).toMatchObject({ ok: false, reason: 'offline' });
+    expect(doc(server, pebbles.collection, id).moveCount).toBe(0);
+  });
+});
+
+describe('the AI seat', () => {
+  it('moves once even when two devices of the same member have the match open', async () => {
+    const { server, a } = raft();
+    const { id } = ok(await a.create(pebbles, A, null, { vs: 'ai', aiLevel: 'hard' }));
+    expect(doc(server, pebbles.collection, id)).toMatchObject({ players: [A.id, 'ai'], aiLevel: 'hard' });
+    ok(await a.play(pebbles, id, A, { take: 1 }));
+
+    const other = new FakePhone(server, A.id, null);
+    other.live = false;
+    await other.load(pebbles.collection);
+    const a2 = createEngine(other.deps());
+    const [first, second] = await Promise.all([a.aiTurn(pebbles, id, A), a2.aiTurn(pebbles, id, A)]);
+    expect(first.ok && second.ok).toBe(true);
+    const m = doc(server, pebbles.collection, id);
+    expect(m.moveCount).toBe(2);
+    expect(m.turn).toBe(0);
+    expect(m.lastMove).toMatchObject({ seat: 1, move: { take: 1 }, by: A.id }); // 9 left → perfect play takes 1
+    expect(server.notices).toHaveLength(0);
+    // Nothing happens when it is not the AI's turn.
+    ok(await a.aiTurn(pebbles, id, A));
+    expect(doc(server, pebbles.collection, id).moveCount).toBe(2);
+  });
+
+  it('opens the game when it sits in seat 0', async () => {
+    const { server, a } = raft();
+    const { id } = ok(await a.create(pebbles, A, null, { vs: 'ai', first: 'partner' }));
+    expect(doc(server, pebbles.collection, id).players).toEqual(['ai', A.id]);
+    ok(await a.aiTurn(pebbles, id, A));
+    expect(doc(server, pebbles.collection, id)).toMatchObject({ moveCount: 1, turn: 1 });
+  });
+});
+
+async function playOut(r: ReturnType<typeof raft>, id: string): Promise<void> {
+  // 10 pebbles: A 3, B 3, A 3, B 1 → Bo takes the last pebble and wins.
+  ok(await r.a.play(pebbles, id, A, { take: 3 }));
+  ok(await r.b.play(pebbles, id, B, { take: 3 }));
+  ok(await r.a.play(pebbles, id, A, { take: 3 }));
+  ok(await r.b.play(pebbles, id, B, { take: 1 }));
+}
+
+describe('finishing', () => {
+  it('records each perspective exactly once, pays keyed rewards and posts one feed item', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    await playOut(r, id);
+    const m = doc(r.server, pebbles.collection, id);
+    expect(m).toMatchObject({ status: 'finished', turn: null, result: { winner: 1, reason: 'last-pebble' } });
+    expect(r.server.notices.at(-1)).toMatchObject({ to: A.id, notice: { kind: 'info', key: `over:${id}`, title: 'Bo won Pebbles' } });
+
+    // Both phones settle at the same time, each twice, plus a second device of Ana.
+    const extra = createEngine(new FakePhone(r.server, A.id, B.id).deps());
+    const results = await Promise.all([
+      r.b.settle(pebbles, id, B, 'Ana'),
+      r.b.settle(pebbles, id, B, 'Ana'),
+      r.a.settle(pebbles, id, A, 'Bo'),
+      extra.settle(pebbles, id, A, 'Bo'),
+    ]);
+    expect(results.filter((s) => s.status === 'settled')).toHaveLength(2);
+    expect((await r.a.settle(pebbles, id, A, 'Bo')).status).toBe('already');
+
+    expect(r.server.stats).toHaveLength(2);
+    expect(r.server.stats.find((s) => s.member === B.id)!.entry).toEqual({ result: 'win', vs: 'partner', key: `match:${id}` });
+    expect(r.server.stats.find((s) => s.member === A.id)!.entry).toEqual({ result: 'loss', vs: 'partner', key: `match:${id}` });
+
+    const keys = r.server.grants.map((g) => g.grant.key).sort();
+    expect(keys).toEqual([
+      `meta-fixture-pebbles:match:${id}:finish:ana`,
+      `meta-fixture-pebbles:match:${id}:finish:bo`,
+      `meta-fixture-pebbles:match:${id}:win`,
+    ]);
+    expect(r.server.grants.find((g) => g.grant.key.endsWith(':win'))).toMatchObject({ member: B.id, grant: { shells: 5 } });
+    expect(results.find((s) => s.status === 'settled' && s.granted.shells === 10)).toBeTruthy();
+
+    expect(r.server.posts).toHaveLength(1);
+    expect(r.server.posts[0].key).toBe(`meta-fixture-pebbles:match:${id}:result`);
+    expect(r.server.posts[0].link).toBe(`/f/meta-fixture-pebbles/m/${id}`);
+    expect(r.server.docs.has(`${marksCollection(pebbles)}/${id}.ana`)).toBe(true);
+  });
+
+  it('does not settle while offline and catches up later', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    await playOut(r, id);
+    await r.phoneA.load(pebbles.collection);
+    r.phoneA.online = false;
+    expect((await r.a.settle(pebbles, id, A, 'Bo')).status).toBe('offline');
+    expect(r.server.stats).toHaveLength(0);
+    r.phoneA.online = true;
+    expect((await r.a.settle(pebbles, id, A, 'Bo')).status).toBe('settled');
+    expect(r.server.stats).toHaveLength(1);
+  });
+
+  it('records AI matches with the level as mode and keeps them out of the feed unless hard was beaten', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, null, { vs: 'ai', aiLevel: 'easy', config: { pebbles: 2 } }));
+    ok(await r.a.play(pebbles, id, A, { take: 2 }));
+    expect((await r.a.settle(pebbles, id, A, 'the otter')).status).toBe('settled');
+    expect(r.server.stats[0].entry).toEqual({ result: 'win', vs: 'ai', mode: 'easy', key: `match:${id}` });
+    expect(r.server.posts).toHaveLength(0);
+    expect(r.server.grants).toHaveLength(0); // one move: below the reward threshold
+  });
+
+  it('settles co-op wins as a together moment', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(lanternRelay, A, B, { vs: 'partner' }));
+    for (let i = 0; i < 5; i++) ok(await (i % 2 === 0 ? r.a : r.b).play(lanternRelay, id, i % 2 === 0 ? A : B, { spark: true }));
+    expect(doc(r.server, lanternRelay.collection, id).result).toMatchObject({ winner: 'both' });
+    await r.a.settle(lanternRelay, id, A, 'Bo');
+    await r.b.settle(lanternRelay, id, B, 'Ana');
+    expect(r.server.stats.map((s) => s.entry)).toEqual([
+      { result: 'done', vs: 'partner', mode: 'coop-win', score: 5, key: `match:${id}` },
+      { result: 'done', vs: 'partner', mode: 'coop-win', score: 5, key: `match:${id}` },
+    ]);
+    expect(r.server.grants.filter((g) => g.grant.pearls === 1)).toHaveLength(1);
+    expect(r.server.posts).toHaveLength(1);
+    expect(r.server.posts[0].together).toBe(true);
+  });
+});
+
+describe('resign', () => {
+  it('calls a barely started match off without stats', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    ok(await r.a.play(pebbles, id, A, { take: 1 }));
+    ok(await r.b.resign(pebbles, id, B));
+    expect(doc(r.server, pebbles.collection, id)).toMatchObject({ status: 'abandoned', result: null, turn: null });
+    expect((await r.b.settle(pebbles, id, B, 'Ana')).status).toBe('skipped');
+    expect(r.server.stats).toHaveLength(0);
+    expect(r.server.notices.at(-1)!.notice.title).toBe('Bo called off Pebbles');
+  });
+
+  it('gives the win to the other seat once the match is under way, even out of turn', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    ok(await r.a.play(pebbles, id, A, { take: 1 }));
+    ok(await r.b.play(pebbles, id, B, { take: 1 }));
+    ok(await r.b.resign(pebbles, id, B)); // it is Ana's turn
+    expect(doc(r.server, pebbles.collection, id)).toMatchObject({ status: 'finished', result: { winner: 0, reason: 'resign' } });
+    expect(await r.a.resign(pebbles, id, A)).toMatchObject({ ok: false, reason: 'finished' });
+    expect(r.server.notices.at(-1)!.notice.title).toBe('Bo bowed out — Pebbles is yours');
+  });
+});
+
+describe('rematch', () => {
+  it('lands both phones in the same new match with the seats swapped', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    await playOut(r, id);
+    const old = doc(r.server, pebbles.collection, id);
+    const [ra, rb] = await Promise.all([r.a.rematch(pebbles, id, A), r.b.rematch(pebbles, id, B)]);
+    const spec = rematchSpec(id, old);
+    expect(ok(ra).id).toBe(spec.id);
+    expect(ok(rb).id).toBe(spec.id);
+    const next = doc(r.server, pebbles.collection, spec.id);
+    expect(next).toMatchObject({ players: [B.id, A.id], status: 'active', moveCount: 0, seriesId: id, seriesGame: 2, config: { pebbles: 10 } });
+    expect(next.seed).not.toBe(old.seed);
+    expect(doc(r.server, pebbles.collection, id).rematchId).toBe(spec.id);
+    expect([...r.server.docs.keys()].filter((k) => k.startsWith(`${pebbles.collection}/`))).toHaveLength(2);
+    // A third game of the series swaps back.
+    ok(await r.b.resign(pebbles, spec.id, B));
+    const third = ok(await r.a.rematch(pebbles, spec.id, A));
+    expect(third.id).toBe(`${id}-r3`);
+    expect(third.match.players).toEqual([A.id, B.id]);
+  });
+
+  it('is refused while the match is running', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    expect(await r.a.rematch(pebbles, id, A)).toMatchObject({ ok: false });
+  });
+});
+
+describe('simultaneous turns', () => {
+  it('seals each half, applies them once in seat order and cleans up', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(tideToss, A, B, { vs: 'partner' }));
+    expect(doc(r.server, tideToss.collection, id).turn).toBe('both');
+
+    const first = ok(await r.b.play(tideToss, id, B, { pick: 'kelp' }));
+    expect(first.waiting).toBe(true);
+    expect(doc(r.server, tideToss.collection, id).moveCount).toBe(0);
+    expect(r.b.mySealedMove(tideToss, id, first.match, 1)).toEqual({ pick: 'kelp' });
+    // Ana sees that Bo has moved, but not what.
+    const hidden = r.phoneA.list(sealedCollection(tideToss));
+    expect(hidden).toHaveLength(1);
+    expect(hidden[0]).toMatchObject({ locked: true, data: null });
+    expect(await r.b.play(tideToss, id, B, { pick: 'wave' })).toMatchObject({ ok: false, reason: 'not-your-turn' });
+    expect(r.server.notices.at(-1)).toMatchObject({ to: A.id, notice: { kind: 'turn' } });
+
+    const second = ok(await r.a.play(tideToss, id, A, { pick: 'shell' }));
+    expect(second.waiting).toBeUndefined();
+    const m = doc(r.server, tideToss.collection, id);
+    expect(m.moveCount).toBe(1);
+    expect((m.state as { scores: number[] }).scores).toEqual([1, 0]); // shell beats kelp
+    expect(m.history).toMatchObject([
+      { n: 1, seat: 0, move: { pick: 'shell' } },
+      { n: 1, seat: 1, move: { pick: 'kelp' } },
+    ]);
+    expect(r.phoneA.list(sealedCollection(tideToss))).toHaveLength(0);
+    // Resolving again from either phone changes nothing.
+    ok(await r.b.resolveSealed(tideToss, id, B));
+    expect(doc(r.server, tideToss.collection, id).moveCount).toBe(1);
+  });
+
+  it('applies a step once when both phones resolve at the same moment', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(tideToss, A, B, { vs: 'partner' }));
+    const stale = new FakePhone(r.server, B.id, A.id);
+    stale.live = false;
+    const b2 = createEngine(stale.deps());
+    ok(await r.a.play(tideToss, id, A, { pick: 'wave' }));
+    await r.phoneB.set(sealedCollection(tideToss), `${id}.0.s1`, { match: id, n: 0, seat: 1, move: { pick: 'wave' } }, { sealed: `${id}.0` });
+    await stale.load(tideToss.collection);
+    await stale.load(sealedCollection(tideToss));
+    const [x, y] = await Promise.all([r.a.resolveSealed(tideToss, id, A), b2.resolveSealed(tideToss, id, B)]);
+    expect(x.ok && y.ok).toBe(true);
+    expect(doc(r.server, tideToss.collection, id).moveCount).toBe(1);
+  });
+
+  it('plays the AI half on the spot without peeking', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(tideToss, A, null, { vs: 'ai' }));
+    const done = ok(await r.a.play(tideToss, id, A, { pick: 'shell' }));
+    expect(done.waiting).toBeUndefined();
+    expect(done.match.moveCount).toBe(1);
+    expect(done.match.history).toHaveLength(2);
+  });
+});
+
+describe('cleanup', () => {
+  it('puts stale matches away, prunes old finished ones with their markers and stray sealed moves', async () => {
+    const r = raft();
+    const fresh = ok(await r.a.create(pebbles, A, B, { vs: 'partner' })).id;
+    const old = ok(await r.a.create(pebbles, A, B, { vs: 'partner' })).id;
+    const day = 24 * 60 * 60 * 1000;
+    r.server.clock += 22 * day;
+    ok(await r.a.play(pebbles, fresh, A, { take: 1 }));
+    // 41 finished matches: the oldest one falls off the end.
+    const finished: string[] = [];
+    for (let i = 0; i < 41; i++) {
+      const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner', config: { pebbles: 1 } }));
+      ok(await r.a.play(pebbles, id, A, { take: 1 }));
+      await r.a.settle(pebbles, id, A, 'Bo');
+      finished.push(id);
+    }
+    await r.phoneA.set(sealedCollection(pebbles), 'gone.0.s0', { match: 'gone', n: 0, seat: 0, move: {} });
+    const out = await r.a.cleanup(pebbles, A);
+    expect(out).toEqual({ abandoned: 1, removed: 1 });
+    expect(doc(r.server, pebbles.collection, old).status).toBe('abandoned');
+    expect(doc(r.server, pebbles.collection, fresh).status).toBe('active');
+    expect(r.server.docs.has(`${pebbles.collection}/${finished[0]}`)).toBe(false);
+    expect(r.server.docs.has(`${marksCollection(pebbles)}/${finished[0]}.ana`)).toBe(false);
+    expect(r.server.docs.has(`${marksCollection(pebbles)}/${finished[1]}.ana`)).toBe(true);
+    expect(r.phoneA.list(sealedCollection(pebbles))).toHaveLength(0);
+  });
+});
+
+describe('nudge', () => {
+  it('sends a nudge notification with its own key', async () => {
+    const r = raft();
+    const { id } = ok(await r.a.create(pebbles, A, B, { vs: 'partner' }));
+    r.a.nudge(pebbles, id, A);
+    expect(r.server.notices.at(-1)).toMatchObject({ to: B.id, notice: { kind: 'nudge', key: `nudge:${id}` } });
+  });
+});

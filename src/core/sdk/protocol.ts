@@ -15,7 +15,7 @@ export const LIMITS = {
   /** max operations in one batch */
   batchOps: 100,
   /** max UTF-8 bytes of one whole batch request */
-  batchBytes: 512 * 1024,
+  batchBytes: 1024 * 1024,
   /** max UTF-8 bytes of one channel message payload */
   channelBytes: 16 * 1024,
   /** max UTF-8 bytes of a presence state object */
@@ -100,10 +100,12 @@ export type BatchResult =
   | { ok: false; error: WireError; /** current versions of the docs the failing op touched */ docs?: WireDoc[] };
 
 export interface DocsPage {
-  /** the Raft's seq at the time of the read: the collection is complete up to here */
+  /** the Raft's seq at the time of the read: the collection is complete up to here (when `more` is false) */
   seq: number;
   /** true: the cache is too old for a delta — drop what you have for this collection and use `docs` */
   reset: boolean;
+  /** true: this page is not the last one — ask again with `since` set to this page's `seq` */
+  more: boolean;
   docs: WireDoc[];
 }
 

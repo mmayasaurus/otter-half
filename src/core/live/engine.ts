@@ -16,7 +16,14 @@ import {
 } from './host';
 import { countdownStart, playElapsed } from './countdownMath';
 import { createLatencyEstimator } from './latency';
-import { createLatestThrottle, createRateLimiter, realTimers, type LatestThrottle, type TimerApi } from './rateLimit';
+import {
+  createLatestThrottle,
+  createRateLimiter,
+  realTimers,
+  type LatestThrottle,
+  type RateLimiter,
+  type TimerApi,
+} from './rateLimit';
 import {
   SNAPSHOT_HARD_LIMIT,
   SNAPSHOT_SOFT_LIMIT,
@@ -275,7 +282,8 @@ export class LiveEngine<S, I = never, R = unknown> {
   private readonly latency = createLatencyEstimator();
   private latencyShown: number | null = null;
   private readonly snapThrottle: LatestThrottle;
-  private readonly inputLimiter;
+  private readonly inputLimiter: RateLimiter;
+  private lastSnapAt = -Infinity;
 
   private view: LiveView<S, R>;
   private readonly listeners = new Set<() => void>();
@@ -446,7 +454,7 @@ export class LiveEngine<S, I = never, R = unknown> {
       this.afterChange();
       return true;
     }
-    if (this.outbox.length >= MAX_QUEUED_INPUTS) return false;
+    if (this.rx.state === null || this.outbox.length >= MAX_QUEUED_INPUTS) return false;
     const entry = { n: ++this.inputSeq, input };
     this.pending.push(entry);
     this.outbox.push(entry);
@@ -507,9 +515,9 @@ export class LiveEngine<S, I = never, R = unknown> {
     return !this.isHost() && this.meta.o;
   }
 
-  /** I host a solo round in flight: nobody can take it from me. */
+  /** I host a solo round (in flight, or showing its result): nobody can take the session from me until I reset. */
   private sovereign(): boolean {
-    return this.isHost() && this.meta.o && isActivePhase(this.meta.p);
+    return this.isHost() && this.meta.o && this.meta.p !== 'lobby';
   }
 
   private becomeHost(claim: HostClaim, keepRound: boolean): void {
@@ -525,6 +533,8 @@ export class LiveEngine<S, I = never, R = unknown> {
     if (keepRound && isActivePhase(this.meta.p) && wasGuestState !== null && !this.meta.o) {
       // Take over mid-round with my copy of the state (predictions included).
       this.state = wasGuestState;
+      if (this.meta.pa === null && this.localPausedAt !== null) this.meta = { ...this.meta, pa: this.localPausedAt };
+      this.localPausedAt = null;
       this.tx.begin(this.streamKey());
       this.simulated = this.elapsed();
       this.meta = { ...this.meta, h: this.readyStamp };
@@ -610,6 +620,7 @@ export class LiveEngine<S, I = never, R = unknown> {
     if (size > SNAPSHOT_SOFT_LIMIT) {
       this.o.warn?.(`live: snapshot is ${size} bytes — keep live state under ${SNAPSHOT_SOFT_LIMIT} bytes.`);
     }
+    this.lastSnapAt = this.localNow();
     this.post({ t: 's', ...this.tx.next(this.state) });
   }
 
@@ -635,6 +646,8 @@ export class LiveEngine<S, I = never, R = unknown> {
 
   private receive(raw: unknown, from: string): void {
     if (!this.running || from === this.o.me) return;
+    // In the background this phone is "away": it neither listens nor answers, and catches up when it returns.
+    if (!this.visible) return;
     if (this.o.partner !== null && from !== this.o.partner) return;
     if (typeof raw !== 'object' || raw === null) return;
     const msg = raw as Wire<S, I, R>;
@@ -696,9 +709,16 @@ export class LiveEngine<S, I = never, R = unknown> {
     }
 
     if (this.isHost()) {
-      const guestBehind = this.state !== null && !this.meta.o && this.peerSeq < this.tx.seq && !this.snapThrottle.pending();
-      if (!wasConnected || peerRestarted || msg.n === 1 || !sameClaim(before, this.claim) || guestBehind) {
+      if (!wasConnected || peerRestarted || msg.n === 1 || !sameClaim(before, this.claim)) {
         this.sendHi();
+        this.flushState();
+      } else if (
+        this.state !== null &&
+        this.peerSeq < this.tx.seq &&
+        !this.snapThrottle.pending() &&
+        this.localNow() - this.lastSnapAt > 600
+      ) {
+        // The stream went quiet and the guest missed its tail: send the state again.
         this.flushState();
       }
       this.maybeAutoStart();
@@ -727,7 +747,8 @@ export class LiveEngine<S, I = never, R = unknown> {
       this.needFull = false;
     }
     if (m.r !== prev.r && this.readyStamp !== m.r) this.readyStamp = -1;
-    if (m.p === 'countdown' && !m.o) this.armCountdown();
+    if (m.p === 'countdown' && !m.o && m.a !== null && m.pa === null && this.o.now() >= m.a) this.enterPlaying();
+    else if (m.p === 'countdown' && !m.o) this.armCountdown();
     else if (this.countdownTimer !== null) {
       this.timers.clearTimeout(this.countdownTimer);
       this.countdownTimer = null;
@@ -741,9 +762,10 @@ export class LiveEngine<S, I = never, R = unknown> {
     const verdict = this.rx.accept({ x: frame.x, q: frame.q, k: frame.k, d: frame.d });
     if (verdict === 'stale') return;
     if (verdict === 'new-stream') {
+      // Carry on numbering from what the host has already applied (a reloaded guest joins mid-stream).
       this.pending = [];
       this.outbox = [];
-      this.inputSeq = 0;
+      this.inputSeq = this.rx.acked;
     } else {
       this.pending = dropAcked(this.pending, this.rx.acked);
     }
@@ -817,7 +839,7 @@ export class LiveEngine<S, I = never, R = unknown> {
     this.state =
       typeof init === 'function'
         ? (init as (ctx: LiveInitContext) => S)({ players, solo, seed, round, host: this.o.me })
-        : init;
+        : (init as S);
     this.meta = {
       p: 'countdown',
       r: round,
@@ -1044,9 +1066,8 @@ export class LiveEngine<S, I = never, R = unknown> {
     const now = this.o.now();
     if (!this.isHost()) {
       // The host is gone for good: the session is mine now, with my copy of the state.
-      const pausedAt = this.meta.pa ?? this.localPausedAt;
-      if (pausedAt !== null) this.meta = { ...this.meta, pa: pausedAt };
       this.becomeHost(claimTakeover(this.o.me, this.inc, this.claim), true);
+      if (!isActivePhase(this.meta.p)) return; // I never received the round: nothing to carry on with
     }
     if (policy === 'end') {
       this.finish(null, 'partner-left');
@@ -1078,7 +1099,7 @@ export class LiveEngine<S, I = never, R = unknown> {
         changed = true;
       }
       if (t - this.lastHiAt >= HEARTBEAT_MS && this.visible) this.sendHi();
-      if (this.peerConnected && t - this.lastPingAt >= PING_MS) {
+      if (this.peerConnected && this.visible && t - this.lastPingAt >= PING_MS) {
         this.lastPingAt = t;
         this.post({ t: 'pi', c: t });
       }
@@ -1115,7 +1136,7 @@ export class LiveEngine<S, I = never, R = unknown> {
     const cache = this.predicted;
     if (cache && cache.base === base && cache.count === this.pending.length && cache.last === last) return cache.value;
     const ctx = this.reduceCtx(this.o.me);
-    const value = replay(base, this.pending, (s, input) => apply(s, input, ctx));
+    const value = replay<S, I>(base as S, this.pending, (s, input) => apply(s, input, ctx));
     this.predicted = { base, count: this.pending.length, last, value };
     return value;
   }

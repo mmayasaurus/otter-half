@@ -111,8 +111,9 @@ export function resolveClaims(input: ResolveInput): ResolveResult {
   if (!theirsDecided || theirsStale) return result(mine, input);
 
   if (sameHost(mine, theirs)) {
-    if (theirs.term > mine.term) return result({ ...mine, term: theirs.term }, input);
-    return result(mine, input);
+    // The host's own word on whether a round is in flight is the one that counts.
+    const active = mine.hostId === peer ? theirs.active : mine.active;
+    return result({ ...mine, term: Math.max(mine.term, theirs.term), active }, input);
   }
 
   const winner = pickClaim(mine, theirs);

@@ -32,6 +32,60 @@ export interface FeatureManifest {
   listed?: boolean;
   /** true = show an invite prompt until the second partner has joined. Default false. */
   needsPartner?: boolean;
+
+  // ---- Optional hub metadata: fill in what applies; the hub derives sensible defaults for the rest ----
+  /** Shelf inside its pillar (search and browse grouping). */
+  shelf?: Shelf;
+  /** How two people use it. */
+  models?: TwoPlayerModel[];
+  /** Typical session length in whole minutes: [shortest, longest]. */
+  minutes?: [number, number];
+  /** How it stays worthwhile alone: a 'full' solo mode, a 'stand-in' (bot or ghost), or 'prepare' something for your partner. */
+  soloPlay?: SoloPlay;
+  /** true = the solo part works without a connection. */
+  offlineSolo?: boolean;
+  /** Up to 8 lowercase kebab-case tags. */
+  tags?: string[];
+  /** Up to 280 characters for the feature sheet; falls back to the tagline. */
+  description?: string;
+  /** 'spicy' = shown only while both partners have the spicier tier switched on. Default 'pg13'. */
+  contentTier?: ContentTier;
+  /** false keeps it out of "featured" and "surprise me" picks (utilities such as chat and lists). Default true. */
+  featurable?: boolean;
+  /** Up to 3 shortcuts the home screen and the hub may show. */
+  quickActions?: QuickAction[];
+  /** A React hook returning this feature's one line for "today" on the home screen, or null. Keep its imports tiny. */
+  todayItem?: () => TodayItem | null;
+  /** Optional settings block for this feature, rendered inside Settings. */
+  settings?: Loader;
+}
+
+export type Shelf =
+  | 'word' | 'puzzle' | 'arcade' | 'board' | 'cards' | 'dice' | 'party' | 'quiz' | 'creative'
+  | 'talk' | 'plan' | 'remember' | 'care' | 'calm' | 'adventure';
+export type TwoPlayerModel = 'coop' | 'versus' | 'async-turns' | 'realtime' | 'shared-state' | 'same-room';
+export type SoloPlay = 'full' | 'stand-in' | 'prepare';
+export type ContentTier = 'pg13' | 'spicy';
+
+export interface QuickAction {
+  id: string;
+  label: string;
+  /** One emoji. */
+  icon: string;
+  /** Absolute in-app path, e.g. link('us-lists', '/?add=1'). */
+  link: string;
+}
+
+export interface TodayItem {
+  id: string;
+  label: string;
+  /** One emoji. */
+  icon: string;
+  state: 'open' | 'done' | 'saved-for-partner';
+  /** Absolute in-app path. */
+  link: string;
+  /** Lower shows first. */
+  order: number;
 }
 
 export interface Feature extends Omit<FeatureManifest, 'group'> {
@@ -132,3 +186,17 @@ export function useFeature(id: string | null | undefined): { feature: Feature | 
   const { features, loading: busy } = useFeatures();
   return { feature: id ? features.find((f) => f.id === id) : undefined, loading: busy };
 }
+
+// Shell extensions: screens and blocks that kits contribute to the app shell (PLATFORM.md section 16).
+export {
+  defineShell,
+  findShellRoute,
+  getShellBlocks,
+  getShellExtensions,
+  loadShellExtensions,
+  useShellBlocks,
+  useShellExtensions,
+  useShellRoute,
+} from './shell';
+export type { ShellBlock, ShellBlockEntry, ShellExtension, ShellRoute, ShellRouteMatch, ShellSlot, ShellTab } from './shell';
+export { ShellBlocks, ShellRouteView } from './ShellViews';

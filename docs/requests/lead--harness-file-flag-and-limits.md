@@ -18,3 +18,8 @@ Also: `scripts/check.mjs` should cap vitest at 2 workers per invocation (`--maxW
 checks do not saturate the CPUs.
 
 Document all of it in `docs/api/tooling.md`.
+
+## Added 07:05 UTC
+
+4. **A machine-wide limit for the type-check and unit-test step of `check.mjs` too** (same ticket semaphore,
+   separate lock directory, `OH_CHECK_MAX`, default 4): around a hundred engineers will run it at once.

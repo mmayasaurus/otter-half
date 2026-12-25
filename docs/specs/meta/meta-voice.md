@@ -255,7 +255,7 @@ A calm screen:
 
 ## 4. Rules and mechanics
 
-Sections 4.1 to 4.13 are the guide. The builder copies them, with the glossary from section 6.1, into
+Sections 4.1 to 4.13 and 4.17 are the guide. The builder copies them, with the glossary from section 6.1, into
 `src/kits/meta-voice/GUIDE.md` so the guide ships beside the code. Sections 4.14 to 4.16 are exact helper and
 lint behaviour.
 
@@ -826,7 +826,7 @@ under `calm.` fails; `feed.x` "You left a bottle." fails and "You two held paws.
 "Today's bottle" fails; "5 shells" fails and "5 Shells" passes; "Enter your Tide Code" fails and "Tide code
 copied." passes; `'{n|one}'` fails.
 
-### 4.17 Ten before and after rewrites
+### 4.17 Before and after rewrites (fifteen; ten are required)
 
 | # | Before | Broken rule | After |
 |---|---|---|---|
@@ -1204,7 +1204,7 @@ No stat is recorded. No copy helper has a side effect.
 13. Inside `<ToneScope tone="calm">`, `useTone()` is "calm", `useSay()` returns calm families, and a nested
     `<ToneScope tone="playful">` does not change that.
 14. With the "Plain words" pref on, `say('loading')` returns "One moment…".
-15. `GUIDE.md` exists in the kit folder and contains sections 4.1 to 4.13 and the glossary.
+15. `GUIDE.md` exists in the kit folder and contains sections 4.1 to 4.13, the rewrites in 4.17 and the glossary.
 16. **Solo scenario.** With one member on the Raft, a screen that renders `say('toast.sentFor')`,
     `say('empty.feed.body')` and `say('offline.live')` through `useSay()` shows the three solo lines and never
     the words "your partner".
@@ -1238,7 +1238,7 @@ No stat is recorded. No copy helper has a side effect.
 | `lint/rules.ts` | pattern lists, `GIFT`, `RULE_HINT` (data) | 110 |
 | `lines.ts` | `BANK` (data) | 230 |
 | `glossary.ts` | `GLOSSARY`, `TERM` (data) | 70 |
-| `GUIDE.md` | sections 4.1 to 4.13 and 6.1 | |
+| `GUIDE.md` | sections 4.1 to 4.13, 4.17 and 6.1 | |
 | tests | `text.test.ts`, `dates.test.ts`, `say.test.ts`, `lint.test.ts`, `lines.test.ts`, `copy.lint.test.ts` | 400 |
 
 Logic is inside the S budget; data and tests sit on top of it.
@@ -1259,7 +1259,7 @@ and `COPY_ALLOW` from each module, and runs both lints. A module with no `STRING
 
 | Risk | Mitigation |
 |---|---|
-| False positives annoy feature authors | `COPY_ALLOW` with a written reason; `rules`/`howto` exemption; the 30 "none" cases in the test table guard common safe phrases |
+| False positives annoy feature authors | `COPY_ALLOW` with a written reason; `rules`/`howto` exemption; the 24 "none" cases in the test table guard common safe phrases |
 | A member's name is an ordinary word ("Will", "May", "Hope") | name substitution happens only in `assertCopy`, in dev builds, with exact-case whole-word matching; it never runs in production |
 | A regular expression feature missing on older iOS | patterns use no lookbehind and no named groups; only the `u` flag |
 | Lint gives false comfort | it catches phrasing, not intent. Section 13 of the overview and the guide remain the review gate; long-form content is reviewed by hand |

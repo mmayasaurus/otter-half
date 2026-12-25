@@ -66,7 +66,7 @@ export interface EngineDeps {
   isConflict(err: unknown): boolean;
   isOffline(err: unknown): boolean;
   notify: { partner(n: TurnNotice): unknown; clear(key: string): unknown };
-  stats: { record(feature: string, entry: StatsEntry): unknown };
+  stats: { record(feature: string, entry: StatsEntry & { key?: string }): unknown };
   rewards: { grant(g: RewardGrant): unknown };
   activity: {
     post(p: { feature: string; text: string; icon?: string; link?: string; together?: boolean; key?: string }): unknown;
@@ -185,45 +185,44 @@ export function createEngine(deps: EngineDeps) {
     }
   }
 
-  /** Notifications that follow a successful write of `next` by `me`. */
+  /**
+   * Notifications that follow a successful write of `next` by `me`. `notify.clear` removes a key from both
+   * inboxes, so the old turn item is cleared first and the partner's new one is sent after it.
+   */
   function announce(game: AnyGame, id: string, next: MatchDoc, me: Who): void {
     const mySeat = seatOf(next.players, me.id);
     if (mySeat === null) return;
     const partnerSeat = next.players[otherSeat(mySeat)] === AI_PLAYER ? null : otherSeat(mySeat);
     const link = matchLink(game, id);
-    if (next.status === 'active') {
-      if (partnerSeat !== null && mayMove(next.turn, partnerSeat)) {
-        const detail = game.summary ? safeSummary(game, next) : '';
-        quietly(() =>
-          deps.notify.partner({
-            feature: game.feature,
-            title: `Your turn in ${game.name}`,
-            body: next.moveCount === 0 ? `${me.name} set up a new game.` : detail ? `${me.name} moved · ${detail}` : `${me.name} made a move.`,
-            link,
-            kind: 'turn',
-            key: turnKey(id),
-          }),
-        );
+    const key = turnKey(id);
+    quietly(async () => {
+      if (next.status === 'active') {
+        const theirTurn = partnerSeat !== null && mayMove(next.turn, partnerSeat);
+        if (theirTurn || !mayMove(next.turn, mySeat)) await deps.notify.clear(key);
+        if (!theirTurn) return;
+        const detail = safeSummary(game, next);
+        const body =
+          next.moveCount === 0 ? `${me.name} set up a new game.` : detail ? `${me.name} moved · ${detail}` : `${me.name} made a move.`;
+        await deps.notify.partner({ feature: game.feature, title: `Your turn in ${game.name}`, body, link, kind: 'turn', key });
+        return;
       }
-      if (!mayMove(next.turn, mySeat)) quietly(() => deps.notify.clear(turnKey(id)));
-      return;
-    }
-    quietly(() => deps.notify.clear(turnKey(id)));
-    if (partnerSeat === null) return;
-    let title: string;
-    let body: string | undefined = 'Fancy a rematch?';
-    if (next.status === 'abandoned') {
-      title = `${me.name} called off ${game.name}`;
-      body = 'No harm done — start a fresh one whenever you like.';
-    } else {
-      const theirs = outcomeFor(next.result, partnerSeat);
-      const resigned = next.result?.reason === 'resign';
-      if (game.coop) title = theirs === 'win' ? `You two finished ${game.name}!` : `${game.name} got away this time`;
-      else if (theirs === 'draw') title = `${game.name} ended in a tie`;
-      else if (theirs === 'win') title = resigned ? `${me.name} bowed out — ${game.name} is yours` : `You won ${game.name}!`;
-      else title = `${me.name} won ${game.name}`;
-    }
-    quietly(() => deps.notify.partner({ feature: game.feature, title, body, link, kind: 'info', key: `over:${id}` }));
+      await deps.notify.clear(key);
+      if (partnerSeat === null) return;
+      let title: string;
+      let body = 'Fancy a rematch?';
+      if (next.status === 'abandoned') {
+        title = `${me.name} called off ${game.name}`;
+        body = 'No harm done — start a fresh one whenever you like.';
+      } else {
+        const theirs = outcomeFor(next.result, partnerSeat);
+        const resigned = next.result?.reason === 'resign';
+        if (game.coop) title = theirs === 'win' ? `You two finished ${game.name}!` : `${game.name} got away this time`;
+        else if (theirs === 'draw') title = `${game.name} ended in a tie`;
+        else if (theirs === 'win') title = resigned ? `${me.name} bowed out — ${game.name} is yours` : `You won ${game.name}!`;
+        else title = `${me.name} won ${game.name}`;
+      }
+      await deps.notify.partner({ feature: game.feature, title, body, link, kind: 'info', key: `over:${id}` });
+    });
   }
 
   function safeSummary(game: AnyGame, match: MatchDoc): string {
@@ -366,19 +365,18 @@ export function createEngine(deps: EngineDeps) {
       console.error('[match] sealed write failed', err);
       return fail('error');
     }
-    if (!theirs) {
-      quietly(() =>
-        deps.notify.partner({
-          feature: game.feature,
-          title: `Your turn in ${game.name}`,
-          body: `${me.name} has locked in a move — your turn to choose.`,
-          link: matchLink(game, id),
-          kind: 'turn',
-          key: turnKey(id),
-        }),
-      );
-    }
-    quietly(() => deps.notify.clear(turnKey(id)));
+    quietly(async () => {
+      await deps.notify.clear(turnKey(id));
+      if (theirs) return;
+      await deps.notify.partner({
+        feature: game.feature,
+        title: `Your turn in ${game.name}`,
+        body: `${me.name} has locked in a move — your turn to choose.`,
+        link: matchLink(game, id),
+        kind: 'turn',
+        key: turnKey(id),
+      });
+    });
     const resolved = await resolveSealed(game, id, me);
     if (resolved.ok && resolved.match.moveCount > match.moveCount) return resolved;
     return { ok: true, id, match: match as MatchDoc, waiting: true };
@@ -551,7 +549,8 @@ export function createEngine(deps: EngineDeps) {
         console.error('[match] could not claim the result marker', err);
         return { status: 'offline', granted: none };
       }
-      quietly(() => deps.stats.record(game.feature, entry));
+      // The key is a second guard inside the stats service (one play per member and match).
+      quietly(() => deps.stats.record(game.feature, { ...entry, key: `match:${id}` }));
       const granted = { ...none };
       for (const grant of rewardGrants(game, id, match, seat)) {
         try {

@@ -449,7 +449,6 @@
   :focus-visible {
     outline: 3px solid var(--oh-focus);
     outline-offset: 2px;
-    border-radius: 0.5rem;
   }
 
   ::selection {
@@ -469,7 +468,7 @@
     scrollbar-color: var(--oh-line-strong) transparent;
   }
 
-  /* Reduced motion: the device setting, or the in-app preference (UiRoot mirrors it to data-motion). */
+  /* Reduced motion: the device setting, or the in-app preference (html[data-reduced-motion="true"], set from the preference). */
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
@@ -480,9 +479,9 @@
       scroll-behavior: auto !important;
     }
   }
-  :root[data-motion='reduced'] *,
-  :root[data-motion='reduced'] ::before,
-  :root[data-motion='reduced'] ::after {
+  :root[data-reduced-motion='true'] *,
+  :root[data-reduced-motion='true'] ::before,
+  :root[data-reduced-motion='true'] ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

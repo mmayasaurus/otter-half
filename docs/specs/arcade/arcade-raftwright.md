@@ -401,7 +401,7 @@ the undone placement is taken back out of the fleet.
 |---|---|---|---|
 | calm | yes | yes: each tray slot shows a tick and "fits", or a dashed frame and "no room yet" | standard |
 | rolling | no | no | standard |
-| choppy | no | no | choppy in free Endless and on the Shared Deck |
+| choppy | no | no | choppy in free Endless and on a Shared Deck where both chose choppy; standard elsewhere |
 
 - Deck of 20 (free, daily or challenge) and any run started from a challenge always use the **standard**
   recipe. Calm's turning and ticks still apply to the player who chose calm; the comfort level is recorded on
@@ -726,8 +726,8 @@ daily and "beat your best" notifications belong to the kit.
    the fleet counter in `arcade-raftwright.fleet/total` rises by one.
 3. Scores match the worked examples in 4.6 exactly, including chain and clear-sailing bonuses.
 4. The tray holds four bundles, refills only when empty, and the pile sheet always lists exactly the bundles
-   not yet dealt. Counting the sheet plus the tray plus placed bundles always totals a whole number of
-   18-bundle piles (or 20 in Deck of 20).
+   not yet dealt. The sheet plus the tray plus placed bundles always equals the lumber delivered so far:
+   18 per pile (in Deck of 20: 18, then 20 once the final delivery of two arrives).
 5. The same seed produces the same piles on two devices (frozen test vector), and two Deck of 20 runs on one
    seed receive the same 20 bundles.
 6. After any deal, at least one tray bundle fits whenever any bundle in the pile fits; a swap shows the knot
