@@ -12,7 +12,7 @@ const FEATURES = [
 
 describe('US_MOMENTS', () => {
   it('has every kind of the table', () => {
-    expect(Object.keys(US_MOMENTS)).toHaveLength(51);
+    expect(Object.keys(US_MOMENTS)).toHaveLength(66);
     for (const kind of ['question.pair', 'date.done', 'routine.done.heavy', 'tab.evened', 'milestone.small', 'wave.sent']) {
       expect(US_MOMENTS[kind]).toBeDefined();
     }
@@ -165,6 +165,42 @@ describe('planMoment', () => {
   });
 });
 
+describe('kit extensions other modules asked for', () => {
+  const day: UsRef = { module: 'us-tide-question', kind: 'day', id: '2026-12-25', title: 'Today' };
+
+  it('falls back to the ref when a once-only kind has no key', () => {
+    const p = plan('question.pair', { about: day });
+    expect(p.warn).toBeUndefined();
+    expect(p.raftGrant?.key).toBe('us:question.pair:us-tide-question.day.2026-12-25');
+    expect(p.mark?.id).toBe(markId('question.pair', 'us-tide-question.day.2026-12-25'));
+    // a per-day kind is not once-only: the ref only supplies the link and the title
+    expect(plan('win.shared', { about: day }).actorGrant?.key).toBe('us:win.shared:17q8sej:2026-12-25:1');
+  });
+
+  it('counts question.together and question.pair for the same day once', () => {
+    const a = plan('question.together', { about: day, quiet: true });
+    const b = plan('question.pair', { about: day });
+    expect(a).toEqual({ mark: b.mark });
+    expect(tallyNumbers(null, [a.mark!.data]).questionsTogether).toBe(1);
+  });
+
+  it('leaves a mark for a milestone, so hasMoment can answer, without raising a number', () => {
+    const p = plan('milestone.small', { key: 'fun-pi' });
+    expect(p.mark).toEqual({ id: markId('milestone.small', 'fun-pi'), data: { k: 'milestone.small', d: '2026-12-25' } });
+    expect(Object.values(tallyNumbers(null, [p.mark!.data])).every((n) => n === 0)).toBe(true);
+  });
+
+  it('accepts a finished line as text without nesting it', () => {
+    expect(plan('list.packed', { key: 'l1', text: 'packed for Lisbon' }).feed?.text).toBe('packed for Lisbon');
+    expect(plan('list.packed', { key: 'l1', text: 'Lisbon' }).feed?.text).toBe('packed for Lisbon');
+    expect(plan('squeeze.milestone', { key: '10', text: 'held paws for the 10th time' }).feed?.text).toBe('held paws for the 10th time');
+  });
+
+  it('falls back to the bare line for an empty text', () => {
+    expect(plan('shelf.finished-together', { key: 'i1', text: '', about: day }).feed?.text).toBe('finished something together');
+  });
+});
+
 describe('tallyNumbers', () => {
   it('adds increments and marks per number, and reads missing counters as 0', () => {
     const numbers = tallyNumbers({ ripplesSent: 5, itemsTicked: 40, bogus: 9, datesDone: 'x' }, [
@@ -177,7 +213,7 @@ describe('tallyNumbers', () => {
     expect(numbers.datesDone).toBe(1);
     expect(numbers.bottlesOpened).toBe(1);
     expect(numbers.raftChecks).toBe(0);
-    expect(Object.keys(numbers)).toHaveLength(24);
+    expect(Object.keys(numbers)).toHaveLength(28);
     expect(tallyNumbers(undefined, []).thanksGiven).toBe(0);
   });
 });

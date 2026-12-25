@@ -5,10 +5,23 @@ export type {
   OtterProps, OtterAvatarProps, PairScene, OtterPairProps, FloatBackdropProps, OtterCreatorProps, OtterCall,
   OtterReactionProps, StageBadgeProps, TraitBarsProps, WearableDef, OtterWriteErrorCode, DuoTitle,
 } from './types';
+export { STAGES, stageFor, daysToNextStage, stageIndex } from './stages';
+export { TRAITS, topTrait, applyNudge, duoTitle } from './traits';
+export { PRONOUN_PRESETS, pronounFill, pronounFillMany, cleanName } from './pronouns';
+export { describeOtter, describePair } from './describe';
+export { bibPath, bibMatch } from './bib';
+export { COATS } from './palette';
+export { WEARABLES } from './wearables';
+export { defaultDraft, validateDraft, toMemberLook } from './profile.logic';
 export {
-  PRONOUN_PRESETS, STAGES, stageFor, daysToNextStage, stageIndex, TRAITS, topTrait, applyNudge, duoTitle,
-  pronounFill, pronounFillMany, cleanName, useOtter, useMyOtter, usePartnerOtter, useDuoTitle, createOtter,
-  saveOtter, saveLook, equip, nudgeTraits, setGrowth, OtterWriteError, defaultDraft, validateDraft, Otter,
-  OtterAvatar, OtterPair, FloatBackdrop, OtterCreator, OtterReaction, StageBadge, TraitBars, describeOtter,
-  describePair, OTTER_CALLS, playOtterCall, WEARABLES, COATS, bibPath, bibMatch, toMemberLook,
-} from './pending';
+  useOtter, useMyOtter, usePartnerOtter, useDuoTitle, createOtter, saveOtter, saveLook, equip, nudgeTraits,
+  setGrowth, OtterWriteError,
+} from './profile';
+export { Otter } from './Otter';
+export { OtterAvatar } from './OtterAvatar';
+export { OtterPair } from './OtterPair';
+export { FloatBackdrop } from './FloatBackdrop';
+export { OtterCreator } from './OtterCreator';
+export { OtterReaction } from './OtterReaction';
+export { StageBadge, TraitBars } from './badges';
+export { OTTER_CALLS, playOtterCall } from './calls';

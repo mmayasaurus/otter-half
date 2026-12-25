@@ -57,9 +57,9 @@ const fake = vi.hoisted(() => {
   return { state, coll, emit, put, mergePatch };
 });
 
-vi.mock('@/core/sdk', () => {
+vi.mock('@/core/sdk', async () => {
   const { state, coll, emit, put, mergePatch } = fake;
-  const react = require('react') as typeof import('react');
+  const react = await import('react');
   const db = {
     get: (c: string, id: string) => coll(c).get(id),
     list: (c: string) => {
@@ -201,6 +201,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -242,7 +243,10 @@ describe('useLiveSession', () => {
     const live = mount<LiveSession<Count, { tap: 1 }, null>>(() => useLiveSession(options), true);
     expect(live.current.phase).toBe('idle');
     run(100);
-    expect(live.current).toMatchObject({ phase: 'lobby', isHost: true, partnerConnected: true, feature: 'meta-demo-live', sessionId: 't1' });
+    expect(live.current).toMatchObject({ phase: 'lobby', partnerConnected: true, feature: 'meta-demo-live', sessionId: 't1' });
+    // StrictMode mounts twice, so either phone may end up hosting — but exactly one, and both agree on which.
+    expect(live.current.isHost).toBe(!bo.getView().isHost);
+    expect(live.current.hostId).toBe(bo.getView().hostId);
     expect(live.current.me.id).toBe('amy');
     expect(live.current.partner?.id).toBe('bo');
     act(() => live.current.setReady(true));

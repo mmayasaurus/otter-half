@@ -1,0 +1,92 @@
+// What if: hypotheticals, small magic, strange doors. Two wonders of the same size.
+import { toCards, type Row } from './card';
+
+const ROWS: Row[] = [
+  [226, 'time', 2, 'Replay one hour of your life each year', 'Preview one hour of next year', { ask: 'Ask them: which hour comes to mind first?' }],
+  [227, 'travel', 1, 'It opens onto a quiet beach, always at dusk', 'It opens onto a different city every week', { lead: 'A door appears in your hallway.', ask: 'Ask them: do you prop it open or lock it at night?' }],
+  [228, 'powers', 1, 'Talk with every animal, but they are all a bit rude', 'Understand every baby, but they are all a bit dull', { topics: ['kids'] }],
+
+  [229, 'time', 1, 'It falls between Saturday and Sunday', 'It falls in the middle of the week', { lead: 'You get one extra day a week.', ask: 'Work it out: what is the new day called?' }],
+  [230, 'time', 1, 'Spend a week a century ago', 'Spend a week a century ahead'],
+  [231, 'time', 1, 'Pause the world for an hour a day', 'Skip one boring hour a day'],
+  [232, 'time', 2, 'Get a letter from yourself at ninety', 'Send a letter to yourself at nine', { ask: 'Ask them: what is the first line?' }],
+  [233, 'time', 1, 'Every summer lasts a month longer', 'Every weekend lasts a day longer', { lead: 'A clock offers you a deal.' }],
+  [234, 'time', 1, 'Attend any party in history', 'Overhear any conversation in history'],
+  [235, 'time', 2, 'Live one day as it felt at seven', 'Live one day as it will feel at seventy'],
+
+  [236, 'travel', 1, 'Live a month in a lighthouse', 'Live a month on a canal boat'],
+  [237, 'travel', 1, 'It goes to a city under the sea', 'It goes to a town above the clouds', { lead: 'A train stops at your window.' }],
+  [238, 'travel', 1, 'A free ticket anywhere, leaving tonight', 'A free ticket anywhere, leaving next spring'],
+  [239, 'travel', 1, 'Explore a ship that sank long ago', 'Explore a castle nobody has mapped'],
+  [240, 'travel', 1, 'Swap homes with a stranger for a month', 'Swap names with a stranger for a month'],
+  [241, 'travel', 1, 'See the Earth from a small moon', 'See the deep sea from a glass ball'],
+  [242, 'travel', 1, 'It leads to a hidden garden', 'It leads to a hidden library', { lead: 'You find an old map.' }],
+  [243, 'travel', 1, 'A suitcase that packs itself', 'A guidebook that writes itself'],
+
+  [244, 'powers', 1, 'Fly, but only just above the rooftops', 'Breathe underwater, but only in warm seas'],
+  [245, 'powers', 1, 'Taste what colours taste like', 'Hear what paintings sound like', { ask: 'Ask them: what is orange, then?' }],
+  [246, 'powers', 1, 'Shrink to the size of a mouse', 'Grow to the height of a tree'],
+  [247, 'powers', 1, 'Understand every language ever spoken', 'Play every instrument ever made'],
+  [248, 'powers', 1, 'Walk into any painting for an hour', 'Walk into any novel for an hour', { ask: 'Ask them: which one, and what do you touch first?' }],
+  [249, 'powers', 2, 'Turn any sketch into a real thing', 'Turn any dream into a film to rewatch'],
+  [250, 'powers', 2, 'Borrow any skill for one day a month', 'Learn any skill in half the time'],
+  [251, 'powers', 1, 'Call up a light snow with a snap', 'Call up a warm breeze with a whistle'],
+  [252, 'powers', 2, 'Know the past of any object you touch', 'Know the future of any seed you plant'],
+
+  [253, 'food', 1, "It serves every meal you've ever loved", "It serves only dishes you've never tried", { lead: 'A café opens just for you.', ask: 'Ask them: what do you order on day one?' }],
+  [254, 'food', 1, 'A table that sets itself', 'A kitchen that cleans itself'],
+  [255, 'food', 1, 'Have dinner on a rooftop among the stars', 'Have dinner on a raft among the fish'],
+  [256, 'food', 1, 'A tree that grows your favourite cake', 'A stream that runs with your favourite drink'],
+  [257, 'food', 2, 'Bring back one taste from long ago', 'Taste one dish nobody has invented yet', { ask: 'Ask them: whose kitchen are you in?' }],
+  [258, 'food', 1, 'A dish named after you on every menu', 'A secret table kept for you every night', { lead: 'The chef owes you a favour.' }],
+  [259, 'food', 1, 'Dine one evening with a great inventor', 'Dine one evening with a great explorer'],
+
+  [260, 'home', 1, 'A spare room that becomes any place', 'A garden shed that becomes any season'],
+  [261, 'home', 1, 'It has a staircase nobody can explain', 'It has a cellar that hums at midnight', { lead: 'You are handed keys to a strange house.' }],
+  [262, 'home', 1, 'Live in a treehouse with running water', 'Live in a windmill with a library'],
+  [263, 'home', 1, 'A house that moves somewhere new each week', 'A house that grows a new room each year'],
+  [264, 'home', 1, 'Windows that show any view you like', 'Walls that play any sound you like'],
+  [265, 'home', 1, 'A friendly ghost that tidies up', 'A friendly dragon that heats the bath'],
+  [266, 'home', 1, 'A tiny theatre with a nightly show', 'A tiny observatory with a clear sky', { lead: 'Behind the wardrobe you find' }],
+
+  [267, 'play', 1, 'Be the hero of a silent film', 'Be the villain of a grand musical', { ask: 'Trade places: do the entrance.' }],
+  [268, 'play', 1, 'You play the drums, perfectly', 'You sing the harmonies, perfectly', { lead: 'Tonight you can join a band.' }],
+  [269, 'play', 2, "Star in a film you'd love to watch", "Write a book you'd love to read"],
+  [270, 'play', 1, 'Run away with a circus for a season', 'Sail away with pirates for a season'],
+  [271, 'play', 1, 'A surprise snow day for the whole town', 'A surprise fairground for the whole town'],
+  [272, 'play', 1, 'The prize is a tame cloud', 'The prize is a talking statue', { lead: 'You win a very odd contest.' }],
+  [273, 'play', 1, 'Every street has a swing', 'Every staircase has a slide'],
+
+  [274, 'people', 1, 'Spend a day as your favourite character', 'Have that character round for tea', { ask: 'Ask them: who is it?' }],
+  [275, 'people', 1, "It opens a shop that's been shut for years", "It starts a boat that's ready to sail", { lead: 'A stranger hands you a key.' }],
+  [276, 'people', 1, 'Swap lives with a lighthouse keeper', 'Swap lives with a travelling musician'],
+  [277, 'people', 2, "Meet everyone you've ever smiled at", "Meet everyone who's ever smiled at you"],
+  [278, 'people', 2, 'Be famous everywhere for a single day', 'Be a legend in one small village forever', { ask: 'Ask them: what are you known for?' }],
+  [279, 'people', 1, 'Have a mentor from the distant past', 'Have a pen pal from the distant future'],
+  [280, 'people', 2, 'Everyone you meet tells you one secret', 'Everyone you meet teaches you one trick'],
+
+  [281, 'us', 1, 'A rooftop flat in a loud old city', 'A wooden hut on a silent lake', { lead: 'We wake up somewhere else.' }],
+  [282, 'us', 2, 'Run a tiny bookshop by the harbour together', 'Run a tiny café up in the hills together', { ask: 'Work it out: who opens up in the mornings?' }],
+  [283, 'us', 2, 'Relive our first date exactly as it was', 'Have a brand new first date as strangers', { heat: 1, needs: ['shared-history'], mood: ['romantic', 'nostalgic'], ask: 'Ask them: which moment do you want again?' }],
+  [284, 'us', 1, 'Dance on an empty stage at midnight', 'Kiss on an empty beach at midnight', { heat: 1, mood: ['romantic', 'dreamy'] }],
+  [285, 'us', 2, 'Share one dream every night', 'Share one daydream every noon'],
+  [286, 'us', 1, "It's a sweeping old romance", "It's a ridiculous caper", { heat: 1, lead: 'Someone films our love story.', mood: ['romantic', 'playful'], ask: 'Ask them: what is the opening scene?' }],
+  [287, 'us', 1, 'Get stranded together on a warm island', 'Get snowed in together at a small inn', { heat: 1, mood: ['romantic', 'adventurous'] }],
+  [288, 'us', 2, 'Meet each other once at age eight', 'Meet each other once at age eighty', { ask: 'Ask them: what do we do with the afternoon?' }],
+
+  [289, 'nature', 1, 'A pet cloud that follows you around', 'A pet wave that lives in the bath'],
+  [290, 'nature', 1, 'It is heading for the ice', 'It is heading for the reefs', { lead: 'A whale offers you a lift.' }],
+  [291, 'nature', 1, 'Fireflies that spell out words', 'Songbirds that take requests'],
+  [292, 'nature', 1, 'Leaves that change colour with your mood', 'Flowers that open when you laugh'],
+  [293, 'nature', 1, 'Spend a week as a seal', 'Spend a week as a swallow'],
+  [294, 'nature', 1, 'A second moon, small and green', 'A second sun, faint and gold'],
+
+  [295, 'odd', 1, 'Bottled laughter from the past', 'Bottled silence from the forest', { lead: 'A shop sells just one thing.' }],
+  [296, 'odd', 2, "A mirror that shows where you'd rather be", "A mirror that shows who's thinking of you"],
+  [297, 'odd', 1, 'A lantern that never goes out', 'A coin that always comes back', { lead: 'You can keep one thing from a dream.' }],
+  [298, 'odd', 1, 'Every dream picks up where it left off', 'Every daydream comes with a soundtrack'],
+  [299, 'odd', 1, 'Gravity takes Sunday afternoons off', 'Colours swap places on Sunday mornings'],
+  [300, 'odd', 1, 'A hat that gives honest advice', 'A cloak that always fits the weather', { lead: 'A wizard owes you one.' }],
+];
+
+export const cards = toCards(ROWS, ['dreamy', 'adventurous'], (depth) => (depth === 1 ? 1 : 3));

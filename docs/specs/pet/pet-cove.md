@@ -128,7 +128,7 @@ Under each ring or otter that needs words, a caption pill (max 2 lines, `text-in
 - Tap partner's otter or ring: go `/partner`. Tap the spare ring: sheet with `PartnerGate`.
 - Tap the Pearl plank: popover. `waiting === 'mine'`: "Your half is on the raft. It keeps."
   `waiting === 'theirs'`: "Half a Pearl is waiting on the raft. Any small thing today completes it."
-- "Both here" wave: when `usePresence().online` and `at` starts with `/f/pet-` (true at mount or flipping to
+- "Both here" wave: when the kit's `usePartnerInCove()` is true (at mount or flipping to
   true), both otters play pose `wave` for 1.6 s. At most once per 10 minutes, session-local. No copy.
 
 **Today panel** (top to bottom; each block is omitted entirely when it has nothing to show):
@@ -247,7 +247,7 @@ bottom-right for the rest of this night).
 | I hold, partner already had | Raft-up scene, `celebrate('pearls')` when `res.pearl`, text: "Rafted up. One Pearl for the two of you." | On next open the scene shows the pair rafted; morning card says so. |
 | Both holding at once | The kit's `PawHold` shows the shared pulse; both land on the raft-up scene together. | same |
 
-**Morning.** On the first open between 04:00 and 11:59 local, one card for last night, shown once:
+**Morning.** On the first open between 05:00 and 11:59 local, one card for last night, shown once:
 
 | Last night (`useRaftUp(lastNight)`) | Card |
 |---|---|
@@ -275,7 +275,7 @@ More of the Cove is on its way down the tide."
 |---|---|---|---|
 | Share defaults, one row per `ShareCategory` (Goals, Fluff-Ups, Journal, Calm, Rituals, Rest) | `<ShareDial>` | `useShareDefault(cat)` | `me` |
 | Feed moments, one switch per category: "Post my shared {category} moments to our feed" | `Switch` | `CoveSettings.feedOptIn[cat]` | off |
-| My evening starts at | `Select` 16:00 … 23:00 | `useMySetting('pet-cove.eveningHour', 18)` | 18:00 |
+| My evening starts at | `Select` 16:00 … 23:00 | `useCoveSettings().eveningHour` (mine only; the kit offers Raft Up by the same hour) | 20:00 |
 | Quiet calls ("Otters keep their chirps to themselves") | `Switch` | `CoveSettings.quietCalls` | off |
 
 **For both of you** (header note: "Changing these changes them for your partner too.")
@@ -414,23 +414,27 @@ This module displays and links; the kit owns every number.
 
 - Ticking a row calls the kit (`completeCareItem` inside `TodayList`). This module never calls
   `rewards.grant` for care and never posts care to the feed.
-- `openItem(item)`: `item.launch` if present, else `nav.open(item.module, '/?item=' + item.id + '&from=pet-cove')`.
+- `openItem(item)`: `item.launch` if present, with `item=<item.id>&from=pet-cove` appended to its query (passing
+  `onOpen` replaces the kit's own launch, which would have added them; without `item` the exercise cannot tick the
+  row), else `nav.open(item.module, '/?item=' + item.id + '&from=pet-cove')`.
 - Pearl join animation: when `usePearlHalf().waiting` goes from non-null to `null` while the Float is mounted,
   the two halves click together on the plank once (`sfx.play('pearl')`), then the plank fades.
-- Ripple rows render exactly what `useRipples()` returns for me. No row ever says who has not done something.
+- Ripple rows render exactly what `useRipples()` returns for me. The kit ships ripples after its v1 and returns `[]`
+  until then: render no heading and no empty space. No row ever says who has not done something.
 
 ### 4.4 Evening, night and morning [v1]
 
-- `E` = my evening hour (default 18). `isEvening(hour) = hour >= E || hour < 4`.
-- Tonight's raft state is `useRaftUp()` with no argument (the kit resolves the night, A4).
-  `lastNight` for the morning card is the `LocalDay` before `day.today()` when the local hour is 4 or later.
+- `E` = `useCoveSettings().eveningHour` (default 20). `isEvening(hour) = hour >= E || hour < 5`, the kit's own
+  window (`useRaftUp().inWindow`). A night runs 05:00 to 05:00 and is named for its evening: `nightKey(now())`.
+- Tonight's raft state is `useRaftUp()` with no argument. `lastNight` for the morning card is the `LocalDay` before
+  `nightKey(now())`.
 - Dock visible ⇔ `isEvening && !raft.mine && raft.state !== 'rafted' && dockDismissedNight !== tonight`, or when
   opened by hand from `/me` at any hour.
 - `onRafted(res)`: `res.state === 'rafted'` → raft-up scene (+ Pearl celebration when `res.pearl`); otherwise the
   kelp-wrap scene. Then merge nothing: the kit already wrote the night. Collapse the Today panel (3.1 block 7).
 - `OfflineError` or any rejection from the hold: keep the dock, toast "No signal just now. Try the paw again in
   a moment." Never fake a success.
-- Morning card: shown when local hour is 4–11, `morningSeenNight !== lastNight`, and the table in 3.6 yields a
+- Morning card: shown when local hour is 5–11, `morningSeenNight !== lastNight`, and the table in 3.6 yields a
   card. Showing it merges `morningSeenNight = lastNight` into my private doc.
 - This module grants nothing for Raft Up; the kit does (1 Pearl a night for both).
 
@@ -442,9 +446,9 @@ feature with that id whose `status !== 'hidden'`. Order is the kit's order.
 Every outgoing link goes through `links.ts`, one function per target, each returning `null` when the target
 feature is not installed (the caller then renders nothing):
 
-| Link | Call (confirm the sub-path against the target's spec at build time; fall back to its root) |
+| Link | Call (checked against the sibling specs) |
 |---|---|
-| Fluff-Up | `nav.open('pet-checkin', '/?from=pet-cove')` |
+| Fluff-Up | `nav.open('pet-checkin', '/new?from=pet-cove')` (straight to the 20-second flow) |
 | Breath | `nav.open('pet-calm', '/?tool=breath&pattern=even-tide&seconds=60&from=pet-cove')` |
 | Voyage launch / status | `nav.open('pet-voyages', '/?from=pet-cove')` |
 | Forage / add | `nav.open('pet-goals', '/?from=pet-cove')` / `nav.open('pet-goals', '/new?from=pet-cove')` |
@@ -484,14 +488,15 @@ new ──meet──> met ──tiny──> tiny-done ──launch──> paddli
   'a first paddle round the point' })`; then the first-run reward (section 7).
   Skipped when my whereabouts is already `voyage` (a real voyage is out): state goes straight to `done`.
 - **Find.** `findItemId = pickUnowned(pool, 'first:' + me.id)` with `pool` = ids of
-  `findItems({ kind: 'keepsake', source: 'starter' })`, or, if that is empty, of
-  `findItems({ kind: 'keepsake', rarity: 'common' })`. `null` → `'shells'` (10 Shells instead).
+  `findItems({ kind: 'keepsake', rarity: 'common' })` minus every id in `STARTER_KIT` (the kit hands those to
+  everyone, so they would arrive as nothing new; `source: 'starter'` alone leaves only two). Await `goodsReady()`
+  first. `null` → `'shells'` (10 Shells instead).
   `storyId = hash32(me.id) % FIRST_PADDLE_STORIES.length`.
 - **Return.** When `now() >= backAt`: state `returned`; if my whereabouts is still exactly our voyage (same label
   and `until`), `setWhereabouts({ state: 'home' })`. The return is driven by my private doc, never by
   whereabouts, so another module resetting whereabouts cannot lose it. No expiry: it keeps until opened.
 - **Keep** (on `/back`): `db.update` on my private doc sets `paddle.openedAt` (compare-and-set, so two of my
-  devices cannot both grant); on success `grantItem(findItemId, { to: me.id, via: 'starter' })` or the Shell
+  devices cannot both grant); on success `grantItem(findItemId, { to: me.id, via: 'starter', key: 'cove:first:' + me.id })` or the Shell
   fallback; state `done`. Offline: button shows "Needs a signal. It keeps."
 - **Welcome parcel.** The founder may set `welcome = { from: me.id, itemId, note? }` with `db.update` on the cove
   doc while `welcome?.claimedBy` is unset. Candidates: the first three of
@@ -501,7 +506,7 @@ new ──meet──> met ──tiny──> tiny-done ──launch──> paddli
   in the same compare-and-set as the claim. **The second partner always gets a parcel, and can never tell
   whether the founder skipped.**
 - **Claim** (second partner opens `welcome`): `db.update` sets `welcome.claimedBy = me.id`, `claimedAt`; on
-  success `grantItem(itemId, { to: me.id, via: 'starter', meta: { from: welcome.from } })`, then the "both home"
+  success `grantItem(itemId, { to: me.id, via: 'starter', key: 'cove:welcome', meta: { from: welcome.from } })`, then the "both home"
   Pearl and the "arrived" feed post (section 7). A founder never sees a parcel addressed to themselves.
 
 ### 4.8 Wrack-line find [later]
@@ -642,7 +647,10 @@ interface VisitDoc {
 | `paddle.openedAt` | `db.update` | yes |
 | Create a visit doc [later] | `db.set(..., { ifRev: 0 })`; `claimBy` via `db.update` | yes |
 
-Device-only settings: `useMySetting('pet-cove.eveningHour', 18)`.
+In every `db.update` above, "nothing to do" means returning `cur` unchanged or throwing. Returning `undefined`
+**deletes the document** (here: the couple's `cove/main` or my first-run state).
+
+No settings of its own: the evening hour is `CoveSettings.eveningHour` in the kit.
 Ephemeral channel traffic from this module: **none**. Presence: only what `useCovePresence()` sets.
 Read from kits (never written directly): everything in `pet-cove-kit.*`, `pet-otter-kit.*`, `pet-goods-kit.*`.
 This module reads no other feature's collections.
@@ -828,9 +836,10 @@ v1:
 4. My sheet shows stage, days to next, Warmth, traits, duo title, Looking Pool and Low Tide links; the partner
    sheet shows only name, stage, shared sky, whereabouts, wish and shortcuts, and no Warmth, counts or history.
 5. Not paired: one otter plus a spare ring; every screen works; partner actions show `PartnerGate`.
-6. Today panel shows me and us lanes, three ripples, three quick actions, the Pearl half line only when a half
+6. Today panel shows me and us lanes, the ripples the kit returns (none until it ships them), three quick actions, the Pearl half line only when a half
    is waiting, the Tide Pool meter and "Tides together".
-7. Ticking a Today row on the Float shows the kit's toast and the row is done in Forage too (integration check).
+7. Ticking a Today row on the Float shows the kit's toast and the row is done in Forage too (integration check). A
+   launch row opens its exercise with `item` and `from`, and is ticked on return.
 8. Quick actions hide when their target module is absent; the Breath chip falls back to `/breathe`, which logs
    exactly one `breath` care entry after 20 s or more and none before.
 9. Voyage chip shows each of its seven states correctly, including the First Paddle countdown and return.
@@ -904,20 +913,19 @@ not paired), `describeScene`, `isEvening` / `lastNight` / `morningCard`, `voyage
 **Dev clock.** In dev builds only (`import.meta.env.DEV`), `?clock=HH:MM` overrides the local clock used by the
 scene and evening logic so the two-phone run can reach evening and morning. It is ignored in production.
 
-**Kit contract assumptions** (this spec was written against the overview's sketches; if a kit's own spec
-differs, the kit wins and only the named call site changes):
+**Kit contract, settled** (the kits' code is the reference):
 
-| # | Assumption | If it does not hold |
-|---|---|---|
-| A1 | `pet-cove-kit` exposes the shared sky, proposed `useSky(memberId?): { icon: SkyIcon; day: LocalDay } \| null` (null when not set today or not shared with me) | omit sky rows and scene icons |
-| A2 | `useWhereabouts(partnerId)` already hides `resting` and `sheltering` the partner has not shared | add the same filter from `useLowTide` / `useSheltering` before posing |
-| A3 | `useWarmth().now` is the spendable amount | use the field that is |
-| A4 | A night is keyed by the `LocalDay` on which its evening began and runs to 03:59; `useRaftUp()` with no argument resolves tonight | import the kit's night helper for `lastNight` |
-| A5 | `PawHold` performs `raftUp()` itself and reports through `onComplete` | call `raftUp()` in `onComplete` |
-| A6 | Squeeze care entries are recognisable (`refId === 'squeeze'`) | disable the button per session only |
-| A7 | `grantItem` accepts `via: 'starter'` for a keepsake and a string `meta.from` | use `via: 'wrack'` |
-| A8 | `<Otter memberId>` renders from the identity look when no profile doc exists | pass `look` and `stage: 'fluff'` explicitly |
-| A9 | `pet-voyages` tolerates a `voyage` whereabouts it did not create (the 5-minute First Paddle) and treats the otter as out until `until` | shorten the paddle's whereabouts to scene-only state in this module |
+| # | Fact |
+|---|---|
+| A1 | `useSky(memberId): SkyIcon \| undefined`; `undefined` when not set today or not shared with me |
+| A2 | `useWhereabouts(partnerId)` already hides `resting` and `sheltering` the partner has not shared |
+| A3 | `useWarmth().now` is the spendable amount |
+| A4 | `nightKey(at)` is the local day of `at − 5 h`; `useRaftUp()` with no argument resolves tonight |
+| A5 | `PawHold` performs `raftUp()` itself and reports through `onComplete`; do not call it again |
+| A6 | Squeeze care entries have `refId === 'squeeze'` |
+| A7 | `grantItem` accepts `via: 'starter'`, a string `meta.from` and an idempotency `key` |
+| A8 | `<Otter memberId>` draws a provisional otter when no profile doc exists |
+| A9 | `pet-voyages` reads its own dock, not whereabouts, so a First Paddle never blocks a real voyage; a real launch simply replaces the whereabouts (4.7 already copes) |
 
 **Risks and open points**
 
@@ -926,8 +934,6 @@ differs, the kit wins and only the named call site changes):
   module does not render a second pad.
 - **Name clash.** The shell may call the app home "Float". The manifest title is therefore "The Cove"; "The
   Float" is the in-screen title of the scene.
-- **Deep-link sub-paths** in `links.ts` are best guesses until the sibling specs land; every link degrades to the
-  target's root.
 - **Scene performance.** Two animated SVG otters, a backdrop and particles: animate transforms only, pause the
   minute ticker and all loops when the page is hidden, and keep particles on a single canvas layer.
 - **Hidden-by-honour data.** `cove/main.welcome` is a shared doc; the surprise holds because the receiver has
@@ -945,3 +951,16 @@ differs, the kit wins and only the named call site changes):
   using presence, Fizz at low-low tide, editing the welcome parcel after first run).
 - **Never:** any display of the partner's care counts, last-seen times or unfinished things; any timer that
   needs both; any state in which an otter looks unwell.
+
+---
+
+## Changes
+
+Corrected against the kits and sibling specs as they stand. If you already coded one of these, please adjust it.
+
+- Fluff-Up opens `/new?from=pet-cove` (4.5; `links.ts` still has the root).
+- `openItem` appends `item` and `from` to a launch link (4.3).
+- Evening default 20:00 from `useCoveSettings().eveningHour`; nights end at 05:00 (3.6, 3.8, 4.4; `night.ts` already
+  matches).
+- First Paddle and welcome parcel pool is common keepsakes minus `STARTER_KIT`; grants carry a `key` (4.7).
+- `usePartnerInCove()` for "Both here"; `useSky` returns the icon itself; ripples render nothing for now.

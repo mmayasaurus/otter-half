@@ -82,8 +82,8 @@ export interface OtterDoc {
   pronouns: Pronouns;
   look: OtterLook;
   traits: Traits;
-  /** today's net movement, for the daily cap */
-  traitDay?: { day: LocalDay; moved: Partial<Traits> };
+  /** today's net movement, for the daily cap; `fromPartner` counts the partner nudges applied today */
+  traitDay?: { day: LocalDay; moved: Partial<Traits>; fromPartner?: number };
   leaning?: TraitId;
   tideDays: number;
   stage: OtterStage;

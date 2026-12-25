@@ -204,7 +204,7 @@ export function mergePatch(target: Json | undefined, patch: Json): Json {
   for (const key of Object.keys(patch)) {
     const value = patch[key] as Json;
     if (value === null) delete out[key];
-    else out[key] = mergePatch(out[key], value);
+    else out[key] = mergePatch(own(out, key), value);
   }
   // untouched branches are shared with `target`; callers treat document data as immutable
   return out;
@@ -219,6 +219,11 @@ export class OpError extends Error {
   }
 }
 
+/** An own property only: a field called 'constructor' must not find Object.prototype's. */
+function own(node: { [key: string]: Json }, key: string): Json | undefined {
+  return Object.hasOwn(node, key) ? node[key] : undefined;
+}
+
 /** A numeric field path: 'score' or dotted 'a.b.c'. Each segment 1–80 chars, no empty segments. */
 export function parseFieldPath(field: unknown): string[] {
   if (typeof field !== 'string' || field.length === 0 || field.length > 200) {
@@ -226,7 +231,7 @@ export function parseFieldPath(field: unknown): string[] {
   }
   const parts = field.split('.');
   for (const part of parts) {
-    if (part.length === 0 || part === '__proto__' || part === 'constructor' || part === 'prototype') {
+    if (part.length === 0 || part === '__proto__') {
       throw new OpError('invalid', `inc: bad field path "${field}"`);
     }
   }
@@ -248,14 +253,14 @@ export function incPath(target: Json | undefined, field: string, by: number): Js
   let node = root;
   for (let i = 0; i < parts.length - 1; i++) {
     const key = parts[i]!;
-    const child = node[key];
+    const child = own(node, key);
     if (child === undefined || child === null) node[key] = {};
     else if (isPlainObject(child)) node[key] = { ...child };
     else throw new OpError('invalid', `inc: "${parts.slice(0, i + 1).join('.')}" is not an object`);
     node = node[key] as { [key: string]: Json };
   }
   const last = parts[parts.length - 1]!;
-  const current = node[last];
+  const current = own(node, last);
   if (current !== undefined && current !== null && typeof current !== 'number') {
     throw new OpError('invalid', `inc: "${field}" is not a number`);
   }

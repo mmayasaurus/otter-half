@@ -94,7 +94,7 @@ export interface OtterArtProps {
 export interface OtterArt {
   Otter(p: OtterArtProps): ReactElement;
   Backdrop?(p: { timeOfDay: TimeOfDay; children?: ReactNode }): ReactElement;
-  playCall?(call: TouchId, o?: { volume?: number }): void;
+  playCall?(call: TouchId, o?: { volume?: number; memberId?: MemberId }): void;
 }
 
 // ---- composition -----------------------------------------------------------------------------------------

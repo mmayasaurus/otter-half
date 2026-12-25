@@ -4,14 +4,13 @@ import { lazy, Suspense, useEffect, useState, type ComponentType, type LazyExoti
 import { useLocation } from 'wouter';
 import { Button, EmptyState, OtterAvatar, Screen, Skeleton } from '@/core/ui';
 import { useMe, usePartner } from '@/core/sdk';
-import { useFeature, type Feature } from '@/core/registry';
+import type { Feature } from '@/core/registry';
 import { back, go } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
+import { RECENTS_PREF, useVisibleFeatures } from '../hooks';
 import { pushRecent, type Recent } from '../logic/home';
 import { reportStaleChunk, useUpdateState, applyUpdate } from '../pwa/sw';
 import { ErrorBoundary, isChunkLoadError } from './ErrorBoundary';
-
-export const RECENTS_PREF = 'shell.recents';
 
 const lazyCache = new Map<string, LazyExoticComponent<ComponentType<any>>>();
 
@@ -115,7 +114,8 @@ function NeedsPartner({ feature }: { feature: Feature }) {
 }
 
 export function FeatureHost({ id }: { id: string }) {
-  const { feature, loading } = useFeature(id);
+  const { features, loading } = useVisibleFeatures(); // a spicy feature that is switched off reads as unknown
+  const feature = features.find((f) => f.id === id);
   const partner = usePartner();
   const [path] = useLocation();
   const [attempt, setAttempt] = useState(0);

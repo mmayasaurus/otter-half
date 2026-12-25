@@ -52,8 +52,8 @@ export interface WeekDoc {
   points: number;
   reached: 0 | 1 | 2 | 3;
   tiers: Partial<Record<TierKey, { at: number }>>;
+  /** The tier's grant went through; one grant pays the Raft and both partners. */
   raftPaid?: Partial<Record<TierKey, true>>;
-  shells?: Partial<Record<MemberId, Partial<Record<TierKey, true>>>>;
 }
 
 /** `meta-rhythm.away/{memberId}` — written only by its member. */
@@ -63,14 +63,12 @@ export interface AwayDoc { from: DayKey; until: DayKey; untilMs: number; setAt: 
 export interface MyRhythm {
   pace?: Pace;
   lastStampDay?: DayKey;
-  /** Cursor for tier Shells. */
-  claimedThroughWeek?: string;
   /** First-stamp-of-day counts, for the diagnostics screen. */
   kinds?: Partial<Record<StampKind, number>>;
   health?: { days?: number; tucked?: number; ceiling?: number };
 }
 
-/** `meta-rhythm.tally/{scope}:{raft | memberId}` — the member form is private to its author. */
+/** `meta-rhythm.tally/{scope}.raft` or `{scope}.{memberId}` — the member form is private to its author. */
 export interface TallyDoc {
   total?: number;
   m?: Partial<Record<MemberId, MonthMasks>>;

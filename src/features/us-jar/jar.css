@@ -1,0 +1,30 @@
+/* What Tailwind cannot say: the light in the glass and how pieces move. Everything looping is off with reduced motion. */
+.usj-breathe { animation: usj-breathe 2.4s ease-in-out infinite; }
+.usj-sheen { animation: usj-sheen 9s ease-in-out infinite; }
+.usj-rock { transform-origin: 50% 92%; animation: usj-rock 4s ease-in-out infinite; }
+.usj-flood { animation: usj-flood 320ms ease-out both; }
+.usj-glint { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 2px; rotate: 45deg; background: var(--oh-shell); opacity: 0; pointer-events: none; animation: usj-glint 560ms ease-out both; }
+.usj-in { animation: usj-in 260ms ease-out both; }
+.usj-sparkle { transform-box: fill-box; transform-origin: center; animation: usj-sparkle 1.1s ease-in-out both; }
+.usj-sweep { position: relative; overflow: hidden; }
+.usj-sweep::after { content: ''; position: absolute; inset: -20% auto -20% 0; width: 45%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.65), transparent); animation: usj-sweep 1.2s ease-in-out both; }
+.usj-tile { cursor: pointer; outline: none; }
+.usj-tile:focus-visible .usj-focus { stroke: var(--oh-focus); stroke-width: 1.6; }
+.usj-focus { fill: none; stroke: transparent; }
+
+@keyframes usj-breathe { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; } }
+@keyframes usj-sheen { 0%, 86% { transform: translateX(-190px); } 98%, 100% { transform: translateX(230px); } }
+@keyframes usj-rock { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+@keyframes usj-flood { from { clip-path: circle(0%); } to { clip-path: circle(75%); } }
+@keyframes usj-glint { 0% { opacity: 0; transform: translate(0, 0) scale(0.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--gx), var(--gy)) scale(1); } }
+@keyframes usj-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes usj-sparkle { 0%, 100% { opacity: 1; transform: none; } 35% { opacity: 0.55; transform: scale(1.22); } 60% { opacity: 1; transform: scale(0.96); } }
+@keyframes usj-sweep { from { transform: translateX(-130%); } to { transform: translateX(330%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .usj-breathe, .usj-sheen, .usj-rock, .usj-flood, .usj-in, .usj-sparkle { animation: none; }
+  .usj-glint, .usj-sheen, .usj-sweep::after { display: none; }
+}
+html[data-reduced-motion='true'] :is(.usj-breathe, .usj-sheen, .usj-rock, .usj-flood, .usj-in, .usj-sparkle) { animation: none; }
+html[data-reduced-motion='true'] :is(.usj-glint, .usj-sheen, .usj-sweep::after) { display: none; }
+html[data-reduced-motion='true'] .usj-sweep::after { display: none; }

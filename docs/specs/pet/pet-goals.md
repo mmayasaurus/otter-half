@@ -429,8 +429,11 @@ None of these has a cost. No Warmth is lost, no bead changes colour, nothing is 
 |---|---|---|
 | **Not today** | The goal leaves today's tide and returns tomorrow by itself. Undo for 5 s; "Bring back" from the set-aside line all day. | `pausedUntil = addDays(today, 1)` via `saveCareItem` |
 | **Rest this goal** | Off the tide until the chosen date. Listed under Resting on `/tucked`. | `pausedUntil = addDays(today, n)`, n from 2 to 30 |
-| **Wake now / Bring back** | Returns at once. | `pausedUntil` cleared |
+| **Wake now / Bring back** | Returns at once. | `saveCareItem({ ...item, pausedUntil: undefined })` |
 | **Tuck away** | Archived. History and beads are kept. | `archiveCareItem(id)` |
+
+`saveCareItem` replaces every editable field: an optional field left out is **cleared**. Always pass the whole
+current item plus the change, never a partial object.
 
 Not today is unavailable on shared-lane rows, on `anytime` goals, and on rows already complete. The toast copy
 is "Set aside for today. It'll float back tomorrow." The bead for a set-aside day is an ordinary open bead.
@@ -475,7 +478,8 @@ A goal with `launch` opens an exercise instead of ticking.
 1. Tap → `nav.open(feature, path)` where the stored deep link is split by `parseLink`, with two query
    parameters appended: `item=<itemId>` and `from=<encoded link('pet-goals', '/?returned=<itemId>')>`.
 2. The exercise logs its own care entry and passes `refId: <itemId>` because `item` was present. The kit then
-   counts the goal as done. One action, one entry, the right kind and minutes.
+   counts the goal as done. One action, one entry, the right kind and minutes. If the goal is already at its
+   target, the kit refuses that `refId` (`done-for-today`) and the exercise logs itself under its own id instead.
 3. On return (`?returned=<itemId>`): if I have an entry today for that item, the row is already complete and
    Forage plays the dive. If not, a `Sheet` asks "Did you do it?" with "Tick it" (calls `completeCareItem`)
    and "Not yet" (closes). The query parameter is then removed with `nav.go('/', { replace: true })`.
@@ -501,7 +505,8 @@ When `useLowTide().on` is true:
   otter in pose `nap-blanket`, title "Low Tide", body "Your goals are resting with you. Nothing is waiting."
 - Three controls: **"Just a squeeze"** (calls the kit's `squeeze()`, shows `CareToast`, then reads "Squeezed.
   That's plenty." for the rest of the day); **"Peek at my list"** (shows the normal groups in a muted style
-  for this visit only; ticks work as usual); **"Tide's coming in"** (confirm, then
+  for this visit only, from `useToday({ evenIfResting: true })`, because plain `useToday()` returns only done rows
+  during Low Tide; ticks work as usual); **"Tide's coming in"** (confirm, then
   `setLowTide({ on: false })`).
 - No "belly full" moment, no reminder card, no system reminder.
 - Goal detail shows the band name with " · holding" and the line "Rhythm holds steady during Low Tide." The
@@ -510,6 +515,8 @@ When `useLowTide().on` is true:
 
 ### 4.10 Finish-line cheers
 
+- The cove kit ships cheers after its v1, so `CareResult.cheer` is always absent until then. Build the ribbon from
+  a fixture; nothing about it shows in the meantime.
 - A cheer arrives only inside `CareResult.cheer`, at completion. Forage never queries for waiting cheers.
 - Presentation: a ribbon unfurls from the ticked row: the partner's `OtterAvatar`, the text in quotes, and the
   line "{partner otter name} left this at the finish line." It stays 6 s or until tapped, then folds into a
@@ -529,8 +536,8 @@ When `useLowTide().on` is true:
 - One optional reminder per member, written by the user, stored in `useMySetting('pet-goals.reminder')`.
 - In the app: from the chosen local time until the first tick of the day, Today shows the text as a card
   titled "A note from you" with a dismiss button. Dismissal is remembered for that local day.
-- As a system notification: only if the platform offers self-notifications (request in 11.5). Then Forage
-  schedules exactly one per day at the chosen time, with the user's text as the body and the title "Forage",
+- As a system notification: only if the platform gains *scheduled* self-notifications (11.5; today's `notify.me`
+  sends at once). Then Forage schedules exactly one per day at the chosen time, with the user's text as the body and the title "Forage",
   linking to Today. It is the Cove's single daily reminder for that person; no other reminder is scheduled by
   this module.
 - Never during Low Tide. Never repeated. Never mentions counts, open goals or the partner. If every due goal
@@ -855,14 +862,13 @@ interface LaunchTarget { id: string; label: string; module: ModuleId; path: stri
 | `grounding` | Grounding | `pet-calm` | `/?tool=grounding` | `grounding` |
 | `release` | Muscle release | `pet-calm` | `/?tool=release` | `release` |
 | `sound` | A soundscape | `pet-calm` | `/?tool=sound` | `sound` |
-| `checkin` | A Fluff-Up check-in | `pet-checkin` | `/` | `checkin` |
+| `checkin` | A Fluff-Up check-in | `pet-checkin` | `/new` | `checkin` |
 | `page` | A page in Reed Notes | `pet-journal` | `/?new=1` | `reflection` |
 | `gratitude` | Three Good Tides | `pet-journal` | `/?tool=gratitude` | `gratitude` |
 | `focus` | A Kelp Loom focus row | `pet-loom` | `/?mode=focus` | `focus` |
 | `winddown` | Lantern Hour | `pet-rituals` | `/?tool=lantern` | `winddown` |
 
-The paths follow the query-parameter names in the domain overview; this table is the only place to correct
-them once the target specs are final.
+All paths are checked against the target specs. This table is the only place to correct them.
 
 ---
 
@@ -979,7 +985,7 @@ v1:
     the list; no celebration plays.
 12. A goal ticked from the Float's `TodayList` shows as done in Forage without a reload, and the reverse.
 13. Offline: adding a goal and ticking it work from the cache and sync after reconnect with no duplicates.
-14. A `CareResult` carrying a cheer shows the ribbon with the partner's otter; "Send a paw-wave" delivers one
+14. (With a fixture until the kit ships cheers.) A `CareResult` carrying a cheer shows the ribbon with the partner's otter; "Send a paw-wave" delivers one
     inbox item to the partner and cannot be sent twice.
 15. **Two-phone scenario.** Phone A adds a goal at "Just me" and ticks it. Phone B, open on Forage the whole
     time, shows no row, no count and no hint of it; B's empty state is unchanged. B adds its own goal and
@@ -1053,30 +1059,30 @@ editor, goal detail and the ideas library.
 
 ### 11.4 What Forage relies on from `pet-cove-kit`
 
-If the kit spec lands differently, adapt the Forage side and note it in the module `README.md`.
+All rows are confirmed against the kit, with the exceptions noted.
 
 | Kit behaviour relied on | Used in |
 |---|---|
 | `useToday()` returns every item due today **or done today**, both lanes, excluding items with `pausedUntil > today`, with `done` and `target` (`schedule.perDay ?? 1`) | 4.3 |
 | `isDue` is false while `pausedUntil > day` and for `anytime` items | 4.3, 4.5 |
-| `saveCareItem` with `pausedUntil` or `archivedAt` set to `undefined` clears the field | 4.5, 3.5 |
-| `completeCareItem(id, { tiny })` is optimistic, resolves offline, and returns `undoUntil` and optional `cheer` | 4.4, 4.10, 4.12 |
+| `saveCareItem` with `pausedUntil` or `archivedAt` set to `undefined` (or left out) clears the field | 4.5, 3.5 |
+| `completeCareItem(id, { tiny })` is optimistic, resolves offline, and returns `undoUntil` and optional `cheer` (cheers come after the kit's v1); it rejects with `CoveError('done-for-today')` at the target | 4.4, 4.10, 4.12 |
 | `logCare({ refId: itemId })` from any module counts toward that item's `done` | 4.7 |
 | `rhythmBeads` returns `rest` for Low Tide days and the score is frozen on them | 4.6, 4.9 |
 | Item documents with `share: 'me'` are private; flagged items never expose schedule, pause, anchor, tiny text or area to the partner | 2.1 |
 | `useCareRange` returns my entries for any range of at least 60 days | 4.6, 4.13 |
 
-### 11.5 Requests to other owners (work around locally until answered)
+### 11.5 Requests to other owners
 
-1. **Services owner:** a self-notification, proposed as
-   `notify.me({ feature, title, body?, link?, at: ServerTime, key })` and `notify.cancel(key)`. Until it
-   exists the note to self is the in-app card only.
-2. **`pet-cove-kit`:** confirm that the "same kind repeated in a day" Warmth rule is counted per care item
-   (`refId`) for kind `goal`, not across all goals. Otherwise a person with six goals earns less from the
-   fourth onward, and times-a-day goals lose value after three taps.
-3. **`pet-calm`, `pet-checkin`, `pet-journal`, `pet-loom`, `pet-rituals`:** honour `item=<careItemId>` by
-   passing it as `refId` to `logCare`, and return to `from` when finished.
-4. **`pet-holdfasts`:** accept `/?item=<itemId>`; send accepted suggestions to Forage's `/new?…` prefill.
+1. **Services owner (open):** scheduling. `notify.me({ feature, title, body?, link?, kind?, key? })` exists but sends
+   at once; there is no `at` and no way to cancel a future one. Until there is, the note to self is the in-app
+   card only.
+2. **`pet-cove-kit` (answered):** the "same kind repeated in a day" Warmth rule counts by care kind, not per goal,
+   on purpose. From the fourth plain goal of a day each tick earns 1 Warmth. Growth, beads, rhythm and tides are
+   unaffected. Show the amount in `CareToast` as it comes; no Forage copy may promise a fixed amount per goal.
+3. **`pet-calm`, `pet-checkin`, `pet-journal`, `pet-loom`, `pet-rituals` (answered):** their specs honour
+   `item=<careItemId>` and the encoded `/f/...` form of `from`.
+4. **`pet-holdfasts` (answered):** accepts `/?item=<itemId>`.
 
 ### 11.6 Risks
 
@@ -1105,3 +1111,14 @@ milestones; times-a-day counters; the daily note to self and `/settings`; kept r
 **Later:** custom areas; drag to reorder rows; counting non-goal care (a breath session started in Still
 Water) toward an area; shared-lane steps inside a routine; a "try my favourite" hand-off that sends one of my
 goals to my partner as an invitation through Holdfast Garden; a home-screen widget.
+
+---
+
+## Changes
+
+Corrected against the kits and sibling specs as they stand. If you already coded one of these, please adjust it.
+
+- The `checkin` launch path is `/new`, not `/` (6.7; also `content/launches.ts`).
+- `saveCareItem` clears optional fields that are left out: always pass the whole item (4.5).
+- "Peek at my list" needs `useToday({ evenIfResting: true })` (4.9).
+- Cheers are not in the kit's v1 (4.10, checklist 14); requests 2 to 4 are answered (11.5).

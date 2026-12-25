@@ -366,6 +366,41 @@ describe('LiveEngine — drops, pauses and reconnects', () => {
     expect(view(b).paused).toBe(false);
   });
 
+  it('a host whose screen goes dark pauses the guest at once, with a reason, and catches up at once on return', () => {
+    const { a, b } = playing();
+    const [host, guest] = view(a).isHost ? [a, b] : [b, a];
+    host.setVisible(false);
+    run(20);
+    expect(view(guest)).toMatchObject({ paused: true, reconnecting: true, waitingFor: 'partner', partnerConnected: false });
+    expect(view(guest).dropDeadline).not.toBeNull();
+    host.setVisible(true);
+    run(20);
+    expect(view(guest)).toMatchObject({ paused: false, partnerConnected: true });
+    expect(view(host)).toMatchObject({ paused: false, partnerConnected: true });
+  });
+
+  it('a blip only one phone noticed heals without waiting for a heartbeat, and loses no input', () => {
+    const { a, b } = playing({}, { predict: true });
+    expect(view(a).isHost).toBe(true);
+    // The host drops for less than the peer timeout: the guest never notices and keeps tapping.
+    hub.setUp('amy', false);
+    a.setOnline(false);
+    run(300);
+    expect(view(a)).toMatchObject({ paused: true, waitingFor: 'me' });
+    b.send({ tap: 1 });
+    b.send({ tap: 1 });
+    run(300);
+    expect(view(a).state!.taps.bo).toBe(0);
+    hub.setUp('amy', true);
+    a.setOnline(true);
+    run(60);
+    expect(view(a)).toMatchObject({ paused: false, partnerConnected: true });
+    b.send({ tap: 1 });
+    run(300);
+    expect(view(a).state!.taps.bo).toBe(3);
+    expect(view(b).state!.taps.bo).toBe(3);
+  });
+
   it('inputs the guest made right before dropping are re-sent on reconnect, exactly once', () => {
     const { a, b } = playing({}, { predict: true });
     hub.setUp('bo', false);

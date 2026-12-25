@@ -1,0 +1,92 @@
+// Cozy: comforts, homes, small pleasures, gentle preferences. Two treats, never a treat and a chore.
+import { toCards, type Row } from './card';
+
+const ROWS: Row[] = [
+  [91, 'time', 1, 'A rainy Sunday with nowhere to be', 'A sunny Tuesday off that nobody else gets'],
+  [92, 'home', 1, 'A tiny home with one huge window', 'A big home with one perfect armchair', { ask: 'Ask them: what can you see from where you sit?' }],
+  [93, 'us', 2, 'Be read to until you fall asleep', 'Be the one reading aloud', { heat: 1, ask: 'Ask them: which book, and who does the voices?' }],
+
+  [94, 'food', 1, 'Soup that has simmered since noon', 'Bread that came out of the oven just now'],
+  [95, 'food', 1, 'Breakfast in bed, crumbs and all', 'Supper on the floor, candles and all', { setting: 'together' }],
+  [96, 'food', 1, 'The corner piece with the crispy edge', 'The middle piece with the soft centre'],
+  [97, 'food', 1, 'A biscuit tin that is never empty', 'A fruit bowl that is always ripe'],
+  [98, 'food', 1, 'Choose the menu and have it cooked for you', 'Be surprised by whatever gets cooked for you'],
+  [99, 'food', 1, 'Hot chocolate after a cold walk', 'Cold lemonade after a hot one'],
+  [100, 'food', 1, 'A picnic that turns into a nap', 'A dinner that turns into dancing', { setting: 'together' }],
+  [101, 'food', 1, 'Coffee drifting in from another room', 'Onions turning gold in butter'],
+
+  [102, 'home', 1, 'A window seat with a deep cushion', 'A reading chair with a tall lamp'],
+  [103, 'home', 1, 'A fire crackling in a small room', 'Rain drumming on a skylight'],
+  [104, 'home', 1, 'Fresh sheets, just tucked in', 'A warm towel, straight off the rail'],
+  [105, 'home', 2, 'A wall of books you mean to read', 'A wall of photos you love to look at'],
+  [106, 'home', 1, 'A bath deep enough to float in', 'A bed wide enough to starfish in'],
+  [107, 'home', 1, 'A kitchen big enough to dance in', 'A porch long enough to nap on'],
+  [108, 'home', 2, 'One drawer full of old letters', 'One shelf full of odd souvenirs', { ask: 'Ask them: what would you take out first?' }],
+
+  [109, 'time', 1, 'Wake slowly without an alarm', 'Stay up late without a reason'],
+  [110, 'time', 1, 'The first hour of a quiet morning', 'The last hour of a long evening'],
+  [111, 'time', 2, 'A long weekend every month', 'One long holiday every year'],
+  [112, 'time', 1, 'An extra hour before breakfast', 'An extra hour after dinner'],
+  [113, 'time', 1, 'A day with no plan at all', 'A day planned perfectly for you'],
+  [114, 'time', 1, 'Early autumn, first jumper of the year', 'Early spring, first lunch outside'],
+  [115, 'time', 1, 'A slow start to every Saturday', 'A soft landing to every Sunday'],
+
+  [116, 'travel', 1, 'A cabin in the woods with a stove', 'A cottage by the sea with a porch'],
+  [117, 'travel', 1, 'The night train with a tiny bunk', 'The slow ferry with a big deck'],
+  [118, 'travel', 2, 'The same little place every summer', 'Somewhere new and small every summer', { ask: 'Ask them: which place would earn a second visit?' }],
+  [119, 'travel', 1, 'A walk that ends at a bakery', 'A walk that ends at a viewpoint', { setting: 'together' }],
+  [120, 'travel', 1, 'Get happily lost in a small town', 'Be shown around by someone who lives there'],
+  [121, 'travel', 1, 'A window seat through the mountains', 'A top-deck seat through the old town'],
+  [122, 'travel', 1, 'Unpack properly on the first night', 'Live out of the bag like a pirate'],
+
+  [123, 'play', 1, 'A thousand-piece puzzle over a week', 'A whole board game in one evening', { setting: 'together' }],
+  [124, 'play', 1, 'Rewatch a film you know by heart', "Start a series you've never heard of"],
+  [125, 'play', 1, 'Sing loudly in the kitchen', 'Act out films in the living room'],
+  [126, 'play', 1, 'Build a blanket fort with house rules', 'Build a card tower with big ambitions', { setting: 'together' }],
+  [127, 'play', 1, 'An evening of drawing badly together', 'An evening of dancing badly together', { setting: 'together' }],
+  [128, 'play', 1, 'Learn one song on a small guitar', 'Learn one trick with a deck of cards'],
+  [129, 'play', 1, 'Finish the crossword, smugly, in pen', 'Finish the jigsaw, smugly, without the lid'],
+
+  [130, 'powers', 1, 'Always know which blanket is warmest', 'Always know which tomato is sweetest'],
+  [131, 'powers', 1, 'Your tea stays hot to the last sip', 'Your pillow stays cool all night'],
+  [132, 'powers', 1, 'Fall asleep the moment you decide to', 'Wake up rested whatever the hour'],
+  [133, 'powers', 1, 'Play any tune after hearing it once', 'Cook any dish after tasting it once'],
+  [134, 'powers', 1, 'Make any room smell like a bakery', 'Make any room sound like the sea'],
+  [135, 'powers', 1, 'Find the best table in any café', 'Find the best shortcut in any town'],
+
+  [136, 'people', 1, 'A neighbour who brings round soup', 'A neighbour who lends you any tool'],
+  [137, 'people', 2, 'One long call with an old friend', 'Five short notes from old friends', { setting: 'apart', ask: 'Ask them: who came to mind?' }],
+  [138, 'people', 1, 'A small dinner with four favourite people', 'A big garden party with all of them'],
+  [139, 'people', 1, 'Be greeted by name at the café', 'Be greeted by the dog at the bookshop'],
+  [140, 'people', 1, 'Host everyone and make the food', 'Visit everyone and bring the pudding'],
+  [141, 'people', 1, 'A handwritten letter you can keep', 'A long voice message you can replay', { setting: 'apart' }],
+  [142, 'people', 2, 'Sit with the storytellers at a party', 'Sit with the quiet ones at a party'],
+
+  [143, 'us', 1, 'A slow dance with no music', 'A long hug with no hurry', { heat: 1, setting: 'together', mood: ['romantic', 'cozy'] }],
+  [144, 'us', 1, 'Hold hands for the whole film', 'Share one blanket for the whole film', { heat: 1, setting: 'together', mood: ['romantic', 'cozy'] }],
+  [145, 'us', 1, 'A love note hidden in a coat pocket', 'A love note tucked inside a book', { heat: 1, mood: ['romantic', 'cozy'], ask: 'Ask them: what does the first line say?' }],
+  [146, 'us', 2, 'Get ready for the date together', 'Meet at the date like strangers', { heat: 1, mood: ['romantic', 'playful'] }],
+  [147, 'us', 1, 'A kiss hello at the station', 'A kiss goodnight at the door', { heat: 1, setting: 'apart', mood: ['romantic', 'cozy'] }],
+  [148, 'us', 1, 'Cook together and get in the way', 'Wash up together and splash a bit', { setting: 'together' }],
+  [149, 'us', 1, 'Fall asleep on a call together', 'Wake up to a message already there', { setting: 'apart' }],
+  [150, 'us', 2, 'Tell the story of how we met', 'Hear it told with every detail left in', { needs: ['shared-history'], ask: 'Trade places: tell the first ten minutes of it.' }],
+
+  [151, 'nature', 1, 'Stars so clear you go quiet', 'Snow so deep the town goes quiet'],
+  [152, 'nature', 1, 'Fall asleep to waves on pebbles', 'Fall asleep to crickets in long grass'],
+  [153, 'nature', 1, 'A garden that is mostly herbs', 'A garden that is mostly wildflowers'],
+  [154, 'nature', 1, 'Paddle in the sea with rolled-up trousers', 'Lie in a meadow with your shoes off'],
+  [155, 'nature', 1, 'Watch a storm roll in from the porch', 'Watch fog lift slowly off a lake'],
+  [156, 'nature', 1, 'A pocket of smooth stones from a beach', 'A pocket of bright leaves from a park'],
+  [157, 'nature', 1, 'A hammock between two old trees', 'A rowing boat on a small still lake'],
+  [158, 'nature', 1, 'A robin that visits your window', 'A fox that crosses your path at dusk'],
+
+  [159, 'odd', 1, 'Pockets in every piece of clothing', 'Socks that are always warm from the dryer', { ask: 'Ask them: what is in the pockets?' }],
+  [160, 'odd', 1, 'A cat that naps on you at the right time', "A dog that's thrilled by every return"],
+  [161, 'odd', 1, 'A secret nook behind a bookshelf', 'A tiny balcony behind a curtain'],
+  [162, 'odd', 1, 'A clock that hoots like an owl', 'A kettle that hums your favourite tune'],
+  [163, 'odd', 2, 'Wear one perfect jumper forever', 'Own forty jumpers that are almost perfect'],
+  [164, 'odd', 1, 'A lamp that glows like late sunset', 'A lamp that glows like early morning'],
+  [165, 'odd', 1, 'Be the one with the good snacks', 'Be the one with the good blanket'],
+];
+
+export const cards = toCards(ROWS, ['cozy'], () => 1);

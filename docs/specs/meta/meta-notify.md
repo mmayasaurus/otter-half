@@ -3,8 +3,15 @@
 Inbox, activity feed and delivery routing. Kind: **kit** · size **L** · priority **1** · depends on `meta-voice`.
 Lives in `src/kits/meta-notify/`, re-exported by the platform as `@/core/notify` and `@/core/feed`.
 
-Read with `docs/BRIEF.md` and `docs/specs/meta/_overview.md` (sections 5, 6.4, 6.5, 7.7, 8.2, 8.3, 13). This spec
-only **adds** to the signatures in overview 6.4; every addition is marked "(added)".
+Read with `docs/BRIEF.md`, `docs/PLATFORM.md` sections 11 and 16, `docs/api/services.md` (`notify`, `activity`) and
+`docs/specs/meta/_overview.md` (sections 5, 6.4, 6.5, 7.7, 8.2, 8.3, 13). This spec only **adds** to the signatures
+in overview 6.4; every addition is marked "(added)".
+
+**Store of record (PLATFORM.md section 16).** Bottles live in `core.inbox` and Wake lines in
+`core.activity.<YYYY-MM>`, written only through the section 11 services. This kit adds *extras* beside them
+(`meta-notify.notices`, `meta-notify.moments`) and private per-member state. A feature that calls the services
+directly therefore shows up in Bottle Post and the Wake too, and what this kit sends shows up on the services' badges.
+Section 12 lists what changed from the first draft.
 
 ---
 
@@ -28,16 +35,16 @@ private mute that the other person is never told about.
 
 | Thing | Mechanism | Who writes | Who reads |
 |---|---|---|---|
-| Notice (a bottle) | synced document in `meta-notify.inbox` | the sender's phone | the recipient's phone (and the sender's, for the delivery stamp) |
-| Self news (app class, to myself) | **private** document in the same collection | my phone | only my devices |
+| Notice (a bottle) | an inbox item in `core.inbox` (service `notify`) plus an extras document in `meta-notify.notices` | the sender's phone | the recipient's phone (and the sender's, for the delivery stamp) |
+| Self news (app class, to myself) | the same two documents, sent with `notify.me`. **Not private**: the service has no private items, so never put anything in self news that the partner may not know | my phone | only my screens show it |
 | Read, consumed and hidden marks | **private** document `meta-notify.state/{me}` | my phone | only my devices |
 | Prefs and quiet tide | **private** document `meta-notify.prefs/{me}` | my phone | only my devices (and the Raft Durable Object for `meta-push`) |
 | Delivery marks | synced document `meta-notify.acks/{me}` | the recipient's phone | the sender's phone |
-| Feed moment | synced document in `meta-notify.feed` | either phone | both phones |
-| Reaction | one key per member inside the feed document, written with merge | each phone writes only its own key | both |
+| Feed moment | an item in `core.activity.<YYYY-MM>` (service `activity`) plus an extras document in `meta-notify.moments` | either phone | both phones |
+| Reaction | one key per member inside the extras document, written with merge | each phone writes only its own key | both |
 
 No compare-and-set is needed: every concurrent write in this kit is either a deterministic-id `set` by one author,
-a merge on a key only one member writes, or an idempotent merge. No ephemeral channel traffic is used in v1; doc
+a merge on a key only one member writes, an idempotent merge, or an atomic `inc`. No ephemeral channel traffic is used in v1; doc
 sync is already live. Presence is read in one place only (section 4.6).
 
 ### 2.1 What each partner sees
@@ -95,7 +102,7 @@ export interface Notice extends Omit<NoticeInput, 'to'> {
   count: number;                // (added) sends collapsed into this item since it was last resolved, >= 1
   at: number;                   // server ms of the latest send
   firstAt: number;              // (added) server ms of the first send in the current run
-  readAt?: number;              // joined from my private state; never stored on the shared document
+  readAt?: number;              // the service's own `readAt`, or my private mark (4.3)
   resolvedAt?: number;
   displayTitle: string;         // (added) title or filled titleMany
 }
@@ -178,8 +185,12 @@ export const feed: {
   range(fromMs: number, toMs: number): Promise<FeedItem[]>;
 };
 
-/** (added) Wired once by the shell so the feed can honour share levels without importing meta-settings. */
+/** (added) Optional override. By default the kit lazily imports `partnerMaySee` from '@/core/consent' on the first
+ *  share-gated post; while that facade does not exist, gated posts stay private. */
 export function setShareResolver(fn: (topic: string, owner: MemberId) => 'private' | 'summary' | 'full'): void;
+
+/** (added) meta-push registers "does this device have a live push subscription?". Default: false. */
+export function registerPushActive(fn: () => boolean): void;
 
 // pure, isomorphic, importable by the Worker (meta-push) from src/kits/meta-notify/logic/routing.ts
 export function route(n: Notice, r: RecipientState, nowMs: number): { how: Delivery; at?: number; reason: RouteReason };
@@ -218,7 +229,7 @@ export function useFeedDays(opts?: { days?: number }): {                        
 
 All components are phone-first (360 to 430 px), safe-area aware, and render from the offline cache.
 
-**`ToastHost(): JSX.Element`** — mounted once by the shell, inside the router. Renders the toast stack and starts
+**`ToastHost(): JSX.Element`** — mounted once, by this kit's own `shell.ts` in the `app.overlay` slot. Renders the toast stack and starts
 the notify runtime (arrival detection, launch routing, delivery marks, daily prune, digest-time toast). Nothing
 else needs wiring.
 
@@ -251,9 +262,10 @@ else needs wiring.
   on this phone."
 - Error (collection unreadable): "Bottle Post is tangled in kelp." with a "Try again" button (`LABEL.tryAgain`).
 
-**`WaitingTray(p: { max?: number; showEmpty?: boolean }): JSX.Element | null`** — horizontal row of chips for home.
+**`WaitingTray(p: { max?: number; showEmpty?: boolean; plainOverflow?: boolean }): JSX.Element | null`** — horizontal row of chips for home.
 `max` default 3. Each chip: icon and `displayTitle` (1 line, 220 px max width). Tap = same as an inbox row. If
-there are more than `max`: a last chip "and {n} more" to `/inbox`. Empty: returns `null`, or with `showEmpty` a
+there are more than `max`: a last chip "and {n} more" to `/inbox` (with `plainOverflow`, "and more in Bottle Post": no
+number, used by home during welcome back). Empty: returns `null`, or with `showEmpty` a
 muted line "Nothing needs you right now." A resolved chip folds into a paper boat and sails off before it
 unmounts.
 
@@ -285,7 +297,8 @@ bottle with a small paw print (`on-their-device`). `label` adds the text. Long-p
 
 **`InboxBell(p?: { onPress?: () => void }): JSX.Element`** (added) — header button to `/inbox`. Shows the waiting
 count as a number (capped "9+") when there are waiting items; otherwise a plain dot when `unread > 0`; otherwise
-nothing.
+nothing. It is exported for `meta-home`'s header. Do not contribute it to the `home.top` slot: home treats any block
+there as a welcome-back card.
 
 **`QuietTideSheet(p: { open: boolean; onClose(): void }): JSX.Element`** and **`QuietTideChip(): JSX.Element |
 null`** (added) — section 4.8.
@@ -353,7 +366,9 @@ useEffect(() => notify.holdToasts('pet-rituals.breath'), []);
 
 ## 4. Rules and mechanics
 
-All times are the platform's server-time estimate in ms. "Local" means the member's stored IANA time zone. A
+All times are `now()` from `@/core/sdk` (the server-time estimate, ms). "Local" means the device's zone
+(`deviceZone()` from `@/core/services`); the platform's `Member` has no zone, so each member's phone also writes its
+zone to its own `acks` document (`tz`) for the two uses that need the other member's: the Raft day (4.12) and push. A
 **DayKey** is the member-local date with a 04:00 rollover, computed inside this kit by `dayKeyAt(ms, tz)` (the
 graph forbids importing `meta-rhythm`; the rule and test vectors must match its `localDay`).
 
@@ -369,28 +384,55 @@ graph forbids importing `meta-rhythm`; the rule and test vectors must match its 
    test builds an issue throws `NotifyCopyError` listing the rules hit. In production the notice is still sent, with
    the title replaced by the class fallback line (section 6) and the body dropped, and one `console.warn`.
 4. Defaults: `actionable = false`; `actionable` forced to `false` for class `app`; `sealed` per 4.4.
-5. For each recipient pick the id:
-   - with a tag: `noticeIdFor(to, tag)` = `to + '.' + slug(tag)`, where `slug` replaces every character outside
-     `[A-Za-z0-9_-]` with `_` and, if longer than 80, keeps the first 60 plus `-` plus the 8-hex FNV-1a hash of the
-     full tag;
+5. For each recipient pick the **collapse key**:
+   - with a tag: the trimmed tag. It is the same `key` a section 11 caller would use, so `notify.clear(tag)` and
+     plain sends with `key: tag` meet the same item;
    - without a tag: if the cache holds an unresolved notice with the same `to`, `from`, `moduleId` and `kind`, no
-     tag, and `at` within the last **120 s**, reuse its id (burst collapse); otherwise a new time-sortable id.
-6. Build the document with `buildNoticeDoc(prev, input, now, me)` where `prev` is the cached document for that id:
+     tag, and `at` within the last **120 s**, reuse its key (burst collapse); otherwise
+     `~{moduleId}.{kind}.{newId()}`, which no tag can equal.
+6. Build the extras document with `buildNoticeDoc(prev, input, ctx)`, where `prev` is the item with that recipient and
+   key still in `core.inbox`, joined with its extras:
    - `continuing = prev exists && prev.resolvedAt is unset`;
    - `count = continuing ? prev.count + 1 : 1`; `firstAt = continuing ? prev.firstAt : now`;
    - `at = max(now, (prev?.at ?? 0) + 1)`, so a repeat is always newer and becomes unread again;
-   - every other field comes from the new input; `resolvedAt` is absent.
-7. `set` the whole document (not merge). It is written **private** when `to === from`.
-8. Return the partner's notice id, or mine when only I am a recipient.
+   - every other field comes from the new input; `resolvedAt` is absent;
+   - the real `title` (and `body` when sealed) is kept here only when the inbox item shows other words.
+7. Write in this order: `set` the extras at `extraIdFor(to, key)` (`{to}.{first 40 safe characters of key}.{FNV-1a of
+   the whole key, 8 hex}`), then `notify.partner(...)` or `notify.me(...)` with the key. The extras go first so the item
+   never lands without them.
+8. The inbox item says what a plain reader may see: when sealed, the sealed line and no body; otherwise
+   `displayTitle` and `body`. Its service `kind` is `turn` for class `turn`, `gift` for a sealed `partner` notice, and
+   `info` for everything else. **Never `nudge`**: the service throttles nudges to one an hour.
+9. `to: 'both'` with class `app` and a tag: skip a recipient whose item with that key already has the same title
+   (the other phone noticed first), so the count does not climb to 2.
+10. Return the inbox item id for the partner, or mine when only I am a recipient. Sends and resolves from one phone
+    run one after the other.
+
+**Hydrating.** A `Notice` is the inbox item joined with its extras. Extras apply only when `to` and `key` match and
+`item.at <= extra.at + 10 s`; an item newer than that was re-sent through section 11 and the extras are stale. An item
+with no applicable extras (sent by a feature straight through the service) becomes:
+
+| Service kind | `cls` | `kind` | Actionable | Sealed |
+|---|---|---|---|---|
+| `turn` | `turn` | `core.turn` | yes | no |
+| `gift` | `partner` | `gift.core` | until read | yes |
+| `nudge` | `partner` | `core.nudge` | no | no |
+| `info` | `partner` | `core.info` | no | no |
+| any but `turn`, `from === to` | `app` | as above | no | as above |
+
+with `count = 1`, `firstAt = at`, `tag = key`, `moduleId = feature`, `bodyIsUserText = true`.
 
 `displayTitle` = `titleMany` with `{n}` filled when `count > 1` and `titleMany` exists, else `title`; when
 `count > 1` without `titleMany` the UI adds a small "×{count}" chip.
 
 ### 4.2 `resolve`
 
-`resolve(x, { for })` with `for` default `'me'`. For each target member T (me, partner, or both): candidate ids are
-`noticeIdFor(T, x)` and `x`. Every cached document with one of those ids, `to === T` and no `resolvedAt` gets
-`merge({ resolvedAt: now })`. Resolving is idempotent; resolving an already resolved or unknown item is a no-op.
+`resolve(x, { for })` with `for` default `'me'`. For each target member T (me, partner, or both), every hydrated notice
+with `to === T`, whose tag or id is `x` and which has no `resolvedAt`, gets `merge({ resolvedAt: now })` on its extras
+and `notify.markRead(id)` on its item, so tile badges go out. An item without extras gets a small
+`{ v, id, to, key, at, adopted: true, resolvedAt }` document instead. Resolving is idempotent; resolving an already
+resolved or unknown item is a no-op. Do not use the service's `notify.clear(key)` here: it deletes the items of
+**both** members.
 
 Late resolve: if no candidate exists in the cache for T, remember `{ x, to: T, at: now }` on this device (local
 storage, at most 50 entries, 24 hour life). When a matching notice later arrives with `at <= entry.at` it is
@@ -398,16 +440,19 @@ resolved at once and never toasted. A matching notice with a later `at` is a new
 
 A resolved notice leaves `waiting`, leaves the bottle, stops counting as unread, dismisses its toast if one is on
 screen on any of the member's devices, and stays in "Washed up lately" with a tick. A later `send` with the same
-tag starts a fresh run (`count = 1`).
+tag starts a fresh run (`count = 1`). Removing the item through section 11 (`notify.clear`, `notify.dismiss`) removes the
+notice everywhere; its extras are tidied later (4.13).
 
-"Set adrift" in the inbox is `resolve(id)` by hand. Undo is `merge({ resolvedAt: null })` within 5 seconds.
+"Set adrift" in the inbox is `resolve(id)` by hand. Undo is `merge({ resolvedAt: null })` on the extras within 5 seconds.
 
 ### 4.3 Read, consumed, hidden
 
 Kept in my private state document as `marks[id] = { a, r?, c?, h? }`, where `a` is the notice's `at` when the mark
 was made. A mark applies only while `a === notice.at`; a collapsed repeat therefore clears it naturally.
 
-- **read** (`r` = time read): set by tapping the item anywhere, or by arriving at its link (4.5 rule 5).
+- **read**: set by tapping the item anywhere, or by arriving at its link (4.5 rule 5). An ordinary item uses the
+  service (`notify.markRead`). An item that still waits gets only the private mark `r`: the service deletes read items
+  after 7 days, and a waiting item must keep its place and its tile badge.
 - **consumed** (`c`): the router or a toast has already handled it; it never auto-routes again.
 - **hidden** (`h`): tucked away from "Washed up lately". Waiting items cannot be hidden, only set adrift.
 - `seenThrough`: every notice with `at <= seenThrough` counts as read.
@@ -416,7 +461,10 @@ was made. A mark applies only while `a === notice.at`; a collapsed repeat theref
 never lights the bell; it lives in the bottle. Marks for notices that no longer exist, or with `a <= seenThrough`
 and no `h`, are deleted on the next write.
 
-No read state is ever written to a shared document. The sender has no API and no data to tell read from unread.
+The service keeps `readAt` on the inbox item, which is a shared document, so it is not a secret from the sender's
+phone. The promise is about the app: no function, hook, prop or screen of this kit exposes the recipient's `readAt`,
+resolved, consumed or hidden state to the sender, and nobody else may build one. `useNoticeDelivery` is the only thing
+a sender can ask.
 
 ### 4.4 Sealed
 
@@ -531,7 +579,7 @@ Outside the 60 s window nothing is routed; the item is the first chip in the tra
 - `useQuietTide().set(h)` writes `quietUntil = now + h hours` (or `null`) to my private prefs. Options: 1, 4, 24.
 - While on: no toasts, no chimes, no push. Bottles still land in the inbox and tray; the bell still updates.
   Delivery marks still go out, so the sender's stamp behaves exactly as usual. Nothing in any shared document
-  changes. The partner cannot tell.
+  changes. The partner cannot tell. (`prefs` is private to the member; only the Worker reads it, for push.)
 - When it ends while I am in the app (or the next time I am): if at least one partner or turn notice arrived
   during it and is still unread, one local toast "While the tide was quiet, {n} bottles washed up" to `/inbox`.
   Never a replay of individual toasts.
@@ -552,14 +600,16 @@ Outside the 60 s window nothing is routed; the item is the first chip in the tra
 - A feature can retire its own line with `notify.resolve(tag)` (the expedition was collected).
 - Arrival: the first time on a local day that the card renders with at least one line, it plays the cork-pop
   animation once (`bottleSeenDay`). App news never toasts on arrival.
+- Senders of class `app` news ask `shouldHoldAppNotice(kind)` from `@/core/days` themselves before sending; this kit
+  cannot import `meta-rhythm`.
 - One exception: if `digestTime` is set and the app is in the foreground when the local clock passes it with a
   non-empty bottle, one toast "Today's bottle washed up" (once per local day, `digestToastDay`).
 - An empty bottle shows nothing anywhere. There is never a "nothing new" message.
 
 ### 4.10 Delivery marks
 
-- `sending`: the platform reports my write of the notice as not yet acknowledged by the server.
-- `on-their-device`: `acks/{to}.got[id] === notice.at`.
+- `sending`: the inbox item's document is `pending` in the SDK (my write is not confirmed yet).
+- `on-their-device`: `acks/{to}.got[id] === notice.at` (`id` and `at` of the inbox item).
 - `on-raft`: otherwise.
 - `useNoticeDelivery` returns `null` unless `from === me` and `to !== me`.
 
@@ -569,8 +619,8 @@ values; dropped keys are merged as `null`. The stored value is the notice's own 
 so the document holds no last-seen information. Marks are written during quiet tide and while ashore. They say
 "reached a phone", nothing about attention.
 
-For documents that are not notices (chat messages), features pass the platform's per-document sync state to
-`DeliveryStamp` if the platform provides it; otherwise they use the notice they sent alongside.
+For documents that are not notices (chat messages), features pass `sending` while the SDK document is `pending` and
+`on-raft` after; `on-their-device` exists only for the notice they sent alongside.
 
 ### 4.11 Feed: posting
 
@@ -579,45 +629,63 @@ For documents that are not notices (chat messages), features pass the platform's
 1. **Silence.** If `moduleId` is in `feedSilentModules` or `kind` starts with a `feedSilentKindPrefixes` entry
    (`repair.`, `conflict.`, `journal.`, `raft-check.`), write nothing and resolve. Conflict and repair tools leave
    no trace in the Wake.
-2. **Share gate.** If `p.share` is set: `level = resolver(topic, owner ?? me)`; with no resolver registered the
-   level is `'private'`. `private` → write nothing. `summary` → use `summaryLine` as the line, drop `lineMany` and
-   `link`; if there is no `summaryLine`, write nothing. `full` → as given.
+2. **Share gate.** If `p.share` is set: `level = resolver(topic, owner ?? me)`. The resolver is the one given to
+   `setShareResolver`, else `partnerMaySee` from `@/core/consent`; with neither, the level is `'private'`. `private` →
+   write nothing. `summary` → use `summaryLine` as the line, drop `lineMany` and `link`; if there is no `summaryLine`,
+   write nothing. `full` → as given.
 3. **Validate and lint.** `kind` as for notices; `line` 1..90 chars; `lineMany` contains `{n}`; `actors` non-empty;
    `dedupeKey` at most 80 chars; `lintCopy` (ordinary mode) on `line`, `lineMany`. Dev and test: throw
    `FeedInputError`. Production: drop the post with a warning.
 4. **Caps** (counted in the cache for the current Raft day, 4.12): if the day already holds **24** items, a
    weight-1 post that would create a new item is dropped; if this module already has **6** weight-1 items that day,
    likewise. Merges into an existing item and weights 2 and 3 always land.
-5. **Write.**
-   - No `dedupeKey`: new time-sortable id, `set` the full document (`at = lastAt = now`, `bucket`, `by = me`) with
-     `sources = { [sourceId ?? id]: 1 }`.
-   - With `dedupeKey`: id = `'d.' + bucket + '.' + slug(dedupeKey)`. `merge` a patch of `kind`, `moduleId`, `line`,
-     `lineMany`, `icon`, `link`, `dedupeKey`, `bucket`, `lastAt = now`, `weight = max(cached weight, new)`,
-     `actorIds.{id} = 1` for each actor (or `raft = true`), and `sources.{sourceId ?? newId()} = 1`. Include
-     `v`, `id`, `by = me` and `at = now` only when the item is not in the cache. If the cached item already has 40
-     sources and this one is new, increment `extra` by 1 instead.
+5. **Write.** Two documents, extras first:
+   - **Key.** No `dedupeKey`: `wake:{newId()}`. With one: `wake:{bucket}:{dedupeKey}`. It is the activity item's `key`,
+     and the extras id is derived from it (`d.` + safe token + hash).
+   - **Extras** (`meta-notify.moments`): `merge` the full document when the moment is not in the cache (a merge, because
+     the other phone may be posting it at the same time). When it is, `merge` only `kind`, `moduleId`, `line`,
+     `lineMany`, `icon`, `link`, `lastAt = now`, `weight = max(cached, new)`, `actorIds.{id} = 1` for each actor (or
+     `raft = true`) and `sources.{sourceKey(sourceId ?? newId())} = 1`. If the cached moment already has 40 sources
+     and this one is new, `inc` `extra` by 1 instead.
+   - **Item**: `activity.post({ feature: moduleId, text, together, icon, link, key })`. A keyed post is written once
+     and never bumped, so the merged line, count and `lastAt` come from the extras; a second post is a harmless no-op.
+   - `text` is a **predicate** for screens that read `useActivity` ("You …", "Sam …", "You two …"), made by
+     `predicateOf`: from `'{actors} rest'` or `'We rest'` take `rest`, without its closing full stop, with
+     `together = true` for `'raft'`, several actors or "We". A line that opens with the members' own names
+     ("Sam and Alex finished …", "Sam left …") gives its remainder the same way. A line about somebody other than the
+     poster, or with other open placeholders, becomes "left a ripple in the Wake". Prefer `{actors}` in every line.
+   - A section 11 post without extras is shown as a weight-1 moment: line `'{actors} ' + text`, actors `'raft'` when
+     `together`, else its author, count 1. Reactions to it go to an extras document `x.{item id}`.
 
 `count = number of keys in sources + extra`. Because sources are keyed, both phones posting the same `sourceId`
-(the same finished match) count once, and offline replays are harmless.
+(the same finished match) count once, and offline replays are harmless. An actor is never `[]`; `'raft'` is the way to
+say "both of us".
 
 `displayLine`: take `lineMany` with `{n}` when `count > 1` and it exists, else `line` (the UI adds a "×{count}"
 chip when `count > 1` without `lineMany`). `{actors}` becomes `joinList` of the actors' current display names in
 alphabetical order, or "We" when the item is a Raft item. Names are filled at render time, so a rename never
-leaves stale text. The viewer is named like anyone else; lines never switch to "you".
+leaves stale text. The viewer is named like anyone else; lines never switch to "you". Lines are sentences: if the
+filled line has no closing punctuation, the kit adds a full stop, so section 11 posts and older lines read alike.
 
 Feed lines name the act, never the content: no note text, answers, list item names or mood values. Features own
-this rule; the 90-character limit and lint back it up.
+this rule; the 90-character limit and lint back it up. The limits in 4.14 are hard limits (over them the call fails);
+`LIMITS` in `@/core/copy` are the shorter lengths to write to.
 
 ### 4.12 Feed: days, order, finiteness
 
 - **Raft day (bucket)** for dedupe and caps: `dayKeyAt(now, tz of the anchor member)`, the anchor being the member
-  with the lexicographically smaller id. Both phones compute the same bucket wherever they are.
+  with the lexicographically smaller id, read from that member's `acks.tz` (this phone's own zone until it is known).
+  Both phones compute the same bucket wherever they are; before the zone has synced once, a moment near 04:00 may
+  land twice, which is harmless.
 - **Display day**: `dayKeyAt(item.at, viewer tz)`. Labels: "Today", "Yesterday", then `dateLabel(day, 'soft')`.
 - **Order inside a day**: weight 3 first (at most three pinned; further ones fall in line), then `lastAt`
   descending.
 - **Home** shows exactly two display days, today and yesterday, cut at `limit` (today first). It never reaches
   further back.
 - **`/wake`** pages by 14 display days with an explicit button.
+- **Months**: activity collections are cut by UTC month. Load the current and previous month for home and for posting,
+  and one more month at a time for "Earlier", back to the month the Raft was created. The same key in two months
+  counts once.
 - **Retention** (lazy prune, 4.13): weight 1 for 90 days, weight 2 for 400 days, weight 3 for good.
 
 ### 4.13 Reactions, pruning, housekeeping
@@ -630,14 +698,16 @@ the Wake", link `/wake?at={id}`. It is never pushed (low-key kind), collapses to
 when changing or removing a reaction. There is no "seen by" on feed items.
 
 Pruning runs once per device per local day, 20 s after launch, online and in the foreground, at most 60 deletes a
-run:
+run, besides what the service's own sweep removes:
 
-- inbox, **my** notices only: delete when `at` is older than 45 days and the item is not an unresolved actionable
-  one; delete anything older than 180 days; if I still hold more than 200, delete the oldest non-actionable. The
-  rule uses shared fields only, so a deletion says nothing about what I read.
-- feed: delete by the retention table using `at`.
+- inbox: retention belongs to the service, and the kit only calls `notify.sweep()`: my items read more than 7 days ago,
+  unread ones older than 30 days, and anything beyond my newest 100. So "Washed up lately" holds unread and recent items for
+  up to 14 days and read ones for 7. A waiting item leaves after 30 days without a word; its feature still shows the turn.
+- extras of **my** notices whose item is gone and which are more than a day old: delete.
+- feed: delete by the retention table using `at`: the activity item first (`activity.remove`), then its extras. Posts
+  made straight through section 11 are not this kit's to delete.
 
-Documents missing `v`, with an unknown `v`, or failing a shape check are ignored by every hook (forward
+Extras missing `v`, with an unknown `v`, or failing a shape check are ignored by every hook (forward
 compatibility, and protection against a merge that landed on a pruned document).
 
 ### 4.14 Config (`src/kits/meta-notify/config.ts`)
@@ -656,7 +726,7 @@ export const NOTIFY_CONFIG = {
   },
   digest: { suggestedTime: '18:30', unopenedBeforeHalving: 3, quietDaysBeforeFarewell: 7 },
   bottle: { maxLines: 5, maxAgeDays: 7 },
-  inbox: { recentDays: 14, maxRows: 60, pruneDays: 45, pruneHardDays: 180, maxDocsPerMember: 200 },
+  inbox: { recentDays: 14, maxRows: 60 },   // retention is the service's (4.13)
   feed: {
     homeDays: 2, homeLimit: 8, pageDays: 14, maxPerDay: 24, maxWeight1PerModulePerDay: 6,
     maxSources: 40, maxPinnedPerDay: 3, keepDays: { 1: 90, 2: 400, 3: null }, deepLinkLookbackDays: 90,
@@ -676,7 +746,7 @@ export const NOTIFY_CONFIG = {
 - **Same tag, different content.** The newest input replaces every field; the count continues.
 - **A repeat arrives while I am reading the inbox.** The row moves to the top, turns unread, and shows the new
   count.
-- **Offline send.** Written to the local cache and the platform outbox with the local server-time estimate; the
+- **Offline send.** Written to the local cache and the SDK's outbox with the local server-time estimate; the
   stamp shows `sending`. A send and a resolve made offline apply in order when the outbox flushes.
 - **Two devices for one member.** Both may toast; reading on one removes the toast on the other. Marks merge by
   key.
@@ -695,17 +765,22 @@ export const NOTIFY_CONFIG = {
 Collections (all under the module namespace):
 
 ```ts
-// meta-notify.inbox/{id}      shared; PRIVATE when to === from
-interface NoticeDoc {
+// core.inbox/{id}              owned by the service (docs/api/services.md); read here, written only through it
+
+// meta-notify.notices/{extraIdFor(to, key)}      shared; what a bottle has beyond its inbox item
+interface NoticeExtraDoc {
   v: 1; id: string;
   to: MemberId; from: MemberId;
   cls: 'partner' | 'turn' | 'app';
   kind: string; moduleId: string;
-  title: string; titleMany?: string; body?: string; bodyIsUserText?: boolean;
-  link: string; tag?: string; icon?: IconSpec;
+  key: string;                  // the inbox item's key (its id when it has none)
+  tag?: string;                 // absent for untagged sends
+  title?: string; body?: string;   // only when the inbox item shows other words (sealed, or titleMany filled)
+  titleMany?: string; bodyIsUserText?: boolean; icon?: IconSpec;
   actionable: boolean; sealed: boolean;
   count: number; at: number; firstAt: number;
   resolvedAt?: number;
+  adopted?: true;               // made by resolve() for a section 11 item: only v, id, to, key, at, resolvedAt
 }
 
 // meta-notify.state/{memberId}   PRIVATE
@@ -724,11 +799,16 @@ interface NotifyStateDoc {
 interface NotifyPrefsDoc extends NotifyPrefs { v: 1; updatedAt: number }
 
 // meta-notify.acks/{memberId}    shared; written only by that member
-interface AcksDoc { v: 1; got: Record<string /* noticeId */, number /* notice.at */> }
+interface AcksDoc { v: 1; got: Record<string /* noticeId */, number /* notice.at */>; tz?: string }
 
-// meta-notify.feed/{id}          shared
-interface FeedDoc {
-  v: 1; id: string; by: MemberId;
+// meta-notify.totals/raft        shared counters, atomic inc, Raft-wide only
+interface WakeTotalsDoc { moments?: number; reactions?: number }
+
+// core.activity.<YYYY-MM>/{id}   owned by the service
+
+// meta-notify.moments/{id}       shared; what a Wake line has beyond its activity item
+interface MomentExtraDoc {
+  v: 1; id: string; key: string /* the activity item's key */; by: MemberId;
   kind: string; moduleId: string;
   line: string; lineMany?: string; icon?: IconSpec; link?: string;
   weight: 1 | 2 | 3;
@@ -738,6 +818,8 @@ interface FeedDoc {
   sources: Record<string, 1>; extra?: number;
   reactions?: Record<MemberId, ReactionId>;
 }
+// meta-notify.moments/x.{item id}   reactions on a section 11 post
+interface AdoptedMomentDoc { v: 1; id: string; adopted: true; itemId: string; reactions?: Record<MemberId, ReactionId> }
 ```
 
 Device-local (via `@/core/prefs`, not synced): `notify.longToasts` (boolean), `notify.lastPruneDay` (DayKey),
@@ -745,30 +827,29 @@ Device-local (via `@/core/prefs`, not synced): `notify.longToasts` (boolean), `n
 
 | Operation | Write |
 |---|---|
-| send | `set` full `NoticeDoc` (deterministic id when tagged) |
-| resolve, undo | `merge` `resolvedAt` |
-| read, consume, hide, mark all seen, cork | `merge` into my private state |
+| send | `set` the extras, then `notify.partner` / `notify.me` with the key |
+| resolve, undo | `merge` `resolvedAt` on the extras; resolve also `notify.markRead` |
+| read, consume, hide, mark all seen, cork | `merge` into my private state; `notify.markRead` for items that do not wait |
 | prefs, quiet tide | `merge` into my private prefs |
 | delivery marks | debounced `merge` into my `acks` |
-| feed post | `set` (no dedupe) or `merge` (dedupe); `increment` on `extra` past 40 sources |
+| feed post | `merge` the extras, then `activity.post` with the key; `inc` on `extra` past 40 sources |
 | react | `merge` `reactions.{me}` |
-| prune | `delete` |
+| prune | `notify.sweep`, `activity.remove`, `del` on extras |
 
-Private documents: self news in `inbox`, `state/*`, `prefs/*`. Compare-and-set: none. Ephemeral channel traffic:
+Private documents: `state/*`, `prefs/*`. Compare-and-set: none. Ephemeral channel traffic:
 none. Presence: read only by `route` callers (the phone knows its own foreground state; the Durable Object knows
 the recipient's).
 
-Subscriptions: the whole of `meta-notify.inbox` (kept under roughly 400 documents by collapse and pruning) and
-`meta-notify.feed` for the last 16 days live, with older pages fetched on demand by `at` range. If the platform
-offers only whole-collection subscriptions, subscribe to all of the feed and filter in memory; pruning keeps it in
-the low thousands.
+Subscriptions: `core.inbox`, `meta-notify.notices`, `.state`, `.prefs`, `.acks` and `.moments` whole (the SDK has no range
+subscriptions; collapse, the service's cap and pruning keep them small), and `core.activity.<month>` for the months on
+screen. Filter in memory.
 
 **Platform adapter.** All platform access goes through `src/kits/meta-notify/platform.ts`, the only file that
-imports `@/core/sdk`. It needs: my id, the partner's id or null, each member's name and time zone; server time; a
-time-sortable id; `get` / `list` / `subscribe` / `set` (with a private flag) / `merge` (deep, `null` deletes a
-key) / `increment` / `delete` on a collection; "is my write of this document still unacknowledged"; online state;
-foreground state with a resume event and time hidden; current path and `navigate`; and an optional
-`pushActive()` registered later by `meta-push`. The same file exports `createFakePlatform()`: an in-memory Raft
+imports `@/core/sdk` and `@/core/services`. It needs: both members from `session`; `now`, `newId` and `deviceZone`;
+`get` / `list` / `load` / `subscribe` / `set` / `merge` / `inc` / `del` from `db` (with the `private` option; `null` in a
+merge deletes a key; `doc.pending` for unconfirmed writes); the `notify` and `activity` services; online state;
+foreground state with a resume event; current path and `go`; and device prefs. `platform.fake.ts` exports
+`createFakePlatform()`: an in-memory Raft
 with two members, one shared document store, per-member private stores, and a manual clock, used by every test
 and usable as a two-phone harness.
 
@@ -828,20 +909,21 @@ wanted):
 **Lines that must fail nudge lint** (kept as a test fixture; these are the class-D shapes): "Sam is waiting for
 you" · "You haven't answered today's question" · "Don't lose your Tide Chart" · "Your otter misses you" · "Last
 chance to play today" · "It's been 3 days since your last visit" · "Sam hasn't opened your note" · "Only 2 hours
-left".
+left". Lint them with `names: ['Sam', 'Alex']`; without the names the two "Sam" lines can pass. `send` and `post`
+always pass both members' current names.
 
 **Reference feed lines** (README, 10 wanted):
 
-1. "We opened both clamshells on today's question" (raft, weight 2)
-2. "{actors} finished a round of Word Dive" / "{actors} finished {n} rounds of Word Dive"
-3. "We reached Bond level 7" (weight 3)
-4. "{actors} ticked the last thing off a list"
-5. "We held paws"
-6. "{actors} came back from an expedition with something striped"
-7. "We reached 25 Together Days" (weight 3)
-8. "{actors} hung a new lantern on the Lantern Coast"
-9. "We cleared the Kelp Maze together" (weight 2)
-10. "{actors} tucked a note in a bottle"
+1. "We opened both clamshells on a question." (raft, weight 2; never "today" in a stored line)
+2. "{actors} finished a round of Word Dive." / "{actors} finished {n} rounds of Word Dive."
+3. "We reached Bond level 7." (weight 3; posted by `meta-economy`)
+4. "{actors} ticked the last thing off a list."
+5. "We held paws."
+6. "{actors} came back from an expedition with something striped."
+7. "We reached 25 Together Days." (weight 3)
+8. "{actors} hung a new lantern on the Lantern Coast."
+9. "We cleared the Kelp Maze together." (weight 2)
+10. "{actors} tucked a note in a bottle."
 
 ---
 
@@ -851,10 +933,13 @@ left".
   corking the bottle are free of reward by design (no reward for merely showing up).
 - **Notices this kit sends itself**: only `wake.react` (4.13). Everything else comes from features.
 - **Feed moments this kit posts**: none.
-- **Stats** (`@/core/stats`, Raft totals only, never per person): `meta.wake.moments` +1 for each new feed item of
-  weight 2 or 3; `meta.wake.reactions` +1 when a reaction goes from none to some. Both are available to
-  `meta-keepsakes` and `meta-recap`.
+- **Counters** (Raft totals only, never per person): `meta-notify.totals/raft` has `moments` (+1 for each new Wake moment
+  of weight 2 or 3) and `reactions` (+1 when a reaction goes from none to some), written with `db.inc`. There is no
+  `stats.bump`; `meta-keepsakes` and `meta-recap` read this document.
 - **Budgets** it defines for others: section 4.14 `budget` and `digest`.
+- **Double toasts**: the shell's `useInboxToasts` (`src/core/shell/frame/Watchers.tsx`) already toasts new inbox items.
+  With `ToastHost` mounted every bottle would show twice, once ignoring quiet tide and seals. File
+  `docs/requests/meta-notify--inbox-toasts.md` asking the shell to step aside while this kit's overlay is mounted.
 - **Badge**: `meta-push` sets the icon badge from `useInbox().waiting` filtered to items whose `from` is the
   partner.
 
@@ -865,7 +950,7 @@ left".
 - **Toast in**: the pill drops 16 px with a spring (240 ms) while two thin ripple rings spread behind it; the
   sender's otter avatar pops up from the pill's lower edge and blinks once. Out: 180 ms slide up and fade.
 - **Sealed toast**: a corked bottle rocks twice (±6 degrees, 500 ms). No avatar.
-- **Chime** (WebAudio, through `@/core/fx` if it offers tones, else a tiny local helper): two sine notes, 660 Hz
+- **Chime** (`sfx.tone` and `sfx.play` from `@/core/fx`, which follow the device sound pref): two sine notes, 660 Hz
   then 880 Hz, 90 ms each, 10 ms attack, gain 0.08. Sealed: a cork pop, a 30 ms noise burst through a 1.2 kHz
   band-pass followed by a 300 Hz, 60 ms thump.
 - **Resolve**: the tray chip folds (scaleX to 0.6, 120 ms), becomes a paper boat glyph and sails off to the right
@@ -921,8 +1006,9 @@ and pushes; bottles of that class still land in Bottle Post.
 
 1. `NoticeClass` has exactly three members; `validateNotice` rejects any other class at run time; the kit exports
    no way to schedule a notice, read the partner's unread or waiting state, or see whether something was read.
-2. Sending five notices with the same tag to the same recipient yields one inbox document with `count === 5`, the
-   newest title and body, and one tray chip.
+2. Sending five notices with the same tag to the same recipient yields one `core.inbox` item and one extras document with
+   `count === 5`, the newest title and body, and one tray chip. An item sent with the service's own `notify.partner`
+   appears in Bottle Post too, by the table in 4.1.
 3. `notify.resolve(tag)` removes the item from `waiting` on both of the member's devices, dismisses its toast, and
    a later send with the same tag starts again at `count === 1`.
 4. A resolve that arrives before its notice (late resolve) prevents the toast and marks the notice resolved on
@@ -937,7 +1023,8 @@ and pushes; bottles of that class still land in Bottle Post.
    reaches `on-their-device`, and no shared document differs from the same run without quiet tide.
 10. `DeliveryStamp` shows `sending` while the write is queued offline, `on-raft` after the server accepts it, and
     `on-their-device` after the recipient's phone syncs. The `acks` document stores no arrival times.
-11. No shared document contains read, consumed or hidden state. Pruning decisions use shared fields only.
+11. No document of this kit that the partner can read contains read, consumed or hidden state, and no API or screen shows
+    the sender the service's `readAt`.
 12. `BottleCard` shows only app-class news, at most 5 lines, plays its arrival animation once per local day,
     empties on "Cork it", and renders nothing when empty.
 13. `feed.post` twice with the same `dedupeKey` on one Raft day gives one item whose line uses `lineMany` with
@@ -952,7 +1039,7 @@ and pushes; bottles of that class still land in Bottle Post.
     s old routes on a cold start only when push is active on the device, otherwise appears as one arrival toast; a
     notice 90 s old does neither.
 18. Everything renders from the offline cache with the network off; sends made offline go out in order on
-    reconnect.
+    reconnect. While the app is open an arriving bottle shows exactly one toast (the shell's own stays silent).
 19. All strings pass the shared copy lint; toast and lock-screen strings pass in nudge mode. No countdowns, no
     ages on waiting items, no per-person counts anywhere.
 20. **Two-phone scenario.** Phones A and B are paired and both open. (a) A sends an actionable turn notice: B gets
@@ -977,7 +1064,8 @@ first against the fake platform.
 |---|---|---|
 | `index.ts`, `notify.public.ts`, `feed.public.ts` | exports for `@/core/notify` and `@/core/feed` | 60 |
 | `types.ts`, `config.ts` | sections 3.1, 4.14, 5 | 170 |
-| `platform.ts` | adapter and `createFakePlatform()` | 220 |
+| `platform.ts`, `platform.fake.ts` | adapter; `createFakePlatform()` (never bundled) | 300 |
+| `shell.ts`, `shell/*.tsx`, `dev/demo.html` | shell routes and overlay; the two-phone demo page | 80 |
 | `strings.ts`, `nudgeStrings.ts` | section 6 | 110 |
 | `logic/ids.ts` | `slug`, FNV-1a, `noticeIdFor`, feed ids | 50 |
 | `logic/time.ts` | `dayKeyAt`, `inQuietHours`, `nextTimeOfDay` | 80 |
@@ -1001,26 +1089,28 @@ surface; validation and the class-D fixture; feed dedupe, `sourceId` idempotency
 per module, share gate, silent modules, ordering and pinning, `displayLine` tokens; bottle selection and corking;
 prune selection; a two-member scenario on the fake platform that replays checklist item 20.
 
-**Shell and platform wiring:** mount `<ToastHost />` once inside the router; routes `/inbox` → `InboxScreen`,
-`/wake` → `WakeScreen`; call `setShareResolver(partnerMaySee)` once `meta-settings` exists (until then
-share-gated posts are dropped, which is the safe side); put `InboxBell` in the header; `meta-home` places
-`WaitingTray`, `BottleCard` and `WakeFeed`.
+**Shell wiring (`shell.ts`, `defineShell`):** routes `/inbox` → `InboxScreen`, `/wake` → `WakeScreen` (also at
+`/activity`, the built-in screen's address), and `/settings/notifications` → `NotifyPrefsPanel` with a low `priority` so
+`meta-settings` wins; block `app.overlay` → `ToastHost`. Nobody else has to call anything. `meta-home` places
+`WaitingTray`, `BottleCard`, `WakeFeed` and `InboxBell`. `src/core/notify/index.ts` and `src/core/feed/index.ts` are
+folders with re-exports only.
 
 **Requests to others:**
 
-- Platform core: per-document "write not yet acknowledged" state; private flag on `set`; deep merge where `null`
-  deletes a key; member time zones readable by both phones; a way for the Durable Object to read a member's
-  private `prefs` and `state` documents for `meta-push`.
+- Shell: silence `useInboxToasts` while `ToastHost` is mounted (section 7).
+- Lead, for `meta-push`: a way for the Durable Object to read a member's private `prefs` and `state` documents.
 - `meta-voice`: nudge-mode lint must fail the eight fixture lines in section 6 and pass "Waiting for you" as a
   screen label.
-- `meta-push`: use `route` and `digestPlan` unchanged; own and store the counters in `RecipientState` and
-  `DigestState` (only `lastForegroundDay` comes from this kit's state document); register `pushActive()`; use
+- `meta-push`: listen to `core.inbox` joined with `meta-notify.notices` (there is no `meta-notify.inbox`); use `route` and
+  `digestPlan` unchanged; take a member's zone from its `acks.tz`; own and store the counters in `RecipientState` and
+  `DigestState` (only `lastForegroundDay` comes from this kit's state document); call `registerPushActive(fn)`; use
   `/?n={id}` as the `navigate` target.
 - `meta-rhythm`: keep `localDay` identical to `dayKeyAt` (shared vectors).
 
 **Risks:**
 
-- The platform SDK is not final. Mitigation: the single adapter file and the fake.
+- Two documents per bottle can part ways (one write refused, a section 11 re-send). Mitigation: extras first, the 10 s
+  rule, and the hydration table, which gives every bare item a sensible form.
 - Last-write-wins on a collapsed notice when both phones write the same id at once can lose one count. Harmless;
   the item still exists and is unread.
 - Server-time estimates on an offline phone can order a notice slightly early. The 60 s toast window then skips
@@ -1042,3 +1132,24 @@ stamp; feed with dedupe, caps, share gate, silence list, five reactions, home fe
 stop sending delivery marks; filter the Wake by pillar; grouping several different turn items into one tray
 chip; reaction on inbox notes; `pushedAt` on held notices so the launch window counts from the push; a
 snooze-one-item action; richer toasts with an inline reply for chat.
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16)
+
+For an engineer who has already started. The public API keeps its names and shapes.
+
+1. **Storage**: `meta-notify.inbox` → `core.inbox` + `meta-notify.notices`; `meta-notify.feed` → `core.activity.<month>` +
+   `meta-notify.moments`. Hydration table, class to service kind, and the 10 s rule are in 4.1.
+2. **Privacy wording**: self news is not private, and the service's `readAt` is on a shared document; the promise is that
+   the app never shows it to the sender. A waiting item is marked read only privately.
+3. **Resolve** touches the target's own item and extras; never `notify.clear`, which deletes both members' items.
+4. **Retention** of bottles follows the service (7 days read, 30 unread, 100 items). `pruneDays`, `pruneHardDays` and
+   `maxDocsPerMember` left the config.
+5. **Time zones**: `acks.tz`; the platform's `Member` has none.
+6. **Share resolver** is found through `@/core/consent`; nobody has to register one. `registerPushActive` is new.
+7. **Counters** are `meta-notify.totals/raft`, not stats.
+8. **Wake lines** end in a full stop (added at render when missing); `predicateOf` drops it and also accepts lines that
+   open with the members' names.
+9. **Mounting** is `shell.ts`; the shell's own inbox toast has to step aside (request file, section 7).
+10. `WaitingTray` has `plainOverflow`, as `meta-home` asks.

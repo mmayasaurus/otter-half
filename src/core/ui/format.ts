@@ -15,6 +15,15 @@ function startOfLocalDay(ts: number): number {
   return d.getTime();
 }
 
+/** Epoch ms, or a local-day key 'YYYY-MM-DD' as made by `day.today()` in '@/core/services'. */
+export type When = number | string;
+
+function toMs(when: When): number {
+  if (typeof when === 'number') return when;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(when);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : new Date(when).getTime();
+}
+
 /** Whole local calendar days from `b` to `a` (positive when `a` is later). Safe across daylight-saving changes. */
 export function calendarDayDiff(a: number, b: number): number {
   return Math.round((startOfLocalDay(a) - startOfLocalDay(b)) / DAY);
@@ -25,8 +34,9 @@ function plural(n: number, one: string, many: string): string {
 }
 
 /** 'Mar 4' in the current year, 'Mar 4, 2025' otherwise. */
-export function formatDate(ts: number, now: number = Date.now()): string {
-  const d = new Date(ts);
+export function formatDate(when: When, now: number = Date.now()): string {
+  const d = new Date(toMs(when));
+  if (Number.isNaN(d.getTime())) return '';
   const base = `${MONTHS[d.getMonth()]} ${d.getDate()}`;
   return d.getFullYear() === new Date(now).getFullYear() ? base : `${base}, ${d.getFullYear()}`;
 }
@@ -36,6 +46,7 @@ export function formatDate(ts: number, now: number = Date.now()): string {
  * then a date ('Mar 4', 'Mar 4, 2025'). Future times read 'in 5 min', 'in 2 hours', 'tomorrow', 'in 3 days'.
  */
 export function formatRelative(ts: number, now: number = Date.now()): string {
+  if (!Number.isFinite(ts)) return '';
   const diff = now - ts;
   const past = diff >= 0;
   const abs = Math.abs(diff);
@@ -58,7 +69,9 @@ export function formatRelative(ts: number, now: number = Date.now()): string {
  * A day label for separators and calendars: 'Today', 'Yesterday', 'Tomorrow', the weekday within six days
  * either side ('Monday'), then 'Mon, Mar 4' in the current year and 'Mar 4, 2025' otherwise.
  */
-export function formatDay(ts: number, now: number = Date.now()): string {
+export function formatDay(when: When, now: number = Date.now()): string {
+  const ts = toMs(when);
+  if (Number.isNaN(ts)) return '';
   const days = calendarDayDiff(ts, now);
   if (days === 0) return 'Today';
   if (days === -1) return 'Yesterday';
@@ -141,7 +154,7 @@ export function formatCount(n: number): string {
   const sign = n < 0 ? '-' : '';
   const abs = Math.abs(Math.trunc(n));
   if (abs < 10_000) return sign + String(abs).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  if (abs < 1_000_000) {
+  if (abs < 999_500) {
     const k = abs / 1000;
     return `${sign}${k < 100 ? trimZero(k.toFixed(1)) : Math.round(k)}k`;
   }

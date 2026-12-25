@@ -24,8 +24,9 @@ Rules that hold for every service:
 
 - Call them only inside the signed-in app (any feature screen). Functions throw `Platform services need a
   signed-in session` otherwise; hooks return empty values.
-- Everything except `rewards.spend` and a keyed `rewards.grant` works offline (applied locally at once, delivered
-  later). Never block a screen on them.
+- Everything except `rewards.spend` and a keyed `rewards.grant` works offline (applied locally, delivered later).
+  The first call that touches a collection first reads it, waiting at most 3 seconds for a slow server. Fire and
+  forget (`void rewards.grant(…)`) or update your own UI first; never block a screen on them.
 - `feature` is always your module id (`'table-chess'`). Keys (`key`) are free-form strings; use
   `'<feature>:<thing-id>'` so they cannot collide with another module's.
 - All of the document collections below are `core.*`. Features never read or write them directly.
@@ -150,7 +151,10 @@ Behaviour:
 ### `rewards.spend(request): Promise<boolean>`
 
 ```ts
-interface SpendRequest { feature: string; reason: string; shells?: number; pearls?: number }
+interface SpendRequest {
+  feature: string; reason: string; shells?: number; pearls?: number;
+  key?: string;          // paid once: the same key resolves true again without taking anything
+}
 ```
 
 ```ts
@@ -186,7 +190,10 @@ async function buy(item: { id: string; name: string; price: number }): Promise<v
 | `rewards.remaining(feature?): number` | Shells I can still earn today from `feature` (or overall when omitted). |
 | `rewards.onGranted(fn): () => void` | **The "reward granted" event.** `fn(event)` runs after every grant made on this phone that paid something. Returns the unsubscribe function. |
 | `rewards.onSpent(fn): () => void` | Same for successful spends. |
-| `rewards.flush(): Promise<void>` | Try to pay held (offline, keyed) grants now. Runs by itself on reconnect and every 20 s while something is held. |
+| `rewards.refund(key): Promise<boolean>` | Give back what the spend with this `key` took. See "Giving back and taking back". |
+| `rewards.revoke(key): Promise<boolean>` | Take back the grant made with this `key`. See "Giving back and taking back". |
+| `rewards.busy(): boolean` | True while a keyed grant, a refund or an undo is waiting for the server (see "Timing" below). |
+| `rewards.flush(): Promise<void>` | Try to pay held (offline, keyed) grants now. Runs by itself at app start, on reconnect and every 20 s while something is held. |
 | `rewards.caps(): RewardCaps` / `rewards.configure(partial): RewardCaps` | Read / change the caps (tuning, tests). `configure` returns the previous caps. |
 
 ```ts
@@ -216,6 +223,34 @@ The event covers grants made **on this phone**. To react to the partner's earnin
 up, a level-up ceremony on both phones) watch `useWallet()` and compare with the previous value: the wallet
 document is shared and live. `levelUp` in a receipt or event is computed from this phone's view of the XP, so
 when both phones earn XP in the same second the level change may show up only in `useWallet().level`.
+
+**Giving back and taking back.** Both need the server (they reject with `OfflineError` without it), both work once
+per key and from either phone, and both resolve `false` when there was nothing (left) to undo.
+
+- `rewards.refund(key)` returns the Shells and Pearls of a keyed spend: outside the daily caps, without XP, without
+  an `onGranted` event. Afterwards `spend` with that key resolves `false`; a new purchase needs a new key.
+- `rewards.revoke(key)` takes back the Shells, Pearls and XP of a keyed grant, never more than is still in the purse.
+  The member's own daily room of today opens up again. The key stays used, so granting it again pays nothing. A grant
+  still held offline is simply forgotten.
+
+A keyed spend makes a purchase safe against a crash between paying and handing over: ask again with the same key on
+the next start.
+
+```ts
+const paid = await rewards.spend({ feature: 'pet-shop', reason: 'Paper boat', shells: 40, key: `pet-shop:${purchaseId}` });
+// …"changed my mind" within the hour:
+if (paid) await rewards.refund(`pet-shop:${purchaseId}`);
+
+await rewards.grant({ feature: 'pet-care', reason: 'Fed the otter', shells: 5, key: `pet-care:${entryId}` });
+// …undo:
+await rewards.revoke(`pet-care:${entryId}`);
+await activity.remove(`pet-care:${entryId}`);   // and the feed line posted with the same key
+```
+
+**Timing.** The data layer shows every write on this phone at once, so `useWallet()` already includes a keyed
+grant while the server is still deciding; `onGranted` fires only after it agreed. If the server refuses (the key
+was paid by the other phone) the amounts disappear again and no event fires. Code that watches the wallet to spot
+the *partner's* earnings should skip changes while `rewards.busy()`.
 
 ### `useWallet(): Wallet`
 
@@ -266,7 +301,7 @@ interface LedgerEntry {
 
 The ledger stays small by construction: grants with the same day, member, feature and reason are **summed into
 one line** (atomic increments on a fixed id), each spend is one line, and the collection is sharded by month
-(`core.ledger.2026-12`); only the two newest months are ever loaded.
+(`core.ledger.2026-12`, UTC months); only the two newest months are ever loaded.
 
 ### Bond level curve
 
@@ -407,7 +442,6 @@ interface InboxItem {
 
 ```tsx
 function InboxList() {
-  const nav = useNav();
   const { items, unread, markRead, markAllRead } = useInbox();
   if (items.length === 0) return <EmptyState icon="🐚" title="All quiet on the raft" />;
   return (
@@ -465,7 +499,8 @@ await activity.post({ feature: 'word-daily', text: 'both solved today’s puzzle
 - With a `key` the item has a fixed id, so both phones posting the same moment produce **one** item, and a
   repeated call (reload, effect re-run) neither duplicates it nor bumps it back to the top. Keys are remembered
   for the current and the previous calendar month.
-- Works offline. `activity.remove({ id, at })` deletes an item (for undo).
+- Works offline. For undo, `activity.remove(key)` deletes the item posted with that key (this month or last), and
+  `activity.remove({ id, at })` any item.
 
 ### `useActivity(limit = 30): ActivityFeed`
 
@@ -507,9 +542,11 @@ interface ActivityEntry {
 }
 ```
 
-**Month sharding.** Items live in one collection per calendar month (`core.activity.2026-12`). The hook loads
-the current and the previous month, reaches further back by itself (up to a year) while it has fewer than
-`limit` items, never looks before the month the Raft was created, and `loadMore()` goes two more months back.
+**Paging and month sharding.** The feed starts with `limit` entries and every `loadMore()` shows up to `limit`
+more; `hasMore` turns false at the very beginning. Items live in one collection per month
+(`core.activity.2026-12`, by **UTC** month so that partners in different time zones agree on it). The hook loads
+the current and the previous month, reaches further back by itself (up to a year per page) while a page is not
+full, and never looks before the month the Raft was created.
 
 `activity.describe(item)` words any `{ by, text, together }` for the signed-in viewer outside the hook;
 `describeActivity(item, viewerId, nameOf)` is the pure function behind it.
@@ -708,6 +745,7 @@ A typical "both did it today → Pearl" payout:
 
 ```ts
 const mine = await streaks.mark('us-daily-question');
+// Run this wherever "both done" becomes visible (after marking, or when the partner's mark arrives): the key pays once.
 if (streaks.together('us-daily-question').doneToday) {
   await rewards.grant({ feature: 'us-daily-question', reason: 'Both answered today', pearls: 1, key: `us-daily-question:${mine.last}:both` });
 }
@@ -742,6 +780,8 @@ function Options() {
 ```
 
 - Namespace keys with your module id (`'table-chess.timer'`).
+- Types infer like `useState`: `useMySetting('k', true)` is a `boolean` setting. For a union give the type:
+  `useSpaceSetting<'manual' | 'newest'>('us-lists.sort', 'manual')`.
 - `fallback` is returned until a value has been stored (a stored `false` or `0` is a value; `null` is not).
 - Per-**device** preferences (sound, theme) are `@/core/prefs`, not these.
 - **Mutual opt-in:** each member only ever writes their own side; `active` is true only while both sides are on,
@@ -761,15 +801,16 @@ Features never touch these directly; they are listed so that exports, debugging 
 | --- | --- | --- | --- |
 | `core.wallet` / `wallet` | `{ shells, pearls, xp, spentAt? }` | both | only atomic increments; spends are guarded by compare-and-set on the revision |
 | `core.caps` / `<memberId>` | `{ day, total, f: { <feature>: shells } }` | that member | one document per member, restarted each local day |
-| `core.grants` / `<key>` | `{ key, by, feature, reason, at, shells, pearls, xp }` | whoever claims first | created with `ifRev: 0` in the same batch as the payout; never loaded as a whole |
-| `core.ledger.<YYYY-MM>` / `<memberId>.<day·feature·reason>` or `newId()` | `LedgerData` | both | grants summed per line, one line per spend |
+| `core.grants` / `<key>` | `{ key, by, feature, reason, at, shells, pearls, xp, day, counted, undoneAt?, undoneBy? }` | whoever claims first | created with `ifRev: 0` in the same batch as the payout; loaded only by `rewards.revoke` for a key this phone does not know |
+| `core.spends` / `<key>` | the same without `day` and `counted` | whoever pays first | one per keyed spend, created with `ifRev: 0` in the same batch as the payment |
+| `core.ledger.<YYYY-MM>` (UTC) / `<memberId>.<day·feature·reason>` or `newId()` | `LedgerData` | both | grants summed per line, one line per spend |
 | `core.inbox` / `<recipientId>.<key>` or `newId()` | `InboxData` (`v: 1`) | sender (create), recipient (read, delete) | ≤ 100 per member, auto-expiring |
 | `core.nudges` / `<senderId>.<key>` | `{ key, by, at }` | that member | throttle marks; old ones are tidied on the next nudge |
-| `core.activity.<YYYY-MM>` / `<key>` or `newId()` | `ActivityData` | both | month shards |
+| `core.activity.<YYYY-MM>` (UTC) / `<key>` or `newId()` | `ActivityData` | both | month shards |
 | `core.stats` / `<memberId>.<feature>` | `StatsData` | that member | one document per member and feature |
 | `core.statkeys.<YYYY-MM>` / `<memberId>.<feature·key>` | `{ key, feature, at }` | that member | plays recorded with a `key` |
-| `core.streaks` / `<memberId>.<key>` | `{ key, member, count, best, total, last, graceOn, recent[] }` | that member | `recent` holds the last 21 marked days |
-| `core.streaks` / `both.<key>` | same shape | either | the days both marked |
+| `core.streaks` / `<memberId>.<key>` | `{ key, member, count, best, total, last, graceOn, recent[], days? }` | that member | `recent` holds the last 21 marked days; `days` (`{ '<day>': 1 }`) holds marks made before the phone had read the document, folded in by the next mark |
+| `core.streaks` / `both.<key>` | same shape | either, with compare-and-set | the days both marked |
 | `core.settings` / `<key>` | `{ key, value }` | both | |
 | `core.mysettings` / `<memberId>.<key>` | `{ key, value }` | that member | created `private` |
 | `core.optins` / `<memberId>.<key>` | `{ key, member, on, at }` | that member | |
@@ -798,7 +839,7 @@ Every name and call shape in section 11 works as written. Additions and clarific
 10. Setting setters return a promise; `useMutualOptIn` also returns `loading`. `useMySetting` values are private
     to the member (hidden from the partner).
 11. Extra exports: `useRewardGranted`, `useDailyRoom`, `useLedger`, `levelFor`, `levelInfo`, `xpForLevel`,
-    `xpForNext`, `canNudge`, `useNudge`, `useFeatureBadge`, `useUnreadCount`, `describeActivity`,
+    `xpForNext`, `rewards.busy`, `rewards.refund`, `rewards.revoke`, `SpendRequest.key`, `canNudge`, `useNudge`, `useFeatureBadge`, `useUnreadCount`, `describeActivity`,
     `useRecentlyPlayed`, `useToday`, `createDay`, `deviceZone`, `useTogetherStreak`, `settings`.
 
 ---

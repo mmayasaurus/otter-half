@@ -1,11 +1,56 @@
 # meta-settings — The Locker: settings, privacy, recovery and export
 
 Kind: kit · Size: L · Priority: 2 · Depends on: `meta-voice`, `meta-rhythm`, `meta-notify`
-Code: `src/kits/meta-settings/` (client), `worker/src/recovery/` and `worker/src/life/` (Worker side)
+Code: `src/kits/meta-settings/` (client only; no Worker code, see section 0)
 Facade: `@/core/consent` · Shell routes: `/settings/*` and `/aboard`
 
-Read with `docs/BRIEF.md` and `docs/specs/meta/_overview.md`. Names used here (Raft key, boarding pass, quiet
+Read with `docs/BRIEF.md`, `docs/PLATFORM.md` (which wins over this file) and `docs/specs/meta/_overview.md`. Names used here (Raft key, boarding pass, quiet
 tide, ashore, the Locker) are fixed by the overview.
+
+---
+
+## 0. Platform binding and what v1 is (read first)
+
+Kits ship no backend code. The Worker has no Raft key, no boarding pass, no held session, no device list and no
+"one member leaves". **v1 is built on what exists; everything else in this spec marked [server] is a later stage**,
+kept here because its pure helpers are already written and its rules are right. Its hooks keep their signatures and
+answer "not available" (`has: false`, `allowed: false`, `devices: []`); its rows are **not rendered**, never shown
+disabled.
+
+| Promise | v1, on today's platform | [server], later |
+|---|---|---|
+| A way back aboard | A second device: `session.linkDevice()` gives a 10-minute code; the new phone uses `session.claimDevice(code)` | Raft key (4.4), boarding pass and hold (4.5) |
+| My phones | "Add another phone or tablet" and "Sign out on this phone" (`session.signOut()`) | List, rename, remove |
+| A file with everything | `session.exportAll()`; needs a connection | |
+| A calm way to step off | Putting the Raft away: a 30-day notice either can call off, then `session.deleteSpace()` (4.7) | One member leaves, the other stays |
+
+**The gap to state honestly.** In v1 a member whose only phone is lost cannot come back, and the partner cannot let
+them back in. So: the Recovery row reads "One phone only" until a second device has been linked from this phone (device
+pref `locker.linkedOnce`), with one calm line, "Link a tablet or computer too, so there's always a way back." File
+`docs/requests/meta-settings--raft-key.md` on day one, asking the lead for the smallest server piece that closes the
+gap: `PUT /api/recovery/key { keyHash }` and `POST /api/recovery/redeem { keyHash }` (4.4). The Raft key screens turn
+on the day those answer.
+
+**Shell contributions** (`shell.ts`):
+
+| Slot or route | Entry | Notes |
+|---|---|---|
+| `/settings`, `/settings/*` | `SettingsScreen`, `tab: 'home'` | Replaces the built-in Settings, so the index must render `<ShellBlocks slot="settings.sections" />` itself (3.7) |
+| `/aboard` | `ComeAboardScreen`, `fullscreen` | Only reachable signed out once the shell renders kit routes there (requested by `meta-onboarding`). Until then the shell's own `/link/<code>` screen does the job, and every link and QR code uses `/link/<code>` |
+| `app.overlay` | `LockerRuntime`, order 10 | 4.9 |
+| `home.cards` | the putting-away card (4.7), order 5 | `useLockerHomeCard` stays for tests |
+
+| This spec needs | Use |
+|---|---|
+| Name, colour, otter; Raft name | `session.updateMe(patch)`, `session.updateSpace({ name })`: both need a connection |
+| `paired`, `together` | `usePartner() !== null`; `useRaftLife().state` |
+| Sync state | `useConnection(): { online, syncing, pendingWrites }`; "sync now" is `db.flush()` |
+| Last synced | Not offered: `LockerRuntime` writes `now()` to device pref `locker.lastSync` when it is online with nothing pending, at most once a minute |
+| Photo cache size, clearing it, refreshing the local copy | Not offered: hide those rows (`photoCacheBytes: null`) |
+| Manifest sections | `settings` in `feature.ts`, a lazy component loader, not a hook |
+| Push state and explainer | `meta-push` has no facade: render `<ShellBlocks slot="meta-settings.push" />` at the top of Notifications; with no block, show the `unsupported` card |
+| Icons (`IconSpec`) | One emoji string |
+| Notices, days, pace, wallet | `@/core/notify`, `@/core/days`, `@/core/rewards` |
 
 ---
 
@@ -35,10 +80,10 @@ Model: **shared state with private per-member documents**. Nothing here is turn-
 | Device prefs (sound, music, haptics, theme, reduced motion) | this phone | this phone | this phone |
 | A mutual switch | the Raft, one key each | each sees own key and `active` | each turns only their own key |
 | Ashore | the member | both (badge) | the member |
-| Raft key | the member | the member, on the phone that made it | the member |
-| Boarding pass | issued by the partner, for the member | issuer sees the code | issuer issues and cancels |
-| Devices list | the member | the member only | the member |
-| Raft life state (together, winding down) | the Raft, written by the server | both | either, through the leave flow |
+| Raft key [server] | the member | the member, on the phone that made it | the member |
+| Boarding pass [server] | issued by the partner, for the member | issuer sees the code | issuer issues and cancels |
+| Devices list [server] | the member | the member only | the member |
+| Raft life state (together, winding down) | the Raft | both | either, through the putting-away flow |
 
 What each partner sees:
 
@@ -58,11 +103,9 @@ When the partner is away or offline:
   partner's phone the moment the write syncs (under a second when both are online).
 - Turning a key **on** while the partner is offline simply waits. The switch opens when both keys are on and both
   phones have synced. No screen blocks; nothing counts down.
-- Six actions need a connection because the server must decide them: making or replacing a Raft key, issuing or
-  redeeming a boarding pass, removing a device, turning on push, leaving, and fetching photos that are not cached
-  for an export. Offline, each shows the control disabled with one line: "This one needs a connection."
-- A partner who never opens the Locker loses nothing: every default is safe (section 4.2), and recovery through
-  the other partner works without any setup.
+- These need a connection: changing a name, colour or Raft name, linking another device, turning on push, exporting,
+  and every step of putting the Raft away. Offline, each shows the control disabled with one line: "This one needs a connection."
+- A partner who never opens the Locker loses no privacy: every default is safe (section 4.2).
 
 ---
 
@@ -166,7 +209,7 @@ export interface MutualSwitchDef {                    // new
   title: string;                                      // <= 28 chars
   blurb: string;                                      // <= 140 chars, says what opens
   detail?: string;                                    // optional longer paragraph in the row's sheet
-  icon: IconSpec;
+  icon: string;                                       // one emoji
   sealed: boolean;                                    // notices about this switch hide their text on lock screens
   order: number;
 }
@@ -209,12 +252,12 @@ A feature never reads `active` once and stores it in match state. It reads the h
 export interface SettingsSection {
   id: string;                      // the module id, or '<moduleId>.<suffix>'
   title: string;                   // <= 28 chars
-  icon: IconSpec;
+  icon: string;                    // one emoji
   order: number;                   // features: 100-899. Built-ins use 10-90 and 900-990.
   summary?: string;                // new: optional one-line current value for the index row, <= 40 chars
   render(): JSX.Element;           // called only on /settings/x/:id
 }
-export function registerSettingsSection(s: SettingsSection): void;   // for kits; features use manifest.settingsSection
+export function registerSettingsSection(s: SettingsSection): void;   // this kit's own sections, tests and the demo page
 
 // new: row primitives so every section looks and behaves the same
 export function SettingsGroup(p: { title?: string; note?: string; children: React.ReactNode }): JSX.Element;
@@ -222,27 +265,25 @@ export function SwitchRow(p: { label: string; hint?: string; value: boolean; onC
 export function ChoiceRow<T extends string>(p: { label: string; value: T; options: { value: T; label: string; hint?: string }[]; onChange(v: T): void }): JSX.Element;  // radio list
 export function SegmentRow<T extends string>(p: { label: string; value: T; options: { value: T; label: string }[]; onChange(v: T): void }): JSX.Element;               // 2-4 segments
 export function TimeRow(p: { label: string; value: string | null; onChange(v: string | null): void; clearable?: boolean }): JSX.Element;  // 'HH:MM'
-export function LinkRow(p: { label: string; value?: string; link: DeepLink; icon?: IconSpec }): JSX.Element;
+export function LinkRow(p: { label: string; value?: string; link: DeepLink; icon?: string }): JSX.Element;
 export function ActionRow(p: { label: string; hint?: string; onPress(): void; tone?: 'plain' | 'calm-danger'; disabled?: boolean; disabledWhy?: string }): JSX.Element;
 export function InfoNote(p: { tone?: 'plain' | 'calm'; children: React.ReactNode }): JSX.Element;
 export function HoldButton(p: { label: string; holdMs?: number; onConfirm(): void; tone?: 'plain' | 'calm-danger' }): JSX.Element;  // default 1500 ms, with a "Tap twice instead" alternative (section 9)
 ```
 
-Usage in a feature's `manifest.ts`:
+Usage in a feature's `feature.ts` (the platform field; the Locker turns it into a section):
 
-```tsx
+```ts
 export default defineFeature({
-  id: 'us-chat', /* ... */
-  settingsSection: () => ({
-    id: 'us-chat', title: 'Chat', icon: { lucide: 'message-circle' }, order: 210,
-    summary: enterSends ? 'Enter sends' : 'Enter adds a line',
-    render: () => <ChatSettings />,          // ChatSettings is lazy inside the module
-  }),
+  id: 'us-chat', title: 'Chat', icon: '💬', /* ... */
+  settings: () => import('./Settings'),        // default export: a component built from the rows above
 });
 ```
 
-The Locker renders one small component per manifest that calls `settingsSection()` in its own render, so a
-manifest's hook is never called in a loop.
+For each feature with `settings` (not `status: 'hidden'`; spicy ones only while `tier.spicy` is active) the Locker
+makes the section `{ id: feature.id, title: feature.title, icon: feature.icon, order: feature.order + 100 }`, opened
+at `/settings/x/<id>` and loaded only then. Other kits contribute whole blocks to the `settings.sections` slot; the
+index renders them, in slot order, under the heading "More for the two of you", above "Safekeeping".
 
 ### 3.4 Export
 
@@ -273,7 +314,10 @@ export function buildExport(input: {
 export function deliverFile(file: Blob, name: string): Promise<'shared' | 'downloaded' | 'cancelled'>;
 ```
 
-### 3.5 Recovery, devices and leaving
+### 3.5 Recovery, devices and leaving [server, except where section 0 names a v1 path]
+
+The types stay as they are. In v1 `leaveRaft` starts the 30-day notice and `removeEverythingNow` completes it (4.7);
+`erasePrivateNow` is ignored in v1. `linkAnotherDevice` and `keepRaft` are new.
 
 ```ts
 export type DeviceKind = 'iphone' | 'ipad' | 'android-phone' | 'android-tablet' | 'computer';
@@ -317,7 +361,9 @@ export type RaftLife =
   | { state: 'winding-down'; leftBy: MemberId; leftAt: number; purgeAt: number };
 export function useRaftLife(): RaftLife;
 export function leaveRaft(o: { erasePrivateNow: boolean }): Promise<{ ok: boolean; reason?: 'offline' | 'held' }>;
-export function removeEverythingNow(): Promise<{ ok: boolean; reason?: 'offline' | 'held' }>;   // the second confirmation
+export function removeEverythingNow(): Promise<{ ok: boolean; reason?: 'offline' | 'held' | 'not-yet' | 'changed' }>;   // 4.7; the second confirmation
+export function keepRaft(): Promise<{ ok: boolean; reason?: 'offline' }>;                      // calls the notice off
+export function linkAnotherDevice(): Promise<{ code: string; expiresAt: number }>;            // session.linkDevice()
 
 // pure helpers, unit-tested
 export function normalizeWords(input: string): string[];           // lower-case, NFKC, split on space or dash
@@ -370,11 +416,11 @@ Try again") with `LABEL.tryAgain`; the previous value is restored.
 | `/settings/away` | Away | 70 |
 | `/settings/x/:sectionId` | A feature's section | 100–899 |
 | `/settings/recovery` | Recovery | 900 |
-| `/settings/recovery/key` | My Raft key | — |
-| `/settings/recovery/pass` | Boarding pass | — |
-| `/settings/recovery/devices` | My phones | — |
+| `/settings/recovery/key` | My Raft key [server] | — |
+| `/settings/recovery/pass` | Boarding pass [server] | — |
+| `/settings/recovery/devices` | My phones (v1: link another, sign out here) | — |
 | `/settings/data` | Data (tide pool, export) | 910 |
-| `/settings/data/leave` | Leaving (three steps) | — |
+| `/settings/data/leave` | Putting the Raft away (three steps) | — |
 | `/settings/about` | About | 990 |
 | `/settings/about/diagnostics` | Diagnostics (hidden) | — |
 | `/aboard` | Come back aboard (no session needed) | — |
@@ -388,30 +434,30 @@ current value, chevron.
 - Group "This app": Notifications ("On for this phone", "Off on this phone", or "Quiet tide until 18:00"), Sound
   and feel ("Sound on · Dark"), Privacy ("What {partner} sees"), then a sub-heading "Features" followed by the
   feature sections sorted by `order` then title. The sub-heading is hidden when there are none.
-- Group "Safekeeping": Recovery ("Raft key made" or "No Raft key yet"), Data ("Protected · synced 14:02"), About
+- Group "Safekeeping": Recovery (v1: "Another device linked" or "One phone only"), Data ("Protected · synced 14:02"), About
   ("Version 0.1.0").
 - Top chip when the outbox is not empty: "{n} changes waiting to sync". When an update is ready: the shell's
   update chip.
 - Empty state: none (built-ins always exist). Solo float: "{partner}" in copy becomes "your partner".
 
-**You.** Name field (4.8 rules) with a live preview bubble in my colour; colour grid of ten swatches (two rows of
-five, 44 px, a check on mine; the partner's current colour shows a small "{partner}" tag and is not selectable);
-"Edit my otter" link row to the pet otter editor (deep link taken from the `pet-otter-kit` manifest quick action
-`otter-editor`; the row hides if absent); read-only row "Your day follows this phone's clock ({time zone})".
+**You.** Name field (4.8 rules) with a live preview bubble in my colour; colour grid of eight swatches (two rows of
+four, 44 px, a check on mine; the partner's current colour shows a small "{partner}" tag and is not selectable);
+"Edit my otter" opens `OtterCreator` from `@/kits/pet-otter-kit` in a sheet and saves through `toMemberLook` and
+`session.updateMe({ otter })`; read-only row "Your day follows this phone's clock ({time zone})".
 
-**The Raft.** Raft name field; "Together here since {long date}" (read-only; solo float shows "Waiting for your
-partner" and the onboarding `InviteChip`); `<TogetherDays size="sm" />`; link rows "Your Days" (`/almanac/days`)
+**The Raft.** Raft name field; "Together here since {long date}" (from the later `joinedAt`; solo float shows "Room for one
+more" and a link to `/welcome/invite`, or `/invite` when no kit claims that path); `<TogetherDays size="sm" />`; link rows "Your Days" (`/almanac/days`)
 and "Our numbers" (`/logbook/numbers`). A rename toasts on the partner's phone: "The Raft has a new name:
 {raft}." No feed line.
 
 **Pace.** Three radio cards from `usePace()`: Light ("Three small things a day"), Regular ("Four"), Lots ("Five,
 and more to find"). Under them: "Only you see this. Change it any day." Selecting saves at once.
 
-**Notifications.** Top card = push state for this phone (table in 4.8). Then: three `SwitchRow`s for the classes
+**Notifications.** Top card = push state for this phone (the `meta-settings.push` slot; table in 4.8). Then: three `SwitchRow`s for the classes
 ("From {partner}", "Your turn and reveals", "App news, once a day"); `TimeRow` "Daily bottle arrives at" (class C
 stays off while this is empty); quiet hours (a `SwitchRow` plus two `TimeRow`s, default 21:30 to 08:00); quiet
 tide (`SegmentRow`: Off, 1 hour, 4 hours, a day; shows "Quiet until 18:00" when set); `SwitchRow` "Discreet
-previews" with hint "Lock-screen notices say only that a bottle washed up." Footer `InfoNote`: "These follow you
+previews" (`discreet`) with hint "Lock-screen notices say only that a bottle washed up." Footer `InfoNote`: "These follow you
 to any phone. Turning notifications on or off is per phone." Preferences are read and written through
 `meta-notify` (4.8).
 
@@ -440,26 +486,32 @@ and {partner} sees a small ashore tag on your otter." Reads and writes `useAshor
 an error boundary. Error state: "This section didn't open." with `LABEL.tryAgain` and a link back. Unknown id:
 redirect to `/settings`.
 
-**Recovery.** `RecoveryPanel`: three link rows with live values. "My Raft key" ("Made on 3 May" or "Not made
+**Recovery, v1.** `RecoveryPanel`: the state line of section 0; "Link another device" (hold to show: the code in two
+groups of four, a QR code of `<origin>/link/<code>`, "Good until 14:40", and "Anyone with this code comes aboard as
+you, so use it yourself"); "Sign out on this phone", a `HoldButton` whose text says whether another device was linked
+("This is the only phone we know of. Signing out here means there is no way back in."), refused while
+`pendingWrites > 0`; and an `InfoNote`: "No email, no password. A second device is your way back."
+
+**Recovery, [server].** `RecoveryPanel`: three link rows with live values. "My Raft key" ("Made on 3 May" or "Not made
 yet"), "Boarding pass" ("Help {partner} back aboard"), "My phones" ("2 of 3"). Under them a `SwitchRow` "{partner}
 can issue a boarding pass for me" (4.5) and an `InfoNote`: "No email, no password. Your Raft key is yours alone.
 A boarding pass is how one of you lets the other back in."
 
-**My Raft key.** States: (a) none: explanation and primary "Make my Raft key"; (b) made, words on this phone: a
+**My Raft key.** [server] States: (a) none: explanation and primary "Make my Raft key"; (b) made, words on this phone: a
 `HoldButton` "Hold to show" reveals a 2 × 3 grid of numbered words and a QR code (hidden again on release plus
 10 seconds, on blur, or on leaving the screen), "Copy the six words", and a quiet "Make a new key"; (c) made,
 words not on this phone: "Your key exists, but its words live on the phone that made it. You can make a new one
 here; the old one stops working." Right after making: an optional check, "Which is word 4?" with four choices,
 asked for two random positions; "Not now" skips it. Offline: (a) and "Make a new key" are disabled.
 
-**Boarding pass.** If `allowed`: explanation ("This lets one new phone come aboard as {partner}. Give it only to
+**Boarding pass.** [server] If `allowed`: explanation ("This lets one new phone come aboard as {partner}. Give it only to
 {partner}."), a `HoldButton` "Hold to issue". After issuing: the code in the display face as `K7QM · 2XWD`, a QR
 of the same code, "Share" (share sheet text: "Your Otter Half boarding pass: K7QM 2XWD. Open the app, choose
 'Come back aboard', and type it in."), "Good until 14:30", and "Cancel this pass". After use: "Used. {partner} is
 aboard on a new phone." Not allowed: one line saying why ("{partner} has turned boarding passes off for
 themselves", "Your partner isn't aboard yet", or "This phone is still settling in").
 
-**My phones.** A row per device: kind icon, editable label, "Added 3 May", "Last used today" or a date, a "This
+**My phones.** [server] A row per device: kind icon, editable label, "Added 3 May", "Last used today" or a date, a "This
 phone" tag. A held device shows "Came aboard with a boarding pass on 3 May" and two buttons, "That's me" and
 "Remove it". Each other device has "Remove". This phone has "Remove this phone" (rules in 4.5). Footer: "Only you
 can see this list."
@@ -469,18 +521,19 @@ protect" / "Can't tell on this browser"), "On this phone: about 12 MB", "Last sy
 to send: 0", then the reassurance line (4.6), then quiet actions "Sync now", "Clear cached photos", "Refresh this
 phone's copy". Then group "Export our Raft": a `SwitchRow` "Include photos" (shows count and rough size when
 known), primary "Prepare the file", a progress line while building, then "Save or share" once ready, and "Last
-saved a copy on 3 May" (device-local). Last group: one `ActionRow` in the `calm-danger` tone, "Leave the Raft".
+saved a copy on 3 May" (device-local). Last group: one `ActionRow` in the `calm-danger` tone, "Put the Raft away".
 
-**Leaving (`/settings/data/leave`).** Three calm steps, plain words, no otter animation, no sound, tone `calm`:
-1. What leaving means (copy in 6.5), buttons "Continue" and "Stay".
+**Putting the Raft away (`/settings/data/leave`).** Three calm steps, plain words, no otter animation, no sound, tone
+`calm`:
+1. What it means (copy in 6.5), buttons "Continue" and "Stay".
 2. "Save a copy first?" with "Save a copy" (runs the export flow inline) and "Continue without a copy".
-3. Two choices and one confirm: a checkbox "Also erase my private pages right away", then `HoldButton` "Hold to
-   leave" (2000 ms) and "Not now". After confirming: "You've stepped off. You can come back until {date} with your
-   Raft key." and the app returns to the welcome screen.
+3. `HoldButton` "Hold to give notice" (2000 ms) and "Not now". After confirming: "Nothing is removed before {date}.
+   Either of you can keep the Raft until then."
 
-During winding down, the remaining partner's Data screen replaces "Leave the Raft" with a panel: "{partner}
-stepped off on {date}. Everything stays as it is until {date}." and two actions, "Save a copy" and "Remove
-everything now" (hold to confirm).
+While notice is given, both Data screens replace the row with a panel: "The Raft is due to be put away on {date}."
+with "Keep the Raft" (one tap, either partner), "Save a copy" and, only for the partner who did **not** give notice,
+"Remove everything now" (hold to confirm). From {date} on, both see "Remove everything" (hold). Solo float skips the
+notice: one hold removes it.
 
 **About.** App name, version (tap seven times within three seconds to open diagnostics; no visible hint), the
 update chip, "What Otter Half is" (four lines from section 6.2, "Nobody else"), "Not medical" line, credits (the
@@ -493,7 +546,9 @@ update waiting or not; display mode (standalone or browser); device kind; `inner
 state, last sync, outbox count; push state; short member and device ids (first 6 characters); and the three local
 health signals (4.9). No message, note, name or content ever appears here.
 
-**Come back aboard (`/aboard`).** Reachable from the welcome screen's quiet link "Been here before? Come back
+**Come back aboard (`/aboard`).** v1: one input for a link code (4 + 4, paste and a prefilled `/link/<code>`), primary
+"Come aboard", calling `session.claimDevice(code)`; `bad_code` → "That code isn't good any more. Make a fresh one on
+your other device."; `rate_limited` → "Let's pause there. Try again in ten minutes." The rest is [server]. Reachable from the welcome screen's quiet link "Been here before? Come back
 aboard" and from a Raft-key QR. Two tabs. "Raft key": six numbered inputs with word suggestions after two typed
 letters and paste support for all six at once (prefilled when the URL fragment carries `#k=`; the fragment is
 cleared from the address bar immediately). "Boarding pass": one input formatted as 4 + 4. Primary "Come aboard".
@@ -544,34 +599,39 @@ a partner-visible stat, or sends on a channel.
 | `journal` (journal pages, reflections, gratitude) | `private` | Publishes nothing. | "Wrote a page", no title, at most one feed line a day. | Title, plus the text of pages the member explicitly shares one by one. Text is never shared automatically at any level. |
 | `play` (solo games, solo scores and bests) | `full` | No feed lines for solo play; solo bests are kept in private documents and stay off shared boards. | "Played a few rounds" with no game names or scores, merged to one line a day. | Game names, scores and bests. |
 | `presence` (online state and where in the app) | `full` | `napping`: the otter shows as napping except during a live moment the member joins (a live game, a Paw Hold, a ready check). | `here`: here or not, nothing else. | `area`: here, plus the coarse area each feature reports (pillar level, for example "in the Cove"). Never a screen name, never a time. |
-| `purchases` (Shell spending) | `summary` | No feed line; the Shell ledger entry is a private document. | "Picked up something new", no item, no price. | The item name. Prices never appear in the feed. |
+| `purchases` (Shell spending) | `summary` | No feed line. | "Picked up something new", no item, no price. | The item name. Prices never appear in the feed. |
 
 Fixed carve-outs, at every level:
 
 - A gift stays hidden until its receiver opens it. Gifts are not governed by `purchases`.
-- Pearl spending is always visible to both, because the purse is shared.
-- A partner's Shell balance is never displayed on the other phone.
+- Shells and Pearls live in **one wallet the couple shares**, so both always see the balance and the purse's own
+  history. `purchases` governs feed lines only, and the picker says so: "You share one purse, so its total and history
+  show for you both."
 - Presence never includes a last-seen time. When a member is not here, the app says nothing about when they were.
 - Delivery (toast, push or inbox) is decided by the server from the live connection, not from published presence,
   so `napping` never delays or loses a notice.
 
 `shapePresence(raw)`: `area` → `{ here: true, area: raw.area }`; `here` → `{ here: true }`; `napping` →
-`{ here: raw.live === true }`. The shell passes its outgoing presence through this function (4.9).
+`{ here: raw.live === true }`. The shell publishes presence itself today and does not call
+this yet: file `docs/requests/meta-settings--presence.md`. Until it lands, the presence row carries the line "Works on
+the home screen first; other screens may still show you're here." (home hides its glow through `presenceDetail()`).
 
 Reward silence: when `isSilent(topic, itemLevel)` is true, the calling feature follows overview D11 (no feed
 post, no partner-visible stat, and whatever else D11 requires of it). This kit decides the level, not the reward.
 
 ### 4.3 Mutual switches
 
-State: one shared document per switch holding each member's key (5.1). Each member's phone writes **only its own
-key**, with a merge on that one field, so two phones can never overwrite each other and no compare-and-set is
-needed. `active` is never stored; each phone derives it.
+State: the keys live in **the platform's own opt-in store** (`useMutualOptIn(id)` / `settings.setOptIn(id, on)` from
+`@/core/services`, one document per member and key), under the switch id unchanged: `tier.spicy`, `packs.holidays`.
+The shell already filters hub tiles by `useMutualOptIn('tier.spicy')`, so a second store would disagree with it. This
+kit adds only the on-period and notice bookkeeping (5.1). Each phone writes only its own key; `active` is derived.
+The service's `theirs` value is never passed on by this kit.
 
 ```
 computeActive({ mine, theirs, paired, together }) = mine && theirs && paired && together
 ```
 
-`paired` is `usePairing().state === 'paired'` (a confirmed second member). `together` is
+`paired` is `usePartner() !== null`. `together` is
 `useRaftLife().state === 'together'`. Full truth table (the unit test asserts all 16 rows):
 
 | mine | theirs | paired | together | active |
@@ -614,7 +674,7 @@ Rules:
 8. **Offline.** Both operations are local writes. An "off" made offline holds on my phone at once and reaches the
    partner at the next sync; until then the partner's phone still shows the content. This cannot be avoided
    without a connection and is stated in the row's detail sheet.
-9. **Storage honesty.** There is no server logic to combine the keys, so the stored document holds both. The API
+9. **Storage honesty.** There is no server logic to combine the keys, so both keys are readable in the local store. The API
    and every screen withhold the partner's key. This matches overview D5 (a private two-person app with no
    adversarial client). A server-side combine is a later item.
 10. **Feature duties.** A feature with switch-gated content: reads the hook on every render; hides gated items
@@ -624,7 +684,7 @@ Rules:
 Built-in switches: `tier.spicy` (sealed) and `packs.holidays` (not sealed). Definitions in 6.3. The hub hides
 manifests with `contentTier: 'spicy'` unless `isSwitchActive('tier.spicy')`.
 
-### 4.4 Raft key
+### 4.4 Raft key [server]
 
 - **What it is.** Six words chosen at random on the member's phone from the bundled list of 1,024 words (6.4):
   `crypto.getRandomValues` gives six independent 10-bit indices (rejection sampling on 16-bit values, no modulo
@@ -652,7 +712,7 @@ manifests with `contentTier: 'spicy'` unless `isSwitchActive('tier.spicy')`.
   aboard with your Raft key on {date}. If that wasn't you, make a new key." The partner gets a class `partner`
   notice: "{name} is aboard on a new phone." Nothing else is told to the partner.
 
-### 4.5 Boarding pass, devices and the hold
+### 4.5 Boarding pass, devices and the hold [server]
 
 - **Issuing.** Only the partner of the member being helped can issue. Requirements: the Raft is paired and
   together, the target member has `allowPasses` on (default on), and the issuing phone is not itself held. One
@@ -705,9 +765,9 @@ manifests with `contentTier: 'spicy'` unless `isSwitchActive('tier.spicy')`.
 | Protected | `navigator.storage.persisted()` | "Yes" / "Not yet" / "Can't tell on this browser" (API missing → `null`) |
 | Ask to protect | `navigator.storage.persist()` | Button when not protected. If it resolves false: "The phone decides this itself. Keeping Otter Half on your Home Screen helps." |
 | On this phone | `navigator.storage.estimate().usage` | "about 12 MB" (rounded to 1 MB below 100 MB, to 10 MB above; under 1 MB: "under 1 MB") |
-| Photo cache | platform blob cache size | "of which photos: about 9 MB" |
-| Last synced | platform sync status | "today at 14:02" / "on 3 May" / "not yet on this phone" |
-| Waiting to send | platform outbox count | a number; above 0 adds "They'll go out when you're connected." |
+| Photo cache | not offered by the platform | row hidden while `photoCacheBytes` is null |
+| Last synced | device pref `locker.lastSync` (section 0) | "today at 14:02" / "on 3 May" / "not yet on this phone" |
+| Waiting to send | `useConnection().pendingWrites` | a number; above 0 adds "They'll go out when you're connected." |
 
 `LockerRuntime` calls `persist()` once, silently, the first time the app runs in standalone display mode
 (device-local flag `locker.persistAsked`).
@@ -719,7 +779,7 @@ Reassurance line, chosen truthfully:
 - Solo float and outbox empty: "Everything is also kept on the Raft's server."
 - Outbox not empty: "{n} changes are still on this phone only." plus the applicable line above.
 
-Actions: "Sync now" (disabled offline). "Clear cached photos" empties the local blob cache; photos reload on
+Actions: "Sync now" (`db.flush()`, disabled offline). The next two are hidden until the platform offers them. "Clear cached photos" empties the local blob cache; photos reload on
 view. "Refresh this phone's copy" clears the local document cache and syncs again from the server; refused with
 `outbox-not-empty` while anything is waiting to send ("Some changes haven't gone out yet. Connect first so nothing
 is lost.") and with `offline` when offline. None of these touch the server copy.
@@ -728,8 +788,10 @@ is lost.") and with `offline` when offline. None of these touch the server copy.
 
 **Export pipeline** (`exportRaft`):
 
-1. **Read.** Online: page through the platform's export read (every document this session may read, the server
-   applying the private filter). Offline: read the local store and mark the file `complete: false`.
+1. **Read.** `session.exportAll()` → `ExportBundle` (every document this session may read; the server already leaves
+   out the partner's private ones and locks sealed ones). Group `docs` by `coll`, mapping `createdBy → by`,
+   `createdAt → at`; `locked` documents become `{ sealed: true }`. Offline: "This one needs a connection." The SDK
+   cannot list local collections, so there is no offline export; `complete` is always `true` in v1.
 2. **Filter** (`buildExport`, pure). For each collection apply, in order:
    a. A rule with `include: false` drops the collection.
    b. **Private lock:** drop any document whose envelope says `private` and whose `by` is not me. This runs for
@@ -737,11 +799,12 @@ is lost.") and with `offline` when offline. None of these touch the server copy.
    c. **Sealed default:** a document whose `data.sealed === true` and whose `by` is not me keeps only its
       envelope (`data` becomes `{ sealed: true }`), unless the collection has its own `redact` rule.
    d. The collection's `redact(doc, me)` if any.
-3. **Built-in rules** registered by this kit: `meta-settings.consent` → `data` becomes `{ mine, active }`;
-   `meta-notify.inbox` → keep only notices addressed to me. Never in any export: Raft-key words or hashes,
+3. **Built-in rules** registered by this kit: `core.optins` → only my own documents; `meta-settings.consent` → only my
+   own entries; `meta-notify.inbox` and `core.inbox` → keep only notices addressed to me (check the services' real
+   collection names in `docs/api/services.md`). Never in any export: Raft-key words or hashes,
    boarding passes, device lists, session tokens, push subscriptions, device prefs.
-4. **Photos** (when chosen). Collect blob ids from each kept document (`photoRefs`, or a deep scan for strings
-   the platform recognises as blob ids), de-duplicate, fetch one at a time (cached first), report progress
+4. **Photos** (when chosen). The candidates are `bundle.blobs`; keep those whose id appears in a kept document
+   (`photoRefs`, or a deep scan for exact ids), fetch `blobs.url(id)` one at a time (cached first), report progress
    ("Gathering photos · 14 of 212"). Missing ones are listed in the file and summed in one line: "12 photos
    weren't on this phone. Connect and try again to include them."
 5. **Pack.** Without photos: one `.json` file. With photos: one `.zip` file written by a small store-only ZIP
@@ -773,25 +836,28 @@ interface ExportFile {
 }
 ```
 
-**Leaving.** The Raft has a life state kept by the server and mirrored to both phones in
-`meta-settings.life/raft`.
+**Putting the Raft away (v1).** `meta-settings.life/raft`, written by the phones with `db.update`:
 
 | Event | Result |
 |---|---|
-| M confirms leaving (paired Raft) | All of M's sessions are revoked; M's phone wipes its local store. State becomes `winding-down` with `purgeAt = leftAt + 30 days`. If M ticked "erase my private pages right away", M's private documents are deleted now; otherwise at the purge. |
-| During winding down | The remaining partner P uses the app normally (solo modes; mutual switches closed; no pair rewards). P sees one home card and one class `partner` notice: "{M} has stepped off the Raft. Everything here stays as it is until {date}. You can save a copy any time." No new member can join this Raft. |
-| M comes back before `purgeAt` (Raft key, or a boarding pass from P) | The leave is cancelled; state returns to `together`. P gets "{M} is back aboard." Mutual keys are as they were. |
-| P taps "Remove everything now" | Both have now confirmed: everything is removed at once. |
-| P also leaves | Same as "Remove everything now". The last step says so plainly: "{M} already stepped off. If you leave too, everything shared is removed right away." |
-| `purgeAt` passes | Everything is removed (a Durable Object alarm, plus a check on any later request to that Raft). P's phone, at its next request, wipes its local store and shows the welcome screen with one line: "That Raft has been put away. If you saved a copy, it's in your files." |
-| A member leaves a solo-float Raft | Removed at once (there is no one else to ask). |
+| M gives notice | `{ state: 'winding-down', leftBy: M, leftAt: now(), purgeAt: leftAt + 30 days }`, only if the state is `together`. The partner gets one class `partner` notice and one home card. Mutual switches read closed. Nobody is signed out and nothing is locked |
+| Either taps "Keep the Raft" | Back to `{ state: 'together' }`, whatever the date. The other gets "{name} would like to keep the Raft." Keys are as they were |
+| P (not M) holds "Remove everything now" | Both have now agreed: re-read the document online, then `session.deleteSpace()` |
+| `purgeAt` has passed | **Nothing happens by itself.** Either may hold "Remove everything", which re-reads the document online first; if the state changed meanwhile it stops and says so |
+| Solo float | One hold, then `session.deleteSpace()` |
 
-"Removed" means: every document and blob of the Raft, its Durable Object storage, sessions, push subscriptions,
-recovery keys, passes and device rows. It cannot be undone.
+`deleteSpace()` removes every document and photo for both and signs both phones out; it cannot be undone, so it is
+never called from a timer, an effect or a retry queue. M cannot shorten the 30 days alone. The rule is kept by the
+app, not the server: the built-in Settings screen has a bare delete, which this kit's screen replaces.
 
-Rules: an export is always offered before leaving and never required. Leaving emits no feed line, no reward, no
-sound, no animation. Copy never asks "are you sure you want to abandon…", never mentions the otters' feelings,
-and both buttons on every step are neutral. A held device cannot leave. The date is shown as a date.
+**One member leaving [server].** The Raft has a life state kept by the server. M's sessions end and M's phone is
+wiped; P keeps everything for 30 days; M can return within them with the Raft key or a pass; P's "Remove everything
+now", P leaving too, or `purgeAt` removes it all; "erase my private pages right away" applies to M's private
+documents at once.
+
+Rules for both stages: an export is always offered before and never required. No feed line, no reward, no sound, no
+animation. Copy never asks "are you sure you want to abandon…", never mentions the otters' feelings, and both buttons
+on every step are neutral. The date is shown as a date.
 
 ### 4.8 Built-in sections: exact behaviour
 
@@ -800,11 +866,12 @@ and both buttons on every step are neutral. A held device cannot leave. The date
   as the partner (case-insensitive) is allowed with the hint "Same name as {partner}. Your colours tell you
   apart."
 - **Raft name.** 1 to 24 characters, same normalisation. Either partner edits; last write wins.
-- **Colour.** Ten swatches: Coral `#E8705A`, Marigold `#E3A23B`, Moss `#6F9A54`, Lagoon `#2FA39A`, Tidal
-  `#3D83C6`, Dusk `#7C6BD0`, Plum `#A9589F`, Rosewood `#C7566F`, Driftwood `#9A7B5B`, Slate `#5F7385`. (If the UI
-  kit exports a member palette, use that instead.) The partner's current colour cannot be picked.
+- **Colour.** The UI kit's eight `MEMBER_COLORS` (`@/core/ui`), the same list onboarding uses. A member whose stored
+  colour is not in the list sees it as a ninth, selected swatch. The partner's current colour cannot be picked.
 - **Saving.** Text fields save on blur or 600 ms after the last keystroke; choices save on tap. A saved field
-  shows a small tick for 1.5 seconds. Offline, the tick reads "Saved on this phone".
+  shows a small tick for 1.5 seconds. Offline, the tick reads "Saved on this phone"; name,
+  colour and Raft name are the exception (section 0): their fields are read-only offline with "This one needs a
+  connection."
 - **Notification prefs.** Owned by `meta-notify` (`meta-notify.prefs/{memberId}`, private). The screen is
   specified against this shape, which `meta-notify` exposes as `useNotifyPrefs(): [NotifyPrefs, (patch:
   Partial<NotifyPrefs>) => void]` (if that spec names things differently, adapt the binding, not the screen):
@@ -814,12 +881,13 @@ and both buttons on every step are neutral. A held device cannot leave. The date
     classes: { partner: boolean; turn: boolean; app: boolean };   // defaults true, true, false
     digestTime: string | null;                                    // 'HH:MM' local; null keeps class C off
     quietHours: { on: boolean; start: string; end: string };      // default on, '21:30' to '08:00'
-    discreetPreviews: boolean;                                    // default false: every push to me is sealed
+    quietUntil: number | null;                                    // set through useQuietTide(), not here
+    discreet: boolean;                                            // default false: every push to me is sealed
   }
   ```
   Turning "App news" on with no digest time opens the time picker at 18:00; cancelling leaves it off. Quiet tide
   uses `useQuietTide()`.
-- **Push state card** (`usePush()` from `meta-push`):
+- **Push state card** (drawn by `meta-push` in the slot `meta-settings.push`; this table is what it should say):
 
   | State | Card | Action |
   |---|---|---|
@@ -839,7 +907,7 @@ and both buttons on every step are neutral. A held device cannot leave. The date
 
 ### 4.9 `LockerRuntime` and the diagnostics signals
 
-Mounted once by the shell inside the signed-in tree. It renders nothing and:
+Mounted once through `app.overlay`. It renders nothing and:
 
 1. Loads my privacy document and the consent collection into the local cache as early as possible, so
    `partnerMaySee` and `isSwitchActive` answer correctly.
@@ -849,11 +917,7 @@ Mounted once by the shell inside the signed-in tree. It renders nothing and:
    `useTuckedIn()`, `useTideChart()` and `useWallet().resting` into the device pref `locker.health` (last 56
    days kept). Diagnostics shows, over the last 28 sampled days: share of days tucked in, share of both-in days,
    and the number of days at the Shell ceiling. These never leave the phone.
-5. Watches `useRaftLife()`; on a `raft-ended` answer from the server it wipes the local store and routes to the
-   welcome screen.
-
-The shell is asked to pass outgoing presence through `shapePresence` and to add `useLockerHomeCard()` to the home
-card sources.
+5. Records `locker.lastSync` (section 0). When a Raft is deleted the platform signs both phones out by itself.
 
 ---
 
@@ -869,17 +933,18 @@ interface PrivacyDoc {
   loweredNoteSeen?: true;                              // the one-time "from now on" line has been shown
 }
 
-// meta-settings.consent/{switchId}        shared; each member merges only keys[<own id>] and notice[<own id>]
+// meta-settings.consent/{switchId}        shared; each member merges only their own entries. The keys themselves are in
+//                                         the platform's opt-in store (4.3)
 interface ConsentDoc {
   v: 1;
-  keys: Record<MemberId, { on: boolean; at: number }>;         // at = server time of the last change
+  onAt?: Record<MemberId, number>;                             // when my key was last turned on (the on-period)
   notice?: Record<MemberId, { at: number; forOnAt: number }>;  // last "let them know": when, and for which on-period
 }
 
-// meta-settings.flags/{memberId}          shared; written only by that member
+// meta-settings.flags/{memberId}          [server] shared; written only by that member
 interface FlagsDoc { v: 1; hasRaftKey: boolean; raftKeyMadeDay?: DayKey }
 
-// meta-settings.life/raft                 shared; written only by the server
+// meta-settings.life/raft                 shared; written with db.update (4.7). Missing reads as together
 type LifeDoc =
   | { v: 1; state: 'together' }
   | { v: 1; state: 'winding-down'; leftBy: MemberId; leftAt: number; purgeAt: number };
@@ -887,8 +952,8 @@ type LifeDoc =
 
 - **Private documents:** `privacy/{memberId}` only. (Pace and notification prefs are private documents owned by
   `meta-rhythm` and `meta-notify`.)
-- **Compare-and-set:** none on the client. Every synced write in this kit is a merge on a field only its author
-  writes. The two single-use guarantees (a boarding pass, a leave) are single SQL statements on the server.
+- **Compare-and-set:** `life/raft` only, because either partner may change it. Every other synced write is a merge on
+  a field only its author writes.
 - **Channel traffic:** none. Live updates come from synced documents.
 - **Identity writes** (name, colour, Raft name) go through the platform's identity service, not through this
   kit's collections.
@@ -900,10 +965,15 @@ type LifeDoc =
 | `oh.locker.raftkey` | IndexedDB (`idb-keyval`) | `{ words: string[]; madeAt: number; checked?: true }` | the six words, this phone only |
 | `locker.persistAsked` | `@/core/prefs` | `boolean` | call `persist()` once |
 | `locker.health` | `@/core/prefs` | `{ day: DayKey; tucked: boolean; bothIn: boolean; ceiling: boolean }[]` (max 56) | diagnostics signals |
+| `locker.lastSync` | `@/core/prefs` | `number` | "Last synced" |
+| `locker.linkedOnce` | `@/core/prefs` | `boolean` | another device was linked from this phone, or this phone came aboard by a link |
 | `locker.lastExport` | `@/core/prefs` | `{ at: number; bytes: number; photos: boolean }` | "Last saved a copy on…" |
 | `locker.pass` | `@/core/prefs` | `{ code: string; goodUntil: number }` | re-show a pass I issued after a reload; cleared when used, cancelled or past |
 
-### 5.3 Worker side (`worker/src/recovery/*`, `worker/src/life/*`)
+### 5.3 Worker side [server]: a proposal for the lead, not this kit's to build
+
+Do not create these files or tables. Attach this section to the request in section 0; the first two endpoints are the
+ones that matter.
 
 D1 tables (one migration, `worker/migrations/00xx_locker.sql`):
 
@@ -1036,7 +1106,12 @@ everyday, concrete, slightly cozy. Examples: `kelp`, `pebble`, `quilt`, `ember`,
 
 ### 6.5 Leaving copy (3 steps plus 4 follow-ups; write in full, `calm` tone)
 
-- Step 1 title: "Leaving the Raft". Body: "If you leave, this phone signs out and your access ends. {partner}
+- v1 step 1 title: "Putting the Raft away". Body: "This gives {partner} thirty days' notice. Until {date} everything
+  works as it does now, and either of you can keep the Raft with one tap. After that, either of you can remove it for
+  good, for both of you." Buttons: "Continue" / "Stay".
+- v1 partner notice: "{name} has given notice to put the Raft away. Nothing is removed before {date}. You can keep it,
+  or save a copy, any time."
+- [server] step 1 title: "Leaving the Raft". Body: "If you leave, this phone signs out and your access ends. {partner}
   keeps everything the two of you shared until {date}. After that, it is removed for good. Until then you can
   come back with your Raft key." Buttons: "Continue" / "Stay".
 - Step 2 title: "Save a copy first?" Body: "One file with everything shared and your own private pages." Buttons:
@@ -1073,7 +1148,8 @@ anyone can open. No marketing, no otter voice.
 
 **Feed moments:** none, ever. Privacy changes, switches, devices, recovery and leaving never post to the Wake.
 
-**Notices sent** (all through `notify.send`; server-originated ones are written by the Worker into the inbox):
+**Notices sent** (all through `notify.send`). v1 sends `consent.open`, `consent.invite`, `raft.left` (the notice text of
+6.5), `raft.back` ("{name} would like to keep the Raft.") and `raft.renamed`; the `device.*` kinds are [server]:
 
 | Kind | To | Class | Sealed | Actionable | Text |
 |---|---|---|---|---|---|
@@ -1150,12 +1226,12 @@ Settings this kit itself adds: share levels, mutual switch keys, "boarding passe
 
 ## 10. Acceptance checklist
 
-1. `/settings` lists the built-in sections in the order of 3.7 with live one-line values, and a section
-   registered through a manifest appears under "Features", opens at `/settings/x/:id` and survives a thrown error
+1. `/settings` lists the built-in sections in the order of 3.7 with live one-line values, renders every block of the
+   `settings.sections` slot, and a section from a manifest's `settings` appears under "Features", opens at `/settings/x/:id` and survives a thrown error
    inside its `render` without breaking the Locker.
 2. Sound, music, haptics, theme and reduced motion are real switch inputs bound to `@/core/prefs`; changing one
    on phone A changes nothing on phone B.
-3. All synced settings can be changed in airplane mode, show "Saved on this phone", and reach the server after
+3. All synced settings except names and colours can be changed in airplane mode, show "Saved on this phone", and reach the server after
    reconnecting; the index shows the waiting-to-sync chip in between.
 4. `computeActive` passes the 16-row truth table, and `canLetThemKnow` passes its table (on-period, 30-day gap,
    no partner, already open).
@@ -1175,30 +1251,31 @@ Settings this kit itself adds: share levels, mutual switch keys, "boarding passe
    except while both are in a live session; a notice sent to A while napping still toasts in A's open app.
 9. The what-they-see map changes its sentences the moment a level changes, and contains no control that shows or
    changes anything about the partner.
-10. Raft key: making shows six words from the list and a QR; the server stores only a hash; entering the words
+10. v1: "Link another device" shows a code and QR with a clock time; entering it on a fresh browser signs that device
+    in as me with my private pages; the Recovery row then reads "Another device linked". No Raft key, boarding pass or
+    device-list control is visible anywhere. [server] Raft key: making shows six words from the list and a QR; the server stores only a hash; entering the words
     on a fresh install at `/aboard` restores the member with private pages immediately; making a new key makes
     the old words fail with the `unknown` line; the ninth wrong attempt in an hour shows a clock time.
-11. **Two phones, boarding pass:** A's phone is wiped. B issues a pass (hold to issue), sees the code and "Good
+11. [server] **Two phones, boarding pass:** A's phone is wiped. B issues a pass (hold to issue), sees the code and "Good
     until HH:MM". A enters it at `/aboard`: A is in, sees all shared data, sees the held card with a date, and
     cannot read earlier private pages. B's screen flips to "Used". A second entry of the same code says it has
     been used. Entering A's Raft key on the held phone brings the private pages at once.
-12. A held phone cannot issue passes, change recovery prefs, remove other phones or leave; each control explains
+12. [server] A held phone cannot issue passes, change recovery prefs, remove other phones or leave; each control explains
     with a date. Another of A's phones shows "That's me" / "Remove it", and each does what it says.
-13. With three phones, a Raft-key redeem lists them and replaces the chosen one; "Remove this phone" is disabled
+13. [server] With three phones, a Raft-key redeem lists them and replaces the chosen one; "Remove this phone" is disabled
     when it is the only way in and there is no key and no partner who may issue a pass.
 14. `buildExport` unit test: given a fixture with the partner's private documents, a partner-authored sealed
     document, the consent document and both inboxes, the output contains none of the partner's private data, the
     sealed body is absent, the consent entry holds only `mine` and `active`, and only my notices remain.
 15. Export on a phone: "Prepare the file" then "Save or share" opens the share sheet (or downloads where files
     cannot be shared); with photos the result is one `.zip` that a desktop unzip tool opens, containing
-    `raft.json`, `README.txt` and the photos; offline, the file is marked incomplete and says so on screen.
-16. Tide pool shows protected state, size, last sync and outbox truthfully; "Refresh this phone's copy" is
-    refused while the outbox is not empty.
-17. **Two phones, leaving:** A leaves after the three calm steps (export offered, neither button shaming). A's
-    phone returns to welcome. B sees one card and one notice with a date, keeps using the app, mutual switches
-    read closed. A comes back with the Raft key: state returns to together and B is told. Separately: B taps
-    "Remove everything now" and both phones end at the welcome screen; and with the server clock moved past
-    `purgeAt`, the Raft's data is gone.
+    `raft.json`, `README.txt` and the photos; offline, the button is disabled with its one line.
+16. Tide pool shows protected state, size, last sync and outbox truthfully, and no row the platform cannot answer.
+17. **Two phones, putting away:** A gives notice after the three calm steps (export offered, neither button shaming).
+    Both see one card with the date, B gets one notice, both keep using the app, mutual switches read closed, and A
+    has no way to remove anything before the date. B taps "Keep the Raft": both return to together and the switches
+    reopen. Separately: B holds "Remove everything now" and both phones end signed out. With the clock past `purgeAt`
+    nothing is removed until someone holds the button.
 18. Notifications screen: each of the six push states shows its card and action; a denied state shows the path
     for the current platform; class C cannot be on without a digest time.
 19. Tapping the version seven times opens diagnostics with viewport, safe-area, storage, sync and push values and
@@ -1210,16 +1287,13 @@ Settings this kit itself adds: share levels, mutual switch keys, "boarding passe
 
 ## 11. Build notes
 
-**Size.** L, at the top of the band: about 2,600 lines on the client and about 450 in the Worker, plus the word
-list. If the platform core already ships device, recovery and leave endpoints, drop `worker/src/recovery` and
-`worker/src/life` and bind `recovery/api.ts` to `@/core/identity` instead; the client contract in 3.5 stays the
-same.
+**Size.** L: about 2,400 lines in v1 (the [server] screens are not built), plus the word list when Raft keys come.
 
 **Suggested files** (`src/kits/meta-settings/`):
 
 | File | Contents | About |
 |---|---|---|
-| `index.ts` | public exports | 60 |
+| `index.ts`, `shell.ts` | public exports; the shell extension of section 0 | 90 |
 | `strings.ts` | all copy | 260 |
 | `privacy/levels.ts` | types, defaults, `minLevel`, `effectiveShare`, `byShareLevel`, `shapePresence` (pure) | 110 |
 | `privacy/store.ts` | privacy document cache, `useShareLevel`, `partnerMaySee`, `postIfShared`, readiness | 130 |
@@ -1231,13 +1305,12 @@ same.
 | `screens/SettingsScreen.tsx` | nested router and index | 180 |
 | `screens/You.tsx`, `Raft.tsx`, `Pace.tsx`, `Notifications.tsx`, `Feel.tsx`, `Privacy.tsx`, `Away.tsx`, `About.tsx`, `Diagnostics.tsx` | built-in sections | 620 |
 | `recovery/words.ts`, `recovery/pass.ts`, `recovery/device.ts` | pure helpers | 120 |
-| `recovery/api.ts`, `recovery/hooks.ts` | endpoint client, hooks | 200 |
-| `recovery/RecoveryPanel.tsx`, `KeyScreen.tsx`, `PassScreen.tsx`, `Devices.tsx`, `ComeAboardScreen.tsx` | screens | 480 |
+| `recovery/hooks.ts` | `linkAnotherDevice`, the "not available" answers | 80 |
+| `recovery/RecoveryPanel.tsx`, `Devices.tsx`, `ComeAboardScreen.tsx` (later `KeyScreen.tsx`, `PassScreen.tsx`) | screens | 260 |
 | `data/health.ts`, `data/StorageHealth.tsx` | storage health | 150 |
 | `data/export.ts` (pure `buildExport`), `data/zip.ts`, `data/exportRaft.ts`, `data/deliver.ts` | export | 330 |
 | `data/Leave.tsx`, `data/life.ts`, `runtime/LockerRuntime.tsx`, `runtime/homeCard.tsx` | leaving, runtime | 260 |
-| `content/keywords.ts` | 1,024 words | data |
-| `worker/src/recovery/*.ts`, `worker/src/life/*.ts`, migration | endpoints, purge alarm | 450 |
+| `content/keywords.ts` | 1,024 words, with the Raft key | data |
 
 **Pure logic that needs unit tests.**
 
@@ -1250,33 +1323,22 @@ same.
 - `normalizeWords`, `wordsToKeyHash` (a fixed vector), index sampling without modulo bias, the word-list rules of
   6.4.
 - `normalizePassCode`, alphabet membership; `deviceKindFromUA` over ten sample user agents.
-- Worker: single-use pass (two concurrent redeems, one wins), expiry, rate limit, hold predicate for private
-  documents, leave → cancel → purge transitions with an injected clock.
+- The life document's transitions (give notice, keep, remove by P, remove after the date, M too early) with an
+  injected clock.
 - `copy.lint.test.ts` over `strings.ts`.
 
-**Platform services used** (names follow `docs/PLATFORM.md`; adapt the binding if it differs):
-
-| Need | Used for |
-|---|---|
-| synced document read, merge, private flag, list of collections | privacy, consent, flags, life; export enumeration |
-| document envelope `{ id, by, at, updatedAt, private }` | export filter |
-| export read (all documents this session may read, paged) | complete exports |
-| sync status: last sync time, outbox count, online, "sync now", clear local cache | tide pool, index chip |
-| blob fetch by id, blob-id test, blob cache size and clear | photos in export, tide pool |
-| identity: me, partner, Raft (name, `pairedAt`), update name / colour / Raft name | You, The Raft |
-| session bootstrap from a token; local wipe | `/aboard`, leaving, removal |
-| server time | key timestamps, validity |
-| app version, build hash, update state | About, diagnostics |
+**Platform services used:** see section 0.
 
 **Requests to other owners.**
 
 | To | Request |
 |---|---|
-| Shell | Mount `SettingsScreen` at `/settings/*`, `ComeAboardScreen` at `/aboard` (outside the signed-in gate), and `LockerRuntime` once. Pass outgoing presence through `shapePresence`. Add `useLockerHomeCard()` to home card sources. |
-| Platform core | Device columns and the held-session rule in 5.3; the export read; identity updates; a way for the Worker to write inbox notices; Durable Object alarm for the purge. |
-| `meta-onboarding` | A quiet link "Been here before? Come back aboard" to `/aboard` on the welcome screen; read `useRaftKeyStatus()` for the `raft-key` plank; refuse new joins while the Raft is winding down. |
-| `meta-notify` | `useNotifyPrefs` with the shape in 4.8, including `discreetPreviews`. |
-| `meta-economy` | Keep Shell ledger entries private when `isSilent('purchases')`; never render the partner's Shell balance. |
+| Shell (lead) | Pass outgoing presence through `shapePresence` and treat a running quiet tide as not here. |
+| Worker (lead) | `docs/requests/meta-settings--raft-key.md` (section 0). Everything else in 5.3 can wait. |
+| `meta-onboarding` | A quiet link "Been here before? Come back aboard" to `/aboard` on the welcome screen. |
+| `meta-push` | Contribute the push card of 4.8 to the slot `meta-settings.push`. |
+| `meta-notify` | Nothing: `useNotifyPrefs` matches 4.8. |
+| Shops in any domain | Gate purchase feed lines with `postIfShared('purchases', …)`. |
 | `meta-hub` | Filter `contentTier: 'spicy'` with `isSwitchActive('tier.spicy')` (hook form in components). |
 | `us-seal-kit`, any module with sealed or secret shared documents | Register an `ExportRule` so unopened partner content is redacted (the default covers `data.sealed === true`). |
 | Overview (6.9) | Record the additions marked **new** in section 3, and the `/aboard` route. |
@@ -1287,22 +1349,23 @@ same.
   fallback must be tested on a real device, including where the file lands.
 - **Large photo exports.** Memory and share-sheet limits on older phones. Mitigation: store-only zip from Blob
   parts, sequential fetch, the size line, and export without photos always available.
-- **The hold depends on the sync layer.** If the per-session private filter cannot ship with v1, ship Raft key
-  recovery only and keep the boarding pass screen hidden; do not ship a pass without the hold.
+- **A lost only phone is a lost seat in v1.** Mitigation: the "One phone only" line and the Raft key request. Never
+  ship a boarding pass without the hold.
 - **Source-side privacy relies on every feature calling the kit.** Mitigation: `postIfShared` and
   `effectiveShare` are the easy path, the review gate for specs checks the table in 4.2, and the fail-closed
   default.
 - **Two keys in one shared document** (4.3 rule 9). Accepted for v1.
-- **Leaving is irreversible after the grace period.** Mitigation: dates shown on every step, export offered, the
-  way back within 30 days.
+- **Removing the Raft is irreversible.** Mitigation: the notice, a hold, a fresh online read before the call, export
+  offered, and never on a timer.
 
 **v1 (must have).** The index and every built-in section; share levels with the map; mutual switches with the two
-built-ins, "let them know" and `MutualGate`; Raft key, boarding pass with the hold, devices, `/aboard`; tide pool;
-export as JSON and as zip with photos; leaving with the 30-day grace and "Remove everything now"; diagnostics;
-all tests above.
+built-ins, "let them know" and `MutualGate`; linking another device, signing out, `/aboard` with a link code; tide
+pool; export as JSON and as zip with photos; putting the Raft away with the 30-day notice; diagnostics; all v1 tests
+above.
 
 **Later.**
 
+- Everything marked [server], starting with the Raft key.
 - A readable keepsake-book export (HTML) and an importer for export files.
 - Per-feature notification kinds inside each class.
 - A sweep that tucks away earlier posts when a level is lowered.
@@ -1311,3 +1374,18 @@ all tests above.
 - A passkey or device-lock check before showing the Raft key; a printable key card.
 - Carrying one's own otter and private pages into a new Raft after leaving.
 - More than three devices per member.
+
+---
+
+## 12. Changes (after review against PLATFORM.md)
+
+- New section 0. No Worker code: `worker/src/recovery` and `worker/src/life` are out. Raft key, boarding pass, the hold
+  and the device list are a later [server] stage; their types and pure helpers stay, their controls are not rendered.
+- The way back in v1 is `session.linkDevice()` / `claimDevice()`.
+- Leaving became "putting the Raft away": a 30-day notice in `meta-settings.life/raft`, written by the phones. New
+  exports `linkAnotherDevice` and `keepRaft`.
+- Mutual keys live in the platform's opt-in store under the same ids; `ConsentDoc` keeps `onAt` and `notice` only.
+- Feature sections come from the manifest's `settings` loader; kits use the `settings.sections` slot, which this
+  screen must render. Push arrives through the slot `meta-settings.push`. Icons are emoji.
+- `purchases` covers feed lines only (one shared wallet). `discreetPreviews` is `discreet`. Colours are the UI kit's
+  eight. Export needs a connection.

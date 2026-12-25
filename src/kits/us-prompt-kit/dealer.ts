@@ -232,6 +232,8 @@ export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput):
   const cap = dealCap(opts, input);
   const eligible = eligiblePrompts(pool, opts, input, cap);
   const arc = arcFor(opts.minutes, cap);
+  // Decks that begin at Wade have no Splash cards: they warm up on Wade instead of dealing nothing.
+  const floor = cap >= 2 && !eligible.some((p) => p.depth === 1) && eligible.some((p) => p.depth === 2) ? 2 : 1;
   const limited = limitedTags(opts, pool);
   const used = new Set<string>();
   const tagCount = new Map<TopicTag, number>();
@@ -252,7 +254,7 @@ export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput):
 
   arc.forEach((want, i) => {
     const prev = picked.length > 0 ? picked[picked.length - 1]!.depth : 0;
-    const target = Math.max(1, Math.min(want, prev + 1));          // never rise by more than one tier
+    const target = Math.max(floor, Math.min(want, prev + 1));          // never rise by more than one tier
     const hit = pickOne(open(), {
       seed: `${opts.seed}/${i}`, now: input.now, seen: input.seen, cap: target, target, downOnly: true,
       avoidForm: runForm() ?? opts.avoidForm,
@@ -269,10 +271,10 @@ export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput):
   if (end) take(end.prompt, end.recycled);
 
   if (picked.length < 2) return { cap, recycled: false, cards: [] };
-  let lead = true;
+  let lead = true;                                                  // the leading run at the arc's first depth
   const cards = picked.map((p, i): DealtCardData => {
     const isLast = i === picked.length - 1 && end !== null;
-    if (p.depth !== 1) lead = false;
+    if (p.depth !== floor || (floor > 1 && arc[i] !== 1)) lead = false;
     const role: CardRole = isLast ? 'surfacing' : lead ? 'warm-up' : 'deeper';
     return packCard(p, role, opts.vars);
   });

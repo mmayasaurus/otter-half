@@ -50,6 +50,12 @@ export const SEA_TOKEN_ORDER: readonly SeaTokenId[] = Object.freeze([
   'amber', 'violet', 'teal', 'pearl', 'slate', 'sun', 'coral', 'cobalt', 'moss', 'rose',
 ] as const);
 
+/** Laid under a bubble's see-through body so its glyph keeps its contrast over any board, day or night. */
+export function bubbleUnderlay(id: SeaTokenId): string {
+  const t = SEA_TOKENS[id];
+  return t.ink === BROWN ? mix(t.fill, '#FFFFFF', 0.35) : t.fill;
+}
+
 /** Most distinguishable set of `count` tokens (clamped to 1..10). Nested: tokenSet(5) starts with tokenSet(4). */
 export function tokenSet(count: number): SeaTokenId[] {
   const wanted = Number.isFinite(count) ? Math.floor(count) : 1;

@@ -2,14 +2,13 @@
 
 Kind: kit · Size: L · Priority: 2 · Depends on: `meta-voice`, `meta-economy`
 Code: `src/kits/meta-keepsakes/` · Facade: `@/core/keepsakes` · Shell route: `/logbook/*`
-Shell mounts once: `<KeystoneToastHost />`
+Shell: `shell.ts` (3.8) mounts the route, `<KeystoneToastHost />` and the Logbook settings section
 
 Read with `docs/BRIEF.md`, `docs/specs/meta/_overview.md` (sections 5, 6.10, 7.1, 7.2, 7.4, 8.2, 13) and
-`docs/PLATFORM.md` (sections 3, 7, 9, 10, 11, 14, 15). The overview sketches facades (`@/core/rewards`,
-`@/core/feed`, `@/core/notify`, `@/core/days`, `@/core/copy`, `@/core/stats`); PLATFORM.md section 11 describes
-`@/core/services` with different call shapes. This spec is written in the overview's terms and isolates every
-outside call in one file, `ports.ts` (section 11.5 maps each port to both shapes). The builder reads `src/core`
-at build time and wires whichever exists. No runtime feature detection.
+`docs/PLATFORM.md` (sections 3, 7, 9, 10, 11, 14, 15 and above all 16). `@/core/services` is the one store of record
+for the purse, inbox, feed and play records, so money, feed and notices go through it. The level, the day chart and
+pouches are read through `@/core/services`, `@/core/days` and `@/core/rewards`. There is no `@/core/stats`: the named
+counters live here (3.2). Every outside call sits in `ports.ts` and `ambient.ts` (11.5). No runtime feature detection.
 
 ---
 
@@ -41,12 +40,12 @@ converge without a referee.
 | Thing | Model | Phone A sees and does | Phone B sees and does | Partner offline, ashore or not aboard yet |
 |---|---|---|---|---|
 | Raft Keystone progress | Shared counters, either partner feeds them | A's play moves the bar at once | Same bar moves within about a second | Solo play keeps moving every "sum" Keystone. "Each of you" and mirror Keystones wait, with a plain line saying they take two. |
-| A Raft tier is crossed | Shared state doc, key-per-tier map | Toast on the phone that caused it; A's Shells arrive | Toast on B's phone too (it is "we"); B's own Shells arrive | B's toast and Shells wait for B's next open. If more than three are waiting they arrive as one summary. Nothing expires. |
+| A Raft tier is crossed | Shared state doc, key-per-tier map | Toast on the phone that caused it; A's share of Shells goes into the shared purse | Toast on B's phone too (it is "we"); B's share goes into the same purse | B's toast and share wait for B's next open. If more than three are waiting they arrive as one summary. Nothing expires. |
 | Personal Keystone | Private state doc per member | Only A sees A's personal Keystones | Only B sees B's | Unaffected. A may tap "Show Sam" to post one to the feed. |
 | Mirror Keystone | Two role counters per member | One does role A, the other role B; the top tier asks for both directions | Mirrored | Waits. Never says who has not done their part; shows "each way: 1 of 3". |
 | A find (`collect`) | One doc per item, draws kept in a map | The finder gets a new item (or Shells once the set is complete) | Sees the item appear in the album or the tide pool | Works at sea. Two paws on the same last item is settled on reconnect: one keeps it, the other gets Shells. |
 | Halves | Each partner finds one side; halves wait in the shared **tide pool** | Either partner taps **Join** when both halves of a pair are there | Sees the halves click together live | A side whose finder has been quiet for 7 days opens up: either partner can find it or get it at the market for Shells. Before a partner is aboard, one member finds both sides. |
-| Set completion | Shared set doc | 60 Shells to A, feed moment | 60 Shells to B | B is paid on B's next open. |
+| Set completion | Shared set doc | A's 60 Shells go into the shared purse, feed moment | B's 60 Shells too | B's share is added on B's next open. |
 | Keepsake cards | One shared doc per card, deterministic id | A taps "Keep this page"; card appears | Same card on B's phone; if both tap, still one card | Works at sea. |
 | Pin, tuck away | Shared flags | Either pins up to 3 to the cover or tucks one away | Sees the same cover | Works at sea; last change wins. |
 | Numbers | Read-only | The same lines, in the same order, on both phones | Same | Shows the last synced values. |
@@ -54,8 +53,9 @@ converge without a referee.
 **Never blocked.** No screen waits on the partner. There is no "waiting for Sam" state anywhere in the Logbook.
 
 **Ephemeral channel traffic:** none. **Presence:** not read. **Private documents:** personal Keystone state,
-private counters, each member's "seen" record. **Compare-and-set:** one place only, the Pearl claim on a Moonstone
-tier (4.5); spending for a half goes through the economy, which does its own.
+private counters, each member's "seen" record. **Compare-and-set:** none in this kit. Payouts are once-only because
+each has a deterministic grant `key` (4.5); spending for a half goes through the economy, which does its own guard.
+**Shells:** there is one purse for the couple. "Each partner is paid" always means "each partner's share goes into it".
 
 ---
 
@@ -229,7 +229,7 @@ progress 0 and no `def`.
 
 ```ts
 export function LogbookScreen(): JSX.Element;                    // route /logbook/*  (lazy)
-export function KeystoneToastHost(): JSX.Element;                // mounted once by the shell; also runs the engine
+export function KeystoneToastHost(): JSX.Element;                // mounted once, in `app.overlay` (3.8); also runs the engine
 export function SetProgress(p: { setId: string; compact?: boolean; onPress?: () => void }): JSX.Element;
 export function KeepsakeCardView(p: { card: KeepsakeCard; shareable?: boolean; size?: 'thumb' | 'full' }): JSX.Element;
 export function KeystoneBadge(p: { id: string; size?: number; showTitle?: boolean }): JSX.Element;   // (added)
@@ -276,12 +276,13 @@ export default {
 ```
 
 ```ts
-// when I finish a dive (my own client, once per dive)
-bumpStat('word-dive.plays');                         // also rolls into 'meta.plays' and marks the module as tried
+// when I finish a dive (my own client, once per dive). A game that records its result through a play kit or
+// `stats.record` may skip the .plays/.wins/.together/.coop bumps and use 'word-dive.core.plays' as its source instead
+bumpStat('word-dive.plays');                         // counts toward 'meta.plays' and marks the module as tried
 bumpStat('word-dive.words', wordsFound);
 // when a duel ends (one client, once per match)
-bumpStat('word-dive.wins', 1, { for: winnerId });    // rolls into 'meta.wins'
-bumpStat('word-dive.together', 1, { for: 'raft' });  // rolls into 'meta.together'
+bumpStat('word-dive.wins', 1, { for: winnerId });    // counts toward 'meta.wins'
+bumpStat('word-dive.together', 1, { for: 'raft' });  // counts toward 'meta.together'
 ```
 
 An expedition module defines a halves set and collects into it:
@@ -312,13 +313,25 @@ The recap kit keeps a card:
 
 ```ts
 await keepsakes.saveCard({
-  kind: 'tide-report', id: '2027-W03', day: localDay(), title: 'Tide Report, week 3',
+  kind: 'recap.week', id: '2027-W03', day: localDay(), title: 'Tide Report, week 3',
   lines: ['Four Together Days', 'A new best in Pebble Stack', 'First note in a bottle'], art: '🌊',
   link: '/report/2027-W03', moduleId: 'meta-recap',
 });
 ```
 
 A calm screen holds toasts: `useQuietScreen();` at the top of the component.
+
+### 3.8 Shell wiring (`shell.ts`, PLATFORM.md section 16)
+
+`defineShell({ id: 'meta-keepsakes', routes, blocks })`, types and lazy imports only:
+
+| Part | Value |
+|---|---|
+| route | `/logbook` and `/logbook/*` → `LogbookScreen`, `tab: 'home'`. Outside a feature `useNav()` takes **full** paths (`/logbook/sets/<id>`). |
+| `app.overlay` | `KeystoneToastHost` |
+| `settings.sections` | the "Logbook" section (section 9) |
+
+The kit also ships `dev/demo.html`, a stand-alone page that shows every screen with fake data.
 
 ---
 
@@ -344,7 +357,7 @@ All numbers live in `src/kits/meta-keepsakes/config.ts`:
 | `CARD_LIMITS` | title 48, 6 lines of 96, data 4 KB | 4.13 |
 | `TOGETHER_MILESTONES` | 10, 25, 50, 100, 200, 365, then every 365 | Auto cards, 4.13 |
 | `BOND_CARD_ABOVE` | 50 | Every Bond level past this is a card |
-| `UNLOCK_SETS` / `UNLOCK_KEYSTONES` / `UNLOCK_FIRST_SEASON` | `meta.logbook.sets` (L7 or day 10) / `meta.logbook.keystones` (L10 or day 24) / `meta.first-season` (L20 or day 90) | Overview 7.4 |
+| `UNLOCK_SETS` / `UNLOCK_KEYSTONES` / `UNLOCK_FIRST_SEASON` | `meta.collections` (L7 or day 10) / `meta.keystones` (L10 or day 24) / `meta.first-season` (L20 or day 90) | Unlock ids of `meta-economy` 4.8. Read them with `useUnlock(id).open` from `@/core/rewards` rather than copying the level and day numbers, so the two configs cannot drift apart. |
 
 ### 4.1 Registration and validation
 
@@ -434,10 +447,13 @@ never both.
 member's client for "I did" counters; one designated client (whoever's action ended the round) for Raft facts.
 The Match kit and Play kit already do their end-of-game work once; that is where bumps belong.
 
-**Standard suffixes and roll-ups.** A bump whose name ends in one of these also bumps a cross-app counter, in the
-same call:
+**Standard suffixes and cross-app totals.** The `meta.*` totals are **derived**, never written (`meta.bests` is the one
+exception). Per module `F` the kit takes the **larger** of (a) F's own counters ending in the suffix and (b) the
+platform's play record of F (`useStats(F)`: `plays`, wins against the partner, partner games, co-op clears), then adds
+the modules up. So a game that records through a play kit needs no bump at all, and one that does both is not counted
+twice. `bumpStat` on a derived name is an error in dev.
 
-| Suffix | Meaning | Who bumps | Rolls into |
+| Suffix | Meaning | Who bumps | Counts toward |
 |---|---|---|---|
 | `.plays` | I finished a round, run, puzzle or session | my client | `meta.plays` (me) |
 | `.together` | We finished a versus or take-turns thing we both took part in | one client, `for: 'raft'` | `meta.together` |
@@ -449,8 +465,9 @@ same call:
 
 | Stat | Derived from |
 |---|---|
-| `meta.together-days` | the days port (`useTideChart().togetherDays`) |
-| `meta.bond-level` | the economy port (`useBond().level`) |
+| `meta.together-days` | `useTideChart().togetherDays` from `@/core/days` |
+| `meta.bond-level` | the Bond level (`useWallet().level`); readable as a sum and as a best |
+| `meta-economy.giftSent` / `meta-economy.giftOpened` | per member, from the shared ledger (`useLedger()` of `@/core/rewards`): entries with `kind: 'pouch'`, `state: 'done'` and no `undoneAt`; **sent** counts for `by`, **opened** for `giftTo` when `pouch` is `'opened'`. Nobody bumps these |
 | `meta.days-afloat` | whole local days since the Raft was created (Numbers page only; never a Keystone source) |
 | `meta.tried` | mark-backed, fed as above |
 | `meta.pillars` | distinct pillars among tried module prefixes (`pet`→cove, `us`→together, `word`/`arcade`/`table`/`party`→play, `rpg`→adventure; `meta` counts for none) |
@@ -525,11 +542,13 @@ each recorded by a merge into the state doc:
 | Step | Gate | Action | Recorded as |
 |---|---|---|---|
 | Find | `UNLOCK_SETS` open | One draw from the kit's own sets (below) | `drawn.<me>.<k>: true` |
-| Shells | `UNLOCK_KEYSTONES` open | Grant `milestone.keystone.<k>` to me: 25 / 50 / 100 | `paid.<me>.<k>: true` |
+| Shells | `UNLOCK_KEYSTONES` open | Pay my share, 25 / 50 / 100 Shells (7.1) | `paid.<me>.<k>: true` |
 | Toast | `UNLOCK_KEYSTONES` open | 4.6 | `seen.<me>.<k>: ms` |
 
-- Shell grants use `sourceId = '<keystoneId>:t<k>'`, `memberId = me`, `quiet: true` (the toast carries the chip).
-  The `paid` flag is written after the receipt returns, whether or not the receipt says `duplicate`.
+- Every payment is a keyed `rewards.grant` of `@/core/services` with the key from 7.1, `uncapped: true` and
+  **`xp: 0`**. Without an explicit `xp` the service adds 1 Bond XP per Shell and 10 per Pearl, and Keystones pay none
+  (`meta-economy` 4.4). The toast carries the chip. The `paid` flag is written after the receipt returns, whether or
+  not the receipt says `duplicate`.
 - A Raft tier pays **each** partner 25 / 50 / 100. A personal tier pays its owner.
 - A partner who was offline, ashore, or not aboard yet settles on their next open. Tiers raised during a solo
   float are paid to the second partner after they join. Nothing is forfeited by time.
@@ -538,11 +557,10 @@ each recorded by a merge into the state doc:
   `seed = '<keystoneId>:t<k>:<me>'`. If there is none, the step is recorded and nothing is drawn (never a spare,
   so this faucet never pays Shells twice). This is why every Keystone the two of you raise washes up one half for
   each of you.
-- **Pearls.** When tier 3 of a `needsBoth` Keystone is in `at` and `pearl` is absent, a client that is online
-  claims it with `db.update` (compare-and-set: set `pearl: { by: me, at: now() }` only if absent), and on success
-  grants `milestone.keystone.pair` (2 Pearls to the Raft purse, `sourceId = keystoneId`). `ConflictError` means
-  the other phone claimed it: done. `OfflineError`: try again on reconnect. Pearls wait for `UNLOCK_KEYSTONES`
-  like Shells. Tiers 1 and 2, and Keystones with fewer than three tiers, never pay Pearls.
+- **Pearls.** When tier 3 of a `needsBoth` Keystone is in `at` and `pearl` is absent, a client pays 2 Pearls into the
+  purse with a key that names only the Keystone, so exactly one phone's grant counts, then merges
+  `pearl: { by: me, at: now() }`, which only stops the asking. Pay first, mark second: a phone that dies in between
+  repeats a harmless duplicate. Pearls wait for `UNLOCK_KEYSTONES` like Shells. Tiers 1 and 2, and Keystones with fewer than three tiers, never pay Pearls.
 
 ### 4.6 Toasts (`toastPlan`, pure)
 
@@ -602,8 +620,8 @@ A set belongs to the Raft. An item is **found** when its doc has at least one dr
 4. **Something new.** If `findable` is not empty, pick with `pickMissing` (below), merge
    `{ setId, draws: { [drawId]: { by: me, at: now(), via: 'find' } } }` into the item doc, set
    `sets/<setId>.startedAt` if absent, bump nothing by hand (probes count it). Return `isNew: true`.
-5. **A spare.** Otherwise pick `rng(fnv1a(drawId)).pick(def.items)`, grant `milestone.spare.<rarity>` with
-   `sourceId = drawId`, and return `isNew: false`, `shellsInstead = receipt.shells`. No document is written; the
+5. **A spare.** Otherwise pick `rng(fnv1a(drawId)).pick(def.items)`, pay `SPARE_VALUE[rarity]` with the spare key
+   (7.1), and return `isNew: false`, `shellsInstead = receipt.shells`. No document is written; the
    grant's own id makes a seeded retry pay once.
 
 The promise in one sentence: **a draw always gives something new while there is anything new you are able to
@@ -653,7 +671,7 @@ of one member) draw the same last item before syncing.
 
 - `winnerOf(item)` = the draw with the smallest `(at, drawId)`.
 - On every items change, for each item where I own a draw that is not the winner and is not in `comp`: grant
-  `milestone.spare.<rarity>` with `sourceId = drawId`, merge `comp: { [drawId]: true }`, and toast "Two paws
+  `SPARE_VALUE[rarity]` with the spare key (7.1), merge `comp: { [drawId]: true }`, and toast "Two paws
   reached for the same shell. Yours turned into {n} Shells."
 - "Found by" everywhere means the winner's `by`.
 
@@ -661,7 +679,7 @@ of one member) draw the same last item before syncing.
 
 Any client that sees every item kept and no `completedAt` merges `sets/<setId>: { completedAt: now() }`, posts
 the feed moment (7.3) and, for the kit's own sets, saves the set's card (4.13). Each client then pays **its own
-member** `milestone.set` (60 Shells, `sourceId = setId`) once `UNLOCK_SETS` is open, and records
+member's share**, 60 Shells (7.1), once `UNLOCK_SETS` is open, and records
 `paid.<me>: true`. `rewardRef` is delivered by the defining domain, which watches `useSet(id).complete` and calls
 `ackSetReward(setId)` (sets `rewardDelivered: true`); the set page shows "Reward: {rewardLabel}" with "on its way"
 until then. A set never un-completes; adding items to a completed set in a later version is not allowed (add a new
@@ -670,8 +688,11 @@ set instead; `validateSet` cannot see history, so this is a written rule).
 ### 4.13 Keepsake cards
 
 - **Doc id** = `slug(kind + '.' + (id ?? day))`, at most 80 chars. Saving a card whose doc exists returns the id
-  and changes nothing (no second feed line, no counter bump). Both partners tapping "Keep this page" make one
+  and leaves the page as it was (no second feed line, no counter bump), with one exception: a changed `data` is
+  merged in, so a recap can carry reactions that came later. Both partners tapping "Keep this page" make one
   card; `by` is whoever's write landed first locally.
+- `KeepsakeCardView` shows `data.reactions` (`Record<MemberId, ReactionId>`), when present, as the two small reaction
+  marks at the foot. It ignores everything else in `data`.
 - **Limits.** `title` at most 48 chars; 1 to 6 `lines`, each at most 96 chars; `data` at most 4 KB of JSON; `kind`
   matches `^[a-z0-9-]+(\.[a-z0-9-]+)?$`. Outside these: `CardTooBigError`.
 - Text is a snapshot: names and numbers are frozen as they were when the card was kept.
@@ -681,17 +702,17 @@ set instead; `validateSet` cannot see history, so this is a written rule).
 |---|---|---|---|
 | `together-days` | the probe is at or past a `TOGETHER_MILESTONES` value with no card yet | `together-days.<n>` | title "{n} Together Days", both names, one line from the bank (6.4) |
 | `bond-level` | Bond level n > `BOND_CARD_ABOVE` with no card yet | `bond-level.<n>` | title "Bond level {n}", one line |
-| `first-season` | `UNLOCK_FIRST_SEASON` is open | `first-season` | title "First Season Together"; lines: Together Days, Keystones raised, sets completed, things tried |
+| `first-season` | `UNLOCK_FIRST_SEASON` is open | `first-season` | title "First Season Together"; lines: Together Days, Keystones raised, sets completed, things tried. A stand-in: as soon as a `recap.first-season` card exists (the recap kit's richer page) lists, counts and the cover leave this one out |
 | `set-complete` | one of the kit's own sets completes | `set-complete.<setId>` | title = set title; lines: the names of its wholes |
 
   A probe that jumps past several milestones at once (first sync on a new phone) keeps a card for each.
-- **Cards others keep:** `tide-report` and `raft-day` (`meta-recap`), `season-path` (`meta-seasons`), and any
-  domain kind such as `rpg.chapter`.
+- **Cards others keep:** `recap.week`, `recap.raft-day` and `recap.first-season` (`meta-recap`), `season-path`
+  (`meta-seasons`), and any domain kind such as `rpg.chapter`.
 - **Pinning.** Up to `PIN_MAX` cards show on the cover. `pinCard` returns `false` at the limit (the screen offers
   to swap one out). **Tucking away** hides a card from the grid; it stays under "Tucked away" at the bottom of the
   chapter and can be brought back. There is no delete; export and "delete everything" live in the Locker.
-- Groups on the Keepsakes page: **Recaps** (`tide-report`, `raft-day`), **Milestones** (`together-days`,
-  `bond-level`, `first-season`, `set-complete`, `season-path`), **Adventures and more** (every other kind, labelled
+- Groups on the Keepsakes page: **Recaps** (`recap.week`, `recap.raft-day`), **Milestones** (`together-days`,
+  `bond-level`, `first-season`, `recap.first-season`, `set-complete`, `season-path`), **Adventures and more** (every other kind, labelled
   with the module's title).
 
 ### 4.14 Numbers
@@ -712,8 +733,8 @@ the session and logs a dev warning.
 ### 4.15 Offline, solo float, a partner who joins later
 
 - **At sea.** Everything reads from the cache. `bumpStat`, `markOnce`, `collect`, `trade`, `saveCard`, pin and tuck
-  all work and sync later. `buyHalf` and the Pearl claim need a signal; the buy button answers "That needs a
-  signal. It will still be here." Shell grants follow the economy's own offline behaviour.
+  all work and sync later. `buyHalf` needs a signal; the buy button answers "That needs a signal. It will still be
+  here." Payments made at sea are held by the platform and paid once on reconnect.
 - **Solo float.** Raft Keystones on `sum` and `best` progress; `each` and mirror ones show "This one takes two. It
   starts counting when your partner comes aboard." Halves sets behave as whole-item finding for one member (both
   sides), but joining is still a tap. No "Show partner" button.
@@ -755,7 +776,7 @@ interface KeystoneState {
   drawn?: Record<MemberId, Partial<Record<'1' | '2' | '3', true>>>;
   paid?:  Record<MemberId, Partial<Record<'1' | '2' | '3', true>>>;
   seen?:  Record<MemberId, Partial<Record<'1' | '2' | '3', number>>>;
-  pearl?: { by: MemberId; at: number };            // compare-and-set claim, Moonstone of a needsBoth Keystone
+  pearl?: { by: MemberId; at: number };            // Pearls asked for; the grant key is the once-only guard
   shown?: Partial<Record<'1' | '2' | '3', true>>;  // member scope: "Show partner" already posted for this tier
 }
 
@@ -797,7 +818,7 @@ interface SeenDoc { keystonesBannerAt?: number; maxShown?: Record<string /* numb
 | Mark | `db.merge(marks, id, { n, k, by: { [member]: now() } })` only when not cached | idempotent; counting docs cannot double count |
 | Tier raised | `db.merge(keystones, id, { title, at: { [k]: now() } })` | keys only added |
 | Settle flags | `db.merge(keystones, id, { paid: { [me]: { [k]: true } } })` and the same for `drawn`, `seen` | one writer per member key |
-| Pearl claim | `db.update(keystones, id, cur => cur.pearl ? cur : { ...cur, pearl })` | **compare-and-set**; the only one in the kit |
+| Pearl mark | keyed grant first, then `db.merge(keystones, id, { pearl })` | the grant key names the Keystone only, so it pays once however many phones ask |
 | Draw | `db.merge(items, itemId, { setId, draws: { [drawId]: … } })` | collisions resolved by `winnerOf` |
 | Join | `db.batch([merge placed, merge placed])`, no `ifRev` | same end state from either phone |
 | Completion | `db.merge(sets, setId, { completedAt })` | idempotent |
@@ -854,20 +875,21 @@ meta kit (requests in 11.5).
 | B1 | `hold-fast` | Hold Fast | Paw Holds the two of you have finished. | raft, needsBoth | `meta-rhythm.pawHolds` | 5 / 30 / 100 | 3 |
 | B2 | `high-tide` | High Tide | Tide Goal marks reached, week after week or now and then. | raft | `meta-rhythm.tideGoalTiers` | 3 / 20 / 60 | 2 |
 | B3 | `little-hellos` | Little Hellos | One of you sends a chirp, the other sends one back. | raft, mirror | `meta-home.touchSent` / `meta-home.touchAnswered` | 3 / 15 / 8 each way | 3 |
-| B4 | `tied-with-kelp` | Tied with Kelp | One of you wraps a gift, the other opens it. | raft, mirror | `meta-economy.giftSent` / `meta-economy.giftOpened` | 1 / 4 / 2 each way | 0.3 |
+| B4 | `tied-with-kelp` | Tied with Kelp | One of you leaves a treat pouch, the other opens it. | raft, mirror | `meta-economy.giftSent` / `meta-economy.giftOpened` | 1 / 4 / 2 each way | 0.3 |
 | B5 | `all-unpacked` | All Unpacked | Moving-in crates you have both opened. | raft, needsBoth | `meta-onboarding.cratesBoth` | 1 / 4 / 7 | 4 |
 | B6 | `same-wave` | Same Wave | You held paws at the very same moment. | raft, hidden | `meta-rhythm.pawHoldLive` | 1 | 1 |
 | B7 | `steady-paddler` | Steady Paddler | Days you dipped a paw in. Any days, in any order. | member | `meta-rhythm.daysStamped` | 7 / 40 / 150 | 4 |
-| B8 | `thoughtful-paws` | Thoughtful Paws | Gifts you have wrapped for your partner. | member | `meta-economy.giftSent` | 1 / 5 / 15 | 0.3 |
+| B8 | `thoughtful-paws` | Thoughtful Paws | Treat pouches you have left for your partner. | member | `meta-economy.giftSent` | 1 / 5 / 15 | 0.3 |
 
-Mirror role labels: B3 `['sends a hello', 'answers it']`; B4 `['wraps a gift', 'opens it']`.
+Mirror role labels: B3 `['sends a hello', 'answers it']`; B4 `['leaves a pouch', 'opens it']`. Units for B4 and B8:
+`['pouch', 'pouches']`. Item gifts bought from a shop are private to the buyer and never counted.
 Totals: 29 Keystones, 22 Raft (76%), 7 personal, 2 hidden (6.9%). `needsBoth` (Pearls on Moonstone): A5, A9, B1,
 B3, B4, B5. A7 and A8 are not marked because a `.together` or `.coop` bump is one fact, not proof of two roles.
 
 Alternates, if a Group B feeder is missing at build time (11.4): **Lamplighters** (raft,
-`meta-economy.lanterns`, 1 / 5 / 15, pace 0.3, "Lanterns lit along the Lantern Coast."), **Season Walkers** (raft,
-`meta-seasons.pathSteps`, 10 / 56 / 112, pace 8, "Steps taken along a season path."), **Cheer Squad** (raft,
-`meta-notify.reactions`, 5 / 40 / 150, pace 4, "Reactions left on moments in the Wake.").
+`useLanterns().total`, derived like the pouches, 1 / 5 / 15, pace 0.3, "Lanterns lit along the Lantern Coast."), **Season Walkers** (raft,
+`meta-seasons.steps`, 10 / 56 / 112, pace 8, "Steps taken along a season path."), **Cheer Squad** (raft,
+`meta.wake.reactions`, 5 / 40 / 150, pace 4, "Reactions left on moments in the Wake.").
 
 ### 6.3 The kit's own sets (structure complete; the builder writes the remaining names and notes)
 
@@ -950,14 +972,19 @@ cairn." · "{name} wanted to show you a stone of their own: {title}."
 
 ## 7. Rewards, notifications, feed moments, stats
 
-### 7.1 Rewards (keys requested from `meta-economy`; amounts are theirs, shown for reference)
+### 7.1 Rewards
 
-| Key | Paid to | Amount | When | `sourceId` |
-|---|---|---|---|---|
-| `milestone.keystone.1` / `.2` / `.3` | each partner (Raft scope) or the owner (personal) | 25 / 50 / 100 Shells | tier settled | `<keystoneId>:t<k>` |
-| `milestone.keystone.pair` | the Raft purse | 2 Pearls | Moonstone of a `needsBoth` Keystone | `<keystoneId>` |
-| `milestone.set` | each partner | 60 Shells | set complete | `<setId>` |
-| `milestone.spare.common` / `.uncommon` / `.rare` | the member who drew | 10 / 20 / 40 Shells | a spare, or a lost collision | `<drawId>` |
+Paid with keyed service grants: `rewards.grant({ feature: 'meta-keepsakes', reason, key, shells or pearls, xp: 0,
+uncapped: true })`. Everything lands in the one shared purse. The amounts equal the `milestone.keystone.*`,
+`milestone.spare.*` and `milestone.set` rows of `meta-economy` 4.4; a test compares the two configs. **One path only:**
+never also ask for those `milestone.*` keys, because the two paths have different ids and would pay twice.
+
+| Grant key (after `meta-keepsakes:`) | Whose share | Amount | When |
+|---|---|---|---|
+| `<keystoneId>:t<k>:<me>` (Raft scope), `<keystoneId>__<me>:t<k>` (personal) | each partner, or the owner | 25 / 50 / 100 Shells | tier settled |
+| `pair:<keystoneId>` | the Raft, once | 2 Pearls | Moonstone of a `needsBoth` Keystone |
+| `set:<setId>:<me>` | each partner | 60 Shells | set complete |
+| `spare:<drawId>:<me>` | the member who drew | 10 / 20 / 40 Shells | a spare, or a lost collision |
 
 Sink: an open half at the market costs 20 / 40 / 80 Shells (`rewards.spend`).
 
@@ -1027,7 +1054,7 @@ Numbers page is derived.
 - Both themes, semantic tokens only. Stone and shell art take their colours from tokens (`shell`, `pearl`,
   `primary-soft`, `accent-soft`, `surface-2`).
 - Card text is selectable.
-- **Settings** (one section, "Logbook", registered with the Locker): **Keystone toasts** on / off (per member,
+- **Settings** (one section, "Logbook", in the shell slot `settings.sections`): **Keystone toasts** on / off (per member,
   synced across my devices; default on). Off means stones settle silently and are found in the Logbook. Nothing
   else is configurable.
 - Privacy: personal Keystone state and private counters are private documents. The "What they see" map in the
@@ -1046,9 +1073,9 @@ Numbers page is derived.
    tier 2, each exactly once; a jump from 0 to 45 writes tiers 1 and 2 together.
 5. A stale state merge never lowers a tier (test: apply `{ at: { '1': t } }` after `{ at: { '1': t, '2': t } }`).
 6. Mirror math: with `aX = 3, bY = 2, aY = 1, bX = 1` and tiers 1 / 3 / 2, rounds is 3, each way is 1, tier is 2.
-7. Shells for a Raft tier reach each partner exactly once, including a partner who was offline when it was raised
-   and a second device of the same member. 2 Pearls are paid once for a `needsBoth` Moonstone and never for
-   tiers 1 or 2.
+7. Each partner's share for a Raft tier enters the shared purse exactly once, including for a partner who was
+   offline when it was raised and with a second device of the same member. 2 Pearls are paid once for a `needsBoth`
+   Moonstone, also when both phones ask at once, and never for tiers 1 or 2. No payment of this kit moves Bond XP.
 8. Before `UNLOCK_KEYSTONES`, tiers are stored but nothing is paid, toasted or posted; at the reveal everything
    stored is settled with one summary toast and the banner shows once.
 9. Duplicate protection: eight draws on an eight-item whole set by any mix of the two members give eight
@@ -1057,7 +1084,7 @@ Numbers page is derived.
 11. Halves: each member's draws give only their own side until the other side has been quiet for 7 days; after
     that the other side's halves are findable and buyable; one find by the quiet partner closes them again.
 12. `trade` joins only two found, unplaced halves of the same pair; from either phone; twice in a row the second
-    call returns `false`; the last join completes the set and pays 60 Shells to each partner once.
+    call returns `false`; the last join completes the set and pays 60 Shells for each partner once (120 in all).
 13. Two offline draws of the same last item end with one owner and the other draw converted to Shells once.
 14. `saveCard` with the same kind and id from both phones leaves one card; pin stops at three; a tucked card is
     out of the grid and back after "Bring back".
@@ -1071,8 +1098,8 @@ Numbers page is derived.
 19. Solo float: the Logbook works end to end with one member; "takes two" Keystones show the plain line; halves
     are findable on both sides.
 20. **Two-phone scenario** (`e2e.play.mjs`, with the dev fixtures of 11.1): both phones open `/logbook?reveal=1`.
-    A bumps the fixture counter once: both phones show the toast, both wallets rise by 25, each phone's tide pool
-    gains one half. A bumps again: a second half each; B taps **Join** on a matching pair and A sees the halves
+    A bumps the fixture counter once: both phones show the toast, the shared purse rises by 50 in all (25 as each
+    phone settles; both phones show the same balance), and the shared tide pool gains two halves, one from each. A bumps again: a second half each; B taps **Join** on a matching pair and A sees the halves
     click together and the feed line. B goes offline; A bumps twice more; B returns and gets the waiting toasts
     and Shells exactly once. Both tap "Keep this page" on the same fixture card: one card on both phones.
     Screenshots: cover, Keystones list, a Keystone with a toast, set page with the tide pool, card, Numbers.
@@ -1089,7 +1116,8 @@ L, about 2,700 lines of code plus tests. Suggested layout under `src/kits/meta-k
 |---|---|---|
 | `index.ts` | 60 | public exports; `LogbookScreen` behind `React.lazy` |
 | `types.ts`, `config.ts` | 200 | section 3 types, section 4 constants |
-| `ports.ts` | 180 | the only file that touches rewards, feed, notify, days, copy, unlocks, h2h (11.5) |
+| `shell.ts`, `dev/demo.html` | 40 | 3.8 |
+| `ports.ts`, `ambient.ts` | 180 | the only files that touch services, days, rewards (level, unlocks, pouches) and play records (11.5) |
 | `registry.ts`, `discover.ts` | 140 | `define*`, the glob, lookups |
 | `rules.ts` | 260 | `validateKeystone`, `validateSet`, `validateCatalog`, `checkKeepsakes` |
 | `statStore.ts` | 240 | counters, marks, private counters, views, roll-ups, `tried` |
@@ -1121,14 +1149,14 @@ unlocks as open). None of this exists in a production build, and the catalog tes
 bests never fall) · `sets.test.ts` (duplicate protection across two members, opposite-ends picking, sides flip by
 set, open-half clock, spares only when nothing is findable, seeded repeat, `winnerOf`, join conditions,
 completion) · `engine.test.ts` with an in-memory `db` and fake ports (raise once from two engines, settle once
-per member, reveal gating, Pearl claim conflict, find skipped when nothing is findable, retired definition kept) ·
+per member, reveal gating, two phones asking for the same Pearls, every payment passes `xp: 0`, find skipped when nothing is findable, retired definition kept) ·
 `cards.test.ts` (ids, limits, idempotent save, milestone detection incl. a jump past several, pin limit) ·
 `toasts.test.ts` (`toastPlan`: off, quiet, summary thresholds, old versus fresh) · `copy.lint.test.ts`.
 
 ### 11.3 v1 versus later
 
 **v1 (must ship):** definitions and discovery; all rules and their tests; stat store with roll-ups, marks and
-private counters; probes; engine with raise, settle, reveal gating and Pearl claim; toasts and `useQuietScreen`;
+private counters; probes; engine with raise, settle, reveal gating and Pearls; toasts and `useQuietScreen`;
 sets with duplicate protection, sides, tide pool, join, open halves, market purchase and collision repair; set
 completion; cards with the four automatic kinds, pin and tuck; all eight screens with plain, finished UI; the
 29 Keystones, 4 sets and 11 number lines; the one notice; feed moments; settings toggle; e2e.
@@ -1153,8 +1181,7 @@ purchase and its undo · 7 `<CoreProbe>` bridge · 8 animation polish.
 | Risk | Mitigation |
 |---|---|
 | Feeder counters from other kits never get bumped, leaving dead Keystones | At build time grep the tree for each Group B stat name. Any Keystone whose feeder is not bumped anywhere moves to `keepsakes.parked.ts` (not registered) and is listed in the README; fill from the alternates in 6.2 so the own count stays within 25 to 30. Group A alone is 21. |
-| Platform stats shape differs from the overview's named counters | The stat store is self-contained; `<CoreProbe>` reads whatever per-feature record exists. Only `ports.ts` and `probes.tsx` change. |
-| Double payout across phones, devices and days | Per-member settle flags in the state doc on top of the economy's deterministic grant ids; one compare-and-set for Pearls; tests run two engines against one store. |
+| Double payout across phones, devices and days | Deterministic grant keys, plus per-member settle flags that stop repeat asking; one payment path only (7.1); tests run two engines against one store. |
 | A flood of toasts and finds at the reveal or after a long absence | Summary toast above three or older than 48 hours; finds settle before the Keystones reveal so they arrive gradually. |
 | The open-half clock hints that a partner has been quiet | The tile only ever says "Also at the market now"; no dates, no reason, no notice. |
 | Counter documents grow | One doc per stat name, not per event; marks are capped by a dev warning at 200 keys per name. |
@@ -1162,15 +1189,17 @@ purchase and its undo · 7 `<CoreProbe>` bridge · 8 animation polish.
 
 ### 11.5 Ports, assumptions and requests
 
-**Ports** (`ports.ts` exports one function per row; pick the column that exists in `src/core` at build time):
+**Ports** (one function per row in `ports.ts` or `ambient.ts`). The right-hand column is what the kit uses, except where
+a row says otherwise; the middle column is the overview's name for the same thing:
 
 | Port | Overview facade | PLATFORM.md section 11 shape |
 |---|---|---|
-| `pay(key, sourceId, memberId or 'raft')` | `rewards.grant({ key, moduleId: 'meta-keepsakes', sourceId, memberId, quiet: true })` | `rewards.grant({ feature: 'meta-keepsakes', reason: key, shells or pearls from the table in 7.1, key: key + ':' + sourceId + ':' + who })` |
+| `pay(key, sourceId, memberId or 'raft')` | `rewards.grant({ key, moduleId: 'meta-keepsakes', sourceId, memberId, quiet: true })` | `rewards.grant({ feature: 'meta-keepsakes', reason, shells or pearls, xp: 0, key: from 7.1, uncapped: true })` |
 | `spend(amount, itemRef)` | `rewards.spend({ currency: 'shells', amount, itemRef, moduleId })`, `undoSpend` | `rewards.spend({ feature, reason: itemRef, shells: amount })` → boolean; no undo offered |
-| `useUnlockOpen(id)` | `useUnlock(id).open` | `level >= L or days since space.createdAt >= D`, from `useWallet().level` and `day.diff` |
+| `useUnlockOpen(id)` | `useUnlock(id).open` from `@/core/rewards` (**use this one**) | |
 | `useBondLevel()` | `useBond().level` | `useWallet().level` |
-| `useTogetherDays()` | `useTideChart().togetherDays` | counter `meta-rhythm.togetherDays` (0 until fed) |
+| `useTogetherDays()` | `useTideChart().togetherDays` from `@/core/days` (**use this one**) | |
+| pouch counters | `useLedger()` from `@/core/rewards` (**use this one**, 4.2) | |
 | `postFeed(...)` | `feed.post({ kind, moduleId, line, actors, icon, link, weight, dedupeKey })` | `activity.post({ feature, text, icon, link, together: actors === 'raft', key: dedupeKey })` |
 | `notice(...)`, `resolveNotice(tag)` | `notify.send({ to: 'partner', cls: 'app', ... })`, `notify.resolve(tag)` | `notify.partner({ kind: 'info', key: tag, ... })`, `notify.clear(tag)` |
 | `today()` | `localDay()` | `day.today()` |
@@ -1181,25 +1210,45 @@ purchase and its undo · 7 `<CoreProbe>` bridge · 8 animation polish.
 **Assumptions.**
 
 1. `IconSpec` is whatever the UI kit accepts for an icon; if no such type exists it is a single emoji string.
-2. The shell mounts `LogbookScreen` at `/logbook/*` with `useNav()` paths relative to `/logbook`, and mounts
-   `KeystoneToastHost` once inside the session. If the host is not mounted, tracking still runs whenever the
+2. `shell.ts` mounts the screen and the host (3.8). If the host is not mounted, tracking still runs whenever the
    Logbook is open, and catches up from counters, which lose nothing.
 3. `db.merge` and `db.inc` accept nested and dotted paths as PLATFORM.md section 7 describes; `db.batch` without
    `ifRev` is optimistic.
-4. Economy grants are idempotent by key, member and `sourceId`.
+4. Service grants are idempotent by `key`.
 5. Moving-in crates do not expire (B5 would otherwise break rule K6; park it if they do).
 
 **Requests.**
 
 | To | Request |
 |---|---|
-| Main loop | Bless the `keepsakes.ts` convention and the glob in `discover.ts`. Note the added fields on `KeystoneDef`, `SetItem`, `SetDef`, `KeepsakeCard` and the new exports (`bumpStat`, `maxStat`, `markOnce`, `useStat`, `defineNumbers`, `useQuietScreen`) in overview 6.10. Decide whether `@/core/stats` re-exports the four stat functions. Three domains use the word "keepsake" for different things; pick one meaning per word if that matters. Pet uses "Keystone" for a growth stage and plans its own Keystones page; this kit's `useKeystones({ moduleId })` and `KeystoneBadge` let `pet-almanac` render its domain's stones without a second store. |
-| `meta-economy` | Config keys in 7.1; unlock ids `meta.logbook.sets` (L7 or day 10), `meta.logbook.keystones` (L10 or day 24), `meta.first-season` (L20 or day 90). Bump `meta-economy.giftSent` (sender) and `meta-economy.giftOpened` (opener) with `bumpStat`. Hide the Purse's own undo for ledger entries whose `itemRef` starts with `meta-keepsakes:` or call nothing: the kit's toast is the undo. |
-| `meta-rhythm` | `bumpStat('meta-rhythm.pawHolds', 1, { for: 'raft' })` when a Paw Hold completes; `bumpStat('meta-rhythm.pawHoldLive', 1, { for: 'raft' })` when it completed live; `bumpStat('meta-rhythm.tideGoalTiers', 1, { for: 'raft' })` per tier reached; `bumpStat('meta-rhythm.daysStamped')` when a member's day stamp is first written. |
-| `meta-home` | `bumpStat('meta-home.touchSent')` on a quick touch; `bumpStat('meta-home.touchAnswered')` when a member sends one back on the same local day as one they received. |
-| `meta-onboarding` | `bumpStat('meta-onboarding.cratesBoth', 1, { for: 'raft' })` when a crate has been opened by both. |
-| `meta-recap`, `meta-seasons` | Keep cards with `saveCard` (`tide-report`, `raft-day`; `season-path` on a completed path). |
-| `meta-settings` | Add the "What they see" line in section 9; render the registered "Logbook" settings section. |
-| Match kit, `party-play-kit`, every game | At the end of a game, once: `bumpStat('<id>.plays')` on each player's own phone, and one of `.together` / `.coop` (`for: 'raft'`), plus `.wins` with `for: winnerId` for versus. If the services owner prefers, one line inside `stats.record` does all of it. |
+| Main loop | Bless the `keepsakes.ts` convention and the glob in `discover.ts`. Note the added fields on `KeystoneDef`, `SetItem`, `SetDef`, `KeepsakeCard` and the new exports (`bumpStat`, `maxStat`, `markOnce`, `useStat`, `defineNumbers`, `useQuietScreen`) in overview 6.10. The four stat functions are public from `@/core/keepsakes` only; there is no `@/core/stats`. Three domains use the word "keepsake" for different things; pick one meaning per word if that matters. Pet uses "Keystone" for a growth stage and plans its own Keystones page; this kit's `useKeystones({ moduleId })` and `KeystoneBadge` let `pet-almanac` render its domain's stones without a second store. |
+| `meta-economy` | Keep the amounts of the `milestone.keystone.*`, `.spare.*` and `.set` rows equal to 7.1 (nobody requests those keys). Keep pouch entries in the shared ledger for good: B4 and B8 are counted from them. Hide the Purse's own undo for ledger entries whose `itemRef` starts with `meta-keepsakes:` or call nothing: the kit's toast is the undo. |
+| `meta-rhythm` (in place already) | `bumpStat('meta-rhythm.pawHolds', 1, { for: 'raft' })` when a Paw Hold completes; `bumpStat('meta-rhythm.pawHoldLive', 1, { for: 'raft' })` when it completed live; `bumpStat('meta-rhythm.tideGoalTiers', 1, { for: 'raft' })` per tier reached; `bumpStat('meta-rhythm.daysStamped')` when a member's day stamp is first written. |
+| `meta-home` (in place already) | `bumpStat('meta-home.touchSent')` on a quick touch; `bumpStat('meta-home.touchAnswered')` when a member sends one back on the same local day as one they received. |
+| `meta-onboarding` | `bumpStat('meta-onboarding.cratesBoth', 1, { for: 'raft' })` when a crate has been opened by both, 7 in all. Its spec calls this counter `meta-onboarding.crates.paired`; whichever name its code bumps is the source of B5. |
+| `meta-recap`, `meta-seasons` | Keep cards with `saveCard` (`recap.week`, `recap.raft-day`, `recap.first-season`; `season-path` on a completed path). |
+| `meta-settings` | Add the "What they see" line in section 9. |
+| Match kit, `party-play-kit`, every game | Nothing, as long as the result goes through `stats.record` (4.2). A module that records nothing there bumps `.plays` on each player's own phone and one of `.together` / `.coop` (`for: 'raft'`), plus `.wins` with `for: winnerId` for versus. |
 | Calm screens (repair tools, hard-day screens, data deletion) | Call `useQuietScreen()`. |
 | All domains | Ship `keepsakes.ts`; add the five-line `checkKeepsakes` test; pick `pace` honestly; use `private: true` on bumps for anything covered by reward silence; call `canFind` before `collect` when you have more than one set. |
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16 and the code so far)
+
+For an engineer who has already started. Exported names and shapes are unchanged. "(code)" marks what the current
+code still does differently.
+
+1. (code) **`xp: 0` on every payment.** `ports.pay` leaves `xp` out, so the service would add 1 Bond XP per Shell and 10
+   per Pearl. A full cairn would push the Bond level far ahead of the economy's curve.
+2. **One payment path**: keyed service grants (7.1), as coded. The spec no longer asks for `milestone.*` keys, and the
+   Pearl compare-and-set is gone.
+3. (code) **Unlocks** are read with `useUnlock('meta.collections' | 'meta.keystones' | 'meta.first-season').open`, not from
+   copied level and day numbers. The old ids `meta.logbook.*` still resolve.
+4. (code) **Pouches**: `meta-economy.giftSent` and `.giftOpened` are derived from `useLedger()`; no kit bumps them. The
+   texts of B4 and B8 speak of pouches, not gifts.
+5. **Cross-app totals** are derived as coded (4.2): per module, the larger of its own counters and its play record.
+6. **Card kinds** from recap are `recap.week`, `recap.raft-day`, `recap.first-season`, as coded on both sides. A repeated
+   `saveCard` merges changed `data` only. `KeepsakeCardView` shows `data.reactions`.
+7. (code) **`shell.ts` and `dev/demo.html`** (3.8) are part of the kit; nav paths are full paths.
+8. **One shared purse**: a "share" is each partner's part paid into it. The scenario now expects +50 per Raft tier 1.

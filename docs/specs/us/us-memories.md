@@ -83,7 +83,7 @@ Design rules this module adds to the domain's seven:
 | `/log`, `/recap/:month` | Tide Log index and one month (ref route, `month` = `YYYY-MM`) | phase 2 |
 | `/pages`, `/page/:id` | Scrapbook list and one page (ref route) | later |
 
-The four top-level screens (`/`, `/vault`, `/remember`, `/log`) share a `Tabs` row under the header: **Timeline**,
+The four top-level screens (`/`, `/vault`, `/remember`, `/log`) share a `Tabs` row in `Screen.headerExtra`: **Timeline**,
 **Laugh Vault**, and, once built, **Remember When** and **Tide Log**. A tab that is not built is not rendered.
 Header `actions` on those screens: an overflow `Menu` with Tucked away, Scrapbook (later), and two switches
 (section 9).
@@ -139,8 +139,10 @@ of every item with the same cards at full width.
 
 ### 3.3 Keepsake cards (v1)
 
-Two variants (kind table in 6.1). Every card is a `Card` whose whole surface is a button to the keepsake screen;
-inner controls stop propagation.
+Two variants (kind table in 6.1). Every card is a plain `Card` **without** `onClick` (a `Card` or `ListRow` with
+`onClick` is itself a button and may not contain others). Inside it, photo, title, body and side badge form one
+`<button>` that opens the keepsake screen; the "⋯" menu, `RefChip`, reactions and thread button are its siblings.
+The laugh card in 3.2, the rows in 3.8 and the "Bring back" rows in 3.9 are built the same way.
 
 **Full card** (memory, date, first, win, trip, doodle, gift, dream, letter, capsule, and any unknown kind):
 
@@ -273,9 +275,9 @@ Renders the first matching row; `widgetState()` in `logic.ts` is pure. It import
 | 3 | Phase 2: local day of month ≤ 7 and last month's recap is not quiet | "{Month}'s Tide Log is ready". Tap → `/recap/:month` |
 | 4 | Otherwise | "Keep a memory" button (→ `/new`) and "{n} keepsakes so far", or "The first one starts the pile" |
 
-If the registry offers `homeCard` and `quickActions` (the hub spec) when this is built, also declare
-`homeCard` for rows 1 to 3 (priority 50, dismissible) and the quick actions "Keep a memory" (`/new`) and
-"Bank a laugh" (`/vault/add`), reusing `widgetState()`.
+The manifest also declares two `quickActions`, with absolute links: "Keep a memory"
+(`link('us-memories', '/new')`) and "Bank a laugh" (`link('us-memories', '/vault/add')`). There
+is no `homeCard` and no `todayItem`; the widget covers both.
 
 ### 3.11 Remember When `/remember`, `/recollection/:id` (phase 2)
 
@@ -320,8 +322,8 @@ handles and a small toolbar (rotate left, rotate right, bigger, smaller, to fron
 | `RECAP_MIN` | 3 keepsakes | `RECAP_LINE_MAX` / `HIGHLIGHTS_MAX` | 200 / 5 |
 
 Time comes from `now()`, "today" from `day.today()`. Pure functions take `today`, `now` and a random source as
-arguments. `daysBetween(a, b)` means whole calendar days from `a` to `b`, positive when `b` is later (wrap
-`day.diff` after checking its sign in `docs/api`).
+arguments. `daysBetween(a, b)` means whole calendar days from `a` to `b`, positive when `b` is later (this is
+`day.diff(a, b)` = b − a).
 
 ### 4.1 Ids and refs
 
@@ -407,14 +409,15 @@ strip and widget rows 1 and 2 on that member's devices only.
 **Create** (`createMemory`, all plain writes, in this order):
 
 1. `id = newId()`, `ref = memoryRef(id, title, kind)`, `kid = kidOf(ref)`.
-2. `keep({ kind, day, title, body: caption, photos: <ids that already exist, from a handoff>, by, source: ref })`.
-3. `db.set(META, kid, { v: 1, author: me.id, from: draft?.from ?? null })`.
+2. `db.set(META, kid, { v: 1, author: me.id, from: draft?.from ?? null })`. First, so the partner's phone never
+   sees the keepsake without its author.
+3. `keep({ kind, day, title, body: caption, photos: <ids that already exist, from a handoff>, by, source: ref })`.
 4. If photos were staged: add one outbox item (4.5).
 5. If a side was typed: run "tuck in my side" (4.6).
 6. `moment('memory.added', { about: ref })`, the notification in 4.9, FX (section 8).
 
 `keep()` cannot refuse a valid manual memory (no `heavy`, no `answer`); if it resolves `{ ok: false }` anyway,
-undo step 3 and toast "That didn't keep. Try again?".
+undo step 2 (`db.del`) and toast "That didn't keep. Try again?".
 
 **Edit** (author only): `keep()` again with the same `source` (title updated inside the ref as well) and the
 changed fields. To clear the caption send `body: ''`; to remove every photo send `photos: []`. Changing the kind
@@ -478,7 +481,10 @@ interface OutboxItem {
     same `meta.photos` entry.
   - Then delete the item and revoke its object URLs.
 - Failure: `OfflineError` or a network `TypeError` pauses the uploader until the connection returns and counts
-  no try. Any other error adds one to `tries`; at `UPLOAD_TRIES` the item is marked `failed` and the banner in
+  no try. `rate_limited` (300 uploads a day per member; a photo here costs two, full and thumb) also counts no
+  try: pause until the next local day and let the banner read "That's a lot of photos for one day. The rest go up
+  tomorrow." `too_large` (over 1.5 MB after preparing, or the Raft's 300 MB of images is used up) marks the item
+  `failed` at once. Any other error adds one to `tries`; at `UPLOAD_TRIES` the item is marked `failed` and the banner in
   3.1 offers **Try again** (reset tries) and **Remove** (drop the item, remove blobs already uploaded).
 - Removing an uploaded photo in the edit form: after the save, if `meta.photos[id]` exists, `blobs.remove(id)`,
   `blobs.remove(t)` and merge `{ photos: { [id]: null } }`. Blob ids that came from a handoff belong to their
@@ -523,7 +529,8 @@ removed and `k.sides[me.id]` is undefined, call `setMySide(k.source, P.mine.body
 sent-ahead or lapsed side reaches the keepsake itself. Each phone mirrors only its own member's line.
 
 **Reveal.** When `P.status === 'both'` and the partner's part is readable, the block shows `SealedPairView`
-with "Open together". If I am the second to tuck in and online, the opening starts by itself after 400 ms.
+with "Open together". The kit never opens by itself: each of us taps the button on our own phone, also when I am
+the second to tuck in.
 `onRevealed` (once per person): FX, then the Pearl rule below.
 
 **Pearl.** The first time this phone renders both sides open for a keepsake, and at least one of the two was
@@ -556,9 +563,9 @@ to `CREDIT_MAX`, stored only for type `quote`; text may be empty only when a pho
 
 1. `db.set(VAULT, id, { v: 1, type, text, credit, day: today, by: me.id, at: now() })`.
 2. `ref = laughRef(id, laughTitle(entry))`; `keep({ kind: 'laugh', day: today, title: laughTitle(entry),
-   by: 'both', source: ref })`; `db.set(META, kidOf(ref), { v: 1, author: me.id })`.
+   by: 'both', source: ref })`, with `db.set(META, kidOf(ref), { v: 1, author: me.id })` written just before it.
 3. A staged photo becomes an outbox item with target `laugh`.
-4. `moment('laugh.banked', { about: ref })` (11.2 has the fallback), the notification in 4.9, FX.
+4. `moment('laugh.banked', { about: ref })`, the notification in 4.9, FX.
 
 `laughTitle(entry)`: the text cut to 80 at a word boundary; a quote is wrapped in curly quotation marks; an
 entry with no text is titled "You had to be there".
@@ -591,7 +598,8 @@ marking.
 ### 4.8 Tuck away, delete, and who may do what
 
 `actionsFor(k, meta, me)` (pure). `own` = `k.source.module === 'us-memories'`; `author` = `own` and
-(`meta.author === me.id` or `meta.author` is missing).
+`meta?.author === me.id`. A Driftwood keepsake with no meta doc (not synced yet) offers neither Edit nor Delete;
+a recollection has no author at all, so it is never editable or deletable here.
 
 | Action | Shown when | Effect |
 |---|---|---|
@@ -907,7 +915,7 @@ Rewards, feed lines and Raft numbers go only through the common kit's `moment()`
 |---|---|---|
 | A new memory is created here | `moment('memory.added', { about: ref })` | 2 Shells and 2 Bond XP to the actor, at most 3 a day; feed line "added a memory" once a day; `memoriesKept` + 1 |
 | Both sides of a keepsake are open (4.6) | `moment('memory.both-sides', { key: refKey(source), about: source })` | 1 Pearl and 3 Bond XP, once per keepsake per Raft; no feed line |
-| A laugh is banked | `moment('laugh.banked', { about: ref })` | Requested row: 1 Shell and 1 Bond XP, at most 3 a day, no feed line, `memoriesKept` + 1. Until the table has it, call `memory.added` instead |
+| A laugh is banked | `moment('laugh.banked', { about: ref })` | 1 Shell and 1 Bond XP, at most 3 a day, no feed line, `memoriesKept` + 1 |
 | Edit, tuck away, bring back, delete, mute, Tide Log sentence, scrapbook arranging | none | reward-silent by design |
 
 A recollection (phase 2) pays through the same `memory.both-sides` rule. Nothing pays twice: `memory.added` is
@@ -1020,8 +1028,8 @@ other has opened, written or skipped.
 17. **Two-phone scenario** (`e2e.play.mjs`): A opens `/new`, adds a generated PNG, the title "Train picnic" and
     the side "You dropped the olives and bowed". B's timeline shows the card within two seconds with the badge
     "🐚 A's side is tucked in" and the thumb once uploaded. B opens it, sees a closed clam and no text from A,
-    taps "Add yours to open both", writes a side and tucks it in; both clams open on B's phone and the Pearl
-    chip appears once. A's screen shows "Both sides are in"; A opens together and sees both lines; the wallet
+    taps "Add yours to open both", writes a side, tucks it in and taps "Open together"; both clams open on B's
+    phone and the Pearl chip appears once. A's screen shows "Both sides are in"; A opens together and sees both lines; the wallet
     shows one Pearl gained in total. B reacts with 🦦 and A sees the chip. A banks "pigeon with ambition"; B
     sees it in the Laugh Vault. B tucks the memory away; it leaves A's timeline; A brings it back from Tucked
     away. Screenshots: timeline with the tucked-in badge, the clam pair before and after opening, the vault.
@@ -1051,7 +1059,7 @@ in 4.8.
 
 | File | Contents | Lines (approx.) |
 |---|---|---|
-| `feature.ts` | Manifest: id `us-memories`, title "Driftwood", tagline "Where your moments wash up and stay", icon 🪵, `order: 60`, `needsPartner: false`, `widget`, keywords memories, photos, timeline, scrapbook, jokes, laugh | 20 |
+| `feature.ts` | Manifest: id `us-memories`, title "Driftwood", tagline "Where your moments wash up and stay", icon 🪵, `order: 60`, `needsPartner: false`, `widget`, keywords memories, photos, timeline, scrapbook, jokes, laugh; `shelf: 'remember'`, `models: ['shared-state']`, `minutes: [1, 10]`, `soloPlay: 'full'`, `offlineSolo: true`, tags `['photos', 'memories']`, description "Every date, first, laugh and ordinary Tuesday you two decide to keep, washed up on one long shoreline.", the two `quickActions` of 3.10 | 20 |
 | `App.tsx` | Routes, tabs shell, uploader start, mirror effect, notification clearing | 100 |
 | `model.ts` | Types, collection names, constants, kind and chip tables, ref builders | 140 |
 | `ids.ts` | `hash14`, `kidOf`, `pairIdOf` | 30 |
@@ -1080,17 +1088,17 @@ Check each against the kit's `index.ts` and `docs/api/*.md` before building. If 
 | Owner | Relied on | Fallback |
 |---|---|---|
 | common | `Keepsake.id === 'k.' + refKey(source)`; `keep()` on an existing source patches the provided fields and replaces `photos` whole | Compute `kid` with `kidOf`; none needed |
-| common | A way to set `hidden` on any keepsake. Request `setKeepsakeHidden(source: UsRef, hidden: boolean): Promise<void>` | `keep({ kind, day, title, by, source, hidden, ...(kind === 'answer' ? { depth: 1 } : {}) })` with the keepsake's current values; a kept answer was depth 1 or 2 by rule, so the stand-in depth changes nothing |
+| common | Setting `hidden` on any keepsake: a manual re-`keep()` honours `hidden: true` and `hidden: false` (checked in the kit's code). No kit request needed | The call is `keep({ kind, day, title, by, source, hidden, ...(kind === 'answer' ? { depth: 1 } : {}) })` with the keepsake's current values; a kept answer was depth 1 or 2 by rule, so the stand-in depth changes nothing |
 | common | `useKeepsakes({ includeHidden: true })`, `isKept`, `setMySide`, `onThisDay`, `useHandoff('new-memory')`, `hasMoment` | As specified by the kit; none |
-| common | Moments `memory.added` and `memory.both-sides`; requested row `laugh.banked` | Call `memory.added` for laughs |
+| common | Moments `memory.added`, `memory.both-sides`, `laugh.banked` (all three are in the kit's table) | None |
 | seal | `useSealedPairs(collection, opts)` returns every pair's state | Badges use only `k.sides` ("Two sides", "One side so far"); the mirror runs on the keepsake screen instead of the root |
 | seal | `seal` and `sendMineNow` are plain writes; `editBeforeReveal` and `unsend` need a connection and reject with `SealError`; `removeMine` works after opening; `mine.openToPartner` and `theirs.body` behave as in the kit's 4.1 | As the kit specifies; none |
 | seal | The whole kit, if it has not landed when v1 is built | Write sides plainly with `setMySide` behind the same `SideBlock`; say so in the README and switch when the kit lands |
 | prompt | `prepare`, `dealOne` with `vars.memory`, `renderText`; packs `memory-my-side` (v1) and the three Remember When packs (phase 2) | The fallback nudges in `copy.ts`; hide the Remember When tab |
 | platform | `blobs.upload` returns the blob id and accepts `maxEdge` and `quality`; `blobs.remove` deletes | Upload the prepared blobs as they are |
 | platform | `rng(seed)` with `chance` and `pick`, and `dailySeed(key)` | A local mulberry32 seeded from `space.id + today` |
-| platform | The manifest's `widget` loader | `homeCard` from the hub spec, same `widgetState()` |
-| platform | `setPresenceRoute` can report a coarser location | Call it with `'/f/us-memories'` on `/new`, edit and while the side sheet is open; skip if absent |
+| platform | The manifest's `widget` loader (PLATFORM section 5) | None |
+| platform | The shell already reports only the feature id as presence, never a sub-path, so writing a side is not visible | Do not call `setPresenceRoute` |
 
 ### 11.3 Pure logic that must have unit tests
 
@@ -1151,3 +1159,15 @@ a memory they did not author; locally generated thumbs for photos kept by other 
 viewer; text search across the timeline; trips with a date range; a "caption this" game over vault photos
 (belongs to Party if built); couple-written Remember When prompts through the prompt kit's composer; choosing
 Tide Log highlights by hand; a year page built from twelve Tide Logs.
+
+---
+
+## Changes
+
+Critic pass. Check these if you have already coded them:
+
+- Meta doc is written **before** `keep()` (4.4, 4.7); a missing `meta.author` no longer grants Edit and Delete (4.8).
+- "Open together" is always a tap; the 400 ms automatic opening is gone (4.6, checklist 17).
+- Cards and rows with inner controls are plain `Card`s with one main button, never `Card onClick` (3.3).
+- `laugh.banked` exists in the kit; no fallback. Hiding uses `keep({ …, hidden })`; no kit request (7, 11.2).
+- Upload limits have defined behaviour (4.5). No `homeCard`, no `setPresenceRoute`; manifest fields added (3.10, 11.1).

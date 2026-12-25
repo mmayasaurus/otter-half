@@ -136,6 +136,8 @@ function clientKey(c: Ctx): string {
 
 /** Fixed-window rate limit in D1. Throws 429 with Retry-After when `subject` exceeds `max` per window. */
 async function rateLimit(c: Ctx, bucket: string, subject: string, max: number, windowMs: number): Promise<void> {
+  // many local test runs share one address: in development only named test clients are limited
+  if (isDev(c) && !c.req.header('x-oh-test-client')) return;
   const now = Date.now();
   const row = await c.env.DB.prepare(
     `INSERT INTO rate_limits (key, count, reset_at) VALUES (?1, 1, ?2)
@@ -508,8 +510,12 @@ app.post('/api/docs/batch', async (c) => {
 app.get('/api/export', async (c) => {
   const a = await auth(c);
   const space = await loadSpace(c.env.DB, a.spaceId);
-  const blobs = await c.env.DB.prepare('SELECT id, type, size, created_at, member_id FROM blobs WHERE space_id = ? ORDER BY created_at')
-    .bind(a.spaceId)
+  // Only the caller's own uploads: a blob id is all it takes to read an image, and the partner's may belong
+  // to private documents. Ids the partner shared are in the exported documents anyway.
+  const blobs = await c.env.DB.prepare(
+    'SELECT id, type, size, created_at, member_id FROM blobs WHERE space_id = ? AND member_id = ? ORDER BY created_at',
+  )
+    .bind(a.spaceId, a.memberId)
     .all<{ id: string; type: string; size: number; created_at: number; member_id: string }>();
   const stub = raft(c, a.spaceId);
   const encoder = new TextEncoder();

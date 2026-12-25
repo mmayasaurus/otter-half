@@ -64,7 +64,8 @@ merge, or reveal.
 
 The kit has no screens. Everything below is exported from `@/kits/word-tiles-kit`. Names refine the sketch in overview 4.5; the one
 structural change is that functions take a **`TileLexicon`** (built from the word-kit `Dictionary`) instead of the
-raw `Dictionary`, because the board needs two things the core dictionary does not have: two-letter words and a
+raw `Dictionary`, because the board needs two things the `core` dictionary does not have: two-letter words (they exist
+only in `word-kit`'s `long` scope, which loads later or not at all) and a
 "common" judgement for two- and three-letter words. See 3.2.
 
 ### 3.1 Rules, constants, small helpers
@@ -120,6 +121,9 @@ export interface TileLexicon {
   extend(range: PrefixRange, ch: string): PrefixRange;
   isEmpty(range: PrefixRange): boolean;
   isComplete(range: PrefixRange): boolean;
+  isFamiliar?(word: string): boolean;  // tier 'familiar' of the search
+  isDenied?(word: string): boolean;    // a person may play it, the app never suggests it
+  readonly knowsLongWords?: boolean;   // words of 9+ letters can be looked up
 }
 export function createTileLexicon(core: Dictionary, long?: Dictionary | null): TileLexicon;   // memoised per `core`
 export function createTestLexicon(words: readonly string[], common?: readonly string[]): TileLexicon;
@@ -224,7 +228,8 @@ export const REASON_COPY: Readonly<Record<MoveFailure, string>>;                
 
 ```ts
 export interface SearchOptions {
-  tier?: Tier;                    // 'all' (default) or 'common'
+  tier?: Tier;                    // 'all' (default), 'familiar' or 'common'; for main and cross words alike
+  includeDenied?: boolean;        // default false: plays that form a denied word are left out
   limit?: number;                 // keep only the best N (default: all)
   nodeBudget?: number;            // dictionary steps allowed (default SEARCH_NODE_BUDGET = 300_000)
   useBlanks?: boolean;            // default true
@@ -257,7 +262,7 @@ export function analyseGame(seed: number, mode: TileMode, moves: readonly Move[]
 export function createAnalysis(seed: number, mode: TileMode, moves: readonly Move[], lex: TileLexicon):
   { total: number; done: number; step(): boolean /* true while work remains; one move per call */; result(): GameAnalysis };
 
-export const PAR_FACTOR: number;                                                     // 0.8, section 4.11
+export const PAR_FACTOR: number;                                                     // 1.1, section 4.11
 export function coopPar(seed: number, lex: TileLexicon): number;                     // synchronous
 export function createParRun(seed: number, lex: TileLexicon):
   { step(): boolean /* one bot turn per call */; turns: number; result(): number };
@@ -270,7 +275,7 @@ export function coopRating(shared: number, par: number): CoopRating;            
 Live verdict while the player arranges tiles (mover's phone, works offline):
 
 ```ts
-const { dict } = useDictionary('core');
+const { dict, lexiconRev } = useDictionary('core');   // put lexiconRev in the deps if you memoise a verdict
 const lex = dict && createTileLexicon(dict);
 const state = useMemo(() => replay(m.seed, m.mode, decodeMoves(m.log)), [m.seed, m.mode, m.log.length]);
 
@@ -280,14 +285,14 @@ const verdict = lex ? validateMove(state, { kind: 'place', tiles: draft }, lex) 
 // gap, not-in-line, … → REASON_COPY[verdict.reason], Play disabled
 ```
 
-Inside a Match kit game definition (the reducer is dictionary-free; the screen validates words before `play`):
+Inside a Match kit game definition. Versus and co-op are **two definitions** that share these functions, because the
+Match kit wants `'both'` or `'nobody'` as the winner of a `coop: true` game and a seat or `'draw'` otherwise (the reducer is dictionary-free; the screen validates words before `play`):
 
 ```ts
-type Stored = { seed: number; mode: TileMode; rulesVersion: number; log: string[] };
+type Stored = { seed: number; mode: TileMode; rulesVersion: number; log: string[]; par?: number };
 
-export const game = defineGame<Stored, string /* encoded move */, { mode: TileMode }>({
-  id: 'word-raft-tiles', name: 'Raft Tiles',
-  setup: ({ rng, config }) => ({ seed: rng.int(0, 0xffffffff), mode: config.mode, rulesVersion: RULES_VERSION, log: [] }),
+const rulesFor = (mode: 'versus' | 'coop') => ({
+  setup: ({ rng }) => ({ seed: rng.int(0, 0xffffffff), mode, rulesVersion: RULES_VERSION, log: [] }),
   turn: (s) => { const st = replay(s.seed, s.mode, decodeMoves(s.log)); return st.phase === 'over' ? null : st.turn; },
   move: (s, code, seat) => {
     const st = replay(s.seed, s.mode, decodeMoves(s.log));
@@ -298,10 +303,13 @@ export const game = defineGame<Stored, string /* encoded move */, { mode: TileMo
   },
   result: (s) => { const st = replay(s.seed, s.mode, decodeMoves(s.log));
     if (st.phase !== 'over') return null; const f = finalScores(st);
-    return { winner: f.winner ?? 'draw', scores: f.scores }; },   // co-op has no winner; the feature words it as shared score vs par
+    if (s.mode === 'coop') return { winner: s.par === undefined || f.shared! >= s.par ? 'both' : 'nobody', scores: f.scores };
+    return { winner: f.winner!, scores: f.scores }; },            // a seat or 'draw'
   ai: (s, seat, level, rng) => encodeMove(botMove(replay(s.seed, s.mode, decodeMoves(s.log)), lexOrThrow(),
-        level === 'easy' ? 1 : level === 'medium' ? 2 : 3, () => rng.next())),
+        level === 'easy' ? 1 : level === 'medium' ? 2 : 3, () => rng.next())),   // versus only, and optional
 });
+export const versusGame = defineGame({ id: 'word-raft-tiles', name: 'Raft Tiles', ...rulesFor('versus') });
+export const buildGame = defineGame({ id: 'word-raft-tiles.coop', name: 'Raft Tiles Build', coop: true, ...rulesFor('coop') });
 ```
 
 Recap without freezing the screen (one move per idle slice):
@@ -463,7 +471,7 @@ both axes produces two words, each scored once.
 
 | Word length | `has(word)` is true when |
 |-------------|--------------------------|
-| 2 | it is in `TWO_LETTER_WORDS`, or `core.has(word)` (a vouched two-letter word) |
+| 2 | it is in `TWO_LETTER_WORDS`, or it is `ok` or `ew` (`word-kit`'s own additions, known here from the first move so they do not become valid halfway through a session), or `core.has(word)` (a vouched two-letter word) |
 | 3–8 | `core.has(word)` — the base dictionary plus the Raft lexicon |
 | 9–11 | `long?.has(word)` when the long dictionary was supplied, or `core.has(word)` (vouched) |
 
@@ -533,7 +541,7 @@ transfer; a locked position ends after four scoreless turns (two each) even with
 whose cross-words all pass the chosen tier. It is an anchor-based search over the dictionary's prefix descent:
 
 1. **Cross-checks.** For every empty cell and each axis, compute a 26-bit mask of letters that would make the
-   perpendicular run valid (`lex.has` for tier `all`, `lex.isCommon` for tier `common`; all 26 if the cell has no
+   perpendicular run valid (`lex.has` for tier `all`, `lex.isFamiliar` for `familiar`, `lex.isCommon` for `common`; all 26 if the cell has no
    perpendicular neighbour) and the face-value sum of that perpendicular run. One pass per state.
 2. **Anchors.** Empty cells orthogonally next to a tile; on an empty board, only the mooring.
 3. For each axis, each of the 11 lines with an anchor, each anchor (left to right / top to bottom):
@@ -546,7 +554,10 @@ whose cross-words all pass the chosen tier. It is an anchor-based search over th
      was placed, the anchor is covered, the next cell along is empty or off the board, and the word is complete.
 4. **Two-letter main words** are not in the descent: at word length 2 test `TWO_LETTER_WORDS` directly (and
    `COMMON_TWOS` for tier `common`) **before** discarding a dead range (`xu`, `qi`).
-5. Tier `common` additionally requires `lex.isCommon(mainWord)` when recording.
+5. The narrower tiers additionally require the main word to be in the tier when recording. Unless `includeDenied` is
+   set, a play whose main or cross word is denied is not recorded in any tier: the app never suggests one (so no
+   bot plays it and no recap shows it), though a person may play it. A play that spends a blank on a letter still on
+   the rack is never recorded either: it is legal but never better (the 80 plays of BM2 are counted this way).
 6. Score each recorded play with the same code path as `checkStructure`. De-duplicate by the sorted set of
    `(cell, letter, blank)`; a lone tile is found on both axes.
 7. **Budget.** Every `lex.extend` call counts one node. The search runs in two stages: stage 1 ignores blanks;
@@ -613,7 +624,7 @@ Test values: `e a r t s i n` → 83 · `v v u u q i i` → 14 · `? ? z o o e d`
 
 **Co-op par.** `T` = the co-op `shared` score of a self-play game on the same seed in which both seats are played
 by the level 2 bot with `rng = mulberry32((seed ^ 0x0774E12A) >>> 0)`. `coopPar = max(100, 5 × floor(PAR_FACTOR × T / 5))`
-with `PAR_FACTOR = 0.8`. The par belongs to this bag: a kind bag has a high par. Because it depends on the
+with `PAR_FACTOR = 1.1` (measured: level 2 self-play averages 364, so pars average about 398). The par belongs to this bag: a kind bag has a high par. Because it depends on the
 dictionary build, the consumer computes it once per game (sliced with `createParRun`, about 30 searches) and
 stores the number; phones never compare independently computed pars. `coopRating` bands: below 70% of par `ebb`,
 from 70% `flow`, from 100% `high-tide`, from 125% `spring-tide`.
@@ -659,7 +670,7 @@ All lists are plain lowercase arrays in `data/`, inlined in JS (they total under
 
 ### 6.1 `TWO_LETTER_WORDS` (124, derived, not authored)
 
-Exactly the two-letter entries of the installed `word-list` package (the same MIT-packaged source `word-kit`
+`ok` and `ew` are not in this list; 4.6 accepts them beside it. Exactly the two-letter entries of the installed `word-list` package (the same MIT-packaged source `word-kit`
 builds from). Produce `data/twos.ts` once with a throwaway node script that filters
 `node_modules/word-list/words.txt` to length 2, and commit the result (124 words, sorted). A node-environment
 unit test reads the package file and asserts set equality, so the list can never drift.
@@ -732,9 +743,9 @@ The kit grants, posts and records **nothing**; it supplies the facts. The consum
 
 | Fact from the kit | Intended use in `word-raft-tiles` |
 |-------------------|-----------------------------------|
-| `phase === 'over'`, `finalScores()` | `finished` with `win` / `loss` / `draw` (versus, solo) or `clear` when co-op `shared ≥ par`, else `miss` |
-| `finalScores().winner === 'draw'` | `together` + the "In sync" feed moment |
-| co-op `coopRating` of `high-tide` or better | `together` (Pearl request, platform cap) |
+| `phase === 'over'`, `finalScores()` | the Match kit's `result` (3.5): it records, pays and posts, so **no** `finished` moment for matches. Solo games, which are not matches, call `finished` with `win` / `loss` / `draw` and `vsBot: true` |
+| `finalScores().winner === 'draw'` in a match | `together` with `ref: matchId` + the "In sync" feed moment |
+| co-op `shared >= par` (`coopRating` of `high-tide` or better) | winner `'both'`; the Match kit pays the Pearl. No `together` on top |
 | `summarise().bestPlay`, final scores | the one feed post per finished game: "finished Raft Tiles 212–198 · best word ANCHOR for 48" |
 | `ScoredMove.fullRack` | `best`-style stat `fullRacks`; an in-game celebration, not a feed post |
 | `perMove`, `bySeat.found`, `bySeat.luck` | the recap screen only; never posted, never compared in the feed |
@@ -803,9 +814,9 @@ No sound, haptics or animation in the kit, but its output is shaped so the consu
     lexicon, and throws `TileReplayError` with the index for a corrupt log.
 13. Fixtures BM1, BM2 and BM3 return the stated counts, top plays, scores and ordering.
 14. On 40 random mid-game positions, using a test lexicon made from a seeded 4,000-word sample of the real
-    dictionary plus the two-letter list, `searchMoves` (tier `all`, unlimited budget) returns exactly the set of
+    dictionary plus the two-letter list, `searchMoves` (tier `all`, unlimited budget, `includeDenied: true`) returns exactly the set of
     plays found by a brute-force reference in the test (every 2–8 letter word at every position, filtered by
-    `validateMove`). One slower run repeats this on 3 positions with the full dictionary.
+    `validateMove`, leaving out plays that spend a blank on a letter still on the rack). One slower run repeats this on 3 positions with the full dictionary.
 15. For 300 random positions and each level, `botMove` returns a move for which `validateMove` is `ok`; level 1
     never plays a main word or cross-word that is not `isCommon`.
 16. The benchmark test prints nodes and milliseconds for 30 positions; a blank-free search finishes within the
@@ -861,9 +872,11 @@ reference inside the test file, written independently of `search.ts` (iterate wo
   sorted array. If the dictionary is stored per length, build the kit's own merged sorted array once (about
   115k strings, a few tens of milliseconds) rather than changing the search.
 - `dict.has` includes vouched words of any length; `dict.isCommon` covers 4–8 letters. If `word-kit` gains a
-  three-letter common list or two-letter words, delete the kit's copies and delegate (write a request file,
-  do not edit `word-kit`).
-- `loadDictionary('long')` may not exist in v1; the kit must work with `long` absent.
+  three-letter common list, delete the kit's copy and delegate. Its two-letter words exist only in scope `long`,
+  so `TWO_LETTER_WORDS` stays.
+- `loadDictionary('long')` exists, but it is a second download of about 380 KB and may fail or arrive mid-game: the
+  kit must work with `long` absent. Once it is loaded, asking `word-kit` for `core` may return the wider dictionary, so
+  the descent must still cover 3 to 8 letters only.
 
 **Risks**
 
@@ -875,8 +888,7 @@ reference inside the test file, written independently of `search.ts` (iterate wo
 - *Frozen numbers.* Board, values, distribution, shuffle and swap reshuffle define every stored game. Any change
   needs `RULES_VERSION = 2` with version 1 kept alongside. Bot policy, `rackQuality`, `PAR_FACTOR` and the node
   budget may be tuned freely (pars are stored, analysis is recomputed).
-- *Par level.* `PAR_FACTOR = 0.8` is an estimate. After the bot works, self-play 20 seeds at level 2 and set the
-  factor so the mean par lands near 400; record the measurement in the README.
+- *Par level.* `PAR_FACTOR = 1.1` was set from self-play (README). Measure again if the answer lists change a lot.
 - *Casual secrecy.* A determined partner can compute the other rack. Accepted by the domain (overview 3.4); do not
   add obfuscation.
 
@@ -889,3 +901,16 @@ generation of 9–11 letter and lexicon-only words; a private trie or Web Worker
 and layouts through `TileRules` (the code already reads sizes from `rules`); position generation for a daily
 best-move puzzle ("Low tide"); free-order co-op turns; a handicap option (bonus tiles or a head start) for
 mismatched players.
+
+
+## Changes
+
+Corrections after review. The kit's code already follows them; the Match kit and reward points are for `word-raft-tiles`.
+
+- The Match kit example uses two definitions and returns `'both'` / `'nobody'` for co-op; `winner ?? 'draw'` would have
+  recorded every co-op game as a draw (3.5).
+- Matches are recorded, paid and posted by the Match kit alone; only Solo calls `finished`, and a co-op win gets no second
+  Pearl (7).
+- `ok` and `ew` are playable from the first move (4.6). `long` exists but stays optional (11).
+- The search accepts tier `familiar` and never suggests a denied word unless `includeDenied` is set (3.4, 4.9).
+- `PAR_FACTOR` is 1.1 (4.11).

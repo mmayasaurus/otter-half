@@ -53,10 +53,10 @@ What each partner sees and does:
   channel messages or claim documents owned by the feature; each phone validates its *own* finds with
   `wordFromPath` and `checkWord`. A phone never rejects a word its partner's phone accepted.
 - **Partner offline or away.** Nothing in this kit needs the network or the partner. Once the dictionary is
-  cached, generation, solving, hints and solved-checks all run offline. A daily generated offline is written
-  optimistically; if the partner generated a different one in the meantime, the platform's create-if-absent
-  resolves it when the phone reconnects and the feature re-renders from the surviving payload (features must
-  key in-progress play to the payload they played, see 5.3).
+  cached, generation, solving, hints and solved-checks all run offline. The first opening of a *shared* puzzle
+  needs the server once, because `usePuzzle` creates it with compare-and-set: offline its status is `offline` and
+  the feature offers practice (`scope: 'local'`), which never touches the network. A stored puzzle that this
+  phone has already seen plays offline.
 - **Made for you.** The author's phone generates and validates (ring from a word, authored ladder, cipher,
   word search) before sending, so the recipient can never receive an unsolvable gift. The recipient's phone
   only solves.
@@ -102,6 +102,7 @@ stream from it (4.1). Pass a fork per puzzle so unrelated draws never shift each
 
 ```ts
 import { rng } from '@/core/gamekit';
+import { dailySeed } from '@/kits/word-duo-kit';               // in the feature; this kit never imports it
 const r = rng(dailySeed('word-tide-table', 'trio', dayKey));
 const tangle = scramble(dict, answer, r.fork('tangle'));
 const ladder = generateLadder(dict, r.fork('ladder'), { length: 4, distance: 4 });
@@ -123,6 +124,9 @@ export function seededIndex(listLength: number, cycleSeed: number, position: num
 /** `answerPool(dict, length)[seededIndex(pool.length, cycleSeed, position)]`: the no-repeat daily answer. */
 export function pickAnswerAt(dict: Dictionary,
   opts: { length: number; cycleSeed: number; position: number }): Word;
+
+/** Counted in every `common` and `required` list of this kit: `isFamiliar`, and never denied (4.2). */
+export function isExpected(dict: Dictionary, word: Word): boolean;
 ```
 
 ### 3.3 Letter grid (Tidepool)
@@ -138,7 +142,7 @@ export interface LetterGrid {
 export interface GridSolution {
   paths: ReadonlyMap<Word, number[]>;               // every traceable base word of minLength+, one path each
   all: Word[];                                      // keys of paths minus denied words, sorted a-z
-  common: Word[];                                   // common, not denied, 4+ letters, sorted a-z
+  common: Word[];                                   // expected of a player (4.2), 4+ letters, sorted a-z
   maxScore: number;                                 // sum of TRACE_SCORE over `all`
   maxCommonScore: number;                           // sum of TRACE_SCORE over `common`
   longestCommon: Word | null;
@@ -161,7 +165,7 @@ export function parseGrid(value: unknown): LetterGrid | null;
 ```ts
 export interface RingPuzzle { gen: number; heart: string; petals: string[]; relaxed?: true }  // 6 petals, a-z order
 export interface RingSolution {
-  required: Word[];                                 // common, not denied; sorted a-z
+  required: Word[];                                 // expected of a player (4.2); sorted a-z
   bonus: Word[];                                    // other base words that fit, not denied; sorted a-z
   fullBlooms: Word[];                               // required or bonus words using all seven letters
   maxScore: number;                                 // sum of RING_SCORE over `required`
@@ -202,7 +206,7 @@ export function parseRack(value: unknown): RackPuzzle | null;
 ```ts
 export interface LadderPuzzle { gen: number; start: Word; target: Word;
   par: number;                                      // fewest steps through any base word
-  commonPath: Word[];                               // a solution using only common words, start..target
+  commonPath: Word[];                               // a solution through expected words (4.2), start..target
   relaxed?: true }
 export type LadderCheck =
   | { solvable: true; par: number; path: Word[] }
@@ -262,10 +266,14 @@ export function parseSearchGrid(value: unknown): SearchGrid | null;
 
 ```ts
 // Tidepool: today's pool, generated once for the Raft, solved on each phone.
-const { puzzle } = usePuzzle<LetterGrid>('word-tidepool', `pool:${dayKey}`,
-  (seed) => generateGrid(dict, rng(seed), { size: 4, minLength: 3 }));
-const solution = useMemo(() => puzzle && solveGrid(dict, puzzle.payload, 3), [puzzle, dict]);
+// `dict` may still be null while loading: `enabled` keeps the generator from running before it is there.
+const day = useRaftDay();
+const { puzzle, status } = usePuzzle<LetterGrid>('word-tidepool', `pool.${day.dayKey}`,      // no ':' in an id
+  (seed) => generateGrid(dict!, rng(seed), { size: 4, minLength: 3 }),
+  { genVersion: GEN_VERSION, dictVersion: dict?.version ?? '', enabled: dict !== null && day.ready });
+const solution = useMemo(() => (dict && puzzle ? solveGrid(dict, puzzle.payload, 3) : null), [puzzle, dict]);
 function onCommit(path: number[]) {
+  if (!dict || !puzzle) return;
   const text = wordFromPath(puzzle.payload, path);            // null when the trace is illegal
   if (text) submit(checkWord(dict, text, { minLength: 3, seen }));
 }
@@ -358,7 +366,15 @@ changing a golden value without a bump fails loudly.
 Internal caches (answer pools, ladder buckets, ring set lists, the last two `seededIndex` permutations) are
 keyed by the `Dictionary` object in a `WeakMap` or by arguments. They are invisible optimisations.
 
-### 4.2 Answers
+### 4.2 Answers and expected words
+
+**Two tiers are at work** (`word-kit`'s spec, 4.3). What the app *chooses* (answers, rack words, planted words, one
+full bloom per ring, both ends of a ladder) comes from tier `common`. What it *expects a player to find* (every
+`common` and `required` list, `maxCommonScore`, `stats.common`, the bands, the rungs of `commonPath`) is tier
+`familiar`: common words plus plain speech such as `went` and `their`. Below, a word is **expected** when
+`isExpected(dict, word)` = `dict.isFamiliar(word) && !dict.isDenied(word)`. The field names keep the word
+"common" because features already use them. A feature that counts "7 of 24" uses `isExpected` or the solution list,
+never `dict.isCommon`, which is narrower and would undercount.
 
 - `answerPool(dict, length)`: `dict.common(length).filter(w => !dict.isDenied(w))`. Lengths 4 to 8; length 5
   works with the `'five'` dictionary scope, every other function in this kit needs `'core'`. An empty pool
@@ -401,8 +417,8 @@ for each cell in index order: visit(cell, dict.prefix(''), cells[cell].length, [
 
 The first path found in this order is the recorded one (deterministic). Classification afterwards:
 `denied` = found words with `isDenied` and 4+ letters; `all` = found words minus every denied word;
-`common` = found words with `isCommon`, not denied, 4+ letters (the common lists start at four letters, so the
-common count is the same for `minLength` 3 and 4). `paths` keeps every found word, including denied ones,
+`common` = expected found words (4.2) of 4+ letters, so the count is the same for `minLength` 3 and 4.
+`paths` keeps every found word, including denied ones,
 because a rude word typed by a player is still accepted (overview 3.1) and needs a highlight.
 
 **Dice.** `GRID_DICE[4]` is the 16 tide dice in section 6.1; `GRID_DICE[5]` is those 16 plus 9 swell dice. A
@@ -439,8 +455,8 @@ one of the words the solver finds.
 
 Expected cost (measured for this spec on a cloud VM against the full 3 to 8 letter list, phones are 3 to 6
 times slower): one 4×4 solve 0.3 ms, one 5×5 solve 0.8 ms; dice give a mean of 139 traceable words on 4×4
-(72% of rolls have 100 or more) and 319 on 5×5. Acceptance against the real common list is **not yet
-measured**; see the calibration rule in 11.4.
+(72% of rolls have 100 or more) and 319 on 5×5. With the real lists and the `familiar` tier every seed of 300
+landed inside its band without the fallback (README, "Calibration").
 
 ### 4.4 Ring
 
@@ -449,7 +465,7 @@ contains the heart. A **full bloom** uses all seven.
 
 **Solver** (`solveRing`): `M` = 26-bit mask of the seven letters, `c` = heart bit. Enumerate the 127
 non-empty submasks with `for (sub = M; sub; sub = (sub - 1) & M)`; for each with `sub & c`, take
-`dict.byMask(sub, 'all')`, keep words of 4+ letters. `required` = those with `isCommon` and not denied;
+`dict.byMask(sub, 'all')`, keep words of 4+ letters. `required` = the expected ones (4.2);
 `bonus` = the rest that are not denied; `fullBlooms` = non-denied words whose mask equals `M`;
 `maxScore` = Σ `RING_SCORE(word, mask === M)` over `required`. All lists sorted a-z.
 
@@ -464,13 +480,13 @@ A ring `(M, heart)` qualifies when all hold:
 | G4 | heart is not `j`, `q`, `x` or `z` | hard |
 | G5 | the longest required answer that is not a full bloom has 6+ letters | hard |
 | G6 | at most 70% of required answers have exactly 4 letters | hard |
-| G7 | required count inside `RING_RULES.required` | starts at `[20, 45]` |
-| G8 | bonus count below `RING_RULES.bonusMax` | starts at `150` |
+| G7 | required count inside `RING_RULES.required` | started at `[20, 45]`, shipped `[16, 45]` |
+| G8 | bonus count below `RING_RULES.bonusMax` | started at `150`, shipped `220` |
 
 **Build-time pack** (`scripts/build-rings.mjs` inside the kit folder; run with plain `node`, which on the
 installed Node 22 imports `ringCore.ts` directly because that file has no imports and only erasable syntax):
 
-1. Read `src/kits/word-kit/data/dict-core.txt`, `common-4.txt` … `common-8.txt`, `deny.txt` from disk.
+1. Read `src/kits/word-kit/data/dict-core.txt`, `common-4.txt` … `common-8.txt`, `familiar.txt`, `deny.txt` from disk.
 2. Candidate sets = masks of common non-denied words (7 or 8 letters) with seven distinct letters and no `s`.
 3. For every set and each of its seven hearts compute required and bonus counts and apply G1 to G8.
 4. Variety: keep at most 3 hearts per set (those with required count closest to 30, ties to the
@@ -490,12 +506,8 @@ installed Node 22 imports `ringCore.ts` directly because that file has no import
 8. Emit `data/ringPack.ts`: `export const RING_PACK: readonly string[] = '<strings joined by spaces>'.split(' ')`
    (about 8 bytes per ring; 1,500 rings is about 12 KB).
 
-Yield warning (estimate made for this spec, see 11.5): the pack size is bounded by how many common 7 and 8
-letter words have exactly seven distinct letters and no `s` (about 14% and 17% of words of those lengths).
-With the planned common lists the likely yield is several hundred rings, not 1,500. Hard floor for shipping:
-`RING_PACK_MIN = 366` (a full year without a repeat). Below the floor the kit still ships the pack it has,
-the constant is lowered to the real size, the README says so, and a request goes to the `word-kit` owner for
-more common 7 and 8 letter words.
+Yield: 1,576 rings on 425 letter sets with the real lists, reached at step (c). `RING_PACK_MIN = 366` (a full year
+without a repeat) stays the floor. Features read `RING_PACK.length` and never assume a size.
 
 **Ring string format.** Seven lowercase letters: heart first, then the six petals in a-z order.
 `ringFromPack(i)` reads `RING_PACK[((i % n) + n) % n]`; an empty pack throws `RangeError`.
@@ -510,7 +522,7 @@ with `relaxed: true`; `ForgeError('exhausted')` only if no set exists at all.
 
 1. The word must contain exactly seven distinct letters (any length of 7 or more, repeats allowed, `s`
    allowed, need not be in the dictionary: a name is a lovely seed). Otherwise `need-seven-distinct`.
-2. For each of the seven possible hearts compute the required count `R` (common, non-denied, fits).
+2. For each of the seven possible hearts compute the required count `R` (expected words that fit).
 3. Eligible hearts have `R` inside `RING_RULES.customRequired` (`[12, 60]`). Choose the one minimising
    `|R - 30|`; ties go to the larger `R`, then to the alphabetically earlier heart.
 4. If no heart is eligible: `too-few-answers` when the largest `R` is below 12, otherwise `too-many-answers`.
@@ -529,7 +541,7 @@ A rack is the letters of one common word in a display order that spells nothing.
 1. Word = stream pick from `answerPool(dict, length)`.
 2. Reject unless: 2 to `length - 2` of its letters are vowels (`a e i o u`); no letter appears 3+ times.
 3. `subs = dict.subWords(word, { min: 3, tier: 'all' })`. Reject if any sub-word of 4+ letters is denied.
-4. `count` = sub-words that are common, not denied, 4+ letters (the full-length word included). Accept when
+4. `count` = expected sub-words (4.2) of 4+ letters (the full-length word included). Accept when
    `count` is inside `opts.band ?? RACK_BANDS[length]`.
 5. Display order: the tangle rules of 4.6 applied to the word, with the extra hard rule that the result is
    not any base word.
@@ -537,7 +549,7 @@ A rack is the letters of one common word in a display order that spells nothing.
    band, `relaxed: true`. `ForgeError('exhausted')` only if no candidate ever passed steps 2 and 3.
 
 `solveRack(dict, rack, minLength)`: `all` = `subWords` of `minLength`+ minus denied, sorted by length
-descending then a-z; `common` = common ones of 4+; `fullLength` = members of `all` using every letter;
+descending then a-z; `common` = expected ones (4.2) of 4+; `fullLength` = members of `all` using every letter;
 scores use `TRACE_SCORE`. Eight-letter racks are a "later" item (type widens to `6 | 7 | 8`, band `[20, 60]`).
 
 ### 4.6 Tangle (`scramble`)
@@ -562,7 +574,7 @@ accept **any** `dict.anagrams(tangle)` word of full length as correct, and show 
 
 **Graphs.** For a word length `L`, buckets map each pattern (the word with `_` at position `i`) to its
 words; the neighbours of a word are the union of its `L` buckets minus itself, sorted a-z. Two graphs per
-length, built lazily and cached: the **common graph** (nodes = `answerPool(dict, L)`) and the **full graph**
+length, built lazily and cached: the **common graph** (nodes = the expected words, `dict.familiar(L)`) and the **full graph**
 (nodes = `dict.words(L)` minus denied words). Any string of the right length can ask for its neighbours, so
 endpoints need not be nodes.
 
@@ -570,8 +582,8 @@ endpoints need not be nodes.
 for length 5:
 
 1. `d = opts.distance` (2 to 8, else `RangeError`).
-2. Start = stream pick from the common nodes whose common degree meets the minimum.
-3. Breadth-first search over the common graph from the start. Candidates = words at common distance exactly
+2. Start = stream pick from `answerPool(dict, L)`, among words whose common-graph degree meets the minimum.
+3. Breadth-first search over the common graph from the start. Candidates = answer-pool words at common distance exactly
    `d` that meet the minimum degree, differ from the start in at least 2 positions (at least 3 when
    `d >= 4`), and for which `sharesStem(start, candidate)` is false.
 4. For candidates in stream-shuffled order compute `par` = full-graph distance (one full-graph search from
@@ -718,9 +730,9 @@ features store through `word-duo-kit`.
 ### 5.3 Rule for features that store progress
 
 Progress documents (found words, guesses) must reference the payload they were played on (the stored
-puzzle's key plus its `createdAt` or revision). If an offline phone's optimistic daily loses the
-create-if-absent race, the feature drops progress made on the losing payload and says so kindly ("The tide
-brought a different pool while you were offline. Here is the one you two share.").
+puzzle's key plus its `createdAt`). `usePuzzle` never shows a payload before the server has accepted it, so a
+shared puzzle cannot be swapped under a player; the reference protects against a replayed or re-created document.
+Practice progress (`scope: 'local'`) stays on the phone and never counts toward a shared puzzle.
 
 ---
 
@@ -793,7 +805,7 @@ ransom until you bring me a cinnamon bun." (81 / 19 / 13 → ok) and "Zzz." (3 /
 Word-search lists (theme: words; hidden message):
 
 1. Beach day: `kayak, lantern, picnic, thermos, blanket, sunrise, pebble` · "same time next year"
-2. Sunday: `pancake, crossword, slippers, coffee, laundry, nap` · "five more minutes"
+2. Sunday: `pancake, crossword, slippers, coffee, laundry, bath` · "five more minutes"
 3. Road trip: `playlist, snacks, detour, postcard, tunnel, map` · "you pick the next turn"
 4. Garden: `tomato, basil, trowel, compost, ladybird, hose` · no message
 5. Rejection cases: `sun, sunset` (nested) · `live, evil` (nested by reversal) · `ok, kayak` (too short) ·
@@ -861,8 +873,8 @@ Fixture tests pass explicit bands sized for the small fixture dictionary (grid `
 5. Each generator draws exactly one value from the caller's `rng` (asserted with a counting rng).
 6. `seededIndex`: for `n` in {1, 2, 3, 7, 366} and three seeds, every cycle is a permutation, and for
    `n >= 3` the last index of a cycle never equals the first of the next.
-7. Grids: over 300 seeds, every accepted (non-relaxed) grid has a common count inside the band, a 6+ letter
-   common word and no denied word of 4+ letters; `wordFromPath(grid, path) === word` for every entry of
+7. Grids: over 300 seeds, every accepted (non-relaxed) grid has an expected-word count inside the band, a 6+ letter
+   expected word and no denied word of 4+ letters; `wordFromPath(grid, path) === word` for every entry of
    `paths`; illegal traces (repeat, jump, out of range, empty) return `null`; a `'qu'` cell counts as two letters.
 8. Rings (real lists): for every pack entry, `solveRing` meets gates G1 to G8 with the shipped `RING_RULES`;
    `RING_PACK.length >= RING_PACK_MIN`; no duplicates; `ringFromWord` returns the documented heart and
@@ -872,7 +884,7 @@ Fixture tests pass explicit bands sized for the small fixture dictionary (grid `
 10. Tangles: over the whole fixture answer pool, the result is a permutation, differs from the word, is not a
     base word and contains no denied substring.
 11. Ladders: `par` equals an independent brute-force breadth-first distance on the fixture; `commonPath` is
-    made of single-letter steps between common words; the six chains in 6.3 report the listed pars;
+    made of single-letter steps between expected words, and both ends are in the answer pool; the six chains in 6.3 report the listed pars;
     `ladderHint` always moves one step closer; `checkLadder` returns each failure reason on a fixture case.
 12. Cipher: 1,000 seeds give keys that are permutations with no fixed point; `encipher` then decoding with
     `invertKey` restores the folded text; the gate table in 4.8 and 6.4 holds; `isCipherSolved` is true for
@@ -927,16 +939,13 @@ src/kits/word-puzzle-kit/
   data/ringPack.ts         generated, committed
   data/ring-veto.txt       review output, committed
   scripts/build-rings.mjs  build-time pack writer (plain node)
-  testing/arrayDictionary.ts   a Dictionary built from arrays (tests and nothing else)
   testing/fixtureWords.ts      the fixture lists of 6.3
-  testing/realDictionary.ts    reads word-kit's data files from disk for real.test.ts
   *.test.ts, golden.test.ts, real.test.ts, README.md
 ```
 
-`testing/arrayDictionary.ts` implements the whole `Dictionary` interface of overview 4.1 from three arrays
-(base, common, denied). If `word-kit` exports a pure factory with the same job, use that instead and delete
-the local copy; if it does not, file `docs/requests/word-puzzle-kit--dictionary-factory.md` asking for
-`createDictionary({ words, common, denied })` and keep the local copy meanwhile.
+Test dictionaries come from `word-kit`'s sanctioned test entry: `makeTestDictionary({ words, common, familiar, deny })`
+for the fixture and `loadTestDictionary()` for `real.test.ts`, both from `@/kits/word-kit/testing`. The kit has no
+dictionary of its own.
 
 ### 11.2 Pure-logic units that need unit tests
 
@@ -973,12 +982,9 @@ Calibrate before recording the golden values. After first ship, changing any of 
 
 ### 11.5 Risks
 
-- **Ring pack yield (high).** A quick estimate for this spec with a stand-in common list found roughly 250
-  eligible letter sets; even with every heart allowed, 1,500 reviewed rings is unlikely from about 5.6k
-  common words. The ladder, the floor of 366 and the request to `word-kit` are the plan. Anemone must not
-  assume a pack size; it must read `RING_PACK.length`.
-- **Grid band against the real common list (medium).** The band was proposed before the common list
-  existed. The calibration rule above settles it; the fallback keeps the generator total either way.
+- **Ring pack yield.** Settled: 1,576 rings (4.4). Anemone must still read `RING_PACK.length`.
+- **Grid bands.** Settled by counting `familiar` words. With `common` alone most 5×5 pools missed their band, so do
+  not go back to `isCommon` without new bands and a `GEN_VERSION` bump.
 - **Sparse five-letter common graph (medium).** With about a quarter of four-letter words common the
   four-letter graph is well connected; the five-letter common graph may be thin, so long five-letter ladders
   will often relax to shorter ones. Bridged ladders (below) are the fix if Stepping Stones needs them.
@@ -1013,3 +1019,15 @@ validators and tests.
 - Keyword ciphers and number or glyph ciphers.
 - Word-search themes that bias filler toward decoy fragments of the hidden words.
 - Moving generation to a Web Worker if real-phone profiling shows a visible hitch.
+
+
+## Changes
+
+Corrections after review; the kit's code already follows them.
+
+- Everything a player is *expected* to find is counted on tier `familiar` through the exported `isExpected`; only what
+  the app *chooses* is tier `common` (3.3 to 3.6, 4.2 to 4.7, checklist). Field names are unchanged.
+- The `usePuzzle` example passes the required `opts` and a legal id (`.` instead of `:`).
+- A shared puzzle needs the server for its first opening; there is no optimistic daily that can be replaced (2.1, 5.3).
+- Shipped ring limits and pack size (4.4). Test dictionaries come from `@/kits/word-kit/testing` (11.1).
+- The "Sunday" word list no longer breaks the `nested` rule (`nap` is `pan` backwards).

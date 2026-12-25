@@ -56,7 +56,8 @@ export function digestPlan(d: DigestState, ctx: DigestContext): DigestResult {
   const none: DigestResult = { send: 'none', next: base };
 
   if (ctx.prefs.digestTime === null || !ctx.prefs.classes.app || ctx.quietTide) return none;
-  if (farewellSent) return none;
+  // An empty bottle sends nothing at all, not even the farewell.
+  if (ctx.bottleCount === 0 || farewellSent) return none;
   if (sentThisWeek >= budget.appPushPerWeek || ctx.systemSentToday >= budget.systemPushPerDay) return none;
   if (d.lastSentDay === ctx.today) return none; // one a day
 
@@ -67,7 +68,6 @@ export function digestPlan(d: DigestState, ctx: DigestContext): DigestResult {
       next: { ...base, farewellSent: true, lastSentDay: ctx.today, sentThisWeek: sentThisWeek + 1 },
     };
   }
-  if (ctx.bottleCount === 0) return none;
   if (unopenedRun >= digest.unopenedBeforeHalving && d.lastSentDay === addDays(ctx.today, -1)) return none;
   return {
     send: 'bottle',

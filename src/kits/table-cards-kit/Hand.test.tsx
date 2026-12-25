@@ -1,0 +1,160 @@
+// @vitest-environment happy-dom
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Hand, formatCards, parseCards, useHandSelection, type CardId } from './index';
+import { button, click, drag, key, mount, pointer, unmountAll } from './testing-dom';
+
+afterEach(unmountAll);
+const HAND = parseCards('3S 9H KC 2D');
+const order = (host: Element): string => formatCards([...host.querySelectorAll('[data-hand-index] [data-tc-card]')].map((e) => Number(e.getAttribute('data-tc-card'))));
+
+function Table(p: { onPlay(c: CardId): void; disabled?: boolean; playable?: CardId[]; onIllegal?(c: CardId): void; multi?: boolean }) {
+  const [cards, setCards] = useState(HAND);
+  const sel = useHandSelection({ cards, playable: p.playable, mode: p.multi ? 'multi' : 'single', onPlay: p.onPlay, onIllegal: p.onIllegal });
+  return (
+    <>
+      <Hand cards={cards} selected={sel.selected} playable={p.playable} onTap={sel.onTap} onPlay={sel.onPlay} onReorder={setCards} sortButton disabled={p.disabled} multi={p.multi} />
+      <output>{formatCards(sel.selected)}</output>
+    </>
+  );
+}
+const lifted = (host: Element): string => host.querySelector('output')!.textContent!;
+
+describe('tapping', () => {
+  it('lifts, moves the lift, and plays on the second tap', () => {
+    const onPlay = vi.fn();
+    const { host } = mount(<Table onPlay={onPlay} />);
+    click(button(host, /^three of spades/));
+    expect(lifted(host)).toBe('3S');
+    expect(button(host, /^three of spades/).getAttribute('aria-label')).toBe('three of spades, lifted');
+    click(button(host, /^nine of hearts/));
+    expect(lifted(host)).toBe('9H');
+    expect(onPlay).not.toHaveBeenCalled();
+    click(button(host, /^nine of hearts/));
+    expect(onPlay.mock.calls).toEqual([[HAND[1]]]);
+    expect(lifted(host)).toBe('');
+  });
+
+  it('never plays when disabled, and says why when a card is not playable', () => {
+    const onPlay = vi.fn();
+    const onIllegal = vi.fn();
+    const a = mount(<Table onPlay={onPlay} disabled />).host;
+    click(button(a, /^three/));
+    click(button(a, /^three/));
+    drag(button(a, /^three/), 0, -90);
+    const b = mount(<Table onPlay={onPlay} playable={[HAND[1]!]} onIllegal={onIllegal} />).host;
+    click(button(b, /^three/));
+    expect(onIllegal).not.toHaveBeenCalled();
+    click(button(b, /^three/));
+    expect(onIllegal.mock.calls).toEqual([[HAND[0]]]);
+    expect(onPlay).not.toHaveBeenCalled();
+  });
+
+  it('lifts several in multi mode and lowers on the second tap', () => {
+    const onPlay = vi.fn();
+    const { host } = mount(<Table onPlay={onPlay} multi />);
+    click(button(host, /^three/));
+    click(button(host, /^king/));
+    expect(lifted(host)).toBe('3S KC');
+    click(button(host, /^three/));
+    expect(lifted(host)).toBe('KC');
+    expect(onPlay).not.toHaveBeenCalled();
+  });
+
+  it('drops a lifted card that leaves the hand', () => {
+    function Probe({ cards }: { cards: CardId[] }) {
+      const sel = useHandSelection({ cards });
+      return (
+        <>
+          <button onClick={() => sel.onTap(HAND[0]!)}>lift</button>
+          <output>{sel.lifted ?? 'none'}</output>
+        </>
+      );
+    }
+    const { host, render } = mount(<Probe cards={HAND} />);
+    click(button(host, 'lift'));
+    expect(host.querySelector('output')!.textContent).toBe(String(HAND[0]));
+    render(<Probe cards={HAND.slice(1)} />);
+    expect(host.querySelector('output')!.textContent).toBe('none');
+  });
+});
+
+describe('dragging', () => {
+  it('up 48 px plays once; less springs back', () => {
+    const onPlay = vi.fn();
+    const { host } = mount(<Table onPlay={onPlay} />);
+    drag(button(host, /^three/), 4, -40);
+    expect(onPlay).not.toHaveBeenCalled();
+    drag(button(host, /^three/), 4, -60);
+    expect(onPlay.mock.calls).toEqual([[HAND[0]]]);
+    expect(lifted(host)).toBe('');
+  });
+
+  it('sideways arranges, and a cancelled drag changes nothing', () => {
+    const { host } = mount(<Table onPlay={() => {}} />);
+    drag(button(host, /^three/), 145, 6);
+    expect(order(host)).toBe('9H KC 3S 2D');
+    const el = button(host, /^nine/);
+    pointer(el, 'pointerdown', 0, 0);
+    pointer(el, 'pointermove', 200, 0);
+    pointer(el, 'pointercancel', 200, 0);
+    expect(order(host)).toBe('9H KC 3S 2D');
+  });
+
+  it('is replaced by the arrow buttons when switched off', () => {
+    const onPlay = vi.fn();
+    const { host } = mount(<Table onPlay={onPlay} />, { drag: false });
+    drag(button(host, /^three/), 145, 0); // the click still counts as a tap
+    drag(button(host, /^nine/), 0, -90);
+    expect(order(host)).toBe('3S 9H KC 2D');
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(lifted(host)).toBe('9H');
+    click(button(host, 'Move card right'));
+    expect(order(host)).toBe('3S KC 9H 2D');
+    click(button(host, 'Move card left'));
+    click(button(host, 'Move card left'));
+    expect(order(host)).toBe('9H 3S KC 2D');
+    expect(button(host, 'Move card left').disabled).toBe(true);
+  });
+});
+
+describe('keyboard and names', () => {
+  it('has one tab stop, arrow keys, and Alt with arrows to arrange', () => {
+    const { host } = mount(<Table onPlay={() => {}} />);
+    const stops = () => [...host.querySelectorAll('[data-hand-index] button')].filter((b) => b.getAttribute('tabindex') === '0').map((b) => b.getAttribute('aria-label'));
+    expect(stops()).toHaveLength(1);
+    button(host, /^three/).focus();
+    key(document.activeElement!, 'ArrowRight');
+    expect(document.activeElement!.getAttribute('aria-label')).toMatch(/^nine of hearts/);
+    key(document.activeElement!, 'ArrowRight', { altKey: true });
+    expect(order(host)).toBe('3S KC 9H 2D');
+    expect(stops()[0]).toMatch(/^nine of hearts/);
+    key(document.activeElement!, 'End');
+    expect(document.activeElement!.getAttribute('aria-label')).toMatch(/^two of diamonds/);
+  });
+
+  it('names the hand and says which cards wait', () => {
+    const { host } = mount(<Table onPlay={() => {}} playable={[HAND[1]!]} />);
+    expect(host.querySelector('[role="group"]')!.getAttribute('aria-label')).toBe('Your hand, 4 cards');
+    expect(button(host, /^three/).getAttribute('aria-label')).toBe('three of spades, not playable right now');
+    expect(button(host, /^nine/).getAttribute('aria-label')).toBe('nine of hearts');
+  });
+
+  it('sorts by suit, then by rank', () => {
+    const { host } = mount(<Table onPlay={() => {}} />);
+    click(button(host, 'Sort: suits'));
+    expect(order(host)).toBe('3S 9H KC 2D');
+    click(button(host, 'Sort: ranks'));
+    expect(order(host)).toBe('2D 3S 9H KC');
+  });
+
+  it('draws groups first and keeps them in place', () => {
+    const onReorder = vi.fn();
+    const { host } = mount(<Hand cards={parseCards('KC 7S 2D 7H 7D')} groups={[parseCards('7S 7H 7D')]} onReorder={onReorder} />);
+    expect(order(host)).toBe('7S 7H 7D KC 2D');
+    drag(host.querySelector('[data-hand-index="0"] [data-tc-card]')!, 160, 0);
+    expect(onReorder).not.toHaveBeenCalled();
+    drag(host.querySelector('[data-hand-index="4"] [data-tc-card]')!, -300, 0);
+    expect(formatCards(onReorder.mock.calls[0]![0])).toBe('7S 7H 7D 2D KC');
+  });
+});

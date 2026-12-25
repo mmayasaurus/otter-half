@@ -98,12 +98,13 @@ describe('rng determinism', () => {
 
   it('only ever produces values of the documented shape', () => {
     const r = rng('shape');
+    let bad = 0;
     for (let i = 0; i < 5000; i++) {
       const u = r.uint32();
-      expect(Number.isInteger(u) && u >= 0 && u <= 0xffffffff).toBe(true);
       const f = r.next();
-      expect(f >= 0 && f < 1).toBe(true);
+      if (!Number.isInteger(u) || u < 0 || u > 0xffffffff || !(f >= 0 && f < 1)) bad++;
     }
+    expect(bad).toBe(0);
   });
 
   it('state() and rngFromState() resume exactly where a generator stopped', () => {

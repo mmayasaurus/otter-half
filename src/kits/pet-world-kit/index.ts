@@ -13,13 +13,23 @@ export type {
 
 export {
   moonPhase, tideState, coveSeason, timeOfDay, timeOfDayForHour, SEASON_NAMES, backdropTide, storyTide, coveClock,
-  useCoveClock, MoonGlyph,
-  DESTINATIONS, destination, destinationStatus, availableDestinations, blockerText, DestinationArt,
-  NEIGHBOURS, neighbour, neighbourLine, neighbourCue, NeighbourArt, useNeighboursMet,
-  HEDGE_LABELS, loadWorldPack, useWorldPack, discovery, factCard, factSourceHint, opinionOf, opinionLine,
-  otterPicksReply, DiscoveryGlyph, useDiscoveries, recordDiscovery, useFacts, unlockFact,
-  SATCHEL_ITEMS, availableSatchelItems, crewMember, composeVoyageStory, fillBlank, useStoryInputs, commitStory,
-  fillLine, StoryFillError,
-  SEASONS, currentSeasonDef, seasonProgress, HIDDEN_COVES, useHiddenCoves, syncHiddenCoves, reviveCove,
-  evaluateCoves,
-} from './_pending';
+} from './clock';
+export { DESTINATIONS, destination } from './destinations';
+export { destinationStatus, availableDestinations, blockerText } from './unlock';
+
+export { useCoveClock } from './useCoveClock';
+export { DestinationArt } from './art/DestinationArt';
+export { NeighbourArt } from './art/NeighbourArt';
+export { DiscoveryGlyph, MoonGlyph } from './art/glyphs';
+export { NEIGHBOURS, neighbour, neighbourLine, neighbourCue } from './neighbours';
+export { HEDGE_LABELS, loadWorldPack, useWorldPack, discovery, factCard, factSourceHint } from './pack';
+export { opinionOf, opinionLine, otterPicksReply } from './opinion';
+export { SATCHEL_ITEMS, availableSatchelItems, crewMember } from './satchel';
+export { composeVoyageStory, fillBlank } from './compose';
+export { fillLine, StoryFillError } from './fill';
+export { SEASONS, currentSeasonDef, seasonProgress } from './seasons';
+export { HIDDEN_COVES, evaluateCoves } from './coves';
+export {
+  useDiscoveries, recordDiscovery, useFacts, unlockFact, useStoryInputs, commitStory, useNeighboursMet,
+  useHiddenCoves, syncHiddenCoves, reviveCove,
+} from './logs';

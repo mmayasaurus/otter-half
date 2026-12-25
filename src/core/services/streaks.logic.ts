@@ -46,13 +46,17 @@ export function emptyStreak(): StreakState {
   return { count: 0, best: 0, total: 0, last: null, graceOn: null, recent: [] };
 }
 
-/** A complete StreakState from whatever is stored. */
+/**
+ * A complete StreakState from whatever is stored. Days in the optional `days` map (marks made on a phone that had
+ * not read the document yet) that come after `last` are counted on top.
+ */
 export function normalizeStreak(raw: unknown): StreakState {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
   const last = isDayKey(r.last) ? r.last : null;
   const recent = Array.isArray(r.recent) ? r.recent.filter(isDayKey).sort().slice(-RECENT_DAYS) : [];
-  return {
+  const days = r.days && typeof r.days === 'object' ? Object.keys(r.days).filter(isDayKey).sort() : [];
+  const base: StreakState = {
     count: last ? Math.max(1, n(r.count)) : 0,
     best: Math.max(n(r.best), last ? Math.max(1, n(r.count)) : 0),
     total: Math.max(n(r.total), last ? 1 : 0),
@@ -60,6 +64,7 @@ export function normalizeStreak(raw: unknown): StreakState {
     graceOn: isDayKey(r.graceOn) ? r.graceOn : null,
     recent,
   };
+  return days.reduce(markStreak, base);
 }
 
 function graceAvailable(state: StreakState, missed: DayKey): boolean {

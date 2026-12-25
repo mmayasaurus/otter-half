@@ -20,7 +20,8 @@ export function needsMet(i: { tonight: Tonight | null; facts: RaftFacts; raftAge
 }
 
 /** A pack is in play: toggled on, unlocked, and inside the heat cap. */
-export function packActive<P>(pack: PackDef<P>, ctx: DealContext): boolean {
+export function packActive<P>(pack: PackDef<P>,
+  ctx: Pick<DealContext, 'packsOn' | 'bondLevel' | 'raftAgeDays' | 'heatCap'>): boolean {
   if (!ctx.packsOn.has(pack.id)) return false;
   if (!packUnlocked(pack, ctx)) return false;
   if (pack.kind === 'warm' && ctx.heatCap < 2) return false;

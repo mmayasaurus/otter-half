@@ -53,12 +53,17 @@ All screens use `Screen` from `@/core/ui`. Paths are inside the feature (`nav.go
 | Path | Screen |
 |---|---|
 | `/` | Thread |
-| `/m/:month/:id` | Thread, scrolled to one message (deep link target for `UsRef` kind `message`) |
+| `/m/:month/:id` | Thread, scrolled to one message (the canonical in-app path) |
+| `/message/:ref` | Ref route. `ref` = `<month>.<id>`, split at the **first** dot → replace with `/m/:month/:id`. Malformed → `/` |
+| `/thread/:id`, `/day/:day` | Ref routes for the kinds `thread` and `day` → replace with `/` |
 | `/photo/:month/:id/:n` | Full-screen photo viewer (n = 0-based index in that message) |
 | `/search` | Search |
 | `/saved` | Starred and For later |
 | `/photos` | Photo gallery |
 | `/settings` | Chat settings |
+
+The ref routes exist because the common kit links every `UsRef` as `/f/<module>/<kind>/<encoded id>`
+(`refLink`). Any other unknown path goes to `/`.
 
 Sheets (Ear Mode, stickers, message menu, keep-as-keepsake) are not routes; they close on back.
 
@@ -71,7 +76,7 @@ Sheets (Ear Mode, stickers, message menu, keep-as-keepsake) are not routes; they
 - Partner `Avatar` (size 36, `presence` dot only while `usePresence().online`), partner name in `font-display`.
 - Subtitle, first match wins:
   1. partner typing → animated typing label "writing…" (the dots also show in the thread);
-  2. partner online and `presence.at` starts with `/f/us-chat` → "here with you";
+  2. `partnerInThread` (4.10) → "here with you";
   3. partner online elsewhere → "around";
   4. apart mode on (`useTogetherProfile()[0].apartMode`) → their local time, "07:42 for Sam", from
      `timeForBoth(now()).theirs`, refreshed every 30 s;
@@ -169,7 +174,7 @@ A popover anchored to the bubble: a reaction row on top, actions below.
   The action opens the **keep sheet**: title `TextField` (prefilled, section 4.12), kind `Chip`s (Memory ·
   Laugh · Win · First), `Button` "Keep it".
 - Unsend → `confirmDialog({ title: 'Unsend this message?', body: 'It disappears for both of you. A small
-  "unsent" line stays.', confirm: 'Unsend', tone: 'danger' })`.
+  "unsent" line stays.', confirmLabel: 'Unsend', danger: true })`.
 
 ### 3.4 Photos: staging, grid, viewer
 
@@ -409,10 +414,15 @@ in the previous snapshot of an already-loaded shard and is lower than the highes
   `const r = await sendWave('wave', chatRef)`, and the tap message is written regardless.
   - `'sent'` → the kit delivers the ping; chat skips its own gift notification for this message.
   - `'held-for-quiet-hours'` → same, no extra copy.
+  - `'too-soon'` (the kit allows one wave per subject per hour, and `chatRef` is one subject; no slot is used) →
+    a normal message with the normal batched notification, no toast.
+  - `'no-partner'` → a normal message; nothing is notified.
   - `'cap-reached'` → the message is a normal message (normal batched gift notification). Once per local day
     show the toast "That's today's three waves. This one's a quiet wave; it's in the thread for when they look."
   `chatRef = { module: 'us-chat', kind: 'thread', id: 'thread', title: 'Chat', emoji: '💬' }`.
 - The other five taps are ordinary messages with ordinary notifications.
+- Receiving side: when the thread is mounted and visible, call `notify.markAllRead('us-chat')` once per arrival
+  burst. The kit files the wave's inbox item under this module, so a wave that has been seen here is done.
 
 ### 4.8 Photos and the outbox
 
@@ -474,7 +484,12 @@ Missing shared cursor document = `{ shareSeen: true, preview: true }` with no `s
   until `TYPING_TTL_MS` after the last `typing`, or at once on `stop`, on any new partner message, or when
   presence goes offline. Hidden entirely when my typing setting is off. `typingReducer(state, event, t)` is
   pure.
-- Presence uses `usePresence()` `online` and `at` only. `lastSeen` is never read.
+- Presence uses `usePresence()` `online` and `state` only. `lastSeen` is never read.
+- **In the thread.** `at` alone is not enough: a phone locked on the thread can look online there for a minute
+  or two, and `/f/us-chat/search` is not the thread. While the thread screen is mounted **and**
+  `document.visibilityState === 'visible'`, publish `setPresence({ usChat: true })`; on hidden and on unmount
+  publish `setPresence({ usChat: null })`. `partnerInThread = presence.online && presence.state?.usChat === true`.
+  The header label and the skip rule in 4.14 both use it.
 
 ### 4.11 Ear Mode
 
@@ -511,7 +526,7 @@ Missing shared cursor document = `{ shareSeen: true, preview: true }` with no `s
   `body` = the text up to 500 characters, `photos` = the full blob ids, `kind` default `memory`
   (chips map to `memory`, `laugh`, `win`, `first`). `keep()` is idempotent per source; toast "Kept in
   Driftwood". The kit decides rendering; chat writes nothing else.
-- Deep link for that ref: `/f/us-chat/m/<m>/<id>`.
+- Deep link for that ref: whatever `refLink(source)` returns, which is `/f/us-chat/message/<m>.<id>` (3).
 
 ### 4.13 Search
 
@@ -527,7 +542,7 @@ Missing shared cursor document = `{ shareSeen: true, preview: true }` with no `s
 Run after each send (and after unsend), on the sender's phone:
 
 1. No partner → stop.
-2. Partner `online` and `presence.at` starts with `/f/us-chat` → stop (they are looking at it).
+2. `partnerInThread` (4.10) → stop (they are looking at it).
 3. `n` = the number of my non-unsent messages with id greater than `max(partnerShared.seen, id of the partner's
    newest message)` (missing values count as the empty string). If `n === 0` →
    `notify.clear('us-chat:new:' + partner.id)` and stop.
@@ -555,9 +570,10 @@ Never sent: reaction notifications, "seen" notifications, reminders to reply, an
 - `completesExchange(mine, partnerMessages, lastExchangeDay)` is true when a non-unsent partner message exists
   with the same `chatDay` as the message I just sent and `totals.lastExchangeDay !== chatDay`.
 - When true: `db.merge('us-chat.meta', 'totals', { lastExchangeDay: chatDay })`, then
-  `moment('chat.exchange', { about: { module: 'us-chat', kind: 'day', id: chatDay, title: 'Chat' },
-  quiet: true })`. The kit's moments table maps it to **2 Bond XP, no Shells, no Pearls, no feed line** and
-  de-duplicates by `about`. No on-screen celebration.
+  `moment('chat.exchange', { key: chatDay })`. The kit's row pays the caller **2 Bond XP, no Shells, no Pearls,
+  no feed line**, once per member per key. Do **not** pass `quiet`: in the kit `quiet` means "counters only", so
+  nothing would be paid. Only the phone that completed the exchange calls it, so a chat day pays 2 XP in all
+  (4 in the rare case where both phones complete it offline). No on-screen celebration.
 - Not evaluated when unpaired. `ear` markers do not count as either half.
 
 ## 5. Data model
@@ -649,7 +665,8 @@ interface Totals { messages: number; photos: number; firstAt?: number; lastExcha
 ```
 
 `messages` and `photos` change only through `db.inc`. This document is declared a **read-only shared
-contract** for `us-almanac` ("Our numbers"); only `us-chat` writes it.
+contract** for `us-almanac` ("Our numbers"); only `us-chat` writes it. The Almanac shows the larger of this and
+the kit's own `messagesSent` counter, so chat does **not** also call `moment('chat.message')`.
 
 ### 5.7 Write rules
 
@@ -667,7 +684,8 @@ contract** for `us-almanac` ("Our numbers"); only `us-chat` writes it.
 
 ### 5.8 Ephemeral and device-local
 
-- Channel `us-chat.live`: `{ t: 'typing' } | { t: 'stop' }`. Presence: `usePresence()` (`online`, `at`).
+- Channel `us-chat.live`: `{ t: 'typing' } | { t: 'stop' }`. Presence: `usePresence()` (`online`,
+  `state.usChat`), published as in 4.10.
 - `idb-keyval`: the photo outbox (`us-chat.outbox.<space.id>.<me.id>`), last 5 searches, collapsed-banner
   flags, the once-per-day "quiet wave" toast flag.
 - `useMySetting`: `us-chat.typing`, `us-chat.tray`, `us-chat.sounds`, `us-chat.recentStickers`,
@@ -756,7 +774,8 @@ instructive. Examples:
 ### 6.6 Stickers
 
 Chat ships no sticker art of its own beyond the six quick taps; the sheet shows `STICKERS` from
-`us-common-kit` (about 32).
+`us-common-kit` (12 in v1). Render whatever the array holds in a 4-column grid; never assume a count. With 12
+the Recent row is hidden.
 
 ## 7. Rewards, notifications, activity feed, stats
 
@@ -833,8 +852,9 @@ Chat ships no sticker art of its own beyond the six quick taps; the sheet shows 
    replaces the bubble with the unsent line on both phones, removes its reactions, and turns quotes of it into
    "Unsent message".
 10. Each quick tap sends with one tap, renders as an animated otter sticker wearing the sender's look, and
-    obeys the 3 s cooldown. The fourth wave of a day still posts in the thread, shows the "quiet wave" toast
-    once, and `useWavesLeftToday()` drove the dots.
+    obeys the 3 s cooldown. A second wave within the hour posts as an ordinary message without a toast. With
+    all three daily waves used (in Chat or elsewhere), the next one still posts and shows the "quiet wave"
+    toast once. `useWavesLeftToday()` drives the dots.
 11. A pins Ear Mode "just listen": B sees the banner with the job line and starters and gets one inbox item;
     a marker chip is in the thread; messages sent meanwhile carry `inEar` and their notification has no text
     preview. A taps "All good" → "That helped": the banner leaves both phones and the marker reads "that
@@ -904,14 +924,10 @@ photo grid and the Ear banner.
 
 **Assumptions, and asks of other owners** (work around locally; do not edit their files)
 
-1. `us-common-kit` moments table needs an entry `chat.exchange` (2 Bond XP, silent, no feed, de-duplicated by
-   `about`). If it is missing, `moment()` is expected to no-op.
-2. `us-common-kit` `openRef` must route `{ module: 'us-chat', kind: 'message', id: '<m>.<id>' }` to
-   `/f/us-chat/m/<m>/<id>` and `kind: 'thread'` to `/f/us-chat`.
-3. `notify.partner` with an existing `key` is assumed to replace that inbox item. If it instead keeps the
-   first, call `notify.clear(key)` before each `notify.partner`.
-4. `usePresence().at` is assumed to be an app path beginning `/f/<module-id>`. If its format differs, adapt
-   the "in the thread" test in one place (`data/notify.ts`).
+1. Confirmed: the kit's moments table has `chat.exchange` (2 Bond XP, keyed, no feed).
+2. Confirmed: `openRef` goes to `/f/<module>/<kind>/<id>`; the ref routes in section 3 receive it.
+3. Confirmed: `notify.partner` with an existing `key` replaces that inbox item and makes it unread again.
+4. Confirmed: `usePresence().at` is the app path. It cannot tell a locked phone from an open one, hence 4.10.
 5. Private documents share the collection's id space, so every private id is prefixed with the member id. If a
    member id plus a message id could exceed the 80-character id limit, shorten with a stable hash of the pair.
 6. `us-almanac` may read `us-chat.meta/totals`. No other module reads chat collections.
@@ -945,3 +961,11 @@ pan polish (keep pinch and buttons) → recent-reactions and recent-stickers row
 - A quiet digest of reactions received on older messages.
 - Paste-an-image, drag to reorder staged photos, more than four photos as an album.
 - "Talk it out to your otter" solo fallback for Ear Mode (belongs with the Cove's journal).
+
+### Changes (critic pass, for anyone already building)
+
+- `chat.exchange` is called with `{ key: chatDay }` and without `quiet` (4.15).
+- New ref routes `/message/:ref`, `/thread/:id`, `/day/:day` (3).
+- "Here with you" and the skip-notification rule use the published `usChat` presence key, not `at` (4.10, 4.14).
+- Wave results `too-soon` and `no-partner` are handled; the thread marks its inbox items read (4.7).
+- `confirmDialog` takes `confirmLabel` and `danger` (3.3). The kit ships 12 stickers (6.6).

@@ -1,5 +1,5 @@
 // Canvas Kit — the contract. Every public type of the kit lives here; index.ts re-exports them.
-import type { ReactElement, Ref } from 'react';
+import type { Ref } from 'react';
 
 /** One continuous touch. `pts` holds x, y, dt triples: x and y are integers 0..1023 (0,0 = top left of the page;
  *  1023 = right edge / bottom edge), dt is integer ms since the previous point of this stroke (first dt is 0). */
@@ -131,6 +131,8 @@ export interface DrawingReplayProps {
   gapCap?: number;
   /** default true */
   penTip?: boolean;
+  /** pen-tip colour, e.g. the artist's `member.color`; default the partner's */
+  tipColor?: string;
   paper?: Paper;
   /** once per mount */
   onEnd?: () => void;
@@ -210,6 +212,3 @@ export interface DrawingChunkDoc {
   /** at most 5,900 characters; the whole document JSON stays under 6 KB */
   data: string;
 }
-
-/** What every component of the kit returns. */
-export type KitElement = ReactElement;

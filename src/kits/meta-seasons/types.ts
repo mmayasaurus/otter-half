@@ -103,12 +103,12 @@ export interface SeasonalOpts {
 export interface PathStep {
   /** 1..28 */
   n: number;
-  /** Shells are paid to each partner. */
+  /** Shells are one member's share; both shares land in the shared wallet. */
   reward: { shells?: number; pearls?: number; itemRef?: string };
   /** True on step 24 only. */
   headline?: boolean;
-  /** The economy key that pays this step; the amounts above are for display. */
-  key: RewardKey;
+  /** The economy key that pays this step (amounts above are for display). Absent when the step pays only an item. */
+  key?: RewardKey;
   /** Present on item steps. */
   name?: string;
   icon?: IconSpec;
@@ -261,12 +261,12 @@ export interface PackDef {
   }[];
 }
 
-/** One day of the Tide Chart as the path engine needs it. */
+/** One day as the path engine needs it: `DayRecord` of `@/core/days` with `pawHold` called `held`. */
 export interface ChartDayIn { day: DayKey; stamps: 0 | 1 | 2; held: boolean }
 
 /** A notice as `@/core/notify` takes it (structural twin of NoticeInput). */
 export interface NoticeInput {
-  to: MemberId | 'partner';
+  to: MemberId | 'partner' | 'both';
   cls: 'partner' | 'turn' | 'app';
   kind: string;
   moduleId: string;
@@ -290,12 +290,16 @@ export interface FeedPost {
   dedupeKey?: string;
 }
 
+/** A finished path, kept as a card (structural twin of the input of `saveCard` in `@/core/keepsakes`). */
+export interface PathKeepsake { kind: 'season-path'; id: string; title: string; line: string; data: Record<string, unknown> }
+
 /** Every outside call goes through this object (11.2). */
 export interface AlmanacPorts {
   now(): number;
   localDay(memberId?: MemberId, atMs?: number): DayKey;
   chart(): ChartDayIn[];
-  unlock(): { open: boolean; openedAt?: number; rule: { level: number; day: number } };
+  /** `opensOn`: when the day rule opens it, epoch ms; absent once open or when unknown. */
+  unlock(): { open: boolean; openedAt?: number; opensOn?: number; rule: { level: number; day: number } };
   grant(req: { key: RewardKey; sourceId: string; memberId?: MemberId }): Promise<unknown>;
   preview(key: RewardKey): { shells: number; pearls: number; bondXp: number };
   notify?(n: NoticeInput): Promise<unknown>;
@@ -303,4 +307,5 @@ export interface AlmanacPorts {
   post?(p: FeedPost): Promise<void>;
   bump?(stat: string, by?: number): void;
   holidaysActive?(): boolean;
+  saveCard?(card: PathKeepsake): Promise<unknown>;
 }

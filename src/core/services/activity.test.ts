@@ -85,6 +85,16 @@ describe('activity.post', () => {
     await expect(activity.post({ feature: '', text: 'x' })).rejects.toThrow();
   });
 
+  it('removes an item by its key, also after the month has turned', async () => {
+    fake.setNow(Date.parse('2026-12-31T23:58:00Z'));
+    await activity.post({ feature: 'pet-care', text: 'made the otter glow', key: 'care:9' });
+    await activity.post({ feature: 'pet-care', text: 'swept the deck', key: 'care:10' });
+    fake.advance(5 * 60_000);
+    await activity.remove('care:9');
+    await activity.remove('never-posted');
+    expect(fake.all<any>('core.activity.2026-12').map((d) => d.data.key)).toEqual(['care:10']);
+  });
+
   it('removes an item', async () => {
     const id = (await activity.post({ feature: 'a-b', text: 'oops' })) as string;
     await activity.remove({ id, at: fake.now() });

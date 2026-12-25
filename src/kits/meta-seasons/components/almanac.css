@@ -1,0 +1,155 @@
+/* The Almanac's own art. Everything mixes the app's semantic tokens, so both themes follow by themselves; only the
+   night-sky scenes keep one fixed pair of blues, because a night is dark in either theme. */
+.al-scene {
+  --al-night-1: #14284a;
+  --al-night-2: #2b4c78;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+}
+.al-scene text { font-family: var(--font-display, serif); }
+
+.al-trail { position: relative; list-style: none; margin: 0; padding: 0; }
+.al-node {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+  touch-action: manipulation;
+}
+.al-node__face {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  font-weight: 700;
+}
+.al-node[data-state='ahead'] .al-node__face {
+  background: var(--oh-surface);
+  border: 2px dashed var(--oh-line-strong);
+  color: var(--oh-ink-2);
+}
+.al-node[data-state='reached'] .al-node__face {
+  background: var(--oh-tone);
+  border: 3px solid var(--oh-surface);
+  color: var(--oh-tone-ink);
+  box-shadow: 0 0 0 2px var(--oh-tone), 0 5px 10px -4px rgb(var(--oh-shadow-rgb) / 0.55);
+}
+.al-node[data-state='opened'] .al-node__face {
+  background: var(--oh-tone-soft);
+  border: 2px solid var(--oh-tone);
+  color: var(--oh-ink);
+}
+.al-node:active .al-node__face { transform: scale(0.94); }
+.al-node:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 3px; }
+.al-node__tick {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--oh-tone);
+  color: var(--oh-tone-ink);
+  border: 2px solid var(--oh-surface);
+}
+.al-node__dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: var(--oh-accent);
+  border: 2px solid var(--oh-surface);
+}
+.al-faint { filter: grayscale(0.7); opacity: 0.75; }
+:root[data-theme='dark'] .al-faint { filter: grayscale(0.45) brightness(1.35); opacity: 0.85; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .al-faint { filter: grayscale(0.45) brightness(1.35); opacity: 0.85; }
+}
+
+.al-mist {
+  pointer-events: none;
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  background: linear-gradient(to bottom, transparent, var(--oh-surface) 58%);
+}
+
+.al-pip { width: 14px; height: 14px; border-radius: 999px; border: 2px solid var(--oh-tone); background: transparent; }
+.al-pip[data-on='true'] { background: var(--oh-tone); }
+
+.al-draw { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; }
+
+.al-choice {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border: 2px solid var(--oh-line);
+  background: var(--oh-surface);
+  color: var(--oh-ink);
+  text-align: start;
+}
+.al-choice[aria-checked='true'] { border-color: var(--oh-primary); background: var(--oh-primary-soft); }
+.al-choice:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 2px; }
+.al-choice__mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid var(--oh-line-strong);
+}
+.al-choice[aria-checked='true'] .al-choice__mark { border: 7px solid var(--oh-primary); }
+
+.al-paper {
+  background: var(--oh-surface-2);
+  border-radius: 18px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion]) .al-wobble { animation: al-wobble 4.8s ease-in-out infinite; transform-origin: 50% 90%; }
+  :root:not([data-reduced-motion]) .al-sway { animation: al-sway 5s ease-in-out infinite; transform-origin: 50% 0; }
+  :root:not([data-reduced-motion]) .al-drift { animation: al-drift 9s linear infinite; }
+  :root:not([data-reduced-motion]) .al-bob { animation: al-bob 5.5s ease-in-out infinite; }
+  :root:not([data-reduced-motion]) .al-twinkle { animation: al-twinkle 3.4s ease-in-out infinite; }
+  :root:not([data-reduced-motion]) .al-spin { animation: al-spin 26s linear infinite; transform-origin: center; }
+  :root:not([data-reduced-motion]) .al-flip { animation: al-flip 0.8s ease-out both; transform-origin: 50% 50%; }
+  :root:not([data-reduced-motion]) .al-pop { animation: al-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+  :root:not([data-reduced-motion]) .al-draw { animation: al-draw 3.2s ease-in-out both; }
+  :root:not([data-reduced-motion]) .al-fold { animation: al-fold 0.7s ease-in both; }
+}
+@keyframes al-wobble { 0%, 78%, 100% { transform: rotate(0); } 82% { transform: rotate(-9deg); } 87% { transform: rotate(8deg); } 92% { transform: rotate(-5deg); } 96% { transform: rotate(3deg); } }
+@keyframes al-sway { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.4deg); } }
+@keyframes al-drift { from { transform: translate(-14px, -16px); } to { transform: translate(18px, 96px); } }
+@keyframes al-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3.5px); } }
+@keyframes al-twinkle { 0%, 100% { opacity: 0.95; } 50% { opacity: 0.35; } }
+@keyframes al-spin { to { transform: rotate(360deg); } }
+@keyframes al-flip { 0% { transform: perspective(320px) rotateY(-92deg); } 100% { transform: perspective(320px) rotateY(0); } }
+@keyframes al-pop { 0% { transform: scale(0.3) rotate(-8deg); } 60% { transform: scale(1.12) rotate(3deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes al-draw { 0% { stroke-dashoffset: 1; opacity: 1; } 80% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes al-fold { 0% { transform: none; opacity: 1; } 60% { transform: scale(0.5, 0.18) translateY(20px); opacity: 1; } 100% { transform: scale(0.1) translateY(60px); opacity: 0; } }
+
+.al-spark {
+  pointer-events: none;
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #e6fffb 0 20%, #8ff0ee 40%, transparent 70%);
+  animation: al-fade 1.1s ease-out both;
+}
+@keyframes al-fade { from { opacity: 1; transform: scale(0.6); } to { opacity: 0; transform: scale(1.6); } }

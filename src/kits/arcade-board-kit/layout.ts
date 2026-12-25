@@ -126,7 +126,7 @@ export function hexCellAtPoint(layout: BoardLayout, px: number, py: number): { c
   for (let row = r0 - 1; row <= r0 + 1; row++) {
     if (row < 0 || row >= rows) continue;
     const shift = (row & 1) === 1 ? cell / 2 : 0;
-    const col = Math.round((px - layout.x - cell / 2 - shift) / cell);
+    const col = Math.round((px - layout.x - cell / 2 - shift) / cell) + 0; // + 0 turns -0 into 0
     if (col < 0 || col >= cols) continue;
     const cx = layout.x + col * cell + cell / 2 + shift;
     const cy = layout.y + row * pitch + cell / 2;
@@ -134,7 +134,7 @@ export function hexCellAtPoint(layout: BoardLayout, px: number, py: number): { c
     if (d < bestD) {
       // rows are visited in ascending order, so a strict '<' keeps the lowest row on a tie
       bestD = d;
-      best = { col, row };
+      best = { col, row: row + 0 };
     }
   }
   if (!best || bestD > 0.36 * cell * cell) return null;

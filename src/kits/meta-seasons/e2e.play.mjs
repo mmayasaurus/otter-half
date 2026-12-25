@@ -1,0 +1,137 @@
+// The two-phone scenario of the spec (section 10, item 20) through the real routes, documents and economy. The day,
+// the stamps and the unlock come from the dev handle (dev/handle.ts), set alike on both phones.
+export const route = '/almanac';
+export const timeout = 420;
+
+const dev = (page, fn, ...args) => page.evaluate(([name, rest]) => window.__almanacDev[name](...rest), [fn, args]);
+const stone = (page, n, state) => page.getByRole('button', { name: new RegExp(`^Step ${n} of 28, .*, ${state}$`) });
+/** The shared purse, straight from the platform's wallet on that phone. */
+const purse = (page) => page.evaluate(async () => {
+  const { shells, pearls } = (await import('/src/core/services/index.ts')).rewards.wallet();
+  return { shells, pearls };
+});
+
+export default async function ({ a, b, shot, step, expect, goto, ready }) {
+  const both = (fn) => Promise.all([fn(a, 'a'), fn(b, 'b')]);
+  /** In-app navigation keeps the dev handle; a cold open would lose it. */
+  const nav = async (page, path) => {
+    await page.evaluate(async (to) => (await import('/src/core/nav.ts')).go(to), path);
+    await ready(page);
+  };
+  const day = (d) => both((p) => dev(p, 'setDay', d));
+  const names = await both((p) => p.evaluate(async () => (await import('/src/core/sdk/index.ts')).session.get().me.name));
+
+  await step('the runtime is up and it is 4 January 2027', async () => {
+    await both((p) => p.waitForFunction(() => window.__almanacDev !== undefined));
+    await day('2027-01-04');
+    await both((p) => expect(p.getByText('Monday 4 January')).toBeVisible());
+  });
+
+  await step('one answer settles the season for both', async () => {
+    await both((p) => expect(p.getByRole('dialog', { name: 'Which season is it where you are?' })).toBeVisible());
+    await shot('season-question');
+    await a.getByRole('radio', { name: 'Winter' }).click();
+    await a.getByRole('button', { name: 'That\'s right' }).click();
+    await both((p) => expect(p.getByRole('dialog')).toHaveCount(0));
+    await both((p) => expect(p.getByText('Winter', { exact: true }).first()).toBeVisible());
+    await shot('year');
+  });
+
+  await step('before the unlock the paths show a date, and stamps earn nothing', async () => {
+    await both((p) => nav(p, '/almanac/paths'));
+    await both((p) => expect(p.getByText(/^Season paths open at Bond 9, or on /)).toBeVisible());
+    await shot('locked');
+    await both((p) => dev(p, 'openPaths'));
+    await both((p) => expect(p.getByText(/step 0 of 28/).first()).toBeVisible());
+  });
+
+  await step('stamps and a Paw Hold are three steps, however often they are counted', async () => {
+    await both((p) => dev(p, 'stamp', 'me'));
+    await both((p) => expect(p.getByText('Today: 1 step', { exact: true })).toBeVisible());
+    await both((p) => dev(p, 'stamp', 'both', true));
+    await both((p) => expect(p.getByText('Today: 3 steps')).toBeVisible());
+    await both((p) => dev(p, 'stamp', 'both', true));
+    await both((p) => expect(p.getByText(/step 3 of 28/).first()).toBeVisible());
+    await day('2027-01-05');
+    await both((p) => dev(p, 'stamp', 'both', true));
+    await both((p) => expect(p.getByText(/step 6 of 28/).first()).toBeVisible());
+    for (let n = 1; n <= 6; n++) await expect(stone(a, n, 'reached, not opened')).toBeVisible();
+  });
+
+  await step('one phone opens all six: both see it, and it is paid once', async () => {
+    const before = await purse(a);
+    await a.getByRole('button', { name: 'Open all (6)' }).click();
+    await expect(a.getByRole('dialog', { name: 'Opened 6 gifts' })).toBeVisible();
+    for (let n = 1; n <= 6; n++) await expect(stone(b, n, 'opened')).toBeVisible();
+    await expect(b.getByText(`${names[0]} opened 6 gifts: Frost Fern Pane, 50 Shells each.`)).toBeVisible();
+    await both((p) => expect.poll(async () => (await purse(p)).shells).toBe(before.shells + 100));
+    await both((p) => expect.poll(async () => (await dev(p, 'read')).earned.length).toBe(1));
+    await shot('six-gifts');
+    await a.getByRole('button', { name: 'Lovely' }).click();
+  });
+
+  await step('a switch shows on the other phone and moves only new steps', async () => {
+    await nav(b, '/almanac/paths/greenwater');
+    await b.getByRole('button', { name: 'Walk this one' }).click();
+    await expect(a.getByText('Now walking: Greenwater Path')).toBeVisible();
+    await day('2027-01-06');
+    await both((p) => dev(p, 'stamp', 'me'));
+    await both((p) => expect.poll(async () => (await dev(p, 'read')).steps).toMatchObject({ greenwater: 1, frostglass: 6 }));
+    await shot('switched');
+  });
+
+  await step('a shared day, and a plan only its writer can read', async () => {
+    await nav(a, '/almanac/days/new');
+    await a.getByRole('button', { name: 'Our anniversary' }).click();
+    await a.getByLabel('Month').selectOption('1');
+    await a.getByLabel('Day', { exact: true }).selectOption('13');
+    await a.getByRole('button', { name: 'Save' }).click();
+    await nav(b, '/almanac/days');
+    await both((p) => expect(p.getByText('Wednesday 13 January')).toBeVisible());
+    await both((p) => p.getByRole('button', { name: /Our anniversary/ }).click());
+    await both((p) => expect(p.getByText('Only you can see this.')).toBeVisible());
+    await a.getByLabel('Your plan').fill('Pancakes on the roof');
+    await a.getByLabel('Your plan').blur();
+    await expect.poll(async () => (await dev(a, 'read')).prep).toBe(1);
+    await b.waitForTimeout(1500);
+    await expect(b.getByLabel('Your plan')).toHaveValue('');
+    expect((await dev(b, 'read')).prep).toBe(0);
+    await shot('prep');
+  });
+
+  await step('two sealed answers open together and pay three Pearls once', async () => {
+    await both((p) => dev(p, 'setPairedDay', '2026-12-06'));
+    await both((p) => nav(p, '/almanac/raft-days/1'));
+    const before = await purse(a);
+    await a.getByLabel('Your answer').fill('The smell of rain on the deck');
+    await a.getByRole('button', { name: 'Seal my answer' }).click();
+    await expect(b.getByText(`${names[0]}'s answer is sealed until yours is in.`)).toBeVisible();
+    await expect(b.getByText('The smell of rain on the deck')).toHaveCount(0);
+    await shot('sealed');
+    await b.getByLabel('Your answer').fill('Tea at midnight');
+    await b.getByRole('button', { name: 'Seal my answer' }).click();
+    for (const text of ['The smell of rain on the deck', 'Tea at midnight']) await both((p) => expect(p.getByText(text)).toBeVisible());
+    await both((p) => expect.poll(async () => (await purse(p)).pearls).toBe(before.pearls + 3));
+    await shot('revealed');
+  });
+
+  await step('a small tide leaves one gift for both', async () => {
+    await day('2027-01-08');
+    await both((p) => dev(p, 'stamp', 'me'));
+    await both((p) => nav(p, '/almanac/tide/tide.first-slides'));
+    await both((p) => expect(p.getByRole('button', { name: 'Washed up: open it' })).toBeVisible());
+    await b.getByRole('button', { name: 'Washed up: open it' }).click();
+    await expect(b.getByRole('dialog', { name: 'Snow-Slide Ramp' })).toBeVisible();
+    await expect(a.getByText(/^In the Cove since /)).toBeVisible();
+    await shot('tide-gift');
+  });
+
+  await step('the card is on Home and the section in the settings', async () => {
+    await both((p) => dev(p, 'read'));
+    await goto(a, '/settings');
+    await expect(a.getByText('Show moon tides')).toBeVisible();
+    await goto(b, '/');
+    await expect(b.getByText(/Our anniversary|Path/).first()).toBeVisible();
+    await shot('home-and-settings');
+  });
+}

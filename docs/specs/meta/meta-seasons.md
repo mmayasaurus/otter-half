@@ -2,14 +2,14 @@
 
 Kind: kit · Size: L · Priority: 2 · Depends on: `meta-voice`, `meta-economy`, `meta-rhythm`
 Code: `src/kits/meta-seasons/` (client only; no Worker code)
-Facade: `@/core/almanac` · Shell routes: `/almanac/*`
+Facade: `@/core/almanac` · Shell extension: `src/kits/meta-seasons/shell.ts` (3.8), route `/almanac/*`
 
 Read with `docs/BRIEF.md` and `docs/specs/meta/_overview.md`. Names used here (the Almanac, small tides, Raft Day,
 Together Days, Paw Hold, Tide Chart) are fixed by the overview. Names introduced here are listed in 6.9.
 
 Soft dependencies, all reached through facades and all injectable as fakes (11.2): `@/core/notify` and
 `@/core/feed` (`meta-notify`), `@/core/consent` (`meta-settings`, for the holiday switch and the settings section),
-`@/core/stats` (platform). The kit builds, runs and passes its tests with none of them present.
+`@/core/keepsakes` (`bumpStat` and `saveCard`). The kit builds, runs and passes its tests with none of them present.
 
 ---
 
@@ -38,7 +38,7 @@ Nothing needs both phones online at once.
 | Hemisphere and season names | the Raft | both | either (last write wins) |
 | Season, small tides, moon tides | computed on each phone from the date | both, each on their own local day | nobody |
 | Active path, steps, claims | the Raft | both, live | either partner walks, switches and claims |
-| Path rewards | the Raft (items, Pearls) and each partner (Shells, paid to both) | both | granted once per step, whoever opens it |
+| Path rewards | the Raft: items, Pearls, and Shells into the shared wallet (one share for each of you) | both | granted once per step, whoever opens it |
 | Small-tide gift | the Raft | both | either opens it; it lands for both |
 | Raft Day question | the Raft | both see the question; each answer is sealed until both exist | each writes only their own answer |
 | Your Days (up to six) | the Raft | both | either adds, edits or removes |
@@ -196,10 +196,10 @@ export function isAlmanacTag(tag: string): boolean;                  // new: for
 ```ts
 export interface PathStep {
   n: number;                                                        // 1..28
-  reward: { shells?: number; pearls?: number; itemRef?: string };   // shells are paid to each partner
+  reward: { shells?: number; pearls?: number; itemRef?: string };   // shells = one member's share; both shares land in the shared wallet
   headline?: boolean;                                               // true on step 24 only
   // new below
-  key: RewardKey;                    // the economy key that pays this step (7.1); amounts above are for display
+  key?: RewardKey;                   // the economy key that pays this step (7.1); absent when the step pays only an item
   name?: string; icon?: IconSpec; blurb?: string;                   // present on item steps
 }
 export interface PathDef {
@@ -308,16 +308,45 @@ export function PrepCard(p: { prompt: PrepPrompt }): JSX.Element;
 export function TodayRibbon(): JSX.Element | null;                                  // the headline entry, one line
 export function SeasonQuestionSheet(p: { open: boolean; onClose(): void }): JSX.Element;   // hemisphere (4.2)
 
-/** Mounted once by the shell inside the signed-in frame. Renders nothing. Does all once-only work (4.14). */
+/** Mounted once through the shell slot `app.overlay` (below). Renders nothing. Does all once-only work (4.14). */
 export function AlmanacRuntime(): null;
 
-/** Manifest-shaped slots for the hub's probes (the kit has no feature manifest of its own). */
+/** Hooks for a host that takes hooks instead of blocks (`configureHome({ systemCards })`, the Locker). */
 export const almanacSlots: {
   id: 'meta-seasons';
   homeCard: () => HomeCard | null;                  // a hook: the path card, or the prep card, or null (3.11 H1)
   settingsSection: () => SettingsSection | null;    // a hook: 'The Almanac', order 70
 };
 ```
+
+**The kit's shell extension** is the only way it reaches the shell (PLATFORM.md section 16). Nobody edits
+`src/core/shell`, and there is no `registerSystemSlots`:
+
+```ts
+// src/kits/meta-seasons/shell.ts, bundled eagerly: types and defineShell only
+import { defineShell } from '@/core/registry';
+export default defineShell({
+  id: 'meta-seasons',
+  routes: [{ path: '/almanac/*', load: () => import('./screens/AlmanacScreen'), tab: 'home' }],   // also matches '/almanac'
+  blocks: {
+    'app.overlay':        [{ id: 'almanac-runtime', load: () => import('./Runtime'), order: 40 }],
+    'home.cards':         [{ id: 'almanac', load: () => import('./blocks/HomeBlock'), order: 30 }],
+    'settings.sections':  [{ id: 'almanac', load: () => import('./blocks/SettingsBlock'), order: 70 }],
+    'meta-recap.sources': [{ id: 'almanac', load: () => import('./blocks/RecapSource') }],
+  },
+});
+```
+
+- Every loaded file has a default export. A block returns `null` when it has nothing to show.
+- `HomeBlock` renders `almanacSlots.homeCard()`. When the built `meta-home` takes its cards through
+  `configureHome({ systemCards })`, hand it `almanacSlots.homeCard` and drop the `home.cards` entry: one path,
+  never both. The same rule holds for `settings.sections` and `almanacSlots.settingsSection`.
+- `RecapSource` receives `{ offerSuggestions(providerId, candidates) }` (shape in the recap spec, copied, not
+  imported) and offers, in an effect: class `day` for each Your Day or small tide that starts in the next seven
+  days (`ref: 'day:' + entryId + ':' + start`, `vars: { label, weekday }`, link to the entry), and class
+  `season-step` when a path step is claimable (`ref: 'season-step:' + pathId + '.' + n`, `vars: { path }`, link
+  `/almanac/paths`). A Your Day that honours one partner is left out, because its preparation is private (4.6).
+- `dev/demo.html` mounts every screen with fake ports, so the kit can be seen before the shell loads it.
 
 ### 3.9 Usage examples
 
@@ -328,7 +357,8 @@ import { seasonalPick } from '@/core/almanac';
 import { localDay } from '@/core/days';
 
 const unseen = QUESTIONS.filter(q => !answeredIds.has(q.id));        // { id, text, tags?: string[] }[]
-const [today] = seasonalPick(unseen, `us-daily:${raftId}:${localDay()}`, 1);
+const day = localDay();                                             // for a SHARED question: the day stored in the shared document
+const [today] = seasonalPick(unseen, `us-daily:${raftId}:${day}`, 1, { day });
 // On most winter days this is a coin flip between a winter question and any question; during Glimmer Nights a
 // question tagged 'night-water' is certain to come first; in every case nothing is ever removed from the bank.
 ```
@@ -348,12 +378,11 @@ const { tags } = useAlmanac();
 const offerBeachcombing = tags.includes('low-low');
 ```
 
-The home card slot, as the shell wires it:
+The home card, when home is configured with hooks (otherwise the `home.cards` block in 3.8 does it):
 
 ```ts
-import { almanacSlots, AlmanacRuntime } from '@/core/almanac';
-registry.registerSystemSlots(almanacSlots);          // see 11.5; home never imports this kit
-// <AlmanacRuntime /> sits next to <ToastHost /> in the shell
+import { almanacSlots } from '@/core/almanac';
+configureHome({ systemCards: [almanacSlots.homeCard /* , ... */] });
 ```
 
 A feature that wants its own themed content during a path the couple is walking:
@@ -427,7 +456,7 @@ data at once (the calendar is computed, so there is never a spinner for it).
 
 1. Tap a wobbling gift. The button shows a small spinner inside the node while the claim is sent.
 2. Success by me: the node pops open, the reward flies to a centre card ("Icicle String Lights", blurb, "It's in
-   the Cove for you both", or `RewardChips` for Shells and Pearls with "for each of you" under Shells). Button:
+   the Cove for you both", or `RewardChips` for Shells and Pearls with "for each of you" under Shells; the shared wallet gets both shares). Button:
    "Lovely". Step 24 uses the larger headline ceremony (8).
 3. Success by partner (they tapped first): same card, with the line "{name} opened this one a moment ago."
 4. Offline: the node stays wrapped; a line under the trail says "This one needs a connection."
@@ -435,7 +464,7 @@ data at once (the calendar is computed, so there is never a spinner for it).
 
 **P2 Opened while you were away**
 
-A strip at the top of A2: "{name} opened 2 gifts: Frost Fern Pane, 25 Shells each." Tapping replays the open
+A strip at the top of A2: "{name} opened 2 gifts: Frost Fern Pane, 20 Shells each." Tapping replays the open
 animation for each without granting anything. The strip clears when seen (private marker).
 
 **A4 Your Days** (`/almanac/days`, `/almanac/days/new`, `/almanac/days/:id`)
@@ -483,14 +512,17 @@ closes the sheet on both phones. Offline it still works: the write is a plain me
 
 Returns, in this order of precedence, at most one card:
 
-1. `PrepCard` for the nearest prompt (priority 70, dismissible; private to this phone).
+1. `PrepCard` for the nearest prompt (priority 68, dismissible; private to this phone).
 2. `SeasonPathCard` when paths are open: path title, a seven-node window of the trail centred on the next step,
    "step 11 of 28", `TodayRibbon`, and "Open gift" when any path or washed-up tide has something to open (the
-   button links to where it is). Priority 60 when there is a gift to open or a headline entry today, otherwise
-   30. When `allWalked` and there is nothing to open and no headline, the slot returns `null`.
-3. A calendar-only card when paths are locked but there is a headline entry today (tide, Raft Day, Your Day):
-   `SeasonBadge`, `TodayRibbon`, link to A6. Priority 50.
+   button links to where it is). Priority 92 when one of the Your Days is today, 65 when there is a gift to open,
+   55 when another headline entry is on, otherwise 45. When `allWalked` and there is nothing to open and no headline, the slot returns `null`.
+3. A calendar-only card when paths are locked but there is a headline entry today (tide, moon, Your Day):
+   `SeasonBadge`, `TodayRibbon`, link to A6. Priority 92 for a Your Day, else 55.
 4. Otherwise `null`.
+
+Priorities are the home kit's bands (0 to 100, higher sits nearer the top). Raft Day has its own card from
+`meta-recap` at 95, so a Raft Day alone never makes the calendar-only card; the ribbon still names it.
 
 ---
 
@@ -628,17 +660,22 @@ peakDay(instant) = the UTC calendar date of the instant, as a DayKey label
 - Event id `raft-day`. Strong tags `raft-day`, `us`; when *n* is a multiple of 12 also `raft-year`.
 - **Question.** For *n* not a multiple of 12: `RAFT_DAY_QUESTIONS[(n - 1) mod 24]`. For multiples of 12:
   `RAFT_YEAR_QUESTIONS[(n / 12 - 1) mod 4]`. Both phones compute the same question; nothing is stored.
+- **Question helper.** `raftDayQuestion(n, monthly, yearly)` in `calendar/raftday.ts` is that rule as a pure
+  function over any two banks; `useRaftDay()` calls it with the kit's own.
 - **Answers.** Each partner writes one sealed document for the Raft Day (5.1). Text is trimmed, 1 to 280
   characters. An answer can be rewritten until both exist. The moment both exist the server reveals both and
   they are final.
 - **Pearls.** When a phone first sees both answers revealed for Raft Day *n* it requests
-  `rewards.grant({ key: 'milestone.raft-day', moduleId: 'meta-seasons', sourceId: 'raftday.' + n })` (3 Pearls,
-  one-off). The grant is idempotent, so both phones may ask. Pearls land on the day the second answer lands
+  `rewards.grant({ key: 'milestone.raft-day', moduleId: 'meta-seasons', sourceId })` (3 Pearls, one-off), where
+  `sourceId` is the month of the Raft Day's date, `raftDayDate(n, pairedDay).slice(0, 7)`, such as `'2027-01'`
+  (economy's convention, 4.4 there; two Raft Days never share a month). The grant is idempotent, so both phones
+  may ask. Pearls land on the day the second answer lands
   (overview D3), whatever the date.
 - **No closing.** Raft Day questions never close. A couple who answer month 3 in month 9 still get the reveal and
   the Pearls. There is no list of "missed" months: unanswered rows read "Open".
-- **Ownership split.** This kit: date, tags, question, answers, Pearls, the A5 screens, one feed moment.
-  `meta-recap`: the celebration card on home and the keepsake card.
+- **Ownership split.** This kit alone: date, tags, question, answers, Pearls, the A5 screens, the
+  `raftday.today` notice and the `raftday.done` feed moment. `meta-recap`: the celebration card on home and the
+  keepsake card. It reads the date and the question from here, and grants, notifies and posts nothing.
 
 ### 4.6 Your Days and preparation
 
@@ -741,6 +778,11 @@ only soft matches the first item is a match for about half of all seeds; any str
 Callers own everything else: filtering out what was already used, choosing a seed that changes as often as
 they want variety (include the day for daily picks), and tagging their content from the vocabulary in 6.1.
 
+**Picks both phones must agree on.** Two partners can be on different local days (time zones, the hour before
+04:00) and one phone may not have synced a new Your Day yet. For anything shared, one phone picks and stores the
+result in a document, or both pass the same explicit `opts.day` taken from shared data and accept a rare
+difference until sync. Never let two phones pick with their own default day and assume the same answer.
+
 ### 4.10 Path engine: how steps are earned
 
 - A path has exactly 28 steps. `steps(path)` is `min(28, number of step documents in that path's collection)`.
@@ -751,11 +793,11 @@ they want variety (include the day for daily picks), and tagging their content f
   So a day gives at most **3** steps, and the cap needs no counter.
 - Step documents are plain `db.set` writes: optimistic, offline-safe, and idempotent because both phones write
   the same id with the same content.
-- **Crediting** runs in `AlmanacRuntime` whenever the Tide Chart, the Paw Hold state, the path documents, the
+- **Crediting** runs in `AlmanacRuntime` whenever the day records, the path documents, the
   unlock or the local day change, and on reconnect:
 
 ```
-for each day D in useTideChart().days, oldest first, with D >= openDay:
+for each day D in ports.chart(), oldest first, with D >= openDay:
   want = {}
   if stamps(D) >= 1: want += s1
   if stamps(D) == 2: want += s2
@@ -767,13 +809,13 @@ for each day D in useTideChart().days, oldest first, with D >= openDay:
     db.set('meta-seasons.steps.' + target, D + '.' + slot, { day: D, slot, at: now() })
 ```
 
-- `stamps(D)` and `held(D)` come from `@/core/days`. Adapter: if the chart day carries `stamps` and `held` (the
-  fields requested in 11.5) use them; otherwise `mark === 'both'` is 2, `'one'` is 1, anything else is 0, and
-  `held(D)` is `usePawHold().complete` for my local today and false for other days.
+- `stamps(D)` and `held(D)` come from `useDayRecords(addDays(today, -13), today)` of `@/core/days`: each
+  `DayRecord` has `stamps: 0 | 1 | 2` and `pawHold: boolean` for every day, past ones included. The adapter maps
+  `{ day, stamps, pawHold }` to the port's `{ day, stamps, held }`. (`useTideChart().days` carries neither field.)
 - `openDay` is the local day the unlock `meta.season-path` opened (`useUnlock(...).openedAt`). Days before it
   earn nothing; the day it opens counts.
-- A day counts for the day label it carries, whenever the phone hears about it. Seven chart days of catch-up
-  cover a week offline.
+- A day counts for the day label it carries, whenever the phone hears about it. Fourteen days of catch-up
+  cover a fortnight offline.
 - When a path reaches 28 documents no more are written to it; the next credit goes to the new resolved path, so
   no step is wasted while any path is unfinished.
 - Known and accepted: if the two phones credit the same slot within the same second while a path switch is in
@@ -817,16 +859,16 @@ resolveActive(explicitId, progress, currentSeason):
   This holds for shelved paths too.
 - `claim(n, pathId)`:
   1. If `!open`: `{ ok: false, reason: 'locked' }`. If `n > steps`: `'not-reached'`.
-  2. `db.set('meta-seasons.claims', 'path.' + pathId + '.' + n, { kind: 'path', pathId, n, itemRef?, by: me,
-     at: now(), settled: false }, { ifRev: 0 })`. This is the compare-and-set: it succeeds for exactly one phone.
+  2. `db.set('meta-seasons.claims', 'path.' + pathId + '.' + n, { kind: 'path', pathId, n, key?, itemRef?,
+     by: me, at: now(), settled: false }, { ifRev: 0 })`. This is the compare-and-set: it succeeds for exactly one phone.
   3. `OfflineError`: `{ ok: false, reason: 'offline' }`.
   4. `ConflictError`: the partner created it first. Return `{ ok: true, by: 'partner' }`. Do not grant.
   5. Success: **settle** (below), then return `{ ok: true, by: 'me' }`.
-- **Settle** a claim: call `rewards.grant({ key, moduleId: 'meta-seasons', sourceId: claimId, memberId })` with
-  the step's key. If the reward has Shells, call it once for each member of the Raft (Shells are per partner);
-  otherwise call it once with no `memberId` (Pearls and Bond belong to the Raft). An item needs nothing beyond
-  that: the claim document is the record that the Raft owns it (3.7). Then merge `{ settled: true }`. Grants are
-  idempotent by key, scope and `sourceId`, so settling twice pays once.
+- **Settle** a claim: if it has a `key`, call `rewards.grant({ key, moduleId: 'meta-seasons', sourceId: claimId })`
+  **once**, with no `memberId`. `milestone.both.shells-N` is an `each` key: that one grant pays one share for every
+  member aboard into the shared wallet. Never call it once per member. An item needs no grant: the claim document
+  is the record that the Raft owns it (3.7). When the receipt is not `pending` (or there is no key), merge
+  `{ settled: true }`. Grants are idempotent by key, scope and `sourceId`, so settling twice pays once.
 - **Repair.** `AlmanacRuntime` settles any claim that is unsettled and either was made by me, or is more than 60
   seconds old. This covers a phone that closed between the claim and the grants.
 - `claimAll` claims ascending, one at a time, stopping at the first `offline`.
@@ -841,7 +883,7 @@ resolveActive(explicitId, progress, currentSeason):
   - First time: any washed marker for the tide exists and claim `tide.<tideId>` does not. Opening it creates
     that claim with compare-and-set, exactly as in 4.12, with the tide's `itemRef` and the marker's year.
   - A later year: claim `tide.<tideId>` exists with an earlier year, a marker exists for a later year, and claim
-    `tide.<tideId>.<year>` does not. Opening pays `milestone.tide.return` (30 Shells to each partner) with the
+    `tide.<tideId>.<year>` does not. Opening pays `milestone.both.shells-30` (30 Shells for each of you) with the
     line "The tide brought shells this year."
 - Gifts are opened from the tide's entry sheet (A6), the Today card chip, or the home card ribbon.
 - **Catalog window.** `catalogStatus(itemRef, day)` for a tide item is `'catalog'` once `day >= end + 30` where
@@ -861,7 +903,9 @@ mount, on local-day change, on reconnect and when its inputs change it runs, in 
    documents through `db.subscribe`, so `getAlmanac`, `isActive` and `seasonalPick` work outside React.
 3. **Steps** (4.10), only when the unlock is open.
 4. **Washed-up markers** (4.13).
-5. **Claim repair** (4.12).
+5. **Claim repair** (4.12), and the finished-path keepsake: when a path reaches 28 steps,
+   `saveCard({ kind: 'season-path', id: pathId, ... })` through the optional port (11.2). It is keyed by the path,
+   so both phones may ask and one card exists.
 6. **Raft Day Pearls** (4.5) for every Raft Day whose two answers are revealed and whose grant has not been
    seen.
 7. **Once-only moments** (7.2, 7.3). Each has a deterministic mark id; the runtime checks the mark in the local
@@ -915,7 +959,7 @@ interface StepDoc { day: DayKey; slot: 's1' | 's2' | 'hold'; at: number }
 interface ClaimDoc {
   kind: 'path' | 'tide' | 'tide-return';
   pathId?: string; n?: number; tideId?: string; year?: number;
-  key: RewardKey;                                       // the economy key to settle with
+  key?: RewardKey;                                      // the economy key to settle with; absent for item-only claims
   itemRef?: string;                                     // present when the reward is an item
   by: MemberId; at: number;
   settled: boolean;                                     // merged to true after the grants were requested
@@ -1017,20 +1061,21 @@ a trail of sparks tonight." · "The tide has gone out further than it has all ye
 
 ### 6.3 Launch paths (4 paths, 28 steps each)
 
-Every path uses the same reward template, so the engine and the economy stay simple:
+Every path uses the same reward template, built from economy's denomination keys (its 4.4), so no new config rows
+are needed:
 
 | Steps | Reward | Key |
 |---|---|---|
-| 1, 2, 3, 5, 6, 8 | 15 Shells each | `milestone.path.shells-s` |
-| 10, 11, 12, 13, 15, 16, 18 | 25 Shells each | `milestone.path.shells-m` |
-| 20, 22, 23, 25, 26 | 40 Shells each | `milestone.path.shells-l` |
-| 7, 17 | 1 Pearl | `milestone.path.pearl-1` |
-| 21, 27 | 2 Pearls | `milestone.path.pearl-2` |
-| 4, 9, 14, 19 | an item | `milestone.path.item` |
-| 24 | the headline item | `milestone.path.headline` |
-| 28 | a keepsake item and 3 Pearls | `milestone.path.finish` |
+| 1, 2, 3, 5, 6, 8 | 10 Shells each | `milestone.both.shells-10` |
+| 10, 11, 12, 13, 15, 16, 18 | 20 Shells each | `milestone.both.shells-20` |
+| 20, 22, 23, 25, 26 | 50 Shells each | `milestone.both.shells-50` |
+| 7, 17 | 1 Pearl | `milestone.purse.pearls-1` |
+| 21, 27 | 2 Pearls | `milestone.purse.pearls-2` |
+| 4, 9, 14, 19 | an item | none |
+| 24 | the headline item | none |
+| 28 | a keepsake item and 3 Pearls | `milestone.purse.pearls-3` |
 
-Totals per path: 465 Shells for each partner, 9 Pearls for the Raft, 6 items. Per item step the builder writes a
+Totals per path: 450 Shells for each of you (900 into the shared wallet), 9 Pearls for the Raft, 6 items. Per item step the builder writes a
 name, a one-line blurb and an emoji icon. Item kinds by step: 4 small decor, 9 a matching pair of wearables (one
 for each otter), 14 decor, 19 decor, 24 a large animated Cove piece, 28 a keepsake.
 
@@ -1121,25 +1166,23 @@ Welling, Longlight, Gathering, Stormlight (shared with the pet domain's in-world
 
 ### 7.1 Rewards
 
-The kit requests keys only (overview D9). Proposed config rows for `meta-economy` (all one-off `milestone.*`,
-uncapped, outside the daily ceilings, idempotent by `sourceId` alone with no day in the grant id):
+The kit requests keys only (overview D9), and only keys that `meta-economy` already has in `config.ONE_OFFS`. An
+unknown `milestone.*` key throws in development and pays nothing in production, so never invent one. All are
+one-off, uncapped, outside the daily ceilings and idempotent by (scope, key, `sourceId`) with no day in the id:
 
-| Key | Shells (each partner) | Pearls (Raft) | Bond XP (per grant) | `sourceId` |
-|---|---|---|---|---|
-| `milestone.path.shells-s` | 15 | | 5 | `path.<pathId>.<n>` |
-| `milestone.path.shells-m` | 25 | | 5 | same |
-| `milestone.path.shells-l` | 40 | | 5 | same |
-| `milestone.path.pearl-1` | | 1 | 5 | same |
-| `milestone.path.pearl-2` | | 2 | 5 | same |
-| `milestone.path.item` | | | 15 | same |
-| `milestone.path.headline` | | | 40 | same |
-| `milestone.path.finish` | | 3 | 60 | same |
-| `milestone.tide.gift` | | | 10 | `tide.<tideId>` |
-| `milestone.tide.return` | 30 | | 5 | `tide.<tideId>.<year>` |
-| `milestone.raft-day` | | 3 | 20 | `raftday.<n>` |
+| Moment | Key | Paid | `sourceId` |
+|---|---|---|---|
+| Shell step | `milestone.both.shells-10`, `-20`, `-50` | that many Shells per member aboard, into the shared wallet | `path.<pathId>.<n>` |
+| Pearl step, and step 28 | `milestone.purse.pearls-1`, `-2`, `-3` | Pearls for the Raft | same |
+| Item step (4, 9, 14, 19, 24) | none | the item (the claim document) | |
+| First small-tide gift | none | the item (the claim document) | |
+| Small-tide gift in a later year | `milestone.both.shells-30` | 30 Shells per member aboard | `tide.<tideId>.<year>` |
+| Raft Day answers revealed | `milestone.raft-day` | 3 Pearls | `'YYYY-MM'` of the Raft Day's date |
+
+None of these carries Bond XP. The days that earn the steps already do.
 
 A unit test compares `rewards.preview(step.key)` with the amounts declared on each `PathStep` and fails on any
-mismatch. Faucet and sink balance: a full path adds 465 Shells per partner and 9 Pearls over three weeks or more
+mismatch. Faucet and sink balance: a full path adds 450 Shells for each partner and 9 Pearls over three weeks or more
 of together days, under 10 percent of ordinary income; the tide catalog (8 items at 60 Shells) and the Cove
 places these items occupy are the matching sinks.
 
@@ -1180,10 +1223,11 @@ Ordinary steps, switches, Your Day edits and moon tides post nothing.
 
 ### 7.4 Stats
 
-Through `@/core/stats`, all Raft-scoped, all only ever going up: `almanac.steps` (bumped per step document this
-phone creates), `almanac.gifts` (claims by this phone), `almanac.pathsWalked`, `almanac.tidesCaught`,
-`almanac.raftDaysMarked`. No per-partner split is stored or shown. Keystones on these counters are registered by
-`meta-keepsakes` content later (11.4).
+Through `bumpStat` of `@/core/keepsakes` (the optional `bump` port), all Raft-scoped, all only ever going up:
+`meta-seasons.steps`, `meta-seasons.gifts`, `meta-seasons.paths-walked`, `meta-seasons.tides-caught`,
+`meta-seasons.raft-days`. Each is bumped only by the phone that wins the write behind it (the step document that
+did not exist in its cache, the claim it created, the mark it wrote), so a rare double count of one is possible for
+steps and harmless. No per-partner split is stored or shown. Keystones on these counters come later (11.4).
 
 ---
 
@@ -1271,8 +1315,8 @@ no separate Almanac notification switch.
     back and forth never credits a slot twice from one phone; a finished path cannot be selected.
 11. When the active path reaches 28, the next step goes to the path chosen by `resolveActive`, and when all four
     are walked no more step documents are written.
-12. A claim made on both phones at once pays once: one claim document exists, each partner's Shells went up by
-    exactly the step's amount, and the second phone shows "{name} opened this one a moment ago."
+12. A claim made on both phones at once pays once: one claim document exists, the shared wallet went up by
+    exactly twice the step's per-person amount, and the second phone shows "{name} opened this one a moment ago."
 13. Offline, a reached gift cannot be opened and shows "This one needs a connection."; after reconnect it opens.
 14. Killing the app between the claim write and the grants still results in the reward being paid on the next
     launch of either phone, once.
@@ -1295,8 +1339,8 @@ no separate Almanac notification switch.
     3. A's day is stamped: both phones show step 1 and one filled pip. B's day is stamped and the Paw Hold
        completes: both show step 3 and three filled pips. Running the stamps again changes nothing.
     4. The day moves to 2027-01-05 and both are stamped with a hold: both show step 6 with six wrapped nodes.
-    5. A taps "Open all (6)". Within a second B's nodes 1 to 6 show as opened, B's Shell balance has risen by
-       exactly 75 (steps 1, 2, 3, 5 and 6 at 15 each), and B sees the strip "{A} opened 6 gifts". The Frost
+    5. A taps "Open all (6)". Within a second B's nodes 1 to 6 show as opened, the shared wallet has risen by
+       exactly 100 on both phones (steps 1, 2, 3, 5 and 6 at 10 for each of you), and B sees the strip "{A} opened 6 gifts". The Frost
        Fern Pane (step 4) is in `useEarnedItems()` on both phones.
     6. B switches to the Greenwater Path. A sees "Now walking: Greenwater Path". The day moves to 2027-01-06
        and A is stamped: Greenwater shows step 1 on both phones, Frostglass still shows 6.
@@ -1336,6 +1380,7 @@ Size L, about 2,700 lines including content and tests.
 | `components/*.tsx` | `PathTrail`, `SeasonBadge`, `MoonGlyph`, `DayGarland`, `PrepCard`, `TodayRibbon`, `SeasonPathCard`, tide strips | 380 |
 | `content/*.ts` | paths, tides, questions, lines, prep ideas | 330 |
 | `strings.ts`, `slots.tsx` | strings; `almanacSlots` | 120 |
+| `shell.ts`, `blocks/{HomeBlock,SettingsBlock,RecapSource}.tsx`, `dev/demo.html` | shell extension (3.8), demo page | 120 |
 | `*.test.ts`, `e2e.play.mjs`, `README.md` | tests and docs | 500 |
 
 ### 11.2 Ports
@@ -1345,13 +1390,15 @@ Every outside call goes through one object so the kit can be built before its ne
 ```ts
 interface AlmanacPorts {
   now(): number; localDay(memberId?: MemberId, atMs?: number): DayKey;
-  chart(): { day: DayKey; stamps: 0 | 1 | 2; held: boolean }[];     // adapter over useTideChart / usePawHold (4.10)
+  chart(): { day: DayKey; stamps: 0 | 1 | 2; held: boolean }[];     // adapter over useDayRecords (4.10)
   unlock(): { open: boolean; openedAt?: number; rule: { level: number; day: number } };
   grant(req: { key: RewardKey; sourceId: string; memberId?: MemberId }): Promise<unknown>;
   preview(key: RewardKey): { shells: number; pearls: number; bondXp: number };
   notify?(n: NoticeInput): Promise<unknown>; resolve?(tag: string): Promise<void>;
   post?(p: FeedPost): Promise<void>; bump?(stat: string, by?: number): void;
   holidaysActive?(): boolean;
+  saveCard?(c: { kind: 'season-path'; id: string; title: string; line: string; data: Record<string, unknown> }): Promise<unknown>;
+  // wiring.ts turns it into a full KeepsakeCard (day, lines, art, moduleId, by: 'raft', link) for @/core/keepsakes
 }
 export function setAlmanacPorts(p: Partial<AlmanacPorts>): void;    // tests and the e2e dev build only
 ```
@@ -1362,7 +1409,8 @@ setPairedDay(day: DayKey) }`. It swaps the `localDay`, `chart` and `unlock` port
 page and writes `pairedDay` directly. Each phone in the scenario sets the same values.
 
 If a `@/core/*` facade named in the overview is not in the tree yet, `ports.ts` maps to what PLATFORM.md section
-11 provides (`rewards.grant({ feature, reason, key })`, `notify.partner`, `activity.post`, `day.today()`,
+11 provides (`rewards.grant({ feature, reason, shells?, pearls?, key, uncapped: true })`, with the per-person
+Shells doubled for a paired Raft, `notify.partner`, `activity.post`, `day.today()`,
 `useMutualOptIn`) and the README records which mapping is in use. Optional ports that are missing are skipped.
 
 ### 11.3 Pure logic that needs unit tests
@@ -1397,10 +1445,11 @@ astronomical phase tables; per-tide mini activities; a shared "what we did" line
 
 | To | Request |
 |---|---|
-| `meta-economy` | Add the reward keys in 7.1 and the unlock id `meta.season-path` (L9 / day 18). Confirm that `milestone.*` grant ids are derived from scope, key and `sourceId` only (no local day), so a repair on a later day cannot pay twice. Confirm `grant` accepts `memberId` for the partner. |
-| `meta-rhythm` | On each `useTideChart().days` entry add `stamps: 0 \| 1 \| 2` and `held: boolean` (Paw Hold completed that day). Without them the adapter in 4.10 is used and a Paw Hold is credited only on the day it happens. |
-| `meta-hub` / shell | A way to register kit slots with the probes (`registerSystemSlots({ id, homeCard?, todayItem?, settingsSection? })`), and mount `<AlmanacRuntime />` once in the signed-in frame. Route `/almanac/*` to `AlmanacScreen`. |
-| `meta-recap` | Build `RaftDayCard` and the keepsake on `useRaftDay()`; do not grant Raft Day Pearls or store answers. |
+| `meta-economy` | Nothing to add: the keys in 7.1 and the unlock id `meta.season-path` exist, and `milestone.raft-day` pays only for this kit. Its `milestone.path.*` and `milestone.tide.*` rows are not requested by this kit; whoever tunes path rewards changes the denominations in 7.1. |
+| `meta-rhythm` | Nothing to add: `useDayRecords` / `fetchDayRecords` carry `stamps` and `pawHold` for past days. |
+| `meta-home` | If `configureHome({ systemCards })` is used, pass `almanacSlots.homeCard` and drop this kit's `home.cards` block (3.8). |
+| `meta-onboarding` | Raft Day is counted from this kit's own `pairedDay` (the second member's `joinedAt`, 4.5), not from `meta-onboarding.journey/raft.pairedAt`; that request in its spec can be dropped. |
+| `meta-recap` | Build `RaftDayCard` and the keepsake on `useRaftDay()`; do not grant Raft Day Pearls, keep a question bank, send a notice, post to the feed or store answers. |
 | `meta-notify` | Accept the kinds in 7.2 (`season.beat` is already listed). |
 | `meta-settings` | Keep the "Your Days" row linking to `/almanac/days`; keep `packs.holidays` unsealed. |
 | pet (`pet-world-kit`, `pet-cove-kit`, `pet-almanac`) | **One calendar, one set of tracks.** Derive `coveSeason`, `moonPhase` and the hemisphere from `@/core/almanac` (`seasonOn`, `moonAt`, `useAlmanacSettings`) instead of a second `CoveSettings.hemisphere`; the in-world names map as Welling = spring, Longlight = summer, Gathering = autumn, Stormlight = winter. Treat the four paths here as the season tracks (render `useSeasonPath()` or link to `/almanac/paths`) rather than defining a second set in `SEASONS`. |
@@ -1414,12 +1463,31 @@ astronomical phase tables; per-tide mini activities; a shared "what we did" line
   source; until it is acknowledged the Almanac still works on its own.
 - **Facade drift.** The overview's `@/core/*` facades and PLATFORM.md's `@/core/services` differ in shape. All
   outside calls are isolated in `ports.ts` for that reason.
-- **Chart-driven crediting.** Steps depend on what `meta-rhythm` exposes per day. With the fallback adapter a
-  Paw Hold completed while neither phone runs the runtime afterwards that day is not credited; the requested
-  `held` field removes the gap.
+- **Chart-driven crediting.** Steps depend on `useDayRecords`. A day that reaches this phone more than fourteen
+  days late earns no step; the partner's phone will normally have credited it already.
 - **Mean moon.** The formula can differ from the true phase by up to about 14 hours; the three-day window hides
   it. Do not show a time of day for a moon phase anywhere.
 - **Item delivery.** Items are records until the goods kit materialises them. The Almanac's own screens must
   stay satisfying without the pet domain: every earned item shows its name, blurb and icon here.
 - **Scope.** The engine and calendar are small; the screens and content are the bulk. Build the pure modules
   and their tests first, then the runtime, then A2 and H1, then the rest.
+
+---
+
+## Changes
+
+Corrections made in review. Anything marked (code) may already be written against the earlier text.
+
+- (code) Rewards use economy's existing keys only. Shell steps pay 10 / 20 / 50 per person (were 15 / 25 / 40) through
+  `milestone.both.shells-N`; Pearl steps through `milestone.purse.pearls-N`. The `milestone.path.*` and
+  `milestone.tide.gift|return` keys are not used by this kit. Totals: 450 Shells each, 9 Pearls.
+- (code) `PathStep.key` and `ClaimDoc.key` are optional: item-only steps and first tide gifts have no key.
+- (code) A claim is settled with one `grant` call, not one per member, and `settled` waits for a non-`pending` receipt.
+- (code) `milestone.raft-day` uses `sourceId` `'YYYY-MM'` of the Raft Day's date, not `raftday.<n>`.
+- (code) The chart port is fed by `useDayRecords` (fourteen days) instead of `useTideChart` / `usePawHold`.
+- (code) New optional port `saveCard`; a finished path leaves a `season-path` keepsake card.
+- The kit reaches the shell through `shell.ts` and a demo page; `registerSystemSlots` is gone. It also offers `day` and
+  `season-step` suggestions to `meta-recap.sources`.
+- Stats are named `meta-seasons.*` and go through `bumpStat` of `@/core/keepsakes`; `@/core/stats` does not exist.
+- H1 priorities follow the home kit's bands (92 / 68 / 65 / 55 / 45).
+- 4.9 says how two phones agree on a seasonal pick. Shells are described as the one shared wallet they go into.

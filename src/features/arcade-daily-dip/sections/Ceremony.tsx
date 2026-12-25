@@ -1,0 +1,294 @@
+// The reveal itself (spec 3.2, 4.6): two clams, two scores counting up, one tide for the pair, one kind line.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { celebrate, haptics, sfx } from '@/core/fx';
+import { useNav } from '@/core/nav';
+import { now, useMe, usePartner } from '@/core/sdk';
+import type { Member } from '@/core/sdk';
+import { stats, useToday } from '@/core/services';
+import { Button, OtterAvatar, Screen, cx } from '@/core/ui';
+import type { OtterMood } from '@/core/ui';
+import { markDailySeen } from '@/kits/arcade-kit';
+import type { ChallengeEntry } from '@/kits/arcade-kit';
+import { Clam, ComfortWaves, MemberGlyph } from '../art/Clam';
+import { Shell, Starfish } from '../art/Shells';
+import { TideGauge } from '../art/TideGauge';
+import { SHELL_FOR_GAME } from '../content/shellMap';
+import { useCeremony } from '../hooks/useCeremony';
+import type { Dip } from '../hooks/useDip';
+import { useOpenGame } from '../hooks/useDip';
+import { useQuickReveal } from '../hooks/useDipSettings';
+import { useProgress } from '../hooks/useProgress';
+import { useShore } from '../hooks/useShore';
+import { useWatchTogether } from '../hooks/useWatchTogether';
+import { ceremonyKind, phaseTimes, reached } from '../logic/ceremony';
+import type { Phase } from '../logic/ceremony';
+import { weekday } from '../logic/dayWords';
+import { TIDE_BAND_NAMES } from '../logic/pairScore';
+import { shoreCountLabel } from '../logic/shoreline';
+
+const FEATURE = 'arcade-daily-dip';
+const POP_MS = 500;
+const COUNT_MS = 1800;
+const GAUGE_MS = 1200;
+
+function Diver({ who, side, clam, mood, score, text, half, progress, starfish, entry, still, cheer, testId }: {
+  who: Member; side: 'mine' | 'theirs'; clam: 'closed' | 'open' | 'empty'; mood: OtterMood;
+  /** Shown once the counting has begun. */
+  score: boolean; text: string; half?: number; progress: number; starfish: boolean; entry?: ChallengeEntry;
+  still: boolean; cheer: boolean; testId: string;
+}) {
+  const lean = side === 'mine' ? 1 : -1;
+  return (
+    <div className="flex min-w-0 flex-col items-center">
+      <motion.div
+        initial={false} animate={cheer && !still ? { x: 16 * lean, y: [0, -12, 0], rotate: 6 * lean } : { x: 0, y: 0, rotate: 0 }}
+        transition={{ duration: still ? 0 : 0.45 }}
+      >
+        <OtterAvatar look={who.otter} size={68} mood={mood} />
+      </motion.div>
+      <p className="mt-1 max-w-full truncate font-bold text-ink">{who.name}</p>
+      <div className="mt-2 flex h-[92px] items-end"><Clam color={who.color} look={clam} wiggle={clam === 'closed' && !score} still={still} size={98} /></div>
+      {score && (
+        <div className={cx('mt-3 flex w-full flex-col items-center', still ? 'dip-fade-quick' : 'dip-fade')}>
+          <p className="flex min-h-9 max-w-full flex-wrap items-center justify-center gap-1 text-center font-display text-xl leading-tight tabular-nums text-ink" data-testid={testId}>
+            {text}
+          </p>
+          {half !== undefined && (
+            <div className="mt-1.5 flex w-full items-center gap-1.5 text-ink-2" aria-hidden="true">
+              <span className="h-3 flex-1 overflow-hidden rounded-pill border border-line-strong bg-surface-2">
+                <span className="block h-full origin-left rounded-pill" style={{ background: who.color, transform: `scaleX(${(half / 100) * progress})` }} />
+              </span>
+              <MemberGlyph side={side} />
+            </div>
+          )}
+          <div className="mt-2 flex min-h-6 items-center gap-2 text-ink-2">
+            {entry && <ComfortWaves level={entry.comfort} />}
+            {starfish && progress === 1 && <span className={still ? 'dip-fade-quick' : 'dip-fade'}><Starfish /></span>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CeremonyScreen({ dip }: { dip: Dip }) {
+  const { raftDay, view, state, log } = dip;
+  const me = useMe();
+  const partner = usePartner();
+  const nav = useNav();
+  const today = useToday();
+  const open = useOpenGame();
+  const quick = useQuickReveal();
+  const shells = useShore().length;
+
+  const offered = (state && ceremonyKind(state)) ?? 'solo';
+  const [phase, setPhase] = useState<Phase>(state === 'pair-seen' || state === 'solo-seen' ? 'done' : 'ready');
+  // The ceremony on screen keeps its shape: a partner's late shell must not reshuffle a solo reveal under way.
+  const [frozen, setFrozen] = useState(phase === 'done' ? offered : undefined);
+  const [cued, setCued] = useState(false);
+  const [played, setPlayed] = useState(false);
+  const kind = frozen ?? offered;
+  const show = useCeremony(dip, kind);
+
+  const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const later = (ms: number, job: () => void): void => { timers.current.push(setTimeout(job, ms)); };
+  const stop = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  }, []);
+  useEffect(() => stop, [stop]);
+
+  const begin = (): void => {
+    if (!show) return;
+    stop();
+    setCued(false);
+    setFrozen(kind);
+    setPlayed(true);
+    setPhase('counting');
+    if (log.markSeen(raftDay, kind) && kind === 'pair') {
+      stats.record(FEATURE, { result: 'done', score: show.pair, vs: 'partner', mode: 'pair', key: `dip:${raftDay}` })
+        .catch((error: unknown) => console.warn('[daily-dip] could not record the reveal', error));
+    }
+    markDailySeen(raftDay);
+    sfx.play('pop');
+    haptics.medium();
+    const gauge = kind === 'pair' ? show.pair !== undefined : show.halves !== undefined;
+    for (const [next, at] of phaseTimes(quick, gauge)) {
+      later(at, () => {
+        setPhase(next);
+        if (quick) return;
+        if (next === 'pair') {
+          later(GAUGE_MS, () => {
+            sfx.play('success');
+            haptics.success();
+            if (kind === 'pair' && show.band === 'spring-tide') celebrate('stars', { count: 26 });
+          });
+        }
+        if (next === 'rewards' && kind === 'pair') {
+          if (show.pearlDay) {
+            sfx.play('pearl');
+            celebrate('pearls', { count: 12, power: 0.7 });
+          }
+          later(1550, () => sfx.play('place'));
+        }
+      });
+    }
+  };
+  const startAt = (at: number): void => {
+    if (phase !== 'ready' || cued) return;
+    setCued(true);
+    sfx.play('whoosh', { volume: 0.4 });
+    later(Math.max(0, at - now()), begin);
+  };
+  const { here, announce } = useWatchTogether(raftDay, phase === 'ready', startAt);
+
+  const running = phase !== 'ready' && phase !== 'done';
+  const skip = (): void => {
+    if (!running) return;
+    stop();
+    setPhase('done');
+  };
+  const replay = (): void => {
+    stop();
+    setFrozen(undefined);
+    setPlayed(false);
+    setPhase('ready');
+  };
+
+  const skipRef = useRef<HTMLButtonElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!played) return;
+    if (running) skipRef.current?.focus({ preventScroll: true });
+    else if (phase === 'done') doneRef.current?.focus({ preventScroll: true });
+  }, [played, running, phase]);
+
+  const shown = phase !== 'ready';
+  const settled = quick || phase === 'done';
+  const progress = useProgress(phase === 'counting', settled || reached(phase, 'pair'), {
+    delay: POP_MS, ms: COUNT_MS, steps: 12,
+    onStep: (step) => sfx.play('tick', { volume: 0.3, pitch: 1 + step * 0.06 }),
+  });
+
+  if (!view?.mine || !show) return null;
+  const pairKind = kind === 'pair' && view.theirs !== undefined;
+  const mineText = dip.format(Math.round(view.mine.score * progress));
+  const theirsText = view.theirs ? dip.format(Math.round(view.theirs.score * progress)) : '';
+  const level = pairKind ? show.pair : show.halves?.mine;
+  const gaugeOn = shown && level !== undefined && reached(phase, 'pair');
+  const lineOn = shown && reached(phase, 'line');
+  const rewardsOn = pairKind && shown && reached(phase, 'rewards');
+  const band = pairKind && show.band ? TIDE_BAND_NAMES[show.band] : undefined;
+  const hidden = show.comparable ? undefined : 'Dipped';
+
+  const spoken = [
+    pairKind && show.comparable
+      ? `You ${dip.format(view.mine.score)}. ${partner?.name ?? 'Your partner'} ${view.theirs ? dip.format(view.theirs.score) : ''}.`
+      : pairKind ? 'You both dipped, in different pools.' : `You ${dip.format(view.mine.score)}.`,
+    pairKind && band ? `Pair score ${show.pair}, ${band.toLowerCase()}.` : '',
+    !pairKind && level !== undefined ? `Your tide mark ${level}.` : '',
+    show.line,
+  ].filter(Boolean).join(' ');
+
+  return (
+    <Screen
+      title={`${weekday(raftDay)}’s dip`} tone="play"
+      subtitle={[dip.gameTitle, dip.variant?.title].filter(Boolean).join(' · ')}
+      footer={(
+        <div className="flex flex-col gap-1.5">
+          {phase === 'ready' && (
+            <Button block size="lg" variant="accent" data-testid="reveal-open" disabled={cued} onClick={() => startAt(pairKind ? announce() : now())}>
+              {kind === 'pair' ? 'Open the shells' : 'Open your shell'}
+            </Button>
+          )}
+          {running && <Button ref={skipRef} block variant="secondary" onClick={skip}>Skip</Button>}
+          {phase === 'done' && (
+            <>
+              <Button ref={doneRef} block onClick={() => nav.go('/')}>Back to the Dip</Button>
+              <div className="flex flex-wrap justify-center gap-x-1">
+                <Button variant="ghost" size="sm" onClick={replay}>Replay</Button>
+                {pairKind && <Button variant="ghost" size="sm" onClick={() => nav.go('/shoreline')}>Walk the shoreline</Button>}
+                {dip.game && <Button variant="ghost" size="sm" onClick={() => open.lobby(view.gameId)}>Practise {dip.gameTitle}</Button>}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    >
+      {/* Tapping anywhere skips; the Skip button is the same thing for keyboards and screen readers. */}
+      <div onClick={skip} className="flex min-h-full flex-col items-center gap-4 pb-4" data-testid="dip-ceremony" data-phase={phase} data-kind={kind}>
+        <p className="min-h-6 text-center text-ink-2" role="status">
+          {phase === 'ready' && here && partner ? `${partner.name} is here too.` : ''}
+        </p>
+        <div className="grid w-full grid-cols-[minmax(0,1fr)_60px_minmax(0,1fr)] items-start gap-2">
+          <Diver
+            who={me} side="mine" testId="reveal-mine" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued && pairKind}
+            mood={cued || shown ? 'happy' : 'excited'} score={shown} text={hidden ?? mineText} half={show.halves?.mine}
+            progress={progress} starfish={show.starfish.mine} entry={view.mine}
+          />
+          <div className="flex min-h-44 flex-col items-center justify-start">
+            {gaugeOn && level !== undefined && (
+              <TideGauge value={level} filled={gaugeOn} still={settled} ms={GAUGE_MS} pearl={rewardsOn && show.pearlDay} />
+            )}
+          </div>
+          {pairKind && partner ? (
+            <Diver
+              who={partner} side="theirs" testId="reveal-theirs" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued}
+              mood={cued || shown ? 'happy' : 'excited'} score={shown} text={hidden ?? theirsText} half={show.halves?.theirs}
+              progress={progress} starfish={show.starfish.theirs} entry={view.theirs}
+            />
+          ) : partner ? (
+            <Diver who={partner} side="theirs" testId="reveal-theirs" clam="empty" still={quick} cheer={false} mood="sleepy" score={false} text="" progress={0} starfish={false} />
+          ) : <span />}
+        </div>
+
+        {gaugeOn && level !== undefined && (
+          <div className="text-center">
+            {pairKind ? (
+              <>
+                <p className="text-ink-2">Pair score</p>
+                <p className="font-display text-4xl leading-none text-ink" data-testid="reveal-pair">{level}</p>
+                {band && (
+                  <motion.p
+                    className="mt-1 font-display text-2xl text-tone" data-testid="reveal-band"
+                    initial={settled ? false : { scale: 1.8, opacity: 0, rotate: -6 }} animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                    transition={settled ? { duration: 0 } : { delay: GAUGE_MS / 1000, type: 'spring', visualDuration: 0.3, bounce: 0.4 }}
+                  >
+                    {band}
+                  </motion.p>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-ink-2">Your tide mark</p>
+                <p className="font-display text-4xl leading-none text-ink" data-testid="reveal-mark">{level}</p>
+              </>
+            )}
+          </div>
+        )}
+        {lineOn && (
+          <p className={cx('max-w-[34ch] text-center text-lg leading-snug text-ink', quick ? 'dip-fade-quick' : 'dip-fade')} data-testid="reveal-line">{show.line}</p>
+        )}
+        {rewardsOn && (
+          <div className={cx('mt-auto w-full', quick ? 'dip-fade-quick' : 'dip-fade')}>
+            <p className="mb-3 text-center text-ink-2" data-testid="reveal-caption">
+              {show.pearlDay ? `Pearl day: you both dipped ${raftDay === today ? 'today' : 'on the day'}`
+                : 'Late dips earn Shells, and the shell still lands on your beach.'}
+            </p>
+            <div className="flex items-center justify-center gap-3 rounded-card border border-line bg-shell-soft px-4 py-3">
+              <motion.span
+                initial={settled ? false : { x: -90, y: -190, rotate: -220, scale: 1.5 }} animate={{ x: 0, y: 0, rotate: 0, scale: 1 }}
+                transition={settled ? { duration: 0 } : { delay: 0.85, duration: 0.7, ease: 'easeIn', x: { delay: 0.85, duration: 0.7, ease: 'linear' } }}
+              >
+                <Shell shape={SHELL_FOR_GAME[view.gameId] ?? 'cockle'} size={34} />
+              </motion.span>
+              <p className="font-bold text-ink">{shoreCountLabel(Math.max(shells, 1))}</p>
+            </div>
+          </div>
+        )}
+        <p className="sr-only" aria-live="polite" data-testid="reveal-spoken">{played && phase === 'done' ? spoken : ''}</p>
+      </div>
+    </Screen>
+  );
+}

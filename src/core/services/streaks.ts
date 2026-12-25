@@ -4,11 +4,12 @@
 //   <memberId>.<safeId(key)>   StreakDoc — written only by that member
 //   both.<safeId(key)>         StreakDoc — the days BOTH marked; either phone brings it up to date
 import { useEffect, useMemo } from 'react';
-import { db, useCollection, useSession } from '@/core/sdk';
+import { ConflictError, OfflineError, db, useCollection, useSession } from '@/core/sdk';
 import type { Doc, Json } from '@/core/sdk';
 import { day, useToday } from './clock';
 import type { DayKey } from './day';
 import { ownedId } from './ids';
+import { loadQuietly } from './load';
 import { emptyStreak, markStreak, normalizeStreak, syncTogether, viewStreak } from './streaks.logic';
 import type { StreakState, StreakView } from './streaks.logic';
 import * as who from './who';
@@ -19,6 +20,8 @@ const BOTH = 'both';
 interface StreakDoc extends StreakState {
   key: string;
   member: string;
+  /** Days marked before this phone had read the document; folded into the state by the next mark. */
+  days?: Record<DayKey, 1>;
 }
 
 export interface TogetherStreakView extends StreakView {
@@ -26,14 +29,6 @@ export interface TogetherStreakView extends StreakView {
   mine: boolean;
   /** My partner has marked today. */
   theirs: boolean;
-}
-
-async function loadQuietly(coll: string): Promise<void> {
-  try {
-    await db.load(coll);
-  } catch {
-    /* offline with a cold cache: carry on with what is there */
-  }
 }
 
 function stateOf(owner: string | null | undefined, key: string): StreakState {
@@ -45,19 +40,29 @@ function sameState(a: StreakState, b: StreakState): boolean {
   return a.count === b.count && a.best === b.best && a.total === b.total && a.last === b.last && a.graceOn === b.graceOn;
 }
 
-async function write(owner: string, key: string, state: StreakState): Promise<void> {
-  const data: StreakDoc = { ...state, key, member: owner };
-  await db.set(STREAKS, ownedId(owner, key), data as unknown as Json);
-}
-
 /** Bring the couple's shared streak for `key` up to date from both members' recent days. */
-async function reconcile(key: string): Promise<StreakState> {
+async function reconcile(key: string): Promise<void> {
   const mine = stateOf(who.meOrNull()?.id, key);
   const theirs = stateOf(who.partner()?.id, key);
-  const stored = stateOf(BOTH, key);
+  const id = ownedId(BOTH, key);
+  const doc = db.get(STREAKS, id);
+  const stored = normalizeStreak(doc?.data);
   const next = syncTogether(stored, mine.recent, theirs.recent);
-  if (!sameState(next, stored)) await write(BOTH, key, next);
-  return next;
+  if (sameState(next, stored)) return;
+  const data: StreakDoc = { ...next, key, member: BOTH };
+  try {
+    // Guarded by the revision: both phones often do this in the same moment, and a phone that has not read the
+    // shared document yet must not replace it.
+    await db.set(STREAKS, id, data as unknown as Json, { ifRev: doc?.rev ?? 0 });
+  } catch (error) {
+    // The other phone was faster, or there is no connection. Nothing is lost: every view derives the shared
+    // count from both members' days, and the next mark or view writes it down.
+    if (!(error instanceof ConflictError) && !(error instanceof OfflineError)) throw error;
+  }
+}
+
+function reconcileSoon(key: string): void {
+  reconcile(key).catch((error: unknown) => console.warn('[streaks] could not store the shared streak', error));
 }
 
 async function mark(key: string): Promise<StreakView> {
@@ -65,10 +70,21 @@ async function mark(key: string): Promise<StreakView> {
   if (typeof key !== 'string' || !key.trim()) throw new Error('streaks.mark needs a key');
   await loadQuietly(STREAKS);
   const today = day.today();
-  const current = stateOf(member.id, key);
+  const id = ownedId(member.id, key);
+  const doc = db.get(STREAKS, id);
+  const current = normalizeStreak(doc?.data);
   const next = markStreak(current, today);
-  if (next !== current) await write(member.id, key, next);
-  if (who.partner()) await reconcile(key);
+  if (next !== current) {
+    if (doc && doc.rev > 0) {
+      const data: StreakDoc = { ...next, key, member: member.id };
+      await db.set(STREAKS, id, data as unknown as Json);
+    } else {
+      // Never confirmed by the server: either the first mark ever, or this phone has not read the document yet
+      // (new phone, no connection). Add only the day, so an existing streak is continued and never replaced.
+      await db.merge(STREAKS, id, { key, member: member.id, days: { [today]: 1 } });
+    }
+  }
+  if (who.partner()) reconcileSoon(key);
   return viewStreak(next, today);
 }
 
@@ -131,7 +147,7 @@ export function useTogetherStreak(key: string): TogetherStreakView {
 
   // The shared document lags behind when both marked in the same moment; whichever phone notices writes it.
   useEffect(() => {
-    if (!loading && computed.stale && meId && partnerId) void reconcile(key).catch(() => undefined);
+    if (!loading && computed.stale && meId && partnerId) reconcileSoon(key);
   }, [loading, computed.stale, meId, partnerId, key]);
 
   return computed.view;

@@ -1,0 +1,134 @@
+/* Every keyframe of the otter kit. Only transform and opacity move, always on groups whose own origin (0,0) is
+   the pivot, so no browser has to work out a transform-box. Two variables carry live input from the wrapper:
+     --ok-b  breath for the belly (0..1)      --ok-r  breath for everything else (0 with reduced motion)
+     --ok-l  loft (0 sleek .. 1 lofty)
+   Durations and delays are seeded per otter and set inline. */
+
+.ok-svg { display: block; overflow: visible; user-select: none; -webkit-user-select: none; }
+.ok-svg g { transform-origin: 0 0; }
+
+/* Live breath */
+.ok-rise { transform: translateY(calc(var(--ok-r, 0) * -3px)); }
+.ok-belly { transform: scale(calc(1 + var(--ok-b, 0) * 0.03), calc(1 + var(--ok-b, 0) * 0.06)); }
+.ok-headrise { transform: translateY(calc(var(--ok-r, 0) * -2.5px)); }
+.ok-armout-l { transform: rotate(calc(var(--ok-r, 0) * 2deg)); }
+.ok-armout-r { transform: rotate(calc(var(--ok-r, 0) * -2deg)); }
+.ok-ripple { transform: scale(calc(1 + var(--ok-r, 0) * 0.08)); }
+
+/* Loft */
+.ok-loft { transform: scale(calc(1 + var(--ok-l, 0.5) * 0.03)); }
+.ok-tufts { opacity: clamp(0, calc(var(--ok-l, 0.5) * 4 - 2.4), 1); }
+.ok-wet { opacity: clamp(0, calc(1.6 - var(--ok-l, 0.5) * 4), 1); }
+
+/* The cream rim that keeps dark coats visible on dark water */
+.ok-rim { visibility: hidden; opacity: 0.5; }
+[data-ok-dark] .ok-rim { visibility: visible; }
+:root[data-theme='dark'] .ok-rim { visibility: visible; }
+:root[data-theme='dark'] [data-ok-bright] .ok-rim { visibility: hidden; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .ok-rim { visibility: visible; }
+  :root:not([data-theme='light']):not([data-theme='dark']) [data-ok-bright] .ok-rim { visibility: hidden; }
+}
+
+/* Idle life */
+@keyframes ok-bob { from { transform: translateY(calc(var(--ok-bob, 3px) / 2)); } to { transform: translateY(calc(var(--ok-bob, 3px) / -2)); } }
+@keyframes ok-sway { from { transform: translateY(1.5px) rotate(-1.8deg); } to { transform: translateY(-1.5px) rotate(1.8deg); } }
+@keyframes ok-hop { 0%, 58%, 100% { transform: translateY(0); } 14% { transform: translateY(2px); } 34% { transform: translateY(-12px); } }
+@keyframes ok-breathe-idle { from { transform: scale(1, 1); } to { transform: scale(1.012, 1.028); } }
+@keyframes ok-blink { 0%, 96.8% { opacity: 0; } 97.2%, 99.6% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ok-blink-soft { 0%, 90% { opacity: 0; } 95% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes ok-twitch { 0%, 95%, 100% { transform: rotate(0); } 96.5% { transform: rotate(4deg); } 98% { transform: rotate(-3deg); } }
+@keyframes ok-flick { 0%, 96%, 100% { transform: rotate(0); } 97.2% { transform: rotate(16deg); } 98.4% { transform: rotate(-5deg); } }
+@keyframes ok-wiggle { 0%, 72%, 100% { transform: rotate(0); } 78%, 90% { transform: rotate(5deg); } 84%, 96% { transform: rotate(-3deg); } }
+@keyframes ok-wave {
+  0%, 52%, 100% { transform: rotate(0); }
+  5% { transform: rotate(18deg); } 13% { transform: rotate(-18deg); } 21% { transform: rotate(18deg); }
+  29% { transform: rotate(-18deg); } 37% { transform: rotate(18deg); } 45% { transform: rotate(-12deg); }
+}
+@keyframes ok-rub { from { transform: rotate(-5deg); } to { transform: rotate(7deg); } }
+@keyframes ok-puff { 0%, 30% { opacity: 0; transform: translate(0, 0) scale(0.5); } 55% { opacity: 1; } 100% { opacity: 0; transform: translate(7px, -13px) scale(1.1); } }
+@keyframes ok-drop { 0%, 20% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 62% { opacity: 1; transform: translateY(-8px); } 85%, 100% { opacity: 0; transform: translateY(10px); } }
+@keyframes ok-z { 0% { opacity: 0; transform: translate(0, 6px) scale(0.7); } 30%, 60% { opacity: 0.9; } 100% { opacity: 0; transform: translate(7px, -14px) scale(1.1); } }
+@keyframes ok-ring { from { transform: scale(0.985); } to { transform: scale(1.03); } }
+
+.ok-a { animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
+.ok-a-bob { animation-name: ok-bob; animation-direction: alternate; }
+.ok-a-sway { animation-name: ok-sway; animation-direction: alternate; }
+.ok-a-hop { animation-name: ok-hop; animation-timing-function: ease-out; }
+.ok-a-chest { animation-name: ok-breathe-idle; animation-direction: alternate; }
+.ok-a-blink { animation-name: ok-blink; animation-timing-function: linear; }
+.ok-a-blink-soft { animation-name: ok-blink-soft; }
+.ok-a-twitch { animation-name: ok-twitch; }
+.ok-a-flick { animation-name: ok-flick; }
+.ok-a-wiggle { animation-name: ok-wiggle; }
+.ok-a-wave { animation-name: ok-wave; }
+.ok-a-rub { animation-name: ok-rub; animation-direction: alternate; }
+.ok-a-puff { animation-name: ok-puff; animation-timing-function: ease-out; }
+.ok-a-drop { animation-name: ok-drop; animation-timing-function: ease-out; }
+.ok-a-z { animation-name: ok-z; animation-timing-function: ease-out; }
+.ok-a-ring { animation-name: ok-ring; animation-direction: alternate; }
+
+/* One-shots */
+@keyframes ok-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes ok-equip { 0% { opacity: 0; transform: translateY(-12px); } 60% { opacity: 1; transform: translateY(2.2px); } 100% { transform: translateY(0); } }
+@keyframes ok-squash { 0%, 100% { transform: scale(1, 1); } 45% { transform: scale(1.02, 0.96); } }
+.ok-fade-out { animation: ok-fade-out 0.4s ease-out both; pointer-events: none; }
+.ok-equip { animation: ok-equip 0.22s ease-out both; }
+.ok-squash { animation: ok-squash 0.18s ease-in-out; transform-origin: 50% 70%; }
+
+/* Pair scenes */
+@keyframes ok-drift { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+@keyframes ok-raft-sway { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
+@keyframes ok-clasp { 0% { opacity: 0.8; transform: scale(0.3); } 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes ok-tag { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes ok-flag { from { transform: skewY(-4deg) scaleX(1); } to { transform: skewY(5deg) scaleX(0.92); } }
+.ok-a-drift { animation-name: ok-drift; animation-direction: alternate; }
+.ok-a-raft { animation-name: ok-raft-sway; animation-direction: alternate; }
+.ok-a-tag { animation-name: ok-tag; animation-direction: alternate; }
+.ok-a-flag { animation-name: ok-flag; animation-direction: alternate; }
+.ok-clasp { opacity: 0; animation: ok-clasp 1.8s ease-out 0.25s 1; }
+
+/* Backdrop */
+@keyframes ok-kelp { from { transform: rotate(-1.6deg); } to { transform: rotate(1.8deg); } }
+@keyframes ok-mist { from { transform: translateX(-16px); } to { transform: translateX(16px); } }
+@keyframes ok-rain { from { transform: translate(6px, -20px); opacity: 0; } 15% { opacity: 1; } to { transform: translate(-10px, var(--ok-fall, 140px)); opacity: 1; } }
+@keyframes ok-snow { 0% { transform: translate(0, -10px); opacity: 0; } 12% { opacity: 1; } 50% { transform: translate(7px, calc(var(--ok-fall, 140px) / 2)); } 100% { transform: translate(-4px, var(--ok-fall, 140px)); opacity: 0.9; } }
+@keyframes ok-glimmer { from { opacity: 0.1; transform: scale(0.6); } to { opacity: 1; transform: scale(1.15); } }
+.ok-a-kelp { animation-name: ok-kelp; animation-direction: alternate; }
+.ok-a-mist { animation-name: ok-mist; animation-direction: alternate; }
+.ok-a-rain { animation-name: ok-rain; animation-timing-function: linear; }
+.ok-a-snow { animation-name: ok-snow; animation-timing-function: linear; }
+.ok-a-glimmer { animation-name: ok-glimmer; animation-direction: alternate; }
+
+/* Reaction bubble and stage emblem */
+@keyframes ok-pop { 0% { opacity: 0; transform: scale(0.4) translateY(8px); } 25% { opacity: 1; transform: scale(1.12) translateY(-1px); } 40%, 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.96) translateY(-7px); } }
+@keyframes ok-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.ok-pop { animation-name: ok-pop; animation-timing-function: ease-out; animation-fill-mode: both; transform-origin: 30% 100%; }
+.ok-draw { stroke-dasharray: 1; animation: ok-draw 0.6s ease-out both; }
+
+/* Off screen, or the page is hidden */
+.ok-paused, .ok-paused * { animation-play-state: paused !important; }
+
+/* Wrappers */
+.ok-tap { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 1.375rem; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.ok-tap__art { display: block; transform-origin: 50% 70%; }
+.ok-avatar { position: relative; display: inline-block; flex: none; vertical-align: middle; }
+.ok-avatar__badge { position: absolute; right: -4%; bottom: -4%; display: grid; place-items: center; line-height: 1; border-radius: 999px; overflow: hidden; }
+
+/* Backdrop frame: the picture melts into the page's own background */
+.ok-backdrop { position: relative; width: 100%; overflow: hidden; }
+.ok-backdrop__art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ok-backdrop__fade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, var(--oh-bg), transparent 13%), linear-gradient(to bottom, var(--oh-bg), transparent 7%), linear-gradient(to right, var(--oh-bg), transparent 4%, transparent 96%, var(--oh-bg)); }
+.ok-backdrop__float { position: absolute; left: 50%; transform: translate(-50%, -50%); max-width: 100%; display: grid; place-items: center; }
+
+/* Pair scenes: live breath for the shared sway, and the tap targets */
+.ok-pair { position: relative; display: inline-block; max-width: 100%; }
+.ok-raft-live { transform: rotate(calc(var(--ok-r, 0) * 1.2deg)); }
+.ok-pair__tap { position: absolute; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; border-radius: 1.375rem; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.ok-pair__tap:active { transform: scale(0.98); }
+
+/* Creator choices: the label carries the look, the native radio inside it carries the behaviour */
+.ok-radio { display: block; position: relative; cursor: pointer; min-width: 0; }
+.ok-pill { border-color: var(--oh-line); background: var(--oh-surface); color: var(--oh-ink); touch-action: manipulation; }
+.ok-radio input:checked + .ok-pill { border-color: var(--oh-primary); background: var(--oh-primary-soft); box-shadow: inset 0 0 0 1px var(--oh-primary); }
+.ok-radio input:focus-visible + .ok-pill { outline: 3px solid var(--oh-focus); outline-offset: 2px; }

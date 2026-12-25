@@ -77,7 +77,8 @@ in documents or the route, so a reload or a notification deep link restores the 
 | Route | Screen |
 |---|---|
 | `/` | Home |
-| `/new?len=&src=` | Setup (rendered as a `Sheet` over Home; the route makes it restorable) |
+| `/new`, `/new/:preset` | Setup (rendered as a `Sheet` over Home; the route makes it restorable). `:preset` is `3`, `5`, `8` or `ours`; anything else is ignored |
+| `/go/:blob` | Quick-start and Moonpath links from play-kit's `partyLink` (below) |
 | `/s/:sid` | Session (pick → cards → reveals → summary, all derived from documents) |
 | `/ponder` | Ponder |
 | `/ours` | Ours pile |
@@ -85,8 +86,9 @@ in documents or the route, so a reload or a notification deep link restores the 
 | `/bottles` | Bottles |
 | `/packs` | Packs (deck-kit `PackShelf` + `DeckProgress`) |
 
-Query handling at `/`: `?mode=dive&rounds=3|5|8` opens Setup with that length preselected (the catalog's quick
-start). If `usePartyLaunch()` returns a launch, Home is skipped entirely (section 4.11).
+`/go/:blob` is read with `usePartyEntry()` and always left with `replace: true`: with `entry.launch` Home is skipped
+entirely (section 4.11); without it (the catalog's quick start, `mode: 'dive'`, `rounds: 3`) go to `/new/3`, that is
+`/new/:preset` with the nearest length; a damaged link (`null`) goes Home. Features have no query strings.
 
 ### 3.1 Home `/`
 
@@ -115,7 +117,7 @@ Top to bottom:
 
 States: loading shows cached data at once (no spinner); a `Skeleton` row only while the session collection has
 never loaded. Deck `status === 'error'`: `EmptyState` "The deck got tangled in kelp. Try again." with a retry
-that remounts `useDeck`. Offline: everything renders; starting a dive still works (section 4.3).
+that calls `deck.retry()`. Offline: everything renders; starting a dive still works (section 4.3).
 
 When `deck.justCompletedCycle` is true, Home renders `DeckCompleteCeremony` once.
 
@@ -126,7 +128,8 @@ Purpose: three choices, then go.
 - **Length**: `SegmentedControl` 3 · 5 · 8 with hints "about 10 min", "about 20 min", "about 35 min".
   Default 5.
 - **Deck**: `SegmentedControl` "The deck" · "Ours", shown only when the Ours pile has at least 3 eligible cards.
-- **Tonight**: `FilterChips single` "Together" · "Apart", bound to `useTonight()`.
+- **Tonight**: `FilterChips single` "Together" · "Apart", bound to `useTonight()` (neither chip is on while
+  `isSet` is false).
 - **How deep are you up for?** Three large radio cards, each with a `DepthBadge` and one line:
   Wade "Stories and small memories." · Swim "Feelings, hopes, what matters." · Dive "The deep end."
   Under them: "Only you see this. You'll go as far as the gentler of your two answers, and the app never says
@@ -231,7 +234,7 @@ browse resumes where it stopped; reaching the end increments `shuffleN`.
 
 A scrolling list of the cards both partners hearted (`deck.hearts.ours`), grouped by depth, each row showing
 the card text and, when Soundings has it, "answered {relative date}". Header button "Dive into Ours" →
-`/new?src=ours`. Under 3 eligible cards the button is disabled with "Three shared hearts and this becomes a
+`/new/ours`. Under 3 eligible cards the button is disabled with "Three shared hearts and this becomes a
 deck." Un-hearting here removes only my heart.
 
 ### 3.6 Soundings `/soundings`
@@ -246,7 +249,8 @@ rows.
 
 ### 3.7 Bottles `/bottles`
 
-deck-kit `BottleEditor slot={DEEP_DIVE_BOTTLE_SLOT}` on top; below it "Yours, adrift" from
+deck-kit `BottleEditor slot={bottleSlot('party-deep-dive.cards')!}` on top (depth, setting and topics are its
+optional tags; untouched it writes a Wade card); below it "Yours, adrift" from
 `useCustomCards('party-deep-dive.cards').mine` (edit and remove while undealt; dealt ones are shown as "washed
 up {date}"), and the single line "{n} from {partner} out there somewhere." Empty: "Write the question you've
 been meaning to ask. It turns up in a dive when it's ready."
@@ -269,7 +273,7 @@ been meaning to ask. It turns up in a dive when it's ready."
 | `TYPING_THROTTLE_MS` | 2000 |
 | `DRAFT_DEBOUNCE_MS` | 2000 |
 | `WILD_DUE` | a seeded integer from 6 to 8 prompt cards; at most one interlude per session |
-| `KEEP_WINDOW_MS` | 24 hours |
+| `KEEP_WINDOW_MS` | 24 hours, counted only once **both** partners have seen the reveal (4.7) |
 | `ORPHAN_TTL_DAYS` | 45 |
 | `OURS_MIN` | 3 eligible cards to offer an Ours dive |
 
@@ -325,7 +329,8 @@ than planned.
 **Dealing is just in time**, one slot at a time, by whichever phone needs the slot:
 
 1. `d = depthForSlot(plan, i)`. `'needs-cap'` means wait (view `needs-pick`).
-2. Prompt slot: `deck.deal(1, { depth: [d, d], include: { custom: true, wildcards: false } })`. If it returns
+2. Prompt slot: `deck.deal(1, { depth: [d, d], include: { custom: true, wildcards: false } })` (a bottle has the
+   depth its author tagged, Wade by default, so it only lands in a slot of that depth). If it returns
    nothing, retry at `d - 1`, down to 1. If still nothing, the slot is written as drifted (4.5).
    Surfacing slot: `surfacing.deal(1)`; if nothing, the slot is drifted.
    In `ours` mode see 4.10.
@@ -343,7 +348,9 @@ dealing itself. Compare-and-set needs the server: when offline and the next slot
 **Creation** (works offline). Setup's "Dive in":
 
 1. `createSession({ moduleId: 'party-deep-dive', mode: 'dive' | 'ours', pace: 'async', reveal: 'per-step',
-   config: { length, source }, steps: Array.from({ length }, (_, i) => ({ i })) })`.
+   config: { length, source }, steps: Array.from({ length }, (_, i) => ({ i })), autoNotify: false })`.
+   `autoNotify: false` because this module sends its own notices (section 7). Setup is unreachable while
+   `canBank` is false; if `createSession` still rejects with `PartyError('bank-full')`, go Home.
 2. Deal the prefix slots sequentially (step 2 above) on this phone.
 3. `db.set(PLANS, sid, { v: 1, sessionId, length, source, arc: 'standard', cap: null, slots: {…prefix} })`
    (plain write; only this phone knows the id).
@@ -419,9 +426,11 @@ answer documents written for it never pair (a skip writes no answer document, an
 card id), so the other partner's words stay locked to them forever; the author's phone deletes its own orphan
 the next time it opens the session. A drifted slot does not appear in the summary or in Soundings.
 
-**Auto-drift.** When a phone is about to show a dealt card and finds `slot.heat > comfort.heatCap` (a Warm
-switch was turned off), or the card no longer resolves (retired with "Not for us", or removed), it merges
-`drifted: true`. For a resting Warm card the toast is "That deck is resting."
+**Auto-drift.** When a phone is about to show a dealt, unrevealed card and `deck.resolve` answers
+`source: 'resting'` (retired by either partner, fenced since, a removed bottle, or a Warm switch turned off), it
+merges `drifted: true`. The kit deliberately does not say which of these it was, so neither does the copy: the
+next card simply slides in. If a card turns `resting` after its reveal, the Reveal is left out on that phone and the
+slot is marked seen, `markWatched()` included.
 
 **"Not for us" from the card menu during a session** = `deck.retire(cardId)` followed by Skip.
 
@@ -461,10 +470,17 @@ An **exchange** is a slot for which both answer documents exist, are unlocked an
   toggle merges `keep` on my own document only. The app never says who has or has not tapped it.
 - **Purge** (`sweep()`, run on feature mount and when a Summary closes; all deletes are idempotent):
   1. For an exchange that needs keeping and lacks both keeps: delete both documents once both partners have
-     closed the Summary (`plan.closed`) or `KEEP_WINDOW_MS` after the later document's `createdAt`.
+     closed the Summary (`plan.closed`), **or** once both have `plan.seen` for that slot and `KEEP_WINDOW_MS` has
+     passed since the later document's `createdAt`. While either partner has not seen the reveal it is never
+     deleted, however long they are away: the person who answered yesterday must still get to read the reply
+     tomorrow. The one backstop is `ORPHAN_TTL_DAYS` after the later document (play-kit's session is gone by
+     then), or a missing plan.
   2. My own unpaired answer documents: delete when their slot is drifted, the session is missing or archived,
      or they are older than `ORPHAN_TTL_DAYS`.
-  3. My drafts for sessions that are missing or finished.
+  3. My drafts for sessions that are missing or finished, and plans, picks and tide votes whose session is missing
+     and which are older than `ORPHAN_TTL_DAYS`.
+  "Missing" is only decided after `db.load` of the sessions collection has succeeded while online; an empty cache
+  is not a missing session.
 - "Forget this" in Soundings deletes both documents of any exchange at once.
 
 ### 4.8 Surface now, finishing, withdrawing
@@ -479,8 +495,7 @@ An **exchange** is a slot for which both answer documents exist, are unlocked an
     tier: exchanges === 0 ? 'none' : mode === 'connect' ? 'quick' : 'standard',
     outcome: { kind: 'shared' },
     participants: [a.id, b.id],
-    stats: { 'party.deep-dive.sessions': 1, 'party.deep-dive.cards': exchanges },
-    feed: null,
+    stats: { sessions: 1, cards: exchanges },
     summary: { cards: exchanges, hearts, stories },
     summaryLine: exchanges === 1 ? 'One card, talked through.' : `${exchanges} cards, talked through.`,
   })
@@ -513,8 +528,9 @@ revealed, and it does not count toward the session length.
 
 Slots are dealt just in time as in 4.3, with a different source for prompt slots:
 
-1. Pool = cards in `deck.hearts.ours` that are currently eligible (fences, heat cap, not retired), minus cards
-   already in this plan.
+1. Pool = `await deck.resolve([...deck.hearts.ours])` without the `resting` ones (that applies both partners'
+   fences, the heat cap and "Not for us" without showing whose they are), minus cards already in this plan and
+   cards whose `setting` does not fit Tonight.
 2. Prefer depth exactly `d`; else the deepest available below `d`; order within a depth by least recently
    answered (latest `createdAt` among Soundings exchanges for that card; never answered first), ties broken by
    `rng(sid).shuffle`.
@@ -525,12 +541,12 @@ slot still comes from `surfacingDeck`.
 
 ### 4.11 Launch from Moonpath (`connect`)
 
-When `usePartyLaunch()` returns a launch:
+When `usePartyEntry()?.launch` is set (`launch` below):
 
-1. `sid = handoffSessionId(launch)`; `rounds` maps to a length: ≤ 2 → `connect` (2), 3–4 → 3, 5–6 → 5, else 8.
+1. `rounds` maps to a length: ≤ 2 → `connect` (2), 3–4 → 3, 5–6 → 5, else 8.
    `mode` is `launch.mode ?? 'connect'`.
-2. `createSession({ id: sid, mode, pace: 'live', reveal: 'per-step', launch, config, steps })`; if it already
-   exists, join it.
+2. Both phones call `ensureHandoffSession(launch, async () => ({ moduleId, mode, pace: 'live', reveal:
+   'per-step', config, steps, autoNotify: false }))`; the kit creates it once and both join it. `sid` is its id.
 3. `db.set(PLANS, sid, { …, arc: 'connect' | 'standard', cap: null, slots: {} }, { ifRev: 0 })`; ignore
    `ConflictError`. No prefix is dealt at creation (both phones are creating at once); slots are dealt by the
    normal rule (creator first).
@@ -547,12 +563,12 @@ When `usePartyLaunch()` returns a launch:
 | Both phones offline at different times | Seals queue and deliver; reveals appear on reconnect; no data loss. |
 | Deck cannot fill a depth | Fallback chain down to Splash; then the slot drifts. |
 | Cycle completes mid-session | Dealing continues into the second tide; the ceremony shows on Home or Summary afterwards. |
-| A fence is added mid-session | Cards already dealt stay (Skip is free); every later deal respects it. |
+| A fence is added mid-session | A dealt card it covers turns `resting` and drifts (4.5); every later deal respects it. |
 | Warm switched off mid-session | Undealt slots stop drawing Warm cards at once; dealt, unanswered Warm cards auto-drift. |
 | Session where every card drifted | Summary shows no counts; reward tier `none`. |
 | Two sessions dealing at once | Independent plans; the wildcard counter may place one extra interlude; harmless. |
 | Partner joins on a second device | All state is in documents; drafts are private documents and follow the member. |
-| A bottle is dealt | Tagged from its `extra.depth`; untagged for topics, so fences do not apply to it (the partner wrote it knowingly; Skip is free). The author answers it too. |
+| A bottle is dealt | It carries the depth, setting and topics its author chose in `BottleEditor` (Wade, anywhere, none by default); fences apply to the topics. The author answers it too. |
 | Long ids | Document ids and seal keys stay under 80 characters; this assumes play-kit session ids ≤ 40 characters. |
 
 ---
@@ -618,7 +634,7 @@ type Sum   = { cards: number; hearts: number; stories: number };
 | Write | How |
 |---|---|
 | Create plan (standard) | plain `db.set` by the creator |
-| Create plan (launch) | `db.set(…, { ifRev: 0 })`, conflict ignored |
+| Create plan (launch) | `db.set(…, { ifRev: 0 })`, `ConflictError` ignored |
 | Deal a slot, swap a slot, set `cap`, set `tide: 'deeper'` (with `cap + 1`) | `db.update` (compare-and-set, needs the server) |
 | `drifted`, `tide: 'stay'`, `surfaceNow`, `seen`, `closed`, `inter.done` | plain `db.merge` (monotonic flags; idempotent; offline-safe) |
 | Pick, tide vote, answer | plain `db.set` with `sealed` |
@@ -675,17 +691,11 @@ export const deepDeck = defineDeck<DiveCard>({
       maxHeat: 2, count: 40, load: () => import('./content/warm.warm').then(m => m.WARM) },
   ],
   custom: { maxLen: 140, rate: 8,
-    fromCustom: c => ({ id: c.id, text: c.text, lens: 'us', heat: 0,
-      depth: ({ Splash: 1, Wade: 2, Swim: 3, Dive: 4 } as const)[c.extra?.depth ?? 'Wade'] ?? 2 }) },
+    fromCustom: c => ({ id: c.id, text: c.text, lens: 'us', heat: 0, depth: c.tags?.depth ?? 2 }) },
+    // the kit sets a bottle's id, depth, setting, topics, heat 0 and category 'bottle' itself
   spacing: { noRepeatCategory: true, noConsecutiveDive: true },   // no wildcardEvery: interludes are ours (4.9)
 });
-
-export const DEEP_DIVE_BOTTLE_SLOT: BottleSlot = {
-  deckId: 'party-deep-dive.cards', moduleId: 'party-deep-dive',
-  label: 'A Deep Dive card', hint: 'Ask something you actually want to know.',
-  placeholder: 'What is a…',
-  fields: [{ key: 'depth', label: 'How deep?', options: ['Splash', 'Wade', 'Swim', 'Dive'] }],
-};
+// The bottle slot ships in deck-kit: bottleSlot('party-deep-dive.cards'). This module defines none.
 ```
 
 The Warm pack is a separate lazily imported file and is loaded only when the heat cap is 2 or more (both
@@ -792,8 +802,8 @@ Examples: "What's a small moment between us that stayed with you longer than I'd
 
 - Surfacing and wildcard cards come from deck-kit (`surfacingDeck`, 60; `wildcardDeck`, 120). This module
   writes none.
-- deck-kit `BOTTLE_SLOTS` includes `DEEP_DIVE_BOTTLE_SLOT` (6.1).
-- play-kit `PARTY_CATALOG` entry: `{ id: 'party-deep-dive', title: 'Deep Dive', pitch: 'A conversation deck
+- deck-kit's `BOTTLE_SLOTS` already has the row for `party-deep-dive.cards` (text only, no extra fields).
+- play-kit's `PARTY_CATALOG` ships this entry (the shipped row wins): `{ id: 'party-deep-dive', title: 'Deep Dive', pitch: 'A conversation deck
   with a built-in arc: warm up, go deeper only together, always surface light.', glyph: '🤿', family: 'talk',
   minutes: [10, 35], paces: ['async', 'live'], best: 'both', quick: { label: 'Three cards', mode: 'dive',
   rounds: 3 }, embed: { modes: ['connect'], defaultRounds: 2 }, solo: true, priority: 1 }`.
@@ -812,7 +822,7 @@ Examples: "What's a small moment between us that stayed with you longer than I'd
 | A `dive` or `ours` session finished with at least one exchange | `standard`, once per member per session |
 | A `connect` stage finished with at least one exchange | `quick` |
 | A session with no exchange | `none` |
-| Deck cycle completed | deck-kit's completion reward (10 Bond XP once per cycle), through the ceremony |
+| Deck cycle completed | 10 Bond XP once per cycle, paid by the deck kit itself; this module only shows the ceremony and never calls `rewardDeckComplete` |
 
 Flat regardless of depth, length, heat, words typed, talk time, skips, hearts or "keep this". The Pair Pearl
 (first party session of the local day that both took part in) is play-kit's and applies as for any game.
@@ -829,14 +839,14 @@ heard in the last 25 s:
 | Otherwise | `waiting` | "A bubble is waiting for you in Deep Dive." |
 
 Quiet sessions get the play-kit generic line ("Something is waiting on the Sandbar."). No reminders, no
-re-nudges, nothing about a partner's pace. Launched stages send none. The dedupe key is
-`party-deep-dive:<sid>:<day.today()>:<me.id>`.
+re-nudges, nothing about a partner's pace. Launched stages send none. `notifyPartner` takes no key: play-kit itself
+allows one notice per game and day, drops the rest, and stays silent while the partner is in the game.
 
-**Activity feed.** Sessions never post (`feed: null`, quiet or not). The only Deep Dive moment is the deck
-completing a cycle ("finished the Deep Dive deck"), posted by the deck-kit ceremony if it owns that; it carries
-no card or answer text.
+**Activity feed.** This module passes no `feed`. Two lines can still appear, both written by the kits and
+neither with card or answer text: "tried Deep Dive for the first time" (once ever, from `finishPlay`, and not for
+a quiet session) and "finished the Deep Dive deck" (once per tide, from the deck kit).
 
-**Stats** (per member, increments): `party.deep-dive.sessions`, `party.deep-dive.cards`. Domain totals
+**Stats** (per member, increments): `sessions` and `cards` in `usePartyStats('party-deep-dive')`. Domain totals
 (`party.sessions`, `party.decksCompleted`) are play-kit's and deck-kit's. Never tracked: depth picked or
 reached, skips, swaps, tide choices, keep choices, characters typed, time spent.
 
@@ -844,7 +854,8 @@ reached, skips, swaps, tide choices, keep choices, characters typed, time spent.
 partner and `text` is the card text for depth ≤ 3 and heat ≤ 1, otherwise the neutral "A Deep Dive card to come
 back to".
 
-**Stamps.** `giveStamp(partner.id, stamp, { moduleId, label: card.text })`, Splash and Wade typed answers only.
+**Stamps.** `giveStamp(partner.id, stamp, { moduleId, label: card.text, roundKey: `${sid}.${slot}` })` (the kit
+keeps one per `roundKey` and giver and clips the label to 60 characters), Splash and Wade typed answers only.
 
 ---
 
@@ -922,8 +933,10 @@ back to".
     later undealt cards by exactly one; one "Stay here" (or moving on without choosing) shows "Staying in the
     Wade tonight." identically on both phones.
 11. Dive cards show a one-line content note; Dive and Warm exchanges show "Keep this" and are in Soundings only
-    after both keep them; un-kept ones are deleted after both Summaries are closed or 24 hours.
-12. No `StampTray` on Swim, Dive or Warm cards; no feed post from any session; sessions with a Dive or Warm
+    after both keep them; un-kept ones are deleted once both Summaries are closed, or 24 hours after the answers
+    once both have seen the reveal. A partner who returns three days later still sees the reveal first.
+12. No `StampTray` on Swim, Dive or Warm cards; no feed post from any session beyond the kit's one first-play
+    line; sessions with a Dive or Warm
     card dealt use the generic notification text.
 13. Every standard session that reaches its last slot ends on a card from the surfacing pack; "Surface now"
     jumps straight to it.
@@ -963,7 +976,7 @@ lazily imported.
 |---|---|---|
 | `feature.ts` | manifest | 12 |
 | `App.tsx` | routes, launch handling, `PartyProviders` | 70 |
-| `deck.ts` | `deepDeck`, `DEEP_DIVE_BOTTLE_SLOT`, card types | 40 |
+| `deck.ts` | `deepDeck`, card types | 35 |
 | `logic/arc.ts` | `ARC`, `prefixLen`, `depthForSlot`, `tideOfferSlot`, launch length mapping | 90 |
 | `logic/plan.ts` | types, `withSlot`, `isDrifted`, `isQuiet`, `needsKeep`, `wildcardDue`, `pickOurs` | 130 |
 | `logic/view.ts` | `viewOf`, `aheadCount` | 90 |
@@ -986,30 +999,25 @@ lazily imported.
   `surfaceNow`, summary only when everything is seen.
 - `isDrifted`: explicit flag, skip entry, `surfaceNow`, the mismatched-card race.
 - `isQuiet`, `needsKeep`, `exchangesOf` (unpaired and mismatched documents excluded; keep rule),
-  `purgeTargets` (both-closed, 24-hour window, orphans, never a kept exchange).
+  `purgeTargets` (both closed; both seen plus 24 hours; **one partner has not seen it after 3 days: kept**; the
+  45-day backstop; orphans; never a kept exchange).
 - `wildcardDue` (all seven conditions) and `pickOurs` (depth preference, least-recently-answered ordering,
   fallback signal).
 - Content: `lintDeck` on each file; per-depth category quotas; lens bounds; heat-1 share ≤ 15%; fence coverage
   (any three topics fenced leaves ≥ 60 per depth); Warm file contains only heat 2 with `intimacy` tagged; id
   ranges and uniqueness.
 
-**Kit touchpoints to verify against the final kit specs** (each with the fallback to use if it is absent):
+**Kit touchpoints** (1 to 6 checked against the shipped kits; 7 is still yours to test):
 
-1. *Exact-depth deal*: `deck.deal(1, { depth: [d, d] })` returns one eligible unseen card at depth `d` or an
-   empty array. Fallback: none needed if the filter exists as sketched.
-2. *Non-consuming eligible read* for Ponder and Ours (a `peek`-style call, or a hook that supplies the
-   `DealContext` for the exported pure `eligible`). Fallback: load the packs through `deepDeck.def.packs`,
-   filter with `eligible` using `useComfort().heatCap`, `useTonight()` and `usePackToggles`, and accept that
-   only my own fences are applied in Ponder (dealing still applies both).
-3. *Skip hook* so a skipped card returns once at the back of the cycle. Fallback: do nothing; the card stays
-   seen for this cycle.
-4. *Per-call `quiet`* on the `Finishable` passed to `notifyPartner` and `finishPlay`. Fallback: create every
-   Deep Dive session with `quiet: true`. Sessions post no feed text anyway, so the only effect is that all of
-   this module's notifications use the generic line.
-5. *Deterministic-id create-or-join* in `createSession`. Fallback: catch the conflict and `useSession(id)`.
-6. *Deck completion reward and feed moment* owned by `DeckCompleteCeremony`. Fallback: call `finishPlay` with a
-   synthetic target `{ id: 'party-deep-dive.cycle.' + cycle, moduleId }`, tier `none`, and
-   `feed: { text: 'finished the Deep Dive deck' }`.
+1. *Exact-depth deal*: `deck.deal(1, { depth: [d, d] })` works as used here.
+2. *Non-consuming read* for Ponder and Ours: there is no `peek`. Take the ids from the packs of `deepDeck.def.packs`
+   that are on (`usePackToggles`; the Warm pack only when `useComfort().heatCap >= 2`, and only then import its
+   file), filter by depth and Tonight's `setting`, then `await deck.resolve(ids)` in pages of 30 and drop every
+   `resting` card. `resolve` consumes nothing and applies both partners' fences without naming them.
+3. *Skip hook*: `deck.skip(cardId)`.
+4. *Per-call `quiet`* on the `Finishable` is honoured by `notifyPartner` and `finishPlay`.
+5. *Create-or-join*: `ensureHandoffSession`.
+6. *Deck completion* is paid and posted by the deck kit.
 7. *Platform sealing*: an author may delete their own still-locked sealed document, and either member may
    delete an unlocked one. Fallback if a locked document cannot be deleted: after "Take it back", leave the
    document and overwrite it (same id) on the next seal; leave orphans in place, since they never unlock and
@@ -1051,3 +1059,15 @@ bottles; Warm pack gating; Moonpath `connect` launch; quiet notifications.
 - A Warm-only session and a single-card "one before bed" quick start.
 - Sharding `party-deep-dive.answers` by year once a Raft passes about 3,000 documents.
 - Offering a kept exchange to Together's memories as a keepsake (`kind: 'card'`).
+
+---
+
+## Changes (critic pass, after the kits shipped)
+
+1. **Purge rule fixed (4.7):** the 24-hour window used to start at the later answer, so a Dive or Warm exchange could
+   be deleted before the partner who answered first ever saw it. It now also needs both partners to have seen it.
+2. No query strings: `/new/:preset` and `/go/:blob` with `usePartyEntry()`; launches use `ensureHandoffSession`.
+3. No local bottle slot; bottle depth comes from `c.tags.depth` (default Wade), and bottle topics obey fences.
+4. `resting` cards drift, whatever the reason; the "That deck is resting" toast is gone because the kit does not say why.
+5. `autoNotify: false`; stats keys `sessions` and `cards`; `giveStamp` with `roundKey`; no notification key.
+6. Ponder and Ours filter through `deck.resolve`. Deck completion is paid by the deck kit.

@@ -1,0 +1,410 @@
+/* Play Surface: pebbles and rope. Everything is prefixed wpk- and coloured with the theme tokens. */
+
+:root[data-theme='dark'] { --wpk-lift: var(--oh-ink) 30%; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) { --wpk-lift: var(--oh-ink) 30%; }
+}
+
+/* ---- pebble tiles ---- */
+.wpk-tile {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oh-ink);
+  container-type: inline-size;
+  aspect-ratio: 1;
+  width: var(--wpk-size, 100%);
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.18s var(--ease-squish);
+}
+.wpk-tile[data-size='sm'] { --wpk-size: 32px; }
+.wpk-tile[data-size='md'] { --wpk-size: 44px; }
+.wpk-tile[data-size='lg'] { --wpk-size: 56px; }
+button.wpk-tile { cursor: pointer; }
+button.wpk-tile::after { content: ''; position: absolute; inset: 0; }
+button.wpk-tile[data-size='sm']::after { inset: -6px; }
+button.wpk-tile:active:not(:disabled) { transform: scale(0.94); transition-duration: 0.08s; }
+.wpk-tile:disabled { opacity: 0.5; cursor: default; }
+.wpk-tile:focus-visible,
+.wpk-key:focus-visible,
+.wpk-cell:focus-visible,
+.wpk-chip:focus-visible,
+.wpk-banner:focus-visible {
+  outline: 2px solid var(--oh-focus);
+  outline-offset: 2px;
+}
+
+.wpk-face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--wpk-pebble);
+  background: var(--oh-surface);
+  border: 2px solid var(--oh-line);
+  border-bottom-width: 4px;
+  transition: background-color 0.12s, border-color 0.12s, box-shadow 0.18s;
+}
+.wpk-tile > .wpk-letter {
+  position: relative;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 52cqw;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  /* optical centre: the pebble's bottom edge is thicker than its top */
+  transform: translateY(-2%);
+}
+.wpk-tile > .wpk-letter[data-wide='true'] { font-size: 43cqw; }
+.wpk-under {
+  position: absolute;
+  left: 50%;
+  top: 74%;
+  width: 42%;
+  transform: translateX(-50%);
+  overflow: visible;
+}
+
+/* the three marks: fill, outline and an extra shape each */
+.wpk-face[data-mark='anchored'] {
+  background: var(--oh-primary);
+  border-color: transparent;
+  border-width: 0;
+  -webkit-mask-image: radial-gradient(circle at 50% 100%, transparent 0 14%, #000 14.5%);
+  mask-image: radial-gradient(circle at 50% 100%, transparent 0 14%, #000 14.5%);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.wpk-face[data-mark='adrift'] {
+  background: var(--oh-accent-soft);
+  border: 2px solid var(--oh-accent);
+}
+.wpk-face[data-mark='gone'] {
+  background: color-mix(in srgb, var(--oh-surface-2) 70%, transparent);
+  border-color: transparent;
+  border-width: 0;
+}
+[data-mark='anchored'] > .wpk-letter { color: var(--oh-primary-ink); transform: translateY(-6%); }
+[data-mark='adrift'] > .wpk-letter { transform: translateY(-10%); }
+[data-mark='gone'] > .wpk-letter { color: var(--oh-ink-3); transform: translateY(-8%); }
+
+/* states */
+.wpk-tile[data-state='picked'] { transform: translateY(-4px) scale(1.05); }
+.wpk-tile[data-state='picked'] > .wpk-face { box-shadow: 0 0 0 2px var(--oh-primary), var(--oh-shadow-pop); }
+.wpk-tile[data-state='locked'] > .wpk-face:not([data-mark]) {
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--oh-ink) 12%, transparent) 0 1.5px, transparent 1.5px 7px),
+    var(--oh-surface-2);
+}
+.wpk-tile[data-state='ghost'] > .wpk-face:not([data-mark]) {
+  background: transparent;
+  border: 2px dashed var(--oh-line);
+}
+.wpk-tile[data-state='ghost'] > .wpk-letter { opacity: 0.35; }
+.wpk-tile[data-cursor='true'] > .wpk-face { border-color: var(--oh-primary); animation: wpk-cursor 1.2s ease-in-out infinite; }
+
+.wpk-value {
+  position: absolute;
+  right: 13%;
+  bottom: 13%;
+  font-weight: 700;
+  font-size: 22cqw;
+  line-height: 1;
+  color: var(--oh-ink-2);
+}
+[data-mark='anchored'] > .wpk-value { color: var(--oh-primary-ink); }
+.wpk-ownerbar {
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: 5px;
+  height: 0;
+  border-bottom: 3px solid var(--wpk-owner);
+}
+.wpk-ownerbar[data-pattern='dashed'] { border-bottom-style: dashed; }
+.wpk-corner { position: absolute; top: -4px; right: -4px; }
+/* 'fill' tiles only carry the badge when there is room for it */
+.wpk-tile[data-size='fill'] > .wpk-corner { display: none; }
+@container (min-width: 40px) { .wpk-tile[data-size='fill'] > .wpk-corner { display: block; } }
+
+.wpk-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--wpk-badge);
+  height: var(--wpk-badge);
+  border-radius: 50%;
+  border: 2px solid var(--wpk-owner);
+  background: var(--oh-surface);
+  color: var(--oh-ink);
+  font-family: var(--font-body);
+  font-weight: 800;
+  line-height: 1;
+}
+.wpk-badge[data-pattern='dashed'] { border-style: dashed; }
+
+/* ---- word row ---- */
+.wpk-row { display: grid; justify-content: center; width: 100%; }
+.wpk-row[data-flash='true'] .wpk-face { border-color: var(--oh-bad); }
+.wpk-wash { animation: wpk-wash 0.26s ease-in-out both; }
+.wpk-fade { animation: wpk-fade 0.12s ease-out both; }
+
+/* ---- keyboard ---- */
+.wpk-keyboard {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  margin-inline: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.wpk-keyboard[data-disabled='true'] { opacity: 0.5; }
+.wpk-key {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oh-ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s var(--ease-squish), opacity 0.12s;
+}
+.wpk-key[data-down='true'] { transform: scale(0.94); }
+.wpk-key > .wpk-letter { position: relative; font-family: var(--font-display); font-weight: 600; font-size: 21px; line-height: 1; }
+.wpk-key[data-word='true'] > .wpk-letter { font-family: var(--font-body); font-weight: 800; font-size: 12px; text-align: center; line-height: 1.05; }
+.wpk-key[data-word='true'] > .wpk-face:not([data-mark]) { background: var(--oh-surface-2); }
+.wpk-key[data-dim='true']:not([data-mark]) { opacity: 0.4; }
+.wpk-key[aria-disabled='true'] { opacity: 0.3; cursor: default; }
+.wpk-key[data-id='enter'][aria-disabled='true'] { opacity: 0.5; }
+.wpk-key[data-mark] > .wpk-face { animation: wpk-settle 0.12s ease-out; }
+.wpk-key > .wpk-face[data-mark='anchored'] {
+  -webkit-mask-image: radial-gradient(circle 5px at 50% 100%, transparent 0 4.6px, #000 5px);
+  mask-image: radial-gradient(circle 5px at 50% 100%, transparent 0 4.6px, #000 5px);
+}
+.wpk-key > .wpk-under { width: 15px; top: 72%; }
+.wpk-strike { position: absolute; inset: 18% 12%; width: 76%; height: 64%; }
+.wpk-balloon {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 56px;
+  border-radius: 46% 54% 50% 50% / 44% 44% 56% 56%;
+  background: var(--oh-surface);
+  border: 2px solid var(--oh-primary);
+  box-shadow: var(--oh-shadow-pop);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 28px;
+  color: var(--oh-ink);
+  pointer-events: none;
+}
+
+/* ---- rack ---- */
+.wpk-rackbox { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.wpk-entry { position: relative; min-height: 50px; display: grid; align-items: center; }
+.wpk-flick { position: absolute; inset: 0; display: grid; align-items: center; pointer-events: none; animation: wpk-flick 0.16s ease-in both; }
+.wpk-rackrow { display: flex; justify-content: center; gap: 6px; }
+
+/* ---- trace grid ---- */
+.wpk-trace { width: 100%; max-width: 400px; margin-inline: auto; }
+.wpk-pool { position: relative; margin-inline: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.wpk-pool[data-off='true'] { opacity: 0.7; }
+.wpk-pool[data-concealed='true'] { opacity: 1; }
+.wpk-sand { position: absolute; inset: -4px; border-radius: 1.375rem; background: var(--oh-surface); box-shadow: var(--oh-shadow-card); }
+.wpk-stone {
+  position: absolute;
+  background: var(--oh-surface);
+  border: 2px solid var(--oh-line);
+  border-bottom-width: 4px;
+  box-shadow: 0 2px 5px rgb(var(--oh-shadow-rgb) / 0.12);
+  transition: transform 0.16s var(--ease-squish), box-shadow 0.16s, border-color 0.12s;
+}
+.wpk-stone[data-dim='true']:not([data-picked]) { opacity: 0.4; }
+.wpk-stone[data-picked='true'] {
+  transform: translateY(-3px) scale(1.05);
+  border-color: var(--oh-primary);
+  box-shadow: 0 0 0 1px var(--oh-primary), var(--oh-shadow-pop);
+}
+.wpk-ropes { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.wpk-rope { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.wpk-cells { position: relative; }
+.wpk-cellrow { display: flex; }
+.wpk-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 46%;
+  color: var(--oh-ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wpk-cell > span { transition: opacity 0.2s, transform 0.16s var(--ease-squish); }
+.wpk-cell[data-picked='true'] > span { transform: translateY(-3px) scale(1.05); }
+.wpk-cell[data-dim='true'][aria-selected='false'] { color: var(--oh-ink-3); }
+.wpk-cell[data-dim='true'][aria-selected='false'] > span { opacity: 0.55; }
+.wpk-cell[data-hidden='true'] > span { opacity: 0; }
+.wpk-flag { position: absolute; top: 2px; right: 2px; color: var(--oh-primary); }
+.wpk-hop { animation: wpk-hop 0.18s ease-out both; }
+.wpk-flash-ok { animation: wpk-fadeout 0.22s ease-in both; }
+.wpk-flash-repeat { animation: wpk-wiggle 0.2s ease-in-out both; }
+.wpk-flash-bad { animation: wpk-shakefade 0.26s ease-in-out both; }
+.wpk-flash-none { animation: wpk-fadeout 0.16s ease-in both; }
+.wpk-strip { min-height: 52px; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.wpk-strip__word {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
+}
+
+/* ---- found list ---- */
+.wpk-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 11px 2px 7px;
+  border-radius: 999px;
+  border: 1.5px solid var(--oh-line);
+  background: var(--oh-surface);
+  color: var(--oh-ink);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size: 0.9375rem;
+}
+button.wpk-chip { cursor: pointer; }
+button.wpk-chip::after { content: ''; position: absolute; inset: -6px 0; }
+.wpk-fresh { animation: wpk-popin 0.24s var(--ease-squish) both; }
+
+/* ---- timer ---- */
+.wpk-timer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  min-width: 92px;
+  padding-inline: 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--oh-line);
+  background: var(--oh-surface);
+  color: var(--oh-ink);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.wpk-timer[data-size='md'] { height: 36px; font-size: 19px; }
+.wpk-timer[data-size='sm'] { height: 28px; font-size: 15px; }
+.wpk-timer[data-warn='true'] { color: var(--oh-warn); border-color: var(--oh-warn); }
+.wpk-timer__text { position: relative; }
+.wpk-water {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  color: var(--oh-primary-soft);
+  transition: transform 0.2s linear;
+}
+.wpk-water::before { content: ''; position: absolute; inset: 0 8px 0 0; background: currentColor; }
+.wpk-water > svg { position: absolute; right: 0; top: 0; height: 100%; width: 9px; }
+.wpk-timer[data-warn='true'] > .wpk-water { color: var(--oh-warn-soft); }
+.wpk-bob { animation: wpk-bob 3s ease-in-out infinite; }
+
+/* ---- toasts ----
+   In the middle of a column the host takes no space and its toast floats just above whatever comes next (keyboard,
+   rack, preview strip). As the first or last child it pins to the bottom of its positioned parent instead. */
+.wpk-host { position: relative; z-index: 30; width: 100%; height: 0; flex: none; pointer-events: none; }
+.wpk-host[data-placement='inline']:first-child,
+.wpk-host[data-placement='inline']:last-child { position: absolute; inset-inline: 0; bottom: 0; }
+.wpk-host[data-placement='top'] { position: fixed; inset-inline: 0; top: calc(env(safe-area-inset-top, 0px) + 64px); }
+.wpk-host__slot { position: absolute; inset-inline: 0; bottom: 8px; display: flex; justify-content: center; padding-inline: 12px; }
+.wpk-host[data-placement='top'] > .wpk-host__slot { bottom: auto; top: 0; }
+.wpk-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 16px 6px 12px;
+  border-radius: 22px;
+  background: var(--oh-surface);
+  border: 1.5px solid var(--oh-line);
+  box-shadow: var(--oh-shadow-pop);
+  color: var(--oh-ink);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  animation: wpk-rise 0.14s ease-out both;
+}
+.wpk-toast[data-button='true'] { padding-right: 6px; }
+.wpk-toast[data-leaving='true'] { animation: wpk-fadeout 0.12s ease-in both; }
+.wpk-pocketing { animation: wpk-pocket 0.3s cubic-bezier(0.4, 0, 0.7, 1) 0.12s both; }
+
+/* ---- vouching ---- */
+.wpk-banner { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 14px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; border-radius: inherit; }
+.wpk-bump > :first-child { animation: wpk-bump-l 0.42s ease-in-out both; }
+.wpk-bump > :last-child { animation: wpk-bump-r 0.42s ease-in-out both; }
+
+/* ---- motion ---- */
+@keyframes wpk-cursor { 0%, 100% { border-color: var(--oh-line); } 50% { border-color: var(--oh-primary); } }
+@keyframes wpk-wash { 0%, 100% { transform: none; } 45% { transform: translateY(6px) scale(0.94); } }
+@keyframes wpk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wpk-fadeout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes wpk-settle { from { transform: translateY(2px) scale(0.94); } to { transform: none; } }
+@keyframes wpk-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-9px) scale(1.06); } }
+@keyframes wpk-wiggle { 0%, 100% { transform: none; } 30% { transform: translateX(-4px); } 70% { transform: translateX(4px); } }
+@keyframes wpk-shakefade { 0% { transform: none; opacity: 1; } 20% { transform: translateX(-6px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-4px); opacity: 0.8; } 100% { transform: none; opacity: 0; } }
+@keyframes wpk-popin { 0% { transform: scale(0.6); } 70% { transform: scale(1.08); } 100% { transform: none; } }
+@keyframes wpk-flash { from { background: var(--oh-primary-soft); } to { background: var(--oh-surface); } }
+@keyframes wpk-flick { to { transform: translateY(-22px) scale(0.5); opacity: 0; } }
+@keyframes wpk-rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes wpk-bob { 0%, 100% { transform: translateY(-1px); } 50% { transform: translateY(1px); } }
+@keyframes wpk-pocket { 0% { transform: translate(0, -16px) scale(1.15); } 60% { transform: translate(-7px, -12px) scale(1); } 100% { transform: translate(-13px, 7px) scale(0.55); opacity: 0.25; } }
+@keyframes wpk-bump-l { 0%, 100% { transform: none; } 50% { transform: translateX(5px) rotate(5deg); } }
+@keyframes wpk-bump-r { 0%, 100% { transform: none; } 50% { transform: translateX(-5px) rotate(-5deg); } }
+
+/* Reduced motion: [data-still] is set by every kit root while useReducedMotion() is true. */
+[data-still='true'], [data-still='true'] * { transition: none !important; }
+[data-still='true'] .wpk-tile[data-cursor='true'] > .wpk-face,
+[data-still='true'] .wpk-key > .wpk-face,
+[data-still='true'] .wpk-hop,
+[data-still='true'] .wpk-bob,
+[data-still='true'] .wpk-pocketing,
+[data-still='true'].wpk-bump > *,
+[data-still='true'] .wpk-flick { animation: none; }
+[data-still='true'] .wpk-wash { animation: wpk-fade 0.12s ease-out both; }
+[data-still='true'] .wpk-fresh { animation: wpk-flash 0.3s ease-out both; }
+[data-still='true'] .wpk-toast { animation-name: wpk-fade; animation-duration: 0.12s; }
+[data-still='true'] .wpk-flash-ok,
+[data-still='true'] .wpk-flash-repeat,
+[data-still='true'] .wpk-flash-bad { animation: wpk-fadeout 0.12s ease-in both; }
+[data-still='true'] .wpk-flick { display: none; }
+[data-still='true'].wpk-tile[data-state='picked'], [data-still='true'] .wpk-tile[data-state='picked'] { transform: none; }
+
+/* ---- locked knot ---- */
+.wpk-knot { position: absolute; left: 14%; top: 14%; width: 12%; min-width: 4px; aspect-ratio: 1; border-radius: 50%; background: var(--oh-ink-2); }
+[data-mark='anchored'] > .wpk-knot { background: var(--oh-primary-ink); }
+/* On an anchored pebble the owner's bar rides above the notch, with a pale edge so any colour shows on the fill. */
+[data-mark='anchored'] > .wpk-ownerbar { bottom: 17%; filter: drop-shadow(0 0 1px var(--oh-surface)) drop-shadow(0 0 0.5px var(--oh-surface)); }
+.wpk-tile > .wpk-letter[data-wide='true'] ~ .wpk-value { right: 10%; bottom: 10%; font-size: 20cqw; }

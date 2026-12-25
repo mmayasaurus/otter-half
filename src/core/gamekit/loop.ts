@@ -266,7 +266,7 @@ export function createLoop(options: LoopOptions): Loop {
     },
     advance(steps = 1) {
       for (let i = 0; i < steps; i++) doUpdate();
-      options.render?.(0, 0);
+      options.render?.(1, 0); // alpha 1 = exactly the state the last update produced
     },
     renderNow() {
       options.render?.(Math.min(1, accumulator / step), 0);

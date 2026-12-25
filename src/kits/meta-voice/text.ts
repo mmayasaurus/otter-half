@@ -110,9 +110,9 @@ const PRONOUN_DEFAULTS: Readonly<Record<string, string>> = {
 };
 
 function lookup(vars: Vars, name: string): string | number | undefined {
-  const own = Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : undefined;
+  const own = Object.hasOwn(vars, name) ? vars[name] : undefined;
   if (hasValue(own)) return own;
-  return PRONOUN_DEFAULTS[name];
+  return Object.hasOwn(PRONOUN_DEFAULTS, name) ? PRONOUN_DEFAULTS[name] : undefined;
 }
 
 const lowerFirst = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);

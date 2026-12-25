@@ -45,9 +45,10 @@ when both are online).
 - Solo value at any time: browse and search past pairs, star favourites, write in the thread, answer older
   questions, and (phase 2) write questions for my partner in the Ask Jar.
 
-**Offline.** Reading cached days, writing, drafting and sealing all work offline and sync later. Four actions
-need the server and say so kindly when offline: creating the day's shared deal, swapping, send-mine-now, and
-actually seeing the partner's answer (the server performs the unsealing).
+**Offline.** Reading cached days, writing, drafting and sealing all work offline and sync later. These
+need the server and say so kindly when offline: creating the day's shared deal, swapping, editing or taking back
+a sealed answer before it opens, and actually seeing the partner's answer. Send-mine-now is offered only while
+online too, by choice: "sent" should mean sent.
 
 **Not paired yet** (`usePartner() === null`). The feature opens and deals normally. Answers can be written and
 sealed; the partner's clamshell reads "Waiting on the dock until your partner joins the Raft". Send-mine-now and
@@ -69,7 +70,8 @@ All screens render their own `Screen` from `@/core/ui`. Paths are inside the fea
 | `/day/:dayId` | One day's question in whatever phase it is in |
 | `/shore` | Full washed-ashore tray and the driftwood pile |
 | `/history` | Opened pairs: search, filters, star |
-| `/settings` | My delivery time, invitation, depth dial |
+| `/answer/:id`, `/milestone/:id` | Ref routes (the common kit links every ref as `/<kind>/<id>`): `/answer/<dayId>.<member>` → replace with `/day/:dayId` (`dayId` = the first 10 characters); `/milestone/…` → `/history`. Unknown paths → `/` |
+| `/settings` | My delivery time, invitation, depth dial, topics |
 | `/jar` | Ask Jar (phase 2) |
 
 ### 3.1 Home `/`
@@ -92,8 +94,8 @@ Elements, top to bottom:
    one"). "See all" opens `/shore` when there are more than 3 or the driftwood pile is non-empty.
 7. Footer link row: "Driftwood pile" (only if non-empty) and, in phase 2, "Ask Jar".
 
-Flow on mount: `ensureDay(today)` (4.2). Re-check the local day on `visibilitychange` and every 60 s; when it
-changes, re-run `ensureDay` and re-render.
+Flow on mount: `ensureDay(today)` (4.2). `today` comes from `useToday()`, which re-renders at midnight and when
+the app returns to the foreground; when it changes, re-run `ensureDay`.
 
 States:
 
@@ -111,13 +113,19 @@ States:
 
 Purpose: everything about one question. It is one component, `DayView`, driven by a pure `phaseOf()` (4.4).
 
+**Names in prompts.** `promptText` may hold the kit's `{partner}` and `{me}` tokens. On screen always run it
+through `renderText(text, { me, partner })` for the person holding the phone. Anything written to a **shared**
+place (ref titles, keepsake titles, talk-later text) uses the neutral form `renderText(text, { me: 'me',
+partner: 'your partner' })`, because both partners will read it.
+
 Common header area: the date (`formatDay`), a depth chip (Splash / Wade / Swim), and the kit's
 `PromptCard prompt showWhy onSwap={swappable ? doSwap : undefined}`.
 
 **Phase `fresh`** (nobody answered)
 
 - `AnswerInput prompt value onChange` from the prompt kit, autosaving a private draft (600 ms debounce).
-- For non-text forms an optional single-line "Say a bit more (optional)" `TextField`, max 280.
+- The "say a bit more" line on choice forms is part of `AnswerInput` and lives inside its `AnswerValue`; this
+  module adds no field of its own.
 - Sticky footer: primary `Button` **Tuck it in** (disabled only while the value is empty, 4.5).
 - Overflow `Menu` ("More"): **Save for in person**, **Let it drift**.
 - Tapping Tuck it in opens the seal `Sheet`: a read-back of my answer, and, because I am first, an optional
@@ -138,6 +146,8 @@ Common header area: the date (`formatDay`), a depth chip (Splash / Wade / Swim),
 - Footer: **Send mine now** (secondary). Tapping opens a confirm sheet: "Send yours ahead? {name} can read it
   straight away, before adding theirs. It can't be re-sealed afterwards." Buttons "Send it" / "Keep it sealed".
 - A ghost **Wave** button (once per question, 4.9).
+- "Edit" and "Take it back" need a connection. If my partner's answer lands first, the kit refuses with
+  `already-open`: toast "Too late to change, it's just opened." and show the day as it now is.
 - Phase 2: the guess card (4.11).
 
 **Phase `mine-sent`** (I sent ahead, partner has not answered)
@@ -166,7 +176,7 @@ Order on screen:
 1. Reveal caption (one rotating line, 4.6) and, if `day.pearlDay` is set, a small `Currency kind="pearls"` chip
    with "Same-day answers".
 2. Partner's answer `Card`: avatar, name, `AnswerView`. Directly under it
-   `ResponseTray target={dayRef} askMore={prompt.askMore}`.
+   `ResponseTray target={dayRef} by={partner.id} askMore={prompt.askMore} quiet={depth >= 3}`.
 3. My answer `Card`: avatar, "You", `AnswerView`.
 4. `ThreadButton target={dayRef}` showing the reply count; opens `ThreadSheet`.
 5. Action row: Star (toggle, label "Keep this one"), `SaveForLaterButton target={dayRef} text={promptText}`,
@@ -214,8 +224,8 @@ Purpose: reread, search, keep.
 
 Search rules: trim; at least 2 characters; lower-case and strip diacritics on both sides; split the query on
 whitespace; a day matches when every term is a substring of its haystack. The haystack is the question text,
-`formatDay` of the date and the month name, plus both answers' text and labels when the seal kit exposes a
-synchronous reader (11.2); otherwise question and date only.
+`formatDay` of the date and the month name, plus both answers' text and labels, read
+through the seal kit's `useSealedPairs(ANSWERS)`.
 
 Empty states: no pairs yet: `EmptyState icon="🐚" title="Your first pair will land here" body="Answer today's
 question and it opens as soon as you've both tucked one in."`; no search hits: "Nothing matches that. Try a
@@ -228,6 +238,8 @@ word from the question."
 - **Daily invitation** (`Switch`, default on): "Show 'A new question washed up' on Home".
 - **Depth**: the prompt kit's `DepthDial`, with the line "Daily questions stay at the gentler of your two
   settings."
+- **Topics**: the prompt kit's `TopicSwitches`, with the line "Switch a subject off and it won't come up. Nobody
+  sees which."
 - A link to the "Bigger than an app" page (owned by the domain), plain text, no styling emphasis.
 
 ### 3.6 Home-screen widget (`Widget.tsx`)
@@ -263,7 +275,7 @@ Numbers in one place:
 | Same-day window for the Pearl | same local-day key, or sealed within 12 hours of each other |
 | Swim spacing | no Swim prompt if any of the previous 3 day docs was Swim |
 | History and driftwood page size | 30 |
-| Day rollover check | on `visibilitychange` and every 60 s |
+| Day rollover | `useToday()` |
 | Lifetime milestones | 10, 25, 50, 100, 200, 365, 500, 750, 1000 |
 
 ### 4.1 Vocabulary
@@ -272,13 +284,23 @@ Numbers in one place:
 - **Mark**: a small public record in the day doc saying "this member has an answer in for prompt P" (5.1). Marks
   let every list, the widget and the reward rules work without reading sealed bodies.
 - **Effective prompt**: the prompt a day is really about, from `resolveDay()` (4.3).
-- **Pair id**: `pairIdOf(dayId, promptId) = dayId + '.' + slug(promptId)`, where `slug` replaces every character
-  outside `[A-Za-z0-9_-]` with `-` and truncates to 32. It is the `pairId` given to `useSealedPair`. Including
-  the prompt means answers to two different prompts can never unseal each other.
+- **Pair id**: `pairIdOf(dayId, promptId) = dayId + '_' + part`, where `part` is the prompt id with every
+  character outside `[A-Za-z0-9_-]` replaced by `-`. The seal kit accepts 1 to 40 characters and **no dots**, so a
+  part over 26 characters keeps its head and gains a short hash. Including the prompt means answers to two
+  different prompts can never unseal each other.
+- **Attempt**: after a take-back of an opened or sent-ahead answer the kit closes that pair for its author, so a
+  new answer goes to `attemptPairId(dayId, promptId, gen)` = the pair id plus `-r`, `-r2`, … (up to 35), and is
+  sent ahead at once. `sidesOf()` reads both sides across attempts; a member's live side is their newest
+  attempt that has not been taken back.
+- Every `useSealedPair` call passes **`{ lapseHours: null }`**. The kit's default opens a lone answer by itself
+  after 72 hours, which would break "nothing expires" and publish an answer nobody chose to send.
 
 ### 4.2 Dealing the day
 
-`ensureDay(dayId)` runs on Home mount, on day rollover, and when `/day/:today` is opened directly.
+`ensureDay(dayId)` runs on Home mount, on day rollover, and when `/day/:today` is opened directly, once the
+prompt kit is ready (`useReady('daily')` / `prepare`) and the `.days` collection has loaded. `dealOne` already
+respects the depth dial, topic switches, mutes and retired cards, and returns `null` when nothing fits: then write
+nothing and show the "tide's taking its time" state with a link to the topic switches.
 
 1. If the cached day doc exists and has a `promptId`: done.
 2. If offline (`useConnection().online === false`): compute the deal locally with `chooseDeal` and show it as
@@ -301,7 +323,7 @@ interface DealCtx {
   days: TideDay[];                 // every cached day doc
   effectiveDepth: Depth;           // useDepthDial().effective
   apart: boolean;                  // TogetherProfile.apartMode
-  dealOne(o: DealOptions): Prompt; allowedForMe(p: Prompt): boolean;
+  dealOne(o: DealOptions): Prompt | null; allowedForMe(p: Prompt): boolean;
   // phase 2: customs: CustomPrompt[]; pickEcho
 }
 ```
@@ -309,7 +331,7 @@ interface DealCtx {
 - `used` = every `promptId` in `days`, plus every id in any `passed` list.
 - `maxDepth` = `min(effectiveDepth, 3)`. If any of the 3 day docs immediately before `dayId` has `depth === 3`,
   `maxDepth = min(maxDepth, 2)`. Dive (4) is never dealt here.
-- For `salt` in `0..7`: `p = dealOne({ kind: 'daily', maxDepth, apart, forms: V1_FORMS,
+- For `salt` in `0..7`: `p = dealOne({ kind: 'daily', maxDepth, apart, forms: V1_FORMS, exclude: [...used],
   seed: spaceId + ':' + dayId + ':' + salt })`. Take the first `p` with `!used.has(p.id) && allowedForMe(p)`.
   If none of the 8 qualifies, take the last `p` that passed `allowedForMe`, else the last `p`.
 - `V1_FORMS = ['text', 'pick-one', 'this-or-that', 'slider', 'emoji', 'finish']`. `pick-many` and `photo` are
@@ -379,7 +401,7 @@ Evaluate in this order:
 3. `d.day > today` → `early` if phase is `theirs-only` or `theirs-sent`, else `hidden`.
 4. `d.day === today` → `today`.
 5. `drifted` and I have no mark → `driftwood`.
-6. `age = day.diff(today, d.day)`; `age <= 7` → `ashore`, else `driftwood`.
+6. `age = day.diff(d.day, today)` (days since; `day.diff(a, b)` is b − a); `age <= 7` → `ashore`, else `driftwood`.
 
 `drifted` comes from my private draft doc (5.3). Letting a question drift is silent and reversible, and my
 partner's phone never learns of it.
@@ -395,15 +417,14 @@ Answer body (the `T` of `useSealedPair<TideAnswer>`):
 interface TideAnswer {
   v: 1; promptId: string;
   form: AnswerForm | 'in-person';
-  value: Json | null;            // the AnswerInput value; null for in-person
-  label: string;                 // human-readable copy of a choice at answer time; '' for text forms
-  note?: string;                 // optional extra line on non-text forms
+  value: AnswerValue | null;     // the prompt kit's AnswerInput value, its note included; null for in-person
+  label: string;                 // human-readable copy at answer time, so history survives a reworded prompt
 }
 ```
 
-Value shapes expected from the prompt kit's `AnswerInput` (the kit's spec wins): `text` and `finish` a string;
-`pick-one` an option index; `this-or-that` `0 | 1`; `slider` an integer 0 to 100; `emoji` a string of 1 to 3
-emoji.
+`AnswerValue` is the kit's tagged object, `{ form, … }`; import the type and never re-declare its fields. The
+kit's input accepts longer text than this module does, so when a draft is over the limit say so under the input
+("That's a little long: 1000 characters is the most.") instead of only disabling the button.
 
 `labelOf(prompt, value)`: `pick-one` / `this-or-that` → the option text; `slider` → `"{value} / 100, toward
 '{nearer side label}'"` (exactly 50 → `"right in the middle"`); `emoji` → the emoji; text forms → `''`. The
@@ -418,16 +439,18 @@ no minimum length beyond "not empty". Text is trimmed; inner line breaks are kep
 
 1. `await pair.seal(body, teaser ? { teaser } : undefined)`.
 2. `db.merge(DAYS, dayId, { answered: { [me]: { p: promptId, at: now(), on: day.today() } } })`.
-3. Clear the draft's `value`, `note`, `teaser` (merge with `null`).
+3. Clear the draft's `value` and `teaser`.
 4. `markSeen(promptId, 'us-tide-question')` (prompt kit).
-5. `moment('question.answered', { about: answerRef(dayId, me), quiet: depth >= 3 })`.
+5. Unless the day is already paired: `moment('question.answered', { about: answerRef(dayId, me), quiet: depth >=
+   3 })`, with **no `key`** (section 7).
 6. Notifications (4.9).
 7. FX (section 8).
 
-**Edit** (phase `mine-only` only): reopen the input prefilled, then `pair.editBeforeReveal(body)`. The mark is
-unchanged.
+**Edit** (phase `mine-only` only, online): reopen the input prefilled, then `pair.editBeforeReveal(body)`. The
+mark is unchanged.
 
-**Take it back** before pairing (phases `mine-only`, `mine-sent`): `pair.unsend()`; merge `answered[me]: null`;
+**Take it back** before pairing: in `mine-only`, `pair.unsend()` (online); in `mine-sent`, `pair.removeMine()`,
+because a sent answer is already open. Then merge `answered[me]: null`;
 copy the body back into my draft so nothing is lost; `notify.clear` the gift I sent. Shells already granted
 stay.
 
@@ -480,7 +503,8 @@ db.update(DAYS, dayId, cur => {
   const [a, b] = marksFor(cur);                       // the two effective marks, earlier first
   const candidate = earnsPearl(a, b) ? b.on : null;   // b is the later mark
   const taken = candidate && allDays.some(d => d.pearlDay === candidate);
-  return { ...cur, pairedAt: now(), pearlDay: candidate && !taken ? candidate : null };
+  const quiet = cur.depth >= 3;                       // Swim pays nothing, so it must not use up the day's Pearl
+  return { ...cur, pairedAt: now(), pearlDay: candidate && !taken && !quiet ? candidate : null };
 });
 ```
 
@@ -489,7 +513,8 @@ db.update(DAYS, dayId, cur => {
 - At most one day doc carries a given `pearlDay`, so clearing a backlog in one sitting earns one Pearl.
 - After the update succeeds (or on any later mount where `pairedAt` is under 48 hours old) call
   `moment('question.together', { about: dayRef, quiet: true })` for every pairing (stats only, section 7), and,
-  when `pearlDay` is set, `moment('question.pair', { about: dayRef, quiet: depth >= 3 })`. Guard repeats with a
+  when `pearlDay` is set, `moment('question.pair', { about: dayRef })`. The two share one mark in the kit, so
+  a day counts once however many calls arrive. Guard repeats with a
   module-level `Set`.
 - On `OfflineError`, retry when `useConnection().online` turns true.
 - Lifetime count = number of day docs with `pairedAt`. It is derived, so it can never double count. If the count
@@ -504,13 +529,15 @@ after 400 ms (I just pressed "Tuck it in and open").
 
 ### 4.9 Send mine now, Wave, notifications
 
-**Send mine now**: `await pair.sendMineNow()` (needs the server). On success merge `answered[me].early: true`,
-clear my earlier gift notification and send the "sent ahead" one. On `OfflineError` toast "That needs a
-connection. Your answer is still safely tucked in." It cannot be undone except by taking the answer back.
+**Send mine now**: only while online; offline, toast "That needs a connection. Your answer is still safely tucked
+in." and write nothing (the kit would queue the write, but then "sent" would be untrue). Otherwise
+`await pair.sendMineNow()`, merge `answered[me].early: true`, clear my earlier gift notification and send the
+"sent ahead" one. It cannot be undone except by taking the answer back.
 
 **Wave**: `sendWave('left-you-something', dayRef)` from the common kit (domain cap: 3 a day). Allowed once per
-question per member; merge `answered[me].waved: true`. Toasts: `sent` → "Waved."; `cap-reached` → "You're out of
-waves for today."; `held-for-quiet-hours` → "It'll arrive when quiet hours end."
+question per member; merge `answered[me].waved: true` after `sent` or `held-for-quiet-hours` only. Toasts: `sent` → "Waved."; `cap-reached` → "You're out of
+waves for today."; `held-for-quiet-hours` → "It'll arrive when quiet hours end."; `too-soon` → "You waved about this a little while
+ago."; `no-partner` cannot happen (the button is in `PartnerGate`) and is ignored.
 
 **Notifications** (all `notify.partner`, class Gift, `feature: 'us-tide-question'`, `link: link('us-tide-question',
 '/day/' + dayId)`):
@@ -532,20 +559,23 @@ from my delivery time onward (3.6), at most one a day, switchable off. See 11.4 
 
 - **Star**: merge `starred: { [me]: true }` or `{ [me]: null }`. A day is "kept" when any star is present.
 - When a day becomes kept and `depth <= 2` and neither side is in-person and both bodies are present, the
-  toggling phone calls `keep({ day: dayId, kind: 'answer', title: promptText, by: 'both', source: dayRef,
+  toggling phone calls `keep({ day: dayId, kind: 'answer', depth, title: neutral prompt text cut to 80, by: 'both', source: dayRef,
   sides: { [a]: sideLine(a), [b]: sideLine(b) } })`, where `sideLine` is the text or label truncated to 140
   characters. When the last star is removed it calls `unkeep(dayRef)`.
 - Swim questions can be starred (they appear under "Kept" here) but are never sent to `keep()`, never echoed,
   and never quoted in a widget, notification or feed line.
 - **Take my answer back** after opening: `confirmDialog({ title: 'Take your answer back?', body: "It disappears
-  from both phones. {name}'s answer stays." })`, then delete my part through the seal kit, merge
+  from both phones. {name}'s answer stays.", confirmLabel: 'Take it back', danger: true })`, then `pair.removeMine()` on the attempt
+  that holds my answer (never `unsend()`, which refuses once a pair is open), merge
   `answered[me]: null`, and, if the day was kept, clear both stars and `unkeep(dayRef)`. The thread and any
-  talk-later item stay. `pairedAt`, the count and rewards are unchanged. "Answer again" seals a new answer,
-  which is readable at once; it pays nothing and pairs nothing a second time.
+  talk-later item stay. `pairedAt`, the count and rewards are unchanged. "Answer again" seals into
+  the next attempt pair (4.1), calls `sendMineNow()` straight after so it is readable at once, and marks it
+  `{ early: true, redo: true }`. It pays nothing and pairs nothing a second time.
 
 ### 4.11 Guess-first (phase 2)
 
-Eligible when `prompt.guessable`, `form` is `pick-one` or `this-or-that`, a partner exists, I have a mark, I have
+Eligible when `prompt.guessable`, `form` is `pick-one`, `this-or-that` or `slider` (the kit's `compareGuess`
+covers all three), a partner exists, I have a mark, I have
 not opened, and my partner did not send ahead.
 
 - The guess card appears in `mine-only` and in `ready` (above Open together): "Fancy a guess? What did {name}
@@ -561,9 +591,9 @@ not opened, and my partner did not send ahead.
 
 - At deal time, the phone that wins the compare-and-set may attach `echoOf: oldDayId`. It does so only when no
   day doc in the previous 6 days has `echoOf`, choosing with
-  `pickEcho(candidates, dayId, spaceId + ':' + dayId)`.
+  `pickEcho(candidates, dayId, spaceId + ':' + dayId)` (candidates are `{ promptId, day }`).
 - Candidate: `pairedAt` set; `depth <= 2`; `getPrompt(promptId)?.echoable`; both marks still present and neither
-  in-person; at least 90 days old; `echoedOn` unset or over 365 days ago. The dealing phone also merges
+  in-person; at least 180 days old (the kit's own minimum); `echoedOn` unset or over 365 days ago. The dealing phone also merges
   `echoedOn: dayId` into the old day.
 - The echo card shows on today's day view once I have a mark (or immediately in `open`): "A while back you two
   answered…", the old question, both old answers, and two buttons: "Still true" and "It's shifted".
@@ -614,7 +644,10 @@ interface TideDay {
   echoOf?: string; echoedOn?: LocalDay;            // phase 2
   echoVotes?: Partial<Record<MemberId, 'still' | 'shifted'>>;
 }
-interface Mark { p: string; at: number; on: LocalDay; early?: true; inPerson?: true; waved?: true }
+interface Mark {
+  p: string; at: number; on: LocalDay; early?: true; inPerson?: true; waved?: true;
+  redo?: true;                                     // written again after a take-back; lives in an attempt pair
+}
 ```
 
 Writes:
@@ -630,7 +663,8 @@ A mark is removed by merging `null` (JSON merge patch). Roughly 0.5 KB per day; 
 
 ### 5.2 `us-tide-question.answers` — shared, sealed, written only through `us-seal-kit`
 
-`useSealedPair<TideAnswer>('us-tide-question.answers', pairIdOf(dayId, promptId))`. The kit owns document ids
+`useSealedPair<TideAnswer>('us-tide-question.answers', attemptPairId(dayId, promptId, gen), { lapseHours: null })`;
+`useSealedPairs` for lists and search. The kit owns document ids
 and the seal key inside this collection. Per the overview this is a courtesy seal; the platform now offers
 server-side sealing (`WriteOpts.sealed`), and the kit decides which it uses. This module never reads or writes
 these documents directly.
@@ -640,7 +674,7 @@ these documents directly.
 ```ts
 interface TideDraft {
   v: 1; day: LocalDay; promptId: string;
-  value?: Json | null; note?: string | null; teaser?: string | null;
+  value?: AnswerValue | null; teaser?: string | null;
   drifted?: true | null;
   setAside?: { promptId: string; promptText: string; label: string; text: string; at: number } | null;
 }
@@ -730,18 +764,19 @@ or `activity` directly and never shows a reward amount of its own (the economy's
 
 | Event | Call | Table value (tunable in the kit) | Idempotency |
 |---|---|---|---|
-| I seal an answer to a question for the first time | `moment('question.answered', { about: answerRef, quiet })` | 3 Shells to me, 2 Bond XP, no feed line | one per member per question (the ref id) |
+| I seal an answer to a question for the first time | `moment('question.answered', { about: answerRef, quiet })` | 3 Shells to me, 2 Bond XP, no feed line | the first answer each local day, per member (the kit's `perDay: 1`). A `key` would skip that cap, so pass none |
 | Any pair completes | `moment('question.together', { about: dayRef, quiet: true })` | no reward, no feed line; adds 1 to the Raft counter `questionsTogether` | one per day doc |
-| A pair completes and `pearlDay` is set | `moment('question.pair', { about: dayRef, quiet })` | 1 Pearl, 5 Bond XP, feed "Answered today's Tide Question together" | one per day doc; one `pearlDay` per calendar day |
+| A pair completes and `pearlDay` is set | `moment('question.pair', { about: dayRef })` | 1 Pearl, 5 Bond XP, feed "Answered today's Tide Question together" | one per day doc; one `pearlDay` per calendar day |
 | Lifetime milestone | `moment('milestone.reached', { about: milestoneRef, text })` | per the moments table | one per milestone |
 
-- `quiet` is true for Swim prompts: no feed line, no celebration on screen, and whatever the moments table says
-  about paying quietly. This module shows no reward UI on Swim.
+- `quiet` is true for Swim answers. In the kit that means nothing is paid and nothing is posted: deep answers
+  are never bought. A Swim pair never gets a `pearlDay`, so another question that day can still earn the Pearl.
+  `question.together` still counts it. This module shows no reward UI on Swim.
 - Taking back and re-answering never pays twice. In-person answers pay like any other.
 - Feed lines never contain question or answer text.
 - Notifications: the three Gift rows in 4.9, plus waves through the common kit. No nudges, no reminders.
 - Stats: inside this module the lifetime count is derived from `.days`. For the Almanac, `question.together` is a
-  stats-only moment kind this module asks `us-common-kit` to add to its table (counter `questionsTogether`). As a
+  stats-only moment kind in the common kit's table (counter `questionsTogether`). As a
   declared shared read contract, other `us-` modules may instead count `us-tide-question.days` docs that have
   `pairedAt`. Nothing is tracked or shown per person. Streak helpers are not used.
 
@@ -810,13 +845,14 @@ or `activity` directly and never shows a reward amount of its own (the economy's
     restores it.
 13. Save for in person seals an in-person answer, adds a talk-later item, lets the partner's answer open, and
     "We talked about it" marks the item done.
-14. Rewards: first seal calls `moment('question.answered')` once per member per question; a same-day pair calls
-    `moment('question.pair')` once; pairing three backlog questions in one day yields one `pearlDay`; Swim pairs
-    show no celebration.
+14. Rewards: a first seal calls `moment('question.answered')` and pays at most once per member per day; a
+    same-day pair calls `moment('question.pair')` once; pairing three backlog questions in one day yields one
+    `pearlDay`; Swim pairs pay nothing, show no celebration and leave `pearlDay` null.
 15. Starring a Splash or Wade pair creates a keepsake and unstarring removes it; starring a Swim pair never
     calls `keep()`.
 16. Taking an answer back removes it from both phones, leaves the partner's answer and the lifetime count
-    intact, and removes any keepsake.
+    intact, and removes any keepsake. "Answer again" works, more than once, and is readable at once.
+    A sealed answer left alone for a week is still sealed.
 17. History lists opened pairs newest first, search finds a pair by a word in its question, and the Kept filter
     works.
 18. The widget shows the right line for each state in 3.6, respects the delivery time and the invitation
@@ -855,16 +891,15 @@ L: about 2,300 lines for v1.
 Check each against the kit's `index.ts` before building. If one is missing, write
 `docs/requests/us-tide-question--<topic>.md` and use the stated fallback inside this module's folder.
 
-| Kit | Relied on | Fallback |
-|---|---|---|
-| seal | `useSealedPair` accepts any pair id string and keeps one part per member; `seal` is an optimistic, offline-safe write; `theirs.teaser` is readable while sealed | Store the teaser in the mark (`answered[me].teaser`) |
-| seal | `sendMineNow()` makes my part readable by the partner before they answer | None; the feature is not shippable without it. Report it. |
-| seal | `unsend()` deletes my part before and after the reveal | Request a `remove()`; until then hide "Take my answer back" after opening |
-| seal | A synchronous reader for many pairs (for example `peekPair(collection, pairId)`) | History search covers question and date only |
-| seal | `ResponseTray`, `SaveForLaterButton`, `saveForLater`, `useTalkLater` with a way to mark done | Hide "We talked about it" |
-| prompt | `dealOne` is deterministic for a given seed and state; `getPrompt` resolves every id ever shipped; `AnswerInput` / `AnswerView` cover the six forms | Render from `promptText` and `label` when `getPrompt` returns undefined |
-| common | `moment()` is idempotent per kind plus `refKey(about)`; `keep()` is idempotent per source | Keep the module-level guard `Set` |
-| common | The moments table has a stats-only row for `question.together` | Request it; the Almanac reads the `.days` contract in section 7 meanwhile |
+All of these are confirmed in the kits' code.
+
+| Kit | Behaviour |
+|---|---|
+| seal | Pair ids are 1 to 40 characters of `[A-Za-z0-9_-]`. `seal`, `sendMineNow` and `removeMine` are plain writes that queue offline; `editBeforeReveal` and `unsend` need the server and throw `SealError` (`offline`, `already-open`, …) |
+| seal | `theirs.teaser` is readable while sealed. The kit's `TeaserField` allows 24 characters; this module keeps its own 16 through `cleanTeaser` |
+| seal | `useSealedPairs(collection)` returns every pair, for lists and search. `markTalked(id)` finishes a talk-later item |
+| prompt | `dealOne` is deterministic for a seed and state and may return `null`; `getPrompt` resolves every id ever shipped. If it returns `undefined`, render from `promptText` and `label` |
+| common | Rows exist for all four moments used here. `keep()` is idempotent per source and refuses `answer` without `depth` 1 or 2 |
 
 ### 11.3 Pure logic that must have unit tests
 
@@ -872,7 +907,8 @@ Check each against the kit's `index.ts` before building. If one is missing, writ
   timestamps (member id tie-break); pin flips when the earlier mark is removed.
 - `phaseOf`: all seven phases; `pairedAt` with a removed mark stays `ready` / `open`; unpaired Raft.
 - `shelfOf`: today, age 1, 7, 8; drifted; future with and without a partner mark; ready at any age.
-- `earnsPearl` and the `pearlDay` uniqueness rule: same key, 11 h 59 min apart across midnight, 12 h 1 min
+- `pairIdOf` and `attemptPairId`: at most 40 legal characters for every bundled prompt id; no collisions.
+- `earnsPearl` and the `pearlDay` rules (unique per day, never on Swim): same key, 11 h 59 min apart across midnight, 12 h 1 min
   apart, different time zones.
 - `chooseDeal`: skips used ids, respects `maxDepth`, applies the Swim spacing rule, falls back after 8 salts,
   identical output for identical input.
@@ -909,3 +945,12 @@ notifications and the lifetime count with milestones.
 **Later:** photo and pick-many answers; answer-text search if the kit reader is missing; a synced reveal when
 both phones are on the day view at once; push delivery of the daily invitation; sharding by year; exporting a
 year of answers as a keepsake page.
+
+### Changes (critic pass, for anyone already building)
+
+- **Rewards:** drop `key` from `moment('question.answered')`: a key skips the kit's cap of one paid answer a day (7).
+- **`pearlDay` is null on Swim** (`pearlDayFor` needs a depth check), so a Swim pair does not use up the Pearl (4.8).
+- Pair ids, attempt pairs, `redo` and `lapseHours: null` are written down as built (4.1, 4.10, 5.1).
+- New ref routes `/answer/:id` and `/milestone/:id` (3). `TopicSwitches` in settings (3.5).
+- The answer note lives in the kit's `AnswerValue`, not in a field of ours (3.2, 4.5, 5.3).
+- `too-soon` waves have a toast (4.9). Phase 2: guesses include sliders; echoes start at 180 days (4.11, 4.12).

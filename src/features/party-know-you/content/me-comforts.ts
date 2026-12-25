@@ -1,0 +1,31 @@
+// Comforts: 26 cards (9 Splash, 12 Wade, 5 Swim).
+import { meCards } from './make';
+
+export const COMFORTS = meCards('comforts', [
+  [29, 1, 'Pick your perfect place to do nothing.', ['A bath, door shut', 'A sofa with a dent in it', 'A patch of sunny grass', 'Bed, middle of the day'], 'Perfect place to do nothing', 'cozy'],
+  [30, 1, "What's the coziest sound?", ['Rain on a roof', 'Someone pottering next door', 'A fire, real or on a screen', 'Total silence'], 'Coziest sound', 'cozy'],
+  [31, 2, "You're run down. What helps most?", ['Being fussed over', 'Being left in peace', 'A blanket and a screen', 'Carrying on as usual'], 'What helps when run down', 'cozy', { topics: ['health'] }],
+  [32, 1, 'Blankets: what is your ruling?', ['One heavy one', 'A nest of several', 'One foot out, always', 'I run warm, keep them'], 'Blanket policy', 'silly'],
+  [33, 1, "It's pouring outside and plans are off. First feeling?", ['Pure joy', 'Joy, then a list', 'Restless by noon', 'Coat on, going anyway'], 'When rain cancels plans', 'cozy'],
+  [34, 1, 'Off day. What puts you back together?', ['An ancient jumper', 'Fresh everything', 'Loud music', 'The kettle'], 'Back-to-normal ritual', 'cozy'],
+  [35, 1, 'Which hug is yours?', ['Long, no talking', 'Quick and strong', 'Sideways, on the move', 'One with a little sway'], 'Favourite kind of hug', 'romantic', { heat: 1 }],
+  [36, 1, 'Choose a pocket-sized comfort for a long trip.', ['A snack from home', 'A playlist I know by heart', 'Something soft to hold', 'A book I have read before'], 'Pocket comfort for a trip', 'cozy'],
+  [37, 1, 'Where do your feet want to be?', ['In thick socks', 'Bare, on grass', 'In warm water', 'Tucked under someone'], 'Happiest feet', 'silly'],
+  [38, 1, 'What would you nap through?', ['A film I chose', 'A car journey', 'A thunderstorm', "I don't nap. I rest."], 'Easiest nap', 'silly'],
+  [39, 2, 'A long week ends. How do you come down from it?', ['Talk it all out', 'Move until it leaves', 'Go very quiet', 'Straight into something fun'], 'Coming down from a long week', 'reflective'],
+  [40, 2, 'Good news arrives. Who do you want to be with?', ['One person, right away', 'A whole noisy table', 'Me first, for a minute', 'Whoever is nearest'], 'Company for good news', 'grateful'],
+  [41, 2, 'Nerves are up. Which words help?', ['"You have done this before"', '"Tell me the worst bit"', '"I\'ll be right here"', 'A joke, please'], 'Best words when nervous', 'reflective'],
+  [42, 2, 'Which small kindness hits you hardest?', ['Being brought a drink', 'A message out of nowhere', 'A chore quietly done', 'Someone remembering a detail'], 'Small kindness that lands', 'grateful', { ask: 'When did someone last get it right?' }],
+  [43, 2, 'How do you like to be woken up?', ['Curtains, slowly', 'With a hot drink', 'By nobody, ever', 'All at once, let us go'], 'Best way to wake up', 'cozy'],
+  [44, 3, "When you're low, what do you want from people close to you?", ['Company, no questions', 'A plan and a nudge', 'Space, then a hug', 'A good distraction'], 'What helps when low', 'reflective', { topics: ['health'], ask: 'What does that look like on a real Tuesday?' }],
+  [45, 2, 'What would you happily never do for yourself again?', ['Phone calls', 'Deciding what to eat', 'Folding anything', 'Planning the route'], 'Task to hand over gladly', 'grateful'],
+  [46, 2, 'Your ideal evening of being looked after includes…', ["A meal I didn't see coming", 'My hair being played with', 'Nobody asking me anything', 'A film picked for me'], 'Being looked after, ideally', 'romantic', { heat: 1 }],
+  [47, 2, 'Life is loud. Which old favourite do you go back to?', ['Something funny', 'Something from years ago', 'Something slow and pretty', 'Nothing twice, ever'], 'Comfort rewatch', 'nostalgic'],
+  [48, 2, 'How do you say sorry best?', ['Straight out, in words', 'With something useful', 'With a face and a biscuit', 'Later, but properly'], 'Style of sorry', 'reflective', { topics: ['conflict'] }],
+  [49, 2, 'You need a quiet hour. What does it hold?', ['A walk with no aim', 'Something to do with hands', 'A locked bathroom door', 'Staring, happily'], 'Shape of a quiet hour', 'cozy'],
+  [50, 2, 'What makes a place feel safe to you?', ['A light left on', 'Knowing where things are', 'People who laugh easily', 'A door that is mine'], 'What makes a place feel safe', 'reflective'],
+  [51, 3, "How does someone know you're not fine when you say you are?", ['I tidy', 'I go very polite', 'I make more jokes', 'I vanish into a screen'], 'Sign that fine is not fine', 'reflective', { topics: ['health'], ask: 'What should they do once they notice?' }],
+  [52, 3, 'Which kind of being cared for is hardest to accept?', ["Help I didn't ask for", 'Compliments', 'Someone waiting on me', 'Being told to rest'], 'Hardest care to accept', 'reflective'],
+  [53, 3, 'After a hard conversation, what helps you settle?', ['To touch base again soon', 'An hour on my own', 'Something normal, like tea', "To hear we're all right"], 'After a hard conversation', 'reflective', { topics: ['conflict'] }],
+  [54, 3, 'Which would you like to be told more often?', ["That I'm doing enough", "That I'm funny", 'That I was right to try', "That I'm easy to be with"], 'Words to hear more often', 'grateful', { ask: 'Say it now, if you mean it.' }],
+]);

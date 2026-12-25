@@ -68,6 +68,7 @@ export interface SetDef { id: string; name: string; blurb: string; itemIds: Item
 export const CATALOG: Readonly<Record<ItemId, ItemDef>>;
 export const SETS: readonly SetDef[];
 export const STARTER_KIT: { member: ItemId[]; raft: ItemId[] };
+export const STAPLES: readonly ItemId[];                              // cheap, always in the market; at least three at 30 Shells or less
 export const DEFAULT_WRAP: ItemId;                                    // 'wrap-kelp-ribbon'
 export const PRICE_BANDS: Record<Exclude<Rarity, 'treasure'>, [min: number, max: number]>;  // Shells
 
@@ -250,7 +251,9 @@ return slots.map(s => (
 
 // pet-voyages: one find per voyage, no duplicates, safe when both phones process the return.
 // Pick once, persist the pick in your own voyage doc with compare-and-set, then grant with a key.
-const pick = pickUnowned(destination.discoveries.map(d => d.keepsakeItemId!), voyage.seed);
+// `story` is pet-world-kit's VoyageStory; both its item fields are optional or may be empty.
+const pool = [story.keepsakeItemId, ...story.sideFinds].filter((id): id is ItemId => id !== undefined);
+const pick = pickUnowned(pool, voyage.id);
 if (pick) await grantItem(pick, { to: 'raft', via: 'voyage', key: `voyage:${voyage.id}:find`,
                                   meta: { from: destination.id, voyageId: voyage.id } });
 
@@ -399,7 +402,8 @@ Shell purchases never need the partner. Variants are separate instances and cost
 
 The mode is the couple's shared setting `pet.pearlSpending` (`'open'` by default, or `'ask-first'`), read with
 `useSpaceSetting('pet.pearlSpending', 'open')`. `pet-cove-kit`'s `useCoveSettings().pearlSpending` is the
-editor for the same key. `usePearlMode()` wraps the read and stores the value in a module variable that
+editor: it keeps one vote per partner and mirrors the effective mode into this key (`ask-first` as soon as either
+says so). This kit reads only the key, never the votes. `usePearlMode()` wraps the read and stores the value in a module variable that
 `purchase()` consults; `BuySheet`, `PriceTag` (for Pearl prices) and `AskCard` call it. If `purchase()` runs
 before any of them has mounted, the mode is unknown and treated as `ask-first`, so the safe thing happens.
 While the Raft has one member the mode is treated as `open`.
@@ -413,6 +417,8 @@ Ask lifecycle (`pet-goods-kit.asks`, every transition by `db.update`, which is c
   steps of 4.5 as an approved ask with owner as the ask says. Success: `approved`, notify the proposer
   ("The Tandem Float is ours"), clear the ask notification. `funds`: back to `open`, and the answerer sees
   "Not enough Pearls yet. It will keep." An `approving` state older than 10 minutes counts as `open`.
+  If a second "Yes" then finds the item already there (the first purchase was finished by recovery), the purchase
+  returns `owned` and the ask moves to `approved`, never back to `open`.
 - **Not now.** `open → later`. No notification. The proposer's card reads "Saving this one for later" for 24
   hours and then disappears. The item stays buyable and askable again.
 - **Withdraw.** `open → withdrawn` by the proposer.
@@ -708,7 +714,8 @@ Pearl shelf, all `duo: true`, owner Raft, source `pearl-shelf`:
 | `duo-moonwatch-window` | Moonwatch Window | wall 2×2, twinkle | 20 | Wide enough for two noses. |
 
 Duo wearable pairs are added through `WEARABLE_ROWS` (price 4 to 9 Pearls) only for wearables the otter kit
-ships; proposed ids for its owner: `scarf-twin-tide`, `charm-half-shell`.
+ships. `scarf-twin-tide` and `charm-half-shell` are not among its sixteen v1 wearables: their rows are dropped at load
+and no screen may promise them. The Pearl shelf in v1 is the eight duo pieces above.
 
 Example recipes:
 
@@ -726,22 +733,33 @@ Example recipes:
   { p: 'glass', v: 0, x: 44, y: 62, s: 0.5, r: 110, c: 'b' }, { p: 'glass', v: 0, x: 62, y: 64, s: 0.4, r: 200, c: 'e' } ] },
 ```
 
-### 6.2 Keepsakes: 60
+### 6.2 Keepsakes: 71
 
 Small finds for the keepsake shelf. Never sold. Structure: `id`, `name`, `blurb`, `rarity`, `set`, `sources`,
 recipe (1 to 3 layers). Six per v1 destination (48, set id = destination id, source `voyage`, spread per place:
-3 common, 2 uncommon, 1 rare) and 12 others (sources `wrack`, `tide-pool`, `season`, `starter`), of which 4 are
-treasures. Twelve common keepsakes carry one tint variant so repeat finds have somewhere to go.
-`pet-world-kit` references these ids in `Discovery.keepsakeItemId`; the place ids below are the ones this
-kit proposes (`tall-green`, `bristle-flats`, `slowwater-slough`, `clam-shallows`, `mussel-steps`, `old-pilings`,
-`hush-grotto`, `glimmer-bight`).
+3 common, 2 uncommon, 1 rare), the treasure `keep-jar-of-glimmer` (set `glimmer-bight`, `voyage`) and 22 others:
+3 `starter`, 5 `wrack`, 4 `tide-pool`, 4 `season` (one per track) and 6 `keystone` (two for each of the world kit's
+first three hidden coves). Four keepsakes are treasures. Twelve common keepsakes carry one tint variant so repeat finds have somewhere to go.
+`pet-world-kit` links to these ids from its `goodsLinks.ts`. The place ids are its eight v1 destinations:
+`cove-edge`, `tall-green`, `slowwater-slough`, `clam-shallows`, `mussel-steps`, `old-pilings`, `hush-grotto`,
+`glimmer-bight`.
+
+**Bristle Flats is a later destination.** Its six keepsakes and its postcard may stay in the source as data, but they
+are left out of `CATALOG` and `SETS` until the world kit ships the place. Otherwise a couple could be handed "First
+Green Sprig. You were there." from somewhere they cannot go, and the Postcards set could never be finished. The
+rule for the whole catalog: every item in `CATALOG` can be obtained in v1.
+
+`cove-edge` is the first place every couple visits, so its six matter most: `keep-sea-glass-bead`,
+`keep-driftwood-spoon`, `keep-morning-limpet` (common), `keep-two-tone-stone`, `keep-tidy-kelp-knot` (uncommon),
+`keep-horizon-glass` (rare).
 
 | id | Name | Set | Rarity | Blurb |
 |---|---|---|---|---|
 | `keep-smooth-pebble` | Smooth Pebble | first-things | common | Fits a paw exactly. That's the whole review. |
 | `keep-stipe-whistle` | Stipe Whistle | tall-green | common | A hollow kelp stem. One note, played with confidence. |
 | `keep-canopy-bead` | Canopy Bead | tall-green | uncommon | Glass the colour of light through leaves. |
-| `keep-first-green-sprig` | First Green Sprig | bristle-flats | rare | The first new kelp on the flats. You were there. |
+| `keep-tidy-kelp-knot` | Tidy Kelp Knot | cove-edge | uncommon | Dried exactly as it was found. |
+| `keep-horizon-glass` | Horizon Glass | cove-edge | rare | Clear on one side. Sea on the other. |
 | `keep-herons-loan` | Heron's Loan | slowwater-slough | uncommon | A feather. On loan, the heron says. |
 | `keep-four-hole-button` | The Four-Hole Button | old-pilings | common | Fell off a coat long ago. Found by an expert. |
 | `keep-echo-shell` | Echo Shell | hush-grotto | uncommon | Says what you said, but softer. |
@@ -758,7 +776,7 @@ the "repeats become variants" rule. Blurbs are one line in the otters' voice.
 | id | Place | Sky | Water | Accent | Motif | Blurb |
 |---|---|---|---|---|---|---|
 | `postcard-tall-green` | The Tall Green | `#BFE3C0` | `#2F6F5E` | `#F2D06B` | three kelp fronds rising | The light comes down in ribbons here. |
-| `postcard-bristle-flats` | Bristle Flats | `#D9D3E8` | `#5C6E91` | `#B56BA8` | empty urchin tests and one sprig | Bare for now. We left it a bit greener. |
+| `postcard-cove-edge` | Cove's Edge | `#F6DDB8` | `#5FA7A3` | `#E8825A` | last kelp stalks, open water behind | Not far. Far enough to wave at home. |
 | `postcard-slowwater-slough` | Slowwater Slough | `#E6E0CF` | `#7FA39A` | `#F0B78A` | eelgrass tufts, one feather | Everything here takes its time. So did we. |
 | `postcard-clam-shallows` | Clam Shallows | `#FBE3B5` | `#6DB7C4` | `#E98F6F` | clam halves in sand | Dug by feel. Found by luck. |
 | `postcard-mussel-steps` | Mussel Steps | `#CFE4F2` | `#3E6C8F` | `#F4F1E6` | stone cairn and spray dots | Loud water. Brave little dives. |
@@ -798,15 +816,15 @@ Loom Blanket (`multi`, source `loom`, treasure, art from `meta`; shown as `meta.
 
 `WEARABLE_ROWS`: one row per wearable in the otter kit (target: all of them; the default-row rule in 4.1 covers
 any gap). Spread to aim for: half common, a third uncommon, the rest rare, plus 1 or 2 treasures from seasons.
-Examples, using ids proposed to the otter kit owner:
+Examples, using the ids the otter kit ships:
 
 | wearableId | Rarity, price | Sources | Blurb |
 |---|---|---|---|
 | `scarf-kelp-frond` | common, 30 | starter, market | Damp, green, surprisingly warm. |
-| `hat-limpet-shell` | common, 45 | market | A hat that used to be a house. |
+| `hat-limpet` | common, 45 | market | A hat that used to be a house. |
 | `crown-seagrass` | uncommon, 90 | market | Royalty of a very small kingdom. |
-| `monocle-sea-glass` | uncommon, 110 | market | For inspecting snacks properly. |
-| `mittens-snowflake` | uncommon, 100 | market, season | Paws up. Paws warm. |
+| `monocle-seaglass` | uncommon, 110 | market | For inspecting snacks properly. |
+| `mitts-snowflake` | uncommon, 100 | market, season | Paws up. Paws warm. |
 | `cape-reed-rain` | rare, 220 | market | Rain goes round it. Mostly. |
 
 ### 6.7 Palettes (slots a, b, c, d, e)
@@ -889,7 +907,7 @@ ribbon on the sender's phone "From you" · wish full "Three wishes on the shelf.
 2. Catalog integrity test passes: ids unique, kebab-case, at most 36 chars; prices inside their rarity band;
    treasures, keepsakes, postcards and keepstones unpriced; every Pearl item is `duo`; every non-wearable has a
    recipe using known primitives, palettes and patterns; every set member exists; no banned word in any name or
-   blurb; counts are at least 40 decor, 8 duo, 60 keepsakes, 8 postcards with 2 variants, 8 keepstones, 6 wraps.
+   blurb; counts are at least 40 decor, 8 duo, 71 keepsakes, 8 postcards with 2 variants, 8 keepstones, 6 wraps.
 3. Every wearable in the otter kit's `WEARABLES` resolves to an `ItemDef`; rows for missing wearables are
    dropped without an error.
 4. `ItemArt` renders every catalog item and variant at 40 px and 160 px with no console errors, in both themes
@@ -928,6 +946,8 @@ ribbon on the sender's phone "From you" · wish full "Three wishes on the shelf.
     A buys slot 2: the wallet updates on both phones and the slots do not change.
 19. A timed gift becomes visible in B's pocket at its time without a reload (timer), and is absent before it.
 20. With four gifts due, `usePocket` returns three; opening one brings in the fourth.
+21. Every world-kit destination has a `postcard-<id>` in `CATALOG`; every `voyage` keepsake's set is a world-kit
+    destination id; no id contains `bristle-flats`.
 
 ## 11. Build notes
 
@@ -961,10 +981,9 @@ spec:
 1. Services: an idempotency `key` on `rewards.spend`, so recovery can retry instead of guessing (4.5).
 2. Services: a non-hook reader for space settings, to drop the module-variable priming in 4.6.
 3. Services: an uncapped refund path (`rewards.refund` or a cap-exempt reason), needed before refunds can ship.
-4. `pet-cove-kit`: back `useCoveSettings().pearlSpending` with the space setting key `pet.pearlSpending`.
-5. `pet-otter-kit`: confirm the wearable ids used in `WEARABLE_ROWS` and `STARTER_KIT`, the eight keepstone ids,
-   and whether duo pairs `scarf-twin-tide` and `charm-half-shell` will exist.
-6. `pet-world-kit`: confirm destination ids so keepsake set ids and `postcard-<id>` line up.
+4. (Settled) `pet-cove-kit` mirrors the effective mode into the space setting `pet.pearlSpending`.
+5. (Settled) Wearable ids follow `pet-otter-kit`; the duo pairs are later.
+6. (Settled) Destination ids follow `pet-world-kit` (6.2).
 7. `pet-holt`: call `markInUse` when placing and storing, and tolerate a placement whose item changed owner.
 
 **Risks.**
@@ -1003,5 +1022,19 @@ If time runs short, cut in this order and say so in the README: the timed-delive
 - Wraps as collectible, ownable items, and a small wrap price.
 - Variants for every item, wearable tints (needs a tint convention with the otter kit), and recolouring a
   piece in place.
-- A larger catalog: destinations 9 to 17 (54 keepsakes, 9 postcards), cousin souvenir sets, season sets.
+- A larger catalog: destinations 9 to 17, Bristle Flats first (54 keepsakes, 9 postcards), cousin souvenir sets, season sets.
 - Registering sets with the app-wide Logbook, kelp cuttings and co-made objects from the deferred list.
+
+---
+
+## Changes
+
+Corrections made in review, for anyone who has already built from this file.
+
+- **To do in code.** 6.3: add `postcard-cove-edge` (`pet-voyages` grants a postcard after every trip, and Cove's Edge is everyone's first trip; without it there is nothing to grant). `catalog/postcards.ts` needs the row and a motif.
+- **To do in code.** 6.2 and 6.3: leave the seven `bristle-flats` items and their set out of `CATALOG` and `SETS`. Nothing in the world kit links to them.
+- **To do in code.** 6.2: `cove-edge` has six keepsakes; `keep-tidy-kelp-knot` and `keep-horizon-glass` are new and need recipes. The keepsake total is 71.
+- 6.6: wearable ids now match the otter kit (`hat-limpet`, `monocle-seaglass`, `mitts-snowflake`); 6.1: the two duo wearables are later. Code already matches.
+- 3.1: `STAPLES` is part of the public API (already exported).
+- 4.6: this kit reads only the space setting `pet.pearlSpending`; an ask whose purchase returns `owned` becomes `approved` (already so in `store/asks.ts`).
+- 3.8: the voyage example used fields that do not exist on `Destination`; it now uses `VoyageStory`.

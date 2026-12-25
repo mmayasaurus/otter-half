@@ -13,6 +13,14 @@ export const RHYTHM = {
     lots: { todayItems: 5, suggestedGoals: 5 },
   },
   milestones: { fixed: [10, 25, 50, 100, 200, 365] as const, every: 365 },
+  /** Longest the kit waits for the server before it carries on with what this phone has cached. */
+  loadLimitMs: 4000,
+  /** Longest an observer waits for a receipt that is on its way, so chips can show with the ceremony. */
+  receiptWaitMs: 2500,
+  /** The connection must be open and quiet this long before the phone counts as caught up. */
+  caughtUpMs: 600,
+  /** The wallet must read "resting" this long before the day is tucked in for that reason. */
+  ceilingSettleMs: 3000,
   ceremonyFreshMs: 36 * 3_600_000,
   casTries: 4,
   reconcileDebounceMs: 300,
@@ -42,4 +50,6 @@ export const PREFS = {
   pawSent: 'meta-rhythm.pawSent',
   pawOneTap: 'meta-rhythm.pawOneTap',
   tideIntro: 'meta-rhythm.tideIntroSeen',
+  /** A milestone sheet that still waits for a quiet moment on home. */
+  milestoneSheet: 'meta-rhythm.milestoneSheet',
 } as const;

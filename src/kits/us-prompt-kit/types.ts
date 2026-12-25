@@ -108,6 +108,7 @@ export interface Deal {
   cards: DealtCard[];
   depth: Depth;                                  // "today's depth": the cap this deal was made with
   recycled: boolean;                             // the pool ran dry and old cards came back
+  offline?: true;                                // only while 'loading': the cards could not be fetched yet
   swap(index: number): 'swapped' | 'held' | 'none-left';
   retire(index: number): void;                   // "not for us": never again, and swapped now if not held
   hold(index: number): void;                     // call when MY answer to this card is sealed or sent

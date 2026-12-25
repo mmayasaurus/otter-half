@@ -3,7 +3,7 @@
 // evaluation. Works on a byte board in place.
 import { SG_CELLS } from './constants';
 import {
-  type Bytes, barnacleOf, glassByte, glassOf, hasTile, isAnchor, isBarnacle, isGlass, isHole, isMoonstone, isSpecial,
+  type Bytes, barnacleOf, glassByte, glassOf, hasTile, isAnchor, isBarnacle, isHole, isMoonstone, isSpecial,
   isTangled, MOONSTONE, NEIGHBORS, SAND_BITS, specialCode, SPECIAL_NAMES, swapTiles, TANGLE, WAVE_H, WHIRL,
 } from './board';
 import { blockCells, busiestGlass, glassCells, lineCells, planCombo } from './effects';
@@ -170,5 +170,3 @@ export function clearPhase(b: Bytes, seed: PassSeed, tier: number): PassResult {
   }
   return result;
 }
-
-export { isGlass };

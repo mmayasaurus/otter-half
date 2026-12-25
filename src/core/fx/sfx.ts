@@ -13,7 +13,7 @@ import {
   soundEnabled,
   unlockAudio,
 } from './audio';
-import { SFX_NAMES, SFX_RECIPES, buildTone, type SfxName, type SynthTarget, type ToneOptions } from './synth';
+import { SFX_NAMES, SFX_RECIPES, buildNoise, buildTone, type NoiseOptions, type SfxName, type SynthTarget, type ToneOptions } from './synth';
 
 export interface SfxOptions {
   /** Loudness multiplier, 0..1.5. Default 1. */
@@ -156,6 +156,22 @@ function tone(freq: number, seconds: number, options: ToneOptions = {}): void {
   }
 }
 
+function noise(centreHz: number, seconds: number, options: NoiseOptions = {}): void {
+  try {
+    if (!Number.isFinite(centreHz) || !Number.isFinite(seconds) || seconds <= 0) return;
+    const length = Math.min(Math.max(0.02, seconds), 4) + 0.05;
+    const opened = openVoice(`noise:${Math.round(centreHz)}`, length, 1, finite(options.delay, 0));
+    if (!opened) return;
+    try {
+      buildNoise({ ...opened.target, pitch: 1 }, centreHz, seconds, options);
+    } finally {
+      opened.commit();
+    }
+  } catch {
+    /* sound must never break the app */
+  }
+}
+
 type OfflineCtor = new (channels: number, length: number, sampleRate: number) => OfflineAudioContext;
 
 function offlineCtor(): OfflineCtor | null {
@@ -191,6 +207,8 @@ export const sfx = {
   play,
   /** Play a custom synthesized blip: `sfx.tone(440, 0.15)`, `sfx.tone(300, 0.2, { slideTo: 600 })`. */
   tone,
+  /** Play a short band of noise (breath, surf, a brush): `sfx.noise(900, 0.25, { q: 0.8 })`. */
+  noise,
   /**
    * Wake the audio system from a user gesture. Happens automatically on the first tap or key
    * press anywhere; call it yourself only to know the outcome. Resolves true when sound can play.
@@ -228,4 +246,4 @@ export const sfx = {
   render,
 };
 
-export type { SfxName, ToneOptions };
+export type { NoiseOptions, SfxName, ToneOptions };

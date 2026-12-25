@@ -35,7 +35,8 @@ export interface MarketCtx {
   partner: MemberId | null;
   online: boolean;
   wallet: { shells: number; pearls: number };
-  owns(itemId: ItemId, who: Who): boolean;
+  /** `variant`: undefined = any form, null = the untinted form only, a string = that tint */
+  owns(itemId: ItemId, who: Who, variant?: string | null): boolean;
 }
 
 export interface ItemActions {
@@ -64,4 +65,10 @@ export interface PendingWrap {
   deliver: DeliverChoice;
   startedAt: number;
   ownedId?: string;
+  /** it was on their list when I wrapped it */
+  wish?: boolean;
 }
+
+/** A private "you wrapped this" mark (setting pet-market.wrapped). `wish` = it was on their list at the time. */
+export interface WrappedMark { day: LocalDay; wish: boolean }
+export type WrappedMarks = Record<ItemId, WrappedMark>;

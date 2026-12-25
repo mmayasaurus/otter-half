@@ -9,6 +9,7 @@ import type { BatchOp, Json } from '@/core/sdk';
 import { day } from './clock';
 import { addMonths } from './day';
 import { ownedId } from './ids';
+import { loadQuietly } from './load';
 import { emptyStats, headToHead, normalizeStats, planRecord, recentlyPlayed } from './stats.logic';
 import type { HeadToHead, PlayRecord, RecentPlay, StatsData } from './stats.logic';
 import * as who from './who';
@@ -28,14 +29,6 @@ export interface FeatureStats {
 
 function statsId(memberId: string, feature: string): string {
   return ownedId(memberId, `stats|${feature}`);
-}
-
-async function loadQuietly(coll: string): Promise<void> {
-  try {
-    await db.load(coll);
-  } catch {
-    /* offline with a cold cache: carry on with what is there */
-  }
 }
 
 function read(memberId: string | null | undefined, feature: string): StatsData {

@@ -26,6 +26,7 @@ export const ART = {
   fleck: '#E8E6E1',
   silver: '#DDE3E6',
   rim: '#FBF1DC',
+  ink: '#3B2B22',
   eye: '#2A211C',
   glint: '#FFFFFF',
   mouth: '#4A2F28',
@@ -100,6 +101,13 @@ export interface FurColors {
   whisker: string; pale: number;
 }
 
+/** Darkest enough line for a coat: at least 3:1 against every daytime water colour, still tinted by the coat. */
+function outlineOf(shade: string): string {
+  let t = 0.42;
+  while (t < 0.8 && luminance(darken(shade, t)) > 0.036) t += 0.02;
+  return darken(shade, t);
+}
+
 /** Every fur colour of one otter, resolved for its coat, muzzle and stage. */
 export function furColors(look: Pick<OtterLook, 'coat' | 'muzzle'>, stage: OtterStage, keepBabyCoat = false): FurColors {
   const c = COATS[look.coat] ?? COATS.kelp;
@@ -112,7 +120,7 @@ export function furColors(look: Pick<OtterLook, 'coat' | 'muzzle'>, stage: Otter
   return {
     base, shade, belly,
     muzzle: keystone ? mix(muzzleBase, ART.silver, 0.5) : muzzleBase,
-    outline: darken(c.shade, 0.3),
+    outline: outlineOf(c.shade),
     dark: darken(c.shade, 0.35),
     crown: keystone ? mix(base, ART.silver, 0.5) : darken(base, 0.14),
     whisker: keystone ? ART.silver : mix(muzzleBase, c.shade, 0.25),

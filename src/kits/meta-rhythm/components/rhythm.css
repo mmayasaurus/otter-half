@@ -1,0 +1,76 @@
+/* Movement and painted parts of the Tide Chart kit. Colours are semantic tokens only. */
+
+.mr-shell { display: block; overflow: visible; transform-origin: 50% 88%; }
+.mr-shell__glow { opacity: 0.9; }
+.mr-shell__half { animation: mr-fade 250ms ease-out both; }
+.mr-shell--lighting { animation: mr-tilt 620ms var(--ease-squish) both; }
+.mr-shell--lighting .mr-shell__glow { animation: mr-bloom 700ms var(--ease-glide) both; transform-origin: center; }
+.mr-shell--lighting .mr-shell__pearl { animation: mr-roll 620ms var(--ease-glide) both; }
+.mr-spark { position: absolute; left: 50%; top: 45%; width: 5px; height: 5px; border-radius: 99px; background: var(--oh-shell); opacity: 0; animation: mr-spark 1100ms ease-out both; }
+@keyframes mr-tilt { 0% { transform: rotate(0) scale(1); } 35% { transform: rotate(-8deg) scale(1.1); } 70% { transform: rotate(4deg) scale(1.03); } 100% { transform: none; } }
+@keyframes mr-bloom { from { opacity: 0; transform: scale(0.4); } to { opacity: 0.9; transform: none; } }
+@keyframes mr-roll { from { transform: translateX(18px) rotate(220deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes mr-spark { 0% { opacity: 0; transform: translate(0, 0) scale(0.4); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), -34px) scale(1); } }
+
+.mr-soft { animation: mr-breathe 1.2s ease-in-out 1; }
+@keyframes mr-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+/* Paw pad */
+.mr-pad { position: relative; display: block; border-radius: 999px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; transition: transform 160ms var(--ease-glide); }
+.mr-pad__sand { background: radial-gradient(circle at 38% 28%, var(--oh-surface) 0%, var(--oh-surface-2) 62%, color-mix(in oklab, var(--oh-surface-2), var(--oh-shell-soft) 55%) 100%); box-shadow: inset 0 3px 8px rgb(var(--oh-shadow-rgb) / 0.22), inset 0 -2px 0 var(--oh-rim), 0 0 0 1px var(--oh-line); }
+.mr-pad[data-down='true'] { transform: translateY(2px) scale(0.985); }
+.mr-pad[data-down='true'] .mr-pad__sand { box-shadow: inset 0 6px 14px rgb(var(--oh-shadow-rgb) / 0.34), 0 0 0 1px var(--oh-line); }
+.mr-pad:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 5px; }
+.mr-pad[data-idle='true'] .mr-pad__hint { animation: mr-hint 4s ease-in-out infinite; }
+@keyframes mr-hint { 0%, 70%, 100% { transform: scale(1); opacity: 0.55; } 82% { transform: scale(1.07); opacity: 0.85; } }
+.mr-ring { transform: rotate(-90deg); transform-origin: center; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.mr-partner-ring { animation: mr-shimmer 900ms ease-in-out infinite alternate; }
+.mr-pad[data-live='true'] .mr-partner-ring, .mr-pad[data-live='true'] .mr-ring { animation: mr-shimmer 600ms ease-in-out infinite alternate; }
+@keyframes mr-shimmer { from { opacity: 0.35; } to { opacity: 1; } }
+
+.mr-print { transition: transform 520ms var(--ease-glide), opacity 200ms linear; transform-box: fill-box; transform-origin: center; }
+.mr-print--stamp { animation: mr-stamp 320ms var(--ease-squish) both; }
+@keyframes mr-stamp { from { scale: 0.7; opacity: 0; } 60% { scale: 1.08; opacity: 1; } to { scale: 1; opacity: 1; } }
+.mr-glow { filter: drop-shadow(0 0 5px currentColor); }
+.mr-ripple { position: absolute; inset: 0; border-radius: 999px; border: 3px solid var(--oh-pearl); opacity: 0; animation: mr-ripple 1000ms ease-out both; }
+@keyframes mr-ripple { 0% { transform: scale(0.35); opacity: 0.9; } 100% { transform: scale(1.35); opacity: 0; } }
+.mr-otters { animation: mr-popup 480ms var(--ease-squish) both; }
+@keyframes mr-popup { from { transform: translateY(16px) scale(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.mr-otters--spin { animation: mr-popup 480ms var(--ease-squish) both, mr-spin 1600ms 300ms ease-in-out both; }
+@keyframes mr-spin { from { rotate: 0deg; } to { rotate: 360deg; } }
+.mr-bubble { position: absolute; border-radius: 999px; border: 2px solid var(--oh-cove); opacity: 0; animation: mr-bubble 1700ms ease-out both; }
+@keyframes mr-bubble { 0% { opacity: 0; transform: rotate(var(--a)) translateY(-20px) scale(0.4); } 30% { opacity: 0.9; } 100% { opacity: 0; transform: rotate(calc(var(--a) + 140deg)) translateY(-86px) scale(1.1); } }
+
+/* Tide Goal */
+.mr-water { transition: transform 1100ms var(--ease-glide); }
+.mr-wave { animation: mr-drift 7s linear infinite; }
+.mr-wave--back { animation-duration: 11s; animation-direction: reverse; }
+@keyframes mr-drift { to { transform: translateX(-80px); } }
+.mr-buoy { transition: transform 900ms var(--ease-glide); }
+.mr-buoy--bob { animation: mr-bob 1000ms ease-in-out 2; }
+@keyframes mr-bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+
+/* Tucked in, milestone */
+.mr-z { animation: mr-z 3.2s ease-in-out infinite; }
+@keyframes mr-z { 0% { opacity: 0; transform: translateY(4px) scale(0.7); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -12px) scale(1.1); } }
+.mr-lantern { animation: mr-rise var(--t, 9s) var(--d, 0s) ease-in both; }
+@keyframes mr-rise { 0% { transform: translateY(30px); opacity: 0; } 15% { opacity: 1; } 80% { opacity: 0.9; } 100% { transform: translate(var(--x, 8px), -210px); opacity: 0; } }
+.mr-pearl { animation: mr-pearl 420ms var(--ease-squish) both; transform-box: fill-box; transform-origin: center; }
+@keyframes mr-pearl { from { transform: scale(0); } to { transform: none; } }
+.mr-fade { animation: mr-fade 150ms linear both; }
+@keyframes mr-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Reduced motion, from the app or the device: no tilt, roll, spin or bob; short crossfades instead. */
+html[data-reduced-motion='true'] :is([class*='mr-shell'], .mr-soft, .mr-pad, .mr-pad *, .mr-wave, .mr-buoy, .mr-water, .mr-z, .mr-otters, .mr-pearl) { animation: none !important; transition-duration: 0ms !important; }
+html[data-reduced-motion='true'] :is(.mr-spark, .mr-ripple) { display: none; }
+html[data-reduced-motion='true'] .mr-lantern { animation: mr-fade 150ms linear both; }
+html[data-reduced-motion='true'] .mr-bubble { animation: mr-fadeplace 1500ms ease-out both; }
+html[data-reduced-motion='true'] .mr-pad .mr-ring[data-filling='true'] { transition-duration: 2000ms !important; }
+@keyframes mr-fadeplace { 0%, 100% { opacity: 0; transform: rotate(var(--a)) translateY(-66px); } 40% { opacity: 0.9; transform: rotate(var(--a)) translateY(-66px); } }
+@media (prefers-reduced-motion: reduce) {
+  :is([class*='mr-shell'], .mr-soft, .mr-pad, .mr-pad *, .mr-wave, .mr-buoy, .mr-water, .mr-z, .mr-otters, .mr-pearl) { animation: none !important; transition-duration: 0ms !important; }
+  .mr-spark, .mr-ripple { display: none; }
+  .mr-lantern { animation: mr-fade 150ms linear both; }
+  .mr-bubble { animation: mr-fadeplace 1500ms ease-out both; }
+  .mr-pad .mr-ring[data-filling='true'] { transition-duration: 2000ms !important; }
+}

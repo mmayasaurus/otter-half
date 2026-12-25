@@ -101,11 +101,34 @@ export function rdpKeep(pts: number[], aspect: number, epsilon: number): number[
   return out;
 }
 
+/**
+ * Every stroke is drawn as a curve that passes halfway between its points, so a corner between two long straight
+ * runs would be rounded off once the points beside it are gone. Where the curve would leave the kept line by more
+ * than twice epsilon, the original neighbours of that corner stay too and the corner keeps its shape.
+ */
+function keepCorners(pts: number[], aspect: number, epsilon: number, keep: number[]): number[] {
+  const out = new Set(keep);
+  for (let k = 1; k < keep.length - 1; k++) {
+    const [a, c, b] = [keep[k - 1], keep[k], keep[k + 1]];
+    if (c - a < 2 && b - c < 2) continue;
+    // The curve's middle: c + (a - 2c + b) / 8. Put it in a small array so the segment distance can be reused.
+    const probe: number[] = [];
+    for (const i of [a, c, b]) probe.push(pts[i * 3], pts[i * 3 + 1], 0);
+    probe.push(pts[c * 3] + (pts[a * 3] - 2 * pts[c * 3] + pts[b * 3]) / 8);
+    probe.push(pts[c * 3 + 1] + (pts[a * 3 + 1] - 2 * pts[c * 3 + 1] + pts[b * 3 + 1]) / 8, 0);
+    if (Math.min(distToSegment(probe, 3, 0, 1, aspect), distToSegment(probe, 3, 1, 2, aspect)) > epsilon * 2) {
+      out.add(c - 1);
+      out.add(c + 1);
+    }
+  }
+  return out.size === keep.length ? keep : [...out].sort((x, y) => x - y);
+}
+
 /** One stroke simplified. The dt of every removed point moves to the next kept point, so duration is unchanged. */
 export function simplifyStroke(stroke: Stroke, aspect: number, epsilon: number): Stroke {
   const n = pointCount(stroke);
   if (n <= 2 || !(epsilon > 0)) return { ...stroke, pts: stroke.pts.slice(0, n * 3) };
-  const keep = rdpKeep(stroke.pts, aspect, epsilon);
+  const keep = keepCorners(stroke.pts, aspect, epsilon, rdpKeep(stroke.pts, aspect, epsilon));
   const src = stroke.pts;
   const pts: number[] = [];
   let carry = 0;
@@ -197,6 +220,19 @@ export function flattenStroke(stroke: Stroke, aspect: number, step: number = RUL
   }
   line(mx, my, mt, p[(n - 1) * 3], p[(n - 1) * 3 + 1], tt[n - 1]);
   return out;
+}
+
+/**
+ * How many samples of `flattenStroke(stroke, aspect)` stay as they are when more points are added: everything up
+ * to the last midpoint. The final straight piece turns into a curve with the next point.
+ */
+export function settledSamples(stroke: Stroke, aspect: number, line: Polyline): number {
+  const p = stroke.pts;
+  const n = pointCount(stroke);
+  if (n <= 2) return Math.min(1, n);
+  const i = n * 3 - 3;
+  const half = distU((p[i - 3] + p[i]) / 2, (p[i - 2] + p[i + 1]) / 2, p[i], p[i + 1], aspect);
+  return line.length / 3 - Math.max(1, Math.ceil(half / RULES.FLATTEN_STEP));
 }
 
 /** Total number of points in a drawing. */

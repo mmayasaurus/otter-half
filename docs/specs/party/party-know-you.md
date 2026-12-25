@@ -41,7 +41,7 @@ default 3 when launched, 5 otherwise).
 |---|---|---|---|
 | `async` (default) | `per-session`: everything pops once both partners have sealed every question | always | S |
 | `live` | `per-step`: each question pops as soon as both have sealed it | when the partner is online (`usePresence().online`) or Tonight is `together`; always used for launches | S with per-step reveal |
-| `one-phone` | answers held in memory on one device | only if play-kit ships `pace: 'one-phone'`; build last (section 11) | H |
+| `one-phone` | answers held in memory on one device | not in v1: play-kit's `FLAGS.onePhone` is `false` and `createSession` rejects it | H |
 
 `live` here is not a Live kit session. It is the same sealed-pair session with a per-step reveal, so a live round
 that one partner walks away from simply continues as an async one: nothing stalls, nothing expires early.
@@ -85,7 +85,8 @@ Routes (all below `/f/party-know-you`, each restorable from the URL):
 | Path | Screen |
 |---|---|
 | `/` | Lobby |
-| `/r/:sessionId` | Round (answer, review, sealed, reveal, summary; the sub-view is derived from data, section 4.6) |
+| `/s/:sessionId` | Round (answer, review, sealed, reveal, summary; the sub-view is derived from data, section 4.6) |
+| `/go/:blob` | Quick-start and Moonpath links (section 4.11); replaced by `/s/:id` at once |
 | `/reef` | Discovery Reef |
 | `/reef/:area` | Reef area list |
 | `/reef/:area/:coralId` | Reef area list with that coral's detail sheet open (keepsake links land here) |
@@ -106,7 +107,7 @@ Elements, top to bottom:
    - a `live` session created by the partner that I have not finished: banner "A live round is open. Jump in.";
    - each session in `forMe`: `SealedBubble state="theirs"` captioned "A round is ready for you · 5 questions";
    - my own unsealed round, if any: "Pick up where you left off · 3 of 5".
-   Tapping any of these opens `/r/:id`.
+   Tapping any of these opens `/s/:id` (the path play-kit's `sessionLink` and the Sandbar use).
 3. **Start a round**: two large cards, **Both Ways** ("Answer for you, guess for them") and **About Us** ("Same
    question, two tellings"). Under them: a `SegmentedControl` *Quick dip (2) | Round (5)* and, when live pace
    is offered, a second one *Pop after each question | Pop all at the end* (default per-step when Tonight is
@@ -120,7 +121,8 @@ Elements, top to bottom:
    listing them by date with **Put it back** (calls `withdraw()`; shown only while the partner has sealed
    nothing in that session).
 5. **Lately**: the last five documents of `party-know-you.rounds`, each "Both Ways · 3 new discoveries, 7 in
-   sync · 4 March". Tapping reopens `/r/:id` at its summary.
+   sync · 4 March". Tapping reopens `/s/:id` at its summary. Play-kit deletes a session 45 days after it ends: a
+   row whose session is gone is plain text, not a link.
 6. Footer row: **Ask me this** (to `/bottles`, with "2 of yours drifting" and, if `partnerWaiting > 0`, "and
    some for you" with no count of text), `DeckProgress compact` for each deck.
 
@@ -137,11 +139,12 @@ and bottles still work. *Empty* (no rounds ever): Barnacle `HostLine` with `barn
 the start cards. *Offline*: everything works; a small note under the stack says "Sealed rounds pop when you're
 back online."
 
-Deep-link entry: if `usePartyLaunch()` returns a launch with a `playlistId`, skip the lobby (section 4.11). If
-the route carries only `mode` and `rounds` (the Sandbar's quick start), open the oldest item of *Ready for you*
-if there is one; otherwise start a new round with that mode and length at once.
+Deep-link entry (`/go/:blob`, read with `usePartyEntry()`): if `entry.launch` is set, skip the lobby (section
+4.11). Without it (the Sandbar's quick start) open the oldest item of *Ready for you* if there is one; otherwise
+start a new round with `entry.mode` and `entry.rounds` at once, or show the lobby when `canBank` is false. A
+damaged link (`null`) → lobby.
 
-### 3.2 Round — answer view (`/r/:sessionId`)
+### 3.2 Round — answer view (`/s/:sessionId`)
 
 Frame: `SessionShell` with title "Both Ways" or "About Us", `step`/`steps` counting only questions still in
 play, both otters, `partnerState` (`'sealed'` when the partner has sealed the question I am on, `'here'` when
@@ -245,7 +248,8 @@ only after the final question.
   crossed a growth stage.
 - primary **See the reef**; secondary **Another round** (or **Back to the evening** when launched).
 
-If `deck.justCompletedCycle` is true, show deck-kit's `DeckCompleteCeremony` once before the summary.
+If `deck.justCompletedCycle` is true, show deck-kit's `DeckCompleteCeremony` once before the summary (the deck
+kit pays and posts the feed line itself; never call play-kit's `rewardDeckComplete`).
 Offline at the summary: the card shows, with "Shells arrive when you're back online" in place of rewards.
 
 ### 3.6 Discovery Reef (`/reef`)
@@ -284,8 +288,9 @@ Purpose: the meta-game. A persistent shared picture of what the two of you have 
 
 - Explainer: "Write a question about you, with your own answers. It drifts into a future round and your otter
   has to guess."
-- deck-kit `BottleEditor slot={KY_BOTTLE_SLOT}` (section 5.6).
-- "Yours, still drifting": `useCustomCards('party-know-you.me').mine` with edit and remove; and
+- deck-kit `BottleEditor slot={bottleSlot('party-know-you.questions')!}` (section 5.6).
+- "Yours, still drifting": `useCustomCards('party-know-you.questions').mine` with edit
+  (`BottleEditor editId`) and remove; and
   "{partnerWaiting} from your otter, sealed" as a count only.
 - Empty: "No bottles yet. Try: 'The film I've rewatched most?'"
 
@@ -324,7 +329,7 @@ typed answers match only when their text is close enough.
 
 ### 4.3 Dealing a round (creator's phone only)
 
-Two decks (section 5.5): `party-know-you.me` for Both Ways and `party-know-you.us` for About Us. Deck-kit
+Two decks (section 5.5): `party-know-you.questions` for Both Ways and `party-know-you.us` for About Us. Deck-kit
 applies Tonight, fences, heat cap, needs, never-repeat and the 1-in-8 bottle rate.
 
 **Swim cards** (depth 3) are dealt only when `useMutualOptIn('party-know-you.swim').active` is true. Each
@@ -344,7 +349,9 @@ Algorithm for a round of `n` questions:
    round.
 5. `steps = arrangeSteps([...light, ...deep])` (pure): stable sort by depth ascending; a depth-3 card moves to
    index `length - 2`; a bottle (`source === 'custom'`) at index 0 swaps with index 1.
-6. `createSession({ moduleId, mode, pace, reveal, config, steps, launch })` (section 5.3).
+6. `createSession({ moduleId, mode, pace, reveal, config, steps, autoNotify: false })` (section 5.3).
+   `autoNotify: false` because this module sends its own notices (4.4); without it the kit sends a second set.
+   Check `useModuleSessions(…).canBank` before dealing, and treat `PartyError('bank-full')` as the full raft.
 
 Dealing marks cards seen. A withdrawn round does not return its cards; they come back in the second tide.
 
@@ -354,6 +361,8 @@ Dealing marks cards seen. A withdrawn round does not return its cards; they come
   (`seal(answer, { prediction, note })`, or `seal(null)` for a skip) and `seal(null)` for every set-aside step,
   then clears the drafts. Sealing is optimistic and works offline.
 - **Live**: each question is sealed on its own from sub-step 2 (sub-step 1 in About Us).
+- My own sealed answers are read from `useSealedAll(id).mine`. In a per-session round `session.sealed[me]` stays
+  empty until the last step is sealed, and play-kit commits the whole pack with that last `seal`.
 - **Change my answers** is allowed only while `session.sealed[partnerId]` is empty: `unseal()` every step,
   copy my entries back into drafts.
 - After my final seal: if the partner has not sealed everything, `notifyPartner(session, 'waiting', …)`; if my
@@ -427,8 +436,12 @@ questions".
 A step is set aside when:
 
 - a partner chooses **Not for us** in the card menu (the client also calls `deck.retire(cardId)`); or
-- on opening a round to answer, a card's `topics` intersect **my own** fences (`useComfort().myFences`). This
-  covers a fence added after a round was banked. The write is silent.
+- on opening a round, `deck.resolve` returns `source: 'resting'` for a step that is not revealed yet. That is the
+  deck kit's one answer for a card fenced or retired by *either* partner, a removed bottle or a heat change
+  since the round was dealt; it carries no card text and never says why. The write is silent.
+
+A step that turns `resting` **after** it was revealed is simply left out on this phone: no beat, no coral written
+from here, no `aside` document (coral already grown stays).
 
 Housekeeping: if I had already sealed a non-null answer for a step that becomes set aside and the partner has
 not sealed that step, my client silently unseals and re-seals it as `null`. Set-aside writes are ignored for
@@ -460,13 +473,15 @@ follow-up is shown.
 | `play` | Play | games, humour, hobbies, mischief | finger coral: wavy fingers |
 | `us` | Us | the two of you | twin anemone in the two otters' colours |
 
+Bottles have no area of their own (5.6): they grow in `favourites` with the "Bottle" tag.
+
 **One coral per (subject, question).** Coral id: `{subject}.{cardId}` where subject is a member id for
 about-me answers and the literal `us` for About Us. A later answer to the same question (second tide) replaces
 the coral and keeps the previous answer in `prev`.
 
 **Writing coral** (`ensureCoral(sessionId)`): run by every device when it first enters the reveal of a step
 (per-step) or of the session (per-session). For each resolved result that produces coral: if a coral document
-with that id already has this `sessionId`, do nothing; otherwise `db.set` the document from section 5.2, with
+with that id already has this `sessionId`, or an `at` that is not older, do nothing; otherwise `db.set` the document from section 5.2, with
 `at = max(sealedAt)` of that step's two entries and `prev = { text, at }` taken from the document being
 replaced (none if that document is missing or `removed`). The
 content is a pure function of the entries, so both phones write identical documents; plain writes, no
@@ -509,8 +524,12 @@ the Reef; this module stores nothing else outside its own collections.
   can never spoil the learner's own reveal).
 - About Us: for each `tellings` step, **`m0` only** saves one keepsake, whose preview holds the question and
   not the answers.
-- Guard: skip any coral id already present in `kept` of my private document; after `saveKeepsake` resolves,
-  merge `kept: { [coralId]: true }`. (A crash between the two can duplicate one keepsake; accepted.)
+- Save with `saveKeepsake(k, { id, announce: false })` and the deterministic id
+  `kyk.<sessionId>.<step>.<a|b|u>` (`a` = the subject is `m0`, `b` = `m1`, `u` = Us). A second save with the same
+  id returns the first keepsake, so a crash or a reload cannot duplicate one. `announce: false` keeps a round
+  with six discoveries from writing about it in the feed.
+- `kept` in my private document is then only a shortcut that saves pointless calls.
+- **Return to the sea** also calls `removeKeepsake(id)` for the coral's keepsake; `kept` stops it coming back.
 
 Shapes: section 5.7.
 
@@ -529,25 +548,24 @@ fully watched but not settled (so a summary seen offline settles later):
      one; `'quick'` for 2 or 3; `'none'` otherwise;
    - `outcome: { kind: 'shared' }`; `participants`: members with at least one non-null answer;
    - `summary`: the round totals; `summaryLine`: "3 new discoveries, 7 in sync" (About Us: the `matchLine`);
-   - `stats` and `feed`: **claimer only** (section 7); everyone else passes no `stats` and `feed: null`;
+   - `stats` and `feed`: **claimer only** (section 7); everyone else passes neither;
    - no `keepsake` (handled in 4.10).
 4. Merge `settled: { shells, pearls, bondXp, capped }` into my private document.
 
 Rewards are therefore granted once per partner (play-kit's idempotency per session and member), and shared
 stats and the feed moment exactly once per round.
 
-**Launch.** When `usePartyLaunch()` returns a launch with a `playlistId`:
+**Launch.** When `usePartyEntry()?.launch` is set (`launch` below):
 
-1. `id = handoffSessionId(launch)`; `mode = launch.mode ?? 'both-ways'`; `n = clamp(launch.rounds ?? 3, 2, 7)`.
-2. Both phones watch `useSession(id)`. If it is missing, the phone of `m0` deals and creates it at once with
-   that `id`, `pace: 'live'`, `reveal: 'per-step'`; the phone of `m1` waits 3 seconds and creates it only if it
-   is still missing. If both create, play-kit keeps the first; the other phone's dealt cards are just marked
-   seen.
-3. Go to `/r/:id` with no lobby. The summary's secondary button is **Back to the evening**, and after
+1. `mode = launch.mode ?? 'both-ways'`; `n = clamp(launch.rounds ?? 3, 2, 7)`.
+2. Both phones call `ensureHandoffSession(launch, make)`; `make` deals `n` questions and returns the
+   `createSession` input with `pace: 'live'`, `reveal: 'per-step'`, `autoNotify: false`. The kit lets one phone
+   deal and brings both into that session.
+3. Go to `/s/:id` (replace) with no lobby. The summary's secondary button is **Back to the evening**, and after
    `settle` the screen offers navigation to `FinishResult.returnTo`.
 4. `launch.filter`, if present, is merged into the deal filter (depth is still capped by the Swim rule).
 
-### 4.12 One-phone (optional, behind play-kit's flag)
+### 4.12 One-phone (later; play-kit's flag is off in v1, so do not build it now)
 
 `PassThePhone to={m0}` → `m0` answers every question (both sub-steps) → `PassThePhone to={m1}` → `m1` does the
 same → the reveal runs from the in-memory entries with the same pure functions → coral and keepsakes are
@@ -623,9 +641,10 @@ interface KyRound {                       // party-know-you.rounds — claim + h
 interface KyDraft { answer: KyPick | null; prediction?: KyPick; note?: string }   // answer null = skip
 interface KyMine {                        // party-know-you.my — private
   v: 1;
-  drafts: Record<string, KyDraft | null>; // key = step index; set to null to clear
+  drafts: Record<string, [KyDraft] | null>; // key = step index; set to null to clear. Boxed in a one-item array:
+                                          // a merge patch would drop the `answer: null` of a skip
   watched: number[];                      // replaced whole on each update (single writer)
-  kept: Record<string, true>;             // coral ids whose keepsake I saved
+  kept: Record<string, true>;             // coral ids whose keepsake I saved (shortcut, see 4.10)
   settled?: { shells: number; pearls: number; bondXp: number; capped: boolean };
 }
 
@@ -638,7 +657,7 @@ interface KyAside { cardId: string }      // party-know-you.aside
 
 ```ts
 interface KyConfig { v: 1; family: 'me' | 'us'; length: number; swim: boolean }
-interface KyStep   { cardId: string; source: 'pack' | 'custom' | 'ours' | 'wildcard' | 'reask'; authorId?: string }
+interface KyStep   { cardId: string; source: 'pack' | 'custom' | 'ours' | 'saved' | 'wildcard' | 'reask'; authorId?: string }
 type KySummary = KyRound['totals'] & { areas: KyRound['areas'] };
 
 type KySession = PartySession<KyConfig, KyStep, KySummary>;
@@ -647,7 +666,8 @@ type KySession = PartySession<KyConfig, KyStep, KySummary>;
 //          About Us passes no prediction.
 ```
 
-Cards are turned back from ids with `deck.resolve(steps.map(s => s.cardId))`.
+Cards are turned back from ids with `deck.resolve(steps.map(s => s.cardId))`; `source: 'resting'` entries are
+handled in 4.7 and never rendered.
 
 ### 5.4 What is private, what uses compare-and-set, what is ephemeral
 
@@ -665,15 +685,16 @@ interface KyQuestion {
   family: 'me' | 'us';
   text: string;                 // the question, second person, at most 90 characters
   reef: string;                 // noun-phrase label for the Reef, at most 48 characters, no "you/your/my"
+  area?: AreaId;                // bottles only: the kit sets a bottle's `category` itself ('bottle')
   options: string[] | 'who';    // bundled: exactly 4, each at most 28 characters. 'who' (About Us only) =
 }                               //   [name of m0, name of m1, 'Both of us', 'Neither of us'] as a, b, c, d
 type KyCard = Card<KyQuestion>; // category is required and is an AreaId; depth 1..3; heat 0..1
 
 export const meDeck = defineDeck<KyQuestion>({
-  id: 'party-know-you.me', title: 'Both Ways',
+  id: 'party-know-you.questions', title: 'Both Ways',   // the id in deck-kit's BOTTLE_SLOTS
   packs: [{ id: 'ky-me-core', title: 'About you', blurb: 'Nine corners of a person.', kind: 'core',
             maxHeat: 1, count: 240, load: () => import('./content/me').then(m => m.ME_CARDS) }],
-  custom: { maxLen: 90, fromCustom: bottleToCard },
+  custom: { maxLen: 140, rate: 8, fromCustom: bottleToCard },
   spacing: { noRepeatCategory: true },
 });
 export const usDeck = defineDeck<KyQuestion>({
@@ -689,29 +710,14 @@ nine per-area files so writers can work in parallel.
 
 ### 5.6 Bottles ("ask me this")
 
-Slot to be listed in deck-kit's `BOTTLE_SLOTS` (the module falls back to this local constant if the kit's list
-does not contain it yet):
-
-```ts
-export const KY_BOTTLE_SLOT: BottleSlot = {
-  deckId: 'party-know-you.me', moduleId: 'party-know-you',
-  label: 'Ask me this',
-  hint: 'A question about you, with your own answers. Your otter has to guess yours.',
-  placeholder: "The film I've rewatched most?",
-  fields: [
-    { key: 'o1', label: 'Answer 1' }, { key: 'o2', label: 'Answer 2' },
-    { key: 'o3', label: 'Answer 3 (optional)' }, { key: 'o4', label: 'Answer 4 (optional)' },
-    { key: 'area', label: 'Reef area', options: ['food', 'comforts', 'childhood', 'habits', 'favourites',
-                                                 'peeves', 'dreams', 'fears', 'play'] },
-  ],
-};
-```
+The slot ships in deck-kit: `bottleSlot('party-know-you.questions')`, a question of up to 140 characters and the
+fields `o1` to `o4` (40 characters each; the first two required). There is no area field.
 
 `bottleToCard(c: CustomCard): KyCard` → `{ id: c.id, family: 'me', text: c.text, reef: c.text.replace(/\?$/, '')
-.slice(0, 48), options: [o1..o4].filter(non-empty, each cut to 28), category: extra.area ?? 'favourites',
-depth: 1, heat: 0 }`. Answers 1 and 2 are required, 3 and 4 are optional; "Something else" is always
-available, so two answers are enough. If `BottleEditor` cannot leave a field empty, `/bottles` renders its own
-five-field form and saves with `useCustomCards('party-know-you.me').add(text, { sealed: true, extra })`.
+.slice(0, 48), options: [o1..o4].filter(non-empty), area: 'favourites', depth: 1, heat: 0 }`. Everywhere a card's
+area is needed use `card.area ?? card.category`. Options may be 40 characters here (bundled cards: 28), so the
+stacked rows wrap to two lines. The writer phrases the question about themselves ("What would I order…?"): show
+it under the eyebrow "A bottle washed up" and, in sub-step 1, with the caption "Answer it for yourself."
 A dealt bottle plays both ways like any other question: both partners answer about themselves and guess.
 
 ### 5.7 Keepsake shapes
@@ -719,19 +725,21 @@ A dealt bottle plays both ways like any other question: both partners answer abo
 ```ts
 // Both Ways discovery; saved by the guesser
 { moduleId: 'party-know-you', kind: 'discovery',
-  title: `${subjectName}: ${coral.q}`,                           // "Sam: Rough-day comfort food"
+  title: clip(`${subjectName}: ${coral.q}`, 60),                 // "Sam: Rough-day comfort food"
   by: [subjectId, guesserId],
-  preview: { text: note ? `${answerText} · “${note}”` : answerText, glyph: '🪸' },
+  preview: { text: clip(note ? `${answerText} · “${note}”` : answerText, 140), glyph: '🪸' },
   link: link('party-know-you', `/reef/${coral.area}/${coralId}`) }
 
 // About Us, two tellings; saved by m0
 { moduleId: 'party-know-you', kind: 'discovery',
-  title: `Two tellings: ${coral.q}`, by: [m0, m1],
+  title: clip(`Two tellings: ${coral.q}`, 60), by: [m0, m1],
   preview: { text: 'Two answers to one question. Open the reef to see both.', glyph: '🪸' },
   link: link('party-know-you', `/reef/us/${coralId}`) }
 ```
 
-### 5.8 Catalog entry (for play-kit's `PARTY_CATALOG`)
+`clip` cuts to that many code points; `saveKeepsake` throws on a longer title (60) or text (140).
+
+### 5.8 Catalog entry (shipped in play-kit's `PARTY_CATALOG`; the shipped row wins)
 
 ```ts
 { id: 'party-know-you', title: 'Know Your Otter', glyph: '🪸',
@@ -751,7 +759,7 @@ A dealt bottle plays both ways like any other question: both partners answer abo
 
 ### 6.1 Quantity and distribution (v1 minimum: 300 cards)
 
-**`party-know-you.me`: 240 cards**, ids `kym-0001` to `kym-0240`, one file per area:
+**`party-know-you.questions`: 240 cards**, ids `kym-0001` to `kym-0240`, one file per area:
 
 | Area | Cards | Splash | Wade | Swim |
 |---|---|---|---|---|
@@ -848,8 +856,8 @@ directly.
 
 **Rewards** (per partner, once per round, via `settle`): tier `standard` for a round of 4 or more resolved
 questions, `quick` for 2 or 3, `none` below that. Outcome `shared`. Eligible for the domain's **Pair Pearl**
-(first party session of a local day that both took part in; play-kit decides). Deck completion Bond XP is the
-ceremony component's business. Never rewarded: guesses that land, notes, typed answers, not skipping.
+(first party session of a local day that both took part in; play-kit decides). Deck completion Bond XP and its
+feed line are the deck kit's own business. Never rewarded: guesses that land, notes, typed answers, not skipping.
 
 **Notifications** (play-kit enforces one per module per recipient per local day and batching):
 
@@ -863,18 +871,19 @@ No reminders, no text about anyone being slow, no answer text in any notificatio
 
 **Activity feed** (claimer only, at most one per round, first matching rule; never any answer text):
 
-1. The Raft's first settled round: "planted the first coral on the Discovery Reef".
+1. The Raft's first settled round: "planted the first coral on the Discovery Reef" (`finishPlay` adds its own
+   "tried Know Your Otter for the first time" beside it; never write that line here).
 2. Reef total crossed 10, 25, 50, 100, 150, 200, 300, 400 or 500 pieces: "grew the Discovery Reef to 100
    pieces".
 3. An area reached stage 3 or stage 5: "got the Comforts corner of the reef branching out" / "… into full
    bloom".
-4. Otherwise `feed: null`.
+4. Otherwise leave `feed` undefined.
 
 Link: `link('party-know-you', '/reef')`.
 
 **Stats** (claimer only, increments, shared totals; nothing per person):
-`party.know-you.rounds` +1, `party.know-you.pieces`, `party.know-you.discoveries`, `party.know-you.inSync`,
-`party.know-you.twinTides`, and the domain total `party.discoveries`. In-module totals are always derived from
+`stats: { rounds: 1, pieces, discoveries, inSync, twinTides }` (short keys; the kit adds the module, and adds
+`discoveries` to the domain total by itself: a `party.discoveries` key would make `finishPlay` throw). In-module totals are always derived from
 coral, so they stay right even if a stat write is missed. Never shown, anywhere: a percentage, a per-partner
 count of guesses that landed, or any "knows more" comparison.
 
@@ -958,7 +967,7 @@ count of guesses that landed, or any "knows more" comparison.
       correctly and one differently, and seals. **B sees the reveal immediately** with one "In sync." and one
       "New discovery." about A, then the summary with Shells granted.
     - A, who was not in the round, opens the lobby, sees "Ready to pop", watches the same reveal and gets the
-      same totals and their own Shells. Neither partner is rewarded twice on reopening `/r/:id`.
+      same totals and their own Shells. Neither partner is rewarded twice on reopening `/s/:id`.
     - Both Reefs show the same four pieces in the same areas; the shelf holds exactly one keepsake per
       discovery.
     - B then fences a topic. A round dealt afterwards on either phone contains no card with that topic (the
@@ -969,14 +978,14 @@ count of guesses that landed, or any "knows more" comparison.
 ## 11. Build notes
 
 **Size.** M, upper end: about 1,400–1,600 lines of code plus about 2,500 lines of bundled content data. If
-time is short, cut in this order: one-phone, the Lately list, the scene sway and fish, Quick-start deep link.
+time is short, cut in this order: the Lately list, the scene sway and fish, Quick-start deep link.
 
 **Suggested files** (`src/features/party-know-you/`):
 
 | File | Contents | Lines |
 |---|---|---|
 | `feature.ts`, `App.tsx` | manifest; routes; `PartyProviders` | 70 |
-| `types.ts`, `decks.ts`, `areas.ts` | shapes from section 5; the two decks, bottle slot, `bottleToCard`; area table | 150 |
+| `types.ts`, `decks.ts`, `areas.ts` | shapes from section 5; the two decks, `bottleToCard`; area table | 150 |
 | `rules.ts` | `samePick`, `arrangeSteps`, `resolveStep`, `resolveRound`, `pickSurprise`, `nextView`, `tierFor`, `feedFor` | 230 |
 | `reef.ts` | `coralId`, `coralFromResult`, `visibleCoral`, `reefTotals`, `stageOf`, `slotsFor` | 130 |
 | `commit.ts` | `startRound`, `sealAll`, `ensureCoral`, `keepDiscoveries`, `settle`, `setAside` | 170 |
@@ -1001,15 +1010,13 @@ time is short, cut in this order: one-phone, the Lately list, the scene sway and
 - `tierFor`, `feedFor` thresholds; `bottleToCard` with 2, 3 and 4 answers.
 - Content lint for both decks.
 
-**Contracts with other owners** (use as specified; write a request file only if one is missing at build time):
+**Contracts with other owners** (all checked against the shipped kits):
 
-- play-kit: `createSession` with a caller-supplied `id` keeps the first writer's session; `finishPlay` is
-  idempotent per session and member and records `stats` only from the call that carries them; `PARTY_CATALOG`
-  contains the entry in 5.8. Optional: `removeKeepsake(id)`, which **Return to the sea** calls when present so
-  the linked keepsake goes too (without it the keepsake stays and its link falls back to the Reef).
-- deck-kit: `BOTTLE_SLOTS` contains the slot in 5.6; `resolve(ids)` returns cards that were retired after
-  dealing. Optional: `skip(cardId)`, called at reveal for a question both partners skipped so it returns once
-  later in the cycle.
+- play-kit: `ensureHandoffSession`, `usePartyEntry`, `finishPlay` (idempotent per session and member; records
+  `stats` only from the call that carries them), `saveKeepsake` with `id`, `removeKeepsake`, `sessionLink`.
+- deck-kit: `bottleSlot`, `BottleEditor`; `resolve(ids)` answers `source: 'resting'` for cards retired, fenced or
+  removed after dealing (4.7); `deck.skip(cardId)`, called at reveal for a question both partners skipped so it
+  returns once later in the cycle.
 - stage-kit: `ChoiceRow allowOther`, `PredictRow`, `RevealStage`, `SummaryCard`, `FollowUp`, `SealedBubble`,
   `WaitingPanel`, `SessionShell`, `PromptCard`, `HostLine`, `TalkingOverlay`, `PassThePhone`, `partySfx`.
 - Together: nothing is written to `us-*`. Discoveries reach Together only as play-kit keepsakes with a deep
@@ -1020,12 +1027,12 @@ time is short, cut in this order: one-phone, the Lately list, the scene sway and
 
 - *Reveal reliability* is play-kit's, but this module makes it visible: the second sealer has to see the
   reveal within about a second. Test with the first sealer offline.
-- *Exactly-once effects*: coral is idempotent by construction; keepsakes rely on the single-writer rule plus
-  the `kept` guard; stats and feed rely on the `rounds` claim. Keep these three paths separate and tested.
+- *Exactly-once effects*: coral is idempotent by construction; keepsakes rely on their
+  deterministic id; stats and feed rely on the `rounds` claim. Keep these three paths separate and tested.
 - *Content quality* carries the game: four good options per question is harder than it looks. Budget time for
   the 300 cards and run the lint early.
-- *Shelf volume*: a round can add several discovery keepsakes. They are small text tiles; the Sandbar may want
-  to group kind `discovery` by day.
+- *Shelf volume*: a round can add several discovery keepsakes. They are small text tiles, saved without a feed
+  line; the Sandbar shows them under Discoveries.
 - *Reef drawing* on low-end phones: one static SVG with CSS transforms only, no per-frame JavaScript; at most
   240 pieces plus fish are ever drawn.
 
@@ -1043,7 +1050,20 @@ section 7; 300 cards.
   `source: 'reask'` are already in the data).
 - A one-way "subject and guesser" mode (one answers, the other only guesses).
 - Free-text questions with `closeEnough` matching and a "close enough?" confirm.
-- One-phone pace, if it did not make v1.
+- One-phone pace, once play-kit's flag is on.
 - Typed guesses for "Something else"; stamps on notes; a 7-question long round on the lobby.
 - "Ask us this" bottles for the About Us deck; a home widget showing the reef in miniature.
 - Auto-advance after picking, as an opt-in setting.
+
+---
+
+## Changes (critic pass, after the kits shipped)
+
+1. The Both Ways deck id is `party-know-you.questions` (was `.me`), because deck-kit's bottle slot has that id. No
+   reef-area field on bottles: they grow in `favourites` through the payload field `area`.
+2. The round route is `/s/:sessionId` (was `/r/`), plus `/go/:blob`; entry through `usePartyEntry()`, Moonpath
+   through `ensureHandoffSession`.
+3. Cards that turned `resting` are set aside (4.7); the own-fences check is gone.
+4. Keepsakes have a deterministic id, are saved with `announce: false`, and go with their coral (4.10).
+5. `autoNotify: false` on every session; short stats keys; no `party.discoveries` key.
+6. Drafts are boxed (5.2). One phone is out of v1.

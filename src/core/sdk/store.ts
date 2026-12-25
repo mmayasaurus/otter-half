@@ -77,6 +77,16 @@ function idbKV(name: string): KV {
  * browsing modes that forbid it, tests). Every operation of the durable store falls back to memory if the
  * database stops working mid-session, so the app keeps running — it just loses offline durability.
  */
+const HANG_AFTER = 10_000;
+
+/** Some browsers occasionally never answer an IndexedDB request: treat that as a failure, not a wait. */
+function orHang<T>(work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('IndexedDB did not answer')), HANG_AFTER);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
 export function openKV(name: string): KV {
   if (typeof indexedDB === 'undefined') return memoryKV();
   let durable: KV | null;
@@ -90,7 +100,7 @@ export function openKV(name: string): KV {
   async function guard<T>(run: (kv: KV) => Promise<T>): Promise<T> {
     if (!broken && durable) {
       try {
-        return await run(durable);
+        return await orHang(run(durable));
       } catch (err) {
         broken = true;
         console.warn('[sdk] local storage is unavailable; continuing without the offline cache', err);
@@ -104,19 +114,4 @@ export function openKV(name: string): KV {
     write: (sets, dels) => guard((kv) => kv.write(sets, dels)),
     clear: () => guard((kv) => kv.clear()),
   };
-}
-
-/** Deletes a durable store completely (sign-out, Raft deleted). Never throws. */
-export async function deleteKV(name: string): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  await new Promise<void>((resolve) => {
-    try {
-      const request = indexedDB.deleteDatabase(name);
-      request.onsuccess = () => resolve();
-      request.onerror = () => resolve();
-      request.onblocked = () => resolve();
-    } catch {
-      resolve();
-    }
-  });
 }

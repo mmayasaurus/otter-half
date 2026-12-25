@@ -250,7 +250,7 @@ export function PawHold(props: {
 export function CovePeek(props: { variant: 'hero' | 'card'; onOpen?(): void }): JSX.Element;
 export interface CoveSettings {
   hemisphere: 'north' | 'south'; seasonsOn: boolean;
-  pearlSpending: 'open' | 'ask-first';            // effective: 'open' only when both votes are 'open'
+  pearlSpending: 'open' | 'ask-first';            // effective: 'ask-first' if either vote says so; no vote counts as 'open'
   feedOptIn: Partial<Record<ShareCategory, boolean>>;
   showOurColors: boolean;                         // effective: true only when both switched it on
   quietCalls: boolean;
@@ -284,10 +284,11 @@ A calm exercise finishing (in `pet-calm`):
 
 ```tsx
 const { toastNode, show } = useCareToast();
-async function onDone(s: { seconds: number }) {
+async function onDone(s: { counted: boolean; minutes: number }) {   // the calm kit's summary
+  if (!s.counted) return;
   const result = await logCare({
     kind: 'breath', source: 'pet-calm', refId: pattern.id,
-    label: pattern.name, minutes: Math.floor(s.seconds / 60), share,      // share from <ShareDial>
+    label: pattern.name, minutes: s.minutes, share,        // the calm kit's own rounded minutes; share from <ShareDial>
   });
   show(result);
 }
@@ -408,8 +409,8 @@ return base + bonus                                   // 5..15, or 7..17 on a ge
   `todayMine` is whether my mark for `day.today()` has `n ≥ 1`. There is no field for the partner's today.
 - Counts only ever rise in what the user sees: growth is written as `max(profile.tideDays, computed)`, so undoing
   the only entry of a day never lowers a stage.
-- Stage thresholds come from the otter kit (`STAGES`: 0, 5, 14, 30, 55, 90). On a stage change the kit posts
-  `activity.post({ text: 'grew into a <Stage name>', key: 'pet-cove-kit:stage:<me>:<stage>' })`.
+- Stage thresholds come from the otter kit (`STAGES`: 0, 5, 14, 30, 55, 90). On a stage change this kit
+  only returns `stageUp`; the feed line is posted once, by the otter kit's `setGrowth`. Do not post another.
 
 ### 4.4 Pearl half (compare-and-set)
 
@@ -751,7 +752,9 @@ my devices):
 - reverse currency: `rewards.spend({ feature: 'pet-cove-kit', reason: 'pet.care.undo', shells: g.s })`, best
   effort (a `false` result is ignored). Bond XP is not reversed;
 - Pearl: if this entry set a half that is still waiting (`waiting.by === me`, same day) and my day now has no
-  entries, withdraw it with `db.update(… pearlWithdraw …)` and clear `p`. A completed Pearl is never taken back;
+  entries, withdraw it with `db.update(… pearlWithdraw …)` and clear `p`. `pearlWithdraw` sets `waiting = null` **and
+  removes `stepped[by]`**, so logging something else later that day can set the half again; when the waiting half is
+  not mine from that day it changes nothing. A completed Pearl is never taken back;
 - the Tide Pool level follows the day mark by itself; tier rewards already paid stay paid;
 - growth is not lowered; ripples stay done; a shown cheer stays shown; a feed line stays.
 
@@ -796,7 +799,7 @@ Renders from the local cache with no spinner.
 
 Pose by whereabouts: `home` → pose `float`; `voyage` → listed in `OtterPair`'s `away` (float ring with a flag);
 `resting` → `nap-blanket`; `asleep` → `sleep-kelp`, or scene `raft-up` when tonight is `rafted`; `sheltering` →
-pose `peek`, face `calm`. Status lines come from `whereaboutsLine`. The whole scene has one text description
+pose `breathe`, face `calm` (a core pose; `peek` is not drawn in v1). Status lines come from `whereaboutsLine`. The whole scene has one text description
 ("Miso is napping under a blanket. Pip is out on a voyage, back around six.").
 
 ---
@@ -822,8 +825,13 @@ All collections are prefixed `pet-cove-kit.`. Only the kit writes them.
 Ephemeral channel traffic: `pet-cove-kit.paw` — `{ t: 'hold' } | { t: 'release' } | { t: 'done' }`.
 Presence state: `{ cove: true }`.
 
-Shared read contract: `pet-goods-kit` may read `pet-cove-kit.raft/settings` (field `pearlVotes`) to honour
-"ask first" on Pearl purchases. No other module reads these collections; features use the exports.
+**Pearl mode contract.** The votes live in `pet-cove-kit.raft/settings.pearlVotes`; the effective mode is mirrored
+into the space setting `pet.pearlSpending`, which is the only thing `pet-goods-kit` reads. Saving a vote writes the
+vote first, then the mirror. Two votes cast in the same second can leave the mirror behind, so whenever the kit is
+mounted and online, with `raft/settings` loaded, and the mirror differs from the effective value, it writes the
+effective value again (idempotent, either phone; an unset mirror counts as `open`). Writing `pearlSpending` or
+`myPearlVote` casts only my own vote, so going back to `open` takes both partners. No other module reads this kit's
+collections; features use the exports.
 
 ### 5.2 Shapes
 
@@ -1017,8 +1025,8 @@ Warmth is not a currency: it is otter state inside this kit and is spent only on
 A set Pearl half sends nothing. Low Tide ending sends nothing.
 
 **Feed** (`activity.post`, keyed): Pearl pair ("made a Pearl together", together); Raft Up by both ("rafted up
-for the night", together); Tide Pool tier; stage change; a care entry only at `full` with the category opted
-in, at most 3 a day per member. Nothing at `me` or `sky`, ever.
+for the night", together); Tide Pool tier; a care entry only at `full` with the category opted
+in, at most 3 a day per member. Nothing at `me` or `sky`, ever. The stage line belongs to the otter kit (4.3).
 
 **Stats.** Only couple events are recorded: `stats.record('pet-cove-kit', { result: 'done', mode: 'raft-up' | 'pearl-pair' | 'pool-tier', vs: 'partner' })`,
 once, by the phone that completed the moment. No per-care stats, so no screen can compare partners on
@@ -1102,7 +1110,11 @@ self-care. "We" totals come from `useCoveTotals()` (tides together, Pearls from 
 18. `CovePeek variant="card"` renders from cache with no spinner at 360 px wide in both themes and its single
     action follows the priority in 4.17.
 19. No copy string contains a banned word (automated test).
-20. Not yet paired: logging, Warmth, tide days, a waiting half, a solo Raft Up and the Tide Pool all work.
+20. Set a half, undo it, log something else the same day: the half is set again (outcome `set`, not `already`).
+21. A votes `ask-first` while B votes `open` in the same second: within a few seconds the space setting
+    `pet.pearlSpending` reads `ask-first` on both phones.
+22. A stage change produces exactly one feed line.
+23. Not yet paired: logging, Warmth, tide days, a waiting half, a solo Raft Up and the Tide Pool all work.
 
 ---
 
@@ -1191,3 +1203,16 @@ are derived); the Pearl prediction can differ from the committed outcome in a sa
 toast); honour-system shared docs mean a determined partner could inspect the local cache for day marks and
 Low Tide state, which is why everything personal in content (entries, titles, moods, the gentle-day flag) is a
 truly private document.
+
+---
+
+## Changes
+
+Corrections made in review, for anyone who has already built from this file.
+
+- 4.3 and 7: the kit no longer posts a stage feed line; `pet-otter-kit` posts the only one.
+- 3.6 and 5.1: one Pearl mode contract. Goods reads only the space setting `pet.pearlSpending`; this kit mirrors the votes into it (`settings.ts` does) and also repairs the mirror when it differs (**new**). A missing vote counts as `open`.
+- 4.15: `pearlWithdraw` also clears `stepped[by]` (already so in `pearlMath.ts`).
+- 4.17: a sheltering otter uses pose `breathe`; `peek` is a later pose that renders as a plain float.
+- 3.7: the example passes the calm kit's `minutes` instead of rounding down again, and logs nothing when the exercise did not count.
+- Section 10: items 20 to 22 are new; the old item 20 is now 23.

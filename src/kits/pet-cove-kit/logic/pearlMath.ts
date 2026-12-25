@@ -28,7 +28,10 @@ export function pearlStep(doc: PearlDoc | undefined, by: MemberId, day: LocalDay
   next.waiting = null;
   next.made = cur.made + 1;
   next.lastMadeDay = day;
-  return { next, outcome: 'completed', sameDay: cur.waiting.day === day, pairKey: `${cur.waiting.day}_${cur.waiting.by}` };
+  const sameDay = cur.waiting.day === day;
+  const pairKey = `${cur.waiting.day}_${cur.waiting.by}`;
+  next.last = { by, day, sameDay, pairKey };
+  return { next, outcome: 'completed', sameDay, pairKey };
 }
 
 /** Undo: take back my half if it is still waiting from that same day. A completed Pearl is never taken back. */

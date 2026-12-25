@@ -77,16 +77,26 @@ export interface CompletePlan {
   prevDue: LocalDay | null;
 }
 
-/** Plan completing a to-do right now. */
-export function planComplete(itemId: string, item: ItemDoc, me: MemberId, now: number, today: LocalDay): CompletePlan {
+/**
+ * Plan completing a to-do right now. `existing` is the cached completion of a cycle, if any: one that was undone
+ * starts afresh, so whoever did it before the undo is not credited again. A private list keeps its completions
+ * private too.
+ */
+export function planComplete(
+  itemId: string, item: ItemDoc, me: MemberId, now: number, today: LocalDay,
+  opts: { isPrivate?: boolean; existing?(id: string): DoneDoc | undefined } = {},
+): CompletePlan {
   const rule = item.repeat ?? null;
   const prevDue = item.due ?? null;
   const cycle = rule ? cycleKey(rule, prevDue ?? today) : 'once';
   const id = doneId(itemId, cycle);
   const nextDue = rule ? nextOccurrence(rule, laterOf(prevDue ?? today, today), today) : null;
+  const before = opts.existing?.(id);
+  const by: Record<string, Json> = {};
+  if (before?.undoneAt != null) for (const m of Object.keys(before.by ?? {})) by[m] = null;
+  by[me] = now;
   const done: Json = {
-    kind: 'done', listId: item.listId, itemId, title: item.title, day: today, cycle,
-    prevDue, nextDue, by: { [me]: now }, undoneAt: null,
+    kind: 'done', listId: item.listId, itemId, title: item.title, day: today, cycle, prevDue, nextDue, by, undoneAt: null,
   };
   const itemPatch: Json = rule && nextDue
     ? { due: nextDue, lastDoneAt: now, lastDoneBy: me, dibs: null }
@@ -95,7 +105,7 @@ export function planComplete(itemId: string, item: ItemDoc, me: MemberId, now: n
       : { done: true, doneAt: now, doneBy: me, flare: null };
   return {
     ops: [
-      { op: 'merge', coll: COLL.history, id, patch: done },
+      { op: 'merge', coll: COLL.history, id, patch: done, ...(opts.isPrivate && !before ? { opts: { private: true } } : {}) },
       { op: 'merge', coll: COLL.items, id: itemId, patch: itemPatch },
     ],
     doneId: id, cycle, repeating: !!rule, nextDue, prevDue,

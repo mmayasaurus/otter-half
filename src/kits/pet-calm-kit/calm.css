@@ -1,0 +1,235 @@
+/* Calm Kit art and small animations. Every selector is prefixed `pck-`; colours are mixed from the theme's
+   semantic tokens only, so the scene follows the day theme and Night Cove. */
+.pck {
+  --pck-sky-top: color-mix(in srgb, var(--oh-cove-soft) 82%, var(--oh-surface));
+  --pck-sky-low: color-mix(in srgb, var(--oh-shell-soft) 42%, var(--oh-surface));
+  --pck-sun: color-mix(in srgb, var(--oh-shell-soft) 82%, var(--oh-surface));
+  --pck-spark: color-mix(in srgb, var(--oh-shell) 88%, var(--oh-surface));
+  --pck-land: color-mix(in srgb, var(--oh-cove) 24%, var(--oh-cove-soft));
+  --pck-back: color-mix(in srgb, var(--oh-cove) 34%, var(--oh-cove-soft));
+  --pck-water: color-mix(in srgb, var(--oh-cove) 56%, var(--oh-cove-soft));
+  --pck-deep: color-mix(in srgb, var(--oh-cove) 82%, var(--oh-ink));
+  --pck-foam: var(--oh-surface);
+  --pck-kelp: color-mix(in srgb, var(--oh-adventure) 72%, var(--oh-cove));
+  --pck-guide: color-mix(in srgb, var(--oh-ink) 46%, transparent);
+}
+:root[data-theme='dark'] .pck {
+  --pck-sky-top: color-mix(in srgb, var(--oh-bg) 88%, var(--oh-pearl));
+  --pck-sky-low: color-mix(in srgb, var(--oh-cove-soft) 78%, var(--oh-shell));
+  --pck-sun: color-mix(in srgb, var(--oh-shell) 78%, var(--oh-surface));
+  --pck-spark: var(--oh-shell);
+  --pck-land: color-mix(in srgb, var(--oh-bg) 62%, var(--oh-cove-soft));
+  --pck-back: color-mix(in srgb, var(--oh-cove-soft) 86%, var(--oh-cove));
+  --pck-water: color-mix(in srgb, var(--oh-cove-soft) 74%, var(--oh-cove));
+  --pck-deep: color-mix(in srgb, var(--oh-bg) 66%, var(--oh-cove-soft));
+  --pck-foam: var(--oh-ink);
+  --pck-kelp: color-mix(in srgb, var(--oh-adventure) 40%, var(--oh-bg));
+  --pck-guide: color-mix(in srgb, var(--oh-ink) 50%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .pck {
+    --pck-sky-top: color-mix(in srgb, var(--oh-bg) 88%, var(--oh-pearl));
+    --pck-sky-low: color-mix(in srgb, var(--oh-cove-soft) 78%, var(--oh-shell));
+    --pck-sun: color-mix(in srgb, var(--oh-shell) 78%, var(--oh-surface));
+    --pck-spark: var(--oh-shell);
+    --pck-land: color-mix(in srgb, var(--oh-bg) 62%, var(--oh-cove-soft));
+    --pck-back: color-mix(in srgb, var(--oh-cove-soft) 86%, var(--oh-cove));
+    --pck-water: color-mix(in srgb, var(--oh-cove-soft) 74%, var(--oh-cove));
+    --pck-deep: color-mix(in srgb, var(--oh-bg) 66%, var(--oh-cove-soft));
+    --pck-foam: var(--oh-ink);
+    --pck-kelp: color-mix(in srgb, var(--oh-adventure) 40%, var(--oh-bg));
+    --pck-guide: color-mix(in srgb, var(--oh-ink) 50%, transparent);
+  }
+}
+
+.pck-scene {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 20rem;
+  border-radius: 1.75rem;
+  background: linear-gradient(var(--pck-sky-top), var(--pck-sky-low) 62%);
+}
+.pck-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+}
+.pck-stage > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pck-floater {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+.pck-floater[data-layer] {
+  transition: opacity 0.6s ease;
+}
+.pck-enter {
+  animation: pck-fade 0.6s ease both;
+}
+.pck-echo {
+  position: relative;
+}
+.pck-echo > [data-body] {
+  opacity: 0.55;
+}
+.pck-echo > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.pck-slide-in {
+  animation: pck-slide-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes pck-slide-in {
+  from {
+    transform: translateX(-7rem);
+    opacity: 0;
+  }
+}
+.pck-lift {
+  animation: pck-lift 0.45s ease-in-out;
+}
+@keyframes pck-lift {
+  30% {
+    transform: rotate(-3deg) translateY(-3px);
+  }
+  65% {
+    transform: rotate(2.5deg) translateY(-2px);
+  }
+}
+
+/* Holds glimmer, rests bubble, the end spreads three rings. Only one of them is ever drawn. */
+.pck-fx {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.pck-fx > * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.pck-scene[data-fx='hold'] .pck-fx[data-kind='hold'],
+.pck-scene[data-fx='rest'] .pck-fx[data-kind='rest'],
+.pck-scene[data-fx='done'] .pck-fx[data-kind='done'] {
+  opacity: 1;
+}
+.pck-scene[data-fx='hold'] .pck-fx[data-kind='hold'] > * {
+  animation: pck-twinkle 1s ease-in-out infinite;
+}
+.pck-scene[data-fx='rest'] .pck-fx[data-kind='rest'] > * {
+  animation: pck-bubble 2.6s ease-in infinite;
+}
+.pck-scene[data-fx='done'] .pck-fx[data-kind='done'] > * {
+  animation: pck-ring 2.6s ease-out both;
+}
+@keyframes pck-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.55);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes pck-bubble {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) scale(0.6);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(1.1);
+  }
+}
+@keyframes pck-ring {
+  from {
+    opacity: 0.95;
+    transform: scale(0.25);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+.pck-fade {
+  animation: pck-fade 0.2s ease both;
+}
+@keyframes pck-fade {
+  from {
+    opacity: 0;
+  }
+}
+.pck-breathe-once {
+  animation: pck-breathe-once 0.9s ease-in-out;
+}
+@keyframes pck-breathe-once {
+  50% {
+    transform: scale(1.045);
+  }
+}
+.pck-check {
+  stroke-dasharray: 40;
+  animation: pck-draw 0.4s ease-out both;
+}
+@keyframes pck-draw {
+  from {
+    stroke-dashoffset: 40;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.pck-bars > span {
+  transform: scaleY(0.35);
+  transform-origin: bottom;
+  transition: transform 0.4s ease;
+}
+.pck-bars[data-on='true'] > span {
+  animation: pck-sway 1.9s ease-in-out infinite alternate;
+}
+.pck-bars[data-on='still'] > span {
+  transform: scaleY(0.7);
+}
+@keyframes pck-sway {
+  from {
+    transform: scaleY(0.28);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* The app's own reduced-motion switch reaches this kit as data-still; the system setting as the media query. */
+[data-still='true'] :is(.pck-fx > *, .pck-lift, .pck-slide-in, .pck-enter, .pck-breathe-once, .pck-check, .pck-fade),
+[data-still='true']:is(.pck-lift, .pck-slide-in, .pck-enter, .pck-breathe-once, .pck-check, .pck-fade) {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pck-fx > *,
+  .pck-lift,
+  .pck-slide-in,
+  .pck-enter,
+  .pck-breathe-once,
+  .pck-check,
+  .pck-fade,
+  .pck-bars > span {
+    animation: none !important;
+  }
+}

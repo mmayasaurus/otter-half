@@ -140,6 +140,7 @@ export const STRINGS = {
   'title.float': 'The Float',
   'title.raftFallback': 'Our Raft',
   'title.touches': 'Little hellos',
+  'invite.button': 'Invite your person',
   'title.touchesSolo': 'Otter sounds',
   'title.pawHold': 'Paw Hold',
   'title.waiting': 'Waiting for you',
@@ -220,7 +221,6 @@ export const STRINGS = {
   'myday.pace.lots': 'Lots',
   'myday.nap': 'Show my otter napping when I rest',
   'myday.napAsk': 'Show {partner} a napping otter when you rest?',
-  'myday.napAskSolo': 'Show a napping otter when you rest?',
   'myday.napYes': 'Yes',
   'myday.napNo': 'Keep it to myself',
 

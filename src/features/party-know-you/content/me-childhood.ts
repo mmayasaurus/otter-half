@@ -1,0 +1,31 @@
+// Small Days: 26 cards (11 Splash, 12 Wade, 3 Swim).
+import { meCards } from './make';
+
+export const CHILDHOOD = meCards('childhood', [
+  [55, 1, 'What was your best playground game?', ['Chase, any kind', 'Something with a ball', 'A made-up world with rules', 'Trading things on a wall'], 'Best playground game', 'nostalgic'],
+  [56, 1, 'Which lesson did you actually look forward to?', ['Anything with paint', 'Anything with numbers', 'Anything outdoors', 'The bell at the end'], 'Best lesson at school', 'nostalgic'],
+  [57, 1, 'What did you collect?', ['Stones, shells, sticks', 'Cards or stickers', 'Facts, mostly to repeat', 'Nothing. I lost things.'], 'First collection', 'nostalgic', { ask: 'Is any of it still around?' }],
+  [58, 1, 'Which was most you at about nine?', ['Halfway up a tree', 'Nose in a book', 'Running the whole game', 'Quietly inventing things'], 'Self at about nine', 'nostalgic'],
+  [59, 1, 'School lunch: how did it go?', ['Swapped half of it', 'Ate it by mid-morning', 'Same thing for years', 'Queued twice'], 'School lunch strategy', 'silly'],
+  [60, 1, 'Which costume would small you have worn all week?', ['A cape of some kind', 'An animal, with tail', 'Someone from the telly', 'Odd boots and a crown'], 'Costume worn all week', ['silly', 'nostalgic']],
+  [61, 1, 'What got you told off most?', ['Talking', 'Daydreaming', 'Taking things apart', 'Being late in from play'], 'Usual reason for a telling-off', 'silly'],
+  [62, 1, 'Which small-day treat beat all others?', ['Staying up late', 'A comic and a sweet', 'Swimming, then chips', 'Choosing the car music'], 'Best small-day treat', 'nostalgic'],
+  [63, 1, 'What was your bedroom floor made of?', ['Bricks and tiny pieces', 'Books, open, face down', 'Clothes, all of them', 'Floor. I was tidy.'], 'State of the bedroom floor', 'silly'],
+  [64, 1, 'Bedtime story, or something else?', ['A story, with voices', 'One more glass of water', 'A torch under the covers', 'Asleep before page two'], 'Bedtime habit when small', 'cozy'],
+  [65, 1, 'What did you want to be when you were six?', ['Something with animals', 'Something in space', 'Something on a stage', 'Something with a siren'], 'Dream at six', 'nostalgic'],
+  [66, 2, 'Who would small you have followed anywhere?', ['An older cousin or friend', 'A teacher', 'A character in a book', 'Nobody. I led.'], 'First hero', 'nostalgic', { ask: 'What did they have that you wanted?' }],
+  [67, 2, 'Which small place felt huge to you?', ['The garden or courtyard', 'The space under a table', 'A shop with a bell', 'The end of the street'], 'Small place that felt huge', 'nostalgic'],
+  [68, 2, 'What would nine-year-old you love about your life?', ['I choose my own dinner', 'The people in it', 'How much I know', 'Nobody sets a bedtime'], 'What small self would love', 'reflective'],
+  [69, 2, 'Which weather do your early memories have?', ['Endless sun', 'Wet coats and puddles', 'Snow, at least once', 'Indoors, lamps on'], 'Weather of early memories', 'nostalgic'],
+  [70, 2, 'What were you unreasonably proud of?', ['A thing I built', 'A place in a race', 'A word I could spell', 'A scar with a story'], 'Unreasonably proud of', 'nostalgic', { ask: 'Tell the whole story, with gestures.' }],
+  [71, 2, 'How did you make friends when you were small?', ['By being funny', 'By sharing snacks', 'By waiting to be found', 'By starting a club'], 'Way of making friends', 'nostalgic'],
+  [72, 2, 'Whose house did you most like going to?', ['One with a pet', 'One with better snacks', "A grandparent's", 'I liked mine best'], 'Favourite house to visit', 'nostalgic', { topics: ['family'] }],
+  [73, 2, 'What did your family do that you thought everyone did?', ['A strange meal, weekly', 'A word nobody else says', 'A very fixed Sunday', 'Shouting between rooms'], 'Family habit thought normal', 'nostalgic', { topics: ['family'] }],
+  [74, 2, 'Which first felt most grown-up?', ['A key of my own', 'A bus ride alone', 'Money I had earned', 'Being asked what I think'], 'First grown-up feeling', 'nostalgic'],
+  [75, 2, 'What would you bring back from your school days?', ['Long summers', 'A best friend next door', 'Being read to', 'Not one single thing'], 'Thing to bring back from school', 'nostalgic'],
+  [76, 2, 'Who taught you something you still do?', ['A grandparent', 'A sibling or cousin', 'A teacher or coach', 'Me, by getting it wrong'], 'Teacher of a lasting habit', 'grateful', { topics: ['family'], ask: 'Show me.' }],
+  [77, 2, 'What small thing did you worry about far too much?', ['Being picked last', 'A noise in the pipes', 'Losing something borrowed', 'Getting a word wrong'], 'Old worry, looking back', 'reflective'],
+  [78, 3, 'What did you need more of when you were young?', ['Time with someone', 'Quiet', 'Being told well done', 'Room to be loud'], 'Needed more of when young', 'reflective', { topics: ['family'] }],
+  [79, 3, 'Which part of small you is closest to the surface?', ['The one who asks why', 'The one who hides', 'The one who shows off', 'The one who looks after'], 'Part of small self still here', 'reflective', { ask: 'When did I last meet that one?' }],
+  [80, 3, 'What did home sound like when you were growing up?', ['Busy, all at once', 'Radio and cooking', 'Mostly quiet', 'Different every week'], 'Sound of home growing up', 'nostalgic', { topics: ['family'] }],
+]);

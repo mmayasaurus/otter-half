@@ -22,6 +22,7 @@
   --oh-bg: #f7ebd5;
   --oh-surface: #fffaf0;
   --oh-surface-2: #f2e3c9;
+  --oh-key: var(--oh-surface); /* raised keys sitting in a surface-2 track */
   --oh-ink: #1c3432;
   --oh-ink-2: #45594f;
   --oh-ink-3: #586659;
@@ -87,6 +88,7 @@
   --oh-bg: #0c222c;
   --oh-surface: #14313d;
   --oh-surface-2: #1c3f4d;
+  --oh-key: #35606f; /* raised keys sitting in a surface-2 track */
   --oh-ink: #f7ecd8;
   --oh-ink-2: #c3cfca;
   --oh-ink-3: #9db0b0;
@@ -151,6 +153,7 @@
     --oh-bg: #0c222c;
     --oh-surface: #14313d;
     --oh-surface-2: #1c3f4d;
+    --oh-key: #35606f; /* raised keys sitting in a surface-2 track */
     --oh-ink: #f7ecd8;
     --oh-ink-2: #c3cfca;
     --oh-ink-3: #9db0b0;

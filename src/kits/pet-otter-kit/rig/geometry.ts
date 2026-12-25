@@ -20,7 +20,7 @@ export const PAW_RADIUS = 10;
 export const BIB_BOX = { x: 100, y: 96, w: 40, h: 26 } as const;
 export const RING = { cy: 156, rx: 58, ry: 12 } as const;
 
-/** No wearable outside the face slot may paint inside this box (head coordinates). */
+/** No wearable outside the face slot may paint inside the ellipse this box holds (head coordinates). */
 export const FACE_SAFE = { x: 90, y: 48, w: 60, h: 44 } as const;
 
 /** Where each slot's local (0,0) sits, in rig coordinates at rest. Paws and held ride on the arm tips. */
@@ -89,7 +89,7 @@ export function toHeadSpace(p: Pt, pose: Pick<PoseDef, 'head'>, headScale = 1, l
 }
 
 export interface Box { x: number; y: number; w: number; h: number }
-export const boxesOverlap = (a: Box, b: Box): boolean => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
 
 /** Which paw carries the held item, or where it rests, for a core pose (spec 4.6 overrides). */
 export function heldPlacement(pose: PoseDef): { at: 'belly' | 'L' | 'R' | 'hidden' } {

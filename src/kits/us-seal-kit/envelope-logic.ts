@@ -1,5 +1,6 @@
 // Envelope: pure rules (spec 4.3). `now` is the SDK's server time and `today` is day.key(now()).
 import type { Json } from '@/core/sdk';
+import { formatTime } from '@/core/ui';
 import type { UsRef } from '@/kits/us-common-kit';
 import { SealError } from './errors';
 import { MAX_BODY_BYTES, MAX_META_BYTES, jsonBytes } from './ids';
@@ -158,6 +159,16 @@ function opensSoonest(e: Envelope<unknown>): number | undefined {
   return undefined;
 }
 
+/** When the next `at` envelope of a collection opens, as a delay capped at 12 h; undefined when none is waiting. */
+export function nextOpeningDelay(entries: Iterable<EnvelopeEntry<unknown>>, now: number): number | undefined {
+  let next: number | undefined;
+  for (const { main } of entries) {
+    if (!main || main.rule?.type !== 'at' || main.rule.when <= now) continue;
+    if (next === undefined || main.rule.when < next) next = main.rule.when;
+  }
+  return next === undefined ? undefined : Math.min(12 * 3_600_000, next - now + 20);
+}
+
 const newestFirst = (a: Envelope<unknown>, b: Envelope<unknown>): number =>
   b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
@@ -193,7 +204,7 @@ export function boxEnvelopes<T>(entries: Iterable<EnvelopeEntry<T>>, ctx: ViewCt
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pad = (n: number): string => String(n).padStart(2, '0');
 
-function localDayOf(ms: number): LocalDay {
+export function localDayOf(ms: number): LocalDay {
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -207,10 +218,9 @@ export function dayLabel(day: LocalDay, today: LocalDay): string {
   const text = `${d ?? 1} ${MONTHS[(m ?? 1) - 1] ?? ''}`;
   return String(y) === today.slice(0, 4) ? text : `${text} ${y}`;
 }
-/** 24-hour clock, the same on every phone: "07:30". */
+/** The time of day in the phone's own style, like everywhere else in the app: "7:30 AM" or "07:30". */
 export function clockLabel(ms: number): string {
-  const d = new Date(ms);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return formatTime(ms);
 }
 function opensOn(day: LocalDay, today: LocalDay): string {
   const gap = dayGap(today, day);

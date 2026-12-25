@@ -55,6 +55,8 @@ export const TOUCH_CHANNEL = 'meta-home.touch';
 export const HOME_PREF = {
   dimWhenTucked: 'home.dimWhenTucked',
   touchSoundAnywhere: 'home.touchSoundAnywhere',
+  /** The last day a touch of mine answered one of theirs: counted once a day. */
+  answeredDay: 'home.answeredDay',
   hemisphere: 'hemisphere',
   health: 'home.health',
 } as const;

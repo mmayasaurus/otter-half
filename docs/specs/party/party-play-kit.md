@@ -310,7 +310,8 @@ export function useFinishReceipt(targetId: string | null | undefined): FinishRes
 export function leaveTo(returnTo: DeepLink): void;
 
 export function notifyPartner(target: Finishable, kind: 'turn' | 'waiting' | 'reveal' | 'invite', text: string): Promise<void>;
-/** Deck completion: 10 Bond XP once per cycle, the domain stat and a feed line. Call when justCompletedCycle is true. */
+/** Counts a finished deck in the domain stats, once per tide. Pays and posts nothing: party-deck-kit does both (4.11).
+ *  Call when justCompletedCycle is true, with cycle = deck.cycle - 1 (the tide that just finished). */
 export function rewardDeckComplete(p: { moduleId: ModuleId; deckId: string; cycle: number; deckTitle: string }): Promise<void>;
 
 export const REWARDS: Readonly<Record<RewardTier, { shells: number; xp: number }>>;   // 7.1
@@ -414,9 +415,11 @@ export default function App() {
 // Starting a round: only the creator deals; the ids go into the session.
 async function startRound(deck: DeckHandle<Dilemma>, rounds: number) {
   const dealt = await deck.deal(rounds);
+  const cards = dealt.flatMap((d) => (d.source === 'resting' ? [] : [d.card]));   // `resting` has no card
+  if (cards.length === 0) return;                                                  // the game shows its empty line
   const s = await createSession<{}, string>({
-    moduleId: 'party-rather', mode: 'classic', pace: 'async', reveal: 'per-step',
-    config: {}, steps: dealt.map((d) => d.card.id), quiet: isQuietContent(dealt.map((d) => d.card)),
+    moduleId: 'party-rather', mode: 'dilemmas', pace: 'async', reveal: 'per-step',
+    config: {}, steps: cards.map((c) => c.id), quiet: isQuietContent(cards),
   });
   nav.go(`/s/${s.id}`);
 }
@@ -491,7 +494,7 @@ const r = await finishPlay({ id: match.id, moduleId: 'party-doodle' }, {
 
 ```ts
 // party-date-night: `go` and `link` come from '@/core/nav'
-go(partyLink('party-rather', { mode: 'classic', rounds: 3,
+go(partyLink('party-rather', { mode: 'dilemmas', rounds: 3,
   playlistId: night.id, stepIndex: 2, returnTo: link('party-date-night', `/n/${night.id}`) }));
 const result = useHandoffResult(night.id, 2);          // { summaryLine: 'You matched on 2 of 3.', ... }
 
@@ -500,8 +503,8 @@ const launch = usePartyLaunch();
 if (launch) return <LaunchedRound launch={launch} />;
 // LaunchedRound, in an effect that runs once per launch:
 const session = await ensureHandoffSession(launch, async () => ({
-  moduleId: 'party-rather', mode: launch.mode ?? 'classic', pace: 'live', reveal: 'per-step',
-  config: {}, steps: (await deck.deal(launch.rounds ?? 3, launch.filter)).map((d) => d.card.id) }));
+  moduleId: 'party-rather', mode: launch.mode ?? 'dilemmas', pace: 'live', reveal: 'per-step',
+  config: {}, steps: (await deck.deal(launch.rounds ?? 3, launch.filter)).map((d) => d.id) }));
 // ... play ..., then:
 const r = await finishPlay(session, { /* ... */ summaryLine: matchLine(t.same, t.answered) });
 if (r.returnTo) leaveTo(r.returnTo);
@@ -525,6 +528,17 @@ const turnB = useSealedStep(s.id, 0, { as: partner.id });  // turnB.revealed is 
 4. Call `finishPlay` once per member when that member reaches `cursor.phase === 'done'` (or ends early with at
    least one revealed step). Never call platform rewards, notify, activity or stats directly.
 5. Never render copy about the partner not having answered. Render what is ready for *me*.
+6. **A card that is no longer available seals itself.** The kit knows step ids, not cards, so the cursor keeps
+   asking for a step whose card has come to rest (a fence, a switch or "Not for us" since it was dealt; deck-kit
+   4.9). When the cursor says `answer` for such a step the game calls `seal(null)` at once, without rendering the
+   card, and lets the cursor move on. When it says `reveal` for one, it calls `markWatched()` and moves on. Both
+   look like any other skip, so nothing shows whose comfort setting it was. If every step of a round ends this way,
+   finish it with tier `none` and show no reward line.
+7. **Ending early.** The kind way to stop is to `seal(null)` my remaining steps ("Wrap it up here"): the partner can
+   still answer theirs, every reveal still happens, and the round finishes normally. Calling `finishPlay` while
+   steps are open closes the round for **both** members: no step accepts an answer after that, steps already
+   revealed stay watchable, and a step only one partner had sealed never opens and is deleted with the session.
+   Use that only for a live round both partners are leaving.
 
 ### 3.13 Additions to the overview 4.2 sketch
 
@@ -809,7 +823,7 @@ Test table (must pass exactly):
    { pair?: 1, coop?: 1 } (only keys actually granted now), members: { [me]: result } }` where `result =
    { shells, bondXp, capped }` from step 5 (`capped` = granted Shells or XP below requested). The receipt is
    written **before** the non-keyed effects below, so a crash can drop a stat but never double it.
-9. **Platform stats.** `stats.record(moduleId, { mode: input.mode, ...mapped })` once for `me`:
+9. **Platform stats.** `stats.record(moduleId, { mode: input.mode, key: 'party:' + T, ...mapped })` once for `me`:
 
    | Outcome | `result` | `score` | `vs` |
    |---|---|---|---|
@@ -842,23 +856,24 @@ receipt exists.
 
 Never an input, therefore never rewarded: depth reached, heat tier, words typed, talk time, skips.
 
-`rewardDeckComplete({ moduleId, deckId, cycle, deckTitle })`:
+`rewardDeckComplete({ moduleId, deckId, cycle, deckTitle })` only counts. **`party-deck-kit` pays the 10 Bond XP and
+posts the feed line** the moment a tide of 40 or more cards rolls over (its 4.8 and 7, key
+`party-deck-kit:done:<deckId>:<cycle>`), whether or not a game calls anything. Paying here as well would pay twice.
 
 1. If the `_party` stats document has `decks.<deckId>.<cycle> === true`, resolve and do nothing.
 2. Merge `{ decks: { [deckId]: { [cycle]: true } } }` into `_party`.
-3. `rewards.grant({ feature: moduleId, reason: 'party.deck', xp: 10, key: 'party:deck:' + deckId + ':' + cycle })`.
-4. `db.inc` of `_party` field `n.<me>.decksCompleted` by 1.
-5. Feed line `finished the {deckTitle} deck. Second tide is in.` with key
-   `'party:deck:' + deckId + ':' + cycle + ':feed'`.
+3. `db.inc` of `_party` field `n.<me>.decksCompleted` by 1.
 
-If both phones call it in the same second the reward and feed keys still pay and post once; the counter may
-read one high, which is acceptable for a keepsake number.
+`cycle` is the tide that finished: `deck.cycle - 1` while `justCompletedCycle` is true. `moduleId` and `deckTitle`
+stay in the signature so that callers do not change; they are not used. A game that never calls it loses nothing but
+the count, and the Sandbar can read the same figure from deck-kit's `useDeckTotals()`. If both phones call it in the
+same second the counter may read one high, which is acceptable for a keepsake number.
 
 ### 4.12 Notifications and the budget
 
 Automatic notices from `seal` (only when `pace === 'async'`, `autoNotify !== false`, a partner exists, and
-the partner is **not** currently in this game — `presence.online && presence.at` starts with
-`link(moduleId)`):
+the partner is **not** currently in this game — `presence.online` and `presence.at` is `link(moduleId)` or
+continues it with `/` or `?`, so that one module id being the start of another never matches):
 
 | Kind | Trigger | Default text | Platform kind |
 |---|---|---|---|
@@ -1119,29 +1134,29 @@ The kit owns two pieces of bundled data. Both are freshly written.
 ### 6.1 `PARTY_CATALOG` (17 rows, `catalog.ts`)
 
 Pitches are at most 60 characters, second person or imperative, no banned words. `glyph` is a fallback
-emoji given here by code point (the registry icon wins at runtime). **Before finalising, the builder reads
-each feature spec in `docs/specs/party/` and aligns `quick.mode`, `embed.modes`, `paces` and `solo` with it;
-the feature spec wins.** Games treat an unknown mode as their default, so a mismatch degrades gracefully.
+emoji given here by code point (the registry icon wins at runtime). **The rows below are already aligned with the
+feature specs in `docs/specs/party/`; if one changes later, the feature spec wins** for `quick.mode`, `embed.modes`,
+`paces` and `solo`. Games treat an unknown mode as their default, so a mismatch degrades gracefully.
 
 | id | title | pitch | glyph | family | minutes | paces | best | quick (label · mode · rounds) | embed (modes · rounds) | solo | pri |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `party-rather` | Rather Otter | Pick one, then guess what they picked. | U+1F914 | talk | 1–10 | async, live, one-phone | both | One dilemma · `classic` · 1 | `classic`, `split-second` · 3 | no | 1 |
-| `party-know-you` | Know Your Otter | Answer for you, guess for them, collect discoveries. | U+1F50D | quiz | 2–10 | async, live, one-phone | both | Three quick ones · `classic` · 3 | `classic` · 5 | no | 1 |
-| `party-deep-dive` | Deep Dive | Conversation cards that go deeper only together. | U+1F93F | talk | 5–45 | async, live, one-phone | together | One card · `single` · 1 | `arc` · 4 | no | 1 |
-| `party-dare-share` | Dare or Share | A share or a dare, with free passes. | U+1F3B2 | talk | 3–30 | async, live, one-phone | both | One round · `classic` · 1 | `classic` · 4 | no | 1 |
-| `party-trivia` | Trivia Tides | Duel, climb together, or try the daily six. | U+1F9E0 | quiz | 2–20 | async, live | both | Daily six · `daily` · 6 | `duel`, `climb` · 6 | yes | 1 |
-| `party-doodle` | Doodle Drift | Draw it badly. Guess it anyway. | U+1F58D | create | 1–15 | async, live | both | One doodle · `classic` · 1 | `live` · 3 | no | 1 |
-| `party-confessions` | Otter Confessions | Which of you would? Which of you has? | U+1F92B | talk | 1–10 | async, live, one-phone | both | Five fast ones · `which` · 5 | `which`, `never` · 8 | no | 2 |
-| `party-same-wave` | Same Wave | One clue, one buoy, one shared brain. | U+1F30A | coop | 3–15 | async, live | both | One buoy · `wave` · 1 | `wave`, `echo` · 4 | no | 2 |
+| `party-rather` | Rather Otter | Pick one, then guess what they picked. | U+1FAE7 | talk | 1–10 | async, live, one-phone | both | Just one · `dilemmas` · 1 | `dilemmas`, `split-second` · 3 | no | 1 |
+| `party-know-you` | Know Your Otter | Answer for you, guess for them, collect discoveries. | U+1FAB8 | quiz | 1–6 | async, live, one-phone | both | Quick dip · `both-ways` · 2 | `both-ways`, `about-us` · 3 | no | 1 |
+| `party-deep-dive` | Deep Dive | Conversation cards that go deeper only together. | U+1F93F | talk | 10–35 | async, live | both | Three cards · `dive` · 3 | `connect` · 2 | yes | 1 |
+| `party-dare-share` | Dare or Share | A share or a dare, with free passes. | U+1F3B2 | talk | 3–30 | async, live, one-phone | both | One round · `classic` · 1 | `classic` · 6 | no | 1 |
+| `party-trivia` | Trivia Tides | Duel, climb together, or try the daily six. | U+1F9E0 | quiz | 2–15 | async, live | both | Daily Six · `daily` · 6 | `climb` · 5 | yes | 1 |
+| `party-doodle` | Doodle Drift | Draw it badly. Guess it anyway. | U+1F58D | create | 1–15 | async, live | both | One doodle · `classic` · 1 | `live` · 4 | no | 1 |
+| `party-confessions` | Otter Confessions | Which of you would? Which of you has? | U+1F92B | talk | 1–8 | async, live, one-phone | both | Quick three · `which` · 3 | `which`, `never` · 5 | no | 2 |
+| `party-same-wave` | Same Wave | One clue, one buoy, one shared brain. | U+1F30A | coop | 1–10 | async, live | both | One line each · `buoy` · 1 | `buoy`, `echo` · 3 | yes | 2 |
 | `party-fishy` | Something Fishy | Hide your fib among Barnacle's. | U+1F41F | bluff | 3–15 | async, live | both | One fishy fact · `facts` · 1 | `facts` · 3 | yes | 2 |
 | `party-emoji` | Otterglyphs | Say it in emoji. Three guesses. | U+1F5FF | create | 1–10 | async, live | both | One glyph · `classic` · 1 | `classic` · 3 | no | 2 |
 | `party-yarn` | Sea Yarn | A story, one line each. | U+1F9F6 | story | 1–20 | async, live | both | Add a line · `classic` · 1 | `classic` · 6 | no | 2 |
 | `party-how-we-float` | How We Float | Little quizzes about how you two tick. | U+1F6DF | quiz | 3–10 | async, live | both | One quiz · `quiz` · 1 | `quiz` · 1 | no | 2 |
-| `party-tales` | Driftwood Tales | Short stories you steer by secret vote. | U+1F4D6 | story | 8–25 | async, live | together | One scene · `scene` · 1 | `read` · 1 | no | 2 |
+| `party-tales` | Driftwood Tales | Short stories you steer by secret vote. | U+1F4D6 | story | 2–15 | async, live | together | One scene · `scene` · 1 | `read` · 1 | yes | 2 |
 | `party-date-night` | Moonpath | A whole evening, planned for you. | U+1F319 | out-and-about | 20–90 | live | together | A twenty-minute path · `path` · 1 | none | no | 2 |
 | `party-twenty` | Twenty Bubbles | Twenty questions, all day if you like. | U+1FAE7 | quiz | 2–15 | async, live | both | Start a round · `classic` · 1 | `classic` · 1 | no | 3 |
-| `party-silly-shells` | Silly Shells | Blind word swaps, read aloud. | U+1F41A | create | 2–8 | async, live | both | One story · `classic` · 1 | `classic` · 1 | no | 3 |
-| `party-shore-snaps` | Shore Snaps | Nine photo prompts, one collage. | U+1F4F8 | out-and-about | 5–60 | async | both | Snap one tile · `hunt` · 1 | none | no | 3 |
+| `party-silly-shells` | Silly Shells | Blind word swaps, read aloud. | U+1F41A | create | 2–8 | async, live | both | One story · `classic` · 1 | `classic` · 1 | yes | 3 |
+| `party-shore-snaps` | Shore Snaps | Nine photo prompts, one collage. | U+1F4F8 | out-and-about | 5–60 | async | both | Snap one tile · `tile` · 1 | `hunt` · 3 | yes | 3 |
 
 `party-sandbar` is the hub and is not a catalog row.
 
@@ -1180,7 +1195,7 @@ Default notification titles and bodies (4.12), `matchLine` templates (4.9), `STA
 
 ## 7. Rewards, notifications, activity-feed moments, stats tracked
 
-### 7.1 Rewards (only through `finishPlay` and `rewardDeckComplete`)
+### 7.1 Rewards (only through `finishPlay`)
 
 `REWARDS` in `config.ts` — the single place numbers live; meta may retune and the platform applies its own
 daily caps on top.
@@ -1197,10 +1212,10 @@ daily caps on top.
 | Member finish | tier row | each participant, once per target | `party:<targetId>:<memberId>` |
 | Pair Pearl | 1 Pearl | two participants, tier not `none`; first such finish of the anchor day | `party:pair:<day>` |
 | Co-op Pearl | 1 Pearl | co-op outcome with three stars or a new best, two participants; first of the anchor day | `party:coop:<day>` |
-| Deck complete | 10 Bond XP | once per deck per cycle | `party:deck:<deckId>:<cycle>` |
 
 Both players of a versus game earn the same tier. Skipping every card earns the same as answering every
-card. Reason codes are `party.finish.<tier>`, `party.pair`, `party.coop`, `party.deck`.
+card. Reason codes are `party.finish.<tier>`, `party.pair`, `party.coop`. The 10 Bond XP for a finished deck are
+granted by `party-deck-kit`, not here (4.11).
 
 ### 7.2 Notifications
 
@@ -1219,9 +1234,9 @@ All skipped for quiet targets. Text is a predicate (the platform prefixes the ac
 | New co-op best | `set a new best in {title}` | `party:<targetId>:feed` | same (three stars wins if both apply) |
 | Game's own moment (ending found, Moonpath finished) | caller's `feed.text` | `party:<targetId>:feed` | `finishPlay` |
 | Keepsake made | `added "{title}" to the shelf` | `party:keepfeed:<moduleId>:<day>` | `saveKeepsake` |
-| Deck completed | `finished the {deckTitle} deck. Second tide is in.` | `party:deck:<deckId>:<cycle>:feed` | `rewardDeckComplete` |
 
-`together: true` is passed when there are two participants. Never posted: answer text from sealed rounds,
+The line for a finished deck is posted by `party-deck-kit`. `together: true` is passed when there are two
+participants. Never posted: answer text from sealed rounds,
 anything about skips, anything from a quiet session.
 
 ### 7.4 Stats
@@ -1329,6 +1344,11 @@ and private documents, revisions, compare-and-set conflicts and per-member offli
     time; every bundled line is unique, at most 70 characters and passes `checkCopy`.
 20. With the partner absent (`usePartner() === null`) a session can be created, sealed and finished for one
     participant with Shells and no Pearls, and no notification is attempted.
+21. A finished deck pays 10 Bond XP and posts one feed line in total: `rewardDeckComplete` makes no `rewards` or
+    `activity` call, and counts a given deck and tide once however often it is called.
+22. A step sealed with `null` by both members because its card came to rest moves the cursor on, on both phones,
+    and appears in no tally. After `finishPlay` on a round with open steps, the partner's cursor offers the
+    revealed steps they have not watched, then `done`, and never `answer`.
 
 ---
 
@@ -1359,9 +1379,9 @@ a platform signature change touches one file and tests never need the real SDK.
 | `scoring.ts` | `comparePairs`, `tally`, `matchLine`, `jsonEqual` | 130 |
 | `guess.ts` | `normalizeGuess`, `closeEnough`, optimal-string-alignment distance | 110 |
 | `finish.ts` | `finishPlay`, `useFinishReceipt`, `rewardDeckComplete`, `usePartyStats`, `leaveTo` | 280 |
-| `notify.ts` | `budgetDecision`, default texts, `notifyPartner`, `checkCopy`, clearing | 150 |
+| `notices.ts` | `budgetDecision`, default texts, `notifyPartner`, `checkCopy`, clearing | 150 |
 | `launch.ts` | `encodeEntry`, `decodeEntry`, `partyLink`, `usePartyEntry`, `usePartyLaunch`, `useHandoffResult` | 150 |
-| `catalog.ts` | `PARTY_CATALOG`, `useAvailableGames`, `gameTitle` | 110 |
+| `catalog.ts`, `catalog-data.ts` | `PARTY_CATALOG`, `useAvailableGames`, `gameTitle` | 110 |
 | `shelf.ts` | keepsakes, story queue, stamps | 220 |
 | `barnacle.ts`, `lines.ts`, `strings.ts` | seeded PRNG, pickers, host lines, fixed copy | 120 + data |
 | `presence.ts` | `usePartnerState` and the `touch` channel | 70 |
@@ -1369,8 +1389,9 @@ a platform signature change touches one file and tests never need the real SDK.
 | `testing/fakeRaft.ts` | two-member in-memory `Ports` for tests (not exported from `index.ts`) | 260 |
 | `README.md` | API with the examples from 3.11, the contract in 3.12, platform assumptions, the two-phone scenario for feature e2e scripts | — |
 
-No `e2e.play.mjs`: the kit has no UI and no route. Its real two-phone verification is `party-rather`'s e2e
-script, which must include acceptance item 3; the kit owner re-checks against it once that feature lands.
+`dev/bench.html` is a small page with plain buttons, and `e2e.play.mjs` runs acceptance item 3 on it with two real
+phones (`node scripts/play.mjs party-play-kit`; a kit has no route, but the script opens its page). `party-rather`'s
+own script repeats the scenario in a real game.
 
 ### 11.3 Pure-logic units that need unit tests
 
@@ -1394,7 +1415,13 @@ same seal key exist; private documents invisible to the partner; `rev` increment
 `ConflictError` for a stale `ifRev`; `OfflineError` for compare-and-set while offline; delivery of queued
 writes in order on reconnect.
 
-### 11.4 Platform assumptions to verify against `docs/api/*.md` before coding
+### 11.4 Platform assumptions
+
+Checked against `docs/api/sdk.md` and `docs/api/services.md`. All hold except two. **A2 does not:** a reveal keeps a
+document's `rev`, so the restore guard in 4.5 step 3 is what makes unsealing safe and must never be removed. **A6
+holds for about two months only** (the current and previous calendar month), so `_party` remembers first plays for
+good. Also for A4: a keyed grant is decided by the server. Offline it is held and paid later (`queued: true`), so
+show the summary first and never block it on `finishPlay`.
 
 | # | Assumption | If it does not hold |
 |---|---|---|
@@ -1420,8 +1447,8 @@ for anything missing.
   phones.
 - **Critical path.** Every feature waits on this kit. Land `types.ts`, `config.ts` and an `index.ts` that
   exports real signatures first, then sessions and sealed entries, then finishing, then the rest.
-- **Idempotency.** Platform stats have no key; the receipt-before-stats order makes them at-most-once. Money
-  is exactly-once through reward keys.
+- **Idempotency.** Money is exactly-once through reward keys. `stats.record` takes a `key`: pass `party:<targetId>`, on
+  top of the receipt-before-stats order, so a play is never counted twice.
 - **Catalog drift** against feature specs written in parallel: reconcile before finalising (6.1).
 - **Deep link shape** differs from the overview's sketch (path blob instead of query string) because of the
   navigation contract; all callers go through `partyLink`, so only this kit knows.
@@ -1447,3 +1474,20 @@ partner state; housekeeping; the two-member test suite. `pace: 'one-phone'` is i
 - Compacting old stamps into per-kind counts; month-sharding entries if retention is ever lengthened.
 - A cryptographically blind per-session progress indicator ("3 of 8 sealed") if games ask for it.
 - Barnacle personalities per game (separate line sets keyed by module).
+
+---
+
+## Changes
+
+Corrections made in review. No name or signature changed. Items marked **code** need a change where the kit is
+already built.
+
+- **4.11, 7.1, 7.3 `rewardDeckComplete`, code:** counts only. It used to grant 10 Bond XP and post a line under its
+  own keys while `party-deck-kit` did the same under different ones, so a finished deck paid 20. Remove the grant and
+  the post from `finish.ts`, and update the test and the README line.
+- **6.1 catalog:** the table now matches the shipped rows. **Code:** `party-silly-shells` becomes `solo: true`, as its
+  own spec asks.
+- **3.12 items 6 and 7:** what a game does when a dealt card comes to rest, and what ending early means. The kit's
+  behaviour is unchanged.
+- **3.11:** the examples no longer read `card` from a `resting` result, and use the mode `party-rather` really has.
+- **11.2, 11.4:** file names, the kit's own two-phone script, and the platform assumptions as they turned out.

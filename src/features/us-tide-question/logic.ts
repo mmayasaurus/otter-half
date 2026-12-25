@@ -55,7 +55,8 @@ export function normDay(id: string, data: Partial<TideDay> | null | undefined): 
 
 function liveMarks(d: TideDay): [MemberId, Mark][] {
   const out: [MemberId, Mark][] = [];
-  for (const [id, m] of Object.entries(d.answered ?? {})) if (m != null) out.push([id, m]);
+  // A mark without its prompt is the shadow of a flag merged onto a mark that was taken back meanwhile: not a mark.
+  for (const [id, m] of Object.entries(d.answered ?? {})) if (m != null && typeof m.p === 'string' && m.p) out.push([id, m]);
   return out.sort((a, b) => a[1].at - b[1].at || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
 
@@ -162,7 +163,7 @@ export function usedPromptIds(days: TideDay[]): Set<string> {
   for (const d of days) {
     if (d.promptId) used.add(d.promptId);
     for (const p of d.passed ?? []) used.add(p);
-    for (const m of Object.values(d.answered ?? {})) if (m) used.add(m.p);
+    for (const [, m] of liveMarks(d)) used.add(m.p);
   }
   return used;
 }
@@ -174,10 +175,10 @@ export function earnsPearl(a: Pick<Mark, 'at' | 'on'>, b: Pick<Mark, 'at' | 'on'
   return a.on === b.on || Math.abs(a.at - b.at) <= PEARL_WINDOW_MS;
 }
 
-/** The pearl day a fresh pairing may claim: the later mark's day, unless another doc already carries it. */
+/** The pearl day a fresh pairing may claim: the later mark's day, unless another doc carries it. Never on Swim: it pays nothing, so it must not use the day's Pearl up. */
 export function pearlDayFor(d: TideDay, allDays: TideDay[]): LocalDay | null {
   const marks = marksFor(d);
-  if (marks.length < 2) return null;
+  if (marks.length < 2 || d.depth >= 3) return null;
   const [a, b] = marks;
   if (!earnsPearl(a, b)) return null;
   const candidate = b.on;
@@ -188,6 +189,13 @@ export function togetherCount(days: TideDay[]): number {
   let n = 0;
   for (const d of days) if (d.pairedAt) n++;
   return n;
+}
+
+/** Which question of the lifetime count this day was: 1 for the first pair, null while it is not paired. */
+export function pairRank(d: TideDay, allDays: TideDay[]): number | null {
+  if (!d.pairedAt) return null;
+  const at = d.pairedAt;
+  return 1 + allDays.filter((x) => x.day !== d.day && !!x.pairedAt && (x.pairedAt < at || (x.pairedAt === at && x.day < d.day))).length;
 }
 
 export function milestoneFor(count: number): number | null {
@@ -399,4 +407,27 @@ export function widgetState(i: WidgetInput): WidgetState {
   }
   const next = !due && i.deliverAt ? `Next one around ${i.deliverAt}` : undefined;
   return { ...base, kind: 'idle', text: 'Tide Question', sub: next ?? countLine };
+}
+
+// ── drafts ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The typed words of an answer: its text, or the note beside a choice. */
+export function answerText(v: AnswerValue | null | undefined): string {
+  if (!v) return '';
+  return ((v.form === 'text' || v.form === 'finish' ? v.text : noteOf(v)) ?? '').trim();
+}
+
+/** Nothing worth saving. */
+export function isBlank(v: AnswerValue | null | undefined): boolean {
+  if (!v) return true;
+  if (v.form === 'text' || v.form === 'finish') return v.text.trim() === '';
+  if (v.form === 'emoji') return v.emoji.length === 0;
+  return false;
+}
+
+/** Old words moved into the answer of a new question, or null when that form needs a choice first. */
+export function carryWords(form: AnswerValue['form'], text: string): AnswerValue | null {
+  if (form === 'text') return { form, text: Array.from(text).slice(0, TEXT_MAX).join('') };
+  if (form === 'finish') return { form, text: Array.from(text.replace(/\s+/g, ' ')).slice(0, FINISH_MAX).join('') };
+  return null;
 }

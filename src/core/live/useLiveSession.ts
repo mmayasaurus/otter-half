@@ -52,6 +52,10 @@ export interface LiveSession<S, I = never, R = Json> extends LiveView<S, R> {
   me: Member;
   /** Null until the second partner has joined the Raft. */
   partner: Member | null;
+  /** The countdown starts by itself once both are ready (the `autoStart` option). */
+  autoStart: boolean;
+  /** What happens when a dropped partner does not come back in time (the `onDrop` option). */
+  onDrop: LiveDropPolicy;
   /** Send an input. False when it was not accepted (not playing, paused, or the input queue is full). */
   send(input: I): boolean;
   /** Host only: replace the state directly. */
@@ -203,7 +207,16 @@ export function useLiveSession<S, I = never, R = Json>(opts: LiveSessionOptions<
   const sessionId = opts.sessionId ?? null;
   const feature = opts.feature;
   return useMemo(
-    () => ({ ...view, ...actions, feature, sessionId, me, partner }),
-    [view, actions, feature, sessionId, me, partner],
+    () => ({
+      ...view,
+      ...actions,
+      feature,
+      sessionId,
+      me,
+      partner,
+      autoStart: autoStart ?? true,
+      onDrop: onDrop ?? 'solo',
+    }),
+    [view, actions, feature, sessionId, me, partner, autoStart, onDrop],
   );
 }

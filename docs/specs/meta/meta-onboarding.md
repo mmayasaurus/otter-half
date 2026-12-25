@@ -4,16 +4,65 @@ Kind: kit (shell-mounted screens) · Size: L · Priority 1 · Depends on: `meta-
 `meta-rhythm`, `meta-notify`, `meta-hub` · Code: `src/kits/meta-onboarding/` · Routes: `/install`, `/welcome/*`,
 `/join`
 
-Read with `docs/BRIEF.md` and `docs/specs/meta/_overview.md` (decisions D2, D3, D7, D8, D10, D12 and section 6.8
-bind this spec). Throughout, **A** is whoever starts the Raft and **B** is whoever joins with the code. That is a
+Read with `docs/BRIEF.md`, `docs/PLATFORM.md` (which wins over this file; see section 0) and
+`docs/specs/meta/_overview.md` (decisions D2, D3, D7, D8, D10, D12 and section 6.8 bind this spec). Throughout, **A** is whoever starts the Raft and **B** is whoever joins with the code. That is a
 description of who tapped what, not a role: after pairing the two members are identical in every way.
+
+---
+
+## 0. Platform binding (read first)
+
+The platform's identity service already exists and is **not** the one section 4.4 first described. This table is what
+v1 builds on; where a later section says otherwise, this one wins.
+
+| This spec wants | Today's platform | v1 behaviour |
+|---|---|---|
+| Six-symbol tide code, 7 days | The Worker makes the code: 8 symbols from `ABCDEFGHJKMNPQRSTVWXYZ23456789`, shown `K7QM-2XWD`, good for **48 hours**, single use, one live code per member | Screens read length, alphabet and hint from the identity port (`codes.ts`), so nothing changes if the Worker adopts the tide alphabet. Expiry text always comes from `expiresAt` |
+| `currentCode()` | None: `session.invite()` always mints and kills the old code | Keep the last ticket in device pref `meta-onboarding.ticket`. Mint only when there is none, it has expired, or **Make a new code** was confirmed. Never mint on every visit to S6 |
+| `peek(code)` | None | The port answers `ok` with no peek. S8 skips the "A saved you a spot" card and goes straight to S3; the person sees A's otter and Raft name on S9 beat 1 |
+| `unknown`, `expired`, `full` | `bad_code` (unknown, used or expired alike), `raft_full` (409), `rate_limited`, `OfflineError` | `bad_code` → `unknown`, with the line "That code isn't good any more, or a letter slipped. A fresh one from your person takes two taps." |
+| `attemptId` | None | Kept in the draft, unused. A lost answer can cost the code: the retry says `unknown` and A makes a new one, or gets `full` if B is in fact aboard; S8 then adds "Already joined on this phone? Close and reopen the app." |
+| `confirmedMemberId` | None | A shared document, `meta-onboarding.journey/confirm`, written once with `db.update` |
+| Remove one member | None: only `session.deleteSpace()` | Declining **restarts the Raft** (4.6). The copy says so |
+| `leaveSoloRaft()` | `session.deleteSpace()` | Only while `usePartner()` is null, and only after the sheet in 4.5 |
+| Raft key | None | `useRaftKeyStatus` reports nothing to save: no plank, no banner, no S12. All of it stays specified for later |
+| Starter Shells | `meta-economy` pays `milestone.starter` itself to every new member | No grant is needed here (the claim is once per member id either way). Show the amount as text |
+| `Member.timeZone` | None | Not sent; days come from `localDay()` on each phone |
+| `firstAboard` | `Member.joinedAt` | The member with the lowest `joinedAt` |
+
+**Shell contributions** (`shell.ts`, the only way in; nobody edits `src/core/shell`):
+
+| Slot or route | Entry | Notes |
+|---|---|---|
+| Routes `/install`, `/join`, `/join/:code`, `/welcome`, `/welcome/*` | the screens of 3.4 | `fullscreen: true` |
+| `app.overlay` | `OnboardingHost`, order 30 | 4.12. It also applies `resolveGate` for signed-in members |
+| `meta-home.invite` | `InviteChip` | Home's own slot for solo float |
+| `home.cards` | `CratesCard` order 20, `PlanksCard` order 35 | Each frames and hides itself |
+| `settings.sections` | link rows to `/welcome/invite`, `/welcome/crates`, `/install`, order 58 | |
+| `meta-recap.sources` | the crates source recap asks for | Headless |
+
+The kit never imports `meta-home`, `meta-hub` or `meta-push`, and they never import it. The wiring in 3.3 is done by
+the kit itself in `live/`: otter creator and figure from `@/kits/pet-otter-kit` (through `toMemberLook`, because the
+platform's `OtterLook` needs hex `fur` and `belly`), everything else from facades. `registerOnboardingSlots` stays for
+tests and the demo page. **Nudges** come through a slot, because `meta-push` has no facade:
+`<ShellBlocks slot="meta-onboarding.nudges" props={{ moment, onState, onDone }} />`, filled by `meta-push`. Its block
+reports `onState('unsupported' | 'needs-install' | 'not-asked' | 'denied' | 'subscribed' | 'lapsed')` and draws the
+button that opens its explainer. No block means no nudges: the plank lays itself and the card is hidden.
+
+**Signed-out screens need one shell change.** While nobody is signed in, the shell renders its built-in pairing flow
+and never asks for kit routes, so `/install`, `/welcome` and `/join` cannot appear before a Raft exists. File
+`docs/requests/meta-onboarding--signed-out-routes.md` on day one: "when signed out, render `<OnboardingGate>` with the
+kit route for the path if `findShellRoute` has one, else the built-in flow; call `captureInstallPrompt()` before
+React mounts". **Until it lands** the built-in flow does the pairing, and this kit must still work from the first
+signed-in second: `OnboardingHost` creates `journey/raft` when missing, latches planks, B sees S9 once, and the
+confirm step is skipped (`launched` unset, 5) because the Raft was not started here. Test both paths.
 
 ---
 
 ## 1. Summary and fantasy
 
 Launch Day is everything between "I opened a link" and "this is ours": getting the app onto a Home Screen,
-starting a Raft, handing a six-character tide code to exactly one other person, and then a first week of seven
+starting a Raft, handing a short tide code to exactly one other person, and then a first week of seven
 moving-in crates instead of a tutorial. A reaches a shareable invite in under ninety seconds and is never parked on
 a waiting screen; while they float solo they can pack a welcome basket so that B's first minute aboard is full of
 A. B types or pastes the code, sees A's otter waving from a named Raft, and within sixty seconds has opened a
@@ -30,7 +79,7 @@ first second, and the crates are only introductions that happen to drop a Pearl 
 | Start a Raft, invite | A | solo, needs network once | A lands on home in **solo float**: the whole app works, an invite chip sits quietly on home. |
 | Welcome basket | A prepares, B opens | async, shared documents with a soft seal | A packs alone. B opens it whether or not A is online. No basket packed: B's arrival simply skips that step. |
 | Join | B | one server call that either wins the second seat or does not | A does not need to be online. A finds out on next open. |
-| First question | both | async sealed pair (soft seal) | Whoever answers first leaves their answer tucked; it opens when the second answer lands. |
+| First question | both | async sealed pair (the platform's real seal) | Whoever answers first leaves their answer tucked; it opens when the second answer lands. |
 | First Paw Hold | both | `meta-rhythm` Paw Hold: live if both are pressing, otherwise async | B's print glows until A adds theirs (today, per rhythm's rules); the Pearl pays when the pair completes. |
 | "Is this your person?" | A (the member who was aboard first) | one conditional write | Nothing is blocked while it is unanswered. B uses everything. |
 | Crates | both | shared state; one `pair.crate` pair per crate | Opening alone always works. The Pearl pays whenever the second member opens the same crate, on any later day (D3). |
@@ -52,8 +101,8 @@ Rules that hold everywhere in this kit:
 
 ## 3. Public API (and the screens this kit mounts)
 
-All platform access goes through one adapter file, `ports.ts`, because `docs/PLATFORM.md` is written separately.
-Names in `ports.ts` are this kit's expectations; the builder maps them onto the real SDK there and nowhere else.
+All platform access goes through one seam, `ports.ts`; only the files in `live/` import the SDK, the services and the
+facades. Section 0 says which expectations the platform does not meet.
 
 ### 3.1 Exports that already exist in the overview (unchanged signatures)
 
@@ -64,7 +113,7 @@ export type JoinFailure = 'unknown' | 'expired' | 'full' | 'offline' | 'slow-dow
 
 export function usePairing(): {
   state: PairState;
-  code?: string;                                 // raw 6 chars; present only in solo float with a live code
+  code?: string;                                 // raw symbols, no separator; present only in solo float with a live code
   regenerate(): Promise<string>;                 // old code dies; throws OfflineError when there is no network
   join(code: string): Promise<{ ok: true } | { ok: false; reason: JoinFailure }>;
   confirmPartner(isMyPerson: boolean): Promise<void>;
@@ -106,7 +155,7 @@ export function PlanksCard(): JSX.Element;       // home card until built or tuc
 ### 3.2 Additions (to be noted in overview section 6.8 by the domain architect)
 
 ```ts
-// ---- tide codes: pure, dependency-free, imported by the Worker too -----------------
+// ---- tide codes: pure, dependency-free; used only if the Worker adopts them (section 0) ----
 export const TIDE_ALPHABET = 'CDFGHJKMNPQRTVWXY34679';          // 22 symbols, see 4.3
 export const TIDE_CODE_LENGTH = 6;
 export function generateTideCode(randomBytes: (n: number) => Uint8Array): string;
@@ -162,7 +211,7 @@ export function useBasket(): {
 };
 export function useFirstQuestion(): {
   question: FirstQuestion | null; offered: FirstQuestion[];     // three offered until one is chosen
-  mine?: string; theirs?: string;               // theirs is undefined until mine exists (soft seal)
+  mine?: string; theirs?: string;               // theirs is undefined until mine exists (seal)
   theirsWaiting: boolean;                       // partner has answered, mine has not
   choose(questionId: string): Promise<FirstQuestion>;           // first write wins
   answer(text: string): Promise<RewardReceipt>;
@@ -185,13 +234,14 @@ export interface OnboardingSlots {
 export function registerOnboardingSlots(s: OnboardingSlots): void;   // called by the shell at boot
 
 // ---- home integration ----------------------------------------------------------------
-export function useOnboardingHomeCards(): HomeCard[];   // HomeCard from @/core/registry; ids below
-export function OnboardingHomeSlot(): JSX.Element;      // InviteChip + cards in priority order, for a shell that mounts it directly
+export function useOnboardingHomeCards(): HomeCard[];   // HomeCard: { id, priority, dismissible?, render() }; tests and demo
+export function OnboardingHomeSlot(): JSX.Element;      // InviteChip + cards in priority order, for the demo page; the app uses the slots in section 0
 ```
 
 ### 3.3 Usage examples
 
-Shell wiring (the shell owner does this once):
+Wiring, for a host that renders the kit itself (the demo page, and the signed-out request in section 0). In the app
+the same things happen through `shell.ts` and `live/`:
 
 ```tsx
 // main.tsx
@@ -288,10 +338,10 @@ flickers. Offline or server error: inline card "No signal just now. Everything y
 the tide's in." with **Try again**. On success: 150 starter Shells arrive with `RewardChips` and
 `<ConceptLine concept="shells" />`, then the flow moves to S6.
 
-**S6 `/welcome/invite` — Invite.** Reachable at any time in solo float (from the chip and from the Locker).
+**S6 `/welcome/invite` — Invite.** Reachable at any time in solo float (from the chip and from the Locker). When a
+partner is already aboard it redirects to `/`.
 
-- The tide code, large, as two groups of three with digits tinted in the accent colour:
-  `K7M 4QX`. Under it: "Good until {dateLabel(expiresAt, 'long')}". Never a countdown.
+- The tide code, large, in two equal groups with digits tinted in the accent colour: `K7QM 2XWD`. Under it: "Good until {dateLabel(expiresAt, 'long')}". Never a countdown.
 - **Share invite** (primary): `usePairing().share()`. **Copy code**. **Show QR** toggles a white card with the QR
   (always dark on white, 240 px, quiet zone 4 modules) and the link text under it.
 - One honest line: "Whoever enters this code comes aboard, so send it only to your person."
@@ -321,14 +371,14 @@ required and leaving at any time is fine. After B has opened the basket every ca
 
 **S8 `/join` — Enter the code.** States by pairing state:
 
-- `no-raft`: a single visually segmented input (3 + 3 cells; one real `<input>` underneath, see section 9), a
+- `no-raft`: a single visually segmented input (two groups of cells, as many as the code shape says; one real `<input>` underneath, see section 9), a
   **Paste** button, and "Scan instead? Point your camera at their QR." as plain text (no in-app camera in v1).
-  Typing normalises live. When six valid symbols are present the peek fires automatically.
+  Typing normalises live. When the code is complete the peek fires automatically; with no peek (section 0) **Next** lights up instead.
   - Peek loading: the cells pulse; at most 5 s, then "Slow water. **Try again**".
   - Peek ok: the cells lock, A's otter surfaces and waves, "{A} saved you a spot on {raft}". Buttons: **That's
     my person** (goes to S3 with `joining` set in the draft) and **Not who I expected** (clears the input,
     stores nothing).
-  - `unknown`: "No Raft answers to that code. Tide codes never use O, 0, I, 1 or L, and never any vowels."
+  - `unknown`: "No Raft answers to that code." plus the code shape's hint, or the combined `bad_code` line in section 0.
   - `expired`: "That code has washed out. A fresh one from your person takes two taps."
   - `full`: "Someone's already aboard with that code. If that wasn't you, your person can make a new one."
   - `slow-down`: "Let's take a breather. Try again in a few minutes." (input disabled for the server's
@@ -366,9 +416,11 @@ game, to the first-aboard member only, when `askMeToConfirm` is true. B's otter 
   `<ConceptLine concept="pearls" />`, `<PawHoldPad />` so A can answer B's print at once). Then, if A has
   basket drafts that were never tucked: "Two things in your basket weren't tucked in. Hand them over now?"
   **Hand them over** / **Keep them**.
-- Not my person: a second, plain step (tone `calm`, no art): "Remove {B's name} from the Raft? They lose access
-  straight away and your tide code is replaced." **Remove** / **Go back**. Remove calls `confirmPartner(false)`
-  and returns A to S6 with a fresh code and the line "Fresh code, ready when you are."
+- Not my person: a second, plain step (tone `calm`, no art): "Start the Raft over? {B's name} loses access straight
+  away. Your name, otter and welcome basket come with you; anything else on this Raft is cleared." A `HoldButton`-like
+  1.5 s hold on **Start over**, with **Go back**. It calls `confirmPartner(false)` and returns A to S6 with a fresh
+  code and the line "Fresh code, ready when you are." (With a Worker that can remove one member the step reads
+  "Remove {B's name} from the Raft? They lose access straight away and your tide code is replaced.")
 - The sheet can be closed with a swipe; it comes back on the next app open until answered. Nothing else changes
   while it is unanswered.
 
@@ -378,7 +430,7 @@ shows the crate sheet: title, two or three lines, one or two action buttons (sec
 "Both of you have looked in here." or "Open on both phones and a Pearl rolls out." Footer text button **Open
 everything** with the confirm sheet "Unpack the lot? Nothing is locked either way; crates are only introductions."
 
-**S12 `/welcome/raft-key` — Raft key day.** Three beats: why ("There are no accounts here. Your Raft key is your
+**S12 `/welcome/raft-key` — Raft key day.** [later: needs Raft keys on the server] Three beats: why ("There are no accounts here. Your Raft key is your
 way back aboard if a phone goes swimming."), the key itself (words from the identity service, large, with **Copy**
 and "Write it somewhere that isn't this phone"), and a light check (two of the words blanked; pick each from four
 chips; wrong picks just shake, no penalty, unlimited tries). Then the charm: a small key on a kelp cord appears on
@@ -422,14 +474,15 @@ The resend suggestion and the Raft key banner are rows inside these cards, not s
   `/install` unless the device has skipped.
 - **The honest note** (shown before skipping):
   - iOS: "You can carry on in this tab. Three honest things: nudges only work from the Home Screen app; the Home
-    Screen app starts empty, so moving in later needs your Raft key; and Safari can tidy a tab's data away after a
+    Screen app starts empty, so moving in later needs a link code from this tab (Locker, My phones); and Safari can tidy a tab's data away after a
     week unused."
   - Android: "You can carry on in this tab. Nudges and the app icon come with installing; your Raft is the same
     either way."
   - Desktop: "You can look around here. Otter Half is laid out for a phone held upright."
 - Skipping sets device pref `meta-onboarding.installSkipped = true`. It can be undone by opening `/install`.
-- A member who has a session in an iOS browser tab (skipped) sees the Raft key banner from journey day 0 instead
-  of day 3, because that tab is their only copy.
+- A member who has a session in an iOS browser tab (skipped) sees, on S1 `moved-in`, **Bring this Raft to the app**:
+  it calls `session.linkDevice()` and shows the 10-minute code to type into the installed app. (Later, when Raft keys
+  exist, the Raft key banner shows from journey day 0 for them.)
 - `pendingCode`: device pref `{ code, at }`. Written on Android in `invited` mode (the installed app shares the
   browser's storage there), and on any platform when a join attempt fails `offline`. Ignored and deleted when
   older than 7 days or once a session exists. On iOS the code crosses the install by clipboard plus the **Paste**
@@ -445,7 +498,8 @@ The resend suggestion and the Raft key banner are rows inside these cards, not s
 2. `path` starts with `/install`: if `standalone` → redirect `/`; else allow.
 3. No session:
    1. not `standalone` and not `installSkipped` → redirect `/install` + original `?c=` if any.
-   2. `path` is `/join` or starts with `/welcome` → allow, except `/welcome/invite|basket|confirm|aboard|crates|raft-key|first-question`,
+   2. `path` is `/aboard` → allow (checked before rule 1 as well: a way back never needs the coach first).
+      `path` is `/join`, `/join/:code` or starts with `/welcome` → allow, except `/welcome/invite|basket|confirm|aboard|crates|raft-key|first-question`,
       which redirect to `/welcome`.
    3. `pendingCode` → redirect `/join?c=<code>`.
    4. otherwise → redirect `/welcome`.
@@ -461,6 +515,9 @@ fields still filled.
 
 ### 4.3 The tide code
 
+The alphabet and generation rules below describe the code this kit would like; the code in use is the Worker's
+(section 0). Everything about display, input, paste, share and links applies to both shapes.
+
 - **Alphabet:** `CDFGHJKMNPQRTVWXY34679`: 17 consonants and 5 digits, 22 symbols. Left out on purpose: `0 O`,
   `1 I L` (look-alikes); `2 Z`, `5 S`, `8 B`, `U` (near look-alikes or sound-alikes); every vowel, so a code can
   never spell a word. Six symbols give 22^6 = 113,379,904 codes.
@@ -473,11 +530,11 @@ fields still filled.
   dots, line breaks). The field accepts at most 6 symbols after normalising. A typed character outside the
   alphabet is dropped and a one-line hint appears ("Tide codes never use O, 0, I, 1 or L, and never any vowels")
   for 4 s; nothing shakes.
-- **Paste:** `extractTideCode(text)` first looks for `[?&]c=([A-Za-z0-9]{6})`, then for a standalone token of
+- **Paste:** `findCode(shape, text)` (for the tide shape `extractTideCode`) first looks for `?c=` or `/join/<code>`, then for a standalone token of
   shape `XXX[- ]?XXX`, and returns the first candidate that passes `isTideCode` after normalising. So pasting the
   whole share message, the link, or the bare code all work. No candidate: "Nothing that looks like a tide code in
   there."
-- **Lifetime:** valid for 7 × 24 hours from minting (server time). One live code per Raft. `regenerate()` mints
+- **Lifetime:** 48 hours today (`expiresAt` decides; 7 × 24 hours if the Worker adopts tide codes). One live code per Raft. `regenerate()` mints
   a new code and kills the old one in the same server operation. A successful join consumes the code. Consumed
   and regenerated codes are remembered for 7 days so they answer `full` and `unknown` respectively instead of
   being reissued.
@@ -486,16 +543,17 @@ fields still filled.
 - **Share:** `share()` calls `navigator.share({ title, text, url })` when available; `AbortError` → `'dismissed'`.
   Otherwise it copies `text + ' ' + url` to the clipboard → `'copied'` and a toast "Copied. Paste it to your
   person." `shareCount` is incremented on `'shared'` and `'copied'`.
-- **Guessing:** the identity service allows 10 peek-or-join attempts per 10 minutes per IP address; beyond that
-  it answers `slow-down` with a `retryAfter` time. The confirm step is the second line of defence.
+- **Guessing:** the Worker allows 10 join attempts per 10 minutes per IP address; beyond that it answers
+  `rate_limited` → `slow-down`. Without a time from the server, say "Try again in ten minutes." The confirm step is the second line of defence.
 
 ### 4.4 Creating, joining and the two-seat lock
 
-The identity service (platform core, section 11 of the overview) owns Rafts, members, sessions and tide codes.
-This kit needs the following behaviour from it; `ports.ts` wraps it.
+The platform's `session` owns Rafts, members, devices and codes. The port below is the shape the screens use;
+`live/identity.ts` implements it on `session.*` with the fallbacks of section 0. In the code `useRaft()` may also be
+`undefined` while the session is being read, and `peekCode` may answer `ok` with `null`.
 
 ```ts
-// ports.ts (expected shape; adapt to docs/PLATFORM.md)
+// ports.ts (the seam; see section 0 for what the platform really offers)
 export interface MemberSetup { name: string; color: string; otter: unknown; timeZone: string }
 export interface RaftPeek { raftName: string; inviter: { name: string; color: string; otter: unknown }; expiresAt: number }
 export interface RaftInfo {
@@ -522,7 +580,8 @@ export interface IdentityPort {
 type Res<T, E> = { ok: true; value: T } | { ok: false; reason: E };
 ```
 
-Required server semantics (these are the contract tests in section 11):
+Server semantics the port promises to the screens. Rules 1 and 3 hold today except for the finer reasons; rules 2, 4,
+5, 6 and 7 are emulated as section 0 says. The fake server in `testing/` implements all seven:
 
 1. **Join is one serialised operation per Raft** (run inside the Raft's Durable Object, or as one conditional D1
    statement). In order: look up the code → `unknown` if never issued or regenerated; `full` if consumed;
@@ -547,11 +606,10 @@ Required server semantics (these are the contract tests in section 11):
 
 Client side:
 
-- **Start (A).** S5 calls `createRaft`. On success the kit writes `journey/raft` (4.6) and `planks/{me}`, grants
-  the starter Shells through `rewards.grant({ key: 'milestone.starter', moduleId: 'meta-onboarding', sourceId: me })`,
-  then calls `mintCode()` so S6 has a code on first paint.
+- **Start (A).** S5 calls `createRaft`. On success the kit writes `journey/raft` with `launched: true` (5) and
+  `planks/{me}`, then calls `mintCode()` so S6 has a code on first paint. `meta-economy` pays the starter Shells.
 - **Join (B).** After S4: `joinByCode({ code, me, attemptId })`. On `ok`, in this order: write `planks/{me}`;
-  grant starter Shells; `notify.send` the "aboard" notice to the partner (section 7); clear `pendingCode`; go to
+  `notify.send` the "aboard" notice to the partner (section 7); clear `pendingCode`; go to
   S9. Each step is idempotent (deterministic ids), so a crash between steps is repaired by `OnboardingHost` on
   the next launch: it re-runs any step whose marker is missing in `me/{memberId}.joinSteps`.
 - **Pair state** is derived, never stored:
@@ -561,14 +619,15 @@ Client side:
 | no session | `no-raft` |
 | `members.length === 1` | `solo-float` |
 | `members.length === 2` and `confirmedMemberId` is not the non-first-aboard member | `awaiting-confirm` |
-| `members.length === 2` and it is | `paired` |
+| `members.length === 2` and it is, or `journey/raft.launched` is not set | `paired` |
 
 ### 4.5 Switching from a solo Raft to a partner's Raft
 
 Both people often tap **Start a Raft**. The one who then receives a code opens `/join` (from the invite chip's
 "I have a code instead" link on S6). After the peek and the plain sheet in S8: the draft is filled from the
-current identity (name, colour, otter) with `joining: true`; then `leaveSoloRaft()` → `clearLocalData()` →
-`joinByCode`. If `joinByCode` fails after the solo Raft was left, the user is at S8 with no Raft and their draft
+current identity (name, colour, otter) with `joining: true`; then `leaveSoloRaft()` (which is
+`session.deleteSpace()` and also clears this phone) → `joinByCode`. Because the code cannot be checked first without
+a peek, the sheet adds "Check the code with your person first: your own Raft is gone once you tap Join." If `joinByCode` fails after the solo Raft was left, the user is at S8 with no Raft and their draft
 intact; the message for the failure is shown as usual. Shells earned in the solo Raft do not carry over (the new
 Raft pays the starter grant); the sheet says "anything else you made there stays behind", which covers it.
 If the colour carried over equals the partner's, S3 is shown once to pick another.
@@ -577,22 +636,27 @@ If the colour carried over equals the partner's, S3 is shown once to pick anothe
 
 - Only `firstAboard` is asked. The sheet appears when `askMeToConfirm` flips true while the app is open (the
   member list is live), or on the next open.
-- **Yes** → `confirmPartner(partnerId)`. On `ok`, A's client then: merges `journey/raft.pairedAt = serverNow`
+- **Yes** → `confirmPartner(partnerId)` = `db.update('meta-onboarding.journey', 'confirm', cur => cur ? undefined :
+  { memberId, by })`. On `ok` (or when the document already names this member), A's client then: merges `journey/raft.pairedAt = serverNow`
   (only if unset, compare-and-set); `rewards.grant({ key: 'milestone.paired', moduleId, sourceId: raftId })`;
   `feed.post` the pairing moment; `notify.resolve('meta-onboarding:confirm')`. On `gone` (the joiner left or was
   removed on another device): close the sheet silently. Offline: the tap is stored in device pref
   `confirmIntent = { memberId, yes: true }`, the sheet says "Saved. We'll make it official when the tide's back
   in.", and `OnboardingHost` retries when the connection returns.
-- **Not my person → Remove** → `removeUnconfirmedMember(partnerId)`, then the kit deletes
-  `firstq/{partnerId}`, clears `openedAt` on basket documents (so the basket is whole again for the right person),
-  calls `mintCode()`, and resolves the notice. `already-confirmed` (another of A's devices said yes first): the
-  sheet shows "Already confirmed on your other phone." and closes. Decline needs the network; offline the
-  **Remove** button is disabled with "Needs a connection".
-- **What B experiences.** Nothing, in the yes case, except the pairing Pearls arriving. In the remove case B's
-  next request fails as "member removed": the gate routes to S13, `clearLocalData()` runs, and B is at `no-raft`.
+- **Not my person → Start over** → `removeUnconfirmedMember(partnerId)`. With today's Worker that is, in order: read
+  `journey/confirm` once more (already there → `already-confirmed`); save name, colour, otter, Raft name and my basket
+  items (drafts and tucked, without `openedAt`) to device pref `meta-onboarding.restart`; `session.deleteSpace()`;
+  `session.createSpace()`; write `journey/raft`, the basket items back as they were; `mintCode()`; delete the pref.
+  If the phone dies half way, the next launch finds the pref and carries on from the first unfinished step. (With a
+  Worker that removes one member: delete `firstq/{partnerId}`, clear `openedAt`, mint, resolve the notice.)
+- On `already-confirmed` (another of A's devices said yes first) the sheet shows "Already confirmed on your other
+  phone." and closes. Declining needs the network; offline the **Start over** button is disabled with "Needs a connection".
+- **What B experiences.** Nothing, in the yes case, except the pairing Pearls arriving. In the remove case B's phone is
+  signed out by the platform. Device pref `meta-onboarding.unconfirmed` (set on joining, cleared once `journey/confirm`
+  names me) turns that sudden sign-out into S13 instead of a blank start.
 - There is no timeout and no reminder. An unanswered confirm changes nothing about what either member can do.
-  The only things that wait for it are the pairing Pearls, the pairing feed moment and `pairedAt` (which
-  `meta-seasons` uses for Raft Day).
+  The only things that wait for it are the pairing Pearls, the pairing feed moment and `pairedAt` (kept
+  for this kit; `meta-seasons` counts Raft Day from the second member's `joinedAt`).
 - Honest limitation, stated in build notes too: a joiner can open the basket before A answers. The code is the
   secret; the confirm is the net.
 
@@ -606,10 +670,10 @@ If the colour carried over equals the partner's, S3 is shown once to pick anothe
   any time**, ready or not.
 - **Spotlight** (at most one per member per local day): if `me.lastSpotlightDay === today` → none. Otherwise the
   ready crate with the smallest `day` that I have not opened; none if there is no such crate.
-- **Opening** a crate (`open(id)`), in order: write `crates/{id}:{me}` (idempotent set); if it was my spotlight,
+- **Opening** a crate (`open(id)`), in order: write `crates/{id}.{me}` (idempotent set); if it was my spotlight,
   merge `me/{me}.lastSpotlightDay = today`; `rewards.pairHalf({ key: 'pair.crate', pairId: 'crate:' + id, moduleId: 'meta-onboarding' })`;
   show the receipt with `RewardChips` (it pays 1 Pearl to the Raft only when this was the second half; a first
-  half shows no chip at all). If the pair completed: `feed.post` (section 7). Opening pays no Shells and does not
+  half shows no chip at all). If the receipt says `pair: 'complete'`: `feed.post` (section 7). Opening pays no Shells and does not
   stamp the day: looking in a box is not an activity.
 - `openAll()` opens every unopened crate in day order, sets `lastSpotlightDay = today`, and shows one combined
   receipt (sum of the Pearls actually paid).
@@ -646,8 +710,8 @@ true it is never unset.
 | `installed` | On the Home Screen | `isStandalone()` is true with a session | never |
 | `otter` | Otter made | my identity has an otter look | never |
 | `nudges` | Nudges chosen | push state is `subscribed` or `denied`, or I answered any nudges card or explainer with either button | push slot missing, or state `unsupported` on my device → laid automatically |
-| `first-touch` | First hello sent | `usePawHold().mine` has ever been true, or the stat `meta-home.touch.sent` for me is above 0 | never |
-| `raft-key` | Raft key saved | my `raftKeySavedAt` is set | identity has no `raftKey` → laid automatically |
+| `first-touch` | First hello sent | `usePawHold().mine` has ever been true, or `useStat('meta-home.touchSent', 'mine')` (`@/core/keepsakes`) is above 0 | never |
+| `raft-key` | Raft key saved | `useRaftKeyStatus().mine` (`@/core/consent`) | identity has no `raftKey` → laid automatically |
 
 - The nudges plank records only that a choice was made, never which. The partner cannot tell yes from no here.
 - A plank that was laid automatically for **both** members is not drawn at all (the raft is drawn with four
@@ -671,14 +735,18 @@ true it is never unset.
 
 - **Who packs:** the member in solo float. Packing closes for good when the basket is opened. A basket can hold
   at most one note, one gift and one first answer.
-- **Draft and tucked.** A draft is a private document (it follows A across their own devices and is never sent
-  to a partner). **Tuck it in** validates (non-empty after trim; within the length limit; a gift is chosen),
-  then reveals the document with `state: 'tucked'`. **Change** on a tucked item edits it in place with
-  compare-and-set on the document revision; **Take it out** (`untuck`) makes it a private draft again. Both fail
-  with reason `opened` once `openedAt` is set, and the card says "Opened. Your words are safe here."
-- **Soft seal.** Tucked items are ordinary shared documents that the receiver's UI keeps wrapped until they tap
-  the basket. They are deliberately not private documents: a private document can only be revealed by its
-  author's device, and the basket must open while A is offline. The same holds for first answers.
+- **Draft and tucked are two documents.** A shared document can never become private again, so the draft lives in
+  `basket/{kind}.draft` (private; it follows A across their own devices). **Tuck it in** validates (non-empty after
+  trim; within the length limit; a gift is chosen), then one `db.batch` writes `basket/{kind}` and deletes the draft.
+  **Change** edits the tucked document with `ifRev`; **Take it out** (`untuck`) batches a delete with `ifRev` and a new
+  draft. Both therefore need a connection and fail with reason `opened` once `openedAt` is set; the card then says
+  "Opened. Your words are safe here."
+- **Soft seal for the note and the gift.** They are ordinary shared documents that the receiver's UI keeps wrapped
+  until the basket is tapped: a private document can only be revealed by its author's device, and the basket must
+  open while A is offline. **First answers use the platform's real seal** (`sealed: 'first-question'`): the server
+  opens both the moment the second one is written, whoever is online. A locked document hides its `questionId` too, so
+  tucking an answer into the basket also writes `journey/raft.firstQuestionId`; that is how B knows what to answer.
+  Until a partner joins the packer may change it freely; afterwards it is only written if unset.
 - **Opening** (`open()`, receiver only): for each tucked item, compare-and-set `openedAt = serverNow` against the
   revision just read; on a conflict (A edited at that instant) re-read and retry once, showing the newer text.
   Then, if a gift is present, `slots.grantItem(gift.itemRef, me)` when the slot exists. No notice is sent to the
@@ -691,17 +759,19 @@ true it is never unset.
   if it loses the race it returns the winning question and the UI swaps the prompt, keeps whatever text was
   typed, and shows "You both reached for a question at once. {partner}'s pick got there first; your words are
   still here."
-- `answer(text)`: 1 to 280 characters after trim. Writes `firstq/{me}` (draft/tucked exactly like basket items
-  when called from the basket; tucked directly otherwise), then, once tucked:
+- `answer(text)`: 1 to 280 characters after trim. Creates `firstq/{me}` with `{ sealed: 'first-question' }` (from the
+  basket the draft is `firstq/{me}.draft`, private; tucking batches the sealed create with the draft's delete). The
+  seal counts only on create, and my sealed answer stays editable until the reveal. Then, once tucked:
   `rewards.grant({ key: 'ritual.question', moduleId, sourceId: 'first-question' })`,
   `rewards.pairHalf({ key: 'pair.question', pairId: 'meta-onboarding:first-question', moduleId })`,
   `stampDay('ritual', 'meta-onboarding')`. An answer cannot be edited after the partner's answer exists.
-- **Reveal rule:** I see the partner's answer if and only if my own tucked answer exists. When the second answer
+- **Reveal rule:** I see the partner's answer if and only if my own tucked answer exists. Before that their document
+  arrives `locked` with no data: `theirsWaiting = locked`, and the clam stays closed. When the second answer
   lands, the client that wrote it sends the other member one reveal notice and posts the feed moment.
 
 ### 4.10 The quiet resend
 
-Evaluated only when home renders, only in solo float: if `serverNow - raft.createdAt >= 72 h`,
+Evaluated only when home renders, only in solo float: if `now() - space.createdAt >= 72 h`,
 `me.resendSuggested` is not set and I am not ashore (`useAshore().ashore === false`), `InviteChip` renders once in
 its expanded form: "Still floating solo? Your tide code is ready to send again." **Send again** (runs `share()`,
 refreshing the code first if it expired) / **Not now**. Either tap, or leaving home with the card on screen for at
@@ -716,8 +786,10 @@ returns to its small form for as long as solo float lasts. Solo float never degr
 | `createRaft` | Fails `offline`; S5 shows the saved-draft card with **Try again** |
 | `mintCode` / `regenerate` | Old code stays displayed, greyed if expired; "Needs a connection to refresh" |
 | `peek` / `join` | `offline`; code kept as `pendingCode`; automatic retry when the connection returns while S8 is open |
-| Basket drafts, tuck, change | Optimistic; synced later. A stale change that lands after opening fails its compare-and-set and shows the "opened" message |
-| Basket open, first answer, crate open | Optimistic; rewards are queued by the economy engine |
+| Basket drafts, first tuck | Optimistic; synced later |
+| Change, take out | Need a connection (compare-and-set): "Needs a connection" on the button while offline |
+| First answer, crate open | Optimistic; rewards are queued by the economy engine |
+| Basket open | The unwrap plays at once; `openedAt` is written when online (retried by the host) |
 | Confirm yes | Intent stored, retried by the host |
 | Decline | Disabled until online |
 | Raft key reveal | Needs the network once unless the identity SDK can derive it locally |
@@ -760,10 +832,10 @@ matter.
 |---|---|
 | Target, A: first tap to invite screen | under 90 s (4 screens, 2 typed fields) |
 | Target, B: code accepted to first shared beat | under 60 s |
-| Display name | 1 to 20 characters; inner whitespace collapsed |
+| Display name | 1 to 20 characters; inner whitespace collapsed (the Worker allows 40) |
 | Raft name | 1 to 24 characters |
 | Note / first answer / gift tag | 500 / 280 / 60 characters |
-| Tide code | 6 symbols from 22; valid 7 days; one live per Raft |
+| Tide code | the Worker's: 8 symbols from 30, valid 48 hours, single use |
 | Guess limit | 10 attempts per 10 minutes per IP (server) |
 | Resend suggestion | once, at 72 h of solo float |
 | Raft key banner | from journey day 3 (day 0 for an iOS browser-tab session) |
@@ -780,16 +852,21 @@ Collections are namespaced `meta-onboarding.*`. "Owner writes" means only that m
 document.
 
 ```ts
-// meta-onboarding.journey/raft  — shared. Created by A at Raft creation.
+// meta-onboarding.journey/raft  — shared. Created by A at Raft creation, or by OnboardingHost when it is missing
+// (db.update that keeps an existing document).
 interface JourneyDoc {
   v: 1;
-  startedAt: number;              // = raft.createdAt, server ms
-  firstQuestionId?: string;       // compare-and-set: written only if unset
+  startedAt: number;              // = space.createdAt, server ms
+  launched?: true;                // the Raft was started in this flow, so "Is this your person?" applies
+  firstQuestionId?: string;       // compare-and-set: only if unset, except by the packer in solo float (4.9)
   pairedAt?: number;              // compare-and-set: written only if unset, by the confirming client
   raftBuiltAt?: number;           // compare-and-set: written only if unset; guards the feed moment
 }
 
-// meta-onboarding.crates/{crateId}:{memberId}  — shared, owner writes, deterministic id, plain set (idempotent)
+// meta-onboarding.journey/confirm — shared, written once by A's phone (db.update, only if missing).
+interface ConfirmDoc { memberId: MemberId; by: MemberId }
+
+// meta-onboarding.crates/{crateId}.{memberId}  — shared, owner writes, deterministic id, plain set (idempotent)
 interface CrateOpenDoc { crateId: string; memberId: MemberId }      // no timestamp on purpose
 
 // meta-onboarding.planks/{memberId}  — shared, owner writes, merge; values only ever become true
@@ -799,24 +876,21 @@ interface PlanksDoc {
   charm?: true;
 }
 
-// meta-onboarding.basket/{kind}  — kind is 'note' | 'gift'. One document each at most.
-// PRIVATE to the packer while state === 'draft'; revealed (shared) when tucked.
+// meta-onboarding.basket/{kind}        — 'note' | 'gift'; shared once tucked. One document each at most.
+// meta-onboarding.basket/{kind}.draft  — same shape, PRIVATE to the packer. The document id says which it is.
 interface BasketDoc {
   kind: 'note' | 'gift';
   from: MemberId;
-  state: 'draft' | 'tucked';
   text?: string;                  // note
   giftId?: WelcomeGiftId; tag?: string;     // gift
-  openedAt?: number;              // compare-and-set by the receiver; cleared by the packer after a decline
+  openedAt?: number;              // compare-and-set by the receiver
 }
 
-// meta-onboarding.firstq/{memberId}  — one per member.
-// PRIVATE while state === 'draft' (only possible for a basket pre-answer); shared once tucked (soft seal in UI).
+// meta-onboarding.firstq/{memberId}        — one per member, created with { sealed: 'first-question' }.
+// meta-onboarding.firstq/{memberId}.draft  — the basket's pre-answer, PRIVATE.
 interface FirstAnswerDoc {
   memberId: MemberId; questionId: string; text: string;
-  state: 'draft' | 'tucked';
-  viaBasket?: true;
-  openedAt?: number;              // only for viaBasket answers: set with the rest of the basket
+  viaBasket?: true;               // no openedAt: it opens when the second answer is written
 }
 
 // meta-onboarding.me/{memberId}  — PRIVATE to the member, merge.
@@ -848,24 +922,25 @@ interface WelcomeDraft {
 // 'meta-onboarding.timings': { firstTapAt?: number; inviteAt?: number; joinedAt?: number; firstBeatAt?: number }  // diagnostics only
 ```
 
-Not stored by this kit: the tide code, members, `firstAboard`, `confirmedMemberId` and `raftKeySavedAt` live in
-the identity service and are read through `ports.ts`.
+Also device-local: `meta-onboarding.ticket` (`{ code, expiresAt }`, the last code this phone minted),
+`meta-onboarding.unconfirmed` and `meta-onboarding.restart` (4.6). Members and `firstAboard` come from the platform
+session. `PairState` is always derived.
 
 Which writes use compare-and-set:
 
 | Write | Why |
 |---|---|
 | Server: join | exactly two seats |
-| Server: confirm versus remove | one decision wins across A's devices |
+| `journey/confirm` | one decision wins across A's devices |
 | `journey.firstQuestionId`, `pairedAt`, `raftBuiltAt` | written once; the first writer wins |
-| Basket and pre-answer **Change** / **Take it out** (packer) | must fail if the receiver opened it meanwhile |
+| Basket **Change** / **Take it out** (packer) | must fail if the receiver opened it meanwhile |
 | Basket `openedAt` (receiver) | must not overwrite an edit that landed in the same instant |
 
 Plain sets and merges are used everywhere else because each document has one writer.
 
 Realtime channel traffic: none of its own. The Paw Hold's live state belongs to `meta-rhythm`.
 
-Volume: at most 1 + 14 + 2 + 2 + 2 + 2 = 23 small documents per Raft, forever.
+Volume: at most 2 + 14 + 2 + 2 + 2 + 2 = 24 small documents per Raft, forever.
 
 ---
 
@@ -883,10 +958,9 @@ notice text). Tone: warm, brief, a little salty-sea; `calm` tone for S13 and the
 | Together | "Notes, lists, a question a day. The small stuff, shared." |
 | Play and Adventure | "A shelf of games for two, and one long story to play through." |
 
-### 6.2 Colours (8, final ids; hex may be replaced by the UI kit's member palette tokens)
+### 6.2 Colours (8)
 
-`coral #E8705A` · `marigold #E2A22E` · `moss #6E9B4B` · `lagoon #2F9E99` · `tide #3F7FC4` · `iris #7A6BD1` ·
-`plum #A7558F` · `rose #D9608A`. Each has a spoken name for the swatch label. The seeded default for A is
+The UI kit's `MEMBER_COLORS` (`@/core/ui`), ids, names and hex as they are; the Locker uses the same list. The seeded default for A is
 `palette[hash(draft.id) % 8]`; for B it is the first swatch that is not A's.
 
 ### 6.3 Otter presets (3, used only when the creator slot is absent)
@@ -897,7 +971,8 @@ notice text). Tone: warm, brief, a little salty-sea; `calm` tone for S13 and the
 | `biscuit` | Biscuit | `{ coat: 'sand', muzzle: 'pale', eyes: 'bright', whiskers: 'long', cheeks: 'freckles' }` |
 | `drizzle` | Drizzle | `{ coat: 'storm', muzzle: 'silver', eyes: 'sleepy', whiskers: 'curly', cheeks: 'blush' }` |
 
-The field names follow the pet domain's `OtterLook` so the look is valid when `pet-otter-kit` arrives. The kit's
+These are `pet-otter-kit` drafts. Pass them through its `toMemberLook` before `createRaft`, `joinByCode` or
+`updateMe`: the platform stores `{ fur, belly, eyes, … }` with hex colours and refuses anything else. The kit's
 own `PresetOtter` is a simple front-facing SVG (head, ears, muzzle, eyes, whiskers) about 60 lines long, used
 only for these cards, the peek, and the confirm sheet when `OtterFigure` is absent.
 
@@ -942,7 +1017,7 @@ you're looking forward to doing here together.", "A hello will do."
 | Day | Id | Title | Lines inside | Actions (module link → fallback) |
 |---|---|---|---|---|
 | 1 | `question` | The question crate | "A fresh question washes up each day. Answer when it suits; both answers open together." | **Today's question** (`/f/us-tide-question` → `/hub/together`) |
-| 2 | `play` | The games crate | "Games built for two schedules: take a turn now, the reply can come tonight." | **Find a quick one** (`/hub/play?minutes=5`); **Choose your nudges** (opens the push Explainer `'first-turn'`; hidden when the nudges plank is laid or not applicable) |
+| 2 | `play` | The games crate | "Games built for two schedules: take a turn now, the reply can come tonight." | **Find a quick one** (`/play?f=quick`); **Choose your nudges** (opens the push Explainer `'first-turn'`; hidden when the nudges plank is laid or not applicable) |
 | 3 | `plans` | The plans crate | "Lists you both edit, and a shelf for things you're looking forward to." | **Start a list** (`/f/us-lists` → `/hub/together`); **Add something to look forward to** (`/f/us-calendar` → `/hub/together`) |
 | 4 | `voyage` | The explorer's crate | "Your otter can head out exploring and come back with a find and a postcard." | **Send an otter out** (`/f/pet-voyages` → `/hub/cove`) |
 | 5 | `heroes` | The heroes crate | "One long story for two. It starts with each of you making a hero." | **Make a hero** (`/hub/adventure`) |
@@ -955,7 +1030,7 @@ pearl).
 ### 6.8 Other copy to write
 
 - Plank labels and actions (5; given in 4.8), card headers and the "whenever" label.
-- Share message: title "Otter Half"; text "I started a Raft for us on Otter Half. Our tide code is {K7M-4QX}."
+- Share message: title "Otter Half"; text "I started a Raft for us on Otter Half. Our tide code is {code}."
 - Install steps for each platform (given in 3.4), honest notes (4.1).
 - Every state message quoted in sections 3 and 4.
 - Concept sentences (4.13).
@@ -971,13 +1046,13 @@ Reward keys requested (amounts live in `meta-economy` config; suggested values i
 
 | Moment | Call | Pays |
 |---|---|---|
-| Member created (A at launch, B at join) | `grant('milestone.starter', sourceId: memberId)` | [150 Shells to that member, per overview 7.1] |
-| Pairing confirmed | `grant('milestone.paired', sourceId: raftId)` | [5 Pearls to the Raft, 20 Bond XP] |
+| Member created (A at launch, B at join) | none: `meta-economy` pays `milestone.starter` itself | 150 Shells into the couple's one shared wallet |
+| Pairing confirmed | `grant('milestone.paired', sourceId: raftId)` | 5 Pearls to the Raft, 40 Bond XP |
 | First answer tucked | `grant('ritual.question', sourceId: 'first-question')` | 10 Shells, within the daily limit |
 | Both first answers in | `pairHalf('pair.question', pairId: 'meta-onboarding:first-question')` | 1 Pearl when the pair completes |
 | First Paw Hold | owned by `meta-rhythm` (`pair.pawhold`) | 1 Pearl |
 | Crate opened by both | `pairHalf('pair.crate', pairId: 'crate:<id>')` | 1 Pearl, once per crate (7 in all) |
-| All planks laid by both | `grant('milestone.raft-built', sourceId: raftId + ':' + memberId)` | [50 Shells each, 30 Bond XP] |
+| All planks laid by both | `grant('milestone.raft-built', sourceId: raftId + ':' + memberId)` | 50 Shells each, 30 Bond XP |
 
 Nothing is paid for installing, for allowing nudges, for saving a Raft key (the charm is the thank-you), for
 opening a crate alone, or for opening the app. A first week in which both partners open every crate therefore
@@ -1006,8 +1081,8 @@ Feed moments (`@/core/feed`), all with `actors: 'raft'`:
 | Raft built | "All planks down. The Raft is built." | 2 |
 | Both charms on | "Raft keys saved. Matching charms on." | 1 |
 
-Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) and
-`meta-onboarding.raft.built` (Raft, 0 or 1), for keystones that other kits may define. Device-local timings
+Stats (`bumpStat(name, 1, { for: 'raft' })` from `@/core/keepsakes`): `meta-onboarding.cratesBoth` when a crate's
+pair completes and `meta-onboarding.raftBuilt` once, for Keystones that other kits may define. Device-local timings
 (section 5) feed the hidden diagnostics screen only.
 
 ---
@@ -1017,7 +1092,7 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
 - **Beach to lights on.** In a browser tab the preview shows the otters camping beside a dark raft. The first
   standalone launch plays a 1.2 s scene: lanterns blink on along the raft, one soft three-note rise, one caption.
   It plays once per device.
-- **Tide board.** The code's six characters flip into place one after another (60 ms apart) like a split-flap
+- **Tide board.** The code's characters flip into place one after another (60 ms apart) like a split-flap
   board with a soft tick each; regenerating flips them again. Digits settle in the accent colour.
 - **The wave.** On a successful peek A's otter surfaces with a ripple and waves; the Raft name writes itself in
   on a little flag.
@@ -1042,8 +1117,8 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
 ## 9. Accessibility and settings
 
 - **Code entry** is one real `<input>` (`inputmode="text"`, `autocapitalize="characters"`, `autocomplete="off"`,
-  `autocorrect="off"`, `spellcheck={false}`, `enterkeyhint="go"`, `aria-label="Tide code, six characters"`). The
-  3 + 3 cells are a visual layer over it (`aria-hidden`). Paste works natively as well as through the button.
+  `autocorrect="off"`, `spellcheck={false}`, `enterkeyhint="go"`, `aria-label="Tide code, {n} characters"`). The
+  cells are a visual layer over it (`aria-hidden`). Paste works natively as well as through the button.
 - **Code display** has `aria-label` from `spellTideCode`. **Copy code** exists beside every display of the code.
   The QR card has the link as visible text beneath it.
 - Status messages on S5, S8 and S10 are in an `aria-live="polite"` region. Focus moves to the heading on each
@@ -1055,14 +1130,14 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
 - All tap targets are at least 44 px; primary buttons sit above the bottom safe area; nothing requires a drag,
   a long press or a timed response (the Paw Hold's two-second hold is `meta-rhythm`'s, which provides its own
   tap alternative).
-- Text respects the system font size up to 200 %; S6 lets the code wrap to two lines of three.
+- Text respects the system font size up to 200 %; S6 lets the code wrap to two lines, one group each.
 - Reduced motion: flips, knots, pops and the lights-on scene become 150 ms fades; the preview strip stops
   auto-advancing and gets dots to tap.
 - Dark mode throughout, except the QR card, which is always dark on white.
 - Text fields accept any script and emoji; lengths are counted in grapheme clusters (`Intl.Segmenter` when
   present, code points otherwise).
-- **Settings.** This kit has no settings screen of its own. It expects the Locker to link to `/welcome/invite`
-  (while solo), `/welcome/crates`, `/welcome/raft-key` and `/install`. Per-member toggles it owns are reachable
+- **Settings.** This kit has no settings screen of its own. Its `settings.sections` block links to
+  `/welcome/invite` (while solo), `/welcome/crates` and `/install`. Per-member toggles it owns are reachable
   where they act: tuck away the planks card, dismiss the key banner. Per-device: none beyond `installSkipped`.
 
 ---
@@ -1079,24 +1154,27 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
 4. **Carry on in the browser** shows the platform's honest note and, once accepted, the welcome flow is reachable
    in the tab and stays reachable after a reload.
 5. Partner A can go from **Start a Raft** to a visible code in four screens, typing only a name and a Raft name
-   (or tapping a suggestion); the code is shown as 3 + 3 with a QR, a working share sheet and a copy fallback.
-6. The invite screen states the expiry as a date; **Make a new code** replaces the code and the old one answers
-   `unknown` on a second phone immediately.
+   (or tapping a suggestion); the code is shown in two groups with a QR, a working share sheet and a copy fallback.
+6. The invite screen states the real expiry as a date and time; reopening it does not mint a new code; **Make a new code** replaces the code and the old one answers
+   `unknown` on a second phone immediately. A code from `session.invite()` typed in any case, with or without its
+   hyphen, and a pasted `/join?c=` or `/join/` link, are all accepted.
 7. After launching, A lands on home with every feature usable, an `InviteChip` in the header, and no screen
    anywhere that waits for a partner.
 8. A can tuck a note, a gift and a first answer into the basket, change them, and take them out again; drafts
    are not visible to any other member; after the basket is opened every card is read-only.
-9. Partner B can type or paste the code, sees A's otter and Raft name before committing, cannot pick A's colour,
-   and after the join sees the arrival beats: knot, basket, first question, Paw Hold, done.
+9. Partner B can type or paste the code, and sees A's otter and Raft name before committing where a peek exists,
+   otherwise on the first arrival beat. Until a peek exists the colour clash is caught after the join: if both have
+   the same colour, S9 opens with the swatches once. After the join B sees the arrival beats: knot, basket, first question, Paw Hold, done.
 10. With A's phone in airplane mode the whole of B's arrival still works: the basket opens, B's answer reveals
     A's pre-answer, and the Paw Hold shows B's glowing print.
-11. Join races (run against the fake server and, by the platform owner, against the Worker): two clients joining
+11. Join races (run against the fake server; the Worker has its own tests): two clients joining
     with the same code at once → exactly one `ok` and one `full`; a retry with the same `attemptId` → `ok` with
     the same member; a join after `regenerate` → `unknown`; a join after expiry → `expired`; an eleventh attempt
     in ten minutes → `slow-down`. The Raft never has three members.
 12. A sees exactly one "aboard" notice and one confirm sheet; **Yes** pays 5 Pearls once (even if tapped on two
-    devices) and posts one feed moment; **That's not my person → Remove** returns A to solo float with a new
-    code, and B's phone lands on the calm "back ashore" screen with its local data cleared.
+    devices) and posts one feed moment; **That's not my person → Start over** returns A to solo float with a new
+    code and the welcome basket intact, also when the phone is closed half way, and B's phone lands on the calm "back
+    ashore" screen with its local data cleared.
 13. `usePairing().state` reads `no-raft`, `solo-float`, `awaiting-confirm` and `paired` at the right moments on
     both phones, and nothing is disabled for either member while it reads `awaiting-confirm`.
 14. Crates: on journey day 0 no crate is spotlighted; on day N the lowest unopened ready crate is; after opening
@@ -1107,7 +1185,7 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
     remind control on the partner's row, and the nudges plank is laid by **Not now** as well as by allowing.
 17. The resend suggestion appears once at 72 hours of solo float, never again after either button, and produces
     no notice or push.
-18. Raft key day appears as a banner from journey day 3, **Not now** removes it for good, saving the key lays the
+18. [later] Raft key day appears as a banner from journey day 3, **Not now** removes it for good, saving the key lays the
     plank and shows the charm, and the charms click together when both members have one.
 19. No screen in this kit shows more than one concept sentence, and Shells, Pearls and Bond are each explained
     exactly once per member.
@@ -1116,10 +1194,10 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
     code prefilled, confirm the peek, set up, join. Phone 2 opens the basket and answers; both clams open on
     Phone 2. Phone 2 presses the Paw Hold. Phone 1 shows the confirm sheet without a reload, taps yes, presses
     the Paw Hold: both phones show the Pearl, the feed shows "We tied the Raft" and "We opened our first
-    question", both wallets show their starter Shells plus the first-answer Shells, the Raft purse shows 5
+    question", the shared wallet shows both starter gifts plus the first-answer Shells, the Raft purse shows 5
     pairing Pearls plus 1 each for the question pair, the Paw Hold and (from `meta-rhythm`) the both-in day, so
     8 when everything happened on one local day, and both home screens show the crates card and a planks card
-    with the same ten planks.
+    with the same planks.
 
 ---
 
@@ -1131,8 +1209,9 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
 
 | File | Lines | Contents |
 |---|---|---|
-| `index.ts` | 40 | Public exports only |
-| `ports.ts` | 140 | `IdentityPort`, docs, prefs, clock, clipboard, share; the only file that touches `@/core/sdk` |
+| `index.ts`, `shell.ts` | 80 | Public exports; the shell extension of section 0 |
+| `ports.ts`, `live/*.ts` | 400 | The seam; `live/` is the only place that touches `@/core/sdk`, services and facades |
+| `codes.ts` | 75 | Code shapes, `findCode`, `joinUrl` (accepts both shapes) |
 | `slots.ts` | 40 | `registerOnboardingSlots`, `useSlots` |
 | `tideCode.ts` | 90 | Pure; no DOM, no imports (the Worker imports this file) |
 | `platform.ts` | 110 | `detectPlatform`, `isStandalone`, `captureInstallPrompt`, `useInstallState` |
@@ -1155,7 +1234,8 @@ Stats (`@/core/stats`): `meta-onboarding.crates.paired` (Raft counter, 0 to 7) a
 | `content/*.ts`, `strings.ts` | 260 | Sections 6.1 to 6.8 |
 | `__tests__/*` | 450 | Below |
 
-Home card ids and priorities for `useOnboardingHomeCards()`: `meta-onboarding.crates` (priority 80),
+In the app the cards are `home.cards` blocks (section 0). Card ids and priorities for `useOnboardingHomeCards()`,
+used by tests and the demo page: `meta-onboarding.crates` (priority 80),
 `meta-onboarding.key-banner` (60, only when crates are hidden), `meta-onboarding.planks` (40). `InviteChip` is
 not a card; it belongs in home's header.
 
@@ -1181,42 +1261,37 @@ not a card; it belongs in home's header.
 
 | To | Request |
 |---|---|
-| Platform core (identity) | The operations and semantics in 4.4, including `attemptId` idempotency, serialised join, purge on remove, the "member removed" signal, per-IP attempt limit, 7-day memory of dead codes, each member's time zone, and `raftKey.reveal` / `markSaved` with `raftKeySavedAt` readable by both members. Import `tideCode.ts` rather than re-implementing the alphabet. |
-| Platform core (shell) | Call `captureInstallPrompt()` in `main.tsx`; wrap routes in `OnboardingGate`; mount `OnboardingHost`; call `registerOnboardingSlots`; serve `/join` and `/install` from the SPA fallback. |
-| `meta-economy` | Config entries `milestone.starter`, `milestone.paired`, `milestone.raft-built` with the suggested values in section 7. `pair.crate` exists already. |
-| `meta-hub` / `meta-home` | A way for a kit without a manifest to supply home cards (for example `registerHomeCards(provider)` on `@/core/registry`), and a header slot for `InviteChip`. Until then the shell renders `OnboardingHomeSlot` at the top of home. Also: bump the member stat `meta-home.touch.sent` in `sendTouch`. |
-| `meta-push` | Nothing new; the shell passes `usePush().state` and `PushExplainerSheet` through the slot. |
-| `meta-settings` | Link to `/welcome/invite`, `/welcome/crates`, `/welcome/raft-key`, `/install`; call the identity `raftKey.markSaved()` from its own recovery panel so the plank latches from either place. |
-| `meta-seasons` | Read `meta-onboarding.journey/raft.pairedAt` for Raft Day. |
-| pet | Define `OtterDraft` so the creator's value can be written to identity as the otter look; add six starter items with the ids in 6.5 and one wearable `meta.charm.raft-key`. |
+| Shell (lead) | `docs/requests/meta-onboarding--signed-out-routes.md`, as worded in section 0. This decides whether anyone ever sees S1 to S8. |
+| Worker (lead), later | Optional, in order of value: peek at a code; remove one unconfirmed member; `attemptId`; separate `expired` and `used` answers; a 7-day invite. None blocks v1. |
+| `meta-economy` | Nothing: `milestone.paired`, `milestone.raft-built` and `pair.crate` exist, and it pays `milestone.starter`. |
+| `meta-home` | Renders `meta-home.invite` and `home.cards`, and bumps `meta-home.touchSent`. |
+| `meta-push` | Contribute a block to `meta-onboarding.nudges` as described in section 0. |
+| `meta-settings` | `useRaftKeyStatus()` for the later Raft key plank. |
+| pet | Add six starter items with the ids in 6.5 and one wearable `meta.charm.raft-key`. |
 | Overview maintainer | Note the additions in 3.2 and the new `JoinFailure` member `'slow-down'` in overview section 6.8. |
 
 **Risks:**
 
-- *Platform shape unknown.* `docs/PLATFORM.md` did not exist when this was written. Everything platform-facing
-  is behind `ports.ts`; the builder should write that file first and expect to rename things.
-- *Private-document reveal.* This spec assumes an author can turn their private document into a shared one. If
-  the SDK cannot, write the tucked copy as a new shared document and delete the private draft.
+- *Signed-out screens* depend on one shell change (section 0). Build the signed-in half first.
+- *Starting over* deletes a Raft. It is held, worded plainly, only offered before confirming, and resumable.
 - *Basket before confirm.* A wrong recipient who has the code can read the basket before A declines. Accepted for
   v1 in exchange for B's first minute working while A is offline; the invite and basket screens say so plainly.
-- *iOS clipboard.* The **Paste** button shows the system paste bubble and can be refused; typing six characters
+- *iOS clipboard.* The **Paste** button shows the system paste bubble and can be refused; typing the code
   must stay comfortable.
 - *`beforeinstallprompt` timing.* It can fire before React mounts; hence `captureInstallPrompt()` in `main.tsx`.
 - *Time zones.* `journeyDay` differs by one between partners near a rollover. This is intended and only affects
   which crate is spotlighted.
-- *Purge on remove* depends on the server knowing each document's author. If it cannot, this kit's own cleanup
-  in 4.6 still restores its documents, but other features' documents by the removed member would remain.
 
 **v1 (must ship):** install coach for all seven platform results with skip and honest note; gate; both flows;
 tide code with QR, share, copy, paste, regenerate and expiry; solo-to-join switch; confirm and decline; solo
 float with invite chip and the single resend suggestion; welcome basket (note, gift, first answer) and late
 basket; first question; arrival beats with the embedded Paw Hold; seven crates with spotlight, early open,
-open everything and the pair Pearl; planks with latching and the built milestone; Raft key day when the
-identity service offers a key; one-concept explainers; preset otters when the creator slot is absent; all tests
+open everything and the pair Pearl; planks with latching and the built milestone; one-concept explainers; preset otters when the creator slot is absent; all tests
 listed above.
 
 **Later:**
 
+- Raft key day (S12), its plank, banner and charm, once the server has Raft keys; the peek card in S8.
 - A per-invite manifest `start_url` so the first standalone launch on iOS already knows the code (needs device
   testing first).
 - Android manifest shortcuts and a share target for incoming codes.
@@ -1226,3 +1301,19 @@ listed above.
 - A return basket from B to A on day one.
 - A richer install preview with real screens once the Cove art exists.
 - Carrying Shells across the solo-to-join switch.
+
+---
+
+## 12. Changes (after review against PLATFORM.md)
+
+- New section 0: real codes (8 symbols, 48 hours, made by the Worker), no peek, no single-member removal, no Raft key,
+  and what v1 does instead; `shell.ts` slots and routes; the signed-out routing request.
+- Starter Shells are paid by `meta-economy`; the grant here is redundant, drop it.
+- Document ids use `.` instead of `:`. Drafts are separate `.draft` documents. Confirming is `journey/confirm`;
+  `journey/raft` gained `launched`; `state` is gone from basket and answer documents.
+- First answers use the platform's real seal, so `openedAt` is gone from them and a waiting answer arrives `locked`.
+  Its question comes from `journey/raft.firstQuestionId`, never from the partner's document.
+- Declining a joiner restarts the Raft and carries the basket over.
+- Nudges come from the slot `meta-onboarding.nudges`, filled by `meta-push`.
+- Stats are `meta-home.touchSent` (read), `meta-onboarding.cratesBoth` and `.raftBuilt`. Colours are `MEMBER_COLORS`.
+- The games crate links to `/play?f=quick`. The gate lets `/aboard` through without a session.

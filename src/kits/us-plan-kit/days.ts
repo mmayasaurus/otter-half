@@ -115,3 +115,14 @@ export function localInstant(d: LocalDay, t: ClockTime): number {
   if (p.y < 100) date.setFullYear(p.y); // the Date constructor maps years 0–99 to 1900–1999
   return date.getTime();
 }
+
+/** Internal: today on a Saturday or Sunday, else the coming Saturday. */
+export function weekendOf(today: LocalDay): LocalDay {
+  const wd = weekdayOf(today);
+  return wd === 0 || wd === 6 ? today : addDays(today, 6 - wd);
+}
+
+/** Internal: the first day of next week. */
+export function nextWeekOf(today: LocalDay, weekStartsOn: 0 | 1): LocalDay {
+  return addDays(startOfWeek(today, weekStartsOn), 7);
+}

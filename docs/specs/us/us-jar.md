@@ -84,6 +84,7 @@ Refs minted by this module (titles never contain note text, because the kit puts
 const jarRef:  UsRef = { module: 'us-jar', kind: 'jar',  id: 'main', title: 'Sea-Glass Jar',        emoji: '🫙' };
 const noteRef = (id: string): UsRef => ({ module: 'us-jar', kind: 'note', id, title: 'a piece of sea glass', emoji: '🫙' });
 const pourRef = (d: LocalDay): UsRef => ({ module: 'us-jar', kind: 'pour', id: d, title: 'Jar day',  emoji: '🫙' });
+const paneRef = (k: number, title: string): UsRef => ({ module: 'us-jar', kind: 'pane', id: String(k), title, emoji: '🫙' });
 ```
 
 ### 3.1 Home `/`
@@ -120,7 +121,7 @@ Elements, top to bottom:
 10. `footer`: `Button variant="primary" block icon` "Drop in a thank-you" → `/new`.
 
 On mount and on `visibilitychange`: recompute `day.today()` (also every 60 s); mark this feature's inbox items
-read (11.4).
+read with `notify.markAllRead('us-jar')`.
 
 States:
 
@@ -184,9 +185,11 @@ Elements, top to bottom:
 8. `footer`: `Button variant="primary" block` "Drop it in", disabled only while every text field is empty after
    trimming.
 
-Flow on send: `giveThanks(...)` (4.1); the preview piece drops out of the bottom of the screen with a clink;
-clear the local draft; `h?.done()` if a handoff was open; `nav.back()` (to Home or the pour). The kit fires
-the reward and the partner notification; the composer fires nothing itself.
+Flow on send: disable the button, call `giveThanks(...)` (4.1). It is an optimistic local write, so it settles at
+once, online or not. If it resolves to `''` (the kit wrote nothing) or rejects: keep the text and the draft,
+re-enable the button, toast "That didn't drop in. Try again?". Otherwise the preview piece drops out of the bottom
+of the screen with a clink; clear the local draft; `h?.done()` if a handoff was open; `nav.back()` (to Home or the
+pour). The kit fires the reward and the partner notification; the composer fires nothing itself.
 
 Flow on leaving without sending: the draft is kept on this device (5.3) and offered again next time; if a
 handoff was open, `h.done()` is still called.
@@ -292,7 +295,8 @@ All time comes from `now()` and `day.today()`. All pure functions below take tim
   The kit itself fires `moment('jar.note')` and the gift notification. **The module must not repeat either.**
 - There is no edit and no take-back for notes in v1 (the kit exposes none; see 11.5). The composer's live
   preview is the review step.
-- Handoff: `const h = useHandoff('new-thanks')`. When present, prefill `about` and `current` from the draft and
+- Handoff: `const h = useHandoff('new-thanks')`. When present, prefill `about` and `current` from the draft
+  (drop a `current` that is not a key of the kit's `CARE_CURRENTS`; the kit passes it through unchecked) and
   ignore `draft.to` unless it equals the partner's id. Call `h.done()` on send and on leaving.
 
 ### 4.2 Where a piece is (pure `placeOf`)
@@ -439,9 +443,8 @@ If the moment already existed on mount, no animation plays and the "Opened toget
 - **Pane completed**: the first time a phone renders a pane that has just become full (compare with
   `useMySetting('us-jar.panesSeen', 0)`), it plays the completion sheen (8), calls
   `keep({ kind: 'milestone', day: today, title: 'Finished a mosaic pane: ' + T.title, by: 'both',
-  source: { module: 'us-jar', kind: 'pane', id: String(k), title: T.title, emoji: '🫙' } }, { auto: true })`,
-  and, only if `US_MOMENTS['jar.pane']` exists, `moment('jar.pane', { key: String(k), text: T.title })`
-  (11.5). The keepsake's link (`/pane/:k`) redirects to `/mosaic`.
+  source: paneRef(k, T.title) }, { auto: true })` and `moment('jar.pane', { key: String(k), text: T.title })`
+  (keyed, so both phones may call it). The keepsake's link (`/pane/:k`) redirects to `/mosaic`.
 
 ### 4.9 Keeping a favourite
 
@@ -637,7 +640,7 @@ Everything goes through the kit's `moment()`; the module never calls `rewards`, 
 | Stamp given | the kit, inside `giveThanks` | `thanks.stamp` | 1 XP, first 5 a day; `thanksGiven` +1 |
 | First turn-over of a pour, alone | this module (4.5) | `jar.opened-solo` | 2 Shells + 2 XP, once a day |
 | Pour opened together | this module, both phones (4.6) | `jar.opened-together`, key `day.weekKey(D)` | 1 Pearl + 5 Bond XP, once; feed line; `jarsTipped` +1 |
-| Pane finished | this module (4.8) | `jar.pane`, key pane index | nothing until the kit adds the row (11.5) |
+| Pane finished | this module, both phones (4.8) | `jar.pane`, key pane index | 10 Bond XP, once per pane; feed line |
 
 Turning over a single read-now note, reacting, replying and keeping are reward-silent.
 
@@ -653,8 +656,8 @@ Turning over a single read-now note, reacting, replying and keeping are reward-s
 Reactions never notify. Nothing tells a giver that a note was read. There is no "it's jar day" notification
 (no server clock, and no reminders by design); the Home card and the widget show it when the app is open.
 
-**Activity feed:** exactly one line, "tipped out the jar", from the together moment. Never the contents, never
-a solo opening, never a single note.
+**Activity feed:** two kinds of line only: "tipped out the jar" from the together moment and "finished a mosaic
+pane: {title}" from `jar.pane`. Never the contents, never a solo opening, never a single note.
 
 **Stats (Raft totals only):** `thanksGiven` and `jarsTipped` (kit numbers, shown by the Almanac); pieces in the
 mosaic and jar days opened (derived here from documents). No per-member stat exists or is derivable from any
@@ -777,9 +780,14 @@ M, about 1,400 lines without tests: logic 330, glass and vessel and pane art 300
 
 ```
 feature.ts          manifest: id 'us-jar', title 'Sea-Glass Jar', tagline 'Thank-yous that grow into a mosaic',
-                    icon '🫙', order 80, needsPartner false, load App, widget Widget
+                    icon '🫙', order 80, needsPartner false, load App, widget Widget, shelf 'remember',
+                    models ['shared-state', 'same-room'], minutes [1, 5], soloPlay 'prepare', offlineSolo true,
+                    keywords ['thanks', 'gratitude', 'appreciation', 'jar'], tags ['gratitude'],
+                    quickActions [{ id: 'thank', label: 'Drop in a thank-you', icon: '🫙', link: '/f/us-jar/new' }],
+                    description 'Small, specific thank-yous turn into sea glass, tip out once a week and build a
+                    mosaic that only ever grows.'
 App.tsx             useUs(), one useThanks(), route table, redirects
-refs.ts             jarRef, noteRef, pourRef
+refs.ts             jarRef, noteRef, pourRef, paneRef
 jarDays.ts          weekdayOf, isJarDay, nextJarDay, lastJarDay, currentPourDay      + jarDays.test.ts
 pieces.ts           placeOf, mineOf, inJar, justLanded, flat                          + pieces.test.ts
 pour.ts             phaseOf, spillOf, nextFor, togetherNow, chimeFor                  + pour.test.ts
@@ -826,7 +834,7 @@ curves through the edge midpoints, so each piece has its own tumbled outline and
 | `hasMoment`, keyed `moment` and the rows `jar.opened-together`, `jar.opened-solo` exist | 4.5, 4.6 | Guard the animation with `O.together` only |
 | `ProfileSheet` contains the jar-day chips | settings | Render seven chips here and patch `jarDay` through `useTogetherProfile` |
 | `usePresence().state` carries keys set by `setPresence` | `partnerHere` | Fall back to `O.tips[partner]` within the last 2 minutes plus `usePresence().online` |
-| `useInbox()` lets a feature mark its own items read | Home mount | Call `notify.clear('us-thanks:' + d)` for today and yesterday |
+| `notify.markAllRead('us-jar')` (docs/api/services.md) | Home mount | Call `notify.clear('us-thanks:' + d)` for today and yesterday |
 | `OtterAvatar` is exported by `@/core/ui` | rim, pour | Use `Avatar` |
 | `sfx.tone(freq, seconds, opts)` exists | chimes | Use `sfx.play('tick', { pitch })` |
 
@@ -834,8 +842,7 @@ curves through the edge midpoints, so each piece has its own tumbled outline and
 
 1. `takeBackThanks(id)` for a giver's own unopened note, so the composer can offer a ten-second undo and
    "Yours in the jar" can offer "Take it back". Until then, v1 has no undo.
-2. A moments row `jar.pane` (raft 0 Pearls / 10 XP, key = pane index, feed "finished a mosaic pane: {title}").
-   The module already calls it behind an existence check.
+2. (Done: the `jar.pane` moments row is in the kit's table.)
 
 ### 11.6 Risks
 
@@ -869,6 +876,17 @@ view; keeping a favourite; settings sheet; widget; handoff target.
    giver "A year ago you thanked {name} for…", with the first 80 characters, "Read it" and, for the receiver,
    "Keep it". Chosen with `rng(weekKey)`; shown ids remembered in `useMySetting('us-jar.resurfaced', [])`
    (last 50) so nothing repeats within a year.
-3. Undo and take-back, once the kit provides it. A pane-finished Bond XP grant, once the row exists.
+3. Undo and take-back, once the kit provides it.
 4. One-phone jar day (pass the phone), a printable pane, choosing `about` from inside the composer, a slow
    "light through the window" time-of-day tint on the mosaic.
+
+---
+
+## Changes
+
+Critic pass. Check these if you have already coded them:
+
+- `jar.pane` is in the kit's table: call it without an existence check; it pays 10 Bond XP and posts a feed line (4.8, 7).
+- `paneRef` added (3). `notify.markAllRead('us-jar')` on Home (3.1, 11.4).
+- Sending handles `giveThanks` resolving to `''` (3.3); a handoff's `current` is validated (4.1).
+- Manifest fields added (11.2).

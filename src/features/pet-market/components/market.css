@@ -1,0 +1,26 @@
+/* The keepers' idle moves, the cloth, the basket and the wrapping. Components leave these classes off when motion
+   is reduced; the media query is the second lock. */
+.tm-blink { animation: tm-blink 5.2s linear infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+.tm-blink[data-late='true'] { animation-duration: 6.7s; animation-delay: -2.1s; }
+.tm-flick { animation: tm-flick 5s ease-in-out infinite; transform-box: fill-box; transform-origin: 100% 50%; }
+.tm-dust { animation: tm-dust 7s ease-in-out infinite; transform-box: fill-box; transform-origin: 10% 90%; }
+.tm-wobble { animation: tm-wobble 8s ease-in-out infinite; transform-origin: 50% 90%; }
+.tm-cloth { animation: tm-cloth 620ms cubic-bezier(0.5, 0, 0.3, 1) both; }
+.tm-flip { animation: tm-flip 380ms cubic-bezier(0.3, 1.2, 0.5, 1) both; }
+.tm-hop { animation: tm-hop 700ms cubic-bezier(0.4, 0, 0.4, 1) both; }
+.tm-fade { animation: tm-fade 150ms ease-out both; }
+.tm-puff { animation: tm-puff 520ms ease-out both; }
+
+@keyframes tm-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+@keyframes tm-flick { 0%, 82%, 100% { transform: rotate(0); } 87% { transform: rotate(16deg); } 92% { transform: rotate(-11deg); } 96% { transform: rotate(6deg); } }
+@keyframes tm-dust { 0%, 70%, 100% { transform: rotate(0); } 76%, 88% { transform: rotate(-14deg); } 82%, 94% { transform: rotate(9deg); } }
+@keyframes tm-wobble { 0%, 90%, 100% { transform: rotate(0); } 93% { transform: rotate(-4deg); } 96% { transform: rotate(3.5deg); } }
+@keyframes tm-cloth { from { transform: translateX(-102%); } to { transform: translateX(102%); } }
+@keyframes tm-flip { from { transform: perspective(600px) rotateY(88deg); opacity: 0; } to { transform: perspective(600px) rotateY(0); opacity: 1; } }
+@keyframes tm-hop { 0% { transform: translateY(-46px) scale(0.86); opacity: 0; } 35% { transform: translateY(-62px) scale(1); opacity: 1; } 78% { transform: translateY(6px) scale(1.05, 0.93); } 100% { transform: none; } }
+@keyframes tm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tm-puff { from { transform: translate(0, 0) scale(0.4); opacity: 1; } to { transform: translate(var(--px), var(--py)) scale(1); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-blink, .tm-flick, .tm-dust, .tm-wobble, .tm-cloth, .tm-flip, .tm-hop, .tm-puff { animation: none; }
+}

@@ -28,15 +28,39 @@ export { isDue, rhythm, beadsFor } from './logic/due';
 export { generateRipples } from './logic/ripplesGen';
 export { whereaboutsLine } from './logic/whereLogic';
 
-export {
-  logCare, undoCare, setCareShare, useCareToday, useCareRange, useGlints, CareToast, useCareToast,
-  saveCareItem, archiveCareItem, joinCareItem, leaveCareItem, useCareItems, completeCareItem, rhythmBeads, useRhythm,
-  RhythmString, useToday, attachCheer, TodayList,
-  useWarmth, spendWarmth, WarmthMeter, markGentleDay, useTides, useCoveTotals, usePearlHalf, useTidePool,
-  TidePoolMeter, useRipples, noteRippleEvent,
-  useLowTide, setLowTide, squeeze, LowTideSheet, SqueezeButton, useSheltering, setSheltering, useShareDefault,
-  ShareDial, setSky, useSky, useWhereabouts, setWhereabouts, useCovePresence, usePartnerInCove,
-  useRaftUp, raftUp, PawHold,
-  CovePeek, useCoveSettings, settle,
-} from './pending';
-export { nightKey, useCovePlaces } from './pending2';
+// the care log
+export { logCare, undoCare, setCareShare, useCareToday, useCareRange, useGlints } from './care';
+export { CareToast, useCareToast } from './ui/CareToast';
+export { useShareDefault } from './share';
+export { ShareDial } from './ui/ShareDial';
+
+// care items, Today, rhythm
+export { saveCareItem, archiveCareItem, joinCareItem, leaveCareItem, useCareItems, completeCareItem, useToday } from './items';
+export { rhythmBeads, useRhythm } from './rhythm';
+export { TodayList } from './ui/TodayList';
+export { RhythmString } from './ui/RhythmString';
+
+// Warmth, tides, the Pearl half, the Tide Pool
+export { useWarmth, spendWarmth, markGentleDay } from './warmth';
+export { WarmthMeter } from './ui/WarmthMeter';
+export { useTides, useCoveTotals } from './tides';
+export { usePearlHalf } from './pearl';
+export { useTidePool } from './pool';
+export { TidePoolMeter } from './ui/TidePoolMeter';
+
+// rest, sky, whereabouts
+export { useLowTide, setLowTide, squeeze, useVisibleRestDays, useSheltering, setSheltering, setSky, useSky } from './rest';
+export { LowTideSheet, SqueezeButton } from './ui/LowTideSheet';
+export { useWhereabouts, setWhereabouts, useCovePresence, usePartnerInCove } from './whereabouts';
+
+// Raft Up
+export { nightKey, useRaftUp, raftUp } from './raft';
+export { PawHold } from './ui/PawHold';
+
+// the scene, settings, places, the reconciler
+export { CovePeek } from './ui/CovePeek';
+export { useCoveSettings, useCovePlaces } from './settings';
+export { settle } from './settle';
+
+// quiet until they ship (README, "Later")
+export { useRipples, noteRippleEvent, attachCheer } from './later';

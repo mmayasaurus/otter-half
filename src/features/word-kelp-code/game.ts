@@ -1,0 +1,23 @@
+// The Match kit definition. Both partners close their board in one simultaneous step, in any order.
+import { defineGame } from '@/core/match/game';
+import { closeBoard, outcome, setupState, whoIsOpen } from './rules';
+import type { KelpConfig, KelpMove, KelpState } from './rules';
+
+export const MODULE_ID = 'word-kelp-code';
+
+export const game = defineGame<KelpState, KelpMove, KelpConfig>({
+  id: MODULE_ID,
+  name: 'Kelp Code',
+  icon: '🌿',
+  setup: ({ players, config }) => setupState(players, config),
+  turn: whoIsOpen,
+  move: (state, move, seat, { now }) => closeBoard(state, move, seat, now),
+  result: outcome,
+  summary: (s) => `${s.cfg.length} letters · ${s.seats.filter((x) => x.board.status !== 'open').length} of 2 boards in`,
+  // The whole duel is one simultaneous step, so calling it off before that step is still a real resignation.
+  minMoves: 0,
+  historyLimit: 2,
+  // An open duel never goes stale: nothing here is timed. History and averages need more than the usual 40.
+  staleDays: Infinity,
+  keepFinished: 300,
+});

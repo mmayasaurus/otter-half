@@ -1,5 +1,5 @@
 // End-to-end tests of the two-phone harness (scripts/play.mjs, scripts/shot.mjs) against the fake app in
-// helpers/fake-app.mjs, so they do not depend on the real shell, SDK or Worker.   node --test scripts/test/
+// helpers/fake-app.mjs, so they do not depend on the real shell, SDK or Worker.   node --test scripts/test/*.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

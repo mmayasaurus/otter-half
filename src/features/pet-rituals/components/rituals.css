@@ -1,0 +1,114 @@
+/* Tandem's art and small motions. Every selector starts with `rt`; colours are mixed from the theme's tokens, and
+   the water uses the calm kit's mixes so an echo and the pacer look like one sea. */
+.rt {
+  --rt-sky-top: color-mix(in srgb, var(--oh-cove-soft) 82%, var(--oh-surface));
+  --rt-sky-low: color-mix(in srgb, var(--oh-shell-soft) 42%, var(--oh-surface));
+  --rt-sun: color-mix(in srgb, var(--oh-shell-soft) 82%, var(--oh-surface));
+  --rt-land: color-mix(in srgb, var(--oh-cove) 24%, var(--oh-cove-soft));
+  --rt-back: color-mix(in srgb, var(--oh-cove) 34%, var(--oh-cove-soft));
+  --rt-water: color-mix(in srgb, var(--oh-cove) 56%, var(--oh-cove-soft));
+  --rt-deep: color-mix(in srgb, var(--oh-cove) 82%, var(--oh-ink));
+  --rt-foam: var(--oh-surface);
+  --rt-kelp: color-mix(in srgb, var(--oh-adventure) 72%, var(--oh-cove));
+  --rt-guide: color-mix(in srgb, var(--oh-ink) 46%, transparent);
+  --rt-glass: color-mix(in srgb, var(--oh-adventure) 46%, var(--oh-shell-soft));
+  --rt-glass-lit: var(--oh-select);
+  --rt-edge: color-mix(in srgb, var(--oh-adventure) 62%, black);
+  --rt-flame: color-mix(in srgb, var(--oh-select) 40%, white);
+  --rt-ember: color-mix(in srgb, var(--oh-play) 82%, var(--oh-select));
+}
+:root[data-theme='dark'] .rt {
+  --rt-sky-top: color-mix(in srgb, var(--oh-bg) 88%, var(--oh-pearl));
+  --rt-sky-low: color-mix(in srgb, var(--oh-cove-soft) 78%, var(--oh-shell));
+  --rt-sun: color-mix(in srgb, var(--oh-shell) 78%, var(--oh-surface));
+  --rt-land: color-mix(in srgb, var(--oh-bg) 62%, var(--oh-cove-soft));
+  --rt-back: color-mix(in srgb, var(--oh-cove-soft) 86%, var(--oh-cove));
+  --rt-water: color-mix(in srgb, var(--oh-cove-soft) 74%, var(--oh-cove));
+  --rt-deep: color-mix(in srgb, var(--oh-bg) 66%, var(--oh-cove-soft));
+  --rt-foam: var(--oh-ink);
+  --rt-kelp: color-mix(in srgb, var(--oh-adventure) 40%, var(--oh-bg));
+  --rt-guide: color-mix(in srgb, var(--oh-ink) 50%, transparent);
+  --rt-glass: color-mix(in srgb, var(--oh-adventure) 34%, var(--oh-surface));
+  --rt-edge: color-mix(in srgb, var(--oh-adventure) 56%, var(--oh-bg));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .rt {
+    --rt-sky-top: color-mix(in srgb, var(--oh-bg) 88%, var(--oh-pearl));
+    --rt-sky-low: color-mix(in srgb, var(--oh-cove-soft) 78%, var(--oh-shell));
+    --rt-sun: color-mix(in srgb, var(--oh-shell) 78%, var(--oh-surface));
+    --rt-land: color-mix(in srgb, var(--oh-bg) 62%, var(--oh-cove-soft));
+    --rt-back: color-mix(in srgb, var(--oh-cove-soft) 86%, var(--oh-cove));
+    --rt-water: color-mix(in srgb, var(--oh-cove-soft) 74%, var(--oh-cove));
+    --rt-deep: color-mix(in srgb, var(--oh-bg) 66%, var(--oh-cove-soft));
+    --rt-foam: var(--oh-ink);
+    --rt-kelp: color-mix(in srgb, var(--oh-adventure) 40%, var(--oh-bg));
+    --rt-guide: color-mix(in srgb, var(--oh-ink) 50%, transparent);
+    --rt-glass: color-mix(in srgb, var(--oh-adventure) 34%, var(--oh-surface));
+    --rt-edge: color-mix(in srgb, var(--oh-adventure) 56%, var(--oh-bg));
+  }
+}
+
+/* ---- the swell ---- */
+.rt-swell { position: relative; overflow: hidden; isolation: isolate; min-height: 15rem; border-radius: 1.75rem; background: linear-gradient(var(--rt-sky-top), var(--rt-sky-low) 62%); }
+.rt-stage { position: absolute; top: 50%; left: 50%; pointer-events: none; }
+.rt-stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.rt-floater { position: absolute; top: 0; left: 0; will-change: transform; }
+.rt-echo { opacity: 0.55; }
+.rt-echo-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.rt-ring { animation: rt-drift 11s linear both; }
+.rt-spread { transform-box: fill-box; transform-origin: center; animation: rt-spread 2.6s ease-out both; }
+.rt-travel { animation: rt-travel 1.1s ease-in-out both; }
+.rt-bubble { transform-box: fill-box; transform-origin: center; animation: rt-bubble 1s ease-in both; }
+@keyframes rt-drift { from { opacity: 0.75; transform: translateX(20px); } to { opacity: 0; transform: translateX(-150px); } }
+@keyframes rt-spread { from { opacity: 0.9; transform: scale(0.35); } to { opacity: 0; transform: scale(1.15); } }
+@keyframes rt-travel { 0% { opacity: 0; transform: translateX(0); } 20% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(112px); } }
+@keyframes rt-bubble { 0% { opacity: 0; transform: scale(0.3); } 30% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translate(150px, -190px) scale(0.8); } }
+
+/* ---- the thumb pad ---- */
+.rt-pad { position: relative; display: grid; place-items: center; width: 112px; height: 112px; flex: none; border-radius: 999px; border: 3px solid var(--oh-cove); background: var(--oh-cove-soft); color: var(--oh-cove); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; transition: transform 0.18s ease, background-color 0.25s ease, color 0.25s ease; }
+.rt-pad > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rt-pad__word { position: relative; padding: 0 0.5rem; border-radius: 999px; background: inherit; font-family: var(--font-display); font-size: 1.375rem; line-height: 1.4; }
+.rt-pad--in { background: var(--oh-cove); color: var(--oh-cove-ink); transform: scale(1.06); }
+.rt-pad:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 4px; }
+
+/* ---- lanterns ---- */
+.rt-garland { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
+.rt-garland__line { transform-origin: 50% 0; }
+.rt-garland[data-sway] .rt-garland__line { animation: rt-pulse 0.9s ease-in-out infinite alternate; }
+.rt-bulb { transform-origin: 0 -4px; animation: rt-sway 3.4s ease-in-out var(--rt-sway, 0s) infinite alternate; }
+.rt-bulb__leaf { fill: var(--rt-kelp); }
+.rt-bulb__body { fill: var(--rt-glass); stroke: var(--rt-edge); stroke-width: 2; transform-origin: 0 16px; transition: fill 0.5s ease var(--rt-wait, 0ms); }
+.rt-bulb__rib { fill: none; stroke: var(--rt-edge); stroke-width: 1.3; opacity: 0.5; }
+.rt-bulb__glow { fill: var(--rt-glass-lit); opacity: 0; transform: scale(0.3); transition: opacity 0.8s ease var(--rt-wait, 0ms), transform 0.8s ease var(--rt-wait, 0ms); }
+.rt-bulb[data-lit] .rt-bulb__body { fill: var(--rt-glass-lit); animation: rt-pop 0.38s ease-out var(--rt-wait, 0ms); }
+.rt-bulb[data-lit] .rt-bulb__glow { opacity: 0.24; transform: scale(1); }
+.rt-bulb__flame { fill: var(--rt-flame); stroke: var(--rt-ember); stroke-width: 1.6; transform-origin: 0 27px; animation: rt-appear 0.3s ease var(--rt-wait, 0ms) both, rt-flicker 1.7s ease-in-out calc(var(--rt-wait, 0ms) + 0.3s) infinite alternate; }
+.rt-bulb__flame[data-low] { scale: 0.68; }
+.rt-garland[data-level='low'] .rt-bulb[data-lit] .rt-bulb__body { fill: color-mix(in srgb, var(--rt-glass-lit) 72%, var(--rt-ember)); }
+.rt-garland[data-level='ember'] .rt-bulb[data-lit] .rt-bulb__body { fill: color-mix(in srgb, var(--rt-glass) 70%, var(--rt-ember)); animation: none; }
+.rt-garland[data-level='ember'] .rt-bulb[data-lit] .rt-bulb__glow { opacity: 0.12; transform: scale(0.6); }
+.rt-bulb__ember { fill: var(--rt-ember); stroke: var(--rt-glass-lit); stroke-width: 1.4; animation: rt-appear 0.3s ease var(--rt-wait, 0ms) both, rt-breathe 3.6s ease-in-out infinite alternate; }
+.rt-row--lit { border-color: color-mix(in srgb, var(--oh-shell) 55%, var(--oh-line)); background: color-mix(in srgb, var(--oh-shell-soft) 46%, var(--oh-surface)); }
+@keyframes rt-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@keyframes rt-pulse { from { transform: rotate(-1.4deg) translateY(0); } to { transform: rotate(1.4deg) translateY(3px); } }
+@keyframes rt-pop { 0% { transform: scale(1); } 40% { transform: scale(1.16, 0.9); } 100% { transform: scale(1); } }
+@keyframes rt-appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rt-flicker { from { transform: scale(1, 0.94) skewX(-2deg); } to { transform: scale(0.95, 1.05) skewX(2deg); } }
+@keyframes rt-breathe { from { fill-opacity: 0.55; } to { fill-opacity: 1; } }
+
+/* ---- night scenes ---- */
+.rt-night { position: absolute; inset: 0; pointer-events: none; background: color-mix(in srgb, var(--oh-pearl) 14%, black); mask-image: linear-gradient(to top, transparent, black 16%, black 90%, transparent), linear-gradient(to right, transparent, black 6%, black 94%, transparent); mask-composite: intersect; transition: opacity 0.8s linear; }
+.rt-boat { animation: rt-boat 0.7s ease-in both; }
+@keyframes rt-boat { 0% { opacity: 1; transform: translateX(0) rotate(0); } 45% { transform: translate(24%, -4px) rotate(-4deg); } 100% { opacity: 0; transform: translate(105%, 2px) rotate(3deg); } }
+.rt-chrome { transition: opacity 0.8s ease; }
+.rt-asleep .rt-chrome, .rt-asleep .oh-screen__header { opacity: 0.4; transition: opacity 1.6s ease; }
+.rt-pearl { position: absolute; left: 50%; width: 22px; height: 22px; margin-left: -11px; border-radius: 999px; background: radial-gradient(circle at 34% 30%, white, var(--oh-pearl-soft) 42%, var(--oh-pearl)); box-shadow: 0 0 14px color-mix(in srgb, var(--oh-select) 60%, transparent); animation: rt-pearl 1.1s cubic-bezier(0.5, 0, 0.85, 0.5) both; }
+.rt-pearl-ring { position: absolute; left: 50%; width: 90px; height: 22px; margin-left: -45px; border-radius: 50%; border: 2.5px solid var(--oh-select); opacity: 0; animation: rt-spread 1.2s ease-out 1s both; }
+@keyframes rt-pearl { 0% { opacity: 0; transform: translate(0, var(--rt-fall)) scale(0.4); } 12% { opacity: 1; transform: translate(0, var(--rt-fall)) scale(1); } 45% { transform: translate(5px, calc(var(--rt-fall) * 0.66)); } 72% { transform: translate(-4px, calc(var(--rt-fall) * 0.28)); } 100% { transform: translate(0, 0); } }
+.rt-strand { fill: none; stroke: var(--rt-kelp); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; animation: rt-wrap 1.6s ease-out both; }
+.rt-strand--off { animation: rt-loosen 0.6s ease-in both; }
+@keyframes rt-wrap { 0% { stroke-dashoffset: 1; opacity: 1; } 70% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes rt-loosen { from { stroke-dashoffset: 0; opacity: 1; } to { stroke-dashoffset: 1; opacity: 1; } }
+
+/* The calm kit's pacer keeps its swell 20rem tall; around it on a small phone there is less room than that. */
+.rt-fit .pck-scene { min-height: clamp(11rem, 34vh, 20rem); }

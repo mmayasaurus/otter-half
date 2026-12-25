@@ -1,0 +1,177 @@
+// Two phones on the kit's own little demo game (dev/DemoGame.tsx), which uses nothing but the public API: a free run,
+// a blind duel, the daily dip, comfort, and a live round with a dropped socket. The kit has no route of its own.
+export const timeout = 900;
+
+const DEMO = '/src/kits/arcade-kit/dev/demo.html?s=game';
+export const route = DEMO;
+
+export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors }) {
+  const id = (page, name) => page.getByTestId(name);
+  const see = (page, name, ms = 20_000) => id(page, name).first().waitFor({ timeout: ms });
+  const text = (page, name) => id(page, name).first().innerText();
+  const until = async (what, read, ms = 20_000) => {
+    const end = Date.now() + ms;
+    for (;;) {
+      if (await read()) return;
+      if (Date.now() > end) throw new Error(`never saw: ${what}`);
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  };
+  const home = async (page, extra = '') => {
+    await page.goto(`${baseUrl}${DEMO}${extra}`);
+    await see(page, 'ak-lobby', 90_000);
+  };
+  const dip = async (page, catches) => {
+    await see(page, 'demo-catch');
+    for (let i = 0; i < catches; i++) await id(page, 'demo-catch').click();
+    await id(page, 'demo-finish').click();
+    await see(page, 'ak-results');
+  };
+
+  await step('both phones open the lobby', async () => {
+    await home(a, '&fill=pin');
+    await home(b);
+    await until('the pinned dip on B', async () => (await id(b, 'ak-dip-card').count()) > 0);
+  });
+  await shot('lobby');
+
+  await step('a free run: results at once, buttons that stay put, a quick second dip', async () => {
+    await id(a, 'ak-mode-sprint').click();
+    await see(a, 'ak-shell');
+    await dip(a, 2);
+    const before = await id(a, 'ak-retry').boundingBox();
+    await see(a, 'ak-rewards');
+    const after = await id(a, 'ak-retry').boundingBox();
+    expect([after.x, after.y]).toEqual([before.x, before.y]);
+    await shot('results');
+    await id(a, 'ak-retry').click();
+    await see(a, 'ak-shell');
+    expect(await id(a, 'ak-results').count()).toBe(0);
+  });
+
+  await step('pausing never resumes by itself', async () => {
+    await id(a, 'ak-pause').click();
+    await see(a, 'ak-resume');
+    await shot('paused');
+    await id(a, 'ak-resume').click();
+    await until('the sheet closed', async () => (await id(a, 'ak-resume').count()) === 0);
+  });
+
+  await step('A sends a blind challenge with a note', async () => {
+    await dip(a, 7);
+    await until('a challenge can be sent', async () => id(a, 'ak-challenge').isEnabled());
+    await id(a, 'ak-challenge').click();
+    await see(a, 'ak-style-blind');
+    await id(a, 'ak-style-blind').click();
+    await a.getByRole('textbox').fill('Winner picks the film');
+    await shot('challenge-sheet');
+    await id(a, 'ak-send').click();
+    await a.getByText('Out to sea').waitFor();
+  });
+
+  await step('B sees it without a score, and dips once', async () => {
+    await see(b, 'ak-challenges');
+    const page = await b.locator('body').innerText();
+    expect(page.includes('700')).toBe(false);
+    await id(b, 'ak-challenges').getByRole('button').first().click();
+    await see(b, 'ak-banner');
+    await dip(b, 4);
+  });
+
+  await step('both phones open the same result', async () => {
+    await see(b, 'ak-reveal');
+    await home(a);
+    await id(a, 'ak-challenges').getByRole('button').first().click();
+    await see(a, 'ak-reveal');
+    await shot('ready-to-open');
+    await Promise.all([id(a, 'ak-reveal').click(), id(b, 'ak-reveal').click()]);
+    await a.waitForTimeout(3500);
+    expect(await text(a, 'ak-reveal-line')).toContain('700 to 400');
+    expect(await text(b, 'ak-reveal-line')).toContain('700 to 400');
+    expect((await text(a, 'ak-reveal-line')).startsWith('You take the knot')).toBe(true);
+    expect((await text(b, 'ak-reveal-line')).includes('takes the knot')).toBe(true);
+    await shot('reveal');
+  });
+
+  await step('one knot, one win, on both phones', async () => {
+    await Promise.all([home(a), home(b)]);
+    await Promise.all([see(a, 'ak-rivalry'), see(b, 'ak-rivalry')]);
+    expect(await text(a, 'ak-rivalry')).toContain('You 1');
+    expect(await text(b, 'ak-rivalry')).toContain('You 0');
+    await until('nothing left in the lists', async () => (await id(a, 'ak-challenges').count()) + (await id(b, 'ak-challenges').count()) === 0);
+  });
+
+  await step('the daily: sealed until both are in', async () => {
+    await id(a, 'ak-dip-card').click();
+    await see(a, 'ak-banner');
+    await dip(a, 9);
+    await see(a, 'ak-sealed');
+    await until('B hears that A has dipped', async () => (await text(b, 'ak-dip-card')).includes('has dipped'));
+    expect((await text(b, 'ak-dip-card')).includes('900')).toBe(false);
+    await shot('daily-sealed');
+    await id(b, 'ak-dip-card').click();
+    await see(b, 'ak-banner');
+    await dip(b, 6);
+    const open = async (page) => (await id(page, 'ak-daily-ready').count()) + (await id(page, 'ak-daily-result').count()) > 0;
+    await until('both daily reveals', async () => (await open(a)) && (await open(b)));
+    await shot('daily-both');
+    await Promise.all([home(a), home(b)]);
+    await until('the same pair score', async () => (await text(a, 'ak-dip-card')).includes('Pair score'));
+    const pair = async (page) => /Pair score \d+/.exec(await text(page, 'ak-dip-card'))?.[0];
+    expect(await pair(b)).toBe(await pair(a));
+  });
+
+  await step('comfort shows on the other phone', async () => {
+    await id(a, 'ak-comfort-row').click();
+    await id(a, 'ak-comfort-calm').click();
+    await until('B reads Calm', async () => (await text(b, 'ak-comfort-row')).includes('Calm'));
+    await a.keyboard.press('Escape');
+  });
+
+  await step('live: both ready, one start', async () => {
+    await Promise.all([home(a), home(b)]);
+    for (const page of [a, b]) {
+      await until('partner around', async () => (await text(page, 'ak-mode-live')).match(/around|in here/));
+      await id(page, 'ak-mode-live').click();
+      await see(page, 'ak-ready');
+    }
+    await id(a, 'ak-ready').click();
+    await until('B sees A ready', async () => (await text(b, 'ak-live-lobby')).includes('is ready'));
+    await shot('live-lobby');
+    await id(b, 'ak-ready').click();
+    await Promise.all([see(a, 'demo-splash'), see(b, 'demo-splash')]);
+    await shot('live-countdown');
+    await a.waitForTimeout(4500);
+  });
+
+  await step('live: an event lands exactly once, also across a dropped socket', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED|Failed to load resource|WebSocket/i);
+    await id(a, 'demo-splash').click();
+    await until('one splash', async () => (await text(b, 'demo-splashes')).endsWith(' 1'));
+    await b.context().setOffline(true);
+    await id(a, 'demo-splash').click();
+    await id(a, 'demo-splash').click();
+    await b.waitForTimeout(3000);
+    await b.context().setOffline(false);
+    await until('three splashes', async () => (await text(b, 'demo-splashes')).endsWith(' 3'), 40_000);
+    await b.waitForTimeout(2000);
+    expect((await text(b, 'demo-splashes')).endsWith(' 3')).toBe(true);
+  });
+
+  await step('live: the mini-view follows', async () => {
+    await until('B is playing', async () => (await id(b, 'ak-holding').count()) === 0 && (await id(b, 'ak-count').count()) === 0, 30_000);
+    await id(b, 'demo-catch').click();
+    await id(b, 'demo-catch').click();
+    await until('A sees two planks', async () => (await text(a, 'demo-partner-view')) === '2');
+    await shot('live-round');
+  });
+
+  await step('live: B closes the tab, the round floats free and nothing is recorded', async () => {
+    await b.goto('about:blank');
+    await see(a, 'ak-holding', 30_000);
+    await shot('holding');
+    await home(b);
+    expect(await text(b, 'ak-rivalry')).toContain('You 0');
+    expect(/ 1/.test(await text(b, 'ak-rivalry'))).toBe(true);
+  });
+}

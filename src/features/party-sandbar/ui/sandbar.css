@@ -1,0 +1,27 @@
+/* Motion for the Sandbar. Only keyframes and the classes that play them; colours come from semantic utilities.
+   Components add these classes only while motion is allowed. Transform and opacity only. */
+@keyframes sb-float { 0%, 100% { transform: translateY(4px); } 50% { transform: translateY(-5px); } }
+@keyframes sb-rise { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sb-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sb-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+@keyframes sb-hat { 0%, 55%, 100% { transform: none; } 20%, 38% { transform: translate(5px, -7px) rotate(16deg); } }
+@keyframes sb-hop { 0%, 100% { transform: none; } 40% { transform: translateY(-9px); } }
+@keyframes sb-zzz { 0% { transform: translate(0, 4px); opacity: 0; } 35% { opacity: 1; } 100% { transform: translate(7px, -12px); opacity: 0; } }
+@keyframes sb-drop { from { transform: translate(0, 0) scale(1); opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; } }
+@keyframes sb-popup { from { transform: translateY(46%); } to { transform: none; } }
+@keyframes sb-wobble { 0%, 100% { transform: none; } 20% { transform: rotate(-9deg) scale(1.08); } 45% { transform: rotate(7deg) scale(1.05); } 70% { transform: rotate(-4deg); } }
+@keyframes sb-squash { 0% { transform: scale(1); } 35% { transform: scale(1.22, 0.82); } 100% { transform: scale(1); } }
+@keyframes sb-lap { 0%, 100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
+
+.sb-float { animation: sb-float 3.4s ease-in-out infinite; }
+.sb-rise { animation: sb-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.sb-fade { animation: sb-fade 150ms ease-out both; }
+.sb-blink { animation: sb-blink 4.6s linear infinite; transform-box: fill-box; transform-origin: center; }
+.sb-hat { animation: sb-hat 1.5s ease-in-out 500ms 1; transform-box: fill-box; transform-origin: 80% 100%; }
+.sb-hop { animation: sb-hop 460ms ease-out 1; }
+.sb-zzz { animation: sb-zzz 3.2s ease-out infinite; }
+.sb-drop { animation: sb-drop 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.sb-popup { animation: sb-popup 420ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.sb-wobble { animation: sb-wobble 460ms ease-out 1; }
+.sb-squash { animation: sb-squash 200ms ease-out 1; }
+.sb-lap { animation: sb-lap 7s ease-in-out infinite; }

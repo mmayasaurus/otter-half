@@ -49,6 +49,11 @@ export function musicVolume(): number {
   return clamp01(getPref<number>(FX_MUSIC_VOLUME_PREF, 1), 1);
 }
 
+/** The music bus is closed whenever music is not allowed, whoever is feeding it. */
+function musicLevel(): number {
+  return musicEnabled() ? MUSIC_BASE_GAIN * musicVolume() : 0;
+}
+
 type AudioContextCtor = new (options?: AudioContextOptions) => AudioContext;
 
 function contextCtor(): AudioContextCtor | null {
@@ -72,7 +77,7 @@ function applyVolumes(): void {
   const t = engine.ctx.currentTime;
   try {
     engine.sfxBus.gain.setTargetAtTime(SFX_BASE_GAIN * sfxVolume(), t, 0.02);
-    engine.musicBus.gain.setTargetAtTime(MUSIC_BASE_GAIN * musicVolume(), t, 0.05);
+    engine.musicBus.gain.setTargetAtTime(musicLevel(), t, 0.05);
   } catch {
     /* a closed context: nothing to adjust */
   }
@@ -104,7 +109,7 @@ export function ensureEngine(): AudioEngine | null {
     sfxBus.gain.value = SFX_BASE_GAIN * sfxVolume();
     sfxBus.connect(limiter);
     const musicBus = ctx.createGain();
-    musicBus.gain.value = MUSIC_BASE_GAIN * musicVolume();
+    musicBus.gain.value = musicLevel();
     musicBus.connect(ctx.destination);
     engine = { ctx, sfxBus, musicBus };
     ctx.addEventListener?.('statechange', () => {
@@ -118,6 +123,23 @@ export function ensureEngine(): AudioEngine | null {
     engine = null;
   }
   return engine;
+}
+
+/**
+ * The app's one AudioContext, for sound that `sfx` and `music` cannot express (a soundscape running
+ * for minutes). Call it from a tap: the context wakes on user gestures. Null where WebAudio is
+ * missing. It is shared — never `suspend()` or `close()` it; stop and disconnect your own nodes.
+ */
+export function audioContext(): AudioContext | null {
+  return ensureEngine()?.ctx ?? null;
+}
+
+/**
+ * Where long-running sound connects: honours the sound and music switches and the music volume.
+ * Belongs to `audioContext()`. Null where WebAudio is missing.
+ */
+export function musicBus(): AudioNode | null {
+  return ensureEngine()?.musicBus ?? null;
 }
 
 /** Is the context created and actually producing sound? */
@@ -202,11 +224,13 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', onVisibility);
   // Flipping a switch IS a user gesture, so this is a good moment to wake the context.
   subscribePref(PREF.sound, () => {
+    applyVolumes();
     if (soundEnabled()) void unlockAudio();
     else if (engine && engine.ctx.state === 'running') void engine.ctx.suspend().catch(() => undefined);
     stateListeners.forEach((fn) => fn());
   });
   subscribePref(PREF.music, () => {
+    applyVolumes();
     if (musicEnabled()) void unlockAudio();
     stateListeners.forEach((fn) => fn());
   });

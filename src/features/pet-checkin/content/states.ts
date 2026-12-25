@@ -8,6 +8,7 @@ export interface StateDef {
   corner: string;
   /** Used in "with some …" sentences. */
   noun: string;
+  /** The state's colour for text and glyphs on paper or on `soft` (AA in both themes). */
   text: string;
   soft: string;
   solid: string;
@@ -17,19 +18,19 @@ export interface StateDef {
 export const STATES: Record<SeaState, StateDef> = {
   sparkling: {
     id: 'sparkling', name: 'Sparkling', corner: 'bright and lively', noun: 'sparkle',
-    text: 'text-shell-ink', soft: 'bg-shell-soft', solid: 'bg-shell', border: 'border-shell',
+    text: 'text-shell', soft: 'bg-shell-soft', solid: 'bg-shell', border: 'border-shell',
   },
   still: {
     id: 'still', name: 'Still', corner: 'calm and easy', noun: 'stillness',
-    text: 'text-cove-ink', soft: 'bg-cove-soft', solid: 'bg-cove', border: 'border-cove',
+    text: 'text-cove', soft: 'bg-cove-soft', solid: 'bg-cove', border: 'border-cove',
   },
   choppy: {
     id: 'choppy', name: 'Choppy', corner: 'stirred up', noun: 'chop',
-    text: 'text-accent-ink', soft: 'bg-accent-soft', solid: 'bg-accent', border: 'border-accent',
+    text: 'text-accent', soft: 'bg-accent-soft', solid: 'bg-accent', border: 'border-accent',
   },
   foggy: {
     id: 'foggy', name: 'Foggy', corner: 'low and hazy', noun: 'fog',
-    text: 'text-pearl-ink', soft: 'bg-pearl-soft', solid: 'bg-pearl', border: 'border-pearl',
+    text: 'text-pearl', soft: 'bg-pearl-soft', solid: 'bg-pearl', border: 'border-pearl',
   },
 };
 

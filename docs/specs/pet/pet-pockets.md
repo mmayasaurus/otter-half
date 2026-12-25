@@ -3,7 +3,8 @@
 Kind: feature · Size: L · Priority: 2 · Route: `/f/pet-pockets` · Depends on: `pet-otter-kit`, `pet-cove-kit`,
 `pet-goods-kit` (and `@/core/*`). Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`,
 `docs/specs/pet/_overview.md`, and the three kit specs. Where a kit spec and this file disagree on a kit
-signature, the kit spec wins; the rules here still hold.
+signature, the kit wins (its code first, then its spec); the rules here still hold. Section 12 lists what changed since
+the first draft.
 
 Scope tags used throughout: **[v1]** ships first, **[later]** is specified here so it slots in without a data
 migration.
@@ -194,7 +195,8 @@ States: unpaired → `PartnerGate` instead of the form. Offline → sending work
 
 - `g.<giftId>`: renders the kit's `GiftReveal` over the home screen:
   `<GiftReveal giftId={id} open onClose={() => nav.back()} onUse={use} />`, where `use(owned)` opens
-  `pet-wardrobe` (`'/?item=' + owned.itemId`) for a wearable or `pet-holt` (`'/?item=' + owned.id`) for decor,
+  `pet-wardrobe` (`'/?item=' + owned.itemId`) for a wearable or `pet-holt` (`'/?place=' + owned.id`) for decor and
+  blankets (the Holt opens the right room with the piece in paw; its `item=` only finds pieces already on show),
   each only when `getFeature(id)` from `@/core/registry` finds the module; pass `onUse` as `undefined` when
   neither target exists for that item. The kit handles untie, note, thanks and the quiet rainy-day card.
 - `p.<parcelId>`: this module's **PaperReveal**, full-screen `Sheet`:
@@ -418,7 +420,11 @@ state   = viewer === from     → 'sent'        // the only state the sender's p
   `'rainy'`), then arrival time ascending (gift: `sentAt` for `'now'`, `deliver.at` for timed), then key.
 - Only the first `POCKET_SHOWN` (3) are returned. Later ones take a place as earlier ones are opened. No count
   of the remainder exists anywhere.
-- When a paper entry is first rendered in the tray: `notify.clear('pet-pockets:parcel:' + id)`.
+- For a gift the kit gives no arrival time. Use `deliver.at` for a timed one and `sentAt` for the others; a released
+  rainy-day gift sorts first anyway, so its `sentAt` only breaks ties. `usePocket()` already holds back what is not due.
+- When a paper entry is first rendered in the tray: `notify.clear('pet-pockets:parcel:' + id)`. For a gift entry:
+  `notify.clear('pet-goods-kit:gift:' + id)`. The kit's own `PocketTray` does that by itself, but this module draws its
+  own tray, so the inbox item would otherwise stay. Clear only what is drawn, once per id and mount.
 
 **Open** (`openPaper(parcelId)`): the parcel must be `in-pocket` for me. One `db.batch` without `ifRev` (so it
 works offline):
@@ -523,12 +529,13 @@ is never notified and no thanks button is offered here (a chirp is always availa
 
 1. `noteRippleEvent('pocket-gift')` for `gift` and `paper` (not awaited).
 2. If `me.kindDay !== day.today()`: merge `kindDay = today` into my private `me` document, then
-   `const result = await logCare({ kind: 'kindness', source: 'pet-pockets', share: 'me' })` and show it with
-   `useCareToast().show(result)`. Share level `me` keeps the entry in a private document, so a timed or
+   `const result = await logCare({ kind: 'kindness', source: 'pet-pockets', share: 'me' })` and show it in a
+   `CareToast`. Share level `me` keeps the entry in a private document, so a timed or
    rainy-day parcel cannot be inferred from the care log.
 3. Otherwise nothing.
 
-If the toast's Undo succeeds (`onUndo(true)`), clear `kindDay` so a later act that day can log again. Chirps
+Render the toast with `<CareToast result={result} onUndo={…} />` when Undo has to be noticed: the `toastNode` of
+`useCareToast()` has no callback. If the toast's Undo succeeds (`onUndo(true)`), clear `kindDay` so a later act that day can log again. Chirps
 never call `afterSend`. This is the only reward path in the module.
 
 ### 4.10 Care parcels, timed and rainy-day paper, pointers [later]
@@ -632,7 +639,7 @@ feature's collections; everything else comes through kit functions.
 | `pet-pockets.opened` | parcel id | **private to the receiver** | `set` with `{ private: true }`, `merge` | v1 |
 | `pet-pockets.kept` | `<parcelId>.<i>` or `newId()` | **private to the holder** | `set` with `{ private: true }`, `merge`, `del` | v1 |
 | `pet-pockets.jar` | `newId()` | shared, courtesy-locked | plain `set`, `merge`, `del` | v1 |
-| `pet-pockets.me` | `<memberId>` | **private to that member** | first `set` with `{ private: true }`, then `merge` | v1 |
+| `pet-pockets.me` | `<memberId>` | **private to that member** | `merge` with `{ private: true }` | v1 |
 | `pet-pockets.prefs` | `<memberId>` | shared, read silently by the partner's phone | `merge` | v1 |
 | `pet-pockets.nudges` | `m.<newId>` lines, `s.<lineId>.<day>` sends | shared | plain `set`, `merge`, `del` | later |
 | `pet-pockets.tending` | `<day>.<from>` or `<day>.<from>.lantern` | shared | plain `set` | later |
@@ -689,8 +696,14 @@ interface NudgeSendDoc { t: 'send'; line: string; by: MemberId; at: ServerTime; 
 interface TendDoc { from: MemberId; to: MemberId; act: 'brush' | 'tuck' | 'snack' | 'flower' | 'lantern'; at: ServerTime }
 ```
 
-Initial `JarState` is `{ n: 0, drawn: [], otterDrawn: [] }`. A missing `me` document is created by
-`ensureMe()`: `db.set('pet-pockets.me', me.id, {}, { private: true })` before the first merge.
+Initial `JarState` is `{ n: 0, drawn: [], otterDrawn: [] }`. The `me` document is only ever written with
+`db.merge('pet-pockets.me', me.id, patch, { private: true })`, which creates it privately on first use; never with a
+`set`, which could wipe what another of my phones wrote before this one had loaded it.
+
+**Loaded before decided.** `me` answers "which calls have I heard", "have I logged kindness today" and "which jar
+lines are drawn". Nothing plays, logs or draws before `db.load('pet-pockets.me')` has resolved (offline it resolves with
+the cache), and the reel also waits for `db.load('pet-pockets.chirps')`. Otherwise a new phone would replay old calls,
+log a second kindness and repeat jar lines.
 
 ### 5.3 Privacy summary
 
@@ -894,7 +907,7 @@ screen or in any document meant for display.
 4. Any number of calls inside an hour produce at most one inbox item for the partner; with the partner's Quiet
    water on they produce none, and the sender's screen looks identical in both cases.
 5. Opening Pockets with eight unheard calls replays only the newest five, oldest first; reopening replays
-   none; the inbox item is gone.
+   none, also on a second phone of the same person; the inbox item is gone.
 6. Saving a meaning changes that button's label on both phones; clearing it restores the default; the meaning
    appears in no notification and no feed line; the feed gets "taught the otters a secret call" exactly once.
 7. A note longer than 140 characters or a coupon longer than 80 cannot be sent; whitespace-only text cannot be
@@ -906,7 +919,8 @@ screen or in any document meant for display.
 10. Thanks is optional, sends one inbox item, and cannot be sent twice for the same parcel.
 11. A coupon can be cashed once; the giver receives one inbox item with the coupon text; the coupon stays in
     Kept with a stamp.
-12. "A thing" opens the kit's `GiftSheet`; the gift appears in the receiver's tray and opens with `GiftReveal`;
+12. "A thing" opens the kit's `GiftSheet`; the gift appears in the receiver's tray, its inbox item goes once the tray
+    has shown it, and it opens with `GiftReveal`;
     a released rainy-day gift routes to its quiet opening.
 13. Drawing from the jar never repeats a partner line until every partner line has been drawn, never returns
     the same line twice in a row, returns an otter line when the partner has written none, and allows three
@@ -944,7 +958,7 @@ L. About 2 400 lines for v1 without tests and content. Suggested breakdown of `s
 |---|---|---|
 | `feature.ts` | Manifest: id `pet-pockets`, title "Pockets and Chirps", tagline "Small things slipped to each other", icon 🎁, `needsPartner: false`, `widget` | 20 |
 | `App.tsx` | Route switch, `useCovePresence`, `goodsReady`, housekeeping on mount | 110 |
-| `data.ts` | Collection names, typed hooks, `ensureMe`, `mergeMe`, prefs helpers | 150 |
+| `data.ts` | Collection names, typed hooks, `mergeMe`, `readMe`, `useLoaded`, prefs helpers | 150 |
 | `limits.ts`, `logic/text.ts` | Constants, `cleanText` | 60 |
 | `logic/chirps.ts` | `pendingChirps`, `staleChirpIds`, `canChirp`, `labelFor`, `sendChirp` | 170 |
 | `logic/parcels.ts` | `parcelState`, `buildTray`, `paperLeftToday`, `sendPaper`, `openPaper`, `thankPaper` | 220 |
@@ -990,10 +1004,11 @@ L. About 2 400 lines for v1 without tests and content. Suggested breakdown of `s
 - **Courtesy locks.** Not-yet-due parcels, jar lines and the Quiet water flag sit in shared documents that the
   other phone's UI never shows. This is the same trade the goods kit makes and is required for delivery while
   the sender is offline. Only open, heard and drawn state is truly private.
-- **Kit availability.** `GiftSheet`, `GiftReveal`, `usePocket`, `useRainyDayRelease`, `OtterReaction` and
-  `useCareToast` carry most of the wrapped-thing flow. If one is missing at build time, build everything else
-  first, re-check, and list the gap in `README.md`; never stub a kit file.
-- **Cove kit parts built last** (`useSheltering`, ripples): this module tolerates `null` and `[]` from them.
+- **Kit calls, checked against the kits' code.** `GiftSheet`, `GiftReveal`, `usePocket`, `useRainyDayRelease`,
+  `giftsLeftToday`, `OtterReaction` (with `silent`), `CareToast`, `useSheltering()` (no argument = me) and
+  `noteRippleEvent` (inert) are all exported. Never stub a kit file.
+- **Quiet answers.** `useSheltering(partner.id)` is `null` unless they share it, and ripples stay empty until they ship:
+  this module treats both as "nothing to show".
 - **Two devices for one person** can each send up to the daily caps while offline. Accepted.
 - **Notification throttle.** Chirp bundling relies on the platform's one-an-hour nudge throttle per key. If
   that interval changes, the bundling changes with it; no logic here depends on the exact value.
@@ -1015,3 +1030,16 @@ calls (keep its status line); pinning in Kept; the slow press-and-hold untie.
 **Later, in this order:** rainy-day and timed paper plus the care-parcel composer for mixed bundles; the nudge
 menu; tend their otter with the kept-for-you reel and sea flowers; the sheltering reply card; exercise
 pointers. Each is specified in 4.10 to 4.13 and uses fields already present in the v1 document shapes.
+
+---
+
+## 12. Changes
+
+For anyone who started from an earlier version of this file:
+
+1. The tray also clears the goods kit's gift notice, `pet-goods-kit:gift:<id>` (4.4).
+2. "Use it" on decor opens the Holt with `?place=`, not `?item=` (3.4).
+3. `ensureMe()` is gone: the `me` document is only merged, and read after `db.load` (5.2).
+4. `CareToast` directly instead of `useCareToast()` where Undo has to be noticed (4.9).
+5. Sort time for gifts spelled out, since the kit's `Gift` has no arrival time (4.4).
+6. Kit exports checked; the "if it is missing" fallbacks are gone (11.3).

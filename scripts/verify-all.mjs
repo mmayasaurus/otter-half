@@ -14,7 +14,7 @@ import zlib from 'node:zlib';
 import { checkBoundaries } from './lib/boundaries.mjs';
 import { formatDiag, groupByOwner, ownerOf, parseTsc } from './lib/tsdiag.mjs';
 import {
-  ROOT, c, die, formatBytes, formatMs, knownModules, parseArgs, plural, readJson, rmrf, run, stripAnsi, toPosix,
+  ROOT, c, die, formatBytes, formatMs, killRunning, knownModules, parseArgs, plural, readJson, rmrf, run, stripAnsi, toPosix,
   uniqueTag, walk, writeFileAtomic,
 } from './lib/util.mjs';
 
@@ -43,6 +43,7 @@ fs.mkdirSync(WORK_DIR, { recursive: true });
 const cleanup = () => rmrf(WORK_DIR);
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
+    killRunning();
     cleanup();
     process.exit(130);
   });
@@ -99,7 +100,7 @@ async function unitTests() {
   const out = { ok: true, files: 0, passed: 0, failed: 0, skipped: 0, runs: [], byOwner: {} };
   for (const project of projects) {
     const jsonFile = path.join(WORK_DIR, `vitest-${project.name}.json`);
-    const res = await run(bin(project.dir, 'vitest'), ['run', '--root', project.dir, '--reporter=json', `--outputFile.json=${jsonFile}`], {
+    const res = await run(bin(project.dir, 'vitest'), ['run', '--root', project.dir, '--reporter=json', `--outputFile.json=${jsonFile}`, `--maxWorkers=${process.env.OTTER_VERIFY_WORKERS || 3}`], {
       cwd: project.dir,
       env: { NO_COLOR: '1', FORCE_COLOR: '0', CI: '1' },
       timeoutMs: 20 * 60_000,

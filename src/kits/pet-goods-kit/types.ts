@@ -126,6 +126,13 @@ export interface ItemArtProps {
   animate?: boolean;
   /** aria-hidden instead of an accessible name */
   decorative?: boolean;
+  /**
+   * 'square' (default) draws on a square. 'cells' crops decor to its own w : h footprint, `size` px wide, with the
+   * edge that touches the room flush: bottom, or top for things that hang.
+   */
+  fit?: 'square' | 'cells';
+  /** keepstones: the owned id, so each stone wears in its own places */
+  wearSeed?: string;
   className?: string;
 }
 export interface ItemCardProps {

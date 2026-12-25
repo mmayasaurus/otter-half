@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFeature } from '@/core/registry';
-import { badgeLabel, badgesByCategory, badgesByFeature, safeLink, waitingForYou, waitingHeadline, type InboxLike } from './inbox';
+import { badgeLabel, badgesByCategory, badgesByFeature, isShowing, safeLink, targetOf, waitingForYou, waitingHeadline, type InboxLike } from './inbox';
 
 const load = () => Promise.resolve({ default: () => null });
 const features = ['us-lists', 'table-four', 'word-ladder', 'pet-cove', 'meta-thing'].map((id) =>
@@ -60,5 +60,20 @@ describe('inbox derivations', () => {
     expect(safeLink('/\\example.com')).toBeNull();
     expect(safeLink(null)).toBeNull();
     expect(safeLink('')).toBeNull();
+  });
+});
+
+describe('inbox targets', () => {
+  it('knows when the person is already there', () => {
+    expect(isShowing('/f/table-four/m/a', '/f/table-four')).toBe(true);
+    expect(isShowing('/f/table-fours', '/f/table-four')).toBe(false);
+    expect(isShowing('/f/us-lists/', '/f/us-lists?add=1')).toBe(true);
+    expect(isShowing('/play', '/')).toBe(false);
+    expect(isShowing('/', '/')).toBe(true);
+  });
+  it('falls back from link to feature to inbox', () => {
+    expect(targetOf(item({ id: '1', feature: 'us-lists', link: '/f/us-lists/list/a' }), features)).toBe('/f/us-lists/list/a');
+    expect(targetOf(item({ id: '1', feature: 'us-lists', link: 'https://x.y' }), features)).toBe('/f/us-lists');
+    expect(targetOf(item({ id: '1', feature: 'gone-feature' }), features)).toBe('/inbox');
   });
 });

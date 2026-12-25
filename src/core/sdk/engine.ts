@@ -12,7 +12,7 @@
 
 import { compareIds } from './ids';
 import {
-  LIMITS, OpError, applyData, byteLength, validateOp,
+  LIMITS, OpError, applyData, byteLength, needsServer, validateOp,
   type BatchResult, type ClientMsg, type DocsPage, type WireDoc, type WireError, type WireOp,
 } from './protocol';
 import type { KV } from './store';
@@ -117,10 +117,6 @@ function fromWireOps(ops: WireOp[]): BatchOp[] {
     else if (op.op === 'del') out.push({ op: 'del', coll: op.coll, id: op.id, opts: { ifRev: op.ifRev } });
   }
   return out;
-}
-
-function isCas(ops: readonly WireOp[]): boolean {
-  return ops.some((op) => op.op === 'reveal' || ('ifRev' in op && op.ifRev !== undefined));
 }
 
 function toDoc(w: WireDoc): Doc {
@@ -258,7 +254,7 @@ export class SyncEngine {
     if (this.disposed) throw new ApiError('unauthorized', 'Not signed in');
     if (!ops.length) return;
     this.validate(ops);
-    const m: Mutation = { id: this.deps.newId(), ops, at: this.deps.now(), cas: isCas(ops), sent: false, user };
+    const m: Mutation = { id: this.deps.newId(), ops, at: this.deps.now(), cas: needsServer(ops), sent: false, user };
 
     if (!m.cas) {
       this.pending.push(m);
@@ -279,10 +275,15 @@ export class SyncEngine {
     });
   }
 
-  /** Resolves when no queued plain write touches this document any more (they have been confirmed). */
+  /** Is an unconfirmed write (plain or compare-and-set) touching this document? */
+  busy(coll: string, id: string): boolean {
+    return this.pending.some((m) => m.ops.some((op) => op.coll === coll && op.id === id));
+  }
+
+  /** Resolves when no unconfirmed write touches this document any more: what get() returns is server state. */
   async settled(coll: string, id: string): Promise<void> {
     await this.restoring;
-    const busy = () => this.pending.some((m) => !m.cas && m.ops.some((op) => op.coll === coll && op.id === id));
+    const busy = () => this.busy(coll, id);
     if (!busy()) return;
     if (!this.deps.isOpen() && this.deps.isOffline()) throw new OfflineError();
     await new Promise<void>((resolve, reject) => {

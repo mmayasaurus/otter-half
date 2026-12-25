@@ -22,7 +22,8 @@ export interface RaftPeek {
 }
 
 export type JoinResult = { ok: true } | { ok: false; reason: JoinFailure };
-export type PeekResult = { ok: true; peek: RaftPeek } | { ok: false; reason: JoinFailure };
+/** `peek: null` means the server cannot say who is behind a code yet; the code itself looks right (see README). */
+export type PeekResult = { ok: true; peek: RaftPeek | null } | { ok: false; reason: JoinFailure };
 export type ShareOutcome = 'shared' | 'copied' | 'dismissed';
 
 export interface Pairing {
@@ -84,6 +85,8 @@ export interface Journey {
   allOpened: boolean;
   /** Every applicable plank laid by both. */
   raftBuilt: boolean;
+  /** Server ms of "Yes, that's my person"; undefined until then. Raft Day and the recap read it. */
+  pairedAt?: number;
 }
 
 // ---- install ------------------------------------------------------------------------------------------

@@ -4,10 +4,10 @@ import type { OtterCall, OtterFace, OtterPose, OtterStage, PairScene, SkyIcon, T
 /** 48 short, sea-flavoured names with no gender lean. Order is frozen: provisional otters index into it. */
 export const NAMES: readonly string[] = [
   'Pebble', 'Miso', 'Tumble', 'Sprat', 'Kombu', 'Dulse', 'Whelk', 'Skerry', 'Cork', 'Nori', 'Limpet', 'Cockle',
-  'Winkle', 'Shingle', 'Cobble', 'Fathom', 'Riffle', 'Squall', 'Bobbin', 'Mizzle', 'Swash', 'Splosh', 'Dabble',
-  'Puddle', 'Minnow', 'Mussel', 'Barnacle', 'Tidbit', 'Samphire', 'Wakame', 'Laver', 'Tangle', 'Marram',
+  'Winkle', 'Shingle', 'Cobble', 'Fathom', 'Riffle', 'Squall', 'Bobbin', 'Mizzle', 'Swash', 'Splosh', 'Dapple',
+  'Puddle', 'Minnow', 'Mussel', 'Burble', 'Tidbit', 'Samphire', 'Wakame', 'Laver', 'Tangle', 'Marram',
   'Thrift', 'Dashi', 'Flotsam', 'Jetsam', 'Shoal', 'Gully', 'Spindrift', 'Sedge', 'Silt', 'Mica', 'Flint',
-  'Brine', 'Scallop', 'Pip', 'Bubble',
+  'Brine', 'Scallop', 'Pip', 'Froth',
 ];
 
 export const STAGE_TEXT: Record<OtterStage, { name: string; blurb: string }> = {
@@ -201,6 +201,8 @@ export const CREATOR_TEXT = {
   keepBabyHint: 'Stay fluffy forever. Everything else keeps growing.',
   leaning: 'Leaning',
   leaningHint: 'Optional. A small head start in one direction; none is better than another.',
+  noLeaning: 'Wait and see',
+  noLeaningHint: 'No head start. The tide will sort it out.',
   surprise: 'Surprise me',
   bibLine: 'This bib is yours alone. Nobody else has this one.',
   twinning: 'Twinning with {name}',

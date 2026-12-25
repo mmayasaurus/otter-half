@@ -1,0 +1,168 @@
+# Cove Engine (`pet-cove-kit`)
+
+The single source of truth for self-care. A feature reports "I looked after myself" with one call, `logCare`, and
+the engine does the rest: Warmth, tide days and growth, the Pearl from two halves, the Tide Pool, Shells, Bond XP,
+feed lines, notifications and the toast.
+
+```ts
+import { logCare, useCareToast } from '@/kits/pet-cove-kit';
+```
+
+Spec: `docs/specs/pet/pet-cove-kit.md`. Demo: `/src/kits/pet-cove-kit/dev/demo.html` (`?view=looks` needs no
+session, `?view=live` drives the real engine when the tab is signed in, `&theme=dark`).
+
+## Quick start
+
+```tsx
+// An activity finished.
+const { toastNode, show } = useCareToast();
+async function onDone(seconds: number) {
+  show(await logCare({ kind: 'breath', source: 'pet-calm', refId: pattern.id, label: pattern.name,
+    minutes: Math.floor(seconds / 60), share }));
+}
+return <Screen title="Even Tide">{/* ... */}{toastNode}</Screen>;
+
+// Today, anywhere. It shows its own toasts.
+<TodayList max={5} showLanes emptyAction={{ label: 'Add one small thing', onPress: () => nav.open('pet-goals', '/new') }} />
+
+// Tick an item by hand.
+show(await completeCareItem(item.id, { tiny: true }));
+
+// Warmth is spent on Voyages only.
+if (!(await spendWarmth(20, 'voyage:drift'))) toast('Not quite warm enough for a Drift yet.');
+
+// Every pet screen, once, at its root.
+useCovePresence();
+```
+
+`TodayList` opens an item's `launch` link with two extra query parameters: `item` (the care item id) and `from`
+(where to go back to). An activity that finds `item` calls `completeCareItem(item, { minutes })` **instead of**
+`logCare`, otherwise the row stays open.
+
+## Public API
+
+Types are in `types.ts` and are all exported from `index.ts`.
+
+### Care log
+
+| Export | Notes |
+|---|---|
+| `logCare(input): Promise<CareResult>` | Never waits for the network. Rejects `CoveError('invalid')` for bad input. |
+| `undoCare(entryId): Promise<boolean>` | Within 10 minutes, my own entries. `false` = too late or not mine. |
+| `setCareShare(entryId, level, label?): Promise<void>` | Changes who sees an entry. Opening a private entry needs the server (`OfflineError`). `'sky'` drops the label for good. |
+| `useCareToday(): CareEntry[]` | Mine, today, oldest first. |
+| `useCareRange(from, to): CareEntry[]` | Mine, plus the partner's `'full'` entries. Loads older months itself. |
+| `useGlints(day?): { by, at }[]` | Partner entries at `'sky'`: who and when, nothing else. |
+| `CareToast`, `useCareToast(): { toastNode, show }` | Render `toastNode` once. A new result replaces the old toast. |
+| `categoryOf(kind)`, `useShareDefault(category)`, `ShareDial` | The dial does not save; pass its value to `logCare`. |
+
+`share` defaults to the member's own default for the category of `kind`.
+
+### Care items, Today, rhythm
+
+| Export | Notes |
+|---|---|
+| `saveCareItem(item): Promise<CareItem>` | Without `id` it creates. With `id` it replaces the editable fields. **Use the returned `id`**: making a shown item private gives it a new one. |
+| `archiveCareItem(id)`, `joinCareItem(id)`, `leaveCareItem(id)` | A raft item is archived only once nobody has it on their list. |
+| `useCareItems(filter?)` | Every item I may see, also raft items I have not joined (invitations). |
+| `completeCareItem(id, { tiny?, minutes? }?)` | Rejects `done-for-today` at the daily target, `not-yours` for a partner's item. Adds my paw when one is awaited. |
+| `useToday({ evenIfResting? }?): TodayRow[]` | Folds to what is already done while I rest. |
+| `TodayList` | `compact`, `max`, `showLanes`, `onOpen`, `onResult`, `emptyAction`. |
+| `isDue`, `rhythm`, `beadsFor` | Pure. |
+| `useRhythm(itemId, days?)`, `rhythmBeads(itemId, days?)`, `RhythmString` | `rhythmBeads` reads what is loaded; the hook loads the history. |
+
+### Warmth, tides, Pearl half, Tide Pool
+
+| Export | Notes |
+|---|---|
+| `useWarmth(memberId?)`, `WarmthMeter` | For the partner, `gentleDay` is always `false` and `gainedToday` is `0`. |
+| `spendWarmth(amount, reason): Promise<boolean>` | `false` = not enough, nothing written. Offline it rejects `OfflineError`. |
+| `markGentleDay()` | Private. Later entries today have a base of 7. |
+| `useTides(): { mine, together, todayMine }`, `useCoveTotals()` | Nothing here says what a partner did or did not do today. |
+| `usePearlHalf(): { waiting, fresh }` | |
+| `useTidePool()`, `TidePoolMeter` | `split` only when both of us switched "show our colors" on. |
+
+### Rest, sky, whereabouts, Raft Up
+
+| Export | Notes |
+|---|---|
+| `useLowTide(memberId?)`, `setLowTide(opts)`, `LowTideSheet` | A hidden Low Tide reads as off on the partner's phone. |
+| `squeeze()`, `SqueezeButton` | One entry a day while resting; `not-resting` otherwise. |
+| `useVisibleRestDays(memberId): ReadonlySet<LocalDay>` | Added. My own rest days, or the ones a partner chose to show. |
+| `setSheltering(on, { share?, wish? }?)`, `useSheltering(memberId?)` | Until my local midnight. |
+| `setSky(icon \| null)`, `useSky(memberId)` | Until my local midnight. |
+| `useWhereabouts(memberId)`, `setWhereabouts(w)`, `whereaboutsLine(w, name, seed)` | `setWhereabouts` takes `home`, `voyage`, `asleep`; the rest is derived (`derived-state`). |
+| `useCovePresence()`, `usePartnerInCove(): boolean` | Never a "last seen". |
+| `nightKey(at)`, `useRaftUp(night?)`, `raftUp()`, `PawHold` | A night runs from 05:00 to 05:00 on the member's own clock. |
+
+### Scene, settings, engine
+
+`CovePeek` (`variant: 'hero' | 'card'`), `useCoveSettings(): [settings, save]`, `COVE_PLACES`, `useCovePlaces()`
+(installed ones), `COVE` (every number), `CoveError` (`code`), `settle()`, and the pure units `computeWarmth`,
+`bankWarmth`, `pearlStep`, `pearlWithdraw`, `raftHold`, `raftState`, `poolState`, `generateRipples`.
+
+## Data
+
+Only this kit writes these collections. Shapes: `types.ts`, "stored document shapes".
+
+| Collection | Id | Who can read it |
+|---|---|---|
+| `pet-cove-kit.care.<YYYY-MM>` | new id | private at `'me'`, else both |
+| `pet-cove-kit.items` | new id | private for `mine` and for `mine-flagged` at `'sky'`, else both |
+| `pet-cove-kit.days` | `<day>_<member>` | both (a count per day; no export passes a partner's on) |
+| `pet-cove-kit.members` | member id | both |
+| `pet-cove-kit.mine` | member id | private |
+| `pet-cove-kit.weeks` | ISO week | both |
+| `pet-cove-kit.raft` | `pearl`, `settings` | both |
+| `pet-cove-kit.nights` | night key | both |
+
+Channel: `pet-cove-kit.paw` (the heartbeat while both hold).
+
+## Do and don't
+
+- Do report care through `logCare`, `completeCareItem` or `squeeze`. Don't grant Warmth, Shells or Pearls for it.
+- Do render the `CareResult` you got. Its numbers are what was really granted, after caps.
+- Do catch `OfflineError` from `spendWarmth` and from `setCareShare` / `saveCareItem` when they open something private.
+- Don't log the same activity twice (once as an item, once by hand).
+- Don't show a partner's absence. If a hook gives you nothing, draw nothing.
+- Don't read `pet-cove-kit.*` collections yourself.
+- Names for lines in feeds and notifications come from the otter profile. They are picked up as soon as one kit
+  component is mounted; before that the member's own name is used.
+
+## Repeats
+
+The fourth entry of one `kind` in a day is worth 1 Warmth, whatever its `source` or `refId`. The first six entries a
+day earn Shells and Bond XP. Three entries a day add a drop to the Tide Pool.
+
+## Later
+
+`useRipples()` returns `[]`, `noteRippleEvent()` resolves `[]`, `attachCheer()` resolves `false`, and
+`CareResult.cheer` / `ripplesDone` stay empty. `generateRipples` and the templates are final and tested, but nothing
+uses them yet. Also not in v1: play warmth, carry-over tuning, yearly roll-up, the welcome-back bonus, taking a
+reward back on undo.
+
+## Differences from the spec
+
+- **Names**: `CareItem.doneOn` is new (a one-off stays done after its history is out of reach). `useRhythm` takes an
+  optional `days`. `useVisibleRestDays` is new. `PearlDoc.last` and `rests[].visible` are new stored fields.
+- **`saveCareItem` can change the id** when a shown item becomes private (a shared document cannot be hidden again).
+- **Sealing a week** uses a compare-and-set update rather than "create only", because sparkle may have created the
+  document first. If last week has no document, nothing is carried over.
+- **A new stage** is announced in the feed by `pet-otter-kit` (`setGrowth`). This kit posts no second line.
+- **Adding a paw** to a side-by-side item is allowed even when the daily target is reached.
+- **Undo** gives Shells back with `rewards.spend`. Pearls, Bond XP and feed lines stay (see
+  `docs/requests/pet-cove-kit--reward-revoke.md`). Raft Up has no Undo in its toast.
+- **A Pearl vote nobody cast** counts as `'open'`. The effective value is also written to the space setting
+  `pet.pearlSpending`.
+- **`raftUp()`** rejects only when nobody is signed in.
+- **The home card** offers "Raft up" by opening `onOpen`; the pad itself is in the hero.
+- **The dev page** is `dev/demo.html` + `demo.tsx` instead of `dev/harness.tsx`; `e2e.play.mjs` runs against it.
+
+## Checks
+
+```bash
+node scripts/check.mjs pet-cove-kit
+node scripts/play.mjs pet-cove-kit
+```
+
+`testing/fakeSdk.ts` is an in-memory Raft of two phones, used by `engine.test.ts` and `hooks.test.tsx`.

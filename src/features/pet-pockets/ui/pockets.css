@@ -1,0 +1,62 @@
+/* The bespoke moves of Pockets (spec 8). Everything is off, or a short fade, under reduced motion. */
+.pk-press { transition: transform 180ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+.pk-press:active { transform: scale(0.92); }
+.pk-squash { animation: pk-squash 180ms ease-out both; }
+.pk-wiggle { animation: pk-wiggle 700ms ease-in-out both; }
+.pk-bob { animation: pk-bob 3.2s ease-in-out infinite; }
+.pk-arrive { animation: pk-wobble 700ms ease-in-out 1; transform-origin: 50% 90%; }
+.pk-wobble { animation: pk-wobble 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.pk-loosen { animation: pk-loosen 460ms ease-in both; transform-origin: 50% 90%; }
+.pk-loosen[data-slow='true'] { animation-duration: 1400ms; }
+.pk-unfold { animation: pk-unfold 520ms cubic-bezier(0.3, 1.2, 0.5, 1) both; transform-origin: 50% 0; }
+.pk-fade-slow { animation: pk-fade 900ms ease-out both; }
+.pk-caption { animation: pk-pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.pk-ring { animation: pk-ring 900ms ease-out both; }
+.pk-ring-away { animation: pk-ring-away 1500ms ease-out both; }
+.pk-ring-away[data-n='1'] { animation-delay: 160ms; }
+.pk-ring-away[data-n='2'] { animation-delay: 320ms; }
+.pk-fold { animation: pk-fold 480ms ease-in-out both; }
+.pk-across { animation: pk-across 1500ms 420ms cubic-bezier(0.5, 0, 0.4, 1) both; }
+.pk-pulse { animation: pk-pulse 900ms ease-in-out 2; }
+.pk-tip { animation: pk-tip 700ms ease-in-out both; transform-origin: 50% 95%; }
+.pk-glow { animation: pk-glow 900ms ease-out both; }
+.pk-float-up { animation: pk-float-up 700ms cubic-bezier(0.3, 0.9, 0.4, 1) both; }
+.pk-drop { animation: pk-drop 620ms cubic-bezier(0.5, 0, 0.8, 0.6) both; }
+.pk-stamp { animation: pk-stamp 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+
+/* A torn ticket: notches punched into both short sides, and a perforation. */
+.pk-ticket {
+  --notch: 9px;
+  -webkit-mask: radial-gradient(circle var(--notch) at 0 50%, transparent 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 50%, transparent 97%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle var(--notch) at 0 50%, transparent 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle var(--notch) at 100% 50%, transparent 97%, #000) right / 51% 100% no-repeat;
+}
+.pk-perf { border-left: 2px dashed var(--oh-line-strong); }
+
+@keyframes pk-squash { 0% { transform: scale(0.92); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes pk-wiggle { 0%, 100% { transform: rotate(0) scale(1); } 20% { transform: rotate(-5deg) scale(1.06); } 45% { transform: rotate(5deg) scale(1.08); } 70% { transform: rotate(-3deg) scale(1.04); } }
+@keyframes pk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes pk-wobble { 0%, 60%, 100% { transform: rotate(0); } 15% { transform: rotate(-6deg); } 40% { transform: rotate(5deg); } }
+@keyframes pk-loosen { 0% { transform: none; } 30% { transform: rotate(-4deg); } 60% { transform: rotate(4deg) scale(1.04, 0.95); } 100% { transform: scale(0.9, 1.08); opacity: 0.2; } }
+@keyframes pk-unfold { from { transform: perspective(600px) rotateX(-80deg) scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pk-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pk-pop { from { transform: scale(0.7) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pk-ring { from { transform: scale(0.2); opacity: 0.95; } to { transform: scale(1); opacity: 0; } }
+@keyframes pk-ring-away { from { transform: translateX(0) scale(0.25); opacity: 0.9; } to { transform: translateX(62vw) scale(1.25); opacity: 0; } }
+@keyframes pk-fold { 0% { transform: rotateY(0) scale(1); } 25% { transform: rotateY(90deg) scale(0.92); } 50% { transform: rotateY(0) scale(0.8); } 75% { transform: rotateX(90deg) scale(0.66); } 100% { transform: scale(0.5); opacity: 0; } }
+@keyframes pk-across { 0% { transform: translateX(0) scale(0.7); opacity: 0; } 14% { transform: translateX(0) scale(1); opacity: 1; } 82% { transform: translateX(34vw) scale(1); opacity: 1; } 100% { transform: translateX(37vw) scale(0.55); opacity: 0; } }
+@keyframes pk-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 5px var(--oh-cove); } }
+@keyframes pk-tip { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(-9deg); } 70% { transform: rotate(4deg); } }
+@keyframes pk-glow { 0% { opacity: 0; } 35% { opacity: 0.85; } 100% { opacity: 0; } }
+@keyframes pk-float-up { from { transform: translateY(46px) scale(0.5) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pk-drop { from { transform: translateY(-64px) rotate(-14deg); opacity: 0; } 40% { opacity: 1; } to { transform: translateY(46px) rotate(10deg) scale(0.8); opacity: 0; } }
+@keyframes pk-stamp { from { transform: scale(1.7) rotate(-2deg); opacity: 0; } to { transform: rotate(-7deg); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-press, .pk-press:active { transition: none; transform: none; }
+  .pk-squash, .pk-wiggle, .pk-bob, .pk-arrive, .pk-wobble, .pk-loosen, .pk-pulse, .pk-tip { animation: none; }
+  .pk-ring, .pk-ring-away, .pk-fold, .pk-drop, .pk-glow { display: none; }
+  .pk-unfold, .pk-fade-slow, .pk-caption, .pk-float-up, .pk-stamp { animation: pk-fade 150ms ease-out both; }
+  .pk-across { animation: pk-fade 150ms ease-out both; }
+}

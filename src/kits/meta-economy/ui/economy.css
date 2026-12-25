@@ -1,0 +1,78 @@
+/* Movement and painted parts of Tideworks. Colours are semantic tokens only. */
+
+/* Reward chips */
+.eco-chip { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; padding: 0.25rem 0.75rem 0.25rem 0.55rem; border-radius: 999px; background: var(--oh-tone-soft); color: var(--oh-tone); font-weight: 800; font-size: 0.95rem; line-height: 1.2; font-variant-numeric: tabular-nums lining-nums; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oh-tone), transparent 78%); }
+.eco-chip[data-words='true'] { font-weight: 700; font-size: 0.875rem; border-radius: 1rem; text-wrap: balance; }
+.eco-chip--pop { animation: eco-pop 120ms var(--ease-glide) both; }
+.eco-chip--fade { animation: eco-fade 200ms linear both; }
+.eco-chip--pearl { position: relative; overflow: hidden; }
+.eco-chip--pearl::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, var(--oh-surface) 50%, transparent 65%); opacity: 0.75; transform: translateX(-110%); animation: eco-sweep 900ms 160ms ease-in-out 1 both; }
+.eco-half__disc { animation: eco-slide-in 420ms var(--ease-squish) both; }
+@keyframes eco-pop { from { transform: scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes eco-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes eco-sweep { to { transform: translateX(110%); } }
+@keyframes eco-slide-in { from { transform: translateX(9px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.eco-layer { position: fixed; inset: calc(env(safe-area-inset-top, 0px) + 4.25rem) 0 auto; z-index: var(--oh-z-toast); display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; padding-inline: 1rem; pointer-events: none; }
+.eco-layer .eco-chip { box-shadow: var(--oh-shadow-pop); }
+.eco-rise { animation: eco-rise 160ms var(--ease-glide) both; transition: transform 420ms cubic-bezier(0.5, 0, 0.8, 0.4), opacity 420ms ease-in; }
+@keyframes eco-rise { from { translate: 0 12px; scale: 0.8; opacity: 0; } to { translate: 0 0; scale: 1; opacity: 1; } }
+
+/* Wallet chip */
+.eco-wallet { transition: transform 200ms var(--ease-squish); }
+.eco-wallet[data-bump='true'] { transform: scale(1.06); }
+.eco-wallet[data-glow='true'] > span { animation: eco-glow 1200ms ease-out both; }
+@keyframes eco-glow { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--oh-pearl), transparent 40%); } 100% { box-shadow: 0 0 0 14px transparent; } }
+
+/* Bond ring */
+.eco-ring__arc { transition: stroke-dashoffset 500ms var(--ease-glide); }
+
+/* Bond and unlock pills */
+.eco-pill { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 0.4rem); inset-inline: 0; margin-inline: auto; width: fit-content; z-index: var(--oh-z-float); max-width: calc(100vw - 2rem); min-height: 2.75rem; padding: 0.4rem 1rem; border-radius: 999px; background: var(--oh-pearl); color: var(--oh-pearl-ink); font-weight: 800; font-size: 0.875rem; line-height: 1.2; box-shadow: var(--oh-shadow-pop); animation: eco-drop 420ms var(--ease-squish) both; }
+/* Where it goes when the header band holds buttons; ui/Pill.tsx picks the first spot that covers no control. */
+.eco-pill[data-spot='below'] { top: calc(env(safe-area-inset-top, 0px) + 4.5rem); }
+.eco-pill[data-spot='foot'] { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem); }
+.eco-pill:active { scale: 0.97; }
+.eco-pill:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 3px; }
+@keyframes eco-drop { from { transform: translateY(-140%); } to { transform: none; } }
+
+/* Ceremony */
+.eco-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.25rem; padding-block: 0.75rem 0.25rem; }
+.eco-spin { animation: eco-spin 900ms 500ms var(--ease-glide) both; }
+@keyframes eco-spin { 0% { transform: none; } 45% { transform: translateY(-10px) rotate(200deg) scale(0.94); } 100% { transform: rotate(360deg); } }
+.eco-close { animation: eco-close 900ms 80ms var(--ease-glide) both; }
+@keyframes eco-close { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+.eco-flash { animation: eco-flash 700ms 860ms ease-out both; }
+@keyframes eco-flash { 0% { opacity: 0; } 25% { opacity: 0.85; } 100% { opacity: 0; } }
+.eco-roll { display: inline-block; height: 1em; overflow: hidden; line-height: 1; }
+.eco-roll > span { display: block; animation: eco-roll 700ms 520ms var(--ease-glide) both; }
+.eco-roll > span > b { display: block; height: 1em; font-weight: inherit; }
+@keyframes eco-roll { from { transform: translateY(0); } to { transform: translateY(-1em); } }
+.eco-bit { position: absolute; left: 50%; top: 50%; opacity: 0; animation: eco-bit 1500ms var(--d) ease-out both; }
+@keyframes eco-bit { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.3); } 18% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)) scale(1); } }
+.eco-together { animation: eco-shimmer 1.6s ease-in-out infinite alternate; }
+@keyframes eco-shimmer { from { opacity: 0.6; } to { opacity: 1; } }
+.eco-ripple { position: absolute; width: 5rem; height: 5rem; border-radius: 999px; border: 3px solid var(--oh-cove); opacity: 0; pointer-events: none; animation: eco-ripple 1100ms ease-out both; }
+@keyframes eco-ripple { 0% { transform: scale(0.35); opacity: 0.9; } 100% { transform: scale(3); opacity: 0; } }
+
+/* Unlock rows: a crate whose lid tilts open */
+.eco-crate__lid { transform-origin: 6px 19px; animation: eco-lid 420ms var(--ease-squish) both; }
+.eco-crate__icon { animation: eco-bob 460ms 160ms var(--ease-squish) both; }
+@keyframes eco-lid { from { transform: none; } to { transform: rotate(-24deg) translateY(-2px); } }
+@keyframes eco-bob { from { transform: translateY(12px) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Pouch */
+.eco-pouch__string { transition: transform 500ms var(--ease-glide); transform-box: fill-box; transform-origin: center; }
+.eco-pouch[data-open='true'] .eco-pouch__string { transform: scaleX(1.45) translateY(-2px); }
+.eco-pouch[data-open='true'] .eco-pouch__neck { transform: scaleX(1.3); }
+.eco-pouch__neck { transition: transform 500ms var(--ease-glide); transform-box: fill-box; transform-origin: center; }
+.eco-tumble { animation: eco-tumble 700ms var(--d) var(--ease-glide) both; }
+@keyframes eco-tumble { from { transform: translate(0, 0) scale(0.4); opacity: 0; } to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 1; } }
+.eco-unfold { animation: eco-unfold 420ms 380ms var(--ease-glide) both; transform-origin: top; }
+@keyframes eco-unfold { from { transform: rotateX(-80deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Lantern Coast */
+.eco-new-lantern { transform-box: fill-box; transform-origin: center; animation: eco-ember 1600ms ease-out both; }
+@keyframes eco-ember { 0% { transform: scale(0.2); opacity: 0.4; } 60% { transform: scale(1.7); opacity: 1; } 100% { transform: none; opacity: 1; } }
+.eco-float { animation: eco-float 5s ease-in-out infinite alternate; }
+@keyframes eco-float { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(2px) rotate(2deg); } }

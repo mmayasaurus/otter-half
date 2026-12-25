@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+// Every prepared scene of the demo draws, on the right screen, with nothing thrown or logged as an error.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../dev/App';
+import { SCENES, stage, type SceneId } from '../dev/scenes';
+import { EnvProvider } from '../ports';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// This DOM's Web Animations reject when cancelled, which browsers handle; motion then animates in script instead.
+Reflect.deleteProperty(Element.prototype, 'animate');
+
+const EXPECT: Partial<Record<SceneId, { path: string; text: RegExp }>> = {
+  hello: { path: '/welcome', text: /Start a Raft/ },
+  'install-moved': { path: '/install', text: /./ },
+  invite: { path: '/welcome/invite', text: /Share invite/ },
+  'basket-packed': { path: '/welcome/basket', text: /3 of 3/ },
+  'join-found': { path: '/join', text: /The Kelp Knot/ },
+  confirm: { path: '/', text: /Juno/ },
+  adrift: { path: '/welcome/adrift', text: /Back ashore/ },
+  crates: { path: '/welcome/crates', text: /./ },
+};
+
+let root: Root;
+let box: HTMLElement;
+beforeEach(() => {
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = '';
+});
+
+describe('demo scenes', () => {
+  it.each(Object.keys(SCENES) as SceneId[])('%s', async (id) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const s = await stage(id);
+    const phone = s[s.shown];
+    await act(async () => root.render(<EnvProvider value={phone.env}><App /></EnvProvider>));
+    await act(async () => { await new Promise((done) => setTimeout(done, 30)); });
+    const text = document.body.textContent ?? '';
+    expect(text.length).toBeGreaterThan(20);
+    const want = EXPECT[id];
+    if (want) {
+      expect(phone.location().path).toBe(want.path);
+      expect(text).toMatch(want.text);
+    }
+    expect(errors.mock.calls).toEqual([]);
+    errors.mockRestore();
+  });
+});

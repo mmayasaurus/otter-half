@@ -81,6 +81,8 @@ export interface RunCtx {
   shareDefault: ShareLevel;
   duo: boolean;
   paired: boolean;
+  /** Who sees entries of the care item in `item`, when it is one of mine: the Cove engine lets the item decide. */
+  itemShare?: ShareLevel;
 }
 
 /** Exactly what goes to the Cove engine's `logCare`. */
@@ -117,10 +119,12 @@ export interface UiPrefs {
 export interface OutboxRecord {
   tryId: string;
   input: CareInput;
+  /** The tool's own `refId`, for when the care item in `input.refId` turns out to be done for the day. */
+  plainRef: string;
   at: number;
   day: string;
 }
-/** 'pet-calm.cpmeta.<resumeKey>' */
+/** 'pet-calm.cpmeta.<resumeKey>': written when a session starts, gone when it ends. */
 export interface CpMeta {
   tool: ToolId;
   ref: string;

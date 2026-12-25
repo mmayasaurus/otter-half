@@ -416,8 +416,9 @@ Layout (fills its container; minimum height 320 px; portrait 360 to 430 px wide)
   `y(x) = base - 5 × sin(2π × 1.5 × x / 360 + 0.6 × tSeconds)`. Two faint dashed lines mark the crest (y = 154)
   and the trough (y = 214) so the eye can see where the swell is heading. Three kelp fronds sway at the edges.
   Otters float on the surface: one otter at x = 180 (size 132), two otters at x = 124 and x = 236 (size 108).
-  Otters use `pose="breathe"`, `face="calm"` and the otter kit's `breath` prop. With two solid otters use the
-  otter kit's side-by-side pairing so they float paw to paw; an echo otter is a separate `Otter` at 55% opacity
+  Otters use `pose="breathe"`, `face="calm"` and the otter kit's `breath` prop. With two solid otters use
+  `<OtterPair scene="raft-up" order="me-first" faces={['calm', 'calm']} breath={…} />`, centred at x = 180, so they float
+  paw to paw with me on the left (not the `side-by-side` scene: that one sits on a log, out of the water); an echo otter is a separate `Otter` at 55% opacity
   inside a dotted ring.
 - **Words** (below the scene, when `cues.words`): the phase word in display type, an optional sub line, a thin
   progress bar for the phase and the whole seconds left in the phase (`Math.ceil(phaseRemainingMs / 1000)`).
@@ -994,3 +995,11 @@ happens through `pet-rituals`' own play script.
   ambience by 4 dB under each cue, locking the Swell ambience's wave to a running pacer.
 - A personal pace slider for Even Tide (4.5 to 6.5 breaths a minute).
 - Spoken-style count option built from tones (no recorded or synthesized voice in v1).
+
+---
+
+## Changes
+
+Corrections made in review, for anyone who has already built from this file.
+
+- 4.3: names the exact otter-kit scene for two solid otters (`raft-up`, `me-first`). `breath/floaters.tsx` already does this.

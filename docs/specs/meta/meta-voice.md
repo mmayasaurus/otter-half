@@ -439,7 +439,9 @@ Rules for every notification:
 - No "!", no question marks, no emoji in the title, no all-caps, no relative day words.
 - Names are passed through `shortName` (12 characters). Lengths are counted after placeholders are filled.
 - The title must make sense alone; the body may be dropped by the system.
-- A sealed notice shows only the two `SEALED` strings on the lock screen and in toasts. The real title appears
+- A sealed notice shows only a sealed line on the lock screen and in toasts: `SEALED.title`, or one of the eight fixed
+  lines `meta-notify` rotates by notice id (its section 6), all nudge-linted. `SEALED.body` is optional; `meta-notify`
+  shows no body. No name, no hint of the content, either way. The real title appears
   in the inbox once the app is open. Sealed is the default for surprises, private notes and all spicy content.
 - There are no strings for "your partner is waiting", "your otter is sad" or "you are about to lose". They do
   not exist in the bank and the lint rejects them.
@@ -558,7 +560,8 @@ Vectors: `fnv1a('')` = 2166136261 · `fnv1a('a')` = 3826002220 · `fnv1a('foobar
 **`say(key, vars, opts)`**: a bank entry is `string | string[] | { text; solo?; calm? }` where each of `text`,
 `solo`, `calm` is a string or a list of variants.
 
-1. Choose the family. If `opts.tone` is `'calm'` or `'plain'`, or the device pref `voice.plainWords` is on, and
+1. Choose the family. `solo` also applies when the caller passes `partner: null` explicitly (as `useSay` does) and the
+   entry has a `solo`, even if the text has no `{partner}`: "Things you two do" is wrong for one. If `opts.tone` is `'calm'` or `'plain'`, or the device pref `voice.plainWords` is on, and
    the entry has `calm`, use `calm`. Else if the `text` family contains `{partner}` and `vars.partner` has no
    value, use `solo`. Else use `text`.
 2. If the family is a list, `pick(family, opts.seed ?? key + '|' + deviceDay())`. `deviceDay()` is the device's
@@ -617,7 +620,7 @@ For each `[key, raw]`:
 
 1. **Normalise.** NFKC; curly quotes to straight; "…" to "..."; collapse whitespace; trim. If `opts.names` is
    given, replace each name (two or more characters, whole word, exact case) with `{p}`. Replace `{partner}`,
-   `{sender}`, `{name}`, `{a}`, `{b}`, `{winner}` with `{p}` and `{otter}`, `{otterName}` with `{o}`. Keep this
+   `{sender}`, `{name}`, `{a}`, `{b}`, `{winner}`, `{actor}`, `{actors}` with `{p}` and `{otter}`, `{otterName}` with `{o}`. Keep this
    as `t`; `low = t.toLowerCase()`.
 2. **Reassurance strip.** For `guilt`, `streak-shame` and `countdown` only, blank out matches of
    `\b(never|nothing|doesn't|won't) (ever )?(expires?|runs? out|resets?|decays?|breaks?|is lost|are lost|gets? lost|goes? away)\b|\bno (timers?|countdowns?|deadlines?|streaks?)\b`
@@ -713,13 +716,16 @@ Extra checks:
   1. `before` ends with `from `, `with `, `for `, `by `, `and `, `to ` or `& `;
   2. `after` is empty, or is `'s`, or is one closing `.` or `,`, or starts with `: ` (a chat prefix);
   3. `after` matches `^ (just |also )?(GIFT)\b`;
-  4. `after` starts with ` and {p}` (two names; the second is checked in turn);
+  4. `after` starts with ` and {p}` (two names; the second is checked like the first, so rule 1 does not accept an
+     `and ` that itself follows a `{p}`, unless that first name was accepted by rule 1);
   5. `after` starts with `'s ` and a word (a possessive; the patterns above still apply).
 
 **Allow entries.** A module may export `COPY_ALLOW` to accept a named rule on a named key with a reason of ten
 or more characters. The shared test fails on an entry with no reason, on an entry that no longer matches
 anything, and on any allow entry for `guilt`, `blame-partner`, `streak-shame`, `confirmshame` or `surveillance`
-on a key in nudge mode. Those five can never be waived in a notification.
+on a key in nudge mode. Those five can never be waived in a notification. A key ending in `.*` covers a group
+(`'got.*'`); the longest match wins. `lintStrings(strings, allow?, opts?)` runs both lints with the exceptions applied and
+returns printable lines (`[]` is clean); a module's own unit test may call it directly.
 
 **Unit cases (all must pass; verified against the patterns above).** `→` lists the exact rules returned.
 
@@ -1139,7 +1145,7 @@ use and the limits they clip to.
 | Consumer | What it takes from this kit |
 |---|---|
 | `meta-economy` | `reward.*`, `level.*`, `explain.*` lines; `useTone()` to stay silent under `calm` |
-| `meta-notify` | `LIMITS`, `SEALED`, `shortName`, `clip`; calls `assertCopy('notice' \| 'feed' \| 'toast', text, [me, partner])` in dev builds inside `notify.send`, `feed.post` and `notify.toast` |
+| `meta-notify` | `LIMITS` (lengths to write to; notify's own hard limits are 60 / 120 / 90), `shortName`, `clip`; calls `assertCopy('notice' \| 'feed' \| 'toast', text, [me, partner])` in dev builds inside `notify.send`, `feed.post` and `notify.toast` |
 | `meta-rhythm` | `tucked`, `milestone.days.*`, `feed.bothIn`, `feed.pawHold` |
 | `meta-home` | `greet.*`, `otter.*`, `solo.*`, `empty.waiting.*`, `offline.*` |
 | `meta-onboarding` | `solo.*`, `error.code`, `error.full`, `explain.*` |
@@ -1198,7 +1204,9 @@ No stat is recorded. No copy helper has a side effect.
 10. `say` with a `null` partner never returns a string containing "null", "undefined", "{" or "}", for every
     key in the bank (looped in a test with all other variables supplied).
 11. In dev and test, `fill` throws on a missing variable; in a production build it returns a tidy sentence.
-12. `copy.lint.test.ts` discovers every `strings.ts` and `strings.spicy.ts` under `src/`, fails with
+12. `copy.lint.test.ts` discovers every `strings.ts` and `strings.spicy.ts` under `src/`, loads each on its own with one
+    test per module (so a half-built module reports on itself only; its failure is its owner's, not a failure of this
+    kit's acceptance), fails with
     `module › key › rule › excerpt › hint` on any issue, and fails on an allow entry that is unused, has no
     reason, or waives a hard rule on a nudge key.
 13. Inside `<ToneScope tone="calm">`, `useTone()` is "calm", `useSay()` returns calm families, and a nested
@@ -1226,7 +1234,7 @@ No stat is recorded. No copy helper has a side effect.
 
 | File | Contents | Lines (about) |
 |---|---|---|
-| `index.ts` | public exports; the platform re-exports it as `src/core/copy.ts` | 30 |
+| `index.ts` | public exports; the facade is `src/core/copy/index.ts` (a folder with re-exports only, PLATFORM.md section 16) | 30 |
 | `types.ts` | types from 3.1 | 40 |
 | `text.ts` | `fill`, `plural`, `pluralWord`, `num`, `joinList`, `clip`, `cap`, `possessive`, `shortName`, `fnv1a`, `pick` | 120 |
 | `dates.ts` | `deviceDay`, `timeOfDay`, `dateLabel`, `timeLabel`, `whenLabel` | 100 |
@@ -1252,8 +1260,9 @@ order, default seed, solo, calm) · `defineStrings` (`t`, `t.any`, solo groups) 
 one member) · `lintCopy` (70 cases, one issue per rule per key, sort order, `names` option) · `lintShape`
 (six rules) · the bank self-check · the repository-wide `copy.lint.test.ts`.
 
-`copy.lint.test.ts` uses `import.meta.glob('/src/**/strings{,.spicy}.ts', { eager: true })`, reads `STRINGS`
-and `COPY_ALLOW` from each module, and runs both lints. A module with no `STRINGS` export fails the test.
+`copy.lint.test.ts` uses `import.meta.glob('/src/**/strings{,.spicy}.ts')` without `eager`, loads one module per test
+named by its path, reads `STRINGS` and `COPY_ALLOW`, and runs both lints. A module with no `STRINGS` export fails its own
+test. An owner checks one module with `vitest run src/kits/meta-voice/copy.lint.test.ts -t src/features/<id>/`.
 
 ### 11.3 Risks
 
@@ -1276,7 +1285,7 @@ parameter on `joinList`, `names` in the lint options, more keys on `LABEL`, and 
 `timeLabel`, `whenLabel`, `timeOfDay`, `ToneScope`, `useTone`, `usePlainWords`, `SEALED`, `LIMITS`, `TERM`,
 `GLOSSARY`, `lintShape`, `assertCopy`, `RULE_HINT`, `CopyAllow`, `ShapeRule`, `ShapeIssue`.
 
-Requests to other kits: `meta-notify` calls `assertCopy` and clips to `LIMITS`, forces `sealed` for spicy
+Requests to other kits: `meta-notify` lints with both members' names, forces `sealed` for spicy
 content, and drops partner-directed notices during solo float. `meta-economy` and `meta-keepsakes` render no
 reward or ceremony under a `calm` tone scope. `meta-settings` shows the "Plain words" toggle. The platform
 exposes a member hook that `names.ts` can read, and a Raft name if one exists.
@@ -1312,3 +1321,17 @@ nicknames for each other and for the Raft; a larger line bank with seasonal line
 names stored as tokens in feed lines so a rename updates old lines; more shape rules (sentence case, closing
 punctuation, negative empty states, pun count per screen); a dev overlay that outlines any on-screen string
 that fails the lint; a script that prints every allow entry for review.
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16 and the other meta kits)
+
+For an engineer who has already started. No export was renamed or removed.
+
+1. The facade is the folder `src/core/copy/index.ts`.
+2. **`{actor}` and `{actors}` count as people** in `lintCopy` (4.15 step 1): the Wake's lines use them, and without this
+   "{actors} hasn't answered" passes. Add them to the `PERSON` pattern, with a case for it.
+3. Sealed notices may use `meta-notify`'s eight fixed lines instead of `SEALED.title`, and need no body.
+4. The solo family also applies when `partner: null` is passed; two names in a nudge are both checked.
+5. The shared lint test loads modules one by one; `lintStrings` and `.*` allow groups are part of the kit.
+6. `LIMITS` are writing targets. `meta-notify` rejects only above its own limits.

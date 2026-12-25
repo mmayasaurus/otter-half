@@ -169,6 +169,12 @@ export function DestinationArt(props: {
 ### 3.4 Neighbours
 
 ```ts
+// The part of the otter kit's `Pronouns` this kit needs; an `OtterProfile['pronouns']` fits as it is.
+export interface PronounSet {
+  subject: string; object: string; possessive: string;
+  plural?: boolean;                    // true = "they were"; when absent, a subject of "they" counts as plural
+  nameOnly?: boolean;                  // use the name instead of any pronoun
+}
 export type NeighbourLineKey = 'greet' | 'encounter' | 'gift' | 'farewell' | 'float';
 export interface Neighbour {
   id: string; name: string; species: string; role: string;
@@ -252,7 +258,7 @@ export function availableSatchelItems(coupleTides: number): SatchelItem[];
 
 export interface CrewMember {
   memberId: MemberId; aboard: 'paddling' | 'riding-along'; packed?: SatchelItemId;
-  name: string; pronouns: { subject: string; object: string; possessive: string };
+  name: string; pronouns: PronounSet;
 }
 export function crewMember(otter: OtterProfile, aboard: CrewMember['aboard'], packed?: SatchelItemId): CrewMember;
 
@@ -536,7 +542,7 @@ marked `paddling`, the first member is treated as paddling.
 | `{crew}` | Maple | Maple and Finn |
 | `{they}` `{them}` `{their}` | the otter's own pronouns | they / them / their |
 | `{They}` `{Their}` | capitalised | capitalised |
-| `{was}` (directly after `{they}`) | "were" if the subject pronoun is "they", else "was" | were |
+| `{was}` (directly after `{they}`) | "were" if `pronouns.plural ?? (subject is "they")`, else "was"; always "was" when `nameOnly` | were |
 | `{crewWas}` (directly after `{crew}`) | was | were |
 | `{a}` `{a.they}` `{a.them}` `{a.their}` | lead otter | lead otter |
 | `{b}` `{b.they}` `{b.them}` `{b.their}` | unavailable | second otter |
@@ -546,6 +552,9 @@ marked `paddling`, the first member is treated as paddling.
 | `{item}` `{packer}` | satchel item `inText`; name of the otter who packed it | same |
 | `{find}` | discovery `inText` | same |
 | `{me}` `{me.their}` `{other}` | in blank stems: the otter whose blank it is; the other otter | same |
+
+**Name only.** When an otter's pronouns have `nameOnly`, every pronoun token for that otter becomes the name:
+`{they}` and `{them}` give "Maple", `{their}` gives "Maple's". A crew of two still uses they / them / their.
 
 Writing rules for every template:
 
@@ -694,11 +703,14 @@ State per cove: `unknown` → `found` → `revived`. Documents exist only for fo
 - A found cove is `ready` when every key of its `need` is met.
 - `reviveCove(id, { feature })` is called from a button ("Send word to the cove"), by either partner:
   compare-and-set `found` → `{ state: 'revived', revivedAt: now() }` with the document's current `rev`.
-  The winner then grants each item of `itemSet` with `grantItem(itemId, { to: 'raft', via: 'keystone' })`,
-  calls `rewards.grant({ feature, reason: 'pet.cove.revived', pearls: 1, xp: 30, key: 'pet-world-kit:cove:' + id })`
+  The winner then **delivers**: grants each item of `itemSet` with `grantItem(itemId, { to: 'raft', via: 'keystone',
+  key: 'pet-world-kit:cove:' + id + ':' + itemId, quiet: true })`, calls `rewards.grant({ feature, reason: 'pet.cove.revived', pearls: 1, xp: 30, key: 'pet-world-kit:cove:' + id })`
   and `activity.post({ feature, text: 'heard back from ' + cove.name, together: true, key: 'pet-world-kit:cove:' + id })`.
   On `ConflictError` return `{ ok: true, items: [] }` (it is already revived). On `OfflineError` return
   `{ ok: false, items: [] }`; the caller says "The cove will hear you once you are back in signal."
+- **Delivery survives a closed app.** Every part of a delivery is keyed, so repeating it gives nothing twice. When all
+  of it has been handed over, merge `{ sent: true }`. `syncHiddenCoves` delivers again for any cove that is `revived`,
+  not `sent`, and was revived more than 60 seconds ago (long enough not to race the phone that is still delivering).
 - Only one cove can be revived per tap, and the next is found on the following sync, so revivals are separate
   moments even for a couple far past the thresholds.
 
@@ -725,7 +737,7 @@ interface FactDoc { by: Record<MemberId, true>; via?: string }      // via: 'd:t
 type UsageDoc = Record<string, number>;          // key (the part of the line id after ':') -> times used
 
 // pet-world-kit.coves/{coveId}                  compare-and-set
-interface CoveDoc { state: 'found' | 'revived'; foundAt: ServerTime; revivedAt?: ServerTime }
+interface CoveDoc { state: 'found' | 'revived'; foundAt: ServerTime; revivedAt?: ServerTime; sent?: boolean }
 // pet-world-kit.coves/_counts                   merge (larger value wins, computed locally)
 interface CoveCounts { coupleTides?: number; sketches?: number }
 ```
@@ -737,7 +749,7 @@ The collections never grow past the content.
 |---|---|---|
 | discovery, fact, usage | plain `merge` / `inc` / unconditional `batch` | applied locally at once, delivered later |
 | cove found (`ifRev: 0`), cove revived (`ifRev: rev`) | compare-and-set | waits for the server |
-| `_counts` | plain `merge` | fine |
+| `_counts`, `sent` | plain `merge` | fine |
 
 Read contract (declared here so it is allowed by PLATFORM section 5): any `pet-*` module may read these
 collections through the kit's hooks. Only the kit writes them.
@@ -1056,8 +1068,8 @@ some assembly required."
 
 | Link | Needs from the catalog | Count |
 |---|---|---|
-| `POSTCARD_OF[destinationId]` | kind `postcard` | 8 |
-| `KEEPSAKE_OF[discoveryId]` | kind `keepsake`, source includes `voyage` | 16 object discoveries, plus up to 8 treasures |
+| `POSTCARD_OF[destinationId]` | kind `postcard` | 8, Cove's Edge included (`postcard-cove-edge`): it is everyone's first trip |
+| `KEEPSAKE_OF[discoveryId]` | kind `keepsake`, source includes `voyage` | 16 to 24: objects first, then each place's one rare find on a rare or treasure discovery |
 | `SIDE_FINDS[destinationId]` | kind `keepsake`, common or uncommon, source includes `voyage` | 3 per destination (24); items may repeat across destinations if the catalog is short, minimum 2 distinct each |
 | `SEASON_ITEMS[seasonId]` | source includes `season` | 3 per track (12) |
 | `COVE_ITEMS[coveId]` | source includes `keystone` | 2 per chapter 1 cove (6) |
@@ -1120,7 +1132,7 @@ Stats: the kit records none. It exposes counts features can use: `useDiscoveries
 - The kit has no settings of its own. It honours two passed in by callers from `useCoveSettings()`:
   `hemisphere` (which months are which season) and `seasonsOn` (false removes season rules from unlocks;
   callers also hide season tracks).
-- Pronouns come from each otter's profile, including custom sets; `{was}` agrees with "they".
+- Pronouns come from each otter's profile, including custom sets and "name only"; `{was}` follows `plural`.
 
 ---
 
@@ -1166,7 +1178,10 @@ Stats: the kit records none. It exposes counts features can use: `useDiscoveries
 18. Offline: clock, `destinationStatus`, `composeVoyageStory` and all art work with no network once the text
     pack has been loaded once; `reviveCove` returns `{ ok: false }` without throwing.
 19. With no partner yet, a story composes for a crew of one with one blank and no `home` line.
-20. `node scripts/check.mjs pet-world-kit` is clean.
+20. If the app closes right after a cove is revived, the next `syncHiddenCoves` (a minute or more later) hands over
+    its items, one Pearl and one feed post, and running it again adds nothing.
+21. A `nameOnly` otter fills every template with no pronoun and no leftover token.
+22. `node scripts/check.mjs pet-world-kit` is clean.
 
 ---
 
@@ -1265,3 +1280,14 @@ Later:
 - **Kit without a route.** If `scripts/play.mjs` runs kits by build time, ship an `e2e.play.mjs` for checklist
   items 16 and 17; if it only runs features, cover them with the happy-dom tests in `logs.test.ts` and through
   the two-phone runs of `pet-voyages` and `pet-cove`, and say which in the README.
+
+---
+
+## Changes
+
+Corrections made in review, for anyone who has already built from this file.
+
+- **To do in code.** 6.10: `POSTCARD_OF` gains `'cove-edge': 'postcard-cove-edge'` once `pet-goods-kit` ships the row (asked for in its spec). Until then `postcardItemId` is undefined there and callers skip the postcard.
+- 3 and 4.8: crew pronouns are a `PronounSet` with `plural` and `nameOnly`, matching the otter kit. `types.ts` and `fill.ts` already do this.
+- 4.12 and 5: cove gifts are granted with keys, marked `sent`, and delivered again by `syncHiddenCoves` after an interruption. `logs.ts` already does this.
+- Section 10: items 20 and 21 are new; the old item 20 is now 22.

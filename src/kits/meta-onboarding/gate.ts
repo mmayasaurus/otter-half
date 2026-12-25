@@ -1,6 +1,6 @@
 // The gate: one pure function that decides, for every navigation, whether a path may show or where to send
 // the person instead (spec 4.2). No React, no DOM.
-import { isTideCode, normalizeTideCode } from './tideCode';
+import { parseCode } from './codes';
 import type { GateCtx, GateDecision } from './types';
 
 const ALLOW: GateDecision = { kind: 'allow' };
@@ -16,7 +16,7 @@ function cleanPath(path: string): string {
   return p === '' ? '/' : p;
 }
 
-/** The `c` query parameter as a valid tide code, or undefined. */
+/** The `c` query parameter as a valid code, or undefined. */
 export function codeFromSearch(search: string): string | undefined {
   const m = /(?:^|[?&])c=([^&#]*)/.exec(search || '');
   if (!m) return undefined;
@@ -26,13 +26,13 @@ export function codeFromSearch(search: string): string | undefined {
   } catch {
     /* keep the raw text */
   }
-  const code = normalizeTideCode(raw);
-  return isTideCode(code) ? code : undefined;
+  return parseCode(raw);
 }
 
 export function resolveGate(ctx: GateCtx): GateDecision {
   const path = cleanPath(ctx.path);
-  const code = codeFromSearch(ctx.search);
+  // '/join/<code>' is the shape of links made by the shell's own invite screen.
+  const code = codeFromSearch(ctx.search) ?? (path.startsWith('/join/') ? parseCode(path.slice(6)) : undefined);
   const underInstall = path === '/install' || path.startsWith('/install/');
   const underWelcome = path === '/welcome' || path.startsWith('/welcome/');
 
@@ -45,13 +45,13 @@ export function resolveGate(ctx: GateCtx): GateDecision {
   // 3. No session.
   if (!ctx.hasSession) {
     if (!ctx.standalone && !ctx.installSkipped) return redirect(code ? `/install?c=${code}` : '/install');
-    if (path === '/join') return ALLOW;
+    if (path === '/join' || path.startsWith('/join/')) return ALLOW;
     if (underWelcome) {
       const step = path.split('/')[2] ?? '';
       return NEEDS_RAFT.has(step) ? redirect('/welcome') : ALLOW;
     }
-    const pending = ctx.pendingCode ? normalizeTideCode(ctx.pendingCode) : '';
-    if (isTideCode(pending)) return redirect(`/join?c=${pending}`);
+    const pending = ctx.pendingCode ? parseCode(ctx.pendingCode) : undefined;
+    if (pending) return redirect(`/join?c=${pending}`);
     return redirect('/welcome');
   }
 

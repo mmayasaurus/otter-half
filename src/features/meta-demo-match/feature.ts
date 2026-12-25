@@ -4,7 +4,7 @@ import { defineFeature } from '@/core/registry';
 export default defineFeature({
   id: 'meta-demo-match',
   title: 'Three in a Row',
-  tagline: 'The match kit in one tiny game',
+  tagline: 'Shells against Stars',
   icon: '🐚',
   load: () => import('./App'),
   keywords: ['demo', 'match', 'tic tac toe'],

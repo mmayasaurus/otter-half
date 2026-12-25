@@ -116,7 +116,8 @@ export function ProfileSheet(p: { open: boolean; onClose(): void; focus?: 'since
 export type UsNumber = 'questionsTogether' | 'ripplesSent' | 'winsShared' | 'squeezes' | 'bottlesSent'
   | 'bottlesOpened' | 'thanksGiven' | 'jarsTipped' | 'datesDone' | 'firsts' | 'picksDecided' | 'runsLanded'
   | 'itemsTicked' | 'routinesDone' | 'eventsPlanned' | 'memoriesKept' | 'doodles' | 'deckNights'
-  | 'dreamsDone' | 'giftsGiven' | 'shelfFinished' | 'raftChecks' | 'messagesSent' | 'placesPinned';
+  | 'dreamsDone' | 'giftsGiven' | 'shelfFinished' | 'raftChecks' | 'messagesSent' | 'placesPinned'
+  | 'dateNightsKept' | 'todosDone' | 'tripsPacked' | 'greatMinds';
 export function useUsNumbers(): Record<UsNumber, number>;       // missing counters read 0
 ```
 
@@ -218,7 +219,8 @@ export function ThreadButton(p: { target: UsRef; compact?: boolean; onOpen?(): v
 export function ThreadSheet(p: { target: UsRef; open: boolean; onClose(): void }): JSX.Element;
 export function useThread(target: UsRef): Comment[];                  // oldest first, removed ones excluded
 export function useThreadCount(target: UsRef): number;
-export function postComment(target: UsRef, c: { text?: string; sticker?: string }): Promise<string>;
+export function postComment(target: UsRef, c: { text?: string; sticker?: string }): Promise<string>;   // the id; '' if nothing was written
+export function removeComment(id: string): Promise<void>;             // my own only; no-op for an unknown id or a partner's comment
 export const DEFAULT_REACTIONS: string[];                             // ['❤️','😂','🥹','👏','🔥','🦦']
 export function ReactionRow(p: { target: UsRef; palette?: string[]; size?: 'sm' | 'md'; align?: 'start' | 'end' }): JSX.Element;
 export function useReactions(target: UsRef): { mine?: string; theirs?: string };
@@ -343,10 +345,12 @@ card, sound or haptic; they remain visible as the inbox line the platform delive
 ```ts
 export type UsMomentKind = /* every kind in the table of section 4.10 */ | (string & {});
 export interface MomentOpts {
-  key?: string;       // idempotency key for once-per-Raft effects, e.g. a LocalDay, a week key, an object id
+  key?: string;       // idempotency key, e.g. a LocalDay, a week key, an object id. Once-only kinds (4.10) fall
+                      // back to refKey(about)
   about?: UsRef;      // link target for the feed line; supplies {title}
   text?: string;      // overrides {title} in the feed template (≤ 40 chars, never private content)
-  quiet?: boolean;    // heavy content: no rewards, no feed line; counters still count
+  quiet?: boolean;    // NO REWARD and no feed line; counters still count. For heavy or backdated content only.
+                      // Never pass it just because a kind has no feed line: that cancels the payment
   n?: number;         // counter amount for bulk actions (default 1)
 }
 export function moment(kind: UsMomentKind, opts?: MomentOpts): void;
@@ -609,7 +613,8 @@ the same thread (`usePresence().state.usThread !== key`), the kit calls `notify.
 target.module, kind: 'info', title: "{me} wrote on {target.title}", link: refLink(target), key: 'us-thread:' +
 key })`. The key coalesces a burst into one inbox line per thread, and the line carries no comment text. While
 a `ThreadSheet` is open it sets `setPresence({ usThread: key })` (cleared on close) and calls
-`notify.clear('us-thread:' + key)` on open.
+`notify.clear('us-thread:' + key)` on open. `removeComment` also clears that key when the removed comment was
+my only one left in the thread, so an instant Undo does not leave "{me} wrote on …" pointing at nothing.
 
 **"New" dot.** `ThreadSheet` records `now()` under the thread key in a per-member synced setting
 (`useMySetting('us-common-kit.threadSeen', {})`), keeping only the 200 most recent keys. The dot shows when
@@ -644,6 +649,8 @@ Threads and reactions are reward-silent: the kit fires no moment for either.
   in the jar", link: link('us-jar'), key: 'us-thanks:' + today })`; a stamp fires `moment('thanks.stamp')` and
   `notify.partner({ feature: about.module, kind: 'gift', title: "{me} saw that: {about.title}", link:
   refLink(about), key: 'us-stamp:' + refKey(about) })`. Neither notification includes the note's words.
+- **No partner yet, or nothing to say** (an empty note, a stamp without `about`): `giveThanks` writes nothing,
+  fires nothing and resolves `''`. It never rejects for these.
 - No per-person tallies exist anywhere. `thanksGiven` is one Raft total.
 
 ### 4.8 Sky
@@ -681,8 +688,9 @@ Threads and reactions are reward-silent: the kit fires no moment for either.
   and `sendWave` resolves `'held-for-quiet-hours'`; otherwise it resolves `'sent'`.
 - **Delivery.** In both cases the document is written at once and the kit calls `notify.partner({ feature:
   about?.module ?? 'us-ripples', kind: 'nudge', title: <preset line>, link: about ? refLink(about) :
-  link('us-ripples'), key: 'us-wave:' + id })`. The platform's notification service owns interruption: it holds
-  nudges through the receiver's quiet hours. The kit's own in-app landing honours `heldUntil` independently:
+  link('us-ripples'), key: 'us-wave:' + id })`. The inbox line lands at once, day or night; the platform's quiet
+  hours hold back **push only**, so a sleeping phone stays dark while an open app may still show the line. The
+  kit's own in-app landing honours `heldUntil` independently:
   a wave whose `heldUntil` is in the future is not surfaced by `useIncomingWaves`, and one that was held is
   reported with `quiet: true` and gets no card, sound or haptic.
 - **Receiver.** `useIncomingWaves()` lists the partner's waves with `at` newer than my seen pointer
@@ -699,12 +707,18 @@ synchronous to call, never throws, and is safe to call offline, from both phones
 ```ts
 interface MomentDef {
   feature: UsModuleId;                       // owner shown in the wallet history and feed
+  reason: string;                            // short human words for the reward toast and wallet row (table below)
   actor?: { shells?: number; xp?: number };  // paid to the wallet for the phone that calls it
-  perDay?: number;                           // actor part pays at most this many times per person per local day
-  raft?: { pearls?: number; xp?: number };   // paid once per Raft per key; requires opts.key
+  perDay?: number;                           // un-keyed calls pay at most this often per person per local day
+  needsKey?: boolean;                        // "each" kinds: the actor part is paid once per key, never without one
+  raft?: { pearls?: number; xp?: number };   // paid once per Raft per key; needs a key
   feed?: string;                             // predicate template; '{title}' is opts.text ?? opts.about.title
+  feedBare?: string;                         // the line to use when a '{title}' template has no title
   feedOncePerDay?: boolean;                  // "quiet line": at most one per person per day for this kind
+  feedGroup?: string;                        // shared daily feed key for kinds that post the same line
+  icon?: string;                             // feed icon, one emoji; falls back to about.emoji
   number?: UsNumber;                         // Raft counter to raise
+  markAs?: string;                           // count under another kind's mark, so two kinds with one key count once
   silent?: boolean;                          // documented no-op: reward silence by design
 }
 ```
@@ -712,22 +726,30 @@ interface MomentDef {
 **Algorithm.** Look up `US_MOMENTS[kind]`. Unknown kind: `console.warn` in dev, return. `silent`: return.
 Then, with `tag = memberTag(me.id)` and `d = day.today()`:
 
-1. **Number.** If the def has `number`: when `opts.key` is given, `db.set('us-common-kit.marks',
-   markId(kind, key), { k: kind, d })` (idempotent: the same id and data from either phone); otherwise
+0. **Key.** A kind is *once-only* when its def has `raft` or `needsKey`. `key = opts.key`, or for once-only kinds
+   `refKey(opts.about)` when no key is given. Other kinds are keyed only by an explicit `opts.key`.
+1. **Mark or number.** With a key, and `number` or a once-only kind: unless it is already cached,
+   `db.set('us-common-kit.marks', markId(markAs ?? kind, key), { k: markAs ?? kind, d })` (idempotent from either
+   phone). Once-only kinds leave a mark **even without a `number`**, which is what lets `hasMoment()` answer for
+   `milestone.reached` or `memory.both-sides`. Without a key, if the def has `number`:
    `db.inc('us-common-kit.profile', 'numbers', number, opts.n ?? 1)`. `useUsNumbers()` adds, for every number,
    the incremented field and the count of marks whose kind maps to that number.
    `markId(kind, key) = 'm.' + clean(kind).slice(0, 24) + '.' + hash14(kind + '|' + key)`.
 2. If `opts.quiet`, stop here.
-3. **Actor part.** If `actor` exists: the reward key is `us:{kind}:{key}:{tag}` when `opts.key` is given;
-   otherwise, when `perDay` is set, read this device's count `c` for (`kind`, `d`) from local storage; if
+3. **Actor part.** If `actor` exists: with a key, the reward key is `us:{kind}:{key}:{tag}` and `perDay` does
+   **not** apply (each key pays once; the platform's daily caps bound the total). A `needsKey` kind without a key
+   pays nothing (dev warning). Otherwise, when `perDay` is set, read this device's count `c` for (`kind`, `d`) from local storage; if
    `c ≥ perDay` skip the actor part; else key = `us:{kind}:{tag}:{d}:{c + 1}` and store `c + 1`. Then
-   `rewards.grant({ feature, reason: kind, shells, xp, key })`.
-4. **Raft part.** If `raft` exists and `opts.key` is given:
-   `rewards.grant({ feature, reason: kind, pearls, xp, key: 'us:{kind}:{key}' })`. Without a key: dev warning,
-   skipped.
-5. **Feed.** If `feed` exists: `activity.post({ feature, text, icon, link: about && refLink(about),
-   together: Boolean(raft), key })` where key is `us:{kind}:{key}` when keyed, `us:{kind}:{tag}:{d}` when
-   `feedOncePerDay`, otherwise omitted. `{title}` is trimmed to 40 chars.
+   `rewards.grant({ feature, reason: def.reason, shells, xp, key })`. **Never pass the kind as `reason`**: the
+   shell toasts it ("+1 Pearl …") and the wallet lists it as a row title. Always send `xp`, 0 included, or the
+   platform derives some.
+4. **Raft part.** If `raft` exists and there is a key:
+   `rewards.grant({ feature, reason: def.reason, pearls, xp, key: 'us:{kind}:{key}' })`. Without a key: dev
+   warning, skipped.
+5. **Feed.** If `feed` exists (and, for a once-only kind, there is a key): `activity.post({ feature, text, icon, link: about && refLink(about),
+   together: Boolean(raft), key })` where key is `us:{kind}:{key}` when keyed, `us:{feedGroup ?? kind}:{tag}:{d}` when
+   `feedOncePerDay`, otherwise omitted. `{title}` is trimmed to 40 chars. If `text` already starts with the words
+   before `{title}` ("packed for Lisbon"), it is used as the whole line, not nested.
 
 The platform's reward keys pay once per Raft ever and its daily caps still apply on top; the kit only decides
 what to ask for. A keyed kind may be called by each partner's phone when it observes the completed state: each
@@ -741,10 +763,13 @@ calls it. Dashes mean none.
 | `question.answered` | us-tide-question | 3 / 2 | 1 | — | — | — | — |
 | `question.pair` | us-tide-question | — | — | 1 / 5 | question day | "answered today's Tide Question together" | questionsTogether |
 | `question.written` | us-tide-question | 1 / 1 | 3 | — | — | — | — |
+| `question.together` | us-tide-question | — | — | — | same key as `question.pair` | — | questionsTogether (`markAs: 'question.pair'`) |
 | `ripple.sent` | us-ripples | 1 / 1 | 3 | — | — | — | ripplesSent |
 | `ripple.answered` | us-ripples | 1 / 1 | 3 | — | — | — | — |
 | `win.shared` | us-ripples | 2 / 2 | 2 | — | — | "shared a win" (once a day) | winsShared |
+| `win.cheered` | us-ripples | 1 / 2 | 2 | — | — | "cheered a win" (once a day) | — |
 | `squeeze.together` | us-ripples | — | — | 1 / 3 | local day | — | squeezes |
+| `squeeze.milestone` | us-ripples | — | — | 0 / 5 | milestone ref | "held paws for the {title} time" | — |
 | `bottle.sent` | us-bottles | 1 / 1 | 3 | — | — | — | bottlesSent |
 | `bottle.opened` | us-bottles | 1 / 1 | 3 | — | bottle id | — | bottlesOpened |
 | `capsule.sealed` | us-bottles | — | — | 2 / 10 | capsule year | "sealed this year's time capsule" | — |
@@ -753,38 +778,76 @@ calls it. Dashes mean none.
 | `thanks.stamp` | us-jar | 0 / 1 | 5 | — | — | — | thanksGiven |
 | `jar.opened-together` | us-jar | — | — | 1 / 5 | week key | "tipped out the jar" | jarsTipped |
 | `jar.opened-solo` | us-jar | 2 / 2 | 1 | — | — | — | — |
+| `jar.pane` | us-jar | — | — | 0 / 10 | pane number | "finished a mosaic pane: {title}" | — |
 | `date.matched` | us-dates | 1 / 1 (each) | — | — | idea id | — | — |
 | `date.done` | us-dates | 5 / 0 (each) | — | 2 / 15 | plan id | "went on a date: {title}" | datesDone |
 | `first.logged` | us-dates | 3 / 0 (each) | — | 0 / 5 | first id | "tried something new" | firsts |
 | `pick.decided` | us-picks | 1 / 1 (each) | — | — | pick id | — | picksDecided |
 | `list.item-ticked` | us-lists | — | — | — | — | — | itemsTicked (uses `n`) |
+| `list.ticked` | us-lists | — | — | — | — | — | itemsTicked |
+| `list.todo-done` | us-lists | 1 / 0 | 5 | — | — | — | todosDone |
+| `list.packed` | us-lists | 3 / 0 (each) | — | 1 / 3 | list ref | "packed for {title}" | tripsPacked |
+| `list.twin-add` | us-lists | — | — | — | — | — | greatMinds |
 | `list.run-landed` | us-lists | 3 / 2 | 2 | — | — | "finished a shopping run" (once a day) | runsLanded |
 | `routine.done.light` | us-chores | 1 / 1 | 6 | — | — | "kept things shipshape" (once a day) | routinesDone |
 | `routine.done.medium` | us-chores | 2 / 1 | 6 | — | — | same line, same daily key | routinesDone |
 | `routine.done.heavy` | us-chores | 3 / 1 | 6 | — | — | same line, same daily key | routinesDone |
 | `event.added` | us-calendar | 1 / 0 | 3 | — | — | — | eventsPlanned |
 | `event.surprise-revealed` | us-calendar | — | — | 1 / 5 | event id | "revealed a surprise" | — |
+| `calendar.planned` | us-calendar | — | — | — | event ref | — | eventsPlanned |
+| `calendar.date-kept` | us-calendar | — | — | — | occurrence ref | — | dateNightsKept |
+| `calendar.surprise-revealed` | us-calendar | — | — | — | event ref | "revealed a surprise" | — |
 | `memory.added` | us-memories | 2 / 2 | 3 | — | — | "added a memory" (once a day) | memoriesKept |
 | `memory.both-sides` | us-memories | — | — | 1 / 3 | memory id | — | — |
+| `laugh.banked` | us-memories | 1 / 1 | 3 | — | — | — | memoriesKept |
+| `board.pinned` | us-board | 1 / 0 | 3 | — | — | — | — |
 | `doodle.pinned` | us-board | 1 / 1 | 3 | — | — | — | doodles |
 | `board.drew-together` | us-board | — | — | 1 / 3 | local day | "drew together on the Drift Board" | — |
 | `deck.session` | us-decks | 3 / 3 | 1 | — | — | — | — |
 | `deck.session-together` | us-decks | — | — | 1 / 5 | local day | "spent a Lantern Decks evening" | deckNights |
 | `wish.added` | us-wishes | 1 / 0 | 3 | — | — | — | — |
 | `dream.done` | us-wishes | 3 / 0 (each) | — | 1 / 10 | wish id | "made a Someday happen: {title}" | dreamsDone |
-| `gift.given` | us-wishes | 2 / 5 | — | — | gift id | — | giftsGiven |
+| `gift.given` | us-wishes | 2 / 5 (each) | — | — | gift id | — | giftsGiven |
 | `shelf.finished` | us-shelf | 2 / 2 | 2 | — | — | — | — |
 | `shelf.finished-together` | us-shelf | — | — | 1 / 5 | item id | "finished {title} together" | shelfFinished |
 | `raft-check.half` | us-raft-check | 3 / 2 | 1 | — | — | — | — |
 | `raft-check.together` | us-raft-check | — | — | 2 / 10 | week key | "held a Raft Check" | raftChecks |
 | `raft-check.topic` | us-raft-check | silent | | | | | |
-| `tab.treat` | us-tab | 1 / 1 | 2 | — | — | — | — |
+| `tab.treat` | us-tab | 1 / 1 | 2 | — | — | "made it a treat: {title}" (icon 🎀) | — |
+| `tab.slip-redeemed` | us-tab | 1 / 1 (each) | — | — | slip id | — | — |
 | `tab.entry`, `tab.evened` | us-tab | silent | | | | | |
+| `chat.exchange` | us-chat | 0 / 2 (each) | — | — | chat-day ref | — | — |
 | `chat.message` | us-chat | — | — | — | — | — | messagesSent |
 | `place.pinned` | us-almanac | 1 / 0 | 3 | — | — | — | placesPinned |
 | `milestone.reached` | us-almanac | — | — | 3 / 25 | milestone id | "reached {title}" | — |
 | `milestone.small` | us-almanac | — | — | 1 / 10 | milestone id | "reached {title}" | — |
 | `thread.comment`, `reaction.set`, `sky.set`, `wave.sent` | us-common-kit | silent | | | | | |
+
+`(each)` kinds and the three `calendar.*` kinds and `question.together` are `needsKey`. Templates with `{title}`
+have a `feedBare` (the same line without it).
+
+**Reasons** (`MomentDef.reason`; at most 40 characters, no private content, sentence case):
+
+| kinds | reason |
+|---|---|
+| `question.answered` · `question.pair` · `question.written` | "Answered a Tide Question" · "Both answered the Tide Question" · "Wrote a question" |
+| `ripple.sent` · `ripple.answered` · `win.shared` · `win.cheered` | "Sent a ripple" · "Answered a ripple" · "Shared a win" · "Cheered a win" |
+| `squeeze.together` · `squeeze.milestone` | "Held paws" · "A paw-holding milestone" |
+| `bottle.sent` · `bottle.opened` · `capsule.sealed` · `capsule.opened` | "Sent a bottle" · "Opened a bottle" · "Sealed a time capsule" · "Opened a time capsule" |
+| `jar.note` · `thanks.stamp` · `jar.opened-together` · `jar.opened-solo` · `jar.pane` | "Dropped a thank-you in the jar" · "Said I saw that" · "Tipped out the jar together" · "Read the jar" · "Finished a mosaic pane" |
+| `date.matched` · `date.done` · `first.logged` · `pick.decided` | "Matched on a date idea" · "Went on a date" · "Tried something new" · "Settled a pick" |
+| `list.run-landed` · `list.todo-done` · `list.packed` | "Finished a shopping run" · "Ticked off a to-do" · "Packed for a trip" |
+| `routine.done.*` · `event.added` · `event.surprise-revealed` | "Kept things shipshape" · "Planned something" · "Revealed a surprise" |
+| `memory.added` · `memory.both-sides` · `laugh.banked` | "Added a memory" · "Told both sides of a memory" · "Banked a laugh" |
+| `board.pinned` · `doodle.pinned` · `board.drew-together` | "Pinned to the Drift Board" · "Pinned a doodle" · "Drew together" |
+| `deck.session` · `deck.session-together` | "Played Lantern Decks" · "A Lantern Decks evening together" |
+| `wish.added` · `dream.done` · `gift.given` | "Made a wish" · "Made a Someday happen" · "Gave a gift" |
+| `shelf.finished` · `shelf.finished-together` | "Finished something on the shelf" · "Finished something together" |
+| `raft-check.half` · `raft-check.together` | "Did my half of the Raft Check" · "Held a Raft Check" |
+| `tab.treat` · `tab.slip-redeemed` · `chat.exchange` · `place.pinned` | "Made it a treat" · "Redeemed a treat slip" · "Chatted today" · "Pinned a place" |
+| `milestone.reached`, `milestone.small` | "Reached a milestone" |
+
+Kinds that never pay need no visible reason; give them their feed line or an empty string.
 
 Kinds whose key is "local day" or "week key" are keyed by the calling phone's `day.today()` or
 `day.weekKey(now())`; when two partners are in different time zones the two keys may differ and the raft part
@@ -793,7 +856,7 @@ can pay on both, which the platform's daily caps bound. That is accepted.
 **Reward silence, in one place.** Silent kinds exist so features call `moment()` uniformly and the silence is
 documented rather than accidental. In addition callers pass `quiet: true` for heavy content: Tide Question
 passes `quiet: prompt.depth >= 3` on `question.answered` and `question.pair`; Raft Check never fires anything
-on topic screens; the Tab fires only `tab.treat`. Feed templates name the act, never the content: `{title}`
+on topic screens; the Tab fires only `tab.treat` and `tab.slip-redeemed`. Feed templates name the act, never the content: `{title}`
 is only used where the title is something the couple named for sharing (a date, a Someday, a shelf item, a
 milestone).
 
@@ -1102,7 +1165,8 @@ its streak helpers are deliberately not used: Together shows surplus, never one 
 11. `moment('question.pair', { key })` called from both phones yields one mark, one feed line and one Pearl
     grant; `moment('ripple.sent')` called five times in a day asks for Shells three times and raises
     `ripplesSent` by five; a `silent` kind and an unknown kind change nothing; `quiet: true` raises the number
-    but grants and posts nothing.
+    but grants and posts nothing. `hasMoment('milestone.reached', id)` is true after that keyed moment fires, and
+    no reward toast or wallet row ever shows a dotted kind name such as "question.pair".
 12. A held thank-you note reaches its reader as `sealed: true` with no text until `openDay`, while its giver
     sees it in full; a note written on jar day is openable that day.
 13. Tapping `ThanksStamp` twice (or on two devices) leaves one stamp document; "Take it back" removes it.
@@ -1201,10 +1265,10 @@ opts) → { write, patch } | refusal`, `pickWaveSlot(myWavesToday) → 1 | 2 | 3
 | Assumption | Used for | If it does not hold |
 |---|---|---|
 | A non-hook way to read the current session | plain functions before a hook mounts | The context primed by `useUs()` is the only source (already the design) |
-| `db.inc` creates the document or field when missing | `numbers` | Precede the first increment with `db.merge(profile, 'numbers', {})` |
-| `notify.partner` with `kind: 'nudge'` is held through the receiver's quiet hours | waves | Skip the call when `isQuietAt` is true; the wave then arrives in-app only, on the receiver's next open |
-| `notify.clear(key)` can be called by the receiver | thread line | Leave the line; it is coalesced to one per thread anyway |
-| My quiet hours are readable by my own client | `places[me].quiet` mirror | Use the 21:30–08:00 default |
+| `db.inc` creates the document or field when missing | `numbers` | Confirmed (`docs/api/sdk.md`) |
+| Quiet hours hold push only; the inbox line and in-app toast are not held (`meta-notify`) | waves | Nothing to do: 4.9 is written for this |
+| `notify.clear(key)` can be called by the receiver | thread line | Confirmed: either phone may clear a key (`docs/api/services.md`) |
+| My quiet hours are readable by my own client | `places[me].quiet` mirror | They are private to `meta-notify` and not exposed, so the mirror stays unset and readers use 21:30–08:00 |
 | `usePresence().state` carries keys set with `setPresence` | suppressing thread notifications | Always notify; still coalesced |
 | The play runner can mount a kit's `Playground` | acceptance 16–17 | Run the scenario through `us-almanac` and `us-ripples` and record that in the README |
 | `nav.open(feature, sub)` and module-level `go` / `link` exist as in `src/core/nav.ts` | refs, handoffs | They do today |
@@ -1215,7 +1279,9 @@ opts) → { write, patch } | refusal`, `pickWaveSlot(myWavesToday) → 1 | 2 | 3
   `nextMilestone`, `refLink`, `isKept` / `useIsKept`, `setMySide`, `useThread`, `postComment`, `useReactions`,
   `react`, `takeBackStamp`, `openThanks`, `canOpenThanks`, `CurrentChips`, `skyOf`, `SkyGlyph`, `SKY_KINDS`,
   `HELP_TAGS`, `useIncomingWaves`, `WaveButton`, `WaveLanding`, `hasMoment`, `US_MOMENTS`, `zoneClock`,
-  `skyPhase`, `isQuietAt`, `StickerGrid`.
+  `skyPhase`, `isQuietAt`, `StickerGrid`, `removeComment`. The named types behind the signatures (`UsContext`,
+  `MomentDef`, `HandoffAction`, `HandoffDraft`, `Occurrence`, `ZoneClock`, `TimeForBoth`, `KeyDateInput`,
+  `KeepsakeQuery`, `SkyInput`, `ThanksInput`, `ThanksQuery`) are exported too.
 - `keep()` returns a result instead of `void` and takes `depth` / `heavy` so the heavy-content rule can be
   enforced without importing the prompt kit. `giveThanks()` returns the id.
 - `sendWave` can also resolve `'too-soon'` and `'no-partner'`. `canHandoff` takes an optional action.
@@ -1237,8 +1303,8 @@ opts) → { write, patch } | refusal`, `pickWaveSlot(myWavesToday) → 1 | 2 | 3
   for anything that must be truly private; that is the Seal Kit's strict seal.
 - **Clock-based skies.** Without location, dawn and dusk are fixed hours and will be visibly off at high
   latitudes. It is decorative; the times themselves are exact.
-- **Quiet-hours estimate.** `held-for-quiet-hours` is the sender's best estimate from the mirrored window; the
-  platform remains the authority on when a notification actually interrupts.
+- **Quiet-hours estimate.** `held-for-quiet-hours` is the sender's estimate from the default (or mirrored)
+  window; the platform decides separately when a push may interrupt.
 - **Rule 5 (deliberate presence).** Time-zone changes are asked, not auto-published, unless the member opts in.
   Reviewers should reject any change that adds "seen", "last active" or sky history.
 
@@ -1256,3 +1322,20 @@ it", `us-dates` "plan this"); a shared `KeyDateSheet` editor; typing indicator a
 month echoes in `onThisDay` ("a month ago", "half a year ago"); bucketed comment collections with summary
 documents; folding old marks into `numbers`; strict server-side reveal for held thanks if the platform adds
 conditional reveal.
+
+### 11.8 Changes after the review
+
+Already in the kit's code, written down here so the spec matches: `removeComment`; the key fallback to
+`refKey(about)`; marks for every once-only kind; `needsKey`, `markAs`, `feedBare`, `feedGroup`, `icon`; the extra
+moment rows and four extra numbers asked for by the features; `giveThanks` with no partner; quiet hours hold push only.
+
+**Still to do in code:**
+
+1. `MomentDef.reason` and the reasons table (4.10). The code sends `reason: kind`, which people see.
+2. `tab.treat` gains its feed line, `feedBare` "made it a treat" and icon 🎀 (needed by `us-tab`).
+3. `win.cheered` feed line becomes "cheered a win" (one person did it, so "celebrated a win together" misreads).
+4. `removeComment` clears the thread notice when it removes my only comment there (4.6).
+
+**For feature authors:** `quiet: true` cancels the reward. `us-ripples` (`ripple.sent`, `ripple.answered`), `us-lists`
+(`list.todo-done`) and `us-chat` (`chat.exchange`) pass it on kinds they expect to pay; drop it there, those
+kinds have no feed line anyway.

@@ -12,7 +12,9 @@ mkdir -p .tmp/dev
 exec 9>.tmp/dev/up.lock
 flock -w 90 9 || { echo "dev-up: another dev-up is still running"; exit 0; }
 
-up() { curl -s -o /dev/null -m 2 "$1"; }
+up() { curl -s -o /dev/null -m "${2:-3}" "$1"; }
+# The machine is often saturated: only a server that stays silent for several tries counts as down.
+alive() { up "$1" 5 || { sleep 1; up "$1" 10; } || { sleep 2; up "$1" 20; }; }
 wait_for() { # url, seconds
   local i=0
   while [ "$i" -lt "$2" ]; do up "$1" && return 0; sleep 1; i=$((i + 1)); done
@@ -23,16 +25,16 @@ wait_for() { # url, seconds
 export NO_PROXY="localhost,127.0.0.1" no_proxy="localhost,127.0.0.1"
 export WRANGLER_SEND_METRICS=false
 
-if up http://127.0.0.1:5173/; then
+if alive http://127.0.0.1:5173/; then
   echo "vite: already running"
 else
   nohup ./node_modules/.bin/vite > .tmp/dev/vite.log 2>&1 9>&- &
-  if wait_for http://127.0.0.1:5173/ 40; then echo "vite: started"; else echo "vite: FAILED to start — see .tmp/dev/vite.log"; fi
+  if wait_for http://127.0.0.1:5173/ 90; then echo "vite: started"; else echo "vite: FAILED to start — see .tmp/dev/vite.log"; fi
 fi
 
 if [ ! -f worker/src/index.ts ] || [ ! -f worker/wrangler.jsonc ]; then
-  echo "worker: not built yet (worker/src/index.ts or worker/wrangler.jsonc missing) — run this again later"
-elif up http://127.0.0.1:8787/api/health; then
+  echo "worker: not built yet (worker/src/index.ts or worker/wrangler.jsonc is missing)"
+elif alive http://127.0.0.1:8787/api/health; then
   echo "worker: already running"
 else
   (
@@ -44,5 +46,5 @@ else
     nohup ./node_modules/.bin/wrangler dev --ip 127.0.0.1 --port 8787 --var DEV:1 --persist-to ../.wrangler/state \
       > ../.tmp/dev/worker.log 2>&1 < /dev/null 9>&- &
   )
-  if wait_for http://127.0.0.1:8787/api/health 60; then echo "worker: started"; else echo "worker: FAILED to start — see .tmp/dev/worker.log"; fi
+  if wait_for http://127.0.0.1:8787/api/health 120; then echo "worker: started"; else echo "worker: FAILED to start — see .tmp/dev/worker.log"; fi
 fi

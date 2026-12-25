@@ -151,7 +151,30 @@ function expectPop(): void {
   // If the browser never reports the pop (or there was nothing to pop), do not swallow a later real one.
   ignoreTimer = setTimeout(() => {
     ignorePops = 0;
-  }, 600);
+    flushSettled();
+  }, 350);
+}
+
+let settleWaiters: Array<() => void> = [];
+
+function flushSettled(): void {
+  if (reconcileQueued || ignorePops > 0) return;
+  const waiting = settleWaiters;
+  settleWaiters = [];
+  waiting.forEach((fn) => fn());
+}
+
+/**
+ * Resolves once the browser history matches the open overlays again. An overlay owns a history entry (for the
+ * back gesture) that is removed asynchronously when it closes; code that navigates right after closing one
+ * waits for this, so `if (await confirmDialog(…)) nav.back()` leaves the screen and not just the dialog's entry.
+ */
+export function overlaysSettled(): Promise<void> {
+  if (!canUseDOM) return Promise.resolve();
+  return new Promise((resolve) => {
+    settleWaiters.push(resolve);
+    queueReconcile();
+  });
 }
 
 function queueReconcile(): void {
@@ -163,7 +186,8 @@ function queueReconcile(): void {
 /** Make the history entries match the open layers: pop entries of closed layers, push entries for new ones. */
 function reconcileHistory(): void {
   reconcileQueued = false;
-  if (typeof window.history?.pushState !== 'function') return;
+  if (typeof window.history?.pushState !== 'function') return flushSettled();
+  if (ignorePops > 0) return; // a pop is on its way; its handler reconciles again
   const want = layers.filter((l) => l.back).map((l) => l.id);
   let keep = 0;
   while (keep < pushed.length && keep < want.length && pushed[keep] === want[keep]) keep++;
@@ -184,9 +208,10 @@ function reconcileHistory(): void {
       window.history.pushState({ ...(historyState() ?? {}), ohOverlay: pushed.length + 1 }, '');
       pushed.push(want[i]);
     } catch {
-      return;
+      break;
     }
   }
+  flushSettled();
 }
 
 function onPopState(): void {
@@ -203,9 +228,18 @@ function onPopState(): void {
     return;
   }
   const gone = pushed.splice(depth);
+  let live = false;
   for (const id of gone.reverse()) {
     const layer = layers.find((l) => l.id === id);
-    if (layer?.dismissible()) layer.requestClose();
+    if (!layer) continue;
+    live = true;
+    if (layer.dismissible()) layer.requestClose();
+  }
+  if (gone.length > 0 && !live) {
+    // The overlay had just been closed by code that then went back itself (`close(); nav.back()`): that step
+    // only used up the overlay's own entry, so take the step it meant.
+    window.history.back();
+    return;
   }
   queueReconcile();
 }
@@ -309,6 +343,13 @@ export function useOverlayLayer(options: OverlayLayerOptions): void {
     latest.current = options;
   });
   const { active } = options;
+  // Remember the opener while rendering: an autoFocus field inside takes the focus before effects run.
+  const opener = useRef<HTMLElement | null>(null);
+  const wasActive = useRef(false);
+  if (active !== wasActive.current) {
+    wasActive.current = active;
+    if (active && canUseDOM) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
   const back = options.closeOnBack !== false;
   useEffect(() => {
     if (!active) return;
@@ -318,22 +359,19 @@ export function useOverlayLayer(options: OverlayLayerOptions): void {
       dismissible: () => latest.current.dismissible !== false,
       back,
     };
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     addLayer(layer);
     const panel = latest.current.panel.current;
     const target =
       latest.current.initialFocus?.current ?? panel?.querySelector<HTMLElement>('[data-autofocus]') ?? panel;
-    target?.focus({ preventScroll: true });
+    if (target && document.activeElement !== target) target.focus({ preventScroll: true });
     return () => {
       removeLayer(layer);
-      if (previous?.isConnected) previous.focus({ preventScroll: true });
+      // Give the focus back, unless something else has deliberately taken it meanwhile.
+      const now = document.activeElement;
+      const lost = !now || now === document.body || (panel?.contains(now) ?? false);
+      if (lost && opener.current?.isConnected) opener.current.focus({ preventScroll: true });
     };
   }, [active, back]);
-}
-
-/** A stable id for label / description wiring, honouring an explicit one. */
-export function pickId(explicit: string | undefined, generated: string): string {
-  return explicit ?? `oh-${generated.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 }
 
 /** Clamp a number into [min, max]. */

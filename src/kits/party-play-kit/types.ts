@@ -1,5 +1,5 @@
 // Every public type of Play Kit, and PartyError. Written first: other engineers build against this file.
-import type { DealFilter } from './deal-filter';
+import type { DealFilter } from '@/kits/party-deck-kit';
 
 export type { DealFilter };
 
@@ -67,7 +67,8 @@ export interface StoredSession<Cfg = unknown, Step = unknown, Sum = unknown> {
   /** each member writes only its own key */
   watched: Record<string, number[]>;
   finishedAt?: number;
-  summary?: Sum;
+  /** boxed in a one-item array: a merge patch would strip null values out of a bare object */
+  summary?: [Sum];
   withdrawnAt?: number;
 }
 
@@ -289,6 +290,8 @@ export interface StatsDoc {
   n?: Record<string, Record<string, number>>;
   b?: Record<string, Record<string, number>>;
   decks?: Record<string, Record<string, true>>;
+  /** `_party` only: games whose "tried it for the first time" line has been posted, for good */
+  tried?: Record<string, true>;
 }
 
 // ---- Catalog (spec 3.8) ----------------------------------------------------------------------------------
@@ -354,3 +357,13 @@ export interface StampDoc extends StampGiven { from: MemberId }
 export type LineKind = 'welcome' | 'waiting' | 'twin' | 'split' | 'discovery' | 'deck-done' | 'skip' | 'solo-win'
   | 'solo-loss';
 export interface Seeded { next(): number; int(min: number, max: number): number }
+
+// ---- Kit-internal documents -------------------------------------------------------------------------------
+
+/** entries/<sid>.all.<member> */
+export interface PackDoc { entries: Sealed<unknown, unknown>[] }
+/** entries/<sid>.draft.<member>. Each entry is boxed in a one-item array so a skipped answer (null) survives a merge patch. */
+export interface DraftDoc { e: Record<string, [Sealed<unknown, unknown>]> }
+/** outbox/<day>.<member> */
+export interface OutboxDoc { sent: Record<string, { kind: string; at: number }> }
+export type NoticeKind = 'turn' | 'waiting' | 'reveal' | 'invite';

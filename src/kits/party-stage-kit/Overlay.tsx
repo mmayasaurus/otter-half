@@ -1,6 +1,7 @@
 // The one full-screen layer behind PassThePhone, TalkingOverlay and ReadAloudBook: a portal with dialog
-// semantics, a focus trap, focus return and safe-area padding.
-import { useEffect, useRef } from 'react';
+// semantics, a focus trap, focus return and safe-area padding. It sits below the UI kit's sheets, dialogs and
+// toasts (z 60 and up), so a caller can still open one of those from inside it.
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { JSX, KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import './stage.css';
@@ -19,7 +20,7 @@ export function Overlay(p: {
   onKeyDown?: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
   /** Receives focus on mount; defaults to the first focusable element inside. */
   initialFocus?: RefObject<HTMLElement | null>;
-  /** fade the layer in (motion allowed) */
+  /** 250 ms fades in and out (pass only when motion is allowed) */
   fade?: boolean;
   testId?: string;
   children: ReactNode;
@@ -41,11 +42,33 @@ export function Overlay(p: {
   useEffect(() => {
     const onFocusIn = (e: FocusEvent) => {
       const node = root.current;
-      if (!node || !(e.target instanceof Node) || node.contains(e.target)) return;
+      if (!node || !(e.target instanceof Element) || node.contains(e.target)) return;
+      if (e.target.closest('[aria-modal="true"]')) return; // a sheet or dialog opened on top owns its own focus
       (node.querySelector<HTMLElement>(FOCUSABLE) ?? node).focus({ preventScroll: true });
     };
     document.addEventListener('focusin', onFocusIn);
     return () => document.removeEventListener('focusin', onFocusIn);
+  }, []);
+
+  // The caller removes the overlay by unmounting it, so the way out is played by an inert copy.
+  const fade = useRef(p.fade === true);
+  fade.current = p.fade === true;
+  useLayoutEffect(() => {
+    const node = root.current;
+    return () => {
+      if (!node || !fade.current) return;
+      queueMicrotask(() => {
+        if (node.isConnected) return; // development double-invoke, not a real unmount
+        const ghost = node.cloneNode(true) as HTMLElement;
+        for (const name of ['role', 'aria-modal', 'aria-label', 'aria-labelledby', 'data-testid', 'data-stage-overlay', 'tabindex']) ghost.removeAttribute(name);
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.inert = true;
+        ghost.classList.replace('psk-fade-250', 'psk-fade-out-250');
+        ghost.style.pointerEvents = 'none';
+        document.body.appendChild(ghost);
+        setTimeout(() => ghost.remove(), 260);
+      });
+    };
   }, []);
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -92,7 +115,7 @@ export function Overlay(p: {
       data-testid={p.testId}
       onKeyDown={onKeyDown}
       className={[
-        'fixed inset-0 z-[80] flex flex-col pt-safe pb-safe pl-safe pr-safe text-ink outline-none',
+        'fixed inset-0 z-[55] flex flex-col pt-safe pb-safe pl-safe pr-safe text-ink outline-none',
         p.tone === 'cover' ? 'bg-bg' : 'bg-bg/70',
         p.fade ? 'psk-fade-250' : '',
       ].join(' ')}

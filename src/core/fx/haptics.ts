@@ -43,7 +43,7 @@ function run(pattern: number | readonly number[]): boolean {
       typeof pattern === 'number'
         ? Math.min(Math.max(0, Math.round(pattern)), 400)
         : pattern.slice(0, 12).map((ms) => Math.min(Math.max(0, Math.round(Number(ms) || 0)), 400));
-    // A new pattern replaces one still playing, so the latest cue always wins. Browsers ignore 
+    // A new pattern replaces one still playing, so the latest cue always wins. Browsers ignore
     // vibration before the first user gesture and may throw in odd embeds.
     return vibrate(safe) !== false;
   } catch {

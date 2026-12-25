@@ -1,0 +1,91 @@
+/* Drift Board: planks, cards and the few movements that need keyframes. Colours are theme tokens only. */
+.usb-planks {
+  background-color: var(--oh-surface-2);
+  background-image:
+    linear-gradient(to bottom, rgb(var(--oh-shadow-rgb) / 0.16), rgb(var(--oh-shadow-rgb) / 0.03) 3px, transparent 9px, transparent 92%, rgb(var(--oh-shadow-rgb) / 0.07)),
+    linear-gradient(90deg, color-mix(in oklab, var(--oh-shell) 9%, transparent), transparent 22%, color-mix(in oklab, var(--oh-shell) 7%, transparent) 61%, transparent);
+  background-size: 100% 132px, 100% 528px;
+}
+.usb-grain { color: var(--oh-ink-3); opacity: 0.17; }
+.usb-item { position: absolute; will-change: auto; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.usb-item[data-lift='true'] { will-change: transform; }
+.usb-body {
+  position: relative; display: block; width: 100%; height: 100%; padding: 0; text-align: left; border-radius: 3px;
+  transition: scale 180ms var(--ease-squish, ease-out), rotate 220ms var(--ease-squish, ease-out), opacity 120ms linear;
+}
+.usb-body:focus-visible { outline: 3px solid var(--oh-primary); outline-offset: 4px; }
+.usb-item[data-lift='true'] .usb-body { scale: 1.06; }
+.usb-item[data-lift='true'] .usb-card { box-shadow: var(--oh-shadow-pop); }
+.usb-item[data-selected='true'] .usb-body { outline: 2px dashed var(--oh-primary); outline-offset: 6px; }
+.usb-card { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 3px; box-shadow: 0 1px 2px rgb(var(--oh-shadow-rgb) / 0.22), 0 7px 14px -7px rgb(var(--oh-shadow-rgb) / 0.5); }
+.usb-note::after {
+  content: ''; position: absolute; right: 0; bottom: 0; width: 16%; aspect-ratio: 1; opacity: 0.3;
+  background: linear-gradient(315deg, var(--oh-bg) 49%, currentColor 50%, transparent 78%);
+}
+.usb-note::before { content: ''; position: absolute; inset: 0 0 auto; height: 18%; background: linear-gradient(rgb(var(--oh-shadow-rgb) / 0.07), transparent); }
+[data-theme='dark'] .usb-paper { filter: brightness(0.9); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .usb-paper { filter: brightness(0.9); } }
+
+.usb-pin { position: absolute; left: 50%; top: -7px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50% 46% 52% 48%; z-index: 2; pointer-events: none;
+  background: radial-gradient(circle at 34% 28%, color-mix(in oklab, var(--pin) 25%, white) 0 12%, color-mix(in oklab, var(--pin) 78%, white) 34%, var(--pin) 68%, color-mix(in oklab, var(--pin) 76%, black));
+  box-shadow: 0 3px 4px -1px rgb(var(--oh-shadow-rgb) / 0.55), inset 0 0 2px color-mix(in oklab, white 60%, transparent); }
+.usb-dot { position: absolute; right: -5px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--oh-accent); border: 2.5px solid var(--oh-surface-2); z-index: 3; pointer-events: none; }
+
+.usb-drop { animation: usb-drop 280ms cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+.usb-drop .usb-pin { animation: usb-pin 220ms 80ms cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+.usb-wiggle { animation: usb-wiggle 450ms ease-in-out; }
+.usb-settle { animation: usb-settle 340ms ease-out; }
+.usb-dot-live { animation: usb-breathe 2.4s ease-in-out infinite; }
+.usb-dot-out { animation: usb-out 400ms ease-out forwards; }
+.usb-hop { animation: usb-hop 260ms var(--ease-squish, ease-out); }
+@keyframes usb-drop { from { opacity: 0; transform: translateY(-24px) scale(1.15) rotate(-3deg); } }
+@keyframes usb-pin { from { opacity: 0; transform: translateY(-14px) scale(1.7); } }
+@keyframes usb-wiggle { 20%, 60% { transform: rotate(-5deg); } 40%, 80% { transform: rotate(5deg); } }
+@keyframes usb-settle { 30% { transform: rotate(3deg); } 65% { transform: rotate(-1.5deg); } }
+@keyframes usb-breathe { 50% { scale: 1.22; } }
+@keyframes usb-out { to { opacity: 0; scale: 0.4; } }
+@keyframes usb-hop { 45% { translate: 0 -7px; scale: 1.08; } }
+
+/* the wrapped doodle note */
+.usb-ribbon { position: absolute; background: var(--oh-primary); }
+.usb-untie .usb-ribbon-v { animation: usb-pull-v 420ms 60ms ease-in forwards; }
+.usb-untie .usb-ribbon-h { animation: usb-pull-h 420ms 60ms ease-in forwards; }
+.usb-untie .usb-bow { animation: usb-bow 380ms ease-in forwards; }
+.usb-untie { animation: usb-flip 220ms 400ms ease-in forwards; }
+@keyframes usb-pull-v { to { transform: translateY(110%); opacity: 0; } }
+@keyframes usb-pull-h { to { transform: translateX(110%); opacity: 0; } }
+@keyframes usb-bow { 40% { transform: scale(1.25) rotate(8deg); } to { transform: scale(0.2) rotate(60deg); opacity: 0; } }
+@keyframes usb-flip { to { transform: perspective(600px) rotateY(88deg); } }
+.usb-float { animation: usb-float 4.5s ease-in-out infinite; }
+@keyframes usb-float { 50% { transform: translateY(-6px) rotate(1.5deg); } }
+
+/* the tide */
+.usb-ghost { animation: usb-ghost 620ms var(--at) ease-in both; }
+.usb-return { animation: usb-return 320ms var(--at) ease-out both; }
+@keyframes usb-ghost { to { transform: translate(var(--dx), 64px) rotate(var(--turn)); opacity: 0; } }
+@keyframes usb-return { from { transform: translate(var(--dx), 64px) rotate(var(--turn)); opacity: 0; } }
+.usb-wave { animation: usb-wave var(--dur) cubic-bezier(0.4, 0.1, 0.6, 1) both; }
+.usb-wave[data-back='true'] { animation-direction: reverse; }
+@keyframes usb-wave { from { transform: translateY(-62%); } to { transform: translateY(105%); } }
+.usb-sheen { background: linear-gradient(color-mix(in oklab, var(--oh-primary) 22%, transparent), color-mix(in oklab, var(--oh-primary) 8%, transparent)); animation: usb-dry 1.2s 1.1s ease-out both; }
+@keyframes usb-dry { to { opacity: 0; } }
+.usb-fade { animation: usb-fade 120ms linear both; }
+@keyframes usb-fade { from { opacity: 0; } }
+
+.usb-peek { animation: usb-peek 1.25s ease-in-out both; }
+@keyframes usb-peek { 0%, 100% { transform: translateY(-100%); } 25%, 75% { transform: translateY(-28%); } }
+.usb-paw-l { animation: usb-paw-l 1.6s ease-in-out both; }
+.usb-paw-r { animation: usb-paw-r 1.6s ease-in-out both; }
+@keyframes usb-paw-l { 25%, 45% { transform: translate(7px, -5px) rotate(12deg); } 35% { transform: translate(3px, 0) rotate(4deg); } }
+@keyframes usb-paw-r { 25%, 45% { transform: translate(-7px, -5px) rotate(-12deg); } 35% { transform: translate(-3px, 0) rotate(-4deg); } }
+.usb-ink-away { animation: usb-ink-away 300ms ease-in forwards; }
+@keyframes usb-ink-away { to { transform: translateY(100%); opacity: 0.4; } }
+.usb-send { animation: usb-send 620ms ease-in forwards; }
+@keyframes usb-send { 35% { transform: scale(0.42) rotate(-4deg); } 55% { transform: scale(0.42) translateY(12px) rotate(3deg); } to { transform: scale(0.36) translateY(-260%) rotate(10deg); } }
+.usb-arrive { animation: usb-arrive 260ms var(--ease-squish, ease-out) backwards; }
+@keyframes usb-arrive { from { transform: translateX(24px); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .usb-drop, .usb-settle, .usb-wiggle, .usb-dot-live, .usb-hop, .usb-float, .usb-paw-l, .usb-paw-r, .usb-arrive, .usb-drop .usb-pin { animation: none; }
+}
+[data-still='true'] :is(.usb-drop, .usb-settle, .usb-wiggle, .usb-dot-live, .usb-hop, .usb-float, .usb-paw-l, .usb-paw-r, .usb-arrive, .usb-pin) { animation: none; }

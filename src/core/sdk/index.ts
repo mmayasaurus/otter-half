@@ -4,7 +4,8 @@ export type {
   Channel, MemberInit, CodeTicket, BlobInfo, UploadOpts, ExportBundle,
 } from './types';
 export { ConflictError, OfflineError, ApiError } from './types';
-export { db, newId, now, channel, setPresence, setPresenceRoute, blobs, session, onSyncError } from './runtime';
+export { db, newId, now, channel, setPresence, setPresenceRoute, session, onSyncError } from './runtime';
+export { blobs } from './blobs';
 export {
   useCollection, useDoc, useSession, useMe, usePartner, useMembers, useSpace, useConnection, usePresence,
   useChannel,

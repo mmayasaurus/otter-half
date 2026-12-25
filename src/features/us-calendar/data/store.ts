@@ -1,0 +1,269 @@
+// Every write to plans and Someday ideas (spec 4.4–4.7, 5.7). Plain optimistic writes only: all of it works offline.
+import { db, newId, now, type BatchOp } from '@/core/sdk';
+import { notify } from '@/core/services';
+import { keep, moment, unkeep } from '@/kits/us-common-kit';
+import { addDays, keyBetween, restore, softDelete, sortByPos } from '@/kits/us-plan-kit';
+import {
+  EVENTS, EXCEPTIONS, SOMEDAY, eventRef, exceptionId, isWrapped, occRef, occRoute, routes,
+  type CalEvent, type CalException, type EventFields, type LocalDay, type Occ, type OccState, type Row, type Rule, type SomedayIdea,
+} from '../model';
+import { buildOcc, planPatternChange, type PatternChange } from '../logic/expand';
+import { diffFields, exceptionPatch } from '../logic/change';
+import { background, json, type Actor } from './core';
+import { digestKey, queueDigest } from './digest';
+
+/** A rule as a merge patch that replaces the old one: parts it does not have are cleared. */
+const ruleJson = (r: Rule | null): Rule | null =>
+  r && ({ mode: 'schedule', every: r.every, unit: r.unit, anchor: r.anchor, weekdays: r.weekdays ?? null, monthDay: r.monthDay ?? null, until: r.until ?? null } as unknown as Rule);
+
+const strip = <T extends object>(o: T): T =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0))) as T;
+
+const eventRow = (id: string): Row<CalEvent> | undefined => {
+  const d = db.get<CalEvent>(EVENTS, id);
+  return d?.data ? { id, data: d.data } : undefined;
+};
+const exceptionRow = (id: string): Row<CalException> | undefined => {
+  const d = db.get<CalException>(EXCEPTIONS, id);
+  return d?.data ? { id, data: d.data } : undefined;
+};
+/** How an occurrence reads right now, straight from the documents. */
+export function currentOcc(eventId: string, occDay: LocalDay | null): Occ | null {
+  const ev = eventRow(eventId);
+  return ev ? buildOcc(ev, occDay, occDay ? exceptionRow(exceptionId(eventId, occDay)) : undefined) : null;
+}
+
+// ── create ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+export function createEvent(data: CalEvent, ideaId?: string): string {
+  const id = newId();
+  // `title` stays even when empty: only a wrapped surprise has no title, and those are written elsewhere.
+  const doc = json({ ...strip(data), title: data.title, allDay: data.allDay, ...(ideaId ? { fromSomeday: ideaId } : {}) });
+  background('adding a plan', ideaId
+    ? db.batch([{ op: 'set', coll: EVENTS, id, data: doc }, { op: 'merge', coll: SOMEDAY, id: ideaId, patch: { scheduledAs: id, scheduledOn: data.day } }])
+    : db.set(EVENTS, id, doc));
+  moment('calendar.planned', { about: eventRef(id, data.title), quiet: true });
+  const first = data.repeat ? data.day : null;
+  queueDigest(id, null, buildOcc({ id, data }, first), routes.event(id));
+  return id;
+}
+
+/** One occurrence's own document. After a reset it starts afresh: a merge would stay deleted, or revive old changes. */
+function writeException(eventId: string, occDay: LocalDay, patch: object): Promise<unknown> {
+  const id = exceptionId(eventId, occDay);
+  const base = { v: 1, eventId, occDay };
+  return db.get<CalException>(EXCEPTIONS, id)?.data?.deletedAt != null
+    ? db.set(EXCEPTIONS, id, json(strip({ ...base, ...patch })))
+    : db.merge(EXCEPTIONS, id, json({ ...base, ...patch }));
+}
+
+// ── edit ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+const clearedOutcome = (occ: Occ, dayChanged: boolean): Pick<OccState, 'outcome' | 'happenedAt'> | object =>
+  (dayChanged && (occ.state.outcome || occ.state.happenedAt) ? { outcome: null, happenedAt: null } : {});
+
+/** Save a one-off. `before` is what the editor loaded; only the fields that changed are written. */
+export function saveOneOff(occ: Occ, before: EventFields, after: EventFields, repeat: Rule | null): void {
+  const was = currentOcc(occ.eventId, null) ?? occ;
+  const patch: Record<string, unknown> = { ...diffFields(before, after), ...clearedOutcome(occ, before.day !== after.day) };
+  if (repeat) patch.repeat = ruleJson(repeat);
+  if (Object.keys(patch).length === 0) return;
+  background('saving a plan', db.merge(EVENTS, occ.eventId, json(patch)));
+  const ev = eventRow(occ.eventId);
+  queueDigest(occ.eventId, was, ev ? buildOcc(ev, repeat ? ev.data.day : null) : null, routes.event(occ.eventId));
+}
+
+/** "Just this one": the changes live on the occurrence's own document. */
+export function saveThisOne(occ: Occ & { occDay: LocalDay }, series: EventFields, before: EventFields, after: EventFields): void {
+  const patch = exceptionPatch(series, before, after);
+  if (Object.keys(patch).length === 0) return;
+  const was = currentOcc(occ.eventId, occ.occDay) ?? occ;
+  background('saving one day', writeException(occ.eventId, occ.occDay, { patch, ...clearedOutcome(occ, before.day !== after.day) }));
+  queueDigest(occ.key, was, currentOcc(occ.eventId, occ.occDay), occRoute(occ));
+}
+
+/** What "Every one" would do to the pattern, so the editor can ask before one-day changes are dropped. */
+export function previewSeries(
+  ev: Row<CalEvent>, occDay: LocalDay, after: EventFields, repeat: Rule | null, exceptions: readonly Row<CalException>[], today: LocalDay,
+): { plan: PatternChange; drops: number } {
+  const plan = planPatternChange(ev, exceptions, { occDay, day: after.day, endDay: after.endDay ?? null, repeat }, today);
+  const resets = new Set(plan.mode === 'finished' ? [] : plan.resets);
+  const drops = exceptions.filter((x) => resets.has(x.id) && (x.data.cancelled || Object.keys(x.data.patch ?? {}).length > 0)).length;
+  return { plan, drops };
+}
+
+/** "Every one". Resolves the event to open afterwards: a running series carries on as a new one. */
+export function saveSeries(ev: Row<CalEvent>, occDay: LocalDay, before: EventFields, after: EventFields, plan: PatternChange, by: Actor): string {
+  const { day: _d, endDay: _e, ...fields } = diffFields(before, after);
+  const was = currentOcc(ev.id, occDay) ?? buildOcc(ev, occDay);
+  const resets: BatchOp[] = plan.mode === 'finished' ? []
+    : plan.resets.map((id) => ({ op: 'merge', coll: EXCEPTIONS, id, patch: { deletedAt: now(), deletedBy: by.me.id } }));
+  const shown = (id: string): Occ | null => {
+    const row = eventRow(id);
+    if (!row) return null;
+    return buildOcc(row, !row.data.repeat ? null : after.day >= row.data.day ? after.day : row.data.day);
+  };
+
+  if (plan.mode === 'split') {
+    const id = newId();
+    // Everything the old plan was and the form changed, but none of what happened to it.
+    const { fromSomeday: _s, outcome: _o, happenedAt: _h, keptAt: _k, memorySentAt: _m, packingSentAt: _p, dismissed: _x, repeat: _r, ...old } = ev.data;
+    const data = strip({ ...old, ...after, day: plan.day, endDay: plan.endDay, repeat: plan.repeat });
+    background('changing a series', db.batch([
+      { op: 'merge', coll: EVENTS, id: ev.id, patch: { repeat: { until: plan.until } } },
+      { op: 'set', coll: EVENTS, id, data: json({ ...data, title: after.title, allDay: after.allDay }) },
+      ...resets,
+    ]));
+    queueDigest(ev.id, was, shown(id), routes.event(id));
+    return id;
+  }
+
+  const patch: Record<string, unknown> = { ...fields };
+  if (plan.mode === 'place') {
+    if (plan.day !== ev.data.day) patch.day = plan.day;
+    if ((plan.endDay ?? null) !== (ev.data.endDay ?? null)) patch.endDay = plan.endDay;
+    if (JSON.stringify(plan.repeat) !== JSON.stringify(ev.data.repeat ?? null)) patch.repeat = ruleJson(plan.repeat);
+  }
+  if (Object.keys(patch).length === 0 && resets.length === 0) return ev.id;
+  background('saving a series', db.batch([{ op: 'merge', coll: EVENTS, id: ev.id, patch: json(patch) }, ...resets]));
+  queueDigest(ev.id, was, shown(ev.id), routes.event(ev.id));
+  return ev.id;
+}
+
+/** Per-occurrence state: on the event for a one-off, on the occurrence's own document in a series. */
+export function patchOccState(occ: Pick<Occ, 'eventId' | 'occDay'>, patch: OccState): void {
+  if (occ.occDay === null) background('saving how it went', db.merge(EVENTS, occ.eventId, json(patch)));
+  else background('saving how it went', writeException(occ.eventId, occ.occDay, patch));
+}
+
+// ── delete ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+const quietDown = (key: string): void => background('clearing a notice', notify.clear(digestKey(key)));
+
+const dropKeepsake = (o: Occ): void => {
+  if (o.state.happenedAt || o.state.keptAt) background('taking back a keepsake', unkeep(occRef(o)));
+};
+
+/** A whole plan. Returns its undo. */
+export function removeEvent(id: string, by: Actor): () => void {
+  const ev = eventRow(id);
+  if (!ev) return () => undefined;
+  const shown = buildOcc(ev, ev.data.repeat ? ev.data.day : null);
+  background('removing a plan', softDelete(EVENTS, id, by.me.id));
+  const idea = ev.data.fromSomeday ? db.get<SomedayIdea>(SOMEDAY, ev.data.fromSomeday) : undefined;
+  const linked = idea?.data?.scheduledAs === id;
+  if (idea && linked) background('returning an idea', db.merge(SOMEDAY, idea.id, { scheduledAs: null, scheduledOn: null }));
+  dropKeepsake(shown);
+  for (const x of db.list<CalException>(EXCEPTIONS)) {
+    if (x.data?.eventId === id && (x.data.happenedAt || x.data.keptAt)) dropKeepsake(buildOcc(ev, x.data.occDay, { id: x.id, data: x.data }));
+  }
+  quietDown(id);
+  queueDigest(id, shown, null, routes.day(shown.day));
+  return () => {
+    background('putting a plan back', restore(EVENTS, id));
+    if (idea && linked) background('scheduling an idea', db.merge(SOMEDAY, idea.id, { scheduledAs: id, scheduledOn: ev.data.day }));
+    if (shown.state.happenedAt && shown.kind === 'date') background('keeping a date', keep({ day: shown.day, kind: 'date', title: shown.title, by: 'both', source: occRef(shown) }));
+    queueDigest(id, null, currentOcc(id, ev.data.repeat ? ev.data.day : null), routes.event(id));
+  };
+}
+
+/** One day of a series. Returns its undo. */
+export function cancelOcc(occ: Occ & { occDay: LocalDay }): () => void {
+  const id = exceptionId(occ.eventId, occ.occDay);
+  background('taking one day off', writeException(occ.eventId, occ.occDay, { cancelled: true }));
+  dropKeepsake(occ);
+  quietDown(occ.key);
+  queueDigest(occ.key, occ, null, routes.day(occ.day));
+  return () => {
+    background('putting a day back', db.merge(EXCEPTIONS, id, { cancelled: null }));
+    queueDigest(occ.key, null, currentOcc(occ.eventId, occ.occDay), occRoute(occ));
+  };
+}
+
+/** This day and everything after it. Returns its undo. */
+export function endSeriesBefore(occ: Occ & { occDay: LocalDay }, by: Actor): () => void {
+  const ev = eventRow(occ.eventId);
+  if (!ev?.data.repeat) return () => undefined;
+  if (occ.occDay === ev.data.day) return removeEvent(occ.eventId, by);
+  const until = ev.data.repeat.until ?? null;
+  background('ending a series', db.merge(EVENTS, occ.eventId, { repeat: { until: addDays(occ.occDay, -1) } }));
+  queueDigest(occ.key, occ, null, routes.day(occ.day));
+  return () => {
+    background('extending a series', db.merge(EVENTS, occ.eventId, { repeat: { until } }));
+    queueDigest(occ.key, null, currentOcc(occ.eventId, occ.occDay), occRoute(occ));
+  };
+}
+
+export const restoreEvent = (id: string): void => background('putting a plan back', restore(EVENTS, id));
+
+// ── date nights ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** "Yes, it did". Returns true when this was the first yes, which is the one that makes the keepsake. */
+export function sayYes(occ: Occ, by: Actor): boolean {
+  const live = currentOcc(occ.eventId, occ.occDay) ?? occ;
+  const first = Object.keys(live.state.outcome?.yes ?? {}).length === 0;
+  const at = now();
+  patchOccState(occ, { outcome: { yes: { [by.me.id]: at }, no: null }, ...(first ? { happenedAt: at } : {}) });
+  if (first) {
+    background('keeping a date', keep({ day: occ.day, kind: 'date', title: occ.title, by: 'both', source: occRef(occ) }));
+    moment('calendar.date-kept', { about: occRef(occ), quiet: true });
+  }
+  return first;
+}
+export const sayNo = (occ: Occ, by: Actor): void => patchOccState(occ, { outcome: { no: { by: by.me.id, at: now() } } });
+export function unsayYes(occ: Occ): void {
+  patchOccState(occ, { outcome: null, happenedAt: null });
+  background('taking back a keepsake', unkeep(occRef(occ)));
+}
+
+// ── Someday ────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface IdeaDraft { title: string; emoji?: string | null; note?: string | null; who?: SomedayIdea['who']; from?: SomedayIdea['from'] }
+
+/** The tray: ideas without a live plan, in their order. */
+export function trayIdeas(ideas: readonly Row<SomedayIdea>[], events: readonly Row<CalEvent>[]): { open: Row<SomedayIdea>[]; placed: Row<SomedayIdea>[] } {
+  const live = new Set(events.filter((e) => e.data.deletedAt == null).map((e) => e.id));
+  const mine = ideas.filter((i) => i.data.deletedAt == null);
+  const isPlaced = (i: Row<SomedayIdea>): boolean => !!i.data.scheduledAs && live.has(i.data.scheduledAs);
+  const byPos = sortByPos(mine.filter((i) => !isPlaced(i)).map((row) => ({ id: row.id, pos: row.data.pos, row }))).map((x) => x.row);
+  return { open: byPos, placed: mine.filter(isPlaced).sort((a, b) => ((a.data.scheduledOn ?? '') < (b.data.scheduledOn ?? '') ? 1 : -1)) };
+}
+
+const topKey = (): string => {
+  const first = db.list<SomedayIdea>(SOMEDAY).filter((d) => d.data && d.data.deletedAt == null).map((d) => d.data.pos).sort()[0];
+  return keyBetween(null, first ?? null);
+};
+
+/** A new idea goes to the top of the tray. */
+export function addIdea(d: IdeaDraft, by: Actor): string {
+  const id = newId();
+  background('adding an idea', db.set(SOMEDAY, id, json(strip({ v: 1, ...d, pos: topKey(), addedBy: by.me.id }))));
+  return id;
+}
+export function editIdea(id: string, d: Pick<IdeaDraft, 'title' | 'emoji' | 'note'>): void {
+  background('saving an idea', db.merge(SOMEDAY, id, json({ title: d.title, emoji: d.emoji || null, note: d.note || null })));
+}
+export const moveIdea = (id: string, before: string | null, after: string | null): void =>
+  background('moving an idea', db.merge(SOMEDAY, id, { pos: keyBetween(before, after) }));
+export const ideaToTop = (id: string): void => background('moving an idea', db.merge(SOMEDAY, id, { pos: topKey() }));
+export function removeIdea(id: string, by: Actor): () => void {
+  background('removing an idea', softDelete(SOMEDAY, id, by.me.id));
+  return () => background('putting an idea back', restore(SOMEDAY, id));
+}
+
+/** A one-off goes back to being an idea; the idea it came from is revived rather than doubled. */
+export function moveToSomeday(occ: Occ, by: Actor): () => void {
+  const origin = occ.fromSomeday ? db.get<SomedayIdea>(SOMEDAY, occ.fromSomeday) : undefined;
+  let made: string | null = null;
+  if (origin?.data) background('reviving an idea', db.merge(SOMEDAY, origin.id, { deletedAt: null, scheduledAs: null, scheduledOn: null }));
+  else made = addIdea({ title: occ.title, emoji: occ.emoji, note: occ.notes?.slice(0, 280), from: occ.from }, by);
+  const undo = removeEvent(occ.eventId, by);
+  return () => {
+    undo();
+    if (made) background('removing an idea', softDelete(SOMEDAY, made, by.me.id));
+    else if (origin) background('scheduling an idea', db.merge(SOMEDAY, origin.id, { scheduledAs: occ.eventId, scheduledOn: occ.day }));
+  };
+}
+
+/** May this member change the plan? The other one's wrapped surprise is hands off. */
+export const canEdit = (o: Pick<Occ, 'surprise'>, me: string): boolean => !isWrapped(o) || o.surprise!.by === me;

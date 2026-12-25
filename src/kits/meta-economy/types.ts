@@ -52,7 +52,7 @@ export interface RewardReceipt {
   /** The request's main currency was reduced by a daily cap. */
   resting: boolean;
   levelUp?: { from: number; to: number };
-  /** Accepted, will be paid when the Raft is reachable (one-offs, pair settlement). */
+  /** Accepted; the purse moves when the Raft is reachable. */
   pending?: boolean;
   /** pairHalf only. */
   pair?: 'half' | 'complete';
@@ -91,18 +91,18 @@ export interface Preview {
 
 // ----- stored documents (collections `meta-economy.<name>`) ------------------------------------------------
 
-/** tally/{memberId}:{dayKey} — atomic increments only. */
+/** tally/{memberId}.{dayKey} — written only by that member, atomic increments only. */
 export interface MemberTally {
   /** Repeatable Shells paid today. */
   s?: number;
   [field: string]: number | undefined;
 }
 
-/** tally/raft:{dayKey} — atomic increments only. */
+/** tally/raft.{dayKey} — atomic increments only. */
 export interface RaftTally {
   /** Pearls paid on this day label. */
   p?: number;
-  /** Repeatable Bond XP paid on this day label. */
+  /** Repeatable Bond XP paid on this day label, by both partners and by pairs. */
   x?: number;
   [field: string]: number | undefined;
 }
@@ -115,16 +115,14 @@ export interface GrantDoc {
   day: string;
   sourceId: string;
   moduleId: string;
-  /** Shells per recipient. */
+  /** What goes into the purse (an `each` row already multiplied). */
   shells: number;
   pearls: number;
   bondXp: number;
-  /** Recipients of the Shells for an `each` grant. */
-  to?: MemberId[];
   at: number;
   by: MemberId;
   device: string;
-  /** One-off grants: the payout has reached the wallet. */
+  /** The service confirmed the payout. */
   applied?: true;
   /** milestone.bond.level only. */
   level?: number;
@@ -164,7 +162,7 @@ export interface UnlocksDoc {
 
 export type LedgerKind = 'spend' | 'gift' | 'pouch' | 'lantern';
 
-/** ledger/{id}. Shell spends are private to the spender; Pearl spends and pouches are shared. */
+/** ledger/{id}. Shared, except item gifts, which are private to the buyer. */
 export interface LedgerEntry {
   id: string;
   at: number;
@@ -186,7 +184,7 @@ export interface LedgerEntry {
   /** Pouch only. */
   pouch?: 'sent' | 'opened';
   applied?: true;
-  /** Feed line posted (Pearl spends). */
+  /** Feed line posted (Pearl spends and lanterns). */
   fed?: true;
 }
 
@@ -300,7 +298,7 @@ export interface RewardsApi {
 // ----- hook results ----------------------------------------------------------------------------------------
 
 export interface WalletView {
-  /** The Shell balance (see README: one couple wallet is the store of record). */
+  /** The Raft's one Shell balance. */
   shells: number;
   /** The Raft's Pearls. */
   pearls: number;

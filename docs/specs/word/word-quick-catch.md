@@ -42,6 +42,15 @@ differently, so writing the obvious answer is a risk. In **Same Net** you score 
 obvious answer is the brave one. Either way you find out how your partner's head works, and the best answers
 go on the wall as keepers.
 
+**The first thirty seconds.** One tap on **Cast**, one on **Start**: a letter flips over, "a terrible name for a
+boat" appears, and you are already grinning at what your partner will make of your answer. There is no
+board to learn and no wrong word to be told off for.
+
+**After a month.** Clash and Same Net pull the same categories in opposite directions, so knowing your partner
+better changes how you play both. Categories take about 15 casts to come round again, the pack fills with
+ones only you two would understand, Keepers becomes a small museum of nonsense, and the "Really?" tally is a
+running joke with numbers.
+
 ---
 
 ## 2. Modes and two-player model
@@ -371,7 +380,10 @@ unless **Our place** is on, plus (when "Your own" is on) every custom category w
   cast's clock, except that in Same Net my device calm mode (`useCalmMode`) forces 0 for me only.
 - The clock never pauses: not in the background, not offline, not on reload. `RoundTimer` runs on `endsAt`.
 - Drafts: the six fields live in component state and are merged into the run document when I move between
-  categories, when the page becomes hidden, and every `DRAFT_SAVE_MS` while there are unsaved changes.
+  categories, when the page becomes hidden, and every `DRAFT_SAVE_MS` while there are unsaved changes. Every
+  run write, merges included, passes `{ private: true }`, and draft saving stops for good before step 2 below:
+  `db.merge` creates a missing document, so a late save after the delete would otherwise recreate the run as a
+  **shared** document and show the partner my answers.
 - **Reeling in** (button, timer `onExpire`, or the sweep below) runs `reelIn(drafts)`:
   1. Lock the inputs. `a = drafts.map(tidy)` (4.5); `ms = secs > 0 ? min(now() - startedAt, secs * 1000) :
      now() - startedAt`; `n` = number of non-empty answers.
@@ -393,7 +405,8 @@ Nothing is dictionary-checked (overview 3.1, last bullet).
 
 - `tidy(raw)`: trim, collapse runs of whitespace to one space, cut to `ANSWER_MAX` characters. This is what
   is stored and shown; case and accents are kept as typed.
-- `clean(text)`: lowercase, Unicode NFD with combining marks removed, `&` replaced by ` and `.
+- `clean(text)`: lowercase, Unicode NFD with combining marks removed, then the letters NFD leaves whole are
+  mapped (`æ` ae, `œ` oe, `ø` o, `ł` l, `đ` d, `ß` ss), `&` replaced by ` and `.
 - `stripArticle(clean)`: remove one leading `a `, `an ` or `the ` (the article must be followed by a space
   and at least one more letter or digit). Otherwise unchanged.
 - `lead(text)`: the first character of `stripArticle(clean(text))` that is a–z or 0–9, or `''`.
@@ -426,7 +439,8 @@ Fixtures (letter in brackets):
 | `"Ice cream"` / `"ice-creams"` | `stem` (squash differs, fold equal) |
 | `"salt & pepper"` / `"Salt and Pepper"` | `exact` |
 | `"Glass"` / `"Glasses"` | `stem` |
-| `"Bus"` / `"Buses"` | `different` by folding (too short), so only `sharesStem` can join them |
+| `"Bus"` / `"Buses"` | `stem`, through `sharesStem` only (folding gives `bus` and `buse`); `different` with a stem function that returns false |
+| `"Øresund"` [o] | on-letter |
 
 ### 4.6 Sealing and the reveal
 
@@ -470,7 +484,8 @@ When a pair is the same, both answers are valid and any verdict on them is ignor
   are not counted as the same and carry the partner's `really`.
 - I have one appeal a round. Spending it on a standing challenge makes that answer valid. It needs nobody's
   agreement: that is the point. An optional plea of up to 60 characters is shown to both.
-- **Let them go** records that I am not appealing (`cat: null`).
+- **Let them go** records that I am not appealing (`cat: -1`; never `null`, because a merge patch removes keys
+  set to `null`).
 - An appeal choice is final. If the partner withdraws the challenge I appealed, the appeal stays spent.
 - With no standing challenges there is nothing to do and nothing is written.
 
@@ -523,6 +538,10 @@ Cast results:
 - A **sweep** is a round with six matches (either style).
 
 ### 4.11 Round phases, next action, and wrapping up
+
+"Played" means the member's sealed result for the round exists (`myDone` / `theirDone`; a locked document
+counts) **or** their sheet has `played.<round>`. If my result exists but my sheet lacks the stamp (the app died
+between steps 2 and 3 of 4.4), the Lobby or Cast screen writes the stamp and deletes the leftover run document.
 
 `roundPhase(me, n)` (pure, `logic/phase.ts`), first match wins:
 
@@ -649,18 +668,20 @@ interface GameFinal {
 interface NetResult { a: string[] /* 6, tidy text, '' = blank */; ms: number; n: number }
 
 // runs / <gameId>.<n>.<memberId>       PRIVATE ({ private: true } on create) · plain writes ·
-//                                      deleted after the net is submitted
+//                                      deleted after the net is submitted; every write passes private: true
 interface RunDoc { v: 1; game: string; round: number; startedAt: number; endsAt: number /* 0 = no clock */;
   draft: string[] /* 6 */; at: number }
 
-// sheets / <gameId>.<memberId>         shared · written only by that member · nested merge patches
+// sheets / <gameId>.<memberId>         shared · written only by that member · nested merge patches;
+//                                      created by the first merge, so every patch carries v, game and by
 interface SheetDoc {
   v: 1; game: string; by: MemberId;
   played?: Partial<Record<RoundNo, number>>;                                  // when I submitted
   verdicts?: Partial<Record<RoundNo, Record<string /* '0'..'5' */, 'ok' | 'really'>>>;  // MY verdicts on
                                                                               // my partner's answers
   judged?: Partial<Record<RoundNo, number>>;                                  // when I locked them
-  appeals?: Partial<Record<RoundNo, { cat: number | null; note?: string; at: number }>>;
+  appeals?: Partial<Record<RoundNo, { cat: number /* 0..5, or -1 = let them go */;
+                                                  note?: string; at: number }>>;
   weighed?: number;
 }
 
@@ -707,8 +728,8 @@ Answer text exists in exactly three places: the sealed result, my own private ru
 (written only after the reveal). Sheets and marks never contain answer text, so nothing leaks before a
 reveal.
 
-Id budget: `gameId` must be at most 36 characters so the sealed round id `<gameId>.<n>` fits the kit's
-40-character limit (assert at creation; see section 11).
+Id budget: `newId()` is 18 characters, so the sealed round id `<gameId>.<n>` is 20 (kit limit 40), and with
+12-character member ids every document id here is far below the platform's 80.
 
 Growth: a finished cast leaves 1 cast document (about 1.6 KB), 2 sheets, 0 or 1 marks document and 6 sealed
 results: about 10 small documents. Three casts a week for a year is about 1,500 documents. No sharding in v1.
@@ -817,20 +838,25 @@ Effect with the kit's table: every finished cast pays each partner the finish re
 win bonus; a draw or a Same Net clear pays both the bonus and a Pearl; a loss pays the same finish reward as a
 win minus the bonus. Practice, stars, custom categories and dropped casts pay nothing.
 
-Stats recorded by the kit: plays, wins, losses, draws and best score per member with head-to-head for Clash;
-`done` for Same Net. The Tally card derives everything else from `final` in cast documents (matches, best
+Stats recorded by the kit: plays, wins, losses and draws per member with head-to-head for Clash; `done` for Same
+Net. The platform's `bestScore` mixes both styles (Clash totals and Same Net sums), so never show it: the best
+Clash total is derived per style, like the rest. The Tally card derives everything else from `final` in cast documents (matches, best
 Same Net, "Really?" counts, appeals spent).
 
 ### 7.2 Notifications (`notify.partner`, feature `word-quick-catch`; inbox now, push later)
 
-`K` = `'word-quick-catch:' + gameId`. One key per kind per cast, so each kind is a single inbox item.
+`K` = `'word-quick-catch:' + gameId`; `<to>` = the recipient's member id. One key per kind per cast and
+recipient, so each kind is a single inbox item. The recipient id must be in the key: `notify.clear(key)` removes
+that key from **both** inboxes, and reveal and appeal items travel in both directions within one cast, so a
+shared key would let one partner's clear delete the other's unread item. Every clearing condition below is
+checked in the handler that satisfies it and again when the Lobby or Cast screen mounts.
 
 | Trigger | To | `kind` | Key | Title / body | Link | Cleared by the recipient's phone when |
 |---------|----|--------|-----|--------------|------|----------------------------------------|
-| Cast created | partner | `turn` | `K:play` | "{me} cast a Quick Catch" / "Three rounds of {style}. Play your half whenever." | cast | they submit any net in that cast |
-| A sealed pair completes (the second finisher's `reelIn`) | first finisher | `info` | `K:reveal` | "A reveal is ready" / "Round {n} with {me}" | round | no round of that cast is in `reveal` for them |
-| I lock verdicts with at least one Really? | partner | `turn` | `K:appeal` | "{me} raised an eyebrow" / "{k} of your round {n} answers got a Really? You have one appeal." | round | they have no round in `appeal` in that cast |
-| Cast wrapped | the partner whose phone did not write the wrap | `info` | `K:done` | "The catch is in" / "Your Quick Catch with {me} is ready to weigh." | cast | they weigh it |
+| Cast created | partner | `turn` | `K:play:<to>` | "{me} cast a Quick Catch" / "Three rounds of {style}. Play your half whenever." | cast | they submit any net in that cast |
+| A sealed pair completes (the second finisher's `reelIn`) | first finisher | `info` | `K:reveal:<to>` | "A reveal is ready" / "Round {n} with {me}" | round | no round of that cast is in `reveal` for them |
+| I lock verdicts with at least one Really? | partner | `turn` | `K:appeal:<to>` | "{me} raised an eyebrow" / "{k} of your round {n} answers got a Really? You have one appeal." | round | they have no round in `appeal` in that cast |
+| Cast wrapped | the partner whose phone did not write the wrap | `info` | `K:done:<to>` | "The catch is in" / "Your Quick Catch with {me} is ready to weigh." | cast | they weigh it |
 
 Never sent: "your partner played a round", anything about time taken or a clock running out, reminders about
 an unplayed cast, anything when a cast is let go. There is no nudge button.
@@ -842,16 +868,21 @@ an unplayed cast, anything when a cast is let go. There is no nudge button.
 | A sweep in Same Net | `sweep.<gameId>.<n>` | "wrote the same six answers in a round of Quick Catch" | yes |
 | A sweep in Clash | `sweep.<gameId>.<n>` | "wrote the same six answers in Clash and scored nothing at all" | yes |
 | A Clash draw | (posted by the kit) | "finished dead level in Quick Catch" | yes |
-| Casts finished: 10, 25, 50, 100 | `casts.<count>` | "finished their 25th Quick Catch" | yes |
+| Casts finished: 10, 25, 50, 100 | `casts.<count>` | "finished Quick Catch number 25" | yes |
 | A keeper posted by hand | `keeper.<starId>` | `keeperFeedText(star)`: "kept 'Bobbing Betty' as a terrible name for a boat" | no |
 
 `keeperFeedText` (pure): `kept '<answer>' as <category text>`; if longer than 90 characters, shorten the
 category with an ellipsis first, then the answer. Routine results are never posted.
 
+Together posts are shown as "You two ...", so their texts must read naturally after both "You two" and a name (no
+"their"). For the cast milestones, `count` is this cast's position among all `done` casts ordered by `doneAt`
+then id, not the total at the moment of weighing, so both phones agree and no milestone is skipped when casts
+are weighed out of order.
+
 ### 7.4 Tracked
 
-Per member (platform stats): plays, Clash wins / losses / draws, best Clash score. Per Raft (derived): casts
-finished, total matches, best Same Net, sweeps, "Really?" made per partner, appeals spent per partner,
+Per member (platform stats): plays, Clash wins / losses / draws. Per Raft (derived from `final`): best Clash total
+per partner, casts finished, total matches, best Same Net, sweeps, "Really?" made per partner, appeals spent per partner,
 keepers count, days both played (kit tally).
 
 ---
@@ -883,8 +914,9 @@ All sound and haptics through `@/core/fx` and `wordFx`; all motion honours `useR
   and `sfx.play('win')` for the winner, a gentle `sfx.play('success')` for the other; draw → the two otters
   hold paws and `celebrate('hearts')`; Same Net → the tier name stamps in, `celebrate('stars')` from Good
   haul upwards.
-- Otter cameos use `OtterAvatar` with whatever moods the UI kit provides; without a matching mood, the
-  eyebrow and sheepish poses are a small SVG overlay drawn in this module.
+- Otter cameos use `OtterAvatar` moods: `worried` for the sheepish bonk, `love` for a draw or sweep, `excited`
+  for the Clash winner, `happy` for the finale otherwise, `calm` elsewhere. There is no eyebrow mood, so the
+  raised eyebrow is a small SVG overlay drawn in this module.
 
 ---
 
@@ -921,6 +953,8 @@ a link to Categories. Sound, haptics and reduced motion are device preferences o
 2. In that reveal B says Really? to one of A's answers and locks verdicts; A sees the `appeal` banner,
    appeals with a plea, and both phones show the answer as valid with the plea; the round becomes final on
    both.
+   When both partners hold an unread reveal or appeal item for the same cast, one clearing theirs leaves the
+   other's in place.
 3. Both finish rounds 2 and 3; one phone wraps the cast (`status: 'done'` written exactly once under a
    simultaneous attempt); both tap **Weigh the catch**; totals on both phones equal `scoreGame` on the same
    documents; the winner gets the win bonus once, both get the finish reward once, and weighing again grants
@@ -934,12 +968,13 @@ a link to Categories. Sound, haptics and reduced motion are device preferences o
    after the undo no control for that category remains. **Not the same** behaves the same way on a stem
    match. An exact match offers no control.
 8. One appeal a round: after spending it, other challenged rows offer nothing; **Let them go** settles the
-   round; an appeal choice cannot be changed.
+   round, and is still settled after both phones reload; an appeal choice cannot be changed.
 9. **Fine, I'll allow it** turns a Really? into an accept until the round is final and is never offered for
    an appealed answer; an accept can never become a Really? after lock-in.
 10. The clock does not pause: start a round, background the app for 20 s, return, and the timer has lost 20
     s. Kill the app mid-round, reopen after the end time, and the saved draft is submitted automatically
-    once; reopen before the end time and the round resumes with the draft.
+    once; reopen before the end time and the round resumes with the draft. At no point does the partner's
+    phone hold a `runs` document of mine, including after the net is submitted.
 11. A No-clock cast shows no countdown for either partner and submits only on **Done**. In Same Net, a
     device with calm mode on has no clock while the partner's device keeps it.
 12. I can play all three rounds before my partner plays any; each seals; the waiting panel always shows
@@ -975,7 +1010,8 @@ about 350 lines of tests. No dictionary, no canvas, no realtime.
 
 ```
 feature.ts            id, title 'Quick Catch', tagline 'One letter, six categories, 75 seconds', icon '🎣',
-                      keywords ['categories', 'letter', 'quick'], load, widget
+                      keywords ['categories', 'letter', 'quick'], load, widget, shelf 'word',
+                      models ['versus', 'coop'], minutes [2, 10], soloPlay 'full', offlineSolo true
 App.tsx               route switch (nav.match), VouchInbox, WordToastHost                        ~60
 config.ts  types.ts   constants (4.1), document and view types (5)                               ~110
 logic/answers.ts      tidy, clean, stripArticle, lead, onLetter, allLetter, squash, fold, relation  ~90
@@ -996,7 +1032,7 @@ e2e.play.mjs          README.md
 
 - `answers.test.ts`: every fixture in 4.5; `relation` with an injected `stem` function.
 - `score.test.ts`: the worked example in both styles; blank and off-letter cells; challenge, appeal,
-  withdrawn challenge; marks (`same`, `split`, undone); bonus only when base points are above 0; provisional
+  withdrawn challenge, let-go (`cat: -1`); marks (`same`, `split`, undone); bonus only when base points are above 0; provisional
   flag; `scoreGame` winner, draw, tier boundaries (2/3, 5/6, 9/10, 13/14), sweeps; `keeperFeedText` length.
 - `draw.test.ts`: golden seed for letters and categories; the properties in checklist items 14 and 15.
 - `phase.test.ts`: every row of the `roundPhase` table from both partners' sides; `nextAction` priority;
@@ -1013,18 +1049,19 @@ an appeal, finale. No step waits for a real 75 s clock.
 
 **Assumptions about kits and platform, and what to do if they differ**
 
-1. `sharesStem(a, b)` from `word-kit` is pure, synchronous and needs no loaded dictionary. If it needs a
-   `Dictionary`, do not load one: pass a stem function that returns false and rely on `fold`.
-2. `useSealedRound` with `sealing: 'strict'` accepts round ids up to 40 characters and results up to 2,000
-   bytes (a full net is under 1,100 bytes worst case). If `newId()` is longer than 36 characters, use
-   `gameId = newId().slice(-36)` only if uniqueness is preserved by the platform's id layout; otherwise write
-   `docs/requests/word-quick-catch--round-id-length.md` and key rounds by a 12-character hash of the id.
+1. `sharesStem(a, b)` from `word-kit` is pure and needs no dictionary (`word-kit` 4.8). It takes a–z words only
+   and returns false for equal words; `relation` guards both cases. If the kit is not built yet, inject a stem
+   function that returns false and rely on `fold`.
+2. `useSealedRound` with `sealing: 'strict'` accepts results up to 2,000 bytes (a net of six 40-character
+   answers in a Latin script is under 600). Before submitting, measure the UTF-8 size of the JSON; if six
+   answers of emoji or non-Latin text ever exceed 1,900 bytes, shorten the longest answer, by whole code
+   points, until it fits.
 3. The sealed hook's `submit` is the only way to write a result, which is why the sweep mounts a headless
    component instead of calling a function.
 4. Private documents sync to the author's other devices. If they are per device, a second device simply
    cannot resume a run; nothing else changes.
-5. `notify.partner` with an existing `key` replaces the earlier item, and the recipient's phone may call
-   `notify.clear(key)`. If keys do not replace, send `K:reveal` only when no such item is outstanding.
+5. `notify.partner` with an existing `key` replaces that recipient's earlier item and marks it unread again;
+   `notify.clear(key)` acts on both inboxes (hence the recipient id in every key, 7.2).
 6. `rng(seed)` offers `int`, `pick`, `shuffle` and `fork` as in PLATFORM 10; `raftSeed` is exported by
    `word-duo-kit`.
 7. `SealedRevealCard` accepts small text slots; `SealedWaiting` fills the action list to three.

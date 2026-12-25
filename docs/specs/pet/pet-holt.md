@@ -2,8 +2,8 @@
 
 Kind: feature · Size: L (upper end) · Priority: 2 · Route: `/f/pet-holt`
 Depends on: `pet-otter-kit`, `pet-cove-kit`, `pet-goods-kit` (plus `@/core/*`). Nothing else.
-Collections owned: `pet-holt.placements`, `pet-holt.layouts`, `pet-holt.builds`. Two private per-member settings
-through `useMySetting` (`pet-holt.seenAt`, `pet-holt.sound`) and one shared setting (`pet-holt.feed`).
+Collections owned: `pet-holt.placements`, `pet-holt.layouts`, `pet-holt.builds`, `pet-holt.me` (private). Two private
+per-member settings through `useMySetting` (`pet-holt.sound`, `pet-holt.flags`) and one shared setting (`pet-holt.feed`).
 Realtime channel: `pet-holt.live`.
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/pet/_overview.md`. Numbers are starting values.
 
@@ -12,7 +12,8 @@ changing any data shape, but is not part of the v1 definition of done.
 
 Platform calls are written against the code in `src/core` as it stands (one shared couple wallet,
 `rewards.spend({ feature, reason, shells }) → boolean`, `useMySetting` stored as a private document). Where a
-`docs/api/*.md` reference says otherwise at build time, the reference wins and the rule stays the same.
+`docs/api/*.md` reference says otherwise at build time, the reference wins and the rule stays the same. Section 12 lists
+what changed since the first draft.
 
 ---
 
@@ -309,7 +310,7 @@ of 1 × 1; blankets are `rack` pieces.
 | Zone | Where it sits | Position | Size limits (cells) | Collides with |
 |---|---|---|---|---|
 | `floor` | on the floor line, rising `h` cells | `x`, `depth` 0 or 1 | w 1..4, h 1..5 | floor pieces of the same depth whose columns overlap |
-| `rug` | flat in the floor band | `x` | w 2..5 | other rugs |
+| `rug` | flat in the floor band, centred in it | `x` | w 1..5, h 1..2 (drawn only) | other rugs |
 | `wall` | on the wall grid | `x`, `y` | w 1..4, h 1..4 | wall pieces and fixtures whose rectangles overlap |
 | `hang` | from the ceiling, dropping `h` cells | `x`, `depth` 0 or 1 | w 1..4, h 1..4 | hang pieces of the same depth whose columns overlap |
 | `water` | floating in the Mouth | `x` (0..2) | w 1..3, h 1..2 | other water pieces |
@@ -319,6 +320,9 @@ of 1 × 1; blankets are `rack` pieces.
 Allowed columns: nook floor, rug and hang 0..5; commons floor, rug and hang 3..11 (floor depth 0 also 0..2
 once the dock is built). A piece must lie entirely inside its allowed columns and rows. Hook slots (later)
 accept `hang` pieces with w 1 and h ≤ 2.
+
+A rug's `h` never takes part in collisions. The floor band is one cell tall and seen at a slant, so a rug's art (drawn
+from above, `w` × `h`) is squashed to it: `transform: scaleY(min(1, 0.9 / h))` about its centre.
 
 Rules that follow from the lanes: a tall floor piece may stand in front of a picture (they are different
 zones); a rug may lie under a chair; nothing in one zone ever blocks another zone. `flip` mirrors the art
@@ -425,9 +429,11 @@ repair lands.
 
 ### 4.8 Paw flags, the feed line, the first-time reward [v1]
 
-**Seen time.** `seenAt` is my private setting `pet-holt.seenAt` (default 0). On mount the Holt reads it once
-into `entrySeenAt`; if it is 0 (my first ever visit) `entrySeenAt = now()`. When the Holt unmounts or the page
-becomes hidden, it writes `seenAt = now()`. The partner can never read it.
+**Seen time.** `seenAt` lives in my private document `pet-holt.me/{me.id}` (section 5). On mount the Holt awaits
+`db.load('pet-holt.me')`, then reads it once into `entrySeenAt`; if there is none (my first ever visit)
+`entrySeenAt = now()`. Until the load resolves no flag is drawn and nothing is written: a setting hook would hand
+back its fallback while loading, which would look like a first visit and swallow every flag. When the Holt unmounts or
+the page becomes hidden, and only after that first read, it writes `seenAt = now()`. The partner can never read it.
 
 **A piece is flagged on my phone** when `arrived.by` is my partner, `arrived.at > entrySeenAt`, it is in the
 commons or the partner's nook, and I have not tapped it this session. At most the 5 newest flags are drawn;
@@ -443,8 +449,11 @@ watched them pop in. The placer sees no flags of their own and never learns whet
 2. If I made at least one arrival this session: the first-time reward (section 7), keyed per member.
 3. If both nooks and the commons now each hold at least one piece: the "moved in" feed line (section 7), keyed
    once per Raft.
-4. If my partner is not in the den and I made an arrival: a toast with **Show {partner}** for 8 s, which sends
-   one nudge through `useNudge('pet-holt:show')` (the platform allows one per hour).
+4. If I made at least one arrival: `noteRippleEvent('decor-placed')` once, not awaited (the kit ignores it until
+   ripples ship).
+5. If my partner is not in the den and I made an arrival: a toast with **Show {partner}** for 8 s, which sends
+   one nudge through `useNudge('pet-holt:show')` (the platform allows one per hour; hide the button while
+   `can` is false).
 
 ### 4.9 Where the otters are [v1]
 
@@ -476,19 +485,25 @@ So that nobody's first visit is to an empty room.
 - **My crate**: the first time I open the Holt there is a crate in my nook. Opening it gives me three
   personal pieces. **The Raft's crate**: one crate in the commons; whoever taps it first opens it for both and
   it gives three Raft-owned pieces.
-- Pool: `findItems({ kind: 'decor', source: 'starter' })`; if empty, the six cheapest of
-  `findItems({ kind: 'decor', rarity: 'common' })`; if still empty there are no crates.
-- `pickCrate(pool, seed, wantZones, exclude)`: for each wanted zone in order, `rng(seed).fork(zone).pick` among
-  pool items of that zone not yet chosen and not in `exclude`; missing zones are filled from the rest of the
-  pool. Mine: seed `'crate:' + me.id`, zones floor, wall, rug. Raft: seed `'crate:raft:' + space.id`, zones
-  floor, hang, wall, excluding the ids in already opened crates.
+- What is already there: the goods kit gives every member a reed mat and a holdfast stool, and the Raft a driftwood
+  shelf, a bulb lantern and a kelp blanket (`STARTER_KIT`), so the drawer is never empty. A crate never contains
+  something its receiver owns already (granting it again would give nothing new).
+- Pool (`cratePool`): decor sold for Shells or marked `starter`, minus everything already owned by me or by the Raft,
+  starter pieces first, topped up to three per wanted zone with the least expensive ones. An empty pool: no crate is
+  drawn.
+- `pickCrate(pool, seed, wantZones, exclude)`: for each wanted zone in order, a seeded pick among pool items of that
+  zone not yet chosen and not in `exclude`; missing zones are filled from the rest of the pool. Mine: seed
+  `'crate:' + me.id`, zones floor, wall, rug. Raft: seed `'crate:raft:' + space.id`, zones floor, hang, wall, excluding
+  the ids in already opened crates. The seed only makes the pick repeatable; the ids written to the crate document are
+  what counts, also when the pool has changed since.
 - Opening: `db.set('pet-holt.builds', crateId, { kind: 'crate', openedBy, openedAt, items }, { ifRev: 0 })`
-  first (needs a connection: "Needs a signal. It keeps."). On success `grantItem(id, { to, via: 'starter',
-  quiet: true })` for each, a lid-pop animation, and the three pieces fan out with "For the nook: {a}, {b} and
-  {c}. They are in your drawer." `ConflictError` on the Raft crate means the partner opened it: just show what
-  was inside.
-- Repair on mount: if a crate document I opened lists an item its receiver does not own with
-  `via: 'starter'`, grant it again (covers a crash between the two steps).
+  first (needs a connection: "Needs a signal. It keeps."). On success, for each item
+  `grantItem(id, { to, via: 'starter', key: 'pet-holt:' + crateId + ':' + id, quiet: true })`, then
+  `db.merge('pet-holt.builds', crateId, { granted: true })`; a lid-pop animation, and the three pieces fan out with
+  "For the nook: {a}, {b} and {c}. They are in your drawer." `ConflictError` on the Raft crate means the partner
+  opened it: just show what was inside.
+- Repair on mount: a crate document I opened without `granted` gets the same three grants again and then the
+  `granted` mark. The keys make a repeat harmless, also after a piece has been given away.
 
 ### 4.11 Animated and sound decor [v1 on tap; ambient later]
 
@@ -496,9 +511,9 @@ So that nobody's first visit is to an empty room.
   ±3° about its top over 4 s; floor breathes to 101.5% height over 5 s; wall twinkles between 85% and 100%
   opacity over 3 s; water bobs ±0.06 cell over 3.5 s. A tap plays it once, larger (sway ±9° for 1.2 s). With
   reduced motion everything is still and a tap gives a 150 ms highlight instead.
-- `decor.sound`: a tap plays the voice with that id from this module's table (content 6.9) through
-  `sfx.tone`, so the device's sound preference is always honoured. A voice cannot retrigger while it is
-  sounding; at most two voices sound at once.
+- `decor.sound`: a tap calls the goods kit's `playItemSound(itemId)` (chimes, pebble xylophone, fog bell), so a piece
+  sounds the same here as at the market and the device's sound preference is always honoured. The same piece does not
+  play again within 1.2 s of its last tap.
 - My setting `pet-holt.sound`: `'off'` (taps are silent), `'tap'` (default), and **[later]** `'breeze'`: while
   the den is visible, each sounding piece plays by itself at seeded intervals of 40 to 90 s at half volume.
   Breeze never plays when `CoveSettings.quietCalls` is on or the device is muted.
@@ -529,7 +544,8 @@ One jar for the Raft: `balance = jar.total - jar.spent`. `remaining = max(0, cos
 
 ### 4.13 Edge cases
 
-1. **Placement whose instance is gone** (refunded, or gifted away): not drawn, not counted, not listed.
+1. **Placement whose instance is gone** (or is wrapped and on its way to someone): not drawn, not counted, not
+   listed.
 2. **Personal piece found in a nook that is not its owner's** (ownership changed by a gift): treated as `free`
    for its new owner; it shows in their Mine tab.
 3. **Slot that does not exist yet** (data from a later version): treated as `free`.
@@ -548,6 +564,11 @@ One jar for the Raft: `balance = jar.total - jar.spent`. `remaining = max(0, cos
     device clock.
 13. **A plan saved before a build, put up after it**: valid, because builds only add space.
 14. **Duo items** (`duo: true`) are ordinary pieces here.
+15. **A piece on show is in use.** After a placement write has succeeded, call the goods kit's
+    `markInUse(ownedId, 'holt')`; after a piece went to the chest or a drawer, `markInUse(ownedId, null)`. The kit then
+    refuses to wrap up a piece that is standing in a room. Not awaited, never blocks a move. On mount, repair once: for
+    every confirmed placement whose instance has a different `inUse` (`'holt'` when `room` is `nook` or `commons`, none
+    otherwise), call it again. Both phones may do this; it is the same write.
 
 ### 4.14 Putting a plan up [v1]
 
@@ -607,9 +628,12 @@ interface PlanDoc {
 }
 
 // pet-holt.builds  — shared; three kinds of document
-interface CrateDoc { kind: 'crate'; openedBy: MemberId; openedAt: ServerTime; items: ItemId[] }   // id 'crate-{memberId}' | 'crate-raft'
+interface CrateDoc { kind: 'crate'; openedBy: MemberId; openedAt: ServerTime; items: ItemId[]; granted?: true }   // id 'crate-{memberId}' | 'crate-raft'
 interface JarDoc   { kind: 'jar'; total: number; spent: number; target?: BuildId | null; targetAt?: ServerTime }   // id 'jar'  (later)
 interface BuiltDoc { kind: 'build'; builtAt: ServerTime; cost: number; ownedId?: string }          // id = BuildId   (later)
+
+// pet-holt.me/{memberId}  — private to that member; `db.merge(…, { private: true })`
+interface MeDoc { seenAt?: ServerTime }
 ```
 
 | What | How it is written |
@@ -622,12 +646,11 @@ interface BuiltDoc { kind: 'build'; builtAt: ServerTime; cost: number; ownedId?:
 | Opening a crate; raising a build | `db.set` with `{ ifRev: 0 }` (the build inside a `db.batch`) |
 | Jar drops | `db.inc` on `jar.total` (both partners' drops always both count) |
 
-**Private data:** none in the three collections. `pet-holt.seenAt` and `pet-holt.sound` are private member
-settings (the platform stores those as private documents). Nothing records what a partner did not do.
+**Private data:** `pet-holt.me`, and the private member settings `pet-holt.sound` and `pet-holt.flags`. The other
+three collections are shared. Nothing records what a partner did not do.
 
-**Shared contract for the goods kit:** `pet-holt.placements` may be read (never written) by `pet-goods-kit` to
-decide "unplaced" for refunds: an instance is on show when its document has `room` of `'nook'` or `'commons'`.
-The Holt does not rely on that check (see 4.13, case 1).
+**What other modules may know:** nobody else reads `pet-holt.placements`. Whether a piece is on show is told through
+the goods kit's `inUse` tag (4.13, case 15).
 
 **Ephemeral channel `pet-holt.live`** (nothing stored, dropped when either phone is away):
 
@@ -720,19 +743,10 @@ slung inside it; a writing crate → `write`; a peg loom → `weave`; a pebble x
 three-note tap; a holdfast stool → `sit` on top; a window seat cushion → `sit`, face `thoughtful`, turned to
 the window; a reed mat → `groom`; a bulb lantern at night → `sit` beside it, face `calm`.
 
-### 6.9 Sound voices [v1: the first three; later: all six]
+### 6.9 Sound voices
 
-| id | For | Recipe (through `sfx.tone`) |
-|---|---|---|
-| `chimes` | wind chimes | 4 to 6 notes drawn at random from 1047, 1175, 1319, 1568, 1760 Hz; each 0.9 s with a long tail; gaps 90 to 220 ms; volume 0.25 |
-| `xylophone` | pebble xylophone | 3 to 5 neighbouring notes of 392, 440, 494, 587, 659 Hz going up or down; each 0.25 s; gap 140 ms; volume 0.3 |
-| `foghorn` | a small foghorn | 110 Hz and 165 Hz together for 1.2 s with a slow start; volume 0.2 |
-| `bell` | a shell bell | 880 Hz and 1320 Hz, 1.4 s tail |
-| `drip` | a drip stone | two quick falling blips, 1400 to 700 Hz, 80 ms each, 300 ms apart |
-| `rattle` | a seed-pod rattle | six 2 kHz blips of 30 ms at uneven gaps |
-
-An unknown `decor.sound` id falls back to `chimes`. The random choices are seeded by the tap time so tests are
-deterministic.
+None here: the goods kit owns them (`playItemSound`, 4.11). **[later]** the playable xylophone needs single notes; use
+`sfx.tone` with 523, 659, 784, 1047 and 1319 Hz, 0.18 s each, which match the kit's pebble sound.
 
 ### 6.10 Fixed interface copy [v1]
 
@@ -836,8 +850,9 @@ The sheet also shows, as plain text, the three promises of the commons from sect
 
 1. `/f/pet-holt` shows the cutaway den with both nooks, the commons, both plaques, and both otters placed by
    `otterSpots`; the same picture on both phones (west nook = first member on both).
-2. Opening my crate grants exactly three personal decor pieces once; opening the Raft crate from either phone
-   grants three Raft-owned pieces once, even if both tap at the same moment.
+2. Opening my crate grants exactly three personal decor pieces once, none of them a piece I had before; opening the
+   Raft crate from either phone grants three Raft-owned pieces once, even if both tap at the same moment. Closing the
+   app between the crate write and the grants loses nothing.
 3. In my nook's edit mode I can drag a floor piece, a wall piece, a rug and a hanging piece from the drawer;
    each snaps only to cells of its own zone; a non-fitting spot shows hatching and a hint and never saves.
 4. Tap-to-place and **Place for me** put a piece at the `firstFit` spot; the pieces list can move, flip,
@@ -869,7 +884,7 @@ The sheet also shows, as plain text, the three promises of the commons from sect
     '{name}'" restores the previous arrangement.
 16. Keepsakes sit only in shelf slots and blankets only on the rail; the shelf sheet lists each with its
     provenance line.
-17. A sound piece plays its synthesized voice on tap, is silent with device sound off or Den sounds Off, and
+17. A sound piece plays the goods kit's sound for it on tap, is silent with device sound off or Den sounds Off, and
     animated pieces hold still with reduced motion.
 18. An otter whose whereabouts is `voyage` is not drawn and its plaque says where it is; resting, asleep and
     sheltering all draw the same blanket nap.
@@ -877,8 +892,11 @@ The sheet also shows, as plain text, the three promises of the commons from sect
     (in the e2e run: 95% of frames under 20 ms with 4× CPU throttling), and the idle den uses no JavaScript
     per frame.
 20. `node scripts/check.mjs pet-holt` is clean, `node scripts/play.mjs pet-holt` passes, both themes look
-    right at 360 px, there is no horizontal page scroll, and nothing is written outside the three collections
-    and the three settings.
+    right at 360 px, there is no horizontal page scroll, and nothing is written outside `pet-holt.*` and the goods
+    kit's own calls.
+21. A piece on show cannot be picked in the goods kit's `GiftSheet`; after it is put away it can.
+22. On a second phone, or on a cold start with a slow connection, the paw flags on things placed since my last visit
+    still show.
 
 ---
 
@@ -886,7 +904,7 @@ The sheet also shows, as plain text, the three promises of the commons from sect
 
 **Size:** L, upper end: about 3,000 lines for v1 without tests. If time runs short, cut in this order and
 say so in the README: live holds (`hold` / `drop`), chalk thumbnails on plan cards (fall back to the piece
-count), voices beyond `chimes`, den captions.
+count), den captions.
 
 **Rendering.** DOM, not canvas: one positioned container per room, each piece a memoised absolutely
 positioned element holding the goods kit's `ItemArt`, placed with `transform: translate3d`. Zoom and the
@@ -910,7 +928,7 @@ horizontal scroll on the commons background, auto-scroll at 40 px from either ed
 | `crates.ts` | `pickCrate`, open, repair | 90 |
 | `store.ts` | hooks over the collections and inventory, the write functions, the pending overlay, overlap repair, session wrap-up | 280 |
 | `live.ts` | channel: here / bye / hold / drop | 90 |
-| `sounds.ts`, `content/*.ts` | voices; strings, hints, captions, bubbles, plan names, provenance | 260 |
+| `content/*.ts` | strings, hints, captions, bubbles, plan names, provenance | 260 |
 | `Backdrop.tsx`, `Fixtures.tsx` | den art, fixtures, crate, plaques | 400 |
 | `Piece.tsx`, `Room.tsx`, `DenOtters.tsx` | piece wrapper with idle and tap animation, room layers in draw order, otters and bubbles | 300 |
 | `Overview.tsx`, `RoomScreen.tsx` | 3.1, 3.2 and 3.3 | 330 |
@@ -932,7 +950,7 @@ horizontal scroll on the commons background, auto-scroll at 40 px from either ed
 | effective placement | every case 1 to 4 of 4.13 |
 | `planApply` | identical room (no ops); piece gone; piece in the partner's nook; extra pieces tucked to the right place by owner; op count; automatic snapshot first |
 | `otterSpots` | same inputs give the same output; each whereabouts state; both in the commons sit side by side; avoids front-depth cover |
-| `pickCrate` | one per wanted zone; fills from the pool; respects `exclude`; empty pool |
+| `cratePool`, `pickCrate` | nothing already owned; one per wanted zone; fills from the pool; respects `exclude`; empty pool |
 | flags | first visit shows none; only the partner's arrivals after `entrySeenAt`; cap of 5 and overflow count |
 | jar maths (later) | clamp to remainder and wallet; overshoot carries; progress bounds; raise only at or above cost |
 
@@ -942,17 +960,16 @@ the message). B leaves; A adds to the commons and presses Done; B returns and se
 A puts it back. A saves a commons plan, changes the room, puts the plan up. Screenshots: den overview, nook
 edit with the drawer, commons with a partner hold, plans, dark theme.
 
-**Assumptions about kits not yet written, with fallbacks**
+**Kit facts, checked against the kits' code**
 
-| # | Assumption | If it does not hold |
-|---|---|---|
-| A1 | `ItemArt` draws a decor piece to fill a box of `w : h` cells given `size` = the box width in px, with its contact edge at the bottom (top for `hang`) | wrap it in a `w × h` cell box, scale to fit, align by zone; ask the goods kit owner through `docs/requests/` |
-| A2 | `ItemDef.decor.w` and `h` are in the cells of this spec and inside the limits of 4.2 | items outside the limits stay out of the drawer |
-| A3 | The catalog has decor with `sources` including `'starter'` | the crate falls back as in 4.10 |
-| A4 | `useInventory({ owner: 'any' })` returns both partners' personal instances and the Raft's, each with `owner` | read with three calls (me, partner, `'raft'`) |
-| A5 | `grantItem` accepts `via: 'starter'` and `via: 'build'` for decor | use `via: 'keystone'` |
-| A6 | `useWhereabouts(memberId)` is available for both members | draw both otters at home |
-| A7 | `sfx.tone` takes a volume and a decay option | play plain tones at the default volume |
+| # | Fact |
+|---|---|
+| A1 | `<ItemArt itemId fit="cells" size={w * cellPx} />` draws a decor piece cropped to its `w : h` cells. The art touches the bottom edge (the top edge for `hang`; centred for `wall` and `rug`), so the wrapper needs no scaling. Pass `variant` and, for keepstones, `wearSeed`; `animate={false}` for thumbnails |
+| A2 | `ItemDef.decor` is `{ zone, w, h, animated?, sound? }` with zones `floor`, `wall`, `hang`, `water`, `rug`, `shelf`. Every piece in today's catalog is inside the limits of 4.2 (rugs run from 1 × 1 to 3 × 2); a unit test checks it against `CATALOG` |
+| A3 | `STARTER_KIT`, `findItems`, `owns`, `grantItem` (with `key`) and `markInUse` are exported |
+| A4 | `useInventory({ owner: 'any' })` returns both partners' personal instances and the Raft's, each with `owner`; things still wrapped or stashed are left out |
+| A5 | `grantItem` accepts `via: 'starter'` and `via: 'build'` |
+| A6 | `useWhereabouts(memberId)` works for both members |
 
 **Risks**
 
@@ -975,3 +992,21 @@ pieces list; per-piece "Put it back where it was"; live "in the den too" and hol
 to decor (4.9, 6.8); Breeze ambient sound and the playable xylophone (4.11); live drag positions of the
 partner's held piece; a home-screen widget. Not planned here, by the domain overview: the surprise makeover
 of a partner's nook and co-made objects.
+
+---
+
+## 12. Changes
+
+For anyone who started from an earlier version of this file:
+
+1. `seenAt` moved from `useMySetting` to the private document `pet-holt.me/{memberId}`, read after `db.load` (4.8, 5).
+2. Crates never contain a piece the receiver owns, grants carry keys, `CrateDoc` gained `granted`, and the repair rule
+   is simpler (4.10).
+3. The voice table is gone; taps use the goods kit's `playItemSound` (4.11, 6.9). If `sounds.ts` exists already, keep its
+   retrigger guard and have it call the kit instead of playing its own notes.
+4. New: `markInUse` after placing and putting away, with a repair on mount (4.13, case 15).
+5. `noteRippleEvent('decor-placed')` in the session wrap-up (4.8).
+6. No refund contract: the goods kit has no refunds, and no other module reads this module's collections (5).
+7. The kit assumptions are now checked facts (11).
+8. Rugs may be 1 cell wide and are squashed to the floor band when 2 cells tall; the old limit left the Sand-Dollar
+   Mat out of the drawer (4.2).

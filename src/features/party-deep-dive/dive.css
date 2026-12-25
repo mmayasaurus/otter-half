@@ -1,0 +1,39 @@
+/* The water around a card: a tint per depth and a few slow bubbles. Everything still under reduced motion. */
+.dd-water {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  transition: background-color 600ms ease, color 600ms ease;
+}
+.dd-bubble {
+  position: absolute;
+  bottom: -2rem;
+  z-index: -1;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  animation: dd-rise linear infinite;
+}
+@keyframes dd-rise {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  12% { opacity: 0.22; }
+  55% { transform: translate3d(0.6rem, -14rem, 0); opacity: 0.2; }
+  100% { transform: translate3d(-0.3rem, -27rem, 0); opacity: 0; }
+}
+.dd-rays {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 9rem;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.55;
+  background: repeating-linear-gradient(104deg, transparent 0 2.4rem, var(--oh-pearl-soft) 2.4rem 4.2rem, transparent 4.2rem 6.6rem);
+  mask-image: linear-gradient(to bottom, black, transparent);
+}
+.dd-sway { animation: dd-sway 5.5s ease-in-out infinite alternate; }
+@keyframes dd-sway { from { transform: translateX(-0.4rem); } to { transform: translateX(0.4rem); } }
+.dd-lazy { content-visibility: auto; contain-intrinsic-size: auto 9rem; }
+[data-reduced-motion='true'] .dd-water { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dd-water { transition: none; }
+}

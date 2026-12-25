@@ -8,7 +8,7 @@ import {
   validateAnswer, widgetState,
 } from './logic';
 import type { WidgetInput } from './logic';
-import { newDay, pairIdOf, redoPairIdOf } from './model';
+import { attemptPairId, newDay, pairIdOf } from './model';
 import type { Mark, TideAnswer, TideDay } from './model';
 
 const A = 'mem-a';
@@ -30,7 +30,9 @@ describe('pair ids', () => {
     const long = pairIdOf('2026-12-20', 'cu.' + 'x'.repeat(60));
     expect(long.length).toBeLessThanOrEqual(38);
     expect(long).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/);
-    expect(redoPairIdOf('2026-12-20', 'cu.' + 'x'.repeat(60))).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/);
+    for (const gen of [0, 1, 2, 35]) expect(attemptPairId('2026-12-20', 'cu.' + 'x'.repeat(60), gen)).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/);
+    expect(new Set([0, 1, 2, 3].map((gen) => attemptPairId('2026-12-20', 'ds-001', gen))).size).toBe(4);
+    expect(attemptPairId('2026-12-20', 'ds-001', 0)).toBe(pairIdOf('2026-12-20', 'ds-001'));
   });
   it('keeps two long prompt ids apart and two prompts on one day apart', () => {
     expect(pairIdOf('2026-12-20', 'cu.' + 'x'.repeat(60) + 'a')).not.toBe(pairIdOf('2026-12-20', 'cu.' + 'x'.repeat(60) + 'b'));
@@ -189,6 +191,10 @@ describe('swapState', () => {
 });
 
 describe('earnsPearl and the pearl day', () => {
+  it('never claims a pearl day on Swim, so another question that day still can', () => {
+    const answered = { [A]: mark('fx-010', T0, '2026-12-20'), [B]: mark('fx-010', T0 + 1, '2026-12-20') };
+    expect(pearlDayFor(day('2026-12-20', 'fx-010', { answered }), [])).toBeNull();
+  });
   it('same day key earns it however far apart', () => {
     expect(earnsPearl({ at: T0, on: '2026-12-20' }, { at: T0 + 14 * H, on: '2026-12-20' })).toBe(true);
   });

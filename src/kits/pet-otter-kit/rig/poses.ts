@@ -20,6 +20,8 @@ export interface PoseDef {
   /** flipper splay, mirrored like the arms */
   flip: number;
   tail: number;
+  /** moves the tail's root, for poses where it would hide behind the body */
+  tailAt?: [dx: number, dy: number];
   /** parts tucked out of sight (under the blanket) */
   hide?: ('arms' | 'flippers')[];
   /** ring = floating; under = mostly submerged; none = on land */
@@ -43,11 +45,11 @@ const later = (id: OtterPose, fallback: OtterPose, row: Omit<PoseDef, 'id' | 'co
 export const POSES: Record<OtterPose, PoseDef> = {
   float: core('float', { root: { y: 0, r: -4 }, armL: -30, armR: -30, flip: 22, tail: 8, water: 'ring', face: 'content', idle: 'bob' }),
   'paws-up': core('paws-up', { root: { y: 0, r: 0 }, head: { r: -3 }, armL: 150, armR: 150, flip: 35, tail: 0, water: 'ring', face: 'calm', idle: 'sway' }),
-  groom: core('groom', { root: { y: 0, r: 3 }, head: { r: 8 }, armL: -55, armR: 172, armScale: 0.85, armsOver: 'R', flip: 18, tail: 14, water: 'ring', eyesClosed: true, face: 'calm', idle: 'rub' }),
+  groom: core('groom', { root: { y: 0, r: 3 }, head: { r: 8 }, armL: -55, armR: 160, armScale: 0.85, armsOver: 'R', flip: 18, tail: 14, water: 'ring', eyesClosed: true, face: 'calm', idle: 'rub' }),
   wave: core('wave', { root: { y: 0, r: -3 }, head: { r: -5 }, armL: -30, armR: 160, armsOver: 'R', flip: 22, tail: 10, water: 'ring', face: 'happy', idle: 'wave' }),
   cheer: core('cheer', { root: { y: -8, r: 0 }, armL: 165, armR: 165, armsOver: 'both', flip: 40, tail: 0, water: 'ring', face: 'delighted', prop: 'splash', idle: 'hop' }),
   hug: core('hug', { root: { y: 0, r: 0 }, head: { r: 6 }, armL: -50, armR: -50, armsOver: 'both', flip: 16, tail: 18, water: 'ring', eyesClosed: true, face: 'tender', idle: 'sway' }),
-  sit: core('sit', { root: { y: 6, r: 0 }, armL: -15, armR: -15, flip: 50, tail: 70, water: 'none', face: 'content', idle: 'still' }),
+  sit: core('sit', { root: { y: 6, r: 0 }, armL: -15, armR: -15, flip: 50, tail: 97, tailAt: [-17, -4], water: 'none', face: 'content', idle: 'still' }),
   breathe: core('breathe', { root: { y: 0, r: -2 }, armL: -20, armR: -20, flip: 20, tail: 6, water: 'ring', eyesClosed: true, face: 'calm', idle: 'still' }),
   'sleep-kelp': core('sleep-kelp', { root: { y: 0, r: -6 }, head: { r: 10 }, armL: -35, armR: -35, flip: 12, tail: 20, water: 'ring', eyesClosed: true, face: 'sleepy', prop: 'kelp-wrap', idle: 'bob', idleSec: 5 }),
   'nap-blanket': core('nap-blanket', { root: { y: 6, r: 8 }, head: { r: 12 }, armL: 0, armR: 0, flip: 0, tail: 60, hide: ['arms', 'flippers'], water: 'none', eyesClosed: true, face: 'sleepy', prop: 'blanket', idle: 'still' }),

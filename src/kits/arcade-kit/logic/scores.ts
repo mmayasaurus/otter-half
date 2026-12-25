@@ -68,3 +68,14 @@ export function formatScore(spec: ScoreSpec, value: number, opts?: { compact?: b
 export function formatGap(spec: ScoreSpec, a: number, b: number): string {
   return formatScore(spec, Math.abs(a - b), { compact: spec.unit !== 'ms' && spec.unit !== 'meters' });
 }
+
+const DETAIL_KEYS = 6;
+const DETAIL_CHARS = 24;
+
+/** At most 6 keys, text values at most 24 characters, no NaN. */
+export function detailFacts(detail: Record<string, number | string> | undefined): Array<[label: string, value: number | string]> {
+  return Object.entries(detail ?? {})
+    .filter(([, v]) => typeof v === 'string' || Number.isFinite(v))
+    .slice(0, DETAIL_KEYS)
+    .map(([k, v]): [string, number | string] => [k, typeof v === 'string' ? v.slice(0, DETAIL_CHARS) : v]);
+}

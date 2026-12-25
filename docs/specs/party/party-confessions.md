@@ -95,6 +95,7 @@ Session screens render inside stage-kit's `SessionShell`. Every route is restora
 | `/bottles?deck=which` or `?deck=never` | Bottle writer and my bottles |
 | `/history` | Past sessions and shared totals |
 | `/t/:titleId` | Title plaque (the target of a title keepsake's link) |
+| `/go/:blob` | Quick starts and Moonpath launches (section 4.11); renders only a skeleton |
 
 ### 3.1 Lobby (`/`)
 
@@ -155,8 +156,8 @@ the session with what came back, without comment. An unknown or missing `deck` q
 
 ### 3.3 Answer view (`/s/:id`, view `answer`)
 
-`SessionShell` with `title` = "Which Otter?" or "Never Have I Otter", `step` and `steps` (counting only steps
-visible to me, section 4.6), `partnerState` (section 5.4), `onExit` → lobby (everything sealed so far is kept).
+`SessionShell` with `title` = "Which Otter?" or "Never Have I Otter", `step` (0-based) and `steps` (counting only
+steps visible to me, section 4.6), `partnerState` (section 5.4), `onExit` → lobby (everything sealed so far is kept).
 
 **Which Otter? body:**
 
@@ -266,7 +267,7 @@ rest watched. Each shown step calls `markWatched()` and is added to my `views` d
 - `splits` — every step with different answers as `{ label: step.text, a: 'Has' | 'Hasn\'t', b: … }`.
 - `children` — (1) **Stories to hear**: one row per step where the partner has (or both have) and no story
   is pinned yet, each with a "Tell me later" button; pinned rows read "On the list"; (2) "Stamp one?" when
-  the partner has at least one "have": those statements ("Has {text}") as a tappable list and a `StampTray`.
+  the partner has at least one "have": those statements, quoted, as a tappable list and a `StampTray`.
 
 Both: `rewards` from the `FinishResult`; `primary` "Deal another" (or "Back to Moonpath" when launched, or
 "Done" at the banking limit); `secondary` "See every card" (expands a read-only list of all steps with both
@@ -319,10 +320,11 @@ Creating (`createConfession({ deck, count, pace, launch? })`):
    same deck exists (open that one instead).
 2. `dealt = await handle.deal(count, { depth: [1, 3], include: { custom: true } })` on that deck's handle.
    The deck kit applies Tonight, the fence union, the heat cap, needs, pack toggles, category spacing and the
-   bottle mix rate (1 in 8; 1 in 6 in a second tide), and records the cards as seen.
+   bottle mix rate (about 1 in 8, a little denser from the second tide), and records the cards as seen. Drop
+   any dealt card whose `source` is `resting`.
 3. If `dealt.length === 0` stop with the empty state in 3.2.
-4. `steps = arrange(dealt).map(toStep)`. Step text is a snapshot, so history stays readable after a card is
-   reworded or retired, or a bottle is deleted.
+4. `steps = arrange(dealt).map(toStep)`. Step text is a snapshot, so finished sessions stay readable after a
+   card is reworded or retired, or a bottle is deleted.
 5. `createSession({ moduleId: 'party-confessions', mode: deck, pace, reveal: pace === 'async' ?
    'per-session' : 'per-step', config: { v: 1, deck, count: steps.length }, steps, launch })`. `quiet` is
    never set: this module has no card above heat 1 or depth 3.
@@ -467,11 +469,12 @@ if present; otherwise `rng(session.seed + ':nudge:' + step).pick(NUDGES)`; for a
 
 **Tell me later** (both decks): `useStoryQueue().add(text, { moduleId: 'party-confessions', owedBy })` with
 
-- one-sided have: "{haver.name} has {text}. The story, please."
-- both have: "You've both {text}. Swap stories."
+- one-sided have: `{haver.name}: "{text}." The story, please.`
+- both have: `Both of you: "{text}." Swap stories.`
 - contested title: "Still up for debate: which of you would {text}?"
 
-each cut to 140 characters with an ellipsis. Rules: at most one queue item per (session, step). Before
+each cut to 120 characters with an ellipsis (the queue's own limit). Statements are written in the first
+person, so they are always quoted, never glued to a name. In each line cut `{text}`, not the ending. Rules: at most one queue item per (session, step). Before
 adding, the step must be absent from my own `views.later` **and** from my partner's `views.later` in the
 cache; then add the item, append the step to my `views.later`, and `db.inc('party-confessions.tallies',
 'raft', 'stories', 1)`. When either `later` list holds the step, the button renders as "On the list"
@@ -479,7 +482,7 @@ cache; then add the item, append the step to my `views.later`, and `db.inc('part
 step while both are offline can produce a duplicate, which either partner can remove on the Sandbar.
 
 **Stamps:** `giveStamp(partner.id, stamp, { moduleId: 'party-confessions', label })` where `label` is the
-title text (Which Otter?) or "Has {text}" (Never). At most one stamp per session per giver, recorded in my
+title text (Which Otter?) or the quoted statement (Never), at most 60 characters. At most one stamp per session per giver, recorded in my
 `views` document; `StampTray` then shows `given`. Only the partner's titles (held or shared) and the
 partner's "have" answers can be stamped.
 
@@ -492,7 +495,7 @@ interface FlowInput {
   steps: number;                 // session.steps.length
   reveal: 'per-step' | 'per-session';
   live: boolean;                 // session.pace === 'live' && partner currently present in this session
-  mine: number[];                // session.sealed[me]
+  mine: number[];                // useSealedAll(session.id).mine.map(e => e.step), see below
   theirs: number[];              // session.sealed[partner]
   revealed: number[];            // session.revealedSteps
   watched: number[];             // my views doc, plus revealed steps where either answer is null
@@ -504,6 +507,10 @@ type View =
   | { kind: 'waiting'; step?: number; canContinue: boolean }
   | { kind: 'summary' };
 ```
+
+**`mine` must come from `useSealedAll`.** In a `per-session` session play-kit keeps my answers in a private
+draft until the last one, and `session.sealed[me]` stays empty until then; reading it would show card 1
+forever. The same goes for every "k of n" of my own (lobby rows, progress).
 
 Let `U` = the lowest step not in `mine` (undefined when I have sealed everything) and `R` = revealed steps
 not in `watched`, ascending.
@@ -532,13 +539,14 @@ has sealed nine of ten sees no reveal even if the other sealed all ten.
 ### 4.6 Skips, fences and late changes
 
 - A skip is free and unattributed. Skipped steps vanish from reveal and summary for both partners.
-- **Late fence guard.** Each step snapshot carries the card's `topics`. On opening a session, any step I
-  have not sealed whose topics intersect *my own* fences (`useComfort().myFences`) is sealed as a skip at
-  once and never rendered on my phone; the step counter counts only the steps I can see. To the partner it
-  is indistinguishable from an ordinary skip. (The deck kit already kept every topic in the fence union out
-  at deal time; this covers a fence added after dealing or not yet synced.)
-- A card retired after dealing still plays in sessions that already hold it. A bottle deleted by its author
-  after dealing still plays from the snapshot.
+- **Resting cards (late fence guard).** Call `useResolved(whichDeck | neverDeck, cardIds)` for an unfinished
+  session. A card with `source: 'resting'` and no `stale` flag (a topic fenced after dealing, a retired card, a
+  deleted bottle, a lowered heat cap) is a free skip for **both** partners, as deck-kit 4.9 requires: its text is
+  not rendered, a step I have not sealed is sealed as a skip at once, and a step already sealed by both is left
+  out of the reveal, titles and totals. The step counter counts only the steps I can see. Nobody is told why.
+  Never compare with `useComfort().myFences`: the two phones would disagree.
+- `stale: true` only means this app build lacks the card. The step carries its own text, so it plays on.
+- Once `session.summary` exists it is the record: both phones show it and nothing is recomputed.
 
 ### 4.7 Lobby buckets
 
@@ -588,8 +596,8 @@ both-have and contested items, the creator). The summary, including its rows, is
 Runs on my phone the first time I reach a summary view. Every part is idempotent.
 
 1. Compute the summary (4.3).
-2. `finishPlay(session, { tier, outcome: { kind: 'shared' }, summary, participants, feed, stats: {
-   'party.confessions.plays': 1 }, summaryLine })`.
+2. `finishPlay(session, { tier, outcome: { kind: 'shared' }, summary, participants, mode: deck, feed,
+   stats: { discoveries }, summaryLine })`, with `discoveries` for `never` only. Play-kit counts the play itself.
    - `participants`: both member ids when both sealed at least one non-skip answer; otherwise only those
      who did.
    - `tier`: `standard` when `answered ≥ STANDARD_MIN` (6); `quick` when 1–5; `none` when 0.
@@ -597,41 +605,41 @@ Runs on my phone the first time I reach a summary view. Every part is idempotent
    - No `keepsake` is passed: a session can mint several titles, so they are saved in step 4.
 3. **Guarded batch** (section 5.3): counts the session into the shared totals and writes the title
    documents, exactly once for the Raft, whichever phone gets there first.
-4. **Title keepsakes.** Only the phone whose guarded batch succeeded continues: for each title it minted
-   (documents that were new), `saveKeepsake({ moduleId: 'party-confessions', kind: 'title', title:
-   titleText, by: holder === 'both' ? [seat0, seat1] : [holder], preview: { text: titleText, glyph: '🎖️' },
-   link: link('party-confessions', '/t/' + titleId) })`, then `db.merge('party-confessions.titles', titleId,
-   { keepsakeId })`. `by` is the **holder list**, which is what the Sandbar's Titles tab groups on.
+4. **Title keepsakes.** For each title of this session whose document has no `keepsakeId`: `saveKeepsake({
+   moduleId: 'party-confessions', kind: 'title', title: clip(titleText, 60), by: holder === 'both' ? [seat0,
+   seat1] : [holder], preview: { text: clip(titleText, 140), glyph: '🎖️' }, link: link('party-confessions',
+   '/t/' + titleId) }, { id: 'kt.' + titleId, announce: false })`, then `db.merge('party-confessions.titles',
+   titleId, { keepsakeId })`. With an `id` the save is create-if-absent, so either phone may run this and a
+   repeat is harmless. `clip` cuts by code points with an ellipsis; a `title` over 60 characters is refused by
+   the kit. `announce: false` because 7.3 has its own line. `by` is the **holder list**, which is what the
+   Sandbar's Titles tab groups on.
 5. Set `finishedAt` in my `views` document.
 6. If `FinishResult.returnTo` is set the primary button becomes "Back to Moonpath" and navigates there.
 
 Repairs on every lobby mount (each at most five items): (a) a `done` session with a summary and no `counted`
-document in the cache → retry step 3 and 4; (b) a title document with `mintedBy === me.id` and no
-`keepsakeId` → run step 4 for it.
+document in the cache → retry step 3 and 4; (b) a title document without `keepsakeId`
+→ run step 4 for it, on either phone.
 
 ### 4.11 Launch from Moonpath and quick start
 
-`usePartyLaunch()` is read in `App.tsx`:
+`usePartyEntry()` is read on `/go/:blob` and returns `{ mode?, rounds?, filter?, launch? }`:
 
-- **Moonpath launch** (`playlistId` set): skip the lobby. Session id = `handoffSessionId(launch)`. If that
-  session exists, join it. If not, the member whose id sorts first creates it at once; the other waits up to
-  3 seconds for it to appear and then creates it too (`createSession` with a fixed id is create-if-absent;
-  the later caller joins the existing document and discards its own deal). `mode` is `which` (the default
-  when absent) or `never`; `rounds` is clamped as in 4.1; `launch.filter` is merged into the deal filter;
-  pace `live`, reveal `per-step`. After the summary, `finishPlay` returns `returnTo`.
-- **Quick start** (a launch with a `mode` but no `playlistId`, as produced by the catalog's `quick` entry):
-  if a session of that mode is in `toReveal` or `forMe`, open the oldest; otherwise create a 3-card async
-  session and open it.
+- **Moonpath launch** (`entry.launch` set): `ensureHandoffSession(entry.launch, make)` and replace the route with
+  `/s/:id`. The kit decides who deals, waits for the other phone and joins an existing session. `make` deals and
+  returns the new session without `id` or `launch`: `mode` is `which` (the default when absent) or `never`,
+  `rounds` is clamped as in 4.1, `entry.filter` is merged into the deal filter, pace `live`, reveal `per-step`.
+  After the summary, `finishPlay` returns `returnTo`; go there with `leaveTo(returnTo)`.
+- **Quick start** (no `launch`, as produced by the catalog's `quick` entry): if a session of that mode is in
+  `toReveal` or `forMe`, open the oldest; otherwise create a 3-card async session and open it.
+- Anything else: the lobby. (`usePartyLaunch()` is only non-null for a Moonpath launch, so it cannot serve
+  quick starts.)
 
-### 4.12 Notifications sent (all through `notifyPartner`, never directly)
+### 4.12 Notifications
 
-| When (on the sealing phone) | Kind | Text |
-|---|---|---|
-| I seal my last step of an async session and the partner has not sealed all | `waiting` | "Fresh bubbles are waiting in Which Otter?" / "Fresh bubbles are waiting in Never Have I Otter." |
-| I seal my last step, the partner had already sealed all, and the partner is not present in this session | `reveal` | "An Otter Confessions reveal is ready to pop." |
-
-Nothing is sent for live or one-phone sessions, for skips, for "Wrap it up here" when it seals only skips,
-or as a reminder. The budget and batching in the overview (3.3) are enforced by play-kit.
+This module calls `notifyPartner` nowhere. Sealing in an `async` session already makes play-kit send the right
+notice: `waiting` when I seal my last step first, `reveal` when my last step completes the session, both with
+the kit's neutral text and within its budget (one per game and three per domain a day). A second call from here
+would only burn that budget. Live and one-phone sessions, skips and "Wrap it up here" send nothing of ours.
 
 ---
 
@@ -651,12 +659,12 @@ interface ConfConfig { v: 1; deck: Deck; count: number }
 
 interface StepBase {
   cardId: string;
-  source: 'pack' | 'custom' | 'ours' | 'wildcard' | 'reask';
+  source: 'pack' | 'custom' | 'ours' | 'saved' | 'wildcard' | 'reask';   // Dealt.source, never 'resting'
   authorId?: MemberId;          // bottles only; rendered only after that step's reveal
   pack?: string;                // pack id; absent for bottles
   text: string;                 // snapshot: the phrase after the stem, no end punctuation
   depth: 1 | 2 | 3;             // bottles: 2
-  topics?: Topic[];             // for the late fence guard
+  topics?: Topic[];             // informational; the late guard uses useResolved (4.6)
 }
 interface WhichStep extends StepBase { title?: string }     // the card's own title, when it has one
 interface NeverStep extends StepBase { nudge?: string }     // the card's own follow-up, when it has one
@@ -708,7 +716,7 @@ interface TitleDoc {
   prompt: string;               // the step text, for the plaque
   firstSessionId: string; firstAt: number; mintedBy: MemberId;    // written only when the doc is new
   sessions: Record<string, number>;   // sessionId -> server time; merge-patched, so re-earning adds a key
-  keepsakeId?: string;          // set by the minting phone after saveKeepsake
+  keepsakeId?: string;          // set after saveKeepsake, by whichever phone ran it
 }
 
 // party-confessions.tallies: id 'raft'; shared totals
@@ -734,7 +742,8 @@ Device and member settings (`useMySetting`): `party-confessions.caseTimer` (`30 
 The only compare-and-set write in this module is the guarded batch of the finish sequence:
 
 ```ts
-const fresh = (id: string) => !db.get('party-confessions.titles', id);       // local cache
+await db.load('party-confessions.titles');                                    // a cold cache must not look "new"
+const fresh = (id: string) => !db.get('party-confessions.titles', id);
 await db.batch([
   { op: 'set', coll: 'party-confessions.counted', id: session.id, data: { at: now(), by: me.id }, opts: { ifRev: 0 } },
   { op: 'inc', coll: 'party-confessions.tallies', id: 'raft', field: 'sessions', by: 1 },
@@ -748,7 +757,7 @@ await db.batch([
 ```
 
 - `ConflictError`: the other phone already counted the session and wrote its titles. Swallow it; this is the
-  expected path for the second phone, which then skips step 4 of the finish sequence.
+  expected path for the second phone, which goes on to step 4 (idempotent).
 - `OfflineError`: leave it; the lobby repair in 4.10 retries. Until then the summary still shows the titles
   (they are computed from the rows) with the footnote "On the shelf as soon as this phone is back online."
 - `merge` (not `set`) for titles, so re-earning a title never wipes `keepsakeId` or `firstAt`.
@@ -770,9 +779,10 @@ type LiveMsg =
 
 - `partnerState` for `SessionShell` = `derivePartnerState({ online, inThisGame, typing, sealed })` with
   `sealed` = the partner has sealed the step I am on, and `typing` = a `here` for the same step and view
-  `answer` arrived in the last 15 seconds. Away is shown as a sleeping otter, never as text about the
+  `answer` arrived in the last 15 seconds. (Play-kit's `usePartnerState(sessionId, step)` with `touch()` gives
+  the same four states ready-made; using it is fine, keep this channel for `case` and `here`.) Away is shown as a sleeping otter, never as text about the
   partner.
-- "Present in this session" (used by `live` in 4.5 and by the `reveal` notification rule) = a `here` message
+- "Present in this session" (used by `live` in 4.5) = a `here` message
   within the last 25 seconds.
 - Platform presence carries only "on the Sandbar · Otter Confessions" (set by the shell from the route).
   This module never puts a deck, card, step or answer into presence.
@@ -794,13 +804,13 @@ type NeverCard = Card<NeverStatement>;    // ids 'nvr-0001' …
 export const whichDeck = defineDeck<WhichPrompt>({
   id: 'party-confessions.which', title: 'Which Otter?',
   packs: [ /* everyday, mischief, whatif: kind 'core', maxHeat 1, one lazily imported file each */ ],
-  custom: { maxLen: 100, rate: 1 / 8, fromCustom: bottleToWhich },
+  custom: { maxLen: 100, fromCustom: bottleToWhich },     // default rate: one bottle per 8 cards or so
   spacing: { noRepeatCategory: true },
 });
 export const neverDeck = defineDeck<NeverStatement>({
   id: 'party-confessions.never', title: 'Never Have I Otter',
   packs: [ /* small, out, wayback */ ],
-  custom: { maxLen: 100, rate: 1 / 8, fromCustom: bottleToNever },
+  custom: { maxLen: 100, fromCustom: bottleToNever },
   spacing: { noRepeatCategory: true },
 });
 ```
@@ -848,7 +858,7 @@ Original examples:
 | wch-0001 | mischief | adopt a third pet without asking | | chaos, d1 |
 | wch-0002 | everyday | apologise to a chair after bumping into it | | odd, d1 |
 | wch-0003 | everyday | bring snacks to a five-minute errand | Quartermaster of Snacks | food, d1 |
-| wch-0004 | everyday | say "five more minutes" and mean forty | | home, d1 |
+| wch-0004 | everyday | say "just five minutes" and mean forty | | home, d1 |
 | wch-0005 | everyday | cry at an advert about a lonely kettle | | heart, d1 |
 | wch-0101 | mischief | steal the last bite and look surprised about it | Bandit of the Last Bite | food, d1 |
 | wch-0102 | mischief | start a hobby at 11 pm and own all the kit by midnight | | chaos, d1, topics: money |
@@ -866,8 +876,8 @@ Original examples:
 | `out` | Out in the world | 80 | 1–2 | adventurous, playful | Travel, food, weather, strangers, public mishaps, minor bravery |
 | `wayback` | Way back | 60 | 1–3 | nostalgic | Childhood and teenage moments, first jobs, old obsessions |
 
-Form: `text` is a **past-participle phrase** that completes "Never have I otter… {text}" and "{Name} has
-{text}". 12–90 characters, lower-case first letter, no end punctuation, first person where a pronoun is
+Form: `text` is a **past-participle phrase** that completes "Never have I otter… {text}" and is shown
+quoted next to a name ("{Name}: “{text}”"). 12–90 characters, lower-case first letter, no end punctuation, first person where a pronoun is
 needed ("…behind me"). About 80 cards carry one specific story nudge in `followUps[0]` (at most 80
 characters); the rest use the generic bank (6.5).
 
@@ -909,7 +919,7 @@ Original examples:
 | nvr-0192 | wayback | written a fan letter and actually posted it | To whom, and did they reply? | odd, d1 |
 | nvr-0193 | wayback | kept a gift from an ex because it was too useful to give up | | odd, d2, topics: exes |
 
-### 6.3 Bottle slots and catalog data (held by the kits; send as a request if missing)
+### 6.3 Bottle slots and catalog data (held by the kits and already registered; nothing to request)
 
 ```ts
 // BOTTLE_SLOTS (party-deck-kit)
@@ -993,18 +1003,18 @@ agreement, titles earned, who holds a title, calls, "have" answers, stories pinn
 
 ### 7.2 Notifications
 
-The two kinds in section 4.12, both through `notifyPartner`. No reminders, nothing about inactivity, no
+Play-kit's two automatic notices (section 4.12). No reminders, nothing about inactivity, no
 notification for a title or a pinned story.
 
 ### 7.3 Activity feed (`feed` in `finishPlay`; `null` unless one of these; first match wins)
 
 | Moment | Text (a predicate; counts only, never a prompt, statement, answer or title) |
 |---|---|
-| The Raft's first counted session of this module (cached tallies show `sessions === 0`) | "played Otter Confessions for the first time" |
 | Which Otter? with at least one new title | "handed out {n} new titles in Which Otter?" ("a new title" when n = 1) |
 | Never Have I Otter with `answered ≥ 6` and both partners called every answered step | "called every single one in Never Have I Otter" |
 
-Link: `link('party-confessions', '/s/<id>')`. Both phones pass the same text; play-kit posts once.
+Link: `link('party-confessions', '/s/<id>')`. Both phones pass the same text; play-kit posts once. Play-kit also
+posts "tried Otter Confessions for the first time" by itself, once ever.
 
 ### 7.4 Stats
 
@@ -1014,9 +1024,8 @@ Shared totals only, read from `party-confessions.tallies`, shown on the lobby st
 - `/history` adds: "Which Otter?: matched on {whichAgreed} of {whichAnswered}" and "Never Have I Otter:
   matched on {neverSame} of {neverAnswered} · {called} called".
 
-Always "x of y", never a percentage, never a per-partner split, no head-to-head record. `finishPlay` also
-receives `stats: { 'party.confessions.plays': 1 }` for the platform's per-feature play count; the domain
-totals (`party.sessions`, `party.discoveries`, `party.keepsakes`) are play-kit's to bump.
+Always "x of y", never a percentage, never a per-partner split, no head-to-head record. `finishPlay` counts
+the play and the domain totals by itself; this module only passes `stats: { discoveries }`.
 
 ---
 
@@ -1117,7 +1126,8 @@ totals (`party.sessions`, `party.discoveries`, `party.keepsakes`) are play-kit's
     lines, and "On the list" for B's two pins. (f) Each partner is rewarded once per session; reopening or
     reloading grants nothing more. (g) The shared totals rose by exactly two sessions, the new titles and
     two stories. (h) A topic fenced by either partner appeared on neither phone.
-17. A fence added by B after A dealt hides that card on B's phone, and A sees only an ordinary skipped step.
+17. A fence added by either partner after dealing hides that card on both phones, answered or not; it appears in
+    no reveal, title or total, and nobody is told why.
 18. Launched from Moonpath (`mode=which&rounds=5` and `mode=never&rounds=4`), both phones land in the same
     session without a lobby, play live, and the summary's main button returns to Moonpath with a handoff
     result written.
@@ -1177,8 +1187,9 @@ Suggested budget: logic 330, hooks 300, components 170, screens 560, app and con
 - `scoreNever`: `same`, insight per seat, discoveries, void guesses on skipped steps, `haveCount`.
 - `verdictFor`: every row of both tables in 4.3, from each seat's point of view.
 - `titleText`, `titleId` (member holder, `both`, custom card id), `isNewTitle`.
-- `followUpFor` and `storyText`: the four who-has cases from each point of view; 140-character cut; seeded
+- `followUpFor` and `storyText`: the four who-has cases from each point of view; 120-character cut; seeded
   nudge choice is identical for both seats.
+- `clip(titleText, 60)`: a 100-character bottle still gives a valid keepsake title.
 - `nextView`: every branch of 4.5, including the two named consequences. `bucketOf`: every row of 4.7.
 - `arrange`: n = 1, 2, 3, 8, 10; deepest in the middle; a bottle never first or last when n ≥ 3; stable.
 - `cleanBottleText`, `tierFor`, `feedFor`, and the content lint (6.6).
@@ -1204,11 +1215,11 @@ The script sets `confirmSeal` on for both members first, so timing never depends
 |---|---|
 | `useModuleSessions` lists include `collecting` sessions I created and have not finished | Build buckets from `useCollection('party-play-kit.sessions')` filtered by `moduleId` (a declared shared contract in the overview) |
 | The kit does not expose which steps I have watched | Already covered: `party-confessions.views.watched` is the source; `markWatched()` is still called so the Sandbar's `toReveal` clears |
-| `saveKeepsake` takes no id and is not idempotent | Already covered: only the phone that won the guarded batch saves, and `keepsakeId` on the title document marks it done. If `saveKeepsake` accepts an id or key, pass `titleId` and drop the `mintedBy` repair |
+| `saveKeepsake(k, { id, announce })` is create-if-absent (true today) | Guard with `keepsakeId` on the title document |
 | `finishPlay` takes one keepsake at most | Titles are saved by this module after `finishPlay`; nothing is passed in `keepsake` |
 | `comparePairs` accepts entries without predictions | If its types insist, map Which Otter? entries to `{ ...e, prediction: undefined }` |
 | `createSession` with a fixed `id` is create-if-absent and returns the existing session to the later caller | Wrap in try/catch and re-read with `useSession` |
-| `usePartyLaunch()` returns a launch without `playlistId` for the catalog's quick start | The Sandbar can deep-link to `/new?deck=which` instead; "Quick three" on the lobby is the same door |
+| `usePartyEntry()` returns quick starts without a `launch` (true today) | "Quick three" on the lobby is the same door |
 | `Sealed` entries stay readable after reveal for as long as the session exists | Summaries carry `rows`, so history never needs entries |
 | `BottleEditor` shows a fixed stem prefix | Not required: `/bottles` has its own form on `useCustomCards`; bottles written from the Sandbar stash pass through `cleanBottleText` inside `bottleToWhich` / `bottleToNever` as well |
 | Sandbar's Titles tab groups keepsakes of kind `title` by `by` | That is its spec (Sandbar 4.7); if `by` were ever read as "makers", shared plaques would still be right and single-holder plaques would need `by` revisited there, not here |
@@ -1219,8 +1230,8 @@ The script sets `confirmSeal` on for both members first, so timing never depends
   report; never infer a reveal locally; let `waiting` re-derive on every change.
 - **Auto-seal mis-taps.** The 700 ms hold, the restart on change, "Change my answer" until the partner
   seals, and the `confirmSeal` setting are all required; do not shorten the hold.
-- **Title duplication** is prevented only by the guarded batch plus `mintedBy`; do not add a second path
-  that calls `saveKeepsake`.
+- **Title duplication** is prevented by the title document id and the matching keepsake id `kt.<titleId>`; never
+  call `saveKeepsake` for a title without that id.
 - **Tone** is a writing risk, not a code risk. Which Otter? lives or dies on rule 1 and rule 2 of 6.1;
   budget real time for the six rules, read every prompt aloud with each partner's name in the title, and cut
   rather than pad. The ranking lint is a backstop, not a substitute.
@@ -1244,3 +1255,18 @@ packs (travel, kitchen, "Cozy Season"); re-ask after a season (`source: 'reask'`
 this?" and "has this changed?"); a "settle it" re-vote after make-your-case that can award a contested
 title; passing a title from one otter to the other with a small ceremony; an "Ours" filter that plays only
 hearted cards; more cards (to 400 per deck); a home-screen widget showing the newest title.
+
+---
+
+## Changes
+
+Corrections after checking this spec against the kit code. Everything else is unchanged.
+
+- 3, 4.11: new route `/go/:blob`, read with `usePartyEntry()`; launches use `ensureHandoffSession`.
+- 4.5: `mine` comes from `useSealedAll`; `session.sealed[me]` is empty in per-session play until the last answer.
+- 4.6, checklist 17: resting cards are found with `useResolved` and skipped for both partners (not `myFences`, not one phone only).
+- 4.12, 7.2: no own `notifyPartner` calls; play-kit sends both notices.
+- 4.10, 5.3, 11.4: title keepsakes are saved with `{ id: 'kt.' + titleId, announce: false }` and a title clipped to 60 characters; load the titles before deciding what is new.
+- 4.4, 6.2: story texts are cut at 120 characters and quote the statement ("has waved … behind me" read wrongly).
+- 6: `custom.rate` is cards per bottle, so `1 / 8` is removed. 6.1: wch-0004 no longer breaks the ranking lint.
+- 7.3, 7.4: play-kit posts the first-time line and counts plays; this module passes only `discoveries`.

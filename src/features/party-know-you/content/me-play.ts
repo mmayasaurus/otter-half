@@ -1,0 +1,33 @@
+// Play: 28 cards (16 Splash, 10 Wade, 2 Swim).
+import { meCards } from './make';
+
+export const PLAY = meCards('play', [
+  [213, 1, 'What kind of joke gets you?', ['A dreadful pun', 'Someone falling over', 'Bone dry, straight face', 'One that goes on too long'], 'Kind of joke that works', 'silly'],
+  [214, 1, 'Game night. Which player are you?', ['In it to win it', 'Here for the snacks', 'Reading the rules aloud', 'Gleefully causing chaos'], 'Game-night style', 'competitive'],
+  [215, 1, 'Your team needs a captain. What do you say?', ['"Me. Obviously."', '"I\'ll do the maps"', '"I\'ll bring oranges"', '"I was never here"'], 'When a team needs a captain', 'competitive'],
+  [216, 1, 'Karaoke. Which slot is yours?', ['First, to get it over', 'A duet, never solo', 'The big finish', 'Tambourine, at the back'], 'Karaoke slot', 'silly'],
+  [217, 1, 'Pick a prank you could live with.', ['Googly eyes on the milk', 'Every clock out by ten', 'A room full of balloons', 'No pranks. A cease-fire.'], 'Acceptable prank', 'silly'],
+  [218, 1, 'Hide and seek, right now. Where do you go?', ['Behind the curtain, feet out', 'Somewhere truly clever', 'In a cupboard, giggling', "I'm the one counting"], 'Hide-and-seek spot', 'silly'],
+  [219, 1, 'Jigsaw on the table. What is your method?', ['Edges first, naturally', 'By colour, in piles', 'One piece per visit', 'I hide the last piece'], 'Jigsaw method', 'playful'],
+  [220, 1, 'Losing a game: how do you take it?', ['Rematch, immediately', 'Graciously, out loud', 'Quietly, for days', 'Was I supposed to be trying?'], 'How a loss is taken', 'competitive'],
+  [221, 1, 'What are you like on a dance floor?', ['First on, last off', 'One move, well rehearsed', 'Shoulders only', 'Guarding the drinks'], 'Dance floor style', 'playful'],
+  [222, 1, 'Choose your quiz round.', ['Music, first two seconds', 'Capitals and flags', 'Animals and odd facts', 'Food, blindfolded'], 'Best quiz round', 'competitive'],
+  [223, 1, 'At the beach, what are you doing?', ['Building something serious', 'Straight in the water', 'Reading, hat over face', 'Hunting for treasure'], 'At the beach', 'playful'],
+  [224, 1, 'You find a big puddle and good boots. And?', ['In, both feet', 'Around, sensibly', 'I test the depth first', 'I look for frogs'], 'Puddle policy', 'silly'],
+  [225, 1, 'Which toy would you still play with for an hour?', ['Building bricks', 'A train set', 'Anything with a remote', 'Modelling clay'], 'Toy worth another hour', 'nostalgic'],
+  [226, 1, 'Snow falls overnight. What comes first?', ['A snow creature, detailed', 'A fort and ammunition', 'A walk before the footprints', 'Watching it from a blanket'], 'First thing on a snow day', ['playful', 'cozy']],
+  [227, 1, 'Dressing up: how far do you go?', ['Months of planning', 'One good hat', 'Whatever is in the wardrobe', 'I came as myself'], 'Dressing-up effort', 'silly'],
+  [228, 1, 'Pick your sport for a day, skill included.', ['Something on ice', 'Something with a racket', 'Something in the sky', 'Something involving a sofa'], 'Sport for a day', 'adventurous'],
+  [229, 2, "What makes you laugh until you can't speak?", ['Being told not to', 'Things going wrong slowly', 'Animals being dignified', 'An old story, retold'], 'Laughs until speechless at', 'silly', { ask: 'When was the last time?' }],
+  [230, 2, 'Which hobby would you take up if you had the room?', ['Pottery', 'Model railways', 'Drums', 'Beekeeping'], 'Hobby, given the room', 'dreamy'],
+  [231, 2, "How do you flirt, if you're honest?", ['Teasing', 'Terrible jokes', 'Eye contact, then panic', 'I had no idea I was'], 'Flirting style', 'romantic', { heat: 1 }],
+  [232, 2, 'What have you been oddly good at from the start?', ['Accents and voices', 'Throwing and catching', 'Finding my way', 'Remembering lyrics'], 'Oddly good at', 'playful', { ask: 'Prove it.' }],
+  [233, 2, 'Which team role do you fall into?', ['Ideas, too many', 'The one who finishes', 'Peacemaker', 'Snack logistics'], 'Usual role in a team', 'reflective'],
+  [234, 2, 'You must teach a workshop tomorrow. On what?', ['Something with my hands', 'A game nobody knows', 'How to do nothing well', 'One very niche subject'], 'Workshop to teach', 'playful'],
+  [235, 2, 'What sort of adventure suits you?', ['Planned, with a flask', 'Wrong bus, no regrets', 'Up a hill before dawn', 'In a book, with a cat'], 'Adventure that fits', 'adventurous'],
+  [236, 2, 'When do you feel most playful?', ["Late, when I'm tired", 'Outdoors', 'With one person', 'When I should be serious'], 'Most playful when', 'playful', { ask: 'What brings it out fastest?' }],
+  [237, 2, 'How competitive are you, truly?', ['I count everything', 'Only at one thing', 'Only against myself', 'I let people win, badly'], 'True level of competitiveness', 'competitive'],
+  [238, 2, 'What mischief are you still proud of?', ['A daring escape', 'A perfect fake note', 'A swap nobody noticed', 'I was never caught, so none'], 'Mischief still proud of', 'nostalgic', { ask: 'Full confession, please.' }],
+  [239, 3, 'What did you stop playing that you miss?', ['An instrument', 'A sport', 'Pretend games', 'Drawing for no reason'], 'Missed kind of play', 'reflective', { ask: 'What would it take to start again?' }],
+  [240, 3, 'When do you hide behind a joke?', ["When I'm nervous", "When I'm moved", "When I'm cross", "When I'm praised"], 'When a joke is a hiding place', 'reflective'],
+]);

@@ -70,14 +70,25 @@ export function extractTideCode(text: string): string | null {
     const raw = m[1].toUpperCase();
     if (isTideCode(raw)) return raw;
   }
-  // Overlapping scan: in "for K7M-4QX" the first shape match is "for K7M", which must not swallow the real code.
-  const token = /(?<![A-Za-z0-9])([A-Za-z0-9]{3})[- ]?([A-Za-z0-9]{3})(?![A-Za-z0-9])/g;
-  for (let m = token.exec(src); m; m = token.exec(src)) {
-    const raw = (m[1] + m[2]).toUpperCase();
-    if (isTideCode(raw)) return raw;
-    token.lastIndex = m.index + 1;
-  }
+  for (const { raw } of codeTokens(src, TIDE_CODE_LENGTH / 2)) if (isTideCode(raw)) return raw;
   return null;
+}
+
+/**
+ * Standalone tokens shaped `XXXXXX`, `XXX XXX` or `XXX-XXX` (for half = 3), upper-cased, in reading order.
+ * Candidates may overlap: "for K7M-4QX" yields "for K7M" first and the real code second.
+ */
+export function codeTokens(text: string, half: number): { raw: string; source: string }[] {
+  const runs = [...text.matchAll(/[A-Za-z0-9]+/g)].map((m) => ({ s: m[0], at: m.index }));
+  const out: { raw: string; source: string }[] = [];
+  runs.forEach((run, i) => {
+    if (run.s.length === half * 2) out.push({ raw: run.s.toUpperCase(), source: run.s });
+    const next = runs[i + 1];
+    if (run.s.length !== half || next?.s.length !== half) return;
+    const gap = text.slice(run.at + half, next.at);
+    if (gap === ' ' || gap === '-') out.push({ raw: (run.s + next.s).toUpperCase(), source: run.s + gap + next.s });
+  });
+  return out;
 }
 
 /** `${origin}/join?c=${code}` — the link and the QR carry only the code. */

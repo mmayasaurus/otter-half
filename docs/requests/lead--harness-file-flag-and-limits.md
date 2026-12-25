@@ -23,3 +23,16 @@ Document all of it in `docs/api/tooling.md`.
 
 4. **A machine-wide limit for the type-check and unit-test step of `check.mjs` too** (same ticket semaphore,
    separate lock directory, `OH_CHECK_MAX`, default 4): around a hundred engineers will run it at once.
+
+---
+
+## Answer (tooling) — done
+
+1. `play.mjs <id> --file <path>` works as described, including `.shots/review-<id>/` for files under `.tmp/review-<id>/`.
+2. `play.mjs` (with or without `--file`), `shot.mjs` and `play-all.mjs` share one queue: `OH_PLAY_MAX`, default 5. A
+   waiting run prints its position when it changes and at least every 20 s.
+3. `--w`, `--h`, `--theme light|dark` and `--unpaired` (`b` is `null`) are in place, plus `--reduced-motion`.
+4. `check.mjs` has its own queue: `OH_CHECK_MAX`, default 4. Vitest runs with `--maxWorkers=2`, and tsc is held to 2
+   cores.
+
+Everything is described in `docs/api/tooling.md`.

@@ -1,0 +1,33 @@
+// Dreams: 28 cards (9 Splash, 12 Wade, 7 Swim).
+import { meCards } from './make';
+
+export const DREAMS = meCards('dreams', [
+  [163, 1, 'You wake up able to speak one more language. Which use?', ['Arguing at a market', 'Reading old letters', 'Singing it badly', 'Eavesdropping on trains'], 'New language, put to use', 'playful'],
+  [164, 1, 'Your shed, cellar or spare corner becomes…', ['A workshop', 'A tiny cinema', 'A library with a ladder', 'A place for plants'], 'Spare corner becomes', 'dreamy'],
+  [165, 1, 'Pick a way to cross a continent.', ['Sleeper train', 'A van with curtains', 'On foot, eventually', 'A boat, the long way'], 'Way to cross a continent', 'adventurous'],
+  [166, 2, "A year off, costs covered. What's the plan?", ['Go, and keep going', 'Finally make that thing', 'Learn something from scratch', 'Rest. Properly.'], 'A year off, costs covered', 'dreamy', { ask: "What's the first week like?" }],
+  [167, 1, 'Which superpower would you use mostly for small things?', ['Pausing time', 'Being invisible', 'Teleporting', 'Reading animal minds'], 'Superpower for small things', 'silly'],
+  [168, 1, 'You get a boat. What is it like?', ['Small, rows, leaks a bit', 'Long, slow, geraniums', 'Fast and far too loud', 'I sell it, buy a bench'], 'Boat of dreams', 'dreamy'],
+  [169, 1, 'One era to visit for a weekend. What do you go for?', ['The clothes', 'The music', 'The creatures', 'One very good question'], 'Reason to visit another era', 'adventurous'],
+  [170, 1, 'A film of your life gets made. What sort is it?', ['A warm comedy', 'A caper with a map', 'Slow, foreign, beautiful', 'A musical, sadly for some'], 'Film of a life', 'silly'],
+  [171, 1, 'You may name a star, a rose or a boat. What name?', ['A person I love', 'A terrible pun', 'Something grand and old', 'Dave'], 'Naming style', 'silly'],
+  [172, 1, 'What opens in the empty shop on the corner, if you decide?', ['A bakery, early hours', 'A place that mends things', 'A cinema with twelve seats', 'A shop for one odd item'], 'Shop on the corner', 'dreamy'],
+  [173, 2, 'Which life did you nearly have?', ['One in another country', 'One on a stage', 'One with more animals', 'One in a lab or a library'], 'Life nearly lived', 'reflective', { ask: 'What tipped it the other way?' }],
+  [174, 2, 'What would you do with one extra hour a day?', ['Sleep it', 'Make something', 'Move my body', 'Spend it on people'], 'Extra hour each day', 'dreamy'],
+  [175, 2, 'You could be brilliant at one thing by morning. Which kind?', ['An instrument', 'A sport', 'A craft', 'Talking to anyone'], 'Overnight brilliance', 'dreamy'],
+  [176, 2, "Where will you be sitting when you're eighty?", ['By a window, by the sea', 'At a table full of people', 'On a train, still going', 'In a very good chair'], 'Seat at eighty', 'dreamy'],
+  [177, 2, 'What would you like your days to have more of?', ['Laughing until it hurts', 'Air and open space', 'Unhurried mornings', 'Finishing things'], 'More of this, please', 'reflective'],
+  [178, 2, 'Money is no worry, but you must work. What do you do?', ['Look after animals', 'Teach something I love', 'Build and repair', 'Write, draw or play'], 'Work for the love of it', 'dreamy', { topics: ['money', 'work'] }],
+  [179, 2, "What's on your someday list that would surprise people?", ['A tattoo', 'A marathon, or a mile', 'Living alone on an island', 'Singing in front of people'], 'Surprise on the someday list', 'adventurous'],
+  [180, 2, 'Which door would you open first?', ['One to the past', 'One to the future', 'One to anywhere, today', 'One to a very quiet room'], 'First door to open', 'dreamy'],
+  [181, 2, 'How would you like to celebrate your next big birthday?', ['Everyone I know, dancing', 'A tiny table, great food', 'Far away from here', 'Quietly, with cake'], 'Next big birthday', 'dreamy', { ask: 'Who has to be there?' }],
+  [182, 2, 'You can learn from anyone, living or not. Who teaches you?', ['An inventor', 'A great cook', 'An explorer', 'A comedian'], 'Teacher from any time', 'adventurous'],
+  [183, 2, 'Someone hands you a plot of land. What happens to it?', ['A wild garden', 'A small wonky house', 'Goats, immediately', 'I leave it to the birds'], 'Plot of land', 'dreamy'],
+  [184, 3, 'What would you try if nobody could ever find out how it went?', ['Performing', 'Starting my own thing', 'Asking a big question', 'Something very physical'], 'To try if nobody knew', 'reflective', { ask: "What's the smallest version of that?" }],
+  [185, 3, 'Which would make you feel you had done well at life?', ['People felt looked after', 'I made something that lasts', 'I was brave more than not', 'I had a lot of fun'], 'Measure of a life well lived', 'reflective'],
+  [186, 3, 'What are you hoping the next few years are?', ['Steadier', 'Bolder', 'Slower', 'Fuller'], 'Hope for the next few years', 'reflective'],
+  [187, 3, 'Which dream have you let go of, kindly?', ["A place I'd live", "A thing I'd be", "A person I'd become", "None, they're all waiting"], 'Dream let go of, kindly', 'reflective', { ask: 'Do you miss it, or is it lighter now?' }],
+  [188, 3, 'Where would you like a bit more courage?', ['Saying what I want', 'Being seen trying', 'Saying no', 'Leaving things behind'], 'To be braver about', 'reflective'],
+  [189, 3, 'If work took half the time, who would you be?', ['More patient', 'More curious', 'More out of breath', 'Much the same, rested'], 'Self with half the work', 'reflective', { topics: ['work'] }],
+  [190, 3, 'Which thing do you want to pass on to someone?', ['A skill in my hands', 'Some stories', 'A way of seeing things', 'A really good recipe'], 'Thing to pass on', 'grateful'],
+]);

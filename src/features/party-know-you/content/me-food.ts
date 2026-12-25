@@ -1,0 +1,33 @@
+// Tastes: 28 cards (18 Splash, 9 Wade, 1 Swim).
+import { meCards } from './make';
+
+export const FOOD = meCards('food', [
+  [1, 1, 'Rough day. What lands on your plate?', ['Something noodly', 'Something fried', 'Something sweet', 'Honestly, just toast'], 'Rough-day comfort food', 'cozy', { ask: 'Who made it for you first?' }],
+  [2, 1, 'The snack drawer is yours to fill. What goes in first?', ['Something with crunch', 'Something chocolatey', 'Something sour', 'Something nobody can name'], 'First thing in the snack drawer', 'playful'],
+  [3, 1, 'Breakfast on a free morning looks like what?', ['A full spread, sat down', 'Leftovers, cold, no shame', 'One hot drink, very slowly', "It's lunch by then"], 'Free-morning breakfast', 'cozy'],
+  [4, 1, 'How do you take your heat?', ['Mild, let me taste things', 'A friendly tingle', 'Hot enough to go quiet', 'I came here to suffer'], 'Spice tolerance', 'playful'],
+  [5, 1, 'A menu with forty dishes arrives. What do you do?', ['Same thing as always', 'Ask what the staff love', 'Pick the strangest one', 'Order last, then panic'], 'Big-menu strategy', 'playful'],
+  [6, 1, 'Which potato is the best potato?', ['Roasted, crisp edges', 'Mashed into a cloud', 'Chips, with everything', 'Baked, properly loaded'], 'Best form of potato', 'silly'],
+  [7, 1, 'Last slice on the plate. Your move?', ['Take it, no speech', 'Offer it round first', 'Cut it in half. And again.', 'Eye it for an hour'], 'Last-slice behaviour', 'silly'],
+  [8, 1, 'Sandwich law: what matters most?', ['The bread', 'The crunch', 'The sauce ratio', "How it's cut"], 'What makes a sandwich', 'playful'],
+  [9, 1, 'Midnight. The fridge light is on. What are you reaching for?', ['Cheese, eaten standing up', "Tomorrow's lunch", 'Something from a jar', 'Just looking, actually'], 'Midnight fridge raid', 'silly'],
+  [10, 1, 'Pick a pudding and stand by it.', ['Warm, with custard', 'Cold and creamy', 'Fruit, at its best', 'A cheeseboard counts'], 'Pudding of choice', 'cozy'],
+  [11, 1, 'Pizza night. Who are you?', ['Plain and perfect', 'Everything on it', 'Pineapple, proudly', 'Here for the crusts'], 'Pizza personality', 'playful'],
+  [12, 1, 'What sits in your mug most days?', ['Strong coffee', 'Tea, just so', 'Something herbal', 'Water. Lots of it.'], 'Most-days mug', 'cozy'],
+  [13, 1, 'Ice cream van outside. What are you coming back with?', ['Something retro on a stick', 'A classic swirl', 'Two scoops, clashing', 'Nothing. A bite of yours.'], 'Ice cream van order', 'playful'],
+  [14, 1, 'Cooking for one tonight. How far do you go?', ['A real meal, candle and all', 'One pan, ten minutes', 'Snacks on a nice plate', 'Cereal has vitamins'], 'Dinner for one', 'cozy'],
+  [15, 1, 'You could smell one kitchen smell on demand. Which?', ['Bread in the oven', 'Onions in butter', 'Coffee, just ground', 'Something with cinnamon'], 'Best kitchen smell', 'nostalgic'],
+  [16, 1, 'Recipes: law, or suggestion?', ['Law, weighed to the gram', 'A loose suggestion', 'I read three, then freestyle', "I'm on washing-up"], 'Attitude to recipes', 'playful'],
+  [17, 1, 'Buffet tactics?', ['Scout the whole table first', 'Small plates, many trips', 'One plate, engineered high', 'Straight to dessert'], 'Buffet tactics', ['silly', 'competitive']],
+  [18, 1, 'Which texture do you quietly refuse?', ['Slimy', 'Mushy', 'Gritty', 'Bring me all of them'], 'Least-loved texture', 'silly'],
+  [19, 2, 'Which dish would you teach someone you like?', ['A family classic', 'The one I invented', 'Something slow and simple', 'How to order it in'], 'Dish worth passing on', 'cozy', { ask: 'When can the lesson be?' }],
+  [20, 2, 'One flavour takes you home. Where does it live?', ["In somebody's soup", 'In a corner-shop sweet', 'In something burnt, fondly', 'In a spice I can smell now'], 'Flavour that means home', 'nostalgic', { ask: 'Who else would know that taste?' }],
+  [21, 2, 'What makes a meal feel special to you?', ['Someone took their time', 'The company, not the plate', 'Somewhere new', 'Good light, nice bowls'], 'What makes a meal special', 'romantic'],
+  [22, 2, 'You get to eat at one table, anywhere. Which one?', ['A street stall at dusk', 'A grand old dining room', "A friend's crowded kitchen", 'A blanket by the water'], 'Dream table', 'dreamy'],
+  [23, 2, 'What did you once dislike and now love?', ['Something bitter', 'Something with olives in', 'Something from the sea', 'My tastes never moved'], 'A taste that grew', 'reflective'],
+  [24, 2, 'You have a day to learn one kitchen skill. Which?', ['Bread from scratch', 'Knife work, very fast', 'A sauce that saves anything', 'Cakes that look the part'], 'Kitchen skill to learn', 'dreamy'],
+  [25, 2, 'Cooking together works best when I am…', ['Head chef, gently bossy', "Chopping what I'm handed", 'On music and tasting', 'Cooking, everyone else out'], 'Role in a shared kitchen', 'cozy'],
+  [26, 2, 'Someone brings you a surprise snack. What says they know you?', ['The exact right brand', 'Something wildly new', 'A thing I mentioned once', 'Two, so nobody shares'], 'Perfect surprise snack', 'grateful'],
+  [27, 2, "You're cooking to impress. What appears?", ['The dish that never fails', 'Something with a flame', 'Seven small things', 'I impress by booking'], 'Dish for showing off', 'playful'],
+  [28, 3, 'When do you eat best: what is going on around you?', ['Life has a rhythm', 'Someone is cooking with me', 'I have time alone', "I'm away from home"], 'When eating goes well', 'reflective', { topics: ['health'], ask: 'What would bring more of that?' }],
+]);

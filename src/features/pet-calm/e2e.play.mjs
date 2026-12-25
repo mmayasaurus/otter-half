@@ -1,0 +1,279 @@
+// Two phones in Still Water. Everything here is private, so half of this script checks what the other phone
+// does NOT show. The sessions run in real time: the app keeps time with the server, not with the page.
+export const timeout = 900;
+
+const VENT = 'zanzibar-lighthouse-pickle-4417';
+
+export default async function play({ a, b, open, goto, reload, shot, step, expect, log }) {
+  const slow = { timeout: 45_000 };
+  const press = (page, name) => page.getByRole('button', { name, exact: true }).first().click();
+  const heading = (page, name) => page.getByRole('heading', { name, exact: true }).first();
+  const careToast = (page) => page.getByRole('status', { name: 'Care logged' });
+  const entries = (page) => page.locator('[data-entry]').evaluateAll((els) => els.map((el) => el.getAttribute('data-entry')));
+  const at = (page) => page.evaluate(() => window.location.pathname + window.location.search);
+  const seconds = (page, n) => page.waitForTimeout(n * 1000);
+
+  // Everything the two pages send, for the privacy checks at the end.
+  const sent = { a: [], b: [] };
+  const listen = (page, box) => {
+    page.on('request', (r) => box.push(`${r.url()} ${r.postData() ?? ''}`));
+    page.on('websocket', (ws) => ws.on('framesent', (f) => box.push(String(f.payload))));
+  };
+  listen(a, sent.a);
+  listen(b, sent.b);
+  /** The care entries a phone wrote, as they went over the wire. */
+  const logged = (box) => box.filter((s) => s.includes('pet-cove-kit.care') && s.includes('"kind"'));
+
+  const usual = ['even-tide', 'sense-sweep', 'unknot', 'long-ebb', 'double-sip', 'four-corners', 'lullaby-count', 'listen'];
+
+  await step('the menu: eight tools, filters, the Lee, settings', async () => {
+    for (const page of [a, b]) {
+      await expect(heading(page, 'Still Water')).toBeVisible(slow);
+      expect(await entries(page)).toEqual(usual);
+      await expect(page.getByText('For rough moments. Three quick things.')).toBeVisible();
+    }
+    await shot('menu', { full: true });
+    await press(a, 'Sleep');
+    expect(await entries(a)).toEqual(['long-ebb', 'unknot', 'lullaby-count', 'listen']);
+    await a.getByRole('radio', { name: 'Up to a minute' }).click();
+    expect(await entries(a)).toEqual(['long-ebb', 'listen']);
+    await press(a, 'All');
+    await a.getByRole('radio', { name: 'Any', exact: true }).click();
+    await press(a, 'Settings');
+    await expect(a.getByText('In the Lee is always just you.')).toBeVisible(slow);
+    await shot('settings', { only: 'a' });
+    await press(a, 'Close');
+    await press(b, 'In the Lee');
+    await expect(b.locator('[data-lee-shelf] li')).toHaveCount(3);
+    await expect(b.locator('[data-safety-line]')).toBeVisible();
+    await shot('lee-expanded', { only: 'b' });
+  });
+
+  await step('deep links land where they say', async () => {
+    const lands = [
+      ['/?tool=breath', '/f/pet-calm/breath'],
+      ['/?tool=breath&pattern=even-tide&seconds=170', '/f/pet-calm/breath/go?pattern=even-tide&seconds=180'],
+      ['/?tool=release&stops=7', '/f/pet-calm/unknot?stops=7'],
+      ['/?tool=sound&scape=drizzle', '/f/pet-calm/sound?scape=drizzle'],
+    ];
+    for (const [sub, want] of lands) {
+      await open(a, sub);
+      await expect.poll(() => at(a), slow).toBe(want);
+    }
+    await open(a, '/?tool=breath');
+    await expect(a.locator('[data-pattern]')).toHaveCount(5);
+    await shot('patterns', { only: 'a', full: true });
+    await open(a, '/?tool=nonsense');
+    await expect(heading(a, 'Still Water')).toBeVisible(slow);
+  });
+
+  await step('A sweeps the room while B unknots', async () => {
+    await open(a, '/');
+    await a.locator('[data-entry="sense-sweep"] button').click();
+    await b.locator('[data-entry="unknot"] button').click();
+    await expect(b.getByText('Skip any stop.', { exact: false })).toBeVisible(slow);
+    await expect(a.getByRole('heading', { name: 'Five things you can see' })).toBeVisible(slow);
+    await shot('sweep-and-unknot-setup');
+    await press(b, 'Begin');
+    const begun = Date.now();
+    await expect(heading(b, 'Before the knots')).toBeVisible(slow);
+
+    for (let i = 0; i < 3; i++) await press(a, 'Found one');
+    await expect(a.locator('[data-pebble]')).toHaveCount(3);
+    await shot('sweep-pebbles');
+    for (let i = 0; i < 2; i++) await press(a, 'Found one');
+    await expect(a.getByRole('heading', { name: 'Four things you can feel against you' })).toBeVisible(slow); // moved on by itself
+    await press(a, 'Found one');
+    await press(a, 'Swap');
+    await expect(a.getByRole('heading', { name: 'Four things you can feel inside your body' })).toBeVisible();
+    await expect(a.locator('[data-pebble]')).toHaveCount(1); // the pebble stays
+    await press(a, 'Skip');
+    await press(a, 'Back');
+    await expect(a.getByRole('heading', { name: 'Four things you can feel inside your body' })).toBeVisible();
+    await press(a, 'Skip');
+    for (let i = 0; i < 3; i++) await press(a, 'Found one');
+    await expect(a.getByRole('heading', { name: 'Two things you can smell' })).toBeVisible(slow);
+    await press(a, 'Skip');
+    await press(a, 'Found one');
+    await expect(heading(a, 'Five trays, one room')).toBeVisible(slow);
+
+    await seconds(a, Math.max(0, 14 - (Date.now() - begun) / 1000));
+    await shot('sweep-outro-and-unknot-stop');
+    await seconds(a, Math.max(0, 38 - (Date.now() - begun) / 1000));
+    await press(a, 'Done');
+    await press(b, 'Finish here');
+    for (const page of [a, b]) {
+      await expect(page.locator('[data-done="counted"]')).toBeVisible(slow);
+      await expect(careToast(page)).toBeVisible(slow);
+    }
+    await shot('done');
+    await expect(a.getByText('Just you can see this.')).toBeVisible();
+    await expect.poll(() => at(a), slow).toContain('&e=');
+    expect(await at(b)).toContain('ref=unknot-4');
+  });
+
+  await step('each menu remembers its own session, and neither phone tells of the other', async () => {
+    await press(a, 'Done');
+    await press(b, 'Done');
+    await expect(heading(a, 'Still Water')).toBeVisible(slow);
+    await expect(heading(b, 'Still Water')).toBeVisible(slow);
+    expect((await entries(a))[0]).toBe('sense-sweep');
+    expect((await entries(b))[0]).toBe('unknot');
+    await expect(b.locator('[data-entry="unknot"]')).toContainText('Last time: four stops');
+    await expect(a.getByText('Last time: four stops')).toHaveCount(0);
+    await shot('menus-after');
+    const recents = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('oh.pref.pet-calm.recents') ?? '[]').map((r) => r.entry));
+    expect(await recents(a)).toEqual(['sense-sweep']);
+    expect(await recents(b)).toEqual(['unknot']);
+    await goto(b, '/');
+    await seconds(b, 2);
+    const home = await b.evaluate(() => document.body.innerText);
+    for (const word of ['Sense Sweep', 'grounding', 'Five trays']) expect(home.toLowerCase()).not.toContain(word.toLowerCase());
+    await shot('partner-home', { only: 'b' });
+  });
+
+  await step('A lets the tide take it; the words are nowhere afterwards', async () => {
+    await open(a, '/?shelf=lee&from=pet-checkin');
+    await expect(a.locator('[data-lee-shelf]')).toBeVisible(slow);
+    await shot('lee-pinned', { only: 'a' });
+    await a.locator('[data-lee-shelf]').getByRole('button', { name: /Let the tide take it/ }).click();
+    const field = a.getByLabel('Write it here');
+    await field.fill(`${VENT}\nand another line about nothing much`);
+    await shot('tide-written', { only: 'a' });
+    await press(a, 'Let it go');
+    await expect(field).toHaveValue('');
+    await a.waitForTimeout(500);
+    await shot('tide-going', { only: 'a', settle: 0 });
+    await field.fill(`${VENT} again`);
+    await press(a, 'Back to the Lee');
+    await expect(a.locator('[data-lee-shelf]')).toBeVisible(slow);
+    await expect(careToast(a)).toBeVisible(slow);
+    expect(await at(a)).toBe('/f/pet-calm/?shelf=lee&from=pet-checkin');
+    await shot('tide-done', { only: 'a' });
+
+    const kept = await a.evaluate(async () => {
+      const found = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), location.href, JSON.stringify(history.state)];
+      for (const { name } of await indexedDB.databases()) {
+        const db = await new Promise((resolve, reject) => {
+          const req = indexedDB.open(name);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        for (const store of db.objectStoreNames) {
+          const all = await new Promise((resolve, reject) => {
+            const req = db.transaction(store).objectStore(store).getAll();
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+          found.push(JSON.stringify(all));
+        }
+        db.close();
+      }
+      return found.join('\n');
+    });
+    expect(kept.length).toBeGreaterThan(100);
+    expect(kept).not.toContain(VENT);
+    expect(sent.a.join('\n')).not.toContain(VENT);
+    const last = logged(sent.a).at(-1) ?? '';
+    expect(last).toContain('"kind":"reflection"');
+    expect(last).toContain('"share":"me"');
+    expect(last).toContain('"private":true');
+    await reload(a);
+    await a.locator('[data-lee-shelf]').getByRole('button', { name: /Let the tide take it/ }).click();
+    await expect(a.getByLabel('Write it here')).toHaveValue('');
+  });
+
+  await step('B breathes a whole minute; A is cut off in the middle and loses nothing', async () => {
+    await open(b, '/?tool=breath&pattern=even-tide&seconds=170');
+    await expect(b.getByRole('radio', { name: '3 min' })).toBeChecked(slow);
+    await b.getByRole('radio', { name: '1 min' }).click();
+    await expect.poll(() => at(b), slow).toContain('seconds=60');
+    await open(a, '/?tool=breath&pattern=double-sip&seconds=60');
+    await expect(a.getByRole('button', { name: 'Begin', exact: true })).toBeVisible(slow);
+    await shot('breath-ready');
+    const before = logged(sent.b).length;
+    await press(a, 'Begin');
+    await press(b, 'Begin');
+    for (const page of [a, b]) await page.locator('[data-pacer="breathing"]').waitFor(slow);
+    await expect(b.getByRole('radio', { name: '3 min' })).toHaveCount(0, slow);
+    await seconds(a, 6);
+    await shot('breathing', { settle: 0 });
+    await seconds(a, 36);
+    await open(a, '/'); // a cold load: the page that was breathing is gone
+    await expect(a.getByText('Kept your earlier float.')).toBeVisible(slow);
+    await expect(careToast(a)).toBeVisible(slow);
+    expect((await entries(a))[0]).toBe('double-sip');
+    await shot('recovered', { only: 'a' });
+    await reload(a);
+    await seconds(a, 3);
+    await expect(a.getByText('Kept your earlier float.')).toHaveCount(0); // once only
+
+    await expect(b.locator('[data-done="counted"]')).toBeVisible({ timeout: 90_000 });
+    await expect(careToast(b)).toBeVisible(slow);
+    await shot('breath-done', { only: 'b' });
+    const mine = logged(sent.b).slice(before);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toContain('"kind":"breath"');
+    expect(mine[0]).toContain('"refId":"even-tide"');
+    expect(mine[0]).toContain('"minutes":1');
+    await b.getByRole('button', { name: 'More', exact: true }).click();
+    await b.getByRole('menuitem', { name: 'Take it back' }).click();
+    await expect(b.getByText('Taken back.', { exact: true })).toBeVisible(slow);
+    await expect(careToast(b)).toHaveCount(0, slow);
+  });
+
+  await step('a short float ends kindly and logs nothing', async () => {
+    const before = logged(sent.b).length;
+    await open(b, '/breath/go?pattern=even-tide&seconds=60');
+    await press(b, 'Begin');
+    await b.locator('[data-pacer="breathing"]').waitFor(slow);
+    await seconds(b, 5);
+    await press(b, 'Finish here');
+    await expect(b.locator('[data-done="early"]')).toBeVisible(slow);
+    await seconds(b, 2);
+    await expect(careToast(b)).toHaveCount(0);
+    await shot('early', { only: 'b' });
+    expect(logged(sent.b)).toHaveLength(before);
+  });
+
+  await step('no signal: A takes one slow minute in the Lee while B listens to the swell', async () => {
+    await open(a, '/?shelf=lee');
+    await a.context().setOffline(true);
+    await a.locator('[data-lee-shelf]').getByRole('button', { name: /One slow minute/ }).click();
+    await a.locator('[data-pacer="breathing"]').waitFor(slow); // nobody pressed Begin
+    await expect(a.getByRole('radio')).toHaveCount(0);
+    await expect(a.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+
+    await open(b, '/?tool=sound');
+    await press(b, 'Listen to Swell');
+    await b.locator('[data-listening="true"]').waitFor(slow);
+    const from = Date.now();
+    await shot('lee-breath-and-listen', { settle: 0 });
+    await seconds(a, 34);
+    await press(a, 'Finish here');
+    await expect(a.locator('[data-done="counted"]')).toBeVisible(slow);
+    await expect(careToast(a)).toBeVisible(slow);
+    await expect(a.getByText('Just you can see this.')).toHaveCount(0);
+    await expect(a.getByText('One more small thing?')).toHaveCount(0);
+    await shot('lee-done-offline', { only: 'a' });
+    const before = logged(sent.a).length;
+    await a.context().setOffline(false);
+    await expect.poll(() => logged(sent.a).length, { timeout: 60_000 }).toBeGreaterThan(before);
+    await press(a, 'Back to the Lee');
+    await expect(a.locator('[data-lee-shelf]')).toBeVisible(slow);
+
+    await seconds(b, Math.max(0, 64 - (Date.now() - from) / 1000));
+    await press(b, 'Stop listening to Swell');
+    await expect(careToast(b)).toBeVisible(slow);
+    await shot('listened', { only: 'b' });
+    expect(logged(sent.b).at(-1)).toContain('"kind":"sound"');
+  });
+
+  await step('nothing of this module is ever written to the shared space', async () => {
+    const all = [...sent.a, ...sent.b].join('\n');
+    expect(all).not.toMatch(/"coll":"pet-calm\./);
+    const outside = [...sent.a, ...sent.b].filter((s) => /^https?:/.test(s) && !/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(s));
+    expect(outside).toEqual([]);
+    log(`${logged(sent.a).length} care writes from A, ${logged(sent.b).length} from B`);
+  });
+}

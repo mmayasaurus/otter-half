@@ -1,0 +1,29 @@
+/* Deck Kit motion: the drifting water of DeckProgress and the ceremony, and a few small gestures.
+   Everything here is decoration; with reduced motion it stands still. */
+@keyframes dk-drift { to { transform: translateX(-50%); } }
+@keyframes dk-breathe { 50% { opacity: 0.55; transform: scale(0.94); } }
+@keyframes dk-wiggle { 25% { transform: rotate(-14deg); } 60% { transform: rotate(11deg); } }
+@keyframes dk-sail {
+  0% { transform: translateX(0) rotate(0); opacity: 1; }
+  30% { transform: translateX(-3px) rotate(-8deg); opacity: 1; }
+  100% { transform: translateX(18rem) rotate(6deg); opacity: 0; }
+}
+@keyframes dk-wake { from { opacity: 0; } }
+@keyframes dk-bob { 50% { transform: translateY(-6px) rotate(-2deg); } }
+
+.dk-wave { position: absolute; left: 0; width: 200%; animation: dk-drift 9s linear infinite; }
+.dk-wave[data-slow] { animation-duration: 14s; animation-direction: reverse; }
+.dk-still .dk-wave { animation-play-state: paused; }
+.dk-breathe { animation: dk-breathe 3.6s ease-in-out infinite; }
+.dk-wiggle { animation: dk-wiggle 0.36s ease-in-out; }
+.dk-sail { display: inline-grid; animation: dk-sail 0.4s 0.6s ease-in both; }
+.dk-wake { animation: dk-wake 0.3s 0.9s ease-out both; }
+.dk-bob { animation: dk-bob 3.4s ease-in-out infinite; }
+
+/* Standing still, the boat stays and there is no wake. */
+:root[data-reduced-motion='true'] .dk-wake { display: none; }
+:root[data-reduced-motion='true'] :is(.dk-wave, .dk-breathe, .dk-wiggle, .dk-sail, .dk-bob) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dk-wake { display: none; }
+  .dk-wave, .dk-breathe, .dk-wiggle, .dk-sail, .dk-bob { animation: none; }
+}

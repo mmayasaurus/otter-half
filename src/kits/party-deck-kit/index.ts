@@ -11,24 +11,38 @@ export { defineDeck } from './defineDeck';
 
 // 3.3 dealing
 export type { DealFilter, Dealt, DeckHandle } from './types';
-export { DeckLoadError, useDeck, useResolved } from './skeleton';
+export { DeckLoadError } from './store/packStore';
+export { useDeck } from './useDeck';
+export { useResolved } from './useResolved';
 
 // 3.4 pure logic
 export type { DealContext, LintIssue } from './types';
-export { needsMet, packActive, eligible, orderForCycle, pickDeal, lintDeck } from './skeleton';
+export { needsMet, packActive, eligible } from './logic/eligible';
+export { orderForCycle } from './logic/order';
+export { pickDeal } from './logic/pick';
+export { lintDeck } from './logic/lint';
 export { hash32 } from './hash';
 
 // 3.5 comfort, Tonight, packs
 export type { Comfort, Tonight, RaftFacts } from './types';
-export { useComfort, useTonight, useRaftFacts, usePackToggles, useDeckTotals } from './skeleton';
+export { useComfort } from './useComfort';
+export { useTonight, useRaftFacts } from './useTonight';
+export { usePackToggles } from './usePackToggles';
+export { useDeckTotals } from './useDeckTotals';
 
 // 3.6 bottles (custom cards)
 export type { CustomCard, BottleSlot } from './types';
-export { useCustomCards, BOTTLE_SLOTS, bottleSlot } from './skeleton';
+export { useCustomCards } from './useCustomCards';
+export { BOTTLE_SLOTS, bottleSlot } from './bottleSlots';
 
 // 3.7 shared packs
 export type { Wildcard } from './types';
-export { wildcardDeck, surfacingDeck } from './skeleton';
+export { wildcardDeck, surfacingDeck } from './packs';
 
 // 3.8 connected components
-export { CardMenu, ComfortPanel, PackShelf, DeckProgress, BottleEditor, DeckCompleteCeremony } from './skeleton';
+export { CardMenu } from './ui/CardMenu';
+export { ComfortPanel } from './ui/ComfortPanel';
+export { PackShelf } from './ui/PackShelf';
+export { DeckProgress } from './ui/DeckProgress';
+export { BottleEditor } from './ui/BottleEditor';
+export { DeckCompleteCeremony } from './ui/DeckCompleteCeremony';

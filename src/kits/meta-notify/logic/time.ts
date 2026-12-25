@@ -98,27 +98,26 @@ export function nextTimeOfDay(nowMs: number, tz: string, clock: string): number 
   return at;
 }
 
-/** A clock reading such as '4:10 pm' for an instant in `tz` (labels only; never a countdown). */
-export function clockLabel(ms: number, tz: string): string {
-  const w = wallAt(ms, tz);
-  const h12 = w.h % 12 === 0 ? 12 : w.h % 12;
-  return `${h12}:${pad(w.min)} ${w.h < 12 ? 'am' : 'pm'}`;
-}
-
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export function weekdayName(key: DayKey): string {
-  return WEEKDAYS[new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, Number(key.slice(8, 10)))).getUTCDay()];
+  return WEEKDAYS[new Date(`${key}T12:00:00Z`).getUTCDay()] ?? '';
 }
 
-/** A soft date label relative to `today`: "Today", "Yesterday", a weekday within the week, else "12 March". */
-export function softDayLabel(key: DayKey, today: DayKey): string {
-  const back = dayDiff(key, today);
-  if (back === 0) return 'Today';
-  if (back === 1) return 'Yesterday';
-  if (back > 1 && back < 7) return weekdayName(key);
-  const month = MONTHS[Number(key.slice(5, 7)) - 1];
-  const dayOfMonth = Number(key.slice(8, 10));
-  return key.slice(0, 4) === today.slice(0, 4) ? `${dayOfMonth} ${month}` : `${dayOfMonth} ${month} ${key.slice(0, 4)}`;
+/** The UTC month 'YYYY-MM' an activity item is filed under. */
+export function utcMonth(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 7);
+}
+
+/** `month` moved by `n` months. */
+export function addMonths(month: string, n: number): string {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
+/** Every UTC month touched by [fromMs, toMs], newest first. */
+export function monthsBetween(fromMs: number, toMs: number): string[] {
+  const first = utcMonth(Math.min(fromMs, toMs));
+  const out: string[] = [];
+  for (let m = utcMonth(toMs); m >= first; m = addMonths(m, -1)) out.push(m);
+  return out;
 }

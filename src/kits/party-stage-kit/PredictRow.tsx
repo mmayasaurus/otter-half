@@ -1,14 +1,19 @@
+import { useEffect } from 'react';
 import type { JSX } from 'react';
 import { Check } from 'lucide-react';
 import { haptics } from '@/core/fx';
 import { SpyglassGlyph } from './glyphs';
-import { cx } from './parts';
+import { cx, devWarnOnce } from './parts';
 import type { PredictRowProps } from './types';
 import { useRadioGroup } from './useRadioGroup';
 
 /** A guess about your partner. The dashed panel and the spyglass keep it from ever looking like your own answer. */
 export function PredictRow<T extends string>(p: PredictRowProps<T>): JSX.Element {
-  const options = p.options.slice(0, 6);
+  const { options } = p;
+  const count = options.length;
+  useEffect(() => {
+    if (count > 6) devWarnOnce(`<PredictRow> got ${count} options for "${p.label}". It is meant for up to 6; a longer list reads better as a ChoiceRow.`);
+  }, [count, p.label]);
   const ids = options.map((o) => o.id);
   const radio = useRadioGroup(ids, p.value);
   return (

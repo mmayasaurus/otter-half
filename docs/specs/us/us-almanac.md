@@ -45,7 +45,7 @@ one-document-per-row kit list, so both partners can edit at once, online or offl
 | First-run setup | Per person over shared facts | The second partner sees what the first already set and can confirm or change | Each does it whenever they first open the page |
 
 **Realtime (both online, nothing stored):** one presence flag (`usAlmanac: true` while this module's main
-page is open) and one channel message (`cheer`). Nothing else is ephemeral.
+page is open, removed otherwise) and one channel message (`cheer`). Nothing else is ephemeral.
 
 **Different local days.** Each phone counts from its own `day.today()`. When partners are in different time
 zones the two phones can show counts one apart for a few hours, and a milestone card can appear on one phone a
@@ -121,7 +121,8 @@ Purpose: the number. One `Card`, centred.
 - **Set:** the big figure in `font-display` (about 64 px, shrinking to fit at 360 px), a caption line, and
   "since {formatDay(togetherSince)}" in `text-ink-2`. Six small dots under the caption show which unit is
   active. Tapping anywhere on the figure or caption cycles the unit (4.2). A pencil `IconButton` (label
-  "Change the date") in the card's top-right opens the since sheet.
+  "Counter options") in the card's top-right opens a `Menu`: "Change the date" (the since sheet), then the six
+  units as checked items under "Show as".
 - **Next milestone line** under a thin `ProgressBar`: "{inDays} days to {label} · {weekday} {date}"; on the
   day itself: "Today: {label}". Tapping the line opens `/milestones`.
 - **Change line** (4.3), when one is due: `text-ink-3`, one line, e.g. "Sam changed this from 3 March 2021 ·
@@ -157,7 +158,7 @@ window (4.5). One card at a time.
 ◐, years ★, fun ✦, each with an accessible name), label, "{weekday} {date}" and a note (4.4) in `text-ink-2`,
 trailing "in {n} days". Section action "All milestones" → `/milestones`. Hidden when together-since is unset.
 
-**`/milestones`** (`Screen title="Milestones" back`): `Tabs` "Ahead" and "Behind us".
+**`/milestones`** (`Screen title="Milestones" back`): `Tabs` "Ahead" and "Behind us" in `Screen.headerExtra`.
 - Ahead: the next 20 milestones, same rows as the strip, grouped by year with a small year heading.
 - Behind us: every past milestone, newest first, rows with the date and "{n} days ago" (or "today"). The row
   for a milestone inside the celebration window that I have not celebrated shows a small "Celebrate" `Chip`
@@ -186,7 +187,8 @@ empty:
    (`restoreKeyDate`).
 
 Each active row also carries `<ThreadButton target={dateRef(d)} compact />`. Tapping a row opens the editor
-(`/date/:id`). Empty: `EmptyState icon="📌" title="No dates yet" body="Add an anniversary, a birthday, a visit
+(`/date/:id`). A `ListRow` with `onClick` is itself a button, so the thread button, the row menu and "Put back"
+are siblings beside it, never in its `trailing`; the "Celebrate" chip in 3.5 likewise. Empty: `EmptyState icon="📌" title="No dates yet" body="Add an anniversary, a birthday, a visit
 or anything worth counting down to." action="Add a date"`.
 
 **Editor sheet** (`Sheet`, title "New date" or the date's title):
@@ -270,7 +272,7 @@ not in the registry is omitted.
 | Seen marks in Chat | link | `nav.open('us-chat', '/settings')`. Sub-line: "A two-way street: switch yours off and theirs goes quiet for you too." |
 | Waves | expandable | Body: "Three waves a day each, across all of Together. It keeps a wave worth something." plus "You have {n} of 3 left today." from `useWavesLeftToday()` |
 | Currency and time zone | link | Opens the kit's `ProfileSheet` (no focus) |
-| Notifications and quiet hours | link | The app's settings screen (11.4); omitted if its path is unknown |
+| Notifications and quiet hours | link | `go('/settings')`, the app's settings screen |
 | Run setup again | link | `/setup` |
 | Bigger than an app | link | `/bigger-than-an-app`, plain styling, last row |
 
@@ -517,6 +519,10 @@ A number is a Raft total. Sources, labels and order (the order is also the tile 
 | 21 | `routinesDone` | routines done / routine done | 🧽 | kit | `us-chores` |
 | 22 | `runsLanded` | shopping runs landed / shopping run landed | 🛒 | kit | `us-lists` |
 | 23 | `giftsGiven` | gifts given / gift given | 🎁 | kit | `us-wishes` |
+| 24 | `dateNightsKept` | date nights kept / date night kept | 🌙 | kit | `us-calendar` |
+| 25 | `todosDone` | to-dos done / to-do done | ☑️ | kit | `us-lists` |
+| 26 | `tripsPacked` | trips packed / trip packed | 🎒 | kit | `us-lists` |
+| 27 | `greatMinds` | great-minds moments / great-minds moment | 🧠 | kit | `us-lists` |
 
 - **kit** = `useUsNumbers()[key]`.
 - **Contracts** are the read-only shared documents sibling specs declare for this module. They cover the case
@@ -606,8 +612,8 @@ year"; n ≥ 2 → "On this day, {n} years ago". The card is omitted on days wit
 
 ### 4.14 Presence
 
-- On `/` the root calls `setPresence({ usAlmanac: true })` on mount and `setPresence({ usAlmanac: false })`
-  on unmount, and on `visibilitychange` to hidden / visible. Not set on `/bigger-than-an-app` or `/setup`.
+- On `/` the root calls `setPresence({ usAlmanac: true })` on mount and `setPresence({ usAlmanac: null })`
+  (which removes the key) on unmount, and on `visibilitychange` to hidden / visible. Not set on `/bigger-than-an-app` or `/setup`.
 - The flag is only ever rendered as "Both here" on a phone that is itself on `/`. It is symmetric by
   construction: I can see it only while they can see mine.
 
@@ -652,7 +658,7 @@ interface SinceNote { from: LocalDay | null; to: LocalDay | null; by: MemberId |
 ### 5.4 Ephemeral
 
 - Channel `us-almanac.live`: `{ t: 'cheer'; id: string }` (best effort; the gift notification covers absence).
-- Presence state key `usAlmanac: boolean`.
+- Presence state key `usAlmanac: true`, removed with `null`.
 - In memory only: displayed-number high-water marks, cheers already played this session.
 
 ### 5.5 Kit and platform data this module reads or causes to be written
@@ -799,7 +805,7 @@ and streak helpers are unused); it only reads.
 - **Celebration.** The card enters with a soft drop and wobble. Celebrate: `celebrate('pearls' | 'confetti')`,
   `sfx.play('levelup')`, `haptics.success()`, and both header otters do a paw-raise for one second (the
   partner's too, even when they are away). A received cheer plays the same burst with `sfx.play('pop')`.
-- **Numbers** count up (4.8); a tile whose value grows while the page is open gets a small `floatText('+1')`.
+- **Numbers** count up (4.8); a tile whose value grows while the page is open gets a small `floatText('+1', tileElement)`.
 - **Apart switch.** Turning it on slides the `TwoSkies` strip open (240 ms height and fade) with
   `sfx.play('whoosh', { volume: 0.4 })`.
 - **Key dates.** A date that is today gets a gently pulsing ring around its emoji; "Tomorrow" gets none.
@@ -812,8 +818,8 @@ and streak helpers are unused); it only reads.
 
 - The counter is one real `<button>` with `aria-label` = the `spoken` sentence plus ", tap to change unit";
   the figure and caption sit in an `aria-live="polite"` region so a unit change is announced once. The unit
-  dots are decorative (`aria-hidden`). Units are also selectable from a `Menu` on the pencil button ("Show as…")
-  for people who do not discover the tap.
+  dots are decorative (`aria-hidden`). Units are also selectable from the pencil button's `Menu` (3.3) for people
+  who do not discover the tap.
 - Milestone kind glyphs, key-date emoji and number emoji all have text labels beside them; colour and glyph
   are never the only signal. Whose-is-it uses the kit's `WhoDot` (split dot for "ours").
 - Every row action available by tap is also in a visible menu; nothing depends on long-press or swipe.
@@ -902,7 +908,11 @@ shallow: almost all behaviour is the kit's, and this module's own logic is seven
 
 ```
 feature.ts            defineFeature({ id: 'us-almanac', title: 'Us', tagline: 'Your days, your dates, your numbers',
-                        icon: '📖', load, widget, keywords: ['anniversary','days','milestones','dates','settings'], order: 90 })
+                        icon: '📖', load, widget, keywords: ['anniversary','days','milestones','dates','settings'], order: 90,
+                        shelf: 'remember', models: ['shared-state'], minutes: [1, 3], soloPlay: 'full',
+                        offlineSolo: true, featurable: false, tags: ['milestones'],
+                        description: 'Your days together, the dates that matter and everything you two have done
+                        here, on one calm page.' })
 App.tsx               useUs, WaveLanding, presence flag, route switch, setup redirect            ~90
 platform.ts           the only file touching assumed platform details (11.4)                     ~60
 days.ts               ord, addDays, diff, addMonths, addYears, weekday          + days.test.ts   ~50
@@ -957,7 +967,7 @@ celebration; then numbers, places, settings, setup; widget last.
 | `setPresence` state is visible in the partner's `usePresence().state` | "Both here", cheer routing | No "Both here"; Celebrate always sends the gift notification |
 | `useSpaceSetting` stores a small JSON object and syncs like a document | since note | Keep it in one shared document `us-almanac.meta/since` (`db.set`) and note the extra collection in the README |
 | `useMySetting` returns the stored value from the local cache before first paint | setup redirect without a flash | Delay the redirect until the kit profile has loaded and one frame has passed; never redirect twice in a session |
-| The app settings screen is at `/settings/notifications`, reachable with `go()` from `@/core/nav` | one settings row | Omit the row |
+| The app settings screen is at `/settings` (there is no `/settings/notifications`), reachable with `go()` from `@/core/nav` | one settings row | Omit the row |
 | The kit's daily milestone check passes the label as `text` and uses `key: m.id` | identical feed line and reward key (4.5) | Keys still match; the feed line text comes from whichever fires first |
 | The kit exports `milestones`, `hasMoment`, `ProfileSheet`, `TwoSkies`, `WaveLanding`, `useUsNumbers` as specified | most of the page | Build the pure files first and re-check per PLATFORM working rule 10 |
 | Sibling routes `us-tide-question` `/settings` and `us-chat` `/settings` exist | settings links | The link opens the module root |
@@ -1002,3 +1012,17 @@ keepsakes and numbers on each anniversary; places you have been together as hand
 a choice of weekend days; "since your last look" deltas on number tiles; anniversary and key-date reminders
 once the platform has scheduled self-notifications or web push; a shared key-date editor moved into the kit so
 Calendar and this page use one component; a pre-visit countdown card with a shared to-do when apart.
+
+---
+
+## Changes
+
+Critic pass. Check these if you have already coded them:
+
+- The pencil opens a `Menu` ("Change the date", "Show as"), not the sheet directly (3.3, 9).
+- Rows with inner controls keep those controls beside the clickable `ListRow`; Tabs sit in `headerExtra` (3.5, 3.6).
+- Presence key is cleared with `null`, not `false` (4.14, 5.4). `floatText` takes a target (8).
+- Notifications row links to `/settings` (3.12, 11.4).
+- Four newer kit counters added to Our numbers, rows 24 to 27 (4.8). Manifest fields added (11.2).
+
+The vectors in 4.2 and 4.4 were recomputed by script and are correct.

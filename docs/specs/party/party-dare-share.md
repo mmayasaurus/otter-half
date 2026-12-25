@@ -30,7 +30,7 @@ apart, and it ends the moment either of you says "that's enough".
 | Mode | Model (overview 3.4) | Built on | Notes |
 |---|---|---|---|
 | **Two phones** (default) | **T** alternating async turns | Match kit, one match document, compare-and-set | Works live in one room and days apart. Up to 3 games at once. |
-| **One phone** | **H** pass and play | the same pure rules run locally + `PassThePhone` | Only offered when Tonight is "together". No bottles, stamps or photos. |
+| **One phone** (later) | **H** pass and play | the same pure rules run locally + `PassThePhone` | Built only once play-kit's `FLAGS.onePhone` is on; it is **off in v1**, so nothing about this mode is shown (4.13). |
 | **Launched** (from Moonpath) | **T**, capped | same as two phones, `cap` cards | Six cards unless the launch says otherwise. |
 
 A **turn** is one completed card. A **game** is one match: the partners alternate turns until either taps
@@ -91,7 +91,7 @@ before routing (3.11).
 | `/start` | Lobby with the New game sheet open (used by "Play again") |
 | `/new` , `/new/quick` | Turn screen for a game that does not exist yet (lazy creation, 4.2) |
 | `/m/:id` | Turn screen for a match: choose, card, waiting or summary, derived from state (4.14). This is the Match kit's link target, so turn notices and the Sandbar stack land here. |
-| `/one` | One-phone game |
+| `/one` | One-phone game; while `FLAGS.onePhone` is false it redirects to `/` |
 | `/bottles` | Bottle stash for this game |
 | `/go/:blob` | Entry and launch links (play-kit `usePartyEntry`) |
 
@@ -139,7 +139,7 @@ A `Sheet` over the lobby.
 |---|---|---|
 | "Where are you two right now?" | `FilterChips single` Together / Apart | Reads and writes shared Tonight (`useTonight`). Unselected when `!isSet`; leaving it unselected is allowed (only "anywhere" cards are dealt, completion follows the apart rules). |
 | "Who starts?" | `SegmentedControl` Me / {partner} / Otter picks | Maps to Match kit `first: 'me' | 'partner' | 'random'`. Default Me. |
-| "Phones" | `SegmentedControl` Two phones / One phone | Shown only when Tonight is together. One phone → `/one`. |
+| "Phones" | `SegmentedControl` Two phones / One phone | **Not rendered while `FLAGS.onePhone` is false (v1).** Later: only when Tonight is together; One phone → `/one`. |
 | "Energy" | `SegmentedControl` Any / Cozy / Lively | My filter (5.4). |
 | "No props" | `Switch`, hint "Skip dares that need a spoon, a sock or similar." | My filter. |
 | "Warm deck" | `Switch`, hint "You both switched this on. Flirtier cards join the deck. Warm games stay quiet: no photos, nothing in the feed." | **Rendered only when `useComfort().heatCap >= 2`.** Default from `useMySetting('party-dare-share.warmDefault', true)`; the choice is saved back. When `heatCap < 2` there is no row, no hint and no disabled state. |
@@ -309,6 +309,7 @@ export interface TurnEntry {
 }
 export interface DsState {
   v: 1;
+  warm: boolean; cap: number | null;   // copied from the config at setup, so the rules can read them
   n: number;                           // completed cards
   next: Seat;
   count: [number, number];             // completed cards per seat
@@ -325,30 +326,29 @@ export const game = defineGame<DsState, DsMove, DsConfig>({
   id: 'party-dare-share', name: 'Dare or Share', icon: '🎲',
   coop: true,
   defaultConfig: { warm: false, cap: null },
-  setup: () => ({ v: 1, n: 0, next: 0, count: [0, 0], dares: [0, 0], bottles: [0, 0], log: [], over: null }),
+  setup: ({ config }) => ({ v: 1, warm: config.warm, cap: config.cap, n: 0, next: 0, count: [0, 0],
+    dares: [0, 0], bottles: [0, 0], log: [], over: null }),
   turn: (s) => (s.over ? null : s.next),
   move: applyMove,
   result: (s) => (s.over ? { winner: 'both', reason: s.over.reason } : null),
   historyLimit: 1,                     // the log lives in state; do not duplicate it in match.history
   staleDays: 30,
-  minMoves: 1_000_000,                 // see below
-  rewards: { finish: 0, win: 0, aiFinish: 0, coopWinPearls: 0, xp: 0 },
+  rewards: false, feed: false, stats: false,   // finishPlay is the only payer, poster and counter
   // no `ai` (there is no solo opponent) and deliberately no `summary` (see below)
 });
 ```
 
-Why these settings (checked against `src/core/match/logic.ts`):
+Why these settings (checked against `docs/api/match.md` and `src/core/match`):
 
 - **`coop: true` + winner `'both'`**: the kit's end-of-game notice reads "You two finished Dare or Share!".
   Nobody wins.
-- **`rewards` all zero and `minMoves` out of reach**: the kit's `rewardGrants` and `activityPost` both return
-  nothing below `minMoves`, so the Match kit never pays and never posts to the feed. `finishPlay` is the only
-  payer and poster (overview 4.2), which is what lets Warm games stay out of the feed. Side effect, used on
-  purpose: the kit's `resign` always **calls the game off** (status `abandoned`, no stats).
+- **`rewards: false, feed: false, stats: false`**: the Match kit never pays, posts or counts. `finishPlay` does
+  all three (overview 4.2), which is what lets Warm games stay out of the feed.
+- **`callOff()`, never `resign()`**, to put away a game without a card: it closes the match as `abandoned`, in or out
+  of turn, without a winner. (After `minMoves` moves a co-op `resign` is recorded as a loss for the pair, which this
+  game does not have.) Hide the kit's own resign entry wherever kit UI is used.
 - **No `summary`**: the kit's turn notice body then reads "{name} made a move." for every game, Warm or not.
   It never carries card text, kind, count or heat. This module sends no other notification.
-- If `docs/api/match.md` documents a cleaner switch for "no kit rewards, no kit feed post", use it and say
-  so in the README; the behaviour above is the contract.
 
 **Lazy creation.** A game started with "Who starts? Me" does not exist until its first card is completed:
 `/new` holds the card in the private draft `new.<me>` and the first completion does `create({ vs: 'partner',
@@ -371,13 +371,10 @@ partner can see always has a card in it, or is an explicit invitation ("{partner
    `typed` and `text` need 1..`ANSWER_MAX` code points; `report` allows 0..`NOTE_MAX` on a single line
    (newlines become spaces; an empty note is stored as absent); `aloud`, `did`, `photo` reject any text.
 5. `blobId` is required for `photo` (same id pattern) and rejected for every other `how`.
-6. `how === 'photo'` is rejected in a Warm game: the rules function is created by
-   `makeRules(config)`-style closure or receives `config` through state; simplest: copy `warm` into state at
-   setup (`setup: ({ config }) => ({ ..., warm: config.warm, cap: config.cap })`) and add `warm: boolean;
-   cap: number | null` to `DsState`. Message: "Photos stay out of Warm games."
+6. `how === 'photo'` is rejected when `state.warm`. Message: "Photos stay out of Warm games."
 7. Result: append `{ n: state.n + 1, seat, at: now, ...fields }`, keep the newest `LOG_KEEP` entries,
    `n += 1`, `count[seat] += 1`, `dares[seat] += 1` for a dare, `bottles[seat] += 1` for a bottle,
-   `next = 1 - seat`; when `cap !== null && n >= cap`: `over = { reason: 'cap', at: now }`.
+   `next = 1 - seat`; when `state.cap !== null && n >= state.cap`: `over = { reason: 'cap', at: now }`.
 
 `enough`: allowed for the seat to move whenever `over` is null → `over = { reason: 'enough', at: now }`.
 Nothing records who ended it.
@@ -436,7 +433,8 @@ count exists in any document, channel message, stat or log. **Swap kind**: the s
 **Retired through `CardMenu`**: `drawCard(sameKind)` without `skip`.
 
 **Deck completed**: when a handle reports `justCompletedCycle`, show deck-kit `DeckCompleteCeremony` after the
-current card is completed and call play-kit `rewardDeckComplete({ moduleId, deckId, cycle, deckTitle })`.
+current card is completed. The deck kit has already paid the 10 Bond XP and posted the line; calling play-kit's
+`rewardDeckComplete` as well would pay twice, so this module never does.
 
 ### 4.5 Let the otter choose
 
@@ -512,7 +510,7 @@ A game is **wrapped** when `match.status !== 'active'` or its signal document ha
 
 | Case | What the tapping phone does |
 |---|---|
-| `n === 0` (button reads "Put this game away") | Match kit `resign` → called off (`abandoned`). Delete my draft. Back to the lobby. A pending `/new` game is simply discarded (delete draft `new.<me>`, `deck.skip` the held card). |
+| `n === 0` (button reads "Put this game away") | Match kit `callOff()` → called off (`abandoned`). Delete my draft. Back to the lobby. A pending `/new` game is simply discarded (delete draft `new.<me>`, `deck.skip` the held card). |
 | `n >= 1` | 1. `db.merge('party-dare-share.signals', matchId, { wrap: { at: now() } })` (plain write, works offline). 2. Delete my draft for this game; `deck.skip` a held card; remove an un-sent photo blob. 3. If it is my turn: `play({ t: 'enough' })`, best effort. 4. Show the summary. |
 
 - No confirmation dialog: ending is always free. The summary's "Play again" is the undo.
@@ -581,7 +579,7 @@ A game is **wrapped** when `match.status !== 'active'` or its signal document ha
 changes; it is guarded by an in-memory set so a match is never submitted twice at once. For each match
 between the two partners:
 
-1. `status === 'active'` and `signal.wrap` and it is my turn → `n === 0` ? kit `resign` : `play({ t:
+1. `status === 'active'` and `signal.wrap` and it is my turn → `n === 0` ? kit `callOff()` : `play({ t:
    'enough' })`. Failures are ignored and retried on the next run.
 2. Wrapped, `n >= 1`, ended within the last 14 days, and `useFinishReceipt(id)` is undefined →
    `finishGame(match)` (7.1). `finishPlay` is idempotent per (game, member), so this is safe to repeat.
@@ -618,7 +616,9 @@ launch in the target; the summary's primary button is "Back to Moonpath" (`leave
 `summaryLine`: `"{n} cards: {d} dares, {s} shares."`. `launch.mode`: only `'classic'` exists; any other value
 is treated as `classic`.
 
-### 4.13 One phone (`/one`)
+### 4.13 One phone (`/one`): not in v1
+
+Play-kit ships with `FLAGS.onePhone = false`. Leave this section unbuilt in v1; it is the design for later.
 
 - The same `applyMove` runs locally. State, config and the held card live in my private draft `one.<me>`
   (one such game per member; opening `/one` resumes it). Nothing is written to the matches collection.
@@ -675,7 +675,7 @@ my partner's; `suggest` per 3.3); otherwise `waiting` (`first` when `n === 0`).
 
 | Collection | Id | Visibility | Written by | Write kind |
 |---|---|---|---|---|
-| `party-dare-share.matches` | Match kit id | shared | Match kit (`create`, `play`, `resign`) | **compare-and-set** |
+| `party-dare-share.matches` | Match kit id | shared | Match kit (`create`, `play`, `callOff`) | **compare-and-set** |
 | `party-dare-share.match-marks` | Match kit | shared | Match kit | kit-internal |
 | `party-dare-share.drafts` | `<matchId>.<memberId>`, `new.<memberId>`, `one.<memberId>` | **private to its author** (`{ private: true }` on create) | its author | plain set / delete |
 | `party-dare-share.signals` | `<matchId>` | shared | either partner | plain merge |
@@ -941,7 +941,7 @@ finishPlay(
 | `quick` tier (1 Shell) | 2–5 cards | `finishPlay` |
 | nothing | 1 card | `finishPlay` with tier `none` (stats only) |
 | Pair Pearl | both partners took a turn, tier not `none`, first party finish of the local day | play-kit |
-| Deck complete, 10 Bond XP | a deck's tide completes | `rewardDeckComplete` (4.4) |
+| Deck complete, 10 Bond XP | a deck's tide completes | deck kit, by itself (4.4) |
 
 Never rewarded or counted: passes, not passing, Warm, depth, typed length, photos, stamps given or received,
 bottles written. A pass-heavy game earns exactly what any other game of the same length earns.
@@ -959,14 +959,14 @@ photos, Warm, or wrap signals. All texts above are identical for Warm games.
 
 ### 7.3 Activity feed
 
-Only the automatic "tried Dare or Share for the first time" from `finishPlay`, and deck-kit / play-kit's deck
-completion line. Nothing from quiet games. Never card text, answers, photos, counts of dares, or passes.
+Only the automatic "tried Dare or Share for the first time" from `finishPlay`, and the deck kit's deck completion
+line. Nothing from quiet games. Never card text, answers, photos, counts of dares, or passes.
 
 ### 7.4 Stats
 
 Through `finishPlay` (play-kit namespaces them under `party.dareShare`): per member `games`, `cards`,
-`dares`, `shares`, `bottles`; pair best `longest`. The Match kit additionally records one `done` play per
-member per finalised match under the feature id. There is **no head-to-head record** and no screen in this
+`dares`, `shares`, `bottles`; pair best `longest`. The Match kit counts nothing (`stats: false`), so a game is
+counted once. There is **no head-to-head record** and no screen in this
 module that compares the two partners' counts; the tally of dares done exists for the Sandbar and meta stats
 pages only.
 
@@ -1027,8 +1027,8 @@ Decks (`PackShelf`: "Dares with props" can be switched off for good, shared and 
 2. `applyMove`: seats alternate; counters and the log are correct after 45 `done` moves (log length 40,
    `n === 45`); every rule in 4.3 has a rejecting test; a capped game ends on the cap-th card; `enough` ends
    a game with result `{ winner: 'both', reason: 'enough' }`.
-3. The game definition has all-zero `rewards`, no `ai`, no `summary`, `coop: true`; a finished 12-card
-   match produces no Match kit reward grant and no Match kit feed post.
+3. The game definition has `rewards: false`, `feed: false`, `stats: false`, no `ai`, no `summary`, `coop: true`; a
+   finished 12-card match produces no Match kit reward, feed post or play count.
 4. Choosing Share or Dare deals a card of that kind; "Let the otter choose" deals one of either; after two
    dares of mine in a row the otter picks Share about three times in four (seeded test of the weights).
 5. Pass deals a different card every time, any number of times; after 15 passes followed by one completion
@@ -1064,8 +1064,7 @@ Decks (`PackShelf`: "Dares with props" can be switched off for good, shared and 
     automatically after reconnecting; a reload in between loses nothing.
 17. A launch link creates one capped game on both phones (one match document), plays six cards, ends by
     itself, writes the handoff result and returns to `returnTo`.
-18. One-phone game: `PassThePhone` covers the screen between turns, nothing is written to
-    `party-dare-share.matches`, and the finish reward is granted once.
+18. With `FLAGS.onePhone` false no control, copy or route offers a one-phone game.
 19. **Two-phone scenario** (`e2e.play.mjs`): A starts a game (Tonight apart) while B's context is offline,
     passes twice, completes a typed share, then starts a second game and completes a `report` dare; A writes
     one dare bottle. B comes online: the lobby lists two games under "Ready for you"; B opens the first and
@@ -1085,8 +1084,8 @@ Decks (`PackShelf`: "Dares with props" can be switched off for good, shared and 
 About 1,500–1,700 lines of code (top of M) excluding content (about 460 cards in five files) and tests.
 One engineer, one focused session. Build order: `game.ts` + tests → `textCheck.ts` + tests → `decks.ts` with
 20 seed cards per file → `matchApi.ts`, `store.ts` → Turn screen (choose, card, waiting) → Summary and
-finish → Lobby → Bottles → Warm → Launch → One phone → full content → e2e. If time runs short, cut in this
-order and say so in the README: one-phone mode, "Save to my phone", per-game Warm rest, the channel hint.
+finish → Lobby → Bottles → Warm → Launch → full content → e2e. If time runs short, cut in this
+order and say so in the README: "Save to my phone", per-game Warm rest, the channel hint.
 
 ### 11.2 Suggested files (`src/features/party-dare-share/`)
 
@@ -1099,7 +1098,7 @@ order and say so in the README: one-phone mode, "Save to my phone", per-game War
 | `deal.ts` | `dealFilter`, `drawCard`, `completionOptions`, otter weights | 130 |
 | `textCheck.ts` | `checkText`, emoji and word counting, hints | 80 |
 | `view.ts` | `isWrapped`, `viewOf`, `rewardTier`, `summaryLines`, list grouping for the lobby | 110 |
-| `matchApi.ts` | **the only file importing `@/core/match`**: `useDsMatches()` → `{ loading, matches, create(opts) }`, `useDsMatch(id)` → `{ loading, match, mySeat, myTurn, play(move), callOff() }` over the kit's `useMatches` / `useMatch` | 60 |
+| `matchApi.ts` | **the only file importing `@/core/match`**: `useDsMatches()` → `{ loading, matches, create(opts) }`, `useDsMatch(id)` → `{ loading, match, mySeat, myTurn, play(move), callOff() }` over the kit's `useMatches`, `useMatch` and `matchActions(game)` | 60 |
 | `store.ts` | drafts, signals, extras hooks and writers; `wrap`, `settlePass`, `housekeeping`, `finishGame` | 190 |
 | `live.ts` | channel hint send and receive | 35 |
 | `lines.ts` | host lines | 45 |
@@ -1107,7 +1106,6 @@ order and say so in the README: one-phone mode, "Save to my phone", per-game War
 | `screens/Turn.tsx` | shell, choose view, review block, waiting view, auto-send | 220 |
 | `screens/CardInHand.tsx` | card, completion controls, photo picker | 180 |
 | `screens/Summary.tsx` | 3.8, photo dialog | 120 |
-| `screens/OnePhone.tsx` | 4.13 | 110 |
 | `screens/Bottles.tsx`, `screens/Launched.tsx`, `screens/sheets.tsx` | 3.9, 3.11, 3.10 + Decks + Comfort | 150 |
 | `content/*.ts` | five pack files | data |
 | `*.test.ts`, `content.test.ts`, `e2e.play.mjs`, `README.md` | | |
@@ -1137,12 +1135,11 @@ the fallback meanwhile.
 | # | To | Wanted | Fallback used in this spec |
 |---|---|---|---|
 | 1 | `party-deck-kit` | `DealFilter.include.custom: 'partner'` (deal only bottles written by the other member), so a bottle is never unsealed by its own author's deal | 4.4 step 3: skip my own bottle and deal again without bottles |
-| 2 | Match kit | A per-game switch for "no kit rewards and no kit feed post", and a way for the seat that is not to move to end a co-op game | zero `rewards` + unreachable `minMoves` (4.2); the `signals` document and the settle pass (4.7, 4.11) |
+| 2 | Match kit | A way for the seat that is not to move to finish a co-op game with its result, also offline (`rewards`, `feed` and `stats` switches exist) | the `signals` document and the settle pass (4.7, 4.11) |
 | 3 | `party-play-kit` | Catalog row for this game: embed default rounds 6, where a round is one card | `LAUNCH_CARDS = 6` when a launch gives no `rounds`; a given `rounds` is honoured as cards |
-| 4 | Match kit | Exact hook names and members | everything is behind `matchApi.ts`; read `docs/api/match.md` first |
 
 Other assumptions: `custom.rate` is "one bottle per N cards on average" (deck-kit 4.5), so `rate: 5`;
-`deck.skip`, `useResolved`, `bottleSlot`, `rewardDeckComplete`, `useFinishReceipt`, `leaveTo`,
+`deck.skip`, `useResolved`, `bottleSlot`, `useFinishReceipt`, `leaveTo`,
 `usePartyEntry` and `giveStamp`'s `roundKey` exist as in the kit specs. Where a kit's shipped `index`
 differs from its spec, the shipped code wins; note the difference in the README.
 
@@ -1152,7 +1149,7 @@ differs from its spec, the shipped code wins; note the difference in the README.
 |---|---|
 | A pass leaks (a count, a channel message, a visible card change) | Single write path for drafts (private, replace-in-place); channel hint sent once per turn; acceptance item 5 compares documents with and without passes. |
 | Warm leaks through a one-sided switch or a notice | Only `heatCap` is read; Warm files load only through `PackDef.load`; quiet is fixed at creation; all notices are the kit's generic ones; acceptance items 11 and 12. |
-| Match kit pays or posts on its own | `rewards` zero and `minMoves` unreachable, asserted by a test against the kit's pure functions; re-check if the kit changes. |
+| Match kit pays or posts on its own | `rewards`, `feed` and `stats` are `false`, asserted by a test on the game definition. |
 | A wrapped game lingers as "your turn" for the partner | Settle pass on every open; lists use `isWrapped`, not the kit status. |
 | Photo blobs outlive their game | Housekeeping by age and by rank (4.11), run before the kit prunes match documents. |
 | Dares that exclude someone | Writing rules 6.3, `alt` on every movement dare, deck-kit leave-outs, content tests. |
@@ -1164,11 +1161,23 @@ differs from its spec, the shipped code wins; note the difference in the README.
 and no-props filters; free untraceable passes; all six completion types with text checks and photos; bottles
 for both decks with signature after completion; stamps; "That's enough" from either side with the settle
 pass; up to three concurrent games; Warm tier (gate, separate files, per-game rest, quiet); launch from
-Moonpath with a six-card cap; one-phone mode; rewards, stats and housekeeping as specified; 200 shares, 200
+Moonpath with a six-card cap; rewards, stats and housekeeping as specified; 200 shares, 200
 dares, 60 Warm cards.
 
-**Later:** a Hot pack (the switch already exists in deck-kit); timed dares with a relaxed-timer setting; a
+**Later:** one-phone mode (4.13); a Hot pack (the switch already exists in deck-kit); timed dares with a relaxed-timer setting; a
 gallery of dare photos and "keep this photo" as a keepsake; themed and seasonal packs; a home-screen widget
 ("Your card in Dare or Share"); dares that dress up your otter once the Cove exposes a safe hook; re-asking
 old shares a season later; a "last card" wrap that lets the active partner finish the card in hand; bottle
 fields for a custom text check or an "apart only" tag.
+
+---
+
+## Changes (critic pass, after the kits shipped)
+
+1. `game`: `rewards: false, feed: false, stats: false` replace the zeroed payouts and the unreachable `minMoves`.
+   `stats: false` matters: `finishPlay` already records the play, so without it a game counts twice.
+2. `warm` and `cap` live in `DsState` from `setup`; the rules read only the state.
+3. A game without a card is put away with the Match kit's `callOff()`, not `resign`.
+4. `rewardDeckComplete` is never called: the deck kit pays and posts a completed deck itself.
+5. One-phone mode is out of v1 (play-kit `FLAGS.onePhone` is off): no control, no copy, `/one` redirects. A
+   `dealFilter` that already takes `onePhone` can keep the parameter.

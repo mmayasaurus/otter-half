@@ -2,11 +2,11 @@
 
 Kind: feature · Size: M · Priority 2 · Wave 2
 Depends on: `pet-otter-kit`, `pet-cove-kit`, `pet-world-kit` (plus the platform, `@/core/*`)
-Route: `/f/pet-holdfasts` · Collections owned: `pet-holdfasts.stalks`, `pet-holdfasts.suggestions`
+Route: `/f/pet-holdfasts` · Collections owned: `pet-holdfasts.stalks`, `pet-holdfasts.me` (private), later `pet-holdfasts.suggestions`
 
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/pet/_overview.md`. Where this spec and the
 `pet-cove-kit` spec disagree about a kit call, or about how "due", "rhythm" or side-by-side entries work, the kit
-spec wins. Section 11.4 lists every kit behaviour this module relies on.
+spec wins. Section 11.4 lists every kit behaviour this module relies on; section 12 what changed since the first draft.
 
 Numbers here are starting values for tuning; every one lives in `logic/constants.ts`. Nothing in this module is
 medical or therapeutic advice. Every template, resident and line of copy is original to Otter Half.
@@ -58,7 +58,7 @@ User-facing names are in bold; the kit's `CareItemMode` is in code.
 | I tick a Twin | Stalk grows one span, `CareToast` | Stalk is one span taller next time they look; my small avatar on their row (a present). My tiny version, my times a day and whether I used the tiny version are never shown |
 | Both tick a Twin the same day | Lantern lights, on whichever phone is open | The same lantern, lit when they next open the garden ("Since you were here") |
 | I tick an Either | Stalk grows; row reads done | Row reads done with my avatar; they cannot tick it again today |
-| I mark a Side by side | Stalk grows one span; a half-lit bulb at the tip; "Marked. Pip can add a paw, or it settles by itself tomorrow." | A paw card at the top of the garden and the kit's nudge: "Did *A wander* together? Add your paw." |
+| I mark a Side by side | Stalk grows one span; a half-lit bulb at the tip; "Marked. Pip can add a paw, or it settles by itself tomorrow." | A paw card at the top of the garden and, if they have joined this one, the kit's nudge: "Did *A wander* together? Add your paw." |
 | Partner adds their paw | Bulb lights fully, second span | Their own Warmth and toast (kit), bulb lights, second span |
 | Nobody adds a paw for 24 h | Bulb lights, second span, no message | The paw card is gone; lantern lit; no message, no trace of a request |
 | A stalk reaches the canopy | Canopy moment, reward, (later) a resident moves in | The same moment once, when they next open the garden |
@@ -199,10 +199,15 @@ On **Plant it**:
 3. If paired: `notify.partner({ feature: 'pet-holdfasts', kind: 'info', title: '<my otter> planted a holdfast: <title>', body: 'Join in at your own size, if you like.', link: link('pet-holdfasts', '/stalk/' + item.id), key: 'pet-holdfasts:planted:' + item.id })`.
 4. `nav.go('/?planted=' + item.id, { replace: true })`.
 
+The partner's phone calls `notify.clear('pet-holdfasts:planted:' + id)` when they join, set the card aside or open that
+stalk, and `notify.clear('pet-holdfasts:joined:' + …)` works the same way on the planter's phone when the stalk is opened.
+
 On **Save** (edit): `saveCareItem` with the same id. Title, icon, schedule and part are shared fields (either
 joined partner may edit; last write wins). The canopy goal does not change when the schedule is edited.
 
-Errors: `CoveError('invalid')` → toast "That did not take. Check the title and try once more." Twelve live
+Errors: `CoveError('invalid')` → toast "That did not take. Check the title and try once more."; when the title is fine
+the cause is the kit's limit of 40 things on one person's list: "Your list is as full as it gets. Put one thing away
+and plant this after." The same line serves a refused "Join in". Twelve live
 holdfasts → the dialog in 3.1 instead of the form.
 
 ### 3.4 Stalk detail (`/stalk/:itemId`)
@@ -214,16 +219,19 @@ Purpose: the story of one holdfast, in "we" terms, and its controls.
 2. **Title row**: icon, title, mode chip, schedule sentence ("A few times a week, evenings").
 3. **Action**: the same tick control as the bed row, full width. For a partner who has not joined: "Join in".
    While a session I marked is open: "Marked. Pip can add a paw, or it settles by itself tomorrow."
-4. **Our rhythm**: one label from the kit's `rhythm()` computed over both partners' entries for this item
-   (a done day is a day either of us tended it), mapped to the kit's four labels; and a 28-bead string for the
-   last 28 days: lantern bead (a lantern lit that day), kelp bead (the stalk grew), blanket knot (a rest day
+4. **Our rhythm**: one label. For Either and Side by side take the kit's `useRhythm(itemId, 28).label`; for a Twin
+   that hook covers only my own half, so call the pure `rhythm(entries, item, day.today(), undefined, { viewer: me.id })`
+   with both partners' entries (a done day is a day either of us tended it) and name the score as the kit does: below
+   0.2 "just starting", below 0.5 "finding its feet", below 0.8 "steady", else "second nature". Then a 28-bead string
+   from this module's `historyBeads` (4.5), for the last 28 days: lantern bead (a lantern lit that day), kelp bead (the stalk grew), blanket knot (a rest day
    of mine), bare cord (anything else). Accessible summary: "Grew on 11 of the last 28 days. 5 lanterns."
    No avatars, no names, no colours per partner.
 5. **We totals**: "Grown 23 spans since 3 March" · "9 lanterns" · at canopy "In the canopy since 14 April" and
    "2 extra fronds".
 6. **My size** (Twin, joined): my tiny version and my times a day, editable inline. The partner's are never shown.
-7. **More**: Edit holdfast · Step back (leave; `leaveCareItem`) · Let it go to seed (`archiveCareItem`, after
-   `confirmDialog`: "Let *<title>* go to seed? What it grew stays grown.") · later: Leave a cheer.
+7. **More**: Edit holdfast · then one of two, never both: **Step back** (`leaveCareItem`) while my partner is on it
+   too, or **Let it go to seed** (`archiveCareItem`, after `confirmDialog`: "Let *<title>* go to seed? What it grew
+   stays grown.") when I am the only one on it · later: Leave a cheer.
 
 States: unknown id → `EmptyState` "That holdfast is not here." with a button to the garden. Archived →
 read-only portrait and totals with the line "Gone to seed. What it grew stays grown." Loading → cached render.
@@ -360,8 +368,8 @@ then by mode:
 
 **Side by side (`side-by-side`)**; only entries with `together === true` count:
 
-1. `e.confirms` is set: if a session with that `entryId` is in `open` → remove it, `spans += 1`,
-   `lanterns += 1`, `took[m] = true`, emit `span` and `lantern via 'paw'`. Otherwise nothing (it already stood).
+1. `e.confirms` is set: `took[m] = true`; if a session with that `entryId` is in `open` → remove it, `spans += 1`,
+   `lanterns += 1`, push `D` onto `lit`, emit `span` and `lantern via 'paw'`. Otherwise nothing more (it already stood).
 2. No `confirms`, and `open` holds a session by `o` with `day === D` or `e.at - session.at < PAW_WINDOW_MS`
    (both marked the same occasion without seeing each other): treat `e` as the paw for the oldest such session,
    exactly as in step 1.
@@ -401,8 +409,17 @@ list last changed, every 60 s while mounted, and when `useConnection().online` t
    function (compare-and-set, retried by the SDK), with one extra rule: **the canopy is stamped at once**. If
    the live fold reaches `goal` and `cur.canopyAt` is unset, set `canopyAt = now()` on the settled result even
    though the last span has not settled. A canopy reached stays reached, including after an undo.
-4. On success, run the once-only effects for the events of the successful pass (7), each with its key.
-   `ConflictError` after the SDK's retries and `OfflineError` are swallowed; the next trigger tries again.
+4. On success, run the **owed effects** below. `ConflictError` after the SDK's retries and `OfflineError` are
+   swallowed; the next trigger tries again.
+
+**Owed effects.** Rewards must survive an app that is closed between the update and the payout, so they are derived
+from the document, not from the events of a pass. `paid` in the stalk document says what has been paid; pure
+`owedEffects(stalk)` lists the rest: lanterns `paid.l + 1 … lanterns`, the canopy when `canopyAt && !paid.c`, fronds
+`paid.f + 1 … fronds`, the Pearl when `pearlAt && !paid.p`. After every checkpoint pass, and once per mount for every
+live or archived stalk with something owed, an online phone grants them one by one with the keys of section 7, posts the
+feed lines, then raises `paid` with `db.update` (never lowering a field). Both phones may do this at once: the keys make
+the second one a no-op. Only the partner notification for the canopy is tied to the pass that stamped `canopyAt`, so it
+is sent once.
 
 Because only compare-and-set writes change a stalk document after planting, two phones folding the same
 entries at the same moment cannot double count.
@@ -411,8 +428,11 @@ The entry range the module asks the kit for is `useCareRange(from, day.today())`
 `from = max(earliest plantedDay, (min throughDay over live stalks) minus 1 day)`. That is normally inside the
 two months the kit already holds; a garden nobody has opened for a long time loads older months once.
 
-If a holdfast item exists with no stalk document (planted on a phone that then lost the write, or created by a
-future module): create it with `db.set(…, initialStalk(item, item.acceptedBy?.[0] ?? me.id, item.createdAt, day.key(item.createdAt)), { ifRev: 0 })`
+Only ids without a leading underscore are stalks: every listing of `pet-holdfasts.stalks` skips `_garden`, and any
+document without a string `itemId`.
+
+If a holdfast item exists with no stalk document and is more than 60 s old (planted on a phone that then lost the
+write, or created by a future module; younger ones are simply still arriving): create it with `db.set(…, initialStalk(item, item.acceptedBy?.[0] ?? me.id, item.createdAt, day.key(item.createdAt)), { ifRev: 0 })`
 and ignore `ConflictError`.
 
 ### 4.5 What is drawn (pure: `stalkView`)
@@ -428,6 +448,12 @@ export interface StalkView {
 }
 export function stalkView(live: StalkDoc, me: MemberId): StalkView;
 ```
+
+`historyBeads(entries, mode, members, now, today, 28)` (pure) builds the beads of 3.4 straight from the care entries,
+because `lit` and `recent` remember only 14 days. For each day: *lantern* when a Twin has a first-of-day entry by both
+members, or a Side by side has a session of that day that was confirmed or is at least 24 h old; else *kelp* when any
+entry for the item counts that day; else *knot* on a rest day of mine (`useVisibleRestDays(me.id)`); else *cord*. The
+detail screen asks for the entries with `useCareRange(today - 27 days, today)`.
 
 Stages: `holdfast` 0 spans · `sprout` fraction below 0.25 · `frond` below 0.6 · `tall` below 1 · `canopy` at 1.
 `openByPartner` drives paw cards; the card is shown while the session is in `open` of the live fold, which is
@@ -466,17 +492,20 @@ Coordinates in a `W × H` box (`W` = container width). Surface line at `0.14 H`;
 
 ### 4.8 "Since you were here"
 
-`useMySetting('pet-holdfasts.seen', {})` holds, per item id, `{ l: lanterns, c?: true, f: fronds, r?: residentId }`
-as last shown on my devices. On garden mount, compare with the live view; for each difference queue a moment
+My private document `pet-holdfasts.me/{me.id}` holds under `seen`, per item id,
+`{ l: lanterns, c?: true, f: fronds, r?: residentId }` as last shown on my devices. On garden mount, await
+`db.load('pet-holdfasts.me')` first (a setting hook would return its fallback while loading and replay everything),
+then compare with the live view; a stalk with no `seen` entry is recorded silently when I planted it or when the whole
+document is new, and otherwise compared with zero; for each difference queue a moment
 card (canopy first, then resident, then frond, then the newest lantern), play at most two, fold the rest into
-one line ("…and 3 more lanterns lit."), then write the new values. The phone that caused a moment has already
+one line ("…and 3 more lanterns lit."), then merge the new values (`{ private: true }`). The phone that caused a moment has already
 shown it live and writes `seen` at once, so it never repeats.
 
 ### 4.9 Low Tide rescale — later
 
 While my partner's Low Tide is on and visible to me, a Twin counts one person as complete: my first tick of
 the day lights that day's lantern alone (`via 'rest'`). `foldEntries` already takes `restDays`; in v1 it is
-always empty. Shipping this needs a visible-rest-days export from the kit (11.5). A hidden Low Tide never
+always empty. The kit's `useVisibleRestDays(memberId)` provides the days. A hidden Low Tide never
 lights a lantern, because that would reveal it.
 
 ### 4.10 Suggestions — later
@@ -504,10 +533,10 @@ then drop off. `cheerSlots(mine, partnerEntries, now)` is pure. Sending calls `n
 
 ### 4.12 Stepping back, going to seed, replanting
 
-- **Step back** (`leaveCareItem`): the holdfast leaves my Today; the stalk stays in the garden for both; what
+- **Step back** (`leaveCareItem`; offered while both of us are on it): the holdfast leaves my Today; the stalk stays in the garden for both; what
   I grew stays grown. The partner is not notified.
-- **Let it go to seed** (`archiveCareItem`): removes me; when nobody is left the kit archives the item. The
-  stalk leaves the scene; its document, canopy, fronds and resident stay. Later: a "Gone to seed" list with
+- **Let it go to seed** (`archiveCareItem`; offered when I am the only one on it, so nobody can put away something
+  the other is still growing): the kit archives the item. The stalk leaves the scene; its document, canopy, fronds and resident stay. Later: a "Gone to seed" list with
   "Replant" (clears `archivedAt` through `saveCareItem`; the stalk returns at its old height).
 
 ### 4.13 Edge cases
@@ -547,7 +576,11 @@ interface StalkDoc {
   open: { entryId: string; by: MemberId; at: ServerTime; day: LocalDay }[];   // Side-by-side sessions awaiting a paw
   canopyAt?: ServerTime;
   pearlAt?: ServerTime;
+  paid?: { l: number; f: number; c?: true; p?: true };   // rewards already granted (4.4); absent = nothing yet
 }
+
+// pet-holdfasts.me/<memberId>              private to that member; merge with { private: true }
+interface MeDoc { seen?: Record<string, { l: number; f: number; c?: true; r?: string }> }   // key: item id (4.8)
 
 // pet-holdfasts.stalks/_garden             shared; compare-and-set only (later, residents)
 interface GardenDoc {
@@ -571,13 +604,13 @@ interface SuggestionDoc {
 | Write | Kind | Offline |
 |---|---|---|
 | Plant: stalk document | plain `db.set` (new id, cannot collide) | applied locally, delivered later |
-| Checkpoint, canopy stamp, Pearl stamp | `db.update` (compare-and-set) | skipped; the scene is unaffected |
+| Checkpoint, canopy stamp, Pearl stamp, `paid` | `db.update` (compare-and-set) | skipped; the scene is unaffected |
 | Lazy stalk creation | `db.set` with `ifRev: 0` | skipped |
 | Resident move-in (`_garden`) | `db.update` | skipped; the resident arrives on reconnect |
 | Suggestion sent; `triedAt` | plain `set` / `merge` | fine |
 
-Private documents: none. Personal, device-synced state uses `useMySetting`: `pet-holdfasts.setAside`
-(join cards set aside), `pet-holdfasts.seen` (4.8), later `pet-holdfasts.handled` and `pet-holdfasts.cheers`.
+Private documents: `pet-holdfasts.me` only. Other personal, device-synced state uses `useMySetting`:
+`pet-holdfasts.setAside` (join cards set aside), later `pet-holdfasts.handled` and `pet-holdfasts.cheers`.
 A partner's tiny version and times a day sit in the shared item document (`per`) under the platform's honour
 system; this module never renders them.
 
@@ -700,8 +733,7 @@ Six compose prompts for "try my favourite", for example "This one settles me. Yo
 
 Warmth, the per-entry Shells and Bond XP, Pearl halves and Tide Pool drops all come from the kit's `logCare`
 pipeline and are shown by `CareToast`. This module adds only milestone rewards, all through
-`rewards.grant({ feature: 'pet-holdfasts', … })` with idempotent keys, granted by the phone whose checkpoint
-pass succeeded.
+`rewards.grant({ feature: 'pet-holdfasts', … })` with idempotent keys, granted as owed effects (4.4).
 
 | Moment | Shells | Pearls | Bond XP | Reason | Key |
 |---|---|---|---|---|---|
@@ -728,8 +760,8 @@ Activity feed (`activity.post`, keyed, `link` to the stalk): "planted a holdfast
 of a stalk only); "grew <title> up to the canopy" (`together: true` when `took` holds both;
 `canopy:<itemId>`); later "<resident name> moved into the garden" (`resident:<residentId>`).
 
-Stats: `stats.record('pet-holdfasts', { result: 'done', mode: 'canopy', vs: usePartner() ? 'partner' : 'solo' })`
-once per canopy. No per-partner self-care stats; "we" totals are read from the stalk documents.
+Stats: none. `stats.record` counts for one member and shows both partners each other's numbers, which this garden never
+does; "we" totals are read from the stalk documents.
 
 ---
 
@@ -833,7 +865,7 @@ built by the same or another engineer without touching v1 logic (they only read 
 | `feature.ts` | manifest | 15 |
 | `App.tsx` | routes, `useCovePresence()`, `?item=` redirect | 60 |
 | `logic/constants.ts`, `logic/types.ts` | numbers, `StalkDoc`, events | 60 |
-| `logic/growth.ts` | `initialStalk`, `foldEntries`, `stalkView` | 190 |
+| `logic/growth.ts` | `initialStalk`, `foldEntries`, `stalkView`, `owedEffects`, `historyBeads` | 230 |
 | `logic/canopy.ts` | `canopySpans`, `spansPerWeek`, preview wording | 45 |
 | `logic/window.ts` | `isOpen` (7 days), `isJoinFresh`, later `nextResident`, `cheerSlots` | 40 |
 | `logic/useGarden.ts` | joins kit items, care range and stalk docs; live fold; `commitGrowth`; once-only effects; `seen` | 170 |
@@ -856,6 +888,8 @@ built by the same or another engineer without touching v1 logic (they only read 
 - **Canopy threshold**: every reference value in 4.2; clamps at 8 and 60; `canopy` event fires once at
   `spans === goal`; `fraction` is 1 whenever `canopyAt` is set; frond events at `2 × goal`, `3 × goal`.
 - **7-day window**: `isOpen` true at 7 days minus 1 ms, false at 7 days; same for `isJoinFresh`.
+- `owedEffects`: nothing owed on a paid document; several lanterns at once; canopy and Pearl once; a missing `paid`.
+- `historyBeads`: a lantern 20 days back, a paw, a session that stood, one still open, a rest day, a bare day.
 - `stalkView` stages at 0, 0.24, 0.25, 0.59, 0.6, 0.99 and 1; `pearlWaiting`.
 - Content: 40 templates, unique ids, 5 per group, title ≤ 40, tiny ≤ 80, no `once`, at least 16 `far`; a
   banned-word grep over `content/*.ts`.
@@ -870,19 +904,17 @@ built by the same or another engineer without touching v1 logic (they only read 
 | `completeCareItem` sets `together` for side-by-side and `confirms` when a paw is due, and does **not** reject the paw as `done-for-today` | marking and paws |
 | `useCareRange(from, to)` returns my entries and my partner's `full` entries (all raft-item entries are `full`), with `id`, `by`, `day`, `at`, `refId`, `together`, `confirms`, loading older months on demand | the fold |
 | `useToday({ evenIfResting: true })` rows carry `done`, `target`, `due`, `partnerDone`, `doneBy` | bed rows |
-| `useCareItems({ owner: 'raft', module: 'pet-holdfasts' })`, `undoCare`, `useCareToast`, `rhythm`, `beadsFor`, `useLowTide`, `useCoveSettings`, `useCovePresence`, `settle` | everything else |
+| `useCareItems({ owner: 'raft', module: 'pet-holdfasts', includeArchived })`, `undoCare`, `useCareToast`, `rhythm`, `useRhythm`, `useVisibleRestDays`, `useLowTide`, `useCoveSettings`, `useCovePresence`, `settle` | everything else |
 | Otter kit: `Otter`, `OtterPair`, `OtterAvatar`, `useMyOtter`, `playOtterCall` | scene, cards |
 | World kit: `useCoveClock`, `backdropTide`, `NeighbourArt`, `neighbourLine`, `MoonGlyph` | light, tide, Barnaby |
 
 ### 11.5 Requests to other owners (work around locally until answered)
 
-1. **`pet-cove-kit`**: confirm the paw path bypasses the daily target check. Workaround: none needed if the
-   kit follows its own 4.10; otherwise file `docs/requests/pet-holdfasts--paw-target.md`.
-2. **`pet-cove-kit`** (for 4.9): export `useVisibleRestDays(memberId): ReadonlySet<LocalDay>` (days of a
-   Low Tide the member made visible). Until then `restDays` stays empty.
-3. **`pet-cove-kit`** (for 4.11): ship `attachCheer`; optionally export the sender's own waiting cheers so the
+Already answered by the kit's code: a paw bypasses the daily target, and `useVisibleRestDays` is exported.
+
+1. **`pet-cove-kit`** (for 4.11): ship `attachCheer` (exported, inert today); optionally export the sender's own waiting cheers so the
    slots need no local copy.
-4. **`pet-cove`**: the Float scene may read the canopy count only if this module's collection is declared a
+2. **`pet-cove`**: the Float scene may read the canopy count only if this module's collection is declared a
    shared read contract; until then the wider Float is shown in the garden scene alone.
 
 ### 11.6 Risks
@@ -891,7 +923,7 @@ built by the same or another engineer without touching v1 logic (they only read 
   kit generates entry ids differently, sort by `at` then `id` and keep watermarks as `{ at, id }`.
 - A Raft that leaves the garden closed for months makes the first open load several care months. Acceptable;
   the checkpoint then catches up in one pass.
-- `db.update` may call its function more than once; effects must run only from the returned, successful pass.
+- `db.update` may call its function more than once, so it must stay pure; effects run afterwards, from the document (4.4).
 - Scene art is the largest visual risk at 360 px with 12 stalks: check the back row in screenshots.
 - History beads make it possible to infer that a lantern did not light on a day I tended. This is inherent in
   lanterns as a present; copy never names it, and no row or card ever states it.
@@ -907,3 +939,18 @@ Twin Pearl; "Since you were here"; resting and not-paired states; unit tests and
 (`suggestions`, compose, the 7-day window, tried-and-told reward); finish-line cheers composer; Low Tide
 rescale for Twins; "Gone to seed" list with Replant; a home `Widget` (tallest stalk plus one paw action);
 template `launch` links into Still Water and Tandem; resting only my half of a Twin (`per[me].pausedUntil`).
+
+---
+
+## 12. Changes
+
+For anyone who started from an earlier version of this file:
+
+1. Rewards are paid from the document (`paid`, `owedEffects`), so an app closed at the wrong moment loses nothing (4.4).
+2. `seen` moved from `useMySetting` to the private document `pet-holdfasts.me/{memberId}`, read after `db.load` (4.8, 5).
+3. New pure `historyBeads`; the stalk document remembers only 14 days and could not fill a 28-day string (3.4, 4.5).
+4. Stalk detail offers either "Step back" or "Let it go to seed", depending on whether my partner is on it (3.4, 4.12).
+5. A late paw counts as taking part (`took`), and a paw lights its day in `lit` (4.3).
+6. Listings skip `_garden`; a missing stalk is created only after 60 s (4.4).
+7. No `stats.record` (7).
+8. The kit's paw nudge goes only to a partner who has joined; the paw card shows either way (2.2).

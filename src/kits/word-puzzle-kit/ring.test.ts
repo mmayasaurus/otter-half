@@ -1,0 +1,110 @@
+import { RING_SCORE } from '@/kits/word-kit';
+import { describe, expect, it } from 'vitest';
+import { FIXTURE_COMMON, FIXTURE_DENIED, FIXTURE_OTHER } from './testing/fixtureWords';
+import { fitsRing, generateRing, ringFromPack, ringFromWord, solveRing } from './ring';
+import { RING_PACK } from './data/ringPack';
+import { forgeRng } from './stream';
+import { fixtureDictionary, smallDictionary } from './testing/fixture';
+import type { RingPuzzle } from './types';
+
+const dict = fixtureDictionary();
+const every = [...new Set([...FIXTURE_COMMON, ...FIXTURE_OTHER, ...FIXTURE_DENIED])];
+const ring = (text: string): RingPuzzle => ({ gen: 1, heart: text[0], petals: [...text.slice(1)] });
+
+describe('solveRing', () => {
+  it.each(['eainprt', 'abeklnt', 'ladhioy', 'tceipru'])('lists exactly the words that fit %s', (text) => {
+    const puzzle = ring(text);
+    const fits = every.filter((w) => fitsRing(puzzle, w) && !dict.isDenied(w));
+    const found = solveRing(dict, puzzle);
+    expect([...found.required, ...found.bonus].sort()).toEqual([...fits].sort());
+    expect(found.required).toEqual(fits.filter((w) => dict.isCommon(w)).sort());
+    expect(found.fullBlooms).toEqual(fits.filter((w) => new Set(w).size === 7).sort());
+    expect(found.maxScore).toBe(found.required.reduce((n, w) => n + RING_SCORE(w, new Set(w).size === 7), 0));
+  });
+  it('knows painter is a full bloom', () => {
+    expect(solveRing(dict, ring('eainprt')).fullBlooms).toContain('painter');
+  });
+});
+
+describe('fitsRing', () => {
+  const puzzle = ring('eainprt');
+  it.each([['pear', true], ['papa', false], ['pea', false], ['pears', false], ['repaint', true], ['PEAR', false], ['', false]])(
+    '%s -> %s', (word, fits) => { expect(fitsRing(puzzle, word)).toBe(fits); });
+});
+
+describe('ringFromPack', () => {
+  it('wraps in both directions', () => {
+    const n = RING_PACK.length;
+    expect(ringFromPack(n)).toEqual(ringFromPack(0));
+    expect(ringFromPack(-1)).toEqual(ringFromPack(n - 1));
+    expect(ringFromPack(0).petals).toHaveLength(6);
+  });
+});
+
+describe('ringFromWord', () => {
+  /** `count` made-up common words that hold every letter but the ones listed, so each heart's count is known. */
+  const withHeartCounts = (letters: string, counts: Record<string, number>) => {
+    const words = new Set<string>();
+    for (const [heart, count] of Object.entries(counts)) {
+      let made = 0;
+      for (const a of 'aeiou') for (const b of letters) for (const c of letters) {
+        const word = heart + a + b + c + heart;
+        if (made >= count || !letters.includes(a) || word.length !== 5 || words.has(word)) continue;
+        words.add(word);
+        made++;
+      }
+    }
+    return smallDictionary({ words: [], common: [...words] });
+  };
+
+  it('needs exactly seven different letters', () => {
+    for (const word of ['otter', 'graphite', 'Holiday', 'not a word', '']) {
+      expect(ringFromWord(dict, word)).toEqual({ ok: false, reason: 'need-seven-distinct' });
+    }
+  });
+  it('says when too little or too much grows from the letters', () => {
+    expect(ringFromWord(smallDictionary({ words: ['holiday'], common: ['holiday'] }), 'holiday'))
+      .toEqual({ ok: false, reason: 'too-few-answers' });
+    // every heart gets far more than sixty words
+    const jungle = withHeartCounts('aeinprt', { a: 80, e: 80, i: 80, n: 80, p: 80, r: 80, t: 80 });
+    expect(ringFromWord(jungle, 'painter')).toEqual({ ok: false, reason: 'too-many-answers' });
+  });
+  it('picks the heart closest to thirty, more words first, then the earlier letter', () => {
+    const made = ringFromWord(dict, 'painter');
+    expect(made.ok).toBe(true);
+    if (!made.ok) return;
+    const counts = [...'aeinprt'].map((heart) => {
+      const text = heart + [...'aeinprt'].filter((c) => c !== heart).join('');
+      return { heart, n: solveRing(dict, ring(text)).required.length };
+    }).filter(({ n }) => n >= 12 && n <= 60);
+    counts.sort((a, b) => Math.abs(a.n - 30) - Math.abs(b.n - 30) || b.n - a.n || (a.heart < b.heart ? -1 : 1));
+    expect({ heart: made.puzzle.heart, n: made.requiredCount }).toEqual(counts[0]);
+    expect(made.puzzle.petals).toEqual([...'aeinprt'].filter((c) => c !== made.puzzle.heart));
+    const solved = solveRing(dict, made.puzzle);
+    expect(made).toMatchObject({
+      seedIsWord: true, bonusCount: solved.bonus.length, fullBloomCount: solved.fullBlooms.length,
+    });
+  });
+  it('takes a name that is in no dictionary', () => {
+    const made = ringFromWord(dict, 'petrina');
+    expect(made.ok && made.seedIsWord).toBe(false);
+    expect(made.ok && made.puzzle).toEqual((ringFromWord(dict, 'painter') as { puzzle: RingPuzzle }).puzzle);
+  });
+});
+
+describe('generateRing', () => {
+  it('always has a common full bloom, no s, no denied word and an easy heart', () => {
+    for (let seed = 0; seed < 25; seed++) {
+      const puzzle = generateRing(dict, forgeRng(seed));
+      const letters = [puzzle.heart, ...puzzle.petals];
+      expect(new Set(letters).size).toBe(7);
+      expect(letters).not.toContain('s');
+      expect('jqxz').not.toContain(puzzle.heart);
+      expect(solveRing(dict, puzzle).fullBlooms.some((w) => dict.isCommon(w))).toBe(true);
+      expect(FIXTURE_DENIED.some((w) => fitsRing(puzzle, w))).toBe(false);
+    }
+  }, 60_000);
+  it('throws only when no answer has seven different letters', () => {
+    expect(() => generateRing(smallDictionary({ words: [], common: ['otter'] }), forgeRng(1))).toThrow(/seven/);
+  });
+});

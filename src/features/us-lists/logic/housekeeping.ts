@@ -20,6 +20,7 @@ export function selectPurge(
   const out: PurgeTarget[] = [];
   const cutoff = now - PURGE_DAYS * DAY_MS;
   const goneLists = new Set<string>();
+  const todoLists = new Set<string>();
 
   for (const l of input.lists) {
     if (!isObj(l.data)) continue;
@@ -27,7 +28,7 @@ export function selectPurge(
     else if (typeof l.data.deletedAt === 'number' && l.data.deletedAt < cutoff) {
       goneLists.add(l.id);
       out.push({ coll: COLL.lists, id: l.id });
-    }
+    } else if (l.data.kind === 'todo') todoLists.add(l.id);
   }
   for (const it of input.items) {
     if (!isObj(it.data)) continue;
@@ -39,7 +40,7 @@ export function selectPurge(
     const d = it.data;
     const removedLongAgo = view.removed && (d.deletedAt ?? 0) < cutoff;
     const clearedLongAgo = view.cleared && (d.clearedAt ?? 0) < cutoff;
-    const doneLongAgo = d.done === true && !d.repeat && d.section == null && d.col == null && typeof d.doneAt === 'number' && d.doneAt < cutoff && d.due !== undefined;
+    const doneLongAgo = todoLists.has(d.listId) && d.done === true && !d.repeat && typeof d.doneAt === 'number' && d.doneAt < cutoff;
     if (goneLists.has(d.listId) || removedLongAgo || clearedLongAgo || doneLongAgo) out.push({ coll: COLL.items, id: it.id });
   }
   const doneFloor = addDays(today, -DONE_HISTORY_DAYS);

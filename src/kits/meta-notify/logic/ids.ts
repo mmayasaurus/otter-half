@@ -11,13 +11,16 @@ export function fnv1a(text: string): string {
 }
 
 /**
- * A document-id-safe form of any tag: every character outside [A-Za-z0-9_-] becomes '_'; anything longer than
- * `max` keeps its first `max - 20` characters plus '-' plus the FNV-1a hash of the whole tag.
+ * A readable, document-id-safe token for any key: at most `max` safe characters of it, then '.' and a hash of the
+ * whole key. The hash is always there, because "a:b" and "a_b" read the same once cleaned.
  */
-export function slug(tag: string, max = 80): string {
-  const clean = tag.replace(/[^A-Za-z0-9_-]/g, '_');
-  if (clean.length <= max) return clean;
-  return `${clean.slice(0, max - 20)}-${fnv1a(tag)}`;
+export function safeKey(key: string, max = 40): string {
+  return `${key.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, max)}.${fnv1a(key)}`;
+}
+
+/** Id of the kit's document beside one inbox item: one per recipient and collapse key. */
+export function extraIdFor(to: string, key: string): string {
+  return `${to.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 24)}.${safeKey(key)}`;
 }
 
 /** The collapse key an untagged notice is sent with. Starts with '~' so it can never equal a feature's tag. */
@@ -25,21 +28,27 @@ export function untaggedKey(moduleId: string, kind: string, freshId: string): st
   return `~${moduleId}.${kind}.${freshId}`;
 }
 
-export function isUntaggedKey(key: string): boolean {
-  return key.startsWith('~');
+/** Id of the kit's document for a Wake moment, from its idempotency key. */
+export function momentIdFor(key: string): string {
+  return `d.${safeKey(key, 60)}`;
 }
 
-/** Id of the kit's document for a merged Wake moment: one per Raft day and dedupe key. */
-export function momentIdFor(bucket: string, dedupeKey: string): string {
-  return `d.${bucket}.${slug(dedupeKey, 60)}`;
-}
-
-/** The idempotency key the section 11 activity item of a merged moment is posted with. */
-export function momentKeyFor(bucket: string, dedupeKey: string): string {
+/** The idempotency key of a merged moment: one per Raft day and dedupe key. */
+export function mergedMomentKey(bucket: string, dedupeKey: string): string {
   return `wake:${bucket}:${dedupeKey}`;
 }
 
-/** A field-name-safe key for a source id inside `sources` (no dots: merge patches address fields by key). */
+/** The idempotency key of a moment that never merges. */
+export function plainMomentKey(freshId: string): string {
+  return `wake:${freshId}`;
+}
+
+/** Id of the document that holds reactions on a moment posted straight through section 11. */
+export function adoptedMomentId(itemId: string): string {
+  return `x.${itemId.slice(0, 78)}`;
+}
+
+/** A field name for a source id inside `sources`. */
 export function sourceKey(sourceId: string): string {
-  return slug(sourceId, 60);
+  return safeKey(sourceId, 40);
 }

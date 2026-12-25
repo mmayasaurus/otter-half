@@ -46,6 +46,9 @@ export interface InputEvents extends GestureEvents {
   action: ActionInput;
 }
 
+/** Focused controls that use Enter / Space themselves (a pause button, a dialog's buttons). */
+const KEY_OPERATED = 'button, a[href], summary, [role="button"], [role="switch"], [role="tab"], [role="menuitem"]';
+
 /** Default keyboard map: `KeyboardEvent.code` → action. */
 export const DEFAULT_KEYS: Readonly<Record<string, string>> = {
   ArrowLeft: 'left',
@@ -84,6 +87,11 @@ export interface InputOptions extends GestureOptions {
   preventDefault?: boolean;
   /** Start disabled. Default false. */
   disabled?: boolean;
+  /**
+   * Deliver every intermediate touch sample the browser batched into one event (up to ~240 Hz) as its
+   * own `move` / `drag`. For drawing and scribbling games that want smooth strokes. Default false.
+   */
+  coalesced?: boolean;
 
   onDown?: (e: PointerGesture) => void;
   onMove?: (e: PointerGesture) => void;
@@ -133,6 +141,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
   if (!el || typeof el.tagName !== 'string') return false;
   const tag = el.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
+}
+
+function isActivatingControl(e: KeyboardEvent): boolean {
+  if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'NumpadEnter') return false;
+  const el = e.target as Element | null;
+  return typeof el?.closest === 'function' && el.closest(KEY_OPERATED) !== null;
 }
 
 export function createInput(target: HTMLElement, options: InputOptions = {}): Input {
@@ -249,6 +263,13 @@ export function createInput(target: HTMLElement, options: InputOptions = {}): In
   }
   function onPointerMove(e: PointerEvent): void {
     if (!enabled || !gestures.pointers.has(e.pointerId)) return;
+    if (options.coalesced && typeof e.getCoalescedEvents === 'function') {
+      const batch = e.getCoalescedEvents();
+      if (batch.length > 1) {
+        for (const part of batch) gestures.move(sample(part));
+        return;
+      }
+    }
     gestures.move(sample(e));
   }
   function onPointerUp(e: PointerEvent): void {
@@ -270,6 +291,9 @@ export function createInput(target: HTMLElement, options: InputOptions = {}): In
     const e = event as KeyboardEvent;
     if (!enabled || isTypingTarget(e.target)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // Keys someone else already used (a dialog closing on Escape) or that press a focused button
+    // must keep doing that: the game neither swallows nor reacts to them.
+    if (e.defaultPrevented || isActivatingControl(e)) return;
     const action = keyMap?.[e.code] ?? null;
     if (action && preventDefault && e.cancelable) e.preventDefault(); // arrows / space would scroll
     const repeat = e.repeat || keysDown.has(e.code);

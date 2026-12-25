@@ -1,11 +1,11 @@
-// node --test scripts/test/
+// node --test scripts/test/*.test.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { acquireSlot, readTickets, semaphoreStatus } from '../lib/semaphore.mjs';
+import { acquireSlot, readTickets, semaphoreStatus, serveOrder } from '../lib/semaphore.mjs';
 import { ROOT, rmrf, uniqueTag } from '../lib/util.mjs';
 
 const WORKER = fileURLToPath(new URL('./helpers/sem-worker.mjs', import.meta.url));
@@ -128,4 +128,13 @@ test('release is idempotent and a timeout rejects without leaving a ticket', asy
   release();
   assert.deepEqual(fs.readdirSync(lock), []);
   rmrf(dir);
+});
+
+test('quick jobs go ahead of the queue, but never fill it', () => {
+  const t = (key, state, quick = false) => ({ key, state, quick });
+  const order = (tickets) => serveOrder(tickets).map((x) => x.key);
+  const queue = [t('p1', 'waiting'), t('p2', 'waiting'), t('q1', 'waiting', true), t('q2', 'waiting', true), t('q3', 'waiting', true)];
+  assert.deepEqual(order(queue), ['q1', 'q2', 'p1', 'p2', 'q3'], 'two at most, the others keep their place');
+  assert.deepEqual(order([t('r', 'running', true), ...queue]), ['q1', 'p1', 'p2', 'q2', 'q3']);
+  assert.deepEqual(order([t('r', 'running', true), t('s', 'running', true), ...queue]), ['p1', 'p2', 'q1', 'q2', 'q3']);
 });

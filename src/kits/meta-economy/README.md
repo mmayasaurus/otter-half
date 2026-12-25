@@ -1,0 +1,164 @@
+# Tideworks (`meta-economy`): Shells, Pearls and Bond
+
+The one place where rewards are decided. Features say *what happened*; this kit decides what it is worth, applies the
+daily limits, and moves the couple's shared purse exactly once, online or offline.
+
+Import it as `@/core/rewards`. Spec: `docs/specs/meta/meta-economy.md`.
+
+- **Shells** pay for everyday things. **Pearls** come from things you two both did. **Bond** is a shared level that only grows.
+- There is one purse per couple. It lives in the platform's rewards service (`core.wallet`); this kit keeps no balance.
+- Every amount is in `config.ts` and nowhere else.
+
+## Quick start
+
+```tsx
+import { useState } from 'react';
+import { RewardChips, rewards, type RewardReceipt } from '@/core/rewards';
+
+function Results({ matchId, bothPlayed }: { matchId: string; bothPlayed: boolean }) {
+  const [receipts, setReceipts] = useState<RewardReceipt[]>([]);
+
+  async function finish() {
+    const mine = await rewards.grant({ key: 'play.finish', moduleId: 'arcade-reef', sourceId: matchId });
+    const ours = bothPlayed ? [await rewards.pairHalf({ key: 'pair.play', pairId: matchId, moduleId: 'arcade-reef' })] : [];
+    setReceipts([mine, ...ours]);
+  }
+
+  return (
+    <>
+      <button type="button" onClick={finish}>Done</button>
+      {receipts.map((r) => <RewardChips key={r.grantId} receipt={r} anchor="inline" />)}
+    </>
+  );
+}
+```
+
+Each phone calls `grant` for its own player, and each phone calls `pairHalf` for its own half.
+
+## API
+
+### `rewards`
+
+| Call | What it does |
+|---|---|
+| `grant({ key, moduleId, sourceId, memberId?, quiet? }): Promise<RewardReceipt>` | Pays a keyed reward once per `sourceId` (per local day for repeatable keys, ever for `first.try` and `milestone.*`). `memberId` other than me only for `milestone.*`. |
+| `pairHalf({ key, pairId, moduleId, quiet? }): Promise<RewardReceipt>` | Records my half. Pays when both halves exist, however far apart. |
+| `preview(key): { shells, pearls, bondXp, leftToday }` | What a key pays, and how many more full payouts fit into today. Synchronous. |
+| `spend({ currency, amount, itemRef, moduleId, label?, giftTo?, note? }): Promise<SpendResult>` | Takes the price. `{ ok: true, ledgerId, undoUntil }` or `{ ok: false, reason: 'insufficient' \| 'offline' }`. |
+| `undoSpend(ledgerId): Promise<boolean>` | Mine, within ten minutes, not sealed, online. |
+| `sealSpend(ledgerId): Promise<void>` | The purchase is used up; no more undo. |
+| `giftShells({ amount: 10 \| 25 \| 50 \| 100, note? })`, `openGift(ledgerId)` | A treat pouch: Shells set aside, back in the purse when opened or undone. |
+| `lightLantern({ line? })`, `editLantern(lanternId, line)` | The Lantern Coast (500 Shells). |
+| `on(event, cb): () => void` | `grant`, `pair`, `level`, `unlock`, `spend`, `undo`, `gift`. |
+
+A `RewardReceipt` holds what was really paid: `{ grantId, shells, pearls, bondXp, duplicate, resting, levelUp?, pending?, pair?, quiet? }`.
+`pending` means accepted while offline. `resting` means a daily limit made it smaller. `levelUp` is this phone's best guess;
+the `level` event fires when the level is confirmed.
+
+Wrong arguments throw while developing. In a production build they warn and pay nothing.
+
+### Hooks
+
+| Hook | Returns |
+|---|---|
+| `useWallet()` | `{ shells, pearls, resting, ready }` |
+| `useBond()` | `{ level, xp, intoLevel, forNext, band, introduced }`. `introduced` is false at level 1: do not mention Bond yet. |
+| `useUnlock(id)` | `{ open, rule: { level, day }, openedAt?, opensOn? }`. An unknown id is open. |
+| `useUnlocks()` | `{ opened, next }` |
+| `useLedger({ moduleId?, limit? }?)` | Receipts this phone may see, newest first. |
+| `useGifts()` | `{ waiting, sent }` |
+| `useLanterns()` | `{ total, coast, coastName, inCoast, items, open }` |
+
+### Components
+
+| Component | Notes |
+|---|---|
+| `RewardChips({ receipt, anchor? })` | `'top'` (default) floats under the header and flies to the wallet chip; `'inline'` for results panels. Renders nothing for duplicates and quiet receipts. |
+| `WalletChip({ currency, onPress? })` | Opens `/purse` unless you pass `onPress`. The Pearl chip is empty until both partners are here. |
+| `BondRing({ size?, showLevel? })` | |
+| `PriceTag({ currency, amount })` | Fades, and says "not enough yet" to a screen reader. |
+| `UnlockGate({ id, children, fallback? })` | A closed gate shows a card with a date. |
+| `PurseScreen()`, `LevelUpCeremony()` | Mounted by `shell.ts` already. Do not mount them again. |
+
+### Functions and data
+
+`xpForNext(level)`, `cumulativeXp(level)`, `levelForXp(xp)`, `bandFor(level)`, `configureRewards(deps)`, `lintCatalog(items)`,
+`PRICE_BANDS`, `economySettingsSection`, and the types.
+
+## Keys
+
+| Key | Shells | Bond | Daily Shell budget |
+|---|---|---|---|
+| `care.checkin` | 10 | 10 | 20 |
+| `care.goal` | 5 | 3 | 40 |
+| `care.energised` | 15 | 5 | 15 |
+| `ritual.question` | 10 | 5 | 10 |
+| `ritual.note`, `ritual.memory` | 2 | 5 | 10, shared with `tool.use` |
+| `tool.use` | 2 | 1 | 10, shared |
+| `play.finish`, `play.win`, `play.best` | 5 | 4, 0, 0 | 40, shared |
+| `quest.scene` | 10 | 10 | 20 |
+
+At most 150 repeatable Shells per person per local day, and 200 repeatable Bond XP per couple.
+Pairs (`pair.day`, `pair.pawhold`, `pair.question`, `pair.play`, `pair.crate`) pay one Pearl, at most four a day; crates
+are outside that limit. One-off keys (`first.try`, `milestone.*`) are listed in `config.ts`.
+
+Old names still work: `milestone.pairing` is `milestone.paired`; `meta.logbook.sets`, `meta.logbook.keystones` and
+`meta.first-season-keepsake` are `meta.collections`, `meta.keystones` and `meta.first-season`.
+
+## Do and don't
+
+- Do use a `sourceId` that names the occurrence: a match id, a goal id plus day. A random id pays again on every retry.
+- Do take the item back when you hear `undo` for your `itemRef`, and call `sealSpend` once it has been used.
+- Do check your catalog in a test: `expect(lintCatalog(items)).toEqual([])`.
+- Don't pass amounts. If a key is missing, ask for a row in `config.ts`.
+- Don't call `@/core/services` `rewards.grant` for something that has a key here: it would pay twice.
+- Don't gate tools or games with `useUnlock`.
+- Don't show who earned what. Nothing here exposes it, on purpose.
+
+## Testing your module
+
+```ts
+import { createFakeRewards } from '@/kits/meta-economy/testing/fakeRewards';
+
+const fake = createFakeRewards({ shells: 30 });
+await fake.rewards.grant({ key: 'play.finish', moduleId: 'x', sourceId: '1' }); // { shells: 5, … }
+fake.wallet.shells; // 35
+```
+
+`fake.partnerHalf({ key, pairId })` does the partner's part, `fake.nextDay('2026-12-26')` resets the limits, `fake.calls`
+lists the requests. `testing/fakeDocs.ts` (`createFakeRaft`) is a server with two phones that can go offline separately; the
+kit's own tests run the real platform service on it.
+
+Demo: `/src/kits/meta-economy/dev/demo.html` (`?view=parts` needs no session). Two phones: `node scripts/play.mjs meta-economy`.
+
+## Data
+
+| Collection | Document |
+|---|---|
+| `meta-economy.tally` | `{memberId}.{day}` and `raft.{day}`: counters, atomic increments only |
+| `meta-economy.grants` | One record per grant, `applied` once the purse has it |
+| `meta-economy.pairs` | One `h_<memberId>` per half, then `settled` |
+| `meta-economy.unlocks` | `raft`: `o_<unlockId>` latches |
+| `meta-economy.ledger` | Receipts. Item gifts are private to the buyer. |
+| `meta-economy.lanterns` | Lanterns, same id as their receipt |
+| `meta-economy.seen` | Private pointers per member |
+
+A grant is recorded first and paid second, with the service key `meta-economy:<grantId>`. Whatever is cut off in between is
+finished by `repair` in `workers.ts`; the key makes a repeat harmless. Repeatable grants, tallies and settled pairs are
+cleared after 35 days, crates and one-offs never.
+
+## Deviations from the spec
+
+- `milestone.pairing` and three unlock ids are kept as aliases, because other modules already use them.
+- `pairHalf` waits at most 2.5 seconds for the settlement. After that it returns `pending: true` and the news comes as a toast.
+- `milestone.raft-day` pays only for `meta-seasons`, as the spec says. Another module asking for it gets nothing and a warning.
+- The Lantern Coast is drawn as a winding shore with all hundred places, not only as a list.
+- `ui/purse/GiftView.tsx` is the spec's `GiftSheet.tsx`: composing is part of the page, opening is the sheet.
+- "Nothing here expires" became "Shells keep. They will wait for as long as you like.", since the copy rules do not allow
+  countdown words.
+- Two phones that ask for the same `raft` one-off at the same moment may both show chips. It is paid once.
+
+## Open
+
+The shell still shows its own toast for every grant, beside this kit's chips and ceremony. See
+`docs/requests/meta-economy--grant-feedback.md`.

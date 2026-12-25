@@ -1,0 +1,46 @@
+/* The Discovery Reef: water, rock, and the few slow movements of the scene. Transforms only. */
+.ky-water {
+  --ky-top: #c9eef0; --ky-mid: #8fd3dc; --ky-deep: #5db2c4;
+  --ky-sand: #f2dfb8; --ky-sand-2: #e3c994; --ky-rock: #8d9aa6; --ky-rock-line: #b9c4cd;
+  background: linear-gradient(180deg, var(--ky-top), var(--ky-mid) 55%, var(--ky-deep));
+}
+:root[data-theme='dark'] .ky-water {
+  --ky-top: #17465a; --ky-mid: #10364a; --ky-deep: #0a2536;
+  --ky-sand: #5d5847; --ky-sand-2: #4a4638; --ky-rock: #4c5a68; --ky-rock-line: #6b7a88;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .ky-water {
+    --ky-top: #17465a; --ky-mid: #10364a; --ky-deep: #0a2536;
+    --ky-sand: #5d5847; --ky-sand-2: #4a4638; --ky-rock: #4c5a68; --ky-rock-line: #6b7a88;
+  }
+}
+.ky-sand { fill: var(--ky-sand); }
+.ky-sand-2 { fill: var(--ky-sand-2); }
+.ky-rock { fill: var(--ky-rock); }
+.ky-rock-line { fill: none; stroke: var(--ky-rock-line); stroke-width: 2; stroke-linecap: round; }
+.ky-ray { fill: #fff; opacity: 0.16; }
+:root[data-theme='dark'] .ky-ray { opacity: 0.05; }
+
+.ky-sway { transform-origin: 0 0; animation: ky-sway var(--ky-sway, 7s) ease-in-out infinite alternate; animation-delay: var(--ky-phase, 0s); }
+@keyframes ky-sway { from { transform: skewX(-2.2deg); } to { transform: skewX(2.2deg); } }
+.ky-sprout { transform-origin: 0 0; animation: ky-sprout 0.75s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
+@keyframes ky-sprout { from { transform: scale(0); } to { transform: scale(1); } }
+.ky-fish > g { animation: ky-fish 11s ease-in-out infinite; }
+@keyframes ky-fish {
+  0%, 100% { transform: translateX(-34px) scaleX(1); }
+  46% { transform: translateX(34px) scaleX(1); }
+  50% { transform: translateX(34px) scaleX(-1); }
+  96% { transform: translateX(-34px) scaleX(-1); }
+}
+.ky-bubble { fill: none; stroke: #fff; stroke-opacity: 0.6; stroke-width: 1.4; animation: ky-rise 12s linear infinite; }
+@keyframes ky-rise { from { transform: translateY(0); opacity: 0; } 12% { opacity: 1; } 85% { opacity: 0.8; } to { transform: translateY(-420px); opacity: 0; } }
+
+.ky-wobble { animation: ky-wobble 1.1s ease-in-out infinite; }
+@keyframes ky-wobble { 0%, 100% { transform: rotate(-3deg) scale(1); } 50% { transform: rotate(3deg) scale(1.05); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ky-sway, .ky-sprout, .ky-fish > g, .ky-bubble, .ky-wobble { animation: none; }
+  .ky-bubble { opacity: 0.6; }
+}
+.ky-still .ky-sway, .ky-still .ky-sprout, .ky-still .ky-fish > g, .ky-still .ky-bubble, .ky-still .ky-wobble { animation: none; }
+.ky-still .ky-bubble { opacity: 0.6; }

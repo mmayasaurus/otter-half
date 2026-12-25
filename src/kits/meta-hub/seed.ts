@@ -23,20 +23,3 @@ export function raftWeek(serverMs: number): string {
   const week = 1 + Math.round((thursday - firstThursday) / (7 * 86_400_000));
   return `${year}-W${String(week).padStart(2, '0')}`;
 }
-
-/** Compare 'MAJOR.MINOR.PATCH' strings numerically. Missing or non-numeric parts count as 0. */
-export function compareVersions(a: string, b: string): -1 | 0 | 1 {
-  const pa = a.split('.');
-  const pb = b.split('.');
-  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
-    const x = Number.parseInt(pa[i] ?? '0', 10) || 0;
-    const y = Number.parseInt(pb[i] ?? '0', 10) || 0;
-    if (x !== y) return x < y ? -1 : 1;
-  }
-  return 0;
-}
-
-/** Stable variety without Math.random: the same seed always picks the same variant. */
-export function pickBySeed<T>(variants: readonly T[], seed: string): T {
-  return variants[hash32(seed) % variants.length];
-}

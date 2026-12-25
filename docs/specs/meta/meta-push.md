@@ -4,7 +4,8 @@ Web push transport and permission. Kind: **kit** · size **M** · priority **2**
 `meta-notify`. Two halves that two engineers can build at the same time:
 
 - **Client half** in `src/kits/meta-push/` (plus one small file the service worker loads).
-- **Worker half** in `worker/src/push/`.
+- **Worker half** in `src/kits/meta-push/server/` (never in the app bundle; plain TypeScript, no `@/` paths). The
+  Worker mounts it with the few lines of 11.2. Where this spec names a file as `server/x.ts`, it means that folder.
 
 Read with `docs/BRIEF.md`, `docs/specs/meta/_overview.md` (D8, D12, sections 5, 6.5, 7.7, 8.3, 13),
 `docs/specs/meta/meta-notify.md` (4.4, 4.6, 4.7, 4.10) and `docs/research/meta--pwa-capabilities.md` (sections 3
@@ -72,6 +73,9 @@ Worker half does nothing when VAPID keys are not configured. No screen waits on 
 
 ## 3. Public API
 
+**Store of record** (PLATFORM.md section 16): a bottle is `core.inbox/{id}` joined with `meta-notify.notices/{id}`,
+the extra written by `meta-notify`. Below, "notice" always means that joined record (4.10, `toNotice`).
+
 ### 3.1 Client: types
 
 ```ts
@@ -138,7 +142,7 @@ whether a particular bottle was pushed, or schedule a local notification.
 
 All phone-first (360 to 430 px), safe-area aware.
 
-**`PushRuntime(): null`** (added) — mounted once by the shell inside the signed-in tree, next to `ToastHost`.
+**`PushRuntime(): null`** (added) — mounted once through this kit's `shell.ts` (3.7 A).
 Renders nothing. It runs the health check (4.4), clears the badge and shown notifications on open (4.6), sends
 the foreground signal (4.8), registers `pushActive()` with `meta-notify`, listens for `push-open` messages from
 the service worker (4.7), and watches for the first-turn moment (4.2).
@@ -171,7 +175,7 @@ card). Unmounted by the caller in `onDone`.
     the matching one-line card from 6.3 and a single `LABEL.gotIt`; never a dead button.
 - `LABEL.notNow`, swipe down and tapping the scrim all mean the same thing → `onDone('not-asked')`.
 
-**`PushOfferChip(): JSX.Element | null`** (added) — mounted once by the shell above the tab bar. Renders only
+**`PushOfferChip(): JSX.Element | null`** (added) — mounted once through `shell.ts`, above the tab bar. Renders only
 while `usePushOffer().moment` is set: a pill with the lamp glyph, the line "Want a wave when it's your move?",
 a text button "Tell me more" and a close button. Stays 12 s, then slides away. "Tell me more" opens the sheet.
 Never covers the bottom controls of a game: it sits above the tab bar and is suppressed while
@@ -185,7 +189,7 @@ settings card for `denied`.
 ### 3.4 Worker: types and functions
 
 ```ts
-// worker/src/push/types.ts
+// server/types.ts — self-contained; a test checks the copied shapes against meta-notify's types
 export interface PushPayload {                     // one format for every platform (declarative web push)
   web_push: 8030;
   notification: { title: string; body?: string; navigate: string; tag?: string; lang?: 'en' };
@@ -203,62 +207,80 @@ export type PushReason = RouteReason | 'own-action' | 'resolved';               
 export type DigestGate = 'no-push' | 'present' | 'away' | 'tucked' | 'plan';    // (added)
 
 export type PushItem =                                                           // (added) what one push is about
-  | { type: 'notice'; notice: Notice }
-  | { type: 'bundle'; why: 'turn' | 'morning' | 'quiet'; notices: Notice[] }
-  | { type: 'digest'; bottle: Notice[] }
+  | { type: 'notice'; notice: PushNotice }
+  | { type: 'bundle'; why: 'turn' | 'morning' | 'quiet'; notices: PushNotice[] }
+  | { type: 'digest'; bottle: PushNotice[] }
   | { type: 'farewell' };
+export interface PushNotice {                      // the joined record
+  id: string; from: string; to: string; cls: NoticeClass; kind: string; displayTitle: string; body?: string;
+  at: number; actionable: boolean; sealed: boolean; resolvedAt?: number; readAt?: number;
+}
+export interface NotifyLogic {                     // meta-notify's pure functions, handed in by the mounter
+  route(n, r: RecipientState, nowMs: number): { how: Delivery; at?: number; reason: RouteReason };
+  digestPlan(d: DigestState, c: DigestContext): { send: 'bottle' | 'farewell' | 'none'; next: DigestState };
+  dayKeyAt(ms: number, tz: string): string;
+  nextTimeOfDay(ms: number, tz: string, clock: string): number;
+  sealedLine(noticeId: string): string;
+  defaultPrefs: NotifyPrefs;
+}
 
-// worker/src/push/decide.ts — pure
-export function decide(n: Notice, r: RecipientState, nowMs: number): { how: Delivery; at?: number; reason: PushReason };
-export function decideDigest(d: DigestState, c: {                                // (added)
+// server/notice.ts — pure
+export function toNotice(id: string, item: unknown, extra: unknown): PushNotice | null;   // 4.10 step 1
+
+// server/decide.ts — pure
+export function decide(logic: Pick<NotifyLogic, 'route'>, n: PushNotice, r: RecipientState, nowMs: number): { how: Delivery; at?: number; reason: PushReason };
+export function decideDigest(logic: Pick<NotifyLogic, 'digestPlan'>, d: DigestState, c: {   // (added)
   pushAvailable: boolean; present: boolean; awayUntilMs: number | null; tuckedIn: boolean; nowMs: number;
   today: DayKey; week: string; bottleCount: number; prefs: NotifyPrefs; systemSentToday: number;
 }): { send: 'bottle' | 'farewell' | 'none'; next: DigestState; gate: DigestGate };
 
-// worker/src/push/payload.ts — pure
+// server/payload.ts — pure
 export function buildPush(item: PushItem, c: {                                   // (added)
-  origin: string; badge: number; discreet: boolean; partnerName: string; memberId: string;
-}): { payload: PushPayload; ttl: number; topic: string; urgency: 'low' | 'normal' | 'high' };
+  origin: string; badge: number; discreet: boolean; partnerName: string; sealedLine(noticeId: string): string;
+}): { payload: PushPayload; ttl: number; tag: string; urgency: 'low' | 'normal' | 'high' };   // tag → topicFor
 export function fitPayload(p: PushPayload, step: 0 | 1 | 2 | 3 | 4): PushPayload;   // (added) section 4.12
 export function topicFor(memberId: string, tag: string): Promise<string>;        // (added) 32 URL-safe chars
 
-// worker/src/push/crypto.ts — WebCrypto and fetch only
+// server/crypto.ts — WebCrypto and fetch only
 export function vapidAuthorization(endpoint: string, keys: VapidKeys, nowSec: number): Promise<string>;   // (added)
 export function encryptPayload(plaintext: Uint8Array, sub: { p256dh: string; auth: string },
   test?: { salt: Uint8Array; localKeyPair: CryptoKeyPair }): Promise<Uint8Array>;                         // (added)
-export function sendPush(sub: PushSubRow, payload: PushPayload,
-  o: { ttl: number; topic?: string; urgency?: 'low' | 'normal' | 'high' }): Promise<200 | 201 | 404 | 410 | 413 | 429 | number>;
-export function sendPushDetailed(/* same args */): Promise<{ status: number; retryAfterMs: number | null }>;  // (added)
+export function sendPushDetailed(sub: PushSubRow, payload: PushPayload, o: SendOpts, keys: VapidKeys, /* ... */):
+  Promise<{ status: number; retryAfterMs: number | null }>;
 
-// worker/src/push/dispatch.ts
+// server/dispatch.ts
 export interface PushHost {                        // (added) implemented by RaftRoom, faked in tests
   spaceId: string;
   now(): number;
   members(): { id: string; name: string }[];
-  getDoc<T>(coll: string, id: string): T | null;   // sees private documents
-  listDocs<T>(coll: string): T[];
+  getDoc(coll: string, id: string): unknown;       // data, private documents included; null when missing or deleted
+  listDocs(coll: string): { id: string; data: unknown }[];
   isForeground(memberId: string): boolean;         // section 4.8
   store: PushStore;                                // Durable Object SQLite tables, section 5.2
   subs: SubStore;                                  // D1 access, section 5.1
-  send(sub: PushSubRow, payload: PushPayload, o: SendOpts): Promise<{ status: number; retryAfterMs: number | null }>;
+  send: ((sub: PushSubRow, payload: PushPayload, o: SendOpts) => Promise<SendResult>) | null;   // null without VAPID keys
   requestAlarm(atMs: number): void;                // RaftRoom keeps the earliest of all requested times
+  newId(): string;
   origin: string;                                  // env.APP_ORIGIN
 }
 export class PushDispatcher {                      // (added)
-  constructor(host: PushHost);
+  constructor(host: PushHost, logic: NotifyLogic);
   onDocChange(coll: string, id: string, doc: unknown | null): void;   // after every committed write
   onForeground(memberId: string, on: boolean): void;
   onAlarm(): Promise<void>;
   nextAlarmAt(): number | null;
+  onSubscriptionsChanged(memberId: string): Promise<void>;   // after every PUT and DELETE /api/push/sub
   onMemberGone(memberId: string): Promise<void>;   // member removed or Raft deleted
+  recent(memberId: string): PushSignal[];          // GET /api/push/debug
 }
 export const PUSH_CONFIG: Readonly<PushConfig>;    // section 4.14
 ```
 
-`decide` is `route` from `src/kits/meta-notify/logic/routing.ts` with two rows in front of it (4.9). The Worker
-imports `route`, `digestPlan`, `dayKeyAt`, `inQuietHours`, `nextTimeOfDay` and `NOTIFY_CONFIG` from that kit's
-pure `logic/*` and `config.ts` files by relative path. If the Worker bundle cannot reach `src/`, the fallback is a
-one-line re-export file `worker/src/push/notifyLogic.ts`; never a second copy of the table.
+`decide` is `route` from `src/kits/meta-notify/logic/routing.ts` with two rows in front of it (4.9). This
+folder never imports `meta-notify`: the Worker file that builds the dispatcher passes a `NotifyLogic` made of
+`route`, `digestPlan` (`logic/routing.ts`), `dayKeyAt`, `nextTimeOfDay` (`logic/time.ts`), `sealedLine`
+(`logic/notice.ts`) and the default prefs (`config.ts`). There is never a second copy of the routing table.
+`logic/notice.ts` imports `@/core/copy`, so the Worker build needs that alias (11.2).
 
 ### 3.5 Worker: REST routes (mounted at `/api/push`)
 
@@ -271,19 +293,20 @@ one-line re-export file `worker/src/push/notifyLogic.ts`; never a second copy of
 
 ### 3.6 Service-worker file
 
-`public/push-sw.js` (plain JavaScript, about 70 lines, written by this kit's engineer and loaded by the shell's
-`public/sw.js` with `importScripts('/push-sw.js')`). It adds the `push` and `notificationclick` listeners of
+`src/kits/meta-push/public/push-sw.js` (plain JavaScript, about 70 lines). The shell owner copies it to
+`public/push-sw.js` and loads it from `public/sw.js` with `importScripts('/push-sw.js')`. It adds the `push` and `notificationclick` listeners of
 4.7. Its parsing function is a hand copy of `parsePushData`; a test loads the file into a fake worker scope and
 checks both give the same result for the same inputs.
 
 ### 3.7 Usage examples
 
 ```tsx
-// A. Shell wiring (once).
-<ToastHost />
-<PushRuntime />
-<PushOfferChip />
-registerOnboardingSlots({ /* ... */ push: { state: () => pushState(), Explainer: PushExplainerSheet } });
+// A. shell.ts (this kit's own file; the shell finds it by itself)
+export default defineShell({ id: 'meta-push', blocks: { 'app.overlay': [
+  { id: 'runtime', order: 90, load: () => import('./ui/PushRuntime') },
+  { id: 'offer', order: 91, load: () => import('./ui/PushOfferChip') },
+] } });
+// meta-onboarding and meta-settings import `pushState`, `usePush` and `PushExplainerSheet` from '@/kits/meta-push'.
 
 // B. meta-settings: the push card.
 const { state, disable, healthCheck } = usePush();
@@ -298,8 +321,8 @@ const [explain, setExplain] = useState(false);
 const n = useBadgeCount();
 <TabButton label="Float" dot={n > 0} />
 
-// D. Durable Object wiring (data owner, four hooks).
-this.push = new PushDispatcher(hostFor(this));
+// D. Durable Object wiring (data owner).
+this.push = new PushDispatcher(hostFor(this), notifyLogic);
 // after a batch commits:        for (const d of changed) this.push.onDocChange(d.coll, d.id, d.deleted ? null : d.data);
 // on { t: 'fg', on } or close:  this.push.onForeground(memberId, on);
 // in alarm():                   await this.push.onAlarm();  then re-arm with this.push.nextAlarmAt()
@@ -362,8 +385,8 @@ There are three surfaces:
 Recording: `push.offers = { count: count + 1, lastAt: now }` when a counted surface appears. A chip that leads to
 the sheet is one offer, not two (the sheet does not count when opened from the chip).
 
-**First-turn trigger** (in `PushRuntime`): subscribe to `meta-notify.inbox`. When a document appears with
-`from === me`, `to === partner`, `cls === 'turn'` and `at` later than this session's start, and no chip has been
+**First-turn trigger** (in `PushRuntime`): subscribe to `core.inbox`. When an item appears with
+`from === me`, `to === partner`, `kind === 'turn'` and `at` later than this session's start, and no chip has been
 shown in this session, evaluate `shouldOffer` with moment `first-turn`. If true, set the offer after a **1.5 s**
 delay (the move animation finishes first). That is the "value is obvious" moment: I just handed over a turn and
 would like to know when it comes back. After the three offers are used up, only settings can open the sheet.
@@ -475,7 +498,7 @@ other browser the same JSON arrives here.
 Page side: `PushRuntime` listens for `push-open`, takes `pathname + search` of the URL and calls the platform
 navigation with it. For the usual target `/?n={id}` this hands over to `meta-notify`'s launch routing (4.7 rule
 1). If that runtime only reads `?n=` at boot and on resume, the fallback here is: look the notice up in the
-`meta-notify.inbox` cache and navigate to its `link`; unknown id → `/inbox`.
+`core.inbox` cache and navigate to its `link`; unknown id → `/inbox`.
 
 If the tap only manages to open the app at its root (a known iOS behaviour for classic push), `meta-notify`'s
 60 second launch rule still routes a fresh bottle, and an older one is the first chip in the Waiting tray.
@@ -484,7 +507,8 @@ If the tap only manages to open the app at its root (a known iOS behaviour for c
 
 Routing needs "is this member looking at the app right now", which is stricter than "has a socket".
 
-- Client → server WebSocket message `{ t: 'fg', on: boolean }`. Sent when the socket opens (current visibility),
+- Client → server WebSocket message `{ t: 'fg', on: boolean }`, through `setForeground(on)` of `@/core/sdk` (11.2;
+  not exported yet, and until it is the client reports `unsupported`). Sent when the socket opens (current visibility),
   on `visibilitychange`, with `on: false` on `pagehide`, and again with `on: true` every **20 s** while visible
   (the heartbeat). It is **not** fanned out to the partner and is not part of published presence.
 - The Durable Object keeps, per socket, `fg` and `fgAt`. `isForeground(member)` is true when at least one of the
@@ -536,13 +560,22 @@ notes and gifts are unlimited by count but still wait for quiet hours and quiet 
 
 ### 4.10 The notice pipeline (Durable Object)
 
-1. **Intake.** `onDocChange('meta-notify.inbox', id, doc)`:
-   - `doc` is null, or has `resolvedAt` → delete `id` from `push_pending` and `push_held`. (A push already on a
-     lock screen cannot be recalled; tapping it lands on a resolved bottle, which is harmless.)
-   - `doc.to === doc.from` → ignore.
-   - otherwise upsert `push_pending { notice_id: id, member_id: doc.to, due_at: now + 2500, stage: 0 }` and
-     request an alarm. A repeat write inside the window keeps the earlier `due_at`, so a burst of writes to one
-     collapsed notice becomes one decision.
+1. **Intake.** `onDocChange` for `core.inbox` and for `meta-notify.notices` (same id; either may land first):
+   - Join both documents with `toNotice`. The extra speaks only for the send it was written with: `v === 1`, same
+     `to`, same `key`, and the item's `at` at most `extraToleranceMs` (10 s) later than the extra's (an `adopted`
+     extra needs the same `at`). When it does not fit, or there is none (the match kit writes straight through the
+     core service), class and kind come from the item: `turn` → class turn, `core.turn`, actionable · `nudge` →
+     partner, `touch.nudge` (so it uses the touch budget) · `gift` → partner, `gift.core`, sealed, actionable
+     until read · `info` → partner, `core.info`. `from === to` → class app, whatever the kind except `turn`.
+   - The title and body are always the core item's. For a sealed bottle the core item already carries the sealed
+     line, so what is inside is never read here.
+   - Item deleted, `resolvedAt` or `readAt` set → delete `id` from `push_pending` and `push_held`. (A push already
+     on a lock screen cannot be recalled; tapping it lands on a resolved bottle, which is harmless.)
+   - `to === from`, or older than 7 days (`maxIntakeAgeMs`: a long-offline phone flushing its outbox) → ignore.
+   - `at` not later than `push_seen[id]` → ignore: a read mark or the extra landing second is not a new send.
+   - otherwise store `push_seen[id] = at`, upsert `push_pending { notice_id: id, member_id: to, due_at: now + 2500,
+     stage: 0 }` and request an alarm. A repeat write inside the window keeps the earlier `due_at`, so a burst of
+     writes to one collapsed notice becomes one decision.
    - `onDocChange('meta-notify.prefs', M, doc)` → recompute `next_digest_at` for `M` (4.11).
    - Other collections are ignored.
 2. **Alarm.** `onAlarm()` handles, in this order: retries that are due (4.13), pending rows that are due, held
@@ -586,9 +619,9 @@ DayKey; when the stored `day` differs from today's the row is reset to zeros bef
   document `untilMs > now` → `none` (`away`); tucked in for their current DayKey
   (`meta-rhythm.days/{today}.tucked[M] === true`) → `none` (`tucked`; the news keeps for tomorrow); otherwise
   `digestPlan(d, ctx)` from `meta-notify` decides (`plan`). The four gated cases leave `DigestState` unchanged.
-- `bottleCount` and the bottle list: the member's class `app` notices that are unresolved, have
-  `at > bottleCorkedAt`, are at most 7 days old, and are not marked read in the member's private
-  `meta-notify.state` document (same rule as `meta-notify` 4.9, computed here from the same documents).
+- `bottleCount` and the bottle list: the member's class `app` notices that are unresolved and unread, have `at` later
+  than both `bottleCorkedAt` and `seenThrough`, are at most 7 days old, and are not marked read or hidden in the
+  member's private `meta-notify.state` document (same rule as `meta-notify` 4.9, computed from the same documents).
 - `lastForegroundDay` given to `digestPlan` is the later of `dayKeyAt(last_fg_at, tz)` and the state document's
   `lastForegroundDay`.
 - `send === 'bottle'` → one push `{ type: 'digest', bottle }`. `send === 'farewell'` → one push
@@ -596,8 +629,9 @@ DayKey; when the stored `day` differs from today's the row is reset to zeros bef
 - A digest time inside quiet hours is honoured (the member chose it). Quiet tide suppresses it (inside
   `digestPlan`). The back-off (alternate days after three unopened bottles; one farewell after seven quiet days,
   then silence until the member returns) is `digestPlan`'s and is not re-implemented here.
-- Weekly recap: when the bottle contains a notice of kind `report.ready`, that notice's title is the push title
-  and the rest are summarised in the body (6.1). It is still the one push of the day.
+- Headline kinds: `report.ready` and `recap.first-season` (`meta-recap`) and `raftday.today` (`meta-seasons`). When a
+  bottle of two or more holds one, unsealed, for a member who is not discreet, the newest such title is the push
+  title and the rest are counted in the body (6.1). It is still the one push of the day.
 
 ### 4.12 What a push says (`buildPush`, pure)
 
@@ -611,8 +645,8 @@ same list as `meta-notify`, so a toast and a lock screen always agree.
 | bundle `turn` | "{n} things are ready on the Raft" | "Moves and reveals, whenever suits." | `{origin}/inbox` | `oh.turns` | 6 h | `normal` |
 | bundle `morning` | "The morning tide left {n} bottles" | see 6.1; none when `discreet` | `{origin}/inbox` | `oh.morning` | 6 h | `normal` |
 | bundle `quiet` | "{n} bottles washed up in the quiet" | as morning | `{origin}/inbox` | `oh.quiet` | 6 h | `normal` |
-| digest, one line | "A bottle from the Cove" | that notice's title | `{origin}/inbox` | `oh.bottle` | 4 h | `low` |
-| digest, several | "A bottle from the Cove" (or the `report.ready` title) | "{n} bits of news inside." | `{origin}/inbox` | `oh.bottle` | 4 h | `low` |
+| digest, one line | "A bottle from the Cove" | that notice's title; none when sealed or `discreet` | `{origin}/inbox` | `oh.bottle` | 4 h | `low` |
+| digest, several | "A bottle from the Cove", or the headline title (4.11) | "{n} bits of news inside.", or "Plus {n} more ..." under a headline; none when `discreet` | `{origin}/inbox` | `oh.bottle` | 4 h | `low` |
 | farewell | "The Cove is here whenever you like." | none | `{origin}/` | `oh.cove` | 24 h | `low` |
 
 - Every payload is `{ web_push: 8030, notification: { title, body?, navigate, tag, lang: 'en' }, app_badge }`.
@@ -627,7 +661,7 @@ same list as `meta-notify`, so a toast and a lock screen always agree.
   `navigate` at `{origin}/inbox`. With the notice limits in `meta-notify` (title 60, body 120) step 1 is already
   rare.
 
-### 4.13 Sending (`sendPush`) and status handling
+### 4.13 Sending (`sendPushDetailed`) and status handling
 
 Transport, WebCrypto and `fetch` only:
 
@@ -673,10 +707,10 @@ export const PUSH_CLIENT_CONFIG = {
   sheetAutoCloseMs: 1_600,
 } as const;
 
-// worker/src/push/config.ts
+// server/config.ts
 export const PUSH_CONFIG = {
   settleMs: 2_500, ackWaitMs: 12_000, fgStaleMs: 45_000,
-  maxHoldMs: 36 * 3_600_000,
+  maxHoldMs: 36 * 3_600_000, maxIntakeAgeMs: 7 * 86_400_000, extraToleranceMs: 10_000, bottleMaxAgeMs: 7 * 86_400_000,
   ttl: { partner: 86_400, turn: 43_200, bundle: 21_600, digest: 14_400, farewell: 86_400 },   // seconds
   jwt: { lifeSec: 43_200, reuseMarginSec: 3_600 },
   payload: { softMaxBytes: 3_000, maxTrimRetries: 2, bodyCut: 80, titleCut: 40 },
@@ -721,9 +755,10 @@ Budgets, quiet-hour defaults and digest numbers are **not** repeated here; they 
 
 ## 5. Data model
 
-This kit owns **no synced documents**. No compare-and-set. One ephemeral message (`fg`, phone to server only).
+This kit owns **no synced documents**. No compare-and-set: the Durable Object runs one event at a time, and each row
+leaves its queue before it is worked on. One ephemeral message (`fg`, phone to server only).
 
-### 5.1 D1: `push_subscriptions` (migration `worker/migrations/NNNN_push_subscriptions.sql`, next free number)
+### 5.1 D1: `push_subscriptions` (`server/push_subscriptions.sql`, copied to `worker/migrations/` under the next free number)
 
 ```sql
 CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -762,11 +797,12 @@ token is deleted, when the member leaves, and when the Raft is deleted.
 ```sql
 CREATE TABLE IF NOT EXISTS push_pending (notice_id TEXT PRIMARY KEY, member_id TEXT NOT NULL, due_at INTEGER NOT NULL, stage INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS push_held    (notice_id TEXT PRIMARY KEY, member_id TEXT NOT NULL, release_at INTEGER NOT NULL, reason TEXT NOT NULL, held_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS push_seen    (notice_id TEXT PRIMARY KEY, at INTEGER NOT NULL);   -- one verdict per send; swept after 7 days
 CREATE TABLE IF NOT EXISTS push_member  (member_id TEXT PRIMARY KEY, day TEXT, touch INTEGER NOT NULL DEFAULT 0, turn INTEGER NOT NULL DEFAULT 0,
                                          system INTEGER NOT NULL DEFAULT 0, last_turn_push_at INTEGER, last_fg_at INTEGER,
-                                         digest_json TEXT, next_digest_at INTEGER);
-CREATE TABLE IF NOT EXISTS push_retry   (id TEXT PRIMARY KEY, sub_id TEXT NOT NULL, notice_id TEXT, payload_json TEXT NOT NULL, opts_json TEXT NOT NULL,
-                                         not_before INTEGER NOT NULL, tries INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+                                         digest_json TEXT, next_digest_at INTEGER, tz TEXT);
+CREATE TABLE IF NOT EXISTS push_retry   (id TEXT PRIMARY KEY, push_id TEXT NOT NULL, sub_id TEXT NOT NULL, member_id TEXT NOT NULL, notice_id TEXT,
+                                         kind TEXT NOT NULL, payload_json TEXT NOT NULL, opts_json TEXT NOT NULL, count_json TEXT, not_before INTEGER NOT NULL, tries INTEGER NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS push_log     (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, member_id TEXT NOT NULL, kind TEXT NOT NULL,
                                          how TEXT NOT NULL, reason TEXT NOT NULL, statuses TEXT);
 ```
@@ -781,7 +817,8 @@ never holds a title, a body or a link; `kind` is the notice kind or `bundle.*` /
 
 | Document | Used for |
 |---|---|
-| `meta-notify.inbox/{id}` | the notice itself, the badge count, the bottle list |
+| `core.inbox/{id}` | the bottle: sender, recipient, title, body, `at`, `readAt` |
+| `meta-notify.notices/{id}` | class, exact kind, `actionable`, `sealed`, `resolvedAt` |
 | `meta-notify.prefs/{member}` (private) | classes, digest time, quiet hours, quiet tide, discreet |
 | `meta-notify.state/{member}` (private) | `bottleCorkedAt`, read marks, `lastForegroundDay` |
 | `meta-notify.acks/{member}` | proof that a phone received a notice (4.8) |
@@ -801,10 +838,13 @@ never holds a title, a body or a link; `kind` is the notice kind or `bundle.*` /
 
 ### 5.5 Wire and environment
 
-- WebSocket, client → server (added to `ClientMsg`): `{ t: 'fg'; on: boolean }`. Not echoed, not fanned out.
+- WebSocket, client → server (to be added to `ClientMsg` of `src/core/sdk/protocol.ts`): `{ t: 'fg'; on: boolean }`. Not
+  echoed, not fanned out.
 - Service worker → page: `{ type: 'push-open'; url: string }`.
 - Worker variables: `VAPID_PUBLIC_KEY` (base64url, 65-byte uncompressed point), `VAPID_SUBJECT` (an `https:` URL
-  of the app; no personal e-mail address is needed), `APP_ORIGIN`. Worker secret: `VAPID_PRIVATE_JWK`.
+  of the app; no personal e-mail address is needed), `APP_ORIGIN`. Worker secret: `VAPID_PRIVATE_JWK`. The key pair
+  comes from `server/keygen.mjs`; the private half is only ever set as a Worker secret, never written to a file in
+  the repository, which is public.
 
 ---
 
@@ -834,6 +874,7 @@ Tone: describes what is there, short, a gift and never a debt. Names the partner
 | `push.digest.title` | "A bottle from the Cove" |
 | `push.digest.body.many` | "{n} bits of news inside." |
 | `push.digest.body.report` | "Plus {n} more bits of news in the bottle." |
+| `push.digest.body.report.one` | "Plus one more bit of news in the bottle." |
 | `push.farewell.title` | "The Cove is here whenever you like." |
 
 Sealed lines are not duplicated: `SEALED_LINES` comes from `meta-notify`. Body rule for `morning` and `quiet`
@@ -901,7 +942,7 @@ for the sheet when it is opened in a state where asking is impossible.
 - **Notices this kit sends:** none. It only transports notices written through `notify.send`, plus two
   transport-level pushes that have no inbox document of their own: the bundle and the farewell.
 - **Feed moments:** none. Turning push on or off is never posted.
-- **Stats:** none in `@/core/stats`. The only record is the private `push_log` (40 rows, no content) shown in
+- **Stats:** none. The only record is the private `push_log` (40 rows, no content) shown in
   the member's own diagnostics screen.
 - **Budgets enforced here** (defined in `meta-notify` config): touches 2 a day; turn pushes one per 3 hours and
   3 a day; daily bottle 1 a day and 5 a week; turn plus app pushes 4 a day; quiet hours; quiet tide; ashore;
@@ -1056,30 +1097,37 @@ Client half, `src/kits/meta-push/`:
 | `store.ts` | state store, `ask`, `disable`, `healthCheck`, REST calls, `usePush`, `pushState`, `setBadge`, `useBadgeCount`, `usePushOffer` | 190 |
 | `ui/PushRuntime.tsx` | 3.3 runtime duties | 90 |
 | `ui/PushExplainerSheet.tsx`, `ui/PushOfferChip.tsx`, `ui/PushDeniedHelp.tsx`, `ui/lamp.tsx` | sheet, chip, help, art | 260 |
-| `public/push-sw.js` | 4.7 (shell owner adds the `importScripts` line) | 70 |
+| `shell.ts`, `runtime.ts`, `duties.ts`, `offers.ts` | shell blocks; live stores and hooks; health, badge and foreground duties | 180 |
+| `dev/demo.html`, `testing.ts` | the demo page for `play.mjs` and `shot.mjs`; fakes | 150 |
+| `public/push-sw.js` | 4.7 (shell owner copies it and adds the `importScripts` line) | 70 |
 
-Worker half, `worker/src/push/`:
+Worker half, `src/kits/meta-push/server/`:
 
 | File | Contents | Approx. lines |
 |---|---|---|
 | `types.ts`, `config.ts` | 3.4, 4.14 | 70 |
 | `b64.ts` | base64url, concat, UTF-8 helpers | 30 |
-| `crypto.ts` | `vapidAuthorization`, `encryptPayload`, `sendPush`, `sendPushDetailed` | 150 |
+| `crypto.ts` | `vapidAuthorization`, `encryptPayload`, `sendPushDetailed`, `retryAfterMs` | 150 |
 | `decide.ts` | `decide`, `decideDigest`, building `RecipientState` | 90 |
-| `payload.ts` | `buildPush`, `fitPayload`, `topicFor`, badge count, bottle list | 140 |
+| `payload.ts` | `buildPush`, `fitPayload`, `topicFor` | 140 |
 | `store.ts` | `PushStore` over Durable Object SQLite, `SubStore` over D1, in-memory fakes | 150 |
 | `dispatch.ts` | `PushDispatcher`: intake, alarm, pipeline, release, digest, counting, retries, log | 260 |
-| `routes.ts` | the four REST routes and the subscription checks | 110 |
+| `notice.ts` | `toNotice`, prefs over defaults, badge count, bottle list | 130 |
+| `routes.ts` | the four REST answers and the subscription checks, without a web framework | 110 |
 | `keygen.mjs` | prints a fresh VAPID key pair in the two formats the Worker wants | 20 |
-| `worker/migrations/NNNN_push_subscriptions.sql` | 5.1 | 20 |
+| `push_subscriptions.sql` | 5.1 | 20 |
 
-### 11.2 Shell, platform and neighbour wiring (file as `docs/requests/meta-push--*.md`)
+### 11.2 Shell, platform and neighbour wiring
+
+The data-owner row goes into `docs/requests/meta-push--worker-endpoint.md`, which the code already points to. **Nothing
+rings until that row is done:** everything on both sides is built and tested against fakes, but `worker/src` does not
+mount it yet.
 
 | To | Request |
 |---|---|
-| Shell owner | Mount `<PushRuntime />` and `<PushOfferChip />` once; add `importScripts('/push-sw.js')` to `public/sw.js`; add a 96 px monochrome `public/icons/badge-96.png`; call `disable()` before sign-out; show `useBadgeCount()` as a dot on the Float tab; pass `pushState` and `PushExplainerSheet` into the onboarding slot. |
-| Data owner (`worker/`, `src/core/sdk`) | Mount `pushRoutes()` at `/api/push`; apply the migration; construct `PushDispatcher` in `RaftRoom` and call the four hooks of 3.7 D; multiplex the single Durable Object alarm through `requestAlarm` / `nextAlarmAt`; accept `{ t: 'fg', on }` on the socket without fanning it out and have the client runtime send it (4.8) or expose a way for this kit to send it; expose `getDoc` / `listDocs` inside the Durable Object including private documents; delete subscription rows with their device token, member or Raft; add `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `APP_ORIGIN` and the secret `VAPID_PRIVATE_JWK`; allow the Worker bundle to import the pure files under `src/kits/meta-notify/logic/` and `src/kits/meta-push/pushStrings.ts`. |
-| `meta-notify` | Keep `logic/routing.ts`, `logic/time.ts` and `config.ts` free of DOM and SDK imports; export `SEALED_LINES`; accept `pushActive()` registration from `PushRuntime`; handle `?n={id}` on any in-app location change, not only at boot and resume (one line in the runtime); swap the digest line for one without "today". |
+| Shell owner | Copy `push-sw.js` to `public/` and add `importScripts('/push-sw.js')` to `public/sw.js`; add a 96 px monochrome `public/icons/badge-96.png`; call `disable()` before sign-out; show `useBadgeCount()` as a dot on the Float tab. (Mounting is done by `shell.ts`.) |
+| Data owner (`worker/`, `src/core/sdk`) | **`@/core/sdk`:** export `request(method, path, { body?, auth? })` for `/api/push/*` and `setForeground(on)`, which sends `{ t: 'fg', on }`. **Worker:** answer the four routes with `keyAnswer`, `putSubscription`, `deleteSubscription` and `dispatcher.recent` of `server/index.ts`; after a PUT or DELETE call `onSubscriptionsChanged(member)`; apply the migration; construct `PushDispatcher(host, notifyLogic)` in `RaftRoom` and call the hooks of 3.7 D; multiplex the single Durable Object alarm: `requestAlarm` keeps the earliest time, and `alarm()` runs both the presence sweep that already uses it and `push.onAlarm()`, then sets the earlier of the two next times (today `alarm()` re-arms only while sockets are live, so a held push would never be released); accept `{ t: 'fg', on }` on the socket without fanning it out and keep `fg` / `fgAt` per socket (`isFreshForeground`); expose `getDoc` / `listDocs` inside the Durable Object including private documents; delete subscription rows with their device token, member or Raft; add `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, `APP_ORIGIN` and the secret `VAPID_PRIVATE_JWK`; let the Worker's compiler and bundler reach `src/kits/meta-push/server/`, `src/kits/meta-push/pushStrings.ts` and `src/kits/meta-notify/{config,logic}` (its `tsconfig.json` includes only two SDK files today and has no `@/` alias). |
+| `meta-notify` | Keep `logic/routing.ts`, `logic/time.ts` and `config.ts` free of DOM and SDK imports; keep the fallback kinds of `hydrate()` in step with `toNotice` (4.10); accept `pushActive()` registration from `PushRuntime`; handle `?n={id}` on any in-app location change, not only at boot and resume (one line in the runtime); swap the digest line for one without "today". |
 | `meta-voice` | Keep `pick` importable without React or DOM so the Worker can call it. |
 | `meta-rhythm` | Keep `untilMs` on the away document and `tucked` on the day document as specified; nothing new. |
 | `meta-settings`, `meta-onboarding` | Nothing new; both already bind to `usePush()` and `PushExplainerSheet`. |
@@ -1173,7 +1221,7 @@ parity test.
 | iOS drops subscriptions without an event | Health check on every open; 404 / 410 clean-up; the app is complete without push. |
 | A zombie socket makes an absent member look present | `fg` heartbeat with a 45 s limit, plus the ack proof before trusting `present`. |
 | One alarm per Durable Object | `requestAlarm` / `nextAlarmAt` multiplexing owned by `RaftRoom`; this kit never calls the alarm API itself. |
-| The Worker cannot import from `src/` | The one-line re-export fallback; the logic stays single-source. |
+| The Worker cannot import from `src/` | `NotifyLogic` is injected, so only one Worker file needs the path; the logic stays single-source. |
 | Apple is strict about the JWT | `sub` is a plain `https:` URL; `aud` is exactly the endpoint origin; `exp` 12 h. If Apple answers 403, try a `mailto:` subject before anything else. |
 | A push lands for something already resolved | Accepted: it opens a resolved bottle. Topic and tag replace queued duplicates. |
 | The platform SDK and `RaftRoom` are not final | `platform.ts` on the client and `PushHost` on the Worker are the only seams; both have fakes. |
@@ -1220,3 +1268,21 @@ shortcuts (overview section 12); a "send me a sample" button in settings; a send
 counts from the push; per-kind mutes; recalling a shown notification when its bottle is resolved on Android;
 localised lock-screen text; per-device names and a device list in settings; richer Android visuals (large icon,
 image); a nightly sweep of subscriptions with no success for 60 days.
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16 and the code so far)
+
+The spec now describes what `src/kits/meta-push` already does. "(code)" marks what the code still does differently.
+
+1. **Store of record**: bottles come from `core.inbox` joined with `meta-notify.notices`; there is no
+   `meta-notify.inbox`. The fallback for items without an extra, the freshness test and `push_seen` are written down.
+2. **Place**: the Worker half lives in `src/kits/meta-push/server/`, is mounted by the Worker, and gets `meta-notify`'s
+   logic as a `NotifyLogic` argument.
+3. `PushHost`: `send` may be null, `newId` added, `getDoc` / `listDocs` untyped. `PushDispatcher` takes `(host, logic)` and
+   has `onSubscriptionsChanged` and `recent`.
+4. Tables: `push_seen` is new, `push_member` has `tz`, `push_retry` has `push_id`, `member_id`, `kind`, `count_json`.
+5. (code) **Headline kinds** in `server/payload.ts`: `raftday.today` replaces `recap.raft-day`, because the Almanac now
+   sends the only Raft Day notice.
+6. The shell mounts the kit through `shell.ts`; nothing is passed into onboarding by the shell.
+7. 11.2 lists what `@/core/sdk` and `worker/` must add, including the alarm that today stops when no socket is open.

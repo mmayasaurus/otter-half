@@ -907,8 +907,12 @@ It posts exactly two kinds of activity-feed moment, both idempotent:
 
 | Moment | When | Text (predicate) | Key | Link |
 |---|---|---|---|---|
-| Otter named | `createOtter` succeeds | "named their otter {name}" | `pet-otter-kit:born:{memberId}` | `link('pet-cove', '/')` |
-| Stage reached | `setGrowth` advances the stage | "{otter name} grew into a {Stage}" | `pet-otter-kit:stage:{memberId}:{stage}` | `link('pet-cove', '/')` |
+| Otter named | `createOtter` succeeds | "welcomed an otter named {name}" | `pet-otter-kit:born:{memberId}` | `link('pet-cove', '/')` |
+| Stage reached | `setGrowth` advances the stage | "watched {otter name} grow into a {Stage}" | `pet-otter-kit:stage:{memberId}:{stage}` | `link('pet-cove', '/')` |
+
+The feed puts "You" or the partner's name in front of the text, so both lines are predicates about the person,
+never sentences that start with the otter. This kit is the only poster of the stage line; `pet-cove-kit` and
+`pet-wardrobe` do not post it again.
 
 Both use `feature: 'pet-cove'` (kits have no manifest) and are not `together` moments. Coat changes, equips,
 trait nudges and duo-title changes are never posted; `stageAt` lets features show a "new" sparkle on both
@@ -1080,3 +1084,12 @@ second mirrored, joined into one symmetric outline, with the seeds sorted so the
 matter); more calls and per-couple call meanings; duo idle animations chosen by duo title; a moon in the night
 backdrop driven by the world kit; a keepstone wear-mark renderer; an optional "me first" default for people
 who prefer it.
+
+---
+
+## Changes
+
+Corrections made in review, for anyone who has already built from this file.
+
+- Section 7: the two feed texts are now predicates ("watched Miso grow into a Paddler"); the old wording read "You Miso grew into a Paddler". Keys are unchanged. `profile.ts` already does this.
+- Section 7: this kit is the single owner of the stage feed line. `pet-cove-kit` had specified a second one under another key, which would have shown the moment twice.

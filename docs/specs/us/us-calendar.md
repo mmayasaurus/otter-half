@@ -82,7 +82,9 @@ All screens render their own `Screen` from `@/core/ui`. Paths are inside the fea
 | `/countdowns/new` · `/countdowns/:dateId/edit` | Key date editor |
 | `/countdowns/:dateId` | Key date detail: count, prep checklist, hidden note slot, thread |
 | `/settings` | Reminder honesty note, defaults, week start, apart mode, recently removed |
-| `/r/:kind/:id` | Ref resolver (11.2): redirects a `UsRef` of this module to the right path above |
+| `/event/:id` · `/occ/:id` · `/date/:id` · `/idea/:id` · `/note/:id` | Ref routes: the common kit links every ref as `/<kind>/<id>`. Each redirects (replace) to the path in 4.12; an unknown kind or id → `/` |
+
+Match `/countdowns/new` before `/countdowns/:dateId`, and `/e/:eventId/edit` before `/e/:eventId/:occDay`.
 
 ### 3.1 Home `/`
 
@@ -176,7 +178,9 @@ unrevealed surprise seen by the non-planner renders the placeholder (4.8). The w
    `compose` with `share: occRef`; hidden unless `canHandoff('us-chat')`), Move to Someday (one-off events
    only, 4.5), Delete.
 
-Edit and Delete on a series first open a `Sheet` asking the scope (4.4).
+Edit and Delete on a series first open a `Sheet` asking the scope (4.4). Reactions, thread and refs always use the
+title in the **shared** document, so while a surprise is unrevealed its ref title is "Something's planned" on the
+planner's phone too, and Share in Chat is hidden for both of you.
 
 States: unknown id → `EmptyState icon="🫧" title="This one's drifted off" body="It may have been removed."`
 with "Back to the calendar". Soft-deleted within 30 days → the same screen with a "Put it back" button
@@ -203,7 +207,8 @@ with "Back to the calendar". Soft-deleted within 30 days → the same screen wit
 | Notes | `TextArea` | 0 to 2000 chars |
 | Make it a surprise | `Switch` inside `PartnerGate` | new one-off events only (4.8) |
 
-Leaving with unsaved changes asks `confirmDialog` "Leave without saving?" ("Keep editing" / "Leave"). On save
+Leaving with unsaved changes asks `confirmDialog({ title: 'Leave without saving?', confirmLabel: 'Leave',
+cancelLabel: 'Keep editing' })`. On save
 the editor writes (4.4), navigates back, and shows `toast("On the calendar · Fri 13 June")` with an Undo
 action for 6 s on create.
 
@@ -240,10 +245,11 @@ date. Special values: "Today" (the card wiggles and both otters hold a tiny bann
 4. `Section` "Passed" (collapsed): one-off countdowns and visits whose day has gone, newest first, "{n} days
    ago", each with Remove. They leave this section on their own after 30 days (they are not deleted).
 5. `Fab` "Add a day".
-6. With `togetherSince` unset: a setup `Card` "When did you two start?" with a date field and a checkbox "Also
-   count down to our anniversary every year" (on by default). Saving patches the Together profile and, if
-   ticked and no key date of kind `anniversary` exists, saves one (title "Our anniversary", emoji 🦦, yearly,
-   Ours).
+6. With `togetherSince` unset: a setup `Card` "When did you two start?" with a date field. Saving patches the
+   Together profile, and nothing more: `useKeyDates()` then **adds the yearly anniversary by itself** (id
+   `TOGETHER_SINCE_ID`). Never save a second key date for it. Editing that entry changes `togetherSince` (its
+   type and Ours are fixed); removing it clears `togetherSince`, so its confirm body says "This clears the day
+   you two started, and its milestones."
 
 Empty (no key dates): `EmptyState icon="⏳" title="Something to look forward to?" body="Birthdays,
 anniversaries, the next visit, a holiday you love. Add the days that matter to you two."` No holiday is ever
@@ -263,7 +269,8 @@ Title 1 to 60 chars; the day may be in the past for yearly types and must be tod
 
 **Key date detail** `/countdowns/:dateId`: the big count; the date line; `Section` "Getting ready" (prep
 checklist, 4.9); `Section` "A note for the day" (hidden slot, 4.9, inside `PartnerGate`); `ThreadButton` and
-`ReactionRow` on `dateRef`; footer "Edit"; overflow: Remove (confirm, `removeKeyDate`).
+`ReactionRow` on `dateRef`; footer "Edit"; overflow: Remove (`confirmDialog` with `confirmLabel: 'Remove'`,
+`danger: true`, then `removeKeyDate` and a toast with Undo → `restoreKeyDate`).
 
 ### 3.7 Settings `/settings`
 
@@ -276,7 +283,7 @@ checklist, 4.9); `Section` "A note for the day" (hidden slot, 4.9, inside `Partn
 5. Apart mode: `Switch` (profile `apartMode`), with both members' place labels and zones shown read-only and a
    `TextField` for my own place label.
 6. Recently removed: events, changed-day cancellations and ideas from the last 30 days with "Put it back"
-   (`useRecentlyRemoved`, `restore`).
+   (`useRecentlyRemoved`, `restore`), and key dates (`useKeyDates({ includeRemoved: true })`, `restoreKeyDate`).
 
 ### 3.8 Home widget (`Widget.tsx`, light)
 
@@ -322,8 +329,9 @@ Constants (`model.ts`):
 - Instants are derived only when needed (reminders, "has it ended", the apart line), per occurrence, with the
   pure `zonedToInstant(day, clock, tz)`: take `guess = Date.UTC(y, m, d, h, min)`, compute the zone's offset
   at `guess` with `Intl.DateTimeFormat(..., { timeZone: tz }).formatToParts`, subtract it, recompute the offset
-  at the result and subtract that instead if it differs. A clock time skipped by a spring-forward gap resolves
-  to the later instant; a repeated time resolves to the earlier one.
+  at the result and subtract that instead if it differs. Ordinary clock times round-trip exactly. A time that a
+  daylight-saving change skips or repeats resolves to one of the two instants around it, at most an hour apart;
+  which one depends on the zone, and that is fine because both phones compute the same answer.
   - Timed: `startAt = zonedToInstant(day, start, tz)`. `endAt = zonedToInstant(endDay, end, tz)` when `end` is
     set; otherwise `startAt + 60 min` for a same-day event, or the midnight after `endDay` in `tz`.
   - All-day: `startAt` = midnight starting `day` and `endAt` = midnight after `endDay`, in the viewer's zone.
@@ -345,8 +353,8 @@ Nothing is materialised: repeating events are expanded on read by the pure
 
 - Invariant: for a repeating event `repeat.mode === 'schedule'`, `repeat.anchor === day`, and `day` is itself
   an occurrence. `normalizeSeries(day, rule)` enforces it at save time: `first =
-  occurrencesBetween(rule, day, day + 400 days, 1)[0]`; store `day = first`, `repeat.anchor = first`, and move
-  `endDay` to keep the span.
+  firstOccurrence(rule, day)` (plan kit); store `day = first`, `repeat.anchor = first`, and move `endDay` to keep
+  the span. `null` (nothing before `until`) is a validation error: "That ends before the first one."
 - `span = diffDays(endDay ?? day, day)`.
 - One-off event: one occurrence, included when `[day, endDay]` intersects `[from, to]`.
 - Series: candidate days = `occurrencesBetween(rule, addDays(from, -span), to, EXPAND_CAP)` plus the `occDay`
@@ -397,17 +405,20 @@ Someday ideas first (hint "from Someday"; choosing one schedules that idea on th
 
 ### 4.4 Creating, editing and deleting
 
-- **Create**: `db.add('us-calendar.events', data)`. Then the stats-only `moment('calendar.planned', …)` (7).
+- **Create**: `db.add('us-calendar.events', data)` (scheduling an idea is one `db.batch`, 4.5). Then the stats-only `moment('calendar.planned', …)` (7).
 - **Edit a one-off**: `db.merge` with only the fields that differ from what the editor loaded. A cleared
   optional field is merged as `null`. Two partners changing different fields both win; the same field is last
   write wins.
 - **Edit a series** asks first, in a `Sheet`: "Change which?" → **Just this one · Sat 14 June** / **Every
   one**.
+  - A series that has occurrences before today words the second choice **Every one from now on** for a change of
+    Day or Repeats, because the past is kept (below).
   - *Just this one*: `db.merge('us-calendar.exceptions', eventId + '.' + occDay, { v: 1, eventId, occDay,
     patch: { …changed fields } })`. Patchable fields: `title`, `emoji`, `kind`, `who`, `allDay`, `day`,
     `endDay`, `start`, `end`, `tz`, `place`, `notes`, `remind`, `remindWho`. The Repeats field is hidden. If a
     patch ends up equal to the series values for every key, the editor merges those keys as `null` instead
-    (back to inheriting).
+    (back to inheriting). If the exception in the local copy has `deletedAt` (an earlier reset), `patchOcc` uses
+    `db.set` with a fresh document instead: a merge would leave it deleted, or bring its old changes back.
   - *Every one*: the form shows the series' own fields, with the Day field showing the opened occurrence's day
     so the context makes sense. On save:
     - fields other than Day and Repeats: `db.merge` on the event. Existing one-day changes keep their own
@@ -418,14 +429,25 @@ Someday ideas first (hint "from Someday"; choosing one schedules that idea on th
       stays `'last'` only if `newDay` is the last day of its month; `until` unchanged;
     - Repeats changed: store the new rule through `normalizeSeries`;
     - Repeats set to Never: the event becomes a one-off on the opened occurrence's day (after any shift);
-    - **pattern reset**: whenever `day`, the rule's `every`, `unit`, `weekdays` or `monthDay` change, or the
-      repeat is removed, every live exception of that event is soft-deleted in the same action, after
-      `confirmDialog` when there are any: "This resets {n} one-day changes you made to this plan." Changing
-      only `until` keeps them.
+    - **pattern change** = `day`, the rule's `every`, `unit`, `weekdays` or `monthDay` change, or the repeat is
+      removed. Changing only `until` is not one. What has already happened must stay on its day, with its
+      thread, its "it happened" and its keepsake, so `planPatternChange(event, exceptions, change, today)`
+      decides:
+      - *no occurrence before today*: change the event in place;
+      - *some occurrences before today*: split. `cut` = the first rule day ≥ today. In one `db.batch`: the old
+        event gets `repeat.until = addDays(cut, -1)`; a **new** event (fresh id, the old one's fields and the
+        form's changes, no `fromSomeday`, no outcome fields) starts at `cut + delta` with the changed rule
+        through `normalizeSeries`. Set to Never: the new event is a one-off on the opened occurrence's shifted
+        day, or on `cut + delta` when that one is past. Then open the new event. The split does not call
+        `moment('calendar.planned')`. If there is no `cut` (the series is over), change nothing but the
+        non-pattern fields and say "This one has finished. Duplicate it to start again.";
+      - in both cases the live exceptions with `occDay >= cut` (all of them when changing in place) are
+        soft-deleted in the same batch, after `confirmDialog` when there are any: title "Change every one from
+        now on?", body "This resets {n} one-day changes that are still to come.", `confirmLabel: 'Change them'`.
 - **Add a repeat to a one-off**: merge `repeat` (anchor = `day`).
 - **Delete** asks the scope for a series: **Just this one** → merge `{ cancelled: true }` into the exception
   doc; **This and all later ones** → merge `repeat.until = addDays(occDay, -1)` (if `occDay === day`, same as
-  Every one); **Every one** and one-offs → `softDelete('us-calendar.events', id)`. A toast offers Undo for 6 s
+  Every one); **Every one** and one-offs → `softDelete('us-calendar.events', id, me.id)`. A toast offers Undo for 6 s
   (`restore`, or merging `cancelled: null`, or restoring the previous `until`).
 - Deleting an event whose `fromSomeday` is set merges `scheduledAs: null` into that idea, so it returns to the
   tray. Independently, the tray treats an idea whose `scheduledAs` event is missing or soft-deleted as live.
@@ -444,7 +466,7 @@ Someday ideas first (hint "from Someday"; choosing one schedules that idea on th
 - **Scheduling** (drag, "Pick a day", a quick-add suggestion, or the editor arriving with `someday=`): the
   editor is prefilled with the idea's title, emoji, note (as notes), ownership if set, and origin. On save the
   new event stores `fromSomeday: ideaId` and `from: idea.from` (if any), and the idea is merged with
-  `scheduledAs: eventId, scheduledOn: day`. The idea leaves the tray and appears under "Made it onto the
+  `scheduledAs: eventId, scheduledOn: day`, both in one `db.batch`. The idea leaves the tray and appears under "Made it onto the
   calendar".
 - Two partners scheduling the same idea at the same moment produce two events; the later `scheduledAs` wins on
   the idea. Accepted: both events are visible and either can be deleted.
@@ -504,6 +526,8 @@ Someday ideas first (hint "from Someday"; choosing one schedules that idea on th
 Built last; the first thing to cut (11.5). A surprise is a one-off, non-repeating event.
 
 - **Planning**: with "Make it a surprise" on, the editor splits in two.
+  (Why a private document and not a sealed envelope: the planner keeps editing the plan and ticking its steps, and
+  the public half has to live on the calendar as an ordinary event.)
   - *The real plan* (private): title, kind, real start and end, place, notes, up to 12 private checklist
     steps, origin.
   - *What {name} sees* (public), with a live preview of the placeholder row: the day; **Keep free**: "These
@@ -525,8 +549,9 @@ Built last; the first thing to cut (11.5). A surprise is a one-off, non-repeatin
   steps, a collapsed preview "What {name} sees", and the button **Reveal now**. On the day, Home shows the
   planner a banner "Today's the surprise. Reveal whenever you're ready."
 - **Reveal** is always the planner's explicit action (a strict seal). It is one offline-safe merge on the
-  event: `{ title, kind, place, notes, allDay, start, end, tz, from, surprise: { revealedAt: now() } }` taken
-  from the private plan. The private steps stay private. Then a gift notification and a feed moment (7).
+  event: `{ title, kind, emoji, place, notes, allDay, start, end, tz, from, surprise: { revealedAt: now() } }` taken
+  from the private plan, with `null` for `start`, `end` or `tz` when the plan has none, so no keep-free hours are
+  left behind (`day` and `endDay` were public all along). The private steps stay private. Then a gift notification and a feed moment (7).
   After the reveal the event is an ordinary event that both can edit; kind behaviours (4.6, 4.7) start from
   here.
 - On the partner's phone, the first view after `revealedAt` plays the unwrap (8) and merges
@@ -539,8 +564,9 @@ Built last; the first thing to cut (11.5). A surprise is a one-off, non-repeatin
 
 ### 4.9 Countdown Shelf: key dates, milestones, prep and the hidden note
 
-- Key dates are `us-common-kit` data. This module is their editor: `useKeyDates()`, `saveKeyDate`,
-  `removeKeyDate`, and the kit's `nextOccurrence(keyDate, today)` (imported as `nextKeyDate`, since the plan
+- Key dates are `us-common-kit` data. This module is their editor: `useKeyDates()` (which already includes the
+  together-since anniversary, 3.6), `saveKeyDate` (returns `''` when the input is invalid), `removeKeyDate`,
+  `restoreKeyDate`, and the kit's `nextOccurrence(keyDate, today)` (imported as `nextKeyDate`, since the plan
   kit exports a function of the same name).
 - A key date appears in the strip, the shelf, the month grid (★) and the agenda on its next occurrence day and,
   for yearly dates, on every anniversary of it inside the visible range.
@@ -561,21 +587,27 @@ Built last; the first thing to cut (11.5). A surprise is a one-off, non-repeatin
     This is a courtesy filter on a shared document, not a security boundary.
 - **Hidden note slot** (one per partner per occurrence of a key date):
   - Writing: text (1 to `SLOT_TEXT_MAX` chars) and an optional sticker from the common kit. **Tuck it in** →
-    `sealEnvelope('us-calendar.slots', { to: partner.id, label: 'For ' + title, rule: { type: 'on-day', day:
-    occDay }, body: { text, sticker }, strength: 'courtesy' })`, then `db.set('us-calendar.prep', slotId, {
+    `sealEnvelope('us-calendar.slots', { to: partner.id, label: ('For ' + title) cut to 60, rule: { type:
+    'on-day', day: occDay }, body: { text, sticker }, strength: 'courtesy', hideUntilOpenable: true, meta:
+    { dateId, occ: occDay } })`, then `db.set('us-calendar.prep', slotId, {
     t: 'slot', dateId, occ: occDay, by: me, env: envelopeId })` with the deterministic `slotId` from 5.4.
-  - The author sees "Your note is tucked in. It opens on {date}." and **Take it back** (deletes the slot doc
-    and the envelope doc). To change the text, take it back and write again.
+  - The author sees "Your note is tucked in. It opens on {date}." with **Edit** (`editEnvelope`) and **Take it
+    back** (`unsendEnvelope`, then delete the slot doc). Editing needs a connection; taking back
+    works offline. If `unsendEnvelope` answers
+    `'removed-after-open'`, say "{name} had already opened it."
   - The reader sees **nothing** before the day: slot docs with `by !== me` and `occ > day.today()` are dropped
-    by the data hook before any component or count can use them.
+    by the data hook before any component or count can use them, and `hideUntilOpenable` keeps the envelope out
+    of the reader's `useEnvelopes`.
   - From the reader's local `occ` day onward (`canOpen(envelope, now(), day.today())`): the countdown card, the
-    Home banner and the detail screen show an `EnvelopeCard look="letter"`. Opening it calls `openEnvelope`
-    with the reader's choice of a "Let {name} know I opened it" checkbox (on by default) and shows the note,
-    with **Keep in Driftwood** (`keep({ kind: 'letter', day: occ, title: label, body: text, by: author,
+    Home banner and the detail screen show an `EnvelopeCard look="letter"`. Tapping it opens the kit's
+    `OpenEnvelopeSheet`, which handles the unseal and the "Let {name} know I opened it" choice; `renderBody`
+    shows the note, with **Keep in Driftwood** (`keep({ kind: 'letter', day: occ, title: label, body: text cut to 500, by: author,
     source: slotRef })`).
   - Opened notes stay readable on the key date's detail under "Notes from past years".
-  - If the key date's day is edited before it opens, the author's phone takes the note back and re-seals it
-    for the new day on the next runner tick. If the key date is removed, unopened slots are taken back.
+  - If the key date's day or title is edited before it opens, the author's phone moves the note on the next
+    runner tick while online (take it back and tuck the same text in for the new day, or `editEnvelope` plus a new
+    slot doc; either way the text must never be lost if one step fails). If the key date is removed, unopened slots are taken
+    back.
 
 ### 4.10 Apart mode
 
@@ -655,9 +687,10 @@ surprise, or while unpaired. Lines are capped at 60 characters by shortening `{t
 ### 4.12 Handoffs, refs and origin
 
 - **Receiving `new-event`**: `App.tsx` calls `useHandoff('new-event')` on mount. With a draft it copies it
-  into the editor's initial state, calls `done()` and goes to `/new` (replace). Mapping: `title` → title;
+  into the editor's initial state, calls `done()` and goes to `/new` (replace). Mapping: `title` → title, cut
+  from the kit's 120 characters to 80;
   `day` → Day (absent: the "Pick a day / Keep it in Someday" strip, 3.5); `kind`: `'date'` → Date night,
-  `'trip'` → Trip, anything else → Plain; `minutes` is read as a **duration**: `end = start + minutes`, capped
+  `'trip'` → Trip (often without a day: Wishes sends those), anything else → Plain; `minutes` is read as a **duration**: `end = start + minutes`, capped
   at 23:55; `from` → stored on the event as `from` and shown as "Started as".
 - The origin `UsRef` travels unchanged: idea → Someday → event → keepsake / memory handoff
   (`from: occRef`, whose own `from` Driftwood can follow). This is the domain's "one object travels" rule.
@@ -673,7 +706,8 @@ surprise, or while unpaired. Lines are capped at 60 characters by shortening `{t
 | `ideaRef(i)` | `idea` | idea id | `/someday` |
 | `slotRef(s)` | `note` | slot doc id | `/countdowns/:dateId` |
 
-  `occRef` of a one-off is its `eventRef`. `parseOccId(id)` splits an `occ` id by position (`occDay` is the
+  All of them are reached through the ref routes in 3 (`/event/:id` and so on). `occRef` of a one-off is its
+  `eventRef`. `parseOccId(id)` splits an `occ` id by position (`occDay` is the
   last 10 characters, the event id is everything before the preceding dot), so it is safe whatever characters
   ids contain. Threads and reactions on a series belong to the single occurrence, because logistics are about
   "this Saturday".
@@ -784,6 +818,7 @@ deterministic id is what makes "one slot per partner per occurrence" true even f
 ```ts
 interface SurprisePlan {
   v: 1; title: string; kind: EventKind;
+  emoji?: string; allDay: boolean; tz?: string;   // the real times. The day lives on the public event
   start?: Clock; end?: Clock; place?: string; notes?: string; from?: UsRef;
   steps?: { id: string; text: string; done: boolean }[];   // at most 12; one author, so an array is safe
 }
@@ -795,8 +830,8 @@ with `db.reveal`: revealing copies the chosen fields into the shared event inste
 ### 5.6 `us-calendar.slots` and `us-calendar.sent`
 
 - `us-calendar.slots`: owned by the seal kit's envelope functions (`sealEnvelope`, `useEnvelopes`,
-  `openEnvelope`). Body type `{ text: string; sticker?: string }`. This module only deletes its own unopened
-  envelopes (take back).
+  `editEnvelope`, `unsendEnvelope`, `OpenEnvelopeSheet`). Body type `{ text: string; sticker?: string }`. This module never writes these
+  documents itself.
 - `us-calendar.sent` — shared ledger, deterministic ids:
   - event reminder: `r.{eventId}.{occDay | '0'}.{offset}.{seat}`
   - key-date heads-up: `k.{dateId}.{occDay}.{daysBefore}.{seat}`
@@ -806,16 +841,17 @@ with `db.reveal`: revealing copies the chosen fields into the shared event inste
   interface SentMark { at: number; shown?: true; closed?: true }
   ```
 
-  Ids stay under the 80-character limit as long as `newId()` is at most 40 characters; if it is longer, replace
-  the event or date id in ledger and slot ids with a 12-character stable hash (`shortId()` in `model.ts`).
+  `newId()` is 18 characters, so every id here is far below the 80-character limit. A ledger id is also
+  used as the notification key.
 
 ### 5.7 Write table, settings, shared contracts
 
 | Write | Operation |
 |---|---|
 | Create event, idea, prep item | `db.add` |
+| Schedule an idea; split a series (4.4) | one `db.batch` |
 | Edit any field | `db.merge` with changed keys only (`null` clears) |
-| Occurrence change, cancel, outcome on a series | `db.merge` on the deterministic exception id |
+| Occurrence change, cancel, outcome on a series | `db.merge` on the deterministic exception id; `db.set` of a fresh doc when it was soft-deleted |
 | Soft delete / restore | plan kit `softDelete` / `restore` |
 | Surprise plan | `db.set(..., { private: true })`, then guarded `db.merge` |
 | Reveal a surprise | one `db.merge` on the event |
@@ -917,13 +953,14 @@ No holiday names, religious or national, are suggested or pre-filled anywhere.
 Almanac (`milestone.reached`) and completed dates by the module that owns the date (`date.done`), using the
 read contract in 5.7. This module never calls `rewards` or `activity` directly.
 
-| Event | Call | Table value requested in `us-common-kit` | Idempotency |
+| Event | Call | Row in the kit's table | Idempotency |
 |---|---|---|---|
-| Event created | `moment('calendar.planned', { about: eventRef, quiet: true })` | no reward, no feed; Raft counter `plansMade` + 1 | per event ref |
+| Event created | `moment('calendar.planned', { about: eventRef, quiet: true })` | no reward, no feed; Raft counter `eventsPlanned` + 1 | per event ref |
 | Date night first marked happened | `moment('calendar.date-kept', { about: occRef, quiet: true })` | no reward, no feed; Raft counter `dateNightsKept` + 1 | per occurrence ref |
 | Surprise revealed | `moment('calendar.surprise-revealed', { about: eventRef })` | no reward; feed "Revealed a surprise" (never the title) | per event ref |
 
-If a kind is missing from the kit's table, `moment()` is expected to do nothing.
+The kit's table also holds `event.added` and `event.surprise-revealed`, which pay. **Never call those**: they are
+the same events under other names, and calling both would count and announce everything twice.
 
 **Notifications** (`notify.partner`, always with a `key`; never sent while unpaired):
 
@@ -933,7 +970,7 @@ If a kind is missing from the kit's table, `moment()` is expected to do nothing.
 | Digest | `info` | a reminder for my partner is due while my phone is open | a reminder line | the ledger id |
 | Digest | `info` | a key-date heads-up for my partner is due | "In 7 days: {title}" / "Tomorrow: {title}" | the ledger id |
 | Gift | `gift` | I reveal a surprise | "{me} revealed the surprise" | `us-calendar:reveal:{eventId}` |
-| Gift | `gift` | the day of a key date arrives and my hidden note is in it (sent by my phone's runner) | "{me} tucked something into {title}" | `n.{slotDocId}` |
+| Gift | `gift` | the day of a key date arrives and my hidden note is in it (sent by my phone's runner) | "{me} tucked something into {title}" | `n.{slotDocId}`; sent once, guarded by the same ledger |
 
 `notify.clear(key)` is called for a change or reminder key when its event is deleted. Nothing in this module
 ever tells one partner what the other has not done.
@@ -1000,8 +1037,9 @@ ever tells one partner what the other has not done.
    a daylight-saving change still at its stored clock time.
 4. "Just this one" changes a single occurrence's time and leaves the others alone; the occurrence keeps its
    thread after being moved to another day.
-5. "Every one" with a changed day shifts the whole series and, after the confirmation, resets earlier one-day
-   changes. Changing only "until" keeps them.
+5. "Every one" with a changed day shifts a series that has not started yet. On a running series it moves only
+   today's and later occurrences: past ones stay on their days with their threads and "it happened" marks. After
+   the confirmation, one-day changes still to come are reset. Changing only "until" keeps them.
 6. Delete offers the three scopes on a series; Undo within 6 s restores each; a removed event can be put back
    from Settings for 30 days.
 7. **Two-phone scenario**: A adds "Dinner at Luca's" for Saturday 19:00, Ours. B sees the dot and the row
@@ -1018,7 +1056,7 @@ ever tells one partner what the other has not done.
     strip; with a day and `kind: 'date'` it opens prefilled as a date night; the origin shows as "Started as".
 12. Adding a yearly birthday shows it in the strip with the right day count, on the grid with ★ every year,
     and as "Today" with one celebration on the day. No holiday exists unless the couple added it. With a
-    together-since day set, the next three day milestones appear on the shelf and as ✦ on their days, and
+    together-since day set, one anniversary (not two) is on the shelf, the next three day milestones appear on the shelf and as ✦ on their days, and
     this module grants no reward for them.
 13. Prep items sync between phones; an "Only I see this" item never appears on the other phone, including in
     the "2/5" pill; after a yearly date passes, its items read as unticked for the next occurrence.
@@ -1054,9 +1092,10 @@ and envelopes from `us-seal-kit`.
 
 ```
 feature.ts  App.tsx (routes, handoff intake, runner)  Widget.tsx  README.md  e2e.play.mjs
-model.ts                      types, collection names, constants, refs, parseOccId, seatOf, shortId      170
+model.ts                      types, collection names, constants, refs, parseOccId, seatOf               170
 logic/time.ts                 zonedToInstant, tzOffsetMs, instantsOf, addClock, formatWhen, formatRange   160
-logic/expand.ts               expand, compareOcc, normalizeSeries, shiftRule, isOccurrence                220
+logic/expand.ts               expand, compareOcc, normalizeSeries, shiftRule, isOccurrence,
+                              planPatternChange                                                          260
 logic/month.ts                gridStart, layoutMonth (dots, lanes, overflow), cellLabel                   170
 logic/agenda.ts               groupByDay, multi-day placement, paging                                      90
 logic/quick.ts                fromQuickAdd (QuickAddResult → event or idea), suggest                      100
@@ -1079,33 +1118,34 @@ content/copy.ts  ideas.ts  packing.ts  surprise.ts  dates.ts                    
 
 ### 11.2 Kit and platform behaviour this spec relies on
 
-Check each against the kit's `index.ts` before building. If one is missing, write
-`docs/requests/us-calendar--<topic>.md` and use the fallback inside this module's folder.
+All confirmed in the kits' code; no fallbacks are needed.
 
-| Owner | Relied on | Fallback |
-|---|---|---|
-| plan | `occurrencesBetween(rule, from, to, cap)` is inclusive at both ends, honours `anchor`, `until`, `weekdays`, `monthDay` (with clamping) and yearly 29 February | Implement `logic/rrule.ts` locally for schedule mode (about 90 lines) and test it with the cases in 11.3 |
-| plan | `parseQuickAdd` in mode `event` returns `day`, `time`, `repeat`, `who`, `note` and `listHint` for `#someday` | Treat a leading "someday " as the tray hint; unparsed text stays in the title |
-| plan | `RepeatPicker allowAfterDone={false}`, `describeRepeat`, `softDelete`, `restore`, `useRecentlyRemoved`, `keyBetween`, `addDays`, `diffDays`, `startOfWeek`, `clampMonthDay` | Local `softDelete` is a `db.merge` of `deletedAt`; a local picker offers Never / Daily / Weekly / Every 2 weeks / Monthly / Yearly |
-| common | `useKeyDates`, `saveKeyDate`, `removeKeyDate`, `nextOccurrence` (with `turning`), `milestones`, `useTogetherProfile` | None for key dates: the Countdown Shelf cannot ship without them. Report it. Milestones: hide the section |
-| common | `openRef` routes this module's refs to the paths in 4.12 | The `/r/:kind/:id` resolver route: point `openRef` at `link('us-calendar', '/r/' + kind + '/' + id)` |
-| common | `handoff`, `useHandoff('new-event')`, `canHandoff`; draft field `minutes` means a duration | If `minutes` turns out to be a start time, map it to `start` instead (one line in `App.tsx`) |
-| common | `keep` / `unkeep` idempotent per source; `ThreadButton`, `ThreadSheet`, `ReactionRow`, `RefChip`, `WhoChips`, `WhoDot`, `SyncWave`, `timeForBoth` | `timeForBoth`: format `startAt` in both profile zones with `Intl.DateTimeFormat` locally |
-| common | `moment()` ignores kinds missing from its table | Wrap calls in a local `safeMoment` that swallows the error |
-| seal | `sealEnvelope` returns the envelope id; `useEnvelopes`, `canOpen` for an `on-day` rule against the reader's local day, `openEnvelope`, `EnvelopeCard` | Store the note in a shared `.prep` doc `t: 'note'` and apply the same hide-until-day filter (still a courtesy seal) |
-| platform | `notify.partner` with an existing `key` replaces that inbox item | Call `notify.clear(key)` before each send |
-| platform | There is no way to write an inbox item addressed to myself | Banners and toasts cover it. Request `notify.self` (or the `to: 'both'` form in the `meta-notify` spec) so reminders can become push later |
-| platform | `TextField` accepts `type="date"` and `type="time"` | A local `NativeField` (label, native input, kit tokens) |
+| Owner | Behaviour |
+|---|---|
+| plan | `occurrencesBetween(rule, from, to, cap)` is inclusive at both ends and handles anchor, `until`, weekdays, month-day clamping and 29 February. `firstOccurrence(rule, from)` returns a day or `null` |
+| plan | `parseQuickAdd` in mode `event` returns `day`, `time`, `repeat`, `who`, `note` and `listHint` |
+| plan | `softDelete(coll, id, by)`, `restore(coll, id)`, `useRecentlyRemoved(coll)`. The kit's `diffDays(a, b)` is a − b, while the platform's `day.diff(a, b)` is b − a: use one of them throughout |
+| common | `useKeyDates()` includes the synthesized anniversary; `nextOccurrence(keyDate, today)` → `{ day, inDays, turning? }`; key date titles are at most 60 characters |
+| common | A ref opens `/<kind>/<id>` inside its module. `new-event`'s `minutes` is a duration |
+| common | `keep` is idempotent per source: title at most 80, body at most 500. The three `calendar.*` moments exist and are once per ref |
+| seal | `sealEnvelope` returns the envelope id; label at most 60; `hideUntilOpenable` and `meta` are supported; `editEnvelope` needs the server, `unsendEnvelope` is a plain write |
+| platform | `notify.partner` with an existing key **replaces the item and makes it unread again**, so the ledger, not the key, is what prevents repeats |
+| platform | There is no way to write an inbox item addressed to myself; banners and toasts cover it |
+| platform | `TextField` passes `type="date"` and `type="time"` through |
 
 ### 11.3 Pure logic that must have unit tests
 
-- `zonedToInstant`: a fixed-offset zone, a zone east and one west of UTC, both daylight-saving transitions
-  (gap and repeat), midnight, and a round trip through `Intl`.
+- `zonedToInstant`: a fixed-offset zone, a zone east and one west of UTC, midnight, a round trip through
+  `Intl` for ordinary times, and for both daylight-saving transitions a result within one hour, the same whatever
+  the device zone.
 - `expand`: one-off inside, outside and straddling the range; weekly with weekdays; every 2 weeks; monthly on
   the 31st and on `last`; yearly on 29 February; `until`; multi-day occurrences that begin before the range;
   cancelled; patched fields including `''`; an occurrence moved into and out of the range; an orphan exception
   ignored; cap respected; stable sort.
-- `normalizeSeries` and `shiftRule`: weekday wrap-around, month-day change, `last` kept and dropped.
+- `normalizeSeries` and `shiftRule`: weekday wrap-around, month-day change, `last` kept and dropped, an interval
+  longer than a year, `null` past `until`.
+- `planPatternChange`: not started (in place), running (split at `cut`, past occurrences unchanged, only later
+  exceptions reset), Never on a running series, a finished series.
 - `layoutMonth`: dot overflow at 3 and 4; two overlapping spans take two lanes; a third overflows; a span
   crossing a week edge; ownership order.
 - `fromQuickAdd`: every row of the table in 4.3. `suggest`: tray first, limit 5, case-insensitive.
@@ -1161,10 +1201,22 @@ digest half of 5 (keep reminders).
 - Both-free finder from busy blocks and recurring shifts (designed for v1.1), with "busy" events that show a
   partner only a block.
 - Week view; a year heat-strip for trips and dates.
-- "This and all later ones" for edits (v1 has it for deletes only).
+- "This and all later ones" from a chosen future day for edits (v1 splits at today, and has it for deletes).
 - An agenda-marker contract so dated to-dos, routines and bills from other modules appear here.
 - Per-key-date reminder choices and per-member heads-up settings.
 - Photo on an event; a template for "our usual" plans; a partner-proposed time ("how about 6 instead?") with a
   one-tap accept.
 - Push delivery of reminders once `meta-push` exists, including a self-addressed reminder.
 - Import and export of calendar files, and any external calendar sync (no third-party APIs in this app).
+
+### Changes (critic pass, for anyone already building)
+
+- **Changing the pattern of a running series splits it at today** (4.4). Shifting the whole series moved past
+  occurrences, orphaned their "it happened" marks and keepsakes, and rewrote history. New: `planPatternChange`.
+- **A reset exception must be written fresh, not merged** (4.4): `deletedAt: null` on the old document brings back
+  its old patch or its `cancelled`.
+- The common kit adds the anniversary by itself: no checkbox, no second key date (3.6, 4.9).
+- Ref routes are `/event/:id`, `/occ/:id`, `/date/:id`, `/idea/:id`, `/note/:id`; `/r/:kind/:id` is gone (3, 4.12).
+- `normalizeSeries` uses the plan kit's `firstOccurrence` and can fail (4.1, 4.2).
+- `SurprisePlan` gains `allDay`, `tz`, `emoji`; surprise refs never carry the real title before the reveal (3.4, 5.5).
+- Key dates can be put back (3.6, 3.7). The counter is `eventsPlanned`; never call `event.*` moments (7).

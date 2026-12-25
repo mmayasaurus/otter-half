@@ -62,8 +62,9 @@ is drawn as the ordinary floating otter with no label.
 
 ## 3. Screens and flows
 
-Routes inside the feature (all restorable from the URL). `App.tsx` also accepts the generic `/{kind}/{id}` form so
-`openRef()` from the common kit lands correctly whichever convention it uses.
+Routes inside the feature (all restorable from the URL). The common kit links every `UsRef` as
+`/f/us-ripples/<kind>/<id>`, so every kind in 5.8 has a route here, including the kinds used only as reward keys.
+Any unknown path redirects to `/`.
 
 | Route | Screen |
 |---|---|
@@ -73,7 +74,7 @@ Routes inside the feature (all restorable from the URL). `App.tsx` also accepts 
 | `/custom/:slot` | Pond with the custom-ripple designer sheet open (`slot` = `1` or `2`) |
 | `/sky` (alias `/sky/mine`) | Pond with the My Sky sheet open — the deep link every other surface uses |
 | `/win/new`, `/win/:id`, `/wins` | Good Tide composer, win detail, trophy shelf |
-| `/squeeze` (alias `/squeeze/now`), `/print/:id` | Squeeze; Squeeze in print mode with that print selected |
+| `/squeeze` (aliases `/squeeze/now`, `/squeeze-day/:day`, `/squeeze-milestone/:n`), `/print/:id` | Squeeze; Squeeze in print mode with that print selected |
 | `/settings` | Pond with the settings sheet open |
 
 Every sheet closes with `nav.back()`.
@@ -168,10 +169,11 @@ from anywhere via `nav.open('us-ripples', '/sky')` (request to the common kit: o
 1. Title "Your sky", subtitle "Clears itself around 4 in the morning. No history is kept."
 2. **Weather**: 4 × 2 grid of eight tiles (glyph, name, four-word gloss; 6.3). Single-select, required.
 3. **What would help?** (optional): seven `Chip`s, single-select; tapping the selected chip clears it.
-4. **A few words** (optional): `TextField`, ≤ 80 chars.
+4. **A few words** (optional): `TextField`, ≤ 60 chars (the kit's limit).
 5. **Open Water** `Switch` "I'm off doing my own thing". When on: label presets as chips plus a free field
    (≤ 30 chars), and **Back around** chips: "no time", "+1 h", "+2 h", "+4 h", "this evening" (20:00), "late"
    (23:30), "pick a time" (native time input). Options that are in the past or after the sky's expiry are hidden.
+   With a return time chosen, one helper line: "Your sky clears when you're back."
 6. **Tell {partner}** `Switch`: defaults on when a help tag is chosen, off otherwise; recomputed when the tag
    changes until the user touches the switch.
 7. Sticky footer: **Set sky** (primary; disabled until a weather is chosen) and, when a sky is active,
@@ -276,7 +278,7 @@ Time: `now()` everywhere, never `Date.now()`. Constants live in `constants.ts`:
 | `NOTE_MAX` | 80 | `WARM_MS` | 2000 |
 | `CUSTOM_LABEL_MAX` | 24 | `PAW_TAP_AFTER_MS` | 1500 |
 | `WIN_MAX` / `MORE_MAX` / `ASK_MAX` | 280 / 500 / 120 | `PAW_TAP_COOLDOWN_MS` | 60 min |
-| `SKY_NOTE_MAX` / `AWAY_LABEL_MAX` | 80 / 30 | `MAX_PRINTS` | 3 per sender |
+| `SKY_NOTE_MAX` / `AWAY_LABEL_MAX` | 60 / 30 | `MAX_PRINTS` | 3 per sender |
 | `SKY_NOTIFY_COOLDOWN_MS` | 30 min | `MAX_HOLD_SECS` | 600 |
 | `POKE_MIN_GAP_MS` | 250 | `SEEN_KEEP_MS` | 14 d |
 
@@ -307,7 +309,7 @@ Time: `now()` everywhere, never `Date.now()`. Constants live in `constants.ts`:
 3. Morning / night only: compute delivery (4.7).
 4. Decide `quiet` (4.3).
 5. `db.set('us-ripples.ripples', id, doc)` (plain optimistic write), `db.inc('us-ripples.state', 'totals',
-   'ripples', 1)`, `moment('ripple.sent', { about: rippleRef, quiet: true })`.
+   'ripples', 1)`, `moment('ripple.sent', { about: rippleRef })` (7.1; the ripple's own `quiet` flag is unrelated).
 6. If not `quiet` and not scheduled: `notify.partner` (7.2).
 7. Play the animation on my otter; if the partner is online, draw the ring travelling to their otter and a small
    perk-up when it arrives (derived from presence on my phone; nothing is acknowledged by their phone).
@@ -336,7 +338,7 @@ The Pond shows the hint line from 3.1 item 5 whenever quiet applies. Nothing is 
 - Five answer kinds: `wave`, `squeeze`, `chat`, `call`, `omw`. Chip order and the `chat` chip's label come from
   the ripple kind (6.1). The `chat` chip is hidden when `canHandoff('us-chat')` is false.
 - Tap a chip: `db.merge('us-ripples.ripples', id, { answer: { kind, at: now() } })`,
-  `db.inc(state, 'totals', 'answers', 1)`, `moment('ripple.answered', { about: rippleRef, quiet: true })`,
+  `db.inc(state, 'totals', 'answers', 1)`, `moment('ripple.answered', { about: rippleRef })`,
   `notify.partner` (7.2), then both otters perform the answer animation locally.
 - `chat` additionally calls `handoff({ to: 'us-chat', action: 'compose', draft: { share: rippleRef } })` after
   the write.
@@ -395,17 +397,21 @@ With `L` = the recipient's local minutes-of-day at `at`:
 
 ### 4.8 Skies
 
-- Data and expiry belong to `us-common-kit` (`setSky`, `clearSky`, `useSky`). Expected kit behaviour:
-  `expiresAt` = the setter's next local 04:00 after `setAt`; `useSky` returns `null` once expired; each `setSky`
-  overwrites the single doc for that member. This module never writes a sky anywhere else and keeps no copy.
-- Save: `setSky({ kind, help, note, away })` with empty strings trimmed to `undefined`. Open Water with no weather
+- Data and expiry belong to `us-common-kit` (`setSky`, `clearSky`, `useSky`). `useSky` returns `null` once
+  expired; each `setSky` overwrites the single doc for that member. This module never writes a sky anywhere else
+  and keeps no copy.
+- **Expiry.** The kit's default is 8 hours, so this module passes its own: `hours: hoursUntilReset(now, tz)`
+  = the time to my next local 04:00 (the kit clamps to 1 to 24 hours). With `away.backAt` set, the kit ends the
+  **whole** sky at `backAt`, weather included, whatever `hours` says.
+- Save: `setSky({ kind, help, note, away }, { hours, tell })` with empty strings trimmed to `undefined`. Open Water with no weather
   chosen preselects `sunny`. `away.backAt` must satisfy `now < backAt < next local 04:00`; the UI only offers
   valid options.
-- `awayActive(sky, now)` = `sky?.away != null && (sky.away.backAt == null || now < sky.away.backAt)`. After
-  `backAt` the Open Water line disappears and the weather remains until expiry.
-- **Tell partner**: when the switch is on and my last sky notification was more than `SKY_NOTIFY_COOLDOWN_MS`
-  ago (device pref `us-ripples.skyNotifiedAt`), send the sky notification (7.2). Otherwise save silently.
-- Clear: `clearSky()`, `notify.clear('us-ripples:sky:<me.id>')`.
+- `awayActive(sky, now)` = `sky?.away != null && (sky.away.backAt == null || now < sky.away.backAt)`. At
+  `backAt` the sky clears and the partner's card returns to its no-sky state.
+- **Tell partner**: `tell` = the switch is on and my last sky notification was more than
+  `SKY_NOTIFY_COOLDOWN_MS` ago (device pref `us-ripples.skyNotifiedAt`, written when `tell` was true). The kit
+  sends the item (key `us-sky:<me.id>`, link `/f/us-ripples`); this module sends none of its own.
+- Clear: `clearSky()`, then `notify.clear('us-sky:<me.id>')`.
 - No rewards, no feed line, no stats for skies. Nobody is paid for a mood.
 - Display copy never interprets: it reads the weather name, the help phrase, and the note. No advice.
 
@@ -426,7 +432,8 @@ the normal send path (cooldown, rewards, answers, fade). The `space` care reply 
   `notify.partner`. `asks` holds 0–2 chip ids. After the first reply only `reply.asks`, `reply.ask` and
   `reply.text` may be patched (adding a question later); `cheer` is fixed.
 - Rest of the story (sharer): `db.merge(wins, id, { more: { text, at } })`, then `keep()` again with
-  `body: text + '\n\n' + more.text` (idempotent upsert by source), `notify.partner`.
+  `body: text + '\n\n' + more.text` (idempotent upsert by source), `notify.partner`. The kit cuts a keepsake
+  body at 500 characters, so Driftwood may show a shortened story; the win detail always shows all of it.
 - The two partners write disjoint fields, so no compare-and-set is needed.
 - Edit: the sharer may edit `text` and `size` until `reply` exists. Remove: `db.merge(wins, id,
   { deletedAt: now() })`, `unkeep(winRef)`; removed wins vanish from both phones (no drawer in v1).
@@ -485,8 +492,9 @@ export function squeezeView(i: { mine: number | null; theirs: number | null; now
   the next link (new `linkAt`, new `sid`). No failure message; the status line simply returns.
 - **Paw tap**: when I have been `alone` for `PAW_TAP_AFTER_MS`, the partner is online but not on a `us-ripples`
   route, and my last paw tap was more than `PAW_TAP_COOLDOWN_MS` ago (device pref), call
-  `sendWave('paw-tap', squeezeRef)`. Any result other than `'sent'` is ignored silently. The partner's Squeeze
-  screen clears that wave from their inbox on mount.
+  `sendWave('paw-tap', squeezeRef)`. Every other result (`'held-for-quiet-hours'`, `'cap-reached'`,
+  `'too-soon'`, `'no-partner'`) is ignored silently. On mount, the partner's Squeeze screen calls
+  `useIncomingWaves().markSeen()` and `notify.markAllRead('us-ripples')`; it does not need the wave's key.
 - Squeeze docs older than 30 days are deleted in the Pond prune pass (totals keep the history).
 
 Pointer handling: `pointerdown` starts a hold and calls `setPointerCapture`; `pointerup` / `pointercancel` /
@@ -498,7 +506,7 @@ and `onContextMenu` prevented. Keyboard: Space or Enter down = hold, up = releas
 - **Leave**: allowed after an `alone` hold with `warmed`. Write `db.set('us-ripples.prints', newId(),
   { from, to, leftAt: now(), day: dayInTz(now, anchorTz) })`. If I already have `MAX_PRINTS` unpressed prints,
   delete my oldest first (same batch) and toast "The oldest print washed out to make room."
-  Then `db.inc(state, 'totals', 'prints', 1)`, `moment('ripple.sent', { about: printRef, quiet: true })`,
+  Then `db.inc(state, 'totals', 'prints', 1)`, `moment('ripple.sent', { about: printRef })`,
   `notify.partner` (7.2).
 - **Press** (print mode): my hold alone runs the same three beats against a virtual partner
   (`linkAt = mine`, `sid = 'pp-' + printId`). At `progress ≥ 1`, if `pressedAt` is absent:
@@ -506,7 +514,7 @@ and `onContextMenu` prevented. Keyboard: Space or Enter down = hold, up = releas
   `db.inc(state, 'totals', 'squeezes', 1)`, `notify.partner`, and
   - if `dayInTz(now, anchorTz) === print.day` → `moment('squeeze.together', { about: squeezeDayRef(print.day) })`
     (same idempotent day ref as live squeezes: at most one Pearl per Raft day in total);
-  - otherwise → `moment('ripple.answered', { about: printRef, quiet: true })`.
+  - otherwise → `moment('ripple.answered', { about: printRef })`.
 - The leaver sees the completion (ghost otters linking paws, "Sam pressed your paw print.") once as an arrival.
 - Pressed prints are deleted in the prune pass 7 days after `pressedAt`. Unpressed prints never expire and never
   cool, fade or change colour with age.
@@ -611,8 +619,9 @@ Shared read contract: the Almanac may read `us-ripples.state/totals`. Nothing el
 `winRef = { …, kind: 'win', id, title: firstLine(text, 40), emoji: '🏆' }`,
 `printRef = { …, kind: 'print', id, title: 'Paw print', emoji: '🐾' }`,
 `squeezeRef = { …, kind: 'squeeze', id: 'now', title: 'Squeeze', emoji: '🐾' }`,
-`squeezeDayRef(day) = { …, kind: 'squeeze-day', id: day, title: 'Squeeze', emoji: '🐾' }` (reward key only; if
-opened it routes to `/squeeze`).
+`squeezeDayRef(day) = { …, kind: 'squeeze-day', id: day, title: 'Squeeze', emoji: '🐾' }` (reward key only),
+`squeezeMilestoneRef(n) = { …, kind: 'squeeze-milestone', id: String(n), title: 'Squeeze', emoji: '🐾' }`
+(reward key, and the target of the milestone feed line). Both open `/squeeze`.
 
 ---
 
@@ -742,27 +751,31 @@ given in place above; the builder writes any remaining microcopy in the same voi
 
 ### 7.1 Rewards and feed (only through `moment()` from `us-common-kit`)
 
-Rows this module needs in `us-common-kit/moments.ts`. The first and fifth exist in the overview's table; the rest
-are requested. If the kit does not know a kind yet, `moment()` is a no-op and nothing else changes.
+All six rows exist in the kit's table (`momentRules.ts`), which wins if a number here ever differs.
 
 | `moment` kind | Called by | When | Shells (actor) | Pearls | Bond XP | Feed line |
 |---|---|---|---|---|---|---|
 | `ripple.sent` | sender | a ripple, care reply or paw print is sent | 1, first 3 a day | — | 1 | none |
 | `ripple.answered` | receiver | an answer is given; a print from an earlier day is pressed | 1, first 3 a day | — | 1 | none |
-| `win.shared` | sharer | a win is shared | 2, first 2 a day | — | 1 | "shared a win" |
-| `win.cheered` | partner | first reply to a win | 1, first 2 a day | — | 2 | "celebrated a win together" (together) |
+| `win.shared` | sharer | a win is shared | 2, first 2 a day | — | 2 | "shared a win" (once a day) |
+| `win.cheered` | partner | first reply to a win | 1, first 2 a day | — | 2 | "celebrated a win together" (once a day) |
 | `squeeze.together` | create-winner or print presser | first completed squeeze of the Raft day | — | 1 | 3 | none |
-| `squeeze.milestone` | create-winner or print presser | `totals.squeezes` reaches 1, 10, 50, 100, 250, 500 or 1000 | — | — | 5 | "held paws for the {n}th time" (`text`) |
+| `squeeze.milestone` | create-winner or print presser | `totals.squeezes` reaches 1, 10, 50, 100, 250, 500 or 1000 | — | — | 5 | "held paws for the {title} time"; pass `text` = the ordinal, "1st", "10th", "50th" |
 
-Every call passes a distinct `about` ref (the ripple, the win, the print, the squeeze day, or
-`{ kind: 'squeeze-milestone', id: String(n) }`) so the kit can key the grant idempotently.
+Every call passes its `about` ref and **no `key`**. The kit then behaves in two ways:
+
+- `squeeze.together` and `squeeze.milestone` pay the Raft once per `about` ref, from whichever phone calls.
+- The four daily-capped kinds are capped per person per day but are **not** de-duplicated by `about`, so call
+  each one exactly once, in the handler that wrote the document (never in an effect that could re-run). Passing
+  a `key` would skip the daily cap; passing `quiet: true` would pay nothing at all.
+
 Reward silence: skies, pokes, take-backs, custom designs, and the content of anything. Feed lines never contain a
 win's text, a note or a sky.
 
 ### 7.2 Notifications (`notify.partner`, feature `'us-ripples'`)
 
 Rolling keys are used for ripples, answers and prints so an absent partner's inbox never accumulates a growing
-pile: before sending, call `notify.clear(key)` and then `notify.partner({ …, key })`.
+pile: `notify.partner` with an existing key replaces the old item, so no clear is needed first.
 
 | Event | `kind` | Title (body) | Key | Link | Cleared when |
 |---|---|---|---|---|---|
@@ -773,7 +786,7 @@ pile: before sending, call `notify.clear(key)` and then `notify.partner({ …, k
 | Rest of the story | `gift` | "{me} told the rest of the story" | `us-ripples:win-more:<winId>` | `/win/<id>` | partner opens the win |
 | Paw print left | `gift` | "{me} left a warm paw print" | `us-ripples:print:<me.id>` | `/print/<id>` | recipient's Squeeze mounts |
 | Paw print pressed | `gift` | "{me} pressed your paw print" | `us-ripples:pressed:<printId>` | `/squeeze` | leaver's Squeeze or Pond mounts |
-| Sky set with "Tell partner" | `info` | "{me}'s sky: {weather}" (body: help phrase, if any) | `us-ripples:sky:<me.id>` | `/` | sky cleared; recipient's Pond mounts |
+| Sky set with "Tell partner" | sent by the kit's `setSky(…, { tell: true })` | kit copy | `us-sky:<me.id>` | `/` | sky cleared; recipient's Pond mounts |
 | Live paw out | via `sendWave('paw-tap', squeezeRef)` | kit copy | kit | `/squeeze` | recipient's Squeeze mounts |
 
 Each client clears its **own** inbox items for the keys above on the mounts listed. On every Pond mount it also
@@ -898,8 +911,9 @@ One static line closes the sheet: "No read receipts, no history of skies, no cou
    `canHandoff('us-chat')` is false.
 10. Custom slots: designing slot 1 on one phone makes the tile appear on both; editing it later does not change
     ripples already sent.
-11. Sky: set, change and clear all work from `/sky`; the sheet opens prefilled; an Open Water return time in the
-    past hides the Open Water line while the weather stays; no screen lists past skies.
+11. Sky: set, change and clear all work from `/sky`; the sheet opens prefilled; a sky with no return time
+    clears at the setter's next 04:00, one with a return time clears at that time; "Tell" sends exactly one inbox
+    item; no screen lists past skies.
 12. Squeeze live: partner's hold appears on my ghost pad within a second; beats fire on both phones from the
     shared `linkAt`; lifting either paw before the third beat returns to the alone state without an error;
     completion grants `squeeze.together` once per Raft day however many squeezes follow.
@@ -996,20 +1010,17 @@ below; if the session runs long, cut from the bottom of Tier C upward and record
 - *Presence semantics.* If `setPresence` replaces rather than merges, nothing breaks (this module sets one key).
   If presence updates are slower than a second, the link simply starts later; correctness is unaffected.
 - *iOS has no vibration.* The visual and audio pulse is the primary experience; haptics are a bonus.
-- *Notification replace semantics.* If a repeated key is de-duplicated instead of replaced, the first unread
-  item stays and later ripples are still found on the Pond; acceptable.
 - *Long presses on mobile browsers* (callout menu, text selection, scroll) are the most likely Squeeze bug:
   test on a touch viewport with the CSS in 4.11.
 - *Module is near the L ceiling.* Follow the tier order; cut Tier C before touching Tier A quality.
 
 **Requests to other owners** (work around locally until answered; do not edit their files):
 
-1. `us-common-kit`: add the `moment` rows in 7.1; make an own-member `SkyBadge` tap open
-   `link('us-ripples', '/sky')`; confirm sky expiry at the setter's next 04:00 and hide Open Water after
-   `backAt` inside `SkyBadge`; confirm `openRef` routes as `/f/<module>/<kind>/<id>`; confirm `keep()` upserts by
-   source.
-2. Platform services: does `notify.partner` with an existing key replace or ignore, and can a sender clear the
-   partner's item? A `notBefore` option would let scheduled ripples notify.
+1. `us-common-kit`: make an own-member `SkyBadge` tap open `link('us-ripples', '/sky')` if it does not yet.
+   Answered: the `moment` rows exist; `openRef` routes as `/f/<module>/<kind>/<id>`; `keep()` upserts by source;
+   sky expiry is as described in 4.8.
+2. Platform services: a `notBefore` option would let scheduled ripples notify. Answered: an existing key is
+   replaced, and `notify.clear(key)` clears the item from both inboxes.
 3. Platform fx: a `haptics.pattern([ms, …])` call would make the double thump one call; `OtterAvatar` `mood`
    values (a closed-eyes and a delighted mood are used if they exist).
 4. Main loop, naming and ownership to reconcile across domain overviews: the Cove overview also uses the name
@@ -1017,3 +1028,11 @@ below; if the session runs long, cut from the bottom of Tier C upward and record
    `pet-rituals` with a shared `PawHold`. This spec follows the Together overview (Sky data in `us-common-kit`
    with the single `setSky()` bridge from a Cove check-in; synced touch named Squeeze lives here). One of the two
    "Ripples" names should change before both ship.
+
+### Changes (critic pass, for anyone already building)
+
+- `ripple.sent` and `ripple.answered` are called without `quiet` (4.2, 4.4, 4.12, 7.1); with it they paid nothing.
+- The sky notification goes through `setSky(…, { tell })`, key `us-sky:<me.id>` (4.8, 7.2).
+- `setSky` gets `hours: hoursUntilReset(…)`; a return time ends the whole sky (4.8). The sky note is 60 chars.
+- Routes `/squeeze-day/:day` and `/squeeze-milestone/:n` (3). Milestone `text` is the ordinal (7.1).
+- Every `sendWave` result is covered; waves are cleared with `markSeen()` and `markAllRead` (4.11).

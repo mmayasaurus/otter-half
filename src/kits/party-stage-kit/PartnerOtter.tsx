@@ -2,7 +2,7 @@
 //   1. pet-otter-kit's OtterAvatar when that kit is present (found through otterBridge, no static import)
 //   2. the platform OtterAvatar when `who.otter` is given
 //   3. a disc in the identity colour with the initial
-import { Component, useEffect, useRef, useState } from 'react';
+import { Component, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { JSX, ReactNode } from 'react';
 import { OtterAvatar as PlatformOtter } from '@/core/ui';
 import { MoodGlyph } from './glyphs';
@@ -29,6 +29,19 @@ class Guard extends Component<{ onError: () => void; children: ReactNode }, { fa
   render(): ReactNode {
     return this.state.failed ? null : this.props.children;
   }
+}
+
+/** Tier 1 must actually draw something. The kit promises a drawing on the first render, so an avatar without one
+ *  is treated like one that threw: the next tier takes over and there is never a hole where a partner should be. */
+function KitOtter(p: { onEmpty: () => void; children: ReactNode }): JSX.Element {
+  const box = useRef<HTMLSpanElement | null>(null);
+  const { onEmpty } = p;
+  const report = useRef(onEmpty);
+  report.current = onEmpty;
+  useLayoutEffect(() => {
+    if (box.current && !box.current.querySelector('svg, img, canvas')) report.current();
+  }, []);
+  return <span ref={box} data-otter-tier="1" className="flex">{p.children}</span>;
 }
 
 function Disc(p: { who: PartnerOtterProps['who']; size: number }): JSX.Element {
@@ -96,9 +109,9 @@ export function PartnerOtter(p: PartnerOtterProps): JSX.Element {
     const Reaction = kit.OtterReaction;
     art = (
       <Guard onError={() => setKitFailed(true)}>
-        <span data-otter-tier="1" className="flex">
+        <KitOtter onEmpty={() => setKitFailed(true)}>
           <Avatar memberId={p.who.id} size={snapOtterSize(size)} />
-        </span>
+        </KitOtter>
         {reaction && Reaction ? (
           <Reaction key={reaction.n} memberId={p.who.id} call={reaction.call} onDone={() => setReaction(null)} />
         ) : null}

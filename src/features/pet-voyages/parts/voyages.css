@@ -1,0 +1,50 @@
+/* Motion and drawn details of the Voyages screens. Every class starts with pvy-. Colours that belong to a scene
+   (wood, kelp, paper) are fixed because the art brings its own light; everything else uses the theme's tokens. */
+.pvy-place svg { display: block; width: 100%; height: 100%; }
+
+.pvy-bob { animation: pvy-bob 3.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.pvy-flag { animation: pvy-flag 2.6s ease-in-out infinite; transform-origin: left center; transform-box: fill-box; }
+.pvy-zz { animation: pvy-zz 3.2s ease-in-out infinite; }
+.pvy-sparkle { animation: pvy-sparkle 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.pvy-sail { animation: pvy-sail 2.2s cubic-bezier(0.5, 0, 0.75, 0.3) both; }
+.pvy-arrive { animation: pvy-arrive 1.5s cubic-bezier(0.22, 1, 0.36, 1) both, pvy-bump 0.5s 1.4s ease-out; }
+.pvy-rise { animation: pvy-rise 0.45s var(--ease-glide) both; }
+.pvy-pop { animation: pvy-pop 0.5s var(--ease-squish) both; }
+.pvy-tumble { animation: pvy-tumble 0.7s var(--ease-squish) both; }
+.pvy-stamp { animation: pvy-stamp 0.5s 0.5s var(--ease-squish) both; }
+.pvy-pulse { animation: pvy-pulse 0.9s ease-in-out 1; }
+.pvy-fade { animation: pvy-fade 0.5s ease both; }
+.pvy-ripple { animation: pvy-ripple 2.6s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+
+.pvy-lid { transform-origin: 12px 46px; transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.pvy-clam[data-open='true'] .pvy-lid { transform: rotate(-52deg); }
+.pvy-clam[data-snap='true'] .pvy-lid { animation: pvy-snap 0.65s 0.25s cubic-bezier(0.6, -0.2, 0.4, 1.4) both; }
+
+.pvy-pencil { font-family: 'Bradley Hand', 'Segoe Print', 'Comic Sans MS', var(--font-display); font-style: italic; }
+.pvy-hand { font-family: var(--font-display); font-style: italic; }
+
+@keyframes pvy-bob { 0%, 100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(3px) rotate(1.4deg); } }
+@keyframes pvy-flag { 0%, 100% { transform: skewY(-4deg) scaleX(1); } 50% { transform: skewY(6deg) scaleX(0.9); } }
+@keyframes pvy-zz { 0% { opacity: 0; transform: translate(0, 4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -10px); } }
+@keyframes pvy-sparkle { 0%, 100% { opacity: 0.2; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes pvy-sail {
+  0% { transform: translateX(0) scale(1, 1); } 18% { transform: translateX(-14px) scale(0.9, 1.08); }
+  34% { transform: translateX(10px) scale(1.1, 0.94); } 100% { transform: translateX(130vw) scale(1, 1); }
+}
+@keyframes pvy-arrive { from { transform: translateX(70%); } to { transform: translateX(0); } }
+@keyframes pvy-bump { 0%, 100% { translate: 0; } 30% { translate: -4px; } 65% { translate: 2px; } }
+@keyframes pvy-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes pvy-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes pvy-tumble { from { opacity: 0; transform: translate(-28px, -34px) rotate(-70deg); } to { opacity: 1; transform: none; } }
+@keyframes pvy-stamp { from { opacity: 0; transform: scale(2.1) rotate(-16deg); } to { opacity: 1; transform: rotate(-8deg); } }
+@keyframes pvy-pulse { 0%, 100% { transform: none; } 45% { transform: scale(1.12); } }
+@keyframes pvy-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pvy-ripple { from { opacity: 0.55; transform: scale(0.75); } to { opacity: 0; transform: scale(1.25); } }
+@keyframes pvy-snap { from { transform: rotate(-52deg); } to { transform: rotate(0); } }
+
+/* The device setting; the app's own switch adds data-still to the screen. */
+@media (prefers-reduced-motion: reduce) {
+  [class*='pvy-'] { animation: none !important; transition: none !important; }
+}
+.pvy-still [class*='pvy-'], .pvy-still[class*='pvy-'] { animation: none !important; transition: none !important; }
+.pvy-still .pvy-cross { animation: pvy-fade 0.4s ease both !important; }

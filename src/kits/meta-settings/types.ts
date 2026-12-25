@@ -7,11 +7,8 @@ export type MemberId = string;
 export type DayKey = string;
 /** An absolute in-app path such as '/settings/privacy' or link('us-chat', '/new'). */
 export type DeepLink = string;
-/**
- * An icon for a row: one emoji (the platform's manifest convention), or a named line icon from the small set this
- * kit bundles (see LOCKER_ICONS in sections/icons.tsx). An unknown name falls back to `emoji`, then to a dot.
- */
-export type IconSpec = string | { emoji: string } | { lucide: string; emoji?: string };
+/** One emoji, as everywhere on the platform. */
+export type IconSpec = string;
 
 // ---------------------------------------------------------------- 3.1 share levels
 export type ShareLevel = 'private' | 'summary' | 'full';
@@ -85,10 +82,10 @@ export interface SwitchRowProps {
   label: string; hint?: string; value: boolean; onChange(v: boolean): void; disabled?: boolean; disabledWhy?: string;
 }
 export interface ChoiceRowProps<T extends string> {
-  label: string; value: T; options: { value: T; label: string; hint?: string }[]; onChange(v: T): void;
+  label: string; value: T; options: { value: NoInfer<T>; label: string; hint?: string }[]; onChange(v: NoInfer<T>): void;
 }
 export interface SegmentRowProps<T extends string> {
-  label: string; value: T; options: { value: T; label: string }[]; onChange(v: T): void;
+  label: string; value: T; options: { value: NoInfer<T>; label: string }[]; onChange(v: NoInfer<T>): void;
 }
 export interface TimeRowProps { label: string; value: string | null; onChange(v: string | null): void; clearable?: boolean }
 export interface LinkRowProps { label: string; value?: string; link: DeepLink; icon?: IconSpec }
@@ -214,7 +211,8 @@ export type RaftLife =
   | { state: 'together' }
   | { state: 'winding-down'; leftBy: MemberId; leftAt: number; purgeAt: number };
 
-export interface LeaveResult { ok: boolean; reason?: 'offline' | 'held' }
+/** not-yet: the date has not come and I gave notice. changed: the notice was called off meanwhile. */
+export interface LeaveResult { ok: boolean; reason?: 'offline' | 'held' | 'not-yet' | 'changed' }
 
 // ---------------------------------------------------------------- 3.6 storage health, shell-mounted pieces
 export interface StorageHealthState {
@@ -258,10 +256,7 @@ export interface ConsentDoc {
   notice?: Record<MemberId, { at: number; forOnAt: number }>;
 }
 
-/** meta-settings.flags/{memberId} — shared; written only by that member. */
-export interface FlagsDoc { v: 1; hasRaftKey: boolean; raftKeyMadeDay?: DayKey }
-
-/** meta-settings.life/raft — shared; written only by the server. */
+/** meta-settings.life/raft — shared; changed by either phone with compare-and-set. Missing reads as together. */
 export type LifeDoc =
   | { v: 1; state: 'together' }
   | { v: 1; state: 'winding-down'; leftBy: MemberId; leftAt: number; purgeAt: number };

@@ -1,14 +1,14 @@
 {
   "name": "otter-half-api",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Otter Half API: one generic Cloudflare Worker with a D1 directory and a Durable Object per Raft.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "types": "wrangler types",
+    "migrate": "wrangler d1 migrations apply otter-half --remote",
+    "deploy": "wrangler deploy"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "type": "module",
   "private": true,
   "dependencies": {

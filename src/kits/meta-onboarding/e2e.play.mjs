@@ -1,0 +1,163 @@
+// The whole of Launch Day in the real app against the real Worker: two phones that belong to nobody set out,
+// one launches a Raft and packs a basket, the other joins with the code, and the first week begins.
+export const route = '/';
+export const timeout = 600;
+
+const sdk = (page, fn, arg) => page.evaluate(`import('/src/core/sdk/index.ts').then((m) => (${fn.toString()})(m, ${JSON.stringify(arg ?? null)}))`);
+const docs = (page, name) => sdk(page, async ({ db }, coll) => (await db.fetch(coll)).map((d) => ({ id: d.id, data: d.data, private: d.private })), `meta-onboarding.${name}`);
+const tap = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
+const HERS = 'The bakery downstairs, before anyone is up.';
+const MINE = 'Rain on a warm pavement.';
+const path = (page) => new URL(page.url()).pathname;
+
+async function carryOn(page) {
+  await page.getByRole('button', { name: 'Carry on in the browser' }).click();
+  await page.getByRole('button', { name: 'Carry on', exact: true }).click();
+}
+
+export default async function ({ a, b, shot, step, expect, goto, reload, allowErrors }) {
+  allowErrors(/\b(400|401|404|410)\b/); // a wrong code is refused; a phone that signs out asks once more
+  let code = '';
+  const at = (page, want) => expect.poll(() => path(page), { timeout: 30_000 }).toBe(want);
+
+  await step('both phones sign out and are shown how to install', async () => {
+    for (const page of [a, b]) {
+      await sdk(page, ({ session }) => session.signOut());
+      await at(page, '/install');
+    }
+    await expect(a.getByRole('heading', { name: 'Bring Otter Half home' })).toBeVisible();
+    await shot('install');
+  });
+
+  await step('one of them starts a Raft', async () => {
+    await carryOn(a);
+    await at(a, '/welcome');
+    await tap(a, 'Start a Raft');
+    await a.getByLabel('What should we call you?').fill('Wren');
+    await a.getByRole('radio', { name: 'Kelp teal' }).click();
+    await tap(a, 'Next');
+    await a.getByRole('radio', { name: /Drizzle/ }).click();
+    await reload(a); // closing the app half way loses nothing
+    await expect(a.getByRole('radio', { name: /Drizzle/ })).toBeChecked();
+    await tap(a, 'Next');
+    await a.getByLabel('Raft name').fill('The Kelp Knot');
+    await tap(a, 'Launch');
+    await at(a, '/welcome/invite');
+    const board = a.locator('[data-code]');
+    await expect(board).toBeVisible();
+    code = await board.getAttribute('data-code');
+    expect(code).toMatch(/^[A-Z2-9]{8}$/);
+    expect(await sdk(a, ({ session }) => session.get().space.name)).toBe('The Kelp Knot');
+    expect((await docs(a, 'journey')).find((d) => d.id === 'raft').data).toMatchObject({ launched: true });
+    await reload(a);
+    await expect(a.locator('[data-code]')).toHaveAttribute('data-code', code);
+    await shot('invite');
+  });
+
+  await step('a note, a gift and a first answer go into the basket', async () => {
+    await a.getByRole('button', { name: /Pack a welcome basket/ }).click();
+    await a.getByLabel('Your note').fill('The spare key is under the blue pot.');
+    const part = (kind) => a.locator(`[data-basket="${kind}"]`);
+    await part('note').getByRole('button', { name: 'Tuck it in' }).click();
+    await part('gift').getByRole('radio').first().click();
+    await part('gift').getByRole('button', { name: 'Tuck it in' }).click();
+    await part('answer').getByRole('button').first().click(); // the first of three questions
+    await a.getByLabel('Your answer').fill(HERS);
+    await part('answer').getByRole('button', { name: 'Tuck it in' }).click();
+    await expect(a.getByText('3 of 3 tucked in')).toBeVisible();
+    await expect.poll(async () => (await docs(a, 'basket')).filter((d) => !d.id.endsWith('.draft')).length).toBe(2);
+    await shot('packed');
+  });
+
+  await step('the other one follows the link; a wrong code is refused kindly', async () => {
+    await goto(b, '/join?c=22222222');
+    await at(b, '/install');
+    await carryOn(b);
+    await at(b, '/join');
+    await tap(b, "It's from my person");
+    await b.getByLabel('What should we call you?').fill('Juno');
+    await b.getByRole('radio', { name: 'Kelp teal' }).click(); // the same colour as Wren
+    await tap(b, 'Next');
+    await b.getByRole('radio', { name: /Biscuit/ }).click();
+    await tap(b, 'Climb aboard');
+    await at(b, '/join');
+    await expect(b.getByText(/No Raft answers to that code/)).toBeVisible();
+    await shot('wrong-code');
+  });
+
+  await step('with the right code the seat is taken and the first phone is asked', async () => {
+    await goto(b, `/join?c=${code}`);
+    await tap(b, "It's from my person");
+    await expect(b.getByLabel('What should we call you?')).toHaveValue('Juno');
+    await tap(b, 'Next');
+    await tap(b, 'Climb aboard');
+    await at(b, '/welcome/aboard');
+    await expect(a.getByText('Is this your person?')).toBeVisible({ timeout: 30_000 });
+    await shot('is-this-your-person');
+    await tap(a, "Yes, that's Juno");
+    await expect(a.getByText('Tied together')).toBeVisible();
+    await expect.poll(async () => (await docs(b, 'journey')).find((d) => d.id === 'confirm')?.data.by).toBeTruthy();
+  });
+
+  await step('the same colour is sorted out, then the basket opens', async () => {
+    await expect(b.getByText('Two of a kind')).toBeVisible({ timeout: 30_000 });
+    await b.getByRole('radio', { name: 'Tangerine' }).click();
+    await shot('two-of-a-kind');
+    await tap(b, 'Next');
+    await b.locator('[data-basket-closed]').click();
+    await expect(b.getByText('The spare key is under the blue pot.')).toBeVisible();
+    await expect(b.getByText(HERS)).toHaveCount(0); // sealed until Juno has answered
+    await expect.poll(() => sdk(a, ({ session }) => session.get().partner.color)).not.toBe(await sdk(a, ({ session }) => session.get().me.color));
+    await shot('basket-open');
+    await tap(b, 'Next');
+  });
+
+  await step('both answers open, a paw is held, and day one is done', async () => {
+    await b.getByLabel('Your answer').fill(MINE);
+    await tap(b, 'Tuck it in');
+    await expect(b.getByText(HERS)).toBeVisible();
+    await shot('both-answers');
+    await tap(b, 'Next');
+    const pad = b.getByRole('button', { name: /^Paw Hold/ });
+    const box = await pad.boundingBox();
+    await b.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await b.mouse.down();
+    await b.waitForTimeout(2400);
+    await b.mouse.up();
+    await expect(b.getByText(/Your print's glowing/)).toBeVisible();
+    await shot('paw');
+    await tap(b, 'Next');
+    await expect(b.getByText("That's day one")).toBeVisible();
+    await tap(b, 'Go to our Raft');
+    await at(b, '/');
+    await goto(a, '/welcome/first-question');
+    await expect(a.getByText(MINE)).toBeVisible();
+  });
+
+  await step('a crate opened on both phones is one shared thing, and stays open', async () => {
+    const opened = async (page) => (await docs(page, 'crates')).map((d) => d.id).sort();
+    await goto(a, '/welcome/crates?open=plans');
+    await expect(a.getByText('Open on both phones and a Pearl rolls out.')).toBeVisible();
+    await goto(b, '/welcome/crates');
+    await expect(b.locator('[data-crate="plans"]')).toHaveAttribute('aria-label', /has had a look|Wren/);
+    await b.locator('[data-crate="plans"]').click();
+    await expect(b.getByText('Both of you have looked in here.')).toBeVisible();
+    await shot('crate');
+    const before = await opened(b);
+    expect(before).toHaveLength(2);
+    await reload(b);
+    expect(await opened(b)).toEqual(before);
+  });
+
+  await step('home shows the crates and the planks on both phones', async () => {
+    for (const page of [a, b]) {
+      await goto(page, '/');
+      await expect(page.locator('[data-crates]')).toBeVisible({ timeout: 30_000 });
+      await page.locator('[data-crates]').scrollIntoViewIfNeeded();
+    }
+    await expect.poll(async () => (await docs(a, 'planks')).length).toBe(2);
+    await shot('home');
+    await goto(a, '/welcome/invite');
+    await expect(a.getByText("You're both aboard")).toBeVisible();
+  });
+}

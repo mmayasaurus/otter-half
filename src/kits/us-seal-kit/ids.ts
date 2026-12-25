@@ -18,6 +18,12 @@ export function assertCollection(collection: unknown): asserts collection is str
     throw new SealError('bad-id', `us-seal-kit: bad collection ${JSON.stringify(collection)}`);
   }
 }
+/** Envelope ids come from newId(); a suffix of two characters still has to fit. */
+export function assertEnvelopeId(id: unknown): asserts id is string {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,77}$/.test(id)) {
+    throw new SealError('bad-id', `us-seal-kit: bad envelope id ${JSON.stringify(id)}`);
+  }
+}
 /** Member ids are part of document ids; the platform's own ids always fit. */
 export function assertMemberId(id: unknown): asserts id is MemberId {
   if (typeof id !== 'string' || !/^[A-Za-z0-9._-]{1,32}$/.test(id)) {

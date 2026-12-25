@@ -23,7 +23,7 @@ export interface PairCtx {
   me: MemberId;
   /** server-synchronised now() */
   now: number;
-  /** a db.load() has resolved, online, since the hook mounted and since my part was last confirmed */
+  /** this phone's cache is known to be current with the server (sync-logic.ts) */
   synced: boolean;
   defaults?: PairOptions;
   /** the local cache has been read (default true) */
@@ -116,8 +116,8 @@ export function derivePair<T>(snap: PairSnapshot<T>, ctx: PairCtx): PairState<T>
   const seenAt = snap.slip?.data.seenAt;
   const state: PairState<T> = { ready: ctx.ready ?? true, status: 'empty' };
 
-  const draft = snap.slip?.data.draft;
-  if (draft !== undefined && draft !== null) state.draft = draft;
+  const draft = snap.slip?.data.draft?.[0];
+  if (draft !== undefined) state.draft = draft;
   if (typeof seenAt === 'number') state.seenAt = seenAt;
 
   const reading = readPartner(snap, ctx);
@@ -225,7 +225,7 @@ function partData<T>(pairId: string, ctx: PairCtx, body: T, teaser: string | und
 }
 
 export function planSaveDraft<T>(coll: string, pairId: string, ctx: PairCtx, body: T | null): PairPlan {
-  const patch: Record<string, Json> = body === null ? { draft: null, draftAt: null } : { draft: body as Json, draftAt: ctx.now };
+  const patch: Record<string, Json> = body === null ? { draft: null, draftAt: null } : { draft: [body as Json], draftAt: ctx.now };
   return { kind: 'plain', ops: [slipMerge(coll, pairId, ctx, patch)] };
 }
 
@@ -243,6 +243,7 @@ export function planEdit<T>(coll: string, pairId: string, snap: PairSnapshot<T>,
       { op: 'set', coll, id: partId(pairId, ctx.me), opts: { ifRev: M.rev },
         data: partData(pairId, ctx, body, teaser, { sealedAt: M.data.sealedAt, terms: M.data.terms, editedAt: ctx.now }) },
       gateTouch(coll, pairId, ctx, snap.gate?.rev ?? 0),
+      slipMerge(coll, pairId, ctx, { draft: null, draftAt: null }), // the composer autosaved into the draft
     ],
   };
 }
@@ -271,7 +272,7 @@ export function planUnsend<T>(coll: string, pairId: string, snap: PairSnapshot<T
   if (!M) throw new SealError('nothing-sealed');
   const mine = derivePair(snap, ctx).mine;
   if (!mine || mine.locked) throw new SealError(mine?.removed ? 'removed' : 'already-open');
-  const back = M.data.body === undefined ? null : (M.data.body as Json);
+  const back = M.data.body === undefined ? null : [M.data.body as Json];
   return {
     kind: 'cas',
     ops: [

@@ -184,13 +184,19 @@ describe('breathClock', () => {
         const free = p.maxCycles ? breathClock({ ...p, maxCycles: undefined }, pace) : clock;
         const total = cycleMs(p, pace) * 3;
         let prev = free(0).lungs;
+        let step = 0;
+        let low = prev;
+        let high = prev;
         for (let t = 16; t <= total; t += 16) {
           const cur = free(t).lungs;
-          expect(Math.abs(cur - prev)).toBeLessThanOrEqual(0.02);
-          expect(cur).toBeGreaterThanOrEqual(0);
-          expect(cur).toBeLessThanOrEqual(1);
+          step = Math.max(step, Math.abs(cur - prev));
+          low = Math.min(low, cur);
+          high = Math.max(high, cur);
           prev = cur;
         }
+        expect(step).toBeLessThanOrEqual(0.02);
+        expect(low).toBeGreaterThanOrEqual(0);
+        expect(high).toBeLessThanOrEqual(1);
       }
     }
   });

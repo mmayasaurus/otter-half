@@ -1,0 +1,23 @@
+/* Motion of the signal lamp, the sheet rows and the offer chip. Colours come from the app's tokens; the lamp itself
+   is art. Everything stands still under reduced motion: the lamp simply goes from unlit to lit. */
+.ps-lamp__glow { opacity: 0; transform: scale(0.6); transform-origin: 50% 46%; transform-box: view-box; transition: transform 320ms ease-out, opacity 320ms ease-out; }
+.ps-lamp__rays { opacity: 0; transform: rotate(-20deg); transform-origin: 50% 46%; transform-box: view-box; transition: transform 700ms ease-out, opacity 320ms ease-out; }
+.ps-lamp__glass { transition: fill 200ms ease; }
+.ps-lamp[data-lit='true'] .ps-lamp__glow { opacity: 1; transform: none; }
+.ps-lamp[data-lit='true'] .ps-lamp__rays { opacity: 1; transform: none; }
+.ps-lamp[data-bob='true'] { animation: ps-bob 1.2s ease-in-out infinite; }
+.ps-lamp[data-wink='true'] .ps-lamp__glow, .ps-lamp[data-wink='true'] .ps-lamp__rays { animation: ps-wink 1.4s ease-in-out 4s 1 both; }
+
+.ps-row { animation: ps-fade 140ms ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
+.ps-chip { animation: ps-chip-in 220ms var(--ease-squish, ease-out) both; }
+.ps-chip[data-leaving='true'] { animation: ps-fade 160ms ease-in reverse both; }
+
+@keyframes ps-bob { 50% { transform: translateY(-3px); } }
+@keyframes ps-wink { 0%, 100% { opacity: 0; transform: scale(0.6); } 50% { opacity: 1; transform: none; } }
+@keyframes ps-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ps-chip-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+[data-still='true'] :is(.ps-lamp, .ps-lamp__glow, .ps-lamp__rays, .ps-lamp__glass), .ps-lamp[data-still='true'], .ps-lamp[data-still='true'] * { animation: none !important; transition: none !important; }
+.ps-chip[data-still='true'] { animation: ps-fade 150ms ease-out both; }
+.ps-chip[data-still='true'][data-leaving='true'] { animation: ps-fade 150ms ease-in reverse both; }
+[data-still='true'] .ps-row { animation-delay: 0ms; animation-duration: 150ms; }

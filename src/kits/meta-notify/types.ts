@@ -166,7 +166,10 @@ export interface DigestContext {
 // The notice itself is the section 11 inbox item (core.inbox, written only through `notify` of @/core/services).
 // The feed moment itself is the section 11 activity item (core.activity.<month>, written only through `activity`).
 
-/** meta-notify.notices/{inbox item id} — what a notice has beyond the section 11 inbox item. */
+/**
+ * meta-notify.notices/{to}.{slug(key)}.{hash(key)} — what a notice has beyond the section 11 inbox item. Joined to
+ * it by recipient and `key`. Always written just before the inbox item, so an item never arrives without it.
+ */
 export interface NoticeExtraDoc {
   v: 1;
   id: string;
@@ -178,23 +181,34 @@ export interface NoticeExtraDoc {
   /** The collapse key the inbox item was sent with (the tag, or a generated one for untagged notices). */
   key: string;
   tag?: string;
+  /** The real words, kept here when the inbox item carries other ones (a sealed line, or a filled titleMany). */
+  title?: string;
+  body?: string;
   titleMany?: string;
   bodyIsUserText?: boolean;
   icon?: IconSpec;
   actionable: boolean;
   sealed: boolean;
   count: number;
-  /** The kit's clock reading when it sent; the extra applies only while the inbox item's `at` is this run's. */
+  /** The kit's clock reading when it sent. An inbox item much newer than this was replaced through section 11. */
   at: number;
   firstAt: number;
   resolvedAt?: number;
+  /** Made by `resolve` for an item that was sent through section 11: it carries `resolvedAt` and nothing else. */
+  adopted?: true;
 }
+
+/** `r` when it was read (only for waiting items: ordinary ones use the service's own read state), `c` consumed
+ *  (a toast or the launch router already handled it), `h` hidden (tucked away). */
+export interface NoticeMark { a: number; r?: number; c?: 1; h?: 1 }
 
 /** meta-notify.state/{memberId} — PRIVATE. */
 export interface NotifyStateDoc {
   v: 1;
-  /** Per notice id: `a` is the notice's `at` when the mark was made; `c` consumed, `h` hidden (tucked away). */
-  marks: Record<string, { a: number; c?: 1; h?: 1 }>;
+  /** Every notice with `at <= seenThrough` counts as read. */
+  seenThrough: number;
+  /** Per notice id. `a` is the notice's `at` when the mark was made, so a repeat clears the mark by itself. */
+  marks: Record<string, NoticeMark>;
   bottleCorkedAt: number;
   bottleSeenDay?: DayKey;
   digestToastDay?: DayKey;
@@ -214,14 +228,19 @@ export interface NotifyPrefsDoc extends NotifyPrefs {
 export interface AcksDoc {
   v: 1;
   got: Record<string, number>;
+  /** This member's time zone, so both phones agree on where a Raft day begins. */
+  tz?: string;
 }
+
+/** meta-notify.totals/raft — Raft-wide counters, never per person. Written with atomic increments. */
+export interface WakeTotalsDoc { moments?: number; reactions?: number }
 
 /** meta-notify.moments/{id} — what a Wake moment has beyond the section 11 activity item. */
 export interface MomentExtraDoc {
   v: 1;
   id: string;
-  /** How to find the activity item: its id (plain posts) or its idempotency key (merged posts). */
-  ref: { id?: string; key?: string };
+  /** The idempotency key of the section 11 activity item this belongs to. */
+  key: string;
   by: MemberId;
   kind: string;
   moduleId: string;
@@ -241,6 +260,15 @@ export interface MomentExtraDoc {
   reactions?: Record<MemberId, ReactionId>;
 }
 
+/** meta-notify.moments/x.{activity item id} — reactions on a moment another module posted through section 11. */
+export interface AdoptedMomentDoc {
+  v: 1;
+  id: string;
+  adopted: true;
+  itemId: string;
+  reactions?: Record<MemberId, ReactionId>;
+}
+
 export interface NotifyConfig {
   limits: { title: number; body: number; tag: number; feedLine: number; dedupeKey: number };
   burstWindowMs: number;
@@ -254,7 +282,7 @@ export interface NotifyConfig {
   };
   digest: { suggestedTime: string; unopenedBeforeHalving: number; quietDaysBeforeFarewell: number };
   bottle: { maxLines: number; maxAgeDays: number };
-  inbox: { recentDays: number; maxRows: number; pruneDays: number; pruneHardDays: number; maxDocsPerMember: number };
+  inbox: { recentDays: number; maxRows: number };
   feed: {
     homeDays: number; homeLimit: number; pageDays: number; maxPerDay: number; maxWeight1PerModulePerDay: number;
     maxSources: number; maxPinnedPerDay: number; keepDays: { 1: number; 2: number; 3: number | null };

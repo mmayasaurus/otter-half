@@ -46,8 +46,8 @@ export function dayRecord(day: DayKey, doc: DayDoc | undefined, members: readonl
 /** The seven chart entries: my today and the six labels before it, oldest first. */
 export function chartDays(
   today: DayKey, docOf: Days, members: readonly MemberId[], raftFirstDay: DayKey | null,
-): Array<ChartDay & { stamps: 0 | 1 | 2; held: boolean }> {
-  const out: Array<ChartDay & { stamps: 0 | 1 | 2; held: boolean }> = [];
+): ChartDay[] {
+  const out: ChartDay[] = [];
   for (let i = RHYTHM.chartDays - 1; i >= 0; i--) {
     const day = addDays(today, -i);
     const doc = docOf(day);
@@ -76,11 +76,9 @@ export function nextMilestone(n: number): number {
   return (Math.floor(n / RHYTHM.milestones.every) + 1) * RHYTHM.milestones.every;
 }
 
-/** The economy key of a Together Days milestone. */
-export function milestoneKey(n: number): string {
-  return (RHYTHM.milestones.fixed as readonly number[]).includes(n)
-    ? `milestone.together-days.${n}`
-    : 'milestone.together-days.year';
+/** The economy key of a Together Days milestone (`@/core/rewards`, amounts in its config). */
+export function milestoneKey(n: number): `milestone.${string}` {
+  return (RHYTHM.milestones.fixed as readonly number[]).includes(n) ? `milestone.days.${n}` : 'milestone.days.year';
 }
 
 /**

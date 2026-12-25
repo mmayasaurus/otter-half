@@ -3,7 +3,7 @@
 //     from installed packages and from its own folder;
 //   - never another feature, never a kit's internals, never a relative path that leaves the module;
 //   - core areas import each other only "downwards": sdk, prefs, nav, registry ← ui, fx ← gamekit, services
-//     ← match, live ← shell; and never a feature or a kit.
+//     ← match, live ← shell; and never a feature or a kit (facades re-export their meta kit).
 import fs from 'node:fs';
 import path from 'node:path';
 import { isInside, toPosix, walk } from './util.mjs';
@@ -21,6 +21,12 @@ const CORE_TIER = {
   live: 3,
   shell: 4,
 };
+
+/** Facade folders (PLATFORM.md section 16): their index.ts only re-exports a meta kit, so it may import kits. */
+const FACADES = new Set(['copy', 'rewards', 'days', 'notify', 'feed', 'keepsakes', 'almanac', 'consent']);
+
+/** Code that never ships: tests and the helpers only tests use. It may import a kit's `testing` entry. */
+const TEST_CODE = /(\.test\.tsx?|\/testing\.tsx?|\/testing\/.+|\/fixtures\.tsx?)$/;
 
 const SOURCE = /\.(ts|tsx|mts|cts)$/;
 
@@ -84,7 +90,7 @@ export function checkFileImports(fileAbs, root, src = fs.readFileSync(fileAbs, '
 
     if (self.kind === 'core') {
       if (featureMatch) add(imp, 'core-imports-feature', `core area "${self.id}" must not import a feature`);
-      else if (kitMatch) add(imp, 'core-imports-kit', `core area "${self.id}" must not import a domain kit`);
+      else if (kitMatch && !FACADES.has(self.id)) add(imp, 'core-imports-kit', `core area "${self.id}" must not import a domain kit`);
       else if (coreMatch) {
         const other = coreMatch[1].replace(/\.tsx?$/, '');
         const mine = CORE_TIER[self.id];
@@ -102,7 +108,8 @@ export function checkFileImports(fileAbs, root, src = fs.readFileSync(fileAbs, '
     if (featureMatch) {
       add(imp, 'imports-feature', `imports feature "${featureMatch[1]}" — a module never imports another feature (share code through a kit)`);
     } else if (kitMatch) {
-      const deep = kitMatch[2] && !/^\/index(\.tsx?)?$/.test(kitMatch[2]);
+      const entry = TEST_CODE.test(fileRel) ? /^\/(index|testing)(\.tsx?)?$/ : /^\/index(\.tsx?)?$/;
+      const deep = kitMatch[2] && !entry.test(kitMatch[2]);
       if (imp.spec.startsWith('.')) add(imp, 'relative-escape', `reaches kit "${kitMatch[1]}" by relative path — import '@/kits/${kitMatch[1]}'`);
       else if (deep) add(imp, 'deep-kit-import', `deep import into kit "${kitMatch[1]}" — import only what '@/kits/${kitMatch[1]}' exports`);
     } else if (imp.spec.startsWith('.')) {

@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { ART, darken } from './palette';
 import type { WearSlot, WearableDef, WearableId } from './types';
 
-const INK = '#3B2B22';
+const INK = ART.ink;
 const line = { stroke: INK, strokeWidth: 1.2, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
 
 // ---- shared shapes ------------------------------------------------------------------------------------

@@ -65,11 +65,15 @@ Query parameters and deep links:
 
 | Link | Effect |
 |---|---|
-| `/?tool=lantern` (optionally `&item=<careItemId>&from=<module-id>`) | `nav.go('/lantern' + same query, { replace: true })`. This is the path Forage's "Lantern Hour" goal template launches. |
-| `/?tool=raft`, `/?tool=breath` | Replace with `/raft`, `/breath`. |
+| `/?tool=lantern` (optionally `&item=<careItemId>&from=<return>`) | `nav.go('/lantern' + carried query, { replace: true })`. This is the path Forage's "Lantern Hour" goal template launches. |
+| `/?tool=raft`, `/?tool=breath` | Replace with `/raft`, `/breath`, `from` carried. |
+| `/?tool=duet&pattern=<id>&seconds=<n>` | Sent by Still Water's "Breathe with {partner}" row. v1: replace with `/breath` (where an echo can be left), `from` carried. Stage 2: `/breath/live` with the plan preselected; a pattern other than `even-tide` or `long-ebb` becomes `even-tide`, and `seconds` snaps to the nearest of 60, 180, 300. |
+| Unknown `tool` | Stays on Tandem home. |
 | `item=<careItemId>` on `/lantern` | The care entry is logged against that item (4.5.6). |
-| `from=<module-id>` | "Done" on a finished ritual calls `nav.open(from)` instead of going to Tandem home. |
+| `from=<module-id>` or `from=<encoded /f/<module-id>… path>` | "Done" on a finished ritual returns there: `parseFrom` (same rule as `pet-calm` 4.3, returns `{ module, path }` or `null`), then `nav.open(module, path)` when that module is registered. Anything else is ignored and "Done" goes to Tandem home. Forage sends the path form (`/f/pet-goals/?returned=<id>`), so a bare module id is not enough. |
 | `fast=1` (development builds only, `import.meta.env.DEV`) | Shortens waits for the two-phone script: echo minimum 8 s and 2 cycles; one lantern "minute" lasts one second. Ignored in production. |
+
+`item` and `from` are kept in the query of every route the person passes through on the way to "Done" (`/lantern` → `/lantern/lullaby` → back, `/lantern` → `/raft`), by one pure helper `carry(query)`. The query string is read in one file only, `query.ts` (11.5).
 
 Links this module opens in others: Unknot at `nav.open('pet-calm', '/?tool=release&from=pet-rituals')`. The Unknot chip is rendered only when `useCovePlaces()` contains a place whose `module` is `pet-calm`.
 
@@ -109,7 +113,7 @@ Empty state: the cards are always present, so the home screen has no empty state
 
 ### 3.3 Solo breath (`/breath/solo`) [v1]
 
-- Ready state: a `SegmentedControl` of `patternsFor('settle')` (Even Tide, Long Ebb, Double Sip), a second one of `lengthsFor(pattern)`, both initialised from and written to `useBreathPrefs()`; a compact `ShareDial category="calm"` initialised from `useShareDefault('calm')`.
+- Ready state: a `SegmentedControl` of `patternsFor('settle')` (Even Tide, Long Ebb, Double Sip), a second one of `lengthsFor(pattern)`, both initialised from and written to `useBreathPrefs()`. The calm kit's last pattern may be one that is not offered here (Four Corners, Lullaby Count): then Even Tide at its first length is selected, and the pref is only written when the person taps a choice. Then a compact `ShareDial category="calm"` initialised from `useShareDefault('calm')`.
 - `BreathPacer` with `pattern`, `seconds`, `gentler` and `skipHolds` from prefs, `otters={[me.id]}`, `resumeKey="pet-rituals.solo"`, `controls="full"`, `onPaceChange` writing prefs.
 - **Dozing strip** under the scene (only when paired and `useWhereabouts(partner.id).state !== 'voyage'`): `<Otter memberId={partner.id} pose="sleep-kelp" face="sleepy" size={64} />` with the line "{partnerOtter} dozes beside you." It is a picture of company, not a status; it does not change with the partner's presence.
 - `onDone(s)`: `toCare(s, { kind: 'breath', source: 'pet-rituals', refId: s.patternId })`; when not `null`, `logCare({ ...input, label: pattern.name, share })` and show the toast. A summary with `counted: false` ends quietly with no comment. Then the done state: the pacer's end frame, buttons "Again" and "Done".
@@ -177,6 +181,7 @@ One screen with three states: **unlit → lit → out**. The screen uses the nig
 
 **Out**
 
+- If I already hold tonight, closing the hour re-applies the sleep state after its care entry (4.6.2, *Staying asleep*).
 - Scene at full night, lanterns as embers, otter `sleep-kelp`. One closing line (6.2) and the toast.
 - Buttons: "Raft up" (→ `/raft`; hidden when I already hold tonight, replaced by the line "Already wrapped in kelp.") and "Done" (to `from`, or Tandem home).
 - Reopening `/lantern` later the same night shows this state. The next night (`nightKey` changed) it shows **unlit** again.
@@ -190,7 +195,7 @@ One screen with three states: **unlit → lit → out**. The screen uses the nig
 
 ### 3.7 Lullaby Count (`/lantern/lullaby`) [v1]
 
-`BreathPacer` with `getPattern('lullaby-count')`, `seconds = lengthsFor(pattern)[0].seconds`, `otters={[me.id]}`, `controls="minimal"`, `resumeKey="pet-rituals.lullaby"`. `onDone`: `toCare(s, { kind: 'breath', source: 'pet-rituals', refId: 'lullaby-count' })` → `logCare({ ...input, label: 'Lullaby Count', share: 'me' })`; then `nav.go('/lantern', { replace: true })`. The pacer's end frame offers "Once more" at most once per visit (the calm kit's rule), then only "Back to the lantern".
+`BreathPacer` with `getPattern('lullaby-count')`, `seconds = lengthsFor(pattern)[0].seconds`, `otters={[me.id]}`, `controls="minimal"`, `resumeKey="pet-rituals.lullaby"`. `onDone`: `toCare(s, { kind: 'breath', source: 'pet-rituals', refId: 'lullaby-count' })` → `logCare({ ...input, label: 'Lullaby Count', share: 'me' })` and the toast, then *Staying asleep* (4.6.2). `onDone` does **not** navigate: the pacer keeps its still end frame, and under it sit "Once more" (at most once per visit, the calm kit's rule; it remounts the pacer with a new `key` and logs its own entry) and "Back to the lantern" (`nav.go('/lantern', { replace: true })` with the carried query). On mount, `takeLeftover('pet-rituals.lullaby')` is logged the same way, without a toast.
 
 ### 3.8 Raft Up ceremony (`/raft`) [v1]
 
@@ -205,13 +210,13 @@ Scene by state (`const raft = useRaftUp()`, tonight):
 | `mine` | `kelp-solo` and `raft.mine` | `OtterPair scene="kelp-solo" solo={me.id}` | 3 lit, low | "Wrapped in kelp. Anchored for the night." | "Goodnight" |
 | `rafted` | `raft.state === 'rafted'` | `OtterPair scene="raft-up"` with `breath` from a slow local clock (4.6.4) | all 5 lit | "Rafted up. One Pearl for the two of you." | "Goodnight" |
 
-- `PawHold` is mounted as `<PawHold holdMs={3000} size={148} onComplete={onHeld} />` only while `!raft.mine`. Under it, two text links: "Use a tap instead" (sets the kit setting `tapToHold: true`; the kit's pad then completes on a tap plus confirm) and, in the `open` state inside the window only, nothing else. There is no "Not yet" control; leaving the screen is the "not yet".
+- `PawHold` is mounted as `<PawHold holdMs={3000} size={148} onComplete={onHeld} />` while `!raft.mine || settling`. `raftUp()` writes my hold optimistically, so `raft.mine` turns true up to about 1.5 s **before** `onComplete` when both paws are down; without `settling` the pad and the second paw would vanish mid-moment. `settling` is set by a capture handler around the pad (pointer down, key down, click) and cleared in `onHeld`, or 3 s after `raft.mine` turned true. While it is set, the scene keeps the key it had (`open` or `theirs`). Under the pad, two text links: "Use a tap instead" (sets the kit setting `tapToHold: true`; the kit's pad then completes on a tap plus confirm) and, in the `open` state inside the window only, nothing else. There is no "Not yet" control; leaving the screen is the "not yet".
 - While `raft.bothHoldingNow`: the two otters drift 12 scene units toward each other and the garland sways in time with the kit's 900 ms pulse. The shared pulse, second paw and haptics are the kit's.
 - `onHeld(res)`: run the settle steps in 4.6.2, then show `mine` or `rafted` from `res.state`.
 - **Arrival.** If the screen is showing `mine` and the night becomes `rafted` (the partner's hold arrives through the synced night document), play the arrival sequence once (8.1): kelp loosens, the partner's otter drifts in from their side, paws meet, a Pearl drops. If the night is already `rafted` when the screen opens and this phone has not yet shown the Pearl for this night, play only the Pearl drop.
 - Outside my evening window the screen still works (shift workers); the `open` caption becomes "Turning in early? The paw is here."
 - Twenty seconds after reaching `mine` or `rafted` with no touch, the header and caption fade to 40% so the scene is a night light; any touch restores them. No wake lock is held.
-- Errors: if `raftUp()` rejects (the kit's write could not be applied), keep the pad and toast "No signal just now. Try the paw again in a moment." Never show a scene the kit did not confirm.
+- Errors: a hold works offline. `raftUp()` rejects only when nobody is signed in or the phone cannot store the write; `PawHold` then shows its own toast, stays usable and does not call `onComplete`. This module adds no second toast and never shows a scene the kit did not confirm.
 - Scene description for assistive tech comes from `describePair` for the kit scenes and from 6.6 for `open` and `theirs`.
 
 ### 3.9 Module components
@@ -251,7 +256,7 @@ export const SQUEEZE = { maxMs: 6000, minPressedMs: 1500, tailMs: 1200, minOnMs:
 - Every ritual reports through `logCare` (or `completeCareItem`) from `pet-cove-kit`. This module grants no Warmth, Shells, Pearls or Bond XP by itself.
 - `careMinutes(ms)`: `sec = floor(ms / 1000)`; `counted = sec ≥ 30`; `minutes = counted ? max(1, round(sec / 60)) : 0`. This is the calm kit's `summarise` rule; sessions run through `BreathPacer` or `useSession` use the kit's own summary instead.
 - Each session logs at most once (a ref guards against double calls from unmount plus finish).
-- `logCare` resolves locally; the toast is shown from its result. If it rejects, show "Saved. Your Warmth will catch up when you're back online." and carry on.
+- `logCare` resolves locally, offline included; the toast is shown from its result. If it rejects with `CoveError` code `done-for-today` (possible only when `refId` is a care item already ticked today), call once more with the ritual's own `refId` from the table and its default share. Any other rejection: no toast, no error, carry on.
 
 | Moment | `logCare` input (all with `source: 'pet-rituals'`) |
 |---|---|
@@ -287,7 +292,7 @@ The recording ends at `endMs`, the earliest of:
 `buildBeats(events, endMs): number[]` (pure) returns alternating durations in ms, `[in, out, in, out, …]`, even length:
 
 1. **Remove bounces.** Scan phases left to right, where phase `i` runs from `events[i].at` to `events[i+1].at`. If its length is below `ECHO.bounceMs`, delete `events[i]` and `events[i+1]` (the neighbours merge into one phase) and re-check from `i − 1`. If the very first phase is a bounce, both events go and the next `in` becomes the start.
-2. **Close the end.** If the last event is an `in`, drop it (the breath in progress is not part of the echo). If the last event is an `out`, its phase ends at `endMs`; when at least one earlier out-phase exists and the final one is shorter than their median, lengthen it to that median.
+2. **Close the end.** If the last event is an `in`, drop it (the breath in progress is not part of the echo); the out-phase before it ends at that `in`'s time, not at `endMs`, and is left as recorded. If the last event is an `out`, its phase ends at `endMs`; when at least one earlier out-phase exists and the final one is shorter than **half** their median (Finish was pressed as the breath out began), lengthen it to that median.
 3. Emit the phase lengths. If fewer than two phases remain, return `[]`.
 
 `normaliseBeats(beats): number[]` (pure) makes any recording comfortable and safe to follow. It never lets an echo lead someone faster than ten breaths a minute, the same floor the calm kit enforces on its patterns:
@@ -302,7 +307,7 @@ Reference values for tests:
 | Input | Output |
 |---|---|
 | events `in@0, out@4000, in@10000, out@13000`, `endMs 18000` | `buildBeats` → `[4000, 6000, 3000, 5000]` |
-| the same with `in@4300, out@4500` inserted | `[4000, 6000, 3000, 5000]` (bounce removed) |
+| the same with `in@4300, out@4500` inserted | `[4500, 5500, 3000, 5000]` (the 300 ms gap merges into the first in-breath) |
 | events `in@0, out@3000, in@3200, out@4000, in@9000`, `endMs 9500` | `[4000, 5000]` (short out merged; trailing in dropped) |
 | events `in@0, out@200, in@1000, out@5000`, `endMs 11000` | `[4000, 6000]` (leading bounce removed; clock rebased) |
 | events `in@0, out@4000, in@10000, out@14000`, `endMs 15000` | `[4000, 6000, 4000, 6000]` (short final out lengthened to the median) |
@@ -351,7 +356,7 @@ Session timing on the playback screen uses the calm kit: `useSession({ plannedSe
 - On resume after a pause: `rewoundMs += clockMs − cycleStartMs(beats, clockMs)` and a 1500 ms lead-in is added to the excluded time, so the current cycle restarts from its in-breath.
 - When `echoClock(beats)(clockMs).ended` becomes true the screen calls `session.stop()`. `onFinish(summary)` logs care with `minutes = careMinutes(breathedMs).minutes` where `breathedMs` is the total time the echo clock actually advanced (rewound portions count once each time they were breathed).
 - A phase-change cue fires only when the new phase began less than 300 ms ago (nothing stale fires after a stall).
-- `takeLeftover('pet-rituals.echo')` on mount logs an interrupted session like any other.
+- `takeLeftover('pet-rituals.echo')` on mount logs an interrupted session with `refId: 'echo'` and its `minutes`, always without `together`: the leftover does not say whose echo it was.
 
 #### 4.2.4 Keepable
 
@@ -364,7 +369,7 @@ On "Leave it for {partnerOtter}", one plain `db.batch` (optimistic, works offlin
 1. `set` `pet-rituals.echoes/<newId()>` with the `EchoDoc` (5.2).
 2. If I now have more than `ECHO.perRecorder` echoes, `del` my oldest ones beyond the limit. The review screen says "Your oldest echo makes room." when that will happen.
 
-Then `logCare` (4.1) and the notification (7.2). Deleting my own echo is a plain `db.del`. Only the recorder can delete an echo.
+Then `logCare` (4.1) and the notification (7.2). Deleting my own echo is a plain `db.del`, plus `notify.clear` of that day's echo key when it was the newest one I left that day. Only the recorder can delete an echo.
 
 #### 4.2.6 Labels
 
@@ -373,7 +378,7 @@ Then `logCare` (4.1) and the notification (7.2). Deleting my own echo is a plain
 #### 4.2.7 Heard marks and the ripple back
 
 - **Heard** is device-local: on "Begin", add the echo id to the pref `pet-rituals.heard` (keep the newest 20). It only drives the "new" dot on this phone. The recorder's phone holds no trace of it.
-- **Ripple back** (optional, my choice): `db.inc('pet-rituals.echoes', id, 'ripples', 1)`, the notification in 7.2 and `playOtterCall('coo')`. At most one ripple per echo per local day from this phone (pref `pet-rituals.rippled`: `Record<echoId, LocalDay>`); after sending, the button reads "Ripple sent." and is disabled.
+- **Ripple back** (optional, my choice): only while the echo is still in the cache (`db.inc` would otherwise re-create a deleted echo as an empty document; hide the button when it is gone), `db.inc('pet-rituals.echoes', id, 'ripples', 1)`, the notification in 7.2 and `playOtterCall('coo')`. At most one ripple per echo per local day from this phone (pref `pet-rituals.rippled`: `Record<echoId, LocalDay>`); after sending, the button reads "Ripple sent." and is disabled.
 
 ### 4.3 Live duet [stage 2]
 
@@ -381,13 +386,13 @@ Then `logCare` (4.1) and the notification (7.2). Deleting my own echo is a plain
 
 ```ts
 const live = useLiveSession<DuetState, never>({
-  feature: 'pet-rituals', countdownMs: 5000, onDrop: 'solo',
+  feature: 'pet-rituals', countdownMs: 5000, onDrop: 'solo', dropTimeoutMs: 330_000,   // longer than any plan
   init: () => ({ plan: currentPlanRef.current }),
 });
 interface DuetState { plan: { patternId: BreathPatternId; seconds: number; gentler: false; skipHolds: false } }
 ```
 
-- `LiveLobby session={live}` provides the ready check, the invite nudge and the solo fallback (solo sends the person to `/breath/solo`).
+- `LiveLobby session={live} countdown={false} onSolo={…}` (the pacer draws the countdown) provides the ready check, the invite nudge and the solo fallback (solo sends the person to `/breath/solo`).
 - Plan picker above the lobby: pattern (`even-tide`, `long-ebb`) and length (1, 3 or 5 minutes), initial value from my breath prefs. A change is sent on the channel `pet-rituals.duet` as `{ t: 'plan', patternId, seconds }`; each phone applies the latest message it sent or received, so both lobbies show the same plan. The host's value at start is authoritative: the guest renders `live.state.plan` from the countdown on.
 - From `live.phase === 'countdown'` both phones mount the same pacer; the calm kit shows "Starting together in N" until `startAt`:
 
@@ -397,8 +402,8 @@ interface DuetState { plan: { patternId: BreathPatternId; seconds: number; gentl
   controls="minimal" onDone={finishDuet} />
 ```
 
-- `partnerGone = live.solo || (live.reconnecting && live.waitingFor === 'partner')`. The breath never stalls: this module ignores `live.paused` and draws no reconnect overlay, because the pacer runs on the shared server clock. A partner who returns is in phase at once and their otter turns solid again.
-- `finishDuet(s)`: log care (4.1, `together: true` only when the partner was connected at `startAt`); the host calls `live.end({})`. Feed and stats per section 7. Done state: `OtterPair scene="side-by-side"`, a closing line, "Again" (`live.start()`) and "Done".
+- `partnerGone = live.solo || (live.reconnecting && live.waitingFor === 'partner')`. The breath never stalls: this module ignores `live.paused` and draws no reconnect overlay, because the pacer runs on the shared server clock. A partner who returns is in phase at once and their otter turns solid again; the long `dropTimeoutMs` is what keeps the round open for them (after the default 12 s they would land in the lobby). A drop during the countdown gives a new `startAt`, so the pacer's `key` is `live.startAt`.
+- `finishDuet(s)`: log care (4.1, `together: true` only when the partner was connected at `startAt`); the host calls `live.end({})`. Feed and stats per section 7. The Done state is local to each phone (from `onDone`) and never waits for `live.phase`, because the host may be the one who left. Done state: `OtterPair scene="side-by-side"`, a closing line, "Again" (`live.start()`) and "Done".
 
 **Thumb input and in-step glow (optional for each person).** A `ThumbPad` in `hold` mode sits under the scene with the label "Hold as you breathe in". Each press or release:
 
@@ -485,6 +490,7 @@ The line becomes a private one-off care item so it appears in tomorrow's Today l
   1. `line` empty after cleaning: archive every existing carried item whose `schedule.date === carryDay(atMs)` (tonight's, if I am clearing it); nothing else.
   2. An existing carried item has `schedule.date === carryDay(atMs)`: `update` its title; archive nothing.
   3. Otherwise `upsert` a new item and `archive` every other existing carried item (one line is ever carried at a time).
+- If `saveCareItem` rejects with `CoveError` code `invalid` (the kit allows 40 unarchived items per person), keep the text in the field, leave the row unticked and toast "Your list is full to the brim. Let one thing go in Forage, then park this."
 - `CarryInput` passed to `saveCareItem`:
 
 ```ts
@@ -494,7 +500,7 @@ The line becomes a private one-off care item so it appears in tomorrow's Today l
 
 - Because the mode is `mine` the item is a private document: the partner's phone never receives it.
 - **Still floating.** When the line row opens and an earlier carried item exists that is undone and dated before tonight's carry day, show it as a chip "Still floating: {title}" with two actions: "Carry it again" (prefills the field) and "Let it go". Saving tonight's line, or "Nothing to park tonight" after "Let it go", archives it. If the person does neither it simply stays in Today, as any `once` item does. No wording marks it late.
-- **Tomorrow.** The item is due from the carry day (`isDue` for `once` with `date`). Tandem home shows it as the morning line card. In the Cove's `TodayList` it sorts with morning rows; making it the very first row needs the small kit change requested in 11.5. Ticking it anywhere is a normal `goal` care entry. On any Tandem mount, carried items that have a matching care entry are archived (housekeeping; no UI).
+- **Tomorrow.** The item is due from the carry day (`isDue` for `once` with `date`). Tandem home shows it as the morning line card. In the Cove's `TodayList` the kit already sorts a due `once` item of this module to the very top. Ticking it anywhere is a normal `goal` care entry. On any Tandem mount, carried items that have a matching care entry are archived (housekeeping; no UI).
 - Editing tonight's parked line re-runs `planCarry` (rule 2). Unticking the row does not delete the item; "Edit" then clearing the field does (rule 1).
 
 Reference values: existing none, line "Call the dentist", at 23:30 on 2026-12-25 → `upsert` with date `2026-12-26`, archive `[]`. Same at 01:30 on 2026-12-26 → date `2026-12-26`. Existing item A dated `2026-12-26`, new line at 23:50 on the 25th → `update` A. Existing A dated `2026-12-24` (undone), new line on the 25th → `upsert` dated the 26th, archive `[A]`. Line `"   "` with A dated tonight's carry day → archive `[A]`, no upsert.
@@ -502,7 +508,7 @@ Reference values: existing none, line "Call the dentist", at 23:30 on 2026-12-25
 #### 4.5.6 The care entry and privacy
 
 - The entry is logged with `share: 'me'`, with no dial, because a shown entry carries a timestamp that would read as a bedtime.
-- Exception by the person's own choice: when `/lantern` was opened with `item=<careItemId>`, pass the id as `refId`; the engine then applies that item's own share level. Someone who made a "Lantern Hour" goal and flagged it as shown has decided this for themselves.
+- Exception by the person's own choice: when `/lantern` was opened with `item=<careItemId>`, pass the id as `refId`; the engine then applies that item's own share level. If that goal is already ticked today, the retry of 4.1 logs with `refId: 'lantern-hour'`, `share: 'me'`. Someone who made a "Lantern Hour" goal and flagged it as shown has decided this for themselves.
 - Lullaby Count inside the hour is its own `breath` entry at `me`. Unknot is logged by Still Water. The soundscape logs nothing here.
 
 ### 4.6 Raft Up ceremony [v1]
@@ -517,6 +523,7 @@ The night key, the hold, the state machine, the Shells, the Pearl, the feed line
 
 1. Show the scene for `res.state` (`kelp-solo` → `mine`; `rafted` → `rafted`). When `res.pearl` is true play the Pearl drop.
 2. **Asleep until morning.** `setWhereabouts({ state: 'asleep', until: asleepUntil(at) })` where `asleepUntil(atMs)` (pure) is the later of `atMs + RAFT.asleepMinMs` and the next local 05:00 strictly after `atMs`. This only ever extends the kit's default of eight hours (a hold at 20:00 lasts until 05:00, a hold at 01:00 until 09:00). Any care logged later wakes the otter; that is the kit's rule.
+   **Staying asleep.** Care logged by Lantern Hour or Lullaby Count belongs to going to sleep. So `logBedtimeCare` (the one function both use) reads `useRaftUp().mine` for tonight first and, when it is true, calls `setWhereabouts({ state: 'asleep', until: asleepUntil(now()) })` again once `logCare` has resolved. The silent auto-close (4.5.4) does this only when it closes **tonight's** record.
 3. Store `seen.raftNight = night` in device prefs when the Pearl drop has played.
 
 Reference values (local time): hold at 20:00 → 05:00 next day; 22:30 → 06:30; 01:00 → 09:00; 04:30 → 12:30.
@@ -556,7 +563,7 @@ In `mine` and `rafted` the otters breathe slowly: `breath = breathClock(getPatte
 interface EchoDoc {
   v: 1;
   by: MemberId; at: ServerTime;          // `at` is used for ordering only; never rendered
-  beats: number[];                       // ms; [in, out, in, out, …]; normalised; even length, 8..120 entries
+  beats: number[];                       // ms; [in, out, in, out, …]; normalised; even length, 8..60 entries
   totalMs: number; cycles: number;       // sum(beats), beats.length / 2
   input: 'hold' | 'tap';
   note?: string;                         // at most 60 characters
@@ -792,8 +799,8 @@ One fixed line at the bottom: "Lantern Hour stays on this phone. {partnerName} s
 9. Solo breath runs the calm kit's pacer, shows the dozing strip only when paired and the partner's otter is not on a voyage, and logs through `toCare`.
 10. Lantern Hour: first visit opens setup; exactly three items can be chosen; lighting starts a 30-minute dim whose look matches `lanternPhase` after backgrounding the app for ten minutes; ticks toggle; "Lanterns out" logs one `winddown` entry at share `me` and a second close the same night logs nothing.
 11. A lantern left lit is closed silently on the next Tandem visit after 90 minutes, with at most 30 minutes credited and no toast.
-12. Parking a line creates one private care item (`module: 'pet-rituals'`, `once`, dated the carry day, morning); the next local day it appears in `useToday()` and as the morning card on Tandem home; ticking it logs a `goal` entry. Editing the line the same night updates the same item; writing a new line the next night archives the previous one.
-13. Raft Up alone: after the hold the screen shows the kelp-wrap scene with the caption "Wrapped in kelp. Anchored for the night.", no text about the partner, and `useWhereabouts(me)` reads `asleep` until the later of eight hours and 05:00 local.
+12. Parking a line creates one private care item (`module: 'pet-rituals'`, `once`, dated the carry day, morning); the next local day it appears in `useToday()` and as the morning card on Tandem home; ticking it logs a `goal` entry. Closing a Lantern Hour opened with an `item` that is already ticked today still logs one entry. Editing the line the same night updates the same item; writing a new line the next night archives the previous one.
+13. Raft Up alone: after the hold the screen shows the kelp-wrap scene with the caption "Wrapped in kelp. Anchored for the night.", no text about the partner, and `useWhereabouts(me)` reads `asleep` until the later of eight hours and 05:00 local, and still does after "Lanterns out" or a Lullaby Count later that evening. In a both-holding finish the pad stays on screen until the result scene appears.
 14. Raft Up second: opening `/raft` after the partner held shows their otter wrapped with a paw out and their paw on the pad; my hold produces the raft-up scene with all five lanterns and one Pearl drop.
 15. **Two phones.** A records and keeps an echo; within about a second B's Tide Breath menu shows it under "From {A's otter}" with a "new" dot and B's inbox has one gift item. B breathes along and sends a ripple; A's row shows the ripple line. Then A opens `/raft` and holds: A sees the kelp wrap. B opens `/raft`, sees A's paw resting, and holds: both phones show the raft-up scene (A's plays the arrival sequence without any tap), and the couple wallet has gained exactly 1 Pearl for that night.
 16. **Two phones, privacy.** A sets a lantern time, lights the lantern, ticks two things and parks the line "Buy stamps". On B's phone no Tandem screen, no Cove screen and no synced collection readable by B contains the lantern time, the ticks or the text "Buy stamps".
@@ -824,6 +831,7 @@ L. v1 is about 2 800 lines without tests. Stage 2 adds about 900 (live duet 350,
 | `logic/night.ts` | `asleepUntil`, `lastNight`, ceremony scene key from `useRaftUp()` | 50 |
 | `data/echoes.ts` | `useEchoes()` (mine, theirs, validated, newest first), `saveEcho`, `deleteEcho`, `rippleBack` | 120 |
 | `data/prefs.ts` | typed wrappers over `@/core/prefs` for the keys in 5.3 | 80 |
+| `query.ts` · `logic/params.ts` | the one place that reads the query string · `resolveTool`, `parseFrom`, `carry` (pure) | 15 · 60 |
 | `content/lantern.ts`, `content/breath.ts`, `content/raft.ts` | sections 6.1 to 6.6 | 200 |
 | `components/EchoSwell.tsx` · `ThumbPad.tsx` · `LanternGarland.tsx` · `LanternRow.tsx` · `DozingStrip.tsx` | 3.9 | 190 · 110 · 120 · 70 · 30 |
 | `screens/Home.tsx` · `BreathMenu.tsx` · `SoloBreath.tsx` | 3.1 to 3.3, with the settings sheet | 190 · 130 · 90 |
@@ -841,6 +849,7 @@ L. v1 is about 2 800 lines without tests. Stage 2 adds about 900 (live duet 350,
 - **Checklist carry-over**: `carryDay` either side of midnight and either side of 05:00, `cleanLine`, `planCarry` with every reference case in 4.5.5.
 - **Lantern**: `lanternPhase` reference values, `isLanternTime` for lantern times before and after midnight, `shouldLog`, the auto-close decision.
 - **Night**: `asleepUntil` reference values, `lastNight`.
+- **Entry links**: every row of the parameter table in section 3, both forms of `from`, rejected values (absolute URLs, unknown shapes).
 - **Squeeze pattern** [stage 2]: `squeezePattern` validity and rounding.
 - A copy test that greps `content/*.ts` for the banned words and for digits followed by "am" or "pm" inside any string that contains `{their}` (no partner-time copy).
 
@@ -854,9 +863,8 @@ Logic and tests first (`echo`, `carry`, `lantern`, `night`, `phase`); then `Raft
 
 | To | Request | Until then |
 |---|---|---|
-| `pet-cove-kit` | In `useToday()` ordering, place due `once` items whose `module` is `pet-rituals` before other due rows (or add a general `pinDay?: LocalDay` on `CareItem`), so the line for tomorrow is the first Today row as designed. | The row sorts among morning rows by creation time; Tandem home shows it first in its own card. |
+| nav owner | `useNav()` has no query accessor. File `docs/requests/pet-rituals--nav-query.md` proposing `nav.query` (the journal and loom ask for the same). | `query.ts` wraps wouter's `useSearch` and is the only file touching it. |
 | `pet-cove-kit` | When ripples ship, include an `us` template completed by a `breath` entry with `together: true` (the trigger shape needs a `together` condition). | Nothing to do: this module only sets the flag. |
-| `pet-cove-kit` | Confirm `raftUp()` can reject and with what, so the ceremony's error toast matches. | Any rejection keeps the pad and shows the toast. |
 | fx owner | `haptics.pattern(ms: number[])` for stored squeezes [stage 2]. | Repeated `haptics.light()` calls as in 4.4. |
 | services owner | A scheduled self-notification (`notify.me` with a delivery time), as Forage also requests, for an optional Lantern Hour reminder [stage 2]. | In-app offer only. |
 | ui owner | A scoped night tone for a single screen, if `Screen` has none. | Device theme. |
@@ -878,3 +886,21 @@ Logic and tests first (`echo`, `carry`, `lantern`, `night`, `phase`); then `Raft
 **Stage 2 (specified above):** live duet with thumb input and in-step glow (4.3); paw squeeze, live and stored (4.4); an optional Lantern Hour reminder once scheduled self-notifications exist.
 
 **Later ideas (not specified):** thumb input and in-step glow while following an echo; pinning a favourite echo so it is never replaced; a two-person Unknot where one phone reads the prompts for both; lantern lengths of 15 or 45 minutes; a seasonal garland for the ceremony from the goods kit; a gratitude line at lights-out that hands off to Reed Notes.
+
+---
+
+## Changes
+
+Corrected against the kits as built. If you already coded one of these, please adjust it.
+
+- Links: `tool=duet` (sent by Still Water) is handled; `from` also accepts an encoded `/f/…` path (sent by Forage);
+  `query.ts`, `resolveTool`, `parseFrom` and `carry` added (3, 11.2, 11.5).
+- `buildBeats` step 2: a final out-breath is lengthened only when shorter than **half** the median, which is what the
+  reference table showed; its second row now reads `[4500, 5500, 3000, 5000]`, as step 1 gives; the phase before a dropped `in` ends at that `in` (4.2.2). An echo has 8..60 beats.
+- `PawHold` stays mounted while `settling`; the kit shows the error toast for a failed hold (3.8).
+- Lantern Hour and Lullaby Count no longer wake an otter that is rafted for the night (4.6.2, *Staying asleep*).
+- Lullaby Count: `onDone` logs but does not navigate (3.7). Solo breath handles a stored pattern that is not offered (3.3).
+- `done-for-today` retries without the item id (4.1, 4.5.6); a full care list keeps the parked text (4.5.5).
+- No ripple on a deleted echo; a recovered echo session logs without `together` (4.2.3, 4.2.7).
+- Stage 2 duet: `dropTimeoutMs`, `countdown={false}`, pacer keyed by `startAt`, local Done state (4.3).
+- Two requests to `pet-cove-kit` removed: the Today order is built and `raftUp()` is documented.

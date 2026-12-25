@@ -64,8 +64,8 @@ the pack index and starting shows "Couldn't fetch the cards yet. They'll be here
 called "your partner" in flame lines, only my heart button is shown, the finish ceremony and "Wave over" are
 wrapped in `PartnerGate`, and no Pearl can be earned.
 
-**Realtime.** v1 sends no channel messages and sets no presence state. It reads `usePresence()` only to show the
-"here too" dot. Document sync is fast enough for a card flip.
+**Realtime.** v1 sends no channel messages. It sets one presence key, `usDecks: sid`, while a player is mounted, only
+to show the "here too" dot. Document sync is fast enough for a card flip.
 
 **Boundary.** No scoring, guessing, bluffing or winners: those are Party's. `Prompt.guessable` is ignored and
 `AnswerInput mode="guess"` is never used here.
@@ -194,11 +194,12 @@ Rendered in Night Cove tokens whatever the app theme (11.3, item K7). While it i
 
 ### 3.5 Finish sheet and recap
 
-**Finish sheet** (one phone, paired, not duo): a bottom `Sheet` titled "Blow it out together". Two
+**Finish sheet** (paired, unless `togetherByPhones` is already true, 4.10): a bottom `Sheet` titled "Blow it out together". Two
 hold-to-confirm buttons labelled with the two names; each fills like a rising tide over 1.0 s. When both have
 been held (either order, within 30 s) the session finishes with `together: true`. A text button **Finish
-quietly** finishes with `together: false`. In duo, and when unpaired, there is no sheet: the footer button
-finishes at once.
+quietly** finishes with `together: false`. When both phones have clearly followed along (`togetherByPhones`), and
+when unpaired, there is no sheet: the footer button finishes at once. A partner who only peeked in for a card or two
+therefore never costs a couple sharing one phone their Pearl.
 
 **Recap** (`/session/:sid` once `endedAt` is set): title "Talked by lantern light", the date, deck title,
 "5 cards · about 20 minutes", one closing line (6.4), then the cards that were reached, each as a compact
@@ -465,9 +466,9 @@ from the session document alone.
 | Case | `together` |
 |---|---|
 | Unpaired | `false` |
-| One phone, finish sheet, both names held | `true` |
-| One phone, "Finish quietly" | `false` |
-| Duo | `true` when each member has a stamp on at least `ceil(count / 2)` of the `c<i>` entries, else `false` |
+| `togetherByPhones(s)`: each member has a stamp on at least `ceil(count / 2)` of the `c<i>` entries (judged after step 1) | `true`, no sheet |
+| Otherwise, finish sheet, both names held | `true` |
+| Otherwise, "Finish quietly" | `false` |
 
 **Qualifies for rewards** (pure, `qualifies(s)`): `endedHow === 'finished'`, at least `min(3, count)` cards
 reached, and `endedAt - startedAt >= 120_000`. A session that does not qualify ends exactly the same way on
@@ -507,7 +508,9 @@ deals at Swim and at the effective dial; Dive never appears here.
 ### 4.13 Two phones on one session (v1 mirror rules)
 
 - `duo = partner != null && Object.values(s.cards ?? {}).some((c) => c.by[partner.id] != null)`.
-- Presence dot: `usePresence().online && usePresence().at?.startsWith(link('us-decks', '/session/' + sid))`.
+- Presence dot: `usePresence().online && usePresence().state.usDecks === sid`. The player calls
+  `setPresence({ usDecks: sid })` on mount and `setPresence({ usDecks: null })` on unmount. (`usePresence().at` only
+  ever names the feature, `/f/us-decks`, never a sub-path, so it cannot tell which session is open.)
 - Every control works on both phones. All shared state is in the session document and the kit's deal; nothing
   is held only in one phone's memory except the swipe offset and the 3-second stamp timer.
 - The non-host phone's own private mutes are honoured by the kit on that phone (automatic swap or veil). In a
@@ -617,7 +620,7 @@ useMySetting('us-decks.introSeen', false);
 | Sealed documents | None in v1. Later: `us-decks.answers`, courtesy-sealed pairs |
 | Compare-and-set | None in v1. Every field is single-purpose and either absolute and idempotent (`at`, `flame`, `talk`, `endedAt`), a per-key map merge (`cards.c<i>`, `cards.c<i>.by.<member>`, `talked.<id>`), or an atomic increment (`talkMs`). Later: `litAt` latch, and the seal kit's own edit / unsend |
 | Channel traffic | None in v1. Later: `us-decks.live` (4.14), cosmetic only |
-| Presence | Read only (`usePresence().at`) |
+| Presence | State key `usDecks`: the open session's id, `null` on unmount (4.13) |
 | Other modules' data | Reads and writes only through kit APIs. The deal lives in `us-prompt-kit.deals.<month>`, saved cards in `us-seal-kit.talkLater` |
 
 Sizes: a session document with 10 cards is under 3 KB; a heart about 0.6 KB; a progress document under 2 KB.
@@ -811,8 +814,9 @@ Settings on `/settings`, below the kit's panel:
     and appears under the Ours filter on `/hearts`.
 11. "We're talking" dims the screen, counts up, keeps the screen awake where supported, and returns with one
     tap; the time is added to `talkMs`.
-12. Finish sheet: holding both names finishes with `together: true`; "Finish quietly" with `false`. The recap
-    lists exactly the reached cards.
+12. Finish sheet: holding both names finishes with `together: true`; "Finish quietly" with `false`. It still
+    appears when the partner's phone showed only one card, and is skipped once both phones have stamped at least half
+    the cards. The recap lists exactly the reached cards.
 13. Rewards: a qualifying session fires `deck.session` once per phone present; a together one also fires
     `deck.session-together` keyed by the local day; a Deep End or Dive session passes `quiet: true` and shows
     no celebration; a session under two minutes fires nothing (unit test of `qualifies`).
@@ -820,7 +824,8 @@ Settings on `/settings`, below the kit's panel:
     "Still glowing" within 2 s; B joins and sees the same card text as A. A taps Next → B shows card 2 and both
     name the same partner as holding the flame. B taps Swap → both show the same new text and no author. B
     hearts → A sees B's heart; A hearts → both show "Ours". A taps We're talking → both dim; B taps Back to the
-    cards → both return. A goes to the last card and finishes → both show the recap with three cards.
+    cards → both return. The script rests at least 4 s on each card so both phones stamp it. A goes to the last card
+    and finishes with no finish sheet → both show the recap with three cards.
 15. Mirror convergence: both phones tapping Next at the same moment advance exactly one card (unit test of the
     absolute cursor write plus the e2e step above).
 16. Takeover: a non-host phone that sees no deal for 8 s proposes one, and both phones end on the same cards.
@@ -844,7 +849,11 @@ M. v1 is about 1,350 lines of code plus about 350 lines of tests. Content is one
 ```
 src/features/us-decks/
   feature.ts            id 'us-decks', title 'Lantern Decks', tagline 'A reason to talk. No winners, no homework.',
-                        icon '🏮', keywords ['questions', 'conversation', 'cards', 'talk'], needsPartner false
+                        icon '🏮', keywords ['questions', 'conversation', 'cards', 'talk'], needsPartner false,
+                        shelf 'talk', models ['same-room', 'shared-state'], minutes [5, 25], soloPlay 'full',
+                        offlineSolo true, tags ['conversation'], quickActions [{ id: 'one', label: 'Just one card',
+                        icon: '🏮', link: '/f/us-decks/one' }], description 'Light a lantern, draw a few cards and
+                        talk. It starts easy, goes a little deeper and always lands somewhere light.'
   App.tsx               useUs(), route switch
   session.ts (+test)    mintSid, parseSid, refOf, CARD_COUNT, previewDepth, settingFor, resolvePacks, nextFirstUp,
                         first/second/flameStep, clampCursor, isLive, reached, isDuo, togetherByPhones, qualifies,
@@ -868,7 +877,8 @@ src/features/us-decks/
 - `resolvePacks` and `settingFor` for a pack, Surprise us (apart and not), The Deep End, Across the Water.
 - `nextFirstUp`: alternates across sessions, first-ever, unpaired. `first(i)` alternation.
 - Cursor: clamp, absolute idempotency (applying the same `goTo` twice equals once).
-- `reached`, `isDuo`, `togetherByPhones` (thresholds at `ceil(count / 2)`), `qualifies` (each of the three
+- `reached`, `isDuo`, `togetherByPhones` (thresholds at `ceil(count / 2)`; one partner stamp out of five → `false`,
+  so the sheet shows), `qualifies` (each of the three
   conditions), `isQuiet`, `isLive` at the 24 h boundary, `aboutMinutes`, `totals`.
 - `tileState` for the four states; `groupHearts`; `readAloud` per form.
 - `copy.test.ts`: bank sizes, only known tokens, and none of: "shell" (outside the currency component),
@@ -884,7 +894,7 @@ The builder files the requests as `docs/requests/us-decks--<topic>.md` and uses 
 | K1 | prompt | **Request:** honour `mix.custom` in sessions (at most one eligible unused custom card per session, at a `deeper` position, about one session in three) | Pass the flag; sessions contain pack cards only |
 | K2 | prompt | **Request:** mark a session card `shown` only once a feature reports it (for example `deal.markShown(i)`), instead of marking the whole deal when it resolves | Mark unreached cards `passed` at finish (4.10). Drifted sessions leave theirs `shown` |
 | K3 | prompt | **Request:** `listPrompts(packId)` or `Pack.prefix`, for exact lantern completion (later) | The count-based rule in 4.16 |
-| K4 | common | **Request:** feed template for `deck.session-together` reads "talked by lantern light" | Whatever the table says |
+| K4 | common | Settled: the kit's table says "spent a Lantern Decks evening". Use it; no request | None |
 | K5 | common | `refLink` produces `/f/us-decks/card/<id>` and `/f/us-decks/session/<sid>`; `sendWave`, `moment`, `hasMoment`, `canHandoff`, `WhoDot`, `useUs` as specified | None |
 | K6 | seal | `saveForLater`, `TalkLaterSheet` as specified | None |
 | K7 | ui | A way to render a subtree in Night Cove tokens regardless of the app theme (check `docs/api/ui.md`) | A full-screen `bg-bg` panel with `text-ink-3` in the current theme |
@@ -922,3 +932,13 @@ card; single-card deep link; hearted list; settings; progress recording; rewards
 4. The Ours deck and own-list sessions (4.16).
 5. Completion lanterns and Reshuffle; couple-written cards inside sessions once K1 lands (4.16).
 6. Full log screen with month sections; home widget with a card of the evening; a thread per card.
+
+---
+
+## Changes
+
+Critic pass. Check these if you have already coded them:
+
+- The finish sheet shows whenever the couple is paired and `togetherByPhones` is false, not only when "not duo" (3.5, 4.10, checklist 12).
+- The "here too" dot uses the presence state key `usDecks`; `usePresence().at` never contains a sub-path, so the old test could never be true (2, 4.13, 5).
+- K4 is settled with the kit's wording. K1 to K3 remain open requests. Manifest fields added (11.1).

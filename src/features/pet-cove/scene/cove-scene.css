@@ -1,0 +1,24 @@
+/* Motion for the things pet-cove draws on the water. Every class is left off under reduced motion. */
+@keyframes pc-bob { 0%, 100% { transform: translateY(0) rotate(-1.4deg); } 50% { transform: translateY(3px) rotate(1.4deg); } }
+@keyframes pc-flag { 0%, 100% { transform: skewY(0deg); } 50% { transform: skewY(-5deg) scaleX(0.95); } }
+@keyframes pc-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
+@keyframes pc-join { 0%, 45% { filter: none; } 60% { filter: brightness(1.25) drop-shadow(0 0 7px #fff); } 100% { filter: none; } }
+@keyframes pc-half-in { 0% { transform: translate(15px, -9px); opacity: 0; } 45%, 100% { transform: none; opacity: 1; } }
+@keyframes pc-rise { from { transform: translateY(26px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pc-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pc-parcel { 0%, 100% { transform: translateY(0) rotate(-3deg); } 50% { transform: translateY(4px) rotate(3deg); } }
+@keyframes pc-untie { 0% { transform: none; } 30% { transform: rotate(-7deg) scale(1.05); } 60% { transform: rotate(6deg) scale(1.08); } 100% { transform: scale(1.22); opacity: 0; } }
+@keyframes pc-lift { from { transform: translateY(24px) scale(0.86); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pc-off { from { transform: translateX(0); } to { transform: translateX(var(--pc-off, 480px)); } }
+
+.pc-bob { animation: pc-bob 4s ease-in-out infinite; transform-origin: 50% 80%; }
+.pc-flag { animation: pc-flag 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 0 50%; }
+.pc-glow { animation: pc-glow 2s ease-in-out infinite; }
+.pc-join { animation: pc-join 1.2s ease-out both; }
+.pc-half-in { animation: pc-half-in 1.2s ease-in both; }
+.pc-rise { animation: pc-rise 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.pc-fade { animation: pc-fade 0.35s ease-out both; }
+.pc-parcel { animation: pc-parcel 3.2s ease-in-out infinite; }
+.pc-untie { animation: pc-untie 0.6s ease-in both; }
+.pc-lift { animation: pc-lift 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.pc-off { animation: pc-off 1.6s cubic-bezier(0.55, 0, 0.9, 0.6) both; }

@@ -124,6 +124,8 @@ export interface CareItem {
   per?: Record<MemberId, { tiny?: string; perDay?: number; pausedUntil?: LocalDay }>;
   /** ids this item had before a privacy change */
   prevIds?: string[];
+  /** 'once' items: the day it was done. Written by the kit, so it stays done after its history is out of reach */
+  doneOn?: LocalDay;
 }
 
 export type CareItemInput = Omit<CareItem, 'id' | 'createdAt'> & { id?: string };
@@ -294,7 +296,7 @@ export interface MemberState {
   asleepUntil?: ServerTime;
   lowTide?: { on: boolean; since: LocalDay; until?: LocalDay; visible: boolean; wish?: WishChip };
   /** closed Low Tide periods, newest last, at most 12 */
-  rests?: { from: LocalDay; to: LocalDay }[];
+  rests?: { from: LocalDay; to: LocalDay; visible?: boolean }[];
   /** only when shared */
   shelter?: { until: ServerTime; wish?: WishChip };
   sky?: { icon: SkyIcon; until: ServerTime };
@@ -327,6 +329,8 @@ export interface PearlDoc {
   made: number;
   lastMadeDay?: LocalDay;
   stepped: Record<MemberId, LocalDay>;
+  /** the latest completed pair, so a phone that stopped mid-settle can still pay it out */
+  last?: { by: MemberId; day: LocalDay; sameDay: boolean; pairKey: string };
 }
 /** raft/settings */
 export interface RaftSettings {

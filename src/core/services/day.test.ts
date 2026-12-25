@@ -10,6 +10,7 @@ import {
   isDayKey,
   monthKey,
   startOfDay,
+  utcMonth,
   weekKeyOf,
   weekdayOf,
 } from './day';
@@ -187,5 +188,12 @@ describe('createDay', () => {
     expect(d.endOf()).toBe(utc('2026-12-26T00:00:00Z'));
     expect(d.startOf('2026-12-01')).toBe(utc('2026-12-01T00:00:00Z'));
     expect(d.add('2026-12-25', 7)).toBe('2027-01-01');
+  });
+});
+
+describe('utcMonth', () => {
+  it('is the same on both phones, whatever their zones', () => {
+    expect(utcMonth(utc('2026-12-31T23:59:59.999Z'))).toBe('2026-12');
+    expect(utcMonth(utc('2027-01-01T00:00:00Z'))).toBe('2027-01');
   });
 });

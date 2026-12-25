@@ -1,0 +1,173 @@
+# Seal Kit (`@/kits/us-seal-kit`)
+
+"Hidden until…" for the Together domain: sealed pairs (answer first, then both open), envelopes that open by a rule,
+double-blind matching, kind one-tap replies and a shared talk-later list.
+Spec: `docs/specs/us/us-seal-kit.md`. Demo: `http://127.0.0.1:5173/src/kits/us-seal-kit/dev/demo.html`
+(`?page=pair|states|clams|envelopes|sheet|swipe|talk|live`; "live" needs a signed-in Raft, the rest does not).
+
+Hooks and actions need a signed-in Raft (`useMe()` throws without one). The second partner may still be missing:
+everything is sealed "for when they arrive".
+
+## Which one do I need?
+
+| I want… | Use |
+|---|---|
+| both answer blind, then read each other's | `useSealedPair` + `SealedPairView` |
+| a letter that opens on a date, on a mood, after an event, or when I say so | `sealEnvelope`, `useEnvelopes`, `EnvelopeCard`, `OpenEnvelopeSheet` |
+| find what we both want without exposing a no | `useBlindMatch` + `SwipeStack` |
+| two private rankings, one fair result | `useSealedPair<string[]>` + `overlapRank`, `overlapWinners` |
+| let the partner answer something vulnerable kindly | `ResponseTray` |
+| park a topic for a real conversation | `SaveForLaterButton`, `TalkLaterSheet` |
+
+**You pass the collection** (`<your-module-id>.<name>`); the kit stores its documents there. Do not put documents of
+your own in that collection.
+
+## Sealed pair
+
+```ts
+useSealedPair<T>(collection, pairId, opts?: { rule?: PairRule; lapseHours?: number | null }): SealedPair<T>
+useSealedPairs<T>(collection, opts?): { pairId; state: PairState<T> }[]   // pairs with a sealed part, newest pairId first
+usePrivateDraft<T>(collection, key): { draft: T | undefined; save(body); clear() }
+```
+
+- `rule`: `{ type: 'both-in' }` (default) or `{ type: 'at', when }`. `lapseHours` (default 72): a lone answer becomes a
+  letter the partner may read after that time; `null` never lapses. The first sealed part fixes these terms.
+- `pairId`, `deckId`, draft keys: letters, digits, `_` and `-`, starting with a letter or digit. A dot throws
+  `SealError('bad-id')`.
+
+| `SealedPair` | |
+|---|---|
+| `state.status` | `'empty' \| 'mine-only' \| 'theirs-only' \| 'both' \| 'revealed'` |
+| `state.mine` | `body, sealedAt, teaser?, pending, openToPartner: false \| via, locked, lapsesAt?, removed?` |
+| `state.theirs` | `exists, teaser?, removed?`; `body, via, sealedAt` **only once I may read it** |
+| `state.waiting` | why theirs is still closed: `'partner' \| 'rule' \| 'sync'` |
+| `state.draft, opensAt, revealedAt, seenAt, ready` | wait for `ready` before drawing an empty composer |
+| `saveDraft(body)`, `clearDraft()` | private, saved 600 ms after the last change, on all my phones |
+| `seal(body, { teaser? })` | works offline |
+| `editBeforeReveal(body, { teaser? })`, `unsend()` | need a connection; reject with `already-open` when the partner was faster |
+| `sendMineNow()`, `removeMine()`, `markSeen()` | |
+
+```tsx
+const pair = useSealedPair<{ text: string }>('us-tide-question.answers', dayKey);
+<TextArea label="Your answer" value={text} onChange={(v) => { setText(v); pair.saveDraft({ text: v }); }} />
+<TeaserField value={teaser} onChange={setTeaser} />
+<Button onClick={() => pair.seal({ text }, { teaser }).catch((e) => toast(sealErrorMessage(e)))}>Seal it</Button>
+<SealedPairView state={pair.state} actions={pair} onEdit={openComposer}
+  renderBody={(b, by) => <p>{b.text}</p>} onRevealed={() => moment('question.pair', { about: ref })} />
+```
+
+`SealedPairView { state; renderBody(body, by); actions?; onEdit?; onWave?; onRevealed?; allowSendNow? = true; quiet?;
+labels?: { waiting?; sendNow?; open? } }`. It shows each button only when it is possible and confirms the two that
+cannot be undone. `onRevealed` fires once per ceremony, also when the screen is left half-way; it does not fire for a
+lone letter or on later visits. Without `actions` it is read-only. `quiet`: calm wording, no idle motion, no sound.
+
+`Clam { color; state: 'dim' | 'sealed' | 'ajar' | 'open'; teaser?; size? = 120; label }` for list rows (`size={28}`);
+the teaser tag shows from 72 px. Pass `label=""` when text beside it says the same.
+
+## Envelopes
+
+```ts
+sealEnvelope<T>(collection, { to?, label, rule, body, strength?, announce?, hideUntilOpenable?, meta? }): Promise<string>
+useEnvelopes<T>(collection, { box: 'inbox' | 'sent' | 'opened' }?): Envelope<T>[]
+useEnvelope<T>(collection, id): Envelope<T> | undefined
+openEnvelope(collection, id, { tellSender? }?): Promise<{ told: boolean }>     tellSenderNow(collection, id)
+editEnvelope(collection, id, { label?, body?, rule?, meta? })                  releaseEnvelope(collection, id)
+unsendEnvelope(collection, id): Promise<'removed-unopened' | 'removed-after-open'>
+markDone(ref)   useDoneAt(ref)   useCanOpen(e)   canOpen(e, now, today, doneAt?)   describeRule(rule, ctx)
+```
+
+| Rule | Opens |
+|---|---|
+| `{ type: 'at', when }` | at that server time |
+| `{ type: 'on-day', day: 'YYYY-MM-DD' }` | from that day on the reader's phone |
+| `{ type: 'reader-choice', label }` | whenever the reader decides. Write the label to follow "Open when…" |
+| `{ type: 'after', ref }` | once anyone calls `markDone(ref)`; the open sheet also asks the reader "Did it happen?" |
+| `{ type: 'author' }` | when the author calls `releaseEnvelope`. Always `strict` |
+
+```tsx
+const inbox = useEnvelopes<{ text: string }>('us-bottles.notes', { box: 'inbox' });
+{inbox.map((e) => <EnvelopeCard key={e.id} envelope={e} look="bottle" onOpen={() => setOpening(e.id)} />)}
+<OpenEnvelopeSheet collection="us-bottles.notes" envelope={inbox.find((e) => e.id === opening)} look="bottle"
+  open={opening !== null} onClose={() => setOpening(null)} renderBody={(b) => <p>{b.text}</p>}
+  onOpened={({ told }) => { if (told) moment('bottle.opened', { about: ref }); }} />
+```
+
+`EnvelopeCard { envelope; look: 'bottle' | 'letter' | 'capsule'; size?: 'card' | 'row'; onOpen(); onPress?() }`:
+`onOpen` for openable and opened ones, `onPress` while sealed. The sheet remembers the envelope it was opened with, so
+it does not matter that an opened one leaves the inbox list.
+
+## Blind match
+
+```ts
+useBlindMatch(collection, deckId, optionIds, { shareDone? }?): BlindMatch
+// { ready, vote(id, v), unvote(id), myVotes, queue, mineLeft, matches, matchedAt, newMatches, ackMatches(ids?), done, resetMine(),
+//   partnerDone?, bothDone? }                                              the last two only with shareDone
+overlapRank(a, b): OverlapEntry[]      overlapWinners(ranked): string[]
+```
+
+```tsx
+const bm = useBlindMatch('us-dates.votes', 'main', cards.map((c) => c.id));
+<SwipeStack cards={bm.queue.map(byId)} keyOf={(c) => c.id} describe={(c) => c.title} allowLater
+  renderCard={(c) => <DateCard card={c} />} onVote={(c, v) => bm.vote(c.id, v)} onUndo={(c) => bm.unvote(c.id)} />
+```
+
+A match is recorded for good: taking a yes back later does not remove it. `SwipeStack` works with a list that shrinks
+as you vote (like `queue`) and with a fixed one. A `later` card comes round again at the end of `queue`. Always give
+`describe`; it is what a screen reader hears. The card face fills a 3:4 box, so let `renderCard` use `h-full`.
+
+## Replies and talk later
+
+```tsx
+<ResponseTray target={ref} by={partner?.id} askMore={prompt.askMore} quiet={isHard} />
+<SaveForLaterButton target={ref} text={prompt.text} />            // where?: 'in-person' | 'raft-check'; compact?
+<TalkLaterSheet open={open} onClose={close} where="in-person" />
+```
+
+`saveForLater(target, text, where)`, `useTalkLater(where?, { includeDone? })`, `markTalked(id, done?)`,
+`moveTalkLater(id, where)`, `removeTalkLater(id)`. The tray renders nothing when `by` is me.
+
+## Errors
+
+Actions reject with `SealError` (`code`: `offline`, `already-open`, `nothing-sealed`, `removed`, `not-open-yet`,
+`not-yours`, `too-big`, `bad-rule`, `bad-id`, `busy`). `sealErrorMessage(e)` is a friendly line for any error; toast it.
+After a refused `editBeforeReveal` the new words are kept as the private draft.
+
+## Data
+
+| Collection | Ids | Notes |
+|---|---|---|
+| yours, pairs | `<pairId>.p.<member>` part · `<pairId>.g` gate · `<pairId>.s.<member>` slip | the slip (draft, seen stamp) is private |
+| yours, envelopes | `<id>` · `<id>.p` unreleased strict · `<id>.o` quiet open stamp | the last two are private |
+| yours, votes | see `ids.ts` (`yesId`, `privateVotesId`, `latchId`) | noes, laters and acknowledgements are private |
+| `us-seal-kit.talkLater`, `us-seal-kit.done` | random · hash of the ref | shared |
+| setting `us-seal-kit.replied` | | mine; newest 150 replies |
+
+**Two strengths.** *Courtesy* (pairs, and envelopes with any rule but `author`): the body does sync to the partner's
+phone; the kit just never hands it to the UI early. That is a promise, not a security boundary. *Strict* (drafts,
+unreleased `author` envelopes, noes, quiet open stamps): private documents that never leave the author's phones.
+
+## Do and don't
+
+- Do take the partner's words only from `state.theirs.body` and `envelope.body`. Never read the collection yourself.
+- Do call `moment()` in `onRevealed` with the key `<collection>:<pairId>`. The kit grants, notifies and posts nothing.
+- Don't mention a teaser, label or answer in a notification or feed line, or announce a quiet open (`told === false`).
+- Don't pass a sealed body as the `text` of `saveForLater`.
+- Don't change `pairId` rules between releases: they are the storage key.
+
+## Differences from the spec
+
+1. **Knowing that the cache is current.** The spec reloads the collection before an opening; `db.load` never refetches.
+   `sync-logic.ts` waits for a connection with nothing syncing plus 400 ms, and starts again after each drop. One gap is
+   described in `docs/requests/us-seal-kit--db-refresh.md`.
+2. `status` is also `revealed` after the partner deleted theirs (`theirs.removed`), so my own words stay on screen.
+3. `slip.draft` is stored as a one-element list, because a merge would otherwise mix the fields of two drafts.
+4. `editEnvelope` replaces the whole document (compare-and-set) instead of merging, for the same reason.
+5. `unsendEnvelope` on an unannounced strict envelope deletes it without leaving a tombstone the partner could notice.
+6. The tray picks its lines with a small local generator rather than `rng` from `@/core/gamekit`.
+7. The perched otters are 46 px, not 28, and clock times follow the phone's own style ("7:30 PM" or "19:30").
+8. `SwipeStack` calls `onVote` at once and `onEmpty` when the last card has left (220 ms).
+
+## Tests
+
+`node scripts/check.mjs us-seal-kit` (rules, races in both server orders, components) and
+`node scripts/play.mjs us-seal-kit` (two phones on the live playground).

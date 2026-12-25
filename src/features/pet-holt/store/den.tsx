@@ -1,0 +1,261 @@
+// The den's one store: every hook over the collections and the inventory, and every write (spec 4.5 to 4.8).
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { sfx } from '@/core/fx';
+import { link } from '@/core/nav';
+import { ConflictError, OfflineError, db, now, useCollection, useConnection, useMe, usePartner, useSpace, type Member } from '@/core/sdk';
+import { activity, day, rewards, useMySetting, useNudge, useSpaceSetting } from '@/core/services';
+import { toast } from '@/core/ui';
+import { useCoveSettings } from '@/kits/pet-cove-kit';
+import { getItem, itemName, markInUse, useGoodsReady, useInventory, type OwnedItem } from '@/kits/pet-goods-kit';
+import { useOtter } from '@/kits/pet-otter-kit';
+import { S, hint } from '../content/strings';
+import { flags as flagsOf, type FlagView } from '../logic/flags';
+import { findBumped, liftReason, mayHop, planHop, planMove, type MoveContext, HOP_AFTER_MS, HOP_OTHER_AFTER_MS } from '../logic/moves';
+import { buildState, laneCount, pieceDef, piecesIn, type PlacementRow } from '../logic/pieces';
+import { ROOMS, nookKeyOf, nooksOf } from '../logic/rooms';
+import type { Action, DenPiece, DenState, LiveRoom, MemberId, MoveReason, Placement, PlacementWrite, RoomKey } from '../types';
+import { BUILDS, useCrates, type Crates } from './crates';
+import { useLiveDen, type LiveDen } from './live';
+import { useAway } from './seen';
+
+export const PLACEMENTS = 'pet-holt.placements';
+export type SoundSetting = 'off' | 'tap';
+
+export interface Den {
+  /** placements and inventory have been read at least once */
+  ready: boolean;
+  state: DenState;
+  me: Member;
+  partner: Member | null;
+  spaceId: string;
+  myNook: RoomKey;
+  online: boolean;
+  quiet: boolean;
+  sound: SoundSetting;
+  live: LiveDen;
+  crates: Crates;
+  flags: FlagView;
+  tapFlag(id: string): void;
+  otterName(id: MemberId): string;
+  personName(id: MemberId): string;
+  /** Try to do something with a piece. Returns why not, or null when it is on its way. */
+  act(id: string, action: Action): MoveReason | null;
+  /** Why a piece cannot be lifted in this room, or null. */
+  canLift(id: string, room: RoomKey): MoveReason | null;
+  hintFor(reason: MoveReason, piece: DenPiece | undefined, room: RoomKey): string;
+  announce(text: string): void;
+  /** Close an arranging session: feed line, first-time reward, the offer to show my partner. */
+  wrapUp(): void;
+  /** Write a whole arrangement at once. */
+  noteLayout(writes: readonly PlacementWrite[]): void;
+}
+
+const DenContext = createContext<Den | null>(null);
+
+export function useDen(): Den {
+  const den = useContext(DenContext);
+  if (!den) throw new Error('useDen needs a DenProvider above it');
+  return den;
+}
+
+const report = (what: string) => (error: unknown) => console.warn(`[pet-holt] ${what}`, error);
+const soft = (name: string) => name.toLowerCase();
+
+export function DenProvider({ room, children }: { room: LiveRoom; children: ReactNode }) {
+  const me = useMe();
+  const partner = usePartner();
+  const space = useSpace();
+  const { online } = useConnection();
+  const [cove] = useCoveSettings();
+  const [sound] = useMySetting<SoundSetting>('pet-holt.sound', 'tap');
+  const [showFlags] = useMySetting('pet-holt.flags', true);
+  const [feedOn] = useSpaceSetting('pet-holt.feed', true);
+  const myOtter = useOtter(me.id);
+  const theirOtter = useOtter(partner?.id ?? '');
+  const goods = useGoodsReady();
+  const owned = useInventory({ owner: 'any' });
+  const { docs, loading } = useCollection<Placement>(PLACEMENTS);
+  const [claims, setClaims] = useState<ReadonlySet<string>>(new Set());
+  const ready = goods && !loading;
+
+  const nookIds = nooksOf(space.members).join('|');
+  const nooks = useMemo(() => nooksOf(space.members), [nookIds]);
+  const rows = useMemo(() => new Map<string, PlacementRow>(docs.filter((d) => d.data?.moved && d.data.room)
+    .map((d) => [d.id, { id: d.id, data: d.data, rev: d.rev, pending: d.pending === true }])), [docs]);
+  const state = useMemo(() => buildState({ nooks, owned, rows, claims, defOf }), [nooks, owned, rows, claims]);
+  const live = useLiveDen(room, partner?.id ?? null);
+  const crates = useCrates(me.id, space.id, owned, ready);
+  const away = useAway();
+  const [tapped, setTapped] = useState<ReadonlySet<string>>(new Set());
+  const flags = useMemo(() => (showFlags && partner ? flagsOf(state, me.id, away, tapped) : { shown: [], more: 0 }), [showFlags, partner, state, me.id, away, tapped]);
+  const [spoken, setSpoken] = useState('');
+  const nudge = useNudge('pet-holt:show');
+
+  const myNook = nookKeyOf(nooks, me.id) ?? 'west';
+  const otterName = useCallback((id: MemberId) => (id === me.id ? myOtter?.name ?? me.name : theirOtter?.name ?? partner?.name ?? ''), [me, partner, myOtter?.name, theirOtter?.name]);
+  const personName = useCallback((id: MemberId) => (id === me.id ? me.name : partner?.name ?? ''), [me, partner]);
+  const partnerName = partner?.name ?? '';
+
+  // the write functions read whatever is current when they run, so they keep their identity
+  const latest = { state, online, held: live.held, feedOn, nudge, partner, partnerRoom: live.partnerRoom, room, myNook };
+  const ref = useRef(latest);
+  useLayoutEffect(() => { ref.current = latest; });
+  const context = useCallback((): MoveContext => ({ me: me.id, now: now(), online: ref.current.online, held: ref.current.held }), [me.id]);
+
+  /** pieces I brought into a room since the last wrap-up */
+  const session = useRef(new Map<string, { to: RoomKey; at: number }>());
+  const settled = useCallback((write: PlacementWrite) => {
+    const { next, id } = write;
+    const shown = next.room === 'nook' || next.room === 'commons';
+    void markInUse(id, shown ? 'holt' : null).catch(report('could not tag the piece as in use'));
+    if (shown && next.arrived?.by === me.id && next.arrived.at === next.moved.at) {
+      session.current.set(id, { to: next.room === 'commons' ? 'commons' : ref.current.myNook, at: next.moved.at });
+    }
+  }, [me.id]);
+
+  const write = useCallback((change: PlacementWrite, wasShown: boolean): void => {
+    if (change.ifRev === undefined) {
+      void db.set(PLACEMENTS, change.id, change.next).catch(report('a move in my nook was refused'));
+      settled(change);
+      return;
+    }
+    setClaims((s) => new Set(s).add(change.id));
+    db.set(PLACEMENTS, change.id, change.next, { ifRev: change.ifRev })
+      .then(() => settled(change))
+      .catch((error: unknown) => {
+        const message = error instanceof ConflictError ? (wasShown ? S.conflictMoved(partnerName) : S.conflictFirst(partnerName)) : S.slow;
+        if (!(error instanceof ConflictError) && !(error instanceof OfflineError)) report('a move was refused')(error);
+        toast(message, { key: 'pet-holt', tone: 'warn' });
+        setSpoken(message);
+      })
+      .finally(() => setClaims((s) => { const rest = new Set(s); rest.delete(change.id); return rest; }));
+  }, [settled, partnerName]);
+
+  const act = useCallback((id: string, action: Action): MoveReason | null => {
+    const { state: current } = ref.current;
+    const planned = planMove(current, id, action, context());
+    if (!planned.ok) return planned.reason;
+    write(planned.write, current.pieces.get(id)?.spot !== undefined);
+    return null;
+  }, [context, write]);
+
+  const canLift = useCallback((id: string, where: RoomKey) => liftReason(ref.current.state, id, where, context()), [context]);
+
+  const hintFor = useCallback((reason: MoveReason, piece: DenPiece | undefined, where: RoomKey) => hint(reason, {
+    otter: partner ? otterName(partner.id) : '', partner: partnerName,
+    room: where === 'commons' ? 'commons' : 'nook', cap: ROOMS[where].cap,
+  }, piece?.def.zone), [partner, otterName, partnerName]);
+
+  /* -------------------------------------------- partner moves I watch happen -------------------------------- */
+  const known = useRef<ReadonlyMap<string, PlacementRow> | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const before = known.current;
+    known.current = rows;
+    if (!before || document.visibilityState !== 'visible') return;
+    for (const [id, row] of rows) {
+      const was = before.get(id);
+      const piece = state.pieces.get(id);
+      if (!piece || was?.data.moved.at === row.data.moved.at || row.data.moved.by !== partner?.id) continue;
+      if (now() - row.data.moved.at > 60_000) continue; // caught up after being at sea, not watched
+      sfx.play('pop', { volume: 0.3 });
+      setSpoken(`${partnerName} moved the ${piece.def.name}`);
+      break;
+    }
+  }, [ready, rows, state, partner?.id, partnerName]);
+
+  /* -------------------------------------------- two things on one spot -------------------------------------- */
+  const [hopTick, setHopTick] = useState(0);
+  useEffect(() => {
+    if (!ready) return;
+    const bumped = [...findBumped(state, 'commons'), ...findBumped(state, myNook)].filter((p) => !p.inFlight);
+    if (!bumped.length) return;
+    const t = now();
+    const due = bumped.find((p) => mayHop(p, me.id, t));
+    if (due) {
+      const planned = planHop(state, due, context());
+      if (!planned.ok) return;
+      const mineToTell = due.doc?.moved.by === me.id;
+      write(planned.write, true);
+      if (mineToTell) {
+        const message = S.hopped(due.def.name);
+        toast(message, { key: 'pet-holt-hop' });
+        setSpoken(message);
+      }
+      return;
+    }
+    const waits = bumped.map((p) => (p.doc?.moved.at ?? t) + (p.doc?.moved.by === me.id ? HOP_AFTER_MS : HOP_OTHER_AFTER_MS) - t);
+    const timer = setTimeout(() => setHopTick((n) => n + 1), Math.max(60, Math.min(...waits) + 20));
+    return () => clearTimeout(timer);
+  }, [ready, state, myNook, me.id, context, write, hopTick, online]);
+
+  /* -------------------------------------------- closing a session ------------------------------------------- */
+  const wrapUp = useCallback(() => {
+    const { state: current, feedOn: tell, partner: other, partnerRoom, nudge: wave } = ref.current;
+    const arrivals = [...session.current].filter(([id, a]) => current.pieces.get(id)?.where === a.to);
+    session.current = new Map();
+    if (!arrivals.length) return;
+    const carried = arrivals.filter(([, a]) => a.to === 'commons');
+    if (carried.length && tell) {
+      const first = current.pieces.get(carried[0]![0]);
+      void activity.post({
+        feature: 'pet-holt', icon: '🪵', link: link('pet-holt', '/room/commons'), key: `pet-holt:commons:${me.id}:${day.today()}`,
+        text: carried.length === 1 && first ? S.feed.one(soft(first.def.name)) : S.feed.many(carried.length),
+      }).catch(report('the feed line did not go out'));
+    }
+    void rewards.grant({ feature: 'pet-holt', reason: S.reward, shells: 20, xp: 5, uncapped: true, key: `pet-holt:first:${me.id}` }).catch(report('the first arrangement reward waits'));
+    if (piecesIn(current, 'west').length && piecesIn(current, 'east').length && piecesIn(current, 'commons').length) {
+      void announceMovedIn().catch(report('the moved-in line waits'));
+    }
+    if (other && !partnerRoom && wave.can) {
+      const newest = arrivals.reduce((a, b) => (b[1].at > a[1].at ? b : a));
+      const target = newest[1].to === 'commons' ? '/room/commons' : '/room/theirs';
+      toast(S.show.ask, {
+        key: 'pet-holt-show', duration: 8000,
+        action: {
+          label: S.show.button(other.name),
+          onClick: () => void wave.send({ feature: 'pet-holt', title: S.nudge.title(otterName(me.id)), body: S.nudge.body, link: link('pet-holt', target) })
+            .then((sent) => { if (sent) toast(S.show.sent(other.name), { tone: 'good' }); })
+            .catch(report('the nudge did not go out')),
+        },
+      });
+    }
+  }, [me.id, otterName]);
+
+  const wrap = useRef(wrapUp);
+  useLayoutEffect(() => { wrap.current = wrapUp; });
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') wrap.current(); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => { document.removeEventListener('visibilitychange', onHide); wrap.current(); };
+  }, []);
+
+  const tapFlag = useCallback((id: string) => setTapped((s) => (s.has(id) ? s : new Set(s).add(id))), []);
+  const noteLayout = useCallback((writes: readonly PlacementWrite[]) => writes.forEach(settled), [settled]);
+
+  const value = useMemo<Den>(() => ({
+    ready, state, me, partner, spaceId: space.id, myNook, online, quiet: cove.quietCalls, sound, live, crates, flags,
+    tapFlag, otterName, personName, act, canLift, hintFor, announce: setSpoken, wrapUp, noteLayout,
+  }), [ready, state, me, partner, space.id, myNook, online, cove.quietCalls, sound, live, crates, flags, tapFlag, otterName, personName, act, canLift, hintFor, wrapUp, noteLayout]);
+
+  return (
+    <DenContext.Provider value={value}>
+      {children}
+      <div className="sr-only" role="status" aria-live="polite" data-testid="holt-says">{spoken}</div>
+    </DenContext.Provider>
+  );
+}
+
+const defOf = (item: OwnedItem) => pieceDef(getItem(item.itemId), itemName(item.itemId, item.variant, item.meta));
+
+/** Feed keys are only remembered for two months, so the once-per-Raft line leaves its own mark. */
+async function announceMovedIn(): Promise<void> {
+  await db.load(BUILDS);
+  if (db.get(BUILDS, 'moved-in')) return;
+  await activity.post({ feature: 'pet-holt', icon: '🪵', text: S.feed.movedIn, together: true, key: 'pet-holt:moved-in', link: link('pet-holt') });
+  await db.set(BUILDS, 'moved-in', { kind: 'moved-in', at: now() });
+}
+
+export function roomIsFull(state: DenState, room: RoomKey): boolean {
+  return laneCount(state, room) >= ROOMS[room].cap;
+}

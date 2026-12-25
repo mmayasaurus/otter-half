@@ -7,7 +7,11 @@ behaviour, rename to match.
 
 Manifest: `id: 'us-board'`, `title: 'Drift Board'`, `tagline: 'Doodles, notes and photos, pinned for each other'`,
 `icon: '📌'`, `order: 16`, `needsPartner: false`, `widget: () => import('./Widget')`, keywords
-`['doodle', 'draw', 'note', 'sticky', 'photo', 'pinboard', 'fridge', 'sketch']`.
+`['doodle', 'draw', 'note', 'sticky', 'photo', 'pinboard', 'fridge', 'sketch']`, `shelf: 'creative'`,
+`models: ['shared-state', 'realtime']`, `minutes: [1, 10]`, `soloPlay: 'full'`, `offlineSolo: true`, tags
+`['drawing', 'photos']`, `quickActions` "Pin a note" (`/f/us-board/note/new`) and "Doodle note"
+(`/f/us-board/gift`), description "The fridge door of your raft. Pin a note, a photo or a wobbly drawing, or draw
+on the same page together."
 
 ---
 
@@ -139,7 +143,8 @@ States:
 The same items as a plain list, for screen readers, large text and anyone who prefers it. `Screen
 title="Drift Board"` with the same header actions. Rows (`ListRow`), newest `freshAt` first: kind emoji, title
 (note text, caption, "A doodle", "A photo", sticker label), subtitle "{name} · {formatDay(pinnedAt)}", a
-"new" `Badge` when new to me, `SyncWave` when pending. Tap → viewer. Row `Menu`: **Bring to front**,
+"new" `Badge` when new to me, `SyncWave` when pending. Tap → viewer. Beside each row, as a sibling and never
+inside it (a `ListRow` with `onClick` is a button), its `Menu`: **Bring to front**,
 **Move to the top**, **Unpin**. The Fab and Add sheet are the same. Empty state as 3.1. Being listed here with
 the row in view for 1.5 s marks an item seen exactly like the board does.
 
@@ -212,7 +217,8 @@ Full-screen, no page scroll (`Screen scroll={false} padded={false}`, `touch-acti
 The same pad with these differences:
 
 - Title "Doodle note for {partner}". Nothing reaches the partner until I send: strokes live in a local draft.
-- Presence is hidden for the whole visit (`setPresence({ board: null })` and `setPresenceRoute(null)`).
+- Presence is hidden for the whole visit: `setPresence({ usBoard: null })`. The shell reports only "in Drift
+  Board", never the sub-path, so do not call `setPresenceRoute` (the shell owns it).
 - Above the tool bar: a one-line `TextField` "Add a few words (optional)" (≤ 60 chars) and the primary button
   **Send to {partner}**, disabled until there is at least one visible pen stroke.
 - **Done** is replaced by **Close**. Closing with ink on the paper keeps the draft: the next visit to `/gift`
@@ -319,7 +325,9 @@ seed stated, so layout and tilt are reproducible in tests.
 - **Freshness.** `freshAt` / `freshBy` record the last *content* change: pin, note text or colour edit, caption
   edit, new ink, pin back. They drive "new" dots (4.4) and nothing else.
 - **Photos.** `blobs.upload(file, { maxEdge: 1600 })` first, then the item document with `blob`, `pw`, `ph`.
-  If the upload rejects, no item is written.
+  If the upload rejects, no item is written. `rate_limited` → "That's a lot of photos for one day. Try again
+  tomorrow."; `too_large` → "That photo is too big to pin, or your photo space is full."; anything else → the
+  toast in 3.1.
 - **Stickers.** `{ kind: 'sticker', sticker: id }` with an id from the kit's `STICKERS`. Unknown ids render the
   kit's fallback glyph.
 
@@ -349,9 +357,11 @@ where `seen` is my per-person synced setting `us-board.seen = { upTo: number, at
 - **Seen.** An item becomes seen when it has been ≥ 60% inside the viewport for 1,500 ms without a break, when
   its viewer opens, or when I draw on it. `markSeen(seen, items, id)`:
   1. `at[id] = item.freshAt`.
-  2. Let `m` = the smallest `freshAt` among items still new to me. If there is none, `upTo = max(upTo, largest
-     freshAt of any item)`; otherwise `upTo = max(upTo, m − 1)`.
+  2. `upTo = max(upTo, now() − 30 days)`, but never past an item still new to me: with `m` = the smallest
+     `freshAt` among those, `upTo = max(old upTo, min(now() − 30 days, m − 1))`.
   3. Remove every `at` entry whose item is missing or has `freshAt ≤ upTo`.
+  `upTo` never jumps to the newest pin: something drawn offline yesterday and synced today carries yesterday's
+  `freshAt`, and it must still arrive as new (and a doodle note still wrapped).
   The setting is written at most once every 2 s (trailing).
 - **Doodle notes** that are new to me render wrapped (on the board and in the strip) so scrolling past does not
   open the present. A wrapped item is seen only by opening it (3.8), not by being in view.
@@ -419,9 +429,9 @@ everything from the list sorted by id (ids are time-sortable and sort identicall
 
 ### 4.8 Drawing together (documents only; always on)
 
-- **Who is where.** On the board: `setPresence({ board: 'board' })`. In a pad: `setPresence({ board: 'doodle:' +
-  id })`. On leaving the feature, or in `/gift`: `setPresence({ board: null })`. "Partner is here" means
-  `usePresence().online && state.board === 'doodle:' + id`.
+- **Who is where.** On the board: `setPresence({ usBoard: 'board' })`. In a pad: `setPresence({ usBoard: 'doodle:' +
+  id })`. On leaving the feature, or in `/gift`: `setPresence({ usBoard: null })`. "Partner is here" means
+  `usePresence().online && state.usBoard === 'doodle:' + id`.
 - The pad subscribes to the ink collection; a partner stroke appears when its document arrives (within about a
   second of the pen lifting), painted straight onto the committed bitmap if its id is newer than everything
   painted, otherwise through a full repaint (4.10).
@@ -520,9 +530,12 @@ type LiveMsg =
   wave and show the toast with **Bring it back**. If it arrived while I was away: on next open, one dismissible
   line at the top of the fresh board, "{partner} let the tide take the board · See what drifted off".
 - **Housekeeping** (once per local day per device, on board mount, guard `localStorage['us-board.swept']`; each
-  step independent and idempotent):
+  step independent and idempotent). Run it only while `useConnection()` says online and not syncing, and call
+  `await db.load(coll)` on a doodle's ink before judging it: an unloaded collection must never look empty.
   1. Items with `deletedAt` older than 30 days: delete every document in their ink collection (chunks of 100),
-     `blobs.remove` their `blob` and `keepBlob`, then delete the item.
+     `blobs.remove` their `blob` and `keepBlob` **unless a keepsake still shows that id** (look through
+     `useKeepsakes({ includeHidden: true })` photos; a photo kept in Driftwood outlives its pin), then delete
+     the item.
   2. Doodles I created more than 1 hour ago that have no documents in their ink collection: delete the item.
   3. In ink collections I have loaded: delete my `h: true` documents older than 24 h; where an active clear
      marker is older than 24 h, delete the documents before it and then the marker.
@@ -624,7 +637,7 @@ interface PromptEntry { day: LocalDay; by: MemberId; promptId: string; doodleId:
 
 ### 5.7 Ephemeral traffic
 
-- Presence key `board`: `'board' | 'doodle:<id>' | null` (4.8).
+- Presence key `usBoard`: `'board' | 'doodle:<id>' | null` (4.8).
 - Channel `us-board.live`: `LiveMsg` (4.9). Nothing else. Item drags are not streamed in v1.
 
 ### 5.8 Refs and shared-kit data
@@ -718,13 +731,13 @@ None of our own: the board uses the common kit's `STICKERS` (12 in v1) as they a
 | When | Call | Effect (kit table) |
 |---|---|---|
 | I leave the pad from a doodle I created in this visit with ≥ 1 visible stroke; or I send a doodle note | `moment('doodle.pinned')` | 1 Shell + 1 Bond XP, first 3 a day; raises the Raft number `doodles` |
-| I pin a note, photo or sticker | `if ('board.pinned' in US_MOMENTS) moment('board.pinned')` | Requested row: 1 Shell, first 3 a day, no feed line. Until the kit has it, nothing fires and nothing warns. |
+| I pin a note, photo or sticker | `moment('board.pinned')` | 1 Shell, first 3 a day, no feed line |
 | Both partners have ink in the same doodle on one local day (4.8) | `moment('board.drew-together', { key: today, about: ref })` | 1 Pearl + 3 Bond XP once per Raft per day; feed line "drew together on the Drift Board" |
 
 Reward-silent: moving, resizing, unpinning, captions, adding ink to an existing doodle (beyond the Pearl),
-washing, undoing. Note text and captions never appear in the feed. The builder files
-`docs/requests/us-board--moments.md` asking the kit owner for `board.pinned` (and, with the prompt,
-`board.prompt-pair`: 1 Pearl + 3 XP keyed by day, feed "drew the same doodle prompt").
+washing, undoing. Note text and captions never appear in the feed. When the daily prompt
+is built, file `docs/requests/us-board--moments.md` for `board.prompt-pair` (1 Pearl + 3 XP keyed by day, feed
+"drew the same doodle prompt").
 
 ### 7.2 Notifications (`notify.partner`, feature `'us-board'`; none quote note text or captions)
 
@@ -741,7 +754,8 @@ washing, undoing. Note text and captions never appear in the feed. The builder f
   re-sends the notification under the burst's key, so the inbox holds one line that grows:
   one pin → "{me} pinned a note" / "a doodle" / "a photo"; several of one kind → "{me} pinned 3 notes";
   mixed → "{me} pinned 4 things on the Drift Board". Stickers are counted in "things" but a burst of only
-  stickers sends nothing.
+  stickers sends nothing. A doodle joins the burst when I leave the pad with at least one stroke (the same
+  moment `doodle.pinned` fires), never when the empty doodle is created.
 - **Skipped** when the partner is on the board right now (pin burst), or in the same doodle (added ink): they
   are watching it happen.
 - **Cleared.** Opening the board calls `notify.clear` for the partner's pin-burst keys I can see in `useInbox`;
@@ -850,7 +864,8 @@ no streaks.
 14. Two washes fired at the same moment from both phones produce exactly one wash document with items; the
     other phone shows the "already fresh" toast. Wash is disabled offline with its helper line.
 15. An unpinned item appears under "Recently unpinned" and can be pinned back; housekeeping removes it, its ink
-    collection and its blob after 30 days (test with an injected clock).
+    collection and its blob after 30 days (test with an injected clock), but keeps a blob a keepsake still uses.
+    A pin made offline and synced after newer pins were seen still shows its "new" dot.
 16. Notifications: three pins inside two minutes produce one inbox line reading "pinned 3 …"; a doodle note
     produces "left you a doodle"; no notification is sent for a pin while the partner is on the board; no
     notification or feed text ever contains note text or a caption.
@@ -884,7 +899,7 @@ L, about 2,800 lines. Build in this order; each step leaves a working module.
 ### 11.2 Suggested files
 
 ```
-feature.ts                 manifest
+feature.ts                 the manifest at the top of this spec
 App.tsx                    routes, useUs(), presence, housekeeping trigger                 ~120
 types.ts                   Item, InkDoc, WashDoc, LiveMsg, prefs                           ~90
 inks.ts                    paper, pens, widths (the only raw colours)                      ~40
@@ -913,9 +928,8 @@ e2e.play.mjs  README.md
 
 Drag on the board: `@dnd-kit/core` `useDraggable` with a pointer sensor using a 220 ms delay and 8 px tolerance
 (free positioning, built-in auto-scroll and keyboard dragging). Check its current docs before use. The pad uses
-`GameCanvas` and `createLoop` from the game kit; read `docs/api/gamekit.md` and use `createInput`'s `down` /
-`move` / `up` / `cancel` stream for the pen if it delivers every coalesced sample, otherwise attach pointer
-listeners to the canvas directly.
+`GameCanvas` and `createLoop` from the game kit, and its input with `coalesced: true`, which delivers every batched
+sample as its own `move` (`docs/api/gamekit.md`).
 
 ### 11.3 Pure-logic units that need unit tests
 
@@ -928,8 +942,9 @@ listeners to the canvas directly.
 - `layout`: size and position clamps for every kind; `boardHeight` floor, growth and ceiling; `findSpot` is
   deterministic per seed, stays inside the clamps, keeps 150 units clear when room exists, and puts a doodle
   note in the top band; `noteFontSize` at 20 / 21 / 50 / 51 / 90 / 91 / 140 characters; photo aspect clamp.
-- `seen`: new-to-me rules; `markSeen` compaction (all seen → `upTo` jumps and `at` empties; one older item
-  still new → `upTo` stops below it); washed and unpinned items are never new.
+- `seen`: new-to-me rules; `markSeen` compaction (entries older than 30 days are folded into `upTo`; one older
+  item still new → `upTo` stops below it); an item whose `freshAt` is a day older than pins already seen is still
+  new; washed and unpinned items are never new.
 - `wash`: plan contains the CAS merge, the wash document and one merge per eligible item only; `canUndo`
   boundary at exactly 24 h; undo plan touches only items still carrying the id; `washLabel` in its four forms.
 - `burst`: gap under and over 2 minutes; titles for one, several of a kind, mixed, stickers only.
@@ -942,10 +957,10 @@ listeners to the canvas directly.
 | `db.batch` without `ifRev` is optimistic and offline-safe | sending a doodle note | Sequential `db.set` calls, item last |
 | `db.merge` with `null` removes a key | undo of wash, redo, pin back | Write `0` / `false` and treat falsy as unset |
 | `notify.partner` with a repeated `key` replaces the earlier inbox line | growing pin-burst line | Send one notification per burst, 20 s after its last pin or on leaving the board |
-| `usePresence().state` carries keys set with `setPresence`; `setPresenceRoute(null)` hides the route | drawing-here chip, hiding `/gift` | Chip falls back to "a stroke by the partner in the last 20 s"; `/gift` cannot be hidden, so do not set any board presence there |
+| `usePresence().state` carries keys set with `setPresence` | drawing-here chip | Chip falls back to "a stroke by the partner in the last 20 s" |
 | `useMySetting` values are not delivered to the partner's phone | private "new" dots | Keep `seen` in `localStorage` (per device) |
 | `newId()` sorts by creation time identically on both phones, including ids minted offline | stroke order | Sort by `at`, then id |
-| `US_MOMENTS` contains `doodle.pinned` and `board.drew-together` | rewards | Guard every call with `kind in US_MOMENTS` |
+| `US_MOMENTS` contains `doodle.pinned`, `board.pinned` and `board.drew-together` | rewards | None: all three are in the kit's table |
 
 ### 11.5 Risks
 
@@ -979,3 +994,15 @@ the thumbnail cache; the keepsake PNG for doodles.
 on doodles; replay of a doodle being drawn (the stroke order and `at` times already allow it); more papers;
 zoom and pan in the pad; two-finger rotate on the board; saving a doodle or a washed board as an image;
 sharding washed items into per-wash collections once the item collection passes a few thousand documents.
+
+---
+
+## Changes
+
+Critic pass. Check these if you have already coded them:
+
+- `markSeen`: `upTo` advances only to 30 days ago, so late-syncing offline pins and gifts still arrive as new (4.4, 11.3).
+- Presence key renamed `board` → `usBoard`; no `setPresenceRoute` anywhere (3.7, 4.8, 5.7).
+- Housekeeping runs only online and synced, loads ink before judging it empty, and never removes a photo a keepsake still shows (4.12).
+- `board.pinned` is in the kit's table: call it plainly (7.1). A new doodle joins the pin burst on leaving the pad (7.2).
+- List-view row menus are siblings of the row (3.2). Pen input uses `coalesced: true` (11.2). Upload limits and manifest fields added.

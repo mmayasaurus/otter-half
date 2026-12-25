@@ -4,22 +4,25 @@ Kind: kit · Size: L · Priority 1 · Depends on: `meta-voice` · Lives in `src/
 Re-exported by the platform as `@/core/rewards` · Shell route: `/purse`
 
 Read with `docs/BRIEF.md` and `docs/specs/meta/_overview.md` (decisions D1, D3, D4, D5, D9, D10, D11 and the
-numbers in section 7 are binding here). Where this spec adds to the overview's API sketch 6.2, the additions are
+numbers in section 7 are binding here) **and with `docs/PLATFORM.md` sections 11 and 16, which win over the
+overview**: the wallet and Bond XP live in the platform's `rewards` service (`@/core/services`) as **one shared
+couple wallet**. This kit owns reward keys, daily caps, pairs, the unlock ladder, spending with undo, and the
+screens; it never stores a balance. Where this spec adds to the overview's API sketch 6.2, the additions are
 listed in section 11.6 so the overview can be annotated.
 
 ---
 
 ## 1. Summary and fantasy
 
-Tideworks is the one small economy under the whole app. Anything either partner does washes **Shells** into their
-own pouch; things the two of them both do drop **Pearls** into a shared purse; and all of it slowly closes rings on
+Tideworks is the one small economy under the whole app. Anything either partner does washes **Shells** into the
+Raft's shared purse; things the two of them both do drop **Pearls** into it; and all of it slowly closes rings on
 a shared **Bond** level that never stops climbing and never goes down. Features ask for a named moment
 (`play.finish`, `pair.question`) and get back a receipt of what was actually paid, so no screen anywhere invents a
 number, double-pays a double tap, or punishes a quiet partner.
 
 For two people the fantasy is simple: *everything we do counts, nothing we skip costs, and together glows.* The
-couple can read the whole system in one breath, spend on a home they share, pass each other little pouches of
-Shells, and, much later, light lanterns along a coast that never runs out.
+couple can read the whole system in one breath, spend on a home they share, set little treat pouches aside for
+each other, and, much later, light lanterns along a coast that never runs out.
 
 ---
 
@@ -29,11 +32,12 @@ Model: **shared state**, mostly asynchronous. There are no turns and no blocking
 
 | Thing | Owner | Who can add | Who can spend | Partner sees |
 |---|---|---|---|---|
-| Shells | each partner (one wallet each) | own actions; level-ups and shared milestones pay both; pouches from partner | only the owner | never the other's balance, earnings or Shell purchases |
-| Pearls | the Raft (one purse) | completed pairs, shared milestones, level-ups | either partner | balance and every Pearl spend, live |
+| Shells | the Raft (one purse) | each partner's own actions; level-ups and shared milestones | either partner | the balance, live, and what was bought (gifts stay a surprise); never who earned what |
+| Pearls | the Raft (same purse) | completed pairs, shared milestones, level-ups | either partner | balance and every Pearl spend, live |
 | Bond XP and level | the Raft | every reward key carries some | cannot be spent | level and ring only; never who earned what |
+| Daily limits | each partner has their own | — | — | nothing; my partner's limits never touch mine |
 | Unlocks | the Raft | opened by level or by date | — | both, identically |
-| Lanterns | the Raft | either partner (500 of their own Shells) | — | all lanterns and dedications, unsigned |
+| Lanterns | the Raft | either partner (500 Shells) | — | all lanterns and dedications, unsigned |
 
 Rules that make it a two-person system:
 
@@ -44,13 +48,14 @@ Rules that make it a two-person system:
 3. **Absence never reduces anything.** No decay, no lost multiplier, no cap that shrinks. The only shared limit a
    partner can touch is the Raft's daily Bond XP ceiling, which is silent and affects a shared number only.
 4. **No contribution split is ever shown.** No per-partner XP, Pearl, lantern or "earned by" figure exists in any
-   UI, feed line or stat. Documents that carry a `by` field use it for undo rights and crash repair only.
+   UI of this kit, feed line or stat. Documents that carry a `by` field use it for undo rights and crash repair only.
 
 What each phone does:
 
 | Situation | Acting partner's phone | Other partner's phone |
 |---|---|---|
-| A earns Shells (any time, online or offline) | Chips fly to the Shell chip at once. Works offline. | Nothing. A's Shells are A's. |
+| A earns Shells, online | Chips fly to the Shell chip at once; the purse counts up. | The purse simply counts up if it is on screen. No toast, no name. |
+| A earns Shells, offline | Chips show at once; the purse number moves once, on reconnect. | Counts up when A is back. |
 | A lands the first half of a pair | Chip: "Half a Pearl saved for the two of you". | Nothing here (the feature may send its own "your turn" notice). |
 | B lands the second half, both online | "+1 Pearl" chip; purse counts up. | A's saved half-chip (if still on screen) turns into "+1 Pearl"; otherwise a small toast "A Pearl rolled in: the daily question". Purse counts up live. |
 | B lands the second half, A offline | Same as above for B. | On A's next open: purse is higher, and one bundled toast names what completed. |
@@ -58,8 +63,8 @@ What each phone does:
 | Bond crosses a level, both in the app | A pill "Bond 7" appears on both; opening it on either phone shows the ceremony; if both open it, they see each other's otter and can trade ripples. | Same. |
 | Bond crosses a level, partner away | Ceremony for the one who is here. | Ceremony waits, shown once on their next open. |
 | A spends Pearls | Needs a connection. Undo for 10 minutes. | Purse drops live; the shared ledger shows the item. The feed line appears once the undo window has closed. |
-| A passes B a pouch of Shells | A's Shells drop now; undo until B opens it or 10 minutes pass. | A sealed bottle in the inbox and a pouch on `/purse`; opening it reveals the amount and note and credits B. No expiry. |
-| A is offline | Earning works; spending, undo, pouch-opening and one-off milestones wait for a connection. | Unaffected. |
+| A sets a treat pouch aside for B | The Shells leave the purse now; undo until B opens it or 10 minutes pass. | A sealed bottle in the inbox and a pouch on `/purse`; opening it reveals the amount and note ("yours to spend on anything") and pours the Shells back into the purse. No expiry. |
+| A is offline | Earning is accepted and paid on reconnect; spending, undo and pouch-opening wait for a connection. | Unaffected. |
 
 Solo float (Raft with one member): Shells, Bond and unlock-by-day all work. Pair halves are recorded quietly and
 kept. Pearls are not mentioned in any copy until pairing.
@@ -100,13 +105,14 @@ When to request which key (the contract features follow):
 | `first.try` | my first *finished* session of a feature (never on open) | the module id |
 | `milestone.*` | see 4.4 | per-row convention in 4.4 |
 | `pair.day` | (rhythm only) a member's day stamp | `pairId = 'day:' + dayKey` |
-| `pair.pawhold` | (rhythm only) a member presses the Paw Hold | `pairId = 'paw:' + dayKey` |
+| `pair.pawhold` | (rhythm only) a member presses the Paw Hold | the `pairId` in rhythm's print, `'paw:' + openerId + ':' + dayKey` (a print may be joined days later) |
 | `pair.question` | my answer to the daily question is saved | `pairId = question id` |
 | `pair.play` | a two-player match or co-op run I took part in ends | `pairId = match id` |
 | `pair.crate` | (onboarding only) I open a moving-in crate | `pairId = crate id` |
 
 `sourceId` identifies one occurrence. Recurring things include the day or an occurrence id themselves. Call at the
-moment of the event, not on screen mount.
+moment of the event, not on screen mount. For one event a feature uses **either** these keys **or** the section 11
+`rewards.grant` with amounts, never both: they pay the same wallet.
 
 ### 3.2 Requests and receipts
 
@@ -126,7 +132,7 @@ export interface RewardReceipt {
   resting: boolean;            // the request's main currency was reduced by a daily cap
   levelUp?: { from: number; to: number };
   // additions to the overview sketch (all optional, additive):
-  pending?: boolean;           // accepted, will be paid when the Raft is reachable (one-offs, pair settlement)
+  pending?: boolean;           // accepted; the purse moves when the Raft is reachable
   pair?: 'half' | 'complete';  // pairHalf only
   quiet?: boolean;             // echoes the request
 }
@@ -135,7 +141,7 @@ export interface SpendRequest {
   currency: 'shells' | 'pearls'; amount: number;   // positive integer; shells <= 5000, pearls <= 200
   itemRef: string;             // '<moduleId>:<item id>', stable; used to reconcile ownership
   moduleId: string;
-  giftTo?: MemberId;           // item bought as a gift for the partner; shells only
+  giftTo?: MemberId;           // item bought as a surprise for the partner; shells only
   note?: string;               // <= 80 chars
   label?: string;              // addition: display name for ledger, toast and feed, e.g. 'kelp hammock'
 }
@@ -179,10 +185,12 @@ export interface RewardEvents {
 
 Behaviour notes:
 
-- `grant` for a repeatable key resolves in the same tick (local-first) and works offline.
-- `grant` for `first.try` and `milestone.*`, and `pairHalf` when it completes a pair, need the Raft: online they
-  resolve after one round trip; offline they resolve at once with `pending: true` and zero amounts, and the payout
-  arrives later through the `grant` / `pair` events and a quiet toast.
+- `grant` resolves as soon as the kit's own record is written locally (4.5); it does not wait for the purse. For
+  repeatable and one-off keys the receipt always carries the real amounts, offline too, with `pending: true` until
+  the payout is confirmed. Chips therefore show at once.
+- `pairHalf` that completes a pair needs the Raft: online it resolves after the settlement; offline it resolves at
+  once with `pending: true` and zero amounts, and the payout arrives later through the `pair` event and a quiet
+  toast.
 - `preview().leftToday` is the number of further full payouts of that key available to me today (Shells for a
   `RewardKey`, Pearls for a `PairKey`); `1` for one-off keys. It is synchronous and reads the local cache.
 - `spend`, `undoSpend`, `giftShells`, `openGift`, `lightLantern` need a connection; offline they return
@@ -194,10 +202,11 @@ Behaviour notes:
 
 ```ts
 export function useWallet(): { shells: number; pearls: number; resting: boolean; ready: boolean };
-// shells: mine. pearls: the Raft's. resting: my repeatable Shell ceiling for today is reached.
+// shells and pearls: the Raft's one purse, straight from the service's useWallet(). resting: MY repeatable Shell
+// ceiling for today is reached.
 
 export function useBond(): { level: number; xp: number; intoLevel: number; forNext: number; band: string; introduced: boolean };
-// introduced = level >= 2 (Bond is first explained at the first level-up)
+// introduced = level >= 2 (Bond is first explained at the first level-up). Level and XP come from the service.
 
 export function xpForNext(level: number): number;      // 50 + 25n + n^2
 export function cumulativeXp(level: number): number;   // XP needed to reach `level` from 0
@@ -225,16 +234,16 @@ export function RewardChips(p: { receipt: RewardReceipt; anchor?: 'top' | 'inlin
 export function BondRing(p: { size?: number; showLevel?: boolean }): JSX.Element;
 export function PriceTag(p: { currency: 'shells' | 'pearls'; amount: number }): JSX.Element;
 export function UnlockGate(p: { id: UnlockId; children: ReactNode; fallback?: ReactNode }): JSX.Element;  // addition
-export function LevelUpCeremony(): JSX.Element;     // mounted once by the shell; also the host described in 3.6
+export function LevelUpCeremony(): JSX.Element;     // mounted once through shell.ts 'app.overlay'; the host of 3.6
 export function PurseScreen(): JSX.Element;         // route /purse (reads ?view=coast | ledger | gifts)
 ```
 
 | Component | Behaviour |
 |---|---|
 | `WalletChip` | Icon + balance. `1234` → "1,234"; from 10,000 → "12.3k". Counts up over 400 ms when the balance rises; drops without animation. Default `onPress` navigates to `/purse`. Min touch target 44 px. `aria-label="312 Shells"`. The Pearl chip renders `null` until the Raft has two members. Registers its screen position so chips can fly to it. |
-| `RewardChips` | Renders nothing if `duplicate`, `quiet`, or everything is zero and not resting/half/pending. Otherwise one chip per non-zero currency in the order Shells, Pearl, Bond ("+5", shell icon). Bond chip only when `useBond().introduced`. `pair: 'half'` → "Half a Pearl saved for the two of you" (not shown during solo float); while mounted it watches the pair and morphs into "+1 Pearl" if it settles. `resting` → one calm chip "Shells are resting until morning", at most once per member per local day (later resting receipts render nothing). `pending` → nothing now. `anchor: 'top'` (default): portal under the header, chips rise 12 px, hold 900 ms, fly to the matching `WalletChip` if one is mounted, else fade. `anchor: 'inline'`: a static row the feature places in its results panel. |
+| `RewardChips` | Renders nothing if `duplicate`, `quiet`, `useTone() === 'calm'` (`@/core/copy`), or everything is zero and not resting/half. Otherwise one chip per non-zero currency in the order Shells, Pearl, Bond ("+5", shell icon). Bond chip only when `useBond().introduced`. `pair: 'half'` → "Half a Pearl saved for the two of you" (not shown during solo float); while mounted it watches the pair and morphs into "+1 Pearl" if it settles. `resting` → one calm chip "Shells are resting until morning", at most once per member per local day (later resting receipts render nothing). `pending` with zero amounts → nothing now; with amounts it looks like any other receipt. `anchor: 'top'` (default): portal under the header, chips rise 12 px, hold 900 ms, fly to the matching `WalletChip` if one is mounted, else fade. `anchor: 'inline'`: a static row the feature places in its results panel. |
 | `BondRing` | SVG ring, default 44 px, progress = `intoLevel / forNext`. `showLevel` puts the numeral in the centre. Before Bond is introduced it draws the ring filling with no numeral and is `aria-hidden`. When the Raft's XP ceiling for today is reached the ring shows a small closed-eye notch (no text). Press → `/purse`. |
-| `PriceTag` | Currency icon + amount. If my balance (Shells) or the purse (Pearls) is lower: 50% opacity and `aria-label` "450 Shells, not enough yet". Never red, never shakes. |
+| `PriceTag` | Currency icon + amount. If the purse holds less: 50% opacity and `aria-label` "450 Shells, not enough yet". Never red, never shakes. |
 | `UnlockGate` | Renders children when open. Otherwise `fallback`, or the default locked card: icon, title, and "Opens at Bond 9, or on Thursday 22 January" (a date, never a countdown). |
 | `LevelUpCeremony` | See 3.6 and 4.7. |
 | `PurseScreen` | See 3.7. |
@@ -265,12 +274,13 @@ rewards.on('undo', ({ entry }) => entry.moduleId === 'pet-shop' && own.removeByL
 
 ### 3.6 The host (inside `LevelUpCeremony`)
 
-One component the shell mounts once, above the router. It owns everything ambient:
+One component mounted once above the router, by this kit's own `shell.ts` (3.8). It renders nothing while
+`useTone() === 'calm'` (the pill waits). It owns everything ambient:
 
 - starts the engine workers (4.9) on mount;
 - the **Bond pill** and the full **ceremony sheet** (4.7);
 - the **unlock moment** pill and sheet (4.8);
-- **late receipts**: a quiet toast when a pending grant or a pair settles outside a `RewardChips`
+- **late receipts**: a quiet toast when a pair settles outside a `RewardChips`
   ("A Pearl rolled in: a game together"), and on app open one bundled toast for pairs settled since I last looked
   (at most one toast, naming up to three, "and 2 more");
 - the **undo toast** after every successful spend: "{label} is yours · Undo" for 8 s (the purse ledger keeps the
@@ -285,21 +295,21 @@ Purpose: the one place that explains and shows the whole economy.
 
 Top to bottom:
 
-1. **Balances card.** Left: "Your Shells" with the number. Right: "Our Pearls" (hidden during solo float).
+1. **Balances card.** Left: "Our Shells" with the number. Right: "Our Pearls" (hidden during solo float).
    Below, once Bond is introduced: `BondRing` (72 px), "Bond 6 · Paw in Paw", "124 of 236 to Bond 7".
 2. **Resting ribbon**, only when `useWallet().resting`: "Shells are resting until morning. Everything still
    works." No progress-to-cap meter is ever shown.
 3. **How it works** (disclosure, open on first visit). One breath, revealed in stages so no screen teaches more
    than one new idea: before pairing "Shells come from anything you do here."; after pairing "Shells come from
    anything either of you does. Pearls come from things you both do."; after the first level-up the full line adds
-   "Bond grows from all of it." Below it, three small rows: "Shells are yours to spend.", "Pearls are shared;
-   either of you can spend them.", "Nothing here expires or goes down."
+   "Bond grows from all of it." Below it, three small rows: "One purse; either of you can spend from it.", "Pearls
+   only come from the two of you together.", "Nothing here expires or goes down."
 4. **Waiting for you**: pouches to open (from `useGifts().waiting`). Row: "A pouch from {partner}" → opens.
-5. **Today** (mine only): Shells earned today grouped as Care, Rituals, Play, Together tools, Adventure
+5. **Today** (mine only, from my own tally): Shells earned today grouped as Care, Rituals, Play, Together tools, Adventure
    (zero groups hidden); and "Pearls today" as nouns only ("the daily question, a Paw Hold").
 6. **Coming up**: the next closed unlock rule: "Next: a Pearl shelf, the weekly Tide Goal and the Cove dock open
    at Bond 5, or on Friday 2 January." A link "Opened so far" expands the list with dates.
-7. **Actions**: "Pass some Shells" (two members only) and "Lantern Coast" (locked card until its unlock).
+7. **Actions**: "Set a treat aside" (two members only) and "Lantern Coast" (locked card until its unlock).
 8. **Lately**: the 20 newest ledger entries I may see, with "Undo" on my own entries inside the window, labelled
    "Undo until 14:32". "Show all" → `?view=ledger` (pages of 50).
 
@@ -312,8 +322,22 @@ the plain reason and `LABEL.tryAgain`.
 
 ### 3.8 Wiring (dependency injection, no import cycles)
 
+Everything reaches the shell through `src/kits/meta-economy/shell.ts` (PLATFORM.md 16.4); nobody edits shell code
+and nobody calls a start-up function:
+
+```ts
+export default defineShell({
+  id: 'meta-economy',
+  routes: [{ path: '/purse', load: () => import('./ui/purse/PurseScreen'), tab: 'home' }],
+  blocks: {
+    'app.overlay':       [{ id: 'economy-host', load: () => import('./ui/Host') }],
+    'settings.sections': [{ id: 'economy', load: () => import('./ui/SettingsSection'), order: 40 }],
+  },
+});
+```
+
 Economy sits under rhythm, notify and stats in the dependency graph but needs day keys, feed posts and one notice.
-It defines narrow ports and the shell injects the real kits once at boot:
+It defines narrow ports **with working defaults**, and `configureRewards` only replaces them (tests, demo page):
 
 ```ts
 export interface DayClock { localDay(memberId?: MemberId, atMs?: number): string; onRollover(cb: () => void): () => void }
@@ -326,17 +350,31 @@ export interface StatsPort  { bump(name: string, n?: number): void; max(name: st
 
 export function configureRewards(deps: {
   dayClock?: DayClock; feed?: FeedPort; notify?: NotifyPort; stats?: StatsPort;
-  renderOtter?: (memberId: MemberId, size: number) => JSX.Element;      // pet's avatar; fallback: colour disc + initial
+  renderOtter?: (memberId: MemberId, size: number) => JSX.Element;
 }): void;
 ```
 
-Every port is optional. Without `dayClock` the kit uses its built-in clock: server time shifted to the member's
-stored time zone, date rolled over at 04:00 (same rule as D4), so economy can ship in wave 1 before rhythm exists.
-The ports are structural: `@/core/feed`'s `feed` and `@/core/notify`'s `notify` satisfy them as they are.
+| Port | Default |
+|---|---|
+| `dayClock` | built in: `now()` in the device's time zone, date rolled over at 04:00 (same rule as D4). Only my own label is ever needed; a pair half carries its author's label. Do not use the service's `day.today()`, which turns at midnight. |
+| `feed` | `activity.post({ feature: moduleId, text, icon, link, together: true, key: dedupeKey })` of `@/core/services`, with the "We " taken off the line ("reached Bond level 7"); lines that do not start with "We " use the `feedText` column in section 7. |
+| `notify` | `notify.partner({ feature: moduleId, title, body, link, kind: 'gift', key: tag })` and `notify.clear(tag)` of `@/core/services`. |
+| `stats` | no-op. The service has no named counters; `@/core/keepsakes` counts for itself from `rewards.on(...)`. |
+| `renderOtter` | `OtterAvatar` from `@/core/ui`. |
+
+The kit does not import `@/core/days`, `@/core/notify`, `@/core/feed` or `@/core/keepsakes` (they import this kit).
+Items written through the service still show in Bottle Post and the Wake, which read the same store.
+
+**One celebration per reward.** The shell already toasts every payout the service reports
+(`rewards.onGranted`, `src/core/shell/frame/Watchers.tsx`) and names the partner when the purse grows. This kit's
+chips, pill and ceremony replace that. File `docs/requests/meta-economy--grant-feedback.md` with the shell owner:
+skip that feedback for events whose `key` starts with `meta-economy:`, and drop the "{partner} brought home" toast
+(rule 4 of section 2). Until it lands, expect a doubled toast; do not work around it.
 
 Also exported for other kits and tests: `PRICE_BANDS`, `lintCatalog(items)` (4.10), `economySettingsSection`
-(section 9), and from `@/core/rewards/testing`: `createFakeRewards()` (in-memory `rewards` + hooks for kits built
-before this one) and `createFakeRaft()` (two replicas with `offline()`, `online()`, `sync()`).
+(section 9), and `createFakeRewards()` (in-memory `rewards` + hooks for kits built
+before this one). A facade folder holds one `index.ts` of re-exports, so there is no `@/core/rewards/testing`; the
+fakes live in `src/kits/meta-economy/testing/` and tests import them from there.
 
 ---
 
@@ -344,7 +382,7 @@ before this one) and `createFakeRaft()` (two replicas with `offline()`, `online(
 
 All numbers live in `src/kits/meta-economy/config.ts`. Nothing else in the codebase contains an amount.
 
-### 4.1 Shells: repeatable keys (per partner, per local day)
+### 4.1 Shells: repeatable keys (limits per partner, per local day; all paid into the one purse)
 
 ```ts
 export const CAPS = { shellsPerMemberDay: 150, pearlsPerRaftDay: 4, bondXpPerRaftDay: 200 } as const;
@@ -411,7 +449,8 @@ A pair is one document with a half per member.
    for the same half returns `duplicate: true`.
 2. The pair is **complete** when both members' halves exist. There is no time limit between halves.
 3. A complete pair is **settled** exactly once, by whichever online client gets there first, using
-   compare-and-set on the pair document (5.4). Settlement computes the payout with 4.2 against the Raft tally for
+   compare-and-set on the pair document (5.4), and then paid with one keyed service grant. Settlement computes the
+   payout with 4.2 against the Raft tally for
    the **settlement day = the `day` label of the later half** (later by `at`; ties broken by lower member id being
    "earlier"). This is deterministic, so it does not matter which phone settles.
 4. A pair settled when the day's limits are used up is still settled, with zero Pearls and `resting: true`. It
@@ -430,31 +469,43 @@ A pair is one document with a half per member.
 
 ### 4.4 One-off keys (uncapped, never touch a tally)
 
-`to` says who is paid: `member` (the request's member), `each` (every current member gets the Shells; Pearls and
-XP go to the Raft once), `raft` (purse and Bond only).
+`to` says what one request pays into the purse: `member` (the amount, once per member: scope is the request's
+member), `each` (the Shells **times the current number of members**; Pearls and XP once; scope `'raft'`), `raft`
+(the amount, once per Raft). Requesting an `each` or `raft` key from both phones is fine; it pays once.
 
 | Key | to | Shells | Pearls | Bond XP | `sourceId` | Requested by |
 |---|---|---|---|---|---|---|
 | `first.try` | member | 20 | | 5 | module id | the feature |
-| `milestone.starter` | member | 150 | | | member id | this engine, at first run |
-| `milestone.pairing` | raft | | 5 | 40 | `'pairing'` | onboarding |
+| `milestone.starter` | member | 150 | | | member id | onboarding, or this engine at first run (same id, so once) |
+| `milestone.paired` | raft | | 5 | 40 | the Raft id | onboarding |
+| `milestone.raft-built` | member | 50 | | 15 | Raft id + `:` + member id | onboarding |
 | `milestone.otter-made` | member | | | 20 | member id | onboarding |
 | `milestone.first-touch` | raft | | | 20 | `'first-touch'` | onboarding |
 | `milestone.bond.level` | each | 50 | 5 | | `'L' + level` | this engine only |
-| `milestone.keystone.t1` / `.t2` / `.t3` | member | 25 / 50 / 100 | | | keystone id + tier | keepsakes (member keystones) |
-| `milestone.keystone.raft.t1` / `.t2` / `.t3` | each | 25 / 50 / 100 | | | keystone id + tier | keepsakes (Raft keystones) |
+| `milestone.keystone.1` / `.2` / `.3` | member | 25 / 50 / 100 | | | `<keystoneId>:t<k>` | keepsakes (a Raft keystone asks once per member) |
+| `milestone.keystone.pair` | raft | | 2 | | keystone id | keepsakes |
+| `milestone.spare.common` / `.uncommon` / `.rare` | member | 10 / 20 / 40 | | | draw id | keepsakes |
 | `milestone.set` | each | 60 | | | set id | keepsakes |
 | `milestone.tide.t1` / `.t2` / `.t3` | each | 40 / 60 / 100 | 2 / 2 / 3 | 30 / 30 / 40 | ISO week + tier | rhythm |
 | `milestone.days.10` / `.25` / `.50` / `.100` / `.200` / `.365` | raft | | 3 / 4 / 6 / 8 / 10 / 15 | | the count | rhythm |
 | `milestone.days.year` | raft | | 15 | | the count (730, 1095, ...) | rhythm |
-| `milestone.raft-day` | raft | | 3 | | `'YYYY-MM'` | recap |
-| `milestone.mine.shells-N`, N ∈ 10, 20, 30, 50, 75, 100 | member | N | | | caller's unique id | any meta kit (duplicate finds, welcome-back gift) |
-| `milestone.both.shells-N`, same N | each | N | | | caller's unique id | seasons (path steps) |
-| `milestone.purse.pearls-N`, N ∈ 1, 2, 3, 5 | raft | | N | | caller's unique id | seasons (path steps) |
+| `milestone.raft-day` | raft | | 3 | 20 | `raftday.<n>` | **seasons only**, when both answers are in; a request from any other module pays nothing (dev warning) |
+| `milestone.path.shells-s` / `-m` / `-l` | each | 15 / 25 / 40 | | 5 | `path.<pathId>.<n>` | seasons |
+| `milestone.path.pearl-1` / `pearl-2` | raft | | 1 / 2 | 5 | same | seasons |
+| `milestone.path.item` / `.headline` | raft | | | 15 / 40 | same | seasons |
+| `milestone.path.finish` | raft | | 3 | 60 | same | seasons |
+| `milestone.tide.gift` | raft | | | 10 | `tide.<tideId>` | seasons |
+| `milestone.tide.return` | each | 30 | | 5 | `tide.<tideId>.<year>` | seasons |
+| `milestone.welcome-back` | member | 15 | | | `welcome:<member>:<day>` | recap |
+| `milestone.first-season` | raft | | 5 | | `'first-season'` | recap |
+| `milestone.rpg.chapter` / `.finale` / `.level` | member | 50 / 100 / 50 | | | chapter id / campaign id / the level | the Adventure |
+| `milestone.mine.shells-N`, N ∈ 10, 20, 30, 50, 75, 100 | member | N | | | caller's unique id | any meta kit |
+| `milestone.both.shells-N`, same N | each | N | | | caller's unique id | any meta kit |
+| `milestone.purse.pearls-N`, N ∈ 1, 2, 3, 5 | raft | | N | | caller's unique id | any meta kit |
 
-The last three rows are **denominations**: they let another kit hand out a designed reward (a season path step)
-while every amount still lives in this config (D9). An unknown `milestone.*` key throws in development and pays
-nothing in production. New rows are added to `config.ONE_OFFS` in the same change that adds the caller.
+The last three rows are **denominations**: they let another kit hand out a designed reward while every amount still
+lives in this config (D9). An unknown `milestone.*` key throws in development and pays nothing in production. New
+rows are added to `config.ONE_OFFS` in the same change that adds the caller.
 
 Pairing XP is 40, below the 76 needed for level 2, so the Pearl introduction (at pairing) and the Bond
 introduction (first level-up) never land on the same screen.
@@ -465,50 +516,43 @@ Starter grant: at engine start, once the member's identity is known and the Raft
 ### 4.5 Idempotency
 
 ```
-grantId = `${day}~${scope}~${h53(scope + '|' + key + '|' + day + '|' + sourceId)}`
-   day   = the paid member's local DayKey for repeatable keys, the literal 'ever' for one-off keys
-   scope = the paid member's id for `member` grants, 'raft' for `each` and `raft` grants
-   h53   = a stable 53-bit string hash (cyrb53 or equivalent), base-36
-pairDocId = `${key}~${h53(key + '|' + pairId)}`
+grantId   = `${day}.${scope}.${h53(scope + '|' + key + '|' + day + '|' + sourceId)}`
+   day    = the paid member's local DayKey for repeatable keys, the literal 'ever' for one-off keys
+   scope  = the paid member's id for `member` grants, 'raft' for `each` and `raft` grants
+   h53    = a stable 53-bit string hash (cyrb53 or equivalent), base-36
+pairDocId = `${key}.${h53(key + '|' + pairId)}`
+tallyId   = `${scope}.${dayKey}`
+serviceKey = 'meta-economy:' + (grantId | pairDocId | 'refund:' + ledgerId | 'pouch:' + ledgerId)
 ```
 
-Two write paths, chosen by the kind of grant, never by the feature:
+Document ids may contain only `A-Z a-z 0-9 . _ -` and at most 80 characters: `:` and `~` are refused by the server.
+Service keys are free text (the service hashes them).
 
-**Path L (local-first) — repeatable keys for me.** Synchronous, works offline.
+**One path for every grant.** The kit decides the amount, the service moves the purse exactly once:
 
-1. If `grants/{grantId}` is in the local cache → return the stored amounts with `duplicate: true`.
-2. Read my tally and the Raft tally for today from the cache; run `computeGrant`.
-3. In **one synchronous tick** issue: `set grants/{grantId}`; `increment wallets/{me}.in` by shells;
-   `increment tally/{me}:{day}` fields; `increment tally/raft:{day}.x` and `increment bond/raft.xp` by xp.
-4. Compute `levelUp` from the local XP before and after; resolve.
+1. If `grants/{grantId}` exists (load the collection once at start) → return its amounts with `duplicate: true`.
+   A map of in-flight ids coalesces double taps into one promise.
+2. Compute the amounts: `computeGrant` from my tally and the Raft tally (repeatable), or the config row (one-off).
+3. One `db.batch`, applied locally at once and queued offline: `merge grants/{grantId}` with the amounts and
+   `by: me`, plus, for repeatable keys, `inc` on `tally/{me}.{day}` and on `x` of `tally/raft.{day}`.
+4. Resolve the receipt now (`pending: true` when offline; `levelUp` from the service's XP before and after).
+5. In the background call
+   `services.rewards.grant({ feature: moduleId, reason, shells, pearls, xp, key: serviceKey, uncapped: true })`.
+   Always pass `xp`, also when it is 0: the service's default is Shells + 10 × Pearls. Skip the call when all three
+   are 0. `uncapped` is right because this kit has already applied its own caps. `reason` is a short neutral phrase
+   per key from `strings.ts` ("Finished a game"); it is what the service ledger shows.
+6. When the call resolves and is not `queued` (paid or `duplicate`, both are fine) → merge `applied: true`.
 
-A map of in-flight grant ids coalesces double taps into one promise. Path L requires the document cache to be
-hydrated; until then calls queue in memory.
+The service holds a keyed grant made offline and pays it on reconnect, so this kit needs no queue of its own.
 
-**Path C (claimed) — everything else:** one-off keys, grants for another member, level-up payouts, and pair
-settlement. Exact-once across any number of devices.
-
-1. Build the grant (or settlement) document with `device` = this install's id.
-2. `create` it with compare-and-set "only if absent" (for pairs: compare-and-set on the pair revision).
-3. If the create fails, re-read: if the document carries my `device` and no `applied` flag, continue to step 4
-   (my own earlier attempt); otherwise it is someone else's → `duplicate: true`.
-4. In one synchronous tick issue the increments (wallets, purse, Bond) **and** `merge { applied: true }`.
-5. Offline, or the create times out after 2.5 s → the request goes to the device-local pending queue (max 100,
-   persisted with `@/core/prefs` under `meta-economy.pending`) and resolves `pending: true`. The queue drains on
-   reconnect and on app start.
-
-**Repair.** On start and on reconnect each device looks for claims it made that lack `applied` and are older than
-10 s (grants with `device == mine && claimed && !applied`; pairs with `settled.device == mine && !settled.applied`)
-and runs step 4 for them. Because the increments and the `applied` flag are issued in the same tick, they share
-fate in the outbox.
+**Repair.** On start and on reconnect: for every grant record with no `applied` that is mine (or has scope
+`'raft'`) and is older than 10 s, repeat steps 5 and 6 with the stored amounts. The key makes a repeat harmless.
 
 **Accepted tolerances** (D5: private two-person app, no anti-cheat):
 
-- The same member, on two of their own devices, earning the *same* repeatable grant while one device is offline,
-  can be paid twice. (Different grants always merge correctly: increments commute.)
 - Daily ceilings are checked against the local view. Two phones earning at the same instant, or offline apart, can
   overshoot the Raft XP ceiling by at most what the unsynced device earned. Per-member Shell caps overshoot only
-  in the two-own-devices case.
+  when one member uses two devices at once.
 - A retry that straddles the 04:00 rollover gets a new grant id and can pay again.
 
 None of these can be reached by the partner's behaviour, and none can make a balance go down.
@@ -519,6 +563,8 @@ None of these can be reached by the partner's behaviour, and none can make a bal
 - XP to go from level n to n+1: `xpForNext(n) = 50 + 25n + n²`.
 - XP to reach level L: `cumulativeXp(L) = 50(L−1) + 25·L(L−1)/2 + (L−1)·L·(2L−1)/6`.
 - `levelForXp(xp)` = the largest L with `cumulativeXp(L) ≤ xp`. No cap.
+- The service uses the same curve (`xpForNext`, `xpForLevel`, `levelFor` in `@/core/services`); re-export those under
+  this kit's names rather than writing the maths twice.
 
 Reference table (unit-tested exactly):
 
@@ -549,11 +595,11 @@ Bond bands (a name shown beside the level; cosmetic only):
 
 ### 4.7 Level-ups and the ceremony
 
-**Payout.** A watcher on `bond/raft` computes `level = levelForXp(xp)`. Walking down from `level` to 2 it collects
+**Payout.** A watcher on the service wallet's `xp` computes `level = levelForXp(xp)`. Walking down from `level` to 2 it collects
 every level whose `milestone.bond.level` grant (`sourceId 'L' + n`) is missing from the cache, then claims them in
-ascending order through Path C. Each claim pays **5 Pearls to the purse and 50 Shells to each current member**.
-Both phones may try; compare-and-set lets exactly one pay each level. Offline, the claims wait; the ring and the
-level number are already correct because they derive from XP.
+ascending order through 4.5. Each claim pays **5 Pearls, and 50 Shells for each current member, into the purse**
+with `xp: 0`. Both phones may try; the service key lets exactly one pay each level. Offline, the claims wait; the
+ring and the level number are already correct because they derive from XP.
 
 **Who sees it.** Each member has a private pointer `seen/{memberId}.level` (starts at 1). A member has a ceremony
 pending when the highest level whose grant document is present and `applied` is greater than their pointer. So:
@@ -572,7 +618,7 @@ inside `/f/*`. A level-up caused by a `quiet` grant shows no pill on that device
 1. both otters (via `renderOtter`) either side of a large ring that closes and rolls to the new numeral;
 2. "Bond 7" and the band name (band changes get a second line: "You are now Kelp-tied.");
 3. one ceremony line (section 6);
-4. the rewards row: "+5 Pearls for the purse · +50 Shells each" (during solo float: "+50 Shells"; Pearls are
+4. the rewards row: "+5 Pearls · +100 Shells for the purse" (during solo float: "+50 Shells"; Pearls are
    credited but not mentioned until pairing);
 5. "New on the Raft": rows for any unlocks opened by this level, each with a "Have a look" link (max 4, then
    "and 2 more" linking to `/purse`);
@@ -595,7 +641,7 @@ line.
 ### 4.8 Unlock ladder
 
 Rule: an unlock is open when **`bondLevel ≥ rule.level` OR `raftDay ≥ rule.day`**, where
-`raftDay = floor((serverNow − raft.createdAt) / 86,400,000)` (day 0 is the first 24 hours; identical on both
+`raftDay = floor((now() − space.createdAt) / 86,400,000)` (day 0 is the first 24 hours; identical on both
 phones). Once open it is latched open for good: retuning config can open things sooner, never close them.
 
 | Rule | Unlock ids (owner domain decides what sits behind each) |
@@ -609,7 +655,7 @@ phones). Once open it is latched open for good: retuning config can open things 
 | L14 / day 50 | `pet.expedition.region-3`, `play.table-skins` |
 | L16 / day 65 | `pet.cove.area-4`, `pet.growth-cosmetics` |
 | L18 / day 80 | `meta.lantern-coast`, `pet.critter-2` |
-| L20 / day 90 | `pet.cove.lighthouse`, `meta.first-season-keepsake` |
+| L20 / day 90 | `pet.cove.lighthouse`, `meta.first-season` |
 
 ```ts
 export interface UnlockDef { id: UnlockId; level: number; day: number; title: string; line: string; icon: IconSpec; link?: DeepLink }
@@ -632,62 +678,64 @@ Started by the host, stopped on unmount, each safe to run on both phones at once
 
 | Worker | Trigger | Job |
 |---|---|---|
-| Starter | start, when online | claim `milestone.starter` for me |
-| Pending drain | start, reconnect | retry queued Path C requests in order |
-| Pair settler | start, reconnect, any change in unsettled pairs | settle every complete, unsettled pair (5.4) |
-| Level watcher | `bond/raft` change, reconnect | 4.7 payout |
+| Starter | start | grant `milestone.starter` for me |
+| Pair settler | start, reconnect, any change in unsettled pairs | settle every complete, unsettled pair, and pay every settled, unapplied one (5.4) |
+| Level watcher | wallet `xp` change, reconnect | 4.7 payout |
 | Unlock watcher | Bond change, start, resume, rollover | 4.8 |
-| Repair | start, reconnect | finish my claimed-but-unapplied grants, settlements, refunds; resolve my `pending` ledger entries |
+| Repair | start, reconnect | finish unapplied grants (4.5), refunds and pouches; resolve my `pending` ledger entries (4.10) |
 | Feed poster | start, resume, a timer at each `undoUntil` | post the feed line for my Pearl spends whose undo window has closed or that are sealed |
-| Janitor | once per device per local day | delete repeatable grant docs, tally docs and settled non-crate pairs older than 35 days (max 200 deletes a run) |
+| Janitor | once per device per local day | delete repeatable **applied** grant docs, tally docs and settled non-crate pairs older than 35 days (max 200 deletes a run) |
 
 ### 4.10 Spending
 
-**Balances.** `balance = in + back − out`. `in` and `back` are atomic-increment-only fields in
-`wallets/{memberId}` and `purse/raft`. `out` lives in a separate document, `outflow/{memberId | 'raft'}`, written
-**only** with compare-and-set. Because `in` and `back` only grow, a stale read can only under-estimate a balance,
-so compare-and-set on `out` is enough to rule out overdraft and double spend, including both partners buying
-with the same Pearls at the same moment.
+**Balances.** There is one balance per currency, in the service's `core.wallet`. `services.rewards.spend` checks and
+takes it atomically (compare-and-set on the wallet), so two people buying with the same Shells or Pearls at the same
+moment can never overdraw it. This kit adds a record, an undo and a feed line around that call.
 
 **`spend(req)`:**
 
 1. Offline → `{ ok: false, reason: 'offline' }`.
-2. Create the ledger entry with `state: 'pending'`, `at = serverNow`, `undoUntil = at + 600,000`.
-   Shell entries are private to the spender; Pearl entries and pouches are shared (5.1).
-3. Up to 4 attempts: read wallet and outflow (fresh from the Raft after the first failure); if
-   `in + back − out < amount` → entry `state: 'void'`, return `insufficient`; else compare-and-set outflow to
-   `{ out: out + amount, recent: [ledgerId, ...recent].slice(0, 8) }`.
-4. All attempts lost the race → entry `void`, return `offline` (the caller offers "try again").
-5. Success → `merge` entry `state: 'done'`; emit `spend`; show the undo toast; return
-   `{ ok: true, ledgerId, undoUntil }`.
+2. Create the ledger entry with `state: 'pending'`, `at = now()`, `undoUntil = at + 600,000`. Entries are shared,
+   except `kind: 'gift'`, which is private to the buyer (5.1).
+3. `services.rewards.spend({ feature: moduleId, reason, shells or pearls })`. `reason` is the label ("kelp
+   hammock"); for a gift it is exactly "A surprise", because the service ledger is visible to both.
+4. `true` → merge `state: 'done'`, emit `spend`, show the undo toast, return `{ ok: true, ledgerId, undoUntil }`.
+   `false` → merge `state: 'void'`, return `insufficient`. `ConflictError` → `void`, return `offline` (the caller
+   offers "try again"). `OfflineError` → leave it `pending` (the server may have taken it), return `offline`.
 
-Crash safety: an entry of mine still `pending` after 30 s is resolved by the repair worker: `done` if its id is in
-`outflow.recent`, otherwise `void`. Features reconcile ownership from `useLedger({ moduleId })` (a `done`,
-not-undone entry with no matching ownership document means "deliver it now").
+Crash safety: an entry of mine still `pending` after 30 s is matched against the service ledger (`useLedger` from
+`@/core/services`, read by the host): `done` if there is a `spend` line with my id, the same feature, reason and
+amount, `at` within 60 s after the entry's, and not already matched to another entry; otherwise `void`. Features
+reconcile ownership from this kit's `useLedger({ moduleId })` (a `done`, not-undone entry with no matching ownership
+document means "deliver it now").
 
 **`undoSpend(ledgerId)`** succeeds only if the entry is mine, `done`, not sealed, not already undone, the Raft is
-reachable and `serverNow ≤ undoUntil`. It compare-and-sets the entry to add `undoneAt` (so two taps cannot refund
-twice), then in one tick increments `back` on the wallet or purse by the amount and merges `refunded: true`. It
-emits `undo`; the owning feature removes the item. Otherwise it returns `false`.
+reachable and `now() ≤ undoUntil`. It sets `undoneAt` with `{ ifRev }` (so two taps cannot both win), then refunds
+with one keyed service grant (`refund:<ledgerId>`, reason "Taken back", `xp: 0`, `uncapped: true`) and merges
+`refunded: true`; repair repeats the last two steps if the app closed in between. It emits `undo`; the owning
+feature removes the item. Otherwise it returns `false`.
 
 **`sealSpend(ledgerId)`** merges `sealed: true`. The pet domain calls it when a wrapped gift is opened or an item
 is consumed.
 
-**Item gifts.** `spend({ giftTo })` charges my Shells (item price plus the pet domain's wrapping fee, passed as
+**Item gifts.** `spend({ giftTo })` charges the purse (item price plus the pet domain's wrapping fee, passed as
 one amount) and records `kind: 'gift'`. The entry stays private so the contents are a surprise; the pet domain
 owns the wrapped-gift document and the partner's notice.
 
-**Shell pouches** (`giftShells`): Shells are per partner, so passing some is a small act of care.
+**Treat pouches** (`giftShells`): the purse is shared, so a pouch is not a transfer. It is a small act of care:
+"I put these aside, spend them on something just for you."
 
 - Amount is one of 10, 25, 50, 100; optional note up to 80 characters.
-- Sending is a spend with `kind: 'pouch'`, `itemRef: 'meta-economy:pouch'`, a shared entry with
-  `pouch: 'sent'`, plus one notice to the partner (section 7). The Shells are held in the pouch.
-- The recipient opens it whenever they like (`openGift`): compare-and-set the entry `pouch: 'sent' → 'opened'`,
-  then increment their own `wallets/{me}.in`, with the `applied` flag in the same tick. The notice is resolved.
-- The sender may undo within 10 minutes **only while it is unopened**. Open and undo race on the same
-  compare-and-set, so exactly one wins.
-- A pouch never expires. The amount is hidden in the UI until opened.
-- Pearls cannot be gifted: they already belong to both.
+- Sending is a spend with `kind: 'pouch'`, `itemRef: 'meta-economy:pouch'`, reason "A treat pouch", a shared entry
+  with `pouch: 'sent'`, plus one notice to the partner (section 7).
+- The recipient opens it whenever they like (`openGift`): set `pouch: 'opened'` with `{ ifRev }`, then return the
+  Shells with one keyed service grant (`pouch:<ledgerId>`, `xp: 0`, `uncapped: true`), then merge `applied: true`.
+  The open sheet shows the note and "25 Shells, back in the purse and yours to spend on anything." The notice is
+  resolved.
+- The sender may undo within 10 minutes **only while it is unopened**. Open and undo race on the same revision, so
+  exactly one wins, and both refund under the same service key, so the Shells return exactly once.
+- A pouch never expires. The amount is hidden in this kit's UI until opened.
+- Pearls cannot be put in a pouch.
 
 **Price bands** (exported; catalogs in other domains must fit them):
 
@@ -714,7 +762,7 @@ Pearls never buy power, convenience or protection, and every new faucet arrives 
 
 An endless, optional Shell sink with no reward, opened by unlock `meta.lantern-coast` (L18 / day 80).
 
-- **Lighting.** 500 Shells from my own wallet (`lightLantern`), with an optional one-line dedication (trimmed,
+- **Lighting.** 500 Shells from the purse (`lightLantern`), with an optional one-line dedication (trimmed,
   single line, at most 80 characters). It is a normal spend (`kind: 'lantern'`), so the 10-minute undo applies; an
   undone lantern disappears.
 - **Order.** Lanterns are numbered by creation id among lanterns that are not undone. Coast
@@ -739,22 +787,15 @@ An endless, optional Shell sink with no reward, opened by unlock `meta.lantern-c
 
 ## 5. Data model
 
-All collections are synced documents in the namespace `meta-economy`. Field names are flat so that atomic
-increment and merge never need nested paths. `rev` is the platform's document revision.
+Balances and Bond XP are **not** here: they live in the service's `core.wallet`, and the raw money log in
+`core.ledger.<YYYY-MM>` (PLATFORM.md section 11). Everything below is a collection named `meta-economy.<name>`.
+Field names are flat so that atomic increment and merge never need nested paths. `rev` is the platform's document
+revision (`{ ifRev }`, 0 = must not exist).
 
 ### 5.1 Collections
 
 ```ts
-// wallets/{memberId} and purse/raft — atomic increments only. Shared.
-interface Inflow { in: number; back: number }           // back = refunds from undo
-
-// outflow/{memberId | 'raft'} — compare-and-set only. Shared.
-interface Outflow { out: number; recent: string[] }     // last 8 ledger ids
-
-// bond/raft — atomic increment only. Shared.
-interface Bond { xp: number }
-
-// tally/{scope}:{dayKey}, scope = memberId | 'raft' — atomic increments only. Shared.
+// tally/{scope}.{dayKey}, scope = memberId | 'raft' — atomic increments only. Shared.
 interface MemberTally { s: number;                      // repeatable Shells paid today
   [b: `b_${string}`]: number;                           // Shells per bucket, e.g. b_games
   [n: `n_${string}`]: number }                          // XP-paying occurrences per group, e.g. n_keep
@@ -762,14 +803,13 @@ interface RaftTally { p: number; x: number;             // Pearls and repeatable
   [k: `k_${string}`]: number;                           // Pearl-paying settlements per pair key, e.g. k_play
   [xk: `xk_${string}`]: number }                        // XP-paying settlements per pair key
 
-// grants/{grantId} — set once (Path L) or created with compare-and-set (Path C). Shared.
+// grants/{grantId} — merge only; both phones may write the same one-off with the same content. Shared.
 interface GrantDoc {
   scope: MemberId | 'raft'; key: RewardKey; day: string; // DayKey or 'ever'
   sourceId: string; moduleId: string;
-  shells: number; pearls: number; bondXp: number;        // shells = per recipient
-  to?: MemberId[];                                       // recipients of the Shells for 'each'
+  shells: number; pearls: number; bondXp: number;        // what goes into the purse (an 'each' row already multiplied)
   at: number; by: MemberId; device: string;
-  claimed?: true; applied?: true;                        // Path C only
+  applied?: true;                                        // the service confirmed the payout
   level?: number;                                        // milestone.bond.level only
 }
 
@@ -784,7 +824,8 @@ interface PairDoc {
 // unlocks/raft — merge only. Shared.
 interface Unlocks { [o: `o_${string}`]: { at: number; by: 'level' | 'day' } }
 
-// ledger/{id} — time-sortable id. Shell spends: PRIVATE to the spender. Pearl spends and pouches: shared.
+// ledger/{id} — newId(), sorted by `at`. Purchase records with undo; NOT a balance. Shared, except
+// kind 'gift', which is PRIVATE to the buyer.
 interface LedgerEntry {
   id: string; at: number; by: MemberId; device: string;
   kind: 'spend' | 'gift' | 'pouch' | 'lantern';
@@ -792,7 +833,7 @@ interface LedgerEntry {
   itemRef: string; moduleId: string; label?: string; giftTo?: MemberId; note?: string;
   state: 'pending' | 'done' | 'void';
   undoUntil: number; undoneAt?: number; refunded?: true; sealed?: true;
-  pouch?: 'sent' | 'opened'; applied?: true;             // pouch only
+  pouch?: 'sent' | 'opened'; applied?: true;             // pouch only; applied = the Shells are back in the purse
   fed?: true;                                            // feed line posted (Pearl spends)
 }
 
@@ -803,45 +844,47 @@ interface Lantern { id: string; at: number; by: MemberId; line?: string; ledgerI
 interface Seen { level: number; pairAt: number; restDay?: string; [u: `u_${string}`]: true }
 ```
 
-Device-local (not synced, `@/core/prefs`): `meta-economy.device` (install id), `meta-economy.pending` (Path C
-queue), `meta-economy.janitorDay`, `meta-economy.explainerSeen`.
+Device-local (not synced, `@/core/prefs`): `meta-economy.device` (install id), `meta-economy.janitorDay`, `meta-economy.explainerSeen`.
 
 ### 5.2 Which write uses what
 
 | Write | Operation |
 |---|---|
-| Earned Shells, Pearls, XP, tallies, refunds | atomic increment |
-| Repeatable grant document (Path L) | set (same id, same content on replay) |
-| One-off grant, level-up grant, starter (Path C) | compare-and-set, create only if absent |
-| My pair half | online: compare-and-set (create, or add half and settle in one write); offline: merge of `h_<me>` |
-| Pair settlement | compare-and-set on the pair revision |
-| Spend | compare-and-set on `outflow` |
-| Undo, open pouch | compare-and-set on the ledger entry, then increment |
+| Shells, Pearls, XP in; refunds | `services.rewards.grant` with a key |
+| Shells, Pearls out | `services.rewards.spend` |
+| Tallies | atomic increment |
+| Grant record | merge (same id, same content on replay) |
+| My pair half | merge of `h_<me>` |
+| Pair settlement | one `batch`: the pair with `{ ifRev }`, plus the Raft tally increments |
+| Undo, open pouch | `{ ifRev }` on the ledger entry, then the keyed grant |
 | Unlock latch, `applied` / `refunded` / `sealed` / `fed` flags, seen pointers | merge |
 
 ### 5.3 Private documents
 
-`seen/{memberId}` and every Shell `ledger` entry except pouches. The partner's client never receives them, so the
-partner cannot learn what I bought with my Shells, when I last opened the app, or whether I have watched a
-ceremony.
+`seen/{memberId}` and `ledger` entries of kind `gift`. The partner's client never receives them, so the partner
+cannot learn what surprise I bought, when I last opened the app, or whether I have watched a ceremony. (They can see
+that Shells left the purse for "A surprise". That is part of the fun.)
 
 ### 5.4 Pair settlement, step by step
 
 ```
-landHalf(key, pairId):                       // online
-  p = fresh pairs/{id}
-  if !p            → cas(null, { key, pairId, moduleId, h_me })       ; fail → retry from top
+landHalf(key, pairId):                       // works offline
   if p.h_me        → duplicate
-  if !partnerHalf  → cas(p.rev, { ...p, h_me })                        ; receipt 'half'
-  else             → settle(p + h_me)
+  merge pairs/{id} { key, pairId, moduleId, h_me }
+  if !partnerHalf  → receipt 'half'
+  else if online   → settle ; else receipt 'complete' + pending
 
 settle(p):                                   // any online client, also from the settler worker
-  day  = later half's day ; t = cached tally/raft:{day}
+  day  = later half's day ; t = cached tally/raft.{day}
   pay  = computePair(def, t)
-  ok   = cas(p.rev, { ...p, settled: { at, day, ...pay, by: me, device } })
-  if !ok → re-read; if now settled → adopt its amounts (duplicate for payout purposes); else retry (max 3)
-  if ok  → one tick: increment purse/raft.in by pearls; increment tally/raft:{day} p, k_<key>, xk_<key>, x;
-                     increment bond/raft.xp; merge settled.applied = true; emit 'pair' (live: true)
+  batch, all or nothing:
+     merge pairs/{id} { settled: { at, day, ...pay, by: me, device } }  with ifRev p.rev
+     inc tally/raft.{day}  p, k_<key>, xk_<key>, x
+  on ConflictError → re-read; if now settled → go to pay with ITS amounts; else retry (max 3)
+
+pay(p):                                      // for any settled pair without `applied`; safe on both phones
+  services.rewards.grant({ feature: moduleId, reason, shells: 0, pearls, xp, key: serviceKey, uncapped: true })
+  merge settled.applied = true ; emit 'pair' (live: true)
 ```
 
 The other phone learns of the settlement from the document change and emits `pair` with `live: true` if the app
@@ -854,12 +897,12 @@ Dropped messages lose only a flourish.
 
 ### 5.6 Assumed platform surface
 
-All platform access goes through `store.ts`, so differences from `docs/PLATFORM.md` are absorbed in one file.
-Assumed: synchronous cached read with `rev`; fresh read; `set` (with a private option), `merge`, `increment`,
-`delete`; `cas(col, id, expectedRev | null, value)` where `null` means "create only if absent" and which fails
-rather than queues when offline; cache queries by field; a hydrated flag; `online`; `serverNow()`; time-sortable
-ids; identity (`me`, members with time zone, `raft.createdAt`); writes issued in one synchronous tick reach the
-durable outbox together; compare-and-set works on private documents.
+All platform access goes through `store.ts`. It uses `@/core/sdk` (`db.get/load/list/set/merge/inc/batch/subscribe`,
+`{ ifRev }`, `{ private }`, `now`, `newId`, `useSession`, `channel`, `usePresence`, `ConflictError`, `OfflineError`) and
+`@/core/services` (`rewards`, `useWallet`, `useLedger`, `activity`, `notify`). Writes with `ifRev` reject while offline;
+plain writes and batches without `ifRev` queue. There are no field queries: subscribe to the whole collection and
+filter. Elsewhere in this spec `serverNow` means the SDK's `now()`, `raft.createdAt` means `useSpace().createdAt`, and
+"increment" means `db.inc`.
 
 ---
 
@@ -909,15 +952,18 @@ Level-ups, unlocks and Pearls send no notices: the waiting ceremony and the feed
 
 | Kind | Line | Weight | `dedupeKey` | Link |
 |---|---|---|---|---|
-| `bond.level` | "We reached Bond 7." (band change: "We reached Bond 10 and became Kelp-tied.") | 3 | `bond:7` | `/purse` |
+| `bond.level` | "We reached Bond level 7." (band change: "We reached Bond level 10 and became Kelp-tied.") | 3 | `bond:7` | `/purse` |
 | `unlock.opened` | the unlock's line | 2 | `unlock:<id>` | the unlock's link |
 | `pearls.spent` | "We traded 25 Pearls for a kelp hammock." | 1 | `spend:<ledgerId>` | `/purse?view=ledger` |
 | `lantern.lit` | "A new lantern is glowing on the coast." | 1 (2 on every tenth, 3 on the hundredth) | `lantern:<id>` | `/purse?view=coast` |
 
 Pearl spends and lanterns are posted only after their undo window closes or they are sealed, so the feed never
 shows something that was taken back. Shell purchases and pouches never post.
+`feedText` for the default port: lines that begin with "We " drop it ("traded 25 Pearls for a kelp hammock");
+`unlock.opened` uses "opened {title}", `lantern.lit` uses "lit a lantern on the coast".
 
-**Stats** (through `StatsPort`; Raft-level only, no per-member figures): `meta-economy.bond-level` (max),
+**Stats** (through `StatsPort`, a no-op by default; the platform's `stats` service only records plays, and keepsakes
+counts from `rewards.on(...)`. Raft-level only, no per-member figures): `meta-economy.bond-level` (max),
 `meta-economy.lanterns` (bump), `meta-economy.pouches` (bump on open), `meta-economy.pearls-spent` (bump by
 amount). Keepsakes may define keystones on them.
 
@@ -961,7 +1007,7 @@ coast screen two tiny otter silhouettes float under the newest lantern.
   press or a precise drag.
 - **Text:** layouts hold at 200% text size; numbers use tabular figures; amounts are grouped ("1,234").
 - **Time:** the only time-limited action is undo, and it is always shown as a clock time, never a ticking timer.
-- **Settings.** `economySettingsSection` (a structural `SettingsSection` the shell registers with settings):
+- **Settings.** `economySettingsSection` (also mounted in the `settings.sections` slot by `shell.ts`):
   "Reward chips: Lively / Subtle / Off" (device-local; Subtle = inline fade only; Off = no chips, the ceremony
   pill still appears) and "Celebration sounds: on / off". There is deliberately no setting that changes amounts.
 
@@ -969,8 +1015,9 @@ coast screen two tiny otter silhouettes float under the newest lantern.
 
 ## 10. Acceptance checklist
 
-1. `config.ts` is the only file with amounts; a repo-wide test finds no numeric literal passed to a `rewards` call
-   outside this kit, and every `RewardKey` and `PairKey` has a config row.
+1. `config.ts` is the only file with amounts for keyed rewards; no module that imports `@/core/rewards` passes an
+   amount to `grant` or `pairHalf` (modules on the section 11 service are exempt), and every `RewardKey` and `PairKey`
+   has a config row.
 2. `xpForNext`, `cumulativeXp` and `levelForXp` reproduce the table in 4.6 exactly, including level 100, and
    `levelForXp(cumulativeXp(L) − 1) === L − 1` for L from 2 to 200.
 3. Calling `grant` twice with the same key and `sourceId` on one day pays once; the second receipt has
@@ -980,24 +1027,24 @@ coast screen two tiny otter silhouettes float under the newest lantern.
    device; a one-off paid at the ceiling is paid in full.
 5. With the partner absent for 30 simulated days, the other member's Shell receipts are identical to a day with
    the partner present.
-6. Offline, `grant('play.finish')` pays at once, shows chips, and the balance after reconnect equals the offline
-   balance (no double apply on replay).
+6. Offline, `grant('play.finish')` returns its amounts with `pending: true` and shows chips; the purse rises by exactly
+   that amount once after reconnect, also when the app was closed in between.
 7. A pair pays only when both halves exist, on the later half's day label, exactly once, no matter which phone
    settles or whether both land halves in the same millisecond; a pair whose halves are 20 days apart pays.
 8. Pearls never exceed 4 per day label from repeatable pairs; the fifth settles with `pearls: 0, resting: true`.
-9. Crossing two levels in one grant produces two level grants, 10 Pearls, 100 Shells per member, and one
+9. Crossing two levels in one grant produces two level grants, 10 Pearls and 200 Shells in the purse (two members), and one
    ceremony reading "Bond 4 → 6" on each member's device, once per member even with two devices.
 10. A level reached while the partner is offline shows the partner the ceremony on their next open, once.
 11. An unlock opens when either the level or the day rule is met, stays open if the config is later made
     stricter, shows a date (not a timer) while closed, and `useUnlock('unknown.id').open === true`.
-12. Two simultaneous Pearl spends that together exceed the purse result in exactly one success and one
+12. Two simultaneous spends (Shells or Pearls, one per phone) that together exceed the purse result in exactly one success and one
     `insufficient`; balances never go negative.
 13. `undoSpend` refunds once within 10 minutes of server time, fails after, fails when sealed, and a double tap
     refunds once; the owning feature receives `undo`.
-14. A Shell pouch debits the sender at send, credits the recipient only on open, can be undone only while
-    unopened, and an open racing an undo yields exactly one of the two outcomes.
-15. Shell ledger entries and `seen` documents are absent from the partner's replica; the purse screen of one
-    partner never lists the other's Shell purchases.
+14. A treat pouch takes its Shells out of the purse at send and returns them exactly once, on open or on undo; it can
+    be undone only while unopened, and an open racing an undo yields exactly one of the two outcomes.
+15. Gift ledger entries and `seen` documents are absent from the partner's replica; the partner's purse and the
+    service ledger show a gift only as "A surprise".
 16. No UI string, feed line, stat or component prop exposes a per-partner split of XP, Pearls or lanterns; all
     strings pass `lintCopy`.
 17. The Lantern Coast is gated by its unlock, lighting costs 500 Shells, the 101st lantern appears on a second
@@ -1007,13 +1054,13 @@ coast screen two tiny otter silhouettes float under the newest lantern.
 19. **Two-phone scenario.** Phones A and B are paired, both online. A finishes a co-op run: A sees "+5 Shells"
     and "Half a Pearl saved for the two of you". B finishes the same run 10 seconds later: B sees "+5 Shells" and
     "+1 Pearl"; A's purse counts up and A gets "A Pearl rolled in: a game together". B goes into airplane mode
-    and completes three goals: B sees Shells at once. A meanwhile earns enough XP to cross a level: A sees the
-    Bond pill and the ceremony; A's purse rises by 5 and A's Shells by 50. B reconnects: B's goal Shells are
-    unchanged (not doubled), B's wallet shows +50, and the ceremony appears once on B's phone. A buys a
-    25-Pearl item; B's purse drops live and B sees the entry in "Lately"; A taps Undo within the window; both
-    purses return and no feed line about the purchase ever appears. A passes B a 25-Shell pouch; B opens it and
-    sees the note; A's Undo is no longer offered.
-20. The janitor removes repeatable grants, tallies and settled non-crate pairs older than 35 days and never
+    and completes three goals: B sees the chips at once and the purse number waits. A meanwhile earns enough XP to
+    cross a level: A sees the Bond pill and the ceremony; the purse rises by 5 Pearls and 100 Shells. B reconnects:
+    the purse on both phones rises by B's three goals exactly once, and the ceremony appears once on B's phone. A buys a
+    25-Pearl item; B's purse drops live and B sees the entry in "Lately"; A taps Undo within the window; the
+    purse returns on both phones and no feed line about the purchase ever appears. A sets a 25-Shell treat aside; the
+    purse drops by 25; B opens it, sees the note, and the purse is back up by 25; A's Undo is no longer offered.
+20. The janitor removes applied repeatable grants, tallies and settled non-crate pairs older than 35 days and never
     touches one-off grants, unsettled pairs, ledger entries or lanterns.
 
 ---
@@ -1036,9 +1083,10 @@ src/kits/meta-economy/
   payout.ts             computeGrant, computePair, computeOneOff, previewFor   (pure)
   unlocks.ts            evaluateUnlocks(level, raftDay, latched)               (pure) + latch
   ports.ts              DayClock, FeedPort, NotifyPort, StatsPort, configureRewards, built-in day clock
-  store.ts              the only file that touches the platform SDK
-  engine.ts             grant (Path L / Path C), pairHalf, in-flight map, pending queue, event bus
-  workers.ts            starter, drain, settler, level watcher, unlock watcher, repair, feed poster, janitor
+  store.ts              the only file that touches the platform SDK and services
+  shell.ts              defineShell: /purse, the overlay host, the settings section (types and lazy loads only)
+  engine.ts             grant, pairHalf, in-flight map, event bus
+  workers.ts            starter, settler, level watcher, unlock watcher, repair, feed poster, janitor
   spend.ts              spend, undoSpend, sealSpend, giftShells, openGift, lightLantern, editLantern
   hooks.ts              useWallet, useBond, useUnlock(s), useLedger, useGifts, useLanterns
   strings.ts            all copy (flat record)
@@ -1049,6 +1097,7 @@ src/kits/meta-economy/
   ui/purse/PurseScreen.tsx  Explainer.tsx  LedgerList.tsx  GiftSheet.tsx  CoastView.tsx
   testing/fakeDocs.ts   createFakeRaft: two replicas, offline/online/sync, set/merge/increment/cas semantics
   testing/fakeRewards.ts createFakeRewards for other kits
+  dev/demo.html         the purse and every component on one page, before the shell mounts it
   __tests__/*.test.ts
 ```
 
@@ -1061,9 +1110,9 @@ src/kits/meta-economy/
 | `payout.computePair` | per-key daily limits; Raft ceiling of 4; `pair.play` paying XP four times but Pearls twice; `pair.crate` outside limits |
 | `ids` | determinism; different day, scope, key or source give different ids; `'ever'` for one-offs |
 | Idempotent replays | same grant twice; double tap in one tick; replay after simulated restart |
-| **Offline double grants** (with `createFakeRaft`) | (a) one device, same grant twice offline → paid once after sync; (b) both members offline earning different grants → both applied, no lost update; (c) both members land halves of one pair offline → one settlement after sync; (d) both phones see the same level crossing → one payout per level; (e) one-off requested offline on two devices → one payout; (f) claim acknowledged but app killed before apply → repair pays exactly once |
+| **Offline double grants** (with `createFakeRaft`) | (a) one device, same grant twice offline → paid once after sync; (b) both members offline earning different grants → both applied, no lost update; (c) both members land halves of one pair offline → one settlement after sync; (d) both phones see the same level crossing → one payout per level; (e) one-off requested offline on two devices → one payout; (f) app killed after the record but before the service call → repair pays exactly once |
 | `unlocks` | level-only, day-only, both; latch survives stricter config; unknown id open; no gated id in `NEVER_GATED` or with a game/utility prefix |
-| `spend` | insufficient; compare-and-set conflict then success; two concurrent Pearl spends; undo inside and outside the window, sealed, double undo; pouch open versus undo race; pending-entry recovery from `recent` |
+| `spend` | insufficient; two concurrent spends; `OfflineError` after the server took it; undo inside and outside the window, sealed, double undo; pouch open versus undo race; pending-entry recovery from the service ledger |
 | Lanterns | numbering skips undone lanterns; coast and position maths at 100, 101, 200; coast names for k = 1, 2, 13, 14, 146 |
 | Config invariants | every key has a row; bucket budgets are multiples of their keys' amounts; ladder sorted by level and by day; price bands well-formed |
 | Copy | `lintCopy(strings)` returns no issues |
@@ -1073,10 +1122,9 @@ day; the Pearl chip is hidden during solo float; `PriceTag` label when unafforda
 
 ### 11.4 Risks
 
-- **Platform semantics.** The design leans on three assumptions listed in 5.6: create-only compare-and-set,
-  same-tick outbox durability, and compare-and-set on private documents. If the first is missing, Path C cannot
-  be exact; ask the platform for it before building. If the third is missing, make Shell ledger entries shared
-  and hide them in the UI instead.
+- **Tuning.** The prices were set for one partner's income and the purse now collects two (typically 120 to 180
+  Shells a day), so things are bought about twice as fast. Fine for v1; if it feels loose, change `config.ts`, not
+  the wallet.
 - **Read-then-increment caps** are not atomic. The tolerances in 4.5 are deliberate; do not add server logic.
 - **Dependency direction.** Economy must not import rhythm, notify, stats, settings or pet. Use the ports.
 - **Document growth.** Repeatable grants are the bulk (roughly 15 to 25 per member per day); the janitor keeps
@@ -1086,9 +1134,9 @@ day; the Pearl chip is hidden during solo float; `PriceTag` label when unafforda
 
 ### 11.5 v1 versus later
 
-**v1 (must have):** config; `grant` with both paths; `pairHalf` and the settler; caps and receipts; Bond curve,
+**v1 (must have):** config; `grant`; `pairHalf` and the settler; caps and receipts; Bond curve,
 level-up payout and ceremony (the live ripple may ship as the last item); unlock ladder, `useUnlock`,
-`UnlockGate`, unlock moments; `spend`, `undoSpend`, `sealSpend`, the ledger; Shell pouches; all five small
+`UnlockGate`, unlock moments; `spend`, `undoSpend`, `sealSpend`, the ledger; treat pouches (cut these first if time is short); all five small
 components and the host; `PurseScreen` with the staged explainer, today, coming up and the recent ledger; Lantern
 Coast as the illustrated list in 4.11; ports and the built-in day clock; fakes; the tests in 11.3.
 
@@ -1100,7 +1148,6 @@ Coast as the illustrated list in 4.11; ports and the built-in day clock; fakes; 
 - Local tuning diagnostics: days at the Shell ceiling and typical daily income, shown only on the hidden
   diagnostics screen and never leaving the device.
 - A yearly "where our Shells went" card for the recap kit.
-- A platform-side batch write, which would let Path C drop its repair step.
 
 ### 11.6 Additions to the overview's 6.2 sketch (all additive)
 
@@ -1110,8 +1157,35 @@ Coast as the illustrated list in 4.11; ports and the built-in day clock; fakes; 
 - Hooks: `useWallet().ready`, `useBond().band` and `.introduced`, `useUnlock().opensOn`, `useUnlocks`,
   `useLedger`, `useGifts`, `useLanterns`; function `cumulativeXp`.
 - Component `UnlockGate`; `configureRewards` and the four ports; `PRICE_BANDS`, `lintCatalog`,
-  `economySettingsSection`; `@/core/rewards/testing`.
+  `economySettingsSection`; the fakes in `testing/`.
 - Config proposals other kits should adopt: the unlock ids in 4.8, the `milestone.*` rows and `sourceId`
   conventions in 4.4, and the `pairId` conventions in 3.1.
-- One storage addition to the overview's table in section 5: `meta-economy.outflow/{memberId | 'raft'}`,
+- Storage: the overview's section 5 rows `wallets`, `purse` and `bond` are gone (they are `core.wallet`); added are
   `meta-economy.lanterns/{id}` and the private `meta-economy.seen/{memberId}`.
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16)
+
+For an engineer who has already started. Exported names and signatures are unchanged.
+
+1. **One shared purse.** No `wallets`, `purse`, `outflow` or `bond` collections. Balances and XP are the service's
+   `core.wallet`; `useWallet().shells` is the couple's balance. `each` rows pay amount × members into it.
+2. **One grant path** (4.5): record locally, then a keyed, `uncapped` service grant with explicit `xp`, then
+   `applied`. Paths L and C, the kit's own offline queue (`meta-economy.pending`) and `claimed` are gone. Offline
+   receipts carry real amounts plus `pending: true`.
+3. **Document ids** use `.` as separator. `:` and `~` are refused by the server: change `ids.ts` (`grantId`,
+   `pairDocId`, `tallyId`, and the two `dayOf…` parsers).
+4. **Pairs**: settlement is one guarded batch, payment one keyed grant either phone may repeat (5.4).
+5. **Spending** wraps `services.rewards.spend`; undo and pouches return Shells with keyed grants (4.10). Only gift
+   entries are private.
+6. **Pouches** are treats set aside from the shared purse, not transfers.
+7. **Config rows** (4.4): `milestone.pairing` → `milestone.paired`; `keystone.t1..3` and `keystone.raft.t1..3` →
+   `keystone.1..3` plus `keystone.pair`; `milestone.starter` is no longer internal; new rows for `raft-built`,
+   `spare.*`, `path.*`, `tide.gift`, `tide.return`, `welcome-back`, `first-season`, `rpg.*`; `raft-day` pays 20 XP and
+   only for `meta-seasons`. Unlock id `meta.first-season-keepsake` → `meta.first-season` (the id recap asks for; an
+   unknown id would read as open).
+8. **Wiring**: `shell.ts` mounts the route, host and settings section; ports have defaults, so nobody must call
+   `configureRewards`. No `@/core/rewards/testing`.
+9. Chips and ceremony render nothing in a `calm` tone scope. Sentences say "Bond level 7"; the small pill keeps
+   "Bond 7".

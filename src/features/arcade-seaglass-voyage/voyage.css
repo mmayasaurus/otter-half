@@ -1,0 +1,26 @@
+/* Motion that belongs to the chart and the outro. Everything here stands still under reduced motion. */
+@keyframes sgv-bob { 0%, 100% { transform: translateY(0) rotate(-2.5deg); } 50% { transform: translateY(-4px) rotate(2.5deg); } }
+@keyframes sgv-wake { 0% { transform: scaleX(0.6); opacity: 0.8; } 100% { transform: scaleX(1.25); opacity: 0; } }
+@keyframes sgv-ring { 0% { transform: scale(0.95); opacity: 0.9; } 70%, 100% { transform: scale(1.45); opacity: 0; } }
+@keyframes sgv-drift { from { background-position: 0 0; } to { background-position: 120px 48px; } }
+@keyframes sgv-hoist { from { transform: translateY(34px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sgv-paw { 0% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } 60%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+
+.sgv-bob { animation: sgv-bob 3.4s ease-in-out infinite; }
+.sgv-bob-lively { animation-duration: 1.7s; }
+.sgv-wake { animation: sgv-wake 1.7s ease-out infinite; transform-origin: center; }
+.sgv-ring { animation: sgv-ring 2.4s ease-out infinite; }
+.sgv-flag { animation: sgv-hoist 0.9s cubic-bezier(0.34, 1.4, 0.64, 1) 0.3s both; }
+.sgv-paw { animation: sgv-paw 0.28s ease-out both; transform: translate(-50%, -50%); }
+.sgv-water {
+  background-image:
+    radial-gradient(ellipse 22px 3px at 30px 14px, color-mix(in srgb, var(--oh-primary) 22%, transparent) 98%, transparent),
+    radial-gradient(ellipse 16px 2.5px at 88px 36px, color-mix(in srgb, var(--oh-primary) 16%, transparent) 98%, transparent);
+  background-size: 120px 48px;
+  animation: sgv-drift 14s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sgv-bob, .sgv-wake, .sgv-ring, .sgv-flag, .sgv-paw, .sgv-water { animation: none; }
+}
+.sgv-still .sgv-bob, .sgv-still .sgv-wake, .sgv-still .sgv-ring, .sgv-still .sgv-flag, .sgv-still .sgv-paw, .sgv-still.sgv-water, .sgv-still .sgv-water { animation: none; }

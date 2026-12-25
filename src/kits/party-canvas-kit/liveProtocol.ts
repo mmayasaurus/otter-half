@@ -228,6 +228,7 @@ export function watchReduce(prev: WatchState, msg: InkMsg, at: number = 0): Watc
     const pending = prev.s === state.s ? prev.buffer.filter((b) => b.q > msg.q).sort((a, b) => a.q - b.q) : [];
     for (let i = 0; i < pending.length; i++) {
       const next = pending[i];
+      if (next.q <= state.last) continue; // the same message buffered twice
       const step = next.q === state.last + 1 ? applyData(state, next) : null;
       if (!step) {
         state = { ...state, synced: false, need: true, buffer: pending.slice(i) };

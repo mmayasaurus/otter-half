@@ -810,7 +810,7 @@ storage.ts          saveDrawing, revealDrawing, deleteDrawing, hooks, inkShard
 png.ts              drawingToPng (OffscreenCanvas with a detached canvas fallback)
 settings.tsx        useDrawHand, DrawSettings
 fixtures.ts         seeded fixtures
-demo/Playground.tsx dev harness: pad + live role switch, replay, thumbs, limits, performance probe
+dev/Playground.tsx  dev harness (page: dev/demo.html): pad + live role switch, replay, thumbs, limits, performance probe
 e2e.play.mjs        the two-phone scenarios of section 10
 README.md           API with the examples from 3.6, deviations, the "drawing is not required" duty
 ```
@@ -832,21 +832,21 @@ README.md           API with the examples from 3.6, deviations, the "drawing is 
   validation (against a small in-memory fake of `db` passed in, not a mock of the SDK module).
 - `drawing`: normalisation rules, `defaultAlt` wording for 0, 1 and several colours.
 
-**Verified in the playground by `e2e.play.mjs`:** items 6 to 19. A kit has no route, and the tooling for kit
-playgrounds is not written yet. Check `scripts/play.mjs` and `docs/api/` first. If kits get a dev route, mount
-`demo/Playground.tsx` there. If not, file `docs/requests/party-canvas-kit--kit-playground.md` asking for
-`/dev/kit/<kit-id>` (renders the default export of `src/kits/<kit-id>/demo/Playground.tsx` for both test
-phones) and report the two-phone items as covered by `party-doodle`'s run instead.
+**Verified in the playground by `e2e.play.mjs`:** items 6 to 19, with `node scripts/play.mjs party-canvas-kit`. A kit
+has no route; the script opens the kit's own page, `src/kits/party-canvas-kit/dev/demo.html`, on both phones.
 
-**Platform assumptions to confirm against `docs/api/*.md` when it exists.**
+**Platform assumptions, checked against `docs/api/*.md`.**
 
-1. `db.batch` without `ifRev` is optimistic and offline-safe. If it is not, write chunks with sequential
-   `db.set`; the checksum already covers a half-arrived set.
-2. `WriteOpts.sealed` pairs documents by seal key within a collection regardless of id. If sealing cannot work
-   across two keys per drawing, drop the `sealed` option and document the private-plus-reveal route.
-3. Channels deliver in order and never echo to the sender.
-4. `useMySetting` accepts a kit-namespaced key.
-5. Game kit `createInput` does not expose coalesced raw samples (hence raw Pointer Events here).
+1. `db.batch` without `ifRev` is optimistic and offline-safe: holds.
+2. Sealed documents pair by seal key within a collection, whatever their ids: holds. The server opens a key once two
+   different members have written under it, so both partners must use the same `sealed` key and the same collection
+   **shard**. When a round can cross midnight on the last day of a month, take the shard from the round, not from
+   today's date.
+3. Channels deliver in order and never echo to the sender: holds. Messages are dropped while either side is offline,
+   which the snapshot request in 4.7 covers.
+4. `useMySetting` accepts a kit-namespaced key: holds.
+5. Game kit input now has `coalesced: true`, which passes every batched touch sample. Raw Pointer Events stay the
+   choice here (pointer capture and palm rules need them); do not rewrite working code for it.
 
 **Risks.**
 
@@ -868,3 +868,14 @@ simplify, codec, previews, chunked storage with private and sealed options, PNG 
 **Later:** fill tool; shape stamps; fold-over reveal masks; frame animation; redo; a device-local draft
 (`useDrawingDraft`) that survives a reload mid-doodle; a steadier-hand smoothing setting; two drawers on one
 page; pressure-sensitive width for pens; pinch-zoom for detail work.
+
+---
+
+## Changes
+
+Corrections made in review. No format, name or signature changed, and the built kit needs no change.
+
+- **Section 11:** the playground is `dev/Playground.tsx` on `dev/demo.html`, and `scripts/play.mjs` runs it. The
+  request for a `/dev/kit` route is dropped.
+- **Section 11:** platform assumptions settled. New for callers: both halves of a sealed pair must use the same
+  collection shard.

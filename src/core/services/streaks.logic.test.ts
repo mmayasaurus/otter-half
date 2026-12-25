@@ -130,6 +130,19 @@ describe('normalizeStreak', () => {
   });
 });
 
+describe('normalizeStreak with loose days', () => {
+  it('counts days marked before the document had been read on top of it', () => {
+    const s = normalizeStreak({ ...run([0, 1, 2]), days: { [d(3)]: 1, [d(4)]: 1 } });
+    expect(s).toMatchObject({ count: 5, best: 5, total: 5, last: d(4) });
+    expect(s.recent).toEqual([d(0), d(1), d(2), d(3), d(4)]);
+  });
+
+  it('ignores loose days it already knows, and junk', () => {
+    expect(normalizeStreak({ ...run([0, 1, 2]), days: { [d(1)]: 1, [d(2)]: 1, nope: 1 } })).toEqual(run([0, 1, 2]));
+    expect(normalizeStreak({ days: { [d(0)]: 1 } })).toEqual(run([0]));
+  });
+});
+
 describe('syncTogether', () => {
   it('counts only days both partners marked', () => {
     const t = syncTogether(emptyStreak(), [d(0), d(1), d(2)], [d(1), d(2), d(3)]);

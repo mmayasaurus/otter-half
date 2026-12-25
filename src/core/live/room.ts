@@ -46,11 +46,15 @@ export interface Room<S> {
    */
   update(fn: (state: S) => S): Promise<S>;
   /**
-   * Go to the next round, optionally changing the state in the same write. Safe for both partners to call for
-   * the same round: the room advances once. Resolves with the round the room is in afterwards.
+   * Leave the round this `Room` value was rendered with, optionally changing the state in the same write. Safe
+   * for both partners to call for the same round: the room advances once, and a late tap on an old screen does
+   * nothing. Resolves with the round the room is in afterwards.
    */
   nextRound(patch?: (state: S) => S): Promise<number>;
-  /** Start a new game: round 1, `next` (default: `initial`) as state, markers cleared, a new game number. */
+  /**
+   * Start a new game: round 1, `next` (default: `initial`) as state, markers cleared, a new game number. Like
+   * nextRound it is tied to the game it was rendered with, so two resets at once start one new game, not two.
+   */
   reset(next?: S): Promise<void>;
   /** "I'm ready" markers for the current round. Cleared automatically when the round changes. */
   ready: RoomFlags;
@@ -96,21 +100,20 @@ export function useRoom<S>(feature: string, roomId: string, initial: S): Room<S>
     [write],
   );
 
+  // Bound to the rendered round and game on purpose: what the player saw when they tapped is what they leave.
+  const { round, game } = room;
   const nextRound = useCallback(
     async (patch?: (state: S) => S): Promise<number> => {
-      const from = roomRef.current.round;
-      const game = roomRef.current.game;
-      return (await write((cur) => (cur.game === game ? advanceRound(cur, from, patch) : cur))).round;
+      return (await write((cur) => (cur.game === game ? advanceRound(cur, round, patch) : cur))).round;
     },
-    [write],
+    [write, round, game],
   );
 
   const reset = useCallback(
     async (next?: S): Promise<void> => {
-      const game = roomRef.current.game;
       await write((cur) => (cur.game === game ? resetRoom(cur, next === undefined ? initialRef.current : next) : cur));
     },
-    [write],
+    [write, game],
   );
 
   const mark = useCallback(

@@ -3,7 +3,6 @@ import {
   createContext,
   createElement,
   useCallback,
-  useContext,
   useEffect,
   useState,
   type CSSProperties,
@@ -16,20 +15,12 @@ import {
 } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { useNav } from '@/core/nav';
-import { getFeature } from '@/core/registry';
 import { cx, ensureKeyboardTracking, type Tone } from './internal';
 
 /* ---------------------------------------------------------------------------------------------------------
    Screen
    --------------------------------------------------------------------------------------------------------- */
 
-const CATEGORY_TONE: Record<string, Tone> = {
-  cove: 'cove',
-  together: 'together',
-  play: 'play',
-  adventure: 'adventure',
-  system: 'primary',
-};
 const PREFIX_TONE: Record<string, Tone> = {
   pet: 'cove',
   us: 'together',
@@ -41,19 +32,20 @@ const PREFIX_TONE: Record<string, Tone> = {
   meta: 'primary',
 };
 
-/** The category accent of a feature id ('us-lists' → 'together'); 'primary' when it has none. */
+/**
+ * The category accent of a feature id ('us-lists' → 'together'); 'primary' when it has none. Reads the id prefix
+ * only: importing the registry here would pull every feature manifest into anything that uses the UI kit.
+ */
 export function toneOfFeature(featureId: string | null | undefined): Tone {
   if (!featureId) return 'primary';
-  const category = getFeature(featureId)?.category;
-  if (category) return CATEGORY_TONE[category] ?? 'primary';
   return PREFIX_TONE[featureId.split('-')[0]] ?? 'primary';
 }
 
 /** Where a Screen lets floating things (the Fab) attach, above the body and clear of the footer. */
-const FloatLayerContext = createContext<HTMLElement | null>(null);
-export function useFloatLayer(): HTMLElement | null {
-  return useContext(FloatLayerContext);
-}
+export const FloatLayerContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/** The tone of the Screen an overlay was opened from (overlays render outside it, so CSS cannot inherit it). */
+export const ScreenToneContext = createContext<Tone | undefined>(undefined);
 
 export interface ScreenProps {
   /** Shown in the header in the display face. */
@@ -134,50 +126,52 @@ export function Screen({
   };
 
   return (
-    <div
-      className={cx('oh-screen', className)}
-      data-tone={resolvedTone}
-      data-scrolled={scrolled ? 'true' : undefined}
-      data-footer={hasFooter ? 'true' : undefined}
-    >
-      {!hideHeader && (
-        <header className="oh-screen__header">
-          <div className="oh-screen__bar" data-back={showBack ? 'true' : 'false'}>
-            {showBack && (
-              <button type="button" className="oh-iconbtn" aria-label={backLabel} onClick={goBack}>
-                <ArrowLeft aria-hidden="true" strokeWidth={2.4} />
-              </button>
-            )}
-            <div className="oh-screen__titles">
-              {title !== undefined && title !== null && <h1 className="oh-screen__title">{title}</h1>}
-              {subtitle !== undefined && subtitle !== null && subtitle !== false && (
-                <p className="oh-screen__subtitle">{subtitle}</p>
+    <ScreenToneContext.Provider value={resolvedTone}>
+      <div
+        className={cx('oh-screen', className)}
+        data-tone={resolvedTone}
+        data-scrolled={scrolled ? 'true' : undefined}
+        data-footer={hasFooter ? 'true' : undefined}
+      >
+        {!hideHeader && (
+          <header className="oh-screen__header">
+            <div className="oh-screen__bar" data-back={showBack ? 'true' : 'false'}>
+              {showBack && (
+                <button type="button" className="oh-iconbtn" aria-label={backLabel} onClick={goBack}>
+                  <ArrowLeft aria-hidden="true" strokeWidth={2.4} />
+                </button>
               )}
+              <div className="oh-screen__titles">
+                {title !== undefined && title !== null && <h1 className="oh-screen__title">{title}</h1>}
+                {subtitle !== undefined && subtitle !== null && subtitle !== false && (
+                  <p className="oh-screen__subtitle">{subtitle}</p>
+                )}
+              </div>
+              {actions !== undefined && actions !== null && <div className="oh-screen__actions">{actions}</div>}
             </div>
-            {actions !== undefined && actions !== null && <div className="oh-screen__actions">{actions}</div>}
-          </div>
-          {headerExtra !== undefined && headerExtra !== null && headerExtra !== false && (
-            <div className="oh-screen__extra">{headerExtra}</div>
-          )}
-        </header>
-      )}
-      <div className="oh-screen__main">
-        <FloatLayerContext.Provider value={floatLayer}>
-          <main
-            ref={bodyRef}
-            className={cx('oh-screen__body', bodyClassName)}
-            data-scroll={scroll ? 'true' : 'false'}
-            data-padded={padded ? 'true' : 'false'}
-            data-header={hideHeader ? 'false' : 'true'}
-            onScroll={onScroll}
-          >
-            {children}
-          </main>
-          <div className="oh-screen__float" ref={setFloatLayer} />
-        </FloatLayerContext.Provider>
+            {headerExtra !== undefined && headerExtra !== null && headerExtra !== false && (
+              <div className="oh-screen__extra">{headerExtra}</div>
+            )}
+          </header>
+        )}
+        <div className="oh-screen__main">
+          <FloatLayerContext.Provider value={floatLayer}>
+            <main
+              ref={bodyRef}
+              className={cx('oh-screen__body', bodyClassName)}
+              data-scroll={scroll ? 'true' : 'false'}
+              data-padded={padded ? 'true' : 'false'}
+              data-header={hideHeader ? 'false' : 'true'}
+              onScroll={onScroll}
+            >
+              {children}
+            </main>
+            <div className="oh-screen__float" ref={setFloatLayer} />
+          </FloatLayerContext.Provider>
+        </div>
+        {hasFooter && <footer className="oh-screen__footer">{footer}</footer>}
       </div>
-      {hasFooter && <footer className="oh-screen__footer">{footer}</footer>}
-    </div>
+    </ScreenToneContext.Provider>
   );
 }
 

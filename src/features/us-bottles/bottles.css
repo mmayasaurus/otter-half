@@ -1,0 +1,105 @@
+/* Bottle Notes: art and motion. Every class starts with "ub-". Moving water, bottles and papers live here because they
+   are drawings; everything around them uses the UI kit. */
+
+/* ---- water ---- */
+.ub-sea { position: relative; min-height: 100%; display: flex; flex-direction: column; isolation: isolate; overflow: hidden;
+  --ub-sky: color-mix(in srgb, var(--oh-cove-soft) 55%, var(--oh-bg)); --ub-water: color-mix(in srgb, var(--oh-cove) 24%, var(--oh-cove-soft)); --ub-deep: color-mix(in srgb, var(--oh-cove) 36%, var(--oh-cove-soft));
+  background: linear-gradient(180deg, var(--ub-water) 118px, var(--ub-deep) 100%); }
+.ub-waves { position: relative; overflow: hidden; height: 24px; }
+.ub-waves svg { position: absolute; left: 0; bottom: 0; width: 220%; height: 100%; }
+.ub-waves__back { fill: color-mix(in srgb, var(--ub-water) 62%, var(--ub-sky)); animation: ub-drift 22s linear infinite; }
+.ub-waves__front { fill: var(--ub-water); height: 74% !important; animation: ub-drift 14s linear infinite reverse; }
+@keyframes ub-drift { to { transform: translateX(-50%); } }
+.ub-horizon { position: relative; height: 122px; flex: none; background: linear-gradient(180deg, var(--ub-sky), color-mix(in srgb, var(--oh-accent-soft) 60%, var(--ub-sky))); overflow: hidden; }
+.ub-horizon__sun { position: absolute; left: 13%; top: 26px; width: 44px; height: 44px; border-radius: 50%; background: var(--oh-select); opacity: 0.75; box-shadow: 0 0 0 9px color-mix(in srgb, var(--oh-select) 20%, transparent); }
+.ub-horizon__land { position: absolute; left: 30%; bottom: 14px; width: 42%; height: 30px; fill: color-mix(in srgb, var(--oh-cove) 26%, var(--ub-sky)); }
+.ub-horizon__rock { position: absolute; right: 8px; bottom: 6px; width: 138px; }
+.ub-horizon__otter { position: absolute; right: 50px; bottom: 46px; animation: ub-peek 700ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.ub-horizon__sea { position: absolute; left: 0; right: 0; bottom: 0; }
+@keyframes ub-peek { from { transform: translateY(46px); } }
+.ub-plank { display: block; width: 100%; height: 20px; margin-top: -9px; }
+
+/* ---- bottles ---- */
+.ub-bottle { position: relative; display: inline-block; flex: none; }
+.ub-bottle svg { display: block; overflow: visible; }
+.ub-bottle__sticker { position: absolute; left: 50%; top: 50%; transform: translateX(-50%) rotate(-5deg); }
+.ub-bottle__sticker svg { display: block; }
+.ub-bottle--glow::before { content: ''; position: absolute; inset: 6% -14% -4%; border-radius: 50%; background: radial-gradient(closest-side, var(--oh-select), transparent); opacity: 0.72; animation: ub-breathe 3.2s ease-in-out infinite; }
+.ub-bottle--glow > svg { position: relative; animation: ub-swell 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+.ub-sparkle { transform-box: fill-box; transform-origin: center; animation: ub-sparkle 5s linear infinite; }
+@keyframes ub-breathe { 50% { opacity: 1; transform: scale(1.06); } }
+@keyframes ub-swell { 50% { transform: scale(1.03); } }
+@keyframes ub-sparkle { 0%, 78%, 100% { transform: scale(0) rotate(0); } 86% { transform: scale(1.25) rotate(40deg); } 93% { transform: scale(0.5) rotate(70deg); } }
+
+.ub-float { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 4px 0 0; border: 0; background: none; color: var(--oh-ink); cursor: pointer; border-radius: 18px; -webkit-tap-highlight-color: transparent; }
+.ub-float:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 2px; }
+.ub-float__bob { position: relative; z-index: 1; display: block; animation: ub-bob var(--ub-bob, 4s) ease-in-out var(--ub-phase, 0s) infinite; transform-origin: 50% 80%; }
+.ub-float:active .ub-float__bob { filter: brightness(1.06); scale: 0.96; }
+.ub-float[data-kind='onTheWay'] .ub-bottle { opacity: 0.78; }
+@keyframes ub-bob { 0%, 100% { transform: translateY(4px) rotate(calc(var(--ub-tilt, 3deg) * -1)); } 50% { transform: translateY(-4px) rotate(var(--ub-tilt, 3deg)); } }
+.ub-float[data-fresh='arrived'] .ub-bottle { animation: ub-dropin 720ms cubic-bezier(0.3, 1.35, 0.5, 1) both; }
+.ub-float[data-fresh='turned'] .ub-bottle { animation: ub-hop 760ms cubic-bezier(0.3, 1.2, 0.5, 1) both; }
+@keyframes ub-dropin { from { transform: translateY(-240px) rotate(-18deg); } }
+@keyframes ub-hop { 0% { transform: translateY(70px) scale(0.72); } 55% { transform: translateY(-34px) scale(1.05); } }
+.ub-ripple { position: absolute; left: 50%; top: 62%; width: 70%; height: 22px; margin-left: -35%; border-radius: 50%; border: 2px solid var(--oh-surface); opacity: 0; pointer-events: none; }
+.ub-float[data-fresh] .ub-ripple { animation: ub-ripple 900ms ease-out 380ms; }
+@keyframes ub-ripple { from { opacity: 0.9; transform: scale(0.4); } to { opacity: 0; transform: scale(1.7); } }
+.ub-tag { position: relative; z-index: 2; width: 100%; margin-top: -4px; padding: 5px 7px 6px; border-radius: 10px 12px 11px 9px; background: var(--oh-surface); box-shadow: var(--oh-shadow-card); text-align: center; font-size: 0.8125rem; line-height: 1.22; }
+.ub-tag::before { content: ''; position: absolute; left: 50%; top: -9px; width: 2px; height: 10px; background: #a87b46; }
+.ub-tag__label { font-weight: 800; overflow-wrap: anywhere; }
+.ub-tag__line { display: block; margin-top: 1px; font-size: 0.75rem; font-weight: 600; color: var(--oh-ink-2); }
+.ub-float[data-kind='ready'] .ub-tag__line { color: var(--oh-accent); font-weight: 800; }
+.ub-caption { display: inline-block; padding: 3px 14px 4px; border-radius: 999px; background: color-mix(in srgb, var(--oh-surface) 82%, transparent); font-family: var(--font-display); font-size: 1rem; color: var(--oh-ink); }
+.ub-floating-otter { animation: ub-bob 4.6s ease-in-out infinite; --ub-tilt: 2deg; }
+
+/* ---- paper ---- */
+.ub-paper { position: relative; border-radius: 6px 9px 7px 10px; box-shadow: 0 1px 2px rgb(var(--oh-shadow-rgb) / 0.22), 0 10px 22px -12px rgb(var(--oh-shadow-rgb) / 0.5); overflow-wrap: anywhere; }
+.ub-paper[data-font='display'], .ub-paper[data-font='display'] .oh-input__control { font-family: var(--font-display); font-weight: 500; }
+.ub-paper[data-font='display-italic'], .ub-paper[data-font='display-italic'] .oh-input__control { font-family: var(--font-display); font-style: italic; font-weight: 500; }
+.ub-paper__text { white-space: pre-wrap; font-size: 1rem; }
+.ub-paper[data-font='display'] .ub-paper__text, .ub-paper[data-font='display-italic'] .ub-paper__text,
+.ub-paper[data-font='display'] .oh-input__control, .ub-paper[data-font='display-italic'] .oh-input__control { font-size: 1.125rem; }
+.ub-paper--in { animation: ub-fade 200ms linear both; }
+.ub-paper .oh-input { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: inherit; }
+.ub-paper .oh-input:focus-within { box-shadow: none; }
+.ub-paper textarea.oh-input__control { padding: 0; font-weight: inherit; line-height: inherit; caret-color: currentcolor; }
+.ub-paper[data-font='body'] textarea.oh-input__control { font-weight: 500; }
+.ub-paper textarea.oh-input__control::placeholder { color: var(--ub-ink-soft); opacity: 0.85; }
+.ub-paper .oh-field__label { color: var(--ub-ink-soft); }
+.ub-paper:focus-within { outline: 3px solid color-mix(in srgb, var(--oh-focus) 45%, transparent); outline-offset: 3px; }
+.ub-stamp { position: absolute; right: 14px; top: 14px; display: grid; place-items: center; width: 62px; height: 72px; border: 2px dashed rgb(91 109 128 / 0.5); border-radius: 4px; }
+@keyframes ub-fade { from { opacity: 0; } }
+
+/* ---- corking ---- */
+.ub-scene { position: relative; height: 300px; overflow: hidden; }
+.ub-scene__roll { position: absolute; left: 50%; top: 14px; width: 150px; height: 110px; margin-left: -75px; border-radius: 6px; transform-origin: 50% 50%; animation: ub-roll 250ms ease-in both, ub-into 200ms ease-in 250ms forwards; }
+.ub-scene__bottle { position: absolute; left: 50%; bottom: 34px; margin-left: -62px; transform-origin: 50% 88%; animation: ub-away 420ms ease-in 980ms forwards; }
+.ub-scene__letter { animation: ub-appear 60ms linear 430ms both; }
+.ub-scene__bare { position: absolute; left: 0; top: 0; animation: ub-appear 60ms linear 430ms reverse both; }
+.ub-scene__cork { position: absolute; left: 50%; top: -22px; width: 26px; height: 30px; margin-left: -13px; border-radius: 5px 5px 3px 3px; background: #cf9d62; border: 2px solid #8a5d2c; animation: ub-cork 170ms cubic-bezier(0.5, 0, 0.7, 1) 470ms both; }
+.ub-scene__wax { position: absolute; left: 50%; top: -18px; width: 36px; height: 36px; margin-left: -18px; border-radius: 47% 53% 50% 50%; display: grid; place-items: center; font-size: 17px; animation: ub-stamp 190ms cubic-bezier(0.2, 1.6, 0.5, 1) 720ms both; }
+.ub-scene__sea { position: absolute; inset: auto 0 0; height: 58px; }
+@keyframes ub-roll { to { transform: scaleY(0.22) rotate(5deg); border-radius: 30px; } }
+@keyframes ub-into { from { transform: scaleY(0.22) rotate(5deg); border-radius: 30px; opacity: 1; } to { transform: translateY(120px) scale(0.16, 0.36) rotate(84deg); border-radius: 30px; opacity: 0; } }
+@keyframes ub-appear { from { opacity: 0; } }
+@keyframes ub-cork { from { transform: translateY(-70px); opacity: 0; } }
+@keyframes ub-stamp { from { transform: scale(2.6); opacity: 0; } }
+@keyframes ub-away { 35% { transform: translate(14px, 14px) rotate(24deg); } to { transform: translate(320px, 24px) rotate(58deg); } }
+
+/* ---- capsule tin ---- */
+.ub-tin__lid { transform-box: view-box; transform-origin: 34px 62px; transition: transform 520ms cubic-bezier(0.3, 1.3, 0.5, 1); }
+.ub-tin[data-open] .ub-tin__lid { transform: translate(-8px, -20px) rotate(-24deg); }
+.ub-tin__glow { opacity: 0; transition: opacity 500ms ease-out 200ms; }
+.ub-tin[data-open] .ub-tin__glow { opacity: 1; }
+.ub-tin__hand { transform-box: view-box; transform-origin: 90px 112px; transition: transform 900ms cubic-bezier(0.3, 0, 0.3, 1); }
+
+.ub-tilt { animation: ub-tilt 520ms ease-in-out; }
+@keyframes ub-tilt { 45% { transform: rotate(-1.6deg) translateY(-6px) scale(0.985); } }
+.ub-pop { animation: ub-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes ub-pop { 0% { transform: scale(0.94); } 50% { transform: scale(1.03); } }
+
+/* Reduced motion, from the app's own preference (data-still) or the system. */
+[data-still] .ub-waves svg, [data-still] .ub-float__bob, [data-still] .ub-bottle, [data-still] .ub-bottle--glow::before, [data-still] .ub-bottle > svg,
+[data-still] .ub-sparkle, [data-still] .ub-ripple, [data-still] .ub-horizon__otter, [data-still] .ub-floating-otter, [data-still] .ub-tilt, [data-still] .ub-pop,
+[data-still].ub-float__bob { animation: none !important; }
+[data-still] .ub-tin__lid, [data-still] .ub-tin__hand { transition-duration: 1ms; }

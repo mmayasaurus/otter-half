@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -234,6 +235,16 @@ export function resolveTarget(input, { root = ROOT, cwd = process.cwd() } = {}) 
   );
 }
 
+/**
+ * How much longer than usual to wait: 1 on a machine that keeps up, rising to 4 as the work piles up (16 or more
+ * runnable jobs per core). Passing checks take no longer; it keeps runs that are merely slow from failing.
+ */
+export function patience(load = os.loadavg()[0], cores = os.cpus().length || 1) {
+  const perCore = load / cores;
+  if (perCore <= 2) return 1;
+  return Math.min(4, Math.max(2, Math.round(perCore / 4)));
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Processes and temp files
 // ---------------------------------------------------------------------------------------------------------
@@ -243,11 +254,20 @@ export function uniqueTag() {
   return `${process.pid}-${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
 }
 
+const running = new Set();
+
+/** Kill every command started through run() that is still going: call it before exiting on a signal. */
+export function killRunning() {
+  for (const child of running) child.kill('SIGKILL');
+  running.clear();
+}
+
 /**
  * Run a command and capture its output. Never throws for a non-zero exit status.
+ * `nice` lowers the command's priority, so batch work does not slow the shared dev servers down.
  * Returns { code, signal, stdout, stderr, output (both streams interleaved), ms, timedOut }.
  */
-export function run(cmd, args, { cwd = ROOT, env, timeoutMs = 0, onData } = {}) {
+export function run(cmd, args, { cwd = ROOT, env, timeoutMs = 0, onData, nice = 0 } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     let stdout = '';
@@ -260,6 +280,14 @@ export function run(cmd, args, { cwd = ROOT, env, timeoutMs = 0, onData } = {}) 
     } catch (err) {
       resolve({ code: 127, signal: null, stdout, stderr: String(err), output: String(err), ms: 0, timedOut });
       return;
+    }
+    running.add(child);
+    if (nice && child.pid) {
+      try {
+        os.setPriority(child.pid, nice);
+      } catch {
+        /* it ended already */
+      }
     }
     const timer =
       timeoutMs > 0
@@ -279,10 +307,12 @@ export function run(cmd, args, { cwd = ROOT, env, timeoutMs = 0, onData } = {}) 
       onData?.(String(d));
     });
     child.on('error', (err) => {
+      running.delete(child);
       if (timer) clearTimeout(timer);
       resolve({ code: 127, signal: null, stdout, stderr: stderr + String(err), output: output + String(err), ms: Date.now() - started, timedOut });
     });
     child.on('close', (code, signal) => {
+      running.delete(child);
       if (timer) clearTimeout(timer);
       resolve({ code: code ?? 1, signal, stdout, stderr, output, ms: Date.now() - started, timedOut });
     });

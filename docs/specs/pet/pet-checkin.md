@@ -50,7 +50,7 @@ Routes are inside the feature (`useNav()`); every screen is restorable from its 
 | Route | Screen | In v1 |
 |---|---|---|
 | `/` | Home | yes |
-| `/new` (optional `?from=<module-id>`) | The Fluff-Up flow | yes |
+| `/new` (optional `?from=`, `?item=`; see below) | The Fluff-Up flow | yes |
 | `/saved/:entryId` | Fluffed (after-save moment) | yes |
 | `/entry/:entryId` | Entry detail: owner view or partner view, resolved from data | yes |
 | `/calendar` (optional `?m=YYYY-MM`, `?d=YYYY-MM-DD`) | Sea-state calendar and day sheet | yes |
@@ -58,7 +58,11 @@ Routes are inside the feature (`useNav()`); every screen is restorable from its 
 | `/settings` | Settings | yes |
 | `/insights` | Insights | stage 2 |
 
-Deep links other modules may use: `link('pet-checkin', '/new?from=<their-id>')` (after save, the "Done" button returns with `nav.open(from)`; without `from` it goes Home) and `link('pet-checkin', '/shared')`.
+Deep links other modules may use: `link('pet-checkin', '/new?from=<from>&item=<careItemId>')` (both optional) and `link('pet-checkin', '/shared')`.
+
+- `from` is a module id **or** an encoded in-app path starting with `/f/` (the kit's `TodayList` and Forage send the path form). Parse it exactly as pet-calm 4.3 does; anything else is ignored. After save, "Done" opens it (module id → `nav.open(id)`; path → `nav.go(path)`); without it, Home.
+- `item` is the id of the goal this check-in was launched from (4.7 step 5). `/?item=…` redirects to `/new` with the same query, because older goals were saved with the root as their launch path.
+- The flow carries both on to `/saved/:entryId`.
 
 ### 3.1 Home (`/`)
 
@@ -255,7 +259,7 @@ export function planSetShare(input: {
 - **Withdrawal steps** (whenever a `full` entry stops being `full`, is deleted, or is pruned): fold each reaction into the private entry's `kept` array as `{ kind, gesture?, contentId?, text?, at }` (newest four kept); `del` the shared doc; `del` every reaction doc for the entry; add `pet-checkin:share:<id>` and `pet-checkin:react:<id>` to `clear`.
 - All ops go in one `db.batch` with no `ifRev`, so they apply together and work offline.
 
-On the partner's phone the shared card, its reactions and the sky simply stop existing. The partner view of that entry becomes the neutral state. Any reaction the partner was composing is discarded without a message. If the platform cannot clear the partner's inbox item from the sharer's side, the receiving client clears it itself: on module open it calls `notify.clear` for any of its own inbox items from this feature whose shared doc no longer exists. Notification text never contains entry content, so a briefly stale item reveals nothing.
+On the partner's phone the shared card, its reactions and the sky simply stop existing. The partner view of that entry becomes the neutral state. Any reaction the partner was composing is discarded without a message. `notify.clear(key)` removes the item from both inboxes, so the sharer's call is enough; as a safety net the receiving client also clears, on module open, any of its own inbox items from this feature whose shared doc no longer exists. Notification text never contains entry content, so a briefly stale item reveals nothing.
 
 **Retention**: a shared copy lives for `SHARE_KEEP_DAYS = 60`. On module open, the owner's client finds its shared docs with `day.diff(today, doc.day) > 60`, loads the entry's shard if needed, and for at most 20 of them per open applies the withdrawal steps and sets the entry's `share` to `'me'`.
 
@@ -269,9 +273,9 @@ export function skyFor(myEntries: Entry[], now: number): Sky | null;
 ```
 
 - Candidates: my entries with `share !== 'me'` and `at > now - SKY_TTL_MS`. The newest by `at` wins: `{ state, at, until: at + SKY_TTL_MS }`. No candidates → `null`.
-- Every share change, edit of a pad position, and entry deletion recomputes `skyFor` and writes the result: `set pet-checkin.sky/{me}` or `del` it.
+- Every share change, edit of a pad position, and entry deletion recomputes `skyFor` and writes the result: `set pet-checkin.sky/{me}` or `del` it, then `bridge.publishSky(state | null)`, which calls the cove kit's `setSky` so the Float draws the same icon (11.3).
 - A newer *Just me* entry does not touch the sky. This is deliberate: a sky that vanished whenever a private entry was written would leak that a private entry exists.
-- Readers (this module, and the kit or Float scene through the read contract in section 5) show a sky only while `now() < until`. An expired sky is not rendered and has no "expired" state. The owner's client deletes its expired sky doc on its next open.
+- Readers (this module, and the kit or Float scene through the read contract in section 5) show a sky only while `now() < until`. An expired sky is not rendered and has no "expired" state. The owner's client deletes its expired sky doc on its next open and calls `bridge.publishSky(null)`.
 - **"Take it down"**: lowers every candidate entry to `me` (which withdraws any that were `full`). If any candidate is `full` the confirm dialog says: "This also takes back {n} entry you shared with {partner}." Otherwise it applies without a dialog.
 - A sky has no reaction tray. Tapping the partner's sky line on Home opens a small `Sheet`: "{State} water over {partner}'s otter. That's all they've shared, and that's plenty."
 
@@ -283,13 +287,13 @@ Order of operations in `saveEntry(draft)`:
 2. `db.batch`: `set` the private entry (`opts.private: true`), plus the ops from `planSetShare` for the chosen level. This resolves locally at once.
 3. If `rough`: `bridge.markGentleDay()` (section 11.3), awaited for at most 1.5 s and never blocking on failure.
 4. Navigate to `/saved/:id` immediately (`replace: true`).
-5. In the background: `logCare({ kind: 'checkin', source: 'pet-checkin', refId: entry.id, label: 'Fluff-Up', share: 'me' })`. On success, `db.merge` the entry with `careId` and hand the `CareResult` to the Fluffed screen.
+5. In the background: `logCare({ kind: 'checkin', source: 'pet-checkin', refId: entry.item ?? entry.id, label: 'Fluff-Up', share: 'me' })`. `entry.item` is the launching goal, so its row on Today ticks. If the kit rejects with `CoveError('done-for-today')` (that goal is already at its target), log once more with `refId: entry.id`: the check-in still counts. On success, `db.merge` the entry with `careId` and hand the `CareResult` to the Fluffed screen.
 6. If the level is `full` and a partner exists: `notify.partner` (section 7).
-7. If `rough`: `bridge.releaseRainyDay()` (11.3).
+7. Rainy-day parcels need no call here: the hard-day card mounts the kit's hook (4.8 item 4).
 
 The kit decides Warmth (base 5, or 7 on a gentle day, full value for the first three check-ins of a day and 1 each after that), Shells, the Pearl half, Tide Pool drops, ripples and tide days. This module grants nothing itself and never calls `rewards.grant`.
 
-**Care retry.** If step 5 rejects (offline, or a compare-and-set inside the kit cannot reach the server), the entry stays without `careId`. On module mount and whenever `useConnection().online` turns true, for each of my entries with `day === day.today()`, no `careId`, and `at` older than 15 s: `db.merge` `careTry: now()`, then call `logCare` once. Skip an entry whose `careTry` is less than 2 minutes old (another device or tab is on it). Entries from earlier days without `careId` get `careId: 'skipped'` and are never logged late.
+**Care retry.** `logCare` is optimistic and resolves offline, so this is only a safety net. If step 5 rejects for any other reason, or the app closes first, the entry stays without `careId`. On module mount and whenever `useConnection().online` turns true, for each of my entries with `day === day.today()`, no `careId`, and `at` older than 15 s: `db.merge` `careTry: now()`, then call `logCare` once. Skip an entry whose `careTry` is less than 2 minutes old (another device or tab is on it). Entries from earlier days without `careId` get `careId: 'skipped'` and are never logged late.
 
 ### 4.8 Hard days
 
@@ -298,7 +302,7 @@ A rough entry does four things, all on the owner's phone only:
 1. **Gentle day**: marked through the kit (11.3) before the care log call, so this very check-in earns the higher base. No document of this module records it, and no partner-facing surface reads it.
 2. **In the Lee**: a row "Something steadying, from the In the Lee shelf" that opens `nav.open('pet-calm', '/?shelf=lee&from=pet-checkin')`. Hidden if `pet-calm` is not in the feature registry.
 3. **Soft day**: one button, "Let {partner} know I'd like a soft day". One tap calls `setSheltering(true, { share: true })`. The button then becomes the status "Soft day is on. {partner} sees your otter sheltering, nothing else." with an optional row of the seven wish chips ("Anything you'd like?", calling `setSheltering(true, { share: true, wish })`) and a text button "Turn off" (`setSheltering(false)`). The button reflects `useSheltering(me.id)`. Hidden when not paired. It is never preselected and never auto-set.
-4. **Rainy-day parcel**: if `bridge.releaseRainyDay()` reports one or more parcels, a row "A parcel was tucked away for a day like this." opening `nav.open('pet-pockets')` (hidden if that module is not registered). If it reports zero, no row is shown.
+4. **Rainy-day parcel**: `const parcel = useRainyDayRelease(useWarmth().gentleDay)` from `pet-goods-kit`, called in the hard-day card. The kit releases at most one parcel a day and tells the sender nothing. When `parcel` is not null, a row "A parcel was tucked away for a day like this." opens `nav.open('pet-pockets')` (hidden if that module is not registered). When it is null, no row is shown.
 
 The hard-day card appears on the Fluffed screen for that entry and on Home (as the "Gentle day" card: "Gentle day. Everything counts a little extra, quietly.") for as long as `useWarmth().gentleDay` is true. The Fluffed screen for a rough entry uses no confetti and no upbeat sound.
 
@@ -447,6 +451,7 @@ export interface Entry {
   wish?: WishChip; oneThing?: string;      // only meaningful when share === 'full'
   includeNote?: boolean;                   // default true
   intent?: string;                         // stage 2
+  item?: string;                           // care item (goal) this was launched from; refId of the care log entry
   careId?: string;                         // care log entry id, or 'skipped'
   careTry?: number;                        // last care retry attempt, server ms
   kept?: KeptReaction[];                   // reactions folded in when a share ended, max 4
@@ -478,7 +483,7 @@ Notes:
 
 - **Sharding.** The overview lists `pet-checkin.entries`; following the platform's rule for append-only logs it is sharded by month as `pet-checkin.entries.<YYYY-MM>`. On module open load the current month and the two before it (always at least 60 days: enough for today, the sky window, retention and insights). Older shards load on demand from the calendar.
 - **`pet-checkin.shared`** is not sharded: the 60-day retention bounds it to a few hundred small documents.
-- **Shared read contract (declared here per PLATFORM section 5).** `pet-checkin.sky` may be *read* by `pet-cove-kit` and `pet-cove` to draw the `sky` prop over an otter (`CovePeek`, the Float scene). Rule for readers: render `state` only while `now() < until`; treat a missing or expired doc as "no icon"; never render `at`. Only `pet-checkin` writes it. No other collection of this module may be read by any other module.
+- **Shared read contract (declared here per PLATFORM section 5).** `pet-checkin.sky` may be *read* by other Cove modules. The Float and `CovePeek` do not need it: they use the kit's `useSky(memberId)`, which `bridge.publishSky` feeds. Rule for readers: render `state` only while `now() < until`; treat a missing or expired doc as "no icon"; never render `at`. Only `pet-checkin` writes it. No other collection of this module may be read by any other module.
 - **Device-only state**: the draft (`idb-keyval`, key `pet-checkin.draft`).
 - **Per-person settings** (`useMySetting`): `pet-checkin.roughStartsPrivate`, `pet-checkin.listPad`, `pet-checkin.seen`, `pet-checkin.weeklySeen`.
 - Document sizes: an entry is under 600 bytes, a shared copy under 500, a reaction under 400.
@@ -613,11 +618,11 @@ Every string quoted in sections 3 and 4 is final copy unless the builder finds a
 
 1. `padToState` returns `null` inside radius 0.15 and the documented state on every boundary: `(0, 0.5)` sparkling, `(-0.01, 0.5)` choppy, `(0.5, 0)` sparkling, `(0.5, -0.01)` still, `(-0.5, -0.5)` foggy; `depth` switches at 0.45 and 0.8.
 2. A check-in can be saved with one pad placement and one tap; word, tags, note and intention are all optional.
-3. Saving creates a private entry in `pet-checkin.entries.<YYYY-MM>` and calls `logCare` once with `kind: 'checkin'`, `refId` = the entry id and `share: 'me'`; `CareToast` shows the result; the otter plays the groom animation.
+3. Saving creates a private entry in `pet-checkin.entries.<YYYY-MM>` and calls `logCare` once with `kind: 'checkin'`, `refId` = the launching goal's id when there is one, else the entry id, and `share: 'me'`; `CareToast` shows the result; the otter plays the groom animation. Launched from a goal on Today, that goal's row is ticked afterwards; launched from a goal already done today, the check-in is still logged, and "Done" returns to where it came from.
 4. Saving offline succeeds; the entry appears in Today at once; the care log call is retried on reconnect exactly once and `careId` is set.
 5. Several entries in one day work, up to 12; the thirteenth is declined with the friendly line.
 6. *Just me*: after sync, the partner's phone has no new document from this module and shows no change on any screen.
-7. *Sky only*: the partner sees the correct icon over the sharer's otter on Home (and through `pet-checkin.sky` in the Cove scene) for 12 hours, and nothing else; after `until` it is not rendered.
+7. *Sky only*: the partner sees the correct icon over the sharer's otter on Home for 12 hours, and in the Cove scene until then or the sharer's local midnight, whichever is first; nothing else; after `until` it is not rendered.
 8. *Full* requires exactly one wish chip (default "Nothing needed"); the partner's card shows state, word, tags, note (unless left out) and the wish header; `buildShared` output contains no `x`, `y`, `careId` or `kept`.
 9. The reaction tray matches the table in 4.10 for all seven chips; a `space` share offers only the lantern and sends the sharer no notification.
 10. A pleasant shared entry offers the cheer and proud gestures and three tell-me-more prompts chosen deterministically from the entry id; a rough `listen` share offers no asks and no offers.
@@ -654,7 +659,7 @@ src/features/pet-checkin/
   insights.ts           dayTone, brighterWith, stateMix, composeWeekly + insights.test.ts
   store.ts              hooks over the SDK: useMyEntries(months), useShared(), useSky(memberId), useReactions(entryId),
                         saveEntry, setShare, deleteEntry, sendReaction, replyTo, takeDownSky, deleteAll
-  bridge.ts             the three seams in 11.3
+  bridge.ts             publishSky, markGentleDay (11.3); parseFrom.ts beside it
   content/              states.ts, words.ts, tags.ts, wishes.ts, reactions.ts, lines.ts, insightCopy.ts
   ui/                   SeaPad.tsx, SeaGlyph.tsx, WordChips.tsx, TagGrid.tsx, WishPicker.tsx, SharedCard.tsx,
                         ReactionTray.tsx, ReactionList.tsx, HardDayCard.tsx
@@ -676,13 +681,13 @@ src/features/pet-checkin/
 
 ### 11.3 Seams with other modules (`bridge.ts`)
 
-These three points depend on contracts owned elsewhere. Each has one required behaviour and one decidable binding rule, so nothing is left to guess.
+All three are settled; these exports exist today.
 
-1. **Sky over the otter.** This module owns and writes `pet-checkin.sky/{memberId}` and declares it a shared read contract (section 5). `pet-cove-kit` or `pet-cove` passes the state to `<Otter sky=…>`. If the kit instead exports a setter for the sky (for example `setSky`), `bridge.publishSky` calls it in addition to writing the doc. Inside this module, always read the doc.
-2. **Gentle day.** Required behaviour: after a choppy or foggy check-in the kit treats the rest of that local day as a gentle day for this member (base Warmth 7), privately, starting with this check-in's own care entry. Binding: `bridge.markGentleDay()` calls the entry point documented in `docs/specs/pet/pet-cove-kit.md` (a `gentle` flag on the `logCare` input, or a `markGentleDay()` function; if it is a `logCare` flag, pass it in step 5 of 4.7 and make `markGentleDay` a no-op). If the kit exposes neither at build time: skip the call, list it under known gaps in `README.md`, and write `docs/requests/pet-checkin--gentle-day.md` asking for `markGentleDay(): Promise<void>`. Never emulate it with `setSheltering`; Sheltering is self-declared only.
-3. **Rainy-day parcels.** Required behaviour: parcels sent with `deliver: 'rainy-day'` move into the receiver's pocket on the receiver's phone when they log a rough check-in, and the sender is never told. Binding: `bridge.releaseRainyDay(): Promise<number>` calls the release function if `pet-goods-kit` exports one (a single optional import of that kit, used nowhere else in this module) and returns how many were released; otherwise it returns 0, the parcel row never shows, and the gap is listed in `README.md` with a request file. The gentle-day mark is the durable signal either way, so the parcel owner can also release from `useWarmth().gentleDay`.
+1. **Sky over the otter.** This module writes `pet-checkin.sky/{memberId}` and also calls the cove kit through `bridge.publishSky(state: SeaState | null)` = `setSky(state)`. Call it whenever the doc is set, deleted or found expired on open. The kit's icon ends at the sharer's local midnight while the doc lasts 12 hours, so an evening sky leaves the Float a little earlier than it leaves Fluff-Up; that is fine. Inside this module, always read the doc.
+2. **Gentle day.** `bridge.markGentleDay()` = the cove kit's `markGentleDay(): Promise<void>`, awaited (at most 1.5 s) before `logCare`, so this very check-in earns the higher base. It is private to the member. Never emulate it with `setSheltering`; Sheltering is self-declared only.
+3. **Rainy-day parcels.** `useRainyDayRelease(active): Gift | null` from `pet-goods-kit` is a hook, so it lives in the hard-day card (4.8), not in `bridge.ts`. No `releaseRainyDay()` function is needed.
 
-Also check at build time: whether `notify.clear` can remove an item from the partner's inbox (4.5 covers both answers), and the exact props of the kit's `ShareDial` and `CareToast`.
+Component props: `ShareDial { value, onChange, category, compact?, allow? }`, `CareToast { result, durationMs?, onDone?, onUndo? }`.
 
 ### 11.4 Risks
 
@@ -704,3 +709,14 @@ If time runs short, cut in this order and record it in `README.md`: widget, own-
 **Later:** day recap card assembled from the day's care and one check-in, shared side by side only when both choose; matching-intention moment for two; adding an entry to a past day (without Warmth); custom tags and hiding unused tags; search by word or tag; an opt-in "what comes with rougher water" view; year-in-waters view; photo on an entry; export.
 
 **Never, by design:** mood scores or averages shown as ratings, self-assessment quizzes, anything inferred about a partner from what they did not share, read receipts, reminders that mention the partner's check-ins, rewards for reacting.
+
+---
+
+## Changes
+
+Corrected against the kits and SDK as built. If you already coded one of these, please adjust it.
+
+- `/new` accepts `item` and both forms of `from`; `/?item=` redirects to `/new`; new optional `Entry.item` (3 routes, 4.7, 5, checklist 3).
+- `logCare` uses `refId: entry.item ?? entry.id`, with one fallback on `done-for-today` (4.7).
+- `bridge.publishSky` calls the kit's `setSky` on every sky change (4.6, 11.3).
+- Rainy-day parcels use the `useRainyDayRelease` hook; `bridge.releaseRainyDay` is gone (4.7, 4.8, 11.3).

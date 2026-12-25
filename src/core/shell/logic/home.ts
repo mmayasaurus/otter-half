@@ -13,6 +13,13 @@ export function pushRecent(list: Recent[], id: string, at: number): Recent[] {
   return [{ id, at }, ...list.filter((r) => r.id !== id)].slice(0, RECENTS_MAX);
 }
 
+/** One list from several sources: the latest time wins per feature, newest first, bounded. */
+export function mergeRecents(...lists: Recent[][]): Recent[] {
+  const latest = new Map<string, number>();
+  for (const list of lists) for (const r of list) latest.set(r.id, Math.max(latest.get(r.id) ?? 0, r.at));
+  return [...latest].map(([id, at]) => ({ id, at })).sort((a, b) => b.at - a.at).slice(0, RECENTS_MAX);
+}
+
 /** Recents that still exist and may be shown, newest first. */
 export function resolveRecents(list: Recent[], features: Feature[], limit = 8): Feature[] {
   const byId = new Map(features.map((f) => [f.id, f] as const));

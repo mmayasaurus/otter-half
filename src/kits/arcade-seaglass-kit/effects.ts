@@ -1,8 +1,8 @@
 // What each special reaches, the Moonstone's target, and the two-special combos (spec 4.7 and 4.8).
 import { SG_CELLS, SG_COLS, SG_ROWS } from './constants';
 import {
-  type Bytes, colOf, glassOf, isGlass, isHole, isMoonstone, isPlainGlass, isTangled, rowOf, SAND_BITS, specialCode,
-  TILE_BITS, WAVE_H, WAVE_V, WHIRL,
+  type Bytes, colOf, glassByte, glassOf, isGlass, isHole, isTangled, rowOf, SAND_BITS, specialCode, WAVE_H, WAVE_V,
+  WHIRL,
 } from './board';
 import type { ComboKind, Special } from './types';
 
@@ -73,7 +73,7 @@ export interface ComboPlan {
 
 /**
  * Plans the combined effect of a special-pair swap, centred on `to` (the cell the gesture moved to), on the
- * post-swap board. Tide combos convert the board's plain tiles of that glass in place.
+ * post-swap board. Tide combos convert the board's free tiles of that glass in place.
  */
 export function planCombo(b: Bytes, from: number, to: number): ComboPlan {
   const codeFrom = specialCode(b[from]);
@@ -99,9 +99,8 @@ export function planCombo(b: Bytes, from: number, to: number): ComboPlan {
     const toWhirl = specialCode(b[other]) === WHIRL;
     const reached = glassCells(b, glass).filter((i) => i !== from && i !== to);
     for (const i of reached) {
-      if (!isPlainGlass(b[i]) || isTangled(b[i])) continue;   // tangled tiles are freed, not converted
-      const code = toWhirl ? WHIRL : i % 2 === 0 ? WAVE_H : WAVE_V;
-      b[i] = (b[i] & SAND_BITS) | ((b[i] & TILE_BITS) | (code << 3));
+      if (isTangled(b[i])) continue;   // tangled tiles are freed, not converted
+      b[i] = (b[i] & SAND_BITS) | glassByte(glass, toWhirl ? WHIRL : i % 2 === 0 ? WAVE_H : WAVE_V);
     }
     return { kind: toWhirl ? 'whirl-tide' : 'wave-tide', special: 'moonstone', cells: withPair(reached), reported: reached };
   }
@@ -116,5 +115,3 @@ export function planCombo(b: Bytes, from: number, to: number): ComboPlan {
   const cells = crossCells(b, to, 0);
   return { kind: 'cross', special: nameAt(codeTo), cells: withPair(cells), reported: cells };
 }
-
-export { isMoonstone };

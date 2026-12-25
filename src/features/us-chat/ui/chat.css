@@ -1,0 +1,12 @@
+/* The pulse behind a message that was jumped to. With reduced motion the row holds a still tint instead. */
+.us-chat-flash {
+  background: var(--oh-accent-soft);
+  opacity: 0;
+  animation: us-chat-flash 1.2s ease-out;
+}
+@keyframes us-chat-flash {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  55% { opacity: 0.85; }
+  100% { opacity: 0; }
+}

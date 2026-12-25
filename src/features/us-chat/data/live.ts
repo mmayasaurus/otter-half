@@ -1,0 +1,89 @@
+// Typing dots over the realtime channel. Never written to a document (spec 4.10).
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { now, setPresence, useChannel, usePartner, usePresence } from '@/core/sdk';
+import { useMySetting } from '@/core/services';
+import { sfx } from '@/core/fx';
+import type { SfxName, SfxOptions } from '@/core/fx';
+import { LIVE_CHANNEL } from '../model';
+import type { LiveMsg } from '../model';
+import { TYPING_IDLE, isTyping, shouldSendTyping, typingReducer } from '../logic/typing';
+import type { TypingEvent, TypingState } from '../logic/typing';
+
+export const SETTING = {
+  typing: 'us-chat.typing', tray: 'us-chat.tray', sounds: 'us-chat.sounds',
+  stickers: 'us-chat.recentStickers', reactions: 'us-chat.recentReactions',
+} as const;
+
+const IN_THREAD = 'usChat';
+
+/** Tell their phone the thread is open in front of me, and learn the same about theirs (spec 4.10). */
+export function usePartnerInThread(): boolean {
+  const { online, state } = usePresence();
+  return online && state?.[IN_THREAD] === true;
+}
+
+export function usePublishInThread(): void {
+  useEffect(() => {
+    const publish = (): void => setPresence({ [IN_THREAD]: document.visibilityState === 'visible' ? true : null });
+    publish();
+    document.addEventListener('visibilitychange', publish);
+    return () => {
+      document.removeEventListener('visibilitychange', publish);
+      setPresence({ [IN_THREAD]: null });
+    };
+  }, []);
+}
+
+export interface Typing {
+  /** the partner is writing right now (always false while my switch is off) */
+  theirs: boolean;
+  /** tell them about my box: its text after every change, '' when it was cleared, sent or left */
+  mine(text: string): void;
+  /** a message of theirs arrived: the dots have done their job */
+  arrived(): void;
+}
+
+export function useTyping(): Typing {
+  const partner = usePartner();
+  const { online } = usePresence();
+  const [on] = useMySetting<boolean>(SETTING.typing, true);
+  const [state, dispatch] = useReducer((s: TypingState, e: TypingEvent) => typingReducer(s, e, now()), TYPING_IDLE);
+  const [, tick] = useState(0);
+  const active = Boolean(partner) && online && on;
+
+  const send = useChannel<LiveMsg>(LIVE_CHANNEL, (msg, from) => {
+    if (from === partner?.id && (msg?.t === 'typing' || msg?.t === 'stop')) dispatch({ t: msg.t });
+  });
+
+  useEffect(() => {
+    if (!online) dispatch({ t: 'offline' });
+  }, [online]);
+  useEffect(() => {
+    const left = state.until - now();
+    if (left <= 0) return;
+    const timer = setTimeout(() => tick((n) => n + 1), left + 20);
+    return () => clearTimeout(timer);
+  }, [state]);
+
+  const lastSent = useRef(0);
+  const mine = useCallback((text: string) => {
+    if (!active) return;
+    if (!text.trim()) {
+      if (lastSent.current > 0) send({ t: 'stop' });
+      lastSent.current = 0;
+    } else if (shouldSendTyping(lastSent.current, now())) {
+      lastSent.current = now();
+      send({ t: 'typing' });
+    }
+  }, [active, send]);
+  const arrived = useCallback(() => dispatch({ t: 'message' }), []);
+  return { theirs: active && isTyping(state, now()), mine, arrived };
+}
+
+/** Chat's own little sounds: they obey the Chat switch and the app-wide one. */
+export function useChatSound(): (name: SfxName, options?: SfxOptions) => void {
+  const [on] = useMySetting<boolean>(SETTING.sounds, true);
+  return useCallback((name, options) => {
+    if (on) sfx.play(name, options);
+  }, [on]);
+}

@@ -70,7 +70,7 @@ No screen says the partner "has not answered". Waiting copy talks about what is 
 | A taps "Start a run" | Line 1 of A's 3: both ends, the buoy visible at its hidden position, a clue field. Writes 3 clues, seals. | nothing yet |
 | A seals clues | "Clues sealed and floating" with away actions. One `waiting` notification goes to B. | Inbox item; lobby row "Three lines want your clues" |
 | B opens the run | unchanged | B's own 3 lines with B's buoys. Writes 3 clues, seals. |
-| B seals clues | Lobby row "Three clues are waiting for your marker"; one `waiting` notification | A's clues surface at once (even if A is offline). B drags a marker on each of A's 3 lines and seals. Then "Markers sealed and floating". |
+| B seals clues | Lobby row "Three clues are waiting for your marker"; one `waiting` notification once B has also sealed markers | A's clues surface at once (even if A is offline). B drags a marker on each of A's 3 lines and seals. Then "Markers sealed and floating". |
 | A opens later | B's 3 clues; A places 3 markers and seals | — |
 | A seals markers | Joint reveal starts at once: six lines, one at a time, buoy bobbing up beside the marker; then the summary with stars | Lobby row "A reveal is ready to pop"; one `reveal` notification. B opens the same reveal and the same summary. |
 
@@ -102,6 +102,7 @@ Session screens render inside stage-kit's `SessionShell`. Every route is restora
 | `/s/:id` | Session player: one route; the view is derived from documents (4.4 for Buoy, 4.6 for Echo) |
 | `/warmup` | Warm-up with Barnacle |
 | `/bottles` | Line writer and my bottles |
+| `/go/:blob` | Quick starts and Moonpath launches (4.12); renders only a skeleton |
 | `/history` | Past runs and shared totals |
 
 ### 3.1 Lobby (`/`)
@@ -421,7 +422,7 @@ a chip to both partners and is never checked.
 It also returns `side`: `'on'` when `d = 0`, else `'left'` or `'right'` (which way the marker sits from the
 buoy), used only for screen-reader text.
 
-- A line is **void** when its clue is `null` (the giver passed, or the late fence guard fired) or its mark is
+- A line is **void** when its clue is `null` (the giver passed), its card is resting (4.8), or its mark is
   `null` (the guesser passed). Void lines are left out of reveal, points and maximum.
 - `scored` = number of non-void lines; `points` = sum; `of = 4 × scored`.
 - **Stars** (`buoyStars(points, scored)`): thresholds `[2n, ceil(8n / 3), ceil(10n / 3)]` for `n = scored`,
@@ -445,7 +446,7 @@ interface BuoyFlowInput {
   lines: { giver: 0 | 1 }[];
   mySeat: 0 | 1;
   pace: 'async' | 'live';
-  mine: number[]; theirs: number[];        // session.sealed for me and my partner (0 = clues, 1 = marks)
+  mine: number[]; theirs: number[];        // Buoy: session.sealed for me and my partner (0 = clues, 1 = marks)
   revealed: number[];                      // session.revealedSteps
   clues?: Record<string, string | null>;   // both clue sheets merged by line index; defined once step 0 is revealed
   marks?: Record<string, number | null>;   // both mark sheets merged; defined once step 1 is revealed
@@ -561,7 +562,9 @@ belongs to the Word domain).
 ### 4.6 Echo: the view state machine
 
 `echoView(input)` (pure) with `steps`, `reveal`, `live` (pace is `live` and the partner is present in the
-session), `mine`, `theirs`, `revealed`, `watched`, and component state `keepGoing`. Let `U` = my lowest
+session), `mine`, `theirs`, `revealed`, `watched`, and component state `keepGoing`. `mine` = `useSealedAll(session.id).mine.map(e => e.step)`: in a
+per-session (async) round play-kit keeps my words in a private draft until the last seed and `session.sealed[me]`
+stays empty until then, so reading that would show the first seed forever. Let `U` = my lowest
 unsealed step and `R` = revealed, answered steps not in `watched`, ascending.
 
 - **Per-session:** `U` defined → `answer U`. Else not every step revealed → `waiting`. Else `R` non-empty →
@@ -588,12 +591,14 @@ Re-derivation moments are the same as 4.4: never while typing.
 
 - A pass is free and unattributed in copy. A passed line or skipped seed vanishes from reveal and totals for
   both partners.
-- **Late fence guard.** Every line and seed snapshot carries the card's `topics`. On opening a session, any
-  line or seed I have not answered whose topics intersect *my own* fences is passed immediately and never
-  rendered on my phone (as giver: clue `null`; as guesser: mark `null`; Echo: skip). Counters count only
-  what I can see. To the partner this is indistinguishable from an ordinary pass. Deck-kit already kept the
-  fence union out at deal time; this covers a fence added later or not yet synced.
-- A pair retired ("not for us") or a bottle deleted after dealing still plays from the snapshot.
+- **Resting cards (late fence guard).** Call `useResolved(pairDeck | seedDeck, cardIds)` for an unfinished
+  session. A card with `source: 'resting'` and no `stale` flag (a topic fenced after dealing, "not for us", a
+  deleted bottle, a lowered heat cap) is a free skip for **both** partners, as deck-kit 4.9 requires: it is never
+  rendered, an unanswered line or seed is passed at once (giver: clue `null`; guesser: mark `null`; Echo: skip),
+  and one already answered by both is void. The pure functions take the resting card ids as an extra input. Never
+  compare with `useComfort().myFences`: the two phones would disagree. Counters count only what I can see.
+- `stale: true` only means this app build lacks the card. The snapshot carries its text, so it plays on.
+- Once `session.summary` exists it is the record: both phones show it and nothing is recomputed.
 
 ### 4.9 Lobby buckets
 
@@ -622,10 +627,9 @@ de-duplicated by id, and banks against `floating.length`.
 Runs on my phone the first time I reach a summary view. Every part is idempotent.
 
 1. Compute the summary (4.3 or 4.5).
-2. Decide `best` for a full run or round: if a `counted` document for this session is in the cache, use its
+2. `await db.load('party-same-wave.tallies')`, then decide `best` for a full run or round: if a `counted` document for this session is in the cache, use its
    `best`; otherwise `best = value > (cached tallies best ?? 0)`.
-3. `finishPlay(session, { tier, outcome, summary, participants, feed, bests, stats: {
-   'party.same-wave.plays': 1 }, summaryLine })` with the values in section 7.
+3. `finishPlay(session, { tier, outcome, summary, participants, mode, feed, bests, summaryLine })` with the values in section 7.
    - `participants`: both ids when both contributed at least one non-null clue, mark or seed answer;
      otherwise only those who did.
    - `summaryLine`: "17 of 24 on the same wave in Buoy" / "9 echoes out of 15 in Echo".
@@ -635,30 +639,25 @@ Runs on my phone the first time I reach a summary view. Every part is idempotent
 
 ### 4.12 Launch from Moonpath and quick start
 
-`usePartyLaunch()` is read in `App.tsx`.
+`usePartyEntry()` is read on `/go/:blob` and returns `{ mode?, rounds?, filter?, launch? }`.
 
-- **Moonpath launch** (`playlistId` set): skip the lobby. Session id = `handoffSessionId(launch)`. If it
-  exists, join it. If not, the member whose id sorts first creates it at once; the other waits up to 3
-  seconds for it to appear and then creates it too (`createSession` with a fixed id is create-if-absent; the
-  later caller joins the existing document and discards its own deal). `mode=buoy` (the default): `rounds` =
-  lines each, clamped to 1–3, default 3; pace `live`; `launch.filter` merged into the deal filter; house rule
-  from the space setting. `mode=echo`: `rounds` = seeds, clamped to 3–5, default 3; pace `live`, reveal
-  `per-step`.
-- **Quick start** (a launch with a `mode` but no `playlistId`): open the oldest session in `toReveal` or
-  `forMe` if there is one; otherwise create an async Buoy run with `perGiver: 1` and open it.
+- **Moonpath launch** (`entry.launch` set): `ensureHandoffSession(entry.launch, make)` and replace the route with
+  `/s/:id`. The kit decides who deals, waits for the other phone and joins an existing session. `make` deals and
+  returns the new session without `id` or `launch`. `mode=buoy` (the default): `rounds` = lines each, clamped to
+  1–3, default 3; pace `live`; `entry.filter` merged into the deal filter; house rule from the space setting.
+  `mode=echo`: `rounds` = seeds, clamped to 3–5, default 3; pace `live`, reveal `per-step`.
+- **Quick start** (no `launch`): open the oldest session in `toReveal` or `forMe` if there is one; otherwise
+  create an async Buoy run with `perGiver: 1` and open it.
+- Anything else: the lobby. (`usePartyLaunch()` is only non-null for a Moonpath launch, so it cannot serve
+  quick starts.)
 
-### 4.13 Notifications sent (all through `notifyPartner`, never directly)
+### 4.13 Notifications
 
-| When (on my phone) | Kind | Text |
-|---|---|---|
-| I seal Buoy clues, async, and the partner has not sealed theirs | `waiting` | "A Same Wave run is floating. Three lines want your clues." (count follows `perGiver`) |
-| I seal Buoy clues, async, and the partner already had | `waiting` | "Clues are waiting for your marker in Same Wave." |
-| I seal Buoy markers, async, the partner already had, and the partner is not present in the session | `reveal` | "A Same Wave reveal is ready to pop." |
-| I seal my last Echo seed, async, and the partner has not sealed all | `waiting` | "Five seed words are waiting in Echo." |
-| I seal my last Echo seed, the partner had sealed all, and is not present | `reveal` | "An Echo reveal is ready to pop." |
-
-Nothing is sent for live sessions, passes, warm-ups or as a reminder. The budget and batching in overview 3.3
-are enforced by play-kit. No notification ever contains a clue or a word.
+This module calls `notifyPartner` nowhere. Sealing in an `async` session already makes play-kit send the right
+notice, with its own neutral text and budget (one per game and three per domain a day): `waiting` when I seal
+something the partner has not matched yet (my clues first, my markers first, my last Echo seed first), `reveal`
+when my seal completes the session. A second call from here would only burn that budget. Nothing is sent for live
+sessions, passes, warm-ups or as a reminder, and no notice ever contains a clue or a word.
 
 ---
 
@@ -674,12 +673,12 @@ type EchoSession = PartySession<EchoConfig, EchoStep, EchoSummary>;
 interface BuoyConfig { v: 1; perGiver: 1 | 2 | 3; ours: boolean }
 interface BuoyLine {
   cardId: string;
-  source: 'pack' | 'custom' | 'ours' | 'wildcard' | 'reask';
+  source: 'pack' | 'custom' | 'ours' | 'saved' | 'wildcard' | 'reask';   // Dealt.source, never 'resting'
   authorId?: MemberId;            // bottles only; rendered only in and after the reveal
   pack?: string;                  // pack id, absent for bottles
   left: string; right: string;    // snapshot of the two ends
   giver: 0 | 1;                   // seat; seat 0 = session.createdBy
-  topics?: Topic[];               // for the late fence guard
+  topics?: Topic[];               // informational; the late guard uses useResolved (4.8)
 }
 type BuoyStep = { phase: 'clues'; lines: BuoyLine[] } | { phase: 'marks' };   // always exactly these two steps
 
@@ -753,7 +752,7 @@ false)`; `useMySetting('party-same-wave.warmSeen', [] as string[])`; `useMySetti
 ### 5.3 Compare-and-set
 
 The only compare-and-set write counts a session into the shared totals exactly once, whichever phone gets
-there first:
+there first. `await db.load('party-same-wave.tallies')` comes first, so a cold cache never lowers a best:
 
 ```ts
 await db.batch([
@@ -797,7 +796,7 @@ type LiveMsg =
   `'thinking'` when a `here` for a `clue`, `guess` or `answer` view arrived in the last 15 seconds; else
   `'here'` when presence is online and `at` this module; else `'away'` (a sleeping otter, never text about
   the partner).
-- "Present in this session" (used by 4.6, the `reveal` notification rule and "Skip ahead") = a `here` within
+- "Present in this session" (used by 4.6 and "Skip ahead") = a `here` within
   the last 25 seconds.
 - Platform presence carries only "on the Sandbar · Same Wave". This module never puts a clue, word, line or
   position into presence.
@@ -982,25 +981,25 @@ depth 1, heat 0, category `us`, no topics. Echo seeds take no bottles in v1.
 
 The **Co-op Pearl** (three stars or a new best, at most one per day for the whole party domain) and the
 **Pair Pearl** are decided and capped by play-kit from the outcome and participants. `bests`:
-`'party.same-wave.buoyBest'` (points, full runs) and `'party.same-wave.echoBest'` (echoes, full rounds).
+`{ buoyBest }` (points, full runs) or `{ echoBest }` (echoes, full rounds).
 Never rewarded: clue length, speed, passing or not passing, using the house rule, writing bottles.
 
 ### 7.2 Notifications
 
-The five rows in 4.13, all through `notifyPartner`. No reminders, nothing about inactivity, never a clue or
+Play-kit's automatic notices (4.13). No reminders, nothing about inactivity, never a clue or
 a word in the text.
 
 ### 7.3 Activity feed (`feed` in `finishPlay`; `null` unless one of these, first match wins)
 
 | Moment | Text (a predicate, never clue or word text) |
 |---|---|
-| The Raft's first counted session of this module (cached tallies show `runs + rounds === 0`) | "played Same Wave for the first time" |
 | Buoy full run with three stars | "landed three stars in Same Wave: 21 of 24" |
 | Buoy full run, `best`, and a previous best existed | "set a new best in Same Wave: 18 of 24" |
 | Echo full round with three stars | "heard 11 echoes out of 15 in Echo" |
 | Echo full round, `best`, and a previous best existed | "set a new best in Echo: 9 of 15" |
 
-Link: `link('party-same-wave', '/s/<id>')`. Both phones pass the same text; play-kit posts once.
+Link: `link('party-same-wave', '/s/<id>')`. Both phones pass the same text; play-kit posts once. Play-kit
+also posts "tried Same Wave for the first time" by itself, once ever.
 
 ### 7.4 Stats
 
@@ -1010,8 +1009,7 @@ Shared totals only, read from `party-same-wave.tallies`, shown on the lobby stri
 - "{rounds} Echo rounds · {echoes} echoes over {seeds} seeds · {triples} triples · best {bestEcho} of 15"
 
 Always "x of y", never a percentage, never a per-partner split, no head-to-head record, nothing about who
-gave or guessed better. `finishPlay` also receives `stats: { 'party.same-wave.plays': 1 }`; domain totals
-are play-kit's to bump. My warm-up best is personal and shown only on `/warmup`.
+gave or guessed better. `finishPlay` counts the play and the domain totals by itself. My warm-up best is personal and shown only on `/warmup`.
 
 ---
 
@@ -1109,8 +1107,8 @@ are play-kit's to bump. My warm-up best is personal and shown only on `/warmup`.
     Buoy reveal immediately; A also sees the same Echo reveal B saw. (e) B opens and sees the same Buoy
     reveal, points and stars. (f) Each partner is rewarded once per session; reloading or revisiting a
     summary grants nothing more. (g) Shared totals grow by exactly one run and one round.
-17. A topic fenced by either partner is never dealt; a fence added by B after A dealt hides that line or
-    seed on B's phone, and A sees only an ordinary void line.
+17. A topic fenced by either partner is never dealt; a fence added by either partner after dealing hides that
+    line or seed on both phones, answered or not, and it counts in no total.
 18. Launched from Moonpath (`mode=buoy&rounds=3` and `mode=echo`), both phones land in the same live session
     without a lobby, and the summary's main button returns to Moonpath with a handoff result written.
 19. `node scripts/check.mjs party-same-wave` is clean: unit tests cover `targetsFor`, `scoreLine`,
@@ -1207,11 +1205,11 @@ from the giver's phone and steer the other phone's marker with the step buttons.
 | `useModuleSessions` includes sessions I created and have not finished | Build buckets from `useCollection('party-play-kit.sessions')` filtered by `moduleId` (a declared shared contract in the overview) |
 | `finishPlay` accepts a target that is not a session document (the warm-up id) | Skip the warm-up reward; nothing else changes |
 | `createSession` with a fixed `id` is create-if-absent | Wrap in try/catch and re-read with `useSession` |
-| `deck.deal` on a deck with `custom` applies the 1-in-8 bottle rate by itself | Nothing to do here; without it bottles simply never appear |
+| `deck.deal` on a deck with `custom` mixes in about one bottle per 8 cards by itself (`custom.rate` is cards per bottle, default 8; leave it out) | Nothing to do here; without it bottles simply never appear |
 | Live pace is listed under the platform Live kit in overview 3.4 | Not used: live Buoy needs only documents plus one channel (PLATFORM section 13 recommends this for party games). No ready check or synced countdown is needed because nothing is timed |
 | `RevealStage` renders children between the two sides in `layout="stack"` | Render `BuoyLine` directly under the stage and start its animation from `onDone` |
 
-Data other kits hold for this module (send as a request if missing):
+Data other kits hold for this module (both already registered; nothing to request):
 
 - `BOTTLE_SLOTS` entry: `{ deckId: 'party-same-wave.pairs', moduleId: 'party-same-wave', label: 'A line',
   hint: 'Two ends that things can land between. Phrases beat single words.', placeholder: 'One end…',
@@ -1257,3 +1255,16 @@ Together); "Same thing!" links, where the pair can join two leftover Echo words 
 Flash Echo with an optional calm timer; bottles for Echo seeds; a "minds changed" replay of an old line with
 a fresh position; pinning a favourite clue to the keepsake shelf as a `card`; more pairs (to 250) and seeds
 (to 500); a home-screen widget showing what is waiting.
+
+---
+
+## Changes
+
+Corrections after checking this spec against the kit code. Everything else is unchanged.
+
+- 3, 4.12: new route `/go/:blob`, read with `usePartyEntry()`; launches use `ensureHandoffSession`.
+- 4.6: Echo's `mine` comes from `useSealedAll`; `session.sealed[me]` is empty in per-session play until the last seed.
+- 4.8, checklist 17: resting cards are found with `useResolved` and skipped for both partners (not `myFences`, not one phone only).
+- 4.13, 7.2: no own `notifyPartner` calls; play-kit sends the notices.
+- 4.11, 7.1, 7.3, 7.4: play-kit counts plays and posts the first-time line; `bests` keys are `buoyBest` and `echoBest`.
+- 4.11, 5.3: load the tallies before deciding or writing a best.

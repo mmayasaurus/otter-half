@@ -1,0 +1,63 @@
+// Mounted once by the shell inside the signed-in app (spec 4.9). Draws nothing.
+import { Suspense, lazy, useEffect, useRef } from 'react';
+import type { ReactElement } from 'react';
+import { getPref, setPref } from '@/core/prefs';
+import { useConnection, useDoc, useSpace } from '@/core/sdk';
+import { toast } from '@/core/ui';
+import { loadSwitches } from '../consent/store';
+import { PERSIST_ASKED_PREF, noteSync } from '../data/health';
+import { LIFE, LIFE_ID } from '../data/life';
+import { ErrorBoundary } from '../platform/ErrorBoundary';
+import { ensurePrivacyDoc } from '../privacy/store';
+import { str } from '../strings';
+import { iRenamedIt } from './rename';
+
+const HealthSampler = lazy(() => import('./HealthSampler'));
+
+/** Asks the phone once, silently, to keep our storage: the first time the app runs from the Home Screen. */
+function protectStorageOnce(): void {
+  if (getPref<boolean>(PERSIST_ASKED_PREF, false) || !window.matchMedia('(display-mode: standalone)').matches) return;
+  if (typeof navigator.storage?.persist !== 'function') return;
+  setPref(PERSIST_ASKED_PREF, true);
+  void navigator.storage.persist().catch(() => undefined); // the phone decides; the tide pool shows what it said
+}
+
+/** "The Raft has a new name", on the other phone only. */
+function useRenameToast(): void {
+  const name = useSpace()?.name;
+  const before = useRef(name);
+  useEffect(() => {
+    const was = before.current;
+    before.current = name;
+    if (name && was && name !== was && !iRenamedIt(name)) toast(str('toast.renamed', { raft: name }));
+  }, [name]);
+}
+
+export function LockerRuntime(): ReactElement {
+  const { online, syncing, pendingWrites } = useConnection();
+  useDoc(LIFE, LIFE_ID); // keeps the life state on this phone and current
+  useRenameToast();
+
+  useEffect(() => {
+    void ensurePrivacyDoc();
+    void loadSwitches().catch(() => undefined); // offline: loads by itself once a screen or the next start asks
+    protectStorageOnce();
+  }, []);
+
+  // In step right now: remember when. While it stays so, once a minute keeps the clock time truthful.
+  const inStep = online && !syncing && pendingWrites === 0;
+  useEffect(() => {
+    if (!inStep) return;
+    noteSync();
+    const timer = setInterval(() => noteSync(), 60_000);
+    return () => clearInterval(timer);
+  }, [inStep]);
+
+  return (
+    <ErrorBoundary fallback={() => null}>
+      <Suspense fallback={null}><HealthSampler /></Suspense>
+    </ErrorBoundary>
+  );
+}
+
+export default LockerRuntime;

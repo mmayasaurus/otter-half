@@ -57,7 +57,7 @@ export const PAIR_LINES: Record<PairSlot, string[]> = {
     'The tide carried yours across as a letter.',
     'Yours went over by itself, as a letter.',
   ],
-  lapseHint: ["If theirs doesn't arrive, yours drifts over as a letter on {day}."],
+  lapseHint: ["If theirs doesn't arrive, yours drifts over as a letter {on}."],
   theyRemoved: ['{name} took theirs back.'],
   iRemoved: ['Removed for both of you.'],
   sync: ["This opens as soon as you're back in range."],
@@ -74,7 +74,7 @@ export const PAIR_LINES_QUIET: Record<PairSlot, string> = {
   letter: "{name}'s has come over as a letter.",
   authorReleased: 'Sent ahead.',
   authorLapsed: 'Yours has gone over as a letter.',
-  lapseHint: 'If theirs does not arrive, yours goes over as a letter on {day}.',
+  lapseHint: 'If theirs does not arrive, yours goes over as a letter {on}.',
   theyRemoved: '{name} took theirs back.',
   iRemoved: 'Removed for both of you.',
   sync: 'This opens once you are back in range.',
@@ -113,6 +113,7 @@ export const PAIR_ACTIONS = {
   sendNowBody: "They can read it straight away, without adding theirs. After that it can't be edited or unsent.",
   sendNowConfirm: 'Send it ahead',
   keep: 'Keep it',
+  notYet: 'Not yet',
   unsent: 'Unsent. Your words are back in your draft.',
 } as const;
 
@@ -120,16 +121,20 @@ export const PAIR_ACTIONS = {
 export const PAIR_SPOKEN = {
   empty: 'Nothing is sealed yet.',
   mineOnly: 'Yours is sealed. {name} has not added theirs yet.',
-  mineOnlyRule: 'Yours is sealed. It opens on {day}.',
+  mineOnlyRule: 'Yours is sealed. It opens {on}.',
   mineReleased: 'Yours is sent ahead. {name} can read it now.',
   mineLapsed: 'Yours has gone over to {name} as a letter.',
   theirsOnly: '{name} has sealed theirs. Add yours and both open.',
+  theirsOnlyRule: '{name} has sealed theirs. It opens {on}.',
+  theirsAhead: '{name} sent theirs ahead. You can read it now.',
   theirsLetter: '{name} has left you a letter. You can read it now.',
+  theirsWaitingSync: '{name} has something for you. It opens as soon as you are back in range.',
   bothWaitingSync: 'Both are in. This opens as soon as you are back in range.',
-  bothWaitingRule: 'Both are sealed. They open on {day}.',
+  bothWaitingRule: 'Both are sealed. They open {on}.',
   both: 'Both are in. Open together.',
   revealed: 'Both are open.',
   theyRemoved: '{name} took theirs back.',
+  iRemoved: 'You removed yours for both of you.',
 } as const;
 
 // ------------------------------------------------------------------------------------------------ envelopes

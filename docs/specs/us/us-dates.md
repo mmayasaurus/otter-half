@@ -180,8 +180,8 @@ Purpose: the shared list of things you both want.
 - Filter chips, same seven as the Deck plus "Pencilled in" and "Ours" (custom cards). Sort `Menu`: Newest
   (default) · Shortest first · Free first.
 - Rows: emoji in a category-tinted square, title, a one-line tag summary ("At home · Free · An evening"),
-  trailing: "Sat 12 Jun" chip when pencilled in, `SyncWave`, `ThreadButton compact` when the idea has comments.
-  Tap → `/idea/:cardId`.
+  trailing: "Sat 12 Jun" chip when pencilled in, `SyncWave`. Tap → `/idea/:cardId`. The row is itself a button, so
+  `ThreadButton compact` (only when the idea has comments) sits beside it, not in `trailing`.
 - Sticky footer: "Shake the jar" (primary).
 - Bottom: a collapsed "Tucked away ({n})" drawer listing tucked cards with "Bring back".
 - Empty: `EmptyState` icon 🫙, "Your overlaps land here", body "Swipe a handful each, or put in something
@@ -198,7 +198,7 @@ The full `DateCardFace` at the top, then a state block chosen by `ideaState()` (
 | In the Yes pile, no plan | Primary "Schedule it"; secondary "We did this"; row of `ThreadButton` and overflow (Tuck away; for custom cards also Edit, Remove) |
 | Pencilled in (day ≥ today) | "Pencilled in for {day}" with "Change day" and "Unpencil"; primary "We did this"; "Put it on the Calendar" if it is not there yet and Calendar exists; `Switch` "Keep this one off the feed" |
 | Day has passed, not stamped | "Did it happen?" with "Yes, stamp it" (primary), "Move it", "Let it go" |
-| Stamped this round | A small stamp, "Stamped {day}", link "Open in Passport" |
+| Done | A small stamp, "Stamped {day}" (the latest round), link "Open in Passport", ghost button "Do it again" (4.5) |
 | Not in the pile (opened from a deep link or the Passed tab) | "Your answer" segmented control Yes / Not for us / Later (private; calls `vote`) and the line "Only shown to {name} if you both say yes" |
 | Tucked away | "Tucked away" with "Bring back" |
 
@@ -331,7 +331,7 @@ export type Category = 'cozy' | 'food' | 'make' | 'play' | 'outdoors' | 'culture
   | 'talk' | 'care' | 'ours';                             // 'ours' is for couple-written cards only
 
 export interface DateCard {
-  id: string;                    // 'd001' … 'd240'; never reused, never renumbered
+  id: string;                    // 'd001', 'd002', …; never reused, never renumbered
   title: string;                 // ≤ 36 chars
   how: [string, string];         // two lines, each ≤ 88 chars
   twist?: string;                // ≤ 88 chars
@@ -344,7 +344,8 @@ export interface DateCard {
   retired?: boolean;             // kept so old matches and stamps still resolve; never dealt or drawn
 }
 export const MINUTES: Record<Length, number> = { short: 30, evening: 150, day: 360 };
-export const RANK = { free: 0, low: 1, splurge: 2, medium: 1, high: 2 } as const;   // low: 0 for energy
+export const COST_RANK: Record<Cost, number> = { free: 0, low: 1, splurge: 2 };
+export const ENERGY_RANK: Record<Energy, number> = { low: 0, medium: 1, high: 2 };
 ```
 
 A **card** in the rest of this spec is a `DateCard`, a custom card (`CustomCardDoc` mapped to the same shape
@@ -438,10 +439,10 @@ inPile(cardId) =
   current round share the deterministic id `planIdFor(cardId) = cardId + '_' + nextRound(cardId)`
   (for example `d014_1`). Two phones acting on the same card, even offline, therefore write the same documents
   and converge; there is at most one open plan per card.
-- `ideaState(cardId, ctx)` returns the first that applies: `stamped-this-round` is not used (a stamped round
-  is already past; the card then reads as not in the pile and shows its previous rounds) →
+- `ideaState(cardId, ctx)` returns the first that applies:
   `tucked` → `did-it-happen` (plan with `day < today`, no `cancelledAt`, within 14 days) → `pencilled`
-  (plan with `day ≥ today`, no `cancelledAt`) → `in-pile` → `not-in-pile`.
+  (plan with `day ≥ today`, no `cancelledAt`) → `in-pile` → `done`
+  (`roundsDone ≥ 1` and `roundsDone ≥ (pile[cardId]?.rounds ?? 1)`) → `not-in-pile`.
 - A plan whose day passed more than 14 days ago with no stamp is **lapsed**: derived only, nothing is written,
   it is no longer shown, and the card is simply back to `in-pile`. No message is ever shown about it.
 
@@ -483,8 +484,8 @@ export const DEFAULT_FILTERS: JarFilters =
 
 fits(card, f) =
      (f.len === 'any' || card.len === f.len)
-  && RANK[card.cost] <= RANK[f.cost]
-  && energyRank(card.energy) <= energyRank(f.energy)
+  && COST_RANK[card.cost] <= COST_RANK[f.cost]
+  && ENERGY_RANK[card.energy] <= ENERGY_RANK[f.energy]
   && (f.place === 'either' || card.place === f.place)
   && (f.apart ? card.apart : card.sameRoom)
 ```
@@ -594,8 +595,10 @@ toast "You both shook at once. Using {name}'s three." If no draw is ordering, th
 Rules:
 
 - **One line and one photo per person per stamp.** Line ≤ 140 chars, trimmed; empty is fine. Editing my side
-  later: `merge { sides: { [me]: { line, photo, at } } }` and `setMySide(doneRef, line)`; replacing a photo
-  calls `blobs.remove(oldId)` after the new upload succeeds.
+  later: `merge { sides: { [me]: { line, photo, at } } }` and `setMySide(doneRef, line)`. Replacing a photo, in this
+  order: upload, merge, re-keep (4.10), then `blobs.remove(oldId)`. An upload can be refused: `rate_limited` →
+  "That's a lot of photos for one day. Try again tomorrow."; `too_large` → "That photo is too big, or your photo
+  space is full." The line is saved either way.
 - **The second paw print** ("I was there too") is the same `stamp()` call by the other partner; `day`, `first`
   and `offFeed` inputs are not offered again and not written. It needs no line.
 - `doneState(doc)`: `'one'` when one member key is in `marks`, `'both'` when two. With no partner on the Raft
@@ -604,7 +607,9 @@ Rules:
 - **First.** `isFirst(doc) = Object.keys(doc.firstBy ?? {}).length > 0`. The switch is only offered when
   `round === 1` (a card can be a first once). Uncharted cards preset it on.
 - **Off the feed.** `isOffFeed(doc, plan) = plan.offFeed === true || Object.keys(doc.offFeedBy ?? {}).length > 0`.
-- **Remove this stamp** (either partner): `merge { removedAt: now() }`, `unkeep(doneRef)`. Blobs are left in
+- **Remove this stamp** (either partner): `merge { removedAt: now() }`, `setMySide(doneRef, null)`, then
+  `unkeep(doneRef)`. The partner's line can only be cleared by the partner; if the round is stamped again it may
+  reappear on the keepsake, which is accepted. Blobs are left in
   place (the keepsake drawer may restore them for 30 days). Rewards already paid stay paid; because ids are
   deterministic, stamping the same round again reuses the same reward keys and pays nothing twice.
 - The stamp is in the Passport from the first mark. The card leaves the Yes pile at the first mark
@@ -622,11 +627,15 @@ id: planId, title, emoji }`:
   sides: line ? { [me.id]: line } : {} })`.
 - Editing my line: `setMySide(doneRef, line || null)`; a photo change re-keeps with the new `photos` union,
   again only if `isKept`.
+- **Two first marks at once.** If both partners stamped offline, each phone kept the date as `by: me.id` with one
+  photo, and the later write wins. The reward watcher repairs it (4.11): both marks present, `isKept`, and the
+  keepsake's `by` is not `'both'` → re-keep exactly as for a second mark, without `sides`.
 
 ### 4.11 Root watchers (mounted in `App.tsx`, run on every route)
 
 1. **Match watcher** (4.3).
-2. **Reward watcher.** For every `done` doc without `removedAt`, with `doneState === 'both'`, whose later mark
+2. **Reward watcher.** Starts only once `useMySetting('us-dates.credited')` has loaded (until then the fallback
+   looks like "nothing credited yet" and would replay the confetti). For every `done` doc without `removedAt`, with `doneState === 'both'`, whose later mark
    is less than 14 days old, and whose `planId` is not in my synced setting `us-dates.credited`
    (`useMySetting`, a map pruned to the 100 newest): call
    `moment('date.done', { key: planId, about: offFeed ? undefined : doneRef, text: offFeed ? 'one just for
@@ -635,7 +644,8 @@ id: planId, title, emoji }`:
    `notify.clear('us-dates:done:' + planId)`. `backdated = day.diff(doc.day, today) > 30` (a stamp for
    something long ago still counts in "Our numbers" but pays nothing). Each partner's phone runs this, so each
    gets their Shells; the Pearls, Bond XP, feed line and counter land once per Raft through the moment key.
-3. **Draw janitor.** Closes superseded twins (4.8) and writes the `pile.added` flag for a winning top-up.
+3. **Draw janitor.** Closes superseded twins (4.8), writes the `pile.added` flag for a winning top-up, and calls
+   `notify.clear('us-dates:draw:<session>')` for a draw it finds expired.
 
 No watcher writes anything while `useConnection().online` is false except plain idempotent merges, and none
 of them ever blocks a screen.
@@ -775,16 +785,21 @@ interface ScoutDoc { v: 1; by: MemberId; ids: string[] /* 1–5 */; note?: strin
 Everything is freshly written for Otter Half. No card borrows a title, wording or list from any other product.
 Content lives in `content/dates.ts` (v1) and `content/firsts.ts` (phase 2) as typed arrays, lazy-imported.
 
-### 6.1 Date Deck: 240 cards
+### 6.1 Date Deck: 160 cards for v1, 240 as the target
 
 **Structure:** `DateCard` (4.1). **Voice:** a friend with a good idea, not a magazine. Specific and doable
 tonight; the twist is where the mischief goes. Second person plural ("you two", imperative verbs).
+
+**Size.** v1 ships at least 160 cards (16 per category) and may ship up to 240 (24 per category). The table gives
+the numbers for 240. `validateDeck(cards, perCategory)` scales every count except jar coverage by
+`perCategory / 24` ("at least" rounds down, "at most" rounds up, the ±10 tolerance stays); the shipped test passes
+the real per-category number. New cards are appended with new ids, never inserted.
 
 **Distribution (enforced by `validateDeck`, a unit test):**
 
 | Dimension | Requirement |
 |---|---|
-| Category | exactly 24 in each of the ten deck categories |
+| Category | exactly 24 (`perCategory`) in each of the ten deck categories |
 | Place | at least 110 `home`, at least 100 `out` |
 | Cost | at least 120 `free`, at least 80 `low`, at most 40 `splurge` |
 | Length | about 70 `short`, 120 `evening`, 50 `day` (each within ±10) |
@@ -793,7 +808,7 @@ tonight; the twist is where the mischief goes. Second person plural ("you two", 
 | Open to all | at least 150 with `access: true` |
 | Twist | at least 160 cards have one |
 | Jar coverage | for every combination of `len` (3) × `place` (2) × `apart` required or not (2), at least 3 cards with `cost: 'free'` and `energy: 'low'` fit. This guarantees the strictest jar settings can always draw three from the deck |
-| Text limits | title ≤ 36, each how line ≤ 88, twist ≤ 88; ids unique, `d001`–`d240`, in file order |
+| Text limits | title ≤ 36, each how line ≤ 88, twist ≤ 88; ids unique, consecutive from `d001`, in file order |
 
 **Categories** (label, glyph, what belongs):
 
@@ -928,10 +943,9 @@ passed on something. The word "shells" appears only as the currency.
 | I pencilled a date in (no Calendar handoff) | info | "{me} pencilled in a date" / "{title} · {day}" | `us-dates:plan:<planId>` | unpencilled, stamped |
 | I stamped a date first | gift | "{me} stamped a date in your passport" / "{title}. Add your paw print?" | `us-dates:done:<planId>` | partner stamps, stamp removed |
 
-Respect `us-dates.tellMatches`: when the *recipient* has it off… the setting is the sender's to read only for
-their own incoming items, which this module cannot filter at send time; so the switch instead controls whether
-*my own* phone shows the match sheet on open (off = matches just appear in the pile). Match notifications to
-the partner always send, at most one per swiping session. Nothing is ever sent about a no, a later, a tucked
+`us-dates.tellMatches` controls only my own phone: on = the match banner and the "You both said yes" sheet; off =
+matches simply appear in the pile (still acknowledged, still rewarded). It never changes what is sent: the match
+notification to the partner always goes out, at most one per swiping session. Nothing is ever sent about a no, a later, a tucked
 card, an abandoned order or an unanswered jar.
 
 **Stats.** Raft-wide and cumulative, through moment numbers: `datesDone`, `firsts`. Derived locally for the
@@ -1004,7 +1018,7 @@ Device preferences (sound, haptics, reduced motion) are the platform's.
 ## 10. Acceptance checklist
 
 1. `node scripts/check.mjs us-dates` is clean; every unit suite in 11.3 passes, including `validateDeck` on the
-   shipped 240 cards (counts, limits, unique ids, jar coverage).
+   shipped deck of at least 160 cards (counts, limits, unique ids, jar coverage).
 2. **Two-phone blind swipe.** A says yes to X and "not for us" to Y. B says yes to Y, then yes to X. Within
    about a second X (and only X) is in the Yes pile on both phones with a hearts burst; neither phone shows
    any count, list or hint of the other's votes; Y appears nowhere.
@@ -1077,7 +1091,7 @@ reward watcher's idempotency, the offline paths, the reduced-motion paths.
 
 | File | Contents | ≈ lines |
 |---|---|---|
-| `feature.ts` | Manifest: id `us-dates`, title "Dates", tagline "Swipe, shake the jar, stamp the passport", icon 🎟️, order 60, keywords `['date', 'ideas', 'jar', 'passport', 'firsts']` | 15 |
+| `feature.ts` | Manifest: id `us-dates`, title "Dates", tagline "Swipe, shake the jar, stamp the passport", icon 🎟️, order 60, keywords `['date', 'ideas', 'jar', 'passport', 'firsts']`; `shelf: 'plan'`, `models: ['shared-state', 'async-turns']`, `minutes: [2, 10]`, `soloPlay: 'prepare'`, `offlineSolo: true`, tags `['date-night']`, `quickActions` "Shake the jar" (`/f/us-dates/jar`), description "Swipe date ideas in secret, keep the ones you both want, let the jar settle a tie and stamp the good ones in your passport." | 20 |
 | `App.tsx` | Routes, content loader, shared blind-match context, the three watchers | 170 |
 | `types.ts`, `refs.ts` | Types from 4.1 and 5; `ideaRef`, `planRef`, `doneRef`, `drawRef` | 110 |
 | `logic/deal.ts` | `dealOrder`, `handful`, deck filter | 90 |
@@ -1090,7 +1104,7 @@ reward watcher's idempotency, the offline paths, the reduced-motion paths.
 | `screens/Hub.tsx`, `Deck.tsx`, `MyYeses.tsx`, `Pile.tsx`, `Idea.tsx`, `Jar.tsx`, `Passport.tsx`, `StampDetail.tsx`, `NewIdea.tsx` | Section 3 | 1,050 |
 | `components/DateCardFace.tsx`, `Stamp.tsx`, `JarArt.tsx`, `StampSheet.tsx`, `ScheduleSheet.tsx`, `FilterChips.tsx` | Shared pieces and art | 420 |
 | `copy.ts` | Section 6.5 | 80 |
-| `content/dates.ts` | 240 `DateCard`s (lazy) | data |
+| `content/dates.ts` | 160 to 240 `DateCard`s (lazy) | data |
 | `content/firsts.ts`, `screens/Uncharted.tsx` | Phase 2 | data + 160 |
 | `*.test.ts`, `e2e.play.mjs`, `README.md` | Tests, two-phone script, notes | — |
 
@@ -1137,10 +1151,9 @@ pair-id rule (else `pairIdOf` hashes it); `db.merge` creates a missing document 
 
 ### 11.5 Risks
 
-- **Content is the biggest job.** 240 good cards is several hours of writing. Write the ten categories in
-  parallel passes, run `validateDeck` after each, and fill coverage holes last. If time runs out, ship no
-  fewer than 160 cards (16 per category) and relax the count checks in the validator accordingly, noting it in
-  the README; never pad with near-duplicates.
+- **Content is the biggest job.** Write 16 cards in each of the ten categories first, run `validateDeck` after each
+  category, and fill coverage holes last. Add the remaining eight per category only when the module is green. Note
+  the shipped number in the README; never pad with near-duplicates.
 - **Inference leaks.** The promise is "a no is never shown". Keep every count, order and ribbon out of the UI
   as specified: no "cards left" for the partner, no scout tally, no top-up marker, no order display, no name
   on tuck or shelve. Review each screen against that list before finishing.
@@ -1154,7 +1167,7 @@ pair-id rule (else `pairIdOf` hashes it); `db.merge` creates a missing document 
 
 ### 11.6 v1 versus later
 
-**v1 (must-have):** the 240-card deck with all tags; blind swipe in handfuls with filters and undo; matches
+**v1 (must-have):** a deck of at least 160 cards with all tags; blind swipe in handfuls with filters and undo; matches
 with celebration, notification and `date.matched`; the Yes pile with tuck away and "do it again"; "We made
 this up"; the Date Jar with filters, pile-first draw and deck top-up, relaxation ladder, sealed orders,
 overlap / tide / solo / no-overlap results, reshake and shelve; pencil-in with the Calendar handoff when
@@ -1181,3 +1194,16 @@ cards; all tests in 11.3.
 - Fresh card packs in app updates (new ids only), and "more like this" dealing that favours categories the
   couple matches on most.
 - Budget- and time-aware suggestions from the Calendar's both-free finder.
+
+---
+
+## Changes
+
+Critic pass. Check these if you have already coded them:
+
+- `ideaState` has a `done` state with its own block; `stamped-this-round` is gone (3.5, 4.5).
+- `RANK` is replaced by `COST_RANK` and `ENERGY_RANK` (4.1, 4.8).
+- The reward watcher waits for the `credited` setting and repairs a keepsake after two simultaneous first stamps (4.10, 4.11).
+- Photo replacement order and upload refusals (4.9); the janitor clears an expired draw's notification (4.11).
+- v1 needs 160 cards; `validateDeck(cards, perCategory)` scales its counts (6.1, 11.5).
+- `tellMatches` affects only my own phone (7). Pile-row thread button sits beside the row (3.4). Manifest fields added (11.2).

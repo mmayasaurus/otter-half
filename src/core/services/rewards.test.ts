@@ -12,6 +12,12 @@ const DAY = 86_400_000;
 const wallet = () => fake.data<{ shells?: number; pearls?: number; xp?: number }>('core.wallet', 'wallet') ?? {};
 const ledger = () => fake.all<any>('core.ledger.2026-12');
 
+/** Let other calls run until a keyed grant is waiting for the server. */
+async function untilBusy(): Promise<void> {
+  for (let i = 0; i < 100 && !rewards.busy(); i++) await Promise.resolve();
+  expect(rewards.busy()).toBe(true);
+}
+
 beforeEach(async () => {
   fake.reset();
   rewards.configure({ shellsPerFeaturePerDay: 60, shellsPerMemberPerDay: 400 });
@@ -66,6 +72,26 @@ describe('rewards.grant', () => {
     );
     expect(results.reduce((sum, r) => sum + r.shells, 0)).toBe(60);
     expect(wallet().shells).toBe(60);
+  });
+
+  it('gives grants fired in the same moment all the room there is', async () => {
+    const [a, b] = await Promise.all([
+      rewards.grant({ feature: 'arcade-hop', reason: 'r', shells: 30, key: 'hop:a' }),
+      rewards.grant({ feature: 'arcade-hop', reason: 'r', shells: 30, key: 'hop:b' }),
+    ]);
+    expect([a.shells, b.shells]).toEqual([30, 30]);
+    expect(fake.data('core.caps', fake.A.id)).toMatchObject({ total: 60, f: { 'arcade-hop': 60 } });
+  });
+
+  it('is busy while the server has not answered a keyed grant', async () => {
+    expect(rewards.busy()).toBe(false);
+    const paid = rewards.grant({ feature: 'arcade-hop', reason: 'r', shells: 5, key: 'hop:busy' });
+    await untilBusy();
+    expect(rewards.wallet().shells).toBe(5); // shown already …
+    expect(wallet().shells ?? 0).toBe(0); // … but not on the server yet
+    await paid;
+    expect(rewards.busy()).toBe(false);
+    expect(wallet().shells).toBe(5);
   });
 
   it('starts the caps afresh on the next local day', async () => {
@@ -184,6 +210,14 @@ describe('rewards.grant', () => {
     expect(wallet().shells).toBe(10);
   });
 
+  it('pays held grants by itself when the session comes back', async () => {
+    fake.setOnline(false);
+    await rewards.grant({ feature: 'word-daily', reason: 'Solved offline', shells: 10, key: 'word-daily:later' });
+    fake.setOnline(true);
+    fake.signIn('A'); // the app starts and the session is ready
+    await vi.waitFor(() => expect(wallet().shells).toBe(10));
+  });
+
   it('drops a held grant if the partner was paid for the same key in the meantime', async () => {
     fake.setOnline(false);
     await rewards.grant({ feature: 'us-ritual', reason: 'r', pearls: 1, key: 'together:9' });
@@ -252,6 +286,15 @@ describe('rewards.spend', () => {
     expect(spent).toHaveLength(1);
   });
 
+  it('counts earnings that are still on their way before deciding', async () => {
+    const earning = rewards.grant({ feature: 'word-daily', reason: 'r', shells: 20, key: 'late-earning' });
+    await untilBusy();
+    const buying = rewards.spend({ feature: 'pet-shop', reason: 'Boat', shells: 120 });
+    expect((await earning).shells).toBe(20);
+    expect(await buying).toBe(true);
+    expect(wallet().shells).toBe(0);
+  });
+
   it('refuses what the couple cannot afford and takes nothing', async () => {
     expect(await rewards.spend({ feature: 'pet-shop', reason: 'Lighthouse', shells: 101 })).toBe(false);
     expect(await rewards.spend({ feature: 'pet-shop', reason: 'Pearl thing', shells: 1, pearls: 4 })).toBe(false);
@@ -296,5 +339,77 @@ describe('rewards.spend', () => {
     expect(await rewards.spend({ feature: 'pet-shop', reason: 'Free sticker' })).toBe(true);
     fake.reset();
     expect(await rewards.spend({ feature: 'pet-shop', reason: 'Hat', shells: 1 })).toBe(false);
+  });
+});
+
+describe('keyed spends, refunds and revoked grants', () => {
+  beforeEach(async () => {
+    await rewards.grant({ feature: 'seed-fund', reason: 'seed', shells: 60, pearls: 3, key: 'seed', uncapped: true });
+  });
+  const boat = { feature: 'pet-shop', reason: 'Boat', shells: 40, pearls: 1, key: 'pet-shop:boat-1' };
+
+  it('takes a keyed price once, however often and wherever it is asked for', async () => {
+    expect(await rewards.spend(boat)).toBe(true);
+    expect(await rewards.spend(boat)).toBe(true); // 20 Shells left, less than the price: still paid
+    fake.signIn('B');
+    expect(await rewards.spend(boat)).toBe(true);
+    expect(wallet()).toMatchObject({ shells: 20, pearls: 2 });
+    expect(ledger().filter((l) => l.data.kind === 'spend')).toHaveLength(1);
+  });
+
+  it('takes it once when asked twice at the same moment', async () => {
+    expect(await Promise.all([rewards.spend(boat), rewards.spend(boat)])).toEqual([true, true]);
+    expect(wallet()).toMatchObject({ shells: 20, pearls: 2 });
+  });
+
+  it('refunds once, without XP or caps, and does not hand the thing over again', async () => {
+    const events: unknown[] = [];
+    const off = rewards.onGranted((e) => events.push(e));
+    await rewards.spend(boat);
+    const { xp } = wallet();
+    const room = rewards.remaining();
+    expect(await Promise.all([rewards.refund(boat.key), rewards.refund(boat.key)])).toEqual([true, false]);
+    expect(await rewards.refund(boat.key)).toBe(false);
+    expect(wallet()).toMatchObject({ shells: 60, pearls: 3, xp });
+    expect(rewards.remaining()).toBe(room);
+    expect(events).toEqual([]);
+    expect(await rewards.spend(boat)).toBe(false); // the key was given back: buying again needs a new one
+    expect(await rewards.refund('never-bought')).toBe(false);
+    off();
+  });
+
+  it('revokes a grant once and frees the room it used', async () => {
+    const before = { ...wallet() };
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 10, xp: 12, key: 'care:1' });
+    expect(rewards.remaining('pet-care')).toBe(50);
+    expect(await rewards.revoke('care:1')).toBe(true);
+    expect(await rewards.revoke('care:1')).toBe(false);
+    expect(wallet()).toMatchObject({ shells: before.shells, pearls: before.pearls, xp: before.xp });
+    expect(rewards.remaining('pet-care')).toBe(60);
+    expect((await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 10, key: 'care:1' })).duplicate).toBe(true);
+    expect(await rewards.revoke('never-granted')).toBe(false);
+  });
+
+  it('never takes back more than is left in the purse', async () => {
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 10, key: 'care:2' });
+    await rewards.spend({ feature: 'pet-shop', reason: 'Sail', shells: 65 });
+    expect(await rewards.revoke('care:2')).toBe(true);
+    expect(wallet().shells).toBe(0);
+  });
+
+  it('tries again when the partner touches the wallet in between', async () => {
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 10, key: 'care:3' });
+    fake.onNextCas(() => fake.partnerWrote('core.wallet', 'wallet', { ...wallet(), shells: 77 }));
+    expect(await rewards.revoke('care:3')).toBe(true);
+    expect(wallet().shells).toBe(67);
+  });
+
+  it('forgets a grant that was still held offline', async () => {
+    fake.setOnline(false);
+    await rewards.grant({ feature: 'pet-care', reason: 'Fed', shells: 10, key: 'care:4' });
+    expect(await rewards.revoke('care:4')).toBe(true);
+    fake.setOnline(true);
+    await rewards.flush();
+    expect(wallet().shells).toBe(60);
   });
 });

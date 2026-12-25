@@ -89,3 +89,34 @@ export function padView(input: PawState | null | undefined, ctx: {
     holds: state.holds,
   };
 }
+
+export type PawCaption =
+  | 'paw.open' | 'paw.open.tap' | 'paw.filling' | 'paw.filling.tap' | 'paw.almost' | 'paw.mine' | 'paw.mine.earlier'
+  | 'paw.mine.earlier.tap' | 'paw.theirs' | 'paw.theirs.tap' | 'paw.theirs.used' | 'paw.held' | 'paw.held.live' | 'paw.found'
+  | 'paw.together' | 'paw.saved' | 'paw.floating';
+
+/** The one line under the pad. What the finger is doing comes first, then what is on the pad. */
+export function pawCaption(view: PadView, ctx: {
+  phase: 'idle' | 'holding' | 'filling';
+  tapMode: boolean;
+  /** The first early release of the day just happened. */
+  almost: boolean;
+  /** Both pads are down. */
+  live: boolean;
+  solo: boolean;
+  /** My hold is still only on this phone after a moment. */
+  saved: boolean;
+}): PawCaption {
+  if (ctx.phase !== 'idle') return ctx.live ? 'paw.together' : ctx.phase === 'filling' ? 'paw.filling.tap' : 'paw.filling';
+  if (ctx.saved) return 'paw.saved';
+  if (view.state === 'complete') return view.liveHold ? 'paw.held.live' : 'paw.held';
+  if (ctx.almost && view.canPress) return 'paw.almost';
+  if (view.state === 'theirs-waiting') return !view.canPress ? 'paw.theirs.used' : ctx.tapMode ? 'paw.theirs.tap' : 'paw.theirs';
+  if (view.state === 'mine-waiting') {
+    if (ctx.solo) return 'paw.floating';
+    if (!view.canPress) return 'paw.mine';
+    return ctx.tapMode ? 'paw.mine.earlier.tap' : 'paw.mine.earlier';
+  }
+  if (view.foundPairToday) return 'paw.found';
+  return ctx.tapMode ? 'paw.open.tap' : 'paw.open';
+}

@@ -262,7 +262,8 @@ export function buildToday(input: BuildTodayInput): TodayView {
 /** My "just once" goals that were done on an earlier day and can now be tucked away quietly. */
 export function finishedOnce(myItems: readonly CareItem[], recentEntries: readonly CareEntry[], today: LocalDay): CareItem[] {
   return myItems.filter(
-    (i) => !i.archivedAt && i.schedule.kind === 'once' && lastDoneDay(i, recentEntries, today) !== undefined,
+    (i) => !i.archivedAt && i.schedule.kind === 'once' &&
+      ((i.doneOn !== undefined && i.doneOn < today) || lastDoneDay(i, recentEntries, today) !== undefined),
   );
 }
 

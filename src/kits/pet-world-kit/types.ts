@@ -142,6 +142,8 @@ export interface PronounSet {
   possessive: string;
   /** optional grammar hint: true = "they were". When absent, a subject of "they" counts as plural. */
   plural?: boolean;
+  /** the otter kit's "name only" choice: every pronoun token becomes the name */
+  nameOnly?: boolean;
 }
 
 export interface Neighbour {
@@ -440,6 +442,6 @@ export interface FactDoc { by: Record<MemberId, true>; via?: string }
 /** pet-world-kit.usage/{pool}: key (the part of the line id after ':') -> times used */
 export type UsageDoc = Record<string, number>;
 /** pet-world-kit.coves/{coveId} */
-export interface CoveDoc { state: 'found' | 'revived'; foundAt: ServerTime; revivedAt?: ServerTime }
+export interface CoveDoc { state: 'found' | 'revived'; foundAt: ServerTime; revivedAt?: ServerTime; sent?: boolean }
 /** pet-world-kit.coves/_counts */
 export interface CoveCounts { coupleTides?: number; sketches?: number }

@@ -73,7 +73,7 @@ All screens use `Screen` from `@/core/ui` and semantic tokens. Routes are relati
 | `/templates` | Templates |
 | `/removed` | Recently removed (30-day drawer) |
 | `/add` | Handoff receiver ("Add to a list") |
-| `/item/:itemId`, `/done/:doneId` | Deep-link resolvers: look up the document, then `nav.go` to its list with `{ replace: true }` |
+| `/item/:itemId`, `/done/:doneId`, `/run/:runId` | Deep-link resolvers (the common kit links every ref as `/<kind>/<id>`): look up the document, then `nav.go` to its list with `{ replace: true }`; a missing document → `/` |
 
 `UsRef` kinds this module publishes: `list` (id = list id), `item` (id = item id), `done` (id = completion doc
 id), `run` (id = run id). `title` is the list or item title; `emoji` the list emoji.
@@ -525,13 +525,17 @@ release on leaving; re-request on `visibilitychange` to visible. Controlled by `
 true)`. Failure or absence is silent.
 
 **Landed.** Batch: `merge runs/<id> { endedAt: now, endedBy: me, outcome: 'landed', got, total }` and
-`merge lists/<listId> { runId: null }`. Then, if `got ≥ 3`: `moment('list.run-landed', { about: runRef, text:
-'landed a shopping run · {got} things' })` (the kit must de-duplicate on kind + `refKey(about)`; see 11.5).
+`merge lists/<listId> { runId: null }`. Then, if `got ≥ 3`: `moment('list.run-landed', { about: runRef })`. The
+kit does **not** de-duplicate this kind by run (it caps it at two a day and words the feed line itself), so call
+it only on the phone whose write ended the run: if the local run doc already has `endedAt`, do nothing.
 The partner's list shows the **Landed card** for runs that ended less than 24 h ago and are not dismissed
 (`useMySetting('us-lists.runSeen', '')` holds the last dismissed run id): "Sam landed · 9 of 14" plus "Still
 open: leeks, tahini" (first five open titles) and `ThanksStamp about={runRef} to={run.endedBy}`.
 
 **Not going after all**: same batch with `outcome: 'cancelled'`; no card, no reward, no ping.
+
+However a run ends (landed, cancelled, lapsed), call `notify.clear('us-lists:lastcall:' + runId)` if its ping was
+sent, so "Last call" never sits in the inbox after the shopper is home.
 **Lapse**: a run past `RUN_MAX_MS` is treated as over everywhere; the first phone to notice writes `{ endedAt:
 startedAt + RUN_MAX_MS, outcome: 'lapsed' }` and clears `list.runId`. No reward.
 
@@ -568,11 +572,13 @@ other partner from ticking, editing or removing the item. Ticking does not clear
   shows a toast "Already done by Sam. Nice timing." when it syncs and finds an earlier entry.
 - One-off item patch: `{ done: true, doneAt: now, doneBy: me }`.
 - Repeating item patch: `{ due: nextDue, lastDoneAt: now, lastDoneBy: me, dibs: null }` with
-  `nextDue = nextOccurrence(rule, laterOf(due, today), today)`. So a late completion jumps to the next future
+  `nextDue = nextOccurrence(rule, laterOf(prevDue ?? today, today), today)`. So a late completion jumps to the next future
   date (never a second overdue), an early completion of a schedule rule keeps its grid, and an after-done rule
-  counts from today. The patch sets an absolute day, so a duplicate completion cannot double-advance. If
-  `rule.until` is before `nextDue`, the to-do completes for good (`done: true` instead).
-- Reward and stat: `moment('list.todo-done', { about: doneRef, quiet: true })`.
+  counts from today. The patch sets an absolute day, so a duplicate completion cannot double-advance. When
+  `nextOccurrence` returns `null` (past `rule.until`), the to-do completes for good (`done: true` instead).
+- Reward and stat: `moment('list.todo-done', { about: doneRef })`, only when the completion doc did not exist
+  before (undo and redo is one turn). No `quiet` (it would skip the Shell) and no `key` (it would skip the
+  5-a-day cap). A to-do on a private list passes no `about`.
 - **Undo** (snackbar, or the tick on a Done row): merge the completion `{ undoneAt: now }`; one-off: un-tick the
   item; repeating: merge `{ due: prevDue }` only if the item's `due` still equals the completion's `nextDue`.
   Completing again later revives the same completion doc (`undoneAt: null`).
@@ -598,6 +604,7 @@ A flare is an urgent ping that names exactly one item. Allowed on shared grocery
   When not allowed, the item is still added and pinned, no ping is sent, and the sheet says "That's today's
   flares used. It's on the list, right at the top." The button is never disabled.
 - Flares do not consume the domain's waves and are excluded from digests.
+- When a flared item is ticked, cleared or removed, `notify.clear` its key.
 
 ### 4.12 Templates and packing
 
@@ -651,8 +658,9 @@ Sender-side, in memory (`digest.ts` holds a pure reducer plus a thin timer wrapp
 - Each add to a shared list (not a flare, not a handoff from the partner's own action) joins that list's current
   burst. A burst ends after `DIGEST_QUIET_MS` without an add to that list, or immediately when the list screen
   unmounts or the document becomes hidden (timers do not survive backgrounding).
-- On burst end, skip if `usePresence().at` starts with this list's path (they watched it happen), or if I have
-  sent `DIGESTS_PER_DAY` digests today. Otherwise `notify.partner({ feature: 'us-lists', kind: 'info', title:
+- On burst end, skip if `usePresence().at` (the partner's current pathname) starts with this list's path (they
+  watched it happen), or if I have sent `DIGESTS_PER_DAY` digests today (counted in the personal setting
+  `us-lists.digests`, `{ day, count }`). Otherwise `notify.partner({ feature: 'us-lists', kind: 'info', title:
   '{me} added {n} things to {list}', body: first three titles joined by ", " and " +{k}" for the rest, link,
   key: 'us-lists:digest:{listId}:{burstStart}' })`. One thing reads "{me} added oat milk to {list}".
 - Ticks, edits, reorders, removals and clears never notify.
@@ -848,15 +856,14 @@ Tone: plain, quick, lightly witty. Never "you forgot", never counts of what a pe
 ## 7. Rewards, notifications, activity-feed moments, stats
 
 All rewards, feed lines and stats go through `moment()` from `us-common-kit`; this module never calls
-`rewards.grant`, `activity.post` or `stats.record` directly. Proposed rows for the kit's moments table:
+`rewards.grant`, `activity.post` or `stats.record` directly. These rows exist in the kit:
 
-| Moment | When | Shells (actor) | Pearls | Bond XP | Feed | Stat (Raft total) |
-|---|---|---|---|---|---|---|
-| `list.run-landed` | Landed with `got ≥ 3`, once per run | 3 | — | 2 | quiet line "landed a shopping run · 9 things" | `runsLanded` |
-| `list.todo-done` | a to-do completion, once per completion doc, first 5 a day per person | 1 | — | — | no | `todosDone` |
-| `list.packed` | packing list archived fully ticked, once per list | 3 | 1 if both partners ticked at least one row | 3 | "packed for {title}" | `tripsPacked` |
-| `list.ticked` | any tick, once per item per local day | — | — | — | no | `itemsTicked` |
-| `list.twin-add` | a twin add | — | — | — | no | `greatMinds` |
+| Moment | When | What the kit does |
+|---|---|---|
+| `list.run-landed` | Landed with `got ≥ 3`, by the phone that ended the run | 3 Shells and 2 Bond XP to the actor, at most twice a day; the line "finished a shopping run" once a day |
+| `list.todo-done` | the first time a completion doc is written | 1 Shell to the actor, at most five a day |
+| `list.packed` | packing list archived fully ticked, both partners having ticked something | 3 Shells to the actor, 1 Pearl and 3 Bond XP to the Raft, "packed for {title}", once per list |
+| `list.ticked`, `list.twin-add` | every tick; a twin add | a number only, no reward |
 
 Nothing from a private list produces a feed line. Item names never appear in the feed.
 
@@ -890,10 +897,11 @@ Thanks: `ThanksStamp` on to-do Done rows and on the Landed card feeds the Sea-Gl
 - **Last-call add**: `sfx.play('splash')` and a ripple ring on the new tile.
 - **Run progress**: the shopper's otter paddles along a wave track; small bob on every tick; a flip at 100%.
 - **Cheer**: a tiny otter pops up from the shopper's footer with a `haptics.light()`.
-- **Landed**: the otter hauls onto a small island; `sfx.play('success')`; `celebrate('shells')` only if the
-  reward was actually granted.
+- **Landed**: the otter hauls onto a small island; `sfx.play('success')`; `celebrate('shells')` when `got ≥ 3`
+  (whether the daily cap left a reward is not knowable here, and the trip deserves it anyway).
 - **Flare**: the receiving list card's otter holds up a small flag until the item is ticked.
-- **Packed**: both otters appear with tiny rucksacks; `celebrate('pearls')` only when the Pearl was granted.
+- **Packed**: both otters appear with tiny rucksacks; `celebrate('pearls')` when both of you ticked
+  something, the same condition as `list.packed`.
 - All motion honours `useReducedMotion()`: no folds, arcs or paddling; state changes are instant and the run
   card shows numbers and a static bar.
 
@@ -1056,15 +1064,17 @@ using the Playwright context's offline switch on phone A.
 | Timers do not survive backgrounding | Digest flushes on unmount and on `visibilitychange` |
 | Bloat | Starters are capped (22 packing items); "Like last time" is preferred over generic lists |
 
-### 11.5 Requests to other owners (the builder files these under `docs/requests/` if still open)
+### 11.5 What the kits and the SDK guarantee (confirmed in code)
 
-1. `us-common-kit` moments table: add `list.todo-done`, `list.packed`, `list.ticked`, `list.twin-add` with the
-   values in section 7, and make `moment()` idempotent on kind + `refKey(about)`.
-2. `us-plan-kit`: confirm `nameId` length and alphabet, that `cycleKey` output is id-safe, that `softDelete`
-   writes `deletedAt = now()`, and the shape `patchKeepingPrev` leaves behind (author and time of the previous
-   value are needed for the "Restore Sam's note" chip).
-3. SDK: confirm that a merge to a deleted id recreates the document, that `notify.partner` calls made offline are
-   queued, and the format of `usePresence().at` (used for the digest skip).
+1. The moments rows of section 7 exist. Only `list.packed` is once per ref; every other kind relies on this
+   module calling it once.
+2. `nameId` and `cycleKey` output is id-safe. `softDelete(coll, id, me.id)` and `patchKeepingPrev(coll, id, field,
+   value, me.id)` take the author; `useLosingEdit` drives the "Restore Sam's note" chip; `resolveListHint` maps a
+   "to the … list" hint to a list. `@me`, `@them` and `@us` parse in every quick-add mode, packing included.
+3. A merge to a deleted id recreates the document (hence the malformed-document purge), `notify.partner` queues
+   offline and replaces an item with the same key, and `usePresence().at` is a pathname.
+4. A private list keeps its completions, runs and buy history in private documents too, with the owner's tag in
+   the buy id, so nothing about it can surface on the partner's phone.
 
 ### 11.6 v1 and later
 
@@ -1084,3 +1094,11 @@ drag-reorder of home cards (keep the menu) → Share to Chat and Put on the cale
 custom sections; moving items between lists; "Decide for us" handoff to Fair Pick; "morning of" packing items
 that resurface on departure day; dated to-dos on the Calendar through the agenda-marker contract; self-reminders
 once web push exists; meal-plan ingredient links.
+
+### Changes (critic pass, for anyone already building)
+
+- `list.todo-done` loses `quiet: true`, which made the Shell unpayable (4.10). `list.run-landed` loses its custom
+  text; the ending phone alone calls it (4.8, 7).
+- New resolver `/run/:runId` (3). Last-call and flare notices are cleared when they stop being true (4.8, 4.11).
+- Celebrations follow visible conditions, not whether the wallet paid (8).
+- 11.5 now lists answers instead of open requests.

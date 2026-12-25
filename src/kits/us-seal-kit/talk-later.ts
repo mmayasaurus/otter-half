@@ -1,7 +1,46 @@
-import type { UsRef } from '@/kits/us-common-kit';
-import type { TalkLaterItem, TalkWhere } from './types';
-export function saveForLater(_target: UsRef, _text: string, _where: TalkWhere): Promise<void> { return Promise.resolve(); }
-export function useTalkLater(_where?: TalkWhere, _o?: { includeDone?: boolean }): TalkLaterItem[] { return []; }
-export function markTalked(_id: string, _done?: boolean): Promise<void> { return Promise.resolve(); }
-export function moveTalkLater(_id: string, _where: TalkWhere): Promise<void> { return Promise.resolve(); }
-export function removeTalkLater(_id: string): Promise<void> { return Promise.resolve(); }
+// The shared talk-later list: functions and hook (spec 3.5, 4.7).
+import { useMemo } from 'react';
+import { db, now, useCollection } from '@/core/sdk';
+import { refKey, type UsRef } from '@/kits/us-common-kit';
+import { cacheReady, myId, useWake } from './platform';
+import { cleanTalkText, findOpen, selectTalkLater } from './talk-logic';
+import type { TalkLaterDoc, TalkLaterItem, TalkWhere } from './types';
+
+export const TALK = 'us-seal-kit.talkLater';
+
+/** Saves one item and says whether it was new: an open item for the same target and place is never doubled. */
+export async function parkForLater(target: UsRef, text: string, where: TalkWhere): Promise<boolean> {
+  const by = myId();
+  await cacheReady(TALK);
+  const key = refKey(target);
+  if (findOpen(db.list<TalkLaterDoc>(TALK), key, where)) return false;
+  const item: TalkLaterDoc = { v: 1, target, key, text: cleanTalkText(text) || target.title, by, where, at: now() };
+  await db.add<TalkLaterDoc>(TALK, item);
+  return true;
+}
+
+export async function saveForLater(target: UsRef, text: string, where: TalkWhere): Promise<void> {
+  await parkForLater(target, text, where);
+}
+
+export function useTalkLater(where?: TalkWhere, o?: { includeDone?: boolean }): TalkLaterItem[] {
+  const { docs } = useCollection<TalkLaterDoc>(TALK);
+  const includeDone = o?.includeDone === true;
+  const tick = useWake(undefined);
+  return useMemo(() => selectTalkLater(docs, { where, includeDone, now: now() }), [docs, where, includeDone, tick]);
+}
+
+/** Changes an item that still exists; a merge on a missing one would create a broken row. */
+async function change(id: string, patch: { [K in keyof TalkLaterDoc]?: TalkLaterDoc[K] | null }): Promise<void> {
+  await cacheReady(TALK);
+  if (db.get(TALK, id)) await db.merge(TALK, id, patch);
+}
+export function markTalked(id: string, done = true): Promise<void> {
+  return change(id, done ? { doneAt: now(), doneBy: myId() } : { doneAt: null, doneBy: null });
+}
+export function moveTalkLater(id: string, where: TalkWhere): Promise<void> {
+  return change(id, { where });
+}
+export function removeTalkLater(id: string): Promise<void> {
+  return change(id, { deletedAt: now() });
+}

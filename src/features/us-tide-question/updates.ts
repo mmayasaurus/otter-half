@@ -1,5 +1,6 @@
 // Tide Question — the functions handed to db.update (read → fn → compare-and-set). Each returns the next
-// document, or undefined to abort without writing. Pure, so every race in the spec has a unit test.
+// document, or undefined for "leave it alone" (store.ts turns that into an abort: the SDK itself would delete).
+// Pure, so every race in the spec has a unit test.
 import { hasMark, pearlDayFor, resolveDay, marksFor } from './logic';
 import { MAX_SWAPS } from './model';
 import type { DealFields, LocalDay, TideDay } from './model';

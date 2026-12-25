@@ -27,3 +27,8 @@ export function raftState(doc: NightDoc | undefined, members: MemberId[], curren
   if (members.length >= 2 ? known.length >= 2 : holders.length >= 2) return 'rafted';
   return doc.night >= currentNight ? 'kelp-solo' : 'anchored';
 }
+
+/** Whose hold made the night a rafted one: the later of the two (ties broken by id, the same on both phones). */
+export function lastHolder(doc: NightDoc): MemberId | undefined {
+  return Object.entries(doc.holds).sort(([a, x], [b, y]) => x.at - y.at || (a < b ? -1 : 1)).pop()?.[0];
+}

@@ -19,6 +19,7 @@ import {
   mayMove,
   otherSeat,
   outcomeFor,
+  overKey,
   rematchSpec,
   resignMatch,
   rewardGrants,
@@ -149,11 +150,27 @@ export interface SealedMove<M = unknown> {
   move: M;
 }
 
+/** One member's "I have recorded this result" marker in `<game.id>.match-marks`. */
+export interface ResultMark {
+  match: string;
+  member: string;
+  at: number;
+  /** false while (or if a phone died before) the stats, rewards and feed item are written. */
+  done: boolean;
+}
+
+const MARK_RETRY = 2 * 60 * 1000;
+
+/** The result still has to be recorded: a marker that was claimed but not completed within two minutes. */
+export function markIsOpen(mark: ResultMark | null | undefined, now: number): boolean {
+  return !mark || (mark.done === false && now - mark.at > MARK_RETRY);
+}
+
 export type Engine = ReturnType<typeof createEngine>;
 
 export function createEngine(deps: EngineDeps) {
   const { db } = deps;
-  const settling = new Set<string>();
+  const settling = new Map<string, Promise<SettleResult>>();
   const aiBusy = new Set<string>();
 
   async function read<S, M, C>(game: Game<S, M, C>, id: string): Promise<DbDocLike<MatchDoc<S, M, C>> | undefined> {
@@ -221,7 +238,7 @@ export function createEngine(deps: EngineDeps) {
         else if (theirs === 'win') title = resigned ? `${me.name} bowed out — ${game.name} is yours` : `You won ${game.name}!`;
         else title = `${me.name} won ${game.name}`;
       }
-      await deps.notify.partner({ feature: game.feature, title, body, link, kind: 'info', key: `over:${id}` });
+      await deps.notify.partner({ feature: game.feature, title, body, link, kind: 'info', key: overKey(id) });
     });
   }
 
@@ -460,6 +477,15 @@ export function createEngine(deps: EngineDeps) {
 
   /** Give up (or call the match off when it has barely started). Retries over a concurrent move. */
   async function resign<S, M, C>(game: Game<S, M, C>, id: string, me: Who): Promise<ActionResult> {
+    return close(game, id, me, (match, seat) => resignMatch(game, match, seat, deps.now()));
+  }
+
+  async function close<S, M, C>(
+    game: Game<S, M, C>,
+    id: string,
+    me: Who,
+    end: (match: MatchDoc<S, M, C>, seat: Seat) => MatchDoc<S, M, C>,
+  ): Promise<ActionResult> {
     for (let attempt = 0; attempt < 3; attempt++) {
       const doc = await read(game, id);
       if (!doc) return fail('missing');
@@ -467,7 +493,7 @@ export function createEngine(deps: EngineDeps) {
       const seat = seatOf(match.players, me.id);
       if (seat === null) return fail('not-player');
       if (match.status !== 'active') return fail('finished');
-      const done = await commit(game, id, doc.rev, resignMatch(game, match, seat, deps.now()) as MatchDoc, me);
+      const done = await commit(game, id, doc.rev, end(match, seat) as MatchDoc, me);
       if (done.ok || done.reason !== 'conflict') return done;
     }
     return fail('conflict');
@@ -521,55 +547,72 @@ export function createEngine(deps: EngineDeps) {
     return { ok: true, id: spec.id, match: next as MatchDoc };
   }
 
+  /** Close a running match without a winner: status 'abandoned', no stats, no rewards, no feed item. */
+  async function callOff<S, M, C>(game: Game<S, M, C>, id: string, me: Who): Promise<ActionResult> {
+    return close(game, id, me, (match) => abandonMatch(match, deps.now()));
+  }
+
   /**
    * Record a finished match for `me`, exactly once per member however many devices or reloads see it: claim a
-   * marker document with create-if-absent, then record stats, grant rewards (keyed) and post the feed item (keyed).
+   * marker document with create-if-absent, then record stats, grant rewards and post the feed item (all keyed),
+   * then complete the marker. A phone that died halfway leaves an incomplete marker, which a later visit picks up;
+   * the keys make sure nothing counts twice. Simultaneous calls on one phone share one run and one answer.
    */
-  async function settle<S, M, C>(game: Game<S, M, C>, id: string, me: Who, opponentName: string): Promise<SettleResult> {
-    const none = { shells: 0, pearls: 0, xp: 0 };
+  function settle<S, M, C>(game: Game<S, M, C>, id: string, me: Who, opponentName: string): Promise<SettleResult> {
     const key = `${game.collection}/${id}/${me.id}`;
-    if (settling.has(key)) return { status: 'already', granted: none };
-    settling.add(key);
+    const running = settling.get(key);
+    if (running) return running;
+    const run = settleOnce(game, id, me, opponentName).finally(() => settling.delete(key));
+    settling.set(key, run);
+    return run;
+  }
+
+  async function settleOnce<S, M, C>(game: Game<S, M, C>, id: string, me: Who, opponentName: string): Promise<SettleResult> {
+    const none = { shells: 0, pearls: 0, xp: 0 };
+    const doc = await read(game, id);
+    if (!doc) return { status: 'skipped', granted: none };
+    const match = doc.data;
+    const seat = seatOf(match.players, me.id);
+    if (match.status !== 'finished' || seat === null || !match.result) return { status: 'skipped', granted: none };
+    const marks = marksCollection(game);
+    const mark = markId(id, me.id);
+    if (!db.get(marks, mark)) await db.load(marks).catch(() => undefined);
+    const known = db.get(marks, mark) as DbDocLike<ResultMark | null> | undefined;
+    if (known && !markIsOpen(known.data, deps.now())) return { status: 'already', granted: none };
+    const claim: ResultMark = { match: id, member: me.id, at: deps.now(), done: false };
     try {
-      const doc = await read(game, id);
-      if (!doc) return { status: 'skipped', granted: none };
-      const match = doc.data;
-      const seat = seatOf(match.players, me.id);
-      const entry = statsEntry(game, match, seat);
-      if (!entry || seat === null) return { status: 'skipped', granted: none };
-      const marks = marksCollection(game);
-      const mark = markId(id, me.id);
-      if (!db.get(marks, mark)) await db.load(marks).catch(() => undefined);
-      if (db.get(marks, mark)) return { status: 'already', granted: none };
-      try {
-        await db.set(marks, mark, { match: id, member: me.id, at: deps.now(), result: entry.result }, { ifRev: 0 });
-      } catch (err) {
-        if (deps.isConflict(err)) return { status: 'already', granted: none };
-        if (deps.isOffline(err)) return { status: 'offline', granted: none };
-        console.error('[match] could not claim the result marker', err);
-        return { status: 'offline', granted: none };
-      }
-      // The key is a second guard inside the stats service (one play per member and match).
-      quietly(() => deps.stats.record(game.feature, { ...entry, key: `match:${id}` }));
-      const granted = { ...none };
-      for (const grant of rewardGrants(game, id, match, seat)) {
-        try {
-          const paid = (await deps.rewards.grant(grant)) as Partial<typeof none> | undefined | null;
-          if (paid && typeof paid === 'object') {
-            granted.shells += Number(paid.shells) || 0;
-            granted.pearls += Number(paid.pearls) || 0;
-            granted.xp += Number(paid.xp) || 0;
-          }
-        } catch (err) {
-          console.warn('[match] reward grant failed', err);
-        }
-      }
-      const post = activityPost(game, id, match, seat, opponentName);
-      if (post) quietly(() => deps.activity.post({ ...post, link: matchLink(game, id) }));
-      return { status: 'settled', granted };
-    } finally {
-      settling.delete(key);
+      await db.set(marks, mark, claim, { ifRev: known?.rev ?? 0 });
+    } catch (err) {
+      if (deps.isConflict(err)) return { status: 'already', granted: none };
+      if (!deps.isOffline(err)) console.error('[match] could not claim the result marker', err);
+      return { status: 'offline', granted: none };
     }
+
+    let complete = true;
+    const attempt = async (fn: () => unknown): Promise<unknown> => {
+      try {
+        return await fn();
+      } catch (err) {
+        complete = false;
+        console.warn('[match] recording a result will be retried later', err);
+        return undefined;
+      }
+    };
+    const entry = statsEntry(game, match, seat);
+    if (entry) await attempt(() => deps.stats.record(game.feature, { ...entry, key: `match:${game.id}:${id}` }));
+    const granted = { ...none };
+    for (const grant of rewardGrants(game, id, match, seat)) {
+      const paid = (await attempt(() => deps.rewards.grant(grant))) as Partial<typeof none> | undefined | null;
+      if (paid && typeof paid === 'object') {
+        granted.shells += Number(paid.shells) || 0;
+        granted.pearls += Number(paid.pearls) || 0;
+        granted.xp += Number(paid.xp) || 0;
+      }
+    }
+    const post = activityPost(game, id, match, seat, opponentName);
+    if (post) await attempt(() => deps.activity.post({ ...post, link: matchLink(game, id) }));
+    if (complete) await db.set(marks, mark, { ...claim, done: true }).catch(() => undefined);
+    return { status: 'settled', granted };
   }
 
   /**
@@ -619,19 +662,15 @@ export function createEngine(deps: EngineDeps) {
     return out;
   }
 
-  /** A gentle "your move" reminder. The caller throttles it (once an hour per match). */
-  function nudge(game: AnyGame, id: string, me: Who): void {
-    quietly(() =>
-      deps.notify.partner({
-        feature: game.feature,
-        title: `${me.name} is waiting in ${game.name}`,
-        body: 'Your move — whenever you are ready.',
-        link: matchLink(game, id),
-        kind: 'nudge',
-        key: `nudge:${id}`,
-      }),
-    );
+  /** The words of a gentle "your move" reminder, ready for `useNudge(nudgeKey(id)).send(…)` (throttled there). */
+  function nudgeNotice(game: AnyGame, id: string, me: Who): { feature: string; title: string; body: string; link: string } {
+    return {
+      feature: game.feature,
+      title: `${me.name} waves from ${game.name}`,
+      body: 'Your move — whenever you are ready.',
+      link: matchLink(game, id),
+    };
   }
 
-  return { create, play, resolveSealed, mySealedMove, aiTurn, resign, rematch, settle, cleanup, nudge, matchLink };
+  return { create, play, resolveSealed, mySealedMove, aiTurn, resign, callOff, rematch, settle, cleanup, nudgeNotice, matchLink };
 }

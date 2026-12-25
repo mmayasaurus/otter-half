@@ -43,7 +43,7 @@ export function nextDigestAt(state: DigestState): number | null {
 
 /** Should a finished burst notify? Not when the partner watched it happen, and at most six a day. */
 export function digestAllowed(burst: Burst, partnerAt: string | null, listPath: string, log: DigestLog | null | undefined, today: LocalDay): boolean {
-  if (partnerAt && partnerAt.startsWith(listPath)) return false;
+  if (partnerAt && (partnerAt === listPath || partnerAt.startsWith(`${listPath}/`))) return false;
   const count = log && log.day === today ? log.count : 0;
   return count < DIGESTS_PER_DAY && burst.titles.length > 0;
 }

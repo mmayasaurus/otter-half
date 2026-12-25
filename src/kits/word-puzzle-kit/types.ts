@@ -20,7 +20,7 @@ export interface GridSolution {
   paths: ReadonlyMap<Word, number[]>;
   /** Keys of `paths` minus denied words, sorted a-z. */
   all: Word[];
-  /** Common, not denied, 4+ letters, sorted a-z. */
+  /** Words the player is expected to find (`isExpected`), 4+ letters, sorted a-z. */
   common: Word[];
   /** Sum of TRACE_SCORE over `all`. */
   maxScore: number;
@@ -40,7 +40,7 @@ export interface RingPuzzle {
   relaxed?: true;
 }
 export interface RingSolution {
-  /** Common, not denied; sorted a-z. */
+  /** Words the player is expected to find (`isExpected`); sorted a-z. */
   required: Word[];
   /** Other base words that fit, not denied; sorted a-z. */
   bonus: Word[];
@@ -62,8 +62,11 @@ export interface RackPuzzle {
   relaxed?: true;
 }
 export interface RackSolution {
+  /** Every base word, denied ones left out. All lists run longest first, then a-z. */
   all: Word[];
+  /** Words the player is expected to find (`isExpected`), 4+ letters. */
   common: Word[];
+  /** Words using every letter. */
   fullLength: Word[];
   maxScore: number;
   maxCommonScore: number;
@@ -76,7 +79,7 @@ export interface LadderPuzzle {
   target: Word;
   /** Fewest steps through any base word. */
   par: number;
-  /** A solution using only common words, start..target. */
+  /** A way across through words everyone knows, start..target, both included. The two ends are answers. */
   commonPath: Word[];
   relaxed?: true;
 }

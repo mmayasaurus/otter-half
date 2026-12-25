@@ -2,7 +2,7 @@
 import type { BatchOp, Json } from '@/core/sdk';
 import { addDays } from '@/kits/us-plan-kit';
 import { AUTO_SWEEP_MS, BUY_KEEP_DAYS, COLL, SWEEP_CHUNK } from '../constants';
-import type { BuyDoc, LocalDay, SectionId } from '../types';
+import type { BuyDoc, ItemDoc, LocalDay, SectionId } from '../types';
 import type { ItemRow } from './itemState';
 import { inBasket } from './itemState';
 
@@ -52,9 +52,12 @@ export function planSweep(rows: readonly ItemRow[], ctx: SweepContext): BatchOp[
   return batches;
 }
 
-/** Undo of a sweep: the rows come back; the history entry stays (harmless). */
-export function planUnsweep(ids: readonly string[]): BatchOp[] {
-  return ids.map((id) => ({ op: 'merge', coll: COLL.items, id, patch: { clearedAt: null } }));
+/**
+ * Undo of a sweep: the rows come back; the history entry stays (harmless). `rows` are the rows as they were
+ * before the sweep: their earlier `clearedAt` is put back, so adds from past shops do not count as fresh again.
+ */
+export function planUnsweep(rows: readonly { id: string; data: Pick<ItemDoc, 'clearedAt'> }[]): BatchOp[] {
+  return rows.map((r) => ({ op: 'merge', coll: COLL.items, id: r.id, patch: { clearedAt: r.data.clearedAt ?? null } }));
 }
 
 /** Basket rows old enough to be swept silently when a grocery list is opened. */
@@ -76,3 +79,11 @@ export function planUncheckAll(rows: readonly ItemRow[]): { ops: BatchOp[]; undo
 
 export const tickPatch = (me: string, now: number): Json => ({ done: true, doneAt: now, doneBy: me, flare: null });
 export const untickPatch = (): Json => ({ done: false, doneAt: null, doneBy: null });
+
+/** Undo of a tick: back to exactly what the row was, including a flare the tick had answered. */
+export const undoTickPatch = (before: Pick<ItemDoc, 'done' | 'doneAt' | 'doneBy' | 'flare'>): Json => ({
+  done: before.done === true,
+  doneAt: before.doneAt ?? null,
+  doneBy: before.doneBy ?? null,
+  flare: before.flare ? { by: before.flare.by, at: before.flare.at } : null,
+});

@@ -211,6 +211,9 @@ Actions: "Draw another" (or the full-tide panel), "Write a bottle", "Open the ga
 celebration. Footer for the guesser: "Next doodle" when more are waiting, else "Draw one back"; secondary
 "Back to the lobby". For the drawer: "Draw another", secondary "Back to the lobby".
 
+**Called off or dropped** (`status === 'abandoned'`, or `outcome === 'dropped'`, either role): `EmptyState`
+"This doodle has drifted away." with a lobby button; no word, no result, no celebration.
+
 Missing match (deleted by housekeeping or never existed): look the id up in the gallery (this month and
 last); if found redirect to `/d/:month/:id`, else `EmptyState` "This doodle has drifted away." with a lobby
 button.
@@ -284,7 +287,7 @@ for the partner's bottles shows only a count: "Some are drifting your way."
 | `maxHints(letters)` | ≤ 3 → 0 · 4–5 → 1 · ≥ 6 → 2 | hints per round |
 | `TIMER_MS` | standard 75,000 · relaxed 150,000 · off none | `DrawConstraints.maxMs`, counted from the first touch |
 | `LIVE_LEAD_MS` | 3,000 | synced countdown before live ink |
-| `SET_SIZES` / default / launch clamp | 2, 4, 6 / 4 / 1–6 | rounds in a live set |
+| `SET_SIZES` / default / launch range | 2, 4, 6 / 4 / 2–6, even | rounds in a live set |
 | `SET_IDLE_MS` | 30 min | an open set untouched this long counts as done |
 | `HERE_MS` / `HERE_TTL_MS` | 10,000 / 25,000 | heartbeat and "present" window |
 | `DAILY_PAID` | 4 | solved rounds per member per local day that pay the quick tier |
@@ -300,7 +303,7 @@ for the partner's bottles shows only a count: "Some are drifting your way."
 ### 4.2 The word deck and an offer
 
 One deck, id **`party-doodle.words`** (the id the deck kit's bottle registry expects), three `core` packs
-`easy`, `medium`, `hard` of 200 cards each, `custom: { maxLen: 30, fromCustom }`,
+`easy`, `medium`, `hard` of 200 cards each, `custom: { maxLen: 30, rate: 3, fromCustom }`,
 `spacing: { noRepeatCategory: false, noConsecutiveDive: false }`, `ceremony: false`. `PackShelf` is not
 rendered (the three packs are tiers, not toggles).
 
@@ -321,8 +324,10 @@ const h = await deck.deal(1, { ...base, packs: ['hard'],   include: { wildcards:
 
 - Each returned `Dealt` becomes an `OfferWord` snapshot (section 5.2). `source: 'custom'` marks a bottle; its
   `authorId` is kept. A missing slot (empty deal) is simply absent; an offer may hold 0–3 words.
-- The deck kit applies fences, Tonight, the heat cap and never-repeat. With its default mix rate a waiting
-  bottle shows up in roughly one offer in three.
+- The deck kit applies fences, Tonight, the heat cap and never-repeat. `custom.rate` is the average
+  number of cards per bottle, counted only over deals that allow bottles, and only the medium deal does. So
+  `rate: 3` (the minimum) puts a waiting bottle in roughly one offer in three; the default of 8 would hide it
+  for about eight offers.
 - **Unpicked words go back**: when the pick is confirmed (first stroke, or clue sent), call
   `deck.skip(cardId)` for the other words of the offer. "Three new words" skips all three and deals again,
   once per offer. Discarding a draft skips every word of its offer. A rejected `skip` (for example on a
@@ -357,8 +362,9 @@ const h = await deck.deal(1, { ...base, packs: ['hard'],   include: { wildcards:
 export const GUESSER = 0, DRAWER = 1;
 export const doodleGame = defineGame<RoundState, RoundMove, RoundConfig>({
   id: 'party-doodle', name: 'Doodle Drift', icon: '🖍️', coop: true,
-  historyLimit: 8, staleDays: 30, minMoves: 50,
-  rewards: { finish: 0, win: 0, aiFinish: 0, aiWin: { easy: 0, medium: 0, hard: 0 }, coopWinPearls: 0, xp: 0 },
+  historyLimit: 8, staleDays: 30,
+  rewards: false, feed: false, stats: false,   // finishPlay is the only payer, poster and counter
+  keepFinished: Infinity,                      // this module deletes its own settled matches (4.13)
   setup: ({ config }) => initialState(config),
   turn: (s) => (s.outcome ? null : GUESSER),
   move: reduceRound,
@@ -366,31 +372,39 @@ export const doodleGame = defineGame<RoundState, RoundMove, RoundConfig>({
     : s.outcome === 'solved' ? { winner: 'both', reason: 'solved', scores: [s.points, s.points] }
     : { winner: 'nobody', reason: s.outcome },
   summary: (s) => `${MAX_GUESSES - wrongCount(s)} guesses left`,
-  moves: legalMoves,                       // pass, hint when allowed, and one guess (the unveiled answer) for testGame
+  moves: legalMoves,                       // seat 0: pass, drop, hint when allowed, one guess (the unveiled answer);
+                                           // seat 1: []. Used by testGame only
 });
 ```
 
 - Matches are created with `{ vs: 'partner', first: 'partner', config }`, so the **partner is seat 0 (the
   guesser)** and the creator is seat 1 (the drawer). There is no AI seat.
-- All payouts and feed posts come from `finishPlay` (section 7). The zeroed `rewards` stop the Match kit
-  paying; `minMoves: 50` (a round has at most six moves) keeps the kit's own per-match feed post off, since
-  the kit posts nothing for matches shorter than `minMoves`. If the kit gains an explicit "no feed" option,
-  use that and set `minMoves: 0`.
-- The Match kit sends the "your turn" notice when the match is created and clears it when the round ends;
-  it also tells the drawer when the round is over. This module sends no turn notices of its own.
+- All payouts, stats and feed posts come from `finishPlay` (section 7); the three `false` options switch the
+  Match kit's own off. `keepFinished: Infinity` means no kit clean-up can delete a finished round before it is
+  settled (4.8).
+- **Reading and writing.** `store/rounds.ts` reads `useCollection('party-doodle.matches')` and writes through
+  `matchActions(doodleGame)` from `@/core/match` (`create`, `play`, `callOff`; each resolves `{ ok: true, … }`
+  or `{ ok: false, reason, message }` and never rejects; `docs/api/match.md`). The kit's `useMatch`,
+  `useMatches`, `MatchLobby` and `MatchShell` are not needed here.
+- The Match kit sends the "your turn" notice (key `turn:<matchId>`) when the match is created, sends nothing
+  while the guesser is still guessing, and at the end clears it and tells the drawer the round is over. This
+  module sends no turn notices of its own.
 
 `initialState(config)` → `{ v: 1, k: config.rid, a: config.a, alts: config.alts, tier: config.tier,
 maxHints: maxHints(letterCount(unveil(config.a, config.rid))), guesses: [], hints: [], outcome: null,
 points: 0 }`.
 
-`reduceRound(state, move, seat, { rng, now })` (pure; throws `IllegalMove` with the quoted message):
+`reduceRound(state, move, seat, { rng, now })` (pure; throws `IllegalMove` with the quoted message). It first
+refuses any move when `state.outcome !== null` ("This round is over.") and any move from a seat other than
+`GUESSER` ("Only the guesser moves."): the Match kit's `testGame` calls the reducer directly and fails a game
+that relies on the kit for this. Then, by move:
 
 | Move | Checks | Effect |
 |---|---|---|
 | `{ t: 'guess', text }` | `text.trim()` is 1–40 code points ("Type a guess first."); `normalizeGuess(text)` is not empty and differs from every earlier guess's normal form ("You already tried that one."); fewer than 3 guesses so far | Verdict: `'hit'` if `closeEnough(text, answer, alts)`; else `'warm'` if `isWarm` (below); else `'miss'`. Append `{ text: trimmed, verdict, at: now }`. Hit → `outcome = 'solved'`, `points = max(0, tier − hints.length)`. Third non-hit → `outcome = 'missed'`, `points = 0`. |
 | `{ t: 'hint' }` | `hints.length < maxHints` ("No hints left.") | First hint reveals the first letter position. Second reveals `rng.pick` of the letter positions not yet revealed. Append the position to `hints`. |
 | `{ t: 'pass' }` | none | `outcome = 'passed'`, `points = 0` ("I'm stumped"). |
-| `{ t: 'drop' }` | none | `outcome = 'dropped'`, `points = 0`. Used only by the lost-ink and late-fence guards; a dropped round touches nothing (no run, no gallery, no reward). |
+| `{ t: 'drop' }` | none | `outcome = 'dropped'`, `points = 0`. Used only by the lost-ink and resting-word guards; a dropped round touches nothing (no run, no gallery, no reward). |
 
 A letter position is an index into the answer string whose character matches `/[\p{L}\p{N}]/u`.
 `maskOf(answer, hints)` returns one cell per character: `{ ch, kind: 'shown' | 'blank' | 'gap' | 'mark' }`
@@ -441,8 +455,12 @@ lost rewards, no mark against anyone.
   5. Success: delete the draft document and the device copy; `deck.skip` the unpicked words if not done yet.
   6. `offline` → view `packed`. While this feature is open and `useConnection().online` turns true, steps
      4–5 retry automatically (once per reconnect). `unpaired` cannot happen (the button is gated).
-- **Take it back** (drawer, only while `moveCount === 0`): the Match kit's resign, which at this length is a
-  called-off match (no stats, no rewards, no run effect). The ink is deleted with `deleteDrawing`.
+- **Take it back** (drawer, only while `moveCount === 0`; `await db.load` the matches and re-check just
+  before): `matchActions(doodleGame).callOff(matchId)`, which either seat may call and which ends the match as
+  `status: 'abandoned'` (no stats, no rewards, no run effect). The kit tells the partner "{name} called off
+  Doodle Drift". `callOff` retries over a move made at the same instant, so a first guess that crosses with it
+  is called off too; if the round had already finished it returns `finished`, and the view shows the result.
+  Only after an `ok` is the ink deleted with `deleteDrawing`.
 - A blank drawing cannot be sent. Writing the word on the pad cannot be prevented; the pad says so once and
   leaves it to the honour system.
 
@@ -455,11 +473,22 @@ lost rewards, no mark against anyone.
   bubble "not that" and "{n} left". Nothing is revealed except through hints.
 - A hint lowers the round's value by one (floor 0) and is offered until `maxHints` is reached.
 - The replay may be re-watched without limit and without cost. Watching is never timed.
-- **Late fence guard.** Each round snapshot carries the word's `topics`. If, when I open a round to guess,
-  they intersect my own fences (`useComfort().myFences`), my phone plays a `drop` move at once and shows
-  "That one drifted off. Plenty more in the sea." The drawer sees the doodle leave their floating row with
-  the same neutral line that covers lost ink and stale rounds. (The deck kit already kept fenced topics out
-  at deal time; this covers a fence added later.)
+- **Resting words** (a fence or "Not for us" added after the word was dealt). Both phones pass the `cardId` of
+  every round, draft offer and gallery entry they are about to show through the deck kit's `useResolved`
+  (own words have no `cardId` and are skipped). A card that comes back `resting` **without** `stale` is a free
+  skip for both, as deck kit 4.9 requires:
+  - an active round leaves the guesser's stack and the drawer's floating row, and no longer counts towards
+    the five; the guesser's phone plays `drop` the next time it is online (4.13), whoever set the fence.
+    Opening its link shows "That one drifted off. Plenty more in the sea." with a lobby button;
+  - an offered word disappears from the choose view; if the word already being drawn rests, the easel shows
+    the same line and "Three new words" (this does not use up the reroll);
+  - a gallery entry is left out of the grid and its link shows the same line. The document stays, so it
+    returns if the card stops resting. Totals never change.
+
+  Never read `useComfort().myFences` for this and never name a reason: the answer is the same on both phones,
+  so nobody can tell whose fence it was. `stale: true` (this phone's word list is older than the drawer's) is
+  **not** resting here, because the round carries its own veiled answer; play on. While `useResolved` is
+  `loading`, show the skeleton; on `error`, carry on with the round.
 
 ### 4.7 Live rounds and sets
 
@@ -571,7 +600,9 @@ kind: 'coop', stars: solved === 0 ? 0 : solved === played ? 2 : 1 }, participant
 `usePartyEntry()` is read on `/go/:blob`:
 
 - **Moonpath launch** (`entry.launch` set): set id = `handoffSessionId(launch)`, rounds =
-  `clamp(entry.rounds ?? 4, 1, 6)`, `launch` stored on the set. The member whose id sorts first creates the
+  `launchRounds(entry.rounds)` = `clamp(entry.rounds ?? 4, 1, 6)` rounded **up** to an even number, so both
+  partners always draw equally often (the catalog's default is 4), `launch` stored on the
+  set. The member whose id sorts first creates the
   set at once (`ifRev: 0`); the other waits up to 4 s for it to appear, then tries to create it too; a
   `ConflictError` means "join". `drawers[0]` is the member whose id sorts first. Then `nav.go('/set/' + id,
   { replace: true })`. Offline: `EmptyState` "Live doodles need a connection." with a "Back to Moonpath"
@@ -583,10 +614,12 @@ kind: 'coop', stars: solved === 0 ? 0 : solved === played ? 2 : 1 }, participant
 
 ### 4.13 Housekeeping (lobby mount, online only, at most ten writes per mount, best effort)
 
-1. `settlePending()`.
+1. `settlePending()`, then play `drop` on active rounds waiting for my guess whose word is resting (4.6).
 2. Delete match documents that are: finished with a gallery entry and older than `KEEP_MATCH_DAYS`;
    `dropped` and older than a day (with their ink); abandoned and older than 7 days (with their ink); active
-   and untouched for `STALE_DAYS` (with their ink; silent, as the overview requires).
+   and untouched for `STALE_DAYS` (with their ink; silent, as the overview requires). Deleting an active
+   round also calls `notify.clear('turn:' + id)`; otherwise the Sandbar, which counts turn notices, would keep
+   showing a turn that no longer exists.
 3. Sets: delete those done (or idle) for more than 7 days. Drop my `live` draft if its set is done.
 
 ---
@@ -606,9 +639,8 @@ interface RoundConfig {                 // written once by the drawer; never cha
   a: string;                            // veiled answer
   alts: string;                         // veiled alternates joined with '|', or veil('')
   source: 'pack' | 'custom' | 'own';
-  cardId?: string;                      // deck card or bottle id
+  cardId?: string;                      // deck card or bottle id; also what the resting check resolves (4.6)
   authorId?: MemberId;                  // bottles; rendered only after the round ends
-  topics?: Topic[];                     // for the late fence guard
   ink?: { coll: string; id: string };   // kind 'ink'
   clue?: string[];                      // kind 'clue', 1–3 words
   set?: { id: string; index: number };  // live rounds
@@ -631,7 +663,7 @@ A match document stays under 2 KB. Players: seat 0 guesser, seat 1 drawer.
 ```ts
 // id `${memberId}.easel` or `${memberId}.live`; created with { private: true }
 interface OfferWord { cardId: string; tier: Tier; text: string; alts: string[]; category?: string;
-  topics?: Topic[]; source: 'pack' | 'custom'; authorId?: MemberId }
+  source: 'pack' | 'custom'; authorId?: MemberId }
 interface DraftDoc {
   v: 1; offer: OfferWord[]; rerolled: boolean;
   pick?: number | 'own'; own?: string;          // index into offer, or the own word
@@ -650,7 +682,7 @@ The partner's phone never receives this document. The unfinished drawing is devi
 ```ts
 interface LiveSet {
   v: 1; createdBy: MemberId; createdAt: number; updatedAt: number;
-  rounds: number;                       // 1–6
+  rounds: number;                       // 2, 4 or 6
   drawers: MemberId[];                  // length = rounds, alternating
   roundIds: (string | null)[];          // match id per index
   cursor: number;                       // round in play; = rounds when finished
@@ -777,7 +809,7 @@ Original examples (text → alternates):
   drawable in a minute.", placeholder "lighthouse keeper", `maxLen` 30.
 - Play kit `PARTY_CATALOG` row (already registered): title "Doodle Drift", pitch "Draw it badly. Guess it
   anyway.", family `create`, paces `async` and `live`, quick start "One doodle" → mode `classic`, 1 round;
-  embed mode `live`.
+  embed mode `live`, 4 rounds ("two doodles each"). Nothing to request.
 
 ### 6.3 Small copy banks (`content/lines.ts`; picked with `barnacle.pick(roundId, bank)`)
 
@@ -797,7 +829,7 @@ Fixed strings elsewhere in this file are final copy. All copy must pass play-kit
 
 `lintDeck` over all 600 with `textOf: c => c.text`, plus: 200 per tier; ids unique and correctly prefixed;
 category quotas within ±5; text matches `/^[a-z][a-z' -]{1,23}$/` and has at most three words; no text or
-alternate appears twice anywhere in the bank after `normalizeGuess`; at most 4 alternates; `closeEnough`
+alternate of one card equals a text or alternate of another card after `normalizeGuess`; at most 4 alternates; `closeEnough`
 is true for every card against itself and each of its alternates; no two different cards are `closeEnough`
 to each other; every line in 6.3 passes `checkCopy`.
 
@@ -821,11 +853,13 @@ Never rewarded: drawing time, strokes, speed, hints not taken, hearts, stamps, b
 
 | When | Sender | Text |
 |---|---|---|
-| A round is created | Match kit turn notice (cleared when the round ends) | kit default: "Your turn in Doodle Drift" |
-| A round ends | Match kit, to the drawer | kit default |
+| A round is created | Match kit turn notice (cleared when the round ends) | kit text: "Your turn in Doodle Drift" · "{name} set up a new game." |
+| A round ends | Match kit, to the drawer | kit text: "You two finished Doodle Drift!" when solved, "Doodle Drift got away this time" otherwise (also for a drop) · "Fancy a rematch?" |
+| A doodle is taken back | Match kit, to the guesser | kit text: "{name} called off Doodle Drift" |
 | A live set is created from the lobby | `notifyPartner(set, 'invite', …)`, budgeted by play kit | "Live doodles are starting. Come and draw." |
 
-No reminders, nothing about inactivity, never the word.
+The kit texts cannot be changed or muted from here, in live sets either; they are acceptable for v1 (request in
+11.4). No reminders, nothing about inactivity, never the word.
 
 ### 7.3 Activity feed (`feed` passed to `finishPlay`; `null` otherwise)
 
@@ -840,8 +874,8 @@ Link: `link('party-doodle')`. Play kit adds its own first-play line and, through
 
 Displayed numbers come only from `party-doodle.tallies`: run, longest run, points, rounds, solved, hard
 words solved, bottles solved. Always shared, always "x of y", no per-partner split, no head-to-head.
-`finishPlay` also receives `stats: { rounds, solved }` and `bests: { run }` for play kit's counters and the
-platform play count.
+`finishPlay` also receives `stats: { rounds, solved }` and `bests: { run }` for play kit's counters, and is the
+only thing that adds to the platform play count (see the Match kit warning in 4.4).
 
 ---
 
@@ -942,10 +976,12 @@ platform play count.
     sees the shrug and a run of 0. (d) A opens later and sees the same two result cards and the same run.
     (e) Each partner's wallet rises once for the solved round; reloading or revisiting grants nothing more.
     (f) `tallies.rounds` rose by exactly 2. (g) With "money" fenced by either partner, no word tagged
-    `money` appears in any offer on either phone.
+    `money` appears in any offer on either phone, and a `money` doodle that was already floating leaves both
+    lobbies without changing the run or saying whose fence it was.
 17. Rewards: the fifth solved round of a member's local day pays nothing; a new longest run of 3 or more
-    passes `best: true`; the feed gets a line only at a milestone and never contains a word.
-18. Launched from Moonpath (`mode=live`, `rounds=4`), both phones land in the same set without the lobby,
+    passes `best: true`; the feed gets a line only at a milestone and never contains a word. Each finished
+    round adds exactly one play per member to the platform stats.
+18. Launched from Moonpath (`mode=live`, `rounds` 3, 4 or missing), both phones land in the same set without the lobby,
     play two doodles each, and the summary's main button returns to Moonpath with a handoff result written.
 19. Not paired yet: the easel, bottles and gallery open; "Send" and "Play live" show `PartnerGate`.
     Offline: drawing works, a sent doodle is "packed" and goes out on reconnect, guessing is disabled with
@@ -977,9 +1013,9 @@ src/features/party-doodle/
   logic/match.ts             isWarm, osaDistance, clueProblems          (+ match.test.ts)
   logic/game.ts              doodleGame, initialState, reduceRound, legalMoves   (+ game.test.ts)
   logic/tallies.ts           applyResult, ZERO                          (+ tallies.test.ts)
-  logic/set.ts               newSet, setView, advance                   (+ set.test.ts)
+  logic/set.ts               newSet, setView, advance, launchRounds     (+ set.test.ts)
   logic/views.ts             roundView, lobbyBuckets, tierFor, starsFor, utcDay, utcMonth   (+ views.test.ts)
-  store/rounds.ts            the only file that touches the Match kit: useRounds, useRound, createRound, takeBack
+  store/rounds.ts            the only file that touches the Match kit (matchActions): useRounds, useRound, createRound, takeBack
   store/draft.ts             private draft doc + idb drawing autosave
   store/settle.ts            settlePending, finishForMe, housekeeping
   store/gallery.ts           month collections, hearts, stamps, removal
@@ -1005,6 +1041,9 @@ function useRound(id: string): { status: 'loading' | 'ready' | 'missing'; round?
 function createRound(config: RoundConfig): Promise<{ ok: true; id: string } | { ok: false; reason: 'offline' | 'unpaired' | 'error' }>;
 ```
 
+`matchActions` failure reasons `finished`, `not-your-turn`, `not-player` and `missing` all mean "this phone was
+behind": map them to `conflict`. `iDraw` is `players[1] === me.id`; skip documents that `isMatchDoc` rejects.
+
 ### 11.2 Pure logic that needs unit tests
 
 - `veil` / `unveil`: round trip for ASCII, accents, apostrophes and the empty string; different keys give
@@ -1012,13 +1051,16 @@ function createRound(config: RoundConfig): Promise<{ ok: true; id: string } | { 
 - `reduceRound`: hit on first, second and third guess; third non-hit ends as `missed`; duplicate and empty
   guesses throw without changing state; hint order (first letter, then a seeded other letter) and the
   `maxHints` limit; points for every tier with 0, 1 and 2 hints; `pass` and `drop`; no move after an
-  outcome; alternates hit; `testGame` from the Match kit's testing helpers passes.
+  outcome or from the drawer's seat; alternates hit; `testGame(doodleGame, { config: [ink, clue] })` from
+  `@/core/match/testing` passes (the game has no `defaultConfig`, so pass sample configs).
 - `isWarm`: shared word, containment, near distance, and clear misses; a hit is never also reported warm.
 - `maskOf`, `shapeText`, `letterCount`, `maxHints`: multi-word answers, apostrophes, hyphens, accents.
 - `wordProblems`, `cleanWord`, `clueProblems`: each rule and each boundary.
 - `applyResult`: run growth, reset on `missed` and `passed`, `best` keep-max, `newBest` only at or above
   `BEST_MIN`, counters for hard words and bottles.
-- `setView`, `advance`, `newSet`: every branch of 4.7, odd and even round counts, end early, idle.
+- `setView`, `advance`, `newSet`: every branch of 4.7, end early, idle. `launchRounds`: missing, 0, 1, 3, 4, 9
+  → 4, 2, 2, 4, 4, 6.
+- `lobbyBuckets` with resting card ids: gone from both roles' lists and from the floating count.
 - `roundView`, `lobbyBuckets`, `tierFor` (daily limit), `starsFor`, `utcDay`, `utcMonth`.
 - Content tests of 6.4.
 
@@ -1038,13 +1080,16 @@ function createRound(config: RoundConfig): Promise<{ ok: true; id: string } | { 
 
 ### 11.4 Kit assumptions and fallbacks (decided here so nobody has to ask)
 
+Checked in the Match kit's source and `docs/api/match.md`: `first: 'partner'` puts the partner in seat 0;
+`config` is stored on the match; `rewards`, `feed` and `stats` may be `false`; `keepFinished` may be `Infinity`;
+either seat may call a match off. The other rows rest on the kit specs.
+
 | Assumption | If the kit differs |
 |---|---|
-| The Match kit exports hooks usable from custom screens (`useMatch`, `useMatches`) and create / play / resign actions | Build `store/rounds.ts` on the kit's engine actions (`create`, `play`, `resign`) and `useCollection('party-doodle.matches')`. Never write match documents by hand. |
-| `create` accepts `first: 'partner'` and a `config` object | Create with the default seat order and derive roles from `startedBy` (drawer) instead of seat numbers; `turn` then returns the seat that is not `startedBy`'s. |
-| The kit pays nothing with zeroed `rewards` and posts no feed line under `minMoves` | Unchanged behaviour is acceptable for one release; file `docs/requests/party-doodle--match-quiet.md` asking for `feed: false` and for a hook to word the turn and over notices. |
+| `matchActions(game)` is exported by `@/core/match` with `create`, `play` and `callOff` (true today) | Use `useMatches().create` and `useMatch()`; the `false` options keep them quiet too. Never write match documents by hand. |
+| The kit's notice texts are acceptable | They cannot be changed today: the closing notice says "Fancy a rematch?". File `docs/requests/party-doodle--match-notices.md` asking for custom turn and closing texts. Ship without waiting. |
 | The kit's turn notice per match is what the Sandbar counts | If the Sandbar reads a Match kit query instead, nothing changes here. |
-| Resign by the non-moving seat is allowed and, below `minMoves`, is a called-off match | Hide "Take it back". |
+| `useResolved(deck, ids)` returns `resting` as deck kit 4.9 says | Call `useDeck(deck).resolve(ids)` on mount and whenever comfort changes. |
 | `deck.deal(1, { packs: [tier] })` returns a repeat rather than nothing when one tier runs out before the others | An absent slot is already handled (offers of two words). |
 | `deck.skip` exists and accepts pack cards | Skip nothing; the tide simply turns sooner. |
 | `saveKeepsake` accepts `opts.id` and is create-if-absent | Guard with `db.set('party-doodle.kept', id, {…}, { ifRev: 0 })` before calling it. |
@@ -1086,3 +1131,15 @@ for bonus points; a telephone-style chain mode (write, draw, describe, draw); fi
 rack as an alternative to typing; drawer reactions to guesses during live rounds; Barnacle's bundled
 doodles as a solo guessing mode; alternates on bottles; sharing a doodle as a picture (`drawingToPng`);
 themed word packs and a growth to 900 words; a home-screen widget showing what is waiting.
+
+---
+
+## Changes
+
+Corrections after checking this spec against the kit code. Everything else is unchanged.
+
+- 4.4, 4.5, 11.1, 11.4: the Match kit does not export `engine`. Use `matchActions(doodleGame)`; "Take it back" is `callOff`, not `resign`.
+- 4.4: game options are `rewards: false, feed: false, stats: false, keepFinished: Infinity`; the `minMoves: 50` workaround is gone.
+- 4.2: the word deck sets `custom.rate: 3` (cards per bottle, not a fraction).
+- 4.12, 6.2: the catalog's embed default is already 4 rounds; the request is dropped.
+- 6.4: alternates only have to differ between different cards.

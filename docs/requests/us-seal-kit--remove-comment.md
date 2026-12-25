@@ -20,9 +20,6 @@ The Seal Kit's `ResponseTray` (docs/specs/us/us-seal-kit.md 4.6 and 11.4) posts 
 thread and then shows a 4-second toast "Sent · Undo". Undo has to delete that comment. The comments collection
 belongs to `us-common-kit`, so the Seal Kit must not write `deletedAt` itself.
 
-## Workaround in place until this lands
+## Status: done
 
-`ResponseTray` holds the reply for the 4 seconds the "Sent · Undo" toast is on screen and only then calls
-`postComment` (it also posts immediately if the tray unmounts or the page is hidden). Undo therefore works, but
-the partner sees the reply 4 seconds later than they could. When `removeComment` exists the tray will post at
-once and call it on Undo; nothing changes for feature authors.
+`removeComment` is exported by `us-common-kit` and `ResponseTray` uses it. Nothing is left to do.

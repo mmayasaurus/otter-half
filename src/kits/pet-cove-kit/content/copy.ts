@@ -203,6 +203,8 @@ export const LOW_TIDE = {
   squeezeAgain: 'Already squeezed today. The otter felt it.',
   on: 'Start a Low Tide',
   off: 'End Low Tide',
+  save: 'Save',
+  partnerWord: 'my partner',
   ended: 'Blanket folded. The water is glad to have you.',
   untilLabel: 'Until',
   untilOpen: 'Until I say',

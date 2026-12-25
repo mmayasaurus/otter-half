@@ -1,0 +1,71 @@
+/* Colours and motion of the Holdfast Garden's art. Every colour is a mix of theme tokens. Only transform and
+   opacity move, and everything is fully drawn without its animation. */
+.hg {
+  --hg-top: var(--oh-cove-soft);
+  --hg-deep: color-mix(in oklab, var(--oh-cove) 42%, var(--oh-cove-soft));
+  --hg-sky: color-mix(in oklab, var(--oh-shell-soft) 45%, var(--oh-surface));
+  --hg-sand: color-mix(in oklab, var(--oh-shell-soft) 55%, var(--oh-surface-2));
+  --hg-sand-far: color-mix(in oklab, var(--oh-surface-2) 60%, var(--hg-deep));
+  --hg-rock: color-mix(in oklab, var(--oh-ink-3) 55%, var(--oh-surface-2));
+  --hg-rock-lit: color-mix(in oklab, var(--hg-rock) 60%, var(--oh-surface));
+  --hg-stem: color-mix(in oklab, var(--oh-primary) 72%, var(--oh-adventure));
+  --hg-blade: color-mix(in oklab, var(--oh-primary) 50%, var(--oh-adventure));
+  --hg-blade-lit: color-mix(in oklab, var(--oh-adventure) 46%, var(--oh-adventure-soft));
+  --hg-shaft: var(--oh-surface);
+  --hg-night: color-mix(in oklab, var(--oh-ink) 78%, var(--oh-cove));
+  --hg-dim: 0.34;
+}
+:root[data-theme='dark'] .hg {
+  --hg-deep: color-mix(in oklab, var(--oh-bg) 74%, var(--oh-cove-soft));
+  --hg-sky: color-mix(in oklab, var(--oh-bg) 60%, var(--oh-pearl-soft));
+  --hg-sand: color-mix(in oklab, var(--oh-shell-soft) 62%, var(--oh-surface-2));
+  --hg-sand-far: color-mix(in oklab, var(--oh-surface) 70%, var(--oh-shell-soft));
+  --hg-rock: color-mix(in oklab, var(--oh-ink-3) 40%, var(--oh-surface));
+  --hg-stem: color-mix(in oklab, var(--oh-primary) 52%, var(--oh-surface));
+  --hg-blade: color-mix(in oklab, var(--oh-adventure) 48%, var(--oh-primary-soft));
+  --hg-blade-lit: color-mix(in oklab, var(--oh-adventure) 66%, var(--oh-surface));
+  --hg-shaft: var(--oh-cove);
+  --hg-night: var(--oh-bg);
+  --hg-dim: 0.3;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .hg {
+    --hg-deep: color-mix(in oklab, var(--oh-bg) 74%, var(--oh-cove-soft));
+    --hg-sky: color-mix(in oklab, var(--oh-bg) 60%, var(--oh-pearl-soft));
+    --hg-sand: color-mix(in oklab, var(--oh-shell-soft) 62%, var(--oh-surface-2));
+    --hg-sand-far: color-mix(in oklab, var(--oh-surface) 70%, var(--oh-shell-soft));
+    --hg-rock: color-mix(in oklab, var(--oh-ink-3) 40%, var(--oh-surface));
+    --hg-stem: color-mix(in oklab, var(--oh-primary) 52%, var(--oh-surface));
+    --hg-blade: color-mix(in oklab, var(--oh-adventure) 48%, var(--oh-primary-soft));
+    --hg-blade-lit: color-mix(in oklab, var(--oh-adventure) 66%, var(--oh-surface));
+    --hg-shaft: var(--oh-cove);
+    --hg-night: var(--oh-bg);
+    --hg-dim: 0.3;
+  }
+}
+
+.hg svg { display: block; overflow: visible; }
+
+@keyframes hg-sway { from { transform: rotate(-1.3deg); } to { transform: rotate(1.3deg); } }
+@keyframes hg-shaft { from { transform: translateX(-10px); opacity: 0.5; } to { transform: translateX(12px); opacity: 1; } }
+@keyframes hg-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes hg-fill { from { transform: scale(0); opacity: 0; } 60% { opacity: 1; } to { transform: scale(1); opacity: 1; } }
+@keyframes hg-ring { from { transform: scale(0.2); opacity: 0.9; } to { transform: scale(1.5); opacity: 0; } }
+@keyframes hg-rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 0.8; } 85% { opacity: 0.6; } 100% { transform: translateY(var(--hg-up, -220px)); opacity: 0; } }
+@keyframes hg-nub { 0% { transform: scale(0); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes hg-fade { from { opacity: 0; } to { opacity: 1; } }
+
+.hg-sway { transform-origin: 0 0; animation: hg-sway var(--hg-t, 7s) ease-in-out infinite alternate; }
+.hg-shaft { animation: hg-shaft 11s ease-in-out infinite alternate; }
+.hg-glow { opacity: 0.6; }
+.hg-dark .hg-glow { opacity: 1; animation: hg-pulse 4s ease-in-out infinite; }
+/* the bulb fills from the stem outward */
+.hg-fresh { transform-origin: 0 0; animation: hg-fill 0.6s var(--ease-glide) both; }
+.hg-ring { transform-box: fill-box; transform-origin: center; animation: hg-ring 1.5s ease-out both; }
+.hg-bubble { animation: hg-rise 9s linear infinite; }
+.hg-nub { transform-origin: 0 0; animation: hg-nub 0.5s var(--ease-squish) both; }
+.hg-pad { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+/* less motion: no sway, no drift, no pulse; what is new simply fades in */
+.hg-calm .hg-sway, .hg-calm .hg-shaft, .hg-calm .hg-glow { animation: none; }
+.hg-calm .hg-fresh, .hg-calm .hg-nub { animation: hg-fade 0.2s linear both; }

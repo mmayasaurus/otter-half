@@ -1,7 +1,7 @@
 // Sea tokens on canvas: tumbled glass, bubbles and flat discs. Every call is a cached-sprite blit; gradients
 // and paths run only when a sprite is first created.
 
-import { lighten, withAlpha, SEA_TOKENS, type SeaTokenId } from './palette';
+import { bubbleUnderlay, lighten, withAlpha, SEA_TOKENS, type SeaTokenId } from './palette';
 import { cappedPixelRatio, getSprite, ladderSize, roundRectPath, spriteSizeFor, type Ctx2D } from './sprites';
 
 export type TokenStyle = 'glass' | 'bubble' | 'flat';
@@ -85,6 +85,8 @@ function paintBubble(ctx: Ctx2D, id: SeaTokenId, S: number, glyph: boolean): voi
   body.addColorStop(1, withAlpha(t.fill, 0.95));
   ctx.beginPath();
   ctx.arc(c, c, r, 0, Math.PI * 2);
+  ctx.fillStyle = withAlpha(bubbleUnderlay(id), 0.7);
+  ctx.fill();
   ctx.fillStyle = body;
   ctx.fill();
   ctx.lineWidth = rim;

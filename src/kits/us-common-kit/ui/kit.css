@@ -1,0 +1,111 @@
+/* Styles Tailwind cannot say: drawing colours, keyframes and the Two Skies panels. Semantic tokens only.
+ Every looping animation is switched off by reduced motion at the end of the file. */
+
+/* ── Line art (stickers and sky glyphs) ── */
+.uck-art {
+  display: block;
+  flex: none;
+  overflow: visible;
+  fill: none;
+  stroke: var(--oh-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.uck-art[data-fine='true'] { stroke-width: 1.8; }
+.uck-art .fur { fill: color-mix(in oklab, var(--oh-play) 44%, var(--oh-shell-soft)); }
+.uck-art .belly { fill: color-mix(in oklab, var(--oh-shell-soft) 72%, var(--oh-surface)); fill: light-dark(color-mix(in oklab, var(--oh-shell-soft) 72%, var(--oh-surface)), color-mix(in oklab, var(--oh-ink) 68%, var(--oh-play))); }
+.uck-art .sea { fill: color-mix(in oklab, var(--oh-cove) 34%, var(--oh-cove-soft)); }
+.uck-art .foam { fill: light-dark(var(--oh-surface), var(--oh-ink)); }
+.uck-art .kelp { fill: color-mix(in oklab, var(--oh-adventure) 48%, var(--oh-adventure-soft)); }
+.uck-art .coral { fill: color-mix(in oklab, var(--oh-accent) 52%, var(--oh-accent-soft)); }
+.uck-art .blush { fill: color-mix(in oklab, var(--oh-together) 52%, var(--oh-together-soft)); }
+.uck-art .gold { fill: color-mix(in oklab, var(--oh-shell) 40%, var(--oh-shell-soft)); }
+.uck-art .pearl { fill: color-mix(in oklab, var(--oh-pearl) 34%, var(--oh-pearl-soft)); }
+.uck-art .cloud { fill: var(--oh-surface-2); }
+.uck-art .ink { fill: var(--oh-ink); stroke: none; }
+.uck-art .flat { stroke: none; }
+/* Face features stay dark in both themes: they sit on fur and on the pale muzzle. */
+.uck-art .face { stroke: light-dark(var(--oh-ink), var(--oh-bg)); }
+.uck-art .face .ink { fill: light-dark(var(--oh-ink), var(--oh-bg)); }
+.uck-art .thin { stroke-width: 2.2; }
+
+/* ── SyncWave ── */
+.uck-sync { display: inline-flex; color: var(--oh-ink-3); }
+.uck-sync path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.uck-sync .crest { animation: uck-shimmer 1.2s ease-in-out infinite; }
+.uck-sync .crest:nth-child(2) { animation-delay: 0.16s; }
+.uck-sync .crest:nth-child(3) { animation-delay: 0.32s; }
+.uck-sync .tick { color: var(--oh-good); stroke-dasharray: 14; animation: uck-draw 200ms ease-out both; }
+
+/* ── Feedback ── */
+.uck-pop { animation: uck-pop 220ms ease-out; }
+.uck-rise { animation: uck-rise 160ms ease-out both; }
+.uck-wobble { animation: uck-wobble 420ms ease-out both; }
+.uck-sweep { position: relative; overflow: hidden; }
+.uck-sweep::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--oh-cove) 22%, var(--oh-cove-soft));
+  transform-origin: left;
+  animation: uck-sweep 300ms ease-out both;
+}
+.uck-sweep > * { position: relative; }
+.uck-glint { position: relative; overflow: hidden; }
+.uck-glint::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--oh-surface) 85%, transparent), transparent);
+  animation: uck-glint 700ms 200ms ease-out both;
+  pointer-events: none;
+}
+.uck-pawwave { animation: uck-pawwave 720ms ease-in-out both; transform-origin: 50% 90%; }
+.uck-land { animation: uck-land 420ms var(--ease-squish) both; }
+.uck-leave { animation: uck-leave 180ms ease-in both; }
+
+/* ── Two Skies ── */
+/* Side by side from 340 px of room, and stacked again once the text is larger than 150%. */
+.uck-skies__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(165px, 7.25rem)), 1fr)); gap: 0.625rem; }
+.uck-sky { position: relative; isolation: isolate; overflow: hidden; min-height: 10rem; border-radius: var(--radius-card); color: var(--oh-ink); }
+.uck-sky__wash { position: absolute; inset: 0; z-index: -2; opacity: 0; transition: opacity 2s linear; }
+.uck-sky__wash[data-on='true'] { opacity: 1; }
+/* The mixes stay close to the page tones so the ink on top keeps its contrast in both themes. */
+.uck-sky__wash[data-phase='dawn'] { background: linear-gradient(to bottom, var(--oh-pearl-soft), var(--oh-accent-soft) 62%, var(--oh-shell-soft)); }
+.uck-sky__wash[data-phase='day'] { background: linear-gradient(to bottom, color-mix(in oklab, var(--oh-cove) 20%, var(--oh-cove-soft)), var(--oh-cove-soft) 58%, var(--oh-surface)); }
+.uck-sky__wash[data-phase='dusk'] { background: linear-gradient(to bottom, color-mix(in oklab, var(--oh-pearl) 14%, var(--oh-pearl-soft)), var(--oh-together-soft) 55%, var(--oh-play-soft)); }
+.uck-sky__wash[data-phase='night'] { background: linear-gradient(to bottom, color-mix(in oklab, var(--oh-pearl) 26%, var(--oh-pearl-soft)), var(--oh-pearl-soft) 60%, color-mix(in oklab, var(--oh-cove-soft) 70%, var(--oh-pearl-soft))); }
+.uck-sky__sea { position: absolute; inset: auto 0 0; z-index: -1; height: 1.75rem; }
+.uck-sky__sea path { fill: color-mix(in oklab, var(--oh-cove) 26%, var(--oh-cove-soft)); stroke: none; }
+.uck-sky__orb { position: absolute; z-index: -1; translate: -50% -50%; transition: left 2s linear, top 2s linear; }
+.uck-star { position: absolute; z-index: -1; width: 4px; height: 4px; border-radius: 99px; background: color-mix(in oklab, var(--oh-pearl) 70%, var(--oh-ink)); animation: uck-twinkle 3s ease-in-out infinite; }
+.uck-phase { display: inline-block; flex: none; border-radius: 99px; border: 1.5px solid var(--oh-line-strong); }
+.uck-phase[data-phase='dawn'] { background: linear-gradient(to top, var(--oh-accent) 50%, var(--oh-surface) 50%); }
+.uck-phase[data-phase='day'] { background: color-mix(in oklab, var(--oh-shell) 40%, var(--oh-shell-soft)); }
+.uck-phase[data-phase='dusk'] { background: linear-gradient(to bottom, var(--oh-together) 50%, var(--oh-surface) 50%); }
+.uck-phase[data-phase='night'] { background: radial-gradient(circle at 78% 26%, var(--oh-surface) 42%, var(--oh-pearl) 46%); }
+
+@keyframes uck-shimmer { 0%, 60%, 100% { opacity: 0.45; } 30% { opacity: 1; } }
+@keyframes uck-draw { from { stroke-dashoffset: 14; } to { stroke-dashoffset: 0; } }
+@keyframes uck-pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes uck-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes uck-wobble { 0% { transform: scale(0.8); } 35% { transform: scale(1.06) rotate(-5deg); } 65% { transform: rotate(4deg); } 100% { transform: none; } }
+@keyframes uck-sweep { from { transform: scaleX(0); } }
+@keyframes uck-glint { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+@keyframes uck-pawwave { 0%, 50%, 100% { transform: rotate(0deg); } 25%, 75% { transform: rotate(12deg); } }
+@keyframes uck-land { from { transform: translateY(-120%); } }
+@keyframes uck-leave { to { opacity: 0; transform: translateY(-40%); } }
+@keyframes uck-twinkle { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.25; } }
+
+/* Reduced motion: no pops, slides, shimmer or drift; at most a short fade. */
+@media (prefers-reduced-motion: reduce) {
+  .uck-sync .crest, .uck-star, .uck-pop, .uck-rise, .uck-wobble, .uck-sweep::before, .uck-pawwave, .uck-land, .uck-leave { animation: none; }
+  .uck-glint::after { display: none; }
+  .uck-sky__wash, .uck-sky__orb { transition-duration: 0s; }
+}
+html[data-reduced-motion='true'] :is(.uck-sync .crest, .uck-star, .uck-pop, .uck-rise, .uck-wobble, .uck-pawwave, .uck-land, .uck-leave) { animation: none; }
+html[data-reduced-motion='true'] .uck-sweep::before { animation: none; }
+html[data-reduced-motion='true'] .uck-glint::after { display: none; }
+html[data-reduced-motion='true'] :is(.uck-sky__wash, .uck-sky__orb) { transition-duration: 0s; }

@@ -2,7 +2,10 @@
 
 Kind: feature · Size: M · Priority 2 · Wave 2
 Depends on: `pet-otter-kit`, `pet-cove-kit`, `pet-goods-kit` (plus the platform, `@/core/*`)
-Route: `/f/pet-market` · Collections owned: `pet-market.days`, `pet-market.proposals`
+Route: `/f/pet-market` · Collections owned: `pet-market.days`
+
+> Checked against the real `src/kits/pet-goods-kit` code. If you started from an earlier copy, read section 12
+> ("Changes") first.
 
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/pet/_overview.md`. Where this spec and the
 `pet-goods-kit` spec disagree about a kit call, the kit spec wins. Section 11.4 lists every kit behaviour this
@@ -40,12 +43,12 @@ Everything is synced documents, kit calls and the route.
 | Today's tables (stock) | Both, identical | Computed on each phone by `dailyStall(day, raftSeed, { reshuffle })`. Nothing is stored. |
 | How many tables are out today | Both | `pet-market.days/{day}.fresh` |
 | The shopkeepers' daily lines | Both, identical | Seeded pick from the day and the Raft id |
-| Wish lists (three hearts each) | Both | `useWishes(memberId)` from the goods kit |
+| Wish lists (three hearts each) | Both | `useWishes(memberId)` from the goods kit. A wish I have already wrapped a gift for disappears from **my** view of my partner's list; they still see it |
 | What each of you owns | Both | Goods kit inventory |
 | A gift between purchase and arrival | Giver only | The kit keeps a gift-bound item hidden until it is in the receiver's pocket |
 | "You wrapped this one" on a partner's wish | Giver only | `useMySetting('pet-market.wrapped')`, never synced to the partner |
 | Whether a gift has been opened | Nobody but the receiver | The kit shows the sender no state at all |
-| Pearl proposals (ask-first mode) | Both | `pet-market.proposals/{itemId}` |
+| Pearl asks (ask-first mode) | Both | The goods kit's asks: `useAsks()`, `AskCard`. The market stores nothing. |
 | The wallet | Both | One shared wallet. A gift lowers it by the price; the wallet does not say what for (section 4.9). |
 
 ### 2.2 What each partner does
@@ -57,22 +60,24 @@ Everything is synced documents, kit calls and the route.
   The giver gets a private "wrapped" mark and nothing else, ever.
 - **The receiver:** sees nothing until the parcel is in their pocket. Then a pocket strip appears on the market
   home (and wherever else the Cove shows the pocket). They open it when they like.
-- **Pearl things (two-otter items):** follow the couple's `pearlSpending` mode from `useCoveSettings()`.
-  - `open`: either partner spends Pearls directly. Either partner can send a Pearl purchase back for 24 hours.
-  - `ask-first`: one partner asks; the other says yes or "not just now" whenever they next visit. A Shell
-    route (section 4.7) is always on the same sheet, so the asker never has to wait.
+- **Pearl things (two-otter items):** follow the couple's effective mode, `usePearlMode()` from the goods kit.
+  - `open`: either partner spends Pearls directly, after one clear confirm step.
+  - `ask-first`: one partner asks; the other says yes or "not now" whenever they next visit, and their yes buys
+    it. A Shell route (section 4.7) is always on the same sheet, so the asker never has to wait.
 
 ### 2.3 When the partner is away, offline, or not paired yet
 
 Nothing in the market waits for a partner.
 
 - **Partner offline or busy:** no difference to browsing, hearts, buying, or gifting. A gift waits in the kit
-  until the partner's phone next syncs. A proposal waits with no expiry. The Shell route is open meanwhile.
+  until the partner's phone next syncs. A Pearl ask waits quietly for two weeks, then folds itself away (kit
+  rule); it can be asked again. The Shell route is open meanwhile.
 - **Not paired yet** (`usePartner() === null`): every screen works. Gift buttons and the partner's wish tab
   are replaced by the UI kit's `PartnerGate` with the line "Gifts open up once your partner joins the Raft."
-  `pearlSpending` is treated as `open`. Only two tables can exist in a day (one fresh table).
+  Two-otter items need both of you: the kit answers `unpaired`, so their sheet shows `PartnerGate` with "This
+  one is made for two otters." instead of buttons. Only two tables can exist in a day (one fresh table).
 - **I am offline** (`useConnection().online === false`): browsing, try-on, hearts and asking for a fresh table
-  all work from the cache and queue optimistically. Anything that spends (buy, gift, Pearl yes) needs the
+  all work from the cache and queue optimistically. Anything that spends (buy, gift, Pearl ask or yes) needs the
   server because it is compare-and-set in the kit; those buttons are disabled with the line "Buying needs a
   connection. Browsing, hearts and try-ons work anywhere."
 - **Two devices, same person:** all state is in documents, settings synced across my devices, and the route.
@@ -97,10 +102,10 @@ Route map (all inside `/f/pet-market`):
 | `/wishes` | Wishes (accepts `?who=me` or `?who=partner`) | yes |
 | `/item/:itemId` | Item sheet (accepts `?variant=`, `?try=me` or `?try=partner`, `?from=<moduleId>`) | yes |
 | `/gift/:itemId` | Gift composer (accepts `?variant=`) | yes |
-| `/pearls` | Pearl shelf and proposals | v1.1 |
+| `/pearls` | Pearl shelf and asks | v1.1 |
 | `/sets`, `/set/:setId` | Sets | v1.1 |
 | `/round` | Coming round again | v1.1 |
-| `/recent` | Recent buys (send back) | v1.1 |
+| `/recent` | Recent buys (send back) | later, needs the kit's `refund` |
 | `/how` | How we spend Pearls | v1.1 |
 
 Every screen renders the UI kit's `Screen` and is restorable from its URL. Unknown `:itemId` or `:setId`
@@ -117,13 +122,12 @@ Layout, top to bottom:
 
 1. **Header.** `Screen title="Tideline Market"`, subtitle "Thursday 14 January" (the stall's local day,
    `formatDay`). The subtitle is how two people in different time zones can tell their stalls apart.
-2. **Pocket strip** (only when `usePocket().length > 0`). One card: a wrapped parcel drawn with the gift's
-   wrap `ItemArt`, text "Something's in your pocket." Tap: if `getFeature('pet-pockets')` exists,
-   `nav.open('pet-pockets', '/')`; otherwise a `Sheet` with the wrap, "From {partnerName}", the note if any,
-   and one button "Open it" that calls `openGift(id)` and then shows the item with `ItemArt` and a
-   "Lovely" button. With several gifts the sheet handles the oldest; the strip says "2 things are in your
-   pocket."
-3. **Proposal cards** (v1.1, only in ask-first mode or while any proposal is `open` or `agreed`). See 3.6.
+2. **Pocket strip** (only when `usePocket().length > 0`). One card with the text "Something's in your pocket."
+   and the goods kit's `<PocketTray />` under it. The tray shows up to three wrapped parcels, clears the inbox
+   line, and opens a tapped parcel in the kit's own `GiftReveal` (unwrapping, note, thank-you) without leaving
+   the market. Do not build a second opening sheet, and show no count.
+3. **Ask cards** (v1.1): for each of `useAsks().incoming`, at most two, the kit's `<AskCard ask={ask}
+   ctx={MARKET_CTX} />`. `MARKET_CTX = { feature: 'pet-market', link: link('pet-market', '/pearls') }`.
 4. **Table pager** (only when more than one table is out). The UI kit's `Tabs` with labels "First table",
    "Fresh table", "Freshest table". Default selection is the newest table, or `?table=`. Selecting a tab
    replaces the route with `?table=n`.
@@ -138,7 +142,7 @@ Layout, top to bottom:
    "Every table is out today."
 8. **More of the market.** `ListRow`s with a chevron: "Staples" (always here), "Wishes" (with a small accent
    dot when the partner's wish list has changed since I last opened it, section 4.5), and in v1.1 "Pearl
-   shelf", "Sets", "Coming round again", "Recent buys".
+   shelf", "Sets" and "Coming round again".
 9. **Footer line** in `text-ink-3`, always: "Nothing here is ever the last one. Everything comes round again."
 
 Each item is the goods kit's `ItemCard` with:
@@ -177,7 +181,8 @@ Purpose: basics that are always in stock, so there is always something affordabl
 rotation.
 
 - `Screen title="Staples" subtitle="Always here"`.
-- A `SegmentedControl`: "To wear", "For the Holt", "Wraps". The choice is kept in the route as `?kind=`.
+- Source: the kit's `STAPLES` (4.10). A `SegmentedControl`: "To wear", "For the Holt". The choice is kept in the
+  route as `?kind=wear|holt`. There is no "Wraps" segment: all six wraps are free and need no buying.
 - A two-column grid of `ItemCard`s as in 3.1, sorted by Shell price ascending, then name.
 - Empty segment: `EmptyState` with Marigold's portrait and "Nothing plain on this shelf yet. The tables
   have more."
@@ -196,8 +201,8 @@ Layout:
      so the user can compare ("Tap to compare" in `text-ink-3`). When the preview is on, the otter's face
      becomes `delighted` for one second.
    - Duo wearable: two `Otter`s side by side (size 130, facing each other), both with the preview.
-   - Decor: `ItemArt size={200}`. If `getFeature('pet-holt')` exists, a ghost button "See it in the Holt"
-     that calls `nav.open('pet-holt', '/?preview=' + itemId + '&variant=' + variant + '&from=pet-market')`.
+   - Decor: `ItemArt size={200} animate`; if `def.decor.sound` is set, tapping it calls `playItemSound(itemId)`.
+     Seeing an unbought piece inside the Holt comes later, when the Holt accepts `?preview=` (11.5).
    - Anything else: `ItemArt size={200}`.
 2. **Name** in `font-display`, then a row: `RarityDot` plus the rarity word, the kind word ("To wear", "For
    the Holt", "Keepsake", "Wrap"), and, when `def.set` exists, a `Chip` with the set name that opens
@@ -224,19 +229,22 @@ Layout:
 
 Flows from this screen:
 
-- **Buy with Shells** (for me or for the Raft): one tap, no confirmation dialog, button shows `loading` until
-  `purchase` resolves. Success opens the **Bought sheet**: `ItemArt` hopping into a kelp basket, title "It's
-  yours." (or "It's yours, both of you." for the Raft), and buttons by kind: wearable for me: "Put it on"
-  (calls the otter kit's `equip(slot, wearableId)`, then closes); decor: "Place it in the Holt"
-  (`nav.open('pet-holt', '/?place=' + owned.id)`, hidden if `pet-holt` is absent); always "Later"; and a ghost
-  "Undo" that calls `refund(owned.id)` and, on `true`, closes with `toast('Back on the shelf. Shells
-  returned.')`. Undo is offered for as long as the sheet is open.
+- **Buy with Shells** (for me or for the Raft): the footer button opens the goods kit's
+  `<BuySheet itemId variant allowFor={[target]} ctx={MARKET_CTX} open onClose onDone />` with `target` `'me'` or
+  `'raft'`. That sheet is the confirm step: it shows the price and what the wallet will hold afterwards, runs
+  `purchase`, plays the coin sound and words every failure. Because there is no way to send a thing back in v1,
+  this second tap matters; do not call `purchase` straight from the footer.
+  `onDone(result)` with `result.ok` opens the **Bought sheet**: `ItemArt` hopping into a kelp basket, title
+  "It's yours." (or "It's yours, both of you." for the Raft), and buttons by kind, using `owned =
+  result.owned[0]` (`owned` is an array: a two-otter wearable gives one instance each). Wearable for me: "Put it
+  on" (the otter kit's `equip(slot, wearableId)`, then closes); decor: "Place it in the Holt"
+  (`nav.open('pet-holt', '/?place=' + owned.id)`, hidden if `getFeature('pet-holt')` is absent); always "Later".
 - **Wrap it:** `nav.go('/gift/' + itemId + '?variant=' + variant)`.
 - **Heart:** section 4.5.
 - **Pearl actions:** section 3.6.
 
-States: failure results from `purchase` are mapped in section 4.6. A `ConflictError` or `OfflineError` thrown
-by the kit shows `toast("That didn't go through, and nothing was spent. Try again in a moment.")`.
+States: failure results are mapped in section 4.6. In the gift composer, which calls `purchase` itself, an
+unexpected thrown error shows `toast("That didn't go through, and nothing was spent. Try again in a moment.")`.
 
 ### 3.4 Wishes (`/wishes`)
 
@@ -249,8 +257,13 @@ Purpose: see both wish lists; give from your partner's.
   for you both, and {partnerName} can see them." With no partner: "…kept behind the counter for you."
   With zero hearts the first slot carries the hint "Heart something on the tables."
 - **Partner's:** up to three rows with `ItemArt`, name, `PriceTag` and an accent button "Wrap it" (opens the
-  gift composer). A row I have a private wrapped mark for (section 4.8) shows "You wrapped this on 12 January."
-  in place of the button. If the partner visibly owns the item already, the row is not shown (4.5).
+  gift composer). As soon as I have wrapped a gift for one of these wishes the kit drops it from my view, so
+  the rows are `partnerRows(useWishes(partner.id), wrappedMarks)`: first the live wishes, then my private marks
+  with `wish: true` from the last 14 days (section 4.8), drawn without a button and with "You wrapped this on
+  12 January." If the partner visibly owns a wished wearable already, the row is not shown (4.5).
+  Under them, only when `useStash()` is not empty (a gift was bought and its wrapping was interrupted): a row
+  "Bought to give, not wrapped yet" with the item and "Wrap it", opening the kit's `<GiftSheet preset={[id]}
+  ctx={MARKET_CTX} />`, which also offers to keep it instead.
   Under the rows: "They won't know until it's in their pocket."
   Empty: `EmptyState` with the partner's otter (`<Otter memberId={partner.id} pose="float" />`), title "No
   wishes on {partnerName}'s shelf right now.", body "The tables are the same on both your phones, so you can
@@ -264,7 +277,8 @@ Purpose: see both wish lists; give from your partner's.
 Purpose: turn an item into a parcel for the partner in under a minute.
 
 Guards on entry: not paired → `PartnerGate`. Item not giftable or not purchasable today (4.3, 4.4) → redirect
-to the item sheet with `replace: true`.
+to the item sheet with `replace: true`. The guard runs once on entry, never again while a parcel is being sent
+(the item may stop being "held" the moment it is wrapped).
 
 Layout:
 
@@ -279,9 +293,11 @@ Layout:
    - At a time: a native `datetime-local` input styled with tokens, label "Arrives". Minimum now plus 10
      minutes, maximum now plus 60 days, default tomorrow at 08:00 local. Helper: "It waits here until then."
    - Rainy day: no field. Helper: "Tucked away for a rough day. It finds its own way to their pocket, or
-     arrives in a month, whichever is first. You won't be told when."
-6. **If the partner visibly owns this item** (`owns(itemId, partner.id)`): a `warn-soft` notice "{partnerName}
-   already has one of these. A second one with your note is still a nice thing."
+     arrives in a month, whichever is first. You won't be told when." (The kit's 30-day fallback makes this true.)
+6. **If the partner visibly owns this** (`owns(itemId, partner.id, variant)`): for decor, a `warn-soft` notice
+   "{partnerName} already has one of these. A second one with your note is still a nice thing." For a wearable the
+   kit refuses a second copy of the same variant, so the button is disabled with "{partnerName} already has this
+   one." and, when the item has other variants, "Another colour would be new."
 7. **Sticky footer.** A line "Paid from the raft's Shells. The wallet won't say what for." and the primary
    button "Wrap it · 60" with the Shell glyph. Disabled when unaffordable, offline, the "at a time" value is
    out of range, or today's wrapping limit is reached (4.8).
@@ -297,34 +313,25 @@ States: the two-step write and its recovery are in 4.8.
 Purpose: the things made for two otters, bought with the currency you earn together.
 
 - `Screen title="Pearl shelf" subtitle="For the two of you"`.
-- **Proposals** (top, only when any exist that are not `bought`, `withdrawn` or `closed`):
-  - "{partnerName} has a Pearl idea" cards (their `open` proposals): `ItemArt`, item name, "6 Pearls", their
-    optional line in quotes, buttons "Yes, let's" (primary) and "Not just now" (ghost), and the card opens
-    the item sheet on tap.
-  - "Waiting on a yes" rows (my `open` proposals): item, "Asked on 12 January. {partnerName} can say yes
-    whenever.", ghost "Take it back".
-  - "Said yes" rows (`agreed`, not yet funded): "A yes from you both. It arrives by itself once the raft has
-    6 Pearls."
-  - "Parked" rows (`parked`): to the asker, "Parked for now. The Shell route is still open."; to the one who
-    parked it, the same row with a ghost "Changed my mind: yes".
+- **Asks** (top, only when any exist): the kit's `AskCard` for every `useAsks().incoming`, then every
+  `useAsks().outgoing`. The card carries the whole flow: "Yes, let us" and "Not now" for the one who was asked,
+  "Never mind" for the asker, "Saving this one for later" for 24 hours after a "not now". The market adds nothing.
 - **The shelf:** a two-column grid of every item with source `pearl-shelf`, as `ItemCard`s whose footer shows
-  the Pearl price and under it in `text-ink-3` "or 720 Shells". Owned ones show "In the Raft".
+  the Pearl price and under it in `text-ink-3` "or 720 Shells" (`shellRoute`, 4.7). Source: the kit's
+  `pearlShelf()`. Owned ones show "In the Raft".
 - **Mode line** at the bottom: "Pearl spending: Open" or "Pearl spending: Ask first", with a ghost "Change"
   that opens `/how`.
-- The same proposal cards for the partner's `open` proposals also appear on the stall home (3.1, position 3),
-  at most two, newest first.
 
 Item sheet actions for a Pearl item (replacing the footer of 3.3):
 
 | Situation | Primary | Secondary |
 |---|---|---|
-| Mode `open`, or not paired | "Get it for the Raft · 6 Pearls" (asks `confirmDialog`: "Spend 6 of the raft's Pearls on the Double Hammock? Either of you can send it back for a day.") | "Use Shells instead · 720" |
-| Mode `ask-first`, no live proposal | "Ask {partnerName} · 6 Pearls" (opens a small `Sheet` with an optional line of at most 80 characters and "Ask") | "Use Shells instead · 720" |
-| `ask-first`, my proposal is `open` | none; text "Asked on 12 January." | "Take it back", "Use Shells instead · 720" |
-| `ask-first`, partner's proposal is `open` | "Yes, let's · 6 Pearls" | "Not just now", "Use Shells instead · 720" |
-| Proposal `agreed` | none; text as in "Said yes" above | "Use Shells instead · 720" |
-| I asked, it was parked less than 7 days ago | disabled "Asked recently" | "Use Shells instead · 720" |
-| The Raft owns it | none; "The Raft has this." | none |
+| Not paired | `PartnerGate` (2.3) | none |
+| Mode `open` | "Get it for the Raft · 6 Pearls" (opens `BuySheet`) | "Use Shells instead · 720" |
+| Mode `ask-first` | "Ask {partnerName} · 6 Pearls" (opens the same `BuySheet`, which asks, shows "Asked. It will wait on the shelf.", or offers the yes when the partner asked first) | "Use Shells instead · 720" |
+| We have it (`owns(itemId, 'either')`) | none; "The Raft has this." | none |
+
+The market never branches on the ask itself: `BuySheet` reads the mode and the asks.
 
 The Shell route always asks `confirmDialog`: "Use 720 of the raft's Shells for the Double Hammock?"
 
@@ -349,23 +356,25 @@ line.
   open the item sheet (which shows no buy button for an item that is away).
 - Empty: `EmptyState` with Quill, "Everything you've seen is either out today or already yours."
 
-### 3.9 Recent buys (`/recent`), v1.1
+### 3.9 Recent buys (`/recent`), later
 
-- Lists owned instances acquired through the market in the last 24 hours that I may send back (4.12): `ItemArt`,
-  name, "Bought today at 14:10", who it is for ("For you", "For the Raft"), and a ghost button "Send back".
-- `refund` returning `true`: the row leaves with `toast('Back on the shelf. 60 Shells returned.')`.
-  Returning `false`: `toast("This one has settled in, so it stays.")` and the button disappears from the row.
-- Empty: `EmptyState` "Nothing bought in the last day."
+Blocked: the goods kit has no `refund` yet (it is waiting for an uncapped refund path in the platform rewards).
+Do not add the route, its row or any "send it back" wording until the kit exports `refund(ownedId)`. The design
+then: my own and the Raft's market purchases of the last 24 hours, each with "Send back"; gifts never listed;
+one inbox line to the partner when a Raft thing goes back; no feed post.
 
 ### 3.10 How we spend Pearls (`/how`), v1.1
 
 - Title "How we spend Pearls", body "Pearls are earned together. How would you two like to spend them?"
 - Two large radio cards:
-  - "Open": "Either of you can spend. Anything bought with Pearls can be sent back for a day."
+  - "Open": "Either of you can spend, whenever something takes your fancy."
   - "Ask first": "One of you asks, the other says yes when they're ready. There's always a Shell route, so
     nobody waits."
-- Selecting one calls the cove kit's settings setter with `{ pearlSpending }` and sends the partner one
-  inbox line (section 7). Open proposals are kept (4.7).
+- Selecting one calls the cove kit's settings setter with `{ pearlSpending }`. That casts **my** vote: the
+  effective mode is "Ask first" as soon as either of you wants it, and "Open" once you both do. When I choose
+  "Open" and the effective mode stays "Ask first", show "Set for you. It opens up once you've both picked Open."
+  (no name, no nudge). The partner gets an inbox line only when the effective mode changed (section 7). Open
+  asks are untouched.
 
 ### 3.11 Deep links other modules may use
 
@@ -375,7 +384,7 @@ line.
 | `link('pet-market', '/item/<itemId>?from=<moduleId>')` | Looking Pool or the Holt pointing at an item; back returns to the caller |
 | `link('pet-market', '/wishes?who=partner')` | Pockets and Chirps "see their wishes" |
 | `link('pet-market', '/gift/<itemId>')` | Start a gift directly |
-| `link('pet-market', '/pearls')` | Proposal notifications |
+| `link('pet-market', '/pearls')` | Pearl ask notifications |
 
 When `from` is present, `nav.back()` from a cold open goes to that module (`nav.open(from, '/')`).
 
@@ -390,26 +399,32 @@ When `from` is present, `nav.back()` from a cold open goes to that module (`nav.
 | `MAX_TABLES` | 3 | First table plus one fresh table per partner |
 | `MAX_WISHES` | 3 | Hearts per partner (the kit enforces it too) |
 | `NOTE_MAX` | 140 | Gift note length in characters |
-| `ASK_LINE_MAX` | 80 | Optional line on a Pearl proposal |
-| `MAX_OPEN_ASKS` | 3 | Open proposals per asker |
-| `REASK_DAYS` | 7 | Cool-off before the same asker may re-ask a parked item |
-| `SHELLS_PER_PEARL` | 120 | Shell route rate (use the kit's value if it exports one) |
-| `GIFTS_PER_DAY` | 3 | Parcels one partner may wrap per local day |
+| `SHELLS_PER_PEARL` | 120 | Shell route rate (v1.1) |
+| `GIFTS_PER_DAY` | 3 | For copy only; the limit itself is the kit's `giftsLeftToday()` |
+| `STAPLE_MAX` | 16 | Staples shown at most |
+| `PENDING_STALE_MS` | 120 000 | A gift draft whose purchase never completed is dropped after this |
+| `WRAPPED_KEEP_DAYS` | 60 | Private "you wrapped this" marks are kept this long |
+| `WRAPPED_SHOW_DAYS` | 14 | How long a mark shows on the partner's wish tab |
+| `FAMILIAR_AT` | 5 | First-table things already owned before the fresh-table button is promoted |
 | `GIFT_AT_MIN_MIN` / `GIFT_AT_MAX_DAYS` | 10 / 60 | Bounds for "at a time" delivery |
 | `WELCOME_SHELLS` | 30 | One-time welcome basket per member |
 | `SET_BONUS` | 20 Shells, 5 Bond XP | One-time, per set, per Raft |
 | `SEEN_LOOKBACK_DAYS` | 60 | Day documents read for "coming round again" |
 | `ROUND_HORIZON_DAYS` | 28 | Days scanned ahead for the next appearance |
 | `ROUND_LIST_MAX` | 24 | Rows on `/round` |
-| `CLAIM_STALE_MS` | 60 000 | Age after which a stuck purchase claim may be retaken |
 | `POINT_OUT_COOLDOWN_MS` | 3 600 000 | "Show {partner}" per item (later) |
 
 ### 4.2 Stock, tables and the fresh table
 
 - `raftSeed` is `useSpace().id`. `today` is `day.today()`.
-- Table `p` (0, 1, 2) for a day is `dailyStall(day, raftSeed, { reshuffle: p })`. The market never changes,
-  filters, reorders or stores this list. Bought and owned items stay on the table, marked, so both phones keep
-  showing the same eight things.
+- Table 0 is `dailyStall(day, raftSeed)`: eight slots. Later tables come from `stallTables(day, raftSeed, count)`
+  in `logic/stall.ts`, because raw reshuffles overlap (slot 8, "coming round again", is the same in all of them).
+  Table `p` (1, 2) takes the slots of `dailyStall(day, raftSeed, { reshuffle: p })`, then of reshuffles `p + 3`,
+  `p + 6` and `p + 9`, keeps the first eight whose `itemId` is on no earlier table and not already on this one,
+  and stops. A tiny catalog may give fewer than eight; that is fine. Slots without a catalog entry are dropped.
+- Never pass `owned` and never use `useDailyStall` here. An ownership snapshot can shift during the day (a gift
+  changes an instance's owner), which would swap things on one phone before the other. Without it both phones
+  compute the same tables from the day and the Raft id alone. Bought and owned items stay on the table, marked.
 - The number of tables out is `stallPages(dayDoc, memberIds)`:
   `1 + (number of keys in dayDoc.fresh that are current member ids)`, clamped to `MAX_TABLES`. A missing
   document means 1.
@@ -431,7 +446,7 @@ For an item and today's context the function returns exactly one of the followin
 
 | Order | Result | Condition | Purchasable today |
 |---|---|---|---|
-| 1 | `unsold` | no `price`, or `sources` has neither `market` nor `pearl-shelf`, or kind is `keepstone`, `postcard` or `blanket` | no |
+| 1 | `unsold` | no `price`, or `sources` has neither `market` nor `pearl-shelf`, or kind is `keepstone` or `postcard` | no |
 | 2 | `pearl` | `sources` includes `pearl-shelf` | yes |
 | 3 | `staple` | in the staple list (4.10) | yes |
 | 4 | `table` (with page) | on a table that is out today | yes |
@@ -447,9 +462,9 @@ what "kept behind the counter" means.
 | Item | Get it for me | For the Raft | Wrap it for partner | Heart |
 |---|---|---|---|---|
 | Wearable, not duo, Shell price | yes, unless I own it | no | yes | yes |
-| Decor or keepsake, Shell price | yes | yes | yes | yes |
-| Wrap | no | yes, unless either of us owns it | no | no |
-| Any duo item or any item with a Pearl price | no | yes, unless the Raft owns it (rules in 4.7) | no | no |
+| Decor, Shell price | yes | yes | yes | yes |
+| Blanket, Shell price | no | yes, unless the Raft owns it | yes | yes |
+| Any duo item or any item with a Pearl price | no | yes, unless either of us or the Raft owns it (4.7) | no | no |
 | `unsold` | no | no | no | no |
 
 Further rules:
@@ -457,8 +472,12 @@ Further rules:
 - All buy and wrap actions also require: purchasable today, online, affordable from the shared wallet.
 - "Yes, unless I own it" for wearables: a second copy of a wearable for the same otter does nothing, so the
   button is replaced by the owned line.
-- Decor and keepsakes I already own: the button reads "Get another" and passes `another: true` to `purchase`
-  (request 2 in 11.5). Until the kit accepts that option, the button is hidden and only the owned line shows.
+- Decor I already own: the button reads "Get another"; `BuySheet` passes `another: true` by itself.
+- Wearables are owned **per variant**: every ownership test here is `owns(itemId, who, variant)` with the
+  selected variant, so a second colour can be bought. A partner who already has that exact variant cannot be
+  given it (the kit answers `owned`); then "Wrap it" is disabled with the line in 3.5, item 6.
+- An item I own cannot be newly hearted (the heart is hidden), otherwise the clean-up in 4.5 would undo it at once.
+- Keepsakes and wraps have no price in v1, so they are `unsold`; do not write special cases for them.
 - Wrap needs a partner. Hearts work without one.
 - Primary action order in the footer (lowest first): the first available of "Get it for me", "For the Raft";
   then the other as secondary; "Wrap it for {partnerName}" as `variant="accent"`. If the item is on the
@@ -470,9 +489,9 @@ Further rules:
   offline-safe in the kit.
 - A heart can be **added** only on a heartable item (4.4) whose availability is `table`, `staple` or `held`.
   It can be removed anywhere.
-- Display filter: unknown item ids and items the list's owner already owns are not shown. If one of my own
-  wishes is filtered because I own the item, the market calls `toggleWish(itemId)` once to clear it (the kit
-  is expected to do this itself; this is the fallback).
+- Display filter: unknown item ids are not shown, nor are wearables the list's owner already owns. The kit
+  removes my own wish when I buy the item for myself or the Raft. If I came to own a wished wearable another way
+  (a voyage, a crate), the market calls `toggleWish(itemId)` once to clear it.
 - Adding a fourth heart opens a `Sheet`: "Your three wishes are full. Swap one out?" with my three as rows;
   tapping one calls `toggleWish(old)` then `toggleWish(new)`. "Keep these three" closes it.
 - No notification is ever sent about hearts. The home row "Wishes" shows a dot when
@@ -487,141 +506,107 @@ Further rules:
 
 ### 4.6 Buying
 
-1. Guards: purchasable today, online, wallet covers the price, no purchase in flight on this screen.
-2. Call `purchase(itemId, { variant, for })` with `for` set to `'me'` or `'raft'`.
-3. Result mapping:
+1. Guards for enabling a button: purchasable today, online, wallet covers the price, no purchase in flight.
+2. For me and for the Raft: `BuySheet` (3.3). For a gift: `purchase(itemId, { variant, for: 'gift',
+   ...MARKET_CTX })` from the composer (4.8).
+3. Results. `BuySheet` words these itself and calls `onDone` for a finished purchase or a sent ask; the composer
+   maps them:
 
-| Result | What the user sees |
+| Result | In the gift composer |
 |---|---|
-| `{ ok: true }` | Bought sheet (3.3). `sfx.play('coin')`, `haptics.success()`. |
-| `reason: 'funds'` | Inline line "The raft is {n} Shells short for this one. It'll keep." (the partner may have just spent). |
-| `reason: 'owned'` | `toast('Already yours.')`; the sheet re-renders with the owned line. |
-| `reason: 'needs-partner-ok'` | Only for Pearl items when the mode changed underneath: the footer switches to the ask-first row of 3.6. |
-| thrown `ConflictError` / `OfflineError` | The toast in 3.3. Nothing was spent. |
+| `{ ok: true, owned }` | `owned[0]` is the new instance, hidden from the partner ("stash"). Carry on with 4.8. |
+| `reason: 'funds'` | Inline line "The raft is {n} Shells short for this one. It'll keep." |
+| `reason: 'owned'` | The wearable line of 3.5, item 6. |
+| `reason: 'offline'` | The line from 2.3. Nothing was spent. |
+| `reason: 'unpaired'` / `'not-for-sale'` | Back to the item sheet with `replace: true`. |
+| `reason: 'needs-partner-ok'` | Cannot happen for a gift; treat like `'not-for-sale'`. |
+| thrown error | The toast in 3.3. |
 
 4. Shell purchases post nothing to the activity feed and send no notification.
-5. If the bought item is on my wish list it leaves the list (kit, or the fallback in 4.5).
+5. If the bought item is on my wish list, the kit takes it off.
 
-### 4.7 Pearl things: open mode, ask-first mode, and the Shell route
+### 4.7 Pearl things: open mode, ask-first mode, and the Shell route (v1.1)
 
-Scope: every item with a Pearl price. Such items are always bought for the Raft (`for: 'raft'`), one per Raft.
+Scope: every item with a Pearl price. They are bought for the Raft, one per Raft (a two-otter wearable becomes
+one instance for each of you).
 
-**The Shell route.** `shellRoute(price) = (price.shells ?? 0) + (price.pearls ?? 0) * SHELLS_PER_PEARL`.
-It is offered on every Pearl item, in both modes, to either partner, with a `confirmDialog`. It calls
-`purchase(itemId, { variant, for: 'raft', payWith: 'shells' })` (request 3 in 11.5; fallback there). A Shell
-route purchase never needs the partner's yes, because it does not touch Pearls.
+**Asking belongs to the goods kit.** It owns the ask documents (`pet-goods-kit.asks`), the state machine (`open`,
+`approved`, `later`, `withdrawn`; three open asks per person; an ask folds away after 14 days), the race
+protection, the notifications and the feed line. Saying yes buys the thing on the phone that said yes. The market
+only places `AskCard` and `BuySheet`. If the raft is short of Pearls the yes button is disabled with "Not enough
+Pearls yet. It will keep.", and the ask simply stays.
 
-**Open mode.** Either partner taps "Get it for the Raft", confirms, and `purchase(itemId, { variant, for:
-'raft' })` runs. On success: the Bought sheet, a feed post and an inbox line to the partner (section 7). Either
-partner can send it back from `/recent` for 24 hours (4.12).
+**The Shell route.** `shellRoute(price) = (price.shells ?? 0) + (price.pearls ?? 0) * SHELLS_PER_PEARL`. Offered on
+every Pearl item in both modes, to either partner, after a `confirmDialog`. It never needs a yes, because it does
+not touch Pearls. The kit has no option for it, so the market does it in `logic/shellRoute.ts`:
 
-**Ask-first mode.** One document per item, id = item id, in `pet-market.proposals`.
+1. Guards: online, paired, `!owns(itemId, 'either')`, no other Shell-route purchase in flight on this phone.
+2. Store `useMySetting('pet-market.pendingShell')` = `{ id: newId(), itemId, variant?, phase: 'intent', at }`.
+3. `rewards.spend({ feature: 'pet-market', reason: 'pet.goods.buy', shells })`. `false` → clear the record, show
+   the "short" line. `OfflineError` or `ConflictError` → clear the record, show the toast in 3.3.
+4. Set `phase: 'spent'`, then grant with `via: 'pearl-shelf'` and `quiet: true`: decor once to `'raft'`; a duo
+   wearable twice, to me and to my partner. The key is `pet-market:shell:<id>:<receiver>`; the receiver must be
+   part of it, because the kit returns the first instance found for a key.
+5. Clear the record, open the Bought sheet, post the feed line of section 7.
+6. Recovery on every market mount: phase `spent` → repeat step 4 (the keys make it harmless). Phase `intent` older
+   than two minutes → clear it.
 
-States: `open`, `agreed`, `bought`, `parked`, `withdrawn`, `closed`.
-
-`proposalReduce(current, event, ctx)` is a pure function returning either `{ next }` or `{ error }`.
-`ctx` carries `me`, `partner`, `mode`, `now`, `today`, `raftOwns`, `myOpenAsks`.
-
-| Current | Event (by whom) | Guard | Next |
-|---|---|---|---|
-| none, `withdrawn`, `closed` | `ask` (anyone) | not `raftOwns`; `myOpenAsks < MAX_OPEN_ASKS` | `open`, `by` = asker, `round` + 1 |
-| `parked` | `ask` (the earlier asker) | as above, and `day.diff(today, parkedDay) >= REASK_DAYS` | `open`, `round` + 1 |
-| `parked` | `ask` or `yes` (the one who parked it) | not `raftOwns` | `agreed` |
-| `open` | `ask` or `yes` (not the asker) | none | `agreed`, `answeredBy` set |
-| `open` | `yes` (the asker) | `mode === 'open'` (the couple switched modes) | `agreed` |
-| `open` | `park` (not the asker) | none | `parked`, `answeredBy`, `parkedDay` set |
-| `open`, `agreed` | `withdraw` (either partner) | none | `withdrawn` |
-| `agreed` | `bought` (system, with `ownedId`) | none | `bought` |
-| `open`, `agreed`, `parked` | `owned-elsewhere` (system) | `raftOwns` | `closed` |
-| `bought` | `sent-back` (system, after a refund) | none | `withdrawn` |
-| `bought` | anything else | | error `done` |
-| any | any other pairing | | error `not-allowed` |
-
-Guard failures return `{ error: 'owned' | 'too-many' | 'cooling' | 'not-allowed' | 'done' }`.
-
-Writes:
-
-- `ask` from "none", `withdrawn`, `closed` or `parked` (cool-off passed) is a plain `db.set` of the whole document. It
-  works offline. If both partners ask for the same item while apart, the later write wins and stays `open`
-  with that partner as asker; the other partner then sees it as their partner's idea and one tap agrees.
-- Every other event is `db.update('pet-market.proposals', itemId, fn)` where `fn` applies `proposalReduce`
-  and returns `undefined` (no write) on an error. It needs the server. Offline: `toast("Saying yes needs a
-  connection. It'll keep.")`.
-
-Completing an `agreed` proposal (`logic/settle.ts`, run by an effect on `/`, `/pearls` and the item sheet):
-
-1. Preconditions: online; proposal is `agreed`; `wallet.pearls >= current catalog Pearl price`; no `buying`
-   claim younger than `CLAIM_STALE_MS`.
-2. Claim with compare-and-set: `db.merge(coll, id, { buying: { by: me.id, at: now() } }, { ifRev: doc.rev })`.
-   `ConflictError` means the other phone is doing it: stop.
-3. `purchase(itemId, { variant, for: 'raft', partnerOk: { by: proposal.by, proposalId: itemId + ':' + round } })`
-   (request 4 in 11.5).
-4. `ok` → `db.merge(coll, id, { state: 'bought', ownedId, buying: null })`, then the feed post and inbox line
-   (section 7), then `notify.clear(askKey)`.
-   `reason: 'owned'` → `{ state: 'closed', closedReason: 'owned', buying: null }` (the single-per-Raft rule
-   makes a doubled attempt harmless).
-   `reason: 'funds'` → `{ buying: null }`; it stays `agreed` and is retried on later visits.
-   A thrown error → leave the claim; it goes stale and is retried.
-5. The partner who taps "Yes, let's" runs steps 1 to 4 immediately after the `agreed` write, so in the usual
-   case the item arrives the moment they say yes. If the raft is short, they see: "A yes from you both. It
-   arrives by itself once the raft has 6 Pearls."
-
-Other rules:
-
-- The price charged is the catalog price at purchase time; `pearls` in the document is for display.
-- `owned-elsewhere` is applied by any phone that observes a live proposal whose item the Raft now owns (for
-  example after a Shell route purchase).
-- Switching mode to `open` leaves proposals in place; the asker gains "Get it now" (the `yes` by the asker
-  row). Switching to `ask-first` affects nothing already bought.
-- A parked proposal is never announced. The asker sees the "Parked" row next time they look.
-- Not paired: no proposals can be created; the mode is treated as `open`.
+If both partners take the Shell route for the same item in the same second, the Raft pays twice and gets one
+thing. Step 1 makes that very unlikely and v1.1 accepts it. An open ask for an item we now own is withdrawn by
+its asker's phone (`withdrawAsk(id)` when `owns(itemId, 'either')`).
 
 ### 4.8 Gifting
 
 - Giftable: 4.4. Purchasable today: 4.3. Price: the item's Shell price, no fee.
-- Wraps available to me: every `wrap` item whose `sources` include `starter`, plus every wrap either of us
-  owns. Wraps are reusable designs, not consumed. Default selection: the first starter wrap by id. If no wrap
-  exists at all, the gift is sent with `wrap: undefined` and the picker is hidden.
+- Wraps available to me: all of `findItems({ kind: 'wrap' })` (six). They are free, reusable designs. Default
+  selection: `DEFAULT_WRAP`.
 - Note: `cleanNote(text)` trims, replaces runs of whitespace (including line breaks) with one space, and
   truncates to `NOTE_MAX` by Unicode code points (`Array.from`). An empty result is sent as `undefined`.
-- Daily limit: at most `GIFTS_PER_DAY` parcels per giver per local day, counted from the private wrapped
-  marks. At the limit the button is disabled with "The wrapping table is out of ribbon for today."
+- Daily limit: three parcels per giver per local day, wherever they were sent from. The kit counts them:
+  `giftsLeftToday()`, read when the composer opens **and again before `purchase`**, so nothing is bought that
+  cannot be sent. At the limit the button is disabled with "The wrapping table is out of ribbon for today."
 - The write is two kit calls, made safe against a crash in between:
   1. Store `useMySetting('pet-market.pendingWrap')` = `{ itemId, variant, note, wrap, deliver, startedAt }`.
-  2. `purchase(itemId, { variant, for: 'gift' })`. A failure clears the pending record and maps as in 4.6.
-  3. On `ok`, merge `ownedId` into the pending record, then
-     `sendGift({ to: partner.id, ownedIds: [owned.id], note, wrap, deliver })`.
-  4. On success: clear the pending record; set `wrapped[itemId] = today` in
+  2. `purchase(itemId, { variant, for: 'gift', ...MARKET_CTX })`. A failure clears the pending record and maps as
+     in 4.6.
+  3. On `ok`, store `ownedId = owned[0].id` in the pending record, then
+     `sendGift({ to: partner.id, ownedIds: [ownedId], note, wrap, deliver }, MARKET_CTX)`.
+  4. On success: clear the pending record; set `wrapped[itemId] = { day: today, wish: <was on their list> }` in
      `useMySetting('pet-market.wrapped')`; play the wrap animation.
-  5. Recovery: on every market mount, a pending record that has an `ownedId` re-runs step 3 (up to three
-     attempts per mount). A pending record without `ownedId` older than two minutes is cleared (the purchase
-     never completed). A pending record whose `deliver.at` is now in the past is sent as `deliver: 'now'`.
+  5. Recovery, `nextPendingStep(record, stash, now)`, on every market mount after `goodsReady()`:
+     - it has an `ownedId` that is still in `useStash()` → repeat step 3. A `deliver.at` less than ten minutes
+       ahead or already past becomes `'now'`.
+     - it has an `ownedId` that is **not** in `useStash()` → the parcel did go out: do step 4 without the
+       animation. Never call `sendGift` again, or a gift could go twice.
+     - it has no `ownedId`, and the stash holds that `itemId` and variant with `acquiredAt >= startedAt` → the app
+       died in between: adopt that id and go to the first case.
+     - it has no `ownedId` and is older than `PENDING_STALE_MS` → clear it; nothing was bought.
+  6. `sendGift` throwing a `GoodsError` (`daily-limit`, `bad-time`, `not-giftable`, …): clear the record. The item
+     stays in the stash and shows up as "Bought to give, not wrapped yet" on the Wishes screen (3.4), with
+     `toast("The wrapping came undone. It's waiting on your wishes page.")`.
 - `deliver` values passed to the kit: `'now'`, `{ at: <epoch ms from the picker> }`, or `'rainy-day'`.
   Delivery, the receiver's inbox line and the rainy-day trigger are the kit's job and are evaluated on the
   receiver's phone. The market never shows the giver a delivery or opened state.
-- The private wrapped marks are pruned when the item leaves the partner's wish list or after 60 days.
+- The private wrapped marks are pruned after `WRAPPED_KEEP_DAYS`. If the partner hearts the same item again
+  later, the live wish wins and the row has its button back.
 - A parcel cannot be un-sent or refunded from the market.
-- Gift purchases never post to the activity feed, never record a stat, never appear in `/recent`, and never
+- Gift purchases never post to the activity feed, never record a stat, and never
   mark the item on the tables on the receiver's phone.
 
 ### 4.9 The shared wallet and secrecy
 
 The wallet is shared, so a gift lowers a number both partners can see. The market does three things about it:
-the composer says so in one line; the kit is asked to use one generic spend reason for every purchase
-(request 5 in 11.5) so no wallet history can name the item; and the market itself shows no spend history other
-than `/recent`, which excludes gifts.
+the composer says so in one line; the kit uses one generic wallet reason (`pet.goods.buy`) for every purchase, so
+no wallet history can name the item; and the market itself shows no spend history.
 
 ### 4.10 Staples, sets, "coming round again"
 
-- **Staples.** If the goods kit exports `STAPLES: ItemId[]`, use it. Otherwise
-  `stapleIds(CATALOG)` = items with source `market`, a Shell-only price, rarity `common` and no `set`, plus
-  every `wrap` with a price; sorted by price then id; the first 16 non-wrap items and all wraps.
-- **Sets.** A set is every catalog item sharing `def.set`. Set name and blurb come from the kit's `SETS` if
-  exported; otherwise the id in title case and no blurb. `setProgress(setId, CATALOG, inventory)` returns
-  `{ total, have, members[] }` where a member counts as had when `owns(id, 'either')`.
-  `setSettled(...)` is true when every member is had **and** every market-bought instance among them is older
-  than 24 hours (so a refund cannot farm the bonus). When `setSettled` first becomes true on any phone the
-  bonus in section 7 is granted with an idempotency key.
+- **Staples.** The kit's `STAPLES`, in its order, filtered to items in the catalog with a price; at most
+  `STAPLE_MAX`. Four of them are also in everybody's starter kit; they simply show as owned.
+- **Sets.** `useSetProgress()` from the kit returns `{ set, owned, total }[]` (a member counts when either of us or
+  the Raft has it); `SETS` is an array of `{ id, name, blurb, itemIds }`. Show only sets with at least one member
+  sold at the market. A set is settled when `owned === total && total > 0`; the first phone to see that grants the
+  bonus in section 7 (idempotent key).
 - **Seen.** Whenever the stall screen renders a day, it makes sure `pet-market.days/{day}.seen` contains the
   item ids of every table that is out: if any id is missing, `db.merge(coll, day, { day, seen: union })`
   (arrays are replaced whole; the union is deterministic for a given table count, so two phones writing at
@@ -630,7 +615,8 @@ than `/recent`, which excludes gifts.
   `away`, and that neither I nor the Raft own; ordered by most recently seen day, then id; first
   `ROUND_LIST_MAX`.
 - **Round-again phrase.** `nextAppearance(itemId, today, raftSeed)` scans first tables for `today + 1 …
-  today + ROUND_HORIZON_DAYS` and returns the day offset `d` or `null`. The phrase is bucketed, never a date
+  today + ROUND_HORIZON_DAYS` and returns the day offset `d` or `null`. `null` does happen: the kit's guaranteed
+  cycle is as long as the whole market catalog (about 60 days), so the fourth phrase is a normal case. The phrase is bucketed, never a date
   and never a timer:
 
 | `d` | Phrase |
@@ -654,19 +640,9 @@ The first time each member opens `/`, the market calls
 line and `floatText('+30', walletPill)` plays. The key makes it once per member, ever. Thirty each keeps both
 partners' baskets inside the platform's per-feature daily Shell cap of 60 even when they arrive on the same day.
 
-### 4.12 Sending back (refunds)
+### 4.12 Sending back (refunds), later
 
-- The kit decides: `refund(ownedId)` succeeds within 24 hours for an instance that is unplaced and ungifted,
-  and returns the price to the wallet in the currency that was spent.
-- v1: the "Undo" on the Bought sheet only.
-- v1.1 `/recent` lists instances from `useInventory({ owner: 'any' })` with `via` of `market` or
-  `pearl-shelf`, `acquiredAt` within the last 24 hours, and owner me or `raft`. My partner's own "for me"
-  purchases are not listed on my phone.
-- When a partner sends back a Raft purchase the other made, the other gets one inbox line (section 7). No feed
-  post.
-- `ask` from `bought` is not allowed. So when an item that has a `bought` proposal is sent back, the phone
-  that performs the refund also applies the `sent-back` event (`db.update`), which sets the proposal to
-  `withdrawn` and lets the item be asked for again.
+Not in v1 or v1.1; see 3.9. No screen may promise that something can be sent back until the kit exports `refund`.
 
 ### 4.13 Offline and sync summary
 
@@ -676,9 +652,9 @@ partners' baskets inside the platform's per-feature daily Shell cap of 60 even w
 | Heart, un-heart | kit, optimistic | yes |
 | Ask for a fresh table | `db.merge`, optimistic | yes |
 | Record seen ids | `db.merge`, optimistic | yes |
-| Ask (Pearl proposal) | `db.set`, optimistic | yes |
-| Yes, park, withdraw | `db.update`, compare-and-set | no |
-| Buy, wrap, Shell route, send back | kit, compare-and-set on the wallet | no |
+| Pearl ask, yes, not now, never mind | kit, compare-and-set | no |
+| Buy, Shell route | kit or `rewards.spend`, compare-and-set on the wallet | no |
+| Wrap (`purchase`, then `sendGift`) | kit; the purchase needs the server | no |
 
 ---
 
@@ -697,64 +673,47 @@ interface MarketDay {
 Written with plain `db.merge` only. No per-member visit time is stored: the document says that a table was
 out, not who looked at it. Documents are tiny and kept; only the latest 60 are read.
 
-### 5.2 `pet-market.proposals` — shared, one document per item, id = item id
+### 5.2 Pearl asks
 
-```ts
-type ProposalState = 'open' | 'agreed' | 'bought' | 'parked' | 'withdrawn' | 'closed';
-interface Proposal {
-  itemId: ItemId;
-  variant?: string;
-  round: number;                 // starts at 1, +1 on each new ask
-  by: MemberId;                  // the asker of this round
-  line?: string;                 // optional, at most 80 characters
-  pearls: number;                // price when asked, for display
-  askedAt: ServerTime;
-  state: ProposalState;
-  answeredBy?: MemberId; answeredAt?: ServerTime;
-  parkedDay?: LocalDay;
-  buying?: { by: MemberId; at: ServerTime } | null;   // purchase claim, compare-and-set
-  ownedId?: string;
-  closedReason?: 'owned';
-}
-```
+Not ours: `pet-goods-kit.asks`, reached only through `useAsks`, `AskCard`, `BuySheet` and `withdrawAsk`.
 
 ### 5.3 Settings (platform `useMySetting`, synced across my devices only, never to the partner)
 
 | Key | Shape | Use |
 |---|---|---|
-| `pet-market.wrapped` | `Record<ItemId, LocalDay>` | Private "you wrapped this" marks and the daily parcel count |
+| `pet-market.wrapped` | `Record<ItemId, { day: LocalDay; wish: boolean }>` | Private "you wrapped this" marks (4.8) |
 | `pet-market.pendingWrap` | `{ itemId, variant?, note?, wrap?, deliver, startedAt, ownedId? }` or `null` | Crash-safe gift write (4.8) |
+| `pet-market.pendingShell` | `{ id, itemId, variant?, phase: 'intent' \| 'spent', at }` or `null` | Crash-safe Shell route (4.7, v1.1) |
 | `pet-market.wishPeek` | `string` | Fingerprint of the partner's wishes when I last looked |
 
-The couple's `pearlSpending` mode lives in the cove kit's settings, not here.
+The couple's `pearlSpending` mode lives in the cove kit's settings, not here; read it with `usePearlMode()`.
+Settings are last-write-wins as whole values: read the current value right before changing one entry.
 
 ### 5.4 Private, compare-and-set, channels
 
 - **Private documents:** none owned by this module. Gift secrecy is the goods kit's (a gift-bound instance is
   hidden from the partner until it is in their pocket).
-- **Compare-and-set:** proposal `yes`, `park`, `withdraw` (`db.update`); the purchase claim (`ifRev`);
-  everything that spends, inside the kit.
-- **Plain optimistic writes:** day documents, a new ask.
+- **Compare-and-set:** everything that spends or answers an ask, inside the kit and `rewards.spend`.
+- **Plain optimistic writes:** day documents.
 - **Channels:** none. **Presence:** `useCovePresence()` only.
-- Kit collections (`pet-goods-kit.owned`, `.gifts`, `.wishes`) are read and written only through kit calls.
+- Kit collections (`pet-goods-kit.*`) are read and written only through kit calls.
 
-### 5.5 View types (`logic/types.ts`)
+### 5.5 View types (`logic/types.ts`, as already in the code)
 
 ```ts
 type Availability =
   | { kind: 'unsold' } | { kind: 'pearl' } | { kind: 'staple' }
-  | { kind: 'table'; page: 0 | 1 | 2 }
+  | { kind: 'table'; page: number }        // 0 = first table
   | { kind: 'held'; by: ('me' | 'partner')[] }
   | { kind: 'away' };
 
 interface MarketCtx {
-  today: LocalDay; raftSeed: string; pages: number;         // tables out today
-  tables: { itemId: ItemId; variant?: string }[][];
+  today: LocalDay;
+  tables: { itemId: ItemId; variant?: string }[][];         // tables out today, first table first
   staples: ItemId[]; myWishes: ItemId[]; partnerWishes: ItemId[];
   me: MemberId; partner: MemberId | null; online: boolean;
   wallet: { shells: number; pearls: number };
-  mode: 'open' | 'ask-first';
-  owns(itemId: ItemId, who: MemberId | 'raft' | 'either'): boolean;
+  owns(itemId: ItemId, who: MemberId | 'raft' | 'either', variant?: string): boolean;
 }
 
 interface ItemActions {
@@ -764,6 +723,8 @@ interface ItemActions {
   heart: 'add' | 'remove' | 'no';
   blocked?: 'offline' | 'funds' | 'away';   // why an otherwise valid buy is disabled
   short?: number;                            // Shells or Pearls short when blocked === 'funds'
+  currency: 'shells' | 'pearls';
+  price: number;
 }
 
 type KeeperId = 'quill' | 'marigold';
@@ -843,9 +804,8 @@ Rarity: common "Everyday" · uncommon "Nice find" · rare "Rare" · treasure "Tr
 
 Item names, blurbs, prices, art, set names and wraps are the goods kit's catalog. The market must lay out
 correctly with prices from one to four digits, names up to 28 characters and blurbs up to 120. For the Pearl
-shelf the kit's brief suggests duo items such as matching scarves, a double hammock and a tandem float; the
-market needs at least three for the shelf to be worth a screen and at least three staples priced at 30 Shells
-or less so the welcome basket can buy something (request 7 in 11.5).
+shelf the catalog has eight pieces of decor and two pairs of wearables; four staples outside the starter kit cost
+20 to 25 Shells, so the welcome basket can buy something new on the first visit.
 
 ---
 
@@ -867,26 +827,23 @@ Warmth: shopping is not self-care and never calls `logCare`.
 
 | Moment | Kind | Title / body | Link | Key |
 |---|---|---|---|---|
-| Pearl ask (ask-first) | `info` | "A Pearl idea from {myName}" / "{itemName}, for the two of you. Say yes whenever." | `/pearls` | `pet-market:ask:<itemId>:<round>` |
-| Asked item bought (to whoever's phone did not run the purchase) | `info` | "The {itemName} is yours, both of you." | `/item/<itemId>` | `pet-market:bought:<itemId>:<round>` |
-| Pearl purchase in open mode | `info` | "{myName} picked up the {itemName} for you both." / "Either of you can send it back for a day." | `/recent` | `pet-market:pearl:<ownedId>` |
-| A Raft purchase I made was sent back by my partner | `info` | "The {itemName} went back to the shelf." / "{n} {currency} returned." | `/pearls` or `/` | `pet-market:back:<ownedId>` |
-| Mode changed | `info` | "Pearl spending is now {Open or Ask first}." | `/how` | `pet-market:mode:<day>` |
+| A Pearl thing bought in `open` mode (sent by the buyer's phone from `onDone`) | `info` | "{myName} picked up the {itemName} for you both." | `/item/<itemId>` | `pet-market:pearl:<ownedId>` |
+| Shell route purchase (v1.1) | `info` | same as above | `/item/<itemId>` | `pet-market:pearl:<ownedId>` |
+| Effective Pearl mode changed | `info` | "Pearl spending is now {Open or Ask first}." | `/how` | `pet-market:mode:<day>` |
 
-`notify.clear('pet-market:ask:…')` runs on every exit from `open`. A parked proposal sends nothing. Hearts
-send nothing. Shell purchases send nothing. The gift's arrival line is sent by the goods kit when the parcel
-reaches the pocket; if the kit does not do so, the market sends, for `deliver: 'now'` only,
-`{ kind: 'gift', title: "Something's in your pocket", link: link('pet-market', '/'), key: 'pet-market:gift:' +
-gift.id }` and nothing for scheduled or rainy-day parcels.
+The goods kit sends these itself, so the market must **not**: a new ask, a yes, and the arrival of a gift
+delivered now ("Something's in your pocket"). They open the market when `MARKET_CTX` was passed. A "not now",
+hearts, Shell purchases, and timed or rainy-day parcels are never announced by anybody.
 
 ### Activity feed
 
 | Moment | Text (predicate) | Flags | Key |
 |---|---|---|---|
-| A Pearl shelf item bought (either mode, either currency) | "picked up the {itemName} for the two of you" | `together: true`, link to the item | `pet-market:feed:<ownedId>` |
+| A Pearl thing bought with Pearls | posted by the goods kit ("brought home the …"); do not post again | | |
+| A Pearl thing bought by the Shell route (v1.1) | "brought home the {itemName}" | `together: true`, link to the item | `pet-market:feed:<ownedId>` |
 | A set settled (v1.1) | "completed the {setName} set" | link to the set | `pet-market:set:<setId>` |
 
-Never posted: gift purchases, Shell purchases for me or the Raft, hearts, fresh tables, proposals, refunds.
+Never posted: gift purchases, Shell purchases for me or the Raft, hearts, fresh tables, asks.
 
 ### Stats
 
@@ -910,16 +867,16 @@ head-to-head anything. Kindness has no ledger.
   `haptics.light()`. On the Wishes screen a new heart drops onto one of three pegs behind a little counter.
 - **Fresh table.** A cloth sweeps left to right across both panels, then the eight cards flip in one at a time
   at 60 ms intervals with `sfx.play('flip')`. `haptics.tap()`. The matching keeper says a `fresh` line.
-- **Bought.** The card's art hops into a kelp basket; `sfx.play('coin')`; the wallet pill ticks down with
-  `floatText('-60', walletPill)`; `haptics.success()`. No full-screen burst for ordinary Shell purchases.
-  Pearl shelf purchases get `celebrate('pearls')` and `sfx.play('pearl')`.
+- **Bought.** `BuySheet` already plays the coin or Pearl sound, the haptic, the floating price and, for Pearls,
+  the burst. The Bought sheet only adds the basket hop and the keeper's `bought` line. The gift composer plays
+  `sfx.play('coin')` itself.
 - **Wrap.** The wrap's pattern folds over the item in three steps (scale and rotate), a ribbon draws itself,
   the parcel tilts and slides off toward the partner's avatar at the top edge. `sfx.play('whoosh')`,
   `playOtterCall('coo')`. About 1.4 seconds in total, skippable by tap.
-- **Pocket strip.** The parcel wobbles once every eight seconds. Opening it in the inline sheet: the ribbon
-  unties, `celebrate('hearts')`, `sfx.play('success')`.
-- **A yes.** When a proposal turns `bought` while I am watching, both otters appear side by side (two
-  `Otter`s, `cheer` and `hug`) over the item for two seconds.
+- **Pocket strip.** The parcel wobbles once every eight seconds. Opening it is
+  the kit's `GiftReveal`, with its own sound and motion.
+- **A yes** (v1.1). When one of my outgoing asks leaves the list while I am watching and we now own the item, both
+  otters appear over it for two seconds (`<OtterPair scene="hug" />`).
 - All sound and haptics go through `@/core/fx` and the cove setting `quietCalls` silences otter calls.
 
 ---
@@ -963,8 +920,8 @@ head-to-head anything. Kindness has no ledger.
    phrases, ignoring case: "last chance", "hurry", "only today", "sale", "% off", "ends").
 5. Opening an item shows `ItemArt`, name, blurb, rarity and price; a wearable is shown on my otter through the
    kit's `preview` prop without changing what the otter wears, and can be switched to the partner's otter.
-6. Buying a Shell item for me lowers the shared wallet by its price on both phones, adds the instance to my
-   inventory, and the Bought sheet's "Undo" restores both.
+6. Buying a Shell item for me takes a confirm step (the kit's `BuySheet`), lowers the shared wallet by its price
+   on both phones and adds the instance to my inventory. No screen offers or mentions sending things back.
 7. Decor offers "For the Raft"; a non-duo wearable does not. A wearable I own offers no second purchase.
 8. Buy and wrap buttons are disabled with the stated lines when offline and when the raft is short, and the
    short line names the correct shortfall.
@@ -979,16 +936,16 @@ head-to-head anything. Kindness has no ledger.
 12. A gift note cannot exceed 140 characters; "At a time" rejects values less than 10 minutes or more than 60
     days ahead; the fourth parcel in one local day is refused with the ribbon line.
 13. If the app is closed between the gift's purchase and its `sendGift`, the next market visit completes the
-    gift without charging twice.
+    gift without charging twice and without sending two parcels; if it cannot be sent, the item is offered on
+    the Wishes screen as bought and not wrapped yet.
 14. Not paired: every screen opens, gift actions show `PartnerGate`, and at most two tables exist.
 15. The first visit grants 30 Shells once per member; a second visit, a reload or a second device grants
     nothing more.
-16. (v1.1) Ask-first: A asks for a Pearl item; B sees the card on the stall home and on the Pearl shelf; B's
-    "Yes, let's" buys it for the Raft exactly once even if both phones are open, and both phones show it as
-    owned. "Not just now" parks it without any notification to A, and A cannot re-ask for seven days but can
-    use the Shell route at once.
-17. (v1.1) Open mode: either partner buys a Pearl item directly; the other gets one inbox line and can send it
-    back from Recent buys within 24 hours, which returns the Pearls.
+16. (v1.1) Ask-first: A asks for a Pearl item; B sees the kit's ask card on the stall home and on the Pearl
+    shelf; B's yes buys it exactly once and both phones show it as owned. "Not now" sends A nothing, and the
+    Shell route stays available to both throughout.
+17. (v1.1) Open mode: either partner buys a Pearl item directly; the other gets one inbox line and the feed gets
+    exactly one entry. One partner alone choosing "Ask first" switches the mode for both; "Open" needs both.
 18. (v1.1) "Coming round again" lists only items seen on past visited days that are away today and not owned,
     with a bucketed phrase and no date; Sets shows progress and grants each set's bonus once.
 19. `node scripts/check.mjs pet-market` is clean; `node scripts/play.mjs pet-market` passes; screens work in
@@ -1001,8 +958,8 @@ head-to-head anything. Kindness has no ledger.
 
 ### 11.1 Size
 
-M. v1 is about 1,150 lines including about 110 lines of content. v1.1 adds about 650 (Pearl shelf and
-proposals 300, sets 120, round again 90, recent buys 70, mode screen 70).
+M. v1 is about 1,150 lines including about 110 lines of content. v1.1 adds about 450 (Pearl shelf and Shell route
+200, sets 100, round again 90, mode screen 60).
 
 ### 11.2 Suggested files
 
@@ -1013,21 +970,18 @@ src/features/pet-market/
                              keywords ['shop', 'market', 'gift', 'wish', 'store', 'buy']
   App.tsx                    route switch on nav.match; useCovePresence(); pendingWrap recovery; welcome basket
   screens/Stall.tsx  Staples.tsx  ItemSheet.tsx  Wishes.tsx  GiftComposer.tsx
-  screens/PearlShelf.tsx  Sets.tsx  RoundAgain.tsx  RecentBuys.tsx  HowWeSpend.tsx          (v1.1)
+  screens/PearlShelf.tsx  Sets.tsx  RoundAgain.tsx  HowWeSpend.tsx                          (v1.1)
   components/Keeper.tsx      Quill and Marigold SVG, bubble
   components/StallGrid.tsx   MarketCard (wraps the kit's ItemCard with footer and long-press heart)
   components/TryOnStage.tsx  BoughtSheet.tsx  PocketStrip.tsx  SwapWishSheet.tsx  WrapAnimation.tsx
-  components/ProposalCard.tsx                                                              (v1.1)
   hooks/useMarket.ts         builds MarketCtx from kits, wallet, connection, today's day doc
-  logic/constants.ts  types.ts
-  logic/stall.ts             stallPages, canAskFresh, splitStall, unionSeen
-  logic/availability.ts      availability, actionsFor, stapleIds
-  logic/gift.ts              cleanNote, validateDeliverAt, giftsToday, nextPendingStep
+  logic/constants.ts  types.ts  days.ts
+  logic/stall.ts             stallPages, stallTables, canAskFresh, splitStall, unionSeen
+  logic/availability.ts      availability, actionsFor
+  logic/gift.ts              cleanNote, validateDeliverAt, nextPendingStep, partnerRows, pruneMarks
   logic/lines.ts             pickLine, pickReaction
-  logic/proposal.ts          proposalReduce, shellRoute, canSettle                         (v1.1)
-  logic/settle.ts            the claim-purchase-mark executor (thin, uses db and the kit)  (v1.1)
+  logic/shellRoute.ts        shellRoute, nextShellStep, the spend-then-grant executor      (v1.1)
   logic/round.ts             seenIds, roundAgain, nextAppearance, roundPhrase              (v1.1)
-  logic/sets.ts              setProgress, setSettled                                       (v1.1)
   content/lines.ts  copy.ts
   *.test.ts next to each logic file
   e2e.play.mjs  README.md
@@ -1038,20 +992,20 @@ src/features/pet-market/
 | Unit | Cases to cover |
 |---|---|
 | `stallPages`, `canAskFresh` | no document; one ask; both asked; a key for an unknown member id ignored; clamp at 3; unpaired clamps at 2; I already asked; partner asked and I have not; third ask impossible |
+| `stallTables` | table 0 equals `dailyStall(day, seed)`; no item on two tables; same result for `count` 2 and the first two of `count` 3; a catalog of 10 items gives short tables without looping |
 | `splitStall`, `unionSeen` | 4 and 4; all wearables; empty; unknown ids skipped; union is order-stable and deduplicated across tables |
 | `availability` | each of the six results; order of precedence (a staple that is also on a table is `staple`; a Pearl item on a wish list is `pearl`); held by me, by partner, by both |
-| `actionsFor` | every row of the matrix in 4.4; owned wearable; decor owned with and without `another` support; offline; short by exact amount; unpaired removes gift |
-| `proposalReduce` | every row of the table in 4.7; all five error codes; ask during cool-off on day 6 and day 7; the one who parked changes their mind; asker's `yes` only in open mode; `owned-elsewhere` from each live state; `bought` rejects everything except `sent-back`; re-ask from `closed`; `round` increments |
-| `canSettle`, `shellRoute` | funds short; stale and fresh claims at 59 s and 61 s; mixed Shell and Pearl price |
-| `cleanNote`, `validateDeliverAt`, `giftsToday`, `nextPendingStep` | 140 and 141 code points with emoji; whitespace runs; 9 and 10 minutes; 60 and 61 days; marks from yesterday do not count; pending without `ownedId` at 1 and 3 minutes; pending with a past `deliver.at` |
+| `actionsFor` | every row of the matrix in 4.4; owned wearable; second variant of an owned wearable; partner has the same variant (no gift) or another one (gift); blanket; decor owned (`another`); offline; short by exact amount; unpaired removes gift |
+| `shellRoute`, `nextShellStep` (v1.1) | mixed Shell and Pearl price; `intent` at 1 and 3 minutes; `spent` always grants; two receivers for a duo wearable get different keys |
+| `cleanNote`, `validateDeliverAt`, `nextPendingStep`, `partnerRows` | 140 and 141 code points with emoji; whitespace runs; 9 and 10 minutes; 60 and 61 days; every recovery case of 4.8 step 5; a past `deliver.at`; a mark hidden after 14 days or when the wish is live again |
 | `pickLine`, `pickReaction` | deterministic for the same inputs; differs across keepers; never equals yesterday's index; pool of one |
 | `nextAppearance`, `roundPhrase`, `roundAgain` (v1.1) | bucket edges 3, 4, 10, 11, 28 and `null`; owned and wished items excluded; cap of 24; ordering |
-| `setProgress`, `setSettled` (v1.1) | partial, complete, complete with a market instance 23 and 25 hours old, members from non-market sources |
 | copy lint | no banned word from the overview and none of the urgency phrases in checklist item 4 appear in `content/` |
 
 `e2e.play.mjs` covers checklist items 1, 2, 6, 9, 11 and 15, in that order of setup: both phones collect the
-welcome basket (60 Shells in the raft), A hearts the cheapest staple, B wraps it for A with a note, A opens it,
-A asks for a fresh table, A buys the next cheapest staple and undoes it. One `shot` each of the stall, the item
+welcome basket (compare with the wallet before it, never with a fixed number), A hearts the cheapest staple, B wraps it for A with a note, A opens it,
+A asks for a fresh table, A buys the next cheapest staple (use `decor-scallop-dish` at 20 and `ring-rope` at 25:
+neither is in the starter kit) and both wallets read the same. One `shot` each of the stall, the item
 sheet with try-on, Wishes (partner tab) and the gift composer.
 
 ### 11.4 What the market relies on from the kits
@@ -1060,62 +1014,40 @@ If a kit spec lands differently, adapt the market side and note it in the module
 
 | Kit behaviour relied on | Used in |
 |---|---|
-| `dailyStall(day, seed, { reshuffle })` is pure and deterministic, returns up to 8 slots, ignores inventory, accepts `reshuffle` 0 to 2, and gives non-overlapping tables for the same day where the catalog allows | 4.2 |
-| Every market-sourced item appears on a first table at least once every 28 days | 4.10 |
-| `purchase` checks the shared wallet with compare-and-set, needs the server, charges the catalog price, and returns the three failure reasons | 4.6 |
-| `purchase(…, { for: 'gift' })` creates an instance hidden from the partner and does not fail with `owned` | 4.8 |
-| `purchase` of a duo or wrap item the Raft already owns returns `reason: 'owned'` | 4.7 |
-| `purchase` of a Pearl-priced item returns `needs-partner-ok` in ask-first mode unless `partnerOk` is passed | 4.7 |
-| `sendGift` handles delivery timing (`now`, `at`, `rainy-day`), the receiver's inbox line, and queuing beyond three waiting parcels; it shows the sender no state | 4.8 |
-| `openGift` transfers the instance to the receiver, keeps `note` and `giftedBy`, and removes the matching wish | 3.1, 4.5 |
-| `useWishes` / `toggleWish` are optimistic, cap at three, and a member can only toggle their own | 4.5 |
-| `refund` enforces 24 hours, unplaced, ungifted, and returns the currency spent | 4.12 |
-| `owns(id, who)` reflects only instances visible to this phone (never a wrapped gift on its way to me) | 3.1, 4.4 |
-| `ItemCard` accepts `footer` and exposes one tappable surface; `ItemArt` renders wraps | 3.1, 3.5 |
+| `dailyStall(day, seed, { reshuffle })` is pure and deterministic, returns up to 8 slots with the item of slot 8 fixed per day, and accepts any `reshuffle` number | 4.2 |
+| `purchase` checks the wallet with compare-and-set, returns `{ ok: true, owned: OwnedItem[] }` or one of six reasons, and resumes or undoes an interrupted purchase by itself | 4.6 |
+| `purchase(…, { for: 'gift' })` puts the instance in my stash, invisible to the partner; `useStash()` lists it | 4.8 |
+| `BuySheet`, `AskCard`, `PocketTray`, `GiftReveal`, `GiftSheet` are complete flows, not just looks | 3.1, 3.3, 3.4, 3.6 |
+| `sendGift` handles delivery timing, the receiver's inbox line and the three-a-day limit, marks the matching wish as granted, and shows the sender no state | 4.8 |
+| `openGift` keeps `note` and `giftedBy` and lets the granted wish leave the receiver's own list | 3.1, 4.5 |
+| `useWishes` / `toggleWish` are optimistic, cap at three (`full: true`), and a member can only toggle their own | 4.5 |
+| `owns(id, who, variant?)` reflects only instances visible to this phone (never a wrapped gift on its way to me) | 3.1, 4.4 |
+| `ItemCard` accepts `owned` as a ribbon text, `wished`, `footer`, `badge` and `onPress` | 3.1 |
 | `Otter`'s `preview` prop overrides worn items for one render without saving | 3.3 |
-| `useCoveSettings()` exposes `pearlSpending` (treated as `open` when unset) and `quietCalls` | 4.7, 8 |
+| `usePearlMode()` gives the effective mode; `useCoveSettings()` exposes `quietCalls` | 4.7, 8 |
 
 ### 11.5 Requests to other owners (work around locally until answered)
 
-1. **`pet-goods-kit`:** export `STAPLES: ItemId[]` and `SETS: Record<string, { name: string; blurb: string }>`.
-   Fallbacks: `stapleIds()` and title-cased ids (4.10).
-2. **`pet-goods-kit`:** `purchase` option `another?: boolean` to allow a deliberate duplicate of decor or a
-   keepsake. Fallback: "Get another" is hidden.
-3. **`pet-goods-kit`:** `purchase` option `payWith?: 'listed' | 'shells'` and an exported
-   `SHELLS_PER_PEARL` so the Shell route is charged and refunded by the kit. Fallback, v1.1 only:
-   `rewards.spend({ feature: 'pet-market', reason: 'pet.market.shell-route', shells })` followed by
-   `grantItem(itemId, { to: 'raft', via: 'pearl-shelf' })`; such purchases cannot be sent back, and the
-   confirm dialog says "This one can't be sent back."
-4. **`pet-goods-kit`:** `purchase` option `partnerOk?: { by: MemberId; proposalId: string }`, accepted as the
-   second partner's consent in ask-first mode. Fallback: none; without it the ask-first flow cannot complete,
-   so the Pearl shelf ships with the Shell route only while the mode is ask-first.
-5. **`pet-goods-kit`:** use one generic wallet reason (`pet.goods.purchase`) for every spend, with no item id
-   in any text the partner can read.
-6. **`pet-goods-kit`:** rainy-day parcels deliver after 30 days at the latest, and the kit exports a small
-   `GiftUnwrap` component so the Float, Pockets and the market share one opening moment. Fallback: the inline
-   sheet in 3.1.
-7. **`pet-goods-kit` catalog:** at least three staples at 30 Shells or less, at least three Pearl shelf duo
-   items, and at least one `starter` wrap.
-8. **`pet-holt`:** accept `/?preview=<itemId>&variant=<id>&from=pet-market` (show the item ghosted in the room,
-   nothing saved) and `/?place=<ownedId>`. Fallback: the buttons are hidden when `pet-holt` is absent; if it
-   is present but ignores the parameters, it simply opens.
-9. **`pet-cove-kit`:** make switching `pearlSpending` from `ask-first` to `open` need both partners
-   (`useMutualOptIn`-style). Fallback: either partner can switch and the other gets the inbox line.
-10. **`pet-world-kit`:** keep the names Quill (decorator crab) and Marigold (garibaldi) for these two
-    neighbours so the market's portraits and the world's neighbours are the same characters. The market draws
-    its own portraits because it does not depend on the world kit.
+Already answered by the kits, nothing to ask: `STAPLES`, `SETS`, the `another` option, the generic wallet reason,
+the shared unwrapping (`GiftReveal`), the 30-day rainy-day fallback, cheap staples, two-otter items and free wraps
+in the catalog, "Open" needing both partners, and Quill and Marigold in the world kit.
+
+Still open, none of them blocks v1:
+
+1. **`pet-goods-kit` with the platform services:** `refund(ownedId)`. Until then nothing can be sent back (3.9).
+2. **`pet-goods-kit`:** a `payWith: 'shells'` option on `purchase`, to replace the Shell route executor in 4.7.
+3. **`pet-holt`:** `/?preview=<itemId>&variant=<id>` to show an unbought piece in the room. `/?place=<ownedId>`
+   works in the Holt's v1.
 
 ### 11.6 Risks
 
 - **Kit not finished when the market is built.** Build `logic/`, `content/`, the keepers and the screens
-  against the type sketch first; the kit lands its types and stubs in wave 0. The whole of v1 uses only calls
-  already in the overview's sketch.
+  against `src/kits/pet-goods-kit/types.ts` first; every name used here is exported today.
 - **The shared wallet can hint at a gift.** Accepted and stated in the composer. Do not add a "hide balance"
   feature; it would be the suspicious thing.
 - **Rainy-day inference.** If a rainy-day parcel is opened at once, the giver may later notice the item on the
   partner's otter and guess at a hard day. The 30-day fallback (request 6) and the receiver's freedom to open
-  whenever they like blur this; the market itself reveals nothing. If the kit cannot deliver rainy-day parcels
-  in wave 2, hide that segment with a constant and say so in the `README.md`.
+  whenever they like blur this; the market itself reveals nothing.
 - **Catalog changes between app versions** change what `dailyStall` returns for the same day. Two phones on
   different bundles could briefly disagree. The stored `seen` list keeps "coming round again" truthful
   regardless; the stall itself converges once both phones update.
@@ -1124,24 +1056,44 @@ If a kit spec lands differently, adapt the market side and note it in the module
 - **Shopping pressure.** The research notes list it as a complaint about the genre. Keep the market one tap
   away from the Float, never badged for "new stock", never promoted by notification, and never the reward
   screen after self-care.
-- **Double purchase of an agreed proposal.** Guarded by the compare-and-set claim and by the kit's
-  one-per-Raft rule for duo items; test both phones open at once.
+- **No undo in v1.** The confirm step in `BuySheet` is the protection against a mistaken tap; keep it.
 
 ### 11.7 v1 versus later
 
 **v1 (ships first):** today's stall with both keepers, daily lines, the fresh table (one each, earlier tables
 kept), day rollover; Staples; the item sheet with try-on on either otter, variants, availability and owned
-lines; buying with Shells for me or for the Raft with Undo; hearts with the three-wish limit, swap sheet and
+lines; buying with Shells for me or for the Raft through the kit's `BuySheet`; hearts with the three-wish limit, swap sheet and
 "kept behind the counter"; the Wishes screen for both partners; the gift composer with note, wrap and all three
 deliveries, the crash-safe two-step write, the private wrapped mark and the daily parcel limit; the pocket strip
-with its inline opening; the welcome basket; `seen` recording (so v1.1 has history); deep links; all empty,
+with the kit's tray and reveal; the welcome basket; `seen` recording (so v1.1 has history); deep links; all empty,
 offline and unpaired states.
 
-**v1.1 (specified above, build next):** the Pearl shelf with open mode, ask-first proposals, the Shell route
-and the mode screen; Sets with the settle bonus; Coming round again; Recent buys with "Send back".
+**v1.1 (specified above, build next):** the Pearl shelf with the kit's asks, the Shell route and the mode screen;
+Sets with the settle bonus; Coming round again. Until then a link to `/pearls` (from an ask notification) shows the
+incoming and outgoing `AskCard`s alone; that is a dozen lines and belongs in v1.
 
-**Later:** "Show {partnerName}" on the item sheet (one inbox line pointing at an item, at most once an hour per
+**Later:** Recent buys with "Send back" (needs `refund`); "See it in the Holt"; "Show {partnerName}" on the item sheet (one inbox line pointing at an item, at most once an hour per
 item); a home-screen widget with today's first two items; un-sending a scheduled parcel before it is delivered;
 gifting from things I already own (belongs to Pockets and Chirps); a keeper line that reacts to the in-world
 season once the world kit is a declared dependency; filtering Staples by wear slot when opened from the Looking
 Pool.
+
+---
+
+## 12. Changes (review against the real goods kit)
+
+For an engineer who started from an earlier copy. `logic/constants.ts`, `logic/types.ts` and `logic/days.ts` as
+they stand stay valid; add `variant?` to `MarketCtx.owns`, and `WRAPPED_SHOW_DAYS`.
+
+1. `pet-market.proposals`, `proposalReduce` and `settle.ts` are gone. The goods kit owns asks. The brief named this
+   collection before the kit took the job over.
+2. Undo, Recent buys and every "send it back" line moved to later: the kit has no `refund`.
+3. Buying for me or the Raft goes through the kit's `BuySheet`; `purchase` returns `owned` as an **array**.
+4. Fresh tables are built by `stallTables` so that no item repeats; `dailyStall` is called without `owned`.
+5. The gift recovery checks `useStash()` before sending again; the daily limit is `giftsLeftToday()`.
+6. The partner's wish tab merges live wishes with private marks, because the kit hides granted wishes from the
+   giver. The mark's shape is now `{ day, wish }`.
+7. A wearable the partner already has in that colour cannot be gifted; ownership is per variant. Blankets are sold
+   for the Raft. Keepsakes and wraps are not sold; the "Wraps" segment is gone.
+8. The pocket strip uses `PocketTray` and `GiftReveal`; "See it in the Holt" waits for the Holt.
+9. Notifications and feed lines the kit already sends were removed here.

@@ -12,7 +12,7 @@ const HOUR = 3_600_000;
 const BOTH: PairTerms = { rule: { type: 'both-in' }, lapseHours: 72 };
 const T0 = 1_000_000;
 
-function part(by: string, over: Partial<PairPartDoc<Body>> = {}, meta: Partial<DocLike<unknown>> = {}): DocLike<PairPartDoc<Body>> {
+function part(by: string, over: Partial<PairPartDoc<Body>> = {}, meta: Partial<Omit<DocLike<unknown>, 'data'>> = {}): DocLike<PairPartDoc<Body>> {
   return {
     data: { v: 1, kind: 'part', sealed: true, pairId: 'p1', by, body: { text: `${by} says hi` }, sealedAt: T0, terms: BOTH, ...over },
     rev: 1, pending: false, ...meta,
@@ -245,7 +245,7 @@ describe('derivePair: my side (openToPartner, locked, waiting, status)', () => {
   });
 
   it('exposes my private draft', () => {
-    expect(derivePair({ slip: slip({ draft: { text: 'half a thought' }, draftAt: 4 }) }, ctx()).draft).toEqual({ text: 'half a thought' });
+    expect(derivePair({ slip: slip({ draft: [{ text: 'half a thought' }], draftAt: 4 }) }, ctx()).draft).toEqual({ text: 'half a thought' });
   });
 
   it('nextBoundaryDelay points at the next guard or opening time, clamped', () => {
@@ -313,7 +313,7 @@ describe('plans', () => {
     expect(plan.ops).toEqual([
       { op: 'del', coll: C, id: 'p1.p.a', opts: { ifRev: 2 } },
       { op: 'merge', coll: C, id: 'p1.g', patch: { v: 1, kind: 'gate', pairId: 'p1', touch: { a: T0 + 1000 } }, opts: { ifRev: 0 } },
-      { op: 'merge', coll: C, id: 'p1.s.a', patch: { v: 1, kind: 'slip', pairId: 'p1', draft: { text: 'a says hi' }, draftAt: T0 + 1000 },
+      { op: 'merge', coll: C, id: 'p1.s.a', patch: { v: 1, kind: 'slip', pairId: 'p1', draft: [{ text: 'a says hi' }], draftAt: T0 + 1000 },
         opts: { private: true } },
     ]);
   });
@@ -341,8 +341,18 @@ describe('plans', () => {
   });
   it('saveDraft merges into the private slip; null clears', () => {
     expect(planSaveDraft(C, 'p1', ctx(), { text: 'd' }).ops[0]).toMatchObject({ op: 'merge', id: 'p1.s.a', opts: { private: true },
-      patch: { draft: { text: 'd' }, draftAt: T0 + 1000 } });
+      patch: { draft: [{ text: 'd' }], draftAt: T0 + 1000 } });
     expect(planSaveDraft(C, 'p1', ctx(), null).ops[0]).toMatchObject({ patch: { draft: null } });
+  });
+  it('a new draft replaces the old one whole: no field of an earlier draft survives, and nulls are kept', () => {
+    const p = new Phone<Body>(new FakeServer(), 'a', 'b', C, 'p1');
+    p.write(planSaveDraft(C, 'p1', p.ctx(), { text: 'one', photo: 'x' }).ops);
+    p.write(planSaveDraft(C, 'p1', p.ctx(), { text: 'two', pick: null }).ops);
+    expect(derivePair(p.snapshot(), p.ctx()).draft).toEqual({ text: 'two', pick: null });
+  });
+  it('a successful edit also clears what the composer autosaved', () => {
+    const plan = planEdit(C, 'p1', { mine: part('a') }, ctx(), { text: 'n' });
+    expect(plan.ops[2]).toMatchObject({ op: 'merge', id: 'p1.s.a', patch: { draft: null }, opts: { private: true } });
   });
 });
 

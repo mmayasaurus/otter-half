@@ -38,7 +38,7 @@ export function partnerSeesLine(share: ShareLevel, partnerName?: string | null):
     case 'me':
       return `Only you. On ${partnerName?.trim() ? `${who}'s` : "your partner's"} phone this goal doesn't exist.`;
     case 'sky':
-      return `${who} sees an unnamed quiet goal, and a shell on the water when you finish. No title, no schedule.`;
+      return `${who} sees a wordless glint on the water when you finish. No title, no icon, no schedule.`;
     case 'full':
       return `${who} sees the title and icon, and a mark when you finish. Never your schedule or what you set aside.`;
   }

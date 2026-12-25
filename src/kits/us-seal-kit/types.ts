@@ -130,7 +130,8 @@ export interface PairSlipDoc<T = Json> {
   v: 1;
   kind: 'slip';
   pairId: string;
-  draft?: T;
+  /** Boxed in a one-element list: a merge replaces lists whole, so old fields never bleed into a new draft. */
+  draft?: [T];
   draftAt?: number;
   seenAt?: number;
 }

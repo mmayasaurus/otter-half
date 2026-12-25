@@ -1,13 +1,13 @@
-// Unit tests for the pure helpers behind the tooling.  Run: node --test scripts/test/
+// Unit tests for the pure helpers behind the tooling.  Run: node --test scripts/test/*.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { checkFileImports, findImports } from '../lib/boundaries.mjs';
 import { planRun } from '../lib/harness.mjs';
-import { extractPair } from '../lib/pw.mjs';
+import { extractPair, neighbourNoise } from '../lib/pw.mjs';
 import { groupByOwner, ownerOf, parseTsc, splitByTarget } from '../lib/tsdiag.mjs';
-import { ROOT, formatBytes, formatMs, intOption, parseArgs, resolveTarget, rmrf, slug, uniqueTag } from '../lib/util.mjs';
+import { ROOT, formatBytes, formatMs, intOption, parseArgs, patience, resolveTarget, rmrf, slug, uniqueTag } from '../lib/util.mjs';
 
 test('parseArgs: flags, values, positionals and errors', () => {
   assert.deepEqual(parseArgs(['us-lists', '--hd', '--w', '360', '--theme=dark'], { hd: 'boolean', w: 'string', theme: 'string' }), { _: ['us-lists'], hd: true, w: '360', theme: 'dark' });
@@ -127,6 +127,10 @@ test('import boundaries for features and kits', () => {
   assert.deepEqual(check('src/features/us-lists/screens/deep/A.tsx', "import x from '../../logic';"), [], 'relative imports inside the module are fine');
   assert.deepEqual(check('src/kits/word-kit/index.ts', "import { x } from '@/features/word-ladder/rules';"), ['imports-feature']);
   assert.deepEqual(check('src/kits/word-kit/index.ts', "import { x } from '@/kits/word-kit/dict';"), [], 'a kit may import its own files by alias');
+  const testing = "import { realDict } from '@/kits/word-kit/testing';";
+  assert.deepEqual(check('src/kits/word-tiles-kit/rack.test.ts', testing), [], 'tests may use a kit\'s testing entry');
+  assert.deepEqual(check('src/kits/word-tiles-kit/fixtures.ts', testing), []);
+  assert.deepEqual(check('src/kits/word-tiles-kit/rack.ts', testing), ['deep-kit-import'], 'shipped code may not');
 });
 
 test('import boundaries between core areas', () => {
@@ -140,6 +144,7 @@ test('import boundaries between core areas', () => {
   assert.deepEqual(check('src/core/shell/App.tsx', "import { MatchLobby } from '@/core/match'; import { Screen } from '@/core/ui';"), []);
   assert.deepEqual(check('src/core/shell/Home.tsx', "import Widget from '@/features/us-lists/Widget';"), ['core-imports-feature']);
   assert.deepEqual(check('src/core/gamekit/x.ts', "import { cards } from '@/kits/table-cards';"), ['core-imports-kit']);
+  assert.deepEqual(check('src/core/rewards/index.ts', "export * from '@/kits/meta-economy';"), [], 'a facade re-exports its kit');
   assert.deepEqual(check('src/main.tsx', "import { App } from '@/core/shell/App';"), [], 'files outside modules are not checked');
 });
 
@@ -180,4 +185,26 @@ test('planRun: scenario file, route and screenshot folder', () => {
   const core = planRun('src/core/registry');
   assert.deepEqual([core.id, core.baseRoute], ['registry', '/']);
   assert.throws(() => planRun('meta-does-not-exist-anywhere'), /cannot find/);
+});
+
+test('patience grows with the load per core, up to 4', () => {
+  assert.deepEqual([0.5, 8, 9, 40, 64, 400].map((load) => patience(load, 4)), [1, 1, 2, 3, 4, 4]);
+});
+
+test('neighbourNoise: failures of other modules do not count, failures of this one do', () => {
+  const failed = (url) => ({ kind: 'console.error', text: 'Failed to load resource: the server responded with a status of 500', url });
+  const error = (text, url = '') => ({ kind: 'console.error', text, url });
+  assert.equal(neighbourNoise(failed('http://127.0.0.1:5173/src/features/us-chat/feature.ts'), 'us-lists'), 'src/features/us-chat/feature.ts');
+  assert.equal(neighbourNoise(failed('http://127.0.0.1:5173/src/kits/meta-hub/shell.ts?t=1'), 'us-lists'), 'src/kits/meta-hub/shell.ts');
+  assert.equal(neighbourNoise(failed('http://127.0.0.1:5173/src/features/us-lists/App.tsx'), 'us-lists'), null);
+  assert.equal(neighbourNoise(failed('http://127.0.0.1:5173/src/core/ui/index.ts'), 'us-lists'), null);
+  assert.equal(neighbourNoise(failed('http://127.0.0.1:5173/api/docs'), 'us-lists'), null);
+  assert.equal(neighbourNoise(error('boom', 'http://127.0.0.1:5173/src/features/us-chat/App.tsx'), 'us-lists'), null);
+
+  const block = error('[shell] block meta-hub:hub-runtime in app.overlay failed TypeError: x');
+  assert.equal(neighbourNoise(block, 'us-lists'), 'block meta-hub:hub-runtime');
+  assert.equal(neighbourNoise(block, 'meta-hub'), null, 'the kit that owns the block must hear about it');
+  assert.equal(neighbourNoise(error('TypeError: x The above error occurred in one of your React components. … using the error boundary you provided, Isolate.'), 'meta-hub'), '');
+  assert.equal(neighbourNoise(error('TypeError: x … using the error boundary you provided, ErrorBoundary.'), 'us-lists'), null);
+  assert.equal(neighbourNoise({ kind: 'uncaught error', text: block.text, url: '' }, 'us-lists'), null);
 });

@@ -120,11 +120,10 @@ Body, top to bottom. Blocks 1 to 4 appear only when they apply; several may show
    Tap → `/plan/:destinationId`.
    While my otter is away this block is replaced by one line: "One trip at a time. The map keeps until {otter}
    is home."
-7. **Further out.** Compact rows for `DESTINATIONS` not currently available: silhouette swatch in the
-   destination palette, name, and one hint line built from its `unlock` (first that applies): stage → "Opens
-   when one of you is a {stage name}"; `coupleTides` → "Opens at {n} tides together"; season → "A {season name}
-   place"; tide → "Shows itself at the lowest tide". Not tappable. Never shows a percentage or a countdown of
-   days.
+7. **Further out.** Compact rows for `DESTINATIONS` whose `destinationStatus(d, ctx).open` is false (same `ctx`
+   as 4.2): `DestinationArt variant="thumb" dimmed`, then for a place not yet `known` its `rumour`, else its
+   name; and one hint line, `blockerText(status.blockers[0], at)` from the world kit. Not tappable. Never shows
+   a percentage.
 
 States: loading shows the cached state at once (no spinner; `Skeleton` cards only on a first-ever cold load).
 Empty (no available destination, should not happen because Cove's Edge has no requirement): `EmptyState`
@@ -183,16 +182,18 @@ when you're back in range."
    "Unpack".
 2. **Story.** `story.beats` one paragraph at a time ("Next" reveals the following beat; all beats at once when
    the story-pace setting is "all" or reduced motion is on). `NeighbourArt` (72 px, `pose="wave"`) beside the
-   beat that follows the midpoint when `story.neighbourId` is set. Under the last beat, the satchel reveal:
+   beat whose `story.beatKinds` entry is `'neighbour'` when `story.neighbourId` is set. Under the last beat, the satchel reveal:
    "In the satchel: {a} packed {item}. {b} packed {item}." (riders: "{b} packed a nap.").
 3. **Discovery.** `DiscoveryCard`: kind icon, title, `RarityDot`, text, "First time anyone's seen this" badge
    when `loot.discoveryIsNew`, else "An old favourite". Then one opinion line per crew otter (section 4.6). If
-   a fact unlocked: a "Field note" inset with the fact title, body and its hedge label.
+   a fact unlocked (`granted.facts[0] ?? loot.factId`): a "Field note" inset with the `factCard` title, body and
+   its `HEDGE_LABELS` label.
 4. **What came home.** Keepsake `ItemCard` (or the line "Pockets were full: {n} Shells instead"), side finds
    as small `ItemArt` tiles or Shell chips, `Currency` rows for Shells, the Pearl on a joint voyage ("Two
    paddles. One Pearl.") or its Shell stand-in, Bond XP. Amounts shown are the amounts actually granted.
-5. **Question.** `discovery.question`; three reply cards as a radio group; then my fill-in line: the prompt
-   from `story.blanks` for me, a `TextField` (label = the prompt, max 60 characters, single line, optional).
+5. **Question.** `discovery.question`; three reply cards as a radio group; then my fill-in line from my entry in
+   `story.blanks`: a `TextField` (label = `prompt`, max 60 characters, single line, optional) with a live preview
+   under it, `fillBlank(stem, answer)`.
    Primary button: crew of one "Send it" / crew of two "Seal it". No editing afterwards; the button label and
    the caption "Sealed replies can't be reopened." say so. A link "Later" leaves the flow at this card; the
    voyage then shows as a Question card on the Lookout.
@@ -212,12 +213,14 @@ Replies block states:
 | Crew of two, theirs sealed, I have not replied | A closed clamshell with their otter's avatar: "{name} sealed a reply." Button "Answer to open both". |
 | Opened, both real | Both replies side by side, the match or contrast scene (section 4.7), both lines. |
 | Opened with a stand-in, seen by the one who replied | My reply; "{their otter} had a go at {name}'s line:" + the stand-in reply and line, drawn in a pencil style. |
-| Opened with a stand-in, seen by the one stood in for | Their reply still sealed. "{my otter} kept your seat warm and answered for you: …" Button "Add your own". |
+| Opened with a stand-in, seen by the one stood in for | Their reply still sealed, no pair scene (it would give the sealed pick away). "{my otter} kept your seat warm and answered for you: …" Button "Add your own". |
 | Viewer holds no seat | Replies appear once opened; before that "Sealed in the satchel." |
 | Nobody has replied | Crew: the question with "Answer". Non-crew: nothing. |
 
-Postcard block: `PostcardPreview` (the destination's postcard `ItemArt` at 280 px wide with the two lines
-lettered beneath) once the postcard exists; before that, for crew, one line "The postcard gets written when the
+Postcard block: `PostcardPreview` once `reveal` exists: `DestinationArt variant="postcard"` at 280 px wide with
+the crew's lines lettered beneath, always drawn from this voyage's own story and replies, never from the
+inventory item (a place has at most three card items, and Cove's Edge has none; section 4.8). A line still sealed
+to the viewer reads "(still sealed)". Before that, for crew, one line "The postcard gets written when the
 question's answered."
 
 Non-crew viewer before settle: hero and "Back from {place}. The story's still in the satchel."
@@ -259,7 +262,7 @@ export const VOYAGE = {
     fluff: ['paddle'], paddler: ['paddle', 'drift'], pocketer: ['paddle', 'drift'],
     forager: ['paddle', 'drift', 'long'], raftmate: ['paddle', 'drift', 'long'], keystone: ['paddle', 'drift', 'long'],
   },
-  fluffDestinationId: 'coves-edge',   // if absent from DESTINATIONS: the first entry of availableDestinations
+  fluffDestinationId: 'cove-edge',   // if absent from DESTINATIONS: the first entry of availableDestinations
   mergeWindowMs: 90_000,
   replyWindowMs: 24 * 60 * 60_000,
   sideFindMax: 3, sideFindShells: 3,
@@ -274,7 +277,8 @@ export const VOYAGE = {
 ### 4.2 What I may choose
 
 - Destinations: `availableDestinations({ stages: [myStage], coupleTides: useTides().together, at: new
-  Date(now()), hemisphere })`. If `myStage === 'fluff'` the list is further cut to `fluffDestinationId`.
+  Date(now()), hemisphere, seasonsOn })`, the last two from `useCoveSettings()`. Pass the same context to
+  `destinationStatus`. If `myStage === 'fluff'` the list is further cut to `fluffDestinationId`.
 - Lengths at a destination: `destination.lengths ∩ lengthsByStage[myStage]`, in order paddle, drift, long.
 - A length is affordable when `useWarmth().now >= cost`.
 - My berth is free when the dock has no berth for me or `now() >= berth.returnsAt`.
@@ -302,7 +306,7 @@ All four go through one action, `board(choice)`, which needs the server. `choice
    stop: `away` "{otter} is already out. One trip at a time."; `gone` "They just got back. Catch the next
    tide."
 2. One `db.batch`, all or nothing:
-   - `set pet-voyages.dock/now` with my berth filled, `ifRev` = the dock revision read (0 if it did not exist);
+   - `set pet-voyages.dock/now` with my berth filled and every other field kept, `ifRev` = the dock revision read (0 if it did not exist);
    - `new`: `set` the voyage document with `ifRev: 0`, crew = my seat only;
    - `merge` / `hop` / `ride`: `merge` the voyage with `{ crew: { [me]: seat } }`, `ifRev` = its revision read.
    A new seat has `care: 0`, `cost` as planned, no `paidAt`.
@@ -311,7 +315,9 @@ All four go through one action, `board(choice)`, which needs the server. `choice
    stop.
 4. Paddling seats only: `spendWarmth(cost, 'voyage:' + voyageId)`.
    - `true` → `db.merge` the voyage with `{ crew: { [me]: { paidAt: now() } } }`.
-   - `false` or a thrown error → `abortBoarding()`: one batch that clears my berth (`ifRev`) and either removes
+   - An `OfflineError` means "no answer", so the Warmth may already be spent: keep the seat and merge `paidAt`
+     anyway (it is queued). A rare free trip is fine; a second charge or a vanished boat is not.
+   - `false` or any other error → `abortBoarding()`: one batch that clears my berth (`ifRev`) and either removes
      my seat (`merge` with `{ crew: { [me]: null } }`) or, if I am the only crew member, deletes the voyage
      document (`ifRev`). Toast "Not quite warm enough after all. Nothing was spent."
 5. `setWhereabouts({ state: 'voyage', until: returnsAt, label: destination.name })`.
@@ -335,10 +341,10 @@ There is no cancel and no early recall in v1; the confirm happens on the Plan sc
   `mine = min(3, count of my own care entries with seat.joinedAt < entry.at <= voyage.returnsAt)` using
   `useCareRange(day.key(joinedAt), day.key(returnsAt))` filtered to `by === me`. If `mine !== seat.care`, plain
   `db.merge` of `{ crew: { [me]: { care: mine } } }`. Every care kind counts once; undone entries drop out.
-- Side finds earned = `min(sideFindMax, story.sideFinds.length, Σ crew care)`. The UI shows only the total.
-- Whereabouts: set at boarding. `useVoyageUpkeep()` sets mine back (`{ state: 'resting' }` if
-  `useLowTide().on`, else `{ state: 'home' }`) once `now() >= returnsAt` and my whereabouts still carry this
-  voyage's `until`. The cove kit is expected to treat an expired `until` as home on the other phone.
+- Side finds earned = `min(sideFindMax, Σ crew care)`. The UI shows only the total. The kit offers 0 to 3 item
+  candidates (`story.sideFinds`); a find with no candidate pays Shells, so care always brings something back.
+- Whereabouts: set at boarding, never set back. The cove kit reads an expired voyage as home (or resting) on both
+  phones by itself, and `setWhereabouts` rejects `'resting'`.
 
 ### 4.5 Return and settle
 
@@ -354,17 +360,24 @@ There is no cancel and no early recall in v1; the confirm happens on the Plan sc
 My own step (pure, `myStep(voyage, replies, me, unpacked)`): `homecoming` (ashore, or asking and not unpacked) →
 `question` (unpacked, no reply of mine) → `waiting` (my reply in, phase asking) → `reveal` (phase open).
 
-**`noticeReturns()`** (App and Widget): for each berth in the dock with `now() >= returnsAt` whose voyage has
-crew, send the return notice with its idempotency key (section 7). No document write.
+**`noticeReturns()`** (App and Widget): for each berth in the dock with `now() >= returnsAt` whose cached voyage
+has no `noticedAt`, claim it with `db.update` (set `noticedAt = now()`); only the phone whose claim lands sends the
+return notices (section 7). The claim matters: sending the same notice key again would mark a read item unread.
+
+**`db.update` rule for this whole module.** Returning `undefined` from `fn` **deletes the document**. "Abort"
+below always means: throw a private `Skip` error inside `fn` and catch it outside. Never return `undefined`; if
+`cur` is missing, abort too.
 
 **`arrive(voyageId)`** runs when a crew member opens face B:
 
 1. `syncSideCare()` for this voyage.
-2. If no `story`: **settle** with `db.update(coll, id, fn)`; `fn` returns `undefined` (abort) when `cur.story`
-   already exists, otherwise adds:
-   - `story` = `composeVoyageStory({ seed: id, destinationId, length, crew: seats mapped to { memberId, aboard:
-     role === 'paddling' ? 'paddling' : 'riding-along', packed }, season: sky.season, tide: sky.tide, seen:
-     ids from useDiscoveries() })`, stored whole (beats, discoveryId, sideFinds, blanks, neighbourId);
+2. If no `story`: wait for `loadWorldPack()` and `useStoryInputs().ready` (the button keeps its spinner), then
+   **settle** with `db.update(coll, id, fn)`; `fn` aborts when `cur.story` already exists, otherwise adds:
+   - `story` = `composeVoyageStory(ctx, pack)`, stored whole, composed inside `fn` from `cur` (it is pure), with
+     `ctx = { seed: id, destinationId, length, crew, home, season, tide, timeOfDay, seen, usage, owned }`: `crew` =
+     each seat as `crewMember(otter, role === 'paddling' ? 'paddling' : 'riding-along', packed)`, launcher first;
+     `home` = the Raft's other otter when it holds no seat; `season`, `tide`, `timeOfDay` from `voyage.sky`; the
+     last three from `useStoryInputs()`;
    - `loot` = `planLoot(...)` (below); `settledBy: me`; `settledAt: now()`.
 3. If `settledBy === me` and not `lootDone`: run `grantLoot()` (below).
 4. `claimSideFinds()` (below).
@@ -378,45 +391,50 @@ Only crew phones settle. A non-crew partner never triggers it.
 |---|---|
 | `shells`, `xp` | from the length row; `xp += jointXp` when joint |
 | `joint` | exactly two seats, both `role === 'paddling'` with `paidAt` |
-| `keepsakeItemId` | first non-null of: `discovery.keepsakeItemId` if not owned by either; `pickUnowned(keepsake ids of this destination's other discoveries, id)`; `pickUnowned(ids of findItems({ kind: 'keepsake', source: 'voyage' }), id)`; else `null` |
+| `day` | `day.key(returnsAt)` on the settling phone, stored so a takeover in another time zone uses the same day |
+| `keepsakeItemId` | first non-null of: `story.keepsakeItemId` (the kit sets it only when new and not owned); `pickUnowned(keepsake ids of this destination's other discoveries, id)`; `pickUnowned(ids of findItems({ kind: 'keepsake', source: 'voyage' }), id)`; else `null` |
 | `keepsakeOwner` | `'raft'` when the crew has two members (any roles), else the sole crew member |
 | `factId` | `discovery.factId` if set and not in `useFacts()` |
-| `discoveryIsNew` | `discoveryId` not in `useDiscoveries()` |
+| `discoveryIsNew` | `!story.isRevisit` |
 
-**`grantLoot()`**: every step is idempotent, so it is safe to repeat.
+**`grantLoot()`**: every payment is keyed, so it is safe to repeat. A grant that returns `duplicate: true` was
+already paid by an earlier run of this same voyage: count the planned amount in `granted`, not 0.
 
 1. `rewards.grant({ feature: 'pet-voyages', reason: 'pet.voyage.return', shells, xp, key: 'pet-voyages:return:' + id })`.
-2. Joint: `rewards.grant({ …, reason: 'pet.voyage.joint', pearls: 1, key: 'pet-voyages:pearl:' + day.key(returnsAt) })`.
-   One voyage Pearl per local day: if the call returns 0 Pearls, grant `pearlAltShells` Shells instead with key
-   `'pet-voyages:pearl-alt:' + id` and show "The pearl bed gives one a day. Extra Shells this time."
-3. Keepsake: if `keepsakeItemId`, and `useInventory()` holds no item with `meta.voyageId === id && meta.slot ===
-   'keepsake'`, call `grantItem(keepsakeItemId, { to: keepsakeOwner, via: 'voyage', meta: { voyageId: id, slot:
-   'keepsake', destinationId } })`. If `null`: `rewards.grant` `noKeepsakeShells` with key
+2. Joint: one voyage Pearl per `loot.day`. First claim the day on the dock with `db.update`: if
+   `dock.pearls[loot.day]` is free, set it to this voyage id (keep the newest 10 days); abort if taken. If the day
+   is ours, `rewards.grant({ …, reason: 'pet.voyage.joint', pearls: 1, key: 'pet-voyages:pearl:' + loot.day })`.
+   If another voyage holds it, grant `pearlAltShells` Shells with key `'pet-voyages:pearl-alt:' + id` and show
+   "The pearl bed gives one a day. Extra Shells this time." (The claim is what lets a repeat tell "I was already
+   paid" from "today's Pearl went to another trip".)
+3. Keepsake: `grantItem(keepsakeItemId, { to: keepsakeOwner, via: 'voyage', key: 'voyage:' + id + ':find',
+   quiet: true, meta: { from: destination.name, voyageId: id, line: discovery.title } })`; the `key` makes a repeat
+   return the same item. If `null`: `rewards.grant` `noKeepsakeShells` with key
    `'pet-voyages:nokeep:' + id`.
-4. `recordDiscovery(discoveryId)`; `unlockFact(factId)` if set.
-5. `stats.record('pet-voyages', { result: 'done', mode: length, vs: joint ? 'partner' : 'solo' })` and the feed
-   post (section 7), both guarded by the same flag as step 6.
-6. `db.merge` `{ lootDone: true, granted: { shells, pearls, xp } }` with the amounts actually returned.
+4. The feed post (section 7), and, only on the phone named in `settledBy`, `stats.record('pet-voyages',
+   { result: 'done', mode: length, vs: joint ? 'partner' : 'solo', key: id })`.
+5. `commitStory(id, story, crewIds)` from the world kit. It records the discovery, the facts and the lines used;
+   do not also call `recordDiscovery` or `unlockFact`. It counts usage, so it runs last, just before the flag.
+6. `db.merge` `{ lootDone: true, granted: { shells, pearls, xp, facts: newFacts } }`.
 
 Takeover: if a crew phone sees `story` without `lootDone` and `now() - settledAt > takeoverMs`, it runs
 `grantLoot()` itself.
 
 **`claimSideFinds()`** (any crew phone, any time after settle): while `sideGranted < earned`: `db.update` to
-set `sideGranted = k + 1` (abort if it changed), then for candidate `story.sideFinds[k]`: if neither partner
-owns it and no inventory item has `meta.voyageId === id && meta.slot === 'side.' + k`, `grantItem(itemId, {
-to: 'raft', via: 'voyage', meta: { voyageId: id, slot: 'side.' + k } })`; otherwise `rewards.grant`
-`sideFindShells` with key `'pet-voyages:side:' + id + ':' + k`. A partner who logged care during the trip but
+set `sideGranted = k + 1` (abort if it changed), then for candidate `story.sideFinds[k]`: if there is one and
+neither partner nor the Raft owns it, `grantItem(itemId, { to: 'raft', via: 'voyage', key: 'voyage:' + id +
+':side.' + k, quiet: true, meta: { from: destination.name, voyageId: id } })`; otherwise `rewards.grant`
+`sideFindShells` with key `'pet-voyages:side:' + id + ':' + k`. A crash between claim and grant can lose one small
+find; that is accepted. A partner who logged care during the trip but
 opens later therefore still adds their finds; the other partner sees them appear on the finished page.
 
 ### 4.6 The otter's own opinion
 
-Each otter has stable taste, independent of what its human answers.
-`opinionFor(discovery.otterOpinion, memberId, discovery.id)`: order `not-for-me < unsure < likes < loves`;
-`r = rng(memberId + '|' + discovery.id).next()`; `r < 0.6` → the base opinion; `r < 0.8` → one step warmer;
-otherwise one step cooler; clamp at both ends. Deterministic forever, so an otter never changes its mind about
-a thing and partners slowly learn each other's otter's tastes. The discovery card shows one opinion line per
-crew otter, picked from the opinion copy (6.3) with `rng(voyageId + memberId)`. "Not for me" is a matter of
-taste, drawn with the `thoughtful` face; it is never distress.
+Each otter has stable taste, independent of what its human answers. It comes from the world kit, so Field Notes
+always agrees with the story: `opinionOf(discoveryId, memberId, pack)` for the face and
+`opinionLine(discoveryId, otter, pack)` for the one line per crew otter. Deterministic forever, so an otter never
+changes its mind about a thing and partners slowly learn each other's otter's tastes. This module writes no
+opinion rules or copy of its own. "Not for me" is a matter of taste, drawn with the `thoughtful` face; it is never distress.
 
 ### 4.7 Replies, sealing and the stand-in
 
@@ -441,31 +459,41 @@ taste, drawn with the `thoughtful` face; it is never distress.
   collection changes. A non-null decision is written with `db.update` as `reveal = { ...decision, at, by }`,
   aborting if `reveal` exists.
 - `pair` = `'match'` when the two reply ids (real or stand-in) are equal, else `'contrast'`. Both pay the same:
-  `rewards.grant({ xp: pairXp, reason: 'pet.voyage.pair', key: 'pet-voyages:pair:' + id })`. Match scene:
+  `rewards.grant({ feature: 'pet-voyages', xp: pairXp, reason: 'pet.voyage.pair', key: 'pet-voyages:pair:' + id })`. Match scene:
   `OtterPair scene="cheer"` with a match line; contrast scene: `OtterPair scene="side-by-side"` with faces
   `['cheeky', 'curious']` and a contrast line (6.3).
-- **Stand-in** (pure, `standInReply(discovery, traits, seed)`): score each reply as
-  `Σ over its trait deltas of delta × (traits[trait] − 50)`; take the highest; ties broken by
-  `rng(seed).pick`. The line is `rng(seed + '|line').pick(STANDIN_FILLERS[dominantTrait])`, where the dominant
+- **Stand-in** (pure, `standInReply(discovery, traits, seed)`): the reply is the world kit's
+  `otterPicksReply(discovery, traits, seed)`. The line is `rng(seed + '|line').pick(STANDIN_FILLERS[dominantTrait])`, where the dominant
   trait is the highest of the otter's five (ties in the order pluck, wonder, tenderness, mischief, stillness).
   `seed = voyageId + '|' + memberId`.
 - **Late reply.** A member stood in for can still answer at any time. Their write uses the seal key, which
   opens the first replier's sealed document for both. The phone then merges `{ reveal: { late: { at } } }`; the
   finished page shows both real replies and recomputes the pair scene from them. The stand-in stays visible as
-  a small pencilled footnote. No second pair reward.
+  a small pencilled footnote. No second pair reward. The same phone then completes the postcard (4.8).
 
 ### 4.8 Postcard
 
-Written once per voyage, the moment `reveal` is first set. The phone that wrote `reveal` claims it with
-`db.update` (`postcard = { by: me, at }`, abort if present), then, unless an inventory item already has
-`meta.voyageId === id && meta.slot === 'postcard'`, calls
-`grantItem(destination.postcardItemId, { to: 'raft', via: 'voyage', quiet: true, meta })` and merges
-`postcard.ownedId`. `meta` is flat: `voyageId`, `slot: 'postcard'`, `destinationId`, `discoveryId`, `length`,
-`day` (local day of return on the granting phone), `crew` (member ids joined by `,`), and for each crew member
-`line.<memberId>` = "{prompt with the blank filled}" and `by.<memberId>` = `'self' | 'auto' | 'standin'`. This
-is everything `pet-almanac` needs to draw the album without reading this module's collections. If the claimer
-never completes (claim older than `takeoverMs`, no `ownedId`), any crew phone repeats the grant with the same
-inventory check. A late reply does not rewrite the postcard in v1.
+Every opened voyage shows a drawn postcard on its finished page (3.3). The collectable card item for the album is
+granted once, the moment `reveal` is first set, when `destination.postcardItemId` exists (Cove's Edge has none:
+skip this section's grant, merge `postcard.none: true`).
+
+The phone that wrote `reveal` claims it with `db.update` (`postcard = { by: me, at }`, abort if present), then
+calls `grantItem(destination.postcardItemId, { to: 'raft', via: 'voyage', key: 'voyage:' + id + ':postcard',
+quiet: true, meta })`. Look at `owned.meta?.voyageId`: if it is this voyage, merge `postcard.ownedId`; if not, all
+three views of this place are already owned and the kit handed back an older card: merge `postcard.none: true` and
+never touch that card's `meta`.
+
+`meta` holds **at most 8 keys** (the goods kit drops the rest), all of them ones `pet-almanac` reads: `voyageId`,
+`discoveryId`, `day` (`loot.day`), `crew` (member ids joined by `,`), and for each crew member `line.<memberId>` =
+`fillBlank(stem, answer)` and `by.<memberId>` = `'self' | 'auto' | 'standin'`. The place follows from the item id.
+
+**Never copy a sealed line.** The inventory is shared, so in `'standin'` mode the card carries the stand-in's line
+only; the replier's `line.` and `by.` keys are left out while their reply is still sealed to the partner. When a
+late reply opens both, the late replier's phone calls `setMeta(postcard.ownedId, …)` with both real lines and
+`by.… = 'self' | 'auto'` (skip when `postcard.none`).
+
+If the claimer never completes (claim older than `takeoverMs`, neither `ownedId` nor `none`), any crew phone
+repeats the grant; the `key` keeps it single.
 
 ### 4.9 Dev fast mode
 
@@ -517,7 +545,7 @@ No private documents other than settings; no ephemeral channel traffic in v1 (do
 
 ```ts
 import type { MemberId, ServerTime } from '@/kits/pet-otter-kit';
-import type { VoyageLength, VoyageStory, CoveSeason } from '@/kits/pet-world-kit';
+import type { VoyageLength, VoyageStory, CoveSeason, TideLevel, TimeOfDay } from '@/kits/pet-world-kit';
 import type { ItemId } from '@/kits/pet-goods-kit';
 
 export type VoyageId = string;
@@ -526,7 +554,11 @@ export interface Berth {
   voyageId: VoyageId; destinationId: string; length: VoyageLength;
   departedAt: ServerTime; returnsAt: ServerTime;
 }
-export interface DockDoc { v: 1; berths: Record<MemberId, Berth | null> }   // a berth is free once now >= returnsAt
+export interface DockDoc {
+  v: 1;
+  berths: Record<MemberId, Berth | null>;     // a berth is free once now >= returnsAt
+  pearls?: Record<string, VoyageId>;          // local day → the voyage that holds that day's Pearl; newest 10
+}
 
 export interface CrewSeat {
   role: 'paddling' | 'riding';
@@ -539,7 +571,7 @@ export interface CrewSeat {
 }
 
 export interface Loot {
-  shells: number; xp: number; joint: boolean;
+  shells: number; xp: number; joint: boolean; day: string;    // local day of return, fixed at settle
   keepsakeItemId: ItemId | null; keepsakeOwner: MemberId | 'raft';
   factId: string | null; discoveryIsNew: boolean;
 }
@@ -557,15 +589,17 @@ export interface VoyageDoc {
   destinationId: string; length: VoyageLength;
   departedAt: ServerTime; returnsAt: ServerTime;
   launchedBy: MemberId; fast?: true;
-  sky: { season: CoveSeason; tide: string; special?: 'tide' | 'season' };   // captured at launch
+  // captured at launch: coveSeason(at, hemisphere), storyTide(at), timeOfDay(at)
+  sky: { season: CoveSeason; tide: TideLevel; timeOfDay: TimeOfDay; special?: 'tide' | 'season' };
+  noticedAt?: ServerTime;                                   // return notices were sent (section 4.5)
   crew: Record<MemberId, CrewSeat>;
   // set at settle
   story?: VoyageStory; loot?: Loot; settledBy?: MemberId; settledAt?: ServerTime;
-  lootDone?: boolean; granted?: { shells: number; pearls: number; xp: number };
+  lootDone?: boolean; granted?: { shells: number; pearls: number; xp: number; facts: string[] };
   sideGranted?: number;                                     // 0..3, only grows
   // set at reveal
   reveal?: Reveal;
-  postcard?: { by: MemberId; at: ServerTime; ownedId?: string };
+  postcard?: { by: MemberId; at: ServerTime; ownedId?: string; none?: true };
 }
 
 export interface ReplyDoc { voyageId: VoyageId; replyId: string; line: string; auto?: true }
@@ -584,10 +618,12 @@ year, spread over twelve monthly collections.
 | Berth + voyage create or seat join | the boarding phone | one `db.batch` with `ifRev` on both documents | re-plan and retry; yields merge or `blocked` |
 | `paidAt`, `care`, role demotion | the seat's own member | plain `merge` on keys only that member writes | none possible |
 | Settle | first crew phone at return | `db.update`, abort if `story` exists | loser reads the winner's story |
-| `sideGranted` step, `postcard` claim, `reveal` | any crew phone | `db.update`, abort if already advanced | loser does nothing |
+| `noticedAt`, `sideGranted` step, `postcard` claim, `reveal`, the day's Pearl on the dock | any crew phone | `db.update`, abort if already advanced | loser does nothing |
 | Reply | its author | `set` with `ifRev: 0`, sealed | second device sees the first reply |
 | Shells, Pearls, XP, feed, notices | any | platform idempotency keys | pays or posts once |
-| Items | the claimer | claim by compare-and-set, then `grantItem`, guarded by an inventory check on `meta.voyageId` + `meta.slot` | takeover after 10 minutes repeats safely |
+| Items | the claimer | claim by compare-and-set, then `grantItem` with an idempotency `key` (`voyage:<id>:find`, `:side.<k>`, `:postcard`) | takeover after 10 minutes repeats safely |
+
+"Abort" is a thrown `Skip`, never a returned `undefined`: that would delete the voyage (section 4.5).
 
 ### 5.4 Unpacked marks
 
@@ -601,10 +637,10 @@ Private to me by construction; the partner's unpacked state is unknowable to my 
 ### 6.1 Owned by the world kit (used here, not written here)
 
 Destinations, discoveries with questions and three replies each, story skeletons, satchel items, neighbours,
-fact cards. This module needs from them: every blank prompt ends in a single blank that reads well with a short
-noun phrase ("The best part was ____."); every `Reply` has an id unique within its discovery and at least one
-trait delta; `story.sideFinds` has three candidate item ids. If `story.blanks` has no entry for a crew member
-the fallback prompt is "The best part was ____."
+fact cards, the otters' opinions and their lines. What the kit gives: each `story.blanks` entry has a `prompt` and
+a `stem` with a single `____`; every `Reply` has an id unique within its discovery and at least one trait delta;
+`story.sideFinds` has 0 to 3 candidate item ids (more for longer trips). If `story.blanks` has no entry for a crew
+member the fallback is prompt "The best part", stem "The best part was ____."
 
 Satchel tile presentation is ours: icon, name, blurb on demand. The tone we ask of the twelve: small, ordinary,
 slightly odd objects an otter would rate highly. Examples of the register (the world kit writes the real
@@ -623,7 +659,6 @@ banned words (overview section 7). Nothing that reads as an otter suffering or p
 | Away lines | 24: 8 each for the outbound, exploring and homebound thirds | `rng(voyageId + third)` |
 | Rider lines (shown instead of away lines to a rider) | 6 | `rng(voyageId)` |
 | Homecoming lines | 12, the first is the canonical inbox line | `rng(voyageId)` |
-| Opinion lines | 24: 6 per opinion | `rng(voyageId + memberId)` |
 | Match lines / contrast lines | 12 / 12 | `rng(voyageId)` |
 | Stand-in intros | 8 | `rng(voyageId)` |
 | Stand-in fillers | 30: 6 per trait | section 4.7 |
@@ -656,12 +691,6 @@ Homecoming:
 4. "The boat bumped the Float. Somebody is very pleased with {them}self."
 5. "Home. First the story, then a snack. {name} was firm on the order."
 
-Opinions:
-- loves: "{name} loves it. Has already given it a name." · "{name} would like to live inside this, please."
-- likes: "{name} likes it. Nodded twice." · "{name} approves, in a relaxed way."
-- unsure: "{name} isn't sure. Sniffed it, stepped back, sniffed again." · "{name} is reserving judgement, loudly."
-- not-for-me: "Not for {name}. Very polite about it." · "{name} gave it a fair look and paddled on."
-
 Match: "Same answer. The otters bump noses, smug as anything." · "Two otters, one thought. They're pretending
 it was planned." · "Snap. {name} claims {they} said it first."
 Contrast: "Two takes. The otters swap, to see how the other one feels." · "One went left, one went right. More
@@ -691,12 +720,12 @@ Fixed strings: "Pockets were full: {n} Shells instead." · "Two paddles. One Pea
 | Warmth cost per paddler | 10 | 20 | 30 | — |
 | Shells (per voyage, to the shared wallet) | 10 | 20 | 35 | `pet-voyages:return:<id>` |
 | Bond XP | 5 | 10 | 15 | same grant |
-| Joint bonus (both paddling, both paid) | +5 XP, 1 Pearl | same | same | `pet-voyages:pearl:<local day of return>`; fallback 5 Shells `pet-voyages:pearl-alt:<id>` |
-| Keepsake | one unowned keepsake, else 5 Shells | same | same | inventory check; `pet-voyages:nokeep:<id>` |
-| Side finds | up to 3: an unowned item, else 3 Shells each | same | same | `pet-voyages:side:<id>:<k>` |
+| Joint bonus (both paddling, both paid) | +5 XP, 1 Pearl | same | same | `pet-voyages:pearl:<loot.day>`, day claimed on the dock; fallback 5 Shells `pet-voyages:pearl-alt:<id>` |
+| Keepsake | one unowned keepsake, else 5 Shells | same | same | item key `voyage:<id>:find`; `pet-voyages:nokeep:<id>` |
+| Side finds | up to 3: an unowned item, else 3 Shells each | same | same | item key `voyage:<id>:side.<k>`; `pet-voyages:side:<id>:<k>` |
 | Discovery, fact card | recorded / unlocked | same | same | kit calls |
 | Pair scene (match or contrast) | 2 XP | same | same | `pet-voyages:pair:<id>` |
-| Postcard | one, raft-owned, at reveal | same | same | claim on the voyage |
+| Postcard | one, raft-owned, at reveal, while the place has an unowned view (none at Cove's Edge) | same | same | claim on the voyage; item key `voyage:<id>:postcard` |
 | Trait nudges | the chosen reply's deltas, on the replier's otter | same | same | on reply create |
 
 All currency goes through `rewards.grant` with `feature: 'pet-voyages'` and reason codes `pet.voyage.*`, so
@@ -705,14 +734,13 @@ Shells but shares the keepsake (raft-owned) and the postcard.
 
 ### 7.2 Notices
 
-Written with the services notifier (`notify.partner` in PLATFORM section 11; if `docs/api/services.md` exposes
-the `notify.send({ to, cls, kind, … })` form, use `to: 'both'` for the return notice and `cls: 'app'`). Keep
-the mapping in `data/notices.ts`.
+Written with `notify.partner` and `notify.me` (`docs/api/services.md`). `notify.clear(key)` clears that key in
+**both** inboxes, so a notice both partners get needs a key per person. Keep the mapping in `data/notices.ts`.
 
 | Key | Sent when | To | Title | Body | Kind | Cleared |
 |---|---|---|---|---|---|---|
 | `pet-voyages:off:<id>` | I launched a new voyage, the partner holds no seat, my "tell my partner" setting is on | partner | "{otter} set off for {place}" | "Room in the boat until {clock}." | info | partner boards, or return |
-| `pet-voyages:back:<id>` | first open phone notices the return | crew (partner via `notify.partner` only if they hold a seat; self via the widget and the Float flag where a self target is unavailable) | "Back from {place} with something for you" | — | info | recipient unpacks |
+| `pet-voyages:back:<id>:<recipient memberId>` | the phone whose `noticedAt` claim landed | each crew member: `notify.me` for me, `notify.partner` for the partner, only if they hold a seat | "Back from {place} with something for you" | — | info | recipient unpacks (their own key only) |
 | `pet-voyages:reply:<id>` | I sealed the first reply of a crew of two | partner | "{name} sealed a reply from {place}" | "Yours opens both." | turn | partner replies, or reveal |
 | `pet-voyages:open:<id>` | my reply was the second and opened both | partner | "Both replies from {place} are open" | — | info | partner views the voyage |
 
@@ -728,8 +756,8 @@ picks are never posted.
 
 ### 7.4 Stats
 
-`stats.record('pet-voyages', { result: 'done', mode: <length>, vs: joint ? 'partner' : 'solo' })` once per
-voyage; this is the domain stat `pet.voyages.returned`. "We" totals only: the log header shows the Raft's total
+`stats.record('pet-voyages', { result: 'done', mode: <length>, vs: joint ? 'partner' : 'solo', key: id })` once per
+voyage, by the settler, so the Raft's total is `me.plays + partner.plays`; this is the domain stat `pet.voyages.returned`. "We" totals only: the log header shows the Raft's total
 voyages. No per-partner counts, no head-to-head.
 
 ---
@@ -784,8 +812,8 @@ voyages. No per-partner counts, no head-to-head.
 
 ## 10. Acceptance checklist
 
-1. With 10 Warmth and a Fluff otter, the Lookout offers only Cove's Edge and only Paddle; Drift and Long show as
-   locked with the stage hint.
+1. With 10 Warmth and a Fluff otter, the Lookout offers only Cove's Edge and only Paddle; Drift shows as
+   locked with the stage hint (Cove's Edge has no Long Voyage, so no Long option appears there).
 2. Launching spends exactly the length cost once, creates one voyage document, fills my berth, sets my
    whereabouts to `voyage`, and lands on the away screen with a countdown and an absolute return time.
 3. With too little Warmth the launch button is disabled and states how much more is needed; nothing is written.
@@ -809,11 +837,12 @@ voyages. No per-partner counts, no head-to-head.
 12. The discovery card shows a stable opinion per crew otter: the same otter and discovery always give the same
     opinion across reloads and across both phones.
 13. Crew of two: after one partner seals, the other phone shows a sealed reply with no content; when the second
-    seals, both phones show both replies, the match or contrast scene, and one postcard in the goods inventory
-    carrying both lines.
+    seals, both phones show both replies, the match or contrast scene and the drawn postcard with both lines; at a
+    place with a postcard item, one card in the goods inventory carries both lines in at most 8 `meta` keys.
 14. Crew of two, one reply only: 24 hours after it was sealed (144 s in fast mode) the replier's phone shows an
-    in-character stand-in for the other otter and the postcard is written; the stood-in partner can still add a
-    real reply, which opens both.
+    in-character stand-in for the other otter and the postcard is written without the still-sealed line (check the
+    inventory document on the partner's phone); the stood-in partner can still add a real reply, which opens both
+    and completes the card.
 15. Crew of one: replying opens at once and writes the postcard; with no reply the question stays answerable
     from the Lookout and the log indefinitely.
 16. Each reply nudges only its author's otter traits, once.
@@ -825,7 +854,7 @@ voyages. No per-partner counts, no head-to-head.
 20. **Two-phone scenario** (`e2e.play.mjs`, fast mode): A warms up and launches a Paddle to Cove's Edge → B
     sees the partner card live → B warms up and hops aboard → both see the same countdown → after return A
     unpacks, sees story, discovery, keepsake and the Pearl, picks a reply and seals → B sees "sealed", unpacks,
-    replies → both phones show the opened pair and the postcard → `/log` on both shows one voyage. Screenshots:
+    replies → both phones show the opened pair and the drawn postcard (no inventory item at Cove's Edge) → `/log` on both shows one voyage. Screenshots:
     lookout, plan, away, discovery, sealed, opened, log.
 
 ---
@@ -846,7 +875,7 @@ logic/config.ts
 logic/boarding.ts     planBoarding, allowedLengths, returnsAtFor, voyageColl        (+ boarding.test.ts)
 logic/phase.ts        phaseOf, myStep, progress, routePosition                      (+ phase.test.ts)
 logic/loot.ts         planLoot, sideEarned, rewardRow                               (+ loot.test.ts)
-logic/reveal.ts       revealDecision, standInReply, pairOf, opinionFor, postcardMeta (+ reveal.test.ts)
+logic/reveal.ts       revealDecision, standInReply, pairOf, postcardMeta             (+ reveal.test.ts)
 data/store.ts         useDock, useVoyage, useMonth, useMyVoyages, useReplies, useUnpacked
 data/actions.ts       board, abortBoarding, rideAlong, syncSideCare, arrive, grantLoot, claimSideFinds,
                       submitReply, writeReveal, writePostcard, useVoyageUpkeep, noticeReturns
@@ -864,30 +893,25 @@ e2e.play.mjs, README.md
   0.5, 0.55, 1.
 - Launch merge: `planBoarding` (checklist item 5) and `allowedLengths` for all six stages.
 - Reveal timeout: `revealDecision` for solo, both in, one in before and after the window, none in, a phone
-  never standing in for itself, fast mode window; `standInReply` picks by traits and is deterministic;
-  `opinionFor` is deterministic and stays in range.
+  never standing in for itself, fast mode window; `standInReply` is deterministic; `postcardMeta` never exceeds 8
+  keys and never contains a sealed line.
 - Reward table: `planLoot` for each length, solo, paddler plus rider, joint; keepsake fall-through order;
-  `sideEarned` clamps at three and at the candidate count.
+  `sideEarned` clamps at three; a find without a candidate pays Shells.
 - `voyageColl` and reply id construction, including the 80-character guard.
 
-**Kit calls this spec relies on beyond the overview sketch** (confirm against each kit's README; ask with a
-request file if missing):
-
-| Kit | Need | If missing |
-|---|---|---|
-| `pet-world-kit` | a way to read a `Discovery` by id (`getDiscovery(id)` or a `DISCOVERIES` map) | hard blocker for the discovery card and question: request it |
-| `pet-cove-kit` | `useWhereabouts` treats an expired `voyage.until` as home; `useCareRange` returns my own entries with `at` | reset whereabouts only on own phone; side finds count from `useCareToday` for same-day trips |
-| `pet-goods-kit` | `grantItem` accepts flat string or number `meta` with dotted keys; `useInventory()` exposes `meta` | rename keys to `line_<id>`; keep the inventory check |
-| `pet-otter-kit` | `nudgeTraits` clamps to 0..100 | clamp before calling |
+**Kit calls, settled** (all exported today; see each kit's `index.ts`): world kit `loadWorldPack`, `useWorldPack`,
+`discovery(id, pack)`, `factCard`, `crewMember`, `useStoryInputs`, `composeVoyageStory`, `fillBlank`, `commitStory`,
+`opinionOf`, `opinionLine`, `otterPicksReply`, `destinationStatus`, `blockerText`; goods kit `grantItem` (with
+`key`), `setMeta`, `useInventory` (with `meta`); cove kit `useCareRange`, `spendWarmth`, `useCoveSettings`. World
+kit readers throw on an unknown id: guard them for the "Somewhere new" case in 4.10.
 
 **Risks:**
 
 - Three compare-and-set flows (dock, settle, reveal). Keep each in one function in `data/actions.ts`, each
   with an idempotent follow-up, and test the pure planners rather than the network.
-- Items have no platform idempotency key; the claim-then-check pattern in 4.5 and 4.8 is the guard. Do not call
-  `grantItem` from a render path or an effect without the claim.
-- Sealed-document behaviour for a late write is assumed from PLATFORM section 7; verify with two dev pages
-  before building the stand-in screen.
+- Every `grantItem` call carries its `key`; still, do not call it from a render path or an effect without the claim.
+- A late write with the same seal key opens both documents (`docs/api/sdk.md`); try it with two dev pages before
+  building the stand-in screen.
 - Content volume in the world kit decides how fresh trips feel; this module degrades gracefully on repeats.
 - Timers must be derived from `now()` and stored timestamps so a backgrounded phone is right on resume.
 
@@ -906,6 +930,22 @@ postcard; voyage log; widget; notices, feed post, stats; dev fast mode; unit tes
   boarding animation on the launcher's phone; a "room in the boat" toggle per voyage.
 - **Satchel depth.** Pair combinations that open rare story branches, satchel items earned from discoveries, a
   remembered favourite.
-- Postcard rewrite on a late reply (needs an owned-item meta update in the goods kit); early recall within 60
+- Early recall within 60
   seconds (needs a Warmth refund in the cove kit); sharing a story card as an image; log filters by place and
   crew; relay voyages (deferred by the domain overview).
+
+---
+
+## Changes
+
+Corrected against the kits and SDK as built. If you already coded one of these, please adjust it.
+
+- `cove-edge` is the destination id; it has no Long Voyage and no postcard item (3.3, 4.1, 4.8, checklist 1, 13, 20).
+- "Abort" in `db.update` is a thrown error; a returned `undefined` deletes the voyage (4.5, 5.3).
+- `composeVoyageStory(ctx, pack)` full context, `sky.timeOfDay`, `commitStory` instead of `recordDiscovery` and
+  `unlockFact`; opinions and the stand-in's pick come from the world kit (4.5 to 4.7).
+- `grantItem` keys replace inventory checks and `meta.slot`; side finds without a candidate pay Shells (4.4, 4.5).
+- Postcard `meta` is 8 keys, never holds a sealed line, and is completed by a late reply (4.8).
+- New fields: `VoyageDoc.noticedAt`, `Loot.day`, `granted.facts`, `postcard.none`, `DockDoc.pearls`. Return notices
+  are claimed once and keyed per person (4.5, 5.2, 7.2).
+- Whereabouts are not set back by hand; an `OfflineError` from `spendWarmth` keeps the seat (4.3, 4.4).

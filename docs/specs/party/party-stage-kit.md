@@ -272,8 +272,8 @@ export function bubbleState(mineSealed: boolean, partnerSealed: boolean): Bubble
 
 export function derivePartnerState(i: {
   online: boolean;               // presence.online
-  inThisGame: boolean;           // presence.at is this module's route
-  typing?: boolean;              // presence.state.typing or a channel hint, already debounced by the caller
+  inThisGame: boolean;           // presence.at is this module's route or any path below it (/f/<id>/s/<session>)
+  typing?: boolean;              // a channel hint, already debounced by the caller
   sealed?: boolean;              // the partner's entry for this step exists
 }): PartnerState;
 //   sealed wins over everything; else !online or !inThisGame -> 'away'; else typing -> 'thinking'; else 'here'
@@ -312,16 +312,15 @@ The feature owns the data; the placeholders `pick`, `guess`, `note`, `mine`, `pa
 `seal`, `unseal`, `revealAt` stand for values from `party-play-kit` hooks and local state.
 
 ```tsx
-import { now, usePresence, useMe, usePartner } from '@/core/sdk';
+import { now, useMe, usePartner } from '@/core/sdk';
+import { usePartnerState } from '@/kits/party-play-kit';
 import { SessionShell, PromptCard, ChoiceRow, PredictRow, BecauseInput, SealButton, SealedBubble,
-  RevealStage, FollowUp, StampTray, WaitingPanel, bubbleState, derivePartnerState, popDelay }
+  RevealStage, FollowUp, StampTray, WaitingPanel, bubbleState, popDelay }
   from '@/kits/party-stage-kit';
 
 function DilemmaStep() {
-  const me = useMe(); const partner = usePartner()!; const presence = usePresence();
-  const partnerState = derivePartnerState({ online: presence.online,
-    inThisGame: presence.at === '/f/party-rather', typing: presence.state.typing === true,
-    sealed: partnerSealed });
+  const me = useMe(); const partner = usePartner()!;
+  const { state: partnerState } = usePartnerState(session.id, step);   // play-kit sessions; others: section 5
 
   if (revealed) return (
     <SessionShell title="Rather Otter" step={step} steps={5} me={me} partner={partner} onExit={exit}>
@@ -856,7 +855,8 @@ How callers map real state to kit props (for feature specs to copy):
 
 | Kit prop | Source in the caller |
 |---|---|
-| `SessionShell.partnerState` | `derivePartnerState({ online: usePresence().online, inThisGame: usePresence().at === route, typing: presence.state.typing, sealed: useSealedStep().partnerSealed })` |
+| `SessionShell.partnerState`, play-kit session | `usePartnerState(session.id, step).state` from `party-play-kit`, which already covers sessions at `/s/:id` and the "thinking" hint. Call its `touch()` on every tap |
+| `SessionShell.partnerState`, Match kit or Live kit game | `derivePartnerState({ online: presence.online, inThisGame: inGame(presence.at), typing, sealed })`, where `inGame(at)` is true when `at` equals `link(moduleId)` or continues it with `/` or `?`. Comparing with `===` alone reads "away" on every page below the lobby. `typing` comes from the game's own channel; if it uses `setPresence`, the key carries the module id, because presence state is shared by the whole phone |
 | `SealedBubble.state` | `bubbleState(!!mine, partnerSealed)` |
 | `SealedBubble.count` | `useModuleSessions(id).forMe.length` |
 | `RevealStage.delayMs` | `popDelay(max(mine.sealedAt, partner.sealedAt), now())` |
@@ -1129,15 +1129,13 @@ Mock `@/core/fx` in tests and assert on the calls.
 **The gallery.** `StageGallery` is exported lazily and has sections in this order: Frame · Prompt · Answering
 · Sealed and reveal (with a state switcher for verdict, effect, layout, reduced motion and a "replay"
 button that re-keys the stage) · After the reveal · Waiting, passing, talking · Endings and keepsakes ·
-Meters and timers · Sounds (six buttons) · Two-phone demo. Kits have no route (PLATFORM.md section 5), so:
+Meters and timers · Sounds (six buttons) · Two-phone demo. Kits have no route (PLATFORM.md section 5), so the gallery
+is mounted by the kit's own page, `dev/demo.html`:
 
-1. Write `docs/requests/party-stage-kit--gallery-route.md` asking the shell and tooling owners for a
-   dev-only route that mounts a kit's exported gallery inside the app frame (proposed:
-   `/dev/kit/<kit-id>`, resolving `import('@/kits/<kit-id>')` and rendering its `StageGallery` or `Gallery`
-   export) and for `scripts/play.mjs <kit-id>` and `scripts/shot.mjs` to open it.
-2. Until that exists, `party-sandbar` may mount `StageGallery` at an unlisted path under its own route
-   (`/f/party-sandbar/gallery/stage`); `e2e.play.mjs` targets whichever of the two is available and the
-   README says which one was used. The happy-dom smoke test covers the gallery either way.
+- `node scripts/play.mjs party-stage-kit` runs `e2e.play.mjs` on it with two signed-in phones.
+- `node scripts/shot.mjs /src/kits/party-stage-kit/dev/demo.html` takes screenshots of it.
+
+No request to the shell and no route in `party-sandbar` is needed. The happy-dom smoke test covers the gallery too.
 
 **Reconciliation notes** (already decided here; do not reopen):
 
@@ -1169,3 +1167,15 @@ droplet variants per verdict; a landscape and tablet layout (reveal panels with 
 a `RevealStage` variant for three entries (two partners plus Barnacle); a karaoke-style word highlight
 synced to read-aloud pace in `ReadAloudBook`; a shared-pop mode in `one-phone` play with a drum-roll
 hold; per-game sound palettes; exporting a book page or summary as an image for the memories timeline.
+
+---
+
+## Changes
+
+Corrections made in review. No component, prop or helper changed.
+
+- **3.3, 3.4, section 5:** `inThisGame` covers every path below the module, not only its root. Sessions live at
+  `/s/:id`, so the old comparison showed the partner as away while they were playing. Games with play-kit sessions
+  use `usePartnerState`. Games that copied the old line need the fix; the kit itself does not.
+- **3.4, section 5:** no shared `typing` key in presence state.
+- **Section 11:** the gallery runs on `dev/demo.html`; the request for a `/dev/kit` route is dropped.

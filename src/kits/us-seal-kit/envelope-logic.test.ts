@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { formatTime } from '@/core/ui';
 import type { UsRef } from '@/kits/us-common-kit';
 import { SealError } from './errors';
 import {
   boxEnvelopes, canOpen, checkEnvelopeSizes, cleanChoiceLabel, cleanLabel, dayGap, dayLabel, defaultTellSender, describeRule,
-  normaliseRule, viewEnvelope, type EnvelopeEntry, type ViewCtx,
+  nextOpeningDelay, normaliseRule, viewEnvelope, type EnvelopeEntry, type ViewCtx,
 } from './envelope-logic';
 import type { Envelope, EnvelopeDoc, RevealRule } from './types';
 
@@ -59,8 +60,8 @@ describe('describeRule', () => {
   const author = (rule: RevealRule, openable = false) => describeRule(rule, { ...base, side: 'author', openable });
 
   it('at: clock within 24 h, tomorrow, in n days, then the date', () => {
-    expect(reader({ type: 'at', when: local(2026, 12, 25, 19, 5) })).toBe('Opens at 19:05');
-    expect(reader({ type: 'at', when: local(2026, 12, 26, 9, 0) })).toBe('Opens at 09:00'); // 23 h away
+    expect(reader({ type: 'at', when: local(2026, 12, 25, 19, 5) })).toBe(`Opens at ${formatTime(local(2026, 12, 25, 19, 5))}`);
+    expect(reader({ type: 'at', when: local(2026, 12, 26, 9, 0) })).toBe(`Opens at ${formatTime(local(2026, 12, 26, 9, 0))}`); // 23 h away
     expect(reader({ type: 'at', when: local(2026, 12, 26, 20, 0) })).toBe('Opens tomorrow'); // 34 h away
     expect(reader({ type: 'at', when: local(2026, 12, 28, 8, 0) })).toBe('Opens in 3 days');
     expect(reader({ type: 'at', when: local(2027, 1, 1, 8, 0) })).toBe('Opens in 7 days');
@@ -248,8 +249,15 @@ describe('viewer state and boxes', () => {
     const all = boxEnvelopes(entries, asB).map((e) => e.id);
     expect(all).not.toContain('hidden');
     expect(all).not.toContain('unannouncedStrict');
-    expect(all[0]).toBe('mineSent');
+    expect(all.slice(0, 2)).toEqual(['choiceNew', 'mineSent']); // newest first, whichever side sealed it
     expect(all).toHaveLength(12);
+  });
+
+  it('nextOpeningDelay: the soonest future `at`, capped, nothing for other rules', () => {
+    const at = (id: string, when: number): EnvelopeEntry<Body> => ({ id, main: doc({ rule: { type: 'at', when } }) });
+    expect(nextOpeningDelay([at('a', NOW + 9000), at('b', NOW + 4000), at('past', NOW - 1)], NOW)).toBe(4020);
+    expect(nextOpeningDelay([at('far', NOW + 90 * 86_400_000)], NOW)).toBe(12 * 3_600_000);
+    expect(nextOpeningDelay([{ id: 'x', main: doc() }, { id: 'none' }], NOW)).toBeUndefined();
   });
 
   it('sent: everything I authored, including unreleased strict ones, newest first', () => {

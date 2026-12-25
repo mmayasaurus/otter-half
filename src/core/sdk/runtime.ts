@@ -8,7 +8,7 @@ import {
   LIMITS, byteLength, cloneJson, isValidName,
   type ClientMsg, type DocsPage, type ServerMsg, type WireOp, type WirePresence,
 } from './protocol';
-import { deleteKV, openKV } from './store';
+import { openKV, type KV } from './store';
 import {
   ApiError, ConflictError, OfflineError,
   type BatchOp, type Channel, type CodeTicket, type ConnectionState, type Doc, type ExportBundle, type Json,
@@ -35,7 +35,7 @@ function socketBase(): string {
 const K_TOKEN = 'oh.token';
 const K_SESSION = 'oh.session';
 const K_CLOCK = 'oh.clock';
-const K_DEVTOKEN = 'oh.devtoken';
+const K_TAB = 'oh.tab'; // sessionStorage marker: this tab has its own (dev) sign-in
 
 function storageOf(kind: 'local' | 'session'): Storage | null {
   if (!hasWindow) return null;
@@ -46,18 +46,11 @@ function storageOf(kind: 'local' | 'session'): Storage | null {
   }
 }
 
-function devToken(): string | null {
-  if (!isDevBuild) return null;
-  try {
-    return storageOf('session')?.getItem(K_DEVTOKEN) ?? null;
-  } catch {
-    return null;
-  }
-}
+let tabScoped = false;
 
-/** Where this page keeps its sign-in: the tab (dev sign-in) or the device. */
+/** Where this page keeps its sign-in: the device, or only this tab after a dev sign-in. */
 function area(): Storage | null {
-  return storageOf(devToken() ? 'session' : 'local');
+  return storageOf(tabScoped ? 'session' : 'local');
 }
 
 function readItem(key: string): string | null {
@@ -80,35 +73,35 @@ function writeItem(key: string, value: string | null): void {
 let memoryToken: string | null = null;
 
 function getToken(): string | null {
-  return devToken() ?? readItem(K_TOKEN) ?? memoryToken;
+  return readItem(K_TOKEN) ?? memoryToken;
 }
 
 function setToken(token: string | null): void {
   memoryToken = token;
-  if (token === null && devToken()) {
-    try {
-      storageOf('session')?.removeItem(K_DEVTOKEN);
-    } catch {
-      // ignore
-    }
-  }
   writeItem(K_TOKEN, token);
 }
 
 /** Dev builds only: `#devtoken=<token>` signs this tab in as that device and is removed from the URL. */
 function consumeDevToken(): void {
   if (!isDevBuild || !hasWindow) return;
+  const session = storageOf('session');
+  try {
+    tabScoped = session?.getItem(K_TAB) === '1';
+  } catch {
+    // storage blocked: the token below lives in memory
+  }
   const match = /(^#|[#&])devtoken=([^&]*)/.exec(location.hash);
   if (!match) return;
   const token = decodeURIComponent(match[2] ?? '');
-  const session = storageOf('session');
-  try {
-    if (token) {
-      if (session?.getItem(K_DEVTOKEN) !== token) session?.removeItem(K_SESSION);
-      session?.setItem(K_DEVTOKEN, token);
+  if (token) {
+    try {
+      session?.setItem(K_TAB, '1');
+    } catch {
+      // storage blocked
     }
-  } catch {
-    memoryToken = token || null;
+    tabScoped = true;
+    if (readItem(K_TOKEN) !== token) writeItem(K_SESSION, null);
+    setToken(token);
   }
   const rest = location.hash.replace(/(^#|&)devtoken=[^&]*/, '$1').replace(/^#&/, '#').replace(/^#$/, '');
   history.replaceState(history.state, '', location.pathname + location.search + rest);
@@ -149,6 +142,9 @@ function clockSample(serverNow: number, sentAt: number, receivedAt: number): voi
 // REST
 // ---------------------------------------------------------------------------------------------------------
 
+const REQUEST_TIMEOUT = 20_000;
+const UPLOAD_TIMEOUT = 90_000;
+
 interface RequestOpts {
   body?: unknown;
   raw?: Blob;
@@ -175,7 +171,8 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
   const sentAt = Date.now();
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, { method, headers, body, cache: 'no-store' });
+    const signal = AbortSignal.timeout(opts.raw ? UPLOAD_TIMEOUT : REQUEST_TIMEOUT);
+    res = await fetch(`${API_BASE}${path}`, { method, headers, body, cache: 'no-store', signal });
   } catch {
     throw new OfflineError();
   }
@@ -186,7 +183,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
     try {
       data = await res.json();
     } catch {
-      data = null;
+      if (res.ok) throw new OfflineError(); // the connection dropped in the middle of the answer
     }
   }
   if (!res.ok) {
@@ -249,8 +246,10 @@ async function refreshSession(): Promise<void> {
     return;
   }
   lastSessionCheck = Date.now();
+  const token = getToken();
   try {
-    adopt(await request<SessionPayload>('GET', '/api/me'));
+    const payload = await request<SessionPayload>('GET', '/api/me');
+    if (getToken() === token) adopt(payload); // else: signed out or switched while we were asking
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return; // handled by signedOutByServer()
     if (sessionState.status === 'loading' && !sessionRetry) {
@@ -263,12 +262,13 @@ async function refreshSession(): Promise<void> {
 }
 
 async function clearLocal(): Promise<void> {
-  const name = engineName;
+  const kv = engineKV;
   stopEngine();
   setToken(null);
   writeItem(K_SESSION, null);
   setSessionState(SIGNED_OUT);
-  if (name) await deleteKV(name);
+  // emptied rather than deleted: deleting a database waits for every open tab to let go of it
+  await kv?.clear();
 }
 
 /** The server no longer knows this device (signed out elsewhere, or the Raft was deleted). */
@@ -353,6 +353,7 @@ function delay(ms: number): Promise<void> {
 
 let engine: SyncEngine | null = null;
 let engineName = '';
+let engineKV: KV | null = null;
 let engineWaiters: Array<() => void> = [];
 const collSubs = new Map<string, Set<Listener>>();
 const syncErrorSubs = new Set<(error: SyncError) => void>();
@@ -387,6 +388,7 @@ function stopEngine(): void {
     engine.dispose();
     engine = null;
     engineName = '';
+    engineKV = null;
     for (const coll of collSubs.keys()) emitColl(coll);
   }
   setPartnerPresence(null);
@@ -400,9 +402,10 @@ function syncEngineToSession(): void {
     stopEngine();
     if (name && me) {
       engineName = name;
+      engineKV = openKV(name);
       engine = new SyncEngine({
         me: me.id,
-        kv: openKV(name),
+        kv: engineKV,
         now,
         newId,
         isOpen: () => socketReady,
@@ -446,6 +449,22 @@ function withEngine<T>(fn: (e: SyncEngine) => Promise<T>): Promise<T> {
 // ---------------------------------------------------------------------------------------------------------
 
 const EMPTY_DOCS: Doc[] = [];
+const UPDATE_RETRIES = 5;
+const updateQueues = new Map<string, Promise<unknown>>();
+
+/** Runs db.update calls on one document one after another: on this phone they never compete with each other. */
+function inTurn<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const turn = (updateQueues.get(key) ?? Promise.resolve()).then(run, run);
+  const settled = turn.then(
+    () => undefined,
+    () => undefined,
+  );
+  updateQueues.set(key, settled);
+  void settled.then(() => {
+    if (updateQueues.get(key) === settled) updateQueues.delete(key);
+  });
+  return turn;
+}
 
 /** JSON round trip: drops `undefined` fields, detaches the value from the caller, rejects what JSON cannot hold. */
 function clean(value: unknown, what: string): Json {
@@ -539,7 +558,7 @@ export const db = {
     });
   },
   /**
-   * Read → fn → compare-and-set, retried on conflict (up to 5 attempts). Return undefined from `fn` to delete
+   * Read → fn → compare-and-set, retried on conflict (up to 5 times). Return undefined from `fn` to delete
    * the document. Needs the server: rejects with OfflineError when it cannot be reached.
    */
   update<T = any>(
@@ -548,10 +567,12 @@ export const db = {
     fn: (cur: T | undefined) => T | undefined,
     opts?: WriteOpts,
   ): Promise<Doc<T> | undefined> {
-    return withEngine(async (e) => {
+    return withEngine((e) => inTurn(`${engineName}\n${coll}\n${id}`, async () => {
       await e.load(coll);
       for (let attempt = 0; ; attempt++) {
-        await e.settled(coll, id);
+        // never compute from a value that is only optimistic: a refused write would sneak into this one
+        do await e.settled(coll, id);
+        while (e.busy(coll, id));
         const cur = e.get(coll, id);
         if (cur?.locked) throw new ApiError('forbidden', 'This document is still sealed by your partner');
         const next = fn(cur ? (cloneJson(cur.data as Json) as T) : undefined);
@@ -567,11 +588,12 @@ export const db = {
           await e.submit([w], [user]);
           return e.get(coll, id) as Doc<T> | undefined;
         } catch (err) {
-          if (!(err instanceof ConflictError) || attempt >= 4) throw err;
-          // the refusal carried the current version: read it again and retry
+          if (!(err instanceof ConflictError) || attempt >= UPDATE_RETRIES) throw err;
+          // the refusal carried the current version: step aside for a moment, read it again and retry
+          await delay((attempt + 1) * (20 + Math.random() * 60));
         }
       }
-    });
+    }));
   },
   /** Applied together on the server, all or nothing (≤ 100 ops). With any `ifRev` it needs the server. */
   async batch(ops: BatchOp[]): Promise<void> {
@@ -735,12 +757,14 @@ export function channel<T = Json>(name: string): Channel<T> {
 
 const PING_EVERY = 25_000;
 const PONG_WITHIN = 10_000;
+const CONNECT_WITHIN = 12_000;
 const MAX_BACKOFF = 15_000;
 
 let socket: WebSocket | null = null;
 let socketReady = false;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectAttempt = 0;
+let connectTimer: ReturnType<typeof setTimeout> | null = null;
 let pingTimer: ReturnType<typeof setInterval> | null = null;
 let pongTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -785,6 +809,9 @@ function connect(): void {
     return;
   }
   socket = sock;
+  connectTimer = setTimeout(() => {
+    if (socket === sock && !socketReady) closeSocket(true); // a connection attempt can hang on a bad network
+  }, CONNECT_WITHIN);
   sock.onmessage = (event: MessageEvent) => {
     if (socket !== sock || engine !== forEngine) return;
     if (event.data === 'pong') {
@@ -867,6 +894,8 @@ function closeSocket(reconnect: boolean): void {
   socket = null;
   const wasReady = socketReady;
   socketReady = false;
+  if (connectTimer) clearTimeout(connectTimer);
+  connectTimer = null;
   if (pingTimer) clearInterval(pingTimer);
   if (pongTimer) clearTimeout(pongTimer);
   if (routeTimer) clearInterval(routeTimer);
@@ -934,6 +963,13 @@ function boot(): void {
     connect();
   });
   window.addEventListener('offline', () => closeSocket(false));
+  // another tab signed in or out: follow it (a dev tab has its own sign-in)
+  window.addEventListener('storage', (event) => {
+    if (!tabScoped && event.key === K_TOKEN) {
+      memoryToken = null;
+      void refreshSession();
+    }
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     if (socket && socketReady) ping(5_000);

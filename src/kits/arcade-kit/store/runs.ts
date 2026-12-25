@@ -1,0 +1,221 @@
+// submitRun (spec 4.2) and the records it keeps. Local-first: every write here is optimistic, and the only thing ever
+// waited for is a short, bounded look at what the wallet actually paid.
+import { OfflineError, db, now } from '@/core/sdk';
+import type { BatchOp } from '@/core/sdk';
+import { activity, day, notify, stats } from '@/core/services';
+import { getGame, getVariant } from '../catalog';
+import { feed, push } from '../copy';
+import { ArcadeError } from '../errors';
+import { asComfort } from '../logic/comfort';
+import { dailyCollection } from '../logic/daily';
+import { formatScore, isBetter, normalizeScore } from '../logic/scores';
+import { docKey } from '../logic/sealed';
+import { newSeed, shiftDay } from '../logic/seeds';
+import type {
+  ArcadeGameId, ArcadeMoment, ChallengeEntry, ComfortLevel, GhostBlob, RewardGrant, RunContext, RunOutcome, RunResult, Seed,
+} from '../types';
+import { acceptsRun, enterChallenge, readChallenge, readHeader, routineFeedKey } from './challenges';
+import { wantsPings } from './comfort';
+import type { ComfortDoc } from './comfort';
+import { dailyAccepts, enterDaily, readDaily } from './daily';
+import { clearDraft } from './drafts';
+import { bestGhostId, usableGhost, writeBestGhostOp } from './ghosts';
+import { C, background, id, json, loadLocal, readData, readDoc, updateIf, who } from './io';
+import { noteGame } from './outcomes';
+import { grantMine } from './rewards';
+import type { MomentContext } from './rewards';
+import { noteRules, sweepSoon } from './signal';
+
+/** `arcade-kit.bests/<gameId>.<variantId>.<memberId>`: written only by that member. */
+export interface BestDoc {
+  score: number; at: number; comfort: ComfortLevel; seed: Seed; rulesVersion: number; runs: number;
+}
+export interface CoopRecordDoc { value: number; better: 'higher' | 'lower'; at: number; }
+
+export const bestId = (gameId: string, variantId: string, memberId: string): string => `${gameId}.${variantId}.${memberId}`;
+
+const TWIN_WINDOW_MS = 2000;
+/** How long the results screen may wait for the wallet's answer before the outcome goes out without it. */
+const REWARD_WAIT_MS = 1200;
+
+const byRunId = new Map<string, Promise<RunOutcome>>();
+const byFacts = new Map<string, { at: number; outcome: Promise<RunOutcome> }>();
+
+/**
+ * Record a finished run. Show the results screen first and call this without awaiting it on the render path.
+ * Rejects with ArcadeError 'unknown-game' | 'unknown-variant' | 'bad-score' (and, in development builds,
+ * 'context-mismatch' when the seed or variant does not belong to the challenge).
+ */
+export function submitRun(result: RunResult): Promise<RunOutcome> {
+  const known = result.runId ? byRunId.get(result.runId) : undefined;
+  if (known) return known;
+  const facts = JSON.stringify([
+    result.gameId, result.variantId, result.seed, result.score, result.durationMs, result.context,
+  ]);
+  const twin = byFacts.get(facts);
+  if (twin && Date.now() - twin.at < TWIN_WINDOW_MS) return twin.outcome;
+
+  const outcome = process(result);
+  byFacts.set(facts, { at: Date.now(), outcome });
+  if (result.runId) byRunId.set(result.runId, outcome);
+  // A rejected run was never recorded: let a corrected call through.
+  outcome.catch(() => {
+    if (result.runId) byRunId.delete(result.runId);
+    byFacts.delete(facts);
+  });
+  if (byFacts.size > 40) byFacts.delete(byFacts.keys().next().value!);
+  return outcome;
+}
+
+async function process(raw: RunResult): Promise<RunOutcome> {
+  const variant = getVariant(raw.gameId, raw.variantId);
+  const score = normalizeScore(raw.score);
+  if (score === null) throw new ArcadeError('bad-score', `Not a score: ${raw.score}`);
+  const { gameId, variantId, context } = raw;
+  const { me, partner } = who();
+  const spec = variant.score;
+  const ghost = variant.ghost ? usableGhost(raw.ghost) : undefined;
+  const entry: ChallengeEntry = {
+    score, durationMs: Math.max(0, Math.round(raw.durationMs) || 0), comfort: asComfort(raw.comfort), at: now(),
+  };
+  noteGame(gameId);
+  noteRules(gameId, raw.rulesVersion);
+
+  const today = day.today();
+  await loadLocal(
+    C.bests, C.comfort, C.challenges, C.entries, C.sealed, C.ghosts,
+    dailyCollection(today), dailyCollection(shiftDay(today, -1)),
+  );
+
+  // ---- what this run counts as
+  let countedAs: RunOutcome['countedAs'] = 'free';
+  const header = context.kind === 'challenge' ? readHeader(context.challengeId) : undefined;
+  if (context.kind === 'challenge') {
+    const verdict = acceptsRun(header, raw);
+    if (verdict === 'mismatch') {
+      const message = `This run (${variantId}, seed ${raw.seed}) does not belong to challenge ${context.challengeId}`;
+      if (import.meta.env?.DEV) throw new ArcadeError('context-mismatch', message);
+      console.warn(`[arcade-kit] ${message}; counted as a free run`);
+    }
+    if (verdict === 'yes') countedAs = 'challenge';
+  } else if (context.kind === 'daily' && dailyAccepts(context.raftDay)) countedAs = 'daily';
+
+  // ---- bests, run counter, ghost
+  const myId = bestId(gameId, variantId, me.id);
+  const mine = readData<BestDoc>(C.bests, myId);
+  const previousBest = typeof mine?.score === 'number' ? mine.score : undefined;
+  const theirs = partner ? readData<BestDoc>(C.bests, bestId(gameId, variantId, partner.id))?.score : undefined;
+  const personalBest = isBetter(spec, score, previousBest);
+  const raftBest = personalBest && isBetter(spec, score, theirs);
+  const ops: BatchOp[] = [];
+  if (personalBest) {
+    const best: Omit<BestDoc, 'runs'> = { score, at: entry.at, comfort: entry.comfort, seed: raw.seed, rulesVersion: raw.rulesVersion };
+    ops.push({ op: 'merge', coll: C.bests, id: id(myId), patch: json(best) });
+  }
+  ops.push({ op: 'inc', coll: C.bests, id: id(myId), field: 'runs', by: 1 });
+  if (ghost && (personalBest || !readDoc(C.ghosts, bestGhostId(gameId, variantId, me.id)))) {
+    ops.push(writeBestGhostOp(gameId, variantId, me.id, { ...ghost, score, seed: raw.seed, rulesVersion: raw.rulesVersion }));
+  }
+  await db.batch(ops);
+  background('run stats', () => stats.record(gameId, {
+    result: 'done', vs: 'solo', mode: variantId, score, best: spec.better === 'higher' ? 'high' : 'low',
+  }));
+
+  // ---- the context's own entry
+  if (countedAs === 'challenge' && header) {
+    const own: GhostBlob | undefined = ghost && { ...ghost, score, seed: raw.seed, rulesVersion: raw.rulesVersion };
+    await enterChallenge(header, entry, own);
+  } else if (countedAs === 'daily' && context.kind === 'daily') {
+    await enterDaily(context.raftDay, { ...entry, gameId, variantId, seed: raw.seed, rulesVersion: raw.rulesVersion });
+  }
+
+  if (context.kind !== 'free') {
+    background('clear run draft', async () => {
+      await loadLocal(C.drafts);
+      await clearDraft(context);
+    });
+  }
+
+  // ---- feed and ping
+  if (raftBest && partner && theirs !== undefined) {
+    const game = getGame(gameId);
+    const shown = formatScore(spec, score);
+    background('raft best feed', () => activity.post({
+      feature: gameId, icon: game.icon, key: routineFeedKey(gameId), text: feed.raftBest(game.title, variant.title.toLowerCase(), shown),
+    }));
+    const heldByPartner = previousBest === undefined || !isBetter(spec, previousBest, theirs);
+    if (heldByPartner && wantsPings(readData<ComfortDoc>(C.comfort, partner.id))) {
+      background('passed-best ping', () => notify.partner({
+        feature: gameId, kind: 'info', key: `ak:beat:${gameId}:${today}`, link: `/f/${gameId}`,
+        title: push.passedTitle(me.name, game.title), body: push.passedBody(shown),
+      }));
+    }
+  }
+  sweepSoon(0);
+
+  // ---- my rewards
+  const moments: Array<[ArcadeMoment, MomentContext]> = [['run.first-of-day', { gameId }]];
+  if (personalBest && previousBest !== undefined) moments.push(['run.personal-best', { gameId }]);
+  if (countedAs === 'daily' && context.kind === 'daily') moments.push(['daily.done', { gameId, key: context.raftDay }]);
+  const rewards = await collect(moments);
+
+  return {
+    personalBest, raftBest, rewards, countedAs,
+    ...(previousBest === undefined ? {} : { previousBest }),
+    ...(context.kind === 'challenge' ? { challenge: readChallenge(context.challengeId) } : {}),
+    ...(context.kind === 'daily' ? { daily: readDaily(context.raftDay) } : {}),
+  };
+}
+
+/** What each grant really paid; grants without an answer in time still happen, they are just not listed. */
+async function collect(moments: ReadonlyArray<[ArcadeMoment, MomentContext]>): Promise<RewardGrant[]> {
+  const found = await Promise.all(moments.map(([moment, ctx]) => new Promise<RewardGrant | undefined>((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), REWARD_WAIT_MS);
+    grantMine(moment, ctx).then(
+      ({ grant }) => resolve(grant),
+      (error: unknown) => {
+        console.warn(`[arcade-kit] could not grant ${moment}`, error);
+        resolve(undefined);
+      },
+    ).finally(() => clearTimeout(timer));
+  })));
+  return found.filter((g): g is RewardGrant => !!g && (g.shells > 0 || g.pearls > 0 || g.xp > 0));
+}
+
+/**
+ * What "Dip again" should start: the same challenge while it still has a dip for me (a chase), otherwise a free run on
+ * a fresh seed. Read it in `onRetry`; the results screen words its button by the same rule.
+ */
+export function retryRun(result: Pick<RunResult, 'context' | 'seed'>): { seed: Seed; context: RunContext } {
+  const { context } = result;
+  if (context.kind === 'challenge') {
+    const view = readChallenge(context.challengeId);
+    if (view?.canPlay) return { seed: view.seed, context };
+  }
+  return { seed: newSeed(), context: { kind: 'free' } };
+}
+
+// ---------------------------------------------------------------- co-op records
+
+export const coopRecordId = (gameId: string, key: string): string => `${gameId}.${docKey(key)}`;
+
+/** Keep a Raft-wide record ("tallest shared cairn"). Resolves with whether `value` is the new record. */
+export async function submitCoopRecord(
+  gameId: ArcadeGameId, key: string, value: number, better: 'higher' | 'lower',
+): Promise<{ record: boolean }> {
+  getGame(gameId);
+  if (!Number.isFinite(value)) throw new ArcadeError('bad-score', `Not a record value: ${value}`);
+  await loadLocal(C.coopRecords);
+  const docId = id(coopRecordId(gameId, key));
+  const beats = (cur: CoopRecordDoc | undefined): boolean =>
+    typeof cur?.value !== 'number' || (better === 'higher' ? value > cur.value : value < cur.value);
+  if (!beats(readData<CoopRecordDoc>(C.coopRecords, docId))) return { record: false };
+  const next: CoopRecordDoc = { value, better, at: now() };
+  try {
+    return { record: await updateIf<CoopRecordDoc>(C.coopRecords, docId, (cur) => (beats(cur) ? next : undefined)) };
+  } catch (error) {
+    if (!(error instanceof OfflineError)) throw error;
+    await db.set(C.coopRecords, docId, json(next));
+    return { record: true };
+  }
+}

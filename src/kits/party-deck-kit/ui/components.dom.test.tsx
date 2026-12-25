@@ -1,0 +1,339 @@
+// @vitest-environment happy-dom
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const fx = vi.hoisted(() => ({ played: [] as string[], parties: 0 }));
+vi.mock('@/core/fx', async (original) => {
+  const quiet = () => undefined;
+  return {
+    ...await original<typeof import('@/core/fx')>(),
+    sfx: { play: (name: string) => { fx.played.push(name); }, tone: () => { fx.played.push('tone'); }, unlock: quiet, setVolume: quiet },
+    haptics: { tap: quiet, light: quiet, medium: quiet, heavy: quiet, success: quiet, error: quiet, warning: quiet },
+    celebrate: () => { fx.parties += 1; },
+  };
+});
+
+// Real toasts, but each test takes its own down again: only a few are shown at once.
+const toasts = vi.hoisted(() => [] as (() => void)[]);
+vi.mock('@/core/ui', async (original) => {
+  const ui = await original<typeof import('@/core/ui')>();
+  return { ...ui, toast: (...args: Parameters<typeof ui.toast>) => { const down = ui.toast(...args); toasts.push(down); return down; } };
+});
+
+// happy-dom has no IndexedDB: one Map stands in for this phone's own storage.
+const device = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('idb-keyval', async (original) => ({
+  ...await original<typeof import('idb-keyval')>(),
+  get: async (k: string) => device.get(k),
+  update: async (k: string, fn: (v: unknown) => unknown) => { device.set(k, fn(device.get(k))); },
+}));
+
+import { UiRoot } from '@/core/ui';
+import {
+  BottleEditor, CardMenu, ComfortPanel, DeckCompleteCeremony, DeckProgress, PackShelf, bottleSlot, useCustomCards, useDeck,
+  useDeckTotals, useResolved, type Deck, type DeckHandle,
+} from '../index';
+import { CUSTOM } from '../store/keys';
+import { FENCES, setAvoid, setFence } from '../store/fenceStore';
+import { readFlags } from '../store/flags';
+import { lineCards, pack, testDeck, type Line } from '../testing/fixtures';
+import { AsMember, PretendRaft, ROBIN, SAGE } from '../testing/stand-in';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// happy-dom's Element.animate is half built and breaks Motion's native path; without it Motion animates in JS.
+Reflect.deleteProperty(Element.prototype, 'animate');
+
+let roots: Root[] = [];
+let raft: PretendRaft;
+beforeEach(() => { raft = new PretendRaft(); fx.played = []; fx.parties = 0; });
+afterEach(async () => {
+  await act(async () => { toasts.splice(0).forEach((down) => down()); });
+  for (const r of roots) await act(async () => r.unmount());
+  roots = [];
+  document.body.innerHTML = '';
+});
+
+const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+/** Renders one partner's phone and returns its element. Dialogs, sheets and toasts land in the body. */
+async function phone(me: typeof ROBIN, ui: ReactNode): Promise<HTMLElement> {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(<><AsMember raft={raft} me={me}>{ui}</AsMember>{roots.length === 1 && <UiRoot />}</>));
+  await settle();
+  return host;
+}
+const all = <T extends HTMLElement = HTMLElement>(sel: string, within: ParentNode = document) => [...within.querySelectorAll<T>(sel)];
+const named = (name: string | RegExp, sel = 'button, [role="menuitem"], [role="switch"], [role="menuitemcheckbox"]', within: ParentNode = document) => {
+  const match = (s: string | null | undefined) => !!s && (typeof name === 'string' ? s.trim() === name : name.test(s.trim()));
+  const el = all(sel, within).find((e) => match(e.getAttribute('aria-label')) || match(e.textContent));
+  if (!el) throw new Error(`nothing named ${String(name)} in: ${document.body.textContent}`);
+  return el;
+};
+const click = async (el: Element, ms?: number) => {
+  await act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
+  await settle(ms);
+};
+const type = (el: Element, value: string) => act(async () => {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+const page = () => document.body.textContent ?? '';
+
+const smallDeck = () => testDeck([pack(lineCards(12))]);
+/** Hands the deck's hook result out of the tree. */
+function Peek({ deck, out }: { deck: Deck<Line>; out: { handle?: DeckHandle<Line> } }) {
+  out.handle = useDeck(deck);
+  return null;
+}
+
+describe('ComfortPanel', () => {
+  it("shows nothing of the partner's fences, kinds or switches", async () => {
+    const self = (id: string) => ({ spaceId: raft.space.id, me: id });
+    await setFence(raft.phones[SAGE.id], self(SAGE.id), 'money', true);
+    await setFence(raft.phones[SAGE.id], self(SAGE.id), 'family', true);
+    await setAvoid(raft.phones[SAGE.id], self(SAGE.id), 'camera', true);
+    raft.set(SAGE.id, 'warm', true);
+    const host = await phone(ROBIN, <ComfortPanel />);
+    expect(all('[aria-pressed]', host)).toHaveLength(0); // closed until asked for
+    await click(named(/^Topics to leave out/, 'button', host));
+    await click(named(/^Kinds of cards to leave out/, 'button', host));
+    expect(all('[aria-pressed]', host)).toHaveLength(12);
+    expect(all('[aria-pressed="true"]', host)).toHaveLength(0);
+    expect(all('[role="switch"][aria-checked="true"]', host)).toHaveLength(0);
+    expect(host.textContent).not.toContain('Sage');
+    expect(host.textContent).not.toContain('in play.');
+  });
+
+  it('writes my choices privately and never celebrates them', async () => {
+    const host = await phone(ROBIN, <ComfortPanel />);
+    await click(named(/^Topics to leave out/, 'button', host));
+    await click(named('Money', 'button', host));
+    expect(all('[aria-pressed="true"]', host).map((e) => e.textContent)).toEqual(['Money']);
+    const writes = raft.phones[ROBIN.id].log.filter((op) => op.coll === FENCES);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const op of writes) expect('opts' in op && op.opts?.private).toBe(true);
+    expect(fx).toMatchObject({ played: [], parties: 0 });
+  });
+
+  it('says Warm is in play only while both have it on', async () => {
+    const host = await phone(ROBIN, <ComfortPanel />);
+    await click(named(/^Warm/, '[role="switch"]', host));
+    expect(raft.switches[ROBIN.id].warm).toBe(true);
+    expect(host.textContent).not.toContain('Warm cards are in play.');
+    await act(async () => raft.set(SAGE.id, 'warm', true));
+    expect(host.textContent).toContain('Warm cards are in play.');
+    await act(async () => raft.set(SAGE.id, 'warm', false));
+    expect(host.textContent).not.toContain('Warm cards are in play.');
+  });
+});
+
+describe('PackShelf', () => {
+  const warmLoad = vi.fn(async () => lineCards(4, () => ({ heat: 2 }), 'wm'));
+  const shelfDeck = () => testDeck([
+    pack(lineCards(12)),
+    pack(lineCards(8, () => ({}), 'th'), { id: 'theme', title: 'Theme', kind: 'theme', optIn: true }),
+    pack(lineCards(8, () => ({}), 'bo'), { id: 'bond', title: 'Bond', kind: 'bond', unlock: { bondLevel: 5 } }),
+    pack(lineCards(8, () => ({}), 'dy'), { id: 'days', title: 'Days', kind: 'bond', unlock: { raftAgeDays: 100 } }),
+    { ...pack([], { id: 'warm', title: 'Warm', kind: 'warm', maxHeat: 2 }), count: 4, load: warmLoad },
+  ]);
+
+  it('names every state, and keeps the last pack in play', async () => {
+    const host = await phone(ROBIN, <PackShelf deck={shelfDeck()} />);
+    expect(host.textContent).toContain('12 cards · In play');
+    expect(host.textContent).toContain('8 cards · Off');
+    expect(host.textContent).toContain('Opens at Bond level 5');
+    expect(host.textContent).toContain('Opens on day 100');
+    const [core, theme] = all('[role="switch"]', host);
+    await click(core);
+    expect(core.getAttribute('aria-checked')).toBe('true');
+    expect(page()).toContain('Keep at least one pack in play.');
+    await click(theme);
+    expect(theme.getAttribute('aria-checked')).toBe('true');
+    await click(core);
+    expect(core.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('rests warm packs until both switches are on, without loading them', async () => {
+    const deck = shelfDeck();
+    raft.set(SAGE.id, 'warm', true);
+    const host = await phone(ROBIN, <PackShelf deck={deck} />);
+    await phone(SAGE, <><PackShelf deck={deck} /><Peek deck={deck} out={{}} /></>);
+    expect(all('button[aria-label="Warm. Resting"]')).toHaveLength(2); // the same on both phones
+    expect(warmLoad).not.toHaveBeenCalled();
+    await click(named('Warm. Resting', 'button', host));
+    expect(page()).toContain("Nobody sees the other's choice.");
+    await click(named('Open Comfort'));
+    expect(raft.opened).toEqual(['comfort']);
+    await act(async () => raft.set(ROBIN.id, 'warm', true));
+    await settle();
+    expect(all('button[aria-label="Warm. Resting"]')).toHaveLength(0);
+    expect(warmLoad).toHaveBeenCalled();
+  });
+});
+
+describe('DeckProgress', () => {
+  it('speaks in phrases, with no count', async () => {
+    const deck = smallDeck();
+    const out: { handle?: DeckHandle<Line> } = {};
+    const host = await phone(ROBIN, <><DeckProgress deck={deck} /><Peek deck={deck} out={out} /></>);
+    const bar = () => all('[role="progressbar"]', host)[0];
+    expect(bar().getAttribute('aria-valuetext')).toBe('First tide, fresh deck');
+    await act(async () => { await out.handle!.deal(6); });
+    await settle();
+    expect(host.textContent).toBe('First tide · about halfway');
+    expect(host.textContent).not.toMatch(/\d/);
+  });
+});
+
+describe('CardMenu', () => {
+  function Row({ deck, id, authorId, onRetired }: { deck: Deck<Line>; id: string; authorId?: string; onRetired?: () => void }) {
+    const { cards } = useResolved(deck, [id]);
+    return <div data-source={cards[0]?.source}><CardMenu deck={deck} cardId={id} authorId={authorId} onRetired={onRetired} /></div>;
+  }
+  const open = (host: HTMLElement) => click(named('Card options', 'button', host));
+
+  it('hearts on my phone only, and says so when it becomes ours', async () => {
+    const deck = smallDeck();
+    const mine = await phone(ROBIN, <Row deck={deck} id="tt-0001" />);
+    const other = await phone(SAGE, <Row deck={deck} id="tt-0001" />);
+    await open(mine);
+    await click(named('Heart'), 300);
+    expect(fx.played).toEqual(['pop']);
+    await open(other);
+    await click(named('Heart'), 300); // still "Heart": nothing gives my choice away
+    expect(fx.played).toEqual(['pop', 'match']);
+    expect(page()).toContain("That one's in your Ours pile.");
+  });
+
+  it('retires for both without naming anyone, and Undo brings the card back', async () => {
+    const deck = smallDeck();
+    const gone = vi.fn();
+    const mine = await phone(ROBIN, <Row deck={deck} id="tt-0002" onRetired={gone} />);
+    const other = await phone(SAGE, <Row deck={deck} id="tt-0002" />);
+    await open(mine);
+    await click(named('Not for us'), 300);
+    expect(page()).toContain('No one is told who chose.');
+    await click(named('Retire it'), 300);
+    expect(gone).toHaveBeenCalledOnce();
+    expect(all('[data-source]', other)[0].dataset.source).toBe('resting');
+    expect(page()).toContain('Gone. Plenty more in the sea.');
+    await click(named('Undo'));
+    expect(all('[data-source]', other)[0].dataset.source).toBe('pack');
+  });
+
+  it('keeps a note on this phone', async () => {
+    const mine = await phone(ROBIN, <Row deck={smallDeck()} id="tt-0003" />);
+    await open(mine);
+    await click(named("Something's off"), 300);
+    expect((named('Just note it') as HTMLButtonElement).disabled).toBe(true);
+    await click(named('Just dull', 'button, [role="radio"], [role="option"]'));
+    await click(named('Just note it'), 300);
+    expect(page()).toContain('Noted on this phone.');
+    expect((await readFlags()).at(-1)).toMatchObject({ cardId: 'tt-0003', why: 'dull' });
+    expect(raft.raft.dump().filter(({ row }) => JSON.stringify(row).includes('dull'))).toEqual([]);
+  });
+
+  it('offers only heart and save on a bottle of the partner, and edit and remove on mine', async () => {
+    const deck = smallDeck();
+    const names = () => all('[role="menu"] [role^="menuitem"]').map((e) => e.textContent?.trim());
+    const mine = await phone(ROBIN, <Row deck={deck} id="btl_x" authorId={SAGE.id} />);
+    await open(mine);
+    expect(names()).toEqual(['Heart', 'Save for later']);
+  });
+
+  it('edits and removes my own bottle', async () => {
+    const slot = bottleSlot('party-deep-dive.cards')!;
+    const deck: Deck<Line> = { def: { ...smallDeck().def, id: slot.deckId } };
+    await raft.phones[ROBIN.id].batch([{ op: 'set', coll: CUSTOM, id: 'mine1',
+      data: { deckId: slot.deckId, authorId: ROBIN.id, text: 'First draft of it', sealed: true, createdAt: 1 } }]);
+    const stored = () => raft.raft.dump(CUSTOM).map(({ row }) => row.data);
+    const host = await phone(ROBIN, <Row deck={deck} id="btl_mine1" authorId={ROBIN.id} />);
+    await open(host);
+    await click(named('Edit'), 300);
+    const box = all<HTMLTextAreaElement>('textarea')[0];
+    expect(box.value).toBe('First draft of it');
+    await type(box, 'Second draft of it');
+    await click(named(/^Keep it a surprise/, '[role="switch"]'));
+    await click(named('Save', 'button'), 300);
+    expect(stored()).toEqual([expect.objectContaining({ text: 'Second draft of it', sealed: false })]);
+    await open(host);
+    await click(named('Remove'), 300);
+    await click(named('Remove it'), 300);
+    expect(stored()).toEqual([]);
+  });
+});
+
+describe('BottleEditor', () => {
+  const slot = bottleSlot('party-deep-dive.cards')!;
+  const box = () => all('textarea')[0];
+
+  it('checks the length in code points and explains what is wrong', async () => {
+    const host = await phone(ROBIN, <BottleEditor slot={slot} />);
+    expect(host.textContent).toContain('0 / 140');
+    await click(named('Cork it', 'button', host));
+    expect(host.textContent).toContain("A few more words and it's a card.");
+    await type(box(), '🦦'.repeat(140));
+    expect(host.textContent).toContain('140 / 140');
+    expect((named('Cork it', 'button', host) as HTMLButtonElement).disabled).toBe(false);
+    await type(box(), '🦦'.repeat(141));
+    expect(host.textContent).toContain('Too long');
+    expect((named('Cork it', 'button', host) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('corks a sealed bottle whose text the partner cannot read', async () => {
+    const seen: { waiting?: number; text?: string } = {};
+    function Look() {
+      const c = useCustomCards(slot.deckId);
+      seen.waiting = c.partnerWaiting;
+      seen.text = JSON.stringify(c.shared);
+      return null;
+    }
+    await phone(ROBIN, <BottleEditor slot={slot} />);
+    await phone(SAGE, <Look />);
+    await type(box(), 'What did we almost name the boat?');
+    await click(named('Cork it'), 200);
+    expect(page()).toContain("Corked. It will wash up when it's ready.");
+    expect(fx.played).toEqual(['tone', 'pop']);
+    expect(seen).toEqual({ waiting: 1, text: '[]' });
+  });
+
+  it('stops at thirty waiting bottles', async () => {
+    for (let i = 0; i < 30; i++) {
+      await raft.phones[ROBIN.id].batch([{ op: 'set', coll: CUSTOM, id: `w${i}`,
+        data: { deckId: slot.deckId, authorId: ROBIN.id, text: `bottle ${i}`, sealed: true, at: i } }]);
+    }
+    const host = await phone(ROBIN, <BottleEditor slot={slot} />);
+    expect(host.textContent).toContain('Thirty bottles are already drifting. Let a few wash up first.');
+    expect((named('Cork it', 'button', host) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('DeckCompleteCeremony', () => {
+  it('plays once for each partner', async () => {
+    const deck = testDeck([pack(lineCards(45))]);
+    const a: { handle?: DeckHandle<Line> } = {};
+    const b: { handle?: DeckHandle<Line> } = {};
+    const totals: { decksCompleted?: number } = {};
+    function Total() { totals.decksCompleted = useDeckTotals().decksCompleted; return null; }
+    const closed = vi.fn();
+    function Stage() { return useDeck(deck).justCompletedCycle ? <DeckCompleteCeremony deck={deck as Deck<unknown>} onClose={closed} /> : null; }
+    await phone(ROBIN, <><Peek deck={deck} out={a} /><Total /><Stage /></>);
+    await phone(SAGE, <Peek deck={deck} out={b} />);
+    for (let i = 0; i < 9; i++) await act(async () => { await a.handle!.deal(5); });
+    await settle(1000);
+    expect(a.handle!.justCompletedCycle).toBe(true);
+    expect(b.handle!.justCompletedCycle).toBe(true);
+    expect(page()).toContain('You finished the deck.');
+    expect(page()).toContain('The second tide is in');
+    expect(fx.parties).toBe(1);
+    await click(named('Bring in the tide'), 750);
+    expect(a.handle!.justCompletedCycle).toBe(false);
+    expect(b.handle!.justCompletedCycle).toBe(true);
+    expect(totals.decksCompleted).toBe(1);
+    expect(raft.tides).toHaveLength(1);
+  });
+});

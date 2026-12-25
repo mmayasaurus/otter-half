@@ -65,7 +65,7 @@ export interface GameCanvasProps {
   maxDpr?: number;
   /**
    * CSS background behind the drawing (letterbox bars, anything you leave undrawn) — any CSS value,
-   * e.g. 'var(--color-surface-2)'. Default: transparent, so whatever is behind shows through.
+   * e.g. 'var(--oh-surface-2)'. Default: transparent, so whatever is behind shows through.
    */
   background?: string;
   /** Clip drawing to the logical rectangle. Default: true for 'contain', false otherwise. */

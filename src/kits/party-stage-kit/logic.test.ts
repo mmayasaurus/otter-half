@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  authorMark, bookAuthors, bubbleState, choiceLayout, clampNote, clampOtterSize, countBadge, countdownCrossed,
+  authorMark, bookAuthors, bookGesture, bookStart, bubbleState, choiceLayout, clampNote, clampOtterSize, countBadge, countdownCrossed,
   countdownView, derivePartnerState, hasBannedPhrase, initialOf, isStampId, keepsakeKind, meterView, noteCounter,
   popDelay, promptStep, readableInk, relativeLuminance, revealDelay, revealTimeline, safeColor,
   segmentHighlights, snapOtterSize, stepRow, toggleFilter, DARK_INK, LIGHT_INK,
@@ -390,5 +390,22 @@ describe('small helpers', () => {
       expect(hasBannedPhrase(bad)).toBe(true);
     for (const ok of ['Sealed. It pops when you are both in.', 'New discovery.', 'Three bubbles are ready for you.', 'A closer look', 'Lots of fun'])
       expect(hasBannedPhrase(ok)).toBe(false);
+  });
+});
+
+describe('book navigation', () => {
+  it('opens on the cover unless asked for a later page', () => {
+    expect([undefined, 0, -2, NaN].map((s) => bookStart(s, 4))).toEqual([-1, -1, -1, -1]);
+    expect(bookStart(2, 4)).toBe(2);
+    expect(bookStart(9, 4)).toBe(3);
+    expect(bookStart(2, 0)).toBe(-1);
+  });
+  it('reads swipes and tap zones, and ignores vertical drags and the middle', () => {
+    const at = (dx: number, dy: number, x = 200) => bookGesture({ dx, dy, x, width: 400 });
+    expect(at(-60, 10)).toBe('next');
+    expect(at(60, 10)).toBe('prev');
+    expect(at(-60, 90)).toBeNull();
+    expect(at(-30, 0)).toBeNull();
+    expect([at(0, 0, 10), at(0, 0, 200), at(0, 0, 390)]).toEqual(['prev', null, 'next']);
   });
 });

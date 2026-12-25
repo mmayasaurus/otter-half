@@ -6,10 +6,9 @@ Depends on: `word-kit`, `word-puzzle-kit`, `word-play-kit`, `word-duo-kit`, plat
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/word/_overview.md` (sections 3, 4, 6, 8).
 
 Platform alignment: every SDK and services call below uses the names in `docs/PLATFORM.md` sections 7 and 11.
-The Match kit is used as sketched in section 12 (`defineGame` with `turn → 'both'`, `useMatch`, `useMatches`,
-`MatchShell`); its owner reference `docs/api/match.md` did not exist when this spec was written, so section 11
-lists exactly which kit capabilities are needed and what to do if one is missing. Kit calls (`word-*`) follow
-the sketches in the overview section 4; align names with each kit's `README.md`.
+The Match kit is used as documented in `docs/api/match.md` (`defineGame` with `turn → 'both'`, `useMatch`,
+`matchActions`, `MatchShell`); section 11.3 lists the behaviour this module depends on. Kit calls (`word-*`)
+follow each kit's `index.ts` and `README.md`. "Changes" at the end says what moved since the first version.
 
 ---
 
@@ -54,7 +53,9 @@ the word the other hid. A partner's **plate** is the number of duels they still 
    computed on the guesser's phone from the sealed word. While cracking, each partner sees of the other only a
    counter: "Robin · 3 guesses".
 4. **A board closes** when the word is cracked, the tenth guess misses, or the player lets it go. The phone
-   then plays one Match kit move (`close`, compare-and-set) that copies the final guess list into the match.
+   then plays one Match kit move (`close`, compare-and-set) with the final guess list. The kit keeps the first
+   close sealed: the match state does not change until the second one arrives, and then both are applied in one
+   step. "Is my board in?" is therefore answered by my guess documents, never by the match state alone.
    If the phone is offline the move is sent automatically when a connection returns; the board is already
    final locally.
 5. **Reveal.** When both boards are closed the match is over. Whoever closes second sees the reveal at once;
@@ -127,7 +128,8 @@ Top to bottom inside `<Screen title="Kelp Code" subtitle="Hide a word. Crack the
 5. **Actions** (sticky footer): primary "Hide a word" → `/new`; secondary "Practise" → `/practice`. When my
    plate is full the primary is disabled with the helper line "Three duels on your plate. Finish one, or
    practise."
-6. **History.** Newest first, 20 rows then "Show more" (20 at a time). Each row: date (`formatDay`), both
+6. **History.** Newest first, 20 rows then "Show more" (20 at a time). `useMatches().finished` stops at 20, so
+   the lobby reads `useCollection('word-kelp-code.matches')` (read only; the kit does every write). Each row: date (`formatDay`), both
    words in small caps with each finder's colour chip and otter initial, both `ResultGlyphs` thumbnails, and
    a result chip ("You by 2", "In sync", "Robin by 1", "Called off"). Tap → `/m/:id` (reveal without the
    opening animation).
@@ -198,12 +200,15 @@ Rendered inside `<MatchShell>` (both otters, resign). Layout at 360 × 640 minim
   private document. This protects the secret when both are on the same sofa.
 - **Keyboard.** `keyMarks` from my rows (anchored beats adrift beats gone). Enter submits (4.3).
 - **Overflow menu:** "Let this one go" (4.5), "How to play", "Legend" (`<MarkLegend />` in a `Sheet`).
-- **First visit:** the legend sheet opens once per member (`useMySetting('word-kelp-code.seenLegend', false)`).
+- **First visit:** the how-to sheet, which ends with the legend, opens once per member
+  (`useHowTo('word-kelp-code')` from `word-play-kit`).
 
 After my board closes, the same route shows the **waiting view** instead of the keyboard:
 - My finished board (full rows) with a caption: "Cracked in 4." or "This one got away." (my result is mine
   to see; the *word* is shown only if I cracked it).
 - `<SealedWaiting>` with the line "Sealed until Robin finishes. Meanwhile:" and the three actions of 2.2.
+  The kit component wants a `round`; this module has no sealed round, so it passes a plain object with
+  `phase: 'waiting'`, `myDone: true` and `theirDone: false`.
 - If the close move has not reached the server yet: small note "Saving your board…" (offline: "Your board is
   safe here and will be sent when you are back online.").
 - "Give a nudge" (ghost button) when allowed (7.2).
@@ -245,7 +250,7 @@ Uses `<SealedRevealCard title left right verdict onDone>` from `word-duo-kit`.
 ### 3.6 Sheets
 
 - **How to play** (`<HowToSheet>`): five steps (section 6.4).
-- **Settings** (`Sheet`): keyboard layout QWERTY / ABC (`useMySetting('word-kelp-code.kb', 'qwerty')`),
+- **Settings** (`Sheet`): the kit's `<WordPrefsSection />` (keyboard layout, shared by all word games),
   default length, default hold course. Sound, haptics and reduced motion are device preferences owned by the
   platform and are not duplicated here.
 
@@ -271,7 +276,7 @@ Settings are chosen by the challenger and fixed for the duel. A rematch starts w
 ### 4.2 Hiding a word
 
 Validation of the typed secret uses `checkWord(dict, raw, { minLength: n, maxLength: n })` directly (not
-`useWordEntry`, whose `submit()` records deep finds; a secret must not appear in the Pocket before the reveal).
+`useWordEntry`, whose `submit()` records deep finds; a secret must not appear in the Pocket before the reveal; the hook with `recordFinds: false` is equally fine).
 
 - Accepted: any word of exactly `n` letters in the base dictionary or the Raft lexicon. Rude or denied words
   are accepted (two adults, typed content); they are simply never *generated*.
@@ -281,8 +286,8 @@ Validation of the typed secret uses `checkWord(dict, raw, { minLength: n, maxLen
 
   | Tier | Condition | Meter | Text | Confirm tap |
   |------|-----------|-------|------|-------------|
-  | `common` | `dict.isCommon(word)` | 3 of 3, tick icon, `good` | "Fair game. A word most people know." | no |
-  | `deep` | in base, not common | 1 of 3, wave icon, `warn` | "That is a deep find. Sure?" + "Robin gets a heads-up that it is a deep one." | yes |
+  | `common` | in base and not a deep find (`!dict.isDeepFind(word)`: the common and familiar tiers) | 3 of 3, tick icon, `good` | "Fair game. A word most people know." | no |
+  | `deep` | `dict.isDeepFind(word)` | 1 of 3, wave icon, `warn` | "That is a deep find. Sure?" + "Robin gets a heads-up that it is a deep one." | yes |
   | `raft` | only in the Raft lexicon | 1 of 3, raft icon, `warn` | "A Raft word. Only you two know this one. Sure?" | yes |
 
   Info chip, any tier: "Double letter. Sneaky." when a letter repeats. The meter never forbids a word.
@@ -338,8 +343,8 @@ player chose to stop). "Let this one go" asks `confirmDialog` "Stop guessing thi
 cracked, and you still get the reveal." It is allowed with zero guesses.
 
 Local completion is derived from my guess documents: cracked, or 10 guesses, or a let-go marker document.
-When my board is locally complete and the match still shows my seat as `open`, the settle effect (5.6) plays
-the move `{ t: 'close', guesses, letGo }`.
+When my board is locally complete, the match is live and `useMatch().sealedMove` is `undefined` (I have not
+closed yet), the settle effect (5.6) plays the move `{ t: 'close', guesses, letGo }`.
 
 The pure reducer validates the move and throws `IllegalMove(reason)`:
 
@@ -358,7 +363,8 @@ cracks), else `washed` (10 guesses), else `let-go`. The reducer does **not** re-
 (it is pure, and the two phones may hold different dictionary builds); the guesser's phone did that in 4.3.
 
 `turn(state)`: `'both'` while both boards are open, the seat index while only that seat is open, `null` when
-both are closed.
+both are closed. In practice a live match always reads `'both'`: the kit applies the two sealed closes together
+(seat 0, then seat 1), so the one-seat value only exists for an instant inside that step.
 
 **Resign** is the Match kit's own action in `MatchShell`: it ends the whole duel at once and the partner wins.
 The reveal then shows any still-open board as "unfinished" with the guesses made so far.
@@ -406,7 +412,8 @@ Verdict kinds, from my point of view (`verdictFor(state, result, mySeat)`):
 
 ### 4.8 The plate (up to 3 duels at once)
 
-`plate(member) = (open invites sent by member) + (live matches where member's board is open)`.
+`plate(member) = (open invites sent by member) + (live matches where member's board is not locally complete)`.
+"Locally complete" comes from the guess documents (4.5), because the match shows both boards open until the end.
 
 - Sending an invite and accepting an invite both require `plate(me) < PLATE_MAX`.
 - A board I have closed leaves my plate even while the partner's is open; invites *to* me do not count until
@@ -446,8 +453,8 @@ Verdict kinds, from my point of view (`verdictFor(state, result, mySeat)`):
   phones converge on one board. The reducer validates the final list.
 - **Guess index gaps** (a lost write): a board is the contiguous run of guess documents from index 0; later
   orphans are ignored and overwritten by the next guess.
-- **Close conflict** (both close in the same second): `ConflictError` → re-read and replay, up to 3 times
-  (moves by different seats commute).
+- **Both close in the same second:** the Match kit merges simultaneous moves by itself. `play` resolves `false`
+  only when it could not deliver; the Settler waits 4 seconds and tries again while `sealedMove` is `undefined`.
 - **Invite withdrawn while the acceptor is typing**: the accept compare-and-set fails; the acceptor's secret
   is deleted and the "drifted off" state shows.
 - **Vouching mid-duel**: accepted from then on in the open board; never changes a closed board.
@@ -468,7 +475,7 @@ needs the server.
 | `invites` | `newId()` or `r-<matchId>` | shared | challenger; acceptor for status | plain create (CAS `ifRev: 0` for rematch ids); CAS for accept; plain merge for pass and nudge fields; plain delete |
 | `secrets` | `<inviteId>.a` (challenger) / `<inviteId>.b` (acceptor) | **private** until `db.reveal` | the setter only | plain private create; `db.reveal` after the match is over; plain delete on withdraw or failed accept |
 | `matches` | Match kit | shared | Match kit | CAS (kit) |
-| `guesses` | `<matchId>.<seat>.<nn>` (`nn` = `00`…`09`) and `<matchId>.<seat>.x` (let-go marker) | shared, casually sealed (the app shows the partner only the count) | the board's owner | plain set; plain delete after the close is confirmed |
+| `guesses` | `<matchId>.<seat>.<nn>` (`nn` = `00`…`09`) and `<matchId>.<seat>.x` (let-go marker) | shared, casually sealed (the app shows the partner only the count) | the board's owner | plain set; plain delete once the finished match holds the board |
 | `flags` | `<matchId>.<seat>` | shared | that seat's member | plain merge |
 | `practice` | `<memberId>` | **private** | that member | plain merge |
 
@@ -521,7 +528,8 @@ export interface LetGoDoc { letGo: true }      // id <matchId>.<seat>.x
 export interface Flags { seenAt?: number; nudgedAt?: number; nudges?: number }
 
 // word-kelp-code.practice  (private: true), one per member
-export interface PracticeRun { idx: number; sealed: SealedWord; guesses: Word[]; letGo?: boolean; reported?: boolean }
+export interface PracticeRun { idx: number; sealed: SealedWord; guesses: Word[]; holdCourse: boolean /* fixed when the word starts */;
+  letGo?: boolean; reported?: boolean }
 export interface PracticeTotals { played: number; cracked: number; dist: number[] /* length 10 */ }
 export interface PracticeDoc {
   v: 1; length: Len; holdCourse: boolean;
@@ -554,9 +562,10 @@ Pocket only after the reveal.
 
 `db.set('word-kelp-code.guesses', `${matchId}.${seat}.${pad2(i)}`, { w })` where `i` is the current length
 of my contiguous board. The partner's count is the number of contiguous guess documents for their seat while
-their board is `open` in the match, and `board.guesses.length` once it is closed. When my seat is closed in a
-*confirmed* match state (`rev > 0`, not `pending`), my phone deletes my guess documents and marker with one
-`db.batch`. If the match was resigned, guess documents of open boards are kept (the reveal shows them).
+the match is live, and `board.guesses.length` once it is finished. Each phone deletes its own guess documents and
+marker with one `db.batch` only when a *confirmed* finished match (`rev > 0`, not `pending`) holds my closed board:
+deleting earlier would lose my rows, because a sealed close is not in the state yet. If the match was resigned,
+guess documents are kept (the reveal shows the boards from them).
 
 ### 5.4 The game definition
 
@@ -572,6 +581,10 @@ export const game = defineGame<KelpState, KelpMove, KelpConfig>({
   move: (s, m, seat, { now }) => closeBoard(s, m, seat, now),   // throws IllegalMove
   result: (s) => outcome(s),                         // null until both closed
   summary: (s) => `${s.cfg.length} letters · ${closedCount(s)} of 2 boards in`,
+  minMoves: 0,            // the duel is one step, so calling it off is always a real resignation
+  historyLimit: 2,
+  staleDays: Infinity,    // an open duel never goes stale
+  keepFinished: 300,      // history and averages want more than the default 40
 });
 ```
 
@@ -596,7 +609,8 @@ Accept (acceptor):
 2. `db.merge(invites, inviteId, { status: 'accepted', reply: { sealed, deep } }, { ifRev: inviteDoc.rev })`.
    `ConflictError` → re-read; if no longer `open`, delete my `.b` secret and show "drifted off".
    `OfflineError` → inline message, keep the typed word.
-3. Create the Match kit match with players `[me, partner]` and `KelpConfig` built from the invite.
+3. Create the match: `matchActions(game).create({ vs: 'partner', first: 'me', config })` with the `KelpConfig`
+   built from the invite; the result holds the match id.
 4. `db.del(invites, inviteId)`; `notify.clear` the invite key; `notify.partner` "ready to crack" (7.2).
 
 Recovery (runs on mount of `App.tsx`, acceptor's phone only): for each invite with `status === 'accepted'`
@@ -606,12 +620,13 @@ steps 3 and 4. An in-memory set of invite ids in flight prevents a double create
 ### 5.6 Settle effect
 
 One invisible `<Settler matchId>` per live match is mounted by `App.tsx` (so it runs from the lobby too). It
-uses `useMatch(matchId)` and my guess documents and, while online:
-- plays `close` when my board is locally complete and my seat is still `open` (once at a time; retry on
-  `ConflictError` up to 3 times; on `OfflineError` wait for `useConnection().online`);
+uses `useMatch(game, matchId)` and my guess documents and, while online:
+- plays `close` when my board is locally complete and `sealedMove === undefined` (once at a time; when `play`
+  resolves `false`, again after 4 seconds or when the connection returns). Never test "my seat is still open":
+  it stays open until both closes are in, and the effect would send the move for ever;
 - after a confirmed close that ends the match, sends the "reveal is ready" notification to the first
   finisher (7.2);
-- deletes my guess documents once my seat is confirmed closed (5.3).
+- deletes my guess documents once the finished match holds my board (5.3).
 
 ---
 
@@ -685,28 +700,28 @@ matters is quoted in sections 3, 4 and 7 and must be used as written.
 | Event | Who reports | Call |
 |-------|-------------|------|
 | Duel finished (win, loss, draw, resign) | **Match kit**, once per match | built in: stats, head-to-head, finish reward and win bonus, result post |
-| Duel drawn (`in-sync` or `both-away`) | Kelp Code, from the reveal on either phone | `wordMoment('word-kelp-code', { type: 'together', reason: 'draw:' + matchId })` → the Pearl request |
+| Duel drawn (`in-sync` or `both-away`) | Kelp Code, from the reveal on either phone | `wordMoment('word-kelp-code', { type: 'together', ref: matchId, reason: 'draw:' + matchId })` → the Pearl request |
 | Board cracked in a duel | Kelp Code, cracker's phone at the reveal | `wordMoment(…, { type: 'best', key: 'fewest-' + length, value: guesses, higherIsBetter: false })` |
-| Practice word finished | Kelp Code, once per run (`run.reported`) | `wordMoment(…, { type: 'finished', mode: 'solo', outcome: cracked ? 'win' : 'miss' })` |
+| Practice word finished | Kelp Code, once per run (`run.reported`) | `wordMoment(…, { type: 'finished', ref: `p.${length}.${idx}`, mode: 'solo', outcome: cracked ? 'win' : 'miss' })` |
 | Hidden deep find | setter's phone after the match | `recordFind(word, 'word-kelp-code')` |
 | Guessed deep find | `useWordEntry.submit()` | automatic |
 
 Do **not** call `wordMoment({ type: 'finished', mode: 'versus' })` for duels: the Match kit already records
 and pays the result, and a second report would double it. Features request reward keys, never amounts; caps
-are the platform's. `together` and `milestone` calls carry the match id in `reason` / `key` so the wrapper
-can make them idempotent when both phones report. Losing pays the same finish reward as winning apart from
+are the platform's. `ref` (or `key` for a milestone) is what makes
+a call pay once when both phones report. `best` is stored per member; the first value only sets a baseline. Losing pays the same finish reward as winning apart from
 the platform's win bonus; nothing here ever costs Shells.
 
 Stats shown in the app: head-to-head (platform), per-length average guesses per partner and the history
-(computed from finished matches via `useMatches`), practice totals (practice document).
+(computed from the finished documents in `word-kelp-code.matches`), practice totals (practice document).
 
 ### 7.2 Notifications (inbox now, push later)
 
 | Trigger | To | `notify.partner` fields | Cleared |
 |---------|----|-------------------------|---------|
 | Invite sent | acceptor | `kind: 'turn'`, title "{me} hid a word for you", body "{n} letters. Hide one back to start.", link `link('word-kelp-code', '/i/' + id)`, key `word-kelp-code:inv:<inviteId>` | on accept, pass or withdraw |
-| Match created | challenger | `kind: 'turn'`, title "{me}'s word is ready to crack", body "{n} letters, ten guesses, no rush.", link `/m/<matchId>`, key `word-kelp-code:go:<matchId>` | when the challenger opens the match |
-| Second board closed | first finisher | `kind: 'info'`, title "The reveal is ready", body "Both boards are in.", link `/m/<matchId>`, key `word-kelp-code:reveal:<matchId>` | when they open the reveal (`flags.seenAt`) |
+| Match created | challenger | `kind: 'turn'`, title "{me}'s word is ready to crack", body "{n} letters, ten guesses, no rush.", link `/m/<matchId>`, key = the Match kit's own `turnKey(matchId)`, so it replaces the kit's generic "your turn" item | when the challenger opens the match |
+| Second board closed | first finisher | `kind: 'info'`, title "The reveal is ready", body "Both boards are in.", link `/m/<matchId>`, key = the kit's `over:<matchId>`, so it replaces the kit's "game over" item | when they open the reveal (`flags.seenAt`) |
 | "Give a nudge" tap | partner | `kind: 'nudge'`, title "{me} is waiting on a word", body "No rush. It is in Kelp Code when you are.", link to the invite or match, key `word-kelp-code:nudge:<id>` | when they open the link |
 
 Nudge limits: the button shows only when the thing has been waiting at least 1 hour, at most once per
@@ -867,34 +882,24 @@ Routine wins and losses are not posted by Kelp Code (the Match kit's single resu
 
 ### 11.3 Match kit capabilities needed, and the fallback
 
-| Need | Section 12 evidence | If missing |
-|------|---------------------|------------|
-| Simultaneous play: `turn` may return `'both'` | stated in the `defineGame` sketch | Plan B |
-| Create a match in code with a config and get its id | implied by the lobby's "new game" | Plan B |
-| List matches with state, players and result (`useMatches`) and read one (`useMatch`) with `play(move)` | exported names | Plan B |
-| `MatchShell` usable around a custom board while the match is live | exported name | Render `Crack` in a plain `Screen` and add a "Call it off" menu item that uses the kit's resign call |
-| Kit result post and turn notices | built in | accept the kit's wording; do not duplicate |
+| Behaviour (all confirmed in `docs/api/match.md`) | What it means here |
+|---|---|
+| `turn` may return `'both'`; the moves are then sealed until both are in, and applied seat 0 first | 2.1 step 4, 4.5, 4.8, 5.3, 5.6 |
+| `matchActions(game).create({ vs, config, first })` makes a match in code | 5.5 step 3 |
+| `useMatch(game, id)` gives state, `sealedMove`, `play(move)` → boolean | the Settler (5.6) |
+| `useMatches(game).finished` holds the newest 20 only | the lobby reads the collection (3.1) |
+| `MatchShell` has `showRematch={false}` | the live board sits in it without a rematch button |
+| Result post and turn notices are built in | keep the wording; ours replace by key, never add |
 
-Kelp Code composes its own lobby from `useMatches` instead of `createMatchFeature`, because the lobby also
+Kelp Code composes its own lobby instead of using `createMatchFeature`, because the lobby also
 lists invites, practice and the vouch inbox. It never shows the kit's rematch control: a kit rematch would
-reuse the old config and therefore the old words, which is why the reveal lives outside `MatchShell`.
-
-**Plan B (lifecycle without the kit's match store).** If simultaneous turns or programmatic creation are not
-available, keep `rules.ts` unchanged and back `store.ts` with a collection `word-kelp-code.duels`:
-`{ state: KelpState; players: [MemberId, MemberId]; result: null | { winner: 0 | 1 | 'draw'; reason: string };
-resignedBy?: MemberId }`. Moves are `db.update(coll, id, (cur) => apply(cur, move, seat, now()))`. On the
-transition to a result, either phone runs once (keys `word-kelp-code:<id>:result:<memberId>`):
-`stats.record('word-kelp-code', { result, vs: 'partner', mode: 'duel' })` for itself, `rewards.grant` for the
-finish (and win) with `key`, and no extra feed post. Record this in the README and raise
-`docs/requests/word-kelp-code--match-simultaneous.md`.
+reuse the old config and therefore the old words.
 
 ### 11.4 Risks
 
-- **Match kit shape** is the main unknown; `store.ts` is the only file that touches it, by design.
+- **Match kit:** `store.ts` and `game.ts` are the only files that touch it, by design.
 - **Kit availability order:** build `rules.ts`, `practice.ts` and their tests first (they need only
   `word-kit` types and `scoreSealed`), then Practice (needs `word-play-kit`), then the duel.
-- **`wordMoment` idempotency** for `together` is assumed to key on `reason`; confirm in the duo kit README,
-  otherwise guard with `flags` (`{ togetherAt }`) before calling.
 - **`useDictionary('five')`** may be used for 5-letter boards for a faster start only if that scope also
   answers `isCommon` and the lexicon; otherwise always load `'core'`.
 - **Seat order** chosen by the kit is not assumed anywhere; words are keyed by member id.
@@ -926,3 +931,17 @@ nudge, how-to, settings, home widget.
 7. **Hint gifts:** the setter sends one letter position through `useHintGifts`; the result carries the otter
    badge.
 8. A "words we have hidden" page in the Pocket (needs a shared contract with `word-pocket`).
+
+---
+
+## Changes (critic pass, after the kits were built)
+
+- **Sealed closes:** with `turn: 'both'` the first `close` stays sealed and both boards read `open` until the second
+  arrives. The partner's count, my plate, the Settler and the deletion of guess documents follow local completion or
+  `sealedMove`, not the match state (2.1, 4.5, 4.8, 5.3, 5.6).
+- **Game definition:** `minMoves: 0`, `historyLimit: 2`, `staleDays: Infinity`, `keepFinished: 300`; Plan B is gone.
+- **Meter:** `deep` means `dict.isDeepFind(word)`; familiar words count as `common`.
+- **Data:** `PracticeRun.holdCourse`. History reads the matches collection.
+- **Moments and notices:** every `wordMoment` has a `ref`; the "ready" and "reveal" items reuse the Match kit's keys.
+- **Settings:** keyboard and first-visit flags come from `word-play-kit`; `seenLegend` and `kb` are gone.
+- `game.ts`, `rules.ts`, `practice.ts` and `store.ts` already work this way; nothing in them needs to change for this.

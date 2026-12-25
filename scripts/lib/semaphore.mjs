@@ -14,6 +14,16 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ROOT, c, formatMs } from './util.mjs';
+
+/** Lock folders of the two machine-wide limits: browser-launching scripts, and type-check + unit-test runs. */
+export const BROWSER_LOCK_DIR = path.join(ROOT, '.tmp', 'play-lock');
+export const CHECK_LOCK_DIR = path.join(ROOT, '.tmp', 'check-lock');
+
+// Short jobs (one screenshot) do not queue behind minutes-long ones: up to QUICK_LANE of them run ahead of the
+// queue. A quick ticket is recognised by its nonce, which starts with QUICK_MARK; other nonces never do.
+const QUICK_LANE = 2;
+const QUICK_MARK = '00';
 
 const TICKET = /^([wr])-(\d{13})-(\d+)-([0-9a-f]{8})\.json$/;
 
@@ -65,9 +75,17 @@ export function readTickets(dir, staleMs, nowMs = Date.now()) {
       }
       continue;
     }
-    live.push({ name, state: m[1] === 'r' ? 'running' : 'waiting', key: `${m[2]}-${m[3].padStart(10, '0')}-${m[4]}`, pid });
+    live.push({ name, state: m[1] === 'r' ? 'running' : 'waiting', key: `${m[2]}-${m[3].padStart(10, '0')}-${m[4]}`, quick: m[4].startsWith(QUICK_MARK), pid });
   }
   return live.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** Waiting tickets in the order they will be served: quick jobs while their lane has room, then by arrival. */
+export function serveOrder(tickets) {
+  const waiting = tickets.filter((t) => t.state === 'waiting');
+  const room = Math.max(0, QUICK_LANE - tickets.filter((t) => t.state === 'running' && t.quick).length);
+  const ahead = waiting.filter((t) => t.quick).slice(0, room);
+  return [...ahead, ...waiting.filter((t) => !ahead.includes(t))];
 }
 
 function labelOf(dir, ticket) {
@@ -94,16 +112,19 @@ export function semaphoreStatus(dir, { staleMs = 120_000 } = {}) {
  * @param {string} o.dir          lock directory (created when missing)
  * @param {number} o.slots        how many holders may run at once
  * @param {string} [o.label]      shown to other waiting processes
+ * @param {boolean} [o.quick]     a job of a few seconds: may go ahead of the queue (see QUICK_LANE)
  * @param {(info: { position: number, waiting: number, running: string[] }) => void} [o.onWait]
  *                                called when this process has to queue and whenever its position changes
  * @param {number} [o.timeoutMs]  give up (reject) after this long in the queue; 0 = wait for ever
  * @param {number} [o.staleMs]    a ticket whose heartbeat is older than this is treated as abandoned
- * @param {number} [o.pollMs]     queue polling interval
+ * @param {number} [o.pollMs]     queue polling interval at the front of the queue; further back it is longer
  */
-export async function acquireSlot({ dir, slots, label = '', onWait, timeoutMs = 0, staleMs = 120_000, pollMs = 250 }) {
+export async function acquireSlot({ dir, slots, label = '', quick = false, onWait, timeoutMs = 0, staleMs = 120_000, pollMs = 250 }) {
   if (!Number.isInteger(slots) || slots < 1) throw new Error('slots must be a positive whole number');
   fs.mkdirSync(dir, { recursive: true });
-  const id = `${String(Date.now()).padStart(13, '0')}-${process.pid}-${randomBytes(4).toString('hex')}`;
+  const random = randomBytes(4).toString('hex');
+  const nonce = quick ? QUICK_MARK + random.slice(2) : random.replace(new RegExp(`^${QUICK_MARK}`), '01');
+  const id = `${String(Date.now()).padStart(13, '0')}-${process.pid}-${nonce}`;
   const waitingName = `w-${id}.json`;
   const runningName = `r-${id}.json`;
   const waitingFile = path.join(dir, waitingName);
@@ -156,8 +177,8 @@ export async function acquireSlot({ dir, slots, label = '', onWait, timeoutMs = 
     for (;;) {
       let tickets = readTickets(dir, staleMs);
       const running = tickets.filter((t) => t.state === 'running');
-      const waiting = tickets.filter((t) => t.state === 'waiting');
-      let index = waiting.findIndex((t) => t.name === waitingName);
+      const waiting = serveOrder(tickets);
+      const index = waiting.findIndex((t) => t.name === waitingName);
       if (index === -1) {
         // Our ticket vanished (reclaimed after a long pause of this process): queue again.
         createWaiting();
@@ -195,10 +216,58 @@ export async function acquireSlot({ dir, slots, label = '', onWait, timeoutMs = 
       if (timeoutMs > 0 && Date.now() - started > timeoutMs) {
         throw new Error(`gave up after waiting ${Math.round(timeoutMs / 1000)}s for a free slot`);
       }
-      await new Promise((r) => setTimeout(r, pollMs * (0.75 + Math.random() * 0.5)));
+      // Everyone polls the same folder, so whoever is far from the front looks less often.
+      const wait = pollMs * Math.min(12, 1 + Math.max(0, index - free));
+      await new Promise((r) => setTimeout(r, wait * (0.75 + Math.random() * 0.5)));
     }
   } catch (err) {
     release();
     throw err;
+  }
+}
+
+/** A limit from the environment (OH_PLAY_MAX, OH_CHECK_MAX), or its default when unset or unusable. */
+export function slotsFromEnv(name, fallback) {
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n >= 1 && n <= 64 ? n : fallback;
+}
+
+/**
+ * Take one of the machine-wide slots in `dir`. While waiting, one line with the queue position is printed at once
+ * and then every 20 s, so the caller can see the process is alive.
+ *
+ * @param {object} o
+ * @param {string} o.dir      BROWSER_LOCK_DIR or CHECK_LOCK_DIR
+ * @param {number} o.slots
+ * @param {string} o.label    shown to the others in the queue
+ * @param {string} o.noun     what is being waited for, e.g. 'browser slots'
+ * @param {boolean} [o.quick] see acquireSlot
+ * @param {(line: string) => void} [o.log]
+ */
+export async function acquireMachineSlot({ dir, slots, label, noun, quick = false, log = console.log }) {
+  const started = Date.now();
+  let last = null;
+  let timer = null;
+  const say = () => {
+    const waited = Math.round((Date.now() - started) / 1000);
+    if (waited >= 20) return log(c.dim(`  queued: position ${last.position} of ${last.waiting}, ${formatMs(waited * 1000)} so far`));
+    const shown = last.running.slice(0, 6).join(', ') + (last.running.length > 6 ? ', …' : '');
+    return log(c.dim(`  queued: position ${last.position} of ${last.waiting} waiting for one of ${slots} ${noun}${shown ? ` — running: ${shown}` : ''}`));
+  };
+  try {
+    return await acquireSlot({
+      dir,
+      slots,
+      label,
+      quick,
+      onWait: (info) => {
+        last = info;
+        if (timer) return;
+        say();
+        timer = setInterval(say, 20_000);
+      },
+    });
+  } finally {
+    if (timer) clearInterval(timer);
   }
 }

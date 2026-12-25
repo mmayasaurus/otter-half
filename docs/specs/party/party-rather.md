@@ -40,9 +40,10 @@ Rules shared by both modes:
   working as an async session with per-step reveals.
 - **Live is offered, never required.** The "Play live" choice appears only while the partner's presence is
   online and `at` this module or the Sandbar. Async is the default.
-- **Banking.** Each partner may have at most `MAX_BANKED` (3) sessions of this module, both modes counted
-  together, that they have fully sealed and the partner has not. At the limit the "new" buttons are replaced
-  by the away actions below.
+- **Banking.** Play-kit allows each partner `MAX_BANKED` (3) open async sessions of this module, both modes
+  counted together: sealed by me and not yet by the partner, or created by me and still untouched. Read it as
+  `useModuleSessions('party-rather').canBank`; never recount it. At the limit the "new" buttons are replaced by
+  the away actions below.
 
 **When the partner is away** (offline, busy, or not paired yet) the lobby always offers:
 
@@ -81,7 +82,8 @@ Session screens render inside stage-kit's `SessionShell`. Every route is restora
 | `/new` | New dilemmas sheet (over the lobby) |
 | `/s/:id` | Session player: one route, the view is derived from documents (answer, waiting, reveal, summary; or ready, run, waiting, result for Split Second) |
 | `/bottles` | Bottle writer and my bottles |
-| `/history` | Past sessions and shared totals |
+| `/history` | Past sessions (play-kit keeps the 20 newest finished ones, each for 45 days) and shared totals (kept for good) |
+| `/go/:blob` | Quick-start and Moonpath links from `partyLink`: section 4.11, then replaced by `/s/:id` |
 
 ### 3.1 Lobby (`/`)
 
@@ -113,7 +115,7 @@ Second pace" (section 9), "How it works" (a `Sheet` with five lines of plain rul
 States:
 
 - **Empty (first visit):** no waiting stack, totals strip replaced by one line: "Nothing sealed yet. Deal one?"
-- **At the banking limit** (`floating.length >= MAX_BANKED`): "Deal 7", "Just one" and "Start a storm" are
+- **At the banking limit** (`!canBank`): "Deal 7", "Just one" and "Start a storm" are
   replaced by a `WaitingPanel`: headline "Three are already floating." with actions "Write a bottle",
   "Look back at past tides", "Take one back". Sessions in `forMe`, `toReveal` and `resume` stay openable.
 - **Loading:** cached data renders at once; while `useDeck` is `loading` the two "new" buttons show
@@ -133,7 +135,7 @@ A bottom `Sheet` with three controls and one button:
   (tapping the last one does nothing). Packs switched off in `PackShelf` are not offered.
 - **How many** — `SegmentedControl`: "Just one" (1) · "Seven" (7, default).
 - **How** — `SegmentedControl`: "Whenever" (`async`, default) · "Right now" (`live`, only when the partner is
-  present, section 2) · "One phone" (`one-phone`, only when `ONE_PHONE` is on, section 4.9).
+  present, section 2) · "One phone" (`one-phone`, only when `ONE_PHONE` is on, section 4.9; hidden in v1).
 - **Deal** — runs section 4.1, then `nav.go('/s/<id>', { replace: true })`.
 
 States: if the deal returns no cards, the sheet shows "Those tones are resting. Try all four." and re-enables
@@ -196,7 +198,7 @@ One step at a time, in step order, skipping steps where either partner skipped.
 - Below: `FollowUp` on the step that is the session's sharpest split only (other steps stay quiet), and a
   footer button "Next" (last step: "See the summary"). A text link "Skip to the summary" marks the rest
   watched.
-- Each shown step calls `markWatched()` and is added to my `views` document (section 5.2).
+- Each shown step calls `markWatched()`; play-kit records it in `session.watched[me]`, which is the source.
 - Screen readers: the stage announces "You picked {x}. {Partner} picked {y}. {caption}".
 
 ### 3.6 Dilemma summary view (`/s/:id`, view `summary`)
@@ -261,8 +263,8 @@ Constants: `SESSION_CARDS = 7`, `QUICK_CARDS = 1`, launch rounds clamped to 1–
 
 Creating (`createDilemmas({ count, tones, pace, launch? })`):
 
-1. Refuse when `pace === 'async'` and `floating.length >= MAX_BANKED`, or when a `resume` dilemmas session
-   exists (open that one instead).
+1. Refuse when `pace === 'async'` and `!canBank`, or when a `resume` dilemmas session exists (open that one
+   instead). `createSession` also rejects with `PartyError('bank-full')`; show the banking panel of 3.1.
 2. `dealt = await deck.deal(count, { packs: tones, depth: [1, 3], include: { custom: true } })`. The deck kit
    applies Tonight, the fence union, the heat cap, needs, pack toggles, category spacing and the bottle mix
    rate (1 in 8; 1 in 6 in a second tide), and records the cards as seen.
@@ -270,7 +272,9 @@ Creating (`createDilemmas({ count, tones, pace, launch? })`):
 4. `steps = arrangeArc(dealt).map(toStep)` (below). Step text is a snapshot, so history stays readable after a
    card is reworded, retired or a bottle is deleted.
 5. `createSession({ moduleId: 'party-rather', mode: 'dilemmas', pace, reveal: pace === 'async' ?
-   'per-session' : 'per-step', config: { v: 1, tones, count: steps.length }, steps, launch })`.
+   'per-session' : 'per-step', config: { v: 1, tones, count: steps.length }, steps, autoNotify: false })`.
+   `autoNotify: false` because this module sends its own two notices (4.12); without it the kit sends a second
+   set. Launched sessions are made with `ensureHandoffSession` instead (4.11).
 
 `arrangeArc(cards)` (pure): a session warms up, peaks in the middle and surfaces light.
 
@@ -307,7 +311,8 @@ recent Split Second sessions found in the local cache (best effort). If fewer th
 content is removed).
 
 Creating: `runSeed = newId()`; `pairs = generatePairs(runSeed, POOLS, …)`; `createSession({ moduleId, mode:
-'split-second', pace, reveal: 'per-session', config: { v: 1, runSeed }, steps: [{ pairs }], launch })`, where
+'split-second', pace, reveal: 'per-session', config: { v: 1, runSeed }, steps: [{ pairs }],
+autoNotify: false })`, where
 `pace` is `'live'` for a Moonpath launch or when the partner's presence is online and `at` this module at that
 moment, and `'async'` otherwise. Refused, like dilemmas, at the banking limit (async only) or while a `resume`
 Split Second session exists. The session has **one step** holding all 20 pairs, so a run is
@@ -394,7 +399,8 @@ overview section 8.
   `text` = "Why \"{partner's option}\"?" for dilemmas (trimmed to 100 characters) or "{item A} or {item B}:
   what tipped it?" for Split Second. One per step per member, recorded in my `views` document; the button then
   reads "On the list".
-- **Stamp** → `giveStamp(partner.id, stamp, { moduleId: 'party-rather', label: note })`, where `note` is the
+- **Stamp** → `giveStamp(partner.id, stamp, { moduleId: 'party-rather', label: note, roundKey: session.id })`
+  (the kit keeps one per `roundKey` and giver, and clips the label to 60 characters), where `note` is the
   partner's because text. At most one stamp per session per giver, recorded in my `views` document;
   `StampTray` then shows `given`. Only because notes can be stamped (never a pick).
 
@@ -407,10 +413,11 @@ interface FlowInput {
   steps: number;                 // session.steps.length
   reveal: 'per-step' | 'per-session';
   live: boolean;                 // session.pace === 'live' && partner currently present in this session
-  mine: number[];                // session.sealed[me]
+  mine: number[];                // useSealedAll(id).mine.map(e => e.step); session.sealed[me] stays empty until a
+                                 // per-session pack is complete
   theirs: number[];              // session.sealed[partner]
   revealed: number[];            // session.revealedSteps
-  watched: number[];             // my views doc, plus revealed steps where either answer is null
+  watched: number[];             // session.watched[me], plus revealed steps where either answer is null
   finished: boolean;             // I have completed the finish sequence
 }
 type View =
@@ -460,18 +467,20 @@ A Split Second session uses the per-session branch with `steps = 1`; `answer 0` 
 
 ### 4.7 Lobby buckets
 
-`bucketOf(session, me, partner, watched)` (pure), first match wins:
+`bucketOf(session, me, partner, view)` (pure), first match wins. Note the first two rows: `finishPlay` on *one*
+phone sets the session to `finished` for both, so `finished` alone must never hide a reveal the other partner
+has not seen.
 
 | Bucket | Condition |
 |---|---|
-| `done` | `status` is `finished` or `archived`, or I have finished it |
-| `toReveal` | some revealed step is unwatched by me |
+| `done` | `status` is `archived`, or I have finished it (`views.finishedAt`) |
+| `toReveal` | some revealed step is unwatched by me, or every step is revealed and I never reached the summary (unless it is `finished` and I have watched everything: then `done`) |
 | `forMe` | I have not sealed every step and the partner has sealed at least one |
 | `resume` | I have not sealed every step (and the partner has sealed none) |
 | `floating` | I have sealed every step and the partner has not |
 
-The lobby builds its lists from the union of the four lists `useModuleSessions('party-rather')` returns,
-de-duplicated by id, and banks against `floating.length`.
+The lobby builds its lists from the union of the five lists `useModuleSessions('party-rather')` returns
+(`forMe`, `mineWaiting`, `toReveal`, `resumable`, `recent`), de-duplicated by id. Banking uses `canBank`.
 
 ### 4.8 Withdraw, archive, simultaneous creation
 
@@ -483,8 +492,8 @@ de-duplicated by id, and banks against `floating.length`.
 
 ### 4.9 One phone (`pace: 'one-phone'`, gated by `ONE_PHONE` in `config.ts`)
 
-Ships switched on only if play-kit supports the pace at build time; otherwise the constant is `false` and the
-option is hidden. Flow per step: `PassThePhone` to the first answerer (the creator on even steps, the partner
+`ONE_PHONE = FLAGS.onePhone` from play-kit, which is **`false` in v1**: the option is hidden, `createSession`
+rejects the pace, and nothing below needs building now. Flow per step: `PassThePhone` to the first answerer (the creator on even steps, the partner
 on odd steps) → answer view (pick, guess, because) with the button "Hide and pass" → `PassThePhone` to the
 second → answer view → reveal view (both look at it) → next step. Answers live in memory with a
 `sessionStorage` backup keyed by session id (cleared at finish) so a reload resumes. At the end the summary
@@ -497,7 +506,7 @@ Runs on my phone the first time I reach a summary or result view. Every part is 
 
 1. Compute the summary (4.2 or 4.3).
 2. `finishPlay(session, { tier, outcome: { kind: 'shared' }, summary, participants, feed, bests, stats: {
-   'party.rather.plays': 1 }, summaryLine })`.
+   plays: 1 }, summaryLine })`.
    - `participants`: both member ids when both sealed at least one non-skip answer; otherwise only those who
      did.
    - `tier`: dilemmas `standard` when `answered ≥ 5`, `quick` when 1–4, `none` when 0. Split Second `quick`
@@ -509,17 +518,18 @@ Runs on my phone the first time I reach a summary or result view. Every part is 
 
 ### 4.11 Launch from Moonpath and quick start
 
-`usePartyLaunch()` is read in `App.tsx`:
+`usePartyEntry()` is read on `/go/:blob` (it is `null` on any other route):
 
-- **Moonpath launch** (`playlistId` set): skip the lobby. Session id = `handoffSessionId(launch)`. If that
-  session exists, join it. If not, the member whose id sorts first creates it at once; the other waits up to
-  3 seconds for it to appear and then creates it too (`createSession` with a fixed id is create-if-absent;
-  the later caller joins the existing document and discards its own deal). Mode `dilemmas`: `rounds` clamped
+- **Moonpath launch** (`entry.launch` set): skip the lobby and call `ensureHandoffSession(entry.launch, make)`
+  on both phones, where `make` deals and returns the `createSession` input. The kit lets exactly one phone deal
+  and brings both into the same session; do not rebuild that race here. Mode `dilemmas`: `rounds` clamped
   to 1–7 (default 3), `launch.filter` merged into the deal filter, pace `live`, reveal `per-step`. Mode
   `split-second`: always 20 pairs, pace `live`. After the summary, `finishPlay` returns `returnTo`.
-- **Quick start** (a launch with a `mode` but no `playlistId`, as produced by the catalog's `quick` entry):
-  if a dilemmas session is in `toReveal` or `forMe`, open the oldest; otherwise create a 1-card async session
-  and open it.
+- **Quick start** (an entry without `launch`, as `partyLink` makes from the catalog's `quick`): if a dilemmas
+  session is in `toReveal`, `forMe` or `resume`, open the oldest; otherwise create a 1-card async session and open it;
+  at the banking limit show the lobby.
+- Either way leave with `nav.go('/s/<id>', { replace: true })`, so Back never deals twice. `entry === null`
+  (a damaged link) → lobby.
 
 ### 4.12 Notifications sent (all through `notifyPartner`, never directly)
 
@@ -589,8 +599,7 @@ consent. Story queue and stamps live in `party-play-kit.storyQueue` and `.stamps
 
 ```ts
 // party-rather.views: id `${sessionId}.${memberId}`; shared, written only by that member with db.merge
-interface ViewDoc {
-  watched: number[];            // steps whose reveal I have seen
+interface ViewDoc {             // watched steps live in play-kit's session.watched, not here
   finishedAt?: number;          // I completed the finish sequence
   stamp?: { step: number; kind: 'funniest' | 'sweetest' | 'unhinged' };
   later?: number[];             // steps (or pair indexes) I sent to the story queue
@@ -606,8 +615,8 @@ interface Tallies {
 interface Counted { at: number; by: MemberId }
 ```
 
-No document of this module is private. `watched` is an array replaced whole by its single writer, so there is
-no merge conflict.
+No document of this module is private. `later` is an array replaced whole by its single writer, so there is no
+merge conflict.
 
 Device settings: `useMySetting('party-rather.splitPace', 'brisk')` with values `'brisk' | 'easy' | 'untimed'`.
 
@@ -676,7 +685,7 @@ type DilemmaCard = Card<Dilemma>;            // ids 'rth-0001' … never renumbe
 export const dilemmaDeck = defineDeck<Dilemma>({
   id: 'party-rather.dilemmas', title: 'Rather Otter',
   packs: [ /* silly, cozy, thorny, whatif: kind 'core', maxHeat 1, one lazily imported file each */ ],
-  custom: { maxLen: 140, rate: 1 / 8, fromCustom: bottleToCard },
+  custom: { maxLen: 140, rate: 8, fromCustom: bottleToCard },
   spacing: { noRepeatCategory: true },
 });
 ```
@@ -771,12 +780,13 @@ Four pools written out as the tone-setter:
 
 ### 6.4 Bottles (custom dilemmas)
 
-Written in `/bottles` with two fields, "This…" and "…or that" (each 1–60 characters after trimming), saved as
-`useCustomCards('party-rather.dilemmas').add(`${a} / ${b}`, { sealed: true, extra: { a, b } })`.
+Written in `/bottles` with deck-kit's `<BottleEditor slot={bottleSlot('party-rather.dilemmas')!} editId? />`: the
+slot has no main text and two fields, `a` and `b` (60 characters each). The kit stores `extra: { a, b }` and the
+line "a / b" as `text`; the Sandbar stash uses the same slot, so every bottle has one shape.
 `bottleToCard(c)` (pure, tested), first match wins: (1) `extra.a` and `extra.b` both exist → use them;
-(2) only `extra.b` exists (a bottle written from the Sandbar stash, section 11.4) → `a = text`, `b = extra.b`;
+(2) only `extra.b` exists → `a = text`, `b = extra.b`;
 (3) split `text` on the first of ` / `, ` | ` or the word ` or ` (case-insensitive); (4) it cannot be split →
-`a = text`, `b = "Something else entirely"`. Result: depth 2, heat 0, category `us`, no topics.
+`a = text`, `b = "Something else entirely"`. The kit sets the id and all tags itself (depth 2, heat 0).
 
 ### 6.5 Content tests (`content/content.test.ts`)
 
@@ -803,21 +813,22 @@ Written in `/bottles` with two fields, "This…" and "…or that" (each 1–60 c
 
 Outcome is always `{ kind: 'shared' }`. The session is **Pair Pearl eligible** whenever `participants` holds
 both members; play-kit decides and caps it. Deck completion XP belongs to the kits. Never rewarded: twins,
-insight, notes written, speed, skipping or not skipping.
+insight, notes written, speed, skipping or not skipping. The deck kit pays the 10 Bond XP and posts the feed line
+for a finished tide by itself: show `DeckCompleteCeremony` and do **not** call play-kit's `rewardDeckComplete`.
 
 ### 7.2 Notifications
 
 The two kinds in section 4.12, both through `notifyPartner`. No reminders, nothing about inactivity.
 
-### 7.3 Activity feed (`feed` in `finishPlay`; `null` unless one of these)
+### 7.3 Activity feed (`feed` in `finishPlay`; `undefined` unless one of these)
 
 | Moment | Text (a predicate, no answer text) |
 |---|---|
-| The Raft's first counted session of this module (cached tallies show `sessions + storms === 0`) | "played Rather Otter for the first time" |
 | Dilemmas with 7 or more answered and all twins | "matched on all 7 in Rather Otter. A full Twin Tide" |
-| Split Second `same` ≥ 15 and above the cached `bestSync` (also passed as `bests: { 'party.rather.bestSync': same }`) | "set a new best in Split Second: in sync on 17 of 20" |
+| Split Second `same` ≥ 15 and above the cached `bestSync` (also passed as `bests: { bestSync: same }`) | "set a new best in Split Second: in sync on 17 of 20" |
 
-Link: `link('party-rather', '/s/<id>')`. Both phones pass the same text; play-kit posts once.
+Link: `link('party-rather', '/s/<id>')`. Both phones pass the same text; play-kit posts once. The line for the very first play ("tried Rather Otter for
+the first time") is posted by `finishPlay` itself, so this module never writes one.
 
 ### 7.4 Stats
 
@@ -827,7 +838,7 @@ Shared totals only, read from `party-rather.tallies` and shown on the lobby stri
 - "{storms} storms · in sync on {stormSynced} of {stormPairs} swipes · best {bestSync} of 20"
 
 Always "x of y", never a percentage, never a per-partner split, no head-to-head record. `finishPlay` also
-receives `stats: { 'party.rather.plays': 1 }` for the platform's per-feature play count; domain totals
+receives `stats: { plays: 1 }` for the platform's per-feature play count; domain totals
 (`party.sessions`, `party.discoveries`) are play-kit's to bump.
 
 ---
@@ -909,7 +920,7 @@ receives `stats: { 'party.rather.plays': 1 }` for the platform's per-feature pla
     session and one storm, not two.
 14. A topic fenced by either partner is never dealt; a fence added by B after A dealt hides that card on B's
     phone, and A sees only an ordinary skipped step.
-15. Launched from Moonpath (`mode=dilemmas&rounds=3`, and `mode=split-second`), both phones land in the same
+15. Launched from Moonpath (mode `dilemmas` with 3 rounds, and mode `split-second`), both phones land in the same
     session without a lobby, play live, and the summary's main button returns to Moonpath with a handoff
     result written.
 16. Not paired yet: bottles, banking and a Split Second run all work; live and one-phone choices are gated.
@@ -946,7 +957,7 @@ src/features/party-rather/
   logic/run.ts               runReduce                       (+ run.test.ts)
   logic/bottle.ts            bottleToCard helpers            (+ bottle.test.ts)
   hooks/useRatherSessions.ts buckets over useModuleSessions and views
-  hooks/useViews.ts          my ViewDoc: watched, stamp, later, finishedAt
+  hooks/useViews.ts          my ViewDoc: stamp, later, finishedAt
   hooks/useFinish.ts         finish sequence and guarded tallies batch
   hooks/useLiveLink.ts       channel 'here' heartbeat, partnerState, synced start
   screens/Lobby.tsx  NewSheet.tsx  SessionScreen.tsx  DilemmaAnswer.tsx  DilemmaReveal.tsx
@@ -967,7 +978,7 @@ src/features/party-rather/
 - `nextView`: every branch of 4.5, including the two consequences named there, and Split Second as a
   one-step per-session session.
 - `arrangeArc`: n = 1, 2, 3, 7; deepest in the middle; a bottle never first or last when n ≥ 3; stable.
-- `bucketOf`, `runReduce` (tap guard, timeout, pause and resume, untimed), `bottleToCard`, `tierFor`.
+- `bucketOf` (including: finished by the partner's phone while I have reveals left → `toReveal`), `runReduce` (tap guard, timeout, pause and resume, untimed), `bottleToCard`, `tierFor`.
 - Content lint (6.5).
 
 ### 11.3 `e2e.play.mjs` scenario
@@ -980,26 +991,21 @@ src/features/party-rather/
    B plays the same session; both result views show the same "In sync on N of 20". Screenshot both.
 5. Reload both phones on `/s/<id>`: same views; wallet unchanged.
 
-### 11.4 Kit assumptions and fallbacks (decided here so nobody has to ask)
+### 11.4 Kit facts (checked against the shipped kits)
 
-| Assumption | If the kit differs |
+| Fact | What it means here |
 |---|---|
-| `useModuleSessions` lists include `collecting` sessions I created and have not finished | Build buckets from `useCollection('party-play-kit.sessions')` filtered by `moduleId` (declared shared contract in the overview) |
-| The kit does not expose which steps I have watched | Already covered: `party-rather.views.watched` is the source; `markWatched()` is still called so the Sandbar's `toReveal` clears |
+| `useModuleSessions` returns `forMe`, `mineWaiting`, `toReveal`, `resumable`, `recent`, `banked`, `canBank` | Section 4.7 |
+| Watched steps are in `session.watched[me]`; `markWatched()` writes them | No copy in `views` |
 | `finishPlay` applies `stats` per (session, member) or per session: unknown | Irrelevant: displayed totals come only from the guarded `tallies` batch |
-| `createSession` with a fixed `id` is create-if-absent and returns the existing session to the later caller | Wrap in try/catch and re-read with `useSession` |
-| `usePartyLaunch()` returns a launch without `playlistId` for the catalog's quick start | The Sandbar can deep-link to `/new` instead; "Just one" on the lobby is the same door |
+| `ensureHandoffSession` deals once for both phones; a `PartyLaunch` always has a `playlistId` | Section 4.11: quick start is a `PartyEntry` without `launch` |
 | `deck.deal` honours `filter.packs` and returns fewer cards when the filter is tight | Section 3.2's fallback copy already handles zero and short deals |
 | `Sealed` entries stay readable after reveal for as long as the session exists | Summaries carry `rows`, so history never needs entries |
-| `BottleEditor` cannot edit two fields | Not used: `/bottles` has its own two-field form on `useCustomCards` |
+| `BottleEditor` supports the slot's two fields | Section 6.4 |
 
-Data other kits hold for this module (send as a request if missing):
+Both kits already ship this module's rows (`BOTTLE_SLOTS`, `PARTY_CATALOG`); the shipped rows win over any copy
+in a spec. For reference:
 
-- `BOTTLE_SLOTS` entry: `{ deckId: 'party-rather.dilemmas', moduleId: 'party-rather', label: 'A dilemma',
-  hint: 'Two options, as evenly matched as you can make them.', placeholder: 'This…',
-  fields: [{ key: 'b', label: '…or that' }] }`. A bottle written from the Sandbar stash arrives as `text` =
-  option A and `extra.b` = option B; `bottleToCard` accepts that shape too (`a = text` when `extra.a` is
-  missing and `extra.b` exists).
 - `PARTY_CATALOG` entry: `{ id: 'party-rather', title: 'Rather Otter', pitch: 'Pick one, guess theirs, say
   why. Or swipe through 20 in a minute.', glyph: '🫧', family: 'talk', minutes: [1, 10],
   paces: ['async', 'live', 'one-phone'], best: 'both', quick: { label: 'Just one', mode: 'dilemmas',
@@ -1022,9 +1028,22 @@ with match line, insight lines, sharpest split, tell-me-later and stamp; banking
 withdraw; late fence guard; launch from Moonpath in both modes; quick start; shared totals; history; Split
 Second pace setting; all unit tests in 11.2; the two-phone e2e.
 
-**v1 (if the kit supports it at build time):** one-phone pace behind `ONE_PHONE`; synced "Start together".
+**v1 (first to cut if time runs short):** synced "Start together".
 
-**Later:** "minds changed" re-ask of old dilemmas after six months (`source: 'reask'`); a Hot Takes
+**Later:** one-phone pace (when play-kit's flag goes on); "minds changed" re-ask of old dilemmas after six months (`source: 'reask'`); a Hot Takes
 agree-to-disagree slider deck; more pools (to 45) and dilemmas (to 500); an "Ours" tone chip that plays only
 cards both hearted; pinning a split as a keepsake card; removing a finished session from history; seasonal
 pool packs; a home-screen widget showing what is waiting.
+
+---
+
+## Changes (critic pass, after the kits shipped)
+
+1. Lobby buckets (4.7): a session the *partner's* phone finished stays in `toReveal` until I have seen it.
+2. `custom.rate` is `8` ("1 in 8"), not `1 / 8`; bottles use `BottleEditor` with the shipped two-field slot (6.4).
+3. `autoNotify: false` on every session, because 4.12 sends its own notices.
+4. Entry through `/go/:blob` and `usePartyEntry()`; Moonpath uses `ensureHandoffSession` (4.11).
+5. `watched` comes from play-kit; my sealed steps come from `useSealedAll().mine` (4.5, 5.2).
+6. `canBank` replaces counting; counters are `plays` and `bestSync`; the first-play feed line is the kit's.
+7. One phone is out of v1. Deck completion is paid by the deck kit: never call `rewardDeckComplete`.
+8. `giveStamp` gets `roundKey: session.id`.

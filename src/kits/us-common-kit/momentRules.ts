@@ -1,5 +1,5 @@
 // Moments — the table and the pure planner (spec 4.10). moment() in moments.ts executes what planMoment returns.
-import { markId } from './ids';
+import { markId, refKey } from './ids';
 import type { LocalDay, MomentDef, MomentOpts, UsMomentKind, UsNumber } from './types';
 
 const SILENT = { feature: 'us-common-kit', silent: true } as const;
@@ -11,6 +11,8 @@ export const US_MOMENTS: Readonly<Record<string, MomentDef>> = Object.freeze({
     feature: 'us-tide-question', raft: { pearls: 1, xp: 5 }, feed: "answered today's Tide Question together",
     icon: '🌊', number: 'questionsTogether',
   },
+  // Stats only, for every completed pair. It shares question.pair's mark, so a day that fires both counts once.
+  'question.together': { feature: 'us-tide-question', number: 'questionsTogether', needsKey: true, markAs: 'question.pair' },
   'question.written': { feature: 'us-tide-question', actor: { shells: 1, xp: 1 }, perDay: 3 },
 
   'ripple.sent': { feature: 'us-ripples', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'ripplesSent' },
@@ -19,7 +21,13 @@ export const US_MOMENTS: Readonly<Record<string, MomentDef>> = Object.freeze({
     feature: 'us-ripples', actor: { shells: 2, xp: 2 }, perDay: 2, feed: 'shared a win', feedOncePerDay: true,
     icon: '🏅', number: 'winsShared',
   },
+  'win.cheered': {
+    feature: 'us-ripples', actor: { shells: 1, xp: 2 }, perDay: 2, feed: 'celebrated a win together', feedOncePerDay: true, icon: '🏅',
+  },
   'squeeze.together': { feature: 'us-ripples', raft: { pearls: 1, xp: 3 }, number: 'squeezes' },
+  'squeeze.milestone': {
+    feature: 'us-ripples', raft: { pearls: 0, xp: 5 }, feed: 'held paws for the {title} time', feedBare: 'held paws again', icon: '🐾',
+  },
 
   'bottle.sent': { feature: 'us-bottles', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'bottlesSent' },
   'bottle.opened': { feature: 'us-bottles', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'bottlesOpened' },
@@ -31,6 +39,7 @@ export const US_MOMENTS: Readonly<Record<string, MomentDef>> = Object.freeze({
   'jar.opened-together': {
     feature: 'us-jar', raft: { pearls: 1, xp: 5 }, feed: 'tipped out the jar', icon: '🫙', number: 'jarsTipped',
   },
+  'jar.pane': { feature: 'us-jar', raft: { pearls: 0, xp: 10 }, feed: 'finished a mosaic pane: {title}', feedBare: 'finished a mosaic pane', icon: '🫙' },
   'jar.opened-solo': { feature: 'us-jar', actor: { shells: 2, xp: 2 }, perDay: 1 },
 
   'date.matched': { feature: 'us-dates', actor: { shells: 1, xp: 1 }, needsKey: true },
@@ -49,6 +58,13 @@ export const US_MOMENTS: Readonly<Record<string, MomentDef>> = Object.freeze({
     feature: 'us-lists', actor: { shells: 3, xp: 2 }, perDay: 2, feed: 'finished a shopping run', feedOncePerDay: true,
     icon: '🧺', number: 'runsLanded',
   },
+  'list.ticked': { feature: 'us-lists', number: 'itemsTicked' },
+  'list.todo-done': { feature: 'us-lists', actor: { shells: 1, xp: 0 }, perDay: 5, number: 'todosDone' },
+  'list.packed': {
+    feature: 'us-lists', actor: { shells: 3, xp: 0 }, raft: { pearls: 1, xp: 3 }, needsKey: true, feed: 'packed for {title}',
+    feedBare: 'packed for a trip', icon: '🎒', number: 'tripsPacked',
+  },
+  'list.twin-add': { feature: 'us-lists', number: 'greatMinds' },
 
   'routine.done.light': {
     feature: 'us-chores', actor: { shells: 1, xp: 1 }, perDay: 6, feed: 'kept things shipshape', feedOncePerDay: true,
@@ -65,13 +81,18 @@ export const US_MOMENTS: Readonly<Record<string, MomentDef>> = Object.freeze({
 
   'event.added': { feature: 'us-calendar', actor: { shells: 1, xp: 0 }, perDay: 3, number: 'eventsPlanned' },
   'event.surprise-revealed': { feature: 'us-calendar', raft: { pearls: 1, xp: 5 }, feed: 'revealed a surprise', icon: '🎁' },
+  'calendar.planned': { feature: 'us-calendar', number: 'eventsPlanned', needsKey: true },
+  'calendar.date-kept': { feature: 'us-calendar', number: 'dateNightsKept', needsKey: true },
+  'calendar.surprise-revealed': { feature: 'us-calendar', needsKey: true, feed: 'revealed a surprise', icon: '🎁' },
 
   'memory.added': {
     feature: 'us-memories', actor: { shells: 2, xp: 2 }, perDay: 3, feed: 'added a memory', feedOncePerDay: true,
     icon: '📷', number: 'memoriesKept',
   },
   'memory.both-sides': { feature: 'us-memories', raft: { pearls: 1, xp: 3 } },
+  'laugh.banked': { feature: 'us-memories', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'memoriesKept' },
 
+  'board.pinned': { feature: 'us-board', actor: { shells: 1, xp: 0 }, perDay: 3 },
   'doodle.pinned': { feature: 'us-board', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'doodles' },
   'board.drew-together': { feature: 'us-board', raft: { pearls: 1, xp: 3 }, feed: 'drew together on the Drift Board', icon: '🖍️' },
 
@@ -100,9 +121,11 @@ export const US_MOMENTS: Readonly<Record<string, MomentDef>> = Object.freeze({
   'raft-check.topic': { feature: 'us-raft-check', silent: true },
 
   'tab.treat': { feature: 'us-tab', actor: { shells: 1, xp: 1 }, perDay: 2 },
+  'tab.slip-redeemed': { feature: 'us-tab', actor: { shells: 1, xp: 1 }, needsKey: true },
   'tab.entry': { feature: 'us-tab', silent: true },
   'tab.evened': { feature: 'us-tab', silent: true },
 
+  'chat.exchange': { feature: 'us-chat', actor: { shells: 0, xp: 2 }, needsKey: true },
   'chat.message': { feature: 'us-chat', number: 'messagesSent' },
   'place.pinned': { feature: 'us-almanac', actor: { shells: 1, xp: 0 }, perDay: 3, number: 'placesPinned' },
 
@@ -160,7 +183,11 @@ const amounts = (a: { shells?: number; pearls?: number; xp?: number }): { shells
 function feedText(def: MomentDef, opts: MomentOpts): string {
   const template = def.feed ?? '';
   if (!template.includes('{title}')) return template;
-  const title = (opts.text ?? opts.about?.title ?? '').trim().slice(0, FEED_TITLE_MAX).trim();
+  // A caller may hand over the whole finished line ("packed for Lisbon"): it is used once, not nested.
+  const lead = template.slice(0, template.indexOf('{title}')).trim();
+  const given = (opts.text ?? opts.about?.title ?? '').trim();
+  if (lead && given.startsWith(`${lead} `)) return given.slice(0, lead.length + 1 + FEED_TITLE_MAX).trim();
+  const title = given.slice(0, FEED_TITLE_MAX).trim();
   if (title) return template.replace('{title}', title);
   return def.feedBare ?? template.replace(/:?\s*\{title\}/, '').replace(/\s+/g, ' ').trim();
 }
@@ -170,16 +197,19 @@ export function planMoment(def: MomentDef | undefined, kind: UsMomentKind, opts:
   if (!def) return { warn: `unknown moment kind "${kind}"` };
   if (def.silent) return {};
   const plan: MomentPlan = {};
-  const key = typeof opts.key === 'string' && opts.key !== '' ? opts.key : undefined;
+  // Once-only kinds fall back to the ref they are about, so `moment(kind, { about })` is idempotent too.
+  const once = def.raft != null || def.needsKey === true;
+  const given = typeof opts.key === 'string' && opts.key !== '' ? opts.key : undefined;
+  const key = given ?? (once && opts.about ? refKey(opts.about) : undefined);
   const warn: string[] = [];
 
-  // 1. Number
-  if (def.number) {
-    if (key) plan.mark = { id: markId(kind, key), data: { k: kind, d: ctx.today } };
-    else {
-      const by = Number.isFinite(opts.n) ? Math.max(0, Math.round(opts.n as number)) : 1;
-      if (by > 0) plan.inc = { field: def.number, by };
-    }
+  // 1. Number. Once-only kinds leave a mark even without a number, so hasMoment() can answer for them.
+  if (key && (def.number || once)) {
+    const marked = def.markAs ?? kind;
+    plan.mark = { id: markId(marked, key), data: { k: marked, d: ctx.today } };
+  } else if (def.number) {
+    const by = Number.isFinite(opts.n) ? Math.max(0, Math.round(opts.n as number)) : 1;
+    if (by > 0) plan.inc = { field: def.number, by };
   }
   // 2. Quiet: counters still count, nothing else happens
   if (opts.quiet) return plan;
@@ -193,16 +223,16 @@ export function planMoment(def: MomentDef | undefined, kind: UsMomentKind, opts:
         plan.actorGrant = { ...ask, key: `us:${kind}:${ctx.tag}:${ctx.today}:${ctx.countToday + 1}` };
         plan.bumpCountTo = ctx.countToday + 1;
       }
-    } else if (def.needsKey) warn.push(`"${kind}" pays each partner once per key — pass opts.key`);
+    } else if (def.needsKey) warn.push(`"${kind}" pays each partner once per key — pass opts.key or opts.about`);
     else plan.actorGrant = ask;
   }
   // 4. Raft part
   if (def.raft) {
     if (key) plan.raftGrant = { feature: def.feature, reason: kind, ...amounts(def.raft), key: `us:${kind}:${key}` };
-    else warn.push(`"${kind}" has a Raft reward and needs opts.key`);
+    else warn.push(`"${kind}" has a Raft reward and needs opts.key or opts.about`);
   }
   // 5. Feed
-  if (def.feed && (key || !def.raft)) {
+  if (def.feed && (key || !once)) {
     const feed: FeedAsk = { feature: def.feature, text: feedText(def, opts), together: Boolean(def.raft) };
     const icon = def.icon ?? opts.about?.emoji;
     if (icon) feed.icon = icon;
@@ -248,5 +278,5 @@ export const US_NUMBERS: UsNumber[] = [
   'questionsTogether', 'ripplesSent', 'winsShared', 'squeezes', 'bottlesSent', 'bottlesOpened', 'thanksGiven',
   'jarsTipped', 'datesDone', 'firsts', 'picksDecided', 'runsLanded', 'itemsTicked', 'routinesDone', 'eventsPlanned',
   'memoriesKept', 'doodles', 'deckNights', 'dreamsDone', 'giftsGiven', 'shelfFinished', 'raftChecks', 'messagesSent',
-  'placesPinned',
+  'placesPinned', 'dateNightsKept', 'todosDone', 'tripsPacked', 'greatMinds',
 ];

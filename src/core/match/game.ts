@@ -2,6 +2,8 @@
 // Pure (no React, no SDK) — rules modules and their tests can import from '@/core/match/game' directly.
 import type { MatchRng } from './rng';
 
+export type { MatchRng } from './rng';
+
 /** Seat index. Seat 0 is the seat that the `first` option of a new match decides. */
 export type Seat = 0 | 1;
 /** Whose move it is: a seat, 'both' (simultaneous sealed moves) or null (the game is over). */
@@ -135,8 +137,14 @@ export interface GameDef<S, M, C = Record<string, never>> {
   minMoves?: number;
   /** An unfinished match with no move for this many days is put away as abandoned. Default 21. */
   staleDays?: number;
-  /** Override the default payouts. */
-  rewards?: Partial<RewardRules>;
+  /** Override the default payouts; `false` when the feature pays by itself (the kit then grants nothing). */
+  rewards?: Partial<RewardRules> | false;
+  /** false = the kit posts no activity-feed item when a match ends (the feature tells the story itself). Default true. */
+  feed?: boolean;
+  /** false = the kit does not call `stats.record` (the feature records its own plays). Default true. */
+  stats?: boolean;
+  /** How many finished matches are kept before the oldest are deleted; `Infinity` keeps them all. Default 40. */
+  keepFinished?: number;
 }
 
 export interface Game<S, M, C = Record<string, never>> extends GameDef<S, M, C> {
@@ -153,6 +161,9 @@ export interface Game<S, M, C = Record<string, never>> extends GameDef<S, M, C> 
   readonly minMoves: number;
   readonly staleDays: number;
   readonly rewardRules: RewardRules;
+  readonly feed: boolean;
+  readonly stats: boolean;
+  readonly keepFinished: number;
 }
 
 /** A game whose type parameters do not matter (lists, registries). */
@@ -181,6 +192,8 @@ export const DEFAULT_REWARDS: RewardRules = {
   xp: 5,
 };
 
+const NO_REWARDS: RewardRules = { finish: 0, win: 0, aiFinish: 0, aiWin: { easy: 0, medium: 0, hard: 0 }, coopWinPearls: 0, xp: 0 };
+
 const ID_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)+(\.[a-z0-9]+(-[a-z0-9]+)*)?$/;
 
 /** Checks a game definition and fills in the defaults. Call it once per game at module level. */
@@ -207,6 +220,12 @@ export function defineGame<S, M, C = Record<string, never>>(def: GameDef<S, M, C
     historyLimit: Math.max(1, Math.floor(def.historyLimit ?? 60)),
     minMoves: Math.max(0, Math.floor(def.minMoves ?? 2)),
     staleDays: Math.max(1, def.staleDays ?? 21),
-    rewardRules: { ...DEFAULT_REWARDS, ...def.rewards, aiWin: { ...DEFAULT_REWARDS.aiWin, ...def.rewards?.aiWin } },
+    rewardRules:
+      def.rewards === false
+        ? NO_REWARDS
+        : { ...DEFAULT_REWARDS, ...def.rewards, aiWin: { ...DEFAULT_REWARDS.aiWin, ...def.rewards?.aiWin } },
+    feed: def.feed ?? true,
+    stats: def.stats ?? true,
+    keepFinished: Math.max(1, def.keepFinished ?? 40),
   });
 }

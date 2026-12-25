@@ -3,8 +3,45 @@
 Kind: kit · Size: L · Priority: 1 · Depends on: `meta-voice`, `meta-economy`, `meta-rhythm`, `meta-notify`, `meta-hub`
 Code: `src/kits/meta-home/` · Mounted by the shell at route `/` · Never imported by another kit.
 
-Read with `docs/BRIEF.md` and `docs/specs/meta/_overview.md`. Where this file and the overview disagree, the
-overview wins. Additions this spec makes to the overview's section 6.7 signature list are collected in 11.6.
+Read with `docs/BRIEF.md`, `docs/PLATFORM.md` (sections 5 to 16) and `docs/specs/meta/_overview.md`. Order of
+authority: PLATFORM.md, then this file, then the overview. What changed since the first version is in section 12.
+
+---
+
+## 0. Platform binding (read first)
+
+`shell.ts` is the kit's only way into the app; nobody edits `src/core/shell`, and there is no shell-owned wiring file.
+
+```ts
+// src/kits/meta-home/shell.ts (bundled eagerly: types and defineShell only)
+export default defineShell({
+  id: 'meta-home',
+  routes: [{ path: '/', load: () => import('./HomeRoute'), tab: 'home' }],          // default export: HomeScreen
+  blocks: {
+    'app.overlay':       [{ id: 'touch-host', load: () => import('./blocks/TouchHostBlock'), order: 20 }],
+    'settings.sections': [{ id: 'float', load: () => import('./blocks/SettingsBlock'), order: 55 }],
+  },
+});
+```
+
+**Claiming `/` removes the built-in Home, so this screen must render the slots other kits already fill:**
+
+| Slot | Where on the Float | Who fills it today |
+|---|---|---|
+| `home.top` | Under the greeting (the welcome-back place, 4.14) | recap: `ashore` |
+| `meta-home.invite` (new, defined here) | Above the touch row, solo float only | onboarding: `InviteChip` |
+| `home.cards` | Start of the Cards section (4.10) | recap, seasons, rhythm, onboarding, settings |
+| `home.bottom` | Just above the dock | nobody yet |
+
+Blocks frame themselves, return `null` when they have nothing, and own their own dismissal. Render a slot's wrapper
+with `empty:hidden`, so an empty slot leaves no gap.
+
+**Imports.** `@/core/*` (the facades `copy`, `rewards`, `days`, `notify`, `feed`, `keepsakes`, `almanac`, `consent`
+included) and `@/kits/pet-otter-kit`. Never `meta-onboarding`, `meta-recap`, `meta-hub` or any other meta kit
+directly: they have no facade and reach the Float through the slots above. `configureHome` stays as the seam for
+tests, the demo page and the kit's own defaults (`platform.ts` calls it with the otter art, `usePresenceShared` from
+`presenceDetail() !== 'napping'` and `useSeason` from `@/core/almanac`). The live app passes no `systemCards`,
+`InviteSlot` or `useWelcomeBack`: **slots, never both paths.**
 
 ---
 
@@ -55,8 +92,8 @@ many chips were done.
 |---|---|---|
 | Solo float | `usePartner() === null` | Invite slot, outline otter, no Pearl chip, no Paw Hold |
 | All tucked in | `useTuckedIn().tuckedIn` for my current local day | Night-water scene, otters holding paws, calm strip instead of chips, soft dim; nothing disabled |
-| Offline | `useSyncStatus().online === false` or queued writes for more than 2 s | "At sea" chip under the header |
-| Welcome back | welcome-back hook reports active (absence of 3 or more local days) | Own otter waves, the welcome slot sits under the scene, all numeric backlog counts are suppressed |
+| Offline | `useConnection().online === false` or `pendingWrites > 0` for more than 2 s | "At sea" chip under the header |
+| Welcome back | this is my first open after 3 or more local days (4.14) | Own otter waves, the welcome slot sits under the scene, all numeric backlog counts are suppressed |
 
 States combine freely (solo and offline, tucked in and welcome back, and so on). Rules for each are in section 4.
 
@@ -83,12 +120,12 @@ States combine freely (solo and offline, tucked in and welcome back, and so on).
 ### 3.1 Exports (`src/kits/meta-home/index.ts`)
 
 ```ts
-import type { MemberId, DeepLink } from '@/core/sdk';
-import type { HomeCard } from '@/core/registry';
+// MemberId, DeepLink and DayKey are plain strings; HomeCard is this kit's own type (types.ts):
+// { id: string; priority: number; dismissible?: boolean; render(): JSX.Element }
 
 // ---- screen and hosts ------------------------------------------------------
 export function HomeScreen(): JSX.Element;            // route /
-export function TouchHost(): JSX.Element;             // mounted ONCE by the shell beside ToastHost; renders nothing
+export function TouchHost(): JSX.Element;             // mounted ONCE through the app.overlay slot; renders nothing
                                                       // visible; receives live touches anywhere in the app, acks
                                                       // them, keeps my float doc honest, detects absence
 export function HomeSettingsSection(): JSX.Element;   // the "Float" block for the Locker to mount
@@ -107,7 +144,7 @@ export function TodayRow(): JSX.Element;
 export function QuickDock(): JSX.Element;
 export function TouchWheel(p: { open: boolean; onClose(): void }): JSX.Element;
 
-// ---- composition (called once by the shell before first render) -----------
+// ---- composition (this kit's own defaults, tests and the demo page; see section 0) ------
 export function configureHome(wiring: HomeWiring): void;
 
 export interface HomeWiring {
@@ -147,81 +184,55 @@ export { selectTodaySet, orderCards, tuckDecision, partnerView, sceneTint, resol
 ```
 
 Default links: `cove: '/f/pet-cove'`, `invite: '/welcome/invite'`, `inbox: '/inbox'`, `purse: '/purse'`,
-`wake: '/wake'`, `settings: '/settings'`, `hub: '/hub'`.
+`wake: '/wake'`, `settings: '/settings'`, `hub: '/hub'`. A link whose owner is not in the build falls back to the
+shell's own screen, decided with `findShellRoute(path)`: invite → `/invite`, wake → `/activity`, hub → `/play`,
+purse → hide the tap action; cove → `/cove` when the feature `pet-cove` is absent.
 
 `TodayRow`, `QuickDock` and `OtterPair` read a module-level store that `HomeScreen` feeds. In v1 they are supported
 only inside `HomeScreen`. `TouchWheel`, `sendTouch`, `useTouchStatus` and `TouchHost` work anywhere.
 
 ### 3.2 Usage
 
-```tsx
-// src/core/shell/homeWiring.tsx — shell-owned; the only file that knows both the Float and its guests
-import { configureHome } from '@/kits/meta-home';
-import { Otter, FloatBackdrop, playOtterCall } from '@/kits/pet-otter-kit';
-import { InviteChip, CratesCard, useJourney } from '@/kits/meta-onboarding';
-import { AshoreCards, useAshoreCards } from '@/kits/meta-recap';
-import { TideGoalCard, useTideGoal } from '@/core/days';
-import { useUnlock } from '@/core/rewards';
-import { presenceDetail, useLockerHomeCard } from '@/kits/meta-settings';
-
-configureHome({
-  otterArt: { Otter, Backdrop: FloatBackdrop, playCall: playOtterCall },
-  InviteSlot: InviteChip,
-  useWelcomeBack: () => (useAshoreCards() ? { render: () => <AshoreCards /> } : null),
-  usePresenceShared: () => presenceDetail() !== 'napping',
-  systemCards: [
-    useLockerHomeCard,
-    function useCratesCard() {
-      const j = useJourney();
-      const next = j.crates.find((c) => c.openedBy.length < 2);
-      return next ? { id: `crates:${next.id}`, priority: 85, render: () => <CratesCard /> } : null;
-    },
-    function useTideGoalHomeCard() {
-      const open = useUnlock('meta.tide-goal').open; const g = useTideGoal();
-      return open ? { id: `tide-goal:${g.week}`, priority: g.reached < 3 ? 60 : 30, render: () => <TideGoalCard /> } : null;
-    },
-  ],
-});
-```
-
-```tsx
-// src/core/shell/App.tsx
-<ToastHost /> <TouchHost /> <LevelUpCeremony />
-<Route path="/" component={HomeScreen} />
-```
+Another kit puts a card on the Float from its own `shell.ts` (it never imports this kit):
 
 ```ts
-// A feature module puts itself on the Float through its manifest only (it never imports meta-home):
+blocks: { 'home.cards': [{ id: 'crates', load: () => import('./blocks/CratesBlock'), order: 20 }] }
+```
+
+A feature module uses its manifest, `src/features/<id>/feature.ts`, and nothing else:
+
+```ts
 export default defineFeature({
   id: 'us-tide-question', /* … */
+  widget: () => import('./Widget'),          // a small card; render null when there is nothing worth a card
   todayItem: () => {
     const q = useTodayQuestion();
     if (!q) return null;
-    return { id: 'us-tide-question.today', label: 'Tide Question', icon: ICON.question, order: 20, link: '/f/us-tide-question',
+    return { id: 'us-tide-question.today', label: 'Tide Question', icon: '🐚', order: 20, link: '/f/us-tide-question',
              state: q.bothAnswered ? 'done' : q.mine ? 'saved-for-partner' : 'open' };
   },
-  homeCard: () => (useCountdownSoon() ? { id: `us-tide-question.soon:${id}`, priority: 55, render: () => <SoonCard /> } : null),
-  quickActions: [{ id: 'ask', label: 'Today\'s question', icon: ICON.question, link: '/f/us-tide-question' }],
+  quickActions: [{ id: 'ask', label: 'Today\'s question', icon: '🐚', link: '/f/us-tide-question' }],
 });
 ```
 
-### 3.3 Assumed platform surface
+### 3.3 Platform surface
 
-`docs/PLATFORM.md` is not written yet. **Only `platform.ts` may import these names**; if a name differs, change
-that one file.
+Components reach all of this through the seam in `port.ts`; only `platform.ts` imports the real names.
 
-| Need | Assumed name (in `@/core/sdk` unless noted) |
+| Need | Real name |
 |---|---|
-| Identity | `useMe(): Member`, `usePartner(): Member \| null` (null until a second, confirmed member), `Member { id; name; color }` |
-| Synced docs | `docs(collection).doc(id).set / merge / increment(field, n) / delete`, `useDoc(collection, id)`, `useCollection(collection, { where })`, option `{ private: true }` |
-| Channel | `channel(name).send(msg)`, `channel(name).on(handler): () => void` |
-| Presence | `usePresence(): { partnerOnline: boolean; partnerRoute: string \| null }`, optional `presence.setHidden(hidden: boolean)` |
-| Time and ids | `serverNow(): number`, `newId(): string` (time-sortable, lexicographic order equals time order) |
-| Sync | `useSyncStatus(): { online: boolean; hydrated: boolean; pending: number }` (`hydrated`: local cache loaded; `pending`: queued writes) |
-| Stats | `stats.bump(name, n?)` from `@/core/stats` |
-| Device prefs | `usePref`, `getPref`, `PREF` from `@/core/prefs` (exists) |
-| Sound and haptics | Game kit `haptics.pulse(pattern: number[])`; shared `AudioContext` accessor for the fallback synth |
-| Routing | `useLocation`, `useSearch` from `wouter` |
+| Identity | `useMe()`, `usePartner()` (null while solo), `useSpace()` from `@/core/sdk`. A joined but unconfirmed partner counts as a partner |
+| Synced docs | `db.set / merge / inc / del / batch`, `useDoc`, `useCollection`; `{ private: true }` when the document is created. **`merge` with `null` deletes the key**, so read a missing `nap`, `dock`, `napShare`, `tuck`, `touchCursor`, `firstDay` or `lastOpenDay` as `null` |
+| Channel | `channel('meta-home.touch').send(msg)`, `.on((msg, fromMemberId) => …)`. Dropped when either phone is offline |
+| Presence | `usePresence(): { online, at, lastSeen, state }`; `partnerOnline` = `online`, `partnerRoute` = `at`. `lastSeen` is never read. There is no way to hide presence, so `veil` (4.17) does it alone |
+| Time and ids | `now()`, `newId()` (time-sortable) |
+| Sync | `useConnection(): { online, syncing, pendingWrites }`. There is no `hydrated` flag: **ready** = my `me` document and the partner's touch-day collection are past `loading`, and `useFeatures().loading` is false |
+| Features | `useFeatures()` from `@/core/registry`, without `status: 'hidden'`, and without `contentTier: 'spicy'` unless `useMutualSwitch('tier.spicy').active` |
+| Day, tuck, ashore, pace | `@/core/days`. `tuckIn(why)` takes `'set-done' \| 'ceiling' \| 'manual'`: home's `'chosen'` is passed as `'manual'` |
+| Counters | `bumpStat(name)` from `@/core/keepsakes` |
+| Device prefs | `usePref`, `getPref`, `PREF` from `@/core/prefs` |
+| Sound and haptics | `sfx`, `haptics`, `useReducedMotion` from `@/core/fx` |
+| Navigation | `go`, `useNav` from `@/core/nav`, never wouter. `url.ts` is the one file that reads `window.location.search`; parameters are removed with `go('/', { replace: true })` |
 
 ### 3.4 The screen (route `/`)
 
@@ -284,11 +295,11 @@ Sheets (all bottom sheets from the UI kit, dismissible by swipe down, backdrop t
 - **TideSheet.** Three sentences: "Each shell is a day. A full shell is a day you both showed up. Nothing here can
   break." plus the Together Days number large.
 
-Loading: the scene and my own otter render at once from local identity. Until `hydrated`, sections 5 to 9 show
+Loading: the scene and my own otter render at once from local identity. Until ready (3.3), sections 5 to 9 show
 fixed-height placeholders (tray 0 px, today 88 px, tide 96 px, cards 0 px, wake 0 px) so nothing jumps; no spinner.
 Empty: sections 5, 8 and 9 are omitted when they have nothing; Today shows "Nothing on the list today. The Compass
-has plenty." with a link to `links.hub`. Error: every card sits in its own error boundary and is dropped on a throw (the hub
-already isolates manifest hooks); a screen-level boundary shows "The Float hit a snag." with `LABEL.tryAgain` and a link to the
+has plenty." with a link to `links.hub`. Error: every card sits in its own error boundary and is dropped on a throw;
+a screen-level boundary shows "The Float hit a snag." with `LABEL.tryAgain` and a link to the
 hub.
 
 Query parameters on `/`: `touches=1` (scroll to top and start the bottle replay at once), `wheel=1` (open the
@@ -322,7 +333,7 @@ export const HOME = {
 | At-sea chip | when offline or syncing | same | same | same | same |
 | OtterPair | yes | outline partner | holding paws, night water | my otter waves once | yes |
 | Welcome slot | no | no | if active | yes | no |
-| Touch row | yes | practice mode + `InviteSlot` | yes | yes | yes |
+| Touch row | yes | practice mode + the `meta-home.invite` slot | yes | yes | yes |
 | Paw Hold | yes | hidden | yes | yes | yes if paired |
 | Waiting | if any | if any | if any | max 3, overflow chip without a number (4.6) | if any |
 | Today | chips | chips | calm strip, chips behind a disclosure | chips | at most 3 chips |
@@ -397,7 +408,7 @@ applied as CSS variables around it; otherwise `SceneBackdrop` draws two gradient
 | 6 | `wiring.useSky(partnerId)` non-null | `float` / content, sky badge above the head | the sky label | as below |
 | 7 | otherwise | `float` / content | none | as below |
 
-**Presence glow.** `partnerHere = partnerOnline && partnerFloat.veil !== true`. The glow turns on after
+**Presence glow.** `partnerHere = usePresence().online && partnerFloat.veil !== true`. The glow turns on after
 `partnerHere` has been true for 2,000 ms continuously and off at once. It is a soft ring in the partner's member
 colour (pulses once, then holds at 20% opacity) plus two slow ripple rings in the water, so it does not rely on
 colour. Accessible name: "{partner}'s on the Raft too". It never shows a route or a time. When both of us are on
@@ -444,15 +455,15 @@ Steps for one `sendTouch(touch)`:
 3. `id = newId()`. Play the outgoing sound and pose immediately.
 4. No partner → `practice`, stop.
 5. Bump stats and the once-a-day reward and stamp (section 7). These do not depend on the route.
-6. Online and `partnerHere` → send `{ t: 'touch', id, touch, from: me, at: serverNow() }` on `meta-home.touch`, start
+6. Online and `partnerHere` → send `{ t: 'touch', id, touch, from: me, at: now() }` on `meta-home.touch`, start
    the 1,500 ms timer, phase `sending`. An `{ t: 'ack', id }` from the partner → `landed`: increment `live` on my
    touch-day doc, and the partner otter on my screen plays the same pose as a reply.
 7. Otherwise, or on timeout → **bottle path**:
-   a. On `meta-home.touchdays/{me}_{myDay}`: `increment('bottled', 1)`, then `merge({ from, day, seq, updatedAt })`
+   a. On `meta-home.touchdays/{me}_{myDay}`: `db.batch` of `inc('bottled', 1)` and `merge({ from, day, seq, updatedAt })`
       where `seq` is the previous sequence plus `{ i: id, t: touch }`, keeping the newest 12.
    b. If `bottled` for the day was already 12 or more before this touch, skip step c; the caption reads
       "{partner}'s shore is well stocked with bottles."
-   c. `notify.send({ to: 'partner', cls: 'partner', kind: 'touch.' + touch, moduleId: 'meta-home', title,
+   c. (`@/core/notify`) `notify.send({ to: 'partner', cls: 'partner', kind: 'touch.' + touch, moduleId: 'meta-home', title,
       titleMany, link: '/?touches=1', tag: 'meta-home.touch:' + me + ':' + myDay })` with copy from `bottleCopy`
       (section 6). Not actionable, not sealed. The tag gives one inbox item per sender-day; `meta-notify` keeps its
       `count` and shows `titleMany` once the count passes one.
@@ -467,7 +478,7 @@ inbox tidy.
 
 **Receiving live** (`TouchHost`, app-wide). On a `touch` message:
 
-- Ignore if `from` is not my partner, if `serverNow() - at > 10,000` ms, if the document is not visible, or if I am
+- Ignore if `from` is not my partner, if `now() - at > 10,000` ms, if the document is not visible, or if I am
   veiled. Ignoring means no ack, so the sender bottles it.
 - If `id` is in `playedIds` (in-memory set, last 30 also kept in `sessionStorage`): ack again, do not replay.
 - Otherwise add the id, send `{ t: 'ack', id, from: me }`, play the sound and haptic, and:
@@ -489,8 +500,9 @@ inbox tidy.
 Bottles older than those two day docs are not replayed; their inbox line remains in Bottle Post. Off the Float
 nothing auto-replays. The cursor only moves forward.
 
-**Solo float.** The row is titled "Otter sounds" with the caption "Just for you, for now." and `InviteSlot`
-renders directly above it.
+**Solo float.** The row is titled "Otter sounds" with the caption "Just for you, for now." The slot
+`meta-home.invite` renders directly above it; when no kit fills it, home draws one plain button, "Invite your
+person", to `links.invite`.
 
 ### 4.5 Paw Hold
 
@@ -504,15 +516,15 @@ rewards and notices belong to `meta-rhythm`.
 then newest), ending in the tray's own "and {n} more" chip to the inbox when there are more than five. Home renders
 the section title only when `useInbox().waiting.length > 0` and never passes `showEmpty`; an empty tray leaves no
 gap. During welcome back home renders `<WaitingTray max={3} plainOverflow />`: the overflow chip reads "and more in
-Bottle Post" with no number. `plainOverflow` is a one-prop addition requested of `meta-notify` (11.6); until it
-exists the standard chip shows, and that is the only place a number can appear during welcome back.
+Bottle Post" with no number. If `WaitingTray` has no `plainOverflow` prop when you build, pass `max={3}` only and hide
+nothing else: the standard chip is then the one place a number can appear during welcome back.
 
 ### 4.7 Today's set
 
-Items come from `useTodayItems()` (`@/core/registry`); the hub runs every manifest's `todayItem` hook in its own
-probe and drops duplicates. Home attaches a pillar to each item with `pillarOf(item, manifests)`: the manifest
-whose id matches the `/f/<module-id>` segment of `item.link`; failing that, the manifest whose id is a prefix of
-`item.id`; failing that, `null` (the item takes part in the fill pass only).
+Items come from the `todayItem` hooks of the manifests in `useFeatures()`. Home runs each hook in its own probe
+(11.3); the hub does not do this. Home attaches a pillar to each item with `pillarOf(item, features)`, which reads the
+manifest's `category`: the manifest whose id matches the `/f/<module-id>` segment of `item.link`; failing that, the
+manifest whose id is a prefix of `item.id`; failing that, `null` (the item takes part in the fill pass only).
 
 ```ts
 export function selectTodaySet(input: {
@@ -530,8 +542,7 @@ export function selectTodaySet(input: {
 5. **Fill pass.** Take the best-ranked remaining items until `N` are taken or none remain.
 6. Return the taken items sorted by rank. Fewer than `N` available means a shorter row; nothing is padded.
 
-State never affects selection, so a chip does not vanish when it is done. Provider contract (requested of
-`meta-hub`, 11.6): once a module has returned an item on a local day it keeps returning it for that day and flips
+State never affects selection, so a chip does not vanish when it is done. Provider contract: once a module has returned an item on a local day it keeps returning it for that day and flips
 `state` rather than returning null.
 
 Suggested `order` bands: 0 to 99 daily rituals (check-in 10, daily question 20), 100 to 199 care, 200 to 299
@@ -581,11 +592,11 @@ export function tuckDecision(i: {
 | 5 | `setSize >= 1 && completeCount === setSize` | `'set-done'` |
 | 6 | otherwise | null |
 
-- `settled` is true 500 ms after `useSyncStatus().hydrated` first became true (the hub's probes report on their
-  first commit, well inside that window).
+- `settled` is true once the screen has been ready (3.3) for 500 ms without a break (the probes report on their first
+  commit, well inside that window).
 - Reasons 4 and 5 must hold continuously for 2,000 ms before home acts (so a chip that flickers during sync cannot
   tuck anyone in). Reason 2 acts at once.
-- Acting means: `await tuckIn()`, then merge `me.tuck = { day, reason }` (private, used only for the line of copy).
+- Acting means: `tuckIn(reason === 'chosen' ? 'manual' : reason)`, then merge `me.tuck = { day, reason }` (private, used only for the line of copy).
   If I chose it and `me.napShare` is true, set my float doc `nap = { on: true, until: nextRolloverMs }`. If
   `me.napShare` is null, MyDaySheet first asks once, inline: "Show {partner} a napping otter when you rest?" with
   "Yes" and "Keep it to myself"; the answer is stored and the tuck-in proceeds either way. Automatic tuck-ins
@@ -617,8 +628,19 @@ which partner stamped a day.
 
 ### 4.10 Card stack
 
-Sources: `useHomeCards()` (`@/core/registry`, every manifest's `homeCard`) plus `wiring.systemCards`, each of
-which home runs in its own probe (11.3). Ids are used as given; `orderCards` sorts the merged list.
+The section has two parts, in this order:
+
+1. **Kit blocks**: `<ShellBlocks slot="home.cards" />`, in the slot's own order (lower first). They are calm, mostly
+   empty, and are not counted, reordered or dismissed by home. Order guide for kits: 5 to 19 something happening
+   today, 20 to 39 first-week journey and seasons, 40 and up ambient. On my first day only onboarding's block is
+   expected to show anything; home does not police that.
+2. **The managed stack**: one card per feature that has a `widget`, plus `wiring.systemCards` (tests and demo). A
+   widget becomes `{ id: 'widget:' + feature.id, priority: max(10, 60 - i), render }`, where `i` is its position in
+   `useFeatures()` among features with a widget; `render` is the lazily loaded widget in its own error boundary.
+
+A widget may render `null`. `HomeCardFrame` watches its content node (`MutationObserver`); while that node has no
+child element the frame is hidden and reports itself empty, and the stack mounts the next card in line, up to 12
+mounted. Counts below are of cards that show something. `orderCards` sorts and filters the managed list.
 
 ```ts
 export function orderCards(
@@ -634,14 +656,14 @@ export function orderCards(
 5. First day: `visible` is the first card and `more` is empty. Otherwise `visible` is the first 4 and `more` the
    next 4. Anything past eight is not shown.
 
-Priority bands (guidance for providers):
+Priority bands (for `systemCards`; kit blocks use the slot order above):
 
 | Band | Use | Examples |
 |---|---|---|
 | 90 to 100 | Happening today | Raft Day 95, one of your days today 92, Tide Report ready 90 |
-| 70 to 89 | First-week journey | moving-in crate 85, planks 80 |
+| 70 to 89 | First-week journey | moving-in crate 80 |
 | 50 to 69 | Progress worth a look | season path with a claimable step 65, Tide Goal in progress 60, countdown within 7 days 55 |
-| 30 to 49 | Ambient | season path 45, other countdowns 40, Tide Goal fully reached 30 |
+| 30 to 49 | Ambient | season path 45, planks 40, Tide Goal fully reached 30 |
 | 10 to 29 | Suggestions | featured game 20 |
 
 Rendering: a vertical list. Each card is wrapped in `HomeCardFrame` (surface, 16 px padding, 16 px radius, an
@@ -664,8 +686,8 @@ the title is "The Wake · today".
 
 Four equal buttons in a row (icon over a one-line label), then a small "Edit" text button.
 
-Available actions = every entry of `useQuickActions()` (`@/core/registry`), keyed `{moduleId}:{action.id}`, plus
-built-ins:
+Available actions = every `quickActions` entry of the features in 3.3, keyed `{moduleId}:{action.id}` (a string
+kept in my private document, not a document id), plus built-ins:
 
 | id | Label | Link |
 |---|---|---|
@@ -688,7 +710,8 @@ follows me across my devices). Reordering in v1 uses up and down buttons.
 
 ### 4.13 Offline: the "at sea" chip
 
-Shown under the header when `online === false`, or when `pending > 0` has lasted more than 2,000 ms.
+Shown under the header when `useConnection().online === false`, or when `pending` (= `pendingWrites`) has been above 0
+for more than 2,000 ms.
 
 | Condition | Text |
 |---|---|
@@ -702,14 +725,15 @@ offline: the glow is off, touches go to `queued`, cached sections render, and no
 
 ### 4.14 Welcome back
 
-- With `wiring.useWelcomeBack` configured, it is the only authority: non-null means active, and its `render()`
-  fills the slot directly under the greeting. The cards, their wording and the gift (the same small gift whatever
-  the length of the absence) belong to `meta-recap`.
-- Fallback when it is not configured: `TouchHost`, once per app start and after hydration, computes
-  `gap = dayDiff(today, me.lastOpenDay)`; `gap >= 3` makes the state active until its card is closed or the day
-  rolls over. Then it writes `me.lastOpenDay = today` (private; this field must never be written to a shared
-  document). The fallback slot is one card: "Welcome back. The cove kept your spot." with `LABEL.gotIt`. The
-  fallback carries no gift.
+- **When.** `TouchHost`, once per app start and once `me` has loaded, computes `gap = dayDiff(today,
+  me.lastOpenDay)`; `gap >= 3` makes the state active until the day rolls over or its card is closed. Then it writes
+  `me.lastOpenDay = today` (private; this field must never be written to a shared document). Offline with an empty
+  cache it does nothing.
+- **What.** The cards, their wording and the gift (the same small gift whatever the length of the absence) belong to
+  `meta-recap` and arrive through the `home.top` slot, directly under the greeting. When no `meta-recap` block is in
+  `useShellBlocks('home.top')`, home draws one card of its own, "Welcome back. The cove kept your spot." with
+  `LABEL.gotIt`, and no gift. Recap may show nothing (its own switch, its 14-day pause); home's caps below still
+  apply, and home then adds no card.
 - While active: my otter waves for 2 s and uses a welcome-back greeting line; the tray is capped at 3 with a
   numberless overflow chip (4.6); the bottle replay is capped at 3; the Wake shows today only. No "you missed" number appears anywhere, and
   the length of the absence is never mentioned.
@@ -739,9 +763,9 @@ the whole bucket and never mentions the partner's absence.
 
 `TouchHost` keeps `meta-home.float/{me}` honest on app start, on resume, and once a minute:
 
-- `veil = quietTide.until !== null || !usePresenceShared()`. When the platform offers `presence.setHidden`, it is
-  called with the same value. (The shell already shapes outgoing presence by the Locker's presence level; `veil`
-  adds the quiet tide and is a second guard for the private level.)
+- `veil = quietTide.until !== null || !usePresenceShared()`. The platform publishes presence itself and cannot be
+  told to hide it, so every screen of ours that shows "here" must check `veil`; the shell's own presence line does
+  not (11.5).
 - While `usePresenceShared()` is false, `nap = { on: true, until: null }`, matching the Locker's promise for that
   level ("your otter naps"). It is cleared when the level changes back.
 - `nap`: cleared when `nap.until` has passed, or when a quiet tide that set it has ended. Set by an explicit
@@ -754,7 +778,7 @@ the whole bucket and never mentions the partner's absence.
 
 ## 5. Data model
 
-Collections are namespaced `meta-home.*`. No write in this module needs compare-and-set: every document has one
+Collections are namespaced `meta-home.*`. `null` below means "key absent" (3.3). No write in this module needs compare-and-set: every document has one
 author, and counters use atomic increment.
 
 ### 5.1 `meta-home.float/{memberId}` — shared, written only by its owner
@@ -819,7 +843,7 @@ only on the Float and are a silent toast elsewhere) · `hemisphere` (`'north' | 
 ### 5.6 Read from other kits (never written by home)
 
 `meta-rhythm`: day and tucked state, Paw Hold, ashore, Pace, Tide Chart. `meta-notify`: inbox, waiting, feed,
-quiet tide. `meta-economy`: wallet, Bond. `meta-hub`: manifests. Identity and presence from the platform.
+quiet tide. `meta-economy`: wallet, Bond. `@/core/registry`: manifests. Identity and presence from the platform.
 
 ---
 
@@ -877,10 +901,12 @@ replay.
 touch from my partner arrived on this device, `feed.post({ kind: 'touch.exchange', moduleId: 'meta-home', line,
 actors: 'raft', weight: 1, dedupeKey: 'touch-exchange:' + day })`. Bottled touches never post.
 
-**Stats** (`@/core/stats`): `meta-home.touches.sent` (member scope; onboarding's "first-touch" plank and any
-keystone read this) · `meta-home.touches.live` (Raft scope) · `meta-home.touches.chirp`, `.coo`, `.chuckle`,
-`.whistle` (Raft scope). No stat records tucked-in days, opens or time on screen; the local `home.health` tally
-(5.5) is bumped once per local day opened and once per day tucked.
+**Stats** (`bumpStat` from `@/core/keepsakes`, all member scope, never in practice mode): `meta-home.touchSent` on
+every touch sent · `meta-home.touchAnswered` when I send one on a local day on which I have already received one, at
+most once a day · `meta-home.touchLive` when an ack arrives. `meta-onboarding` reads `touchSent` for its "first hello"
+plank and `meta-keepsakes` builds a Keystone on the first two, so the names are fixed. If the facade does not export
+`bumpStat` yet, skip the call; never invent a second counter. No stat records tucked-in days, opens or time on
+screen; the local `home.health` tally (5.5) is bumped once per local day opened and once per day tucked.
 
 ---
 
@@ -971,13 +997,14 @@ their hooks.
 14. `orderCards` sorts by priority descending then id, hides dismissed ids, shows 4 plus up to 4 more (1 on the
     first day), and keeps at most two pinned cards. Dismiss shows an undo toast and persists across my devices
     without changing my partner's stack.
-15. A system card hook that throws, or a card whose `render()` throws, removes only that card; the rest of the
-    Float is unaffected.
-16. Solo float: outline otter with "Room for one more", `InviteSlot` rendered, touch row in practice mode writing
+15. A `todayItem` hook, widget, block or card that throws removes only itself. A widget that renders `null` leaves
+    no frame and the next card takes its place. Blocks contributed to `home.top`, `home.cards`, `home.bottom` and
+    `meta-home.invite` all appear.
+16. Solo float: outline otter with "Room for one more", the invite slot (or home's plain button) rendered, touch row in practice mode writing
     and sending nothing, Paw Hold hidden, tapping the outline opens the invite link.
-17. Welcome back: with the hook active the slot renders under the greeting, the tray shows at most 3 items with
-    no number, the replay is capped at 3, and no string mentions the length of the absence. With no hook, a gap of
-    3 local days triggers the fallback card.
+17. Welcome back: after a gap of 3 local days the `home.top` slot sits under the greeting, the tray shows at most 3
+    items, the replay is capped at 3, and no string mentions the length of the absence. Without `meta-recap` the
+    fallback card shows instead; never both.
 18. First day: only one coach line is visible at a time, in the order otters, touch, today; none appears on day
     two; the Tide Chart is hidden; at most 3 chips and 1 card show.
 19. Quick dock always shows exactly four actions, survives a missing module by filling from built-ins, and edits
@@ -998,7 +1025,8 @@ and probes (about 400), sheets (about 400).
 
 ```
 src/kits/meta-home/
-  index.ts  config.ts  strings.ts  platform.ts  wiring.ts
+  index.ts  shell.ts  config.ts  strings.ts  port.ts  platform.ts  url.ts  wiring.ts  README.md
+  blocks/  TouchHostBlock.tsx  SettingsBlock.tsx   dev/  demo.html
   HomeScreen.tsx  HomeSettingsSection.tsx
   model/   useHomeModel.ts  probes.tsx  useMe.ts  useFloat.ts
   logic/   todaySet.ts  cards.ts  tuck.ts  partnerView.ts  scene.ts  dock.ts
@@ -1012,15 +1040,15 @@ src/kits/meta-home/
              dock.test.ts  touchRoundTrip.test.ts  touchLog.test.ts  bottleCopy.test.ts  copy.lint.test.ts
 ```
 
-### 11.3 Probes for system cards (the one non-obvious pattern)
+### 11.3 Probes (the one non-obvious pattern)
 
-Manifest hooks are already probed by the hub (`useTodayItems`, `useHomeCards`, `useQuickActions`). The hooks in
-`wiring.systemCards` are home's to run, and a list of hooks cannot be called in a loop inside one component. So
-`probes.tsx` renders one tiny component per system card hook, keyed by its index in the (static) wiring list; each
-calls its hook and, in an effect, writes the result to a module-level store read with `useSyncExternalStore`, only
-when it changed (compare `id`, `priority`, `dismissible`; keep the latest `render` by reference). Each probe sits
-in an error boundary that reports "no card". The wiring hooks `useWelcomeBack`, `useSky`, `useSeason` and
-`usePresenceShared` are single hooks called unconditionally at fixed places, so they need no probe.
+A list of hooks cannot be called in a loop inside one component. So `probes.tsx` renders one tiny component per
+`todayItem` hook, keyed by feature id, and one per `wiring.systemCards` hook, keyed by its index in that static list.
+Each calls its hook and, in an effect, writes the result to a module-level store read with `useSyncExternalStore`,
+only when a field changed (compare field by field; keep the latest `render` by reference). Each probe sits in an
+error boundary that reports "nothing". A probe that unmounts clears its entry. The wiring hooks `useWelcomeBack`,
+`useSky`, `useSeason` and `usePresenceShared` are single hooks called unconditionally at fixed places, so they need
+no probe.
 
 ### 11.4 Unit tests (pure logic)
 
@@ -1047,35 +1075,22 @@ Manual two-phone script: acceptance items 5 to 8, run on one iOS and one Android
   `settled` and the 2 s hold guard the automatic tuck-in.
 - **Audio.** The first touch of a session unlocks audio; an incoming live touch before any tap is silent. Captions
   and haptics cover it.
-- **Unknown platform names.** Everything goes through `platform.ts`; build against in-memory fakes first.
+- **The shell's own presence line** can say where my partner is even while they are veiled. Home cannot fix that:
+  file `docs/requests/meta-home--veiled-presence.md` asking the shell to pass its outgoing presence through
+  `shapePresence` from `@/core/consent` and to treat a running quiet tide as not here.
 - **Scroll length.** If more sections appear, hold the two-screen budget by lowering `CARDS_VISIBLE`, not by
   adding tabs.
 
-### 11.6 Couplings and additions other owners should know
+### 11.6 Couplings other owners should know
 
-- Additions to overview 6.7 (nothing changed or removed): `configureHome`, `HomeWiring`, `OtterArt`, `TouchHost`,
-  `useTouchStatus`, `useIncomingTouch`, `HomeSettingsSection`, and the exported pure functions.
-- Shell: call `configureHome` once before first render; mount `TouchHost` once; register `HomeSettingsSection`
-  with the Locker (`registerSettingsSection`, title "The Float").
-- `meta-hub` (checked against its spec): home reads `useTodayItems`, `useHomeCards` and `useQuickActions`; card
-  priority is descending and today order ascending in both specs. Home's today set is **not** the hub example's
-  plain `slice`: it is `selectTodaySet` (pillar spread, daily tie rotation, first-day cap). Two requests: modules
-  keep returning the day's item and flip its state (4.7), and put the occasion in card ids (4.10). A `moduleId` on
-  `useTodayItems()` results would let home drop `pillarOf`.
-- `meta-notify` (checked against its spec): the tray's own overflow chip is used; `titleMany` and the per-tag
-  `count` carry the "little hellos" line; push rule 8 already caps `touch.` kinds at two a day. One request: a
-  `plainOverflow` prop on `WaitingTray` (4.6). Home relies on read marks being private and never resolves touch
-  notices.
-- `meta-settings` (checked against its spec): the shell shapes outgoing presence by the Locker's presence level;
-  home maps the private level to a napping otter (4.17) through `wiring.usePresenceShared`.
-- `meta-recap` is the owner of the welcome-back cards and gift. Until it is wired, the fallback in 4.14 runs and
-  **there is no gift**.
-- Platform: `hydrated` and `pending` on the sync status; `presence.setHidden` if possible (otherwise the `veil`
-  field alone does the job); private documents for `meta-home.me`.
-- `pet`: `pet-otter-kit` also exports a component called `OtterPair`, and `pet-cove` is titled "The Float (Cove
-  home)" while the meta overview names the home screen "the Float". The component clash is harmless (different
-  modules) but the screen name needs one owner. Home shows a shared mood only through `wiring.useSky` and draws no
-  second mood control.
+- `meta-onboarding` contributes `InviteChip` to `meta-home.invite` and its crates and planks to `home.cards`.
+- `meta-recap`, `meta-seasons`, `meta-settings`, `meta-rhythm`: use the `home.*` slots. Home never takes their hooks
+  through `configureHome`. Rhythm's own `home.cards` block already steps aside for the pieces home mounts itself.
+- `meta-notify`: `titleMany` and the per-tag count carry the "little hellos" line; `touch.` pushes are capped at two a
+  day there. Home relies on read marks being private and never resolves touch notices.
+- Features: return the day's item all day and flip its state (4.7); a `widget` renders `null` when it has nothing.
+- `pet`: `pet-otter-kit` also exports a component called `OtterPair`, and `pet-cove` is titled "The Float (Cove home)"
+  in the pet overview. The user-facing name "The Float" belongs to this screen; the Cove keeps "The Cove".
 
 ### 11.7 v1 and later
 
@@ -1088,3 +1103,17 @@ cards and dock (`@dnd-kit` is already installed); heartbeat taps replayed as a v
 partner chime; pinning a Today chip; a "both tucked in" shared night scene that both partners opt into; touch
 reactions in other screens' headers; keystones for touches (for example a tier for live exchanges on 10, 50 and
 200 different days); a manifest shortcut that opens the TouchWheel from the app icon.
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16)
+
+- New section 0: `shell.ts` replaces `homeWiring.tsx` and edits to the shell; home renders the slots `home.top`,
+  `home.cards`, `home.bottom` and its own `meta-home.invite`. `configureHome` and `HomeWiring` keep their shapes but
+  are only the internal and test seam.
+- 3.3 lists the real SDK names; `hydrated`, `useSyncStatus`, `presence.setHidden` and `@/core/stats` do not exist.
+- The hub no longer serves `useTodayItems`, `useHomeCards` or `useQuickActions`; home reads manifests itself. The
+  manifest has `widget`, not `homeCard`; widget cards get the id `widget:<feature-id>`.
+- Welcome back is always decided by home's own three-day gap; only the card comes from recap.
+- `'chosen'` is passed to rhythm as `'manual'`. Stats are `meta-home.touchSent`, `.touchAnswered`, `.touchLive`
+  (were `meta-home.touches.*`). Icons are emoji. Planks moved to priority 40 to agree with onboarding.

@@ -49,7 +49,10 @@ export interface DragGesture extends PointerGesture {
   /** Movement since the pointer went down. */
   totalX: number;
   totalY: number;
-  /** Current velocity in local units per second (measured over the last ~100 ms). */
+  /**
+   * Current velocity in local units per second, measured over the last ~100 ms. Zero when the finger
+   * rested before letting go, so a careful placement is never mistaken for a flick.
+   */
   vx: number;
   vy: number;
   /** Only on `dragend`: true when the system cancelled the touch — do not commit the move. */
@@ -178,6 +181,8 @@ export interface GestureHost {
 
 const HISTORY = 6;
 const VELOCITY_WINDOW_MS = 100;
+/** No movement for this long before the release = the finger had stopped. */
+const REST_MS = 80;
 
 export function swipeDirection(dx: number, dy: number): SwipeDirection {
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left';
@@ -224,10 +229,12 @@ export function createGestures(host: GestureHost, options: GestureOptions = {}):
     };
   }
 
-  function velocity(p: Tracked): { vx: number; vy: number } {
+  function velocity(p: Tracked, time: number): { vx: number; vy: number } {
     const n = p.ht.length;
     if (n < 2) return { vx: 0, vy: 0 };
     const lastT = p.ht[n - 1]!;
+    // Browsers send no move events while a finger rests, so an old last sample means "standing still".
+    if (time - lastT > REST_MS) return { vx: 0, vy: 0 };
     let first = n - 1;
     while (first > 0 && lastT - p.ht[first - 1]! <= VELOCITY_WINDOW_MS) first--;
     const dt = lastT - p.ht[first]!;
@@ -250,7 +257,7 @@ export function createGestures(host: GestureHost, options: GestureOptions = {}):
   }
 
   function dragEvent(p: Tracked, time: number, cancelled: boolean): DragGesture {
-    const v = velocity(p);
+    const v = velocity(p, time);
     const e: DragGesture = {
       ...base(p, time),
       dx: p.x - p.lastX,
@@ -269,7 +276,7 @@ export function createGestures(host: GestureHost, options: GestureOptions = {}):
   function swipeEvent(p: Tracked, time: number): SwipeGesture {
     const dx = p.x - p.startX;
     const dy = p.y - p.startY;
-    const v = velocity(p);
+    const v = velocity(p, time);
     // Direction follows what the finger did on screen, so it is right even if local axes are scaled.
     const dir = swipeDirection(p.clientX - p.startClientX, p.clientY - p.startClientY);
     return {

@@ -6,7 +6,6 @@
 //   core.optins/<memberId>.<safeId(key)>     { key, member, on, at }   each member's side of a mutual opt-in
 import { useCallback, useMemo } from 'react';
 import { db, now, useDoc, useSession } from '@/core/sdk';
-import type { Json } from '@/core/sdk';
 import { ownedId, safeId } from './ids';
 import * as who from './who';
 
@@ -38,17 +37,20 @@ export interface MutualOptIn {
   loading: boolean;
 }
 
+// `T` is deliberately unconstrained in the public functions below: with `T extends Json` TypeScript would infer
+// the literal type of the fallback (`useMySetting('k', true)` could then never be set to false), and interfaces
+// would be refused. The data layer rejects anything that is not plain JSON.
 function valueOf<T>(data: SettingDoc<T> | undefined | null, fallback: T): T {
   return data && typeof data === 'object' && 'value' in data && data.value !== undefined && data.value !== null
     ? data.value
     : fallback;
 }
 
-async function setSpace<T extends Json>(key: string, value: T): Promise<void> {
+async function setSpace<T>(key: string, value: T): Promise<void> {
   await db.set(SPACE, safeId(key), { key, value });
 }
 
-async function setMine<T extends Json>(key: string, value: T): Promise<void> {
+async function setMine<T>(key: string, value: T): Promise<void> {
   await db.set(MINE, ownedId(who.me().id, key), { key, value }, { private: true });
 }
 
@@ -65,11 +67,11 @@ function optInOf(memberId: string | null | undefined, key: string): boolean {
 
 /** Settings for code outside React. Values come from the local cache (load the collection first if unsure). */
 export const settings = {
-  getSpace<T extends Json>(key: string, fallback: T): T {
+  getSpace<T>(key: string, fallback: T): NoInfer<T> {
     return valueOf(db.get<SettingDoc<T>>(SPACE, safeId(key))?.data, fallback);
   },
   setSpace,
-  getMine<T extends Json>(key: string, fallback: T): T {
+  getMine<T>(key: string, fallback: T): NoInfer<T> {
     const member = who.meOrNull();
     if (!member) return fallback;
     return valueOf(db.get<SettingDoc<T>>(MINE, ownedId(member.id, key))?.data, fallback);
@@ -85,14 +87,14 @@ export const settings = {
 };
 
 /** A setting shared by both partners: `const [theme, setTheme] = useSpaceSetting('us-lists.sort', 'manual')`. */
-export function useSpaceSetting<T extends Json>(key: string, fallback: T): [T, (value: T) => Promise<void>] {
+export function useSpaceSetting<T>(key: string, fallback: T): [T, (value: T) => Promise<void>] {
   const { data } = useDoc<SettingDoc<T>>(SPACE, safeId(key));
   const set = useCallback((value: T) => setSpace(key, value), [key]);
   return [valueOf(data, fallback), set];
 }
 
 /** A setting of mine, synced across my devices and hidden from my partner. */
-export function useMySetting<T extends Json>(key: string, fallback: T): [T, (value: T) => Promise<void>] {
+export function useMySetting<T>(key: string, fallback: T): [T, (value: T) => Promise<void>] {
   const meId = useSession().me?.id ?? null;
   const { data } = useDoc<SettingDoc<T>>(MINE, meId ? ownedId(meId, key) : null);
   const set = useCallback((value: T) => setMine(key, value), [key]);

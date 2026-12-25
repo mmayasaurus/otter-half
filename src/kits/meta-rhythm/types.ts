@@ -20,6 +20,10 @@ export interface ChartDay {
   isToday: boolean;
   /** Earlier than the Raft's first day. */
   before: boolean;
+  /** How many members stamped the day. A count, never who. */
+  stamps: 0 | 1 | 2;
+  /** A Paw Hold was completed on this day. */
+  held: boolean;
 }
 
 export interface TideChartView {
@@ -162,6 +166,8 @@ export interface RhythmPorts {
     weight?: 1 | 2 | 3;
     dedupeKey?: string;
     link?: DeepLink;
+    /** The same moment without its subject ("held paws ..."), for feeds that add "You two" themselves. */
+    predicate?: string;
   }): void;
   /** notify.send, class 'partner' */
   notifyPartner?(n: {
@@ -174,6 +180,8 @@ export interface RhythmPorts {
   }): void;
   /** notify.resolve */
   resolveNotice?(tag: string): void;
+  /** Raft counters for Keystones: `pawHolds`, `pawHoldLive`, `tideGoalTiers`, each prefixed `meta-rhythm.`. Off by default. */
+  bumpStat?(name: string, n: number, opts?: { for: 'raft' }): void;
   /** Ask the economy to rest repeatable Shells for the day (optional; see README). */
   restRewards?(day: DayKey): void;
 }

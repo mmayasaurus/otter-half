@@ -20,3 +20,12 @@ export const links = {
   item: (has: Installed, module: string, itemId: string) =>
     to(has, module, `/?item=${encodeURIComponent(itemId)}&${FROM}`),
 };
+
+/** A Today row's own launch link, told which row it was and that the Float sent it. */
+export function launchPath(launch: string, itemId: string): string {
+  const [path, query = ''] = launch.split('?');
+  const q = new URLSearchParams(query);
+  q.set('item', itemId);
+  q.set('from', 'pet-cove');
+  return `${path}?${q.toString()}`;
+}

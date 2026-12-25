@@ -4,7 +4,7 @@ Kind: kit · Size: L · Priority: 1 · Depends on: `meta-voice` (`@/core/copy`),
 Lives in `src/kits/meta-rhythm/` · Public face re-exported by the platform as **`@/core/days`**
 
 Read with `docs/BRIEF.md` and `docs/specs/meta/_overview.md` (decisions D2, D3, D4, D11, D12; sections 6.3, 7.2,
-7.6, 8.2, 8.4, 13). Where this spec adds to the 6.3 sketch, the additions are listed in section 11.5 so the
+7.6, 8.2, 8.4, 13) **and with `docs/PLATFORM.md` sections 6, 11 and 16, which win over the overview**. Where this spec adds to the 6.3 sketch, the additions are listed in section 11.5 so the
 overview owner can note them. Nothing in the sketch is removed or changed in meaning.
 
 ---
@@ -54,20 +54,22 @@ caption, a print waits for the partner's first hold, and Tide Goal tier 1 is rea
 
 ## 3. Public API (`@/core/days`)
 
-### 3.1 Assumed platform surface
+### 3.1 Platform surface
 
-Names follow the brief; adapt to `docs/PLATFORM.md` when it lands. The kit touches the platform only through one
-adapter file (`platform.ts`), so renames are a one-file change.
+The kit touches the platform only through one adapter file (`platform.ts`).
 
-| Need | Assumed shape |
+| Need | Use |
 |---|---|
-| Server time | `serverNow(): number` (ms). Falls back to the last known offset, then the device clock, when offline since launch. |
-| Identity | `me(): MemberId`, `partner(): MemberId \| null`, `members(): MemberId[]`, `timeZoneOf(id): string \| undefined` (IANA name, refreshed by the platform on start and resume), `raftCreatedAt(): number`. |
-| Synced documents | `docs.get(col, id) -> { data, rev } \| null`, `docs.merge(col, id, patch)`, `docs.increment(col, id, path, n)`, `docs.subscribe(col, { from?, to? }, cb)`, `docs.cas(col, id, expectedRev \| null, next) -> { ok: true } \| { ok: false, reason: 'conflict' \| 'offline' }`, `{ private: true }` option on write for author-only documents. |
-| Channel | `channel('meta-rhythm.paw').send(msg)`, `.on(cb)`, and `presence.partnerOnline(): boolean`. |
-| Stats | `stats.bump(name, n?)`, `stats.max(name, value)` from `@/core/stats`. |
-| Effects | `sfx.play(spec)`, `haptic(pattern)` from `@/core/fx` (haptics are a no-op on iOS). |
-| Device prefs | `getPref`, `setPref`, `usePref` from `@/core/prefs`. |
+| Server time | `now()` from `@/core/sdk`. |
+| Identity | `useSession()` / `useMembers()` (non-hook code reads the last value the host stored); `useSpace().createdAt`. |
+| Time zones | A `Member` has no zone, so this kit keeps `meta-rhythm.zones/{memberId}` (5.9): each phone writes its own IANA name on start and on resume, only when it changed. |
+| Documents | `db.get/load/list/subscribe/merge/inc`; compare-and-set is `{ ifRev }` on `set`, or `db.update(coll, id, fn)`, which retries conflicts itself. Both reject with `OfflineError` offline. `{ private: true }` on create. There are no range subscriptions: subscribe to the whole of `meta-rhythm.days` (about 365 tiny documents a year) and filter. |
+| Channel, presence | `channel('meta-rhythm.paw')`, `usePresence()`. |
+| Effects, prefs | `sfx`, `haptics`, `celebrate`, `useReducedMotion` from `@/core/fx`; `usePref`, `getPref`, `setPref` from `@/core/prefs`. |
+| Rewards | `@/core/rewards`. Until that facade exists, a local stub returning zero receipts, so the kit can be built and tested. |
+
+`day.today()` and `streaks` of `@/core/services` are **not** used: that day turns at midnight and those streaks can
+break. "Together Days" is this kit's number only.
 
 ### 3.2 Day keys and day maths (pure unless noted)
 
@@ -176,7 +178,7 @@ export function useAshore(memberId?: MemberId): {
 };
 export function isAshore(memberId: MemberId): boolean;          // non-hook
 export function sharedLoopsPaused(): boolean;                   // true while either partner is ashore
-export function shouldHoldAppNotice(kind: string): boolean;     // see 4.8; used by the notify glue
+export function shouldHoldAppNotice(kind: string): boolean;     // see 4.8; asked by the kit that sends the notice
 
 export type Pace = 'light' | 'regular' | 'lots';
 export function usePace(): [Pace, (p: Pace) => void];           // private to me, default 'regular'
@@ -201,15 +203,15 @@ export interface GentleTally {
   last7: DayMark[];                                             // oldest first; see 4.10 for 'me' vs 'raft'
   bump(n?: number): Promise<void>;                              // default 1; n >= 1
 }
-/** scope: '<module-id>.<name>', lower-case letters, digits, dots and dashes, at most 64 characters. */
+/** scope: '<module-id>.<name>', lower-case letters, digits, dots and dashes, at most 40 characters. */
 export function useTally(scope: string, who?: 'me' | 'raft'): GentleTally;     // default 'raft'
 export function bumpTally(scope: string, who?: 'me' | 'raft', n?: number): Promise<void>;  // non-hook
 ```
 
 ### 3.7 Events and ports
 
-The kit may not import notify, feed, keepsakes or seasons (see the dependency graph). It reaches them through
-two small seams the shell wires once at start-up.
+The kit may not import notify, feed, keepsakes or seasons (see the dependency graph). Others listen with `onRhythm`;
+outgoing calls go through ports that **work by default** (table below). `configureRhythm` replaces them in tests.
 
 ```ts
 export type RhythmEvent =
@@ -234,8 +236,19 @@ export interface RhythmPorts {
   resolveNotice?(tag: string): void;                                                          // notify.resolve
   restRewards?(day: DayKey): void;                                                            // see 4.9
 }
-export function configureRhythm(ports: RhythmPorts): void;      // every port is optional; unwired = no-op
+export function configureRhythm(ports: RhythmPorts): void;      // overrides the defaults one by one
 ```
+
+| Port | Default |
+|---|---|
+| `toast` | `toast(title, { icon, action })` from `@/core/ui` |
+| `postFeed` | `activity.post({ feature: 'meta-rhythm', text, icon, link, together: actors === 'raft', key: dedupeKey })` from `@/core/services`; `text` is the predicate form in 7.3 |
+| `notifyPartner` | `notify.partner({ feature: 'meta-rhythm', title, body, link, kind: 'gift', key: 'meta-rhythm:' + tag })` |
+| `resolveNotice` | `notify.clear('meta-rhythm:' + tag)` |
+| `restRewards` | no-op (the economy kit exports no such call in v1) |
+
+The service store is the one Bottle Post and the Wake read, so nothing is lost by not importing them. `link` is `'/'`
+for every item (the pad lives on Home).
 
 ### 3.8 Components
 
@@ -249,7 +262,7 @@ export function configureRhythm(ports: RhythmPorts): void;      // every port is
 | `AshoreSheet` | `{ open: boolean; onClose(): void }` | The one-tap away sheet (4.8). Mounted by home and settings. |
 | `PacePicker` | `{ onDone?(): void }` | Three large radio cards (4.9). Mounted by settings and onboarding. |
 | `TuckInButton` | `{ variant?: 'chip' \| 'row' }` | "That's me for today". Becomes a quiet "Tucked in" label after use. |
-| `RhythmHost` | none | Mounted once by the shell. No visible UI except the milestone sheet. Runs rollover, reconcile, the ceiling watcher, the paw channel and ceremonies (4.11). |
+| `RhythmHost` | none | Mounted once above the router by this kit's `shell.ts` (`app.overlay`). No visible UI except the milestone sheet. Runs rollover, reconcile, the ceiling watcher, the paw channel and ceremonies (4.11). |
 
 ### 3.9 Usage examples
 
@@ -287,17 +300,16 @@ const t = useTally('us-question.answered', 'raft');
 await t.bump();
 ```
 
-Shell wiring (owned by the platform core):
+Shell wiring (`src/kits/meta-rhythm/shell.ts`, owned by this kit):
 
 ```ts
-configureRhythm({
-  toast: notify.toast,
-  postFeed: (p) => feed.post({ ...p, moduleId: 'meta-rhythm' }),
-  notifyPartner: (n) => notify.send({ ...n, to: 'partner', cls: 'partner', moduleId: 'meta-rhythm' }),
-  resolveNotice: (tag) => notify.resolve(tag),
-  restRewards: rewards.restToday,          // only if the economy kit exports it; otherwise leave unwired
+export default defineShell({
+  id: 'meta-rhythm',
+  blocks: { 'app.overlay': [{ id: 'rhythm-host', load: () => import('./components/RhythmHost') }] },
 });
 ```
+
+`meta-home` places the chart, the pad and the Tide Goal card. Until it does, `dev/demo.html` shows them all.
 
 A fake for other kits' tests ships as `src/kits/meta-rhythm/fake.ts` (`createFakeDays({ today, tz })`): the same
 exports backed by in-memory maps and a settable clock.
@@ -306,7 +318,7 @@ exports backed by in-memory maps and a settable clock.
 
 ## 4. Rules and mechanics
 
-All numbers live in `config.ts` (section 5.7).
+All numbers live in `config.ts` (section 5.10).
 
 ### 4.1 Day keys
 
@@ -314,11 +326,11 @@ All numbers live in `config.ts` (section 5.7).
    wall-clock the DayKey is the previous date. Implementation: `Intl.DateTimeFormat('en-US', { timeZone, hourCycle:
    'h23', year, month, day, hour })`, `formatToParts`, then subtract one day if `hour < 4`. This is a wall-clock
    rule, so it stays at 04:00 on daylight-saving days (do not subtract four hours from the instant).
-2. Time comes from `serverNow()`. The zone comes from `timeZoneOf(memberId)`. Fallbacks, in order: the device zone
-   (for me), my zone (for the partner), `'UTC'`. An invalid zone name is treated as missing.
+2. Time comes from `now()`. My zone is always the device zone; the partner's comes from `meta-rhythm.zones`. Fallbacks
+   for the partner: my zone, then `'UTC'`. An invalid zone name is treated as missing.
 3. Formatter instances are cached per zone.
 4. `useLocalDay` schedules one timer for the next 04:00 wall-clock, recomputes on fire, on `visibilitychange` to
-   visible and when my stored zone changes, and emits `rollover` when the label changes. If the label has not
+   visible and when my zone changes, and emits `rollover` when the label changes. If the label has not
    changed when the timer fires, it retries in 60 s.
 5. Travel: if my zone changes, my label may jump forward or step back. Nothing special happens. Every write is
    idempotent per label, so stepping back to a label I have already used simply shows that day as it was; a label
@@ -387,17 +399,17 @@ Reference vectors (unit tests):
    number of set bits. Setting a bit twice changes nothing, so the count is exact however many times both phones
    try.
 3. Counting step (run by the reconcile loop on either phone, for every loaded day that is both-in and whose bit is
-   not set): compare-and-set the state document to the same document with the bit set, `togetherDays`
+   not set): compare-and-set (`db.update`) the state document to the same document with the bit set, `togetherDays`
    recomputed, `firstBothDay` and `lastBothDay` updated, and, if the new count is a milestone, `milestones[n] =
-   { day: D, at: serverNow() }`. On conflict: re-read and try again (at most 4 tries, then leave it for the next
+   { day: D, at: now() }`. On conflict: re-read and try again (at most 4 tries, then leave it for the next
    run). On offline: leave it for the next run.
 4. The Pearl for the day is the economy's `pair.day`, not this step. The two are independent and both idempotent,
    so a crash between them loses nothing.
 5. **Milestones**: 10, 25, 50, 100, 200, 365, then every further 365 (730, 1095, ...). The phone that wins the
-   counting step calls `rewards.grant({ key, moduleId: 'meta-rhythm', sourceId: 'together-days:' + n })` with key
-   `milestone.together-days.<n>` for the first six and `milestone.together-days.year` after that, then merges
-   `milestones[n].paid = true`. Healing: any milestone without `paid` is granted again by the reconcile loop on
-   either phone; the economy treats the repeat as a duplicate.
+   counting step calls `rewards.grant({ key, moduleId: 'meta-rhythm', sourceId: String(n) })` with key
+   `milestone.days.<n>` for the first six and `milestone.days.year` after that (the economy's config rows; any other
+   key throws in development), then merges `milestones[n].paid = true`. Healing: any milestone without `paid` is
+   granted again by the reconcile loop on either phone; the economy treats the repeat as a duplicate.
 6. Late arrivals: a stamp made offline keeps the label it was made under. If it syncs days later and completes a
    both-in day, the day is counted then, the chart (if the day is still in view) lights, and the Pearl lands on
    the day of arrival, subject to the economy's daily Pearl ceiling ("resting").
@@ -463,7 +475,7 @@ Consequences worth knowing:
 |---|---|
 | `opened` | `rewards.pairHalf({ key: 'pair.pawhold', pairId, moduleId: 'meta-rhythm' })`. Unless the partner is ashore, `ports.notifyPartner({ kind: 'rhythm.paw.print', tag: 'paw', actionable: true, ... })`. |
 | `kept` | Nothing further. |
-| `joined` | `pairHalf` with the opener's `pairId` (this pays the Pearl). Merge `days/{my D}.pawHold = { at, live }`. `stats.bump('rhythm.pawHolds')`, and `rhythm.pawHoldsLive` if live. `ports.resolveNotice('paw')`. If not live, `ports.notifyPartner({ kind: 'rhythm.paw.met', tag: 'paw-met', ... })`. If live, `ports.postFeed` (section 7.3). Emit `paw-complete` with the receipt. |
+| `joined` | `pairHalf` with the opener's `pairId` (this pays the Pearl). Merge `days/{my D}.pawHold = { at, live }`. Increment `state/counts.pawHoldsLive` if live. `ports.resolveNotice('paw')`. If not live, `ports.notifyPartner({ kind: 'rhythm.paw.met', tag: 'paw-met', ... })`. If live, `ports.postFeed` (section 7.3). Emit `paw-complete` with the receipt. |
 | `already` | Nothing. |
 
 In every case also merge `days/{my D}.pawPressed = { [me]: true }`.
@@ -525,14 +537,11 @@ thing with its own Pearl.
 5. Tier step (reconcile loop, either phone, for each fully loaded week from the first paying week on): if the
    derived tier is above `weeks/{week}.reached`, compare-and-set the week document with `reached` raised and
    `tiers[t] = { at }` for every newly reached tier (a late sync can raise two at once). The winner then, for each
-   new tier: `rewards.grant({ key: 'milestone.tide-goal.t<t>.raft', moduleId: 'meta-rhythm', sourceId: week + ':t'
-   + t })` (Raft Pearls and Bond XP), merges `raftPaid[t] = true`, bumps `stats` (7.4), posts the feed line and
-   emits `tide-tier`. Healing: tiers without `raftPaid` are granted again by either phone.
-6. Each partner's Shells for a tier are granted by that partner's own phone, whenever it next runs: for every week
-   document newer than my private cursor `claimedThroughWeek`, for every tier in `tiers` without `shells[me][t]`:
-   `rewards.grant({ key: 'milestone.tide-goal.t<t>', moduleId: 'meta-rhythm', sourceId: week + ':t' + t })`, then
-   merge `shells[me][t] = true`. The cursor advances to the week before the current one. Nothing expires: a
-   partner back after two months still receives every tier the Raft reached.
+   new tier: `rewards.grant({ key: 'milestone.tide.t<t>', moduleId: 'meta-rhythm', sourceId: week + ':t' + t })`, merges
+   `raftPaid[t] = true`, adds to the counts (7.4), posts the feed line and emits `tide-tier`. Healing: tiers without
+   `raftPaid` are granted again by either phone.
+6. That one grant pays everything for the tier (Shells, Pearls, Bond XP) into the shared purse, so there is nothing for
+   the other partner to claim and nothing that can expire. A partner who was away finds the purse fuller.
 7. The card shows the pooled points and the marks. It never shows a split, a per-day breakdown by person, a
    projection, or days remaining. On Monday it shows 0 and "A fresh tide." A week that ends below a mark simply
    ends: no summary of what was not reached.
@@ -567,8 +576,8 @@ thing with its own Pearl.
 9. Notices. While either partner is ashore, `sharedLoopsPaused()` is true and:
    - this kit sends no `rhythm.paw.print` notice to an ashore partner (the print still waits);
    - `shouldHoldAppNotice(kind)` returns true for class `app` notice kinds that begin with any prefix in
-     `SHARED_LOOP_KINDS` (`'rhythm.'`, `'tidegoal.'`, `'season.'`, `'recap.week'`). The notify glue drops those
-     for both partners (not queued; the recap covers absences);
+     `SHARED_LOOP_KINDS` (`'rhythm.'`, `'tidegoal.'`, `'season.'`, `'recap.week'`). The kit that would
+     send one checks this first and skips it for both partners (not queued; the recap covers absences);
    - for the ashore member, the push sender treats every class `app` notice as inbox-only until `untilMs`. The
      Worker reads `untilMs` straight from the away document, so it needs no time-zone maths.
    Class `partner` and class `turn` notices are untouched; a member who wants silence uses quiet tide.
@@ -588,9 +597,9 @@ reward, cap, tier or threshold, appears in no shared document, feed line or stat
    (and `health.ceiling` for that reason) once per day, emits `tucked`, and for `set-done` and `manual` calls
    `ports.restRewards(D)`. Idempotent: a second call on the same day does nothing.
 3. What "resting until morning" means in v1: the today set and this kit's own suggestions rest (home draws the
-   chips as resting and stops proposing more); my class `app` notices rest until my next DayKey (notify glue reads
-   `useTuckedIn`); and repeatable Shell rewards rest where the economy says so (always after the ceiling; after
-   the other two reasons only if the shell wired `restRewards`). The kit never assumes the port did anything, and
+   chips as resting and stops proposing more); my class `app` notices rest until my next DayKey (the sending kit
+   reads `useTuckedIn`); and repeatable Shell rewards rest where the economy says so (always after the ceiling; after
+   the other two reasons only if `restRewards` has been given an implementation). The kit never assumes the port did anything, and
    its copy never claims Shells have stopped unless `useWallet().resting` is true.
 4. What never rests: every feature, the Paw Hold, stamps, both-in days, Pearls, milestones. A tucked-in partner
    who plays a round with their partner at midnight still completes pairs.
@@ -600,8 +609,9 @@ reward, cap, tier or threshold, appears in no shared document, feed line or stat
 
 ### 4.10 Gentle tally
 
-1. Documents: `meta-rhythm.tally/{scope}:raft` (shared) or `meta-rhythm.tally/{scope}:{memberId}` (private to that
-   member, for `who: 'me'`).
+1. Documents: `meta-rhythm.tally/{scope}.raft` (shared) or `meta-rhythm.tally/{scope}.{memberId}` (private to that
+   member, for `who: 'me'`). Ids may hold only `A-Z a-z 0-9 . _ -`, at most 80 characters; a scope is at most 40, and
+   a longer or badly formed one throws in development.
 2. `bump(n)`: atomic increment of `total` by `n`, and set today's bit in my own month mask
    `m.{me}.{'YYYY-MM'}` (read the cached value, OR the bit, merge). Each member writes only their own masks, so
    there is nothing to conflict.
@@ -617,10 +627,10 @@ reward, cap, tier or threshold, appears in no shared document, feed line or stat
 
 Single-flight, debounced 300 ms. Triggers: mount, any change to a subscribed rhythm document, `online`,
 `visibilitychange` to visible, rollover. Steps in order: Together Days counting (4.3), milestone healing, tide
-tiers (4.6.5), my tier Shells (4.6.6), pending paw presses and paw healing (4.5).
+tiers (4.6.5), pending paw presses and paw healing (4.5).
 
-Loaded window: day documents from `today - 34` to `today + 15` (the look-ahead covers ashore flags and a partner
-whose label is ahead of mine), the two state documents, both away documents, my private document, the week
+Working window (filtered from the loaded collection): day documents from `today - 34` to `today + 15` (the look-ahead covers ashore flags and a partner
+whose label is ahead of mine), the three state documents, both away and zone documents, my private document, the week
 documents for the weeks in the window, and tally documents on demand.
 
 Ceremonies are local and play once per device. A device-local record (`seen`) remembers the last celebrated
@@ -670,7 +680,7 @@ interface RaftRhythmState {
 }
 ```
 
-Writes: **compare-and-set** for the counting step (expected revision `null` creates it). `milestones[n].paid` is a
+Writes: **compare-and-set** for the counting step (`ifRev: 0` creates it). `milestones[n].paid` is a
 plain merge.
 
 ### 5.3 `meta-rhythm.state/paw`
@@ -684,7 +694,7 @@ interface PawState {
 }
 ```
 
-Writes: **compare-and-set** only, always the result of `resolvePress` (expected revision `null` creates it).
+Writes: **compare-and-set** only, always the result of `resolvePress` (`ifRev: 0` creates it).
 
 ### 5.4 `meta-rhythm.weeks/{isoWeek}`
 
@@ -694,12 +704,11 @@ interface WeekDoc {
   points: number;                                  // snapshot of the derived value
   reached: 0 | 1 | 2 | 3;
   tiers: Partial<Record<'1' | '2' | '3', { at: number }>>;
-  raftPaid?: Partial<Record<'1' | '2' | '3', true>>;
-  shells?: Partial<Record<MemberId, Partial<Record<'1' | '2' | '3', true>>>>;
+  raftPaid?: Partial<Record<'1' | '2' | '3', true>>;   // the tier's one grant has been confirmed
 }
 ```
 
-Writes: **compare-and-set** to raise `reached` and add `tiers`. `points`, `raftPaid` and `shells` are merges.
+Writes: **compare-and-set** to raise `reached` and add `tiers`. `points` and `raftPaid` are merges.
 
 ### 5.5 `meta-rhythm.away/{memberId}`
 
@@ -707,7 +716,7 @@ Writes: **compare-and-set** to raise `reached` and add `tiers`. `points`, `raftP
 interface AwayDoc { from: DayKey; until: DayKey; untilMs: number; setAt: number }
 ```
 
-Written only by its member (`merge` / set). Read by the partner, by the notify glue and by the Worker's push
+Written only by its member (`merge` / set). Read by the partner and by the Worker's push
 sender.
 
 ### 5.6 `meta-rhythm.pace/{memberId}` — **private to its author**
@@ -716,13 +725,12 @@ sender.
 interface MyRhythm {
   pace: Pace;                                      // default 'regular'
   lastStampDay?: DayKey;
-  claimedThroughWeek?: string;                     // cursor for tier Shells
   kinds?: Partial<Record<StampKind, number>>;      // first-stamp-of-day counts, for the diagnostics screen
   health?: { days: number; tucked: number; ceiling: number };   // the local health signals (overview section 12)
 }
 ```
 
-### 5.7 `meta-rhythm.tally/{scope}:{raft | memberId}`
+### 5.7 `meta-rhythm.tally/{scope}.{raft | memberId}`
 
 ```ts
 interface TallyDoc {
@@ -731,17 +739,24 @@ interface TallyDoc {
 }
 ```
 
-The `:memberId` form is **private to its author**.
+The `.memberId` form is **private to its author**.
 
 ### 5.8 Channel and device-local state
 
 Ephemeral channel `meta-rhythm.paw`: `{ t: 'down' }`, `{ t: 'up' }`. Nothing else, nothing persisted.
 
 Device-local (`@/core/prefs`, never synced): `meta-rhythm.seen` (ceremonies played), `meta-rhythm.pawPending`
-(offline presses), `meta-rhythm.pawSent` (last 8 pair ids), `meta-rhythm.clockOffset`, `meta-rhythm.pawOneTap`
-(accessibility setting).
+(offline presses), `meta-rhythm.pawSent` (last 8 pair ids), `meta-rhythm.pawOneTap` (accessibility setting),
+`meta-rhythm.tideIntroSeen`.
 
-### 5.9 `config.ts`
+### 5.9 `meta-rhythm.zones/{memberId}` and `meta-rhythm.state/counts`
+
+```ts
+interface ZoneDoc { tz: string; at: number }       // written only by its member, only when tz changed
+interface RhythmCounts { pawHoldsLive?: number; tideMarks?: number; highTides?: number }   // atomic increments (7.4)
+```
+
+### 5.10 `config.ts`
 
 ```ts
 export const RHYTHM = {
@@ -770,7 +785,10 @@ export const RHYTHM = {
 All strings live in `src/kits/meta-rhythm/strings.ts` as a flat record and pass `lintCopy`. Lines with several
 variants are chosen with `pick(variants, seed)` (seed = DayKey or week), never at random. Tone: warm, plain, a
 little dry. Describe what is there. Never mention what is missing, never name a partner as the reason for
-anything, never count down. About 110 strings in total; the examples below set the voice and the builder writes
+anything, never count down. `lintCopy` is strict about the glossary: "Shells" with a capital is the currency, so the
+chart's marks are called **days** in copy, never shells; "the Raft", "the Cove" and "the Logbook" take their capital;
+use the single character "…"; and every string with `{partner}` needs a `.solo` sibling that reads well before pairing.
+About 110 strings in total; the examples below set the voice and the builder writes
 the rest.
 
 ### 6.1 Tide Chart (about 14 strings)
@@ -780,8 +798,8 @@ the rest.
 - Sheet body: "The last seven days, nothing more. Days roll off the end on their own. There is nothing here to keep
   up and nothing to lose."
 - Sheet footnote: "Days turn over at 4 in the morning, so late nights count for the day they feel like."
-- Long-distance footnote (shown when the partners' zones differ): "Each of you has your own day. A shell lights
-  when you have both been in on the same date, wherever you are."
+- Long-distance footnote (shown when the partners' zones differ): "Each of you has your own day. A day lights
+  up when you have both been in on the same date, wherever you are."
 
 ### 6.2 Together Days (about 22 strings)
 
@@ -793,14 +811,14 @@ the rest.
   1. "Both in today. A Pearl for the Raft."
   2. "That's a Together Day. Number {n}."
   3. "Two otters, one day. Pearl earned."
-  4. "Both aboard today. The shell is lit."
-  5. "Together Day {n}, in the logbook."
+  4. "Both aboard today. The day is lit."
+  5. "Together Day {n}, in the Logbook."
   6. "You both dropped by today. The Raft noticed."
 - Milestone sheet, one title and one line each (7 needed, plus the yearly pattern):
   - 10: "Ten Together Days" / "Ten days with both of you in them. The Raft is starting to feel lived in."
   - 25: "Twenty-five Together Days" / "Enough days that you both know where everything is kept."
   - 50: "Fifty Together Days" / "Fifty days that had the two of you in them. The otters kept count so you didn't have to."
-  - 100: "One hundred Together Days" / "A hundred shells' worth. The otters have opinions about the furniture now."
+  - 100: "One hundred Together Days" / "A hundred lit days. The otters have opinions about the furniture now."
   - 200: "Two hundred Together Days" / "Not a run, not a record. Just a lot of days you both turned up for."
   - 365: "A year of Together Days" / "Three hundred and sixty-five of them, however long that took."
   - yearly: "{years} years of Together Days" / "{n} days with both of you in. Take your time over the next one."
@@ -809,7 +827,7 @@ the rest.
 ### 6.3 Paw Hold (about 24 strings)
 
 - "Hold to leave your print."
-- "Keep holding..." (while the ring fills)
+- "Keep holding…" (while the ring fills)
 - "Almost. Hold a moment longer." (first early release of the day only)
 - "Your print is glowing. It'll keep."
 - "Your print is still glowing. Hold again to keep it warm."
@@ -852,7 +870,7 @@ the rest.
   1. "All tucked in. Today's set is resting until morning."
   2. "That's the day. The otters are floating."
   3. "Tucked in. Everything still works; nothing is waiting on you."
-  4. "Day's done. The cove will be here in the morning."
+  4. "Day's done. The Cove will be here in the morning."
   5. "All tucked in. Anything from here is just for fun."
   6. "Lights low on the Raft. Sleep well, or don't. We're easy."
   7. "The set is done and so are you, officially."
@@ -879,9 +897,8 @@ avatar component is not ready).
 |---|---|---|---|
 | My stamp | `pairHalf('pair.day', 'day:' + D)` | each partner's phone | 1 Pearl + 20 Bond XP when the second half lands |
 | My hold opens or joins | `pairHalf('pair.pawhold', pairId)` | each partner's phone | 1 Pearl when the second half lands |
-| Together Days milestone | `grant('milestone.together-days.<n>' \| '.year', sourceId 'together-days:<n>')` | counting winner, healed by either | Pearls: 3 / 4 / 5 / 8 / 10 / 15, then 15 a year (proposal within the overview's "3 to 15") |
-| Tide tier, Raft part | `grant('milestone.tide-goal.t<t>.raft', sourceId '<week>:t<t>')` | tier winner, healed by either | Pearls 2 / 2 / 3, Bond XP 30 / 30 / 40 |
-| Tide tier, my Shells | `grant('milestone.tide-goal.t<t>', sourceId '<week>:t<t>')` | each partner's own phone | 40 / 60 / 100 Shells each |
+| Together Days milestone | `grant('milestone.days.<n>' \| 'milestone.days.year', sourceId '<n>')` | counting winner, healed by either | Pearls: 3 / 4 / 6 / 8 / 10 / 15, then 15 a year |
+| Tide tier | `grant('milestone.tide.t<t>', sourceId '<week>:t<t>')` | tier winner, healed by either | 40 / 60 / 100 Shells for each member, Pearls 2 / 2 / 3, Bond XP 30 / 30 / 40, all into the shared purse |
 
 Stamps themselves pay no Shells: the feature that called `stampDay` already granted its own reward. There is no
 reward for opening the app, for a tally, for pace, for going ashore or for tucking in.
@@ -898,6 +915,10 @@ no "one more for the tide mark", no reminder of any kind. There is deliberately 
 
 ### 7.3 Feed moments (through `ports.postFeed`, `actors: 'raft'` unless noted)
 
+The Wake's store wants a predicate and adds the subject itself, so each line also has a predicate form for the
+default port: "reached {n} Together Days", "held paws at the very same moment", "passed the first tide mark this week"
+or "reached high tide", "went ashore until {date}", "came back aboard".
+
 | Kind | Line | Weight | dedupeKey |
 |---|---|---|---|
 | `rhythm.milestone` | "We reached {n} Together Days." | 3 | `rhythm.milestone:{n}` |
@@ -908,18 +929,19 @@ no "one more for the tide mark", no reminder of any kind. There is deliberately 
 
 Ordinary both-in days and ordinary Paw Holds are not feed moments; the chart and the pad already say it.
 
-### 7.4 Stats (`@/core/stats`, all Raft-scope, all cumulative)
+### 7.4 Counters (all Raft-scope, all cumulative)
 
-`rhythm.togetherDays` (max), `rhythm.pawHolds`, `rhythm.pawHoldsLive`, `rhythm.tideMarks` (every tier),
-`rhythm.highTides` (tier 3 weeks). Keystones can point at these. There is no per-member rhythm stat, by design.
+The platform's `stats` service records plays only, so the kit keeps its own numbers: Together Days in `state/raft`,
+completed holds in `state/paw.holds`, and `pawHoldsLive`, `tideMarks` (every tier), `highTides` (tier 3 weeks) in
+`state/counts`. Keepsakes reads `useTogetherDays()` and listens to `onRhythm('paw-complete' | 'tide-tier' | 'milestone')`.
+There is no per-member rhythm counter, by design.
 
 ### 7.5 Requests to other kits
 
 | To | Request |
 |---|---|
-| `meta-economy` | Config entries for the keys in 7.1. `milestone.*` grants keyed on (scope, key, sourceId) without the local day, so both phones' retries are duplicates. A repeated `pairHalf` from the same member is a duplicate. Unlock id `meta.tide-goal`. `useWallet().resting` true exactly when my repeatable Shell ceiling for my DayKey is reached. Optional: `rewards.restToday()` for the `restRewards` port. |
-| Platform core | Wire `configureRhythm` (3.9) and mount `<RhythmHost />` once. Re-export `src/kits/meta-rhythm/index.ts` as `@/core/days`. Keep each member's IANA zone current on start and resume. |
-| `meta-notify`, `meta-push` | Before sending a class `app` notice, drop it if `shouldHoldAppNotice(kind)`; hold my class `app` notices while I am tucked in; treat class `app` as inbox-only for a recipient whose `meta-rhythm.away` document has `untilMs` in the future. |
+| `meta-economy` | The keys in 7.1 exist in its config. A repeated `pairHalf` or milestone grant is a duplicate. Unlock id `meta.tide-goal`. `useWallet().resting` true exactly when my repeatable Shell ceiling for my DayKey is reached. |
+| `meta-notify`, `meta-push` | The **caller** of a class `app` notice skips it if `shouldHoldAppNotice(kind)` (notify does not import this kit); hold my class `app` notices while I am tucked in; treat class `app` as inbox-only for a recipient whose `meta-rhythm.away` document has `untilMs` in the future. |
 | `meta-home` | Call `tuckIn('set-done')` when the today set completes; size the set with `paceCounts`. Mount `TideChart`, `PawHoldPad`, `TideGoalCard`, `TuckInButton`, `AshoreSheet`. |
 | `meta-seasons`, `meta-recap`, `meta-keepsakes` | Read days through `useDayRecords` / `fetchDayRecords` and `onRhythm`, never the raw documents. Recap may save a keepsake card on the `milestone` event. |
 | pet | Draw the Cove's paw glow from `usePawHold().state` and `metToday`; provide the two-otter "holding paws" pose. |
@@ -1004,8 +1026,8 @@ an audible twin (haptics do nothing on iOS).
 11. Releasing the pad at 1.5 s records nothing. With "Tap instead of hold" on, one tap completes a hold.
 12. A hold made in airplane mode shows the "saved on this phone" caption and resolves, with the right outcome,
     within a few seconds of reconnecting.
-13. Tide Goal: four solo-stamp days by one partner in one ISO week reach tier 1 and pay that tier once (Raft part
-    once, Shells once per partner, the absent partner's Shells on their next launch). Four both-in days with a
+13. Tide Goal: four solo-stamp days by one partner in one ISO week reach tier 1 and pay that tier once into the shared
+    purse (80 Shells for two members, 2 Pearls), also when both phones notice it at the same moment. Four both-in days with a
     shared game each reach tier 3. The card never shows who contributed what.
 14. A stamp at Monday 03:50 local is labelled Sunday and adds to the ending week (and changes nothing if that
     member already stamped on Sunday); a stamp at Monday 04:05 starts the new week at 1 point.
@@ -1036,7 +1058,7 @@ L, roughly 2,400 lines including tests. Suggested layout under `src/kits/meta-rh
 |---|---|---|
 | `index.ts` | Public exports (the `@/core/days` face) | 40 |
 | `config.ts`, `strings.ts` | Numbers; all copy | 60 + 160 |
-| `platform.ts` | The adapter over the platform SDK (3.1) | 80 |
+| `platform.ts`, `shell.ts` | The adapter over the platform (3.1); the overlay registration (3.9) | 100 |
 | `daykey.ts`, `isoweek.ts`, `bits.ts` | Pure date and bit helpers | 180 |
 | `marks.ts` | Pure: `markFor`, `dayRecord`, `dayPoints`, `weekPoints`, `tierFor`, `isMilestone`, `nextMilestone` | 140 |
 | `paw.ts` | Pure: `resolvePress`, `padView` | 120 |
@@ -1046,7 +1068,7 @@ L, roughly 2,400 lines including tests. Suggested layout under `src/kits/meta-rh
 | `events.ts`, `ports.ts`, `seen.ts` | Emitter, ports, ceremony memory | 120 |
 | `hooks.ts` | All hooks | 220 |
 | `components/*` | `ShellMark`, `TideChart`, `TideChartSheet`, `TogetherDays`, `PawHoldPad`, `TideGoalCard`, `AshoreBadge`, `AshoreSheet`, `PacePicker`, `TuckInButton`, `MilestoneSheet`, `RhythmHost` | 650 |
-| `fake.ts` | In-memory fake for other kits | 120 |
+| `fake.ts`, `dev/demo.html` | In-memory fake for other kits; every component on one page | 160 |
 | `__tests__/*` | See 11.2 | 450 |
 
 ### 11.2 Pure units that need unit tests
@@ -1072,18 +1094,13 @@ Integration tests against the fake platform: acceptance items 3, 5, 8, 12 and 13
 
 ### 11.3 Risks
 
-- **Range subscriptions.** The design assumes the SDK can subscribe to a key range of `meta-rhythm.days`. If it
-  cannot, subscribe to the whole collection (about 365 tiny documents a year) and filter on the client.
-- **Compare-and-set while offline.** Assumed to fail fast with `reason: 'offline'`. If the SDK queues it instead,
-  the three CAS steps must be gated on connectivity by the kit.
+- **Compare-and-set while offline** rejects with `OfflineError`; the three steps swallow it and wait for the next run.
 - **Zone freshness.** A stale stored zone for the partner only affects how I draw their ashore and tucked-in
   state; their own stamps are labelled on their own phone.
-- **Economy contract.** Section 7.5 lists what this kit needs. If milestone grants turn out to include the local
-  day in their id, the `paid` flags in 5.2 and 5.4 still prevent repeats from one phone; add a compare-and-set
-  claim on `paid` before granting to cover both.
+- **Economy contract.** Keys and `sourceId`s must match the economy's config table 4.4 exactly.
 - **Tuck-in and the economy.** Resting repeatable Shells after `set-done` could make members avoid finishing
   their set before playing. That is why the kit only asks through an optional port and why its copy never
-  promises it. Decide with the economy owner before wiring `restRewards`.
+  promises it. v1 leaves `restRewards` a no-op.
 - **Two devices for one member.** Everything is idempotent per label; the only soft spot is a tally bit set on two
   offline devices in the same month (last write wins on that one number). Acceptable.
 
@@ -1111,3 +1128,19 @@ All additive: `stampDay` gains an optional third argument; `useTideChart`, `useP
 `onRhythm`, `configureRhythm`, and the components `AshoreSheet`, `PacePicker`, `TuckInButton`, `RhythmHost`.
 New Raft document `meta-rhythm.state/paw` (the waiting print); the per-day Paw Hold record stays in
 `meta-rhythm.days/{dayKey}` as the overview states.
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16 and the economy config)
+
+For an engineer who has already started. The public API is unchanged except the tally scope limit.
+
+1. **Reward keys**: `milestone.together-days.<n>` / `.year` → `milestone.days.<n>` / `milestone.days.year` with
+   `sourceId` = the count (`marks.ts` `milestoneKey`); `milestone.tide-goal.t<t>.raft` and `milestone.tide-goal.t<t>` →
+   one key `milestone.tide.t<t>`.
+2. **No per-partner Shell claims** (one shared purse): `WeekDoc.shells` and `MyRhythm.claimedThroughWeek` are gone.
+3. **Tally ids** use `.` instead of `:` (the server refuses `:`); scopes are at most 40 characters.
+4. **Zones** come from `meta-rhythm.zones`; the platform's `Member` has none.
+5. **Ports have defaults**, and `shell.ts` mounts `RhythmHost`. Nobody has to call `configureRhythm`.
+6. **Counters** live in `state/counts`; there is no `stats.bump`.
+7. **Copy**: chart marks are "days", not lower-case "shells"; capitals for the Cove and the Logbook.

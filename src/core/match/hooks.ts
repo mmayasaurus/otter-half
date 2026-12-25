@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { db, now, useCollection, useConnection, useDoc, useMe, usePartner } from '@/core/sdk';
 import type { Doc, Member, OtterLook } from '@/core/sdk';
 import { lastMoveInfo, type LastMoveInfo } from './board';
-import { marksCollection, sealedCollection, type CreateOptions, type SealedMove, type SettleResult } from './engine';
+import { markIsOpen, marksCollection, sealedCollection, type CreateOptions, type ResultMark, type SealedMove, type SettleResult } from './engine';
 import { AI_PLAYER, type AiLevel, type Game, type MatchDoc, type MatchResult, type MatchStatus, type Seat, type Turn } from './game';
 import {
   aiSeat,
@@ -98,9 +98,7 @@ export interface UseMatches<S, M, C> {
 const SETTLE_WINDOW = 60 * 24 * 60 * 60 * 1000;
 const cleanedThisSession = new Set<string>();
 
-type AnyViewGame<S, M, C> = Game<S, M, C>;
-
-function useViews<S, M, C>(game: AnyViewGame<S, M, C>, meId: string): { views: MatchView<S, M, C>[]; loading: boolean } {
+function useViews<S, M, C>(game: Game<S, M, C>, meId: string): { views: MatchView<S, M, C>[]; loading: boolean } {
   const { docs, loading } = useCollection<MatchDoc<S, M, C>>(game.collection);
   const views = useMemo(
     () => docs.filter((d) => !d.locked && isMatchDoc(d.data, game.id)).map((d) => toView(d, meId)).filter((v) => v.mySeat !== null),
@@ -119,7 +117,7 @@ export function useMatches<S, M, C>(game: Game<S, M, C>): UseMatches<S, M, C> {
   const partner = usePartner();
   const { online } = useConnection();
   const { views, loading } = useViews(game, me.id);
-  const { docs: marks, loading: marksLoading } = useCollection<{ match: string }>(marksCollection(game));
+  const { docs: marks, loading: marksLoading } = useCollection<ResultMark>(marksCollection(game));
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,7 +130,7 @@ export function useMatches<S, M, C>(game: Game<S, M, C>): UseMatches<S, M, C> {
   const partnerName = partner?.name ?? 'your partner';
   useEffect(() => {
     if (loading || marksLoading || !online) return;
-    const marked = new Set(marks.map((m) => m.id));
+    const marked = new Set(marks.filter((m) => !markIsOpen(m.data, now())).map((m) => m.id));
     const cutoff = now() - SETTLE_WINDOW;
     const due = views.filter(
       (v) => v.data.status === 'finished' && (v.data.finishedAt ?? 0) > cutoff && !marked.has(markId(v.id, me.id)) && !tried.current.has(v.id),
@@ -186,7 +184,7 @@ export function useMatches<S, M, C>(game: Game<S, M, C>): UseMatches<S, M, C> {
 export interface UseMatch<S, M, C> {
   /** True only until the local cache has been read. */
   loading: boolean;
-  /** The match does not exist (deleted, wrong link). Only meaningful once `loading` is false. */
+  /** The match does not exist (deleted, wrong link) — only true once the server has been asked, or we are offline. */
   missing: boolean;
   id: string;
   /** The match document; undefined while loading or missing. */
@@ -229,6 +227,8 @@ export interface UseMatch<S, M, C> {
   play(move: M): Promise<boolean>;
   /** Give up (a match that has barely started is simply called off). */
   resign(): Promise<boolean>;
+  /** Close a running match without a winner, whatever the score: no stats, no rewards. */
+  callOff(): Promise<boolean>;
   /** Start or join the rematch; resolves with the new match id, or null (see `message`). */
   rematch(): Promise<string | null>;
 }
@@ -266,6 +266,17 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
   const [message, setMessage] = useState<string | null>(null);
   const [granted, setGranted] = useState<SettleResult['granted'] | null>(null);
   const busyRef = useRef(false);
+
+  // A fresh deep link: the cache may not know the match yet, so ask the server before calling it missing.
+  const [askedServer, setAskedServer] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const done = () => alive && setAskedServer(true);
+    db.load(game.collection).then(done, done);
+    return () => {
+      alive = false;
+    };
+  }, [game.collection]);
 
   useEffect(() => {
     setMessage(null);
@@ -387,6 +398,15 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
       }, false),
     [run, game, matchId, who],
   );
+  const callOff = useCallback(
+    () =>
+      run(async () => {
+        const res = await engine.callOff(game, matchId, who);
+        setMessage(res.ok ? null : res.message);
+        return res.ok;
+      }, false),
+    [run, game, matchId, who],
+  );
   const rematch = useCallback(
     () =>
       run<string | null>(async () => {
@@ -402,8 +422,8 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
   const myTurn = Boolean(view?.myTurn) && !(both && sealed.mine !== undefined);
 
   return {
-    loading,
-    missing: !loading && !view,
+    loading: !view && (loading || !askedServer),
+    missing: !view && !loading && askedServer,
     id: matchId,
     match,
     state: match?.state,
@@ -427,6 +447,7 @@ export function useMatch<S, M, C>(game: Game<S, M, C>, matchId: string): UseMatc
     online,
     play,
     resign,
+    callOff,
     rematch,
   };
 }

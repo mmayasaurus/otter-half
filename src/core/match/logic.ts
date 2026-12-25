@@ -256,7 +256,7 @@ export interface StatsEntry {
  */
 export function statsEntry<S, M, C>(game: Game<S, M, C>, match: MatchDoc<S, M, C>, seat: Seat | null): StatsEntry | null {
   const outcome = match.status === 'finished' ? outcomeFor(match.result, seat) : null;
-  if (!outcome || seat === null) return null;
+  if (!outcome || seat === null || !game.stats) return null;
   const vsAi = hasAi(match.players);
   const entry: StatsEntry = { result: outcome, vs: vsAi ? 'ai' : 'partner' };
   if (game.coop) {
@@ -300,17 +300,18 @@ export function rewardGrants<S, M, C>(
   const add = (g: Omit<RewardGrant, 'feature'>) => {
     if ((g.shells ?? 0) > 0 || (g.pearls ?? 0) > 0 || (g.xp ?? 0) > 0) grants.push({ feature, ...g });
   };
-  if (hasAi(match.players)) {
-    const level = match.aiLevel ?? 'medium';
-    add({ reason: 'match-finish', shells: rules.aiFinish, key: `${base}:finish:${member}` });
-    if (outcome === 'win') add({ reason: 'match-win', shells: rules.aiWin[level], key: `${base}:win` });
-    return grants;
-  }
-  add({ reason: 'match-finish', shells: rules.finish, xp: rules.xp, key: `${base}:finish:${member}` });
-  if (game.coop) {
-    if (outcome === 'win') add({ reason: 'match-coop-win', pearls: rules.coopWinPearls, key: `${base}:coop` });
-  } else if (outcome === 'win') {
-    add({ reason: 'match-win', shells: rules.win, key: `${base}:win` });
+  // One line per member (finish and win together): one toast, one ledger entry. The words are shown to people.
+  const vsAi = hasAi(match.players);
+  const won = outcome === 'win' && !game.coop;
+  const win = !won ? 0 : vsAi ? rules.aiWin[match.aiLevel ?? 'medium'] : rules.win;
+  add({
+    reason: won ? 'Won a game' : 'Finished a game',
+    shells: (vsAi ? rules.aiFinish : rules.finish) + win,
+    ...(vsAi ? {} : { xp: rules.xp }),
+    key: `${base}:finish:${member}`,
+  });
+  if (game.coop && outcome === 'win' && !vsAi) {
+    add({ reason: 'Did it together', pearls: rules.coopWinPearls, key: `${base}:coop` });
   }
   return grants;
 }
@@ -337,7 +338,7 @@ export function activityPost<S, M, C>(
   opponentName: string,
 ): ActivityPost | null {
   const outcome = match.status === 'finished' ? outcomeFor(match.result, seat) : null;
-  if (!outcome || seat === null || match.moveCount < game.minMoves) return null;
+  if (!outcome || seat === null || !game.feed || match.moveCount < game.minMoves) return null;
   const base = { feature: game.feature, icon: game.icon, key: `${game.id}:match:${matchId}:result` };
   const resigned = match.result?.reason === 'resign';
   if (hasAi(match.players)) {
@@ -435,14 +436,14 @@ export function isStale<S, M, C>(game: Game<S, M, C>, match: MatchDoc<S, M, C>, 
 
 /**
  * Housekeeping plan for a match collection: which active matches to put away as abandoned, and which old
- * finished / abandoned documents to delete. Keeps the newest `keepFinished` finished matches; called-off
+ * finished / abandoned documents to delete. Keeps the newest `game.keepFinished` finished matches; called-off
  * matches go after a week.
  */
 export function cleanupPlan<S, M, C>(
   game: Game<S, M, C>,
   docs: { id: string; data: MatchDoc<S, M, C> }[],
   now: number,
-  keepFinished = 40,
+  keepFinished = game.keepFinished,
 ): { abandon: string[]; remove: string[] } {
   const abandon = docs.filter((d) => isStale(game, d.data, now)).map((d) => d.id);
   const finished = docs
@@ -502,6 +503,16 @@ export function markId(matchId: string, memberId: string): string {
 
 export function matchPath(matchId: string): string {
   return `/m/${matchId}`;
+}
+
+/** Throttle and collapse key of the nudge for a match. */
+export function nudgeKey(matchId: string): string {
+  return `nudge:${matchId}`;
+}
+
+/** Key of the "this game is over" inbox item of a match. */
+export function overKey(matchId: string): string {
+  return `over:${matchId}`;
 }
 
 /** Notification key shared by the kit and the inbox: one "your turn" item per match. */

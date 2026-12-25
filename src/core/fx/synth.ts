@@ -410,6 +410,38 @@ export interface ToneOptions {
   slideTo?: number;
   /** Start this many seconds from now. Default 0. */
   delay?: number;
+  /** Wobble of the pitch: `hz` times a second, `semitones` either way (up to 12). */
+  vibrato?: { hz: number; semitones: number };
+  /** Wobble of the loudness: `hz` times a second, `depth` 0..1 (1 = down to silence). */
+  tremolo?: { hz: number; depth: number };
+}
+
+export interface NoiseOptions {
+  /** Width of the band: 0.3 = airy, 1 (default) = breathy, 10 = almost a whistle. */
+  q?: number;
+  /** 0..1.5 loudness multiplier. Default 1. */
+  volume?: number;
+  /** Attack in seconds. Default 0.01. */
+  attack?: number;
+  /** Start this many seconds from now. Default 0. */
+  delay?: number;
+}
+
+/** A number inside [min, max]; `fallback` for anything that is not a finite number. */
+function bounded(v: number | undefined, min: number, max: number, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+}
+
+/** Schedule a custom band of noise on a target (used by `sfx.noise`). */
+export function buildNoise(target: SynthTarget, centreHz: number, seconds: number, options: NoiseOptions = {}): void {
+  noise(target, {
+    filter: 'bandpass',
+    freq: bounded(centreHz, 40, 12000, 1000),
+    q: bounded(options.q, 0.1, 30, 1),
+    dur: bounded(seconds, 0.02, 4, 0.1),
+    vol: 0.5 * bounded(options.volume, 0, 1.5, 1),
+    attack: bounded(options.attack, 0.001, 4, 0.01),
+  });
 }
 
 /** Schedule a custom tone on a target (shared by `sfx.tone` and offline rendering). */
@@ -419,9 +451,29 @@ export function buildTone(target: SynthTarget, freq: number, seconds: number, op
   // Buzzier shapes are tamed with a low-pass so a custom blip never turns harsh.
   const lp = type === 'sawtooth' || type === 'square' ? Math.min(6000, Math.max(900, freq * 3)) : undefined;
   const vol = (type === 'sine' || type === 'triangle' ? 0.22 : 0.12) * Math.min(Math.max(options.volume ?? 1, 0), 1.5);
-  voice(target, {
+  const base = Math.min(Math.max(freq, 30), 12000);
+  let out = target.out;
+  if (options.tremolo) {
+    const { ctx, t0 } = target;
+    const half = bounded(options.tremolo.depth, 0, 1, 0) / 2;
+    const level = ctx.createGain();
+    level.gain.setValueAtTime(1 - half, t0);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.setValueAtTime(bounded(options.tremolo.hz, 0.1, 60, 6), t0);
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(half, t0);
+    lfo.connect(depth);
+    depth.connect(level.gain);
+    level.connect(target.out);
+    lfo.start(t0);
+    lfo.stop(t0 + dur + 0.03);
+    out = level;
+  }
+  const wobble = options.vibrato;
+  voice({ ...target, out }, {
     type,
-    freq: Math.min(Math.max(freq, 30), 12000),
+    freq: base,
+    vibrato: wobble && [bounded(wobble.hz, 0.1, 60, 6), base * (Math.pow(2, bounded(wobble.semitones, 0, 12, 0) / 12) - 1)],
     to: options.slideTo === undefined ? undefined : Math.min(Math.max(options.slideTo, 30), 12000),
     dur,
     vol,

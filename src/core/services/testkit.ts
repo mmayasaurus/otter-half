@@ -4,6 +4,8 @@
 // atomic increments, name limits, "needs the server" while offline — plus documents that exist on the server
 // but have not reached this phone yet (the partner's phone got there first).
 
+import { useSyncExternalStore } from 'react';
+
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 interface Stored {
@@ -45,12 +47,13 @@ const NAME = /^[A-Za-z0-9._-]{1,80}$/;
 const server = new Map<string, Map<string, Stored>>();
 const unseen = new Set<string>(); // `${coll}/${id}`: on the server, not yet in this phone's cache
 const listeners = new Map<string, Set<() => void>>();
-const lists = new Map<string, unknown[]>();
+const lists = new Map<string, ReturnType<typeof toDoc>[]>();
 let online = true;
 let clock = 0;
 let idCounter = 0;
 let beforeBatch: ((ops: Op[]) => void) | null = null;
 let batches = 0;
+const waiting: Op[][] = []; // compare-and-set batches the server has not answered yet
 
 const A: FakeMember = { id: 'memberA', name: 'Robin', color: '#2a9d8f', otter: { fur: '#8a5a3c', belly: '#e8cfa8' }, joinedAt: 1 };
 const B: FakeMember = { id: 'memberB', name: 'Sam', color: '#e76f51', otter: { fur: '#6b4a34', belly: '#f0dcc0' }, joinedAt: 2 };
@@ -108,30 +111,49 @@ function incPath(target: Json | undefined, field: string, by: number): Json {
   return root;
 }
 
-function toDoc(coll: string, id: string, s: Stored) {
-  return { coll, id, ...s, data: s.data as any, locked: false, pending: false };
+function toDoc(coll: string, id: string, s: Stored, pending: boolean) {
+  return { coll, id, ...s, data: s.data as any, locked: false, pending };
 }
 
-function applyOne(op: Op): void {
+/** A document after one operation (undefined = no document). */
+function applyOp(cur: Stored | undefined, op: Op, by: string): Stored | undefined {
+  if (op.op === 'del') return undefined;
+  const data = op.op === 'set' ? op.data : op.op === 'merge' ? mergePatch(cur?.data, op.patch) : incPath(cur?.data, op.field, op.by);
+  const isPrivate = cur ? cur.private : Boolean('opts' in op && (op.opts?.private || op.opts?.sealed));
+  return {
+    data: JSON.parse(JSON.stringify(data)) as Json,
+    rev: cur?.rev ?? 0,
+    createdAt: cur?.createdAt ?? clock,
+    createdBy: cur?.createdBy ?? by,
+    updatedAt: clock,
+    updatedBy: by,
+    private: isPrivate,
+  };
+}
+
+const myId = (): string => current.me?.id ?? 'nobody';
+
+function applyOnServer(op: Op): void {
   const t = table(op.coll);
   const cur = t.get(op.id);
-  if (op.op === 'del') {
-    t.delete(op.id);
-  } else {
-    const data = op.op === 'set' ? op.data : op.op === 'merge' ? mergePatch(cur?.data, op.patch) : incPath(cur?.data, op.field, op.by);
-    const by = current.me?.id ?? 'nobody';
-    const isPrivate = cur ? cur.private : Boolean('opts' in op && (op.opts?.private || op.opts?.sealed));
-    t.set(op.id, {
-      data: JSON.parse(JSON.stringify(data)) as Json,
-      rev: (cur?.rev ?? 0) + 1,
-      createdAt: cur?.createdAt ?? clock,
-      createdBy: cur?.createdBy ?? by,
-      updatedAt: clock,
-      updatedBy: by,
-      private: isPrivate,
-    });
-  }
+  const next = applyOp(cur, op, myId());
+  if (next) t.set(op.id, { ...next, rev: (cur?.rev ?? 0) + 1 });
+  else t.delete(op.id);
   unseen.delete(`${op.coll}/${op.id}`);
+}
+
+/** What this phone sees: the server version it knows, with its unanswered compare-and-set writes on top. */
+function view(coll: string, id: string) {
+  let stored = unseen.has(`${coll}/${id}`) ? undefined : server.get(coll)?.get(id);
+  let pending = false;
+  for (const ops of waiting) {
+    for (const op of ops) {
+      if (op.coll !== coll || op.id !== id) continue;
+      stored = applyOp(stored, op, myId());
+      pending = true;
+    }
+  }
+  return stored ? toDoc(coll, id, stored, pending) : undefined;
 }
 
 async function runBatch(ops: Op[]): Promise<void> {
@@ -143,9 +165,15 @@ async function runBatch(ops: Op[]): Promise<void> {
       throw new ApiError('data must be plain JSON');
     }
   }
+  const touched = new Set(ops.map((op) => op.coll));
   const needsServer = ops.some((op) => 'opts' in op && op.opts?.ifRev !== undefined);
   if (needsServer) {
-    await Promise.resolve(); // a network round trip: other calls get to run in between
+    // Like the real engine: visible on this phone at once, rolled back if the server refuses.
+    waiting.push(ops);
+    touched.forEach(changed);
+    for (let i = 0; i < 10; i++) await Promise.resolve(); // a network round trip: other calls run in between
+    waiting.splice(waiting.indexOf(ops), 1);
+    touched.forEach(changed);
     if (!online) throw new OfflineError();
     beforeBatch?.(ops);
     for (const op of ops) {
@@ -162,28 +190,25 @@ async function runBatch(ops: Op[]): Promise<void> {
   // All or nothing: apply on a copy first so a bad op leaves nothing behind.
   const snapshot = new Map([...server].map(([name, docs]) => [name, new Map(docs)] as const));
   try {
-    ops.forEach(applyOne);
+    ops.forEach(applyOnServer);
   } catch (error) {
     server.clear();
     snapshot.forEach((docs, name) => server.set(name, docs));
     throw error;
   }
-  new Set(ops.map((op) => op.coll)).forEach(changed);
+  touched.forEach(changed);
 }
 
 const db = {
   get(coll: string, id: string) {
-    if (unseen.has(`${coll}/${id}`)) return undefined;
-    const s = server.get(coll)?.get(id);
-    return s ? toDoc(coll, id, s) : undefined;
+    return view(coll, id);
   },
   list(coll: string) {
     let list = lists.get(coll);
     if (!list) {
-      list = [...(server.get(coll) ?? new Map<string, Stored>())]
-        .filter(([id]) => !unseen.has(`${coll}/${id}`))
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([id, s]) => toDoc(coll, id, s));
+      const ids = new Set(server.get(coll)?.keys() ?? []);
+      for (const ops of waiting) for (const op of ops) if (op.coll === coll) ids.add(op.id);
+      list = [...ids].sort().flatMap((id) => view(coll, id) ?? []);
       lists.set(coll, list);
     }
     return list;
@@ -222,7 +247,9 @@ const db = {
       set.delete(cb);
     };
   },
-  async flush(): Promise<void> {},
+  async flush(): Promise<void> {
+    while (waiting.length) await Promise.resolve();
+  },
 };
 
 function newId(): string {
@@ -230,9 +257,19 @@ function newId(): string {
   return `id${String(clock).padStart(15, '0')}${String(idCounter).padStart(6, '0')}`;
 }
 
-const notUsed = (name: string) => (): never => {
-  throw new Error(`${name} is not available in unit tests`);
-};
+function subscribeSession(cb: () => void): () => void {
+  sessionListeners.add(cb);
+  return () => {
+    sessionListeners.delete(cb);
+  };
+}
+
+function useCollection(coll: string) {
+  const docs = useSyncExternalStore((cb) => db.subscribe(coll, cb), () => db.list(coll));
+  return { docs, loading: false };
+}
+
+const useSession = (): FakeSession => useSyncExternalStore(subscribeSession, () => current);
 
 /** The module that stands in for '@/core/sdk'. */
 export const sdk = {
@@ -244,16 +281,15 @@ export const sdk = {
   ApiError,
   session: {
     get: (): FakeSession => current,
-    subscribe(cb: () => void) {
-      sessionListeners.add(cb);
-      return () => {
-        sessionListeners.delete(cb);
-      };
-    },
+    subscribe: subscribeSession,
   },
-  useCollection: notUsed('useCollection'),
-  useDoc: notUsed('useDoc'),
-  useSession: notUsed('useSession'),
+  useCollection,
+  useDoc(coll: string, id: string | null | undefined) {
+    const { docs } = useCollection(coll);
+    const doc = docs.find((d) => d.id === id);
+    return { doc, data: doc?.data, loading: false };
+  },
+  useSession,
 };
 
 /** Test controls. */
@@ -271,6 +307,7 @@ export const fake = {
     idCounter = 0;
     beforeBatch = null;
     batches = 0;
+    waiting.length = 0;
     fake.signIn('A');
   },
   /** Become one of the two partners (the same shared data, seen from the other phone). */

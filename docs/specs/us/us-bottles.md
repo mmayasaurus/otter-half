@@ -174,7 +174,7 @@ one expands its controls:
 | Right away | "It bobs into {name}'s bay, ready now." | none |
 | At a date and time | "Corked until a moment you pick." | Quick chips (4.4), a date field and a time field, the zone switch "Their time / My time" when the two zones differ, the helper line "That's 18:00 for you" (or "for {name}"), and the `Switch` "Keep it a surprise" |
 | On a key date | "Opens on a day that matters to you two." | A list of key dates (4.3): emoji, title, date, "in 12 days". The `Switch` "Keep it a surprise". If the list is empty: "No key dates yet. Pick a date and time instead, or add your dates in the Almanac." |
-| Open when… | "{name} chooses the moment." | The fixed stem "Open when" followed by a `TextField` (placeholder "you can't sleep", max 60), six tappable idea chips with a shuffle button, and a link "Browse all ideas" to `/stash` (the draft is kept) |
+| Open when… | "{name} chooses the moment." | The fixed stem "Open when" followed by a `TextField` (placeholder "you can't sleep", max 50), six tappable idea chips with a shuffle button, and a link "Browse all ideas" to `/stash` (the draft is kept) |
 
 Below the options, for every rule except Open when…: `TextField` "Name on the tag (optional)", max 60,
 placeholder "For your first day". Then the primary `Button` **Seal and send** and a ghost "Keep writing".
@@ -234,7 +234,7 @@ Idea row: "Open when {condition}", a small tick if I have already written a bott
 Tap → `/idea/:ideaId` → composer with the stem filled in and the starter card showing. Writing a second bottle
 from a ticked idea is allowed.
 
-**Add an idea** `Sheet`: `TextField` "Open when…" (max 60), optional `TextField` "A gentle way to start
+**Add an idea** `Sheet`: `TextField` "Open when…" (max 50), optional `TextField` "A gentle way to start
 (optional)" (max 140), and a `Switch` "This is one I'd love to open myself" (makes it a wish, shown to my
 partner under "Ideas from {me}"). Save adds it for both of us at once.
 
@@ -328,7 +328,7 @@ check (4.11), which is idempotent.
 | Letter text | 0 to 4,000 characters (at least 1 non-space character unless a photo is attached) |
 | Photo | at most 1 per bottle, `maxEdge: 1600`; caption up to 120 |
 | Tag name (`label`) | 1 to 60 characters after defaults are applied |
-| Open-when condition | 2 to 60 characters |
+| Open-when condition | 2 to 50 characters, so "Open when " plus the condition fits the 60-character tag |
 | Sticker | at most 1, from `STICKERS` |
 | Date-and-time rule | at least 5 minutes ahead, at most 1,826 days (5 years) ahead |
 | Draft autosave debounce | 600 ms; flushed on unmount and on `visibilitychange` to hidden |
@@ -338,14 +338,15 @@ check (4.11), which is idempotent.
 | "Ready" notice lead | only if the bottle was corked at least 60 minutes before it could open, or was a surprise |
 | "Ready" notice window | sent only within 14 days after the opening moment |
 | Reader's removed drawer | 30 days |
-| Idea text / starter | up to 60 / up to 140 characters; at most 60 live ideas per Raft |
+| Idea text / starter | up to 50 / up to 140 characters; at most 60 live ideas per Raft |
 | (M2) Capsule answer | up to 1,000 characters each; soft-wax window 7 days; season 14 days before to 45 days after |
 | (M2) Custom capsule | title up to 40; opens 1 day to 3,652 days ahead; 40 drops per person; drop text up to 1,500 |
 
 ### 4.2 Drafts
 
-- `/new`, `/reply/:noteId` and `/idea/:ideaId` each create one draft document and replace the route with
-  `/draft/:id`. `/new` first reads `useHandoff('new-note')`: if present, the draft starts with its `text`, its
+- `/new`, `/reply/:noteId` and `/idea/:ideaId` each create **exactly one** draft document and replace the route
+  with `/draft/:id`, so Back never lands on them again. Guard the effect with a ref: React's development mode
+  mounts twice, and a second mount must reuse the first one's draft. `/new` first reads `useHandoff('new-note')`: if present, the draft starts with its `text`, its
   `label` cut to 60 characters and its `from` ref, and `done()` is called straight away.
 - A draft is created with `db.set(DRAFTS, id, data, { private: true })` and patched with `db.merge`. The helper
   `writeDraft(id, patch)` checks `db.get(DRAFTS, id)` first and never merges into a missing document, so a
@@ -372,7 +373,7 @@ check (4.11), which is idempotent.
   Replies default to `Re: {original label}`.
 - `cleanCondition(s)`: trim; drop a leading "open when" (any case) and following spaces; drop one trailing
   ".", "!" or "…"; collapse inner whitespace; lower-case the first letter unless the first word is "I" or starts
-  with two capitals. Result must be 2 to 60 characters, else the field shows "A few words will do: …you can't
+  with two capitals. Result must be 2 to 50 characters, else the field shows "A few words will do: …you can't
   sleep".
 - **Key dates offered**: `useKeyDates()` (the synthesized together-since anniversary included), each with
   `n = nextKeyDate(d, today)`; keep those with `0 <= n.inDays <= 1826`; sort by `inDays`, then title. The chosen
@@ -404,6 +405,8 @@ check (4.11), which is idempotent.
   | 2026-02-14 | 09:00 | Asia/Kolkata | `Date.UTC(2026, 1, 14, 3, 30)` |
   | 2026-02-14 | 09:00 | UTC | `Date.UTC(2026, 1, 14, 9, 0)` |
 
+  In a skipped or repeated hour the chosen instant depends on the zone (zones east of UTC take the other side), but
+  it is always within an hour and the same on both phones.
 - The helper line under the fields uses the common kit's `timeForBoth(at)`: "That's {theirs} for {name}" or
   "That's {mine} for you", adding "the next day" / "the day before" when `sameDay` is false.
 - **Quick chips**, from pure `quickTimes(nowMs, tz, weekStartsOn)`; each sets day and time in the chosen zone:
@@ -475,7 +478,9 @@ the kit's `describeRule` line.
   apply: the switch is **off** for open-when bottles and **on** for every other rule; the reader can flip
   either.
 - `onOpened({ told })`:
-  1. If `told`: `moment('bottle.opened', { key: id, about: noteRef })`. For an open-when bottle also send the
+  1. If `told`: `moment('bottle.opened', { about: noteRef })`, with **no `key`**: in the kit a key pays every time
+     and skips the three-a-day cap. Once per bottle comes from the private slot `n.opened.<noteId>` in
+     `us-bottles.marks` (5.3), written just before. For an open-when bottle also send the
      "opened" notice (4.11).
   2. If not told: nothing visible to the writer happens. No moment, no notice, no counter.
   3. `notify.clear` this bottle's `new` and `ready` keys.
@@ -487,9 +492,9 @@ the kit's `describeRule` line.
 ### 4.8 After opening: react, reply, keep, tuck away, remove
 
 `needsTellFirst(e) = e.state === 'opened' && !e.tellSender`. When true, react, reply and keep first show the
-confirm from 3.5; on "Yes, tell them" run Tell later, then continue; on "Not now" do nothing. `ReactionRow` is
-rendered inside a wrapper that intercepts the first tap for this purpose (if the kit's row cannot be
-intercepted, render a single button "React" that confirms and then reveals the row).
+confirm from 3.5; on "Yes, tell them" run Tell later, then continue; on "Not now" do nothing. The
+common kit's `ReactionRow` cannot be intercepted, so while `needsTellFirst` holds render a single button "React"
+instead, which confirms and then reveals the row.
 
 - **React**: the common kit's `ReactionRow` on `noteRef`. Both partners may react to any opened letter.
 - **Reply with a bottle**: `/reply/:noteId` creates a draft with `re: { id, label }`. The sealed reply carries
@@ -502,8 +507,10 @@ intercepted, render a single button "React" that confirms and then reveals the r
 - **Tuck away**: closes the letter (`nav.back()`). It writes nothing: a letter that is opened and not kept *is*
   tucked away.
 - **Remove from my tin**: `confirmDialog({ title: 'Remove this letter?', body: 'It leaves your tin. You can put
-  it back from settings for 30 days.' })`, then `db.set(MARKS, id, { v: 1, removedAt: now() }, { private: true })`
-  (or `writeMark` merge if the mark exists) and `unkeep(noteRef)` if kept. A toast offers "Undo" for 8 seconds.
+  it back from settings for 30 days.', confirmLabel: 'Remove', danger: true })`, then `db.set(MARKS, id, { v: 1, removedAt: now() }, { private: true })`
+  (or `writeMark` merge if the mark exists) and `unkeep(noteRef)` if kept. A keepsake
+  is shared, so for a kept letter the body adds "It also comes off the scrapbook for you both." A toast offers
+  "Undo" for 8 seconds, which puts the keepsake back too.
   Removed letters are hidden from the tin and from `/note/:id` on my phone only; the writer's copy and view
   are untouched. "Put it back" merges `removedAt: null`. After 30 days the row leaves the settings drawer and
   the letter stays hidden.
@@ -515,7 +522,7 @@ intercepted, render a single button "React" that confirms and then reveals the r
   body, so my own letters are rereadable at any time.
 - **Take it back** is offered while the kit's author-side state is not `opened`:
   `confirmDialog({ title: 'Take this bottle back?', body: "It leaves {name}'s bay and comes back to your
-  drafts." })`, then:
+  drafts.", confirmLabel: 'Take it back', danger: true })`, then:
   1. Create a private draft from the bottle (text, paper, sticker, photo, label if it was typed, the rule
      choice reconstructed from `meta` and `rule`, `re`, `from`).
   2. `const r = await unsendEnvelope(NOTES, id)`.
@@ -562,7 +569,10 @@ label, a condition or any letter text.** `{me}` is my display name.
 `dueReadyNotices(sent, now, readerTz)` (pure) returns my sent bottles where: `meta.rk` is `at` or `key`; the
 kit state is not `opened`; `r = readyInstant(e, readerTz)` satisfies `r <= now <= r + 14 days`; and either
 `meta.su` is set or `r - e.createdAt >= 60 minutes`. For each, send the notice (surprise bottles use the title
-"{me} left you a bottle" and the body "It's ready to open."). The key makes it once-only. The check runs when
+"{me} left you a bottle" and the body "It's ready to open."). **The key does not make it once-only**: `notify.partner` with an existing key replaces the
+item and marks it unread again, and a cleared item comes back. So before sending, write the private slot
+`n.ready.<noteId>` in `us-bottles.marks` (5.3) and never send when it exists. The one-a-day `when` notice uses
+`n.when.<day>` the same way. The check runs when
 `App.tsx` mounts, on its 30-second tick, and from `Widget.tsx`. If neither phone is opened, the bottle is
 simply ready and glowing in the bay when the reader next looks.
 
@@ -674,9 +684,10 @@ The page for "the hardest thing" uses plain styling: no cameo, no celebration.
   drops from both partners, oldest first, each a small paper card with its author's avatar. An empty capsule
   reads "Nothing went in this one. The tin is still nice."
 - When both `opened` entries exist: `moment('capsule.opened', { key: id, about: capsuleRef,
-  quiet: day.diff(openDay, startDay) < 30 })` (short capsules pay nothing) and the automatic keepsake as in 4.13.
+  quiet: day.diff(openDay, startDay) < 30 })` (short capsules pay nothing, and `quiet`
+  also leaves them out of the feed) and the automatic keepsake as in 4.13.
 - **Remove**: either partner, `confirmDialog({ title: 'Sink this capsule?', body: 'Everything inside goes with
-  it. You can bring it back from settings for 30 days.' })` → `db.merge(CAPSULES, id, { deletedAt: now() })`.
+  it. You can bring it back from settings for 30 days.', confirmLabel: 'Sink it', danger: true })` → `db.merge(CAPSULES, id, { deletedAt: now() })`.
   Drops whose capsule is removed or missing are hidden everywhere. "Bring it back" merges `deletedAt: null`.
 
 ---
@@ -758,11 +769,16 @@ interface BottleDraft {
 
 Created with `{ private: true }`; patched with `db.merge` through `writeDraft`. Never revealed.
 
-### 5.3 `us-bottles.marks` — private, id = the note id
+### 5.3 `us-bottles.marks` — private, id = the note id, or `n.<slot>`
 
 ```ts
-interface LetterMark { v: 1; removedAt: number | null }
+interface LetterMark { v: 1; removedAt: number | null }       // id = the note id
+interface NoticeMark { v: 1; notedAt: number }                // id = 'n.' + slot: "this has gone out once"
 ```
+
+Slots: `ready.<noteId>`, `opened.<noteId>`, `when.<day>`, (M2) `cap-ready.<capsuleId>`. Lists of letters must skip
+ids that start with `n.`. Housekeeping deletes notice marks older than 44 days, except `opened.*`: a letter told
+late must not be counted twice, and one small document per told letter costs nothing.
 
 Kept state is the common kit's keepsake; tucked-away is the absence of one; "I replied" is derived from my sent
 box. Nothing else about a reader's handling of a letter is stored.
@@ -847,7 +863,7 @@ Each entry: `{ id, name, background: string /* CSS */, ink: string, lineHeight: 
 
 ### 6.2 Open-when ideas (`ideas.ts`, 30: five groups of six)
 
-Structure: `{ id: 'b.<slug>', group, text /* the condition, 2–60 chars, reads after "Open when" */, starter
+Structure: `{ id: 'b.<slug>', group, text /* the condition, 2–50 chars, reads after "Open when" */, starter
 /* one or two sentences the writer could begin with, ≤ 140 chars, addressed to the reader */ }`.
 
 Tone: specific, warm, a little funny where the moment allows; a starter opens a door and never writes the
@@ -897,7 +913,8 @@ Prompt keys and the set number are permanent. New wording ships as set 2; old ca
 
 Rotating lines are chosen with `rng(id + ':' + slot).pick(lines)` so re-renders and both phones agree.
 
-Copy rules: never "unopened", "unread", "waiting on", "hasn't", "still", or any count of a partner's bottles;
+Copy rules: never "unopened", "unread", "waiting on", "hasn't", "still" about what a partner has or has not done
+("The wax is still soft" is fine), or any count of a partner's bottles;
 "shell" is only ever the currency; rough-day and "hardest thing" screens use plain lines without jokes.
 
 ---
@@ -910,19 +927,20 @@ All rewards, feed lines and counters go through `moment()` from `us-common-kit`;
 | Event | Call | Table value (tunable in the kit) | Idempotency |
 |---|---|---|---|
 | I cork a bottle (not a capsule drop) | `moment('bottle.sent', { about: noteRef })` | 1 Shell, 1 Bond XP to me, first 3 a day; raises `bottlesSent` | the kit's daily cap |
-| I open a bottle **and the writer is told** (at opening or later) | `moment('bottle.opened', { key: id, about: noteRef })` | 1 Shell, 1 Bond XP to me, first 3 a day; raises `bottlesOpened` | key = bottle id |
+| I open a bottle **and the writer is told** (at opening or later) | `moment('bottle.opened', { about: noteRef })` | 1 Shell, 1 Bond XP to me, first 3 a day; raises `bottlesOpened` | the private slot `n.opened.<noteId>`; the kit's daily cap |
 | (M2) Both halves of a Year Capsule are sealed | `moment('capsule.sealed', { key: capsuleId, about: capsuleRef })` | 2 Pearls, 10 Bond XP; feed "sealed this year's time capsule" | key = capsule id |
 | (M2) Both partners have opened a capsule | `moment('capsule.opened', { key: capsuleId, about: capsuleRef, quiet })` | 3 Pearls, 15 Bond XP; feed "opened a time capsule" | key = capsule id |
 
 - A private opening calls nothing, so neither the wallet history, the feed nor "Our numbers" can reveal it.
-- `quiet` is true for custom capsules sealed for fewer than 30 days.
+- `quiet` is true for custom capsules sealed for fewer than 30 days: nothing is paid and no feed line appears.
 - Take-back and re-cork can earn the sending Shell again; the daily cap of 3 bounds it.
 - Feed: only the two capsule lines. Sending, opening, reacting and keeping post nothing. No line ever contains
   a label or letter text.
 - Notifications: the Gift-class table in 4.11. (M2) adds: half sealed → "{me} sealed their half of the Year
   Capsule" / "It opens {formatDay(openDay)}." (key `us-bottles:half:{capsuleId}:{me.id}`); capsule ready, sent by
   each phone to the other on its first visit after the opening moment → "A capsule is ready to open" / "Sealed
-  on {formatDay(startDay)}." (key `us-bottles:cap-ready:{capsuleId}:{partner.id}`); custom capsule created →
+  on {formatDay(startDay)}." (key `us-bottles:cap-ready:{capsuleId}:{partner.id}`, once, through the
+  slot `n.cap-ready.<capsuleId>`); custom capsule created →
   "{me} started a capsule" / "It opens {formatDay(openDay)}." (key `us-bottles:cap-new:{capsuleId}`).
 - Stats: the Raft counters `bottlesSent` and `bottlesOpened` (common kit), read by the Almanac. Nothing is
   tracked or shown per person. Streak helpers are not used.
@@ -1016,8 +1034,9 @@ Milestone 1:
 14. The stash guide shows 30 built-in ideas in five groups; tapping one opens the composer with the stem filled
     and the starter offered; my crate fills by one per open-when bottle written and never changes when my
     partner opens one. An idea or wish I add appears on my partner's phone in the right section.
-15. Notifications match the table in 4.11, contain no label or letter text, are sent once per key, and the
-    reader's inbox items clear when the bottle has been shown in the bay. The ready notice is raised by the
+15. Notifications match the table in 4.11, contain no label or letter text, are sent once each (a ready notice
+    does not come back on the next tick or after it was cleared), and the reader's inbox items clear when the
+    bottle has been shown in the bay. The ready notice is raised by the
     writer's phone on its next visit and not for bottles corked under an hour before opening.
 16. `moment('bottle.sent')` fires once per corked bottle; `moment('bottle.opened')` fires only for told
     openings, once per bottle. Corking, opening, reacting and keeping all work offline and sync later; adding a
@@ -1068,35 +1087,32 @@ L. Milestone 1 is about 2,100 lines; Milestone 2 adds about 750.
 
 ### 11.2 Kit behaviour this spec relies on
 
-Check each against the kit's `index.ts` before building. If one is missing, write
-`docs/requests/us-bottles--<topic>.md` and use the fallback inside this module's folder.
+All confirmed in the kits' code; no fallbacks are needed.
 
-| Kit | Relied on | Fallback |
-|---|---|---|
-| seal | `sealEnvelope` accepts `meta` and `hideUntilOpenable`, returns the id, and is a plain offline-safe write | Without `meta`: none, report it (the bay cannot classify bottles). Without `hideUntilOpenable`: hide the surprise switch |
-| seal | `useEnvelopes` boxes behave as in its 4.3; the author's envelope always carries `body`; a reader's opened envelope carries `body`, `openedAt` and the `tellSender` they chose | Read single envelopes with `useEnvelope` per row |
-| seal | `OpenEnvelopeSheet` scrolls long bodies, owns the tell switch (off by default for `reader-choice`) and fires `onOpened({ told })` once | Own sheet in `NoteView`: a `Switch`, a "Pull the cork" button, then `openEnvelope(NOTES, id, { tellSender })` |
-| seal | `tellSenderNow` exists | Hide "Tell {name}"; on a privately opened letter, hide react, reply and keep as well |
-| seal | `unsendEnvelope` returns which case applied | Treat every result as `removed-unopened` |
-| seal | `canOpen` and `describeRule` are exported pure functions | Re-implement the two table rows this module needs (`at`, `on-day`) in `logic.ts` |
-| seal (M2) | `useSealedPair` accepts `{ rule: { type: 'at', when } }` and exposes `mine.sealedAt`, `mine.locked`, `theirs.exists` | Two envelopes per capsule (one per member, rule `at`), newest per member wins |
-| common | `moment()` rows for `bottle.sent`, `bottle.opened`, `capsule.sealed`, `capsule.opened`, idempotent per key | Keep a module-level `Set` guard; request missing rows |
-| common | `keep` / `unkeep` / `useIsKept` with kind `letter` and `capsule`; `keep(..., { auto: true })` | Hide Keep; the tin shows one list |
-| common | `ReactionRow`, `useReactions`, `StickerGrid`, `Sticker`, `RefChip`, `useKeyDates`, `nextKeyDate`, `useTogetherProfile`, `timeForBoth`, `useHandoff('new-note')` routed to `/new` | Stickers: hide the sticker button. Key dates: hide the key-date option. Others: omit that element |
-| platform | `notify.clear(key)` clears an item my partner sent me; `notify.partner` is a no-op while unpaired | Leave items to be read in the inbox |
-| platform | `TextField` passes `type="date"` / `type="time"` | `DateTimeField.tsx` with native inputs |
+| Kit | Behaviour |
+|---|---|
+| seal | `sealEnvelope` accepts `meta` and `hideUntilOpenable`, returns the id and is a plain offline-safe write. `label` is at most 60 characters, a `reader-choice` condition at most 80 |
+| seal | `useEnvelopes` boxes as used here; the author's envelope always carries `body`; a reader's opened one carries `body`, `openedAt` and the `tellSender` they chose |
+| seal | `OpenEnvelopeSheet` owns the tell switch (off by default for `reader-choice`) and fires `onOpened({ told })` once. `tellSenderNow` exists. `canOpen` and `describeRule` are pure exports |
+| seal | `unsendEnvelope` returns `'removed-unopened'` or `'removed-after-open'`, as far as this phone knows, and is a plain offline-safe write |
+| seal (M2) | A sealed pair with an `at` rule never opens early by lapse, so a year-long capsule is safe with the kit's defaults |
+| common | Rows for all four moments exist; the two capsule kinds are once per key, the two bottle kinds are not |
+| common | `keep` / `unkeep` / `useIsKept` for `letter` and `capsule`; `keep(..., { auto: true })`. `useKeyDates()` includes the synthesized anniversary |
+| common | `new-note` drafts arrive at `/new`. `ReactionRow` cannot be intercepted (4.8) |
+| platform | `notify.clear(key)` clears an item my partner sent me. `notify.partner` is a no-op while unpaired, and with an existing key it replaces the item and makes it unread again |
+| platform | `TextField` passes `type="date"` and `type="time"` through |
 
 ### 11.3 Pure logic that must have unit tests
 
 - `ruleFor` and `validateDraft`: all four rules; lead-time and five-year limits; empty text with and without a
   photo; label defaults and the 60-character cut; reply label.
-- `cleanCondition`: strips "Open when", trailing punctuation, extra spaces; keeps "I"; rejects 1 and 61
+- `cleanCondition`: strips "Open when", trailing punctuation, extra spaces; keeps "I"; rejects 1 and 51
   characters.
 - `tzOffsetMs` / `zonedInstant`: the six vectors in 4.4. `quickTimes`: each chip before and after its cut-off,
   on a Saturday, at a month end (31 January → 28 February).
 - `bayGroups`: membership and order for each group; a bottle exactly at its instant; drops excluded.
 - `readyInstant` and `dueReadyNotices`: `at` and `on-day`; the 60-minute lead; the 14-day window; surprise
-  bottles; told-opened bottles excluded.
+  bottles; told-opened bottles excluded; a second tick after sending returns nothing to send.
 - `needsTellFirst`, `tintOf` (stable, 0 to 5), `keyDateOptions` (ordering, past one-off dates excluded, the
   together-since entry), `searchLetters`, `crateCount`, `ideaPool` (wishes first, ticked built-ins last),
   `widgetState` (every row of 3.8).
@@ -1151,3 +1167,12 @@ with `editEnvelope`; a self-addressed notice at the opening moment; handwriting 
 several photos or a doodle on the letter; a reader-held copy that survives a take-back; "a year ago today you
 opened…" resurfacing in the tin; a wave button beside a freshly corked bottle; printing or exporting kept
 letters; voice notes once blobs support audio.
+
+### Changes (critic pass, for anyone already building)
+
+- **`moment('bottle.opened')` without `key`**, guarded by the private slot `n.opened.<noteId>` instead of
+  `hasMoment` (4.7, 5.3, 7). With a key the three-a-day cap never applied.
+- **Open-when conditions and idea texts are at most 50 characters** (4.1): 60 did not fit the tag after "Open when ".
+- Ready, `when` and capsule-ready notices are once-only through private `n.*` marks, as built (4.11, 5.3).
+- Removing a kept letter says that the shared keepsake goes too, and Undo restores it (4.8).
+- Entry routes create one draft even when React mounts twice (4.2). `confirmDialog` calls carry their button labels.

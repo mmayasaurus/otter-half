@@ -58,7 +58,8 @@ export interface OtterSceneProps {
   partnerOnline: boolean;
   part: DayPart;
   onTapMe: () => void;
-  onTapPartner: () => void;
+  /** Gets the tapped otter, so hearts can rise from it. */
+  onTapPartner: (origin: Element) => void;
   onInvite: () => void;
 }
 
@@ -94,7 +95,7 @@ export function OtterScene({ me, partner, partnerOnline, part, onTapMe, onTapPar
         {partner ? (
           <motion.button
             type="button"
-            onClick={onTapPartner}
+            onClick={(event) => onTapPartner(event.currentTarget)}
             aria-label={partnerOnline ? `${partner.name}'s otter. Send a wave` : `${partner.name}'s otter is napping. Leave a wave`}
             className="relative rounded-full"
             animate={{ y: [0, -4, 0], rotate: together ? [-3, -5, -3] : [1.5, -1.5, 1.5], x: together ? -9 : 14 }}

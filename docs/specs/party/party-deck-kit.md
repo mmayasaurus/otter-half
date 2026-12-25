@@ -687,7 +687,9 @@ Rollover (dealer's phone, plain merges, idempotent when both phones do it):
 1. `done[cycle] = now()` in the cycle document. The current tide is always `1 + max(keys of done)`, so a stale
    offline write can never move a tide backwards.
 2. If `ceremony !== false` and the universe held at least 40 cards: grant the completion reward and post the feed
-   moment (section 7), both with the key `party-deck-kit:done:<deckId>:<cycle>`.
+   moment (section 7), both with the key `party-deck-kit:done:<deckId>:<cycle>`, where `<cycle>` is the tide that
+   just finished. **This is the only place a finished deck is paid or posted.** Games add neither: they show
+   `DeckCompleteCeremony` and may call play-kit's `rewardDeckComplete`, which only counts.
 3. Delete seen documents of tides older than the one just finished (the finished tide is kept as `prevSeen`).
 4. The new tide's order uses `guard = last` (the trail).
 
@@ -1039,13 +1041,12 @@ changed asks the kit owner through `docs/requests/`.
 | `deckId` | Label | Hint | Placeholder | Fields |
 |---|---|---|---|---|
 | `party-rather.dilemmas` | A dilemma | Two options, equally tempting or equally awful. | — | `noText`; `a` "This…" and `b` "…or this" (required, 60 each) |
-| `party-know-you.questions` | A question about you | Something you'd love them to guess about you. | What would I order if nobody was watching? | `o1`–`o4` "Option" (first two required, 40 each) |
+| `party-know-you.me` | A question about you | A question about you, with your own answers. | What would I order if nobody was watching? | `maxLen` 90; `o1`–`o4` "Answer 1"–"Answer 4" (first two required, 28 each); `area` "Reef area" (optional, `options`: food, comforts, childhood, habits, favourites, peeves, dreams, fears, play) |
 | `party-deep-dive.cards` | A conversation card | One open question. It can be light. | What's a smell that takes you straight home? | — |
 | `party-dare-share.shares` | A share | A question for them to answer honestly. | What did you nearly tell me this week? | — |
 | `party-dare-share.dares` | A dare | Kind, doable, and fun to watch. | Narrate making a cup of tea like a sports final. | — |
 | `party-confessions.which` | A "which otter" line | Starts with "Which otter is more likely to…" | …fall asleep first on a long journey? | — |
 | `party-confessions.never` | A "never have I" line | Something small, daft and true to life. | …pretended to recognise someone who waved at me. | — |
-| `party-trivia.about-us` | A question about us | Only the two of you could know this one. | Where did we shelter from the rain that time? | `answer` (required), `d1`, `d2` "Decoy" (required), `d3` (40 each) |
 | `party-doodle.words` | A word to draw | One thing, drawable in a minute. | lighthouse keeper | `maxLen` 30 |
 | `party-emoji.phrases` | A phrase for Otterglyphs | Something you can spell out in emoji. | breakfast in bed | `maxLen` 40 |
 | `party-yarn.openers` | A story opener | One sentence that begs for a second. | The ferry had never been late before. | — |
@@ -1053,6 +1054,18 @@ changed asks the kit owner through `docs/requests/`.
 | `party-date-night.challenges` | A tiny challenge | Something for an evening in, done in ten minutes. | Build the tallest tower you can from things on this table. | — |
 
 For `noText` slots the stored `text` is the fields joined with " / " so lists can show one line.
+
+Twelve rows. Every row must have a shipped deck behind it, because the Sandbar offers each row of an installed game
+as something to write, and a bottle for a deck nobody deals never washes up. `party-trivia.about-us` is therefore
+**reserved, not registered**: Trivia Tides has no such deck in v1. When its "About Us" round ships, add the row with
+label "A question about us", hint "Only the two of you could know this one.", placeholder "Where did we shelter from
+the rain that time?" and fields `answer`, `d1`, `d2` (required) and `d3` (40 each).
+
+**What a dealt bottle keeps from `fromCustom`** (section 4.3): payload fields only. `depth`, `setting` and `topics`
+come from the author's tags (`BottleEditor`'s "Add tags", or `add(..., { tags })`), and `category` is always
+`'bottle'`. So a game that needs a depth reads and writes `tags.depth`, never `extra.depth`; a game that needs its
+own grouping returns it under its own payload name (Know Your Otter: `area: c.extra?.area ?? 'favourites'`), not as
+`category`.
 
 ### 6.4 Labels (`constants.ts`)
 
@@ -1187,7 +1200,7 @@ drift.
 17. Bottle text is cleaned and limited: 141 code points is rejected, an emoji counts as one, the 31st waiting
     bottle is refused with the friendly message.
 18. Finishing a tide of 40 or more cards grants 10 Bond XP and posts one feed line exactly once even when both
-    phones roll over; each partner sees `DeckCompleteCeremony` once; a deck with `ceremony: false` does neither.
+    phones roll over, and still exactly once when the game also calls play-kit's `rewardDeckComplete`; each partner sees `DeckCompleteCeremony` once; a deck with `ceremony: false` does neither.
 19. `lintDeck` reports each rule in section 4.14 on a fixture built to break it, reports nothing on a clean
     fixture, and the two bundled packs pass with no errors (120 and 60 cards, quotas in section 6 met).
 20. **Two-phone scenario.** B is offline. A opens a deck and deals two rounds of five (ten distinct cards, ids
@@ -1267,10 +1280,10 @@ near-duplicate work in render.
 
 Component tests use `// @vitest-environment happy-dom` on the first line.
 
-Two-phone browser run: a kit has no route. Check whether `scripts/play.mjs` can mount a kit; if it cannot, the
-`fakeDb` simulation is the kit's own two-phone proof and the browser proof comes from `party-rather` (dealing,
-`CardMenu`) and `party-sandbar` (`ComfortPanel`, `BottleEditor`, `PackShelf`), whose play scripts cover items 12,
-15, 16 and 20.
+Two-phone browser run: `node scripts/play.mjs party-deck-kit` runs the kit's own `e2e.play.mjs` on the demo page
+`src/kits/party-deck-kit/dev/demo.html` (a kit has no route, but the script and `scripts/shot.mjs` open that page).
+Cover items 12, 15, 16 and 20 there; the `fakeDb` simulation of item 20 stays as the fast check. `party-rather`
+(dealing, `CardMenu`) and `party-sandbar` (`ComfortPanel`, `BottleEditor`, `PackShelf`) prove the same in real games.
 
 ### 11.4 Suggested build order
 
@@ -1334,3 +1347,19 @@ six components; the pure functions with tests.
 - Per-topic yes / maybe / no matching inside the warm tier.
 - A server-evaluated fence union and mutual flag, so blindness holds at the data layer as well as the interface.
 - A `TonightChips` connected component, if more than the Sandbar needs to place it.
+
+---
+
+## Changes
+
+Corrections made in review. Items marked **code** need a change where the kit is already built.
+
+- **6.3 `BOTTLE_SLOTS`, code:** `party-know-you.questions` is now `party-know-you.me` with 28-character answers, a
+  `maxLen` of 90 and an optional `area` field. No deck was ever defined with the old id, so its bottles were never
+  dealt.
+- **6.3 `BOTTLE_SLOTS`, code:** `party-trivia.about-us` is reserved instead of registered, which leaves 12 rows (the
+  test that counts 13 changes too).
+- **6.3:** spelled out what a dealt bottle keeps from `fromCustom`. The behaviour is as built.
+- **4.8 and 7:** this kit alone pays and posts a finished deck. The behaviour is as built; the matching change is in
+  `party-play-kit`.
+- **11.3:** kits can run in `scripts/play.mjs`, so this kit gets its own `e2e.play.mjs`.

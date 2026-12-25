@@ -56,7 +56,7 @@ export const PAIRS: Readonly<Record<PairKey, PairDef>> = {
   'pair.crate':    { pearls: 1, pearlsPerDay: 1, bondXp: 10, xpPerDay: 1, tag: 'crate', unlimited: true },
 };
 
-/** Who a one-off pays: the request's member, every current member (Pearls and XP once), or the Raft only. */
+/** What one request pays: the amount once per member, the Shells times the current members, or once per Raft. */
 export type OneOffTo = 'member' | 'each' | 'raft';
 
 export interface OneOffDef {
@@ -66,10 +66,11 @@ export interface OneOffDef {
   bondXp: number;
   /** Only this engine may request it. */
   internal?: boolean;
+  /** Only this module may request it; any other request pays nothing. */
+  onlyFor?: string;
 }
 
-const one = (to: OneOffTo, shells = 0, pearls = 0, bondXp = 0, internal = false): OneOffDef =>
-  internal ? { to, shells, pearls, bondXp, internal } : { to, shells, pearls, bondXp };
+const one = (to: OneOffTo, shells = 0, pearls = 0, bondXp = 0): OneOffDef => ({ to, shells, pearls, bondXp });
 
 const DENOMINATIONS_SHELLS = [10, 20, 30, 50, 75, 100] as const;
 const DENOMINATIONS_PEARLS = [1, 2, 3, 5] as const;
@@ -87,18 +88,25 @@ function denominations(): Record<string, OneOffDef> {
 /** One-off keys: uncapped, paid once per (scope, key, sourceId), never touch a tally (spec 4.4). */
 export const ONE_OFFS: Readonly<Record<string, OneOffDef>> = {
   'first.try': one('member', 20, 0, 5),
-  'milestone.starter': one('member', 150, 0, 0, true),
-  'milestone.pairing': one('raft', 0, 5, 40),
+  // Asked for by onboarding and by this engine at first run; the member id as sourceId makes it one grant.
+  'milestone.starter': one('member', 150),
+  // onboarding
+  'milestone.paired': one('raft', 0, 5, 40),
+  'milestone.raft-built': one('member', 50, 0, 15),
   'milestone.otter-made': one('member', 0, 0, 20),
   'milestone.first-touch': one('raft', 0, 0, 20),
-  'milestone.bond.level': one('each', 50, 5, 0, true),
-  'milestone.keystone.t1': one('member', 25),
-  'milestone.keystone.t2': one('member', 50),
-  'milestone.keystone.t3': one('member', 100),
-  'milestone.keystone.raft.t1': one('each', 25),
-  'milestone.keystone.raft.t2': one('each', 50),
-  'milestone.keystone.raft.t3': one('each', 100),
+  // this engine only
+  'milestone.bond.level': { ...one('each', 50, 5), internal: true },
+  // keepsakes
+  'milestone.keystone.1': one('member', 25),
+  'milestone.keystone.2': one('member', 50),
+  'milestone.keystone.3': one('member', 100),
+  'milestone.keystone.pair': one('raft', 0, 2),
+  'milestone.spare.common': one('member', 10),
+  'milestone.spare.uncommon': one('member', 20),
+  'milestone.spare.rare': one('member', 40),
   'milestone.set': one('each', 60),
+  // rhythm
   'milestone.tide.t1': one('each', 40, 2, 30),
   'milestone.tide.t2': one('each', 60, 2, 30),
   'milestone.tide.t3': one('each', 100, 3, 40),
@@ -109,9 +117,30 @@ export const ONE_OFFS: Readonly<Record<string, OneOffDef>> = {
   'milestone.days.200': one('raft', 0, 10),
   'milestone.days.365': one('raft', 0, 15),
   'milestone.days.year': one('raft', 0, 15),
-  'milestone.raft-day': one('raft', 0, 3),
+  // seasons
+  'milestone.raft-day': { ...one('raft', 0, 3, 20), onlyFor: 'meta-seasons' },
+  'milestone.path.shells-s': one('each', 15, 0, 5),
+  'milestone.path.shells-m': one('each', 25, 0, 5),
+  'milestone.path.shells-l': one('each', 40, 0, 5),
+  'milestone.path.pearl-1': one('raft', 0, 1, 5),
+  'milestone.path.pearl-2': one('raft', 0, 2, 5),
+  'milestone.path.item': one('raft', 0, 0, 15),
+  'milestone.path.headline': one('raft', 0, 0, 40),
+  'milestone.path.finish': one('raft', 0, 3, 60),
+  'milestone.tide.gift': one('raft', 0, 0, 10),
+  'milestone.tide.return': one('each', 30, 0, 5),
+  // recap
+  'milestone.welcome-back': one('member', 15),
+  'milestone.first-season': one('raft', 0, 5),
+  // adventure
+  'milestone.rpg.chapter': one('member', 50),
+  'milestone.rpg.finale': one('member', 100),
+  'milestone.rpg.level': one('member', 50),
   ...denominations(),
 };
+
+/** Earlier names of a key. They resolve to the same grant, so asking under both names still pays once. */
+export const KEY_ALIASES: Readonly<Record<string, string>> = { 'milestone.pairing': 'milestone.paired' };
 
 /** Bond bands: a name shown beside the level; cosmetic only. `from` is the first level of the band. */
 export const BANDS: ReadonlyArray<{ from: number; name: string }> = [
@@ -139,7 +168,7 @@ export const UNLOCK_RULES: ReadonlyArray<{ level: number; day: number; ids: read
   { level: 14, day: 50, ids: ['pet.expedition.region-3', 'play.table-skins'] },
   { level: 16, day: 65, ids: ['pet.cove.area-4', 'pet.growth-cosmetics'] },
   { level: 18, day: 80, ids: ['meta.lantern-coast', 'pet.critter-2'] },
-  { level: 20, day: 90, ids: ['pet.cove.lighthouse', 'meta.first-season-keepsake'] },
+  { level: 20, day: 90, ids: ['pet.cove.lighthouse', 'meta.first-season'] },
 ];
 
 /** Icon and deep link per unlock id. */
@@ -164,7 +193,14 @@ export const UNLOCK_META: Readonly<Record<string, Pick<UnlockDef, 'icon' | 'link
   'meta.lantern-coast': { icon: '🏮', link: '/purse?view=coast' },
   'pet.critter-2': { icon: '🐡' },
   'pet.cove.lighthouse': { icon: '🗼' },
-  'meta.first-season-keepsake': { icon: '🎐', link: '/logbook' },
+  'meta.first-season': { icon: '🎐', link: '/logbook' },
+};
+
+/** Names other kits' specs use for a rung of the ladder. useUnlock() resolves them to the canonical id. */
+export const UNLOCK_ALIASES: Readonly<Record<string, string>> = {
+  'meta.logbook.sets': 'meta.collections',
+  'meta.logbook.keystones': 'meta.keystones',
+  'meta.first-season-keepsake': 'meta.first-season',
 };
 
 /** Things the ladder must never gate (decision D10): utilities and games. */
@@ -194,6 +230,8 @@ export const SPEND = {
   undoToastMs: 8000,
   noteMax: 80,
   pendingStaleMs: 30_000,
+  /** How far after the receipt the wallet's own ledger line may be stamped. */
+  matchMs: 60_000,
   pouchAmounts: [10, 25, 50, 100],
 } as const;
 
@@ -206,8 +244,10 @@ export const LANTERN = {
   unlockId: 'meta.lantern-coast',
 } as const;
 
+/** How long pairHalf() waits for the settlement before it carries on in the background. */
+export const SETTLE_WAIT_MS = 2500;
+
 export const JANITOR = { keepDays: 35, maxDeletes: 200 } as const;
-export const PENDING_MAX = 100;
 export const DAY_MS = 86_400_000;
 
 /** Returns one message per catalog item whose price is outside its band (shop modules run this in tests). */

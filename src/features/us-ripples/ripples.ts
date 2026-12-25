@@ -110,13 +110,14 @@ export function pinnedSeenKeys(wins: Row<Win>[], me: MemberId): Set<string> {
 }
 
 // ── drifted bundle ───────────────────────────────────────────────────────────────────────────────────────
-/** Drifted ripples for me that never landed on my phone: the newest 12, newest first. */
+/** Drifted ripples for me that never landed on my phone (an answered one did): the newest 12, newest first. */
 export function driftedBundle(ripples: Row<Ripple>[], me: MemberId, now: number, seen: SeenMap): Row<Ripple>[] {
   return ripples
     .filter(
       (r) =>
         isRipple(r) &&
         r.data.to === me &&
+        !r.data.answer &&
         phaseOf(r.data, now) === 'drifted' &&
         now < effectiveAt(r.data) + RIPPLE_LIFE_MS + DRIFT_KEEP_MS &&
         seen[seenKey.ripple(r.id)] == null,

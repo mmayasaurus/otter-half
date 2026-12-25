@@ -3,42 +3,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createExpect } from './expect.mjs';
-import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, launchBrowser, loadPlaywright, openPhone, waitForApp } from './pw.mjs';
-import { acquireSlot } from './semaphore.mjs';
-import { ROOT, VITE_URL, c, formatMs, plural, rel, resolveTarget, slug, stripAnsi, toPosix, writeFileAtomic } from './util.mjs';
-
-export const LOCK_DIR = path.join(ROOT, '.tmp', 'play-lock');
+import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, loadPlaywright, openPhone, reloadApp, waitForApp } from './pw.mjs';
+import { BROWSER_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from './semaphore.mjs';
+import { ROOT, VITE_URL, c, formatMs, patience, plural, rel, resolveTarget, slug, stripAnsi, toPosix, writeFileAtomic } from './util.mjs';
 
 /** How many browser-launching scripts may run at once on this machine (play, play --file, shot, play-all). */
-export function browserSlots() {
-  const n = Number(process.env.OH_PLAY_MAX);
-  return Number.isInteger(n) && n >= 1 && n <= 64 ? n : 5;
-}
+export const browserSlots = () => slotsFromEnv('OH_PLAY_MAX', 5);
 
 /** Take a slot of the machine-wide browser semaphore; prints the queue position while waiting. */
-export async function acquireBrowserSlot(label, log = console.log) {
-  const slots = browserSlots();
-  let last = null;
-  let timer = null;
-  const say = () => {
-    if (!last) return;
-    const running = last.running.length ? ` — running: ${last.running.join(', ')}` : '';
-    log(c.dim(`  queued: position ${last.position} of ${last.waiting} waiting for one of ${slots} browser slots${running}`));
-  };
-  try {
-    return await acquireSlot({
-      dir: LOCK_DIR,
-      slots,
-      label,
-      onWait: (info) => {
-        last = info;
-        say();
-        timer ??= setInterval(say, 20_000);
-      },
-    });
-  } finally {
-    if (timer) clearInterval(timer);
-  }
+export function acquireBrowserSlot(label, { quick = false, log = console.log } = {}) {
+  return acquireMachineSlot({ dir: BROWSER_LOCK_DIR, slots: browserSlots(), label, noun: 'browser slots', quick, log });
 }
 
 /**
@@ -121,7 +95,7 @@ export async function runPlay(opts) {
     return r.startsWith('/') ? r : `/${r}`;
   })();
   const unpaired = Boolean(opts.unpaired ?? mod.unpaired);
-  const timeoutSec = Math.min(900, Math.max(5, Number(opts.timeoutSec ?? mod.timeout ?? 120) || 120));
+  const baseTimeoutSec = Math.min(900, Math.max(5, Number(opts.timeoutSec ?? mod.timeout ?? 120) || 120));
   const width = opts.width ?? PHONE.width;
   const height = opts.height ?? PHONE.height;
   const hd = Boolean(opts.hd);
@@ -130,10 +104,12 @@ export async function runPlay(opts) {
   // ---- queue for a browser slot -----------------------------------------------------------------------
   log(`${c.bold('play')} ${plan.id}  ${c.dim(`${rel(plan.playFile)} → ${route}  (${unpaired ? '1 phone' : '2 phones'} ${width}x${height}${hd ? ' @2x' : ''}${opts.theme ? `, ${opts.theme}` : ''})`)}`);
   const queuedAt = Date.now();
-  const release = await acquireBrowserSlot(plan.id, log);
+  const release = await acquireBrowserSlot(plan.id, { log });
   result.queuedMs = Date.now() - queuedAt;
   if (result.queuedMs > 1500) log(c.dim(`  got a browser slot after ${formatMs(result.queuedMs)}`));
 
+  // An explicit --timeout is taken literally; otherwise a crowded machine gets a larger budget.
+  const timeoutSec = opts.timeoutSec ? baseTimeoutSec : Math.min(900, baseTimeoutSec * patience());
   const startedAt = Date.now();
   let browser = null;
   let phones = [];
@@ -156,12 +132,17 @@ export async function runPlay(opts) {
         return false;
       }
     });
+  const neighbours = new Set(); // what failed in other modules: reported, never failing this run
   /** Problems (console.error, uncaught errors, external requests) recorded since the last call. */
   const freshProblems = () => {
     const out = [];
     for (const phone of phones) {
       const from = cursors.get(phone) ?? 0;
-      for (const p of phone.problems.slice(from)) if (!isAllowed(p)) out.push({ ...p, phone: phone.name });
+      for (const p of phone.problems.slice(from)) {
+        const noise = neighbourNoise(p, plan.target.id);
+        if (noise) neighbours.add(noise);
+        else if (noise === null && !isAllowed(p)) out.push({ ...p, phone: phone.name });
+      }
       cursors.set(phone, phone.problems.length);
     }
     return out;
@@ -267,7 +248,8 @@ export async function runPlay(opts) {
     }
 
     const { expect: pwExpect } = loadPlaywright();
-    const expect = pwExpect ? pwExpect.configure({ timeout: 5000 }) : createExpect({ timeout: 5000 });
+    const expectMs = 5000 * patience();
+    const expect = pwExpect ? pwExpect.configure({ timeout: expectMs }) : createExpect({ timeout: expectMs });
 
     const step = async (title, fn) => {
       if (typeof fn !== 'function') throw new Error(`step("${title}", fn): the second argument must be a function`);
@@ -337,8 +319,7 @@ export async function runPlay(opts) {
       /** Reload one phone and wait until the app is ready again (reload-and-resume checks). */
       reload: async (page) => {
         const phone = phoneOf(page);
-        await phone.page.reload({ waitUntil: 'domcontentloaded' });
-        await waitForApp(phone.page, phone);
+        await reloadApp(phone);
       },
       /** Wait until the app on one phone is ready and its network is quiet (after an in-app navigation). */
       ready: async (page) => {
@@ -402,6 +383,10 @@ export async function runPlay(opts) {
     log(`${c.red('FAIL')}  ${plan.id}  ${c.dim(`${passed} of ${plural(result.steps.length, 'step')} passed, ${formatMs(result.ms)}`)}`);
     if (result.failure?.shot) log(`  failure screenshot: ${result.failure.shot}`);
     if (result.failure?.logs?.length) log(`  console logs:       ${result.failure.logs.join('  ')}`);
+  }
+  if (neighbours.size) {
+    const list = [...neighbours].sort();
+    log(c.dim(`  ignored: ${plural(list.length, 'failure')} in other modules (${list.slice(0, 3).join(', ')}${list.length > 3 ? ', …' : ''})`));
   }
   if (result.shots.length) {
     log(`  screenshots (Read them):`);

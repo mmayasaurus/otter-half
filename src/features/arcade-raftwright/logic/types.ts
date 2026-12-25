@@ -101,6 +101,8 @@ export interface SharedDeckDoc {
   finishedAt?: number;
   /** Set at launch: this deck's score beat the joint best that stood before it. */
   record?: true;
+  /** Keys of emotes that a bundle has covered: they never come back, even after the line clears. */
+  swept?: string[];
 }
 
 export interface Mark {

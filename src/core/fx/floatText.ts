@@ -24,7 +24,7 @@ export type FloatTarget = Element | { x: number; y: number } | null | undefined;
  * Show rising text at an element's centre or at a viewport point (CSS px).
  *
  *     floatText('+5', buttonEl);
- *     floatText('Combo ×3', { x: e.clientX, y: e.clientY }, { color: 'var(--color-shell)' });
+ *     floatText('Combo ×3', { x: e.clientX, y: e.clientY }, { color: 'var(--oh-shell)' });
  */
 export function floatText(text: string | number, target: FloatTarget, options: FloatTextOptions = {}): void {
   try {
@@ -62,10 +62,10 @@ export function floatText(text: string | number, target: FloatTarget, options: F
     s.fontWeight = '800';
     s.fontSize = `${options.size ?? 22}px`;
     s.lineHeight = '1';
-    s.color = options.color ?? 'var(--color-accent, #f47c6b)';
+    s.color = options.color ?? 'var(--oh-accent, #f47c6b)';
     // A soft halo in the surface colour keeps it readable on any background, in both themes.
     s.textShadow =
-      '0 1px 0 var(--color-surface, #fffaf2), 0 -1px 0 var(--color-surface, #fffaf2), 1px 0 0 var(--color-surface, #fffaf2), -1px 0 0 var(--color-surface, #fffaf2), 0 2px 6px rgba(0,0,0,0.18)';
+      '0 1px 0 var(--oh-surface, #fffaf2), 0 -1px 0 var(--oh-surface, #fffaf2), 1px 0 0 var(--oh-surface, #fffaf2), -1px 0 0 var(--oh-surface, #fffaf2), 0 2px 6px rgba(0,0,0,0.18)';
     s.transform = 'translate(-50%, -50%)';
     s.willChange = 'transform, opacity';
     document.body.appendChild(el);

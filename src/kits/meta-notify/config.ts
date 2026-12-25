@@ -15,7 +15,7 @@ export const NOTIFY_CONFIG: Readonly<NotifyConfig> = {
   },
   digest: { suggestedTime: '18:30', unopenedBeforeHalving: 3, quietDaysBeforeFarewell: 7 },
   bottle: { maxLines: 5, maxAgeDays: 7 },
-  inbox: { recentDays: 14, maxRows: 60, pruneDays: 45, pruneHardDays: 180, maxDocsPerMember: 200 },
+  inbox: { recentDays: 14, maxRows: 60 },
   feed: {
     homeDays: 2, homeLimit: 8, pageDays: 14, maxPerDay: 24, maxWeight1PerModulePerDay: 6,
     maxSources: 40, maxPinnedPerDay: 3, keepDays: { 1: 90, 2: 400, 3: null }, deepLinkLookbackDays: 90,
@@ -37,6 +37,14 @@ export const DEFAULT_PREFS: Readonly<NotifyPrefs> = {
   discreet: false,
 };
 
+/** The section 11 inbox collection. Read here; written only through the services. */
+export const CORE_INBOX = 'core.inbox';
+
+/** The section 11 activity collection for a UTC month ('2026-12'). */
+export function activityColl(month: string): string {
+  return `core.activity.${month}`;
+}
+
 /** Collections this kit owns. The inbox and the feed themselves stay with the section 11 services. */
 export const COLL = {
   notices: 'meta-notify.notices',
@@ -44,6 +52,7 @@ export const COLL = {
   prefs: 'meta-notify.prefs',
   acks: 'meta-notify.acks',
   moments: 'meta-notify.moments',
+  totals: 'meta-notify.totals',
 } as const;
 
 /** Device-local preference keys (@/core/prefs). */

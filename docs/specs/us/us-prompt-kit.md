@@ -152,7 +152,7 @@ export function allowedForMe(p: Prompt, o?: { cap?: Depth }): boolean;
 
 ```ts
 export interface DealOptions {
-  seed: string;                                  // e.g. dailySeed('us-tide-question'), or a session id
+  seed: string;                                  // `${spaceId}:${raftDay}` for a daily card, or a session id
   kind?: PackKind; packs?: string[];             // one of the two is required
   maxDepth: Depth;                               // the feature's ceiling; consent can only lower it
   setting?: Setting;                             // default 'any'. `apart: true` is accepted as an alias for 'apart'
@@ -190,6 +190,7 @@ export interface Deal {
   cards: DealtCard[];
   depth: Depth;                                  // "today's depth": the cap this deal was made with
   recycled: boolean;                             // the pool ran dry and old cards came back
+  offline?: true;                                // only while 'loading': the cards could not be fetched yet
   swap(index: number): 'swapped' | 'held' | 'none-left';
   retire(index: number): void;                   // "not for us": never again, and swapped now if not held
   hold(index: number): void;                     // call when MY answer to this card is sealed or sent
@@ -270,6 +271,8 @@ export function PromptComposer(p: {
   host: { feature: string; link: string };       // for the gift notification
   onAdded?(id: string): void;
 }): JSX.Element;
+export function DealNotice(p: { deal: Pick<Deal, 'status' | 'offline'>; onTopics?(): void; onWrite?(): void }): JSX.Element | null;
+//   what to show while there is no card: skeleton, "The tide's out", or "couldn't fetch". Null when ready or idle.
 export function PromptSettings(p: { host: { feature: string; link: string } }): JSX.Element;
 //   one scrollable panel: DepthDial, TopicSwitches, written-by-us queue with PromptComposer, "Not for us" list.
 //   Features put it in a Sheet or on their own settings screen.
@@ -342,12 +345,12 @@ Component behaviour:
 // Tide Question: one card a day, both phones agree, swap and hold wired.
 const ref = { scope: 'us-tide-question', day: raftDay };
 const deal = useDeal(ref, {
-  seed: dailySeed('us-tide-question'), kind: 'daily', maxDepth: 3,
+  seed: `${spaceId}:${raftDay}`, kind: 'daily', maxDepth: 3,     // not dailySeed(): that follows each phone's own local day
   setting: profile.apartMode ? 'apart' : 'any', avoidForm: yesterdayForm,
   mix: { custom: true, echoFrom: revealedAnswers },          // [{ promptId, day, prompt }]
 });
 const card = deal.cards[0];
-if (!card) return <CardSkeleton />;
+if (!card) return <DealNotice deal={deal} onTopics={openTopics} onWrite={openComposer} />;
 <PromptCard prompt={card} onSwap={() => deal.swap(0)} onRetire={() => deal.retire(0)} onUnveil={() => deal.unveil(0)} />
 <AnswerInput prompt={card.prompt} echo={card.source === 'echo'} value={draft} onChange={setDraft} />
 // on seal:   await pair.seal({ promptId: card.prompt.id, prompt: card.prompt, value: draft });  deal.hold(0);
@@ -1049,8 +1052,8 @@ content linter (with a few deliberately bad fixture rows proving each rule fires
   on both pages (`page.evaluate` with a dynamic import from the Vite dev server) and drives it. Confirm how
   `scripts/play.mjs` opens a kit; if the SDK hooks need the app's providers, mount the harness inside the
   running app root instead.
-- **Private doc writes.** `WriteOpts.private` is documented as "on create". The kit passes it on every write
-  to `mutes`; confirm a later `db.merge` cannot turn the doc public.
+- **Private doc writes.** Settled: `private` counts only when a write creates the document and later writes keep
+  what it has (`docs/api/sdk.md`), so a later `db.merge` cannot turn `mutes` public.
 - **Clocks.** The resolver orders by `now()` values written by each phone. They are server-synchronised; a
   phone that has never synced could be off, which at worst picks the other proposal.
 - **Version skew.** Two phones can run different app builds. Deals carry full prompt snapshots, so both always
@@ -1091,3 +1094,9 @@ seven answer forms with input, view and pair view, the settings panel.
 - Pack-level progress ("you've seen 31 of 40") and favourites.
 - Server-side conditional reveal for dials and switches if the platform adds it, turning those courtesy
   boundaries into real ones.
+
+### 11.8 Changes after the review
+
+- Daily seeds are built from the Raft and the Raft's day, never `dailySeed()`, so partners in different time zones
+  propose the same card (3.4, 3.8). Callers only; the dealer is unchanged.
+- `DealNotice` and `Deal.offline` (both already in the code) are now part of the public API (3.4, 3.7). The private-mutes risk is closed (11.5).

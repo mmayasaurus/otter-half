@@ -123,7 +123,11 @@ export type ChallengeStyle = 'blind' | 'chase';
 export type ChallengeStatus = 'open' | 'revealed' | 'drifted';
 export type CloseReason = 'expired' | 'version' | 'withdrawn';
 
-export interface ChallengeEntry { score: number; durationMs: number; comfort: ComfortLevel; at: number; }
+export interface ChallengeEntry {
+  score: number; durationMs: number; comfort: ComfortLevel; at: number;
+  /** Daily entries only: submitted while the dipper's own day was still that Raft day. */
+  onDay?: boolean;
+}
 
 export interface ChallengeInput {
   gameId: ArcadeGameId; variantId: string; seed?: Seed; rulesVersion: number;
@@ -174,6 +178,8 @@ export interface DailyView {
   canPlay: boolean;
   /** The two entries are for different picks (build skew). */
   split?: boolean;
+  /** Both dipped, on different rules versions: show both results, name nobody as ahead. */
+  mixedRules?: boolean;
 }
 
 export type PairBand = 'ripple' | 'swell' | 'wave' | 'spring-tide';
@@ -232,7 +238,10 @@ export interface VersusLink<E, V> {
   rounds: Array<{ winner?: MemberId | 'tie'; void?: boolean }>;
   series: { myWins: number; partnerWins: number; need: number; winner?: MemberId | 'tie' };
   rematch(): void;
+  /** Step out. Mid-round this voids the round; a series with finished rounds stays open for 12 hours. */
   leave(): void;
+  /** True after "Continue solo": the board keeps going as a free run and finishRound() submits it as one. */
+  solo?: boolean;
 }
 
 export interface VersusLinkOpts {
@@ -283,6 +292,10 @@ export interface ArcadeShellProps {
   resumeCountdown?: boolean;
   /** "Dip again" row of the pause sheet (free runs only). Optional addition to the spec. */
   onRestart?: () => void;
+  /** Live rounds: called after the kit has voided the round. Default: the board simply resumes as a free run. */
+  onContinueSolo?: () => void;
+  /** Live rounds: called after the kit has put the series away. Default: onQuit. */
+  onSaveForLater?: () => void;
   children?: ReactNode;
 }
 

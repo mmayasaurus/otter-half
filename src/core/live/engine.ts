@@ -186,6 +186,7 @@ interface Meta<R> {
 type ClaimWire = [term: number, hostId: string | null, hostInc: string | null, active: 0 | 1];
 
 type Wire<S, I, R> =
+  // `n`: the sender is catching up (just joined, came back online or on screen) and wants an answer right away.
   | { t: 'hi'; i: string; c: ClaimWire; r: number; q: number; n?: 1; m?: Meta<R> }
   | ({ t: 's' } & SnapshotFrame<S>)
   | { t: 'i'; x: string; n: number; d: I[] }
@@ -387,6 +388,8 @@ export class LiveEngine<S, I = never, R = unknown> {
     this.visible = visible;
     if (this.running && !this.forcedSolo) {
       if (!visible) {
+        // Announce the pause first: the goodbye must be the last word, or the partner counts me as present.
+        this.evaluatePause();
         this.flushState();
         this.post({ t: 'x' });
       } else {
@@ -599,7 +602,7 @@ export class LiveEngine<S, I = never, R = unknown> {
       r: this.readyStamp,
       q: this.isHost() ? 0 : this.rx.seq,
     };
-    if (this.needFull && !this.isHost()) msg.n = 1;
+    if (!this.peerConnected || (this.needFull && !this.isHost())) msg.n = 1;
     if (this.isHost()) msg.m = this.meta;
     this.lastHiAt = this.localNow();
     this.post(msg);
@@ -726,11 +729,13 @@ export class LiveEngine<S, I = never, R = unknown> {
       if (theirMeta && theirs.hostId === this.claim.hostId && theirs.hostInc === this.claim.hostInc) {
         this.adoptMeta(theirMeta);
       }
-      if (!wasConnected || peerRestarted) {
+      if (!wasConnected || peerRestarted || msg.n === 1) {
+        // The host may have been deaf for a moment without this phone noticing: anything it has not
+        // acknowledged goes out again (it ignores duplicates by number).
         this.sendHi(this.needFull);
         this.resendPending();
       }
-    } else if (!wasConnected) {
+    } else if (!wasConnected || msg.n === 1) {
       this.sendHi(true);
     }
   }

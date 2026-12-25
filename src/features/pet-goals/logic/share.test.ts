@@ -38,7 +38,7 @@ describe('share dial mapping', () => {
   it('explains each step, with or without a partner name', () => {
     expect(partnerSeesLine('me', 'Robin')).toContain("Robin's phone");
     expect(partnerSeesLine('me', null)).toContain("your partner's phone");
-    expect(partnerSeesLine('sky', 'Robin')).toMatch(/^Robin sees an unnamed quiet goal/);
+    expect(partnerSeesLine('sky', 'Robin')).toMatch(/^Robin sees a wordless glint/);
     expect(partnerSeesLine('full', '')).toMatch(/^Your partner sees the title/);
   });
 });

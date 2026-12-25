@@ -6,6 +6,12 @@ export type MemberId = string;
 /** 'YYYY-MM-DD' */
 export type DayKey = string;
 
+/**
+ * What a feature may store. The same as Json, but it also accepts values typed with an `interface`
+ * (TypeScript does not let those pass as Json). The value must still survive JSON.stringify.
+ */
+export type JsonLike = Json | object;
+
 export type DuoErrorCode =
   | 'invalid' // bad id, key, text or shape
   | 'too-large' // a size limit was exceeded
@@ -166,13 +172,12 @@ export interface TeaseValue {
   text: string;
 }
 export interface SealedWaitingProps {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  round: SealedRound<any>;
+  round: SealedRound<unknown>;
   moduleId: string;
   /** my own result, shown openly */
   mine?: ReactNode;
   /** 1 to 3 from the feature; the first should be solo practice */
-  actions: [DuoAction, ...DuoAction[]] | DuoAction[];
+  actions: readonly DuoAction[];
   tease?: { current?: TeaseValue; onSend(text: string): void };
   /** shows "Opens for both of you at 4:30 am at the latest" */
   closesAt?: number;
@@ -265,14 +270,14 @@ export interface HintGiftsHandle {
   openedCount: number;
   /** paired and under the per-puzzle limit */
   canSend: boolean;
-  send(kind: string, payload: Json, opts?: { note?: string; notify?: DuoNotice | false }): Promise<string>;
+  send(kind: string, payload: JsonLike, opts?: { note?: string; notify?: DuoNotice | false }): Promise<string>;
   /** recipient only; idempotent */
   open(id: string): Promise<void>;
 }
 export interface HintGiftSheetProps {
   open: boolean;
   onClose: () => void;
-  gifts: HintGift[];
+  gifts: readonly HintGift[];
   render: (gift: HintGift) => ReactNode;
   onOpen: (id: string) => void;
   title?: string;
@@ -289,6 +294,9 @@ export interface PuzzleMail<Pub> {
   pub: Pub;
   status: MailStatus;
   hasSecret: boolean;
+  /** when the secret opens for the recipient */
+  revealOn: 'finished' | 'solved';
+  /** the recipient can read the secret */
   secretOpen: boolean;
   sentAt: number;
   openedAt?: number;
@@ -311,7 +319,7 @@ export interface PuzzleMailHandle<Pub, Secret> {
   /** recipient */
   markOpened(id: string): Promise<void>;
   /** recipient */
-  finish(id: string, status: 'solved' | 'gave-up', result?: Json): Promise<void>;
+  finish(id: string, status: 'solved' | 'gave-up', result?: JsonLike): Promise<void>;
   /** author, only while 'sent'; server */
   recall(id: string): Promise<void>;
   /** author; server; runs automatically */
@@ -320,7 +328,7 @@ export interface PuzzleMailHandle<Pub, Secret> {
   secretOf(id: string): Secret | null;
 }
 export interface MailListProps {
-  items: PuzzleMail<Json>[];
+  items: readonly PuzzleMail<unknown>[];
   perspective: 'inbox' | 'sent';
   onOpen: (id: string) => void;
   empty: ReactNode;

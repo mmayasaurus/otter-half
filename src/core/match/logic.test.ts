@@ -319,21 +319,17 @@ describe('results → outcome, stats, rewards, feed', () => {
   it('plans keyed rewards: finish for each, a bonus for the winner, nothing for a too-short match', () => {
     const m = finished([3, 3, 1]);
     expect(rewardGrants(pebbles, 'm1', m, 0)).toEqual([
-      { feature: 'meta-fixture-pebbles', reason: 'match-finish', shells: 5, xp: 5, key: 'meta-fixture-pebbles:match:m1:finish:ana' },
-      { feature: 'meta-fixture-pebbles', reason: 'match-win', shells: 5, key: 'meta-fixture-pebbles:match:m1:win' },
+      { feature: 'meta-fixture-pebbles', reason: 'Won a game', shells: 10, xp: 5, key: 'meta-fixture-pebbles:match:m1:finish:ana' },
     ]);
     expect(rewardGrants(pebbles, 'm1', m, 1)).toEqual([
-      { feature: 'meta-fixture-pebbles', reason: 'match-finish', shells: 5, xp: 5, key: 'meta-fixture-pebbles:match:m1:finish:bo' },
+      { feature: 'meta-fixture-pebbles', reason: 'Finished a game', shells: 5, xp: 5, key: 'meta-fixture-pebbles:match:m1:finish:bo' },
     ]);
     expect(rewardGrants(pebbles, 'm1', finished([1]), 0)).toEqual([]);
     expect(rewardGrants(pebbles, 'm1', start(), 0)).toEqual([]);
     const ai = finished([3, 3, 1], ['ana', 'ai'], 'hard');
-    expect(rewardGrants(pebbles, 'm2', ai, 0).map((g) => [g.reason, g.shells])).toEqual([
-      ['match-finish', 2],
-      ['match-win', 3],
-    ]);
+    expect(rewardGrants(pebbles, 'm2', ai, 0).map((g) => [g.reason, g.shells])).toEqual([['Won a game', 5]]);
     const easy = finished([3, 3, 1], ['ana', 'ai'], 'easy');
-    expect(rewardGrants(pebbles, 'm3', easy, 0)).toHaveLength(1);
+    expect(rewardGrants(pebbles, 'm3', easy, 0)).toMatchObject([{ shells: 2 }]);
   });
 
   it('writes one feed item from the poster\'s point of view', () => {

@@ -2,15 +2,16 @@
 // errors, reward feedback, and the little party when the second partner comes aboard.
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'wouter';
-import { onSyncError, setPresenceRoute, usePartner, useSpace } from '@/core/sdk';
+import { onSyncError, setPresenceRoute, useChannel, usePartner, useSpace } from '@/core/sdk';
 import { toast } from '@/core/ui';
 import { celebrate, haptics, sfx } from '@/core/fx';
 import { rewards, useInbox, useWallet, type RewardEvent } from '@/core/services';
-import { getFeature } from '@/core/registry';
+import { getFeature, useShellRoute } from '@/core/registry';
 import { go } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
 import { gainText, walletGain, type WalletLike } from '../logic/home';
-import { safeLink } from '../logic/inbox';
+import { isShowing, safeLink } from '../logic/inbox';
+import { WAVE_CHANNEL } from '../home/wave';
 import { presenceAt } from '../logic/places';
 import { sentence } from '../parts/common';
 
@@ -25,7 +26,7 @@ function usePresenceReporting(): void {
 }
 
 /** A toast for each inbox item that arrives while the app is open (not for the backlog found at start-up). */
-function useInboxToasts(): void {
+function useInboxToasts(muted: boolean): void {
   const inbox = useInbox();
   const [path] = useLocation();
   const seen = useRef<Set<string> | null>(null);
@@ -41,13 +42,13 @@ function useInboxToasts(): void {
     const known = seen.current;
     const fresh = inbox.items.filter((item) => item.readAt == null && !known.has(item.id + ':' + item.at));
     for (const item of inbox.items) known.add(item.id + ':' + item.at);
-    if (fresh.length === 0) return;
+    if (fresh.length === 0 || muted) return;
 
     const here = pathRef.current;
     const worth = fresh.filter((item) => {
       const target = safeLink(item.link) ?? `/f/${item.feature}`;
       // Already looking at it (or at the inbox itself): no need to announce it.
-      return here !== '/inbox' && !here.startsWith(target);
+      return here !== '/inbox' && !isShowing(here, target);
     });
     if (worth.length === 0) return;
     sfx.play('notify');
@@ -63,7 +64,7 @@ function useInboxToasts(): void {
     } else {
       toast(`${worth.length} new things washed up for you`, { icon: '💌', action: { label: 'See them', onClick: () => go('/inbox') } });
     }
-  }, [inbox.items, inbox.loading]);
+  }, [inbox.items, inbox.loading, muted]);
 }
 
 /** A write the server refused has already been rolled back by the SDK; say so, once, calmly. */
@@ -86,8 +87,10 @@ function useSyncErrorToasts(): void {
  * - Something earned on this phone (rewards.onGranted): a toast with the amounts, a coin or pearl sound, and a
  *   burst for Pearls and level-ups.
  * - The wallet growing for any other reason (the partner earned something): a quiet toast, no fanfare.
+ * With an economy kit on board (it claims /purse) level-ups, keyed payouts and the partner's earnings have their
+ * own ceremony there; only plain grants, which the kit never sees, still get their toast from here.
  */
-function useRewardFeedback(): void {
+function useRewardFeedback(kitEconomy: boolean): void {
   const wallet = useWallet();
   const partner = usePartner();
   const prev = useRef<WalletLike | null>(null);
@@ -97,8 +100,9 @@ function useRewardFeedback(): void {
   useEffect(() => {
     return rewards.onGranted((event: RewardEvent) => {
       ownUntil.current = Date.now() + 5000;
+      if (kitEconomy && event.key?.startsWith('meta-economy:')) return;
       const text = gainText({ shells: event.shells, pearls: event.pearls, xp: event.xp, levelUp: null });
-      if (event.levelUp) {
+      if (event.levelUp && !kitEconomy) {
         celebrate('stars');
         sfx.play('levelup');
         haptics.success();
@@ -116,7 +120,7 @@ function useRewardFeedback(): void {
       }
       toast(sentence(text, event.reason), { icon: event.pearls > 0 ? '🫧' : '🐚', tone: event.pearls > 0 ? 'pearl' : 'shell' });
     });
-  }, []);
+  }, [kitEconomy]);
 
   useEffect(() => {
     if (wallet.loading) return;
@@ -125,7 +129,8 @@ function useRewardFeedback(): void {
     prev.current = next;
     if (!before) return;
     const gain = walletGain(before, next);
-    if (!gain || Date.now() < ownUntil.current) return; // our own grant already had its moment
+    // Our own grants have their moment in onGranted; a keyed one shows in the wallet before the server agreed.
+    if (!gain || kitEconomy || rewards.busy() || Date.now() < ownUntil.current) return;
     const text = gainText(gain);
     if (gain.levelUp !== null) {
       celebrate('stars');
@@ -134,7 +139,7 @@ function useRewardFeedback(): void {
     } else if (text && partnerName) {
       toast(`${partnerName} brought home ${text.slice(1)}`, { icon: gain.pearls > 0 ? '🫧' : '🐚', tone: gain.pearls > 0 ? 'pearl' : 'shell' });
     }
-  }, [wallet.loading, wallet.shells, wallet.pearls, wallet.xp, wallet.level, partnerName]);
+  }, [wallet.loading, wallet.shells, wallet.pearls, wallet.xp, wallet.level, partnerName, kitEconomy]);
 }
 
 const PARTNER_SEEN_PREF = 'shell.partnerSeen.';
@@ -161,11 +166,30 @@ function usePartnerArrival(): void {
   }, [partnerId, partnerName, space.id]);
 }
 
+/** The partner tapped my otter while we are both here: hearts, wherever I am in the app. */
+function useWaves(): void {
+  const partner = usePartner();
+  const last = useRef(0);
+  useChannel<{ wave: true }>(WAVE_CHANNEL, () => {
+    const t = Date.now();
+    if (!partner || t - last.current < 1500) return; // an excited run of taps is one wave
+    last.current = t;
+    celebrate('hearts');
+    sfx.play('splash');
+    haptics.light();
+    toast(`${partner.name} waved at you`, { icon: '👋', key: 'shell:wave' });
+  });
+}
+
 export function Watchers(): null {
+  // A kit that owns the inbox or the purse also owns their ambient toasts (docs/api/shell.md).
+  const kitInbox = useShellRoute('/inbox').match !== null;
+  const kitEconomy = useShellRoute('/purse').match !== null;
   usePresenceReporting();
-  useInboxToasts();
+  useInboxToasts(kitInbox);
   useSyncErrorToasts();
-  useRewardFeedback();
+  useRewardFeedback(kitEconomy);
   usePartnerArrival();
+  useWaves();
   return null;
 }

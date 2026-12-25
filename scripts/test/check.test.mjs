@@ -1,9 +1,11 @@
 // End-to-end tests of scripts/check.mjs against a miniature project built under .tmp/ — the four situations
 // every engineer hits: a type error of their own, a broken neighbour, a failing unit test, and no tests at all.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { CHECK_LOCK_DIR } from '../lib/semaphore.mjs';
 import { ROOT, rmrf, run, uniqueTag } from '../lib/util.mjs';
 
 const FX = path.join(ROOT, '.tmp', 'tooling', `check-fixture-${uniqueTag()}`);
@@ -17,11 +19,11 @@ function write(relative, content) {
 
 async function check(...args) {
   const res = await run(process.execPath, [CHECK, ...args], { cwd: ROOT, env: { NO_COLOR: '1' } });
-  return { code: res.code, out: res.output };
+  return { code: res.code, out: res.output, stdout: res.stdout };
 }
 async function checkJson(target, ...extra) {
   const res = await check(path.join(FX, target), '--json', ...extra);
-  return { code: res.code, json: JSON.parse(res.out) };
+  return { code: res.code, json: JSON.parse(res.stdout) }; // queue messages go to stderr
 }
 
 before(() => {
@@ -186,6 +188,27 @@ test('twelve checks at once do not disturb each other and leave no temp folders'
   assert.deepEqual(results.map((r) => r.code), [0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0]);
   const left = fs.existsSync(path.join(ROOT, '.tmp', 'check')) ? fs.readdirSync(path.join(ROOT, '.tmp', 'check')).filter((n) => n.includes('meta-')) : [];
   assert.deepEqual(left.filter((n) => n.includes(`-${process.pid}-`)), []);
+});
+
+test('checks queue behind the machine-wide limit, say so, and leave no ticket behind', async () => {
+  const target = path.join(FX, 'src/features/meta-clean');
+  const go = (...extra) => run(process.execPath, [CHECK, target, ...extra], { cwd: ROOT, env: { NO_COLOR: '1', OH_CHECK_MAX: '1' } });
+  const [first, second, third] = await Promise.all([go(), go(), go('--json')]);
+  for (const res of [first, second, third]) assert.equal(res.code, 0, res.output);
+  assert.match(first.output + second.output + third.output, /queued: position \d+ of \d+ waiting for one of 1 check slots/);
+  assert.equal(JSON.parse(third.stdout).ok, true, 'with --json, stdout is JSON even when the run had to queue');
+});
+
+test('a terminated check stops its tools and removes its ticket and temp folder', async () => {
+  const child = spawn(process.execPath, [CHECK, path.join(FX, 'src/features/meta-clean')], { cwd: ROOT, stdio: 'ignore' });
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  const mine = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.includes(`-${child.pid}-`)) : []);
+  const tmp = path.join(ROOT, '.tmp', 'check');
+  for (let i = 0; i < 200 && mine(tmp).length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(mine(tmp).length, 1, 'the check is under way');
+  child.kill('SIGTERM');
+  assert.equal(await closed, 130);
+  assert.deepEqual([...mine(tmp), ...mine(CHECK_LOCK_DIR)], []);
 });
 
 test('usage errors exit with status 2', async () => {

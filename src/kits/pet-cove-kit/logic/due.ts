@@ -71,7 +71,7 @@ export function isDue(item: CareItem, day: LocalDay, entries: CareEntry[], ctx?:
       return last === undefined || diffDays(last, day) >= Math.max(1, s.n ?? 2);
     }
     case 'once':
-      return lastBefore(done, day) === undefined && (!s.date || day >= s.date);
+      return lastBefore(done, day) === undefined && !(item.doneOn && item.doneOn < day) && (!s.date || day >= s.date);
     default:
       return false;
   }
@@ -90,7 +90,7 @@ export function rhythm(entries: CareEntry[], item: CareItem, day: LocalDay, rest
   const viewer = viewerOf(item, mine, ctx);
   const done = doneDays(mine);
   const s = item.schedule;
-  if (s.kind === 'once') return [...done].some((d) => d <= day) ? 1 : 0;
+  if (s.kind === 'once') return (item.doneOn && item.doneOn <= day) || [...done].some((d) => d <= day) ? 1 : 0;
 
   const created = createdDayOf(item, ctx);
   const earliest = addDays(day, -COVE.rhythmLookbackDays);

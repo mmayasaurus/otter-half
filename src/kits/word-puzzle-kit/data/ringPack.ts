@@ -1,0 +1,135 @@
+// Written by scripts/build-rings.mjs from word-kit's lists. Do not edit by hand.
+
+/** The count limits every ring below was chosen with. */
+export const RING_PACK_LIMITS: Readonly<{ required: readonly [number, number]; bonusMax: number }> = {
+  required: [16, 45], bonusMax: 220,
+};
+
+/** Answers a reviewer did not want as the only full bloom of a ring (data/ring-veto.txt). */
+export const RING_VETO: readonly string[] = 'chapbook decrepit flighty gunfire paranoid withhold'.split(' ');
+
+/** Reviewed rings, heart first, petals a to z. Daily rings are picked by index: the order must not change. */
+export const RING_PACK: readonly string[] = `
+telnovy caimnru rceikty tceinou abdortu nadehlr beglmru lefmory reilqtu nacdehi caimnor rabintv yeilnrt
+ecmoptu nacdilr mcenory nbceimo oailmpt reimtux ainoptu ncehikt hceoruv taimruy iahlrty lcemopx leinrty
+tdimnop ueilmpt cdeiort pdnoruw heilnpw ibehlmt dbehmoy tainquy nabdgiw hcenort eilnotu caegilr adnortu
+oacintv vaeijln gaciknr macehly udemnot feginru ncelopu racdimt maeglpu gaceino oabceir vaeginw neghilp
+cbehior adfhlnu iabenor malopry nachity nabejow definty mcdeilo tamorwy ienortv naghotu veinort gaelotv
+felorvw lafimpy taghorw cailrty oaghntu rceilty vaegint rfimnou uaglmor rcdefkl ydeoprw uadinot labdirz
+oabcekn cefiklr aegluvy madklnr yadeilr ldeginu vcenort ienortu gadertu vaeginr yaeimnt yaelmpt ucenorv
+uaelopt naeghox vcenoru oeilntu tadmnor feginor abclnoy damnort adflmnr bacgklo nadlruy adhiloy vacegor
+failmpy tacinov oabcekm lcemopt ucenoqr pacefty cehiknt ocenruv facilry tacinru caghino bahilno cagiknr
+pcdeirt lbemruy mceirtu gefinrz iceprtu lacekmr rabinow nacdimy ebcimno pcdeiru ladimno gabilnz lahirty
+maghnoy radhitw lacdeiy uadefrt lghinty oailmnp gadhiln iaghlnu cdefklr ecinotu gefinru labdiot meginru
+fdgilno bainorw uainqty meflory hbceoru eabckmo iaelprv yaegorv tagikln rceltuy iabglnz eailnpx efikorw
+maelpty yabekor regimnu tdghoru felmory ofimnru rcdoptu ibcgnou iaglntv rafgimn kabcotu caegiln ragitvy
+bahiltu gdehilt gaceilr fenqrtu uabdort ebdhmoy uceinot paceflu yacfltu uaeinqt oabeknt adhirtw eajlnop
+daortuw cadilnr vacilnr ladimop vaeiprt cemprtu racfily negimru bdenoru labginz caghipr udelnrt bcehior
+iadnotu rdginop eacfpty vacehir tacdejn oabekry hdgortu racdiln nacdgir pceirtu acilnrv igknorw eiklnuy
+daimpry mcfinor aeinqtu iefglno cefhikr idelqtu dbeinot acilnov tcdeipr ladetuv oefgiln hadeiln ahilrty
+railtuv iaelnpx ucefhlr cenrtuy nacghio eilopty gefilno leinotu yacfilr iadnory pablory geimnru hagortw
+icdehpr gadnruv leghinp obcenru oailrtu uadeflt rabcdkw tadnqru iegmnru edhnowy haceirv nabhilo uabhilt
+mbdehoy ladginp celmopt tgilnqu haeilnr ndfgilo ldefirw radhnty gahmnoy veflorw tlopruy ucdelno reflmoy
+gehilnp negimpt gefhirt eghiknr labckpy oacilnv iacelnp racghip ladhioy cailpty radinoy badeilu cafilty
+iafnotu oabclny efirtux rachmno ubdeilr iachnty aceflpu uaceqrt labdguy gacinor iabdlot gehilrt lbgimno
+iemrtux ecnoruv tabdoru vcehoru dabilot gaeimnz haenprt ubcenor cafilry laghinu vdeilry beilort yabclno
+bdeloru fbdeinr vaelopr iadeltu dcefino cbehoru ndehowy adlnruy vacilno backotu cbeimno venortu radinop
+icemnru cdehorw iabceor iabcent dabilrz leghirt leforvw vailnop rbelmuy aclnptu ladentw ecnrtuy ocnrtuy
+teimrux ideghlt cabklpy oabdilt odehnwy yaehlrt yacdeil tegilry najloru rdnopuw yeflmor ubdenor kabenot
+rablopy tcdeirv iglnqtu belmpru demnotu caginor ladfhnu aceghnx fabeort mehilor eabcior eabcint yaehltw
+wadehrt fegilno nefgimt nabcdek kacelmr ndgiopr odekrwy cadehin macnopy yaeginr iabdelu faemnry faegilo
+ladhinr wgiknor pceinrt ndopruw ielopty tailmop ucejnrt yeghlot nceoruv icelrty gacinrv ginortu ycemnor
+echoruv cefhlru tabhilu vaeglot eainqtu rloptuy udghort iabdlrz pdeorwy abdginw paeilnx ubeglmr acghipr
+obdehmy rehkmow gabdluy labopry tafinou ainqtuy icekrty rcemptu laehnvy tilmpuy rbefino rbdelnu iaclnrv
+abekory acdginr tefgimn tdefiny dcefklr uacelnr gacdinr tabdhir ebchior radginw abenqtu nabirtv nadefhr
+vaegluy oahmnry odfgiln iaclnov fcdeklr wdekory nefgirz radgint caeqrtu gdfilno rcemnoy uaimnot radginu
+ubdelor rbcehou nadgirw cemoptu ibelort oelntvy ibcglmn nadgilp iaenqtu eghilnp nefgiru ubdelnr aeijlnv
+nadgiru iabnrtv iacnrtu ralmopy cbdekor lagintv oabeinr ocelnpu nahmort icehknt yadhnrt oadrtuw ocdehrw
+racimno udegiln mbcelru kcehptu yacehrt udehnrt yaeglrt ehilmor tadhnry tdeghil tdelnru dailnot ghilnty
+hegilrt raglmou kceirty vadeilm pailnov bacehmr uginort tadinou ncejrtu nfimoru camnopy obilnty icegntx
+mfinoru oabderw tcejnru tabekno laginor oagilnr ecgnruy oeflmry iacgknp raginpt iefgorv ognpruw abcdkrw
+cdoprtu kbcdeor oaehnpr vaeirty efgilno haelnvy nefgilo lbinoty iacgknr lenotvy ieghtwy hadeorv fagimnr
+rcenoqu reflovw cdeopru tadginr aehlnvy taeinqu hadefor badgluy racimnu nbefior kabcemo oamrtwy habmort
+badekry badilot einoqtu belmruy vefgior leghoty oacdklp teghloy nahmory iacenrv naeilpx nadmort ucdeipr
+uegimnr iabnorw ocehruv eaginvw idhlnow kabelnt ianoptu ighnrtv eclmopx yelnotv nadgloy cainotu caeilmt
+faelpry baeknot baenqtu acghino nehikrt ufhloty uadeilt edilqtu teghlny naiqtuy lbegmru uadlnry lbehimt
+loprtuy caforty hacgipr cainotv mabcehr iejnpru feikorw yeilopt nghilty lfhotuy kcehint hadefnr iaejlnv
+belmrtu lbeirty hacgino nabgilz reghilt radotuw mabceko tdeilqu rcdehip ubelmry ybelmru uajlnor wamorty
+leiqrtu nacilrv oeflrvw acjkopt vadelnr taclnpu rcegnuy refnqtu faeglop tdemnou elnotvy badilrz cadklop
+nacilov naehlpt efginrz rabdilz uabelmr megorty nghilow tcehkpu iadhlnr racdgin deilqtu uacegor ladnruy
+caeilmx radlnuy gehiknr rcenouv radklmn vadeltu lbcemru iacgnrv uceiprt ladgnoy udeilqt ecimnru udfnopr
+lginqtu facenru bcenoru ciklquy hacelmy pehilnw tailruv fdeinty taghnou ndgikmo gafimnr maefnry abeinor
+cainopt baeinor eacghnx paefglo tcfinou ahmnory ebchoru iglorty ailortu maenptv lagmoru lbeintu ucdeiln
+ndeiopw ecfhlru rgiloty ieglrty eaijlnv eahlnvy kabcert uilmpty naimprz feilopr ajlnoru ncertuy nbeiorw
+hagnotu iaceglr nceoqru yaegnor maenpty ideforw taeirvy oainptu cainrtu uefginr gadilnp icjnotu ncortuy
+caeilnp eacflpu ladinot rbcenou naehlvy fcehikr ucelrty tcehikn idgkmno fenortu rginotu hadiloy habcemr
+teiklnw kabcenr oeinqtu vaceinr nefqrtu nabdhko fdempru agilntv ldfgino lacehmy aciprvy naegimz rcehouv
+dbcekor rgnopuw ybdehmo oeghlty iadhloy dceilnu ceinotu adilnot dnopruw kabceno ldeiqtu iadlnot nelotvy
+pdenrtu obeinrw fegiorv beinrtu reghikn nbdeoru mbelpru rcefino velnoty ldeghit iacgnor uceimnr nadiopr
+nadortu yegmort iefgmnt neilrty vaceirt efnqrtu gaefilr yceilrt nafiotu laeinpx nacgirv lacinrv uceimrt
+pabehlt laeguvy fceiklr taemnpv wcdehor iacdgnr achinty ceilrty nacgikr lacinov eabinor iehlnpw caioprt
+ncegitx baefort iacflry maelnru legiopu lcdefkr iacehrv nacgikp baeklnt tcnoruy radnqtu naelmru palmory
+pcemotu uadegnr rceimnu lakmnow eijnpru yacilpt nailopv odefirw oeilpty bdefinr plortuy aeoqrtu hdegilt
+radefhn cehkptu ecnoqru paciort uadegrt iabdhrt aefgitu naegivw fdeilrw oailnpv facelru uaemprt taemnpy
+uefnqrt tachiru caeinpt aeginvw cabehmr ndemotu paginrt rdghotu agiklnt acdklop pcdehir egilopu gaefirt
+eacilmx aegorvy rbcelmu ndehrtu aghnotu ucelnop oabdhkn tahilry tachiry oaimntu abgilnz acginor cadginr
+lcdeinu ceoqrtu abcklpy tabenqu lacfiry hcdeipr cadimny mefgint vcdeirt limptuy ecjnrtu ogilrty ceikrty
+cbenoru nadhrty abdhirt adortuw ncdeilu ecdlnou oaeimnr oadehrv bdeinot nadhilr dceiprt gadinrw oacfrty
+eclnopu fcehlru ragilno aefmnry vadenrt nadiory nadiotu aefgilo ebcnoru lgiorty yacilrt dceipru gadinrt
+yaeilrt celrtuy gaefilo rabhmot dbelnru acginrv abejmor gadinru bcehoru aehilnr ndegoru iafhltu ngikorw
+vaegory aghortw wdeopry caegoru ehilnpw tbdeino caehnpt uloprty tachiny tginoru adklmnr cehoruv caegorv
+icdepru bacekrt hacenpt hailrty abceior hacirtu vdeiopr eghloty dfgilno hacmnor defiorw pcehktu ibelrty
+wehilnp yalmnor caimort meirtux refikow teghiwy lajnoru haenopr gaeluvy racgino abceint oacmnpy taeginv
+hacirty baceknr vailrtu acehirv gailntv painotu agirtvy rdgmopu uadegpr dehnrtu adgnruv yaeflpr hegloty
+uabenqt celnopu nailmop dacginr befinor vaelnrt yloprtu eachimn ocdelnu tghilny nadghlo oadilmn ucfinot
+refginz oacjkpt naghilu nadghil uaceprt dacilnr yabdglu vaceort icemrtu aghmnoy ienoqtu yahilrt wadginr
+vagilnt gaelnpt racginv ieflopr waehlty iachrtu mbelrtu iacdehn deghilt oadilnt lamnory nbdefir tceipru
+achirtu daginrw obcehru echkptu weknort fegimnt fadertu daginrt aehnopr vaeilpr cdeirtv cabioru nadeltw
+daginru achmnor kabeory eafgitu baehlpt ailrtuv nadelrv ocijntu iachrty aejlnop uadeltv naemptv ibelntu
+raimtuy ladghin badhirt yaemnpt uadginr regilty rahmnoy haeginr maklnow radimpy ladghno oacginr iadglnp
+haegint nbceoru icenotu ieghknr raefmny uaghnot racfoty lceirty iacdenu iacdely pcelmox danortu nabceko
+gahnotu bacekmo bacekno iacoprt ncdelou teilopy naempty uadnort naejlop nbiloty nbemort abdilot bahmort
+cehiprt vadehor ndimopt lcefhru ladehnr tegimnp yablopr pcelmot badeorw ialortu ubcehor tabcein cenortv
+oeimprv ecgintx acinotu nabeklt icefhkr tgilory gaelrty ielqrtu eblmruy ydefint mbelruy eimrtux cenoruv
+beinorw ndfopru bcelmru nabceit kenortw tdenpru nabekot feinort rahilty cdeilnu mceoptu feirtux kehinrt
+ibenorw caehlmy yacfort acinotv beilntu uaeglrt ueijnpr dceirtv rabciou adginru magloru refitux rgiknow
+iacdlnr cadenot adginrw racgikn ailnopv hacinty efgimnt ecdfino idfglno ocenqru cadeily afinotu abcekno
+tacefpy facorty nbeiltu nadqrtu aklmnow gaeintv naehilr ucemprt dalnruy ucnorty feghirt eflmory acfilry
+bacioru oaefgil naclptu tcempru ueilnot pabckly eagimnz naciotv wdehnoy iadgnrw baceior baceint pcehirt
+kcefhir hceiknt mceinru eagluvy cahmnor nafgimy ygilort gilorty abdhkno tcelruy iadgnru ibefnor aeilnpx
+abdilrz tabdilo acefpty uafinot iabhltu ucdoprt paejlno tbeilry eafgilo nabcloy ieghlnp uaclnpt uaeglvy
+ebfinor rbeilty tabckou cadeinu paclntu nalmory fadehor wadhirt ralmnoy pcdortu baekory mbeglru raghotw
+obefinr neioqtu oadefhr ocemnry acinrtu eabkory calnptu reijnpu rcentuy tbeilnu cabkotu idflmnu oaglmru
+bdeilru cdehipr beilrty udgmopr adghiln aegikln dahilnr ucdeopr nachmor fainotu leghnty racintu cabekmo
+ibenrtu cabekno tadeilu ecfhikr tceikry dailmno nekortw teinoqu maceklr ceiklrt nadilot nafgimr gaeinvw
+cejoprt ndelrtu ofhltuy ueglopr odfnpru oabhiln uabdgly hdenrtu nacehpt abeknot oadintu ceiklnr fadehnr
+maortwy dabortu tcenruy dahiloy wdeinop ugilnpz lbdenru laeijnv tadegru cdelnou ngiortu cadeilm hefgirt
+adnqrtu raehiln balopry odhilnw uhimprt geilrty cabekrt habiltu rdekowy tcemopu ehkmorw naeijlv wdefilr
+mdgopru cafltuy reilnty naefmry pdfnoru iacnotu hgilnty lginpuz ceiklmr dabgluy ndefity yilmptu obdeint
+iadehln caeflru cemnory odgmpru iacnotv dabhirt oabinrw eimopru iacghno naeiqtu uainopt eachlmy acehlmy
+cahirtu nagiltv iaehlnr gbelmru uaceflr oaghrtw lcenopu abhiltu nbdelru iaegntv cejnrtu iaclrty lacdkop
+yaeirtv tadeimy bdelnru iblnoty mdenotu gachino eaglotv laiortu neikluy gaeflop caehirv gahilnu caeklmr
+egimnru abcekmo lacipty iabhlno uaelmnr cahirty tefnqru acgiknp oaelptu nceimru aeghint abckotu nabeior
+radgnuv iadghln neikltw fhlotuy oadinry acgiknr edghilt iadehnw lehinpw adgilnp oabciru laceimx dcehipr
+yacmnop defilrw echiknt tadhirw ibdenot peijnru cdeiprt pdeinrt neijpru ubeilnt cdeipru padgiln icdelnu
+naehopr pacehnt oehkmrw oaklmnw nadilmo ocdprtu hceiprt ubclmry uadnqrt ielnotu pcejort eilqrtu bcdekor
+baclnoy rcefhlu padegru racipvy labcnoy tdegiln ucemopt taeglov bilnoty rbeinow oceintu wdefior eabnqtu
+ycelrtu pacilot oaegltv lhimtuy ncemory gdhortu cajkopt hegitwy oaeilmr pacmnoy iaegnry badortu lcdenou
+cbelmru nacimru cabgklo iefgnru cnortuy mcelopt tceilry rbceilm uacefnr weflorv nadehil iaegnvw uacflty
+egimnpt yahmnor caeflpu ighlnrw tcdopru yaimrtu ialrtuv heiknrt rcfimno yadlnru lbdginu madflnr wabdeor
+rabekoy abinrtv edkorwy ueilqrt pcelnou gaehint iacghpr gaehirt ceimrtu pacgikn rbeglmu iefgnrz oefilpr
+yegilrt lcertuy tagilnv uailort gadepru tadelnw mceprtu galmoru adinotu aghilnu tcijnou cailnrv iaefgrt
+udegnor pacilty cablnoy nacdejt tacilry yadimpr mahnort ebinorw wbeinor rcefhik rcejntu cailnov gainprt
+rachitu ifmnoru yamortw oafintu nabiorw iadeghn aeirtvy dghortu naghmoy tbelmru eghitwy abhilno ueginrt
+yafilmp ncijotu uacinot nadehiw dcehorw mcelopx iefrtux cabeior pacdklo iaertvy ycnortu ucenrty nacmopy
+rachity nacirtu nceiklr eafmnry tabinrv odghrtu racilty ablopry dcoprtu ubcelmr ecmnory ignortu ocemptu
+ighlnty lairtuv iaefglo adhnrty labhino legirty cdeiopr uacinrt abdgluy dfnopru kdeorwy yadglno labimox
+ueinoqt ldenrtu ceiprtu tcelmop ecdfklr dainory dainotu machnor nbdeiot paemnty cahinty adinopr eafglop
+oacghin racilnv cabeint tagirvy tacilpy tadeluv tefirux nabeqtu fbeinor hacdein iaclpty oablpry rabdhit
+rcnotuy lacdinr yachirt yachint dacimny mahnory eahilnr abcioru hcefikr ialnopv iaeghrt adinory odnpruw
+pcemrtu iaeghnt lacirty acfjklp veimopr lainopv pdefmru neghikr ecikrty abinorw acegoru taginpr hamnort
+tceginx uabdeil acegorv nacdeiu hcdeorw tadoruw dekorwy radhiln lacnptu aglmoru dehnowy labcgko hadelnr
+teilqru laejnop taimnou feginrz railotu abcgklo iaeprtv paemntv iaeghnr rdefilw laehinr adhilnr fdeiorw
+yaefmnr hadirtw eghlnty acmnopy ydeilrv ibdelru oabcktu vaehlny yalmopr mabhort cehnort ybeilrt yadeimt
+rdfnopu pacinot cenoqru
+`.trim().split(/\s+/);

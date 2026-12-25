@@ -1,0 +1,71 @@
+// Reading stored documents defensively: a half-written or older document must never break a screen. Pure.
+import type { Doc } from '@/core/sdk';
+import type { CareDoc, CareItem, DayMark, MemberState, MineState, NightDoc, PearlDoc, RaftSettings, WeekDoc } from '../types';
+import { isLocalDay } from './dates';
+import { isCareKind, isShareLevel } from './share';
+
+type Loose = Record<string, unknown>;
+const isObj = (v: unknown): v is Loose => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+
+/** The readable data of a document, or undefined when it is missing or sealed. */
+export function dataOf<T>(doc: Doc<T> | undefined): T | undefined {
+  return doc && !doc.locked && isObj(doc.data) ? doc.data : undefined;
+}
+
+export function toEntry(doc: Doc<CareDoc>): CareDoc | null {
+  const d = dataOf(doc);
+  if (!d || typeof d.by !== 'string' || !isCareKind(d.kind) || !isLocalDay(d.day) || !isShareLevel(d.share)) return null;
+  const g: Loose = isObj(d.g) ? d.g : {};
+  return { ...d, id: doc.id, at: num(d.at, doc.createdAt), warmth: num(d.warmth), g: { w: num(g.w), o: num(g.o), s: num(g.s) } };
+}
+
+export function toMark(doc: Doc<DayMark>): DayMark | null {
+  const d = dataOf(doc);
+  if (!d || typeof d.by !== 'string' || !isLocalDay(d.day)) return null;
+  return { ...d, n: Math.max(0, num(d.n)) };
+}
+
+export function toItem(doc: Doc<CareItem>): CareItem | null {
+  const d = dataOf(doc);
+  if (!d || typeof d.owner !== 'string' || typeof d.title !== 'string' || !isObj(d.schedule) || !isCareKind(d.kind)) return null;
+  return { ...d, id: doc.id, createdAt: num(d.createdAt, doc.createdAt) };
+}
+
+export function toNight(doc: Doc<NightDoc>): NightDoc | null {
+  const d = dataOf(doc);
+  if (!d) return null;
+  return { ...d, night: isLocalDay(d.night) ? d.night : doc.id, holds: isObj(d.holds) ? d.holds : {} };
+}
+
+export function toMember(d: MemberState | undefined): MemberState {
+  return { ...(d ?? {}), warmth: num(d?.warmth), rests: Array.isArray(d?.rests) ? d.rests : [] };
+}
+export const toMine = (d: MineState | undefined): MineState => d ?? {};
+export const toSettings = (d: RaftSettings | undefined): RaftSettings => d ?? {};
+export function toWeek(d: Partial<WeekDoc> | undefined): Partial<WeekDoc> & { sparkle: number; paid: WeekDoc['paid'] } {
+  return { ...(d ?? {}), sparkle: num(d?.sparkle), paid: isObj(d?.paid) ? d.paid : {} };
+}
+export function toPearl(d: PearlDoc | undefined): PearlDoc | undefined {
+  return d ? { ...d, waiting: d.waiting ?? null, made: num(d.made), stepped: isObj(d.stepped) ? d.stepped : {} } : undefined;
+}
+
+/**
+ * A JSON merge patch that turns `cur` into `next` for exactly the keys of `next` (undefined = remove). Nested
+ * plain objects are diffed too, so replacing a schedule does not leave old keys behind.
+ */
+export function patchTo(cur: Loose | undefined, next: Loose): Loose {
+  const out: Loose = {};
+  for (const [key, value] of Object.entries(next)) {
+    const had = cur?.[key];
+    if (value === undefined) {
+      if (had !== undefined) out[key] = null;
+    } else if (isObj(value) && isObj(had)) {
+      const gone = Object.fromEntries(Object.keys(had).filter((k) => !(k in value)).map((k) => [k, undefined]));
+      out[key] = patchTo(had, { ...gone, ...value });
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}

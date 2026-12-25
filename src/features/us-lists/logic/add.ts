@@ -122,7 +122,9 @@ function planGrocery(
 
   // Row 1: nothing there, or a past cycle (swept or removed) → a new cycle.
   if (!doc || !view || !view.visible) {
-    const section = input.section ?? doc?.section ?? ctx.sectionFor?.(input.title) ?? 'other';
+    // Shared lists resolve afresh, so a remembered drag on any list applies here too. A private list writes no
+    // overrides, so its own document is the only place that remembers where the row was put.
+    const section = input.section ?? (ctx.isPrivate ? doc?.section : null) ?? ctx.sectionFor?.(input.title) ?? doc?.section ?? 'other';
     const floor = doc ? cycleFloorOf(doc) : 0;
     const patch: Record<string, Json> = {
       listId: ctx.listId,
@@ -270,7 +272,7 @@ export function planGroceryRename(oldId: string, newTitleRaw: string, ctx: AddCo
     return { ops: [...plan.ops, retire], id: newDocId, moved: true, mergedInto: true };
   }
   const plan = planAdd(
-    [{ title, qty: oldView?.qty, unit: oldView?.unit, note: old.note ?? undefined, section: old.section ?? undefined }],
+    [{ title, qty: oldView?.qty, unit: oldView?.unit, note: old.note ?? undefined, section: old.section && old.section !== 'other' ? old.section : undefined }],
     { ...ctx, lastPos: () => null },
   );
   // Keep the row where it was and carry what belongs to the thing rather than the name.

@@ -1,7 +1,7 @@
 // Navigation shared by the shell, the UI kit and every feature. History-API routing on top of wouter.
 // Features are mounted at /f/<feature-id> and own every path below it.
 import { useMemo } from 'react';
-import { useLocation } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import { navigate } from 'wouter/use-browser-location';
 
 export const FEATURE_BASE = '/f';
@@ -74,6 +74,8 @@ export interface Nav {
   path: string;
   /** Full in-app path. */
   full: string;
+  /** Query parameters of the current screen; the object keeps its identity until the query changes. */
+  query: URLSearchParams;
   /** Push a screen inside the current feature (or an absolute path when outside a feature). */
   go(sub: string, opts?: { replace?: boolean }): void;
   /** Open another feature, optionally at a sub-path. */
@@ -86,6 +88,8 @@ export interface Nav {
 
 export function useNav(): Nav {
   const [loc] = useLocation();
+  const search = useSearch();
+  const query = useMemo(() => new URLSearchParams(search), [search]);
   return useMemo<Nav>(() => {
     const m = loc.match(/^\/f\/([^/]+)(\/.*)?$/);
     const featureId = m ? m[1] : null;
@@ -94,11 +98,12 @@ export function useNav(): Nav {
       featureId,
       path,
       full: loc,
+      query,
       go: (sub, opts) => go(featureId ? link(featureId, sub) : sub, opts),
       open: (id, sub, opts) => go(link(id, sub), opts),
       back,
       home: () => go('/'),
       match: (pattern) => matchPath(pattern, path),
     };
-  }, [loc]);
+  }, [loc, query]);
 }

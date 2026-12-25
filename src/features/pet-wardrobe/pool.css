@@ -1,0 +1,44 @@
+/* The pool itself: bank, water, reflection, ripples and glints. Semantic tokens only. */
+.wd-scene { position: relative; height: var(--wd-h); overflow: hidden; border-radius: var(--radius-card); border: 2px solid var(--color-line);
+  background: linear-gradient(var(--color-cove-soft), var(--color-surface) 58%); isolation: isolate; }
+.wd-hill { position: absolute; inset-inline: -6%; bottom: calc(38% - 2px); height: 26%; color: var(--color-surface-2); }
+.wd-water { position: absolute; inset-inline: 0; bottom: 0; height: 38%; background: linear-gradient(var(--color-primary-soft), var(--color-surface-2)); }
+.wd-rim { position: absolute; inset-inline: 0; bottom: calc(38% - 9px); height: 18px; width: 100%; fill: var(--color-surface-2); stroke: var(--color-line-strong); stroke-width: 1.4; }
+.wd-otter { position: absolute; left: 50%; transform: translateX(-50%); display: block; line-height: 0; }
+.wd-mirror { position: absolute; left: 50%; overflow: hidden; line-height: 0; opacity: 0.28; transform: translateX(-50%);
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
+.wd-mirror > div { position: absolute; left: 0; transform: scaleY(-1); }
+.wd-ring { position: absolute; left: 50%; bottom: 13%; width: 210px; height: 44px; margin-left: -105px; border: 2px solid var(--color-cove); border-radius: 50%; opacity: 0; }
+.wd-scene[data-moving] .wd-ring { animation: wd-ripple 6s ease-out infinite; }
+.wd-scene[data-moving] .wd-ring[data-second] { animation-delay: 0.9s; }
+.wd-scene[data-moving] .wd-ring[data-now] { animation: wd-ripple 1.3s ease-out 1 both; border-width: 3px; }
+@keyframes wd-ripple { 0% { transform: scale(0.25); opacity: 0; } 8% { opacity: 0.5; } 45%, 100% { transform: scale(1.25); opacity: 0; } }
+.wd-glint { position: absolute; width: 18px; height: 18px; color: var(--color-shell); }
+.wd-scene[data-moving] .wd-glint { animation: wd-twinkle 2.4s ease-in-out infinite; }
+@keyframes wd-twinkle { 0%, 100% { transform: scale(0.55) rotate(0deg); opacity: 0.35; } 50% { transform: scale(1.1) rotate(20deg); opacity: 1; } }
+.wd-slide-in { animation: wd-slide-in 0.36s var(--ease-glide) both; }
+@keyframes wd-slide-in { from { transform: translateX(-24px); opacity: 0; } }
+.wd-rise { animation: wd-rise 0.4s var(--ease-glide) both; }
+@keyframes wd-rise { from { transform: translateY(10px); opacity: 0; } }
+
+/* Scene and tabs stay in view on Dress and Looks; elsewhere only the tabs do. */
+.wd-top { position: sticky; top: 0; z-index: 5; margin-inline: -1rem; padding-inline: 1rem; background: var(--color-bg); }
+
+/* The slot row scrolls sideways inside its own box, with faded edges as the hint that there is more. */
+.wd-slots { display: flex; gap: 0.375rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: -1rem; padding: 0.25rem 1rem;
+  scroll-padding-inline: 2rem; -webkit-mask-image: linear-gradient(90deg, transparent, #000 1.25rem, #000 calc(100% - 2rem), transparent); mask-image: linear-gradient(90deg, transparent, #000 1.25rem, #000 calc(100% - 2rem), transparent); }
+.wd-slots::-webkit-scrollbar { display: none; }
+
+/* Columns follow the text size: rem-based minimums drop a column when text is large. */
+.wd-pieces { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(5.9rem, 46%), 1fr)); }
+.wd-looks { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(9.25rem, 100%), 1fr)); }
+
+/* The ceremony, at dusk. */
+.wd-dusk { min-height: 100%; background: linear-gradient(var(--color-cove-soft), var(--color-pearl-soft) 52%, var(--color-primary-soft) 52.2%, var(--color-surface-2)); }
+.wd-dusk .wd-ring { bottom: auto; top: 50%; width: 300px; height: 64px; margin-left: -150px; }
+.wd-dusk[data-moving] .wd-ring[data-now] { animation: wd-ripple 2.2s ease-out 1 both; border-width: 3px; }
+.wd-lean { animation: wd-lean 3.6s ease-in-out both; transform-origin: 50% 90%; }
+@keyframes wd-lean { 0%, 25% { transform: none; } 70%, 100% { transform: rotate(4deg) translateY(4px); } }
+.wd-draw { animation: wd-draw 0.7s var(--ease-squish) both; }
+@keyframes wd-draw { from { transform: scale(0.4) rotate(-12deg); opacity: 0; } }
+.wd-top-free { position: static; }

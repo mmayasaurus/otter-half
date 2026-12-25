@@ -2,7 +2,7 @@
 export type { MemberId, DeepLink, IconSpec, DayKey, ReactionId, FeedPost, FeedItem, ShareLevel, ShareResolver } from './types';
 export { feed, setShareResolver } from './api';
 export { FeedInputError } from './logic/validate';
-export { useFeed, useFeedDays } from './store/hooks';
+export { useFeed, useFeedDays, useWakeTotals } from './store/hooks';
 export type { FeedDays } from './store/hooks';
 export { WakeFeed } from './ui/WakeFeed';
 export { WakeScreen } from './ui/WakeScreen';

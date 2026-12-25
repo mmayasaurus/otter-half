@@ -3,9 +3,10 @@
 // token, waiting for the app to be ready, and composing labelled side-by-side screenshots.
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { API_URL, ROOT, VITE_URL, run, sleep } from './util.mjs';
+import { API_URL, ROOT, VITE_URL, patience, run, sleep } from './util.mjs';
 
 export const PHONE = { width: 390, height: 844 };
+const READY_MS = 20_000;
 
 // ---------------------------------------------------------------------------------------------------------
 // Loading Playwright (installed globally — never installed into this project)
@@ -61,12 +62,13 @@ export async function launchBrowser() {
 // Dev servers and the dev pairing endpoint
 // ---------------------------------------------------------------------------------------------------------
 
+/** Down means "nothing is listening". A server that accepts the connection but answers late is busy, not down. */
 async function reachable(url) {
   try {
-    await fetch(url, { signal: AbortSignal.timeout(3000) });
+    await fetch(url, { signal: AbortSignal.timeout(10_000) });
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return err?.name === 'TimeoutError';
   }
 }
 
@@ -136,7 +138,7 @@ export async function createPair({ unpaired = false } = {}) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(unpaired ? { solo: true } : {}),
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(30_000 * patience()),
     });
   } catch (err) {
     const e = new Error(`POST ${url} failed: ${err.message}. Is the local Worker running? (bash scripts/dev-up.sh)`);
@@ -207,8 +209,8 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
     reducedMotion: reducedMotion ? 'reduce' : 'no-preference',
     serviceWorkers: 'block',
   });
-  context.setDefaultTimeout(10_000);
-  context.setDefaultNavigationTimeout(30_000);
+  context.setDefaultTimeout(10_000 * patience());
+  context.setDefaultNavigationTimeout(30_000 * patience());
   if (theme) {
     // The app's device preference (src/core/prefs.ts) wins over the system colour scheme.
     await context.addInitScript((value) => {
@@ -220,7 +222,7 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
     }, theme);
   }
 
-  const phone = { name, context, page: null, logs: [], problems: [], inflight: new Set(), lastActivity: Date.now() };
+  const phone = { name, context, page: null, logs: [], problems: [], inflight: new Set(), lastActivity: Date.now(), staleDeps: false };
   const stamp = () => new Date().toISOString().slice(11, 23);
 
   // Other engineers edit the shared tree while a scenario runs. Hot-module updates or full reloads pushed by
@@ -260,11 +262,11 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
   phone.page = page;
   page.on('console', (msg) => {
     const type = msg.type();
-    const text = msg.text();
+    const text = msg.text().replace(/^%o\s+(?:%s\s+)*/, ''); // React's own error reports start with their format string
     const loc = msg.location();
     const where = loc?.url ? ` (${loc.url.replace(VITE_URL, '')}${loc.lineNumber ? `:${loc.lineNumber}` : ''})` : '';
     phone.logs.push(`${stamp()} [${type}] ${text}${type === 'error' || type === 'warning' ? where : ''}`);
-    if (type === 'error') phone.problems.push({ kind: 'console.error', text: `${text}${where}`, time: stamp() });
+    if (type === 'error') phone.problems.push({ kind: 'console.error', text: `${text}${where}`, url: loc?.url ?? '', time: stamp() });
   });
   page.on('pageerror', (err) => {
     const text = err?.stack || err?.message || String(err);
@@ -293,6 +295,9 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
     if (!/ERR_ABORTED|BLOCKED_BY_CLIENT/i.test(failure)) phone.logs.push(`${stamp()} [requestfailed] ${req.method()} ${req.url()} ${failure}`);
   });
   page.on('response', (res) => {
+    // Vite re-bundled its dependencies: this page holds stale module URLs, and only a reload gets the new ones.
+    // (Vite would push that reload over the socket we replaced above.)
+    if (res.status() === 504 && res.url().startsWith(VITE_URL) && !res.url().startsWith(`${VITE_URL}/api`)) phone.staleDeps = true;
     if (res.status() >= 400) phone.logs.push(`${stamp()} [http ${res.status()}] ${res.request().method()} ${res.url().replace(VITE_URL, '')}`);
   });
   page.on('framenavigated', (frame) => {
@@ -326,17 +331,22 @@ export function appPath(page) {
  * The shell marks readiness explicitly when it can (`<html data-oh-ready>` or `window.__OH_READY__`); without
  * a marker we fall back to "something is rendered, no boot/loading placeholder is showing".
  */
-export async function waitForApp(page, phone, { timeoutMs = 20_000 } = {}) {
+export async function waitForApp(page, phone, { timeoutMs = READY_MS * patience() } = {}) {
   await page.waitForFunction(
     () => {
-      if (window.location.hash.includes('devtoken=')) return false; // the SDK has not consumed the token yet
+      // The SDK has not consumed the token yet. (A kit's stand-alone demo page may not use the SDK at all.)
+      if (window.location.hash.includes('devtoken=') && !window.location.pathname.endsWith('.html')) return false;
       const html = document.documentElement;
       if (html.hasAttribute('data-oh-ready') || window.__OH_READY__ === true) return true;
       if (html.hasAttribute('data-oh-booting')) return false;
       const root = document.getElementById('root');
       if (!root || root.childElementCount === 0) return false;
       if (document.querySelector('[data-oh-loading], [data-oh-boot], [data-feature-loading]')) return false;
-      return (root.innerText || '').trim().length > 0 || root.querySelector('canvas, svg, img, button') !== null;
+      // The shell's splash screen and its skeleton while a feature's code is on its way.
+      if (root.querySelector('[role="status"][aria-label^="Opening"], [aria-busy="true"][aria-label="Loading"]')) return false;
+      const text = (root.innerText || '').trim();
+      if (/^(Opening|Loading) .{0,60}…$/.test(text)) return false;
+      return text.length > 0 || root.querySelector('canvas, svg, img, button') !== null;
     },
     undefined,
     { timeout: timeoutMs, polling: 100 },
@@ -348,16 +358,65 @@ export async function waitForApp(page, phone, { timeoutMs = 20_000 } = {}) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))).catch(() => {});
 }
 
+/**
+ * Run `load` (a navigation) and wait until the app is ready. A cold load that meets a dependency re-bundle of the
+ * shared dev server proves nothing about the app: its problems are dropped and the page is loaded again.
+ */
+async function loadUntilReady(phone, load, timeoutMs) {
+  const before = phone.problems.length;
+  phone.staleDeps = false;
+  await load();
+  for (let attempt = 1; ; attempt++) {
+    let failure = null;
+    await waitForApp(phone.page, phone, { timeoutMs }).catch((err) => (failure = err));
+    if (!phone.staleDeps || attempt > 3) {
+      if (failure) throw failure;
+      return;
+    }
+    phone.staleDeps = false;
+    phone.problems.length = before;
+    phone.logs.push('--- the dev server re-bundled its dependencies while this screen was loading: loading it again');
+    await sleep(500 * attempt);
+    await phone.page.reload({ waitUntil: 'domcontentloaded' });
+  }
+}
+
 /** Navigate a phone to an app path (optionally signing in with a dev token) and wait until it is ready. */
-export async function gotoApp(phone, appPathname, { token = null, timeoutMs = 20_000 } = {}) {
+export async function gotoApp(phone, appPathname, { token = null, timeoutMs = READY_MS * patience() } = {}) {
   const clean = appPathname.startsWith('/') ? appPathname : `/${appPathname}`;
   const url = `${VITE_URL}${clean}${token ? `#devtoken=${encodeURIComponent(token)}` : ''}`;
   // Navigating to the document that is already open would only change the hash; force a real page load so
   // "open" always means a cold start of that screen (this is what makes reload-and-resume checks honest).
   const sameDocument = phone.page.url().split('#')[0] === url.split('#')[0];
-  await phone.page.goto(url, { waitUntil: 'domcontentloaded' });
-  if (sameDocument) await phone.page.reload({ waitUntil: 'domcontentloaded' });
-  await waitForApp(phone.page, phone, { timeoutMs });
+  await loadUntilReady(phone, async () => {
+    await phone.page.goto(url, { waitUntil: 'domcontentloaded' });
+    if (sameDocument) await phone.page.reload({ waitUntil: 'domcontentloaded' });
+  }, timeoutMs);
+}
+
+/** Reload a phone where it is and wait until it is ready again. */
+export async function reloadApp(phone, { timeoutMs = READY_MS * patience() } = {}) {
+  await loadUntilReady(phone, () => phone.page.reload({ waitUntil: 'domcontentloaded' }), timeoutMs);
+}
+
+/**
+ * Problems of OTHER modules that every page meets in development: the app reads every module's manifest at start
+ * and renders the background blocks of every kit, so one half-written neighbour would fail everybody's run.
+ * Returns a short name of what failed, or null when the problem counts. (If the module under test really needs the
+ * broken file, its own screen does not come up and the run fails anyway.)
+ */
+export function neighbourNoise(problem, ownId) {
+  if (problem.kind !== 'console.error') return null;
+  const { text } = problem;
+  if (text.startsWith('Failed to load resource')) {
+    const m = String(problem.url ?? '').match(/\/(src\/(?:features|kits)\/([^/?#]+)\/[^?#]*)/);
+    return m && m[2] !== ownId ? m[1] : null;
+  }
+  // src/core/registry/ShellViews.tsx keeps each kit block behind its own error boundary, `Isolate`. React reports the
+  // error first, without saying whose it is; the boundary's own line right after it names the block and decides.
+  const block = text.match(/^\[shell\] block (([^:\s]+):\S+) in \S+ failed/);
+  if (block) return block[2] !== ownId ? `block ${block[1]}` : null;
+  return text.includes('error boundary you provided, Isolate.') ? '' : null;
 }
 
 // ---------------------------------------------------------------------------------------------------------

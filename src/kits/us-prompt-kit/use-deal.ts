@@ -1,0 +1,258 @@
+// useDeal (spec sections 3.4, 4.8, 4.9): one slot, two phones, the same cards. It reads the slot's documents, proposes a
+// deal when there is none, quietly replaces cards this phone must not show, and keeps the seen log up to date.
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
+import { db, now } from '@/core/sdk';
+import { allowed, isSession } from './consent';
+import { MAX_CHAIN, baseId, holdId, memberTag, resolveDeal, shardOf, slotOf, swapId } from './deals';
+import type { DealDoc, MadeWith, Resolved, ResolvedCard, SwapDoc } from './deals';
+import { dealBase, pickSwap, settingOf } from './dealer';
+import type { Dealt } from './dealer';
+import { useShard } from './hooks';
+import { chunksFor, retireWithText } from './local';
+import type { CustomDoc, Kit } from './store';
+import { COLL, contentLoaded, dealInput, poolOf, readKit, recordSeen, report, useContent, useKit } from './store';
+import type { Deal, DealOptions, DealRef, DealtCard, SessionOptions } from './types';
+
+type Options = DealOptions | SessionOptions;
+
+/** The options a deal was made with, for whichever phone needs to replace one of its cards. */
+export function optionsOf(resolved: Resolved): Options | null {
+  const base = resolved.base;
+  if (!base) return null;
+  const m = base.madeWith;
+  return {
+    seed: base.seed, maxDepth: base.cap, setting: m.setting,
+    ...(m.kind ? { kind: m.kind } : {}), ...(m.packs ? { packs: m.packs } : {}), ...(m.forms ? { forms: m.forms } : {}),
+    ...(m.vars ? { vars: m.vars } : {}), ...(m.minutes ? { minutes: m.minutes as SessionOptions['minutes'] } : {}),
+    ...(m.dive ? { dive: true } : {}),
+  };
+}
+
+function madeWith(opts: Options): MadeWith {
+  return {
+    setting: settingOf(opts),
+    ...(opts.kind ? { kind: opts.kind } : {}), ...(opts.packs ? { packs: opts.packs } : {}),
+    ...(isSession(opts) ? { minutes: opts.minutes, ...(opts.dive ? { dive: true } : {}) } : {}),
+    ...(opts.forms ? { forms: opts.forms } : {}), ...(opts.vars ? { vars: opts.vars } : {}),
+  };
+}
+
+/** May this phone show the card? My own dial counts, except inside a Dive you both chose. */
+export function showable(card: ResolvedCard, resolved: Pick<Resolved, 'cap'>, kit: Pick<Kit, 'myDial' | 'topicsOn' | 'mutes' | 'retired'>): boolean {
+  const cap = resolved.cap === 4 ? 4 : Math.min(resolved.cap, kit.myDial);
+  return allowed(card.card.prompt, { cap: cap as 1 | 2 | 3 | 4, topicsOn: kit.topicsOn, mutes: kit.mutes, retired: kit.retired });
+}
+
+/** A card that has to stay is covered on this phone, unless I answered it myself or it was only retired afterwards. */
+function covered(card: ResolvedCard, resolved: Pick<Resolved, 'cap'>, kit: Kit): boolean {
+  if (kit.me && card.holdTags.includes(memberTag(kit.me.id, kit.members))) return false;
+  return !showable(card, resolved, { ...kit, retired: card.held ? [] : kit.retired });
+}
+
+interface Slot { ref: DealRef; slot: string; shard: string }
+interface SwapPlan { index: number; id: string; doc: SwapDoc }
+
+/** One replacement for a card, or null when there is none. `ever` collects ids so several cards never get the same one. */
+function planSwap(
+  at: Slot, kit: Kit, resolved: Resolved, index: number, ever: string[], exclude: readonly string[] | undefined, light = false,
+): SwapPlan | null {
+  const opts = optionsOf(resolved);
+  const cur = resolved.cards[index];
+  if (!opts || !cur || !kit.me || cur.held || cur.chain >= MAX_CHAIN) return null;
+  const chunks = chunksFor(opts);
+  if (!contentLoaded(chunks)) return null;
+  const cap = resolved.cap === 4 ? 4 : (Math.min(resolved.cap, kit.effective) as 1 | 2 | 3);   // never past today's dials
+  const hit = pickSwap(poolOf(chunks), { ...opts, ...(exclude ? { exclude: [...exclude] } : {}) }, dealInput(kit, resolved.cap === 4), {
+    replaced: cur.card, index, generation: cur.chain + 1, dealSeed: opts.seed, cap, everInSlot: ever, day: at.ref.day,
+    ...(light ? { maxDepth: 2, preferCloser: true } : {}),
+  });
+  if (!hit) return null;
+  ever.push(hit.card.prompt.id);
+  return {
+    index, id: swapId(at.slot, index, cur.chain + 1, memberTag(kit.me.id, kit.members)),
+    doc: { k: 'swap', slot: at.slot, index, at: Math.max(now(), cur.at), replaces: cur.card.prompt.id, card: hit.card },
+  };
+}
+
+const writeSwap = (shard: string, plan: SwapPlan): void => {
+  db.set<DealDoc>(shard, plan.id, plan.doc).catch(report('swapping a card'));
+};
+
+/** Keeps the seen log and the written-question queue in step with a resolved slot. Safe to run any number of times. */
+function recordDeal(at: Slot, resolved: Resolved): void {
+  const usedNow = (id: string, when: number): void => {
+    const c = db.get<CustomDoc>(COLL.custom, id)?.data;
+    if (!c || (c.usedAt !== undefined && (c.usedSlot !== at.slot || c.usedAt === when))) return;
+    db.merge<CustomDoc>(COLL.custom, id, { usedAt: when, usedSlot: at.slot }).catch(report('marking a written question as used'));
+  };
+  const passedOn = (id: string, when: number): void => {
+    const c = db.get<CustomDoc>(COLL.custom, id)?.data;
+    if (!c || (c.usedAt !== undefined && c.usedSlot !== at.slot) || (c.passedAt ?? 0) >= when) return;
+    db.merge<CustomDoc>(COLL.custom, id, { usedAt: null, usedSlot: null, passedAt: when } as never).catch(report('returning a written question'));
+  };
+  for (const c of resolved.cards) {
+    const line = [...c.passed.map((card, i) => ({ card, at: c.passedAt[i] ?? c.at, kind: 'passed' as const })), { card: c.card, at: c.at, kind: 'shown' as const }];
+    for (const { card, at: when, kind } of line) {
+      const id = card.prompt.id;
+      if (card.source === 'echo') recordSeen(`echo.${id}`, when, kind, at.ref.scope);
+      else recordSeen(id, when, kind, at.ref.scope);
+      if (card.source === 'custom' && id.startsWith('cu.')) (kind === 'shown' ? usedNow : passedOn)(id.slice(3), when);
+    }
+  }
+}
+
+const unveiled = new Set<string>();     // cards someone chose to look at anyway, for as long as the app is open
+const veilKey = (slot: string, c: ResolvedCard): string => `${slot}|${c.index}|${c.card.prompt.id}`;
+
+export function useDeal(ref: DealRef | null, opts: DealOptions | SessionOptions | null): Deal {
+  const kit = useKit();
+  const at = useSlot(ref);
+  const { docs, loading, settled } = useShard(at?.shard ?? null);
+  const resolved = useMemo(() => (at ? resolveDeal(at.slot, docs) : null), [at, docs]);
+  const [unveils, bumpUnveils] = useReducer((n: number) => n + 1, 0);
+
+  const optsKey = opts ? JSON.stringify(opts) : '';
+  const wanted = useMemo<Options | null>(() => (optsKey ? (JSON.parse(optsKey) as Options) : null), [optsKey]);
+  const hasBase = resolved?.base != null;
+  const chunks = useMemo(() => {
+    const from = resolved && hasBase ? optionsOf(resolved) : wanted;
+    return from ? chunksFor(from) : [];
+  }, [resolved, hasBase, wanted]);
+  const content = useContent(chunks);
+  const known = kit.ready && !loading;                                       // dials, mutes and the slot are readable
+
+  // No deal yet and I was asked to make one. `synced` first: the partner's phone may already have dealt.
+  const proposal = useMemo<Dealt | null>(() => {
+    if (!at || !resolved || hasBase || !wanted || !known || !kit.synced || !settled || !content.ready || !kit.me) return null;
+    return dealBase(poolOf(chunksFor(wanted)), wanted, dealInput(kit, resolved.pact.agreed), at.ref.day);
+  }, [at, resolved, hasBase, wanted, known, settled, content.ready, kit]);
+
+  // Cards this phone must not show and nobody has answered yet: replaced before anything is painted.
+  const quiet = useMemo<SwapPlan[]>(() => {
+    if (!at || !resolved || !hasBase || !known || !content.ready) return [];
+    const ever = resolved.everInSlot.slice();
+    return resolved.cards.filter((c) => !c.held && !showable(c, resolved, kit))
+      .flatMap((c) => planSwap(at, kit, resolved, c.index, ever, wanted?.exclude) ?? []);
+  }, [at, resolved, hasBase, known, content.ready, kit, wanted]);
+
+  useLayoutEffect(() => {
+    if (!at || !kit.me) return;
+    if (proposal && wanted && proposal.cards.length > 0) {
+      const tag = memberTag(kit.me.id, kit.members);
+      if (resolveDeal(at.slot, db.list(at.shard)).base) return;
+      db.set<DealDoc>(at.shard, baseId(at.slot, tag), {
+        k: 'base', slot: at.slot, at: now(), seed: wanted.seed, cap: proposal.cap, recycled: proposal.recycled,
+        cards: proposal.cards, madeWith: madeWith(wanted),
+      }).catch(report('dealing'));
+      return;
+    }
+    if (quiet.length === 0) return;
+    const live = resolveDeal(at.slot, db.list(at.shard));                    // it may have moved on since this render
+    for (const plan of quiet) if (live.cards[plan.index]?.card.prompt.id === plan.doc.replaces) writeSwap(at.shard, plan);
+  }, [at, kit, proposal, quiet, wanted]);
+
+  useEffect(() => {
+    if (at && resolved?.base && known && quiet.length === 0) recordDeal(at, resolved);
+  }, [at, resolved, known, quiet]);
+
+  const shown = useRef('');                                                  // the slot whose cards were on screen already
+  const waiting = hasBase && (!known || quiet.length > 0
+    || (!content.ready && resolved!.cards.some((c) => !c.held && !showable(c, resolved!, kit)) && !content.failed));
+  const ready = hasBase && known && (!waiting || (at !== null && shown.current === at.slot));
+  useEffect(() => {
+    if (ready && at) shown.current = at.slot;
+  });
+
+  const cards = useMemo<DealtCard[]>(() => {
+    if (!ready || !at || !resolved) return [];
+    return resolved.cards.map((c) => ({
+      index: c.index, prompt: c.card.prompt, source: c.card.source, at: c.at, held: c.held,
+      veiled: covered(c, resolved, kit) && !unveiled.has(veilKey(at.slot, c)),
+      swapsLeft: c.held || !content.ready ? 0 : c.swapsLeft,
+      ...(c.card.role ? { role: c.card.role } : {}), ...(c.card.askedBy ? { askedBy: c.card.askedBy } : {}),
+      ...(c.card.askedFor ? { askedFor: c.card.askedFor } : {}), ...(c.card.echoOf ? { echoOf: c.card.echoOf } : {}),
+      ...(c.card.vars ? { vars: c.card.vars } : {}),
+    }));
+    // `unveils` is not read here: it says the unveiled set has changed
+  }, [ready, at, resolved, kit, content.ready, unveils]);
+
+  const actions = useMemo(() => dealActions(at, wanted?.exclude, bumpUnveils), [at, wanted]);
+  const empty = proposal !== null && proposal.cards.length === 0;
+  const idle = !at || (!hasBase && !wanted && known);
+  const status: Deal['status'] = ready ? 'ready' : hasBase ? 'loading' : empty ? 'empty' : idle ? 'idle' : 'loading';
+  return useMemo(() => ({
+    slot: at?.slot ?? '', status, cards, depth: resolved?.base ? resolved.cap : proposal?.cap ?? 1, recycled: resolved?.recycled ?? false,
+    ...(status === 'loading' && content.failed ? { offline: true as const } : {}), ...actions,
+  }), [at, status, cards, resolved, proposal, content.failed, actions]);
+}
+
+function useSlot(ref: DealRef | null): Slot | null {
+  const { scope, day, n } = ref ?? { scope: '', day: '', n: undefined };
+  return useMemo(() => {
+    if (!scope) return null;
+    const r: DealRef = { scope, day, ...(n !== undefined ? { n } : {}) };
+    return { ref: r, slot: slotOf(r), shard: shardOf(r) };
+  }, [scope, day, n]);
+}
+
+/** Every action reads the cache at the moment it runs, so a tap can never act on an outdated card. */
+function dealActions(at: Slot | null, exclude: readonly string[] | undefined, bump: () => void) {
+  const current = (): { kit: Kit; resolved: Resolved } | null => (at ? { kit: readKit(), resolved: resolveDeal(at.slot, db.list(at.shard)) } : null);
+  const swap = (index: number): 'swapped' | 'held' | 'none-left' => {
+    const s = current();
+    const card = s?.resolved.cards[index];
+    if (!at || !s || !card) return 'none-left';
+    if (card.held) return 'held';
+    if (card.swapsLeft <= 0) return 'none-left';
+    const plan = planSwap(at, s.kit, s.resolved, index, s.resolved.everInSlot.slice(), exclude);
+    if (!plan) return 'none-left';
+    writeSwap(at.shard, plan);
+    return 'swapped';
+  };
+  return {
+    swap,
+    retire: (index: number): void => {
+      const s = current();
+      const card = s?.resolved.cards[index];
+      if (!at || !s || !card || card.card.source === 'custom') return;
+      retireWithText(card.card.prompt.id, card.card.prompt.text);
+      if (card.held) return;
+      const plan = planSwap(at, readKit(), s.resolved, index, s.resolved.everInSlot.slice(), exclude);
+      if (plan) writeSwap(at.shard, plan);
+    },
+    hold: (index: number): void => {
+      const s = current();
+      const card = s?.resolved.cards[index];
+      if (!at || !s?.kit.me || !card) return;
+      const tag = memberTag(s.kit.me.id, s.kit.members);
+      if (card.holdTags.includes(tag)) return;
+      db.set<DealDoc>(at.shard, holdId(at.slot, index, tag), {
+        k: 'hold', slot: at.slot, index, at: Math.max(now(), card.at), promptId: card.card.prompt.id,
+      }).catch(report('holding a card'));
+    },
+    release: (index: number): void => {
+      const { me, members } = readKit();
+      if (at && me) db.del(at.shard, holdId(at.slot, index, memberTag(me.id, members))).catch(report('releasing a card'));
+    },
+    isCurrent: (index: number, promptId: string): boolean => {
+      const card = current()?.resolved.cards[index];
+      return !card || card.card.prompt.id === promptId;                      // not loaded yet is not an orphan
+    },
+    surfaceFrom: (index: number): void => {
+      const s = current();
+      if (!at || !s) return;
+      const ever = s.resolved.everInSlot.slice();
+      for (const card of s.resolved.cards) {
+        if (card.index <= index || card.held || card.card.prompt.depth <= 2) continue;
+        const plan = planSwap(at, s.kit, s.resolved, card.index, ever, exclude, true);
+        if (plan) writeSwap(at.shard, plan);
+      }
+    },
+    unveil: (index: number): void => {
+      const card = current()?.resolved.cards[index];
+      if (!at || !card) return;
+      unveiled.add(veilKey(at.slot, card));
+      bump();
+    },
+  };
+}

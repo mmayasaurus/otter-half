@@ -40,7 +40,7 @@ export interface Mark {
   early?: true;
   inPerson?: true;
   waved?: true;
-  /** set when the answer was taken back after opening and written again (it lives in the redo pair) */
+  /** set when the answer was taken back after opening and written again (it lives in an attempt pair) */
   redo?: true;
 }
 
@@ -100,6 +100,8 @@ export interface TideDraft {
   setAside?: SetAside | null;
   /** the displaced-answer note was dismissed */
   setAsideSeen?: true | null;
+  /** my first answer to this question was thanked for; answering it again later is not */
+  paid?: true | null;
 }
 
 export type Phase = 'fresh' | 'theirs-only' | 'theirs-sent' | 'mine-only' | 'mine-sent' | 'ready' | 'open';
@@ -129,7 +131,7 @@ function hash32(s: string): string {
   return h.toString(36);
 }
 
-const PROMPT_PART_MAX = 27;
+const PROMPT_PART_MAX = 26;
 
 /**
  * The sealed pair's id: the day plus the prompt, so answers to two different prompts can never unseal each
@@ -142,9 +144,17 @@ export function pairIdOf(dayId: LocalDay, promptId: string): string {
   return `${dayId}_${part}`;
 }
 
-/** The pair an answer goes into when its author took the first one back after opening and answers again. */
-export function redoPairIdOf(dayId: LocalDay, promptId: string): string {
-  return `${pairIdOf(dayId, promptId)}-r`;
+/** How often one answer can be taken back and written again; the seal kit keeps a tombstone per attempt. */
+export const MAX_REDO = 35;
+
+/**
+ * Where attempt `gen` of an answer lives. 0 is the pair itself. A taken-back answer leaves a tombstone there, so
+ * the next attempt goes into a pair of its own ('-r', '-r2', …) and is released at once.
+ */
+export function attemptPairId(dayId: LocalDay, promptId: string, gen: number): string {
+  const base = pairIdOf(dayId, promptId);
+  if (gen <= 0) return base;
+  return `${base}-r${gen === 1 ? '' : Math.min(gen, MAX_REDO).toString(36)}`;
 }
 
 export const draftIdOf = (dayId: LocalDay, member: MemberId): string => `${dayId}.${member}`;

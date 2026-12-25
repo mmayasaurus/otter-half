@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { TABLE_CAPS, TABLE_CATALOG, availableModes, catalogEntry } from './catalog';
+import { MESSAGES, REACTIONS, RULE_NAME_IDEAS, feedCopy, overCopy, turnCopy } from './copy';
+
+describe('the catalog', () => {
+  it('has 28 games with unique ids', () => {
+    expect(TABLE_CATALOG).toHaveLength(28);
+    expect(new Set(TABLE_CATALOG.map((e) => e.id)).size).toBe(28);
+  });
+  it.each(TABLE_CATALOG.map((e) => [e.id, e] as const))('%s is well formed', (id, e) => {
+    expect(id).toMatch(/^table-[a-z0-9-]+$/);
+    expect(e.blurb).toMatch(/\.$|\?$/);
+    expect(e.presets[0]).toEqual({ id: 'classic', title: 'Classic', kind: 'classic' });
+    expect(e.presets.filter((p) => p.kind === 'classic')).toHaveLength(1);
+    expect(new Set(e.presets.map((p) => p.id)).size).toBe(e.presets.length);
+    for (const p of e.presets) expect(p.kind === 'quick').toBe(p.id === 'quick');
+    expect([1, 2, 3]).toContain(e.weight);
+    expect(e.minutes[0]).toBeLessThanOrEqual(e.minutes[1]);
+    if (e.modes.includes('team')) expect(e.hidden).toBe(false);
+    expect(e.modes).toContain('partner');
+  });
+  it('offers only modes this build can do', () => {
+    expect(availableModes('table-chess')).toEqual(['partner', 'solo']);
+    expect(TABLE_CAPS.team || TABLE_CAPS.tabletop).toBe(false);
+    expect(() => catalogEntry('table-nope')).toThrow('not in the table catalog');
+  });
+});
+
+describe('copy', () => {
+  it('has eight reactions and twelve short rule names', () => {
+    expect(REACTIONS).toHaveLength(8);
+    expect(new Set(REACTIONS.map((r) => r.id)).size).toBe(8);
+    expect(RULE_NAME_IDEAS).toHaveLength(12);
+    for (const name of RULE_NAME_IDEAS) expect(name.length).toBeLessThanOrEqual(24);
+  });
+  it('words the turn item for each situation', () => {
+    const i = { title: 'Reversi', name: 'Sam' };
+    expect(turnCopy({ ...i, fresh: true })).toEqual({ title: 'Your turn in Reversi', body: 'Sam set up a new game.' });
+    expect(turnCopy({ ...i, scores: [12, 9] }).body).toBe('Sam made a move · 12 – 9');
+    expect(turnCopy({ ...i, scores: [12, 9], note: true }).body).toBe('Sam made a move and left a postcard.');
+    expect(turnCopy(i).body).toBe('Sam made a move.');
+  });
+  it('never says who lost or who kept whom waiting', () => {
+    const all = [
+      ...(['you-won', 'they-won', 'draw', 'together', 'called', 'called-off'] as const).flatMap((k) => Object.values(overCopy(k, { title: 'T', name: 'N' }))),
+      ...Object.values(MESSAGES).map((m) => (typeof m === 'string' ? m : m('N'))), feedCopy.win('T', 'N', [1, 2]), feedCopy.draw('T'),
+    ].join('\n');
+    expect(all).not.toMatch(/you lost|forfeit|waiting for you|days/i);
+  });
+});

@@ -50,22 +50,22 @@ function starPath(): string {
   return d + 'Z';
 }
 
-/** A disc of radius 15 plus eight triangular rays every 45 degrees (base 9 wide at radius 21, tip at 36). */
+/** A disc of radius 15 plus eight triangular rays every 45 degrees (base 13 wide at radius 20, tip at 36). */
 function sunPath(): string {
   let d = 'M50 35 A15 15 0 1 1 50 65 A15 15 0 1 1 50 35 Z';
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4;
     const ux = Math.cos(a);
     const uy = Math.sin(a);
-    const bx = 50 + ux * 21;
-    const by = 50 + uy * 21;
+    const bx = 50 + ux * 20;
+    const by = 50 + uy * 20;
     // base corners perpendicular to the ray; order chosen so the triangle is clockwise on screen
-    d += ` M${n(bx + uy * 4.5)} ${n(by - ux * 4.5)} L${n(50 + ux * 36)} ${n(50 + uy * 36)} L${n(bx - uy * 4.5)} ${n(by + ux * 4.5)} Z`;
+    d += ` M${n(bx + uy * 6.5)} ${n(by - ux * 6.5)} L${n(50 + ux * 36)} ${n(50 + uy * 36)} L${n(bx - uy * 6.5)} ${n(by + ux * 6.5)} Z`;
   }
   return d;
 }
 
-/** Two stacked bands, each 60 wide and 9 thick, one full sine period of amplitude 8, at y = 40 and y = 60. */
+/** Two stacked bands, each 60 wide and 12 thick, one full sine period of amplitude 8, at y = 38 and y = 62. */
 function wavePath(): string {
   const band = (cy: number): string => {
     const steps = 20;
@@ -77,23 +77,23 @@ function wavePath(): string {
       const y = cy - 8 * Math.sin(t * Math.PI * 2);
       const slope = (-8 * Math.cos(t * Math.PI * 2) * Math.PI * 2) / 60;
       const len = Math.hypot(1, slope);
-      const nx = (-slope / len) * 4.5;
-      const ny = (1 / len) * 4.5;
+      const nx = (-slope / len) * 6;
+      const ny = (1 / len) * 6;
       top.push(`${n(x - nx)} ${n(y - ny)}`);
       bottom.push(`${n(x + nx)} ${n(y + ny)}`);
     }
     return `M${top.join(' L')} L${bottom.reverse().join(' L')} Z`;
   };
-  return `${band(40)} ${band(60)}`;
+  return `${band(38)} ${band(62)}`;
 }
 
 /** A Y of driftwood coral: trunk, two arms and one short twig, every end rounded. */
 function branchPath(): string {
   return [
-    capsule(50, 82, 50, 52, 9),
-    capsule(50, 53, 31, 24, 9),
-    capsule(50, 53, 69, 24, 9),
-    capsule(51, 66, 72, 50, 8),
+    capsule(50, 80, 50, 52, 12),
+    capsule(50, 53, 31, 25, 11.5),
+    capsule(50, 53, 69, 25, 11.5),
+    capsule(51, 68, 74, 52, 10),
   ].join(' ');
 }
 
@@ -102,8 +102,8 @@ const PATHS: Record<SeaGlyph, string> = {
   ring: 'M50 16 A34 34 0 1 1 50 84 A34 34 0 1 1 50 16 Z M50 34 A16 16 0 1 0 50 66 A16 16 0 1 0 50 34 Z',
   pebble:
     'M50 14 Q54 14 57 18 L83 46 Q86 50 83 54 L57 82 Q54 86 50 86 Q46 86 43 82 L17 54 Q14 50 17 46 L43 18 Q46 14 50 14 Z',
-  leaf: 'M28 78 Q30 34 72 22 Q70 66 28 78 Z',
-  fish: 'M20 50 A24 15 0 1 1 68 50 A24 15 0 1 1 20 50 Z M64 50 L86 32 L86 68 Z',
+  leaf: 'M27 77 Q22 31 74 23 Q78 69 27 77 Z',
+  fish: 'M14 50 A25 17 0 1 1 64 50 A25 17 0 1 1 14 50 Z M57 50 L81 31 Q76 50 81 69 Z',
   fan: 'M50 84 L16 44 A36 36 0 0 1 84 44 Z',
   star: starPath(),
   sun: sunPath(),

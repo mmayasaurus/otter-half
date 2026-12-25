@@ -1,0 +1,75 @@
+/* The Locker's own pieces. Colours come from the app's tokens. The quiet room: small movements only, and none at all
+   under reduced motion (`data-still`, set by the page wrapper and by HoldButton). */
+.lk { --lk-clay: color-mix(in srgb, var(--oh-bad) 58%, var(--oh-ink)); --lk-clay-soft: color-mix(in srgb, var(--lk-clay) 14%, var(--oh-surface)); }
+
+.lk-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 3.5rem; padding: 0.625rem 1rem; text-align: left; color: var(--oh-ink); }
+.lk-rows > * + * { box-shadow: inset 0 1px 0 var(--oh-line); }
+.lk-row[data-stack='true'] { flex-direction: column; align-items: stretch; gap: 0.5rem; padding-block: 0.75rem; }
+a.lk-row:active, button.lk-row:active:not(:disabled) { background: color-mix(in srgb, var(--oh-surface-2) 70%, transparent); }
+.lk-row:focus-visible { outline-offset: -3px; border-radius: 1rem; }
+.lk-row__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lk-label { font-weight: 700; line-height: 1.3; }
+.lk-hint { margin-top: 0.125rem; font-size: 0.8125rem; line-height: 1.4; color: var(--oh-ink-2); }
+.lk-value { max-width: 55%; font-size: 0.875rem; font-weight: 600; color: var(--oh-ink-2); text-align: right; overflow-wrap: anywhere; }
+.lk-clay { color: var(--lk-clay); }
+.lk-off { opacity: 0.62; }
+
+/* A real switch input. Where the browser draws switches itself (iOS), it keeps its own look and tick. */
+.lk-switch { flex: none; appearance: none; -webkit-appearance: none; position: relative; width: 3.25rem; height: 2rem; margin: 0; border-radius: 999px; background: var(--oh-surface-2); box-shadow: inset 0 0 0 1.5px var(--oh-line-strong); transition: background-color 0.18s ease; cursor: pointer; }
+.lk-switch::after { content: ''; position: absolute; inset: 0.25rem auto auto 0.25rem; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: var(--oh-surface); box-shadow: 0 1px 2px rgb(var(--oh-shadow-rgb) / 0.45), inset 0 0 0 1.5px var(--oh-line-strong); transition: transform 0.2s ease; }
+.lk-switch:checked { background: var(--oh-primary); box-shadow: none; }
+.lk-switch:checked::after { transform: translateX(1.25rem); background: var(--oh-primary-ink); box-shadow: none; }
+.lk-switch:disabled { cursor: not-allowed; }
+.lk-switch-native { flex: none; accent-color: var(--oh-primary); transform: scale(1.1); }
+
+/* Radio groups: rows, and segments. The inputs stay in the page, so arrow keys and screen readers work by themselves. */
+.lk-set { border: 0; margin: 0; padding: 0; min-width: 0; }
+.lk-dot { flex: none; appearance: none; -webkit-appearance: none; width: 1.5rem; height: 1.5rem; margin: 0; border-radius: 999px; background: var(--oh-surface); box-shadow: inset 0 0 0 2px var(--oh-line-strong); }
+.lk-dot:checked { box-shadow: inset 0 0 0 7px var(--oh-primary); }
+.lk-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.25rem; padding: 0.25rem; border-radius: 1.1rem; background: var(--oh-surface-2); }
+.lk-segment { position: relative; display: grid; place-items: center; min-height: 2.75rem; padding: 0.25rem 0.375rem; border-radius: 0.9rem; font-size: 0.875rem; font-weight: 700; line-height: 1.2; text-align: center; color: var(--oh-ink-2); overflow-wrap: anywhere; cursor: pointer; }
+.lk-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.lk-segment:has(input:checked) { background: var(--oh-surface); color: var(--oh-ink); box-shadow: 0 1px 3px rgb(var(--oh-shadow-rgb) / 0.25), inset 0 0 0 1.5px var(--oh-line-strong); }
+.lk-segment:has(input:focus-visible) { outline: 3px solid var(--oh-primary); outline-offset: 1px; }
+
+.lk-time { min-height: 2.75rem; padding: 0.25rem 0.625rem; border-radius: 0.9rem; background: var(--oh-surface-2); box-shadow: inset 0 0 0 1.5px var(--oh-line-strong); color: var(--oh-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.lk-hold { position: relative; overflow: hidden; isolation: isolate; width: 100%; min-height: 3.25rem; padding: 0.5rem 1.25rem; border-radius: 1.25rem; font-weight: 800; background: var(--oh-surface-2); color: var(--oh-ink); box-shadow: inset 0 0 0 1.5px var(--oh-line-strong); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.lk-hold::before { content: ''; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--oh-primary) 30%, transparent); transform: scaleX(0); transform-origin: left; transition: transform 160ms ease-out; }
+.lk-hold[data-tone='calm-danger'] { color: var(--lk-clay); }
+.lk-hold[data-tone='calm-danger']::before { background: color-mix(in srgb, var(--lk-clay) 22%, transparent); }
+.lk-hold[data-holding='true']::before { transform: scaleX(1); transition: transform var(--lk-hold) linear; }
+.lk-hold:disabled { opacity: 0.55; }
+
+/* Two key slots. Only mine ever turns: the other one shows nothing until the switch is open for both. */
+.lk-keys { flex: none; display: flex; gap: 0.25rem; color: var(--oh-ink-3); }
+.lk-key { width: 1.75rem; height: 1.75rem; }
+.lk-key g { transform-origin: 50% 50%; transform-box: view-box; transition: transform 220ms ease-out; }
+.lk-key[data-on='true'] { color: var(--oh-primary); }
+.lk-key[data-on='true'] g { transform: rotate(90deg); }
+.lk-keys[data-open='true'] .lk-key { color: var(--oh-good); }
+.lk-keys[data-glow='true'] .lk-key { animation: lk-glow 600ms ease-out; }
+.lk-fade { animation: lk-fade 150ms ease-out; }
+
+.lk-list .lk-row { animation: lk-in 200ms ease-out both; animation-delay: calc(var(--i, 0) * 20ms); }
+.lk-word { animation: lk-set 180ms ease-out both; animation-delay: calc(var(--i, 0) * 80ms); }
+.lk-stamp { animation: lk-stamp 260ms ease-out both; transform-origin: 50% 50%; transform-box: fill-box; }
+.lk-wave { animation: lk-wave 900ms ease-in-out 1; transform-origin: 50% 90%; }
+.lk-ripple { transform-origin: 50% 50%; transform-box: fill-box; opacity: 0; }
+.lk-ripple[data-go='true'] { animation: lk-ripple 2.4s ease-out 1; }
+.lk-ribbon { stroke-dasharray: 60; animation: lk-draw 400ms ease-out both; }
+
+@keyframes lk-in { from { opacity: 0; transform: translateX(12px); } }
+@keyframes lk-fade { from { opacity: 0; } }
+@keyframes lk-set { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes lk-glow { 40% { filter: drop-shadow(0 0 6px currentColor); } }
+@keyframes lk-stamp { from { opacity: 0; transform: rotate(-14deg) scale(1.5); } }
+@keyframes lk-wave { 25%, 75% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes lk-ripple { from { opacity: 0.7; transform: scale(0.2); } to { opacity: 0; transform: scale(1); } }
+@keyframes lk-draw { from { stroke-dashoffset: 60; } to { stroke-dashoffset: 0; } }
+
+.lk[data-still='true'] *, .lk[data-still='true'] *::before, .lk[data-still='true'] *::after { animation: none !important; transition: none !important; }
+/* …but a hold still has to show how far along it is: it steps instead of gliding. */
+.lk[data-still='true'] .lk-hold[data-holding='true']::before { transition: transform var(--lk-hold) steps(4, end) !important; }
+
+.lk-title:focus { outline: none; }

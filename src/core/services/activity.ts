@@ -1,6 +1,6 @@
 // The shared activity feed: notable moments either partner (or both) can look back on.
 //
-// Documents: core.activity.<YYYY-MM>/<id> → ActivityData. One collection per calendar month keeps every load
+// Documents: core.activity.<YYYY-MM>/<id> → ActivityData. One collection per month (UTC) keeps every load
 // small; the hook reads the newest months first and only reaches further back when it needs more items.
 //   id = safeId(key) for a post with an idempotency key (both phones posting the same moment make one item)
 //   id = newId()     otherwise
@@ -9,10 +9,11 @@ import { db, newId, now, useSession } from '@/core/sdk';
 import type { Doc, Json } from '@/core/sdk';
 import { activityShard, cleanPredicate, describeActivity, mergeActivity, monthsBack } from './activity.logic';
 import type { ActivityData, ActivityItem, ActivityLine } from './activity.logic';
-import { day, useToday } from './clock';
-import { addMonths } from './day';
+import { useToday } from './clock';
+import { addMonths, utcMonth } from './day';
 import { safeId } from './ids';
 import { clip } from './inbox.logic';
+import { loadQuietly } from './load';
 import * as who from './who';
 
 export interface ActivityPost {
@@ -39,13 +40,13 @@ export type ActivityFeed = ActivityEntry[] & {
   /** The same entries as a plain array, for `const { items } = useActivity()`. */
   items: ActivityEntry[];
   loading: boolean;
-  /** True when older months exist that have not been looked at yet. */
+  /** True when there are older entries, or older months that have not been looked at yet. */
   hasMore: boolean;
-  /** Look two months further back. */
+  /** Show up to `limit` more, reaching into older months as needed. */
   loadMore(): void;
 };
 
-/** Months loaded up front, and how far back the hook reaches by itself to fill `limit`. */
+/** Months loaded up front, and how far back the hook reaches by itself to fill one page. */
 const INITIAL_MONTHS = 2;
 const AUTO_MONTHS = 12;
 
@@ -69,14 +70,6 @@ function describe(item: Pick<ActivityData, 'by' | 'text' | 'together'>): Activit
   return describeActivity(item, who.meOrNull()?.id ?? '', who.nameOf);
 }
 
-async function loadQuietly(coll: string): Promise<void> {
-  try {
-    await db.load(coll);
-  } catch {
-    /* offline with a cold cache: carry on with what is there */
-  }
-}
-
 const posting = new Set<string>();
 
 async function post(opts: ActivityPost): Promise<string | null> {
@@ -87,7 +80,7 @@ async function post(opts: ActivityPost): Promise<string | null> {
   }
   const key = typeof opts.key === 'string' && opts.key.trim() ? opts.key.trim() : null;
   const at = now();
-  const month = day.monthKey(at);
+  const month = utcMonth(at);
   const data: ActivityData = {
     by: member.id,
     feature: opts.feature,
@@ -127,9 +120,20 @@ export const activity = {
   post,
   /** Word an item for the signed-in viewer: "You won …", "Sam won …", "You two won …". */
   describe,
-  /** Remove an item (for undo). `at` is the item's timestamp, which tells which month it lives in. */
-  async remove(item: Pick<ActivityItem, 'id' | 'at'>): Promise<void> {
-    await db.del(activityShard(day.monthKey(item.at)), item.id);
+  /**
+   * Remove an item (for undo): by the `key` it was posted with (looks at this month and the last), or by the item
+   * itself. Fine to call when it is already gone.
+   */
+  async remove(target: string | Pick<ActivityItem, 'id' | 'at'>): Promise<void> {
+    if (typeof target !== 'string') {
+      await db.del(activityShard(utcMonth(target.at)), target.id);
+      return;
+    }
+    const id = safeId(target.trim());
+    const month = utcMonth(now());
+    const shards = [activityShard(month), activityShard(addMonths(month, -1))];
+    await Promise.all(shards.map(loadQuietly));
+    await Promise.all(shards.filter((coll) => db.get(coll, id)).map((coll) => db.del(coll, id)));
   },
 };
 
@@ -175,37 +179,46 @@ function useLoadingAny(colls: string[]): boolean {
 
 /**
  * The couple's feed, newest first, already worded for the viewer (`entry.line.text`).
- * Returns an array that also carries `items`, `loading`, `hasMore` and `loadMore()`.
+ * Returns an array that also carries `items`, `loading`, `hasMore` and `loadMore()`. It starts with `limit`
+ * entries; every loadMore() shows up to `limit` more.
  */
 export function useActivity(limit = 30): ActivityFeed {
   const session = useSession();
-  const today = useToday();
-  const month = today.slice(0, 7);
-  const earliest = session.space ? day.monthKey(session.space.createdAt) : month;
+  useToday(); // re-render on a new day, so a new month is picked up
+  const month = utcMonth(now());
+  const created = session.space ? utcMonth(session.space.createdAt) : month;
+  const earliest = created < month ? created : month;
+  const [pages, setPages] = useState(1);
   const [depth, setDepth] = useState(INITIAL_MONTHS);
+  const shown = Math.max(0, limit) * pages;
 
   const months = useMemo(() => monthsBack(month, depth, earliest), [month, depth, earliest]);
   const colls = useMemo(() => months.map(activityShard), [months]);
   const lists = useShards(colls);
   const loading = useLoadingAny(colls);
-  const hasMore = months.length === depth; // not stopped by the Raft's first month yet
+  const olderMonths = months[months.length - 1] > earliest;
 
   const meId = session.me?.id ?? '';
   const partnerName = session.partner?.name ?? null;
   const partnerId = session.partner?.id ?? null;
 
-  const entries = useMemo(() => {
+  const merged = useMemo(() => {
     const items = lists.map((docs) => docs.map(toItem).filter((item): item is ActivityItem => item !== null));
+    return mergeActivity(items, Number.POSITIVE_INFINITY);
+  }, [lists]);
+  const entries = useMemo(() => {
     const nameOf = (id: string): string | null => (id === partnerId ? partnerName : who.nameOf(id));
-    return mergeActivity(items, Math.max(0, limit)).map((item) => ({ ...item, line: describeActivity(item, meId, nameOf) }));
-  }, [lists, limit, meId, partnerId, partnerName]);
+    return merged.slice(0, shown).map((item) => ({ ...item, line: describeActivity(item, meId, nameOf) }));
+  }, [merged, shown, meId, partnerId, partnerName]);
 
-  // Quiet recent months: reach further back by itself until the list is full or a year has been covered.
+  // Quiet recent months: reach further back by itself until the page is full or a year has been covered.
+  const missing = merged.length < shown;
   useEffect(() => {
-    if (!loading && hasMore && entries.length < limit && depth < AUTO_MONTHS) setDepth((d) => d + 1);
-  }, [loading, hasMore, entries.length, limit, depth]);
+    if (!loading && olderMonths && missing && depth < AUTO_MONTHS * pages) setDepth((d) => d + 1);
+  }, [loading, olderMonths, missing, depth, pages]);
 
-  const loadMore = useCallback(() => setDepth((d) => d + 2), []);
+  const hasMore = merged.length > shown || olderMonths;
+  const loadMore = useCallback(() => setPages((p) => p + 1), []);
 
   return useMemo(() => {
     const feed = [...entries] as ActivityFeed;

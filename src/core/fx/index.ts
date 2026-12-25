@@ -5,7 +5,8 @@
 export { sfx, semitones, MAX_VOICES } from './sfx';
 export type { SfxOptions } from './sfx';
 export { SFX_NAMES } from './synth';
-export type { SfxName, ToneOptions } from './synth';
+export type { NoiseOptions, SfxName, ToneOptions } from './synth';
+export { audioContext, musicBus } from './audio';
 export { music } from './music';
 export type { MusicMood, MusicOptions } from './music';
 export { haptics, HAPTIC_PATTERNS } from './haptics';

@@ -4,8 +4,8 @@ Feature · size M · priority 1 · route `/f/word-tide-table`
 Depends on: `word-kit`, `word-puzzle-kit`, `word-play-kit`, `word-duo-kit` (plus `@/core/*`).
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/word/_overview.md` (sections 3, 4, 6 and 8).
 
-The four kit specs were not written when this spec was produced. Kit calls below use the signatures sketched
-in the overview (section 4). Section 11 lists every assumption made about them and what to do if a kit differs.
+The four kits are built. Kit calls below follow their real `index.ts` and `README.md` (checked after they were
+coded); section 11 lists the facts this module leans on, and "Changes" at the end says what moved.
 
 Vocabulary used throughout:
 
@@ -105,7 +105,7 @@ Layout, top to bottom:
    - *Some bites left*: nothing.
    - *I finished, partner has not* (state "sealed"): `SealedWaiting` with the copy "Sealed until Robin plays.
      Meanwhile:" and exactly three actions (see 4.9). Above it, the tease composer (3.6) until a tease is
-     saved or skipped; afterwards my tease with a "Change" link.
+     saved or skipped; afterwards my tease, read-only.
    - *Both finished, I have not watched the reveal*: a large accent button "Open the reveal" with both otters
      peeking over it. This state replaces the bite cards' primary button.
    - *Both finished, reveal watched*: a summary card: tide name, "Robin 7 · Sam 6 · together 13 of 18",
@@ -130,8 +130,8 @@ States:
   "Practice tide" as the action. It resolves by itself when the connection returns.
 - **Table from a newer build** (`payload.v` greater than this build supports): "Your partner's phone has a
   newer Tide Table. Close and reopen Otter Half to catch up." Practice stays available.
-- **Day rolls over while the screen is open**: the screen re-reads `raftDayKey()` every 30 seconds and on
-  `visibilitychange`; when it changes, Today re-renders for the new day and the old day is closed (4.8).
+- **Day rolls over while the screen is open**: `useRaftDay().dayKey` (word-duo-kit) changes by itself at the
+  rollover and after a wake-up; Today re-renders for the new day and the old day is closed (4.8). No polling here.
 
 ### 3.2 Bite frame (shared by scored, replay and practice)
 
@@ -207,8 +207,9 @@ Purpose: change the start word into the target word one letter at a time.
 - Three suggestion chips drawn from the tease lines (section 6), seeded by day so they are stable; tapping
   one fills the field.
 - Helper text: "No spoilers. Unless you're feeling generous."
-- Buttons "Leave it" and "Skip". Saving shows the bubble as my partner will see it, with "Change".
-- A tease can be changed or removed until my partner finishes. After that it is read-only.
+- Buttons "Leave it" and "Skip". A small line under the field says "Once it's left, it's left."
+- Saving shows the bubble as my partner will see it. One tease per table, first writer wins, never edited
+  (`usePuzzle().setTease`). If my partner's got there first, the composer is replaced by theirs.
 
 ### 3.7 Reveal (`/reveal/:dayKey`)
 
@@ -302,9 +303,11 @@ Practice trio `n` uses length `[4, 5, 6][n % 3]`.
 ### 4.2 Generating and storing the table
 
 The first phone to open a day generates the table and stores it through
-`usePuzzle<TidePayload>('word-tide-table', dayKey, generate)` (create if absent). Every other open reads it.
-Generation needs the `core` dictionary, so the Today screen mounts the `usePuzzle` call only once
-`useDictionary('core')` is `ready`.
+`usePuzzle<TidePayload>('word-tide-table', dayKey, generate, { kind: 'daily', genVersion, dictVersion, enabled })`
+(create if absent). Every other open reads it. Generation needs the `core` dictionary and the Raft's own day, so
+`enabled` is true once the table is already stored, or once `useDictionary('core')` is `ready` and
+`useRaftDay().ready` is true. The hook's status `'offline'` is the "needs a moment online" state of 3.1 and
+`'error'` the retry state. The stored table, not the seed, is the truth.
 
 `generateDay(dict, seed, opts: { codeLength, avoid })` is pure. `seed` is
 `dailySeed('word-tide-table', 'daily', dayKey)`; practice uses kind `'practice'` and key `String(n)`.
@@ -480,6 +483,14 @@ is already set (if `round.mine` exists and `submittedAt` is missing, just merge 
 that shows the day (Today, Reveal, Shoreline) runs `useDayOutcome(dayKey)`, which settles the day once
 (section 7): together moment, tally, day record, milestones.
 
+The round is `useSealedRound<DayResult>('word-tide-table', dayKey, { closesAt: raftDayClose(dayKey), notify })`.
+`raftDayClose` is the next rollover plus the kit's 30-minute grace. From that instant the kit shows both phones
+whatever was sealed, with no write, and refuses any further `submit` with `DuoError 'closed'`. A result that comes
+after it therefore goes into the open day record instead, as `late` (section 5).
+
+**Whose result to show.** Every reader uses one helper: `resultFor(member) = sealed result ?? days/<dayKey>
+.members[member].late ?? null`. `late` is written and read only after `raftDayClose(dayKey)`.
+
 **Closing a past day.** Results must unseal at rollover even if a partner never finished. A `DayCloser`
 component (renders nothing; one instance per day so the sealed-round hook can be used) runs for:
 - every past day with a stored table and no day-record entry for me, newest first, at most 10 per mount of
@@ -490,18 +501,25 @@ Steps, in order:
 
 1. Wait for `db.load('word-tide-table.progress')` and `db.load('word-tide-table.sealed')`.
 2. If `round.mine` is null and my progress has no `submittedAt`: build a closing `DayResult` from my progress
-   with `closingResult(progress, payload)` and `round.submit` it:
+   with `closingResult(progress, payload)` (nothing at all if I played no bite: skip to step 4):
    - a bite that ended keeps its result;
    - a bite that was started but not ended is recorded as unsolved with what was done (Code: the guesses
      made; Tangle: time at the cap, nudges and tries as recorded; Stones: the path and laid count) and 0 drops;
    - a bite never started is `null`;
    - `complete` is true only if all three bites had ended (this covers a crash between the third bite and
      the submit).
-3. `round.forceReveal()`.
-4. Merge my part of the day record (section 5).
+3. If the grace is still running (`now() < raftDayClose(dayKey)`): a `complete` result is submitted as usual; a
+   partial one waits, and this step runs again when the grace is over (or on the next visit). After the grace, or
+   when `submit` throws `'closed'`: it is a late result. `'already-submitted'` means another device of mine was
+   first: keep that one.
+4. Merge my part of the day record (section 5), with `late` when step 3 found a late result. Then merge
+   `submittedAt`. Never call `forceReveal()`: it would shut out a partner who is still inside the grace.
+
+A late result that is `complete` still counts: when both `resultFor` values are complete the day is both-played,
+whichever way each arrived, and `useDayOutcome` settles it.
 
 After closing, that day's scored bites are no longer playable by me. **Grace:** a scored bite screen for a
-past day stays usable only while `round.mine` is null and that bite was started and not ended (I was
+past day stays usable only until `raftDayClose(dayKey)`, and only while `round.mine` is null and that bite was started and not ended (I was
 mid-bite at rollover). A bite that was not started redirects to `/shore/:dayKey`.
 
 What a partner sees of the other's unfinished day: nothing until the other phone has closed that day, which
@@ -510,29 +528,28 @@ by my partner's phone.
 
 ### 4.9 Never a dead end: waiting actions and the deep-link strip
 
-`SealedWaiting` always gets exactly three actions, the first three available from this ordered list:
+`SealedWaiting` always gets exactly three actions (`DuoAction[]`; the kit wants solo practice first). The first is
+always "Practice tide" → `link('word-tide-table', '/practice/<n>/code')`. The other two are the first two available
+from this ordered list:
 
-1. "Today's Anemone" → `link('word-anemone', '/')`
-2. My oldest unread inbox item with `kind: 'turn'` from a `word-` feature → its title and link
+1. My oldest unread inbox item with `kind: 'turn'` from a `word-` feature → its title and link
+2. "Today's Anemone" → `link('word-anemone', '/')`
 3. "Crack a Kelp Code" → `link('word-kelp-code', '/')`
-4. "Practice tide" → `link('word-tide-table', '/practice/<n>/code')`
-5. "Yesterday's shoreline" → `/shore/<yesterday>` (if a table is stored)
-6. "Browse the archive" → `/archive`
-
-"Practice tide" is always included: if it is not among the first three, it replaces the third.
+4. "Yesterday's shoreline" → `/shore/<yesterday>` (if a table is stored)
+5. "Browse the archive" → `/archive`
 
 The "More on the Word Shore today" strip lists, in order: `word-anemone` ("Anemone"), `word-kelp-code`
 ("Kelp Code"), `word-tidepool` ("Tidepool"), `word-flotsam` ("Flotsam"), `word-raft-tiles` ("Raft Tiles"),
 `word-squid-ink` ("Squid Ink"). An entry is shown only if that feature id is registered and not `hidden`
-(lookup from `@/core/registry`). Entries 1 and 3 of the waiting list follow the same rule.
+(lookup from `@/core/registry`). The Anemone and Kelp Code entries of the waiting list follow the same rule.
 
 ### 4.10 Tease rules
 
-- Only a partner whose result is submitted while the other's is not may write or change the tease.
-- Text is trimmed, inner whitespace collapsed, line breaks removed, cut to 60 characters. Empty text removes
-  the tease.
-- Stored on the day's table document (`tease: { by, text }`) with a plain merge. If both partners somehow
-  write one, the last write wins.
+- Only a partner whose result is submitted while the other's is not may write the tease.
+- Text is trimmed, inner whitespace collapsed, line breaks removed, cut to 60 characters. Empty text cannot be left.
+- Stored on the day's table document (`tease: { by, text, at }`) by the kit's `setTease(text)`, which is
+  compare-and-set: one per table, the first writer wins and it cannot be changed or removed. Needs a connection;
+  offline, keep the text in the field and say "Your tease needs a connection."
 - Shown to the other partner on Today until they finish, then as a caption on the reveal and the shoreline.
 
 ---
@@ -544,9 +561,9 @@ All collections are in this module's namespace. Collections marked "kit" are rea
 
 | Collection | Doc id | Written by | Privacy | Write kind |
 |------------|--------|-----------|---------|------------|
-| `word-tide-table.daily` (kit) | `<dayKey>` | first opener (create); tease author (merge) | shared, answers veiled | create: compare-and-set "must not exist" (kit). Tease: plain `db.merge` |
-| `word-tide-table.sealed` (kit) | kit-defined (`<dayKey>:<memberId>`) | each partner once | sealed until both exist, or force-revealed | kit `submit` |
-| `word-tide-table.progress` | `<dayKey>:<memberId>` | its member only | **private** (`{ private: true }` on create) | plain `db.set` on create, `db.merge` after |
+| `word-tide-table.daily` (kit) | `<dayKey>` | first opener (create); tease author | shared, answers veiled | create: compare-and-set "must not exist" (kit). Tease: kit `setTease`, once |
+| `word-tide-table.sealed` (kit) | kit-defined | each partner once, before the close | casually sealed (scrambled, not server-locked) until both exist or `closesAt` passes | kit `submit` |
+| `word-tide-table.progress` | `<dayKey>.<memberId>` | its member only | **private** (`{ private: true }` on create) | plain `db.set` on create, `db.merge` after |
 | `word-tide-table.days` | `<dayKey>` | both partners | shared | plain `db.merge` (each writes only keys it owns, see below) |
 | `word-tide-table.tally` (kit) | kit-defined | kit | shared | kit |
 
@@ -567,20 +584,21 @@ interface TidePayload {
   stones: { start: Word; target: Word; par: number;
             veiledPath: string };       // common path, comma-joined, excludes start, includes target
 }
-// StoredPuzzle also carries: genVersion, dictVersion, createdBy, createdAt, tease?: { by, text }
+// StoredPuzzle also carries: genVersion, dictVersion, createdBy, createdAt, tease?: { by, text, at }
 
-// word-tide-table.progress/<dayKey>:<memberId>   (private to its author)
+// word-tide-table.progress/<dayKey>.<memberId>   (private to its author; ids allow no colon)
 interface DayProgress {
   dayKey: string;
   code?:   { guesses: Word[]; startedAt: number; endedAt?: number; solved?: boolean };
   tangle?: { startedAt: number; calm: boolean; nudges: ('first' | 'lock')[]; tries: number;
              endedAt?: number; ms?: number; solved?: boolean; found?: Word };
   stones?: { startedAt: number; path: Word[]; laid: Word[]; lifts: number; otter: boolean;
+             otterWord?: Word;          // the stone the otter laid, for its paw print
              endedAt?: number; solved?: boolean };
   submittedAt?: number;                 // my sealed result has been submitted
   teaseSkipped?: boolean;
   revealSeenAt?: number;
-  sent?: { finished?: true; notified?: true; bestTangle?: true; bestDay?: true };
+  sent?: { finished?: true; bestTangle?: true; bestDay?: true };
 }
 
 // The sealed result, one per partner per day (R of useSealedRound<DayResult>)
@@ -591,15 +609,16 @@ interface DayResult {
   code:   { guesses: Word[]; solved: boolean; drops: Drops } | null;
   tangle: { ms: number; calm: boolean; nudges: number; tries: number; solved: boolean;
             found?: Word; drops: Drops } | null;
-  stones: { path: Word[]; laid: number; lifts: number; otter: boolean; solved: boolean;
-            drops: Drops } | null;
+  stones: { path: Word[]; laid: number; lifts: number; otter: boolean; otterWord?: Word;
+            solved: boolean; drops: Drops } | null;
   total: number;                        // 0..9
 }
 
 // word-tide-table.days/<dayKey>   (the archive index; open information only)
 interface DayRecord {
   dayKey: string;
-  members: { [memberId: string]: { drops: (Drops | null)[]; total: number; complete: boolean } };
+  members?: { [memberId: string]: { drops: (Drops | null)[]; total: number; complete: boolean;
+              late?: DayResult } };     // only when the result came after the round had closed (4.8)
   bothPlayed?: true; combined?: number; tide?: TideId;
   settled?: true;                       // once-only effects for a both-played day have been fired
 }
@@ -611,7 +630,7 @@ Rules for these documents:
   an end). Arrays are replaced whole by merge patches; they are small. Before each write the reducer reads the
   latest document from `db.get`, so a second device of the same member does not clobber more than one action.
   Feedback marks are never stored; they are recomputed from the answer.
-- **Sealed results** are about 0.5 KB. Marks are not stored.
+- **Sealed results** are about 0.5 KB (the kit's limit is 2,000 bytes). Marks are not stored.
 - **Day records** hold only information that is already open. A phone writes `members[myId]` when it closes
   a day or when the round is revealed, and may also write `members[partnerId]` from the revealed result (the
   values are identical, so the merge is idempotent). `bothPlayed`, `combined`, `tide` and `settled` are
@@ -623,11 +642,12 @@ Settings (platform `useMySetting`, synced across my devices):
 
 | Key | Type | Default |
 |-----|------|---------|
-| `word-tide-table.calm` | boolean | `false` |
-| `word-tide-table.keyboard` | `'qwerty' \| 'abc'` | `'qwerty'` |
 | `word-tide-table.revealLetters` | boolean | `false` |
 | `word-tide-table.practiceN` | number | `0` |
-| `word-tide-table.seenHowTo` | boolean | `false` |
+
+Calm mode and keyboard layout are domain-wide preferences of `word-play-kit`: read them with `useCalmMode()` and
+`useWordPrefs()`, and put `<WordPrefsSection />` in the settings sheet. The first-visit how-to is
+`useHowTo('word-tide-table')`. This module stores none of the three itself.
 
 ---
 
@@ -720,9 +740,9 @@ All rewards go through `wordMoment('word-tide-table', event)`; this module names
 
 | When | Call | Fired by | Once-only guard |
 |------|------|----------|-----------------|
-| I finish all three scored bites | `{ type: 'finished', mode: 'solo', outcome: allThreeSolved ? 'clear' : 'miss' }` | my phone | `progress.sent.finished` (merge the flag first, then call) |
-| Day becomes both-played | `{ type: 'together', reason: 'tide-table:' + dayKey }` | whichever phone runs `useDayOutcome` first | `days/<dayKey>.settled` (merge first, then call); the reason string is unique per day so the kit's reward key is too |
-| Day becomes both-played | `tally.markToday()` (see section 11 for past-day handling) | same | same |
+| I finish all three scored bites | `{ type: 'finished', ref: dayKey, mode: 'solo', outcome: allThreeSolved ? 'clear' : 'miss' }` | my phone | `progress.sent.finished` (merge the flag first, then call) |
+| Day becomes both-played | `{ type: 'together', ref: dayKey, reason: 'tide-table' }` | whichever phone runs `useDayOutcome` first | `days/<dayKey>.settled` (merge first, then call); `ref` is the kit's idempotency key, so a second phone pays nothing |
+| Day becomes both-played | nothing to call: `together` marks today's tally itself. A day settled after its rollover marks the day it was settled on; accepted, the tally only grows | — | — |
 | Combined drops = 18 | `{ type: 'milestone', key: 'king-tide:' + dayKey, feedText: 'rode a King Tide: a perfect Tide Table for both', link: link('word-tide-table', '/shore/' + dayKey) }` | same | same |
 | Tally reaches 10, 25, 50, 100, 200, 365, 500 | `{ type: 'milestone', key: 'tally:' + n, feedText: 'read the Tide Table together for the ' + n + 'th time', link }` | same | same |
 | I solve Tangle in clock mode with no nudges | `{ type: 'best', key: 'tangle-ms', value: ms, higherIsBetter: false }` | my phone | `progress.sent.bestTangle` |
@@ -735,9 +755,9 @@ Notifications (inbox). Exactly one kind:
 
 | Trigger | To | Call |
 |---------|----|------|
-| I submit my complete result and my partner's was already in | my partner (the first finisher) | `notify.partner({ feature: 'word-tide-table', kind: 'info', title: "Today's tide is in", body: 'Your reveal is ready.', link: link('word-tide-table', '/reveal/' + dayKey), key: 'word-tide-table:reveal:' + dayKey })`, guarded by `progress.sent.notified` |
+| I submit my complete result and my partner's was already in | my partner (the first finisher) | Sent by the kit from inside `submit`. This module only supplies the text through `useSealedRound`'s option `notify: { title: "Today's tide is in", body: 'Your reveal is ready.', link: link('word-tide-table', '/reveal/' + dayKey) }`. Do not send a second one |
 
-Cleared with `notify.clear(key)` when the recipient opens the reveal or the day's shoreline. Never sent:
+Call `round`'s `markSeen()` when the recipient opens the reveal or the day's shoreline: it clears the item. Never sent:
 "you haven't played", anything about a tease, anything about a partner's progress.
 
 Activity feed: only the two `milestone` events above. A routine both-played day is not posted.
@@ -827,19 +847,21 @@ Accessibility requirements:
    and A's inbox item is cleared when A opens the reveal.
 10. If both partners score 9, exactly one King Tide post appears in the activity feed.
 11. Before both have finished, no screen on either phone shows the other partner's guesses, times, stones or
-    drops, and the partner's progress document is not readable from the other phone.
+    drops, and the partner's progress document is not readable from the other phone. (The sealed result itself is
+    scrambled in a shared document, not locked by the server: honour system, as in the overview.)
 12. Rollover with only A finished: on the next day both phones show a "Yesterday's shoreline" card; it shows
     the answers and A's results with the label "Solo paddle"; B is offered "Play it unscored" before the
     answers; no text anywhere mentions that B did not play.
 13. Rollover with B part-way (one bite done): after B's phone next opens Today, A's shoreline shows B's one
-    bite and no columns for the others; no tide is named and the tally does not change.
+    bite and no columns for the others; no tide is named and the tally does not change. The same holds when B opens
+    Today days later: B's part arrives through the day record (`late`), never through a refused `submit`.
 14. The archive lists every past day that has a stored table, newest first; any of them can be replayed
     unscored; replay and practice write no documents and request no rewards.
 15. Practice works offline once the dictionary is cached; an already-fetched table can be played offline and
     its result is submitted when the phone reconnects.
 16. Not yet paired: all three bites are playable, no sealing or tease UI appears, nothing errors.
 17. The "More on the Word Shore today" strip and the waiting actions only show modules that are installed, and
-    the waiting panel always offers three actions including "Practice tide".
+    the waiting panel always offers three actions with "Practice tide" first.
 18. No streak counter, countdown to loss, or missed-day message exists anywhere in the module.
 19. With reduced motion the reveal is static; with a screen reader every Code row is read with its marks;
     everything fits at 360 px with no horizontal scroll, in both themes.
@@ -894,20 +916,19 @@ more fixed valid guesses in Code, "Show me" in Tangle, "Show me a path" in Stone
 solve, a development-only aid is allowed: under `import.meta.env.DEV` the bite frame sets
 `data-tide-answer` on its root element. It must not exist in production builds.
 
-**Assumptions about kits and platform (check against the written kit specs and `docs/api`):**
+**Kit and platform facts this module relies on (confirmed in the code):**
 
-| Assumption | If it does not hold |
-|------------|---------------------|
-| `usePuzzle` creates with compare-and-set and returns `status: 'error'` when offline with nothing cached | Detect offline with `useConnection()` and show the same state |
-| `StoredPuzzle.tease` is a plain field on the `.daily` document that the feature may merge | Store the tease in `word-tide-table.teases/<dayKey>` with the same shape and rules |
-| `useSealedRound().round.theirs` is null until revealed; `theirDone` is true once the partner's document exists; `forceReveal()` opens both sides once I have submitted | Keep the closing sequence in 4.8 (submit, then `forceReveal`); it is correct for both casual sealing and the platform's server-side `sealed` documents |
-| `useSealedRound` may briefly report `mine: null` while its collection loads | Already guarded: closing waits for `db.load` and for the progress `submittedAt` check |
-| `useBothPlayedTally().markToday()` marks the current Raft day only | Call it only when `raftDayKey() === dayKey`. For a both-played day discovered after rollover (the second finisher was offline), file `docs/requests/word-tide-table--tally-day.md` asking for `markDay(dayKey)` and skip the tally for that rare case until it exists |
-| `wordMoment` derives an idempotent reward key from module id plus `reason` / `key` | Keep the `settled` and `sent` guards; they already prevent double calls from one phone |
-| `LadderPuzzle.commonPath` includes both ends | Normalise in `generate.ts`: drop a leading start word, ensure the target is last |
-| The puzzle kit's `Rng` is `() => number` and the Game kit's `rng(seed)` has `.fork` and `.next` | Adapt in one helper in `generate.ts` |
-| `@/core/registry` exposes a lookup by feature id | If not, show strip entries unconditionally only for priority 1 modules (`word-anemone`, `word-kelp-code`, `word-tidepool`) and file a request |
-| A domain-wide calm-mode hook may appear in `word-play-kit` | Use it and drop `word-tide-table.calm` |
+| Fact | Consequence here |
+|------|------------------|
+| `usePuzzle(moduleId, key, generate, opts)` creates with compare-and-set; status is `idle`, `loading`, `ready`, `offline` or `error` | No own offline detection for the table |
+| `setTease` writes once per puzzle | 3.6 and 4.10: no "Change", no remove |
+| `useSealedRound` closes at `closesAt`; `submit` then throws `DuoError 'closed'` | Late results travel in `days/<dayKey>.members[me].late` (4.8) |
+| `round.loading` is true and `mine` is null while the collection loads | Closing waits for `db.load`, for `loading === false` and for the `submittedAt` check |
+| The kit sends and clears the "reveal is ready" item | No `notify` call in this module |
+| `wordMoment` needs `ref`; `together` marks the tally and pays the pair once per `ref` | Keep `settled` and `sent` too: they stop repeated calls from one phone |
+| `best` is stored per member and the first value only sets a baseline | No "new best" on the first day |
+| `LadderPuzzle` ends and the kit's `Rng` | Normalised in `generate.ts` (exists) |
+| `checkId`: ids and collection names are at most 80 characters of `[A-Za-z0-9._-]` | `<dayKey>.<memberId>` |
 
 **Risks:**
 
@@ -937,3 +958,16 @@ strip; settings; how-to sheets; home widget; unit tests and the two-phone run.
 - Warmer or colder feedback for Stones as a calm-mode aid.
 - Sharding `word-tide-table.days` and `.daily` by year if the archive grows past a few thousand documents.
 - A shareable picture of the reveal for the couple's memories.
+
+---
+
+## Changes (critic pass, after the kits were built)
+
+- **Behaviour:** the tease is written once and never edited (3.6, 4.10). A result that comes after the round closed
+  goes to `DayRecord.members[me].late`; readers use `resultFor` (4.8, section 5). `forceReveal()` is no longer used.
+- **Types to touch if coded:** `DayMember` gains `late?: DayResult`. Already right in `types.ts`: the
+  `<dayKey>.<memberId>` id, `otterWord`, no `sent.notified`.
+- **Kit alignment:** `usePuzzle` options and `offline` status; `useRaftDay()` replaces the 30-second poll; the reveal
+  notice comes from the kit; every `wordMoment` has a `ref`; no separate `markToday()`; calm mode, keyboard and
+  how-to flags come from `word-play-kit`.
+- **Order:** "Practice tide" is now the first waiting action (4.9).

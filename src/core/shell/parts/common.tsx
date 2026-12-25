@@ -49,9 +49,9 @@ export function CountDot({ count, className, label }: { count: number; className
 /** A quiet heading above a block on Home and in Settings. */
 export function BlockTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-2.5 flex items-end justify-between gap-3 px-1">
+    <div className="mb-2.5 flex min-h-7 items-center justify-between gap-3 px-1">
       <h2 className="font-display text-[1.18rem] font-semibold leading-tight text-ink">{children}</h2>
-      {action}
+      {action && <div className="-my-2">{action}</div>}
     </div>
   );
 }

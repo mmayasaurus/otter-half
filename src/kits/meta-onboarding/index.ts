@@ -1,6 +1,8 @@
 // Launch Day — install, pairing and the first week. The kit's only public entry; see README.md.
 // Screens reach the app through ./shell.ts (lazy); import from here for hooks, pure helpers and components.
 
+import './live/install';
+
 // ---- types ----------------------------------------------------------------------------------------------
 export type {
   MemberId, RaftId, DeepLink, DayKey,

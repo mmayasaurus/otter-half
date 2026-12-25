@@ -1,6 +1,7 @@
 // Thread search: case- and accent-insensitive, every term required (spec 4.13).
 import { SEARCH_CAP, SEARCH_MIN, isUnsent } from '../model';
 import type { Labels, Msg } from '../model';
+import { previewOf } from './preview';
 
 const MARKS = /\p{M}/gu;
 
@@ -117,7 +118,9 @@ export function searchThread(messages: Msg[], query: string, labels: Labels, lim
   for (let i = messages.length - 1; i >= 0 && out.length < limit; i--) {
     const msg = messages[i]!;
     const hay = haystack(msg, labels);
-    if (matches(hay, terms)) out.push({ msg, parts: excerpt(hay, terms) });
+    // "photos" finds every photo message, with or without a caption
+    const tag = msg.d.kind === 'photo' && !isUnsent(msg.d) ? ' photos' : '';
+    if (matches(hay + tag, terms)) out.push({ msg, parts: excerpt(hay || previewOf(msg.d, labels), terms) });
   }
   return out;
 }

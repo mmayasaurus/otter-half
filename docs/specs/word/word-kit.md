@@ -31,7 +31,7 @@ data that behaves identically on both phones.
 | Surface | Model | Phone A | Phone B | Partner offline or away |
 |---|---|---|---|---|
 | Base dictionary | identical static data | Fetches hashed text assets, parses locally, validates offline | Same assets, same `version` string | Not affected. After the first load the service worker serves the assets offline |
-| Raft lexicon ("That's a word!") | shared state, ask then vouch | Types an unknown word, taps ask. An `asked` document is written optimistically. The word stays rejected for now | Gets one inbox notification (at most one per 30 minutes), sees the ask in any `VouchInbox`, chooses Vouch or Not this time | The ask queues as a document. The asker keeps playing; nothing blocks. A decision made offline syncs on reconnect |
+| Raft lexicon ("That's a word!") | shared state, ask then vouch | Types an unknown word, taps ask. An `asked` document is written optimistically. The word stays rejected for now | Gets one inbox notification (coalesced, 7.2), sees the ask in any `VouchInbox`, chooses Vouch or Not this time | The ask queues as a document. The asker keeps playing; nothing blocks. A decision made offline syncs on reconnect |
 | Deep finds | shared collection, first finder keeps credit | Plays a valid obscure word; the kit creates `word-kit.finds/<word>` only if it does not exist | Sees the find appear in their list within about a second | Works offline: the find is celebrated locally, queued on the device, and written on reconnect. If the partner registered the same word first, the partner keeps credit |
 | Sealed words and phrases | made for you, casual secrecy | Setter's phone turns a secret into salted per-position hashes and stores only those in a shared document (the feature's document, not the kit's) | Solver's phone computes marks and letter positions from the hashes, with no plaintext stored anywhere it can read | Fully async: the solver needs nothing from the setter's phone, which may be off |
 
@@ -370,7 +370,7 @@ unit (plain `<`, never `localeCompare`), unique, with a trailing newline, no com
 | `dict-long.txt` | build script | words of 2 letters and of 9 to 15 letters | 154,459 words · 1.83 MB raw · about 380 KB brotli |
 | `extra.txt` | authored | everyday words the package lacks, 2 to 8 letters; merged into the three files above | 40 to 120 words |
 | `common-4.txt` … `common-8.txt` | authored | answer lists | about 5,600 words in total |
-| `familiar.txt` | authored | well-known words of 3 to 8 letters that are not answers | 2,000 to 4,000 words |
+| `familiar.txt` | authored | well-known words of 3 to 8 letters that are not answers | about 5,500 words (the targets in 6.2 are a guide, not a cap) |
 | `deny.txt` | authored | never chosen by the app, never left in generated letters | 150 to 300 entries |
 | `manifest.ts` | build script | `DICT_SHA`, per-length counts, `LETTER_WEIGHTS`, source package version | generated, committed |
 | `lists-manifest.ts` | lint script | `LISTS_SHA`, counts of each authored list | generated, committed |
@@ -657,7 +657,9 @@ State machine (X asked, Y is the other partner):
 2. If any dictionary is loaded and `inBase(word)`: `LexiconError('in-dictionary')`.
 3. Existing entry `vouched` returns `'already-vouched'`; `asked` returns `'already-asked'`; `declined` inside the
    24 h window throws `'cooling-off'`.
-4. More than 20 of my asks pending throws `'too-many-pending'`; 2,000 entries in total throws `'full'`.
+4. More than 20 of my asks pending throws `'too-many-pending'`; 2,000 entries in total throws `'full'`. These are
+   the hard limits. `VouchPrompt` in `word-play-kit` is the usual way to ask, and it applies gentler ones
+   on top (5 waiting asks, 7 days after a decline, a partner must exist).
 5. `db.set('word-kit.lexicon', word, entry)` and return `'asked'`.
 6. Notification (7.2), only if a partner exists and none of my *other* pending asks has `askedAt` within the last
    30 minutes.
@@ -910,7 +912,8 @@ notify.partner({ feature: moduleId, kind: 'nudge', key: `word-kit:vouch:${me.id}
   title: 'Vouch for a word?', body: `${me.name} thinks “${word}” should count.`, link: link(moduleId, '/') });
 ```
 
-Sent on `ask` at most once per 30 minutes per asker (rule in 4.12); later asks in the window ride along silently
+Offered on `ask` at most once per 30 minutes per asker (rule in 4.12). The notification service itself lets a nudge
+key through once an hour, so in effect it is at most one an hour. Later asks in the window ride along silently
 and appear in the same `VouchInbox`. Cleared by the partner's phone when their pending list is empty. Never sent:
 anything on decline, anything about deep finds, any reminder.
 
@@ -938,7 +941,7 @@ Recommended presentation by `word-play-kit` (FX names from `@/core/fx`):
 | Signal from the kit | Moment | Suggested presentation |
 |---|---|---|
 | `CheckResult.ok` with tier `common` or `familiar` | a normal accepted word | `sfx.play('pop')`, `haptics.light()` |
-| `deepFind && !isKnownFind(word)` | "Deep find! SPOSH goes in the Pocket." | `sfx.play('pearl')`, `haptics.success()`, an otter tucks the word into its pocket |
+| `deepFind && !isKnownFind(word)` | "Deep find! SPOSH goes in the Pocket." | `wordFx.deepFind()` of `word-play-kit` (a rising chime, not the Pearl sound: a find pays Shells), an otter tucks the word into its pocket |
 | `recordFind` resolves `{ first: false, confirmed: true }` right after a celebration | the partner had it already | quiet follow-up line: "Robin pocketed that one first." No sound |
 | reason `unknown`, `canVouch` | the dispute ritual | soft `sfx.play('error')` at low volume, shake, vouch button slides in |
 | `LexiconEvent` `vouched`, `byMe: false`, I was the asker | "Sam vouched. YEET is a word now." | `sfx.play('success')`, `celebrate('stars')` small; the tile flips from faded to solid |
@@ -1118,3 +1121,13 @@ Later:
 | `SealedWord` and `SealedPhrase` carry `v: 1` | format versioning across cached builds |
 | Scripts live in `src/kits/word-kit/scripts/`, not the root `scripts/` | root `scripts/` belongs to the tooling owner |
 | The kit itself grants the vouch and deep-find rewards and posts their feed moments | it is the only place that can do so exactly once |
+
+## Changes
+
+Corrections after review. No name, shape or rule of the kit's code changes.
+
+- 4.12: says which limits are hard (here) and which are the gentler ones of `VouchPrompt`.
+- 7.2: the notification service's own limit makes it at most one vouch notification an hour.
+- 4.2: the size of `familiar.txt` follows the committed list.
+- 8: the suggested deep-find sound is the play kit's `wordFx.deepFind()`.
+- Reminder for every consumer: this kit alone pays, posts and notifies for vouches, deep finds and find milestones.

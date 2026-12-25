@@ -8,7 +8,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import {
-  LIMITS, OpError, applyData, byteLength, checkDocSize, isJson, isPlainObject, isValidName, validateBatch,
+  LIMITS, OpError, applyData, byteLength, isJson, isPlainObject, isValidName, validateBatch,
   type BatchResult, type ClientMsg, type DocsPage, type ErrorCode, type ServerMsg, type WireDoc, type WireError,
   type WireOp, type WirePresence,
 } from '../../src/core/sdk/protocol';
@@ -18,6 +18,8 @@ import type { AppEnv } from './env';
 const VIS_SHARED = 0;
 const VIS_PRIVATE = 1;
 const VIS_SEALED = 2;
+/** private, under an id the other member has seen before (deleted, then re-created): they get a tombstone */
+const VIS_PRIVATE_KNOWN = 3;
 
 const DAY = 86_400_000;
 const TOMBSTONE_TTL = 90 * DAY; // tombstones older than this are pruned (older caches get a reset)
@@ -26,6 +28,7 @@ const SWEEP_EVERY = 45_000; // presence sweep while sockets are connected
 const STALE_AFTER = 75_000; // a socket that has not pinged for this long is treated as gone
 const PAGE_DOCS = 500; // max documents per read page / change frame
 const PAGE_BYTES = 1_000_000; // soft cap on the JSON size of one page / frame
+const BACKLOG_BYTES = 4_000_000;
 const BACKLOG_MAX = 2_000; // larger gaps are resynced over HTTP instead of replayed on the socket
 
 type Row = {
@@ -96,6 +99,10 @@ export function viewRow(row: Row, member: string): WireDoc | null {
     return { ...base, data: JSON.parse(row.data ?? 'null') as Json, private: true, locked: false, deleted: false };
   }
   if (row.vis === VIS_PRIVATE) return null;
+  if (row.vis === VIS_PRIVATE_KNOWN) {
+    // all they may learn is that the document they once saw is gone — not who re-created it, or when
+    return { ...base, createdAt: 0, updatedAt: 0, updatedBy: row.created_by, data: null, private: false, locked: false, deleted: true };
+  }
   // sealed and not mine: a locked stub — existence and author only
   return { ...base, data: null, private: true, locked: true, deleted: false };
 }
@@ -243,7 +250,8 @@ export class RaftRoom extends DurableObject<AppEnv> {
           if (op.op === 'reveal') {
             if (!exists) throw new Rejection('not_found', 'There is no such document to reveal', index);
             if (row.vis === VIS_SHARED) return;
-            this.saveRow({ ...row, vis: VIS_SHARED, seal: null, seq: ++seq });
+            // the seal key stays on the row: the partner's sealed document then opens as soon as it is written
+            this.saveRow({ ...row, vis: VIS_SHARED, seq: ++seq });
             changed.set(`${op.coll}\n${op.id}`, key);
             return;
           }
@@ -271,7 +279,7 @@ export class RaftRoom extends DurableObject<AppEnv> {
               created_by: member,
               updated_at: now,
               updated_by: member,
-              vis: sealed !== null ? VIS_SEALED : isPrivate ? VIS_PRIVATE : VIS_SHARED,
+              vis: sealed !== null ? VIS_SEALED : isPrivate ? privateVis(row, member) : VIS_SHARED,
               seal: sealed,
               deleted: 0,
             });
@@ -280,15 +288,17 @@ export class RaftRoom extends DurableObject<AppEnv> {
           changed.set(`${op.coll}\n${op.id}`, key);
         });
 
-        // Sealed reveal: once both members hold a document with the same seal key in the same collection,
-        // every document carrying that key becomes shared — atomically with the write that completed the pair.
+        // Sealed reveal: once both members have written a document with the same seal key in the same
+        // collection, every document carrying that key becomes shared — atomically with the write that
+        // completed the pair. Rows that were revealed earlier keep their key and still count.
         for (const { coll, seal } of seals.values()) {
           const sealedRows = this.sql
-            .exec<Row>('SELECT * FROM docs WHERE coll = ? AND seal = ? AND vis = ? AND deleted = 0', coll, seal, VIS_SEALED)
+            .exec<Row>('SELECT * FROM docs WHERE coll = ? AND seal = ? AND deleted = 0', coll, seal)
             .toArray();
           if (new Set(sealedRows.map((r) => r.created_by)).size < 2) continue;
           for (const r of sealedRows) {
-            this.saveRow({ ...r, vis: VIS_SHARED, seal: null, seq: ++seq });
+            if (r.vis === VIS_SHARED) continue;
+            this.saveRow({ ...r, vis: VIS_SHARED, seq: ++seq });
             changed.set(`${r.coll}\n${r.id}`, { coll: r.coll, id: r.id });
           }
         }
@@ -426,7 +436,11 @@ export class RaftRoom extends DurableObject<AppEnv> {
 
   /** A device signed out: drop its sockets. */
   async dropDevice(device: string): Promise<void> {
-    for (const ws of this.ctx.getWebSockets(`d:${device}`)) this.goodbye(ws);
+    this.ensureSchema();
+    for (const ws of this.ctx.getWebSockets(`d:${device}`)) {
+      this.socketGone(ws);
+      this.goodbye(ws);
+    }
   }
 
   /** The Raft was deleted: disconnect everyone and erase every document. */
@@ -484,10 +498,15 @@ export class RaftRoom extends DurableObject<AppEnv> {
       if (since < this.tombFloor) {
         resync = true;
       } else {
-        backlog = this.sql.exec<Row>('SELECT * FROM docs WHERE seq > ? ORDER BY seq LIMIT ?', since, BACKLOG_MAX + 1).toArray();
-        if (backlog.length > BACKLOG_MAX) {
-          resync = true;
-          backlog = [];
+        let bytes = 0;
+        for (const row of this.sql.exec<Row>('SELECT * FROM docs WHERE seq > ? ORDER BY seq LIMIT ?', since, BACKLOG_MAX + 1)) {
+          backlog.push(row);
+          bytes += row.data?.length ?? 0;
+          if (backlog.length > BACKLOG_MAX || bytes > BACKLOG_BYTES) {
+            resync = true;
+            backlog = [];
+            break;
+          }
         }
       }
     }
@@ -500,11 +519,16 @@ export class RaftRoom extends DurableObject<AppEnv> {
       resync,
       presence: this.presenceOfOthers(member),
     });
-    for (let i = 0; i < backlog.length; i += PAGE_DOCS) {
-      const slice = backlog.slice(i, i + PAGE_DOCS);
-      const docs = viewRows(slice, member);
-      const isLast = i + PAGE_DOCS >= backlog.length;
-      this.send(server, { t: 'changes', seq: isLast ? this.seq : slice[slice.length - 1]!.seq, docs });
+    for (let i = 0; i < backlog.length; ) {
+      const slice: Row[] = [];
+      let bytes = 0;
+      while (i < backlog.length && slice.length < PAGE_DOCS && bytes < PAGE_BYTES) {
+        const row = backlog[i++]!;
+        slice.push(row);
+        bytes += row.data?.length ?? 0;
+      }
+      const seq = i >= backlog.length ? this.seq : slice[slice.length - 1]!.seq;
+      this.send(server, { t: 'changes', seq, docs: viewRows(slice, member) });
     }
 
     this.broadcastPresence(member, null);
@@ -542,7 +566,14 @@ export class RaftRoom extends DurableObject<AppEnv> {
           this.send(ws, { t: 'error', error: { code: 'invalid', message: 'batch: bad id' } });
           return;
         }
-        const result = this.applyBatch(att.m, { id: msg.id, ops: msg.ops }, ws);
+        let result: BatchResult;
+        try {
+          result = this.applyBatch(att.m, { id: msg.id, ops: msg.ops }, ws);
+        } catch (err) {
+          // always answer: an unanswered write would be re-sent on every reconnect, forever
+          console.error(JSON.stringify({ level: 'error', where: 'batch', message: err instanceof Error ? err.message : String(err) }));
+          result = { ok: false, error: { code: 'internal', message: 'The server could not store this' } };
+        }
         this.send(ws, { t: 'ack', id: msg.id, result });
         return;
       }
@@ -585,7 +616,6 @@ export class RaftRoom extends DurableObject<AppEnv> {
   }
 
   async webSocketClose(ws: WebSocket, code: number, _reason: string, _wasClean: boolean): Promise<void> {
-    this.ensureSchema();
     this.socketGone(ws);
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye');
@@ -595,13 +625,13 @@ export class RaftRoom extends DurableObject<AppEnv> {
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    this.ensureSchema();
     this.socketGone(ws);
   }
 
   private socketGone(ws: WebSocket): void {
     const att = attachmentOf(ws);
-    if (!att || att.dead) return;
+    if (!att || att.dead) return; // (after destroy() every socket is dead: nothing is written back)
+    this.ensureSchema();
     try {
       ws.serializeAttachment({ ...att, dead: true } satisfies Attachment);
     } catch {
@@ -739,10 +769,13 @@ function viewRows(rows: Row[], member: string): WireDoc[] {
   return out;
 }
 
+/** Which kind of private a new document is, given the tombstone it replaces (if any). */
+function privateVis(tombstone: Row | undefined, author: string): number {
+  if (!tombstone) return VIS_PRIVATE;
+  return tombstone.vis === VIS_PRIVATE && tombstone.created_by === author ? VIS_PRIVATE : VIS_PRIVATE_KNOWN;
+}
+
 function toWireError(err: unknown): WireError {
   if (err instanceof OpError) return { code: err.code, message: err.message };
   throw err;
 }
-
-// Re-exported so the document-size check used on both sides stays the single implementation.
-export { checkDocSize };

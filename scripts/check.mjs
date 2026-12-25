@@ -3,15 +3,17 @@
 //
 // The scoped check every engineer runs all day: type-checks ONE module and runs ITS unit tests, and reports
 // only what is located in that module's own files — other people's half-written code cannot derail you.
-// Safe to run from many processes at once: every run uses its own temp folder under .tmp/check/.
+// Safe to run from many processes at once: every run uses its own temp folder under .tmp/check/, and at most
+// OH_CHECK_MAX (default 4) checks do their work at the same time on this machine — the rest queue.
 // Details and sample output: docs/api/tooling.md
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkBoundaries } from './lib/boundaries.mjs';
+import { CHECK_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from './lib/semaphore.mjs';
 import { formatDiag, groupByOwner, parseTsc, splitByTarget } from './lib/tsdiag.mjs';
 import {
-  FAIL, PASS, ROOT, c, die, formatMs, isInside, parseArgs, plural, readJson, resolveTarget, rmrf, run, stripAnsi,
+  FAIL, PASS, ROOT, c, die, formatMs, isInside, killRunning, listDirs, parseArgs, patience, plural, readJson, resolveTarget, rmrf, run, stripAnsi,
   toPosix, uniqueTag, walk,
 } from './lib/util.mjs';
 
@@ -30,6 +32,8 @@ examples:
   node scripts/check.mjs us-lists
   node scripts/check.mjs src/core/ui --all
   node scripts/check.mjs word-kit -- -t "scores a bingo"
+
+At most OH_CHECK_MAX (default 4) checks run at once on this machine; the rest queue and say so.
 `;
 
 const TEST_FILE = /\.(test|spec)\.(ts|tsx|mts|js|mjs|jsx)$/;
@@ -70,13 +74,20 @@ async function checkTypes(target, project, tmpDir) {
     include: target.isFile ? ambient : [toPosix(path.join(target.abs, '**', '*')), ...ambient],
     ...(target.isFile ? { files: [toPosix(target.abs)] } : {}),
   };
-  const configFile = path.join(tmpDir, 'tsconfig.json');
+  // Never call this file tsconfig.json: the shared Vite server watches the tree, and any new file of that name makes
+  // it drop its whole transform cache and force a reload — for everybody, at every check.
+  const configFile = path.join(tmpDir, 'scoped-types.json');
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
 
-  const res = await run(project.tsc, ['-p', configFile, '--pretty', 'false'], { cwd: project.dir, timeoutMs: 5 * 60_000 });
+  const res = await run(project.tsc, ['-p', configFile, '--pretty', 'false'], {
+    cwd: project.dir,
+    env: { GOMAXPROCS: process.env.GOMAXPROCS || '2' }, // the native tsc would otherwise take every core
+    nice: 10,
+    timeoutMs: 5 * 60_000 * patience(),
+  });
   const diags = parseTsc(stripAnsi(res.output), project.dir);
   const split = splitByTarget(diags, target.abs);
-  if (res.timedOut) split.global.push({ file: null, line: 0, col: 0, code: 'TSC', message: 'tsc timed out after 5 minutes', extra: [] });
+  if (res.timedOut) split.global.push({ file: null, line: 0, col: 0, code: 'TSC', message: 'tsc timed out', extra: [] });
   else if (res.code !== 0 && diags.length === 0) {
     split.global.push({ file: null, line: 0, col: 0, code: 'TSC', message: `tsc exited with status ${res.code} and no diagnostics`, extra: [] });
   }
@@ -114,7 +125,8 @@ async function checkTests(target, project, tmpDir, extraArgs) {
   const res = await run(project.vitest, args, {
     cwd: project.dir,
     env: { NO_COLOR: '1', FORCE_COLOR: '0', CI: '1' },
-    timeoutMs: 10 * 60_000,
+    nice: 10,
+    timeoutMs: 10 * 60_000 * patience(),
   });
   const report = readJson(jsonFile);
   const output = stripAnsi(res.output)
@@ -133,7 +145,7 @@ async function checkTests(target, project, tmpDir, extraArgs) {
   let note;
   if (res.timedOut) {
     status = 'fail';
-    note = 'vitest timed out after 10 minutes';
+    note = 'vitest timed out';
   } else if (res.code === 0 && report && (report.testResults?.length ?? 0) === 0) {
     status = 'fail';
     note = `found ${plural(files.length, 'test file')} but vitest ran none — check the "include" pattern of the vitest config`;
@@ -227,18 +239,25 @@ function printResult(r, opts) {
 }
 
 async function checkOne(input, opts, extraArgs) {
-  const started = Date.now();
   const target = resolveTarget(input);
   const project = projectOf(target);
+  // Progress goes to stderr with --json, so stdout stays one JSON document.
+  const release = await acquireMachineSlot({
+    dir: CHECK_LOCK_DIR,
+    slots: slotsFromEnv('OH_CHECK_MAX', 4),
+    label: target.id,
+    noun: 'check slots',
+    log: opts.json ? console.error : console.log,
+  });
+  const started = Date.now();
   const tmpDir = path.join(ROOT, '.tmp', 'check', `${target.id.replace(/[^A-Za-z0-9._-]+/g, '_')}-${uniqueTag()}`);
   fs.mkdirSync(tmpDir, { recursive: true });
   activeTmpDirs.add(tmpDir);
   try {
-    // The type check and the tests are independent: run them side by side.
-    const [types, tests] = await Promise.all([
-      opts.types ? checkTypes(target, project, tmpDir) : null,
-      opts.tests ? checkTests(target, project, tmpDir, extraArgs) : null,
-    ]);
+    // The type check and the tests are independent: run them side by side, unless the machine is crowded already.
+    const typesJob = opts.types ? checkTypes(target, project, tmpDir) : null;
+    if (patience() > 1) await typesJob;
+    const [types, tests] = await Promise.all([typesJob, opts.tests ? checkTests(target, project, tmpDir, extraArgs) : null]);
     const rules = checkRules(target);
     const failed = [];
     if (types?.status === 'fail') failed.push('types');
@@ -249,12 +268,27 @@ async function checkOne(input, opts, extraArgs) {
   } finally {
     rmrf(tmpDir);
     activeTmpDirs.delete(tmpDir);
+    release();
   }
 }
 
 const activeTmpDirs = new Set();
+
+/** Temp folders of checks that were killed outright cannot clean up after themselves: drop those older than an hour. */
+function sweepAbandoned() {
+  const base = path.join(ROOT, '.tmp', 'check');
+  for (const name of listDirs(base)) {
+    const dir = path.join(base, name);
+    try {
+      if (Date.now() - fs.statSync(dir).mtimeMs > 60 * 60_000) rmrf(dir);
+    } catch {
+      /* another process swept it first */
+    }
+  }
+}
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
+    killRunning();
     for (const dir of activeTmpDirs) rmrf(dir);
     process.exit(130);
   });
@@ -276,7 +310,8 @@ async function main() {
     return 0;
   }
   if (args._.length === 0) die('which module? pass a feature id, a kit id or a path', USAGE);
-  const opts = { all: Boolean(args.all), strict: Boolean(args.strict), types: !args['no-types'], tests: !args['no-tests'] };
+  const opts = { all: Boolean(args.all), strict: Boolean(args.strict), types: !args['no-types'], tests: !args['no-tests'], json: Boolean(args.json) };
+  sweepAbandoned();
 
   const results = [];
   for (const input of args._) {

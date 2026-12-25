@@ -17,7 +17,7 @@ through a direct kit import. The kit reaches the shell only through its `shell.t
 
 Once a week a bottle washes up with three small cards in it: one moment the two of you made, one number that
 only ever grows, and one idea for the week ahead. Once a month, on the date you paired, the Raft gets a Raft Day
-card and three Pearls. And when either of you has been away for a few days, your otter hands you three cards and
+card. And when either of you has been away for a few days, your otter hands you three cards and
 a small thing it kept for you, with no mention of how long it was or what went by. Every card is built from
 things the Raft already holds, reads the same on both phones, and can be kept in the Logbook with one tap, so
 over the years the couple ends up with a shelf of small true stories about themselves.
@@ -33,7 +33,7 @@ phones show that document.
 | Product | Who composes | Who sees it | Needs the partner? |
 |---|---|---|---|
 | Weekly Tide Report | first phone opened on or after the report day | both, identical | No. Either partner opens, reacts and saves alone. |
-| Raft Day card | first phone opened on or after the Raft Day | both, identical | No. Pearls land for the Raft either way. |
+| Raft Day card | first phone opened on or after the Raft Day | both, identical | No. (The question, both answers and the Pearls live in the Almanac, `meta-seasons` 4.5.) |
 | First Season Together | first phone opened after the unlock opens | both, identical | No. |
 | While you were ashore | the returning member's own phone | **only the returning member** | No. The partner is never told. |
 
@@ -157,21 +157,21 @@ export interface FirstSeasonInput {
 }
 
 export interface RaftDayInput {
-  raftId: string; month: string;                        // 'YYYY-MM'
-  day: DayKey; n: number;                               // n = months since pairing, >= 1
+  raftId: string; month: string;                        // 'YYYY-MM' of `day`
+  day: DayKey; n: number;                               // both from the Almanac's useRaftDay() (4.8)
+  question: { id: string; text: string };               // the Almanac's question for this Raft Day
   members: MemberId[];
   feed: readonly RecapFeedItem[];                       // items since the previous Raft Day (or pairing)
   togetherDays: number;
   games: Readonly<Record<string, string>>;              // play and adventure module id -> title
   hiddenModules: readonly string[];
   favourite: { text: string; link?: DeepLink } | null;  // from wiring; prompt text only
-  usedQuestionIds: readonly string[];                   // fresh questions of earlier Raft Days
 }
 export interface RaftDayCardData {
   month: string; day: DayKey; n: number;
   title: string;                                        // "Raft Day 7" or "One year on the Raft"
   rows: { key: string; label: string; text: string; link?: DeepLink; actorIds?: MemberId[] }[];   // 2..4 rows
-  question: { id: string; text: string };               // the fresh question, always present
+  question: { id: string; text: string };               // copied from the input, always present
 }
 
 export interface AshoreInput {
@@ -186,7 +186,7 @@ export interface AshoreInput {
 // ---- wiring: the kit's registry of outside data ---------------------------------
 // Filled by defaults.ts from facades (features, hidden modules, season, fresh events), by blocks other kits
 // contribute to the slot 'meta-recap.sources' (3.5), and by configureRecap in tests and on the demo page.
-export interface RecapFeature { id: string; title: string; minutes: [number, number]; game: boolean; link: DeepLink }
+export interface RecapFeature { id: string; title: string; minutes?: [number, number]; game: boolean; link: DeepLink }   // no minutes: use a line without {minutes}
 export interface RecapWiring {
   /** Hook. Listed, non-spicy features with a two-player model. Default: none (class 'feature' is skipped). */
   useFeatures?: () => readonly RecapFeature[];
@@ -198,8 +198,6 @@ export interface RecapWiring {
   useFresh?: () => AshoreInput['fresh'];
   /** Hook. Season for card tint. Default: null (neutral paper). */
   useSeason?: () => SeasonId | null;
-  /** Hook. Server ms of pairing. Default: the later `joinedAt` of the two members; null in solo float. */
-  usePairedAt?: () => number | null;
   /** A favourite kept question from a window, prompt text only, or null. Default: always null. */
   favouriteQuestion?: (fromMs: number, toMs: number, seed: string) => Promise<{ text: string; link?: DeepLink } | null>;
   links?: Partial<{ wake: DeepLink; logbook: DeepLink; home: DeepLink; play: DeepLink; together: DeepLink; almanac: DeepLink }>;
@@ -210,7 +208,6 @@ export function configureRecap(w: RecapWiring): void;   // merges over the defau
 export interface RecapSourceProps {
   offerSuggestions(providerId: string, c: readonly SuggestionCandidate[]): void;   // replaces that provider's last offer
   offerFresh(providerId: string, f: AshoreInput['fresh']): void;
-  offerPairedAt(ms: number | null): void;
   offerFavouriteQuestion(fn: RecapWiring['favouriteQuestion']): void;
 }
 ```
@@ -230,7 +227,7 @@ export function pickNumber(numbers, prevNumbers, history, seed): { id: string; v
 export function pickSuggestion(cands: readonly SuggestionCandidate[], history: ReportHistory, seed: string): SuggestionCandidate;
 export function nextDueReport(a: { today: DayKey; dow: number; weekly: boolean; createdDay: DayKey; lastReportDay: DayKey | null }):
   { reportDay: DayKey; week: string; days: DayKey[] } | null;
-export function latestRaftDay(today: DayKey, pairedDay: DayKey): { day: DayKey; month: string; n: number } | null;
+export function previousRaftDay(day: DayKey, pairedDay: DayKey): DayKey;  // start of the window; the pairing day for n = 1
 export function fillCard(card: ReportCard, names: Readonly<Record<MemberId, string>>): ReportCard;  // fills '{actors}'
 export function toKeepsake(report: TideReport, names: Readonly<Record<MemberId, string>>,
                            reactions: Readonly<Record<MemberId, ReactionId>>): KeepsakeCard;
@@ -255,7 +252,8 @@ export function useTideReportState(week?: string): {
   markOpened(): void;
 };
 export function useReportList(): { week: string; reportDay: DayKey; kept: boolean }[];   // ready reports, newest first
-export function useRaftDay(month?: string): { status: 'loading' | 'none' | 'ready'; card: RaftDayCardData | null;
+/** Not `useRaftDay`: that name is the Almanac's (`@/core/almanac`), which this hook builds on. */
+export function useRaftDayCard(month?: string): { status: 'loading' | 'none' | 'ready'; card: RaftDayCardData | null;
   reactions: Record<MemberId, ReactionId>; opened: boolean; react(r: ReactionId | null): Promise<void>; markOpened(): void };
 export function useReportSettings(): { dow: number; weekly: boolean; set(p: { dow?: number; weekly?: boolean }): Promise<void> };
 
@@ -299,9 +297,10 @@ through which other kits offer candidates.
 
 **`RaftDayCard(p?: { month?: string; variant?: 'home' | 'full' }): JSX.Element | null`** — the Raft Day card.
 `full` is the screen body at `/report/raft-day/:month` (mounted by `TideReportScreen`'s router): title, the rows
-of `RaftDayCardData`, the fresh question on a parchment strip under the heading "One to talk about", a reaction
-row, `RewardChips` for the three Pearls the first time I open it, and a row "In the Logbook". `home` is a compact
-tile: title, first row, "Open". Returns `null` when there is no Raft Day for that month.
+of `RaftDayCardData`, the question on a parchment strip under the heading "One to talk about" with a button that opens
+`/almanac/raft-days/<n>` ("Answer together", or "Read our answers" once `useRaftDay(n).state === 'revealed'`), a
+reaction row, and a row "In the Logbook". No reward chips: the Almanac pays the Pearls when both answers are in.
+`home` is a compact tile: title, first row, "Open". Returns `null` when there is no Raft Day for that month.
 
 **`AshoreCards(): JSX.Element | null`** — fills meta-home's welcome-back slot. A header line, three compact cards
 in a horizontal snap row (each 272 px wide, the first peeking the second), a gift row when a gift is on offer
@@ -346,11 +345,13 @@ Every block returns `null` when it has nothing to show. If the built `meta-home`
 import { useFeatures } from '@/core/registry';
 import { useAlmanac } from '@/core/almanac';
 configureRecap({
-  useFeatures: () => useFeatures().filter((f) => f.models.some((m) => m !== 'same-room') && f.contentTier !== 'spicy')
-    .map((f) => ({ id: f.id, title: f.title, minutes: f.minutes, game: f.pillar === 'play' || f.pillar === 'adventure', link: `/f/${f.id}` })),
-  useHiddenModules: () => useFeatures({ includeHidden: true }).filter((f) => f.contentTier === 'spicy' || f.listed === false).map((f) => f.id),
+  // `useFeatures()` takes no options and returns `{ features, loading }`. `models`, `minutes` and `contentTier` are optional.
+  useFeatures: () => useFeatures().features
+    .filter((f) => !hidden(f) && f.category !== 'system' && (!f.models || f.models.some((m) => m !== 'same-room')))
+    .map((f) => ({ id: f.id, title: f.title, minutes: f.minutes, game: f.category === 'play' || f.category === 'adventure', link: `/f/${f.id}` })),
+  useHiddenModules: () => useFeatures().features.filter(hidden).map((f) => f.id),   // hidden: spicy tier, status 'hidden' or not listed
   useSeason: () => useAlmanac().season,
-  useFresh: () => useAlmanac().events.map((e) => ({ ref: 'event:' + e, key: 'ashore.new.event', vars: { event: e }, link: '/almanac' })),
+  useFresh: () => headlineOf(useAlmanac()),   // the Almanac's headline event, unless it is only the season itself
 });
 ```
 
@@ -361,19 +362,20 @@ If a facade is not built yet, that default is left out and the matching class is
 ```tsx
 // src/kits/meta-onboarding/shell.ts:  blocks: { 'meta-recap.sources': [{ id: 'crates', load: () => import('./blocks/RecapSource') }] }
 // src/kits/meta-onboarding/blocks/RecapSource.tsx
-export default function RecapSource(p: { offerSuggestions(id: string, c: unknown[]): void; offerPairedAt(ms: number | null): void }) {
+export default function RecapSource(p: { offerSuggestions(id: string, c: unknown[]): void }) {
   const j = useJourney();
   useEffect(() => {
     const next = j.crates.find((c) => c.openedBy.length < 2);
     p.offerSuggestions('crates', next ? [{ cls: 'crate', ref: 'crate:' + next.id, vars: { title: next.title }, link: next.link }] : []);
-    p.offerPairedAt(j.pairedAt ?? null);
   }, [j]);
   return null;
 }
 ```
 
-The same pattern serves `meta-seasons` (class `day` and `season-step`), the `us` domain (class `date-idea` and
-the kept-question function) and anyone later. The props type is structural, so contributors copy the shape
+The same pattern serves the `us` domain (class `date-idea` and the kept-question function) and anyone later. The
+classes `day` and `season-step` come from this kit's own defaults, which read `@/core/almanac`; a day that honours
+only one partner is never offered, because both read this card and it might spoil a plan. Duplicate offers from
+`meta-seasons` are dropped by `ref`, and by link for `season-step`. The props type is structural, so contributors copy the shape
 from this spec instead of importing it.
 
 ```ts
@@ -429,9 +431,9 @@ the others:
    - success → send the notice (section 7), bump `meta-recap.reports`.
    - `ConflictError` → drop mine, use the stored document.
    - `OfflineError` → keep mine in memory as provisional; retry on reconnect.
-3. **Raft Day.** `rd = latestRaftDay(today, pairedDay)`. If non-null and `raftdays/{rd.month}` is missing:
-   compose, create with `ifRev: 0`; on success grant the Pearls, save the keepsake, post the feed moment and send
-   the notice (section 7). Conflict and offline as above (offline: no provisional Raft Day; it simply appears
+3. **Raft Day.** `rd = useRaftDay()` of `@/core/almanac` (today's or the latest past one; null in solo float and before
+   the first). If non-null and `raftdays/{month of rd.date}` is missing: compose, create with `ifRev: 0`; on success
+   save the keepsake. No grant, notice or feed post: the Almanac owns those. Conflict and offline as above (offline: no provisional Raft Day; it simply appears
    later).
 4. **First Season.** If `useUnlock('meta.first-season').open` and `specials/first-season` is missing: compose,
    create with `ifRev: 0`; on success grant, save the keepsake, post and notify.
@@ -491,9 +493,9 @@ reads 0 and is ineligible.
 | id | Value | Min | Base |
 |---|---|---|---|
 | `together-days` | `useTideChart().togetherDays` | 1 | 20 |
-| `questions` | stat `meta.pairs.question` (completed question pairs) | 1 | 16 |
-| `rounds` | stat `meta.pairs.play` (games finished together) | 1 | 16 |
-| `paw-holds` | stat `meta.pairs.pawhold` | 1 | 14 |
+| `questions` | reserved: stat `meta.pairs.question`. Nobody bumps it yet, so it reads 0 and is never chosen until the `us` domain does (section 11, request 7) | 1 | 16 |
+| `rounds` | stat `meta.together` (games finished together; the Logbook derives it from play records) | 1 | 16 |
+| `paw-holds` | `usePawHold().holds` | 1 | 14 |
 | `bond-level` | `useBond().level` | 2 | 12 |
 | `moments` | stat `meta.wake.moments` | 1 | 10 |
 | `reactions` | stat `meta.wake.reactions` | 1 | 8 |
@@ -589,10 +591,11 @@ and no later card refers back to it.
 
 ### 4.8 Raft Day and First Season Together
 
-**Raft Day.** `pairedDay = raftDay(pairedAt)`; `dom` = its day of month. The Raft Day of a month is that month's
-day `min(dom, daysInMonth)`. `latestRaftDay(today, pairedDay)` = the latest Raft Day `<= today` that is in a
-later month than `pairedDay`; null before the first one. `n` = whole months since the pairing month. Only the
-latest Raft Day is ever composed; earlier unmade ones are not backfilled.
+**Raft Day.** One owner: the Almanac (`meta-seasons` 4.5) decides the date, *n* and the question, keeps both sealed
+answers, pays the 3 Pearls when they are revealed, sends the notice and posts the feed line. This kit makes the
+celebration card and the keepsake, and nothing else. `day`, `n` and `question` come from `useRaftDay()`, `pairedDay`
+from `useAlmanacSettings()`; no date is computed here except the window start, `raftDayDate(n - 1, pairedDay)`, or
+`pairedDay` when `n === 1`. Only the latest Raft Day is ever composed; earlier unmade ones are not backfilled.
 
 `composeRaftDay` builds, in this order, omitting any row whose data is absent (describe what is there):
 
@@ -602,16 +605,13 @@ latest Raft Day is ever composed; earlier unmade ones are not backfilled.
 | `game` | Most played together | "{title}" | the game module with the largest sum of `count` over reportable window items that are raft or have both actors; at least 1; ties by hash |
 | `kept-question` | A question we kept | the prompt text in quotation marks | `favourite` from wiring |
 
-plus the fresh question (always): the bank (section 6) is ordered by `hash32(raftId + '|fresh|' + q.id)`; take
-the first whose id is not in `usedQuestionIds`; if all are used, start the order again. Title: "Raft Day {n}",
+plus the Almanac's question (always). Title: "Raft Day {n}",
 or when `n mod 12 === 0`, "{years} on the Raft" with `plural(years, 'One year', '{years} years')`.
 
-On creation (the composing phone only, each call idempotent): `rewards.grant({ key: 'milestone.raft-day',
-moduleId: 'meta-recap', sourceId: 'raft-day:' + month })` (3 Pearls, overview 7.2), `keepsakes.saveCard(...)`
-(kind `recap.raft-day`), the feed moment and the notice. Each partner sees the Pearl chips once, the first time
-they open the card (`me.chips['raft-day:' + month]`), using `rewards.preview('milestone.raft-day')` for the
-figure. If the creating phone dies between the document and the side effects, any phone that finds a Raft Day
-document younger than 30 days without `effects: true` repeats them (all idempotent) and merges `effects: true`.
+On creation, the composing phone calls `keepsakes.saveCard(...)` (kind `recap.raft-day`, `id: month`) and merges
+`effects: true` with the `cardId`. If it dies in between, any phone that finds a Raft Day document younger than 30
+days without `effects: true` repeats the call (idempotent) and merges the flag. An answer never appears on the card or
+in the keepsake; the card links to the Almanac's page for it.
 
 **First Season Together.** One-off, when the unlock `meta.first-season` opens (Bond level 20 or day 90,
 whichever first, overview 7.4). `composeFirstSeason` produces a `KeepsakeCard` of kind `recap.first-season`,
@@ -658,7 +658,8 @@ These are rules of the composers, enforced in `logic/privacy.ts` and tested.
 - Feed: `feed.range(utcMidnight(days[0]) − 36 h, utcMidnight(reportDay) + 36 h)`, keep items with
   `raftDay(item.at)` in `days`, normalise (sort `actorIds`; `raft` from the Raft flag), filter `isReportable`,
   sort by id, keep the newest 400.
-- Marks: `marksFor(days)` from `@/core/days` (section 11, request 2).
+- Marks: `fetchDayRecords(days[0], days[6])` from `@/core/days`; each record has `day` and `mark`. A day without a
+  record is `'none'`.
 - Numbers: the table in 4.5. `prevNumbers` and `history` from the stored reports (the whole
   `meta-recap.reports` collection is loaded; it grows by at most 53 small documents a year).
 - Suggestions: `RecapHost` keeps the latest offer of each provider id from the `meta-recap.sources` slot, plus
@@ -680,7 +681,7 @@ export const RECAP_CONFIG = {
             rounds: [5, 10, 25, 50, 75, 100, 150, 200, 250, 300, 365, 400, 500], roundStepAbove: 100, yearStep: 365 },
   suggestion: { historyDepth: 4, weights: { crate: 90, day: 80, 'season-step': 70, feature: 60, 'date-idea': 50, evergreen: 10 },
                 classRepeatExempt: ['crate', 'day'] },
-  raftDay: { rewardKey: 'milestone.raft-day', homeCardDays: 3, repairDays: 30 },
+  raftDay: { homeCardDays: 3, repairDays: 30, repairAfterMs: 120_000 },
   ashore: { minGapDays: 3, lookbackDays: 14, rewardKey: 'milestone.welcome-back', giftCooldownDays: 14 },
   firstSeason: { unlockId: 'meta.first-season', rewardKey: 'milestone.first-season', homeCardDays: 3, lookbackDays: 90 },
   home: { priority: { report: 90, raftDay: 95, firstSeason: 95 } },
@@ -694,8 +695,8 @@ export const RECAP_CONFIG = {
   a member), then calls `keepsakes.saveCard(toKeepsake(report, names, reactions))`. The card: `kind:
   'recap.week'`, `day: reportDay`, `title: 'Tide Report · ' + range`, `lines` = the three filled card lines (the
   number line prefixed by its figure), `art` = the moment card's art, `data = { v: 1, week, link:
-  '/report/' + week, reactions, cards }`. `saveCard` is an upsert on `(kind, day)` (section 11, request 3), so
-  two phones keeping at once produce one keepsake. Then merge `kept.cardId`. If the report is provisional, the
+  '/report/' + week, reactions, cards }`. It passes `id: week`. `saveCard` is keyed by `(kind, id)`, so
+  two phones keeping at once produce one keepsake; a later call changes only `data`. Then merge `kept.cardId`. If the report is provisional, the
   week is stored in the device pref `recap.pendingKeep` and carried out by `ensureCurrent` once the stored
   document exists, with a toast "Kept in the Logbook".
 - **Un-keeping** is done in the Logbook (it owns keepsakes). The report keeps `kept`; tapping "In the Logbook"
@@ -729,7 +730,7 @@ export const RECAP_CONFIG = {
 - **Clock skew.** All times come from `now()` (server-synchronised).
 - **Report day falls in the Raft's first 7 days**, or the weekly switch is off, or the Raft is brand new: `/report`
   shows its empty state; no card, no notice.
-- **Raft Day on the 29th to 31st.** Short months use their last day (paired on the 31st → 28 February, 30 April).
+- **Raft Day on the 29th to 31st.** The Almanac clamps to the last day of a short month; this kit takes its date as given.
 - **Raft Day and report day coincide.** Both exist; home orders Raft Day first; the digest headline uses the
   newer notice (section 7).
 - **Malformed or unknown `v`.** Hooks ignore the document; `ensureCurrent` treats it as existing and does not
@@ -761,7 +762,7 @@ interface RaftDayDoc {
   v: 1; month: string; day: DayKey; n: number;
   card: RaftDayCardData;                     // '{actors}' unfilled where present
   questionId: string;
-  effects?: true;                            // grant + keepsake + feed + notice all issued
+  effects?: true;                            // the keepsake has been saved
   cardId?: string;
   reactions?: Record<MemberId, ReactionId>;
   composedAt: number;
@@ -865,18 +866,7 @@ level", "Ripples in the Wake", "Reactions left", "Kept in the Logbook", "Tide Re
 5. "Find one thing in Together you have both been meaning to open." → `links.together`
 6. "Read the Wake from the top, like a tiny newspaper." → `links.wake`
 
-**Raft Day fresh questions**: 48, each `{ id: 'fq01'..'fq48', text }`, one sentence, at most 90 characters,
-about the month just gone or the one ahead. Light enough to answer over dinner, never a test, no assumptions
-about home, money, family, work or faith. Examples:
-
-1. "What's one small thing from this month you'd happily repeat?"
-2. "Which day this month felt most like us?"
-3. "What made you laugh hardest in the last few weeks?"
-4. "If this month had a title, what would it be?"
-5. "What's something I did this month that you noticed and never mentioned?"
-6. "What's one thing we should try before the next Raft Day?"
-7. "What was the cosiest moment of the month?"
-8. "What are you quietly looking forward to next month?"
+**Raft Day questions**: none here. The one bank is in `meta-seasons` (its section 6).
 
 **Ashore copy.** Header lines (6): "Good to see you. The Cove kept your spot." · "There you are. The water's just
 right." · "Welcome aboard again. Nothing moved without you." Card titles (fixed): "A good one from the Wake",
@@ -900,9 +890,10 @@ week yet".
 
 | Moment | Call | Proposed amount |
 |---|---|---|
-| Raft Day composed | `grant({ key: 'milestone.raft-day', sourceId: 'raft-day:' + month })` | 3 Pearls to the Raft (overview 7.2) |
-| Welcome-back gift opened | `grant({ key: 'milestone.welcome-back', sourceId: 'welcome:' + me + ':' + today })` | 15 Shells to the returning member |
+| Welcome-back gift opened | `grant({ key: 'milestone.welcome-back', sourceId: 'welcome:' + me + ':' + today })` | 15 Shells into the shared purse, once per member per return |
 | First Season composed | `grant({ key: 'milestone.first-season', sourceId: 'first-season' })` | 5 Pearls to the Raft |
+
+`milestone.raft-day` is not on this list: it belongs to `meta-seasons`, and a request from this kit pays nothing.
 
 Opening, reading, reacting to or keeping a weekly report pays nothing and stamps no day. A weekly report is never
 a reward and never a requirement for one.
@@ -913,7 +904,6 @@ deterministic tag makes a repeat harmless):
 | Kind | Title | Link | Tag |
 |---|---|---|---|
 | `report.ready` | "This week's Tide Report is in" | `/report/{week}` | `report:{week}` |
-| `recap.raft-day` | "It's Raft Day {n} on the Raft" | `/report/raft-day/{month}` | `raft-day:{month}` |
 | `recap.first-season` | "A keepsake of your first season is ready" | `/report/first-season` | `first-season` |
 
 **Notification budget.** These ride in the daily bottle like any class-C news and add no push of their own. On a
@@ -928,17 +918,17 @@ sends nothing.
 | When | Post |
 |---|---|
 | A weekly report is kept (first time) | `{ kind: 'recap.kept', actors: 'raft', line: 'We kept a Tide Report in the Logbook', weight: 1, dedupeKey: 'recap.kept', sourceId: week, link: '/report/' + week }` |
-| Raft Day composed | `{ kind: 'recap.raft-day', actors: 'raft', line: 'We reached Raft Day ' + n, weight: 3, sourceId: 'raft-day:' + month, link }` |
 | First Season composed | `{ kind: 'recap.first-season', actors: 'raft', line: 'We finished our first season together', weight: 3, sourceId: 'first-season', link }` |
 
 Kinds starting `recap.` are excluded from moments (4.9), so a report never features itself.
 
-**Stats** (`@/core/stats`, Raft scope only, bumped once per event with the same idempotency as the event):
+**Stats** (`bumpStat(name, 1, { for: 'raft' })` of `@/core/keepsakes`; bumped once, by the phone whose create won):
 `meta-recap.reports` (ready reports), `meta-recap.kept` (keepsakes saved from recaps), `meta-recap.raftdays`.
 No per-member recap stat exists.
 
-**Keystones** registered with `defineKeystones`: `recap.shelf` "A Shelf of Tides" (stat `meta-recap.kept`, raft,
-tiers 4 / 12 / 52) and `recap.months` "Month by Month" (stat `meta-recap.raftdays`, raft, tiers 3 / 12 / 36).
+**Keystones** in a data-only `keepsakes.ts` (the Logbook finds it by itself): `meta-recap.shelf` "A Shelf of Tides"
+(stat `meta-recap.kept`, raft, tiers 4 / 12 / 52, pace 1) and `meta-recap.months` "Month by Month" (stat
+`meta-recap.raftdays`, raft, tiers 1 / 3 / 12, pace 0.25).
 
 ---
 
@@ -958,8 +948,8 @@ tiers 4 / 12 / 52) and `recap.months` "Month by Month" (stat `meta-recap.raftday
   last step; on the `past` variant a small ring of shells bursts once (`celebrate('shells')`, low intensity).
 - **Keep.** The three cards fold into a little book that hops to the top-right Logbook glyph;
   `sfx.play('success')`, `haptics.success()`. The button becomes "In the Logbook".
-- **Raft Day.** Both otters hold a small pennant with the number; `celebrate('pearls')` the first time I open it,
-  with `sfx.play('pearl')`.
+- **Raft Day.** Both otters hold a small pennant with the number; `celebrate('stars')` the first time I open it,
+  with `sfx.play('success')`. The Pearl moment is the Almanac's, at the reveal.
 - **Ashore.** My otter waves (home owns the wave); the cards slide in from the side one after another (90 ms
   apart). The gift is a clamshell that opens on tap with `sfx.play('coin')` and `floatText`.
 - Reduced motion: no unrolling, no count-up, no bursts; cards cross-fade in 120 ms and figures appear whole.
@@ -1011,10 +1001,10 @@ tiers 4 / 12 / 52) and `recap.months` "Month by Month" (stat `meta-recap.raftday
 9. `nextDueReport`: null in the Raft's first 7 days; a stable `reportDay` for all 7 days after it; after changing
    the weekday, null until 7 days have passed since the last report; `week` ids are unique over a simulated
    three years with weekday changes.
-10. `latestRaftDay`: paired on the 31st gives 28 or 29 February and 30 April; null in the pairing month; `n` is
-    12 on the first anniversary and the title reads "One year on the Raft".
+10. The Raft Day card shows the same `n`, date and question as `/almanac/raft-days/<n>`; with `n = 12` the title reads
+    "One year on the Raft"; before the first Raft Day and in solo float there is no card.
 11. Raft Day side effects are idempotent: running `ensureCurrent` on both fake phones in any interleaving yields
-    one document, one 3-Pearl grant, one keepsake, one feed item, one notice per member.
+    one document and one keepsake, and this kit makes no grant, feed item or notice for a Raft Day.
 12. Welcome-back: a gap of 2 local days shows nothing; a gap of 3 and a gap of 40 show the same three card slots
     and the same gift; no string contains a count or the gap; a second return within 14 days shows cards with no
     gift row; the partner's stores contain no new document after my return except the grant's own records.
@@ -1048,8 +1038,8 @@ tiers 4 / 12 / 52) and `recap.months` "Month by Month" (stat `meta-recap.raftday
 |---|---|---|
 | `index.ts` | public exports only | 30 |
 | `config.ts`, `types.ts` | section 4.11, section 3.1 | 150 |
-| `strings.ts`, `questions.ts` | section 6 banks; 48 fresh questions | 220 |
-| `logic/hash.ts`, `logic/dates.ts` | `hash32`, ranking, `addDays`, `dayDiff`, `weekdayOf`, `nextDueReport`, `latestRaftDay` | 130 |
+| `strings.ts`, `keepsakes.ts` | section 6 banks; the two Keystones | 200 |
+| `logic/hash.ts`, `logic/dates.ts` | `hash32`, ranking, `addDays`, `dayDiff`, `weekdayOf`, `nextDueReport`, `previousRaftDay` | 130 |
 | `logic/privacy.ts` | `isReportable`, gated derivation, the output scan used by tests | 60 |
 | `logic/compose.ts` | `scoreMoment`, `pickNumber`, `pickSuggestion`, `composeReport`, `weekHasActivity`, `fillCard`, `toKeepsake` | 260 |
 | `logic/raftday.ts`, `logic/ashore.ts`, `logic/firstSeason.ts` | the other three composers | 190 |
@@ -1063,9 +1053,9 @@ tiers 4 / 12 / 52) and `recap.months` "Month by Month" (stat `meta-recap.raftday
 | `*.test.ts`, `copy.lint.test.ts`, `e2e.play.mjs`, `README.md` | below | 420 |
 
 **Pure units that need unit tests**: `hash32`; `dates` (weekday, month ends, leap February, year boundaries,
-ISO week ids at the turn of the year); `nextDueReport`; `latestRaftDay`; `isReportable`; `scoreMoment`;
+ISO week ids at the turn of the year); `nextDueReport`; `isReportable`; `scoreMoment`;
 `pickNumber`; `pickSuggestion`; `composeReport` (determinism under permutation, quiet, full, single-member Raft,
-400-item cap); `weekHasActivity`; `composeRaftDay` (row omission, question rotation through all 48 and around);
+400-item cap); `weekHasActivity`; `composeRaftDay` (row omission, year title);
 `composeAshore` (every fallback); `composeFirstSeason`; `fillCard`; `toKeepsake`; the privacy scan over every
 fixture. Store tests on `createFakePlatform()`: two-phone create race, offline provisional then conflict, soft
 skip replaced inside 48 hours and frozen after, Raft Day effect repair, gift cooldown, keep idempotency.
@@ -1080,22 +1070,19 @@ answered):
 
 1. `meta-notify`: persist `gated: true` on a feed document when the post carried `share`, and expose it on
    `FeedItem`. Workaround: the prefix rule in 4.9.
-2. `meta-rhythm`: `marksFor(days: DayKey[]): DayMark[]` (and a hook form) on `@/core/days`. Workaround: read the
-   shared `meta-rhythm.days/{dayKey}` documents named in overview section 5, isolated in `sources.ts`.
-3. `meta-keepsakes`: `saveCard` upserts on `(kind, day)` and returns the same id; `KeepsakeCardView` draws
-   `data.reactions` as two small glyphs and opens `data.link` on tap. Workaround: guard the first save with a
-   compare-and-set claim on `kept.cardId`.
-4. `meta-notify` and `meta-push`: `digestHeadlineKinds = ['report.ready', 'recap.raft-day', 'recap.first-season']`;
+2. Answered: `fetchDayRecords(from, to)` of `@/core/days` carries the marks.
+3. Answered: `saveCard` is keyed by `(kind, id)` and merges a changed `data`; `KeepsakeCardView` shows
+   `data.reactions`. Cards keep to the Logbook's limits: title 48, at most 6 lines of 96 characters.
+4. `meta-notify` and `meta-push`: `digestHeadlineKinds = ['report.ready', 'raftday.today', 'recap.first-season']`
+   (`raftday.today` is sent by `meta-seasons`);
    when the bottle holds one, the day's digest push takes that notice's title (newest wins).
-5. `meta-economy`: define `milestone.raft-day` (3 Pearls), `milestone.welcome-back` (15 Shells, member),
-   `milestone.first-season` (5 Pearls) and the unlock id `meta.first-season` (L20 / day 90); bump Raft stats
-   `meta.pairs.question`, `meta.pairs.play`, `meta.pairs.pawhold` when a pair completes. Workaround: an undefined
-   key pays nothing and the chips are not shown; an unresolved stat makes its number source ineligible.
+5. Answered: `meta-economy` has `milestone.welcome-back` (15 Shells), `milestone.first-season` (5 Pearls) and the
+   unlock id `meta.first-season` (L20 / day 90; `meta.first-season-keepsake` resolves to it).
 6. `meta-home`: confirm whether cards and the welcome-back slot come from the `home.cards` and `home.top` shell
-   slots or from `configureHome`; this kit supports both and must use exactly one. `meta-onboarding`,
-   `meta-seasons`: contribute a headless block to `meta-recap.sources` (3.5). Workaround: without them the
-   `crate`, `day` and `season-step` classes are empty and pairing falls back to `Member.joinedAt`.
-7. `us` domain (optional): a function returning the prompt text of one kept question from a time window, at
+   slots or from `configureHome`; this kit supports both and must use exactly one. `meta-onboarding`: contribute a
+   headless block to `meta-recap.sources` (3.5). Workaround: without it the `crate` class is empty.
+7. `us` domain (optional): `bumpStat('meta.pairs.question', 1, { for: 'raft' })` when a question has both answers (it
+   feeds the `questions` number); and a function returning the prompt text of one kept question from a time window, at
    depth levels that may be quoted. Without it the Raft Day row is omitted.
 
 **Risks**
@@ -1112,10 +1099,29 @@ answered):
   back at most 90 days for games.
 
 **v1** (must ship): weekly Tide Report with the three cards, skip and quiet handling, report day and weekly
-switch, keep as keepsake with both reactions, Raft Day card with Pearls and automatic keepsake, ashore cards with
+switch, keep as keepsake with both reactions, Raft Day card with automatic keepsake, ashore cards with
 the gift, First Season Together, home cards, notices, feed moments, stats, keystones, all tests above.
 
 **Later**: yearly "our year on the Raft"; sharing a card as an image through the share sheet (canvas render and
-`blobs`); couple-written captions on kept cards; answering the Raft Day question in place and keeping both
-answers; a live "reading together" touch when both partners have the same report open; an un-keep button on the
+`blobs`); couple-written captions on kept cards; answering the Raft Day question in place; a live "reading together" touch when both partners have the same report open; an un-keep button on the
 report; a sweep that rewrites kept cards after a rename; choosing the hour a report washes up.
+
+---
+
+## 12. Changes (after review against PLATFORM.md section 16 and the code so far)
+
+For an engineer who has already started. "(code)" marks what the current code still does differently.
+
+1. (code) **Raft Day has one owner, the Almanac.** Two kits had specified the same date, question bank, 3-Pearl grant,
+   notice and feed line, so a couple would have met two different questions and two notices on the same day. Remove
+   from this kit: the `milestone.raft-day` grant (it now pays only for `meta-seasons`), the `recap.raft-day` notice and
+   feed post, the Pearl chips, `questions.ts`, `latestRaftDay`, `usePairedAt` and `offerPairedAt`. Date, *n* and
+   question come from `useRaftDay()` of `@/core/almanac`. The document, card, home tile, keepsake and the
+   `meta-recap.raftdays` counter stay.
+2. (code) The hook `useRaftDay` is now `useRaftDayCard`, so nobody imports the wrong one.
+3. (code) `RaftDayInput` takes `question` and loses `usedQuestionIds`.
+4. **Sources as coded**: `rounds` from `meta.together`, Paw Holds from `usePawHold().holds`, marks from
+   `fetchDayRecords`. `questions` stays reserved until something bumps it.
+5. **Keystone ids** start with the module id, tiers of Month by Month are 1 / 3 / 12, as coded (rules K1 and K4).
+6. **Digest headline kinds**: `raftday.today` replaces `recap.raft-day`.
+7. (code) `RECAP_CONFIG.raftDay.rewardKey` is gone.

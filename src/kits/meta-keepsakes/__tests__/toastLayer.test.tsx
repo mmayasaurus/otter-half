@@ -1,0 +1,97 @@
+// @vitest-environment happy-dom
+import { act, createElement, type HTMLAttributes, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LogbookContext } from '../context';
+import { TOAST_GAP_MS, TOAST_MS, TOAST_SEEN_MS } from '../config';
+import { FakeRaft, type Phone } from '../dev/fakeRaft';
+import { ToastLayer, useQuietScreen } from '../toasts';
+import { keystone } from './fixtures';
+
+// Movement is not what is tested here, and happy-dom has no real animations.
+vi.mock('motion/react', () => {
+  const plain = (tag: string) => ({ children, className }: HTMLAttributes<HTMLElement>) => createElement(tag, { className }, children);
+  return { AnimatePresence: ({ children }: { children?: ReactNode }) => children, motion: { div: plain('div'), span: plain('span') } };
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const stone = keystone({ tiers: [1, 2, 3], pace: 1 });
+function Calm() {
+  useQuietScreen();
+  return <p>calm</p>;
+}
+
+let root: Root;
+let box: HTMLElement;
+let raft: FakeRaft;
+let me: Phone;
+beforeEach(async () => {
+  vi.useFakeTimers();
+  box = document.body.appendChild(document.createElement('div'));
+  root = createRoot(box);
+  raft = new FakeRaft();
+  me = raft.phone('ann', [{ keystones: [stone] }]);
+  await me.book.engine.run();
+  raft.clock += 1000;
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  box.remove();
+  vi.useRealTimers();
+});
+const show = (calm: boolean) => act(async () => {
+  root.render(<LogbookContext.Provider value={me.book}>{calm && <Calm />}<ToastLayer /></LogbookContext.Provider>);
+});
+const raise = () => act(async () => {
+  me.book.bumpStat('word-dive.plays');
+  await me.book.engine.run();
+});
+const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const toast = (): string => box.querySelector('[role=status] button')?.textContent ?? '';
+
+describe('the Keystone toast', () => {
+  it('is a polite status that never takes the focus', async () => {
+    await show(false);
+    await raise();
+    const status = box.querySelector('[role=status]')!;
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(toast()).toContain('Deep Divers');
+    expect(document.activeElement).toBe(document.body);
+  });
+  it('is remembered as seen after a second and goes by itself', async () => {
+    await show(false);
+    await raise();
+    expect(me.book.engine.waiting(me.book.core.world()!)).toHaveLength(1);
+    await wait(TOAST_SEEN_MS + 50);
+    expect(me.book.engine.waiting(me.book.core.world()!)).toHaveLength(0);
+    await wait(TOAST_MS + 1000);
+    expect(toast()).toBe('');
+  });
+  it('waits while a quiet screen is open and appears after it', async () => {
+    await show(true);
+    await raise();
+    await wait(5000);
+    expect(toast()).toBe('');
+    await show(false);
+    await wait(TOAST_GAP_MS + 50);
+    expect(toast()).toContain('Deep Divers');
+  });
+  it('stays away when it is switched off, and leaves nothing waiting', async () => {
+    me.ambient({ toasts: false });
+    await show(false);
+    await raise();
+    expect(toast()).toBe('');
+    expect(me.book.engine.waiting(me.book.core.world()!)).toHaveLength(0);
+  });
+  it('shows two stones one after the other', async () => {
+    await show(false);
+    await act(async () => {
+      me.book.bumpStat('word-dive.plays', 2);
+      await me.book.engine.run();
+    });
+    expect(toast()).toContain('Sandstone');
+    await wait(TOAST_MS + TOAST_GAP_MS + 1000);
+    expect(toast()).toContain('Sea-glass');
+  });
+});

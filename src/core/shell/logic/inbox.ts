@@ -83,3 +83,17 @@ export function safeLink(link: string | null | undefined): string | null {
   if (!link.startsWith('/') || link.startsWith('//') || link.includes('\\')) return null;
   return link;
 }
+
+/** Is the person already looking at what this link points to? ('/' only counts as Home itself.) */
+export function isShowing(path: string, target: string): boolean {
+  const clean = (p: string) => p.replace(/[?#].*$/, '').replace(/\/+$/, '') || '/';
+  const here = clean(path);
+  const there = clean(target);
+  if (here === there) return true;
+  return there !== '/' && here.startsWith(`${there}/`);
+}
+
+/** Where tapping an inbox item goes: its own link, else its feature, else the inbox. */
+export function targetOf(item: InboxLike, features: Feature[]): string {
+  return safeLink(item.link) ?? (features.some((f) => f.id === item.feature) ? `/f/${item.feature}` : '/inbox');
+}

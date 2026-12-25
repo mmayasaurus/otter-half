@@ -1,5 +1,5 @@
 // defineDeck: validation once at module load, plus the defaults every other file reads.
-import { BUCKET_TARGET, CUSTOM_MAX_LEN, CUSTOM_RATE } from './constants';
+import { BUCKET_TARGET, CUSTOM_RATE } from './constants';
 import type { Deck, DeckDef } from './types';
 
 const ID_RE = /^[a-z0-9-]+\.[a-z0-9.-]+$/;
@@ -30,8 +30,13 @@ export function defineDeck<P>(def: DeckDef<P>): Deck<P> {
       fail('spacing.wildcardEvery must be [lo, hi] with 2 <= lo <= hi');
     }
   }
+  defined.set(def.id, def.custom?.maxLen);
   return Object.freeze({ def });
 }
+
+/** Bottle limits by deck id, for the hooks that only know a deck by its id. */
+const defined = new Map<string, number | undefined>();
+export function definedMaxLen(deckId: string): number | undefined { return defined.get(deckId); }
 
 export interface DeckSpacing { noRepeatCategory: boolean; noConsecutiveDive: boolean; wildcardEvery?: [number, number] }
 
@@ -51,9 +56,6 @@ export function bucketsOf<P>(def: DeckDef<P>): number {
   return Math.max(1, Math.ceil(sum / BUCKET_TARGET));
 }
 
-export function customMaxLen<P>(def: DeckDef<P>): number {
-  return Math.min(CUSTOM_MAX_LEN, def.custom?.maxLen ?? CUSTOM_MAX_LEN);
-}
 export function customRate<P>(def: DeckDef<P>): number {
   return Math.max(3, def.custom?.rate ?? CUSTOM_RATE);
 }

@@ -1,0 +1,428 @@
+// The whole engine over an in-memory two-phone Raft (testing/fakeSdk) with the real platform services on top.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/core/sdk', () => import('./testing/fakeSdk'));
+const growth = vi.hoisted(() => ({ calls: [] as [string, number][] }));
+vi.mock('@/kits/pet-otter-kit', async (original) => ({
+  ...(await original<typeof import('@/kits/pet-otter-kit')>()),
+  setGrowth: (id: string, days: number) => {
+    growth.calls.push([id, days]);
+    return Promise.resolve({ stage: 'pup', stageChanged: false });
+  },
+}));
+
+import { rewards } from '@/core/services';
+import { RAFT_UP_REF, logCare, setCareShare, undoCare } from './care';
+import { COLL, COVE, KIT_ID } from './constants';
+import { archiveCareItem, completeCareItem, joinCareItem, leaveCareItem, saveCareItem } from './items';
+import { addDays, monthOf, prevWeek, weekOf } from './logic/dates';
+import { settlePearl } from './pearl';
+import { poolOf } from './pool';
+import { nightKey, raftUp } from './raft';
+import { setLowTide, setSheltering, squeeze } from './rest';
+import { settle } from './settle';
+import { db, reset, setOnline, use, world } from './testing/fakeSdk';
+import { spendWarmth } from './warmth';
+import { setWhereabouts } from './whereabouts';
+import type { CareDoc, CareItemInput, DayMark, MemberState, NightDoc, PearlDoc, WeekDoc } from './types';
+
+const NOON = new Date(2026, 2, 10, 12).getTime(); // a Tuesday
+const DAY = '2026-03-10';
+const HOUR = 3_600_000;
+const A = 'm_a';
+const B = 'm_b';
+const all = <T>(coll: string): T[] => db.list(coll).map((d) => d.data as T);
+const one = <T>(coll: string, id: string): T | undefined => db.get(coll, id)?.data as T | undefined;
+/** Everything the server holds, whoever may see it. */
+const raw = (): string => JSON.stringify([...world.server].map(([c, docs]) => [c, [...docs]]));
+const care = (): CareDoc[] => all<CareDoc>(COLL.care(monthOf(DAY)));
+const pearl = (): PearlDoc | undefined => one<PearlDoc>(COLL.raft, 'pearl');
+/** Let the background half of the pipeline finish. */
+async function drain(): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    await settle();
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+async function as<T>(phone: 'a' | 'b', fn: () => Promise<T>): Promise<T> {
+  await drain();
+  use(phone);
+  const value = await fn();
+  await drain();
+  return value;
+}
+const goal = (over: Partial<CareItemInput> = {}): CareItemInput => ({
+  owner: A, mode: 'mine', module: 'pet-goals', title: 'Stretch', icon: '🐚', kind: 'goal', schedule: { kind: 'daily' }, share: 'me', ...over,
+});
+const code = (p: Promise<unknown>): Promise<string> => p.then(() => 'resolved', (e: { code?: string; name: string }) => e.code ?? e.name);
+
+beforeEach(() => {
+  reset(NOON);
+  growth.calls = [];
+});
+afterEach(drain);
+
+describe('logCare', () => {
+  it('turns the first care of a day into everything at once', async () => {
+    const r = await as('a', () => logCare({ kind: 'breath', source: 'pet-breath', minutes: 5, label: 'Slow tide' }));
+    expect(r).toMatchObject({ warmthGained: 9, warmthNow: 9, overflow: 0, shells: 2, pearls: 0, firstOfDay: true, pearlHalf: 'set', ripplesDone: [] });
+    expect(r.bondXp).toBe(COVE.xpPerCare + COVE.xpFirstOfDay);
+    expect(r.tidePool).toMatchObject({ drops: 1, level: 1 });
+    expect(one<DayMark>(COLL.days, `${DAY}_${A}`)).toMatchObject({ by: A, day: DAY, n: 1, first: NOON });
+    expect(one<MemberState>(COLL.members, A)?.warmth).toBe(9);
+    expect(pearl()?.waiting).toMatchObject({ by: A, day: DAY });
+    expect(growth.calls[0]).toEqual([A, 1]);
+    expect(r.entry).not.toHaveProperty('g');
+  });
+  it('rewards six entries a day, counts three drops, and gives a fourth of a kind one Warmth', async () => {
+    const got = [];
+    for (let i = 0; i < 7; i++) got.push(await as('a', () => logCare({ kind: 'goal', source: 'x' })));
+    expect(got.map((r) => r.warmthGained)).toEqual([5, 5, 5, 1, 1, 1, 1]);
+    expect(got.map((r) => r.tidePool.drops)).toEqual([1, 1, 1, 0, 0, 0, 0]);
+    expect(got.map((r) => r.shells)).toEqual([2, 2, 2, 2, 2, 2, 0]);
+    expect(got.map((r) => r.firstOfDay)).toEqual([true, false, false, false, false, false, false]);
+    expect(got[6].tidePool.level).toBe(3);
+  });
+  it('banks 90 Warmth and turns the rest into sparkle', async () => {
+    let last;
+    for (const kind of ['breath', 'focus', 'sound', 'movement', 'checkin', 'gratitude', 'rest'] as const) last = await as('a', () => logCare({ kind, source: 'x', minutes: 30 }));
+    expect(last).toMatchObject({ warmthNow: 90, overflow: 15, warmthGained: 15 });
+    expect(one<WeekDoc>(COLL.weeks, weekOf(DAY))?.sparkle).toBe(15);
+  });
+  it('validates and explains', async () => {
+    expect(await code(logCare({ kind: 'nap' as never, source: 'x' }))).toBe('invalid');
+    expect(await code(logCare({ kind: 'rest', source: '' }))).toBe('invalid');
+    expect(await code(logCare({ kind: 'rest', source: 'x', minutes: -1 }))).toBe('invalid');
+    expect(care()).toHaveLength(0);
+  });
+  it('keeps two quick taps apart', async () => {
+    const [x, y] = await Promise.all([logCare({ kind: 'goal', source: 'x' }), logCare({ kind: 'goal', source: 'x' })]);
+    expect([x.firstOfDay, y.firstOfDay].sort()).toEqual([false, true]);
+    expect(one<DayMark>(COLL.days, `${DAY}_${A}`)?.n).toBe(2);
+  });
+});
+
+describe('privacy', () => {
+  it('sends nothing about a private entry except the day mark', async () => {
+    await as('a', () => logCare({ kind: 'reflection', source: 'pet-journal', label: 'A hard day', share: 'me' }));
+    use('b');
+    expect(care()).toHaveLength(0);
+    const seen = JSON.stringify([...world.server.keys()].map((c) => db.list(c)));
+    expect(seen).not.toContain('A hard day');
+    expect(seen).not.toContain('reflection');
+  });
+  it("never stores the label of a 'sky' entry", async () => {
+    await as('a', () => logCare({ kind: 'reflection', source: 'pet-journal', label: 'Secret words', share: 'sky' }));
+    expect(raw()).not.toContain('Secret words');
+  });
+  it('opens and closes an entry', async () => {
+    const r = await as('a', () => logCare({ kind: 'gratitude', source: 'pet-journal', label: 'Warm tea', share: 'me' }));
+    await setCareShare(r.entry.id, 'full');
+    use('b');
+    expect(care()[0]).toMatchObject({ label: 'Warm tea', share: 'full' });
+    use('a');
+    await setCareShare(r.entry.id, 'sky');
+    expect(raw()).not.toContain('Warm tea');
+    await setCareShare(r.entry.id, 'me', 'Warm tea');
+    use('b');
+    expect(care()).toHaveLength(0);
+    use('a');
+    expect(care()).toHaveLength(1);
+    expect(care()[0]).toMatchObject({ label: 'Warm tea', share: 'me' });
+    expect(care()[0].id).not.toBe(r.entry.id);
+  });
+  it('needs the server to open a private entry, and loses nothing when it is away', async () => {
+    const r = await as('a', () => logCare({ kind: 'gratitude', source: 'x', label: 'Warm tea', share: 'me' }));
+    setOnline(false);
+    expect(await code(setCareShare(r.entry.id, 'sky'))).toBe('OfflineError');
+    expect(care()[0].label).toBe('Warm tea');
+    setOnline(true);
+  });
+});
+
+describe('the Pearl from two halves', () => {
+  it('pays one Pearl to the pair and reports it once', async () => {
+    await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    const r = await as('b', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(r).toMatchObject({ pearlHalf: 'completed', pearls: 1 });
+    expect(pearl()).toMatchObject({ waiting: null, made: 1 });
+    const again = await as('a', () => logCare({ kind: 'rest', source: 'x' }));
+    expect(again).toMatchObject({ pearlHalf: 'none', pearls: 0 });
+    await settlePearl(DAY);
+    expect(pearl()?.made).toBe(1);
+  });
+  it('waits for as long as it takes', async () => {
+    await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    world.time = NOON + 9 * 24 * HOUR;
+    const r = await as('b', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(r.pearlHalf).toBe('completed');
+  });
+  it('settles halves set offline by both once they are back', async () => {
+    use('a');
+    setOnline(false);
+    const r = await logCare({ kind: 'goal', source: 'x' });
+    expect(r).toMatchObject({ pearlHalf: 'set', firstOfDay: true });
+    await drain();
+    expect(world.server.get(COLL.raft)?.get('pearl')).toBeUndefined();
+    await as('b', () => logCare({ kind: 'goal', source: 'x' }));
+    use('a');
+    setOnline(true);
+    await drain();
+    expect(pearl()).toMatchObject({ waiting: null, made: 1 });
+    expect(one<DayMark>(COLL.days, `${DAY}_${A}`)?.p).not.toBe('pending');
+  });
+});
+
+describe('undo', () => {
+  it('puts everything back within ten minutes', async () => {
+    const r = await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    world.time += 9 * 60_000;
+    expect(await undoCare(r.entry.id)).toBe(true);
+    await drain();
+    expect(care()).toHaveLength(0);
+    expect(one<DayMark>(COLL.days, `${DAY}_${A}`)?.n).toBe(0);
+    expect(one<MemberState>(COLL.members, A)?.warmth).toBe(0);
+    expect(pearl()?.waiting ?? null).toBeNull();
+    expect(poolOf(weekOf(DAY), DAY).level).toBe(0);
+    expect(await undoCare(r.entry.id)).toBe(false);
+    const redo = await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(redo).toMatchObject({ firstOfDay: true, pearlHalf: 'set' });
+  });
+  it('is too late after ten minutes and never touches a partner', async () => {
+    const r = await as('a', () => logCare({ kind: 'goal', source: 'x', share: 'full' }));
+    use('b');
+    expect(await undoCare(r.entry.id)).toBe(false);
+    use('a');
+    world.time += COVE.undoMs;
+    expect(await undoCare(r.entry.id)).toBe(false);
+    expect(care()).toHaveLength(1);
+  });
+});
+
+describe('the Tide Pool', () => {
+  it('pays each mark once, whoever crosses it', async () => {
+    const levels: number[] = [];
+    for (let i = 0; i < 2; i++) {
+      for (const p of ['a', 'b'] as const) for (const kind of ['goal', 'rest', 'breath'] as const) levels.push((await as(p, () => logCare({ kind, source: 'x' }))).tidePool.level);
+      world.time += 24 * HOUR;
+    }
+    expect(levels.at(-1)).toBe(12);
+    expect(one<WeekDoc>(COLL.weeks, weekOf(DAY))?.paid).toHaveProperty('t1');
+    expect(raw().match(new RegExp(`${KIT_ID}:pool:${weekOf(DAY)}:t1`, 'g'))?.length).toBeGreaterThan(0);
+  });
+  it('carries a quarter of last week over, and seals it once', async () => {
+    for (let i = 0; i < 4; i++) {
+      for (const p of ['a', 'b'] as const) await as(p, () => logCare({ kind: 'goal', source: 'x' }));
+      world.time += 24 * HOUR;
+    }
+    world.time = NOON + 7 * 24 * HOUR;
+    await drain();
+    const week = weekOf(addDays(DAY, 7));
+    expect(prevWeek(week)).toBe(weekOf(DAY));
+    expect(one<WeekDoc>(COLL.weeks, week)).toMatchObject({ carried: 2 });
+    expect(poolOf(week, addDays(DAY, 7)).level).toBe(2);
+  });
+});
+
+describe('Raft Up', () => {
+  const EVENING = NOON + 10 * HOUR;
+  it('is kept alone and becomes rafted with both', async () => {
+    world.time = EVENING;
+    const solo = await as('a', raftUp);
+    expect(solo).toEqual({ state: 'kelp-solo', pearl: false });
+    expect(await as('a', raftUp)).toEqual({ state: 'kelp-solo', pearl: false });
+    expect(care().filter((e) => e.refId === RAFT_UP_REF)).toHaveLength(1);
+    const both = await as('b', raftUp);
+    expect(both).toEqual({ state: 'rafted', pearl: true });
+    const night = one<NightDoc>(COLL.nights, nightKey(EVENING));
+    expect(night?.paid).toBe(true);
+    expect(Object.keys(night?.holds ?? {})).toEqual([A, B]);
+    expect(one<MemberState>(COLL.members, B)?.asleepUntil).toBe(EVENING + COVE.asleepHours * HOUR);
+  });
+  it('works offline and settles later', async () => {
+    world.time = EVENING;
+    use('a');
+    setOnline(false);
+    expect(await raftUp()).toMatchObject({ state: 'kelp-solo' });
+    await as('b', raftUp);
+    use('a');
+    setOnline(true);
+    await drain();
+    expect(one<NightDoc>(COLL.nights, nightKey(EVENING))?.paid).toBe(true);
+  });
+  it('wakes the otter when it is tended again', async () => {
+    world.time = EVENING;
+    await as('a', raftUp);
+    await as('a', () => logCare({ kind: 'rest', source: 'x' }));
+    expect(one<MemberState>(COLL.members, A)?.asleepUntil).toBeUndefined();
+  });
+});
+
+describe('Low Tide', () => {
+  it('keeps its start, files itself away, and offers one squeeze a day', async () => {
+    expect(await code(squeeze())).toBe('not-resting');
+    await setLowTide({ on: true, until: addDays(DAY, 1), wish: undefined });
+    const first = await as('a', squeeze);
+    expect(first).toMatchObject({ warmthGained: 7, firstOfDay: true });
+    const second = await squeeze();
+    expect(second).toMatchObject({ warmthGained: 0, shells: 0, entry: { id: first.entry.id } });
+    world.time += 24 * HOUR;
+    await setLowTide({ on: true, visibleToPartner: true });
+    expect(one<MemberState>(COLL.members, A)?.lowTide).toMatchObject({ since: DAY, visible: true });
+    await setLowTide({ on: false });
+    expect(one<MemberState>(COLL.members, A)?.rests).toEqual([{ from: DAY, to: addDays(DAY, 1), visible: true }]);
+  });
+  it('ends by itself after its last day', async () => {
+    await setLowTide({ on: true, until: DAY });
+    world.time += 48 * HOUR;
+    await drain();
+    expect(one<MemberState>(COLL.members, A)).toMatchObject({ lowTide: { on: false }, rests: [{ from: DAY, to: DAY }] });
+  });
+  it('refuses an end outside the next thirty days', async () => {
+    expect(await code(setLowTide({ on: true, until: addDays(DAY, -1) }))).toBe('invalid');
+    expect(await code(setLowTide({ on: true, until: addDays(DAY, 31) }))).toBe('invalid');
+  });
+  it('keeps a private Sheltering off the other phone', async () => {
+    await as('a', () => setSheltering(true));
+    use('b');
+    expect(JSON.stringify([...world.server.keys()].map((c) => db.list(c)))).not.toContain('shelter');
+    await as('a', () => setSheltering(true, { share: true }));
+    use('b');
+    expect(one<MemberState>(COLL.members, A)?.shelter?.until).toBeGreaterThan(NOON);
+  });
+});
+
+describe('care items', () => {
+  it('stores a personal item privately and shows it on request', async () => {
+    const item = await saveCareItem(goal());
+    use('b');
+    expect(all(COLL.items)).toHaveLength(0);
+    use('a');
+    await saveCareItem({ ...goal({ mode: 'mine-flagged', share: 'full' }), id: item.id });
+    use('b');
+    expect(all(COLL.items)).toHaveLength(1);
+    expect(await code(saveCareItem({ ...goal(), id: item.id }))).toBe('not-yours');
+    use('a');
+    const hidden = await saveCareItem({ ...goal(), id: item.id });
+    expect(hidden.prevIds).toEqual([item.id]);
+    use('b');
+    expect(all(COLL.items)).toHaveLength(0);
+  });
+  it('clears fields and swaps schedules cleanly', async () => {
+    const item = await saveCareItem(goal({ tiny: 'One reach', schedule: { kind: 'weekdays', weekdays: [1, 2] } }));
+    await saveCareItem({ ...goal(), id: item.id });
+    const doc = one<Record<string, unknown>>(COLL.items, item.id);
+    expect(doc).not.toHaveProperty('tiny');
+    expect(doc?.schedule).toEqual({ kind: 'daily' });
+  });
+  it('validates', async () => {
+    expect(await code(saveCareItem(goal({ title: '  ' })))).toBe('invalid');
+    expect(await code(saveCareItem(goal({ schedule: { kind: 'weekdays', weekdays: [] } })))).toBe('invalid');
+    expect(await code(saveCareItem(goal({ owner: B })))).toBe('not-yours');
+    expect(await code(saveCareItem(goal({ mode: 'either' })))).toBe('invalid');
+    for (let i = 0; i < COVE.itemsMax; i++) await saveCareItem(goal({ title: `Item ${i}` }));
+    expect(await code(saveCareItem(goal()))).toBe('invalid');
+  });
+  it('stops at the daily target', async () => {
+    const item = await saveCareItem(goal());
+    await as('a', () => completeCareItem(item.id));
+    expect(await code(completeCareItem(item.id))).toBe('done-for-today');
+    expect(await code(completeCareItem('nope'))).toBe('not-yours');
+  });
+  it("lets either of us finish an 'either' item", async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'either' }));
+    expect(await as('b', () => code(completeCareItem(item.id)))).toBe('not-yours');
+    await as('b', () => joinCareItem(item.id));
+    await as('b', () => completeCareItem(item.id));
+    expect(await as('a', () => code(completeCareItem(item.id)))).toBe('done-for-today');
+  });
+  it('takes the second paw of a side-by-side item', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'side-by-side' }));
+    await as('b', () => joinCareItem(item.id));
+    const mine = await as('a', () => completeCareItem(item.id));
+    const theirs = await as('b', () => completeCareItem(item.id));
+    expect(theirs.entry.confirms).toBe(mine.entry.id);
+    expect(await as('b', () => code(completeCareItem(item.id)))).toBe('done-for-today');
+  });
+  it('archives a shared item only when nobody grows it', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'parallel' }));
+    await as('b', () => joinCareItem(item.id));
+    await as('a', () => leaveCareItem(item.id));
+    expect(one<{ acceptedBy: string[]; archivedAt?: number }>(COLL.items, item.id)).toMatchObject({ acceptedBy: [B] });
+    await as('b', () => archiveCareItem(item.id));
+    expect(one<{ archivedAt?: number }>(COLL.items, item.id)?.archivedAt).toBe(world.time);
+  });
+  it('remembers that a one-off is done, and forgets it on undo', async () => {
+    const item = await saveCareItem(goal({ schedule: { kind: 'once' } }));
+    const r = await as('a', () => completeCareItem(item.id));
+    expect(one<{ doneOn?: string }>(COLL.items, item.id)?.doneOn).toBe(DAY);
+    await undoCare(r.entry.id);
+    expect(one<{ doneOn?: string }>(COLL.items, item.id)?.doneOn).toBeUndefined();
+  });
+});
+
+describe('Warmth and whereabouts', () => {
+  it('spends only what is there', async () => {
+    await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(await spendWarmth(6, 'voyage')).toBe(false);
+    expect(await spendWarmth(5, 'voyage')).toBe(true);
+    expect(one<MemberState>(COLL.members, A)?.warmth).toBe(0);
+  });
+  it('accepts stored states only', async () => {
+    expect(await code(setWhereabouts({ state: 'resting' }))).toBe('derived-state');
+    await setWhereabouts({ state: 'voyage', until: NOON + HOUR, label: 'the Tall Green' });
+    expect(one<MemberState>(COLL.members, A)?.where).toEqual({ state: 'voyage', until: NOON + HOUR, label: 'the Tall Green' });
+    await setWhereabouts({ state: 'home' });
+    expect(one<MemberState>(COLL.members, A)?.where).toEqual({ state: 'home' });
+  });
+});
+
+describe('exactly once, and at once', () => {
+  it('adds one Pearl to the wallet per pair and one per rafted night', async () => {
+    await as('a', () => logCare({ kind: 'breath', source: 'pet-calm' }));
+    expect(rewards.wallet().pearls).toBe(0);
+    await as('b', () => logCare({ kind: 'gratitude', source: 'pet-journal' }));
+    expect(rewards.wallet().pearls).toBe(1);
+    await as('a', () => settle());
+    await as('b', () => settle());
+    expect(rewards.wallet().pearls).toBe(1);
+    world.time = NOON + 9 * HOUR;
+    expect(await as('a', raftUp)).toEqual({ state: 'kelp-solo', pearl: false });
+    expect(await as('b', raftUp)).toEqual({ state: 'rafted', pearl: true });
+    await as('a', () => settle());
+    await as('b', () => settle());
+    expect(rewards.wallet().pearls).toBe(2);
+  });
+  it('answers without a network, with everything in place already', async () => {
+    await as('a', () => settle());
+    setOnline(false);
+    const from = performance.now();
+    const r = await logCare({ kind: 'breath', source: 'pet-calm' });
+    expect(performance.now() - from).toBeLessThan(100);
+    expect(r).toMatchObject({ warmthNow: 5, pearlHalf: 'set' });
+    expect(care()).toHaveLength(1);
+    expect(one<DayMark>(COLL.days, `${DAY}_${A}`)).toMatchObject({ n: 1, p: 'pending' });
+    expect(one<MemberState>(COLL.members, A)?.warmth).toBe(5);
+    setOnline(true);
+    await drain();
+    expect(one<DayMark>(COLL.days, `${DAY}_${A}`)?.p).toBe('set');
+  });
+});
+
+describe('living alone on the Raft', () => {
+  it('works before a partner joins', async () => {
+    reset(NOON, { solo: true });
+    const r = await as('a', () => logCare({ kind: 'goal', source: 'x' }));
+    expect(r).toMatchObject({ firstOfDay: true, pearlHalf: 'set' });
+    world.time += 10 * HOUR;
+    expect(await as('a', raftUp)).toEqual({ state: 'kelp-solo', pearl: false });
+  });
+});
+
+it('reports exactly the Shells the wallet took', async () => {
+  const before = rewards.remaining(KIT_ID);
+  let total = 0;
+  for (const kind of ['goal', 'rest', 'breath', 'focus', 'sound', 'checkin', 'reframe'] as const) total += (await as('a', () => logCare({ kind, source: 'x' }))).shells;
+  expect(total).toBe(COVE.rewardedEntriesPerDay * COVE.shellsPerCare);
+  expect(rewards.remaining(KIT_ID)).toBe(before - total);
+});

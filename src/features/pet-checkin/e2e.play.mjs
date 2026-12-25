@@ -1,0 +1,165 @@
+// Two phones: a shared Fluff-Up, what comes back, a private one that nobody learns about, and a quiet withdrawal.
+export const timeout = 240;
+
+const pick = async (page, state) => page.getByRole('radio', { name: new RegExp(`^${state}`) }).tap();
+const save = async (page) => page.getByRole('button', { name: 'Save', exact: true }).tap();
+const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+export default async function ({ a, b, pair, shot, step, expect, open, reload }) {
+  const A = pair.a.name;
+  const B = pair.b.name;
+
+  await step('A opens Fluff-Up and starts one', async () => {
+    await expect(a.getByText('Nothing noted yet today. Twenty seconds is plenty.')).toBeVisible();
+    await shot(a, 'home-empty');
+    await a.getByRole('button', { name: 'Fluff up', exact: true }).tap();
+    await expect(a.getByText('Drag the float to where you are')).toBeVisible();
+    await expect(a.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await shot(a, 'pad-empty');
+  });
+
+  await step('A drags the float: the label follows, and a drag may leave the pad', async () => {
+    const box = await a.getByRole('slider', { name: 'Float' }).boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await a.mouse.move(x, y);
+    await a.mouse.down();
+    await a.mouse.move(x - 40, y - 30, { steps: 4 });
+    await expect(a.getByText('A touch choppy')).toBeVisible();
+    await a.mouse.move(x + 260, y + 400, { steps: 6 });
+    await expect(a.getByText('Very still')).toBeVisible();
+    await a.mouse.up();
+    await a.getByRole('slider', { name: 'Float' }).press('ArrowLeft');
+    await expect(a.getByRole('radio', { name: /^Still/ })).toBeChecked();
+  });
+
+  await step('A picks Sparkling, a word, a tag and a line, and shows it with a wish', async () => {
+    await pick(a, 'Sparkling');
+    await expect(a.getByRole('radio', { name: /^Sparkling/ })).toBeChecked();
+    await a.getByRole('button', { name: 'Proud', exact: true }).tap();
+    await a.getByRole('button', { name: /^Add tags or a line/ }).tap();
+    await a.getByRole('group', { name: 'Doing' }).getByRole('button').first().tap();
+    await a.getByRole('textbox', { name: 'One line (optional)' }).fill('Finished the thing I kept putting off');
+    await shot(a, 'flow-tags');
+    const dial = a.getByRole('region', { name: 'Who sees this' });
+    await dial.getByText('Shown', { exact: true }).tap();
+    await dial.getByRole('button', { name: 'Cheer me on' }).tap();
+    await expect(dial.getByRole('article', { name: `What ${B} will see` })).toBeVisible();
+    await dial.scrollIntoViewIfNeeded();
+    await shot(a, 'flow-share');
+    expect(await noSideScroll(a)).toBe(true);
+  });
+
+  await step('A reloads: the draft is still there', async () => {
+    await a.waitForTimeout(500);
+    await reload(a);
+    await expect(a.getByRole('radio', { name: /^Sparkling/ })).toBeChecked();
+    await expect(a.getByRole('textbox', { name: 'One line (optional)' })).toHaveValue('Finished the thing I kept putting off');
+  });
+
+  await step('A saves: the otter fluffs up and the Warmth arrives', async () => {
+    await save(a);
+    await expect(a.getByRole('heading', { name: 'Fluffed' })).toBeVisible();
+    await shot(a, 'fluffed-groom');
+    await expect(a.getByText(`Shared with ${B}.`)).toBeVisible();
+    await expect(a.getByText(/\+5/).first()).toBeVisible();
+    await shot(a, 'fluffed');
+    await a.getByRole('button', { name: 'Done', exact: true }).tap();
+    await expect(a.getByText(/^Your sky shows Sparkling until/)).toBeVisible();
+    await shot(a, 'home-with-sky');
+  });
+
+  await step('B sees the card and the sky, and nothing private', async () => {
+    await expect(b.getByText(`Sparkling water over ${A}'s otter.`)).toBeVisible();
+    await b.getByText('Sparkling, proud').scrollIntoViewIfNeeded();
+    await shot(b, 'partner-home');
+    await b.getByText('Sparkling, proud').tap();
+    await expect(b.getByRole('article', { name: `${A}'s Fluff-Up` })).toContainText('Finished the thing I kept putting off');
+    await expect(b.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+    await shot(b, 'partner-view');
+  });
+
+  await step('B sends a cheer and a question', async () => {
+    const tray = b.getByRole('group', { name: 'Gestures' });
+    await tray.getByRole('button', { name: /Hooray for you/ }).tap();
+    await expect(tray.getByRole('button', { name: /Hooray for you/ })).toHaveAttribute('aria-pressed', 'true');
+    await shot(b, 'partner-gesture');
+    const asks = b.getByRole('group', { name: 'Questions' }).getByRole('button');
+    await expect(asks).toHaveCount(3);
+    await asks.first().tap();
+    await expect(b.getByRole('list', { name: 'You sent' }).getByRole('listitem')).toHaveCount(2);
+  });
+
+  await step('A finds both and answers', async () => {
+    await a.getByText(`${B} sent something back`).tap();
+    const list = a.getByRole('list', { name: `From ${B}` });
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    await shot(a, 'owner-reactions');
+    await list.getByRole('textbox', { name: 'Your answer' }).fill('The moment it was finally done');
+    await list.getByRole('button', { name: 'Answer', exact: true }).tap();
+    await list.getByRole('button', { name: 'Thanks for: Hooray for you' }).tap();
+    await expect(list.getByText('You sent a paw back.')).toBeVisible();
+    await a.waitForTimeout(2600);
+    await shot(a, 'owner-answered');
+  });
+
+  await step('B sees the answer', async () => {
+    await expect(b.getByText(`${A}: “The moment it was finally done”`)).toBeVisible();
+    await expect(b.getByText(`${A} sent a paw back.`)).toBeVisible();
+    await b.getByRole('list', { name: 'You sent' }).scrollIntoViewIfNeeded();
+    await shot(b, 'partner-answer');
+  });
+
+  await step('A notes a choppy moment, just for herself', async () => {
+    await open(a, '/f/pet-checkin/new');
+    await pick(a, 'Choppy');
+    await expect(a.getByRole('region', { name: 'Who sees this' }).getByText('Only you. Not even a ripple.')).toBeVisible();
+    await save(a);
+    await expect(a.getByText('Gentle day.')).toBeVisible();
+    await expect(a.getByText(/^Your sky still shows Sparkling from/)).toBeVisible();
+    await expect(a.getByRole('button', { name: `Let ${B} know I'd like a soft day` })).toBeVisible();
+    await a.waitForTimeout(2200);
+    await shot(a, 'fluffed-choppy');
+  });
+
+  await step("B's phone learned nothing about it", async () => {
+    await b.waitForTimeout(1500);
+    await open(b, '/f/pet-checkin');
+    await expect(b.getByText(`Sparkling water over ${A}'s otter.`)).toBeVisible();
+    await expect(b.getByText('Sparkling, proud')).toHaveCount(1);
+    await expect(b.getByText(/choppy/i)).toHaveCount(0);
+    await expect(b.getByText('Gentle day.')).toHaveCount(0);
+    await open(b, '/f/pet-checkin/shared');
+    await expect(b.getByText('Sparkling, proud')).toHaveCount(1);
+    await expect(b.getByText(/choppy/i)).toHaveCount(0);
+    await b.getByText('Sparkling, proud').tap();
+    await expect(b.getByRole('article', { name: `${A}'s Fluff-Up` })).toBeVisible();
+  });
+
+  await step('A takes the first one back', async () => {
+    await open(a, '/f/pet-checkin/shared?tab=mine');
+    await expect(a.getByText(new RegExp(`This is everything ${B} can see`))).toBeVisible();
+    await shot(a, 'from-me');
+    await a.getByRole('button', { name: 'Take it back' }).tap();
+    await expect(a.getByText('Nothing shared right now.')).toBeVisible();
+  });
+
+  await step("B's open page goes quiet, with no word about why", async () => {
+    await expect(b.getByText('Nothing here right now')).toBeVisible();
+    await expect(b.getByText(/removed|withdr|took|deleted|unshared/i)).toHaveCount(0);
+    await shot(b, 'partner-neutral');
+    await b.getByRole('main').getByRole('button', { name: 'Back', exact: true }).or(b.getByRole('button', { name: 'Back', exact: true })).last().tap();
+    await expect(b.getByText('Nothing noted yet today. Twenty seconds is plenty.')).toBeVisible();
+    await expect(b.getByText(`From ${A}`)).toHaveCount(0);
+  });
+
+  await step('A keeps the entry, with what was said about it', async () => {
+    await open(a, '/f/pet-checkin/calendar');
+    await a.getByRole('button', { name: /2 entries$/ }).tap();
+    await shot(a, 'calendar-day');
+    await a.getByRole('dialog').getByText('Proud', { exact: true }).tap();
+    await expect(a.getByRole('list', { name: 'Kept' })).toContainText('Hooray for you');
+    await shot(a, 'owner-kept');
+    await a.goBack();
+    await expect(a.getByRole('dialog')).toBeVisible();
+  });
+}

@@ -94,3 +94,9 @@ export function remainingText(state: SgState): string | null {
   }
   return best ? best.text : null;
 }
+
+/** The comfort a board was dealt at, read back from its move count (a returned board travels without its attempt). */
+export function comfortOfBoard(base: Pick<LevelDef, 'moves'>, dealt: Pick<LevelDef, 'moves'>): Comfort {
+  if (dealt.moves > base.moves) return 'calm';
+  return dealt.moves < base.moves ? 'choppy' : 'rolling';
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFeature, type Feature } from '@/core/registry';
-import { confirmsDelete, exportFileName, gainText, pickWidgets, pushRecent, resolveRecents, walletGain, RECENTS_MAX, WIDGETS_AUTO, WIDGETS_MAX } from './home';
+import { confirmsDelete, exportFileName, gainText, mergeRecents, pickWidgets, pushRecent, resolveRecents, walletGain, RECENTS_MAX, WIDGETS_AUTO, WIDGETS_MAX } from './home';
 
 const load = () => Promise.resolve({ default: () => null });
 const mk = (id: string, extra: Partial<Parameters<typeof normalizeFeature>[0]> = {}): Feature =>
@@ -75,5 +75,16 @@ describe('settings helpers', () => {
     expect(confirmsDelete(' Our Raft ', 'Our Raft')).toBe(true);
     expect(confirmsDelete('our', 'Our Raft')).toBe(false);
     expect(confirmsDelete('', '')).toBe(false);
+  });
+});
+
+describe('mergeRecents', () => {
+  it('takes the latest time per feature and sorts newest first', () => {
+    expect(mergeRecents([{ id: 'a', at: 1 }, { id: 'b', at: 5 }], [{ id: 'a', at: 9 }, { id: 'c', at: 2 }])).toEqual([
+      { id: 'a', at: 9 },
+      { id: 'b', at: 5 },
+      { id: 'c', at: 2 },
+    ]);
+    expect(mergeRecents([], [])).toEqual([]);
   });
 });

@@ -4,13 +4,14 @@ export type {
   Delivery, RouteReason, RecipientState, DigestState, DigestContext, NotifyConfig,
 } from './types';
 export { NOTIFY_CONFIG, DEFAULT_PREFS } from './config';
-export { notify, registerPushActive } from './api';
+export { SEALED_LINES } from './nudgeStrings';
+export { notify, registerPushActive, toastsHeld } from './api';
 export { NotifyInputError, NotifyCopyError } from './logic/validate';
 export { route, digestPlan } from './logic/routing';
 export { dayKeyAt, inQuietHours, nextTimeOfDay } from './logic/time';
-export { noticeIdFor } from './logic/ids';
 export { useInbox, useQuietTide, useNotifyPrefs, useNoticeDelivery } from './store/hooks';
 export type { InboxView, QuietTide } from './store/hooks';
+export type { DeliveryStampProps } from './ui/DeliveryStamp';
 export { ToastHost } from './ui/ToastHost';
 export { InboxScreen } from './ui/InboxScreen';
 export { WaitingTray } from './ui/WaitingTray';

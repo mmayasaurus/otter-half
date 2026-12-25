@@ -56,7 +56,7 @@ Partners are Sam (asker) and Robin (decider).
    and shows the unknown-word toast with a **That's a word!** button.
 2. Sam taps it. `WordToastHost` opens `VouchPrompt` in a bottom sheet. Sam taps **Ask Robin to vouch**. The kit
    calls `useLexicon().ask('snorfle', moduleId)` (a plain optimistic write, so it works offline and is
-   delivered later), sends at most one inbox notification per 30 minutes (section 7), and confirms with a toast.
+   delivered later; `word-kit` sends the inbox notification, section 7), and confirms with a toast.
    Sam keeps playing; nothing blocks.
 3. Robin, now or days later, opens any word game lobby. `VouchInbox` shows "Sam thinks these are words" with
    SNORFLE, the game it was asked in, and two buttons: **Vouch** and **Not this time**. If both phones are
@@ -72,8 +72,8 @@ Partners are Sam (asker) and Robin (decider).
 ### 2.2 When the partner is away
 
 - Asks queue as documents; the inbox is patient and never expires an ask.
-- Decisions need the server if `decide` uses compare-and-set (it does in the overview). Offline, the row
-  returns to its undecided state with the line "You're offline. This will keep." and nothing is lost.
+- A verdict works offline too: `decide` is an optimistic write, applied on this phone at once and delivered when
+  the connection returns. The row does not bounce back.
 - Not yet paired (`usePartner() === null`): `VouchPrompt` explains that a partner can vouch once they join and
   offers no ask button; `VouchInbox` renders nothing; all other components work with one member.
 - Everything else in the kit is local and works offline once the dictionary is cached.
@@ -96,7 +96,7 @@ export type TraceOutcome = 'ok' | 'repeat' | 'bad';
 export type ToastKind = 'unknown' | 'repeat' | 'short' | 'rule' | 'deep-find' | 'nice';
 export type KeyboardLayout = 'qwerty' | 'abc';
 
-export const MARK_RANK: Readonly<Record<Mark, number>>;            // gone 1, adrift 2, anchored 3
+export const MARK_RANK: Readonly<Record<Mark, number>>;            // precedence only (gone 1, adrift 2, anchored 3); never compare it with word-kit's own table
 export function strongerMark(a: Mark | undefined, b: Mark | undefined): Mark | undefined;
 export function mergeKeyMarks(guesses: readonly string[], marks: readonly Mark[][]): Record<string, Mark>;
 export function resultGlyphText(rows: readonly Mark[][]): string;  // '■' anchored, '≈' adrift, '·' gone; rows joined by '\n'
@@ -649,14 +649,16 @@ store's current toast. With no host mounted, `say` falls back to the platform `t
   ruler, crossed pebble, droplet-with-ring, sparkle) and the text; `deep-find` also shows the member's own
   `OtterAvatar` (24 px). Enter: rise 8 px and fade in 140 ms; exit: fade 120 ms. Reduced motion: fades only.
 - The host is an `aria-live="polite"` region (`assertive` for `unknown`), so every toast is announced.
-- The host also runs two background jobs while mounted: the vouch-decision watcher (4.9) and the deep-find
-  retry queue (4.10).
+- The host also runs one background job while mounted: the vouch-decision watcher (4.9).
 
 ### 4.9 Vouching
 
 A word is **askable** when all hold: `CheckResult.canVouch` was true; the member has a partner; there is no
 lexicon entry for it with status `asked` or `vouched`; if there is a `declined` entry, its `decidedAt` is at
-least 7 days old; and the member has fewer than 5 entries with status `asked` of their own.
+least 7 days old; and the member has fewer than 5 entries with status `asked` of their own. These limits are
+deliberately stricter than the hard ones in `word-kit` (24 hours, 20 asks), so features ask through
+`VouchPrompt` or the toast button, which explain the limits. A feature that calls `ask` itself gets only the hard
+limits and must handle `LexiconError`.
 
 `VouchPrompt` states (sheet content, or inline card with `compact`):
 
@@ -665,12 +667,13 @@ least 7 days old; and the member has fewer than 5 entries with status `asked` of
 | askable | the word in `sm` tiles; "Not in our dictionary. Think it should be?" | **Ask Robin to vouch** (primary) |
 | just asked | "Asked. Robin will see it next time they're on the Word Shore." | **Done** → `onDone` |
 | already asked | "Robin hasn't decided on this one yet." | **Done** |
+| my partner asked first | "Robin asked about this one first. The verdict is yours, in any word game lobby." | **Done** |
 | declined under 7 days ago | "Robin passed on this one for now. You can ask again in N days." | **Done** |
 | queue full | "Five words are already waiting for Robin. One verdict at a time." | **Done** |
 | no partner | "Once your partner joins the Raft, they can vouch for words like this." | **Done** |
 | vouched (race) | "It's already a word on this Raft. Try it again." | **Done** |
 
-Asking calls `ask(word, moduleId)`, then the notification step in section 7, then `say`-style confirmation
+Asking calls `ask(word, moduleId)` (which also notifies, section 7), then `say`-style confirmation
 "Asked Robin to vouch for SNORFLE." Asking is a plain write: it succeeds offline.
 
 `VouchInbox` lists `pendingForMe`, oldest first.
@@ -682,11 +685,11 @@ Asking calls `ask(word, moduleId)`, then the notification step in section 7, the
   **Vouch** (primary) and **Not this time** (ghost), each ≥ 44 px tall.
 - **Deferred commit with undo.** Tapping either button puts the row in a decided state ("Vouched · Undo" or
   "Not this time · Undo") for 4000 ms. **Undo** restores the row. When the 4 seconds pass, or the component
-  unmounts, or the page is hidden, the kit calls `decide(word, status)` once. On `OfflineError` or any other
-  rejection the row returns to undecided with "You're offline. This will keep." (or "That didn't save. Try
-  again in a moment."). On `ConflictError` the row is simply dropped (the entry changed elsewhere).
+  unmounts, or the page is hidden, the kit calls `decide(word, status)` once. It succeeds offline. If the write
+  is rejected the row returns to undecided with "That didn't save. Try again in a moment."; if the entry is gone
+  or already decided elsewhere, the row is simply dropped.
 - After a successful **Vouch**: `wordFx.vouched()`, a small `celebrate('stars')`, the toast "SNORFLE is now a
-  word on this Raft.", and the feed post in section 7. After **Not this time**: no sound, no toast, no feed.
+  word on this Raft." (`word-kit` pays and posts). After **Not this time**: no sound, no toast, no feed.
 - Empty: renders `null`, or with `showEmpty` a one-line "No words waiting for your verdict."
 - `useVouchCount()` returns `pendingForMe.length` for lobby badges.
 
@@ -696,10 +699,8 @@ Asking calls `ask(word, moduleId)`, then the notification step in section 7, the
 or "Robin passed on SNORFLE this time." Several at once: "Robin vouched for 3 of your words." (and, if any
 were declined, "… and passed on 1."). This runs at most once per mount plus on live changes.
 
-Ownership note: `word-kit` owns the lexicon documents; this kit calls only `useLexicon()` and never writes
-`word-kit.lexicon` directly. The notification and feed side effects are specified here because the overview
-gives `word-kit` no UI. If `word-kit`'s final `ask` / `decide` already perform them, remove them here; the
-idempotency keys in section 7 are shared so doing both would still post and notify once.
+Ownership: `word-kit` owns the lexicon documents **and every side effect of `ask` and `decide`** (notification,
+clearing it, Shells, feed post). This kit only calls `useLexicon()` and draws the result.
 
 ### 4.10 `useWordEntry`
 
@@ -728,13 +729,11 @@ idempotency keys in section 7 are shared so doing both would still post and noti
    the feature. Every rejection increments `shakeKey` and calls `onReject`. `last` holds the latest result.
 - The hook does not track found words. `rules.seen` comes from the feature's own state (synced documents
   apply optimistically, so a double tap is rejected as `repeat` by the second check).
-- **Deep finds.** When `r.ok && r.deepFind && recordFinds !== false`, the hook calls
-  `recordFind(r.word, moduleId)` without awaiting it. When it resolves `{ first: true }`: toast `deep-find`
-  ("Deep find! SNORFLE goes in the Pocket."), `wordFx.deepFind()`, the 1-Shell reward and the milestone check
-  in section 7. `{ first: false }` → nothing. If it rejects (offline), the pair `{ word, moduleId }` is added
-  to a retry queue (memory plus `idb-keyval` key `word-play-kit:pending-finds`, at most 50 entries, duplicates
-  ignored); a mounted `WordToastHost` retries the queue whenever `useConnection().online` becomes true and on
-  mount, removing entries that resolve (either value) and showing the toast only for `first: true`.
+- **Deep finds.** When `r.ok && r.deepFind && recordFinds !== false` and `!isKnownFind(r.word)`, the hook calls
+  `recordFind(r.word, moduleId)` without blocking input. On `{ first: true }`, confirmed or not: toast `deep-find`
+  ("Deep find! SNORFLE goes in the Pocket.") and `wordFx.deepFind()`. `{ first: false }` → nothing. `recordFind`
+  never rejects, and `word-kit` itself queues offline finds, delivers them later, pays and posts, so this kit
+  keeps no queue and a late delivery shows no second toast.
 - Rules or dictionary changing between renders take effect on the next submit; the current value is kept.
 - The returned functions are stable across renders (safe as props and effect dependencies).
 
@@ -777,7 +776,6 @@ Collections this kit writes:
 ```ts
 // word-play-kit.meta/<memberId>   one small document per member, plain merges (optimistic, offline-safe)
 interface PlayMeta {
-  lastVouchNotifyAt?: number;      // server ms of my last "vouch for this word?" notification (30-minute coalescing)
   lastSeenDecisionAt?: number;     // newest lexicon decidedAt I have been shown a toast for
   traceRounds?: number;            // trace commits I have made, via db.inc; the preview-strip tip hides at 12
 }
@@ -791,17 +789,17 @@ Shared collections reached only through `word-kit` functions (this kit never cal
 | Collection | Access | Through |
 |------------|--------|---------|
 | `word-kit.lexicon/<word>` | read, ask, decide | `useLexicon()` |
-| `word-kit.finds/<word>` | create-if-absent, read count | `recordFind()`, `useFinds()` |
+| `word-kit.finds/<word>` | create-if-absent | `recordFind()`, `isKnownFind()` |
 
 Per-member settings (`useMySetting`): `word-play-kit.keyboard` (`'qwerty'` default), `word-play-kit.calm`
 (`false`), `word-play-kit.confirmTrace` (`false`), `word-play-kit.howto.<moduleId>` (`false`). The overview
 calls calm mode per device; a member setting follows the person across their devices, which is the closest
 platform primitive and is listed as a deviation in the kit README.
 
-Device-local only: the deep-find retry queue in `idb-keyval` (`word-play-kit:pending-finds`).
+Device-local: nothing (the queue of offline finds belongs to `word-kit`).
 
 Privacy and concurrency: no private documents, no sealed documents, and no compare-and-set written by this
-kit. The only server-confirmed writes it triggers are `word-kit`'s `decide` and `recordFind`. No channel
+kit. The only server-confirmed write it triggers is the create inside `word-kit`'s `recordFind`. No channel
 traffic is sent by the kit; `TraceEcho` is a type for features that relay a live path on their own channel
 (recommended at most 10 messages per second, plus one with `done` on commit or clear).
 
@@ -844,26 +842,13 @@ No word lists, levels or puzzles ship in this kit.
 
 ## 7. Rewards, notifications, activity-feed moments, stats tracked
 
-The kit reports only what belongs to the lexicon and deep finds. Round rewards, stats and "together" moments
-are the features' job through `word-duo-kit`'s `wordMoment`.
+**This kit grants, notifies, posts and records nothing.** Vouches, deep finds and find milestones are paid, posted
+and notified inside `word-kit`'s `ask`, `decide` and `recordFind` (its spec, section 7, holds the amounts, texts
+and keys). Repeating them here would send a second notification under another key. Round rewards, stats and
+"together" moments are the features' job through `word-duo-kit`'s `wordMoment`.
 
-| Moment | Call | Idempotency key |
-|--------|------|-----------------|
-| First time the Raft records a deep find (`recordFind` → `first: true`) | `rewards.grant({ feature: moduleId, reason: 'deep find', shells: 1, key })` | `word-kit:find:<word>` |
-| Deep-find count reaches 25, 50, 100, 250 or 500 (checked right after a `first: true`, using `useFinds().length`) | `activity.post({ feature: moduleId, text: 'tucked deep find number 50 into the Pocket', icon: '🫧', together: true, key })` | `word-kit:finds:<count>` |
-| A word is vouched | `activity.post({ feature: entry.askedIn, text: "vouched for 'snorfle'. It's a word on this Raft now", icon: '🤝', key })` posted from the decider's phone | `word-kit:vouched:<word>` |
-| A vouch is asked | `notify.partner({ feature: moduleId, kind: 'nudge', title: 'Vouch for a word?', body, link: link(moduleId, '/'), key })` | `word-kit:vouch-ask:<askerId>` |
-
-Notification rules (overview 6.2: one per 30 minutes, batched):
-
-- On ask, read `lastVouchNotifyAt` from my meta document. If `now() − lastVouchNotifyAt ≥ 30 × 60 000` (or it
-  is unset), send the notification and merge the new time; otherwise send nothing (the existing inbox item
-  already points at the lobby, and `VouchInbox` is live).
-- `body` reflects my pending asks at send time: one → "Sam says SNORFLE is a word."; several → "Sam has 3
-  words waiting for your verdict."
-- When my `pendingForMe` becomes empty after a decision, the decider's phone calls
-  `notify.clear('word-kit:vouch-ask:' + askerId)`.
-- No notification is sent for a decision; the asker learns from the toast and the feed.
+What this kit adds is presentation: the toasts, sounds and cameos of 4.8 to 4.10 and section 8. No notification
+is sent for a decision; the asker learns from the toast and the feed.
 
 Never sent: reminders to decide, counts of undecided words on the home screen beyond the lobby badge, or
 anything about what the partner typed besides the word they chose to ask about.
@@ -959,20 +944,21 @@ Stats: none recorded by the kit. No Pearls are ever requested by the kit.
 13. `useWordEntry`: an unknown word shakes, keeps the value and shows the vouch button; a repeat says
     "Already in the net."; an accepted word clears the value; with `dict === null` submit says the dictionary
     is still loading and returns `reason: 'not-ready'`.
-14. A first-time deep find shows the deep-find toast once, grants one Shell once (same word again on either
-    phone grants nothing), and an offline deep find is recorded after reconnecting.
+14. A first-time deep find shows the deep-find toast once and the same word again on either phone shows none; an
+    offline deep find shows its toast at once and is delivered by `word-kit` after reconnecting. The kit's source
+    contains no `rewards.`, `notify.` or `activity.` call.
 15. **Two-phone scenario** (`node scripts/play.mjs word-play-kit`, Gallery harness): A types a word that is
     not in the dictionary and submits; A sees the unknown toast, taps **That's a word!**, then **Ask … to
     vouch**. B's `VouchInbox` banner appears without a reload; B expands it and taps **Vouch**; after the
     4-second undo window B sees "… is now a word on this Raft." A sees "… vouched for …" and submitting the
     same word again is accepted and appears as a chip with A's badge on **both** phones. Then A commits a
     trace; B sees it as a highlight with A's initial and pattern.
-16. Offline on B (network blocked in the harness): tapping **Vouch** returns the row to undecided with the
-    offline line; going online and tapping again succeeds.
+16. Offline on B (network blocked in the harness): tapping **Vouch** settles the row after the undo window; when B
+    is online again A receives the verdict.
 17. With no partner in the Raft: `VouchPrompt` shows the no-partner state, `VouchInbox` renders nothing, and
     nothing throws.
-18. Only one inbox notification is created when A asks for three words within 30 minutes; it is cleared when
-    B has decided all three.
+18. When A asks for three words in a row, B's inbox holds one item (sent by `word-kit`), and it is cleared when B
+    has decided all three.
 19. With a screen reader, a tile reads "letter A, anchored", a key reads "A, adrift", and a traced word and
     its outcome are announced; every interactive element is reachable and operable without swiping.
 20. No console errors, no network requests other than `/api`, both themes look right at 360 and 430 px, and
@@ -1002,11 +988,11 @@ Stats: none recorded by the kit. No Pearls are ever requested by the kit.
 | `TraceGrid.tsx` | pointer handling, rope and highlight SVG, preview strip, grid semantics | 400 |
 | `FoundWordList.tsx` | chips and columns | 170 |
 | `RoundTimer.tsx`, `countdown.ts` | timer, `useServerCountdown`, `withinRound` | 150 |
-| `toast.ts`, `WordToastHost.tsx` | store, host, decision watcher, retry queue | 230 |
-| `vouch.ts`, `VouchPrompt.tsx`, `VouchInbox.tsx` | askable rule and notify rule (pure), components | 330 |
+| `toast.ts`, `WordToastHost.tsx` | store, host, decision watcher | 200 |
+| `vouch.ts`, `VouchPrompt.tsx`, `VouchInbox.tsx` | askable rule and decision messages (pure), components | 300 |
 | `HowToSheet.tsx` | sheet and `useHowTo` | 100 |
 | `entry.ts`, `useWordEntry.ts` | `typeInto`, `planFeedback`, hook | 220 |
-| `Gallery.tsx`, `e2e.play.mjs` | harness showing every component with live two-phone demo state | 260 |
+| `dev/Gallery.tsx`, `dev/demo.html`, `e2e.play.mjs` | harness showing every component with live two-phone demo state | 260 |
 | `README.md` | API, examples, deviations, later list | — |
 
 **Pure logic that must have unit tests** (vitest, node environment unless noted):
@@ -1024,8 +1010,8 @@ Stats: none recorded by the kit. No Pearls are ever requested by the kit.
   overrides, vouch button only when there is a partner.
 - `rack.test.ts`: pick, unpick from the middle, backspace, clear; shuffle keeps picked slots fixed and
   preserves the multiset; reset when letters change (deterministic `random`).
-- `vouch.test.ts`: askable rule (pending, vouched, declined 6 days ago versus 7, queue of 5, no partner);
-  the 30-minute notify rule; decision-watcher message for one, several, and mixed decisions.
+- `vouch.test.ts`: askable rule (pending, asked by my partner, vouched, declined 6 days ago versus 7, queue of 5,
+  no partner); decision-watcher message for one, several, and mixed decisions.
 - `owner.test.ts`: distinct initials, same initial, identical names, unknown member.
 - `countdown.test.ts`: `withinRound` at the boundary; expiry fires once (fake timers).
 - `keyboard.test.ts`: nearest-key resolution in gaps and at row edges for both layouts; layout key counts.
@@ -1037,14 +1023,11 @@ tile, row and glyphs, keyboard, rack, `TraceGrid`, lists, timer and toasts, vouc
 Gallery and the two-phone script. Until `word-kit` exists, develop against a local test stub of its types in
 the test files only; never create files in `src/kits/word-kit/`.
 
-**Gallery harness.** Kits have no route, but the platform expects a kit with UI to ship `e2e.play.mjs`.
-Export a default `Gallery` component from `Gallery.tsx` (not from `index.tsx`) that renders every component
-and wires a small live demo (a five-letter entry with `useWordEntry`, a 5×5 and a 10×10 `TraceGrid` whose
-commits are written to `word-play-kit.demo`, `VouchInbox`, a 60-second `RoundTimer`). Check how
-`scripts/play.mjs` mounts kits when you build; if it has no way to open a kit, write
-`docs/requests/word-play-kit--kit-gallery-route.md` asking the shell owner for a dev-only route
-`/dev/kit/<kit-id>` that mounts `src/kits/<kit-id>/Gallery.tsx`, verify the two-phone scenario through the
-first consuming feature that exists, and report exactly what could not be run.
+**Gallery harness.** Kits have no route. The kit ships `dev/demo.html`, served by Vite at
+`/src/kits/word-play-kit/dev/demo.html` and never part of the build. It mounts `dev/Gallery.tsx`, which renders
+every component and wires a small live demo (a five-letter entry with `useWordEntry`, a 5×5 and a 10×10
+`TraceGrid` whose commits are written to `word-play-kit.demo`, `VouchInbox`, a 60-second `RoundTimer`).
+`e2e.play.mjs` runs the two-phone scenario there.
 
 **Risks.**
 
@@ -1052,8 +1035,7 @@ first consuming feature that exists, and report exactly what could not be run.
   them as named constants at the top of `trace.ts` and try them with a thumb at 360 px before finishing.
 - *Parallel `word-kit`.* Names in overview 4.1 may shift; all `word-kit` calls sit in `vouch.ts`,
   `useWordEntry.ts` and `WordToastHost.tsx` so changes stay local.
-- *Double side effects.* If `word-kit` adds notifications or feed posts to `ask` / `decide` / `recordFind`,
-  remove the kit's copies (shared keys make an overlap harmless in the meantime).
+- *Double side effects.* `word-kit` performs them all; never add a grant, notification or post here (section 7).
 - *Member colours.* A partner may choose a very light or very dark colour; never set text on it, and give
   ropes a 2 px `ink` at 20% under-stroke so pale colours stay visible on `surface`.
 - *Keyboard hit testing* must use the cached keyboard rect, not `elementFromPoint`, to stay fast and to make
@@ -1062,8 +1044,8 @@ first consuming feature that exists, and report exactly what could not be run.
   fills; no raw hex anywhere except member colours passed in as inline CSS variables.
 
 **v1 (must ship):** every component and hook in section 3, both keyboard layouts, both trace modes with
-their tap alternatives, the full vouch loop with deferred undo, the decision watcher, deep-find recording
-with the offline retry queue, `WordPrefsSection`, all unit tests, the Gallery and the two-phone script.
+their tap alternatives, the full vouch loop with deferred undo, the decision watcher, deep-find recording,
+`WordPrefsSection`, all unit tests, the Gallery and the two-phone script.
 
 If time runs short, cut in this order and say so in the README: (1) the live-tone highlight and `TraceEcho`
 type, (2) the otter cameos in toasts and inbox, (3) the columns layout of `FoundWordList` (chips only),
@@ -1074,3 +1056,16 @@ on the left); large-print mode (one size step up everywhere, 4×4 and 8×8 grids
 last stone to the finger; a per-device (not per-member) calm switch if the platform adds device-scoped
 feature prefs; multi-touch-free "magnifier" for line mode; shareable image of `ResultGlyphs`; a vouch history
 view (belongs to The Pocket); haptic patterns per mark if the FX layer grows them.
+
+
+## Changes
+
+Corrections after review; the kit's code already follows them.
+
+- All rewards, notifications, feed posts, milestones and offline retries of vouches and deep finds belong to
+  `word-kit` (4.9, 4.10, 5, 7). Removed here: `lastVouchNotifyAt`, `word-play-kit:pending-finds`, the key
+  `word-kit:vouch-ask:<askerId>` and the 1-Shell grant (`word-kit` pays 2).
+- `decide` succeeds offline (2.2, 4.9, checklist 16).
+- `VouchPrompt` has one more state: my partner asked first.
+- The limits of 7 days and 5 waiting asks are stated as this kit's stricter layer over `word-kit`'s.
+- The demo lives in `dev/` and needs no route.

@@ -45,7 +45,7 @@ export async function sha256Hex(text: string): Promise<string> {
   return hex(new Uint8Array(digest));
 }
 
-export type RandomFill = (into: Uint16Array) => void;
+export type RandomFill = (into: Uint16Array<ArrayBuffer>) => void;
 
 const cryptoFill: RandomFill = (into) => {
   globalThis.crypto.getRandomValues(into);
@@ -116,12 +116,14 @@ export function wordsFromFragment(hash: string): string[] | null {
   return words.length === KEY_WORD_COUNT ? words : null;
 }
 
+export interface CheckQuestion { position: number; choices: string[] }
+
 /** Positions (0-based) to ask about after making a key, and three wrong choices for each. */
 export function checkQuestions(
   words: readonly string[],
   list: readonly string[],
-  pickIndex: (size: number) => number,
-): { position: number; choices: string[] }[] {
+  pickIndex: (size: number) => number = (size) => sampleIndices(1, size)[0],
+): CheckQuestion[] {
   const first = pickIndex(words.length);
   let second = pickIndex(words.length - 1);
   if (second >= first) second += 1;

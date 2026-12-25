@@ -2,7 +2,7 @@
 // `currentColor` and token utility classes; nothing here is interactive or announced (aria-hidden).
 import { useId } from 'react';
 import type { CSSProperties, JSX, ReactNode } from 'react';
-import type { KeepsakeKind } from './logic';
+import type { AuthorMark, KeepsakeKind } from './logic';
 import type { DepthLevel, OtterMood, StampId, Verdict } from './types';
 
 interface GlyphProps { size?: number; className?: string; style?: CSSProperties }
@@ -299,6 +299,29 @@ export function KeepsakeGlyph(p: GlyphProps & { kind: KeepsakeKind }): JSX.Eleme
         </Svg>
       );
   }
+}
+
+/** An author's stripe beside a book page: solid, dotted or wavy, so the pattern names the author too. */
+export function AuthorStripe(p: { mark: AuthorMark; color: string; className?: string }): JSX.Element {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <span aria-hidden="true" data-author-stripe={p.mark} className={`block w-1.5 flex-none ${p.className ?? ''}`} style={{ color: p.color }}>
+      <svg width="6" height="100%" focusable="false" className="block h-full">
+        <defs>
+          {p.mark === 'dotted' ? (
+            <pattern id={id} width="6" height="8" patternUnits="userSpaceOnUse"><circle cx="3" cy="4" r="2" fill="currentColor" /></pattern>
+          ) : null}
+          {p.mark === 'wavy' ? (
+            <pattern id={id} width="6" height="12" patternUnits="userSpaceOnUse">
+              <path d="M3 -3 q-3.4 3 0 6 t0 6 t0 6" fill="none" stroke="currentColor" strokeWidth="2" />
+            </pattern>
+          ) : null}
+        </defs>
+        {p.mark === 'solid' ? <rect x="1.5" width="3" height="100%" rx="1.5" fill="currentColor" />
+          : <rect width="6" height="100%" fill={`url(#${id})`} />}
+      </svg>
+    </span>
+  );
 }
 
 // ---- small marks -------------------------------------------------------------------------------

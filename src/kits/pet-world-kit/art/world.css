@@ -1,0 +1,29 @@
+/* Motion for the World Kit's art. Nothing moves inside an svg marked data-still. */
+.pwk-art { display: block; overflow: hidden; }
+.pwk-art:not([data-still]) .pwk-drift { animation: pwk-drift 7s ease-in-out infinite alternate; }
+.pwk-art:not([data-still]) .pwk-drift-back { animation: pwk-drift 9s ease-in-out infinite alternate-reverse; }
+.pwk-art:not([data-still]) .pwk-sway { animation: pwk-sway 5s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+.pwk-art:not([data-still]) .pwk-glim { animation: pwk-glim 3.4s ease-in-out infinite alternate; }
+.pwk-art:not([data-still]) .pwk-ring { animation: pwk-ring 5.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.pwk-art:not([data-still]) .pwk-drip { animation: pwk-drip 5.2s ease-in infinite; }
+.pwk-art:not([data-still]) .pwk-spray { animation: pwk-spray 4.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+.pwk-art:not([data-still]) .pwk-swim { animation: pwk-swim 8s ease-in-out infinite alternate; }
+.pwk-art:not([data-still]) .pwk-bob { animation: pwk-bob 3.4s ease-in-out infinite alternate; }
+.pwk-art:not([data-still]) .pwk-wave { animation: pwk-wave 1.3s ease-in-out 1; }
+.pwk-art:not([data-still]) .pwk-sparkle { animation: pwk-glim 1.8s ease-in-out infinite alternate; }
+.pwk-art:not([data-still]) .pwk-shimmer { animation: pwk-shimmer 1.4s ease-in-out .2s 1 both; }
+
+@keyframes pwk-drift { from { transform: translateX(-3px); } to { transform: translateX(3px); } }
+@keyframes pwk-sway { from { transform: rotate(-1deg); } to { transform: rotate(1deg); } }
+@keyframes pwk-glim { from { opacity: .35; } to { opacity: 1; } }
+@keyframes pwk-ring { 0% { transform: scale(.25); opacity: 0; } 12% { opacity: .8; } 100% { transform: scale(1.15); opacity: 0; } }
+@keyframes pwk-drip { 0%, 72% { transform: translateY(0); opacity: 0; } 80% { transform: translateY(0); opacity: 1; } 99% { transform: translateY(var(--pwk-fall, 60px)); opacity: 1; } 100% { transform: translateY(var(--pwk-fall, 60px)); opacity: 0; } }
+@keyframes pwk-spray { from { transform: scaleY(.8); opacity: .65; } to { transform: scaleY(1.06); opacity: 1; } }
+@keyframes pwk-swim { from { transform: translateX(-7px); } to { transform: translateX(9px); } }
+@keyframes pwk-bob { from { transform: translateY(1px); } to { transform: translateY(-1px); } }
+@keyframes pwk-wave { 0%, 50%, 100% { transform: rotate(0); } 25%, 75% { transform: rotate(var(--pwk-turn, -15deg)); } }
+@keyframes pwk-shimmer { from { transform: translateX(-70px); } to { transform: translateX(70px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .pwk-art * { animation: none !important; }
+}

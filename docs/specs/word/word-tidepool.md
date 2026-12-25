@@ -4,8 +4,12 @@ Feature · size L · priority 1 · domain `word-` (the Word Shore)
 Depends on: `word-kit`, `word-puzzle-kit`, `word-play-kit`, `word-duo-kit`, platform (`@/core/sdk`, `ui`, `fx`,
 `gamekit`, `services`, `live`, `nav`).
 Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/word/_overview.md` (sections 3, 4, 6).
-Kit signatures quoted here are the sketches from the overview; where a kit's own spec or `README.md` differs,
-the kit wins and this module adapts (the division of ownership does not change).
+The kits and the Live kit are built; calls quoted here follow their real `index.ts`, `README.md` and
+`docs/api/live.md`. "Changes" at the end says what moved since the first version.
+
+"Common word" in this spec means a word in `solveGrid(...).common`: an expected everyday word (the kit's common and
+familiar tiers) of **4 or more letters**. Three-letter words are legal in the Pool board and score, but they never
+count toward stars, "Still out there", dimming or a full clear.
 
 Manifest: `id: 'word-tidepool'`, `title: 'Tidepool'`, `tagline: 'Trace words in a pool of letters: race, echo
 or clear it together'`, `icon: '🌊'`, `keywords: ['word hunt', 'letters', 'trace', 'race', 'co-op']`,
@@ -123,7 +127,7 @@ Elements, top to bottom:
    one board, best co-op clear percentage, longest word each.
 7. **History**: the 10 most recent finished sets and pools (name, style, score line); tap opens the result.
 8. Header action "?" opens `HowToSheet` (6.4). It opens by itself on the very first visit
-   (`useMySetting('word-tidepool.seenHow', false)`).
+   (`useHowTo('word-tidepool')`).
 
 States: dictionary loading → the Start buttons show a shimmer and the label "Unpacking the dictionary…";
 dictionary error → `EmptyState` "The dictionary didn't load" with **Try again** (`useDictionary().retry`).
@@ -202,7 +206,7 @@ fetch it." with **Practise instead**.
 
 If the partner has not played: my own list (columns, with points and deep-find marks), my raw score, the
 line "Sealed until Robin plays. The ones that got away surface then.", **Next pool** when the set has one,
-and `SealedWaiting`. The partner's entry shows only as "not yet played" or "played" (locked document).
+and `SealedWaiting`. The partner's entry shows only as "not yet played" or "played" (`round.theirDone`).
 
 When both entries are revealed, **the reel** plays once per device (then the static page is shown on
 revisits; a **Replay** button repeats it):
@@ -228,9 +232,9 @@ the shore**. In Echo the headline is the echo tier and joint total (4.3); the wi
 
 `LiveLobby` from the Live kit: both otters at the pool edge, Ready toggles, the kit's "invite partner"
 nudge, and a fallback button **Play it now and leave a ghost** (always visible; goes to the play screen in
-Ghost fashion). Ready is enabled only when the dictionary is ready and the board document for the next
-board is in the local cache. When both are ready the host starts; both phones navigate to the play screen
-in its countdown phase. After a board's result, **Ready for pool n+1** returns both here.
+Ghost fashion). The lobby is mounted only once the dictionary is ready and the board document for the next
+board is in the local cache (a shimmer until then), so nobody can be ready without letters. When both are ready the
+kit counts down by itself; when it reaches zero both phones move to the play screen with the clock running. After a board's result, **Ready for pool n+1** returns both here.
 
 ### 3.7 Clear the Pool `/coop/:poolId` and `/coop/:poolId/result`
 
@@ -238,7 +242,8 @@ Play layout matches 3.4 with these differences:
 
 - HUD: star meter (three stars on a progress bar with ticks at 40 / 60 / 80 %), shared score, my dive
   clock ("3:10 left", hidden in calm mode), partner presence dot ("Robin is in the pool").
-- A **Still out there** row: counts of unfound common words by length ("3 · 5   4 · 7   5 · 2   6 · 1").
+- A **Still out there** row: counts of unfound common words by length ("4 · 7   5 · 2   6 · 1"). Under it, in `ink-3`:
+  "Three-letter words score too. They're just not on the list." (Pool board only).
 - Found list is the shared list with finder attribution (`FoundWordList` with `by`).
 - Cells that no unfound common word can pass through are dimmed (`TraceGrid dimmed`); they stay traceable.
 - Before the first dip: a curtain with **Dive in** (or **Wade in** in calm mode, no clock).
@@ -266,7 +271,7 @@ the last practice result are kept in local storage so a reload restores them.
 | Grid | 4×4 (16 cells) | 5×5 (25 cells) |
 | Minimum word length | 3 letters | 4 letters |
 | Clock (versus, timed practice) | 120 s | 150 s |
-| Common-word band (words of the minimum length or longer) | 35 to 90 | 50 to 130 |
+| Common-word band (words of 4+ letters, passed to the generator) | 35 to 90 (the kit's default) | 50 to 130 (wider than the kit's default of 80 to 180) |
 | `plantLongWord` | false | true (a 7 or 8 letter common word) |
 | Co-op personal dive budget | 300 s | 300 s |
 
@@ -279,7 +284,8 @@ kit's golden tests show fewer than 1 in 4 candidate boards landing in it, widen 
 raising the retry cap.
 
 Each board gets a display name from `poolName(seed)` (6.3). Shared boards are created once with
-`usePuzzle('word-tidepool', key, generate)` (create-if-absent); keys are `s.<setId>.<n>` and
+`usePuzzle` / `ensurePuzzle('word-tidepool', key, generate, { kind, genVersion, dictVersion })` (create-if-absent,
+only when the dictionary is ready); keys are `s.<setId>.<n>` and
 `c.<poolId>`. Practice boards are generated locally from
 `hashSeed('word-tidepool', 'practice', me.id, String(now()))` and never stored in shared documents.
 
@@ -301,7 +307,7 @@ On `onCommit(path)`, in this order:
    `unknown` → toast "Not in our dictionary." with `VouchPrompt` when `res.canVouch` and I have asked fewer
    than 3 words this round (4.10). No penalty for any rejection.
 5. `ok` → accept: append `[word, elapsedMs]`, add `TRACE_SCORE(word.length)` to my raw score, mark the
-   ghost recorder (`mark('w', points)`), persist the draft, send a Live tick if in a Live round, show a
+   ghost recorder (`mark('w', points, rawScore)`: the third argument is the running total that `GhostBar` draws), persist the draft, send a Live tick if in a Live round, show a
    deep-find toast when `res.deepFind`, play the juice (section 8).
 
 Word length is the number of letters, so a `qu` cell counts as two. Words longer than the loaded dictionary
@@ -347,11 +353,11 @@ tie-break; a draw is a good thing here and is celebrated as "In sync").
 - All times come from `now()` (server-synchronised). Never `Date.now()`.
 - Ghost and timed practice: tapping **Start** sets `startedAt = now() + 3000` (the 3-2-1) and
   `endsAt = startedAt + seconds × 1000`. Letters appear at `startedAt`.
-- Live: `startedAt` is the shared start instant chosen by the host (4.7); same formula for `endsAt`.
+- Live: `startedAt` is the Live kit's shared `startAt` (4.7); same formula for `endsAt`.
 - The clock never pauses in versus play: not when the app is backgrounded, not on a call, not on reload.
   Coming back within the time simply continues. There is no restart and a board cannot be replayed.
 - The last commit is accepted up to 250 ms after `endsAt` (a finger already lifting).
-- `RoundTimer` warns from 10 s left (`warnAt = 10_000`).
+- `RoundTimer` warns from 10 s left (`warnAt` is in seconds; 10 is the kit's default).
 - **I'm done** ends my round early after a confirm ("End with 0:42 left?"). The confirm can be switched
   off in settings.
 - When my clock ends (or I end early) the round finalises: build the entry, `submit` it (sealed), save
@@ -382,9 +388,11 @@ A single-pool set is decided by its only board.
 
 ### 4.6 Ghost rules
 
-- Every versus run is recorded with `useGhostRecorder()`: `start()` at `startedAt`, `mark('w', points)` per
-  accepted word, `finish(rawScore)` at the end; then `saveGhost('word-tidepool', roundId, run)`. The run
-  holds times and points only, never words, so it can be read before the reveal. Cap: 150 events (later
+- Every versus run is recorded, with `useGhostRecorder()` (`start()` at `startedAt`, `mark('w', points, rawScore)`
+  per accepted word, `finish(rawScore)` at the end) or by building the same `GhostRun` from the draft when the round
+  is sealed, which also covers recovery. Then `saveGhost('word-tidepool', roundId, run, { keep: true, notify:
+  false })`: `keep` because an open set may outlive the kit's 14-day clean-up, no kit notice because 7.2 sends one
+  per set. The run holds times and points only, never words, so it can be read before the reveal. Cap: 150 events (later
   words still score; they are folded into the last event) to stay under 4 KB.
 - When I tap Start, the partner's ghost for that round (`useGhost`) is snapshotted if it exists. If it does
   not exist yet I set the pace, even if the partner finishes while I am playing.
@@ -395,25 +403,27 @@ A single-pool set is decided by its only board.
 
 ### 4.7 Live rules
 
-Uses `useLiveSession<LiveState, LiveInput>({ feature: 'word-tidepool', init, reduce })` and `LiveLobby`
-(shapes in 5.4). Align call names with `docs/api/live.md`.
+The Live kit does the meeting and the countdown, nothing else. The kit pauses its own round when a phone drops or
+goes to the background; this clock never pauses, so from the moment the curtain lifts the round runs on each phone's
+own run document and the session is left behind.
 
-1. The player who opens the Live room first creates the session and is host. On entering the room for
-   board `n` the host's phone ensures the board document exists (`usePuzzle`).
-2. Both tap Ready. The host sets `startAt = now() + 4000` and `endsAt` in the live state and starts. Both
-   phones show 3-2-1 against `startAt` and lift the curtain at `startAt`. Each phone writes its own run
-   document with those two times at the moment the curtain lifts.
-3. During play each accepted word sends `{ k: 'tick', raw, count }`; `reduce` stores it under the sender's
-   id; the host relays the state. The chip shows the partner's `raw` and `count`. Ticks are best-effort: a
-   missed tick is corrected by the next one.
-4. **I'm done** sends `{ k: 'done' }`. When both are done or `endsAt` passes, each phone finalises its own
-   round (4.4). The reveal appears on both phones as soon as both sealed entries exist.
-5. No pausing. If the partner's phone drops mid-round, mine continues and the chip reads "Robin slipped
-   out of sight. The clock keeps going." Their phone resumes from its draft if it returns in time, or
-   submits the draft afterwards (4.4). If they never saw the curtain lift they have no run document and
+1. The Live room for board `n` mounts `useLiveSession({ feature: 'word-tidepool', sessionId: roundId, init: {},
+   countdownMs: 4000, onDrop: 'end' })` and `<LiveLobby soloLabel="Play it now and leave a ghost" onSolo={…}>`. One
+   session per board, so nothing has to be reset between boards. Both phones ensure the board document (`usePuzzle`);
+   the first to write wins.
+2. Both tap Ready; the kit runs the countdown to `session.startAt`, the same server instant on both phones (which
+   phone is host is the kit's business). At `startAt` each phone writes its own run document (`startedAt = startAt`)
+   and replaces the route with the play screen. If the countdown is called off more than 1.5 s before zero, stay in
+   the lobby; closer than that, the start stands.
+3. During play each accepted word sends `{ k: 'tick', raw, count }` on `useChannel('word-tidepool.ticks.<roundId>')`.
+   The chip shows the partner's `raw` and `count`. Best-effort: repeat the last tick every 4 s, so a missed one is
+   corrected. Never words.
+4. **I'm done** ends my own round. Each phone finalises its own (4.4). The reveal appears on both phones as soon as
+   both sealed entries exist.
+5. No pausing, and no `ReconnectOverlay`. If the partner's phone drops mid-round (presence), mine continues and the
+   chip reads "Robin slipped out of sight. The clock keeps going." Their phone resumes from its draft if it returns
+   in time, or submits the draft afterwards (4.4). If they never saw the curtain lift they have no run document and
    simply play this board later as a Ghost board against my recorded run.
-6. If the guest has not acknowledged the start within 8 s of Ready (no state echo), the host's phone shows
-   **Play it now and leave a ghost**.
 
 ### 4.8 Clear the Pool rules
 
@@ -428,10 +438,10 @@ Uses `useLiveSession<LiveState, LiveInput>({ feature: 'word-tidepool', init, red
 - **Stars:** with `M = payload.maxCommonScore`, one star at `ceil(0.40 × M)`, two at `ceil(0.60 × M)`,
   three at `ceil(0.80 × M)`. Example: `M = 120` → 48 / 72 / 96. Percentage shown = `floor(100 × score / M)`
   and may pass 100.
-- **Full clear:** every word in my phone's `solution.common` is in the shared list. Rare; celebrated.
+- **Full clear:** every word in my phone's `solution.common` (4+ letters) is in the shared list. Rare; celebrated.
 - **Dimmed cells:** a cell is live while at least one unfound common word has *some* legal trace through
   it. `wordCellMask(grid, word)` (feature logic) returns the union of cells over all legal paths of that
-  word; `dimmedCells` = cells outside the union of masks of unfound common words. Recomputed when the list
+  word (`solution.paths` holds only one); `dimmedCells` = cells outside the union of masks of unfound common words. Recomputed when the list
   changes. Dimmed cells remain traceable (deep finds may still run through them).
 - **Still out there:** counts of unfound common words by length. Free, always shown (overview 3.7).
 - **Dive budget:** each partner has 300 000 ms of dive time per pool. It runs only while the co-op play
@@ -476,7 +486,7 @@ sealed entry and ghost, in one `db.batch`. Needs a connection.
 ### 4.11 Deep finds
 
 `res.deepFind` words show the toast "Deep find! SPOSH goes in the Pocket." as they are found. To avoid
-leaking a word to the partner through the shared finds collection mid-round, `recordFind(word,
+leaking a word to the partner through the shared finds collection mid-round, versus rounds pass `recordFinds: false` to `useWordEntry` (or call `checkWord` directly) and `recordFind(word,
 'word-tidepool')` is called for versus rounds only when the board is revealed (each phone records its own
 words). Practice and co-op record immediately.
 
@@ -486,7 +496,8 @@ words). Practice and co-op record immediately.
 - **Banking:** when a board I have played has stayed sealed for 72 hours, the set hub offers **Bank it as
   a solo run**. Confirming sets the set's `status` to `'banked'`; my played boards are reported as solo
   finishes (section 7); the partner's lobby card disappears and their inbox item is cleared. Boards
-  already revealed keep their results.
+  already revealed keep their results. Do not call `forceReveal()`: a partner who was mid-round still gets to
+  submit, and the board then reveals as usual (each member is still paid only once, by `RunDoc.reported`).
 - Housekeeping (then-tier): on lobby open, for sets beyond the 20 most recent finished ones, delete their
   run documents. Set documents keep the compact summaries forever.
 
@@ -500,7 +511,7 @@ words). Practice and co-op record immediately.
 - A word in my list that the partner's dictionary would reject (vouched later, newer build) is taken as
   found; lists are trusted as submitted.
 - The partner un-pairs or the Raft has one member → versus and co-op cards show `PartnerGate`.
-- Partner entry locked forever (they never play) → banking (4.12).
+- The partner never plays → banking (4.12).
 - Same member on two devices: the run document carries the clock; words live in the local draft of the
   device that found them. Whichever device submits first defines the entry.
 
@@ -508,8 +519,8 @@ words). Practice and co-op record immediately.
 
 ## 5. Data model
 
-No strict-private documents. Sealing is whatever `word-duo-kit`'s `useSealedRound` provides (platform
-sealed documents with seal key = round id). Hidden information otherwise follows the honour system.
+No strict-private documents. Sealing is `useSealedRound`'s default, `casual`: the entry is scrambled in a shared
+document and the app never shows it early, but the server does not lock it. Honour system, as in the overview.
 
 ### 5.1 Collections
 
@@ -518,7 +529,7 @@ sealed documents with seal key = round id). Hidden information otherwise follows
 | `word-tidepool.daily` / `s.<setId>.<n>`, `c.<poolId>` | `usePuzzle` | compare-and-set create-if-absent | `StoredPuzzle<BoardPayload>` |
 | `word-tidepool.sets` / `<setId>` | both phones | plain `merge` (all merged content is deterministic or keyed by member) | `SetDoc` |
 | `word-tidepool.runs` / `<roundId>.<memberId>` | its member | plain `set`/`merge`; `reported` flag by `db.update` | `RunDoc` |
-| `word-tidepool.sealed` / kit-defined | `useSealedRound` | sealed create, once | `TidepoolEntry` |
+| `word-tidepool.sealed` / kit-defined | `useSealedRound` | create, once; casually sealed | `TidepoolEntry`, at most 2,000 bytes |
 | `word-tidepool.ghosts` / kit-defined | `saveGhost` | plain | `GhostRun`, under 4 KB |
 | `word-tidepool.pools` / `<poolId>` | both phones | create plain; close by `db.update` (compare-and-set) | `PoolDoc` |
 | `word-tidepool.found.<poolId>` / `<word>` | finder | `set` with `ifRev: 0` | `FoundDoc`, one per word |
@@ -561,11 +572,12 @@ interface RunDoc {
   round: string; member: MemberId; way: Way;
   startedAt: number; endsAt: number;                    // server ms
   submittedAt?: number; reported?: boolean;             // reported = rewards/stats already sent for this board
+  seenAt?: number;                                      // I have opened the revealed result
 }
 
 interface TidepoolEntry {                               // the sealed result R of useSealedRound<R>
   v: 1;
-  words: [word: string, tMs: number][];                 // accepted words in order found
+  words: [word: string, tMs: number][];                 // accepted words in order found; see the size rule below
   asked: string[];                                      // at most 3
   raw: number;
   startedAt: number; endedAt: number;
@@ -575,11 +587,12 @@ interface TidepoolEntry {                               // the sealed result R o
 
 interface PoolDoc {
   v: 1; board: BoardKind; name: string; createdBy: MemberId; createdAt: number;
+  max: number;                                          // maxCommonScore, so the lobby needs no board
   status: 'open' | 'closed';
   closedAt?: number; closedBy?: MemberId; reason?: 'cleared' | 'both-done' | 'closed-by' | 'expired';
   final?: { score: number; pct: number; stars: 0 | 1 | 2 | 3; cleared: boolean;
             by: Record<MemberId, { count: number; pts: number }>;
-            words: [word: string, finder: 0 | 1][]; longest: string };
+            words: [word: string, finder: 0 | 1][]; members: MemberId[]; longest: string };   // finder indexes members
 }
 interface FoundDoc { w: string; by: MemberId; at: number; pts: number }
 interface DipDoc { pool: string; member: MemberId; spentMs: number; done: boolean; calm: boolean; lastAt: number;
@@ -589,8 +602,13 @@ interface RecordsDoc {
   longest?: { w: string; at: number };
   words?: number;                                       // lifetime accepted words (db.inc)
   echoDay?: string;                                     // last Raft day an echo 'together' was sent
+  echoJoint?: Partial<Record<BoardKind, number>>; mostEchoes?: number; coopPct?: Partial<Record<BoardKind, number>>;
 }
 ```
+
+**Entry size.** The kit refuses a result over 2,000 bytes and a strong Lagoon round comes close. Before submitting,
+if the JSON is over 1,900 bytes: round the times to seconds, then set them to 0, and only then drop the shortest
+words. Times in the entry are decoration; the ghost keeps the real ones.
 
 ### 5.3 Local-only state (never synced)
 
@@ -600,18 +618,14 @@ interface RecordsDoc {
 - Co-op pending claims: `word-tidepool:pending:<poolId>` → `string[]`.
 - Which reveals this device has already animated: `word-tidepool:seenReels` → round ids (keep last 50).
 
-Settings: `useMySetting('word-tidepool.calm', false)`, `…lastSetup`, `…seenHow`, `…confirmEndEarly` (true),
-`…showPreview` (true).
+Settings: `useMySetting('word-tidepool.lastSetup', …)`, `…confirmEndEarly` (true), `…showPreview` (true). Calm mode
+is the kit's shared `useCalmMode()`; the first-visit how-to is `useHowTo('word-tidepool')`.
 
 ### 5.4 Ephemeral traffic
 
 ```ts
-interface LiveState {
-  setId: string; n: 1 | 2 | 3;
-  startAt: number | null; endsAt: number | null;
-  raw: Record<MemberId, number>; count: Record<MemberId, number>; done: Record<MemberId, boolean>;
-}
-type LiveInput = { k: 'tick'; raw: number; count: number } | { k: 'done' };
+// useChannel('word-tidepool.ticks.<roundId>')
+interface Tick { k: 'tick'; raw: number; count: number }
 ```
 
 Presence: `setPresence({ tidepool: { at: 'live' | 'coop' | 'play', id: string } })` while on those screens
@@ -698,7 +712,10 @@ the Lagoon minimum-length tests. The builder verifies each claim with the solver
 All rewards and stats go through `wordMoment('word-tidepool', event)`; the platform's caps decide amounts.
 Each member's phone reports that member's own events. Once-only guard: before reporting a versus board,
 run `db.update` on my run document setting `reported: true` and report only if this call made the change
-(same guard on my dip document for co-op). If offline, retry on the next visit to the result page.
+(same guard on my dip document for co-op). If offline, retry on the next visit to the result page. Every
+`finished` and `together` also carries a `ref`, the kit's idempotency key: the round id for a versus board, the pool
+id for co-op, a fresh `newId()` for practice, `echo.<raftDayKey>` for the daily echo moment. `best` values are stored
+per member by the kit, so a joint score is reported by both phones, each for itself.
 
 ### 7.1 Events
 
@@ -707,19 +724,23 @@ run `db.update` on my run document setting `reported: true` and report only if t
 | A versus board is revealed | `finished` · `mode: 'versus'` · `outcome: 'win' | 'loss' | 'draw'` |
 | My raw score beats my best for that board kind (versus or timed practice) | `best` · `key: 'raw-pool' | 'raw-lagoon'` · higher is better |
 | Echo board revealed with 6+ echoes, first time this Raft day (`RecordsDoc.echoDay`) | `together` · `reason: 'echo'` |
-| Echo joint total beats the Raft best | `best` · `key: 'echo-joint-pool' | 'echo-joint-lagoon'` |
+| Echo joint total beats my stored best for it | `best` · `key: 'echo-joint-pool' | 'echo-joint-lagoon'` |
 | Set decided (length 3 only) | `milestone` · `key: 'set:<setId>'` · feed text below |
 | Set banked | for each board I played and that is still sealed: `finished` · `mode: 'solo'` |
-| Co-op pool closes and I netted at least 1 word | `finished` · `mode: 'coop'` · `outcome: 'clear'` (1+ stars) or `'miss'` |
-| Co-op pool closes with 1+ stars and both partners netted at least 1 word | `together` · `reason: 'coop'` |
-| Co-op percentage beats the Raft best | `best` · `key: 'coop-pct-pool' | 'coop-pct-lagoon'` |
+| Co-op pool closes and I netted at least 1 word | `finished` · `mode: 'coop'` · `outcome: 'clear'` (1+ stars **and** both partners netted a word), `'miss'` (no star), or no outcome at all (stars earned by one partner alone) |
+| Co-op pool closes with 1+ stars and both partners netted at least 1 word | nothing more to send: `clear` already pays the pair once and marks the day. (A second `together` with the same `ref` is harmless.) |
+| Co-op percentage beats my stored best for it | `best` · `key: 'coop-pct-pool' | 'coop-pct-lagoon'` |
 | Timed practice finished | `finished` · `mode: 'solo'` |
 
 Calm practice sends nothing but the `finished` event. A loss pays the same finish reward as a win apart
 from the platform's small win bonus (overview 3.8). Pearls are only ever requested through `together`
-(a draw maps to it inside the kit).
+or through what the kit maps to it: a versus draw, and a co-op `clear`. That is why a pool cleared by one partner
+alone must not report `clear`: Pearls are for things done together.
 
 ### 7.2 Notifications (`notify.partner`, all with keys; never anything else)
+
+These are per set, while the duo kit's own notices are per round, so pass `notify: false` to `useSealedRound` and
+`saveGhost`. Every key below also ends in `:<recipient's member id>`, because clearing a key clears it in both inboxes.
 
 | Trigger | Kind | Text | Key | Cleared |
 |---------|------|------|-----|---------|
@@ -780,7 +801,7 @@ documents), most echoes on a board, best joint Echo total, best co-op percentage
 
 - **No swipe required.** Tap-by-tap entry is always available (4.2). All buttons are real `<button>`s with
   labels; targets are at least 44 px (smallest cell about 60 px).
-- **Calm mode** (`word-tidepool.calm`): removes the clock from practice and the dive budget from Clear the
+- **Calm mode** (the kit's shared `useCalmMode()`): removes the clock from practice and the dive budget from Clear the
   Pool. Versus boards are always timed for fairness; the setup sheet points calm-mode players to Clear the
   Pool and practice. Calm results carry a small otter badge and never set records.
 - **Screen readers:** cells are labelled "row 2, column 3, T" (via `TraceGrid`); a polite live region
@@ -812,7 +833,8 @@ documents), most echoes on a board, best joint Echo total, best co-op percentage
    lobby shows the ghost card and an inbox item within about a second; B's letters are identical to A's;
    B sees the ghost bar move, finishes, and the reel plays on B; A's phone shows "Results are in" and the
    same scores; shared words appear as clashed on both phones.
-7. Before B plays, A can see only their own list; B's entry is not readable on A's phone (locked).
+7. Before both have played, no screen shows the other's words: the finisher sees only their own list, and the
+   second player sees only the ghost's points.
 8. Reloading mid-round restores my words and the true remaining time; opening after time is up submits
    the draft and shows the result. The clock does not pause when the app is backgrounded.
 9. A best-of-three set unlocks boards in order per player, is decided by `setStanding` (2–0 decides early,
@@ -907,14 +929,8 @@ The Live scenario is covered when the Live kit is available; otherwise report it
 
 ### 11.5 Risks
 
-- **Kits not built yet.** Signatures here are the overview's sketches. Build the logic and practice first,
-  then align with each kit's `index` and `README.md`. Never stub a kit's files; write a request under
-  `docs/requests/` if something is missing (likely candidates: a round-id-scoped `useGhost`, access to
-  the locked/unlocked state of the partner's sealed entry, an idempotency key on `wordMoment`).
-- **Live kit restart between boards.** If one session cannot return to its lobby for board 2, fall back
-  to a tiny protocol on `useChannel('word-tidepool.live')`: `{ k: 'ready', setId, n }`,
-  `{ k: 'go', setId, n, startAt }` (sent by the member with the lower id), `{ k: 'tick', raw, count }`,
-  `{ k: 'done' }`. Everything durable already lives in documents, so the fallback is small.
+- **Live is a meeting place only** (4.7). Anything that waits on the session after the curtain has lifted would
+  inherit the kit's pause and break the "never pauses" rule.
 - **Clock fairness.** Only `now()`; the board is covered until `startedAt`. The grid sits in the local
   cache before Start (honour system, accepted for a couple).
 - **Compare-and-set needs the server.** Board creation, co-op claims, pool closing and the reporting
@@ -939,3 +955,18 @@ daily Lagoon keyed on `raftDayKey()` with sealed compare; fair-play handicaps (l
 minimum length for one partner); a home-screen widget showing a waiting ghost; a race replay chart from
 both ghost runs; themed planted words; `dict-long` support for 9+ letter words; spectating a live co-op
 cursor.
+
+---
+
+## Changes (critic pass, after the kits were built)
+
+- **Change in code needed:** report a co-op pool as `outcome: 'clear'` only when both partners netted a word (7.1).
+  `reportPool` in `hooks/usePool.ts` sends `clear` for a pool one partner cleared alone, and the kit then pays a Pearl.
+- **Live:** the session does the ready check and countdown only; ticks go over `word-tidepool.ticks.<roundId>`;
+  `LiveState`, `LiveInput`, the host rules and the hand-made fallback protocol are gone (3.6, 4.7, 5.4).
+- **Common words** are 4+ letters: "Still out there" starts at 4, and stars, dimming and full clear ignore
+  three-letter words.
+- **Ghost marks** pass the running score; ghosts are kept and silent. **Entry** size rule (5.2). Sealing is casual.
+- **Notices:** keys end with the recipient; the kit's own notices are off.
+- **Shapes:** `RunDoc.seenAt`, `PoolDoc.max`, `final.members`, three more `RecordsDoc` fields (as coded).
+- **Settings:** calm mode and the how-to flag come from `word-play-kit`. Banking never forces a reveal.

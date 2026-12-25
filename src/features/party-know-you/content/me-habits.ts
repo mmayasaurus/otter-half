@@ -1,0 +1,33 @@
+// Everyday: 28 cards (17 Splash, 10 Wade, 1 Swim).
+import { meCards } from './make';
+
+export const HABITS = meCards('habits', [
+  [81, 1, 'How many tabs are open right now, in life and on screen?', ['Three, neatly', 'A dozen, all vital', 'The icons have vanished', 'I closed them all today'], 'Open-tab situation', 'silly'],
+  [82, 1, 'Leaving the house: what is your routine?', ['Ready early, by the door', 'Out, back for keys, out', 'Checks the stove. Twice.', 'Gone before you noticed'], 'Leaving-the-house routine', 'silly'],
+  [83, 1, 'Shower thoughts are mostly…', ["Speeches I'll never give", 'Songs, full volume', 'Plans for the day', 'Steam. Only steam.'], 'Shower thoughts', 'silly'],
+  [84, 1, 'What does your phone battery say about you?', ['Never below half', 'Lives in the red', 'Charged at dawn, dead by six', 'Where is my phone?'], 'Phone battery habits', 'silly'],
+  [85, 1, 'The alarm goes off. Then what?', ['Up at once', 'One snooze, then up', 'Negotiations begin', 'What alarm?'], 'When the alarm goes off', 'playful'],
+  [86, 1, 'A free hour appears. Where does it go?', ['Something on the list', 'A walk around the block', 'Down a rabbit hole', 'Horizontal, eyes shut'], 'Where a free hour goes', 'cozy'],
+  [87, 1, 'How do you load a dishwasher or a drying rack?', ['There is one correct way', 'By instinct and hope', 'As if packing for the moon', 'I dry. Hand me a towel.'], 'Dish-stacking method', 'silly'],
+  [88, 1, 'Packing for a weekend: how does it go?', ['One bag, five minutes', 'A list, ticked twice', 'Outfits for every weather', 'In the last ten minutes'], 'Weekend packing style', 'playful'],
+  [89, 1, 'Which message do you send most?', ['A thumbs up', 'Four short ones in a row', 'One long proper letter', 'A picture, no caption'], 'Most-sent kind of message', 'playful'],
+  [90, 1, "Do you talk to things that can't answer?", ['Plants, daily', 'Machines, sternly', 'Animals, at length', 'Only under my breath'], 'Talks to', 'silly'],
+  [91, 1, 'Your side of the bed is…', ['A tidy little shelf', 'Books, cables, a sock', 'Wherever I land', 'Both sides, really'], 'Side of the bed', 'silly'],
+  [92, 1, 'When do you do your best thinking?', ['Before anyone is up', 'On the move', "Late, when it's dark", 'Out loud, mid-sentence'], 'Best thinking time', 'reflective'],
+  [93, 1, 'The to-do list: where does it live?', ['On paper, ticked boldly', 'In an app, colour-coded', 'On the back of my hand', 'In my head, mostly lost'], 'Home of the to-do list', 'playful'],
+  [94, 1, 'In a lift with strangers, you…', ['Smile at the numbers', 'Say one thing about weather', 'Study my shoes', 'Take the stairs'], 'Lift behaviour', 'silly'],
+  [95, 1, 'Pick your supermarket style.', ['List, in aisle order', 'Wandering, following my nose', 'In and out, like a heist', 'Home without the main thing'], 'Supermarket style', 'playful'],
+  [96, 1, 'Singing in public: where is your line?', ['Humming is fine', 'Car only, windows up', 'Whole chorus, anywhere', 'Only if everyone is'], 'Public singing rules', 'silly'],
+  [97, 1, "What's your walking speed?", ['Late for a train', 'Strolling, hands in pockets', 'Stopping at every window', 'Whatever yours is'], 'Walking speed', 'playful'],
+  [98, 2, 'Which chore do you secretly enjoy?', ['Washing up, warm water', 'Hanging things to dry', 'Clearing out a drawer', "None, and it's no secret"], 'Secretly enjoyed chore', 'cozy'],
+  [99, 2, 'An unexpected day off lands. What now?', ['Fix one annoying thing', 'Go somewhere by train', 'See someone I miss', 'Tell nobody, stay in'], 'Unexpected day off', 'dreamy'],
+  [100, 2, 'Which small ritual holds your day together?', ['The first hot drink', 'A walk, same loop', 'Five minutes with nobody', 'A message to someone'], 'Ritual that holds the day', 'cozy', { ask: 'What happens on days without it?' }],
+  [101, 2, 'How do you make a big decision?', ['A list with two columns', 'Sleep on it, twice', 'Ask three people', 'I knew straight away'], 'Way of deciding', 'reflective'],
+  [102, 2, "You're putting something off. What gets done instead?", ['The whole kitchen', 'Endless research', 'Every other task', 'A nap, admitted freely'], 'Signature way to stall', 'playful'],
+  [103, 2, 'Where do you go quiet?', ['In big groups', 'First thing in the morning', "When I'm concentrating", 'When something matters'], 'When quiet sets in', 'reflective'],
+  [104, 2, 'Which habit would you like to be known for?', ['Always turning up', 'Writing things by hand', 'Leaving places nicer', 'Asking good questions'], 'Habit to be known for', 'reflective'],
+  [105, 2, 'What do you keep that nobody would understand?', ['Old tickets', 'A box of cables', 'Voice messages', 'A pebble, or nine'], 'Oddly precious keep', 'nostalgic', { ask: 'Which one would you rescue first?' }],
+  [106, 2, 'You have been interrupted while deep in something. How are you?', ['Glad of it', 'Polite, dying inside', 'Did not hear you', 'Snappy, then sorry'], 'When interrupted', 'reflective'],
+  [107, 2, 'Sunday evening feels like what?', ['A warm full stop', 'A small sinking', 'A fresh notebook', 'Friday, in disguise'], 'Feel of a Sunday evening', 'reflective'],
+  [108, 3, 'What are you usually doing when you forget the time?', ['Making something', 'Talking to someone', 'Reading or watching', 'Being outdoors'], 'Where time disappears', 'reflective', { ask: 'When did that last happen?' }],
+]);

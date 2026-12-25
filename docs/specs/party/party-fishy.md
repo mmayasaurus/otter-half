@@ -160,7 +160,7 @@ created with what came back.
 
 ### 3.3 Write view (`/s/:id`, view `write`)
 
-`SessionShell` with `title="Fishy Facts"`, `step`/`steps` counted in facts visible to me, `partnerState`
+`SessionShell` with `title="Fishy Facts"`, `step` (0-based)/`steps` counted in facts visible to me, `partnerState`
 from `usePartnerState(sessionId, stepIndex)`, `onExit` → lobby.
 
 1. `PromptCard` with `eyebrow="Fishy fact {f+1}"` and the stem; the blank is drawn as a wavy underline
@@ -451,9 +451,12 @@ fact-by-fact flow "Keep going" lets me write ahead and returns me to fact `g` as
 - **Wrap up here** (session menu, shown when at least one fact is `closed` and others are not): after
   `confirmDialog`, go to the summary with the counted facts so far. The finish sequence sets `finishedAt`, so
   the round closes for both partners; uncounted facts show in neither summary.
-- **Late fence guard**: each fact snapshot carries its `topics`. On opening a session, a fact whose topics
-  intersect *my own* fences and whose write step I have not sealed is sealed as `null` on both its steps at
-  once and never rendered on my phone. To the partner it looks like an ordinary skip.
+- **Resting facts (late fence guard)**: call `useResolved(factDeck, facts.map(f => f.id))` for an unfinished
+  round. A fact with `source: 'resting'` and no `stale` flag (a topic fenced after dealing, a retired fact) is a
+  free skip for **both** partners, as deck-kit 4.9 requires: it is never rendered, each phone seals its own
+  unsealed steps of that fact as `null`, and it is not counted even when both had picked. Nobody is told why.
+  Never compare with `useComfort().myFences`: the two phones would disagree. `stale: true` only means this app
+  build lacks the fact; the snapshot plays on. Once `session.summary` exists it is the record.
 - **Take it back**: the creator may `withdraw()` while the partner has sealed nothing. Dealt facts stay seen.
 
 ### 4.7 Tall Tails: categories, writing and sending a tale
@@ -506,9 +509,10 @@ cannot look first.
    theirs, the phase is `guess`, and its secret document is missing.
 
 **Pass this tale**: plays `{ t: 'pass' }`. No secret is written, no fins move, the fib stays private.
-Passing is free and unattributed ("Skip. Plenty more in the sea."). Late fence guard: when the tale's
-category topics intersect my own fences, the statements are not rendered; the view shows "This category is
-resting. Pass it?" with only the pass button.
+Passing is free and unattributed ("Skip. Plenty more in the sea."). Late fence guard: when
+`useResolved(categoryDeck, [cat.id])` reports the category as `resting` (and not `stale`), neither phone renders
+the statements; both show "This card is resting. On to the next." and the guesser's phone gets one button,
+"Next tale", which plays `pass`.
 
 **Fins.** A right guess (`pick === fib`) gives the guesser `stake` fins. A missed guess gives the author
 `stake` fins. Stakes are free choices of 1, 2 or 3 each time. A set of six tales moves 6–18 fins in total.
@@ -524,7 +528,7 @@ The set's winner has more fins; equal is a draw.
 export const tailsGame = defineGame<TailsState, TailsMove, TailsConfig>({
   id: 'party-fishy.tails', name: 'Tall Tails', icon: '🐟',
   defaultConfig: { talesEach: 3 }, minMoves: 2, staleDays: 30, historyLimit: 12,
-  rewards: { finish: 0, win: 0, aiFinish: 0, aiWin: { easy: 0, medium: 0, hard: 0 }, coopWinPearls: 0, xp: 0 },
+  rewards: false, stats: false,          // finishPlay pays and records; the kit still posts its result line
   setup, turn, move, result, summary, moves,
 });
 ```
@@ -545,8 +549,8 @@ export const tailsGame = defineGame<TailsState, TailsMove, TailsConfig>({
   `pass`.
 - No `ai`: Tall Tails is about a real person's life. The away alternatives are in section 2.
 
-There is no built-in opponent, so the kit's rewards are zeroed and all payouts go through `finishPlay`
-(4.10). The kit still keeps the head-to-head win record and sends turn notices.
+There is no built-in opponent. Payouts and the head-to-head record go through `finishPlay` (4.10), so the kit's
+own `rewards` and `stats` are off. The kit still sends turn notices and posts the result line (7.3).
 
 `nextTailsView(state, mySeat, seen, myGuessPending)` (pure), first match wins:
 
@@ -582,11 +586,11 @@ participants: [me.id], mode: 'solo', stats: { soloRuns: 1 }, feed: null })`. Bar
 'D1', 'D2'])`. You 1 per truth, Barnacle 1 per truth; more wins.
 
 **Tall Tails**, on each phone when it sees the match `finished` (set screen, or the lobby for up to three
-finished sets without my receipt): `finishPlay({ id: matchId, moduleId: 'party-fishy' }, { tier, outcome: {
-kind: 'shared' }, participants: [both], mode: 'tails', stats: { sets: 1, fins: myFins }, feed: null })` with
-`tier` = `standard` when at least 4 tales were guessed, `quick` when 2–3, else `none`. The outcome is
-`shared` on purpose: the Match kit has already recorded the win, draw or the other result for head-to-head,
-and both players earn the same. Then the guarded tallies and tale-book batch (5.3).
+finished sets without my receipt): `finishPlay({ id: matchId, moduleId: 'party-fishy' }, { tier, outcome,
+participants: [both], mode: 'tails', stats: { sets: 1, fins: myFins }, feed: null })` with
+`tier` = `standard` when at least 4 tales were guessed, `quick` when 2–3, else `none`. `outcome` is `{ kind: 'versus',
+winner }` (a member id or `'draw'`) for a set that reached phase `over`, else `{ kind: 'shared' }`. It is the only
+head-to-head record of the set, and both players earn the same whatever it says. Then the guarded tallies and tale-book batch (5.3).
 
 ### 4.11 Lobby buckets
 
@@ -728,6 +732,7 @@ ends the author's phone deletes its drafts for that match.
 2. **Counting a round once**, whichever phone gets there first:
 
 ```ts
+await db.load('party-fishy.tallies');      // so cachedBest is real and a cold cache never lowers the best
 await db.batch([
   { op: 'set', coll: 'party-fishy.counted', id: session.id, data: { at: now(), by: me.id }, opts: { ifRev: 0 } },
   { op: 'set', coll: 'party-fishy.rounds', id: session.id, data: record },
@@ -831,11 +836,11 @@ Examples (original wording; they go through the same two checks as every other f
 
 | id | category | stem | answer | decoys | payoff | d |
 |---|---|---|---|---|---|---|
-| fsh-0001 | animals | A group of flamingos is called a ____. | flamboyance | regatta · pageant · shimmer | Both "flamingo" and "flamboyance" go back to old words for flame. | 2 |
+| fsh-0001 | animals | A group of flamingos is called a ____. | flamboyance | regatta · pageant · shimmer | Their pink comes from pigments in what they eat; the chicks hatch grey. | 2 |
 | fsh-0002 | animals | Wombat droppings come out shaped like ____. | cubes | spirals · beads · wedges | The flat sides form in the last stretch of the gut, and the cubes stay where they are put. | 2 |
-| fsh-0003 | words | The dot over a lowercase i is called a ____. | tittle | pip · nib · mote | The lowercase j wears one too. | 3 |
+| fsh-0003 | words | The dot over a lowercase i is called a ____. | tittle | pippin · speck · mote | The lowercase j wears one too. | 3 |
 | fsh-0004 | animals | An octopus has ____ hearts. | three | two · four · five | Two push blood through the gills; the third serves the rest of the body. | 2 |
-| fsh-0005 | animals | Sea otters keep snacks in a loose pocket of skin under each ____. | forearm | cheek · hip · ear | The same pocket often holds a favourite stone for cracking shells. | 3 |
+| fsh-0005 | animals | Sea otters keep snacks in a loose pocket of skin under each ____. | forearm | cheek · haunch · hind leg | The same pocket often holds a favourite stone for cracking shells. | 3 |
 | fsh-0006 | words | The smell of rain on dry ground is called ____. | petrichor | pluviance · terrasol · nimbry | It was coined in the 1960s from Greek words for stone and for the fluid in the veins of gods. | 2 |
 | fsh-0007 | names | "Sahara" comes from an Arabic word that simply means ____. | desert (alts: deserts) | thirst · emptiness · gold | Which makes "Sahara Desert" roughly "Desert Desert". | 2 |
 | fsh-0008 | water | The deepest known point in the ocean is called the ____ Deep. | Challenger (style: title) | Mariner · Endeavour · Meridian | The name comes from a survey ship that sounded the trench in the 1870s. | 2 |
@@ -924,7 +929,7 @@ none of them.").
 | Fishy Facts, 3 or more facts counted | `standard` | both players earn the same, whatever the points |
 | Fishy Facts, 1–2 counted (includes "Just one") | `quick` | |
 | Barnacle's Catch, 2 or more answered | `quick` | one participant, no Pearl |
-| Tall Tails set, 4 or more tales guessed | `standard` | Match kit rewards are zeroed; this is the only payout |
+| Tall Tails set, 4 or more tales guessed | `standard` | Match kit rewards are off; this is the only payout |
 | Tall Tails set, 2–3 guessed (short set, or called off) | `quick` | |
 | Anything else | `none` | |
 
@@ -955,8 +960,8 @@ Displayed numbers come only from `party-fishy.tallies` (guarded, counted once):
 - "{sets} sets · Fins: {me} {fins} · {partner} {fins} · {tales × 2} true things learned"
 
 Always counts, never a percentage. `finishPlay` also receives the `stats` and `bests` in 4.10 for the kit
-counters; the platform head-to-head record gets Fishy Facts rounds from `finishPlay` (versus outcome) and
-Tall Tails sets from the Match kit.
+counters; the platform head-to-head record gets Fishy Facts rounds and Tall Tails sets from
+`finishPlay` (versus outcome), once each.
 
 ---
 
@@ -1128,8 +1133,7 @@ example facts and ten example categories while the fact files are written and ve
 |---|---|
 | Sealed documents (`WriteOpts.sealed`) reveal as soon as both exist, also with an asymmetric pair (author's `{ fib }`, guesser's `{ pick, stake }`) | Honour-system fallback named by PLATFORM section 7: keep `fib` in the author's `tell` move under the key `z` as `(fib + charCodeSum(matchId)) % 3`, never render it before the guess move; drop `party-fishy.secrets`. Flag it in the README |
 | `@/core/match` exports `useMatch(game, id)`, `useMatches(game)` and `MatchShell`, and a variant id `party-fishy.tails` routes at `/tails/m/:id` (the engine's `matchLink` builds exactly that path) | Mount `createMatchFeature(tailsGame, TailsBoard)` under `/tails/*` and put the views of 3.10 inside `TailsBoard`; the lobby reads `useCollection('party-fishy.tails.matches')` |
-| A game may zero the kit's payouts with `rewards` and pay through `finishPlay` | As coded in `src/core/match/game.ts` (`rewardRules`); nothing to do |
-| `finishPlay` and the Match kit both call `stats.record` for a set, so platform "plays" for this module may count a set twice | Accepted; no displayed number reads it. Tall Tails passes `outcome: 'shared'` so head-to-head is counted once |
+| A game may switch off the kit's payouts and records with `rewards: false, stats: false` (true today) | Nothing to do |
 | Play-kit lists a round in `toReveal` while write-step reveals are unwatched, so the Sandbar may label "line-ups ready" as a reveal | Accepted; opening it lands on the right view. This module's own lobby uses `factsBucket` |
 | `createSession` accepts 2–10 steps with `per-step` reveal and config of about 2.5 KB | Within `MAX_STEPS_PER_STEP` (20) and the 16,000-character limit |
 | `deck.deal(n)` works without a filter for decks with no bottles | Pass `{ include: { custom: false } }` |
@@ -1167,3 +1171,14 @@ Barnacle-style decoys written by the author); themed fact packs (opt-in `theme` 
 one-phone Tall Tails told aloud; a "has this changed?" replay of old categories; best bluffs offered to the
 keepsake shelf; a fourth house decoy when a partner writes no fake; Barnacle commentary on long-running
 head-to-head totals.
+
+---
+
+## Changes
+
+Corrections after checking this spec against the kit code. Everything else is unchanged.
+
+- 4.9, 4.10, 7.4, 11.4: Tall Tails sets `rewards: false, stats: false` and passes a `versus` outcome to `finishPlay`, so a set is recorded once. Before, it counted as two plays.
+- 4.6, 4.8: resting facts and categories are found with `useResolved` and skipped for both partners, not only on the phone whose fence matches.
+- 5.3: load the tallies before writing `bestTogether`.
+- 6.1: decoys of fsh-0003 and fsh-0005 now pass the length lint; the disputed word origin in fsh-0001's payoff is replaced.

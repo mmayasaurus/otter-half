@@ -325,12 +325,16 @@ export function TalkLaterSheet(p: { open: boolean; onClose(): void; where?: Talk
 // Tide Question: one sealed pair per day
 const pair = useSealedPair<{ text: string }>('us-tide-question.answers', dayKey);      // '2026-12-25'
 <TextArea label="Your answer" value={text} onChange={(v) => { setText(v); pair.saveDraft({ text: v }); }} />
-<Button onClick={async () => { await pair.seal({ text }, { teaser }); moment('question.answered', { about: ref }); }}>
+<Button onClick={async () => { await pair.seal({ text }, { teaser });
+  moment('question.answered', { key: dayKey, about: ref, quiet: prompt.depth >= 3 }); }}>
   Seal it
 </Button>
 <SealedPairView state={pair.state} actions={pair} onEdit={openComposer}
   renderBody={(b, by) => <AnswerView prompt={prompt} value={b.text} by={by} />}
-  onRevealed={() => moment('question.pair', { about: ref })} />
+  onRevealed={() => celebrate('stars')} />
+// The pair reward does not wait for a ceremony: fire it when both parts are in (section 7).
+useEffect(() => { if (!pair.state.waiting && (pair.state.status === 'both' || pair.state.status === 'revealed'))
+  moment('question.pair', { about: dayRef, quiet: prompt.depth >= 3 }); }, [pair.state.status, pair.state.waiting]);
 {pair.state.theirs?.body && <ResponseTray target={ref} by={partner?.id} askMore={prompt.askMore} />}
 ```
 
@@ -342,7 +346,7 @@ const inbox = useEnvelopes<{ text: string }>('us-bottles.notes', { box: 'inbox' 
 {inbox.map((e) => <EnvelopeCard key={e.id} envelope={e} look="bottle" onOpen={() => setOpening(e.id)} />)}
 <OpenEnvelopeSheet collection="us-bottles.notes" envelope={inbox.find((e) => e.id === opening)} look="bottle"
   open={!!opening} onClose={() => setOpening(null)} renderBody={(b) => <p>{b.text}</p>}
-  onOpened={({ told }) => { if (told) moment('bottle.opened', { about: ref }); }} />
+  onOpened={({ told }) => { if (told) moment('bottle.opened', { key: opening!, about: ref }); }} />
 ```
 
 ```tsx
@@ -832,7 +836,8 @@ events and stable keys; features call `moment()` from `us-common-kit` (never the
 |---|---|---|
 | I sealed my part | `seal()` resolved | `moment('<x>.answered')`; a gift-class notification "{me} left an answer in the clam" with key `<collection>:<pairId>:<me>` |
 | I unsent my part | `unsend()` resolved | `notify.clear` on that same key |
-| The pair opened for me | `onRevealed` (once per person) | The together moment, with idempotency key `<collection>:<pairId>` so it pays once per Raft. Same-local-day checks use `state.mine.sealedAt` and `state.theirs.sealedAt` |
+| Both parts are in | `state.status` is `both` or `revealed`, and `state.waiting` is undefined | The together moment, with idempotency key `<collection>:<pairId>` (or an `about` ref per pair) so it pays once per Raft whichever phone sees it first. **Do not hang it on `onRevealed` alone**: a person who already read the other part as a letter goes straight to `revealed` and never gets a ceremony. Same-local-day checks use `state.mine.sealedAt` and `state.theirs.sealedAt` |
+| The pair opened for me | `onRevealed` (once per person, only when the ceremony plays) | Screen effects; mark anything "seen" |
 | I sent mine now, or mine lapsed | `sendMineNow()` resolved; `state.mine.openToPartner === 'lapsed'` | Gift notification "{me} sent theirs ahead". No reward for a lapse |
 | Envelope sealed | `sealEnvelope()` resolved | `moment('bottle.sent')`; a gift notification, unless `hideUntilOpenable` or an unannounced strict envelope (then send nothing until it can be seen) |
 | Envelope opened | `onOpened({ told })` | **Only when `told` is true**: `moment('bottle.opened')` and anything else the sender could see. A private open triggers nothing visible to the sender |
@@ -1008,13 +1013,12 @@ Component tests (happy-dom) for: the tray rendering nothing for my own disclosur
 
 ### 11.4 Dependencies, assumptions and risks
 
-- **`us-common-kit` must expose a programmatic thread post**, which the overview's sketch does not list:
-  `postComment(target: UsRef, c: { text: string }): Promise<{ id: string }>` and `removeComment(id: string)`.
-  Check that kit's final `index.ts`. If it is missing, file `docs/requests/us-seal-kit--post-comment.md` and,
-  until it lands, have the tray open `ThreadSheet` with the chosen line copied to the clipboard and a toast
-  "Paste to send"; record the gap in the README. Also used from that kit: `UsRef`, `refKey`, `RefChip`,
+- **Thread posting comes from `us-common-kit`**, and both functions exist:
+  `postComment(target: UsRef, c: { text?: string; sticker?: string }): Promise<string>` (the comment id, `''` when
+  nothing was written) and `removeComment(id: string): Promise<void>`. The tray posts at once and Undo removes.
+  Also used from that kit: `UsRef`, `refKey`, `RefChip`,
   `ThreadButton`, `ThreadSheet`, `canHandoff`.
-- **Platform assumptions to confirm in `docs/api/sdk.md`:** (1) a `db.batch` with no `ifRev` is optimistic and
+- **Platform assumptions** ((1)–(3) are confirmed by `docs/api/sdk.md`; the fallbacks below are kept for reference): (1) a `db.batch` with no `ifRev` is optimistic and
   offline-safe like plain writes; (2) `del` and `merge` accept `ifRev` inside a batch; (3) `merge` with
   `{ private: true }` creates a private document and later merges keep it private; (4) a `set` on `<id>` and a
   `del` on `<id>.p` in one batch is allowed; (5) member ids fit in 32 characters of the id charset. If (1)
@@ -1054,3 +1058,9 @@ and strict-by-author, announce and hide options, private open stamp, edit, unsen
 - Envelopes addressed to oneself or to both; photo bodies with blurred previews.
 - "Unmatch" and per-option notes in blind match; a kit-provided match celebration overlay.
 - Learning which reply variants a person actually uses and offering those first.
+
+### 11.6 Changes after the review
+
+- 3.6 and 7: the together moment fires when both parts are in, not from `onRevealed`; `onRevealed` is for effects.
+  Examples pass `key` and `quiet` where the moments table needs them. No kit API changed.
+- 11.4: `postComment` resolves the id as a string; `removeComment` exists, so the paste-to-send fallback is gone.

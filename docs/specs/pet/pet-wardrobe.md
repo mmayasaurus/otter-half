@@ -2,7 +2,7 @@
 
 Feature · size M (top of the band) · priority 2 · domain: the Cove · route `/f/pet-wardrobe`
 Declared kits: `pet-otter-kit`, `pet-cove-kit`, `pet-goods-kit`. Platform: `@/core/sdk`, `@/core/ui`, `@/core/fx`, `@/core/gamekit` (`rng` only), `@/core/services`, `@/core/nav`, `@/core/registry`.
-Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/pet/_overview.md`, `docs/specs/pet/pet-otter-kit.md`. Where a kit's own spec names a call differently from the overview sketch, the kit's spec wins; the rules here still hold. At the time of writing only the otter kit has a full spec; calls into `pet-goods-kit` and `pet-cove-kit` follow the overview sketch (sections 4.2 and 4.3) and are isolated in `bridge.ts` (section 11.3).
+Binding inputs: `docs/BRIEF.md`, `docs/PLATFORM.md`, `docs/specs/pet/_overview.md`, `docs/specs/pet/pet-otter-kit.md`. Where a kit's own spec names a call differently from the overview sketch, the kit wins (its code first, then its spec); the rules here still hold. All three kits have specs and code; calls into `pet-goods-kit` and `pet-cove-kit` were checked against them and stay isolated in `bridge.ts` (section 11.3). Section 12 lists what changed since the first draft.
 
 Every item in this spec is tagged **[v1]** or **[later]**. Later items are specified completely so they can be built as a second pass without a new spec.
 
@@ -28,7 +28,7 @@ Dressing up is play, not progress: nothing here earns Warmth, nothing is locked 
 | A try-on in progress | Nobody (memory on my phone) | Only me | Never synced. The partner sees an outfit only after I tap "Wear this" |
 | My saved looks | Only me | **Only me** (private documents) | Synced across my own devices |
 | A lend-a-look invitation [later] | Sender creates; recipient accepts or deletes | Both | Plain optimistic writes; lapses silently after 7 days |
-| Ceremony "seen" markers | Each person for themselves (`useMySetting`) | Only that person | Synced across their devices |
+| Ceremony "seen" markers | Each person for themselves (private document, 5.3) | Only that person | Synced across their devices |
 
 What each partner sees and does:
 
@@ -104,7 +104,7 @@ Purpose: try owned wearables on, slot by slot, then wear the result.
 Elements, top to bottom under the tabs:
 
 1. **Slot row**: eight chips in kit order, horizontally scrollable, each with its own glyph and label: Head, Face, Neck, Body, Paws, Back, Tail, Held. A chip shows a filled dot when the preview has something in that slot and a ring when it is bare. `?slot=` selects a chip on arrival; default `head`.
-2. **Piece grid** for the selected slot: three columns (two at text scale above 130%) of `ItemCard`s from the goods kit, first cell always **Nothing** (bare). Each card's `footer` reads "Wearing" (saved and unchanged), "Trying" (in the draft) or is empty. A card acquired in the last 48 hours carries a "New" `Badge`. A gifted piece shows a small shell-heart glyph. A duo piece whose match the partner's otter is wearing right now shows a two-ring glyph.
+2. **Piece grid** for the selected slot: three columns (two at text scale above 130%) of `ItemCard`s from the goods kit, first cell always **Nothing** (bare). Render `ItemCard` **without** `onPress` (it is then a plain box) inside this module's own `<button aria-pressed>`, with the 44 px info corner as a **sibling** button on top; never a button inside a button. The card's `footer` reads "Wearing" (saved and unchanged), "Trying" (in the draft) or is empty. Its `badge` slot carries "New" for 48 hours after the piece arrived, a small shell-heart glyph for a gifted piece, and a two-ring glyph for a duo piece whose match the partner's otter is wearing right now.
 3. **Hidden-slot note**: when the previewed outfit has an item that `hides` the selected slot, one line above the grid: "Tucked under the {hiding item}. It will be back when that comes off."
 4. **Sticky footer**, only while the draft differs from the saved outfit: `Button variant="primary"` "Wear this" and a ghost `IconButton` "Put it back".
 
@@ -231,7 +231,7 @@ export function canWear(pieces: Record<WearSlot, Piece[]>, slot: WearSlot, id: W
 export function itemIndex(catalog: Record<ItemId, ItemDef>): Record<WearableId, ItemDef>;   // reverse lookup
 ```
 
-- Source: one call `useInventory({ kind: 'wearable', owner: 'any' })`, filtered locally, so the same data serves my grid, the partner's "wearing now" list and the later two-otter features.
+- Source: one call `useInventory({ kind: 'wearable', owner: 'any' })` (it already leaves out anything still wrapped or in the gift stash), filtered locally, so the same data serves my grid, the partner's "wearing now" list and the later two-otter features.
 - An owned instance counts for `member` when `owner === member` or `owner === 'raft'`. A Raft-owned wearable can be worn by both otters at the same time; there is no exclusivity.
 - Skip an instance when its `itemId` is not in the catalog, the item has no `wearable` block, the `wearableId` is not in `WEARABLES`, or the two disagree about the slot (dev warning for the last two).
 - Several instances of one wearable collapse into one `Piece`: prefer an instance with `giftedBy`, then the earliest `acquiredAt`. `variant` is ignored in v1 (section 11.3).
@@ -270,7 +270,7 @@ For each slot in `SLOT_ORDER`:
 
 A target is always a whole outfit: a slot the target does not mention goes bare. An item already worn is never reported as away.
 
-Executor `wearOutfit(target)`: recompute `mine` from the live inventory, run `planOutfit`, then `await equip(slot, id)` for each entry in order. Each call is a per-slot optimistic merge, so it works offline and my two devices never overwrite each other's other slots. If `equip` rejects with `unknown-item` or `bad-slot`, skip that slot and add it to `away`; on any other error stop, toast, and leave the remaining slots in the draft. On success clear the draft, play the save moment (section 8) and show:
+Executor `wearOutfit(target)`: recompute `mine` from the live inventory, run `planOutfit`, then `await equip(slot, id)` for each entry in order. Each call is a per-slot optimistic merge that resolves once applied locally, so it works offline and my two devices never overwrite each other's other slots. `equip` checks the slot and the id but not ownership; `planOutfit` is the only ownership check. If `equip` rejects with `unknown-item` or `bad-slot`, skip that slot and add it to `away`; on any other error stop, toast, and leave the remaining slots in the draft. On success clear the draft, play the save moment (section 8) and show:
 
 - nothing away: one rotating line from section 6.3;
 - one away: "{Line}. The {name} is elsewhere, so that spot is bare.";
@@ -339,7 +339,9 @@ export function pendingCeremony(stageIdx: number, stageAtMs: number | undefined,
 - `seen === undefined` (first time this person opens the pool): if `stageIdx > 0` and `stageAtMs` is within the last 7 days, `show` that stage; otherwise `show: null`. Either way `mark: stageIdx`.
 - `seen < stageIdx`: `show` the current stage only (skipped stages are not queued; they stay replayable from the timeline). `mark` is set when the ceremony closes or is skipped.
 - `seen >= stageIdx`: `{ show: null, mark: null }`.
-- Marks live in `useMySetting('pet-wardrobe.seen', {})`.
+- Marks live in my private document `pet-wardrobe.me/{me.id}` (5.3), not in `useMySetting`: a setting hook returns its fallback while it is still loading, which here would look like "never opened" and replay a ceremony. `await db.load('pet-wardrobe.me')` before the first `pendingCeremony`; until it resolves nothing is shown and nothing is written.
+- The two marks are written with `db.merge('pet-wardrobe.me', me.id, { mine })` or `{ theirs }`, one field at a time, so one never overwrites the other. Pass `{ private: true }` on every write (it counts only when the write creates the document).
+- A mark never goes down: skip the write when the stored value is already the same or higher.
 
 **My otter.** When any route of this feature mounts, `pendingCeremony` runs for my otter with `seen.mine`. If it returns a stage and the pref `autoCeremony` is on, `nav.go('/ceremony/' + stage)` once per mount. With the pref off, the Stage card on About shows a small "Watch the moment" button instead.
 
@@ -371,11 +373,11 @@ once (the key makes it idempotent), then the button becomes the text "Invited." 
 
 ### 4.10 Keepstone choice [v1]
 
-- Offered from Pocketer on. A `KeepstoneId` is the goods-kit `ItemId` of an item with `kind: 'keepstone'` (confirm against the goods kit's spec at build time).
-- Choosable stones: every catalog keepstone whose `sources` include `'starter'`, plus any other keepstone the member or the Raft owns. Keepstones are never sold here.
+- Offered from Pocketer on. A `KeepstoneId` is the goods-kit `ItemId` (`stone-…`) of an item with `kind: 'keepstone'`.
+- Choosable stones: the five catalog keepstones whose `sources` include `'starter'` (`findItems({ kind: 'keepstone', source: 'starter' })`; the marker means "free to choose here", nothing is granted), plus any other keepstone the member or the Raft owns, from a second call `useInventory({ kind: 'keepstone', owner: 'any' })` (stones that came home from a voyage or the wrack line). Keepstones are never sold here.
 - The picker is a `Sheet` titled "Pick a rock. Any rock. Well, one of these." with a two-column grid of `ItemCard`s. Tapping one calls `saveLook({ keepstone: id })`, closes the sheet and toasts `pronounFill("{Name} tucked the {stone} under {their} arm.", otter)` (with `{stone}` replaced first). The kit then draws the stone in the pouch.
+- The sheet's last row is "Put it away for now", which calls `saveLook({ keepstone: undefined })`; the empty card returns.
 - **Changing is free and loses nothing**: "Swap stone" opens the same sheet with the current stone marked. Wear marks (4.11) belong to the otter, not to the rock, so they move to the new stone.
-- If the catalog holds no keepstones at build time, the section is not rendered and the README says so.
 
 ### 4.11 Keepstone wear marks (`marks.ts`, pure) [later]
 
@@ -487,15 +489,22 @@ interface SuggestionDoc {
 - Sender: `db.add`. Recipient: `db.merge` to accept, `db.del` to decline. Either phone: `db.del` for lapsed or spent docs. No compare-and-set: every one of these is idempotent or single-writer.
 - Not private: the recipient has to read it. The sender's UI never lists these documents.
 
-### 5.3 Settings (through `@/core/services`)
+### 5.3 `pet-wardrobe.me/{memberId}`: **private** to that member [v1]
+
+```ts
+interface MeDoc { mine?: number; theirs?: number }   // ceremony marks, stage indexes 0..5 (SeenMarks in 4.8)
+```
+
+- Created by the first `db.merge(…, { private: true })`. Read only after `db.load('pet-wardrobe.me')` has resolved.
+
+### 5.4 Settings (through `@/core/services`)
 
 | Key | Hook | Shape | Tier |
 |---|---|---|---|
-| `pet-wardrobe.seen` | `useMySetting` | `{ mine?: number; theirs?: number }` | v1 |
 | `pet-wardrobe.prefs` | `useMySetting` | `{ autoCeremony: boolean /* true */; pose: 'sit' \| 'float' \| 'paws-up' \| 'cheer' /* 'sit' */ }` | v1 |
 | `pet-wardrobe.thanks` | `useMySetting` | `string[]` (acknowledged accepted suggestion ids, last 20) | later |
 
-### 5.4 Everything else
+### 5.5 Everything else
 
 - **Written through kits, never directly:** `pet-otter-kit.otters/{me}` via `saveOtter`, `saveLook`, `equip`. This module writes no other module's collection.
 - **Read through kits:** both otter profiles, the wearable inventory (`useInventory`), the catalog, `WEARABLES`, later `useWishes`.
@@ -535,7 +544,7 @@ Sample results: "Fog Formal", "Second-Breakfast Finery", "Storm-Proof Classic", 
 
 ### 6.3 Save lines (12 rotating) [v1]
 
-One short line after "Wear this", after a coat change and after wearing a look; pick with `rng(now)`; never the same one twice running. Examples: "Looking sharp." · "Very you." · "The pool approves." · "That works. That really works." · "Fresh off the tideline." · "Ten out of ten whiskers." · "Even the gulls looked twice." · "Noted, admired, reflected."
+One short line after "Wear this", after a coat change and after wearing a look; pick with `rng(now())`; never the same one twice running. Examples: "Looking sharp." · "Very you." · "The pool approves." · "That works. That really works." · "Fresh off the tideline." · "Ten out of ten whiskers." · "Even the gulls looked twice." · "Noted, admired, reflected."
 
 ### 6.4 Slot labels and empty-slot lines (8 + 8) [v1]
 
@@ -671,7 +680,7 @@ v1:
 10. "Surprise me" proposes only pieces I can wear, differs from the current outfit whenever I own two or more pieces, lands as a draft, and gives the same result for the same seed.
 11. About shows name, pronouns, "Afloat since", the stage with tide days to the next (or the Keystone line), a dated timeline of reached stages only, the baby-coat switch from Paddler on, `TraitBars` with one sentence per trait, the duo title when paired, the keepstone picker from Pocketer on, and the bib.
 12. Trait sentences exist for all five traits in all four bands, and a content test proves none contains a banned word or a negative construction ("not very", "lacks", "only").
-13. After my otter's stage rises, the next visit to the pool plays the ceremony once; it can be skipped; it never auto-plays again for that stage; any reached stage can be replayed from the timeline. With `autoCeremony` off it does not open by itself.
+13. After my otter's stage rises, the next visit to the pool plays the ceremony once; it can be skipped; it never auto-plays again for that stage, also not on my second phone or on a cold start with a slow connection; any reached stage can be replayed from the timeline. With `autoCeremony` off it does not open by itself.
 14. **Two phones, outfit:** A tries on a hat: B, on `/partner`, sees no change. A taps "Wear this": within 2 s and with no reload B sees the hat and it appears in "Wearing now". A saves the outfit as a look: `db.list('pet-wardrobe.looks')` on B is empty.
 15. **Two phones, sparkle:** A and B each wear the same duo item: both phones show the glints and the "Matching with …" chip on both otters' pages. B takes the item off: the chip disappears on both phones.
 16. **Two phones, ceremony:** A's stage rises (set through the kit in the test). A watches and taps "Invite … to see": B gets exactly one inbox item, and tapping it opens A's ceremony. Without the invite, B still sees the ribbon and the card on A's page. Watching or dismissing clears both. A's phone shows nothing about what B did.
@@ -734,9 +743,9 @@ Suggested files (`src/features/pet-wardrobe/`):
 
 | Need | Source | If it is not there at build time |
 |---|---|---|
-| Profiles, writes, art, creator, `STAGES`, `TRAITS`, `WEARABLES`, `COATS`, `bibPath`, `useDuoTitle`, `validateDraft` | `@/kits/pet-otter-kit` (full spec exists) | Blocker: wait and re-check |
-| `CATALOG`, `useInventory`, `ItemArt`, `ItemCard`, `RarityDot`; later `useWishes` | `@/kits/pet-goods-kit` | Blocker for Dress and Looks. Confirm field names (`wearable.wearableId`, `duo`, `set`, `giftedBy`, `note`) against its spec |
-| `useCovePresence`, `useCoveSettings().quietCalls` | `@/kits/pet-cove-kit` | Presence call is required; treat `quietCalls` as off if absent |
+| Profiles, writes, art, creator, `STAGES`, `TRAITS`, `WEARABLES`, `COATS`, `bibPath`, `useDuoTitle`, `validateDraft` | `@/kits/pet-otter-kit` | Exported today |
+| `CATALOG`, `findItems`, `useInventory`, `ItemArt`, `ItemCard`, `RarityDot`; later `useWishes` | `@/kits/pet-goods-kit` | Exported today, with `ItemDef.wearable.{wearableId, slot}`, `duo`, `set` and `OwnedItem.{giftedBy, note, acquiredAt}` as used here |
+| `useCovePresence`, `useCoveSettings().quietCalls` | `@/kits/pet-cove-kit` | Exported today |
 | "Is the market installed?" and its link | `@/core/registry`, `nav.open('pet-market', '/?from=pet-wardrobe')` | `links.ts` returns `null` and the button is not rendered |
 | Bond level (later, nicks) | `useWallet().level` | n/a |
 | Long Voyage count per otter (later, polishes) | Not exposed today | File `docs/requests/pet-wardrobe--long-voyage-count.md` asking `pet-cove-kit` for `useVoyageTally(memberId): { long: number }`; until then polishes are 0 and their sentence is omitted |
@@ -747,13 +756,13 @@ Inbound links other modules may use: `link('pet-wardrobe', '/')`, `'/?slot=neck'
 
 Unlock ladder (`docs/specs/meta/meta-economy.md`, 4.8): this module gates nothing. If meta wants link targets for its unlock moments, `pet.wardrobe` points at `/f/pet-wardrobe` and `pet.outfits.pairs` at the market's Pearl shelf; coat, features and every owned piece are usable from the first minute.
 
-Test seeding for `e2e.play.mjs`: a brand-new Raft may own no wearables. In the dev server a page can import the goods kit by its source URL and get the same module instance the app uses, so the script grants pieces with `page.evaluate(() => import('/src/kits/pet-goods-kit/index.ts').then(k => k.grantItem(id, { to, via: 'starter', quiet: true })))`, choosing ids from `CATALOG` at run time (two wearables in different slots for each partner, plus one duo wearable for both). The same trick calls the otter kit's `setGrowth` for the ceremony step.
+Test seeding for `e2e.play.mjs`: a brand-new Raft owns only the goods kit's starter kit (one scarf each, the same scarf). In the dev server a page can import the goods kit by its source URL and get the same module instance the app uses, so the script grants pieces with `page.evaluate(() => import('/src/kits/pet-goods-kit/index.ts').then(k => k.grantItem(id, { to, via: 'starter', quiet: true })))`, choosing ids from `CATALOG` at run time (two wearables in different slots for each partner, plus one duo wearable for both). The same trick calls the otter kit's `setGrowth` for the ceremony step.
 
 ### 11.4 Risks
 
 - *Two otters per scene.* The reflection doubles the SVG. It is static, re-rendered only when the outfit changes, and dropped when the otter is drawn smaller than 140 px. Check the frame time on the Dress tab with the kit's harness before adding any more motion.
 - *Look thumbnails.* Forty static otters are fine; hundreds are not. Render a thumbnail only once its card has scrolled into view and keep it mounted afterwards.
-- *Kit contract drift.* The goods and cove kits are specified only as sketches. Keep every call to them inside `bridge.ts` so a renamed field is a one-file fix.
+- *Kit contract drift.* The kits are still moving. Keep every call to them inside `bridge.ts` so a renamed field is a one-file fix.
 - *Leaking gaps on the partner page.* It is easy to add a "helpful" number. The checklist (item 17) and a test that renders `OtterPage` in `readOnly` mode and asserts the absence of tide-day text guard this.
 - *Draft confusion.* A draft that survives navigation can surprise someone who expects taps to be final. The footer is always visible while a draft exists, and the "Trying" label is on every drafted card.
 - *Scope.* The About page attracts features. Keep to the sections listed; everything else is on the later list.
@@ -765,3 +774,14 @@ Test seeding for `e2e.play.mjs`: a brand-new Raft may own no wearables. In the d
 If time runs short, cut in this order and say so in the README: pose cycling · the piece info sheet · "Remember the coat too" on looks · ceremony replay from the timeline (keep the first showing) · the matching glints (keep the chip).
 
 **Later:** keepstone wear marks · foraging specialty and pair lines · lend a look · dress alike · bib match · wish row on the partner's page · worn variant tints · manual look ordering and pinning · a "paw print" the partner can leave on a ceremony they watched, shown on the timeline · a home widget with today's look.
+
+---
+
+## 12. Changes
+
+For anyone who started from an earlier version of this file:
+
+1. Ceremony marks moved from `useMySetting('pet-wardrobe.seen')` to the private document `pet-wardrobe.me/{memberId}`, read after `db.load`. The setting hook cannot tell "not loaded yet" from "never set", so ceremonies could replay (4.8, 5.3).
+2. Piece cards: own `<button aria-pressed>` around a non-pressable `ItemCard`, info corner as a sibling (3.2).
+3. Keepstones: a second inventory call for owned stones, a "Put it away for now" row, and the meaning of the `'starter'` marker (4.10).
+4. All kit calls checked against the kits' code; the "not specified yet" fallbacks are gone (11.3).

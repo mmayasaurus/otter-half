@@ -42,7 +42,7 @@ session, no shared target and no channel traffic in this module.
 | Partner has not joined the Raft (`usePartner() === null`) | Everything works. Rows that involve the partner ("Breathe with …", "Send as a favourite", "Both of us, this phone") do not render. |
 | "Breathe with {partner}" | A deep link into Tandem (`pet-rituals`) carrying the pattern and length. Tandem owns the ready check, the shared start time and the live duet. Hidden when `pet-rituals` is not registered. |
 | "Pin as a goal" | Opens Forage's goal editor prefilled. Nothing is saved until I tap Save there. The goal is mine, private by Forage's own rules. |
-| "Send as a favourite" | Opens Pockets with a prefilled invitation that carries a deep link back to the tool. Pockets owns delivery and notification. Hidden when `pet-pockets` is not registered. |
+| "Send as a favourite" (stage 2) | Opens Pockets with a prefilled invitation that carries a deep link back to the tool. Pockets owns delivery and notification. Hidden when `pet-pockets` is not registered. |
 | "Both of us, this phone" (stage 2) | Two people in one room share one phone: both otters ride the swell, my entry is logged with `together: true`, and my partner gets one inbox item whose single tap logs *their own* entry on their phone (section 4.11). |
 
 **Absence rules (hard requirements):**
@@ -175,7 +175,7 @@ Purpose: choose a pattern with honest information.
 ### 3.4 Breathing session (`/breath/go`)
 
 - `Screen` title = pattern name, back, `scroll={false}`. Header action `IconButton` "More" → `Menu`: "Pin as a
-  goal", "Breathe with {partner}" (4.10), "Send as a favourite" (4.10), "All patterns". The menu is absent in
+  goal", "Breathe with {partner}" (4.10), [stage 2] "Send as a favourite" (4.10), "All patterns". The menu is absent in
   Lee mode.
 - **Length strip** (only until breathing starts, and only when `lengthsFor` returns more than one entry): a
   `SegmentedControl` of the labels from `lengthsFor(pattern, { gentler, skipHolds })`. Changing it replaces the
@@ -314,7 +314,7 @@ Top to bottom:
 4. **Rows** (a `Section` of `ListRow`s; only when the session counted and not in Lee mode):
    - "Pin as a goal" · "Make this one of your own" (4.10; hidden unless `pet-goals` is registered).
    - "Breathe this with {partner}" (breath only; 4.10).
-   - "Send to {partner} as a favourite" (4.10).
+   - [stage 2] "Send to {partner} as a favourite" (4.10).
    - "One more small thing?" · the suggested next entry from 6.8, opening it directly.
 5. Who-sees line, `text-ink-3`: "Just you can see this." at *Just me*; "{partner} sees a small icon, nothing
    else." at *Sky*; "{partner} can see: {label}." at *Full*. Tapping it opens Settings (3.10). Not shown when
@@ -478,7 +478,11 @@ function careFor(end: RunEnd, ctx: RunCtx): {
 3. `p = logCare(input)`. Navigate (after the 1200 ms end frame for breath, at once otherwise) to
    `/done?tool=&ref=`. When `p` resolves, store the `CareResult` in a module-level `Map` keyed by entry id, add
    `e=<entry id>` with `nav.go(…, { replace: true })`, and the Done screen shows `CareToast`.
-4. If `p` rejects (`OfflineError` or anything else) → push `input` to the outbox (4.9).
+4. If `p` rejects:
+   - `CoveError('done-for-today')` (the goal in `item` is already at its target) → call `logCare` once more with the
+     table's plain `refId` instead of `item`: the session still counts. This never goes to the outbox, where it
+     would be refused again and block everything behind it.
+   - anything else → push `input` and the plain `refId` to the outbox (4.9).
 5. `finish` is idempotent per run: a `ran` ref guards against the kit's unmount path calling it twice.
 
 This module never calls `rewards.grant`, `rewards.spend`, `stats.record` or `activity.post`.
@@ -585,9 +589,10 @@ scripts in 6.2:
 - Filled only when `logCare` **rejects**. A slow call is simply awaited in the background.
 - Drained, oldest first, one at a time, when the menu mounts and when `useConnection().online` turns true: each
   record is removed from the pref **before** its `logCare` call and re-added (same `tryId`) if that call
-  rejects. A resolved call shows its `CareToast` on the menu. Draining stops at the first rejection.
+  rejects. A resolved call shows its `CareToast` on the menu. Draining stops at the first rejection, except
+  `done-for-today`, which retries at once with the plain `refId` as in 4.4.
 - The line under the hero ("Kept on this phone…") is the only offline message in the module.
-- If the kit's `logCare` turns out to be optimistic and never rejects offline, the outbox stays empty; keep it.
+- The kit's `logCare` is optimistic and resolves offline, so the outbox normally stays empty; keep it as a net.
 
 ### 4.10 Hand-offs
 
@@ -612,12 +617,15 @@ An entry with no `launch` row becomes a plain tick goal with the title prefilled
 
 **Breathe with {partner}** → `nav.open('pet-rituals', '/?tool=duet&pattern=<id>&seconds=<n>&from=pet-calm')`.
 Shown only for breath, only when paired and `getFeature('pet-rituals')` is defined. Lullaby Count sends
-`seconds=76`.
+`seconds=76`. Tandem's spec (section 3) accepts exactly this: v1 lands on its breath menu, where an echo can be
+left; its stage 2 opens the live duet with the plan preselected.
 
-**Send as a favourite** → `nav.open('pet-pockets', '/new?kind=invite&module=pet-calm&path=<encoded>&label=<encoded>&from=pet-calm')`
-where `path` is this tool's entry link with `from=pet-pockets` appended (for example
-`/?tool=breath&pattern=double-sip&seconds=180&from=pet-pockets`) and `label` is "Try my favourite: {entry
-name}". Shown only when paired and `getFeature('pet-pockets')` is defined. A tool opened with
+**Send as a favourite** (stage 2; do not render the row in v1). Pockets lists "An exercise you liked" as later and
+documents no prefill, so today the link would open a blank composer. When its spec names the parameters, use them
+in `favouriteLink`; proposed: `/slip?kind=note&text=<encoded>&link=<encoded>&from=pet-calm`, where `link` is
+`/f/pet-calm` plus this tool's entry link with `from=pet-pockets` appended (for example
+`/?tool=breath&pattern=double-sip&seconds=180&from=pet-pockets`) and `text` is "Try my favourite: {entry
+name}". Then show it only when paired and `getFeature('pet-pockets')` is defined. A tool opened with
 `from=pet-pockets` shows the favourite banner (3.4; the same line sits on the Sweep, Unknot setup and Listen
 screens) and is otherwise an ordinary private session for the receiver. The sender learns nothing.
 
@@ -632,9 +640,10 @@ screens) and is otherwise an ordinary private session for the receiver. The send
   your day.', link: link('pet-calm', '/together/<id>'), key: 'pet-calm:together:<id>' })`. At most 2 such
   notifications per sender per local day; further offers that day are created silently.
 - On the partner's phone, "Count it for me too":
-  1. `db.update('pet-calm.together', id, cur => cur?.state === 'offered' ? { ...cur, state: 'counted',
-     countedAt: now() } : undefined)` (compare-and-set; needs the server).
-  2. If the update applied: `logCare({ kind, source: 'pet-calm', refId, minutes, together: true, share: 'me' })`
+  1. `db.update('pet-calm.together', id, cur => { if (cur?.state !== 'offered') throw new Skip(); return { ...cur,
+     state: 'counted', countedAt: now() }; })` (compare-and-set; needs the server; catch `Skip` outside). Never
+     return `undefined` from an update: that deletes the document.
+  2. If the update applied (no `Skip`): `logCare({ kind, source: 'pet-calm', refId, minutes, together: true, share: 'me' })`
      on their phone, `notify.clear(key)`, `CareToast`. If it did not apply: "That one has floated on."
   3. Offline: the button shows "Needs a little signal. Try again in a bit." and stays.
 - "Not this time" deletes the offer and clears the notification. Nothing tells the sender.
@@ -846,8 +855,7 @@ Pockets under its own budget.
 therefore never reach the feed.
 
 **Stats.** No `stats.record` calls (the platform's per-member and head-to-head shape does not fit private
-self-care). The couple total `pet.calm.minutes` is derived by `pet-cove-kit` from the `minutes` on care
-entries; see the seam in 11.3.
+self-care). `minutes` on the care entries is all this module contributes to any couple total.
 
 ---
 
@@ -920,7 +928,8 @@ entries; see the seam in 11.3.
    calls `undoCare` and removes the toast.
 6. "Finish here" at 40 s logs one entry with `minutes: 1`; at 12 s it logs nothing and Done shows an early
    closing line with no mention of time.
-7. With `item=<id>` in the link the entry's `refId` is that id; with `from=pet-checkin` "Done" opens Fluff-Up;
+7. With `item=<id>` in the link the entry's `refId` is that id (and the plain one when that goal is already done
+   today: the session is still logged); with `from=pet-checkin` "Done" opens Fluff-Up;
    with `from=%2Ff%2Fpet-goals%2F%3Freturned%3Dabc` it opens Forage at `/?returned=abc`; a `from` of
    `https://example.com` is ignored.
 8. Sense Sweep: trays need 5, 4, 3, 2, 1 taps; a full tray advances by itself; Swap changes the prompt, never
@@ -940,8 +949,8 @@ entries; see the seam in 11.3.
     and letting it go, that string is found nowhere in `localStorage`, IndexedDB, the URL or any request body;
     one `reflection` entry at share `'me'` is logged per visit that counted.
 13. "Pin as a goal" opens Forage's editor with the title, icon, tiny version and launch target of 4.10 and
-    saves nothing by itself; the row is absent when `pet-goals` is not registered. "Breathe with {partner}" and
-    "Send as a favourite" are absent when unpaired or when their target module is not registered.
+    saves nothing by itself; the row is absent when `pet-goals` is not registered. "Breathe with {partner}" is
+    absent when unpaired or when Tandem is not registered. "Send as a favourite" is absent in v1.
 14. Offline: every v1 tool runs with the network off; a rejected `logCare` lands in the outbox, the "Kept on
     this phone" line shows, and on reconnect the entry is logged exactly once and the line disappears.
 15. Killing the page 45 s into a breath session and reopening Still Water logs the recovered session once and
@@ -1032,22 +1041,16 @@ Each seam has one required behaviour and one decidable binding, so nothing is le
    catalog currently has rows for Even Tide, Long Ebb, grounding, release and sound only. Write
    `docs/requests/pet-calm--launch-rows.md` asking Forage for `breath-corners`, `breath-lullaby`, `breath-sip`,
    `pause-kind`, `pause-paws`, `pause-savour`; when they exist, add them to the table in `content/entries.ts`.
-3. **Tandem duet link.** Required: Tandem opens its duet set-up with the pattern and length preselected.
-   Binding: the path in 4.10; when `docs/specs/pet/pet-rituals.md` exists and names different parameters,
-   change `duetLink` only.
-4. **Pockets favourite link.** Required: Pockets opens a prefilled invitation carrying `path` and `label`.
-   Binding: the path in 4.10; when `docs/specs/pet/pet-pockets.md` exists and differs, change `favouriteLink`
-   only. Until either module ships, its row simply never renders.
-5. **Couple calm minutes.** Required: `pet.calm.minutes` grows by the `minutes` of calm care entries without
-   exposing a private session. Binding: if `pet-cove-kit` derives it from the care log (expected), do
-   nothing. If its spec says consumers add to it, `bridge.addCalmMinutes(minutes, share)` calls the kit's
-   function only when `share !== 'me'`.
-6. **Changing who sees one finished session.** Not possible with the sketched kit API. Write
-   `docs/requests/pet-calm--care-share.md` proposing `setCareShare(entryId, level): Promise<void>`; when it
-   exists, the who-sees line on Done becomes a `ShareDial` for that entry.
-7. **Check at build time**: the real props of `CareToast`, `ShareDial` and `OtterPair`; whether `logCare`
-   resolves offline; the exact `sfx.tone` options behind `calmCue`; the poses `peek`, `hug`, `groom` and
-   `sleep-kelp` in the otter kit (fall back to `float` for any that is absent and note it in the README).
+3. **Tandem duet link.** Settled: `tool=duet&pattern=&seconds=&from=` as in 4.10.
+4. **Pockets favourite link.** Open, so the row is stage 2 (4.10). Write `docs/requests/pet-calm--favourite.md`
+   asking Pockets to document the prefill.
+5. **Couple calm minutes.** Settled: nothing to do; the kit exports no such total and needs no call from here.
+6. **Changing who sees one finished session.** Settled: the cove kit exports `setCareShare(entryId, level, label?)`.
+   v1 may keep the plain who-sees line; stage 2 turns it into a `ShareDial` for that entry. Raising the level needs
+   the server (`OfflineError` → keep the old level and say so). Lowering to `'me'` gives the entry a new id, so
+   drop `e` from the route afterwards and hide "Take it back".
+7. **Settled:** `CareToast { result, durationMs?, onDone?, onUndo? }`; `ShareDial { value, onChange, category,
+   compact?, allow? }`; `logCare` resolves offline; the poses `peek`, `hug`, `groom` and `sleep-kelp` exist.
 
 ### 11.4 Risks
 
@@ -1072,8 +1075,8 @@ Each seam has one required behaviour and one decidable binding, so nothing is le
 **v1 (must ship):** the menu with intent and length filters and recents; all five breathing patterns with
 1 / 3 / 5 minutes, the kit's gentler and no-holds controls and honest basis labels; Sense Sweep with swap, skip
 and remembered swaps; Unknot in four and seven stops, both styles; In the Lee with its three tools, the vent
-box and the static line; Done with `CareToast`, undo, Again and the Lullaby rule; pin as a goal; the Tandem and
-Pockets rows (they render when those modules exist); every deep-link parameter of 3.0; counting, outbox and
+box and the static line; Done with `CareToast`, undo, Again and the Lullaby rule; pin as a goal; the Tandem
+row (it renders when that module exists); every deep-link parameter of 3.0; counting, outbox and
 leftover recovery; settings; all unit tests in 11.2; the two-phone script.
 
 If time runs short, cut in this order and record it in `README.md`: Listen (then `tool=sound` stays on the
@@ -1081,9 +1084,22 @@ menu), next-step suggestions, the "Keep In the Lee at the top" setting. Never cu
 the vent box's no-storage rule.
 
 **Stage 2 (same module, after v1 passes its checks):** the three small pauses; "Both of us, this phone" with
-the `pet-calm.together` offer and the Count me in screen; a per-session share dial once seam 6 is answered.
+the `pet-calm.together` offer and the Count me in screen; a per-session share dial (seam 6); "Send as a favourite"
+once Pockets documents its prefill (seam 4).
 
 **Later:** the layer mixer and the other four soundscapes as the kit builds them; an ambience under breathing
 and Unknot; a three-tray short sweep; a "sense postcard" (one thing I heard today) sent through Pockets; a
 bedtime Unknot where one phone reads for two; a home-screen widget offering one slow minute; a private
 "what I reach for" view of my own most-used tools.
+
+---
+
+## Changes
+
+Corrected against the kits, SDK and sibling specs as they stand. If you already coded one of these, please adjust it.
+
+- `duetLink` sends `tool=duet` (not `tool=breath`), which is what Tandem documents (4.10).
+- "Send as a favourite" is not rendered in v1; `favouriteLink` can stay in the code unused (3.9, 4.10, checklist 13).
+- `done-for-today` retries with the plain `refId` and never enters the outbox (4.4, 4.9, checklist 7).
+- "Count it for me too" must not return `undefined` from `db.update`: that deletes the offer (4.11).
+- Seams 3 and 5 to 7 are answered (11.3).

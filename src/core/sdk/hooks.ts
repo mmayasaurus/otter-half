@@ -5,7 +5,6 @@ import { channel, connection, db, presence, session } from './runtime';
 import type { ConnectionState, Doc, Json, Member, Presence, Session, Space } from './types';
 
 const EMPTY_DOCS: Doc[] = [];
-const noopSubscribe = (): (() => void) => () => {};
 
 /** Live documents of a collection, ordered by id. `docs` keeps its identity until the collection changes. */
 export function useCollection<T = any>(coll: string): { docs: Doc<T>[]; loading: boolean } {
@@ -84,5 +83,3 @@ export function useChannel<T = Json>(name: string, handler: (msg: T, fromMemberI
   useEffect(() => channel<T>(name).on((msg, from) => latest.current(msg, from)), [name]);
   return useCallback((msg: T) => channel<T>(name).send(msg), [name]);
 }
-
-export { noopSubscribe as _noopSubscribe };

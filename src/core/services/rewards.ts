@@ -4,16 +4,22 @@
 // Documents
 //   core.wallet/wallet            { shells, pearls, xp }                     changed only with atomic increments
 //   core.caps/<memberId>          CapCounter: that member's Shells today     written only by that member
-//   core.grants/<safeId(key)>     { key, by, feature, reason, at, … }        created with compare-and-set (ifRev 0)
-//   core.ledger.<YYYY-MM>/<id>    LedgerData                                 grants summed per day+member+feature+reason
+//   core.grants/<safeId(key)>     KeyRecord: a paid keyed grant              created with compare-and-set (ifRev 0)
+//   core.spends/<safeId(key)>     KeyRecord: a paid keyed spend              created with compare-and-set (ifRev 0)
+//   core.ledger.<YYYY-MM>/<id>    LedgerData (UTC month)                     grants summed per day+member+feature+reason
+//
+// The sync engine shows every write in db.get() at once, compare-and-set ones included (and rolls a refused one
+// back). So the caps document already counts grants that are still on their way to the server, and several grants
+// fired in the same moment share the remaining room without any extra bookkeeping here.
 import { useEffect, useMemo, useRef } from 'react';
-import { ConflictError, OfflineError, db, newId, now, useCollection, useDoc, useSession } from '@/core/sdk';
-import type { BatchOp, Json } from '@/core/sdk';
+import { ConflictError, OfflineError, db, newId, now, session, useCollection, useDoc, useSession } from '@/core/sdk';
+import type { BatchOp, Doc, Json } from '@/core/sdk';
 import { day, useToday } from './clock';
-import { addMonths } from './day';
+import { addMonths, utcMonth } from './day';
 import type { DayKey } from './day';
 import { fieldKey, ownedId, safeId } from './ids';
 import { levelFor, levelInfo } from './levels';
+import { loadQuietly } from './load';
 import { DEFAULT_CAPS, cleanAmount, counterFor, planGrant, remainingToday } from './rewards.logic';
 import type { CapCounter, RewardCaps } from './rewards.logic';
 import * as who from './who';
@@ -22,6 +28,7 @@ const WALLET = 'core.wallet';
 const WALLET_ID = 'wallet';
 const CAPS = 'core.caps';
 const GRANTS = 'core.grants';
+const SPENDS = 'core.spends';
 const ledgerShard = (month: string): string => `core.ledger.${month}`;
 
 export interface GrantRequest {
@@ -60,6 +67,11 @@ export interface SpendRequest {
   reason: string;
   shells?: number;
   pearls?: number;
+  /**
+   * Paid once: asking again with the same key resolves true without taking anything, also after a crash and from
+   * the other phone. Use '<feature>:<purchase-id>', a new one for every purchase.
+   */
+  key?: string;
 }
 
 export interface RewardEvent extends GrantRequest {
@@ -117,6 +129,24 @@ export interface LedgerData {
   n: number;
 }
 
+/** What is remembered about a keyed grant or spend. */
+interface KeyRecord {
+  key: string;
+  by: string;
+  feature: string;
+  reason: string;
+  at: number;
+  shells: number;
+  pearls: number;
+  xp: number;
+  /** Grants: the earner's local day, and how many Shells counted towards that day's caps. */
+  day?: DayKey;
+  counted?: number;
+  /** Set once it has been taken back (rewards.revoke) or given back (rewards.refund). */
+  undoneAt?: number;
+  undoneBy?: string;
+}
+
 export interface LedgerEntry extends LedgerData {
   id: string;
 }
@@ -153,34 +183,15 @@ function emit<T>(listeners: Set<(event: T) => void>, event: T): void {
   });
 }
 
-// Shells already promised to grants that are still on their way to the server, so that several grants fired in
-// the same moment cannot each see the full daily room.
-const inFlight: { feature: string; shells: number }[] = [];
 // Keys this phone is paying out right now (a second call with the same key waits for the first).
 const paying = new Map<string, Promise<GrantReceipt>>();
 
-function counterWithInFlight(memberId: string, today: DayKey): CapCounter {
-  const base = counterFor(db.get<CapCounter>(CAPS, memberId)?.data, today);
-  if (inFlight.length === 0) return base;
-  const f = { ...base.f };
-  let total = base.total;
-  for (const hold of inFlight) {
-    f[hold.feature] = cleanAmount(f[hold.feature]) + hold.shells;
-    total += hold.shells;
-  }
-  return { day: today, total, f };
+function counterToday(memberId: string, today: DayKey): CapCounter {
+  return counterFor(db.get<CapCounter>(CAPS, memberId)?.data, today);
 }
 
 function receipt(partial: Partial<GrantReceipt>): GrantReceipt {
   return { shells: 0, pearls: 0, xp: 0, duplicate: false, capped: false, queued: false, levelUp: null, ...partial };
-}
-
-async function loadQuietly(coll: string): Promise<void> {
-  try {
-    await db.load(coll);
-  } catch {
-    /* offline with a cold cache: carry on with what is there */
-  }
 }
 
 interface Paid {
@@ -209,7 +220,7 @@ function buildOps(memberId: string, req: GrantRequest, paid: Paid, today: DayKey
 
   if (paid.shells || paid.pearls || paid.xp) {
     const reason = clipText(req.reason, 80) || 'Reward';
-    const coll = ledgerShard(today.slice(0, 7));
+    const coll = ledgerShard(utcMonth(at));
     const id = ownedId(memberId, `${today}|${req.feature}|${reason}`);
     ops.push({ op: 'merge', coll, id, patch: { kind: 'grant', by: memberId, feature: req.feature, reason, day: today, at } });
     if (paid.shells) ops.push({ op: 'inc', coll, id, field: 'shells', by: paid.shells });
@@ -303,8 +314,17 @@ function flushHeld(): Promise<void> {
   return flushing;
 }
 
+/** Pick up grants held by an earlier run of the app: when the session is ready and when the network returns. */
+function resumeHeld(): void {
+  if (!who.meOrNull()) return;
+  loadHeld();
+  if (held.length) void flushHeld();
+}
+
+session.subscribe(resumeHeld);
 if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => void flushHeld());
+  window.addEventListener('online', resumeHeld);
+  resumeHeld();
 }
 
 // ----- paying --------------------------------------------------------------------------------------------
@@ -336,11 +356,10 @@ async function payKeyed(req: GrantRequest, holdWhenOffline: boolean): Promise<Gr
     const at = now();
     const plan = planGrant(
       { ...req, feature: fieldKey(req.feature), uncapped: Boolean(req.uncapped) },
-      counterWithInFlight(member.id, today),
+      counterToday(member.id, today),
       today,
       caps,
     );
-    const holdEntry = { feature: fieldKey(req.feature), shells: plan.counted };
     const xpBefore = walletOf(db.get(WALLET, WALLET_ID)?.data).xp;
     const claim: Json = {
       key,
@@ -351,12 +370,13 @@ async function payKeyed(req: GrantRequest, holdWhenOffline: boolean): Promise<Gr
       shells: plan.shells,
       pearls: plan.pearls,
       xp: plan.xp,
+      day: today,
+      counted: plan.counted,
     };
     const ops: BatchOp[] = [
       { op: 'set', coll: GRANTS, id: claimId, data: claim, opts: { ifRev: 0 } },
       ...buildOps(member.id, req, plan, today, at),
     ];
-    inFlight.push(holdEntry);
     try {
       await db.batch(ops);
     } catch (error) {
@@ -366,8 +386,6 @@ async function payKeyed(req: GrantRequest, holdWhenOffline: boolean): Promise<Gr
         return receipt({ shells: plan.shells, pearls: plan.pearls, xp: plan.xp, capped: plan.capped, queued: true });
       }
       throw error;
-    } finally {
-      inFlight.splice(inFlight.indexOf(holdEntry), 1);
     }
     return finish(member.id, req, plan, plan.capped, xpBefore, at);
   })();
@@ -383,7 +401,7 @@ async function payPlain(req: GrantRequest): Promise<GrantReceipt> {
   const member = who.me();
   const today = day.today();
   const at = now();
-  const plan = planGrant({ ...req, feature: fieldKey(req.feature), uncapped: false }, counterWithInFlight(member.id, today), today, caps);
+  const plan = planGrant({ ...req, feature: fieldKey(req.feature), uncapped: false }, counterToday(member.id, today), today, caps);
   if (!plan.shells && !plan.pearls && !plan.xp) return receipt({ capped: plan.capped });
   const xpBefore = walletOf(db.get(WALLET, WALLET_ID)?.data).xp;
   // No compare-and-set here: the write is applied locally at once and queued, so it also works offline.
@@ -407,57 +425,181 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function noNetwork(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+/**
+ * The wallet once every local change to it has been confirmed: unconfirmed earnings must reach the server first,
+ * or the balance we check would not be the real one.
+ */
+async function confirmedWallet(): Promise<Doc<WalletData> | undefined> {
+  const giveUpAt = Date.now() + 5000;
+  for (;;) {
+    const doc = db.get<WalletData>(WALLET, WALLET_ID);
+    if (!doc?.pending) return doc;
+    const left = giveUpAt - Date.now();
+    if (left <= 0 || noNetwork()) throw new OfflineError('Spending needs a connection');
+    await Promise.race([db.flush(), wait(left)]);
+  }
+}
+
+/** A guarded touch of the wallet: the whole batch applies only if nobody changed it since `doc` was read. */
+function walletGuard(doc: Doc<WalletData>, at: number): BatchOp {
+  return { op: 'merge', coll: WALLET, id: WALLET_ID, patch: { spentAt: at }, opts: { ifRev: doc.rev } };
+}
+
+function ledgerLine(line: Pick<LedgerData, 'kind' | 'feature' | 'reason' | 'shells' | 'pearls' | 'xp'>, by: string, at: number): BatchOp {
+  const data: LedgerData = { ...line, by, day: day.today(), at, n: 1 };
+  return { op: 'set', coll: ledgerShard(utcMonth(at)), id: newId(), data: data as unknown as Json };
+}
+
+/** Run `attempt` again when the other phone changed something in between. */
+async function untilSettled<T>(attempt: () => Promise<T>): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof ConflictError) || i >= 4) throw error;
+      await wait(60 * (i + 1)); // let the newer documents arrive, then look again
+    }
+  }
+}
+
+/** One at a time per document on this phone: a repeat first waits for the call that is under way. */
+const settling = new Map<string, Promise<unknown>>();
+
+async function oneAtATime<T>(id: string, run: () => Promise<T>): Promise<T> {
+  while (settling.has(id)) await settling.get(id)?.catch(() => undefined);
+  const task = run();
+  settling.set(id, task);
+  try {
+    return await task;
+  } finally {
+    settling.delete(id);
+  }
+}
+
+/** The claim or receipt for a key, read from the server when this phone does not have it. */
+async function findRecord(coll: string, id: string): Promise<Doc<KeyRecord> | undefined> {
+  const cached = db.get<KeyRecord>(coll, id);
+  if (cached) return cached;
+  if (noNetwork()) throw new OfflineError('This needs a connection');
+  await db.load(coll);
+  return db.get<KeyRecord>(coll, id);
+}
+
 async function spend(req: SpendRequest): Promise<boolean> {
   const member = who.me();
   const shells = cleanAmount(req.shells);
   const pearls = cleanAmount(req.pearls);
   if (shells === 0 && pearls === 0) return true;
-  await loadQuietly(WALLET);
+  const key = typeof req.key === 'string' && req.key.trim() ? req.key.trim() : null;
+  const receiptId = key ? safeId(key) : null;
+  const reason = clipText(req.reason, 80) || 'Spent';
 
-  let lastConflict: unknown = null;
-  for (let attempt = 0; attempt < 5; attempt++) {
-    let doc = db.get<WalletData>(WALLET, WALLET_ID);
-    if (doc?.pending) {
-      // Unconfirmed local earnings must reach the server first, or the balance we check would not be the real one.
-      await Promise.race([db.flush(), wait(4000)]);
-      doc = db.get<WalletData>(WALLET, WALLET_ID);
-      if (doc?.pending) throw new OfflineError('Spending needs a connection');
-    }
-    const wallet = walletOf(doc?.data);
-    if (!doc || wallet.shells < shells || wallet.pearls < pearls) return false;
+  const pay = async (): Promise<boolean> => {
+    // Has this key been paid already? Then the answer stays the same, whatever is in the purse now.
+    const before = receiptId ? await findRecord(SPENDS, receiptId) : undefined;
+    if (before) return !before.data.undoneAt;
+    await loadQuietly(WALLET);
+    return untilSettled(async () => {
+      const known = receiptId ? db.get<KeyRecord>(SPENDS, receiptId) : undefined;
+      if (known) return !known.data.undoneAt; // the other phone paid for it a moment ago
+      const doc = await confirmedWallet();
+      const wallet = walletOf(doc?.data);
+      if (!doc || wallet.shells < shells || wallet.pearls < pearls) return false;
 
-    const at = now();
-    const today = day.today();
-    const ops: BatchOp[] = [
-      // The guard: this batch applies only if nobody has touched the wallet since we looked at it.
-      { op: 'merge', coll: WALLET, id: WALLET_ID, patch: { spentAt: at }, opts: { ifRev: doc.rev } },
-    ];
-    if (shells) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'shells', by: -shells });
-    if (pearls) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'pearls', by: -pearls });
-    const line: LedgerData = {
-      kind: 'spend',
-      by: member.id,
-      feature: req.feature,
-      reason: clipText(req.reason, 80) || 'Spent',
-      day: today,
-      at,
-      shells: -shells,
-      pearls: -pearls,
-      xp: 0,
-      n: 1,
-    };
-    ops.push({ op: 'set', coll: ledgerShard(today.slice(0, 7)), id: newId(), data: line as unknown as Json });
-    try {
+      const at = now();
+      const ops: BatchOp[] = [];
+      if (key && receiptId) {
+        const record: KeyRecord = { key, by: member.id, feature: req.feature, reason, at, shells, pearls, xp: 0 };
+        ops.push({ op: 'set', coll: SPENDS, id: receiptId, data: record as unknown as Json, opts: { ifRev: 0 } });
+      }
+      ops.push(walletGuard(doc, at));
+      if (shells) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'shells', by: -shells });
+      if (pearls) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'pearls', by: -pearls });
+      ops.push(ledgerLine({ kind: 'spend', feature: req.feature, reason, shells: -shells, pearls: -pearls, xp: 0 }, member.id, at));
       await db.batch(ops);
-      emit(spendListeners, { feature: req.feature, reason: line.reason, shells, pearls, by: member.id, at });
+      emit(spendListeners, { feature: req.feature, reason, shells, pearls, by: member.id, at });
       return true;
-    } catch (error) {
-      if (!(error instanceof ConflictError)) throw error;
-      lastConflict = error;
-      await wait(60 * (attempt + 1)); // let the newer wallet arrive, then look again
-    }
+    });
+  };
+  return receiptId ? oneAtATime(`spend ${receiptId}`, pay) : pay();
+}
+
+/** Give back what the spend with this key took: once, outside the daily caps, without XP. */
+async function refund(key: string): Promise<boolean> {
+  const member = who.me();
+  const id = safeId(key);
+  return oneAtATime(`spend ${id}`, async () => {
+    if (!(await findRecord(SPENDS, id))) return false;
+    return untilSettled(async () => {
+      const paid = db.get<KeyRecord>(SPENDS, id);
+      if (!paid || paid.data.undoneAt) return false;
+      const { shells, pearls, feature, reason } = paid.data;
+      const at = now();
+      const ops: BatchOp[] = [{ op: 'merge', coll: SPENDS, id, patch: { undoneAt: at, undoneBy: member.id }, opts: { ifRev: paid.rev } }];
+      if (shells) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'shells', by: shells });
+      if (pearls) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'pearls', by: pearls });
+      ops.push(ledgerLine({ kind: 'grant', feature, reason: clipText(`Given back: ${reason}`, 80), shells, pearls, xp: 0 }, member.id, at));
+      await db.batch(ops);
+      return true;
+    });
+  });
+}
+
+/**
+ * Take back the grant made with this key (for undo): once, and never more than is still in the purse. The key stays
+ * used, and a member's own Shells of today are free to be earned again.
+ */
+async function revoke(key: string): Promise<boolean> {
+  const member = who.me();
+  const id = safeId(key);
+  loadHeld();
+  if (held.some((h) => h.req.key === key.trim())) {
+    held = held.filter((h) => h.req.key !== key.trim()); // never reached the server: just forget it
+    saveHeld();
+    await flushing; // it may be on its way out right now; then the claim is there and is taken back below
+    if (!db.get(GRANTS, id)) return true;
   }
-  throw lastConflict instanceof Error ? lastConflict : new ConflictError();
+  await paying.get(key.trim())?.catch(() => undefined);
+  return oneAtATime(`grant ${id}`, async () => {
+    if (!(await findRecord(GRANTS, id))) return false;
+    await loadQuietly(WALLET);
+    return untilSettled(async () => {
+      const claim = db.get<KeyRecord>(GRANTS, id);
+      if (!claim || claim.data.undoneAt) return false;
+      const doc = await confirmedWallet();
+      if (!doc) return false;
+      const wallet = walletOf(doc.data);
+      const shells = Math.min(num(claim.data.shells), wallet.shells);
+      const pearls = Math.min(num(claim.data.pearls), wallet.pearls);
+      const xp = Math.min(num(claim.data.xp), wallet.xp);
+      const at = now();
+      const ops: BatchOp[] = [
+        { op: 'merge', coll: GRANTS, id, patch: { undoneAt: at, undoneBy: member.id }, opts: { ifRev: claim.rev } },
+        walletGuard(doc, at),
+      ];
+      if (shells) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'shells', by: -shells });
+      if (pearls) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'pearls', by: -pearls });
+      if (xp) ops.push({ op: 'inc', coll: WALLET, id: WALLET_ID, field: 'xp', by: -xp });
+      const { feature, reason, by } = claim.data;
+      const today = day.today();
+      const counted = num(claim.data.counted);
+      if (counted > 0 && by === member.id && claim.data.day === today && counterToday(member.id, today).total >= counted) {
+        ops.push({ op: 'inc', coll: CAPS, id: member.id, field: 'total', by: -counted });
+        ops.push({ op: 'inc', coll: CAPS, id: member.id, field: `f.${fieldKey(feature)}`, by: -counted });
+      }
+      if (shells || pearls || xp) {
+        ops.push(
+          ledgerLine({ kind: 'spend', feature, reason: clipText(`Taken back: ${reason}`, 80), shells: -shells, pearls: -pearls, xp: -xp }, member.id, at),
+        );
+      }
+      await db.batch(ops);
+      return true;
+    });
+  });
 }
 
 export const rewards = {
@@ -471,6 +613,16 @@ export const rewards = {
    * Needs the server: rejects with OfflineError when offline.
    */
   spend,
+  /**
+   * Give back what the spend with this `key` took: once, outside the daily caps and without XP. Resolves true when
+   * it was given back now, false when there was nothing (left) to give back. Needs the server, like spend.
+   */
+  refund,
+  /**
+   * Take back the grant made with this `key`, for undo: Shells, Pearls and XP, once, and never more than is still in
+   * the purse. The key stays used. Resolves false when there was nothing (left) to take back. Needs the server.
+   */
+  revoke,
   /** Can the couple afford this right now (from the local cache)? */
   canAfford(cost: { shells?: number; pearls?: number }): boolean {
     const wallet = walletOf(db.get(WALLET, WALLET_ID)?.data);
@@ -484,7 +636,7 @@ export const rewards = {
   remaining(feature?: string): number {
     const member = who.meOrNull();
     if (!member) return 0;
-    const room = remainingToday(counterWithInFlight(member.id, day.today()), day.today(), fieldKey(feature ?? ''), caps);
+    const room = remainingToday(counterToday(member.id, day.today()), day.today(), fieldKey(feature ?? ''), caps);
     return feature ? room.shells : room.total;
   },
   /** Called after every grant made on this phone that paid something. Returns an unsubscribe function. */
@@ -500,6 +652,13 @@ export const rewards = {
     return () => {
       spendListeners.delete(listener);
     };
+  },
+  /**
+   * True while a keyed grant, a refund or an undo is waiting for the server. The wallet already shows its amounts then, but onGranted
+   * only fires once the server has agreed — so a growing wallet is this phone's own doing, not the partner's.
+   */
+  busy(): boolean {
+    return paying.size > 0 || settling.size > 0;
   },
   /** Pay out grants that were made offline, if any. Runs by itself; exposed for "sync now" buttons and tests. */
   flush: flushHeld,
@@ -555,8 +714,8 @@ export function useDailyRoom(feature?: string): { shells: number; resting: boole
 
 /** Recent ledger lines (this month and last), newest first. */
 export function useLedger(limit = 50): { entries: LedgerEntry[]; loading: boolean } {
-  const today = useToday();
-  const month = today.slice(0, 7);
+  useToday(); // re-render on a new day, so a new month is picked up
+  const month = utcMonth(now());
   const current = useCollection<LedgerData>(ledgerShard(month));
   const previous = useCollection<LedgerData>(ledgerShard(addMonths(month, -1)));
   return useMemo(() => {

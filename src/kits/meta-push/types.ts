@@ -51,3 +51,34 @@ export interface PushClientConfig {
   badgeMax: number;
   sheetAutoCloseMs: number;
 }
+
+/** What usePush() returns. */
+export interface PushControls {
+  state: PushState;
+  /** Must be called inside a tap handler. */
+  ask(): Promise<PushState>;
+  /** This phone only. */
+  disable(): Promise<void>;
+  /** Re-derive the state and repair it when possible. Never shows UI, never prompts. */
+  healthCheck(): Promise<void>;
+}
+
+/** What usePushOffer() returns. */
+export interface PushOffer {
+  /** Non-null while the offer chip should be visible. */
+  moment: 'first-turn' | null;
+  /** Opens PushExplainerSheet for that moment. */
+  open(): void;
+  dismiss(): void;
+}
+
+/** One row of my own delivery log (diagnostics). Never holds a title, a body or a link. */
+export interface PushSignal {
+  at: number;
+  /** The notice kind, or 'bundle.*' | 'digest' | 'farewell'. */
+  kind: string;
+  how: string;
+  reason: string;
+  /** HTTP statuses of the push services, for example '201,410'. */
+  statuses: string | null;
+}

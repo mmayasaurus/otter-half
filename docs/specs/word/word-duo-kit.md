@@ -105,6 +105,8 @@ differences, all inside this kit):
 
 ```ts
 import type { Json, Member } from '@/core/sdk';
+/** What a feature may store: Json, or a value typed with an `interface` (TypeScript rejects those as Json). */
+export type JsonLike = Json | object;
 export type MemberId = string;
 export type DayKey = string;                         // 'YYYY-MM-DD'
 
@@ -172,7 +174,7 @@ export interface PuzzleOpts {
 }
 export type PuzzleStatus = 'idle' | 'loading' | 'ready' | 'offline' | 'error';
 
-export function usePuzzle<T extends Json>(moduleId: string, key: string,
+export function usePuzzle<T extends JsonLike>(moduleId: string, key: string,
   generate: (seed: number) => T, opts: PuzzleOpts): {
     puzzle: StoredPuzzle<T> | null; status: PuzzleStatus;
     createdByMe: boolean;
@@ -180,7 +182,7 @@ export function usePuzzle<T extends Json>(moduleId: string, key: string,
     retry(): void;
     setTease(text: string): Promise<void>;
   };
-export function ensurePuzzle<T extends Json>(moduleId: string, key: string,
+export function ensurePuzzle<T extends JsonLike>(moduleId: string, key: string,
   generate: (seed: number) => T, opts: PuzzleOpts): Promise<StoredPuzzle<T>>;   // server on first create
 ```
 
@@ -212,7 +214,7 @@ export interface SealedOpts {
   closesAt?: number;             // server ms; dailies pass raftDayClose(dayKey). Omit for open-ended rounds
   notify?: DuoNotice | false;    // "reveal is ready" notice sent by the second finisher; default copy if omitted
 }
-export function useSealedRound<R extends Json>(moduleId: string, roundId: string, opts?: SealedOpts): {
+export function useSealedRound<R extends JsonLike>(moduleId: string, roundId: string, opts?: SealedOpts): {
   round: SealedRound<R>;
   submit(result: R): Promise<{ completedPair: boolean }>;
   forceReveal(): Promise<void>;  // close the round for both partners now
@@ -222,7 +224,7 @@ export function useSealedRound<R extends Json>(moduleId: string, roundId: string
 // Pure forms (unit-tested)
 export function sealedPhase(i: { myDone: boolean; theirDone: boolean; theirsReadable: boolean;
   closed: boolean; seen: boolean }): SealedPhase;
-export function sealBlob(value: Json, salt: string): string;
+export function sealBlob(value: JsonLike, salt: string): string;
 export function openBlob<T>(blob: string, salt: string): T | null;        // null when corrupt
 ```
 
@@ -294,7 +296,7 @@ export function useHintGifts(moduleId: string, puzzleKey: string): {
   incoming: HintGift[]; sent: HintGift[];          // oldest first
   unopened: number; openedCount: number;           // of incoming
   canSend: boolean;                                // paired and under the per-puzzle limit
-  send(kind: string, payload: Json, opts?: { note?: string; notify?: DuoNotice | false }): Promise<string>;
+  send(kind: string, payload: JsonLike, opts?: { note?: string; notify?: DuoNotice | false }): Promise<string>;
   open(id: string): Promise<void>;                 // recipient only; idempotent
 };
 ```
@@ -310,15 +312,15 @@ export function useHintGifts(moduleId: string, puzzleKey: string): {
 ```ts
 export type MailStatus = 'sent' | 'opened' | 'solved' | 'gave-up';
 export interface PuzzleMail<Pub> { id: string; from: MemberId; to: MemberId; kind: string; title?: string;
-  pub: Pub; status: MailStatus; hasSecret: boolean; secretOpen: boolean;
+  pub: Pub; status: MailStatus; hasSecret: boolean; revealOn: 'finished' | 'solved'; secretOpen: boolean;
   sentAt: number; openedAt?: number; finishedAt?: number; result?: Json }
 
-export function usePuzzleMail<Pub extends Json, Secret extends Json = never>(moduleId: string): {
+export function usePuzzleMail<Pub extends JsonLike, Secret extends JsonLike = never>(moduleId: string): {
   inbox: PuzzleMail<Pub>[]; sent: PuzzleMail<Pub>[];              // newest first
   send(mail: { kind: string; title?: string; pub: Pub; secret?: Secret;
                revealOn?: 'finished' | 'solved'; notify?: DuoNotice | false }): Promise<string>;
   markOpened(id: string): Promise<void>;                            // recipient
-  finish(id: string, status: 'solved' | 'gave-up', result?: Json): Promise<void>;   // recipient
+  finish(id: string, status: 'solved' | 'gave-up', result?: JsonLike): Promise<void>;   // recipient
   recall(id: string): Promise<void>;                                // author, only while 'sent'; server
   revealSecret(id: string): Promise<void>;                          // author; server; runs automatically
   secretOf(id: string): Secret | null;                              // author: always; recipient: once revealed
@@ -329,7 +331,7 @@ export function nextMailStatus(current: MailStatus, action: 'open' | 'solve' | '
 ```
 
 ```tsx
-<MailList items={PuzzleMail<Json>[]} perspective="inbox" | "sent"
+<MailList items={readonly PuzzleMail<unknown>[]} perspective="inbox" | "sent"
           onOpen={(id: string) => void} empty={ReactNode}
           kindLabel?: (kind: string) => string />
 ```
@@ -689,11 +691,11 @@ Mapping (keys use `M` = module id, `me` = my member id):
 | `finished`, any | `play.finish` (`M:fin:<ref>:<me>`) | result from outcome, `vs`, `mode`, `score` | — | — |
 | … outcome `win` | + `play.win` (`M:win:<ref>:<me>`) | `win` | — | — |
 | … outcome `loss` | nothing extra: a loss pays the same finish reward | `loss` | — | — |
-| … outcome `draw` | + `play.win`, then everything in the `together` row with reason `draw` | `draw` | "finished dead level in <title>" (`M:draw:<ref>`, together) | yes |
-| … mode `coop`, outcome `clear` | + `play.win`, then the `together` row with reason `coop-clear` | `done` | — | yes |
+| … outcome `draw` | + `play.win`; for `versus` with a partner also everything in the `together` row with reason `draw` | `draw` | `versus` with a partner: "finished dead level in <title>" (`M:draw:<ref>`, together) | `versus` with a partner |
+| … mode `coop`, outcome `clear` | + `play.win`; with a partner also the `together` row with reason `coop-clear` | `done` | — | with a partner |
 | … outcome `miss` or none | — | `done` | — | — |
 | `together` | `pair.play` (`M:tog:<ref>`, no member: once per Raft) | — | only if `feedText` is given (`M:togfeed:<ref>`, together) | yes |
-| `best` | `play.best` (`M:best:<key>:<value>:<me>`) only when improved | `score` when `higherIsBetter` | — | — |
+| `best` | `play.best` (`M:best:<key>:<value>:<me>`) only when improved | — (pass `score` with `finished`) | — | — |
 | `milestone` | — | — | `feedText` (`M:ms:<key>`) | — |
 
 Details:
@@ -702,10 +704,18 @@ Details:
   `vs`: `solo` → `'solo'` (or `'ai'` when `vsBot`), `versus` and `coop` → `'partner'`. Co-op never records a
   win or loss, so head-to-head stays clean. Co-op clears are not counted by the kit; a feature that shows a
   clear count derives it from its own documents.
+- **Match kit games do not call `finished`.** `@/core/match` already records the result, pays both partners and posts
+  the feed line for every match, so a `finished` moment on top would pay and count twice. Such a game calls
+  `wordMoment` only for what the Match kit does not know: `best`, `milestone`, and `together` (with
+  `ref: matchId`) for a draw. A `coop: true` match already pays its Pearl (`coopWinPearls`, default 1): do not add
+  `together` for the same win unless the definition sets `coopWinPearls: 0`. The both-played tally of a match that
+  gets no `together` moment is kept with `useBothPlayedTally(M).markToday()`.
+- **`ref` is required** on `finished` and `together` and is the identity of the payout: use the round, match or day
+  id, and different refs for different games on one day. `reason` is only a label; an id hidden in `reason`
+  protects nothing.
 - **Once per device.** Before executing, the kit checks the ledger (4.8) for `onceKey`
   (`M|<type>|<ref or key>|<me>`); if present it returns `{ shells: 0, pearls: 0, xp: 0, skipped: 'duplicate' }`.
-  This protects `stats.record`, which has no idempotency key. Rewards and feed posts are additionally
-  protected across devices by their platform keys. `together` is safe to call from both phones.
+  Stats, rewards and feed posts are additionally protected across devices by their platform keys. `together` is safe to call from both phones.
 - **Call it from the event handler that ends the round**, not from a render effect.
 - `together` without a partner returns `skipped: 'no-partner'` and does nothing.
 - `best`: bests live in `<moduleId>.tally/best.<memberId>` as `{ b: { [key]: number } }`. The first value for a
@@ -726,8 +736,7 @@ and no API that could express a missed day.
 
 A capped list of the 400 most recent once-keys in device preferences (`@/core/prefs`, key
 `word-duo.ledger`). `ledger.has(key)`, `ledger.add(key)` (oldest evicted). Used for moment de-duplication and
-"reveal seen". Losing it (cleared storage) costs at most a replayed curtain and, for stats only, a possible
-double count; it never costs or duplicates currency.
+"reveal seen". Losing it (cleared storage) costs at most a replayed curtain.
 
 ### 4.9 Limits (all in `config.ts`)
 
@@ -872,13 +881,16 @@ amounts, the amounts table is deleted there and nothing else changes.
 All through `notify.partner` with a key, so each coalesces to one inbox item. Titles and bodies default to the
 `notice.*` strings; a feature may override them with a `DuoNotice`, or pass `notify: false`.
 
+`<to>` is the recipient's member id. `notify.clear(key)` removes an item from both inboxes, so without it my own
+"seen" would delete the notice my partner has not looked at yet.
+
 | Trigger | Sent by | To | `kind` | Key | Cleared when |
 |---|---|---|---|---|---|
-| Sealed pair completed | second finisher's `submit` | first finisher | `info` | `M:reveal:<roundId>` | first finisher's `markSeen` |
-| Ghost saved and the partner has none for the round | `saveGhost` | partner | `info` | `M:ghost:<roundId>` | partner saves their ghost for that round |
-| Hint gift sent | `send` | recipient | `gift` | `M:hint:<puzzleKey>` | no unopened gift for that puzzle remains |
-| Puzzle mail sent | `send` | recipient | `gift` | `M:mail:<id>` | `markOpened` or `finish` |
-| Mail **with a secret** finished and due | recipient's `finish` | author | `info` | `M:maildone:<id>` | the author's phone has revealed the secret |
+| Sealed pair completed | second finisher's `submit` | first finisher | `info` | `M:reveal:<roundId>:<to>` | first finisher's `markSeen` |
+| Ghost saved and the partner has none for the round | `saveGhost` | partner | `info` | `M:ghost:<roundId>:<to>` | partner saves their ghost for that round |
+| Hint gift sent | `send` | recipient | `gift` | `M:hint:<puzzleKey>:<to>` | no unopened gift for that puzzle remains |
+| Puzzle mail sent | `send` | recipient | `gift` | `M:mail:<id>:<to>` | `markOpened` or `finish` |
+| Mail **with a secret** finished and due | recipient's `finish` | author | `info` | `M:maildone:<id>:<to>` | the author's phone has revealed the secret |
 
 The last row is one addition to the overview's notification table. It exists because the secret can only be
 revealed by the author's phone, so the author needs a reason to surface. It is a reply to something the author
@@ -896,8 +908,7 @@ it appears once. The kit posts nothing for routine plays, reveals, ghosts, gifts
 
 ### 7.4 Stats
 
-`stats.record(M, …)` once per `finished` event per member, and a score on an improved higher-is-better `best`
-(4.7). Kit-owned numbers: the both-played tally and personal bests in `M.tally`. Nothing else is tracked. In
+`stats.record(M, …)` once per `finished` event per member (4.7); `best` records none, because it would count an extra play. Kit-owned numbers: the both-played tally and personal bests in `M.tally`. Nothing else is tracked. In
 particular the kit stores no "last opened", no response times and no record of who has viewed a reveal.
 
 ---
@@ -1055,7 +1066,7 @@ src/kits/word-duo-kit/
   ui/SealedRevealCard.tsx  ui/OtterPeek.tsx  ui/SealedWaiting.tsx  ui/TeaseBanner.tsx
   ui/GhostBar.tsx  ui/HintGiftSheet.tsx  ui/MailList.tsx  ui/DuoSettings.tsx
   testing/fake-io.ts    in-memory two-client store (see below); not exported from index
-  demo/DuoDemo.tsx      four tiny panels that exercise parts 2 to 6 with a number-picking toy round
+  dev/demo.html, dev/*  the demo page (Vite only, never built): four tiny panels that exercise parts 2 to 6 with a number-picking toy round
   e2e.play.mjs          the scenario in checklist item 17
   README.md             API with examples, the casual-sealing honesty note, deviations, the "later" list
 ```
@@ -1088,9 +1099,7 @@ adjust only `platform.ts` and `io.ts` to the real signatures. Points to confirm 
 3. The shape of inbox items (`feature`, `kind`, `link`, unread flag) used by `pendingWordTurn`.
 4. Whether `src/core/services/day.ts`'s pure helpers (`dayKey`, `startOfDay`, `addDays`) are exported.
 5. The moods `OtterAvatar` accepts, for the peek and the draw pose.
-6. How `scripts/play.mjs` opens a kit's demo. Kits have no route; if the tooling offers none, write
-   `docs/requests/word-duo-kit--kit-demo-route.md` and verify the two-phone scenario through the first feature
-   that uses the kit (`word-tide-table`), saying so in the README.
+6. The demo opens at `/src/kits/word-duo-kit/dev/demo.html`; `e2e.play.mjs` runs there. No route is needed.
 
 **`SealedWaiting` fill-in rule.** Show the feature's actions first (at most three), then add from this list,
 skipping the current module and anything `getFeature(id)` does not know, until three are shown: (1) the oldest
@@ -1115,8 +1124,6 @@ development builds, warn in the console if fewer than three could be shown.
 - **Unsharded collections.** `M.daily` and `M.sealed` grow by a few hundred small documents a year per feature.
   That is within the brief's "thousands of small documents", but it is the first thing to shard if profiling
   on a real phone shows slow loads.
-- **Stats double counts** are possible only for a member using two devices that both replay the same finish;
-  currency is never affected.
 
 **v1 (must have).** Parts 1 to 7 exactly as specified above, the seven public components (plus the internal
 `OtterPeek`), the strings file, the fake
@@ -1134,3 +1141,15 @@ store and tests, the demo and its two-phone run, the README.
 - A "race my own best" ghost (`keep: true` runs chosen automatically) and ghost-versus-ghost replays.
 - If core adopts these patterns for Party and Arcade (overview open question 7), this kit becomes a thin
   re-export with the word-specific strings and the `wordMoment` table.
+
+
+## Changes
+
+Corrections after review; the kit's code already follows them, except that the first point is a rule for features.
+
+- **Match kit games never call `wordMoment` with `finished`**, and `ref` is spelled out as the payout's identity (4.7).
+- Payload types accept `interface` types (`JsonLike`); `PuzzleMail` carries `revealOn` (3.0 to 3.6).
+- A solo draw, or a draw or clear without a partner, pays no Pearl, feed line or tally (4.7).
+- `best` records no stat; `stats.record` gets the once-key, so two devices cannot count twice (4.7, 4.8, 7.4).
+- Notice keys end with the recipient's member id (7.2).
+- The demo lives in `dev/` and needs no route.

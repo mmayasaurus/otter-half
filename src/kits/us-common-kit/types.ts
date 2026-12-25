@@ -48,7 +48,8 @@ export type UsNumber =
   | 'questionsTogether' | 'ripplesSent' | 'winsShared' | 'squeezes' | 'bottlesSent'
   | 'bottlesOpened' | 'thanksGiven' | 'jarsTipped' | 'datesDone' | 'firsts' | 'picksDecided' | 'runsLanded'
   | 'itemsTicked' | 'routinesDone' | 'eventsPlanned' | 'memoriesKept' | 'doodles' | 'deckNights'
-  | 'dreamsDone' | 'giftsGiven' | 'shelfFinished' | 'raftChecks' | 'messagesSent' | 'placesPinned';
+  | 'dreamsDone' | 'giftsGiven' | 'shelfFinished' | 'raftChecks' | 'messagesSent' | 'placesPinned'
+  | 'dateNightsKept' | 'todosDone' | 'tripsPacked' | 'greatMinds'; // asked for by us-calendar and us-lists
 
 // ── Refs and handoffs ────────────────────────────────────────────────────────────────────────────────────
 export type UsModuleId =
@@ -126,8 +127,10 @@ export interface Keepsake {
   sides?: Partial<Record<MemberId, string>>;
   hidden?: boolean;
   deletedAt?: number;
+  /** true while my change to it is on its way (set by useKeepsakes; never stored) */
+  pending?: boolean;
 }
-export type KeepInput = Omit<Keepsake, 'id' | 'at'> & {
+export type KeepInput = Omit<Keepsake, 'id' | 'at' | 'pending'> & {
   /** required for kind 'answer' (Splash, Wade, Swim, Dive) */
   depth?: 1 | 2 | 3 | 4;
   /** caller's own flag: "this is not scrapbook material" */
@@ -213,28 +216,31 @@ export interface IncomingWave {
 
 // ── Moments ──────────────────────────────────────────────────────────────────────────────────────────────
 export type UsMomentKind =
-  | 'question.answered' | 'question.pair' | 'question.written'
-  | 'ripple.sent' | 'ripple.answered' | 'win.shared' | 'squeeze.together'
+  | 'question.answered' | 'question.pair' | 'question.together' | 'question.written'
+  | 'ripple.sent' | 'ripple.answered' | 'win.shared' | 'win.cheered' | 'squeeze.together' | 'squeeze.milestone'
   | 'bottle.sent' | 'bottle.opened' | 'capsule.sealed' | 'capsule.opened'
-  | 'jar.note' | 'thanks.stamp' | 'jar.opened-together' | 'jar.opened-solo'
+  | 'jar.note' | 'thanks.stamp' | 'jar.opened-together' | 'jar.opened-solo' | 'jar.pane'
   | 'date.matched' | 'date.done' | 'first.logged' | 'pick.decided'
-  | 'list.item-ticked' | 'list.run-landed'
+  | 'list.item-ticked' | 'list.ticked' | 'list.run-landed' | 'list.todo-done' | 'list.packed'
+  | 'list.twin-add'
   | 'routine.done.light' | 'routine.done.medium' | 'routine.done.heavy'
   | 'event.added' | 'event.surprise-revealed'
-  | 'memory.added' | 'memory.both-sides'
-  | 'doodle.pinned' | 'board.drew-together'
+  | 'calendar.planned' | 'calendar.date-kept' | 'calendar.surprise-revealed'
+  | 'memory.added' | 'memory.both-sides' | 'laugh.banked'
+  | 'board.pinned' | 'doodle.pinned' | 'board.drew-together'
   | 'deck.session' | 'deck.session-together'
   | 'wish.added' | 'dream.done' | 'gift.given'
   | 'shelf.finished' | 'shelf.finished-together'
   | 'raft-check.half' | 'raft-check.together' | 'raft-check.topic'
-  | 'tab.treat' | 'tab.entry' | 'tab.evened'
-  | 'chat.message' | 'place.pinned'
+  | 'tab.treat' | 'tab.slip-redeemed' | 'tab.entry' | 'tab.evened'
+  | 'chat.exchange' | 'chat.message' | 'place.pinned'
   | 'milestone.reached' | 'milestone.small'
   | 'thread.comment' | 'reaction.set' | 'sky.set' | 'wave.sent'
   | (string & {});
 
 export interface MomentOpts {
-  /** idempotency key for once-per-Raft effects, e.g. a LocalDay, a week key, an object id */
+  /** idempotency key for once-per-Raft effects, e.g. a LocalDay, a week key, an object id. Once-only kinds fall
+   *  back to refKey(about) */
   key?: string;
   /** link target for the feed line; supplies {title} */
   about?: UsRef;
@@ -267,6 +273,8 @@ export interface MomentDef {
   feedBare?: string;
   /** "each" kinds: the actor part is paid once per key, so it is skipped without one (kit extension, optional) */
   needsKey?: boolean;
+  /** count under another kind's mark, so two kinds with one key count once (kit extension, optional) */
+  markAs?: string;
   /** Raft counter to raise */
   number?: UsNumber;
   /** documented no-op: reward silence by design */

@@ -1,0 +1,221 @@
+// Mounted once above every screen: runs the workers and shows everything ambient (spec 3.6).
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Button, Sheet, toast } from '@/core/ui';
+import { LABEL, cap, useTone } from '@/core/copy';
+import { useLedger as usePurseLedger } from '@/core/services';
+import { useCollection, useConnection, useDoc, useMe, useSpace } from '@/core/sdk';
+import { useNav } from '@/core/nav';
+import { SPEND } from '../config';
+import { on } from '../bus';
+import type { LateNews } from '../bus';
+import { rewards } from '../engine';
+import { useBond } from '../hooks';
+import { postFeed } from '../ports';
+import { t } from '../strings';
+import { COLL, RAFT_DOC, markSeen, ready, reportOnline, seenId, subscribe } from '../store';
+import { UNLOCKS, latchOf } from '../unlocks';
+import { catchUp, paidLevel, resolveUnanswered, run, startWorkers, unanswered } from '../workers';
+import type { GrantDoc, LedgerEntry, SeenDoc, UnlocksDoc } from '../types';
+import { Ceremony } from './Ceremony';
+import { bondFeed, pillText } from './ceremonyText';
+import { isWatched } from './chips';
+import { juice } from './juice';
+import { lateText } from './lateText';
+import { Pill } from './Pill';
+import { ChipLayer } from './RewardChips';
+import { UnlockRows } from './UnlockRows';
+import './economy.css';
+
+const isHome = (path: string): boolean => path === '/' || path === '/purse';
+
+/** Undo from the toast. The purse keeps offering it for the full ten minutes. */
+function spendToast(entry: LedgerEntry): void {
+  const item = entry.label ? cap(entry.label) : '';
+  const text = entry.kind === 'pouch' ? t('spend.toast.pouch')
+    : entry.kind === 'lantern' ? t('spend.toast.lantern')
+      : entry.kind === 'gift' ? t('spend.toast.gift')
+        : item ? t('spend.toast.item', { item }) : t('spend.toast.plain');
+  toast(text, {
+    key: `meta-economy.undo.${entry.id}`, duration: SPEND.undoToastMs, tone: entry.currency === 'pearls' ? 'pearl' : 'shell',
+    action: { label: LABEL.undo, onClick: () => void undoWithToast(entry.id) },
+  });
+}
+
+export async function undoWithToast(id: string): Promise<boolean> {
+  const done = await rewards.undoSpend(id).catch(() => false);
+  if (done) toast(t('spend.undone.toast'), { tone: 'shell' });
+  else toast(navigator.onLine === false ? t('error.offline.toast') : t('spend.undo.late.toast'), { tone: 'neutral' });
+  return done;
+}
+
+function useAmbientToasts(calm: boolean, solo: boolean): void {
+  const held = useRef<LateNews[]>([]);
+  const state = useRef({ calm, solo });
+  state.current = { calm, solo };
+  const show = useCallback(() => {
+    if (state.current.calm || held.current.length === 0) return;
+    const text = state.current.solo ? '' : lateText(held.current.filter((item) => !isWatched(item.receipt.grantId)));
+    held.current = [];
+    if (!text) return;
+    toast(text, { icon: '🫧', tone: 'pearl' });
+    juice.pearl();
+  }, []);
+  useEffect(show, [calm, show]);
+  useEffect(() => {
+    const stops = [
+      on('late', (news) => {
+        held.current.push(...news);
+        setTimeout(show, 300); // news of one moment shares a toast, and a chip gets the first word
+      }),
+      on('spend', ({ entry }) => {
+        juice.spend();
+        spendToast(entry);
+      }),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [show]);
+}
+
+/** Reads the wallet's own ledger, only while a purchase is still unanswered. */
+function Recovery({ onDone }: { onDone: () => void }): null {
+  const { entries, loading } = usePurseLedger(400);
+  const { online, syncing } = useConnection();
+  const settled = online && !syncing && !loading;
+  useEffect(() => {
+    if (!settled) return;
+    const timer = setTimeout(() => void resolveUnanswered(entries).then(onDone, onDone), 1500);
+    return () => clearTimeout(timer);
+  }, [settled, entries, onDone]);
+  return null;
+}
+
+function useUnanswered(): [boolean, () => void] {
+  const [open, setOpen] = useState(false);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const look = (): void => setOpen(unanswered().length > 0);
+    look();
+    const stop = subscribe(COLL.ledger, look);
+    const timer = setInterval(look, SPEND.pendingStaleMs);
+    return () => {
+      stop();
+      clearInterval(timer);
+    };
+  }, [tick]);
+  return [open, useCallback(() => setTick((n) => n + 1), [])];
+}
+
+export function LevelUpCeremony(): ReactElement | null {
+  const me = useMe();
+  return me ? <Host key={me.id} memberId={me.id} /> : null;
+}
+export default LevelUpCeremony;
+
+function Host({ memberId }: { memberId: string }): ReactElement | null {
+  const { online } = useConnection();
+  const { level, xp } = useBond();
+  const solo = (useSpace()?.members.length ?? 1) < 2;
+  const calm = useTone() === 'calm';
+  const { full: path } = useNav();
+  const [isReady, setReady] = useState(false);
+  const [recovering, recovered] = useUnanswered();
+  useAmbientToasts(calm, solo);
+
+  useEffect(startWorkers, []);
+  useEffect(() => {
+    let alive = true;
+    void ready().then(() => alive && setReady(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    reportOnline(online);
+    if (online) void catchUp();
+  }, [online]);
+  useEffect(() => () => reportOnline(null), []);
+  useEffect(() => {
+    if (!isReady) return;
+    void run('levels');
+    void run('unlocks');
+  }, [isReady, xp]);
+
+  const { docs: grants } = useCollection<GrantDoc>(COLL.grants);
+  const { data: seen } = useDoc<SeenDoc>(COLL.seen, seenId(memberId));
+  const { data: latched } = useDoc<UnlocksDoc>(COLL.unlocks, RAFT_DOC);
+  const seenLevel = seen?.level ?? 1;
+  const paid = useMemo(() => paidLevel(grants), [grants]);
+  const bondWaits = isReady && paid > seenLevel;
+  const unseen = useMemo(() => UNLOCKS.filter((def) => latchOf(latched, def.id) && !seen?.[`u_${def.id}`]), [latched, seen]);
+  // What a level opened belongs in that level's ceremony, so it waits for the payout.
+  const comingUp = level > seenLevel;
+  const news = useMemo(() => (comingUp ? unseen.filter((def) => latchOf(latched, def.id)?.by === 'day') : unseen), [comingUp, unseen, latched]);
+  const newsWait = isReady && !bondWaits && news.length > 0;
+
+  // A level-up from a quiet grant keeps its pill for the next visit to home or the purse.
+  const quietLevel = useRef(0);
+  useEffect(() => {
+    const note = ({ receipt }: { receipt: { quiet?: boolean; levelUp?: { to: number } } }): void => {
+      if (receipt.quiet && receipt.levelUp) quietLevel.current = Math.max(quietLevel.current, receipt.levelUp.to);
+    };
+    const stops = [on('grant', note), on('pair', note)];
+    return () => stops.forEach((stop) => stop());
+  }, []);
+
+  const [open, setOpen] = useState<'bond' | 'unlocks' | null>(null);
+  const home = isHome(path);
+  useEffect(() => {
+    if (calm || !home) return;
+    if (bondWaits) setOpen('bond');
+    else if (newsWait) setOpen((now) => now ?? 'unlocks');
+  }, [calm, home, bondWaits, newsWait]);
+
+  const closeBond = useCallback(() => {
+    setOpen(null);
+    void markSeen({ level: paid, ...Object.fromEntries(unseen.map((def) => [`u_${def.id}`, true])) });
+    void postFeed({ kind: 'bond.level', ...bondFeed(paid), weight: 3, link: '/purse', dedupeKey: `bond:${paid}`, icon: '✨' }).catch(() => undefined);
+  }, [paid, unseen]);
+  const closeUnlocks = useCallback(() => {
+    setOpen(null);
+    void markSeen(Object.fromEntries(news.map((def) => [`u_${def.id}`, true])));
+  }, [news]);
+
+  const sums = useMemo(() => {
+    let shells = 0;
+    let pearls = 0;
+    for (const { data } of grants) {
+      if (typeof data?.level !== 'number' || !data.applied || data.level <= seenLevel) continue;
+      shells += data.shells;
+      pearls += data.pearls;
+    }
+    return { shells, pearls };
+  }, [grants, seenLevel]);
+
+  useEffect(() => {
+    if (open === 'unlocks') juice.crate();
+  }, [open]);
+
+  const muted = quietLevel.current >= paid && !home;
+  return (
+    <>
+      <ChipLayer />
+      {recovering && <Recovery onDone={recovered} />}
+      {!calm && !open && bondWaits && !muted && (
+        <Pill text={pillText(paid)} place={path} onPress={() => setOpen('bond')} />
+      )}
+      {!calm && !open && newsWait && (
+        <Pill text={t('pill.unlock')} place={path} onPress={() => setOpen('unlocks')} />
+      )}
+      {!calm && open === 'bond' && bondWaits && (
+        <Ceremony from={seenLevel} to={paid} shells={sums.shells} pearls={sums.pearls} unlocks={unseen} onDone={closeBond} />
+      )}
+      <Sheet
+        open={!calm && open === 'unlocks' && news.length > 0} onClose={closeUnlocks} title={t('unlocks.sheet.title')} tone="cove"
+        footer={<Button block onClick={closeUnlocks}>{t('ceremony.btn.done')}</Button>}
+      >
+        <UnlockRows items={news} onLeave={closeUnlocks} />
+      </Sheet>
+    </>
+  );
+}
+

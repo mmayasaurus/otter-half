@@ -95,6 +95,14 @@ export function monthKey(ts: number, zone: string): string {
   return dayKey(ts, zone).slice(0, 7);
 }
 
+/**
+ * 'YYYY-MM' in UTC. Shared collections are sharded by this, never by the local month: both phones must agree on
+ * the shard of a timestamp even when the partners live in different time zones.
+ */
+export function utcMonth(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 7);
+}
+
 /** Whole days since 1970-01-01 for a day key (a pure calendar count; no time zone involved). */
 export function dayNumber(key: DayKey): number {
   const y = Number(key.slice(0, 4));

@@ -56,7 +56,7 @@ export const TONIGHT = {
   stale: 'Set tonight?',
   hint: 'Together means in the same room.',
   line: (setting: 'together' | 'apart', mood?: string) =>
-    mood ? `Dealing for a ${mood.toLowerCase()} night ${setting}.` : `Dealing for a night ${setting}.`,
+    mood ? `Dealing for ${/^[aeiou]/i.test(mood) ? 'an' : 'a'} ${mood.toLowerCase()} night ${setting}.` : `Dealing for a night ${setting}.`,
 };
 
 export const MOODS: readonly { id: string; emoji: string; label: string }[] = [
@@ -313,7 +313,7 @@ export const STASH = {
   mineEmpty: 'Nothing corked for this deck yet. The first one is the hardest. Barely.',
   waiting: 'Drifting',
   found: 'Found',
-  foundOn: (dayText: string) => `Found on ${dayText}`,
+  foundOn: (dayText: string) => (/^(today|yesterday)$/.test(dayText) ? `Found ${dayText}` : `Found on ${dayText}`),
   corked: (dayText: string) => `Corked ${dayText}`,
   editA11y: (text: string) => `Edit bottle: ${text}`,
   editSheet: 'Edit this bottle',

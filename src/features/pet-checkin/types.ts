@@ -27,6 +27,8 @@ export interface Entry {
   oneThing?: string;
   includeNote?: boolean;
   intent?: string;
+  /** care item (goal) this was launched from; the refId of the care log entry */
+  item?: string;
   careId?: string;
   careTry?: number;
   kept?: KeptReaction[];

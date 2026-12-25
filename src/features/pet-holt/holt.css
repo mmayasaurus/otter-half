@@ -1,0 +1,84 @@
+/* The den: its palette (light and Night Cove) and every loop and landing. Art colours only; the interface around the
+   den uses the app's semantic tokens. */
+.holt {
+  --h-earth: #8a6a48; --h-earth-2: #6d5037; --h-root: #a98257; --h-root-2: #c49d6e; --h-moss: #8fa45f;
+  --h-wall: #f0dcb6; --h-wall-2: #e6cc9d; --h-pebble: #cfb48a; --h-pebble-2: #b9a98f;
+  --h-floor: #c0925e; --h-floor-2: #a87a4a; --h-floor-3: #d6ab76; --h-wood: #b98a58; --h-wood-2: #8d6338; --h-wood-3: #d9b483;
+  --h-rope: #e2c795; --h-rope-2: #a9834e; --h-water: #62b2bd; --h-water-2: #3f93a4; --h-foam: #e6f6f1; --h-cave: #cfe9e4;
+  --h-chalk: #fff8e6; --h-outline: #5b4128; --h-plaque: #f8ecd2; --h-plaque-ink: #3b2b1a; --h-flag-ink: #fffaf0;
+  --h-sky: #bfe3ea; --h-sky-2: #f6e7b8; --h-wash: rgb(255 214 140 / 0); --h-glow: rgb(255 226 150 / 0.55);
+  --h-fit: #1f7a4f; --h-fit-soft: rgb(80 180 120 / 0.3); --h-nofit: #a85a00; --h-nofit-soft: rgb(240 170 60 / 0.38);
+}
+.holt[data-tod='dawn'] { --h-sky: #f7cfae; --h-sky-2: #fbe9bf; --h-wash: rgb(255 196 140 / 0.12); }
+.holt[data-tod='dusk'] { --h-sky: #d98a7a; --h-sky-2: #f3c07a; --h-wash: rgb(196 92 74 / 0.14); }
+.holt[data-tod='night'] { --h-sky: #274a63; --h-sky-2: #f4e6b0; --h-wash: rgb(16 58 78 / 0.3); --h-water: #35808f; --h-water-2: #266878; --h-cave: #3d7387; }
+:root[data-theme='dark'] .holt {
+  --h-earth: #2c2a2a; --h-earth-2: #201f22; --h-root: #54463a; --h-root-2: #6b5a48; --h-moss: #566a48;
+  --h-wall: #4b4a48; --h-wall-2: #413f40; --h-pebble: #5d5a55; --h-pebble-2: #6a6a68;
+  --h-floor: #5f4a37; --h-floor-2: #4b3a2c; --h-floor-3: #725a42; --h-wood: #7a5c3f; --h-wood-2: #4e3a28; --h-wood-3: #937150;
+  --h-rope: #a08c66; --h-rope-2: #6b5638; --h-water: #2b7283; --h-water-2: #1d5767; --h-foam: #a9d6d3; --h-cave: #2f5c70;
+  --h-chalk: #d9d3bf; --h-outline: #17120e; --h-plaque: #3a342d; --h-plaque-ink: #f3e6cc;
+  --h-fit: #84d9a2; --h-fit-soft: rgb(110 220 150 / 0.24); --h-nofit: #f7b55f; --h-nofit-soft: rgb(247 181 95 / 0.28);
+}
+:root[data-theme='dark'] .holt[data-tod='day'] { --h-sky: #4f8a9c; --h-sky-2: #d8c98e; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .holt {
+    --h-earth: #2c2a2a; --h-earth-2: #201f22; --h-root: #54463a; --h-root-2: #6b5a48; --h-moss: #566a48;
+    --h-wall: #4b4a48; --h-wall-2: #413f40; --h-pebble: #5d5a55; --h-pebble-2: #6a6a68;
+    --h-floor: #5f4a37; --h-floor-2: #4b3a2c; --h-floor-3: #725a42; --h-wood: #7a5c3f; --h-wood-2: #4e3a28; --h-wood-3: #937150;
+    --h-rope: #a08c66; --h-rope-2: #6b5638; --h-water: #2b7283; --h-water-2: #1d5767; --h-foam: #a9d6d3; --h-cave: #2f5c70;
+    --h-chalk: #d9d3bf; --h-outline: #17120e; --h-plaque: #3a342d; --h-plaque-ink: #f3e6cc;
+    --h-fit: #84d9a2; --h-fit-soft: rgb(110 220 150 / 0.24); --h-nofit: #f7b55f; --h-nofit-soft: rgb(247 181 95 / 0.28);
+  }
+}
+
+.holt-room { position: relative; isolation: isolate; overflow: hidden; flex-shrink: 0; }
+.holt-room > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.holt-abs { position: absolute; left: 0; top: 0; }
+
+.holt-piece { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.holt-piece[data-edit] { touch-action: none; cursor: grab; }
+.holt-piece:focus-visible, .holt-hit:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 2px; border-radius: 8px; }
+.holt-piece[data-hidden] { opacity: 0; }
+.holt-piece[data-pending] .holt-art { animation: holt-shimmer 0.9s ease-in-out infinite alternate; }
+.holt-piece[data-selected]::after, .holt-piece[data-held]::after {
+  content: ''; position: absolute; inset: -4px; border-radius: 10px; border: 2.5px solid var(--oh-focus); pointer-events: none;
+}
+.holt-piece[data-held]::after { border: 2.5px dashed var(--holder); }
+.holt-piece[data-pulse] .holt-art { animation: holt-pulse 0.6s ease-in-out 3; }
+.holt-art { display: block; pointer-events: none; }
+.holt-art svg { display: block; }
+.holt-sway { animation: holt-sway 4s ease-in-out infinite alternate; transform-origin: 50% 0; }
+.holt-breathe { animation: holt-breathe 5s ease-in-out infinite; transform-origin: 50% 100%; }
+.holt-twinkle { animation: holt-twinkle 3s ease-in-out infinite; }
+.holt-bob { animation: holt-bob 3.5s ease-in-out infinite; }
+.holt-ripple { animation: holt-ripple 7s ease-in-out infinite alternate; }
+.holt-flag { animation: holt-flutter 0.7s ease-in-out 0.4s 2; transform-origin: 0 40%; }
+.holt-target { animation: holt-target 1.2s ease-in-out infinite alternate; }
+.holt-zoom { animation: holt-zoom 0.35s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.holt-bubble { animation: holt-bubble 0.22s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.holt-slide { transition: transform 0.6s ease-in-out; }
+.holt-hatch {
+  background: repeating-linear-gradient(45deg, var(--h-nofit-soft) 0 5px, transparent 5px 10px);
+  border: 2px dashed var(--h-nofit);
+}
+.holt-fits { background: var(--h-fit-soft); border: 2px solid var(--h-fit); }
+.holt-still *, .holt-still { animation: none !important; transition: none !important; }
+.holt-strip { scrollbar-width: none; overscroll-behavior-x: contain; }
+.holt-strip::-webkit-scrollbar { display: none; }
+.holt-tile { touch-action: pan-x; }
+
+@keyframes holt-shimmer { from { opacity: 0.62; } to { opacity: 0.95; } }
+@keyframes holt-pulse { 50% { transform: scale(1.12); } }
+@keyframes holt-sway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@keyframes holt-breathe { 50% { transform: scaleY(1.015); } }
+@keyframes holt-twinkle { 50% { opacity: 0.85; } }
+@keyframes holt-bob { 50% { transform: translateY(-6%); } }
+@keyframes holt-ripple { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+@keyframes holt-flutter { 25% { transform: skewY(8deg); } 75% { transform: skewY(-8deg); } }
+@keyframes holt-target { from { opacity: 0.35; } to { opacity: 0.9; } }
+@keyframes holt-zoom { from { transform: scale(0.84); opacity: 0.4; } }
+@keyframes holt-bubble { from { transform: scale(0.7); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .holt *, .holt { animation: none !important; }
+}

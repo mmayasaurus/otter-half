@@ -1,14 +1,18 @@
 // How two phones agree on a deal (spec section 4.9): a deal is a small set of write-once documents in a
 // monthly shard, and the current state is resolveDeal(docs), a pure function. No compare-and-set anywhere.
 import { monthOf } from './days';
-import type { DealRef, DealtCardData, Depth, PackKind, Setting } from './types';
+import type { AnswerForm, DealRef, DealtCardData, Depth, PackKind, Setting } from './types';
 
 export const DEALS_PREFIX = 'us-prompt-kit.deals.';
 export const MAX_CHAIN = 12;            // swaps per index before a card is veiled instead of swapped
 export const MANUAL_SWAPS = 3;          // visible swaps per index
 const SLOT_RE = /^[A-Za-z0-9._-]{1,44}$/;
 
-export interface MadeWith { kind?: PackKind; packs?: string[]; minutes?: number; setting: Setting; dive?: boolean }
+/** What a swap needs to know about the options of the deal, so that either phone can replace a card. */
+export interface MadeWith {
+  kind?: PackKind; packs?: string[]; minutes?: number; setting: Setting; dive?: boolean;
+  forms?: AnswerForm[]; vars?: { memory?: string };
+}
 
 export type DealDoc =
   | { k: 'base'; slot: string; at: number; seed: string; cap: Depth; recycled: boolean; cards: DealtCardData[]; madeWith: MadeWith }
@@ -56,6 +60,7 @@ export interface ResolvedCard {
   chain: number;              // swaps applied to this index
   swapsLeft: number;          // max(0, 3 - chain)
   passed: DealtCardData[];    // earlier cards of this index, oldest first
+  passedAt: number[];         // when each of them was replaced
 }
 
 export interface Resolved {
@@ -95,6 +100,7 @@ function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Entry
     let curAt = base.data.at;
     const used = new Set<string>();
     const passed: DealtCardData[] = [];
+    const passedAt: number[] = [];
     const mine = swaps.filter((s) => s.data.index === index);
     const myHolds = holds.filter((h) => h.data.index === index);
     let holdAt = Infinity;
@@ -110,13 +116,14 @@ function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Entry
       if (!next) break;
       used.add(next.id);
       passed.push(cur);
+      passedAt.push(next.data.at);
       cur = next.data.card;
       curAt = next.data.at;
     }
     const chain = passed.length;
     return {
       index, card: cur, at: curAt, held: Number.isFinite(holdAt), holdTags, chain,
-      swapsLeft: Math.max(0, MANUAL_SWAPS - chain), passed,
+      swapsLeft: Math.max(0, MANUAL_SWAPS - chain), passed, passedAt,
     };
   });
 }

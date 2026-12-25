@@ -8,12 +8,13 @@ import { cx } from './internal';
 export type OtterMood = 'calm' | 'happy' | 'excited' | 'sleepy' | 'love' | 'worried';
 export type OtterEyes = NonNullable<OtterLook['eyes']>;
 
-export interface OtterFur {
+/** A type alias, not an interface, so a palette can be passed straight in as a `look`. */
+export type OtterFur = {
   id: string;
   name: string;
   fur: string;
   belly: string;
-}
+};
 
 /** Fur palettes onboarding can offer. `fur` and `belly` go straight into an OtterLook. */
 export const OTTER_FURS: readonly OtterFur[] = [
@@ -175,7 +176,8 @@ function Eye({ x, kind, big }: { x: number; kind: 'open' | 'sparkle' | 'half'; b
     return (
       <g>
         <path d={`M${x - r} 50.5 a${r} ${r} 0 0 0 ${r * 2} 0 z`} fill={FEATURE} />
-        <path d={`M${x - r - 1} 50.5 h${r * 2 + 2}`} stroke={FEATURE} strokeWidth="2.2" strokeLinecap="round" />
+        {/* the lid droops outwards: drowsy, not cross */}
+        <path d={`M${x - r - 1} ${x < 60 ? 51.8 : 49.6} Q${x} 48.4 ${x + r + 1} ${x < 60 ? 49.6 : 51.8}`} fill="none" stroke={FEATURE} strokeWidth="2.2" strokeLinecap="round" />
         <circle cx={x - 1.6} cy={51.2} r={1.2} fill="#fff" opacity="0.9" />
       </g>
     );
@@ -220,7 +222,7 @@ function hatArt(id: string): { art: ReactNode; earsOnTop: boolean } | null {
         earsOnTop: true,
         art: (
           <g>
-            <circle cx="60" cy="5.5" r="6.5" fill="#fff3dc" />
+            <circle cx="60" cy="3.5" r="7" fill="#fff3dc" stroke="#ead9b8" strokeWidth="1.4" />
             <path d="M29 30 C28 11 43 4 60 4 C77 4 92 11 91 30 Z" fill="#e2664d" />
             <path d="M44 8.5 C41 14 40 20 40 27 M60 5 V27 M76 8.5 C79 14 80 20 80 27" stroke="#c44d38" strokeWidth="2" strokeLinecap="round" fill="none" />
             <rect x="26" y="24" width="68" height="11.5" rx="5.75" fill="#fff3dc" />

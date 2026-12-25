@@ -1,13 +1,17 @@
 // The app root. Applies device preferences, mounts the UI kit's overlay root, and gates on the session:
 // loading splash → onboarding while signed out → the main frame once ready.
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { MotionConfig } from 'motion/react';
 import { UiRoot } from '@/core/ui';
 import { useSession } from '@/core/sdk';
 import { sfx } from '@/core/fx';
 import { PREF, usePref } from '@/core/prefs';
-import { loadFeatures } from '@/core/registry';
+import { ShellRouteView, loadFeatures, loadShellExtensions, useShellRoute } from '@/core/registry';
+import { go } from '@/core/nav';
+import { useLocation } from 'wouter';
+import { getLanding } from './boot/landing';
 import { useThemeSync } from './boot/theme';
+import { signedOutPath } from './logic/gate';
 import { startInstallWatcher } from './pwa/install';
 import { startServiceWorker } from './pwa/sw';
 import { ErrorBoundary } from './host/ErrorBoundary';
@@ -33,11 +37,35 @@ function useAudioUnlock(): void {
   }, []);
 }
 
+/** Signed out: a kit's own onboarding screen when one claims the path, otherwise the built-in flow. */
+function SignedOut() {
+  const [path] = useLocation();
+  const { match } = useShellRoute(signedOutPath(path));
+  if (match) return <ShellRouteView match={match} fallback={<Splash />} errorFallback={<Onboarding />} />;
+  return <Onboarding />;
+}
+
 function Gate() {
   const session = useSession();
-  if (session.status === 'loading') return <Splash />;
-  if (session.status === 'signed-out' || !session.me || !session.space) return <Onboarding />;
-  return <MainFrame />;
+  const { loading } = useShellRoute('/');
+  const ready = session.status === 'ready' && session.me !== null && session.space !== null;
+  const [path] = useLocation();
+  // Just signed in on this page: the built-in onboarding left word where to go. Go there before the frame mounts,
+  // or its redirect for finished onboarding addresses would race us.
+  const wasSignedOut = useRef(false);
+  const landing = ready && wasSignedOut.current ? getLanding() : null;
+  useLayoutEffect(() => {
+    if (session.status === 'signed-out') wasSignedOut.current = true;
+    else if (ready) {
+      wasSignedOut.current = false;
+      if (landing && landing !== path) go(landing, { replace: true });
+    }
+  }, [ready, session.status, landing, path]);
+
+  if (landing && landing !== path) return <Splash />;
+  if (session.status === 'loading' || loading) return <Splash />;
+  // A different member or Raft on this device starts from a clean frame.
+  return ready ? <MainFrame key={`${session.space!.id}.${session.me!.id}`} /> : <SignedOut />;
 }
 
 export function Root() {
@@ -48,7 +76,9 @@ export function Root() {
   useEffect(() => {
     startInstallWatcher();
     startServiceWorker();
-    void loadFeatures(); // warm the registry while the session is being read
+    // Warm both registries while the session is being read.
+    void loadFeatures();
+    void loadShellExtensions();
   }, []);
 
   return (
@@ -60,5 +90,3 @@ export function Root() {
     </MotionConfig>
   );
 }
-
-

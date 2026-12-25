@@ -37,3 +37,8 @@ export function breathAt(elapsedMs: number): BreathFrame {
 export function breathCounts(elapsedMs: number): boolean {
   return elapsedMs >= BREATH_COUNTS_AFTER_MS;
 }
+
+/** Time that passed between two frames. A long gap means the phone was asleep or the tab hidden: breath waits. */
+export function breathStep(gapMs: number): number {
+  return Math.min(1000, Math.max(0, gapMs));
+}

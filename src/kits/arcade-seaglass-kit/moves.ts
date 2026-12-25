@@ -1,7 +1,7 @@
 // Legal moves, the guaranteed move, the reshuffle and the wash-in (spec 4.3 and 4.12).
-import { SG_CELLS, SG_COLS, SG_ROWS } from './constants';
+import { SG_CELLS, SG_COLS } from './constants';
 import {
-  areAdjacent, type Bytes, hasTile, isFreeTile, isGlass, isHole, isMoonstone, isPlainGlass, isSpecial, isTangled, kindOf,
+  areAdjacent, type Bytes, isFreeTile, isGlass, isHole, isMoonstone, isPlainGlass, isSpecial, isTangled, kindOf,
   MOONSTONE, NEIGHBORS, SAND_BITS, swapTiles, TILE_BITS,
 } from './board';
 import { safeColours } from './gravity';
@@ -96,17 +96,17 @@ export function reshuffle(b: Bytes, rng: Stream, glasses: number): Reshuffle {
   const original = cells.map((i) => b[i] & TILE_BITS);
 
   for (let attempt = 0; attempt < 50 && n >= 2; attempt++) {
-    const origin = cells.slice();
+    const origin = cells.map((_, k) => k);
     for (let i = n - 1; i > 0; i--) {
       const j = rng.int(i + 1);
       const t = origin[i];
       origin[i] = origin[j];
       origin[j] = t;
     }
-    for (let k = 0; k < n; k++) b[cells[k]] = (b[cells[k]] & SAND_BITS) | original[cells.indexOf(origin[k])];
+    for (let k = 0; k < n; k++) b[cells[k]] = (b[cells[k]] & SAND_BITS) | original[origin[k]];
     if (!hasLine(b) && anyLegalMove(b)) {
       const moves: Array<{ from: number; to: number }> = [];
-      for (let k = 0; k < n; k++) if (origin[k] !== cells[k]) moves.push({ from: origin[k], to: cells[k] });
+      for (let k = 0; k < n; k++) if (origin[k] !== k) moves.push({ from: cells[origin[k]], to: cells[k] });
       return { moves };
     }
   }
@@ -118,5 +118,3 @@ export function reshuffle(b: Bytes, rng: Stream, glasses: number): Reshuffle {
   const washed = washIn(b, rng);
   return washed >= 0 ? { moves: [], washedIn: washed } : { moves: [] };
 }
-
-export { hasTile, SG_ROWS };

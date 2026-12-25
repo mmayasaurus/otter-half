@@ -81,21 +81,48 @@ export const TOASTS = {
   sendOffline: 'That needs a connection. Your answer is still safely tucked in.',
   takeBackOffline: 'Taking it back needs a connection. Your answer is still safely tucked in.',
   takenBack: 'Back in your hands. Your words are saved as a draft.',
-  alreadyOpen: 'This one has already opened, so it stays as it is.',
+  alreadyOpen: "Too late to change, it's just opened.",
   waved: 'Waved.',
   waveCap: "You're out of waves for today.",
   waveHeld: "It'll arrive when quiet hours end.",
-  waveSoon: 'You waved a moment ago. Give it a little while.',
+  waveSoon: 'You waved about this a little while ago.',
   copied: 'Copied.',
   talked: 'Lovely. Marked as talked about.',
   inPerson: 'Saved for in person.',
+  editOffline: 'Changing it needs a connection. What you sealed is still there.',
+  saved: 'Tucked back in.',
+  sent: 'Sent ahead.',
+  removed: 'Taken back.',
   dealOffline: "This one settles when you're back online. You can still write.",
 } as const;
 
 export const SWAP_LIMIT_CAPTION = "That's today's last swap. You can still save it for in person.";
 export const TEASER_ERROR = 'One word, up to 16 characters';
 
+
+export const LINES = {
+  dock: 'Waiting on the dock until your partner joins the Raft.',
+  sentAhead: '{name} can read yours whenever they surface.',
+  bringing: 'The tide is bringing their answer in',
+  addYours: 'Add yours whenever you like',
+  private: 'Only you can see this until you tuck it in.',
+  tookBack: 'You took this one back. Fancy another go?',
+  theirsEmpty: 'This side is empty now.',
+  settled: 'The tide settled on a different question while you were away. What you wrote before is kept below.',
+  changed: 'The question changed. Keep what you wrote?',
+  bothOpen: 'Both answers are open.',
+  inPersonMine: 'You saved this one for in person.',
+  inPersonTheirs: '{name} saved this one for in person.',
+  tooLong: "That's a little long: {max} characters is the most.",
+  adrift: 'This one is adrift. Answer it whenever you like, or never.',
+  topicsLink: 'Every question on your list is switched off or already asked. A topic or two more would give the tide something to bring.',
+  sameDay: 'Same-day answers',
+  talkedAbout: 'You two talked about this one.',
+  readyMine: 'Both clamshells are full.',
+} as const;
+
 export const ALL_ROTATING: readonly string[] = [
   ...WAITING_LINES, ...LEFT_FOR_YOU_LINES, ...REVEAL_CAPTIONS, ...Object.values(MILESTONE_LINES), PLAIN_REVEAL,
-  PLAIN_WAITING, PLAIN_LEFT, BOTH_IN_PERSON, ...Object.values(PILLS), ...Object.values(TOASTS), SWAP_LIMIT_CAPTION,
+  PLAIN_WAITING, PLAIN_LEFT, BOTH_IN_PERSON, ...Object.values(PILLS), ...Object.values(TOASTS),
+  ...Object.values(LINES), SWAP_LIMIT_CAPTION,
 ];

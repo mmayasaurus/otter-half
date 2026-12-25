@@ -81,7 +81,7 @@ const body = (row: EntryRow): Entry => {
   return rest;
 };
 
-function applyNext(entry: EntryRow, next: ShareNext, now: number): EntryRow {
+function applyNext(entry: EntryRow, next: ShareNext): EntryRow {
   const after: EntryRow = { ...entry, tags: [...entry.tags] };
   const edit = next.edit;
   if (edit) {
@@ -163,7 +163,7 @@ function skyOps(recent: readonly EntryRow[], now: number, me: MemberId, currentS
 export function planSetShare(input: PlanInput): Plan {
   const { entry, next, reactions, now, me } = input;
   const wasFull = !input.create && entry.share === 'full';
-  let after = applyNext(entry, next, now);
+  let after = applyNext(entry, next);
   const ops: BatchOp[] = [];
   const clear: string[] = [];
   const own = reactions.filter((r) => r.entryId === entry.id);
@@ -270,6 +270,8 @@ export function reconcile(input: {
   now: number;
   /** Leave reactions younger than this alone: their shared doc may still be on its way. */
   graceMs?: number;
+  /** Entry ids that changed a moment ago (perhaps on another device of mine): judged on a later open. */
+  settling?: ReadonlySet<string>;
 }): { ops: BatchOp[]; clear: string[] } {
   const { me, myEntries, shared, reactions, now } = input;
   const grace = input.graceMs ?? 60_000;
@@ -281,7 +283,7 @@ export function reconcile(input: {
   const gone = new Set<string>();
 
   for (const s of shared) {
-    if (s.by !== me || !loaded.has(s.day.slice(0, 7))) continue;
+    if (s.by !== me || input.settling?.has(s.id) || !loaded.has(s.day.slice(0, 7))) continue;
     const entry = byId.get(s.id);
     if (entry && entry.share === 'full') continue;
     const w = withdrawalOps(s.id, reactions);
@@ -290,7 +292,7 @@ export function reconcile(input: {
     gone.add(s.id);
   }
   for (const e of myEntries) {
-    if (e.share === 'full' && !sharedIds.has(e.id)) {
+    if (e.share === 'full' && !sharedIds.has(e.id) && !input.settling?.has(e.id)) {
       ops.push({ op: 'merge', coll: COLL.entries(e.day), id: e.id, patch: { share: 'me', wish: null, oneThing: null, includeNote: null } });
     }
   }

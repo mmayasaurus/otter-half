@@ -21,6 +21,7 @@ import {
   unreadCounts,
 } from './inbox.logic';
 import type { InboxData, InboxItem, NotifyKind } from './inbox.logic';
+import { loadQuietly } from './load';
 import * as who from './who';
 
 const INBOX = 'core.inbox';
@@ -52,14 +53,6 @@ export interface Inbox {
   /** Remove one item. */
   dismiss(id: string): Promise<void>;
   loading: boolean;
-}
-
-async function loadQuietly(coll: string): Promise<void> {
-  try {
-    await db.load(coll);
-  } catch {
-    /* offline with a cold cache: carry on with what is there */
-  }
 }
 
 function toItem(doc: Doc<InboxData>): InboxItem | null {
@@ -117,7 +110,7 @@ function lastNudge(senderId: string, key: string): number | null {
 
 async function send(to: string, opts: NotifyOptions): Promise<string | null> {
   const sender = who.me();
-  const title = clip(opts.title, 120);
+  const title = clip(opts?.title, 120);
   if (!opts || typeof opts.feature !== 'string' || !opts.feature || !title) {
     throw new Error('notify needs a feature id and a title');
   }
@@ -311,7 +304,6 @@ export function useNudge(key: string): {
     // `tick` is listed so the value is recomputed when the hour is over.
   }, [lastAt, key, tick]);
 }
-
 
 /** Re-render once at a given time (epoch ms on the synchronised clock). Returns a counter that changes then. */
 function useTickAt(at: number): number {

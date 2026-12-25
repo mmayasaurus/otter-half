@@ -19,6 +19,11 @@ export const PAPER: { readonly light: string; readonly dark: string } = Object.f
   light: '#FBF5E6',
   dark: '#17313B',
 });
+/** The turned corner and the inner shadow of a sheet, matched to its paper (not to the app theme). */
+export const PAPER_SHADE = Object.freeze({
+  light: { fold: 'linear-gradient(45deg, #efe2c4, #e2cfa6 60%, #f7ecd2)', inner: 'rgb(122 84 30 / 0.12)' },
+  dark: { fold: 'linear-gradient(45deg, #2c5260, #21444f 60%, #3a6472)', inner: 'rgb(2 14 22 / 0.42)' },
+});
 /** Line widths in page units (page width = 1023). */
 export const WIDTHS: readonly number[] = Object.freeze([6, 14, 30]);
 export const WIDTH_NAMES: readonly string[] = Object.freeze(['Fine', 'Medium', 'Bold']);
@@ -89,7 +94,10 @@ export const COPY = Object.freeze({
   eraser: 'Eraser',
   undo: 'Undo',
   clear: 'Clear page',
-  colorWell: 'Colour',
+  colorWell: (i: number): string => `Colour: ${PALETTE_NAMES[i] ?? PALETTE_NAMES[0]}`,
+  colors: 'Colours',
+  widths: 'Line widths',
+  tools: 'Tools',
   widthLabel: (i: number): string => `${WIDTH_NAMES[i] ?? WIDTH_NAMES[1]} line`,
   linesLeft: (n: number): string => (n <= 0 ? 'All lines used' : n === 1 ? '1 line left' : `${n} lines left`),
   strokesRefused: (max: number, undo: boolean): string =>
@@ -109,6 +117,7 @@ export const COPY = Object.freeze({
   liveResting: 'Live ink is resting. The finished doodle lands here either way.',
   liveCatchingUp: 'Catching up',
   liveLabel: 'Live drawing page',
+  timeLabel: 'Time left',
   play: 'Play',
   pause: 'Pause',
   watchAgain: 'Watch again',

@@ -1,0 +1,115 @@
+// The jar itself, with every piece not yet turned over lying in it (spec 4.7, 8). Decorative and numberless.
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement } from 'react';
+import { motion } from 'motion/react';
+import { useReducedMotion } from '@/core/fx';
+import type { ThanksView } from '@/kits/us-common-kit';
+import './jar.css';
+import { GlassArt } from './Glass';
+import { jarLabel, pileOf, type Slot } from './pile';
+
+const BODY = 'M68 52C68 66 34 68 32 96V196Q32 224 60 224H140Q168 224 168 196V96C166 68 132 66 132 52Z';
+
+export interface JarVesselProps {
+  pieces: readonly ThanksView[];
+  height?: number;
+  /** Cork off and beside the jar. */
+  open?: boolean;
+  /** A gentle rock, while a pour is offered. */
+  rocking?: boolean;
+  /** Tipped over, glass tumbling out. */
+  tipping?: boolean;
+  /** Pieces to drop in from the rim even though they were there when the jar appeared. */
+  dropIds?: readonly string[];
+  onLand?(ids: string[]): void;
+}
+
+/** Ids that arrived after the jar was first drawn, so they can fall in. */
+function useArrivals(slots: Slot[], dropIds: readonly string[], onLand?: (ids: string[]) => void): ReadonlySet<string> {
+  const known = useRef<Set<string> | null>(null);
+  const [falling, setFalling] = useState<ReadonlySet<string>>(() => new Set(dropIds));
+  const land = useRef(onLand);
+  useEffect(() => {
+    land.current = onLand;
+  });
+  useEffect(() => {
+    const ids = slots.map((s) => s.id);
+    const first = known.current === null;
+    const fresh = first ? ids.filter((id) => dropIds.includes(id)) : ids.filter((id) => !known.current?.has(id));
+    known.current = new Set([...(known.current ?? []), ...ids]);
+    if (!fresh.length) return;
+    setFalling((old) => new Set([...old, ...fresh]));
+    land.current?.(fresh);
+  }, [slots, dropIds]);
+  return falling;
+}
+
+const nearestTwo = (slot: Slot, all: Slot[]): string[] =>
+  all.filter((s) => s.id !== slot.id).sort((a, b) => Math.hypot(a.x - slot.x, a.y - slot.y) - Math.hypot(b.x - slot.x, b.y - slot.y)).slice(0, 2).map((s) => s.id);
+
+const NONE: readonly string[] = [];
+
+export function JarVessel({ pieces, height = 220, open = false, rocking = false, tipping = false, dropIds = NONE, onLand }: JarVesselProps): ReactElement {
+  const reduced = useReducedMotion();
+  const clip = `usjc${useId().replace(/[^\w-]/g, '')}`;
+  const { slots, brimming } = useMemo(() => pileOf(pieces), [pieces]);
+  const falling = useArrivals(slots, dropIds, onLand);
+  const jiggling = useMemo(() => new Set(slots.filter((s) => falling.has(s.id)).flatMap((s) => nearestTwo(s, slots))), [slots, falling]);
+
+  return (
+    <div className={rocking && !tipping ? 'usj-rock' : undefined} style={{ height, width: (height * 250) / 240 }}>
+      <motion.svg
+        viewBox="-25 0 250 240"
+        width="100%"
+        height="100%"
+        overflow="visible"
+        role="img"
+        aria-label={jarLabel(slots.length, brimming)}
+        animate={tipping && !reduced ? { rotate: 115 } : { rotate: 0 }}
+        transition={{ duration: 0.5, ease: 'easeInOut' }}
+      >
+        <defs>
+          <clipPath id={clip}><path d={BODY} /></clipPath>
+        </defs>
+        <ellipse cx="100" cy="226" rx="72" ry="7" fill="var(--oh-ink)" opacity="0.1" />
+        <path d={BODY} fill="color-mix(in oklab, var(--oh-cove-soft) 62%, var(--oh-surface))" />
+        {slots.map((s, i) => {
+          const drop = falling.has(s.id) && !reduced;
+          return (
+            <g key={s.id} transform={`translate(${s.x} ${s.y}) rotate(${s.rot})`}>
+              <motion.g
+                initial={drop ? { y: 40 - s.y, opacity: 1 } : false}
+                animate={
+                  tipping && !reduced
+                    ? { x: [0, 10, 30 + (i % 5) * 14], y: [0, -s.y * 0.55, -s.y - 60], opacity: [1, 1, 0] }
+                    : jiggling.has(s.id) && !reduced
+                      ? { x: [0, 2, -2, 0], y: 0 }
+                      : { x: 0, y: 0, opacity: 1 }
+                }
+                transition={tipping ? { duration: 0.55, delay: 0.25 + Math.min(slots.length - 1 - i, 9) * 0.06 } : drop ? { type: 'spring', stiffness: 320, damping: 18 } : { duration: 0.32, delay: 0.16 }}
+              >
+                <GlassArt seed={s.id} radius={s.size / 2 + 1} frosted />
+              </motion.g>
+            </g>
+          );
+        })}
+        {brimming ? <path d="M70 66Q100 54 130 66" fill="none" stroke="#fff" strokeOpacity="0.6" strokeWidth="5" strokeLinecap="round" /> : null}
+        {/* The glass in front: walls, a highlight, the neck and its cord. */}
+        <path d={BODY} fill="var(--oh-cove)" fillOpacity="0.07" stroke="color-mix(in oklab, var(--oh-cove) 72%, var(--oh-surface))" strokeWidth="4" strokeLinejoin="round" />
+        <path d="M46 102V188Q46 204 54 210" fill="none" stroke="#fff" strokeOpacity="0.5" strokeWidth="6" strokeLinecap="round" />
+        <path d="M154 104V150" fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth="4" strokeLinecap="round" />
+        <g clipPath={`url(#${clip})`}>
+          <path className="usj-sheen" d="M40 240L92 40H124L72 240Z" fill="#fff" opacity="0.25" style={{ transform: 'translateX(-190px)' }} />
+        </g>
+        <rect x="60" y="38" width="80" height="15" rx="7.5" fill="color-mix(in oklab, var(--oh-cove-soft) 70%, var(--oh-surface))" stroke="color-mix(in oklab, var(--oh-cove) 72%, var(--oh-surface))" strokeWidth="4" />
+        <path d="M67 61Q100 72 133 61" fill="none" stroke="var(--oh-shell)" strokeWidth="4" strokeLinecap="round" />
+        <path d="M126 64C132 72 128 80 136 86M126 64C122 74 126 80 122 88" fill="none" stroke="var(--oh-shell)" strokeWidth="3" strokeLinecap="round" />
+        {tipping ? null : (
+          <g transform={open ? 'translate(192 208) rotate(74)' : 'translate(100 27)'}>
+            <path d="M-26 -12Q-26 -16 -22 -16H22Q26 -16 26 -12L22 11Q22 14 18 14H-18Q-22 14 -22 11Z" fill="color-mix(in oklab, var(--oh-play) 34%, var(--oh-shell-soft))" stroke="color-mix(in oklab, var(--oh-play) 66%, var(--oh-ink))" strokeWidth="3" strokeLinejoin="round" />
+            <path d="M-13 -6H-7M3 -2H10M-8 5H-2" stroke="color-mix(in oklab, var(--oh-play) 66%, var(--oh-ink))" strokeOpacity="0.55" strokeWidth="2.4" strokeLinecap="round" />
+          </g>
+        )}
+      </motion.svg>
+    </div>
+  );
+}

@@ -115,6 +115,9 @@ export function RevealStage(p: RevealStageProps): JSX.Element {
 
   // The ritual is fixed at mount: later prop changes update in place and never restart it (a new reveal needs a key).
   const plan = useRef({ instant, timeline: revealTimeline(p.delayMs, reduced), reduced });
+  // The caller worked out `delayMs` in this render. On a busy phone the effect below runs noticeably later, so the
+  // pop is counted from here: otherwise every phone would add its own lag to a moment the two are meant to share.
+  const [bornAt] = useState(() => performance.now());
   const live = useRef({ onDone: p.onDone, verdict });
   live.current = { onDone: p.onDone, verdict };
   const popped = useRef(instant);
@@ -180,8 +183,9 @@ export function RevealStage(p: RevealStageProps): JSX.Element {
       setAftermath(true);
       later(settle, planReduced ? 300 : 1200);
     } else {
-      if (timeline.swellAt !== null) later(() => setSwell(true), timeline.swellAt);
-      later(due, timeline.popAt);
+      const spent = Math.max(0, performance.now() - bornAt);
+      if (timeline.swellAt !== null) later(() => setSwell(true), timeline.swellAt - spent);
+      later(due, timeline.popAt - spent);
       popNow.current = pop;
     }
     return () => {
@@ -191,7 +195,7 @@ export function RevealStage(p: RevealStageProps): JSX.Element {
       timers.clear();
       if (onVisible) document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []);
+  }, [bornAt]);
 
   const revealed = phase !== 'anticipation';
   const announcement = revealAnnouncement({

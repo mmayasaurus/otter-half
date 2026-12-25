@@ -160,6 +160,24 @@ export function authorMark(authors: Who[], who: Who | undefined): AuthorMark {
   return i === 0 ? 'solid' : i === 1 ? 'dotted' : 'wavy';
 }
 
+/** Where a book opens: the cover (-1) unless `startPage` > 0, which is clamped to the last page. */
+export function bookStart(startPage: number | undefined, pages: number): number {
+  if (startPage === undefined || !Number.isFinite(startPage) || startPage <= 0 || pages <= 0) return -1;
+  return Math.min(pages - 1, Math.floor(startPage));
+}
+
+const SWIPE_MIN = 48;
+const TAP_SLOP = 10;
+const TAP_ZONE = 0.35;
+
+/** One finger lifted off the book: a horizontal swipe beyond 48 px, or a tap in the left / right 35%. */
+export function bookGesture(g: { dx: number; dy: number; x: number; width: number }): 'next' | 'prev' | null {
+  if (Math.abs(g.dx) > SWIPE_MIN && Math.abs(g.dx) > Math.abs(g.dy)) return g.dx < 0 ? 'next' : 'prev';
+  if (Math.hypot(g.dx, g.dy) > TAP_SLOP || g.width <= 0) return null;
+  if (g.x >= g.width * (1 - TAP_ZONE)) return 'next';
+  return g.x <= g.width * TAP_ZONE ? 'prev' : null;
+}
+
 // ---- prompt card -------------------------------------------------------------------------------
 
 export interface PromptStep { rem: number; align: 'center' | 'left' }

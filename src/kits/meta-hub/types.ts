@@ -1,5 +1,4 @@
 // Every exported type of the Compass (meta-hub). No runtime code here.
-import type { ReactElement } from 'react';
 import type {
   ContentTier,
   Feature,
@@ -19,12 +18,12 @@ export type ShelfId = Shelf;
 export type DeepLink = string;
 export type MemberId = string;
 
-/** How a feature keeps its record on the sheet. */
-export type RecordKind = 'versus' | 'none' | { coopStat: string };
+/** What the sheet's "Between you" block shows: the head-to-head, rounds finished together, or nothing. */
+export type RecordKind = 'versus' | 'none' | { coopStat: 'done' };
 
 /**
  * A feature as the hub sees it: the registry's manifest with every optional hub field resolved to a value.
- * Whatever a `feature.ts` leaves out is derived (see derive.ts); `derived` lists which fields were.
+ * Whatever a `feature.ts` leaves out is derived (see derive.ts), and `derived` lists which fields were.
  */
 export interface HubFeature {
   id: string;
@@ -45,14 +44,10 @@ export interface HubFeature {
   contentTier: ContentTier;
   /** Shown on the sheet; the tagline when the manifest has no description. */
   description: string;
-  /** "How it works alone" override; the sheet falls back to a default per `soloPlay`. */
-  soloNote?: string;
-  /** Play / Open / Set out (by pillar) unless the manifest says otherwise. */
+  /** Play / Open / Set out, by pillar. */
   openLabel: string;
   /** Where an accepted invite lands. Default `/f/<id>`. */
   inviteLink: DeepLink;
-  /** false hides "Invite partner". */
-  invitable: boolean;
   record: RecordKind;
   /** false keeps it out of Featured and Surprise. */
   featurable: boolean;
@@ -64,10 +59,7 @@ export interface HubFeature {
   /** The registry's sort order inside a hub (lower first). */
   order: number;
   needsPartner: boolean;
-  /** App version the feature arrived in, when its manifest carries one. */
-  addedIn?: string;
   quickActions: QuickAction[];
-  todayItem?: () => TodayItem | null;
   /** Names of the hub fields that were derived rather than declared. */
   derived: string[];
   /** The registry entry this was built from. */
@@ -76,30 +68,6 @@ export interface HubFeature {
 
 /** Compatibility alias: the hub spec calls the resolved manifest `FeatureManifest`. */
 export type FeatureManifest = HubFeature;
-
-export interface HubTodayItem extends TodayItem {
-  /** The feature whose manifest supplied the item. */
-  moduleId: string;
-  pillar: Pillar;
-}
-
-export interface HomeCard {
-  id: string;
-  /** Higher shows first. */
-  priority: number;
-  dismissible?: boolean;
-  render(): ReactElement;
-}
-
-export interface SettingsSection {
-  id: string;
-  title: string;
-  /** One emoji. */
-  icon: string;
-  /** Lower shows first. */
-  order: number;
-  render(): ReactElement;
-}
 
 export interface ManifestIssue {
   id: string;
@@ -184,15 +152,8 @@ export interface HubOpened {
 
 /** meta-hub.me/{memberId} — PRIVATE to its author. */
 export interface HubMe {
-  /** App version at this member's first run ('' when the build carries no version). */
-  baseline: string;
-  /** App version → server ms this member first ran it. */
-  versions: Record<string, number>;
-  /**
-   * Feature id → server ms this member's phone first saw the feature in the registry; 0 = it was already there
-   * on the member's first run (never "new"). Drives the "new" dot for manifests without `addedIn`.
-   */
-  seen?: Record<string, number>;
+  /** Feature id → server ms this member first saw it in the registry; 0 = already there on day 0 (never "new"). */
+  seen: Record<string, number>;
   /** "Forget my recents" cut-off. */
   hiddenBefore?: number;
   /** Settings: skip the first-tap sheet. */
@@ -208,11 +169,15 @@ export interface HubTally {
   ourShelf?: number;
 }
 
+/** Device pref `hub.answers`: invite answers given offline, sent by HubRuntime on reconnect. */
+export type QueuedAnswers = Record<string, { at: number; how: 'joined' | 'later' }>;
+
 export interface TileBadges {
   /** Waiting turns of mine in this feature. */
   turn: number;
   invited: boolean;
   isNew: boolean;
+  /** Reserved: always false in v1 (no manifest field links a feature to an unlock yet). */
   fresh: boolean;
   pin: 'ours' | 'mine' | null;
   /** null while online; while offline, whether the feature works without signal. */

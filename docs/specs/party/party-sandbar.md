@@ -36,7 +36,7 @@ are no turns, no sessions and no realtime channel traffic in this module.
 |---|---|---|---|
 | For-you stack | nobody here (derived from play-kit sessions and turn notices) | live through kit hooks | derived on each phone from its own point of view |
 | Tonight (setting, mood) | either partner, through `useTonight().set` | shared deck-kit document | last write wins; both phones converge within about a second |
-| Keepsake hearts | each partner patches only their own key | `party-sandbar.hearts` | merge patch per member, never overwrites the other |
+| Keepsake hearts | each partner sets only their own | play-kit `heartKeepsake(id, on)`, stored in `Keepsake.hearts` | merge patch per member, never overwrites the other |
 | Story queue | either partner, through `useStoryQueue()` | play-kit documents | `markTold` and `remove` are idempotent in the kit |
 | Bottles | each partner writes only their own | deck-kit custom cards | the partner sees a count, never text |
 | Fences, Warm and Hot switches | each partner, privately | deck-kit (private and kit-internal) | not visible to the partner at all |
@@ -206,6 +206,8 @@ Purpose: the shared list of stories pinned with "tell me later", used as a conve
 - **Add** (`Fab`, label "Jot a story"): a `Sheet` with a `TextArea` (1 to 120 characters after trimming) and a
   `SegmentedControl` "Who tells it?: Me | {partner name} | Both of us" (default "Me"). Save calls
   `add(text, { moduleId: 'party-sandbar', owedBy })` where "Both of us" passes no `owedBy`.
+- `add` rejects with `queue-full` at 50 untold stories: keep the text in the sheet and say "Fifty stories on the menu
+  already. Tell one first." The kit clears told stories after 30 days, so the Told section is a month, not an archive.
 - **Told section**: a collapsed row "Told ({n})" at the bottom; expanding it shows told items by `toldAt`
   descending, virtualised, read-only, each with the day it was told.
 - Empty (nothing untold): `EmptyState` "No stories on the menu. Tap 'tell me later' after any reveal, or jot
@@ -224,7 +226,9 @@ Purpose: write secret cards (bottles) for any game without opening it.
 - **Drifting toward me**: shown only when the partner has at least one waiting bottle across all slots:
   "{n} bottles are drifting your way. They'll turn up in play." (singular: "1 bottle is drifting your way.")
   It is one total, never broken down by game, and never any text. At zero nothing is shown at all.
-- **Slots**: one `ListRow` per entry of `BOTTLE_SLOTS` whose `moduleId` is available, grouped under the game's
+- **Slots**: one `ListRow` per entry of `BOTTLE_SLOTS` whose `moduleId` is available, **except**
+  `party-trivia.about-us` (`HIDDEN_SLOTS` in `store/bottles.tsx`): Trivia Tides v1 has no deck that deals it, so such a
+  bottle would drift for ever. Hidden slots get no probe, no row and no `/stash/:deckId`. Rows are grouped under the game's
   title and glyph when a game has several slots, ordered by catalog priority then title. Each row shows
   `slot.label`, `slot.hint`, and my own tally "{w} waiting · {f} found", or "None yet. Write the first." Tap
   opens `/stash/:deckId`.
@@ -237,11 +241,11 @@ Purpose: write secret cards (bottles) for any game without opening it.
   for another.
 - **My bottles for this deck**: waiting ones first (`dealtAt` missing, newest first), then found ones (by
   `dealtAt` descending) under a "Found" divider with "Found on {day}". A waiting bottle opens an edit `Sheet`
-  (a `TextArea` capped at 140 characters, Save calls `update(id, text)`, and "Tip it out" asks
+  (`BottleEditor slot editId`, which edits the text, the slot's extra fields and the optional tags; "Tip it out" asks
   `confirmDialog` "Tip this bottle out? It hasn't been found, so nobody will know." then calls `remove(id)`).
-  Extra fields cannot be edited (the kit's `update` takes text only); the sheet says "To change the options,
-  tip it out and write it again." Found bottles are read-only and cannot be removed here, because old rounds
+  If the bottle is found while the sheet is open, the sheet closes. Found bottles are read-only and cannot be removed here, because old rounds
   resolve them by id. The list is virtualised above 30 rows.
+- The kit allows 30 drifting bottles per member (all decks together); its editor says so, nothing to add here.
 - Unknown `deckId`, or a slot whose module is not available: redirect to `/stash` with `replace: true`.
 
 Partner view: B never sees A's bottle text anywhere in the Sandbar. B's "drifting toward me" total rises by
@@ -288,15 +292,17 @@ Every rule in this section is a pure function in `model/` with unit tests. Time 
 
 **4.1.1 Inputs.** For each catalog module the store holds a `ModuleFeed` (5.3) filled by probes:
 
-- `forMe` and `toReveal` from `useModuleSessions(moduleId)`;
+- `forMe` and `toReveal` from `useModuleSessions(moduleId)` (they already leave out archived sessions);
 - `turns`: matches in that module where it is my move (4.1.6);
 - `canBank` from `useModuleSessions(moduleId)` (used only by 4.5).
 
 `mineWaiting` and `recent` are never read.
 
 **4.1.2 Items.** One item per session in `forMe` (kind `answer`), one per session in `toReveal` (kind
-`reveal`), one per turn (kind `turn`). A session is one item however many steps it has. Excluded: sessions
-whose status is `finished` or `archived`; any item whose module is not in `useAvailableGames()`; duplicates by
+`reveal`), one per turn (kind `turn`). A session is one item however many steps it has. **A session in `toReveal` counts whatever
+its status, `finished` included**: the first phone to reach the summary finishes the session for both, and that is
+exactly when the other partner has a reveal to watch. Only `archived` sessions are left out, and `finished` ones from
+`forMe` (the kit never puts one there). Also excluded: any item whose module is not in `useAvailableGames()`; duplicates by
 key `moduleId + ':' + refId` (the reveal wins over the answer if a session is somehow in both).
 `item.at` is `session.createdAt` for sessions and the notice time for turns. `item.quiet` is
 `session.quiet === true`; turns are never quiet.
@@ -333,7 +339,7 @@ next move is mine. Implementation, in order of preference:
 
 1. If the Match kit reference (`docs/api/match.md`) documents a query that lists a feature's matches with a
    my-turn flag from outside that feature, use it, with a match link of `link(moduleId, '/m/' + matchId)`.
-2. Otherwise derive them from the inbox: `useInbox().items` filtered to `kind === 'turn'` and a `feature` in
+2. Otherwise (this is what v1 does: the Match kit has no such query) derive them from the inbox: `useInbox().items` filtered to `kind === 'turn'` and a `feature` in
    `TURN_MODULES` (`party-dare-share`, `party-fishy`, `party-twenty`, `party-yarn`, `party-doodle`,
    `party-emoji`, `party-trivia`), deduplicated by `key` (then by `link`), read or unread alike. An item whose
    link contains the id of a session already in that module's `forMe` or `toReveal` is dropped. The Match kit
@@ -350,8 +356,8 @@ merely because it was opened. Returning to Home after playing shows the reduced 
 
 - Reads `useTonight()`. The segmented control writes `set({ setting })`; the mood sheet (`FilterChips`,
   single choice, the ten moods of 6.8 plus "No mood") writes `set({ mood })`, or clears it.
-- Expiry belongs to deck-kit. The strip displays whatever the hook returns. It computes one flag,
-  `fresh = now() - tonight.setAt < 8 * 3600_000`; when not fresh the control keeps its value but is drawn
+- `useTonight()` also returns `isSet` (someone set it less than eight hours ago) and `clear()`. "No mood" is
+  `set({ mood: undefined })`. The strip's `fresh` is `isSet` (computing `now() - setAt < 8 h` gives the same); when not fresh the control keeps its value but is drawn
   with a dashed outline and the summary line reads "Set tonight?".
 - Summary line when fresh, built from setting and mood: "Dealing for a {mood} night {together | apart}.", or
   without a mood "Dealing for a night {together | apart}." "Together" means in the same room.
@@ -408,14 +414,15 @@ id or an in-app path) names a module whose id starts with `party-` (test:
 ### 4.7 Shelf rules
 
 - Keepsakes come from one `useKeepsakes()` call. Sort everywhere: `createdAt` descending, then id descending.
-- `shelfSections(keepsakes, hearts, order)` yields: "Hearted by both" (kind key `ours`; six newest by the
-  later of the two heart times), then kinds in table order, then `other`. Kind `title` is never in a section.
+- `shelfSections(keepsakes, meId, partnerId)` yields: "Hearted by both" (kind key `ours`; the six newest by
+  `createdAt`), then kinds in table order, then `other`. Kind `title` is never in a section.
 - `shelfRows(sections)` flattens to a typed row list for the virtual list: header row 48 px; tile row 196 px
   (two tiles; the last row of a section may hold one).
-- `heartState(doc, meId, partnerId)` returns `{ mine, theirs, both }` from `party-sandbar.hearts`.
-- **Hearting.** Tapping the heart merges my key (5.2). Un-hearting removes my key. It is optimistic and
-  offline-safe.
-- **Both-hearted moment.** When a heart document has both members and `posted` is not true, the phone that
+- `heartState(keepsake.hearts, meId, partnerId)` returns `{ mine, theirs, both }`. The kit stores `true`, not a time.
+- **Hearting.** Tapping the heart calls play-kit `heartKeepsake(id, !mine)`. It is optimistic and offline-safe, and
+  rejects with `missing` for a keepsake that is gone (toast "That keepsake has drifted off."). Doodle Drift and
+  Otterglyphs write the same hearts from their own galleries, so the Sandbar must not keep a second set.
+- **Both-hearted moment.** When a keepsake has both hearts and its marker (5.2) does not say `posted`, the phone that
   observes it (in the keepsake sheet or on the Keepsakes tab) calls `activity.post` with the idempotency key
   `party-sandbar:both-heart:<keepsakeId>` and then merges `posted: true`. The key makes it once per keepsake
   for the Raft even if both phones observe it together or the hearts were placed offline. Un-hearting later
@@ -432,7 +439,7 @@ with an overscan of six rows. `VirtualList` takes a row count, a `heightOf(index
 renderer; it finds the nearest scrolling ancestor on mount, listens to scroll with one `requestAnimationFrame`
 throttle, and uses a `ResizeObserver` for viewport changes. Rows keep `role="listitem"` with `aria-setsize`
 and `aria-posinset`. Used by: the Keepsakes tab, `/shelf/k/:kind`, Stickers, Titles above 30 rows, the Told
-section, and my-bottles lists above 30 rows. The games list (at most 18 cards) is not virtualised.
+section, and my-bottles lists above 30 rows. The games list (at most 17 cards) is not virtualised.
 
 ### 4.9 Story pick
 
@@ -473,7 +480,7 @@ adapter at the kit's own preference hook if the kit ships one). A switch that do
 elsewhere: PartyGame[] }`.
 
 - `known` always starts with `wildcardDeck` and `surfacingDeck` (`moduleId: null`, shown as "Shared").
-- It then adds every deck the deck-kit registry reports (requested export `useKnownDecks()`, section 11),
+- It then adds every deck a deck-kit registry reports (**not in the shipped kit**: v1 uses the fallback below),
   with `moduleId` taken from the part of `deck.def.id` before the first dot, keeping only decks whose module
   is available. Order: catalog priority, then deck title.
 - `elsewhere` is every available game with no deck in `known`.
@@ -485,7 +492,7 @@ If the registry export does not exist at build time, `known` is the two shared d
 
 - Both partners set Tonight in the same second: last write wins, both converge, no toast.
 - A keepsake whose blob was deleted: the tile and sheet fall back to the kind glyph.
-- A heart document for a keepsake that no longer exists is ignored.
+- A `posted` marker for a keepsake that no longer exists is ignored.
 - A story with very long text is clamped to three lines and expands on tap; `owedBy` naming an unknown member
   is treated as "One for you both".
 - The local day changes while Home is open: quick dips, the away card's choices and Barnacle's line update on
@@ -506,7 +513,7 @@ If the registry export does not exist at build time, `known` is the two shared d
 |---|---|
 | Sessions per module | `useModuleSessions(moduleId)` (play-kit) |
 | Catalog and availability | `PARTY_CATALOG`, `useAvailableGames()` (play-kit), `useFeatures()` (`@/core/registry`) |
-| Keepsakes, stamps | `useKeepsakes()`, `useStamps()` (play-kit) |
+| Keepsakes, their hearts, stamps | `useKeepsakes()`, `heartKeepsake()`, `useStamps()` (play-kit) |
 | Story queue (read and write through the kit) | `useStoryQueue()` (play-kit) |
 | Tonight (read and write through the kit) | `useTonight()` (deck-kit) |
 | Bottles (read and write through the kit) | `BOTTLE_SLOTS`, `useCustomCards(deckId)`, `BottleEditor` (deck-kit) |
@@ -519,13 +526,10 @@ The Sandbar never opens `party-play-kit.*`, `party-deck-kit.*` or any `<game>.*`
 ### 5.2 Collections this module owns
 
 ```ts
-// party-sandbar.hearts/{keepsakeId}        shared; each member merges only their own key
+// party-sandbar.hearts/{keepsakeId}        shared; only a marker, the hearts themselves are Keepsake.hearts
 interface HeartDoc {
-  by: Partial<Record<MemberId, number>>;   // member id -> server time of the heart; key removed on un-heart
   posted?: true;                           // the both-hearted feed moment has been posted
 }
-// heart:    db.merge('party-sandbar.hearts', keepsakeId, { by: { [me.id]: now() } })
-// un-heart: db.merge('party-sandbar.hearts', keepsakeId, { by: { [me.id]: null } })
 
 // party-sandbar.notifyPrefs/{memberId}     shared contract (4.11); written only by that member
 interface PartyNotifyPrefs {
@@ -541,7 +545,7 @@ Per-member settings through `useMySetting`: `party-sandbar.introSeen` (boolean, 
 - **Compare-and-set**: none. Every write is a plain optimistic merge of the writer's own key, or goes through
   a kit function. The only once-only effect (the feed moment) is guarded by the activity idempotency key.
 - **Ephemeral channel traffic**: none. Presence is read, never set.
-- **Sizes**: one heart document per hearted keepsake (under 100 bytes); two preference documents per Raft.
+- **Sizes**: one marker per keepsake hearted by both (under 50 bytes); two preference documents per Raft.
 
 ### 5.3 In-memory store (not persisted)
 
@@ -571,7 +575,7 @@ function buildStack(feeds: ModuleFeed[], games: PartyGame[]): Stack;
 - one `SessionProbe` per entry of the static `PARTY_CATALOG` (calls `useModuleSessions(moduleId)` and writes
   that module's feed; it compares id lists before writing so it cannot loop);
 - one `TurnsProbe` (calls `useTurnRefs()` and merges turns into the feeds);
-- one `BottleProbe` per entry of `BOTTLE_SLOTS` (calls `useCustomCards(deckId)` and writes the tallies).
+- one `BottleProbe` per entry of `BOTTLE_SLOTS` that is not hidden (calls `useCustomCards(deckId)` and writes the tallies).
 
 Hooks for screens: `useStack()`, `useModuleBadge(moduleId)` (non-quiet item count), `useBottleTotals()`
 (`{ mineWaiting, partnerWaiting }` across available slots), `useCanBank(moduleId)`. Probes exist so no hook is
@@ -772,7 +776,8 @@ what's waiting on my home card". Fences, switches and pack toggles are deck-kit'
    phone shows nothing anywhere about those three rounds. B taps the first bubble, lands directly in the
    oldest of that game's rounds, answers and sees the reveal at once; back on the Sandbar the headline reads
    "Two bubbles are waiting for you." with no refresh. A later opens the Sandbar and sees one bubble with
-   "1 ready to pop"; after A watches the reveal it is gone. When every item is cleared both phones show
+   "1 ready to pop", also when B's phone has already reached that game's summary and so finished the session; after A
+   watches the reveal it is gone. When every item is cleared both phones show
    "Nothing waiting. The tide's all yours."
 6. A quiet session never shows its game's name, glyph or title on the Sandbar: it appears in the single
    "Something for you" bubble with "{n} waiting", and the home widget never names any game.
@@ -801,7 +806,7 @@ what's waiting on my home card". Fences, switches and pack toggles are deck-kit'
 15. Comfort: A switches on a fence and the Warm switch; nothing on B's phone changes or reveals it. The
     plain-language card is present. Pack shelves and progress render for every known deck and the remaining
     games are listed with working links.
-16. Party notification preferences render only when honoured by play-kit (4.11); with "Bubbles waiting" off
+16. Party notification preferences are not rendered in v1, because play-kit does not read them (4.11). Once it does: with "Bubbles waiting" off
     on B's phone, A banking a round produces no `waiting` notice for B; with "Keep them vague" on, B's
     notice text is the generic line.
 17. The intro shows once per member on first arrival at `/`, is skippable from every card, never flashes for
@@ -811,8 +816,8 @@ what's waiting on my home card". Fences, switches and pack toggles are deck-kit'
 19. `node scripts/check.mjs party-sandbar` is clean; unit tests cover every pure unit listed in section 11;
     `node scripts/play.mjs party-sandbar` passes and the screenshots look right at 360 px in both themes
     with no horizontal page scroll.
-20. The module writes only to `party-sandbar.hearts`, `party-sandbar.notifyPrefs` and its two per-member
-    settings, calls no reward or notification API, and makes no request other than `/api`.
+20. The module writes only to `party-sandbar.hearts` (the marker), `party-sandbar.notifyPrefs`, its two per-member
+    settings and kit functions, calls no reward or notification API, and makes no request other than `/api`.
 
 ---
 
@@ -847,7 +852,7 @@ what's waiting on my home card". Fences, switches and pack toggles are deck-kit'
 
 **Pure logic that needs unit tests**
 
-- `buildStack`: grouping, quiet bucket, dedupe, ordering, top item, counts, headline words, sub-labels,
+- `buildStack`: grouping, a `finished` session in `toReveal` still counting, quiet bucket, dedupe, ordering, top item, counts, headline words, sub-labels,
   dropped unavailable modules, 99+ badge.
 - `turnRefsFromInbox`: module filter, dedupe by key, drop when the link names a known session.
 - `quickDips` and `awayOptions`: determinism for a seed, suit-tonight ordering, the two-to-four guarantee,
@@ -909,6 +914,22 @@ already specified above:
 - Offering a keepsake to Together's memories timeline, once the intake call in overview 6.2 item 7 exists.
 - Seasonal decor for the Sandbar scene, switched on by the couple.
 - Remembered deck snapshots so Comfort can show progress for decks whose games are not loaded.
-- Moving hearts into play-kit's `Keepsake.hearts` if the kit gains a writer, with a one-time copy.
-- Removing or hiding a keepsake from the shelf (needs a kit function).
+- Removing a keepsake from the shelf (play-kit has `removeKeepsake`).
 - A "this time last season" strip of old keepsakes on Home.
+
+---
+
+## Changes (critic pass, after the kits and most of this module were built)
+
+1. **Reveals that went missing (4.1.2).** A `finished` session in `toReveal` must stay in the stack: the phone that
+   reaches the summary first finishes the session for both, so filtering on status hid the partner's reveal. In
+   `model/stack.ts` the status filter applies to `forMe` only, and its test needs the opposite expectation for
+   `toReveal`.
+2. **Hearts** live in play-kit's `Keepsake.hearts` through `heartKeepsake`, because Doodle Drift and Otterglyphs heart
+   the same keepsakes there. `party-sandbar.hearts` keeps only the `posted` marker. No heart times, so "Hearted by
+   both" sorts by `createdAt`.
+3. The `party-trivia.about-us` bottle slot is hidden: no v1 deck deals it.
+4. Turn items come from the inbox and Comfort shows the two shared decks; the Match kit query and the deck registry
+   do not exist. Notification preferences stay hidden: play-kit does not read them.
+5. Bottles are edited with `BottleEditor editId`, fields included. `queue-full` and the 30-day life of told stories
+   are specified in 3.4. The games list has 17 rows.

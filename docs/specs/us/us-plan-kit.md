@@ -245,9 +245,11 @@ const rows = useMemo(() => sortByPos(liveDocs(docs).map(d => ({ id: d.id, ...d.d
     onAdd={(results) => {
       let last = rows.at(-1)?.pos ?? null;
       for (const r of results) {
-        last = keyBetween(last, null);
-        db.merge('us-lists.items', nameId(listId, r.title), {          // twin adds land on one document
-          listId, name: r.title, norm: normalizeName(r.title), pos: last,
+        const id = nameId(listId, r.title);                            // twin adds land on one document
+        const open = rows.some(x => x.id === id && !x.checkedAt);      // already waiting: leave it where it is
+        if (!open) last = keyBetween(last, null);
+        db.merge('us-lists.items', id, {
+          listId, name: r.title, norm: normalizeName(r.title), ...(open ? {} : { pos: last }),
           addedBy: { [me.id]: now() },                                 // a map, so both paw prints survive
           ...(r.qty ? { qtyBy: { [me.id]: r.qty }, unit: r.unit ?? null } : {}),
           checkedAt: null, deletedAt: null, deletedBy: null,           // re-adding a removed or ticked name revives it
@@ -265,14 +267,15 @@ db.merge(coll, movedId, { pos: keys[0] });
 for (const f of fixes) db.merge(coll, f.id, { pos: f.pos });          // only when neighbours shared a key
 ```
 
-Completing a routine (`us-chores`), idempotent across two offline phones:
+Completing a repeating thing, idempotent across two offline phones (generic; `us-chores` derives its due day from
+facts instead, see its own spec):
 
 ```ts
 const { cycle, next } = completeRepeat(routine.repeat, routine.due, day.today());
 const completionId = `${routineId}.${cycle}`;
 db.merge('us-chores.completions', completionId, { routineId, cycle, by: { [me.id]: { at: now(), day: day.today() } } });
 db.merge('us-chores.routines', routineId, { lastDone: day.today(), due: next });
-rewards.grant({ feature: 'us-chores', reason: 'routine', shells: 1, key: `us-chores:${completionId}` });   // pays once
+moment('routine.done.light', { about: weekRef });     // us-common-kit; Together features never call rewards directly
 ```
 
 An expense (`us-tab`): `const { other } = splitShares(4250, 'usual', { usualPayerPct: 60 });` then store
@@ -395,7 +398,7 @@ Verified examples:
 | week, one weekday (explicit or from anchor) | `every week on Thu` / `every other week on Thu` / `every 3 weeks on Thu` |
 | week, several | `every week on Mon, Wed & Fri` |
 | week, exactly Mon–Fri / Sat+Sun / all seven, every 1 | `every weekday` / `every weekend` / `every day` |
-| month | `every month on the 15th` / `every 3 months on the 1st` / `every month on the last day` |
+| month | `every month on the 15th` / `every 2 months on the 15th` (never "every other month") / `every 3 months on the 1st` / `every month on the last day` |
 | year | `every year on 12 Mar` / `every 2 years on 12 Mar` |
 | with `until` | append ` until 30 Jun 2027` (always with the year) |
 | after-done | `1 day after done` / `14 days after done` / `2 weeks after done` / `1 month after done` |
@@ -1067,8 +1070,8 @@ None. The kit never calls `rewards`, `notify`, `activity`, `stats` or `moment()`
 either partner.
 
 What it contributes is the idempotency material features need for those calls: `nameId` and
-`<id>.<cycleKey>` make natural `key` values (`'us-chores:' + completionId`) so a reward or feed line for a
-converged document is paid or posted once, whichever phone gets there first.
+`<id>.<cycleKey>` make natural `key` values for `moment(kind, { key })` from `us-common-kit`, so a reward or feed
+line for a converged document is paid or posted once, whichever phone gets there first.
 
 ## 8. Juice and delight
 
@@ -1221,8 +1224,8 @@ src/kits/us-plan-kit/
 - *Mirror highlight drift* (font metrics, letter spacing, horizontal scroll on long input). If it cannot be
   made pixel-true on both themes at 360 px, fall back to chips only and say so in the README; the chips carry
   all the function.
-- *`db.merge` on a missing document* must create it (PLATFORM says it does). If the SDK differs, the twin-add
-  and twin-completion recipes need `db.set` with a read-merge instead; flag it in a request file.
+- *`db.merge` on a missing document* creates it (confirmed in `docs/api/sdk.md`); the twin-add and
+  twin-completion recipes rely on it.
 - *Device time zone in tests.* `process.env.TZ` must be set before the first `Date` use in that test file.
 - *Same-gap key growth.* Documented, measured, and deferred.
 - *Document id rules.* Ids are limited to 80 characters of `[A-Za-z0-9._-]`; `:` is not allowed, which is why
@@ -1244,3 +1247,7 @@ text-conflict memory; money split, balance, format and parse; the full test suit
 - Snooze as a first-class operation next to skip; a `RecentlyRemovedSheet` component shared by features.
 - Purging soft-deleted rows as soon as both phones have synced, if the platform ever exposes that.
 - Per-category default split modes and a draggable split dial (owned by `us-tab`, built on `splitShares`).
+
+**Changes after the review.** No export changed. The 3.10 grocery example no longer moves an item that is already
+waiting on the list, the routine example calls `moment()` instead of `rewards.grant`, and `describeRepeat` states the
+every-2-months wording the code already produces.

@@ -1,0 +1,431 @@
+// The two-phone flows of the acceptance checklist, on simulated phones (spec 10 and 11).
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { shiftDay } from '../logic/seeds';
+import type { ChallengeInput, RunResult } from '../types';
+import { onePhone, twoPhones } from '../testing/phones';
+import type { Phone, World } from '../testing/phones';
+
+const NOON = '2026-12-23T12:00:00Z'; // a Wednesday
+const GAME = 'arcade-tidestack';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+let runs = 0;
+const run = (score: number, over: Partial<RunResult> = {}): RunResult => ({
+  gameId: GAME, variantId: 'sprint', seed: 5, rulesVersion: 1, score, durationMs: 60_000, comfort: 'rolling',
+  context: { kind: 'free' }, runId: `run${++runs}`, ...over,
+});
+const settled = async <T,>(w: { pass(ms: number): Promise<void> }, work: Promise<T>): Promise<T> => {
+  // Attach a handler first: a rejection while the clock is moving must not count as unhandled.
+  const result = work.then((value) => ({ value }), (error: unknown) => ({ error }));
+  await w.pass(4000);
+  const r = await result;
+  if ('error' in r) throw r.error;
+  return r.value;
+};
+const send = (w: World, p: Phone, over: Partial<ChallengeInput> = {}) =>
+  settled(w, p.createChallenge({ gameId: GAME, variantId: 'sprint', style: 'blind', rulesVersion: 1, seed: 5, ...over }));
+const answer = (w: World, p: Phone, challengeId: string, score: number, over: Partial<RunResult> = {}) =>
+  settled(w, p.submitRun(run(score, { context: { kind: 'challenge', challengeId }, ...over })));
+const first = (score: number) => ({ score, durationMs: 60_000, comfort: 'rolling' as const });
+
+/** Everything that counts: the rope, the rivalry, the couple's wallet. */
+function books(w: World) {
+  const sum = (coll: string, field: string) => w.server.ids(coll).reduce((n, id) => n + (w.server.data<Record<string, number>>(coll, id)?.[field] ?? 0), 0);
+  return {
+    knots: sum('arcade-kit.weeks', 'knots'), together: sum('arcade-kit.weeks', 'together'),
+    wins: sum('arcade-kit.rivalry', 'wins'), ties: sum('arcade-kit.rivalry', 'ties'), coop: sum('arcade-kit.rivalry', 'coop'),
+  };
+}
+const inbox = (w: World) => w.server.ids('core.inbox').map((id) => w.server.data<Record<string, unknown>>('core.inbox', id)!);
+const noErrors = (w: World) => expect([...w.a.phone.errors, ...w.b.phone.errors]).toEqual([]);
+
+describe('a finished run', () => {
+  it('keeps the best, counts runs and pays the first dip of the day once', async () => {
+    const w = await twoPhones(NOON);
+    const one = await settled(w, w.a.submitRun(run(500)));
+    expect(one).toMatchObject({ personalBest: true, raftBest: true, countedAs: 'free' });
+    expect(one.previousBest).toBeUndefined();
+    expect(one.rewards.map((r) => [r.moment, r.shells])).toEqual([['run.first-of-day', 3]]);
+    const two = await settled(w, w.a.submitRun(run(400)));
+    expect(two).toMatchObject({ personalBest: false, previousBest: 500, rewards: [] });
+    const three = await settled(w, w.a.submitRun(run(900)));
+    expect(three.rewards.map((r) => r.moment)).toEqual(['run.personal-best']);
+    expect(w.server.data('arcade-kit.bests', `${GAME}.sprint.memberA`)).toMatchObject({ score: 900, runs: 3 });
+    noErrors(w);
+  });
+
+  it('counts the same runId once', async () => {
+    const w = await twoPhones(NOON);
+    const result = run(500);
+    const [x, y] = await settled(w, Promise.all([w.a.submitRun(result), w.a.submitRun({ ...result })]));
+    expect(y).toBe(x);
+    await settled(w, w.a.submitRun(result));
+    expect(w.server.data('arcade-kit.bests', `${GAME}.sprint.memberA`)).toMatchObject({ runs: 1 });
+  });
+
+  it('works without a connection and catches up afterwards', async () => {
+    const w = await twoPhones(NOON);
+    w.a.phone.setOnline(false);
+    const outcome = await settled(w, w.a.submitRun(run(700)));
+    expect(outcome).toMatchObject({ personalBest: true, countedAs: 'free' });
+    expect(w.server.ids('arcade-kit.bests')).toEqual([]);
+    w.a.phone.setOnline(true);
+    await w.pass(4000);
+    expect(w.server.data('arcade-kit.bests', `${GAME}.sprint.memberA`)).toMatchObject({ score: 700, runs: 1 });
+    noErrors(w);
+  });
+
+  it('rejects nonsense', async () => {
+    const w = await twoPhones(NOON);
+    await expect(settled(w, w.a.submitRun(run(NaN)))).rejects.toMatchObject({ code: 'bad-score' });
+    await expect(settled(w, w.a.submitRun(run(1, { variantId: 'nope' })))).rejects.toMatchObject({ code: 'unknown-variant' });
+  });
+
+  it('keeps the ghost of the best run', async () => {
+    const w = await twoPhones(NOON);
+    const ghost = (score: number) => ({ v: 1 as const, seed: 5, rulesVersion: 1, score, inputs: 'AAE' });
+    await settled(w, w.a.submitRun(run(500, { ghost: ghost(500) })));
+    await settled(w, w.a.submitRun(run(300, { ghost: ghost(300) })));
+    expect(w.server.data('arcade-kit.ghosts', `best.${GAME}.sprint.memberA`)).toMatchObject({ score: 500, inputs: 'AAE' });
+  });
+
+  it('works alone on the raft', async () => {
+    const w = await onePhone(NOON);
+    const outcome = await settled(w, w.a.submitRun(run(500)));
+    expect(outcome).toMatchObject({ personalBest: true, raftBest: true });
+    await expect(settled(w, w.a.createChallenge({ gameId: GAME, variantId: 'sprint', style: 'blind', rulesVersion: 1 })))
+      .rejects.toMatchObject({ code: 'not-paired' });
+  });
+});
+
+describe('blind duel (checklist 9)', () => {
+  it('stays sealed, reveals on both phones and moves everything exactly once', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(900), note: 'winner picks the film' });
+    const seen = w.b.readChallenge(id)!;
+    expect(seen).toMatchObject({ role: 'answerer', theirsIn: true, canPlay: true, note: 'winner picks the film' });
+    expect(seen.theirs).toBeUndefined();
+    expect(JSON.stringify(w.b.phone.sdk().db.list('arcade-kit.sealed'))).not.toContain('900');
+    expect(inbox(w)).toHaveLength(1);
+    expect(inbox(w)[0]).toMatchObject({ kind: 'turn' });
+
+    const outcome = await answer(w, w.b, id, 400);
+    expect(outcome.countedAs).toBe('challenge');
+    await w.pass(4000);
+    const [a, b] = [w.a.readChallenge(id)!, w.b.readChallenge(id)!];
+    for (const v of [a, b]) expect(v).toMatchObject({ status: 'revealed', winner: 'memberA', payout: { shellsEach: 5, pearls: 1, xp: 6 } });
+    expect([a.mine?.score, a.theirs?.score, b.mine?.score, b.theirs?.score]).toEqual([900, 400, 400, 900]);
+    expect(books(w)).toEqual({ knots: 1, together: 0, wins: 1, ties: 0, coop: 0 });
+    expect(w.server.applied.filter((x) => x.ops.some((op) => op.op === 'merge' && (op.patch as { status?: string }).status === 'revealed'))).toHaveLength(1);
+
+    // Each phone claims its own Shells when it opens the shells; the same amount for both, once.
+    for (const [p, v] of [[w.a, a], [w.b, b]] as const) {
+      await settled(w, p.claimReveal(v));
+      await settled(w, p.claimReveal(v));
+      p.markChallengeSeen(id);
+    }
+    await w.pass(1000);
+    expect(w.a.readChallenge(id)!.seen && w.b.readChallenge(id)!.seen).toBe(true);
+    noErrors(w);
+  });
+
+  it('settles once when both phones race for it', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a);
+    await Promise.all([answer(w, w.a, id, 700), answer(w, w.b, id, 700)]);
+    await Promise.all([w.a.kit.sweepNow(), w.b.kit.sweepNow(), w.pass(5000)]);
+    expect(w.a.readChallenge(id)).toMatchObject({ status: 'revealed', winner: 'tie' });
+    expect(books(w)).toEqual({ knots: 0, together: 1, wins: 0, ties: 1, coop: 0 });
+    noErrors(w);
+  });
+
+  it('takes one dip only, and only on its own seed', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(900) });
+    expect((await answer(w, w.a, id, 9000)).countedAs).toBe('free');
+    expect(w.a.readChallenge(id)!.mine?.score).toBe(900);
+    await expect(answer(w, w.b, id, 1, { seed: 6 })).rejects.toMatchObject({ code: 'context-mismatch' });
+  });
+
+  it('settles after the answer came in while offline', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(900) });
+    w.b.phone.setOnline(false);
+    expect((await answer(w, w.b, id, 950)).countedAs).toBe('challenge');
+    expect(w.b.readChallenge(id)!.theirs).toBeUndefined();
+    w.b.phone.setOnline(true);
+    await w.pass(6000);
+    expect(w.a.readChallenge(id)).toMatchObject({ status: 'revealed', winner: 'memberB' });
+    expect(books(w).knots).toBe(1);
+  });
+
+  it('allows three open per game', async () => {
+    const w = await twoPhones(NOON);
+    for (let i = 0; i < 3; i++) await send(w, w.a);
+    await expect(send(w, w.a)).rejects.toMatchObject({ code: 'too-many' });
+    await expect(send(w, w.a, { gameId: 'arcade-pearl-volley', variantId: 'x' })).rejects.toMatchObject({ code: 'unknown-variant' });
+    expect((await send(w, w.b)).role).toBe('setter');
+  });
+});
+
+describe('chase (checklist 10)', () => {
+  it('counts three dips down and settles on the catch', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { style: 'chase', first: first(800) });
+    expect(w.b.readChallenge(id)).toMatchObject({ attemptsLeft: 3, theirs: { score: 800 } });
+    await answer(w, w.b, id, 500);
+    await answer(w, w.b, id, 300);
+    expect(w.b.readChallenge(id)).toMatchObject({ status: 'open', attemptsLeft: 1, mine: { score: 500 } });
+    expect(w.a.readChallenge(id)!.theirs).toBeUndefined();
+    await answer(w, w.b, id, 801);
+    await w.pass(3000);
+    expect(w.a.readChallenge(id)).toMatchObject({ status: 'revealed', winner: 'memberB', theirs: { score: 801 } });
+    expect(books(w)).toMatchObject({ knots: 1, wins: 1 });
+    noErrors(w);
+  });
+
+  it('settles early on "Call it"', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { style: 'chase', first: first(800) });
+    await expect(settled(w, w.b.callChallenge(id))).rejects.toMatchObject({ code: 'not-allowed' });
+    await answer(w, w.b, id, 500);
+    await settled(w, w.b.callChallenge(id));
+    await w.pass(3000);
+    expect(w.b.readChallenge(id)).toMatchObject({ status: 'revealed', winner: 'memberA' });
+  });
+
+  it('tells the partner only once the pace is set', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { style: 'chase' });
+    expect(inbox(w)).toHaveLength(0);
+    expect(w.b.readChallenge(id)!.canPlay).toBe(false);
+    await answer(w, w.a, id, 800);
+    expect(inbox(w)).toHaveLength(1);
+    expect(w.b.readChallenge(id)!.canPlay).toBe(true);
+  });
+
+  it('leaves the partner\'s turn in their inbox when the sender of a blind duel dips first', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a);
+    await answer(w, w.a, id, 800);
+    expect(inbox(w)).toHaveLength(1);
+    await answer(w, w.b, id, 700);
+    expect(inbox(w).filter((item) => item.kind === 'turn')).toHaveLength(0);
+  });
+});
+
+describe('challenges that drift (checklist 11, 12)', () => {
+  it('drifts after three days: nobody ahead, nothing moved, the lone dip open to both', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(900) });
+    vi.setSystemTime(new Date('2026-12-26T12:01:00Z'));
+    const before = inbox(w).length;
+    await settled(w, w.b.kit.sweepNow());
+    await settled(w, Promise.all([w.a.kit.sweepNow(), w.b.kit.sweepNow()]));
+    const v = w.b.readChallenge(id)!;
+    expect(v).toMatchObject({ status: 'drifted', closeReason: 'expired', theirs: { score: 900 } });
+    expect(v.winner).toBeUndefined();
+    expect(books(w)).toEqual({ knots: 0, together: 0, wins: 0, ties: 0, coop: 0 });
+    expect(inbox(w).length).toBeLessThanOrEqual(before);
+    noErrors(w);
+  });
+
+  it('closes when a phone with newer rules sees it; an older phone writes nothing', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { rulesVersion: 2 });
+    const writes = w.server.applied.length;
+    const { noteRules } = await import('./signal'); // the module graph of the phone booted last: Jo's
+    noteRules(GAME, 1);
+    await w.pass(3000);
+    expect(w.b.readChallenge(id)!.status).toBe('open');
+    expect(w.server.applied.length).toBe(writes);
+    noteRules(GAME, 3);
+    await w.pass(3000);
+    expect(w.a.readChallenge(id)).toMatchObject({ status: 'drifted', closeReason: 'version' });
+  });
+
+  it('can be called back until it is answered', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a);
+    await settled(w, w.a.withdrawChallenge(id));
+    expect(w.b.readChallenge(id)).toMatchObject({ status: 'drifted', closeReason: 'withdrawn' });
+    const other = await send(w, w.a);
+    await answer(w, w.b, other.id, 5);
+    await expect(settled(w, w.a.withdrawChallenge(other.id))).rejects.toMatchObject({ code: 'not-allowed' });
+  });
+});
+
+describe('the daily dip (checklist 13, 14)', () => {
+  const dip = (w: World, p: Phone, score: number, raftDay = '2026-12-23') => {
+    const d = p.readDaily(raftDay)!;
+    return settled(w, p.submitRun(run(score, { gameId: d.gameId, variantId: d.variantId, seed: d.seed, context: { kind: 'daily', raftDay } })));
+  };
+
+  it('is the same on both phones, sealed until both are in, then paid and drawn once', async () => {
+    const w = await twoPhones(NOON);
+    const [a, b] = [w.a.readDaily('2026-12-23')!, w.b.readDaily('2026-12-23')!];
+    expect([a.gameId, a.variantId, a.seed]).toEqual([b.gameId, b.variantId, b.seed]);
+    expect(w.server.data('arcade-kit.daily.2026', '2026-12-23')).toMatchObject({ gameId: a.gameId });
+
+    const one = await dip(w, w.a, 5000);
+    expect(one).toMatchObject({ countedAs: 'daily', daily: { revealed: false } });
+    expect(one.rewards.map((r) => r.moment)).toContain('daily.done');
+    expect(w.b.readDaily('2026-12-23')).toMatchObject({ theirsIn: true, revealed: false });
+    expect(w.b.readDaily('2026-12-23')!.theirs).toBeUndefined();
+    expect((await dip(w, w.a, 9000)).countedAs).toBe('free');
+
+    await dip(w, w.b, 7000);
+    await w.pass(4000);
+    const [ra, rb] = [w.a.readDaily('2026-12-23')!, w.b.readDaily('2026-12-23')!];
+    expect(ra.revealed && rb.revealed).toBe(true);
+    expect(ra.pairScore).toBe(rb.pairScore);
+    expect(ra.pairScore).toBeGreaterThanOrEqual(20);
+    expect(books(w)).toEqual({ knots: 0, together: 1, wins: 0, ties: 0, coop: 0 });
+    expect(w.server.data('arcade-kit.daily.2026', '2026-12-23')).toMatchObject({ both: true });
+    noErrors(w);
+  });
+
+  it('opens a lone dip after midnight with no Pearl, no shell and no message', async () => {
+    const w = await twoPhones('2026-12-23T21:00:00Z');
+    await dip(w, w.a, 5000);
+    const pearls = () => JSON.stringify(w.server.applied).match(/"pearls"/g)?.length ?? 0;
+    const [before, notes] = [pearls(), inbox(w).length];
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'));
+    await settled(w, Promise.all([w.a.kit.sweepNow(), w.b.kit.sweepNow()]));
+    await settled(w, w.b.kit.sweepNow());
+    expect(w.b.readDaily('2026-12-23')).toMatchObject({ closed: true, theirs: { score: 5000 }, canPlay: false });
+    const mine = w.a.readDaily('2026-12-23')!;
+    expect(mine).toMatchObject({ revealed: true, mine: { score: 5000 } });
+    expect(mine.pairScore).toBeUndefined();
+    expect(books(w).together).toBe(0);
+    expect(w.server.data('arcade-kit.daily.2026', '2026-12-23')!.both).toBeUndefined();
+    expect([pearls(), inbox(w).length]).toEqual([before, notes]);
+    noErrors(w);
+  });
+
+  it('counts a run that crossed midnight', async () => {
+    const w = await twoPhones('2026-12-23T21:00:00Z');
+    vi.setSystemTime(new Date('2026-12-24T09:00:00Z'));
+    expect((await dip(w, w.a, 5000, '2026-12-23')).countedAs).toBe('daily');
+    expect((await dip(w, w.a, 5000, shiftDay('2026-12-24', -2))).countedAs).toBe('free');
+  });
+
+  it('agrees even when one phone was offline and has other games installed', async () => {
+    const w = await twoPhones(NOON);
+    const d = w.b.readDaily('2026-12-23')!;
+    w.b.phone.setOnline(false);
+    await dip(w, w.b, 5000);
+    await dip(w, w.a, 6000);
+    w.b.phone.setOnline(true);
+    await w.pass(6000);
+    expect(w.a.readDaily('2026-12-23')).toMatchObject({ revealed: true, gameId: d.gameId });
+    expect(books(w).together).toBe(1);
+  });
+});
+
+describe('sealed pairs (checklist 15)', () => {
+  it('hides, then opens, and refuses a second value', async () => {
+    const w = await twoPhones(NOON);
+    await settled(w, w.a.putSealed('splash/r1', { taps: 12 }));
+    expect(w.b.readPair('splash/r1')).toMatchObject({ theirsIn: true, open: false });
+    expect(w.b.readPair('splash/r1').theirs).toBeUndefined();
+    await settled(w, w.b.putSealed('splash/r1', { taps: 15 }));
+    expect(w.a.readPair('splash/r1')).toMatchObject({ mine: { taps: 12 }, theirs: { taps: 15 }, open: true });
+    await expect(w.b.putSealed('splash/r1', { taps: 99 })).rejects.toMatchObject({ code: 'already-put' });
+  });
+});
+
+describe('comfort (checklist 16)', () => {
+  it('is visible to the partner', async () => {
+    const w = await twoPhones(NOON);
+    await settled(w, w.a.setLevel(GAME, 'calm'));
+    expect(w.b.levelIn(w.server.data('arcade-kit.comfort', 'memberA'), GAME)).toBe('calm');
+    expect(w.a.levelIn(undefined, GAME)).toBe('rolling');
+  });
+});
+
+describe('outcomes (checklist 17)', () => {
+  const o = { gameId: GAME, kind: 'versus', winner: 'memberB', key: 'match:42' } as const;
+
+  it('counts a key once however many phones report it', async () => {
+    const w = await twoPhones(NOON);
+    await settled(w, Promise.all([w.a.recordOutcome(o), w.b.recordOutcome(o)]));
+    await settled(w, w.a.recordOutcome(o));
+    expect(books(w)).toMatchObject({ knots: 1, wins: 1 });
+  });
+
+  it('delivers later what was reported offline, in the week it happened', async () => {
+    const w = await twoPhones('2026-12-27T20:00:00Z'); // Sunday evening
+    w.a.phone.setOnline(false);
+    await settled(w, w.a.recordOutcome(o));
+    expect(books(w).knots).toBe(0);
+    vi.setSystemTime(new Date('2026-12-28T08:00:00Z'));
+    w.a.phone.setOnline(true);
+    await settled(w, w.a.kit.sweepNow());
+    await settled(w, w.b.recordOutcome(o));
+    expect(books(w).knots).toBe(1);
+    expect(w.server.ids('arcade-kit.weeks')).toEqual([expect.stringMatching(/W52\.memberB$/)]);
+  });
+
+  it('pays the together milestone once per week', async () => {
+    const w = await twoPhones(NOON);
+    for (let i = 0; i < 8; i++) await settled(w, w.a.recordOutcome({ gameId: GAME, kind: 'coop', key: `c${i}` }));
+    await w.pass(3000);
+    expect(w.a.readWeek('2026-12-23')).toMatchObject({ together: 8, togetherFull: true });
+    const paid = JSON.stringify(w.server.applied).match(/ak:ms:together:/g) ?? [];
+    expect(paid.length).toBeGreaterThan(0);
+    noErrors(w);
+  });
+});
+
+describe('drafts, records and pruning', () => {
+  it('keeps a draft private and clears it with the run', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a);
+    const context = { kind: 'challenge', challengeId: id } as const;
+    await settled(w, w.b.writeDraft(context, { elapsedMs: 1234.6, blob: 'half' }));
+    expect(w.a.phone.sdk().db.list('arcade-kit.drafts')).toEqual([]);
+    expect(w.b.phone.sdk().db.list('arcade-kit.drafts')[0]?.data).toMatchObject({ elapsedMs: 1235, blob: 'half' });
+    await answer(w, w.b, id, 5);
+    expect(w.server.ids('arcade-kit.drafts')).toEqual([]);
+  });
+
+  it('keeps the better co-op record in either direction', async () => {
+    const w = await twoPhones(NOON);
+    const put = (p: Phone, value: number) => settled(w, p.submitCoopRecord('arcade-cairn', 'tallest', value, 'higher'));
+    expect([await put(w.a, 10), await put(w.b, 9), await put(w.b, 12)].map((r) => r.record)).toEqual([true, false, true]);
+    expect((await settled(w, w.a.submitCoopRecord('arcade-sand-sketches', 'fast', 50, 'lower'))).record).toBe(true);
+    expect((await settled(w, w.a.submitCoopRecord('arcade-sand-sketches', 'fast', 60, 'lower'))).record).toBe(false);
+  });
+
+  it('clears old leftovers and keeps what matters', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { first: first(900) });
+    await answer(w, w.b, id, 400);
+    await w.pass(3000);
+    vi.setSystemTime(new Date('2027-02-10T12:00:00Z'));
+    await settled(w, w.a.kit.sweepNow());
+    await settled(w, w.b.kit.sweepNow());
+    await settled(w, w.a.kit.sweepNow());
+    expect(w.server.ids('arcade-kit.challenges')).toEqual([]);
+    expect(w.server.ids('arcade-kit.sealed')).toEqual([]);
+    expect(w.server.ids('arcade-kit.bests')).toEqual([`${GAME}.sprint.memberB`]);
+    expect(books(w).knots).toBe(1);
+  });
+});
+
+describe('dip again', () => {
+  it('goes back into a chase with dips left, otherwise starts fresh', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a, { style: 'chase', first: first(800) });
+    const result = run(500, { context: { kind: 'challenge', challengeId: id } });
+    await settled(w, w.b.submitRun(result));
+    expect(w.b.retryRun(result)).toEqual({ seed: 5, context: result.context });
+    await answer(w, w.b, id, 900);
+    await w.pass(3000);
+    expect(w.b.retryRun(result).context).toEqual({ kind: 'free' });
+  });
+});
