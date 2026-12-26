@@ -100,6 +100,9 @@ function drawGauge(ctx: CanvasRenderingContext2D, box: Box, pic: Picture, c: Col
   const fill = Math.max(3, tube.h * pic.gauge);
   drawWater(ctx, { x: tube.x, y: tube.y + tube.h - fill, w: tube.w, h: fill }, timeMs);
   ctx.restore();
+  // The water has drawn paths of its own by now.
+  ctx.beginPath();
+  ctx.roundRect(tube.x, tube.y, tube.w, tube.h, 7);
   ctx.lineWidth = 2;
   ctx.strokeStyle = pic.gaugeWarn ? c.accent : c['line-strong'];
   ctx.stroke();

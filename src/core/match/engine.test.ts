@@ -246,6 +246,31 @@ describe('settling robustly', () => {
     expect(r.server.stats).toHaveLength(1);
   });
 
+  it('waits until a move is confirmed before the otter answers or a result is paid', async () => {
+    const { r, id } = await finishedMatch();
+    const deps = r.phoneB.deps();
+    let answered = false;
+    // The winning move is on screen, but the server has not accepted it yet.
+    const slow = createEngine({
+      ...deps,
+      db: {
+        get: (coll, docId) => {
+          const doc = deps.db.get(coll, docId);
+          return doc && coll === pebbles.collection && !answered ? { ...doc, pending: true, rev: doc.rev - 1 } : doc;
+        },
+        list: (coll) => deps.db.list(coll),
+        load: (coll) => deps.db.load(coll),
+        set: (...args) => deps.db.set(...args),
+        del: (...args) => deps.db.del(...args),
+      },
+    });
+    const run = slow.settle(pebbles, id, B, 'Ana');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(r.server.grants).toHaveLength(0);
+    answered = true;
+    expect((await run).granted.shells).toBe(10);
+  });
+
   it('reports what was earned without waiting for the statistics and the feed', async () => {
     const { r, id } = await finishedMatch();
     const deps = r.phoneB.deps();
@@ -445,33 +470,6 @@ describe('cleanup', () => {
     expect(r.server.docs.has(`${marksCollection(pebbles)}/${finished[0]}.ana`)).toBe(false);
     expect(r.server.docs.has(`${marksCollection(pebbles)}/${finished[1]}.ana`)).toBe(true);
     expect(r.phoneA.list(sealedCollection(pebbles))).toHaveLength(0);
-  });
-});
-
-describe('a slow connection', () => {
-  it('waits until a move is confirmed before the otter answers or a result is paid', async () => {
-    const { r, id } = await finishedMatch();
-    const deps = r.phoneB.deps();
-    let answered = false;
-    // The winning move is on screen, but the server has not accepted it yet.
-    const slow = createEngine({
-      ...deps,
-      db: {
-        get: (coll, docId) => {
-          const doc = deps.db.get(coll, docId);
-          return doc && coll === pebbles.collection && !answered ? { ...doc, pending: true, rev: doc.rev - 1 } : doc;
-        },
-        list: (coll) => deps.db.list(coll),
-        load: (coll) => deps.db.load(coll),
-        set: (...args) => deps.db.set(...args),
-        del: (...args) => deps.db.del(...args),
-      },
-    });
-    const run = slow.settle(pebbles, id, B, 'Ana');
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    expect(r.server.grants).toHaveLength(0);
-    answered = true;
-    expect((await run).granted.shells).toBe(10);
   });
 });
 

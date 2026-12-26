@@ -31,7 +31,7 @@ function SearchField({ value, onChange }: { value: string; onChange: (q: string)
     const timer = window.setTimeout(() => {
       sent.current = text.trim();
       onChange(text.trim());
-    }, SEARCH_DELAY_MS);
+    }, text.trim() ? SEARCH_DELAY_MS : 0); // clearing takes effect at once
     return () => window.clearTimeout(timer);
   }, [text, onChange]);
   return (

@@ -2,6 +2,7 @@ import { useReducedMotion } from '@/core/fx';
 import { useMe, usePartner } from '@/core/sdk';
 import { Card, OtterAvatar, Section } from '@/core/ui';
 import { useKelpTug } from '@/kits/arcade-kit';
+import type { KelpTugWeek } from '@/kits/arcade-kit';
 import { Frond, KelpCrown, Rope } from '../art/Rope';
 import { beads, captainLine, captainView, knotsLabel, leaves, ropeOffset } from '../logic/weekly';
 
@@ -18,10 +19,14 @@ function Beads({ knots, color, mirror }: { knots: number; color: string; mirror?
 }
 
 export function KelpTugCard() {
+  return <RopeCard week={useKelpTug()} />;
+}
+
+export function RopeCard({ week }: { week: KelpTugWeek }) {
   const me = useMe();
   const partner = usePartner();
   const still = useReducedMotion();
-  const { myKnots, partnerKnots, together, captainLastWeek } = useKelpTug();
+  const { myKnots, partnerKnots, together, captainLastWeek } = week;
   const idle = myKnots === 0 && partnerKnots === 0 && together === 0;
   const captain = captainView(captainLastWeek, me.id, partner?.id);
   const captainText = partner && captainLine(captain, me.name, partner.name);

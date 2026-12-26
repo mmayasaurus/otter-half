@@ -47,8 +47,8 @@ export function SeriesScore({ rounds, me, partner }: SeriesScoreProps) {
 
 // ---------------------------------------------------------------- live lobby
 
-function Swimmer({ person, ready, mood, side, high }: {
-  person: Parameters<typeof nameOf>[0]; ready: boolean; mood: OtterMood; side: 1 | -1; high: boolean;
+function Swimmer({ person, ready, resting, mood, side, high }: {
+  person: Parameters<typeof nameOf>[0]; ready: boolean; resting: boolean; mood: OtterMood; side: 1 | -1; high: boolean;
 }) {
   const calm = useCalm();
   return (
@@ -57,9 +57,9 @@ function Swimmer({ person, ready, mood, side, high }: {
       animate={high && !calm ? { x: side * 18, rotate: side * 8 } : { x: 0, rotate: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 14 }}
     >
-      <OtterAvatar look={person?.otter} size={104} mood={mood} animated={!calm} />
+      <OtterAvatar look={person?.otter} size={120} mood={mood} animated={!calm} />
       <p className="max-w-full truncate font-bold">{nameOf(person)}</p>
-      <span className={cx('flex h-7 items-center gap-1 rounded-pill px-2.5 text-sm font-bold', ready ? 'bg-good text-good-ink' : 'bg-surface-2 text-ink-2')}>
+      <span className={cx('flex h-7 items-center gap-1 rounded-pill px-2.5 text-sm font-bold', resting && !ready && 'invisible', ready ? 'bg-good text-good-ink' : 'bg-surface-2 text-ink-2')}>
         {ready && <Check size={15} aria-hidden="true" />}
         {ready ? copy.live.ready : copy.live.notReady}
       </span>
@@ -125,10 +125,10 @@ export function LiveLobby({ link, onSolo }: LiveLobbyProps) {
   return (
     <Screen title={game?.title ?? MODEL_BADGE['live-versus']} subtitle={variant?.title} tone="play" footer={footer}>
       <PartnerGate partner={partner}>
-        <div className="relative flex flex-col gap-5 pt-6" data-testid="ak-live-lobby" data-status={link.status}>
+        <div className="relative flex flex-col gap-5 pt-[12dvh]" data-testid="ak-live-lobby" data-status={link.status}>
           <div className="flex items-start">
-            <Swimmer person={me} ready={ready} high={counting} side={1} mood={counting ? 'excited' : ready ? 'happy' : 'calm'} />
-            <Swimmer person={partner} ready={theirReady} high={counting} side={-1} mood={counting ? 'excited' : theirReady ? 'happy' : here ? 'calm' : 'sleepy'} />
+            <Swimmer person={me} ready={ready} resting={!!line} high={counting} side={1} mood={counting ? 'excited' : ready || line ? 'happy' : 'calm'} />
+            <Swimmer person={partner} ready={theirReady} resting={!!line} high={counting} side={-1} mood={counting ? 'excited' : theirReady || (line && here) ? 'happy' : here ? 'calm' : 'sleepy'} />
           </div>
           {(link.rounds.length > 0 || line) && me && partner && <SeriesScore rounds={link.rounds} me={me} partner={partner} />}
           <p className="text-balance text-center font-display text-xl" role="status">
@@ -202,7 +202,7 @@ export function SplitScreen({ top, bottom, divider }: SplitScreenProps): ReactNo
   return (
     <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_28px_minmax(0,1fr)]" data-testid="ak-split">
       <div className="min-h-0 rotate-180 touch-none overflow-hidden">{top}</div>
-      <div className="flex items-center justify-center overflow-hidden bg-tone-soft text-sm font-bold">{divider}</div>
+      <div className="flex items-center justify-center overflow-hidden border-y-2 border-line-strong bg-tone-soft text-sm font-bold">{divider}</div>
       <div className="min-h-0 touch-none overflow-hidden">{bottom}</div>
     </div>
   );

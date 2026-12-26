@@ -21,21 +21,27 @@ export function SetupScreen({ onOver }: { onOver(): void }): ReactElement {
   const [step, setStep] = useState(0);
 
   // Leaving by any door counts as done: setup never comes back by itself.
-  const over = useRef(onOver);
-  over.current = onOver;
   const here = useRef(false);
+  const told = useRef(false);
+  const end = useRef<() => void>(() => undefined);
+  end.current = () => {
+    if (told.current) return;
+    told.current = true;
+    onOver();
+  };
   useEffect(() => {
     here.current = true;
     return () => {
       here.current = false;
+      // Development mounts twice in a row; that is not leaving.
       setTimeout(() => {
-        if (!here.current) over.current();
+        if (!here.current) end.current();
       }, 0);
     };
   }, []);
 
   const leave = (): void => {
-    onOver();
+    end.current();
     nav.go('/', { replace: true });
   };
   const next = (): void => {

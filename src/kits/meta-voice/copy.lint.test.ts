@@ -20,6 +20,7 @@ describe('copy lint', () => {
     expect(STRINGS, `${path} must export a flat STRINGS record`).toBeTypeOf('object');
     const module = path.replace(/^\/src\/(features|kits|core)\//, '').replace(/\/strings(\.spicy)?\.ts$/, '$1');
     const problems = lintStrings(STRINGS!, COPY_ALLOW).map((problem) => `${module} › ${problem}`);
-    expect(problems, `\n${problems.join('\n')}\n`).toEqual([]);
+    // One printable line per problem, once; toEqual([]) would print the whole list a second time as a diff.
+    if (problems.length > 0) expect.fail(`${problems.length} to fix\n${problems.join('\n')}\n`);
   });
 });

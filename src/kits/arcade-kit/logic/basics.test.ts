@@ -1,6 +1,7 @@
 // Scores, seeds, comfort, codec, sealed keys, rope (spec 11).
 import { describe, expect, it } from 'vitest';
 import type { ScoreSpec } from '../types';
+import { holdTarget, shownBest, stillSealed } from './bests';
 import { byComfort } from './comfort';
 import {
   GHOST_MAX_BYTES, createInputLog, decodeInputs, decodedSize, encodeInputs, ghostCursor, ghostFits,
@@ -171,6 +172,34 @@ describe('sealed', () => {
     const voided = pairView<number>(open({ void: true, at: 1 }), open({ v: 7, at: 2 }));
     expect(voided).toMatchObject({ mineVoid: true, theirs: 7, open: true });
     expect(voided.mine).toBeUndefined();
+  });
+});
+
+describe('bests behind a seal', () => {
+  const day = { today: '2026-12-25', challengeOpen: false };
+  const pair = (open: boolean, theirsIn: boolean) => ({ open, theirsIn });
+  it('reads the scope', () => {
+    expect(holdTarget('c.abc')).toEqual({ kind: 'challenge', id: 'abc' });
+    expect(holdTarget('d.2026-12-25')).toEqual({ kind: 'daily', raftDay: '2026-12-25' });
+    expect(holdTarget('x.1')).toBeUndefined();
+    expect(holdTarget('')).toBeUndefined();
+  });
+  it('is sealed until the pair opens, the challenge closes or the day is over', () => {
+    const c = holdTarget('c.abc');
+    expect(stillSealed(c, pair(false, true), day)).toBe(true);
+    expect(stillSealed(c, pair(false, false), { ...day, challengeOpen: true })).toBe(true); // the entry is on its way
+    expect(stillSealed(c, pair(false, false), day)).toBe(false);
+    expect(stillSealed(c, pair(true, true), { ...day, challengeOpen: true })).toBe(false);
+    const on = (raftDay: string, theirsIn: boolean) => stillSealed(holdTarget(`d.${raftDay}`), pair(false, theirsIn), day);
+    expect([on('2026-12-25', false), on('2026-12-25', true), on('2026-12-24', true), on('2026-12-24', false), on('2026-12-22', true)])
+      .toEqual([true, true, true, false, false]);
+  });
+  it('shows the best before it meanwhile', () => {
+    const doc = { score: 9, at: 2, comfort: 'calm' as const, prev: { score: 5, at: 1, comfort: 'choppy' as const } };
+    expect(shownBest(doc, 'jo', true)).toEqual({ memberId: 'jo', score: 5, at: 1, comfort: 'choppy' });
+    expect(shownBest(doc, 'jo', false)).toMatchObject({ score: 9, comfort: 'calm' });
+    expect(shownBest({ score: 9 }, 'jo', true)).toBeUndefined();
+    expect(shownBest({ runs: 2 } as object, 'jo', false)).toBeUndefined();
   });
 });
 

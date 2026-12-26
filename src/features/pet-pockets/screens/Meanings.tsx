@@ -24,8 +24,8 @@ export function MeaningsScreen(): ReactNode {
   const [cove] = useCoveSettings();
   const [playing, setPlaying] = useState<{ call: OtterCall; n: number } | null>(null);
   return (
-    <Screen title={S.meanings.title}>
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 flex items-center gap-3 border-b border-line bg-bg px-4 py-2">
+    <Screen title={S.meanings.title} headerExtra={
+      <div className="flex items-center gap-3 pb-2">
         <span className="shrink-0">
           {playing
             ? <OtterReaction key={playing.n} memberId={me.id} call={playing.call} size={76} silent={cove.quietCalls} onDone={() => setPlaying(null)} />
@@ -33,6 +33,7 @@ export function MeaningsScreen(): ReactNode {
         </span>
         <p className="text-sm text-ink-2">{S.meanings.lead}</p>
       </div>
+    }>
       <div className="flex flex-col gap-3">
         {OTTER_CALLS.map(({ id }) => (
           <MeaningRow key={id} call={id} saved={meanings.get(id)?.text ?? ''} asked={isCall(asked) && asked === id} meId={me.id}
@@ -68,7 +69,7 @@ function MeaningRow({ call, saved, asked, meId, onPlay }: { call: OtterCall; sav
       <div ref={row} data-row={call}>
         <div className="flex items-center gap-2 pl-1">
           <span className="text-tone"><CallGlyph call={call} /></span>
-          <h2 className="flex-1 text-lg capitalize">{call}</h2>
+          <h2 className="flex-1 text-lg">{call}</h2>
           <IconButton label={S.meanings.play(call)} icon={Volume2} onClick={onPlay} />
         </div>
         <TextField label={S.meanings.field(call)} hideLabel placeholder={defaultLabel(call)} value={value} enterKeyHint="done"

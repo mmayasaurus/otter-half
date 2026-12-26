@@ -11,7 +11,8 @@ const points = (text: string): number => Array.from(text).length;
 // ---- too-long -------------------------------------------------------------------------------------------
 
 const BUDGET: Readonly<Record<string, number>> = {
-  partner: 12, sender: 12, name: 12, a: 12, b: 12, winner: 12, me: 12,
+  partner: 12, sender: 12, name: 12, a: 12, b: 12, winner: 12, me: 12, actor: 12,
+  actors: 29, // two names and " and "
   otter: 10, n: 3, count: 3,
   game: 16, feature: 16, list: 16, album: 16, title: 16, thing: 16,
 };

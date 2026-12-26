@@ -128,6 +128,9 @@ await saveDrawing('party-date-night.sketches', `${stageId}.${me.id}`, d, { seale
 const theirs = useStoredDrawingState('party-date-night.sketches', `${stageId}.${partner.id}`);
 ```
 
+Both partners must pass the same `sealed` key **and the same collection**. With `inkShard`, take the shard from the
+round (when it started), not from today's date: a pair saved on either side of the end of a month would never open.
+
 Reading a drawing loads its whole collection. Use `inkShard` and keep the collection name next to the id.
 
 ## Do and don't
@@ -155,4 +158,4 @@ Reading a drawing loads its whole collection. Use `inkShard` and keep the collec
   counts.
 - **Extra prop** `tipColor` on `DrawingReplay`, for your own drawings: the default pen tip is the partner's colour.
 - **Hand without a session** (dev pages) is kept on the device.
-- The playground lives in `dev/`, where the dev server can open it directly, not in `demo/`.
+- **A cap of one line** is worded "Your one line is used."

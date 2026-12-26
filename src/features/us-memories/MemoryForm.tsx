@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import { ImagePlus } from 'lucide-react';
 import { haptics, prefersReducedMotion, sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { newId, setPresenceRoute, useConnection } from '@/core/sdk';
+import { newId, useConnection } from '@/core/sdk';
 import { Button, Chip, ChipGroup, Menu, Screen, TextArea, TextField, confirmDialog, cx, toast } from '@/core/ui';
 import { RefChip, SyncWave, WhoChips, useHandoff, type Keepsake, type UsRef } from '@/kits/us-common-kit';
 import { useSealedPair } from '@/kits/us-seal-kit';
@@ -138,10 +138,6 @@ function Form({ heading, action, initial, order: startOrder, meta, item, from, w
   const file = useRef<HTMLInputElement>(null);
   const set = <K extends keyof MemoryInput>(key: K, value: MemoryInput[K]): void => setForm((f) => ({ ...f, [key]: value }));
 
-  useEffect(() => {
-    setPresenceRoute(`/f/${ID}`);
-    return () => setPresenceRoute(null);
-  }, []);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial) || order.join() !== startOrder.join();
   const touched = !!(form.title.trim() || form.caption.trim() || form.side.trim());
   useEffect(() => {

@@ -343,8 +343,9 @@ export function Thread({ me, partner, space, online, partnerOnline, here, apart,
         </div>
       ) : null}
       {empty ? (
-        <div className="my-auto">
-          <EmptyState icon={<Floating me={me} partner={partner} size={92} />} title={emptyLine(dailySeed('us-chat.empty'))} body={partner ? undefined : t('unpaired.note')} />
+        <div className="my-auto flex flex-col items-center gap-2 pb-6">
+          <Floating me={me} partner={partner} size={92} />
+          <EmptyState title={emptyLine(dailySeed('us-chat.empty'))} />
         </div>
       ) : view.atBeginning && settled ? <Beginning me={me} partner={partner} createdAt={space.createdAt} /> : null}
     </>

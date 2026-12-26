@@ -33,8 +33,8 @@ export interface CoopRecordDoc { value: number; better: 'higher' | 'lower'; at: 
 
 export const bestId = (gameId: string, variantId: string, memberId: string): string => `${gameId}.${variantId}.${memberId}`;
 
-/** The partner's best as this phone may show it. */
-function partnerBest(gameId: string, variantId: string, partnerId: string): BestEntry | undefined {
+/** The partner's best as this phone may show it; useBests says the same from live documents. */
+export function readPartnerBest(gameId: string, variantId: string, partnerId: string): BestEntry | undefined {
   const doc = readData<BestDoc>(C.bests, bestId(gameId, variantId, partnerId));
   const target = holdTarget(doc?.hold ?? '');
   const sealed = !!doc?.hold && stillSealed(target, readPair(doc.hold), {
@@ -134,7 +134,7 @@ async function process(raw: RunResult): Promise<RunOutcome> {
   const myId = bestId(gameId, variantId, me.id);
   const mine = readData<BestDoc>(C.bests, myId);
   const previousBest = typeof mine?.score === 'number' ? mine.score : undefined;
-  const theirs = partner ? partnerBest(gameId, variantId, partner.id)?.score : undefined;
+  const theirs = partner ? readPartnerBest(gameId, variantId, partner.id)?.score : undefined;
   const personalBest = isBetter(spec, score, previousBest);
   const raftBest = personalBest && isBetter(spec, score, theirs);
   const ops: BatchOp[] = [];

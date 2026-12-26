@@ -99,7 +99,7 @@ export function Stash({ us }: { us: Us }): ReactElement {
   };
   return (
     <Screen title="Open-when stash" subtitle="Letters for moments you can't be there for.">
-      <div className="flex flex-col gap-6" data-still={still ? '' : undefined}>
+      <div className="flex flex-col gap-1" data-still={still ? '' : undefined}>
         <Card className="flex flex-col gap-3" data-crate={count}>
           <Crate letters={letters} us={us} />
           <h2 className="sr-only">My crate</h2>

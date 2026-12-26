@@ -9,7 +9,7 @@ import { findGame } from '../hooks/useDip';
 import { useShore } from '../hooks/useShore';
 import { dayAndMonth, longDay, monthName } from '../logic/dayWords';
 import { layoutShoreline, shoreCountLabel } from '../logic/shoreline';
-import type { MonthStrip, ShellSpot } from '../logic/shoreline';
+import type { MonthStrip, ShellSpot, ShoreDay } from '../logic/shoreline';
 
 const MONTHS_AT_A_TIME = 6;
 const titleOf = (gameId: string): string => findGame(gameId)?.title ?? 'a pool from another tide';
@@ -41,10 +41,13 @@ function Month({ strip, onPick }: { strip: MonthStrip; onPick: (spot: ShellSpot)
 }
 
 export function ShorelineScreen() {
+  return <Beach days={useShore()} />;
+}
+
+export function Beach({ days }: { days: ShoreDay[] }) {
   const nav = useNav();
   const me = useMe();
   const still = useReducedMotion();
-  const days = useShore();
   const strips = useMemo(() => layoutShoreline(days), [days]);
   const best = useStats('arcade-daily-dip').me.bestScore;
   const [months, setMonths] = useState(MONTHS_AT_A_TIME);

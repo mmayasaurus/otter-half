@@ -25,7 +25,7 @@ function CompactCard({ card }: { card: ReportCard }) {
   );
   const { link } = card;
   // The row scrolls sideways; above about 150% text it stands up as a column instead.
-  const box = 'w-[17rem] shrink-0 snap-start overflow-hidden text-left @max-[15em]:w-full';
+  const box = 'flex w-[17rem] shrink-0 snap-start flex-col justify-start overflow-hidden text-left @max-[15em]:w-full';
   return link ? (
     <Card padded={false} onClick={() => go(link)} className={box}>{inner}</Card>
   ) : (

@@ -137,6 +137,7 @@ export function InstallCoach(): ReactElement {
   const code = useMemo(() => (raft ? undefined : codeFromSearch(search)), [raft, search]);
   const look = usePeek(code);
   const [note, setNote] = useState(false);
+  const keys = env.hooks.useRaftKey().available; // without them, a second device comes aboard with a code
   const mode = raft ? 'moved-in' : code && (look.state === 'found' || look.state === 'looking') ? 'invited' : 'fresh';
   const peek = look.state === 'found' ? look.peek : null;
   const url = code ? joinUrl(env.device.origin(), code) : env.device.origin();
@@ -171,11 +172,11 @@ export function InstallCoach(): ReactElement {
               <h1 className="text-[1.85rem] leading-tight text-ink">{t(mode === 'moved-in' ? 'install.moved.title' : 'install.title')}</h1>
               <p className="mt-2 text-ink-2">
                 {t(mode === 'moved-in'
-                  ? family === 'ios' ? 'install.moved.body' : 'install.moved.body.android'
+                  ? family === 'ios' ? (keys ? 'install.moved.body' : 'install.moved.body.link') : 'install.moved.body.android'
                   : family === 'ios' ? 'install.lead' : family === 'android' ? 'install.lead.android' : 'install.desktop.title')}
               </p>
               {mode === 'moved-in' && family === 'ios' && (
-                <Button className="mt-3" variant="secondary" onClick={() => env.nav.go('/welcome/raft-key')}>{t('install.moved.btn')}</Button>
+                <Button className="mt-3" variant="secondary" onClick={() => env.nav.go(keys ? '/welcome/raft-key' : '/settings/recovery')}>{t(keys ? 'install.moved.btn' : 'install.moved.btn.link')}</Button>
               )}
             </div>
           </>
@@ -209,7 +210,7 @@ export function InstallCoach(): ReactElement {
           </div>
         )}
       >
-        <p className="text-ink-2">{t(`install.note.${family}` as StringKey)}</p>
+        <p className="text-ink-2">{t((family === 'ios' && !keys ? 'install.note.ios.link' : `install.note.${family}`) as StringKey)}</p>
       </Sheet>
     </Frame>
   );

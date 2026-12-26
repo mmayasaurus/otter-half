@@ -1,6 +1,6 @@
 // The thumb zone: tools, undo, the comfort action, the large-text line reader and the cursor pad.
 import type { ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleDot, Eye, PawPrint, Pencil, Redo2, Undo2, Waves } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleDot, PawPrint, Pencil, Redo2, Undo2, Waves } from 'lucide-react';
 import { Button, IconButton, SegmentedControl, cx } from '@/core/ui';
 import type { ComfortLevel } from '@/kits/arcade-kit';
 import { clueOf, clueText, lineName, type Axis, type Clues } from '../logic/clues';
@@ -33,26 +33,24 @@ export function ToolBar({ tool, onTool, canUndo, canRedo, onUndo, onRedo, comfor
 }) {
   return (
     <div className="flex flex-none flex-col gap-2 px-3 pb-3 pt-1" data-testid="ss-tools">
-      {pad}
       <div className={cx('flex items-center gap-2', mirror && 'flex-row-reverse')}>
-        {!pad && (
-          <SegmentedControl<Tool>
-            label="Tool" className="min-w-0 flex-1" value={tool} onChange={onTool}
-            options={[{ value: 'trace', label: 'Trace', icon: Pencil }, { value: 'pebble', label: 'Pebble', icon: CircleDot }]}
-          />
-        )}
-        <div className={cx('flex flex-none gap-1', pad && 'flex-1')}>
-          <IconButton label="Undo" icon={Undo2} variant="soft" disabled={!canUndo || disabled} onClick={onUndo} />
-          <IconButton label="Redo" icon={Redo2} variant="soft" disabled={!canRedo || disabled} onClick={onRedo} />
-        </div>
-        {comfort === 'calm' && <Button variant="secondary" icon={PawPrint} disabled={disabled} onClick={onAsk} className="flex-none">Sniff</Button>}
-        {comfort === 'rolling' && (
-          <Button variant="secondary" icon={pad ? Waves : Eye} disabled={disabled} onClick={onAsk} className="flex-none" aria-label="Tide check">Check</Button>
-        )}
+        <IconButton label="Undo" icon={Undo2} variant="soft" disabled={!canUndo || disabled} onClick={onUndo} />
+        <IconButton label="Redo" icon={Redo2} variant="soft" disabled={!canRedo || disabled} onClick={onRedo} />
+        <span className="flex-1" />
+        {comfort === 'calm' && <Button variant="secondary" icon={PawPrint} disabled={disabled} onClick={onAsk}>Sniff</Button>}
+        {comfort === 'rolling' && <Button variant="secondary" icon={Waves} disabled={disabled} onClick={onAsk}>Tide check</Button>}
       </div>
+      {pad || (
+        <SegmentedControl<Tool>
+          label="Tool" value={tool} onChange={onTool}
+          options={mirror ? [PEBBLE, TRACE] : [TRACE, PEBBLE]}
+        />
+      )}
     </div>
   );
 }
+const TRACE = { value: 'trace' as const, label: 'Trace', icon: Pencil };
+const PEBBLE = { value: 'pebble' as const, label: 'Pebble', icon: CircleDot };
 
 export function CursorPad({ onMove, onApply, mirror }: { onMove: (dCol: number, dRow: number) => void; onApply: (tool: Tool) => void; mirror: boolean }) {
   const key = (label: string, icon: typeof ArrowUp, col: number, row: number, place: string): ReactNode => (

@@ -1,6 +1,6 @@
 // The no-fault lint (spec 4.15). Pure: strings in, issues out.
 import type { CopyIssue, CopyRule, LintOpts } from '../types';
-import { excerptOf, hasSegment, isNudgeKey, lowerPlaceholders, replaceNames } from './keys';
+import { excerptOf, hasSegment, isNudgeKey, lowerPlaceholders, replaceNames, straighten } from './keys';
 import {
   ACCOUNTING, ACRONYMS, BUTTON_SHAME, GIFT, OBLIGATION, REASSURANCE, RULES, RULE_ORDER,
 } from './rules';
@@ -37,17 +37,16 @@ function patterns(): Compiled {
 
 const STRIPPED: readonly CopyRule[] = ['guilt', 'streak-shame', 'countdown'];
 
-const PERSON = /\{(partner|sender|name|a|b|winner)\}/g;
+const PERSON = /\{(partner|sender|name|a|b|winner|actors?)\}/g;
 const OTTER = /\{(otter|otterName)\}/g;
+/** Spelled out, it is still the partner: "Your partner is waiting" is the same finger pointed. */
+const YOUR_PARTNER = /\byour partner\b/gi;
 
 function normalise(raw: string, names: readonly string[] | undefined): string {
-  const text = raw
-    .normalize('NFKC')
-    .replace(/[\u2018\u2019\u201B\u2032]/g, "'")
-    .replace(/[\u201C\u201D\u201F\u2033]/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return lowerPlaceholders(replaceNames(text, names, '{p}')).replace(PERSON, '{p}').replace(OTTER, '{o}');
+  return lowerPlaceholders(replaceNames(straighten(raw), names, '{p}'))
+    .replace(PERSON, '{p}')
+    .replace(YOUR_PARTNER, '{p}')
+    .replace(OTTER, '{o}');
 }
 
 function shouting(text: string, nudge: boolean): string | null {

@@ -29,7 +29,8 @@ export function RescueScreen({ voyage, rid }: { voyage: Voyage; rid: string }) {
   useEffect(() => { if (isPass) nav.go(`/level/${passLevel}`, { replace: true }); }, [isPass, passLevel, nav]);
 
   const status = data ? effectiveStatus(data, now()) : undefined;
-  // Opened as the helper: the board stays on screen even if the author takes it back meanwhile.
+  // Opened as the helper: the board stays on screen even if the author takes it back meanwhile, and while my own
+  // return is still on its way to the server (it may be refused and come back). The helper view leaves by itself.
   const helping = !!data && data.kind === 'wheel' && data.from !== me.id && status === 'open';
   const [entered, setEntered] = useState(false);
   useEffect(() => { if (helping) setEntered(true); }, [helping]);
@@ -50,12 +51,12 @@ export function RescueScreen({ voyage, rid }: { voyage: Voyage; rid: string }) {
       </Screen>
     );
   }
-  if (data && rescue && start && data.from !== me.id && (status === 'open' || (entered && status !== 'returned'))) {
+  if (data && rescue && start && data.kind === 'wheel' && data.from !== me.id && (status === 'open' || entered)) {
     return <HelperView key={rid} rescue={rescue} partner={partner} initial={start} />;
   }
   if (data && rescue && status === 'returned') return <ReplayView key={rid} rescue={rescue} me={me} partner={partner} saved={mine} />;
 
-  if (data && status === 'open') {
+  if (data && (status === 'open' || busy)) {
     const playMyself = async (): Promise<void> => {
       setBusy(true);
       const result = await cancelRescue(rid);

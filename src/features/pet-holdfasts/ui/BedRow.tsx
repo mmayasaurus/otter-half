@@ -97,7 +97,7 @@ export function BedRow({ g, garden, tending, onJoin, onOpen }: TendProps & { onO
 }
 
 const TwoPaws = (): ReactNode => (
-  <span className="flex -space-x-1" aria-hidden="true"><PawPrint size={16} className="-rotate-12" /><PawPrint size={16} className="rotate-12" /></span>
+  <span className="flex" aria-hidden="true"><PawPrint size={15} className="-rotate-12 fill-current" /><PawPrint size={15} className="rotate-12 fill-current" /></span>
 );
 
 /** The same control at full width, for the detail screen. */

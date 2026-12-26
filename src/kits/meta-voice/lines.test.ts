@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GLOSSARY, TERM } from './glossary';
-import { LABEL, SEALED } from './labels';
+import { LABEL, LIMITS, SEALED } from './labels';
 import { lintStrings } from './lint/lintStrings';
-import { EMOJI } from './lint/lintShape';
+import { EMOJI, lintShape, measure } from './lint/lintShape';
 import { BANK } from './lines';
 import { say } from './say';
+import { fill } from './text';
 import type { Entry, Family, LineKey, Vars } from './types';
 
 const KEYS = Object.keys(BANK) as LineKey[];
@@ -54,9 +55,40 @@ describe('the line bank', () => {
     }
   });
 
+  it('fits solo and plain lines in the space of the line they replace', () => {
+    for (const key of KEYS) {
+      const { solo, calm } = families(BANK[key]);
+      for (const line of [...list(solo), ...list(calm)]) {
+        expect(lintShape({ [key]: line }).filter((issue) => issue.rule === 'too-long'), key).toEqual([]);
+        if (key.endsWith('.chip')) expect(measure(line), key).toBeLessThanOrEqual(LIMITS.chip);
+      }
+    }
+  });
+
+  it('gives stored lines one wording, so one phone\'s setting never reaches the other', () => {
+    for (const key of KEYS.filter((name) => /^(notice|feed)\./.test(name))) {
+      expect(Object.keys(families(BANK[key])), key).toEqual(['text']);
+    }
+  });
+
+  it('counts one thing as one', () => {
+    for (const key of KEYS) for (const line of list(families(BANK[key]).text).filter((text) => text.includes('{n}'))) {
+      const one = fill(line, { ...VARS, n: 1, partner: 'Alex' });
+      expect(one, key).not.toMatch(/(?<!\d)1 (?:\w+ )?[a-z]+s\b|(?<!\d)1 [A-Z]\w+s\b|(?<!\d)1 \w+ Days\b/i);
+    }
+    expect(say('feed.bothIn', { n: 1 })).toBe('We both showed up. That makes 1 Together Day.');
+    expect(say('feed.bothIn', { n: 34 })).toBe('We both showed up. That makes 34 Together Days.');
+    expect(say('milestone.days.title', { n: 1 })).toBe('1 Together Day');
+    expect(say('milestone.days.title', { n: 50 })).toBe('50 Together Days');
+    expect(say('milestone.days.line', { n: 1 })).toBe('1 day you both showed up. Not in a row. Just yours.');
+    expect(say('milestone.days.line', { n: 50 })).toBe('50 days you both showed up. Not in a row. Just yours.');
+    expect(say('notice.turn.bundle.title', { n: 1 })).toBe('1 thing waiting on the Raft');
+    expect(say('notice.turn.bundle.title', { n: 3 })).toBe('3 things waiting on the Raft');
+  });
+
   it('keeps the promised number of variants', () => {
-    for (const part of ['morning', 'midday', 'evening', 'late'] as const) expect(BANK[`greet.${part}`]).toHaveLength(4);
-    expect(BANK.tucked).toHaveLength(10);
+    for (const part of ['morning', 'midday', 'evening', 'late'] as const) expect(BANK[`greet.${part}`].text).toHaveLength(4);
+    expect(BANK.tucked.text).toHaveLength(10);
     expect(BANK.loading.text).toHaveLength(7);
     expect(BANK['otter.idle']).toHaveLength(10);
     expect(BANK['otter.both']).toHaveLength(3);

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { setDeviceForTests } from '../env';
+import { shortName } from '../text';
 import { assertCopy } from './assert';
 import { COPY_CASES } from './cases';
 import { lintCopy } from './lintCopy';
@@ -50,6 +51,43 @@ describe('lintCopy', () => {
     expect(lintCopy({ 'notice.x': '{a} and {b} are aboard.' })[0]?.rule).toBe('blame-partner');
     expect(lintCopy({ 'notice.x': 'A parcel from {a} and {b} for the Cove' })).toEqual([]);
     expect(lintCopy({ 'notice.x': '{sender}: found the bakery' })).toEqual([]);
+  });
+
+  it('counts the actors of a Wake line as people', () => {
+    for (const who of ['{actor}', '{actors}']) for (const key of ['feed.x', 'notice.app.x.title']) {
+      for (const text of [`${who} hasn't answered`, `${who} is waiting for you`, `${who} forgot`]) {
+        expect(lintCopy({ [key]: text }).map((issue) => issue.rule), `${key}: ${text}`).toEqual(['blame-partner']);
+      }
+      expect(lintCopy({ [key]: `${who} finished a puzzle.` })).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['Your partner is waiting', 'blame-partner'],
+    ["Your partner hasn't answered yet", 'blame-partner'],
+    ['Waiting on your partner', 'blame-partner'],
+    ['Your partner forgot to play', 'blame-partner'],
+    ['You did more than your partner this week', 'blame-partner'],
+    ['Opens when your partner answers', 'blame-partner'],
+    ['Your partner spent 40 minutes in Word Dive', 'surveillance'],
+  ])('treats "your partner" as the partner: %s', (text, rule) => {
+    for (const key of ['line', 'notice.app.x.title']) {
+      expect(lintCopy({ [key]: text }).map((issue) => issue.rule), key).toContain(rule);
+    }
+  });
+  it('leaves kind uses of "your partner" alone', () => {
+    expect(lintCopy({ a: 'Shared with your partner.', b: 'You and your partner can both add to it.' })).toEqual([]);
+    expect(lintCopy({ 'notice.x': 'A note from your partner', 'notice.y': 'Your partner left you something' })).toEqual([]);
+    expect(lintCopy({ 'notice.x': 'Your partner is aboard' })[0]?.rule).toBe('blame-partner');
+  });
+
+  it('knows a name as shortName writes it', () => {
+    const blamed = (name: string) => lintCopy({ 'notice.x': `${shortName(name)} is waiting for you` }, { names: [name] });
+    for (const name of ['Alexandria Josephine', 'Alexandria-Josephine', 'Bartholomew\u2019s Heir', 'SAMANTHA JONES']) {
+      expect(blamed(name).map((issue) => issue.rule), shortName(name)).toEqual(['blame-partner']);
+    }
+    // The first word of this name is an ordinary word, and must not turn every "The …" into a person.
+    expect(lintCopy({ 'notice.x': 'The otters are back' }, { names: ['The Great Mango'] })).toEqual([]);
   });
 
   it('keeps excerpts short', () => {
@@ -118,6 +156,8 @@ describe('lintShape', () => {
     expect(measure('{sender} left {n} {n|bottle|bottles} in {game}, {other}')).toBe(
       12 + ' left '.length + 3 + 1 + 7 + ' in '.length + 16 + 2 + 8,
     );
+    expect(measure('{actor}')).toBe(12);
+    expect(measure('{actors}')).toBe('Maximilianne and Bartholomews'.length);
   });
 });
 
@@ -164,6 +204,13 @@ describe('assertCopy', () => {
     assertCopy('feed', 'Sam left a bottle.', names);
     assertCopy('toast', 'Saved for when Alex surfaces.', names);
     assertCopy('toast', `Saved for when ${'Z'.repeat(50)} surfaces.`, ['Z'.repeat(50)]);
+  });
+  it('knows a sender whose name was shortened for the notice', () => {
+    const compose = (name: string, rest: string) => () => assertCopy('notice', `${shortName(name)} ${rest}`, [name]);
+    expect(compose('Alexandria Josephine', 'is waiting for you')).toThrow('blame-partner');
+    expect(compose('Alexandria Josephine', "hasn't answered")).toThrow('blame-partner');
+    expect(compose('SAMANTHA JONES', 'left you something')).not.toThrow();
+    expect(compose('ALEXANDRIA-JOSEPHINE', 'left you something')).not.toThrow();
   });
   it('does nothing in production', () => {
     setDeviceForTests({ dev: false });

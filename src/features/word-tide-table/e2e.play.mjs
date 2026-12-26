@@ -29,6 +29,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   /** Runs in the page with the app's own modules. */
   const inApp = (page, fn, arg) => page.evaluate(fn, arg);
 
+  const unread = (page) => inApp(page, async (id) => {
+    const { db, session } = await import('/src/core/sdk/index.ts');
+    await db.load('core.inbox');
+    const me = session.get().me.id;
+    return db.list('core.inbox').filter((d) => d.data.feature === id && d.data.to === me && !d.data.readAt).length;
+  }, M);
+
   const guess = async (page, word) => {
     const rows = page.getByRole('img', { name: /^Guess/ });
     const before = await rows.count();
@@ -90,7 +97,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     const first = GUESSES[word.length].find((w) => w !== word);
     await type(a, 'q'.repeat(word.length));
     await a.keyboard.press('Enter');
-    await expect(a.getByText(/dictionary/i).first()).toBeVisible();
+    await expect(a.getByText(/dictionary|ashore/i).first()).toBeVisible();
     await shot('code-unknown-word', { only: 'a' });
     await expect(a.getByRole('img', { name: /^Guess/ })).toHaveCount(0);
     for (let i = 0; i < word.length; i++) await a.keyboard.press('Backspace');
@@ -230,12 +237,6 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect.poll(() => unread(a)).toBe(1);
     await shot('reveal-ready');
   });
-  const unread = (page) => inApp(page, async (id) => {
-    const { db, session } = await import('/src/core/sdk/index.ts');
-    await db.load('core.inbox');
-    const me = session.get().me.id;
-    return db.list('core.inbox').filter((d) => d.data.feature === id && d.data.to === me && !d.data.readAt).length;
-  }, M);
   const tide = {};
   await step('both watch the four acts and see the same tide', async () => {
     await Promise.all([button(a, 'Open the reveal').tap(), button(b, 'Open the reveal').tap()]);

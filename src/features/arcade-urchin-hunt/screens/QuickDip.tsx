@@ -23,6 +23,8 @@ import { useTouch } from '../ui/people';
 import { limitFor } from './SoloPool';
 
 const VARIANT = 'solo10';
+/** Long enough to see the blankets go on, short enough not to wait. */
+const END_BEAT_MS = 1100;
 /** A dated dip link reads as 'lobby' for the moment it takes to load the day. */
 const DAILY_LINK = /[?&]daily=\d{4}-\d{2}-\d{2}(&|$)/;
 
@@ -65,21 +67,15 @@ function Game({ setup, onDone, onQuit, onAgain }: { setup: Setup; onDone: (r: Ru
 
   const sent = useRef(false);
   useEffect(() => {
-    if (!state || status === 'open' || sent.current) return undefined;
+    if (!state || status === 'open' || sent.current) return;
     sent.current = true;
     const activeMs = run.clock.read();
     const ouches = ouchCount(state);
-    const result: RunResult = {
+    onDone({
       gameId: GAME, variantId: VARIANT, seed: run.seed, rulesVersion: RULES_VERSION, comfort, context, runId: setup.id, durationMs: activeMs,
       score: quickScore({ activeMs, ouches, hints: run.hints, safeCellsLeft: safeCellsLeft(state) }),
       detail: { ouches, hints: run.hints, cleared: status === 'cleared' ? 'yes' : 'no', opened: `${percentOpen(state)}%` },
-    };
-    // Long enough to see the blankets go on, short enough not to wait.
-    const timer = setTimeout(() => onDone(result), 1100);
-    return () => {
-      clearTimeout(timer);
-      sent.current = false;
-    };
+    });
   }, [state, status, run.clock, run.seed, run.hints, comfort, context, setup.id, onDone]);
 
   const waiting = state === null;
@@ -141,9 +137,20 @@ export function QuickDip() {
     nav.go('/run', { replace: true });
     start({ kind: 'free' }, newSeed());
   }, [nav, start]);
+  const current = useRef<string | null>(null);
+  useEffect(() => {
+    current.current = setup?.id ?? null;
+  }, [setup]);
+  // The result is sent at once, so leaving during the last ripple loses nothing; the screen follows a beat later.
   const finish = useCallback((result: RunResult) => {
-    setDone({ result });
-    submitRun(result).then((outcome) => setDone((d) => (d?.result === result ? { result, outcome } : d)), (error: unknown) => console.warn('urchin hunt: submitting a dip failed', error));
+    const sending = submitRun(result);
+    setTimeout(() => {
+      if (current.current === result.runId) setDone({ result });
+      sending.then(
+        (outcome) => setDone((d) => (d?.result === result ? { result, outcome } : d)),
+        (error: unknown) => console.warn('urchin hunt: submitting a dip failed', error),
+      );
+    }, END_BEAT_MS);
   }, []);
 
   const extra = useMemo(() => {

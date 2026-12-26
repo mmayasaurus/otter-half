@@ -102,6 +102,7 @@ function Shelf() {
                 key={r.week}
                 leading="🍾"
                 title={rangeLabel(r.from, r.to, true)}
+                clamp={false}
                 trailing={r.kept ? <Badge><span aria-hidden="true">📖</span><span className="sr-only">{text('report.kept')}</span></Badge> : undefined}
                 onClick={() => go(`/report/${r.week}`)}
               />
@@ -239,12 +240,12 @@ function OneReport({ week }: { week: string }) {
   const footer = !report || !reveal ? undefined : (
     <div className="flex flex-col gap-3">
       {step < 3 && <Dots step={step} />}
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         {step > 0 && <Button variant="ghost" size="lg" icon={ArrowLeft} aria-label={text('btn.back.aria')} onClick={() => onStep(step - 1)}>{LABEL.back}</Button>}
         {step < 3 ? (
-          <Button size="lg" className="flex-1" iconRight={ArrowRight} onClick={() => onStep(step + 1)}>{LABEL.next}</Button>
+          <Button size="lg" className="flex-auto" iconRight={ArrowRight} onClick={() => onStep(step + 1)}>{LABEL.next}</Button>
         ) : (
-          <Button size="lg" variant="secondary" className="flex-1" onClick={() => back()}>{LABEL.done}</Button>
+          <Button size="lg" variant="secondary" className="flex-auto" onClick={() => back()}>{LABEL.done}</Button>
         )}
       </div>
     </div>

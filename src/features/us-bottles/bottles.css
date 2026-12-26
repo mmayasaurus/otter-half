@@ -10,6 +10,9 @@
 .ub-waves__back { fill: color-mix(in srgb, var(--ub-water) 62%, var(--ub-sky)); animation: ub-drift 22s linear infinite; }
 .ub-waves__front { fill: var(--ub-water); height: 74% !important; animation: ub-drift 14s linear infinite reverse; }
 @keyframes ub-drift { to { transform: translateX(-50%); } }
+/* The water behind it is a slow gradient, so the pool fades out at its edges instead of matching one colour. */
+.ub-pool { position: relative; z-index: 1; width: 17rem; max-width: 100%; height: 72px; pointer-events: none; mask-image: radial-gradient(ellipse 50% 100% at 50% 34%, #000 58%, transparent 100%); }
+.ub-pool > span { display: block; height: 48px; background: var(--ub-water); }
 .ub-horizon { position: relative; height: 122px; flex: none; background: linear-gradient(180deg, var(--ub-sky), color-mix(in srgb, var(--oh-accent-soft) 60%, var(--ub-sky))); overflow: hidden; }
 .ub-horizon__sun { position: absolute; left: 13%; top: 26px; width: 44px; height: 44px; border-radius: 50%; background: var(--oh-select); opacity: 0.75; box-shadow: 0 0 0 9px color-mix(in srgb, var(--oh-select) 20%, transparent); }
 .ub-horizon__land { position: absolute; left: 30%; bottom: 14px; width: 42%; height: 30px; fill: color-mix(in srgb, var(--oh-cove) 26%, var(--ub-sky)); }

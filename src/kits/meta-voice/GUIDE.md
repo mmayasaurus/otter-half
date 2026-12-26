@@ -90,7 +90,7 @@ Also never: "Oops", "Uh-oh", "Whoops", "Sorry!" as an opener, "invalid", "illega
    comparison.
 3. **News about the partner is a gift, never a debt.** In any notification or nudge, the partner's name may only
    be the subject of a completed, generous act ("left", "sent", "made", "played", "joined") or follow "from",
-   "with", "for" or "by". The lint enforces this with a verb allow-list.
+   "with", "for" or "by". The lint enforces this with a verb allow-list (section 4.15, nudge mode).
 4. **Waiting belongs to things, not to people.** "Waiting for you" is the name of a tray of things. A person is
    never described as waiting.
 5. **Pooled, never split.** Totals for the Raft are shown. Who contributed what is never shown or implied.
@@ -212,7 +212,9 @@ Rules for every notification:
 - No "!", no question marks, no emoji in the title, no all-caps, no relative day words.
 - Names are passed through `shortName` (12 characters). Lengths are counted after placeholders are filled.
 - The title must make sense alone; the body may be dropped by the system.
-- A sealed notice shows only the two `SEALED` strings on the lock screen and in toasts. The real title appears
+- A sealed notice shows only a sealed line on the lock screen and in toasts: `SEALED.title`, or one of the eight fixed
+  lines `meta-notify` rotates by notice id (its section 6), all nudge-linted. `SEALED.body` is optional; `meta-notify`
+  shows no body. No name, no hint of the content, either way. The real title appears
   in the inbox once the app is open. Sealed is the default for surprises, private notes and all spicy content.
 - There are no strings for "your partner is waiting", "your otter is sad" or "you are about to lose". They do
   not exist in the bank and the lint rejects them.

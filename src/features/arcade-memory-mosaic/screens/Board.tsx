@@ -150,11 +150,11 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
   const peeking = comfort !== 'choppy' && !secret;
   const guideOn = peeking && (guidePref === 'on' || (guidePref === 'auto' && comfort === 'calm'));
 
-  const tones = useThemeColors(['bg', 'shell-soft', 'surface-2', 'surface', 'line', 'line-strong', 'shell', 'ink', 'select', 'cove-soft']);
+  const tones = useThemeColors(['bg', 'shell-soft', 'surface-2', 'surface', 'line', 'line-strong', 'shell', 'ink', 'select', 'cove', 'cove-soft']);
   const mine = seats.me.color;
   const theirs = partner?.color ?? tones['line-strong'];
   const colors = useMemo(() => ({
-    bg: tones['cove-soft'], sand: tones['surface-2'], tray: tones.bg, line: tones.line, rope: tones['shell-soft'], ropeDark: tones['line-strong'],
+    bg: tones['cove-soft'], water: tones.cove, sand: tones['surface-2'], tray: tones.bg, line: tones.line, rope: tones['shell-soft'], ropeDark: tones['line-strong'],
     glow: tones.select, ink: tones.ink, surface: tones.surface, mine, theirs,
   }), [tones, mine, theirs]);
 
@@ -307,8 +307,10 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
     return () => clearInterval(beat);
   }, [stage, mySeat, flushClock]);
   useEffect(() => {
-    if (paused) flushClock();
-  }, [paused, flushClock]);
+    if (!paused) return;
+    flushClock();
+    if (opened.current) markVisit(id, mySeat);
+  }, [paused, flushClock, id, mySeat]);
   const clockMs = data.elapsedMs
     ?? clocks.reduce((sum, c) => (c.id === perSeat(id, 0) || c.id === perSeat(id, 1) ? sum + (c.data?.ms ?? 0) : sum), 0) + unsaved;
 
@@ -527,9 +529,10 @@ function Tabletop({ puzzle, seats }: { puzzle: Puzzle; seats: Seats }) {
 function LidButton({ open, onOpen, children }: { open: boolean; onOpen: (open: boolean) => void; children: ReactNode }) {
   const pressed = useRef(0);
   const wasOpen = useRef(false);
-  const lift = (): void => {
+  const lift = (at: number): void => {
     if (!pressed.current) return;
-    const held = performance.now() - pressed.current > 350;
+    // The events' own times: a busy phone must not turn a tap into a long press.
+    const held = at - pressed.current > 350;
     pressed.current = 0;
     if (held || wasOpen.current) onOpen(false);
   };
@@ -539,11 +542,11 @@ function LidButton({ open, onOpen, children }: { open: boolean; onOpen: (open: b
       className="transition-transform active:scale-95 motion-reduce:transform-none relative flex size-11 flex-none touch-none items-center justify-center overflow-hidden rounded-control border-2 border-line-strong"
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
-        pressed.current = performance.now();
+        pressed.current = e.timeStamp;
         wasOpen.current = open;
         onOpen(true);
       }}
-      onPointerUp={lift} onPointerCancel={lift} onContextMenu={(e) => e.preventDefault()}
+      onPointerUp={(e) => lift(e.timeStamp)} onPointerCancel={(e) => lift(e.timeStamp)} onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();

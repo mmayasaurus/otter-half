@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { ArrowUpToLine, History, PawPrint, Undo2, Waves } from 'lucide-react';
-import { celebrate } from '@/core/fx';
+import { celebrate, haptics } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
 import { OfflineError, useMe, usePartner, type Doc, type Member } from '@/core/sdk';
@@ -151,6 +151,7 @@ function useBanner(): [number, (stage: number) => void] {
   const show = useCallback((next: number) => {
     setStage(next);
     celebrate('shells');
+    haptics.success();
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setStage(0), BANNER_MS);
   }, []);

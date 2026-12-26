@@ -272,7 +272,7 @@ describe('photos', () => {
     await settle(150);
     expect(raft.uploads).toEqual([]);
     expect(rows(COLL.meta)).toEqual([]);
-    expect(text()).toContain("Nothing's washed up yet");
+    await until(() => text().includes("Nothing's washed up yet"));
   });
 });
 

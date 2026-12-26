@@ -21,6 +21,8 @@ export const STRINGS = {
   'install.moved.body': 'The Home Screen app starts empty, so save your Raft key first. It walks you back aboard.',
   'install.moved.body.android': 'Install it and your Raft comes along; nothing to move.',
   'install.moved.btn': 'Save my Raft key',
+  'install.moved.body.link': 'The Home Screen app starts empty. Link it like a second device: get a code in the Locker, then tap Come back aboard in the new app.',
+  'install.moved.btn.link': 'Get a code',
   'install.ios.1': 'Tap the Share button',
   'install.ios.1.hint': 'The square with an arrow: bottom of the screen on iPhone, top on iPad.',
   'install.ios.1.other': 'The Share button is in the address bar or the ... menu.',
@@ -42,6 +44,7 @@ export const STRINGS = {
   'install.skip.btn': 'Carry on in the browser',
   'install.note.title': 'Before you carry on',
   'install.note.ios': "You can carry on in this tab. Three honest things: nudges only work from the Home Screen app; the Home Screen app starts empty, so moving in later needs your Raft key; and Safari can tidy a tab's data away after a week unused.",
+  'install.note.ios.link': "You can carry on in this tab. Three honest things: nudges only work from the Home Screen app; the Home Screen app starts empty, so moving in later takes a code from the Locker; and Safari can tidy a tab's data away after a week unused.",
   'install.note.android': 'You can carry on in this tab. Nudges and the app icon come with installing; your Raft is the same either way.',
   'install.note.desktop': 'You can look around here. Otter Half is laid out for a phone held upright.',
   'install.note.btn.go': 'Carry on',
@@ -75,7 +78,6 @@ export const STRINGS = {
   'raft.ideas': 'Or borrow one',
   'raft.btn.more': 'More ideas',
   'raft.btn.launch': 'Launch',
-  'raft.launching': 'Pushing off',
   'raft.offline': "No signal just now. Everything you chose is saved; try again when the tide's in.",
   'raft.error': 'Something slipped. Everything you chose is saved.',
 
@@ -84,7 +86,6 @@ export const STRINGS = {
   'invite.launched': '{raft} is afloat',
   'invite.starter': 'to get you started',
   'invite.good': 'Good until {date}',
-  'invite.aboard': '{n} ready to send',
   'invite.btn.share': 'Share invite',
   'invite.btn.copy': 'Copy code',
   'invite.btn.qr': 'Show QR',
@@ -119,7 +120,6 @@ export const STRINGS = {
   'basket.answer.help': "They'll see this after adding their own.",
   'basket.answer.pick': 'Pick a question',
   'basket.answer.other': 'Another question',
-  'basket.answer.field': 'Your answer',
   'basket.note': 'A note',
   'basket.note.field': 'Your note',
   'basket.gift': 'A small gift',
@@ -132,7 +132,6 @@ export const STRINGS = {
   'basket.tucked': 'Tucked in',
   'basket.untucked': 'Taken out. The draft is still here.',
   'basket.opened': 'Opened. Your words are safe here.',
-  'basket.empty': 'There was nothing in it yet.',
   'basket.offline': 'Changing it needs a connection. Your words are still here.',
   'basket.aboard': 'Your person is aboard already, so new things go to them another way.',
   'basket.receive.title': 'A basket from {name}',
@@ -191,7 +190,6 @@ export const STRINGS = {
   // First question (S9.3, S14)
   'first.title': 'A first question',
   'first.choose': 'Pick one to answer. It becomes your first question together.',
-  'first.field': 'Your answer',
   'first.btn': 'Tuck it in',
   'first.waiting': '{name} left a first answer. Add yours to open both.',
   'first.tucked': 'Tucked in. It opens when both are in.',
@@ -242,7 +240,6 @@ export const STRINGS = {
   'crates.shelf.nodate': 'The Pearl shelf opens at Bond {level}.',
   'crates.closed': '{title}, closed. Day {n}',
   'crates.open': '{title}, open',
-  'crates.pearls': '{n|Pearl|Pearls}',
 
   // Home: crates card
   'home.crates': 'Moving in',
@@ -318,7 +315,6 @@ export const STRINGS = {
 
   // Shared small things
   'error.retry': 'Something slipped.',
-  'step': 'Step {n}',
   'friend': 'your person',
 } as const;
 

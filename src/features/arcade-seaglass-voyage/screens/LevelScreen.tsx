@@ -78,7 +78,8 @@ function LevelRoom({ n, level, voyage, doc }: { n: number; level: LevelDef; voya
   const [busy, setBusy] = useState(false);
 
   const wheel = mine?.rescueId ? rescues.find((r) => r.id === mine.rescueId) : undefined;
-  const moored = !!wheel && isOpen(wheel.data, now());
+  // `busy`: a cancel shows at once on this phone but only counts when the server agrees.
+  const moored = !!wheel && (isOpen(wheel.data, now()) || busy);
   const returned = rescues.find((r) => r.data.kind === 'wheel' && r.data.level === n && r.data.from === me.id && r.data.status === 'returned' && !r.data.seen);
 
   // ?play=1 goes straight to the board that is waiting (a reload in the middle of a level, or a board just taken back).

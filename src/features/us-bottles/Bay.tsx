@@ -12,7 +12,7 @@ import { LIMITS, metaOf, routes, type Bottle as BottleRow } from './model';
 import { pickLine, sameWords, type BayPlace } from './logic';
 import { OpenBottle, ruleLine } from './NoteView';
 import { MainTabs } from './Paper';
-import { Driftwood, Horizon, Waves } from './Tide';
+import { Driftwood, Horizon, Pool } from './Tide';
 import { useBay, useBayNews, useNotesLoading, useSeenNotices, type Us } from './useNotes';
 import { useCapsuleLine } from './useYear';
 
@@ -95,8 +95,10 @@ export function Bay({ us }: { us: Us }): ReactElement {
         )}
         {empty && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-8 text-center">
-            <span className="ub-floating-otter -mb-5 inline-block"><span className="inline-block -rotate-[74deg]"><OtterAvatar look={us.me.otter} size={116} mood="sleepy" /></span></span>
-            <Waves className="w-44 rounded-pill" />
+            <div className="mb-1 flex flex-col items-center">
+              <span className="ub-floating-otter"><span className="inline-block -rotate-[62deg]"><OtterAvatar look={us.me.otter} size={124} mood="sleepy" /></span></span>
+              <Pool className="-mt-16" />
+            </div>
             <h2 className="font-display text-2xl">The bay's calm</h2>
             <p className="max-w-72 text-ink-2">
               {us.partner ? `Nothing bobbing just now. Bottles ${us.name} leaves for you will float in here.`

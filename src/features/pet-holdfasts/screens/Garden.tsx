@@ -80,10 +80,21 @@ export function GardenScreen(): ReactNode {
   const asked = nav.path === '/' ? query.get('planted') : null;
   const [planting] = useState(asked);
   const planted = planting ? garden.find(planting) : undefined;
+  const [shell, setShell] = useState(false);
   const onPlanted = useCallback(() => {
-    if (planted) say(live.length === 1 && !planted.view.spans && garden.canopyCount === 0 ? `${fill(COPY.planted, { title: planted.item.title })} ${COPY.barnabyShy}` : fill(COPY.planted, { title: planted.item.title }));
+    if (planted) {
+      // The very first one: Barnaby has been watching from under his shell.
+      const first = live.length === 1 && planted.view.spans === 0 && garden.canopyCount === 0;
+      setShell(first);
+      say(`${fill(COPY.planted, { title: planted.item.title })}${first ? ` ${COPY.barnabyShy}` : ''}`);
+    }
     nav.go('/', { replace: true });
   }, [planted, live.length, garden.canopyCount, say, nav]);
+  useEffect(() => {
+    if (!shell) return;
+    const timer = setTimeout(() => setShell(false), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [shell]);
 
   useEffect(() => {
     if (!note) return;
@@ -96,7 +107,7 @@ export function GardenScreen(): ReactNode {
   const empty = !loading && live.length === 0;
   const paws = live.filter((g) => g.bed.state === 'paw');
   const joins = partner ? live.filter((g) => g.bed.state === 'join' && isJoinFresh(g.item, g.live, me.id, setAside, at)) : [];
-  const cards = (paws.length > 0 || joins.length > 0) && (!resting || anyway);
+  const cards = paws.length > 0 || joins.length > 0;
 
   const row = (g: Growing): ReactNode => (
     <Drift key={g.item.id} id={g.item.id}>
@@ -114,7 +125,7 @@ export function GardenScreen(): ReactNode {
       <div className="relative">
         <GardenScene growing={loading ? [] : live} canopyCount={garden.canopyCount} me={me.id} paired={partner !== null} mood={juice.mood} fresh={juice.fresh} ripple={juice.ripple}
           planting={planted ? planting ?? undefined : undefined} onPlanted={onPlanted} onOpen={open}>
-          {empty && ready && <Barnaby />}
+          {empty && ready ? <Barnaby /> : shell ? <div className="pointer-events-none flex justify-end pr-3" aria-hidden="true"><NeighbourArt id="barnaby" pose="gift" size={84} /></div> : null}
         </GardenScene>
         <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-4 bottom-3 flex justify-center">
           <AnimatePresence>

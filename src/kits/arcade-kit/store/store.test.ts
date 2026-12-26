@@ -171,6 +171,84 @@ describe('blind duel (checklist 9)', () => {
   });
 });
 
+describe('a best set by a sealed dip', () => {
+  const partnerSees = (p: Phone, whose: string) => p.readPartnerBest(GAME, 'sprint', whose)?.score;
+  const feedText = (w: World) => w.server.ids(`core.activity.${NOON.slice(0, 7)}`).map((id) => w.server.data<{ text: string }>(`core.activity.${NOON.slice(0, 7)}`, id)!.text);
+
+  it('stays quiet on the other phone until the blind pair opens', async () => {
+    const w = await twoPhones(NOON);
+    await settled(w, w.a.submitRun(run(500)));
+    await settled(w, w.b.submitRun(run(600)));
+    const before = { feed: feedText(w).length, inbox: inbox(w).length };
+    const { id } = await send(w, w.a);
+    const mine = await answer(w, w.a, id, 9100);
+    expect(mine).toMatchObject({ personalBest: true, raftBest: true, countedAs: 'challenge' });
+    await w.pass(4000);
+
+    expect(partnerSees(w.b, 'memberA')).toBe(500);
+    expect(feedText(w)).toHaveLength(before.feed);
+    expect(inbox(w).filter((i) => i.kind !== 'turn')).toHaveLength(before.inbox);
+    const shared = [`core.activity.${NOON.slice(0, 7)}`, 'core.inbox', 'core.stats'].flatMap((coll) => w.server.ids(coll).map((d) => w.server.data(coll, d)));
+    expect(JSON.stringify(shared)).not.toMatch(/9,?100/);
+    // A run of their own is measured against what they can see.
+    expect(await settled(w, w.b.submitRun(run(700)))).toMatchObject({ raftBest: true });
+
+    await answer(w, w.b, id, 400);
+    await w.pass(4000);
+    expect(partnerSees(w.b, 'memberA')).toBe(9100);
+    expect(feedText(w)).not.toEqual([]);
+    expect(feedText(w).join(' ')).not.toMatch(/9,?100/);
+    noErrors(w);
+  });
+
+  it('waits for the day as well, keeps one stand-in through two sealed dips, and lets a free best through', async () => {
+    const w = await twoPhones(NOON);
+    const today = NOON.slice(0, 10);
+    const pick = w.a.readDaily(today)!;
+    const dip = (score: number) => run(score, { gameId: pick.gameId, variantId: pick.variantId, seed: pick.seed });
+    const lower = pick.variantId === 'solo10';
+    const [start, sealed, twice, open] = lower ? [900, 800, 700, 600] : [100, 200, 300, 400];
+    const sees = () => w.b.readPartnerBest(pick.gameId, pick.variantId, 'memberA')?.score;
+    await settled(w, w.a.submitRun(dip(start!)));
+    await settled(w, w.a.submitRun({ ...dip(sealed!), context: { kind: 'daily', raftDay: today } }));
+    await w.pass(2000);
+    expect(sees()).toBe(start);
+    const { id } = await send(w, w.a, { gameId: pick.gameId, variantId: pick.variantId });
+    await settled(w, w.a.submitRun({ ...dip(twice!), seed: 5, context: { kind: 'challenge', challengeId: id } }));
+    await w.pass(2000);
+    expect(sees()).toBe(start);
+    await settled(w, w.a.submitRun(dip(open!)));
+    await w.pass(2000);
+    expect(sees()).toBe(open);
+    const doc = w.server.data<Record<string, unknown>>('arcade-kit.bests', `${pick.gameId}.${pick.variantId}.memberA`)!;
+    expect(Object.keys(doc)).not.toContain('hold');
+    expect(Object.keys(doc)).not.toContain('prev');
+  });
+
+  it('shows no first best at all while it is sealed, and shares no ghost of it', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a);
+    const ghost = { v: 1 as const, seed: 5, rulesVersion: 1, score: 800, inputs: 'AAE' };
+    await answer(w, w.a, id, 800, { ghost });
+    await w.pass(2000);
+    expect(partnerSees(w.b, 'memberA')).toBeUndefined();
+    // A better free run without a ghost of its own must not set the old one free.
+    await settled(w, w.a.submitRun(run(900)));
+    await w.pass(2000);
+    expect(partnerSees(w.b, 'memberA')).toBe(900);
+    expect(w.server.data('arcade-kit.ghosts', `best.${GAME}.sprint.memberA`)).toBeUndefined();
+  });
+
+  it('comes out when the challenge drifts', async () => {
+    const w = await twoPhones(NOON);
+    const { id } = await send(w, w.a);
+    await answer(w, w.a, id, 800);
+    await w.pass(73 * 3_600_000);
+    await w.pass(10_000);
+    expect(partnerSees(w.b, 'memberA')).toBe(800);
+  });
+});
+
 describe('chase (checklist 10)', () => {
   it('counts three dips down and settles on the catch', async () => {
     const w = await twoPhones(NOON);

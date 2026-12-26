@@ -55,5 +55,5 @@ both phones are on the same day, the daily invitation as a push
 
 ```bash
 node scripts/check.mjs us-tide-question
-node scripts/play.mjs us-tide-question          # also with --w 360, --theme dark
+node scripts/play.mjs us-tide-question          # phone B runs at 360 px in the dark theme
 ```

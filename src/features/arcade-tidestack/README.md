@@ -1,0 +1,53 @@
+# Tidestack (`arcade-tidestack`)
+
+Driftwood falls into a well while the tide climbs from below; full rows float away and push the water back.
+Spec: `docs/specs/arcade/arcade-tidestack.md`.
+
+## What is built
+
+| Mode | Route | Notes |
+|---|---|---|
+| Rising Tide | `/play/endless` | Endless, solo; also playable as a challenge |
+| Sprint | `/play/sprint`, `/play/sprint/echo/partner`, `/play/sprint/echo/mine`, `/play/sprint/daily/:raftDay` | Two minutes; records an echo, races an echo, bail-outs instead of an end |
+| Challenges | `/play/:variant/challenge/:challengeId` | Blind and chase, by the arcade kit; a sprint chase brings the sender's echo |
+| Swell Duel | `/duel` | Live best of three over the kit's versus link |
+| One Well, Two Paws | `/well` | Shared co-op voyage, three pieces a turn, ten stages |
+| Controls | `/controls` | Both schemes, left-handed layout and a try-out well; the same rows are on the pause sheet |
+
+## How it is put together
+
+- `rules.ts`, `pieces.ts`, `bag.ts`, `swell.ts`, `sim.ts`: the deterministic simulation. Whole numbers only, 60
+  steps a second, no clock and no unseeded chance. **Any change to what a step does needs a new `RULES_VERSION`**:
+  echoes, challenges and voyages are replayed from inputs.
+- `record.ts` stores a sprint as an input log and plays it back; `coop.ts` is the reducer of the shared well.
+- `driver.ts` (simulation) and `coopDriver.ts` (my turn, a replay, a waiting well) speak one event language.
+- `surface.tsx` is the one play surface: canvas, input, counts, sounds, words and the `ts-status` element.
+- `plan.ts` decides what a run is and what "Dip again" means. `voyage.ts` holds everything that touches the
+  well's documents. `duelView.ts` is what two duelling phones tell each other.
+- `render/` draws; `input/` recognises. Neither knows the modes.
+
+Data: `arcade-tidestack.wells/voyage-<n>` (compare-and-set only) and `arcade-tidestack.drafts/draft.<memberId>`
+(private). Everything else (bests, challenges, dailies, series) belongs to the arcade kit.
+
+## Differences from the spec
+
+- **Left-handed** is the arcade-wide synced setting `arcade.leftHanded` instead of a field in the per-device
+  controls, so other arcade games follow it. The rest of the controls stay per device.
+- **`last.before`** in a well document also keeps the counters from before the turn, so a replay runs through the
+  real reducer. **`leaving`** in a draft marks a turn that was passed offline, so it also sails after a reload.
+- **Replays** play on whichever phone opens a turn first time, so the partner sees my pieces before their own turn
+  (acceptance 16) and I can watch my own on theirs. "Skip to my turn" is always there.
+- **Voyage numbers** are one more than the highest number, not the number of documents.
+- **Retry** is the results screen's own button; it waits for the short closing line (600 ms) first.
+
+## Known gaps
+
+- Touch feel has been tried with emulated touches only; the drag numbers (one constants block in `input/drag.ts`)
+  deserve an evening on two real phones.
+- Frame rate has not been measured on a real mid-range phone.
+
+## Later
+
+Same-phone versus; extra piece bags (a storm bag); a calm solo mode without a clock; both sprint runs side by side
+after a blind reveal; watching the partner's co-op turn live; "keep the well moving" after a long wait; resumable
+endless runs; tide charts on the results; choppier voyages after the first arrival.

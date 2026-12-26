@@ -124,7 +124,7 @@ export function Capsules({ us }: { us: Us }): ReactElement {
   return (
     <Screen title="Capsules" subtitle="Sealed now, read together later">
       {loading ? <Skeleton variant="card" height={260} /> : (
-        <div className="flex flex-col gap-6" data-still={still ? '' : undefined}>
+        <div className="flex flex-col gap-4" data-still={still ? '' : undefined}>
           {view.ready.map((c) => (
             <Card key={c.id} tone="accent" className="flex flex-col items-center gap-2 text-center" data-year-card="ready">
               <TinArt size={130} days={0} />

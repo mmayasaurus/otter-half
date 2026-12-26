@@ -51,10 +51,17 @@ export function StonesBite({ room }: { room: BiteRoom<'stones'> }): ReactElement
   };
   const entry = useWordEntry(dict, { minLength: 4, maxLength: 4, seen: new Set([table.start, ...path]) }, {
     moduleId: MODULE, recordFinds: mode === 'scored', messages: { repeat: LINES.stoneRepeat },
-    onAccept: ({ word }) => act({ type: 'lay', word, at: now() }),
+    onAccept: ({ word }) => {
+      setPick(null);
+      act({ type: 'lay', word, at: now() });
+    },
     onReject: () => setShake((n) => n + 1),
   });
 
+  const lift = (): void => {
+    setPick(null); // a pick made on this word before must not come back with it
+    act({ type: 'lift' });
+  };
   const type = (letter: string): void => {
     if (!picked) toast.say('rule', LINES.pickLetter);
     else setPick({ ...picked, letter });
@@ -97,7 +104,7 @@ export function StonesBite({ room }: { room: BiteRoom<'stones'> }): ReactElement
       input={
         <div className="relative flex flex-col gap-2">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <Button size="sm" variant="secondary" icon={Undo2} className="justify-self-start" disabled={over || path.length === 0} onClick={() => act({ type: 'lift' })}>Lift</Button>
+            <Button size="sm" variant="secondary" icon={Undo2} className="justify-self-start" disabled={over || path.length === 0} onClick={lift}>Lift</Button>
             <div className="flex flex-col items-center gap-1" role="group" aria-label={`Target ${table.target.toUpperCase()}, par ${table.par}`}>
               <Stone word={table.target} index={2} end />
               <span className="text-sm font-bold text-ink-2">Par {table.par}</span>

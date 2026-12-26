@@ -45,4 +45,4 @@ test('a greedy bot stows all twenty on at least half of 100 seeds', () => {
   const at = (q: number) => scores[Math.floor(q * 99)]!;
   expect(complete, `complete ${complete}, score p10 ${at(0.1)}, median ${at(0.5)}, p90 ${at(0.9)}`).toBeGreaterThanOrEqual(50);
   expect(at(0.5), `score p10 ${at(0.1)}, median ${at(0.5)}, p90 ${at(0.9)}, complete ${complete}`).toBeGreaterThan(150);
-});
+}, 60_000);

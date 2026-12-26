@@ -1,7 +1,7 @@
 // Adding and changing a plan (spec 3.5, 4.4, 4.8). The rules live in logic/form.ts; this is the form.
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Button, Card, Chip, PartnerGate, Screen, SegmentedControl, Skeleton, Switch, TextArea, TextField, confirmDialog, toast } from '@/core/ui';
-import { haptics, sfx, shake } from '@/core/fx';
+import { haptics, sfx } from '@/core/fx';
 import { now } from '@/core/sdk';
 import { useNav } from '@/core/nav';
 import { RefChip, WhoChips } from '@/kits/us-common-kit';
@@ -115,32 +115,27 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
   const [opened] = useState(job);
   const [f, set] = useState(initial);
   const [ending, setEnding] = useState(initial.end !== null || initial.endDay !== null);
-  const [tried, setTried] = useState(false);
-  const save = useRef<HTMLDivElement>(null);
   const dayId = 'us-calendar-day';
 
   const partnerTz = c.apart.apartMode && c.apart.partner && c.apart.partner.tz !== c.tz ? c.apart.partner.tz : null;
   const problem = checkForm(f);
-  const errorOf = (field: string): string | undefined => (problem?.field === field && (tried || field !== 'title') && (field !== 'day' || tried || first.day !== '') ? problem.reason : undefined);
+  // A form nobody has typed in yet is not wrong; the footer still says what is missing.
+  const untouched = sameForm(f, first);
+  const errorOf = (field: string): string | undefined => (problem?.field === field && !untouched ? problem.reason : undefined);
   const wrapped = f.wrap !== null;
   const canRepeat = !wrapped && job.type !== 'this-one' && job.type !== 'surprise';
   const isNew = opened.type === 'create';
   const showEnd = ending || f.kind === 'trip';
 
   const leave = (): void => {
-    if (sameForm(f, first)) return nav.back();
+    if (untouched) return nav.back();
     void confirmDialog({ title: 'Leave without saving?', confirmLabel: 'Leave', cancelLabel: 'Keep editing' }).then((yes) => {
       if (yes) nav.back();
     });
   };
 
   const submit = async (): Promise<void> => {
-    setTried(true);
-    if (problem) {
-      haptics.error();
-      if (save.current) shake(save.current);
-      return;
-    }
+    if (problem) return;
     const done = await write();
     if (!done) return;
     sfx.play('place');
@@ -202,7 +197,7 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
   };
 
   const keepAsIdea = (): void => {
-    if (!f.title.trim()) return setTried(true);
+    if (!f.title.trim()) return;
     if (opened.type === 'create' && !opened.ideaId) {
       addIdea({ title: f.title.trim(), emoji: f.emoji, note: f.notes.trim().slice(0, 280), who: f.who === 'both' ? null : f.who, from: opened.from }, c);
     }
@@ -218,9 +213,9 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
     <Screen
       title={title} back={leave}
       footer={(
-        <div ref={save}>
-          {problem && tried && <p role="alert" className="pb-1.5 text-center text-sm font-bold text-bad">{problem.reason}</p>}
-          <Button block onClick={() => background('saving a plan', submit())}>{isNew ? (wrapped ? 'Wrap it up' : 'Add to calendar') : 'Save'}</Button>
+        <div>
+          {problem && <p className="pb-1.5 text-center text-sm text-ink-2">{problem.reason}</p>}
+          <Button block disabled={problem !== null} onClick={() => background('saving a plan', submit())}>{isNew ? (wrapped ? 'Wrap it up' : 'Add to calendar') : 'Save'}</Button>
         </div>
       )}
     >
@@ -234,7 +229,7 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
                 el?.focus();
                 el?.scrollIntoView({ block: 'center' });
               }}>Pick a day</Button>
-              <Button size="sm" variant="secondary" onClick={keepAsIdea}>Keep it in Someday</Button>
+              <Button size="sm" variant="secondary" disabled={!f.title.trim()} onClick={keepAsIdea}>Keep it in Someday</Button>
             </div>
           </Card>
         )}

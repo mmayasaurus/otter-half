@@ -10,7 +10,7 @@ import { instantOf, keyDateOptions, pickLine, type SealCtx } from './logic';
 import { routes, type DraftRule, type PaperId } from './model';
 import { PaperSheet } from './Paper';
 import { clockIn, dayWords } from './time';
-import { Waves } from './Tide';
+import { Pool, Waves } from './Tide';
 import type { Us } from './useNotes';
 
 export interface SentNote { id: string; paper: PaperId; sticker?: string; rule: DraftRule; ctx: SealCtx; label: string; stash: boolean }
@@ -73,7 +73,7 @@ export function SentPanel({ note, us }: { note: SentNote; us: Us }): ReactElemen
     <div className="ub-sea ub-paper--in rounded-card px-5 pt-10 pb-6 text-center" style={{ minHeight: '24rem' }} data-still={still ? '' : undefined} data-sent>
       <div className="flex flex-1 flex-col items-center justify-center gap-3">
         <span className="ub-float__bob" style={bobStyle(note.id)}><BottleArt id={note.id} size={112} sticker={note.sticker} wax={us.me.color} /></span>
-        <Waves className="-mt-9 w-52 rounded-pill" />
+        <Pool className="-mt-16" />
         <h2 className="font-display text-3xl text-balance" role="status">{pickLine(note.id, 'sent', SENT_LINES)}</h2>
         <p className="font-bold">{note.label}</p>
         <p className="text-ink-2">{ruleInWords(note.rule, us, note.ctx)}</p>

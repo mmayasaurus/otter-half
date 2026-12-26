@@ -85,7 +85,7 @@ export function TogetherScreen() {
                   label="Half the Clues" value={split} onChange={setSplit}
                   description={`One of you holds the rows, the other the columns`}
                 />
-                <Button block size="lg" onClick={() => nav.go(split ? '/pack?page=tideline' : '/pack')}>Pick from the Sketchbook</Button>
+                <Button block size="lg" onClick={() => nav.go(split ? '/pack?page=shelf' : '/pack')}>Pick from the Sketchbook</Button>
                 <Button block variant="secondary" onClick={surprise}>Surprise pattern</Button>
                 {split && <p className="text-sm text-ink-2">In the Sketchbook, open any picture of 8×8 or larger and choose Half the Clues.</p>}
               </Stack>

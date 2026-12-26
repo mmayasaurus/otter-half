@@ -86,7 +86,7 @@ export function HubRuntime(): ReactElement | null {
       if (!feature || said.current.has(key)) continue;
       said.current.add(key);
       toast(t('toast.joined.body', { partner: partner.name, title: feature.title }), {
-        icon: <AvatarPair size={26} />, action: { label: t('btn.join'), onClick: () => go(feature.inviteLink) },
+        icon: <AvatarPair size={18} />, action: { label: t('btn.join'), onClick: () => go(feature.inviteLink) },
       });
     }
   }, [invites, me.id, partner]);

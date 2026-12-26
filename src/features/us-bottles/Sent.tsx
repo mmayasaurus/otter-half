@@ -27,7 +27,7 @@ export function Sent({ us }: { us: Us }): ReactElement {
   const shown = useMemo(() => sent.slice(0, pages * LIMITS.pageSize), [sent, pages]);
   return (
     <Screen title="Bottle Notes" headerExtra={<MainTabs value="/sent" />} footer={<Button block onClick={() => nav.go(routes.fresh)}>Write a bottle</Button>}>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
         {loading && <Skeleton variant="card" height={180} />}
         {drafts.length > 0 && (
           <Section title="Drafts">

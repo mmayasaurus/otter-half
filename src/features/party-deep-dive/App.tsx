@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useNav } from '@/core/nav';
 import { useMe, usePartner } from '@/core/sdk';
 import { Screen, Skeleton } from '@/core/ui';
@@ -15,10 +15,17 @@ import { Ponder } from './screens/Ponder';
 import { Session } from './screens/Session';
 import { Setup } from './screens/Setup';
 import { Soundings } from './screens/Soundings';
+import { endVisit } from './visit';
 import './dive.css';
 
 export default function App() {
-  return <PartyProviders moduleId={MODULE}><Tidy /><Routes /></PartyProviders>;
+  return <><LastWord /><PartyProviders moduleId={MODULE}><Tidy /><Routes /></PartyProviders></>;
+}
+
+/** Leaving the feature takes the play kit's provider down first; the notice of the visit has to go out before that. */
+function LastWord() {
+  useLayoutEffect(() => endVisit, []);
+  return null;
 }
 
 function Routes() {

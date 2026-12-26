@@ -47,7 +47,7 @@ export function ClamPair({ mine, theirs, solo, wobble }: { mine?: ClamSide; thei
   return (
     <div className="relative overflow-hidden rounded-card bg-cove-soft px-3 pt-4 pb-8">
       <Water />
-      <div className="relative flex flex-wrap items-end justify-center gap-3">
+      <div className="relative flex flex-wrap items-start justify-center gap-3">
         {!solo && mine && <Side side={mine} />}
         <Side side={theirs} mirror wobble={wobble} />
       </div>

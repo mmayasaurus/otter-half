@@ -2,6 +2,9 @@
 
 From: party-rather
 
+Status: at 09:01 UTC the server listed 43 features, this one included, so nothing is blocked now. The request stands only
+if the list goes stale again.
+
 ## What
 
 Please make the shared dev server notice a new `src/features/<id>/feature.ts`. Any one of these is enough:
@@ -28,4 +31,4 @@ created after about 08:16 was missing. Edits to existing files are picked up wit
 
 ## Workaround used here
 
-My test runs add my own manifest to that one response inside the test browser. Nothing outside my folders was changed.
+One scratch test run adds my own manifest to that response inside the test browser. The module's own `e2e.play.mjs` does not.

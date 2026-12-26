@@ -11,7 +11,7 @@ import { Button, Card, IconButton, ListRow, SegmentedControl, Sheet, Switch, con
 import { getGame } from '../catalog';
 import { COMFORT_BLURB, copy } from '../copy';
 import { useChallenge, useComfort } from '../hooks';
-import { COMFORT_GLYPH, COMFORT_LEVELS, COMFORT_NAME } from '../logic/comfort';
+import { COMFORT_LEVELS, COMFORT_NAME } from '../logic/comfort';
 import { controlsOf } from '../store/linkEngine';
 import { holdDaily } from '../store/signal';
 import type { ArcadeGameId, ArcadeShellProps, ChallengeView, HowToStep, RunContext } from '../types';
@@ -125,9 +125,9 @@ function ComfortRow({ gameId, locked }: { gameId: ArcadeGameId; locked: boolean 
       <p className="mb-1.5 flex items-center gap-2 font-bold"><Waves size={20} className="text-tone" aria-hidden="true" />{copy.shell.comfort}</p>
       <SegmentedControl
         label={copy.shell.comfort} value={level} onChange={setLevel}
-        options={COMFORT_LEVELS.map((l) => ({ value: l, label: `${COMFORT_GLYPH[l]} ${COMFORT_NAME[l]}`, ariaLabel: COMFORT_NAME[l], disabled: locked }))}
+        options={COMFORT_LEVELS.map((l) => ({ value: l, label: COMFORT_NAME[l], disabled: locked }))}
       />
-      <p className="mt-1.5 text-sm text-ink-2">{locked ? '' : `${COMFORT_BLURB[level]} `}{copy.shell.comfortNext}</p>
+      <p className="mt-1.5 text-sm text-ink-2">{locked ? copy.shell.comfortLocked : `${COMFORT_BLURB[level]} ${copy.shell.comfortNext}`}</p>
     </div>
   );
 }

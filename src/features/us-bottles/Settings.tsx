@@ -25,7 +25,7 @@ export function Settings({ us }: { us: Us }): ReactElement {
   const sunk = all.filter((c) => recentlySunk(c, now()));
   return (
     <Screen title="Bottle Notes settings">
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-1">
         <Section title="My usual paper">
           <Card padded={false}><ListRow title={paperOf(paper).name} subtitle="New bottles start on this" leading={<Swatch paper={paper} />} onClick={() => setPicking('paper')} /></Card>
         </Section>

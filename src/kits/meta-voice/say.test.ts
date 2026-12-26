@@ -4,7 +4,7 @@ import { setDeviceForTests } from './env';
 import { BANK } from './lines';
 import { defineStrings, PLAIN_WORDS_PREF, say } from './say';
 import { fnv1a } from './text';
-import type { LineKey } from './types';
+import type { Entry, LineKey } from './types';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -18,7 +18,7 @@ afterEach(() => {
 
 describe('say', () => {
   it('holds a personal line still all day, across midnight', () => {
-    const expected = BANK['greet.morning'][fnv1a('greet.morning|2026-03-14') % 4]!.replace('{me}', 'Sam');
+    const expected = BANK['greet.morning'].text[fnv1a('greet.morning|2026-03-14') % 4]!.replace('{me}', 'Sam');
     expect(say('greet.morning', { me: 'Sam' })).toBe(expected);
     vi.setSystemTime(new Date(2026, 2, 15, 3, 59));
     expect(say('greet.morning', { me: 'Sam' })).toBe(expected);
@@ -26,7 +26,7 @@ describe('say', () => {
 
   it('shows the same variant for the same seed', () => {
     const seen = new Set(Array.from({ length: 60 }, (_, i) => say('level.line', undefined, { seed: `raft|${i}` })));
-    expect(seen.size).toBe(BANK['level.line'].length);
+    expect(seen.size).toBe(BANK['level.line'].text.length);
     expect(say('level.line', undefined, { seed: 'raft|7' })).toBe(say('level.line', undefined, { seed: 'raft|7' }));
   });
 
@@ -50,6 +50,40 @@ describe('say', () => {
     setPref(PLAIN_WORDS_PREF, true);
     expect(say('loading')).toBe('One moment…');
     expect(say('toast.sent')).toBe('Sent.');
+  });
+
+  it('says what the line means, with no sea in it, when Plain words is on', () => {
+    const vars = { me: 'Sam', n: 2, partner: 'Alex', title: 'First Light', feature: 'Word Dive' };
+    const keys = [
+      'greet.morning', 'greet.midday', 'greet.evening', 'greet.late', 'tucked', 'loading', 'empty.inbox.title', 'empty.waiting.title',
+      'offline.chip', 'offline.saved', 'offline.needs', 'offline.back', 'offline.queue', 'offline.photo', 'error.send', 'error.code',
+      'error.full', 'toast.sentFor', 'toast.gift', 'reward.resting.chip', 'reward.resting.body', 'solo.invite.chip', 'solo.invite.body',
+    ] as const satisfies readonly LineKey[];
+    const usual = keys.map((key) => say(key, vars));
+    setPref(PLAIN_WORDS_PREF, true);
+    keys.forEach((key, i) => {
+      for (const partner of ['Alex', null]) {
+        const plain = say(key, { ...vars, partner });
+        expect(plain, key).not.toBe(usual[i]);
+        expect(plain, key).not.toMatch(/\b(sea|sail\w*|tides?|raft|cove|wake|otters?|lanterns?|aboard|afloat|bottles?|kelp|float\w*|surfaces|paws?|table)\b/i);
+      }
+    });
+    expect(say('offline.chip')).toBe('No signal');
+  });
+
+  it('keeps every plain line free of the sea', () => {
+    for (const [key, entry] of Object.entries(BANK as Record<string, Entry>)) {
+      if (typeof entry === 'string' || !('text' in entry) || entry.calm === undefined) continue;
+      expect([entry.calm].flat().join(' '), key).not.toMatch(/\b(sea|sail\w*|tides?|raft|cove|wake|otters?|lanterns?|aboard|afloat|bottles?|kelp)\b/i);
+    }
+  });
+
+  it('asks one person, not two, when nobody has joined', () => {
+    expect(say('confirm.delete.title', { partner: null })).toBe('Delete this?');
+    expect(say('confirm.delete.body', { partner: null })).toBe("This can't be undone.");
+    expect(say('confirm.spend.body', { partner: null })).toBe('You can undo this for 10 minutes.');
+    expect(say('confirm.delete.title', { partner: 'Alex' }, { tone: 'plain' })).toBe('Delete this for both of you?');
+    for (let i = 0; i < 30; i++) expect(say('level.line', { partner: null }, { seed: `${i}` })).not.toMatch(/you two|both/i);
   });
 
   it('throws on an unknown key in dev and says nothing in production', () => {

@@ -64,7 +64,6 @@ export const COPY = {
   emptyTitle: 'Bare seabed, good light.',
   emptyBody: 'Plant something the two of you would like more of. It only ever grows.',
   beds: 'The beds',
-  paired: 'What we are growing',
   fullTitle: 'Planted edge to edge',
   fullBody: 'The seabed here is planted edge to edge. Let one go to seed to make room.',
   okay: 'Okay',
@@ -108,7 +107,6 @@ export const COPY = {
   span: '+1 span',
 
   sinceLantern: 'A lantern lit on {title}.',
-  sinceLanterns: '{n} lanterns lit on {title}.',
   sinceCanopy: '{title} reached the canopy.',
   sinceFrond: '{title} grew an extra frond up in the canopy.',
   sinceMoreLanterns: '…and {n} more lanterns lit.',

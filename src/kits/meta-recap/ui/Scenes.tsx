@@ -28,8 +28,8 @@ function Water({ level = 92 }: { level?: number }) {
 function Sun({ x = 262, y = 36 }: { x?: number; y?: number }) {
   return (
     <>
-      <circle cx={x} cy={y} r="24" className="fill-shell" opacity=".16" />
-      <circle cx={x} cy={y} r="15" className="fill-shell" opacity=".55" />
+      <circle cx={x} cy={y} r="24" className="fill-shell-soft dark:fill-shell" opacity=".3" />
+      <circle cx={x} cy={y} r="15" className="fill-shell-soft dark:fill-shell" opacity=".9" />
     </>
   );
 }
@@ -219,7 +219,7 @@ export function Scene({ scene, n = 5, compact = false }: { scene: SceneId; n?: n
   const Backdrop = BACKDROP[scene];
   const otters = scene === 'ripple' ? 'happy' : scene === 'calm' ? 'calm' : null;
   return (
-    <div className={`relative w-full overflow-hidden ${compact ? 'h-24' : 'h-36'}`} aria-hidden="true">
+    <div className={`relative w-full overflow-hidden ${compact ? 'h-[96px]' : 'h-[144px]'}`} aria-hidden="true">
       <svg viewBox="0 0 320 144" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">
         <rect width="320" height="144" className="fill-cove-soft" />
         <Backdrop n={n} />
@@ -235,7 +235,7 @@ export function PennantScene({ n }: { n: number }) {
   const otters = useEngine().useOtters();
   const season = useSeasonTint();
   return (
-    <div className="relative h-40 w-full overflow-hidden" aria-hidden="true">
+    <div className="relative h-[160px] w-full overflow-hidden" aria-hidden="true">
       <svg viewBox="0 0 320 160" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 size-full">
         <rect width="320" height="160" className="fill-pearl-soft" />
         <Sun x={42} y={34} />

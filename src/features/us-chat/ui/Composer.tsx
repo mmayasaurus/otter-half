@@ -160,7 +160,7 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
       ) : null}
       {replyTo ? <ReplyBar r={replyTo} live={original} author={replyTo.by === me.id ? me : partner} onCancel={() => store.set({ replyTo: null })} /> : null}
       {!editing && (loaded || reading > 0) ? (
-        <div className="scrollbar-none -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-1 pt-2" role="group" aria-label="Attached">
+        <div className="scrollbar-none -mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 pt-2" role="group" aria-label="Attached">
           {photos.map((p, i) => (
             <div key={p.key} className="relative shrink-0">
               <img src={p.url} alt={`Photo ${i + 1} of ${photos.length}, ready to send`} className="size-16 rounded-xl object-cover" />
@@ -181,7 +181,7 @@ export function Composer({ ref, me, partner, empty, onTyping, onSent, onEar }: {
       <AnimatePresence initial={false}>
         {calm && tray && reading === 0 ? (
           <motion.div
-            key="tray" className="overflow-hidden" initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            key="tray" className="-mx-4 overflow-hidden" initial={reduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
             animate={reduced ? { opacity: 1 } : { height: 'auto', opacity: 1 }} exit={reduced ? { opacity: 0 } : { height: 0, opacity: 0, marginBottom: -8 }} transition={{ duration: 0.18 }}
           >
             <QuickTapTray onTap={tap} invite={empty} waves={partner !== null} />

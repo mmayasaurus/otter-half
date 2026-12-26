@@ -35,7 +35,7 @@ export function QuickTapTray({ onTap, invite, waves }: { onTap(tap: QuickTapId):
 
   return (
     <motion.div
-      className="scrollbar-none -mx-3 flex gap-2 overflow-x-auto px-3 py-0.5" role="group" aria-label="One-tap otters"
+      className="scrollbar-none flex gap-2 overflow-x-auto px-4 py-0.5" role="group" aria-label="One-tap otters"
       animate={invite && !reduced ? { scale: [1, 1.04, 1] } : undefined} transition={{ duration: 0.7, delay: 0.8 }}
     >
       {QUICK_TAPS.map((q) => {

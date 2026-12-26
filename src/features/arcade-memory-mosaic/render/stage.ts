@@ -35,7 +35,7 @@ const RIM_FADE_S = 0.4;
 const PENTATONIC = [0, 2, 4, 7, 9, 12];
 
 export interface StageColors {
-  bg: string; sand: string; tray: string; line: string; rope: string; ropeDark: string; glow: string; ink: string; surface: string;
+  bg: string; water: string; sand: string; tray: string; line: string; rope: string; ropeDark: string; glow: string; ink: string; surface: string;
   mine: string; theirs: string;
 }
 
@@ -81,6 +81,8 @@ interface ViewMove { from: View; to: View; t: number; dur: number }
 export class Stage {
   view: View = { s: 0.5, x: 0, y: 0 };
   size: Size = { w: 0, h: 0 };
+  /** Device pixels per CSS pixel. */
+  dpr = 1;
   sprites: Sprites | null = null;
   board: Board;
   /** Where each piece is drawn right now. */
@@ -155,6 +157,7 @@ export class Stage {
     const cx = this.view.x + before.w / this.view.s / 2;
     const cy = this.view.y + before.h / this.view.s / 2;
     this.size = { w: surface.cssWidth, h: surface.cssHeight };
+    this.dpr = surface.dpr;
     this.move = null;
     if (this.finished) this.glide(fitFrame(this.size, this.table), 0.4);
     else if (this.fitted === 'frame') this.view = fitFrame(this.size, this.table);

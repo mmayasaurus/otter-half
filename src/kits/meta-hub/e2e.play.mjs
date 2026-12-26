@@ -99,6 +99,7 @@ export default async function ({ a, b, pair, shot, step, expect, allowErrors }) 
     await nav(a, '/hub?q=kelp');
     await expect(a.getByText(/fits?$/)).toBeVisible();
     await a.getByRole('button', { name: /^Clear/ }).first().tap();
+    await expect(a.getByText('Where to?')).toBeVisible();
     await a.getByRole('button', { name: /^Surprise us/ }).tap();
     const seen = new Set();
     for (let i = 0; i < 4; i++) {

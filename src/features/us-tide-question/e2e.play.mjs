@@ -1,5 +1,5 @@
 // Two phones, one question a day (spec section 10, items 1, 3–13, 15–17).
-//   node scripts/play.mjs us-tide-question            --theme dark | --w 360 | --reduced-motion
+//   node scripts/play.mjs us-tide-question            (phone B runs at 360 px in the dark theme)
 export const timeout = 600;
 
 const SDK = '/src/core/sdk/index.ts';
@@ -58,6 +58,12 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(sheet(p)).toHaveCount(0);
   };
 
+  // B is the small phone at night: every step also checks the dark theme at 360 px.
+  await b.setViewportSize({ width: 360, height: 780 });
+  await b.emulateMedia({ colorScheme: 'dark' });
+  await b.evaluate(() => localStorage.setItem('oh.pref.theme', JSON.stringify('dark')));
+  await reload(b);
+
   await step('both phones land on the same question', async () => {
     await expect(btn(a, 'Swap this question')).toBeVisible();
     await expect(btn(b, 'Swap this question')).toBeVisible();
@@ -65,6 +71,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     expect((await docs(a, DAYS)).length).toBe(1);
     await expect(btn(a, 'Tuck it in')).toBeDisabled();
     await fits(a);
+    await fits(b);
   });
   await shot('01-fresh');
   await btn(a, 'Got it').click();
@@ -334,6 +341,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(a.getByText('Daily questions stay at the gentler of your two settings.')).toBeVisible();
     await fits(a);
     await shot('17-settings', a);
+    await open(b, '/settings');
+    await expect(b.getByLabel('My delivery time')).toBeVisible();
+    await fits(b);
+    await open(b, '/history');
+    await expect(b.getByRole('list', { name: 'Opened pairs' })).toBeVisible();
+    await fits(b);
+    await shot('18-small-dark', b);
     await open(a, '/day/2020-01-01');
     await expect(a.getByText('Nothing washed up that day')).toBeVisible();
     await open(a, `/answer/${today}.someone`);

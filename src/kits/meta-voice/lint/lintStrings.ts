@@ -17,8 +17,8 @@ function allowFor(allow: CopyAllow, key: string): string | undefined {
 
 /**
  * Lints a `STRINGS` record and returns one printable line per problem: `key › rule › excerpt › hint`.
- * An empty list means it is clean. An exception may cover a whole group (`'got.*'`). A `COPY_ALLOW` entry that is unused, has no reason, or waives a hard
- * rule on a notification is a problem too.
+ * An empty list means it is clean. An exception may cover a whole group (`'got.*'`). A `COPY_ALLOW` entry
+ * that is unused, has no reason, or waives a hard rule on a notification is a problem too.
  */
 export function lintStrings(strings: Readonly<Record<string, string>>, allow: CopyAllow = {}, opts?: LintOpts): string[] {
   const problems: string[] = [];

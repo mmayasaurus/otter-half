@@ -34,8 +34,6 @@ export const COPY = {
   questionTitle: '{Place} left you a question',
   answer: 'Answer',
   sealedNextToYours: 'A sealed reply is waiting next to yours.',
-  outAt: '{name} is out at {place}',
-  bothOutAt: '{a} and {b} are out at {place}',
   asleepInBow: '{name} is asleep in the bow',
   backAround: 'Back around {clock}',
   ringOut: '{name} is out at {place}, back around {clock}. The boat is free after that.',
@@ -74,7 +72,6 @@ export const COPY = {
   seeBoat: 'See the boat',
   needsConnection: 'Needs a connection. The boat will keep.',
 
-  crew: 'Aboard',
   mySatchel: 'In my satchel: {item}',
   sideFinds: 'Picked up along the way',
   sideFindsNote: "Care in the Cove while they're out adds small finds. It never changes the clock.",
@@ -99,10 +96,8 @@ export const COPY = {
   onePearl: 'Two paddles. One Pearl.',
   pearlAlt: 'The pearl bed gives one a day. Extra Shells this time.',
   bond: 'Bond XP',
-  tumbled: 'Tipped out of the satchel',
   sorting: 'Still sorting the satchel…',
   theQuestion: 'The question',
-  yourLine: 'Finish the line',
   seal: 'Seal it',
   sendReply: 'Send it',
   sealNote: "Sealed replies can't be reopened.",
@@ -153,7 +148,6 @@ export const COPY = {
   toastSnag: 'Something snagged on the way in. Try that once more.',
 
   widgetQuestion: '{Place} left you a question',
-  widgetOut: '{name} is out at {place}',
   widgetRoom: "Room in {name}'s boat until {clock}",
   widgetWarm: 'Warm enough for a {length}',
 } as const;

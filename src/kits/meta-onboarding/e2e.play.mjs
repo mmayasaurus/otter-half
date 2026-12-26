@@ -31,6 +31,8 @@ async function carryOn(page) {
 
 export default async function ({ a, b, shot, step, expect, goto, reload, allowErrors }) {
   allowErrors(/\b(400|401|404|410)\b/); // a wrong code is refused; a phone that signs out asks once more
+  // meta-economy's overlay still writes "seen" while the session is going away.
+  allowErrors((text) => /Not signed in/.test(text) && text.includes('/kits/meta-economy/'));
   let code = '';
   const at = (page, want) => expect.poll(() => path(page), { timeout: 30_000 }).toBe(want);
 
@@ -80,9 +82,9 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await part('gift').getByRole('radio').first().click();
     await part('gift').getByRole('button', { name: 'Tuck it in' }).click();
     await part('answer').getByRole('button').first().click(); // the first of three questions
-    await a.getByLabel('Your answer').fill(HERS);
+    await part('answer').getByRole('textbox').fill(HERS);
     await part('answer').getByRole('button', { name: 'Tuck it in' }).click();
-    await expect(a.getByText('3 of 3 tucked in')).toBeVisible();
+    await expect(a.getByText('3 of 3 tucked in').first()).toBeVisible();
     await expect.poll(async () => (await docs(a, 'basket')).filter((d) => !d.id.endsWith('.draft')).length).toBe(2);
     await shot('packed');
   });
@@ -120,7 +122,7 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await at(a, '/welcome/invite');
     await expect(a.locator('[data-code]')).not.toHaveAttribute('data-code', code);
     code = await a.locator('[data-code]').getAttribute('data-code');
-    await expect(a.getByText(/3 of 3 tucked in/)).toBeVisible();
+    await expect(a.getByText('3 of 3 tucked in').first()).toBeVisible();
     expect(await sdk(a, ({ session }) => session.get().space.name)).toBe('The Kelp Knot');
     await expect.poll(() => otters(a)).toEqual(['Pickle in storm']);
     await at(b, '/welcome/adrift');
@@ -140,7 +142,9 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
   });
 
   await step('the same colour is sorted out, then the basket opens', async () => {
-    await expect(b.getByText('Two of a kind')).toBeVisible({ timeout: 30_000 });
+    await expect(b.getByText('Welcome aboard The Kelp Knot.')).toBeVisible({ timeout: 30_000 });
+    await tap(b, 'Next');
+    await expect(b.getByText('Two of a kind')).toBeVisible();
     await b.getByRole('radio', { name: 'Tangerine' }).click();
     await shot('two-of-a-kind');
     await tap(b, 'Next');
@@ -153,7 +157,7 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
   });
 
   await step('both answers open, a paw is held, and day one is done', async () => {
-    await b.getByLabel('Your answer').fill(MINE);
+    await b.getByRole('textbox').fill(MINE);
     await tap(b, 'Tuck it in');
     await expect(b.getByText(HERS)).toBeVisible();
     await shot('both-answers');

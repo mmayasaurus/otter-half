@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Pencil } from 'lucide-react';
 import { celebrate, haptics } from '@/core/fx';
-import { setPresenceRoute, useConnection } from '@/core/sdk';
+import { useConnection } from '@/core/sdk';
 import { Avatar, Button, IconButton, Sheet, Skeleton, TextArea, cx, toast } from '@/core/ui';
 import { sendWave, whoName, type Keepsake } from '@/kits/us-common-kit';
 import { SealError, SealedPairView, sealErrorMessage, useSealedPair, type SealedPair } from '@/kits/us-seal-kit';
@@ -13,7 +13,7 @@ import { useAbout, useDriftwood } from './hooks';
 import { pairIdOf, pickIndex } from './ids';
 import { takeIntent } from './intent';
 import { composeMode, mySide, readyToOpen, sideBadge, sideScene, theirSide } from './logic';
-import { COLL, ID, PAIR_OPTIONS, SIDE_MAX, kindInfo, type KeepsakeMeta, type SideBody } from './model';
+import { COLL, PAIR_OPTIONS, SIDE_MAX, kindInfo, type KeepsakeMeta, type SideBody } from './model';
 import { payForBothSides, report, sendSideAhead, setNudge, takeSideBack, writeSide, type Ctx } from './store';
 
 const AUTO_OPEN_MS = 400;
@@ -195,10 +195,7 @@ function SideSheet({ open, onClose, k, pair, meta, current, onWritten, onSealing
   const start = useRef('');
   start.current = pair.state.draft?.text ?? current;
   useEffect(() => {
-    if (!open) return;
-    setText(start.current);
-    setPresenceRoute(`/f/${ID}`);
-    return () => setPresenceRoute(null);
+    if (open) setText(start.current);
   }, [open]);
 
   const attempt = async (work: () => Promise<void>): Promise<void> => {

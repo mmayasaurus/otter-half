@@ -154,6 +154,8 @@ the union are ordinary shared documents, so someone who inspects the database ca
 - **The bottle slot of Know Your Otter** keeps the id `party-know-you.questions` with four 40-character options. The kit's spec
   renamed it to `.me` with other fields, while the game and its newer spec use the first form. A bottle under an id that no
   deck has would never be dealt. The two specs need to agree: `docs/requests/party-deck-kit--know-you-bottle-id.md`.
+- **Very large text** (about 140% and up): the ceremony drops its otters so that the words fit, and the tag rows of `BottleEditor`
+  become chips that wrap.
 - **`BottleEditor`** also refuses a 301st bottle in one deck, with its own message.
 
 ## Tests

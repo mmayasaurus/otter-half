@@ -21,6 +21,11 @@ export function Waves({ className }: { className?: string }): ReactElement {
   );
 }
 
+/** A patch of moving water in front of whatever floats, with soft edges. */
+export function Pool({ className }: { className?: string }): ReactElement {
+  return <div className={cx('ub-pool', className)} aria-hidden="true"><Waves /><span /></div>;
+}
+
 /** Sky, a far headland and a rock. `behindRock` peeks over it. */
 export function Horizon({ behindRock }: { behindRock?: ReactNode }): ReactElement {
   return (

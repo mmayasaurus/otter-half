@@ -216,6 +216,7 @@ function Seal({ fresh }: { fresh: boolean }): ReactElement {
 /** The table itself, once there is one. */
 function Table({ dayKey, handle, yesterday }: { dayKey: string; handle: TableHandle & { table: OpenTable }; yesterday: string | null }): ReactElement {
   const { table, tease } = handle;
+  const me = useMe();
   const partner = usePartner();
   const { progress, loading } = useProgress(dayKey);
   const outcome = useDayOutcome(dayKey, table);
@@ -239,9 +240,12 @@ function Table({ dayKey, handle, yesterday }: { dayKey: string; handle: TableHan
         {sealed && <Seal fresh={(progress?.submittedAt ?? 0) > openedAt - 15_000} />}
       </div>
       {next && (
-        <Button size="lg" block onClick={() => go(link(MODULE, `/bite/${dayKey}/${next}`))}>
-          {biteState(progress, next) === 'started' ? 'Continue' : 'Play'} {BITE_NAME[next]}
-        </Button>
+        <div className="flex flex-col">
+          <div className="-mb-2 self-end pr-5" aria-hidden="true"><OtterAvatar look={me.otter} size={64} mood={next === 'code' ? 'calm' : 'happy'} /></div>
+          <Button size="lg" block className="relative" onClick={() => go(link(MODULE, `/bite/${dayKey}/${next}`))}>
+            {biteState(progress, next) === 'started' ? 'Continue' : 'Play'} {BITE_NAME[next]}
+          </Button>
+        </div>
       )}
       {ended && progress && <DayStatus dayKey={dayKey} outcome={outcome} progress={progress} handle={handle} yesterday={yesterday} />}
     </div>

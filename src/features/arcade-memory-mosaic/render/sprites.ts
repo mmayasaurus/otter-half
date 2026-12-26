@@ -7,6 +7,7 @@ import type { Cut } from '../logic/cut';
 import type { Crop, PictureSource } from '../types';
 
 const SLICE = 8;
+const LEVELS = 3;
 
 export class PictureError extends Error {}
 export class MemoryError extends Error {}
@@ -17,7 +18,8 @@ export interface Sprites {
   sw: number;
   sh: number;
   texture: HTMLCanvasElement;
-  atlases: HTMLCanvasElement[];
+  /** The piece atlases at full size, then at a half and a quarter while that is still of use. */
+  levels: HTMLCanvasElement[][];
   cells: Array<{ atlas: number; x: number; y: number }>;
   paths: Path2D[];
   release(): void;
@@ -134,8 +136,19 @@ async function build(input: BuildInput, paint: Painter, budget: number): Promise
         await frame();
       }
     }
+    const levels = [sheets.map((s) => s.canvas)];
+    // Shrinking a sprite ten times in one go leaves jagged edges, so a zoomed-out board draws from smaller atlases.
+    while (levels.length < LEVELS && q / 2 ** levels.length >= 0.9) {
+      const smaller = levels[levels.length - 1].map((from) => {
+        const ctx = surface(Math.ceil(from.width / 2), Math.ceil(from.height / 2), kept);
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(from, 0, 0, from.width / 2, from.height / 2);
+        return ctx.canvas;
+      });
+      levels.push(smaller);
+    }
     onProgress?.(cut.n);
-    return { q, sw, sh, texture, atlases: sheets.map((s) => s.canvas), cells, paths, release };
+    return { q, sw, sh, texture, levels, cells, paths, release };
   } catch (err) {
     release();
     throw err;

@@ -56,6 +56,18 @@ async function place(page, p) {
   await settle(page);
 }
 
+/** Drags with the finger where it must be for the piece itself to sit at `to` (the lift keeps it above the finger). */
+async function dragOnto(page, p, to) {
+  let finger = to;
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(finger.x, finger.y, { steps: 6 });
+    await page.waitForTimeout(250);
+    const now = await spot(page, 'pieceCenter', p);
+    if (Math.hypot(to.x - now.x, to.y - now.y) < 3) return;
+    finger = { x: finger.x + to.x - now.x, y: finger.y + to.y - now.y };
+  }
+}
+
 async function start(page, scene, count) {
   await page.getByTestId('ak-mode-new').tap();
   await page.getByTestId(`scene-${scene}`).tap();
@@ -64,7 +76,7 @@ async function start(page, scene, count) {
 
 const home = (page) => page.goto(new URL('/f/arcade-memory-mosaic', page.url()).href);
 
-export default async function ({ a, b, pair, shot, step, expect, reload }) {
+export default async function ({ a, b, pair, shot, step, expect, reload, allowErrors }) {
   if (!b) {
     await step('alone: the lobby invites, and a mosaic can still be cut', async () => {
       await expect(a.getByText('Nothing on the table yet')).toBeVisible();
@@ -121,10 +133,8 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
     await b.waitForTimeout(300);
     await expect(b.getByText('Tap where it should go')).toHaveCount(0);
     await shot('partner-hold');
-    // The lift keeps the piece above the finger, so aim below the slot by as much.
-    const now = await spot(a, 'pieceCenter', 1);
-    await a.mouse.move(to.x + (mid.x - now.x), to.y + (mid.y - now.y), { steps: 8 });
-    await a.waitForTimeout(200);
+    await dragOnto(a, 1, { x: to.x + 4, y: to.y + 4 });
+    await b.waitForTimeout(500);
     await shot('about-to-snap');
     await a.mouse.up();
     await joined(a, 2);
@@ -158,6 +168,22 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
     expect(after).toEqual(before);
   });
 
+  await step('offline on both sides: every join survives', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to load resource/);
+    await a.context().setOffline(true);
+    await b.context().setOffline(true);
+    await place(a, 6);
+    await place(b, 8);
+    await joined(a, 6);
+    await joined(b, 6);
+    await a.context().setOffline(false);
+    await b.context().setOffline(false);
+    await a.waitForFunction((k) => window[k]?.joined() === 7, HOOK, { timeout: 60_000 });
+    await b.waitForFunction((k) => window[k]?.joined() === 7, HOOK, { timeout: 60_000 });
+    const [one, two] = await Promise.all([a, b].map((p) => p.evaluate((k) => window[k].layout(), HOOK)));
+    expect(one).toEqual(two);
+  });
+
   await step('edges filter, guide and lid', async () => {
     await b.getByRole('button', { name: /^Edges/ }).tap();
     await expect(b.getByRole('button', { name: /hidden/ })).toBeVisible();
@@ -174,7 +200,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
   });
 
   await step('B finishes; both phones celebrate', async () => {
-    for (const p of [6, 8, 9, 10, 11, 4]) await place(b, p);
+    for (const p of [9, 10, 11, 4]) await place(b, p);
     await joined(b, 11);
     await shot('one-to-go');
     await place(b, 7);
@@ -189,9 +215,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload }) {
   await step('it hangs in the gallery with the tally', async () => {
     await a.getByRole('button', { name: 'Hang it in the gallery' }).tap();
     const tally = a.getByTestId('gallery-tally');
-    await expect(tally).toContainText('2');
-    await expect(tally).toContainText('10');
-    if (nameA) await expect(tally).toContainText(`${nameA} 2`);
+    await expect(tally).toContainText('3');
+    await expect(tally).toContainText('9');
+    if (nameA) await expect(tally).toContainText(`${nameA} 3`);
     await a.getByLabel('Caption').fill('The night we made lanterns.');
     await a.waitForTimeout(1000);
     await shot('gallery-detail');

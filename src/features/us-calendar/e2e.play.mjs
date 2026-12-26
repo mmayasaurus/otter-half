@@ -1,0 +1,466 @@
+// Two phones, one calendar: a plan from both sides with its thread, a series, the Someday tray, offline adds,
+// key dates with a hidden note, date nights, a trip, reminders, a surprise and two clocks (spec section 10).
+export const timeout = 420;
+
+const DAY = 86_400_000;
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+export default async function ({ a, b, shot, step, expect, open, goto, reload, pair, allowErrors }) {
+  const A = pair.a.name;
+  const B = pair.b.name;
+  const base = await a.evaluate(() => Date.now());
+  const noon = new Date(base);
+  noon.setHours(12, 0, 0, 0);
+  const plus = (n) => iso(new Date(noon.getTime() + n * DAY));
+  const next = (weekday) => plus((weekday - noon.getDay() + 7) % 7 || 7); // quick add means the coming one
+  const today = plus(0);
+  const saturday = next(6);
+
+  const docs = (page, coll) => page.evaluate(async (c) => {
+    const { db } = await import('/src/core/sdk/index.ts');
+    await db.load(c);
+    return db.list(c).map((d) => ({ id: d.id, data: d.data, private: !!d.private }));
+  }, coll);
+  const events = async (page) => (await docs(page, 'us-calendar.events')).filter((e) => !e.data.deletedAt);
+  const named = async (page, title) => (await events(page)).find((e) => e.data.title === title);
+  const inbox = async (page, text) => (await docs(page, 'core.inbox')).filter((d) => JSON.stringify(d.data).includes(text));
+  const settle = (page) => page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const cell = (page, day) => page.locator(`[role="grid"]:not([inert]) [data-day="${day}"]`).first();
+  const row = (page, title) => page.locator('[data-occ]', { hasText: title }).first();
+  const btn = (page, name) => page.getByRole('button', { name, exact: true }).first();
+  const sheet = (page) => page.getByRole('dialog');
+  const field = (page, name) => page.getByLabel(name, { exact: true }).first();
+  const quick = async (page, text) => {
+    const box = page.getByRole('textbox', { name: 'Add to the calendar' });
+    await box.fill(text);
+    await box.press('Enter');
+    await expect(box).toHaveValue('');
+  };
+  const tidy = async (page, where) => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(over, `no sideways scroll on ${where}`).toBeLessThanOrEqual(0);
+  };
+
+  await step('one line becomes a plan, and it reaches the other phone', async () => {
+    await expect(a.getByRole('gridcell')).toHaveCount(42);
+    await quick(a, "sat 7pm Dinner at Luca's @us");
+    await expect(row(a, "Dinner at Luca's")).toBeVisible();
+    const made = await named(a, "Dinner at Luca's");
+    expect(made.data).toMatchObject({ day: saturday, start: '19:00', who: 'both', allDay: false, remind: [60] });
+    await expect(cell(b, saturday)).toHaveAttribute('aria-label', /1 plan/);
+    await cell(b, saturday).click();
+    await expect(row(b, "Dinner at Luca's")).toContainText('7 pm');
+    await shot('first-plan');
+    await settle(a);
+  });
+
+  await step('mine, yours and ours, a third thing to count, and a trip across the week', async () => {
+    await quick(a, 'sat picnic');
+    expect((await named(a, 'picnic')).data).toMatchObject({ allDay: true, day: saturday });
+    await quick(a, 'sat 10am dentist @me');
+    await quick(b, 'sat 11am haircut @me');
+    await quick(a, 'kite flying #someday');
+    await expect(a.getByRole('tab', { name: 'Someday (1)' })).toBeVisible();
+    await expect(cell(a, saturday)).toHaveAttribute('aria-label', /4 plans/);
+    await expect(cell(a, saturday)).toContainText('+2');
+    const monday = next(1);
+    await quick(b, 'mon 6pm choir @me');
+    await expect(cell(a, monday)).toHaveAttribute('aria-label', /1 plan/);
+    await open(a, `/new?day=${plus((12 - noon.getDay()) % 7 + 7)}`);
+    await field(a, 'Title').fill('Lakeside cabin');
+    await btn(a, 'Trip').click();
+    const start = await field(a, 'Day').inputValue();
+    const until = iso(new Date(new Date(`${start}T12:00`).getTime() + 3 * DAY));
+    await field(a, 'Until').fill(until);
+    await shot('editor-trip');
+    await btn(a, 'Add to calendar').click();
+    await expect(a.getByRole('grid')).toBeVisible();
+    expect((await named(a, 'Lakeside cabin')).data).toMatchObject({ kind: 'trip', allDay: true, day: start, endDay: until });
+    await expect(cell(b, until)).toHaveAttribute('aria-label', /1 plan/);
+    await expect(row(a, 'Lakeside cabin')).toContainText('day 1 of 4');
+    await cell(a, saturday).click();
+    await shot('grid');
+    await tidy(a, 'the month');
+  });
+
+  await step('the plan has a conversation', async () => {
+    await row(b, "Dinner at Luca's").getByRole('button').first().click();
+    await expect(b.getByRole('heading', { name: "Dinner at Luca's" })).toBeVisible();
+    await b.getByRole('button', { name: /Comments on/ }).click();
+    await sheet(b).getByRole('textbox').fill("I'll book");
+    await sheet(b).getByRole('textbox').press('Enter');
+    if (await sheet(b).getByRole('textbox').inputValue()) await sheet(b).getByRole('button', { name: /send/i }).click();
+    await expect(sheet(b).getByText("I'll book")).toBeVisible();
+    const thread = row(a, "Dinner at Luca's").getByRole('button', { name: /Comments on Dinner at Luca's, 1/ });
+    await expect(thread).toBeVisible();
+    await thread.click();
+    await expect(sheet(a).getByText("I'll book")).toBeVisible();
+    await shot('thread');
+    for (const p of [a, b]) {
+      await p.keyboard.press('Escape');
+      await expect(sheet(p)).toHaveCount(0);
+    }
+  });
+
+  await step('A moves it to six: B sees it at once and gets one line about it', async () => {
+    await row(a, "Dinner at Luca's").getByRole('button').first().click();
+    await btn(a, 'Edit').click();
+    await expect(field(a, 'Title')).toHaveValue("Dinner at Luca's");
+    await field(a, 'Starts').fill('18:00');
+    await btn(a, 'Save').click();
+    await expect(b.getByText(/· 6 pm/)).toBeVisible();
+    await shot('detail');
+    await settle(a);
+    await expect.poll(async () => (await inbox(b, "Dinner at Luca's moved to 6 pm")).length).toBe(1);
+    expect((await inbox(b, "Dinner at Luca's")).filter((d) => JSON.stringify(d.data).includes('us-calendar')).length).toBe(1);
+  });
+
+  await step('two edits at the same moment both stay', async () => {
+    for (const p of [a, b]) await btn(p, 'Edit').click();
+    await field(a, 'Place').fill('Harbour street');
+    await field(b, 'Notes').fill('Ask for the window table');
+    await Promise.all([btn(a, 'Save').click(), btn(b, 'Save').click()]);
+    for (const p of [a, b]) {
+      await expect(p.getByText('Harbour street')).toBeVisible();
+      await expect(p.getByText('Ask for the window table')).toBeVisible();
+    }
+  });
+
+  await step('a series: one changed, all moved after a question, one taken off and put back', async () => {
+    await open(a);
+    await quick(a, 'every 2 weeks thursday 7pm pottery @us');
+    const pottery = async () => named(a, 'pottery');
+    const first = (await pottery()).data.day;
+    expect((await pottery()).data.repeat).toMatchObject({ unit: 'week', every: 2, weekdays: [4] });
+    const second = iso(new Date(new Date(`${first}T12:00`).getTime() + 14 * DAY));
+    const { id } = await pottery();
+    await open(a, `/e/${id}/${second}`);
+    await btn(a, 'Edit').click();
+    await sheet(a).getByRole('button', { name: /Just this one/ }).click();
+    await field(a, 'Starts').fill('20:00');
+    await btn(a, 'Save').click();
+    await expect(a.getByText('Changed for this day')).toBeVisible();
+    await shot('changed-for-this-day');
+    await open(b, `/day/${first}`);
+    await expect(row(b, 'pottery')).toContainText('7 pm');
+    await open(b, `/day/${second}`);
+    await expect(row(b, 'pottery')).toContainText('8 pm');
+
+    await btn(a, 'Edit').click();
+    await sheet(a).getByRole('button', { name: /^Every one/ }).click();
+    await field(a, 'Day').fill(iso(new Date(new Date(`${second}T12:00`).getTime() + DAY)));
+    await btn(a, 'Save').click();
+    await expect(sheet(a)).toContainText('This resets 1 one-day change');
+    await shot('reset-question');
+    await sheet(a).getByRole('button', { name: 'Change them' }).click();
+    const friday = iso(new Date(new Date(`${first}T12:00`).getTime() + DAY));
+    await open(b, `/day/${friday}`);
+    await expect(row(b, 'pottery')).toContainText('7 pm');
+
+    await open(a, `/e/${id}/${friday}`);
+    await a.getByRole('button', { name: 'More', exact: true }).click();
+    await a.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(sheet(a).getByRole('button', { name: 'This and all later ones' })).toBeVisible();
+    await shot('delete-scope');
+    await sheet(a).getByRole('button', { name: /Just this one/ }).click();
+    await expect(row(b, 'pottery')).toHaveCount(0);
+    await btn(a, 'Undo').click();
+    await expect(row(b, 'pottery')).toBeVisible();
+  });
+
+  await step('a series already under way keeps its past when the rhythm moves', async () => {
+    const weekday = (day) => new Date(`${day}T12:00`).getDay();
+    const start = plus(-19); // so that the next one is two days from now
+    await a.evaluate(async ([day, w]) => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      await db.set('us-calendar.events', 'e2ewalk', {
+        v: 1, title: 'long walk', kind: 'plain', who: 'both', allDay: true, day, repeat: { mode: 'schedule', unit: 'week', every: 1, weekdays: [w], anchor: day },
+      });
+    }, [start, weekday(start)]);
+    await open(a, `/e/e2ewalk/${plus(2)}`);
+    await btn(a, 'Edit').click();
+    await sheet(a).getByRole('button', { name: 'Every one from now on' }).click();
+    await field(a, 'Day').fill(plus(3));
+    await btn(a, 'Save').click();
+    await expect(a.getByRole('heading', { name: 'long walk' })).toBeVisible();
+    await expect.poll(async () => (await events(b)).filter((e) => e.data.title === 'long walk').length).toBe(2);
+    await open(b, `/day/${plus(-5)}`);
+    await expect(row(b, 'long walk')).toBeVisible();
+    await open(b, `/day/${plus(2)}`);
+    await expect(b.getByRole('grid')).toBeVisible();
+    await expect(row(b, 'long walk')).toHaveCount(0);
+    await open(b, `/day/${plus(10)}`);
+    await expect(row(b, 'long walk')).toBeVisible();
+  });
+
+  await step('an idea gets a day, by hand and by dragging', async () => {
+    await open(a);
+    await quick(a, 'moonlight swim #someday');
+    await a.getByRole('tab', { name: 'Someday (2)' }).click();
+    await a.getByRole('button', { name: 'Pick a day for kite flying' }).click();
+    await expect(sheet(a).getByRole('gridcell')).toHaveCount(42);
+    await shot('pick-a-day');
+    await sheet(a).locator(`[data-day="${saturday}"]`).first().click();
+    await expect(field(a, 'Title')).toHaveValue('kite flying');
+    await expect(field(a, 'Day')).toHaveValue(saturday);
+    await btn(a, 'Add to calendar').click();
+    await a.getByRole('tab', { name: 'Someday (1)' }).click();
+    const chip = a.locator('[data-idea]', { hasText: 'moonlight swim' });
+    await chip.scrollIntoViewIfNeeded();
+    const from = await chip.boundingBox();
+    await a.mouse.move(from.x + 20, from.y + 20);
+    await a.mouse.down();
+    await a.waitForTimeout(400);
+    const target = cell(a, today);
+    const to = await target.boundingBox();
+    await a.mouse.move(from.x + 30, from.y - 40, { steps: 4 });
+    await a.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await a.waitForTimeout(250);
+    await shot('dragging');
+    await a.mouse.up();
+    await expect(field(a, 'Title')).toHaveValue('moonlight swim');
+    await expect(field(a, 'Day')).toHaveValue(today);
+    await btn(a, 'Add to calendar').click();
+    await expect(a.getByRole('tab', { name: 'Someday (0)' })).toBeVisible();
+    await row(a, 'moonlight swim').getByRole('button').first().click();
+    await a.getByRole('button', { name: 'More', exact: true }).click();
+    await a.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(b.getByRole('tab', { name: 'Someday (1)' })).toBeVisible();
+    await open(a, '/someday');
+    await expect(a.getByText('moonlight swim')).toBeVisible();
+    await shot('someday');
+    await tidy(a, 'the tray');
+  });
+
+  await step('a handoff without a day may stay an idea; one with a day is ready to save', async () => {
+    const hand = (draft) => a.evaluate(async (d) => {
+      const { handoff } = await import('/src/kits/us-common-kit/index.ts');
+      handoff({ to: 'us-calendar', action: 'new-event', draft: d });
+    }, draft);
+    await hand({ title: 'See the northern lights' });
+    await expect(btn(a, 'Keep it in Someday')).toBeVisible();
+    await expect(field(a, 'Title')).toHaveValue('See the northern lights');
+    await shot('handoff');
+    await btn(a, 'Keep it in Someday').click();
+    await expect.poll(async () => (await docs(a, 'us-calendar.someday')).some((d) => d.data.title === 'See the northern lights')).toBe(true);
+    await hand({ title: 'Blanket fort film night', day: saturday, kind: 'date' });
+    await expect(field(a, 'Title')).toHaveValue('Blanket fort film night');
+    await expect(field(a, 'Day')).toHaveValue(saturday);
+    await expect(btn(a, 'Date night')).toHaveAttribute('aria-pressed', 'true');
+    await btn(a, 'Add to calendar').click();
+    await expect.poll(async () => (await named(b, 'Blanket fort film night'))?.data.kind).toBe('date');
+  });
+
+  await step('offline it still adds, and everything arrives later', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED|Failed to fetch|WebSocket|net::/);
+    await open(a);
+    await a.context().setOffline(true);
+    await quick(a, 'sun 10am pancakes @us');
+    await expect(row(a, 'pancakes')).toBeVisible();
+    await expect(a.getByText("It'll sync when you're back")).toBeVisible();
+    await shot('offline');
+    expect(await named(b, 'pancakes')).toBeUndefined();
+    await a.context().setOffline(false);
+    await expect.poll(async () => !!(await named(b, 'pancakes')), { timeout: 30_000 }).toBe(true);
+  });
+
+  await step('countdowns: a birthday today, things to prepare, and one of them a secret', async () => {
+    await open(a, '/countdowns');
+    await shot('shelf-empty');
+    await btn(a, 'Add a day').click();
+    await btn(a, 'Birthday').click();
+    await btn(a, `${B}'s birthday`).click();
+    await field(a, 'Day').fill(`1996-${plus(40).slice(5)}`);
+    await btn(a, 'Add to the shelf').click();
+    await expect(a.getByText(/days/).first()).toBeVisible();
+    await btn(a, 'Add a day').click();
+    await btn(a, 'Our day').click();
+    await field(a, 'Title').fill('Pancake day');
+    await field(a, 'Day').fill(`2020-${today.slice(5)}`);
+    await shot('date-editor');
+    await btn(a, 'Add to the shelf').click();
+    await expect(a.getByText('Today', { exact: true }).first()).toBeVisible();
+    await field(a, 'The day').fill(plus(-957));
+    await btn(a, 'Save').click();
+    await expect(a.getByText('Day milestones')).toBeVisible();
+    await expect(a.getByText('1,000 days').or(a.getByText('1000 days')).first()).toBeVisible();
+    await shot('shelf');
+    await tidy(a, 'the shelf');
+    const dates = (await docs(a, 'us-common-kit.dates')).filter((d) => !d.data.deletedAt);
+    expect(dates.length).toBe(2);
+
+    await a.getByText(`${B}'s birthday`).first().click();
+    for (const [text, only] of [['Order the cake', false], ['Hide the present', true]]) {
+      const box = a.getByRole('textbox', { name: 'Add something to prepare' });
+      const secret = a.getByRole('checkbox', { name: 'Only I see this' });
+      if ((await secret.isChecked()) !== only) await secret.click();
+      await box.fill(text);
+      await box.press('Enter');
+      await expect(a.getByRole('checkbox', { name: text })).toBeVisible();
+    }
+    await a.getByRole('checkbox', { name: 'Order the cake' }).click();
+  });
+
+  await step('a note tucked in for later leaves no trace; one for today can be opened', async () => {
+    const write = async (text) => {
+      await btn(a, 'Write a note').click();
+      await field(a, 'Your note').fill(text);
+      await btn(a, 'Tuck it in').click();
+      await expect(a.locator('[data-note="mine"]')).toBeVisible();
+    };
+    await write('Happy birthday, my favourite sea creature.');
+    await expect(btn(a, 'Write a note')).toHaveCount(0);
+    await shot('date-detail');
+    await tidy(a, 'a countdown');
+    await open(b, '/countdowns');
+    await b.getByText(`${B}'s birthday`).first().click();
+    await expect(b.getByText('Order the cake')).toBeVisible();
+    await expect(b.getByText('Hide the present')).toHaveCount(0);
+    await expect(b.locator('[data-note]')).toHaveCount(0);
+    await expect(b.getByText(/tucked/)).toHaveCount(0);
+    expect(JSON.stringify(await docs(b, 'us-calendar.prep'))).not.toContain('Hide the present');
+
+    await open(a, '/countdowns');
+    await a.getByText('Pancake day').first().click();
+    await write('Extra syrup. Always.');
+    await open(b);
+    await expect(b.getByText('Today: Pancake day')).toBeVisible();
+    await expect(b.locator('[data-banner="note"]')).toBeVisible();
+    await shot('today');
+    await b.locator('[data-banner="note"]').getByRole('button').first().click();
+    await btn(b, 'Break the seal').click();
+    await expect(sheet(b).getByText('Extra syrup. Always.')).toBeVisible();
+    await expect(btn(b, 'Keep in Driftwood')).toBeVisible();
+    await shot('note-open');
+    await b.keyboard.press('Escape');
+  });
+
+  await step('a date night asks both, and is kept once', async () => {
+    await open(a, `/new?day=${plus(-1)}`);
+    await field(a, 'Title').fill('Rooftop cinema');
+    await btn(a, 'Date night').click();
+    await field(a, 'Starts').fill('19:00');
+    await btn(a, 'Add to calendar').click();
+    const card = (p) => p.locator('[data-banner="outcome"]');
+    await open(b, `/day/${plus(-1)}`);
+    await row(b, 'Rooftop cinema').getByRole('button').first().click();
+    await row(a, 'Rooftop cinema').getByRole('button').first().click();
+    await expect(btn(b, 'Yes, it did')).toBeVisible();
+    await shot('did-it-happen');
+    await btn(a, 'Yes, it did').click();
+    await expect(sheet(a)).toBeVisible();
+    await a.waitForTimeout(1200);
+    await shot('kept');
+    await a.keyboard.press('Escape');
+    await expect(b.getByText(`${A} says Rooftop cinema happened`)).toBeVisible();
+    await btn(b, 'It did!').click();
+    await expect(b.getByText('It happened')).toBeVisible();
+    await expect(card(b)).toHaveCount(0);
+    const kept = (await docs(b, 'us-common-kit.keepsakes')).filter((d) => d.data.title === 'Rooftop cinema');
+    expect(kept.length).toBe(1);
+  });
+
+  await step('a finished trip leaves exactly one keepsake with both phones open', async () => {
+    await Promise.all([open(a), open(b)]);
+    await open(a, `/new?day=${plus(-3)}`);
+    await field(a, 'Title').fill('Dune walk');
+    await btn(a, 'Trip').click();
+    await field(a, 'Until').fill(plus(-1));
+    await btn(a, 'Add to calendar').click();
+    await Promise.all([reload(a), reload(b)]);
+    await expect.poll(async () => (await docs(b, 'us-common-kit.keepsakes')).filter((d) => d.data.title === 'Dune walk').length, { timeout: 20_000 }).toBe(1);
+    await a.waitForTimeout(1500);
+    expect((await docs(a, 'us-common-kit.keepsakes')).filter((d) => d.data.title === 'Dune walk').length).toBe(1);
+  });
+
+  await step('a reminder that is due reaches both, once', async () => {
+    await goto(b, '/settings');
+    await open(a);
+    const id = await a.evaluate(async () => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      const at = new Date(Date.now() + 25 * 60_000);
+      const two = (n) => String(n).padStart(2, '0');
+      const clock = `${two(at.getHours())}:${two(at.getMinutes())}`;
+      const day = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+      await db.set('us-calendar.events', 'e2ereminder', {
+        v: 1, title: 'Catch the ferry', kind: 'plain', who: 'both', allDay: false, day, start: clock, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, remind: [30],
+      });
+      return 'e2ereminder';
+    });
+    await reload(a);
+    if (await btn(a, '+1 more').count()) await btn(a, '+1 more').click();
+    else if (await a.getByRole('button', { name: /^\+\d more$/ }).count()) await a.getByRole('button', { name: /^\+\d more$/ }).click();
+    await expect(a.locator('[data-banner="reminder"]').first()).toContainText('Catch the ferry');
+    await expect.poll(async () => (await inbox(b, 'Catch the ferry')).length, { timeout: 40_000 }).toBe(1);
+    await reload(a);
+    await a.waitForTimeout(1500);
+    expect((await inbox(b, 'Catch the ferry')).length).toBe(1);
+    await a.evaluate(async (x) => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      await db.del('us-calendar.events', x);
+    }, id);
+  });
+
+  await step('a surprise shows only its wrapping until it is revealed', async () => {
+    await open(a, `/new?day=${saturday}&surprise=1`);
+    await field(a, 'Title').fill('Balloon ride');
+    await field(a, 'Place').fill('North meadow');
+    await field(a, 'Notes').fill('Meet the pilot at five');
+    await field(a, 'Dress').fill('warm layers');
+    await field(a, 'Hint').fill('No heels');
+    await a.getByLabel('Preview').scrollIntoViewIfNeeded();
+    await shot('surprise-editor');
+    await btn(a, 'Wrap it up').click();
+    await open(b, `/day/${saturday}`);
+    await expect(row(b, "Something's planned")).toContainText('dress: warm layers');
+    const raw = JSON.stringify(await docs(b, 'us-calendar.events'));
+    for (const secret of ['Balloon', 'North meadow', 'pilot']) expect(raw).not.toContain(secret);
+    expect(await docs(b, 'us-calendar.surprises')).toEqual([]);
+    expect((await docs(a, 'us-calendar.surprises'))[0].private).toBe(true);
+    await row(b, "Something's planned").getByRole('button').first().click();
+    await expect(b.getByText('“No heels”')).toBeVisible();
+    await expect(btn(b, 'Edit')).toHaveCount(0);
+    await row(a, 'Balloon ride').getByRole('button').first().click();
+    await expect(btn(a, 'Reveal now')).toBeVisible();
+    await shot('surprise');
+    await btn(a, 'Reveal now').click();
+    await sheet(a).getByRole('button', { name: 'Reveal now' }).click();
+    await b.waitForTimeout(700);
+    await shot('unwrapping');
+    await expect(b.getByRole('heading', { name: 'Balloon ride' })).toBeVisible({ timeout: 15_000 });
+    await expect(b.getByText('North meadow')).toBeVisible();
+    await expect.poll(async () => (await inbox(b, `${A} revealed the surprise`)).length).toBe(1);
+  });
+
+  await step('two clocks, the agenda, settings and the Home card', async () => {
+    await open(a, '/settings');
+    await a.getByRole('switch', { name: 'Apart mode' }).click();
+    // B's phone would report its own zone; this browser has only one, so the profile is told directly.
+    await b.evaluate(async () => {
+      const { db, session } = await import('/src/core/sdk/index.ts');
+      await db.merge('us-common-kit.profile', 'main', { places: { [session.get().me.id]: { tz: 'Asia/Tokyo', label: 'Kyoto' } } });
+    });
+    await open(a, `/day/${saturday}`);
+    await expect(row(a, "Dinner at Luca's")).toContainText(`for ${B}`);
+    await expect(row(a, 'picnic')).not.toContainText(`for ${B}`);
+    await shot('two-clocks');
+    await a.getByRole('radio', { name: 'Agenda' }).or(btn(a, 'Agenda')).first().click();
+    await expect(a.getByText(/until /).first()).toBeVisible();
+    await shot('agenda');
+    await tidy(a, 'the agenda');
+    await open(a, '/settings');
+    await expect(a.getByText('How reminders work here')).toBeVisible();
+    await expect(btn(a, 'Put it back')).toBeVisible();
+    await shot('settings', { full: true });
+    await tidy(a, 'settings');
+    await goto(a, '/');
+    await expect(a.getByText('Today: Pancake day')).toBeVisible();
+    await a.getByText('Today: Pancake day').scrollIntoViewIfNeeded();
+    await shot('home-card');
+  });
+
+  await step('no copy scolds', async () => {
+    for (const p of [a, b]) expect(await p.evaluate(() => document.body.innerText)).not.toMatch(/overdue|missed|forgot/i);
+  });
+}

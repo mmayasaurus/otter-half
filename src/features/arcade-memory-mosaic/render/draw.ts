@@ -3,6 +3,7 @@ import { rng } from '@/core/gamekit';
 import type { Group } from '../logic/board';
 import { SPRITE_MARGIN } from '../logic/budget';
 import { cutLines } from '../logic/cut';
+import type { Sprites } from './sprites';
 import type { Pulse, Stage } from './stage';
 
 const SHADOW_LIMIT = 12;
@@ -14,6 +15,29 @@ const GRAINS = (() => {
   return Array.from({ length: 260 }, () => ({ x: r.next(), y: r.next(), s: 1 + r.next() * 2.4, light: r.chance(0.5) }));
 })();
 const lines = new WeakMap<object, Path2D>();
+
+/** The table stands in the shallows: rows of small waves that move with the view, not with the clock. */
+function drawWater(ctx: CanvasRenderingContext2D, st: Stage): void {
+  const { size, view, table: t } = st;
+  const top = -view.y * view.s;
+  ctx.save();
+  ctx.strokeStyle = st.colors.water;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 2.5;
+  ctx.globalAlpha = 0.3;
+  ctx.beginPath();
+  const drift = ((-view.x * view.s) % 96) - 96;
+  for (let row = Math.floor(-top / 44) - 1, y = top + row * 44; y < size.h + 12; row++, y += 44) {
+    if (y > top + t.top * view.s + 12 && y < top + t.bottom * view.s - 12 && t.left * view.s - view.x * view.s <= 0 && t.right * view.s - view.x * view.s >= size.w) continue;
+    for (let x = drift + (row & 1) * 48; x < size.w + 48; x += 96) {
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 11, y - 9, x + 22, y);
+      ctx.quadraticCurveTo(x + 33, y + 9, x + 44, y);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
 
 function drawTable(ctx: CanvasRenderingContext2D, st: Stage): void {
   const { table: t, colors: c, view } = st;
@@ -104,12 +128,24 @@ function drawGlowRing(ctx: CanvasRenderingContext2D, st: Stage): void {
   ctx.restore();
 }
 
+/** The smallest set of atlases that still has a pixel for every pixel on screen. */
+function levelFor(sprites: Sprites, pixelsPerUnit: number): number {
+  let level = 0;
+  while (level + 1 < sprites.levels.length && sprites.q / 2 ** (level + 1) >= pixelsPerUnit) level++;
+  return level;
+}
+
 /** Draws a group's sprites; `scale` grows it about its own centre. */
 function drawPieces(ctx: CanvasRenderingContext2D, st: Stage, g: Group, scale: number, pulseOf: Map<number, Pulse> | null): void {
   const { sprites, cut, view, size } = st;
   if (!sprites) return;
   const w = sprites.sw / sprites.q;
   const h = sprites.sh / sprites.q;
+  const level = levelFor(sprites, view.s * st.dpr);
+  const sheets = sprites.levels[level];
+  const f = 1 / 2 ** level;
+  const sw = sprites.sw * f;
+  const sh = sprites.sh * f;
   const x0 = view.x - w;
   const y0 = view.y - h;
   const x1 = view.x + size.w / view.s;
@@ -132,8 +168,8 @@ function drawPieces(ctx: CanvasRenderingContext2D, st: Stage, g: Group, scale: n
     const pulse = pulseOf?.get(p);
     if (pulse) {
       const k = 1 + 0.04 * Math.sin(Math.PI * Math.min(1, pulse.t / 0.16));
-      ctx.drawImage(sprites.atlases[cell.atlas], cell.x, cell.y, sprites.sw, sprites.sh, pulse.cx + (x - pulse.cx) * k, pulse.cy + (y - pulse.cy) * k, w * k, h * k);
-    } else ctx.drawImage(sprites.atlases[cell.atlas], cell.x, cell.y, sprites.sw, sprites.sh, x, y, w, h);
+      ctx.drawImage(sheets[cell.atlas], cell.x * f, cell.y * f, sw, sh, pulse.cx + (x - pulse.cx) * k, pulse.cy + (y - pulse.cy) * k, w * k, h * k);
+    } else ctx.drawImage(sheets[cell.atlas], cell.x * f, cell.y * f, sw, sh, x, y, w, h);
   }
 }
 
@@ -174,9 +210,11 @@ export function drawStage(ctx: CanvasRenderingContext2D, st: Stage): void {
   const { view, size, colors: c, sprites, table: t } = st;
   ctx.fillStyle = c.bg;
   ctx.fillRect(0, 0, size.w, size.h);
+  drawWater(ctx, st);
   ctx.save();
   ctx.scale(view.s, view.s);
   ctx.translate(-view.x, -view.y);
+  ctx.imageSmoothingQuality = 'high';
   drawTable(ctx, st);
   drawFrame(ctx, st);
   if (sprites) {

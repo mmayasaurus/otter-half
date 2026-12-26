@@ -27,6 +27,7 @@
 /* A torn ticket: notches punched into both short sides, and a perforation. */
 .pk-ticket {
   --notch: 9px;
+  border-radius: 10px;
   -webkit-mask: radial-gradient(circle var(--notch) at 0 50%, transparent 97%, #000) left / 51% 100% no-repeat,
     radial-gradient(circle var(--notch) at 100% 50%, transparent 97%, #000) right / 51% 100% no-repeat;
   mask: radial-gradient(circle var(--notch) at 0 50%, transparent 97%, #000) left / 51% 100% no-repeat,

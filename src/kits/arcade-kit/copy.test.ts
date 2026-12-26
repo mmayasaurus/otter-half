@@ -19,7 +19,7 @@ function sentences(value: unknown, path = ''): Array<[string, string]> {
 describe('the copy deck', () => {
   const all = [
     ...sentences({ copy: deck.copy, bands: deck.BAND_LINES, how: deck.KIT_HOW_TO, blurb: deck.COMFORT_BLURB, reason: deck.MOMENT_REASON }),
-    ...sentences({ push: deck.push, feed: { ...deck.feed, daily: deck.feed.daily('Jo', 80, 'wave') } }),
+    ...sentences({ push: deck.push, feed: deck.feed }),
     ...ARCADE_GAMES.flatMap((g) => [[g.id, g.pitch], [g.id, g.genre]] as Array<[string, string]>),
   ];
 

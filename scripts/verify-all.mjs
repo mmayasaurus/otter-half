@@ -13,6 +13,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { checkBoundaries } from './lib/boundaries.mjs';
 import { formatDiag, groupByOwner, ownerOf, parseTsc } from './lib/tsdiag.mjs';
+import { runUnitTests } from './lib/unit-tests.mjs';
 import {
   ROOT, c, die, formatBytes, formatMs, killRunning, knownModules, parseArgs, plural, readJson, rmrf, run, stripAnsi, toPosix,
   uniqueTag, walk, writeFileAtomic,
@@ -90,57 +91,13 @@ async function typeCheck() {
 // ---------------------------------------------------------------------------------------------------------
 
 async function unitTests() {
-  const projects = [{ name: 'app', dir: ROOT }];
+  const isTest = (f) => /\.(test|spec)\.tsx?$/.test(f);
+  const projects = [{ name: 'app', dir: ROOT, files: walk(path.join(ROOT, 'src'), isTest).sort() }];
   const workerDir = path.join(ROOT, 'worker');
   const workerHasTests =
-    fs.existsSync(bin(workerDir, 'vitest')) &&
-    (fs.readdirSync(workerDir).some((n) => /^vitest\.config\./.test(n)) || walk(workerDir, (f) => /\.(test|spec)\.ts$/.test(f)).length > 0);
+    fs.existsSync(bin(workerDir, 'vitest')) && (fs.readdirSync(workerDir).some((n) => /^vitest\.config\./.test(n)) || walk(workerDir, isTest).length > 0);
   if (workerHasTests) projects.push({ name: 'worker', dir: workerDir });
-
-  const out = { ok: true, files: 0, passed: 0, failed: 0, skipped: 0, runs: [], byOwner: {} };
-  for (const project of projects) {
-    const jsonFile = path.join(WORK_DIR, `vitest-${project.name}.json`);
-    const res = await run(bin(project.dir, 'vitest'), ['run', '--root', project.dir, '--reporter=json', `--outputFile.json=${jsonFile}`, `--maxWorkers=${process.env.OTTER_VERIFY_WORKERS || 3}`], {
-      cwd: project.dir,
-      env: { NO_COLOR: '1', FORCE_COLOR: '0', CI: '1' },
-      nice: 5,
-      timeoutMs: 20 * 60_000,
-    });
-    const report = readJson(jsonFile);
-    const entry = { project: project.name, ok: res.code === 0, ms: res.ms, note: null };
-    if (!report) {
-      entry.ok = false;
-      entry.note = `vitest (${project.name}) produced no report (exit status ${res.code}${res.timedOut ? ', timed out' : ''}): ${stripAnsi(res.output).trim().split('\n').slice(-6).join(' | ')}`;
-      out.ok = false;
-      out.runs.push(entry);
-      continue;
-    }
-    out.passed += report.numPassedTests ?? 0;
-    out.failed += report.numFailedTests ?? 0;
-    out.skipped += (report.numPendingTests ?? 0) + (report.numTodoTests ?? 0);
-    for (const file of report.testResults ?? []) {
-      out.files += 1;
-      const owner = ownerOf(file.name, ROOT);
-      const slot = (out.byOwner[owner] ??= { files: 0, passed: 0, failed: 0, failures: [] });
-      slot.files += 1;
-      for (const t of file.assertionResults ?? []) {
-        if (t.status === 'passed') slot.passed += 1;
-        else if (t.status === 'failed') {
-          slot.failed += 1;
-          slot.failures.push({ file: toPosix(path.relative(ROOT, file.name)), test: t.fullName, message: stripAnsi(String(t.failureMessages?.[0] ?? '')).split('\n').slice(0, 4).join('\n') });
-        }
-      }
-      // A file that fails to load (syntax error, missing import) has no assertions but is still a failure.
-      if (file.status === 'failed' && !(file.assertionResults ?? []).some((t) => t.status === 'failed')) {
-        slot.failed += 1;
-        slot.failures.push({ file: toPosix(path.relative(ROOT, file.name)), test: '(the file failed to load)', message: stripAnsi(String(file.message ?? '')).split('\n').slice(0, 4).join('\n') });
-      }
-    }
-    if (res.code !== 0) out.ok = false;
-    out.runs.push(entry);
-  }
-  out.failedFiles = Object.values(out.byOwner).reduce((n, o) => n + new Set(o.failures.map((f) => f.file)).size, 0);
-  return out;
+  return runUnitTests({ projects, workDir: WORK_DIR });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -168,7 +125,7 @@ function rulesAndAudit() {
     if (!has('feature.ts')) gaps.push('no feature.ts manifest');
     else {
       const manifest = fs.readFileSync(path.join(dir, 'feature.ts'), 'utf8');
-      const declared = manifest.match(/\bid:\s*['"]([^'"]+)['"]/)?.[1];
+      const declared = manifest.match(/^ {2}id:\s*['"]([^'"]+)['"]/m)?.[1]; // the manifest's own, not one of its links
       if (declared && declared !== id) gaps.push(`manifest id "${declared}" differs from the folder name`);
       if (/from\s+['"]react['"]/.test(manifest)) gaps.push('feature.ts imports react (manifests must stay tiny)');
     }
@@ -341,9 +298,9 @@ if (!types.ok) {
   }
 }
 const failingOwners = Object.entries(tests.byOwner).filter(([, o]) => o.failed > 0);
-if (failingOwners.length || tests.runs.some((r) => r.note)) {
+if (failingOwners.length || tests.runs.some((r) => r.notes.length)) {
   md.push('## Failing unit tests by owner', '');
-  for (const r of tests.runs.filter((x) => x.note)) md.push(`- ${r.note}`, '');
+  for (const note of tests.runs.flatMap((r) => r.notes)) md.push(`- ${note}`, '');
   for (const [owner, o] of failingOwners.sort((a, b) => b[1].failed - a[1].failed)) {
     md.push(`### ${owner} — ${o.failed} failed, ${o.passed} passed`, '');
     for (const f of o.failures.slice(0, 25)) md.push(`- \`${f.file}\` — ${f.test}${f.message ? `\n  \`${f.message.split('\n')[0].slice(0, 200)}\`` : ''}`);
@@ -403,10 +360,10 @@ if (!types.ok) {
     if (list.length > 3) say(c.dim(`          … ${list.length - 3} more`));
   }
 }
-if (failingOwners.length || tests.runs.some((r) => r.note)) {
+if (failingOwners.length || tests.runs.some((r) => r.notes.length)) {
   say('');
   say(c.bold('failing unit tests by owner'));
-  for (const r of tests.runs.filter((x) => x.note)) say(`  ${r.note}`);
+  for (const note of tests.runs.flatMap((r) => r.notes)) say(`  ${note}`);
   for (const [owner, o] of failingOwners.sort((a, b) => b[1].failed - a[1].failed)) {
     say(`  ${String(o.failed).padStart(4)}  ${owner}`);
     for (const f of o.failures.slice(0, 3)) say(c.dim(`          ${f.file} — ${f.test}`));

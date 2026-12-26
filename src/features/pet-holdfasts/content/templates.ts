@@ -48,7 +48,7 @@ export const TEMPLATES: HoldfastTemplate[] = [
     blurb: 'No route, no step count. Just out and back.', tiny: 'To the corner and back.', tinyAlt: 'Ten minutes by an open window.',
   },
   {
-    id: 'move-one-song', group: 'move', title: 'One song, all the way through', icon: '🎶', mode: 'side-by-side', schedule: weekly(2), kind: 'movement', far: true,
+    id: 'move-one-song', group: 'move', title: 'One song, all the way through', icon: '📻', mode: 'side-by-side', schedule: weekly(2), kind: 'movement', far: true,
     blurb: 'Press play at the same time and move however it suits you.', tiny: 'Just the chorus.', tinyAlt: 'Tap it out with your fingers, sitting down.',
   },
   {

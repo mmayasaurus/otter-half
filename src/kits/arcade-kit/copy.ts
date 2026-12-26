@@ -171,6 +171,7 @@ export const copy = {
     calmHint: 'Fewer sparkles, gentler motion.',
     comfort: 'Comfort',
     comfortNext: 'Applies to your next dip.',
+    comfortLocked: 'Set for this dip. You can change it for the next one afterwards.',
     how: 'How to play',
     again: 'Dip again',
     leave: 'Leave',
@@ -208,10 +209,7 @@ export const copy = {
   },
 } as const;
 
-/** Band names as they read inside a sentence, and three lines each. */
-export const BAND_NAME: Record<PairBand, string> = {
-  ripple: 'a ripple', swell: 'a nice swell', wave: 'a proper wave', 'spring-tide': 'a spring tide',
-};
+/** Three lines for each band of the daily pair score. */
 export const BAND_LINES: Record<PairBand, readonly [string, string, string]> = {
   ripple: [
     "A ripple today. You both showed up, and that's the point.",
