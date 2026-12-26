@@ -144,7 +144,7 @@ The components already play their own sounds; call `partySfx` only for a moment 
   either end) use `aria-disabled`, not `disabled`, so focus stays where it was.
 - **Very large text** (a screen under 16 rem wide: about 150% at 360 px): `ChoiceRow` always stacks and the title gets
   its own wrapping row under the header, instead of two columns of broken words and a one-letter title.
-- **With reduced motion** the pet kit's reaction does not play at all, its call included. The mood badge still shows.
+- **With reduced motion** the pet kit's reaction is heard but not drawn. The mood badge still shows.
 - **Two labels** were added to the spec's list: `choices` and `filters`.
 - **`pageAnnouncement`** credits only words that are really marked on the page.
 - **Pasted line breaks** are turned into spaces before the browser can drop them and glue the words together.

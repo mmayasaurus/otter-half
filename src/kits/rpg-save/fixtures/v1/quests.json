@@ -1,0 +1,31 @@
+{
+ "er-kettle": {
+  "v": 1,
+  "questId": "er-kettle",
+  "startedAt": 1930302000700,
+  "state": "active",
+  "steps": {
+   "one": {
+    "doneAt": 1930302000700,
+    "by": "m-a"
+   }
+  }
+ },
+ "er-lost-hat": {
+  "v": 1,
+  "questId": "er-lost-hat",
+  "startedAt": 1930302000700,
+  "state": "done",
+  "steps": {
+   "ask": {
+    "doneAt": 1930302000700,
+    "by": "m-a"
+   },
+   "find": {
+    "doneAt": 1930302000700,
+    "by": "both"
+   }
+  },
+  "doneAt": 1930302000700
+ }
+}

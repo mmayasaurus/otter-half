@@ -1,0 +1,486 @@
+{
+ "x-ch-fx-0": {
+  "v": 1,
+  "id": "x-ch-fx-0",
+  "kind": "story",
+  "chapterId": "ch-fx",
+  "index": 0,
+  "level": 9,
+  "map": {
+   "genV": 1,
+   "nodes": [
+    {
+     "id": "n01",
+     "row": 0,
+     "lane": 1,
+     "kind": "scene",
+     "next": [
+      "n10",
+      "n11",
+      "n12"
+     ],
+     "defId": "sc-fx-start"
+    },
+    {
+     "id": "n10",
+     "row": 1,
+     "lane": 0,
+     "kind": "untangle",
+     "next": [
+      "n21"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n11",
+     "row": 1,
+     "lane": 1,
+     "kind": "cache",
+     "next": [
+      "n21",
+      "n22"
+     ],
+     "defId": "fx-loot-mixed"
+    },
+    {
+     "id": "n12",
+     "row": 1,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n22"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n21",
+     "row": 2,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n30",
+      "n31"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n22",
+     "row": 2,
+     "lane": 2,
+     "kind": "scene",
+     "next": [
+      "n31",
+      "n32"
+     ],
+     "defId": "sc-fx-two"
+    },
+    {
+     "id": "n30",
+     "row": 3,
+     "lane": 0,
+     "kind": "scene",
+     "next": [
+      "n41"
+     ],
+     "defId": "sc-fx-three"
+    },
+    {
+     "id": "n31",
+     "row": 3,
+     "lane": 1,
+     "kind": "cache",
+     "next": [
+      "n41"
+     ],
+     "defId": "fx-loot-mixed"
+    },
+    {
+     "id": "n32",
+     "row": 3,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n41"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n41",
+     "row": 4,
+     "lane": 1,
+     "kind": "camp",
+     "next": [
+      "n51",
+      "n52"
+     ],
+     "defId": "camp-fx"
+    },
+    {
+     "id": "n51",
+     "row": 5,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n60",
+      "n61"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n52",
+     "row": 5,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n61",
+      "n62"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n60",
+     "row": 6,
+     "lane": 0,
+     "kind": "untangle",
+     "next": [
+      "n70"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n61",
+     "row": 6,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n71",
+      "n72"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n62",
+     "row": 6,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n72"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n70",
+     "row": 7,
+     "lane": 0,
+     "kind": "untangle",
+     "next": [
+      "n81"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n71",
+     "row": 7,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n81"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n72",
+     "row": 7,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n81"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n81",
+     "row": 8,
+     "lane": 1,
+     "kind": "snarl",
+     "next": [],
+     "defId": "fx-the-muddle",
+     "tags": [
+      "then:tieup:sc-fx-end"
+     ]
+    }
+   ],
+   "start": [
+    "n01"
+   ],
+   "finale": "n81"
+  },
+  "at": null,
+  "path": [],
+  "forkSince": 1930294800000,
+  "openRunId": "omrjoo00-0003",
+  "openNodeId": "n01",
+  "paid": [
+   "n01"
+  ],
+  "lastRouteWonBy": null,
+  "supplies": {},
+  "paws": 3,
+  "grit": 0,
+  "tether": 0,
+  "buffs": [],
+  "status": "active",
+  "startedBy": "m-a",
+  "startedAt": 1930294800000
+ },
+ "x-ch-fx-far-1": {
+  "v": 1,
+  "id": "x-ch-fx-far-1",
+  "kind": "far",
+  "chapterId": "ch-fx",
+  "index": 1,
+  "level": 9,
+  "map": {
+   "genV": 1,
+   "nodes": [
+    {
+     "id": "n01",
+     "row": 0,
+     "lane": 1,
+     "kind": "scene",
+     "next": [
+      "n10",
+      "n11",
+      "n12"
+     ],
+     "defId": "sc-fx-start"
+    },
+    {
+     "id": "n10",
+     "row": 1,
+     "lane": 0,
+     "kind": "untangle",
+     "next": [
+      "n21"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n11",
+     "row": 1,
+     "lane": 1,
+     "kind": "cache",
+     "next": [
+      "n21",
+      "n22"
+     ],
+     "defId": "fx-loot-mixed"
+    },
+    {
+     "id": "n12",
+     "row": 1,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n22"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n21",
+     "row": 2,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n30",
+      "n31"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n22",
+     "row": 2,
+     "lane": 2,
+     "kind": "scene",
+     "next": [
+      "n31",
+      "n32"
+     ],
+     "defId": "sc-fx-two"
+    },
+    {
+     "id": "n30",
+     "row": 3,
+     "lane": 0,
+     "kind": "scene",
+     "next": [
+      "n41"
+     ],
+     "defId": "sc-fx-three"
+    },
+    {
+     "id": "n31",
+     "row": 3,
+     "lane": 1,
+     "kind": "cache",
+     "next": [
+      "n41"
+     ],
+     "defId": "fx-loot-mixed"
+    },
+    {
+     "id": "n32",
+     "row": 3,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n41"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n41",
+     "row": 4,
+     "lane": 1,
+     "kind": "camp",
+     "next": [
+      "n51",
+      "n52"
+     ],
+     "defId": "camp-fx"
+    },
+    {
+     "id": "n51",
+     "row": 5,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n60",
+      "n61"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n52",
+     "row": 5,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n61",
+      "n62"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n60",
+     "row": 6,
+     "lane": 0,
+     "kind": "untangle",
+     "next": [
+      "n70"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n61",
+     "row": 6,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n71",
+      "n72"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n62",
+     "row": 6,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n72"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n70",
+     "row": 7,
+     "lane": 0,
+     "kind": "untangle",
+     "next": [
+      "n81"
+     ],
+     "defId": "fx-mixed-bag"
+    },
+    {
+     "id": "n71",
+     "row": 7,
+     "lane": 1,
+     "kind": "untangle",
+     "next": [
+      "n81"
+     ],
+     "defId": "fx-two-socks"
+    },
+    {
+     "id": "n72",
+     "row": 7,
+     "lane": 2,
+     "kind": "untangle",
+     "next": [
+      "n81"
+     ],
+     "defId": "fx-two-threads"
+    },
+    {
+     "id": "n81",
+     "row": 8,
+     "lane": 1,
+     "kind": "snarl",
+     "next": [],
+     "defId": "fx-the-muddle",
+     "tags": [
+      "then:tieup:sc-fx-end"
+     ]
+    }
+   ],
+   "start": [
+    "n01"
+   ],
+   "finale": "n81"
+  },
+  "at": "n81",
+  "path": [
+   "n01",
+   "n10",
+   "n21",
+   "n30",
+   "n41",
+   "n51",
+   "n60",
+   "n70",
+   "n81"
+  ],
+  "forkSince": 1931157800000,
+  "openRunId": null,
+  "openNodeId": null,
+  "paid": [
+   "n01",
+   "n10"
+  ],
+  "lastRouteWonBy": "m-b",
+  "supplies": {
+   "spruce-tea": 1
+  },
+  "paws": 3,
+  "grit": 0,
+  "tether": 0,
+  "buffs": [
+   "fx-soft-landing"
+  ],
+  "status": "done",
+  "startedBy": "m-a",
+  "startedAt": 1930294800000,
+  "doneAt": 1931158800000
+ }
+}

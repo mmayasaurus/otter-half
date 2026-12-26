@@ -27,22 +27,22 @@ function recover(doc: PearlDoc, me: string, d: LocalDay): { outcome: PearlOutcom
   return { outcome: 'set', sameDay: false };
 }
 
-async function finish(d: LocalDay, step: Pick<PearlStepResult, 'outcome' | 'sameDay' | 'pairKey'>): Promise<void> {
+async function finish(d: LocalDay, step: Pick<PearlStepResult, 'outcome' | 'sameDay' | 'pairKey'>, quiet: boolean): Promise<void> {
   const { me } = crew();
   if (step.outcome === 'completed' && step.pairKey) {
     const key = `${KIT_ID}:pearl:${step.pairKey}`;
-    await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.pearl, pearls: 1, xp: step.sameDay ? COVE.pearlPairXpSameDay : COVE.pearlPairXp, key });
+    await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.pearl, pearls: 1, xp: step.sameDay ? COVE.pearlPairXpSameDay : COVE.pearlPairXp, key, quiet });
     await notify.partner({ feature: 'pet-cove', kind: 'info', title: PEARL.notifyTitle, body: PEARL.notifyBody, link: link('pet-cove'), key });
     await activity.post({ feature: 'pet-cove', text: PEARL.feed, link: link('pet-cove'), together: true, key });
     await stats.record(KIT_ID, { result: 'done', mode: 'pearl-pair', vs: 'partner', key });
   } else if (step.outcome === 'spare') {
-    await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.spare, shells: COVE.spareHalfShells, key: `${KIT_ID}:spare:${markId(d, me.id)}` });
+    await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.spare, shells: COVE.spareHalfShells, key: `${KIT_ID}:spare:${markId(d, me.id)}`, quiet });
   }
   await db.merge(COLL.days, markId(d, me.id), { p: step.outcome === 'already' ? 'set' : step.outcome });
 }
 
-/** Take my step for one of my days, if it is still owed. Offline it stays pending for the reconciler. */
-export function settlePearl(d: LocalDay, predicted?: PearlOutcome): Promise<void> {
+/** Take my step for one of my days, if it is still owed. Offline it stays pending for the reconciler. `quiet`: a care toast already tells the predicted outcome. */
+export function settlePearl(d: LocalDay, predicted?: PearlOutcome, quiet = false): Promise<void> {
   return inOrder(async () => {
     const { me } = crew();
     const mark = markOf(d, me.id);
@@ -56,7 +56,7 @@ export function settlePearl(d: LocalDay, predicted?: PearlOutcome): Promise<void
       });
       if (!step) return;
       const done = step.outcome === 'already' && saved?.data ? recover(saved.data, me.id, d) : step;
-      await finish(d, done);
+      await finish(d, done, quiet && done.outcome === predicted);
       if (predicted && predicted !== 'already' && done.outcome !== predicted) {
         if (done.outcome === 'set') notice(TOAST.correctionSet);
         else if (done.outcome === 'completed') notice(TOAST.correctionCompleted);

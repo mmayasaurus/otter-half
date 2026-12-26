@@ -222,10 +222,12 @@ export function ArcadeLobby({ gameId, modes, hero, extras, howTo = [], describeC
         <RivalryLine gameId={gameId} />
         {extras}
         <Card padded={false}>
-          <ListRow
-            leading={<Waves size={22} />} title={copy.comfort.title} chevron clamp={false} onClick={() => setSheet('comfort')} data-testid="ak-comfort-row"
-            subtitle={partner ? copy.lobby.comfortBoth(COMFORT_NAME[level], partner.name, COMFORT_NAME[theirLevel]) : <ComfortMark level={level} word />}
-          />
+          <div data-testid="ak-comfort-row">
+            <ListRow
+              leading={<Waves size={22} />} title={copy.comfort.title} chevron clamp={false} onClick={() => setSheet('comfort')}
+              subtitle={partner ? copy.lobby.comfortBoth(COMFORT_NAME[level], partner.name, COMFORT_NAME[theirLevel]) : <ComfortMark level={level} word />}
+            />
+          </div>
           <ListRow leading={<CircleHelp size={22} />} title={copy.lobby.howTo} chevron onClick={() => setSheet('how')} />
         </Card>
       </div>

@@ -12,4 +12,11 @@ if (event.quiet) return; // the feature shows these amounts itself
 
 In the level-up branch, leave `text` (the amounts) out of the toast when `event.quiet` is set.
 
-**Until then.** Amounts are right; a quiet grant is still announced by the shell as well.
+**Until then.** Amounts are right; a quiet grant was announced by the shell as well (see the answer below: done).
+
+---
+
+## Answer (shell)
+
+Done. A grant with `quiet: true` gets no toast, sound or burst from the shell; a new Bond level is still announced, without the
+amounts (with the economy kit on board, levels are told there). Rule and tests: `grantNews` in `src/core/shell/logic/home.ts`.

@@ -22,8 +22,16 @@ const LOUD: MoveDef = { id: 'commotion', name: 'Commotion', speed: 'slow', targe
 export const moveDef = (c: ContentIndex, id: Id): MoveDef | undefined =>
   c.get<MoveDef>('move', id) ?? (id === 'basic' ? BASIC : id === 'guard' ? GUARD : undefined);
 
-/** What one Loose End is going to do this round. */
-export interface FoePlan { uid: string; use: Id; move: MoveDef; targets: string[]; ruleIndex: number | null; cost: number; kind: 'move' | 'payload' | 'lost' }
+/**
+ * What one Loose End is going to do this round, settled in full before anybody acts. Driven moves (a mimic, a same-again) are looked
+ * up here and not when they are carried out: what the heroes do in the meantime counts from the next round on.
+ */
+export interface FoePlan {
+  uid: string; use: Id; move: MoveDef; targets: string[]; ruleIndex: number | null; cost: number; kind: 'move' | 'payload' | 'lost';
+  effects: readonly Effect[];
+  /** Percent added to its hits. */
+  plus: number;
+}
 
 const heldBy = (ctx: Ctx, u: Unit): Unit | undefined =>
   heroes(ctx.s).find((h) => standing(h) && h.statuses.some((st) => st.by === u.uid && statusDef(ctx.c, st.id)?.special === 'cannot-target-source'));
@@ -32,6 +40,7 @@ const latches = (c: ContentIndex, m: MoveDef): boolean =>
   flatEffects(m.effects).some((e) => e.op === 'status' && statusDef(c, e.id)?.special === 'cannot-target-source');
 
 function targetsOf(ctx: Ctx, u: Unit, move: MoveDef, rule: TargetRule): string[] | undefined {
+  if (ctx.ties) ctx.ties = []; // only the last choice made counts
   switch (move.target) {
     case 'heroes':
       return heroes(ctx.s).filter(standing).map((h) => h.uid);
@@ -81,10 +90,29 @@ function signatureOf(ctx: Ctx, u: Unit, ai: readonly Order[]): { action: Action;
 export const phaseOf = (ctx: Pick<Ctx, 's' | 'c'>): { ai: Order[]; knots: KnotPattern; sayLineId?: Id } | undefined =>
   arr(snarlDefOf(ctx.c, snarlOf(ctx.s))?.phases)[int(ctx.s.phase)];
 
-function planFoe(ctx: Ctx, u: Unit): FoePlan {
+/** What a move turns into for this Loose End: its effects, the extra percent it brings, and whom it goes for instead. */
+function effectsOf(ctx: Ctx, u: Unit, move: MoveDef): { effects: readonly Effect[]; plus: number; targets?: string[] } {
+  const { s, c } = ctx;
+  if (move.drivenBy === 'mimic') {
+    const by = unitOf(s, u.mem.echoBy);
+    if (!by) return { effects: BASIC.effects, plus: 0 };
+    const power = clamp(pct(int(u.mem.echoPower), RULES.mimicPct), 40, 150);
+    // Whoever touched it last may have sat down since: then the other hero hears it.
+    const to = standing(by) ? by : heroes(s).find(standing) ?? by;
+    return { effects: [{ op: 'hit', power }], plus: 0, targets: [to.uid] };
+  }
+  if (move.drivenBy === 'adapts') {
+    const last = u.mem.lastUse === undefined ? undefined : moveDef(c, u.mem.lastUse);
+    return last && !last.drivenBy ? { effects: last.effects, plus: RULES.sameAgainPct } : { effects: BASIC.effects, plus: 0 };
+  }
+  if (move.drivenBy === 'weather' || move.drivenBy === 'fuse') return { effects: [], plus: 0 };
+  return { effects: arr(move.effects), plus: 0 };
+}
+
+export function planFoe(ctx: Ctx, u: Unit): FoePlan {
   const { s, c } = ctx;
   const plan = (use: Id, move: MoveDef, targets: string[], o?: Partial<FoePlan>): FoePlan => ({
-    uid: u.uid, use, move, targets, ruleIndex: null, cost: 0, kind: 'move', ...o,
+    uid: u.uid, use, move, targets, ruleIndex: null, cost: 0, kind: 'move', ...effectsOf(ctx, u, move), ...o,
   });
   const both = heroes(s).filter(standing).map((h) => h.uid);
   if (hasStatus(u, 'staggered')) return plan('staggered', { ...GUARD, id: 'staggered', name: 'Off Balance', speed: 'steady' }, [], { kind: 'lost' });
@@ -105,30 +133,12 @@ function planFoe(ctx: Ctx, u: Unit): FoePlan {
   if (found) {
     return plan(found.action.use, moveDef(c, found.action.use)!, found.action.targets, { cost: found.cost ?? 0, ruleIndex: found.ruleIndex });
   }
-  const t = foeTarget(ctx, u, 'mostTangled');
-  return plan('basic', BASIC, t ? [t.uid] : []);
+  return plan('basic', BASIC, targetsOf(ctx, u, BASIC, 'mostTangled') ?? []);
 }
 
 export const planFoes = (ctx: Ctx): FoePlan[] => foes(ctx.s).map((u) => planFoe(ctx, u));
 
 // ---- carrying a move out --------------------------------------------------------------------------------------
-
-/** What a driven move turns into for this Loose End, and the extra percent it brings. */
-function effectsOf(ctx: Ctx, u: Unit, move: MoveDef): { effects: readonly Effect[]; plus: number; targets?: string[] } {
-  const { c } = ctx;
-  if (move.drivenBy === 'mimic') {
-    const by = unitOf(ctx.s, u.mem.echoBy);
-    if (!by) return { effects: BASIC.effects, plus: 0 };
-    const power = clamp(pct(int(u.mem.echoPower), RULES.mimicPct), 40, 150);
-    return { effects: [{ op: 'hit', power }], plus: 0, targets: [by.uid] };
-  }
-  if (move.drivenBy === 'adapts') {
-    const last = u.mem.lastUse === undefined ? undefined : moveDef(c, u.mem.lastUse);
-    return last && !last.drivenBy ? { effects: last.effects, plus: RULES.sameAgainPct } : { effects: BASIC.effects, plus: 0 };
-  }
-  if (move.drivenBy === 'weather' || move.drivenBy === 'fuse') return { effects: [], plus: 0 };
-  return { effects: arr(move.effects), plus: 0 };
-}
 
 export function doFoe(ctx: Ctx, plan: FoePlan): void {
   const { s } = ctx;
@@ -154,7 +164,7 @@ function carryOut(ctx: Ctx, u: Unit, plan: FoePlan): void {
   ctx.events.push({ t: 'act', uid: u.uid, use: plan.use, speed: move.speed, ...(plan.ruleIndex !== null && { byRule: plan.ruleIndex }) });
   if (plan.cost > 0) changeFocus(ctx, u, -plan.cost);
   if (plan.kind === 'payload') endWindUp(ctx);
-  const { effects, plus, targets } = effectsOf(ctx, u, move);
+  const { effects, plus } = plan;
   if (move.drivenBy !== 'adapts') u.mem.lastUse = plan.use;
   if (move.drivenBy === 'weather') {
     const id = looseEndOf(c, u)?.params?.weatherId;
@@ -165,7 +175,7 @@ function carryOut(ctx: Ctx, u: Unit, plan: FoePlan): void {
     return changeFocus(ctx, u, RULES.guardFocus);
   }
 
-  let aim = arr(targets ?? plan.targets).map((id) => unitOf(s, id)).filter((x): x is Unit => x !== undefined);
+  let aim = plan.targets.map((id) => unitOf(s, id)).filter((x): x is Unit => x !== undefined);
   let redirected = false;
   if (move.target === 'hero' && aim[0]?.side === 'hero') {
     // Somebody who has sat down since is left alone: the other hero gets the attention.
@@ -210,10 +220,10 @@ function worth(ctx: Ctx, plan: FoePlan): [number, number] | undefined {
   return totals[0]!.length ? [Math.min(...totals[0]!), Math.max(...totals[1]!)] : undefined;
 }
 
-function tellOf(ctx: Ctx, plan: FoePlan): FoeIntent['tell'] {
+function tellOf(plan: FoePlan): FoeIntent['tell'] {
   if (plan.kind === 'payload') return 'windup';
   if (plan.kind === 'lost') return 'none';
-  const { effects, plus } = effectsOf(ctx, unitOf(ctx.s, plan.uid)!, plan.move);
+  const { effects, plus } = plan;
   const power = pct(hitPower(effects), 100 + plus);
   if (power >= (plan.move.target === 'heroes' ? 100 : 130)) return 'heavy';
   if (power > 0 && !plan.move.drivenBy) return 'light';
@@ -224,10 +234,8 @@ function tellOf(ctx: Ctx, plan: FoePlan): FoeIntent['tell'] {
 export function intentsOf(ctx: Ctx, plans: readonly FoePlan[], firm: boolean): FoeIntent[] {
   return plans.map((p) => {
     const amount = p.kind === 'lost' ? undefined : worth(ctx, p);
-    // A mimic answers whoever touched it last, whatever the rule says.
-    const targets = effectsOf(ctx, unitOf(ctx.s, p.uid)!, p.move).targets ?? p.targets;
     return {
-      uid: p.uid, use: p.use, name: p.move.name, speed: p.move.speed as Speed, targets: targets.slice(), tell: tellOf(ctx, p),
+      uid: p.uid, use: p.use, name: p.move.name, speed: p.move.speed as Speed, targets: p.targets.slice(), tell: tellOf(p),
       ...(amount && { amount }), firm: firm || (p.kind === 'payload' && !ctx.s.flags.includes('likely-wind-up')), ruleIndex: p.ruleIndex,
     };
   });
@@ -346,8 +354,9 @@ export function makeKnots(ctx: Ctx, pattern: KnotPattern, src: string): Knot[] {
   const out: Knot[] = [];
   for (const slot of slots) {
     let by = slot.by ?? 'either';
-    let owners = able.filter((h) => by === 'either' || h.seat === by);
-    if (by !== 'either' && !owners.some((h) => h.up)) {
+    let owners = able.filter((h) => h.up && (by === 'either' || h.seat === by));
+    if (!owners.length) {
+      // Nobody it could be for is up and able: anybody who is up, or else whoever could once they are Rallied.
       by = 'either';
       owners = able.some((h) => h.up) ? able.filter((h) => h.up) : able;
     }

@@ -1,0 +1,23 @@
+{
+ "pl-1": {
+  "v": 1,
+  "id": "pl-1",
+  "stationId": "galley",
+  "towardLevel": 2,
+  "by": "m-a",
+  "at": 1930302000700,
+  "shells": 12,
+  "mats": {
+   "spare-line": 2
+  }
+ },
+ "pl-2": {
+  "v": 1,
+  "id": "pl-2",
+  "stationId": "hearth",
+  "towardLevel": 2,
+  "by": "m-b",
+  "at": 1930302000700,
+  "shells": 4
+ }
+}

@@ -34,10 +34,15 @@ export function TableGameScreen<S, M, E extends TableEvent, O>({ def }: TableGam
   return <LobbyRoute def={def} route={route} tideOut={tideOut} />;
 }
 
+/** Practice again: the sheet starts on practice. */
+const SOLO: Partial<TableLink> = { kind: 'new', mode: 'solo', tags: {} };
+
 type RouteProps<S, M, E extends TableEvent, O> = { def: TableGameDef<S, M, E, O>; route: TableRoute };
 
 /** Creates a match or starts practice from the sheet's options, and remembers the choice. */
-function useCreate<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>, route: TableRoute, restart: (o: NewMatchOptions<unknown>) => void) {
+function useCreate<S, M, E extends TableEvent, O>(
+  def: TableGameDef<S, M, E, O>, restart: (o: NewMatchOptions<unknown>) => void, done: (link: Partial<TableLink>) => void,
+) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [last, setLast] = useMySetting(LAST, NO_CHOICES);
@@ -59,7 +64,7 @@ function useCreate<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>,
         return;
       }
       remember();
-      route.go({ kind: 'practice' }, { replace: true });
+      done({ kind: 'practice' });
       return;
     }
     setBusy(true);
@@ -68,7 +73,7 @@ function useCreate<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>,
         remember();
         if (!alive.current) return;
         setBusy(false);
-        route.go({ kind: 'match', matchId }, { replace: true });
+        done({ kind: 'match', matchId });
       },
       (err: unknown) => {
         if (!alive.current) return;
@@ -81,9 +86,21 @@ function useCreate<S, M, E extends TableEvent, O>(def: TableGameDef<S, M, E, O>,
 }
 
 function LobbyRoute<S, M, E extends TableEvent, O>({ def, route, tideOut }: RouteProps<S, M, E, O> & { tideOut: boolean }): ReactElement {
+  const { link, go } = route;
   const solo = useSoloSession(def.game, 'main', IDLE as never);
-  const { create, busy, error, clear } = useCreate(def, route, solo.restart);
-  const { link } = route;
+  // An open sheet has its own step in the history. `?new=1` therefore becomes state here and leaves the address, or Back
+  // from the match would land on the sheet again.
+  const [sheet, setSheet] = useState<{ open: boolean; link?: TableLink }>({ open: false });
+  const close = (): void => setSheet((x) => ({ ...x, open: false }));
+  const { create, busy, error, clear } = useCreate(def, solo.restart, (to) => {
+    close();
+    go(to);
+  });
+  useEffect(() => {
+    if (link.kind !== 'new') return;
+    setSheet({ open: true, link });
+    go({ kind: 'lobby' }, { replace: true });
+  }, [link, go]);
   const onCreate = async (o: NewMatchOptions<unknown>): Promise<void> => {
     if (o.mode === 'solo' && solo.phase === 'active' && solo.commitNo > 0) {
       if (!(await confirmDialog({ title: 'Start fresh?', body: 'Your current practice game will be cleared.', confirmLabel: 'Start fresh' }))) return;
@@ -93,14 +110,14 @@ function LobbyRoute<S, M, E extends TableEvent, O>({ def, route, tideOut }: Rout
   return (
     <>
       <TableLobby
-        def={def} tideOut={tideOut} rulesOpen={link.rulesOpen} onNew={() => route.go({ kind: 'new' })}
-        onOpenMatch={(matchId) => route.go(matchId === 'practice' ? { kind: 'practice' } : { kind: 'match', matchId })}
+        def={def} tideOut={tideOut} rulesOpen={link.rulesOpen} onNew={() => setSheet({ open: true })}
+        onOpenMatch={(matchId) => go(matchId === 'practice' ? { kind: 'practice' } : { kind: 'match', matchId })}
       />
       <NewMatchSheet
-        def={def} open={link.kind === 'new'} initial={link} busy={busy} error={error} tideOut={tideOut} onCreate={(o) => void onCreate(o)}
+        def={def} open={sheet.open} initial={sheet.link} busy={busy} error={error} tideOut={tideOut} onCreate={(o) => void onCreate(o)}
         onClose={() => {
           clear();
-          route.go({ kind: 'lobby' }, { replace: true });
+          close();
         }}
       />
     </>
@@ -121,41 +138,39 @@ function MatchRoute<S, M, E extends TableEvent, O>({ def, matchId, route, onTide
 }
 
 function PracticeRoute<S, M, E extends TableEvent, O>({ def, route, onTideOut }: RouteProps<S, M, E, O> & { onTideOut(): void }): ReactElement {
+  const { go } = route;
   const { chooser, handle } = useBot(def, onTideOut);
   const session = useSoloSession(def.game, 'main', useMemo(() => ({ bot: chooser, feats: def.feats }), [chooser, def.feats]));
-  const { create, busy, error, clear } = useCreate(def, route, session.restart);
   const [setup, setSetup] = useState(false);
+  const { create, busy, error, clear } = useCreate(def, session.restart, (to) => {
+    setSetup(false);
+    if (to.kind !== 'practice') go(to);
+  });
   const none = session.empty || session.phase === 'missing';
-  const over = session.phase === 'over';
-  // leaving a finished game means its result has been looked at
+  const leaving = useRef(false);
+  // leaving a finished game means its result has been looked at, which empties the slot
   const leave = (then: () => void) => (): void => {
+    leaving.current = true;
     then();
-    if (over) session.markSeen();
+    if (session.phase === 'over') session.markSeen();
   };
-  const initial = useMemo<Partial<TableLink>>(() => ({ kind: 'new', mode: 'solo', tags: {} }), []);
-  const lobby = (): void => route.go({ kind: 'lobby' }, { replace: true });
-  const sheet = (
-    <NewMatchSheet
-      def={def} open={setup || none} initial={initial} busy={busy} error={error}
-      onCreate={(o) => {
-        create(o);
-        if (o.mode === 'solo') setSetup(false);
-      }}
-      onClose={() => {
-        clear();
-        setSetup(false);
-        if (none) lobby();
-      }}
-    />
-  );
-  if (none) return <><TableLobby def={def} />{sheet}</>;
+  useEffect(() => {
+    if (none && !leaving.current) go({ kind: 'new', mode: 'solo' }, { replace: true });
+  }, [none, go]);
+  if (none) return <TableLobby def={def} />;
   return (
     <>
       <PlaySurface
-        def={def} session={session} bot={handle ?? undefined} rulesOpen={route.link.rulesOpen} onBack={leave(route.back)} onLobby={leave(lobby)}
-        onOpenMatch={() => undefined} onNew={() => setSetup(true)}
+        def={def} session={session} bot={handle ?? undefined} rulesOpen={route.link.rulesOpen} onBack={leave(route.back)}
+        onLobby={leave(() => go({ kind: 'lobby' }, { replace: true }))} onOpenMatch={() => undefined} onNew={() => setSetup(true)}
       />
-      {sheet}
+      <NewMatchSheet
+        def={def} open={setup} initial={SOLO} busy={busy} error={error} onCreate={create}
+        onClose={() => {
+          clear();
+          setSetup(false);
+        }}
+      />
     </>
   );
 }

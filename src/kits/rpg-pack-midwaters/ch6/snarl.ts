@@ -36,7 +36,7 @@ export const pull: PullDef = {
 /** Surprise each other: the Encore beside it learns whichever move last worked, so two heroes with two ideas go through it fastest. */
 export const snarl: SnarlDef = {
   id: 'ch6-rut', name: 'The Rut', chapterId: 'ch6', art: 'snarl-rut', center: 'center-two-mugs', pull,
-  scale: { tanglePct: 80, hitPct: 100 },
+  scale: { tanglePct: 70, hitPct: 100 },
   staggerLineId: 'ch6-say-rut-stagger', settleLineId: 'ch6-say-rut-settle', twist: { k: 'seen-it', memory: 3 },
   phases: [
     { belowPct: 100, ai: [always('mv-fuss', 'mostFocus')], sayLineId: 'ch6-say-rut-1',

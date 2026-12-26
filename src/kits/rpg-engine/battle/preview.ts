@@ -1,7 +1,7 @@
 import type { Action, ActionPreview, BattleState, CallingId, ContentIndex, Effect, FoeIntent, HitNote, MarkId, SpliceHalfDef, Unit } from '../types';
 import { arr } from '../util';
 import { changeTether } from './effects';
-import { intentsOf, moveDef, planFoes } from './foes';
+import { intentsOf, moveDef, planFoe } from './foes';
 import { fitOf, flatEffects, moveFor, paySplice, reachable, speedOf, splicePrice } from './legal';
 import { declare, doHero, settleOn } from './round';
 import { behaves, copyState, foes, heroes, isReversed, makeCtx, speedIndex, standing, statusDef, unitOf, type Ctx } from './state';
@@ -24,7 +24,8 @@ function rehearse(s: BattleState, uid: string, a: Action, c: ContentIndex, varia
 /** What each Loose End might do to this hero this round, whoever a tie falls on. */
 function troubles(s: BattleState, u: Unit, c: ContentIndex): { intent: FoeIntent; effects: readonly Effect[] }[] {
   const ctx = makeCtx(s, c, '', { ties: [] });
-  return planFoes(ctx).flatMap((plan) => {
+  return foes(ctx.s).flatMap((f) => { // one at a time: `ties` is about the Loose End planned last
+    const plan = planFoe(ctx, f);
     const intent = intentsOf(ctx, [plan], true)[0]!;
     const mine = plan.targets.includes(u.uid) || (plan.move.target === 'hero' && ctx.ties!.includes(u.uid));
     return mine ? [{ intent, effects: flatEffects(moveDef(c, plan.use)?.effects) }] : [];

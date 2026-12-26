@@ -142,6 +142,8 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
   // ---- everything below either is local or carries on in the background -------------------------------------
   const totals = { shells: careShells, pearls: 0, bondXp: wantXp };
   const grants: Promise<unknown>[] = [];
+  // The care toast tells these amounts, so the shell must not say them again. A Raft Up has no care toast.
+  const quiet = input.refId !== RAFT_UP_REF;
   /** Report the expected amounts, corrected by the receipt if it arrives in time. */
   const count = (task: Promise<GrantReceipt>, nominalShells: number, done?: (r: GrantReceipt) => void): void => {
     grants.push(task.then((r) => {
@@ -150,7 +152,7 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
     }).catch((error: unknown) => report('a reward', error)));
   };
   if (wantShells || wantXp) {
-    count(rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.care, shells: wantShells, xp: wantXp, key: rewardKey(id) }), careShells, (r) => {
+    count(rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.care, shells: wantShells, xp: wantXp, key: rewardKey(id), quiet }), careShells, (r) => {
       // Keep the sidecar honest for undo: the caps may have paid less than expected.
       if (r.shells !== careShells && db.get(care, id)) {
         void db.merge(care, id, { g: { s: r.shells } }).catch((error: unknown) => report('the reward note', error));
@@ -163,14 +165,14 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
     totals.shells += shells;
     totals.pearls += tier.pearls;
     totals.bondXp += tier.xp;
-    count(payTier(W, tierReached), shells);
+    count(payTier(W, tierReached, quiet), shells);
   }
   if (step) {
     if (step.outcome === 'completed') {
       totals.pearls += 1;
       totals.bondXp += step.sameDay ? COVE.pearlPairXpSameDay : COVE.pearlPairXp;
     } else if (step.outcome === 'spare') totals.shells += expect(COVE.spareHalfShells);
-    void settlePearl(D, step.outcome);
+    void settlePearl(D, step.outcome, quiet);
   }
 
   let stageUp: CareResult['stageUp'];

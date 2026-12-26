@@ -143,7 +143,7 @@ export interface BoardProps {
   overlay?: ReactNode;
   anim?: BoardAnimator;
   strokes?: Stroke[];
-  /** SVG in geometry units, between the ground and the marks. */
+  /** SVG in geometry units, between the ground and the marks. Not turned by `flip`: place parts at cellCenter(g, id, flip). */
   underlay?: ReactNode;
   /** Tone by seat; default ['dark', 'light']. */
   tones?: [Tone, Tone];

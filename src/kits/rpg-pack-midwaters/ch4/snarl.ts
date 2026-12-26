@@ -3,12 +3,12 @@ import { always, atFocus, knots, puzzle } from '../shared/build';
 
 /** Powers are what the gates settled on; tune them only together with `SnarlDef.scale` (spec 4.5). */
 export const moves: MoveDef[] = [
-  { id: 'ch4-mv-see-also', name: 'See Also', speed: 'steady', target: 'heroes', cost: 1, effects: [{ op: 'hit', power: 75 }],
+  { id: 'ch4-mv-see-also', name: 'See Also', speed: 'steady', target: 'heroes', cost: 1, effects: [{ op: 'hit', power: 50 }],
     card: 'Sends each of you to the other one\'s shelf.' },
   { id: 'ch4-mv-wrong-drawer', name: 'Wrong Drawer', speed: 'steady', target: 'hero', cost: 0, effects: [{ op: 'hit', power: 90 }],
     card: 'Files you under Umbrellas. You are not an umbrella.' },
   { id: 'ch4-mv-refile', name: 'Refile', speed: 'slow', target: 'heroes', cost: 0,
-    effects: [{ op: 'hit', power: 180 }, { op: 'focus', amount: -1 }], card: 'Puts everything back where it never was.' },
+    effects: [{ op: 'hit', power: 160 }, { op: 'focus', amount: -1 }], card: 'Puts everything back where it never was.' },
 ];
 
 const KEEP_USE: [string, string][] = [['keep', 'Keep'], ['use', 'Use']];

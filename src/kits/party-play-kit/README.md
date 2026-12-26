@@ -20,7 +20,8 @@ import { PartyProviders, useSession, useSealedStep, finishPlay } from '@/kits/pa
 5. Never write copy about the partner not having answered. Show what is ready for *me*.
 6. A dealt card that is no longer available seals itself: on `answer` call `seal(null)` at once without rendering it, on
    `reveal` call `markWatched()`. If every step ends that way, finish with tier `none` and show no reward line.
-7. To stop early, `seal(null)` the rest of my steps: the partner can still answer theirs. `finishPlay` with open steps
+7. To stop early, `seal(null)` the rest of my steps, all at once if you like
+   (`Promise.all(rest.map((s) => s.seal(null)))`): the partner can still answer theirs. `finishPlay` with open steps
    closes the round for **both**, and a step only one of them sealed never opens.
 
 ## A round, start to finish
@@ -94,7 +95,7 @@ resolve at once; those marked **server** compare-and-set, and reject `offline` o
 | Export | What it does |
 |---|---|
 | `createSession(init): Promise<PartySession>` | Deals. Rejects `invalid`, `bank-full` (3 open async sessions of mine in this game), `one-phone-off`. With `init.id` it creates or joins (**server**) |
-| `ensureHandoffSession(launch, make): Promise<PartySession>` | Both phones call it for a Moonpath stage; one deals, both get the same session (**server**) |
+| `ensureHandoffSession(launch, make): Promise<PartySession>` | Both phones call it for a Moonpath stage; one deals, both get the same session (**server**). `make` is never called without a connection: it rejects `offline` at once when the device has no network, otherwise after giving the line 2.5 seconds to open |
 | `useSession(id): { status, session?, cursor?, withdraw(), markWatched(steps?) }` | `withdraw` is creator-only and **server** |
 | `useModuleSessions(moduleId)` | `{ forMe, mineWaiting, toReveal, resumable, recent, banked, canBank }`; also clears my notice for the game when nothing is left for me |
 | `usePartyWaiting()` | `{ total, byModule, sessions }` across all games, for the Sandbar |
@@ -158,10 +159,10 @@ Counters are per member. Pass a pair-level number from both phones and read `max
 | `useHandoffResult(playlistId, stepIndex)` | What the stage came to, on both phones |
 | `encodeEntry, decodeEntry, handoffSessionId` | The pure parts; `decodeEntry` returns null for anything malformed |
 | `PARTY_CATALOG, useAvailableGames(), gameTitle(id)` | 17 rows; the hook keeps the installed, visible ones |
-| `saveKeepsake(k, { id?, announce?, quiet? }), useKeepsakes(filter?), heartKeepsake(id, on), removeKeepsake(id)` | With an `id`, saving twice keeps the first |
+| `saveKeepsake(k, { id?, announce?, quiet? }), useKeepsakes(filter?), heartKeepsake(id, on), removeKeepsake(id)` | With an `id`, saving twice keeps the first, and only the phone that created it counts and announces it. Online that waits for the server, so do not block a screen on it |
 | `useStoryQueue(): { items, add, markTold, remove }` | Untold first; at most 50 untold |
 | `giveStamp(to, stamp, { moduleId, label, roundKey?, quiet? }), removeStamp(roundKey), useStamps(), STAMP_LABELS` | One stamp per giver and `roundKey` |
-| `barnacle.{pick, guessNumber, knows, line}, seeded(seed)` | Deterministic in the seed; vary it per step |
+| `barnacle.{pick, guessNumber, knows, line}, seeded(seed)` | Deterministic in the seed. End a `line` seed with the step number (`${session.seed}:${step}`): a round then hears no line twice until all of them have been used. One line may stay up all day, so none names a time of day |
 
 ```ts
 go(partyLink('party-rather', { mode: 'dilemmas', rounds: 3, playlistId: night.id, stepIndex: 2, returnTo: link('party-date-night', `/n/${night.id}`) }));
@@ -182,7 +183,7 @@ only knows the older setting.
 
 | Collection | Id | Holds |
 |---|---|---|
-| `party-play-kit.sessions` | `newId()`, or `ho.<playlist>.<step>` | the round; each member writes only their own key of `sealed` and `watched` |
+| `party-play-kit.sessions` | `newId()`, or `ho.<playlist>.<step>` | the round; each member writes only their own key of `sealed` and `watched`, one key per step inside it |
 | `.entries` | `<sid>.<step>.<member>`, `<sid>.all.<member>`, `<sid>.draft.<member>` | sealed answers; the draft is private |
 | `.finishes` | target id | receipts |
 | `.handoffs` | `<playlist>.<step>` | stage results |
@@ -191,7 +192,7 @@ only knows the older setting.
 | `.outbox` | `<day>.<member>` | private notice ledger |
 
 Channel `party-play-kit.live` carries `{ t: 'touch', sid, step }` and nothing else. Finished and archived sessions go
-after 45 days: **keep your own history** if you need one. These collections are private to the kit; use the API.
+after 45 days, a session's receipt together with the session: **keep your own history** if you need one. These collections are private to the kit; use the API.
 
 ## Do and don't
 
@@ -211,7 +212,7 @@ after 45 days: **keep your own history** if you need one. These collections are 
 
 | | Finding |
 |---|---|
-| A1, A3, A7–A9 | Hold. `SEAL_MODE` stays `'native'`; the `'honour'` fallback exists but has never been run |
+| A1, A3, A7–A9 | Hold. `SEAL_MODE` stays `'native'`; the `'honour'` fallback has unit tests (`honour.test.ts`) but has never run on a phone. In that mode answers are hidden by the interface only, not on the wire |
 | A2 | **Does not hold:** a reveal keeps `rev`, so a late delete is not refused. The guard in `unsealOn` restores the entry and rejects `too-late`. Never remove it |
 | A4 | Holds online. A keyed grant is decided by the server, so offline `finishPlay` can take about ten seconds before it is queued |
 | A5 | Holds |
@@ -222,6 +223,16 @@ after 45 days: **keep your own history** if you need one. These collections are 
 
 Nothing here changes a name or a signature.
 
+- **One key per step.** `sealed` and `watched` are stored as `{ [member]: { "0": true, "2": true } }` instead of a list
+  (spec 5.1). A list is replaced whole by every write, so several seals in one handler, two devices of one member, or a
+  seal while another answer is on its way back could lose a step, and a lost step blocked the round for both. A list is
+  still read (a committed pack writes one). `PartySession.sealed` and `.watched` are ascending lists as before.
+- **A session's receipt is tidied with its session**, not by its own age (spec 4.17 rule 3): a round that is still listed
+  can be reopened, and without its receipt it would pay again.
+- **A keepsake is saved once per play.** The receipt remembers it (`kept`), so taking it off the shelf before the partner
+  finishes does not bring it back.
+- **Host lines are dealt, not drawn,** when the seed ends in a step number (spec 4.16 draws every line by itself, which
+  repeated one in most seven-step rounds).
 - **Boxed values.** Draft answers and `summary` are stored as one-item arrays, because a merge patch treats `null` as
   "delete this key" and would lose a skip or a null inside a summary. The API returns them unboxed.
 - **Taking an answer back is one batch** (entry, draft and session map together), not a delete followed by a merge. An
@@ -242,7 +253,7 @@ Nothing here changes a name or a signature.
 
 `node scripts/check.mjs party-play-kit` runs the unit tests: two phones and a server in memory
 (`testing/fakeRaft.ts`). `node scripts/play.mjs party-play-kit` runs the same flows on two real phones through
-`dev/bench.html`.
+`dev/bench.html`; `--file src/kits/party-play-kit/dev/alone.play.mjs` runs it before the partner has joined.
 
 **For `party-rather`'s own scenario** (acceptance 3): B offline; A seals three steps and banks a second round; B
 returns, sees both, and cannot read A's answers; A goes offline; B seals and gets the reveal at once, watches, finishes;

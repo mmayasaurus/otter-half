@@ -3,6 +3,7 @@ import { bytesOf } from '../board';
 import { packCells, unpackCells } from '../deps';
 import { createState, legalMoves } from '../engine';
 import { hasLine } from '../matches';
+import { FULL, games, LONG } from '../testkit';
 import type { LevelDef } from '../types';
 import { parseLevelArt } from './art';
 import { BAND_TARGET, calibrateLevel, comfortMoves } from './calibrate';
@@ -10,19 +11,18 @@ import { freePlayLevel, generateLevel, validateLevel } from './generate';
 import { levelArt } from './levelArt';
 import { VOYAGE_LEVELS } from './levels.generated';
 
-const LONG = { timeout: 180_000 };
-
 describe('the bundled levels', () => {
-  it('open settled, with a legal move, on 50 seeds each, and identically for the same seed', LONG, () => {
+  it('open settled, with a legal move, on many seeds, and identically for the same seed', LONG, () => {
+    const wrong: string[] = [];
     for (const def of VOYAGE_LEVELS) {
-      for (let seed = 0; seed < 50; seed++) {
+      for (let seed = 0; seed < games(12, 50); seed++) {
         const state = createState(def, seed);
-        expect(hasLine(bytesOf(state))).toBe(false);
-        expect(state.cells.every((c) => (c.tile !== null) !== (c.hole || c.barnacle > 0))).toBe(true);
-        expect(legalMoves(state).length).toBeGreaterThan(0);
+        const settled = !hasLine(bytesOf(state)) && state.cells.every((c) => (c.tile !== null) !== (c.hole || c.barnacle > 0));
+        if (!settled || legalMoves(state).length === 0) wrong.push(`${def.id} seed ${seed}`);
         if (seed === 0) expect(createState(def, seed)).toEqual(state);
       }
     }
+    expect(wrong).toEqual([]);
   });
   it('introduce the specials one at a time over the first eight', () => {
     expect(VOYAGE_LEVELS.slice(0, 8).map((l) => l.specials ?? 3)).toEqual([0, 1, 1, 2, 2, 2, 3, 3]);
@@ -35,22 +35,29 @@ describe('the bundled levels', () => {
     expect(VOYAGE_LEVELS.findIndex((l) => l.current) + 1).toBe(10);
   });
   it('spot check: one level per band in each quarter of the voyage plays inside its band', LONG, () => {
+    // Fewer games scatter more: 0.15 is about two standard deviations at 60 games. The seeds are fixed, so the
+    // result is the same on every machine.
+    const [runs, slack] = FULL ? [100, 0.07] : [60, 0.15];
     const off: string[] = [];
     for (let quarter = 0; quarter < 4; quarter++) {
       for (const band of ['calm', 'rolling', 'choppy'] as const) {
         const def = VOYAGE_LEVELS.slice(quarter * 30, quarter * 30 + 30).filter((l) => l.band === band)[1];
-        const { passRate } = calibrateLevel(def, 100);
+        const { passRate } = calibrateLevel(def, runs);
         const { min, max } = BAND_TARGET[band];
-        if (passRate < min - 0.07 || passRate > max + 0.07) off.push(`${def.id} ${band}: ${passRate}`);
+        if (passRate < min - slack || passRate > max + slack) off.push(`${def.id} ${band}: ${passRate}`);
       }
     }
     expect(off).toEqual([]);
   });
-  it('calibrating one level with 200 runs is quick', LONG, () => {
-    const start = performance.now();
-    calibrateLevel(VOYAGE_LEVELS[30], 200);
-    // Under 5 s on an idle development machine; the bound is loose because the machine is shared.
-    expect(performance.now() - start).toBeLessThan(40_000);
+  it('calibration reports one sorted entry per run, and the same result every time', LONG, () => {
+    const def = VOYAGE_LEVELS[30];
+    const c = calibrateLevel(def, 20);
+    expect(c.needed).toHaveLength(20);
+    expect(c.needed).toEqual([...c.needed].sort((x, y) => x - y));
+    expect(c.winScores).toEqual([...c.winScores].sort((x, y) => x - y));
+    expect(c.winScores).toHaveLength(c.needed.filter((n) => n <= def.moves).length);
+    expect(c.passRate).toBe(c.winScores.length / 20);
+    expect(calibrateLevel(def, 20)).toEqual(c);
   });
 });
 

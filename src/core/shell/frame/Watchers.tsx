@@ -12,7 +12,7 @@ import { getPref, setPref } from '@/core/prefs';
 import { gainText, grantNews, walletGain, type WalletLike } from '../logic/home';
 import { isShowing, safeLink } from '../logic/inbox';
 import { WAVE_CHANNEL } from '../home/wave';
-import { UNSEEN, placeToShare, presenceAt } from '../logic/places';
+import { UNSEEN, levelKnown, placeToShare, presenceAt } from '../logic/places';
 import { sentence } from '../parts/common';
 
 /**
@@ -25,7 +25,7 @@ function usePresenceReporting(): void {
   const me = useMe();
   const privacy = useDoc('meta-settings.privacy', me.id);
   const level = privacy.data; // a new object whenever the document changes
-  const known = privacy.loading ? 'loading' : level ? 'set' : 'unset';
+  const known = levelKnown(privacy.loading, privacy.doc);
   useEffect(() => {
     let current = true;
     import('@/core/consent').then(

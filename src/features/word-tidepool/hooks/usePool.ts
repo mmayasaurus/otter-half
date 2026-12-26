@@ -122,12 +122,22 @@ export function usePool(poolId: string) {
   }, [poolId, me.id, partner?.name, keepPending, toast]);
 
   const retrying = useRef(false);
+  const waiting = useRef(pending);
+  useEffect(() => {
+    waiting.current = pending;
+  }, [pending]);
   const open = pool?.status === 'open';
   useEffect(() => {
     if (!online || !open || pending.length === 0 || retrying.current) return;
     retrying.current = true;
     void (async () => {
-      for (const word of pending) await extra('netting a word', () => claim(word));
+      // Each word once per round of trying, including the ones that join while it runs.
+      const tried = new Set<string>();
+      for (let word = waiting.current[0]; word !== undefined; word = waiting.current.find((w) => !tried.has(w))) {
+        const next = word;
+        tried.add(next);
+        await extra('netting a word', () => claim(next));
+      }
       retrying.current = false;
     })();
   }, [online, open, pending, claim]);

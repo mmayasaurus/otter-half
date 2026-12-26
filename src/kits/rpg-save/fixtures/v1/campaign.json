@@ -1,0 +1,79 @@
+{
+ "main": {
+  "v": 1,
+  "seed": "c-seeded",
+  "engineV": 1,
+  "contentV": 1,
+  "minClientV": 1,
+  "createdAt": 1930294800000,
+  "createdBy": "m-a",
+  "seats": {
+   "a": "m-a",
+   "b": "m-b"
+  },
+  "chapterId": "ch-fx",
+  "phase": "prologue",
+  "expeditionId": "x-ch-fx-0",
+  "farExpeditionId": null,
+  "farCount": 0,
+  "expeditionsDone": {},
+  "partyXp": 542,
+  "knacks": [],
+  "swayHeldBy": null,
+  "pity": {},
+  "linesTied": [],
+  "stars": [],
+  "settings": {
+   "pace": "daily",
+   "tuning": "standard",
+   "openTable": false,
+   "dontWaitFor": []
+  }
+ },
+ "main~later": {
+  "v": 1,
+  "seed": "c-seeded",
+  "engineV": 1,
+  "contentV": 1,
+  "minClientV": 1,
+  "createdAt": 1930294800000,
+  "createdBy": "m-a",
+  "seats": {
+   "a": "m-a",
+   "b": "m-b"
+  },
+  "chapterId": "ch-fx",
+  "phase": "tending",
+  "expeditionId": null,
+  "farExpeditionId": null,
+  "farCount": 0,
+  "expeditionsDone": {},
+  "partyXp": 552,
+  "knacks": [
+   "kn-quiet-hands"
+  ],
+  "swayHeldBy": "m-b",
+  "pity": {
+   "rare.m-a": 1,
+   "rare.m-b": 1
+  },
+  "linesTied": [
+   "ch-fx"
+  ],
+  "stars": [
+   {
+    "id": "star-ch-fx",
+    "name": "Button",
+    "chapterId": "ch-fx",
+    "by": "m-a",
+    "at": 1930302000700
+   }
+  ],
+  "settings": {
+   "pace": "daily",
+   "tuning": "standard",
+   "openTable": false,
+   "dontWaitFor": []
+  }
+ }
+}

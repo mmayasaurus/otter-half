@@ -4,11 +4,12 @@
 //
 // OH_SITE=dev uses the shared Vite server instead, as before. OH_SITE=http://127.0.0.1:<port> uses a copy that another
 // process serves: play-all.mjs builds once for all its runs. OTTER_BASE_URL (tests) wins over all of them.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
-import { API_URL, ROOT, VITE_URL, isInside, killRunning, readJson, rmrf, run, toPosix, uniqueTag, walk } from './util.mjs';
+import { API_URL, ROOT, VITE_URL, isInside, killRunning, readJson, rmrf, run, toPosix, uniqueTag, walk, writeFileAtomic } from './util.mjs';
 
 const SITES = path.join(ROOT, '.tmp', 'site');
 const TYPES = {
@@ -58,6 +59,25 @@ export function siteEntries(moduleRel, texts = []) {
   return [...found];
 }
 const isCode = (p) => /\.[cm]?[jt]sx?$/.test(p) && !/\.(test|d)\.[jt]sx?$/.test(p);
+
+/** The features whose screens a run needs: the module itself and every feature its scenario names. */
+export function siteScreens(moduleRel, texts = []) {
+  const all = new Set(fs.readdirSync(path.join(ROOT, 'src', 'features')));
+  const named = texts.flatMap((text) => String(text).match(/\b[a-z]+-[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? []);
+  return [...new Set([...(moduleRel ? [path.basename(moduleRel)] : []), ...named])].filter((id) => all.has(id)).sort();
+}
+
+// A build is used again for a few minutes when the module under test has not changed since: most runs differ only in
+// the scenario. OH_FRESH=1 always builds, for example to pick up a fix somebody just made elsewhere.
+const REUSE_MS = 6 * 60_000;
+const stampOf = (own, entries) => {
+  const list = [...(own ? walk(path.join(ROOT, own)) : []), ...entries.map((e) => path.join(ROOT, e))];
+  return list
+    .filter((f) => !/\.(test\.[jt]sx?|md)$|e2e\.[^/]*$|\.play\.mjs$/.test(f))
+    .map((f) => `${f}:${fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs}`)
+    .sort()
+    .join('\n');
+};
 
 function serve(dir, { modules = {}, problems = [] } = {}) {
   const api = new URL(API_URL);
@@ -142,6 +162,19 @@ function serve(dir, { modules = {}, problems = [] } = {}) {
 
 const mapDevServerTo = (url) => [`--host-resolver-rules=MAP ${new URL(VITE_URL).host} ${new URL(url).host}`];
 
+/** Keeps a folder in use out of the sweep in openSite, however long a play-all takes. */
+function keepFresh(dir) {
+  const timer = setInterval(() => {
+    try {
+      fs.utimesSync(dir, new Date(), new Date());
+    } catch {
+      /* closing */
+    }
+  }, 5 * 60_000);
+  timer.unref();
+  return timer;
+}
+
 function getJson(url) {
   return new Promise((resolve, reject) => {
     http
@@ -166,10 +199,12 @@ function getJson(url) {
 
 /**
  * → { url, browserArgs, problems: [{ file, text }], ms, close() }. Throws when the build fails outright.
+ * `screens` limits the build to those features' screens (siteScreens); `own` is the folder of the module under test and
+ * allows a build made a few minutes ago to be used again (then `reused` is its age in ms).
  * A browser launched with `browserArgs` finds this copy at the usual address of the dev server, so scenarios that
  * spell out http://127.0.0.1:5173 need no change.
  */
-export async function openSite({ entries = [] } = {}) {
+export async function openSite({ entries = [], screens = null, own = null } = {}) {
   const shared = process.env.OH_SITE;
   if (/^https?:/.test(shared ?? '')) {
     const problems = await getJson(new URL(PROBLEMS_PATH, shared));
@@ -179,9 +214,30 @@ export async function openSite({ entries = [] } = {}) {
   // What a killed run left behind.
   for (const name of fs.readdirSync(SITES)) {
     try {
-      if (Date.now() - fs.statSync(path.join(SITES, name)).mtimeMs > 45 * 60_000) rmrf(path.join(SITES, name));
+      if (Date.now() - fs.statSync(path.join(SITES, name)).mtimeMs > 20 * 60_000) rmrf(path.join(SITES, name));
     } catch {
       /* somebody else removed it */
+    }
+  }
+  const key = own ? path.join(SITES, `last-${createHash('sha1').update(JSON.stringify([own, entries, screens])).digest('hex').slice(0, 16)}.json`) : null;
+  const stamp = key ? stampOf(own, entries) : null;
+  if (key && process.env.OH_FRESH !== '1') {
+    const last = readJson(key);
+    if (last && last.stamp === stamp && Date.now() - last.at < REUSE_MS && fs.existsSync(path.join(last.dir, 'index.html'))) {
+      fs.utimesSync(last.dir, new Date(), new Date());
+      const server = await serve(last.dir, last.info);
+      const alive = keepFresh(last.dir);
+      return {
+        url: server.url,
+        browserArgs: mapDevServerTo(server.url),
+        problems: last.info.problems,
+        ms: 0,
+        reused: Date.now() - last.at,
+        close() {
+          clearInterval(alive);
+          server.close();
+        },
+      };
     }
   }
   const dir = path.join(SITES, uniqueTag());
@@ -194,7 +250,7 @@ export async function openSite({ entries = [] } = {}) {
   };
   process.on('exit', onExit);
   const res = await run(process.execPath, [path.join(ROOT, 'scripts', 'lib', 'site-build.mjs'), dir, report, ...entries], {
-    env: { NODE_ENV: 'development', NO_COLOR: '1' },
+    env: { NODE_ENV: 'development', NO_COLOR: '1', ...(screens ? { OH_SITE_SCREENS: screens.join(',') } : {}) },
     timeoutMs: 300_000,
   });
   const info = readJson(report);
@@ -205,15 +261,13 @@ export async function openSite({ entries = [] } = {}) {
     throw new Error(info?.failure ?? (res.output.trim().slice(-2000) || `the build ended with status ${res.code}`));
   }
   const server = await serve(dir, info);
-  // Keeps the folder out of the sweep above, however long a play-all takes.
-  const fresh = setInterval(() => {
-    try {
-      fs.utimesSync(dir, new Date(), new Date());
-    } catch {
-      /* closing */
-    }
-  }, 5 * 60_000);
-  fresh.unref();
+  const fresh = keepFresh(dir);
+  // Left for the next run of the same module; the sweep above removes it later. Never one with unfinished imports.
+  const kept = Boolean(key) && info.problems.length === 0;
+  if (kept) {
+    process.off('exit', onExit);
+    writeFileAtomic(key, JSON.stringify({ at: Date.now(), dir, stamp, info }));
+  }
   return {
     url: server.url,
     browserArgs: mapDevServerTo(server.url),
@@ -221,8 +275,9 @@ export async function openSite({ entries = [] } = {}) {
     ms: info.ms,
     close() {
       clearInterval(fresh);
-      process.off('exit', onExit);
       server.close();
+      if (kept) return;
+      process.off('exit', onExit);
       rmrf(dir);
     },
   };

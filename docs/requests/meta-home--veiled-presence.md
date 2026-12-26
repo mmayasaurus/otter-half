@@ -17,3 +17,9 @@ says "Sam is in the Cove right now" gives it away.
 2. Treat a partner as not here while their shared document `meta-home.float/{memberId}` has `veil: true`:
    `useDoc<{ veil?: boolean }>('meta-home.float', partnerId).data?.veil === true`
 
+---
+
+## Answer (shell)
+
+Done, both parts. The shell publishes its place through `shapePresence` (`frame/Watchers.tsx`), and `usePartnerHere()` in
+`src/core/shell/hooks.ts` reads a partner with `veil: true`, or one who publishes `'unseen'`, as not here.

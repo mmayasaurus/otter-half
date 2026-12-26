@@ -202,8 +202,8 @@ export function createEngine(deps: EngineDeps) {
   }
 
   /** Pull the newest version of a collection after a conflict. */
-  async function refresh(coll: string): Promise<boolean> {
-    return db.refresh(coll).catch(() => false);
+  async function refresh(coll: string): Promise<void> {
+    await db.load(coll).catch(() => undefined);
   }
 
   /** Why `read` came back empty: the server has not answered yet, or there is no such match. */
@@ -709,7 +709,7 @@ export function createEngine(deps: EngineDeps) {
       const [marks, sealed] = [marksCollection(game), sealedCollection(game)];
       for (const coll of [game.collection, marks, sealed]) {
         await db.load(coll);
-        if (!(await refresh(coll))) return out;
+        if (!(await db.refresh(coll))) return out;
       }
       const recorded = new Set(
         db

@@ -56,12 +56,20 @@ describe('encounters', () => {
   it('stay inside the weight, size and level budgets of spec 4.4', () => {
     for (const p of packs) for (const e of p.encounters) {
       const w = weightOf(e), knotty = e.foes.some((f) => index.looseEnd(f).archetype === 'knotty');
-      const [min, max] = e.snarl ? [0, 1] : p.id === 'ch0' ? [2, 2] : knotty ? [2.5, 5.1] : [2, 3.2];
+      const [min, max] = e.snarl ? [0, 1] : p.id === 'ch0' ? [2, 2] : knotty ? [3.5, 5.1] : [2, 3.2];
       expect([e.id, w, w >= min! && w <= max!]).toEqual([e.id, w, true]);
       expect(e.foes.length).toBeLessThanOrEqual(4);
       expect(e.foes.filter((f) => index.looseEnd(f).family === 'clingers').length).toBeLessThanOrEqual(1);
       expect(e.level).toBeGreaterThanOrEqual(levels[p.id]![0]);
       expect(e.level).toBeLessThanOrEqual(levels[p.id]![1]);
+    }
+  });
+  it('match the table in the README', () => {
+    const readme = readFileSync(new URL('./README.md', import.meta.url), 'utf8');
+    for (const e of packs.flatMap((p) => p.encounters)) {
+      const names = [...new Set(e.foes)].map((f) => [index.looseEnd(f).name, e.foes.filter((x) => x === f).length] as const);
+      const foes = names.map(([name, n]) => (n > 1 ? `${name} x${n}` : name)).join(', ') || 'the Snarl alone';
+      expect(readme).toContain(`| \`${e.id}\` | ${e.level} | ${foes} | ${weightOf(e)} |`);
     }
   });
   it('land in band at their own level with every Calling pair', () => {
@@ -77,6 +85,10 @@ describe('encounters', () => {
   }, 600_000);
 });
 
+/** Both heroes only guard. */
+const guards = (s: BattleState): Record<string, Action> =>
+  Object.fromEntries(s.units.filter((u) => u.side === 'hero').map((u) => [u.uid, { use: 'guard', targets: [u.uid] }]));
+
 /** What one foe action can land on one unguarded hero, as the engine itself forecasts it (110 percent rolls). */
 const hardest = (s: BattleState): number => {
   const reach: Record<string, number> = {};
@@ -88,7 +100,9 @@ describe('safety (spec 4.4)', () => {
   it('never lands more than 60 percent of Poise on one hero in a round, nor 45 with a wind-up', () => {
     const worst: string[] = [];
     let windUps = 0;
-    for (const p of packs) for (const e of p.encounters) for (const [a, b] of PAIRS) {
+    // A Snarl is played twice: by a pair that unties in time, and by one that lets every wind-up land.
+    const plays = packs.flatMap((p) => p.encounters.flatMap((e) => (e.snarl ? [[e, false], [e, true]] as const : [[e, false]] as const)));
+    for (const [e, idle] of plays) for (const [a, b] of PAIRS) {
       let s = startBattle(e as EncounterDef, gateParty(index, e.level, a, b), index, `safe|${e.id}`);
       for (let round = 0; round < 12 && !s.outcome; round++) {
         const pct = hardest(s);
@@ -101,18 +115,16 @@ describe('safety (spec 4.4)', () => {
             if ((i.amount![1] * 100) / h.maxHp > 45) worst.push(`${e.id} ${a}+${b} wind-up: ${((i.amount![1] * 100) / h.maxHp).toFixed(0)}`);
           }
         }
-        s = resolveRound(s, baselinePlans(s, index, 'safe'), index, `safe|${e.id}`).state;
+        s = resolveRound(s, idle ? guards(s) : baselinePlans(s, index, 'safe'), index, `safe|${e.id}`).state;
       }
     }
-    expect(windUps).toBeGreaterThan(20);
+    expect(windUps).toBeGreaterThanOrEqual(84); // four Snarls, 21 pairs
     expect(worst).toEqual([]);
   }, 600_000);
 });
 
 interface Wind { untied: number; landed: number; overtaken: number; outcome: BattleState['outcome'] }
 type Seats = 'both' | 'fray-a' | 'fray-b' | 'nobody';
-const guards = (s: BattleState): Record<string, Action> =>
-  Object.fromEntries(s.units.filter((u) => u.side === 'hero').map((u) => [u.uid, { use: 'guard', targets: [u.uid] }]));
 /** One round with Fray holding `away`'s end on core's default Standing Orders. */
 function withFray(s: BattleState, away: 'a' | 'b', calling: CallingId, seed: string): Record<string, Action> {
   const here = away === 'a' ? 'b' : 'a';

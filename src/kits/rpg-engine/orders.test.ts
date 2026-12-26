@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   describeOrder, evalCond, evalOrders, validateOrders, type BattleState, type Cond, type MarkId, type Order, type RuleCtx, type StandingOrders, type TargetRule,
 } from './index';
 import { fixtures } from './fixtures';
 import { at, fight, index, tweak } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const rule = (when: Cond, use: string, target: TargetRule = 'mostTangled'): Order => ({ when, use, target });
 const always: Cond = { k: 'always' };

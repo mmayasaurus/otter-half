@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildIndex, echoAction, isLegal, resolveRound, startBattle } from '@/kits/rpg-engine';
 import type { Action, BattleState, CallingId, Unit } from '@/kits/rpg-engine';
 import core from './core';
@@ -6,7 +6,11 @@ import fixture from './fixture';
 import { defaultOrders } from './helpers';
 import { CORE_IDS } from './ids';
 import { balanceGate, baselinePlans, curveGate, gateParty, mapGate } from './testing';
+import { PAIRS, playOut } from './testing/gates';
 import { FULL } from './testing/files';
+
+// Whole battles by the thousand, on a machine that may be busy.
+vi.setConfig({ testTimeout: FULL ? 600_000 : 120_000 });
 
 const index = buildIndex(core, [fixture]);
 const CALLINGS = CORE_IDS.callings as readonly CallingId[];
@@ -15,14 +19,35 @@ describe('gates', () => {
   it('settles all four practice untanglings within their bands', () => {
     const rows = balanceGate({ index, seeds: FULL ? 504 : 105 });
     expect(rows).toHaveLength(4);
+    const slowest = rows.reduce((x, y) => (y.medianRounds > x.medianRounds ? y : x));
+    const worst = rows.reduce((x, y) => (y.worstPairSettledPct < x.worstPairSettledPct ? y : x));
+    console.info(`balance: ${rows.length} encounters, slowest ${slowest.encounterId} at ${slowest.medianRounds} rounds, worst pair ${worst.worstPair} at ${worst.worstPairSettledPct}% in ${worst.encounterId}, frazzled ${rows.map((r) => r.frazzlePct).join('/')}%`);
     expect(rows.filter((r) => !r.ok)).toEqual([]);
+  });
+  it('prints what a good supper does to the level 5 untanglings', () => {
+    for (const id of ['fx0-granny', 'fx0-the-muddle']) {
+      const def = index.encounter(id);
+      const mean = (buffs: string[]) => {
+        const runs = Array.from({ length: 42 }, (_, i) => {
+          const [a, b] = PAIRS[i % 21]!;
+          return playOut(index, def, { ...gateParty(index, def.level, a, b), buffs }, `gate|${id}|${i}`);
+        });
+        return { rounds: runs.reduce((n, r) => n + r.rounds, 0) / runs.length, frazzled: runs.filter((r) => r.frazzled).length };
+      };
+      const [plain, fed] = [mean([]), mean(['meal-hearty', 'snack-crackers'])];
+      console.info(`supper: ${id} takes ${plain.rounds.toFixed(1)} rounds plain, ${fed.rounds.toFixed(1)} fed; frazzled ${plain.frazzled} and ${fed.frazzled} of 42`);
+      expect(fed.rounds).toBeGreaterThan(plain.rounds * 0.7);
+      expect(fed.frazzled).toBeLessThanOrEqual(plain.frazzled);
+    }
   });
   it('keeps the core sane from level 1 to 30, with marks worth half a round', () => {
     const rows = curveGate({ index, seeds: FULL ? 210 : 42 });
+    const knotty = rows.filter((r) => r.withoutMarks !== undefined);
+    console.info(`curve: ${rows.length} cells, lowest settled ${Math.min(...rows.map((r) => r.settledPct))}%, marks worth at least ${Math.min(...knotty.map((r) => r.withoutMarks! - r.meanRounds)).toFixed(2)} rounds`);
     expect(rows).toHaveLength(90);
     expect(rows.filter((r) => !r.ok)).toEqual([]);
     for (const r of rows) if (r.mix === 'knotty' && r.level >= 3) expect(r.withoutMarks! - r.meanRounds, `level ${r.level}`).toBeGreaterThanOrEqual(0.5);
-  }, FULL ? 300_000 : 60_000);
+  });
   it('draws a thousand maps of each kind without the hand-made layout', () => {
     expect(mapGate({ index, seeds: 1000 })).toEqual(['story', 'short'].map((kind) => ({ regionId: 'fx0-practice-shoal', kind, valid: 1000, fallbacks: 0, ok: true })));
   });
@@ -113,6 +138,24 @@ describe('baselinePlans', () => {
 });
 
 describe('a hero nobody wrote orders for', () => {
+  it('leaves Fray good company at a Snarl, in either seat', () => {
+    const def = index.encounter('fx0-the-muddle');
+    let settled = 0;
+    for (const [a, b] of PAIRS) for (const seat of ['a', 'b'] as const) {
+      const orders = defaultOrders(index, seat === 'a' ? a : b, def.level);
+      let s = startBattle(def, gateParty(index, def.level, a, b), index, 'fray');
+      while (!s.outcome) {
+        const plans = baselinePlans(s, index, 'fray');
+        // Fray never opens a Splice; without a partner to hand one to, the other hero plays on as usual.
+        if (plans[seat]!.use === 'splice') Object.assign(plans, baselinePlans({ ...s, tether: 0 }, index, 'fray'));
+        plans[seat] = echoAction(s, seat, orders, index, 'fray').action;
+        s = resolveRound(s, plans, index, 'fray').state;
+      }
+      if (s.outcome === 'settled') settled++;
+    }
+    // 37 of 42 when this was written; with an always-rule in the default orders it was about half.
+    expect(settled).toBeGreaterThanOrEqual(30);
+  });
   it.each([1, 3, 12])('gets through a whole untangling at level %i without an illegal action', (level) => {
     for (const calling of CALLINGS) {
       const party = gateParty(index, level, calling, calling === 'rigger' ? 'breakwater' : 'rigger');

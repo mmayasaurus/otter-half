@@ -6,7 +6,7 @@ import {
   runPassive, standUp,
 } from './effects';
 import { countDown, doFoe, phaseOf, planFoes, showWindUp, tickFuses, type FoePlan } from './foes';
-import { aimAt, cashOps, fitOf, moveFor, paySplice, reachable, speedOf, splicePrice, type Move } from './legal';
+import { aimAt, cashOps, fitOf, moveFor, paySplice, reachable, refundSplice, speedOf, splicePrice, type Move } from './legal';
 import {
   behaves, foes, heroes, isReversed, makeCtx, modsOf, partnerOf, pastSoftCap, snarlDefOf, snarlOf, spend, SPEEDS, speedIndex, standing,
   statusDef, statusSum, unitOf, type Ctx, type Pending,
@@ -73,6 +73,7 @@ export function declareAll(ctx: Ctx, plans: Record<string, Action>): void {
     const price = splicePrice(s);
     paySplice(s, price);
     s.tether = Math.max(0, s.tether - price.cost);
+    ctx.splice = price;
     for (const p of pair) p.mem.lastUse = 'splice';
     pair.forEach((u, i) => ctx.pending.push({ uid: u.uid, action: chosen[i]!, speed: 'swift', cost: price.cost }));
     return;
@@ -158,6 +159,7 @@ export function doHero(ctx: Ctx, p: Pending, o?: { held?: boolean; free?: boolea
 /** Both halves, one straight after the other. */
 function doSplice(ctx: Ctx): void {
   const { s, c } = ctx;
+  delete ctx.splice;
   const open = ctx.pending.find((p) => p.action.splice === 'open')!;
   const finish = ctx.pending.find((p) => p.action.splice === 'finish')!;
   const opener = unitOf(s, open.uid)!;
@@ -173,14 +175,16 @@ function doSplice(ctx: Ctx): void {
   if (!checkOutcome(ctx)) doHero(ctx, finish);
 }
 
-/** On a reversed round a half can be put off or sit down before the Splice comes round. The Tether comes back. */
+/** On a reversed round a half can be put off or sit down before the Splice comes round. Everything it cost comes back. */
 function breakSplice(ctx: Ctx): void {
-  const { s, c } = ctx;
+  const { s, c, splice } = ctx;
+  if (!splice) return;
   const left = ctx.pending.filter((p) => p.action.use === 'splice');
+  if (left.length === 2) return;
   const held = arr(s.held).filter((h) => h.action.use === 'splice');
-  if (left.length === 2 || left.length + held.length === 0) return;
-  const cost = left[0]?.cost ?? splicePrice(s).cost;
-  s.tether = Math.min(TETHER_MAX, s.tether + cost);
+  delete ctx.splice;
+  s.tether = Math.min(TETHER_MAX, s.tether + splice.cost);
+  refundSplice(s, splice);
   ctx.pending = ctx.pending.filter((p) => p.action.use !== 'splice');
   for (const p of left) {
     const u = unitOf(s, p.uid)!;
@@ -197,6 +201,7 @@ function breakSplice(ctx: Ctx): void {
     }
     const price = moveFor(c, u, next)?.cost ?? 0;
     if (price > 0) changeFocus(ctx, u, -price);
+    u.mem.lastUse = next.use;
     h.action = next;
   }
 }

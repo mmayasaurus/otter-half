@@ -1,0 +1,17 @@
+{
+ "ch-fx": {
+  "v": 1,
+  "chapterId": "ch-fx",
+  "flags": {
+   "met": 1
+  }
+ },
+ "ch-fx-quiet": {
+  "v": 1,
+  "chapterId": "ch-fx-quiet",
+  "flags": {
+   "met-the-ferrier": 1,
+   "shells-found": 7
+  }
+ }
+}

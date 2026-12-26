@@ -3,14 +3,19 @@
 //   node scripts/play.mjs word-kelp-code --file src/features/word-kelp-code/edges.play.mjs --theme dark --w 360 --h 640
 export const timeout = 600;
 
-export default async function ({ a, b, pair, shot, step, expect, open }) {
+export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
   const nameA = pair.a.name, nameB = pair.b.name;
   const button = (p, name) => p.getByRole('button', { name });
   const type = (p, w) => p.keyboard.type(w, { delay: 40 });
   const guess = async (p, w) => { await type(p, w); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
   const clear = async (p) => { for (let i = 0; i < 6; i++) await p.keyboard.press('Backspace'); };
   const hide = async (p, word, sub = '/new') => { await open(p, sub); await p.waitForTimeout(700); await type(p, word); };
-  const rules = async (p) => { await p.waitForTimeout(900); const ok = button(p, 'Got it'); if (await ok.isVisible()) await ok.tap(); };
+  /** The rules open by themselves on somebody's first board, a moment after the screen. */
+  const rules = async (p) => {
+    await expect(button(p, 'Got it')).toBeVisible({ timeout: 15000 });
+    await button(p, 'Got it').tap();
+    await expect(button(p, 'Got it')).toBeHidden();
+  };
   const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
   await step('short, unknown and deep words', async () => {
@@ -44,6 +49,9 @@ export default async function ({ a, b, pair, shot, step, expect, open }) {
   await step('pass and clear', async () => {
     await hide(a, 'maple');
     await button(a, 'Tie it in kelp').tap();
+    await expect(a.getByRole('status', { name: 'Hidden' })).toBeVisible();
+    await a.waitForTimeout(450);
+    await shot('wrapped', { only: 'a', settle: 0 });
     await expect(a.getByText(/is waiting for/)).toBeVisible({ timeout: 15000 });
     await open(b, '/');
     await b.getByText(/word for you/).first().tap();
@@ -77,8 +85,19 @@ export default async function ({ a, b, pair, shot, step, expect, open }) {
     await guess(b, 'qeach');
     await shot('unknown-guess');
     await expect(b.getByText('9 left')).toBeVisible();
-    await clear(b);
     if (await wide(b) > 0) throw new Error('board overflows');
+  });
+  await step('a vouched word counts in the same open board', async () => {
+    await button(b, "That's a word!").tap();
+    await button(b, `Ask ${nameA} to vouch`).tap();
+    await a.getByText(`${nameB} thinks this is a word`).tap();
+    await button(a, 'Vouch for qeach').tap();
+    await shot('vouch');
+    await a.waitForTimeout(6000); // the verdict can be undone for four seconds
+    await open(b, `/m/${(await b.evaluate(() => location.pathname)).split('/').pop()}`);
+    await b.waitForTimeout(1500);
+    await guess(b, 'qeach');
+    await expect(b.getByText('8 left')).toBeVisible();
   });
   await step('letting go, washing out', async () => {
     await button(b, 'More').tap();
@@ -153,5 +172,10 @@ export default async function ({ a, b, pair, shot, step, expect, open }) {
     await button(a, 'Settings').tap();
     await a.waitForTimeout(500);
     await shot('settings');
+  });
+  await step('the card on Home', async () => {
+    await goto(a, '/');
+    await a.getByText('Your words are waiting').or(a.getByText('hid a word for you')).or(a.getByText('to crack')).or(a.getByText(`Hide a word for ${nameB}`)).first().scrollIntoViewIfNeeded();
+    await shot('home-card', { only: 'a' });
   });
 }

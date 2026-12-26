@@ -29,7 +29,14 @@ function arc([x1, y1]: Xy, a: number[], [x2, y2]: Xy): Xy[] {
   });
 }
 
+const seen = new Map<string, Xy[]>();
 export function samplePath(d: string): Xy[] {
+  let pts = seen.get(d);
+  if (!pts) seen.set(d, (pts = trace(d)));
+  return pts;
+}
+
+function trace(d: string): Xy[] {
   const out: Xy[] = [];
   let at: Xy = [0, 0];
   let start: Xy = [0, 0];

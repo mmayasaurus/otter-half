@@ -176,6 +176,39 @@ describe('the Pearl from two halves', () => {
   });
 });
 
+describe('who tells the reward', () => {
+  /** What the app shell would announce, as [reason, quiet]. */
+  const heard = async (fn: () => Promise<unknown>): Promise<[string, boolean][]> => {
+    const events: [string, boolean][] = [];
+    const stop = rewards.onGranted((e) => { events.push([e.reason, e.quiet === true]); });
+    await fn();
+    await drain();
+    stop();
+    return events;
+  };
+  it('is the care toast for an entry and its Pearl, never the shell as well', async () => {
+    await as('b', () => logCare({ kind: 'goal', source: 'x' }));
+    use('a');
+    expect(await heard(() => logCare({ kind: 'goal', source: 'x' }))).toEqual([['Tended in the Cove', true], ['Two halves met', true]]);
+  });
+  it('is the shell for a Raft Up, which has no care toast, and for what the reconciler pays', async () => {
+    const raft = await heard(raftUp);
+    expect(raft.length).toBeGreaterThan(0);
+    expect(raft.every(([, quiet]) => !quiet)).toBe(true);
+    await as('b', () => logCare({ kind: 'goal', source: 'x' }));
+    use('a');
+    world.time += 24 * HOUR;
+    setOnline(false);
+    await logCare({ kind: 'goal', source: 'x' });
+    use('b');
+    world.time += HOUR;
+    await as('b', () => logCare({ kind: 'goal', source: 'x' }));
+    use('a');
+    setOnline(true);
+    expect((await heard(settle)).filter(([reason]) => reason === 'Two halves met')).toEqual([['Two halves met', false]]);
+  });
+});
+
 describe('undo', () => {
   it('puts everything back within ten minutes', async () => {
     const r = await as('a', () => logCare({ kind: 'goal', source: 'x' }));

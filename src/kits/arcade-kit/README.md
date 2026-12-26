@@ -135,7 +135,7 @@ a round, `publishView` is thinned to three a second, `finishRound` ends your hal
 `ArcadeLobby`, `ArcadeShell`, `Hud`, `ResultsScreen`, `ResultCard`, `ChallengeButton`, `ChallengeBanner`, `ChallengeReveal`,
 `OpenChallengesList`, `LaunchNotice`, `ComfortPicker`, `LiveLobby`, `PartnerPane`, `SeriesScore`, `SplitScreen`,
 `HoldingYourSpot`, `GhostBadge`, `KelpRope`, `GameIcon`, and `useShellOtter(): { cheer(ms?), ouch(ms?) }` for the HUD otter.
-Each has an exported `<Name>Props` type. `ChallengeReveal` is a block: put it inside a `Screen`.
+Each has an exported `<Name>Props` type. `PartnerPane` fills the box you give it. `ChallengeReveal` is a block: put it inside a `Screen`.
 
 ## Do
 - Show the results first and call `submitRun` afterwards. Its answer only adds badges and credits.

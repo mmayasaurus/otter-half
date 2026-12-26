@@ -6,13 +6,13 @@ import { generateLevel } from './levels/generate';
 import { hasLine } from './matches';
 import { anyLegalMove, reshuffle } from './moves';
 import { Stream } from './prng';
-import { board, bruteForceMoves, cell, level, mv, unsettled } from './testkit';
+import { board, bruteForceMoves, cell, games, level, LONG, mv, unsettled } from './testkit';
 
 describe('legal moves', () => {
   it('the quiet board has none', () => expect(legalMoves(board({}))).toEqual([]));
 
-  it('agree with the brute-force oracle on 500 boards', { timeout: 120_000 }, () => {
-    for (let n = 0; n < 500; n++) {
+  it('agree with the brute-force oracle on hundreds of boards', LONG, () => {
+    for (let n = 0; n < games(200, 500); n++) {
       const def = n % 2 ? level({ id: `open-${n}`, glasses: 4 + (n % 3) }) : generateLevel(n % 140, n);
       const state = createState(def, n);
       const moves = legalMoves(state);

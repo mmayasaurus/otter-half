@@ -94,7 +94,7 @@ describe('what ships', () => {
     expect(testingLeaks(files)).toEqual([]);
   });
   it('has a loading line for any seed', () => {
-    for (const seed of [0, 1, 11, 12, 999, -3]) expect(loadingLine(seed)).toBeTruthy();
-    expect(loadingLine(5)).toBe(loadingLine(5));
+    for (const seed of ['', 'a', 'run-1', 'run-2']) expect(loadingLine(seed)).toBeTruthy();
+    expect(loadingLine('x')).toBe(loadingLine('x'));
   });
 });

@@ -116,6 +116,12 @@ export function WorldArtGallery(): JSX.Element {
   const [s, setState] = useState(readState);
   const [plays, setPlays] = useState(0);
   const set = (patch: Partial<GalleryState>): void => setState((old) => ({ ...old, ...patch }));
+  // A new link in the same tab (or the back button) shows its state without a reload.
+  useEffect(() => {
+    const reread = (): void => setState(readState());
+    window.addEventListener('popstate', reread);
+    return () => window.removeEventListener('popstate', reread);
+  }, []);
   const { still } = s;
   const camp = (kettle: KettleState, region: RegionId, guests: Id[]): JSX.Element => (
     <Frame><CampScene

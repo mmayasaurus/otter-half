@@ -127,7 +127,8 @@ export function runsApi(x: Ctx, seals: Seals): Part {
           const line = YARN_RUN_KINDS.has(r.kind) ? yarnOp(x, {
             by, kind, chapterId,
             data: {
-              defId: r.defId, result, runId, fray: joint ? 0 : 1, ...(battle ? { rounds: battle.round - 1 } : {}), ...outcome.yarn,
+              defId: r.defId, runId, fray: joint ? 0 : 1,
+              ...(result === 'regroup' ? {} : { result, ...(battle ? { rounds: battle.round - 1 } : {}), ...outcome.yarn }),
             },
           }) : null;
 

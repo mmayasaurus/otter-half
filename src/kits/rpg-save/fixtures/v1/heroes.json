@@ -1,0 +1,94 @@
+{
+ "m-a": {
+  "name": "Alder",
+  "calling": "breakwater",
+  "origin": "or-fx",
+  "temperaments": [
+   "dry",
+   "warm"
+  ],
+  "look": {
+   "kin": "otter",
+   "fur": "plain",
+   "face": "plain",
+   "ears": "round",
+   "tail": "plain",
+   "palette": {
+    "main": "brown",
+    "accent": "cream",
+    "trim": "teal"
+   }
+  },
+  "traits": {
+   "brawn": 1,
+   "finesse": 1,
+   "wits": 1,
+   "heart": 1
+  },
+  "knownSkillIds": [
+   "fx-douse",
+   "fx-lean-in",
+   "fx-big-heave",
+   "fx-in-between",
+   "fx-long-haul"
+  ],
+  "skillIds": [
+   "fx-douse",
+   "fx-lean-in",
+   "fx-big-heave",
+   "fx-in-between"
+  ],
+  "v": 1,
+  "memberId": "m-a",
+  "equip": {
+   "garb": "omrjoojg-000b"
+  },
+  "seat": "a",
+  "createdAt": 1930294800000
+ },
+ "m-b": {
+  "name": "Birch",
+  "calling": "whipcord",
+  "origin": "or-fx",
+  "temperaments": [
+   "dry",
+   "warm"
+  ],
+  "look": {
+   "kin": "otter",
+   "fur": "plain",
+   "face": "plain",
+   "ears": "round",
+   "tail": "plain",
+   "palette": {
+    "main": "brown",
+    "accent": "cream",
+    "trim": "teal"
+   }
+  },
+  "traits": {
+   "brawn": 1,
+   "finesse": 1,
+   "wits": 1,
+   "heart": 1
+  },
+  "knownSkillIds": [
+   "fx-twirl",
+   "fx-soft-word",
+   "fx-wring",
+   "fx-step-aside",
+   "fx-loosen"
+  ],
+  "skillIds": [
+   "fx-twirl",
+   "fx-soft-word",
+   "fx-wring",
+   "fx-step-aside"
+  ],
+  "v": 1,
+  "memberId": "m-b",
+  "equip": {},
+  "seat": "b",
+  "createdAt": 1930294800000
+ }
+}

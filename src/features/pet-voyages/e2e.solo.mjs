@@ -1,6 +1,6 @@
 // One phone, nobody else on the Raft yet: every state a person alone can meet, down to the postcard and the widget.
 //   node scripts/play.mjs pet-voyages --keep --unpaired --w 360 --theme dark --file src/features/pet-voyages/e2e.solo.mjs
-export const timeout = 360;
+export const timeout = 600;
 
 const root = '/f/pet-voyages';
 
@@ -25,7 +25,7 @@ export default async function ({ a, shot, step, expect, reload, goto }) {
     await reload(a);
     await shot('solo-cold');
     await tap('Dev: warm up');
-    await expect(id('warmth-line')).toContainText('Warmth 30', { timeout: 20_000 });
+    await expect(id('warmth-line')).toContainText('Warmth 30', { timeout: 90_000 });
     await shot('solo-lookout');
     await tap('Voyage settings');
     await expect(a.getByRole('dialog')).toBeVisible();

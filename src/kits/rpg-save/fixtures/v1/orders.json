@@ -1,0 +1,66 @@
+{
+ "m-a": {
+  "v": 1,
+  "memberId": "m-a",
+  "orders": {
+   "stance": "steady",
+   "rules": [
+    {
+     "when": {
+      "k": "partnerFrazzled"
+     },
+     "use": "rally",
+     "target": "partner"
+    },
+    {
+     "when": {
+      "k": "selfPoiseBelow",
+      "pct": 35
+     },
+     "use": "guard",
+     "target": "self"
+    },
+    {
+     "when": {
+      "k": "always"
+     },
+     "use": "basic",
+     "target": "threatening"
+    }
+   ]
+  },
+  "updatedAt": 1930294800000
+ },
+ "m-b": {
+  "v": 1,
+  "memberId": "m-b",
+  "orders": {
+   "stance": "steady",
+   "rules": [
+    {
+     "when": {
+      "k": "partnerFrazzled"
+     },
+     "use": "rally",
+     "target": "partner"
+    },
+    {
+     "when": {
+      "k": "selfPoiseBelow",
+      "pct": 35
+     },
+     "use": "guard",
+     "target": "self"
+    },
+    {
+     "when": {
+      "k": "always"
+     },
+     "use": "basic",
+     "target": "threatening"
+    }
+   ]
+  },
+  "updatedAt": 1930294800000
+ }
+}

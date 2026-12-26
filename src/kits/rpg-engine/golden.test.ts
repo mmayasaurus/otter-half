@@ -1,12 +1,14 @@
 /// <reference types="node" />
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildIndex, echoAction, legalActions, resolveRound, startBattle, stateHash, type Action, type BattleEvent, type BattleState, type EncounterDef, type Id, type PartySnapshot,
 } from './index';
 import { fixtures } from './fixtures';
 import { act, at, guard, partyOf, type PartyOpts } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 /**
  * Recorded fights. They are rewritten only with RPG_GOLDEN_WRITE=1, and only together with a bump of ENGINE_V:

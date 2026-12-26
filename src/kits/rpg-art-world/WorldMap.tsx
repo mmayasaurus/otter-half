@@ -75,7 +75,7 @@ function Island({ i, lanterns, pulse, onIsland }: {
         {i.state === 'tied' && <circle cx={x} cy={y + 9} r="5.500" fill={AMBER} stroke={NIGHT_SEA} strokeWidth="2" data-knot="" />}
       </g>
       {!far && (
-        <text x={x} y={y + r + 14} fontSize="11" textAnchor="middle" fill={PAPER} stroke={NIGHT_SEA} strokeWidth="3" strokeLinejoin="round" paintOrder="stroke" style={{ fontWeight: i.state === 'current' ? 800 : 500 }}>
+        <text x={x} y={y + r + 14} fontSize="11" textAnchor="middle" fill={PAPER} stroke={NIGHT_SEA} strokeWidth="5" strokeLinejoin="round" paintOrder="stroke" style={{ fontWeight: i.state === 'current' ? 800 : 500 }}>
           {cut(islandName(i), 22)}
         </text>
       )}

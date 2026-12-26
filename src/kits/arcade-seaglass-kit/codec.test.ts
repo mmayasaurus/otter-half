@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { botMove } from './bot';
 import { deserializeState, serializeState, SgCodecError } from './codec';
 import { SG_RULES_VERSION } from './constants';
+import { packCells, unpackCells } from './deps';
 import { applyMove, createState } from './engine';
 import { freePlayLevel, generateLevel } from './levels/generate';
 import { VOYAGE_LEVELS } from './levels/levels.generated';
 import { sgRng } from './prng';
+import { board, LONG } from './testkit';
 import type { LevelDef, SgState } from './types';
 
 function midGame(def: LevelDef, seed: number, n = 5): SgState {
@@ -21,7 +23,7 @@ const reasonOf = (fn: () => unknown): string => {
 const refOf = (packed: string): string => packed.split('.')[2];
 
 describe('serializeState', () => {
-  it('round-trips every bundled level mid-game by reference', { timeout: 120_000 }, () => {
+  it('round-trips every bundled level mid-game by reference', LONG, () => {
     VOYAGE_LEVELS.forEach((def, i) => {
       for (const n of [0, 5, 99]) {
         const state = midGame(def, i, n);
@@ -32,7 +34,7 @@ describe('serializeState', () => {
       }
     });
   });
-  it('round-trips generated and free-play levels by reference', { timeout: 120_000 }, () => {
+  it('round-trips generated and free-play levels by reference', LONG, () => {
     for (let n = 0; n < 60; n++) {
       const gen = midGame(generateLevel(n * 3, n * 7919), n);
       expect(deserializeState(serializeState(gen))).toEqual(gen);
@@ -42,7 +44,7 @@ describe('serializeState', () => {
       expect(refOf(serializeState(free))[0]).toBe('f');
     }
   });
-  it('inlines a level that differs from its reference, still under 1,000 characters', { timeout: 120_000 }, () => {
+  it('inlines a level that differs from its reference, still under 1,000 characters', LONG, () => {
     for (let n = 0; n < 150; n++) {
       const def = generateLevel(n, n);
       const state = midGame({ ...def, moves: def.moves + 4 }, n);
@@ -75,6 +77,31 @@ describe('deserializeState errors', () => {
     expect(reasonOf(() => deserializeState(patch(9, 'z')))).toBe('format');
     expect(reasonOf(() => deserializeState(patch(10, '1,2')))).toBe('format');
     expect(reasonOf(() => deserializeState(good.slice(0, 40)))).toBe('format');
+  });
+  it('refuses cells that no board of the level can hold', () => {
+    const shaped = midGame(VOYAGE_LEVELS.find((l) => l.mask !== '')!, 3);
+    const parts = serializeState(shaped).split('.');
+    const bytes = unpackCells(parts[3], 8, 56);
+    const hole = shaped.cells.findIndex((c) => c.hole);
+    const piece = shaped.cells.findIndex((c) => c.tile && !c.sand);
+    const withByte = (cell: number, value: number): string => {
+      const changed = bytes.slice();
+      changed[cell] = value;
+      return parts.map((p, i) => (i === 3 ? packCells(changed, 8) : p)).join('.');
+    };
+    expect(deserializeState(withByte(piece, bytes[piece]))).toEqual(shaped);
+    for (const [what, cell, value] of [
+      ['an empty cell', piece, 0], ['an empty cell with sand', piece, 0x40], ['a hole the level does not have', piece, 0x20],
+      ['glass in a hole', hole, 1], ['an empty hole', hole, 0], ['sand in a hole', hole, 0x60], ['a colour too many', piece, 6],
+      ['a colourless piece of no kind', piece, 0x17], ['three layers of sand', piece, 0xc1],
+    ] as const) expect(reasonOf(() => deserializeState(withByte(cell, value))), what).toBe('format');
+  });
+  it('refuses a countdown the current cannot have', () => {
+    expect(reasonOf(() => deserializeState(patch(7, '9')))).toBe('format');
+  });
+  it('a drawn board with holes survives the trip', () => {
+    const drawn = board({ '3,3': '#.', '3,4': '#.', '1,1': '2.', '5,5': 'M.', '2,6': 'ak' });
+    expect(deserializeState(serializeState(drawn))).toEqual(drawn);
   });
   it('reports a level it cannot rebuild', () => {
     for (const ref of ['v99', 'q1', 'x', 'xAAAA', 'x!!', 'g1', 'f1-0', '']) {

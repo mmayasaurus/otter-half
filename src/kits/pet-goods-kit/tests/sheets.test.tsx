@@ -91,7 +91,8 @@ describe('BuySheet', () => {
     const close = vi.fn();
     await show(<BuySheet itemId="decor-fog-bell" open onClose={close} onDone={done} />);
     expect(text()).toContain('Leaves the purse at 860 Shells');
-    expect(text()).toContain('A gift for Sam');
+    expect(text()).toContain('For Sam');
+    expect(text()).not.toContain('A gift for Sam'); // too long next to two other choices
     await press('Bring it home');
     expect(text()).toContain('The Fog Bell is home.');
     await settle(1000);
@@ -101,6 +102,8 @@ describe('BuySheet', () => {
   });
   it('offers another of decor, and gifts instead of a second hat', async () => {
     await start();
+    await show(<BuySheet itemId="hat-limpet" open onClose={nothing} />);
+    expect(text()).toContain('A gift for Sam');
     await t.phone.goods.purchases.purchase('decor-fog-bell');
     await t.phone.goods.purchases.purchase('hat-limpet');
     await show(<BuySheet itemId="decor-fog-bell" open onClose={nothing} />);

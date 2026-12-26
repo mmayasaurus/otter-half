@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { acquireBrowserSlot } from './lib/harness.mjs';
 import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, openPhone, settledPrefs } from './lib/pw.mjs';
-import { openSite, siteEntries, usePrivateSite } from './lib/site.mjs';
+import { openSite, siteEntries, siteScreens, usePrivateSite } from './lib/site.mjs';
 import { ROOT, c, die, formatMs, intOption, parseArgs, patience, plural, rel, slug, sleep, stripAnsi } from './lib/util.mjs';
 
 const USAGE = `
@@ -22,7 +22,7 @@ usage: node scripts/shot.mjs <route> [options]
   --theme <t>       light | dark (default: the app's own default)
   --w <px> --h <px> viewport (default 390 x 844; try --w 360 for the narrowest supported phone)
   --out <file>      where to save (default .shots/<module-id or "app">/shot-<route>….png)
-  --wait <ms>       extra time to let the screen settle before the capture (default 400)
+  --wait <ms>       extra time to let the screen settle before the capture (default 400, more on a crowded machine)
   --full            capture the full scrollable page instead of the viewport
   --hd              device scale factor 2
   --both            capture both partners side by side (labelled), like the play harness
@@ -54,7 +54,7 @@ try {
     theme: args.theme ?? null,
     width: args.w ? intOption(args.w, 'w', { min: 280, max: 1600 }) : PHONE.width,
     height: args.h ? intOption(args.h, 'h', { min: 320, max: 2400 }) : PHONE.height,
-    waitMs: args.wait ? intOption(args.wait, 'wait', { min: 0, max: 60_000 }) : 400,
+    waitMs: args.wait ? intOption(args.wait, 'wait', { min: 0, max: 60_000 }) : 400 * patience(),
     full: Boolean(args.full),
     hd: Boolean(args.hd),
     both: Boolean(args.both),
@@ -84,7 +84,7 @@ const outFile = args.out
 // Stopping a shot must run the exit clean-up (queue ticket, private copy of the app); Playwright closes the browser.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => setTimeout(() => process.exit(130), 1000));
 
-const started = Date.now();
+let started = Date.now();
 let watchdog = null;
 let browser = null;
 let release = null;
@@ -92,6 +92,7 @@ let site = null;
 let status = 0;
 try {
   release = await acquireBrowserSlot(`shot ${route}`, { quick: true });
+  started = Date.now(); // the time in the queue is not the screen's fault
   // Every wait below has its own limit; this one makes sure that no shot can keep a browser slot for ever.
   const budget = (240_000 + opts.waitMs) * patience();
   watchdog = setTimeout(() => {
@@ -101,7 +102,7 @@ try {
   if (usePrivateSite()) {
     try {
       const own = moduleId ? ['src/features', 'src/kits'].map((d) => `${d}/${moduleId}`).find((d) => fs.existsSync(path.join(ROOT, d))) : null;
-      site = await openSite({ entries: siteEntries(null, [route]) });
+      site = await openSite({ entries: siteEntries(null, [route]), screens: siteScreens(own, [route]), own });
       for (const p of own ? site.problems.filter((x) => x.file.startsWith(`${own}/`)).slice(0, 8) : []) console.log(`${c.yellow('warning')}: ${p.file}: ${p.text}`);
     } catch (err) {
       console.log(c.dim(`no private build (${stripAnsi(String(err?.message ?? err)).split('\n')[0]}); using the shared dev server`));

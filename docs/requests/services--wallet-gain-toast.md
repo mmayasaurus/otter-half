@@ -11,3 +11,9 @@ Proposed change, in the wallet effect:
 ```ts
 if (!gain || rewards.busy() || Date.now() < ownUntil.current) return; // our own grant has its moment in onGranted
 ```
+
+---
+
+## Answer (shell)
+
+Done: the wallet effect in `frame/Watchers.tsx` stays silent while `rewards.busy()`.

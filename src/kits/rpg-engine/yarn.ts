@@ -229,18 +229,22 @@ function whoIs(by: YarnEntry['by'], forMember: MemberId | undefined, o?: RecapOp
   return name ?? (by === forMember ? 'You' : 'Your partner');
 }
 
-/** Fills `{keys}`; null when the entry lacks one of them. */
+/** `fs-pocket-eel`, `undertow`, `run.scene`: small letters and digits only, the way content writes its ids. */
+const ID_LIKE = /^(?=.*[a-z])[a-z0-9]+(?:[-._:][a-z0-9]+)*$/;
+/** A name is typed by a person and printed as typed, small letters and hyphens included. */
+const isRawId = (key: string, v: string): boolean => key !== 'name' && (key.endsWith('Id') || ID_LIKE.test(v));
+
+/** Fills `{keys}`; null when the entry lacks one of them, or has only an id that nobody can put a name to. */
 function fill(line: string, e: YarnEntry, n: number, forMember: MemberId | undefined, o?: RecapOpts): string | null {
   let whole = true;
   const text = line.replace(/\{([\w.-]+)\}/g, (_m, key: string) => {
     if (key === 'by') return whoIs(e.by, forMember, o);
     if (key === 'n') return String(n);
     const v = e.data && Object.hasOwn(e.data, key) ? e.data[key] : undefined;
-    if (v === undefined || v === '') {
-      whole = false;
-      return '';
-    }
-    return (typeof v === 'string' ? o?.label?.(v) : undefined) ?? String(v);
+    if (typeof v === 'number') return String(v);
+    const text = v && (o?.label?.(v) ?? (isRawId(key, v) ? '' : v));
+    if (!text) whole = false;
+    return text ?? '';
   });
   return whole ? text.replace(/\bYou's\b/g, 'your').replace(/\bBoth of you's\b/g, 'your') : null;
 }

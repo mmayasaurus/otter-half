@@ -7,11 +7,11 @@ import { noticeKey } from './notices';
 import { onePhone, onePhoneCursor, useOnePhone } from './one-phone';
 import { getPorts } from './ports';
 import type { BatchOp, Doc, Json } from './ports';
-import { asPartyError, background, ensureLoaded, membersOf, runtime, runtimeOrNull } from './runtime';
+import { asPartyError, background, ensureLoaded, lineUp, membersOf, runtime, runtimeOrNull } from './runtime';
 import type { Runtime } from './runtime';
 import { draftSteps } from './sealed-logic';
-import { needSession, readSession, sessionOf } from './session-docs';
-import { cursorOf, listsOf, revealedStepsOf, sortedUnique, stepsOf, validateNewSession } from './session-logic';
+import { haveSession, readSession, sessionNow, sessionOf, storedSteps } from './session-docs';
+import { cursorOf, listsOf, revealedStepsOf, stepsOf, stepsPatch, validateNewSession } from './session-logic';
 import { PartyError } from './types';
 import type {
   DeepLink, DraftDoc, ModuleId, ModuleSessions, NewSession, PartyLaunch, PartySession, PartyWaiting, SessionView, StoredSession,
@@ -102,13 +102,21 @@ export function ensureHandoffSessionOn(rt: Runtime, launch: PartyLaunch, make: (
 async function join(rt: Runtime, launch: PartyLaunch, make: () => Promise<Made>): Promise<PartySession> {
   const id = assertSessionId(handoffSessionId(launch), membersOf(rt));
   await ensureLoaded(rt, COLL.sessions);
-  const existing = readSession(rt, id);
+  let existing = readSession(rt, id);
   if (existing) return existing;
+  // Never deal without a line: the deck would count the cards as seen, and the session could not be created anyway.
+  if (!rt.online()) {
+    if (!await lineUp(rt)) throw new PartyError('offline');
+    await ensureLoaded(rt, COLL.sessions);
+  }
   const dealer = rt.partner === null || rt.me < rt.partner;
   if (!dealer) {
     const dealt = await waitForSession(rt, id, DEALER_WAIT_MS);
     if (dealt) return dealt;
+    if (!rt.online() && !await lineUp(rt)) throw new PartyError('offline');
   }
+  existing = readSession(rt, id);
+  if (existing) return existing;
   return createSessionOn(rt, { ...await make(), id, launch });
 }
 
@@ -131,18 +139,20 @@ export async function ensureHandoffSession<Cfg, Step>(launch: PartyLaunch,
 
 export async function markWatchedOn(rt: Runtime, sid: string, steps?: readonly number[]): Promise<void> {
   if (onePhone.get(sid)) return onePhone.markWatched(sid, steps, rt.ports.now());
-  const s = await needSession(rt, sid);
+  await haveSession(rt, sid);
+  const s = sessionNow(rt, sid);
   const revealed = revealedStepsOf(s);
   const seen = stepsOf(s.watched, rt.me);
   const fresh = (steps ?? revealed).filter((i) => revealed.includes(i) && !seen.includes(i));
   if (!fresh.length) return;
-  await rt.ports.docs.merge(COLL.sessions, sid, { watched: { [rt.me]: sortedUnique([...seen, ...fresh]) } });
+  await rt.ports.docs.merge(COLL.sessions, sid, { watched: stepsPatch(storedSteps(rt, sid)?.watched, rt.me, fresh, true) });
 }
 
 export async function withdrawOn(rt: Runtime, sid: string): Promise<void> {
   const { ports, me } = rt;
   if (onePhone.get(sid)) return onePhone.remove(sid);
-  const s = await needSession(rt, sid);
+  await haveSession(rt, sid);
+  const s = sessionNow(rt, sid);
   if (s.createdBy !== me) throw new PartyError('invalid', 'only the creator can take a session back');
   if (s.status === 'archived') return;
   try {

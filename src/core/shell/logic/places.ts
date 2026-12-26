@@ -88,8 +88,19 @@ export function presenceLine(name: string, online: boolean, at: string | null | 
  * What goes out as my place, given how much is known about my presence level. Still loading: unseen, so a hidden
  * person never flashes up. No privacy document yet (a brand-new Raft): here, without saying where.
  */
-export function placeToShare(level: 'loading' | 'unset' | 'set', shown: { here: boolean; area?: string }): string | null {
+export function placeToShare(level: LevelKnown, shown: { here: boolean; area?: string }): string | null {
   if (level === 'loading') return UNSEEN;
   if (level === 'unset') return null;
   return shown.here ? (shown.area ?? null) : UNSEEN;
+}
+
+export type LevelKnown = 'loading' | 'unset' | 'set';
+
+/**
+ * How much this phone knows about its member's presence level. A document the server has not confirmed yet (rev 0) still
+ * counts as loading: the privacy kit does not go by it either, and the answer changes once the confirmation arrives.
+ */
+export function levelKnown(loading: boolean, doc: { rev: number } | undefined): LevelKnown {
+  if (loading || doc?.rev === 0) return 'loading';
+  return doc ? 'set' : 'unset';
 }

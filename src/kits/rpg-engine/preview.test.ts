@@ -1,6 +1,8 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { legalActions, previewAction, resolveRound, spliceOf, streamInt, type Action } from './index';
 import { act, anyFight, at, fight, freeze, guard, index, ofKind, play, tweak } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 it('what the preview says is what happens when nothing else does', () => {
   let checked = 0;
@@ -65,7 +67,7 @@ it('what the preview says is what happens when nothing else does', () => {
   }
   console.log(`preview: ${checked} actions, ${hits} hits, ${marks} marks, ${steadies} steadies, ${tethers} Tether`);
   expect(Math.min(hits, marks, steadies, tethers)).toBeGreaterThanOrEqual(10);
-}, 60_000);
+});
 
 it('warns about loops, put-offs, no grip and shy ones', () => {
   const loop = tweak(fight(['fx-loop']), (x) => void (at(x, 'f0').hp = Math.floor(at(x, 'f0').maxHp / 3)));

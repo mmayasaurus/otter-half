@@ -1,10 +1,12 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   buildIndex, echoAction, foeIntents, isLegal, legalActions, logLine, previewAction, resolveRound, resolveTimed, resolveVolley, rollLoot, stream, streamInt,
   type Action, type BattleState, type ContentIndex, type StandingOrders,
 } from './index';
 import { fixtures } from './fixtures';
 import { anyFight, anyPlans, index } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 /** Nonsense a broken client, an old save or a newer pack could hand over. */
 it('2,000 rounds of garbage never throw and never leave the legal range', () => {
@@ -66,7 +68,7 @@ it('2,000 rounds of garbage never throw and never leave the legal range', () => 
     }
   }
   expect(rounds).toBeGreaterThanOrEqual(2000);
-}, 120_000);
+});
 
 it('loot and timers take garbage too', () => {
   const next = stream('fuzz', 'loot');

@@ -164,7 +164,12 @@ async function finish(rt: Runtime, given: Finishable, input: FinishInput<unknown
   if (!target.quiet) await effect('the feed', () => postMoments(rt, target, input, pair));
   if (input.keepsake) {
     const keepsake = input.keepsake;
-    await effect('the keepsake', () => saveKeepsakeOn(rt, keepsake, { id: keepsakeIdOf(T), quiet: target.quiet }));
+    await effect('the keepsake', async () => {
+      // Saved once is enough: should somebody have taken it off the shelf since, it stays off.
+      if (docs.get<FinishDoc>(COLL.finishes, T)?.data?.kept) return;
+      await saveKeepsakeOn(rt, keepsake, { id: keepsakeIdOf(T), quiet: target.quiet });
+      await docs.merge(COLL.finishes, T, { kept: true });
+    });
   }
   if (launch) {
     const result: HandoffResult = { moduleId, summaryLine: input.summaryLine ?? HANDOFF_FALLBACK(gameTitle(moduleId)), outcome, at };

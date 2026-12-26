@@ -1,6 +1,6 @@
 // The rarer paths, on two phones: the same tide, care along the way, a stand-in, a late reply and the kept postcard.
 //   node scripts/play.mjs pet-voyages --keep --file src/features/pet-voyages/e2e.sides.mjs
-export const timeout = 720;
+export const timeout = 900;
 
 const root = '/f/pet-voyages';
 
@@ -32,7 +32,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log }) 
       await page.evaluate(() => window.__voyages.grow(30));
       await expect(id(page, 'place-tall-green')).toBeVisible({ timeout: 20_000 });
       await tap(page, 'Dev: warm up');
-      await expect(warmth(page)).toHaveText('Warmth 30', { timeout: 20_000 });
+      await expect(warmth(page)).toHaveText('Warmth 30', { timeout: 90_000 });
     });
   });
   await shot('sides-lookout', { fullPage: true });

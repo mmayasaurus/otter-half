@@ -169,11 +169,13 @@ describe('RevealStage.reducedMotion wins over the device, both ways', () => {
   const moving = () => $$('.psk-hop, .psk-tilt, [data-otter-reaction]').length;
   for (const verdict of ['twin', 'discovery'] as const) {
     it(`${verdict}: true keeps every otter still, false lets both move`, async () => {
-      setOtterKitLoaderForTests(() => Promise.resolve({ OtterAvatar: () => <svg />, OtterReaction: () => <i /> }));
+      const call = vi.fn();
+      setOtterKitLoaderForTests(() => Promise.resolve({ OtterAvatar: () => <svg />, OtterReaction: () => <i />, playOtterCall: call }));
       await render(reveal({ verdict, delayMs: 300, reducedMotion: true }));
       await advance(700);
       expect($$('[data-mood-badge]')).toHaveLength(2);
       expect(moving()).toBe(0);
+      expect(call).toHaveBeenCalledTimes(2); // still heard
       fx.reduced = true;
       await render(<div key="full">{reveal({ verdict, delayMs: 300, reducedMotion: false })}</div>);
       await advance(800);
@@ -412,6 +414,27 @@ describe('PassThePhone and TalkingOverlay', () => {
     expect(onResume).not.toHaveBeenCalled();
     await key(document.activeElement!, 'Escape');
     expect(onResume).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a very large text size', () => {
+  it('stacks every ChoiceRow on the screen, and goes back', async () => {
+    const two = [{ id: 'a', label: 'Fog' }, { id: 'b', label: 'Dark' }];
+    const layouts = () => $$('[data-stage=ChoiceRow]').map((el) => el.getAttribute('data-layout'));
+    const resize = (px: string) => act(async () => {
+      document.documentElement.style.fontSize = px;
+      window.dispatchEvent(new Event('resize'));
+    });
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(360);
+    try {
+      await render(<><kit.ChoiceRow options={two} onPick={() => undefined} /><kit.ChoiceRow options={two} onPick={() => undefined} /></>);
+      expect(layouts()).toEqual(['two', 'two']);
+      await resize('32px');
+      expect(layouts()).toEqual(['stack', 'stack']);
+    } finally {
+      await resize('');
+    }
+    expect(layouts()).toEqual(['two', 'two']);
   });
 });
 

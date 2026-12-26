@@ -1,7 +1,7 @@
 // Test helpers for this kit and everything built on it. Import path: '@/kits/rpg-save/testing'. Never import this from
 // code that ships.
-import { buildIndex, fixtures, generateExpedition, levelFromXp, xpToNext } from '@/kits/rpg-engine';
-import type { CallingId, ContentIndex, HeroBuild, Id, MemberId, StationDef } from '@/kits/rpg-engine';
+import { buildIndex, fixtures, generateExpedition, levelFromXp, rollItem, xpToNext } from '@/kits/rpg-engine';
+import type { CallingId, ContentIndex, HeroBuild, Id, ItemSeed, MemberId, Rarity, StationDef } from '@/kits/rpg-engine';
 import { defaultLoadout, defaultOrders, knownSkillsAt } from '@/kits/rpg-content';
 import { newCampaign } from './campaign';
 import { COLLECTIONS, DOC_V, STATION_IDS, STEPS_PER_DAY } from './constants';
@@ -134,6 +134,12 @@ export function heroBuild(name: string, calling: CallingId, index: ContentIndex 
     look: { kin: 'otter', fur: 'plain', face: 'plain', ears: 'round', tail: 'plain', palette: { main: 'brown', accent: 'cream', trim: 'teal' } },
     traits: { brawn: 1, finesse: 1, wits: 1, heart: 1 }, knownSkillIds: known, skillIds: defaultLoadout(index, calling, level),
   };
+}
+
+/** An item as a roll makes it, always the same one for the same input. */
+export function itemSeed(baseId: Id, o: { rarity?: Rarity; ilvl?: number; plus?: ItemSeed['plus']; twinKey?: string } = {}, index: ContentIndex = testContent()): ItemSeed {
+  const seed = rollItem(baseId, o.rarity ?? 0, o.ilvl ?? 1, 'testing', baseId, index);
+  return { ...seed, plus: o.plus ?? seed.plus, ...(o.twinKey ? { twinKey: o.twinKey } : {}) };
 }
 
 /** The least party XP that makes this level. */

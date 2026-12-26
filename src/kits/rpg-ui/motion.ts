@@ -4,12 +4,6 @@ import { useReducedMotion } from '@/core/fx';
 import { usePref } from '@/core/prefs';
 import { rpgSfx } from './sfx';
 
-export const QUICK = 120;
-export const BASE = 220;
-export const SLOW = 400;
-export const SPRING = { type: 'spring', stiffness: 420, damping: 26 } as const;
-export const EASE = { duration: BASE / 1000, ease: 'easeOut' } as const;
-
 export const PREF_QUICK = 'rpg-ui.quickReveals';
 export const PREF_TYPE = 'rpg-ui.typewriter';
 
@@ -110,11 +104,4 @@ export function useBusy(signature: string): { busy: string | null; press(id: str
     return true;
   };
   return { busy: state && state.signature === signature ? state.id : null, press };
-}
-
-/** True from the second render on: first mounts never animate. */
-export function usePrevious<T>(value: T): T {
-  const ref = useRef(value);
-  useEffect(() => { ref.current = value; }, [value]);
-  return ref.current;
 }

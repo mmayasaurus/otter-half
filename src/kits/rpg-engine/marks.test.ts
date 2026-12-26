@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { FOREVER, legalActions, MARKS, resolveRound, spliceOf, type BattleState, type CallingId, type Knot, type KnotPattern, type MarkId } from './index';
 import { makeKnots } from './battle/foes';
 import { makeCtx } from './battle/state';
 import { hasOp, marksLeft } from './battle/legal';
 import { act, at, CALLINGS, fight, guard, index, ofKind, PAIRS, partyOf, play, tweak } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const cashSkill = (c: CallingId): string => index.calling(c).loadoutPriority[2]!;
 const marked = (s: BattleState, uid: string, id: MarkId, by: string, turns = 2): BattleState =>
@@ -142,7 +144,7 @@ it('no pair is ever shown a Knot that the named hero cannot untie', () => {
     }
   }
   expect(shown).toBeGreaterThan(10_000);
-}, 60_000);
+});
 
 const showing = (o: Parameters<typeof fight>[1] = {}): BattleState => play(fight([], { snarl: 'fx-muddle', ...o }), guard('a'), guard('b')).state;
 

@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Helpers for this kit's unit tests. Not exported from index.ts.
 import { SG_CELLS, SG_COLS } from './constants';
 import { bytesOf } from './board';
@@ -5,6 +6,15 @@ import { stateFromArt } from './levels/art';
 import { applyMove } from './engine';
 import { hasLine } from './matches';
 import type { LevelDef, Move, SgState } from './types';
+
+/**
+ * The bulk simulations play a sample by default, so that the check stays quick on a busy machine. SG_FULL=1 plays
+ * the counts the spec asks for; run it after touching rules, levels, bot or timeline.
+ */
+export const FULL = process.env.SG_FULL === '1';
+export const games = (sample: number, full: number): number => (FULL ? full : sample);
+/** Generous on purpose: a starved machine is not a broken rule. */
+export const LONG = { timeout: 600_000 };
 
 /** Six colours in a slanted pattern: no line, and no swap that would make one. */
 export const QUIET: readonly string[] = Array.from({ length: 8 }, (_, row) =>
@@ -41,8 +51,16 @@ export function unsettled(state: SgState): string[] {
     if (!blocked && !c.tile) out.push(`cell ${i} is empty`);
   }
   if (hasLine(bytesOf(state))) out.push('a line of three is standing');
-  if (state.status === 'playing' && bruteForceMoves(state).length === 0) out.push('no legal move');
+  if (state.status === 'playing' && !hasBruteForceMove(state)) out.push('no legal move');
   return out;
+}
+
+function hasBruteForceMove(state: SgState): boolean {
+  for (let i = 0; i < SG_CELLS; i++) {
+    if (i % SG_COLS < SG_COLS - 1 && applyMove(state, { a: i, b: i + 1 }).tally.valid) return true;
+    if (i + SG_COLS < SG_CELLS && applyMove(state, { a: i, b: i + SG_COLS }).tally.valid) return true;
+  }
+  return false;
 }
 
 /** The oracle: tries every adjacent pair with a full applyMove. */

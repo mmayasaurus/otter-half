@@ -109,9 +109,9 @@ function usePeek(code: string | undefined): Look {
   return look;
 }
 
-function CodeCard({ code, washed, android }: { code: string; washed: boolean; android: boolean }): ReactElement {
+function CodeCard({ code, washed, android }: { code: string; washed: 'unknown' | 'expired' | 'full' | null; android: boolean }): ReactElement {
   const env = useEnv();
-  if (washed) return <Card tone="warn"><p>{t('install.code.washed')}</p></Card>;
+  if (washed) return <Card tone="warn"><p>{t(`join.${washed}`)}</p></Card>;
   const copy = async () => {
     if (android) savePendingCode(env, code);
     toast(t((await env.device.copy(code)) ? 'invite.copied' : 'invite.copy.failed'), { key: 'copy' });
@@ -119,9 +119,9 @@ function CodeCard({ code, washed, android }: { code: string; washed: boolean; an
   return (
     <Card tone="primary">
       <p className="text-sm font-bold text-ink-2">{t('install.code.title')}</p>
-      <div className="mt-1 flex items-center justify-between gap-3">
-        <p className={`font-extrabold tracking-[0.08em] text-ink ${code.length > 6 ? 'text-[1.55rem]' : 'text-[2rem]'}`}>{groupCode(code)}</p>
-        <Button size="sm" variant="secondary" icon={Copy} onClick={() => void copy()}>{t('invite.btn.copy')}</Button>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <p className={`whitespace-nowrap font-extrabold tracking-[0.08em] text-ink ${code.length > 6 ? 'text-[1.55rem]' : 'text-[2rem]'}`}>{groupCode(code)}</p>
+        <Button className="shrink-0 whitespace-nowrap" size="sm" variant="secondary" icon={Copy} onClick={() => void copy()}>{t('invite.btn.copy')}</Button>
       </div>
       <p className="mt-2 text-[0.95rem] text-ink-2">{t(android ? 'install.code.kept' : 'install.code.help')}</p>
     </Card>
@@ -208,7 +208,7 @@ export function InstallCoach(): ReactElement {
             </div>
           </>
         )}
-        {code && <CodeCard code={code} washed={look.state === 'washed' && look.reason !== 'offline' && look.reason !== 'slow-down'} android={family === 'android'} />}
+        {code && <CodeCard code={code} washed={look.state === 'washed' && look.reason !== 'offline' && look.reason !== 'slow-down' ? look.reason : null} android={family === 'android'} />}
         {inApp && (
           <Card tone="accent">
             <p className="font-bold text-ink">{t(family === 'ios' ? 'install.inapp.ios' : 'install.inapp.android')}</p>

@@ -9,6 +9,9 @@
 // (`page.evaluate(() => import('/src/core/sdk/index.ts'))`). They become entry points of the same build, so the
 // scenario gets the very module instances the app uses; the report says which built file stands for which source.
 //
+// OH_SITE_SCREENS=us-chat,pet-cove builds only those features' screens (App.tsx); every other feature keeps its entry
+// in the app, its widget and its services, and says at run time that its screen was left out.
+//
 // The tree is shared, so other people's files may be half-written at any moment. Those never fail the build: an
 // import of a file that does not exist, a missing export or a file with a syntax error becomes an error at run time
 // ("[unfinished features/us-chat] …") in whatever needs it, and is listed in the report. Used by ./site.mjs only.
@@ -30,6 +33,8 @@ const thrower = (r, what) => ({
   code: `throw new Error(${JSON.stringify(`[unfinished ${ownerOf(r)}] ${what}`)});\nmodule.exports = {};`,
   moduleType: 'js',
 });
+
+const screens = process.env.OH_SITE_SCREENS === undefined ? null : new Set(process.env.OH_SITE_SCREENS.split(','));
 
 const files = new Set(walk(SRC));
 const EXTENSIONS = ['', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json', '/index.mjs', '/index.js', '/index.ts', '/index.tsx'];
@@ -62,6 +67,10 @@ const tolerant = {
       return thrower(from, `${from} imports '${source}', which does not exist`);
     }
     const file = id.split('?')[0];
+    const screen = screens && relOf(file).match(/^src\/features\/([^/]+)\/App\.[jt]sx$/)?.[1];
+    if (screen && !screens.has(screen)) {
+      return thrower(relOf(file), `the screen of ${screen} was left out of this private build to save time: name "${screen}" anywhere in the scenario (a comment will do) to include it`);
+    }
     if (broken.has(file)) return thrower(relOf(file), `${relOf(file)}: ${broken.get(file)}`);
     return null;
   },

@@ -75,12 +75,23 @@ async function precacheAssets(html) {
   );
 }
 
-/** Keep a cache under `limit` entries by dropping the oldest ones (keys come back in insertion order). */
+/**
+ * Keep a cache under `limit` entries by dropping the oldest ones (keys come back in insertion order). The files the
+ * cached index.html needs are the oldest of all and must stay: without them the app would not start offline.
+ */
 async function trim(cacheName, limit) {
   const cache = await caches.open(cacheName);
   const keys = await cache.keys();
-  const extra = keys.length - limit;
-  for (let i = 0; i < extra; i++) await cache.delete(keys[i]);
+  let extra = keys.length - limit;
+  if (extra <= 0) return;
+  const index = cacheName === ASSETS ? await caches.match(INDEX, { cacheName: SHELL }) : undefined;
+  const needed = new Set(index ? assetUrls(await index.text()) : []);
+  for (const key of keys) {
+    if (extra <= 0) break;
+    if (needed.has(new URL(key.url).pathname)) continue;
+    await cache.delete(key);
+    extra--;
+  }
 }
 
 async function broadcast(message) {

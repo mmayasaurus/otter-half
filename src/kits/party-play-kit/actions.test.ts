@@ -135,6 +135,33 @@ describe('finishPlay', () => {
     expect([...raft.feed.values()].map((p) => p.text)).toEqual(['tried Trivia Tides for the first time', 'added "Crab at noon" to the shelf']);
   });
 
+  it('counts and announces one keepsake once when both finish in the same instant', async () => {
+    const both = input({ keepsake: keep, feed: null });
+    await Promise.all([A, B].map((rt) => finishPlayOn(rt, game, both)));
+    await settle();
+    expect(A.ports.docs.list(COLL.keepsakes)).toHaveLength(1);
+    const n = stats('_party')!.n!;
+    expect((n.aa!.keepsakes ?? 0) + (n.bb!.keepsakes ?? 0)).toBe(1);
+  });
+
+  it('does not bring back a keepsake that was taken off the shelf', async () => {
+    await finishPlayOn(A, game, input({ keepsake: keep }));
+    await settle();
+    await A.ports.docs.del(COLL.keepsakes, 'k.match1');
+    await settle();
+    await finishPlayOn(B, game, input({ keepsake: keep }));
+    await settle();
+    expect(B.ports.docs.list(COLL.keepsakes)).toEqual([]);
+  });
+
+  it('keeps the keepsake only the second phone brings', async () => {
+    await finishPlayOn(A, game, input());
+    await settle();
+    await finishPlayOn(B, game, input({ keepsake: keep }));
+    await settle();
+    expect(A.ports.docs.list(COLL.keepsakes)).toHaveLength(1);
+  });
+
   it('does not say "for the first time" twice, now or in three months', async () => {
     await finishPlayOn(A, game, input({ feed: { text: 'played Trivia Tides for the first time' } }));
     raft.feed.clear();
@@ -285,6 +312,16 @@ describe('the shelf', () => {
   ])('refuses a keepsake with %o', async (over) => {
     await expect(saveKeepsakeOn(A, { ...keep, ...over } as NewKeepsake)).rejects.toMatchObject({ code: 'invalid' });
   });
+  it('saves offline too, and does not wipe a heart it had not heard of', async () => {
+    raft.a.setOnline(false);
+    await saveKeepsakeOn(B, keep, { id: 'k2' });
+    await settle();
+    await heartKeepsakeOn(B, 'k2', true);
+    expect((await saveKeepsakeOn(A, keep, { id: 'k2' })).title).toBe(keep.title);
+    raft.a.setOnline(true);
+    await settle();
+    expect(A.ports.docs.get<{ hearts: unknown }>(COLL.keepsakes, 'k2')!.data.hearts).toEqual({ bb: true });
+  });
   it('queues stories, once each, up to fifty', async () => {
     const from = { moduleId: 'party-fishy' };
     await addStoryOn(A, `  ${'y'.repeat(130)}`, from);
@@ -354,6 +391,37 @@ describe('housekeeping (acceptance 17)', () => {
     expect(B.ports.docs.list(COLL.entries).map((d) => d.id)).toEqual([`${fresh.id}.0.aa`]);
     expect(A.ports.docs.list(COLL.outbox)).toHaveLength(1);
     expect(await runHousekeeping(A)).toBe(0);
+  });
+  it('keeps a receipt as long as its session is listed, so reopening it pays nothing again', async () => {
+    const s = await make(A);
+    for (const rt of [A, B]) { await sealOn(rt, s.id, 0, 1); await settle(); }
+    await finishPlayOn(A, s, input());
+    raft.days(40);
+    await finishPlayOn(B, s, input({ summary: { late: true } }));
+    await settle();
+    raft.days(6);
+    await runHousekeeping(A);
+    await settle();
+    const grants = raft.grants.size;
+    await finishPlayOn(A, s, input());
+    await settle();
+    expect(raft.grants.size).toBe(grants);
+    expect(stats('_party')!.n!.aa!.sessions).toBe(1);
+    raft.days(46);
+    await runHousekeeping(A);
+    await settle();
+    expect([A.ports.docs.list(COLL.sessions), A.ports.docs.list(COLL.finishes)]).toEqual([[], []]);
+  });
+  it('drops an old receipt whose session is long gone, and never a young one', () => {
+    const receipt = (id: string, ageDays: number, session?: true) => ({
+      coll: COLL.finishes, id, data: { moduleId: 'm', day: 'd', at: -ageDays * 86_400_000, members: {}, ...(session ? { session } : {}) } as FinishDoc,
+      rev: 1, createdAt: 0, createdBy: 'aa', updatedAt: 0, updatedBy: 'aa', private: false, locked: false, pending: false,
+    });
+    const snap: Snapshot = {
+      sessions: [], entries: [], handoffs: [], storyQueue: [], outbox: [],
+      finishes: [receipt('young', 44, true), receipt('old', 46, true), receipt('match', 400)],
+    };
+    expect(planHousekeeping(snap, 'aa', 0).map((op) => op.id)).toEqual(['old']);
   });
   it('leaves a recent entry alone when its session is not here (yet)', () => {
     const doc = <T,>(coll: string, id: string, data: T, ageDays: number, createdBy = 'aa') => ({

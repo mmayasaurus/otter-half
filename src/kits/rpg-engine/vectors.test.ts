@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ARCHETYPE, checkOdds, deriveStats, fixtures, hash32, levelFromXp, resolveRound, rollCheck, rollInt, rollKey, shuffled, startBattle, stream,
   unlocksBetween, validateBuild, XP_TABLE, XP_TOTAL, xpFor, xpToNext, type HeroBuild, type ItemInstance, type LooseEndDef,
 } from './index';
 import { foeNumbers } from './battle/start';
 import { hashOf } from './util';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const { index, party, seedKey } = fixtures;
 

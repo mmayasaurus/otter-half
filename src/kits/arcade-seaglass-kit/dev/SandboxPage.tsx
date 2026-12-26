@@ -87,7 +87,7 @@ function Play({ name, seed, setName, setSeed, query }: {
   const [auto, setAuto] = useState(false);
   const [note, setNote] = useState('');
   const beats = useRef<BoardBeat[]>([]);
-  const { state, play, load } = game;
+  const { state, hud, play, load } = game;
 
   const live = useRef(game);
   useEffect(() => { live.current = game; });
@@ -132,9 +132,9 @@ function Play({ name, seed, setName, setSeed, query }: {
   return (
     <div className="mx-auto flex max-w-[480px] flex-col gap-3 pb-8">
       <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
-        <ObjectiveBar state={state} />
-        <MovesPill movesLeft={state.movesLeft} />
-        {level.current && <CurrentMarker spec={level.current} movesUntil={state.currentIn} />}
+        <ObjectiveBar state={hud} />
+        <MovesPill movesLeft={hud.movesLeft} />
+        {level.current && <CurrentMarker spec={level.current} movesUntil={hud.currentIn} />}
       </div>
       <SwapBoard
         {...game.boardProps}
@@ -143,7 +143,7 @@ function Play({ name, seed, setName, setSeed, query }: {
         onBeat={(beat) => { beats.current.push(beat); setNote(beat); }}
       />
       <p className="px-3 text-ink-2" data-testid="sg-status">
-        {state.status} · <span className="tabular-nums">{state.score.toLocaleString('en-US')}</span> points · {starsFor(level, state.score)} of 3 stars
+        {hud.status} · <span className="tabular-nums">{hud.score.toLocaleString('en-US')}</span> points · {starsFor(level, hud.score)} of 3 stars
         {note && ` · last beat: ${note}`}
       </p>
       {!bare && (

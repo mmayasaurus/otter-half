@@ -5,6 +5,8 @@ import type { ComponentType, ReactNode } from 'react';
 export type OtterKitLike = {
   OtterAvatar: ComponentType<{ memberId: string; size?: 24 | 32 | 40 | 56 | 72; badge?: ReactNode }>;
   OtterReaction?: ComponentType<{ memberId: string; call: string; onDone?: () => void; size?: number }>;
+  /** The reaction's sound alone, for when nothing may move. */
+  playOtterCall?: (call: string, opts?: { memberId?: string }) => void;
 };
 
 type Loader = () => Promise<unknown>;
@@ -27,6 +29,7 @@ function accept(mod: unknown): OtterKitLike | null {
   return {
     OtterAvatar: m.OtterAvatar as OtterKitLike['OtterAvatar'],
     OtterReaction: isComponent(m.OtterReaction) ? (m.OtterReaction as OtterKitLike['OtterReaction']) : undefined,
+    playOtterCall: typeof m.playOtterCall === 'function' ? (m.playOtterCall as OtterKitLike['playOtterCall']) : undefined,
   };
 }
 

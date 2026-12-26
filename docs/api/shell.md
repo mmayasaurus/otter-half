@@ -73,12 +73,12 @@ flattens it so there is no card inside a card.
 | Height | aim for 60 to 130 px; anything past 240 px is cut off |
 | Tone | your category's tone is already set |
 | Nothing to say | return `null` and the whole card disappears |
-| How many | up to 6 at a time. Automatic order: unread first, then recently used, then `order`; each person can pick their own |
+| How many | 6 chosen automatically: unread first, then recently used, then `order`. Each person can pick their own, up to 8 |
 
 Do
 - show **one live fact and at most one action**: "Sam's move in Four Shells", tonight's question, the next date.
 - work unpaired, empty and offline, with a useful line each time.
-- read with small queries (`limit`), and link with `go(link(id, …))` to the exact place.
+- keep the collection you read small, and link with `go(link(id, …))` to the exact place.
 
 Don't
 - repeat your title or icon: they are right above you.
@@ -86,11 +86,17 @@ Don't
 - pay rewards, notify or write on mount: Home mounts you whenever it is shown.
 
 ```tsx
+import { Skeleton } from '@/core/ui';
+import { useCollection } from '@/core/sdk';
+
+interface Item { text: string; done: boolean }
+
 export default function Widget() {
-  const { docs, loading } = useCollection<Item>('us-lists.items', { where: { done: false }, limit: 3 });
+  const { docs, loading } = useCollection<Item>('us-lists.items');
   if (loading) return <Skeleton variant="text" lines={2} />;
-  if (docs.length === 0) return <p className="text-ink-2">Nothing left to get.</p>;
-  return <ul>{docs.map((d) => <li key={d._id}>{d.text}</li>)}</ul>;
+  const open = docs.filter((d) => !d.data.done).slice(0, 3);
+  if (open.length === 0) return <p className="text-ink-2">Nothing left to get.</p>;
+  return <ul>{open.map((d) => <li key={d.id}>{d.data.text}</li>)}</ul>;
 }
 ```
 
@@ -122,14 +128,15 @@ Mounted once for the signed-in app, on every screen:
 | Source | What happens |
 | --- | --- |
 | new inbox item while the app is open | a toast with "Open"; several at once become one. The backlog at start-up is silent |
-| `rewards.onGranted` | amounts in a toast, a coin or pearl sound, a burst for Pearls and for a new Bond level |
+| `rewards.onGranted` | amounts in a toast, a coin or pearl sound, a burst for Pearls and for a new Bond level. With `quiet: true` only a new level is told |
 | the wallet growing on its own | "Sam brought home 5 Shells" |
 | `onSyncError` | the change was undone; one calm toast per burst |
 | connection state | a strip after a short grace period; it says how many changes are waiting |
 | the partner joining | hearts and a welcome, once per device |
 | channel `core.shell.wave` | hearts when the partner taps your otter |
 
-So **do not toast** your own rewards or incoming notices.
+So **do not toast** your own rewards or incoming notices. If your screen shows a reward itself, grant it with
+`quiet: true`.
 
 Two duties move to a kit together with its screen, so nothing is said twice. When a kit claims `/inbox`, the shell stops
 announcing inbox items. When a kit claims `/purse`, the shell stops announcing level-ups, grants whose key starts with
@@ -138,7 +145,7 @@ announcing inbox items. When a kit claims `/purse`, the shell stops announcing l
 ### Presence and privacy
 
 The shell publishes the place through `shapePresence` from `@/core/consent`, and reads as unseen until that
-level is loaded (before a privacy document exists: here, without a place). Someone who chose not to be seen publishes `'unseen'` (`usePresence().at`), and someone on a quiet tide has
+level is loaded and confirmed by the server (before a privacy document exists: here, without a place). Someone who chose not to be seen publishes `'unseen'` (`usePresence().at`), and someone on a quiet tide has
 `veil: true` in `meta-home.float/<member>`. Home treats both as "not here". If you show presence yourself, do the same.
 
 ## Shell extensions (for kits)
@@ -178,7 +185,7 @@ replaces `/`, `/settings` or a hub renders those slots itself with `<ShellBlocks
    until the partner has joined.
 
 When the session ends (signed out or Raft deleted, here or from the other phone) `Root` clears recents, drafts, hub
-filters, cached photos and the push subscription on this device and shows the welcome page. Screens that call
+filters, cached photos and the push subscription on this device, shows the welcome page and says so in a toast. Screens that call
 `session.signOut()` have nothing to tidy. The theme and sound stay.
 
 ## Offline, updates and installing

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BatchOp } from '@/core/sdk';
 import {
-  COLL, KEPT_MAX, buildShared, dueForPrune, foldKept, planDelete, planSetShare, planTakeDown, reconcile,
+  COLL, KEPT_MAX, buildShared, dueForPrune, foldKept, keepPrivate, planDelete, planSetShare, planTakeDown, reconcile,
 } from './share';
 import { SKY_TTL_MS, skyFor } from './sky';
 import type { Entry, EntryRow, ReactionRow, SharedRow } from './types';
@@ -184,5 +184,21 @@ describe('reconcile', () => {
       reactions: [reaction('n.g.paw', { entryId: 'n', at: NOW - 10 })],
     });
     expect(ops).toEqual([]);
+  });
+});
+
+describe('keepPrivate', () => {
+  it('marks every write to an entry and nothing else', () => {
+    const entries = COLL.entries('2026-06-01');
+    const ops = keepPrivate([
+      { op: 'merge', coll: entries, id: 'a', patch: { note: 'x' } },
+      { op: 'set', coll: COLL.shared, id: 'a', data: {} },
+      { op: 'del', coll: entries, id: 'a' },
+    ]);
+    expect(ops).toEqual([
+      { op: 'merge', coll: entries, id: 'a', patch: { note: 'x' }, opts: { private: true } },
+      { op: 'set', coll: COLL.shared, id: 'a', data: {} },
+      { op: 'del', coll: entries, id: 'a' },
+    ]);
   });
 });

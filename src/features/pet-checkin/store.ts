@@ -17,7 +17,7 @@ import { clearDraft } from './draft';
 import type { Draft } from './draft';
 import { isRough, padToState } from './pad';
 import {
-  COLL, answerKey, dueForPrune, planDelete, planSetShare, planTakeDown, reactKey, reconcile, shareKey,
+  COLL, answerKey, dueForPrune, keepPrivate, planDelete, planSetShare, planTakeDown, reactKey, reconcile, shareKey,
 } from './share';
 import type { ShareNext } from './share';
 import { SKY_TTL_MS, liveSky } from './sky';
@@ -182,9 +182,11 @@ async function quiet(work: Promise<unknown>): Promise<void> {
   }
 }
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-async function runOps(ops: BatchOp[]): Promise<void> {
+async function runOps(plan: readonly BatchOp[]): Promise<void> {
+  const ops = keepPrivate(plan);
   for (let i = 0; i < ops.length; i += BATCH) await db.batch(ops.slice(i, i + BATCH));
 }
+const patchEntry = (on: string, id: string, patch: Record<string, Json>): Promise<void> => runOps([{ op: 'merge', coll: COLL.entries(on), id, patch }]);
 async function execute(plan: { ops: BatchOp[]; clear: string[]; sky?: Sky | null }): Promise<void> {
   if (plan.ops.length) await runOps(plan.ops);
   for (const key of new Set(plan.clear)) void quiet(notify.clear(key));
@@ -250,7 +252,7 @@ async function logFor({ id: entryId, day: on, item }: Pick<EntryRow, 'id' | 'day
       await undoFluff(result.entry.id); // deleted while the log call was on its way
       return;
     }
-    await db.merge(coll, entryId, { careId: result.entry.id });
+    await patchEntry(on, entryId, { careId: result.entry.id });
     setOutcome(entryId, { status: 'done', result });
   } catch (error) {
     sayNoMore(error);
@@ -276,7 +278,8 @@ export async function retryCare(): Promise<void> {
   if (skip.length) await runOps(skip.map((e) => ({ op: 'merge', coll: COLL.entries(e.day), id: e.id, patch: { careId: 'skipped' } })));
   for (const e of retry) {
     if (inFlight.has(e.id)) continue;
-    await db.merge(COLL.entries(e.day), e.id, { careTry: now() });
+    if (!db.get(COLL.entries(e.day), e.id)) continue; // deleted while an earlier one was being logged
+    await patchEntry(e.day, e.id, { careTry: now() });
     await logFor(e);
   }
 }

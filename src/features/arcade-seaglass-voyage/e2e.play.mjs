@@ -57,7 +57,7 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
   });
 
   await step('a reload in the middle of a level comes back to the same board', async () => {
-    await a.evaluate(() => window.__sgv.autoplay(1));
+    await a.evaluate(() => window.__sgv.nudge());
     const before = await peek(a);
     await a.getByTestId('ak-pause').click();
     await a.waitForTimeout(300);
@@ -100,7 +100,7 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await a.getByRole('button', { name: 'Sail on · Level 2' }).click();
     await a.getByRole('button', { name: 'Dip in' }).click();
     await expect(a.getByTestId('sg-board')).toBeVisible();
-    await a.evaluate(() => window.__sgv.autoplay(1));
+    await a.evaluate(() => window.__sgv.nudge());
     sent = await peek(a);
     await a.getByTestId('ak-pause').click();
     await a.getByText('Ask for a paw…').click();
@@ -124,7 +124,7 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await expect(b.getByText('Fresh eyes, please.')).toBeVisible();
     await b.waitForTimeout(500);
     await shot('13-helper');
-    await b.evaluate(() => window.__sgv.autoplay(1));
+    await b.evaluate(() => window.__sgv.nudge());
     expect((await peek(b)).movesLeft).toBe(sent.movesLeft);
     await expect(b.getByTestId('sgv-pips')).toHaveAttribute('data-left', '2');
     await b.waitForTimeout(500);

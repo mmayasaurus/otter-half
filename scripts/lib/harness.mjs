@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { createExpect } from './expect.mjs';
 import { PHONE, appPath, capture, composite, createPair, ensureServers, gotoApp, neighbourNoise, launchBrowser, loadPlaywright, openPhone, reloadApp, settledPrefs, waitForApp } from './pw.mjs';
 import { BROWSER_LOCK_DIR, acquireMachineSlot, slotsFromEnv } from './semaphore.mjs';
-import { openSite, scenarioTexts, siteEntries, usePrivateSite } from './site.mjs';
+import { openSite, scenarioTexts, siteEntries, siteScreens, usePrivateSite } from './site.mjs';
 import { ROOT, VITE_URL, c, formatMs, patience, plural, rel, resolveTarget, slug, stripAnsi, toPosix, writeFileAtomic } from './util.mjs';
 
 /** How many browser-launching scripts may run at once on this machine (play, play --file, shot, play-all). */
@@ -155,7 +155,7 @@ export async function runPlay(opts) {
       .map((p) => `phone ${p.phone.toUpperCase()} ${p.kind}: ${p.text.split('\n').slice(0, 6).join('\n')}`)
       .join('\n') + (list.length > 8 ? `\n… and ${list.length - 8} more` : '');
 
-  const saveShot = async (fileName, { only = null, fullPage = false, settle = 300 } = {}) => {
+  const saveShot = async (fileName, { only = null, fullPage = false, settle = 300 * patience() } = {}) => {
     const chosen = phones.filter((p) => !only || p.name === only);
     const panels = [];
     for (const phone of chosen) {
@@ -216,8 +216,9 @@ export async function runPlay(opts) {
     if (usePrivateSite()) {
       try {
         const own = plan.target.isFile ? null : plan.target.rel;
-        site = await openSite({ entries: siteEntries(own, [`"${route}"`, ...scenarioTexts(plan.playFile)]) });
-        log(c.dim(site.shared ? '  using the shared copy of the app' : `  built the app in ${formatMs(site.ms)}`));
+        const texts = [`"${route}"`, ...scenarioTexts(plan.playFile)];
+        site = await openSite({ entries: siteEntries(own, texts), screens: siteScreens(own, texts), own });
+        log(c.dim(site.shared ? '  using the shared copy of the app' : site.reused !== undefined ? `  using the app built ${formatMs(site.reused)} ago: this module has not changed since (OH_FRESH=1 builds it again)` : `  built the app in ${formatMs(site.ms)}`));
         const mine = own ? site.problems.filter((p) => p.file.startsWith(`${own}/`)) : [];
         if (mine.length) throw Object.assign(new Error(`this module does not build:\n${mine.slice(0, 8).map((p) => `${p.file}: ${p.text}`).join('\n')}`), { stepTitle: 'build the app' });
       } catch (err) {

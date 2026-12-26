@@ -428,3 +428,10 @@ place to land it is after `meta-push`, `meta-notify` and `meta-voice` are finish
 - `src/kits/meta-push`, `meta-notify` and `meta-voice` can be taken as they are when the lead decides. What is asked of the
   lead: a yes or no to mounting it, and on yes the four settings of 1.1, of which `VAPID_PRIVATE_JWK` is a secret.
 - Until then the Locker says "Notifications are not part of this Raft yet" where the server answers that it has no push.
+
+---
+
+## Answer (shell)
+
+Section 3 is done: `public/push-sw.js` is a byte-for-byte copy of the kit's file, loaded by `public/sw.js`, and
+`public/icons/badge-96.png` exists. Copy the file again whenever the kit's one changes. The rest is for the lead.

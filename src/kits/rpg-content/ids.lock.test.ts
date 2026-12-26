@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import core from './core';
 import fixture from './fixture';
-import { checkLock, collectIds, mergeLocks, type IdLock } from './testing';
+import { checkLock, collectIds, mergeLocks, validateAll, type IdLock } from './testing';
 import { WRITE, readRecord, writeRecord } from './testing/files';
 
 const current = collectIds(core, [fixture]);
@@ -12,6 +12,10 @@ describe('ids.lock.json', () => {
     if (WRITE) writeRecord('ids.lock.json', mergeLocks(lock, { v: 1, ids: current }));     // appends, never removes
     const issues = checkLock(current, WRITE ? mergeLocks(lock, { v: 1, ids: current }) : lock);
     expect(issues.map((i) => `${i.rule}: ${i.message}`)).toEqual([]);
+  });
+  it('leaves out the practice chapter, so a pack that does not load it can use this lock', () => {
+    expect(JSON.stringify(current)).not.toContain('fx0');
+    expect(validateAll({ core, chapters: [], lock: readRecord<IdLock>('ids.lock.json')! }).filter((i) => i.rule !== 'flag.unread')).toEqual([]);
   });
   it('is sorted and has no repeats', () => {
     const lock = readRecord<IdLock>('ids.lock.json')!;

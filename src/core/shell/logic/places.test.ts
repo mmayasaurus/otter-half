@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFeature } from '@/core/registry';
-import { UNSEEN, describePlace, featureIdOf, placeToShare, presenceAt, presenceLine, showsTabBar, tabForPath } from './places';
+import { UNSEEN, describePlace, featureIdOf, levelKnown, placeToShare, presenceAt, presenceLine, showsTabBar, tabForPath } from './places';
 
 const load = () => Promise.resolve({ default: () => null });
 const features = [
@@ -54,6 +54,12 @@ describe('places', () => {
     expect(presenceLine('Sam', true, '/f/us-lists', features)).toBe('Sam is in Lists');
     expect(presenceLine('Sam', true, null, features)).toBe('Sam is here too');
     expect(presenceLine('Sam', false, '/f/us-lists', features)).toBeNull();
+  });
+  it('waits for the server before going by my presence level', () => {
+    expect(levelKnown(true, undefined)).toBe('loading');
+    expect(levelKnown(false, undefined)).toBe('unset');
+    expect(levelKnown(false, { rev: 0 })).toBe('loading'); // so the confirmation changes the answer
+    expect(levelKnown(false, { rev: 1 })).toBe('set');
   });
   it('shares a place only as far as my presence level allows', () => {
     expect(placeToShare('loading', { here: true, area: '/play' })).toBe(UNSEEN);

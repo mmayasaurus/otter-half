@@ -3,7 +3,7 @@ import { XP_REWARD } from '@/kits/rpg-engine';
 import type { ExpeditionMap, MapNode, NodeKind } from '@/kits/rpg-engine';
 import { COLLECTIONS, FRAY_ID, OFF_PATH_FULL_XP_RUNS, TOGETHER_WAIT_MS } from './constants';
 import { RpgError } from './errors';
-import { createFakeServer, seedCampaign, settle } from './testing';
+import { createFakeServer, itemSeed, seedCampaign, settle } from './testing';
 import type { FakeServer, TestKit } from './testing';
 import type { Campaign, ExpeditionDoc, HeroDoc, ReceiptDoc, RunDoc, YarnDoc } from './types';
 
@@ -24,12 +24,12 @@ const reason = (p: Promise<unknown>): Promise<string> => p.then(() => 'resolved'
 /** Replaces the map with a small one: one row per entry, every node linked to the whole next row. */
 function chart(rows: NodeKind[][], tags: string[] = []): void {
   const nodes: MapNode[] = rows.flatMap((row, r) => row.map((kind, i) => ({
-    id: `n${r}${'abc'[i]}`, row: r, lane: i, kind, defId: kind === 'scene' ? 'sc-fx-one' : kind === 'camp' ? 'camp-fx' : 'fx-two-threads',
+    id: `n${r}${'abc'[i]}`, row: r, lane: i as MapNode['lane'], kind, defId: kind === 'scene' ? 'sc-fx-one' : kind === 'camp' ? 'camp-fx' : 'fx-two-threads',
     next: (rows[r + 1] ?? []).map((_, j) => `n${r + 1}${'abc'[j]}`), ...(tags.length && kind === 'scene' ? { tags } : {}),
-  }) as unknown as MapNode));
+  })));
   const e = docs<ExpeditionDoc>('expeditions')[0]!;
-  const map = { ...e.data.map, nodes, rows: rows.length, start: nodes.filter((n) => n.row === 0).map((n) => n.id), finale: nodes[nodes.length - 1]!.id };
-  s.put(COLLECTIONS.expeditions, e.id, { ...e.data, map: map as unknown as ExpeditionMap });
+  const map: ExpeditionMap = { ...e.data.map, nodes, start: nodes.filter((n) => n.row === 0).map((n) => n.id), finale: nodes[nodes.length - 1]!.id };
+  s.put(COLLECTIONS.expeditions, e.id, { ...e.data, map });
 }
 
 describe('campaign and Tenders', () => {
@@ -235,7 +235,7 @@ describe('finishRun', () => {
     b.client.env.presence.set({ rpg: 1 });
     const runId = await open();
     await settle();
-    const bundle = { mats: { 'spare-line': 2 }, items: [{ baseId: 'fx-shell', level: 1, rarity: 0, plus: 0, traits: [] }], flags: { met: 1 }, codex: [{ kind: 'looseEnd', id: 'fx-sock' }] } as never;
+    const bundle = { mats: { 'spare-line': 2 }, items: [itemSeed('fx-shell')], flags: { met: 1 }, codex: [{ kind: 'looseEnd', id: 'fx-sock' }] };
     const done = await Promise.all([a, b].map((k) => k.rpg.finishRun(runId, { result: 'cleared', bundle, took: ['m-a', 'm-b'] })));
     await settle();
     expect(done.map((r) => r.duplicate).sort()).toEqual([false, true]);

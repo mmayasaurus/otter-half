@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLL, FLAGS, MAX_BANKED } from './config';
 import { entryId, packId, draftId } from './ids';
+import { seeded } from './barnacle';
 import { onePhone, onePhoneCursor, onePhoneView } from './one-phone';
 import { idle } from './runtime';
 import type { Runtime } from './runtime';
@@ -341,6 +342,124 @@ describe('taking an answer back when the server\'s answer is lost', () => {
   });
 });
 
+describe('answers that cross each other', () => {
+  /** Watch and answer whatever the cursors ask for until nobody has anything left to do. */
+  const playOut = async (s: PartySession): Promise<void> => {
+    for (let turn = 0; turn < 20; turn++) {
+      for (const rt of [A, B]) {
+        const next = cursor(rt, s);
+        if (next.phase === 'answer') await sealOn(rt, s.id, next.step, 'late');
+        if (next.phase === 'reveal') {
+          const steps = s.reveal === 'per-step' ? [next.step] : s.steps.map((_, i) => i);
+          for (const i of steps) expect(view(rt, s, i).partner, 'a reveal has something in it').toBeDefined();
+          await markWatchedOn(rt, s.id, steps);
+        }
+        await raft.settle();
+      }
+    }
+  };
+  const agree = (s: PartySession): void => {
+    for (const i of s.steps.keys()) {
+      const [a, b] = [view(A, s, i), view(B, s, i)];
+      expect([a.mine, a.partner]).toEqual([b.partner, b.mine]);
+    }
+  };
+
+  it.each(['per-step', 'per-session'] as const)('seals the rest in one go, as "wrap it up here" does (%s)', async (reveal) => {
+    const s = await createSessionOn(A, init({ reveal, steps: ['w', 'x', 'y', 'z'] }));
+    await sealOn(A, s.id, 0, 'yes');
+    await settle();
+    await Promise.all([1, 2, 3].map((i) => sealOn(A, s.id, i, null)));
+    await settle();
+    expect(see(B, s).sealed[A.me]).toEqual([0, 1, 2, 3]);
+    expect(cursor(A, s)).toEqual({ phase: 'waiting', step: -1 });
+    expect(raft.noticesSent).toHaveLength(1);
+    await Promise.all([0, 1, 2, 3].map((i) => sealOn(B, s.id, i, `b${i}`)));
+    await settle();
+    expect(see(A, s).status).toBe('revealed');
+    await Promise.all([0, 1, 2, 3].map((i) => markWatchedOn(B, s.id, [i])));
+    expect(cursor(B, s).phase).toBe('done');
+    agree(s);
+  });
+
+  it('adds up what one member sealed on two devices', async () => {
+    const s = await createSessionOn(A, init());
+    await settle();
+    const tablet = raft.linkDevice(A.me);
+    raft.a.setOnline(false);
+    await sealOn(A, s.id, 0, 'phone');
+    await sealOn(tablet.runtime(), s.id, 1, 'tablet');
+    await settle();
+    raft.a.setOnline(true);
+    await settle();
+    expect(see(B, s).sealed[A.me]).toEqual([0, 1]);
+    expect(cursor(A, s)).toEqual({ phase: 'answer', step: 2 });
+  });
+
+  it('keeps a step sealed while another one was being taken back', async () => {
+    const s = await createSessionOn(A, init());
+    await sealOn(A, s.id, 0, 'a0');
+    await settle();
+    raft.a.hold();
+    const late = expect(unsealOn(A, s.id, 0)).rejects.toMatchObject({ code: 'too-late' });
+    await raft.settle();
+    await sealOn(A, s.id, 1, 'a1');
+    await sealOn(B, s.id, 0, 'b0');
+    await raft.settle();
+    raft.a.release();
+    await late;
+    await settle();
+    expect(see(B, s).sealed[A.me]).toEqual([0, 1]);
+    expect(view(B, s, 0).partner?.answer).toBe('a0');
+  });
+
+  it('mends a round whose list lost a step before steps had keys of their own', async () => {
+    const s = await createSessionOn(A, init());
+    for (const i of [0, 1]) await sealOn(A, s.id, i, `a${i}`);
+    await A.ports.docs.merge(COLL.sessions, s.id, { sealed: { [A.me]: [1] } });
+    await settle();
+    expect(cursor(A, s)).toEqual({ phase: 'answer', step: 0 });
+    await sealOn(A, s.id, 0, 'ignored');
+    await settle();
+    expect(see(B, s).sealed[A.me]).toEqual([0, 1]);
+    expect(view(A, s, 0).mine?.answer).toBe('a0');
+  });
+
+  it.each(['per-step', 'per-session'] as const)('never gets stuck, whatever the order and the connection (%s)', async (reveal) => {
+    for (let n = 0; n < 150; n++) {
+      raft = new FakeRaft();
+      A = raft.a.runtime();
+      B = raft.b.runtime();
+      const r = seeded(`${reveal}${n}`);
+      const s = await createSessionOn(A, init({ reveal }));
+      await settle();
+      const phones = [raft.a, raft.b];
+      const work: Promise<unknown>[] = [];
+      const refused = (err: { code?: string }): void => { if (!['too-late', 'offline'].includes(err.code ?? '')) throw err; };
+      for (let k = 0; k < 25; k++) {
+        const who = r.int(0, 1);
+        const rt = [A, B][who]!;
+        const phone = phones[who]!;
+        const what = r.next();
+        const step = r.int(0, 2);
+        if (what < 0.4) work.push(sealOn(rt, s.id, step, `${who}.${k}`));
+        else if (what < 0.5) work.push(...[0, 1, 2].map((i) => sealOn(rt, s.id, i, null)));
+        else if (what < 0.75) work.push(unsealOn(rt, s.id, step).catch(refused));
+        else if (what < 0.87) phone.setOnline(!phone.online);
+        else if (phone.held) phone.release();
+        else phone.hold();
+        await raft.settle();
+      }
+      for (const phone of phones) { phone.release(); phone.setOnline(true); }
+      await Promise.all(work);
+      await settle();
+      await playOut(s);
+      expect([cursor(A, s).phase, cursor(B, s).phase], `round ${n}`).toEqual(['done', 'done']);
+      agree(s);
+    }
+  }, 60_000);
+});
+
 describe('per-session (acceptance 7)', () => {
   it('shows the partner nothing until everything is answered, then opens as one', async () => {
     const s = await createSessionOn(A, init({ reveal: 'per-session' }));
@@ -441,9 +560,33 @@ describe('Moonpath stages (acceptance 15)', () => {
       const job = ensureHandoffSessionOn(B, launch, mb);
       await vi.advanceTimersByTimeAsync(4100);
       expect((await job).steps).toEqual(['b']);
-      await expect(ensureHandoffSessionOn(A, launch, make(['a']))).rejects.toMatchObject({ code: 'offline' });
+      const ma = make(['a']);
+      const refused = expect(ensureHandoffSessionOn(A, launch, ma)).rejects.toMatchObject({ code: 'offline' });
+      await vi.advanceTimersByTimeAsync(3000);
+      await refused;
+      expect(ma, 'cards dealt offline would be used up for nothing').not.toHaveBeenCalled();
       raft.a.setOnline(true);
       expect((await ensureHandoffSessionOn(A, launch, make(['a']))).steps).toEqual(['b']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a Moonpath stage opened before the line is up', () => {
+  const launch = { playlistId: 'night2', stepIndex: 0, returnTo: '/f/party-date-night/n/night2' };
+  it('waits a moment for the connection instead of giving up, and then deals once', async () => {
+    vi.useFakeTimers();
+    try {
+      raft.a.setOnline(false);
+      const make = vi.fn(async () => ({ moduleId: 'party-rather', mode: 'classic', pace: 'live' as const, reveal: 'per-step' as const, config: {}, steps: ['a'] }));
+      const job = ensureHandoffSessionOn(A, launch, make);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(make).not.toHaveBeenCalled();
+      raft.a.setOnline(true);
+      await vi.advanceTimersByTimeAsync(500);
+      expect((await job).steps).toEqual(['a']);
+      expect(make).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }

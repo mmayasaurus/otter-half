@@ -74,7 +74,7 @@ const labels = scene('ch1-s-labels', 'Every Frond Has a Label', {
     check('oldest', 'wits', 1),
   ],
   setback: [
-    say('You narrow it to three. A gardener going by with a full barrow taps the fourth one, kindly, without stopping.'),
+    say('You narrow it to three. A gardener going by with a full barrow taps the fourth one, kindly, and does not stop.'),
     goto('found'),
   ],
   mixed: [

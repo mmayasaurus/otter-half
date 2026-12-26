@@ -57,14 +57,14 @@ export async function sealWeek(week: string): Promise<void> {
 }
 
 const paying = new Map<string, Promise<GrantReceipt>>();
-/** Pay one tide mark. Idempotent: whichever phone notices first pays, the other one finds the key used. */
-export function payTier(week: string, tier: 1 | 2 | 3): Promise<GrantReceipt> {
+/** Pay one tide mark. Idempotent: whichever phone notices first pays, the other one finds the key used. `quiet`: a care toast tells it. */
+export function payTier(week: string, tier: 1 | 2 | 3, quiet = false): Promise<GrantReceipt> {
   const key = `${KIT_ID}:pool:${week}:t${tier}`;
   const running = paying.get(key);
   if (running) return running;
   const task = (async () => {
     const amounts = COVE.poolTierRewards[tier - 1];
-    const receipt = await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.pool[tier - 1], ...amounts, key });
+    const receipt = await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.pool[tier - 1], ...amounts, key, quiet });
     await db.merge(COLL.weeks, week, { paid: { [`t${tier}`]: now() } });
     if (!receipt.duplicate) {
       await activity.post({ feature: 'pet-cove', text: POOL.feed[tier - 1], link: link('pet-cove'), together: true, key });

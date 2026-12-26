@@ -77,7 +77,7 @@ describe('composeHero', () => {
         }
       }
     }
-  });
+  }, 60_000);
   it('gives every slot of a fully dressed hero its place', () => {
     const dressed = hero({ gearArt: ['gear-oar-plain', 'gear-slicker-ink', 'gear-pendant-brass'], aura: 'lit' });
     expect(slotsOf(dressed).map((s) => s.attrs['data-slot'])).toEqual(
@@ -108,7 +108,8 @@ describe('composeHero', () => {
     const hits = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
     for (const kin of kins) {
       for (const id of [...shapesIn('garb'), ...shapesIn('charm')].map(oneOf)) {
-        for (const pose of POSES) {
+        // A hat turns with the head, so one pose settles it; a coat does not.
+        for (const pose of GEAR_ART[gearInfo(id)!.shape]!.hat ? ['idle' as const] : POSES) {
           const root = hero({ look: look(kin.id), pose, gearArt: [id] });
           for (const at of ['garb', 'hat-front']) {
             const group = slot(root, at);
@@ -118,7 +119,7 @@ describe('composeHero', () => {
         }
       }
     }
-  });
+  }, 60_000);
   it('lets tall ears show above the hat', () => {
     const root = hero({ look: look('hare'), gearArt: ['gear-brim-hat-kelp'] });
     const top = (name: string) => union(shapeBoxes({ ...root, children: [slot(root, name)!] }).map((b) => b.box)).y0;

@@ -94,12 +94,16 @@ export function PartnerOtter(p: PartnerOtterProps): JSX.Element {
     lastMood.current = mood;
     setBeat((b) => b + 1);
     const call = REACTION_CALL[mood];
-    if (!call || p.silent || !motion || tier !== 1 || !kit?.OtterReaction) return;
+    if (!call || p.silent || tier !== 1 || !kit?.OtterReaction) return;
     const t = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (t - lastReactionAt.current < REACTION_GAP_MS) return;
     lastReactionAt.current = t;
+    if (!motion) {
+      kit.playOtterCall?.(call, { memberId: p.who.id }); // heard, not seen
+      return;
+    }
     setReaction((r) => ({ call, n: (r?.n ?? 0) + 1 }));
-  }, [mood, p.silent, tier, kit, motion]);
+  }, [mood, p.silent, tier, kit, motion, p.who.id]);
 
   const idleMotion = !motion ? '' : mood === 'sleepy' ? 'psk-slow-bob' : beat > 0 && mood === 'curious' ? 'psk-tilt'
     : beat > 0 && mood === 'delighted' ? 'psk-hop' : '';
@@ -118,7 +122,7 @@ export function PartnerOtter(p: PartnerOtterProps): JSX.Element {
           </KitOtter>
         </span>
         {performing && Reaction ? (
-          <span data-otter-reaction={reaction.call} className="absolute inset-0 flex items-center justify-center">
+          <span data-otter-reaction={reaction.call} className="absolute inset-0 flex items-center justify-center rounded-full bg-surface-2">
             <Reaction key={reaction.n} memberId={p.who.id} call={reaction.call} size={size} onDone={() => setReaction(null)} />
           </span>
         ) : null}

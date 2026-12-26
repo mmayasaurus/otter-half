@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   buildIndex, generateExpedition, hash32, revealedRows, validateMap, type ContentIndex, type ExpeditionMap, type RegionRules,
 } from './index';
 import { fixtures } from './fixtures';
 import { index } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const noRepeat: RegionRules['noRepeat'] = ['scene', 'cache', 'trader'];
 const RULES: Record<string, RegionRules> = {
@@ -38,7 +40,7 @@ it('1,000 seeds for each of the three rule sets: valid, no fallback, small', () 
   }
   console.log(`maps: ${(spent / 3000).toFixed(3)} ms each, at most ${largest} B`);
   expect(largest).toBeLessThan(2048);
-}, 60_000);
+});
 
 it('keeps the pins, the camp and the finale where the plan put them', () => {
   const map = make(index, 'pins');

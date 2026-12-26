@@ -38,8 +38,9 @@ async function tap(page, cell) {
   await page.mouse.click(p.x, p.y);
 }
 
-/** Plays a move that is known to chain five times and returns the chain badges that appeared, in order. */
-async function fiveChain(page) {
+/** Opens the board on which FIVE chains five times, and starts writing down the chain badges that appear. */
+const FIVE = { a: 3, b: 4 };
+async function watchBadges(page) {
   await open(page, 'level=free&seed=12&hint=600000');
   await page.evaluate(() => {
     globalThis.__badges = [];
@@ -50,7 +51,10 @@ async function fiveChain(page) {
       }
     }).observe(document.querySelector('[data-testid="sg-board"]'), { childList: true, subtree: true });
   });
-  expectTrue(await sg(page, 'play', { a: 3, b: 4 }), 'the five-chain move is legal');
+}
+async function fiveChain(page) {
+  await watchBadges(page);
+  expectTrue(await sg(page, 'play', FIVE), 'the five-chain move is legal');
   await still(page);
   return { badges: await page.evaluate(() => globalThis.__badges), beats: await sg(page, 'beats') };
 }
@@ -191,6 +195,52 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
     const seen = await fiveChain(a);
     expect(seen.badges).toEqual([2, 3, 4, 5]);
     expect(seen.beats).toEqual(['chain3', 'chain5']);
+  });
+
+  await step('two moves landing in one tick are both acted out, one after the other', async () => {
+    const [next] = await sg(a, 'legal'); // A stands where FIVE ended
+    await watchBadges(b);
+    await b.evaluate(([one, two]) => { globalThis.__sg.play(one); globalThis.__sg.play(two); }, [FIVE, next]);
+    await still(b);
+    expect((await b.evaluate(() => globalThis.__badges)).slice(0, 4)).toEqual([2, 3, 4, 5]);
+    await sg(a, 'play', next);
+    await still(a);
+    expect(await sg(b, 'packed')).toBe(await sg(a, 'packed'));
+  });
+
+  await step('the HUD spends the swap at once and counts the points when the cascade is over', async () => {
+    await open(a, 'level=free&seed=12&hint=600000');
+    await sg(a, 'play', FIVE);
+    await expect(a.getByTestId('sg-moves')).toHaveText('14 swaps');
+    expect(await sg(a, 'animating')).toBe(true);
+    await expect(a.getByTestId('sg-objectives')).toHaveText(/Score\s*0$/);
+    await still(a);
+    await expect(a.getByTestId('sg-objectives')).toHaveText(new RegExp(`Score\\s*${(await sg(a, 'score')).toLocaleString('en-US')}$`));
+  });
+
+  await step('both endings, small and dark beside large and light; a met goal turns green', async () => {
+    const dress = (page, width, height, theme) => page.setViewportSize({ width, height })
+      .then(() => page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme));
+    await dress(a, 360, 740, 'dark');
+    await dress(b, 430, 932, 'light');
+    await open(a, 'level=106&seed=3&hint=600000&at=last&bare=1');
+    await open(b, 'level=30&seed=3&hint=600000&at=win&bare=1');
+    for (const page of [a, b]) {
+      await sg(page, 'play', (await sg(page, 'legal'))[0]);
+      await still(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+    await shot('endings');
+    const [chip, good] = await b.evaluate(() => {
+      const probe = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'bg-good-soft' }));
+      const color = (el) => getComputedStyle(el).backgroundColor;
+      const seen = [color(document.querySelector('[data-met="true"]')), color(probe)];
+      probe.remove();
+      return seen;
+    });
+    expect(chip).toBe(good);
+    await dress(a, 390, 844, 'light');
+    await dress(b, 390, 844, 'light');
   });
 
   await step('bigger glyphs and calm effects are personal', async () => {

@@ -1,0 +1,22 @@
+{
+ "galley": {
+  "v": 1,
+  "stationId": "galley",
+  "level": 2,
+  "progress": {
+   "shells": 2
+  },
+  "builtAt": [
+   1930302000700
+  ]
+ },
+ "hearth": {
+  "v": 1,
+  "stationId": "hearth",
+  "level": 1,
+  "progress": {
+   "shells": 4
+  },
+  "builtAt": []
+ }
+}

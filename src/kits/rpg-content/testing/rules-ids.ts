@@ -31,10 +31,10 @@ export function definitions(core: CorePack, chapters: readonly ChapterPack[]): F
   return out;
 }
 
-/** Ids by kind, sorted: what the lock file holds. */
+/** Ids by kind, sorted: what the lock file holds. The practice chapter `fx0` never ships, so no save can hold its ids: it is left out. */
 export function collectIds(core: CorePack, chapters: ChapterPack[]): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  for (const d of definitions(core, chapters)) (out[d.kind] ??= []).push(d.id);
+  for (const d of definitions(core, chapters)) if (d.pack !== 'fx0') (out[d.kind] ??= []).push(d.id);
   return Object.fromEntries(Object.keys(out).sort().map((k) => [k, [...new Set(out[k])].sort()]));
 }
 
@@ -104,12 +104,15 @@ export function refRules(w: Walk, defs: Found[], core: CorePack, chapters: reado
   for (const d of defs) put(d.kind, d.id, d.deprecated);
   for (const s of BUILTIN_STATUSES) put('status', s.id, false);
   for (const p of [core, ...chapters]) for (const id of Object.keys((p.lines as Obj | undefined) ?? {})) put('line', id, false);
+  // Whoever moves in is an option of a chapter's bunk list, by its bare option id. Some of them are not people.
+  const lodgers = new Set(chapters.flatMap((p) => (p.pickLists ?? []).flatMap((l) => l.options.map((x) => x.id))));
   /** true: deprecated, false: fine, undefined: not there. */
   const look = (kind: RefKind | string, id: Id): boolean | undefined => {
     const at = (...kinds: string[]) => kinds.map((k) => byKind.get(k)?.get(id)).find((x) => x !== undefined);
     if (kind === 'heroUse') return AUTO.has(id) ? false : at('skill', 'action');
     if (kind === 'poolCache') return at('cache', 'lootTable');
     if (kind === 'speaker') return (CORE_IDS.speakers as readonly string[]).includes(id) ? false : at('npc');
+    if (kind === 'lodger') return lodgers.has(id) ? false : at('npc');
     // A pack may name a chapter that is not loaded beside it.
     if (kind === 'chapter' && KNOWN_CHAPTER.test(id)) return false;
     return at(kind);

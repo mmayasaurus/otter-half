@@ -23,7 +23,8 @@ About a hundred people share four CPU cores, so the scripts take turns:
 | Queue | Shared by | At once | Change with |
 | --- | --- | --- | --- |
 | browser | `play`, `play --file`, `shot`, `play-all` | 5 | `OH_PLAY_MAX` |
-| check | `check` | 4 | `OH_CHECK_MAX` |
+| unit tests | `check` | 4 | `OH_CHECK_MAX` |
+| types | `check` | 2 | `OH_TYPES_MAX` |
 
 A waiting command prints its position at once and then every 20 seconds:
 
@@ -34,6 +35,8 @@ A waiting command prints its position at once and then every 20 seconds:
 
 - At busy times `play` can wait half an hour. Run it in the background with a long timeout and carry on with something
   else. Do not start a second copy, and do not stop a waiting run: that gives up its place.
+- `check` prints the type result within seconds, while its unit tests may still wait for many minutes. For a quick look at
+  the types alone run `check.mjs <id> --no-tests`: it never waits for a test slot.
 - `shot` takes seconds, so up to two shots at a time go ahead of the queue. To look at a screen, use `shot`, not `play`.
 - Do not raise the limits. They are what keeps runs from timing out.
 - Do not launch Chromium from a script of your own. Write a scenario and run it with `play --file`, which queues.
@@ -57,6 +60,8 @@ check meta-harness-demo  (src/features/meta-harness-demo)
   tests  ok  4 passed in 1 file  6.7s
 PASS  meta-harness-demo  7.0s
 ```
+
+The result lines appear one by one. Times count the work, not the wait in the queue.
 
 With a type error of yours and a broken neighbour:
 
@@ -131,6 +136,8 @@ and serves the result to its own browsers. Nobody's edits can change or reload i
 - Other people's half-written files do not stop the build. They become an error at run time that starts with
   `[unfinished features/us-chat]`. If **your** module has a missing import or a syntax error, `play` stops with
   `this module does not build` and names the file; `shot` prints a warning.
+- The two partners have already met: the shell's "… is aboard!" banner and hearts, shown once when the second partner
+  joins, stay away. (Only with a Raft of two. A scenario that pairs two phones itself does see them.)
 - Demo pages (`src/**/dev/*.html`) are included when the route or the scenario names them, or when they belong to the
   module you run.
 - Drive the app through its screens. `page.evaluate(() => import('/src/features/us-lists/logic.ts'))` works only when that
@@ -146,7 +153,7 @@ and serves the result to its own browsers. Nobody's edits can change or reload i
 | --- | --- |
 | `a`, `b` | Playwright pages: partner A's and partner B's phone |
 | `step(title, fn)` | runs `fn`, prints `ok` or `FAIL`. Steps can be nested. The first failure ends the run |
-| `shot(name, opts?)` | both phones side by side in `.shots/<id>/NN-name.png`. `opts`: `only: 'a'`, `fullPage: true`, `settle: ms` (default 300) |
+| `shot(name, opts?)` | both phones side by side in `.shots/<id>/NN-name.png`. `opts`: `only: 'a'`, `fullPage: true`, `settle: ms` (default 300, more on a crowded machine) |
 | `expect` | Playwright's `expect`. Checks on pages and locators retry for 5 s |
 | `open(page, sub?)` | cold-open a screen of this module: `open(b, '/list/abc')` |
 | `goto(page, path)` | cold-open any app path: `goto(a, '/f/us-chat')` |
@@ -278,7 +285,7 @@ node scripts/shot.mjs "/src/kits/us-plan-kit/dev/demo.html?only=list"
 shot  .shots/meta-harness-demo/shot-root-b-dark-360x844.png  /f/meta-harness-demo as partner B (Blake), dark, 360x844, 12.4s
 ```
 
-Options: `--as a|b`, `--theme light|dark`, `--w`, `--h`, `--out <file>`, `--wait <ms>` (settling time, default 400),
+Options: `--as a|b`, `--theme light|dark`, `--w`, `--h`, `--out <file>`, `--wait <ms>` (settling time, default 400, more on a crowded machine),
 `--full`, `--hd`, `--both` (both partners side by side), `--unpaired`.
 
 The Raft is always new, so a shot shows a screen's **empty** state. To see a screen with content, let a scenario create

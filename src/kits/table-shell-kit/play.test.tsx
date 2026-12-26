@@ -29,6 +29,7 @@ vi.mock('@/core/nav', async () => {
       useEffect(() => {
         const f = () => bump((n) => n + 1);
         listeners.add(f);
+        f(); // the address may have changed before this subscribed
         return () => void listeners.delete(f);
       }, []);
       const { url } = env;
@@ -53,7 +54,8 @@ vi.mock('@/kits/table-core-kit', async (original) => {
 });
 
 import { celebrate, sfx } from '@/core/fx';
-import { TableError } from '@/kits/table-core-kit';
+import { UiRoot } from '@/core/ui';
+import { TableError, catalogEntry } from '@/kits/table-core-kit';
 import { pebbles } from './bench/pebbles';
 import type { Pile, Take, Took } from './bench/pebbles';
 import { shells } from './bench/shells';
@@ -250,6 +252,23 @@ describe('Catch-up', () => {
     expect(shown()).toBe('9');
   });
 
+  it('after a long absence the last eight play, and the rest are counted', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => took(i + 1, 1, 1, 14 - i));
+    await open(fakeSession(pebbles.game, pile(2), {
+      commitNo: 12, history: () => Promise.resolve(many), stateAt: (n) => Promise.resolve(pile(14 - n)),
+      catchUp: { key: 'run-12', seat: 1, by: 'm-robin', events: many.flatMap((t) => t.events), lines: many.map(() => 'Robin takes a pebble.'), live: false, truncated: false } as never,
+    }));
+    expect(shown()).toBe('10'); // where the ninth-last move left it
+    expect(text('[data-catchup]')).toContain('Earlier: 4 more moves');
+    const seen = new Set([shown()]);
+    for (let i = 0; i < 90; i++) {
+      await settle(100);
+      seen.add(shown());
+    }
+    expect([...seen]).toEqual(['10', '9', '8', '7', '6', '5', '4', '3', '2']);
+    expect(host.querySelector('[data-catchup]')).toBeNull();
+  });
+
   it('Skip ends it at once', async () => {
     await open(missed());
     await press('Skip');
@@ -389,6 +408,44 @@ describe('the end', () => {
   });
 });
 
+describe('Call it', () => {
+  let ui: Root;
+  beforeEach(() => {
+    ui = createRoot(document.createElement('div'));
+  });
+  afterEach(async () => {
+    await press(/^(Play on|Cancel)$/).catch(() => undefined);
+    await settle(500);
+    act(() => ui.unmount());
+  });
+  const played = (each: number) => Array.from({ length: each * 2 }, (_, i) => took(i + 1, (i % 2) as 0 | 1, 1, 40 - i));
+  const callIt = async (each: number): Promise<Fake> => {
+    act(() => ui.render(<UiRoot />)); // the app's own host draws the question
+    const s = fakeSession(pebbles.game, pile(9), { commitNo: each * 2, history: () => Promise.resolve(played(each)) });
+    await open(s);
+    await press('Game menu');
+    await press('Call it');
+    await settle(500);
+    return s;
+  };
+  const floor = catalogEntry(pebbles.game.id).minCommitsEach;
+
+  it('says a young match is only put away', async () => {
+    const s = await callIt(floor - 1);
+    expect(document.body.textContent).toContain('this one just gets put away');
+    expect(s.calls).not.toContain('resign');
+  });
+
+  it('says who takes it once the match counts, and waits for the yes', async () => {
+    const s = await callIt(floor);
+    expect(document.body.textContent).toContain('This one goes to Robin.');
+    const yes = [...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button, [role="dialog"] button')].find((b) => b.textContent === 'Call it');
+    act(() => yes?.click());
+    await settle(1000);
+    expect(s.calls).toContain('resign');
+  });
+});
+
 describe('lobby and new match', () => {
   const match = (over: Partial<MatchSummary>): MatchSummary =>
     ({ matchId: 'x', game: 'g', mode: 'partner', status: 'active', myTurn: false, toMove: 1, movedAt: 1, commitNo: 3, players: ['m-sam', 'm-robin'], ...over }) as MatchSummary;
@@ -423,7 +480,7 @@ describe('lobby and new match', () => {
     await open(null, def, 'new=1');
     await press('Set the table');
     expect(document.querySelector('[role="alert"]')?.textContent).toBe('Six games are open already.');
-    expect(env.url).toBe('new=1');
+    expect(env.url).toBe('');
   });
 
   it('with six games open only practice can start', async () => {
@@ -441,13 +498,19 @@ describe('lobby and new match', () => {
   });
 
   it('practice starts from the lobby without leaving the phone', async () => {
-    const s = solo();
+    const s = solo({ restart: vi.fn(() => { env.solo = { ...s, empty: false }; }) });
     env.solo = s;
     await open(null, { ...def, bot: pebbles.bot }, '');
     await press('Start');
     expect(s.restart).toHaveBeenCalledWith(expect.objectContaining({ mode: 'solo', botLevel: 'swell' }));
     expect(env.url).toBe('m=practice');
     expect(env.created).toEqual([]);
+  });
+
+  it('a link to an empty practice slot opens the sheet on practice', async () => {
+    await open(null, { ...def, bot: pebbles.bot }, 'm=practice');
+    expect(env.url).toBe('');
+    expect(find('Start practice')).toBeDefined();
   });
 });
 

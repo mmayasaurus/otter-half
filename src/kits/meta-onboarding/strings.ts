@@ -16,7 +16,6 @@ export const STRINGS = {
   'install.code.title': 'Your tide code',
   'install.code.help': 'Copy it now, then paste it once the app is on your Home Screen.',
   'install.code.kept': "It'll be waiting in the app when you open it.",
-  'install.code.washed': 'That code has washed out. A fresh one from your person takes two taps.',
   'install.moved.title': "You're floating in a browser tab",
   'install.moved.body': 'The Home Screen app starts empty, so save your Raft key first. It walks you back aboard.',
   'install.moved.body.android': 'Install it and your Raft comes along; nothing to move.',

@@ -185,6 +185,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
       expect(new URL(page.url()).hash).toBe(''); // the words left the address bar
       await page.getByRole('button', { name: 'Come aboard' }).click();
       await expect.poll(() => who(page), FIRST).toEqual({ me: pair.a.memberId, mood: 'private' });
+      const since = Date.now();
       const told = (phone) => phone.evaluate(async () => {
         const { db, session } = await import('/src/core/sdk/index.ts');
         await db.load('core.inbox');
@@ -192,6 +193,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
       }).catch(() => null);
       await expect.poll(() => told(b), FIRST).toEqual(['A new phone came aboard']);
       await expect.poll(() => told(a), FIRST).toEqual(['Your Raft key was used']);
+      console.log(`        both notices arrived ${Date.now() - since} ms after the new phone was aboard`);
     });
   });
 

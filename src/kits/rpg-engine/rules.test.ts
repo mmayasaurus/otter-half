@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildIndex, isLegal, legalActions, logLine, resolveRound, withdraw, type ActionOption, type BattleState, type ContentIndex, type Effect, type SkillDef, type StatusDef,
 } from './index';
 import { fixtures } from './fixtures';
 import { act, at, fight, guard, index, ofKind, play, tweak } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const option = (s: BattleState, uid: string, use: string): ActionOption => legalActions(s, uid, index).find((o) => o.use === use)!;
 const status = (s: BattleState, uid: string, id: string, by = 'f0', turns = 2): BattleState =>

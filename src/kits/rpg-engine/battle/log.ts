@@ -1,5 +1,5 @@
 import type { BattleEvent, BattleState, ContentIndex, Id, SpliceHalfDef } from '../types';
-import { statusDef, unitOf } from './state';
+import { heroes, statusDef, unitOf } from './state';
 
 const OWN_USES: Record<Id, string> = { basic: 'the basic move', rally: 'Rally', guard: 'Guard' };
 const NOTES: Record<string, string> = {
@@ -126,7 +126,10 @@ export function logLine(e: BattleEvent, s: BattleState, c: ContentIndex, names: 
       return line('{dst} wanders off to be shy somewhere else.', { dst: who(e.uid) });
     case 'say': {
       if (e.lineId === 'fray-long-one') return 'Fray: "Long one. They are getting tired of it too."';
-      const text = c.line(e.lineId);
+      const said = c.line(e.lineId);
+      // A line of content may name the pair, as {a} and {b}.
+      const [a, b] = heroes(s).map((h) => who(h.uid));
+      const text = said === undefined ? undefined : line(said, { a: a ?? 'somebody', b: b ?? 'somebody' });
       return text === undefined ? line('{src} says something under its breath.', { src: who(e.uid) }) : line('{src}: "{text}"', { src: who(e.uid), text });
     }
     case 'end':

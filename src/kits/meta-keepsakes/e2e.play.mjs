@@ -4,6 +4,7 @@ export const route = '/logbook?fixtures=1&reveal=1';
 export const timeout = 420;
 
 const TWINS = 'meta-keepsakes.tideline-twins';
+const REEF = 'meta-keepsakes.far-reef-twins';
 const STONE = 'meta-keepsakes.dev-skipping-stones';
 
 /** Moves inside the app, without a reload, so the fixtures stay. */
@@ -89,33 +90,41 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
   });
 
   await step('a half bought at the market can be put back, and the price comes back once', async () => {
-    const shells = async () => JSON.parse(await purse(a))[0].shells;
-    await to(a, `/logbook/sets/${TWINS}`);
-    // The market opens after some quiet days: move this test Raft's finds a month back.
+    // One find on a fresh shelf. The other side opens after some quiet days, so this test Raft's find moves a month back.
+    await kit(a, 'collect', REEF, { seed: 'e2e-reef' });
     await a.evaluate(async (setId) => {
       const { db } = await import('/src/core/sdk/index.ts');
       const month = 30 * 86_400_000;
       for (const doc of db.list('meta-keepsakes.items')) {
-        if (!doc.id.startsWith(setId)) continue;
+        if (!doc.id.startsWith(`${setId}.`)) continue;
         const draws = Object.fromEntries(Object.entries(doc.data.draws ?? {}).map(([k, d]) => [k, { at: d.at - month }]));
         await db.merge('meta-keepsakes.items', doc.id, { draws });
       }
       const set = db.get('meta-keepsakes.sets', setId);
       if (set?.data.startedAt) await db.merge('meta-keepsakes.sets', setId, { startedAt: set.data.startedAt - month });
-    }, TWINS);
-    const offer = a.getByRole('button', { name: /market/i }).first();
-    await offer.scrollIntoViewIfNeeded();
-    await b.waitForTimeout(2500); // the last stones are still being paid
-    const before = await shells();
-    await offer.click();
+    }, REEF);
+    /** Every purchase of this kit as the server knows it, and the ledger lines that gave a price back. */
+    const bought = () => a.evaluate(async () => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      const receipts = (await db.fetch('core.spends')).filter((d) => d.data.feature === 'meta-keepsakes');
+      const back = (await db.fetch(`core.ledger.${new Date().toISOString().slice(0, 7)}`)).filter((d) => d.data.feature === 'meta-keepsakes' && /^Given back/.test(d.data.reason));
+      return `${receipts.length} bought, ${receipts.filter((d) => d.data.undoneAt).length} undone, ${back.map((d) => d.data.shells).join('+') || 0} back`;
+    });
+    await to(a, `/logbook/sets/${REEF}`);
+    await expect(heading(a, 'Far Reef Twins')).toBeVisible();
+    const offers = a.getByRole('button', { name: /at the market now/ });
+    await expect(offers.first()).toBeVisible();
+    const before = await offers.count();
+    await offers.first().click();
     await shot('market');
-    await a.getByRole('dialog').getByRole('button', { name: 'Bring it home' }).click();
+    await a.getByRole('button', { name: 'Bring it home' }).click();
     const undo = a.getByRole('button', { name: 'Undo', exact: true });
     await expect(undo).toBeVisible();
-    await expect.poll(shells).toBeLessThan(before);
+    await expect(offers).toHaveCount(before - 1);
     await undo.click();
-    await expect.poll(shells).toBe(before);
     await expect(a.getByText(/^Put back\./)).toBeVisible();
+    await expect.poll(bought).toMatch(/^1 bought, 1 undone, (20|40) back$/);
+    await expect(offers).toHaveCount(before);
   });
 
   await step('the same page kept by both is one page', async () => {

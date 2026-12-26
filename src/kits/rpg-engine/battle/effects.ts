@@ -176,9 +176,10 @@ function frazzle(ctx: Ctx, u: Unit): void {
   }
   // Their Knots pass to whoever is still standing, in a form that hero can undo.
   const other = partnerOf(s, u.uid);
+  // One that is already undone passes on too: a same-round pattern may tie it again.
   for (const k of s.knots) {
-    if (k.untied || k.by !== seatOf(s, u.uid)) continue;
-    k.by = 'either';
+    if (k.by === seatOf(s, u.uid)) k.by = 'either';
+    if (k.by !== undefined && k.by !== 'either') continue;
     if (k.need !== 'any' && standing(other) && !leavable(ctx, other).includes(k.need)) k.need = 'any';
   }
 }
@@ -489,7 +490,8 @@ function putOff(ctx: Ctx, dst: Unit): void {
     ctx.pending = ctx.pending.filter((x) => x !== p);
     (s.held ??= []).push({ uid: p.uid, action: p.action, from: s.round });
     // Focus was paid when the round began; the log shows it leaving now, with the action itself still to come.
-    if (p.cost > 0) ctx.events.push({ t: 'focus', uid: p.uid, delta: -p.cost });
+    // Half a Splice cost Tether, which `breakSplice` hands back; it has no Focus to show.
+    if (p.cost > 0 && p.action.use !== 'splice') ctx.events.push({ t: 'focus', uid: p.uid, delta: -p.cost });
     return;
   }
   if (s.windUp?.foe === dst.uid) {

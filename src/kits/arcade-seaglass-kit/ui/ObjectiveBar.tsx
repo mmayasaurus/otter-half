@@ -1,6 +1,7 @@
-import type { ReactElement, ReactNode } from 'react';
+import { useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
-import { SeaTokenIcon } from '@/kits/arcade-board-kit';
+import { pulse } from '@/core/fx';
+import { SeaTokenIcon, useCalmEffects } from '@/kits/arcade-board-kit';
 import { SG_GLASS } from '../constants';
 import { objectiveLabel } from '../content';
 import { objectiveStatus } from '../engine';
@@ -25,30 +26,41 @@ function remaining(s: ObjectiveStatus): string {
   return String(Math.max(0, s.goal - s.done));
 }
 
+function Goal({ status: s, chip }: { status: ObjectiveStatus; chip: string }): ReactElement {
+  const ref = useRef<HTMLLIElement>(null);
+  const calm = useCalmEffects();
+  const was = useRef(s.met);
+  useEffect(() => {
+    if (s.met && !was.current && !calm) pulse(ref.current);
+    was.current = s.met;
+  }, [s.met, calm]);
+  return (
+    <li ref={ref} className={`${chip} ${s.met ? 'bg-good-soft' : 'bg-surface'}`} data-met={s.met}>
+      <span aria-hidden="true" className="inline-flex items-center gap-2">
+        <Mark objective={s.objective} />
+        {s.met ? <Check size={20} strokeWidth={3} className="text-good" /> : <span className="tabular-nums">{remaining(s)}</span>}
+      </span>
+      <span className="sr-only">
+        {objectiveLabel(s.objective)}. {s.met ? 'Done.' : s.objective.kind === 'score' ? `${s.done} so far.` : `${Math.max(0, s.goal - s.done)} to go.`}
+      </span>
+    </li>
+  );
+}
+
 /** Each goal of the level, counting down, with a tick when it is met. A score run shows the score. */
 export function ObjectiveBar({ state, compact = false }: { state: SgState; compact?: boolean }): ReactElement {
   const list = objectiveStatus(state);
-  const chip = `inline-flex items-center gap-2 rounded-pill bg-surface font-display font-bold text-ink shadow-card ${compact ? 'px-2.5 py-1 text-sm' : 'px-3 py-1.5 text-base'}`;
+  const chip = `inline-flex items-center gap-2 rounded-pill font-display font-bold text-ink shadow-card ${compact ? 'px-2.5 py-1 text-sm' : 'px-3 py-1.5 text-base'}`;
   if (list.length === 0) {
     return (
       <div className="flex flex-wrap items-center gap-2" data-testid="sg-objectives">
-        <span className={chip}><span className="text-ink-2 font-body text-sm font-normal">Score</span><span className="tabular-nums">{state.score.toLocaleString('en-US')}</span></span>
+        <span className={`${chip} bg-surface`}><span className="text-ink-2 font-body text-sm font-normal">Score</span><span className="tabular-nums">{state.score.toLocaleString('en-US')}</span></span>
       </div>
     );
   }
   return (
     <ul className="flex flex-wrap items-center gap-2" aria-label="Goals" data-testid="sg-objectives">
-      {list.map((s, i) => (
-        <li key={i} className={`${chip} ${s.met ? 'bg-good-soft' : ''}`} data-met={s.met}>
-          <span aria-hidden="true" className="inline-flex items-center gap-2">
-            <Mark objective={s.objective} />
-            {s.met ? <Check size={20} strokeWidth={3} className="text-good" /> : <span className="tabular-nums">{remaining(s)}</span>}
-          </span>
-          <span className="sr-only">
-            {objectiveLabel(s.objective)}. {s.met ? 'Done.' : s.objective.kind === 'score' ? `${s.done} so far.` : `${Math.max(0, s.goal - s.done)} to go.`}
-          </span>
-        </li>
-      ))}
+      {list.map((s, i) => <Goal key={i} status={s} chip={chip} />)}
     </ul>
   );
 }

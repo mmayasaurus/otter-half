@@ -41,11 +41,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     await page.emulateMedia({ colorScheme: 'dark' });
   };
 
-  for (const p of [a, b]) await open(p, '/');
-  for (const p of [a, b]) {
-    const got = p.getByRole('button', { name: 'Got it' });
-    if (await got.isVisible()) await got.click();
-  }
+  // Both phones start on the lobby, with the how-to sheet of a first visit in front of it.
+  for (const p of [a, b]) await p.getByRole('button', { name: 'Got it' }).click();
   await narrow(b);
   let setId;
   await step('best of three on a Lagoon: boards unlock in order', async () => {

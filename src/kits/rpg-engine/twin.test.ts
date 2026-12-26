@@ -1,6 +1,8 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { foeIntents, logLine, resolveRound, resolveVolley, stateHash, stream, type Action, type BattleEvent, type BattleState } from './index';
 import { anyFight, anyPlans, at, fight, freeze, index } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const FIGHTS = 2000;
 const NAMES = { a: 'Alder', b: 'Birch' };
@@ -82,7 +84,7 @@ it('2,000 random fights: frozen inputs and copied inputs agree, and every invari
     'round', 'act', 'hit', 'steady', 'cover', 'focus', 'mark', 'status', 'tether', 'knot', 'stagger', 'splice', 'frazzle', 'rally', 'settle', 'away', 'say', 'end',
   ]) expect(seen, t).toContain(t);
   expect(largestState).toBeLessThan(4096);
-}, 240_000);
+});
 
 it('row 0 of the intents is what then happens', () => {
   let compared = 0;

@@ -154,4 +154,5 @@ when a session appears.
 - **Codes** have eight symbols on the Raft's server (six in the spec) and last seven days. Both lengths are read.
 
 Requests: `docs/requests/meta-onboarding--identity.md`, `--install-prompt.md`, `--raft-key.md`,
-`--signout-writes.md`, `--home-ring-button.md`.
+`--signout-writes.md`, `--home-ring-button.md`,
+`--signed-out-toast.md`.

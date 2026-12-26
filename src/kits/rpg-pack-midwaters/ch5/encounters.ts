@@ -39,6 +39,6 @@ export const encounters = [
   enc('ch5-enc-u8', 16, ['le-tall-tale', 'le-hearsay', 'le-half-truth']),
   enc('ch5-enc-k1', 15, ['le-tantrum', 'le-later'], K),
   enc('ch5-enc-k2', 16, ['le-someday', 'ch5-le-old-score'], K),
-  enc('ch5-enc-k3', 16, ['le-grudge', 'ch5-le-lukewarm-front', 'le-snooze'], K),
+  enc('ch5-enc-k3', 16, ['le-grudge', 'ch5-le-lukewarm-front'], K),
   enc('ch5-enc-snarl', 17, [], { snarl: 'ch5-cold-shoulder', lootTableId: 'ch5-loot-snarl' }),
 ];

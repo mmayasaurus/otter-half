@@ -20,6 +20,9 @@ describe('a year of play', () => {
     }
     for (const [key, size] of Object.entries(largest)) expect(size, key).toBeLessThanOrEqual(DOC_CAP[key as keyof typeof DOC_CAP]);
     expect(y.nodes).toBe(1000);
+    // the year walks the Far Lines, which are swept; story maps stay, about one a week.
+    // Measured on the real chapters: 1,687 to 2,045 bytes of map (1,880 on average) and about 435 around it.
+    total += 52 * 2400;
     expect(total, 'bytes in a year').toBeLessThan(700 * 1024);
   });
 });

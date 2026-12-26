@@ -74,7 +74,7 @@ export function Off(): ReactNode {
       </div>
       <Stack gap={4} className="relative z-10 -mt-5 rounded-t-[1.75rem] bg-bg px-5 pt-7 pb-24 text-center">
         <h2 className="m-0 text-2xl leading-snug">{busyOut ? S.offBusy(myName) : S.offLead(myName)}</h2>
-        {!busyOut && <p role="status" className="m-0 text-ink-2">{S.offLine}</p>}
+        {!busyOut && <p role="status" className="m-0 text-balance text-ink-2">{S.offLine}</p>}
         <Button block size="lg" onClick={() => nav.go('/', { replace: true })}>{S.offLook}</Button>
         {canLeaveWelcome(cove, me.id) && !cove?.welcome && (
           <Button block variant="secondary" icon="🌿" onClick={toGift}>{S.cardGift}</Button>

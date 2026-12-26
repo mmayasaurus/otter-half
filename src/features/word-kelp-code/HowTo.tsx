@@ -6,7 +6,7 @@ import { HowToSheet, WordRow } from '@/kits/word-play-kit';
 import { HOW_TO, fill, t } from './copy';
 import { KelpStrands, PipDots } from './parts';
 
-const Tiles = ({ children }: { children: ReactNode }) => <div className="relative w-44">{children}</div>;
+const Tiles = ({ children }: { children: ReactNode }) => <div className="w-44">{children}</div>;
 
 /** Two otters side by side with their inner paws joined. */
 function HeldPaws() {
@@ -23,10 +23,13 @@ function HeldPaws() {
 
 export function HowTo({ open, onClose, partnerName }: { open: boolean; onClose: () => void; partnerName: string | null }) {
   const art: ReactNode[] = [
-    <Tiles key="hide">
-      <WordRow length={5} letters={[...'cloud']} size="sm" />
-      <KelpStrands still />
-    </Tiles>,
+    // The strands reach 8 px beyond the row, and the sheet crops its pictures.
+    <div key="hide" className="w-48 p-2">
+      <div className="relative">
+        <WordRow length={5} letters={[...'cloud']} size="sm" />
+        <KelpStrands still thin />
+      </div>
+    </div>,
     <Tiles key="guess"><WordRow length={5} letters={[...'sto']} active size="sm" /></Tiles>,
     <Tiles key="marks"><WordRow length={5} letters={[...'stone']} marks={['gone', 'adrift', 'anchored', 'gone', 'gone']} reveal={false} size="sm" /></Tiles>,
     <PipDots key="pips" used={3} />,

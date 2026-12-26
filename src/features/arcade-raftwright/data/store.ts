@@ -1,4 +1,5 @@
 // Everything Raftwright keeps: my private runs, the one Shared Deck (compare-and-set), emotes and the fleet.
+import { useEffect, useState } from 'react';
 import { ConflictError, OfflineError, db, now, session, useDoc, useMe } from '@/core/sdk';
 import type { BatchOp, Doc, Json, Member } from '@/core/sdk';
 import { activity, day, notify, stats } from '@/core/services';
@@ -46,10 +47,36 @@ export function slotFor(variant: Variant, context: RunContext): Slot {
 const isRunDoc = (value: unknown): value is RunDoc =>
   !!value && typeof value === 'object' && isCoreState((value as Partial<RunDoc>).core);
 
+const ANSWER_LIMIT_MS = 4000;
+
+/**
+ * False while "nothing here" may only mean "not here yet": a new device or an emptied browser starts without a cache.
+ * True once the server has answered, when we are offline, or after a few seconds of silence.
+ */
+function useAnswered(coll: string): boolean {
+  const [answered, setAnswered] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const done = (): void => {
+      if (live) setAnswered(true);
+    };
+    const timer = setTimeout(done, ANSWER_LIMIT_MS);
+    db.load(coll).then(done, done);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [coll]);
+  return answered;
+}
+
+/** `loading` holds until a missing run is known to be missing, so a fresh deck never overwrites a kept one. */
 export function useSavedRun(slot: Slot): { run: RunDoc | undefined; loading: boolean } {
   const me = useMe();
-  const { data, loading } = useDoc<RunDoc>(C.runs, me ? `${me.id}.${slot}` : null);
-  return { run: isRunDoc(data) ? data : undefined, loading: loading || !me };
+  const { data, loading } = useDoc<RunDoc>(C.runs, `${me.id}.${slot}`);
+  const answered = useAnswered(C.runs);
+  const run = isRunDoc(data) ? data : undefined;
+  return { run, loading: loading || (!run && !answered) };
 }
 
 export function saveRun(memberId: string, slot: Slot, run: RunDoc): void {
@@ -153,7 +180,8 @@ const isDeckDoc = (value: unknown): value is SharedDeckDoc =>
 
 export function useSharedDeck(): SharedView {
   const { doc, data, loading } = useDoc<SharedDeckDoc>(C.decks, DECK_ID);
-  return { doc, deck: isDeckDoc(data) ? data : undefined, loading };
+  const answered = useAnswered(C.decks);
+  return { doc, deck: isDeckDoc(data) ? data : undefined, loading: loading || (!doc && !answered) };
 }
 
 export type WriteResult = 'ok' | 'conflict' | 'offline';

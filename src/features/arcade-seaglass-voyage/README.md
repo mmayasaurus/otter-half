@@ -78,5 +78,5 @@ node scripts/play.mjs arcade-seaglass-voyage --keep --file src/features/arcade-s
 The second scenario covers clearing offline, taking a lent board back early, passing a level, replacing a begun board and
 the Open Sea.
 
-In development builds the board screens expose `window.__sgv` (`autoplay`, `peek`) for the scenario. Production builds
+In development builds the board screens expose `window.__sgv` (`autoplay`, `nudge`, `peek`) for the scenario. Production builds
 do not contain it.

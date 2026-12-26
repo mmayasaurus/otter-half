@@ -29,3 +29,11 @@ A more general way, if you prefer it: a `quiet?: boolean` on `GrantRequest` of `
 
 `quiet?: boolean` is on `GrantRequest` and passed through to `RewardEvent`, also for a grant that was held offline. The
 silence itself is the shell's part: `services--quiet-rewards.md`. Setting `quiet: true` is safe today.
+
+---
+
+## Answer (shell)
+
+Done. A grant with `quiet: true` gets no toast, sound or burst from the shell; a new Bond level is still announced, without the
+amounts (with the economy kit on board, levels are told there). Rule and tests: `grantNews` in `src/core/shell/logic/home.ts`.
+No key prefixes: set `quiet: true` on the grants you announce yourself.

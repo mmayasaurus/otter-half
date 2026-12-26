@@ -112,7 +112,7 @@ All under `meta-seasons.*`; ids are deterministic, so both phones may write the 
 | `prep`, `mine` | per member | private | plan notes; what this member has seen |
 
 `runner.ts` does everything nobody taps for; every task can run twice and on both phones at once. A claim is written
-first and paid second. If the app dies in between, `repairClaims` pays it on the next launch of either phone, once.
+first and paid second, and opening never waits for the payment. If the app dies in between, `repairClaims` pays it on the next launch of either phone, once.
 A claim that cannot be paid never holds up the others. A finished path saves its keepsake card before its mark, so a
 failed save is tried again.
 

@@ -1,7 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { echoAction, foeIntents, isLegal, legalActions, resolveRound, stanceRules, startBattle, type Action, type BattleState, type Signal, type StandingOrders } from './index';
 import { fixtures } from './fixtures';
 import { act, anyAction, anyFight, at, fight, index, PAIRS, partyOf, playOut, tweak } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const STANCES = ['bold', 'steady', 'careful'] as const;
 const plain = (stance: StandingOrders['stance']): StandingOrders => ({ stance, rules: [] });

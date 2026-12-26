@@ -22,3 +22,14 @@ Also: the shell's own welcome, join and invite screens are no longer reachable w
 
 Not in `@/core/services`: the event is caught by the shell at start-up, and services may not import the shell. The shell is
 the right place to hand it on. Nothing is blocked meanwhile.
+
+---
+
+## Answer (shell)
+
+No change. Your early listener is enough: with your kit, `meta-home` and `meta-settings` on board, none of the shell's own
+install buttons are on screen, so nobody else calls `prompt()`. If you would rather share one, that belongs in
+`@/core/services`, because kits cannot import the shell.
+
+The built-in welcome, join and invite screens stay. They are what a person sees if a kit's screen fails to load or crashes,
+and `/link/<code>` has no other screen.

@@ -147,7 +147,7 @@ Kinds with art: `disc`, `stone`, `checker` (with `crowned`), `pebbles`, `K Q R B
 | `anim?` | the animator. Rendering `anim.layer` once as `overlay` or beside the board does the same. |
 | `piece?`, `renderToken?(t, px)` | art for tokens without a known `kind`; your own art |
 | `tones?`, `rotateSide?` | tone by seat; draw one side's pieces upside down for one-phone play |
-| `underlay?`, `overlay?` | SVG in units between ground and marks; HTML above everything (`pointer-events: none` unless a child opts in) |
+| `underlay?`, `overlay?` | SVG in units between ground and marks, **not** turned by `flip` (place its parts at `cellCenter(g, id, flip)`); HTML above everything (`pointer-events: none` unless a child opts in) |
 | `reserve?` | px of the view's height that other parts need |
 | `label?`, `describeCell?(id)`, `look?` | spoken name; your own words for a cell; a fixed look for demos |
 
@@ -239,3 +239,6 @@ pieces, a time-lapse of a finished match, territory shading.
 `node scripts/check.mjs table-board-kit` runs the unit and DOM tests; `node scripts/play.mjs table-board-kit` plays the shared bench on
 two phones (a move with the other otter's paw, a reload, two moves at once, an offline move, personal looks). Both ran in Chromium only:
 nobody has looked at the kit on an iPhone yet.
+
+Not proven: 50 fps with a hundred stones under 4× throttling (checklist 20). The shared build machine was too busy for a frame rate.
+Placing one stone cost about 100 ms of processor time over the whole animation, in a development build. Measure it on a real phone.

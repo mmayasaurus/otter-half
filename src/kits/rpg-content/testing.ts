@@ -8,6 +8,7 @@ import { aiRules, familyRules, itemRules, knackRules, lootRules, matrixRules, or
 import { artRules, checkLock, collectArtRefs as artOf, collectIds, definitions, idRules, refRules, sizeRule, type IdLock } from './testing/rules-ids';
 import { chapterRules, encounterRules, flagRules, questRules, sceneRules } from './testing/rules-pack';
 import { walk, type Issue, type RefKind } from './testing/schema';
+import ownAllow from './lint-allow.json';
 import { REVIEW_RULES } from './testing/words';
 
 export type { Issue } from './testing/schema';
@@ -66,11 +67,13 @@ export function validateAll(o: {
 
   const allow = o.allow?.allow ?? [];
   const used = new Set<number>();
+  // What this kit has settled about its own core data holds in every pack's run too.
+  const settled = new Set(ownAllow.allow.filter((a) => a.path.startsWith('core.')).map((a) => `${a.rule} ${a.path}`));
   const left = w.issues.filter((i) => {
     if (!REVIEW_RULES.has(i.rule)) return true;
     const at = allow.findIndex((a) => a.path === i.path && a.rule === i.rule && a.why.trim() !== '');
     if (at >= 0) used.add(at);
-    return at < 0;
+    return at < 0 && !settled.has(`${i.rule} ${i.path}`);
   });
   allow.forEach((a, i) => {
     if (!used.has(i)) left.push({ path: a.path, rule: 'allow.stale', message: `the allow entry for ${a.rule} matches nothing, or has no reason` });

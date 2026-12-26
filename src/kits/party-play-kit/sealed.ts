@@ -11,8 +11,8 @@ import { asPartyError, background, runtime } from './runtime';
 import type { Runtime } from './runtime';
 import { buildEntry, draftEntries, draftSteps, stepView } from './sealed-logic';
 import type { AnySealed, StepDocs } from './sealed-logic';
-import { needSession, sessionOf } from './session-docs';
-import { allSteps, sortedUnique, stepsOf } from './session-logic';
+import { haveSession, sessionNow, sessionOf, storedSteps } from './session-docs';
+import { allSteps, sortedUnique, stepsOf, stepsPatch } from './session-logic';
 import { markWatchedOn } from './sessions';
 import { PartyError } from './types';
 import type { DraftDoc, MemberId, PackDoc, PartySession, Sealed, SealedAll, SealedStep, StoredSession } from './types';
@@ -44,19 +44,25 @@ export async function sealOn(rt: Runtime, sid: string, step: number, answer: unk
   extra: { prediction?: unknown; note?: string } = {}, as?: MemberId): Promise<void> {
   const { ports, me } = rt;
   if (onePhone.get(sid)) return onePhone.seal(sid, step, as ?? me, answer, ports.now(), extra);
-  const s = await needSession(rt, sid);
+  await haveSession(rt, sid);
+  // From here to the write nothing awaits, so two taps in the same frame cannot both get through.
+  const s = sessionNow(rt, sid);
   if (s.status === 'finished' || s.status === 'archived') throw new PartyError('not-ready');
   assertStep(s, step);
-  // From here to the write nothing awaits, so two taps in the same frame cannot both get through.
-  if (stepView(s, step, stepDocs(rt, s, step), rt.partner).mine) return;
+  const before = stepsOf(s.sealed, me);
+  const listStep: BatchOp = { op: 'merge', coll: COLL.sessions, id: sid, patch: { sealed: stepsPatch(storedSteps(rt, sid)?.sealed, me, [step], true) } };
+  if (stepView(s, step, stepDocs(rt, s, step), rt.partner).mine) {
+    // An entry the session does not list would block the round for both, so list it.
+    if (s.reveal === 'per-step' && !before.includes(step)) await ports.docs.batch([listStep]);
+    return;
+  }
   const entry = buildEntry(step, me, answer, ports.now(), extra);
   if (s.reveal === 'per-session') return sealIntoDraft(rt, s, entry);
-  const mine = sortedUnique([...stepsOf(s.sealed, me), step]);
   const done = ports.docs.batch([
     { op: 'set', coll: COLL.entries, id: entryId(sid, step, me), data: json(entry), opts: sealedWith(stepSeal(sid, step)) },
-    { op: 'merge', coll: COLL.sessions, id: sid, patch: { sealed: { [me]: mine } } },
+    listStep,
   ]);
-  announce(rt, s, stepsOf(s.sealed, me), mine);
+  announce(rt, s, before, sortedUnique([...before, step]));
   await done;
 }
 
@@ -104,7 +110,8 @@ export async function unsealOn(rt: Runtime, sid: string, step: number, as?: Memb
   const { ports, me } = rt;
   const { docs } = ports;
   if (onePhone.get(sid)) return onePhone.unseal(sid, step, as ?? me, ports.now());
-  const s = await needSession(rt, sid);
+  await haveSession(rt, sid);
+  const s = sessionNow(rt, sid);
   assertStep(s, step);
   const d = stepDocs(rt, s, step);
   const view = stepView(s, step, d, rt.partner);
@@ -120,17 +127,20 @@ export async function unsealOn(rt: Runtime, sid: string, step: number, as?: Memb
   const perSession = s.reveal === 'per-session';
   const own = (perSession ? d.ownPack : d.own) as unknown as Doc<Json>;
   const key = perSession ? packSeal(sid) : stepSeal(sid, step);
-  const mine = stepsOf(s.sealed, me);
-  const say = (steps: number[]): BatchOp => ({ op: 'merge', coll: COLL.sessions, id: sid, patch: { sealed: { [me]: steps } } });
+  // A pack stands for every step at once; a single answer only ever speaks for its own.
+  const say = (sealed: boolean): BatchOp => ({
+    op: 'merge', coll: COLL.sessions, id: sid,
+    patch: { sealed: perSession ? { [me]: sealed ? allSteps(s.steps.length) : [] } : stepsPatch(storedSteps(rt, sid)?.sealed, me, [step], sealed) },
+  });
   // All of it or none of it. "No answer from the server" may still mean "done", and a session that lists a step whose
   // entry is gone could never be finished by anybody.
   const ops: BatchOp[] = [{ op: 'del', coll: COLL.entries, id: own.id, opts: { ifRev: own.rev } }];
   if (perSession) {
     const e: DraftDoc['e'] = {};
     for (const entry of (d.ownPack as Doc<PackDoc>).data.entries) if (entry.step !== step) e[String(entry.step)] = [entry];
-    ops.push({ op: 'set', coll: COLL.entries, id: draftId(sid, me), data: json({ e }), opts: { private: true } }, say([]));
+    ops.push({ op: 'set', coll: COLL.entries, id: draftId(sid, me), data: json({ e }), opts: { private: true } }, say(false));
   } else {
-    ops.push(say(mine.filter((i) => i !== step)));
+    ops.push(say(false));
   }
   try {
     await docs.batch(ops);
@@ -142,7 +152,7 @@ export async function unsealOn(rt: Runtime, sid: string, step: number, as?: Memb
   const after = stepDocs(rt, s, step);
   const theirs = perSession ? after.theirPack : after.their;
   if (!theirs || theirs.locked) return;
-  const back: BatchOp[] = [{ op: 'set', coll: COLL.entries, id: own.id, data: own.data, opts: sealedWith(key) }, say(mine)];
+  const back: BatchOp[] = [{ op: 'set', coll: COLL.entries, id: own.id, data: own.data, opts: sealedWith(key) }, say(true)];
   if (perSession) back.push({ op: 'del', coll: COLL.entries, id: draftId(sid, me) });
   await docs.batch(back);
   throw new PartyError('too-late');

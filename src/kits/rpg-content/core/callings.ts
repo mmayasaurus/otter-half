@@ -4,16 +4,22 @@ type Two<T> = [T, T];
 interface Row {
   id: CallingId; name: string; blurb: string; pct: [poise: number, power: number, ward: number];
   traits: Two<TraitId>; applies: Two<MarkId>; cashes: Two<MarkId>; protect: Id; priority: Id[]; paths: CallingDef['paths'];
-  orders: [first: Order[], later: Order[]]; voice: [string, string, string];
+  cashIn: Id; voice: [string, string, string];
 }
 
-const sets = ([first, later]: [Order[], Order[]]): { from: number; orders: StandingOrders }[] => [
-  { from: 1, orders: { stance: 'steady', rules: first } },
-  { from: 3, orders: { stance: 'steady', rules: later } },
-];
 const o = (when: Order['when'], use: Id, target: Order['target']): Order => ({ when, use, target });
-const has = (mark: MarkId): Order['when'] => ({ k: 'foeHasMark', mark });
-const always: Order['when'] = { k: 'always' };
+/**
+ * What Fray plays by when the owner never wrote any orders: stand a partner up, cash in what they left, and leave the rest to the
+ * steady stance, which unties, protects, sets up and spends Focus. No `always` rule (it would win every round and shut the stance
+ * out) and no protect rule (it fires ahead of the untying): both were measured, see the README.
+ */
+const defaults = (r: Row): StandingOrders => ({
+  stance: 'steady',
+  rules: [
+    o({ k: 'partnerFrazzled' }, 'rally', 'partner'),
+    ...r.cashes.map((mark) => o({ k: 'foeHasMark', mark }, r.cashIn, 'markedForMe')),
+  ],
+});
 
 const calling = (r: Row): CallingDef => ({
   id: r.id, name: r.name, blurb: r.blurb,
@@ -22,7 +28,7 @@ const calling = (r: Row): CallingDef => ({
   applies: r.applies, cashes: r.cashes, protectSkillId: r.protect,
   pathIds: [r.paths[0]!.id, r.paths[1]!.id], paths: r.paths,
   spliceOpenId: `sp-${r.id}-open`, spliceFinishId: `sp-${r.id}-finish`,
-  loadoutPriority: r.priority, defaultOrders: sets(r.orders), crest: `crest-${r.id}`, voice: r.voice,
+  loadoutPriority: r.priority, defaultOrders: [{ from: 1, orders: defaults(r) }], crest: `crest-${r.id}`, voice: r.voice,
 });
 
 export const callings: CallingDef[] = [
@@ -35,25 +41,19 @@ export const callings: CallingDef[] = [
       { id: 'bulwark', name: 'Bulwark', blurb: 'Takes the front, so your partner can take their time.' },
       { id: 'undertow', name: 'Undertow', blurb: 'Slows everything down until your partner is ready for it.' },
     ],
-    orders: [
-      [o(has('dizzy'), 'bw-shoulder-the-swell', 'mostTangled'), o(has('warmed'), 'bw-shoulder-the-swell', 'mostTangled'), o(always, 'bw-slosh', 'leastTangled')],
-      [o({ k: 'partnerPoiseBelow', pct: 40 }, 'bw-stand-between', 'partner'), o(has('dizzy'), 'bw-shoulder-the-swell', 'mostTangled'), o(always, 'bw-slosh', 'leastTangled')],
-    ],
+    cashIn: 'bw-shoulder-the-swell',
     voice: ['level', 'unhurried', 'kind'],
   }),
   calling({
     id: 'whipcord', name: 'Whipcord', blurb: 'Finds the loose end first and hands your partner the easy part.',
     pct: [90, 115, 90], traits: ['finesse', 'brawn'], applies: ['dizzy', 'listening'], cashes: ['soaked', 'lit'], protect: 'wc-sidestep',
-    priority: ['wc-crack-the-line', 'wc-wring-out', 'wc-a-quiet-word', 'wc-whip-finish', 'wc-sidestep', 'wc-quick-hitch', 'wc-trim-the-wick',
+    priority: ['wc-crack-the-line', 'wc-wring-out', 'wc-a-quiet-word', 'wc-sidestep', 'wc-whip-finish', 'wc-quick-hitch', 'wc-trim-the-wick',
       'wc-figure-eight', 'wc-thread-the-needle', 'wc-clear-the-throat', 'wc-small-tugs', 'wc-round-of-applause'],
     paths: [
       { id: 'fine-work', name: 'Fine Work', blurb: 'Many small pulls, so your partner gets the one that counts.' },
       { id: 'loud-and-clear', name: 'Loud and Clear', blurb: 'Gets the whole beach to listen, then lets your partner speak.' },
     ],
-    orders: [
-      [o(has('soaked'), 'wc-wring-out', 'mostTangled'), o(has('lit'), 'wc-wring-out', 'mostTangled'), o(always, 'wc-crack-the-line', 'leastTangled')],
-      [o({ k: 'selfPoiseBelow', pct: 35 }, 'wc-sidestep', 'self'), o(has('soaked'), 'wc-wring-out', 'mostTangled'), o(always, 'wc-crack-the-line', 'leastTangled')],
-    ],
+    cashIn: 'wc-wring-out',
     voice: ['quick', 'dry', 'exact'],
   }),
   calling({
@@ -65,10 +65,7 @@ export const callings: CallingDef[] = [
       { id: 'fair-weather', name: 'Fair Weather', blurb: 'Calm air and soft light for the two of you to work in.' },
       { id: 'heavy-weather', name: 'Heavy Weather', blurb: 'A great deal of rain, all of it where your partner wants it.' },
     ],
-    orders: [
-      [o(has('dizzy'), 'wh-gust', 'mostTangled'), o(has('snagged'), 'wh-gust', 'mostTangled'), o(always, 'wh-passing-shower', 'leastTangled')],
-      [o({ k: 'partnerPoiseBelow', pct: 40 }, 'wh-sea-mist', 'partner'), o(has('snagged'), 'wh-gust', 'mostTangled'), o(always, 'wh-passing-shower', 'leastTangled')],
-    ],
+    cashIn: 'wh-gust',
     voice: ['airy', 'observant', 'amused'],
   }),
   calling({
@@ -80,10 +77,7 @@ export const callings: CallingDef[] = [
       { id: 'apothecary', name: 'Apothecary', blurb: 'Keeps your partner upright, fed and faintly minty.' },
       { id: 'fermenter', name: 'Fermenter', blurb: 'Strong jars that leave everything ready for your partner.' },
     ],
-    orders: [
-      [o(has('listening'), 'kw-good-advice', 'mostTangled'), o(has('lit'), 'kw-good-advice', 'mostTangled'), o(always, 'kw-kelp-wrap', 'leastTangled')],
-      [o({ k: 'partnerPoiseBelow', pct: 50 }, 'kw-slow-brew', 'partner'), o(has('listening'), 'kw-good-advice', 'mostTangled'), o(always, 'kw-kelp-wrap', 'leastTangled')],
-    ],
+    cashIn: 'kw-good-advice',
     voice: ['homely', 'patient', 'certain'],
   }),
   calling({
@@ -95,10 +89,7 @@ export const callings: CallingDef[] = [
       { id: 'choirmaster', name: 'Choirmaster', blurb: 'Starts the song that gets your partner a second wind.' },
       { id: 'beacon', name: 'Beacon', blurb: 'Lights everything up, so your partner can pick the spot.' },
     ],
-    orders: [
-      [o(has('soaked'), 'lk-dry-spell', 'mostTangled'), o(has('snagged'), 'lk-dry-spell', 'mostTangled'), o(always, 'lk-shine-a-light', 'leastTangled')],
-      [o({ k: 'partnerPoiseBelow', pct: 50 }, 'lk-steadying-song', 'partner'), o(has('soaked'), 'lk-dry-spell', 'mostTangled'), o(always, 'lk-shine-a-light', 'leastTangled')],
-    ],
+    cashIn: 'lk-dry-spell',
     voice: ['warm', 'clear', 'gently formal'],
   }),
   calling({
@@ -110,10 +101,7 @@ export const callings: CallingDef[] = [
       { id: 'tinkerer', name: 'Tinkerer', blurb: 'Small helpers that keep working while your partner rests.' },
       { id: 'trapper', name: 'Trapper', blurb: 'Sets it up early, so your partner only has to nudge it.' },
     ],
-    orders: [
-      [o(has('listening'), 'rg-spring-the-trap', 'mostTangled'), o(has('warmed'), 'rg-spring-the-trap', 'mostTangled'), o(always, 'rg-tripline', 'leastTangled')],
-      [o({ k: 'selfPoiseBelow', pct: 40 }, 'rg-decoy-duck', 'self'), o(has('warmed'), 'rg-spring-the-trap', 'mostTangled'), o(always, 'rg-tripline', 'leastTangled')],
-    ],
+    cashIn: 'rg-spring-the-trap',
     voice: ['cheerful', 'technical', 'slightly singed'],
   }),
 ];

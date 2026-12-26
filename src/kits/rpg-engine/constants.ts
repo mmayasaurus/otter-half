@@ -3,7 +3,7 @@ import type {
 } from './types';
 
 /** Bump when a rule change alters any golden replay. Stored with every battle as `engineV`. */
-export const ENGINE_V = 1;
+export const ENGINE_V = 2;
 /** Expedition generator version, stored in `ExpeditionMap.genV`. */
 export const GEN_V = 1;
 /** Shape version stamped on every minted item. */

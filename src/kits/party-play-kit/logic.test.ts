@@ -225,6 +225,19 @@ describe('Barnacle (acceptance 19)', () => {
     expect(() => barnacle.pick('s', [])).toThrow();
     expect(() => barnacle.pick('s', ['a'], [1, 2])).toThrow();
   });
+  it('repeats no line within a round, and starts each round somewhere else', () => {
+    const kinds = Object.keys(LINES) as (keyof typeof LINES)[];
+    for (const kind of kinds) {
+      for (let round = 0; round < 50; round++) {
+        const n = LINES[kind].length;
+        for (const sep of [':', '.']) {
+          const said = Array.from({ length: n }, (_, step) => barnacle.line(kind, `s${round}${sep}${step}`));
+          expect(new Set(said).size, `${kind}, round ${round}`).toBe(n);
+        }
+      }
+      expect(new Set(SEEDS.slice(0, 500).map((s) => barnacle.line(kind, `${s}:0`))).size, kind).toBe(LINES[kind].length);
+    }
+  });
   it('has enough lines, all clean', () => {
     const all = Object.values(LINES).flat();
     expect(Object.keys(LINES)).toHaveLength(9);
@@ -234,6 +247,7 @@ describe('Barnacle (acceptance 19)', () => {
       expect(Array.from(line).length, line).toBeLessThanOrEqual(70);
       expect(checkCopy(line), line).toEqual([]);
       expect(line).not.toMatch(/\p{Extended_Pictographic}/u);
+      expect(line, 'one line may stay up all day').not.toMatch(/\b(morning|noon|afternoon|evening|night|tonight|midnight|breakfast|lunch|dinner|dawn|dusk|sunrise|sunset|bedtime)\b/i);
       expect(line, 'Barnacle has a name, not a pronoun').not.toMatch(/\b(he|she|him|her|his|hers)\b/i);
     }
     for (const line of LINES['solo-loss']) expect(line).not.toMatch(/los[et]|fail|wrong/i);

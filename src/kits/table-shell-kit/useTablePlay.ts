@@ -3,6 +3,7 @@
 // a live undo; none of that is repeated here.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
+import { useSession } from '@/core/sdk';
 import { TABLE_CAPS, canonicalJson, confirmPolicy, otherSeat, useComfort, useLearnerHints } from '@/kits/table-core-kit';
 import type { CatchUpRun, Seat, TableEvent, TableGame, TableSession, TurnRecord } from '@/kits/table-core-kit';
 import { ACTIONS, CAPTIONS, COACH, STATUS, TIDE_HINT, fill, notYourTurn } from './copy';
@@ -78,6 +79,7 @@ const isSolo = (mode: string): boolean => mode === 'solo' || mode === 'tabletop'
 export function useTablePlay<S, M, E extends TableEvent, O>(
   def: TableGameDef<S, M, E, O>, session: TableSession<S, M, E>, o: { bot?: ShellBotHandle<S, M> } = {},
 ): TablePlay<S, M, E> {
+  const { partner } = useSession();
   const [comfort] = useComfort();
   const hints = useLearnerHints(def.game.id);
   const reduced = useReducedMotion();
@@ -686,7 +688,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
   );
   const bar: BarInput = {
     phase: phase === 'catchup' ? 'waiting' : phase, mode: session.mode, hold: st.hold, toMove: session.toMove, me, commitNo: session.commitNo,
-    mineIn: mine?.both === true && !session.myTurn && (mine.n === undefined || mine.n === session.commitNo), tideSeat, botLevel: session.botLevel, lines: def.bot?.lines, otherName: names[other],
+    mineIn: mine?.both === true && !session.myTurn && (mine.n === undefined || mine.n === session.commitNo), tideSeat, botLevel: session.botLevel, lines: def.bot?.lines, otherName: session.mode === 'team' ? (partner?.name ?? 'Your partner') : names[other],
     partnerHere: session.partnerHere, resultShort: words.short,
     proposal: !st.proposed || st.hold !== 'none' ? 'none' : st.proposed.reveals ? 'explicit' : 'preview', layout, customLabel: custom,
     canUndo: session.canUndo, asking: session.asking !== null, chip: mine?.chip === true, revealed, sending: sending?.bar === true, slow: sending?.slow === true,

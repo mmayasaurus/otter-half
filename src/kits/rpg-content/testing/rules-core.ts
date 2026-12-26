@@ -237,8 +237,12 @@ export function knackRules(w: Walk, core: CorePack): void {
 }
 
 export function orderRules(w: Walk, core: CorePack, index: ContentIndex): void {
-  for (const c of core.callings) for (const { from, orders } of c.defaultOrders) {
-    const problems = validateOrders(orders, gateHero(index, from, c.id, 'a'), 3, index);
-    if (problems.length) w.add(`core.callings.${c.id}.defaultOrders.${from}`, 'orders.default', problems.join(', '));
-  }
+  // A set stays in use until the next one starts, and a new skill may push an old one out of the default loadout.
+  for (const c of core.callings) c.defaultOrders.forEach(({ from, orders }, i) => {
+    const until = c.defaultOrders[i + 1]?.from ?? 31;
+    for (let level = from; level < until; level++) {
+      const problems = validateOrders(orders, gateHero(index, level, c.id, 'a'), 3, index);
+      if (problems.length) return w.add(`core.callings.${c.id}.defaultOrders.${from}`, 'orders.default', `at level ${level}: ${problems.join(', ')}`);
+    }
+  });
 }

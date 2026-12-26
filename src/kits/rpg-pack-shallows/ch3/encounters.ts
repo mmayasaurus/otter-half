@@ -40,7 +40,7 @@ export const thePull = pull('ch3-pull', 'To the Door', {
 
 export const returnToSender = snarl('ch3-return-to-sender', 'Return to Sender', 'ch3', {
   center: 'center-unposted-letter', art: 'snarl-return-to-sender', payload: 'ch3-mv-second', pull: thePull,
-  scale: { tanglePct: 70, hitPct: 80 },
+  scale: { tanglePct: 70, hitPct: 70 },
   phases: [
     { below: 100, ai: [saved(1, 'ch3-mv-flurry', 'leastTangled'), always('ch3-mv-gust', 'mostTangled')], firstAt: 2, every: 3, rounds: 2, knots: ['a', 'b'],
       line: 'Envelopes, going round. Every one of them has been here before.' },
@@ -59,7 +59,7 @@ export const encounters = [
   enc('ch3-enc-returned-mail', 12, ['lone-mitten', 'lone-mitten', 'sulk']),
   enc('ch3-enc-cross-winds', 12, ['cold-snap', 'sulk']),
   enc('ch3-enc-gossip-column', 13, ['hearsay', 'hearsay', 'huff']),
-  enc('ch3-enc-held-post', 13, ['hanger-on', 'lone-mitten']),
+  enc('ch3-enc-held-post', 13, ['old-habit', 'sulk']),
   enc('ch3-enc-ledge-traffic', 13, ['key-to-nothing', 'key-to-nothing', 'lone-mitten', 'sulk']),
   enc('ch3-enc-two-huffs', 14, ['huff', 'huff', 'cold-snap']),
   enc('ch3-enc-undeliverable', 14, ['key-to-nothing', 'huff', 'sulk']),

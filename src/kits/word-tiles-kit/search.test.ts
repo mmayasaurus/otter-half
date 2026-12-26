@@ -159,6 +159,33 @@ describe('against brute force', () => {
   });
 });
 
+describe('two blanks', () => {
+  const words = 'tide tides teepee tepee eerie retie tiered teed deed reed need seeded ere tee it id ed de re te ti ee'.split(' ');
+
+  it('finds every way to spend them, repeated letters included', () => {
+    const lex = createTestLexicon(words);
+    for (const rack of ['e??irp', '??eedtr', '??', 'tpe?e?s']) {
+      const state = stateFromDiagram(TIDE_BOARD, { racks: [rack, ''] });
+      const { moves } = searchMoves(state, lex);
+      expect(sorted(asMap(moves))).toEqual(sorted(bruteForce(state, words, lex)));
+      expect(new Set(moves.map((m) => encodeMove(m.move))).size).toBe(moves.length);
+      expect(moves.some((m) => m.move.kind === 'place' && m.move.tiles.filter((t) => t.blank).length === 2)).toBe(true);
+    }
+  });
+
+  it('the default budget still finds the true best play of a rack that cannot be searched to the end', { timeout: 120_000 }, () => {
+    const lex = createTileLexicon(realDictionary());
+    const state = stateFromDiagram(TIDE_BOARD, { racks: ['gams?r?', ''] });
+    const all = searchMoves(state, lex, { nodeBudget: Infinity });
+    expect(all.nodes).toBeGreaterThan(SEARCH_NODE_BUDGET);
+    for (const limit of [undefined, 1]) {
+      const quick = searchMoves(state, lex, { limit });
+      expect(quick.nodes).toBeLessThanOrEqual(SEARCH_NODE_BUDGET);
+      expect(quick.moves[0]).toEqual(all.moves[0]);
+    }
+  });
+});
+
 describe('options and edges', () => {
   const words = ['tide', 'tides', 'side', 'sided', 'dies', 'set', 'sit'];
 
@@ -175,6 +202,22 @@ describe('options and edges', () => {
     expect(plain.complete).toBe(true);
     expect(plain.moves.every((m) => m.move.kind === 'place' && m.move.tiles.every((t) => !t.blank))).toBe(true);
     expect(SEARCH_NODE_BUDGET).toBeGreaterThan(0);
+  });
+
+  it('stopping early for a limit never changes what comes back', { timeout: 120_000 }, () => {
+    const lex = createTileLexicon(realDictionary());
+    let saved = 0;
+    for (const state of positions(lex, 28, 400)) {
+      const all = searchMoves(state, lex, { nodeBudget: Infinity });
+      for (const limit of [1, 10]) {
+        const few = searchMoves(state, lex, { nodeBudget: Infinity, limit });
+        expect(few.complete).toBe(true);
+        expect(few.moves).toEqual(all.moves.slice(0, limit));
+        expect(few.nodes).toBeLessThanOrEqual(all.nodes);
+        saved += all.nodes - few.nodes;
+      }
+    }
+    expect(saved).toBeGreaterThan(0);
   });
 
   it('opens over the mooring, and finds nothing once the game is over', () => {

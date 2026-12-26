@@ -120,6 +120,12 @@ milestones and the offline queue of vouches and finds are `word-kit`'s too: this
 - Don't put text on a member's colour; use `OwnerBadge`.
 - Don't mount two `WordToastHost`s on one screen: both would show the same toast.
 
+## Exported types
+
+Every component's props are exported as `<Component>Props`. Also: `EntryResult`, `FailReason`, `FeedbackPlan`, `FoundItem`,
+`HowToStep`, `KeyboardLayout`, `OwnerStyle`, `Rack`, `TileSize`, `TileState`, `ToastKind`, `TraceEcho`, `TraceHighlight`,
+`TraceMode`, `TraceOutcome`, `WordEntry`, `WordEntryOptions`, `WordPrefs`, `WordToastApi`.
+
 ## Different from the spec
 
 - `WordRow.reveal` also accepts `'mount'`: finished guesses usually mount with their marks and would never wash in.

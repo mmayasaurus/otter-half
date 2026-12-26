@@ -1,19 +1,25 @@
 /// <reference types="node" />
 // The shared content rules and the balance gates (spec 4.4, 4.5 and 10). Everything here is seeded, so a red line is a
 // real change and never bad luck. RPG_GATE_FULL=1 runs the long version a chapter has to pass before it ships.
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, test } from 'vitest';
-import { buildIndex, echoAction, legalActions, resolveRound, resolveVolley, startBattle } from '@/kits/rpg-engine';
+import { buildIndex, echoAction, generateExpedition, legalActions, resolveRound, resolveVolley, startBattle, validateMap } from '@/kits/rpg-engine';
 import type {
-  Action, BattleEvent, BattleState, CallingId, ContentIndex, CorePack, EncounterDef, Id, MoveDef, PartySnapshot, SkillDef,
+  Action, BattleEvent, BattleState, CallingId, ChapterPack, ContentIndex, CorePack, EncounterDef, Id, MoveDef, PartySnapshot, SkillDef,
 } from '@/kits/rpg-engine';
-import { CORE_IDS, defaultLoadout, defaultOrders, loadCore } from '@/kits/rpg-content';
-import { balanceGate, baselinePlans, gateParty, mapGate, mergeLocks, validateAll, type IdLock, type LintAllow } from '@/kits/rpg-content/testing';
-import coreLock from '@/kits/rpg-content/ids.lock.json';
+import { CORE_IDS, defaultLoadout, defaultOrders, hasChapter, loadCore, loadIndex } from '@/kits/rpg-content';
+import {
+  balanceGate, baselinePlans, checkLock, collectIds, gateParty, mapGate, mergeLocks, validateAll, type IdLock, type LintAllow,
+} from '@/kits/rpg-content/testing';
 import lock from './ids.lock.json';
 import allow from './lint-allow.json';
 import packs from './index';
 
 const FULL = Boolean(process.env.RPG_GATE_FULL);
+/** RPG_GATE_LOG=<file> keeps the figures, for the README and for tuning. */
+const report = (line: string): void => {
+  if (process.env.RPG_GATE_LOG) appendFileSync(process.env.RPG_GATE_LOG, `${line}\n`);
+};
 const LONG = FULL ? 900_000 : 240_000;
 const callings = CORE_IDS.callings as readonly CallingId[];
 const PAIRS: [CallingId, CallingId][] = [
@@ -28,19 +34,44 @@ beforeAll(async () => {
   index = buildIndex(core, packs);
 });
 
+/** What the shared rules say about these chapters. The core answers for its own `core.` paths in its own suite. */
+const issues = (chapters: ChapterPack[], entries = (allow as LintAllow).allow) =>
+  validateAll({ core, chapters, allow: { v: 1, allow: entries } }).filter((i) => !i.path.startsWith('core.'));
+
 test('the content rules find nothing', () => {
-  const issues = validateAll({ core, chapters: packs, lock: mergeLocks(coreLock as IdLock, lock as IdLock), allow: allow as LintAllow });
-  expect(issues).toEqual([]);
+  expect(issues(packs)).toEqual([]);
+});
+
+test('ids.lock.json holds every id these three chapters ever used', () => {
+  // The core keeps its own lock, so this one holds only what the pack adds. RPG_LOCK_WRITE=1 appends; nothing is ever taken out.
+  const theirs = collectIds(core, []);
+  const ours = Object.fromEntries(Object.entries(collectIds(core, packs))
+    .map(([kind, ids]) => [kind, ids.filter((id) => !theirs[kind]?.includes(id))] as const).filter(([, ids]) => ids.length));
+  let kept: IdLock = { v: 1, ids: lock.ids };
+  if (process.env.RPG_LOCK_WRITE) {
+    kept = mergeLocks(kept, { v: 1, ids: ours });
+    writeFileSync(new URL('./ids.lock.json', import.meta.url), `${JSON.stringify(kept, null, 1)}\n`);
+  }
+  expect(checkLock(ours, kept)).toEqual([]);
+  for (const ids of Object.values(kept.ids)) expect(ids).toEqual([...new Set(ids)].sort());
 });
 
 test.each(packs.map((p) => [p.id, p] as const))('%s stands alone', (_id, pack) => {
   const one = buildIndex(core, [pack]);
   for (const e of pack.encounters) expect(startBattle(one.encounter(e.id), gateParty(one, e.level, 'breakwater', 'rigger'), one, 'alone').units.length).toBeGreaterThan(2);
-  expect(validateAll({ core, chapters: [pack], allow: { v: 1, allow: (allow as LintAllow).allow.filter((a) => a.path.includes(pack.id)) } })).toEqual([]);
+  expect(issues([pack], (allow as LintAllow).allow.filter((a) => a.path.startsWith(`${pack.id}.`)))).toEqual([]);
+});
+
+test('the app finds all three chapters by folder name', async () => {
+  expect(packs.map((p) => hasChapter(p.id))).toEqual([true, true, true]);
+  const found = await loadIndex(['ch4']);
+  expect(found.chapter('ch4').title).toBe('A Place for Everything');
+  expect(startBattle(found.encounter('ch4-enc-snarl'), gateParty(found, 15, 'breakwater', 'rigger'), found, 'run-key').units.map((u) => u.uid)).toEqual(['a', 'b', 's0']);
 });
 
 test('every encounter lands in its band', () => {
   const rows = balanceGate({ index, seeds: FULL ? 504 : 105, encounterIds: packs.flatMap((p) => p.encounters.map((e) => e.id)) });
+  for (const r of rows) report(`${r.encounterId} ${r.settledPct}% in ${r.medianRounds} (${r.p10Rounds} to ${r.p90Rounds}), weakest pair ${r.worstPairSettledPct}%`);
   expect(rows).toHaveLength(36);
   expect(rows.filter((r) => !r.ok)).toEqual([]);
 }, LONG);
@@ -64,32 +95,46 @@ test('every region draws its own map every time', () => {
   expect(rows.filter((r) => !r.ok || r.fallbacks > 0)).toEqual([]);
 }, LONG);
 
+test.each(packs.map((p) => [p.id, p] as const))('the hand layout of %s is a good map on every expedition', (_id, pack) => {
+  // Rules nobody can meet push the generator onto the layout; the result still has to satisfy the region's real rules.
+  const hopeless = structuredClone(pack);
+  hopeless.region.rules = { ...hopeless.region.rules, weights: { scene: 100 }, noRepeat: ['scene'] };
+  const c = buildIndex(core, [hopeless]);
+  for (const e of pack.chapter.expeditions) for (let i = 0; i < 40; i++) {
+    const map = generateExpedition({ seed: `hand|${i}`, chapterId: pack.id, index: e.index, kind: 'story', rules: hopeless.region.rules, chartLevel: 1 }, c);
+    expect(map.fallback, `${pack.id} expedition ${e.index}`).toBe(true);
+    expect(validateMap(map, pack.region.rules), `${pack.id} expedition ${e.index} seed ${i}`).toEqual([]);
+  }
+});
+
 // ---- battles ------------------------------------------------------------------------------------------------------------
 type Round = (s: BattleState, seedKey: string) => { state: BattleState; events: BattleEvent[] };
 const bothPlanned: Round = (s, seedKey) => resolveRound(s, baselinePlans(s, index, seedKey), index, seedKey);
 
-interface Tally { settled: number; median: number; events: BattleEvent[][] }
-function play(e: EncounterDef, seeds: number, party: (i: number) => PartySnapshot, round: Round | ((i: number) => Round), keep = false): Tally {
+interface Tally { settled: number; worstPair: number; median: number }
+function play(e: EncounterDef, seeds: number, party: (i: number) => PartySnapshot, round: Round | ((i: number) => Round)): Tally {
   const rounds: number[] = [];
-  const kept: BattleEvent[][] = [];
   let settled = 0;
+  const byPair = PAIRS.map(() => ({ n: 0, won: 0 }));
   for (let i = 0; i < seeds; i++) {
     const seedKey = `gate|${e.id}|${i}`;
     const go = round.length === 1 ? (round as (i: number) => Round)(i) : (round as Round);
     let s = startBattle(e, party(i), index, seedKey);
-    const log: BattleEvent[] = [];
     for (let guard = 0; !s.outcome; guard++) {
       if (guard > 40) throw new Error(`${e.id} never ended`);
-      const out = go(s, seedKey);
-      s = out.state;
-      if (keep) log.push(...out.events);
+      s = go(s, seedKey).state;
     }
-    if (s.outcome === 'settled') settled++;
+    const own = byPair[i % PAIRS.length]!;
+    own.n++;
+    if (s.outcome === 'settled') {
+      settled++;
+      own.won++;
+    }
     rounds.push(s.round);
-    if (keep) kept.push(log);
   }
   rounds.sort((a, b) => a - b);
-  return { settled: (100 * settled) / seeds, median: rounds[rounds.length >> 1]!, events: kept };
+  const worstPair = Math.min(...byPair.filter((p) => p.n).map((p) => (100 * p.won) / p.n));
+  return { settled: (100 * settled) / seeds, worstPair, median: rounds[rounds.length >> 1]! };
 }
 
 const frayPlays = (seat: 'a' | 'b') => (i: number): Round => {
@@ -122,16 +167,17 @@ const relayPlays = (seat: 'a' | 'b') => (i: number): Round => {
   };
 };
 
-describe.each(packs.map((p) => [p.snarls![0]!.name, p] as const))('%s', (_name, pack) => {
+describe.each(packs.map((p) => [p.snarls![0]!.name, p] as const))('%s', (name, pack) => {
   const def = () => index.encounter(`${pack.id}-enc-snarl`);
   const party = (i: number) => gateParty(index, def().level, ...PAIRS[i % 21]!);
   const seeds = FULL ? 300 : 63;
 
-  it.each([['round by round', frayPlays], ['three rounds at a time', relayPlays]] as const)('goes as well with Fray in either seat, %s', async (_how, with_) => {
+  it.each([['round by round', frayPlays], ['three rounds at a time', relayPlays]] as const)('goes as well with Fray in either seat, %s', (how, with_) => {
     const a = play(def(), seeds, party, with_('a'));
     const b = play(def(), seeds, party, with_('b'));
-    process.env.RPG_GATE_LOG && (await import('node:fs')).appendFileSync(process.env.RPG_GATE_LOG, `${_name} ${_how}: a ${a.settled.toFixed(0)}% in ${a.median}, b ${b.settled.toFixed(0)}% in ${b.median}\n`);
+    report(`${name} ${how}: Fray as a ${a.settled.toFixed(0)}% in ${a.median}, as b ${b.settled.toFixed(0)}% in ${b.median}, weakest pair ${Math.min(a.worstPair, b.worstPair).toFixed(0)}%`);
     expect(Math.min(a.settled, b.settled), `Fray as a ${a.settled}, as b ${b.settled}`).toBeGreaterThanOrEqual(55);
+    if (FULL) expect(Math.min(a.worstPair, b.worstPair), 'no two Callings are left without a way through').toBeGreaterThanOrEqual(40);
     // Ten points on 300 fights; on the short run the same gap may be noise of a few fights more.
     expect(Math.abs(a.settled - b.settled)).toBeLessThanOrEqual(FULL ? 10 : 16);
   }, LONG);
@@ -162,6 +208,39 @@ describe.each(packs.map((p) => [p.snarls![0]!.name, p] as const))('%s', (_name, 
     }
     expect([...untied].sort()).toEqual([0, 1, 2]);
     expect([...landed].sort()).toEqual([0, 1, 2]);
+  }, LONG);
+
+  it('leaves no two Callings without a way to untie every phase', () => {
+    /** Both heroes do nothing but leave marks on it, and Guard while they cannot. */
+    const unpick = (s: BattleState, seedKey: string): { state: BattleState; events: BattleEvent[] } => {
+      const plans: Record<string, Action> = {};
+      for (const h of s.units.filter((u) => u.side === 'hero')) {
+        const helps = legalActions(s, h.uid, index).find((o) => !o.disabled && (o.targetKind === 'foe' || o.targetKind === 'allFoes')
+          && index.get<SkillDef>('skill', o.use)?.effects.some((e) => e.op === 'mark' || e.op === 'untie'));
+        plans[h.uid] = helps ? { use: helps.use, targets: helps.targetChoices.find((t) => t.includes('s0')) ?? helps.targetChoices[0]! } : { use: 'guard', targets: [h.uid] };
+      }
+      return resolveRound(s, plans, index, seedKey);
+    };
+    const missing: string[] = [];
+    for (const [a, b] of PAIRS) for (const want of [0, 1, 2]) {
+      let done = false;
+      for (let i = 0; i < 12 && !done; i++) {
+        const seedKey = `unpick|${i}`;
+        let s = startBattle(def(), gateParty(index, def().level, a, b), index, seedKey);
+        // Straight to the phase, then save Focus until the Knots show, as the regroup hints advise.
+        const snarl = s.units.find((u) => u.uid === 's0')!;
+        snarl.hp = Math.floor((snarl.maxHp * pack.snarls![0]!.phases[want]!.belowPct) / 100);
+        const wait: Record<string, Action> = { a: { use: 'guard', targets: ['a'] }, b: { use: 'guard', targets: ['b'] } };
+        while (!s.outcome && !((s.phase ?? 0) === want && s.windUp)) s = resolveRound(s, wait, index, seedKey).state;
+        while (!s.outcome && s.windUp && !done) {
+          const next = unpick(s, seedKey);
+          done = next.events.some((e) => e.t === 'stagger');
+          s = next.state;
+        }
+      }
+      if (!done) missing.push(`${a} + ${b}, phase ${want + 1}`);
+    }
+    expect(missing).toEqual([]);
   }, LONG);
 });
 

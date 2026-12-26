@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { ItemInstance } from '@/kits/rpg-engine';
+import type { ItemInstance, ItemSeed, Slot } from '@/kits/rpg-engine';
 import { COLLECTIONS } from './constants';
 import { RpgError } from './errors';
-import { createFakeServer, seedCampaign, settle } from './testing';
+import { createFakeServer, itemSeed, seedCampaign, settle } from './testing';
 import type { FakeServer, TestKit } from './testing';
 import type { HeroDoc, ReceiptDoc, StationDoc, TimerDoc, YarnDoc } from './types';
 
@@ -20,12 +20,12 @@ const reason = (p: Promise<unknown>): Promise<string> => p.then(() => 'resolved'
 const HOUR = 60 * 60 * 1000;
 
 function item(uid: string, ownerId = 'm-a', more: Partial<ItemInstance> = {}): ItemInstance {
-  const it = { v: 1, uid, ownerId, baseId: 'fx-left-glove', level: 1, rarity: 0, plus: 0, traits: [], foundBy: 'm-a', foundAt: 1, ...more } as unknown as ItemInstance;
+  const it: ItemInstance = { ...itemSeed('fx-left-glove'), v: 1, uid, ownerId, foundBy: 'm-a', foundAt: 1, ...more };
   s.put(COLLECTIONS.items, uid, it);
   return it;
 }
 const stock = (id: string, n: number, who = 'm-a'): void => s.put(COLLECTIONS.mats, `${who}.${id}`, { v: 1, memberId: who, materialId: id, n });
-const slotOf = (uid: string): never => a.read.content()!.item(docs<ItemInstance>('items').find((i) => i.id === uid)!.data.baseId).slot as never;
+const slotOf = (uid: string): Slot => a.read.content()!.item(docs<ItemInstance>('items').find((i) => i.id === uid)!.data.baseId).slot;
 
 describe('grants and prices', () => {
   it('answers a repeated key with the first receipt', async () => {
@@ -48,8 +48,8 @@ describe('grants and prices', () => {
   });
 
   it('deals the halves of a Twin one each and links them', async () => {
-    const half = (baseId: string): object => ({ baseId, level: 1, rarity: 1, plus: 0, traits: [], twinKey: 'k1' });
-    await a.rpg.grant({ items: [half('fx-left-glove'), half('fx-right-glove')] as never }, 'twin');
+    const half = (baseId: string): ItemSeed => itemSeed(baseId, { rarity: 1, twinKey: 'k1' });
+    await a.rpg.grant({ items: [half('fx-left-glove'), half('fx-right-glove')] }, 'twin');
     const [x, y] = docs<ItemInstance>('items').map((i) => i.data);
     expect(new Set([x!.ownerId, y!.ownerId])).toEqual(new Set(['m-a', 'm-b']));
     expect(x!.twinOf).toBe(y!.uid);
@@ -116,8 +116,8 @@ describe('one item', () => {
   it('goes only where it fits', async () => {
     item('i1');
     const wrong = (['tool', 'garb', 'charm', 'memento'] as const).find((x) => x !== slotOf('i1'))!;
-    expect(await reason(a.rpg.equip(wrong as never, 'i1'))).toBe('invalid');
-    expect(await reason(a.rpg.equip(wrong as never, 'nope'))).toBe('not-found');
+    expect(await reason(a.rpg.equip(wrong, 'i1'))).toBe('invalid');
+    expect(await reason(a.rpg.equip(wrong, 'nope'))).toBe('not-found');
   });
 
   it('becomes materials once', async () => {
@@ -146,7 +146,7 @@ describe('one item', () => {
 describe('two-key crafts', () => {
   const craft = (): Promise<string> => a.rpg.pledge({
     key: 'c1', kind: 'rc-x', myCost: { 'spare-line': 2 }, partnerCost: { 'spare-line': 1 },
-    bundle: { items: [{ baseId: 'fx-shell', level: 1, rarity: 1, plus: 0, traits: [] }] as never },
+    bundle: { items: [itemSeed('fx-shell', { rarity: 1 })] },
   });
 
   it('wait for the second half, then belong to the one who started', async () => {

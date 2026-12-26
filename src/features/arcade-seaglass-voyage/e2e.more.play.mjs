@@ -31,7 +31,7 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
   await step('A lends a board and takes it back before B gets to it', async () => {
     await a.getByRole('button', { name: 'Dip in' }).click();
     await expect(a.getByTestId('sg-board')).toBeVisible();
-    await a.evaluate(() => window.__sgv.autoplay(1));
+    await a.evaluate(() => window.__sgv.nudge());
     const sent = await peek(a);
     await a.getByTestId('ak-pause').click();
     await a.getByText('Ask for a paw…').click();
@@ -66,14 +66,14 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
   });
 
   await step('starting another level over a begun board asks first', async () => {
-    await a.evaluate(() => window.__sgv.autoplay(4));
-    if ((await peek(a)).status === 'playing') {
-      await open(a, '/level/3');
-      await a.getByRole('button', { name: 'Dip in' }).click();
-      await expect(a.getByText('Starting Level 3 replaces your saved Level 2 board.')).toBeVisible();
-      await a.getByRole('button', { name: 'Keep it' }).click();
-      await expect(a.getByTestId('sgv-intro')).toBeVisible();
-    }
+    for (let i = 0; i < 3; i++) await a.evaluate(() => window.__sgv.nudge());
+    expect((await peek(a)).status).toBe('playing');
+    await open(a, '/level/3');
+    await a.getByRole('button', { name: 'Dip in' }).click();
+    await expect(a.getByText('Starting Level 3 replaces your saved Level 2 board.')).toBeVisible();
+    await shot('replace-board');
+    await a.getByRole('button', { name: 'Keep it' }).click();
+    await expect(a.getByTestId('sgv-intro')).toBeVisible();
   });
 
   await step('past the last island the Open Sea is the same on both phones', async () => {
@@ -98,7 +98,7 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await shot('open-sea-intro');
     await b.getByRole('button', { name: 'Dip in' }).click();
     await expect(b.getByTestId('sg-board')).toBeVisible();
-    await b.evaluate(() => window.__sgv.autoplay(2));
+    await b.evaluate(() => window.__sgv.nudge());
     await open(a, '/map');
     await expect(a.getByTestId('sgv-node-121')).toBeVisible();
     await a.waitForTimeout(1500);

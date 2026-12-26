@@ -35,7 +35,7 @@ export function SettingsSheet({ custom }: { custom: Record<1 | 2, CustomRipple |
   return (
     <Sheet open={open} onClose={close} title="Settings">
       <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] items-end gap-3">
           <Select label="Good mornings reach me at" options={AM} value={String(hours.am)} onChange={(v) => save({ am: Number(v) })} />
           <Select label="Goodnights reach me at" options={PM} value={String(hours.pm)} onChange={(v) => save({ pm: Number(v) })} />
         </div>

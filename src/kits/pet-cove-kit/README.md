@@ -161,8 +161,9 @@ Asked for by siblings and not built: a voyage tally per member (`pet-wardrobe`),
 - **Adding a paw** to a side-by-side item is allowed even when the daily target is reached.
 - **Undo** takes back what the entry itself was paid (`rewards.revoke`) and its feed line. It needs a connection for
   that, and never takes more Shells than are left. Pearls and Tide Pool marks stay. Raft Up has no Undo in its toast.
-- **Two toasts**: the app shell also announces the Shells of an entry, next to this kit's own toast. A way to switch
-  that off is asked for in `docs/requests/pet-cove-kit--quiet-rewards.md`.
+- **One toast**: what a `CareResult` already tells is granted with `quiet: true`, so the app shell stays silent about
+  it. That makes rendering the result a duty: without `CareToast` nobody hears of those Shells. Raft Up and rewards the
+  reconciler pays later are announced by the shell.
 - **`raftUp()`** rejects only when nobody is signed in.
 - **The home card** offers "Raft up" by opening `onOpen`; the pad itself is in the hero.
 - **The dev page** is `dev/demo.html` + `demo.tsx` instead of `dev/harness.tsx`; `e2e.play.mjs` runs against it.
@@ -174,4 +175,11 @@ node scripts/check.mjs pet-cove-kit
 node scripts/play.mjs pet-cove-kit
 ```
 
-`testing/fakeSdk.ts` is an in-memory Raft of two phones, used by `engine.test.ts` and `hooks.test.tsx`.
+`@/kits/pet-cove-kit/testing` is an in-memory Raft of two phones (private documents, a settable clock, going offline)
+for your own tests:
+
+```ts
+vi.mock('@/core/sdk', () => import('@/kits/pet-cove-kit/testing'));
+import { reset, use, setOnline, world } from '@/kits/pet-cove-kit/testing';
+beforeEach(() => reset(Date.UTC(2026, 2, 10, 12)));   // both phones, phone 'a' in hand; use('b') swaps
+```

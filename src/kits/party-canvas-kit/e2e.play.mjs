@@ -259,7 +259,8 @@ export default async function ({ a, b, shot, step, expect, goto: load, reload, l
   await step('performance probe', async () => {
     await goto(a, at({ view: 'probe' }));
     await a.getByRole('button', { name: 'Run probe' }).click();
-    await expect.poll(async () => Boolean(await bench(a, 'probe'))).toBe(true);
+    // Finishing takes long on a crowded machine (15 redraws, 15 reference loops); what counts is the time per sample.
+    await expect.poll(async () => Boolean(await bench(a, 'probe')), { timeout: 90000 }).toBe(true);
     const p = await bench(a, 'probe');
     log(`${p.sampleMs.toFixed(3)} ms per sample; full redraw of the heavy page: median ${p.redrawMs.toFixed(1)} ms, best ${p.bestMs.toFixed(1)} ms`);
     log(`(a fixed 20M-step loop took ${p.loopMs.toFixed(0)} ms at best on this machine; the redraw target of 8 ms is for an idle desktop)`);

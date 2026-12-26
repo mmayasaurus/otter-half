@@ -10,11 +10,7 @@
    "banter-level-up",
    "banter-quiet-night",
    "banter-regroup",
-   "banter-settled",
-   "fx0-banter"
-  ],
-  "cache": [
-   "fx0-cache-crate"
+   "banter-settled"
   ],
   "calling": [
    "breakwater",
@@ -23,12 +19,6 @@
    "rigger",
    "weatherhand",
    "whipcord"
-  ],
-  "camp": [
-   "fx0-camp"
-  ],
-  "chapter": [
-   "fx0"
   ],
   "condition": [
    "brew-calm",
@@ -49,20 +39,13 @@
    "straight-story",
    "warm-supper"
   ],
-  "encounter": [
-   "fx0-granny",
-   "fx0-sock-and-sulk",
-   "fx0-the-muddle",
-   "fx0-two-threads"
-  ],
   "errand": [
    "errand-borrow-sugar",
    "errand-check-the-lines",
    "errand-long-way-round",
    "errand-low-water-walk",
    "errand-night-watch",
-   "errand-unload-the-ferry",
-   "fx0-errand-paint"
+   "errand-unload-the-ferry"
   ],
   "family": [
    "clingers",
@@ -213,7 +196,6 @@
    "le-wind-up-worry"
   ],
   "lootTable": [
-   "fx0-loot-crate",
    "loot-cache",
    "loot-clingers-high",
    "loot-clingers-low",
@@ -242,9 +224,6 @@
    "loot-tin-things-low",
    "loot-twin",
    "loot-untangle"
-  ],
-  "map": [
-   "fx0-map-same-walk"
   ],
   "mark": [
    "dizzy",
@@ -285,7 +264,6 @@
    "weathered-plank"
   ],
   "move": [
-   "fx0-mv-heap",
    "mv-commotion",
    "mv-curl-up",
    "mv-flap",
@@ -319,8 +297,6 @@
    "sorrel-quay"
   ],
   "oddJob": [
-   "fx0-job-both",
-   "fx0-job-goose",
    "job-a-knot-each",
    "job-a-story-each",
    "job-after-you",
@@ -384,17 +360,6 @@
    "trapper",
    "undertow"
   ],
-  "prompt": [
-   "fx0-ask-coals",
-   "fx0-ask-embers",
-   "fx0-ask-sparks"
-  ],
-  "pull": [
-   "fx0-pull"
-  ],
-  "quest": [
-   "fx0-q-toll"
-  ],
   "recipe": [
    "rc-borrowed-line",
    "rc-eleven-pocket-apron",
@@ -413,15 +378,6 @@
    "rc-plus-5",
    "rc-sensible-vest",
    "rc-working-whistle"
-  ],
-  "region": [
-   "fx0-practice-shoal"
-  ],
-  "scene": [
-   "fx0-fork",
-   "fx0-hello",
-   "fx0-tie-up",
-   "fx0-vote"
   ],
   "skill": [
    "bw-ebb",
@@ -497,9 +453,6 @@
    "wh-tailwind",
    "wh-thunderhead"
   ],
-  "snarl": [
-   "fx0-the-muddle"
-  ],
   "spliceHalf": [
    "sp-breakwater-finish",
    "sp-breakwater-open",
@@ -547,12 +500,6 @@
    "steady",
    "sunny",
    "wry"
-  ],
-  "tending": [
-   "fx0-tend-goose"
-  ],
-  "trader": [
-   "fx0-trader"
   ],
   "trait": [
    "tr-bright-idea",

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { firstDoc, newVoyage, readWell, type CoopAction, type CoopOutcome } from './coop';
 import { turnDriver } from './coopDriver';
 import { IN } from './rules';
-import { draftFor, effectsOf, newestVoyages, stagesOfLast, voyageNumber, wellBadge } from './voyage';
+import { draftFor, effectsOf, newestVoyages, outcomeLine, stagesOfLast, voyageNumber, wellBadge } from './voyage';
 
 const played = (seed: number, drops: number): readonly CoopAction[] => {
   const d = turnDriver({ start: newVoyage(seed), mine: '', theirs: '' });
@@ -48,6 +48,15 @@ describe('voyages', () => {
     expect(effectsOf(before, after, [outcome({ cleared: [0, 1], stageDone: 4 }), outcome({ cleared: [0] })]))
       .toEqual({ stages: [4], arrived: false, halfway: true, rows: 3 });
     expect(effectsOf({ ...before, stage: 5 }, after, []).halfway).toBe(false);
+  });
+
+  it('says what became of a pass, and leaves Home Cove to its own screen', () => {
+    const effects = { stages: [], arrived: false, halfway: false, rows: 0 };
+    expect(outcomeLine({ kind: 'passed', effects }, 'Pip')).toContain('Pip');
+    expect(outcomeLine({ kind: 'passed', effects: { ...effects, arrived: true } }, 'Pip')).toBeUndefined();
+    expect(outcomeLine({ kind: 'conflict' }, 'Pip')).toBeTruthy();
+    expect(outcomeLine({ kind: 'offline' }, 'Pip')).toBeTruthy();
+    expect(outcomeLine({ kind: 'busy' }, 'Pip')).toBeUndefined();
   });
 
   it('labels the lobby card', () => {

@@ -45,7 +45,8 @@ tick();
 ```
 
 `phones.test.ts` runs the store → decode → replay → validate → append loop for whole games in versus and co-op.
-The React and Match kit wrapping above is illustrative; it is not executed by this kit's tests.
+The Match kit wrapping above was run once through that kit's own `testGame` (versus with all three bot levels, and co-op);
+it is not a permanent test, because this kit imports nothing outside word-kit. The React lines are illustrative.
 
 ## API
 
@@ -75,45 +76,47 @@ swap `ssrn?` (`s` then the letters), pass `-`.
 - Do go through `visibleRacks`. Don't read `state.bag` or the other rack in a screen.
 - Do compute a par once and store it. It depends on the dictionary build, so two phones may not agree.
 - Do put `lexiconRev` in the memo dependencies of a verdict: the lexicon is a live view of vouched words.
+- Do pass `limit` to `searchMoves` when you only need the top few: it answers the same and takes about half the steps.
 - Don't call `searchMoves`, `botMove`, `step()` or `coopPar` inside a render or a pointer handler.
 - Don't change anything in `rules.ts` or `bag.ts`: those numbers define every stored game. A change means
   `RULES_VERSION = 2` with version 1 kept. Bot policy, `rackQuality`, `PAR_FACTOR` and the budget are free to tune.
 
 ## Measured
 
-Taken on the shared 4-core cloud build machine (Node 22, load average around 40), so CPU time is given rather than wall
-time. **Not measured on a phone**; expect several times these numbers there.
+Taken on the shared 4-core cloud build machine (Node 22, load average around 45), so CPU time is given rather than wall
+time. **Not measured on a real phone.**
 
 | What | Result |
 |------|--------|
-| Blank-free search, six greedy games | up to 19,500 steps, mostly 1–13 ms CPU (38 ms on the first, cold ones); always complete |
-| One blank | 6,000–242,000 steps, 5–100 ms CPU warm, about 250 ms cold; complete in those games |
-| One blank with six very friendly letters | can need 355,000–1,570,000 steps, so the 300,000 budget cuts it (`complete: false`) at about 150 ms CPU |
-| Level 1 self-play, 20 seeds | mean total 172, 40 turns |
-| Level 2 self-play, 60 seeds | mean total 364 (257–450), 32 turns, about 130 ms CPU a game |
-| Level 3 self-play, 20 seeds | mean total 689, 28 turns |
+| Best play (`limit: 1`), no blank, 968 positions of 40 greedy games | at most 22,955 steps, 1.5 ms CPU on average, 32 ms at worst; none cut |
+| Same games, one blank, 78 positions | at most 142,164 steps, 10 ms on average, 58 ms at worst; none cut |
+| Same games, two blanks, 6 positions | at most 166,480 steps, 37 ms at worst; none cut |
+| Two blanks put on 60 mid-game racks on purpose | 5 cut by the budget; 1 of those missed the best play, by 6 points |
+| Every play (no `limit`), two blanks | up to 832,000 steps, so the 300,000 budget cuts many of these |
+| Level 1 self-play, 20 seeds | mean total 167, 40 turns |
+| Level 2 self-play, 60 seeds | mean total 372 (299–487), 32 turns, about 65 ms CPU a game |
+| Level 3 self-play, 20 seeds | mean total 705, 27 turns |
 
-**Par level.** The spec starts `PAR_FACTOR` at 0.8 and asks for a mean par near 400. Level 2 totals average 364 with the
-real answer lists, so the factor is **1.1** (mean par about 398). Re-measure if word-kit's answer lists change a lot.
+An earlier version of the search, in Chromium at 4x CPU throttling on the same busy machine, took a median of 34 ms (90th
+percentile 118 ms, worst 214 ms) without a blank, and up to 525 ms with one. The present search takes fewer steps.
+
+**Par level.** `coopPar` over seeds 1 to 60 averages 398 (250–495), against the 400 the spec asks for. Re-measure
+`PAR_FACTOR` if word-kit's answer lists change a lot.
 
 `bench.test.ts` prints steps and milliseconds for 30 positions:
 `./node_modules/.bin/vitest run src/kits/word-tiles-kit/bench.test.ts --disable-console-intercept --silent=false`.
 
 ## Differences from the spec
 
-- **Denied words are not suggested.** The domain rule is that the app never chooses a word on word-kit's deny list, but
-  the spec's tier `all` would let the level 3 bot and the recap do so. `searchMoves` leaves such plays out unless
-  `includeDenied: true`. People may still play them.
-- **A blank is not spent on a letter still on the rack.** Such plays are legal but never better, and the 80 plays the
-  spec states for fixture BM2 leave them out too (there are 200 with them). `validateMove` accepts them.
-- **`ok` and `ew` are playable.** word-kit adds them, but only its `long` scope shows them; without this they would
-  become valid partway through a session. `TWO_LETTER_WORDS` itself is still the 124 package words.
+- **Forms of denied words are not suggested either.** word-kit's deny list holds base forms and matches exactly, so
+  plurals and tenses of slurs passed the spec's test and level 3 could play them. `lexicon.ts` also denies the usual
+  endings (-s, -ed, -ing, -er, -est, -ly …) of every denied word, except for words on an authored list. A few harmless
+  words (`hives`) are lost as suggestions. People may play all of them.
+- **Search order.** The spec visits anchors left to right. The kit visits them by the most each could score, and with a
+  `limit` it skips those that cannot reach the top. The order depends on the position alone, so results still match on every
+  phone, but a search cut by its budget has now looked in the best places first. Complete results are the same as before.
 - **Two-letter main words** are tested with `lex.has`, so a two-letter word you two vouched for can be suggested.
-- **`too-short` versus `not-connected`:** a lone tile away from everything on a non-empty board reports
-  `not-connected`, following the note in the rule table rather than its order.
-- `PAR_FACTOR` is 1.1 (above).
-- Additions: `TileLexicon` has optional `isFamiliar`, `isDenied` and `knowsLongWords`; tier `'familiar'` works;
-  `reconcileDraft` is generic and keeps extra fields such as `rackIndex`; `result()` of an analysis or par run
+- **Additions.** `reconcileDraft` is generic and keeps extra fields such as `rackIndex`; `result()` of an analysis or par run
   finishes any work left; `applyMove` throws when the game is over or the seat is wrong.
 - Placed tiles in a `ScoredMove` are always sorted by cell with `blank` present only when true, so a state built by
   applying moves equals one replayed from the encoded log.
@@ -122,10 +125,11 @@ real answer lists, so the factor is **1.1** (mean par about 398). Re-measure if 
 
 - The search never builds main words over eight letters, nor main words of three or more letters that exist only in the
   Raft lexicon. People can play both.
-- With one very friendly rack plus a blank, or two blanks, the search may be cut by its budget. The answer is the same on
-  every phone, but it may not be the true best; `complete` and `searchComplete` say so.
+- With two blanks the search may be cut by its budget. The answer is the same on every phone, but it may not be the true
+  best; `complete` and `searchComplete` say so.
+- The deny check is only as good as word-kit's list. A few base forms are missing there (`docs/requests/word-tiles-kit--deny-gaps.md`),
+  so until they are added level 3 and the recap can still suggest those words.
 - Later, not built: leave-aware evaluation, a trie or worker, other board sizes, daily best-move positions, free-order
   co-op, handicaps.
 
-`fixtures.ts` is for tests only. It imports word-kit's sanctioned `testing` entry, which the boundary check reports as one
-warning (see `docs/requests/word-tiles-kit--allow-kit-testing-entry.md`).
+`fixtures.ts` is for tests only: it imports word-kit's `testing` entry, which must never ship.

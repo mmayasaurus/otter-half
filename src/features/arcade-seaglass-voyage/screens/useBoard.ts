@@ -1,6 +1,6 @@
 // A board on screen: feeds finger moves through one reducer, keeps the animation key, and reports when it has settled.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { botMove, sgRng, type Move, type MoveTally, type SgState, type Step, type SwapBoardProps } from '@/kits/arcade-seaglass-kit';
+import { applyMove, botMove, legalMoves, sgRng, type Move, type MoveTally, type SgState, type Step, type SwapBoardProps } from '@/kits/arcade-seaglass-kit';
 
 export interface BoardStep<R> { run: R; steps: Step[]; tally: MoveTally; counted: boolean; }
 
@@ -62,6 +62,8 @@ export function useBoard<R extends { state: SgState }>(
 
 interface Seam {
   autoplay(maxMoves?: number): Promise<void>;
+  /** One counted move, the least useful one, so that a level in the middle of a check is not won by luck. */
+  nudge(): Promise<void>;
   peek(): { movesLeft: number; score: number; status: SgState['status'] };
 }
 declare global {
@@ -73,19 +75,26 @@ function useSeam<R extends { state: SgState }>(peek: () => R, onMove: (m: Move) 
   useEffect(() => {
     if (!import.meta.env.DEV) return undefined;
     let live = true;
+    const play = (state: SgState, move: Move): Promise<void> => new Promise((resolve) => {
+      waiting.current.push(resolve);
+      onMove(move);
+      if (peek().state === state) resolve();             // not accepted: the run is over
+    });
     const seam: Seam = {
       peek: () => { const { movesLeft, score, status } = peek().state; return { movesLeft, score, status }; },
+      nudge: async () => {
+        const { state } = peek();
+        if (state.status !== 'playing') return;
+        const [least] = legalMoves(state).map((move) => ({ move, gain: applyMove(state, move).state.score })).sort((x, y) => x.gain - y.gain);
+        if (least) await play(state, least.move);
+      },
       autoplay: async (maxMoves = Number.POSITIVE_INFINITY) => {
         const rng = sgRng(Math.floor(Math.random() * 0xffffffff));
         for (let i = 0; live && i < maxMoves; i++) {
           const { state } = peek();
           const move = state.status === 'playing' ? botMove(state, rng, 1) : null;
           if (!move) return;
-          await new Promise<void>((resolve) => {
-            waiting.current.push(resolve);
-            onMove(move);
-            if (peek().state === state) resolve();       // not accepted: the run is over
-          });
+          await play(state, move);
         }
       },
     };

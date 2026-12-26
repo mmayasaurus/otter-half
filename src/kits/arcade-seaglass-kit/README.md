@@ -22,17 +22,23 @@ function Level({ n, attempt }: { n: number; attempt: string }) {
   const game = useSwapGame(level, sgSeed(base.id, attempt), {
     onResolved: ({ state }) => save(serializeState(state)),   // at once; the animation is still to come
   });
+  const { hud } = game;                                       // what to show; `game.state` is what to save
   return (
     <>
-      <ObjectiveBar state={game.state} />
-      <MovesPill movesLeft={game.state.movesLeft} />
-      {level.current && <CurrentMarker spec={level.current} movesUntil={game.state.currentIn} />}
+      <ObjectiveBar state={hud} />
+      <MovesPill movesLeft={hud.movesLeft} />
+      {level.current && <CurrentMarker spec={level.current} movesUntil={hud.currentIn} />}
       <SwapBoard {...game.boardProps} onBeat={cheer} />
-      {game.state.status === 'won' && !game.animating && <Result stars={Math.max(1, starsFor(level, game.state.score))} />}
+      {hud.status === 'won' && <Result stars={Math.max(1, starsFor(level, hud.score))} />}
     </>
   );
 }
 ```
+
+**`state` or `hud`.** The rules are done the moment a swap is made, so `game.state` already holds the final score
+while the cascade is still playing. `game.hud` is the same board as a player should hear about it: the swap and the
+current's countdown are spent at once, but score, goals and `status` land when the animation has finished. Show
+`hud`; save, send and play `state`.
 
 A win always shows at least one star, hence the `Math.max`. Never pass your own `onStepsDone` after spreading
 `boardProps`: it replaces the hook's, and `game.animating` stays `true` for ever. Watch `game.animating` instead.
@@ -56,7 +62,8 @@ else game.load(packed);                                        // drifted or mis
 ```
 
 `deserializeState` throws `SgCodecError` (`reason`: `'format' | 'rules-version' | 'level'`) for a damaged string or
-another rules version. Catch it and close that board kindly. `useSwapGame({ initial })` and `game.load` throw the same
+another rules version. `'format'` covers cells the level cannot have (an empty cell, a hole in the wrong place, a
+colour too many), but there is no checksum: damage that spells another possible board is not noticed. Catch it and close that board kindly. `useSwapGame({ initial })` and `game.load` throw the same
 error when given a string, so unpack a stored string yourself first when it may be old.
 
 ## API
@@ -122,20 +129,22 @@ stateFromArt(rows, { level?, floor?, movesLeft?, rng? }?): SgState
   steps? stepsKey? disabled? hintAfterMs? hintMove? tintFor? tintColors? onStepsDone? onBeat? className? />
 <ObjectiveBar state compact? />      // counts down and ticks; on a score run it shows the score
 <MovesPill movesLeft label? />       // '12 swaps', '3 swaps left', 'last swap made'
-<CurrentMarker spec movesUntil />    // 'Row 5', arrow, pips
+<CurrentMarker spec movesUntil />    // 'Row 5', arrow, pips; amber at 1, and at 0 while the row is about to go
 <SgSettingsRows />                   // 'Show hints', 'Bigger glyphs', for the pause sheet
 useSgPrefs(): { hints: boolean; bigGlyphs: boolean }
 useSwapGame(level, seed, { initial?, onResolved? }?): SwapGame
 ```
 
-`SwapGame`: `state, moves, lastTally, totals, animating, play(move), load(next, steps?), restart(seed?),
+`SwapGame`: `state, hud, moves, lastTally, totals, animating, play(move), load(next, steps?), restart(seed?),
 boardProps`. `load` clears `moves` (the log no longer starts at the seed) and keeps `totals`; `restart` clears both.
 
 What the board does by itself:
 
 - **Input.** Swipe, tap then tap, or keyboard (arrows, Enter or Space, Escape). It only reports a gesture through
   `onMove`; call `applyMove` (or use `useSwapGame`, which does).
-- **Steps.** `steps` play once per `stepsKey`. A new `state` without new steps is shown at once. A touch during a
+- **Steps.** `steps` play once per `stepsKey`, from the board the last ones ended on. `useSwapGame` joins moves
+  that land in one tick into one list, so none is skipped; if you keep the board yourself, do the same (append the
+  lists) or the board shows the result without acting it out. A new `state` without new steps is shown at once. A touch during a
   cascade finishes it within 150 ms, and the swipe counts.
 - **Feedback.** Sounds, haptics, score pops, shake, hints and the spoken result of each move. `onBeat` reports
   `chain3, chain5, special, combo, current, reshuffle, won, lost` for the HUD otter.
@@ -157,6 +166,16 @@ Copy: `SG_HOWTO` (seven steps), `objectiveLabel(objective)`, `describeCell(state
 - Don't change rules, the generator, the ramp or the bot without rebuilding the levels. After release, bump
   `SG_RULES_VERSION` when a seed plus moves would give a different result, and only append levels.
 
+## Tests
+
+`node scripts/check.mjs arcade-seaglass-kit` plays a sample of bot games, because the machine is shared. After
+touching rules, levels, the bot or the timeline, play the counts the spec asks for (200 settled games, 100 replays,
+500 oracle boards, the 0.07 band check):
+
+```bash
+SG_FULL=1 ./node_modules/.bin/vitest run src/kits/arcade-seaglass-kit/
+```
+
 ## Rebuilding the levels
 
 ```bash
@@ -174,6 +193,9 @@ a level and only writes the table, `.tmp/arcade-seaglass-kit/levels-table.txt`.
 
 ## Where this differs from the spec
 
+- `useSwapGame` also returns `hud`, which the spec's example does not use yet (see above).
+- `stateFromArt` takes the level's `mask` from the holes drawn, so a drawn board can be packed and unpacked.
+- The current's row stays lit until it has drifted, and lights up only when the cascade before it is over.
 - `stepsKey` defaults to `state.movesMade`, and also replays for each new list that starts with an `invalid` step,
   because an invalid move does not change `movesMade`.
 - At `currentIn === 1` the row's end tabs pulse twice and stay highlighted, and the row stays leaned 2 px. The

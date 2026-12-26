@@ -6,7 +6,7 @@ import type { CopyAllow } from '@/core/copy';
 export const STRINGS = {
   // ---- the index ------------------------------------------------------------------------------------------
   'index.title': 'The Locker',
-  'index.sub': 'Everything adjustable, in one cupboard.',
+  'index.sub': 'Every setting, in one cupboard.',
   'index.outbox': '{n} {n|change|changes} waiting to sync',
   'index.group.you': 'You two',
   'index.group.app': 'This app',
@@ -209,7 +209,7 @@ export const STRINGS = {
   'recovery.link.show': 'Hold to show a code',
   'recovery.link.qr': 'The same code, to scan',
   'recovery.link.until': 'Good until {time}',
-  'recovery.link.how': "On the other device, scan this or open Otter Half, choose 'I already have a Raft on another device' and type it in.",
+  'recovery.link.how': "On the other device, scan this. Or open Otter Half, choose 'Come back aboard', then 'Link code', and type it in.",
   'recovery.link.careful': 'Anyone with this code comes aboard as you, so use it yourself.',
   'recovery.link.aboard': "My other device is aboard",
   'recovery.link.done': 'Good. That device is a way back.',

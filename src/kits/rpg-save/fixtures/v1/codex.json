@@ -1,0 +1,24 @@
+{
+ "fish.pip": {
+  "v": 1,
+  "kind": "fish",
+  "id": "pip",
+  "firstAt": 1930302000700,
+  "by": "m-a",
+  "count": 1
+ },
+ "looseEnd.fx-sock": {
+  "v": 1,
+  "kind": "looseEnd",
+  "id": "fx-sock",
+  "firstAt": 1930294800000,
+  "by": "both",
+  "count": 1
+ },
+ "stat.rpg.chapters": {
+  "v": 1,
+  "kind": "stat",
+  "id": "rpg.chapters",
+  "count": 1
+ }
+}

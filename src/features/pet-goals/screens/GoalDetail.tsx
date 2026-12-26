@@ -63,7 +63,8 @@ function Detail({ item, day }: { item: CareItem; day: ForageDay }): ReactNode {
   const complete = tide?.complete ?? false;
   const last = entriesFor(item, day.entriesToday).at(-1);
   const undoUntil = last && last.at + UNDO_WINDOW_MS;
-  const canUntick = last !== undefined && (undoUntil ?? 0) > useNowUntil([undoUntil]);
+  const at = useNowUntil([undoUntil]);
+  const canUntick = undoUntil !== undefined && undoUntil > at;
   const lately = useMemo(() => entriesFor(item, day.recent).filter((e) => e.day > addDays(today, -LATELY_DAYS)), [item, day.recent, today]);
   const target = parseLink(item.launch);
   const canLaunch = target !== null && day.installed(target.feature);

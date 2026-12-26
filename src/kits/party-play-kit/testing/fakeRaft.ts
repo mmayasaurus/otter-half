@@ -66,13 +66,21 @@ export class FakeRaft {
   private ids = 0;
   readonly a: FakePhone = new FakePhone(this, 'aa');
   readonly b: FakePhone = new FakePhone(this, 'bb');
+  readonly phones: FakePhone[] = [this.a, this.b];
 
   newId(): string {
     this.ids += 1;
     return `id${String(this.ids).padStart(6, '0')}`;
   }
   days(n: number): void { this.time += n * 86_400_000; }
-  other(phone: FakePhone): FakePhone { return phone === this.a ? this.b : this.a; }
+  other(phone: FakePhone): FakePhone { return phone.me === this.a.me ? this.b : this.a; }
+  /** One more device of a member who already has one (the SDK's linkDevice). */
+  linkDevice(me: string): FakePhone {
+    const phone = new FakePhone(this, me);
+    this.phones.push(phone);
+    phone.sync();
+    return phone;
+  }
   /** Let queued writes, answers and follow-up work run. */
   async settle(): Promise<void> {
     for (let i = 0; i < 60; i++) await Promise.resolve();
@@ -231,7 +239,7 @@ export class FakePhone {
       const m = this.queue.shift()!;
       try {
         this.raft.commit(this.me, m.ops);
-        this.raft.other(this).sync();
+        for (const phone of this.raft.phones) if (phone !== this) phone.sync();
         this.sync();
         if (m.cas && this.mute) m.reject(new OfflineError());
         else m.resolve();

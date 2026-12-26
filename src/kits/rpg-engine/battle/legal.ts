@@ -89,6 +89,16 @@ export const paySplice = (s: BattleState, price: ReturnType<typeof splicePrice>)
   if (u && price.from) spend(u, price.from.key, spent(u, price.from.key) + 1);
 };
 
+/** Takes a payment back: the use of the mod that made it cheaper is there again, as if nothing had been spent. */
+export const refundSplice = (s: BattleState, price: ReturnType<typeof splicePrice>): void => {
+  const u = unitOf(s, price.from?.uid);
+  if (!u?.mem.spent || !price.from) return;
+  const left = spent(u, price.from.key) - 1;
+  if (left > 0) return spend(u, price.from.key, left);
+  delete u.mem.spent[price.from.key];
+  if (!Object.keys(u.mem.spent).length) delete u.mem.spent;
+};
+
 /**
  * The speed an action resolves at: its own, then the weather, then statuses, then gear, then a rest.
  * `commit` uses up the charges and uses that shaped it.

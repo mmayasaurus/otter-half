@@ -7,7 +7,6 @@ import { useMe } from '@/core/sdk';
 import { Badge, Button, confirmDialog, Menu, OtterAvatar, Screen } from '@/core/ui';
 import type { Dictionary } from '@/kits/word-kit';
 import { hashSeed } from '@/kits/word-kit';
-import { useHowTo } from '@/kits/word-play-kit';
 import { BITE_NAME, fill, RESULT_LINES, SPECIAL_LINES } from './content';
 import { DropGlyphs } from './Paths';
 import { MODULE, STONE_CAP } from './rules';

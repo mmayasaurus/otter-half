@@ -102,6 +102,12 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     for (const p of [a, b]) await demo(p).getByRole('radio', { name: 'Fog picnic' }).click();
     await demo(a).getByRole('button', { name: 'Seal it' }).click();
     await demo(b).getByRole('button', { name: 'Seal it' }).click();
+    if (await a.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+      await expect(demo(a).locator('[data-mood-badge="delighted"]')).toHaveCount(2, { timeout: 30000 });
+      for (const o of await otters(a)) expect(o).toMatchObject({ reaction: 0, outside: 0 });
+      await shot('twin-still', { settle: 0 });
+      return;
+    }
     const reaction = demo(a).locator('[data-otter-reaction]').first();
     await expect(reaction).toBeAttached({ timeout: 30000 });
     const during = await otters(a);

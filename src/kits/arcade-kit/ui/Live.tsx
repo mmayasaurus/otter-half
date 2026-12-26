@@ -177,7 +177,7 @@ export function PartnerPane({ status, label, children }: PartnerPaneProps) {
   const state = away ? 'away' : stale ? 'catching up' : status === 'playing' || status === 'countdown' ? 'live' : 'getting ready';
   const Icon = away ? Moon : stale ? WifiOff : Wifi;
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-control border-2 border-line-strong bg-surface" role="group" aria-label={`${name}: ${state}`} data-testid="ak-pane" data-state={state}>
+    <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-control border-2 border-line-strong bg-surface" role="group" aria-label={`${name}: ${state}`} data-testid="ak-pane" data-state={state}>
       <div className="flex items-center gap-1.5 px-2 py-1 text-xs font-bold">
         <span className={cx('size-2.5 flex-none rounded-pill', away ? 'bg-line-strong' : stale ? 'bg-warn' : 'bg-good')} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate" aria-hidden="true">{name}</span>

@@ -35,10 +35,10 @@ export const encounters = [
   enc('ch6-enc-u4', 17, ['ch6-le-small-talk', 'ch6-le-small-talk', 'le-sulk']),
   enc('ch6-enc-u5', 17, ['le-same-old', 'le-limpet']),
   enc('ch6-enc-u6', 18, ['le-encore', 'le-broken-record', 'le-broken-record', 'ch6-le-small-talk']),
-  enc('ch6-enc-u7', 18, ['le-not-now', 'le-alarm-cluck', 'le-encore']),
+  enc('ch6-enc-u7', 18, ['le-not-now', 'le-alarm-cluck', 'le-broken-record']),
   enc('ch6-enc-u8', 18, ['le-tall-tale', 'ch6-le-small-talk', 'le-broken-record']),
   enc('ch6-enc-k1', 17, ['le-told-you-so', 'le-encore'], K),
-  enc('ch6-enc-k2', 17, ['ch6-le-comfort-zone', 'le-same-old'], K),
+  enc('ch6-enc-k2', 17, ['ch6-le-comfort-zone', 'le-encore'], K),
   enc('ch6-enc-k3', 18, ['le-someday', 'le-broken-record', 'ch6-le-small-talk'], K),
   enc('ch6-enc-snarl', 18, ['le-encore'], { snarl: 'ch6-rut', lootTableId: 'ch6-loot-snarl' }),
 ];

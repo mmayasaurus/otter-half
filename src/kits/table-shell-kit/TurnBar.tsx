@@ -10,6 +10,8 @@ import type { BarAction, UndoChip } from './types';
 import './shell.css';
 
 const NAME_MAX = 12;
+/** Longer lines are set smaller, so the row keeps its 44 px at 360 px width. */
+const LONG_STATUS = 44;
 const TAG_MS = 2500;
 const LIVE_UNDO_MS = 3000;
 
@@ -48,14 +50,14 @@ export function TurnBar(p: TurnBarProps): ReactElement {
   const note = p.primaryNote;
   return (
     <div className="border-t border-line bg-surface">
-      <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] items-center gap-1 px-3 py-0.5">
+      <div className="grid min-h-11 grid-cols-[fit-content(6.75rem)_minmax(0,1fr)_fit-content(6.75rem)] items-center gap-1.5 px-3 py-0.5">
         <Side session={session} seat={me} active={turnOf(me)} score={scores?.[me]} />
         <div className="flex min-w-0 items-center justify-center gap-0.5">
           {p.intro && <StartShell />}
           {status === '' ? (
             <Skeleton variant="text" width={110} />
           ) : (
-            <p className="min-w-0 text-center text-[13px] leading-tight font-semibold text-balance break-words" data-status>{status}</p>
+            <p className={cx('min-w-0 text-center font-semibold text-balance break-words', status.length > LONG_STATUS ? 'line-clamp-3 text-xs leading-[1.1]' : 'text-[13px] leading-tight')} data-status>{status}</p>
           )}
           {p.onReplay && <IconButton label="Watch that again" icon={RotateCcw} size="sm" onClick={p.onReplay} />}
         </div>

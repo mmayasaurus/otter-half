@@ -1,0 +1,43 @@
+{
+ "plan.omrjoo00-0007.m-a": {
+  "v": 1,
+  "ctx": "plan.omrjoo00-0007",
+  "memberId": "m-a",
+  "epoch": 3,
+  "payload": {
+   "actions": [
+    {
+     "use": "guard",
+     "targets": []
+    }
+   ]
+  },
+  "locked": false,
+  "by": "m-a",
+  "runId": "omrjoo00-0007",
+  "touchedAt": 1930294800600
+ },
+ "plan.omrjoo00-0007.m-b": {
+  "v": 1,
+  "ctx": "plan.omrjoo00-0007",
+  "memberId": "m-b",
+  "epoch": 1,
+  "locked": true,
+  "lockedAt": 1930294800000,
+  "by": "fray",
+  "runId": "omrjoo00-0007",
+  "touchedAt": 1930294800000
+ },
+ "kettle.2031-03-04.m-a": {
+  "v": 1,
+  "ctx": "kettle.2031-03-04",
+  "memberId": "m-a",
+  "payload": {
+   "answer": "The one with the lighthouse."
+  },
+  "locked": true,
+  "lockedAt": 1930388400700,
+  "by": "m-a",
+  "touchedAt": 1930388400700
+ }
+}

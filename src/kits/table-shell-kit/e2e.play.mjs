@@ -30,6 +30,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await tap(a, 'Back');
     await expect(lobby(a)).toBeVisible();
     await expect(a.getByRole('dialog')).toHaveCount(0);
+    expect(matchId(a)).toBe(null);
   });
 
   const row = (p) => lobby(p).getByRole('button', { name: /With / }).first();
@@ -49,6 +50,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   await step('away: a tap is only a preview until Play', async () => {
     await myGo(one);
     const before = await one.locator('[data-table-view]').evaluate((el) => el.clientHeight);
+    // header 56, caption 28, status 44, buttons 52: everything else is the board's
+    expect(before).toBeGreaterThanOrEqual(one.viewportSize().height - 180);
     await tap(one, 'Take 2');
     await expect(status(one)).toHaveText('Happy with that?');
     await expect(view(one)).toHaveAttribute('data-proposed', '2');

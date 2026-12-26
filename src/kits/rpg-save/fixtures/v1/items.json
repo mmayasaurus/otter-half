@@ -1,0 +1,69 @@
+{
+ "omrjoo00-0005": {
+  "v": 1,
+  "uid": "omrjoo00-0005",
+  "baseId": "fx-scarf",
+  "ilvl": 9,
+  "rarity": 0,
+  "plus": 0,
+  "stat": {
+   "id": "ward",
+   "value": 2
+  },
+  "ownerId": "m-a",
+  "foundBy": "m-a",
+  "foundAt": 1930294800000
+ },
+ "omrjoo00-0006": {
+  "v": 1,
+  "uid": "omrjoo00-0006",
+  "baseId": "fx-reel",
+  "ilvl": 9,
+  "rarity": 0,
+  "plus": 0,
+  "stat": {
+   "id": "power",
+   "value": 2
+  },
+  "ownerId": "m-b",
+  "foundBy": "m-a",
+  "foundAt": 1930294800000
+ },
+ "omrjoojg-0009": {
+  "v": 1,
+  "uid": "omrjoojg-0009",
+  "baseId": "fx-shell",
+  "ilvl": 9,
+  "rarity": 1,
+  "plus": 0,
+  "stat": {
+   "id": "ward",
+   "value": 3
+  },
+  "traitId": "tr-early-riser",
+  "ownerId": "m-a",
+  "foundBy": "m-a",
+  "foundAt": 1930294800700
+ },
+ "it-gifted": {
+  "v": 1,
+  "uid": "it-gifted",
+  "baseId": "fx-reel",
+  "ilvl": 9,
+  "rarity": 0,
+  "plus": 4,
+  "stat": {
+   "id": "power",
+   "value": 2
+  },
+  "ownerId": "m-b",
+  "foundBy": "m-a",
+  "foundAt": 1930294800000,
+  "giftedBy": "m-a",
+  "note": "For cold paws.",
+  "craftedBy": [
+   "m-a",
+   "m-b"
+  ]
+ }
+}

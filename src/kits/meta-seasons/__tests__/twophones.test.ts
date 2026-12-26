@@ -8,9 +8,20 @@ import { type Core, createCore, resolveHemisphere } from '../core';
 import { memoryServer, type MemoryPhone, type MemoryServer } from '../dev/memory';
 import { COLL, stepsColl } from '../docs';
 import { pathView, prepPrompts, raftDayInfo } from '../hooks';
-import { claimAll, claimStep, claimTide, repairClaims } from '../paths/claims';
+import * as claims from '../paths/claims';
 import { createRunner, type Runner } from '../runner';
 import type { AlmanacPorts, ChartDayIn, FeedPost, NoticeInput } from '../types';
+
+const { repairClaims } = claims;
+/** Payments run behind the claim: let them land before looking at the purse. */
+const paid = async <T,>(work: Promise<T>): Promise<T> => {
+  const result = await work;
+  await new Promise((r) => setTimeout(r, 0));
+  return result;
+};
+const claimStep = (...a: Parameters<typeof claims.claimStep>) => paid(claims.claimStep(...a));
+const claimAll = (...a: Parameters<typeof claims.claimAll>) => paid(claims.claimAll(...a));
+const claimTide = (...a: Parameters<typeof claims.claimTide>) => paid(claims.claimTide(...a));
 
 const T0 = Date.UTC(2027, 0, 4, 12);
 const otter = { fur: '#8b5e3c', belly: '#e8d3b0' };
@@ -25,7 +36,7 @@ const SHELLS: Record<string, [number, number]> = {
 /** What both phones share outside the documents: the day, the chart, and the purse. */
 interface World {
   server: MemoryServer; day: string; ms: number; chart: ChartDayIn[]; openedAt: number | null;
-  paid: Map<string, string>; purse: { shells: number; pearls: number }; grantFails: boolean; grantPending: boolean;
+  paid: Map<string, string>; purse: { shells: number; pearls: number }; grantFails: boolean; grantPending: boolean; grantGate?: Promise<void>;
   notices: NoticeInput[]; feed: FeedPost[]; stats: Record<string, number>; cards: string[]; cardFails: boolean; resolved: string[];
 }
 interface Phone { core: Core; data: MemoryPhone; run: Runner['run'] }
@@ -37,6 +48,7 @@ function phone(id: string): Phone {
     now: () => w.ms, localDay: (_m, at) => (at === undefined ? w.day : new Date(at).toISOString().slice(0, 10)),
     chart: () => w.chart, unlock: () => ({ open: w.openedAt !== null, openedAt: w.openedAt ?? undefined, rule: { level: 9, day: 18 } }),
     async grant({ key, sourceId }) {
+      await w.grantGate;
       if (w.grantFails) throw new Error('killed');
       if (w.grantPending) return { pending: true };
       const at = `${key}|${sourceId}`;
@@ -196,6 +208,21 @@ describe('two phones walk a path', () => {
     expect(w.cards).toEqual(['sunwake']);
     expect(w.feed.filter((f) => f.kind === 'path.finished')).toHaveLength(1);
     warn.mockRestore();
+  });
+
+  it('opens everything without waiting for a slow payment', async () => {
+    stamp('2027-01-04', 2, true);
+    await both(a, b);
+    let pay = () => {};
+    w.grantGate = new Promise<void>((r) => { pay = r; });
+    const results = await claimAll(a.core, 'frostglass');
+    expect(results.map((r) => r.ok)).toEqual([true, true, true]);
+    expect(view(b).claimable).toEqual([]);
+    expect(w.purse.shells).toBe(0);
+    pay();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(w.purse.shells).toBe(60);
+    expect([...a.core.snap().claims.values()].every((c) => c.settled)).toBe(true);
   });
 
   it('keeps a claim unsettled while the grant is only queued', async () => {

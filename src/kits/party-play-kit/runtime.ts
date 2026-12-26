@@ -54,6 +54,19 @@ export async function ensureLoaded(rt: Runtime, ...colls: string[]): Promise<voi
   }
 }
 
+/** How long a cold start, or a phone that has just woken up, gets to open its connection. */
+const LINE_LIMIT_MS = 2500;
+const LINE_LOOK_MS = 100;
+
+/** Is there a line to the server, now or within a moment? False at once when the device knows it has no network. */
+export async function lineUp(rt: Runtime): Promise<boolean> {
+  for (let waited = 0; !rt.online(); waited += LINE_LOOK_MS) {
+    if (waited >= LINE_LIMIT_MS || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
+    await new Promise((resolve) => { setTimeout(resolve, LINE_LOOK_MS); });
+  }
+  return true;
+}
+
 /** Translate a refused compare-and-set into the kit's own error. Anything else is passed on untouched. */
 export function asPartyError(err: unknown, onConflict: PartyErrorCode = 'too-late'): unknown {
   if (err instanceof ConflictError) return new PartyError(onConflict);

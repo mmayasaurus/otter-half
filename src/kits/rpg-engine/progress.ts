@@ -34,8 +34,8 @@ export function knownSkillSlots(level: number): number {
 }
 
 const pathSkillSlots = (level: number): number => UNLOCKS.filter((u) => u.kind === 'path' && u.level <= level).length;
-/** Trait points a hero has at a level: 3 to begin with, then one per unlock. */
-const traitBudget = (level: number): number => 3 + UNLOCKS.filter((u) => u.kind === 'trait' && u.level <= level).length;
+/** Trait points a hero has at a level: 4 to begin with (dealt as 2, 1, 1, 0), then one per unlock. */
+const traitBudget = (level: number): number => 4 + UNLOCKS.filter((u) => u.kind === 'trait' && u.level <= level).length;
 
 export function xpFor(kind: NodeKind | 'firstSplice' | 'oddJob', o?: { together?: boolean; offPathRunsToday?: number }): number {
   let xp: number = XP_REWARD[kind] ?? 0;

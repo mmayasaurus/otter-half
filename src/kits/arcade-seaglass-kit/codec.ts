@@ -5,7 +5,7 @@
 // Numbers are base 36. The level is a reference when it can be rebuilt exactly (v = bundled voyage level,
 // g = generated, f = free play); any other level, for example one with comfort-adjusted moves, is inlined (x).
 import { packCells, unpackCells } from './deps';
-import { bytesOf, decodeCells, rememberBytes } from './board';
+import { ANCHOR, type Bytes, bytesOf, decodeCells, glassOf, HOLE, isBarnacle, isGlass, MOONSTONE, rememberBytes, TILE_BITS } from './board';
 import { SG_CELLS, SG_RULES_VERSION } from './constants';
 import { freePlayLevel, generateLevel } from './levels/generate';
 import { VOYAGE_LEVELS } from './levels/levels.generated';
@@ -148,6 +148,20 @@ export function serializeState(state: SgState): string {
   ].join('.');
 }
 
+/**
+ * Can these cells stand on this level? Holes sit exactly where the level has them, and every other cell holds a
+ * barnacle or a piece the level can have. A damaged string that still spells such a board cannot be told apart.
+ */
+function fitsLevel(b: Bytes, level: LevelDef): boolean {
+  const holes = level.mask ? unpackCells(level.mask, 1, SG_CELLS) : null;
+  return b.every((c, i) => {
+    if (c >> 6 === 3) return false;
+    if (holes?.[i]) return c === HOLE;
+    const tile = c & TILE_BITS;
+    return isGlass(c) ? glassOf(c) < level.glasses : isBarnacle(c) || tile === ANCHOR || tile === MOONSTONE;
+  });
+}
+
 function num(text: string): number {
   if (!/^[0-9a-z]{1,10}$/.test(text)) throw new SgCodecError('format');
   return parseInt(text, 36);
@@ -162,13 +176,17 @@ export function deserializeState(packed: string, level?: LevelDef): SgState {
   if (!status) throw new SgCodecError('format');
   let bytes: Uint8Array;
   try { bytes = unpackCells(parts[3], 8, SG_CELLS); } catch { throw new SgCodecError('format'); }
-  for (const c of bytes) if (c >> 6 === 3) throw new SgCodecError('format');
   const def = resolveLevel(parts[2], level);
+  let fits = false;
+  try { fits = fitsLevel(bytes, def); } catch { throw new SgCodecError('level'); } // an inlined level with a broken mask
+  if (!fits) throw new SgCodecError('format');
   const progress = parts[10] === '' ? [] : parts[10].split(',').map(num);
   if (progress.length !== def.objectives.length) throw new SgCodecError('format');
+  const currentIn = num(parts[7]);
+  if (currentIn > (def.current?.every ?? 0)) throw new SgCodecError('format');
   const state: SgState = {
     level: def, cells: decodeCells(bytes), movesLeft: num(parts[4]), movesMade: num(parts[5]), score: num(parts[6]),
-    progress, currentIn: num(parts[7]), rng: num(parts[8]) >>> 0, status,
+    progress, currentIn, rng: num(parts[8]) >>> 0, status,
   };
   rememberBytes(state, bytes);
   return state;

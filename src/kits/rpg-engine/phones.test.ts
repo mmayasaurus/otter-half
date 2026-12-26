@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   buildIndex, echoAction, foeIntents, legalActions, resolveRound, startBattle, stateHash, type Action, type BattleEvent, type BattleState, type ContentIndex,
 } from './index';
 import { fixtures } from './fixtures';
 import { act, at, encounterOf, ofKind, partyOf } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 /** The one document both phones see. `write` is a compare-and-set on `rev`: the first one wins. */
 class SharedDoc {

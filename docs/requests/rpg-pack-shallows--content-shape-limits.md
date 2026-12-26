@@ -2,6 +2,8 @@
 
 From: `rpg-pack-shallows`. To: the owner of `rpg-content`. Found by running `validateAll({ core, chapters: packs })` on the real packs.
 
+**Status: all three granted** (`rpg-content` changed the schema; this pack's suite passes against it). Nothing is open.
+
 ## 1. `SceneDef.est` is held to 1..60
 
 `scene` in `testing/schema.ts` has `est: opt(int(1, 60))`. In both pack specs `est` is **seconds**: `rpg-pack-shallows` 4.10 and 6

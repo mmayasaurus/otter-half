@@ -6,7 +6,7 @@ import { usePref } from '@/core/prefs';
 import { blobs } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
-import { Button, Chip, EmptyState, Screen, TextField, formatDay } from '@/core/ui';
+import { Button, Chip, EmptyState, OtterAvatar, Screen, TextField, formatDay } from '@/core/ui';
 import { t } from '../content/copy';
 import { background, labels } from '../data/env';
 import { SETTING } from '../data/live';
@@ -76,6 +76,10 @@ export function Search({ me, partner }: { me: Member; partner: Member | null }):
               <div className="flex flex-wrap gap-2">{recent.map((r) => <Chip key={r} size="sm" onClick={() => setQuery(r)}>{r}</Chip>)}</div>
             </section>
           ) : null}
+          <div className="flex flex-col items-center gap-3 px-6 pt-8 text-center text-sm text-ink-2">
+            <OtterAvatar look={me.otter} size={84} mood="calm" />
+            <p>{t('search.idle')}</p>
+          </div>
         </div>
       ) : (
         <div className="-mx-1 flex flex-col">

@@ -1,15 +1,15 @@
 // The kit on two real phones against the real server, through the development bench (dev/bench.tsx): the reference
 // flow of the spec (acceptance 3), sealing offline, taking an answer back, the race at the server, sealing as one
-// pack, a Moonpath stage opened by both at once, and withdrawing.
+// pack, wrapping up in one go, two devices of one member, a Moonpath stage opened by both at once, and withdrawing.
 export const route = '/src/kits/party-play-kit/dev/bench.html';
-export const timeout = 800;
+export const timeout = 900;
 
 const facts = async (scope, name) => JSON.parse(await scope.locator(`[data-facts="${name}"]`).first().innerText());
 const card = (page, i) => page.locator(`[data-step="${i}"]`);
 const tap = (scope, name) => scope.getByRole('button', { name, exact: true }).click();
 const ENTRY = 'party-play-kit.entries';
 
-export default async function ({ a, b, shot, step, expect, reload, goto, log, allowErrors }) {
+export default async function ({ a, b, pair, baseUrl, shot, step, expect, reload, goto, log, allowErrors }) {
   const lobby = (p, want) => expect.poll(() => facts(p, 'lobby'), { timeout: 45000 }).toMatchObject(want);
   const round = (p, want) => expect.poll(() => facts(p, 'round'), { timeout: 45000 }).toMatchObject(want);
   const see = (p, i, want) => expect.poll(() => facts(card(p, i), 'step'), { timeout: 45000 }).toMatchObject(want);
@@ -42,7 +42,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log, al
 
   await step('B returns: both rounds are there, and the answers are not', async () => {
     await b.context().setOffline(false);
-    await lobby(b, { online: true, forMe: [first, second], waiting: 2 });
+    await lobby(b, { online: true, forMe: [first, second], waiting: 2, notices: ['Something for you on the Sandbar'] });
     expect(await cached(b, `${first}.0.${(await ids(a)).me}`)).toMatchObject({ locked: true, data: null });
     await tap(b, `Open ${first}`);
     await see(b, 0, { partnerSealed: true, revealed: false, them: 'sealed' });
@@ -76,7 +76,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log, al
     }
     await round(a, { cursor: { phase: 'done', step: -1 } });
     for (let n = 0; n < 2; n++) { await tap(a, 'Finish'); await round(a, { said: 'ok', receipt: { shells: 4, bondXp: 2, pearls: 1 } }); }
-    await lobby(b, { rounds: 1 });
+    await lobby(b, { rounds: 1, shelf: 1, shelfCount: 1 }); // both brought the same keepsake
     const paid = await a.evaluate(async () => {
       const { db } = window.bench;
       await db.load('party-play-kit.stats');
@@ -165,6 +165,49 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log, al
     await tap(b, 'Watched all');
     await round(b, { cursor: { phase: 'done' } });
     await shot('as-one');
+  });
+
+  await step('"wrap it up here" seals the rest in one go, on both phones', async () => {
+    const id = await start(a, 'New by step');
+    await tap(card(a, 0), 'Seal');
+    await tap(a, 'Wrap up');
+    await round(a, { cursor: { phase: 'waiting', step: -1 }, mine: ['a0', null, null] });
+    await goto(b, `${route}?s=${id}`);
+    for (const i of [0, 1, 2]) await see(b, i, { partnerSealed: true });
+    await tap(b, 'Wrap up');
+    for (const p of [a, b]) await round(p, { state: 'revealed', cursor: { phase: 'reveal', step: 0 } });
+    for (const p of [a, b]) { await tap(p, 'Watched all'); await round(p, { cursor: { phase: 'done', step: -1 } }); }
+    const { shelf, shelfCount } = await facts(a, 'lobby');
+    await Promise.all([a, b].map((p) => tap(p, 'Finish')));
+    for (const p of [a, b]) await round(p, { said: 'ok', state: 'finished' });
+    await a.waitForTimeout(1500);
+    for (const p of [a, b]) await lobby(p, { shelf: shelf + 1, shelfCount: shelfCount + 1 }); // one keepsake, counted once
+    await shot('wrapped-up');
+  });
+
+  await step('one member on two devices, one of them offline: every seal counts', async () => {
+    const id = await start(a, 'New by step');
+    await round(a, { status: 'ready' });
+    const context = await a.context().browser().newContext({ viewport: a.viewportSize() });
+    try {
+      const tablet = await context.newPage();
+      await tablet.goto(`${baseUrl}${route}?s=${id}#devtoken=${pair.a.token}`);
+      await round(tablet, { status: 'ready' });
+      await a.context().setOffline(true);
+      await lobby(a, { online: false });
+      await tap(card(a, 0), 'Seal');
+      await see(a, 0, { delivery: 'queued' });
+      await tap(card(tablet, 1), 'Seal');
+      await see(tablet, 1, { delivery: 'sent' });
+      await a.context().setOffline(false);
+      for (const p of [a, tablet]) await round(p, { mine: ['a0', 'a1'], cursor: { phase: 'answer', step: 2 } });
+      await tap(card(a, 2), 'Seal');
+      await goto(b, `${route}?s=${id}`);
+      for (const i of [0, 1, 2]) { await see(b, i, { partnerSealed: true }); await tap(card(b, i), 'Seal'); }
+      for (const p of [a, b]) await round(p, { state: 'revealed' });
+    } finally {
+      await context.close();
+    }
   });
 
   await step('a Moonpath stage opened by both at once is one session', async () => {

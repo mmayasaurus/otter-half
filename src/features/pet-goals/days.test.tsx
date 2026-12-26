@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/core/sdk', () => import('./testing/raft'));
 
+import { UiRoot } from '@/core/ui';
 import { completeCareItem, joinCareItem, saveCareItem, setLowTide } from '@/kits/pet-cove-kit';
 import type { CareItem, CareItemInput } from '@/kits/pet-cove-kit';
 import App from './App';
@@ -35,7 +36,7 @@ async function open(phone: 'a' | 'b', path = '/'): Promise<void> {
   window.history.replaceState(null, '', `/f/pet-goals${path}`);
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
-  await act(async () => { root?.render(<App />); await new Promise((r) => setTimeout(r, 40)); });
+  await act(async () => { root?.render(<><App /><UiRoot /></>); await new Promise((r) => setTimeout(r, 40)); });
 }
 /** Wait for something to come true: the machine is shared, so no fixed pause is long enough. */
 async function until(what: () => unknown): Promise<void> {
@@ -149,6 +150,43 @@ describe('across a day', () => {
     await open('a');
     await says('Floating is a fine plan.');
     await until(() => !text().includes('Whenever'));
+  });
+});
+
+describe('the page of one goal', () => {
+  it('ticks, unticks, rests, wakes, tucks away and brings back', async () => {
+    const goal = await plant('Hum a tune');
+    await open('a', `/goal/${goal.id}`);
+    await press('Done today');
+    await until(() => button('Done for today'));
+    await says('1 dive in the last 30 days');
+    await press('More');
+    await pick('Untick');
+    await until(() => button('Done today'));
+    await press('More');
+    await pick('Rest this goal…');
+    await press('Let it rest');
+    await press('Wake now');
+    await until(() => !button('Wake now'));
+    await press('More');
+    await pick('Tuck away');
+    await until(() => text().includes('Tuck this away?') && button('Tuck away'));
+    await press('Tuck away');
+    await until(() => window.location.pathname.replace(/\/$/, '') === '/f/pet-goals');
+    await open('a', '/tucked?tab=away');
+    await press('Bring back Hum a tune');
+    await says('Nothing tucked away.');
+  });
+
+  it('asks after an exercise that logged nothing, and not after one that did', async () => {
+    const goal = await plant('Name one feeling', { launch: '/f/pet-checkin/new' });
+    await open('a', `/?returned=${goal.id}`);
+    await says('Did you do it?');
+    await press('Tick it');
+    await until(() => button('Name one feeling, done'));
+    await open('a', `/?returned=${goal.id}`);
+    await until(() => button('Name one feeling') ?? button('Any time'));
+    expect(text()).not.toContain('Did you do it?');
   });
 });
 

@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   battleLoot, breakdownYield, buildIndex, itemStatPct, mergeBundles, mintItem, resolveTimed, rollItem, rollLoot, timedProgress, upgradeCost,
   type Drop, type ItemInstance, type ItemSeed,
 } from './index';
 import { fixtures } from './fixtures';
 import { at, encounterOf, fight, freeze, index, tweak } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const heroes = freeze(fixtures.party.heroes.map((h) => h.build));
 const roll = (tableId: string, n: number, o: { level?: number; pity?: Record<string, number>; who?: typeof heroes } = {}) =>

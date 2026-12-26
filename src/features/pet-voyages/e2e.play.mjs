@@ -1,5 +1,5 @@
 // Two phones, one boat: launch, hop aboard, the same clock, the unpacking, two sealed replies, the postcard, the log.
-export const timeout = 420;
+export const timeout = 720;
 
 const FAST = 'pet-voyages.fast';
 const root = '/f/pet-voyages';
@@ -13,7 +13,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
 
   await step('both warm up; a Fluff may only paddle to the edge of the Cove', async () => {
     await both(async (page) => {
-      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [FAST, '135']); // a Paddle takes 40 seconds
+      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [FAST, '60']); // a Paddle takes 90 seconds: enough for B to catch it on a slow machine
       await reload(page);
       await expect(id(page, 'place-cove-edge')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByText('10 more Warmth and the boat floats')).toBeVisible();
@@ -26,7 +26,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await goto(a, root);
     await both(async (page) => {
       await tap(page, 'Dev: warm up');
-      await expect(warmth(page)).toHaveText('Warmth 30', { timeout: 20_000 });
+      await expect(warmth(page)).toHaveText('Warmth 30', { timeout: 90_000 });
     });
   });
   await shot('lookout');
@@ -41,7 +41,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(id(a, 'send-off')).toBeVisible();
     await expect(id(a, 'away')).toBeVisible({ timeout: 15_000 });
     voyageUrl = new URL(a.url()).pathname;
-    await expect(id(a, 'countdown')).toHaveText(/0:\d\d/);
+    await expect(id(a, 'countdown')).toHaveText(/[01]:\d\d/);
     await expect(id(a, 'back-around')).toHaveText(/^Back around /);
     await expect(a.getByText(/In my satchel: .*Reed Whistle/)).toBeVisible();
   });
@@ -61,7 +61,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
 
   let story = '';
   await step('the clock turns the away screen into the homecoming, on both phones', async () => {
-    await both((page) => expect(id(page, 'homecoming')).toBeVisible({ timeout: 60_000 }));
+    await both((page) => expect(id(page, 'homecoming')).toBeVisible({ timeout: 150_000 }));
     await shot('homecoming');
     await both((page) => page.getByRole('button', { name: 'Unpack' }).click({ timeout: 30_000 }));
     await both(async (page) => {

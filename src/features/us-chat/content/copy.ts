@@ -91,6 +91,7 @@ export const COPY = {
 
   // search, saved
   'search.label': 'Search your thread',
+  'search.idle': 'A word or two you remember is enough. Any order will do.',
   'search.none': 'Nothing by that name yet. Try fewer words?',
   'search.back': 'Searched back to {month}',
   'search.further': 'Look further back',

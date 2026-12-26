@@ -210,8 +210,9 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
   /**
    * The most any play through this anchor could score, words aside: for every span it may fill, the best tiles on the
    * best cells. With `blanksAllowed` at least one of the tiles is a blank, because the first stage did the rest.
+   * Entry n is the ceiling for a word that starts n or more cells before the anchor (0 when it starts with a run).
    */
-  const ceiling = ({ step, line, anchor }: Anchor, blanksAllowed: number): number => {
+  const ceilings = ({ step, line, anchor }: Anchor, blanksAllowed: number): number[] => {
     const cross = crossOf[step];
     const cellAt = (pos: number): number => (step === 1 ? line * size + pos : line + pos * step);
     const usable = blanksAllowed > 0 ? ALL_LETTERS : rackMask;
@@ -221,6 +222,7 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
     else while (first > 0 && !board[cellAt(first - 1)] && !anchors[cellAt(first - 1)]) first -= 1;
     const lastStart = board[cellAt(first)] ? first : anchor;
 
+    const byLeft: number[] = [];
     let most = -1;
     for (let start = first; start <= lastStart; start++) {
       let laid = 0;
@@ -246,8 +248,9 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
         const bonus = own.length === rules.rackSize ? rules.fullRackBonus : 0;
         most = Math.max(most, laid * multiplier + crossTotal + tiles + bonus);
       }
+      byLeft[lastStart - start] = most;
     }
-    return most;
+    return byLeft;
   };
 
   const run = (blanksAllowed: number): void => {
@@ -256,7 +259,7 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
     // The word under construction, as packed letters (blank bit included), and how many of them come from the rack.
     const word: number[] = [];
 
-    const searchAnchor = ({ step, line, anchor }: Anchor): void => {
+    const searchAnchor = ({ step, line, anchor }: Anchor, byLeft: readonly number[]): void => {
       const cross = crossOf[step];
       const cellAt = (pos: number): number => (step === 1 ? line * size + pos : line + pos * step);
 
@@ -382,6 +385,7 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
           extendRight(anchor - word.length, anchor, range);
           // One tile must stay on the rack to cover the anchor.
           if (stopped || word.length >= room || onRack <= 1 || !alive(range, word.length)) return;
+          if (byLeft[word.length + 1]! < toBeat()) return;
           tryLetters(ALL_LETTERS, range, growLeft);
         };
         growLeft(lex.root());
@@ -389,12 +393,12 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
     };
 
     const order = anchorList
-      .map((at) => ({ at, most: ceiling(at, blanksAllowed) }))
-      .filter(({ most }) => most >= 0)
-      .sort((x, y) => y.most - x.most); // stable: ties stay across first, then top to bottom, left to right
-    for (const { at, most } of order) {
-      if (stopped || most < toBeat()) return;
-      searchAnchor(at);
+      .map((at) => ({ at, byLeft: ceilings(at, blanksAllowed) }))
+      .filter(({ byLeft }) => byLeft[0]! >= 0)
+      .sort((x, y) => y.byLeft[0]! - x.byLeft[0]!); // stable: ties stay across first, then top to bottom, left to right
+    for (const { at, byLeft } of order) {
+      if (stopped || byLeft[0]! < toBeat()) return;
+      searchAnchor(at, byLeft);
     }
   };
 

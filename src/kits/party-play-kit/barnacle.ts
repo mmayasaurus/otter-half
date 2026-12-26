@@ -68,6 +68,25 @@ function guessNumber(seed: string, truth: number, spread = 0.25): number {
   return round(guess) + 0; // + 0 turns -0 into 0
 }
 
+/** A seed that ends in a step number, as in `${session.seed}:${step}`. */
+const STEP_SEED = /^(.*[:.])(\d{1,9})$/s;
+
+/**
+ * A host line. With a step number at the end of the seed the lines are shuffled once per round and dealt in order, so a
+ * round hears nothing twice; with any other seed it is a plain seeded pick.
+ */
+function line(kind: LineKind, seed: string): string {
+  const step = STEP_SEED.exec(seed);
+  if (!step) return pick(`${seed}:${kind}`, LINES[kind]);
+  const order = [...LINES[kind]];
+  const r = seeded(`${step[1]}${kind}`);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = r.int(0, i);
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  return order[Number(step[2]) % order.length]!;
+}
+
 const ACCURACY = [0.85, 0.6, 0.35] as const;
 
 export const barnacle: {
@@ -82,5 +101,5 @@ export const barnacle: {
   pick,
   guessNumber,
   knows: (seed, difficulty) => seeded(seed).next() < ACCURACY[difficulty - 1],
-  line: (kind, seed) => pick(`${seed}:${kind}`, LINES[kind]),
+  line,
 };

@@ -158,7 +158,8 @@ export interface Extras {
 }
 /** Everything one chapter holds, before `definePack`. Every list is present, so the pack's own tests can read it directly. */
 export interface ChapterInput {
-  id: 'ch4' | 'ch5' | 'ch6'; chapter: ChapterDef & Required<Pick<ChapterDef, 'tendingIds' | 'regroup' | 'together' | 'feed' | 'recap'>>; region: RegionDef; conditions: ConditionDef[]; npcs: NpcDef[];
+  id: 'ch4' | 'ch5' | 'ch6'; region: RegionDef; conditions: ConditionDef[]; npcs: NpcDef[];
+  chapter: ChapterDef & Required<Pick<ChapterDef, 'tendingIds' | 'regroup' | 'together' | 'feed' | 'recap'>>;
   looseEnds: LooseEndDef[]; moves: MoveDef[]; encounters: EncounterInput[]; snarls: SnarlDef[]; pulls: PullDef[];
   scenes: SceneDef[]; quests: QuestDef[]; items: ItemBaseDef[]; lootTables: LootTableDef[]; prompts: PromptInput[]; extras: Extras;
   camps: CampDef[]; banter: BanterSetDef[]; tending: TendingDef[]; traders: TraderDef[]; pickLists: PickListDef[]; twins: TwinDef[];

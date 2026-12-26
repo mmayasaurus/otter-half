@@ -40,7 +40,11 @@ export function planHousekeeping(snap: Snapshot, me: MemberId, now: ServerTime):
     if (dropped.has(sid) || olderThan(d.updatedAt, RETAIN_DAYS)) drop(COLL.entries, d.id);
   }
   // Receipts of match and live games stay for good: nothing else stops an old match from being finished twice.
-  for (const d of snap.finishes) if (d.data?.session && olderThan(d.data.at, RETAIN_DAYS)) drop(COLL.finishes, d.id);
+  // A session's receipt goes with the session, never before it: a round still listed can be reopened, and would pay again.
+  for (const d of snap.finishes) {
+    if (!d.data?.session || kept.has(d.id)) continue;
+    if (dropped.has(d.id) || olderThan(d.data.at, RETAIN_DAYS)) drop(COLL.finishes, d.id);
+  }
   for (const d of snap.handoffs) if (olderThan(d.data?.at, HANDOFF_RETAIN_DAYS)) drop(COLL.handoffs, d.id);
   for (const d of snap.storyQueue) if (olderThan(d.data?.toldAt, STORY_RETAIN_DAYS)) drop(COLL.storyQueue, d.id);
   for (const d of snap.outbox) if (d.createdBy === me && olderThan(d.createdAt, OUTBOX_RETAIN_DAYS)) drop(COLL.outbox, d.id);

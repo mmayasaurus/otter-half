@@ -1,4 +1,4 @@
-// Opening gifts (4.12, 4.13): one compare-and-set claim per gift, then one grant, then the settled flag.
+// Opening gifts (4.12, 4.13): one compare-and-set claim per gift; then, behind it, one grant and the settled flag.
 import { pathById } from '../content/paths';
 import { type Core, wrappedItemSteps } from '../core';
 import { COLL, type ClaimDoc, pathClaimId } from '../docs';
@@ -46,8 +46,9 @@ async function create(core: Core, claimId: string, claim: NewClaim): Promise<Out
     throw e;
   }
   core.ports().bump?.('meta-seasons.gifts');
-  // The claim stands whatever happens to the payment; the runtime repairs an unsettled one.
-  await settle(core, claimId, claim).catch(() => undefined);
+  // The claim stands whatever happens to the payment, so opening never waits for it. One that fails stays unsettled,
+  // and the runtime's `repairClaims` asks again.
+  void settle(core, claimId, claim).catch((e: unknown) => console.warn('[almanac] a gift will be paid later', e));
   return 'me';
 }
 

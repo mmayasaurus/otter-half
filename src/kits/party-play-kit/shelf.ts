@@ -5,7 +5,7 @@ import { COLL, PARTY_STATS_ID, STORY_MAX, STORY_QUEUE_MAX } from './config';
 import { assertId, stampId } from './ids';
 import { getPorts } from './ports';
 import type { Doc } from './ports';
-import { ensureLoaded, membersOf, runtime } from './runtime';
+import { asPartyError, ensureLoaded, membersOf, runtime } from './runtime';
 import type { Runtime } from './runtime';
 import { bumpStats } from './stats-docs';
 import { FEED, QUIET_STAMP_LABEL } from './strings';
@@ -46,7 +46,23 @@ export async function saveKeepsakeOn(rt: Runtime, k: NewKeepsake,
   const data: KeepsakeDoc = {
     moduleId: k.moduleId, kind: k.kind, title: k.title.trim(), createdAt: ports.now(), by: [...k.by], preview: { ...k.preview }, link: k.link,
   };
-  const doc = await ports.docs.set<KeepsakeDoc>(COLL.keepsakes, id, data);
+  let doc: Doc<KeepsakeDoc> | undefined;
+  if (opts.id && rt.online()) {
+    // Both phones often save the same moment at once. Only the one that really created it counts it and tells.
+    try {
+      doc = await ports.docs.set<KeepsakeDoc>(COLL.keepsakes, id, data, { ifRev: 0 });
+    } catch (err) {
+      const known = asPartyError(err);
+      const code = known instanceof PartyError ? known.code : null;
+      const theirs = ports.docs.get<KeepsakeDoc>(COLL.keepsakes, id);
+      if (code === 'too-late' && theirs) return toKeepsake(theirs);
+      if (code !== 'offline') throw known;
+    }
+  }
+  // Queued writes with a fixed id merge: should the partner's phone have been first, their heart survives.
+  doc ??= opts.id
+    ? await ports.docs.merge<KeepsakeDoc>(COLL.keepsakes, id, data)
+    : await ports.docs.set<KeepsakeDoc>(COLL.keepsakes, id, data);
   await bumpStats(rt, PARTY_STATS_ID, { keepsakes: 1 });
   if (opts.announce !== false && !opts.quiet) {
     await ports.post({

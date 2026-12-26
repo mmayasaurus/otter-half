@@ -20,10 +20,12 @@ Spec: `docs/specs/pet/pet-voyages.md`. Route `/f/pet-voyages`, with `/plan/:dest
 ## Trying it out
 
 - `/f/pet-voyages?fast=1` in a dev build shortens every trip (a Paddle takes 9 s) and shows "Dev: warm up". The stored
-  flag `pet-voyages.fast` may also hold a divisor, such as `135` for a 40 s Paddle; the scripts use that.
+  flag `pet-voyages.fast` may also hold a divisor, such as `60` for a 90 s Paddle; the scripts use that.
 - `node scripts/play.mjs pet-voyages` runs the main two-phone story.
 - `node scripts/play.mjs pet-voyages --keep --file src/features/pet-voyages/e2e.sides.mjs` runs the rarer paths:
   both launching at once, side care, the stand-in, the late reply, the kept postcard. It takes about four minutes.
+- `node scripts/play.mjs pet-voyages --keep --unpaired --w 360 --theme dark --file src/features/pet-voyages/e2e.solo.mjs`
+  is one person alone on the narrowest phone: the empty states, the widget, the whole solo trip.
 
 ## Where it differs from the spec, and why
 
@@ -38,10 +40,17 @@ Spec: `docs/specs/pet/pet-voyages.md`. Route `/f/pet-voyages`, with `/plan/:dest
   sees there first that their otter answered.
 - **Older questions**: the Lookout and the widget list this month and the last one. Anything older is answered from
   the log, where the open voyage looks after itself (`useTendVoyage`).
+- **Reasons on payments** are short phrases ("Back from a voyage") instead of `pet.voyage.*` codes: the shell reads them
+  out in its toast.
+- **The loot moment**: the shell announces a grant when it is paid, which is on the first card. The phone that paid
+  therefore gets no second coin and Pearl burst on the satchel card (`docs/requests/pet-voyages--quiet-grants.md`).
+- **The away picture** is 300 px tall instead of 240, so that the boat sits in the water above the route.
 - **Tests** live in one `logic.test.ts` instead of four files.
 
 ## Known gaps
 
+- On the phone that settles a trip, the shell's toasts give the Shells and the Pearl away before the satchel is
+  unpacked. It needs the quiet grant asked for above.
 - If a phone disappears between claiming a side find and handing it over, that one find is lost (accepted in the spec).
 - A crash right after boarding, before the Warmth is taken, can end in a free trip (also accepted).
 

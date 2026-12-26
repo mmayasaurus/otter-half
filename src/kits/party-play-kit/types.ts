@@ -47,6 +47,9 @@ export interface PartyEntry {
   launch?: PartyLaunch;
 }
 
+/** A set of steps in a document: one key per step, so that crossing writes all count; or a list, written as a whole. */
+export type StepSet = number[] | Record<string, true>;
+
 /** The session document (collection party-play-kit.sessions, spec 5.1). */
 export interface StoredSession<Cfg = unknown, Step = unknown, Sum = unknown> {
   v: 1;
@@ -63,9 +66,9 @@ export interface StoredSession<Cfg = unknown, Step = unknown, Sum = unknown> {
   autoNotify?: false;
   launch?: PartyLaunch;
   /** each member writes only its own key */
-  sealed: Record<string, number[]>;
+  sealed: Record<string, StepSet>;
   /** each member writes only its own key */
-  watched: Record<string, number[]>;
+  watched: Record<string, StepSet>;
   finishedAt?: number;
   /** boxed in a one-item array: a merge patch would strip null values out of a bare object */
   summary?: [Sum];
@@ -283,6 +286,8 @@ export interface FinishDoc {
   /** shared Pearls actually granted */
   pearls?: { pair?: 1; coop?: 1 };
   members: Record<string, { shells: number; bondXp: number; capped: boolean }>;
+  /** the keepsake of this play has been saved once; taking it off the shelf must not bring it back */
+  kept?: true;
 }
 
 /** party-play-kit.stats/<moduleId | '_party'> (spec 5.6). */

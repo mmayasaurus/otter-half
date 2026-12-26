@@ -140,7 +140,7 @@ export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors 
   });
 
   await step('comfort shows on the other phone', async () => {
-    await id(a, 'ak-comfort-row').click();
+    await id(a, 'ak-comfort-row').getByRole('button').click();
     await id(a, 'ak-comfort-calm').click();
     await until('B reads Calm', async () => (await text(b, 'ak-comfort-row')).includes('Calm'));
     await a.keyboard.press('Escape');

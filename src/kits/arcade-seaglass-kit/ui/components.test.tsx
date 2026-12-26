@@ -10,7 +10,10 @@ import { CurrentMarker } from './CurrentMarker';
 import { MovesPill } from './MovesPill';
 import { ObjectiveBar } from './ObjectiveBar';
 import { SwapBoard } from './SwapBoard';
-import { type SwapGame, type SwapGameOptions, useSwapGame } from './useSwapGame';
+import { setCalmEffects } from '@/kits/arcade-board-kit';
+import { bytesOf } from '../board';
+import { buildTimeline } from './timeline';
+import { hudOf, type SwapGame, type SwapGameOptions, useSwapGame } from './useSwapGame';
 
 let root: Root;
 let host: HTMLElement;
@@ -56,6 +59,55 @@ describe('useSwapGame', () => {
     });
     expect(game.state.movesMade).toBe(2);
     expect(game.moves).toHaveLength(2);
+  });
+  /** A host without a board, so that nothing finishes the animation unless the test says so. */
+  function Bare() { game = useSwapGame(level, 4); return null; }
+  const last = (list: ReturnType<typeof legalMoves>) => list[list.length - 1];
+
+  it('moves that land in one tick are handed to the board as one list, from the board it shows to the last one', async () => {
+    await show(<Bare />);
+    const start = game.state;
+    const one = applyMove(start, legalMoves(start)[0]);
+    const two = applyMove(one.state, last(legalMoves(one.state)));
+    await act(async () => { game.load(one.state, one.steps); game.load(two.state, two.steps); });
+    expect(game.boardProps.steps).toEqual([...one.steps, ...two.steps]);
+    expect(buildTimeline(bytesOf(start), game.boardProps.steps!).final).toEqual(bytesOf(two.state));
+    // A move after the render starts a list of its own.
+    const three = applyMove(two.state, legalMoves(two.state)[0]);
+    await act(async () => { game.load(three.state, three.steps); });
+    expect(game.boardProps.steps).toEqual(three.steps);
+  });
+  it('a refused swap does not hold up the move that follows it in the same tick', async () => {
+    await show(<Bare />);
+    const move = legalMoves(game.state)[0];
+    const { steps } = applyMove(game.state, move);
+    await act(async () => { game.play({ a: 0, b: 30 }); game.play(move); });
+    expect(game.boardProps.steps).toEqual(steps);
+  });
+  it('the HUD spends the swap at once and gets score, goals and status when the cascade is over', async () => {
+    await show(<Bare />);
+    const start = game.state;
+    expect(game.hud).toBe(start);
+    await act(async () => { game.play(legalMoves(game.state)[0]); });
+    expect(game.state.score).toBeGreaterThan(0);
+    expect(game.hud).toMatchObject({ score: 0, movesLeft: start.movesLeft - 1, currentIn: start.currentIn - 1, status: 'playing' });
+    expect(game.hud.cells).toBe(start.cells);
+    // An end reported for the first move, when a second has landed but is not on screen yet, ends nothing.
+    const early = game.boardProps.onStepsDone!;
+    await act(async () => { game.play(legalMoves(game.state)[0]); early(); });
+    expect(game.animating).toBe(true);
+    expect(game.hud.score).toBe(0);
+    await act(async () => game.boardProps.onStepsDone!());
+    expect(game.animating).toBe(false);
+    expect(game.hud).toBe(game.state);
+    await act(async () => game.restart());
+    expect(game.hud).toBe(game.state);
+  });
+  it('a level won with swaps to spare does not show them gone before the finale', () => {
+    const before = board({}, { movesLeft: 9 });
+    const won = { ...before, movesMade: 1, movesLeft: 0, status: 'won' as const, score: 900 };
+    expect(hudOf(before, won)).toMatchObject({ movesLeft: 8, status: 'playing', score: 0 });
+    expect(hudOf(won, won)).toBe(won);
   });
   it('an invalid move changes nothing but is still shown', async () => {
     await show(<Host />);
@@ -119,6 +171,8 @@ describe('the HUD pieces', () => {
     expect(collect.textContent).toContain('Collect 24 coral. 14 to go.');
     expect(crack.dataset.met).toBe('true');
     expect(crack.textContent).toContain('Done.');
+    // One background each: two would leave the choice to the order of the style sheet.
+    expect([collect, crack].map((li) => li.className.match(/\bbg-[\w-]+/g))).toEqual([['bg-surface'], ['bg-good-soft']]);
   });
   it('ObjectiveBar shows the score of a score run', async () => {
     await show(<ObjectiveBar state={{ ...createState(level, 1), score: 1250 }} />);
@@ -130,5 +184,30 @@ describe('the HUD pieces', () => {
     expect(host.textContent).toContain('Your turn');
     expect(host.querySelector<HTMLElement>('[data-testid="sg-current"]')?.dataset.due).toBe('true');
     expect(host.textContent).toContain('The current moves row 5 one step left on the next swap.');
+  });
+  it('a due current and a met goal give a little bounce, and none under calm effects', async () => {
+    const animate = vi.fn();
+    const original = Element.prototype.animate;
+    Element.prototype.animate = animate as unknown as typeof original;
+    const goals = { objectives: [{ kind: 'crack-barnacles' as const, count: 2 }] };
+    const hud = (left: number, done: number) => (
+      <><CurrentMarker spec={{ row: 4, dir: 1, every: 4 }} movesUntil={left} /><ObjectiveBar state={{ ...board({}, { level: goals }), progress: [done] }} /></>
+    );
+    try {
+      await show(hud(2, 1));
+      expect(animate).not.toHaveBeenCalled();
+      await show(hud(1, 2));
+      expect(animate).toHaveBeenCalledTimes(2);
+      await show(hud(0, 2)); // spent, the row still has to go: no second bounce
+      expect(animate).toHaveBeenCalledTimes(2);
+      expect(host.textContent).toContain('one step right now.');
+      await act(async () => setCalmEffects(true));
+      await show(hud(2, 1));
+      await show(hud(1, 2));
+      expect(animate).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => setCalmEffects(false));
+      Element.prototype.animate = original;
+    }
   });
 });

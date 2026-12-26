@@ -2,13 +2,35 @@
 import { DAY_MS, FLAGS, MAX_SESSION_JSON, MAX_STEPS, MAX_STEPS_PER_STEP, STALE_DAYS } from './config';
 import { PartyError } from './types';
 import type {
-  Buckets, Cursor, MemberId, NewSession, PartySession, ServerTime, SessionStatus, StoredSession,
+  Buckets, Cursor, MemberId, NewSession, PartySession, RevealPolicy, ServerTime, SessionStatus, StepSet, StoredSession,
 } from './types';
 
-/** The two Record<member, steps> maps arrive from the network: read them defensively. */
-export function stepsOf(map: Record<string, number[]> | undefined, member: MemberId | null | undefined): number[] {
-  const list = member ? map?.[member] : undefined;
-  return Array.isArray(list) ? list : [];
+/**
+ * The steps one member has sealed or watched, ascending. In a document they are keys of an object, or a plain list where
+ * a whole set was written at once. The maps arrive from the network: read them defensively.
+ */
+export function stepsOf(map: Record<string, StepSet> | undefined, member: MemberId | null | undefined): number[] {
+  const set = member ? map?.[member] : undefined;
+  if (Array.isArray(set)) return set;
+  if (!set || typeof set !== 'object') return [];
+  return Object.entries(set).filter(([, on]) => on).map(([step]) => Number(step)).filter((i) => Number.isInteger(i)).sort((a, b) => a - b);
+}
+
+const listed = (map: Record<string, StepSet> | undefined): Record<MemberId, number[]> => (
+  Object.fromEntries(Object.keys(map ?? {}).map((m) => [m, stepsOf(map, m)])));
+
+/**
+ * The merge patch that adds steps to one member's set, or takes them out. Every step is a key of its own, so writes that
+ * cross each other (several taps in one handler, two devices of one member, an answer on its way back) all count.
+ * Writing the whole list each time would keep only the last one, and a step that is missing here blocks the round.
+ */
+export function stepsPatch(map: Record<string, StepSet> | undefined, member: MemberId, steps: readonly number[], on: boolean):
+  Record<MemberId, Record<string, true | null>> {
+  const set: Record<string, true | null> = {};
+  // A patch replaces a list as a whole, so carry its steps over.
+  if (Array.isArray(map?.[member])) for (const i of stepsOf(map, member)) set[i] = true;
+  for (const i of steps) set[i] = on ? true : null;
+  return { [member]: set };
 }
 
 export function sortedUnique(steps: Iterable<number>): number[] {
@@ -19,7 +41,7 @@ export function allSteps(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i);
 }
 
-export function revealedStepsOf(s: Pick<PartySession, 'reveal' | 'sealed' | 'steps'>): number[] {
+export function revealedStepsOf(s: { reveal: RevealPolicy; sealed: Record<string, StepSet>; steps: readonly unknown[] }): number[] {
   const n = s.steps.length;
   const sets = Object.keys(s.sealed ?? {}).map((m) => new Set(stepsOf(s.sealed, m)));
   const both = allSteps(n).filter((i) => sets.filter((set) => set.has(i)).length >= 2);
@@ -38,6 +60,7 @@ export interface SessionMeta { id: string; createdBy: MemberId; createdAt: Serve
 
 /** Stored document + document meta → the session games see. */
 export function toPartySession(s: StoredSession, meta: SessionMeta, nowMs: ServerTime): PartySession {
+  const sealed = listed(s.sealed);
   const out: PartySession = {
     id: meta.id,
     moduleId: s.moduleId,
@@ -51,9 +74,9 @@ export function toPartySession(s: StoredSession, meta: SessionMeta, nowMs: Serve
     seed: s.seed,
     config: s.config,
     steps: s.steps,
-    sealed: s.sealed ?? {},
-    watched: s.watched ?? {},
-    revealedSteps: revealedStepsOf({ reveal: s.reveal, sealed: s.sealed ?? {}, steps: s.steps }),
+    sealed,
+    watched: listed(s.watched),
+    revealedSteps: revealedStepsOf({ reveal: s.reveal, sealed, steps: s.steps }),
     status: sessionStatus(s, meta.updatedAt, nowMs),
   };
   if (Array.isArray(s.summary)) out.summary = s.summary[0];

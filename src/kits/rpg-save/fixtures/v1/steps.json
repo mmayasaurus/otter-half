@@ -1,0 +1,16 @@
+{
+ "m-a": {
+  "v": 1,
+  "memberId": "m-a",
+  "banked": 3,
+  "day": "2031-03-03",
+  "spent": 0
+ },
+ "m-b": {
+  "v": 1,
+  "memberId": "m-b",
+  "banked": 3,
+  "day": "2031-03-03",
+  "spent": 0
+ }
+}

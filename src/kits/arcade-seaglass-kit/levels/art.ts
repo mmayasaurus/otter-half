@@ -40,7 +40,7 @@ const MARKS: Record<string, number> = { '.': 0, '-': WAVE_H, '|': WAVE_V, '@': W
 /**
  * A state exactly as drawn, for tests: 8 rows of 7 two-character cells separated by spaces. First character
  * `a`-`f` glass, `M` Moonstone, `A` anchor, `1`-`3` barnacle, `#` hole; second `.` plain, `-` / `|` Wave,
- * `@` Whirlpool, `k` tangled. `floor` lays sand with the level-art characters `s` and `S`.
+ * `@` Whirlpool, `k` tangled. The level's holes are the ones drawn. `floor` lays sand with the level-art characters `s` and `S`.
  */
 export function stateFromArt(rows: readonly string[], opts: {
   level?: Partial<LevelDef>; floor?: readonly string[]; movesLeft?: number; rng?: number } = {}): SgState {
@@ -66,7 +66,8 @@ export function stateFromArt(rows: readonly string[], opts: {
     });
   });
   const level: LevelDef = {
-    id: 'test', index: 0, glasses: 6, mask: '', moves: 20, objectives: [], stars: [0, 0, 0], band: 'calm', ...opts.level,
+    id: 'test', index: 0, glasses: 6, moves: 20, objectives: [], stars: [0, 0, 0], band: 'calm', ...opts.level,
+    mask: b.includes(HOLE) ? packCells(b.map((c) => (c === HOLE ? 1 : 0)), 1) : '',
   };
   return {
     level, cells: decodeCells(b), movesLeft: opts.movesLeft ?? level.moves, movesMade: 0, score: 0,

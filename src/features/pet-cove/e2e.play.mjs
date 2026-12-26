@@ -140,6 +140,8 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await nearlyHome(a);
     await byButton(a, 'See what came home').click(SLOW);
     await byButton(a, 'Keep it').click(SLOW);
+    await expect(a.locator('[data-sheet="back"]')).toBeHidden(SLOW);
+    await a.waitForTimeout(600); // the sheet's own steps back are over before the next cold open
     await expect(slot(a, 'me')).toHaveAttribute('data-state', 'home', SLOW);
   });
 

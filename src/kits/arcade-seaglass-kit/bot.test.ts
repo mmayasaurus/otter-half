@@ -3,21 +3,22 @@ import { botMove, hintMove } from './bot';
 import { applyMove, createState, legalMoves } from './engine';
 import { freePlayLevel } from './levels/generate';
 import { sgRng } from './prng';
-import { board, mv } from './testkit';
+import { board, games, LONG, mv } from './testkit';
 
 function average(skill: number): number {
   let total = 0;
-  for (let n = 0; n < 100; n++) {
+  const count = games(40, 100);
+  for (let n = 0; n < count; n++) {
     let state = createState(freePlayLevel(n, 15), n);
     const rng = sgRng(n);
     while (state.status === 'playing') state = applyMove(state, botMove(state, rng, skill)).state;
     total += state.score;
   }
-  return total / 100;
+  return total / count;
 }
 
 describe('the bot', () => {
-  it('scores more the more skilled it is', { timeout: 120_000 }, () => {
+  it('scores more the more skilled it is', LONG, () => {
     const [random, middling, greedy] = [0, 0.5, 1].map(average);
     expect(middling).toBeGreaterThan(random);
     expect(greedy).toBeGreaterThan(middling);
@@ -29,7 +30,7 @@ describe('the bot', () => {
     }
     expect(() => botMove({ ...board({ '0,0': 'M.' }), status: 'lost' }, sgRng(1), 1)).toThrow(/lost/);
   });
-  it('glassWeight shifts what it goes for, including negative weights', { timeout: 120_000 }, () => {
+  it('glassWeight shifts what it goes for, including negative weights', LONG, () => {
     const share = (weights?: number[]): number => {
       let mine = 0;
       let all = 0;

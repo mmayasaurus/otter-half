@@ -1,0 +1,18 @@
+{
+ "m-a": {
+  "v": 1,
+  "memberId": "m-a",
+  "tokens": [
+   {
+    "id": "omrjoo00-0008",
+    "skillId": "fx-douse",
+    "bankedAt": 1930294800000
+   }
+  ]
+ },
+ "m-b": {
+  "v": 1,
+  "memberId": "m-b",
+  "tokens": []
+ }
+}

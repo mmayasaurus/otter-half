@@ -4,15 +4,18 @@ import { botMove } from '../bot';
 import { applyMove, createState } from '../engine';
 import { freePlayLevel, generateLevel } from '../levels/generate';
 import { sgRng } from '../prng';
-import { board, cell, mv } from '../testkit';
+import { board, cell, games, LONG, mv } from '../testkit';
 import { followOffset, keyChoice, swipeTarget, tapChoice } from './input';
 import { buildTimeline, catchUpRate, FAST_FORWARD_MS, fallTime, PASS_PAUSE, posesAt } from './timeline';
 
 const LINE = { '0,0': 'd.', '1,0': 'd.', '2,0': 'f.', '3,0': 'd.', '4,0': 'b.' };
 
 describe('buildTimeline', () => {
-  it('ends on the engine\'s board after every move of whole games, with and without calm effects', { timeout: 120_000 }, () => {
-    for (let n = 0; n < 40; n++) {
+  it('ends on the engine\'s board after every move of whole games, with and without calm effects', LONG, () => {
+    // Plain comparisons, collected: hundreds of thousands of `expect` calls are what used to make this slow.
+    const wrong: string[] = [];
+    const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-5;
+    for (let n = 0; n < games(12, 40); n++) {
       let state = createState(n % 3 ? generateLevel((n * 11) % 120, n) : freePlayLevel(n, 15), n);
       const rng = sgRng(n);
       while (state.status === 'playing') {
@@ -20,26 +23,36 @@ describe('buildTimeline', () => {
         const r = applyMove(state, botMove(state, rng, 0.8));
         for (const calm of [false, true]) {
           const t = buildTimeline(before, r.steps, { calm });
-          expect(t.final).toEqual(bytesOf(r.state));
+          const check = (ok: boolean, what: string): void => { if (!ok) wrong.push(`game ${n}, move ${r.state.movesMade}, calm ${calm}: ${what}`); };
+          const target = bytesOf(r.state);
+          check(t.final.every((c, i) => c === target[i]), 'ends on another board');
           let clock = 0;
           for (const seg of t.segments) {
-            expect(seg.start).toBe(clock);
-            expect(seg.end).toBeGreaterThanOrEqual(seg.start);
+            check(seg.start === clock && seg.end >= seg.start, `${seg.kind} is out of order`);
             clock = seg.end;
             // At the end of a segment every piece stands exactly where the next one picks it up.
             const at = posesAt(seg, seg.end - seg.start, calm).filter((p) => p.alpha > 0.01);
             const standing = [...seg.after].map((c, i) => (hasTile(c) ? i : -1)).filter((i) => i >= 0);
-            expect(at.map((p) => p.cell).sort((x, y) => x - y)).toEqual(standing);
-            for (const p of at) {
-              expect(p.x).toBeCloseTo((p.cell % 7) + 0.5, 5);
-              expect(p.y).toBeCloseTo(Math.floor(p.cell / 7) + 0.5, 5);
-              expect(p.bits).toBe(seg.after[p.cell] & 0x3f);
-            }
+            check(at.map((p) => p.cell).sort((x, y) => x - y).join() === standing.join(), `${seg.kind} leaves other cells filled`);
+            check(at.every((p) => near(p.x, (p.cell % 7) + 0.5) && near(p.y, Math.floor(p.cell / 7) + 0.5)), `${seg.kind} leaves a piece off its cell`);
+            check(at.every((p) => p.bits === (seg.after[p.cell] & 0x3f)), `${seg.kind} leaves the wrong piece`);
           }
-          expect(t.total).toBe(clock);
+          check(t.total === clock, 'total differs');
         }
         state = r.state;
       }
+    }
+    expect(wrong).toEqual([]);
+  });
+  it('two moves joined into one list play from the first board to the last, each from where the other ended', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const start = createState(generateLevel(21, 4), seed);
+      const one = applyMove(start, botMove(start, sgRng(seed), 1));
+      const two = applyMove(one.state, botMove(one.state, sgRng(seed + 1), 1));
+      const t = buildTimeline(bytesOf(start), [...one.steps, ...two.steps]);
+      expect(t.final).toEqual(bytesOf(two.state));
+      const second = t.segments.filter((seg) => seg.kind === 'swap')[1];
+      expect(second.before).toEqual(bytesOf(one.state));
     }
   });
   it('keeps the order of the steps: swap, clear, drop', () => {

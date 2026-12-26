@@ -25,13 +25,27 @@ export function readSession(rt: Runtime, sid: string): PartySession | undefined 
   return sessionOf(rt.ports.docs.get<StoredSession>(COLL.sessions, sid), rt.ports.now());
 }
 
-/** The session from the cache, or from the server when this phone has not seen it yet. Rejects 'missing'. */
-export async function needSession(rt: Runtime, sid: string): Promise<PartySession> {
+/** The session as the cache has it this very moment. Rejects 'missing'. */
+export function sessionNow(rt: Runtime, sid: string): PartySession {
+  const s = readSession(rt, sid);
+  if (!s) throw new PartyError('missing', sid);
+  return s;
+}
+
+/** The same session's two step maps as they are stored, for stepsPatch(). */
+export function storedSteps(rt: Runtime, sid: string): Pick<StoredSession, 'sealed' | 'watched'> | undefined {
+  return rt.ports.docs.get<StoredSession>(COLL.sessions, sid)?.data;
+}
+
+/**
+ * Makes sure this phone has the session, asking the server when it has not seen it yet. Rejects 'missing'. It returns
+ * nothing on purpose: by the time the caller's await resumes, a call made in the same tick may already have changed the
+ * session, so read it afterwards with sessionNow().
+ */
+export async function haveSession(rt: Runtime, sid: string): Promise<void> {
   const { docs } = rt.ports;
   if (docs.isLoading(COLL.sessions) || docs.isLoading(COLL.entries) || !readSession(rt, sid)) {
     await ensureLoaded(rt, COLL.sessions, COLL.entries);
   }
-  const s = readSession(rt, sid);
-  if (!s) throw new PartyError('missing', sid);
-  return s;
+  sessionNow(rt, sid);
 }

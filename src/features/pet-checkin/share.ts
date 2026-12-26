@@ -19,6 +19,13 @@ export const COLL = {
   entries: (dayOrMonth: string): string => `pet-checkin.entries.${dayOrMonth.slice(0, 7)}`,
 } as const;
 
+/**
+ * Every write to an entry says "private", not only the one that creates it. A merge on a document that another
+ * device of mine has just deleted creates it anew, and a new document is visible to both unless it says otherwise.
+ */
+export const keepPrivate = (ops: readonly BatchOp[]): BatchOp[] => ops.map((o) =>
+  (o.op === 'set' || o.op === 'merge') && o.coll.startsWith('pet-checkin.entries.') ? { ...o, opts: { ...o.opts, private: true } } : o);
+
 export const shareKey = (entryId: string): string => `pet-checkin:share:${entryId}`;
 export const reactKey = (entryId: string): string => `pet-checkin:react:${entryId}`;
 export const answerKey = (entryId: string): string => `pet-checkin:answer:${entryId}`;

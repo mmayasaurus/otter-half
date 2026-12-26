@@ -122,7 +122,7 @@ export function TableLobby({ def, onOpenMatch, onNew, tideOut, rulesOpen }: Tabl
         {empty && (
           <Card variant="flat">
             <EmptyState
-              icon={partner ? <TwoAtTheTable /> : <EmptyTable />} title={LOBBY.emptyTitle}
+              icon={partner ? <TwoAtTheTable /> : <span><EmptyTable /></span>} title={LOBBY.emptyTitle}
               body={partner ? fill(LOBBY.emptyBody, { name: partner.name }) : practice ? LOBBY.emptyUnpaired : LOBBY.emptyUnpairedNoBot}
             />
           </Card>

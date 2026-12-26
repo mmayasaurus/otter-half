@@ -95,11 +95,11 @@ const gzipped = async (text: string): Promise<number> =>
   (await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).byteLength;
 
 const WEIGHT = { plain: 1, bruiser: 1.6, slippery: 0.6, knotty: 2.5 } as const;
-/** The tables of spec 4.4: level and Tangle weight, U1 to U8 then K1 to K3. */
+/** The tables of spec 4.4, with the rows the gates changed (README): level and Tangle weight, U1 to U8 then K1 to K3. */
 const TABLE: Record<string, [level: number, weight: number][]> = {
-  ch4: [[14, 3], [14, 2.6], [14, 2.6], [14, 2.2], [14, 2.6], [15, 2.8], [15, 3.2], [15, 2.8], [14, 3.5], [14, 4.1], [15, 4.1]],
-  ch5: [[15, 2.6], [15, 2.6], [15, 2.2], [16, 2.2], [16, 2.2], [16, 2.6], [16, 3.2], [16, 3.2], [15, 3.5], [16, 4.1], [16, 4.1]],
-  ch6: [[17, 2.6], [17, 2.6], [17, 2.6], [17, 2.2], [17, 2.6], [18, 2.8], [18, 3.2], [18, 2.8], [17, 3.5], [17, 4.1], [18, 3.7]],
+  ch4: [[14, 3], [14, 2.6], [14, 2.6], [14, 2.2], [14, 2.6], [15, 3.2], [15, 3.2], [15, 2.8], [14, 3.5], [14, 4.1], [15, 4.1]],
+  ch5: [[15, 2.6], [15, 2.6], [15, 2.2], [16, 2.2], [16, 2.2], [16, 2.6], [16, 3.2], [16, 3.2], [15, 3.5], [16, 4.1], [16, 3.5]],
+  ch6: [[17, 2.6], [17, 2.6], [17, 2.6], [17, 2.2], [17, 2.6], [18, 2.8], [18, 2.8], [18, 2.8], [17, 3.5], [17, 3.5], [18, 3.7]],
 };
 const SNARL_LEVEL: Record<string, number> = { ch4: 15, ch5: 17, ch6: 18 };
 

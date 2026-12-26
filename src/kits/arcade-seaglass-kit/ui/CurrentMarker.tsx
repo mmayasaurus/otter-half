@@ -1,13 +1,17 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { pulse } from '@/core/fx';
+import { useCalmEffects } from '@/kits/arcade-board-kit';
 import type { CurrentSpec } from '../types';
 
-/** Which row drifts, which way, and a pip for every swap left until it does. */
+/** Which row drifts, which way, and a pip for every swap left until it does. At 0 the row is about to go. */
 export function CurrentMarker({ spec, movesUntil }: { spec: CurrentSpec; movesUntil: number }): ReactElement {
   const ref = useRef<HTMLSpanElement>(null);
-  const due = movesUntil === 1;
-  useEffect(() => { if (due && ref.current) pulse(ref.current); }, [due]);
+  const calm = useCalmEffects();
+  const due = movesUntil <= 1;
+  const still = useRef(calm);
+  useEffect(() => { still.current = calm; });
+  useEffect(() => { if (due && !still.current) pulse(ref.current); }, [due]);
   const Arrow = spec.dir === 1 ? ArrowRight : ArrowLeft;
   return (
     <span
@@ -26,7 +30,7 @@ export function CurrentMarker({ spec, movesUntil }: { spec: CurrentSpec; movesUn
         </span>
       </span>
       <span className="sr-only">
-        The current moves row {spec.row + 1} one step {spec.dir === 1 ? 'right' : 'left'} {due ? 'on the next swap' : `in ${movesUntil} swaps`}.
+        The current moves row {spec.row + 1} one step {spec.dir === 1 ? 'right' : 'left'} {movesUntil <= 0 ? 'now' : due ? 'on the next swap' : `in ${movesUntil} swaps`}.
       </span>
     </span>
   );

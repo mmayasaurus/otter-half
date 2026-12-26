@@ -8,7 +8,7 @@ export const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== nu
 export const asArr = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 
 /** What an `id(...)` field may point at. Beyond the index's own kinds there are a few that accept more than one. */
-export type RefKind = ContentKind | 'heroUse' | 'poolCache' | 'speaker' | 'line';
+export type RefKind = ContentKind | 'heroUse' | 'poolCache' | 'speaker' | 'line' | 'lodger';
 /** `rule` is what a dangling reference is reported as; most are plain `ref.missing`. */
 export interface Ref { path: string; kind: RefKind; id: string; rule: string; deprecated: boolean }
 export interface FlagUse { path: string; flag: string; chapterId: string; read: boolean }
@@ -317,10 +317,9 @@ const region = def({
     fightsPerRoute: opt(tuple(int(0, 9), int(0, 9))), laneTags: opt(tuple(str, str, str)), fallbacks: opt(arr(arr(str, 5, 9))), far: opt(obj({ ...pools, campId: opt(id('camp')) })),
   }),
 });
-// `withGuest` names a lodge guest; those ids belong to rpg-lodge.
 const camp = def({
   regionId: id('region'), banterSetId: opt(id('banter')), promptIds: opt(arr(id('prompt'))), actionIds: opt(arr(id('campAction'))), sceneId: opt(id('scene')),
-  vignettes: arr(obj({ id: str, text: text('line'), if: ifs, withGuest: opt(str) })),
+  vignettes: arr(obj({ id: str, text: text('line'), if: ifs, withGuest: opt(id('lodger')) })),
 }, 'camp');
 const quest = def({
   chapterId: id('chapter'), title: text('title'), giver: opt(id('npc')), blurb: opt(text('line')), requires: arr(flagCond), give: bundle, steps: arr(obj({

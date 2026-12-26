@@ -1,10 +1,9 @@
 # Request: `db.refresh` in the `pet-market` test fake, from services
 
-One line in the `db` object of `src/features/pet-market/testing/raft.ts`, beside `load` (its online flag is whatever
-`setOnline` sets there):
+One line in the `db` object of `src/features/pet-market/testing/raft.ts`, beside `load`:
 
 ```ts
-refresh: () => Promise.resolve(online),   // db.refresh(coll): Promise<boolean>
+refresh: () => Promise.resolve(raft.online),   // db.refresh(coll): Promise<boolean>
 ```
 
 **Why.** A keyed `rewards.spend` now asks the server with `db.refresh` when the phone does not know the key: the answer to

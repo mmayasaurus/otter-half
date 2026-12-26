@@ -128,6 +128,8 @@ return (
 
 `/f/<id>` plus `?m=<matchId>` (or `practice`), `?new=1` with `mode`, `preset` (an id or `ours`), `stake`, `series` and up to
 four `tag=key:value`, and `?rules=1`. Unknown values are ignored. Build them with `buildTableLink`.
+A `?new=1` link opens the sheet over the lobby and then leaves the address, so Back from the new match leads to the lobby and
+never to the sheet again.
 
 ## Data
 

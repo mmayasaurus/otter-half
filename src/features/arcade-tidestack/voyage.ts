@@ -240,6 +240,13 @@ export function useDeparture(voyage: Voyage, onOutcome: (outcome: PassOutcome) =
 }
 
 
+/** What a pass deserves to be told about, if anything: Home Cove has a screen of its own. */
+export function outcomeLine(outcome: PassOutcome, partner: string): string | undefined {
+  if (outcome.kind === 'passed') return outcome.effects.arrived ? undefined : COPY.well.passed(partner);
+  if (outcome.kind === 'conflict') return COPY.well.conflict;
+  return outcome.kind === 'offline' ? COPY.well.offline : undefined;
+}
+
 /** The mode card's tag. */
 export function wellBadge(doc: WellDoc | undefined, state: CoopState | null, draft: readonly CoopAction[], myId: string): string | undefined {
   if (!doc || !state || doc.status !== 'sailing') return undefined;

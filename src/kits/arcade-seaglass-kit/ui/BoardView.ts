@@ -39,6 +39,8 @@ const HINT_MS = 1200;
 const PULSE_MS = 900;
 const MAX_FRAME_MS = 64;
 
+const sameBoard = (a: Bytes, b: Bytes): boolean => a.length === b.length && a.every((c, i) => c === b[i]);
+
 export class BoardView {
   selected: number | null = null;
   cursor: number | null = null;
@@ -52,6 +54,8 @@ export class BoardView {
   private carry: { cell: number; dx: number; dy: number } | null = null;
   private spring: { cell: number; dx: number; dy: number; t: number } | null = null;
   private hint: { move: Move; t: number } | null = null;
+  /** The row is lit for a coming shift. Follows `look.due`, but only once the board has caught up with the rules. */
+  private due = false;
   private pulse = PULSE_MS;
   private glow = { chain: 0, heat: 0 };
   private shake: { spec: { ms: number; px: number }; t: number } | null = null;
@@ -59,7 +63,10 @@ export class BoardView {
   private raf = 0;
   private last = 0;
 
-  constructor(board: Bytes, private look: Look, private events: ViewEvents) { this.board = board.slice(); }
+  constructor(board: Bytes, private look: Look, private events: ViewEvents) {
+    this.board = board.slice();
+    this.due = look.due;
+  }
 
   // ---------- surface ----------
 
@@ -82,10 +89,14 @@ export class BoardView {
 
   /** Everything the painter reads from props. Redraws only when something changed. */
   setLook(look: Look): void {
-    const before = this.look;
     this.look = look;
-    if (look.due && !before.due && !isCalmEffects()) this.pulse = 0;
+    if (!this.playing) this.lightRow();
     this.redraw();
+  }
+
+  private lightRow(): void {
+    if (this.look.due && !this.due && !isCalmEffects()) this.pulse = 0;
+    this.due = this.look.due;
   }
 
   cellAt(x: number, y: number): number | null {
@@ -110,18 +121,19 @@ export class BoardView {
     this.flecks.clear();
     this.shake = null;
     this.glow.heat = 0;
+    this.lightRow();
     this.redraw();
     if (was) this.events.onDone();
   }
 
-  /** Animate the steps that lead to `target`. */
+  /** Animate the steps that lead to `target`. Steps that start from some other board are not acted out: `target` is shown. */
   play(steps: readonly Step[], target: Bytes): void {
     const from = this.queue.length ? this.queue[this.queue.length - 1].timeline.final : this.board;
     const timeline = buildTimeline(from, steps, { calm: isCalmEffects() });
     this.hint = null;
     if (!this.carry) this.grab = null; // the board is moving under a finger that has not committed yet
     this.queue.push({ timeline, t: 0, cue: 0, rate: 1, target: target.slice(), quiet: false });
-    if (!this.ready) return this.show(target);
+    if (!this.ready || !sameBoard(timeline.final, target)) return this.show(target);
     this.wake();
   }
 
@@ -191,6 +203,7 @@ export class BoardView {
     const s = dt / 1000;
     if (this.spring && (this.spring.t += dt) >= 140) this.spring = null;
     if (this.hint && (this.hint.t += dt) >= HINT_MS) this.hint = null;
+    if (finished) this.lightRow();
     if (this.pulse < PULSE_MS) this.pulse += dt;
     if (this.glow.heat > 0) this.glow.heat = Math.max(0, this.glow.heat - s * 1.4);
     if (this.shake && (this.shake.t += dt) >= this.shake.spec.ms) this.shake = null;
@@ -290,7 +303,7 @@ export class BoardView {
     const t = p && seg ? Math.min(p.t, seg.end) - seg.start : 0;
     const tiles = seg ? (t >= seg.floorAt ? seg.after : seg.before) : this.board;
     const poses = seg && p ? posesAt(seg, t, p.timeline.calm) : restingPoses(this.board);
-    this.floor = floorFor(this.floor, tiles, layout, dpr, surface.cssWidth, surface.cssHeight, look.current, look.due);
+    this.floor = floorFor(this.floor, tiles, layout, dpr, surface.cssWidth, surface.cssHeight, look.current, this.due);
 
     surface.begin();
     ctx.save();
@@ -323,7 +336,7 @@ export class BoardView {
           const other = cell === this.hint.move.a ? this.hint.move.b : this.hint.move.a;
           return { dx: (colOf(other) - colOf(cell)) * sway, dy: (rowOf(other) - rowOf(cell)) * sway };
         }
-        if (look.current && look.due && !calm && rowOf(cell) === look.current.row && isFreeTile(this.board[cell])) {
+        if (look.current && this.due && !calm && rowOf(cell) === look.current.row && isFreeTile(this.board[cell])) {
           return { dx: 2 * look.current.dir, dy: 0 };
         }
         return null;
@@ -346,7 +359,7 @@ export class BoardView {
       paintRing(ctx, layout, this.hint.move.a, 'selected');
       paintRing(ctx, layout, this.hint.move.b, 'selected');
     }
-    if (look.current) paintCurrentTabs(ctx, layout, look.current, look.due, this.pulse < PULSE_MS ? Math.sin((this.pulse / PULSE_MS) * Math.PI * 4) ** 2 : 0);
+    if (look.current) paintCurrentTabs(ctx, layout, look.current, this.due, this.pulse < PULSE_MS ? Math.sin((this.pulse / PULSE_MS) * Math.PI * 4) ** 2 : 0);
     paintGlow(ctx, layout, this.glow.chain, this.glow.heat);
     if (this.selected !== null) paintRing(ctx, layout, this.selected, 'selected');
     if (this.cursor !== null) paintRing(ctx, layout, this.cursor, 'cursor');

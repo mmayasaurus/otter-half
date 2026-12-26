@@ -1,0 +1,71 @@
+{
+ "er-1": {
+  "v": 1,
+  "id": "er-1",
+  "ownerId": "m-a",
+  "kind": "errand",
+  "startedAt": 1930294800700,
+  "durationMs": 7200000,
+  "seedKey": "errand|er-1",
+  "payload": {
+   "errandId": "er-fx",
+   "level": 9
+  },
+  "status": "running",
+  "sendOff": {
+   "by": "m-b",
+   "at": 1930294800700
+  }
+ },
+ "omrjoojg-000e": {
+  "v": 1,
+  "id": "omrjoojg-000e",
+  "ownerId": "m-a",
+  "kind": "two-key",
+  "startedAt": 1930294800700,
+  "durationMs": 0,
+  "seedKey": "craft|omrjoojg-000e",
+  "payload": {
+   "craft": "rc-lamp",
+   "starter": "m-a",
+   "myCost": {
+    "spare-line": 1
+   },
+   "partnerCost": {
+    "spare-line": 1
+   },
+   "bundle": {
+    "mats": {
+     "tumbled-glass": 1
+    }
+   },
+   "halves": {
+    "m-a": 1930294800700
+   }
+  },
+  "status": "running"
+ },
+ "er-1~claimed": {
+  "v": 1,
+  "id": "er-1",
+  "ownerId": "m-a",
+  "kind": "errand",
+  "startedAt": 1930294800700,
+  "durationMs": 7200000,
+  "seedKey": "errand|er-1",
+  "payload": {
+   "errandId": "er-fx",
+   "level": 9
+  },
+  "status": "claimed",
+  "sendOff": {
+   "by": "m-b",
+   "at": 1930294800700
+  },
+  "claimed": {
+   "by": "m-a",
+   "at": 1930302000700,
+   "receiptKey": "timer.er-1"
+  }
+ }
+}

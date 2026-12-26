@@ -239,19 +239,32 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await expect.poll(async () => (await ripples(a)).some((r) => r.id === 'ancient')).toBe(false);
   });
 
-  await step('settings and the home card', async () => {
+  await step('settings, tap to hold, and a ripple that is gone', async () => {
     await goto(a, `${HOME}/settings`);
     await a.getByLabel('Good mornings reach me at').selectOption('480');
     await a.getByRole('radio', { name: 'Tap to hold' }).click();
     await shot('settings', { only: 'a' });
     await goto(a, `${HOME}/squeeze`);
     await expect(status(a)).toContainText('Tap to hold');
-    await pad(a).tap();
+    await pad(a).tap({ force: true });
     await expect(pad(a)).toHaveAttribute('aria-pressed', 'true');
-    await pad(a).tap();
+    await pad(a).tap({ force: true });
     await expect(pad(a)).toHaveAttribute('aria-pressed', 'false');
     await goto(a, `${HOME}/ripple/nothing-here`);
     await expect(a.getByText('This ripple has drifted off')).toBeVisible();
     await shot('drifted-off', { only: 'a' });
+  });
+
+  await step('the home card shows the newest ripple and answers it in one tap', async () => {
+    await goto(a, '/');
+    const card = a.locator('[data-widget="us-ripples"]');
+    await expect(card).toBeVisible();
+    await tile(b, 'Miss you').click();
+    await expect(card.getByText(`${nameB}: miss you`)).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    await shot('home-card', { only: 'a' });
+    await card.getByRole('button', { name: 'Squeeze' }).first().click();
+    await expect(card.getByText('Sent back across the water.')).toBeVisible();
+    await expect(outThere(b).getByRole('button', { name: `Miss you. ${nameA} sent a squeeze.` })).toBeVisible();
   });
 }

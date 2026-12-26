@@ -26,10 +26,12 @@ export function DictNote({ status, retry }: { status: 'loading' | 'ready' | 'err
   if (status === 'ready') return null;
   if (status === 'loading') return <p role="status" className="animate-pulse py-1 text-center text-sm text-ink-2 motion-reduce:animate-none">{t('dictLoading')}</p>;
   return (
-    <Card variant="flat" padded="sm" className="mx-3 my-1 flex items-center gap-3">
-      <p role="alert" className="min-w-0 flex-1 text-sm text-ink">{t('dictError')}</p>
-      <Button size="sm" variant="secondary" onClick={retry}>{t('retry')}</Button>
-    </Card>
+    <div className="px-3 py-1">
+      <Card variant="flat" padded="sm" className="flex items-center gap-3">
+        <p role="alert" className="min-w-0 flex-1 text-sm text-ink">{t('dictError')}</p>
+        <Button size="sm" variant="secondary" onClick={retry}>{t('retry')}</Button>
+      </Card>
+    </div>
   );
 }
 
@@ -45,11 +47,11 @@ export function PipDots({ used }: { used: number }) {
 }
 
 /** Three strands of kelp across whatever they are laid over. They draw themselves unless `still`. */
-export function KelpStrands({ still }: { still: boolean }) {
+export function KelpStrands({ still, thin }: { still: boolean; thin?: boolean }) {
   return (
     <svg viewBox="0 0 280 60" preserveAspectRatio="none" className="absolute -inset-2 h-[calc(100%+1rem)] w-[calc(100%+1rem)] text-good" aria-hidden="true">
       {['M4 10C60 60 110-4 160 34S250 8 276 50', 'M4 48C50 4 120 62 170 22S240 50 276 12', 'M20 4C40 40 90 20 140 52S230 24 262 58'].map((d) => (
-        <path key={d} d={d} pathLength={1} className={still ? undefined : 'kc-strand'} fill="none" stroke="currentColor" strokeWidth="9" strokeLinecap="round" />
+        <path key={d} d={d} pathLength={1} className={still ? undefined : 'kc-strand'} fill="none" stroke="currentColor" strokeWidth={thin ? 5 : 9} strokeLinecap="round" />
       ))}
     </svg>
   );

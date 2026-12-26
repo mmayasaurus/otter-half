@@ -1,5 +1,6 @@
-// Barnacle's host lines (spec 6.2). House rules, enforced by lines.test.ts: at most 70 characters, no emoji, no
-// pronoun for Barnacle, nothing about the couple or about who was quicker, no advice, unique across all kinds.
+// Barnacle's host lines (spec 6.2). House rules, mostly enforced by logic.test.ts: at most 70 characters, no emoji, no
+// pronoun for Barnacle, nothing about the couple or about who was quicker, no advice, no time of day (one line may stay
+// up from breakfast to bedtime), unique across all kinds.
 import type { LineKind } from './types';
 
 export const LINES: Readonly<Record<LineKind, readonly string[]>> = {
@@ -14,11 +15,11 @@ export const LINES: Readonly<Record<LineKind, readonly string[]>> = {
     'Barnacle has been attached to this rock all day for this.',
     'The cards are damp but willing.',
     'Something is bubbling. Probably the games.',
-    "Low tide, high standards. Tonight's menu is above.",
+    'Low tide, high standards. The menu is above.',
     'Barnacle has counted the deck twice and trusts it once.',
     'The gulls have been asked to keep it down.',
     'Lanterns lit, kelp swept, host insufferable. All set.',
-    'A good evening to all paws present.',
+    'A warm welcome to all paws present.',
     'The house rules are short. The house is a rock.',
     'Barnacle saved the good spot. It is the slightly drier one.',
     'New ripples in the pool. Have a look.',
@@ -26,7 +27,7 @@ export const LINES: Readonly<Record<LineKind, readonly string[]>> = {
     'The deck is warm. A crab was sitting on it.',
     'Barnacle has prepared remarks. Barnacle will spare everyone.',
     'Step up to the driftwood. It holds most weights.',
-    'The bubbles are fresh this morning.',
+    'The bubbles are fresh. Barnacle checked each one.',
     'All games come with free sand.',
   ],
   waiting: [

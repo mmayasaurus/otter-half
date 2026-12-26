@@ -20,9 +20,11 @@ export interface Ctx {
   variance?: number;
   /** Telegraphs ignore cover, decoys and side-steps: they show what the move itself is worth. */
   plain?: true;
-  /** When set, every unit a tie could have fallen on is noted here (previews have no seed to break ties with). */
+  /** When set, the units the latest choice of a target was tied between (previews have no seed to break ties with). */
   ties?: string[];
   pending: Pending[];
+  /** What this round's Splice cost, for as long as it has not happened yet. */
+  splice?: { cost: number; from?: { uid: string; key: string } };
   acted: string[];
   guarded: string[];
   aimed: Record<string, string[]>;

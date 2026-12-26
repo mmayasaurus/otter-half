@@ -1,0 +1,20 @@
+{
+ "m-a.spare-line": {
+  "v": 1,
+  "memberId": "m-a",
+  "materialId": "spare-line",
+  "n": 14
+ },
+ "m-a.tumbled-glass": {
+  "v": 1,
+  "memberId": "m-a",
+  "materialId": "tumbled-glass",
+  "n": 2
+ },
+ "m-b.spare-line": {
+  "v": 1,
+  "memberId": "m-b",
+  "materialId": "spare-line",
+  "n": 22
+ }
+}

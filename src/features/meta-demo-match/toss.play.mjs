@@ -5,7 +5,7 @@ export const timeout = 180;
 const banner = (page) => page.getByTestId('match-banner');
 const score = (page) => page.getByTestId('toss-score');
 const row = (page) => page.locator('li[data-match]');
-const pick = (page, name) => page.getByRole('group', { name: 'Your pick' }).getByRole('button', { name });
+const pick = (page, name) => page.getByRole('group', { name: 'Your pick' }).getByRole('button', { name: new RegExp(`^${name}`) });
 
 export default async function ({ a, b, open, shot, step, expect }) {
   const toLobby = async (page) => {

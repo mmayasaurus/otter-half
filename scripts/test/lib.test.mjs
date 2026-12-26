@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { checkFileImports, findImports } from '../lib/boundaries.mjs';
 import { planRun } from '../lib/harness.mjs';
-import { extractPair, neighbourNoise } from '../lib/pw.mjs';
+import { extractPair, neighbourNoise, settledPrefs } from '../lib/pw.mjs';
 import { groupByOwner, ownerOf, parseTsc, splitByTarget } from '../lib/tsdiag.mjs';
 import { ROOT, formatBytes, formatMs, intOption, parseArgs, patience, resolveTarget, rmrf, slug, uniqueTag } from '../lib/util.mjs';
 
@@ -168,6 +168,12 @@ test('extractPair understands the usual answer shapes', () => {
 
   assert.throws(() => extractPair({ ok: true }), /cannot find device tokens/);
   assert.throws(() => extractPair(null), /JSON object/);
+});
+
+test('settledPrefs: two partners have met before; a Raft of one still gets its welcome', () => {
+  const members = [{ id: 'm1', name: 'Avery', token: 'ta' }, { id: 'm2', name: 'Blake', token: 'tb' }];
+  assert.deepEqual(settledPrefs(extractPair({ spaceId: 's1', members })), { 'shell.partnerSeen.s1': true });
+  assert.deepEqual(settledPrefs(extractPair({ spaceId: 's1', members: [members[0]] })), {});
 });
 
 test('planRun: scenario file, route and screenshot folder', () => {

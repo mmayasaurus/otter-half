@@ -1,0 +1,227 @@
+{
+ "buy.tea": {
+  "v": 1,
+  "key": "buy.tea",
+  "kind": "buy",
+  "at": 1930302000700,
+  "by": "m-a",
+  "state": "done"
+ },
+ "claims.m-a": {
+  "v": 1,
+  "key": "claims.m-a",
+  "kind": "claims",
+  "at": 1930302000700,
+  "by": "m-a",
+  "done": {
+   "chapter.ch-fx": 1930302000700,
+   "finale": 1930302000700
+  }
+ },
+ "grant.buy.tea.g": {
+  "v": 1,
+  "key": "grant.buy.tea.g",
+  "kind": "grant",
+  "at": 1930302000700,
+  "by": "m-a",
+  "receipt": {
+   "key": "grant.buy.tea.g",
+   "duplicate": false,
+   "xp": 0,
+   "level": {
+    "from": 9,
+    "to": 9
+   },
+   "unlocks": [],
+   "items": {},
+   "mats": {
+    "m-a": {
+     "spare-line": 1
+    },
+    "m-b": {
+     "spare-line": 1
+    }
+   },
+   "flags": {},
+   "codexNew": [],
+   "took": [
+    "m-a"
+   ],
+   "joint": false
+  }
+ },
+ "joint.run.omrjoo00-0003": {
+  "v": 1,
+  "key": "joint.run.omrjoo00-0003",
+  "kind": "joint",
+  "at": 1930294800000,
+  "by": "m-a",
+  "joint": {
+   "pairId": "run.omrjoo00-0003",
+   "moduleId": "rpg-story",
+   "members": [
+    "m-a",
+    "m-b"
+   ],
+   "claimed": {
+    "m-a": 1930294800000,
+    "m-b": 1930294800000
+   }
+  }
+ },
+ "notice.omrjoo00-0007": {
+  "v": 1,
+  "key": "notice.omrjoo00-0007",
+  "kind": "notice",
+  "at": 1930294800700,
+  "by": "m-a",
+  "notice": {
+   "kind": "plan",
+   "to": "m-b",
+   "at": 1930294800700,
+   "open": true
+  }
+ },
+ "plaque.pl-1": {
+  "v": 1,
+  "key": "plaque.pl-1",
+  "kind": "plaque",
+  "at": 1930302000700,
+  "by": "m-a",
+  "state": "done"
+ },
+ "pledge.lamp": {
+  "v": 1,
+  "key": "pledge.lamp",
+  "kind": "pledge",
+  "at": 1930294800700,
+  "by": "m-a",
+  "runId": "omrjoojg-000e",
+  "made": "other"
+ },
+ "run.omrjoo00-0003": {
+  "v": 1,
+  "key": "run.omrjoo00-0003",
+  "kind": "run",
+  "at": 1930294800000,
+  "by": "m-a",
+  "receipt": {
+   "key": "run.omrjoo00-0003",
+   "duplicate": false,
+   "xp": 10,
+   "level": {
+    "from": 9,
+    "to": 9
+   },
+   "unlocks": [],
+   "items": {
+    "m-a": [
+     "omrjoo00-0005"
+    ],
+    "m-b": [
+     "omrjoo00-0006"
+    ]
+   },
+   "mats": {
+    "m-a": {
+     "spare-line": 6
+    },
+    "m-b": {
+     "spare-line": 6
+    }
+   },
+   "flags": {
+    "met": 1
+   },
+   "codexNew": [
+    {
+     "kind": "looseEnd",
+     "id": "fx-sock"
+    }
+   ],
+   "yarnId": "omrjoo00-0004",
+   "took": [
+    "m-a",
+    "m-b"
+   ],
+   "joint": true
+  },
+  "runId": "omrjoo00-0003"
+ },
+ "timer.er-1": {
+  "v": 1,
+  "key": "timer.er-1",
+  "kind": "timer",
+  "at": 1930302000700,
+  "by": "m-a",
+  "receipt": {
+   "key": "timer.er-1",
+   "duplicate": false,
+   "xp": 0,
+   "level": {
+    "from": 9,
+    "to": 9
+   },
+   "unlocks": [],
+   "items": {},
+   "mats": {
+    "m-a": {
+     "spare-line": 6
+    },
+    "m-b": {
+     "spare-line": 6
+    }
+   },
+   "flags": {},
+   "codexNew": [],
+   "took": [
+    "m-a"
+   ],
+   "joint": false
+  }
+ },
+ "up.omrjoojg-000b.1": {
+  "v": 1,
+  "key": "up.omrjoojg-000b.1",
+  "kind": "upgrade",
+  "at": 1930294800700,
+  "by": "m-a"
+ },
+ "x.tea-1": {
+  "v": 1,
+  "key": "x.tea-1",
+  "kind": "exchange",
+  "at": 1930294800700,
+  "by": "m-a",
+  "receipt": {
+   "key": "x.tea-1",
+   "duplicate": false,
+   "xp": 0,
+   "level": {
+    "from": 9,
+    "to": 9
+   },
+   "unlocks": [],
+   "items": {
+    "m-a": [
+     "omrjoojg-000c"
+    ]
+   },
+   "mats": {},
+   "flags": {},
+   "codexNew": [],
+   "took": [
+    "m-a"
+   ],
+   "joint": false
+  },
+  "made": "item"
+ },
+ "run.omrjoo00-0003~slim": {
+  "v": 1,
+  "key": "run.omrjoo00-0003",
+  "kind": "run",
+  "at": 1930294800000,
+  "slim": true
+ }
+}

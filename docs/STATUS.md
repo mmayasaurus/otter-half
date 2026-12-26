@@ -1,8 +1,8 @@
 # Status
 
-_Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, the last column is the furthest stage an engineer reported._
+_Generated 2026-12-26 01:27 UTC. One row per module; "code" means files exist, the last column is the furthest stage an engineer reported._
 
-**170 of 170 designs written, 86 of 170 modules have code, 1 are built, reviewed and fixed.**
+**170 of 170 designs written, 87 of 170 modules have code, 2 are built, reviewed and fixed.**
 
 - Live app: https://otter-half.netlify.app (Netlify project `otter-half`), backend https://otter-half-api.mayasaurus.workers.dev (`worker/`, D1 `otter-half`).
 - Release: production build with `VITE_API_URL` set to the backend address, `meta-*demo*` modules left out, uploaded prebuilt. Backend: `wrangler deploy` in `worker/`.
@@ -14,7 +14,7 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 | Module | Design | Code | Reported |
 |---|---|---|---|
 | `pet-otter-kit` | yes | 41 | – |
-| `pet-cove-kit` | yes | 65 | – |
+| `pet-cove-kit` | yes | 66 | – |
 | `pet-goods-kit` | yes | 74 | – |
 | `pet-world-kit` | yes | 48 | built |
 | `pet-calm-kit` | yes | 57 | – |
@@ -37,7 +37,7 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 
 | Module | Design | Code | Reported |
 |---|---|---|---|
-| `us-common-kit` | yes | 79 | – |
+| `us-common-kit` | yes | 79 | built |
 | `us-plan-kit` | yes | 35 | built |
 | `us-seal-kit` | yes | 58 | built |
 | `us-prompt-kit` | yes | 76 | built |
@@ -65,14 +65,14 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 | Module | Design | Code | Reported |
 |---|---|---|---|
 | `word-kit` | yes | 55 | – |
-| `word-puzzle-kit` | yes | 39 | reviewed |
+| `word-puzzle-kit` | yes | 39 | fixed |
 | `word-play-kit` | yes | 51 | – |
-| `word-duo-kit` | yes | 56 | – |
+| `word-duo-kit` | yes | 56 | built |
 | `word-tiles-kit` | yes | 27 | reviewed |
 | `word-tide-table` | yes | 34 | – |
 | `word-kelp-code` | yes | 22 | – |
 | `word-tidepool` | yes | 49 | – |
-| `word-anemone` | yes | 58 | – |
+| `word-anemone` | yes | 60 | – |
 | `word-raft-tiles` | yes | – | – |
 | `word-flotsam` | yes | – | – |
 | `word-stepping-stones` | yes | – | – |
@@ -88,9 +88,9 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 | Module | Design | Code | Reported |
 |---|---|---|---|
 | `arcade-kit` | yes | 65 | – |
-| `arcade-board-kit` | yes | 36 | – |
-| `arcade-seaglass-kit` | yes | 59 | reviewed |
-| `arcade-daily-dip` | yes | 60 | – |
+| `arcade-board-kit` | yes | 36 | built |
+| `arcade-seaglass-kit` | yes | 60 | reviewed |
+| `arcade-daily-dip` | yes | 60 | built |
 | `arcade-tidestack` | yes | 50 | – |
 | `arcade-seaglass-voyage` | yes | 50 | – |
 | `arcade-raftwright` | yes | 38 | – |
@@ -116,7 +116,7 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 | `table-core-kit` | yes | 47 | built |
 | `table-shell-kit` | yes | 55 | – |
 | `table-bot-kit` | yes | 31 | built |
-| `table-board-kit` | yes | 49 | – |
+| `table-board-kit` | yes | 49 | built |
 | `table-cards-kit` | yes | 57 | – |
 | `table-dice-kit` | yes | 36 | built |
 | `table-nook` | yes | – | – |
@@ -154,7 +154,7 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 | Module | Design | Code | Reported |
 |---|---|---|---|
 | `party-deck-kit` | yes | 66 | built |
-| `party-play-kit` | yes | 38 | built |
+| `party-play-kit` | yes | 40 | reviewed |
 | `party-stage-kit` | yes | 48 | reviewed |
 | `party-canvas-kit` | yes | 40 | – |
 | `party-sandbar` | yes | 49 | – |
@@ -180,15 +180,15 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 
 | Module | Design | Code | Reported |
 |---|---|---|---|
-| `rpg-engine` | yes | 51 | – |
-| `rpg-content` | yes | 66 | – |
-| `rpg-save` | yes | 51 | – |
-| `rpg-art` | yes | 35 | – |
-| `rpg-art-world` | yes | 30 | – |
+| `rpg-engine` | yes | 52 | reviewed |
+| `rpg-content` | yes | 78 | built |
+| `rpg-save` | yes | 80 | – |
+| `rpg-art` | yes | 40 | – |
+| `rpg-art-world` | yes | 32 | – |
 | `rpg-ui` | yes | 48 | – |
-| `rpg-pack-shallows` | yes | 35 | – |
-| `rpg-pack-midwaters` | yes | 36 | – |
-| `rpg-pack-deeps` | yes | – | – |
+| `rpg-pack-shallows` | yes | 36 | – |
+| `rpg-pack-midwaters` | yes | 36 | built |
+| `rpg-pack-deeps` | yes | 21 | – |
 | `rpg-hub` | yes | – | – |
 | `rpg-hero` | yes | – | – |
 | `rpg-expedition` | yes | – | – |
@@ -207,15 +207,15 @@ _Generated 2026-12-26 00:59 UTC. One row per module; "code" means files exist, t
 | Module | Design | Code | Reported |
 |---|---|---|---|
 | `meta-voice` | yes | 30 | fixed |
-| `meta-economy` | yes | 68 | – |
+| `meta-economy` | yes | 68 | built |
 | `meta-rhythm` | yes | 66 | – |
-| `meta-notify` | yes | 63 | – |
+| `meta-notify` | yes | 63 | built |
 | `meta-hub` | yes | 45 | built |
 | `meta-home` | yes | 87 | – |
 | `meta-onboarding` | yes | 100 | – |
 | `meta-settings` | yes | 97 | – |
 | `meta-keepsakes` | yes | 75 | – |
 | `meta-seasons` | yes | 66 | – |
-| `meta-push` | yes | 49 | – |
-| `meta-recap` | yes | 56 | – |
+| `meta-push` | yes | 49 | partial |
+| `meta-recap` | yes | 56 | built |
 

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   buildIndex, checkOdds, describeOrder, echoAction, foeIntents, legalActions, levelFromXp, previewAction, resolveRound, rollCheck, rollKey, startBattle, stateHash,
   YARN_TEMPLATES, type HeroStats, type StatusDef,
@@ -6,6 +6,8 @@ import {
 import * as kit from './index';
 import { fixtures } from './fixtures';
 import { ofKind, partyOf } from './testkit';
+
+vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
 const raw = import.meta.glob<string>('./**/*.ts', { query: '?raw', import: 'default', eager: true });
 const files = Object.keys(raw).filter((f) => !/\.test\.ts$|testkit\.ts$/.test(f)).sort();

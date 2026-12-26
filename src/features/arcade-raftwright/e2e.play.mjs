@@ -48,8 +48,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
             }
           }
           const value = lines.rows.length * 100 + lines.cols.length * 130 + touching * 3 + row;
-          const [ac, ar] = anchorCell(code);
-          if (!found || value > found.value) found = { value, slot, code, col, row, tap: [col + ac, row + ar], lines: lines.rows.length + lines.cols.length };
+          const anchor = anchorCell(code);
+          if (!found || value > found.value) found = { value, slot, code, col, row, tap: [col + anchor.col, row + anchor.row], lines: lines.rows.length + lines.cols.length };
         }
       }
     }
@@ -370,6 +370,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
       run.core.board = packBoard(cells);
       run.core.tray[0] = { code: 1 };
       await db.set('arcade-raftwright.runs', `${me}.endless`, run, { private: true });
+      await db.flush();
       if (more > 0) {
         await db.batch([
           { op: 'inc', coll: 'arcade-raftwright.fleet', id: 'total', field: 'sections', by: more },

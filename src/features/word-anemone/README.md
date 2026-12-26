@@ -48,8 +48,10 @@ Data: `word-anemone.daily` (rings, by the duo kit), `word-anemone.found.<ringKey
 
 ```bash
 node scripts/check.mjs word-anemone
-node scripts/play.mjs word-anemone              # two phones, including a real rollover (the test Raft changes zone)
+node scripts/play.mjs word-anemone              # two phones on today's ring, up to King Tide
 node scripts/play.mjs word-anemone --unpaired   # alone up to Spring Tide
+# made-for-you rings, a real turn of the day (the test Raft changes zone), archive, replay, 360 and 430 px, dark
+node scripts/play.mjs word-anemone --file src/features/word-anemone/e2e.rings.play.mjs
 ```
 
 In development the play screen exposes `window.__anemone` (`letters`, `words(n)`, `bloom`, `deep`, `max`, `day`), and

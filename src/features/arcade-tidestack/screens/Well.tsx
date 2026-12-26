@@ -17,7 +17,7 @@ import { replayDriver, stillDriver, turnDriver } from '../coopDriver';
 import type { Driver } from '../driver';
 import { GAME_ID, NEED, PIECES_PER_TURN, STAGE_COUNT } from '../rules';
 import { PlaySurface } from '../surface';
-import { TURN_KEY, stagesOfLast, useDeparture, useVoyage, type PassOutcome, type Voyage } from '../voyage';
+import { TURN_KEY, outcomeLine, stagesOfLast, useDeparture, useVoyage, type PassOutcome, type Voyage } from '../voyage';
 
 const BANNER_MS = 2400;
 const SEEN_PREF = `${GAME_ID}.seen`;
@@ -39,9 +39,8 @@ function WellRoom({ partner }: { partner: Member }) {
   const [busy, setBusy] = useState(false);
 
   const report = useCallback((outcome: PassOutcome) => {
-    if (outcome.kind === 'passed' && !outcome.effects.arrived) toast(COPY.well.passed(partner.name));
-    else if (outcome.kind === 'conflict') toast(COPY.well.conflict);
-    else if (outcome.kind === 'offline') toast(COPY.well.offline);
+    const line = outcomeLine(outcome, partner.name);
+    if (line) toast(line);
   }, [partner.name]);
   useDeparture(voyage, useCallback((outcome: PassOutcome) => {
     if (outcome.kind !== 'offline') report(outcome);
