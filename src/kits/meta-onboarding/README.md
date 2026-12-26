@@ -138,11 +138,20 @@ when a session appears.
 - **Settings** rows show only when they lead somewhere: invite while solo, crates once paired, install in a browser tab.
 - **Crate links** use the hub's current addresses (`/together`, `/cove`, `/play`, `/adventure`) when a feature is not
   in the build. Crate 7 is titled "The Pearls crate".
-- **Android's install button** needs the event the shell keeps to itself; see
-  `docs/requests/meta-onboarding--install-prompt.md`. Without it the two written steps show.
+- **Android's install button** needs `beforeinstallprompt`, which fires before a kit is loaded. `shell.ts` is loaded
+  with the app, so a few lines there keep the event for `platform.ts`. When the browser offers nothing, the two written
+  steps show. The shell keeping one event for everybody would be tidier:
+  `docs/requests/meta-onboarding--install-prompt.md`.
+- **Moving into the iPhone app** without Raft keys: "Bring this Raft to the app" shows a ten-minute link code on the
+  install screen, and the new app takes it under Come back aboard (`/aboard`, from `meta-settings`).
+- **No looking first.** The server cannot say whose code it is, so `/join` checks only its shape and asks "It's from my
+  person" before going on. Whose Raft it is shows on arrival.
+- **Opening the basket** is a compare-and-set online, as the spec has it. At sea the mark is a merge that waits in the
+  queue, so the basket still opens. Taking something out again needs the network.
 - **Copy** changed to pass the lint: "{name} joined the Raft", "We tied the Raft. Aboard {raft}: {a} and {b}.", the
   small-luxury question, and the resend chip ("Invite sent · see code").
 - **`useJourney().pairedAt`** is an addition; the recap and Raft Day read it.
 - **Wire types.** `peek` may be `null`.
 
-Requests: `docs/requests/meta-onboarding--identity.md`, `--install-prompt.md`, `--raft-key.md`.
+Requests: `docs/requests/meta-onboarding--identity.md`, `--install-prompt.md`, `--raft-key.md`,
+`--signout-writes.md`.

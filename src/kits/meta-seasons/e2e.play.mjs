@@ -11,7 +11,7 @@ const purse = (page) => page.evaluate(async () => {
   return { shells, pearls };
 });
 
-export default async function ({ a, b, shot, step, expect, goto, ready }) {
+export default async function ({ a, b, shot, step, expect, ready, allowErrors }) {
   const both = (fn) => Promise.all([fn(a, 'a'), fn(b, 'b')]);
   /** In-app navigation keeps the dev handle; a cold open would lose it. */
   const nav = async (page, path) => {
@@ -80,6 +80,29 @@ export default async function ({ a, b, shot, step, expect, goto, ready }) {
     await shot('switched');
   });
 
+  await step('offline a gift stays wrapped and steps are kept, and both arrive later', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket/);
+    await nav(b, '/almanac/paths');
+    await b.context().setOffline(true);
+    await dev(b, 'stamp', 'both');
+    await expect(b.getByText(/step 2 of 28/).first()).toBeVisible();
+    await stone(b, 1, 'reached, not opened').click();
+    await expect(b.getByText('This one needs a connection.')).toBeVisible();
+    await expect(stone(b, 1, 'reached, not opened')).toBeVisible();
+    await shot('offline');
+    expect((await dev(a, 'read')).steps.greenwater).toBe(1);
+    await b.context().setOffline(false);
+    await expect.poll(async () => (await dev(a, 'read')).steps, { timeout: 30_000 }).toMatchObject({ greenwater: 2, frostglass: 6 });
+    // the phone may still be finding its connection: the gift opens as soon as it has one
+    await expect(async () => {
+      if (await stone(b, 1, 'reached, not opened').count()) await stone(b, 1, 'reached, not opened').click();
+      await expect(b.getByRole('button', { name: 'Lovely' })).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await b.getByRole('button', { name: 'Lovely' }).click();
+    await nav(a, '/almanac/paths');
+    await expect(stone(a, 1, 'opened')).toBeVisible();
+  });
+
   await step('a shared day, and a plan only its writer can read', async () => {
     await nav(a, '/almanac/days/new');
     await a.getByRole('button', { name: 'Our anniversary' }).click();
@@ -132,10 +155,10 @@ export default async function ({ a, b, shot, step, expect, goto, ready }) {
     await b.getByText('Our anniversary is on Wednesday 13 January').scrollIntoViewIfNeeded();
     await shot('home-prep');
     await b.getByRole('button', { name: 'Got it' }).click();
-    await expect(b.getByText('step 2 of 28')).toBeVisible();
+    await expect(b.getByText('step 3 of 28')).toBeVisible();
     await expect(b.getByText('First Slides').first()).toBeVisible();
     await expect(a.getByRole('button', { name: 'Got it' })).toBeVisible();
-    await b.getByText('step 2 of 28').scrollIntoViewIfNeeded();
+    await b.getByText('step 3 of 28').scrollIntoViewIfNeeded();
     await shot('home-path');
   });
 
@@ -144,14 +167,15 @@ export default async function ({ a, b, shot, step, expect, goto, ready }) {
     await both((p) => expect.poll(() => p.evaluate(async () => {
       const { db, session } = await import('/src/core/sdk/index.ts');
       const me = session.get().me.id;
-      const gifts = (await db.load('meta-notify.notices')).map((d) => d.data).filter((n) => n?.to === me && /frostglass/i.test(JSON.stringify(n)));
+      const gifts = (await db.fetch('meta-notify.notices')).map((d) => d.data).filter((n) => n?.to === me && /frostglass/i.test(JSON.stringify(n)));
       return gifts.length > 0 && gifts.every((n) => n.resolvedAt !== undefined);
     })).toBe(true));
   });
 
   await step('the section is in the settings', async () => {
-    await goto(a, '/settings');
-    await a.getByText('Show moon tides').scrollIntoViewIfNeeded();
+    await nav(a, '/almanac');
+    await a.getByRole('button', { name: 'Almanac settings' }).click();
+    await expect(a.getByText('Our seasons')).toBeInViewport();
     await expect(a.getByText('Show moon tides')).toBeVisible();
     await shot('settings');
   });

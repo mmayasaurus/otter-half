@@ -12,6 +12,7 @@ const load = `globalThis.__own ??= (path) => {
 const API = '/src/kits/meta-notify/api.ts';
 const api = (p, area, method, ...args) =>
   p.evaluate(async ([path, name, fn, params]) => (await globalThis.__own(path))[name][fn](...params), [API, area, method, args]);
+const SERVICES = '/src/core/services/index.ts';
 const go = (p, path) => p.evaluate(async ([from, to]) => (await globalThis.__own(from)).liveKit().platform.go(to), [API, path]);
 
 const TURN = {
@@ -19,9 +20,15 @@ const TURN = {
   titleMany: '{n} moves in Word Dive', link: '/together', tag: 'match-1', actionable: true,
 };
 const NOTE = { to: 'partner', cls: 'partner', kind: 'note.new', moduleId: 'us-notes', title: 'A note is bobbing in a bottle', link: '/together' };
+const GIFT = {
+  to: 'partner', cls: 'partner', kind: 'gift.arrived', moduleId: 'us-gifts', title: 'A striped scarf is folded inside', link: '/together',
+  tag: 'gift-1', actionable: true,
+};
 
 export default async function ({ a, b, shot, step, expect, log }) {
   const toast = (p) => p.getByTestId('otter-toast');
+  /** The shell's own small toasts: they stay out of the way while this kit is aboard. */
+  const shellToast = (p) => p.locator('.oh-toast');
   const cards = (p) => p.locator('main li[data-notice]');
   /** The delivery state of a sent notice, read the way a feature reads it. */
   const stamp = (id) => a.evaluate(async ([path, noticeId]) => (await globalThis.__own(path)).liveKit().inbox.delivery(noticeId), [API, id]);
@@ -46,6 +53,7 @@ export default async function ({ a, b, shot, step, expect, log }) {
     const sent = Date.now();
     id = await api(a, 'notify', 'send', TURN);
     await expect(toast(b)).toContainText('Your move in Word Dive', { timeout: 20_000 });
+    await expect(shellToast(b)).toHaveCount(0);
     log(`the toast showed ${Date.now() - sent} ms after the send was called (measured from outside the browsers)`);
   });
   await shot('toast', { settle: 300 });
@@ -122,6 +130,44 @@ export default async function ({ a, b, shot, step, expect, log }) {
     await expect(card).toHaveCount(0);
     await toast(b).getByRole('button', { name: 'Undo' }).click({ timeout: 20_000 });
     await expect(card).toHaveCount(1);
+  });
+
+  await step('a gift stays under wax on the toast and in the inbox, also after a look round, until it is tapped', async () => {
+    await expect(toast(b)).toHaveCount(0, { timeout: 30_000 });
+    await api(a, 'notify', 'send', GIFT);
+    await expect(toast(b)).toBeVisible();
+    const sealed = b.getByRole('button', { name: /^Open: A bottle from/ });
+    await expect(sealed).toBeVisible();
+    for (const path of ['/wake', '/inbox']) await go(b, path);
+    await expect(sealed).toBeVisible();
+    expect(await b.locator('body').innerText()).not.toContain('striped scarf');
+  });
+  await shot('sealed-gift', { settle: 300 });
+  await step('and stays open once it has been', async () => {
+    await b.getByRole('button', { name: /^Open: A bottle from/ }).click();
+    await expect.poll(() => new URL(b.url()).pathname).toBe('/together');
+    for (const path of ['/inbox', '/wake', '/inbox']) await go(b, path);
+    await expect(b.locator('main').getByText(GIFT.title)).toBeVisible();
+    await api(b, 'notify', 'resolve', 'gift-1');
+  });
+
+  await step('a bottle sent straight through the services toasts once and is in Bottle Post too', async () => {
+    await expect(toast(b)).toHaveCount(0, { timeout: 30_000 });
+    await a.evaluate(async (path) => {
+      const { notify } = await globalThis.__own(path);
+      await notify.partner({ feature: 'us-notes', title: 'A plain note floated in', link: '/together', kind: 'info', key: 'plain-1' });
+    }, SERVICES);
+    await expect(toast(b)).toContainText('A plain note floated in');
+    await expect(shellToast(b)).toHaveCount(0);
+    await expect(b.locator('main').getByText('A plain note floated in')).toHaveCount(1);
+  });
+
+  await step('a tapped notification (/?n=) opens the app at its bottle', async () => {
+    const tapped = await api(a, 'notify', 'send', { ...NOTE, title: 'A note about the lighthouse', link: '/wake' });
+    await expect(b.locator('main').getByText('A note about the lighthouse')).toBeVisible();
+    await b.goto(new URL(`/?n=${tapped}`, b.url()).href);
+    await expect.poll(() => b.url().replace(new URL(b.url()).origin, ''), { timeout: 30_000 }).toBe('/wake');
+    await expect(b.getByRole('heading', { name: 'The Wake' })).toBeVisible();
   });
 
   await step('nothing scrolls sideways', async () => {

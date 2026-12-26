@@ -177,6 +177,18 @@ describe('healthCheck', () => {
   });
 });
 
+describe('start-up', () => {
+  it('trusts the mark until it has looked, so nothing flashes "lapsed"', async () => {
+    const { phone, clock } = await on();
+    const next = createPushStore({ ...phone, now: () => clock.now }); // the app was closed and opened again
+    expect(next.get().state).toBe('subscribed');
+    phone.loseSubscription();
+    phone.options.register = 'offline';
+    await next.prepare();
+    expect(next.get().state).toBe('lapsed');
+  });
+});
+
 describe('disable and forget', () => {
   it('off: unsubscribed, row deleted, badge cleared; on again needs a tap but no question', async () => {
     const { phone, store } = await on();

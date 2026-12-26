@@ -14,7 +14,7 @@ export { GRID_DICE } from './dice';
 export { generateGrid, gridNeighbours, solveGrid, wordFromPath } from './grid';
 
 export { RING_PACK } from './data/ringPack';
-export { fitsRing, generateRing, ringFromPack, ringFromWord, solveRing } from './ring';
+export { fitsRing, generateRing, ringFromPack, ringFromWord, ringIndexAt, solveRing } from './ring';
 
 export { generateRack, solveRack } from './rack';
 export { scramble } from './scramble';
@@ -32,9 +32,12 @@ export {
   fillWordSearch, findPlacement, normalizeSearchWord, placementCells, SEARCH_DIRS,
 } from './wordSearch';
 
+export { warmUp } from './warmUp';
+
 export { parseCipher, parseGrid, parseLadder, parseRack, parseRing, parseSearchGrid } from './parse';
 
 export type {
   CipherGate, CipherPuzzle, GridSolution, LadderCheck, LadderPuzzle, LadderWarmth, LetterGrid, RackPuzzle,
   RackSolution, RingFromWord, RingPuzzle, RingSolution, Rng, SearchFail, SearchFillResult, SearchGrid,
 } from './types';
+export type { WarmUp } from './warmUp';

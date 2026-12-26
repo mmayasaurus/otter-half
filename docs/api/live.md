@@ -37,7 +37,7 @@ Never write "if host" rules into a game — use `reduce`, `tick` and `result` an
 | `feature` | required | your feature id; the channel is `<feature>.live` |
 | `sessionId?` | – | separate sessions in one feature; the channel becomes `<feature>.live.<sessionId>` |
 | `init` | required | first state, or `({ players, solo, seed, round, host }) => State` |
-| `reduce?` | – | `(state, input, ctx) => State`, pure. `ctx`: `{ from, players, solo, now, elapsed, seed, round }` |
+| `reduce?` | – | `(state, input, ctx) => State`, pure. `ctx`: `{ from, players, solo, now, elapsed, at, seed, round }`; judge an input by `at`, see below |
 | `tick?` | – | `(state, ctx) => State`, pure, host only. `ctx`: `{ dt, players, solo, now, elapsed, seed, round }` |
 | `tickHz?` | 20 | fixed steps per second for `tick`, max 60 |
 | `result?` | – | `(state, { elapsed, players, solo }) => Result \| null`; non-null ends the round. Checked after every input and on the tick clock |
@@ -49,6 +49,11 @@ Never write "if host" rules into a game — use `reduce`, `tick` and `result` an
 | `solo?` | false | the whole session runs alone on this phone, no traffic |
 | `dropTimeoutMs?` | 12000 | how long to wait for a dropped partner |
 | `onDrop?` | `'solo'` | then: `'solo'` = the one still here carries on alone, `'end'` = the round ends |
+
+**`elapsed` or `at`?** `elapsed` is the play clock when the host applies the input; `at` is the play clock when the
+player made it. A guest's inputs travel, and on a real network several can arrive in the same instant with the same
+`elapsed`. Anything about *when somebody acted* — reaction times, the gap between two taps, who buzzed first — must
+use `at`. It is never later than `elapsed` and never goes back for one player. On the host and in solo the two are equal.
 
 Callbacks may be inline closures: the newest one is always used. Whether `reduce` / `tick` / `result` / `predict`
 is present at all is fixed when the session mounts; changing `sessionId`, `solo` or a number option starts a new
@@ -78,8 +83,8 @@ session.
 | `setState(next \| fn)` | host only; for games without `reduce` |
 | `setReady(bool)` | |
 | `start({ solo? })`, `startSolo()` | `start()` needs the partner here and ready, and counts as my own "ready" |
-| `end(result?)` | end the round from either phone |
-| `reset()` | back to the lobby, for both, from either phone |
+| `end(result?)` | end the round from either phone. On a guest it is a request to the host, lost while the partner is unreachable: prefer the `result` option |
+| `reset()` | back to the lobby, for both, from either phone; works after the partner has left too |
 | `continueSolo()` | stop waiting for a dropped partner |
 | `elapsed(): number` | play clock in ms, pauses excluded. A function: read it in a render loop, or re-render with `useSyncedClock` |
 
@@ -147,7 +152,21 @@ Pay rewards and record stats **once per round, on each phone for itself**, when 
   are refused, `tick` stops, `elapsed()` stands still. A drop during the countdown restarts the countdown.
   A phone that closes the app says goodbye, so the pause is immediate; a phone that vanishes is noticed after 3.5 s.
 - **After a solo take-over** the returning partner lands in the lobby and sees `partnerBusy` until the solo round ends.
+- **At the end** the guest shows the host's final state; an input the host never counted disappears from the prediction.
 - **Unmount** leaves the session and stops every timer.
+
+### On the wire
+
+For debugging: all traffic is on the channel `<feature>.live[.<sessionId>]`, at most 16 KB a message.
+
+| `t` | From | |
+| --- | --- | --- |
+| `hi` | both | heartbeat every second: host claim, ready flag; the host adds phase, round, start time, pause and result |
+| `s` | host | snapshot: stream, sequence number, last guest input applied, state |
+| `i` | guest | numbered inputs with the play clock of each |
+| `rq` | guest | asks the host to start, end or reset |
+| `pi`, `po` | both | latency probe every 4 s |
+| `x` | both | goodbye |
 
 ## 4. Components
 
@@ -159,7 +178,7 @@ Pay rewards and record stats **once per round, on each phone for itself**, when 
 
 **`LiveLobby`** draws the lobby in `'idle'` and `'lobby'`, the countdown afterwards, and nothing during play — keep
 it mounted beside your game. It handles: not paired, offline, partner away or elsewhere in the app (an "Ask Sam to
-play" note with a deep link, at most one an hour), partner busy, ready toggles, solo. It fills the height of its
+play" note with a deep link, at most one an hour), partner busy, ready toggles, solo, and a session created with `solo: true` (no mention of the partner). It fills the height of its
 parent and keeps its buttons at the bottom.
 
 | Prop | Default | |
@@ -238,7 +257,7 @@ Score inside `nextRound(patch)`: the points and the round change land in one wri
 | `syncedCountdown(startAt, now, opts?)` | the same, pure: `{ remainingMs, seconds, label, done, go, progress, beat, nextChangeMs }` |
 | `countdownStart(now, leadMs = 3000)` | a start time to share |
 | `playElapsed(now, { startAt, pausedAt?, pausedMs?, endedAt? })`, `secondsLeft(elapsedMs, lengthMs)` | pure |
-| `useEphemeralState(name, initial, { hz = 15 }?)` | `[value, set, { updatedBy, updatedAt, mine }]`; last write wins, late joiners get the value, nothing stored |
+| `useEphemeralState(name, initial, { hz = 15 }?)` | `[value, set, { updatedBy, updatedAt, mine }]`; last write wins. A phone that joins late, reloads or reconnects gets the value from the other; nothing is stored |
 | `useLatency(name, intervalMs = 5000)` | `{ ms, rttMs, quality }` outside a session; inside one use `live.latencyMs` |
 | `createLatencyEstimator()` | `sample(rtt)`, `rtt()`, `oneWay()`, `jitter()`, `quality()`, `reset()` |
 | `createRateLimiter({ perSecond, burst?, now? })` | token bucket: `take()`, `ready()`, `waitMs()`, `reset()` |
@@ -254,8 +273,8 @@ and last-write-wins (`isNewer`, `nextStamp`, `mergeLww`).
 
 ## 8. Latency and bandwidth
 
-- **Every snapshot is the whole state.** Aim for under 2 KB. Development builds warn above 4,000 characters of JSON;
-  above 15,000 the snapshot is not sent (the channel drops messages over 16 KB). Send positions, not history;
+- **Every snapshot is the whole state.** Aim for under 2 KB. Development builds warn above 4,000 bytes of JSON
+  and refuse to send above 15,000 (in production the channel drops a message over 16 KB). Send positions, not history;
   derive what you can from `seed`; round your floats.
 - **Rates.** 10 snapshots a second suits most games; use 15–20 for shared motion and interpolate when drawing. Keep
   `tickHz` at 20–30. The host's `tick` can run faster than `snapshotHz` — only snapshots cost bandwidth.

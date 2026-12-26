@@ -27,7 +27,7 @@ export interface ToastItem {
 export interface ToastHooks {
   now(): number;
   later(fn: () => void, ms: number): () => void;
-  duration(): number;
+  duration(t: ToastItem): number;
   /** Still worth showing? (Its notice is unresolved and unread.) */
   valid(t: ToastItem): boolean;
   /** Called when a toast appears. */
@@ -78,7 +78,7 @@ export class ToastQueue {
   push(t: ToastItem): void {
     if (this.visible?.key === t.key) {
       this.visible = t;
-      this.startTimer(this.hooks.duration());
+      this.startTimer(this.hooks.duration(t));
       this.hooks.shown(t);
       this.emit();
       return;
@@ -152,7 +152,7 @@ export class ToastQueue {
     while (t && !this.hooks.valid(t)) t = this.queue.shift();
     if (!t) return;
     this.visible = t;
-    this.startTimer(this.hooks.duration());
+    this.startTimer(this.hooks.duration(t));
     this.hooks.shown(t);
     this.emit();
   }

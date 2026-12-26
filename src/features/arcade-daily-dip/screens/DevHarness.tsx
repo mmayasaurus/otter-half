@@ -9,22 +9,23 @@ import { ARCADE_GAMES, formatScore, submitRun } from '@/kits/arcade-kit';
 import type { ChallengeEntry, DailyView } from '@/kits/arcade-kit';
 import type { Dip } from '../hooks/useDip';
 import { useDip } from '../hooks/useDip';
-import { keyOfDayNumber, dayNumber, prevDay } from '../logic/dayMath';
+import { keyOfDayNumber, dayNumber } from '../logic/dayMath';
 import type { DipState } from '../logic/dipState';
-import { parBandFor } from '../logic/pairScore';
 import { CeremonyScreen } from '../sections/Ceremony';
 import { RopeCard } from '../sections/KelpTugCard';
 import { ShorelineStrip } from '../sections/ShorelineStrip';
 import { TodayCard } from '../sections/TodayCard';
 import { Beach } from './ShorelineScreen';
 
-function TestDip({ label, raftDay, testId }: { label: string; raftDay: string; testId: string }) {
-  const { view, state } = useDip(raftDay);
+/** Keeps the day it was opened on, like a game that is still running at midnight: that one run may land a day late. */
+function TestDip() {
+  const today = useToday();
+  const [raftDay] = useState(today);
+  const { view, state, variant } = useDip(raftDay);
   const [score, setScore] = useState('');
   const [note, setNote] = useState('');
-  if (!view) return <p data-testid={`${testId}-none`}>No pool for {raftDay}.</p>;
-  const band = parBandFor(view.gameId, view.variantId);
-  const fallback = band ? Math.round((band.shallow + band.deep) / 2) : 100;
+  if (!view) return <p>No pool for {raftDay}.</p>;
+  const fallback = variant ? Math.round((variant.par.floor + variant.par.target) / 2) : 100;
   const submit = async (): Promise<void> => {
     try {
       const outcome = await submitRun({
@@ -39,9 +40,9 @@ function TestDip({ label, raftDay, testId }: { label: string; raftDay: string; t
   return (
     <Card>
       <p className="font-bold">{raftDay} · {view.gameId}/{view.variantId} · {state}</p>
-      <TextField label={`Score for ${label}`} value={score} onChange={setScore} placeholder={String(fallback)} inputMode="numeric" />
-      <Button className="mt-3" onClick={() => void submit()} data-testid={testId}>Test dip: {label}</Button>
-      <p data-testid={`${testId}-note`}>{note}</p>
+      <TextField label="Score" value={score} onChange={setScore} placeholder={String(fallback)} inputMode="numeric" />
+      <Button className="mt-3" onClick={() => void submit()} data-testid="dev-today">Test dip: today</Button>
+      <p data-testid="dev-note">{note}</p>
     </Card>
   );
 }
@@ -94,15 +95,11 @@ function Previews({ name }: { name: string }) {
 }
 
 export function DevHarness() {
-  const today = useToday();
   const view = useNav().query.get('view');
   if (view) return <Previews name={view} />;
   return (
     <Screen title="Dip test bench">
-      <div className="flex flex-col gap-4">
-        <TestDip label="today" raftDay={today} testId="dev-today" />
-        <TestDip label="yesterday" raftDay={prevDay(today)} testId="dev-yesterday" />
-      </div>
+      <TestDip />
     </Screen>
   );
 }

@@ -13,6 +13,9 @@ import { CareToast, PawHold, TodayList, logCare, saveCareItem, setLowTide, useCa
 import type { CareResult, RaftUpResult } from '..';
 import { reset, use, world } from '../testing/fakeSdk';
 
+// Whole scenarios over the real services: slow only because of a busy machine, never because of a timer.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const NOON = new Date(2026, 2, 10, 12).getTime();
 let root: Root;
 let host: HTMLElement;

@@ -4,7 +4,7 @@ import { OfflineError, db, now, useSession } from '@/core/sdk';
 import { link } from '@/core/nav';
 import { activity, notify, rewards, stats, useToday as useDayKey } from '@/core/services';
 import { COLL, COVE, KIT_ID } from './constants';
-import { PEARL, TOAST } from './content/copy';
+import { PEARL, REWARD_REASON, TOAST } from './content/copy';
 import { useEngine, useLists } from './hooks';
 import { pearlStep, pearlWithdraw } from './logic/pearlMath';
 import { notice } from './notices';
@@ -31,12 +31,12 @@ async function finish(d: LocalDay, step: Pick<PearlStepResult, 'outcome' | 'same
   const { me } = crew();
   if (step.outcome === 'completed' && step.pairKey) {
     const key = `${KIT_ID}:pearl:${step.pairKey}`;
-    await rewards.grant({ feature: KIT_ID, reason: 'pet.pearl.pair', pearls: 1, xp: step.sameDay ? COVE.pearlPairXpSameDay : COVE.pearlPairXp, key });
+    await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.pearl, pearls: 1, xp: step.sameDay ? COVE.pearlPairXpSameDay : COVE.pearlPairXp, key });
     await notify.partner({ feature: 'pet-cove', kind: 'info', title: PEARL.notifyTitle, body: PEARL.notifyBody, link: link('pet-cove'), key });
     await activity.post({ feature: 'pet-cove', text: PEARL.feed, link: link('pet-cove'), together: true, key });
     await stats.record(KIT_ID, { result: 'done', mode: 'pearl-pair', vs: 'partner', key });
   } else if (step.outcome === 'spare') {
-    await rewards.grant({ feature: KIT_ID, reason: 'pet.care.spare-half', shells: COVE.spareHalfShells, key: `${KIT_ID}:spare:${markId(d, me.id)}` });
+    await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.spare, shells: COVE.spareHalfShells, key: `${KIT_ID}:spare:${markId(d, me.id)}` });
   }
   await db.merge(COLL.days, markId(d, me.id), { p: step.outcome === 'already' ? 'set' : step.outcome });
 }

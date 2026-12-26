@@ -1,6 +1,6 @@
 // React over the store. Every hook is safe while signed out or loading: it returns the empty answer.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { now, useCollection, useConnection, useSession } from '@/core/sdk';
+import { now, useCollection, useSession } from '@/core/sdk';
 import { day, useSpaceSetting, useToday } from '@/core/services';
 import { useMyOtter } from '@/kits/pet-otter-kit';
 import { CATALOG, SETS } from '../catalog';
@@ -18,15 +18,12 @@ import { isWishDoc, shownWishes } from '../logic/wishRules';
 import type { Ask, Gift, ItemId, LocalDay, MemberId, OwnedItem, OwnershipIndex, PearlMode, ServerTime, SetDef, StallSlot } from '../types';
 import { isAskDoc, openedIds, pocketMap, rowsOf } from './cache';
 import { PEARL_SETTING, asPearlMode, goods } from './live';
-import { realtimeIs } from './signal';
 
 const byId = (rows: readonly Row<OwnedDoc>[]): Map<string, Row<OwnedDoc>> => new Map(rows.map((r) => [r.id, r]));
 
 function useWarmStart(): void {
   const { me } = useSession();
-  const { online } = useConnection();
   const id = me?.id;
-  useEffect(() => realtimeIs(online), [online]);
   useEffect(() => {
     if (id) goods.boot.ready().catch((e: unknown) => goods.deps.report('start-up', e));
   }, [id]);

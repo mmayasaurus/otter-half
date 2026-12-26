@@ -12,7 +12,7 @@
 
 import { compareIds } from './ids';
 import {
-  LIMITS, OpError, applyData, byteLength, needsServer, validateOp,
+  LIMITS, OpError, applyData, byteLength, equalJson, needsServer, validateOp,
   type BatchResult, type ClientMsg, type DocsPage, type WireDoc, type WireError, type WireOp,
 } from './protocol';
 import type { KV } from './store';
@@ -49,7 +49,9 @@ interface Coll {
   name: string;
   server: Map<string, WireDoc>;
   view: Map<string, Doc>;
-  list: Doc[] | null;
+  list: Doc[];
+  /** `list` has to be compared with `view` again */
+  listStale: boolean;
   /** the local cache has been read: the collection can be shown */
   cacheRead: boolean;
   /** server state is complete up to this seq (0 = never synced) */
@@ -66,6 +68,8 @@ interface Mutation {
   id: string;
   ops: WireOp[];
   at: number;
+  /** when it was made by this device's own clock (0 = before this start) */
+  made: number;
   /** needs the server's answer (compare-and-set, reveal): not persisted, has a deadline */
   cas: boolean;
   sent: boolean;
@@ -158,6 +162,19 @@ export function applyOptimistic(cur: Doc | undefined, op: WireOp, at: number, me
   };
 }
 
+/** `next`, sharing with `prev` whatever did not change: `prev` itself when nothing did, else its data if equal. */
+function keepIdentity(prev: Doc, next: Doc): Doc {
+  if (next.data !== prev.data) {
+    if (!equalJson(prev.data as Json, next.data as Json)) return next;
+    next = { ...next, data: prev.data };
+  }
+  const same =
+    next.rev === prev.rev && next.updatedAt === prev.updatedAt && next.pending === prev.pending &&
+    next.private === prev.private && next.locked === prev.locked && next.updatedBy === prev.updatedBy &&
+    next.createdAt === prev.createdAt && next.createdBy === prev.createdBy;
+  return same ? prev : next;
+}
+
 function toError(error: WireError): Error {
   return error.code === 'conflict' ? new ConflictError(error.message) : new ApiError(error.code, error.message);
 }
@@ -195,7 +212,12 @@ export class SyncEngine {
   list(coll: string): Doc[] {
     const c = this.colls.get(coll);
     if (!c) return EMPTY;
-    if (!c.list) c.list = c.view.size ? [...c.view.values()].sort((a, b) => compareIds(a.id, b.id)) : EMPTY;
+    if (c.listStale) {
+      c.listStale = false;
+      const next = c.view.size ? [...c.view.values()].sort((a, b) => compareIds(a.id, b.id)) : EMPTY;
+      const prev = c.list;
+      if (next.length !== prev.length || next.some((doc, i) => doc !== prev[i])) c.list = next;
+    }
     return c.list;
   }
 
@@ -209,9 +231,14 @@ export class SyncEngine {
     return this.pending.length;
   }
 
-  /** Collections are being refreshed from the server, or writes are in flight. */
-  syncing(): boolean {
-    return this.refreshes > 0 || (this.pending.length > 0 && this.deps.isOpen());
+  /** Date.now() when the oldest of them was made (0: before this start), null without one. */
+  oldestWrite(): number | null {
+    return this.pending[0]?.made ?? null;
+  }
+
+  /** Collections are being read from the server. */
+  refreshing(): boolean {
+    return this.refreshes > 0;
   }
 
   /**
@@ -270,7 +297,7 @@ export class SyncEngine {
     if (this.disposed) throw new ApiError('unauthorized', 'Not signed in');
     if (!ops.length) return;
     this.validate(ops);
-    const m: Mutation = { id: this.deps.newId(), ops, at: this.deps.now(), cas: needsServer(ops), sent: false, user };
+    const m: Mutation = { id: this.deps.newId(), ops, at: this.deps.now(), made: Date.now(), cas: needsServer(ops), sent: false, user };
 
     if (!m.cas) {
       this.pending.push(m);
@@ -446,7 +473,7 @@ export class SyncEngine {
     let c = this.colls.get(name);
     if (!c) {
       c = {
-        name, server: new Map(), view: new Map(), list: null,
+        name, server: new Map(), view: new Map(), list: EMPTY, listStale: true,
         cacheRead: false, seq: 0, live: false, stale: false, loading: null, refreshing: null,
       };
       this.colls.set(name, c);
@@ -468,7 +495,7 @@ export class SyncEngine {
     for (const [, value] of rows) {
       const entry = value as { id?: string; ops?: WireOp[]; at?: number };
       if (!entry || typeof entry.id !== 'string' || !Array.isArray(entry.ops)) continue;
-      old.push({ id: entry.id, ops: entry.ops, at: Number(entry.at ?? 0), cas: false, sent: false, user: null });
+      old.push({ id: entry.id, ops: entry.ops, at: Number(entry.at ?? 0), made: 0, cas: false, sent: false, user: null });
     }
     this.restored = true;
     if (old.length) {
@@ -532,12 +559,14 @@ export class SyncEngine {
       c.view.delete(id);
       return true;
     }
-    c.view.set(id, cur);
+    const next = prev ? keepIdentity(prev, cur) : cur;
+    if (next === prev) return false;
+    c.view.set(id, next);
     return true;
   }
 
   private invalidate(c: Coll): void {
-    c.list = null;
+    c.listStale = true;
     this.deps.emit(c.name);
   }
 
@@ -581,6 +610,10 @@ export class SyncEngine {
 
   /** Brings a collection up to date over HTTP (delta after its seq, or everything when it has none). */
   private refresh(c: Coll): Promise<void> {
+    if (!c.refreshing && !this.deps.isOpen() && this.deps.isOffline()) {
+      c.stale = true; // no network at all: the next 'ready' refreshes it
+      return Promise.resolve();
+    }
     if (!c.refreshing) {
       this.refreshes++;
       this.deps.onState();

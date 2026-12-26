@@ -103,6 +103,15 @@ describe('threads and reactions', () => {
     await as('A', () => removeComment('nothing-here'));
     expect(thread.now).toEqual([]);
   });
+  it('withdraws the notice with my last comment, not before', async () => {
+    const first = await as('A', () => postComment(PICNIC, { text: 'one' }));
+    const second = await as('A', () => postComment(PICNIC, { text: 'two' }));
+    await as('B', () => postComment(PICNIC, { text: 'theirs' }));
+    await as('A', () => removeComment(first));
+    expect(fake.inbox('B')).toEqual(['Robin wrote on Picnic']);
+    await as('A', () => removeComment(second));
+    expect(fake.inbox('B')).toEqual([]);
+  });
   it('one reaction each: another replaces it, the same again clears it', async () => {
     const seen = await hook(() => useReactions(PICNIC));
     await as('B', () => react(PICNIC, '🦦'));
@@ -285,6 +294,8 @@ describe('useUs housekeeping', () => {
     expect(profile.places[A.id].tz).toBeTruthy();
     expect(profile.currency).toBeTruthy();
     expect(fake.ids('us-common-kit.sky')).toEqual([]);
+    // The line in the feed opens the Almanac, where milestones have a screen.
+    expect(services.activity.post).toHaveBeenCalledWith(expect.objectContaining({ feature: 'us-almanac', link: expect.stringMatching(/^\/f\/us-almanac\/milestone\//) }));
     const keepsakes = fake.ids('us-common-kit.keepsakes');
     expect(keepsakes.length).toBeGreaterThan(0);
     const marks = fake.ids('us-common-kit.marks');

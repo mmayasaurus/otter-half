@@ -134,6 +134,18 @@ describe('LiveLobby', () => {
     expect(env.went).toEqual(['/invite']);
   });
 
+  it('a solo-only session never asks for a partner, paired or not', () => {
+    env.canNudge = true;
+    for (const partner of [member('bo', 'Bo'), null]) {
+      const s = session({ solo: true, partner });
+      show(createElement(LiveLobby, { session: s }));
+      expect(host.querySelector('[data-testid="live-lobby"]')!.getAttribute('data-scene')).toBe('solo');
+      expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Play solo']);
+      act(() => host.querySelector('button')!.click());
+      expect(s.startSolo).toHaveBeenCalledOnce();
+    }
+  });
+
   it('a manual start shows Start only when both are ready', () => {
     show(createElement(LiveLobby, { session: session({ autoStart: false, partnerConnected: true, ready: true }) }));
     expect(button('Start')).toBeUndefined();

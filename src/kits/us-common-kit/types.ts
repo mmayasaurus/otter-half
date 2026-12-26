@@ -246,8 +246,11 @@ export interface MomentOpts {
   about?: UsRef;
   /** overrides {title} in the feed template (≤ 40 chars, never private content) */
   text?: string;
-  /** heavy content: no rewards, no feed line; counters still count */
+  /** NO REWARD and no feed line; counters still count. For heavy or backdated content only: never pass it just
+   *  because a kind has no feed line, that cancels the payment */
   quiet?: boolean;
+  /** pay and count as usual but post no feed line, for something only one of you can see (kit extension) */
+  noFeed?: boolean;
   /** counter amount for bulk actions (default 1) */
   n?: number;
 }
@@ -255,6 +258,8 @@ export interface MomentOpts {
 export interface MomentDef {
   /** owner shown in the wallet history and feed */
   feature: UsModuleId;
+  /** short human words for the reward toast and the wallet row, at most 40 characters; '' for kinds that never pay */
+  reason: string;
   /** paid to the wallet for the phone that calls it */
   actor?: { shells?: number; xp?: number };
   /** actor part pays at most this many times per person per local day */

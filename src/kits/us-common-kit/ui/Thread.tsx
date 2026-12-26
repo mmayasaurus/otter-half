@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type R
 import { Ellipsis, MessageCircle, SendHorizontal, Smile, X } from 'lucide-react';
 import { haptics, sfx } from '@/core/fx';
 import { now, onSyncError, setPresence, usePresence, type Json, type Member } from '@/core/sdk';
-import { notify } from '@/core/services';
+import { notify, useInbox } from '@/core/services';
 import { Avatar, EmptyState, IconButton, Menu, Sheet, TextArea, TimeAgo, cx, toast } from '@/core/ui';
 import { usePeople } from '../ctx';
 import { refKey } from '../ids';
@@ -157,10 +157,15 @@ function Conversation({ target, threadKey, scroller, short, onEdit }: {
   }, [partnerThread]);
 
   const lastId = last?.id;
+  useEffect(() => markRead(threadKey), [threadKey, lastId, markRead]);
+
+  // Only the line in my own inbox: notify.clear() would also take the partner's, who may not have read mine.
+  const { items } = useInbox();
+  const noticeKey = threadNoticeKey(threadKey);
+  const noticeId = items.find((item) => item.key === noticeKey)?.id;
   useEffect(() => {
-    markRead(threadKey);
-    background('clearing a comment notice', notify.clear(threadNoticeKey(threadKey)));
-  }, [threadKey, lastId, markRead]);
+    if (noticeId) background('clearing a comment notice', notify.dismiss(noticeId));
+  }, [noticeId]);
 
   // To the newest on open; afterwards only when already near the end, or when the new one is mine.
   const opened = useRef(false);

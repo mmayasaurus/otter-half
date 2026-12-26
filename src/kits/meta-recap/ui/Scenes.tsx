@@ -43,13 +43,21 @@ const Cloud = ({ x, y, s = 1 }: { x: number; y: number; s?: number }) => (
   />
 );
 
+/** By day a soft fill with a firm outline, by night the bright colour itself: the plain tokens are ink-dark by day. */
+const GLYPH = {
+  shell: { body: 'fill-shell-soft stroke-shell dark:fill-shell', rib: 'stroke-shell dark:stroke-surface' },
+  accent: { body: 'fill-accent-soft stroke-accent dark:fill-accent', rib: 'stroke-accent dark:stroke-surface' },
+  pearl: { body: 'fill-pearl-soft stroke-pearl dark:fill-pearl', rib: 'stroke-pearl dark:stroke-surface' },
+} as const;
+
 /** A scallop shell, 24 wide. */
-export function ShellGlyph({ x = 0, y = 0, s = 1, className = 'fill-shell' }: { x?: number; y?: number; s?: number; className?: string }) {
+export function ShellGlyph({ x = 0, y = 0, s = 1, tone = 'shell' }: { x?: number; y?: number; s?: number; tone?: keyof typeof GLYPH }) {
+  const { body, rib } = GLYPH[tone];
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <path d="M12 21 2.5 11.5C1.4 6 6 2 12 2s10.6 4 9.5 9.500L12 21Z" className={className} />
-      <path d="M12 20V5M11 20 6.5 7M13 20l4.5-13" className="stroke-surface" strokeWidth="1.3" fill="none" strokeLinecap="round" opacity=".75" />
-      <path d="M8.5 20.500h7" className={className.replace('fill-', 'stroke-')} strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M8.5 21h7" className={body} strokeWidth="3" strokeLinecap="round" />
+      <path d="M12 21 2.5 11.5C1.4 6 6 2 12 2s10.6 4 9.5 9.500L12 21Z" className={body} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 19V5M11 19 6.5 7M13 19l4.5-12" className={rib} strokeWidth="1.3" fill="none" strokeLinecap="round" opacity=".7" />
     </g>
   );
 }
@@ -62,11 +70,11 @@ function Tally({ n }: { n: number }) {
   const left = 160 - (heaps.length * 92 - 16) / 2;
   return (
     <>
-      <path d="M-10 118q170-22 340 0v40H-10Z" className="fill-shell" opacity=".3" />
+      <path d="M-10 118q170-22 340 0v40H-10Z" className="fill-shell-soft dark:fill-shell" opacity=".7" />
       {heaps.map((count, h) => (
         <g key={h} transform={`translate(${left + h * 92} ${58 + (h % 2) * 5})`}>
           {spots.slice(0, count).map(([x, y], i) => (
-            <ShellGlyph key={i} x={x} y={y} s={1.05} className={(h + i) % 3 === 1 ? 'fill-accent' : (h + i) % 3 === 2 ? 'fill-pearl' : 'fill-shell'} />
+            <ShellGlyph key={i} x={x} y={y} s={1.05} tone={(['shell', 'accent', 'pearl'] as const)[(h + i) % 3]} />
           ))}
         </g>
       ))}
@@ -79,8 +87,8 @@ const Compass = () => (
     <Water level={104} />
     <g transform="translate(160 68)">
       <ellipse cx="0" cy="50" rx="40" ry="6" className="fill-ink" opacity=".12" />
-      <circle r="46" className="fill-shell" />
-      <circle r="38" className="fill-surface" />
+      <circle r="45" className="fill-shell-soft stroke-shell dark:fill-shell" strokeWidth="2.5" />
+      <circle r="37" className="fill-surface stroke-shell" strokeWidth="2" />
       <path d="M0-33V-27M0 27V33M-33 0H-27M27 0H33" className="stroke-ink-2" strokeWidth="3" strokeLinecap="round" />
       <path d="M-21-21l3 3M21-21l-3 3M-21 21l3-3M21 21l-3-3" className="stroke-line-strong" strokeWidth="2" strokeLinecap="round" />
       <g transform="rotate(38)">

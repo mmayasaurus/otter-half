@@ -17,7 +17,7 @@ export function normaliseFeedItem(item: FeedItem): RecapFeedItem {
   return {
     id: item.id, at: item.at, kind: item.kind, moduleId: item.moduleId, line: item.line, lineMany: item.lineMany,
     count: item.count, weight: item.weight, actorIds, raft, reactions: item.reactions, icon: item.icon, link: item.link,
-    gated: deriveGated(item.kind, actorIds.length, raft),
+    gated: item.gated === true || deriveGated(item.kind, actorIds.length, raft),
   };
 }
 

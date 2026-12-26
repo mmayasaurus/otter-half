@@ -1,5 +1,6 @@
-// The soundscape engine: one AudioContext, one soundscape at a time, held in a module-level store so every
-// `useSoundscape()` caller sees the same state. All sound is synthesized; no file is ever fetched.
+// The soundscape engine: one soundscape at a time on the app's shared audio context, held in a module-level store
+// so every `useSoundscape()` caller sees the same state. All sound is synthesized; no file is ever fetched.
+import { audioContext, music, musicBus } from '@/core/fx';
 import { rng } from '@/core/gamekit';
 import { PREF, getPref, setPref, subscribePref } from '@/core/prefs';
 import { now } from '@/core/sdk';
@@ -11,6 +12,7 @@ import {
   FADE_IN_SEC,
   FADE_OUT_SEC,
   LINGER_MS,
+  MUSIC_BUS_MAKEUP,
   clamp01,
   layerNodeGain,
   masterGain,
@@ -120,23 +122,27 @@ let statusTimer: ReturnType<typeof setTimeout> | null = null;
 let stopTimer: ReturnType<typeof setTimeout> | null = null;
 let seedRng: ReturnType<typeof rng> | null = null;
 
-type AudioContextCtor = new () => AudioContext;
-
+/**
+ * Our own chain (master, compressor, make-up gain) on the app's shared context, built on the first play. The
+ * music bus it ends in closes by itself when sound or music is switched off. The context belongs to
+ * `@/core/fx`, which sleeps and wakes it with the page: this file resumes it from a tap but never suspends it.
+ */
 function ensureContext(): AudioContext | null {
   if (ctx) return ctx;
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as { AudioContext?: AudioContextCtor; webkitAudioContext?: AudioContextCtor };
-  const Ctor = w.AudioContext ?? w.webkitAudioContext;
-  if (!Ctor) return null;
+  const c = audioContext();
+  const bus = musicBus();
+  if (!c || !bus) return null;
   try {
-    const c = new Ctor();
+    const makeUp = c.createGain();
+    makeUp.gain.value = MUSIC_BUS_MAKEUP;
+    makeUp.connect(bus);
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -18;
     comp.ratio.value = 3;
     comp.knee.value = 12;
     comp.attack.value = 0.02;
     comp.release.value = 0.3;
-    comp.connect(c.destination);
+    comp.connect(makeUp);
     const m = c.createGain();
     m.gain.value = 0;
     m.connect(comp);
@@ -157,8 +163,13 @@ function ensureContext(): AudioContext | null {
 }
 
 function onContextState(): void {
-  if (!ctx) return;
-  if (ctx.state === 'running' && state.status === 'blocked' && current) set({ status: 'playing' });
+  if (!ctx || !current) return;
+  if (ctx.state === 'running') {
+    if (state.status === 'blocked') set({ status: 'playing' });
+  } else if (document.visibilityState !== 'hidden' && (state.status === 'playing' || state.status === 'starting')) {
+    // A phone call or another app took the audio: say so, the next tap brings it back.
+    set({ status: 'blocked' });
+  }
 }
 
 function applyMaster(timeConstant = 0.08): void {
@@ -215,7 +226,7 @@ function buildVoice(def: SoundscapeDef, fadeSec: number, gains: Record<string, n
   };
 }
 
-function fadeOutVoice(voice: Voice, fadeSec: number, after?: () => void): void {
+function fadeOutVoice(voice: Voice, fadeSec: number): void {
   if (!ctx) return;
   const t = ctx.currentTime;
   const seconds = Math.max(0.05, fadeSec);
@@ -231,7 +242,6 @@ function fadeOutVoice(voice: Voice, fadeSec: number, after?: () => void): void {
     () => {
       fading.delete(voice);
       voice.dispose();
-      after?.();
     },
     seconds * 1000 + 80,
   );
@@ -291,14 +301,10 @@ function hardStop(): void {
   stopTicking();
   const voice = current;
   current = null;
-  if (voice) fadeOutVoice(voice, 0.15, maybeSuspend);
+  if (voice) fadeOutVoice(voice, 0.15);
   if (state.playing !== undefined || state.status !== restingStatus()) {
     set({ status: restingStatus(), playing: undefined, stopAt: undefined, remainingSec: undefined, layers: {} });
   }
-}
-
-function maybeSuspend(): void {
-  if (ctx && !current && fading.size === 0 && ctx.state === 'running') void ctx.suspend().catch(() => undefined);
 }
 
 // ---- public actions -----------------------------------------------------------------------------
@@ -319,6 +325,8 @@ export function play(
     set({ status: 'blocked' });
     return;
   }
+  // The app's music loop and an ambience never play over each other.
+  if (music.wanted) music.stop(CROSS_FADE_OUT_SEC);
   const prefs = readSoundPrefs();
   const volume = clamp01(opts.volume ?? state.volume);
   const stopAfterSec = opts.stopAfterSec === undefined ? prefs.stopAfterSec : opts.stopAfterSec;
@@ -405,7 +413,7 @@ export function stop(fadeSec: number = FADE_OUT_SEC): void {
   clearTimers();
   current = null;
   set({ status: 'fading' });
-  fadeOutVoice(voice, fadeSec, maybeSuspend);
+  fadeOutVoice(voice, fadeSec);
   stopTimer = setTimeout(
     () => {
       stopTimer = null;

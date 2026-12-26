@@ -70,6 +70,9 @@ export const RULES = Object.freeze({
   ID_MAX: 72,
 });
 
+/** Up to this many points on the page, a finished line is followed by a full repaint (a few ms). */
+export const TIDY_MAX_POINTS = 4000;
+
 /** Epsilons tried, in order, when a drawing has to be thinned to fit a size. */
 export const FIT_LADDER: readonly number[] = Object.freeze([2, 3, 4, 6, 9, 13, 18, 25, 35]);
 

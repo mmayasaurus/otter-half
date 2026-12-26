@@ -10,7 +10,7 @@ import { no, ok, type CodeTicket, type IdentityPort, type MemberSetup, type Raft
 import type { MemberId } from '../types';
 import { isServerTrouble, joinFailure } from './errors';
 import { keepOtter, saveKeptOtter, sendable } from './otter';
-import { isOnTrial, raftOf, type JourneyFacts } from './raft';
+import { trialMark, raftOf, type JourneyFacts } from './raft';
 
 type Look = Parameters<typeof session.createSpace>[0];
 const toInit = (me: MemberSetup): Look => ({ name: me.name, color: me.color, otter: sendable(me.otter) });
@@ -190,8 +190,8 @@ export function watchTrial(): () => void {
       void db.fetch(COLL.journey).then(check, () => {});
       return;
     }
-    const next = isOnTrial(raft) ? raft.id : null;
-    if (getPref<string | null>(PREFS.unconfirmed, null) !== next) setPref(PREFS.unconfirmed, next);
+    const next = trialMark(raft, db.get<JourneyDoc>(COLL.journey, JOURNEY_ID)?.data ?? undefined);
+    if (next !== undefined && getPref<string | null>(PREFS.unconfirmed, null) !== next) setPref(PREFS.unconfirmed, next);
   };
   const stops = [session.subscribe(check), db.subscribe(COLL.journey, check)];
   return () => stops.forEach((stop) => stop());

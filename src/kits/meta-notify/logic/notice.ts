@@ -191,8 +191,17 @@ export function isHidden(n: Notice, state: MarkState): boolean {
   return markOf(n, state)?.h === 1;
 }
 
+/**
+ * Only a tap opens a sealed bottle, and only my private mark `r` says that there was one: the service's `readAt` is
+ * also set by leaving the inbox. A section 11 gift has no such glance (it waits until read), so its `readAt` counts.
+ */
+export function needsTap(n: Pick<Notice, 'sealed' | 'kind'>): boolean {
+  return n.sealed && n.kind !== KIND_OF.gift;
+}
+
 /** `readAt` as my screens see it: the service's own, my private mark, or `at` itself when `seenThrough` covers it. */
 export function withRead(n: Notice, state: MarkState): Notice {
+  if (needsTap(n) && isRead(n, state)) return { ...n, readAt: markOf(n, state)?.r ?? n.at };
   if (n.readAt !== undefined || !isRead(n, state)) return n;
   return { ...n, readAt: markOf(n, state)?.r ?? n.at };
 }
@@ -228,13 +237,15 @@ export function countUnread(all: readonly Notice[], state: MarkState): number {
   return all.filter((n) => n.cls !== 'app' && n.resolvedAt === undefined && !isRead(n, state) && !isHidden(n, state)).length;
 }
 
-/** Mark ids that no longer say anything: the notice is gone, was sent again, or is covered by `seenThrough`. */
+/** Mark ids that no longer say anything: the notice is gone, was sent again, or `seenThrough` says the same. */
 export function staleMarks(all: readonly Notice[], state: MarkState): string[] {
   const byId = new Map(all.map((n) => [n.id, n]));
   return Object.keys(state.marks).filter((id) => {
     const mark = state.marks[id]!;
     const notice = byId.get(id);
-    return !notice || mark.a !== notice.at || (mark.a <= state.seenThrough && mark.h === undefined);
+    if (!notice || mark.a !== notice.at) return true;
+    const opened = notice.sealed && mark.r !== undefined; // forgetting it would seal the bottle again
+    return mark.a <= state.seenThrough && mark.h === undefined && !opened;
   });
 }
 

@@ -85,11 +85,12 @@ export function usePress(options: PressOptions): { handlers: PressHandlers; drag
     };
     return {
       onPointerDown(e) {
-        if (press.current) {
+        if (press.current && !e.isPrimary) {
           swallow.current = true; // a second finger calls the gesture off
           abandon();
           return;
         }
+        abandon(); // a new first finger: the last press ended where the board could not hear it
         swallow.current = false;
         if (e.button !== 0 || !e.isPrimary) return;
         const { cell } = opts.current.locate(e.clientX, e.clientY);

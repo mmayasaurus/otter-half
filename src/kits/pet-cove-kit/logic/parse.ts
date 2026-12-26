@@ -17,7 +17,7 @@ export function toEntry(doc: Doc<CareDoc>): CareDoc | null {
   const d = dataOf(doc);
   if (!d || typeof d.by !== 'string' || !isCareKind(d.kind) || !isLocalDay(d.day) || !isShareLevel(d.share)) return null;
   const g: Loose = isObj(d.g) ? d.g : {};
-  return { ...d, id: doc.id, at: num(d.at, doc.createdAt), warmth: num(d.warmth), g: { w: num(g.w), o: num(g.o), s: num(g.s) } };
+  return { ...d, id: doc.id, at: num(d.at, doc.createdAt), warmth: num(d.warmth), g: { w: num(g.w), o: num(g.o), s: num(g.s), ...(typeof g.k === 'string' ? { k: g.k } : {}) } };
 }
 
 export function toMark(doc: Doc<DayMark>): DayMark | null {

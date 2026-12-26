@@ -50,7 +50,7 @@ describe('snapshot sequencing', () => {
   });
 
   it('replays unacknowledged inputs on top of a snapshot (prediction)', () => {
-    const add = (s: number, i: number): number => s + i;
+    const add = (s: number, p: { input: number }): number => s + p.input;
     const pending = [
       { n: 1, input: 1, at: 1 },
       { n: 2, input: 10, at: 2 },

@@ -35,6 +35,7 @@ isNew(id, me, openedIds, nowMs)
 
 // hooks, and suggest() for code outside React
 useFeatures(filter?);  useFeature(id);  useFavorites();  useRecents();  useFeatured();  useTileBadges(id)
+usePartnerHere(): boolean                               // aboard, and willing to be seen
 useInvite(featureId): { incoming, outgoing, canSend, restingToday, send(when), answer(how) }
 suggest(ctx);  useSuggestions(ctx?)
 
@@ -84,6 +85,8 @@ Device prefs: `hub.minutes`, `hub.surprise`, `hub.pinHintSeen`, `hub.answers`.
 ## Do and don't
 
 - Do read `memberId` and `featureId` from the document. Never split the id.
+- Do ask `usePartnerHere()`, never `usePresence().online`: a partner who is unseen or on a quiet tide counts as not here.
+  It reads `at === 'unseen'` and `meta-home.float/{partner}.veil`, the rule in `docs/api/shell.md`.
 - Don't show a member's opens, searches or invite answers to the partner. "Not now" is silent by design.
 - Don't pay rewards or post to the feed for browsing, pinning, spinning or inviting.
 - A feature that only asks whether a neighbour is installed uses `getFeature(id)` from `@/core/registry`, not this kit.

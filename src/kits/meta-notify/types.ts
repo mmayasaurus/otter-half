@@ -120,6 +120,8 @@ export interface FeedItem extends Omit<FeedPost, 'share' | 'sourceId'> {
   displayLine: string;
   weight: 1 | 2 | 3;
   reactions: Record<MemberId, ReactionId>;
+  /** It passed a share gate when it was posted: about one member's own topic. Recaps leave it out. */
+  gated?: true;
 }
 
 export type ShareLevel = 'private' | 'summary' | 'full';
@@ -258,6 +260,8 @@ export interface MomentExtraDoc {
   sources: Record<string, 1>;
   extra?: number;
   reactions?: Record<MemberId, ReactionId>;
+  /** Some post in it carried `share`. Never taken back, whatever the level is today. */
+  gated?: true;
 }
 
 /** meta-notify.moments/x.{activity item id} — reactions on a moment another module posted through section 11. */
@@ -272,7 +276,7 @@ export interface AdoptedMomentDoc {
 export interface NotifyConfig {
   limits: { title: number; body: number; tag: number; feedLine: number; dedupeKey: number };
   burstWindowMs: number;
-  toast: { ms: number; longMs: number; gapMs: number; maxQueue: number; freshMs: number; heldFreshMs: number; chimeGapMs: number };
+  toast: { ms: number; longMs: number; gapMs: number; maxQueue: number; freshMs: number; heldFreshMs: number; chimeGapMs: number; undoMs: number };
   launch: { windowMs: number; minHiddenMs: number; explicitWaitMs: number };
   quietHoursDefault: { on: boolean; start: string; end: string };
   quietTideHours: readonly [1, 4, 24];

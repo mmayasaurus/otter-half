@@ -5,7 +5,7 @@
 // strict  platform sealed documents: the server keeps the content from the other phone until both exist.
 import { useCallback, useEffect, useMemo } from 'react';
 import { useCollection, useSession } from '@/core/sdk';
-import type { Doc, Json, WriteOpts } from '@/core/sdk';
+import type { Doc, WriteOpts } from '@/core/sdk';
 import { usePref } from '@/core/prefs';
 import { FRESH_WINDOW_MS, ROUND_ID_MAX, SEALED_MAX_BYTES } from './config';
 import { fnv1a32, fromBase64Url, toBase64Url, utf8, xorshiftMask } from './hash';
@@ -21,7 +21,7 @@ import { checkBytes, checkId, isRecord, warnDev } from './validate';
 
 // ---- blob codec -----------------------------------------------------------------------------------------------------
 
-export function sealBlob(value: Json, salt: string): string {
+export function sealBlob(value: JsonLike, salt: string): string {
   return toBase64Url(xorshiftMask(utf8(JSON.stringify(value)), fnv1a32(salt)));
 }
 
@@ -135,7 +135,7 @@ function writeResult(io: DuoIO, moduleId: string, roundId: string, sealing: Seal
   const by = io.me.id;
   const head = { v: 1, round: roundId, by, at: io.now(), sealing };
   const data = sealing === 'casual' && 'result' in body
-    ? { ...head, blob: sealBlob(body.result as Json, saltOf(moduleId, roundId, by)) }
+    ? { ...head, blob: sealBlob(body.result, saltOf(moduleId, roundId, by)) }
     : { ...head, ...body };
   const opts: WriteOpts | undefined = sealing === 'strict' ? { sealed: roundId } : undefined;
   return io.db.set(sealedColl(moduleId), resultId(roundId, by), data, opts);

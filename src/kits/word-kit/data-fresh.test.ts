@@ -53,7 +53,7 @@ describe('the shipped modules', () => {
       const sources = [...text.matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)].map((match) => match[1]);
       for (const source of sources) {
         expect(source, `${name} imports ${source}`).toMatch(/^(@\/core\/[a-z]+|react|idb-keyval|\.\/[\w./-]+)$/);
-        expect(source, `${name} imports ${source}`).not.toMatch(/testing|test-platform|e2e-probe/);
+        expect(source, `${name} imports ${source}`).not.toMatch(/testing|test-platform|\/dev\//);
       }
     }
   });

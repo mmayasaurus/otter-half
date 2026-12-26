@@ -277,7 +277,8 @@ export type CoveErrorCode = 'not-yours' | 'done-for-today' | 'not-resting' | 'de
 /** care.<YYYY-MM>/<id> */
 export interface CareDoc extends CareEntry {
   /** warmth banked, overflow, shells actually granted (for undo) */
-  g: { w: number; o: number; s: number };
+  /** Warmth banked, overflow, Shells paid. `k`: the id the reward was paid under, when the entry has a new one since. */
+  g: { w: number; o: number; s: number; k?: string };
 }
 /** days/<day>_<memberId> */
 export interface DayMark {

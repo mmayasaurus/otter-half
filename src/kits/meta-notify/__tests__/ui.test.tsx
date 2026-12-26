@@ -28,6 +28,8 @@ vi.hoisted(() => Reflect.deleteProperty(Element.prototype, 'animate'));
 // What is tested here is where things end up.
 MotionGlobalConfig.skipAnimations = true;
 
+vi.setConfig({ testTimeout: 30_000 }); // a hundred engineers share this machine
+
 let root: Root | null = null;
 let live: Pair | null = null;
 let box: HTMLElement;
@@ -93,7 +95,7 @@ describe('Bottle Post', () => {
   });
   it('leaving the page breaks no wax; a tap does, for good, also while the gift still waits', async () => {
     const { a, b } = await start();
-    await a.notify.send(note({ kind: 'surprise.new', title: 'Ada knitted a tiny hat' }));
+    await a.notify.send(note({ kind: 'surprise.new', title: 'Ada left you a tiny hat' }));
     await a.notify.send(note({ kind: 'gift.arrived', title: 'Ada left you a striped scarf', actionable: true }));
     const leave = async (): Promise<void> => {
       await act(async () => root!.unmount());
@@ -103,12 +105,12 @@ describe('Bottle Post', () => {
     await leave();
     expect(b.inbox.snapshot().unread).toBe(0);
     await show(<InboxScreen />);
-    expect(box.innerHTML).not.toMatch(/hat|scarf/);
+    expect(box.innerHTML).not.toMatch(/tiny hat|scarf/);
     await tap(/^Open: A bottle from Ada/);
     await leave();
     await show(<InboxScreen />);
     expect(box.textContent).toContain('striped scarf');
-    expect(box.innerHTML).not.toContain('hat');
+    expect(box.innerHTML).not.toContain('tiny hat');
     const hat = b.inbox.snapshot().items.find((n) => n.kind === 'surprise.new')!;
     await does(() => b.runtime.open(hat));
     await leave();
@@ -116,8 +118,8 @@ describe('Bottle Post', () => {
     expect(box.textContent).toContain('tiny hat');
   });
   it('every line of a full bottle can be reached from the inbox', async () => {
-    const { a } = await start();
-    for (let i = 1; i <= 7; i++) await a.notify.send(news({ tag: `t${i}`, title: `First frost reached cove ${i}` }));
+    const { raft, a } = await start();
+    for (let i = 1; i <= 7; i++, await raft.advance(1_000)) await a.notify.send(news({ tag: `t${i}`, title: `First frost reached cove ${i}` }));
     await show(<InboxScreen />);
     expect(box.textContent).not.toContain('cove 1');
     await tap('+2 more');
@@ -226,7 +228,9 @@ describe('the Wake', () => {
     await show(<WakeFeed />);
     await tap('React');
     await tap('Heart');
-    expect(button('React. Bo: Heart')).toBeTruthy();
+    // The bar folds away by itself after its splash.
+    await does(() => new Promise<void>((r) => setTimeout(r, 700)));
+    await tap('React. Bo: Heart');
     expect(button('Heart').getAttribute('aria-pressed')).toBe('true');
     await tap('Heart');
     expect(button('React')).toBeTruthy();

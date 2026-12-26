@@ -1,7 +1,7 @@
 // Which of the kit's surfaces are on screen, so the home block steps aside when home mounts its own.
 import { createContext, useContext, useEffect, useSyncExternalStore } from 'react';
 
-type Name = 'chart' | 'pad';
+type Name = 'chart' | 'pad' | 'tide';
 const mounted = new Map<Name, number>();
 const listeners = new Set<() => void>();
 

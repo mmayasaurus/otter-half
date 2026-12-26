@@ -46,6 +46,7 @@ export function createPushStore({ device, transport, prefs, now }: PushStoreDeps
   const listeners = new Set<() => void>();
   let live: LiveSubscription | null = null;
   let workerReady: boolean | null = null; // null = not looked yet
+  let looked = false;
   let keyStatus: KeyStatus = cachedKey() ? 'ready' : 'loading';
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -69,9 +70,9 @@ export function createPushStore({ device, transport, prefs, now }: PushStoreDeps
         serverReady: keyStatus === 'ready',
         permission: device.permission(),
         optedOut: optedOut(),
-        hasSubscription: live !== null,
         // Before the first look at the subscription, trust the mark: no flash of "lapsed" at start-up.
-        registered: live !== null && fnv1a(live.endpoint) === endpointHash(),
+        hasSubscription: looked ? live !== null : endpointHash() !== '',
+        registered: looked ? live !== null && fnv1a(live.endpoint) === endpointHash() : endpointHash() !== '',
       }),
       key: keyStatus,
       capable: capable(),
@@ -119,12 +120,11 @@ export function createPushStore({ device, transport, prefs, now }: PushStoreDeps
   }
 
   async function lookAround(): Promise<void> {
-    if (!capable()) {
-      live = null;
-      return;
-    }
-    workerReady = await device.ready();
-    live = workerReady ? await device.subscription().catch(() => null) : null;
+    if (capable()) {
+      workerReady = await device.ready();
+      live = workerReady ? await device.subscription().catch(() => null) : null;
+    } else live = null;
+    looked = true;
   }
 
   async function register(sub: LiveSubscription): Promise<void> {
@@ -154,6 +154,7 @@ export function createPushStore({ device, transport, prefs, now }: PushStoreDeps
   async function subscribeNow(): Promise<boolean> {
     const key = currentKey();
     if (!key) return false;
+    looked = true;
     try {
       live = await device.subscribe(key);
       return true;

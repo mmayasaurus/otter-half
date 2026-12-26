@@ -107,9 +107,9 @@ export function SealedWaiting({ round, moduleId, mine, actions: own, tease, clos
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col items-center text-center">
-        <div className="relative h-24 w-52" aria-hidden="true">
+        <div className="relative h-[96px] w-[208px]" aria-hidden="true">
           <span className="absolute bottom-0 left-0"><OtterAvatar look={me?.otter ?? DEFAULT_OTTER_LOOK} size={92} mood={waiting ? 'calm' : 'happy'} animated={!still} /></span>
-          <RockNote className="absolute right-0 bottom-0 w-29" />
+          <RockNote className="absolute right-0 bottom-0 w-[116px]" />
         </div>
         <h2 className="mt-2 font-display text-2xl leading-tight font-bold text-balance">{headline(round, partner?.name ?? null, online)}</h2>
         {waiting && partner && closesAt !== undefined && closesAt > now() && (

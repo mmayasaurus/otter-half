@@ -13,7 +13,7 @@ export function isReportable(item: RecapFeedItem, hiddenModules: readonly string
   return !hiddenModules.includes(item.moduleId);
 }
 
-/** The stand-in for a missing share-gate flag: a personal topic of one partner. */
+/** A personal topic of one partner, told by its kind: catches posts that never went through the share gate. */
 export function deriveGated(kind: string, actorCount: number, raft: boolean): boolean {
   return !raft && actorCount === 1 && startsWithAny(kind, gatedKindPrefixes);
 }

@@ -5,11 +5,12 @@ import { loadTestDictionary } from '@/kits/word-kit/testing';
 import { RING_PACK_LIMITS, RING_VETO } from './data/ringPack';
 import {
   answerPool, forgeRng, generateGrid, generateLadder, generateRack, generateRing, isExpected, RING_PACK, RING_PACK_MIN,
-  RING_RULES, ringFromPack, ringFromWord, scramble, solveGrid, solveRing,
+  RING_RULES, ringFromPack, ringFromWord, scramble, solveGrid, solveRing, warmUp,
 } from './index';
 import { searchForGrid } from './grid';
 import { countRing, failedGate, maskOf, wordsInSet, type RingWords } from './ringCore';
 import { GRID_BANDS, GRID_TRIES } from './tuning';
+import { UNASKED } from './unasked';
 
 const dict = loadTestDictionary('core');
 const seeds = Array.from({ length: 300 }, (_, i) => i * 7919 + 11);
@@ -19,6 +20,22 @@ const spread = (counts: number[]) => {
   return `${sorted[0]} / ${sorted[sorted.length >> 1]} / ${sorted[sorted.length - 1]}`;
 };
 const report = (line: string) => console.log(`[calibration] ${line}`);
+
+it('never chooses or asks for a brand or an unkind word', () => {
+  for (const word of UNASKED) expect(`${word} ${dict.isCommon(word) || isExpected(dict, word)}`).toBe(`${word} false`);
+});
+
+it('an early warmUp changes nothing but the moment the work is done', () => {
+  const cold = loadTestDictionary('core');
+  const warm = loadTestDictionary('core');
+  warmUp(warm, 'pool', 'ring', 'ladder4', 'ladder5');
+  for (const d of [cold, warm]) warmUp(d);
+  const play = (d: typeof dict) => [
+    generateGrid(d, forgeRng(3), { size: 4, minLength: 3 }), generateRing(d, forgeRng(3)),
+    generateLadder(d, forgeRng(3), { length: 5, distance: 4 }),
+  ];
+  expect(play(warm)).toEqual(play(cold));
+});
 
 describe('letter pools', () => {
   it.each([4, 5] as const)('size %i', (size) => {

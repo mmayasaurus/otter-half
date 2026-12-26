@@ -119,7 +119,8 @@ function Detail({ d }: { d: RaftDayInfo }): ReactElement {
       setDirty(false);
       sfx.play('whoosh');
       haptics.light();
-      if (d.theirs === 'none') toast(!online ? t('raft.offline') : t(first ? 'raft.sealedToast' : 'raft.updated'), { icon: '🍾' });
+      if (!online) toast(t('raft.offline'), { icon: '🍾' });
+      else if (d.theirs === 'none') toast(t(first ? 'raft.sealedToast' : 'raft.updated'), { icon: '🍾' });
     } catch (e) {
       console.warn('[almanac] the answer was not sealed', e);
       setError(true);
@@ -153,7 +154,7 @@ function Detail({ d }: { d: RaftDayInfo }): ReactElement {
           <>
             <div className={folding ? 'al-fold' : undefined}>
               <TextArea label={t('raft.mine')} placeholder={t('raft.mine.placeholder')} value={text} minRows={4} maxLength={ANSWER_MAX} showCount={text.length >= COUNT_FROM}
-                error={error ? t('raft.offline') : undefined}
+                error={error ? t('raft.failed') : undefined}
                 onChange={(v) => {
                   setText(v);
                   setDirty(true);

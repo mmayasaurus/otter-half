@@ -3,8 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { prefersReducedMotion } from '@/core/fx';
 import { useSession } from '@/core/sdk';
 import { cx } from '@/core/ui';
-import { COPY, LIMITS, PALETTE, PALETTE_DARK } from './constants';
+import { COPY, LIMITS, PALETTE, PALETTE_DARK, TIDY_MAX_POINTS } from './constants';
 import { isBlank } from './drawing';
+import { strokePoints } from './geometry';
 import { InkSurface } from './InkSurface';
 import type { InkSurfaceHandle } from './InkSurface';
 import type { WatchRedraw } from './liveProtocol';
@@ -58,17 +59,24 @@ export function LiveCanvas({ ink, aspect, label = COPY.liveLabel, paper: paperPr
 
   /** Everything received so far, at once: after a snapshot, an undo, a resize or a theme change. */
   const paint = useCallback((ctx: CanvasRenderingContext2D, frame: Frame) => {
-    for (const s of latestInk.current.snapshot().strokes) if (s.pts.length >= 3) renderStroke(ctx, s, frame);
-    if (core) playout.shown(core.getState());
+    const strokes = core ? core.getState().strokes : latestInk.current.snapshot().strokes;
+    for (const s of strokes) if (s.pts.length >= 3) renderStroke(ctx, s, frame);
+    if (core) playout.shown(core.getState()); // paints the stroke in progress
   }, [core, playout]);
 
   useEffect(() => {
     let frame = 0;
     let last = 0;
+    /** Everything has been played and no line is in progress: one clean pass takes away the seams of drawing in steps. */
+    const tidy = (): void => {
+      const state = core?.getState();
+      if (state && !state.active && strokePoints(state.strokes) <= TIDY_MAX_POINTS) surface.current?.repaint();
+    };
     const tick = (t: number): void => {
       const more = playout.advance(last ? t - last : 16);
       last = more ? t : 0;
       frame = more ? requestAnimationFrame(tick) : 0;
+      if (!more) tidy();
     };
     const stop = (): void => {
       cancelAnimationFrame(frame);
@@ -81,6 +89,7 @@ export function LiveCanvas({ ink, aspect, label = COPY.liveLabel, paper: paperPr
         if (prefersReducedMotion()) {
           stop();
           playout.finish();
+          tidy();
         } else if (!frame) {
           frame = requestAnimationFrame(tick);
         }

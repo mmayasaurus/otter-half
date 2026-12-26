@@ -76,7 +76,6 @@ export const SCENE_TEXT = {
   echo: "Your otter floats beside a soft echo of your partner's otter",
   paused: 'Your otter rests at low water under a ribbon of kelp',
   done: 'The water has settled flat',
-  still: 'A tide gauge fills as you breathe in and drains as you breathe out',
 } as const;
 
 export type ClosingPool = 'full' | 'early' | 'duet';

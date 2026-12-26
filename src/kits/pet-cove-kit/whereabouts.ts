@@ -1,8 +1,8 @@
 // What an otter is up to, and whether my partner is in the Cove right now (spec 4.16). Never a "last seen".
 import { useEffect, useMemo } from 'react';
-import { now, setPresence, usePresence, useSession } from '@/core/sdk';
+import { now, setPresence, useDoc, usePresence, useSession } from '@/core/sdk';
 import { useToday as useDayKey } from '@/core/services';
-import { COLL, COVE } from './constants';
+import { COLL, COVE, COVE_AREA } from './constants';
 import { CoveError } from './errors';
 import { useEngine, useLists, useMinute } from './hooks';
 import { deriveWhereabouts } from './logic/whereLogic';
@@ -50,9 +50,19 @@ export function useCovePresence(): void {
     return () => { if (--inCove === 0) setPresence({ cove: null }); };
   }, []);
 }
-/** True while my partner has a Cove screen open. Nothing finer, and never when they were last here. */
+/** What the shell publishes for someone who chose not to be seen (docs/api/shell.md, "Presence and privacy"). */
+const UNSEEN = 'unseen';
+/** Where a member on a quiet tide says so. Read only, as the shell asks of anyone who shows presence. */
+const FLOAT = 'meta-home.float';
+
+/** Pure: may this phone say that my partner is in the Cove? */
+export function inCoveNow(p: { online: boolean; at: string | null; state?: Record<string, unknown> }, veiled: boolean): boolean {
+  if (!p.online || veiled || p.at === UNSEEN) return false;
+  return p.state?.cove === true || p.at === COVE_AREA || /^(\/f\/)?pet-/.test(p.at ?? '');
+}
+/** True while my partner has a Cove screen open. Nothing finer, never when they were last here. */
 export function usePartnerInCove(): boolean {
   const p = usePresence();
-  if (!p.online) return false;
-  return p.state?.cove === true || /^(\/f\/)?pet-/.test(p.at ?? '');
+  const float = useDoc<{ veil?: boolean }>(FLOAT, useSession().partner?.id);
+  return !float.loading && inCoveNow(p, float.data?.veil === true);
 }

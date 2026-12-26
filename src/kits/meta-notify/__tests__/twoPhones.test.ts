@@ -409,13 +409,27 @@ describe('the Wake', () => {
     expect(raft.sharedJson()).not.toContain('core.activity');
     a.wake.setShareResolver(() => 'summary');
     await a.feed.post(post({ share: { topic: 'mood', summaryLine: '{actors} checked in' } }));
-    expect((await today(a, raft))[0]?.displayLine).toBe('We checked in.');
+    expect((await today(a, raft))[0]).toMatchObject({ displayLine: 'We checked in.', gated: true });
     await expect(a.feed.post(post({ line: '' }))).rejects.toThrow(FeedInputError);
     stop();
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const prod = await open({ strict: false });
     await prod.a.feed.post(post({ line: '' }));
     expect(await today(prod.a, prod.raft)).toHaveLength(0);
+  });
+  it('a level lowered during the day takes the fuller words and the link with it', async () => {
+    const { raft, a, b } = await open();
+    const goal = post({ actors: [ADA.id], dedupeKey: 'goal', link: '/f/pet-goals/1', share: { topic: 'goals', summaryLine: '{actors} looked after themselves' } });
+    a.wake.setShareResolver(() => 'full');
+    await a.feed.post({ ...goal, sourceId: '1' });
+    expect((await today(b, raft))[0]).toMatchObject({ displayLine: 'Ada finished a round of Word Dive.', link: '/f/pet-goals/1', gated: true });
+    a.wake.setShareResolver(() => 'summary');
+    await a.feed.post({ ...goal, sourceId: '2' });
+    const [item] = await today(b, raft);
+    expect(item).toMatchObject({ displayLine: 'Ada looked after themselves.', count: 2, gated: true });
+    expect(item!.link).toBeUndefined();
+    await a.feed.post(post({ dedupeKey: 'open' }));
+    expect((await today(b, raft)).find((i) => i.dedupeKey === 'open')).not.toHaveProperty('gated');
   });
   it('reactions: one each, off again, one bottle for many, totals for the Raft', async () => {
     const { raft, a, b } = await open();

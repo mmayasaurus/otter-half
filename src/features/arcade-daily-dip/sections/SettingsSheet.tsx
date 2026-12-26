@@ -6,8 +6,8 @@ import type { RevealStyle } from '../hooks/useDipSettings';
 const HOW = [
   'One dip each per day, in the same pool.',
   'Your score stays under its shell until you have both dipped, or until the day ends.',
-  'Both dip on the same day and the pool leaves you a Pearl.',
-  'Every day you both dip leaves a shell on your beach. That is the only thing the beach keeps.',
+  'When you both dip, the pool leaves you a Pearl and your beach gets a shell.',
+  'Each pool is open for its own day only. Days without a dip are never shown.',
 ];
 
 export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {

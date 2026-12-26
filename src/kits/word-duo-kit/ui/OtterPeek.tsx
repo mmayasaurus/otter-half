@@ -19,9 +19,9 @@ const MOODS: Record<PeekPose, readonly [OtterMood, OtterMood]> = {
 
 function Paws({ fur }: { fur: string }) {
   return (
-    <span className="absolute inset-x-0 -bottom-2 flex justify-center gap-7" aria-hidden="true">
+    <span className="absolute inset-x-0 -bottom-[8px] flex justify-center gap-[28px]" aria-hidden="true">
       {[0, 1].map((i) => (
-        <span key={i} className="h-4 w-5 rounded-pill border-2 border-black/15" style={{ background: fur }} />
+        <span key={i} className="h-[16px] w-[20px] rounded-pill border-2 border-black/15" style={{ background: fur }} />
       ))}
     </span>
   );

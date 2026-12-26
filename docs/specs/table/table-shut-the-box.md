@@ -177,7 +177,9 @@ One line, always present, so nothing jumps.
 | Partial selection | "2, and 7 to find." |
 | Complete selection | "2 + 7 = 9. That fits." |
 | My turn ended | "You left 7." or "You shut the box." |
-| Learner coach line, one die offered | "One die is the safer roll here." (Classic one-die rule only; 4.10) |
+
+The learner line "One die is the safer roll here." (one die offered, `oneDie: 'six'` only; 4.10) goes through
+`def.coach(view, me)`, and the shell decides when to show it. It is not part of the sum line.
 
 ### 3.5 Tray and roll buttons
 
@@ -426,7 +428,7 @@ E[mask] = min over allowed dice counts d of Σ over totals t of P_d(t) ×
 Fill masks in ascending order; a submask is always a smaller number. Keep `Q1[mask]` and `Q2[mask]` (value of
 rolling one or two dice) as well. `oddsFor(rules)` builds lazily and memoises per `tiles|oneDie|scoring`. It took
 under 40 ms for nine tiles and about 120 ms for twelve in node without tuning, so build it in the worker for the
-bot, and on first use for the hint. The bot must not be built at app start.
+bot and its hint. Nothing on the page needs it. The bot must not be built at app start.
 
 **The Tide's policy.** `ruleBased` returning a scored list. One unit (100) is four points of left over:
 
@@ -447,10 +449,12 @@ simulation of the kit's rules in its section 4.7 **(checked, approximate)**:
 The Tide ignores the target. Chasing perfectly is worth 0.2 % and would make its moves harder to explain.
 Disclosure line for the rules sheet: "The Tide knows the odds of every box. It never knows the next roll."
 
-**Hint (solo only).** The View has a small "Ask the Tide" text button beside the sum line when
-`session.mode === 'solo'`, dice are waiting and more than one set fits. It lifts the best set by `E` and says:
-"The Tide would flip 9. It keeps the small ones for later." It computes from `odds.ts` directly, because the
-shell has no hint control. It never appears in partner matches.
+**Hint (solo only).** The shell's lamp ("What would the Tide do?") asks the bot handle and passes the answer as
+`ViewProps.hint`. The View adds no button of its own. For a shut, draw a dashed ring and a small lamp dot on those
+tiles, and do not lift them: a hint is a mark, never a proposal. For a roll, ring the matching Roll button. In an effect
+on `hint`, also call `say(hintLine(hint))`: "The Tide would flip 9 and keep the small ones." (or "The Tide would roll
+one die."). Leave `hint` unset in `botSpec` (kit default: Surge without slips). The lamp never appears in partner
+matches.
 
 **The learner's rule of thumb** used in the rules page is honest: always flipping the set with the biggest tile
 leaves 11.2 on average, against 11.0 for perfect play **(checked)**.
@@ -578,8 +582,8 @@ Do not write lines that tease the loser by name.
 ### 6.3 Manifest and presets
 
 - `feature.ts`: title "Shut the Box", tagline "Roll, flip, and leave less than each other.", icon "🎲",
-  keywords `['dice', 'tiles', 'numbers', 'box', 'luck', 'quick']`, shelf `'dice'`, `soloPlay: true`,
-  `offlineSolo: true`, `needsPartner: false`.
+  keywords `['dice', 'tiles', 'numbers', 'box', 'luck', 'quick']`, shelf `'dice'`,
+  `models: ['versus', 'async-turns', 'realtime']`, `minutes: [3, 6]`, `soloPlay: 'stand-in'`, `offlineSolo: true`, `needsPartner: false`.
 - Preset blurbs: Classic "Nine tiles, best of five." Quick "Three rounds. One kettle's worth."
 - Catalog row (owned by core): keep as is for v1 but list only shipped presets, `classic` and `quick`. Add
   `long-box`, `digits` and `duet` when they ship.
@@ -617,7 +621,8 @@ commits. The game counts towards the Lucky Limpet trophy through its `dice` fami
 
 ### 7.2 Notifications (sent by core)
 
-"Your go in Shut the Box", body = the last `describe` line, for example "Round 1 to Robin, 7 to 12." Because of
+Core writes the text: "Your turn in Shut the Box", body "Robin made a move · 1 – 0" (points, without the round's story;
+that is what Catch-up and the plaque are for). Because of
 the visit rhythm in 2.2, Sam is notified only when a new round opens or Robin has finished their part, never
 for each of the ten commits in a turn. Check this in the e2e run: one full visit creates at most one
 notification.
@@ -638,7 +643,7 @@ Order matters: core puts the first feed-worthy feat in the feed line.
 
 - `scoreLines`: "Left over in all" `[68, 71]`; "Tidiest round" `[7, 0]`; "Boxes shut" `[0, 1]` (only if either is
   above 0); then one line per round, "Round 1" `[12, 7]`.
-- `luck`: `luckReport(collectRolls(turns), { highIsGood: false })`, then append one line
+- `luck`: `luckReport(collectRolls(turns), { highIsGood: false, names })`, then append one line
   `{ label: 'Average left over', values: ['13.6', '14.2'], expected: '11.0' }`. This is the honest "who was
   luckier" number for this game. Append it only for nine tiles with `sum` scoring.
 
@@ -680,6 +685,11 @@ together should sound like a run on a wooden xylophone.
 
 ### 8.3 Pace and the rival's moves
 
+- The rival's commits reach the View in two ways (Shell §4.8). **While `toMove` is `'both'`** they do not
+  come through `playing`: `view` moves on at once, `lastEvents` is set and `interactive` stays true. The strip then
+  animates from `lastEvents`, or simply from the difference between the old and new `view.seats[other]`, and `onPlayed` is
+  not called. **Otherwise** (Catch-up, my part is finished, or the commit that ends the `'both'` phase) they arrive in
+  `playing` and need `onPlayed`.
 - A partner's visit can be 20 commits. While `playing` holds events of the **other** seat, play each commit in
   the rival strip in at most 350 ms: no tumbling dice, just the total and the mini slats dropping. A whole
   Catch-up (the shell keeps the last 8 commits) stays under 4 s including a 900 ms hold on a `round` event.
@@ -702,7 +712,7 @@ together should sound like a run on a wooden xylophone.
 - **Round track** has one label: "Rounds: Sam 1, Robin 1, one shared, two to play."
 - **Never colour alone:** open and shut differ by shape and height; chosen has a tick; won rounds carry the
   winner's initial at 12 px or larger when `comfort.largeIndex` is on, and always in the popover.
-- **Targets:** tiles at least 56 × 62 px, roll buttons 48 px high, "Ask the Tide" 44 px. Twelve tiles are 47 px.
+- **Targets:** tiles at least 56 × 62 px, roll buttons 48 px high. Twelve tiles are 47 px.
 - **Text size:** numerals are `rem`-based. At 200 % the sum line wraps to two lines and the View scrolls
   vertically; it never scrolls sideways.
 - **Left-handed** (`comfort.leftHanded`): dice right, roll buttons left.
@@ -740,7 +750,7 @@ Solo and polish:
 
 15. Practice against each Tide level works with the network off, from start to result.
 16. "Tidiest three" appears after the first practice match of three or more rounds, only improves, and is not
-    counted twice on reload. "Ask the Tide" appears in practice only.
+    counted twice on reload. The shell's lamp marks tiles without lifting them, in practice only.
 17. It is impossible to select tiles that cannot be completed; every refused tap gives a line from 4.7.
 18. When one set fits, it lifts by itself once; Undo puts it down and it stays down.
 19. No horizontal scroll at 360 px; all targets at least 44 px; both themes; reduced motion shows no tumbling,
@@ -775,9 +785,11 @@ src/features/table-shut-the-box/
   README.md         what is built, deviations, later list
 ```
 
-`def.layout = { multiStep: true, primaryLabel: 'Shut', cellPx: 56, minViewPx: 328 }`. `def.bot` uses
+`def.layout = { multiStep: true, primaryLabel: 'Shut', cellPx: 56, minViewPx: 328, hideWhoStarts: true, ownSounds: true,
+bothStatus: 'Your go. {name} can roll any time too.' }`. `def.bot` is `{ connect, levels: ['ripple', 'swell', 'surge'],
+card: (l) => levelCard(botSpec, l), lines: TIDE_LINES }`, where `connect` returns
 `connectBot(() => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec)`.
-`headStarts` is omitted.
+`comfort: { extra: DiceSkinPicker }`, `coach` from 3.4, `luck: (turns, final, names) => …` (7.4). `headStarts` is omitted.
 
 Build order: `rules.ts` with its tests, `odds.ts`, `bot.ts`, then View, `def.ts`, content, e2e. The first three
 need only core and dice-kit types.
@@ -788,6 +800,8 @@ need only core and dice-kit types.
   already auto-lifted, and the rival strip's own animation queue.
 - Reset `sel` when my `dice` changes, when `me` changes, or when the round number (`view.rounds.length`) changes.
   Do **not** reset it when only the rival's part of `view` changes.
+- The strip queue has two sources, `playing` and `lastEvents` / the view difference (8.3). Both feed the same queue. Skip a
+  difference that `playing` has already shown.
 - Split `playing` by seat: an event of mine animates in my box; one of theirs goes to the strip queue.
   `round` and `match` events go to the plaque. Call `onPlayed` exactly once per `playing` value, also on unmount
   of an animation or a speed change.
@@ -860,10 +874,10 @@ V1 with first seat 1 gives the same rounds, points, totals and commit count.
 | # | Assumption | If it does not hold |
 |---|---|---|
 | A1 | Core retries stale commits in a `'both'` phase without an error. | Report it to core. Without it, simultaneous play shows "The table moved on a moment ago." and the player taps again; no data is lost. |
-| A2 | The shell plays the rival's commits through `playing` while my turn runs, and `interactive` returns as soon as I call `onPlayed`. | The View already answers at once (8.3). If taps are still dropped, ask the shell to skip the queue for the other seat in `'both'`. |
-| A3 | In practice, the Tide's pump may play its whole turn while I am still on mine. | Works through the strip. Preferred: core lets the pump wait until my turn has ended in a `'both'` phase. Request it; do not work around it. |
+| A2 | In a `'both'` phase the shell moves `view` on without queuing the rival's commits, and `interactive` stays true (Shell §4.8). | Commits then arrive through `playing`; the View already answers at once (8.3). |
+| A3 | In practice, the Tide plays its round alongside mine: core's solo pump runs while `toMove` is `'both'` (read in `solo.ts`), one commit at a time between my own. | That is intended: the target appears while I play. One side effect: core refuses a solo Undo once a later step, the Tide's included, has revealed something, so Undo of a Shut is often gone. Hide nothing and explain nothing; the shell's button follows `canUndo`. |
 | A4 | The shell shows my roll optimistically. That is safe here, because only my own commits advance my stream. | If the shell waits for the server, pass `shaking` to the tray until the commit lands. |
-| A5 | The status text for `'both'` is the shell's "Your go. Sam's setting up too.", which reads oddly in a dice game. | Request an optional `layout.bothStatus`. Our text: "Your go. Sam can roll any time too." |
+| A5 | `layout.bothStatus` replaces the shell's "Your go. Sam's setting up too." (in the shell's spec). | The shell's line shows. Harmless. |
 | A6 | After a shut, Undo works until my next roll or my partner's next commit. | No game change. |
 | A7 | `def.luck` may add its own line to the report. | Move "Average left over" to `scoreLines`. |
 | A8 | The catalog lists only shipped presets and has no entry yet for `digits`. | Request the change to the core row when the twist ships. |
@@ -878,12 +892,13 @@ Put requests in the module README and the final report. Never edit a kit from he
   Shut is still in flight; the shell's `interactive` flag covers it. If it feels slow on a real phone, a combined
   "shut and roll" move is the fix to discuss, not client-side queues.
 - **Sound overload** when several slats fall. Cap at four clacks per commit and lower the volume of the later ones.
-- **Main-thread cost** of the odds table for "Ask the Tide". Build it on the first tap, not on mount.
+- **Main-thread cost** of the odds table. It is built in the worker. Only the bot kit's no-worker fallback builds it on
+  the page, on the bot's first move; never build it on mount.
 
 ### 11.6 v1 and later
 
 **v1:** engine with `rounds` and `oneDie`; partner Duel, async and live; solo at three levels, offline, with
-"Ask the Tide" and personal records; rival strip, round track, plaque; feats, score lines, luck line; five rules
+the shell's hint and personal records; rival strip, round track, plaque; feats, score lines, luck line; five rules
 pages; learner hints; all tests above; the e2e script.
 
 **Later, in this order:**
@@ -895,3 +910,16 @@ pages; learner hints; all tests above; the e2e script.
 5. A "what if" replay on the result card: the best line for the round you lost by the least.
 
 **Never:** clocks, wagered Shells, purchasable or weighted dice, or a Tide that can see the next roll.
+
+---
+
+## Changes
+
+After the first version, 26 December:
+
+- Manifest: `soloPlay` is `'stand-in'` (a string, not `true`); `models` and `minutes` added (6.3).
+- "Ask the Tide" button removed. The shell's lamp and `ViewProps.hint` replace it (4.10, 9, 10, 11.5, 11.6).
+- The rival strip has two sources, because in a `'both'` phase the rival's commits do not come through `playing` (8.3, 11.2, A2).
+- Solo: the Tide plays its round alongside mine (A3).
+- `def`: `hideWhoStarts`, `bothStatus`, `ownSounds`, `coach`, `comfort.extra`, `lines` and `names` for luck (7.4, 11.1).
+- Notification text is core's (7.2).

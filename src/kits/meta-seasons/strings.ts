@@ -136,6 +136,7 @@ export const S = {
   'days.whose.partner': '{name}\'s',
   'days.leap': 'In years without a 29 February, it comes round on the 28th.',
   'days.save': 'Save',
+  'days.failed': 'That didn\'t go through. Try once more.',
   'days.saved': 'Saved',
   'days.invalid': 'Give it a name of up to 24 characters.',
   'days.remove': 'Remove this day',
@@ -186,6 +187,7 @@ export const S = {
   'raft.unknown.body': 'It will have a question of its own when it does.',
   'raft.back': 'All Raft Days',
   'raft.theirs': '{name}\'s answer',
+  'raft.failed': 'That didn\'t go through. Your words are still here, so try once more.',
   'raft.offline': 'Saved here. It travels when you\'re back in range.',
 
   // A6 entry sheet
@@ -231,10 +233,10 @@ export const S = {
   'settings.names.cove': 'Cove',
   'settings.names.note': 'Cove names are Welling, Longlight, Gathering and Stormlight.',
   'settings.moon': 'Show moon tides',
-  'settings.moon.note': 'New and full moons on the calendar, on this phone only.',
+  'settings.moon.note': 'New and full moons on your own calendar. Your other half has a switch of their own.',
   'settings.days': 'Your Days',
   'settings.days.none': 'None yet',
-  'settings.days.count': '{n} of 6',
+  'settings.days.count': '{n} of {max}',
 
   // art descriptions
   'art.moon.new': 'New moon',

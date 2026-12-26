@@ -1,6 +1,6 @@
 // Integration tests against the local Worker (bash scripts/dev-up.sh). Every test uses its own fresh Raft.
 import { afterEach, describe, expect, it } from 'vitest';
-import type { BatchResult, ClientMsg, DocsPage, ServerMsg, WireDoc, WireOp } from '../../src/core/sdk/protocol';
+import type { BatchResult, ClientMsg, DocsAnswer, DocsPage, DocsQuery, ServerMsg, WireDoc, WireOp } from '../../src/core/sdk/protocol';
 
 const API = process.env.OTTER_API_URL ?? 'http://127.0.0.1:8787';
 const LOOK = { fur: '#8a5a3c', belly: '#f1dfc4' };
@@ -12,7 +12,7 @@ interface Reply<T> { status: number; body: T; headers: Headers }
 interface CallOpts { token?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string> }
 interface MemberInfo { id: string; name: string }
 interface SessionBody { token: string; space: { id: string; name: string; members: MemberInfo[] }; me: MemberInfo }
-type Problem = { error: { code: string; message: string } };
+type Problem = { error: { code: string; message: string; reason?: string } };
 
 async function call<T = any>(method: string, path: string, opts: CallOpts = {}): Promise<Reply<T>> {
   const headers: Record<string, string> = { ...opts.headers };
@@ -120,11 +120,78 @@ describe('auth and pairing', () => {
     const live = await Sock.open(token);
     // two phones race with the same code: exactly one gets in
     const tries = await Promise.all([1, 2].map(() => call<SessionBody>('POST', '/api/spaces/join', { body: { code: code.toLowerCase(), me: { ...PROFILE, name: 'Kit' } } })));
-    expect(tries.map((r) => r.status).sort()).toEqual([201, 400]);
+    expect(tries.map((r) => r.status).sort()).toEqual([201, 409]);
     await live.next('space');
     const me = await call<SessionBody>('GET', '/api/me', { token });
     expect(me.body.space.members.map((m) => m.name)).toEqual(['Robin', 'Kit']);
     expect((await call<Problem>('POST', '/api/invite', { token })).body.error.code).toBe('raft_full');
+  });
+
+  it('shows whose Raft a code belongs to, without using it up', async () => {
+    const { a } = await solo();
+    const { code, expiresAt } = (await call<{ code: string; expiresAt: number }>('POST', '/api/invite', { token: a.token })).body;
+    const peek = () => call('POST', '/api/spaces/peek', { body: { code } });
+    expect((await peek()).body).toEqual({ raftName: 'Test Raft', inviter: { name: 'Avery', color: '#0f766e', otter: expect.any(Object) }, expiresAt });
+    expect((await call('POST', '/api/spaces/join', { body: { code, me: PROFILE } })).status).toBe(201);
+    expect((await peek()).body.error.code).toBe('raft_full');
+    expect((await call('POST', '/api/spaces/peek', { body: { code: 'ABCD-EFGH' } })).body.error).toMatchObject({ code: 'bad_code', reason: 'unknown' });
+    // looking and joining are the same guess: they share one limit
+    const headers = { 'x-oh-test-client': uid() };
+    for (let i = 0; i < 10; i++) await call('POST', '/api/spaces/peek', { headers, body: { code: 'ABCD-EFGH' } });
+    expect((await call('POST', '/api/spaces/join', { headers, body: { code, me: PROFILE } })).status).toBe(429);
+  });
+
+  it('a join repeated after a lost answer gets the same seat', async () => {
+    const { a } = await solo();
+    const { code } = (await call<{ code: string }>('POST', '/api/invite', { token: a.token })).body;
+    const attemptId = uid();
+    const join = (id?: string) => call<SessionBody & Problem>('POST', '/api/spaces/join', { body: { code, me: PROFILE, attemptId: id } });
+    // even when both tries are on their way at once
+    const [one, two] = await Promise.all([join(attemptId), join(attemptId)]);
+    const three = await join(attemptId);
+    expect([one.status, two.status, three.status]).toEqual([201, 201, 201]);
+    expect(new Set([one, two, three].map((r) => r.body.me.id)).size).toBe(1);
+    expect(three.body.space.members).toHaveLength(2);
+    expect((await call('GET', '/api/me', { token: three.body.token })).status).toBe(200);
+    expect((await join(uid())).body.error.code).toBe('raft_full'); // the code alone is not enough
+    expect((await join()).body.error.code).toBe('raft_full');
+    expect((await join('short')).body.error.code).toBe('invalid');
+  });
+
+  it('a Raft key signs in the member who set it, until it is replaced', async () => {
+    const { a, b } = await pair();
+    const [first, second] = [uid() + uid(), uid() + uid()];
+    const put = (keyHash: unknown, token = a.token) => call('PUT', '/api/recovery/key', { token, body: { keyHash } });
+    const redeem = (keyHash: unknown) => call('POST', '/api/recovery/redeem', { body: { keyHash } });
+    expect((await call('PUT', '/api/recovery/key', { body: { keyHash: first } })).status).toBe(401);
+    expect((await put('six plain words')).status).toBe(400);
+    expect((await put(first)).body).toMatchObject({ recoveryKey: true, me: { id: a.member.id } });
+    expect((await call('GET', '/api/me', { token: b.token })).body.recoveryKey).toBe(false);
+    const back = await redeem(first);
+    expect(back).toMatchObject({ status: 201, body: { me: { id: a.member.id } } });
+    expect((await call('GET', '/api/me', { token: back.body.token })).status).toBe(200);
+    await put(second);
+    for (const wrong of [first, uid() + uid(), 'nonsense', null]) {
+      expect(await redeem(wrong)).toMatchObject({ status: 400, body: { error: { code: 'bad_code', reason: 'unknown' } } });
+    }
+    expect((await redeem(second)).status).toBe(201);
+    expect((await put(null)).body.recoveryKey).toBe(false);
+    expect((await redeem(second)).status).toBe(400);
+    const headers = { 'x-oh-test-client': uid() };
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) statuses.push((await call('POST', '/api/recovery/redeem', { headers, body: { keyHash: first } })).status);
+    expect(statuses.at(-1)).toBe(429);
+  });
+
+  it('signs out the least recently used device beyond twelve, open sockets included', async () => {
+    const { a } = await pair();
+    const sock = await Sock.open(a.token);
+    for (let i = 0; i < 12; i++) {
+      const { code } = (await call<{ code: string }>('POST', '/api/devices/link', { token: a.token })).body;
+      expect((await call('POST', '/api/devices/claim', { body: { code } })).status).toBe(201);
+    }
+    await sock.next('gone');
+    expect((await call('GET', '/api/me', { token: a.token })).status).toBe(401);
   });
 
   it('links a second device and signs it out again', async () => {
@@ -255,6 +322,30 @@ describe('documents', () => {
     }
     expect(pages).toBe(2);
     expect(ids.size).toBe(600);
+  });
+
+  it('answers many collections at once, each as if asked alone, within one page limit', async () => {
+    const { a, b } = await pair();
+    const query = (who: Party, q: unknown) => call<DocsAnswer & Problem>('POST', '/api/docs/query', { token: who.token, body: { q } });
+    await write(a, set('x', 1, { coll: 'q1' }), set('mine', 2, { coll: 'q2', private: true }), set('s', 3, { coll: 'q3', sealed: 'k' }));
+    const q: DocsQuery[] = ['q1', 'q2', 'q3', 'q4'].map((coll) => ({ coll, since: 0 }));
+    for (const who of [a, b]) {
+      expect((await query(who, q)).body.pages).toEqual(await Promise.all(q.map(({ coll }) => read(who, coll))));
+    }
+    // 700 documents do not fit into one answer: the second collection is cut short, the third is left out
+    for (let i = 0; i < 7; i++) {
+      await write(a, ...Array.from({ length: 100 }, (_, n) => set(`d${i}-${n}`, n, { coll: i < 3 ? 'big1' : 'big2' })));
+    }
+    const first = (await query(a, [{ coll: 'big1', since: 0 }, { coll: 'big2', since: 0 }, { coll: 'q1', since: 0 }])).body.pages;
+    expect(first.map((p) => [p.docs.length, p.more])).toEqual([[300, false], [200, true]]);
+    const rest = (await query(a, [{ coll: 'big2', since: first[1]!.seq, cont: true }, { coll: 'q1', since: 0 }])).body.pages;
+    expect(rest.map((p) => [p.docs.length, p.more])).toEqual([[200, false], [1, false]]);
+
+    for (const bad of [undefined, [], [{}], [{ coll: 'a b', since: 0 }], [{ coll: 'a', since: -1 }], [{ coll: 'a', since: '0' }], ['a']]) {
+      expect((await query(a, bad)).status).toBe(400);
+    }
+    expect((await query(a, Array(201).fill({ coll: 'a', since: 0 }))).status).toBe(413);
+    expect((await query({ ...a, token: 'x' }, q)).status).toBe(401);
   });
 });
 

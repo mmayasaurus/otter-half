@@ -25,6 +25,8 @@ export interface OwnedDoc {
   hold?: { by: MemberId; at: ServerTime };
   /** what was spent (for refunds later) */
   paid?: Price;
+  /** the key the wallet was paid with: undoes a purchase that was cut short, and serves refunds later */
+  payKey?: string;
   /** the twin instance of a duo wearable */
   pair?: string;
   inUse?: string; meta?: ItemMeta;
@@ -43,7 +45,7 @@ export interface AskDoc {
   stateBy?: MemberId; stateAt?: ServerTime; ownedIds?: string[];
 }
 export interface FlagDoc { at: ServerTime }
-export interface PendingMarker { ids: string[]; phase: 'intent' | 'spent'; at: ServerTime }
+export interface PendingMarker { ids: string[]; phase: 'intent' | 'spent'; at: ServerTime; payKey?: string }
 
 /** A document as the pure functions see it: its id and its data. */
 export interface Row<T> { id: string; data: T }

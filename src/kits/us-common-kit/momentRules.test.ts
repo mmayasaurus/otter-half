@@ -22,9 +22,12 @@ describe('US_MOMENTS', () => {
     for (const [kind, def] of Object.entries(US_MOMENTS)) {
       expect(FEATURES, kind).toContain(def.feature);
       if (def.silent) {
-        expect(Object.keys(def).sort(), kind).toEqual(['feature', 'silent']);
+        expect(Object.keys(def).sort(), kind).toEqual(['feature', 'reason', 'silent']);
         continue;
       }
+      // Whatever can pay says why in words; nobody ever reads "question.pair".
+      expect(def.reason.length, kind).toBeLessThanOrEqual(40);
+      if (def.actor || def.raft) expect(def.reason, kind).toMatch(/^[A-Z][^.]+$/);
       if (def.actor) {
         expect(def.actor.shells ?? 0, kind).toBeGreaterThanOrEqual(0);
         expect(def.actor.shells ?? 0, kind).toBeLessThanOrEqual(5);
@@ -62,7 +65,7 @@ describe('planMoment', () => {
     const p = plan('question.pair', { key: '2026-12-25' });
     expect(p).toEqual({
       mark: { id: markId('question.pair', '2026-12-25'), data: { k: 'question.pair', d: '2026-12-25' } },
-      raftGrant: { feature: 'us-tide-question', reason: 'question.pair', pearls: 1, xp: 5, key: 'us:question.pair:2026-12-25' },
+      raftGrant: { feature: 'us-tide-question', reason: 'Both answered the Tide Question', pearls: 1, xp: 5, key: 'us:question.pair:2026-12-25' },
       feed: {
         feature: 'us-tide-question', text: "answered today's Tide Question together", icon: '🌊', together: true,
         key: 'us:question.pair:2026-12-25',
@@ -80,7 +83,7 @@ describe('planMoment', () => {
     ]);
     expect(asks.map((p) => p.bumpCountTo)).toEqual([1, 2, 3, undefined, undefined]);
     expect(asks.every((p) => p.inc?.field === 'ripplesSent' && p.inc.by === 1)).toBe(true);
-    expect(asks[0].actorGrant).toMatchObject({ feature: 'us-ripples', reason: 'ripple.sent', shells: 1, xp: 1 });
+    expect(asks[0].actorGrant).toMatchObject({ feature: 'us-ripples', reason: 'Sent a ripple', shells: 1, xp: 1 });
     expect(asks[0]).not.toHaveProperty('raftGrant');
     expect(asks[0]).not.toHaveProperty('feed');
   });
@@ -110,9 +113,9 @@ describe('planMoment', () => {
     const ref: UsRef = { module: 'us-dates', kind: 'plan', id: 'p1', title: 'Harbour picnic', emoji: '🧺' };
     const mine = plan('date.done', { key: 'p1', about: ref });
     const theirs = plan('date.done', { key: 'p1', about: ref }, { tag: 'zzzzzzz' });
-    expect(mine.actorGrant).toEqual({ feature: 'us-dates', reason: 'date.done', shells: 5, key: 'us:date.done:p1:17q8sej' });
+    expect(mine.actorGrant).toEqual({ feature: 'us-dates', reason: 'Went on a date', shells: 5, key: 'us:date.done:p1:17q8sej' });
     expect(theirs.actorGrant?.key).toBe('us:date.done:p1:zzzzzzz');
-    expect(mine.raftGrant).toEqual({ feature: 'us-dates', reason: 'date.done', pearls: 2, xp: 15, key: 'us:date.done:p1' });
+    expect(mine.raftGrant).toEqual({ feature: 'us-dates', reason: 'Went on a date', pearls: 2, xp: 15, key: 'us:date.done:p1' });
     expect(theirs.raftGrant).toEqual(mine.raftGrant);
     expect(mine.feed).toEqual({
       feature: 'us-dates', text: 'went on a date: Harbour picnic', icon: '🕯️', link: '/f/us-dates/plan/p1', together: true,
@@ -160,8 +163,8 @@ describe('planMoment', () => {
   it('formats reward keys and mark ids as documented', () => {
     expect(plan('bottle.opened', { key: 'b7' }).actorGrant?.key).toBe('us:bottle.opened:b7:17q8sej');
     expect(plan('bottle.opened', { key: 'b7' }).mark?.id).toMatch(/^m\.bottle_opened\.[0-9a-z]{14}$/);
-    expect(plan('thanks.stamp', {}).actorGrant).toEqual({ feature: 'us-jar', reason: 'thanks.stamp', xp: 1, key: 'us:thanks.stamp:17q8sej:2026-12-25:1' });
-    expect(plan('first.logged', { key: 'f1' }).raftGrant).toEqual({ feature: 'us-dates', reason: 'first.logged', xp: 5, key: 'us:first.logged:f1' });
+    expect(plan('thanks.stamp', {}).actorGrant).toEqual({ feature: 'us-jar', reason: 'Said I saw that', xp: 1, key: 'us:thanks.stamp:17q8sej:2026-12-25:1' });
+    expect(plan('first.logged', { key: 'f1' }).raftGrant).toEqual({ feature: 'us-dates', reason: 'Tried something new', xp: 5, key: 'us:first.logged:f1' });
   });
 });
 
@@ -194,6 +197,16 @@ describe('kit extensions other modules asked for', () => {
     expect(plan('list.packed', { key: 'l1', text: 'packed for Lisbon' }).feed?.text).toBe('packed for Lisbon');
     expect(plan('list.packed', { key: 'l1', text: 'Lisbon' }).feed?.text).toBe('packed for Lisbon');
     expect(plan('squeeze.milestone', { key: '10', text: 'held paws for the 10th time' }).feed?.text).toBe('held paws for the 10th time');
+  });
+
+  it('names a treat in the feed, and pays without a line when asked to', () => {
+    expect(plan('tab.treat', { text: 'pancakes' }).feed).toMatchObject({ text: 'made it a treat: pancakes', icon: '🎀' });
+    expect(plan('tab.treat', {}).feed?.text).toBe('made it a treat');
+    expect(plan('win.cheered', {}).feed?.text).toBe('cheered a win');
+    const alone = plan('list.run-landed', { noFeed: true });
+    expect(alone.feed).toBeUndefined();
+    expect(alone.actorGrant).toMatchObject({ shells: 3, xp: 2 });
+    expect(alone.inc).toEqual({ field: 'runsLanded', by: 1 });
   });
 
   it('falls back to the bare line for an empty text', () => {

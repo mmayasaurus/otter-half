@@ -34,7 +34,7 @@ export function GhostBar({ run, elapsedMs, member, label, myScore, scale, compac
       <div
         role="progressbar" aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(Math.max(score, 0), max)}
         aria-label={fill(S.ghostPoints, { label: shown, n: score })}
-        className={cx('relative min-w-0 grow rounded-pill bg-surface-2', compact ? 'h-6' : 'h-9')}
+        className={cx('relative min-w-0 grow rounded-pill bg-surface-2', compact ? 'h-[24px]' : 'h-[36px]')}
       >
         <span className="absolute inset-x-3 top-1/2 h-0 -translate-y-1/2 border-t-2 border-dotted border-line-strong/50" />
         <motion.span
@@ -49,7 +49,7 @@ export function GhostBar({ run, elapsedMs, member, label, myScore, scale, compac
             transition={{ duration: still ? 0 : 0.25, ease: 'easeOut' }}
           />
         )}
-        <motion.span className="absolute top-1/2 -mt-3 h-6 w-6" initial={false} animate={{ left: left(score) }} transition={{ duration: still ? 0 : 0.25, ease: 'easeOut' }}>
+        <motion.span className="absolute top-1/2 -mt-[12px] h-[24px] w-[24px]" initial={false} animate={{ left: left(score) }} transition={{ duration: still ? 0 : 0.25, ease: 'easeOut' }}>
           {count > 0 && !done && !still && (
             <motion.span
               key={`ripple${count}`} className="absolute inset-0 rounded-pill border-2 border-cove"
@@ -58,7 +58,7 @@ export function GhostBar({ run, elapsedMs, member, label, myScore, scale, compac
           )}
           <motion.span
             key={still ? 'still' : count}
-            className={cx('grid h-6 w-6 place-items-center overflow-hidden rounded-pill border border-dashed border-ink-3', done ? 'opacity-85' : 'opacity-60')}
+            className={cx('grid h-[24px] w-[24px] place-items-center overflow-hidden rounded-pill border border-dashed border-ink-3', done ? 'opacity-85' : 'opacity-60')}
             initial={false} animate={still || count === 0 ? { y: 0 } : { y: [0, -4, 0] }} transition={{ duration: 0.25 }}
           >
             <OtterAvatar look={ghost?.otter ?? DEFAULT_OTTER_LOOK} size={24} animated={false} mood={done ? 'sleepy' : 'calm'} />

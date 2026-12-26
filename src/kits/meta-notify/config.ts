@@ -4,7 +4,7 @@ import type { NotifyConfig, NotifyPrefs } from './types';
 export const NOTIFY_CONFIG: Readonly<NotifyConfig> = {
   limits: { title: 60, body: 120, tag: 120, feedLine: 90, dedupeKey: 80 },
   burstWindowMs: 120_000,
-  toast: { ms: 4_500, longMs: 8_000, gapMs: 240, maxQueue: 3, freshMs: 60_000, heldFreshMs: 300_000, chimeGapMs: 3_000 },
+  toast: { ms: 4_500, longMs: 8_000, gapMs: 240, maxQueue: 3, freshMs: 60_000, heldFreshMs: 300_000, chimeGapMs: 3_000, undoMs: 5_000 },
   launch: { windowMs: 60_000, minHiddenMs: 5_000, explicitWaitMs: 3_000 },
   quietHoursDefault: { on: true, start: '21:30', end: '08:00' },
   quietTideHours: [1, 4, 24],
@@ -36,6 +36,9 @@ export const DEFAULT_PREFS: Readonly<NotifyPrefs> = {
   quietUntil: null,
   discreet: false,
 };
+
+/** For a turn whose notice and feature brought no icon. */
+export const TURN_ICON = '🛶';
 
 /** The section 11 inbox collection. Read here; written only through the services. */
 export const CORE_INBOX = 'core.inbox';

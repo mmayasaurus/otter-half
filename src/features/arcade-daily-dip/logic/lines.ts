@@ -8,15 +8,14 @@ export type { LineSet };
 export interface LineFacts {
   /** The two results cannot be compared: different rules versions, or different pools. */
   mixed: boolean;
-  /** There is a pair score. */
-  rated: boolean;
   /** Both dipped, but not both on the day itself. */
   late: boolean;
-  /** I am the one who dipped later. */
-  iCaughtUp: boolean;
+  /** Of the two, my result was the later one. */
+  iWasLater: boolean;
   /** Equal scores. */
   level: boolean;
   halves?: { mine: number; theirs: number };
+  /** The band of the pair score; undefined when the day has none. */
   band?: TideBand;
 }
 
@@ -24,8 +23,8 @@ const CLOSE = 3;
 
 export function lineSetFor(f: LineFacts): LineSet {
   if (f.mixed) return 'mixed';
-  if (!f.rated || !f.band) return 'unrated';
-  if (f.late) return f.iCaughtUp ? 'late-me' : 'late';
+  if (!f.band) return 'unrated';
+  if (f.late) return f.iWasLater ? 'late-me' : 'late';
   if (f.level) return 'dead-heat';
   if (f.halves && Math.abs(f.halves.mine - f.halves.theirs) <= CLOSE) return 'close';
   return f.band;

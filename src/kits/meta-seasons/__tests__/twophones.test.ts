@@ -26,7 +26,7 @@ const SHELLS: Record<string, [number, number]> = {
 interface World {
   server: MemoryServer; day: string; ms: number; chart: ChartDayIn[]; openedAt: number | null;
   paid: Map<string, string>; purse: { shells: number; pearls: number }; grantFails: boolean; grantPending: boolean;
-  notices: NoticeInput[]; feed: FeedPost[]; stats: Record<string, number>; cards: string[]; resolved: string[];
+  notices: NoticeInput[]; feed: FeedPost[]; stats: Record<string, number>; cards: string[]; cardFails: boolean; resolved: string[];
 }
 interface Phone { core: Core; data: MemoryPhone; run: Runner['run'] }
 
@@ -50,7 +50,10 @@ function phone(id: string): Phone {
     preview: () => ({ shells: 0, pearls: 0, bondXp: 0 }),
     notify: async (n) => void w.notices.push(n), post: async (f) => void w.feed.push(f),
     resolve: async (tag, whose = 'me') => void w.resolved.push(`${tag} ${whose}`), bump: (s, by = 1) => void (w.stats[s] = (w.stats[s] ?? 0) + by),
-    saveCard: async (c) => void w.cards.push(c.id),
+    async saveCard(c) {
+      if (w.cardFails) throw new Error('no room');
+      w.cards.push(c.id);
+    },
   };
   const core = createCore(data, () => p);
   return { core, data, run: createRunner(core).run };
@@ -73,7 +76,7 @@ let b: Phone;
 beforeEach(() => {
   w = {
     server: memoryServer({ members: [A, B], createdAt: A.joinedAt, now: T0 }), day: '2027-01-04', ms: T0, chart: [], openedAt: T0,
-    paid: new Map(), purse: { shells: 0, pearls: 0 }, grantFails: false, grantPending: false, notices: [], feed: [], stats: {}, cards: [], resolved: [],
+    paid: new Map(), purse: { shells: 0, pearls: 0 }, grantFails: false, grantPending: false, notices: [], feed: [], stats: {}, cards: [], cardFails: false, resolved: [],
   };
   a = phone('ma');
   b = phone('mb');
@@ -166,6 +169,33 @@ describe('two phones walk a path', () => {
     expect(await repairClaims(b.core)).toBe(1);
     expect(await repairClaims(a.core)).toBe(0);
     expect(w.purse.shells).toBe(20);
+  });
+
+  it('repairs the other claims when one of them cannot be paid', async () => {
+    stamp('2027-01-04', 2);
+    await both(a, b);
+    w.grantFails = true;
+    await claimStep(a.core, 'frostglass', 1);
+    await claimStep(a.core, 'frostglass', 2);
+    w.grantFails = false;
+    await a.data.merge(COLL.claims, 'path.frostglass.1', { key: 'milestone.unknown' });
+    await expect(repairClaims(a.core)).rejects.toThrow('no such key');
+    expect(a.core.snap().claims.get('path.frostglass.2')?.settled).toBe(true);
+    expect(w.purse.shells).toBe(20);
+  });
+
+  it('asks for the keepsake again when it could not be saved', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (let i = 0; i < 28; i++) await a.data.set(stepsColl('sunwake'), `old.${i}`, { day: '2026-01-01', slot: 's1', at: 1 });
+    w.cardFails = true;
+    await a.run();
+    expect(w.feed.some((f) => f.kind === 'path.finished')).toBe(false);
+    w.cardFails = false;
+    await a.run();
+    await a.run();
+    expect(w.cards).toEqual(['sunwake']);
+    expect(w.feed.filter((f) => f.kind === 'path.finished')).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it('keeps a claim unsettled while the grant is only queued', async () => {
@@ -348,6 +378,19 @@ describe('seasons', () => {
     goTo('2027-03-02');
     await both(a, b);
     expect(w.notices).toHaveLength(before);
+  });
+});
+
+describe('the store', () => {
+  it('hands out the same values until they change', async () => {
+    await both(a, b);
+    const before = a.core.snap();
+    await a.data.set(COLL.marks, 'something', { at: 1, by: 'ma' });
+    const after = a.core.snap();
+    expect(after).not.toBe(before);
+    for (const k of ['now', 'yourDays', 'earned', 'settings'] as const) expect(after[k]).toBe(before[k]);
+    await addYourDay(b.core, { label: 'New', month: 5, day: 9, kind: 'custom' });
+    expect(a.core.snap().yourDays).not.toBe(before.yourDays);
   });
 });
 

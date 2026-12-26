@@ -41,7 +41,7 @@ function BuySheet({ item, onClose }: { item: SetItem | null; onClose: () => void
               label: t('btn.undo'),
               onClick: () => void sets.undoBuy(item.id, ledgerId).then((back) => {
                 if (back) toast(t('buy.undone', { n: price }), { icon: '🐚' });
-              }),
+              }, () => toast(t('buy.offline'), { icon: '🐚' })),
             },
           } : {}),
         });

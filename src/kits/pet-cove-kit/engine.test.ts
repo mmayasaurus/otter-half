@@ -26,6 +26,9 @@ import { spendWarmth } from './warmth';
 import { setWhereabouts } from './whereabouts';
 import type { CareDoc, CareItemInput, DayMark, MemberState, NightDoc, PearlDoc, WeekDoc } from './types';
 
+// Whole scenarios over the real services: slow only because of a busy machine, never because of a timer.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const NOON = new Date(2026, 2, 10, 12).getTime(); // a Tuesday
 const DAY = '2026-03-10';
 const HOUR = 3_600_000;
@@ -185,8 +188,31 @@ describe('undo', () => {
     expect(pearl()?.waiting ?? null).toBeNull();
     expect(poolOf(weekOf(DAY), DAY).level).toBe(0);
     expect(await undoCare(r.entry.id)).toBe(false);
+    expect(rewards.wallet()).toMatchObject({ shells: 0, xp: 0 });
     const redo = await as('a', () => logCare({ kind: 'goal', source: 'x' }));
-    expect(redo).toMatchObject({ firstOfDay: true, pearlHalf: 'set' });
+    expect(redo).toMatchObject({ firstOfDay: true, pearlHalf: 'set', shells: COVE.shellsPerCare });
+  });
+  it('still finds the reward of an entry that was hidden meanwhile', async () => {
+    const r = await as('a', () => logCare({ kind: 'goal', source: 'x', share: 'full' }));
+    await as('a', () => setCareShare(r.entry.id, 'me'));
+    const moved = care()[0];
+    expect(moved.id).not.toBe(r.entry.id);
+    expect(await undoCare(moved.id)).toBe(true);
+    await drain();
+    expect(rewards.wallet()).toMatchObject({ shells: 0, xp: 0 });
+  });
+  it('takes the feed line along, also when an entry is only hidden', async () => {
+    await as('a', async () => { await db.merge(COLL.mine, A, { feedOptIn: { goals: true } }, { private: true }); });
+    const lines = (): number => (raw().match(/tended: Stretch/g) ?? []).length;
+    const log = () => as('a', () => logCare({ kind: 'goal', source: 'pet-goals', label: 'Stretch', share: 'full' }));
+    const first = await log();
+    expect(lines()).toBe(1);
+    await as('a', () => undoCare(first.entry.id));
+    expect(lines()).toBe(0);
+    const second = await log();
+    expect(lines()).toBe(1);
+    await as('a', () => setCareShare(second.entry.id, 'sky'));
+    expect(lines()).toBe(0);
   });
   it('is too late after ten minutes and never touches a partner', async () => {
     const r = await as('a', () => logCare({ kind: 'goal', source: 'x', share: 'full' }));

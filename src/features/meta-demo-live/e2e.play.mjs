@@ -92,16 +92,11 @@ export default async function ({ a, b, shot, step, expect, open }) {
   });
   await shot('result');
 
-  const rematch = async (first) => {
-    await first.getByRole('button', { name: 'Race again' }).click();
-    await expect(ready(a)).toBeVisible({ timeout: 10000 });
-    await expect(ready(b)).toBeVisible({ timeout: 10000 });
+  await step('rematch, and this time A reloads mid-race: whoever hosted, the race survives', async () => {
+    await b.getByRole('button', { name: 'Race again' }).click();
+    for (const p of [a, b]) await expect(ready(p)).toBeVisible({ timeout: 10000 });
     await ready(a).click();
     await ready(b).click();
-  };
-
-  await step('rematch, and this time A reloads mid-race: whoever hosted, the race survives', async () => {
-    await rematch(b);
     await Promise.all([burst(a, 3), burst(b, 2)]);
     await expect(b.getByTestId('their-taps')).toHaveText('3');
     await expect(a.getByTestId('their-taps')).toHaveText('2');
@@ -113,8 +108,17 @@ export default async function ({ a, b, shot, step, expect, open }) {
     await expect(a.getByTestId('race-result')).toHaveText('You win!', { timeout: 10000 });
   });
 
+  await step('B, now the host, walks off after the result: A can still go back to the lobby, and B can return', async () => {
+    await open(b, '/');
+    await a.getByRole('button', { name: 'Race again' }).click();
+    await expect(a.getByTestId('live-lobby')).toHaveAttribute('data-scene', 'nearby', { timeout: 10000 });
+    await open(b, '/race');
+    await expect(a.getByTestId('live-lobby')).toHaveAttribute('data-scene', 'gather', { timeout: 10000 });
+  });
+
   await step('B leaves mid-race: A is told, and the race is frozen', async () => {
-    await rematch(a);
+    await ready(a).click();
+    await ready(b).click();
     await shot('countdown', { settle: 0 });
     await Promise.all([burst(a, 1), burst(b, 1)]);
     await open(b, '/');

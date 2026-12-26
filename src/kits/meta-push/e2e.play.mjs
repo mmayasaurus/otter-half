@@ -39,7 +39,7 @@ export default async function ({ a, b, shot, step, goto, expect }) {
     await both((p) => expect(p.getByText('The sheet answered: not-asked')).toBeAttached());
   });
 
-  for (const [id, line] of [['offline', 'At sea.'], ['install', 'on your Home Screen'], ['unsupported', "can't do notifications"]]) {
+  for (const [id, line] of [['offline', 'At sea.'], ['install', 'on your Home Screen'], ['unsupported', 'not part of this Raft yet']]) {
     await step(`no dead button: ${id}`, async () => {
       await open(id);
       await both((p) => expect(p.getByRole('dialog').getByText(line)).toBeVisible());
@@ -58,7 +58,7 @@ export default async function ({ a, b, shot, step, goto, expect }) {
 
   await step('the whole page fits a phone', async () => {
     await open('');
-    for (const [name, title] of [['page-lamp', 'The lamp'], ['page-phone', 'A pretend phone'], ['page-lock', 'On the lock screen']]) {
+    for (const [name, title] of [['page-lamp', 'The lamp'], ['page-card', 'In the Locker'], ['page-phone', 'A pretend phone'], ['page-lock', 'On the lock screen']]) {
       await both((p) => p.getByRole('heading', { name: title }).evaluate((el) => el.scrollIntoView({ block: 'start' })));
       await a.waitForTimeout(300);
       await shot(name);
@@ -72,5 +72,13 @@ export default async function ({ a, b, shot, step, goto, expect }) {
     await a.waitForTimeout(2500);
     await both((p) => expect(p.getByText('Want a wave when')).toHaveCount(0));
     await shot('app');
+  });
+
+  await step('the Locker shows this phone, truthfully', async () => {
+    await both((p) => goto(p, '/settings/notifications'));
+    await both((p) => expect(p.getByRole('heading', { name: 'This phone' })).toBeVisible());
+    await both((p) => expect(p.getByRole('button', { name: 'Turn on', exact: true })).toHaveCount(0));
+    await a.waitForTimeout(1200);
+    await shot('locker');
   });
 }

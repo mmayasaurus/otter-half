@@ -97,8 +97,10 @@ const { round, submit, markSeen } = useSealedRound<Pick>(M, roundId, { closesAt,
 const finish = async (result: Pick): Promise<void> => {
   const { completedPair } = await submit(result);
   await wordMoment(M, { type: 'finished', ref: roundId, mode: 'versus' });
-  if (completedPair) await wordMoment(M, { type: 'together', ref: roundId, reason: 'both-played' });
+  if (completedPair) await together();
 };
+// Also after the reveal: when both finish in the same second, neither submit sees a complete pair. Paid once.
+const together = () => wordMoment(M, { type: 'together', ref: roundId, reason: 'both-played' });
 
 <SealedWaiting
   round={round} moduleId={M} closesAt={closesAt} mine={<MyResult r={round.mine} />}
@@ -108,7 +110,8 @@ const finish = async (result: Pick): Promise<void> => {
 <SealedRevealCard
   key={roundId} title="Today's tide" ready={round.phase !== 'opening'} instant={round.phase === 'seen'}
   left={<MyResult r={round.mine} />} right={<MyResult r={round.theirs} />}
-  verdict={duoLine('win-by', roundId, { w: winnerName, d: difference })} verdictTone="win" onDone={markSeen}
+  verdict={duoLine('win-by', roundId, { w: winnerName, d: difference })} verdictTone="win"
+  onDone={() => { markSeen(); void together(); }}
 />
 ```
 
@@ -214,7 +217,8 @@ On the device only: which rounds were watched and which moments were paid (the l
 - **Quiet repeats.** An `instant` reveal has no sound or burst. The replay button is hidden under reduced motion.
 - **Copy.** The second `opening` line appears only when this phone is offline, and `closed.theirs` never says "yesterday".
 - **Recall** also removes the recipient's inbox item, and refuses mail that has not reached the server yet.
-- The demo lives in `dev/`, not `demo/`.
+- **Very wide results** scroll sideways inside their stacked slot. `MailList` moves the status under the title at large text sizes.
+- `strings.ts` also exports the flat `STRINGS` record that the repository's copy lint (`meta-voice`) reads.
 
 ## Later (not built)
 

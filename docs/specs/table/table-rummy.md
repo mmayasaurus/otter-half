@@ -139,7 +139,8 @@ One column, no page scroll. The shell gives about 436 px of View at 360 × 640. 
 | **Strip** | 44 px | Left: sort button (icon). Middle: "In hand 43". Right: one contextual button (3.4). |
 | **Hand** | 174 px (two rows) or about 125 px (one row) | `<Hand multi zone="hand" groups newest onTap onPlay>` |
 
-`layout = { multiStep: true, minViewPx: 410 }`. The primary label stays **End turn**.
+`layout = { multiStep: true, minViewPx: 410, ownSounds: true }`. The primary label stays the shell's default for `multiStep`, **End turn**.
+`ownSounds` because the card animator plays the landing sounds.
 
 - **Do not pass `sortButton` or `onReorder` to `Hand`.** Either one adds a 44 px toolbar and the hand grows to 218 px, which does not
   fit. The strip's button calls `sortBy` from `const order = useHandOrder(matchId + '.' + me, view.hands[me])`, alternating suits and ranks.
@@ -566,7 +567,10 @@ arrangement reaching it uses the taken card in a meld or lay-off. If hand plus d
 | `evalNoise` | 60 | 40 | 6 |
 
 `thinkMs` keeps the kit's defaults. The policy tells levels apart by its `level` argument. `disclosures`: Ripple "Ripple never worries about what it hands you." · Swell "Swell forgets which cards you
-picked up." · Surge "Surge remembers what you picked up from the pile, and may hold a hand back to go rummy when that counts double." Hints stay on for solo.
+picked up." · Surge "Surge remembers what you picked up from the pile, and may hold a hand back to go rummy when that counts double."
+
+**Hint** (solo, the shell's lamp, `ViewProps.hint`). Draw or take: glow that pile. `end`: `say(hintLine(move, view))`, a pure function in `content.ts` that names
+the first thing to do: "The Tide would lay three sevens and let the K♦ go." or "The Tide would keep its hand and let the K♦ go." Never copy it into the draft.
 
 **Measured** with these numbers, 200 matches each, seven cards to 25 with doubling: Swell beat Ripple in 83 %, Surge beat Swell in 85 %. `near` of 30 beat 0, 15, 45 and 60 head to head. Holding back
 won 52 % to 54 % of decided matches against the same bot without it. That is within chance for the sample, so treat it as character, not strength.
@@ -666,7 +670,7 @@ This module calls no platform service. It gives core `scores`, `outcome`, `feats
 - **Stats:** core's plays, wins, draws, best score, first or second mover, solo by level.
 - **`scoreLines(final)`:** one row per scored hand, "Hand 3" or "Hand 3 · rummy" or "Hand 3 · stock dry", points in the scorer's column and "–" in the other. Classic can run past 20 hands, so with more than
   eight rows the oldest merge into "Hands 1–14" with their sums, leaving eight in all. For One hand, show the rows of 3.6 instead.
-- **`luck(turns, final)`** reads the unmasked `final.tally`:
+- **`luck(turns, final, names)`** reads the unmasked `final.tally`:
 
 | Line | Values | Expected |
 |---|---|---|
@@ -886,3 +890,12 @@ If time runs short, cut in this order: rules demos to static pictures, the "Some
 - **One phone** when the kits offer it, checked with the curtain between turns.
 - **Fair Shake replay** of a finished hand with both sides open.
 - **"The seven you gave me"**: a small line in the panel naming the partner's meld that took most of the winner's strays.
+
+---
+
+## Changes
+
+After the first version, 26 December:
+
+- `layout.ownSounds`; `luck` takes `names` (3.2, 7).
+- How the View shows the Tide's hint (4.10).

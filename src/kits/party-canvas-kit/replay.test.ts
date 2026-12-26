@@ -132,10 +132,13 @@ describe('Playout', () => {
     const j = rig();
     const full = fixtureSpiral().strokes[0];
     j.out.shown({ aspect: 1, strokes: [a], active: { ...full, pts: full.pts.slice(0, 300) } });
+    // The end of the line still bends, so it is not on the page for good: a corner drawn next leaves no spur.
+    const line = flattenStroke(full, 1);
+    expect(j.solid).toEqual(line.slice(0, j.solid.length));
+    expect(j.loose()).toBeGreaterThan(0);
     j.out.append({ aspect: 1, strokes: [a, full], active: null });
     j.out.finish();
-    const line = flattenStroke(full, 1);
-    expect(j.solid.length).toBeLessThan(line.length);
-    expect(j.solid).toEqual(line.slice(-j.solid.length));
+    expect(j.solid).toEqual(line);
+    expect(j.loose()).toBe(0);
   });
 });

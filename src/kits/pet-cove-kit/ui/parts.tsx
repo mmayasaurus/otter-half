@@ -36,7 +36,8 @@ export function useNotices(): void {
 export function explain(error: unknown): string {
   if (error instanceof CoveError && error.code === 'done-for-today') return TODAY.alreadyDone;
   if (error instanceof CoveError && error.code === 'not-yours') return TODAY.notYours;
-  if (!(error instanceof CoveError) && !(error instanceof OfflineError)) console.warn('[pet-cove-kit] an action did not go through', error);
+  if (error instanceof OfflineError) return TODAY.offline;
+  if (!(error instanceof CoveError)) console.warn('[pet-cove-kit] an action did not go through', error);
   return TODAY.hiccup;
 }
 

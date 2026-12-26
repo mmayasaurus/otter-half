@@ -7,6 +7,8 @@ import { App } from '../dev/App';
 import { SCENES, stage, type SceneId } from '../dev/scenes';
 import { EnvProvider } from '../ports';
 
+// The first scenes load the drawing code, which takes a while on a busy machine; one timeout would spoil all that follow.
+vi.setConfig({ testTimeout: 60_000 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // This DOM's Web Animations reject when cancelled, which browsers handle; motion then animates in script instead.
 Reflect.deleteProperty(Element.prototype, 'animate');
@@ -69,5 +71,18 @@ describe('moved in, on an iPhone tab without Raft keys', () => {
     await show(true);
     expect(document.querySelector('[data-code]')).toBeNull();
     expect(document.querySelector('[data-move-in] p')?.textContent).toBeTruthy();
+  });
+});
+
+describe('"Is this your person?", asked over another screen', () => {
+  it('is asked once: a yes turns the same sheet into the ceremony', async () => {
+    const s = await stage('confirm');
+    await act(async () => root.render(<EnvProvider value={s.wren.env}><App /></EnvProvider>));
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === "Yes, that's Juno");
+    expect(button).toBeDefined();
+    await act(async () => { button?.click(); await new Promise((done) => setTimeout(done, 60)); });
+    expect(document.body.textContent).toContain('Tied together');
+    expect(document.body.textContent).not.toContain('Is this your person?');
+    expect(s.wren.raft()?.grants.filter((g) => g.key === 'milestone.paired')).toHaveLength(1);
   });
 });

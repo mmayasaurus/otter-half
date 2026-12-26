@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
-import { useNav } from '@/core/nav';
+import { go } from '@/core/nav';
 import { now, useConnection, useSession } from '@/core/sdk';
 import { Button, EmptyState, PartnerGate, SegmentedControl, Sheet, Stack, TextArea, TextField, cx, formatDay, formatTime, toast } from '@/core/ui';
 import { Otter, equip } from '@/kits/pet-otter-kit';
@@ -38,7 +38,6 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
   const { online } = useConnection();
   const things = useWrappable();
   const left = useGiftsLeft();
-  const nav = useNav();
   const wraps = useMemo(() => findItems({ kind: 'wrap' }), []);
   const [picked, setPicked] = useState<string[]>(preset ?? []);
   const [wrap, setWrap] = useState<ItemId>(DEFAULT_WRAP);
@@ -105,7 +104,7 @@ function GiftSheetBody({ open, onClose, preset, onSent, ref, giftRef, ctx }: Gif
         <PartnerGate compact title={S.gift.error.unpaired} body={null}>
           {things.length === 0 ? (
             <EmptyState compact icon="🧺" title={S.gift.empty} body={S.gift.emptyBody}
-              action={ctx?.link ? <Button variant="secondary" onClick={() => { onClose(); nav.go(ctx.link as string); }}>{S.gift.toMarket}</Button> : undefined} />
+              action={ctx?.link ? <Button variant="secondary" onClick={() => { onClose(); go(ctx.link as string); }}>{S.gift.toMarket}</Button> : undefined} />
           ) : (
             <Stack gap={5}>
               <Things things={shown} picked={picked} full={full} onToggle={(id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))} />

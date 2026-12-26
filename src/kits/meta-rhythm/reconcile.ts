@@ -13,7 +13,7 @@ import { crew, db, serverNow } from './platform';
 import { port } from './ports';
 import { receiptFor, receiptsSettled } from './purse';
 import { countDays } from './raftdays';
-import { dayPairId } from './stamp';
+import { dayPairId, healDays } from './stamp';
 import { allDays, isCaughtUp, pawState, raftState, start, subscribe, whenLoaded, zoneOf } from './store';
 import type { WeekDoc, ZoneDoc } from './docs';
 import { t } from './strings';
@@ -58,6 +58,7 @@ async function run(): Promise<void> {
   await whenLoaded();
   if (!crew()) return;
   await writeZone();
+  await healDays();
   await countDays();
   await countTides();
   await resolvePending();

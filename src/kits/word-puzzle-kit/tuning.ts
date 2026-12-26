@@ -20,7 +20,7 @@ export const RING_RULES: Readonly<{
   /** The count a custom ring aims for. */
   customTarget: number;
 }> = { ...RING_PACK_LIMITS, customRequired: [12, 60], customTarget: 30 };
-/** The smallest pack we are willing to ship: a year without a repeat. */
+/** The smallest pack we are willing to ship, in rings and in letter sets: a year without a repeat. */
 export const RING_PACK_MIN = 366;
 export const RING_TRIES = 300;
 /** Required floor for the second, softer round of tries in `generateRing`. */

@@ -7,5 +7,6 @@ export default defineShell({
       { id: 'runtime', order: 90, load: () => import('./ui/PushRuntime') },
       { id: 'offer', order: 91, load: () => import('./ui/PushOfferChip') },
     ],
+    'meta-settings.push': [{ id: 'card', load: () => import('./ui/PushStateCard') }],
   },
 });

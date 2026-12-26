@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { haptics, prefersReducedMotion, sfx } from '@/core/fx';
 import { cx } from '@/core/ui';
-import { COPY } from './constants';
+import { COPY, PALETTE, PALETTE_DARK, TIDY_MAX_POINTS } from './constants';
 import { allowedColors, allowedWidths, eraserAllowed, strokeCap, undoAllowed } from './constraints';
 import { emptyDrawing } from './drawing';
 import { pointCount, quantise, totalPoints } from './geometry';
@@ -23,8 +23,6 @@ import { drawerOf } from './useLiveInk';
 import type { DrawConstraints, Drawing, DrawPadProps, DrawTool, PadLimit, Stroke } from './types';
 
 const NOTE_MS = 2600;
-/** up to this many points a committed stroke is followed by a full repaint (a few ms) */
-const TIDY_MAX_POINTS = 4000;
 
 export function DrawPad(p: DrawPadProps) {
   if (p.ink?.role === 'watch') {
@@ -219,7 +217,12 @@ function Pad({
         if (!now.current.readOnly && !document.hidden) sfx.play('tick');
       });
     }
-    timers.push(setTimeout(() => engine.expire(), Math.max(0, left) + 1));
+    // A timer may fire a moment before the drawing clock gets there: look again until the pad has locked.
+    const lock = (): void => {
+      engine.expire();
+      if (!engine.state().timeUp) timers.push(setTimeout(lock, 5));
+    };
+    timers.push(setTimeout(lock, Math.max(0, left) + 1));
     return () => timers.forEach(clearTimeout);
   }, [engine, maxMs, pad.running, pad.timeUp, say]);
 
@@ -335,7 +338,7 @@ function Pad({
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 grid place-items-center p-4 text-center font-display text-2xl opacity-45"
-            style={{ color: paper === 'dark' ? '#F4ECDA' : '#23323A' }}
+            style={{ color: (paper === 'dark' ? PALETTE_DARK : PALETTE)[0] }}
           >
             {COPY.hint}
           </span>

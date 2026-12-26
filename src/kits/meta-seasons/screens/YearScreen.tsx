@@ -195,7 +195,7 @@ export function YearScreen({ tideId }: { tideId?: string }): ReactElement {
   return (
     <Screen
       title={t('almanac.title')} tone={SEASON_TONE[now.season]}
-      actions={<IconButton label={t('almanac.settings')} icon={<Settings2 />} onClick={() => go('/settings')} />}
+      actions={<IconButton label={t('almanac.settings')} icon={<Settings2 />} onClick={() => go('/settings?at=almanac')} />}
     >
       <div className="flex flex-col gap-6">
         <TodayCard onEntry={setPicked} />

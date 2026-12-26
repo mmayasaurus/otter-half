@@ -99,9 +99,15 @@ export async function repairClaims(core: Core): Promise<number> {
   const { claims, people } = core.snap();
   const now = core.ports().now();
   let done = 0;
+  let failure: unknown;
   for (const [id, c] of claims) {
     if (c.settled || !(c.by === people.me?.id || now - c.at > REPAIR_AFTER_MS)) continue;
-    if (await settle(core, id, c)) done++;
+    try {
+      if (await settle(core, id, c)) done++;
+    } catch (e) {
+      failure ??= e; // one claim that cannot be paid must not hold up the others
+    }
   }
+  if (failure !== undefined) throw failure;
   return done;
 }

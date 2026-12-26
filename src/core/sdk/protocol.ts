@@ -26,6 +26,8 @@ export const LIMITS = {
   blobBytes: 1_500_000,
   /** max nesting depth of document JSON */
   depth: 32,
+  /** max collections asked for in one read request */
+  queries: 200,
 } as const;
 
 const NAME_RE = /^[A-Za-z0-9._-]{1,80}$/;
@@ -107,6 +109,20 @@ export interface DocsPage {
   /** true: this page is not the last one — ask again with `since` set to this page's `seq` */
   more: boolean;
   docs: WireDoc[];
+}
+
+/** One collection of a combined read (POST /api/docs/query). */
+export interface DocsQuery {
+  coll: string;
+  /** everything after this seq; 0 = the whole collection */
+  since: number;
+  /** a follow-up page of a read that is already in progress */
+  cont?: boolean;
+}
+
+/** Answers the first queries, in order. Fewer pages than queries: the answer got long, ask again for the rest. */
+export interface DocsAnswer {
+  pages: DocsPage[];
 }
 
 export interface WirePresence {
@@ -192,6 +208,17 @@ function clone<T extends Json>(value: T): T {
 
 /** Deep copy of a JSON value. */
 export const cloneJson = clone;
+
+/** Do two JSON values say the same? The order of keys does not matter. */
+export function equalJson(a: Json | undefined, b: Json | undefined): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((item, i) => equalJson(item, b[i]));
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && equalJson(a[key], b[key]));
+}
 
 /**
  * JSON merge patch (RFC 7386). Keys set to null are removed, arrays and scalars are replaced whole, nested
@@ -319,6 +346,19 @@ export function validateOp(op: unknown): asserts op is WireOp {
     }
   } else if (kind === 'del') {
     checkRev(o.ifRev, kind);
+  }
+}
+
+/** Validates a combined read. Throws OpError. */
+export function validateQueries(value: unknown): asserts value is DocsQuery[] {
+  if (!Array.isArray(value) || value.length === 0) throw new OpError('invalid', 'q must be a non-empty array');
+  if (value.length > LIMITS.queries) throw new OpError('too_large', `Ask for at most ${LIMITS.queries} collections at once`);
+  for (const q of value) {
+    if (!isPlainObject(q as Json)) throw new OpError('invalid', 'q: every entry must be an object');
+    const { coll, since, cont } = q as Record<string, unknown>;
+    if (!isValidName(coll)) throw new OpError('invalid', 'q: bad collection name');
+    if (typeof since !== 'number' || !Number.isSafeInteger(since) || since < 0) throw new OpError('invalid', 'q: since must be a non-negative integer');
+    if (cont !== undefined && typeof cont !== 'boolean') throw new OpError('invalid', 'q: cont must be a boolean');
   }
 }
 

@@ -9,7 +9,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
   LIMITS, OpError, applyData, byteLength, isJson, isPlainObject, isValidName, validateBatch,
-  type BatchResult, type ClientMsg, type DocsPage, type ErrorCode, type ServerMsg, type WireDoc, type WireError,
+  type BatchResult, type ClientMsg, type DocsAnswer, type DocsPage, type DocsQuery, type ErrorCode, type ServerMsg, type WireDoc, type WireError,
   type WireOp, type WirePresence,
 } from '../../src/core/sdk/protocol';
 import type { Json } from '../../src/core/sdk/types';
@@ -367,31 +367,49 @@ export class RaftRoom extends DurableObject<AppEnv> {
    */
   async read(member: string, coll: string, since: number, cont: boolean): Promise<string> {
     this.ensureSchema();
+    return JSON.stringify(this.readPage(member, { coll, since, cont }, { docs: PAGE_DOCS, bytes: PAGE_BYTES }));
+  }
+
+  /**
+   * One page for each of the first queries, as the JSON text of a DocsAnswer. The page limits hold for the whole
+   * answer: when they are used up the remaining queries stay unanswered, and the phone asks for those again.
+   */
+  async readMany(member: string, queries: DocsQuery[]): Promise<string> {
+    this.ensureSchema();
+    const left = { docs: PAGE_DOCS, bytes: PAGE_BYTES };
+    const pages: DocsPage[] = [];
+    for (const query of queries) {
+      if (left.docs <= 0 || left.bytes <= 0) break;
+      pages.push(this.readPage(member, query, left));
+    }
+    return JSON.stringify({ pages } satisfies DocsAnswer);
+  }
+
+  /** Reads one page and takes what it used off `left` (which has room for at least one document). */
+  private readPage(member: string, { coll, since, cont }: DocsQuery, left: { docs: number; bytes: number }): DocsPage {
     // a cursor older than the oldest tombstone we kept cannot be answered with a delta: start over.
     // (`cont` marks the follow-up pages of a read that is already in progress.)
     const reset = !cont && since > 0 && since < this.tombFloor;
     const from = reset ? 0 : since;
     const cursor =
       from === 0 && !cont
-        ? this.sql.exec<Row>('SELECT * FROM docs WHERE coll = ? AND deleted = 0 ORDER BY seq LIMIT ?', coll, PAGE_DOCS + 1)
-        : this.sql.exec<Row>('SELECT * FROM docs WHERE coll = ? AND seq > ? ORDER BY seq LIMIT ?', coll, from, PAGE_DOCS + 1);
+        ? this.sql.exec<Row>('SELECT * FROM docs WHERE coll = ? AND deleted = 0 ORDER BY seq LIMIT ?', coll, left.docs + 1)
+        : this.sql.exec<Row>('SELECT * FROM docs WHERE coll = ? AND seq > ? ORDER BY seq LIMIT ?', coll, from, left.docs + 1);
     const docs: WireDoc[] = [];
-    let bytes = 0;
     let last = from;
     let more = false;
-    let count = 0;
     for (const row of cursor) {
-      if (count >= PAGE_DOCS || bytes >= PAGE_BYTES) {
+      if (left.docs <= 0 || left.bytes <= 0) {
         more = true;
         break;
       }
-      count++;
+      left.docs--;
+      left.bytes -= (row.data?.length ?? 0) + 200;
       last = row.seq;
-      bytes += (row.data?.length ?? 0) + 200;
       const doc = viewRow(row, member);
       if (doc) docs.push(doc);
     }
-    return JSON.stringify({ seq: more ? last : this.seq, reset, more, docs } satisfies DocsPage);
+    return { seq: more ? last : this.seq, reset, more, docs };
   }
 
   /** One page of everything `member` can see (no tombstones), ordered by collection and id. */

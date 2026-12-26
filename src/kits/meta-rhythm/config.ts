@@ -48,6 +48,8 @@ export const PREFS = {
   seen: 'meta-rhythm.seen',
   pawPending: 'meta-rhythm.pawPending',
   pawSent: 'meta-rhythm.pawSent',
+  /** Days whose pair half this phone has sent. */
+  daySent: 'meta-rhythm.daySent',
   pawOneTap: 'meta-rhythm.pawOneTap',
   tideIntro: 'meta-rhythm.tideIntroSeen',
   /** A milestone sheet that still waits for a quiet moment on home. */

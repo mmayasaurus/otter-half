@@ -564,8 +564,9 @@ This module calls no platform service. `feats` and `scoreLines` are its only inp
   same for both sides, when each seat made at least 6 commits. The first finished partner match of Hex adds the Table
   Passport stamp (10 Shells each, 1 Pearl, 20 XP). Solo: 1 Shell, at most 5 a day across the table.
 - Every natural end clears the floor (the shortest possible match is 7 commits against 6). Only an early "Call it" does not.
-- **Notifications:** core's single "your turn" per change of turn, cleared when opened. Its body is the last `describe` line,
-  so a swap announces itself: "Robin takes the opening on e5. The shores trade places." Nothing for considered stones.
+- **Notifications:** core's single "your turn" per change of turn, cleared when opened. Core writes the text ("Your turn in Hex",
+  "Robin made a move."), so a swap is not named there; Catch-up tells it: "Robin takes the opening on e5. The shores trade
+  places." Nothing for considered stones.
 - **Feed:** one line per finished partner match, with the first feat marked for the feed. Nothing for solo.
 - **Stats (core's result records):** played, wins per member, record by who opened, feats seen, solo record per level.
   No streaks, no ratings, no "longest losing" anything.
@@ -737,8 +738,8 @@ implementation of section 4 run against the real core kit.
 
 ### 11.4 Kit assumptions and fallbacks
 
-The board kit's riders were being built while this was written: `hexRhombus` and the loupe are in its code. The shell kit had a
-spec but no code yet.
+A1 and A2 are confirmed in the built board kit: `hexRhombus` returns `borders` in exactly that order, and `BOARD_CAPS.loupe` is
+true. A5 matches the shell's spec; the shell had no code yet.
 
 | # | Assumption | If it does not hold |
 |---|---|---|
@@ -785,3 +786,12 @@ ghost, `shot('preview')`, Play → the other phone opens the match, assert the c
 new match, play H7 from whichever phone has the turn (on the first reply press **Leave it**), comparing all stones on both phones after
 each move → assert nine `win` cells and the same card on both, `shot('path')` → rematch, assert the loser opens → on A, practise at
 Ripple, one move, expect a reply or a swap within 3 s, `shot('solo')`. Selectors: `data-tb-cell`, `data-tb-token`, and roles with the words of 6.4.
+
+---
+
+## Changes
+
+After the first version, 26 December:
+
+- Notification text is core's, so a swap is told in Catch-up and not in the notification (7).
+- Kit assumptions A1 and A2 are confirmed. No rule or shape changed.

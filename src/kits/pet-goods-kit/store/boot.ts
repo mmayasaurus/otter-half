@@ -2,7 +2,7 @@
 import type { BatchOp, Json } from '@/core/sdk';
 import { STARTER_KIT } from '../catalog';
 import { COLL, HOLD_TTL, PENDING_KEY } from '../logic/docs';
-import type { FlagDoc, OwnedDoc, PendingMarker } from '../logic/docs';
+import type { FlagDoc, OwnedDoc, PendingMarker, Row } from '../logic/docs';
 import { grantDocId, starterFlagId } from '../logic/ids';
 import { wishHousekeeping } from '../logic/wishRules';
 import type { Cache } from './cache';
@@ -17,7 +17,7 @@ export function readMarker(d: GoodsDeps): Marker | null {
   try {
     const m = JSON.parse(raw) as Partial<Marker> | null;
     if (m && Array.isArray(m.ids) && m.ids.every((id) => typeof id === 'string') && (m.phase === 'intent' || m.phase === 'spent')) {
-      return { ids: m.ids, phase: m.phase, at: Number(m.at) || 0, by: String(m.by ?? '') };
+      return { ids: m.ids, phase: m.phase, at: Number(m.at) || 0, by: String(m.by ?? ''), ...(typeof m.payKey === 'string' ? { payKey: m.payKey } : {}) };
     }
   } catch (error) {
     d.report('purchase marker', error);
@@ -36,30 +36,99 @@ export interface Boot {
   isReady(): boolean;
   subscribe(cb: () => void): () => void;
   ensureStarterKit(): Promise<void>;
+  /** settle(), unless a purchase is under way on this phone */
   recover(): Promise<void>;
+  /**
+   * Finishes a paid purchase that was cut short and undoes an unpaid one, money included. True when nothing is left
+   * over; false when that has to wait for a signal, which it then does by itself.
+   */
+  settle(): Promise<boolean>;
 }
+
+/** Thrown inside a compare-and-set to leave the document alone: it is no longer held by me. */
+class NotHeld extends Error {}
 
 export function makeBoot(d: GoodsDeps, cache: Cache, isBuying: () => boolean): Boot {
   let started: { me: string; promise: Promise<void> } | null = null;
   let readyFor: string | null = null;
   const subs = new Set<() => void>();
-  let waitingForSignal = false;
+  const waiting = new Set<string>();
+  let settling: Promise<boolean> | null = null;
 
-  async function recover(): Promise<void> {
+  /** Runs `job` once when the signal is back; asking twice for the same thing waits once. */
+  function whenBack(what: string, job: () => Promise<unknown>): void {
+    if (waiting.has(what)) return;
+    waiting.add(what);
+    const stop = d.onOnline(() => {
+      stop();
+      waiting.delete(what);
+      job().catch((e: unknown) => d.report(what, e));
+    });
+  }
+
+  /**
+   * Gives back whatever a claim cost and removes it. The hold is renewed on the server first: another device of mine
+   * may have finished this purchase since, and a thing that is home already is never touched.
+   */
+  async function undo(rows: readonly Row<OwnedDoc>[], payKey: string | undefined, me: string): Promise<void> {
+    try {
+      for (const row of rows) {
+        await d.db.update<OwnedDoc>(COLL.owned, row.id, (cur) => {
+          if (cur?.hold?.by !== me) throw new NotHeld();
+          return { ...cur, hold: { by: me, at: d.now() } };
+        });
+      }
+    } catch (error) {
+      if (error instanceof NotHeld) return;
+      throw error;
+    }
+    if (payKey) await d.refund(payKey);
+    await d.db.batch(dropDocs(rows.map((r) => r.id)));
+  }
+
+  async function settleNow(): Promise<boolean> {
     const me = d.me()?.id;
-    if (!me || isBuying()) return;
-    const ops: BatchOp[] = [];
+    if (!me) return true;
     const marker = readMarker(d);
     const mine = marker && (marker.by === me || marker.by === '') ? marker : null;
-    const held = cache.owned().filter((r) => r.data.hold?.by === me);
-    if (mine) {
-      const ids = held.map((r) => r.id).filter((id) => mine.ids.includes(id));
-      ops.push(...(mine.phase === 'spent' ? releaseHolds(ids) : dropDocs(ids)));
+    const mineHeld = (): Row<OwnedDoc>[] => cache.owned().filter((r) => r.data.hold?.by === me);
+    try {
+      if (mine?.phase === 'spent') {
+        // a claim this phone has not heard about yet is on the server: it was confirmed before the wallet paid
+        if (mine.ids.some((id) => !cache.ownedRow(id)) && !await d.db.refresh(COLL.owned)) {
+          whenBack('unfinished purchase', recover);
+          return false;
+        }
+        const ids = mineHeld().map((r) => r.id).filter((id) => mine.ids.includes(id));
+        if (ids.length) await d.db.batch(releaseHolds(ids));
+      } else if (mine) {
+        const rows = mineHeld().filter((r) => mine.ids.includes(r.id));
+        if (rows.length) await undo(rows, mine.payKey, me);
+      }
+      if (mine) clearMarker(d);
+
+      const stale = new Map<string, Row<OwnedDoc>[]>();
+      for (const row of mineHeld()) {
+        if (mine?.ids.includes(row.id) || d.now() - (row.data.hold?.at ?? 0) <= HOLD_TTL) continue;
+        const key = row.data.payKey ?? row.id;
+        stale.set(key, [...(stale.get(key) ?? []), row]);
+      }
+      for (const rows of stale.values()) await undo(rows, rows[0]?.data.payKey, me);
+      return true;
+    } catch (error) {
+      if (!isOffline(error)) throw error;
+      whenBack('unfinished purchase', recover);
+      return false;
     }
-    const stale = held.filter((r) => !mine?.ids.includes(r.id) && d.now() - (r.data.hold?.at ?? 0) > HOLD_TTL);
-    ops.push(...dropDocs(stale.map((r) => r.id)));
-    if (ops.length) await d.db.batch(ops);
-    if (mine) clearMarker(d);
+  }
+
+  function settle(): Promise<boolean> {
+    settling ??= settleNow().finally(() => { settling = null; });
+    return settling;
+  }
+
+  async function recover(): Promise<void> {
+    if (!isBuying()) await settle();
   }
 
   /**
@@ -93,19 +162,13 @@ export function makeBoot(d: GoodsDeps, cache: Cache, isBuying: () => boolean): B
     const me = d.me()?.id;
     if (!me) return;
     const results = await Promise.all([starterFor(me, STARTER_KIT.member), starterFor('raft', STARTER_KIT.raft)]);
-    if (results.includes('offline') && !waitingForSignal) {
-      waitingForSignal = true;
-      const stop = d.onOnline(() => {
-        stop();
-        waitingForSignal = false;
-        ensureStarterKit().catch((e: unknown) => d.report('starter kit', e));
-      });
-    }
+    if (results.includes('offline')) whenBack('starter kit', ensureStarterKit);
   }
 
   async function run(me: string): Promise<void> {
     await Promise.all(Object.values(COLL).map((coll) => d.db.load(coll)));
-    await recover();
+    // whatever is left over from last time must not keep the rest of the kit shut
+    await recover().catch((e: unknown) => d.report('unfinished purchase', e));
     await ensureStarterKit();
     const old = wishHousekeeping(cache.wishes(), me, d.now());
     if (old.length) await d.db.batch(old.map((id) => ({ op: 'del', coll: COLL.wishes, id })));
@@ -133,5 +196,6 @@ export function makeBoot(d: GoodsDeps, cache: Cache, isBuying: () => boolean): B
     },
     ensureStarterKit,
     recover,
+    settle,
   };
 }

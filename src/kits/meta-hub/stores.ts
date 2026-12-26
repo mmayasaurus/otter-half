@@ -63,11 +63,12 @@ const openedIdsOnce = oncePer<ReadonlyMap<string, HubOpened>, ReadonlySet<string
 /** Visible features that match, A to Z; with a query, best match first. Unlisted ones only by their exact title. */
 export function useFeatures(f: FeatureFilter = {}): HubFeature[] {
   const { features } = useVisible();
+  const { ours } = usePins();
   const key = JSON.stringify(f);
   return useMemo(() => {
     const filter = JSON.parse(key) as FeatureFilter;
-    return filterFeatures(features, filter).filter((x) => x.listed || Boolean(filter.query));
-  }, [features, key]);
+    return filterFeatures(features, filter, ours).filter((x) => x.listed || Boolean(filter.query));
+  }, [features, key, ours]);
 }
 
 export function useFeature(id: string): HubFeature | undefined {
@@ -147,6 +148,20 @@ export function useNewIds(): string[] {
   }, [features, opened, me, at]);
 }
 
+/** Hidden by the Locker's "Being here" level, or by a quiet tide on the Float. The same rule as the shell's Home. */
+const UNSEEN = 'unseen';
+
+/**
+ * Whether my partner is aboard, as far as they want it known: someone who chose not to be seen counts as not here.
+ * While their quiet-tide document is still loading the answer is no, so a hidden partner never flashes up.
+ */
+export function usePartnerHere(): boolean {
+  const partner = usePartner();
+  const { online, at } = usePresence();
+  const float = useDoc<{ veil?: boolean }>('meta-home.float', partner?.id ?? null);
+  return partner !== null && online && at !== UNSEEN && !float.loading && float.data?.veil !== true;
+}
+
 // ---- featured and suggestions ----------------------------------------------------------------------------
 
 export function useFeatured(): Featured {
@@ -212,7 +227,7 @@ export function useSignals(): RankSignals {
 export function useSuggestions(ctx: Partial<SuggestCtx> = {}): HubFeature[] {
   const { features } = useVisible();
   const signals = useSignals();
-  const here = usePresence().online;
+  const here = usePartnerHere();
   const { seed: daySeed } = useDaySeed();
   const { partnerHere = here, minutes, seed = daySeed, pillar, limit } = ctx;
   return useMemo(

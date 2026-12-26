@@ -192,7 +192,7 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await expect(row(a, title, 'not done')).toBeVisible(slow);
     await shot('launch-row', { only: 'a' });
     await row(a, title).click();
-    await expect.poll(() => path(a), slow).toMatch(/^\/f\/pet-checkin.*item=/);
+    await expect.poll(() => path(a), slow).toMatch(/^\/f\/pet-checkin\/new\?.*item=/);
     const url = new URL(await a.evaluate(() => window.location.href));
     const id = url.searchParams.get('item');
     expect(url.searchParams.get('from')).toBe(`/f/pet-goals/?returned=${id}`);

@@ -30,6 +30,17 @@ export default async function ({ a, b, shot, step, expect, log }) {
     await expect(thread(b, `1, new from ${nameA}`)).toBeVisible({ timeout: 8000 });
     log(`the count reached the other phone in ${Date.now() - sent} ms (measured from outside the browsers)`);
   });
+  await step('the notice waits for B while A keeps the thread open, and goes when B reads it', async () => {
+    const inbox = (p) => part(p, 'refs').getByRole('list', { name: 'Inbox' });
+    await expect(inbox(b)).toContainText(`${nameA} wrote on ${PICNIC}`);
+    await b.waitForTimeout(1500); // long enough for A's open sheet to have taken it away
+    await expect(inbox(b)).toContainText(`${nameA} wrote on ${PICNIC}`);
+    await thread(b, 1).click();
+    await expect(b.getByText('bring the blanket')).toBeVisible();
+    await b.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(b.getByRole('dialog')).toHaveCount(0);
+    await expect(inbox(b)).not.toContainText('wrote on');
+  });
 
   await step('B reads it, answers with a sticker, and the dot is gone', async () => {
     await thread(b, 1).click();

@@ -1,7 +1,7 @@
 // Every part of the kit on one page, live and synced. Used by the demo page and by e2e.play.mjs.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSession } from '@/core/sdk';
-import { day } from '@/core/services';
+import { day, useInbox } from '@/core/services';
 import { Button, Card, ListRow, Spinner, UiRoot } from '@/core/ui';
 import {
   CARE_CURRENTS, SKY_KINDS, STICKERS, SkyBadge, SkyGlyph, Sticker, SyncWave, ThanksStamp, ThreadButton, ReactionRow, RefChip, TwoSkies,
@@ -90,12 +90,14 @@ function WhoPart() {
 }
 
 function RefsPart() {
+  const { items } = useInbox();
   return (
     <Part id="refs" title="Comments and reactions">
       <Card className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2"><RefChip target={PICNIC} onPress={() => undefined} /><ThreadButton target={PICNIC} /></div>
         <ReactionRow target={PICNIC} />
         <div className="flex items-center justify-between gap-2"><RefChip target={ABSENT} size="sm" /><ThreadButton target={ABSENT} compact /></div>
+        <ul aria-label="Inbox" className="text-sm text-ink-2">{items.map((item) => <li key={item.id}>{item.title}</li>)}</ul>
       </Card>
     </Part>
   );

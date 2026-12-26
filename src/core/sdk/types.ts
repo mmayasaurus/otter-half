@@ -36,6 +36,8 @@ export interface Session {
   me: Member | null;
   /** null until the second partner has joined */
   partner: Member | null;
+  /** I have a Raft key (session.setRecoveryKey). Undefined when the server has not said. */
+  recoveryKey?: boolean;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -95,11 +97,17 @@ export class ApiError extends Error {
   readonly code: string;
   /** HTTP status when the error came from a REST call, otherwise 0 */
   readonly status: number;
-  constructor(code: string, message: string, status = 0) {
+  /** finer than `code`, where the server knows more: 'expired', 'used' or 'unknown' for 'bad_code' */
+  readonly reason?: string;
+  /** seconds to wait, for 'rate_limited' */
+  readonly retryAfter?: number;
+  constructor(code: string, message: string, status = 0, more: { reason?: string; retryAfter?: number } = {}) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status;
+    if (more.reason !== undefined) this.reason = more.reason;
+    if (more.retryAfter !== undefined) this.retryAfter = more.retryAfter;
   }
 }
 
@@ -147,6 +155,13 @@ export interface MemberInit {
 export interface CodeTicket {
   /** short human-typable code, formatted like 'K7QM-2XWD' */
   code: string;
+  expiresAt: number;
+}
+
+/** What a joiner may see before joining. */
+export interface RaftPreview {
+  raftName: string;
+  inviter: Pick<Member, 'name' | 'color' | 'otter'>;
   expiresAt: number;
 }
 

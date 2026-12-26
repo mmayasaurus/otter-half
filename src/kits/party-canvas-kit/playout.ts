@@ -49,7 +49,10 @@ export class Playout {
   private now: Playing | null = null;
   constructor(private readonly port: PlayoutPort) {}
 
-  /** The whole page has just been painted, the stroke in progress included: only what comes next is played. */
+  /**
+   * The finished strokes have just been painted. Puts the stroke in progress on top as far as it has arrived, its
+   * bending end loose, so only what comes next is played.
+   */
   shown(page: InkPage): void {
     const s = page.active;
     if (!s || s.pts.length < 3) {
@@ -60,6 +63,8 @@ export class Playout {
     const settled = settledSamples(s, page.aspect, line);
     const newest = strokeDuration(s);
     this.now = { index: page.strokes.length, stroke: s, line, settled, done: false, at: newest, newest, drawn: settled };
+    this.port.settle(s, line, 0, settled);
+    this.port.loose(s, line, settled, line.length / 3);
   }
 
   /** New points, or the end of a stroke, have arrived. */

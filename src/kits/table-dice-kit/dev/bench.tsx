@@ -37,7 +37,12 @@ export function Bench({ id }: { id: string }): ReactElement {
 function Table({ id }: { id: string }): ReactElement {
   const me = useMe();
   const members = useSpace().members;
-  const { doc, data, loading } = useDoc<BenchDoc>(BENCH, id);
+  const { doc, loading } = useDoc<BenchDoc>(BENCH, id);
+  // The SDK shows a compare-and-set write at once and takes it back if the server refuses. Dice must not do that:
+  // the tray gets the newest revision the server has confirmed, and wobbles until there is a newer one.
+  const [committed, setCommitted] = useState<{ rev: number; data: BenchDoc } | null>(null);
+  if (doc && doc.rev > 0 && !doc.pending && doc.rev !== committed?.rev) setCommitted({ rev: doc.rev, data: doc.data });
+  const data = committed?.data;
   const [held, setHeld] = useState<boolean[]>(NONE);
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<number | null>(null); // the last roll this phone has watched
@@ -66,19 +71,17 @@ function Table({ id }: { id: string }): ReactElement {
   }, [rollNo, heldKey]);
 
   const names = useMemo((): [string, string] => [members[0]?.name ?? 'First', members[1]?.name ?? 'Second'], [members]);
-  if (!doc || !data) return <p className="p-6 text-ink-2">Setting out the dice…</p>;
+  if (!committed || !data) return <p className="p-6 text-ink-2">Setting out the dice…</p>;
 
   const left = rollsLeft(data);
   const seat = members[0]?.id === me.id ? 0 : 1;
   const rolling = shown !== null && shown !== data.rollNo;
   const canHold = left < 3 && left > 0;
-  // A roll names the revision it builds on, so it has to wait until the server has confirmed this one.
-  const unconfirmed = doc.rev === 0 || doc.pending;
 
   const write = async (next: BenchDoc): Promise<void> => {
     setBusy(true);
     try {
-      await db.set(BENCH, id, next, { ifRev: doc.rev });
+      await db.set(BENCH, id, next, { ifRev: committed.rev });
     } catch (e) {
       if (e instanceof OfflineError) toast(DICE_COPY.offline);
       else ignoreRace(e); // the other phone's roll stands
@@ -119,8 +122,8 @@ function Table({ id }: { id: string }): ReactElement {
           onToggle={toggle}
           onSettled={() => setShown(data.rollNo)}
         />
-        <RollButton left={left} busy={busy} disabled={rolling || unconfirmed} onRoll={onRoll} />
-        <Button variant="secondary" block disabled={left === 3 || rolling || unconfirmed} onClick={() => void write({ ...data, dice: EMPTY, held: NONE })}>
+        <RollButton left={left} busy={busy} disabled={rolling} onRoll={onRoll} />
+        <Button variant="secondary" block disabled={left === 3 || rolling || busy} onClick={() => void write({ ...data, dice: EMPTY, held: NONE })}>
           New turn
         </Button>
         <LuckCard report={luckReport(data.rolls, { names })} names={names} />

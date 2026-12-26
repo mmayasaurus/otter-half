@@ -58,6 +58,7 @@ export class Server {
   grants: { key: string; sourceId: string; by: Who }[] = [];
   halves = new Map<string, Set<Who>>();
   pairsPaid: string[] = [];
+  halfCalls = 0;
   feed = new Map<string, { by: Who; text: string }>();
   notices: { by: Who; title: string; body?: string; key?: string }[] = [];
   readonly listeners = new Set<(coll?: string) => void>();
@@ -234,6 +235,7 @@ export async function boot(server: Server, who: Who, opts: { zone?: string; pref
         return receipt({ duplicate });
       },
       async pairHalf({ pairId }: Json) {
+        server.halfCalls += 1;
         if (!sdk.isOnline()) return receipt({ pending: true, pair: 'half' });
         const set = server.halves.get(pairId) ?? new Set<Who>();
         const duplicate = set.has(who);

@@ -405,7 +405,9 @@ export const botSpec: BotSpec<GoFishState, GoFishMove> = {
 Luck keeps the levels close, and that is right for this game. Hiding ranks on purpose was tried (a penalty for asking
 for a rank not yet shown). It never helped and larger penalties hurt, so it is not part of any level.
 
-Hints: leave `hint` unset. The kit's default (Surge, without slips) answers the shell's lamp in practice games.
+Hints: leave `hint` unset. The kit's default (Surge, without slips) answers the shell's lamp in practice games. The View shows
+`ViewProps.hint` as a small lamp dot on that card plus `say("The Tide would ask for sevens.")`. It does not lift the card or
+fill my bubble: a hint is never my proposal.
 
 ### 4.10 Balance (*measured*)
 
@@ -763,7 +765,7 @@ export default defineFeature({
   order: 126,
   needsPartner: false,
   shelf: 'cards',
-  models: ['versus', 'async-turns'],
+  models: ['versus', 'async-turns', 'realtime'],
   minutes: [5, 10],
   soloPlay: 'stand-in',
   offlineSolo: true,
@@ -878,3 +880,12 @@ luck report, feats; reduced motion and screen reader support; tests and e2e.
 | Feats | runs of 5 and 7, 5 recalls, 5 catches |
 | Fuzz `maxCommits` | 80 |
 | Commit floor (core) | 4 each |
+
+---
+
+## Changes
+
+After the first version, 26 December:
+
+- How the View shows the Tide's hint (4.9).
+- Manifest `models` also lists `'realtime'` (11.1).

@@ -5,10 +5,13 @@ import { forgeRng } from '../stream';
 import { FIXTURE_COMMON, FIXTURE_DENIED, FIXTURE_OTHER } from './fixtureWords';
 
 export function smallDictionary(lists: {
-  words: readonly string[]; common?: readonly string[]; denied?: readonly string[];
+  words: readonly string[]; common?: readonly string[]; familiar?: readonly string[]; denied?: readonly string[];
 }): Dictionary {
   const common = [...(lists.common ?? [])];
-  return makeTestDictionary({ words: [...lists.words, ...common], common, deny: [...(lists.denied ?? [])] });
+  const familiar = [...(lists.familiar ?? [])];
+  return makeTestDictionary({
+    words: [...lists.words, ...familiar, ...common], common, familiar, deny: [...(lists.denied ?? [])],
+  });
 }
 
 /** A brand-new dictionary object every time: two of them stand in for two phones. */

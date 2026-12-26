@@ -1,8 +1,10 @@
 import { RING_SCORE } from '@/kits/word-kit';
 import { describe, expect, it } from 'vitest';
 import { FIXTURE_COMMON, FIXTURE_DENIED, FIXTURE_OTHER } from './testing/fixtureWords';
-import { fitsRing, generateRing, ringFromPack, ringFromWord, solveRing } from './ring';
+import { fitsRing, generateRing, ringFromPack, ringFromWord, ringIndexAt, solveRing } from './ring';
 import { RING_PACK } from './data/ringPack';
+import { maskOf } from './ringCore';
+import { RING_PACK_MIN } from './tuning';
 import { forgeRng } from './stream';
 import { fixtureDictionary, smallDictionary } from './testing/fixture';
 import type { RingPuzzle } from './types';
@@ -26,6 +28,13 @@ describe('solveRing', () => {
   });
 });
 
+it('takes a brand or an unkind word as a bonus and never asks for it', () => {
+  const some = smallDictionary({ words: [], common: ['green'], familiar: ['google', 'gone', 'ogle'] });
+  const found = solveRing(some, ring('gelnory'));
+  expect(found.required).toEqual(['gone', 'green', 'ogle']);
+  expect(found.bonus).toEqual(['google']);
+});
+
 describe('fitsRing', () => {
   const puzzle = ring('eainprt');
   it.each([['pear', true], ['papa', false], ['pea', false], ['pears', false], ['repaint', true], ['PEAR', false], ['', false]])(
@@ -38,6 +47,40 @@ describe('ringFromPack', () => {
     expect(ringFromPack(n)).toEqual(ringFromPack(0));
     expect(ringFromPack(-1)).toEqual(ringFromPack(n - 1));
     expect(ringFromPack(0).petals).toHaveLength(6);
+  });
+});
+
+describe('ringIndexAt', () => {
+  const sets = new Set(RING_PACK.map(maskOf)).size;
+  const walk = (seed: number, from: number, days: number) =>
+    Array.from({ length: days }, (_, i) => ringIndexAt(seed, from + i));
+
+  it('keeps the same seven letters more than a year apart, wherever the walk starts', () => {
+    expect(sets).toBeGreaterThanOrEqual(RING_PACK_MIN);
+    for (const seed of [0, 12345, 4000000000]) {
+      for (const from of [-900, 0, 358, 5000]) {
+        const last = new Map<number, number>();
+        walk(seed, from, 3 * sets).forEach((index, day) => {
+          const letters = maskOf(RING_PACK[index]);
+          expect(day - (last.get(letters) ?? -Infinity)).toBeGreaterThanOrEqual(sets);
+          last.set(letters, day);
+        });
+      }
+    }
+  });
+  it('reaches every ring, and changes the heart when a letter set returns', () => {
+    const rounds = Math.max(...[...Map.groupBy(RING_PACK, maskOf).values()].map((rings) => rings.length));
+    expect(new Set(walk(7, 0, rounds * sets)).size).toBe(RING_PACK.length);
+    const [first, second] = [walk(7, 0, sets), walk(7, sets, sets)];
+    first.forEach((index, day) => {
+      const alone = RING_PACK.filter((r) => maskOf(r) === maskOf(RING_PACK[index])).length === 1;
+      expect(second[day] === index).toBe(alone);
+    });
+  });
+  it('gives two Rafts different walks and both phones the same one', () => {
+    expect(walk(1, 0, 30)).toEqual(walk(1, 0, 30));
+    expect(walk(1, 0, 30)).not.toEqual(walk(2, 0, 30));
+    expect(() => ringIndexAt(1, 0.5)).toThrow(RangeError);
   });
 });
 

@@ -25,7 +25,7 @@ export function UnopenedChips({ days, today, log }: { days: ShoreDay[]; today: s
           <li key={d.raftDay} className="max-w-full">
             <Chip icon="🐚" tone="accent" onClick={() => nav.go(`/reveal/${d.raftDay}`)}>
               {log.seenOf(d.raftDay) === 'solo'
-                ? `${partner?.name ?? 'Your partner'} caught up on ${weekday(d.raftDay)}'s dip`
+                ? `${partner?.name ?? 'Your partner'}’s ${weekday(d.raftDay)} dip came in`
                 : `${shortWeekday(d.raftDay)} · ${findGame(d.gameId)?.title ?? 'A pool from another tide'}`}
             </Chip>
           </li>

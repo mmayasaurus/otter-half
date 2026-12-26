@@ -124,7 +124,7 @@ export function FeatureTile({ id, size = 'md', onPress, badges: show = 'auto' }:
         <span className={cx('flex w-full min-w-0 gap-3', small ? 'flex-col items-center gap-1.5' : big ? 'items-center' : 'flex-col gap-1.5', badges.atSea === 'needs-signal' && 'opacity-55')}>
           {icon}
           <span className={cx('min-w-0', small && 'w-full', big && 'flex-1')}>
-            <span className={cx('block leading-tight text-ink [overflow-wrap:anywhere]', small ? 'line-clamp-2 text-[0.8rem] font-bold' : 'font-display font-semibold', big ? 'text-[1.2rem]' : !small && 'text-[1.02rem]')}>
+            <span className={cx('block leading-tight text-ink [overflow-wrap:anywhere]', small ? 'line-clamp-2 text-[0.8rem] font-bold' : 'font-display font-semibold', big ? 'pr-9 text-[1.2rem]' : !small && 'text-[1.02rem]')}>
               {feature.title}
             </span>
             {!small && <span className={cx('mt-0.5 line-clamp-2 leading-snug text-ink-2', big ? 'text-[0.92rem]' : 'text-[0.82rem]')}>{feature.tagline}</span>}

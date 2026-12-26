@@ -32,6 +32,8 @@ export function BottleCard({ variant = 'home' }: { variant?: 'home' | 'inbox' } 
   const still = useReducedMotion();
   // 'arrive': the cork pops and the scroll unrolls, once a day. 'cork': the card bobs away.
   const [scene, setScene] = useState<'rest' | 'arrive' | 'cork'>('rest');
+  // On the inbox "+2 more" opens the scroll further: there is no other page to send anybody to.
+  const [whole, setWhole] = useState(false);
   const asked = useRef(false);
   const has = bottle.length > 0;
 
@@ -46,7 +48,8 @@ export function BottleCard({ variant = 'home' }: { variant?: 'home' | 'inbox' } 
 
   if (!has) return null;
   const { maxLines } = NOTIFY_CONFIG.bottle;
-  const more = bottle.length - maxLines;
+  const lines = whole ? bottle : bottle.slice(0, maxLines);
+  const more = bottle.length - lines.length;
   const cork = (): void => {
     platform.cue('cork');
     setScene('cork');
@@ -85,10 +88,13 @@ export function BottleCard({ variant = 'home' }: { variant?: 'home' | 'inbox' } 
           transition={{ duration: 0.55, delay: 0.3, ease: 'easeOut' }}
         >
           <ul className="mt-2 flex flex-col gap-0.5">
-            {bottle.slice(0, maxLines).map((n) => <BottleLine key={n.id} notice={n} />)}
+            {lines.map((n) => <BottleLine key={n.id} notice={n} />)}
           </ul>
           {more > 0 && (
-            <button type="button" className="min-h-11 px-1 text-sm font-bold text-primary" onClick={() => platform.go('/inbox')}>
+            <button
+              type="button" className="min-h-11 px-1 text-sm font-bold text-primary"
+              onClick={() => (variant === 'inbox' ? setWhole(true) : platform.go('/inbox'))}
+            >
               {t('bottle.more', { n: more })}
             </button>
           )}

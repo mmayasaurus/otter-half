@@ -15,12 +15,12 @@
 //   * All SQL uses bound parameters.
 
 import { Hono, type Context } from 'hono';
-import { LIMITS, isValidBlobId, isValidName, type ErrorCode } from '../../src/core/sdk/protocol';
+import { LIMITS, OpError, isValidBlobId, isValidName, validateQueries, type ErrorCode } from '../../src/core/sdk/protocol';
 import type { Json } from '../../src/core/sdk/types';
 import type { AppEnv } from './env';
 import {
   cleanColor, cleanMember, cleanName, cleanOtter, cleanSpaceName, formatCode, isAllowedOrigin, isDeviceToken,
-  newDeviceToken, normalizeCode, randomCode, randomId, sha256Hex, sniffImage, type MemberInput,
+  newDeviceToken, normalizeCode, randomCode, randomId, rateSubject, sha256Hex, sniffImage, type MemberInput,
 } from './util';
 
 export { RaftRoom } from './raft';
@@ -30,11 +30,13 @@ type Ctx = Context<{ Bindings: AppEnv }>;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-const INVITE_TTL = 48 * HOUR;
+const INVITE_TTL = 7 * DAY; // often sent in the evening and read at the weekend
+const CODE_MEMORY = 30 * DAY; // how long an expired code is still recognised as expired
 const LINK_TTL = 10 * MINUTE;
 const MAX_DEVICES_PER_MEMBER = 12;
 const BLOB_QUOTA_BYTES = 300 * 1024 * 1024; // per Raft
 const JSON_BODY_BYTES = 16 * 1024; // directory endpoints take small bodies
+const QUERY_BODY_BYTES = 32 * 1024; // LIMITS.queries collection names and cursors
 
 const STATUS: Record<ErrorCode, number> = {
   invalid: 400,
@@ -54,13 +56,15 @@ class HttpError extends Error {
     readonly code: ErrorCode,
     message: string,
     readonly headers: Record<string, string> = {},
+    /** finer than `code`, for callers that can say something more helpful */
+    readonly reason?: string,
   ) {
     super(message);
   }
 }
 
-function fail(code: ErrorCode, message: string, headers?: Record<string, string>): never {
-  throw new HttpError(code, message, headers);
+function fail(code: ErrorCode, message: string, headers?: Record<string, string>, reason?: string): never {
+  throw new HttpError(code, message, headers, reason);
 }
 
 /** JSON response. (Plain Response.json: the payloads are already wire types, no framework inference needed.) */
@@ -73,8 +77,8 @@ function jsonText(text: string, status = 200): Response {
   return new Response(text, { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 }
 
-function errorResponse(code: ErrorCode, message: string, headers: Record<string, string> = {}): Response {
-  return Response.json({ error: { code, message } }, { status: STATUS[code], headers });
+function errorResponse(code: ErrorCode, message: string, headers: Record<string, string> = {}, reason?: string): Response {
+  return Response.json({ error: reason ? { code, message, reason } : { code, message } }, { status: STATUS[code], headers });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -131,7 +135,7 @@ function clientKey(c: Ctx): string {
     const test = c.req.header('x-oh-test-client');
     if (test && /^[A-Za-z0-9._-]{1,64}$/.test(test)) return `test:${test}`;
   }
-  return c.req.header('cf-connecting-ip') ?? 'unknown';
+  return rateSubject(c.req.header('cf-connecting-ip'));
 }
 
 /** Fixed-window rate limit in D1. Throws 429 with Retry-After when `subject` exceeds `max` per window. */
@@ -157,7 +161,7 @@ async function rateLimit(c: Ctx, bucket: string, subject: string, max: number, w
     c.executionCtx.waitUntil(
       c.env.DB.batch([
         c.env.DB.prepare('DELETE FROM rate_limits WHERE reset_at < ?').bind(now),
-        c.env.DB.prepare('DELETE FROM codes WHERE expires_at < ?').bind(now - DAY),
+        c.env.DB.prepare('DELETE FROM codes WHERE expires_at < ?').bind(now - CODE_MEMORY),
       ]),
     );
   }
@@ -243,6 +247,15 @@ async function loadSpace(db: D1Database, spaceId: string): Promise<SpaceJson> {
   };
 }
 
+/** What every endpoint that answers "who am I" returns. */
+async function sessionBody(db: D1Database, spaceId: string, memberId: string, token?: string): Promise<Record<string, unknown>> {
+  const [space, key] = await Promise.all([
+    loadSpace(db, spaceId),
+    db.prepare('SELECT 1 AS x FROM recovery_keys WHERE member_id = ?').bind(memberId).first(),
+  ]);
+  return { ...(token ? { token } : {}), space, me: space.members.find((m) => m.id === memberId), recoveryKey: key !== null, now: Date.now() };
+}
+
 function insertMember(db: D1Database, id: string, spaceId: string, slot: 0 | 1, me: MemberInput, now: number): D1PreparedStatement {
   return db
     .prepare('INSERT INTO members (id, space_id, slot, name, color, otter, joined_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -257,12 +270,13 @@ async function insertDevice(db: D1Database, memberId: string, spaceId: string, n
   return { token, statement };
 }
 
-/** Keeps only a member's most recently used devices. */
+/** Keeps only a member's most recently used devices. Answers the ones it signed out: their sockets have to go too. */
 function trimDevices(db: D1Database, memberId: string): D1PreparedStatement {
   return db
     .prepare(
       `DELETE FROM devices WHERE member_id = ?1 AND token_hash NOT IN
-         (SELECT token_hash FROM devices WHERE member_id = ?1 ORDER BY last_seen DESC, created_at DESC LIMIT ?2)`,
+         (SELECT token_hash FROM devices WHERE member_id = ?1 ORDER BY last_seen DESC, created_at DESC LIMIT ?2)
+       RETURNING token_hash`,
     )
     .bind(memberId, MAX_DEVICES_PER_MEMBER);
 }
@@ -281,18 +295,29 @@ async function createCode(c: Ctx, kind: 'invite' | 'link', a: Auth, ttl: number)
   return { code: formatCode(code), expiresAt };
 }
 
-/** Atomically consumes a code: it must exist, be of this kind, unexpired and unused. */
-async function consumeCode(c: Ctx, kind: 'invite' | 'link', input: unknown): Promise<{ space_id: string; member_id: string }> {
+type CodeKind = 'invite' | 'link';
+
+async function codeHash(kind: CodeKind, input: unknown): Promise<string> {
   const code = normalizeCode(input);
-  if (!code) fail('bad_code', 'That code does not look right — check it and try again');
-  const now = Date.now();
-  const row = await c.env.DB.prepare(
-    'UPDATE codes SET used_at = ?1 WHERE code_hash = ?2 AND kind = ?3 AND used_at IS NULL AND expires_at > ?1 RETURNING space_id, member_id',
-  )
-    .bind(now, await sha256Hex(`${kind}:${code}`), kind)
-    .first<{ space_id: string; member_id: string }>();
-  if (!row) fail('bad_code', 'That code is not valid any more — ask for a fresh one');
-  return row;
+  if (!code) fail('bad_code', 'That code does not look right — check it and try again', undefined, 'unknown');
+  return sha256Hex(`${kind}:${code}`);
+}
+
+/** Says why a code that did not work does not work. */
+async function refuseCode(c: Ctx, kind: CodeKind, hash: string): Promise<never> {
+  const row = await c.env.DB.prepare('SELECT expires_at, used_at FROM codes WHERE code_hash = ? AND kind = ?')
+    .bind(hash, kind)
+    .first<{ expires_at: number; used_at: number | null }>();
+  if (row?.used_at && kind === 'invite') fail('raft_full', 'This Raft already has two partners');
+  const reason = !row ? 'unknown' : row.used_at ? 'used' : 'expired';
+  fail('bad_code', 'That code is not valid any more — ask for a fresh one', undefined, reason);
+}
+
+const USABLE = 'code_hash = ? AND kind = ? AND used_at IS NULL AND expires_at > ?';
+
+/** Marks a code used and answers what it was for. Goes last in the batch that uses it: all of it happens, or nothing. */
+function spendCode(db: D1Database, kind: CodeKind, hash: string, now: number): D1PreparedStatement {
+  return db.prepare(`UPDATE codes SET used_at = ? WHERE ${USABLE} RETURNING space_id, member_id`).bind(now, hash, kind, now);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -333,7 +358,7 @@ app.use('/api/*', async (c, next) => {
 });
 
 app.onError((err, c) => {
-  if (err instanceof HttpError) return errorResponse(err.code, err.message, err.headers);
+  if (err instanceof HttpError) return errorResponse(err.code, err.message, err.headers, err.reason);
   console.error(JSON.stringify({ level: 'error', path: new URL(c.req.url).pathname, method: c.req.method, message: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined }));
   return errorResponse('internal', 'Something went wrong on our side — please try again');
 });
@@ -361,8 +386,23 @@ app.post('/api/spaces', async (c) => {
     insertMember(c.env.DB, memberId, spaceId, 0, me, now),
     device.statement,
   ]);
-  const space = await loadSpace(c.env.DB, spaceId);
-  return json({ token: device.token, space, me: space.members.find((m) => m.id === memberId), now: Date.now() }, 201);
+  return json(await sessionBody(c.env.DB, spaceId, memberId, device.token), 201);
+});
+
+/** Whose Raft a code belongs to, before joining. Shares its limit with joining: it answers the same guess. */
+app.post('/api/spaces/peek', async (c) => {
+  await rateLimit(c, 'join', clientKey(c), 10, 10 * MINUTE);
+  const hash = await codeHash('invite', (await readJson(c)).code);
+  const row = await c.env.DB.prepare(
+    `SELECT s.name AS raft, m.name, m.color, m.otter, m.id, m.joined_at, codes.expires_at FROM codes
+       JOIN spaces s ON s.id = codes.space_id JOIN members m ON m.id = codes.member_id
+      WHERE ${USABLE}`,
+  )
+    .bind(hash, 'invite', Date.now())
+    .first<MemberRow & { raft: string; expires_at: number }>();
+  if (!row) return refuseCode(c, 'invite', hash);
+  const { name, color, otter } = memberJson(row);
+  return json({ raftName: row.raft, inviter: { name, color, otter }, expiresAt: row.expires_at });
 });
 
 app.post('/api/spaces/join', async (c) => {
@@ -370,21 +410,57 @@ app.post('/api/spaces/join', async (c) => {
   const body = await readJson(c);
   const me = cleanMember(body.me);
   if (!me) fail('invalid', 'A name, a colour and an otter are needed to join a Raft');
-  const invite = await consumeCode(c, 'invite', body.code);
-  const now = Date.now();
-  const memberId = randomId(12);
-  const device = await insertDevice(c.env.DB, memberId, invite.space_id, now);
-  try {
-    // slot 1 is unique per space: a Raft can never get a third member, even under a race
-    await c.env.DB.batch([insertMember(c.env.DB, memberId, invite.space_id, 1, me, now), device.statement]);
-  } catch (err) {
-    if (String(err).includes('UNIQUE') || String(err).includes('constraint')) fail('raft_full', 'This Raft already has two partners');
-    throw err;
+  const hash = await codeHash('invite', body.code);
+  if (body.attemptId !== undefined && !(isValidName(body.attemptId) && body.attemptId.length >= 16)) {
+    fail('invalid', 'attemptId must be 16–80 random characters of [A-Za-z0-9._-]');
   }
-  c.executionCtx.waitUntil(raft(c, invite.space_id).notifySpace());
-  const space = await loadSpace(c.env.DB, invite.space_id);
-  return json({ token: device.token, space, me: space.members.find((m) => m.id === memberId), now: Date.now() }, 201);
+  const joinKey = body.attemptId === undefined ? null : await sha256Hex(`join:${hash}:${body.attemptId as string}`);
+
+  let seat = joinKey ? await seatOf(c.env.DB, joinKey, hash) : null;
+  if (!seat) {
+    const now = Date.now();
+    const memberId = randomId(12);
+    const token = newDeviceToken();
+    const db = c.env.DB;
+    let raftId: string | undefined;
+    try {
+      // One transaction. Slot 1 is unique per space: a Raft can never get a third member, even under a race.
+      const results = await db.batch<{ space_id: string }>([
+        db.prepare(
+          `INSERT INTO members (id, space_id, slot, name, color, otter, joined_at, join_key)
+             SELECT ?, space_id, 1, ?, ?, ?, ?, ? FROM codes WHERE ${USABLE}`,
+        ).bind(memberId, me.name, me.color, JSON.stringify(me.otter), now, joinKey, hash, 'invite', now),
+        db.prepare(
+          `INSERT INTO devices (token_hash, member_id, space_id, created_at, last_seen)
+             SELECT ?, ?, space_id, ?, ? FROM codes WHERE ${USABLE}`,
+        ).bind(await sha256Hex(token), memberId, now, now, hash, 'invite', now),
+        spendCode(db, 'invite', hash, now),
+      ]);
+      raftId = results[2]?.results[0]?.space_id;
+    } catch (err) {
+      if (!/UNIQUE|constraint/i.test(String(err))) throw err;
+    }
+    if (raftId) {
+      c.executionCtx.waitUntil(raft(c, raftId).notifySpace());
+      return json(await sessionBody(db, raftId, memberId, token), 201);
+    }
+    // the same attempt may just have won a race against itself
+    seat = joinKey ? await seatOf(db, joinKey, hash) : null;
+    if (!seat) return refuseCode(c, 'invite', hash);
+  }
+  // the first answer never arrived: same seat, new token
+  const device = await insertDevice(c.env.DB, seat.id, seat.space_id, Date.now());
+  await device.statement.run();
+  return json(await sessionBody(c.env.DB, seat.space_id, seat.id, device.token), 201);
 });
+
+/** The seat an earlier try of the same join attempt got, while its code has not expired. */
+function seatOf(db: D1Database, joinKey: string, hash: string): Promise<{ id: string; space_id: string } | null> {
+  return db
+    .prepare('SELECT m.id, m.space_id FROM members m JOIN codes ON codes.code_hash = ? AND codes.expires_at > ? WHERE m.join_key = ?')
+    .bind(hash, Date.now(), joinKey)
+    .first<{ id: string; space_id: string }>();
+}
 
 app.post('/api/invite', async (c) => {
   const a = await auth(c);
@@ -402,13 +478,74 @@ app.post('/api/devices/link', async (c) => {
 
 app.post('/api/devices/claim', async (c) => {
   await rateLimit(c, 'claim', clientKey(c), 10, 10 * MINUTE);
-  const body = await readJson(c);
-  const link = await consumeCode(c, 'link', body.code);
+  const hash = await codeHash('link', (await readJson(c)).code);
   const now = Date.now();
-  const device = await insertDevice(c.env.DB, link.member_id, link.space_id, now);
-  await c.env.DB.batch([device.statement, trimDevices(c.env.DB, link.member_id)]);
-  const space = await loadSpace(c.env.DB, link.space_id);
-  return json({ token: device.token, space, me: space.members.find((m) => m.id === link.member_id), now: Date.now() }, 201);
+  const token = newDeviceToken();
+  const db = c.env.DB;
+  const results = await db.batch<{ space_id: string; member_id: string }>([
+    db.prepare(
+      `INSERT INTO devices (token_hash, member_id, space_id, created_at, last_seen)
+         SELECT ?, member_id, space_id, ?, ? FROM codes WHERE ${USABLE}`,
+    ).bind(await sha256Hex(token), now, now, hash, 'link', now),
+    spendCode(db, 'link', hash, now),
+  ]);
+  const link = results[1]?.results[0];
+  if (!link) return refuseCode(c, 'link', hash);
+  await dropOldDevices(c, link.space_id, link.member_id);
+  return json(await sessionBody(db, link.space_id, link.member_id, token), 201);
+});
+
+/** Signs out the devices beyond the limit, sockets included. */
+async function dropOldDevices(c: Ctx, spaceId: string, memberId: string): Promise<void> {
+  const { results } = await trimDevices(c.env.DB, memberId).run<{ token_hash: string }>();
+  for (const { token_hash } of results) c.executionCtx.waitUntil(raft(c, spaceId).dropDevice(token_hash));
+}
+
+// ---- Raft keys: back in after losing the only device ------------------------------------------------------
+
+/** The hash a phone derives from its member's words opens the account, so the table holds only a hash of it. */
+function recoveryHash(input: unknown): Promise<string> | null {
+  return typeof input === 'string' && /^[0-9a-f]{64}$/.test(input) ? sha256Hex(`recovery:${input}`) : null;
+}
+
+/** Sets my Raft key, replacing the one before; `keyHash: null` takes it away. */
+app.put('/api/recovery/key', async (c) => {
+  const a = await auth(c);
+  await rateLimit(c, 'recovery', a.memberId, 20, HOUR);
+  const { keyHash } = await readJson(c);
+  if (keyHash === null) {
+    await c.env.DB.prepare('DELETE FROM recovery_keys WHERE member_id = ?').bind(a.memberId).run();
+  } else {
+    const hash = await recoveryHash(keyHash);
+    if (!hash) fail('invalid', 'keyHash must be 64 hexadecimal digits');
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO recovery_keys (member_id, space_id, key_hash, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (member_id) DO UPDATE SET key_hash = excluded.key_hash, created_at = excluded.created_at`,
+      )
+        .bind(a.memberId, a.spaceId, hash, Date.now())
+        .run();
+    } catch (err) {
+      if (/UNIQUE/i.test(String(err))) fail('conflict', 'Please make a new Raft key');
+      throw err;
+    }
+  }
+  c.executionCtx.waitUntil(raft(c, a.spaceId).notifySpace()); // my other devices show whether I have one
+  return json(await sessionBody(c.env.DB, a.spaceId, a.memberId));
+});
+
+/** Signs a device in with a Raft key. Every key that does not match gets the same answer. */
+app.post('/api/recovery/redeem', async (c) => {
+  await rateLimit(c, 'redeem', clientKey(c), 10, 10 * MINUTE);
+  const hash = await recoveryHash((await readJson(c)).keyHash);
+  const row = hash
+    ? await c.env.DB.prepare('SELECT member_id, space_id FROM recovery_keys WHERE key_hash = ?').bind(hash).first<{ member_id: string; space_id: string }>()
+    : null;
+  if (!row) fail('bad_code', 'Those words do not open a Raft — check them and try again', undefined, 'unknown');
+  const device = await insertDevice(c.env.DB, row.member_id, row.space_id, Date.now());
+  await device.statement.run();
+  await dropOldDevices(c, row.space_id, row.member_id);
+  return json(await sessionBody(c.env.DB, row.space_id, row.member_id, device.token), 201);
 });
 
 /** Sign this device out: its token stops working and its sockets are closed. */
@@ -423,8 +560,7 @@ app.delete('/api/devices/current', async (c) => {
 
 app.get('/api/me', async (c) => {
   const a = await auth(c);
-  const space = await loadSpace(c.env.DB, a.spaceId);
-  return json({ space, me: space.members.find((m) => m.id === a.memberId), now: Date.now() });
+  return json(await sessionBody(c.env.DB, a.spaceId, a.memberId));
 });
 
 app.patch('/api/me', async (c) => {
@@ -457,8 +593,7 @@ app.patch('/api/me', async (c) => {
       .run();
     c.executionCtx.waitUntil(raft(c, a.spaceId).notifySpace());
   }
-  const space = await loadSpace(c.env.DB, a.spaceId);
-  return json({ space, me: space.members.find((m) => m.id === a.memberId), now: Date.now() });
+  return json(await sessionBody(c.env.DB, a.spaceId, a.memberId));
 });
 
 app.patch('/api/space', async (c) => {
@@ -468,8 +603,7 @@ app.patch('/api/space', async (c) => {
   if (!name) fail('invalid', 'The Raft name must be 1–60 characters');
   await c.env.DB.prepare('UPDATE spaces SET name = ? WHERE id = ?').bind(name, a.spaceId).run();
   c.executionCtx.waitUntil(raft(c, a.spaceId).notifySpace());
-  const space = await loadSpace(c.env.DB, a.spaceId);
-  return json({ space, me: space.members.find((m) => m.id === a.memberId), now: Date.now() });
+  return json(await sessionBody(c.env.DB, a.spaceId, a.memberId));
 });
 
 /** Irreversibly deletes the caller's Raft: documents, images, pairing codes, members and every device token. */
@@ -481,10 +615,13 @@ app.delete('/api/space', async (c) => {
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM blobs WHERE space_id = ?').bind(a.spaceId),
     c.env.DB.prepare('DELETE FROM codes WHERE space_id = ?').bind(a.spaceId),
+    c.env.DB.prepare('DELETE FROM recovery_keys WHERE space_id = ?').bind(a.spaceId),
     c.env.DB.prepare('DELETE FROM devices WHERE space_id = ?').bind(a.spaceId),
     c.env.DB.prepare('DELETE FROM members WHERE space_id = ?').bind(a.spaceId),
     c.env.DB.prepare('DELETE FROM spaces WHERE id = ?').bind(a.spaceId),
   ]);
+  // again: until the tokens were gone, the other phone could still reconnect and write
+  await raft(c, a.spaceId).destroy();
   return json({ ok: true });
 });
 
@@ -497,6 +634,19 @@ app.get('/api/docs', async (c) => {
   const sinceText = c.req.query('since') ?? '0';
   if (!/^\d{1,15}$/.test(sinceText)) fail('invalid', 'since must be a non-negative integer');
   return jsonText(await raft(c, a.spaceId).read(a.memberId, coll, Number(sinceText), c.req.query('cont') === '1'));
+});
+
+/** Many collections in one read: what a phone asks for when the app starts. */
+app.post('/api/docs/query', async (c) => {
+  const a = await auth(c);
+  const { q } = await readJson(c, QUERY_BODY_BYTES);
+  try {
+    validateQueries(q);
+  } catch (err) {
+    if (err instanceof OpError) fail(err.code, err.message);
+    throw err;
+  }
+  return jsonText(await raft(c, a.spaceId).readMany(a.memberId, q.map(({ coll, since, cont }) => ({ coll, since, cont }))));
 });
 
 app.post('/api/docs/batch', async (c) => {

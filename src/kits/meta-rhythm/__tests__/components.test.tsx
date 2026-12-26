@@ -3,14 +3,21 @@
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { expect, it } from 'vitest';
+import type { Root } from 'react-dom/client';
+import { afterEach, expect, it } from 'vitest';
 import * as kit from '../index';
+import HomeBlock from '../blocks/HomeBlock';
 import { dayAria } from '../components/TideChart';
+
+const roots: Root[] = [];
+afterEach(() => act(async () => roots.splice(0).forEach((root) => root.unmount())));
 
 async function render(node: ReactNode): Promise<HTMLElement> {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.body.appendChild(document.createElement('div'));
-  await act(async () => createRoot(host).render(node));
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
   return host;
 }
 
@@ -30,6 +37,15 @@ it('draws every public component without a session', async () => {
 it('keeps the locked Tide Goal, the host and an absent badge out of sight', async () => {
   const host = await render(<><kit.TideGoalCard /><kit.RhythmHost /><kit.AshoreBadge memberId="nobody" /></>);
   expect(host.innerHTML).toBe('');
+});
+
+it('fills a plain Home, and leaves only the Tide Goal to a Home that places the chart itself', async () => {
+  const plain = await render(<HomeBlock />);
+  expect(plain.querySelectorAll('button.mr-pad')).toHaveLength(1);
+  expect(plain.textContent).toContain("That's me for today");
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  const placed = await render(<><kit.TideChart compact /><section><HomeBlock /></section></>);
+  expect(placed.querySelector('section')!.innerHTML).toBe('');
 });
 
 it('names the day and never a partner', () => {

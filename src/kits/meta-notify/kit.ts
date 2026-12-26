@@ -55,7 +55,11 @@ export function createKit(platform: Platform, opts: { strict?: () => boolean } =
   const toasts = new ToastQueue({
     now: () => platform.now(),
     later: (fn, ms) => platform.later(fn, ms),
-    duration: () => (platform.getPref(DEVICE_PREF.longToasts, false) ? NOTIFY_CONFIG.toast.longMs : NOTIFY_CONFIG.toast.ms),
+    duration(toast) {
+      const { ms, longMs, undoMs } = NOTIFY_CONFIG.toast;
+      if (platform.getPref(DEVICE_PREF.longToasts, false)) return longMs;
+      return toast.action ? undoMs : ms;
+    },
     valid(toast) {
       if (toast.noticeId === undefined) return true;
       const n = inbox.find(toast.noticeId);

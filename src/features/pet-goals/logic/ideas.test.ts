@@ -22,7 +22,7 @@ describe('ideas', () => {
       title: "Pick today's one thing", icon: '📌', tiny: 'Write it on anything nearby', anchor: 'After I sit down to start',
       schedule: { kind: 'weekdays', weekdays: [1, 2, 3, 4, 5], part: 'morning' }, areaId: 'work', share: 'me', mode: 'mine', kind: 'goal',
     });
-    expect(itemInputFromDraft(draftFromIdea(ideaById('mind-name')!, 'me'), { ownerId: 'a', toLink, defaultIcon: '🐚' })).toMatchObject({ kind: 'checkin', launch: '/f/pet-checkin/' });
+    expect(itemInputFromDraft(draftFromIdea(ideaById('mind-name')!, 'me'), { ownerId: 'a', toLink, defaultIcon: '🐚' })).toMatchObject({ kind: 'checkin', launch: '/f/pet-checkin/new' });
   });
 
   it('is valid for every idea at every share level', () => {

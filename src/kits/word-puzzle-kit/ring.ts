@@ -1,6 +1,6 @@
 import { RING_SCORE } from '@/kits/word-kit';
 import type { Dictionary, Word } from '@/kits/word-kit';
-import { answerPool } from './answers';
+import { answerPool, seededIndex } from './answers';
 import { RING_PACK, RING_VETO } from './data/ringPack';
 import {
   bitCount, candidateSets, countRing, failedGate, lettersOf, maskOf, ringString, wordsInSet,
@@ -52,6 +52,36 @@ export function ringFromPack(index: number): RingPuzzle {
   if (n === 0) throw new RangeError('ringFromPack: the ring pack is empty');
   if (!Number.isInteger(index)) throw new RangeError(`ringFromPack: index must be an integer, got ${index}`);
   return puzzleOf(RING_PACK[((index % n) + n) % n]);
+}
+
+/** Pack indexes that share their seven letters, and so their full blooms: one entry per letter set. */
+let packSets: readonly (readonly number[])[] | null = null;
+function ringPackSets(): readonly (readonly number[])[] {
+  if (!packSets) {
+    const byMask = new Map<number, number[]>();
+    RING_PACK.forEach((ring, index) => {
+      const mask = maskOf(ring);
+      const set = byMask.get(mask);
+      if (set) set.push(index);
+      else byMask.set(mask, [index]);
+    });
+    packSets = [...byMask.values()];
+  }
+  return packSets;
+}
+
+/**
+ * Which pack ring a day gets: `ringFromPack(ringIndexAt(cycleSeed, dayNumber))`. Walks every letter set before
+ * any comes back, always in the same order, so the same seven letters (and the full bloom they spell) are more
+ * than a year apart wherever a couple starts. A set that returns has a different heart when the pack holds one.
+ */
+export function ringIndexAt(cycleSeed: number, position: number): number {
+  const sets = ringPackSets();
+  if (sets.length === 0) throw new RangeError('ringIndexAt: the ring pack is empty');
+  if (!Number.isInteger(position)) throw new RangeError(`ringIndexAt: position must be an integer, got ${position}`);
+  const round = Math.floor(position / sets.length);
+  const hearts = sets[seededIndex(sets.length, cycleSeed, position - round * sets.length)];
+  return hearts[((round % hearts.length) + hearts.length) % hearts.length];
 }
 
 const setCache = new WeakMap<Dictionary, readonly number[]>();

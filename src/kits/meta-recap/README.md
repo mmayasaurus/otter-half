@@ -139,7 +139,8 @@ has `shiftClock(ms)` and `run()`; the two-phone scenario uses them.
 - **First Season notice** reads "Your first season is in the Logbook": the spec's title is over the 36 characters of the lint.
 - **First Season card** holds at most six lines, the Logbook's limit; the milestones take the room that is left.
 - **Welcome back.** The card from the Wake always uses the wording for one, so it never shows a count.
-- **Gated items** are recognised by their kind until the feed says so itself
-  (`docs/requests/meta-recap--gated-feed-items.md`).
-- **"Questions opened together"** reads 0, and is never picked, until something counts it
-  (`docs/requests/meta-recap--questions-from-us.md`).
+- **Gated items** carry `FeedItem.gated`. One partner's `care.`, `goal.`, `habit.` and solo-play kinds count as gated
+  too, for posts that never went through a share gate.
+- **Three numbers wait for their counter.** "Questions opened together" (`docs/requests/meta-recap--questions-from-us.md`),
+  "Ripples in the Wake" and "Reactions left" (`docs/requests/meta-recap--wake-counters.md`) read 0 until somebody counts
+  them, and a 0 is never picked.

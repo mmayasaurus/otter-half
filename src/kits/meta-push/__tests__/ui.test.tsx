@@ -13,6 +13,7 @@ import { createFakePushPlatform } from '../testing';
 import type { FakePlatformOptions } from '../testing';
 import { ExplainerView } from '../ui/PushExplainerSheet';
 import { OfferChipView } from '../ui/PushOfferChip';
+import { StateCardView } from '../ui/PushStateCard';
 import type { PushMoment } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -132,7 +133,7 @@ describe('PushExplainerSheet', () => {
     expect(phone.calls).not.toContain('requestPermission');
   });
   it.each([
-    [{ key: 'none' }, 'unsupported', "This phone's browser can't do notifications."],
+    [{ key: 'none' }, 'unsupported', 'Notifications are not part of this Raft yet.'],
     [{ worker: false }, 'unsupported', "This phone's browser can't do notifications."],
     [{ capable: false }, 'unsupported', "This phone's browser can't do notifications."],
     [{ standalone: false }, 'needs-install', 'on your Home Screen'],
@@ -146,6 +147,73 @@ describe('PushExplainerSheet', () => {
     await tap('Got it');
     await pass(400);
     expect(done.mock.calls).toEqual([[state]]);
+  });
+});
+
+describe('the card in the Locker', () => {
+  const card = async (options: FakePlatformOptions = {}, before?: (s: ReturnType<typeof createPushStore>) => Promise<unknown>) => {
+    const phone = createFakePushPlatform(options);
+    const store = createPushStore({ ...phone, now: () => T0 });
+    await before?.(store);
+    const onTurnOn = vi.fn();
+    const onInstall = vi.fn();
+    await mount(<StateCardView store={store} platform={phone.device.platform} onTurnOn={onTurnOn} onInstall={onInstall} />);
+    await pass(0);
+    return { phone, store, onTurnOn, onInstall };
+  };
+  const kind = () => document.querySelector('[data-kind]')?.getAttribute('data-kind');
+  const buttons = () => [...document.querySelectorAll('button')].map((b) => b.textContent);
+  const yes = async (s: ReturnType<typeof createPushStore>) => {
+    await s.prepare();
+    await s.ask();
+  };
+
+  it('"Turn on" opens the explanation and never asks the phone itself', async () => {
+    const { phone, onTurnOn } = await card();
+    expect(kind()).toBe('not-asked');
+    await tap('Turn on');
+    expect(onTurnOn).toHaveBeenCalledOnce();
+    expect(phone.calls).toEqual(['GET key']);
+  });
+  it('turns off on this phone', async () => {
+    const { phone } = await card({}, yes);
+    expect(text()).toContain('On for this phone.');
+    await tap('Turn off on this phone');
+    await pass(0);
+    expect(phone.live()).toBeNull();
+    expect(kind()).toBe('not-asked');
+  });
+  it('denied: the steps, and a look again when they are done', async () => {
+    const { phone } = await card({ permission: 'denied' });
+    expect(document.querySelectorAll('ol li')).toHaveLength(3);
+    phone.options.permission = 'granted';
+    await tap("I've changed it");
+    await pass(0);
+    expect(kind()).toBe('subscribed');
+  });
+  it('a half-made connection is tried once by itself, then by a tap', async () => {
+    const { phone } = await card({ register: 'offline' }, yes);
+    expect(kind()).toBe('lapsed');
+    expect(phone.calls.filter((c) => c === 'PUT sub')).toHaveLength(2);
+    phone.options.register = 'ok';
+    await tap('Try again');
+    await pass(0);
+    expect(kind()).toBe('subscribed');
+  });
+  it('a browser tab is shown the way to the Home Screen', async () => {
+    const { onInstall } = await card({ standalone: false });
+    await tap('Show me how');
+    expect(onInstall).toHaveBeenCalledOnce();
+  });
+  it.each([
+    [{ key: 'none' }, 'no-server', []],
+    [{ capable: false }, 'unsupported', []],
+    [{ worker: false }, 'unsupported', []],
+    [{ key: 'offline' }, 'offline', ['Try again']],
+  ] as const)('says whose fault it is: %o', async (options, want, offered) => {
+    await card(options);
+    expect(kind()).toBe(want);
+    expect(buttons()).toEqual(offered);
   });
 });
 

@@ -234,8 +234,6 @@ export const SHARE_UI = {
   group: 'Who sees this',
   makeUsual: 'Make this my usual for {category}',
   usualSaved: 'Saved as your usual.',
-  feedStays: 'The line already posted to your feed stays there.',
-  needsSignal: 'Sharing changes need a connection. Try again in signal.',
 };
 export const CATEGORY_WORDS: Record<ShareCategory, string> = {
   goals: 'goals', checkin: 'check-ins', journal: 'journal pages', calm: 'calm time', rituals: 'rituals', rest: 'rest',
@@ -261,6 +259,7 @@ export const TODAY = {
   pawNudgeTitle: 'Did {title} together? Add your paw.',
   alreadyDone: 'That one is already done for today.',
   notYours: 'That one lives on another list.',
+  offline: 'That one needs a connection. It keeps until you are back in signal.',
   hiccup: 'That did not stick. Give it another go.',
   doneBy: 'Ticked by {name}',
   pips: '{n} of {target}',
@@ -272,7 +271,6 @@ export const WARMTH = {
   aria: 'Warmth: {level}',
   levels: ['a first curl of steam', 'pleasantly warm', 'properly toasty', 'as warm as an otter gets'],
   gentle: 'Soft day',
-  spendOffline: 'Voyages set off once you are back in signal.',
 };
 
 export const POOL = {
@@ -301,15 +299,23 @@ export const PEEK = {
   raftUp: 'Raft up',
   addPaw: 'Add your paw',
   tick: 'Tick: {title}',
-  sceneBoth: '{a}. {b}.',
   cardLabel: 'The Cove',
   rhythm: '{label}',
   grew: 'grew into a {stage}',
 };
 
 export const RHYTHM = {
-  summary: '{summary}',
   bead: { done: 'done', tiny: 'tiny version', rest: 'resting', open: 'open water' },
+};
+
+/** Why Shells and Pearls arrived: shown in the purse and in the app's reward toast. */
+export const REWARD_REASON = {
+  care: 'Tended in the Cove',
+  spare: 'A spare half, traded in',
+  pearl: 'Two halves met',
+  kelp: 'Wrapped in kelp for the night',
+  rafted: 'Rafted up for the night',
+  pool: ['Tide Pool, first mark', 'Tide Pool, second mark', 'Tide Pool, to the brim'],
 };
 
 /** One-tap starters for the cheer composer in the Holdfast Garden (cheers themselves ship later). */

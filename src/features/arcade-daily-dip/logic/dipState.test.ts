@@ -14,7 +14,7 @@ describe('dipState — the table of spec 4.2, in priority order', () => {
       expect(dipState(f({ age, mineIn: true, theirsIn: true, theirsVisible: true, playable: false }))).toBe('pair-ready');
     }
   });
-  it('rule 1: a late pair reveal — I saw my solo reveal, then the partner caught up', () => {
+  it('rule 1: a late pair reveal — I saw my solo reveal, then the partner's result came in', () => {
     expect(dipState(f({ age: 1, mineIn: true, theirsIn: true, theirsVisible: true, seen: 'solo' }))).toBe('pair-ready');
     expect(dipState(f({ age: 3, mineIn: true, theirsIn: true, theirsVisible: true, seen: 'solo' }))).toBe('pair-ready');
   });
@@ -44,7 +44,10 @@ describe('dipState — the table of spec 4.2, in priority order', () => {
     expect(dipState(f({ age: 1, mineIn: true, playable: false }))).toBe('solo-ready');
     expect(dipState(f({ age: 0, mineIn: true, playable: false }))).toBe('sealed');
   });
-  it('rule 5: an undipped day two or more days old is closed', () => {
+  it('rule 5: a past day I did not dip is closed, yesterday included', () => {
+    expect(dipState(f({ age: 1 }))).toBe('closed');
+    expect(dipState(f({ age: 1, theirsIn: true, theirsVisible: true }))).toBe('closed');
+    expect(dipState(f({ age: 1, playable: false }))).toBe('closed');
     expect(dipState(f({ age: 2 }))).toBe('closed');
     expect(dipState(f({ age: 2, theirsIn: true }))).toBe('closed');
     expect(dipState(f({ age: 200, playable: false }))).toBe('closed');
@@ -52,14 +55,8 @@ describe('dipState — the table of spec 4.2, in priority order', () => {
   it('rule 6: the game is not on this phone and I have not dipped → unavailable', () => {
     expect(dipState(f({ playable: false }))).toBe('unavailable');
     expect(dipState(f({ playable: false, theirsIn: true }))).toBe('unavailable');
-    expect(dipState(f({ age: 1, playable: false }))).toBe('unavailable');
   });
-  it('rule 7: yesterday, not dipped → catch-up', () => {
-    expect(dipState(f({ age: 1 }))).toBe('catch-up');
-    expect(dipState(f({ age: 1, theirsIn: true }))).toBe('catch-up');
-    expect(dipState(f({ age: 1, theirsIn: true, theirsVisible: true }))).toBe('catch-up');
-  });
-  it('rule 8: today, not dipped → open, or open-partner-in', () => {
+  it('rule 7: today, not dipped → open, or open-partner-in', () => {
     expect(dipState(f({}))).toBe('open');
     expect(dipState(f({ theirsIn: true }))).toBe('open-partner-in');
   });
@@ -85,7 +82,6 @@ describe('state groups', () => {
     expect(isSoloState('pair-seen')).toBe(false);
     expect(canDip('open')).toBe(true);
     expect(canDip('open-partner-in')).toBe(true);
-    expect(canDip('catch-up')).toBe(true);
     expect(canDip('sealed')).toBe(false);
     expect(canDip('unavailable')).toBe(false);
     expect(canDip('closed')).toBe(false);

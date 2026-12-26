@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lintCopy, lintShape } from '@/core/copy';
 import { lintNotice } from '../logic/validate';
 import { NUDGE_STRINGS, SEALED_LINES } from '../nudgeStrings';
-import { SCREEN_STRINGS } from '../strings';
+import { STRINGS } from '../strings';
 import { note } from './fixtures';
 
 const CLASS_D = [
@@ -12,9 +12,9 @@ const CLASS_D = [
 
 describe('the voice', () => {
   it('every screen string passes the copy lint', () => {
-    expect(lintCopy(SCREEN_STRINGS)).toEqual([]);
-    expect(lintShape(SCREEN_STRINGS)).toEqual([]);
-    expect(Object.keys(SCREEN_STRINGS).filter((k) => k in NUDGE_STRINGS)).toEqual([]);
+    expect(lintCopy(STRINGS)).toEqual([]);
+    expect(lintShape(STRINGS)).toEqual([]);
+    expect(Object.keys(STRINGS).filter((k) => k in NUDGE_STRINGS)).toEqual([]);
   });
   it('every toast and lock-screen line passes in nudge mode', () => {
     const lines = Object.fromEntries(SEALED_LINES.map((line, i) => [`sealed.${i}`, line]));

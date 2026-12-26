@@ -101,6 +101,35 @@ describe('dragging', () => {
     expect(order(host)).toBe('9H KC 3S 2D');
   });
 
+  it('lets go of the drag when its card leaves the hand', () => {
+    const onPlay = vi.fn();
+    const onReorder = vi.fn();
+    const table = (cards: CardId[]) => <Hand cards={cards} onPlay={onPlay} onReorder={onReorder} />;
+    for (const [dx, dy] of [[4, -90], [-160, 0]] as const) {
+      const { host, render } = mount(table(HAND));
+      const last = button(host, /^two of diamonds/);
+      pointer(last, 'pointerdown', 300, 400);
+      pointer(last, 'pointermove', 300 + dx, 400 + dy);
+      render(table(HAND.slice(0, 3)));
+      expect(order(host)).toBe('3S 9H KC');
+      const king = button(host, /^king/);
+      pointer(king, 'pointermove', 300 + dx, 400 + dy - 1);
+      pointer(king, 'pointerup', 300 + dx, 400 + dy - 1);
+    }
+    expect(onPlay).not.toHaveBeenCalled();
+    expect(onReorder).not.toHaveBeenCalled();
+  });
+
+  it('never plays the card that slid into the place of the one held', () => {
+    const onPlay = vi.fn();
+    const { host, render } = mount(<Hand cards={HAND} onPlay={onPlay} />);
+    pointer(button(host, /^nine/), 'pointerdown', 100, 400);
+    pointer(button(host, /^nine/), 'pointermove', 100, 310);
+    render(<Hand cards={HAND.filter((c) => c !== HAND[1])} onPlay={onPlay} />);
+    pointer(button(host, /^king/), 'pointerup', 100, 310);
+    expect(onPlay).not.toHaveBeenCalled();
+  });
+
   it('is replaced by the arrow buttons when switched off', () => {
     const onPlay = vi.fn();
     const { host } = mount(<Table onPlay={onPlay} />, { drag: false });

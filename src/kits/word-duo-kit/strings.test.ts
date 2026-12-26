@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { duoLine, fill, LINES, N, S } from './strings';
+import { duoLine, fill, LINES, N, S, STRINGS } from './strings';
 import type { DuoLineKind } from './types';
 
 const BANNED = ['streak', 'missed', 'late', 'finally', 'still waiting', 'he', 'she', 'his', 'her', 'wife', 'husband', 'boyfriend', 'girlfriend'];
@@ -17,6 +17,9 @@ describe('the copy', () => {
   it('has the full set in every group', () => {
     for (const [kind, count] of Object.entries(EXPECTED)) expect(LINES[kind as DuoLineKind], kind).toHaveLength(count);
     expect(new Set(everyString()).size).toBe(everyString().length);
+  });
+  it('hands every string to the copy lint', () => {
+    expect(new Set(Object.values(STRINGS))).toEqual(new Set(everyString()));
   });
   it('stays short, and free of blame, gender and run-of-days talk', () => {
     for (const text of everyString()) {

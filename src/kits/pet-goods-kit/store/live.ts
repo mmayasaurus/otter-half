@@ -39,7 +39,8 @@ const deps: GoodsDeps = {
     await db.load('core.wallet');
     return rewards.wallet();
   },
-  spend: (amount) => rewards.spend({ feature: 'pet-goods-kit', reason: 'pet.goods.buy', ...amount }),
+  spend: (amount, key) => rewards.spend({ feature: 'pet-goods-kit', reason: 'pet.goods.buy', key, ...amount }),
+  refund: (key) => rewards.refund(key),
   notifyPartner: (o) => notify.partner(o),
   clearNotice: (key) => notify.clear(key),
   postActivity: (p) => activity.post(p),

@@ -6,6 +6,7 @@ import { useSearch } from 'wouter';
 import { Avatar, cx, Skeleton } from '@/core/ui';
 import { cap, dateLabel, timeLabel } from '@/core/copy';
 import { useReducedMotion } from '@/core/fx';
+import { TURN_ICON } from '../config';
 import { dayKeyAt, weekdayName } from '../logic/time';
 import type { Platform } from '../platform';
 import { useKit } from '../store/KitContext';
@@ -41,7 +42,7 @@ export function NoticePicture({ notice, sealed, size = 40 }: { notice: Notice; s
   if (icon) return <EmojiTile icon={icon} size={size} />;
   const sender = notice.cls === 'partner' ? personOf(platform, notice.from) : null;
   if (sender) return <Avatar member={sender} size={size} decorative />;
-  if (notice.cls === 'turn') return <EmojiTile icon="🛶" size={size} />;
+  if (notice.cls === 'turn') return <EmojiTile icon={TURN_ICON} size={size} />;
   return <BottleArt size={size} className="shrink-0" />;
 }
 

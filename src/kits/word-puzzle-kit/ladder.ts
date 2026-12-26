@@ -3,6 +3,7 @@ import type { Dictionary, Word } from '@/kits/word-kit';
 import { answerPool } from './answers';
 import { distanceTo, isLadderStep, ladderGraph, pathTo, type LadderSearch } from './ladderGraph';
 import { openStream } from './stream';
+import { isExpected } from './tiers';
 import { LADDER_MIN_DEGREE, LADDER_STARTS, LADDER_STARTS_PER_DISTANCE } from './tuning';
 import type { LadderCheck, LadderPuzzle, LadderWarmth, Rng } from './types';
 import { ForgeError, GEN_VERSION } from './version';
@@ -20,7 +21,7 @@ function lettersChanged(a: Word, b: Word): number {
 const bankCache = new WeakMap<Dictionary, Map<number, readonly Word[]>>();
 
 /** Words that may start or end a generated ladder: answers with enough ways out. */
-function ladderBanks(dict: Dictionary, length: 4 | 5): readonly Word[] {
+export function ladderBanks(dict: Dictionary, length: 4 | 5): readonly Word[] {
   let byLength = bankCache.get(dict);
   if (!byLength) bankCache.set(dict, (byLength = new Map()));
   let banks = byLength.get(length);
@@ -122,7 +123,7 @@ export function ladderHint(dict: Dictionary, distances: ReadonlyMap<Word, number
   if (left === 1) return target;
   const nearer = ladderGraph(dict, current.length, 'full').neighbours(current)
     .filter((w) => distances.get(w) === left - 1);
-  return nearer.find((w) => dict.isCommon(w)) ?? nearer[0] ?? null;
+  return nearer.find((w) => dict.isCommon(w)) ?? nearer.find((w) => isExpected(dict, w)) ?? nearer[0] ?? null;
 }
 
 /** Did that step help? `lost` when either word cannot reach the target at all. */

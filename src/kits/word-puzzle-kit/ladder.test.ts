@@ -105,6 +105,10 @@ describe('hints and warmth', () => {
     expect(ladderHint(tiny, near, 'mild')).toBe('mold');
     expect(ladderHint(tiny, near, 'bild')).toBe('bold');
   });
+  it('settles for a familiar word before an obscure one', () => {
+    const tiny = smallDictionary({ words: ['bave'], common: ['bade', 'cave'], familiar: ['cade'] });
+    expect(ladderHint(tiny, ladderDistances(tiny, 'cave'), 'bade')).toBe('cade');
+  });
   it('helps from a rung no dictionary lists', () => {
     expect(distances.has('hild')).toBe(false);
     const hint = ladderHint(dict, distances, 'hild')!;

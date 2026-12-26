@@ -113,3 +113,5 @@ export const COLL = {
 
 export const PAW_CHANNEL = 'pet-cove-kit.paw';
 export const KIT_ID = 'pet-cove-kit';
+/** What my partner's phone is told instead of which `pet-` screen is open. */
+export const COVE_AREA = 'cove';

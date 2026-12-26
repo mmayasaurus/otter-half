@@ -58,6 +58,8 @@ const GLIDE_MS = 180;
 const HINT_PREF = 'table-cards.hint.scroll';
 
 interface Drag {
+  /** The hand it started in. When cards come or go under the finger, the drag lets go. */
+  hand: string;
   index: number;
   kind: 'play' | 'sort';
   dx: number;
@@ -68,6 +70,7 @@ interface Drag {
 
 interface Gesture {
   pointerId: number;
+  hand: string;
   index: number;
   x: number;
   y: number;
@@ -150,6 +153,7 @@ export function Hand(p: HandProps): JSX.Element {
     return { shown: [...flat, ...p.cards.filter((c) => !flat.includes(c))], loose: flat.length, groupSizes: groups.map((g) => g.length) };
   }, [p.groups, p.cards]);
   const n = shown.length;
+  const handNow = shown.join();
 
   const layout = useMemo(
     () =>
@@ -201,7 +205,8 @@ export function Hand(p: HandProps): JSX.Element {
 
   const gesture = useRef<Gesture | null>(null);
   const swallowClick = useRef(false);
-  const [drag, setDrag] = useState<Drag | null>(null);
+  const [held, setHeld] = useState<Drag | null>(null);
+  const drag = held?.hand === handNow ? held : null;
   const draggable = style.drag && (!!p.onPlay || !!p.onReorder);
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
@@ -210,12 +215,12 @@ export function Hand(p: HandProps): JSX.Element {
     const holder = (e.target as Element).closest<HTMLElement>('[data-hand-index]');
     if (!holder) return;
     const index = Number(holder.dataset.handIndex);
-    gesture.current = { pointerId: e.pointerId, index, x: e.clientX, y: e.clientY, lock: null, target: index };
+    gesture.current = { pointerId: e.pointerId, hand: handNow, index, x: e.clientX, y: e.clientY, lock: null, target: index };
   };
 
   const onPointerMove = (e: PointerEvent<HTMLDivElement>): void => {
     const g = gesture.current;
-    if (!g || g.pointerId !== e.pointerId) return;
+    if (!g || g.pointerId !== e.pointerId || g.hand !== handNow) return;
     const dx = e.clientX - g.x;
     const dy = e.clientY - g.y;
     if (g.lock === null) {
@@ -234,15 +239,15 @@ export function Hand(p: HandProps): JSX.Element {
     const slot = layout.slots[g.index];
     if (!slot) return;
     if (g.lock === 'sort') g.target = nearestSlot(layout, slot.x + dx, slot.y + dy, loose, n - 1);
-    setDrag({ index: g.index, kind: g.lock, dx, dy, target: g.target });
+    setHeld({ hand: g.hand, index: g.index, kind: g.lock, dx, dy, target: g.target });
   };
 
   const endDrag = (e: PointerEvent<HTMLDivElement>, cancelled: boolean): void => {
     const g = gesture.current;
     if (!g || g.pointerId !== e.pointerId) return;
     gesture.current = null;
-    setDrag(null);
-    if (cancelled) return;
+    setHeld(null);
+    if (cancelled || g.hand !== handNow) return;
     const card = shown[g.index];
     if (g.lock === 'play' && card !== undefined && g.y - e.clientY >= PLAY_DISTANCE && canPlay(card)) p.onPlay!(card);
     if (g.lock === 'sort') move(g.index, g.target);

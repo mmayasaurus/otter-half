@@ -3,7 +3,7 @@ import { db } from '@/core/sdk';
 import { link } from '@/core/nav';
 import { activity, notify, rewards, stats } from '@/core/services';
 import { COLL, COVE, KIT_ID } from './constants';
-import { RAFT } from './content/copy';
+import { RAFT, REWARD_REASON } from './content/copy';
 import { lastHolder } from './logic/raftMath';
 import { crew, nightOf } from './store';
 import type { LocalDay } from './types';
@@ -18,7 +18,7 @@ export function settleNight(night: LocalDay): Promise<void> {
     const doc = nightOf(night);
     if (!doc || doc.paid || Object.keys(doc.holds).length < 2) return;
     const key = `${KIT_ID}:raft:${night}`;
-    await rewards.grant({ feature: KIT_ID, reason: 'pet.raft.both', pearls: 1, xp: COVE.raftBothXp, key });
+    await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.rafted, pearls: 1, xp: COVE.raftBothXp, key });
     await activity.post({ feature: 'pet-cove', text: RAFT.feedBoth, link: link('pet-cove'), together: true, key });
     if (lastHolder(doc) === crew().me.id) await stats.record(KIT_ID, { result: 'done', mode: 'raft-up', vs: 'partner', key });
     await notify.clear(`${KIT_ID}:raftsolo:${night}`);

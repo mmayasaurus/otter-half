@@ -143,6 +143,24 @@ describe('DrawPad', () => {
     warn.mockRestore();
   });
 
+  it('locks at the time limit even when the timer fires a moment early', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let time = 50_000;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+    const limits: string[] = [];
+    show({ constraints: { maxMs: 1000 }, onLimit: (l) => limits.push(l) });
+    line(40);
+    time += 998;
+    act(() => void vi.advanceTimersByTime(1010));
+    expect(limits).toEqual([]);
+    time += 5;
+    act(() => void vi.advanceTimersByTime(10));
+    expect(limits).toEqual(['time']);
+    expect(button('Coral')!.disabled).toBe(true);
+    act(() => void vi.advanceTimersByTime(100));
+    expect(limits).toEqual(['time']);
+    clock.mockRestore();
+  });
   it('announces a refused line', () => {
     const onLimit = vi.fn();
     show({ constraints: { maxStrokes: 1 }, onLimit });

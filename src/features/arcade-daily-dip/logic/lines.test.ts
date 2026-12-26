@@ -3,18 +3,18 @@ import { LINES, type LineSet } from '../content/lines';
 import { dipLine, lineSetFor, type LineFacts } from './lines';
 
 const facts = (over: Partial<LineFacts> = {}): LineFacts => ({
-  mixed: false, rated: true, late: false, iCaughtUp: false, level: false, halves: { mine: 80, theirs: 60 }, band: 'high-tide', ...over,
+  mixed: false, late: false, iWasLater: false, level: false, halves: { mine: 80, theirs: 60 }, band: 'high-tide', ...over,
 });
 const names = { me: 'Mara', partner: 'Jo', game: 'Tidestack' };
 
 describe('lineSetFor', () => {
   it('follows the priority order', () => {
-    const everything = facts({ mixed: true, rated: false, late: true, level: true, halves: { mine: 50, theirs: 50 } });
+    const everything = facts({ mixed: true, late: true, band: undefined, level: true, halves: { mine: 50, theirs: 50 } });
     expect(lineSetFor(everything)).toBe('mixed');
     expect(lineSetFor({ ...everything, mixed: false })).toBe('unrated');
-    expect(lineSetFor({ ...everything, mixed: false, rated: true })).toBe('late');
-    expect(lineSetFor({ ...everything, mixed: false, rated: true, iCaughtUp: true })).toBe('late-me');
-    expect(lineSetFor({ ...everything, mixed: false, rated: true, late: false })).toBe('dead-heat');
+    expect(lineSetFor({ ...everything, mixed: false, band: 'swell' })).toBe('late');
+    expect(lineSetFor({ ...everything, mixed: false, band: 'swell', iWasLater: true })).toBe('late-me');
+    expect(lineSetFor({ ...everything, mixed: false, band: 'swell', late: false })).toBe('dead-heat');
     expect(lineSetFor(facts({ halves: { mine: 80, theirs: 77 } }))).toBe('close');
     expect(lineSetFor(facts({ halves: { mine: 80, theirs: 76 } }))).toBe('high-tide');
     expect(lineSetFor(facts({ halves: undefined }))).toBe('high-tide');
@@ -54,7 +54,7 @@ describe('the deck', () => {
       const filled = dipLineRaw(line);
       expect(filled.length, filled).toBeLessThanOrEqual(110);
       expect(filled, filled).not.toMatch(/[{}]/);
-      expect(filled, `${set}: ${filled}`).not.toMatch(/\b(lose|loses|loser|lost)\b|beat|fail|streak|waiting|missed/i);
+      expect(filled, `${set}: ${filled}`).not.toMatch(/\b(lose|loses|loser|lost)\b|beat|fail|streak|waiting|missed|caught up/i);
     }
   });
   it('names both people or neither wherever both phones read the same set', () => {

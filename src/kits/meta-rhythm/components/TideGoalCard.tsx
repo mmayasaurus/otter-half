@@ -11,6 +11,7 @@ import { useLocalDay, useTideGoal } from '../hooks';
 import { t } from '../strings';
 import type { TideGoalView } from '../types';
 import { sounds } from './sound';
+import { useSurface } from './surface';
 import { BUOYS, HIGH, LOW, W, sandY, waterLevel } from './water';
 import './rhythm.css';
 
@@ -60,6 +61,7 @@ function Beach({ points, tiers, bobbing }: { points: number; tiers: TideGoalView
 }
 
 export function TideGoalCard() {
+  useSurface('tide');
   const goal = useTideGoal();
   return goal.open ? <TideCard goal={goal} /> : null;
 }

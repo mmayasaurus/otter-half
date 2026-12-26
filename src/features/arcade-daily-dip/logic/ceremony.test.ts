@@ -1,64 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import { ceremonyFor, ceremonyKind, phaseTimes, reached, type CeremonyInput } from './ceremony';
+import { ceremonyFor, ceremonyKind, phaseTimes, reached, rewardCaption, type CeremonyInput } from './ceremony';
 
-const DAY = '2026-12-25';
 const base: CeremonyInput = {
-  raftDay: DAY, better: 'higher', par: { shallow: 3000, deep: 15000 }, dayOf: () => DAY,
-  mine: { score: 12400, at: 1, onDay: true }, theirs: { score: 11900, at: 2, onDay: true },
+  better: 'higher', par: { floor: 2_000, target: 12_000 }, rating: { score: 80, band: 'spring-tide' },
+  mine: { score: 12_400, at: 1, onDay: true }, theirs: { score: 7_000, at: 2, onDay: true },
 };
+const swap = (c: CeremonyInput): CeremonyInput => ({ ...c, mine: c.theirs!, theirs: c.mine });
 
 describe('a pair ceremony', () => {
-  it('uses its own maths when the kit sends no pair score', () => {
-    const c = ceremonyFor('pair', base);
-    expect(c).toMatchObject({ halves: { mine: 84, theirs: 81 }, pair: 83, band: 'high-tide', pearlDay: true, late: false });
-    expect(c.lineSet).toBe('close');
-    expect(c.starfish).toEqual({ mine: true, theirs: false });
+  it("shows the kit's number and band, with bars that average to it, on both phones", () => {
+    expect(ceremonyFor('pair', base)).toEqual({
+      kind: 'pair', halves: { mine: 100, theirs: 60 }, pair: 80, band: 'spring-tide', lineSet: 'spring-tide',
+      starfish: { mine: true, theirs: false }, late: false, split: false,
+    });
+    expect(ceremonyFor('pair', swap(base))).toMatchObject({
+      halves: { mine: 60, theirs: 100 }, pair: 80, band: 'spring-tide', lineSet: 'spring-tide', starfish: { mine: false, theirs: true },
+    });
+    expect(ceremonyFor('pair', { ...base, rating: { score: 62, band: 'wave' } }).band).toBe('high-tide');
   });
-  it('is the same number and band on the other phone', () => {
-    const other = ceremonyFor('pair', { ...base, mine: base.theirs!, theirs: base.mine });
-    expect(other).toMatchObject({ pair: 83, band: 'high-tide', lineSet: 'close', starfish: { mine: false, theirs: true } });
-  });
-  it("shows the kit's number with the kit's band", () => {
-    expect(ceremonyFor('pair', { ...base, kitScore: 82, kitBand: 'spring-tide' })).toMatchObject({ pair: 82, band: 'spring-tide' });
-    expect(ceremonyFor('pair', { ...base, kitScore: 62, kitBand: 'wave' }).band).toBe('high-tide');
+  it('never makes up a number: no kit score, or a variant this build does not know, is unrated', () => {
+    expect(ceremonyFor('pair', { ...base, rating: undefined })).toMatchObject({ pair: undefined, band: undefined, lineSet: 'unrated' });
+    expect(ceremonyFor('pair', { ...base, par: undefined })).toMatchObject({ pair: undefined, band: undefined, halves: undefined, lineSet: 'unrated' });
   });
   it('respects lower-is-better and gives a dead heat two starfish', () => {
-    const lower = { ...base, better: 'lower' as const };
+    const lower = { ...base, better: 'lower' as const, par: { floor: 60, target: 25 } };
     expect(ceremonyFor('pair', lower).starfish).toEqual({ mine: false, theirs: true });
-    const tie = ceremonyFor('pair', { ...base, theirs: { ...base.theirs!, score: 12400 } });
-    expect(tie.starfish).toEqual({ mine: true, theirs: true });
-    expect(tie.lineSet).toBe('dead-heat');
+    const tie = ceremonyFor('pair', { ...base, theirs: { ...base.theirs!, score: 12_400 } });
+    expect(tie).toMatchObject({ starfish: { mine: true, theirs: true }, lineSet: 'dead-heat' });
   });
-  it('drops gauge, band and starfish on mixed rules, but keeps the Pearl day', () => {
-    const c = ceremonyFor('pair', { ...base, mixedRules: true, kitScore: 70, kitBand: 'wave' });
-    expect(c).toMatchObject({ pair: undefined, band: undefined, lineSet: 'mixed', pearlDay: true, comparable: true });
-    expect(c.starfish).toEqual({ mine: false, theirs: false });
+  it('drops gauge, band and starfish on mixed rules, and the bars too in different pools', () => {
+    const none = { pair: undefined, band: undefined, lineSet: 'mixed', starfish: { mine: false, theirs: false } };
+    expect(ceremonyFor('pair', { ...base, mixedRules: true })).toMatchObject({ ...none, halves: { mine: 100, theirs: 60 }, split: false });
+    expect(ceremonyFor('pair', { ...base, split: true })).toMatchObject({ ...none, halves: undefined, split: true });
   });
-  it('does not set numbers from different pools side by side', () => {
-    expect(ceremonyFor('pair', { ...base, split: true })).toMatchObject({ comparable: false, halves: undefined, lineSet: 'mixed' });
+  it('is late when either result was submitted after its day, and tells each phone who was later', () => {
+    const late = { ...base, theirs: { score: 7_000, at: 5, onDay: false } };
+    expect(ceremonyFor('pair', late)).toMatchObject({ late: true, lineSet: 'late', pair: 80 });
+    expect(ceremonyFor('pair', swap(late))).toMatchObject({ late: true, lineSet: 'late-me', pair: 80 });
   });
-  it('is unrated without a band or a kit score', () => {
-    expect(ceremonyFor('pair', { ...base, par: undefined })).toMatchObject({ pair: undefined, lineSet: 'unrated' });
-  });
-  it('knows a late pair and who caught up, with and without onDay', () => {
-    const late = { ...base, theirs: { score: 1, at: 5, onDay: false } };
-    expect(ceremonyFor('pair', late)).toMatchObject({ late: true, pearlDay: false, lineSet: 'late' });
-    expect(ceremonyFor('pair', { ...late, mine: late.theirs, theirs: base.mine }).lineSet).toBe('late-me');
-    // Across time zones the one who caught up can still have dipped first.
-    const zones = { ...base, mine: { score: 5, at: 9, onDay: true }, theirs: { score: 5, at: 2, onDay: false } };
-    expect(ceremonyFor('pair', zones).lineSet).toBe('late');
-    expect(ceremonyFor('pair', { ...zones, mine: zones.theirs, theirs: zones.mine }).lineSet).toBe('late-me');
-    const dayOf = (at: number): string => (at > 3 ? '2026-12-26' : DAY);
-    expect(ceremonyFor('pair', { ...base, dayOf, mine: { score: 1, at: 1 }, theirs: { score: 1, at: 5 } }).late).toBe(true);
-    expect(ceremonyFor('pair', { ...base, dayOf, mine: { score: 1, at: 1 }, theirs: { score: 1, at: 2 } }).pearlDay).toBe(true);
+  it('counts an entry that does not say so as on-day', () => {
+    expect(ceremonyFor('pair', { ...base, mine: { score: 1, at: 9 }, theirs: { score: 2, at: 1 } }).late).toBe(false);
   });
 });
 
 it('a solo ceremony has my own mark and nothing about a pair, even when the partner is readable', () => {
   expect(ceremonyFor('solo', base)).toEqual({
-    kind: 'solo', halves: { mine: 84 }, starfish: { mine: false, theirs: false }, lineSet: 'solo',
-    pearlDay: false, late: false, comparable: true,
+    kind: 'solo', halves: { mine: 100 }, starfish: { mine: false, theirs: false }, lineSet: 'solo', late: false, split: false,
   });
+});
+
+it('says what the day was worth', () => {
+  expect(rewardCaption({ late: false, split: false }, true)).toBe('Pearl day: you both dipped today');
+  expect(rewardCaption({ late: false, split: false }, false)).toBe('Pearl day: you both dipped that day');
+  expect(rewardCaption({ late: true, split: false }, false)).toBe('This one came in on a later tide. The pearl and the shell still count.');
+  expect(rewardCaption({ late: true, split: true }, false)).toBe('You dipped in different pools today. Still counts.');
 });
 
 it('picks the ceremony from the state', () => {
@@ -66,7 +61,7 @@ it('picks the ceremony from the state', () => {
   expect(ceremonyKind('pair-seen')).toBe('pair');
   expect(ceremonyKind('solo-ready')).toBe('solo');
   expect(ceremonyKind('solo-seen')).toBe('solo');
-  for (const s of ['open', 'sealed', 'closed', 'not-yet', 'catch-up', 'unavailable'] as const) expect(ceremonyKind(s)).toBeUndefined();
+  for (const s of ['open', 'sealed', 'closed', 'not-yet', 'unavailable'] as const) expect(ceremonyKind(s)).toBeUndefined();
 });
 
 describe('phases', () => {

@@ -156,7 +156,7 @@ describe('itemInputFromDraft', () => {
     expect(input.kind).toBe('breath');
     expect(input.launch).toBe('/f/pet-calm/?tool=breath&pattern=even-tide');
     const checkin = itemInputFromDraft(draft({ launchId: 'checkin' }), { ownerId: 'me1', toLink, defaultIcon: '🐚' });
-    expect(checkin).toMatchObject({ kind: 'checkin', launch: '/f/pet-checkin' });
+    expect(checkin).toMatchObject({ kind: 'checkin', launch: '/f/pet-checkin/new' });
   });
 
   it('falls back to the default icon and drops an empty tiny version and anchor', () => {

@@ -111,11 +111,11 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     await sheet(a).getByRole('button', { name: /^Ask / }).click();
     await expect(sheet(a).getByText('Asked. It will wait on the shelf.')).toBeVisible(slow);
     await sheet(a).getByRole('button', { name: 'Close' }).last().click();
-    await expect(b.getByRole('button', { name: 'Yes, let us' })).toBeEnabled(slow);
+    await expect(b.getByRole('button', { name: "Yes, let's" })).toBeEnabled(slow);
     await shot('ask');
-    await press(b, 'Yes, let us');
+    await press(b, "Yes, let's");
     for (const p of [a, b]) await expect(shelfCard(p, 'Tandem Float')).toContainText('Yours', slow);
-    await expect(b.getByRole('button', { name: 'Yes, let us' })).toHaveCount(0);
+    await expect(b.getByRole('button', { name: "Yes, let's" })).toHaveCount(0);
   });
 
   await step('without a signal the market waits, and says so', async () => {

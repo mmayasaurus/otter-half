@@ -55,9 +55,6 @@ export function useDip(raftDay?: string): Dip {
         seen: log.seenOf(target),
         playable: games.some((g) => g.id === view.gameId),
       });
-      // The kit closes a day at midnight: a game opened with yesterday's link answers "that one has washed away".
-      // Late pairs still happen (a dip that crossed midnight, or one made offline), but none can be started.
-      if (state === 'catch-up') state = 'closed';
     }
     return {
       raftDay: target, loading: isDayKey(target) && !empty && state === undefined, empty,

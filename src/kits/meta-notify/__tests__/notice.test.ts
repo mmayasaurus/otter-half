@@ -119,6 +119,15 @@ describe('sealed, surface by surface', () => {
     const tapped = withRead(gift, { ...NO_MARKS, marks: { n1: { a: NOON, r: NOON + 5 } } });
     expect(viewFor(tapped, 'row', plain)).toEqual({ sealed: false, title: 'A scarf', body: 'Striped' });
     expect(viewFor({ ...gift, resolvedAt: NOON }, 'row', plain).title).toBe('A scarf');
+    // The service's readAt is a glance, except on a gift sent through section 11.
+    const seen = { ...gift, readAt: NOON + 9 };
+    expect(viewFor(withRead(seen, NO_MARKS), 'row', plain).sealed).toBe(true);
+    expect(viewFor(withRead({ ...seen, kind: 'gift.core' }, NO_MARKS), 'row', plain).sealed).toBe(false);
+  });
+  it('the mark of a tap outlives seenThrough on a sealed bottle only', () => {
+    const state = { ...NO_MARKS, seenThrough: NOON + 9, marks: { n1: { a: NOON, r: NOON + 5 } } };
+    expect(staleMarks([gift], state)).toEqual([]);
+    expect(staleMarks([notice()], state)).toEqual(['n1']);
   });
   it('discreet seals toasts only, and one bottle always says the same line', () => {
     expect(viewFor(notice(), 'toast', { discreet: true }).sealed).toBe(true);

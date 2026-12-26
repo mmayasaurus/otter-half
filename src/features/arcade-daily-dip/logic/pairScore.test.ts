@@ -1,142 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { bandFromKit, halfScore, pairScore, parBandFor, tideBand, TIDE_BAND_NAMES } from './pairScore';
+import { ARCADE_GAMES, pairBand } from '@/kits/arcade-kit';
+import { TIDE_BAND_NAMES, bandFromKit, halfScore } from './pairScore';
 
-describe('worked examples from spec 4.5', () => {
-  it('points, higher, 3,000 / 15,000', () => {
-    const band = { shallow: 3000, deep: 15000 };
-    const a = halfScore(12400, band);
-    const b = halfScore(11900, band);
-    expect([a, b]).toEqual([84, 81]);
-    expect(pairScore(a, b)).toBe(83);
-    expect(tideBand(83)).toBe('high-tide');
-  });
-  it('ms, lower, 300,000 / 90,000', () => {
-    const band = { shallow: 300000, deep: 90000 };
-    const a = halfScore(142300, band);
-    const b = halfScore(240000, band);
-    expect([a, b]).toEqual([81, 46]);
-    expect(pairScore(a, b)).toBe(67);
-    expect(tideBand(67)).toBe('high-tide');
-  });
-  it('moves, lower, 45 / 22', () => {
-    const band = { shallow: 45, deep: 22 };
-    const a = halfScore(22, band);
-    const b = halfScore(60, band);
-    expect([a, b]).toEqual([100, 10]);
-    expect(pairScore(a, b)).toBe(64);
-    expect(tideBand(64)).toBe('swell');
-  });
-  it('stones, higher, 6 / 30', () => {
-    const band = { shallow: 6, deep: 30 };
-    expect(halfScore(6, band)).toBe(25);
-    expect(pairScore(25, 25)).toBe(25);
-    expect(tideBand(25)).toBe('ripple');
-  });
-  it('deep === shallow → 50 each, a swell', () => {
-    const band = { shallow: 100, deep: 100 };
-    expect(halfScore(1, band)).toBe(50);
-    expect(halfScore(99999, band)).toBe(50);
-    expect(pairScore(50, 50)).toBe(50);
-    expect(tideBand(50)).toBe('swell');
+const higher = { better: 'higher' } as const;
+const lower = { better: 'lower' } as const;
+
+describe('the worked examples of spec 4.5', () => {
+  const rows = [
+    ['points', higher, { floor: 2_000, target: 12_000 }, 12_400, 7_000, 100, 60, 80, 'spring-tide'],
+    ['points', higher, { floor: 2_000, target: 12_000 }, 8_000, 5_000, 68, 44, 56, 'swell'],
+    ['ms', lower, { floor: 300_000, target: 75_000 }, 131_000, 402_000, 80, 20, 50, 'swell'],
+    ['shots', lower, { floor: 60, target: 25 }, 25, 60, 100, 20, 60, 'high-tide'],
+    ['stones', higher, { floor: 5, target: 30 }, 5, 5, 20, 20, 20, 'ripple'],
+  ] as const;
+  it.each(rows)('%s: the two halves average to the pair score of the kit', (_, spec, par, a, b, halfA, halfB, pair, band) => {
+    expect([halfScore(a, spec, par), halfScore(b, spec, par)]).toEqual([halfA, halfB]);
+    expect(Math.round((halfA + halfB) / 2)).toBe(pair);
+    expect(bandFromKit(pairBand(pair))).toBe(band);
   });
 });
 
 describe('halfScore', () => {
-  it('clamps at 10 and at 100 in the higher-is-better direction', () => {
-    const band = { shallow: 3000, deep: 15000 };
-    expect(halfScore(0, band)).toBe(10);
-    expect(halfScore(-500, band)).toBe(10);
-    expect(halfScore(15000, band)).toBe(100);
-    expect(halfScore(9_000_000, band)).toBe(100);
+  it('clamps at 20 and 100 in both directions', () => {
+    const up = { floor: 2_000, target: 12_000 };
+    const down = { floor: 300_000, target: 75_000 };
+    expect([-5, 0, 2_000, 12_000, 9_000_000].map((s) => halfScore(s, higher, up))).toEqual([20, 20, 20, 100, 100]);
+    expect([3_600_000, 300_000, 75_000, 1].map((s) => halfScore(s, lower, down))).toEqual([20, 20, 100, 100]);
   });
-  it('clamps at 10 and at 100 in the lower-is-better direction', () => {
-    const band = { shallow: 300000, deep: 90000 };
-    expect(halfScore(90000, band)).toBe(100);
-    expect(halfScore(1000, band)).toBe(100);
-    expect(halfScore(3_600_000, band)).toBe(10);
+  it('survives a par or a score that makes no sense', () => {
+    expect(halfScore(5, higher, { floor: 10, target: 10 })).toBe(20);
+    expect(halfScore(5, lower, { floor: 10, target: 20 })).toBe(20);
+    expect(halfScore(Number.NaN, higher, { floor: 0, target: 10 })).toBe(20);
   });
-  it('maps shallow to 25 and the midpoint to 63 (rounded)', () => {
-    expect(halfScore(3000, { shallow: 3000, deep: 15000 })).toBe(25);
-    expect(halfScore(9000, { shallow: 3000, deep: 15000 })).toBe(63);
-    expect(halfScore(300000, { shallow: 300000, deep: 90000 })).toBe(25);
-  });
-  it('always returns an integer in 10..100', () => {
-    const band = { shallow: 60, deep: 32 };
-    for (let s = 0; s <= 120; s++) {
-      const h = halfScore(s, band);
-      expect(Number.isInteger(h)).toBe(true);
-      expect(h).toBeGreaterThanOrEqual(10);
-      expect(h).toBeLessThanOrEqual(100);
-    }
-    expect(halfScore(Number.NaN, band)).toBe(10);
-  });
-  it('is monotonic in the right direction', () => {
-    const up = { shallow: 400, deep: 2500 };
-    const down = { shallow: 240000, deep: 75000 };
-    for (let i = 0; i < 40; i++) {
-      expect(halfScore(i * 100 + 100, up)).toBeGreaterThanOrEqual(halfScore(i * 100, up));
-      expect(halfScore(i * 10000, down)).toBeGreaterThanOrEqual(halfScore(i * 10000 + 10000, down));
+  it('gives 20 at the floor and 100 at the target of every variant in the catalog', () => {
+    for (const { score, par } of ARCADE_GAMES.flatMap((g) => g.variants)) {
+      expect([halfScore(par.floor, score, par), halfScore(par.target, score, par)]).toEqual([20, 100]);
     }
   });
 });
 
-describe('pairScore', () => {
-  it('is symmetric', () => {
-    for (const [a, b] of [[10, 100], [84, 81], [25, 77], [50, 50], [33, 34]] as const) {
-      expect(pairScore(a, b)).toBe(pairScore(b, a));
-    }
-  });
-  it('weights the stronger dip 6 to 4 and stays between the halves', () => {
-    expect(pairScore(100, 10)).toBe(64);
-    expect(pairScore(100, 100)).toBe(100);
-    expect(pairScore(10, 10)).toBe(10);
-    for (let a = 10; a <= 100; a += 9) {
-      for (let b = 10; b <= 100; b += 7) {
-        const p = pairScore(a, b);
-        expect(p).toBeGreaterThanOrEqual(Math.min(a, b));
-        expect(p).toBeLessThanOrEqual(Math.max(a, b));
-      }
-    }
-  });
-});
-
-describe('tideBand', () => {
-  it('has edges at 39/40, 64/65 and 84/85', () => {
-    expect(tideBand(10)).toBe('ripple');
-    expect(tideBand(39)).toBe('ripple');
-    expect(tideBand(40)).toBe('swell');
-    expect(tideBand(64)).toBe('swell');
-    expect(tideBand(65)).toBe('high-tide');
-    expect(tideBand(84)).toBe('high-tide');
-    expect(tideBand(85)).toBe('spring-tide');
-    expect(tideBand(100)).toBe('spring-tide');
-  });
-  it('has a display name for every band', () => {
-    expect(TIDE_BAND_NAMES).toEqual({
-      ripple: 'Ripple', swell: 'Swell', 'high-tide': 'High tide', 'spring-tide': 'Spring tide',
-    });
-  });
-});
-
-describe('parBandFor', () => {
-  it('finds a rated daily variant', () => {
-    expect(parBandFor('arcade-tidestack', 'sprint')).toEqual({ shallow: 3000, deep: 15000 });
-    expect(parBandFor('arcade-cairn', 'height')).toEqual({ shallow: 6, deep: 30 });
-  });
-  it('returns undefined for an unrated or unknown variant', () => {
-    expect(parBandFor('arcade-tidestack', 'endless')).toBeUndefined();
-    expect(parBandFor('arcade-memory-mosaic', 'anything')).toBeUndefined();
-    expect(parBandFor('toString', 'x')).toBeUndefined();
-    expect(parBandFor('', '')).toBeUndefined();
-  });
-});
-
-describe('bandFromKit', () => {
-  it('maps the kit band names onto this module\'s', () => {
-    expect(bandFromKit('ripple')).toBe('ripple');
-    expect(bandFromKit('swell')).toBe('swell');
-    expect(bandFromKit('wave')).toBe('high-tide');
-    expect(bandFromKit('spring-tide')).toBe('spring-tide');
-    expect(bandFromKit('tsunami')).toBeUndefined();
+describe('bands', () => {
+  it('maps all four bands of the kit onto names of our own', () => {
+    expect((['ripple', 'swell', 'wave', 'spring-tide'] as const).map((b) => TIDE_BAND_NAMES[bandFromKit(b)])).toEqual([
+      'Ripple', 'Swell', 'High tide', 'Spring tide',
+    ]);
   });
 });

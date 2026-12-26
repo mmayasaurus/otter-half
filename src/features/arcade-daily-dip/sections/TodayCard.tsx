@@ -75,14 +75,15 @@ export function TodayCard({ dip, onBrowse }: { dip: Dip; onBrowse: () => void })
   if (!view || !state) return <Skeleton variant="card" height={430} />;
 
   const known = dip.game !== undefined;
-  const mine = view.mine ? dip.format(view.mine.score) : '';
-  const theirs = view.theirs ? dip.format(view.theirs.score) : '';
+  const say = ceremony?.format ?? dip.format;
+  const mine = view.mine ? say(view.mine.score) : '';
+  const theirs = view.theirs ? say(view.theirs.score) : '';
   const theirName = partner?.name ?? 'your partner';
   const length = dip.game && typicalLength(dip.game);
   const both = state === 'pair-seen';
   const mineIn = view.mine !== undefined;
 
-  const [myStatus, theirStatus]: [string, string] = both ? (ceremony?.comparable === false ? ['Dipped', 'Dipped'] : [mine, theirs])
+  const [myStatus, theirStatus]: [string, string] = both ? [mine, theirs]
     : state === 'sealed' ? [mine, 'Not dipped yet'] : STATUS[state] ?? ['', ''];
   const theirLook = both ? 'open' : state === 'pair-ready' || state === 'open-partner-in' ? 'closed' : 'empty';
 

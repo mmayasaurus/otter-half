@@ -94,6 +94,16 @@ export function createCore(data: AlmanacData, ports: () => AlmanacPorts): Core {
   let cached: Snap | null = null;
   let byDay = new Map<DayKey, AlmanacNow>();
 
+  /** The last value again when nothing in it is different, so hooks and effects downstream stay quiet. */
+  const last = new Map<string, { json: string; value: unknown }>();
+  const same = <T,>(name: string, value: T): T => {
+    const json = JSON.stringify(value);
+    const old = last.get(name);
+    if (old?.json === json) return old.value as T;
+    last.set(name, { json, value });
+    return value;
+  };
+
   const changed = () => {
     cached = null;
     byDay = new Map();
@@ -151,25 +161,25 @@ export function createCore(data: AlmanacData, ports: () => AlmanacPorts): Core {
     const hemisphere = resolveHemisphere(settingsDoc, people, guessHemisphere(deviceTimeZone()));
     const names = settingsDoc.names === 'cove' ? 'cove' : 'nature';
     const pairedDay = people.partner ? (settingsDoc.pairedDay ?? null) : null;
-    const yourDays: YourDay[] = data
+    const yourDays: YourDay[] = same('yourDays', data
       .list<YourDayDoc>(COLL.yourdays)
-      .flatMap((d) => (d.data && !d.locked ? [{ ...d.data, id: d.id }] : []));
+      .flatMap((d) => (d.data && !d.locked ? [{ ...d.data, id: d.id }] : [])));
     const inputs: AlmanacInputs = { hemisphere, names, pairedDay, yourDays, packs: packsOf(settingsDoc) };
-    const now = computeAlmanac(today, inputs);
+    const now = same('now', computeAlmanac(today, inputs));
 
     const claims = new Map<string, ClaimDoc>();
     for (const d of data.list<ClaimDoc>(COLL.claims)) if (d.data) claims.set(d.id, d.data);
     const washed = data.list<WashedDoc>(COLL.washed).flatMap((d) => (d.data ? [d.data] : []));
-    const earned = [...claims]
+    const earned = same('earned', [...claims]
       .flatMap(([claimId, c]): EarnedItem[] =>
         c.itemRef ? [{ itemRef: c.itemRef, claimId, via: c.kind === 'path' ? 'path' : 'tide', at: c.at, by: c.by }] : [],
       )
-      .sort((a, b) => a.at - b.at || (a.claimId < b.claimId ? -1 : 1));
+      .sort((a, b) => a.at - b.at || (a.claimId < b.claimId ? -1 : 1)));
 
     return {
       ready: START.every((c) => loaded.has(c)),
       today, people, now, inputs,
-      settings: { hemisphere, names, confirmed: typeof settingsDoc.confirmedAt === 'number', pairedDay },
+      settings: same('settings', { hemisphere, names, confirmed: typeof settingsDoc.confirmedAt === 'number', pairedDay }),
       guesses: settingsDoc.guess ?? {},
       settingsRev: settingsRow?.rev ?? 0,
       yourDays,

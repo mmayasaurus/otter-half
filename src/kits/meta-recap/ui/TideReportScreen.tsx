@@ -194,7 +194,7 @@ function Reveal({ report, state, step, onStep }: { report: TideReport; state: Ti
   return (
     <div
       ref={stage}
-      className="touch-pan-y"
+      className="flex min-h-[62dvh] touch-pan-y flex-col justify-center"
       onPointerDown={(e) => {
         swiped.current = false;
         start.current = { x: e.clientX, y: e.clientY };
@@ -212,7 +212,12 @@ function Reveal({ report, state, step, onStep }: { report: TideReport; state: Ti
         }
       }}
     >
-      {step < 3 ? <ReportCardView key={step} card={cards[step]} lively /> : <div className="pt-4"><EndPanel state={state} sealed={state.status === 'provisional'} /></div>}
+      {step < 3 ? <ReportCardView key={step} card={cards[step]} lively /> : (
+        <div className="flex flex-col gap-4">
+          <div className="overflow-hidden rounded-card"><Scene scene="calm" /></div>
+          <EndPanel state={state} sealed={state.status === 'provisional'} />
+        </div>
+      )}
     </div>
   );
 }

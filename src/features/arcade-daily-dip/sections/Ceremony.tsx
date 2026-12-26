@@ -21,7 +21,7 @@ import { useQuickReveal } from '../hooks/useDipSettings';
 import { useProgress } from '../hooks/useProgress';
 import { useShore } from '../hooks/useShore';
 import { useWatchTogether } from '../hooks/useWatchTogether';
-import { ceremonyKind, phaseTimes, reached } from '../logic/ceremony';
+import { ceremonyKind, phaseTimes, reached, rewardCaption } from '../logic/ceremony';
 import type { Phase } from '../logic/ceremony';
 import { weekday } from '../logic/dayWords';
 import { TIDE_BAND_NAMES } from '../logic/pairScore';
@@ -126,10 +126,8 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
           });
         }
         if (next === 'rewards' && kind === 'pair') {
-          if (show.pearlDay) {
-            sfx.play('pearl');
-            celebrate('pearls', { count: 12, power: 0.7 });
-          }
+          sfx.play('pearl');
+          celebrate('pearls', { count: 12, power: 0.7 });
           later(1550, () => sfx.play('place'));
         }
       });
@@ -173,19 +171,18 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
 
   if (!view?.mine || !show) return null;
   const pairKind = kind === 'pair' && view.theirs !== undefined;
-  const mineText = dip.format(Math.round(view.mine.score * progress));
-  const theirsText = view.theirs ? dip.format(Math.round(view.theirs.score * progress)) : '';
+  const mineText = show.format(Math.round(view.mine.score * progress));
+  const theirsText = view.theirs ? show.format(Math.round(view.theirs.score * progress)) : '';
   const level = pairKind ? show.pair : show.halves?.mine;
   const gaugeOn = shown && level !== undefined && reached(phase, 'pair');
   const lineOn = shown && reached(phase, 'line');
   const rewardsOn = pairKind && shown && reached(phase, 'rewards');
   const band = pairKind && show.band ? TIDE_BAND_NAMES[show.band] : undefined;
-  const hidden = show.comparable ? undefined : 'Dipped';
 
   const spoken = [
-    pairKind && show.comparable
-      ? `You ${dip.format(view.mine.score)}. ${partner?.name ?? 'Your partner'} ${view.theirs ? dip.format(view.theirs.score) : ''}.`
-      : pairKind ? 'You both dipped, in different pools.' : `You ${dip.format(view.mine.score)}.`,
+    `You ${show.format(view.mine.score)}.`,
+    pairKind && view.theirs ? `${partner?.name ?? 'Your partner'} ${show.format(view.theirs.score)}.` : '',
+    show.split ? 'You dipped in different pools.' : '',
     pairKind && band ? `Pair score ${show.pair}, ${band.toLowerCase()}.` : '',
     !pairKind && level !== undefined ? `Your tide mark ${level}.` : '',
     show.line,
@@ -224,18 +221,18 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
         <div className="grid w-full grid-cols-[minmax(0,1fr)_60px_minmax(0,1fr)] items-start gap-2">
           <Diver
             who={me} side="mine" testId="reveal-mine" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued && pairKind}
-            mood={cued || shown ? 'happy' : 'excited'} score={shown} text={hidden ?? mineText} half={show.halves?.mine}
+            mood={cued || shown ? 'happy' : 'excited'} score={shown} text={mineText} half={show.halves?.mine}
             progress={progress} starfish={show.starfish.mine} entry={view.mine}
           />
           <div className="flex min-h-44 flex-col items-center justify-start">
             {gaugeOn && level !== undefined && (
-              <TideGauge value={level} filled={gaugeOn} still={settled} ms={GAUGE_MS} pearl={rewardsOn && show.pearlDay} />
+              <TideGauge value={level} filled={gaugeOn} still={settled} ms={GAUGE_MS} pearl={rewardsOn} />
             )}
           </div>
           {pairKind && partner ? (
             <Diver
               who={partner} side="theirs" testId="reveal-theirs" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued}
-              mood={cued || shown ? 'happy' : 'excited'} score={shown} text={hidden ?? theirsText} half={show.halves?.theirs}
+              mood={cued || shown ? 'happy' : 'excited'} score={shown} text={theirsText} half={show.halves?.theirs}
               progress={progress} starfish={show.starfish.theirs} entry={view.theirs}
             />
           ) : partner ? (
@@ -272,10 +269,7 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
         )}
         {rewardsOn && (
           <div className={cx('mt-auto w-full', quick ? 'dip-fade-quick' : 'dip-fade')}>
-            <p className="mb-3 text-center text-ink-2" data-testid="reveal-caption">
-              {show.pearlDay ? `Pearl day: you both dipped ${raftDay === today ? 'today' : 'on the day'}`
-                : 'Late dips earn Shells, and the shell still lands on your beach.'}
-            </p>
+            <p className="mb-3 text-center text-ink-2" data-testid="reveal-caption">{rewardCaption(show, raftDay === today)}</p>
             <div className="flex items-center justify-center gap-3 rounded-card border border-line bg-shell-soft px-4 py-3">
               <motion.span
                 initial={settled ? false : { x: -90, y: -190, rotate: -220, scale: 1.5 }} animate={{ x: 0, y: 0, rotate: 0, scale: 1 }}

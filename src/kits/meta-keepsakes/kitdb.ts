@@ -65,9 +65,10 @@ export interface Ports {
   dayOf(ms: number): DayKey;
   newId(): string;
   pay(p: Pay): Promise<{ shells: number; duplicate: boolean }>;
-  spend(shells: number, reason: string): Promise<'ok' | 'insufficient' | 'offline'>;
-  /** Gives the price of an undone purchase back, once. */
-  refund(shells: number, reason: string, key: string): Promise<void>;
+  /** The same key takes the Shells once. */
+  spend(shells: number, reason: string, key: string): Promise<'ok' | 'insufficient' | 'offline'>;
+  /** Gives back what the spend with this key took, once. False when nothing was left to give back; rejects offline. */
+  refund(key: string): Promise<boolean>;
   post(p: Post): Promise<unknown>;
   notice(n: Notice): Promise<unknown>;
   resolveNotice(tag: string): Promise<unknown>;

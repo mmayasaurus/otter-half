@@ -150,8 +150,11 @@ describe('buying', () => {
     w.hooks.beforeSpend = () => { w.a.setOnline(false); };
     expect(await w.a.goods.purchases.purchase('hat-limpet')).toEqual({ ok: false, reason: 'offline' });
     w.a.setOnline(true);
+    w.hooks = {};
+    await settle();
     expect(of(w, 'hat-limpet')).toHaveLength(0);
     expect(w.wallet.shells).toBe(1000);
+    expect((await w.a.goods.purchases.purchase('hat-limpet')).ok).toBe(true);
   });
   it('wants a clear word before a second copy of decor', async () => {
     const w = createWorld();
@@ -197,14 +200,18 @@ describe('buying', () => {
 });
 
 describe('a purchase cut short', () => {
-  const crash = async (when: 'beforeSpend' | 'afterSpend'): Promise<World> => {
+  /** The app dies at the till: nothing that phone tries after this point reaches the server or its own storage. */
+  const crash = async (when: 'beforeSpend' | 'afterSpend', itemId = 'hat-limpet'): Promise<World> => {
     const w = createWorld();
     await both(w);
-    // the app dies: nothing after this point runs on that phone
-    w.hooks[when] = () => { throw new Error('crash'); };
-    if (when === 'beforeSpend') w.a.deps.db = { ...w.a.deps.db, batch: ((orig) => { let n = 0; return (ops) => (++n === 1 ? orig(ops) : Promise.reject(new Error('dead'))); })(w.a.deps.db.batch) };
-    await w.a.goods.purchases.purchase('hat-limpet').catch(() => undefined);
+    const dead = async (): Promise<never> => { throw new Error('dead'); };
+    w.hooks[when] = () => {
+      Object.assign(w.a.deps, { db: { ...w.a.deps.db, batch: dead, update: dead }, refund: dead, storage: { get: () => null, set: () => undefined, remove: () => undefined } });
+      throw new Error('crash');
+    };
+    await w.a.goods.purchases.purchase(itemId).catch(() => undefined);
     w.hooks = {};
+    await settle();
     return w;
   };
   it('undoes a claim that was never paid', async () => {
@@ -213,7 +220,53 @@ describe('a purchase cut short', () => {
     expect(JSON.parse(w.a.storage.get(PENDING_KEY) ?? '{}')).toMatchObject({ phase: 'intent' });
     await w.a.restart().goods.boot.ready();
     expect(of(w, 'hat-limpet')).toHaveLength(0);
+    expect(w.wallet.shells).toBe(1000);
     expect(w.a.storage.has(PENDING_KEY)).toBe(false);
+  });
+  it('gives the money back when it died between paying and noting it down', async () => {
+    const w = await crash('afterSpend');
+    expect(w.wallet.shells).toBe(955);
+    await w.a.restart().goods.boot.ready();
+    expect(of(w, 'hat-limpet')).toHaveLength(0);
+    expect(w.wallet.shells).toBe(1000);
+    await w.extra('a').goods.boot.ready();
+    expect(w.wallet.shells).toBe(1000);
+  });
+  it('gives it back from another device too, once the claim is old', async () => {
+    const w = await crash('afterSpend');
+    w.clock.now += 11 * 60_000;
+    await w.extra('a').goods.boot.ready();
+    expect(of(w, 'hat-limpet')).toHaveLength(0);
+    expect(w.wallet.shells).toBe(1000);
+    // the first phone finds nothing left to do
+    await w.a.restart().goods.boot.ready();
+    expect(w.wallet.shells).toBe(1000);
+    expect(of(w, 'hat-limpet')).toHaveLength(0);
+    expect(w.a.storage.has(PENDING_KEY)).toBe(false);
+  });
+  it('waits for a signal before it undoes anything', async () => {
+    const w = await crash('afterSpend');
+    const again = w.a.restart();
+    again.setOnline(false);
+    await again.goods.boot.ready();
+    expect(w.a.storage.has(PENDING_KEY)).toBe(true);
+    expect(await again.goods.purchases.purchase('hat-limpet')).toEqual({ ok: false, reason: 'offline' });
+    again.setOnline(true);
+    await settle();
+    expect(w.wallet.shells).toBe(1000);
+    expect(of(w, 'hat-limpet')).toHaveLength(0);
+    expect(w.a.storage.has(PENDING_KEY)).toBe(false);
+  });
+  it('asks for the money back when the answer from the till got lost', async () => {
+    const w = createWorld();
+    await both(w);
+    w.hooks.afterSpend = () => { throw Object.assign(new Error('timeout'), { name: 'OfflineError' }); };
+    expect(await w.a.goods.purchases.purchase('hat-limpet')).toEqual({ ok: false, reason: 'offline' });
+    w.hooks = {};
+    // trying again at once settles the first attempt before it pays for the second
+    expect((await w.a.goods.purchases.purchase('hat-limpet')).ok).toBe(true);
+    expect(w.wallet.shells).toBe(955);
+    expect(of(w, 'hat-limpet')).toHaveLength(1);
   });
   it('finishes one that was paid', async () => {
     const w = createWorld();

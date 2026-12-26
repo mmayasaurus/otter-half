@@ -1,6 +1,7 @@
 // All copy of the kit (spec section 6). Rules for every string: gender-neutral; never blames the partner who has
 // not played; never mentions a missed day, a run of days or how long anyone took. strings.test.ts enforces them.
 // Placeholders: {p} partner's name · {me} my name · {g} game title · others as noted.
+import type { CopyAllow } from '@/core/copy';
 import { fnv1a32 } from './hash';
 import type { DuoLineKind } from './types';
 
@@ -169,8 +170,14 @@ export function duoLine(kind: DuoLineKind, roundId: string, vars: Record<string,
 }
 
 /** All of the above as one flat record. Only the repository's copy lint reads it (src/kits/meta-voice). */
-export const STRINGS: Record<string, string> = Object.fromEntries([
+export const STRINGS: Record<string, string> = /* @__PURE__ */ (() => Object.fromEntries([
   ...Object.entries(LINES).flatMap(([kind, variants]) => variants.map((text, i) => [`line.${kind}.${i + 1}`, text])),
   ...Object.entries(N).flatMap(([kind, { title, body }]) => [[`notice.${kind}.title`, title], [`notice.${kind}.body`, body]]),
   ...Object.entries(S).map(([key, text]) => [`ui.${key}`, text]),
-]);
+]))();
+
+/** The lint takes "until {p} plays" for blame. These lines only say when a result opens, to the one who sealed it. */
+export const COPY_ALLOW: CopyAllow = {
+  'line.waiting.1': { rules: ['blame-partner'], why: 'Says when the seal opens; the panel never notifies or nudges.' },
+  'line.unpaired.*': { rules: ['blame-partner'], why: 'Explains that comparing needs two members, before anyone has joined.' },
+};

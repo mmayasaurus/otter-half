@@ -1,10 +1,10 @@
 // Buying: claim, spend, confirm (spec 4.5). Money and ownership are two systems, so the document is claimed
 // first (held, invisible), then the wallet pays, then the hold comes off. boot.recover() finishes or undoes a
-// purchase that was cut short.
+// purchase that was cut short. The wallet is paid under a key, so an unconfirmed payment can be given back.
 import type { BatchOp, Json } from '@/core/sdk';
 import { checkPurchase } from '../logic/buyRules';
 import type { BuyPlan } from '../logic/buyRules';
-import { COLL } from '../logic/docs';
+import { COLL, PENDING_KEY } from '../logic/docs';
 import type { OwnedDoc } from '../logic/docs';
 import { firstUsableGrantId, purchaseDocId, wishDocId } from '../logic/ids';
 import { toOwnedItem } from '../logic/visibility';
@@ -38,6 +38,7 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
 
   async function carryOut(itemId: ItemId, plan: BuyPlan, opts: PurchaseOpts, me: MemberId): Promise<BuyResult> {
     const at = d.now();
+    const payKey = `pet-goods-kit:buy:${d.newId()}`;
     const ids = plan.docs.map((p) => {
       let id = purchaseDocId(d.newId());
       if (p.unique) {
@@ -50,7 +51,7 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
     const docs = plan.docs.map((p, i): OwnedDoc => {
       const doc: OwnedDoc = {
         itemId, owner: p.owner, acquiredAt: at, via: plan.price.pearls !== undefined ? 'pearl-shelf' : 'market',
-        hold: { by: me, at }, paid: plan.price,
+        hold: { by: me, at }, paid: plan.price, payKey,
       };
       if (opts.variant) doc.variant = opts.variant;
       if (p.stash) doc.stash = true;
@@ -62,7 +63,7 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
       await d.db.batch(dropDocs(ids));
       clearMarker(d);
     };
-    writeMarker(d, { ids, phase: 'intent', at, by: me });
+    writeMarker(d, { ids, phase: 'intent', at, by: me, payKey });
     try {
       await d.db.batch(docs.map((data, i): BatchOp => ({ op: 'set', coll: COLL.owned, id: ids[i] as string, data: data as unknown as Json, opts: { ifRev: 0 } })));
     } catch (error) {
@@ -74,17 +75,22 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
 
     let paid: boolean;
     try {
-      paid = await d.spend(plan.price);
+      paid = await d.spend(plan.price, payKey);
     } catch (error) {
-      await cancel();
-      if (isOffline(error) || isConflict(error)) return { ok: false, reason: 'offline' };
+      if (isConflict(error)) {
+        await cancel();
+        return { ok: false, reason: 'offline' };
+      }
+      // No answer is not a no: the wallet may have paid. settle() asks for it back, now or when the signal returns.
+      boot().settle().catch((e: unknown) => d.report('unfinished purchase', e));
+      if (isOffline(error)) return { ok: false, reason: 'offline' };
       throw error;
     }
     if (!paid) {
       await cancel();
       return { ok: false, reason: 'funds' };
     }
-    writeMarker(d, { ids, phase: 'spent', at, by: me });
+    writeMarker(d, { ids, phase: 'spent', at, by: me, payKey });
 
     const confirm = releaseHolds(ids);
     if (plan.for !== 'gift' && d.db.get(COLL.wishes, wishDocId(me, itemId))) {
@@ -106,6 +112,8 @@ export function makePurchases(d: GoodsDeps, cache: Cache, boot: () => Boot, crea
     await boot().ready();
     const me = d.me()?.id;
     if (!me) return { ok: false, reason: 'offline' };
+    // purchases run one at a time, so a marker here was left by one that got no answer
+    if (d.storage.get(PENDING_KEY) !== null && !await boot().settle()) return { ok: false, reason: 'offline' };
     const def = Object.prototype.hasOwnProperty.call(d.catalog, itemId) ? d.catalog[itemId] : undefined;
     const check = checkPurchase({
       def, me, partner: d.partner()?.id ?? null, visible: cache.shelf(me), online: d.online(),

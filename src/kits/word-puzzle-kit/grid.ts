@@ -184,7 +184,8 @@ const EXPECTED = 1;
 const DENIED = 2;
 const trees = new WeakMap<Dictionary, WordTree>();
 
-function wordTree(dict: Dictionary): WordTree {
+/** Built once per dictionary, on first use or by `warmUp`. */
+export function wordTree(dict: Dictionary): WordTree {
   const cached = trees.get(dict);
   if (cached) return cached;
   const listed: { word: Word; what: number }[] = [];

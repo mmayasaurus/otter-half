@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { ARCADE_GAMES } from '@/kits/arcade-kit';
 import { COOP_RECORDS } from '../content/coopRecords';
 import { LENGTH_NOTES } from '../content/lengthNotes';
-import { PAR_BANDS } from '../content/parBands';
 import { SHELL_FOR_GAME } from '../content/shellMap';
 import { hasDaily, matchesFilter, modeBadges, scoringRule, secondsLabel, typicalLength, type GameLike } from './catalogView';
 
@@ -58,16 +57,7 @@ describe('scoringRule', () => {
 
 describe('content tables against the kit catalog', () => {
   const byId = new Map(ARCADE_GAMES.map((g) => [g.id as string, g]));
-  const daily = ARCADE_GAMES.flatMap((g) => g.variants.filter((v) => v.daily).map((v) => ({ key: `${g.id}/${v.id}`, v })));
 
-  it('has one par band per daily variant, pointing the way the score does', () => {
-    expect(Object.keys(PAR_BANDS).sort()).toEqual(daily.map((d) => d.key).sort());
-    for (const { key, v } of daily) {
-      const band = PAR_BANDS[key]!;
-      expect(band.deep > band.shallow, key).toBe(v.score.better === 'higher');
-      expect(band.deep).not.toBe(band.shallow);
-    }
-  });
   it('gives every game a shell and only names real games', () => {
     expect(Object.keys(SHELL_FOR_GAME).sort()).toEqual([...byId.keys()].sort());
     for (const id of [...Object.keys(COOP_RECORDS), ...Object.keys(LENGTH_NOTES)]) expect(byId.has(id), id).toBe(true);

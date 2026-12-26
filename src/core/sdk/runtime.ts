@@ -3,16 +3,18 @@
 // engine. Importing this module is safe anywhere (node, tests, workers): it only starts when a window exists.
 
 import { SyncEngine, toWireOp } from './engine';
-import { createIdGenerator } from './ids';
+import { createIdGenerator, randomToken } from './ids';
+import { createDocsLoader } from './loader';
 import {
-  LIMITS, byteLength, cloneJson, isValidName,
-  type ClientMsg, type DocsPage, type ServerMsg, type WireOp, type WirePresence,
+  LIMITS, byteLength, cloneJson, equalJson, isValidName,
+  type ClientMsg, type DocsAnswer, type DocsPage, type DocsQuery, type ServerMsg, type WireOp, type WirePresence,
 } from './protocol';
+import { createConnectionReport } from './report';
 import { openKV, type KV } from './store';
 import {
   ApiError, ConflictError, OfflineError,
   type BatchOp, type Channel, type CodeTicket, type ConnectionState, type Doc, type ExportBundle, type Json,
-  type Member, type MemberInit, type Presence, type Session, type Space, type SyncError, type WriteOpts,
+  type Member, type MemberInit, type Presence, type RaftPreview, type Session, type Space, type SyncError, type WriteOpts,
 } from './types';
 
 type Listener = () => void;
@@ -187,10 +189,14 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
     }
   }
   if (!res.ok) {
-    const error = (data as { error?: { code?: string; message?: string } } | null)?.error;
+    const error = (data as { error?: { code?: string; message?: string; reason?: string } } | null)?.error;
     if (!error && res.status >= 500) throw new OfflineError('The server cannot be reached right now'); // a proxy answered, not the API
     if (res.status === 401 && token && token === getToken()) void signedOutByServer();
-    throw new ApiError(error?.code ?? 'internal', error?.message ?? `Request failed (${res.status})`, res.status);
+    const retryAfter = Number(res.headers.get('retry-after') ?? NaN);
+    throw new ApiError(error?.code ?? 'internal', error?.message ?? `Request failed (${res.status})`, res.status, {
+      reason: error?.reason,
+      retryAfter: retryAfter > 0 ? retryAfter : undefined,
+    });
   }
   const serverNow = (data as { now?: unknown } | null)?.now;
   if (typeof serverNow === 'number') clockSample(serverNow, sentAt, receivedAt);
@@ -214,15 +220,23 @@ function setSessionState(next: Session): void {
   for (const fn of [...sessionSubs]) fn();
 }
 
-function applySession(space: Space, meId: string): Session {
+/** The member object we already hand out, when it still says the same: nothing depending on it has to run again. */
+function known(member: Member): Member {
+  const { me, partner } = sessionState;
+  const cur = me?.id === member.id ? me : partner?.id === member.id ? partner : null;
+  return cur && equalJson(cur as unknown as Json, member as unknown as Json) ? cur : member;
+}
+
+function applySession(raw: Space, meId: string, recoveryKey?: boolean): Session {
+  const space = { ...raw, members: raw.members.map(known) };
   const me = space.members.find((m) => m.id === meId) ?? null;
   if (!me) {
     setSessionState(SIGNED_OUT);
     return sessionState;
   }
   const partner = space.members.find((m) => m.id !== meId) ?? null;
-  writeItem(K_SESSION, JSON.stringify({ space, me: meId }));
-  setSessionState({ status: 'ready', space, me, partner });
+  writeItem(K_SESSION, JSON.stringify({ space, me: meId, recoveryKey }));
+  setSessionState({ status: 'ready', space, me, partner, ...(recoveryKey === undefined ? {} : { recoveryKey }) });
   return sessionState;
 }
 
@@ -230,12 +244,13 @@ interface SessionPayload {
   token?: string;
   space: Space;
   me: Member;
+  recoveryKey?: boolean;
   now?: number;
 }
 
 function adopt(payload: SessionPayload): Space {
   if (payload.token) setToken(payload.token);
-  applySession(payload.space, payload.me.id);
+  applySession(payload.space, payload.me.id, payload.recoveryKey);
   return payload.space;
 }
 
@@ -282,6 +297,26 @@ function requireSession(): { space: Space; me: Member } {
   return { space, me };
 }
 
+const K_JOIN = 'oh.join';
+
+/** The id of the current attempt to join with `code`: the same until it is settled, also after a restart. */
+function joinAttempt(code: string): string {
+  const wanted = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  try {
+    const kept = JSON.parse(readItem(K_JOIN) ?? 'null') as { code?: string; id?: string } | null;
+    if (kept?.code === wanted && kept.id) return kept.id;
+  } catch {
+    // unreadable: a new attempt
+  }
+  const id = randomToken(32);
+  writeItem(K_JOIN, JSON.stringify({ code: wanted, id }));
+  return id;
+}
+
+function forgetJoinAttempt(): void {
+  writeItem(K_JOIN, null);
+}
+
 export const session = {
   /** The current session (stable identity until it changes). */
   get: (): Session => sessionState,
@@ -295,9 +330,24 @@ export const session = {
   async createSpace(me: MemberInit, opts: { name?: string } = {}): Promise<Space> {
     return adopt(await request<SessionPayload>('POST', '/api/spaces', { auth: false, body: { me, name: opts.name } }));
   },
-  /** Joins your partner's Raft with their invite code and signs this device in. */
+  /** Whose Raft an invite code belongs to. Looking neither joins nor uses up the code. */
+  peek(code: string): Promise<RaftPreview> {
+    return request<RaftPreview>('POST', '/api/spaces/peek', { auth: false, body: { code } });
+  },
+  /**
+   * Joins your partner's Raft with their invite code and signs this device in. When the answer gets lost, calling
+   * it again with the same code on the same phone returns the seat that was taken the first time.
+   */
   async joinSpace(code: string, me: MemberInit): Promise<Space> {
-    return adopt(await request<SessionPayload>('POST', '/api/spaces/join', { auth: false, body: { code, me } }));
+    const attemptId = joinAttempt(code);
+    try {
+      const space = adopt(await request<SessionPayload>('POST', '/api/spaces/join', { auth: false, body: { code, me, attemptId } }));
+      forgetJoinAttempt();
+      return space;
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'bad_code') forgetJoinAttempt();
+      throw err;
+    }
   },
   /** A fresh invite code for your partner (single use, expires; replaces your previous one). */
   invite(): Promise<CodeTicket> {
@@ -320,6 +370,17 @@ export const session = {
   /** Signs this device in with a code from linkDevice() on another device. */
   async claimDevice(code: string): Promise<Space> {
     return adopt(await request<SessionPayload>('POST', '/api/devices/claim', { auth: false, body: { code } }));
+  },
+  /**
+   * Sets the hash of my Raft key — the way back in after losing my only device — or removes it (null). 64 hex
+   * digits derived from the member's words on the phone; the words themselves never leave it.
+   */
+  async setRecoveryKey(keyHash: string | null): Promise<void> {
+    adopt(await request<SessionPayload>('PUT', '/api/recovery/key', { body: { keyHash } }));
+  },
+  /** Signs this device in as the member whose Raft key has this hash. ApiError 'bad_code' when there is none. */
+  async redeemRecoveryKey(keyHash: string): Promise<Space> {
+    return adopt(await request<SessionPayload>('POST', '/api/recovery/redeem', { auth: false, body: { keyHash } }));
   },
   /** Signs this device out and erases its local copy. Writes that never reached the server are lost. */
   async signOut(): Promise<void> {
@@ -395,6 +456,31 @@ function stopEngine(): void {
   updateConnection();
 }
 
+/** A Worker deployed before the combined read existed answers it with 404: ask it collection by collection. */
+let combinedReads = true;
+
+async function askForDocs(queries: DocsQuery[]): Promise<DocsPage[]> {
+  if (combinedReads) {
+    try {
+      return (await request<DocsAnswer>('POST', '/api/docs/query', { body: { q: queries } })).pages;
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status !== 404) throw err;
+      combinedReads = false;
+    }
+  }
+  return Promise.all(
+    queries.map(({ coll, since, cont }) =>
+      request<DocsPage>('GET', `/api/docs?coll=${encodeURIComponent(coll)}&since=${since}${cont ? '&cont=1' : ''}`),
+    ),
+  );
+}
+
+/** One loader per engine: a request of the member who was here before never carries the next one's questions. */
+function createEngineLoader(): (coll: string, since: number, cont: boolean) => Promise<DocsPage> {
+  const load = createDocsLoader(askForDocs, { max: LIMITS.queries });
+  return (coll, since, cont) => load(cont ? { coll, since, cont } : { coll, since });
+}
+
 function syncEngineToSession(): void {
   const { status, space, me } = sessionState;
   const name = status === 'ready' && space && me ? `otter-half.${space.id}.${me.id}` : '';
@@ -411,8 +497,7 @@ function syncEngineToSession(): void {
         isOpen: () => socketReady,
         isOffline: () => hasWindow && navigator.onLine === false,
         send: socketSend,
-        fetchDocs: (coll, since, cont) =>
-          request<DocsPage>('GET', `/api/docs?coll=${encodeURIComponent(coll)}&since=${since}${cont ? '&cont=1' : ''}`),
+        fetchDocs: createEngineLoader(),
         emit: emitColl,
         onState: updateConnection,
         onSyncError: reportSyncError,
@@ -630,23 +715,26 @@ export const db = {
 // Connection state
 // ---------------------------------------------------------------------------------------------------------
 
-let connectionState: ConnectionState = { online: false, syncing: false, pendingWrites: 0 };
 const connectionSubs = new Set<Listener>();
 
-function updateConnection(): void {
-  const next: ConnectionState = {
+const report = createConnectionReport(
+  () => ({
     online: socketReady,
-    syncing: engine ? engine.syncing() : false,
-    pendingWrites: engine ? engine.pendingWrites() : 0,
-  };
-  const cur = connectionState;
-  if (cur.online === next.online && cur.syncing === next.syncing && cur.pendingWrites === next.pendingWrites) return;
-  connectionState = next;
-  for (const fn of [...connectionSubs]) fn();
+    refreshing: engine?.refreshing() ?? false,
+    pendingWrites: engine?.pendingWrites() ?? 0,
+    oldestWrite: engine?.oldestWrite() ?? null,
+  }),
+  () => {
+    for (const fn of [...connectionSubs]) fn();
+  },
+);
+
+function updateConnection(): void {
+  report.update();
 }
 
 export const connection = {
-  get: (): ConnectionState => connectionState,
+  get: (): ConnectionState => report.get(),
   subscribe(cb: Listener): () => void {
     connectionSubs.add(cb);
     return () => {
@@ -673,7 +761,10 @@ function setPartnerPresence(p: WirePresence | null): void {
     : partnerPresence.lastSeen === null
       ? NO_PRESENCE
       : { online: false, at: null, lastSeen: partnerPresence.lastSeen, state: {} };
-  if (JSON.stringify(next) === JSON.stringify(partnerPresence)) return;
+  const cur = partnerPresence;
+  // while the partner is online `lastSeen` only says "just now": it is not a change of its own
+  const seen = next.online && cur.online ? cur.lastSeen : next.lastSeen;
+  if (equalJson({ ...next, lastSeen: seen }, { ...cur })) return;
   partnerPresence = next;
   for (const fn of [...presenceSubs]) fn();
 }
@@ -803,6 +894,10 @@ function socketSend(msg: ClientMsg): boolean {
 
 function ping(within: number): void {
   if (!socket || !socketReady) return;
+  if (socket.readyState !== 1) {
+    closeSocket(true); // closing already: its close event may take a while
+    return;
+  }
   try {
     socket.send('ping');
   } catch {
@@ -969,9 +1064,9 @@ function boot(): void {
     // show the cached session at once (works offline), then confirm it with the server
     let restored = false;
     try {
-      const cached = JSON.parse(readItem(K_SESSION) ?? 'null') as { space?: Space; me?: string } | null;
+      const cached = JSON.parse(readItem(K_SESSION) ?? 'null') as { space?: Space; me?: string; recoveryKey?: boolean } | null;
       if (cached?.space && cached.me && Array.isArray(cached.space.members)) {
-        restored = applySession(cached.space, cached.me).status === 'ready';
+        restored = applySession(cached.space, cached.me, cached.recoveryKey).status === 'ready';
       }
     } catch {
       restored = false;

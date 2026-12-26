@@ -1,6 +1,6 @@
 // The part that lives while ToastHost is mounted (spec 4.5 to 4.10, 4.13): arrivals, launch and resume routing,
 // delivery marks, the end of a quiet tide, the digest-time toast and the daily tidy.
-import { COLL, CORE_INBOX, DEVICE_PREF, NOTIFY_CONFIG } from '../config';
+import { COLL, CORE_INBOX, DEVICE_PREF, NOTIFY_CONFIG, TURN_ICON } from '../config';
 import { arrivalOf } from '../logic/arrival';
 import { pickLaunchTarget, samePlace, takeNoticeParam } from '../logic/launch';
 import { isConsumed, isRead, sealedLine, viewFor } from '../logic/notice';
@@ -148,7 +148,7 @@ export class Runtime {
     };
     if (!view.sealed) {
       if (n.cls === 'partner') toast.from = n.from;
-      toast.icon = n.icon ?? this.p.featureIcon(n.moduleId) ?? undefined;
+      toast.icon = n.icon ?? this.p.featureIcon(n.moduleId) ?? (n.cls === 'turn' ? TURN_ICON : undefined);
     }
     this.toasts.push(toast);
   }

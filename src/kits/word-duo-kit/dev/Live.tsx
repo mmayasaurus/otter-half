@@ -40,11 +40,13 @@ function Round({ dayKey, tease, setTease }: { dayKey: string; tease?: { by: stri
   const { round, submit, markSeen, forceReveal } = useSealedRound<Pick>(M, roundId, { sealing, closesAt, notify: { link: HERE } });
   const { me, partner } = useSession();
   const tally = useBothPlayedTally(M);
+  // Also when the curtain closes: if both finish in the same second, neither submit sees a complete pair.
+  const together = (): void => void wordMoment(M, { type: 'together', ref: roundId, reason: 'both-played', feedText: 'picked numbers together', link: HERE });
   const pick = (number: number): void => {
     submit({ number }).then(
       ({ completedPair }) => {
         void wordMoment(M, { type: 'finished', ref: roundId, mode: 'versus', score: number });
-        if (completedPair) void wordMoment(M, { type: 'together', ref: roundId, reason: 'both-played', feedText: 'picked numbers together', link: HERE });
+        if (completedPair) together();
       },
       (err: unknown) => toast(err instanceof Error ? err.message : 'That did not work', { tone: 'bad' }),
     );
@@ -76,7 +78,7 @@ function Round({ dayKey, tease, setTease }: { dayKey: string; tease?: { by: stri
       {(round.phase === 'opening' || round.phase === 'ready' || round.phase === 'seen') && (
         <SealedRevealCard
           key={roundId} title="The numbers" left={show(round.mine)} right={show(round.theirs)} ready={round.phase !== 'opening'} instant={round.phase === 'seen'}
-          verdict={verdict} verdictTone={d === 0 ? 'draw' : d > 0 ? 'win' : 'loss'} onDone={markSeen}
+          verdict={verdict} verdictTone={d === 0 ? 'draw' : d > 0 ? 'win' : 'loss'} onDone={() => { markSeen(); together(); }}
         />
       )}
       <p className="text-sm text-ink-2">Days we both played: <span data-testid="days">{tally.days}</span></p>

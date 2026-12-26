@@ -43,7 +43,7 @@ const plan: BreathPlan = { patternId: 'even-tide', seconds: 60, gentler: false, 
 | `startAt?` | Present = live duet: countdown, no pause, no pace switch, "Step out" instead of Pause. |
 | `otters?`, `echo?` | One or two member ids, the first is drawn left. `echo` is a subset of `otters`. |
 | `cues?`, `onCuesChange?` | Controlled `{ sound, haptics, words }`. Omit to use this phone's saved choice. |
-| `onPaceChange?(pace)` | From the cue sheet. |
+| `onPaceChange?(pace)` | From the cue sheet. For a pattern without holds, `skipHolds` comes back as you passed it: safe to save. |
 | `controls?` | `'full'` (default), `'minimal'` (no cue sheet), `'none'` (starts by itself, silent until the scene is tapped). |
 | `keepAwake?`, `countAfterSec?`, `resumeKey?` | Defaults `true`, `30`, none. |
 | `onProgress?(frame)` | At most 4 a second, only while breathing. |
@@ -103,7 +103,7 @@ const { status, playing, play, stop, setVolume, setStopAfter, setLayer } = useSo
 
 `SOUNDSCAPES` holds the built ones: `swell` and `drizzle`. One plays at a time, everywhere in the app. It stops about
 3.5 s after the last mounted `SoundscapeBar` or `useSoundscape()` is gone. `status`: `idle`, `starting`, `playing`,
-`fading`, `blocked` (the phone wants a tap), `muted` (Sound or Music is off in Settings). Web audio stops when the screen
+`fading`, `blocked` (the phone wants a tap, or a call took the audio), `muted` (Sound or Music is off in Settings). Web audio stops when the screen
 locks: never promise all-night sound.
 
 `calmCue('in' | 'top-up' | 'hold' | 'out' | 'tick' | 'done', { sound?, haptics?, volume? })` plays one chime and buzz.
@@ -157,11 +157,11 @@ No documents, channel messages, rewards, notifications or activity. Device prefe
 - **Otters are larger**: 172 alone and 148 in pairs instead of 132 and 108, because the finished otter fills only part of
   its square and a young one looked lost on the water. Positions (x 180, or 124 and 236), waterline and the 60 unit
   travel (y 214 to 154) are the spec's.
-- **Two solid otters use the pair scene `raft-up`**, not `side-by-side`: the otter kit draws `side-by-side` sitting on a
-  log, and `raft-up` is the one that floats paw in paw. If the kit cannot draw them in the order
-  you gave (left first), they are drawn as two separate otters.
-- **One audio context of its own** for ambience, since `@/core/fx` offers none for continuous sound. It obeys the Sound and
-  Music switches. Request: `docs/requests/pet-calm-kit--ambience-audio.md`.
+- Two solid otters float paw to paw (`raft-up`) only when they are this Raft's two members, in member order or me first.
+  Any other pair of ids is drawn as two separate otters.
+- **Ambience runs on the app's shared context** (`audioContext()` and `musicBus()` of `@/core/fx`), so it also follows the
+  device's music volume. The bus runs at half gain; the engine makes that up, so the volume law is the spec's. Starting
+  an ambience stops the app's `music` loop.
 - Ambience is also muted by the main **Sound** switch, not only by Music: sound off always means a silent phone.
 - `SessionCheckpoint` is stored as `null` when cleared, because `@/core/prefs` has no remove.
 - Extra exports: `BASIS_LEGEND`, `CLOSING_LINES`, `closingLine`, and the types `SoundStatus`, `StepSegment`, `StepPrefs`,

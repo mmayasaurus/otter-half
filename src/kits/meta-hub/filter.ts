@@ -17,8 +17,8 @@ export function passesChip(f: HubFeature, chip: FilterChip): boolean {
   return PASSES[chip](f);
 }
 
-/** Everything AND-ed together. With a query the best match comes first; otherwise the given order is kept. */
-export function filterFeatures(all: readonly HubFeature[], f: FeatureFilter): HubFeature[] {
+/** Everything AND-ed together. With a query the best match comes first (ties: `ours`, then A to Z); otherwise the given order is kept. */
+export function filterFeatures(all: readonly HubFeature[], f: FeatureFilter, ours: readonly string[] = []): HubFeature[] {
   const kept = all.filter(
     (x) =>
       (!f.pillar || x.pillar === f.pillar) &&
@@ -27,7 +27,7 @@ export function filterFeatures(all: readonly HubFeature[], f: FeatureFilter): Hu
       (f.maxMinutes === undefined || x.minutes[0] <= f.maxMinutes) &&
       (f.chips ?? []).every((chip) => PASSES[chip](x)),
   );
-  return f.query ? searchFeatures(kept, f.query).map((hit) => hit.m) : kept;
+  return f.query ? searchFeatures(kept, f.query, ours).map((hit) => hit.m) : kept;
 }
 
 const NAMED: readonly FilterChip[] = ['live', 'turns', 'solo', 'room', 'quick'];

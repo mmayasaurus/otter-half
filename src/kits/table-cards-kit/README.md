@@ -89,7 +89,9 @@ const sel = useHandSelection({
 | `CardChips` | small cards inside a line of text |
 
 Hand input: a tap lifts, a second tap plays, a drag up of 48 px plays, a drag sideways arranges, the arrow buttons
-move the one lifted card. Keys: arrows, Home, End, Enter, Space, and Alt with an arrow to arrange.
+move the one lifted card. Keys: arrows, Home, End, Enter, Space, and Alt with an arrow to arrange. In a sliding hand a
+sideways drag slides; the arrow buttons and keys arrange. When cards come or go under the finger, the drag lets go and
+nothing is played.
 
 `useHandOrder(key, cards, { initial?, aceHigh? })` keeps the arrangement on this phone (`@/core/prefs`, 24 most
 recent keys). In one-phone mode add the seat to the key. `reconcileOrder(prev, cards, mode, aceHigh?)` is its pure part.
@@ -126,7 +128,9 @@ A step is `{ t, card, from, to, faceUp?, stagger? }` with `t` one of `deal`, `dr
 
 ## Do and don't
 
-- Do mask in `viewFor` with `maskZone`. Don't put a hidden card's id in a move, an event or a ghost.
+- Do mask in `viewFor` with `maskZone`. Don't put a hidden card's id in a move, a ghost or the open part of an event.
+  What only the player who moved may see goes in the event's `secret`; core removes it for the other phone, whose view
+  then flies `HIDDEN`: `card: e.seat === me ? drawnFrom(e.secret) : HIDDEN`.
 - Don't sync hand order, sort mode or lifted cards. They can give a meld away.
 - Do `import type` or import helpers freely in `rules.ts`: importing the kit touches no DOM.
 - Don't build your own card: `PlayingCard` takes any width.

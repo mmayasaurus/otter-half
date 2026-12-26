@@ -11,7 +11,6 @@ import { TEXT } from './text';
 import { HIDDEN, type CardId } from './types';
 import { zoneName } from './zones';
 
-
 export interface PileProps {
   top?: CardId;
   count: number;

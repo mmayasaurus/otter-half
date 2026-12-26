@@ -6,7 +6,7 @@ import { activity, day, notify, rewards, useToday as useDayKey } from '@/core/se
 import type { GrantReceipt } from '@/core/services';
 import { STAGES, setGrowth } from '@/kits/pet-otter-kit';
 import { COLL, COVE, KIT_ID } from './constants';
-import { CARE_KIND_COPY, TODAY, fill } from './content/copy';
+import { CARE_KIND_COPY, REWARD_REASON, TODAY, fill } from './content/copy';
 import { CoveError } from './errors';
 import { useEngine, useLists } from './hooks';
 import { addMonths, monthOf, monthsBetween, weekOf } from './logic/dates';
@@ -39,6 +39,8 @@ const clip = (text: string | undefined): string | undefined => {
   const t = typeof text === 'string' ? text.trim() : '';
   return t ? [...t].slice(0, COVE.labelMax).join('') : undefined;
 };
+/** One key per entry for its reward and its feed line. An entry that changed its id keeps paying under the first. */
+const rewardKey = (id: string): string => `${KIT_ID}:care:${id}`;
 /** A CareEntry without the engine's own bookkeeping. */
 export function publicEntry(doc: CareDoc): CareEntry {
   const { g: _g, ...entry } = doc;
@@ -148,7 +150,7 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
     }).catch((error: unknown) => report('a reward', error)));
   };
   if (wantShells || wantXp) {
-    count(rewards.grant({ feature: KIT_ID, reason: 'pet.care', shells: wantShells, xp: wantXp, key: `${KIT_ID}:care:${id}` }), careShells, (r) => {
+    count(rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.care, shells: wantShells, xp: wantXp, key: rewardKey(id) }), careShells, (r) => {
       // Keep the sidecar honest for undo: the caps may have paid less than expected.
       if (r.shells !== careShells && db.get(care, id)) {
         void db.merge(care, id, { g: { s: r.shells } }).catch((error: unknown) => report('the reward note', error));
@@ -220,7 +222,12 @@ async function postCare(entry: CareEntry, label: string): Promise<void> {
   const sent = mine.feedPosts?.day === entry.day ? mine.feedPosts.n : 0;
   if (sent >= COVE.feedPerDay) return;
   await patchMine({ feedPosts: { day: entry.day, n: sent + 1 } });
-  await activity.post({ feature: entry.source, text: fill(TODAY.feedTended, { label }), key: `${KIT_ID}:care:${entry.id}` });
+  await activity.post({ feature: entry.source, text: fill(TODAY.feedTended, { label }), key: rewardKey(entry.id) });
+}
+
+/** Take an entry's line out of the feed, if it ever had one. */
+function unpost(entry: CareDoc): void {
+  void activity.remove(rewardKey(entry.id)).catch((error: unknown) => report('removing the feed line', error));
 }
 
 /**
@@ -255,10 +262,9 @@ export async function undoCare(entryId: string): Promise<boolean> {
   if (item?.schedule.kind === 'once' && item.doneOn) ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: { doneOn: null } });
   await db.batch(ops);
 
-  if (entry.g.s > 0) {
-    // Best effort by design: the couple may have spent them already, or be offline.
-    void rewards.spend({ feature: KIT_ID, reason: 'pet.care.undo', shells: entry.g.s }).catch((error: unknown) => report('returning Shells', error));
-  }
+  // Best effort by design: never more than is still in the purse, and it needs a connection.
+  void rewards.revoke(rewardKey(entry.g.k ?? entry.id)).catch((error: unknown) => report('returning Shells', error));
+  if (entry.share === 'full') unpost(entry);
   if (entry.together && !entry.confirms) void notify.clear(`${KIT_ID}:sbs:${entry.id}`).catch((error: unknown) => report('clearing a nudge', error));
   void withdrawPearl(entry.day).catch((error: unknown) => report('taking the Pearl half back', error));
   return true;
@@ -276,6 +282,7 @@ export async function setCareShare(entryId: string, level: ShareLevel, label?: s
   if (!entry) throw new CoveError('not-yours');
   const coll = COLL.care(monthOf(entry.day));
   const words = clip(label) ?? entry.label;
+  if (entry.share === 'full' && level !== 'full') unpost(entry); // its feed line carries the label
   if (entry.share === level) {
     if (level !== 'sky' && words !== entry.label) await db.merge(coll, entryId, { label: words ?? null });
     return;
@@ -284,7 +291,7 @@ export async function setCareShare(entryId: string, level: ShareLevel, label?: s
     const id = newId();
     await db.batch([
       { op: 'del', coll, id: entryId },
-      { op: 'set', coll, id, data: { ...entry, id, share: 'me', ...(words ? { label: words } : {}) } as unknown as Json, opts: { private: true } },
+      { op: 'set', coll, id, data: { ...entry, id, share: 'me', g: { ...entry.g, k: entry.g.k ?? entryId }, ...(words ? { label: words } : {}) } as unknown as Json, opts: { private: true } },
     ]);
     return;
   }

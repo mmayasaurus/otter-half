@@ -12,9 +12,9 @@ import type { FakePlatformOptions } from '../testing';
 import type { PushMoment, PushState } from '../types';
 import { SignalOtter } from '../ui/lamp';
 import type { SignalScene } from '../ui/lamp';
-import { DeniedHelp } from '../ui/PushDeniedHelp';
 import { ExplainerView } from '../ui/PushExplainerSheet';
 import { OfferChipView } from '../ui/PushOfferChip';
+import { StateCardView } from '../ui/PushStateCard';
 
 const query = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = query.get('theme') ?? 'light';
@@ -71,6 +71,14 @@ function LivePhone() {
       <p className="mt-3 min-h-10 text-sm text-ink-2">{calls ? `The phone did: ${calls}.` : 'Tap to see what the phone does.'}</p>
     </Card>
   );
+}
+
+const CARDS: FakePlatformOptions[] = [
+  {}, { permission: 'granted' }, { permission: 'granted', register: 'offline' }, { permission: 'denied' }, { standalone: false }, { key: 'offline' }, { key: 'none' }, { capable: false },
+];
+function StateCard({ phone: options }: { phone: FakePlatformOptions }) {
+  const store = useMemo(() => createPushStore({ ...createFakePushPlatform(options), now: () => Date.now() }), [options]);
+  return <StateCardView store={store} platform="ios" onTurnOn={() => void store.ask()} onInstall={() => undefined} />;
 }
 
 const NOW = Date.UTC(2026, 11, 23, 14, 0);
@@ -161,7 +169,7 @@ function Demo() {
             {(['idle', 'asking', 'on', 'denied'] as SignalScene[]).map((s) => <Card key={s}><SignalOtter look={otterLookFrom('Sam')} scene={s} /></Card>)}
           </div>
         </Section>
-        <Section title="Denied, on a settings card"><Card><DeniedHelp platform="android" compact /></Card></Section>
+        <Section title="In the Locker"><Stack gap={3}>{CARDS.map((o, i) => <StateCard key={i} phone={o} />)}</Stack></Section>
         <Section title="A pretend phone"><LivePhone /></Section>
         <Section title="Does it ring?"><Verdicts /></Section>
         <Section title="On the lock screen"><LockScreen /></Section>

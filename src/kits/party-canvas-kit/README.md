@@ -76,7 +76,8 @@ never per point. Props: `constraints`, `ink`, `readOnly`, `aspect` (only while t
 **`<DrawingReplay drawing alt … />`**: `speed` 1, 2 or 4, `autoPlay`, `scrub` (play, pause, scrubber, speed),
 `skippable`, `gapCap`, `penTip`, `tipColor`, `paper`, `onEnd`, `onProgress`. `onEnd` fires once per mount: 300 ms of
 lead-in, the drawing, 400 ms of rest. Blank pages, previews without timing and reduced motion show the finished
-picture and still call `onEnd`, so a game that waits for it never hangs.
+picture and still call `onEnd`, so a game that waits for it never hangs. A new `drawing` object starts the replay over:
+keep it in state or `useMemo`, do not write `drawing={decodeDrawing(text)}` in a component that renders again.
 
 **`<DrawingThumb drawing size alt? />`** takes a `Drawing` or an encoded string and never throws. Without `alt` it is
 hidden from screen readers.
@@ -150,6 +151,9 @@ Reading a drawing loads its whole collection. Use `inkShard` and keep the collec
   next point arrives. On one canvas those ends left spurs at tight corners.
 - **A repaint after each stroke** (pages up to 4,000 points) removes the seams of drawing point by point. It paints the
   points as drawn, so nothing moves, which is why the spec asked for no repaint.
+- **The watcher's page and a replay get the same clean repaint**, once a line or the whole replay is done.
+- **The time bar turns to `warn`** in the last 10 seconds only when the limit is longer than that; a ten-second rule would
+  be all warning.
 - **An ink budget keeps every point.** Under `inkBudget` strokes are not simplified, because a shorter line would hand
   ink back.
 - **Accidental touches** that were already on the partner's page are taken back with the protocol's undo message.

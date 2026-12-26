@@ -93,6 +93,7 @@ cards as hooks uses `almanacSlots.homeCard` and drops the block; never both.
 
 Routes: `/almanac`, `/almanac/tide/:tideId`, `/almanac/paths`, `/almanac/paths/:pathId`, `/almanac/days`, `/almanac/days/new`,
 `/almanac/days/:id`, `/almanac/raft-days`, `/almanac/raft-days/:n`.
+The gear in the Almanac opens `/settings?at=almanac`, which scrolls to this section.
 
 ## Data
 
@@ -112,6 +113,11 @@ All under `meta-seasons.*`; ids are deterministic, so both phones may write the 
 
 `runner.ts` does everything nobody taps for; every task can run twice and on both phones at once. A claim is written
 first and paid second. If the app dies in between, `repairClaims` pays it on the next launch of either phone, once.
+A claim that cannot be paid never holds up the others. A finished path saves its keepsake card before its mark, so a
+failed save is tried again.
+
+`snap.now`, `yourDays`, `earned` and `settings` keep their identity until something in them changes, so they are safe
+as effect and memo dependencies.
 
 ## Outside calls
 

@@ -1,0 +1,221 @@
+# Status
+
+_Generated 2026-12-26 00:23 UTC. One row per module; "code" means files exist, the last column is the furthest stage an engineer reported._
+
+**169 of 170 designs written, 77 of 170 modules have code, 0 are built, reviewed and fixed.**
+
+- Live app: https://otter-half.netlify.app (Netlify project `otter-half`), backend https://otter-half-api.mayasaurus.workers.dev (`worker/`, D1 `otter-half`).
+- Release: production build with `VITE_API_URL` set to the backend address, `meta-*demo*` modules left out, uploaded prebuilt. Backend: `wrangler deploy` in `worker/`.
+- To continue: finish modules without "fixed", in the order kits, features; then integration per area, whole-app review, security review, two-phone run of everything (`scripts/play-all.mjs`).
+- Open cross-module questions: `docs/requests/`.
+
+## The Cove (pet and self-care)
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `pet-otter-kit` | yes | 41 | – |
+| `pet-cove-kit` | yes | 65 | – |
+| `pet-goods-kit` | yes | 74 | – |
+| `pet-world-kit` | yes | 48 | – |
+| `pet-calm-kit` | yes | 57 | – |
+| `pet-cove` | yes | 53 | – |
+| `pet-goals` | yes | 46 | – |
+| `pet-checkin` | yes | 60 | – |
+| `pet-voyages` | yes | 49 | – |
+| `pet-calm` | yes | 46 | – |
+| `pet-market` | yes | 40 | – |
+| `pet-wardrobe` | yes | 28 | – |
+| `pet-holt` | yes | 49 | – |
+| `pet-holdfasts` | yes | 43 | – |
+| `pet-pockets` | yes | 46 | – |
+| `pet-rituals` | yes | 49 | – |
+| `pet-journal` | yes | – | – |
+| `pet-loom` | yes | – | – |
+| `pet-almanac` | yes | – | – |
+
+## Together (everyday tools)
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `us-common-kit` | yes | 79 | – |
+| `us-plan-kit` | yes | 35 | – |
+| `us-seal-kit` | yes | 58 | – |
+| `us-prompt-kit` | yes | 76 | – |
+| `us-chat` | yes | 79 | – |
+| `us-ripples` | yes | 43 | – |
+| `us-tide-question` | yes | 38 | – |
+| `us-lists` | yes | 62 | – |
+| `us-calendar` | yes | 66 | – |
+| `us-bottles` | yes | 50 | – |
+| `us-memories` | yes | 36 | – |
+| `us-jar` | yes | 39 | – |
+| `us-board` | yes | 54 | – |
+| `us-almanac` | yes | 50 | – |
+| `us-decks` | yes | – | – |
+| `us-dates` | yes | – | – |
+| `us-picks` | yes | – | – |
+| `us-wishes` | yes | – | – |
+| `us-raft-check` | yes | – | – |
+| `us-shelf` | yes | – | – |
+| `us-chores` | yes | – | – |
+| `us-tab` | yes | – | – |
+
+## Word games
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `word-kit` | yes | 54 | – |
+| `word-puzzle-kit` | yes | 39 | – |
+| `word-play-kit` | yes | 51 | – |
+| `word-duo-kit` | yes | 56 | – |
+| `word-tiles-kit` | yes | 27 | – |
+| `word-tide-table` | yes | 32 | – |
+| `word-kelp-code` | yes | 21 | – |
+| `word-tidepool` | yes | 48 | – |
+| `word-anemone` | yes | 57 | – |
+| `word-raft-tiles` | yes | – | – |
+| `word-flotsam` | yes | – | – |
+| `word-stepping-stones` | yes | – | – |
+| `word-quick-catch` | yes | – | – |
+| `word-squid-ink` | yes | – | – |
+| `word-pocket` | yes | – | – |
+| `word-sea-glass` | yes | – | – |
+| `word-cross-currents` | yes | – | – |
+| `word-paw-chain` | yes | – | – |
+
+## Arcade games
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `arcade-kit` | yes | 65 | – |
+| `arcade-board-kit` | yes | 36 | – |
+| `arcade-seaglass-kit` | yes | 59 | – |
+| `arcade-daily-dip` | yes | 60 | – |
+| `arcade-tidestack` | yes | 50 | – |
+| `arcade-seaglass-voyage` | yes | 47 | – |
+| `arcade-raftwright` | yes | 37 | – |
+| `arcade-urchin-hunt` | yes | 52 | – |
+| `arcade-sand-sketches` | yes | 74 | – |
+| `arcade-memory-mosaic` | yes | 46 | – |
+| `arcade-hold-paws` | yes | – | – |
+| `arcade-tide-tables` | yes | – | – |
+| `arcade-tidepool-drop` | yes | – | – |
+| `arcade-bubble-reef` | yes | – | – |
+| `arcade-splash-duels` | yes | – | – |
+| `arcade-seaglass-duel` | yes | – | – |
+| `arcade-glass-jars` | yes | – | – |
+| `arcade-clam-clatter` | yes | – | – |
+| `arcade-pearl-volley` | yes | – | – |
+| `arcade-pup-parade` | yes | – | – |
+| `arcade-cairn` | yes | – | – |
+
+## Board, card and dice games
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `table-core-kit` | yes | 47 | – |
+| `table-shell-kit` | yes | – | – |
+| `table-bot-kit` | yes | 31 | – |
+| `table-board-kit` | yes | 49 | – |
+| `table-cards-kit` | yes | 57 | – |
+| `table-dice-kit` | yes | 36 | – |
+| `table-nook` | yes | – | – |
+| `table-four-in-a-row` | yes | – | – |
+| `table-reversi` | yes | – | – |
+| `table-mancala` | yes | – | – |
+| `table-dots-boxes` | yes | – | – |
+| `table-checkers` | yes | – | – |
+| `table-chess` | yes | – | – |
+| `table-sea-battle` | yes | – | – |
+| `table-code-breaker` | yes | – | – |
+| `table-yacht` | yes | – | – |
+| `table-ten-thousand` | yes | – | – |
+| `table-gin-rummy` | yes | – | – |
+| `table-golf` | yes | – | – |
+| `table-backgammon` | yes | – | – |
+| `table-cribbage` | yes | – | – |
+| `table-crazy-eights` | yes | – | – |
+| `table-dominoes` | yes | – | – |
+| `table-liars-dice` | yes | – | – |
+| `table-gomoku` | – | – | – |
+| `table-ultimate-ttt` | yes | – | – |
+| `table-morris` | yes | – | – |
+| `table-shut-the-box` | yes | – | – |
+| `table-deciders` | yes | – | – |
+| `table-go` | yes | – | – |
+| `table-hex` | yes | – | – |
+| `table-race` | yes | – | – |
+| `table-go-fish` | yes | – | – |
+| `table-speed` | yes | – | – |
+| `table-rummy` | yes | – | – |
+
+## Party and couple games
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `party-deck-kit` | yes | 65 | – |
+| `party-play-kit` | yes | 38 | – |
+| `party-stage-kit` | yes | 48 | – |
+| `party-canvas-kit` | yes | 40 | – |
+| `party-sandbar` | yes | 49 | – |
+| `party-rather` | yes | 52 | – |
+| `party-know-you` | yes | 42 | – |
+| `party-deep-dive` | yes | 51 | – |
+| `party-dare-share` | yes | 47 | – |
+| `party-trivia` | yes | 89 | – |
+| `party-doodle` | yes | 61 | – |
+| `party-confessions` | yes | – | – |
+| `party-same-wave` | yes | – | – |
+| `party-fishy` | yes | – | – |
+| `party-emoji` | yes | – | – |
+| `party-yarn` | yes | – | – |
+| `party-how-we-float` | yes | – | – |
+| `party-tales` | yes | – | – |
+| `party-date-night` | yes | – | – |
+| `party-twenty` | yes | – | – |
+| `party-silly-shells` | yes | – | – |
+| `party-shore-snaps` | yes | – | – |
+
+## Adventure (co-op role-playing)
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `rpg-engine` | yes | – | – |
+| `rpg-content` | yes | – | – |
+| `rpg-save` | yes | – | – |
+| `rpg-art` | yes | – | – |
+| `rpg-art-world` | yes | – | – |
+| `rpg-ui` | yes | – | – |
+| `rpg-pack-shallows` | yes | – | – |
+| `rpg-pack-midwaters` | yes | – | – |
+| `rpg-pack-deeps` | yes | – | – |
+| `rpg-hub` | yes | – | – |
+| `rpg-hero` | yes | – | – |
+| `rpg-expedition` | yes | – | – |
+| `rpg-battle` | yes | – | – |
+| `rpg-story` | yes | – | – |
+| `rpg-campfire` | yes | – | – |
+| `rpg-gear` | yes | – | – |
+| `rpg-lodge` | yes | – | – |
+| `rpg-quests` | yes | – | – |
+| `rpg-chronicle` | yes | – | – |
+| `rpg-fishing` | yes | – | – |
+| `rpg-galley` | yes | – | – |
+
+## App-wide systems
+
+| Module | Design | Code | Reported |
+|---|---|---|---|
+| `meta-voice` | yes | 30 | – |
+| `meta-economy` | yes | 67 | – |
+| `meta-rhythm` | yes | 66 | – |
+| `meta-notify` | yes | 63 | – |
+| `meta-hub` | yes | 45 | – |
+| `meta-home` | yes | 86 | – |
+| `meta-onboarding` | yes | 99 | – |
+| `meta-settings` | yes | 92 | – |
+| `meta-keepsakes` | yes | 75 | – |
+| `meta-seasons` | yes | 66 | – |
+| `meta-push` | yes | 49 | – |
+| `meta-recap` | yes | 56 | – |
+

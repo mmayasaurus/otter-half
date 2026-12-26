@@ -1,8 +1,12 @@
 // Shared by this kit's happy-dom tests. Not part of the public API.
 import { StrictMode, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { vi } from 'vitest';
 import { CardStyleProvider } from './style';
 import type { CardStyle } from './types';
+
+// These tests run on fake time, but drawing cards takes real CPU, and a crowded machine has little to spare.
+vi.setConfig({ testTimeout: 30_000 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

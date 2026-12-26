@@ -2,138 +2,142 @@
 import { markId, refKey } from './ids';
 import type { LocalDay, MomentDef, MomentOpts, UsMomentKind, UsNumber } from './types';
 
-const SILENT = { feature: 'us-common-kit', silent: true } as const;
+const SILENT = { feature: 'us-common-kit', reason: '', silent: true } as const;
 
-/** Starting values for the economy owner to tune. "each" kinds are keyed and called by each partner's phone. */
+/** Starting values for the economy owner to tune. `reason` is what people read in the reward toast and the wallet.
+ *  Kinds that never pay leave it empty. "each" kinds are keyed and called by each partner's phone. */
 export const US_MOMENTS: Readonly<Record<string, MomentDef>> = Object.freeze({
-  'question.answered': { feature: 'us-tide-question', actor: { shells: 3, xp: 2 }, perDay: 1 },
+  'question.answered': { feature: 'us-tide-question', reason: 'Answered a Tide Question', actor: { shells: 3, xp: 2 }, perDay: 1 },
   'question.pair': {
-    feature: 'us-tide-question', raft: { pearls: 1, xp: 5 }, feed: "answered today's Tide Question together",
+    feature: 'us-tide-question', reason: 'Both answered the Tide Question', raft: { pearls: 1, xp: 5 }, feed: "answered today's Tide Question together",
     icon: '🌊', number: 'questionsTogether',
   },
   // Stats only, for every completed pair. It shares question.pair's mark, so a day that fires both counts once.
-  'question.together': { feature: 'us-tide-question', number: 'questionsTogether', needsKey: true, markAs: 'question.pair' },
-  'question.written': { feature: 'us-tide-question', actor: { shells: 1, xp: 1 }, perDay: 3 },
+  'question.together': { feature: 'us-tide-question', reason: '', number: 'questionsTogether', needsKey: true, markAs: 'question.pair' },
+  'question.written': { feature: 'us-tide-question', reason: 'Wrote a question', actor: { shells: 1, xp: 1 }, perDay: 3 },
 
-  'ripple.sent': { feature: 'us-ripples', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'ripplesSent' },
-  'ripple.answered': { feature: 'us-ripples', actor: { shells: 1, xp: 1 }, perDay: 3 },
+  'ripple.sent': { feature: 'us-ripples', reason: 'Sent a ripple', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'ripplesSent' },
+  'ripple.answered': { feature: 'us-ripples', reason: 'Answered a ripple', actor: { shells: 1, xp: 1 }, perDay: 3 },
   'win.shared': {
-    feature: 'us-ripples', actor: { shells: 2, xp: 2 }, perDay: 2, feed: 'shared a win', feedOncePerDay: true,
+    feature: 'us-ripples', reason: 'Shared a win', actor: { shells: 2, xp: 2 }, perDay: 2, feed: 'shared a win', feedOncePerDay: true,
     icon: '🏅', number: 'winsShared',
   },
   'win.cheered': {
-    feature: 'us-ripples', actor: { shells: 1, xp: 2 }, perDay: 2, feed: 'celebrated a win together', feedOncePerDay: true, icon: '🏅',
+    feature: 'us-ripples', reason: 'Cheered a win', actor: { shells: 1, xp: 2 }, perDay: 2, feed: 'cheered a win', feedOncePerDay: true, icon: '🏅',
   },
-  'squeeze.together': { feature: 'us-ripples', raft: { pearls: 1, xp: 3 }, number: 'squeezes' },
+  'squeeze.together': { feature: 'us-ripples', reason: 'Held paws', raft: { pearls: 1, xp: 3 }, number: 'squeezes' },
   'squeeze.milestone': {
-    feature: 'us-ripples', raft: { pearls: 0, xp: 5 }, feed: 'held paws for the {title} time', feedBare: 'held paws again', icon: '🐾',
+    feature: 'us-ripples', reason: 'A paw-holding milestone', raft: { pearls: 0, xp: 5 }, feed: 'held paws for the {title} time', feedBare: 'held paws again', icon: '🐾',
   },
 
-  'bottle.sent': { feature: 'us-bottles', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'bottlesSent' },
-  'bottle.opened': { feature: 'us-bottles', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'bottlesOpened' },
-  'capsule.sealed': { feature: 'us-bottles', raft: { pearls: 2, xp: 10 }, feed: "sealed this year's time capsule", icon: '🏺' },
-  'capsule.opened': { feature: 'us-bottles', raft: { pearls: 3, xp: 15 }, feed: 'opened a time capsule', icon: '🏺' },
+  'bottle.sent': { feature: 'us-bottles', reason: 'Sent a bottle', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'bottlesSent' },
+  'bottle.opened': { feature: 'us-bottles', reason: 'Opened a bottle', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'bottlesOpened' },
+  'capsule.sealed': { feature: 'us-bottles', reason: 'Sealed a time capsule', raft: { pearls: 2, xp: 10 }, feed: "sealed this year's time capsule", icon: '🏺' },
+  'capsule.opened': { feature: 'us-bottles', reason: 'Opened a time capsule', raft: { pearls: 3, xp: 15 }, feed: 'opened a time capsule', icon: '🏺' },
 
-  'jar.note': { feature: 'us-jar', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'thanksGiven' },
-  'thanks.stamp': { feature: 'us-jar', actor: { shells: 0, xp: 1 }, perDay: 5, number: 'thanksGiven' },
+  'jar.note': { feature: 'us-jar', reason: 'Dropped a thank-you in the jar', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'thanksGiven' },
+  'thanks.stamp': { feature: 'us-jar', reason: 'Said I saw that', actor: { shells: 0, xp: 1 }, perDay: 5, number: 'thanksGiven' },
   'jar.opened-together': {
-    feature: 'us-jar', raft: { pearls: 1, xp: 5 }, feed: 'tipped out the jar', icon: '🫙', number: 'jarsTipped',
+    feature: 'us-jar', reason: 'Tipped out the jar together', raft: { pearls: 1, xp: 5 }, feed: 'tipped out the jar', icon: '🫙', number: 'jarsTipped',
   },
-  'jar.pane': { feature: 'us-jar', raft: { pearls: 0, xp: 10 }, feed: 'finished a mosaic pane: {title}', feedBare: 'finished a mosaic pane', icon: '🫙' },
-  'jar.opened-solo': { feature: 'us-jar', actor: { shells: 2, xp: 2 }, perDay: 1 },
+  'jar.pane': { feature: 'us-jar', reason: 'Finished a mosaic pane', raft: { pearls: 0, xp: 10 }, feed: 'finished a mosaic pane: {title}', feedBare: 'finished a mosaic pane', icon: '🫙' },
+  'jar.opened-solo': { feature: 'us-jar', reason: 'Read the jar', actor: { shells: 2, xp: 2 }, perDay: 1 },
 
-  'date.matched': { feature: 'us-dates', actor: { shells: 1, xp: 1 }, needsKey: true },
+  'date.matched': { feature: 'us-dates', reason: 'Matched on a date idea', actor: { shells: 1, xp: 1 }, needsKey: true },
   'date.done': {
-    feature: 'us-dates', actor: { shells: 5, xp: 0 }, raft: { pearls: 2, xp: 15 }, needsKey: true,
+    feature: 'us-dates', reason: 'Went on a date', actor: { shells: 5, xp: 0 }, raft: { pearls: 2, xp: 15 }, needsKey: true,
     feed: 'went on a date: {title}', feedBare: 'went on a date', icon: '🕯️', number: 'datesDone',
   },
   'first.logged': {
-    feature: 'us-dates', actor: { shells: 3, xp: 0 }, raft: { pearls: 0, xp: 5 }, needsKey: true,
+    feature: 'us-dates', reason: 'Tried something new', actor: { shells: 3, xp: 0 }, raft: { pearls: 0, xp: 5 }, needsKey: true,
     feed: 'tried something new', icon: '🌱', number: 'firsts',
   },
-  'pick.decided': { feature: 'us-picks', actor: { shells: 1, xp: 1 }, needsKey: true, number: 'picksDecided' },
+  'pick.decided': { feature: 'us-picks', reason: 'Settled a pick', actor: { shells: 1, xp: 1 }, needsKey: true, number: 'picksDecided' },
 
-  'list.item-ticked': { feature: 'us-lists', number: 'itemsTicked' },
+  'list.item-ticked': { feature: 'us-lists', reason: '', number: 'itemsTicked' },
   'list.run-landed': {
-    feature: 'us-lists', actor: { shells: 3, xp: 2 }, perDay: 2, feed: 'finished a shopping run', feedOncePerDay: true,
+    feature: 'us-lists', reason: 'Finished a shopping run', actor: { shells: 3, xp: 2 }, perDay: 2, feed: 'finished a shopping run', feedOncePerDay: true,
     icon: '🧺', number: 'runsLanded',
   },
-  'list.ticked': { feature: 'us-lists', number: 'itemsTicked' },
-  'list.todo-done': { feature: 'us-lists', actor: { shells: 1, xp: 0 }, perDay: 5, number: 'todosDone' },
+  'list.ticked': { feature: 'us-lists', reason: '', number: 'itemsTicked' },
+  'list.todo-done': { feature: 'us-lists', reason: 'Ticked off a to-do', actor: { shells: 1, xp: 0 }, perDay: 5, number: 'todosDone' },
   'list.packed': {
-    feature: 'us-lists', actor: { shells: 3, xp: 0 }, raft: { pearls: 1, xp: 3 }, needsKey: true, feed: 'packed for {title}',
+    feature: 'us-lists', reason: 'Packed for a trip', actor: { shells: 3, xp: 0 }, raft: { pearls: 1, xp: 3 }, needsKey: true, feed: 'packed for {title}',
     feedBare: 'packed for a trip', icon: '🎒', number: 'tripsPacked',
   },
-  'list.twin-add': { feature: 'us-lists', number: 'greatMinds' },
+  'list.twin-add': { feature: 'us-lists', reason: '', number: 'greatMinds' },
 
   'routine.done.light': {
-    feature: 'us-chores', actor: { shells: 1, xp: 1 }, perDay: 6, feed: 'kept things shipshape', feedOncePerDay: true,
+    feature: 'us-chores', reason: 'Kept things shipshape', actor: { shells: 1, xp: 1 }, perDay: 6, feed: 'kept things shipshape', feedOncePerDay: true,
     feedGroup: 'routine.done', icon: '🧽', number: 'routinesDone',
   },
   'routine.done.medium': {
-    feature: 'us-chores', actor: { shells: 2, xp: 1 }, perDay: 6, feed: 'kept things shipshape', feedOncePerDay: true,
+    feature: 'us-chores', reason: 'Kept things shipshape', actor: { shells: 2, xp: 1 }, perDay: 6, feed: 'kept things shipshape', feedOncePerDay: true,
     feedGroup: 'routine.done', icon: '🧽', number: 'routinesDone',
   },
   'routine.done.heavy': {
-    feature: 'us-chores', actor: { shells: 3, xp: 1 }, perDay: 6, feed: 'kept things shipshape', feedOncePerDay: true,
+    feature: 'us-chores', reason: 'Kept things shipshape', actor: { shells: 3, xp: 1 }, perDay: 6, feed: 'kept things shipshape', feedOncePerDay: true,
     feedGroup: 'routine.done', icon: '🧽', number: 'routinesDone',
   },
 
-  'event.added': { feature: 'us-calendar', actor: { shells: 1, xp: 0 }, perDay: 3, number: 'eventsPlanned' },
-  'event.surprise-revealed': { feature: 'us-calendar', raft: { pearls: 1, xp: 5 }, feed: 'revealed a surprise', icon: '🎁' },
-  'calendar.planned': { feature: 'us-calendar', number: 'eventsPlanned', needsKey: true },
-  'calendar.date-kept': { feature: 'us-calendar', number: 'dateNightsKept', needsKey: true },
-  'calendar.surprise-revealed': { feature: 'us-calendar', needsKey: true, feed: 'revealed a surprise', icon: '🎁' },
+  'event.added': { feature: 'us-calendar', reason: 'Planned something', actor: { shells: 1, xp: 0 }, perDay: 3, number: 'eventsPlanned' },
+  'event.surprise-revealed': { feature: 'us-calendar', reason: 'Revealed a surprise', raft: { pearls: 1, xp: 5 }, feed: 'revealed a surprise', icon: '🎁' },
+  'calendar.planned': { feature: 'us-calendar', reason: '', number: 'eventsPlanned', needsKey: true },
+  'calendar.date-kept': { feature: 'us-calendar', reason: '', number: 'dateNightsKept', needsKey: true },
+  'calendar.surprise-revealed': { feature: 'us-calendar', reason: '', needsKey: true, feed: 'revealed a surprise', icon: '🎁' },
 
   'memory.added': {
-    feature: 'us-memories', actor: { shells: 2, xp: 2 }, perDay: 3, feed: 'added a memory', feedOncePerDay: true,
+    feature: 'us-memories', reason: 'Added a memory', actor: { shells: 2, xp: 2 }, perDay: 3, feed: 'added a memory', feedOncePerDay: true,
     icon: '📷', number: 'memoriesKept',
   },
-  'memory.both-sides': { feature: 'us-memories', raft: { pearls: 1, xp: 3 } },
-  'laugh.banked': { feature: 'us-memories', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'memoriesKept' },
+  'memory.both-sides': { feature: 'us-memories', reason: 'Told both sides of a memory', raft: { pearls: 1, xp: 3 } },
+  'laugh.banked': { feature: 'us-memories', reason: 'Banked a laugh', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'memoriesKept' },
 
-  'board.pinned': { feature: 'us-board', actor: { shells: 1, xp: 0 }, perDay: 3 },
-  'doodle.pinned': { feature: 'us-board', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'doodles' },
-  'board.drew-together': { feature: 'us-board', raft: { pearls: 1, xp: 3 }, feed: 'drew together on the Drift Board', icon: '🖍️' },
+  'board.pinned': { feature: 'us-board', reason: 'Pinned to the Drift Board', actor: { shells: 1, xp: 0 }, perDay: 3 },
+  'doodle.pinned': { feature: 'us-board', reason: 'Pinned a doodle', actor: { shells: 1, xp: 1 }, perDay: 3, number: 'doodles' },
+  'board.drew-together': { feature: 'us-board', reason: 'Drew together', raft: { pearls: 1, xp: 3 }, feed: 'drew together on the Drift Board', icon: '🖍️' },
 
-  'deck.session': { feature: 'us-decks', actor: { shells: 3, xp: 3 }, perDay: 1 },
+  'deck.session': { feature: 'us-decks', reason: 'Played Lantern Decks', actor: { shells: 3, xp: 3 }, perDay: 1 },
   'deck.session-together': {
-    feature: 'us-decks', raft: { pearls: 1, xp: 5 }, feed: 'spent a Lantern Decks evening', icon: '🏮', number: 'deckNights',
+    feature: 'us-decks', reason: 'A Lantern Decks evening together', raft: { pearls: 1, xp: 5 }, feed: 'spent a Lantern Decks evening', icon: '🏮', number: 'deckNights',
   },
 
-  'wish.added': { feature: 'us-wishes', actor: { shells: 1, xp: 0 }, perDay: 3 },
+  'wish.added': { feature: 'us-wishes', reason: 'Made a wish', actor: { shells: 1, xp: 0 }, perDay: 3 },
   'dream.done': {
-    feature: 'us-wishes', actor: { shells: 3, xp: 0 }, raft: { pearls: 1, xp: 10 }, needsKey: true,
+    feature: 'us-wishes', reason: 'Made a Someday happen', actor: { shells: 3, xp: 0 }, raft: { pearls: 1, xp: 10 }, needsKey: true,
     feed: 'made a Someday happen: {title}', feedBare: 'made a Someday happen', icon: '✨', number: 'dreamsDone',
   },
-  'gift.given': { feature: 'us-wishes', actor: { shells: 2, xp: 5 }, needsKey: true, number: 'giftsGiven' },
+  'gift.given': { feature: 'us-wishes', reason: 'Gave a gift', actor: { shells: 2, xp: 5 }, needsKey: true, number: 'giftsGiven' },
 
-  'shelf.finished': { feature: 'us-shelf', actor: { shells: 2, xp: 2 }, perDay: 2 },
+  'shelf.finished': { feature: 'us-shelf', reason: 'Finished something on the shelf', actor: { shells: 2, xp: 2 }, perDay: 2 },
   'shelf.finished-together': {
-    feature: 'us-shelf', raft: { pearls: 1, xp: 5 }, feed: 'finished {title} together', feedBare: 'finished something together',
+    feature: 'us-shelf', reason: 'Finished something together', raft: { pearls: 1, xp: 5 }, feed: 'finished {title} together', feedBare: 'finished something together',
     icon: '📚', number: 'shelfFinished',
   },
 
-  'raft-check.half': { feature: 'us-raft-check', actor: { shells: 3, xp: 2 }, perDay: 1 },
+  'raft-check.half': { feature: 'us-raft-check', reason: 'Did my half of the Raft Check', actor: { shells: 3, xp: 2 }, perDay: 1 },
   'raft-check.together': {
-    feature: 'us-raft-check', raft: { pearls: 2, xp: 10 }, feed: 'held a Raft Check', icon: '🧭', number: 'raftChecks',
+    feature: 'us-raft-check', reason: 'Held a Raft Check', raft: { pearls: 2, xp: 10 }, feed: 'held a Raft Check', icon: '🧭', number: 'raftChecks',
   },
-  'raft-check.topic': { feature: 'us-raft-check', silent: true },
+  'raft-check.topic': { feature: 'us-raft-check', reason: '', silent: true },
 
-  'tab.treat': { feature: 'us-tab', actor: { shells: 1, xp: 1 }, perDay: 2 },
-  'tab.slip-redeemed': { feature: 'us-tab', actor: { shells: 1, xp: 1 }, needsKey: true },
-  'tab.entry': { feature: 'us-tab', silent: true },
-  'tab.evened': { feature: 'us-tab', silent: true },
+  'tab.treat': {
+    feature: 'us-tab', reason: 'Made it a treat', actor: { shells: 1, xp: 1 }, perDay: 2, feed: 'made it a treat: {title}',
+    feedBare: 'made it a treat', icon: '🎀',
+  },
+  'tab.slip-redeemed': { feature: 'us-tab', reason: 'Redeemed a treat slip', actor: { shells: 1, xp: 1 }, needsKey: true },
+  'tab.entry': { feature: 'us-tab', reason: '', silent: true },
+  'tab.evened': { feature: 'us-tab', reason: '', silent: true },
 
-  'chat.exchange': { feature: 'us-chat', actor: { shells: 0, xp: 2 }, needsKey: true },
-  'chat.message': { feature: 'us-chat', number: 'messagesSent' },
-  'place.pinned': { feature: 'us-almanac', actor: { shells: 1, xp: 0 }, perDay: 3, number: 'placesPinned' },
+  'chat.exchange': { feature: 'us-chat', reason: 'Chatted today', actor: { shells: 0, xp: 2 }, needsKey: true },
+  'chat.message': { feature: 'us-chat', reason: '', number: 'messagesSent' },
+  'place.pinned': { feature: 'us-almanac', reason: 'Pinned a place', actor: { shells: 1, xp: 0 }, perDay: 3, number: 'placesPinned' },
 
   'milestone.reached': {
-    feature: 'us-almanac', raft: { pearls: 3, xp: 25 }, feed: 'reached {title}', feedBare: 'reached a milestone', icon: '🎉',
+    feature: 'us-almanac', reason: 'Reached a milestone', raft: { pearls: 3, xp: 25 }, feed: 'reached {title}', feedBare: 'reached a milestone', icon: '🎉',
   },
   'milestone.small': {
-    feature: 'us-almanac', raft: { pearls: 1, xp: 10 }, feed: 'reached {title}', feedBare: 'reached a milestone', icon: '🎉',
+    feature: 'us-almanac', reason: 'Reached a milestone', raft: { pearls: 1, xp: 10 }, feed: 'reached {title}', feedBare: 'reached a milestone', icon: '🎉',
   },
 
   'thread.comment': SILENT,
@@ -216,7 +220,7 @@ export function planMoment(def: MomentDef | undefined, kind: UsMomentKind, opts:
 
   // 3. Actor part
   if (def.actor) {
-    const ask = { feature: def.feature, reason: kind, ...amounts(def.actor) };
+    const ask = { feature: def.feature, reason: def.reason, ...amounts(def.actor) };
     if (key) plan.actorGrant = { ...ask, key: `us:${kind}:${key}:${ctx.tag}` };
     else if (def.perDay != null) {
       if (ctx.countToday < def.perDay) {
@@ -228,11 +232,11 @@ export function planMoment(def: MomentDef | undefined, kind: UsMomentKind, opts:
   }
   // 4. Raft part
   if (def.raft) {
-    if (key) plan.raftGrant = { feature: def.feature, reason: kind, ...amounts(def.raft), key: `us:${kind}:${key}` };
+    if (key) plan.raftGrant = { feature: def.feature, reason: def.reason, ...amounts(def.raft), key: `us:${kind}:${key}` };
     else warn.push(`"${kind}" has a Raft reward and needs opts.key or opts.about`);
   }
   // 5. Feed
-  if (def.feed && (key || !once)) {
+  if (def.feed && !opts.noFeed && (key || !once)) {
     const feed: FeedAsk = { feature: def.feature, text: feedText(def, opts), together: Boolean(def.raft) };
     const icon = def.icon ?? opts.about?.emoji;
     if (icon) feed.icon = icon;

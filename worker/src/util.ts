@@ -45,6 +45,23 @@ export function normalizeCode(input: unknown): string | null {
   return code;
 }
 
+/**
+ * Whose attempts are counted together. One household gets a whole /64 of IPv6 addresses, so those count as one;
+ * otherwise changing the last digits would be a fresh start.
+ */
+export function rateSubject(ip: string | undefined): string {
+  if (!ip) return 'unknown';
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head = '', tail] = ip.toLowerCase().split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const rest = tail ? tail.split(':') : [];
+    while (groups.length + rest.length < 8) groups.push('0');
+    groups.push(...rest);
+  }
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`;
+}
+
 /** A new device token: 32 random bytes, base64url, with a recognisable prefix. */
 export function newDeviceToken(): string {
   const bytes = new Uint8Array(32);

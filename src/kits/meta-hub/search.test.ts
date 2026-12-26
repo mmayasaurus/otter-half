@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURES, UNLISTED, hub, make } from './__fixtures__/manifests';
+import { filterFeatures } from './filter';
 import { normalize, searchFeatures, tokensOf, withinOneEdit } from './search';
 
 const find = (q: string, all = FEATURES) => searchFeatures(all, q).map((h) => [h.m.id, h.score]);
@@ -40,6 +41,7 @@ describe('search', () => {
   it('breaks ties by shared pins, then title', () => {
     const all = ['word-b', 'word-a', 'word-c'].map((id) => make(id, { title: `Reef ${id.slice(-1)}` }));
     expect(searchFeatures(all, 'reef', ['word-c']).map((h) => h.m.id)).toEqual(['word-c', 'word-a', 'word-b']);
+    expect(filterFeatures(all, { query: 'reef' }, ['word-c'])[0].id).toBe('word-c');
   });
 
   it('finds unlisted features by exact title only, hidden ones never', () => {

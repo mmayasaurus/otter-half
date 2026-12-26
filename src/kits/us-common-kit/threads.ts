@@ -82,7 +82,12 @@ export async function editComment(id: string, text: string): Promise<void> {
 
 /** Take back my own comment. Nothing happens for an unknown id or one of the partner's. */
 export async function removeComment(id: string): Promise<void> {
-  if (mine(id)) await db.merge(COLL.comments, id, { deletedAt: now() });
+  const data = mine(id);
+  if (!data) return;
+  await db.merge(COLL.comments, id, { deletedAt: now() });
+  // With my last words gone, "{me} wrote on …" would point at nothing.
+  const left = threadOf(db.list<CommentDoc>(COLL.comments), data.key);
+  if (!left.some((c) => c.by === data.by)) background('withdrawing a comment notice', notify.clear(threadNoticeKey(data.key)));
 }
 
 /** Undo of removeComment, offered for a few seconds after it. */

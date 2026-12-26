@@ -48,7 +48,8 @@ async function noticeMilestones(since: LocalDay, today: LocalDay): Promise<void>
     const ref = milestoneRef(m);
     await keep({ kind: 'milestone', day: m.day, title: m.label, by: 'both', source: ref }, { auto: true });
     const kind = m.kind === 'days' || m.kind === 'years' ? 'milestone.reached' : 'milestone.small';
-    if (m.fires && !hasMoment(kind, m.id)) moment(kind, { key: m.id, text: m.label, about: ref });
+    // The feed line opens the Almanac, which has the screen; the keepsake and every key stay the kit's own.
+    if (m.fires && !hasMoment(kind, m.id)) moment(kind, { key: m.id, text: m.label, about: { ...ref, module: 'us-almanac' } });
   }
 }
 

@@ -132,7 +132,8 @@ position `(cx, cy)` has its centre at `(100·cx + 50, 100·cy + 50)`. Travel is 
 - With two boats the third berth is not drawn and gets no cell.
 - `kind: 'track'`, `flipMode: 'rotate'`, `neighbours(id)` = previous and next along the loop or channel.
 - `cellFor(rules, seat, boat, progress)` in the same file is the only mapping from game position to cell id.
-- The board kit's `graphBoard(..., { kind: 'track' })` may replace this later. We do not wait for it.
+- Build it by hand: the board kit's `graphBoard(..., { kind: 'track' })` exists, but gives round cells with equal hit boxes and
+  draws its own track line, and we need square cells, wide docks and our own underlay. Leave `lines` out.
 
 `underlay` (SVG in geometry units): pale water inside the ring with three thin ripple lines, a low sandy island with
 two reeds in the centre, a plank dock under each berth group, kelp fronds on the four corners, a pennant on each
@@ -167,6 +168,9 @@ board, my partner's at 28 % / 28 %, each a one-die `DiceTray` with `size={56}`.
    `why(explainIllegal(...))` and pulses the square that causes the problem. Tapping a partner boat or empty water
    outside a choice does nothing.
 6. **Long press** is not used.
+7. **Hint** (solo, the shell's lamp, `ViewProps.hint`). For a move: board mark `hint` on the destination and a dashed ring on
+   that boat's chip. For a roll: a ring on the Roll button. Also `say("The Tide would sail the boat with two bars.")`. Never
+   propose it.
 
 Status line, first match wins:
 
@@ -536,8 +540,8 @@ The module calls no platform service. Core pays, notifies and posts, once per ma
   Paying nothing then would sting, so we ask core to set `minCommitsEach` for `race` to **4** (none of 4,000 matches
   fell below it, **checked**). The module works with either.
 - **Catalog twist.** Core should not list `four-tokens` until it ships.
-- **Notifications.** One "your turn" per seat flip that remains after automatic steps. Text: "Your roll in Lagoon Lap" with the
-  last notable line, for example "Sam bumped your boat". No reminder is ever sent.
+- **Notifications.** One "your turn" per seat flip that remains after automatic steps. Core writes the
+  text: "Your turn in Lagoon Lap", "Sam made a move · 1 – 0". Bumps are told in Catch-up. No reminder is ever sent.
 - **Feed.** One line per finished partner match: "finished Lagoon Lap — this one goes to Robin, 2 – 1 · Bumped a boat
   on its last quarter lap". Never for solo or for a single bump.
 - **Stats.** Core's defaults: played, wins, by who started, honour table (Driftwood Crown). From this module: score lines
@@ -564,14 +568,15 @@ The module calls no platform service. Core pays, notifies and posts, once per ma
 | Stuck by `exact` | the boat leans toward the island and settles back, 240 ms | `tick` pitched down | light |
 | Three sixes | the die sinks with bubbles | `fail`, volume 0.4 | light |
 | Boat home | boat slides onto the sand; the reeds wave | `success` | success |
-| Win | winner's boats bob in a row on the island; `celebrate('shells')` on **both** phones | `win` for both | success |
+| Win | winner's boats bob in a row on the island, on both phones; then the shell's result card celebrates | none of ours | none of ours |
 
 - **Quiet rolls** play at double speed with a short die tumble, so a chain feels like a drum roll and not a delay. The
   notice for them is "The table rolled for you: 2, then 5." It is our own line under the board and appears at most once
   per visit.
 - **Small touches.** Boats bob by 2 px while idle, out of phase. Leave the match open for 20 seconds and an otter's
   nose surfaces between the dice, once per visit. When both partners' boats share a kelp square, they lean together.
-- **The losing phone** gets the same confetti and "This one goes to Robin. Well sailed, both."
+- **The end belongs to the shell.** It owns the result card, its confetti and its sounds on both phones (Shell §2.4 and its
+  celebration rules). This module calls no `celebrate` or `win` at the end; our `result` lines go on the card.
 
 ---
 
@@ -591,7 +596,7 @@ The module calls no platform service. Core pays, notifies and posts, once per ma
 - **Animation speed** from Comfort applies to everything, including "off".
 - **Numerals on dice** and dice skins come from the dice kit; piece style and board theme from `BOARD_LOOKS`.
 - **Both themes.** Water, sand and fronds use semantic tokens or board-theme inks, with 3:1 contrast against boats.
-- **Hints** (learner setting): coach line under the board for a choice, "Kelp keeps that one safe", "That leaves your
+- **Learner lines** come from `def.coach(view, me)`, and the shell shows them in its caption strip. For a choice: "Kelp keeps that one safe", "That leaves your
   boat 3 squares ahead of Robin's". Facts only; it never says which move is best.
 
 ---
@@ -653,7 +658,10 @@ src/features/table-race/
   README.md
 ```
 
-`layout: { flipForSeat1: true, multiStep: false, cellPx: 36.4, primaryLabel: 'Play' }`.
+`layout: { flipForSeat1: true, multiStep: false, cellPx: 36.4, primaryLabel: 'Play', minViewPx: 424, ownSounds: true }`.
+`cellPx` must stay at 36 or more, or the shell previews every move in live and solo play too.
+`bot: { connect, levels: ['ripple', 'swell', 'surge'], card: (l) => levelCard(botSpec, l), lines: TIDE_LINES }`; `comfort: { looks:
+BOARD_LOOKS, extra: DiceSkinPicker }`; `luck: (turns, _final, names) => luckReport(collectRolls(turns), { names })`; `coach`.
 
 Build order: `rules.ts` with tests, `geometry.ts`, `View.tsx` in solo, `bot.ts`, playback and Catch-up, art and
 sound, two-phone script.
@@ -765,3 +773,14 @@ four feats; rules pages; all tests above; the two-phone script.
 4. Seasonal sail patterns through the comfort looks.
 
 **Never:** clocks, a hidden thumb on the die, paid or wagered rolls, or a bot that peeks at the next roll.
+
+---
+
+## Changes
+
+After the first version, 26 December:
+
+- Hint display added (3.3); learner lines go through `def.coach` (9).
+- `layout`: `minViewPx: 424` and `ownSounds`; bot, comfort, luck and coach wiring spelled out (11.1).
+- No `celebrate` or `win` sound at the end of a match: the shell owns that (8).
+- Notification text is core's (7). The board geometry stays hand-built (3.2).

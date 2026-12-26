@@ -1,5 +1,6 @@
 // The only file that talks to the platform's data layer and services (spec 11.5).
-import { activity, day, notify, rewards } from '@/core/services';
+import { localDay } from '@/core/days';
+import { activity, notify, rewards } from '@/core/services';
 import { OfflineError, db, newId, now, session } from '@/core/sdk';
 import type { Doc, Json } from '@/core/sdk';
 import { KIT } from './config';
@@ -45,7 +46,8 @@ export const appPorts: Ports = {
   who,
   onWho: (cb) => session.subscribe(cb),
   now,
-  dayOf: (ms) => day.key(ms),
+  // The app's day turns at 04:00, like the Tide Chart and dateLabel().
+  dayOf: (ms) => localDay(undefined, ms),
   newId,
   async pay({ key, reason, shells, pearls }) {
     // Keystones and collections pay no Bond XP; without `xp` the service would add its usual share.
@@ -54,18 +56,15 @@ export const appPorts: Ports = {
     });
     return { shells: receipt.shells, duplicate: receipt.duplicate };
   },
-  async spend(shells, reason) {
+  async spend(shells, reason, key) {
     try {
-      return (await rewards.spend({ feature: KIT, reason, shells })) ? 'ok' : 'insufficient';
+      return (await rewards.spend({ feature: KIT, reason, shells, key })) ? 'ok' : 'insufficient';
     } catch (error) {
       if (error instanceof OfflineError) return 'offline';
       throw error;
     }
   },
-  async refund(shells, reason, key) {
-    // Returned money is not earned money: no Bond XP.
-    await rewards.grant({ feature: KIT, reason, shells, xp: 0, key, uncapped: true });
-  },
+  refund: (key) => rewards.refund(key),
   post: ({ line, icon, link, key, actor }) =>
     activity.post({ feature: KIT, text: line, icon, link, key, together: actor === 'raft' }),
   notice: ({ tag, title, body, link }) => notify.partner({ feature: KIT, title, body, link, key: tag, kind: 'info' }),

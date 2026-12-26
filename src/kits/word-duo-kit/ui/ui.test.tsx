@@ -162,4 +162,17 @@ describe('the smaller parts', () => {
     await show(<MailList items={[]} perspective="inbox" onOpen={() => undefined} empty="none" />);
     expect(box.textContent).toBe('none');
   });
+
+  it('MailList puts the status before the date when text is large, once', async () => {
+    const mail = { id: 'm', from: 'm_sam', to: 'm_robin', kind: 'hunt', pub: 1, status: 'opened' as const, hasSecret: false, revealOn: 'finished' as const, secretOpen: false, sentAt: 1 };
+    document.documentElement.style.fontSize = '32px';
+    try {
+      await show(<MailList items={[mail]} perspective="inbox" onOpen={() => undefined} empty="none" />);
+      expect(box.textContent?.match(/Opened/g)).toHaveLength(1);
+      const badge = [...box.querySelectorAll('span')].find((e) => e.textContent === 'Opened');
+      expect(badge && badge.compareDocumentPosition(box.querySelector('time') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
 });

@@ -95,9 +95,12 @@ export class PushStore {
       noticeId: s(r.notice_id), memberId: s(r.member_id), dueAt: n(r.due_at), stage: n(r.stage) === 1 ? 1 : 0,
     }));
   }
+  isPending(noticeId: string): boolean {
+    return this.rows('SELECT 1 AS x FROM push_pending WHERE notice_id = ?', noticeId).length > 0;
+  }
   /** Returns false when the row was already gone (settled while something else was being sent). */
   dropPending(noticeId: string): boolean {
-    const there = this.rows('SELECT 1 AS x FROM push_pending WHERE notice_id = ?', noticeId).length > 0;
+    const there = this.isPending(noticeId);
     this.sql.exec('DELETE FROM push_pending WHERE notice_id = ?', noticeId);
     return there;
   }
@@ -166,6 +169,9 @@ export class PushStore {
   }
   dropRetry(id: string): void {
     this.sql.exec('DELETE FROM push_retry WHERE id = ?', id);
+  }
+  dropRetriesOf(noticeId: string): void {
+    this.sql.exec('DELETE FROM push_retry WHERE notice_id = ?', noticeId);
   }
   /** One phone took this push after all: its other retries must not be counted a second time. */
   countedPush(pushId: string): void {

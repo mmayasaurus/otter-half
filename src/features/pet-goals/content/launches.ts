@@ -19,7 +19,7 @@ export const LAUNCHES: readonly LaunchTarget[] = [
   { id: 'grounding', label: 'Grounding', module: 'pet-calm', path: '/?tool=grounding', kind: 'grounding' },
   { id: 'release', label: 'Muscle release', module: 'pet-calm', path: '/?tool=release', kind: 'release' },
   { id: 'sound', label: 'A soundscape', module: 'pet-calm', path: '/?tool=sound', kind: 'sound' },
-  { id: 'checkin', label: 'A Fluff-Up check-in', module: 'pet-checkin', path: '/', kind: 'checkin' },
+  { id: 'checkin', label: 'A Fluff-Up check-in', module: 'pet-checkin', path: '/new', kind: 'checkin' },
   { id: 'page', label: 'A page in Reed Notes', module: 'pet-journal', path: '/?new=1', kind: 'reflection' },
   { id: 'gratitude', label: 'Three Good Tides', module: 'pet-journal', path: '/?tool=gratitude', kind: 'gratitude' },
   { id: 'focus', label: 'A Kelp Loom focus row', module: 'pet-loom', path: '/?mode=focus', kind: 'focus' },

@@ -1,76 +1,71 @@
 // Everything a reveal shows, worked out from the kit's view of the day (spec 4.5, 4.6, 5.3). Pure.
+import type { PairBand } from '@/kits/arcade-kit';
 import type { DipState } from './dipState';
 import { lineSetFor } from './lines';
 import type { LineSet } from './lines';
-import { bandFromKit, halfScore, pairScore, tideBand } from './pairScore';
-import type { ParBand, TideBand } from './pairScore';
+import { bandFromKit, halfScore } from './pairScore';
+import type { Par, TideBand } from './pairScore';
 
 export interface EntryLike { score: number; at: number; onDay?: boolean }
 
 export interface CeremonyInput {
-  raftDay: string;
   mine: EntryLike;
   theirs?: EntryLike;
   better: 'higher' | 'lower';
-  par?: ParBand;
-  /** The kit's own pair score and the band it goes with. */
-  kitScore?: number;
-  kitBand?: string;
+  /** The variant's par in the catalog; undefined when this build does not know the game or variant. */
+  par?: Par;
+  /** The kit's pair score with the kit's band. This module never works out a number of its own. */
+  rating?: { score: number; band: PairBand };
   mixedRules?: boolean;
-  /** The two entries were played in different pools: their numbers cannot sit side by side. */
+  /** The two entries were played in different pools. */
   split?: boolean;
-  /** The local day label of a timestamp, for entries that do not say whether they were on the day. */
-  dayOf: (at: number) => string;
 }
 
 export interface Ceremony {
   kind: 'pair' | 'solo';
   halves?: { mine: number; theirs?: number };
-  /** The pair's number; absent for solo, mixed, split and unrated days. */
+  /** The pair's number and its band; absent for solo, mixed, split and unrated days. */
   pair?: number;
   band?: TideBand;
   starfish: { mine: boolean; theirs: boolean };
   lineSet: LineSet;
-  pearlDay: boolean;
+  /** Both dipped, and at least one result was submitted after its own day had ended. */
   late: boolean;
-  /** False when the two scores must not be shown as numbers next to each other. */
-  comparable: boolean;
-}
-
-export function onDay(entry: EntryLike, raftDay: string, dayOf: (at: number) => string): boolean {
-  return entry.onDay ?? dayOf(entry.at) === raftDay;
+  split: boolean;
 }
 
 export function ceremonyFor(kind: 'pair' | 'solo', c: CeremonyInput): Ceremony {
-  const mineHalf = c.par ? halfScore(c.mine.score, c.par) : undefined;
-  if (kind === 'solo' || !c.theirs) {
+  const half = (e: EntryLike): number | undefined => (c.par && !c.split ? halfScore(e.score, c, c.par) : undefined);
+  const { mine, theirs } = c;
+  const mineHalf = half(mine);
+  if (kind === 'solo' || !theirs) {
     return {
       kind: 'solo', halves: mineHalf === undefined ? undefined : { mine: mineHalf },
-      starfish: { mine: false, theirs: false }, lineSet: 'solo', pearlDay: false, late: false, comparable: true,
+      starfish: { mine: false, theirs: false }, lineSet: 'solo', late: false, split: false,
     };
   }
-  const { mine, theirs } = c;
-  const mixed = c.mixedRules === true || c.split === true;
-  const theirHalf = c.par ? halfScore(theirs.score, c.par) : undefined;
-  const halves = mineHalf === undefined || theirHalf === undefined || c.split
-    ? undefined : { mine: mineHalf, theirs: theirHalf };
-  const pair = mixed ? undefined : c.kitScore ?? (halves ? pairScore(halves.mine, halves.theirs) : undefined);
-  // The kit's number comes with the kit's band, so the reveal and its feed card use the same word.
-  const band = pair === undefined ? undefined
-    : (c.kitScore !== undefined && c.kitBand ? bandFromKit(c.kitBand) : undefined) ?? tideBand(pair);
-  const mineOnDay = onDay(mine, c.raftDay, c.dayOf);
-  const theirsOnDay = onDay(theirs, c.raftDay, c.dayOf);
-  const pearlDay = mineOnDay && theirsOnDay;
-  // Whoever dipped after their own day had ended caught up. Clocks only decide when both did.
-  const iCaughtUp = mineOnDay === theirsOnDay ? mine.at > theirs.at : !mineOnDay;
+  const theirHalf = half(theirs);
+  const halves = mineHalf === undefined || theirHalf === undefined ? undefined : { mine: mineHalf, theirs: theirHalf };
+  const split = c.split === true;
+  const mixed = split || c.mixedRules === true;
+  const rating = mixed || !halves ? undefined : c.rating;
+  const band = rating && bandFromKit(rating.band);
+  const late = mine.onDay === false || theirs.onDay === false;
   const level = mine.score === theirs.score;
   const ahead = c.better === 'higher' ? mine.score > theirs.score : mine.score < theirs.score;
   return {
-    kind: 'pair', halves, pair, band,
+    kind: 'pair', halves, pair: rating?.score, band,
     starfish: mixed ? { mine: false, theirs: false } : { mine: level || ahead, theirs: level || !ahead },
-    lineSet: lineSetFor({ mixed, rated: pair !== undefined, late: !pearlDay, iCaughtUp, level, halves, band }),
-    pearlDay, late: !pearlDay, comparable: c.split !== true,
+    lineSet: lineSetFor({ mixed, late, iWasLater: mine.at > theirs.at, level, halves, band }),
+    late, split,
   };
+}
+
+/** The line about the day's Pearl and shell under a pair reveal (spec 3.2). The kit pays every day both dipped, late ones too. */
+export function rewardCaption(c: Pick<Ceremony, 'late' | 'split'>, isToday: boolean): string {
+  if (c.split) return 'You dipped in different pools today. Still counts.';
+  if (c.late) return 'This one came in on a later tide. The pearl and the shell still count.';
+  return `Pearl day: you both dipped ${isToday ? 'today' : 'that day'}`;
 }
 
 /** Which ceremony a state plays, if any. */

@@ -194,10 +194,33 @@ describe('the market', () => {
     expect(a.purse).toBe(80);
     expect(await a.book.keepsakes.buyHalf(open[0]!)).toEqual({ ok: false, reason: 'already-found' });
     if (!bought.ok) throw new Error('unreachable');
+    a.goOffline();
+    await expect(a.book.sets.undoBuy(open[0]!, bought.ledgerId!)).rejects.toThrow('offline');
+    expect(a.purse).toBe(80);
+    expect(a.book.core.world()!.setView(set).open).not.toContain(open[0]);
+    a.goOnline();
     expect(await a.book.sets.undoBuy(open[0]!, bought.ledgerId!)).toBe(true);
     expect(await a.book.sets.undoBuy(open[0]!, bought.ledgerId!)).toBe(false);
     expect(a.purse).toBe(100);
     expect(a.book.core.world()!.setView(set).open).toContain(open[0]);
+  });
+  it('gives the price back once when the same half was already found elsewhere, also after an undo', async () => {
+    const raft = new FakeRaft(['ann']);
+    const a = raft.phone('ann', [{ sets: [set] }]);
+    a.book.sets.drawNew(set, 'd1');
+    const half = a.book.core.world()!.setView(set).open[0]!;
+    const bought = await a.book.keepsakes.buyHalf(half);
+    if (!bought.ok) throw new Error('unreachable');
+    expect(a.purse).toBe(980);
+    // An earlier find of the same half arrives late, from a phone that was at sea.
+    const merged = raft.tables.get('meta-keepsakes.items')!.get(half)!;
+    (merged.data as ItemState).draws!.early = { by: 'bob', at: T0 - DAY, via: 'find' };
+    a.goOnline();
+    expect(await a.book.sets.settleCollisions()).toEqual([20]);
+    expect(a.purse).toBe(1000);
+    expect(await a.book.sets.undoBuy(half, bought.ledgerId!)).toBe(false);
+    expect(await a.book.sets.settleCollisions()).toEqual([]);
+    expect(a.purse).toBe(1000);
   });
 });
 

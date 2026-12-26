@@ -5,7 +5,7 @@ import { link } from '@/core/nav';
 import { activity, day, rewards, stats, useToday as useDayKey } from '@/core/services';
 import type { GrantReceipt } from '@/core/services';
 import { COLL, COVE, KIT_ID } from './constants';
-import { POOL } from './content/copy';
+import { POOL, REWARD_REASON } from './content/copy';
 import { useEngine, useLists } from './hooks';
 import { addDays, prevWeek, weekOf, weekStart } from './logic/dates';
 import { restDaySet } from './logic/due';
@@ -64,7 +64,7 @@ export function payTier(week: string, tier: 1 | 2 | 3): Promise<GrantReceipt> {
   if (running) return running;
   const task = (async () => {
     const amounts = COVE.poolTierRewards[tier - 1];
-    const receipt = await rewards.grant({ feature: KIT_ID, reason: `pet.pool.t${tier}`, ...amounts, key });
+    const receipt = await rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.pool[tier - 1], ...amounts, key });
     await db.merge(COLL.weeks, week, { paid: { [`t${tier}`]: now() } });
     if (!receipt.duplicate) {
       await activity.post({ feature: 'pet-cove', text: POOL.feed[tier - 1], link: link('pet-cove'), together: true, key });

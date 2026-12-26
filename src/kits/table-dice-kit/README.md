@@ -117,7 +117,12 @@ const roll = playing?.find((e): e is DiceRollEvent => e.t === 'roll') ?? null;
 
 Pips for a domino, in the text colour: `<PipFace value={5} size={36} /><hr /><PipFace value={0} size={36} />`.
 
-A look picker for the comfort sheet: `DICE_SKINS.map((s) => ({ id: s.id, label: s.name, swatch: () => <Die value={5} size={32} skin={s.id} /> }))`.
+In a game's `def.ts`, two more things belong to the dice:
+
+```ts
+comfort: { extra: DiceSkinPicker },   // the three skins and the numbers switch, in the shell's comfort sheet
+layout: { ownSounds: true },          // the tray plays its own landing sounds; the shell adds none
+```
 
 ## Luck
 
@@ -129,10 +134,13 @@ ofAKindChance(dice, atLeast, sides = 6): number        // exact
 
 Options: `sides`, `countDoubles`, `names`, `highIsGood`, `rate`, `lines`.
 
+The table shell passes the seat names as the third argument of `luck`. Hand them on, so the headline can say who
+the dice loved; without them it names nobody and still reads correctly.
+
 ```ts
-luck: (turns) => luckReport(collectRolls(turns)),                          // Yacht Dice
-luck: (turns) => luckReport(collectRolls(turns), { countDoubles: true }),  // backgammon
-luck: (turns) => luckReport(collectRolls(turns), { highIsGood: false }),   // shut the box
+luck: (turns, _final, names) => luckReport(collectRolls(turns), { names }),                       // race, deciders
+luck: (turns, _final, names) => luckReport(collectRolls(turns), { names, countDoubles: true }),   // backgammon
+luck: (turns, _final, names) => luckReport(collectRolls(turns), { names, highIsGood: false }),    // shut the box
 ```
 
 ```ts

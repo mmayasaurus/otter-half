@@ -155,7 +155,8 @@ export const db = {
     if (!phone().online) throw new OfflineError();
     const cur = get(coll, id);
     const next = fn(cur ? structuredClone(cur.data) : undefined);
-    if (next === undefined) { if (cur) submit([{ op: 'del', coll, id }]); return undefined; }
+    if (next === undefined) return cur;
+    if (next === null) { if (cur) submit([{ op: 'del', coll, id }]); return undefined; }
     submit([{ op: 'set', coll, id, data: next as Json, opts }]);
     return get(coll, id);
   },

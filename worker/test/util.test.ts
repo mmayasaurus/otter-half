@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CODE_ALPHABET, cleanColor, cleanMember, cleanName, cleanOtter, formatCode, isAllowedOrigin, isDeviceToken,
-  newDeviceToken, normalizeCode, randomCode, sha256Hex, sniffImage,
+  newDeviceToken, normalizeCode, randomCode, rateSubject, sha256Hex, sniffImage,
 } from '../src/util';
 
 const bytes = (...parts: Array<string | number[]>) =>
@@ -62,4 +62,15 @@ it('allows exactly our origins', () => {
   expect(isAllowedOrigin('http://localhost:5173', list, true)).toBe(true);
   expect(isAllowedOrigin('http://127.0.0.1:5173', list, true)).toBe(true);
   expect(isAllowedOrigin('http://localhost.evil.example', list, true)).toBe(false);
+});
+
+it('counts one IPv6 network as one address', () => {
+  expect(rateSubject('203.0.113.9')).toBe('203.0.113.9');
+  expect(rateSubject(undefined)).toBe('unknown');
+  const one = rateSubject('2001:db8:0:7:aaaa:bbbb:cccc:dddd');
+  expect(one).toBe('2001:db8:0:7::/64');
+  for (const same of ['2001:db8:0:7::1', '2001:0DB8:0000:0007::', '2001:db8:0:7:0:0:0:2']) expect(rateSubject(same)).toBe(one);
+  expect(rateSubject('2001:db8::8:0:0:0:1')).not.toBe(one);
+  expect(rateSubject('::1')).toBe('0:0:0:0::/64');
+  expect(rateSubject('::ffff:203.0.113.9')).toBe('::ffff:203.0.113.9');
 });

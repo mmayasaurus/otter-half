@@ -36,7 +36,11 @@ function useRoomAbove(visible: boolean): number {
       setRoom(0);
       return;
     }
-    const measure = (): void => setRoom(stack.childElementCount > 0 ? Math.round(stack.getBoundingClientRect().height) + 8 : 0);
+    // The stack itself is always there; it has a height only while something is in it.
+    const measure = (): void => {
+      const { height } = stack.getBoundingClientRect();
+      setRoom(height > 0 ? Math.round(height) + 8 : 0);
+    };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(stack);
@@ -139,7 +143,8 @@ function ToastPill({ toast }: { toast: ToastItem }) {
         >
           <ToastPicture toast={toast} still={still} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-bold leading-tight">{toast.title}</span>
+            {/* A bottle keeps to one line; what the kit itself says is never cut short. */}
+            <span className={cx('font-bold leading-tight', toast.kind === 'notice' ? 'block truncate' : 'line-clamp-2')}>{toast.title}</span>
             {toast.body && <span className="block truncate text-sm leading-tight text-ink-2">{toast.body}</span>}
           </span>
         </button>

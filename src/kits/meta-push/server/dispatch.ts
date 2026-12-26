@@ -3,6 +3,7 @@
 import { PUSH_CONFIG } from './config';
 import { NEW_DIGEST, decide, decideDigest, weekOf } from './decide';
 import type { Verdict } from './decide';
+import type { BuiltPush } from './payload';
 import { COLL, badgeCount, bottleOf, num, prefsOver, rec, toNotice } from './notice';
 import { buildPush, firstFit, fitPayload, nextTrim, topicFor } from './payload';
 import type { MemberRow, PushCount, PushStore, SubStore } from './store';
@@ -212,6 +213,7 @@ export class PushDispatcher {
       v = decide(this.logic, n, { ...state, present: false }, now); // the socket looks alive, the phone is not
     }
     if (!store.dropPending(id)) return;
+    if (v.how !== 'hold-until') store.dropHeld(id); // an earlier send may still be held: this verdict covers it
     if (v.how === 'hold-until') {
       store.hold({ noticeId: id, memberId, releaseAt: v.at ?? now, reason: v.reason, heldAt: now });
       this.log(memberId, n.kind, v.how, v.reason);
@@ -235,7 +237,8 @@ export class PushDispatcher {
     const reasons = new Set<string>();
     for (const row of store.dueHeld(memberId, now)) {
       const n = this.notice(row.noticeId);
-      if (!PushDispatcher.open(n) || now - row.heldAt > PUSH_CONFIG.maxHoldMs) {
+      // Sent again a moment ago: the pending row decides about the new words.
+      if (!PushDispatcher.open(n) || now - row.heldAt > PUSH_CONFIG.maxHoldMs || store.isPending(row.noticeId)) {
         store.dropHeld(row.noticeId);
         continue;
       }
@@ -308,15 +311,21 @@ export class PushDispatcher {
     return this.host.listDocs(COLL.inbox).flatMap((d) => toNotice(d.id, d.data, extras.get(d.id)) ?? []);
   }
 
-  private async ring(item: PushItem, memberId: string, subs: readonly PushSubRow[], reason: string): Promise<void> {
-    const now = this.host.now();
-    const built = buildPush(item, {
+  private words(item: PushItem, memberId: string): BuiltPush {
+    return buildPush(item, {
       origin: this.host.origin,
       badge: badgeCount(this.notices(), memberId),
       discreet: this.prefs(memberId).discreet,
       partnerName: this.host.members().find((m) => m.id !== memberId)?.name ?? '',
       sealedLine: this.logic.sealedLine,
     });
+  }
+
+  private async ring(item: PushItem, memberId: string, subs: readonly PushSubRow[], reason: string): Promise<void> {
+    const now = this.host.now();
+    const built = this.words(item, memberId);
+    // What is waiting to be tried again about the same bottles is older than this push.
+    for (const n of item.type === 'notice' ? [item.notice] : item.type === 'bundle' ? item.notices : []) this.host.store.dropRetriesOf(n.id);
     const opts: SendOpts = { ttl: built.ttl, topic: await topicFor(memberId, built.tag), urgency: built.urgency };
     const pushId = this.host.newId();
     const count = countOf(item);
@@ -385,7 +394,7 @@ export class PushDispatcher {
     const now = this.host.now();
     if (r.tries >= PUSH_CONFIG.retry.maxTries || now >= r.expiresAt || this.host.isForeground(r.memberId)) return;
     const n = r.noticeId === null ? null : this.notice(r.noticeId);
-    if (r.noticeId !== null && !PushDispatcher.open(n)) return;
+    if (r.noticeId !== null && (!PushDispatcher.open(n) || store.isPending(r.noticeId))) return;
     const sub = await subs.byId(r.subId);
     if (!sub || sub.member_id !== r.memberId) return;
 
@@ -396,7 +405,10 @@ export class PushDispatcher {
       if (v.how === 'hold-until' && n && r.count) store.hold({ noticeId: n.id, memberId: r.memberId, releaseAt: v.at ?? now, reason: v.reason, heldAt: now });
       if (v.how !== 'push-now') return;
     }
-    const a = await this.deliver(sub, r.payload, { ...r.opts, ttl: Math.max(1, Math.ceil((r.expiresAt - now) / 1000)) });
+    // The words as they are now: the bottle may have been sent again, or the member turned discreet.
+    const payload = n ? this.words({ type: 'notice', notice: n }, r.memberId).payload : r.payload;
+    const a = await this.deliver(sub, payload, { ...r.opts, ttl: Math.max(1, Math.ceil((r.expiresAt - now) / 1000)) });
+    if (ok(a.status) && n) store.dropHeld(n.id);
     if (ok(a.status) && r.count) {
       this.count(r.memberId, r.count);
       store.countedPush(r.pushId);

@@ -27,6 +27,18 @@ describe('key and encipher', () => {
   it('folds accents and leaves everything else alone', () => {
     expect(encipher(encipher('Café, 7 pm! ☂', KEY), invertKey(KEY))).toBe('Cafe, 7 pm! ☂');
   });
+  it('spells out the Latin letters that are not just an accent', () => {
+    const readBack = (text: string) => encipher(encipher(text, KEY), invertKey(KEY));
+    expect(readBack('straße æther øl łódź þing')).toBe('strasse aether ol lodz thing');
+    expect(readBack('Æther ÆTHER GROẞ Øre Ł')).toBe('Aether AETHER GROSS Ore L');
+    expect(encipher('straße æther øl łódź', KEY)).not.toMatch(/[^a-z ]/);
+  });
+  it('leaves other alphabets whole and says how much stays readable', () => {
+    const note = 'мой ёж, my dear';
+    expect(encipher(note, KEY)).toMatch(/^мой ёж, /);
+    expect(cipherGate(note).unhidden).toBe(5);
+    expect(cipherGate('Smørrebrød? Ja, 2 × ☂!').unhidden).toBe(0);
+  });
   it('refuses a broken key', () => {
     expect(() => encipher('hi', 'abc')).toThrow(RangeError);
     expect(() => invertKey('a'.repeat(26))).toThrow(RangeError);
@@ -43,7 +55,7 @@ describe('cipherGate', () => {
     ['Zzz.', 3, 1, 1, false, false, 0],
     ['', 0, 0, 0, false, false, 0],
   ])('%s', (text, letters, distinct, shortWords, ok, sendable, starters) => {
-    expect(cipherGate(text)).toEqual({ letters, distinct, shortWords, ok, sendable, starters });
+    expect(cipherGate(text)).toEqual({ letters, distinct, shortWords, ok, sendable, starters, unhidden: 0 });
   });
   it("reads don't as one word of four letters", () => {
     expect(cipherGate("don't").shortWords).toBe(0);

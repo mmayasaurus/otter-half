@@ -62,7 +62,7 @@ export function RewardChips({ receipt, anchor = 'top' }: { receipt: RewardReceip
   useEffect(() => {
     if (!rests || loading || seen?.restDay === day || !claimRest(day, id)) return;
     setSayResting(true);
-    markSeen({ restDay: day }).catch(() => undefined);
+    void markSeen({ restDay: day });
     // `seen` changes because of the line above; the line stays on screen for this receipt.
   }, [rests, loading, seen?.restDay, day, id]);
 

@@ -23,7 +23,7 @@ export { isNew, rankFeatures, surprisePick } from './suggest';
 
 // Hooks, and suggest() for code outside React
 export {
-  suggest, useFavorites, useFeature, useFeatured, useFeatures, useInvite, useRecents, useSuggestions, useTileBadges,
+  suggest, useFavorites, useFeature, useFeatured, useFeatures, useInvite, usePartnerHere, useRecents, useSuggestions, useTileBadges,
 } from './stores';
 
 // Components

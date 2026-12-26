@@ -63,7 +63,7 @@ describe('launchTargetOf', () => {
 
   it('ignores parameter order and trailing slashes', () => {
     expect(launchTargetOf('/f/pet-calm?pattern=long-ebb&tool=breath')?.id).toBe('breath-ebb');
-    expect(launchTargetOf('/f/pet-checkin/')?.id).toBe('checkin');
+    expect(launchTargetOf('/f/pet-checkin/new/')?.id).toBe('checkin');
   });
 
   it('returns nothing for an unknown link and labels it neutrally', () => {

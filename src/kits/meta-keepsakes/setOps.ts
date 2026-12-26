@@ -12,6 +12,7 @@ import type { BuyHalfResult, CollectResult, Draw, ItemState, MemberId, SetDef, S
 
 export const UNDO_MS = 8000;
 const setLink = (setId: string): string => `/logbook/sets/${setId}`;
+const buyKey = (drawId: string): string => `${KIT}:buy:${drawId}`;
 const joinTag = (setId: string, pair: string): string => `${KIT}:join:${setId}:${pair}`;
 
 export interface SetStore {
@@ -20,7 +21,7 @@ export interface SetStore {
   drawNew(def: SetDef, drawId: string): SetItem | undefined;
   trade(itemId: string, forItemId: string): Promise<boolean>;
   buyHalf(itemId: string): Promise<BuyHalfResult>;
-  /** Puts a bought half back and returns the Shells, while it still lies in the pool. */
+  /** Puts a bought half back and returns the Shells, while it still lies in the pool. Rejects without a signal. */
   undoBuy(itemId: string, drawId: string): Promise<boolean>;
   canFind(setId: string, memberId?: MemberId): boolean;
   ackSetReward(setId: string): Promise<void>;
@@ -156,9 +157,9 @@ export function createSets(core: Core, cards: CardStore): SetStore {
       const world = worldNow();
       if (isFound(world.item(itemId))) return { ok: false, reason: 'already-found' };
       if (!isOpenHalf(def, item, world.setContext(def))) return { ok: false, reason: 'not-open' };
-      const paid = await ports.spend(ITEM_VALUE[item.rarity ?? 'common'], `${t(`sets.${item.half ?? 'left'}`, { name: item.name })}`);
-      if (paid !== 'ok') return { ok: false, reason: paid };
       const drawId = ports.newId();
+      const paid = await ports.spend(ITEM_VALUE[item.rarity ?? 'common'], t(`sets.${item.half ?? 'left'}`, { name: item.name }), buyKey(drawId));
+      if (paid !== 'ok') return { ok: false, reason: paid };
       const at = ports.now();
       writeDraw(worldNow(), def, item, drawId, { by: world.who.me, at, via: 'bought', ledgerId: drawId });
       return { ok: true, ledgerId: drawId, undoUntil: at + UNDO_MS };
@@ -168,8 +169,9 @@ export function createSets(core: Core, cards: CardStore): SetStore {
       const draw = state?.draws?.[drawId];
       const item = registry.item(itemId)?.item;
       if (!item || draw?.via !== 'bought' || state?.placed !== undefined) return false;
+      // Money first: it needs a signal, and without one the half simply stays.
+      if (!(await ports.refund(buyKey(drawId)))) return false;
       await db.merge(COLL.items, itemId, { draws: { [drawId]: null } });
-      await ports.refund(ITEM_VALUE[item.rarity ?? 'common'], `Put back: ${item.name}`, `${KIT}:undo:${drawId}`);
       return true;
     },
     canFind(setId, memberId) {
@@ -191,8 +193,21 @@ export function createSets(core: Core, cards: CardStore): SetStore {
         for (const { drawId, draw } of lostDraws(world.item(id), world.who.me)) {
           const item = registry.item(id)?.item;
           const rarity = item?.rarity ?? 'common';
-          // A find becomes half its value; a half that was paid for is refunded in full.
-          const shells = draw.via === 'bought' ? ITEM_VALUE[rarity] : SPARE_VALUE[rarity];
+          if (draw.via === 'bought') {
+            // Paid for, so all of it comes back. Undo uses the same receipt, so it can never come back twice.
+            let back: boolean;
+            try {
+              back = await ports.refund(buyKey(drawId));
+            } catch (error) {
+              ports.report('giving a price back', error);
+              continue; // the next run tries again
+            }
+            await db.merge(COLL.items, id, { comp: { [drawId]: true } });
+            if (back) got.push(ITEM_VALUE[rarity]);
+            continue;
+          }
+          // A find becomes half its value.
+          const shells = SPARE_VALUE[rarity];
           await ports.pay({ key: `${KIT}:spare:${drawId}:${world.who.me}`, reason: `Found twice: ${item?.name ?? 'a find'}`, shells });
           await db.merge(COLL.items, id, { comp: { [drawId]: true } });
           got.push(shells);

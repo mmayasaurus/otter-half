@@ -1,8 +1,9 @@
 // The pure gain laws of the sound engine.
 
 export const MASTER_HEADROOM = 0.8;
+/** `musicBus()` of `@/core/fx` runs at half gain; this brings the ambience back to its own volume law. */
+export const MUSIC_BUS_MAKEUP = 2;
 export const STOP_TAIL_SEC = 20;
-export const DEFAULT_VOLUME = 0.6;
 export const FADE_IN_SEC = 3;
 export const FADE_OUT_SEC = 4;
 export const CROSS_FADE_OUT_SEC = 2;

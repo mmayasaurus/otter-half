@@ -189,6 +189,9 @@ finished round (`lastRound`), so it stays when the session returns to the lobby 
 - Set pips; the new one fills with a pop.
 - One moment line when one applies (7.3): "A run of six from Robin."
 - Primary: **Next round**, which readies me; it then reads **Waiting for Robin…** and a second tap un-readies.
+  `live.setReady` does nothing outside the `'lobby'` phase, so the button sets a local `wantNext` flag and, if the phase is
+  still `'ended'`, calls `live.reset()`. An effect calls `live.setReady(true)` once `wantNext` is set and the phase is `'lobby'`.
+  If my partner was quicker the phase is already `'lobby'` and only the second half runs. Clear `wantNext` when a round starts.
   Under it: "Robin is ready" when they are.
 - Ghost: **Back to the table**.
 - Fold-out "Fair Shake": the four sea words of the shuffle and "Same four words on both phones, same shuffle."
@@ -202,14 +205,14 @@ Replaces the round panel when a round gives someone their third win.
 - "The set goes to Sam, 3 – 2." and "Well played, both."
 - The rounds in order: winner's otter, time, cards left.
 - Core's reward line, once the result is settled ("4 Shells each").
-- The friendly stake, if any: "On the table: loser makes the tea."
+- The friendly stake, if any: "On the table: Robin makes the tea." (the stake's own words, as typed)
 - Primary: **Another set** (opens a new set with the same options and readies me). Ghost: **Back to the table**.
 
 ### 3.5 Practice
 
 Setup: `TideMark`, three level cards (Ripple, Swell, Surge) with a one-line description and my best time ("Best
 0:41" or "No time yet"), the "Same rank also plays" switch, and **Start**. The last level and switch are remembered
-on the device (`localStorage`, inside try/catch).
+on the device with `usePref('table-speed.practice', …)` from `@/core/prefs`, which already handles blocked storage.
 
 The race is identical, with a clock in the top strip. The end panel shows the result, my time, my best and **Again**
 (new deal at once, with the countdown), **Change level** and **Done**. A new best gets "New best!" and shells.
@@ -455,8 +458,8 @@ interface SetDoc {
 ```
 
 Pure functions in `sets.ts`, applied inside `db.update('table-speed.set', 'current', fn)`, which is compare-and-set
-with retry. `fn` returns its argument when there is nothing to change. It must never return `undefined`, which would
-**delete** the set:
+with retry. `fn` returns its argument, or `undefined`, when there is nothing to change. It must never return `null`, which
+**deletes** the set:
 
 | Function | Does |
 |---|---|
@@ -799,7 +802,7 @@ for its race. `data-fits` stays in production; it says nothing the glow does not
 | A guest that takes over keeps its predicted queue | Read in `engine.ts` | Unanswered cards simply stay in hand |
 | `db.update` accepts `fn` returning its own argument | Yes, shown in `docs/api/sdk.md` | |
 | `RulesSheet`, `OurRulesSheet`, `ComfortSheet`, `StakeChip`, `TideMark`, `useTableRoute`, `recordLine`, `sanitizeStake` exist | In the shell's spec; the kit was not built when this was written | Wait for the kit. Do not rebuild them here. |
-| The fallback's `scoreCard` runs through core as a game without `viewFor` | Core's match code decides by the game's `viewFor`, not the catalog's `hidden` flag; never run | Add an identity `viewFor` to `scoreCard` |
+| The fallback's `scoreCard` runs through core as a game without `viewFor` | Confirmed in core's `machine.ts` (`isHidden` looks at `viewFor` only); never run | Add an identity `viewFor` to `scoreCard` |
 | Thumbs on small phones | | Playtest at 360 px before polishing. Flick thresholds are the first thing to tune. |
 | iOS edge swipes steal flicks near the screen edge | | 12 px gutters; ignore a pointer that starts within 8 px of the edge |
 | Prediction judged on the guest by mistake, so cards jump | | The `judge: false` test in `live.test.ts` |
@@ -815,3 +818,13 @@ for its race. `data-fits` stays in production; it says nothing the glow does not
 3. A Head Start (begin with fewer draw cards) once core turns head starts on.
 4. The Tide takes over a dropped partner's hand for an uncounted finish.
 5. Racing the ghost of my best practice round. Jokers wild.
+
+---
+
+## Changes
+
+After the first version, 26 December:
+
+- `db.update`: `undefined` changes nothing and `null` deletes (5.3). It used to be the other way round.
+- **Next round** goes through `live.reset()` first, because `setReady` works only in the lobby (3.3).
+- Practice choices are kept with `@/core/prefs` (3.5).

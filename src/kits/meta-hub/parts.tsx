@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ChevronRight, WavesLadder } from 'lucide-react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { usePref, setPref } from '@/core/prefs';
-import { useConnection, useMe, usePartner, usePresence } from '@/core/sdk';
+import { useConnection, useMe, usePartner } from '@/core/sdk';
 import { Button, Card, Chip, OtterAvatar, Section, SegmentedControl, Sheet, cx } from '@/core/ui';
 import { Compass, FeatureIcon } from './art';
 import { FeatureTile, type FeatureTileProps } from './FeatureTile';
@@ -15,7 +15,7 @@ import { useVisible } from './features';
 import { openFeature } from './open';
 import { useWaitingTurns } from './ports';
 import { CHIP_LABELS, CHIP_ORDER } from './shelves';
-import { SURPRISE_PREF, readRoll, useDaySeed, useFeatures, useHubMe, useRecents, useSuggestions } from './stores';
+import { SURPRISE_PREF, readRoll, useDaySeed, useFeatures, useHubMe, usePartnerHere, useRecents, useSuggestions } from './stores';
 import { t } from './strings';
 import { surprisePick, surprisePool } from './suggest';
 import type { FeatureFilter, FilterChip, HubFeature, Pillar } from './types';
@@ -172,7 +172,7 @@ type Time = 5 | 20 | null;
 export function RightNowCard({ pillar }: { pillar?: Pillar }): ReactElement | null {
   const me = useMe();
   const partner = usePartner();
-  const here = usePresence().online && partner !== null;
+  const here = usePartnerHere();
   const { online } = useConnection();
   const { suggestions = true } = useHubMe();
   const [minutes, setMinutes] = usePref<Time>(MINUTES_PREF, null);
@@ -215,7 +215,7 @@ export function RightNowCard({ pillar }: { pillar?: Pillar }): ReactElement | nu
         )}
         <SegmentedControl
           // Labels wrap rather than being cut off on narrow phones and with large text.
-          className="mt-3 [&_[role=radio]]:min-h-11 [&_[role=radio]]:px-1.5 [&_[role=radio]>span]:whitespace-normal [&_[role=radio]>span]:leading-tight" size="sm" label={t('now.time')} value={String(minutes)} onChange={(v) => setMinutes(v === 'null' ? null : (Number(v) as Time))}
+          className="mt-3 [&_[role=radio]]:min-h-11 [&_[role=radio]]:px-1.5 [&_[role=radio]]:text-[length:min(0.8125rem,4.2vw)] [&_[role=radio]>span]:whitespace-normal [&_[role=radio]>span]:leading-tight" size="sm" label={t('now.time')} value={String(minutes)} onChange={(v) => setMinutes(v === 'null' ? null : (Number(v) as Time))}
           options={[{ value: '5', label: t('now.few') }, { value: '20', label: t('now.while') }, { value: 'null', label: t('now.norush') }]}
         />
       </Card>
@@ -343,7 +343,7 @@ function Spin({ filter }: { filter: FeatureFilter }): ReactElement {
 export function OurPlank({ ids }: { ids: readonly string[] }): ReactElement | null {
   const me = useMe();
   const partner = usePartner();
-  const here = usePresence().online;
+  const here = usePartnerHere();
   const pair = useMemo(() => (partner && here ? [me, partner] : [me]), [me, partner, here]);
   if (!partner || ids.length === 0) return null;
   return (

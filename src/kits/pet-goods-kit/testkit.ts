@@ -48,6 +48,8 @@ export interface World {
   clock: { now: number };
   wallet: { shells: number; pearls: number };
   spends: { shells?: number; pearls?: number }[];
+  /** what each pay key took; `back` once it was given back */
+  paid: Map<string, { shells: number; pearls: number; back: boolean }>;
   mode: { value: PearlMode | undefined };
   notices: (NotifyOptions & { to: string })[];
   cleared: string[];
@@ -70,7 +72,7 @@ export function createWorld(opts: { paired?: boolean; shells?: number; pearls?: 
   let ids = 0;
   const people = { a: { id: 'memberA', name: 'Robin' }, b: { id: 'memberB', name: 'Sam' } };
   const world = {
-    clock: { now: START }, wallet: { shells: opts.shells ?? 1000, pearls: opts.pearls ?? 50 }, spends: [], mode: { value: opts.mode ?? 'open' },
+    clock: { now: START }, wallet: { shells: opts.shells ?? 1000, pearls: opts.pearls ?? 50 }, spends: [], paid: new Map(), mode: { value: opts.mode ?? 'open' },
     notices: [], cleared: [], feed: [], hooks: {},
     all: (coll: string) => [...table(coll)].map(([id, s]) => ({ id, data: copy(s.data) as unknown })),
   } as unknown as World;
@@ -133,7 +135,7 @@ export function createWorld(opts: { paired?: boolean; shells?: number; pearls?: 
       return s ? toDoc(coll, id, s) : undefined;
     };
     const db = {
-      get, load: () => Promise.resolve(),
+      get, load: () => Promise.resolve(), refresh: async () => online,
       list(coll: string) {
         const v = view(coll);
         const sig = [...v].map(([id, s]) => `${id}:${s.rev}:${JSON.stringify(s.data)}`).join('|');
@@ -168,16 +170,28 @@ export function createWorld(opts: { paired?: boolean; shells?: number; pearls?: 
       newId: () => `id${String(++ids).padStart(6, '0')}`,
       makeRng, catalog: CATALOG,
       wallet: async () => ({ ...world.wallet }),
-      async spend(amount) {
+      async spend(amount, key) {
         await world.hooks.beforeSpend?.();
         if (!online) throw named('OfflineError');
+        const before = world.paid.get(key);
+        if (before) return !before.back;
         const s = amount.shells ?? 0;
         const p = amount.pearls ?? 0;
         if (world.wallet.shells < s || world.wallet.pearls < p) return false;
         world.wallet.shells -= s;
         world.wallet.pearls -= p;
         world.spends.push(amount);
+        world.paid.set(key, { shells: s, pearls: p, back: false });
         world.hooks.afterSpend?.();
+        return true;
+      },
+      async refund(key) {
+        if (!online) throw named('OfflineError');
+        const paid = world.paid.get(key);
+        if (!paid || paid.back) return false;
+        paid.back = true;
+        world.wallet.shells += paid.shells;
+        world.wallet.pearls += paid.pearls;
         return true;
       },
       async notifyPartner(o) { if (paired) world.notices.push({ ...o, to: other.id }); },

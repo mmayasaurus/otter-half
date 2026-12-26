@@ -36,6 +36,28 @@ export const COOP_RECORDS: Readonly<Record<string, readonly CoopRecordLabel[]>> 
   'arcade-memory-mosaic': [
     { key: 'finished', label: 'Mosaics finished', unit: 'points' },
   ],
+  'arcade-hold-paws': [
+    { key: 'live.together', label: 'Best paws-held swim', unit: 'meters' },
+    { key: 'echo.together', label: 'Best swim with an echo', unit: 'meters' },
+    { key: 'chain', label: 'Longest hold without letting go', unit: 'meters' },
+  ],
+  'arcade-tidepool-drop': [
+    { key: 'pool-score', label: 'Best shared pool', unit: 'points' },
+    { key: 'pool-moons', label: 'Most moons in one pool', unit: 'points' },
+  ],
+  'arcade-bubble-reef': [
+    { key: 'journey-stars', label: 'Stars on one journey', unit: 'points' },
+    { key: 'biggest-fall', label: 'Biggest fall', unit: 'points', suffix: ' bubbles' },
+  ],
+  'arcade-glass-jars': [
+    { key: 'joint-spare-s', label: 'Most pours to spare, small tray', unit: 'moves' },
+    { key: 'joint-spare-m', label: 'Most pours to spare, medium tray', unit: 'moves' },
+    { key: 'joint-spare-l', label: 'Most pours to spare, large tray', unit: 'moves' },
+  ],
+  'arcade-cairn': [
+    { key: 'shared-height', label: 'Tallest shared cairn', unit: 'stones' },
+    { key: 'pass-height', label: 'Tallest cairn on one phone', unit: 'stones' },
+  ],
   'arcade-tide-tables': [
     { key: 'charts', label: 'Shared grids finished', unit: 'points' },
     { key: 'territory6', label: 'Quickest six-by-six in two inks', unit: 'ms' },

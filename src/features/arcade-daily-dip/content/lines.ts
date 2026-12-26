@@ -1,8 +1,8 @@
 // The one kind line under a reveal (spec 6.2). Warm, short, lightly witty; never about who scored less.
 //
 // Shared sets read identically on both phones: `{me}` and `{partner}` there are the couple in a fixed order, so a
-// line names both of them or neither. In `late`, `{partner}` is whoever caught up; `late-me` is the same thought at
-// the same index for the one who caught up.
+// line names both of them or neither. In `late`, `{partner}` is whoever dipped second; `late-me` is the same thought
+// at the same index for that person.
 
 export type LineSet =
   | 'ripple' | 'swell' | 'high-tide' | 'spring-tide'
@@ -74,19 +74,19 @@ export const LINES: Readonly<Record<LineSet, readonly string[]>> = {
     'Same pool, same splash, same grin.',
   ],
   late: [
-    '{partner} caught up on this one. Better late than landlocked.',
+    '{partner}’s dip came in on a later tide. Better late than landlocked.',
     '{partner} took the scenic route to this pool, and here you both are.',
     'The tide saved {partner} a spot, and now the shells can chat.',
     '{partner} dipped by moonlight. Very atmospheric.',
-    'A day later and the water was still lovely for {partner}.',
+    'The day had turned a page, and the water was still lovely for {partner}.',
     '{partner} slipped in after hours. The pool did not mind one bit.',
   ],
   'late-me': [
-    'You caught up on this one. Better late than landlocked.',
+    'Your dip came in on a later tide. Better late than landlocked.',
     'You took the scenic route to this pool, and here you both are.',
     'The tide saved you a spot, and now the shells can chat.',
     'You dipped by moonlight. Very atmospheric.',
-    'A day later and the water was still lovely for you.',
+    'The day had turned a page, and the water was still lovely for you.',
     'You slipped in after hours. The pool did not mind one bit.',
   ],
   mixed: [

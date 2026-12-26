@@ -40,12 +40,19 @@ function Starters({ onPick }: { onPick(d: Pick<Draft, 'label' | 'kind' | 'honour
   );
 }
 
+export function changesOf(before: Draft, after: Draft): Partial<Draft> {
+  const keys = ['label', 'month', 'day', 'year', 'kind', 'honours'] as const;
+  return Object.fromEntries(keys.filter((k) => before[k] !== after[k]).map((k) => [k, after[k]]));
+}
+
 function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): ReactElement {
   const { today, people: { me, partner } } = useSnap();
   const { add, update, remove } = useYourDays();
   const prep = usePrepPrompts().find((p) => p.yourDay.id === day?.id);
   const { y, m, d } = ymd(today);
   const [draft, setDraft] = useState<Draft>(() => (day ? { ...day } : { label: '', month: m, day: d, kind: 'custom', honours: 'both' }));
+  // What the form started from. Only my own changes are saved, so an edit made meanwhile on the other phone stays.
+  const [opened] = useState(draft);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<Draft>) => {
@@ -61,8 +68,7 @@ function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): Re
     setSaving(true);
     try {
       if (day) {
-        const { label, month, day: dom, year, kind, honours } = draft;
-        await update(day.id, { label, month, day: dom, year, kind, honours });
+        await update(day.id, changesOf(opened, draft));
       } else {
         const r = await add(draft);
         if ('error' in r) return setError(t(r.error === 'full' ? 'days.full' : 'days.invalid'));
@@ -71,7 +77,7 @@ function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): Re
       onClose();
     } catch (e) {
       console.warn('[almanac] the day was not saved', e);
-      setError(t('days.invalid'));
+      setError(t('days.failed'));
     } finally {
       setSaving(false);
     }
@@ -82,8 +88,13 @@ function DayForm({ day, onClose }: { day: YourDay | null; onClose(): void }): Re
       title: t('days.remove.title', { label: day.label }), body: t('days.remove.body'), confirmLabel: t('days.remove.confirm'), cancelLabel: t('days.remove.cancel'),
     });
     if (!sure) return;
-    await remove(day.id);
-    onClose();
+    onClose(); // first, so the sheet is gone before its day is
+    try {
+      await remove(day.id);
+    } catch (e) {
+      console.warn('[almanac] the day was not removed', e);
+      toast(t('days.failed'), { tone: 'danger' });
+    }
   };
 
   return (

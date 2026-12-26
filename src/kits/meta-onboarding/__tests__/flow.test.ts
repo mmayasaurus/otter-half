@@ -4,7 +4,7 @@ import { ApiError, OfflineError, type Session, type Space } from '@/core/sdk';
 import { isBusyPath } from '../OnboardingHost';
 import { PREFS, type JourneyDoc, type WelcomeDraft } from '../docs';
 import { joinFailure } from '../live/errors';
-import { isOnTrial, raftOf, toRaftInfo } from '../live/raft';
+import { isOnTrial, raftOf, toRaftInfo, trialMark } from '../live/raft';
 import { keyCheck } from '../logic/keycheck';
 import { askMe } from '../logic/pairing';
 import { flowOf, runJoin, runLaunch } from '../ops/flow';
@@ -87,6 +87,12 @@ describe('reading today\'s session', () => {
     expect(askMe(toRaftInfo(space('a', 'b'), 'b', launched))).toBe(false);
     expect(isOnTrial(toRaftInfo(space('a', 'b'), 'b', launched))).toBe(true);
     expect(isOnTrial(toRaftInfo(space('a', 'b'), 'a', launched))).toBe(false);
+    const b = toRaftInfo(space('a', 'b'), 'b', launched);
+    expect(trialMark(b, launched.journey)).toBe(b.id);
+    expect(trialMark({ ...b, confirmedMemberId: 'b' }, launched.journey)).toBeNull();
+    // Signing out empties the documents first: that must not wipe out the reason to say "back ashore".
+    const emptied = { loading: false };
+    expect(trialMark(toRaftInfo(space('a', 'b'), 'b', emptied), undefined)).toBeUndefined();
   });
   it('asks nobody while reading, on other Rafts, or after a yes', () => {
     for (const facts of [{ loading: true, journey }, { loading: false }, { loading: false, journey, confirm: { memberId: 'b', by: 'a' } }]) {

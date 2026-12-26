@@ -5,7 +5,7 @@ import { link } from '@/core/nav';
 import { notify, rewards } from '@/core/services';
 import { RAFT_UP_REF, logCareWith } from './care';
 import { COLL, COVE, KIT_ID, PAW_CHANNEL } from './constants';
-import { RAFT, fill } from './content/copy';
+import { RAFT, REWARD_REASON, fill } from './content/copy';
 import { useEngine, useLists, useMinute } from './hooks';
 import { inEveningWindow, lastHolder, nightKeyIn, raftState } from './logic/raftMath';
 import { settleNight } from './nights';
@@ -86,7 +86,7 @@ async function hold(): Promise<RaftUpResult> {
   await db.merge(COLL.nights, night, { night, holds: { [me.id]: live ? { at, live: true } : { at } } });
   const until = at + COVE.asleepHours * 3_600_000;
   if ((memberOf(me.id).asleepUntil ?? 0) < until) await patchMember({ asleepUntil: until });
-  void rewards.grant({ feature: KIT_ID, reason: 'pet.raft.kelp', shells: COVE.kelpShells, key: `${KIT_ID}:kelp:${markId(night, me.id)}` })
+  void rewards.grant({ feature: KIT_ID, reason: REWARD_REASON.kelp, shells: COVE.kelpShells, key: `${KIT_ID}:kelp:${markId(night, me.id)}` })
     .catch((error: unknown) => report('the kelp Shells', error));
 
   if (live) await waitForBoth(night, 1500);

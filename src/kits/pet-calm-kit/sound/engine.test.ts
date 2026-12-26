@@ -39,12 +39,16 @@ function node(kind: string): Record<string, unknown> {
 }
 let startState: AudioContextState = 'suspended';
 let refuse = false;
+const contexts: FakeContext[] = [];
 class FakeContext {
   state: AudioContextState = startState;
   sampleRate = 8000;
   destination = node('destination');
   get currentTime() { return Date.now() / 1000; }
-  addEventListener() {}
+  listeners: (() => void)[] = [];
+  constructor() { contexts.push(this); }
+  addEventListener(_type: string, fn: () => void) { this.listeners.push(fn); }
+  become(state: AudioContextState) { this.state = state; this.listeners.forEach((fn) => fn()); }
   resume() { if (!refuse) this.state = 'running'; return Promise.resolve(); }
   suspend() { this.state = 'suspended'; return Promise.resolve(); }
   createBuffer(_c: number, length: number) { const data = new Float32Array(length); return { duration: length / 8000, getChannelData: () => data }; }
@@ -70,6 +74,7 @@ beforeEach(async () => {
   startState = 'suspended';
   refuse = false;
   made.length = 0;
+  contexts.length = 0;
   vi.resetModules();
   setPref(PREF.music, true);
   engine = await import('./engine');
@@ -96,12 +101,13 @@ describe('the soundscape engine', () => {
     expect(status()).toBe('fading');
     await vi.advanceTimersByTimeAsync(4300);
     expect(engine.getState()).toMatchObject({ status: 'idle', playing: undefined });
-    expect(engine.engineDebug().contextState).toBe('suspended');
+    // The context is the app's: other sounds still need it.
+    expect(engine.engineDebug().contextState).toBe('running');
   });
 
   it('drains over the last 20 s of a stop-after and then stops', async () => {
     engine.play('swell', { volume: 1, stopAfterSec: 60 });
-    const master = made.filter((m) => m.kind === 'gain')[0].node.gain as Param;
+    const master = made.filter((m) => m.kind === 'gain')[3].node.gain as Param;
     await vi.advanceTimersByTimeAsync(30_000);
     expect(master.value).toBeCloseTo(0.8, 5);
     await vi.advanceTimersByTimeAsync(20_000);
@@ -119,6 +125,18 @@ describe('the soundscape engine', () => {
     refuse = false;
     engine.play('swell');
     await vi.advanceTimersByTimeAsync(10);
+    expect(status()).toBe('playing');
+  });
+
+  it('lives on the one shared context, and says so when the phone takes the audio away', async () => {
+    engine.play('swell');
+    await vi.advanceTimersByTimeAsync(3100);
+    engine.play('drizzle');
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0].state).toBe('running');
+    contexts[0].become('suspended');
+    expect(status()).toBe('blocked');
+    contexts[0].become('running');
     expect(status()).toBe('playing');
   });
 

@@ -116,7 +116,7 @@ export default async function ({ a, b, goto, reload, shot, step, expect, allowEr
 
   await step('a treat set aside leaves the purse and comes back when opened', async () => {
     const gifts = async (page) => {
-      await page.getByRole('button', { name: /^\d+ Shells$/ }).click();
+      await page.locator('.eco-wallet[data-tone="shell"]').click();
       await page.getByText('Set a treat aside', { exact: true }).click();
       await expect(page.getByRole('textbox')).toBeVisible();
     };

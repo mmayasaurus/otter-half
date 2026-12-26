@@ -1,6 +1,8 @@
 // Building blocks for the synthesized ambiences: looped noise buffers, slow modulators and a look-ahead
 // scheduler for grains and pings. The buffer generators are pure (randomness is passed in) and unit-tested.
 
+import { throttledRate } from './gain';
+
 export const NOISE_SECONDS = 4;
 export const SEAM_SECONDS = 0.25;
 
@@ -192,7 +194,7 @@ export function createScheduler(ctx: BaseAudioContext, rand: () => number): Sche
   let halvings = 0;
 
   const gap = (emitter: Emitter) => {
-    const rate = Math.min(MAX_GRAINS_PER_SEC, Math.max(0.01, emitter.rate())) / 2 ** halvings;
+    const rate = throttledRate(Math.min(MAX_GRAINS_PER_SEC, Math.max(0.01, emitter.rate())), halvings);
     // Exponential-ish spacing with a floor, so events feel scattered rather than metronomic.
     return (0.35 + rand() * 1.3) / rate;
   };

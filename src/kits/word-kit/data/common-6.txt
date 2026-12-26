@@ -270,7 +270,6 @@ cornea
 corner
 cornet
 corset
-cosily
 cosmic
 cosmos
 cotton
@@ -966,7 +965,6 @@ permit
 person
 petite
 petrol
-phoney
 phrase
 picker
 picket
@@ -1067,7 +1065,6 @@ rabbit
 rabble
 racing
 racket
-racoon
 radial
 radish
 raffle
@@ -1606,7 +1603,6 @@ wombat
 wonder
 wooded
 wooden
-woolly
 worker
 worthy
 wreath

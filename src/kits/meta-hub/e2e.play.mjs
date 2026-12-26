@@ -12,7 +12,7 @@ const nav = (page, to) => page.evaluate((path) => {
 }, to);
 const here = (page) => page.evaluate(() => location.pathname);
 
-export default async function ({ a, b, pair, shot, step, expect, allowErrors }) {
+export default async function ({ a, b, pair, shot, step, expect, allowErrors, baseUrl }) {
   const A = pair.a.name;
   const B = pair.b.name;
   const sheet = (page) => page.getByRole('dialog');
@@ -93,6 +93,22 @@ export default async function ({ a, b, pair, shot, step, expect, allowErrors }) 
     await closeSheet(b);
     for (const page of [a, b]) await expect(page.getByRole('region', { name: 'Our shelf' }).getByRole('button', { name: /^Squiggle Relay/ })).toBeVisible();
     await shot('our shelf');
+  });
+
+  await step('a partner on a quiet tide counts as not here, and nothing says so', async () => {
+    const veil = async (on) => {
+      const res = await fetch(`${baseUrl}/api/docs/batch`, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${pair.b.token}` },
+        body: JSON.stringify({ ops: [{ op: 'merge', coll: 'meta-home.float', id: pair.b.memberId, patch: { veil: on } }] }),
+      });
+      expect(res.ok).toBe(true);
+    };
+    await expect(a.getByRole('heading', { name: 'Both aboard' })).toBeVisible();
+    await veil(true);
+    await expect(a.getByRole('heading', { name: 'For a quiet paddle' })).toBeVisible();
+    await shot('quiet tide');
+    await veil(null);
+    await expect(a.getByRole('heading', { name: 'Both aboard' })).toBeVisible();
   });
 
   await step('Surprise us never repeats itself', async () => {

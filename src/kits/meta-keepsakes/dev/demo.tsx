@@ -2,7 +2,6 @@
 // ?scene=full|young|empty|solo  ?go=/logbook/sets  ?theme=dark  ?toast=raft|mine|many|top  ?panel=1 opens the controls.
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@/styles.css';
 import { go } from '@/core/nav';
 import { Button, Sheet, Stack, UiRoot } from '@/core/ui';
 import { LogbookContext } from '../context';

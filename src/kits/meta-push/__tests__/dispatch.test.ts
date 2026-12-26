@@ -186,6 +186,44 @@ describe('budgets', () => {
   });
 });
 
+describe('a bottle sent again while its first send still waits', () => {
+  it('held as a turn, then sent as a note: rings now and not a second time', async () => {
+    w.send('t1', { cls: 'turn' });
+    await w.pass(60_000);
+    w.send('t2', { cls: 'turn' });
+    await w.pass(60_000);
+    w.send('t2', { title: 'All done' });
+    await w.pass(6 * HOUR);
+    expect(w.titles()).toEqual(['Bottle t1', 'All done']);
+  });
+  it('sent again just before its release: the new send is decided, the old hold is not', async () => {
+    w.send('t1', { cls: 'turn' });
+    await w.pass(60_000);
+    w.send('t2', { cls: 'turn' });
+    await w.until(NOON + 2_500 + 3 * HOUR - 1_000);
+    w.send('t2', { cls: 'turn', title: 'Newer' });
+    await w.pass(8 * HOUR);
+    expect(w.titles()).toEqual(['Bottle t1', 'Newer']);
+  });
+  it('sent again before a retry: the older words never replace the newer ones', async () => {
+    w.answers.push({ status: 500 });
+    w.send('n1', { title: 'Older' });
+    await w.pass(10_000);
+    w.send('n1', { title: 'Newer' });
+    await w.pass(HOUR);
+    expect(w.titles()).toEqual(['Older', 'Newer']);
+  });
+  it('sent again while the push service asks for patience: rings once afterwards, with the newer words', async () => {
+    w.answers.push({ status: 429, retryAfterMs: 120_000 });
+    w.send('n1', { title: 'Older' });
+    await w.pass(10_000);
+    w.send('n1', { title: 'Newer' });
+    await w.pass(HOUR);
+    expect(w.titles()).toEqual(['Older', 'Newer']);
+    expect(w.sent[1]!.at - w.sent[0]!.at).toBe(120_000);
+  });
+});
+
 describe('the push services', () => {
   it('both phones of a member ring; it counts once', async () => {
     await w.subs.put(subRow({ id: 's2', device_id: 'd2', endpoint: 'https://fcm.googleapis.com/two' }));

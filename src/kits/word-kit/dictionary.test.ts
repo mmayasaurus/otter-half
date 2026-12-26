@@ -121,6 +121,13 @@ describe('policy', () => {
     for (const word of ['sikas', 'otter', 'went', 'quickly', 'baker', 'tallest', 'kill', 'zen', 'knob', 'aal', 'zzzzq'])
       expect(dict.isDeepFind(word), word).toBe(false);
   });
+  it('never celebrates a form of a denied or insulting word', () => {
+    const tiny = makeTestDictionary({ words: ['gloomed', 'gloomer', 'gloom', 'zoaea'], deny: ['gloom'] });
+    expect(['gloomed', 'gloomer', 'gloom', 'zoaea'].map((word) => tiny.isDeepFind(word))).toEqual([false, false, false, true]);
+    // The denied base form need not be a dictionary word itself.
+    expect(makeTestDictionary({ words: ['gloomer'], deny: ['gloom'] }).isDeepFind('gloomer')).toBe(false);
+    for (const word of ['molester', 'octoroon', 'oriental']) expect([dict.isDeepFind(word), dict.isFamiliar(word)], word).toEqual([false, false]);
+  });
   it('lets the lexicon count as words but never as generated ones', () => {
     const tiny = makeTestDictionary({ words: ['tide'], vouched: ['yeet', 'hm'] });
     expect([tiny.has('yeet'), tiny.inBase('yeet'), tiny.inLexicon('yeet'), tiny.tierOf('yeet')]).toEqual([true, false, true, 'lexicon']);

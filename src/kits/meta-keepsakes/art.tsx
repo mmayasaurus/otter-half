@@ -147,8 +147,10 @@ export function Cairn({ stones, height = 150, className }: { stones: readonly Ca
     }
   });
   const base = (rows[0] ?? 0) * 23 + 14;
+  // A small cairn takes little room: the empty sky above it is cut away.
+  const sky = Math.max(0, Math.min(GROUND - H * 2, ...placed.map((p) => p.y - H)) - 6);
   return (
-    <svg viewBox="0 0 240 150" height={height} className={className} aria-hidden="true" style={{ maxWidth: '100%' }}>
+    <svg viewBox={`0 ${n1(sky)} 240 ${n1(150 - sky)}`} height={n1(height * (1 - sky / 150))} className={className} aria-hidden="true" style={{ maxWidth: '100%' }}>
       <defs>{([1, 2, 3] as const).map((tier) => <StoneDefs key={tier} id={`${key}${tier}`} tier={tier} />)}</defs>
       <path d="M8 138c30-9 60-10 112-9s86 0 112 9c-30 7-76 9-112 9s-84-2-112-9Z" fill={mix(token('shell-soft'), 70, token('surface-2'))} />
       <path d="M14 146c14-5 22 3 36 0s22-5 36 0 22 3 36 0 22-5 36 0 22 3 36 0 18-4 30-1" fill="none" stroke={token('cove')} strokeWidth={2.4} strokeLinecap="round" opacity={0.5} />

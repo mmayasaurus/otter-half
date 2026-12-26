@@ -633,7 +633,8 @@ The shell adds the honour line and the Tide line to the last page.
 
 ### 6.2 Strip and coach lines
 
-Strip copy is in 3.3 and 3.4. Coach lines, shown by the shell when hints are on, once each per match:
+Strip copy is in 3.3 and 3.4. Coach lines go to the shell as `def.coach = coachLine`. The shell shows one when I hesitate for
+six seconds, once per position and at most three times a match, so `coachLine` keeps no counters:
 
 1. "Turn up two in different columns. It gives you more to work with." (turn-up)
 2. "The {card} on the pile would match your column. That's a zero." (the pile's rank equals a face-up card whose
@@ -644,7 +645,9 @@ Strip copy is in 3.3 and 3.4. Coach lines, shown by the shell when hints are on,
 6. "Whatever you let go of, {partner} may pick up."
 7. Builder writes two more in this voice: one about twos in one column, one about closing early.
 
-Line 2 is computed from the view by a pure `coachLine(view, me)`; it looks only at face-up cards.
+`coachLine(view, me)` is pure and looks only at face-up cards and my own held card. First match: 1 in the turn-up; 2 while
+nothing is held and its condition is true; 5 when I have one card down and `showing` less than my partner; 3 in my first turn of a hole;
+otherwise one of 4, 6, 7 and 8 by `view.turns % 4`.
 
 ### 6.3 Presets, Head Start, manifest, catalog
 
@@ -661,9 +664,10 @@ Line 2 is computed from the view by a pure `coachLine(view, me)`; it looks only 
   `models: ['versus', 'async-turns']`, `soloPlay: 'full'`, `offlineSolo: true`.
 - Catalog text for core: blurb "Swap mystery cards for better ones. Matching columns vanish."
 
-### 6.4 Hole card lines (about 24; two to four per case, picked by `hash(matchId + hole)`)
+### 6.4 Hole card lines (about 24; two to four per case)
 
-First matching case, from the final grids and strokes. Names are used, never "you".
+First matching case, from the final grids and strokes. Names are used, never "you". Within a case with `n` lines, both phones
+pick the same one with `nextInt(fork(view.root, 'line-' + hole), n)` (the core kit exports no hash).
 
 | Case | Examples |
 |---|---|
@@ -748,7 +752,7 @@ About 18 % of holes between two Swells end at zero or below *(sim)*, so `sea-lev
 
 - `scoreLines`: "Hole 1" `[5, 1]` and so on, "Hole 2 (closer's risk)" when it applied, and "Head Start"
   `[-5, 0]` when set. The shell adds the totals row.
-- `luck`: over all cards drawn from the stock (each `swap` with `from: 'stock'`, and each `toss`):
+- `luck(turns, final, names)`: over all cards drawn from the stock (each `swap` with `from: 'stock'`, and each `toss`):
   "Cards drawn" as counts, "Average drawn" to one decimal, expected "5.5" ("5.2" with jokers), and
   "Kings, twos and jokers" as counts. Headline by the gap in averages: 1.0 or more, the first line in 6.6 for the
   lower seat; under 1.0, "The deck played fair tonight."; the second line when the higher-average seat won.
@@ -884,10 +888,12 @@ export const def: TableGameDef<GolfState, GolfMove, GolfEvent, GolfRules> = {
     connect: () => connectBot(
       () => new Worker(new URL('./bot.worker.ts', import.meta.url), { type: 'module' }), botSpec),
     levels: ['ripple', 'swell', 'surge'],
+    card: (level) => levelCard(botSpec, level), lines: TIDE_LINES,
   },
-  scoreLines, luck: luckOf, feats: featsOf,
-  layout: { flipForSeat1: false, multiStep: false, cellPx: 72, primaryLabel: 'Play', minViewPx: 328 },
-  comfort: { cards: true },
+  scoreLines, luck: luckOf, feats: featsOf, coach: coachLine,
+  layout: { flipForSeat1: false, multiStep: false, cellPx: 72, primaryLabel: 'Play', minViewPx: 328, ownSounds: true,
+            bothStatus: 'Turn up two. {name} can too.' },
+  comfort: { cards: CARD_OPTIONS },
 };
 ```
 
@@ -973,6 +979,7 @@ the other.
 | A `Pile` can carry a glow, a label and a tap while another card is drawn over it. | Draw the held card as a `PlayingCard` in the View, positioned over the stock. |
 | `CardGrid` accepts `fit` inside a fixed box and exposes slots for the animator. | Pass the computed numeric width, or lay out six `PlayingCard`s in a CSS grid with the kit's zone attributes. |
 | The solo session runs `'both'` phases and asks the bot for its part. | Report it to core; do not special-case it here. |
+| Core shows my own move before the write has landed (Shell §4.7) and takes it back if it is lost. | On a draw or a reveal, move the card face down and turn it over once `session.busy` is false. If the watchdog ends the batch first, finish the flip as View state. |
 | `ctx.headStart` is `{ forSeat, optionId }`. | Follow core's type. |
 | Result copy and laurel come from `outcome.winner`, never from the higher number. | Report it to the shell; the engine's `outcome` is right. |
 
@@ -997,3 +1004,13 @@ If time runs short, cut in this order: luck report, rules demos (keep the text),
 **Later:** one-phone mode when core enables it; a sudden-death extra hole for level matches; four-card (two by
 two, peek at two, then cards stay hidden) and nine-card (three by three, three of a kind in a line) layouts, each
 as a new `layout` rule with a version bump; a finished-match step-through; a "holes at sea level" lifetime count.
+
+## Changes
+
+Quality pass after the kits were built (rules, state, move codes and traces are unchanged; the deals of G1 to G3 and G7 were
+recomputed with the built kits and match):
+
+- Hole card lines are picked with core's `nextInt(fork(...))`, because the kit exports no hash.
+- `def.ts`: `coach`, `bot.card`, `bot.lines`, `ownSounds`, `bothStatus`, `CARD_OPTIONS`; `luck` takes `names`.
+- 11.4: a drawn or turned card shows its face only once the write has landed.
+- Still open with core: a commit floor of 5 and "lower is better" for this game's score (7.1, 7.6).

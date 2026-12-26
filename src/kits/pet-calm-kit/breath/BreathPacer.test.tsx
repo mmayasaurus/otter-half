@@ -149,6 +149,15 @@ describe('BreathPacer, alone', () => {
     expect(document.body.textContent).not.toContain('No holds');
   });
 
+  it('never forgets a "No holds" choice on a pattern that has none', async () => {
+    const onPaceChange = vi.fn();
+    await page.render(<BreathPacer pattern={even} seconds={60} skipHolds onDone={() => undefined} onPaceChange={onPaceChange} />);
+    await page.click('Cues');
+    [...document.querySelectorAll<HTMLElement>('[role="switch"]')].find((s) => s.textContent?.includes('Gentler pace'))?.click();
+    await pass(50);
+    expect(onPaceChange).toHaveBeenLastCalledWith({ gentler: true, skipHolds: true });
+  });
+
   it('takes a new length while it is still waiting to begin', async () => {
     const onDone = done();
     await page.render(<BreathPacer pattern={even} seconds={300} onDone={onDone} />);

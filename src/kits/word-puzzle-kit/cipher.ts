@@ -7,8 +7,27 @@ import { GEN_VERSION } from './version';
 const A = 97;
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
 
-/** Accents off, everything else kept. */
-export const foldAccents = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Latin letters that are not a plain letter plus an accent, so Unicode does not take them apart. */
+const SPELLED_OUT: Readonly<Record<string, string>> = {
+  ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ħ: 'h', ŧ: 't', ı: 'i',
+};
+const SPECIAL = new RegExp(`[${Object.keys(SPELLED_OUT).join('')}]`, 'giu');
+
+/** Latin letters down to plain a to z (é to e, ß to ss, Ø to O); everything else kept. */
+export function foldAccents(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/([a-zßæœøłđðþħŧı])[\u0300-\u036f]+/giu, '$1')
+    .replace(SPECIAL, (ch, at: number, whole: string) => {
+      const lower = ch.toLowerCase();
+      const plain = SPELLED_OUT[lower];
+      if (ch === lower) return plain;
+      // "Æther" is Aether, "ÆTHER" is AETHER.
+      const shout = plain.length === 1 || /\p{Lu}/u.test(`${whole[at - 1] ?? ''}${whole[at + 1] ?? ''}`);
+      return shout ? plain.toUpperCase() : plain[0].toUpperCase() + plain.slice(1);
+    })
+    .normalize('NFC');
+}
 const lettersIn = (text: string): string => foldAccents(text).toLowerCase().replace(/[^a-z]/g, '');
 
 function keyFrom(stream: Stream): string {
@@ -66,7 +85,8 @@ export function cipherGate(text: string): CipherGate {
   const ok = letters >= 60 && distinct >= 12 && shortWords >= 2;
   const wanted = Math.max(1, Math.ceil((80 - letters) / 15));
   const starters = ok ? 0 : Math.max(0, Math.min(wanted, 5, distinct - 4));
-  return { ok, sendable: letters >= 12 && distinct >= 6, letters, distinct, shortWords, starters };
+  const unhidden = folded.match(/(?![a-zA-Z])\p{L}/gu)?.length ?? 0;
+  return { ok, sendable: letters >= 12 && distinct >= 6, letters, distinct, shortWords, starters, unhidden };
 }
 
 /** The most frequent letters of the text, given away as cipher letter -> plain letter. */

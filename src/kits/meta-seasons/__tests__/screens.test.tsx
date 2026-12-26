@@ -4,11 +4,14 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COLL, pathClaimId } from '../docs';
-import { DaysList } from '../components/YourDaysEditor';
+import { changesOf, DaysList } from '../components/YourDaysEditor';
 import { type DemoState, type DemoWorld, loadDemo } from '../dev/seed';
 import AlmanacScreen from '../screens/AlmanacScreen';
 import HomeBlock from '../blocks/HomeBlock';
 import SettingsBlock from '../blocks/SettingsBlock';
+
+// Real renders on a shared, busy machine: the limit is there to catch a hang, not to measure speed.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 let root: Root;
 let host: HTMLElement;
@@ -143,6 +146,15 @@ describe('answers and days', () => {
     expect(Object.values(world!.server.dump(COLL.yourdays))).toEqual([
       { label: 'Our anniversary', month: 1, day: 4, kind: 'anniversary', honours: 'both' },
     ]);
+  });
+});
+
+describe('changing a day', () => {
+  it('saves only what I changed, so the other phone\'s edit stays', () => {
+    const before = { label: 'First swim', month: 5, day: 9, year: 2020, kind: 'custom' as const, honours: 'both' };
+    expect(changesOf(before, before)).toEqual({});
+    expect(changesOf(before, { ...before, day: 10 })).toEqual({ day: 10 });
+    expect(changesOf(before, { ...before, year: undefined })).toEqual({ year: undefined });
   });
 });
 

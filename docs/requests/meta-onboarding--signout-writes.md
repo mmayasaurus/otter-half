@@ -7,7 +7,7 @@ To: owners of `meta-economy` and `src/core/sdk`. From: `meta-onboarding`.
 1. `src/kits/meta-economy/ui/Host.tsx` calls `void markSeen(...)` while the session is going away. `db.batch` rejects
    with `ApiError: Not signed in`, nobody catches it, and it ends up as an uncaught error on the page.
    Wanted: catch it there, as `RewardChips.tsx` already does, or do nothing once `session` is signed out.
-2. The browser logs `WebSocket is already in CLOSING or CLOSED state` once (not every run): something still sends on the
-   closing socket. Wanted: check `socket.readyState === WebSocket.OPEN` before each `send` in `src/core/sdk/runtime.ts`.
+2. The browser logs `WebSocket is already in CLOSING or CLOSED state` once (not every run): most likely `ping()` in
+   `src/core/sdk/runtime.ts`, which sends without the `readyState` check that `socketSend()` has. Wanted: the same check.
 
 Nothing is lost for the couple in either case. **Until then** our scenario allows exactly these two messages.

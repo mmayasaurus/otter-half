@@ -63,6 +63,27 @@ describe('rollDice', () => {
   });
 });
 
+// These values are written into the specs of the games that roll them. If one changes, every match already in
+// progress would roll differently, so a failure here is a break in the seed stream and not a test to update.
+describe('streams the dice games rely on', () => {
+  const run = (from: SeedCursor, count: number): string => {
+    let at = from;
+    return Array.from({ length: count }, () => {
+      const [dice, next] = rollDice(at, 1);
+      at = next;
+      return dice[0];
+    }).join('');
+  };
+
+  it.each([['decider-1', '5444632334226364332555546'], ['otter', '1523134454615614622651553']])('deciders: seed %s', (seed, values) => {
+    expect(run(cur(seed), 25)).toBe(values);
+  });
+
+  it.each([['seat0', '634663521242'], ['seat1', '311543625615']])('shut the box: the stream of %s', (label, values) => {
+    expect(run(fork(cur('otter'), label), 12)).toBe(values);
+  });
+});
+
 describe('fairness', () => {
   it('spreads 60,000 dice evenly', () => {
     const dice = stream('driftwood', 60_000);

@@ -1,8 +1,9 @@
-// The pair score: how two dips become one number for the two of you (spec 4.5). Pure.
-import { PAR_BANDS, type ParBand } from '../content/parBands';
+// The pair score belongs to the kit (spec 4.5). What is left here: the share of each dip for the two bars of the
+// ceremony and the solo gauge, and this module's own names for the kit's bands. Pure.
+import type { PairBand, ScoreSpec } from '@/kits/arcade-kit';
 
-export type { ParBand };
 export type TideBand = 'ripple' | 'swell' | 'high-tide' | 'spring-tide';
+export interface Par { floor: number; target: number }
 
 export const TIDE_BAND_NAMES: Readonly<Record<TideBand, string>> = {
   ripple: 'Ripple',
@@ -11,54 +12,18 @@ export const TIDE_BAND_NAMES: Readonly<Record<TideBand, string>> = {
   'spring-tide': 'Spring tide',
 };
 
-function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
+/** The kit names its third band 'wave'; the lines and names here call the same step 'high-tide'. */
+export function bandFromKit(band: PairBand): TideBand {
+  return band === 'wave' ? 'high-tide' : band;
 }
 
 /**
- * One partner's result on a 10..100 scale: `shallow` maps to 25, `deep` to 100, linear in between and
- * beyond, clamped. Works for both score directions (lower-is-better bands have shallow > deep).
- * Finishing at all is worth at least 10.
+ * One dip on a 20..100 scale: `floor` is worth 20, `target` 100, clamped. The kit's own formula (its spec, 4.5.5), so
+ * the two bars always average to the number on the gauge.
  */
-export function halfScore(score: number, band: ParBand): number {
-  if (band.deep === band.shallow) return 50;
-  if (!Number.isFinite(score)) return 10;
-  const t = (score - band.shallow) / (band.deep - band.shallow);
-  return clamp(Math.round(25 + 75 * t), 10, 100);
-}
-
-/**
- * The pair's number, 10..100. The stronger dip carries a little more (6 parts to 4), so one rough run never
- * sinks the pair and both halves always matter. Symmetric in its arguments.
- */
-export function pairScore(halfA: number, halfB: number): number {
-  const hi = Math.max(halfA, halfB);
-  const lo = Math.min(halfA, halfB);
-  return clamp(Math.round((6 * hi + 4 * lo) / 10), 10, 100);
-}
-
-/** 10-39 ripple · 40-64 swell · 65-84 high tide · 85-100 spring tide. */
-export function tideBand(pair: number): TideBand {
-  if (pair >= 85) return 'spring-tide';
-  if (pair >= 65) return 'high-tide';
-  if (pair >= 40) return 'swell';
-  return 'ripple';
-}
-
-/** The par band of a daily variant, or undefined when the variant is unrated. */
-export function parBandFor(gameId: string, variantId: string): ParBand | undefined {
-  const key = `${gameId}/${variantId}`;
-  return Object.prototype.hasOwnProperty.call(PAR_BANDS, key) ? PAR_BANDS[key] : undefined;
-}
-
-/** The kit names its third band 'wave'; this module's lines and names call the same step 'high-tide'. */
-export function bandFromKit(kitBand: string): TideBand | undefined {
-  switch (kitBand) {
-    case 'ripple': return 'ripple';
-    case 'swell': return 'swell';
-    case 'wave':
-    case 'high-tide': return 'high-tide';
-    case 'spring-tide': return 'spring-tide';
-    default: return undefined;
-  }
+export function halfScore(score: number, spec: Pick<ScoreSpec, 'better'>, par: Par): number {
+  const span = spec.better === 'higher' ? par.target - par.floor : par.floor - par.target;
+  if (!(span > 0) || !Number.isFinite(score)) return 20;
+  const p = (spec.better === 'higher' ? score - par.floor : par.floor - score) / span;
+  return Math.round(20 + 80 * Math.max(0, Math.min(1, p)));
 }

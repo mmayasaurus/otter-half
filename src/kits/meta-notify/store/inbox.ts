@@ -3,7 +3,7 @@
 import { COLL, CORE_INBOX, DEFAULT_PREFS, DEVICE_PREF, NOTIFY_CONFIG } from '../config';
 import { extraIdFor, untaggedKey } from '../logic/ids';
 import {
-  addLateResolve, buildNoticeDoc, burstKey, countUnread, hydrate, isConsumed, isNamed, isRead, matchesLate, NO_MARKS,
+  addLateResolve, buildNoticeDoc, burstKey, countUnread, hydrate, isConsumed, isNamed, isRead, markOf, matchesLate, NO_MARKS,
   readExtra, readInboxItem, selectBottle, selectItems, selectWaiting, serviceCopy, staleMarks, withRead,
 } from '../logic/notice';
 import type { InboxItem, LateResolve, PreviousSend } from '../logic/notice';
@@ -318,13 +318,15 @@ export class InboxStore {
 
   /**
    * Read. An item that still waits keeps its tile badge and its place, so only my private mark says "read";
-   * every other item uses the service's own read state, which clears the badge.
+   * every other item uses the service's own read state, which clears the badge. A sealed bottle also keeps the mark:
+   * it is what tells a tap from a glance.
    */
   async read(notices: readonly Notice[], consumed = false): Promise<void> {
     const state = this.state();
     const now = this.p.now();
     const waits = (n: Notice): boolean => n.actionable && n.resolvedAt === undefined;
-    const toMark = notices.filter((n) => (waits(n) && !isRead(n, state)) || (consumed && !isConsumed(n, state)));
+    const toMark = notices.filter((n) => (n.sealed && markOf(n, state)?.r === undefined)
+      || (waits(n) && !isRead(n, state)) || (consumed && !isConsumed(n, state)));
     if (toMark.length > 0) {
       await this.mark(toMark, { ...(consumed ? { c: 1 as const } : {}), r: now });
     }

@@ -194,9 +194,18 @@ export async function casMerge<C extends Coll>(
 }
 
 export const seenId = (memberId: string): string => idPart(memberId);
-/** My private pointers. Created private, so the partner never learns what I have or have not looked at. */
-export function markSeen(patch: Record<string, unknown>): Promise<void> {
-  return write([op.merge(COLL.seen, seenId(me().id), patch, { private: true })]);
+/**
+ * My private pointers. Created private, so the partner never learns what I have or have not looked at. Never rejects:
+ * callers do not wait for it, and when someone signs out half-way there is nobody left to remember it for.
+ */
+export async function markSeen(patch: Record<string, unknown>): Promise<void> {
+  const member = meOrNull();
+  if (!member) return;
+  try {
+    await write([op.merge(COLL.seen, seenId(member.id), patch, { private: true })]);
+  } catch (error) {
+    if (meOrNull()) console.warn('[rewards] a pointer was not saved; the same news may show again', error);
+  }
 }
 
 // ----- the wallet: one per couple, owned by the platform services ---------------------------------------------

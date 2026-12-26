@@ -1,6 +1,7 @@
 // Which moments still deserve a small celebration on this phone, and where it plays (spec 4.11).
 // A device-local record remembers what was already observed; on a fresh install it is filled silently.
 import { getPref, setPref } from '@/core/prefs';
+import { hasDay } from './bits';
 import { PREFS, RHYTHM } from './config';
 import { addDays } from './daykey';
 import type { PawState, RaftRhythmState, WeekDoc } from './docs';
@@ -41,7 +42,8 @@ export function observe(seen: Seen | null, now: Observed): { moments: Moment[]; 
   const tiers: Record<string, number> = {};
   for (const week of now.weeks) if (week.reached > 0) tiers[week.week] = week.reached;
   const horizon = addDays(now.today, -KEEP_DAYS);
-  const recentDays = now.bothDays.filter((day) => day >= horizon);
+  // A day that is not counted yet waits for the run that counts it, so its line never names an old number.
+  const recentDays = now.bothDays.filter((day) => day >= horizon && hasDay(now.raft.both, day));
   const reachedMilestones = Object.entries(now.raft.milestones).map(([n, m]) => ({ n: Number(n), day: m.day })).sort((a, b) => a.n - b.n);
   const topMilestone = reachedMilestones.at(-1)?.n ?? 0;
   const pairId = now.paw.last?.pairId ?? null;

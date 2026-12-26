@@ -235,11 +235,16 @@ export function settledSamples(stroke: Stroke, aspect: number, line: Polyline): 
   return line.length / 3 - Math.max(1, Math.ceil(half / RULES.FLATTEN_STEP));
 }
 
+/** Total number of points in a list of strokes. */
+export function strokePoints(strokes: readonly Stroke[]): number {
+  let n = 0;
+  for (const s of strokes) n += pointCount(s);
+  return n;
+}
+
 /** Total number of points in a drawing. */
 export function totalPoints(d: Drawing): number {
-  let n = 0;
-  for (const s of d.strokes) n += pointCount(s);
-  return n;
+  return strokePoints(d.strokes);
 }
 
 /** True when a new quantised point is far enough from the previous one to be kept. */

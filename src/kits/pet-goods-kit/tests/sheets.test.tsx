@@ -247,8 +247,8 @@ describe('AskCard and WishButton', () => {
     t.phone = t.world.b;
     await show(<Asks key="b" />);
     expect(text()).toContain('Robin spotted this. Shall we?');
-    await press('Not now');
-    expect(() => button('Not now')).toThrow();
+    await press('Not this tide');
+    expect(() => button('Not this tide')).toThrow();
     t.phone = t.world.a;
     await show(<Asks key="a" />);
     expect(text()).toContain('Saving this one for later');

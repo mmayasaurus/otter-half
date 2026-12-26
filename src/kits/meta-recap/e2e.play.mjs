@@ -12,7 +12,8 @@ export default async function ({ a, b, goto, step, shot, expect }) {
     }, days * DAY);
   const nav = (page, path) => page.evaluate(async (to) => (await import('/src/core/nav.ts')).go(to), path);
   const ashore = (page) => page.getByRole('region', { name: 'While you were ashore' });
-  const tile = (page) => page.getByRole('button', { name: /This week's Tide Report is in/ });
+  // The notice in a waiting tray may carry the same title, so the tile is found by its second line.
+  const tile = (page) => page.getByRole('button', { name: /Three small cards, corked up tight/ });
   const cards = (page) => page.locator('article[data-slot]');
 
   await step('both open the app and leave something in the day', async () => {
@@ -28,7 +29,7 @@ export default async function ({ a, b, goto, step, shot, expect }) {
       const { feed } = await import('/src/core/feed/index.ts');
       const { session } = await import('/src/core/sdk/index.ts');
       const { members } = session.get().space;
-      await feed.post({ kind: 'play.finish', moduleId: 'meta-harness-demo', actors: members.map((m) => m.id), line: '{actors} finished a round of Pebbles', weight: 1 });
+      await feed.post({ kind: 'play.finish', moduleId: 'meta-recap', actors: members.map((m) => m.id), line: '{actors} finished a round of Pebbles', weight: 1 });
     });
     for (const page of both) {
       await page.evaluate(async () => {
@@ -62,6 +63,7 @@ export default async function ({ a, b, goto, step, shot, expect }) {
     for (const page of both) {
       await expect(ashore(page).locator('.snap-start')).toHaveCount(3);
       await expect(ashore(page).getByText('Your otter kept something for you')).toBeVisible();
+      await expect(ashore(page)).toContainText('finished a round of Pebbles');
       await expect(ashore(page)).not.toContainText(/\b(8|eight)\b/i);
     }
   });
@@ -115,8 +117,14 @@ export default async function ({ a, b, goto, step, shot, expect }) {
       return (await db.fetch('meta-keepsakes.cards')).filter((d) => d.data.kind === 'recap.week').map((d) => Object.values(d.data.data.reactions).sort());
     });
     await expect.poll(pages).toEqual([['heart', 'hug']]);
-    const notices = await a.evaluate(async () => (await (await import('/src/core/sdk/index.ts')).db.fetch('meta-recap.reports')).length);
-    expect(notices).toBe(1);
+    const stored = await a.evaluate(async () => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      const bottles = (await db.fetch('core.inbox')).filter((d) => d.data.title === "This week's Tide Report is in");
+      return { reports: (await db.fetch('meta-recap.reports')).length, bottles: bottles.map((d) => d.data.to) };
+    });
+    expect(stored.reports).toBe(1);
+    expect(stored.bottles.length).toBe(2);
+    expect(new Set(stored.bottles).size).toBe(2);
   });
 
   await step('B is away four more days: cards, no gift, no number, and nothing on A', async () => {

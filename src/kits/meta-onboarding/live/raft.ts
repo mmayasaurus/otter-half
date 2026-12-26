@@ -33,3 +33,10 @@ export function raftOf(session: Session, facts: JourneyFacts, busy: boolean): Ra
 /** Aboard, but the first member has not said yes. */
 export const isOnTrial = (raft: RaftInfo): boolean =>
   raft.launched && raft.me !== raft.firstAboard && raft.confirmedMemberId !== raft.me;
+
+/**
+ * What to remember on this phone about being on trial: the Raft, nothing, or (undefined) whatever is there already.
+ * A signing-out phone loses its documents a moment before its session, so a missing journey says nothing.
+ */
+export const trialMark = (raft: RaftInfo, journey: JourneyDoc | undefined): string | null | undefined =>
+  journey === undefined ? undefined : isOnTrial(raft) ? raft.id : null;

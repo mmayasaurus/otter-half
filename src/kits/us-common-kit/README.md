@@ -30,6 +30,8 @@ second person joins: nothing throws then, and what needs a partner shows or does
 - **Do** serve `/f/<your id>/<kind>/<id>` for every kind of ref you create. `openRef` and every notification go there.
 - **Do** call `done()` on a handoff when the form is saved **and** when it is cancelled.
 - **Do** pass `quiet: true` to `moment()` for heavy content, and `depth` to `keep()` for every answer.
+- **Don't** pass `quiet: true` just because a kind has no feed line: it cancels the reward. To pay without a line, for
+  something only one of you can see, pass `noFeed: true`.
 - **Don't** call `rewards`, `activity` or `stats` from a Together feature. Fire a `moment()`.
 - **Don't** fire `jar.note`, `thanks.stamp`, `milestone.reached` or `milestone.small`: the kit does.
 - **Don't** put private words in a ref's title or a moment's `text`. Both reach notifications or the feed.
@@ -135,7 +137,7 @@ if (!r.ok) toast('This one stays between you two');
 useThread(ref): Comment[]                            // oldest first
 useThreadCount(ref): number
 postComment(ref, { text? , sticker? }): Promise<string>   // the id, '' when there is nothing to post
-removeComment(id): Promise<void>                     // my own; anything else is left alone
+removeComment(id): Promise<void>                     // my own; with my last one gone, so is the partner's notice
 <ReactionRow target={ref} palette? size? align? />
 useReactions(ref): { mine?, theirs? }
 react(ref, emoji | null): Promise<void>              // the same emoji again clears it
@@ -181,7 +183,7 @@ useIncomingWaves(): { waves, markSeen(), markSeenUpTo(at) }
 ### Moments
 
 ```ts
-moment(kind, { key?, about?, text?, quiet?, n? }?): void
+moment(kind, { key?, about?, text?, quiet?, noFeed?, n? }?): void
 hasMoment(kind, key): boolean
 US_MOMENTS                                           // the whole table, for the economy's owner
 ```
@@ -239,23 +241,23 @@ and deletes my expired sky and drafts, my waves older than a week, and dates and
 
 ## Differences from the spec
 
-Added, asked for by other modules or needed by them:
+Added:
 
-- 15 moment kinds: `question.together`, `win.cheered`, `squeeze.milestone`, `jar.pane`, `list.ticked`, `list.todo-done`,
-  `list.packed`, `list.twin-add`, `calendar.planned`, `calendar.date-kept`, `calendar.surprise-revealed`,
-  `laugh.banked`, `board.pinned`, `tab.slip-redeemed`, `chat.exchange`; and 4 numbers: `dateNightsKept`, `todosDone`,
-  `tripsPacked`, `greatMinds`. The 51 kinds of the spec's table have its values unchanged.
-- `list.packed` always asks for its Pearl. The Lists spec wants it only when both people packed; the kit cannot know.
-- `removeComment` (requested by `us-seal-kit`), `markSeenUpTo` on `useIncomingWaves`, `pending` on what `useKeepsakes`
-  returns, and optional fields on `MomentDef`: `feedGroup`, `feedBare`, `icon`, `needsKey`, `markAs`.
+- `noFeed` on `MomentOpts`: pays and counts, posts nothing (asked for by `us-lists`, for a run on a private list).
+- `markSeenUpTo` on `useIncomingWaves`, and `pending` on what `useKeepsakes` returns.
 
 Changed:
 
-- A once-only moment with a key leaves a mark even if it raises no number, so `hasMoment` can answer for it. Without a
-  key it uses `refKey(about)`.
-- Grants always state their `xp`, zero included, because the platform would otherwise work some out from the Shells.
+- Opening a thread removes the "wrote on" line from **my** inbox only. The spec says `notify.clear`, but that empties both
+  inboxes, so my open sheet would delete the line waiting for a partner who has not read my comment.
+- The feed line of a milestone links to `/f/us-almanac/milestone/<id>`, which has the screen. The keepsake's source, the
+  reward keys and the marks stay under `us-common-kit`.
 - Milestones are checked again whenever "together since" changes, not only once a day.
 - Housekeeping waits until the phone is online and caught up, so that "no profile yet" is never a guess.
+- `list.packed` always asks for its Pearl. The Lists spec wants it only when both people packed; the kit cannot know.
+
+Asked for and not built: `takeBackThanks` (`docs/requests/us-jar--take-back-thanks.md`). It needs compare-and-set, which
+this kit does not use, and the Jar's own spec has it under "Later".
 
 Later, as the spec says: 20 more stickers, a fuller Two Skies, more handoffs, a shared date editor, typing and photos in
 threads, month echoes, bucketed comments.

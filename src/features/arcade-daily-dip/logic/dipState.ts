@@ -21,7 +21,7 @@ export interface DipFacts {
 export type DipState =
   | 'open' | 'open-partner-in' | 'sealed' | 'unavailable'
   | 'pair-ready' | 'pair-seen' | 'solo-ready' | 'solo-seen'
-  | 'catch-up' | 'closed' | 'not-yet';
+  | 'closed' | 'not-yet';
 
 export function dipState(f: DipFacts): DipState {
   // 1. Both results readable: a pair reveal at any age. `seen === 'solo'` here means a late pair reveal.
@@ -32,13 +32,11 @@ export function dipState(f: DipFacts): DipState {
   if (f.mineIn && f.age === 0) return 'sealed';
   // 4. I dipped, my day ended, the partner's result is not readable: a solo reveal.
   if (f.mineIn && f.age >= 1) return f.seen === 'none' ? 'solo-ready' : 'solo-seen';
-  // 5. Too old to dip.
-  if (f.age >= 2) return 'closed';
+  // 5. A pool is open for its own day only.
+  if (f.age >= 1) return 'closed';
   // 6. The day's game is not on this phone.
   if (!f.playable) return 'unavailable';
-  // 7. Yesterday stays open for one more Raft day.
-  if (f.age === 1) return 'catch-up';
-  // 8. Today, not dipped yet.
+  // 7. Today, not dipped yet.
   return f.theirsIn ? 'open-partner-in' : 'open';
 }
 
@@ -51,5 +49,5 @@ export function isSoloState(s: DipState): boolean {
 }
 /** States in which I may still play the day's dip. */
 export function canDip(s: DipState): boolean {
-  return s === 'open' || s === 'open-partner-in' || s === 'catch-up';
+  return s === 'open' || s === 'open-partner-in';
 }

@@ -4,7 +4,7 @@ import type { ActivityPost, NotifyOptions } from '@/core/services';
 import type { ItemDef, ItemId, MemberId, OwnedItem, PearlMode } from '../types';
 import type { MakeRng } from '../logic/random';
 
-export type GoodsDb = Pick<typeof coreDb, 'get' | 'list' | 'load' | 'set' | 'merge' | 'del' | 'update' | 'batch'>;
+export type GoodsDb = Pick<typeof coreDb, 'get' | 'list' | 'load' | 'refresh' | 'set' | 'merge' | 'del' | 'update' | 'batch'>;
 export interface Who { id: MemberId; name: string }
 
 export interface GoodsDeps {
@@ -21,8 +21,10 @@ export interface GoodsDeps {
   newId(): string;
   makeRng: MakeRng;
   wallet(): Promise<{ shells: number; pearls: number }>;
-  /** true = paid, false = cannot afford it; rejects when the server did not answer */
-  spend(amount: { shells?: number; pearls?: number }): Promise<boolean>;
+  /** true = paid (once per key), false = cannot afford it; rejects when the server did not answer */
+  spend(amount: { shells?: number; pearls?: number }, key: string): Promise<boolean>;
+  /** gives back what this key took; false when it took nothing; rejects when the server did not answer */
+  refund(key: string): Promise<boolean>;
   notifyPartner(o: NotifyOptions): Promise<unknown>;
   clearNotice(key: string): Promise<void>;
   postActivity(p: ActivityPost): Promise<unknown>;

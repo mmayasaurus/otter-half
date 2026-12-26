@@ -98,6 +98,7 @@ export function buildMoment(p: FeedPost, ctx: MomentContext): MomentExtraDoc {
   if (p.icon !== undefined) doc.icon = p.icon;
   if (p.link !== undefined) doc.link = p.link;
   if (p.dedupeKey !== undefined) doc.dedupeKey = p.dedupeKey;
+  if (p.share) doc.gated = true;
   if (p.actors === 'raft') doc.raft = true;
   else for (const id of p.actors) doc.actorIds[id] = 1;
   return doc;
@@ -120,6 +121,12 @@ export function mergeMoment(cached: MomentExtraDoc, p: FeedPost, ctx: MomentCont
   if (p.lineMany !== undefined) patch.lineMany = p.lineMany;
   if (p.icon !== undefined) patch.icon = p.icon;
   if (p.link !== undefined) patch.link = p.link;
+  if (p.share) {
+    patch.gated = true;
+    // Shared in full this morning, as a summary since: the fuller wording and the link go too.
+    patch.lineMany = p.lineMany ?? null;
+    patch.link = p.link ?? null;
+  }
   if (p.actors === 'raft') patch.raft = true;
   else patch.actorIds = Object.fromEntries(p.actors.map((id) => [id, 1]));
   if (!known && !overflow) patch.sources = { [ctx.source]: 1 };
@@ -212,7 +219,7 @@ export function hydrateMoment(
     icon: moment.icon, link: moment.link, weight: moment.weight, dedupeKey: moment.dedupeKey,
     at: item.at, lastAt: Math.max(item.at, moment.lastAt ?? 0), count,
     displayLine: displayLineOf({ line: moment.line, lineMany: moment.lineMany, count, actors }, names),
-    reactions: cleanReactions(moment.reactions),
+    reactions: cleanReactions(moment.reactions), ...(moment.gated ? { gated: true as const } : {}),
   };
 }
 

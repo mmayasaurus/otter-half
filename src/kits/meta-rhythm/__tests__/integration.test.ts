@@ -112,6 +112,30 @@ describe('Together Days on two phones', () => {
     expect(raft()).toMatchObject({ togetherDays: 1, lastBothDay: '2026-03-10' });
   });
 
+  it('sends the half of a stamp whose app closed at once', async () => {
+    const [a, b] = [await boot(server, 'a'), await boot(server, 'b')];
+    await a.kit.stampDay('care', 'x');
+    dayDocs(server, [TODAY], { stamps: { a: true, b: true } }); // B's stamp got out, B's half did not
+    server.nowMs += DAY;
+    const again = await boot(server, 'b', { prefs: b.prefs });
+    expect(server.pairsPaid).toEqual([`day:${TODAY}`]);
+    const asked = server.halfCalls;
+    await again.kit.reconcileNow();
+    expect(server.halfCalls).toBe(asked); // sent once, then remembered
+  });
+
+  it('pays a milestone that was counted just before the app closed', async () => {
+    seedBoth(dayRange(addDays(TODAY, -9), TODAY));
+    await boot(server, 'a');
+    const doc = raft();
+    delete doc.milestones['10'].paid;
+    server.grants = [];
+    await boot(server, 'b');
+    await boot(server, 'a');
+    expect(server.grants.map((g) => `${g.key} ${g.sourceId}`)).toEqual(['milestone.days.10 10']);
+    expect(raft().milestones['10'].paid).toBe(true);
+  });
+
   it('fills a new phone silently and never celebrates the past', async () => {
     seedBoth(dayRange(addDays(TODAY, -9), TODAY));
     const a = await boot(server, 'a');

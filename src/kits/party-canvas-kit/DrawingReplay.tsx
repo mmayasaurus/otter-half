@@ -139,7 +139,10 @@ export function DrawingReplay({
       const main = surface.current?.ink();
       if (main) paintTo(main.ctx, main.frame, player.at);
       if (finished || t - reported >= REPORT_MS) report(t);
-      if (finished) end();
+      if (finished) {
+        surface.current?.repaint(); // one clean pass: no seams from drawing in steps
+        end();
+      }
       if (player.playing) frame = requestAnimationFrame(tick);
     };
     const visibility = (): void => {

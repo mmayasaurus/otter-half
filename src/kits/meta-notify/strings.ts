@@ -2,7 +2,7 @@
 import { defineStrings } from '@/core/copy';
 import { NUDGE_STRINGS } from './nudgeStrings';
 
-export const SCREEN_STRINGS = {
+export const STRINGS = {
   'inbox.title': 'Bottle Post',
   'inbox.menu': 'More',
   'inbox.menu.all': 'Mark everything as seen',
@@ -96,7 +96,7 @@ export const SCREEN_STRINGS = {
   'prefs.foot': 'These are yours alone. Nobody is told what you choose here.',
 } as const;
 
-const ALL = { ...SCREEN_STRINGS, ...NUDGE_STRINGS } as const;
+const ALL = { ...STRINGS, ...NUDGE_STRINGS } as const;
 export type StringKey = keyof typeof ALL;
 
 export const t = defineStrings<StringKey>(ALL);

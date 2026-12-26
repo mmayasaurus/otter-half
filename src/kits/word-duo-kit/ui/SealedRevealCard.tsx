@@ -12,6 +12,7 @@ import { KelpCurtain } from './KelpCurtain';
 import { useDuoMembers } from './members';
 import { OtterPeek, type PeekPose } from './OtterPeek';
 import { isCovered, useRevealClock, type RevealStage } from './reveal';
+import { isLargeText } from './text';
 
 export const QUICK_REVEAL_PREF = 'word-duo.quickReveal';
 
@@ -62,7 +63,7 @@ function useStacked(asked: boolean): { stacked: boolean; box: Ref<HTMLDivElement
     if (!el) return;
     const measure = (): void => {
       const width = el.clientWidth;
-      const largeText = parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20;
+      const largeText = isLargeText();
       setLayout((l) => (l.width === width && l.largeText === largeText ? l : { width, largeText }));
       const spills = [...el.querySelectorAll('[data-slot-body]')].some((s) => s.scrollWidth > s.clientWidth + 1);
       if (!stacked && spills) setTooNarrowAt(width);
@@ -85,7 +86,7 @@ function Slot({ member, name, stacked, ref, children }: { member: Member | null;
         <Avatar member={member} size={24} decorative />
         <span className="min-w-0 truncate font-bold">{name}</span>
       </header>
-      <div ref={ref} data-slot-body className="flex min-w-0 grow flex-col items-center justify-center p-3 text-center">
+      <div ref={ref} data-slot-body className={cx('flex min-w-0 grow flex-col items-center-safe justify-center p-3 text-center', stacked && 'overflow-x-auto')}>
         {children}
       </div>
     </section>

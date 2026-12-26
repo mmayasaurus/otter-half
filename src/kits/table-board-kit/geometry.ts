@@ -184,12 +184,19 @@ export function cellPxAt(g: Geometry, widthPx: number = DEFAULT_WIDTH_PX): numbe
   return Number.isFinite(units) ? (units * widthPx) / g.width : 0;
 }
 
+const samePoint = (a: { x: number; y: number } | undefined, b: { x: number; y: number } | undefined): boolean => a?.x === b?.x && a?.y === b?.y;
+const sameList = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined): boolean => a === b || JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+
 /** Same board, even if a View builds the object again on every render. */
 export function sameGeometry(a: Geometry, b: Geometry): boolean {
   if (a === b) return true;
-  return a.kind === b.kind && a.width === b.width && a.height === b.height && a.cells.length === b.cells.length
+  return a.kind === b.kind && a.width === b.width && a.height === b.height && a.rows === b.rows && a.cols === b.cols
+    && Boolean(a.coords) === Boolean(b.coords) && (a.flipMode ?? 'rotate') === (b.flipMode ?? 'rotate')
+    && a.cells.length === b.cells.length
     && a.cells.every((c, i) => {
       const d = b.cells[i];
-      return d !== undefined && c.id === d.id && c.x === d.x && c.y === d.y && c.r === d.r && c.shape === d.shape && c.alt === d.alt && c.label === d.label;
-    });
+      return d !== undefined && c.id === d.id && c.x === d.x && c.y === d.y && c.r === d.r && c.w === d.w && c.h === d.h
+        && c.shape === d.shape && c.alt === d.alt && c.label === d.label && samePoint(c.tag, d.tag);
+    })
+    && sameList(a.lines, b.lines) && sameList(a.stars, b.stars) && sameList(a.borders, b.borders);
 }

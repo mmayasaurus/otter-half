@@ -191,8 +191,8 @@ export function createDictionary(sources: DictSources): Dictionary {
       !familiar.has(word) &&
       !deny.has(word) &&
       !extra.has(word) &&
-      !stems(word).some((stem) => base.has(stem)) &&
-      !derivedStems(word).some((stem) => familiar.has(stem)),
+      !stems(word).some((stem) => base.has(stem) || deny.has(stem)) &&
+      !derivedStems(word).some((stem) => familiar.has(stem) || deny.has(stem)),
     tierOf: (word) => {
       if (common.has(word)) return 'common';
       if (familiar.has(word)) return 'familiar';

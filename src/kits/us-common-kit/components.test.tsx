@@ -31,6 +31,8 @@ const as = (who: 'A' | 'B', run: () => unknown): Promise<void> =>
   });
 
 beforeEach(async () => {
+  // The profile sheet lists every zone: hundreds of options, which a simulated page draws very slowly.
+  vi.spyOn(Intl, 'supportedValuesOf').mockReturnValue(['Europe/Lisbon', 'Pacific/Auckland']);
   localStorage.clear();
   sessionStorage.clear();
   fake.reset();
@@ -86,11 +88,24 @@ describe('threads', () => {
     await tap(button('Comments on Picnic, 1, new from Sam'));
     expect(page()).toContain('bring the blanket');
     expect(setPresence).toHaveBeenCalledWith({ usThread: expect.any(String) });
-    expect(services.notify.clear).toHaveBeenCalledWith(expect.stringMatching(/^us-thread:/));
+    expect(fake.inbox('A')).toEqual([]);
     await tap(button('Close'));
     await settle(260);
     expect(setPresence).toHaveBeenLastCalledWith({ usThread: null });
     expect(buttons('Comments on Picnic, 1')).toHaveLength(1);
+  });
+
+  it('reading a thread, or writing in it, leaves the line waiting in the partner\'s inbox alone', async () => {
+    await mount(<ThreadButton target={PICNIC} />);
+    await tap(button(/^Comments on/));
+    await type(document.querySelector('textarea')!, 'bring the blanket');
+    await tap(button('Send'));
+    await settle();
+    expect(fake.inbox('B')).toEqual(['Robin wrote on Picnic']);
+    await tap(button('Close'));
+    await settle(260);
+    await tap(button(/^Comments on/));
+    expect(fake.inbox('B')).toEqual(['Robin wrote on Picnic']);
   });
 
   it('says so when nothing is there, then posts text and stickers', async () => {

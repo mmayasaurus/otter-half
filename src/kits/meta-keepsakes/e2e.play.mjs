@@ -7,7 +7,7 @@ const TWINS = 'meta-keepsakes.tideline-twins';
 const STONE = 'meta-keepsakes.dev-skipping-stones';
 
 /** Moves inside the app, without a reload, so the fixtures stay. */
-const to = (page, path) => page.evaluate(async (p) => (await import('/src/core/nav/index.ts')).go(p), path);
+const to = (page, path) => page.evaluate(async (p) => (await import('/src/core/nav.ts')).go(p), path);
 const kit = (page, name, ...args) => page.evaluate(([n, a]) => window.__otterKeepsakes[n](...a), [name, args]);
 /** Payments of this kit as the server knows them: key → Shells. */
 const paid = (page) => page.evaluate(async () => {

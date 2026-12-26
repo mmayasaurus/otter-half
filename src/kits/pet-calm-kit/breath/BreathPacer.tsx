@@ -306,7 +306,11 @@ function Pacer(props: BreathPacerProps) {
     const engine = engineRef.current as PacerEngine;
     if (!engine.setPace(patch, now())) return;
     step();
-    latest.current.onPaceChange?.(shownRef.current.pace);
+    // A pattern without holds cannot say anything about them: hand back the caller's own choice untouched, so
+    // saving the pace here never forgets a "No holds" picked for another pattern.
+    const { pattern: p, skipHolds: asked, onPaceChange } = latest.current;
+    const next = shownRef.current.pace;
+    onPaceChange?.({ gentler: next.gentler, skipHolds: hasHolds(p) ? next.skipHolds : asked === true });
   };
   const setCues = (patch: Partial<BreathCues>) => {
     const next = { ...cuesRef.current, ...patch };

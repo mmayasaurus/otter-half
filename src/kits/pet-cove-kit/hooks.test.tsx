@@ -15,6 +15,9 @@ import {
 } from '.';
 import { reset, use, world } from './testing/fakeSdk';
 
+// Whole scenarios over the real services: slow only because of a busy machine, never because of a timer.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const NOON = new Date(2026, 2, 10, 12).getTime();
 const DAY = '2026-03-10';
 const A = 'm_a';

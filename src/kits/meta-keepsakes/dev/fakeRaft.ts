@@ -83,6 +83,8 @@ export class Phone {
   resolved: string[] = [];
   reports: string[] = [];
   purse = 1000;
+  /** What each purchase took, and 0 once it was given back. */
+  receipts = new Map<string, number>();
   writes = 0;
   book: Logbook;
   private ids = 0;
@@ -182,15 +184,20 @@ export class Phone {
         if (!duplicate) raft.grants.set(p.key, { ...p, by: this.me });
         return Promise.resolve({ shells: duplicate ? 0 : (p.shells ?? 0), duplicate });
       },
-      spend: (shells) => {
+      spend: (shells, _reason, key) => {
         if (!this.online) return Promise.resolve('offline');
+        if (this.receipts.has(key)) return Promise.resolve('ok');
         if (shells > this.purse) return Promise.resolve('insufficient');
         this.purse -= shells;
+        this.receipts.set(key, shells);
         return Promise.resolve('ok');
       },
-      refund: (shells) => {
-        this.purse += shells;
-        return Promise.resolve();
+      refund: (key) => {
+        if (!this.online) return Promise.reject(new Error('offline'));
+        const back = this.receipts.get(key) ?? 0;
+        this.receipts.set(key, 0);
+        this.purse += back;
+        return Promise.resolve(back > 0);
       },
       post: (p) => {
         if (!raft.feed.has(p.key)) raft.feed.set(p.key, { ...p, by: this.me });

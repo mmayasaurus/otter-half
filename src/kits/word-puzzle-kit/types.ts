@@ -96,6 +96,8 @@ export interface CipherGate {
   distinct: number;
   shortWords: number;
   starters: number;
+  /** Letters outside a-z (Greek, Cyrillic, Japanese …). They stay readable: tell the author when it is not 0. */
+  unhidden: number;
 }
 export interface CipherPuzzle {
   gen: number;

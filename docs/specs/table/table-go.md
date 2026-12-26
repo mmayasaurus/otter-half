@@ -137,7 +137,7 @@ orientation, so "the corner by my thumb" is the same corner for both. One token 
 | Partner's considered stone | mark `ghost`, partner's side | `p.ghost && !p.proposed` |
 | Stones marked as caught | `CaughtCross`: a cross with a contrasting outline, stone at 45 % opacity | phases `mark`, `agree`, `over` |
 | Whose water | `WaterShade` in `underlay` (below) | phases `mark` (preview), `agree`, `over` |
-| Tide's suggestion | mark `hint` | `p.hint` is a stone |
+| Tide's suggestion | mark `hint` | `p.hint` is a stone. For a pass, Agree or Play on, ring that button; for marks, put `hint` on those groups. Never copy it into my proposal or my marks |
 
 There are **no legal-move dots**. Nearly every crossing is legal, so dots would hide the board. The few illegal ones
 explain themselves when tapped.
@@ -186,7 +186,8 @@ ahead. It is local, never synced, and both partners have it. It is marked as a g
 
 ### 3.3 Shell buttons
 
-`layout: { multiStep: true, cellPx: 36, minViewPx: 416, primaryLabel }` where
+`layout: { multiStep: true, cellPx: 36, minViewPx: 416, ownSounds: true, primaryLabel }` where (`ownSounds` because the board
+kit plays the landing sounds)
 
 ```ts
 primaryLabel: (v: GoState) => (v.phase === 'mark' ? 'These are caught' : 'Play')
@@ -397,7 +398,7 @@ export type GoEvent =
 | `scores` | Before the end: `caught`. When over on the full board: `tally.tot`. In First Catch: `caught`. The rough count never feeds this. |
 | `forced` | The pass in First Catch when nothing can be placed. Otherwise `null`. |
 | `viewFor`, `eventFor`, `reveals` | Not defined: nothing is hidden. |
-| `encode` / `decode` | Stone `"40"`; pass `"-"`; marks `"m"` or `"m12.40"` (the lowest cell of each group); agree `"y"`; play on `"n"`. |
+| `encode` / `decode` | Stone `"40"`; pass `"-"`; marks `"m"` or `"m12.40"`; agree `"y"`; play on `"n"`. `encode` sees only the move, not the board, and core requires `decode(encode(m))` to equal `m`, so it writes `dead` exactly as given. The **canonical** form is built before that, by `canonDead(state, cells)` in `rules.ts`: the lowest cell of each marked group, ascending, no repeats. The View, the bot and `legalMoves` only ever propose canonical moves; `apply` accepts any cells and expands them to whole groups. |
 
 **Position keys** (`posKey(board)`, 21 characters). Take cells in fours; the last block has one cell. A cell is 0 empty,
 1 seat 0, 2 seat 1; missing cells are 0. `v = ((a*3 + b)*3 + c)*3 + d`, so 0–80. The character code is `v + 35`, plus 1
@@ -500,7 +501,7 @@ In this order; the shell shows three. All need `final.over`; a called match retu
 | `netful` | `max(best) ≥ 5` | "Caught {n} stones in one go" | that seat; if tied, the winner, else dark | only if `n ≥ 8` |
 | `half-pool` | full board, reason `count`, `margin > 40` | "Won by half the pool" | winner | yes |
 | `whisker` | full board, a win with `margin ≤ 1.5` | "By a whisker" | winner | no |
-| `untouched` | full board win, `ply ≥ 30`, the other seat's `caught` is 0 | "Never lost a stone" | winner | no |
+| `untouched` | full board win, `ply ≥ 30`, the other seat's `caught` is 0 | "Kept every stone" | winner | no |
 | `clean-three` | First Catch to 3, the other seat's `caught` is 0 | "Three to nothing" | winner | no |
 | `all-square` | full board draw by count | "Shared the pool exactly" | none | yes |
 
@@ -592,9 +593,9 @@ motion is reduced.
 
 | Item | Text and value |
 |---|---|
-| Preset `classic` | "Classic" — "The whole pool. Most stones and water wins." `{ game: 'area', komi: 7 }` |
-| Preset `quick` | "First Catch" — "First to catch a stone. Three minutes." `{ game: 'catch', target: 1 }` |
-| Preset `first-three` | "First to three captures" — "A longer chase. Three stones caught wins." `{ game: 'catch', target: 3 }` |
+| Preset `classic`, kind `classic` | "Classic" — "The whole pool. Most stones and water wins." `{ game: 'area', komi: 7 }` |
+| Preset `quick`, kind `quick` | "First Catch" — "First to catch a stone. Three minutes." `{ game: 'catch', target: 1 }` |
+| Preset `first-three`, kind `twist` | "First to three captures" — "A longer chase. Three stones caught wins." `{ game: 'catch', target: 3 }` |
 | Choice `game`, default `area` | "Game" — "Full pool" / "First Catch". Help: "First Catch has no counting at the end." |
 | Choice `target`, default 1 | "Stones to catch" — "One" / "Three". Help: "Only for First Catch." |
 | Choice `komi`, default 7 | "Light's head start" — "7 (a draw is possible)" / "6½" / "7½" / "None". Help: "Only for the full pool. Makes up for dark going first." |
@@ -643,8 +644,8 @@ quick passes would then pay out as a full game.
 
 - **Notifications (core):** "your turn" on a seat flip only. The second pass flips nothing, so the partner hears once,
   when marks are ready to check.
-- **Feed (core):** one line per finished, rewarded partner match, using the final scores, for example "Sam won at Go
-  9×9, 45 – 36". Feats with `feed: true` may join it. Solo never posts.
+- **Feed (core):** one line per finished, rewarded partner match, using the final scores, in core's own words: "finished Go
+  9×9 — this one goes to Sam, 45 – 36". Feats with `feed: true` may join it. Solo never posts.
 - **Stats (core):** games, wins, draws, best margin, by preset and by who started, Head Start matches counted apart,
   solo by level.
 - **`scoreLines`,** full board only: `Stones`, `Water`, and `Light's head start` (`komi` for light, 0 for dark; omitted
@@ -771,7 +772,7 @@ export default defineFeature({
 
 `def.ts` follows Four §11.2 with: `ruleSpecs` = the three choices; `presets` = all three; `headStarts` = three;
 `rulesPages`, `View`, `lobbyTop: FirstCatchDoor`, `coach`, `scoreLines`, `feats: (final) => featsOf(final)`;
-`bot: { connect, levels: ['ripple','swell','surge'] }`; `comfort: { looks: BOARD_LOOKS }`; `layout` from 3.3. The worker
+`bot: { connect, levels: ['ripple','swell','surge'], card: (l) => levelCard(botSpec, l), lines: TIDE_LINES }`; `comfort: { looks: BOARD_LOOKS }`; `layout` from 3.3. The worker
 is created only here.
 
 Build order: `rules.ts` with G and C vectors → `feats.ts` → `playout.ts`, `settle.ts`, `bot.ts` with tests →
@@ -831,8 +832,8 @@ vectors were produced by a reference implementation of section 4.
   with `passes: 1` and `caught [2,2]`: dark's forced pass ends it in a draw, reason `still`; with `[2,1]` dark wins.
 - **Position key:** empty board is 21 × `#`; changing any one cell changes the key; no key contains `"` or `\`; a match
   that straddles two keys in `seen` is not a repeat.
-- **Marks:** listing two cells of one group equals listing one; order does not matter; codes round-trip to the
-  lowest cell of each group; an empty crossing throws.
+- **Marks:** listing two cells of one group gives the same state as listing one; order does not matter; `canonDead` returns
+  the lowest cell of each group, ascending; `decode(encode(m))` equals `m` for every canonical move; an empty crossing throws.
 - **Contract:** wrong seat, wrong phase, occupied, off-board, fractional and after-the-end moves throw the lines in 4.9;
   `explainIllegal` is `null` exactly for moves `apply` accepts; `apply` works on a deep-frozen state; `describe` is
   never empty.
@@ -896,3 +897,15 @@ winner on both, `shot('first-catch')` → new Classic match → play G10, assert
 marker has **None are caught** → tap e8, `shot('marking')`, send → the other phone asserts 44 – 44 and both buttons,
 `shot('agree')` → Play on, assert no crosses on either → `- -`, mark e8, Agree → the same draw card on both,
 `shot('count')` → on A, First Catch against Ripple, one move, expect a reply within 3 s, `shot('solo')`.
+
+---
+
+## Changes
+
+After the first version, 26 December:
+
+- `encode` writes `dead` as given; `canonDead` makes marks canonical before they are proposed (4.9, 11.3). The old rule broke
+  core's round-trip law.
+- Feat `untouched` reads "Kept every stone"; its id is unchanged.
+- Presets have kinds; `layout.ownSounds`; bot `card` and `lines`; hints for moves that are not stones (3.2, 3.3, 6.3, 11.1).
+- Feed wording is core's (7).

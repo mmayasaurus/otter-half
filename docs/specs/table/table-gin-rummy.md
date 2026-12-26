@@ -23,7 +23,7 @@ is not (both 4.8), and a cap of 24 deals that guarantees every match ends (4.7).
 
 Ten cards each, one drawn, one let go, and a hand that slowly turns from rubble into three neat little families.
 Then somebody raps on the driftwood and both hands go face up. Gin Rummy is the card game couples play for
-decades because it asks for very little and remembers a lot: she never lets a seven go, he always knocks too soon.
+decades because it asks for very little and remembers a lot: one of you never lets a seven go, the other always knocks too soon.
 
 The table does the fiddly part. Melds arrange themselves, your unmatched total is always on show, lay-offs are
 found for you, and every point is written out in a line you can check. What is left is the part that belongs to
@@ -122,7 +122,7 @@ One column, no page scroll. Heights at 360 px wide; the shell gives about 436 px
 | Strip | 44 px | Left: the unmatched total. Right: one control: **Pass**, **Knock**, or **Arrange**. |
 | Hand | up to 195 px | `<Hand zone="hand" groups sortButton>`; ten cards in one row, eleven in two rows (kit layout). |
 
-`layout = { multiStep: true, minViewPx: 425, primaryLabel: 'Lay it down' }`. `multiStep` is used because it makes
+`layout = { multiStep: true, minViewPx: 425, primaryLabel: 'Lay it down', ownSounds: true }`. `multiStep` is used because it makes
 lift-then-lay behave the same whether or not the partner is present (4.8). If `--table-view-h` is under 425 px,
 the piles use `size="sm"` and the middle region shrinks to 96 px. Nothing is ever clipped or scrolled.
 
@@ -606,7 +606,10 @@ fixed hands with `MeldRow`, `Pile` and `PlayingCard`; static under reduced motio
 
 ### 6.2 Coach lines (eight; the captions in 3.3 are separate)
 
-The builder writes eight, each at most 70 characters, one idea each, none telling a player which card to choose. Examples:
+The builder writes eight, each at most 70 characters, one idea each, none telling a player which card to choose. They reach the shell through
+`def.coach(view, me)`, a pure function that shows a line when I hesitate for six seconds. It returns `null` in `offer`, and otherwise
+`COACH[(view.no * 2 + (view.phase === 'shed' ? 1 : 0)) % 8]`; the shell limits it to once per position
+and three per match. The captions of 3.3 are the View's own text and stay on screen. Examples:
 
 1. "Face cards are heavy. If a pair of kings hasn't grown by mid-hand, let them go."
 2. "Middle cards make the most runs. Sevens have many friends."
@@ -665,7 +668,7 @@ This module calls no platform service. It gives core `scores`, `outcome`, `feats
 - **Stats:** core's plays, wins, draws, best score, first or second mover, Head Start apart, solo by level.
 - **`scoreLines(final)`:** one row per scored hand, "Hand 3 · gin", points in the scorer's column and "–" in the other; washed-out hands are left out. With
   more than eight rows the oldest merge into "Hands 1–4" with their sums. With a Head Start the first row is "Head Start". For One hand, show the rows of the itemised score instead.
-- **`luck(turns, final)`** reads the unmasked `final.tally` and ignores `turns`:
+- **`luck(turns, final, names)`** reads the unmasked `final.tally` and ignores `turns`; `names` fills the headline:
 
 | Line | Values | Expected |
 |---|---|---|
@@ -708,7 +711,7 @@ All through `@/core/fx`; durations at 1×.
 - **No drag needed.** Everything works by tap and by keyboard: arrow keys in the hand, Enter to lift, Tab to **Lay it down**.
 - **Text at 200 %.** The strip wraps to two lines and the piles shrink; the panel scrolls inside itself.
 - **No timers.** Nothing in this game is timed.
-- **Settings.** No settings of its own. `def.comfort = { cards: CARD_OPTIONS.fourColour || CARD_OPTIONS.largeIndex, looks: [{ key: 'cardBack', label: 'Card backs', options: from CARD_BACKS }] }`. Large index gives 9 cards a row at 360 px, so a 10-card hand uses two rows; check that layout too.
+- **Settings.** No settings of its own. `def.comfort = { cards: CARD_OPTIONS, looks: [{ key: 'cardBack', label: 'Card backs', options: from CARD_BACKS }] }`. Large index gives 9 cards a row at 360 px, so a 10-card hand uses two rows; check that layout too.
 - **Privacy.** On my phone my hand is visible to anyone beside me; the one-phone curtain is the shell's job. Screen-reader names for the partner's cards are "face down".
 
 ---
@@ -746,7 +749,7 @@ All through `@/core/fx`; durations at 1×.
 |---|---|---|
 | `feature.ts` | manifest: `load: () => import('./App')`, `shelf: 'cards'`, `models: ['versus', 'async-turns']`, `minutes: [5, 30]`, `soloPlay: 'stand-in'`, `offlineSolo: true`, `needsPartner: false` | 25 |
 | `App.tsx` | `<TableGameScreen def={def} />` | 6 |
-| `def.ts` | wiring, the only file that creates the worker | 80 |
+| `def.ts` | wiring, the only file that creates the worker; `bot` also has `card: (l) => levelCard(botSpec, l)` and `lines: TIDE_LINES` | 80 |
 | `rules.ts` | types, engine, `knockOptions`, encode and decode, describe, explain | 420 |
 | `showdown.ts` | `resolveShowdown(handK, handD, meldsK, limit, rules, mult)`, pure | 90 |
 | `summary.ts` | `featsOf`, `scoreLinesOf`, `luckOf`, `itemise(show)` | 130 |
@@ -833,8 +836,8 @@ Take every shot at 360 px wide in both themes. Use the shell's roles and labels 
 
 ### 11.5 Assumptions about the kits, and what to do if one is wrong
 
-On the day this was written the core, bot and cards kits were partly built and the shell kit was not. The shell spec on disk ended after its section 4.15, so
-anything here that depends on its later sections was taken from its sections 1 to 4 and the Overview.
+The core, bot and cards kits are built; read their READMEs first. The shell spec is now complete, and its §11.5 grants what this game needs: the `names`
+argument of `luck`, `coach`, `ownSounds`, card comfort options, and `propose(m, { note })`.
 
 | Assumption | If it does not hold |
 |---|---|
@@ -843,9 +846,10 @@ anything here that depends on its later sections was taken from its sections 1 t
 | A discard may have `reveals: false` (4.8). This is the narrow reading of Core §4.1 rule 7. | Return true for `discard`. The card then needs **Lay it down** every time and cannot be taken back. Drop checklist item 14's first sentence and 2.3's **Take it back** rows. |
 | `propose(m, { direct: true })` commits an `explicit` move at once. | The pile proposes and the turn bar confirms. One extra tap a turn. |
 | Core strips `secret` for everyone but `event.seat`, and seals state, events and the undo copy. | Stop: this is the game's privacy. Raise it with core before going further. |
-| Core accepts the `one-hand` preset once its catalog row is added. | Ship it as a chip in Our Rules ("Play to: One hand") until the row lands. |
+| The new-match sheet lists `def.presets`, so `one-hand` works before its catalog row is added. | Ship it as a chip in Our Rules ("Play to: One hand"). |
+| Core shows my own move before the write has landed (Shell §4.7) and takes it back if it is lost. | For a stock draw, fly the card face down and turn it over once `session.busy` is false; for a knock, hold the raps until then. A lost write then shows nothing that was not earned. If the watchdog ends the batch first, finish the flip as View state. |
 | The commit floor is 6 each, so very short One hand matches pay nothing. | No change; the reward line comes from core. |
-| `TABLE_CAPS`: one-phone and Oops off, ghosts and shuffle checking on. | The module reads none of them. Ghosts stay off because the game defines `viewFor`. |
+| `TABLE_CAPS`: one-phone off; ghosts, shuffle checking and Oops (asking to take back a seen move) on. | The module reads none of them. Ghosts stay off because the game defines `viewFor`. |
 
 **Risks.**
 
@@ -874,3 +878,11 @@ itemised score, lay-offs, privacy tests or solo.
 - **One phone** when the kits offer it, checked with the curtain between turns.
 - **Fair Shake replay** of any finished hand, both sides open, stepping through draws.
 - Deadwood habits across matches ("Robin knocks at 6 on average"), shown only when both have opted in.
+
+## Changes
+
+Quality pass after the kits were built (nothing in the rules, state or move codes changed):
+
+- `luck` takes `names`; coach lines go through `def.coach`; `layout.ownSounds`; `bot.card` and `bot.lines`; `comfort.cards: CARD_OPTIONS`.
+- 11.5: brought up to date with the built kits; a drawn card or a knock is not shown face up while the write is in flight.
+- The deals and showdown vectors of 11.3 are unchanged.

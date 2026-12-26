@@ -144,7 +144,23 @@ export const sdk = {
 };
 
 const day = createDay({ now: () => clock, zone: 'UTC' });
-const notices = { partner: vi.fn(async () => 'n1'), clear: vi.fn(async () => undefined) };
+interface Notice { to: string; key: string | null; title: string }
+const INBOX = 'core.inbox';
+const noticeId = (to: string, key: string): string => `${to}.${key.replace(/[^A-Za-z0-9._-]/g, '-')}`.slice(0, 80);
+/** One inbox line per recipient and key; clear() removes both people's, as the real service does. */
+const notices = {
+  partner: vi.fn(async ({ key = null, title }: { key?: string | null; title: string }) => {
+    const to = session.partner?.id;
+    if (!to) return null;
+    const id = noticeId(to, key ?? `n${++ids}`);
+    await db.set(INBOX, id, { to, key, title });
+    return id;
+  }),
+  clear: vi.fn(async (key: string) => {
+    for (const person of [A, B]) await db.del(INBOX, noticeId(person.id, key));
+  }),
+  dismiss: vi.fn(async (id: string) => db.del(INBOX, id)),
+};
 const mineId = (key: string): string => `${me?.id}.${key}`;
 const getMine = (key: string, fallback: Json): Json => {
   const data = db.get('core.mysettings', mineId(key))?.data;
@@ -155,6 +171,10 @@ export const services = {
   day,
   useToday: () => useStore(() => day.today()),
   notify: notices,
+  useInbox() {
+    const all = useStore(() => db.list(INBOX));
+    return { items: all.map((d) => ({ id: d.id, ...(d.data as unknown as Notice) })).filter((item) => item.to === me?.id) };
+  },
   rewards: { grant: vi.fn(async () => undefined) },
   activity: { post: vi.fn(async () => undefined) },
   settings: { getMine, setMine },
@@ -184,7 +204,7 @@ export const fake = {
     presence = { online: true, at: null, lastSeen: null, state: {} };
     quietHours = DEFAULT_QUIET_HOURS;
     session = buildSession();
-    for (const spy of [notices.partner, notices.clear, services.rewards.grant, services.activity.post, setPresence]) spy.mockClear();
+    for (const spy of [notices.partner, notices.clear, notices.dismiss, services.rewards.grant, services.activity.post, setPresence]) spy.mockClear();
     changed();
   },
   /** Hand the phone to the other person. */
@@ -231,7 +251,10 @@ export const fake = {
     changed();
     errorListeners.forEach((fn) => fn({ code: 'refused', message: 'no', ops: [op] }));
   },
+  /** Titles in someone's inbox. */
+  inbox: (who: 'A' | 'B'): string[] =>
+    [...docs.values()].filter((d) => d.coll === INBOX).map((d) => d.data as unknown as Notice).filter((n) => n.to === (who === 'A' ? A : B).id).map((n) => n.title),
   data: (coll: string, id: string): Json | undefined => docs.get(path(coll, id))?.data,
   ids: (coll: string): string[] => [...docs.values()].filter((d) => d.coll === coll).map((d) => d.id).sort(),
-  collections: (): string[] => [...new Set([...docs.values()].map((d) => d.coll))].sort(),
+  collections: (): string[] => [...new Set([...docs.values()].map((d) => d.coll))].filter((coll) => coll !== INBOX).sort(),
 };

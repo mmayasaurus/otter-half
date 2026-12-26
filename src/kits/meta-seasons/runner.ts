@@ -145,6 +145,7 @@ export async function momentsTask(core: Core): Promise<void> {
 
 /** 5b and 7. What a path leaves behind: gift notices, the headline, and the finished path. */
 export async function pathMomentsTask(core: Core): Promise<void> {
+  let failure: unknown;
   for (const path of PATHS) {
     const { steps, claimable } = core.snap().paths.progress[path.id];
     const link = `/almanac/paths/${path.id}`;
@@ -164,17 +165,25 @@ export async function pathMomentsTask(core: Core): Promise<void> {
         dedupeKey: MARK.headline(path.id),
       });
     }
-    if (steps >= PATH_STEPS && (await mark(core, MARK.finished(path.id)))) {
+    if (steps >= PATH_STEPS && !core.snap().marks.has(MARK.finished(path.id))) {
+      // The card first: it is keyed by the path, so a second request changes nothing, and one that failed is asked again.
+      try {
+        await core.ports().saveCard?.({
+          kind: 'season-path', id: path.id, title: path.title, line: path.finishLine,
+          data: { pathId: path.id, season: path.season, icon: path.icon, headline: headline.name, day: core.snap().today },
+        });
+      } catch (e) {
+        failure ??= e;
+        continue;
+      }
+      if (!(await mark(core, MARK.finished(path.id)))) continue;
       core.ports().bump?.('meta-seasons.paths-walked');
       await post(core, {
         kind: 'path.finished', line: t('feed.finished', { path: path.title }), icon: path.icon, link, weight: 3, dedupeKey: MARK.finished(path.id),
       });
-      await core.ports().saveCard?.({
-        kind: 'season-path', id: path.id, title: path.title, line: path.finishLine,
-        data: { pathId: path.id, season: path.season, icon: path.icon, headline: headline.name, day: core.snap().today },
-      });
     }
   }
+  if (failure !== undefined) throw failure;
 }
 
 export interface Runner {

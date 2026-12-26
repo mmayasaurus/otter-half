@@ -53,7 +53,7 @@ export const S = {
     yesTitle: (item: string) => `${capital(theItem(item))} is ours`,
     incoming: (name: string) => `${name} spotted this. Shall we?`, outgoing: (name: string) => `Waiting for ${name}'s yes`,
     approving: 'One moment', later: 'Saving this one for later',
-    yes: 'Yes, let us', notNow: 'Not now', withdraw: 'Never mind',
+    yes: "Yes, let's", notNow: 'Not this tide', withdraw: 'Never mind',
     funds: 'Not enough Pearls yet. It will keep.', gone: 'That one is already settled.',
   },
 

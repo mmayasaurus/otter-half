@@ -156,7 +156,7 @@ All collections are written by the kit alone.
 
 | Collection | Id | Holds |
 |---|---|---|
-| `arcade-kit.bests` | `<game>.<variant>.<member>` | `{ score, at, comfort, seed, rulesVersion, runs }` |
+| `arcade-kit.bests` | `<game>.<variant>.<member>` | `{ score, at, comfort, seed, rulesVersion, runs, hold?, prev? }`; see below |
 | `arcade-kit.coopRecords` | `<game>.<key>` | `{ value, better, at }` |
 | `arcade-kit.challenges` | `<id>` | the header: game, seed, style, note, status, winner, scores, payout, seen |
 | `arcade-kit.entries` | `<challenge>.<member>` | chase entries with their try count |
@@ -170,13 +170,27 @@ All collections are written by the kit alone.
 | `arcade-kit.links` | `<game>.<variant>` | the live series |
 | `arcade-kit.drafts` | `<context key>.<member>` | private to its author |
 
+A best set by a sealed run carries `hold` (`d.<day>` or `c.<id>`) and, when there was one, `prev`: the best before it.
+Until that pair opens, `useBests` gives the partner `prev` (or nothing) and `useGhost` gives no ghost of it. The next
+best in an open run drops both fields. Read bests through `useBests`; it already applies this.
+
 Chase scores and ghosts are shared documents that the interface keeps quiet; only sealed documents are hidden by the
 server. The channel `arcade-kit.vs.<game>` carries live traffic.
 
 ## Differences from the spec
 
 **Additions.** `retryRun`, `markDailySeen`; `ArcadeShell` also takes `onRestart` (a "Dip again" row for free runs),
-`onContinueSolo` and `onSaveForLater`; `VersusLink.solo`; `DailyView.split` and `mixedRules`.
+`onContinueSolo`, `onSaveForLater` and `saved`; `VersusLink.solo`; `DailyView.split` and `mixedRules`.
+
+**Boards that save themselves.** `<ArcadeShell saved>` leaves without a question (a live round still asks) and drops
+"Applies to your next dip." from the comfort row. Use it for a jigsaw or a sketchbook, not for a scored run.
+
+**Lobby.** The Bests section is left out for a game without variants.
+
+**Settling.** Besides the triggers of spec 4.13, a page that stays open also wakes when the next open challenge expires.
+
+**The daily** can be played on its own day only, and `daily.both` is paid for a pair completed late, as the spec says.
+The shoreline reads this year and the last one.
 
 **Ids.** Scopes go through the spec's `docKey` rule, so the ones section 5 writes as `c.<id>` and `d.<day>` are stored as
 `c-<id>` and `d-<day>`.

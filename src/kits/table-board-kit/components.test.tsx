@@ -124,6 +124,13 @@ describe('Board', () => {
     expect(one('[data-tb-cell="1"]').getAttribute('aria-label')).toBe('house 2: 5 pebbles');
   });
 
+  it('follows a geometry that changes only its markings', () => {
+    show(<Board geometry={squareGrid(4, 4, { checkered: true })} tokens={[]} />);
+    expect(all('[data-tb-board] text')).toHaveLength(0);
+    show(<Board geometry={squareGrid(4, 4, { checkered: true, coords: true })} tokens={[]} />);
+    expect(all('[data-tb-board] text')).toHaveLength(8);
+  });
+
   it('gives custom pieces to the View, with a way back to the kit', () => {
     const seen: number[] = [];
     show(<Board geometry={G} tokens={TOKENS} renderToken={(t, px) => { seen.push(px); return t.id === 'a' ? <text>ship</text> : undefined; }} />);
@@ -375,6 +382,15 @@ describe('fingers', () => {
       expect(all('[data-tb-dragged]')).toHaveLength(0);
     }
     expect(onCell).not.toHaveBeenCalled();
+  });
+
+  it('a press that ended off the board does not swallow the next tap', () => {
+    show(<Board geometry={G} tokens={TOKENS} onCell={onCell} />);
+    pointer('pointerdown', 40, 40); // released where the board never hears of it
+    pointer('pointerdown', 120, 40);
+    pointer('pointerup', 120, 40);
+    click(120, 40);
+    expect(onCell).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it('pieces that may not be dragged still take taps', () => {

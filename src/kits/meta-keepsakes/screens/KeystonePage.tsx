@@ -55,7 +55,7 @@ function TierRow({ view, index }: { view: KeystoneView; index: number }) {
 
 export function KeystonePage({ id }: { id: string }) {
   const world = useWorld();
-  const { core: { registry }, keepsakes } = useLogbook();
+  const { core, core: { registry }, keepsakes } = useLogbook();
   const [busy, setBusy] = useState(false);
   const def = registry.keystone(id);
   if (!world) return null;
@@ -66,7 +66,9 @@ export function KeystonePage({ id }: { id: string }) {
   const mirror = 'mirror' in def.source;
   const show = (): void => {
     setBusy(true);
-    keepsakes.showPartner(def.id).then(() => toast(t('keystone.shown'), { icon: '🌊' })).finally(() => setBusy(false));
+    keepsakes.showPartner(def.id)
+      .then(() => toast(t('keystone.shown'), { icon: '🌊' }), (error: unknown) => core.ports.report('showing a stone', error))
+      .finally(() => setBusy(false));
   };
   return (
     <Screen
