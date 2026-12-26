@@ -3,6 +3,7 @@ import type { PhotoInfo } from './model';
 import { Outbox, infoOf, localEntry, resolveOrder, type Landing, type OutboxIO, type OutboxItem, type OutboxTarget, type StagedPhoto } from './outbox';
 
 class Offline extends Error {}
+class Refused extends Error { constructor(readonly limit: 'day' | 'size') { super(limit); } }
 const photo = (slot: string): StagedPhoto => ({ slot, full: new Blob([`${slot}-full`]), thumb: new Blob([`${slot}-thumb`]), w: 1600, h: 1200 });
 const target = (id: string): OutboxTarget => ({ type: 'memory', kid: `k.${id}`, source: { module: 'us-memories', kind: 'memory', id, title: '' } });
 
@@ -11,7 +12,7 @@ function setup(over: Partial<OutboxIO> = {}, stored: OutboxItem[] = []) {
   const landed: { kid: string; photos: string[]; info: Record<string, PhotoInfo> }[] = [];
   let disk: OutboxItem[] = stored;
   let serial = 0;
-  const state = { online: true, landing: 'landed' as Landing };
+  const state = { online: true, landing: 'landed' as Landing, today: '2026-12-25' };
   const io: OutboxIO = {
     read: async () => disk,
     write: async (items) => { disk = items; },
@@ -28,6 +29,8 @@ function setup(over: Partial<OutboxIO> = {}, stored: OutboxItem[] = []) {
     },
     online: () => state.online,
     isOffline: (e) => e instanceof Offline,
+    limitOf: (e) => (e instanceof Refused ? e.limit : null),
+    today: () => state.today,
     newKey: () => `item${++serial}`,
     ...over,
   };
@@ -102,6 +105,34 @@ describe('outbox', () => {
     expect(s.io.upload).toHaveBeenCalledTimes(6);
     await s.box.dropFailed();
     expect(s.box.waiting()).toBe(0);
+    warn.mockRestore();
+  });
+
+  it('rests until the next day when the server has had enough, and counts no try', async () => {
+    const s = setup();
+    const real = s.io.upload;
+    s.io.upload = vi.fn(async () => { throw new Refused('day'); });
+    await s.box.put(target('m'), [localEntry('a')], [photo('a')]);
+    await s.box.run();
+    await s.box.run();
+    expect(s.io.upload).toHaveBeenCalledTimes(1);
+    expect(s.box.resting()).toBe(true);
+    expect(s.box.snapshot()[0]).toMatchObject({ tries: 0 });
+    expect(s.box.snapshot()[0]?.failed).toBeFalsy();
+    s.io.upload = real;
+    s.state.today = '2026-12-26';
+    await s.box.run();
+    expect(s.box.resting()).toBe(false);
+    expect(s.landed).toHaveLength(1);
+  });
+
+  it('does not try a picture again that will never fit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const s = setup({ upload: vi.fn(async () => { throw new Refused('size'); }) });
+    await s.box.put(target('m'), [localEntry('a')], [photo('a')]);
+    await s.box.run();
+    expect(s.io.upload).toHaveBeenCalledTimes(1);
+    expect(s.box.snapshot()[0]).toMatchObject({ failed: true });
     warn.mockRestore();
   });
 

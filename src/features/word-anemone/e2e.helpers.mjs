@@ -21,7 +21,12 @@ export const addAll = async (page, words) => {
   }
 };
 export const dev = (page, fn, arg) => page.evaluate(([f, x]) => window.__anemone[f](x), [fn, arg]);
-export const playable = (page) => page.waitForFunction(() => (window.__anemone?.words(1).length ?? 0) > 0, null, { timeout: 90_000 });
+/** The ring and its words are there, and no sheet is in the way (on a slow start the how-to can show for a moment). */
+export const playable = async (page) => {
+  await page.waitForFunction(() => (window.__anemone?.words(1).length ?? 0) > 0, null, { timeout: 90_000 });
+  await page.waitForTimeout(600);
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, { timeout: 60_000 });
+};
 export const strip = (page) => page.getByTestId('found-strip');
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const clearEntry = (page) => button(page, 'Delete').click({ delay: 800 });

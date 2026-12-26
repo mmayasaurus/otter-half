@@ -13,7 +13,8 @@ import { DEFAULT_TONES, LookContext, useBoardLook, type BoardLookContext } from 
 import { FOCUS_INNER, boardTheme, pieceStyle } from './looks';
 import { GhostRing, HIDDEN_WHILE_HELD, MARK_ORDER, MarkLayer, StrokeLine, type PlacedMark } from './Marks';
 import { fadeIn, start } from './motion';
-import { DRAG_MIN_CELL_PX, GLIDE_HOME_MS, LOUPE_MAX_CELL_PX, usePress } from './riders/press';
+import { placesOf, type Place } from './places';
+import { DRAG_MIN_CELL_PX, GLIDE_HOME_MS, LOUPE_MAX_CELL_PX, usePress, type DragView } from './riders/press';
 import { Loupe } from './riders/Loupe';
 import { FADE_MS, lookKey, sameTokens } from './scene';
 import { markSpot } from './riders/points';
@@ -112,7 +113,10 @@ export function Board(p: BoardProps): ReactElement {
   useLayoutEffect(() => controller?.connect(host), [controller, host]);
   useLayoutEffect(() => (root.current ? registerBoard(root.current, setLinked) : undefined), []);
 
-  const drawn = useMemo(() => (scene ? scene.tokens.filter((t) => cellOf(g, t.cell)) : tokens), [scene, tokens, g]);
+  const current = scene?.tokens;
+  const flying = scene?.flying;
+  const drawn = useMemo(() => current?.filter((t) => cellOf(g, t.cell)) ?? tokens, [current, tokens, g]);
+  const places = useMemo(() => placesOf(g, drawn, flip, flying), [g, drawn, flip, flying]);
   useFadeIns(pieces, drawn, g, flip, fallback, scene?.running ?? false);
 
   // ---- input ----
@@ -129,7 +133,7 @@ export function Board(p: BoardProps): ReactElement {
     return { cell: outside > 0 ? null : cellAt(g, (x / r.width) * g.width, (y / r.height) * g.height, flip), x, y, outside };
   }, [g, flip]);
   const press = usePress({
-    locate, dragFrom: (c) => draggable && Boolean(canDrag?.(c)), onDragStart: p.onDragStart, onDrag, loupe: useLens, onCell,
+    locate, dragFrom: (c) => draggable && Boolean(canDrag?.(c)), onDragStart: p.onDragStart, onDrag, loupe: useLens, onCell, ownsTouch: draggable || useLens,
   });
   const { drag, lens } = press;
   const [roving, setRoving] = useState<CellId | null>(null);
@@ -199,7 +203,7 @@ export function Board(p: BoardProps): ReactElement {
   const layerIds = [`tb${uid}-low`, `tb${uid}-high`] as const;
   const markProps = { g, flip, theme, still: reduced };
   const viewBox = `0 0 ${g.width} ${g.height}`;
-  const dragged = drag ? [...drawn].reverse().find((t) => t.cell === drag.from) : undefined;
+  const dragged = drag ? places.findLast((p) => p.token.cell === drag.from) : undefined;
 
   return (
     <LookContext value={look}>
@@ -226,8 +230,8 @@ export function Board(p: BoardProps): ReactElement {
         <svg ref={pieces} viewBox={viewBox} aria-hidden="true" className="pointer-events-none absolute inset-0 block size-full overflow-visible">
           <g id={layerIds[1]}>
             <TokenLayer
-              g={g} flip={flip} tokens={drawn} motions={scene?.motions} lifted={scene?.lifted} theme={theme} scale={scale} fallback={fallback}
-              rotateSide={p.rotateSide ?? null} dimToken={dragged?.id ?? null} render={p.renderToken}
+              g={g} flip={flip} places={places} motions={scene?.motions} pins={scene?.pins} lifted={scene?.lifted} theme={theme} scale={scale} fallback={fallback}
+              rotateSide={p.rotateSide ?? null} dimToken={dragged?.token.id ?? null} render={p.renderToken}
             />
             {scene && <ExtraLayer extras={scene.extras} g={g} paws={false} />}
             <MarkLayer {...markProps} layer="high" marks={placed} />
@@ -245,9 +249,9 @@ export function Board(p: BoardProps): ReactElement {
         {drag && dragged && (
           <svg
             viewBox="-50 -50 100 100" aria-hidden="true" data-tb-dragged="" className="pointer-events-none absolute z-20 block overflow-visible"
-            style={dragStyle(drag, g, flip, scale)}
+            style={dragStyle(drag, dragged, scale)}
           >
-            {p.renderToken?.(dragged, scale) ?? <KitArt token={dragged} fallback={fallback} />}
+            {p.renderToken?.(dragged.token, scale) ?? <KitArt token={dragged.token} fallback={fallback} />}
           </svg>
         )}
         {p.overlay !== undefined && p.overlay !== null && <div className="pointer-events-none absolute inset-0">{p.overlay}</div>}
@@ -261,11 +265,9 @@ export function Board(p: BoardProps): ReactElement {
   );
 }
 
-function dragStyle(drag: { from: CellId; x: number; y: number; home: boolean }, g: Geometry, flip: boolean, scale: number): CSSProperties {
-  const cell = cellOf(g, drag.from) as Cell;
-  const size = (scale * cell.r) / 42;
-  const [hx, hy] = flipPoint(g, cell.x, cell.y, flip);
-  const [x, y, s] = drag.home ? [(hx * scale) / 100, (hy * scale) / 100, 1] : [drag.x, drag.y - LIFT_PX, DRAG_SCALE];
+function dragStyle(drag: DragView, from: Place, scale: number): CSSProperties {
+  const size = (scale * from.cell.r) / 42;
+  const [x, y, s] = drag.home ? [(from.x * scale) / 100, (from.y * scale) / 100, 1] : [drag.x, drag.y - LIFT_PX, DRAG_SCALE];
   return {
     width: size, height: size, left: 0, top: 0, transform: `translate(${x - size / 2}px, ${y - size / 2}px) scale(${s})`,
     ...(drag.home ? { transition: `transform ${GLIDE_HOME_MS}ms ease-out` } : {}),

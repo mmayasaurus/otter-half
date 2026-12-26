@@ -146,8 +146,8 @@ export function AnemoneRing({ heart, order, swirl, idle, mood, moodKey, spelled,
         <span>{heart.toUpperCase()}</span>
         <i aria-hidden="true" />
       </button>
-      {mood === 'gulp' && !still && <span key={moodKey} className="wan-ripple" aria-hidden="true" />}
-      {mood === 'bloom' && <span key={moodKey} className="wan-ripple" data-big="true" aria-hidden="true" />}
+      {mood === 'gulp' && !still && <span key={`gulp${moodKey}`} className="wan-ripple" aria-hidden="true" />}
+      {mood === 'bloom' && <span key={`bloom${moodKey}`} className="wan-ripple" data-big="true" aria-hidden="true" />}
       {crowned && (
         <svg viewBox="0 0 80 60" className="wan-crown-art" style={{ width: 0.2 * size, top: c - 0.24 * size }} aria-hidden="true">
           <Crown x={40} y={46} size={64} />

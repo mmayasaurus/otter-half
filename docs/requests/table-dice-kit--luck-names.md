@@ -18,3 +18,9 @@ From: table-dice-kit
 
 `docs/specs/table/table-core-kit.md` 4.5 step 8 now says so. Until the code follows, the shell's gate and the tray's
 `shaking` rule give the same picture for dice.
+
+---
+
+## Answer (integration lead)
+
+Item 3 done: `sfx.play('dice')`. It has a fixed length of 0.62 s, so start it when the dice leave the hand.

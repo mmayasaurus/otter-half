@@ -9,6 +9,7 @@ import { Plan } from './screens/Plan';
 import { VoyageScreen } from './screens/Voyage';
 
 const DevHandle = import.meta.env.DEV ? lazy(async () => ({ default: (await import('./data/devtools')).DevHandle })) : null;
+const WidgetPreview = import.meta.env.DEV ? lazy(async () => ({ default: (await import('./data/WidgetPreview')).WidgetPreview })) : null;
 
 export default function App(): ReactNode {
   useCovePresence();
@@ -22,6 +23,7 @@ function Routes(): ReactNode {
   if (plan) return <Plan key={plan.destinationId} destinationId={plan.destinationId ?? ''} />;
   const voyage = nav.match('/v/:voyageId');
   if (voyage) return <VoyageScreen id={voyage.voyageId ?? ''} />;
+  if (WidgetPreview && nav.match('/dev-widget')) return <Suspense fallback={null}><WidgetPreview /></Suspense>;
   if (nav.match('/log')) return <Log />;
   return nav.match('/') ? <Lookout /> : <Redirect />;
 }

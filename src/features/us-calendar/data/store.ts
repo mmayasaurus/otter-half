@@ -1,13 +1,13 @@
 // Every write to plans and Someday ideas (spec 4.4–4.7, 5.7). Plain optimistic writes only: all of it works offline.
 import { db, newId, now, type BatchOp } from '@/core/sdk';
 import { notify } from '@/core/services';
-import { keep, moment, unkeep } from '@/kits/us-common-kit';
+import { keep, moment, unkeep, type KeepInput } from '@/kits/us-common-kit';
 import { addDays, keyBetween, restore, softDelete, sortByPos } from '@/kits/us-plan-kit';
 import {
   EVENTS, EXCEPTIONS, SOMEDAY, eventRef, exceptionId, isWrapped, occRef, occRoute, routes,
   type CalEvent, type CalException, type EventFields, type LocalDay, type Occ, type OccState, type Row, type Rule, type SomedayIdea,
 } from '../model';
-import { buildOcc, planPatternChange, type PatternChange } from '../logic/expand';
+import { buildOcc, nextOccDay, planPatternChange, type PatternChange } from '../logic/expand';
 import { diffFields, exceptionPatch } from '../logic/change';
 import { background, json, type Actor } from './core';
 import { digestKey, queueDigest } from './digest';
@@ -57,10 +57,18 @@ function writeException(eventId: string, occDay: LocalDay, patch: object): Promi
     : db.merge(EXCEPTIONS, id, json({ ...base, ...patch }));
 }
 
+/** What the scrapbook gets from a date night or a trip. */
+export const keepsakeOf = (o: Occ): KeepInput =>
+  ({ day: o.day, kind: o.kind === 'trip' ? 'trip' : 'date', title: o.title, by: o.kind === 'trip' ? o.who : 'both', source: occRef(o) });
+
 // ── edit ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const clearedOutcome = (occ: Occ, dayChanged: boolean): Pick<OccState, 'outcome' | 'happenedAt'> | object =>
-  (dayChanged && (occ.state.outcome || occ.state.happenedAt) ? { outcome: null, happenedAt: null } : {});
+/** A new day starts a date night afresh: its answer goes, and so does the keepsake of the day it did not happen on. */
+function clearedOutcome(occ: Occ, dayChanged: boolean): Pick<OccState, 'outcome' | 'happenedAt'> | object {
+  if (!dayChanged || !(occ.state.outcome || occ.state.happenedAt)) return {};
+  dropKeepsake(occ);
+  return { outcome: null, happenedAt: null };
+}
 
 /** Save a one-off. `before` is what the editor loaded; only the fields that changed are written. */
 export function saveOneOff(occ: Occ, before: EventFields, after: EventFields, repeat: Rule | null): void {
@@ -87,7 +95,7 @@ export function previewSeries(
   ev: Row<CalEvent>, occDay: LocalDay, after: EventFields, repeat: Rule | null, exceptions: readonly Row<CalException>[], today: LocalDay,
 ): { plan: PatternChange; drops: number } {
   const plan = planPatternChange(ev, exceptions, { occDay, day: after.day, endDay: after.endDay ?? null, repeat }, today);
-  const resets = new Set(plan.mode === 'finished' ? [] : plan.resets);
+  const resets = new Set('resets' in plan ? plan.resets : []);
   const drops = exceptions.filter((x) => resets.has(x.id) && (x.data.cancelled || Object.keys(x.data.patch ?? {}).length > 0)).length;
   return { plan, drops };
 }
@@ -96,7 +104,7 @@ export function previewSeries(
 export function saveSeries(ev: Row<CalEvent>, occDay: LocalDay, before: EventFields, after: EventFields, plan: PatternChange, by: Actor): string {
   const { day: _d, endDay: _e, ...fields } = diffFields(before, after);
   const was = currentOcc(ev.id, occDay) ?? buildOcc(ev, occDay);
-  const resets: BatchOp[] = plan.mode === 'finished' ? []
+  const resets: BatchOp[] = !('resets' in plan) ? []
     : plan.resets.map((id) => ({ op: 'merge', coll: EXCEPTIONS, id, patch: { deletedAt: now(), deletedBy: by.me.id } }));
   const shown = (id: string): Occ | null => {
     const row = eventRow(id);
@@ -140,30 +148,49 @@ export function patchOccState(occ: Pick<Occ, 'eventId' | 'occDay'>, patch: OccSt
 
 const quietDown = (key: string): void => background('clearing a notice', notify.clear(digestKey(key)));
 
-const dropKeepsake = (o: Occ): void => {
+function dropKeepsake(o: Occ): void {
   if (o.state.happenedAt || o.state.keptAt) background('taking back a keepsake', unkeep(occRef(o)));
-};
+}
+/** After Undo, or "Put it back": what was in the scrapbook returns to it. */
+function keepAgain(o: Occ | null): void {
+  if (!o) return;
+  if (o.kind === 'date' && o.state.happenedAt) background('keeping a date', keep(keepsakeOf(o)));
+  if (o.kind === 'trip' && o.state.keptAt) background('keeping a trip', keep(keepsakeOf(o)));
+}
+/** Every occurrence of a plan that has something of its own in the scrapbook. */
+function keptOccs(ev: Row<CalEvent>): Occ[] {
+  const own = ev.data.repeat ? [] : [buildOcc(ev, null)];
+  const days = db.list<CalException>(EXCEPTIONS)
+    .filter((x) => x.data?.eventId === ev.id && x.data.deletedAt == null && !x.data.cancelled).map((x) => buildOcc(ev, x.data.occDay, { id: x.id, data: x.data }));
+  return [...own, ...days].filter((o) => o.state.happenedAt || o.state.keptAt);
+}
+
+/** The occurrence a notice about a whole plan talks about: for a series, the next one from today. */
+function spokenOcc(ev: Row<CalEvent>, today: LocalDay): Occ {
+  if (!ev.data.repeat) return buildOcc(ev, null);
+  const exceptions = db.list<CalException>(EXCEPTIONS).filter((x) => x.data?.eventId === ev.id).map((x) => ({ id: x.id, data: x.data }));
+  const day = nextOccDay(ev, exceptions, today) ?? ev.data.day;
+  return buildOcc(ev, day, exceptions.find((x) => x.data.occDay === day));
+}
 
 /** A whole plan. Returns its undo. */
 export function removeEvent(id: string, by: Actor): () => void {
   const ev = eventRow(id);
   if (!ev) return () => undefined;
-  const shown = buildOcc(ev, ev.data.repeat ? ev.data.day : null);
+  const shown = spokenOcc(ev, by.today);
+  const kept = keptOccs(ev);
   background('removing a plan', softDelete(EVENTS, id, by.me.id));
   const idea = ev.data.fromSomeday ? db.get<SomedayIdea>(SOMEDAY, ev.data.fromSomeday) : undefined;
   const linked = idea?.data?.scheduledAs === id;
   if (idea && linked) background('returning an idea', db.merge(SOMEDAY, idea.id, { scheduledAs: null, scheduledOn: null }));
-  dropKeepsake(shown);
-  for (const x of db.list<CalException>(EXCEPTIONS)) {
-    if (x.data?.eventId === id && (x.data.happenedAt || x.data.keptAt)) dropKeepsake(buildOcc(ev, x.data.occDay, { id: x.id, data: x.data }));
-  }
+  kept.forEach(dropKeepsake);
   quietDown(id);
   queueDigest(id, shown, null, routes.day(shown.day));
   return () => {
     background('putting a plan back', restore(EVENTS, id));
     if (idea && linked) background('scheduling an idea', db.merge(SOMEDAY, idea.id, { scheduledAs: id, scheduledOn: ev.data.day }));
-    if (shown.state.happenedAt && shown.kind === 'date') background('keeping a date', keep({ day: shown.day, kind: 'date', title: shown.title, by: 'both', source: occRef(shown) }));
-    queueDigest(id, null, currentOcc(id, ev.data.repeat ? ev.data.day : null), routes.event(id));
+    kept.forEach(keepAgain);
+    queueDigest(id, null, currentOcc(id, shown.occDay), routes.event(id));
   };
 }
 
@@ -176,8 +203,14 @@ export function cancelOcc(occ: Occ & { occDay: LocalDay }): () => void {
   queueDigest(occ.key, occ, null, routes.day(occ.day));
   return () => {
     background('putting a day back', db.merge(EXCEPTIONS, id, { cancelled: null }));
+    keepAgain(currentOcc(occ.eventId, occ.occDay));
     queueDigest(occ.key, null, currentOcc(occ.eventId, occ.occDay), occRoute(occ));
   };
+}
+/** From Settings, or from the page of a plan that is gone. */
+export function restoreOcc(eventId: string, occDay: LocalDay): void {
+  background('putting a day back', db.merge(EXCEPTIONS, exceptionId(eventId, occDay), { cancelled: null }));
+  keepAgain(currentOcc(eventId, occDay));
 }
 
 /** This day and everything after it. Returns its undo. */
@@ -186,15 +219,24 @@ export function endSeriesBefore(occ: Occ & { occDay: LocalDay }, by: Actor): () 
   if (!ev?.data.repeat) return () => undefined;
   if (occ.occDay === ev.data.day) return removeEvent(occ.eventId, by);
   const until = ev.data.repeat.until ?? null;
+  // Ending it on a day gone by still frees the days ahead, and those are the news.
+  const spoken = occ.day < by.today ? spokenOcc(ev, by.today) : occ;
+  const kept = keptOccs(ev).filter((o) => o.occDay !== null && o.occDay >= occ.occDay);
   background('ending a series', db.merge(EVENTS, occ.eventId, { repeat: { until: addDays(occ.occDay, -1) } }));
-  queueDigest(occ.key, occ, null, routes.day(occ.day));
+  kept.forEach(dropKeepsake);
+  queueDigest(spoken.key, spoken, null, routes.day(spoken.day));
   return () => {
     background('extending a series', db.merge(EVENTS, occ.eventId, { repeat: { until } }));
-    queueDigest(occ.key, null, currentOcc(occ.eventId, occ.occDay), occRoute(occ));
+    kept.forEach(keepAgain);
+    queueDigest(spoken.key, null, currentOcc(spoken.eventId, spoken.occDay), occRoute(spoken));
   };
 }
 
-export const restoreEvent = (id: string): void => background('putting a plan back', restore(EVENTS, id));
+export function restoreEvent(id: string): void {
+  background('putting a plan back', restore(EVENTS, id));
+  const ev = eventRow(id);
+  if (ev) keptOccs(ev).forEach(keepAgain);
+}
 
 // ── date nights ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -205,7 +247,7 @@ export function sayYes(occ: Occ, by: Actor): boolean {
   const at = now();
   patchOccState(occ, { outcome: { yes: { [by.me.id]: at }, no: null }, ...(first ? { happenedAt: at } : {}) });
   if (first) {
-    background('keeping a date', keep({ day: occ.day, kind: 'date', title: occ.title, by: 'both', source: occRef(occ) }));
+    background('keeping a date', keep(keepsakeOf(occ)));
     moment('calendar.date-kept', { about: occRef(occ), quiet: true });
   }
   return first;

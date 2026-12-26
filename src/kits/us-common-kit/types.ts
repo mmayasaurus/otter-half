@@ -29,6 +29,8 @@ export interface PlaceInfo {
 }
 export interface TogetherProfile {
   togetherSince?: LocalDay;
+  /** when togetherSince was last changed (epoch ms); written by the kit */
+  sinceSetAt?: number;
   /** "we're apart right now"; either partner can flip it */
   apartMode: boolean;
   places: Record<MemberId, PlaceInfo>;
@@ -40,7 +42,7 @@ export interface TogetherProfile {
   currency: string;
 }
 export type ProfilePatch = {
-  [K in keyof TogetherProfile]?: K extends 'places' ? Record<MemberId, Partial<PlaceInfo>> : TogetherProfile[K] | null;
+  [K in keyof Omit<TogetherProfile, 'sinceSetAt'>]?: K extends 'places' ? Record<MemberId, Partial<PlaceInfo>> : TogetherProfile[K] | null;
 };
 
 /** Raft-wide cumulative numbers ("Our numbers"). Only ever go up. Never per person. */

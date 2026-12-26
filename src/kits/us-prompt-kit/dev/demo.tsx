@@ -1,5 +1,5 @@
 // The kit's own page. Open it plain for a gallery of everything (no sign-in needed), or with ?bench=main for the
-// two-phone bench. ?theme=dark presets the theme and ?part=Answers shows one part. Development only.
+// two-phone bench. ?theme=dark presets the theme, ?part=Answers shows one part and ?text=200 doubles the text. Development only.
 import { StrictMode, useMemo, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,6 +19,7 @@ const query = new URLSearchParams(location.search);
 const theme = query.get('theme');
 if (theme) document.documentElement.dataset.theme = theme;
 const only = query.get('part');
+if (query.get('text') === '200') document.documentElement.style.fontSize = '200%';
 
 const ME: Member = { id: 'demo-me', name: 'Pebble', color: '#1e9e94', otter: otterLookFrom('pebble'), joinedAt: 1 };
 const THEM: Member = { id: 'demo-them', name: 'Marlow', color: '#e8674f', otter: otterLookFrom('marlow'), joinedAt: 2 };
@@ -59,6 +60,7 @@ function Cards(): ReactElement {
       <PromptCard prompt={dealt(P.finish, { source: 'echo', echoOf: { day: '2026-03-14' } })} size="compact" />
       <Note>Veiled on this phone</Note>
       <PromptCard prompt={dealt(P.text, { veiled: !open })} onUnveil={() => setOpen(true)} />
+      <PromptCard prompt={dealt(P.finish, { veiled: true, veiledFor: 'retired' })} />
       <Note>Table size</Note>
       <PromptCard prompt={P.text} size="table" />
     </>
@@ -76,7 +78,7 @@ function Answers(): ReactElement {
       {forms.map(([key, prompt, more]) => (
         <Card key={key}>
           <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2"><Note>{key}</Note><Chip size="sm" selected={isComplete(prompt, values[key])}>{isComplete(prompt, values[key]) ? 'complete' : 'not yet'}</Chip></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><Note>{key}</Note><Chip size="sm" selected={isComplete(prompt, values[key])}>{isComplete(prompt, values[key]) ? 'complete' : 'not yet'}</Chip></div>
             {key !== 'finish' && <p className="font-display text-xl text-ink">{prompt.text.replace('{partner}', THEM.name)}</p>}
             <AnswerInput prompt={prompt} value={values[key]} onChange={(v) => set((s) => ({ ...s, [key]: v }))} {...more} />
           </div>

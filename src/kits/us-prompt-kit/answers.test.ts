@@ -60,6 +60,14 @@ describe('summarize', () => {
       'leaning sun', 'leaning sun', 'all the way sun', 'all the way sun',
     ]);
   });
+  it('fills in the names, and never leaves a token when there are none', () => {
+    const q = { ...one, options: ['After {partner}', 'Before {partner}', 'With {me}'] };
+    expect(summarize(q, { form: 'pick-one', pick: 0 }, { me: 'Ann', partner: 'Ben' })).toBe('After Ben');
+    expect(summarize(q, { form: 'pick-one', pick: 0 })).toBe('After your partner');
+    expect(summarize({ ...finish, text: 'A sound that tells me {partner} is happy is…' }, { form: 'finish', text: 'humming {me}' }, { me: 'Ann', partner: 'Ben' }))
+      .toBe('A sound that tells me Ben is happy is humming {me}');
+    expect(summarize({ ...slide, slider: { left: 'all {partner}', right: 'all me' } }, { form: 'slider', at: 5 }, { me: 'Ann', partner: 'Ben' })).toBe('all the way all Ben');
+  });
   it('never throws on data from a newer app', () => {
     expect(formOf({ form: 'hologram' as AnswerForm })).toBe('text');
     expect(formOf({ form: 'photo' })).toBe('text');

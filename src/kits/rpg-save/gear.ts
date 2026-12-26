@@ -148,6 +148,7 @@ export function gearApi(x: Ctx): Part {
           if (isWorn(read.hero(me), uid)) throw new RpgError('stale', 'take it off first');
           if (isPledged(uid)) throw new RpgError('stale', 'half of a craft is waiting on it');
           const mats = breakdownYield(item.data, c);
+          if (!Object.keys(mats).length) throw new RpgError('invalid', 'this one cannot be broken down');
           return {
             ops: [
               store.casDel('items', item), ...matOps(x, me, mats, 1),

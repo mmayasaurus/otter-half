@@ -91,6 +91,16 @@ describe('DiceTray tumble', () => {
     expect(animate.tumble).toHaveBeenCalledTimes(3);
   });
 
+  it('clicks once for every die at 2×, spaced so the platform keeps each one', () => {
+    const at: number[] = [];
+    let ms = 0;
+    vi.mocked(sfx.play).mockImplementation(() => void at.push(ms));
+    tray({ dice: [1, 2, 3, 4, 5, 6], rolling: true, rollId: 1, speed: 2 });
+    for (ms = 1; ms < 1000; ms++) wait(1);
+    vi.mocked(sfx.play).mockReset();
+    expect(at).toEqual([250, 282, 314, 346, 378, 410]);
+  });
+
   it('jumps to the end when skipped, still calling onSettled once and silencing the rest', () => {
     const onSettled = vi.fn();
     tray({ rolling: true, rollId: 1, onSettled });

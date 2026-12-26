@@ -19,6 +19,23 @@ export default async function ({ a, b, shot, step, expect, open, log }) {
     return { live: day?.live ?? 0, bottled: day?.bottled ?? 0 };
   };
   let bottled = 0;
+  // When each of A's touches left, and how long B's answer took: tells a slow machine from a phone that never answers.
+  const leftAt = new Map();
+  const answeredIn = new Map();
+  a.on('websocket', (ws) => {
+    const read = (f) => {
+      if (!String(f.payload).includes('"meta-home.touch"')) return {};
+      return JSON.parse(String(f.payload)).d ?? {};
+    };
+    ws.on('framesent', (f) => {
+      const d = read(f);
+      if (d.t === 'touch') leftAt.set(d.id, Date.now());
+    });
+    ws.on('framereceived', (f) => {
+      const d = read(f);
+      if (d.t === 'ack' && leftAt.has(d.id)) answeredIn.set(d.id, Date.now() - leftAt.get(d.id));
+    });
+  });
   const touch = (page, id) => page.locator(`[data-touch=${id}]`).first();
 
   await step('the shell shows the Float at / on both phones', async () => {
@@ -36,8 +53,10 @@ export default async function ({ a, b, shot, step, expect, open, log }) {
 
   // On a brand-new Raft the shell may publish "unseen" until the next screen change: see
   // docs/requests/meta-home--presence-stuck-unseen.md. Once the levels are stored, a fresh start publishes the truth.
+  // Motion is off for the live touch: drawn in software on a busy machine, the animations alone outlast the 1.5 s.
   await step('both phones open again with their privacy levels stored', async () => {
     for (const p of [a, b]) {
+      await p.emulateMedia({ reducedMotion: 'reduce' });
       await expect.poll(async () => (await docsOf(p, 'meta-settings.privacy')).length, { timeout: 60_000 }).toBe(1);
       await p.goto('about:blank');
       await open(p);
@@ -53,9 +72,10 @@ export default async function ({ a, b, shot, step, expect, open, log }) {
     for (let tries = 0; ; tries++) {
       before = await sentByA(a);
       await touch(a, 'coo').click();
-      const landed = await a.getByText('Landed').first().waitFor({ timeout: 6000 }).then(() => true, () => false);
+      const landed = await a.getByText('Landed').first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
       if (landed) break;
-      log(`coo ${tries + 1} was not answered in time`);
+      const id = [...leftAt.keys()].at(-1);
+      log(`coo ${tries + 1} did not land: ${!id ? 'never left as a live touch' : answeredIn.has(id) ? `answered after ${answeredIn.get(id)} ms` : 'no answer within 15 s'}`);
       expect(tries).toBeLessThan(4);
       await a.waitForTimeout(3000);
     }
@@ -65,6 +85,7 @@ export default async function ({ a, b, shot, step, expect, open, log }) {
     if (before.bottled === 0) expect(JSON.stringify(await docsOf(b, 'core.inbox'))).not.toContain('meta-home.touch');
   });
   await shot('coo-landed');
+  for (const p of [a, b]) await p.emulateMedia({ reducedMotion: null });
 
   await step('B leaves; two chirps become one waiting item', async () => {
     await b.goto('about:blank');

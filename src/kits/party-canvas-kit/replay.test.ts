@@ -75,7 +75,9 @@ describe('Player', () => {
     expect(p.tick(399, 1)).toBe(false);
     expect(p.tick(1, 1)).toBe(true);
     expect(p.tick(1000, 1)).toBe(false);
+    expect(p.remaining(1)).toBe(0);
     p.play();
+    expect([p.remaining(1), p.remaining(4)]).toEqual([3700, 1450]);
     expect([p.at, p.playing]).toEqual([0, true]);
     p.seek(1500);
     p.tick(100, 1);

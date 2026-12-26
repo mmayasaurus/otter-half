@@ -25,11 +25,11 @@ export interface PairScene {
   canRemove: boolean;
 }
 
-/** "today at 19:05", "tomorrow at 07:30", otherwise "14 Feb"; `on` adds the preposition a date needs. */
+/** "today at 19:05", "tomorrow at 07:30", otherwise "14 Feb"; `on` adds the preposition a date needs. For moments to come. */
 export function whenPhrase(at: number, now: number, on: boolean): string {
   const today = localDayOf(now);
   const gap = dayGap(today, localDayOf(at));
-  if (gap <= 0) return `today at ${clockLabel(at)}`;
+  if (gap === 0) return `today at ${clockLabel(at)}`;
   if (gap === 1) return `tomorrow at ${clockLabel(at)}`;
   return `${on ? 'on ' : ''}${dayLabel(localDayOf(at), today)}`;
 }
@@ -51,16 +51,27 @@ export function pairScene(state: PairState<unknown>, o: { name: string; now: num
   let text: { line: string; spoken: string };
   let open: PairScene['open'];
   if (theirs?.removed) text = say('theyRemoved', 'theyRemoved');
-  else if (mine?.removed) text = say('iRemoved', 'iRemoved');
+  else if (mine?.removed) {
+    // They may still have answered after I took mine away. That answer is theirs to give and mine to read.
+    if (readable && !seen) {
+      text = say('lateAnswer', 'lateAnswer');
+      open = 'letter';
+    } else if (theirs && !readable && state.waiting === 'sync') text = say('sync', 'theirsWaitingSync');
+    else if (theirs && !readable && state.waiting === 'rule') text = say('rule', 'theirsOnlyRule');
+    else text = say('iRemoved', 'iRemoved');
+  }
   else if (status === 'empty') text = say('empty', 'empty');
   else if (status === 'mine-only') {
     if (mine?.openToPartner === 'released') text = say('authorReleased', 'mineReleased');
     else if (mine?.openToPartner === 'lapsed') text = say('authorLapsed', 'mineLapsed');
-    else if (state.opensAt !== undefined) text = say('rule', 'mineOnlyRule');
+    else if (state.opensAt !== undefined) {
+      text = o.now >= state.opensAt ? say('authorRule', 'mineRuleOpen') : say('rule', 'mineOnlyRule');
+    }
     else text = o.waiting ? { line: o.waiting, spoken: fill(PAIR_SPOKEN.mineOnly, vars) } : say('waiting', 'mineOnly');
   } else if (status === 'theirs-only') {
     if (readable) {
-      text = say(theirs?.via === 'released' ? 'sentAhead' : 'letter', theirs?.via === 'released' ? 'theirsAhead' : 'theirsLetter');
+      text = theirs?.via === 'released' ? say('sentAhead', 'theirsAhead')
+        : theirs?.via === 'rule' ? say('ruleOpen', 'theirsRuleOpen') : say('letter', 'theirsLetter');
       if (!seen) open = 'letter';
     } else if (state.waiting === 'sync') text = say('sync', 'theirsWaitingSync');
     else if (state.waiting === 'rule') text = say('rule', 'theirsOnlyRule');
@@ -73,12 +84,14 @@ export function pairScene(state: PairState<unknown>, o: { name: string; now: num
     else text = say('sync', 'bothWaitingSync');
   } else text = { line: '', spoken: PAIR_SPOKEN.revealed };
 
-  const sealedMine: ClamState = mine?.openToPartner === 'released' || mine?.openToPartner === 'lapsed' ? 'ajar' : 'sealed';
+  const over = mine?.openToPartner === 'released' || mine?.openToPartner === 'lapsed'
+    || (mine?.openToPartner === 'rule' && state.opensAt !== undefined && o.now >= state.opensAt);
+  const sealedMine: ClamState = over ? 'ajar' : 'sealed';
   const scene: PairScene = {
     ...text,
     mine: !mine ? 'dim' : mine.removed || status === 'revealed' ? 'open' : status === 'both' && mine.openToPartner === 'pair' ? 'sealed' : sealedMine,
     theirs: !theirs ? 'dim' : theirs.removed ? 'open' : status === 'revealed' ? 'open'
-      : status === 'theirs-only' && readable ? (seen ? 'open' : 'ajar') : 'sealed',
+      : (status === 'theirs-only' || mine?.removed) && readable ? (seen ? 'open' : 'ajar') : 'sealed',
     glowMine: open === 'together',
     glowTheirs: open !== undefined || (status === 'theirs-only' && !readable),
     showTheirBody: readable && (status === 'revealed' || (status === 'theirs-only' && seen)),

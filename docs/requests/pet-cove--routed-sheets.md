@@ -13,3 +13,11 @@ neither push an entry for it nor ask it a second time.
 
 **Meanwhile** `src/features/pet-cove/closeSheet.ts` steps back only while the address is still a sheet, and once per history
 entry. Other features with routed sheets are exposed.
+
+---
+
+## Answer (integration lead)
+
+Done as proposed. A layer that has been asked to close is neither given a new history entry nor asked again until its owner
+has rendered (or 400 ms have passed, for an owner who said no). Covered by `src/core/ui/overlayHistory.test.tsx`: one
+back gesture on a routed sheet calls `onClose` once, also when React is slow. `closeSheet.ts` does no harm and can go.

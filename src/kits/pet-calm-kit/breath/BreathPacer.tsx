@@ -13,6 +13,7 @@ import { clearCheckpoint, saveCheckpoint } from '../session/checkpoint';
 import { CHECKPOINT_EVERY_MS } from '../session/core';
 import { DEFAULT_COUNT_AFTER_SEC } from '../session/math';
 import { useWakeLock } from '../session/useWakeLock';
+import { useTapGuard } from '../tap';
 import type { BreathCues, BreathPacerProps, BreathPhaseKind, CalmCueKind, PaceOpts } from '../types';
 import { BasisChip } from './BasisChip';
 import { hasHolds } from './clock';
@@ -23,6 +24,8 @@ import { RIPPLE_AMP, gaugeLevel } from './scene-math';
 import { SwellScene, type SwellHandle } from './SwellScene';
 
 const PROGRESS_EVERY_MS = 250;
+/** Begin, Pause and Resume share one spot: the second half of a double tap presses nothing. */
+const TAP_GUARD_MS = 500;
 const CUE_FOR: Record<BreathPhaseKind, CalmCueKind> = { in: 'in', 'top-up': 'top-up', hold: 'hold', out: 'out', rest: 'hold' };
 
 /** The few facts React renders from. Changes only on a phase, a state change or a new countdown number. */
@@ -278,15 +281,16 @@ function Pacer(props: BreathPacerProps) {
   // ---- sound unlock -----------------------------------------------------------------------------
 
   useEffect(() => {
-    if (!soundWaiting || autoBegin) return;
+    if (!soundWaiting) return;
+    // "Tap anywhere" means anywhere, also on something that keeps its taps to itself.
     const unlock = () => setSoundWaiting(false);
-    window.addEventListener('pointerdown', unlock, { once: true });
-    window.addEventListener('keydown', unlock, { once: true });
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
     return () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
+      window.removeEventListener('pointerdown', unlock, true);
+      window.removeEventListener('keydown', unlock, true);
     };
-  }, [soundWaiting, autoBegin]);
+  }, [soundWaiting]);
 
   useWakeLock(keepAwake && (shown.view === 'breathing' || shown.view === 'lead-in' || shown.view === 'waiting'));
 
@@ -297,9 +301,16 @@ function Pacer(props: BreathPacerProps) {
     step();
     checkpoint();
   };
-  const begin = act((e, t) => e.begin(t));
-  const pause = act((e, t) => e.pause(t));
-  const resume = act((e, t) => e.resume(t));
+  const guard = useTapGuard(TAP_GUARD_MS);
+  /** The main button turns into another one under the thumb. Hiding the page still pauses at once. */
+  const swap = (fn: () => void) => () => {
+    if (guard.closed()) return;
+    guard.arm();
+    fn();
+  };
+  const begin = swap(act((e, t) => e.begin(t)));
+  const pause = swap(act((e, t) => e.pause(t)));
+  const resume = swap(act((e, t) => e.resume(t)));
   const finish = act((e, t) => e.finish(t));
 
   const setPace = (patch: PaceOpts) => {
@@ -345,55 +356,58 @@ function Pacer(props: BreathPacerProps) {
       data-phase={view === 'breathing' ? shown.kind : undefined}
       data-still={reduced ? 'true' : undefined}
     >
-      <SwellScene ref={swell} label={sceneText} floaters={floaters} fx={fx} still={reduced} className="flex-1">
-        <div
-          role="progressbar"
-          aria-label={shown.timeLeft}
-          aria-valuetext={shown.timeLeft}
-          className="absolute inset-x-5 top-3 h-1.5 overflow-hidden rounded-pill"
-          style={{ background: 'color-mix(in srgb, var(--oh-ink) 16%, transparent)' }}
-        >
-          <div ref={sessionFill} className="h-full origin-left rounded-pill bg-primary" style={{ transform: 'scaleX(0)' }} />
-        </div>
-        {showSoundLine && (
-          <p className="pointer-events-none absolute inset-x-0 top-7 text-center text-sm font-bold text-ink">{PACER_COPY.tapForSound}</p>
-        )}
-        {autoBegin && view === 'paused' && (
-          <button type="button" aria-label={PACER_COPY.resume} className="absolute inset-0 flex items-end justify-center pb-5" onClick={resume}>
-            <span className="inline-flex min-h-11 items-center gap-2 rounded-pill bg-surface px-5 font-bold text-ink shadow-card">
-              <Play size={18} strokeWidth={2.4} aria-hidden="true" />
-              {PACER_COPY.resume}
-            </span>
-          </button>
-        )}
-        {autoBegin && showSoundLine && (
-          <button type="button" aria-label="Turn on sound" className="absolute inset-0" onClick={() => setSoundWaiting(false)} />
-        )}
-      </SwellScene>
+      {/* Only this part gives way, and only it ever scrolls: the controls below always stay on screen. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto" data-pacer-view>
+        <SwellScene ref={swell} label={sceneText} floaters={floaters} fx={fx} still={reduced}>
+          <div
+            role="progressbar"
+            aria-label={shown.timeLeft}
+            aria-valuetext={shown.timeLeft}
+            className="absolute inset-x-5 top-3 h-1.5 overflow-hidden rounded-pill"
+            style={{ background: 'color-mix(in srgb, var(--oh-ink) 16%, transparent)' }}
+          >
+            <div ref={sessionFill} className="h-full origin-left rounded-pill bg-primary" style={{ transform: 'scaleX(0)' }} />
+          </div>
+          {showSoundLine && (
+            <p className="pointer-events-none absolute inset-x-0 top-7 text-center text-sm font-bold text-ink">{PACER_COPY.tapForSound}</p>
+          )}
+          {autoBegin && view === 'paused' && (
+            <button type="button" aria-label={PACER_COPY.resume} className="absolute inset-0 flex items-end justify-center pb-5" onClick={resume}>
+              <span className="inline-flex min-h-11 items-center gap-2 rounded-pill bg-surface px-5 font-bold text-ink shadow-card">
+                <Play size={18} strokeWidth={2.4} aria-hidden="true" />
+                {PACER_COPY.resume}
+              </span>
+            </button>
+          )}
+          {autoBegin && showSoundLine && (
+            <button type="button" aria-label="Turn on sound" className="absolute inset-0" onClick={() => setSoundWaiting(false)} />
+          )}
+        </SwellScene>
 
-      {reduced && view !== 'ready' && view !== 'done' && (
-        <div className="mx-5 h-4 shrink-0 overflow-hidden rounded-pill bg-cove-soft" data-gauge aria-hidden="true">
-          <div ref={gaugeFill} className="h-full origin-left bg-cove" style={{ transform: 'scaleX(0)' }} />
-        </div>
-      )}
-
-      <div className="flex min-h-[8.25rem] shrink-0 flex-col items-center justify-center px-4 text-center">
-        {view === 'ready' ? (
-          <>
-            <h2 className="font-display text-2xl leading-tight text-ink">{pattern.name}</h2>
-            <BasisChip pattern={pattern} />
-            <SafetyNote kind="breath" compact />
-          </>
-        ) : (
-          <Words
-            view={view}
-            count={shown.count}
-            words={cues.words || reduced ? phaseWords(pattern, shown.kind) : null}
-            closing={closing}
-            phaseFill={phaseFill}
-            secondsText={secondsText}
-          />
+        {reduced && view !== 'ready' && view !== 'done' && (
+          <div className="mx-5 h-4 shrink-0 overflow-hidden rounded-pill bg-cove-soft" data-gauge aria-hidden="true">
+            <div ref={gaugeFill} className="h-full origin-left bg-cove" style={{ transform: 'scaleX(0)' }} />
+          </div>
         )}
+
+        <div className="flex min-h-[132px] shrink-0 flex-col items-center justify-center px-4 text-center">
+          {view === 'ready' ? (
+            <>
+              <h2 className="font-display text-2xl leading-tight text-ink">{pattern.name}</h2>
+              <BasisChip pattern={pattern} />
+              <SafetyNote kind="breath" compact />
+            </>
+          ) : (
+            <Words
+              view={view}
+              count={shown.count}
+              words={cues.words || reduced ? phaseWords(pattern, shown.kind) : null}
+              closing={closing}
+              phaseFill={phaseFill}
+              secondsText={secondsText}
+            />
+          )}
+        </div>
       </div>
 
       {controls !== 'none' && (
@@ -423,7 +437,7 @@ function Pacer(props: BreathPacerProps) {
             )}
           </div>
           {!live && (
-            <div className="flex min-h-12 justify-center">
+            <div className="flex min-h-[48px] justify-center">
               {shown.started && view !== 'done' && (
                 <Button variant="ghost" onClick={finish}>
                   {PACER_COPY.finish}

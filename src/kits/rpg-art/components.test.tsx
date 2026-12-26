@@ -94,6 +94,10 @@ describe('HeroFigure', () => {
     expect(moves(<NodeGlyph kind="camp" state="next" key="n" />)).toBe(false);
     expect(moves(<ItemIcon baseId="gear-oar-plain" rarity={3} key="i" />)).toBe(false);
   });
+  it('draws the figure when ids and lists make no sense', () => {
+    const plain = show(<HeroFigure look={look} animate={false} />).innerHTML;
+    expect(show(<HeroFigure look={look} animate={false} aura={'frosted' as 'lit'} gearArt={null as unknown as string[]} />).innerHTML).toBe(plain);
+  });
   it('uses its default size when the size makes no sense', () => {
     for (const size of [0, -4, NaN, Infinity]) expect(show(<HeroFigure look={look} size={size} />).querySelector('svg')!.getAttribute('width')).toBe('96');
   });
@@ -135,6 +139,10 @@ describe('icons', () => {
     expect(warnings).not.toHaveBeenCalled();
     for (let i = 0; i < 3; i++) expect(show(<ItemIcon baseId="comet" key={i} />).querySelector('svg')!.dataset.art).toBe('parcel');
     expect(warnings).toHaveBeenCalledTimes(1);
+  });
+  it('marks tarred and ink things for a pale rim in Night Cove', () => {
+    const rimmed = ART_INDEX.gear.filter((id) => show(<ItemIcon baseId={id} />).querySelector('.rpga-rim-item'));
+    expect([...new Set(rimmed.map((id) => id.slice(id.lastIndexOf('-') + 1)))].sort()).toEqual(['dyed', 'ink', 'tarred']);
   });
   it('has four different frames, and pips that turn to diamonds at 4', () => {
     const frame = (rarity: Rarity) => show(<ItemIcon baseId="gear-oar-plain" rarity={rarity} />).querySelector('svg')!.innerHTML;
@@ -196,6 +204,18 @@ describe('Fx', () => {
     show(<p />);
     act(() => { vi.advanceTimersByTime(9000); });
     expect(early).not.toHaveBeenCalled();
+  });
+  it('fades the still frame itself, because the platform cuts CSS animations short', () => {
+    motion.reduced = true;
+    const animate = vi.fn((..._: unknown[]) => undefined);
+    const proto = SVGElement.prototype as unknown as { animate?: unknown };
+    const before = proto.animate;
+    proto.animate = animate;
+    try {
+      show(<Fx kind="splash" />);
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate.mock.calls[0]![1]).toMatchObject({ duration: 240 });
+    } finally { proto.animate = before; }
   });
   it('shows one still frame with reduced motion and is done by 260 ms', () => {
     motion.reduced = true;

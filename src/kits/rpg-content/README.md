@@ -10,7 +10,7 @@ Two entries, nothing else may be imported from outside:
 
 | Entry | For | Notes |
 |---|---|---|
-| `@/kits/rpg-content` | the app and packs | about 11 KB gzipped, eager; the core data is a separate lazy chunk of 32 KB |
+| `@/kits/rpg-content` | the app and packs | about 4 KB gzipped, eager, or 7 for a build that uses `CORE_IDS`; the core is a separate lazy chunk of about 35 KB |
 | `@/kits/rpg-content/testing` | `*.test.ts` files only | a test here fails if anything else in `src/` imports it |
 
 ## In a screen
@@ -47,7 +47,8 @@ The practice chapter `fx0` loads in development and tests only, and is not in th
 **Ids and constants.** `CORE_IDS` has every core id by kind, in order, without loading the core. Types: `ChapterId SkillId StatusId FamilyId LooseEndId
 MoveId MaterialId LootTableId NpcId TemperamentId`. `SYSTEM_FLAG` matches flags only the app writes. `HERO_NAME_MAX` is 12.
 
-**Helpers.** Pure; the same arguments give the same answer on both phones.
+**Helpers.** Pure and synchronous; the same arguments give the same answer on both phones. Those that take an index `c`, and `behaviorRules`, travel
+in the core chunk. Whoever has an index has them. Called before any core has loaded, they throw an error that says so.
 
 | | |
 |---|---|
@@ -112,6 +113,7 @@ Words no engine type has room for are lines of the index as well, for core and p
 - **Do** show `explainSkill`, never your own sentence about what a skill does.
 - **Do** handle `missing`: a chapter may not be in this build, and a phone may be offline.
 - **Do** use `defaultOrders` whenever a hero has none.
+- **Don't** use `CORE_IDS` in shipped code when an index is at hand (`c.all('skill')`): one use puts 3 KB into the eager part.
 - **Don't** import `core/…` or a pack directly. That pulls the whole lot into your chunk.
 - **Don't** keep a name in a document. Keep the id and look the name up. Splice names in codex entries are the one exception.
 - **Don't** delete or rename an id. Deprecate it (AUTHORING.md, "Lock and fingerprint").
@@ -145,13 +147,21 @@ gloves borrow the gansey picture, because there is no boot or glove shape (`docs
 - `lintText` takes a third argument, the placeholders to allow. `curveGate` takes `levels`; its rows also have `meanRounds` and `withoutMarks`.
 - "The Mumbles" is a retired name; the word "mumbles" is fine.
 - The gate's player stops chasing a wanderer once it is cornered.
+- `banter.fallback` is a rule of ours: every banter set needs an exchange that suits anybody, or some pairs would sit in silence.
+- `art.unused` also asks for `extras.looks` for every Loose End, every Snarl and any item whose shape has no words. NPCs are left out: `altText`
+  already gives a name, a species and a role.
+- `est` has a floor of 10 seconds, so a placeholder cannot ship.
+- One lowercase word without spaces inside free JSON counts as an id and is not linted.
 
-**Size.** The eager part is about 11 KB gzipped, not 4: `CORE_IDS` alone is 3.2, the helpers with their sentences 4.6, and the spec wants all of them
-callable without waiting. Nothing outside the Adventure imports this kit, so it does not add to the app's start. The core chunk is 32 KB (budget 40).
-Measured with a production build of an entry that imports everything, leaving out the engine and React.
+**Size.** The eager part keeps to the spec's 4 KB as long as nothing shipped uses `CORE_IDS`, and nothing does; with it, 7 KB. The spec counted the list
+in. `bundle.test.ts` makes a production build of an entry that uses every export and holds 4 KB, 8 KB with the list, and 40 KB for the core chunk. It leaves out what
+the app has anyway: the engine, React and Vite's preload helper (0.8 KB; with it a build of this kit alone is 4.8 KB).
 
 **Files.** Temperaments live in `core/origins.ts`.
 
 ## Tests
+
+`dev/demo.html` is a bench for looking at the words; `node scripts/play.mjs rpg-content` runs it on two phones, with a lost network.
+`cards.test.ts` plays every Loose End alone and checks that a rhythm on its rule card is the engine's.
 
 `node scripts/check.mjs rpg-content`. `RPG_GATE_FULL=1` runs the long gates (504 and 210 seeds, several minutes).

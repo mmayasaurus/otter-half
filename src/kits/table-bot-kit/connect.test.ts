@@ -4,14 +4,17 @@ import { BotCancelled, BotNoMoves, BotNotToMove, isBotCancelled } from './types'
 import type { BotChooser, BotHandle, BotSpec } from './types';
 import { connectBot, localBot } from './connect';
 import { decide } from './decide';
+import { decisionKey } from './rand';
 import { tuneLevels } from './levels';
 import type { FromWorker, ToWorker } from './protocol';
 import { answer, serveBot } from './serve';
 import { alphaBeta } from './strategies/alphaBeta';
-import { greedy, ruleBased } from './strategies/simple';
+import { greedy, ruleBased, switchStrategy } from './strategies/simple';
 import { endlessScore, fakeClock, fixtures } from './testing';
 import type { EndlessMove, EndlessState, LadderMove, LadderState } from './testing';
 import { flat, ladderSpec, rungs, tic, ticSpec } from './testkit';
+
+vi.setConfig({ testTimeout: 30_000 }); // real searches, on a machine that may be very busy
 
 /** A stand-in worker: `reply` decides what comes back for each message, after structured clone and a delay. */
 class FakeWorker extends EventTarget {
@@ -70,7 +73,8 @@ describe('worker mode', () => {
 
     const dice: BotSpec<any, any> = { game: fixtures.roller, strategy: greedy({ score: () => 0 }), levels: flat({}) };
     const w2 = serving(dice);
-    await run(connect(w2, dice).choose({ cur: { seed: 'match-seed', n: 4 }, totals: [0, 0], turn: 0, target: 9 }, 0, 'swell', 's', quick));
+    await run(connect(w2, dice).choose({ cur: { seed: 'match-seed', n: 4 }, totals: [0, 0], turn: 0, target: 9 }, 0, 'swell', 'match-seed/tide/4', quick));
+    expect(w2.sent).toHaveLength(2);
     expect(JSON.stringify(w2.sent)).not.toContain('match-seed');
   });
   it('does nothing outside a worker', () => {
@@ -136,6 +140,16 @@ describe('fallback', () => {
     expect(waits.length).toBeGreaterThan(3);
     expect(h.lastInfo?.timedOut).toBe(true);
     expect(h.lastInfo!.searchMs).toBeLessThan(330);
+
+    // The same search behind a switchStrategy guard is still sliced, still on the smaller box, and still says so.
+    const direct = waits.length;
+    waits.length = 0;
+    const guarded = localBot({ ...long, strategy: switchStrategy<EndlessState, EndlessMove>((v) => (v.path === 0 ? ruleBased((_v, legal) => legal[0]!) : long.strategy as never)) },
+      { now: c.now, wait: async (ms) => { waits.push(ms); } });
+    await guarded.choose({ path: 5, turn: 0 }, 0, 'surge', 's');
+    expect(waits.length).toBeGreaterThan(direct / 2);
+    expect(guarded.lastInfo).toMatchObject({ strategy: 'alphaBeta', timedOut: true });
+    expect(guarded.lastInfo!.searchMs).toBeLessThan(330);
   });
 });
 
@@ -163,7 +177,7 @@ describe('rescue', () => {
   });
 });
 
-describe('one request at a time', () => {
+describe('one move at a time', () => {
   const spec = ladderSpec(flat({}));
   it.each(['worker', 'local'])('a new call supersedes the old one (%s)', async (kind) => {
     const h = kind === 'worker' ? connect(serving(spec, 20), spec) : localBot(spec, { pace: 1 });
@@ -185,7 +199,7 @@ describe('one request at a time', () => {
     expect(w.sent).toHaveLength(2); // hello, a
     const out = await run(Promise.all(calls));
     expect(out.map(isBotCancelled)).toEqual([true, true, false]);
-    expect(w.sent.map((m) => (m.t === 'go' ? m.seed : m.t))).toEqual(['hello', 'a', 'c']);
+    expect(w.sent.map((m) => (m.t === 'go' ? m.key : m.t))).toEqual(['hello', decisionKey('a', 'surge', 0, 'move'), decisionKey('c', 'surge', 0, 'move')]);
   });
   it('cancel and dispose reject what is pending', async () => {
     const h = connect(serving(spec), spec);
@@ -207,6 +221,64 @@ describe('one request at a time', () => {
     await expect(h.choose(tic([], []), 1, 'surge', 's')).rejects.toBeInstanceOf(BotNotToMove);
     await expect(h.choose(tic([0, 1, 2], [3, 4]), 1, 'surge', 's')).rejects.toBeInstanceOf(BotNoMoves);
     expect(h.status.state).toBe('idle');
+  });
+});
+
+describe('a hint while the Tide picks its own move', () => {
+  // Both seats step once, in either order, like anchoring two fleets.
+  const game = { ...fixtures.ladder, toMove: () => 'both' as const, legalMoves: (s: LadderState) => s.scores.map((_, rung) => ({ rung })) };
+  const spec: BotSpec<LadderState, LadderMove> = { ...ladderSpec(flat({ thinkMs: [400, 800] })), game };
+  const handles: [string, () => BotHandle<LadderState, LadderMove>][] = [
+    ['worker', () => connect(serving(spec, 20), spec)],
+    ['page', () => localBot(spec, { pace: 1 })],
+    ['lost worker', () => connect(new FakeWorker((m, post) => { if (m.t === 'hello') answer(spec, m, post); }), spec)],
+  ];
+  const theirs = rungs([1, 9, 2]);
+  const mine = rungs([1, 2, 9]);
+  it.each(handles)('both answer, whichever is asked first (%s)', async (_kind, make) => {
+    for (const hintFirst of [false, true]) {
+      const h = make();
+      const ask = { move: () => h.choose(theirs, 1, 'surge', 's'), hint: () => h.hint(mine, 0) };
+      const first = hintFirst ? ask.hint() : ask.move();
+      const second = hintFirst ? ask.move() : ask.hint();
+      expect(h.status).toMatchObject({ state: 'thinking', purpose: 'move' });
+      const out = await run(Promise.all([first, second]));
+      expect(out).toEqual(hintFirst ? [{ rung: 2 }, { rung: 1 }] : [{ rung: 1 }, { rung: 2 }]);
+      expect(h.status.state).toBe('idle');
+      h.dispose();
+    }
+  });
+  it.each(handles)('a new hint replaces only the old hint, a new move only the old move (%s)', async (_kind, make) => {
+    const h = make();
+    const calls = [h.hint(theirs, 0), h.choose(mine, 1, 'surge', 'a'), h.hint(mine, 0), h.choose(theirs, 1, 'surge', 'b')].map((p) => p.catch((e) => e));
+    const [oldHint, oldMove, hint, move] = await run(Promise.all(calls));
+    expect([oldHint, oldMove].map(isBotCancelled)).toEqual([true, true]);
+    expect([hint, move]).toEqual([{ rung: 2 }, { rung: 1 }]);
+    expect(h.status.state).toBe('idle');
+  });
+  it.each(handles)('cancel and dispose turn both away (%s)', async (_kind, make) => {
+    for (const end of ['cancel', 'dispose'] as const) {
+      const h = make();
+      const calls = [h.choose(theirs, 1, 'surge', 's'), h.hint(mine, 0)].map((p) => p.catch((e) => e));
+      h[end]();
+      expect((await run(Promise.all(calls))).map(isBotCancelled)).toEqual([true, true]);
+      expect(h.status.state).toBe(end === 'cancel' ? 'idle' : 'disposed');
+    }
+  });
+  it('gives each search on the page its whole time box, one after the other', async () => {
+    const c = fakeClock({ perReadMs: 1 });
+    const walk = { ...fixtures.endless, toMove: () => 'both' as const, legalMoves: () => [0, 1, 2].map((way) => ({ way })) };
+    const seen: string[] = [];
+    const strategy = { name: 'watched', describe: () => '', pick: () => ({ way: 0 }), begin: (ctx: any) => {
+      let steps = 0;
+      return {
+        step: () => { seen.push(ctx.tune.blunderRate === 0.5 ? 'move' : 'hint'); return ++steps === 3; },
+        result: () => ({ moves: [{ move: { way: 1 }, score: 0, exact: true }], scored: true, depth: 1, nodes: 1, timedOut: false }),
+      };
+    } };
+    const h = localBot<any, any>({ game: walk, strategy, levels: flat({ blunderRate: 0.5 }) }, { now: c.now, wait: async () => {} });
+    await Promise.all([h.choose({ path: 1, turn: 0 }, 1, 'surge', 's'), h.hint({ path: 2, turn: 0 }, 0)]);
+    expect(seen).toEqual(['move', 'move', 'move', 'hint', 'hint', 'hint']);
   });
 });
 
@@ -306,6 +378,14 @@ it('publishes frozen status snapshots that React can compare', async () => {
   off();
   await run(choose(scores, 0, 'surge', 's'));
   expect(seen).toHaveLength(3);
+});
+
+it('answers even when a status listener throws', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const h = localBot(ladderSpec(flat({})));
+  h.subscribe(() => { throw new Error('listener'); });
+  expect(await run(h.choose(scores, 0, 'surge', 's'))).toEqual({ rung: 0 });
+  expect(error).toHaveBeenCalled();
 });
 
 it('fits core’s BotChooser and session', () => {

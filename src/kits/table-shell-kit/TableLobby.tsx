@@ -24,6 +24,8 @@ import './shell.css';
 /** The lobby only looks at the practice slot: a chooser that never answers keeps the Tide still. */
 const idleBot: BotChooser<unknown, unknown> = () => new Promise(() => {});
 export const IDLE = { bot: idleBot };
+/** The game without its compulsory moves: nor is one of mine played while nobody looks at the board. */
+export const useStillGame = <G extends AnyTableDef['game']>(game: G): G => useMemo(() => ({ ...game, forced: undefined }), [game]);
 
 const FINISHED_SHOWN = 5;
 const FORM_SHOWN = 5;
@@ -199,7 +201,7 @@ function MatchRow(
     <ListRow
       clamp={false} onClick={onOpen} chevron={false}
       leading={m.mode === 'team' ? <span className="flex items-center -space-x-2"><AvatarPair size={30} /><TideMark size={28} /></span> : <Avatar member={partner} size={44} decorative />}
-      title={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">{m.mode === 'team' ? 'Us vs the Tide' : `With ${partnerName}`}{m.myTurn && !m.shelvedBy && !asks && <Badge tone="play" variant="solid">{LOBBY.yourGo}</Badge>}</span>}
+      title={<span className="flex flex-wrap items-center gap-x-2 gap-y-1">{m.mode === 'team' ? ['Us vs the Tide', m.botLevel && TIDE_LEVELS[m.botLevel].name].filter(Boolean).join(' · ') : `With ${partnerName}`}{m.myTurn && !m.shelvedBy && !asks && <Badge tone="play" variant="solid">{LOBBY.yourGo}</Badge>}</span>}
       subtitle={
         <span className="flex flex-col gap-0.5">
           {status && <span className={cx(asks && 'font-bold text-ink')}>{status}</span>}
@@ -225,7 +227,7 @@ function FinishedRow({ r, nameOf, partnerName, onOpen }: { r: ResultRecord; name
 }
 
 function PracticeCard({ def, onOpen }: { def: AnyTableDef; onOpen(): void }): ReactElement {
-  const solo = useSoloSession(def.game, 'main', IDLE);
+  const solo = useSoloSession(useStillGame(def.game), 'main', IDLE);
   const { me, partner } = useSession();
   const ours = useOurRules(def.game.id, def.ruleSpecs);
   const [last, setLast] = useMySetting(LAST, NO_CHOICES);

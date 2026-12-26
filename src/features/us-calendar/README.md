@@ -38,7 +38,7 @@ nothing is written per occurrence until somebody changes, answers or comments on
 ## Known gaps
 
 - There is no server-side timer: a reminder needs one of the two phones open at or after its time (4.11). Settings says so.
-- Editing a tucked-in note, and moving it when its date changes, need a connection.
+- Editing a tucked-in note, and moving it when its date changes, need a connection. Taking it back does not.
 - An open editor asks before its own back arrow leaves. The phone's back gesture leaves at once; the shell has no guard.
 - A surprise is a courtesy: the plan itself is private to the planner, but its public half is an ordinary shared
   document. Calling a surprise off deletes the plan for good, so that has a question first and no Undo.

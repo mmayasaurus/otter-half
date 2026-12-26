@@ -2,7 +2,7 @@
 // prefix descent (binary search, no trie) and lazily built indexes.
 import { letterMask, letterPattern } from './marks';
 import { lettersOf } from './normalize';
-import { derivedStems, stems } from './stems';
+import { derivedStems, isFormOf, stems } from './stems';
 import type { DictScope, DictSources, Dictionary, LexiconView, PrefixRange, Tier, Word } from './types';
 
 export const SCOPE_LENGTHS: Readonly<Record<DictScope, readonly [number, number]>> = {
@@ -110,6 +110,10 @@ export function createDictionary(sources: DictSources): Dictionary {
     return tier === 'all' ? words : Object.freeze(words.filter((word) => inTier(word, tier)));
   };
 
+  const isDenied = (word: Word): boolean => deny.has(word);
+  // The familiar list was read by a person, so a look-alike there ('spicy') is only what it seems.
+  const isDeniedForm = (word: Word): boolean => isDenied(word) || (!familiar.has(word) && isFormOf(word, isDenied));
+
   // ---- lazy indexes ---------------------------------------------------------------------------------------
   let wordMasks: Int32Array | null = null;
   const masks = (): Int32Array => (wordMasks ??= Int32Array.from(all, letterMask));
@@ -183,16 +187,17 @@ export function createDictionary(sources: DictSources): Dictionary {
     inLexicon: (word) => lexicon.isVouched(word),
     isCommon: (word) => common.has(word),
     isFamiliar: (word) => familiar.has(word),
-    isDenied: (word) => deny.has(word),
+    isDenied,
+    isDeniedForm,
     isDeepFind: (word) =>
       scope !== 'five' &&
       word.length >= 4 &&
       base.has(word) &&
       !familiar.has(word) &&
-      !deny.has(word) &&
       !extra.has(word) &&
-      !stems(word).some((stem) => base.has(stem) || deny.has(stem)) &&
-      !derivedStems(word).some((stem) => familiar.has(stem) || deny.has(stem) || extra.has(stem)),
+      !isDeniedForm(word) &&
+      !stems(word).some((stem) => base.has(stem)) &&
+      !derivedStems(word).some((stem) => familiar.has(stem) || extra.has(stem)),
     tierOf: (word) => {
       if (common.has(word)) return 'common';
       if (familiar.has(word)) return 'familiar';

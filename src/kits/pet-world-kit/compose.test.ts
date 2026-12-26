@@ -75,6 +75,48 @@ describe('composeVoyageStory', () => {
     }
   });
 
+  it('never puts the sun in the night or the stars in the day', () => {
+    const lightOf = new Map([...PACK.lines.open, ...PACK.lines.travel, ...PACK.lines.aside, ...PACK.lines.home].map((l) => [l.id, l.light]));
+    const fits = (light: string | undefined, hour: string): boolean => !light || (light === 'sun' ? hour !== 'night' : /dusk|night/.test(hour));
+    const turned = { sun: 0, dark: 0 };
+    for (const d of DESTINATIONS) {
+      for (const timeOfDay of ['dawn', 'day', 'dusk', 'night'] as const) {
+        for (const shape of [SHAPES['solo she'], SHAPES['two paddlers'], SHAPES['paddler and rider']]) {
+          const seen: string[] = [];
+          let waited = false;
+          for (let i = 0; i < 16; i++) {
+            const s = compose({ seed: `l${i}`, destinationId: d.id, length: d.lengths.at(-1)!, timeOfDay, seen, season: 'gathering', crew: shape!.crew });
+            const where = `${d.id} ${timeOfDay} ${s.beats.join(' / ')}`;
+            const found = PACK.discoveries.find((x) => x.id === s.discoveryId)!;
+            const at = s.beatKinds.indexOf('discovery');
+            // the sentence that lets time pass is there exactly when it is needed
+            const turns = Object.values(PACK.lines.turn).flat().map((t) => t.replace('{crew}', '').replace(/\{they\}.*/, '').trim());
+            const turn = turns.some((t) => s.beats[at]!.includes(t));
+            expect(turn, where).toBe(!fits(found.light, timeOfDay));
+            if (turn) turned[found.light!]++;
+            // finds that suit the hour come first
+            if (i < 8) {
+              if (waited) expect(turn, where).toBe(true);
+              waited = turn;
+              seen.push(s.discoveryId);
+            }
+            // before the find it is the launch hour, after it whatever the find made of it, and no line disagrees
+            const told = s.lineIds.filter((id) => lightOf.get(id));
+            for (const id of told) {
+              const light = lightOf.get(id)!;
+              const before = !/^(aside|home):/.test(id);
+              if (before) expect(fits(light, timeOfDay) && !(timeOfDay === 'dusk' && light === 'dark' && found.light === 'sun'), where).toBe(true);
+              else expect(light === 'sun' ? found.light !== 'dark' && (timeOfDay !== 'night' || found.light === 'sun') : found.light !== 'sun', where).toBe(true);
+            }
+          }
+          expect(new Set(seen).size, `${d.id} ${timeOfDay}`).toBe(8);
+        }
+      }
+    }
+    expect(turned.sun).toBeGreaterThan(0);
+    expect(turned.dark).toBeGreaterThan(0);
+  });
+
   it('revisits the least visited thing first', () => {
     const d = destination('tall-green');
     const usage: Record<string, number> = {};
@@ -291,5 +333,27 @@ describe('pickLine and fillBlank', () => {
     expect(fillBlank('It was ____.', '   ')).toBe('It was ____.');
     expect(fillBlank('It was ____.', 'x'.repeat(90))).toBe(`It was ${'x'.repeat(60)}.`);
     expect(fillBlank('It said "____".', '$& hi')).toBe('It said "$& hi".');
+  });
+
+  it('ends the sentence once, however the answer ends', () => {
+    expect(fillBlank('It was ____.', 'wow!')).toBe('It was wow!');
+    expect(fillBlank('It was ____.', 'why?')).toBe('It was why?');
+    expect(fillBlank('It was ____.', 'so...')).toBe('It was so...');
+    expect(fillBlank('It was ____.', 'so\u2026')).toBe('It was so\u2026');
+    expect(fillBlank('It was ____.', '"ready?"')).toBe('It was "ready?"');
+    expect(fillBlank('It was ____.', 'cold, ')).toBe('It was cold.');
+    expect(fillBlank('It was ____.', 'cold (very)')).toBe('It was cold (very).');
+    expect(fillBlank('It is called "____".', 'Oh kelp.')).toBe('It is called "Oh kelp".');
+    expect(fillBlank('It is called "____".', '"Oh kelp"')).toBe('It is called "Oh kelp".');
+    expect(fillBlank('It said "____".', 'hush!')).toBe('It said "hush!".');
+    expect(fillBlank('It was ____.', '.')).toBe('It was .');
+  });
+
+  it('never cuts a joined emoji or an accent in half', () => {
+    const family = '\u{1F469}\u200D\u{1F469}\u200D\u{1F467}';
+    expect(fillBlank('It was ____.', 'x'.repeat(58) + family)).toBe(`It was ${'x'.repeat(58)}.`);
+    expect(fillBlank('It was ____.', 'x'.repeat(55) + family)).toBe(`It was ${'x'.repeat(55)}${family}.`);
+    expect(fillBlank('It was ____.', 'x'.repeat(59) + 'e\u0301')).toBe(`It was ${'x'.repeat(59)}.`);
+    expect(Array.from(fillBlank('____', 'e' + '\u0301'.repeat(80)))).toHaveLength(60);
   });
 });

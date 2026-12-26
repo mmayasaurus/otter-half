@@ -4,14 +4,14 @@ import { pebbles } from './fixtures/pebbles';
 import { buildResult, feedLines, headToHead, payoutFor, statsFor } from './results.logic';
 import type { Outcome, ResultRecord } from './types';
 
-const DAY = '2027-01-15';
+const DAY = new Date(T0).toISOString().slice(0, 10);
 const win = (winner: 0 | 1): Outcome => ({ kind: 'win', winner, reason: 'x' });
 const rec = (over: Partial<ResultRecord> = {}): ResultRecord => ({
   matchId: 'm1', game: 'table-reversi', mode: 'partner', finishedAt: T0, outcome: win(0), seats: [SAM, ROBIN], firstSeat: 0, commits: 30,
   feats: [], tags: {}, rewarded: true, weight: 2, ...over,
 });
 const brief = (r: ResultRecord, me = SAM) =>
-  payoutFor(r, me, DAY).map((p) => [p.key, p.shells ?? 0, p.pearls ?? 0, p.xp, p.uncapped ?? false]);
+  payoutFor(r, me).map((p) => [p.key, p.shells ?? 0, p.pearls ?? 0, p.xp, p.uncapped ?? false]);
 
 describe('payoutFor', () => {
   it('pays win, loss and draw alike', () => {
@@ -36,7 +36,7 @@ describe('payoutFor', () => {
       ['table:passport:table-reversi:m-sam', 10, 0, 0, true], ['table:passport:table-reversi', 0, 1, 20, true],
     ]);
   });
-  it('pays nothing below the floor', () => expect(payoutFor(rec({ rewarded: false }), SAM, DAY)).toEqual([]));
+  it('pays nothing below the floor', () => expect(payoutFor(rec({ rewarded: false }), SAM)).toEqual([]));
 });
 
 describe('statsFor', () => {

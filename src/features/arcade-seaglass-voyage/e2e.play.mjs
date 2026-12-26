@@ -130,7 +130,7 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await b.waitForTimeout(500);
     await reload(b);
     await expect(b.getByTestId('sgv-pips')).toHaveAttribute('data-left', '2', { timeout: 15_000 });
-    await b.evaluate(() => window.__sgv.autoplay(2));
+    await b.evaluate(async () => { await window.__sgv.nudge(); await window.__sgv.nudge(); });
     await expect(b.getByTestId('sgv-send-back')).toBeVisible();
     await b.getByRole('button', { name: 'Go get it.' }).click();
     await shot('14-send-back');
@@ -149,14 +149,11 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await shot('15-replay-paw');
     await expect(a.getByTestId('sgv-replay')).toHaveAttribute('data-over', 'true', { timeout: 30_000 });
     await shot('16-replay-end');
-    const helperWon = await a.getByText('The stars are yours.').isVisible();
-    if (!helperWon) await expect(a.getByTestId('sgv-replay-moves')).toHaveAttribute('data-moves', String(sent.movesLeft));
+    await expect(a.getByTestId('sgv-replay-moves')).toHaveAttribute('data-moves', String(sent.movesLeft));
     await a.getByRole('button', { name: 'Take it from here' }).click();
-    if (helperWon) await expect(a.getByTestId('sgv-outro')).toBeVisible();
-    else {
-      await expect(a.getByTestId('sgv-play')).toBeVisible();
-      expect((await peek(a)).movesLeft).toBe(sent.movesLeft);
-    }
+    await expect(a.getByTestId('sgv-play')).toBeVisible();
+    expect((await peek(a)).movesLeft).toBe(sent.movesLeft);
+    await shot('16b-taken-back');
   });
 
   await step('A plays fifteen moves of Tide 15 to the results', async () => {

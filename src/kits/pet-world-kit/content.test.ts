@@ -35,6 +35,7 @@ const everything: { where: string; t: string }[] = [
   ...poolLines.map((l) => ({ where: l.id, t: l.t })),
   ...lines.blank.map((l) => ({ where: `${l.id} prompt`, t: l.prompt })),
   ...Object.entries(lines.opinion).flatMap(([o, ts]) => ts.map((t, i) => ({ where: `opinion.${o}.${i + 1}`, t }))),
+  ...Object.entries(lines.turn).flatMap(([k, ts]) => ts.map((t) => ({ where: `turn.${k}`, t }))),
   ...Object.entries(lines.fallback).map(([k, t]) => ({ where: `fallback.${k}`, t })),
   ...discoveries.flatMap((d) => [
     { where: `${d.id} title`, t: d.title }, { where: `${d.id} inText`, t: d.inText }, { where: `${d.id} text`, t: d.text },
@@ -173,7 +174,41 @@ describe('fact cards', () => {
   });
 });
 
+/** Words that put the sun, or the dark, in the scene; a text with one of them has to say so, or be listed here. */
+const LIT = /\b(sun|sunny|sunlight|sunbeams?|moonlight|stars|shadows?|daylight|morning|evening|night|tonight|midnight|glow(?:ed|ing)?|lit|moon|gold)\b/i;
+const LIT_OK: Record<string, string> = {
+  'home:thanks-lift': 'talks about tomorrow',
+  'gb-glow-comb': 'a crumb of glimmer lights an ear at any hour',
+  'gb-moon-jelly': 'the name of the jelly', 'gb-night-heron': 'the name of the bird',
+};
+
+describe('light', () => {
+  it('is declared by every text that shows the sun or the dark', () => {
+    const named = [
+      ...[...lines.open, ...lines.travel, ...lines.aside, ...lines.home, ...lines.rev].filter((l) => !l.light && !l.when?.timeOfDay).map((l) => ({ where: l.id, t: l.t })),
+      ...discoveries.filter((d) => !d.light).map((d) => ({ where: d.id, t: d.text })),
+      ...SATCHEL_ITEMS.flatMap((s) => [{ where: s.id, t: s.tripLine }, { where: s.id, t: s.homeLine }]),
+    ];
+    expect(offenders((t, where) => LIT.test(t) && !LIT_OK[where], named)).toEqual([]);
+    expect(tally(discoveries.map((d) => d.light ?? 'any'))).toEqual({ any: 57, sun: 4, dark: 3 });
+    expect(lines.turn.sun).toHaveLength(3);
+    expect(lines.turn.dark).toHaveLength(3);
+  });
+
+  it('leaves every place finds, and every slot lines, at every hour', () => {
+    for (const d of DESTINATIONS) {
+      expect(discoveries.filter((x) => x.destinationId === d.id && !x.light).length, d.id).toBeGreaterThanOrEqual(5);
+      expect(lines.travel.filter((l) => l.dest === d.id && !l.needs && !l.light).length, d.id).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
+
 describe('lengths', () => {
+  it('keeps every sentence under 25 words', () => {
+    const long = everything.flatMap(({ where, t }) => t.split(/(?<=[.!?]"?)\s+/).map((s) => ({ where, t: s, n: s.split(/\s+/).filter((w) => /[\p{L}\p{N}{]/u.test(w)).length })));
+    expect(long.filter((s) => s.n >= 25).map((s) => `${s.n} ${s.where}: ${s.t}`)).toEqual([]);
+  });
+
   it('fits the cards', () => {
     const over = (max: number, items: { where: string; t: string }[]): string[] => items.filter((x) => x.t.length > max).map((x) => `${x.t.length} ${x.where}: ${x.t}`);
     expect(over(240, discoveries.map((d) => ({ where: d.id, t: d.text })))).toEqual([]);
@@ -207,7 +242,7 @@ describe('words', () => {
   it('keeps to past tense and to forms every otter has', () => {
     const templates = [
       ...poolLines.filter((l) => !l.id.startsWith('blank')).map((l) => ({ where: l.id, t: l.t })), ...neighbourLines,
-      ...discoveries.map((d) => ({ where: d.id, t: d.text })), ...SATCHEL_ITEMS.flatMap((s) => [{ where: s.id, t: s.tripLine }, { where: s.id, t: s.homeLine }]),
+      ...Object.values(lines.turn).flat().map((t) => ({ where: 'turn', t })), ...discoveries.map((d) => ({ where: d.id, t: d.text })), ...SATCHEL_ITEMS.flatMap((s) => [{ where: s.id, t: s.tripLine }, { where: s.id, t: s.homeLine }]),
     ];
     // "was" straight after a crew pronoun has to be {was}, so singular they reads right
     expect(offenders((t) => /\{(?:(?:a|b|home|me|other)\.)?[tT]hey\} (?:is|are|has|have|was|were|does|do)\b/.test(t), templates)).toEqual([]);
@@ -242,7 +277,7 @@ describe('every template fills for every crew', () => {
       if (other) env.other = other;
       const templates = [
         ...poolLines.filter((l) => (!l.needs || allowed[name].includes(l.needs)) && (other || !aboutIds.has(l.id))).map((l) => [l.id, l.t] as const),
-        ...neighbourLines.map((l) => [l.where, l.t] as const), ...discoveries.map((d) => [d.id, d.text] as const),
+        ...Object.values(lines.turn).flat().map((t) => ['turn', t] as const), ...neighbourLines.map((l) => [l.where, l.t] as const), ...discoveries.map((d) => [d.id, d.text] as const),
         ...SATCHEL_ITEMS.flatMap((s) => [[s.id, s.tripLine] as const, [s.id, s.homeLine] as const]),
       ];
       for (const [where, t] of templates) {

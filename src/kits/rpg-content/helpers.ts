@@ -1,6 +1,6 @@
 import { rollInt, rollKey } from '@/kits/rpg-engine';
-import type { Behavior, BanterSetDef, CallingId, ContentIndex, Id, KnackDef, SkillDef, StandingOrders, TwinDef } from '@/kits/rpg-engine';
-import { CORE_IDS, type SkillId } from './ids';
+import type { BanterSetDef, CallingId, ContentIndex, Id, KnackDef, SkillDef, StandingOrders, TwinDef } from '@/kits/rpg-engine';
+import { CALLINGS, type SkillId } from './ids';
 
 /** Skills a hero of this Calling knows at this level: the base ones, plus one Path's when `path` is given. */
 export function knownSkillsAt(c: ContentIndex, calling: CallingId, level: number, path?: Id): SkillId[] {
@@ -25,7 +25,7 @@ export function defaultOrders(c: ContentIndex, calling: CallingId, level: number
 
 /** The three Pair Knacks offered at a tier. The same on both phones, whoever is named first. */
 export function offerKnacks(c: ContentIndex, a: CallingId, b: CallingId, tier: 1 | 2 | 3, campaignSeed: string): [Id, Id, Id] {
-  const order = CORE_IDS.callings as readonly CallingId[];
+  const order = CALLINGS as readonly CallingId[];
   const [first, second] = order.indexOf(a) <= order.indexOf(b) ? [a, b] : [b, a];
   const pool = (c.all('knack') as (KnackDef & { deprecated?: true })[]).filter((k) => k.tier === tier && !k.deprecated);
   const tagged = (calling: CallingId): Id => {
@@ -58,46 +58,6 @@ export function twinActive(c: ContentIndex, equippedBaseIdsA: readonly Id[], equ
     .map((t) => t.id);
 }
 
-const BEHAVIORS: Record<Behavior, { rule: string; answer: string }> = {
-  'repeat-lock': {
-    rule: 'Ties your moves in a loop: next round you repeat this one.',
-    answer: 'Pick something worth repeating, or have your partner clear it.',
-  },
-  'flees-unless-cornered': {
-    rule: 'Wanders off at the end of round 3 unless both of you have reached for it in one round.',
-    answer: 'Both of you reach for it in the same round. Then it stays, and loosens a quarter faster.',
-  },
-  mimic: {
-    rule: 'Says your last skill back at you, slightly wrong, at 60 percent.',
-    answer: 'Use small setups on it. Save the big moves for the others.',
-  },
-  weather: {
-    rule: 'Changes the weather.',
-    answer: 'Play to the upside of the weather. A Weatherhand can clear it.',
-  },
-  cling: {
-    rule: 'Holds on to one of you. Only the other can coax it off.',
-    answer: 'The free one reaches for it. The held one works elsewhere.',
-  },
-  dawdle: {
-    rule: 'Pushes one move to the next round.',
-    answer: 'Give the setup to whoever it is not eyeing. Swift skills land before it acts.',
-  },
-  adapts: {
-    rule: 'Shrugs off whatever loosened it last, at half effect.',
-    answer: 'Change skills and take turns.',
-  },
-  fuse: {
-    rule: 'Counts down three rounds to a loud, harmless commotion.',
-    answer: 'Settle it first, or untie its one Knot. Any mark will do.',
-  },
-};
-
-/** What a Loose End behavior does, and what the two of you can do about it. */
-export function behaviorRules(b: Behavior): { rule: string; answer: string } {
-  return { ...BEHAVIORS[b] };
-}
-
 /** One exchange that suits both heroes' Temperaments. The same on both phones for the same seed and key. */
 export function pickBanter(
   c: ContentIndex, setId: Id, tempsA: readonly [Id, Id], tempsB: readonly [Id, Id], seed: string, key: string,
@@ -113,10 +73,4 @@ export function pickBanter(
     else if (score === top) best.push(x);
   }
   return (best[rollInt(seed, key, best.length)]?.lines ?? []).map(([who, text]) => ({ who, text }));
-}
-
-export type LineMoment = 'cash' | 'rally' | 'sit' | 'settled';
-/** Ids of the battle lines a hero may say at a moment, both Temperaments' together. Read the text with `index.line(id)`. */
-export function battleLineIds(moment: LineMoment, temperaments: readonly [Id, Id]): Id[] {
-  return temperaments.flatMap((t) => [`say-${moment}-${t}-1`, `say-${moment}-${t}-2`]);
 }

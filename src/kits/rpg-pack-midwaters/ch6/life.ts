@@ -38,17 +38,26 @@ export const errandScenes: SceneDef[] = [
     start: [
       line('barnaby-crank', 'I have an oar. Lovely oar. The price is one good story. I have had it with everybody\'s money and it never lasts.'),
       line('barnaby-crank', 'You two only have half each, by the look of you. That is how it goes with pairs. I will take it in two parts.'),
-      say('One of you tells the start and one of you tells the finish. Whichever the other Tender picks, there is one left.'),
-      choice('half', 'either', [opt('first', 'Tell the start', 'first'), opt('last', 'Tell the finish', 'last')]),
+      goto('last-left', is('half-story', 1)),
+      goto('first-left', is('half-story', 2)),
+      say('One of you tells the start and one of you tells the finish. Whichever you pick, the other Tender gets the one that is left.'),
+      choice('half', 'either', [
+        opt('first', 'Tell the start', 'first', { set: [['half-story', 1]] }), opt('last', 'Tell the finish', 'last', { set: [['half-story', 2]] }),
+      ]),
     ],
+    // The half that is left once the other Tender has been: nothing to choose, and it says why.
+    'first-left': [line('barnaby-crank', 'I have had the finish off the other one. Everybody got biscuits. Who is everybody? Start at the start.'), goto('first')],
+    'last-left': [line('barnaby-crank', 'I have had the start off the other one. It stopped at the good part. I have not slept. Go on.'), goto('last')],
     first: [
       say('You tell the start. There is a wet dog of a morning, and a rope, and somebody you did not know very well yet. You stop at the good part.'),
-      line('barnaby-crank', 'You cannot stop there. Oh, you can. That is horrible. Go on, be off, and send me the other one.'),
+      line('barnaby-crank', 'You cannot stop there. Oh, you can. That is horrible. Go on, be off, and send me the other one.', is('half-story', 1)),
+      line('barnaby-crank', 'So that is who had the rope! And that is where the dog came from! It is a different story now. It is better.', is('half-story', 2)),
       goto('end'),
     ],
     last: [
       say('You tell the finish. How it came out all right, more or less, and who had the biscuits. You say nothing at all about how it began.'),
-      line('barnaby-crank', 'So they had it with them the entire time? Had what? No. Do not tell me. I want it from the other one.'),
+      line('barnaby-crank', 'So they had it with them the entire time? Had what? No. Do not tell me. I want it from the other one.', is('half-story', 2)),
+      line('barnaby-crank', 'So they had it with them the entire time! All the way from the start! I will sleep tonight, thank you.', is('half-story', 1)),
       goto('end'),
     ],
     end: [say('Barnaby writes a chit for half an oar. It says which half. It is not the half you would have picked.')],
@@ -92,6 +101,8 @@ export const errandScenes: SceneDef[] = [
     end: [
       say('Neither of you says anything in particular. After a while you notice you have been in step since about the tenth ship.'),
       line('ch6-barley', 'Oh, that is kind. Tell Gale it was no trouble. Take your time.'),
+      line('hero-a', 'Which way back?'),
+      line('hero-b', 'The long one.'),
     ],
   }),
 
@@ -127,7 +138,7 @@ export const errandScenes: SceneDef[] = [
       check('catch', 'finesse', 1, { setback: 'hat', mixed: 'hair', clean: 'lid', flourish: 'two' }),
     ],
     hat: outcome('It gets in the jar. It gets out of the jar. It takes both your hats for a walk, and brings them back on the wrong heads. Then it gets in the jar.', { mats: { 'weathered-plank': 1 } }),
-    hair: outcome('Got it! It ruffled {a} on the way in, though, every which way, and it will not lie flat again until the next stop.', { mats: { 'spare-line': 1 } }),
+    hair: outcome('Got it! It ruffled {a} on the way in, though, every which way, and that is how {a} will be looking until the next stop.', { mats: { 'spare-line': 1 } }),
     lid: outcome('You hold still, both of you, until it forgets to be shy. It curls up in the bottom of the jar. {b} puts the lid on like tucking somebody in.', { mats: { 'spare-line': 1 } }),
     two: outcome('It gets in. Then another one, smaller, comes running up and gets in, too. You had not thought of there being two. You make holes in the lid.', { mats: { 'spare-line': 2 } }),
     end: [line('ch6-breeze', 'It is in there? It is just going round and round. Oh. It is like us. Can I let it out? I have looked at it now.')],
@@ -151,6 +162,7 @@ export const errandScenes: SceneDef[] = [
     lamp: [say('You hang a lamp on the end of the pier, and sit down under it, and say you will be here. It looks back at the lamp nine times. Then eight.'), goto('end')],
     end: [
       say('It comes in too fast and bangs into the pier and is extremely pleased with itself. It wants to know if it can go again.'),
+      line('hero-b', 'Go on, then. We are not going anywhere.'),
       line('ch6-gale', 'Departures: one. Arrivals: one. I have never had a day like it.'),
     ],
   }),
@@ -209,6 +221,8 @@ export const tendingScenes: SceneDef[] = [
       line('ch6-barley', 'They play yours last, so that people will have it on the way home. I heard the cat doing it.', set('fourth-song')),
       line('ch6-barley', 'They have a fourth one now. It is the second one, but backward. They are so proud. It is really not bad.', unset('fourth-song')),
       say('In the middle of it the drummer does something that is not in it, and looks up, horrified. Everyone else does it too.'),
+      line('hero-b', 'Was that a mistake?'),
+      line('hero-a', 'Not any more.'),
       line('fray', '(Fray has been given a very small triangle, and is waiting for its moment.)'),
       say('Fray\'s moment comes.'),
       mats('spare-line', 1), mats('weathered-plank', 1),

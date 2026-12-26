@@ -61,7 +61,8 @@ function newCard(input: AshoreInput, seed: string, links: RecapLinks): ReportCar
     return { ...base, scene, key: first.key, line, art, link: first.link, ref: first.ref };
   }
   const pick = input.suggestion ?? evergreens(links)[0];
-  return { ...base, scene: 'compass', ...suggestionLine(pick, seed), art: pick.art ?? '🧭', link: pick.link, ref: pick.ref };
+  // An idea is not news: it gets its own title.
+  return { ...base, title: text('ashore.title.idea'), scene: 'compass', ...suggestionLine(pick, seed, input.solo), art: pick.art ?? '🧭', link: pick.link, ref: pick.ref };
 }
 
 export function composeAshore(input: AshoreInput): [ReportCard, ReportCard, ReportCard] {

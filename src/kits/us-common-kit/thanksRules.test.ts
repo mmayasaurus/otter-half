@@ -101,6 +101,9 @@ describe('the courtesy seal', () => {
     expect(queryThanks(all, { kind: 'stamp' }, 'a', '2026-12-26').map((t) => t.id)).toEqual(['s1']);
     expect(queryThanks(all, { since: 20 }, 'a', '2026-12-26').map((t) => t.id)).toEqual(['s1', 'n2']);
     expect(queryThanks(all, { about: { ...about, title: 'x' } }, 'a', '2026-12-26').map((t) => t.id)).toEqual(['s1', 'n1']);
+    // Its reader is not told by the filter what a sealed note is about, until the day.
+    expect(queryThanks(all, { about }, 'b', '2026-12-26').map((t) => t.id)).toEqual(['s1']);
+    expect(queryThanks(all, { about }, 'b', '2026-12-27').map((t) => t.id)).toEqual(['s1', 'n1']);
   });
 });
 

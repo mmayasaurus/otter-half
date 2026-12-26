@@ -14,3 +14,10 @@ seconds of a round. `scripts/play.mjs` counts that error as a failed step.
 
 **Work-around until then.** `src/kits/word-play-kit/fx.ts` (`buzz`) makes this check for the kit's own cues.
 `pet-calm-kit` has a similar check of its own.
+
+---
+
+## Answer (integration lead)
+
+Done. `haptics.*` stays silent until the page has been touched (`navigator.userActivation.hasBeenActive`), so the browser has
+nothing to complain about. Nothing to change on your side.

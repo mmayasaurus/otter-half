@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LEXICON_LIMITS, assertRemovable, canAskAbout, diffEntries, planAsk, planDecide, readEntry } from './lexicon-core';
-import { LEXICON_COLL, createLexiconStore } from './lexicon-store';
-import { ROBIN, SAM, makePhone, makeServer } from './test-platform';
+import { LEXICON_COLL, createLexiconStore, vouchKey } from './lexicon-store';
+import { NUDGE_EVERY_MS, ROBIN, SAM, makePhone, makeServer } from './test-platform';
 import { LexiconError } from './types';
 import type { LexiconEntry, LexiconEvent } from './types';
 
 const NOW = 1_700_000_000_000;
 const DAY = LEXICON_LIMITS.reaskAfterMs;
-const HALF_HOUR = LEXICON_LIMITS.notifyEveryMs;
 const entry = (word: string, more: Partial<LexiconEntry> = {}): LexiconEntry => ({
   word, status: 'asked', askedBy: 'x', askedIn: 'word-tidepool', askedAt: NOW - DAY, asks: 1, ...more,
 });
@@ -29,7 +28,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('asking', () => {
   it('creates a first ask', () => {
     expect(ask(' Yeet ')).toEqual({
-      outcome: 'asked', notify: true, entry: { word: 'yeet', status: 'asked', askedBy: 'x', askedIn: 'word-ring', askedAt: NOW, asks: 1 },
+      outcome: 'asked', entry: { word: 'yeet', status: 'asked', askedBy: 'x', askedIn: 'word-ring', askedAt: NOW, asks: 1 },
     });
   });
   it('accepts 2 to 15 letters and nothing else', () => {
@@ -63,16 +62,6 @@ describe('asking', () => {
     expect(new Set(many.map((e) => e.word)).size).toBe(2000);
     expect(code(() => ask('yeet', many))).toBe('full');
     expect(code(() => ask('yeet', [...many.slice(1), declined('yeet', 0)]))).toBe('allowed');
-  });
-  it('notifies unless another of my pending asks is younger than 30 minutes', () => {
-    const notify = (list: LexiconEntry[]): boolean => {
-      const plan = ask('yeet', list);
-      return plan.outcome === 'asked' && plan.notify;
-    };
-    expect(notify([entry('zorp', { askedAt: NOW - HALF_HOUR + 1 })])).toBe(false);
-    expect(notify([entry('zorp', { askedAt: NOW - HALF_HOUR })])).toBe(true);
-    expect(notify([entry('zorp', { askedAt: NOW, askedBy: 'y' })])).toBe(true);
-    expect(notify([entry('zorp', { askedAt: NOW, status: 'vouched' })])).toBe(true);
   });
 });
 
@@ -131,7 +120,7 @@ describe('the store on two phones', () => {
   const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
   it('takes a word from the ask to both dictionaries', async () => {
-    const { a, b, robin, sam } = setup();
+    const { server, a, b, robin, sam } = setup();
     const heardByRobin: LexiconEvent[] = [];
     const heardBySam: LexiconEvent[] = [];
     robin.onEvent((event) => heardByRobin.push(event));
@@ -159,11 +148,12 @@ describe('the store on two phones', () => {
     expect(b.grants).toEqual([{ feature: 'word-tidepool', reason: expect.any(String), shells: 2, xp: 2, key: 'word-kit:vouched:yeet' }]);
     expect(b.posts).toHaveLength(1);
     expect(b.posts[0]).toMatchObject({ text: 'vouched for “yeet”. It is a word on this Raft now.', icon: '🤝', key: 'word-kit:vouched:yeet' });
-    expect(b.cleared).toEqual([]); // zorp still waits
+    expect(server.inbox.size).toBe(1); // zorp still waits
 
     await sam.decide('zorp', 'declined');
     await sam.settled();
-    expect(b.cleared).toEqual(['word-kit:vouch:m-robin']);
+    await robin.settled();
+    expect(server.inbox.size).toBe(0);
     expect(b.grants).toHaveLength(1);
     expect(robin.view.stateOf('zorp')).toBe('declined');
     expect(robin.snapshot().rev).toBe(rev + 1);
@@ -198,6 +188,85 @@ describe('the store on two phones', () => {
     expect(robin.view.isVouched('yeet')).toBe(false);
     expect(heard).toEqual([]);
     await expect(robin.ask('yeet', 'word-ring')).rejects.toThrow();
+  });
+
+  describe('the notice', () => {
+    const KEY = vouchKey(ROBIN.id);
+
+    it('goes when the last waiting ask is withdrawn, whichever phone is open', async () => {
+      const { server, robin, sam } = setup();
+      await robin.ask('yeet', 'word-ring');
+      await robin.ask('zorp', 'word-ring');
+      await robin.remove('yeet');
+      await robin.settled();
+      expect(server.inbox.has(KEY)).toBe(true); // zorp still waits
+      await robin.remove('zorp'); // Sam's app is closed
+      await robin.settled();
+      expect(server.inbox.has(KEY)).toBe(false);
+
+      sam.start();
+      await tick();
+      server.clock += NUDGE_EVERY_MS;
+      await robin.ask('blorp', 'word-ring');
+      await robin.settled();
+      await sam.settled();
+      expect(server.inbox.has(KEY)).toBe(true);
+    });
+
+    it('is gone even when a word is withdrawn in the same breath', async () => {
+      const { server, robin } = setup();
+      await robin.ask('yeet', 'word-ring');
+      await robin.remove('yeet');
+      await robin.settled();
+      expect(server.inbox.size).toBe(0);
+    });
+
+    it('that has nothing behind it is cleared when the app opens, but never on the word of an old cache', async () => {
+      const { server, b, sam } = setup();
+      const again = createLexiconStore(b.platform, () => false);
+      server.inbox.set(KEY, { feature: 'word-ring', title: 'Vouch for a word?', key: KEY });
+      b.online = false;
+      sam.start();
+      await tick();
+      await sam.settled();
+      expect(server.inbox.has(KEY)).toBe(true);
+      b.online = true;
+      again.start();
+      await tick();
+      await again.settled();
+      expect(server.inbox.has(KEY)).toBe(false);
+    });
+
+    it('stays when the app opens and an ask is waiting', async () => {
+      const { server, robin, sam } = setup();
+      await robin.ask('yeet', 'word-ring');
+      await robin.settled();
+      sam.start();
+      await tick();
+      await sam.settled();
+      expect(server.inbox.has(KEY)).toBe(true);
+    });
+
+    it('comes at most once an hour, and later asks are never left unannounced for longer', async () => {
+      const { server, a, robin, sam } = setup();
+      await robin.ask('yeet', 'word-ring');
+      await robin.settled();
+      await sam.decide('yeet', 'vouched');
+      const start = server.clock;
+      const sentAt: number[] = [];
+      for (const word of ['waab', 'waac', 'waad', 'waae', 'waaf']) {
+        server.clock += 25 * 60_000;
+        const before = a.notices.length;
+        await robin.ask(word, 'word-ring');
+        await robin.settled();
+        if (a.notices.length > before) sentAt.push((server.clock - start) / 60_000);
+      }
+      expect(sentAt).toEqual([75]);
+      server.clock += 25 * 60_000;
+      await robin.ask('waag', 'word-ring');
+      await robin.settled();
+      expect(a.notices.at(-1)?.body).toContain('waag');
+    });
   });
 
   it('works on an unpaired Raft without a notification', async () => {

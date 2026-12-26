@@ -15,12 +15,16 @@ import { GameTile, QuietNote } from './common';
 const heats = (n: number): string => `${n} dead ${n === 1 ? 'heat' : 'heats'}`;
 const coops = (n: number): string => `${n} co-op ${n === 1 ? 'win' : 'wins'}`;
 
-function BestCell({ label, best, variant, holder }: { label: string; best?: BestEntry; variant: VariantMeta; holder?: Member }) {
+function BestCell({ label, best, variant, holder, veiled }: {
+  label: string; best?: BestEntry; variant: VariantMeta; holder?: Member;
+  /** A shell I have not opened yet may hold this number. */
+  veiled?: boolean;
+}) {
   return (
     <div className="min-w-0 flex-[1_1_5.5rem] rounded-control bg-surface-2 px-2.5 py-2">
       <dt className="truncate text-sm text-ink-2">{label}</dt>
       <dd className="mt-0.5 text-ink">
-        {best ? (
+        {veiled ? <span className="text-ink-2">Under the shell</span> : best ? (
           <>
             <span className="block break-words font-bold leading-tight tabular-nums">{formatScore(variant.score, best.score)}</span>
             <span className="mt-1 flex items-center gap-1.5 text-ink-2">
@@ -34,7 +38,7 @@ function BestCell({ label, best, variant, holder }: { label: string; best?: Best
   );
 }
 
-function VariantBests({ game, variant }: { game: ArcadeGameMeta; variant: VariantMeta }) {
+function VariantBests({ game, variant, veiled }: { game: ArcadeGameMeta; variant: VariantMeta; veiled: boolean }) {
   const me = useMe();
   const partner = usePartner();
   const { mine, partner: theirs, raft } = useBests(game.id, variant.id);
@@ -44,8 +48,8 @@ function VariantBests({ game, variant }: { game: ArcadeGameMeta; variant: Varian
       <h4 className="mb-1.5 text-sm font-bold text-ink">{variant.title}</h4>
       <dl className="flex flex-wrap gap-2">
         <BestCell label="Mine" best={mine} variant={variant} />
-        {partner && <BestCell label={partner.name} best={theirs} variant={variant} />}
-        {partner && <BestCell label="Raft best" best={raft} variant={variant} holder={holder} />}
+        {partner && <BestCell label={partner.name} best={theirs} variant={variant} veiled={veiled} />}
+        {partner && <BestCell label="Raft best" best={raft} variant={variant} holder={holder} veiled={veiled} />}
       </dl>
     </div>
   );
@@ -58,7 +62,7 @@ function JointRecord({ game, record }: { game: ArcadeGameMeta; record: CoopRecor
   return <li>{record.label}: <span className="font-bold text-ink">{text}</span></li>;
 }
 
-function GameRecordRow({ game, open, onToggle }: { game: ArcadeGameMeta; open: boolean; onToggle: () => void }) {
+function GameRecordRow({ game, open, veiled, onToggle }: { game: ArcadeGameMeta; open: boolean; veiled: boolean; onToggle: () => void }) {
   const partner = usePartner();
   const { myWins, partnerWins, ties, coopWins } = useRivalry(game.id);
   const { lobby } = useOpenGame();
@@ -79,7 +83,7 @@ function GameRecordRow({ game, open, onToggle }: { game: ArcadeGameMeta; open: b
       </h3>
       {open && (
         <div id={panel} className="flex flex-col gap-3 px-3 pb-4 pt-1" data-testid={`records-${game.id}`}>
-          {scored.map((v) => <VariantBests key={v.id} game={game} variant={v} />)}
+          {scored.map((v) => <VariantBests key={v.id} game={game} variant={v} veiled={veiled} />)}
           {partner && (
             <ul className="flex flex-col gap-1 text-sm text-ink-2">
               <li>Duels: you {myWins} · {partner.name} {partnerWins} · {heats(ties)}</li>
@@ -94,7 +98,8 @@ function GameRecordRow({ game, open, onToggle }: { game: ArcadeGameMeta; open: b
   );
 }
 
-export function RecordsWall() {
+/** `veiled` names the games with a shell I have not opened yet; the reveal gets to tell first. */
+export function RecordsWall({ veiled }: { veiled: ReadonlySet<string> }) {
   const partner = usePartner();
   const { games } = useAvailableGames();
   const { myWins, partnerWins, ties, coopWins } = useAllRivalry();
@@ -110,7 +115,7 @@ export function RecordsWall() {
         <Card padded={false}>
           <ul>
             {games.map((g) => (
-              <GameRecordRow key={g.id} game={g} open={open === g.id} onToggle={() => setOpen((id) => (id === g.id ? undefined : g.id))} />
+              <GameRecordRow key={g.id} game={g} open={open === g.id} veiled={veiled.has(g.id)} onToggle={() => setOpen((id) => (id === g.id ? undefined : g.id))} />
             ))}
           </ul>
         </Card>

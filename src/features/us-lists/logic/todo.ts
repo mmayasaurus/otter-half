@@ -99,7 +99,7 @@ export function planComplete(
     kind: 'done', listId: item.listId, itemId, title: item.title, day: today, cycle, prevDue, nextDue, by, undoneAt: null,
   };
   const itemPatch: Json = rule && nextDue
-    ? { due: nextDue, lastDoneAt: now, lastDoneBy: me, dibs: null }
+    ? { due: nextDue, lastDoneAt: now, lastDoneBy: me, dibs: null, flare: null }
     : rule
       ? { done: true, doneAt: now, doneBy: me, lastDoneAt: now, lastDoneBy: me, dibs: null, flare: null }
       : { done: true, doneAt: now, doneBy: me, flare: null };

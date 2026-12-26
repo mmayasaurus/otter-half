@@ -13,7 +13,7 @@ describe('planKeep', () => {
       ok: true, id: 'k.us-dates.plan.p1',
       write: {
         day: '2026-12-25', kind: 'date', title: 'Harbour picnic', by: 'both', source, at: AT,
-        body: 'Cold chips, warm hands', photos: ['b1', 'b2'], sides: { a: 'You fed a gull' },
+        body: 'Cold chips, warm hands', photos: ['b1', 'b2'], sides: { a: 'You fed a gull' }, deletedAt: null,
       },
     });
   });
@@ -48,6 +48,10 @@ describe('planKeep', () => {
     expect(autoLive).toEqual({ ok: true, id: 'k.us-dates.plan.p1' });
     const autoFirst = planKeep(undefined, base, { at: AT, auto: true });
     expect(autoFirst.ok && autoFirst.write?.at).toBe(AT);
+    // My phone may not know that the partner removed it: by hand it comes back, by itself it does not.
+    expect(autoFirst.ok && autoFirst.write).not.toHaveProperty('deletedAt');
+    const blind = planKeep(undefined, base, { at: AT });
+    expect(blind.ok && blind.write?.deletedAt).toBeNull();
   });
 
   it('refuses heavy things and writes nothing', () => {
@@ -88,7 +92,7 @@ describe('planKeep', () => {
     expect(plan.write.hidden).toBe(true);
     expect(plan.write).not.toHaveProperty('depth');
     expect(plan.write).not.toHaveProperty('heavy');
-    expect(plan.write).not.toHaveProperty('deletedAt');
+    expect(plan.write.deletedAt).toBeNull();
   });
 });
 

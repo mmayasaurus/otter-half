@@ -33,6 +33,7 @@ async function carryOn(page) {
 
 export default async function ({ a, b, shot, step, expect, goto, reload, allowErrors }) {
   allowErrors(/\b(400|401|404|410)\b/); // a wrong code is refused; a phone that signs out asks once more
+  allowErrors(/api\/ws\?.*HTTP Authentication failed/); // the same 401, when the phone set ashore tries its socket first
   // Two of the neighbours' leftovers while a session goes away (docs/requests/meta-onboarding--signout-writes.md):
   // meta-economy's overlay still writes "seen", and the SDK sends once more on the closing socket.
   allowErrors((text) => /Not signed in/.test(text) && /\/kits\/meta-economy\/|\bmarkSeen\b/.test(text));
@@ -193,11 +194,29 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     expect(await opened(b)).toEqual(before);
   });
 
+  await step('Raft key day: six words, a light check, a charm', async () => {
+    await goto(b, '/welcome/raft-key');
+    await tap(b, 'Show my key');
+    const phase = (name) => b.locator(`[data-key-phase="${name}"]`);
+    const cells = phase('words').locator('ol > li > span:last-child');
+    await expect(cells).toHaveCount(6);
+    const words = await cells.allTextContents();
+    await shot('raft-key', { only: 'b' });
+    await tap(b, "It's written down");
+    for (let blanks = 2; blanks > 0; blanks--) {
+      const label = await phase('check').getByRole('group').getAttribute('aria-label');
+      await phase('check').getByRole('button', { name: words[Number(label.replace(/\D/g, '')) - 1], exact: true }).click();
+    }
+    await expect(phase('saved')).toBeVisible();
+    await shot('key-saved', { only: 'b' });
+    await expect.poll(async () => (await docs(b, 'planks')).filter((d) => d.data.raftKey && d.data.charm).length).toBe(1);
+    expect(await sdk(b, ({ session }) => session.get().recoveryKey)).toBe(true);
+  });
+
   await step('home shows the crates and the planks on both phones', async () => {
     for (const page of [a, b]) {
       await goto(page, '/');
       await expect(page.locator('[data-crates]')).toBeVisible({ timeout: 30_000 });
-      await page.locator('[data-crates]').scrollIntoViewIfNeeded();
     }
     await expect.poll(async () => (await docs(a, 'planks')).length).toBe(2);
     for (const page of [a, b]) { // the first ring of Bond has just closed; that sheet belongs to meta-economy

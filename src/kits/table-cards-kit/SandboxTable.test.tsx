@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The wiring a game copies: shown state, animator, swap and release, from one masked view to the next.
+// The gallery's own table: shown state, animator, swap and release, from one masked view to the next.
 import { act } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SandboxTable } from './SandboxTable';

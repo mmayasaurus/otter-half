@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement } from 'rea
 import { MoreVertical } from 'lucide-react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
+import { now } from '@/core/sdk';
 import { day } from '@/core/services';
 import { Avatar, Button, IconButton, OtterAvatar, Screen, Sheet, TextField, toast } from '@/core/ui';
 import { WaveButton, hasMoment, moment } from '@/kits/us-common-kit';
@@ -48,7 +49,8 @@ export function DoodlePad({ item }: { item: ItemOf<'doodle'> }): ReactElement {
   const [paws, setPaws] = useState(false);
   const here = isOnBoard(item);
 
-  const visit = useRef({ drew: 0, stampedAt: 0, over: false });
+  /** `since`: my ink from then on has not been told to anyone. */
+  const visit = useRef({ drew: 0, stampedAt: 0, since: now(), over: false });
   const onCommit = useCallback(() => {
     const v = visit.current;
     v.drew++;
@@ -65,22 +67,43 @@ export function DoodlePad({ item }: { item: ItemOf<'doodle'> }): ReactElement {
   // ── leaving ────────────────────────────────────────────────────────────────────────────────────────────
   const latest = useRef({ ink, pad, item });
   latest.current = { ink, pad, item };
+  /** What I have left on the page so far becomes a pin, or an "added to a doodle" line. */
+  const announce = useCallback(() => {
+    const v = visit.current;
+    const { pad: p, item: it } = latest.current;
+    const left = p.strokes.some((s) => s.by === me.id && s.pen !== 'eraser' && s.at >= v.since);
+    if (v.drew > 0) store.stampInk(id);
+    v.drew = 0;
+    if (!isOnBoard(it) || p.strokes.length === 0) return;
+    if (newDoodle.get() === id) {
+      if (!newDoodle.told(id)) store.finishDoodle(id);
+      newDoodle.setTold(id);
+    } else if (left) store.tellInk(id);
+    v.since = now();
+  }, [id, me.id, store]);
   const finish = useCallback(() => {
     const v = visit.current;
     if (v.over) return;
-    const { ink: s, pad: p, item: it } = latest.current;
+    const { ink: s, pad: p } = latest.current;
     if (s.loading) return;
     v.over = true;
-    const mine = newDoodle.get() === id;
-    if (mine) newDoodle.set(null);
-    if (mine && p.strokes.length === 0) return store.finishDoodle(id, false, s.rows.map((r) => r.id));
+    if (newDoodle.get() === id && p.strokes.length === 0) {
+      newDoodle.set(null);
+      return store.dropDoodle(id, s.rows.map((r) => r.id));
+    }
     const hidden = s.rows.filter((r) => r.h && r.by === me.id).map((r) => r.id);
     if (hidden.length > 0) s.drop(hidden);
-    if (v.drew > 0) store.stampInk(id);
-    if (!isOnBoard(it)) return;
-    if (mine) store.finishDoodle(id, true, []);
-    else if (v.drew > 0) store.tellInk(id);
-  }, [id, me.id, store]);
+    announce();
+    if (newDoodle.get() === id) newDoodle.set(null);
+  }, [id, me.id, store, announce]);
+  // A phone that goes into a pocket may never come back to "Done".
+  useEffect(() => {
+    const onHide = (): void => {
+      if (document.visibilityState === 'hidden' && !visit.current.over && !latest.current.ink.loading) announce();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [announce]);
   useEffect(() => {
     clearTimeout(leaving.get(id));
     leaving.delete(id);
@@ -90,7 +113,12 @@ export function DoodlePad({ item }: { item: ItemOf<'doodle'> }): ReactElement {
     }, 60));
   }, [id, finish]);
   const done = (): void => {
-    if (pad.strokes.length > 0 && here) requestReveal({ id, how: newDoodle.get() === id ? 'drop' : 'show' });
+    const pinned = newDoodle.get() === id;
+    if (pad.strokes.length > 0 && here) requestReveal({ id, how: pinned ? 'drop' : 'show' });
+    if (pinned && pad.strokes.length > 0) {
+      sfx.play('place');
+      haptics.light();
+    }
     finish();
     nav.back();
   };
@@ -137,7 +165,7 @@ export function DoodlePad({ item }: { item: ItemOf<'doodle'> }): ReactElement {
     const mine = newDoodle.get() === id;
     if (!mine || pad.strokes.length > 0) {
       if (mine) newDoodle.set(null);
-      visit.current.drew = 0; // nothing to tell about a page that is going away
+      Object.assign(visit.current, { drew: 0, since: Infinity }); // nothing to tell about a page that is going away
       store.unpin(item);
     }
     setOptions(false);

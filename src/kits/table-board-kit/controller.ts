@@ -3,6 +3,7 @@
 import { sfx, type SfxName } from '@/core/fx';
 import type { Comfort } from '@/kits/table-core-kit';
 import { cellOf, flipPoint } from './geometry';
+import { planJourney, type Journey } from './journey';
 import {
   type Motion, type Point, appear, atSpeed, beats, fadeIn, fall, glide, glint, hops, settle, sowing, squash, swell, unsquash, vanish,
 } from './motion';
@@ -17,6 +18,8 @@ const HOLD_MS = 4000;
 /** A run started this soon after the last one carries on from its last frame. */
 const CHAIN_MS = 34;
 const MAX_FLIP_SOUNDS = 8;
+/** Longest time a stack takes to close up or make room. */
+const SHIFT_MS = 210;
 
 /** Something that travels but is not a piece: a pebble in the air, a heap, a paw. */
 export interface Extra {
@@ -37,6 +40,10 @@ export interface Scene {
   running: boolean;
   tokens: readonly Token[];
   motions: ReadonlyMap<string, Motion>;
+  /** Pieces on their way: drawn above the others, and not counted by a stack until they land. */
+  flying: ReadonlySet<string>;
+  /** Where stacked pieces are drawn while their stacks are changing. */
+  pins: ReadonlyMap<string, Point>;
   /** Pits whose heap is in the air: drawn empty, numeral unchanged. */
   lifted: readonly CellId[];
   strokes: readonly SceneStroke[];
@@ -56,6 +63,7 @@ export interface BoardHost {
 interface Job { anims: BoardAnim[]; options: RunOptions; resolve(): void }
 interface Current { job: Job; after: Token[]; lines: Stroke[]; timers: ReturnType<typeof setTimeout>[]; frame?: number }
 type Cue = { at: number; act: () => void };
+const STILL = { motions: new Map<string, Motion>(), flying: new Set<string>(), pins: new Map<string, Point>(), lifted: [], extras: [], flash: [] } as const;
 
 const uniqueIds = (tokens: readonly Token[]): Token[] => {
   const seen = new Set<string>();
@@ -74,6 +82,9 @@ export class AnimatorController {
   private chain: ReturnType<typeof setTimeout> | undefined;
   private until: unknown;
   private untilKnown = false;
+  /** Every position this chain of runs has shown, and whether the View has since moved on to another one. */
+  private known: (readonly Token[])[] = [];
+  private strayed = false;
   private serial = 0;
   private listeners = new Set<() => void>();
 
@@ -104,9 +115,15 @@ export class AnimatorController {
     };
   }
 
-  /** The View handed the board different pieces. During a run that is expected and changes nothing. */
+  /**
+   * The View handed the board different pieces. During a run that is expected and changes nothing, but if they are not a
+   * position the run passes through, the board goes to them as soon as the run ends.
+   */
   tokensChanged(): void {
-    if (!this.current) this.release();
+    const { host } = this;
+    if (!this.current || !host) return this.release();
+    const next = host.tokens();
+    this.strayed = !this.known.some((k) => looksLike(k, next, host.defaultKind()));
   }
 
   // ---- the View's side -------------------------------------------------------------------------------------
@@ -187,7 +204,9 @@ export class AnimatorController {
     for (const s of steps) if (s.problem) warn(`step skipped: ${s.problem}`);
     const current: Current = { job, after, lines: linesOf(job.anims), timers: [] };
     this.current = current;
-    this.scene = { running: true, tokens, motions: new Map(), lifted: [], strokes: chained ? (this.scene as Scene).strokes : [], extras: [], flash: [] };
+    if (!chained) [this.known, this.strayed] = [[tokens], false];
+    this.known.push(after);
+    this.scene = { ...STILL, running: true, tokens, strokes: chained ? (this.scene as Scene).strokes : [] };
 
     if (this.speed === 'off') {
       this.sound(job.anims[0] as BoardAnim, job.options, 'place');
@@ -240,11 +259,12 @@ export class AnimatorController {
   private restScene(tokens: readonly Token[], lines: readonly Stroke[]): Scene {
     const old = this.scene?.strokes ?? [];
     const kept = lines.map((l) => old.find((s) => s.cells === l.cells) ?? { ...l, id: this.id('line'), drawMs: 0 });
-    return { running: false, tokens, motions: new Map(), lifted: [], strokes: [...old.filter((s) => !kept.includes(s)), ...kept], extras: [], flash: [] };
+    return { ...STILL, running: false, tokens, strokes: [...old.filter((s) => !kept.includes(s)), ...kept] };
   }
 
-  /** Holds the last frame until the View catches up. */
+  /** Holds the last frame until the View catches up, unless the View is already somewhere else. */
   private rest(tokens: readonly Token[], lines: readonly Stroke[]): void {
+    if (this.strayed) return this.set(null);
     const scene = this.restScene(tokens, lines);
     const kind = this.host?.defaultKind() ?? 'disc';
     if (this.host && scene.strokes.length === 0 && looksLike(tokens, this.host.tokens(), kind)) return this.set(null);
@@ -331,6 +351,16 @@ export class AnimatorController {
       if (s.token !== null && motion) motions.set(s.token, atSpeed(motion, speed));
       this.set({ ...scene, motions });
     };
+    /** A piece sets off for `spot`, and is in the air until the step ends. */
+    const depart = (s: PlannedStep, spot: Point | undefined): void => {
+      const { token } = s;
+      if (token === null) return;
+      cue(s.start, () => {
+        const scene = this.scene as Scene;
+        this.scene = { ...scene, flying: new Set([...scene.flying, token]), ...(spot ? { pins: new Map([...scene.pins, [token, spot]]) } : {}) };
+      });
+      cue(s.end, () => this.patch({ flying: new Set([...(this.scene as Scene).flying].filter((id) => id !== token)) }));
+    };
     const change = (s: PlannedStep, motion: Motion | null): void => {
       this.scene = { ...(this.scene as Scene), tokens: this.apply(s, (this.scene as Scene).tokens) };
       move(s, motion);
@@ -344,14 +374,28 @@ export class AnimatorController {
       if (o.paw && at && !s.anim.with) extra(s, { kind: 'paw', x: at[0], y: at[1], motion, paw: o.paw });
     };
     let flips = 0;
+    let trip: Journey | undefined;
 
-    for (const s of steps) {
+    for (const [i, s] of steps.entries()) {
+      if (!trip || s.group !== steps[i - 1]?.group) {
+        const mates = steps.filter((x) => x.group === s.group);
+        const { pins, shifts } = (trip = planJourney(g, flip, mates));
+        const end = mates.reduce((m, x) => Math.max(m, x.end), 0);
+        if (pins.size) {
+          const ms = Math.min(SHIFT_MS, end - s.start);
+          const moving = [...shifts].map(([id, path]) => [id, atSpeed(glide(path, ms, 0), speed)] as const);
+          cue(s.start, () => this.patch({ pins, motions: new Map([...(this.scene as Scene).motions, ...moving]) }));
+        }
+        cue(end, () => {
+          if (this.scene?.pins.size) this.patch({ pins: STILL.pins });
+        });
+      }
       if (s.problem) continue;
       const a = s.anim;
       const ms = s.end - s.start;
       switch (a.t) {
         case 'place':
-          paw(s, point(a.cell), null);
+          paw(s, trip.rest(s.token) ?? point(a.cell), null);
           cue(s.start, () => { change(s, appear(ms)); this.sound(a, o, 'place'); });
           break;
         case 'remove':
@@ -375,8 +419,8 @@ export class AnimatorController {
           cue(s.start, () => move(s, beats(ms)));
           break;
         case 'move': case 'hop': {
-          const from = a.from ?? s.before.find((t) => t.id === a.token)?.cell ?? a.to;
-          const path = points([from, ...(a.via ?? []), a.to]);
+          const path = trip.path(s, a);
+          depart(s, path[path.length - 1]);
           const motion = path.length < 2 ? null : a.t === 'move' ? glide(path, ms) : hops(path);
           paw(s, path[path.length - 1], motion);
           if (a.t === 'move') {
@@ -390,9 +434,12 @@ export class AnimatorController {
         }
         case 'drop': {
           const to = cellOf(g, a.to);
+          const at = point(a.to);
           const top = dropFrom(g, a, s.before.find((t) => t.id === a.token));
           const time = fallMs(g, a.to, top);
-          cue(s.start, () => change(s, to ? fall(to.y - top, time) : null));
+          const spot = trip.path(s, a).pop();
+          depart(s, spot);
+          cue(s.start, () => change(s, to ? fall(to.y - top + (spot && at ? spot[1] - at[1] : 0), time) : null));
           cue(s.end - DROP_BOUNCE_MS, () => this.sound(a, o, 'place'));
           break;
         }

@@ -436,6 +436,19 @@ describe('a very large text size', () => {
     }
     expect(layouts()).toEqual(['two', 'two']);
   });
+  it('looks again after a resize, when the new size could not be read yet', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(360);
+    await render(<kit.ChoiceRow options={[{ id: 'a', label: 'Fog' }, { id: 'b', label: 'Dark' }]} onPick={() => undefined} />);
+    try {
+      await act(async () => { window.dispatchEvent(new Event('resize')); });
+      document.documentElement.style.fontSize = '32px';
+      expect(must('[data-stage=ChoiceRow]').dataset.layout).toBe('two');
+      await advance(150);
+      expect(must('[data-stage=ChoiceRow]').dataset.layout).toBe('stack');
+    } finally {
+      document.documentElement.style.fontSize = '';
+    }
+  });
 });
 
 describe('the back gesture', () => {

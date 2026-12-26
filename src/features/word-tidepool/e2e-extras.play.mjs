@@ -56,7 +56,11 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     await shot('lagoon', { only: 'a' });
     await finish(a);
     await expect(tid(a, 'sealed')).toBeVisible();
+    // Straight on, while the first pool may still be saving: nothing pulls A back to it.
     await press(a, 'Next pool');
+    await expect(tid(a, 'curtain')).toBeVisible();
+    await a.waitForTimeout(4000);
+    expect(path(a)).toBe(`/set/${setId}/b/2`);
     await press(a, 'Start');
     await playing(a);
     for (const w of await words(a, 1)) await tap(a, w.path, 5);
@@ -74,11 +78,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
       await open(b, `/set/${setId}/b/${n}`);
       await press(b, 'Start');
       await playing(b);
+      // Start was below the fold; the clock is not.
+      await expect(b.getByRole('timer')).toBeInViewport({ ratio: 1 });
       await shot(`lagoon dark 360 ${n}`, { only: 'b' });
       expect(await fits(b)).toBe(true);
       await finish(b);
-      await press(b, 'Skip');
-      await expect(tid(b, 'result')).toBeVisible();
+      // Nothing in common makes a very short reel; it ends by itself.
+      await expect(tid(b, 'result')).toBeVisible({ timeout: 20000 });
     }
     await shot('result dark 360', { only: 'b', fullPage: true });
     await press(b, 'Set result');
@@ -90,7 +96,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     await expect(tid(a, 'result').or(tid(a, 'reel'))).toBeVisible();
     await open(a, `/set/${setId}/b/2/result`);
     await expect(tid(a, 'result').or(tid(a, 'reel'))).toBeVisible();
-    await expect.poll(async () => JSON.stringify(await docs(a, 'core.feed')).includes('won a Tidepool set 2–0'), { timeout: 15000 }).toBe(true);
+    const feed = `core.activity.${new Date().toISOString().slice(0, 7)}`;
+    await expect.poll(async () => (await docs(a, feed)).filter((d) => d.data.text.startsWith('won a Tidepool set 2–0')).length, { timeout: 15000 }).toBe(1);
   });
 
   await step('time ran out while the app was away: the saved words are sealed', async () => {
@@ -119,6 +126,27 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     await expect(tid(b, 'card-ghost')).toHaveCount(0);
   });
 
+  await step('a seal cut short before the set heard of it is finished on the next visit', async () => {
+    await open(a, '/new');
+    await choose(a, 'Pool', 'Clash', 'Ghost', 'Single pool');
+    await press(a, 'Fill the pool');
+    await press(a, 'Start');
+    await playing(a);
+    const id = path(a).split('/')[2];
+    await finish(a);
+    await expect(tid(a, 'sealed')).toBeVisible();
+    const setDoc = async () => (await docs(a, 'word-tidepool.sets')).find((d) => d.id === id);
+    await expect.poll(async () => (await setDoc())?.data.played?.[pair.a.memberId]?.['1'] ?? null).not.toBeNull();
+    await open(a, '/');
+    // Take both marks away again, as if the app had closed right after the entry was sealed.
+    await merge(a, 'word-tidepool.runs', `${id}.1.${pair.a.memberId}`, { submittedAt: null });
+    await merge(a, 'word-tidepool.sets', id, { played: { [pair.a.memberId]: { 1: null } } });
+    await expect(tid(a, 'card-playing')).toBeVisible();
+    await tid(a, 'card-playing').getByRole('button').last().click();
+    await expect(tid(a, 'sealed')).toBeVisible({ timeout: 20000 });
+    await expect.poll(async () => (await setDoc())?.data.played?.[pair.a.memberId]?.['1'] ?? null).not.toBeNull();
+  });
+
   await step('an unknown word goes to the partner, outside the round', async () => {
     await open(a, '/new');
     await choose(a, 'Pool', 'Clash', 'Live', 'Single pool');
@@ -138,7 +166,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, allowErro
     await shot('unknown', { only: 'a' });
     await ask.click();
     await a.getByRole('button', { name: `Ask ${B} to vouch` }).click();
-    await a.getByRole('button', { name: 'Done' }).click();
+    await a.getByRole('button', { name: 'Done', exact: true }).click();
     await b.waitForTimeout(1500);
     await expect(b.getByText(/vouch/i)).toHaveCount(0);
   });

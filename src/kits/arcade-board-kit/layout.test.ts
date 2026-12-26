@@ -36,6 +36,20 @@ describe('fitBoard', () => {
   });
 });
 
+describe('fitBoard in a fractional area', () => {
+  it.each(['center', 'top', 'bottom'] as const)('still lands on whole pixels, aligned %s', (align) => {
+    for (const hex of [false, true]) {
+      for (const pad of [8, 12.5]) {
+        const area = { w: 389.5, h: 523.4 };
+        const l = fitBoard({ cols: 8, rows: 8 }, area, { align, hex, pad });
+        expect([l.x, l.y, l.w, l.h, l.cell, l.rowPitch].every(Number.isInteger)).toBe(true);
+        const exact = { center: (area.h - l.h) / 2, top: pad, bottom: area.h - pad - l.h }[align];
+        expect(Math.abs(l.y - exact)).toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
+});
+
 describe('points and cells', () => {
   it('maps every square centre to its own cell and rejects points outside', () => {
     const l = fitBoard({ cols: 7, rows: 9 }, { w: 390, h: 520 });

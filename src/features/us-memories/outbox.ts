@@ -1,6 +1,6 @@
 // Photos that are on this phone but not on the server yet (spec 4.5). Kept in IndexedDB so they survive a reload,
 // sent one at a time, and written down after every upload so nothing goes up twice.
-import type { BlobId, UsRef } from '@/kits/us-common-kit';
+import type { BlobId, LocalDay, UsRef } from '@/kits/us-common-kit';
 import { OUTBOX_MAX_PHOTOS, PHOTOS_MAX, PHOTO_EDGE, PHOTO_QUALITY, THUMB_EDGE, THUMB_QUALITY, UPLOAD_TRIES, type PhotoInfo } from './model';
 
 /** A photo already shrunk to its two sizes. */
@@ -50,6 +50,9 @@ export interface OutboxIO {
   online(): boolean;
   /** true for "no connection": costs no try */
   isOffline(e: unknown): boolean;
+  /** 'day': no more uploads today. 'size': this picture will never fit. */
+  limitOf(e: unknown): 'day' | 'size' | null;
+  today(): LocalDay;
   newKey(): string;
   /** the picture is on the server (or thrown away): its object URLs can go */
   release?(slot: string): void;
@@ -61,6 +64,8 @@ export class Outbox {
   private listeners = new Set<() => void>();
   private running = false;
   private again = false;
+  /** the day the server said "enough for today" */
+  private restingOn: LocalDay | null = null;
   private saving: Promise<void> = Promise.resolve();
   private landed = new Map<string, BlobId>();
 
@@ -79,6 +84,8 @@ export class Outbox {
   waiting(): number {
     return this.items.reduce((sum, i) => sum + i.files.length, 0);
   }
+  /** true while the rest of the photos wait for tomorrow */
+  resting = (): boolean => this.restingOn !== null;
   room(): number {
     return Math.max(0, OUTBOX_MAX_PHOTOS - this.waiting());
   }
@@ -133,6 +140,10 @@ export class Outbox {
       this.again = true;
       return;
     }
+    if (this.restingOn !== null) {
+      if (this.restingOn === this.io.today()) return;
+      this.rest(null);
+    }
     this.running = true;
     try {
       await this.ready;
@@ -182,11 +193,17 @@ export class Outbox {
       }
     } catch (e) {
       if (this.io.isOffline(e)) return 'pause';
+      const limit = this.io.limitOf(e);
+      if (limit === 'day') {
+        this.rest(this.io.today());
+        return 'pause';
+      }
       console.warn('[us-memories] a photo did not go up:', e);
       const item = this.find(key);
       if (item) {
         const tries = item.tries + 1;
-        await this.commit(this.items.map((i) => (i.key === key ? { ...i, tries, failed: tries >= UPLOAD_TRIES } : i)));
+        const failed = limit === 'size' || tries >= UPLOAD_TRIES;
+        await this.commit(this.items.map((i) => (i.key === key ? { ...i, tries, failed } : i)));
       }
       return 'done';
     }
@@ -218,6 +235,10 @@ export class Outbox {
     });
   }
 
+  private rest(day: LocalDay | null): void {
+    this.restingOn = day;
+    this.listeners.forEach((fn) => fn());
+  }
   private publish(items: readonly OutboxItem[]): void {
     this.items = items;
     this.listeners.forEach((fn) => fn());

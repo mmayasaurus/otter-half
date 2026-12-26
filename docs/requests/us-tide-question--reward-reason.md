@@ -18,3 +18,7 @@ interface MomentDef { /** Shown in the reward toast. */ reason?: string }
 ```
 
 **Workaround in place.** None: this module never calls `rewards` itself.
+
+## Status: done
+
+The moments table carries a readable `reason`. Nothing is left to do.

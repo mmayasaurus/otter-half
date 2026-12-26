@@ -1,7 +1,7 @@
 // Two phones on the Canvas Kit playground (a kit has no route of its own): live ink, late joiners, a lost batch,
 // saving offline, sealed drawings, the pad inside a scrolling screen, replay timing, thumbs and PNG.
 export const route = '/src/kits/party-canvas-kit/dev/demo.html';
-export const timeout = 600;
+export const timeout = 900;
 
 const SHEET = '[data-canvas-kit="sheet"]';
 const at = (query) => `${route}?${new URLSearchParams(query)}`;
@@ -21,12 +21,13 @@ export default async function ({ a, b, shot, step, expect, goto: load, reload, l
     for (const p of points.slice(1)) await page.mouse.move(...xy(p), { steps });
     if (!hold) await page.mouse.up();
   }
-  /** Is there ink on the settled canvas near this fraction of the page? */
-  const inkAt = (page, kind, x, y) => page.locator(`[data-canvas-kit="${kind}"] ${SHEET} canvas`).first().evaluate((c, [fx, fy]) => {
-    const px = Math.round(fx * c.width) - 4;
-    const py = Math.round(fy * c.height) - 4;
-    return c.getContext('2d').getImageData(px, py, 9, 9).data.some((v, i) => i % 4 === 3 && v > 60);
-  }, [x, y]);
+  /** Is there ink near this fraction of the page, on the settled canvas or on the wet layer above it? */
+  const inkAt = (page, kind, x, y) => page.locator(`[data-canvas-kit="${kind}"] ${SHEET}`).first().evaluate((el, [fx, fy]) =>
+    [...el.querySelectorAll('canvas')].some((c) => {
+      const px = Math.round(fx * c.width) - 4;
+      const py = Math.round(fy * c.height) - 4;
+      return c.getContext('2d').getImageData(px, py, 9, 9).data.some((v, i) => i % 4 === 3 && v > 60);
+    }), [x, y]);
   const bench = (page, key) => page.evaluate((k) => window.__canvasKit[k], key);
 
   await step('live: three lines appear on the other phone, undo, clear and undo again', async () => {
@@ -130,6 +131,104 @@ export default async function ({ a, b, shot, step, expect, goto: load, reload, l
     await cdp.send('Emulation.clearDeviceMetricsOverride');
   });
 
+  const size = async (width, height) => {
+    for (const page of [a, b]) await page.setViewportSize({ width, height });
+  };
+
+  await step('rules at 360 px: the page never moves, and ink stays under the finger', async () => {
+    await size(360, 740);
+    for (const [rule, lines] of [['squall', 5], ['everything', 5], ['one-breath', 1], ['last-drop', 2]]) {
+      await goto(a, at({ view: 'rules', rule }));
+      const top = async () => (await sheet(a).boundingBox()).y;
+      const before = await top();
+      for (let i = 0; i < lines; i++) {
+        const y = 0.2 + i * 0.13;
+        await draw(a, [[0.2, y], [0.6, y]], { hold: true });
+        expect(await top()).toBe(before);
+        if (i === 0) {
+          expect(await inkAt(a, 'pad', 0.4, y)).toBe(true);
+          if (rule === 'everything') await shot('rules-first-line-360', { only: 'a' });
+        }
+        await a.mouse.up();
+        expect(await top()).toBe(before);
+      }
+    }
+    // content above the page that changes during a line moves the page, not the ink
+    await goto(a, at({ view: 'pad' }));
+    await draw(a, [[0.1, 0.5], [0.4, 0.5]], { hold: true });
+    await a.locator('[data-canvas-kit="pad"]').evaluate((el) => { el.style.marginTop = '40px'; });
+    const box = await sheet(a).boundingBox();
+    await a.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await a.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.5, { steps: 6 });
+    await a.mouse.up();
+    expect(await inkAt(a, 'pad', 0.8, 0.5)).toBe(true);
+  });
+
+  await step('a line may start in any corner of the page', async () => {
+    await goto(a, at({ view: 'pad' }));
+    let n = 0;
+    for (const [x, y] of [[0.99, 0.01], [0.01, 0.01], [0.01, 0.99], [0.99, 0.99]]) {
+      await draw(a, [[x, y], [0.5, 0.5]]);
+      await expect(strokes(a, 'pad')).toHaveAttribute('data-strokes', String(++n));
+    }
+  });
+
+  await step('text at 200 percent: every tool can be reached, for either hand', async () => {
+    for (const page of [a, b]) await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    /** controls that reach past the kit's own column, or lie over one another */
+    const lost = (page) => page.evaluate(() => {
+      const pad = document.querySelector('[data-canvas-kit="pad"], [data-canvas-kit="replay"]').getBoundingClientRect();
+      const boxes = [...document.querySelectorAll('[data-canvas-kit] button, [data-canvas-kit] input')].map((e) => [e.getAttribute('aria-label'), e.getBoundingClientRect()]);
+      const out = boxes.filter(([, r]) => r.left < pad.left - 1 || r.right > pad.right + 1 || r.width < 44 || r.height < 44).map(([name]) => name);
+      boxes.forEach(([n1, p], i) => boxes.slice(i + 1).forEach(([n2, q]) => {
+        if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) out.push(`${n1} over ${n2}`);
+      }));
+      return out;
+    });
+    await goto(a, at({ view: 'pad' }));
+    await goto(b, at({ view: 'pad', toolbar: 'minimal' }));
+    for (const hand of ['Left', 'Right']) {
+      for (const page of [a, b]) {
+        await page.getByRole('radio', { name: hand }).click();
+        await expect.poll(() => lost(page)).toEqual([]);
+      }
+    }
+    await b.getByRole('button', { name: /^Colour:/ }).click();
+    const inks = await b.getByRole('group', { name: 'Colours' }).boundingBox();
+    expect(inks.x).toBeGreaterThanOrEqual(0);
+    expect(inks.x + inks.width).toBeLessThanOrEqual(360);
+    for (const page of [a, b]) await page.getByRole('button', { name: 'Eraser' }).scrollIntoViewIfNeeded();
+    await shot('text-200-tools');
+    await goto(a, at({ view: 'rules', rule: 'everything' }));
+    await goto(b, at({ view: 'replay' }));
+    for (const page of [a, b]) expect(await lost(page)).toEqual([]);
+    await shot('text-200-rules-replay');
+    for (const page of [a, b]) await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  });
+
+  await step('looks: 360 and 430 px, light and dark', async () => {
+    for (const [width, height] of [[360, 740], [430, 932]]) {
+      await size(width, height);
+      for (const colorScheme of ['light', 'dark']) {
+        for (const page of [a, b]) await page.emulateMedia({ colorScheme });
+        await goto(a, at({ view: 'pad' }));
+        await goto(b, at({ view: 'rules', rule: 'everything' }));
+        await a.getByRole('button', { name: 'Coral' }).click();
+        await a.waitForTimeout(700);
+        await shot(`pad-rules-${width}-${colorScheme}`);
+        await goto(a, at({ view: 'pad', sample: 1, toolbar: 'minimal' }));
+        await a.getByRole('button', { name: /^Colour:/ }).click();
+        await goto(b, at({ view: 'replay' }));
+        await b.waitForTimeout(2500);
+        await b.getByRole('button', { name: 'Pause' }).click();
+        await shot(`minimal-replay-${width}-${colorScheme}`);
+        for (const page of [a, b]) expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      }
+    }
+    for (const page of [a, b]) await page.emulateMedia({ colorScheme: 'light' });
+    await size(390, 844);
+  });
+
   await step('rules: the ninth line is refused, the clock locks the pad, one line means one', async () => {
     await goto(a, at({ view: 'rules', rule: 'eight-lines' }));
     for (let i = 0; i < 9; i++) await draw(a, [[0.2, 0.1 + i * 0.1], [0.8, 0.1 + i * 0.1]], { steps: 3 });
@@ -160,7 +259,7 @@ export default async function ({ a, b, shot, step, expect, goto: load, reload, l
       const [took] = await bench(a, 'ends');
       log(`replay at ${speed}x ended after ${Math.round(took)} ms (want ${want})`);
       expect(took).toBeGreaterThan(want - 50);
-      expect(took).toBeLessThan(want + 400); // frames are late on a busy machine; player.test covers the exact time
+      expect(took).toBeLessThan(want + 200); // the target is 50; the rest is room for a crowded machine
     }
     await expect(a.getByRole('button', { name: 'Watch again' })).toBeVisible();
     await a.getByRole('slider', { name: 'Replay position' }).fill('1400');
@@ -170,6 +269,28 @@ export default async function ({ a, b, shot, step, expect, goto: load, reload, l
     expect(await inkAt(a, 'replay', 0.2, 0.733)).toBe(true);
     expect(await inkAt(a, 'replay', 0.85, 0.733)).toBe(false);
     expect((await bench(a, 'ends')).length).toBe(1);
+  });
+
+  await step('replay: lines have clean edges while it runs and when it is paused', async () => {
+    await goto(a, at({ view: 'replay', d: 'three' }));
+    await expect.poll(() => inkAt(a, 'replay', 0.3, 0.733), { intervals: [50] }).toBe(true);
+    await a.getByRole('button', { name: 'Pause' }).click();
+    // Both lines are level, so every column across one must look the same: a seam shows as a darker edge pixel.
+    const profiles = (y, from, to) => a.locator(`[data-canvas-kit="replay"] ${SHEET}`).first().evaluate((el, [fy, x0, x1]) => {
+      const seen = new Set();
+      for (const c of el.querySelectorAll('canvas')) {
+        const top = Math.round(fy * c.height) - 16;
+        const { data, width } = c.getContext('2d').getImageData(Math.round(x0 * c.width), top, Math.round((x1 - x0) * c.width), 32);
+        for (let x = 0; x < width; x++) {
+          const column = Array.from({ length: 32 }, (_, row) => data[(row * width + x) * 4 + 3]);
+          if (column.some((v) => v > 0)) seen.add(column.map((v) => Math.round(v / 24)).join());
+        }
+      }
+      return seen.size;
+    }, [y, from, to]);
+    expect(await profiles(0.244, 0.2, 0.8)).toBe(1);
+    expect(await profiles(0.733, 0.15, 0.28)).toBe(1);
+    await shot('replay-paused', { only: 'a' });
   });
 
   await step('replay with reduced motion: the finished picture, and still an end', async () => {

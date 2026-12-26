@@ -9,7 +9,7 @@ import { keep } from '@/kits/us-common-kit';
 import { addDays, purgeRemoved, softDelete } from '@/kits/us-plan-kit';
 import { useEnvelopes } from '@/kits/us-seal-kit';
 import {
-  EVENTS, EXCEPTIONS, FEATURE, HEADS_UP_DEFAULT, LEDGER_KEEP_DAYS, PREP, PURGE_DAYS, RUNNER_TICK_MS, SENT, SETTING, SLOTS, SOMEDAY, isWrapped, occRef,
+  EVENTS, EXCEPTIONS, FEATURE, HEADS_UP_DEFAULT, LEDGER_KEEP_DAYS, PREP, PURGE_DAYS, RUNNER_TICK_MS, SENT, SETTING, SLOTS, SOMEDAY, isWrapped,
   occRoute, routes, type CalException, type LocalDay, type Occ, type PrepDoc, type Row, type SentMark, type SlotBody, type SlotIndex,
 } from '../model';
 import { expand, orphans } from '../logic/expand';
@@ -22,7 +22,7 @@ import { wallAt } from '../logic/time';
 import { background, toRows, useCalendarCore, type CalendarCore } from './core';
 import { followDate, labelFor } from './dates';
 import { flushDigest, setDigestPeople } from './digest';
-import { patchOccState } from './store';
+import { keepsakeOf, patchOccState } from './store';
 import type { KeyDate } from '@/kits/us-common-kit';
 
 const DAY = 86_400_000;
@@ -44,12 +44,12 @@ const occDue = (core: CalendarCore): Due<Occ>[] =>
 const isOver = (d: Due<Occ | KeyDate>, timed: boolean): boolean => timed && now() >= d.startAt;
 
 /** The reminders this phone shows as banners right now: nearest per plan, not closed, not started yet. */
-export function myReminders(core: CalendarCore, headsUp: readonly number[], closed: (id: string) => boolean, titleOf: (o: Occ) => string): MyReminder[] {
+export function myReminders(core: CalendarCore, headsUp: readonly number[], closed: (id: string) => boolean): MyReminder[] {
   const mine = <T,>(list: Due<T>[]): Due<T>[] => list.filter((d) => d.member === core.me.id);
   const plans = pickNearest(mine(occDue(core)), (d) => d.subject.key).fire
     .filter((d) => !closed(d.id) && !isOver(d, !d.subject.allDay))
     .map((d) => ({
-      id: d.id, line: reminderLine({ ...d.subject, title: titleOf(d.subject) }, core.today), path: occRoute(d.subject), startAt: d.startAt, timed: !d.subject.allDay,
+      id: d.id, line: reminderLine(ownTitle(d, core), core.today), path: occRoute(d.subject), startAt: d.startAt, timed: !d.subject.allDay,
       emoji: isWrapped(d.subject) ? '🎁' : d.subject.emoji ?? '⏰',
     }));
   const dates = pickNearest(mine(dueHeadsUps(core.dates, headsUp, core.today, ctxOf(core))), (d) => d.subject.id).fire
@@ -103,7 +103,7 @@ async function keepTrips(core: CalendarCore): Promise<void> {
   const done = expand(core.events, core.exceptions, addDays(core.today, -TRIP_LOOKBACK_DAYS), core.today)
     .filter((o) => needsTripKeepsake(o, now(), core.tz)).slice(0, SWEEP_MAX);
   for (const o of done) {
-    await keep({ day: o.day, kind: 'trip', title: o.title, by: o.who, source: occRef(o) });
+    await keep(keepsakeOf(o));
     patchOccState(o, { keptAt: now() });
   }
 }

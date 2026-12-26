@@ -84,6 +84,18 @@ export function surprisePick(pool: readonly HubFeature[], seed: string, roll: nu
   return best;
 }
 
+/**
+ * The pick a freshly opened sheet starts with: one that no earlier opening today started with. Once every member of
+ * the pool has had its turn the round begins again, though never with the one shown last.
+ */
+export function firstPick(pool: readonly HubFeature[], seed: string, roll: number, firsts: readonly string[]): { pick: HubFeature | null; firsts: string[] } {
+  const unseen = surprisePick(pool, seed, roll, firsts);
+  if (unseen) return { pick: unseen, firsts: [...firsts, unseen.id] };
+  const again = surprisePick(pool, seed, roll, firsts.slice(-1)) ?? surprisePick(pool, seed, roll, []);
+  // The rest of the list is kept: a sheet opened on another page has another pool.
+  return { pick: again, firsts: again ? [...firsts.filter((id) => !pool.some((f) => f.id === id)), again.id] : [...firsts] };
+}
+
 /** What "Surprise us" may land on: the page's list, widened when it is too short, minus my two latest opens. */
 export function surprisePool(listed: readonly HubFeature[], wider: readonly HubFeature[], recents: readonly string[], online: boolean): HubFeature[] {
   const ok = (f: HubFeature): boolean => f.listed && f.featurable && (online || f.offlineSolo);

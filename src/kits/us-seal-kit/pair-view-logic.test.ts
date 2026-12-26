@@ -53,6 +53,29 @@ describe('pairScene', () => {
     expect(scene({ ...open, theirs: theirs({ removed: true }) })).toMatchObject({ spoken: 'Sam took theirs back.', showTheirBody: false, showMyBody: true });
     expect(scene({ ...open, mine: mine({ removed: true, locked: true, body: undefined }) })).toMatchObject({ showMyBody: false, canRemove: false });
   });
+  it('I took mine away, and they answered after that: their words are there to read, then stay on screen', () => {
+    const gone = mine({ removed: true, locked: true, body: undefined, openToPartner: 'released' });
+    const late = { mine: gone, theirs: theirs({ body: { text: 'x' }, via: 'pair' }) };
+    for (const quiet of [true, false]) {
+      expect(scene({ status: 'both', ...late }, quiet)).toMatchObject({ open: 'letter', theirs: 'ajar', glowTheirs: true, glowMine: false, showTheirBody: false, spoken: 'You removed yours. Sam has answered, and you can read it now.' });
+    }
+    const after = scene({ status: 'revealed', seenAt: NOW, ...late });
+    expect(after).toMatchObject({ theirs: 'open', showTheirBody: true, showMyBody: false, canRemove: false });
+    expect(after.open).toBeUndefined();
+  });
+  it('I took mine away and theirs is still in transit: it says so instead of offering a button', () => {
+    const s = scene({ status: 'both', waiting: 'sync', mine: mine({ removed: true, locked: true, body: undefined }), theirs: theirs() });
+    expect(s.open).toBeUndefined();
+    expect(s.spoken).toContain('back in range');
+  });
+  it('a dated pair whose day has come speaks in the present, for both', () => {
+    const past = { opensAt: NOW - HOUR };
+    const author = scene({ status: 'mine-only', ...past, mine: mine({ openToPartner: 'rule', locked: true }) }, true);
+    expect(author).toMatchObject({ mine: 'ajar', line: 'Yours is open for Sam now.', canSendNow: false });
+    const reader = scene({ status: 'theirs-only', ...past, theirs: theirs({ body: { text: 'x' }, via: 'rule' }) }, true);
+    expect(reader).toMatchObject({ open: 'letter', line: "Sam's is open. You can read it now." });
+    for (const s of [author, reader]) expect(`${s.line}${s.spoken}`).not.toMatch(/until|today at/);
+  });
   it('quiet wording has no exclamation marks, and every state has a line with its name filled in', () => {
     const states: S[] = [
       { ready: true, status: 'empty' }, { ready: true, status: 'mine-only', mine: mine() }, { ready: true, status: 'theirs-only', theirs: theirs() },

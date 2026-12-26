@@ -15,7 +15,7 @@ import { text } from '../strings';
 import { FirstSeasonBody } from './FirstSeasonBody';
 import { KeepRow, LitShells, QuietNote, ReactionRow } from './parts';
 import { RaftDayCard } from './RaftDayCard';
-import { ReportCardView } from './ReportCardView';
+import { ReportCardView, spokenCard } from './ReportCardView';
 import { ReportDaySetting } from './ReportDaySetting';
 import { Scene } from './Scenes';
 
@@ -77,8 +77,8 @@ function Shelf() {
       {reports.length > 0 ? (
         <NewestTile week={reports[0].week} />
       ) : (
-        <div className="overflow-hidden rounded-card">
-          <Scene scene="bottle" />
+        <div>
+          <div className="overflow-hidden rounded-card"><Scene scene="bottle" /></div>
           <EmptyState title={text('screen.empty.title')} body={text('screen.empty.body')} />
         </div>
       )}
@@ -122,19 +122,23 @@ function Shelf() {
 
 // ---- one report -----------------------------------------------------------------------------------------------------
 
-function EndPanel({ state, sealed }: { state: TideReportState; sealed: boolean }) {
+function EndPanel({ state, sealed, onDone }: { state: TideReportState; sealed: boolean; onDone?(): void }) {
+  const { store } = useStore();
   return (
     <section className="flex flex-col gap-5 pt-1" aria-label={text('report.end')}>
-      <p className="text-center text-ink-2">{text('report.end')}</p>
+      <p className="text-center text-balance text-ink-2">{text('report.end')}</p>
       {!sealed && <ReactionRow reactions={state.reactions} onReact={state.react} />}
-      <KeepRow
-        kept={state.kept}
-        onKeep={state.keep}
-        onOpen={() => {
-          void state.keep(); // brings the page back if it was let go in the Logbook
-          go('/logbook');
-        }}
-      />
+      <div className="flex flex-col gap-2">
+        <KeepRow
+          kept={state.kept}
+          onKeep={state.keep}
+          onOpen={() => {
+            void state.keep(); // makes the page again if it was let go in the Logbook
+            go(store.openPage(state.cardId));
+          }}
+        />
+        {onDone && <Button block variant="secondary" size="lg" onClick={onDone}>{LABEL.done}</Button>}
+      </div>
     </section>
   );
 }
@@ -150,9 +154,13 @@ function Dots({ step }: { step: number }) {
 }
 
 const SWIPE_PX = 48;
+/** A second Next inside the turn of a card is the same thumb still bouncing, not a wish to skip one. */
+const TURN_MS = 260;
 
 /** First visit: one card at a time, then the end panel. */
-function Reveal({ report, state, step, onStep }: { report: TideReport; state: TideReportState; step: number; onStep(n: number): void }) {
+function Reveal({ report, state, step, turned, onStep }: {
+  report: TideReport; state: TideReportState; step: number; turned: boolean; onStep(n: number): void;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const last = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -164,6 +172,8 @@ function Reveal({ report, state, step, onStep }: { report: TideReport; state: Ti
     const from = last.current;
     last.current = step;
     if (!el || from === step) return;
+    // The button that was pressed may be gone now (Next at the end, Back at the start): keep the place.
+    if (from !== null && (document.activeElement === null || document.activeElement === document.body)) el.focus({ preventScroll: true });
     if (prefersReducedMotion()) {
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
     } else if (from === null) {
@@ -194,7 +204,10 @@ function Reveal({ report, state, step, onStep }: { report: TideReport; state: Ti
   return (
     <div
       ref={stage}
-      className="flex min-h-[62dvh] touch-pan-y flex-col justify-center"
+      tabIndex={-1}
+      role="group"
+      aria-label={step < 3 ? text('screen.step.aria', { n: step + 1, total: 3 }) : text('report.end')}
+      className={`flex touch-pan-y flex-col outline-none ${step < 3 ? 'min-h-[58dvh] justify-center' : ''}`}
       onPointerDown={(e) => {
         swiped.current = false;
         start.current = { x: e.clientX, y: e.clientY };
@@ -212,10 +225,11 @@ function Reveal({ report, state, step, onStep }: { report: TideReport; state: Ti
         }
       }}
     >
+      <p className="sr-only" aria-live="polite">{!turned ? '' : step < 3 ? spokenCard(cards[step]) : text('report.end')}</p>
       {step < 3 ? <ReportCardView key={step} card={cards[step]} lively /> : (
         <div className="flex flex-col gap-4">
           <div className="overflow-hidden rounded-card"><Scene scene="calm" /></div>
-          <EndPanel state={state} sealed={state.status === 'provisional'} />
+          <EndPanel state={state} sealed={state.status === 'provisional'} onDone={() => back()} />
         </div>
       )}
     </div>
@@ -228,6 +242,8 @@ function OneReport({ week }: { week: string }) {
   // Decided once, when the report is first here: opening it must not swap the screen under your thumb.
   const [reveal, setReveal] = useState<boolean | null>(null);
   const [step, setStep] = useState(0);
+  const [turned, setTurned] = useState(false);
+  const turnedAt = useRef(-TURN_MS);
   if (report && reveal === null) setReveal(!opened);
 
   useEffect(() => {
@@ -235,29 +251,28 @@ function OneReport({ week }: { week: string }) {
   }, [step, status, opened, markOpened]);
 
   const onStep = (n: number) => {
-    if (n === step) return;
+    const at = performance.now();
+    if (n === step || at - turnedAt.current < TURN_MS) return;
+    turnedAt.current = at;
+    setTurned(true);
     sfx.play('flip');
     haptics.light();
     setStep(n);
   };
 
-  const title = report ? rangeLabel(report.from, report.to) : text('screen.report.title');
+  // At the end the place of Next stays empty and Done sits in the panel: a thumb that is still tapping closes nothing.
   const footer = !report || !reveal ? undefined : (
     <div className="flex flex-col gap-3">
       {step < 3 && <Dots step={step} />}
       <div className="flex flex-wrap gap-3">
         {step > 0 && <Button variant="ghost" size="lg" icon={ArrowLeft} aria-label={text('btn.back.aria')} onClick={() => onStep(step - 1)}>{LABEL.back}</Button>}
-        {step < 3 ? (
-          <Button size="lg" className="flex-auto" iconRight={ArrowRight} onClick={() => onStep(step + 1)}>{LABEL.next}</Button>
-        ) : (
-          <Button size="lg" variant="secondary" className="flex-auto" onClick={() => back()}>{LABEL.done}</Button>
-        )}
+        {step < 3 && <Button size="lg" className="flex-auto" iconRight={ArrowRight} onClick={() => onStep(step + 1)}>{LABEL.next}</Button>}
       </div>
     </div>
   );
 
   return (
-    <Screen title={title} subtitle={report ? text('screen.report.title') : undefined} footer={footer}>
+    <Screen title={text('screen.report.title')} subtitle={report ? rangeLabel(report.from, report.to) : undefined} footer={footer}>
       {status === 'loading' && <Loading />}
       {!report && status !== 'loading' && <NoReport />}
       {report && reveal !== null && (
@@ -265,7 +280,7 @@ function OneReport({ week }: { week: string }) {
           <LitShells marks={report.marks} />
           {status === 'provisional' && <p className="mx-auto rounded-pill bg-warn-soft px-4 py-2 text-center text-sm font-bold text-ink">{text('screen.sea.report')}</p>}
           {reveal ? (
-            <Reveal report={report} state={state} step={step} onStep={onStep} />
+            <Reveal report={report} state={state} step={step} turned={turned} onStep={onStep} />
           ) : (
             <>
               {[report.moment, report.number, report.suggestion].map((card) => <ReportCardView key={card.slot} card={card} />)}

@@ -1,7 +1,8 @@
 // Every word the kit says, as one flat record (spec 6). `prefix.1`, `prefix.2` ... are wordings of one line; the
 // composers choose among them with a shared seed, so both phones read the same sentence.
 // Rules: describe what is there, never what is not; totals only, never a week against a week; never a length of
-// absence; never a figure beside one partner's name. copy.lint.test.ts and privacy.test.ts guard them.
+// absence; never a figure beside one partner's name; never that something was not tried yet, because not every module
+// leaves a trace we may read. copy.lint.test.ts and privacy.test.ts guard them.
 
 export const S = {
   // ---- card one: the moment
@@ -34,15 +35,17 @@ export const S = {
   'number.rounds.label': 'Rounds side by side',
   'number.paw-holds.label': 'Paw Holds',
   'number.bond-level.label': 'Bond level',
-  'number.moments.label': 'Ripples in the Wake',
-  'number.reactions.label': 'Reactions left',
-  'number.kept.label': 'Kept in the Logbook',
+  'number.moments.label': 'Big ripples in the Wake',
+  'number.reactions.label': 'Hearts, hugs and laughs',
+  'number.kept.label': 'Tide Reports kept',
   'number.reports.label': 'Tide Reports',
 
   'number.together-days.one.1': 'Our very first Together Day is in the book.',
   'number.together-days.one.2': 'One Together Day, and nothing can take it back.',
   'number.together-days.past.1': '{n} Together Days. We sailed past {r} since the last report.',
   'number.together-days.past.2': 'Number {r} slipped by, and the count stands at {n} Together Days.',
+  'number.together-days.exact.1': '{n} Together Days, on the dot. That one deserves a little bow.',
+  'number.together-days.exact.2': 'Together Day number {n} is in the book. Lanterns up for that one.',
   'number.together-days.plain.1': '{n} Together Days so far, and they all still count.',
   'number.together-days.plain.2': '{n} days with both of us aboard. Every one is ours for good.',
 
@@ -50,6 +53,8 @@ export const S = {
   'number.questions.one.2': 'The first question is open, with two answers side by side.',
   'number.questions.past.1': '{n} questions opened together, with number {r} somewhere in the pile.',
   'number.questions.past.2': 'We passed {r} questions. {n} pairs of answers live here now.',
+  'number.questions.exact.1': '{n} questions opened together, exactly. A tidy pile of us.',
+  'number.questions.exact.2': 'Question number {n} is open, with two answers side by side.',
   'number.questions.plain.1': '{n} questions opened together so far.',
   'number.questions.plain.2': '{n} questions, two answers each, one good pile of us.',
 
@@ -57,6 +62,8 @@ export const S = {
   'number.rounds.one.2': 'Our first round together is in the log.',
   'number.rounds.past.1': '{n} rounds side by side. Somewhere back there was number {r}.',
   'number.rounds.past.2': 'Round {r} came and went. We are at {n} and still friends.',
+  'number.rounds.exact.1': 'Round number {n} is in the log. The board takes a small bow.',
+  'number.rounds.exact.2': '{n} rounds side by side, on the dot. Snacks all round.',
   'number.rounds.plain.1': '{n} rounds side by side, wins and wobbles included.',
   'number.rounds.plain.2': '{n} rounds finished together. The good snacks were earned.',
 
@@ -64,6 +71,8 @@ export const S = {
   'number.paw-holds.one.2': 'The first Paw Hold is in the book.',
   'number.paw-holds.past.1': '{n} Paw Holds. Number {r} was in there somewhere, warm as the rest.',
   'number.paw-holds.past.2': 'We held on past {r}. {n} Paw Holds and counting.',
+  'number.paw-holds.exact.1': 'Paw Hold number {n}, as warm as the first.',
+  'number.paw-holds.exact.2': '{n} Paw Holds, on the dot. Two paws take a bow.',
   'number.paw-holds.plain.1': '{n} Paw Holds, two seconds at a time.',
   'number.paw-holds.plain.2': '{n} times two paws found each other.',
 
@@ -71,34 +80,44 @@ export const S = {
   'number.bond-level.one.2': 'Bond level {n}. The knots are fresh and holding.',
   'number.bond-level.past.1': 'Bond level {n}. We climbed past {r} since the last report.',
   'number.bond-level.past.2': 'The Raft went by Bond level {r} and settled at {n}.',
+  'number.bond-level.exact.1': 'The Raft has reached Bond level {n}. A good place to tie a ribbon.',
+  'number.bond-level.exact.2': 'Bond level {n}. The knots are looking very smart.',
   'number.bond-level.plain.1': 'The Raft sits at Bond level {n}.',
   'number.bond-level.plain.2': 'Bond level {n}, tied one small knot at a time.',
 
-  'number.moments.one.1': 'One ripple in the Wake. That is how they all begin.',
-  'number.moments.one.2': 'The Wake has its first ripple.',
-  'number.moments.past.1': '{n} ripples in the Wake. Number {r} went by while we were busy.',
-  'number.moments.past.2': 'The Wake grew past {r}. It holds {n} good moments now.',
-  'number.moments.plain.1': '{n} ripples in the Wake since day one.',
-  'number.moments.plain.2': 'The Wake holds {n} moments worth a mention.',
+  'number.moments.one.1': 'One big ripple in the Wake. That is how they all begin.',
+  'number.moments.one.2': 'The Wake has its first big ripple.',
+  'number.moments.past.1': '{n} big ripples in the Wake. Number {r} went by while we were busy.',
+  'number.moments.past.2': 'The Wake grew past {r} big ripples. It holds {n} now.',
+  'number.moments.exact.1': '{n} big ripples in the Wake, on the dot.',
+  'number.moments.exact.2': 'Big ripple number {n} has rolled through the Wake.',
+  'number.moments.plain.1': '{n} big ripples in the Wake since day one.',
+  'number.moments.plain.2': 'The Wake holds {n} moments that made a proper splash.',
 
   'number.reactions.one.1': 'One little reaction in the Wake. It still glows.',
   'number.reactions.one.2': 'The first heart-shaped ripple is in the Wake.',
   'number.reactions.past.1': '{n} reactions in the Wake. We drifted past {r} without noticing.',
   'number.reactions.past.2': 'Number {r} is behind us: {n} small hearts, hugs and laughs so far.',
+  'number.reactions.exact.1': '{n} hearts, hugs and laughs in the Wake, on the dot.',
+  'number.reactions.exact.2': 'Little nod number {n} has landed in the Wake.',
   'number.reactions.plain.1': '{n} hearts, hugs and laughs left in the Wake.',
-  'number.reactions.plain.2': '{n} little nods to each other, all still there.',
+  'number.reactions.plain.2': '{n} little nods in the Wake, all still there.',
 
-  'number.kept.one.1': 'One page pressed into the Logbook.',
+  'number.kept.one.1': 'One Tide Report kept in the Logbook.',
   'number.kept.one.2': 'The shelf has its first small true story.',
-  'number.kept.past.1': '{n} pages in the Logbook, with number {r} pressed in along the way.',
-  'number.kept.past.2': 'The shelf grew past {r}. {n} small true stories now.',
-  'number.kept.plain.1': '{n} pages pressed into the Logbook.',
-  'number.kept.plain.2': '{n} small true stories on our shelf.',
+  'number.kept.past.1': '{n} Tide Reports kept, with number {r} pressed in along the way.',
+  'number.kept.past.2': 'The shelf grew past {r}. {n} Tide Reports live there now.',
+  'number.kept.exact.1': '{n} Tide Reports kept. The shelf takes a small bow.',
+  'number.kept.exact.2': 'Tide Report number {n} has its place on the shelf.',
+  'number.kept.plain.1': '{n} Tide Reports kept in the Logbook.',
+  'number.kept.plain.2': '{n} Tide Reports on the shelf, each one a small true story.',
 
   'number.reports.one.1': 'This is Tide Report number one. The shelf starts here.',
   'number.reports.one.2': 'The very first Tide Report. Mind the wet ink.',
   'number.reports.past.1': 'Tide Report number {n}. The bottles went past {r} on the way here.',
   'number.reports.past.2': 'We are past {r} bottles. This one is number {n}.',
+  'number.reports.exact.1': 'Tide Report number {n}. That one deserves a ribbon on the cork.',
+  'number.reports.exact.2': 'Bottle number {n}. The shelf takes a small bow.',
   'number.reports.plain.1': 'Tide Report number {n}. The shelf is filling up.',
   'number.reports.plain.2': 'Bottle number {n}, uncorked and dry inside.',
 
@@ -125,10 +144,10 @@ export const S = {
   'suggest.season-step.3': 'The {path} path moved along while you were living your lives. Have a look.',
   'suggest.season-step.4': 'There is a small find on the {path} path with your names on it.',
 
-  'suggest.feature.1': '{title} is still in its wrapping. A first go together this week?',
-  'suggest.feature.2': '{title} takes about {minutes} minutes and neither otter has seen it yet.',
-  'suggest.feature.3': 'How about {title}? It would be a first for the Raft.',
-  'suggest.feature.4': 'Got {minutes} minutes? {title} would be new water for both of you together.',
+  'suggest.feature.1': 'How about {title} this week? Side by side, or one paw at a time.',
+  'suggest.feature.2': '{title} takes about {minutes} minutes. A good fit for one of the evenings ahead.',
+  'suggest.feature.3': '{title} is out on the water. Fancy a go together this week?',
+  'suggest.feature.4': 'Got {minutes} minutes? {title} is a good place to spend them together.',
 
   'suggest.date-idea.1': 'Pick one small date for the week. The idea jar is full.',
   'suggest.date-idea.2': 'Pull one idea from the date jar and do the easy version of it.',
@@ -141,6 +160,25 @@ export const S = {
   'suggest.evergreen.4': 'See what the Almanac has coming.',
   'suggest.evergreen.5': 'Find one thing in Together you have both been meaning to open.',
   'suggest.evergreen.6': 'Read the Wake from the top, like a tiny newspaper.',
+
+  // The same ideas on a Raft of one: bankFor() takes these when there is nobody else aboard yet. The evergreen lines
+  // keep the order and the links of the six above.
+  'suggest.crate.solo.1': 'A moving-in crate is ready to open.',
+  'suggest.crate.solo.2': 'Pop the next crate open and see what rolls out.',
+  'suggest.season-step.solo.1': 'The {path} path has a step ready to claim.',
+  'suggest.season-step.solo.2': 'Something is waiting on the {path} path. Go and pick it up.',
+  'suggest.feature.solo.1': 'How about {title} this week? Have a look around and stay as long as you like.',
+  'suggest.feature.solo.2': '{title} takes about {minutes} minutes. Good company for a quiet evening.',
+  'suggest.feature.solo.3': '{title} is out on the water. Paddle over whenever you like.',
+  'suggest.feature.solo.4': 'Got {minutes} minutes? {title} is a good place to spend them.',
+  'suggest.date-idea.solo.1': 'Pick one small treat for the week. The idea jar is full.',
+  'suggest.date-idea.solo.2': 'One evening, one small plan, no fuss. The ideas jar is a good place to start.',
+  'suggest.evergreen.solo.1': 'Give your otter a wave before anything else in the morning.',
+  'suggest.evergreen.solo.2': "Let the Compass pick tonight's game.",
+  'suggest.evergreen.solo.3': 'Leaf through the Logbook and see what it likes to collect.',
+  'suggest.evergreen.solo.4': 'See what the Almanac has coming.',
+  'suggest.evergreen.solo.5': 'Look around Together and set one small thing up for later.',
+  'suggest.evergreen.solo.6': 'Read the Wake from the top, like a tiny newspaper.',
 
   // ---- Raft Day
   'raftday.title': 'Raft Day {n}',
@@ -177,6 +215,7 @@ export const S = {
   'ashore.title.moment': 'A good one from the Wake',
   'ashore.title.waiting': "Something's here for you",
   'ashore.title.new': 'Something new on the water',
+  'ashore.title.idea': 'An idea for the water',
   'ashore.spot': 'The Cove kept your spot. Everything is where you left it.',
   'ashore.report': "This week's Tide Report is in.",
   'ashore.pawhold': 'A Paw Hold is ready whenever you both are.',
@@ -221,6 +260,10 @@ export const S = {
   'btn.readAgain': 'Read it again',
   'btn.seeMoment': 'See it in the Wake',
   'btn.takeUsThere': 'Take us there',
+  'btn.floatHome': 'Float home',
+  'btn.seeNumbers': 'See our numbers',
+  'btn.seePurse': 'Open the purse',
+  'btn.seeShelf': 'See the shelf',
   'btn.tuckAway': 'Tuck away',
   'report.kept': 'In the Logbook',
   'report.kept.toast': 'Kept in the Logbook',
@@ -238,7 +281,7 @@ export const S = {
   // ---- settings
   'settings.title': 'Tide Report',
   'settings.weekly': 'Weekly Tide Report',
-  'settings.weekly.hint': 'Three small cards a week, for both of you.',
+  'settings.weekly.hint': 'Three small cards a week, in one bottle.',
   'settings.day': 'Washes up on',
   'settings.day.hint': 'Changing the day takes effect from the next full week.',
   'settings.welcome': 'Welcome-back cards',
@@ -295,9 +338,15 @@ export function bank(prefix: string): readonly string[] {
   return BANKS.get(prefix) ?? [];
 }
 
+/** The bank for this Raft: with one member aboard, the '.solo' wordings where a bank has them. */
+export function bankFor(prefix: string, solo: boolean): readonly string[] {
+  const alone = solo ? bank(`${prefix}.solo`) : [];
+  return alone.length > 0 ? alone : bank(prefix);
+}
+
 /** The wordings whose placeholders can all be filled with these variables. */
-export function usableBank(prefix: string, vars: Vars): readonly string[] {
-  return bank(prefix).filter((line) =>
+export function usableBank(prefix: string, vars: Vars, solo = false): readonly string[] {
+  return bankFor(prefix, solo).filter((line) =>
     [...line.matchAll(PLACEHOLDER)].every((m) => {
       const v = Object.prototype.hasOwnProperty.call(vars, m[1]) ? vars[m[1]] : '';
       return v !== '';

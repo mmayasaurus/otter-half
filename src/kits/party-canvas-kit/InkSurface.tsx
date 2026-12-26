@@ -13,8 +13,8 @@ export interface InkSurfaceHandle {
   element: HTMLElement | null;
   /** the ink context and frame, sized and ready; null until the first layout. Ends a running wipe. */
   ink(): { ctx: CanvasRenderingContext2D; frame: Frame } | null;
-  /** the wet layer above the ink, already cleared; null when the surface has none */
-  wet(): { ctx: CanvasRenderingContext2D; frame: Frame } | null;
+  /** the wet layer above the ink, cleared unless `keep`; null when the surface has none */
+  wet(keep?: boolean): { ctx: CanvasRenderingContext2D; frame: Frame } | null;
   clearWet(): void;
   /** clear and paint everything again through `paint` */
   repaint(): void;
@@ -29,7 +29,7 @@ export interface InkSurfaceProps {
   paint: (ctx: CanvasRenderingContext2D, frame: Frame) => void;
   /** accessible name; the canvas is an image with this label */
   label: string;
-  /** add the wet layer (only the pad needs it) */
+  /** add the wet layer: ink that is still changing, above the ink that is not */
   wetLayer?: boolean;
   /** takes touches: no scrolling, zooming or text selection starts here */
   interactive?: boolean;
@@ -139,10 +139,10 @@ export function InkSurface({ aspect, paper, paint, label, wetLayer, interactive,
         endWipe();
         return layout.current;
       },
-      wet() {
+      wet(keep = false) {
         const l = layout.current;
         if (!l?.wet) return null;
-        clearWet();
+        if (!keep) clearWet();
         wetDirty.current = true;
         return { ctx: l.wet, frame: l.frame };
       },
@@ -175,39 +175,45 @@ export function InkSurface({ aspect, paper, paint, label, wetLayer, interactive,
       className={cx('relative mx-auto rounded-card shadow-card', className)}
       style={{ width: `min(100%, calc(var(--pad-max-h, 60dvh) * ${aspect}))`, aspectRatio: String(aspect) }}
     >
+      {/* The sheet takes the touches and is a full rectangle. Only the paper inside it is cut to shape, so a line may
+          start on the round corners and on the turned one. */}
       <div
         ref={sheet}
         data-canvas-kit="sheet"
         className={cx(
-          'absolute inset-0 overflow-hidden rounded-card select-none [-webkit-touch-callout:none]',
+          'absolute inset-0 select-none [-webkit-touch-callout:none]',
           interactive && 'touch-none overscroll-contain cursor-crosshair',
         )}
-        style={{
-          backgroundColor: PAPER[paper],
-          colorScheme: paper,
-          clipPath: `polygon(0 0, calc(100% - ${fold}) 0, 100% ${fold}, 100% 100%, 0 100%)`,
-        }}
       >
-        {/* the soft inner shadow and the turned corner lie under the ink */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-card border border-line"
-          style={{ boxShadow: `inset 0 0 28px ${PAPER_SHADE[paper].inner}` }}
-        />
-        <canvas ref={inkCanvas} role="img" aria-label={label} className="absolute inset-0 size-full" />
-        {wetLayer && <canvas ref={wetCanvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 right-0"
+        <div
+          className="@container pointer-events-none absolute inset-0 overflow-hidden rounded-card"
           style={{
-            width: fold,
-            aspectRatio: '1',
-            clipPath: 'polygon(0 0, 100% 100%, 0 100%)',
-            borderBottomLeftRadius: 5,
-            background: PAPER_SHADE[paper].fold,
+            backgroundColor: PAPER[paper],
+            colorScheme: paper,
+            clipPath: `polygon(0 0, calc(100% - ${fold}) 0, 100% ${fold}, 100% 100%, 0 100%)`,
           }}
-        />
-        {children}
+        >
+          {/* the soft inner shadow and the turned corner lie under the ink */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-card border border-line"
+            style={{ boxShadow: `inset 0 0 28px ${PAPER_SHADE[paper].inner}` }}
+          />
+          <canvas ref={inkCanvas} role="img" aria-label={label} className="absolute inset-0 size-full" />
+          {wetLayer && <canvas ref={wetCanvas} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 right-0"
+            style={{
+              width: fold,
+              aspectRatio: '1',
+              clipPath: 'polygon(0 0, 100% 100%, 0 100%)',
+              borderBottomLeftRadius: 5,
+              background: PAPER_SHADE[paper].fold,
+            }}
+          />
+          {children}
+        </div>
       </div>
     </div>
   );

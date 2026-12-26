@@ -2,7 +2,7 @@
 // the pipeline, D1 for the subscriptions. Both take the smallest interface that the real thing satisfies, so the
 // tests run the same SQL on a real SQLite.
 import { PUSH_CONFIG } from './config';
-import type { DigestState, PushPayload, PushSubRow, SendOpts } from './types';
+import type { DigestState, PushSubRow } from './types';
 
 type SqlValue = string | number | null;
 
@@ -11,7 +11,19 @@ export interface SqlLike {
   exec(query: string, ...bindings: SqlValue[]): { toArray(): Record<string, unknown>[] };
 }
 
-export interface PendingRow { noticeId: string; memberId: string; dueAt: number; stage: 0 | 1 }
+/** Settling (0), waiting for proof that the phone saw it (1), or for a push service that asked for patience (2). */
+export type PendingStage = 0 | 1 | 2;
+export interface PendingRow {
+  noticeId: string;
+  memberId: string;
+  dueAt: number;
+  stage: PendingStage;
+  /** Since when this row waits, and when the newest send of the bottle landed here (this object's own clock). */
+  since: number;
+  sentAt: number;
+  /** The bottle's own `at` when the wait began: an acknowledgement of this send or a later one is a sign of life. */
+  firstAt: number;
+}
 export interface HeldRow { noticeId: string; memberId: string; releaseAt: number; reason: string; heldAt: number }
 export interface MemberRow {
   memberId: string;
@@ -29,17 +41,22 @@ export interface MemberRow {
 }
 /** What a push adds to the counters once one phone has taken it. */
 export interface PushCount { touch: 0 | 1; turn: 0 | 1; system: 0 | 1 }
+/** What a push was about, never what it said: a retry finds its words again, as they are by then. */
+export interface RetryAbout {
+  type: 'notice' | 'bundle' | 'digest' | 'farewell';
+  why?: 'turn' | 'morning' | 'quiet';
+  notices: { id: string; at: number }[];
+}
 export interface RetryRow {
   id: string;
   pushId: string;
   subId: string;
   memberId: string;
-  noticeId: string | null;
-  kind: string;
-  payload: PushPayload;
-  opts: SendOpts;
-  /** Null when another phone already took this push and it has been counted. */
-  count: PushCount | null;
+  about: RetryAbout;
+  /** When it was first tried. */
+  at: number;
+  /** Another phone already took this push and it has been counted. */
+  counted: boolean;
   notBefore: number;
   tries: number;
   expiresAt: number;
@@ -47,13 +64,15 @@ export interface RetryRow {
 export interface LogRow { at: number; memberId: string; kind: string; how: string; reason: string; statuses: string | null }
 
 const TABLES = [
-  `CREATE TABLE IF NOT EXISTS push_pending (notice_id TEXT PRIMARY KEY, member_id TEXT NOT NULL, due_at INTEGER NOT NULL, stage INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS push_pending (notice_id TEXT PRIMARY KEY, member_id TEXT NOT NULL, due_at INTEGER NOT NULL, stage INTEGER NOT NULL DEFAULT 0,
+     since INTEGER NOT NULL, sent_at INTEGER NOT NULL, first_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS push_held (notice_id TEXT PRIMARY KEY, member_id TEXT NOT NULL, release_at INTEGER NOT NULL, reason TEXT NOT NULL, held_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS push_seen (notice_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS push_member (member_id TEXT PRIMARY KEY, day TEXT, touch INTEGER NOT NULL DEFAULT 0, turn INTEGER NOT NULL DEFAULT 0,
      system INTEGER NOT NULL DEFAULT 0, last_turn_push_at INTEGER, last_fg_at INTEGER, digest_json TEXT, next_digest_at INTEGER, tz TEXT)`,
-  `CREATE TABLE IF NOT EXISTS push_retry (id TEXT PRIMARY KEY, push_id TEXT NOT NULL, sub_id TEXT NOT NULL, member_id TEXT NOT NULL, notice_id TEXT,
-     kind TEXT NOT NULL, payload_json TEXT NOT NULL, opts_json TEXT NOT NULL, count_json TEXT, not_before INTEGER NOT NULL, tries INTEGER NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS push_retry (id TEXT PRIMARY KEY, push_id TEXT NOT NULL, sub_id TEXT NOT NULL, member_id TEXT NOT NULL,
+     about_json TEXT NOT NULL, at INTEGER NOT NULL, counted INTEGER NOT NULL, not_before INTEGER NOT NULL, tries INTEGER NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS push_stall (work TEXT PRIMARY KEY, fails INTEGER NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS push_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, member_id TEXT NOT NULL, kind TEXT NOT NULL,
      how TEXT NOT NULL, reason TEXT NOT NULL, statuses TEXT)`,
 ];
@@ -82,27 +101,40 @@ export class PushStore {
   }
   forgetSeenBefore(at: number): void {
     this.sql.exec('DELETE FROM push_seen WHERE at < ?', at);
+    this.sql.exec('DELETE FROM push_stall WHERE at < ?', at);
   }
-  /** A row that is already there keeps its earlier due time, so a burst becomes one decision. */
-  addPending(noticeId: string, memberId: string, dueAt: number): void {
-    this.sql.exec('INSERT INTO push_pending (notice_id, member_id, due_at, stage) VALUES (?, ?, ?, 0) ON CONFLICT (notice_id) DO NOTHING', noticeId, memberId, dueAt);
+  /** A row that is already there keeps its due time, so a burst becomes one decision; it only learns of the newer send. */
+  addPending(noticeId: string, memberId: string, at: number, now: number): void {
+    this.sql.exec(
+      `INSERT INTO push_pending (notice_id, member_id, due_at, stage, since, sent_at, first_at) VALUES (?, ?, ?, 0, ?, ?, ?)
+       ON CONFLICT (notice_id) DO UPDATE SET sent_at = excluded.sent_at`,
+      noticeId, memberId, now + PUSH_CONFIG.settleMs, now, now, at,
+    );
   }
-  waitForAck(noticeId: string, dueAt: number): void {
-    this.sql.exec('UPDATE push_pending SET stage = 1, due_at = ? WHERE notice_id = ?', dueAt, noticeId);
+  waitForAck(noticeId: string, dueAt: number, since: number, firstAt: number): void {
+    this.sql.exec('UPDATE push_pending SET stage = 1, due_at = ?, since = ?, first_at = ? WHERE notice_id = ?', dueAt, since, firstAt, noticeId);
+  }
+  waitForService(noticeId: string, dueAt: number): void {
+    this.sql.exec('UPDATE push_pending SET stage = 2, due_at = ? WHERE notice_id = ?', dueAt, noticeId);
+  }
+  postponePending(noticeId: string, dueAt: number): void {
+    this.sql.exec('UPDATE push_pending SET due_at = ? WHERE notice_id = ?', dueAt, noticeId);
+  }
+  private static pendingRow(r: Record<string, unknown>): PendingRow {
+    return {
+      noticeId: s(r.notice_id), memberId: s(r.member_id), dueAt: n(r.due_at), stage: n(r.stage) as PendingStage,
+      since: n(r.since), sentAt: n(r.sent_at), firstAt: n(r.first_at),
+    };
   }
   duePending(now: number): PendingRow[] {
-    return this.rows('SELECT * FROM push_pending WHERE due_at <= ? ORDER BY due_at, notice_id LIMIT 200', now).map((r) => ({
-      noticeId: s(r.notice_id), memberId: s(r.member_id), dueAt: n(r.due_at), stage: n(r.stage) === 1 ? 1 : 0,
-    }));
+    return this.rows('SELECT * FROM push_pending WHERE due_at <= ? ORDER BY due_at, notice_id LIMIT 200', now).map(PushStore.pendingRow);
   }
-  isPending(noticeId: string): boolean {
-    return this.rows('SELECT 1 AS x FROM push_pending WHERE notice_id = ?', noticeId).length > 0;
+  pending(noticeId: string): PendingRow | null {
+    const r = this.rows('SELECT * FROM push_pending WHERE notice_id = ?', noticeId)[0];
+    return r ? PushStore.pendingRow(r) : null;
   }
-  /** Returns false when the row was already gone (settled while something else was being sent). */
-  dropPending(noticeId: string): boolean {
-    const there = this.isPending(noticeId);
+  dropPending(noticeId: string): void {
     this.sql.exec('DELETE FROM push_pending WHERE notice_id = ?', noticeId);
-    return there;
   }
 
   // ---- held for later
@@ -124,8 +156,15 @@ export class PushStore {
   dropHeld(noticeId: string): void {
     this.sql.exec('DELETE FROM push_held WHERE notice_id = ?', noticeId);
   }
-  dropHeldOf(memberId: string): void {
+  /** Move everything of a member that is due. */
+  postponeHeld(memberId: string, now: number, releaseAt: number): void {
+    this.sql.exec('UPDATE push_held SET release_at = ? WHERE member_id = ? AND release_at <= ?', releaseAt, memberId, now);
+  }
+  /** The member looks at the tray: held bottles, second tries and those waiting for a push service are old news. */
+  dropWaitingOf(memberId: string): void {
     this.sql.exec('DELETE FROM push_held WHERE member_id = ?', memberId);
+    this.sql.exec('DELETE FROM push_retry WHERE member_id = ?', memberId);
+    this.sql.exec('DELETE FROM push_pending WHERE member_id = ? AND stage = 2', memberId);
   }
 
   // ---- per member
@@ -153,29 +192,42 @@ export class PushStore {
   // ---- retries
   addRetry(r: RetryRow): void {
     this.sql.exec(
-      `INSERT OR REPLACE INTO push_retry (id, push_id, sub_id, member_id, notice_id, kind, payload_json, opts_json, count_json, not_before, tries, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      r.id, r.pushId, r.subId, r.memberId, r.noticeId, r.kind, JSON.stringify(r.payload), JSON.stringify(r.opts),
-      r.count ? JSON.stringify(r.count) : null, r.notBefore, r.tries, r.expiresAt,
+      `INSERT OR REPLACE INTO push_retry (id, push_id, sub_id, member_id, about_json, at, counted, not_before, tries, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      r.id, r.pushId, r.subId, r.memberId, JSON.stringify(r.about), r.at, r.counted ? 1 : 0, r.notBefore, r.tries, r.expiresAt,
     );
   }
+  private static retryRow(r: Record<string, unknown>): RetryRow {
+    return {
+      id: s(r.id), pushId: s(r.push_id), subId: s(r.sub_id), memberId: s(r.member_id), about: JSON.parse(s(r.about_json)) as RetryAbout,
+      at: n(r.at), counted: n(r.counted) === 1, notBefore: n(r.not_before), tries: n(r.tries), expiresAt: n(r.expires_at),
+    };
+  }
   dueRetries(now: number): RetryRow[] {
-    return this.rows('SELECT * FROM push_retry WHERE not_before <= ? ORDER BY not_before, id LIMIT 100', now).map((r) => ({
-      id: s(r.id), pushId: s(r.push_id), subId: s(r.sub_id), memberId: s(r.member_id), noticeId: sn(r.notice_id), kind: s(r.kind),
-      payload: JSON.parse(s(r.payload_json)) as PushPayload, opts: JSON.parse(s(r.opts_json)) as SendOpts,
-      count: r.count_json ? (JSON.parse(s(r.count_json)) as PushCount) : null,
-      notBefore: n(r.not_before), tries: n(r.tries), expiresAt: n(r.expires_at),
-    }));
+    return this.rows('SELECT * FROM push_retry WHERE not_before <= ? ORDER BY not_before, id LIMIT 100', now).map(PushStore.retryRow);
   }
-  dropRetry(id: string): void {
+  /** Take a retry off its queue. Null when it went away meanwhile. */
+  takeRetry(id: string): RetryRow | null {
+    const r = this.rows('SELECT * FROM push_retry WHERE id = ?', id)[0];
     this.sql.exec('DELETE FROM push_retry WHERE id = ?', id);
+    return r ? PushStore.retryRow(r) : null;
   }
-  dropRetriesOf(noticeId: string): void {
-    this.sql.exec('DELETE FROM push_retry WHERE notice_id = ?', noticeId);
+  postponeRetry(id: string, notBefore: number): void {
+    this.sql.exec('UPDATE push_retry SET not_before = ? WHERE id = ?', notBefore, id);
   }
   /** One phone took this push after all: its other retries must not be counted a second time. */
   countedPush(pushId: string): void {
-    this.sql.exec('UPDATE push_retry SET count_json = NULL WHERE push_id = ?', pushId);
+    this.sql.exec('UPDATE push_retry SET counted = 1 WHERE push_id = ?', pushId);
+  }
+
+  // ---- work that could not be done
+  /** Counts one more failure in a row of the same piece of work. */
+  stall(work: string, now: number): number {
+    this.sql.exec('INSERT INTO push_stall (work, fails, at) VALUES (?, 1, ?) ON CONFLICT (work) DO UPDATE SET fails = fails + 1, at = excluded.at', work, now);
+    return n(this.rows('SELECT fails FROM push_stall WHERE work = ?', work)[0]?.fails);
+  }
+  unstall(work: string): void {
+    this.sql.exec('DELETE FROM push_stall WHERE work = ?', work);
   }
 
   // ---- the member's own log
@@ -217,7 +269,7 @@ export interface SubStore {
   /** Upsert by device; at most `maxSubsPerMember` rows survive per member. */
   put(row: PushSubRow): Promise<void>;
   sent(id: string, now: number): Promise<void>;
-  /** Count a failure; the row goes after `maxFails` in a row. */
+  /** The push service refused this row; it goes after `maxFails` refusals in a row. */
   failed(id: string): Promise<void>;
   backOff(id: string, until: number): Promise<void>;
   drop(id: string): Promise<void>;

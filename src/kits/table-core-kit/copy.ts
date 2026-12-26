@@ -34,11 +34,14 @@ export const US_NAME = 'You two';
 export const MESSAGES = {
   stale: 'The table changed while you were moving — here is the latest. Have another look.',
   offline: "You're offline. Your move will be ready to play when you're back.",
+  /** For everything that is not a move: calling it, shelving, requests and their answers. */
+  offlineAction: "You're offline. Try that again when you're back.",
   notYourTurn: (name: string): string => `Hold on — it's ${name}'s go.`,
   shelved: 'This one is on the Back Shelf. Bring it back to keep playing.',
   over: 'This game is already finished.',
   busy: 'One moment — still sending your last move.',
   illegal: "That move isn't allowed here.",
+  granted: (name: string): string => `${name} said yes. That move is back in your hands.`,
   retracted: (name: string): string => `${name} took that one back.`,
   forced: 'Only one move there, so the table played it for you.',
   declined: 'Not a draw yet — play on.',
@@ -67,21 +70,26 @@ export interface NoticeCopy {
 
 const PLAYED_WELL = 'Well played, both. Fancy a rematch?';
 
+/** What made it their turn. 'plain' is for an item sent on a later visit, when nobody can tell any more. */
+export type TurnWhy = 'fresh' | 'back' | 'granted' | 'move' | 'plain';
+
 /** "Your turn" items. */
-export function turnCopy(i: {
-  title: string;
-  name: string;
-  fresh?: boolean;
-  scores?: [number, number];
-  note?: boolean;
-  back?: boolean;
-}): NoticeCopy {
+export function turnCopy(i: { title: string; name: string; why?: TurnWhy; scores?: [number, number]; note?: boolean }): NoticeCopy {
   const title = `Your turn in ${i.title}`;
-  if (i.fresh) return { title, body: `${i.name} set up a new game.` };
-  if (i.back) return { title, body: `${i.name} brought this one back to the table.` };
-  if (i.note) return { title, body: `${i.name} made a move and left a postcard.` };
-  if (i.scores) return { title, body: `${i.name} made a move · ${i.scores[0]} – ${i.scores[1]}` };
-  return { title, body: `${i.name} made a move.` };
+  switch (i.why ?? 'move') {
+    case 'fresh':
+      return { title, body: `${i.name} set up a new game.` };
+    case 'back':
+      return { title, body: `${i.name} brought this one back to the table.` };
+    case 'granted':
+      return { title, body: MESSAGES.granted(i.name) };
+    case 'plain':
+      return { title };
+    case 'move':
+      if (i.note) return { title, body: `${i.name} made a move and left a postcard.` };
+      if (i.scores) return { title, body: `${i.name} made a move · ${i.scores[0]} – ${i.scores[1]}` };
+      return { title, body: `${i.name} made a move.` };
+  }
 }
 
 export type OverKind = 'you-won' | 'they-won' | 'draw' | 'together' | 'called' | 'called-off';

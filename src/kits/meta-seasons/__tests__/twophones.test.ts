@@ -36,7 +36,7 @@ const SHELLS: Record<string, [number, number]> = {
 /** What both phones share outside the documents: the day, the chart, and the purse. */
 interface World {
   server: MemoryServer; day: string; ms: number; chart: ChartDayIn[]; openedAt: number | null;
-  paid: Map<string, string>; purse: { shells: number; pearls: number }; grantFails: boolean; grantPending: boolean; grantGate?: Promise<void>;
+  paid: Map<string, string>; purse: { shells: number; pearls: number }; grantFails: boolean; grantPending: boolean; grantGate?: Promise<void>; onGrant?: () => void;
   notices: NoticeInput[]; feed: FeedPost[]; stats: Record<string, number>; cards: string[]; cardFails: boolean; resolved: string[];
 }
 interface Phone { core: Core; data: MemoryPhone; run: Runner['run'] }
@@ -48,6 +48,7 @@ function phone(id: string): Phone {
     now: () => w.ms, localDay: (_m, at) => (at === undefined ? w.day : new Date(at).toISOString().slice(0, 10)),
     chart: () => w.chart, unlock: () => ({ open: w.openedAt !== null, openedAt: w.openedAt ?? undefined, rule: { level: 9, day: 18 } }),
     async grant({ key, sourceId }) {
+      w.onGrant?.();
       await w.grantGate;
       if (w.grantFails) throw new Error('killed');
       if (w.grantPending) return { pending: true };
@@ -223,6 +224,19 @@ describe('two phones walk a path', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(w.purse.shells).toBe(60);
     expect([...a.core.snap().claims.values()].every((c) => c.settled)).toBe(true);
+  });
+
+  it('claims every gift before it asks for the first payment', async () => {
+    stamp('2027-01-04', 2, true);
+    await both(a, b);
+    const claimed: number[] = [];
+    w.onGrant = () => claimed.push(b.core.snap().claims.size);
+    // the live runner looks at every change, as in the app
+    const stop = a.core.subscribe(() => void repairClaims(a.core));
+    await claimAll(a.core, 'frostglass');
+    stop();
+    expect(claimed).toEqual([3, 3, 3]);
+    expect(w.purse.shells).toBe(60);
   });
 
   it('keeps a claim unsettled while the grant is only queued', async () => {

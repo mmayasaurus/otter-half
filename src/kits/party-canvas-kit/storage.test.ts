@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { BatchOp, Doc } from '@/core/sdk';
 import { decodeDrawing } from './codec';
 import { LIMITS } from './constants';
@@ -6,6 +6,9 @@ import { fixtureHeavy, fixtureLine, fixtureOtter } from './fixtures';
 import { chunkIndex, deleteFrom, inkShard, readChunks, revealIn, saveTo, splitChunks } from './storage';
 import type { ChunkDb } from './storage';
 import type { Drawing, DrawingChunkDoc } from './types';
+
+// Plain computing, no waiting: on a crowded machine it can take longer than the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 const COLL = 'party-canvas-kit.test';
 type ChunkRow = Doc<DrawingChunkDoc>;

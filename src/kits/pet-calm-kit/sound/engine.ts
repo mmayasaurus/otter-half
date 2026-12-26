@@ -30,6 +30,8 @@ export interface EngineState {
   status: SoundStatus;
   playing?: SoundscapeId;
   volume: number;
+  /** What is in force now: the standing choice, or the length this one sound was started with. */
+  stopAfterSec: number | null;
   stopAt?: number;
   remainingSec?: number;
   layers: Record<string, number>;
@@ -67,7 +69,9 @@ function layerGainsFor(def: SoundscapeDef, prefs: SoundPrefs): Record<string, nu
 
 // ---- store --------------------------------------------------------------------------------------
 
-let state: EngineState = { status: 'idle', volume: DEFAULT_SOUND_PREFS.volume, layers: {} };
+let state: EngineState = { status: 'idle', volume: DEFAULT_SOUND_PREFS.volume, stopAfterSec: DEFAULT_SOUND_PREFS.stopAfterSec, layers: {} };
+/** The choice for the next sound: the saved one, unless a screen asked for another without saving it. */
+let standingStopAfter: number | null = DEFAULT_SOUND_PREFS.stopAfterSec;
 let booted = false;
 const listeners = new Set<() => void>();
 
@@ -79,7 +83,9 @@ function set(patch: Partial<EngineState>): void {
 function boot(): void {
   if (booted) return;
   booted = true;
-  state = { ...state, volume: readSoundPrefs().volume, status: ambienceAllowed() ? 'idle' : 'muted' };
+  const prefs = readSoundPrefs();
+  standingStopAfter = prefs.stopAfterSec;
+  state = { ...state, volume: prefs.volume, stopAfterSec: prefs.stopAfterSec, status: ambienceAllowed() ? 'idle' : 'muted' };
   const onSwitch = () => {
     if (!ambienceAllowed()) {
       hardStop();
@@ -303,7 +309,7 @@ function hardStop(): void {
   current = null;
   if (voice) fadeOutVoice(voice, 0.15);
   if (state.playing !== undefined || state.status !== restingStatus()) {
-    set({ status: restingStatus(), playing: undefined, stopAt: undefined, remainingSec: undefined, layers: {} });
+    set({ status: restingStatus(), playing: undefined, stopAfterSec: standingStopAfter, stopAt: undefined, remainingSec: undefined, layers: {} });
   }
 }
 
@@ -329,7 +335,7 @@ export function play(
   if (music.wanted) music.stop(CROSS_FADE_OUT_SEC);
   const prefs = readSoundPrefs();
   const volume = clamp01(opts.volume ?? state.volume);
-  const stopAfterSec = opts.stopAfterSec === undefined ? prefs.stopAfterSec : opts.stopAfterSec;
+  const stopAfterSec = opts.stopAfterSec === undefined ? state.stopAfterSec : opts.stopAfterSec;
   const stopAt = stopAfterSec === null ? undefined : now() + Math.max(1, stopAfterSec) * 1000;
 
   // Must run inside the tap that called us: this is what unlocks audio on phones.
@@ -352,7 +358,7 @@ export function play(
       set({ status: 'blocked', playing: undefined });
       return;
     }
-    set({ status: 'starting', playing: id, volume, stopAt, remainingSec: remainingSecFor(now(), stopAt), layers: gains });
+    set({ status: 'starting', playing: id, volume, stopAfterSec, stopAt, remainingSec: remainingSecFor(now(), stopAt), layers: gains });
     statusTimer = setTimeout(() => {
       statusTimer = null;
       if (current?.id === id && state.status === 'starting') set({ status: ctx?.state === 'running' ? 'playing' : 'blocked' });
@@ -360,6 +366,7 @@ export function play(
   } else {
     const patch: Partial<EngineState> = { volume };
     if (opts.stopAfterSec !== undefined) {
+      patch.stopAfterSec = stopAfterSec;
       patch.stopAt = stopAt;
       patch.remainingSec = remainingSecFor(now(), stopAt);
     }
@@ -394,12 +401,16 @@ export function setLayer(layerId: string, gainValue: number): void {
   set({ layers: { ...state.layers, [layerId]: value } });
 }
 
-export function setStopAfter(sec: number | null): void {
+export function setStopAfter(sec: number | null, { remember = true }: { remember?: boolean } = {}): void {
   boot();
-  writeSoundPrefs({ stopAfterSec: sec });
-  if (!current) return;
+  standingStopAfter = sec;
+  if (remember) writeSoundPrefs({ stopAfterSec: sec });
+  if (!current) {
+    set({ stopAfterSec: sec });
+    return;
+  }
   const stopAt = sec === null ? undefined : now() + Math.max(1, sec) * 1000;
-  set({ stopAt, remainingSec: remainingSecFor(now(), stopAt) });
+  set({ stopAfterSec: sec, stopAt, remainingSec: remainingSecFor(now(), stopAt) });
   applyMaster();
 }
 
@@ -412,7 +423,7 @@ export function stop(fadeSec: number = FADE_OUT_SEC): void {
   }
   clearTimers();
   current = null;
-  set({ status: 'fading' });
+  set({ status: 'fading', stopAfterSec: standingStopAfter });
   fadeOutVoice(voice, fadeSec);
   stopTimer = setTimeout(
     () => {
@@ -449,7 +460,11 @@ export function retain(): () => void {
     if (lingerTimer !== null) clearTimeout(lingerTimer);
     lingerTimer = setTimeout(() => {
       lingerTimer = null;
-      if (holders <= 0 && (current || state.status === 'blocked')) stop(CROSS_FADE_OUT_SEC);
+      if (holders > 0) return;
+      // A value set for a while belongs to the screens that are gone now.
+      standingStopAfter = readSoundPrefs().stopAfterSec;
+      if (current || state.status === 'blocked') stop(CROSS_FADE_OUT_SEC);
+      if (state.stopAfterSec !== standingStopAfter) set({ stopAfterSec: standingStopAfter });
     }, LINGER_MS);
   };
 }

@@ -36,7 +36,7 @@ export function Lobby() {
   const waitingAt = place?.at === 'live' && sets.some((s) => s.id === place.id) ? place.id : null;
   const history = useMemo(() => historyOf(sets, pools), [sets, pools]);
   return (
-    <Screen title="Tidepool" subtitle="Words against the tide" actions={<Options welcome />}>
+    <Screen title="Tidepool" subtitle="Words against the tide" actions={<Options welcome={busy ? 'soon' : 'now'} />}>
       <div className="flex flex-col gap-6" data-testid="lobby">
         {!online && <p className="rounded-card bg-surface-2 p-3 text-center text-sm" role="status">Offline: practice and pools you've already opened still work.</p>}
         {waitingAt && partner && (

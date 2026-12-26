@@ -8,7 +8,8 @@ import type { LuckLineId, LuckOptions, LuckStats, RollRecord, SeatLuck } from '.
 type Line = LuckReport['lines'][number];
 
 const NONE = '–';
-const twoPlaces = (n: number): string => (Math.round(n * 100) / 100).toFixed(2);
+const hundredths = (n: number): number => Math.round(n * 100);
+const twoPlaces = (n: number): string => (hundredths(n) / 100).toFixed(2);
 const runText = (n: number): string => (n === 1 ? '1 roll' : `${n} rolls`);
 
 function bankFor(s: LuckStats, o: LuckOptions): readonly string[] {
@@ -17,7 +18,12 @@ function bankFor(s: LuckStats, o: LuckOptions): readonly string[] {
   if (band === 'even') return HEADLINES.even;
   if (soloSeat(seats) !== null && favoured === null) return HEADLINES.stingy;
   const named = Boolean(o.names) && favoured !== null;
-  if (o.highIsGood === false) return HEADLINES.highNeutral.filter((line) => line.includes('{name}') === named);
+  const fitting = (bank: readonly string[]): readonly string[] => bank.filter((line) => line.includes('{name}') === named);
+  // "Ran high" or "loved" next to an average at or below the expected one would contradict the panel's own numbers.
+  // The leaned lines only compare the seats, so they stay true.
+  const modest = favoured !== null && hundredths(seats[favoured].mean!) <= hundredths(s.expectedMean);
+  if (modest && (o.highIsGood === false || band === 'loved')) return fitting(HEADLINES.higher);
+  if (o.highIsGood === false) return fitting(HEADLINES.highNeutral);
   if (band === 'loved') return named ? HEADLINES.loved : HEADLINES.lovedNameless;
   return named ? HEADLINES.leaned : HEADLINES.leanedNameless;
 }
@@ -33,7 +39,7 @@ function headline(s: LuckStats, o: LuckOptions): string {
 }
 
 /** One line, or null when neither seat has data for it. */
-function line(id: LuckLineId, s: LuckStats, o: LuckOptions): Line | null {
+function line(id: LuckLineId, s: LuckStats, o: LuckOptions, numberOf: (roll: RollRecord) => number): Line | null {
   const { seats, sides } = s;
   const good = o.highIsGood !== false;
   const each = (fn: (seat: SeatLuck) => string): [string, string] => [fn(seats[0]), fn(seats[1])];
@@ -68,7 +74,7 @@ function line(id: LuckLineId, s: LuckStats, o: LuckOptions): Line | null {
     case 'best':
       return {
         label: good || o.rate ? 'Luckiest roll' : 'Standout roll',
-        values: each((x) => (x.best ? `${diceText([...x.best.fresh].sort((p, q) => q - p))} (roll ${x.best.ordinal})` : NONE)),
+        values: each((x) => (x.best ? `${diceText([...x.best.fresh].sort((p, q) => q - p))} (#${numberOf(x.best.roll)})` : NONE)),
       };
   }
 }
@@ -92,5 +98,8 @@ function defaultLines(s: LuckStats, o: LuckOptions): LuckLineId[] {
 export function luckReport(rolls: readonly RollRecord[], o: LuckOptions = {}): LuckReport {
   const s = luckStats(rolls, o);
   const ids = o.lines ?? defaultLines(s, o);
-  return { headline: headline(s, o), lines: ids.map((id) => line(id, s, o)).filter((l): l is Line => l !== null) };
+  // The number RollHistory prints beside the same roll, so a claim here can be looked up there.
+  const inOrder = [...rolls].sort((a, b) => a.commitNo - b.commitNo);
+  const numberOf = (roll: RollRecord): number => inOrder.indexOf(roll) + 1;
+  return { headline: headline(s, o), lines: ids.map((id) => line(id, s, o, numberOf)).filter((l): l is Line => l !== null) };
 }

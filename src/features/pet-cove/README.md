@@ -12,7 +12,7 @@ tides, Pearl halves, Raft Up and sharing belong to `pet-cove-kit`; items and gif
 | `App.tsx`, `state.tsx` | routes, the entry rule, one context with both documents, the clock and the care toast |
 | `scene/` | `sceneModel.ts` (pure: poses, places, captions, spoken description), `Scene.tsx`, `useScene.ts`, drawn props |
 | `FloatScreen.tsx`, `TodayPanel.tsx`, `QuickActions.tsx` | the Float itself |
-| `OtterSheets.tsx`, `PocketTray.tsx`, `LowTideSheet.tsx`, `first/Back.tsx` | sheets, each one a route |
+| `OtterSheets.tsx`, `PocketTray.tsx`, `LowTideSheet.tsx`, `first/Back.tsx` | sheets, each one a route; `closeSheet.ts` closes them |
 | `night.ts`, `RaftDock.tsx`, `MorningCard.tsx`, `Wave.tsx` | evening, morning, the wave |
 | `paddle.ts` | every side effect of founding, the welcome parcel and the First Paddle |
 | `first/` | first run; `firstRun.ts` is the pure state machine |
@@ -49,6 +49,8 @@ after tonight can be opened tonight. Stored times and nights always use the real
 
 ## Known gaps
 
+- A sheet opened by a route can be asked to close once too often by the UI kit's overlay layer. `closeSheet.ts` guards
+  against it here; the request for the kit is `docs/requests/pet-cove--routed-sheets.md`.
 - The partner sheet falls back to the kit's own look for a partner who has not met their otter yet.
 
 ## Later (spec 4.8 to 4.11, not built)

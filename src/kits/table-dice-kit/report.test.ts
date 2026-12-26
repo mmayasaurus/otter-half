@@ -27,7 +27,7 @@ describe('luckReport', () => {
       { label: 'Average pips', values: ['3.88', '2.38'], expected: '3.50' },
       { label: 'Doubles', values: ['2 of 4', '2 of 4'], expected: 'about 1 in 6' },
       { label: 'Longest hot run', values: ['1 roll', '1 roll'], expected: '1 or so is normal' },
-      { label: 'Luckiest roll', values: ['6·6 (roll 1)', '3·3 (roll 2)'] },
+      { label: 'Luckiest roll', values: ['6·6 (#1)', '3·3 (#4)'] },
     ]);
     expect(luckReport([...WORKED], { names })).toEqual(r);
   });
@@ -43,6 +43,29 @@ describe('luckReport', () => {
     expect(luckReport(WORKED, { names, highIsGood: false }).headline).toContain('Sam');
     expect(said(WORKED, { highIsGood: false })).toBe('highNeutral');
     expect(luckReport(WORKED, { highIsGood: false }).headline).not.toMatch(/[{}]/);
+  });
+
+  it('only compares the seats when the favoured one was not above average either', () => {
+    // Averages 3.29 and 2.50, the case a review found: "the big faces kept turning up" would contradict the panel.
+    const low = singles([5, 3, 3, 4, 2, 4, 2, 5, 3, 3, 4, 2, 4, 2], [1, 4, 2, 3, 2, 3, 1, 4, 2, 3, 2, 3, 1, 4]);
+    const r = luckReport(low, { names, highIsGood: false });
+    expect(r.lines[1]!.values).toEqual(['3.29', '2.50']);
+    expect(bankOf(r.headline, 'Sam')).toBe('higher');
+    expect(said(low, { highIsGood: false })).toBe('higher');
+    // Twice as many of the same dice: now 'loved', and still no claim of plenty.
+    const loved = [...low, ...low, ...low].map((x, i) => ({ ...x, commitNo: i }));
+    expect(said(loved, { names }, 'Sam')).toBe('higher');
+    expect(said(loved)).toBe('higher');
+    // A printed average equal to the expected one is not "high".
+    const level = singles([1, 6, 2, 5, 3, 4], [1, 2, 3, 2, 3, 1]);
+    expect(luckReport(level, { names, highIsGood: false }).lines[1]!.values[0]).toBe('3.50');
+    expect(said(level, { names, highIsGood: false }, 'Sam')).toBe('higher');
+  });
+
+  it('numbers the luckiest roll as the roll list does', () => {
+    const rolls = [roll(1, 1, [1, 2]), roll(2, 1, [3, 4], [true, true]), roll(3, 0, [2, 5]), roll(4, 1, [5, 5]), roll(5, 0, [6, 6])];
+    const best = luckReport(rolls).lines.at(-1)!;
+    expect(best).toEqual({ label: 'Luckiest roll', values: ['6·6 (#5)', '5·5 (#4)'] });
   });
 
   it('starts with a capital whatever the seat is called, and takes names literally', () => {
@@ -102,9 +125,9 @@ describe('luckReport', () => {
 describe('headline banks', () => {
   it('have the promised number of lines, each short enough and none unkind', () => {
     const sizes = Object.fromEntries(Object.entries(HEADLINES).map(([k, v]) => [k, v.length]));
-    expect(sizes).toEqual({ loved: 6, leaned: 6, even: 6, thin: 3, lovedNameless: 3, leanedNameless: 3, highNeutral: 4, stingy: 3 });
+    expect(sizes).toEqual({ loved: 6, leaned: 6, even: 6, thin: 3, lovedNameless: 3, leanedNameless: 3, highNeutral: 4, higher: 5, stingy: 3 });
     const all = Object.values(HEADLINES).flat();
-    expect(new Set(all).size).toBe(34);
+    expect(new Set(all).size).toBe(39);
     for (const line of all) {
       expect(line.replace('{name}', 'Evangeline').length, line).toBeLessThanOrEqual(60);
       expect(line).not.toMatch(/unlucky|cursed|robbed|deserved|\bwon\b|\blost\b/i);
@@ -114,6 +137,7 @@ describe('headline banks', () => {
       expect(HEADLINES[bank].some((l) => l.includes('{name}'))).toBe(false);
     }
     expect(HEADLINES.highNeutral.filter((l) => l.includes('{name}'))).toHaveLength(2);
+    expect(HEADLINES.higher.filter((l) => l.includes('{name}'))).toHaveLength(3);
   });
 
   it('every line can come up', () => {

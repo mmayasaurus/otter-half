@@ -198,7 +198,7 @@ export function useMatches<S, M, C>(game: Game<S, M, C>): UseMatches<S, M, C> {
         if (nudged.current.has(step)) continue;
         nudged.current.add(step);
         const who = { id: me.id, name: me.name };
-        const res = await (v.data.turn === 'both' ? engine.resolveSealed(game, v.id, who) : engine.aiTurn(game, v.id, who));
+        const res = await (v.data.turn === 'both' ? engine.resolveSealed(game, v.id, who, { away: true }) : engine.aiTurn(game, v.id, who));
         if (!res.ok && res.reason === 'offline') nudged.current.delete(step);
       }
     }, 900);

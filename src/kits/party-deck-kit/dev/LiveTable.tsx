@@ -29,9 +29,10 @@ function Table({ meId }: { meId: string }) {
     const dealt = await deck.deal(n, { include: { wildcards: false } });
     await db.add<Round>(ROUNDS, { ids: dealt.map((d) => d.id), at: now() });
   };
+  // `data-left` is for the scenario, which has to know when the tide is about to turn. A game must never show it.
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 p-4 pb-16" data-testid="live" data-status={deck.status}
-      data-seen={deck.seen} data-total={deck.total} data-cycle={deck.cycle} data-ours={[...deck.hearts.ours].join(' ')}>
+      data-seen={deck.seen} data-total={deck.total} data-cycle={deck.cycle} data-left={deck.remaining({ depth: [1, 3] })} data-ours={[...deck.hearts.ours].join(' ')}>
       <Section title="The deck">
         <DeckProgress deck={demoDeck} />
         <div className="mt-3 flex flex-wrap gap-2">

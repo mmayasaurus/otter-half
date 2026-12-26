@@ -10,8 +10,10 @@ import { usePeople } from '../ctx';
 import { HELP_TAGS, SKY_KINDS, helpLine, openWaterLine } from '../content/sky';
 import { SkyGlyph } from '../art/skyGlyphs';
 import { background } from '../platform';
+import { useTogetherProfile } from '../profile';
 import { clearSky, useSky } from '../sky';
-import { clockText, deviceZone } from '../zones';
+import { clockText, deviceZone, isValidZone } from '../zones';
+import { Overlay } from './Overlay';
 import type { MemberId, Sky } from '../types';
 
 export function SkyBadge({ member, size = 'sm', showEmpty = false }: { member: MemberId; size?: 'sm' | 'md'; showEmpty?: boolean }): ReactElement {
@@ -62,7 +64,7 @@ export function SkyBadge({ member, size = 'sm', showEmpty = false }: { member: M
           </span>
         ) : null}
       </button>
-      <Dialog
+      <Overlay><Dialog
         open={open}
         onClose={() => setOpen(false)}
         icon={<SkyGlyph kind={sky.kind} size={40} />}
@@ -86,7 +88,7 @@ export function SkyBadge({ member, size = 'sm', showEmpty = false }: { member: M
         )}
       >
         <SkyWords sky={sky} />
-      </Dialog>
+      </Dialog></Overlay>
     </>
   );
 }
@@ -100,13 +102,17 @@ const HelpChip = ({ sky }: { sky: Sky }) =>
   ) : null;
 
 function SkyWords({ sky }: { sky: Sky }): ReactElement | null {
+  const { me } = usePeople();
+  const [{ places }] = useTogetherProfile();
   const back = sky.away?.backAt;
+  // My clock as Two Skies shows it, which is not the phone's while I am travelling.
+  const myTz = places[me.id]?.tz;
   if (!sky.help && !sky.note && !sky.away) return null;
   return (
     <div className="flex flex-col items-start gap-2 text-left">
       <HelpChip sky={sky} />
       {sky.note ? <p className="text-ink [overflow-wrap:anywhere]">“{sky.note}”</p> : null}
-      {sky.away ? <p className="text-sm text-ink-2">{openWaterLine(sky.away.label, back != null && back > now() ? clockText(back, deviceZone()) : undefined)}</p> : null}
+      {sky.away ? <p className="text-sm text-ink-2">{openWaterLine(sky.away.label, back != null && back > now() ? clockText(back, isValidZone(myTz) ? myTz : deviceZone()) : undefined)}</p> : null}
     </div>
   );
 }

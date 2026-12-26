@@ -172,6 +172,7 @@ History-API routing (wouter). Features never touch `window.location` or wouter d
 const nav = useNav();
 nav.path                      // path inside this feature: '/', '/list/abc'
 nav.match('/list/:listId')    // → { listId: 'abc' } | null
+nav.query                     // URLSearchParams of the current screen: nav.query.get('tab')
 nav.go('/list/abc')           // push a screen inside this feature;  nav.go(p, { replace: true })
 nav.open('us-chat', '/new')   // open another feature (deep link)
 nav.back()                    // back; from a cold deep link it goes to the parent path instead of leaving the app
@@ -395,7 +396,7 @@ reassure and say what to do next.
 ```ts
 import { sfx, haptics, celebrate, floatText, useReducedMotion } from '@/core/fx';
 sfx.play('tap' | 'pop' | 'success' | 'fail' | 'coin' | 'pearl' | 'levelup' | 'whoosh' | 'place' | 'slide' | 'flip'
-       | 'match' | 'combo' | 'error' | 'notify' | 'win' | 'lose' | 'tick' | 'splash', { volume?, pitch? });
+       | 'match' | 'combo' | 'error' | 'notify' | 'win' | 'lose' | 'tick' | 'splash' | 'dice', { volume?, pitch? });
 sfx.tone(freq, seconds, opts?)          // custom synthesized blip
 haptics.tap() | .light() | .medium() | .heavy() | .success() | .error()
 celebrate('confetti' | 'shells' | 'pearls' | 'hearts' | 'stars', opts?)   // full-screen burst
@@ -430,6 +431,7 @@ useWallet()                             // { shells, pearls, xp, level, levelPro
 
 notify.partner({ feature, title, body?, link?, kind?: 'turn' | 'nudge' | 'gift' | 'info', key? })
 notify.clear(key)                       // e.g. when the turn has been taken; unread items badge the feature tile
+                                        // { who: 'me' | 'partner' } withdraws it from one inbox only
 useInbox()                              // { items, unread, markRead, markAllRead }
 
 activity.post({ feature, text, icon?, link?, together?, key? })   // text is a predicate: "won Four in a Row"
@@ -558,8 +560,8 @@ recaps, tone of voice) are kits in `src/kits/meta-*/`, built **on top of** the s
    ```
 
    - `routes`: full screens at shell paths (`'/'` is Home, `'/logbook/*'`, `'/join/:code'`; never below `/f/`).
-     The screen gets `{ params }`, renders its own `Screen`, and may set `fullscreen: true` (no tab bar) and
-     `tab`. A kit route wins over the shell's built-in screen for the same path; `priority` breaks ties.
+     The screen gets `{ params }`, renders its own `Screen`, and may set `fullscreen: true` (no tab bar),
+     `tab`, and `showsConnection: true` (it says itself when the phone is offline, so the shell's strip stays away). A kit route wins over the shell's built-in screen for the same path; `priority` breaks ties.
    - `blocks`: pieces rendered inside named slots. Slots every shell build renders: `app.overlay` (once, above
      everything), `home.top`, `home.cards`, `home.bottom`, `settings.sections`, `hub.cove`, `hub.together`,
      `hub.play`, `hub.adventure`. A kit may define more slots for its own screens with

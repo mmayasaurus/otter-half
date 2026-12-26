@@ -259,7 +259,7 @@ function Banner({ dayKey, people }: { dayKey: DayKey; people: People }) {
     const stayed = data.requiredCount - data.final.words.filter(([, , flags]) => flags & FLAG.req).length;
     return (
       <Card padded="sm" className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 text-ink">{copy.yesterday(rankName(data.final.rank), Math.max(0, stayed))}</p>
+        <p className="min-w-0 flex-1 text-sm leading-snug text-ink">{copy.yesterday(rankName(data.final.rank), Math.max(0, stayed))}</p>
         <Button size="sm" variant="secondary" onClick={() => { seen(); nav.go(`/day/${yesterday}`); }}>{copy.seeCard}</Button>
         <IconButton label={copy.dismiss} icon={X} size="sm" onClick={seen} />
       </Card>

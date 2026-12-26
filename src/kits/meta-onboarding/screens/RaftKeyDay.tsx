@@ -73,7 +73,7 @@ export function RaftKeyDay(): ReactElement {
   const crew = useCrew();
   const key = env.hooks.useRaftKey();
   const reduced = useReducedMotion();
-  const { busy, run } = useBusy();
+  const { busy, failed, run } = useBusy();
   const [phase, setPhase] = useState<Phase>('why');
   const [words, setWords] = useState<string[] | null>(null);
   const [check, setCheck] = useState<KeyCheck | null>(null);
@@ -116,7 +116,7 @@ export function RaftKeyDay(): ReactElement {
                 <>{(['key.why.1', 'key.why.2', 'key.why.3'] as const).map((k) => <p key={k} className="text-[1.06rem] leading-relaxed text-ink">{t(k)}</p>)}
                   {made && <p className="rounded-card bg-surface-2 p-4 text-ink-2">{t('key.have')}</p>}</>
               ) : <p className="text-[1.06rem] text-ink">{t('key.none')}</p>}
-              <p aria-live="polite" className="text-ink-2 empty:hidden">{note}</p>
+              <p aria-live="polite" className="text-ink-2 empty:hidden">{note || (failed ? t('error.retry') : '')}</p>
             </div>
           )}
           {phase === 'words' && words && (

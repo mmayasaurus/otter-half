@@ -8,6 +8,18 @@ const values = (page) => slots(page).evaluateAll((els) => els.map((el) => Number
 const names = (page) => page.locator('[data-slot] [aria-label]').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
 const rollButton = (page) => page.getByRole('button', { name: /^Roll ·/ });
 const settledAt = (page, no) => page.locator(`[data-roll="${no}"][data-settled="true"]`);
+/** Heights inside the first held slot, from the top of the slot: where the ring ends, where the word starts. */
+const heldSlot = (page) => page.locator('[data-slot]:has([data-badge="held"])').first().evaluate((slot) => {
+  const top = slot.getBoundingClientRect().top;
+  const word = document.createRange();
+  word.selectNodeContents(slot.lastElementChild);
+  return {
+    die: slot.getBoundingClientRect().width,
+    height: slot.getBoundingClientRect().height,
+    ringEnds: slot.querySelector('.border-primary').getBoundingClientRect().bottom - top,
+    wordStarts: word.getBoundingClientRect().top - top,
+  };
+});
 const bodyColour = (page) => page.locator('[data-slot] linearGradient stop').first().getAttribute('stop-color');
 
 export default async function ({ a, b, shot, step, expect, reload, goto }) {
@@ -40,6 +52,9 @@ export default async function ({ a, b, shot, step, expect, reload, goto }) {
     await expect(slots(a).nth(0).getByText('held')).toBeVisible();
     await expect(b.locator('[data-ghost]')).toHaveCount(2);
     expect(await slots(a).nth(4).boundingBox()).toEqual(before);
+    const m = await heldSlot(a);
+    expect(Math.abs(m.height - (m.die + 26))).toBeLessThan(0.6); // the height games lay their screens out against
+    expect(m.wordStarts).toBeGreaterThanOrEqual(m.ringEnds);
     await shot('holding');
   });
 
@@ -81,12 +96,17 @@ export default async function ({ a, b, shot, step, expect, reload, goto }) {
     await slots(a).nth(1).getByRole('button').click();
     await rollButton(a).click();
     await expect(settledAt(a, 2)).toBeVisible();
+    const claim = await a.locator('tr', { hasText: 'Luckiest roll' }).innerText();
     await a.getByRole('button', { name: 'Rolls · 2', exact: true }).click();
     const rows = a.getByRole('dialog').getByRole('listitem');
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('Roll 2.');
     await expect(rows.nth(0)).toContainText('kept a');
     await expect(rows.nth(1)).toContainText('Roll 1.');
+    // The luck report names its luckiest roll by the number it has in this list.
+    const [, dice, no] = claim.match(/([\d·]+) \(#(\d+)\)/);
+    const told = await rows.filter({ hasText: `Roll ${no}.` }).locator('.sr-only').innerText();
+    expect((told.split('rolled').at(-1).match(/\d/g) ?? []).sort().reverse().join('·')).toBe(dice);
     await shot('history');
   });
 

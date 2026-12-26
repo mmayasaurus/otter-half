@@ -219,6 +219,7 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
     await shot('duel');
     await washOver(a);
     await Promise.all([see(a, 'ts-round'), see(b, 'ts-round')]);
+    await expect(id(a, 'ts-round')).toContainText('Blake');
     await shot('duel-round');
     await Promise.all([roundOn(a), roundOn(b)]);
     await washOver(a);

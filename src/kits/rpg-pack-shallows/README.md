@@ -76,6 +76,8 @@ interface CacheDef { id: Id; lootTableId: Id; finds: string[] }               //
 - Do run `RPG_LOCK_WRITE=1 ./node_modules/.bin/vitest run src/kits/rpg-pack-shallows/content.test.ts -t "keeps every id"` after adding an id.
 - Do run the long gate, `RPG_GATE_FULL=1 ./node_modules/.bin/vitest run src/kits/rpg-pack-shallows/content.test.ts`, after touching a battle or
   after `rpg-engine` or `rpg-content` changes a number. The normal run uses fewer seeds. `PACK_REPORT=1` prints the table.
+  On a busy machine run it in slices with `-t` (`-t "land in band"`, `-t "either side: ch1"`, `-t "ch1-enc-overgrowth"`).
+- Do expect one import warning from `scripts/check.mjs`: `content.test.ts` reads `../rpg-content/ids.lock.json`, which `rpg-content` allows packs to do.
 - Do not rename or reuse an id, reorder a pick list, or refer from one chapter to another's ids.
 - Do not define Loose Ends here; they are core's.
 
@@ -152,11 +154,13 @@ The first run of the gate put these outside their round band, or over a safety l
 |---|---|---|---|
 | The Harbor Knot | 60 / 85 | 60 / 85 | in band as written |
 | The Overgrowth | 80 / 100 | 60 / 80 | 15 rounds, and one pair settled it only 40 percent of the time |
-| The Rumor | 80 / 100 | 80 / 75 | too hard with Fray in a seat |
+| The Rumor | 80 / 100 | 80 / 100 | in band as written |
 | Return to Sender | 80 / 100 | 70 / 70; Flurry 45 x2 (was 55), Gust 70 (was 80) | 14 rounds, and one pair never settled it |
 
-Numbers are `scale.tanglePct / hitPct`. Two planned heroes with default loadouts settle all four nearly every time, above the top of the
-65 to 92 percent band (the gate only fails below it). The scale is set by the harder case, a couple playing with Fray.
+Numbers are `scale.tanglePct / hitPct`. Two planned heroes with default loadouts settle all four nearly every time: inside the
+content kit's 65 to 100 percent, above the 92 this pack's spec names. At least one hero is Frazzled in only 0 to 14 percent of those battles,
+under the content kit's aim of 20 to 70 for a Snarl. Harder settings of the Overgrowth and Return to Sender drop single Calling pairs, mostly
+ones with a Rigger or a Whipcord, under the gate's floor for the worst pair, so the average stays high to keep every pair in.
 
 ## Deviations from the spec
 
@@ -170,6 +174,7 @@ Numbers are `scale.tanglePct / hitPct`. Two planned heroes with default loadouts
 - **Sealed check flourishes** give an ember salt and a line, not a codex entry: the codex has no kind for lore.
 - **Both heroes** get a Borrowed Boathook. Chapter 0's Tending scenes also have a line for each way.
 - **Earlier lodgers** have a line at every later Kettle stop, beyond the spec's count of vignettes.
+- **Lodger lines cross chapters:** a camp may name a lodger from an earlier chapter's bunk list. It only shows once that lodger lives there.
 - **Snarl looks** travel in the pack's `extras.looks`; the engine's `SnarlDef` has no such field.
 - **Word counts** count a string once, even when both ways of a Crossroads share it.
 - **Three finales of chapter 1** are above the usual level for their tier, and two lines call Samphire "she". Both are allowed on purpose, with

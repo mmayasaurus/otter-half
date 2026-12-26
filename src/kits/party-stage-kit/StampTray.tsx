@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { StampGlyph } from './glyphs';
 import { useStageLabels } from './labels';
 import { isStampId, STAMP_IDS } from './logic';
-import { cx, useMotion } from './parts';
+import { cx, useLargeText, useMotion } from './parts';
 import { partySfx } from './sfx';
 import type { StampId, StampTrayProps } from './types';
 
@@ -14,6 +14,7 @@ const INK: Record<StampId, string> = { funniest: 'text-shell', sweetest: 'text-a
 export function StampTray(p: StampTrayProps): JSX.Element {
   const labels = useStageLabels();
   const motion = useMotion();
+  const large = useLargeText();
   const given = isStampId(p.given) ? p.given : null;
   const [slam, setSlam] = useState<{ id: StampId; n: number } | null>(null);
   const lastPress = useRef(Number.NEGATIVE_INFINITY);
@@ -30,7 +31,7 @@ export function StampTray(p: StampTrayProps): JSX.Element {
   };
 
   return (
-    <div role="group" data-stage="StampTray" className="grid grid-cols-3 gap-2">
+    <div role="group" data-stage="StampTray" className={cx('grid gap-2', large ? 'grid-cols-1' : 'grid-cols-3')}>
       {STAMP_IDS.map((id) => {
         const on = given === id;
         const slamming = motion && slam?.id === id;

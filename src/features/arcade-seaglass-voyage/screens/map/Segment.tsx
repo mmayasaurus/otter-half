@@ -1,4 +1,5 @@
-// One island of the chart: its banner, the route through its twelve levels, and their nodes.
+// One island of the chart: its banner, the route through its twelve levels, and their nodes. Islands overlap where the
+// route joins them, so the layers are numbered across all of them: routes, then banners, then nodes, then boats.
 import { memo, useMemo } from 'react';
 import type { Member } from '@/core/sdk';
 import { bandOf, campaignLen, chapterOf, firstLevelOf, isOpenSea, lastLevelOf, leagueOf } from '../../logic/levels';
@@ -48,7 +49,7 @@ export const Segment = memo(function Segment({ chapter, width, height, top, char
   return (
     <section aria-label={open ? `Open Sea, League ${leagueOf(first, len)}` : info.name} className="absolute inset-x-0" style={{ bottom: base, height }}>
       {showBanner && (
-        <div className="absolute inset-x-3 top-2 flex items-center gap-3 rounded-card border-2 border-surface px-3 shadow-card" style={{ height: SEG_BANNER - 28, background: `var(--oh-${info.tint})` }}>
+        <div className="absolute inset-x-3 top-2 z-[1] flex items-center gap-3 rounded-card border-2 border-surface px-3 shadow-card" style={{ height: SEG_BANNER - 28, background: `var(--oh-${info.tint})` }}>
           <Landmark id={info.landmark} size={84} flag={!open && unlocked > last} />
           <div className="min-w-0">
             <h2 className="font-display text-lg leading-tight">{open ? `Open Sea · League ${leagueOf(first, len)}` : info.name}</h2>
@@ -56,7 +57,7 @@ export const Segment = memo(function Segment({ chapter, width, height, top, char
           </div>
         </div>
       )}
-      <svg width={width} height={height} className="pointer-events-none absolute inset-0 overflow-visible" aria-hidden="true">
+      <svg width={width} height={height} className="pointer-events-none absolute inset-0 z-0 overflow-visible" aria-hidden="true">
         <path d={route(Math.max(start, Math.min(unlocked, last)), last, base, height, width)} fill="none" className="stroke-line-strong opacity-60" strokeWidth={4} strokeDasharray="3 11" strokeLinecap="round" />
         {unlocked > start && <path d={route(start, Math.min(unlocked, last), base, height, width)} fill="none" className="stroke-primary" strokeWidth={5} strokeLinecap="round" />}
       </svg>

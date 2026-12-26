@@ -137,11 +137,11 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   await step('the log has one trip, and opening it again pays nothing', async () => {
     await both((page) => goto(page, `${root}/log`));
     await both(async (page) => {
-      await expect(page.getByTestId('log-row')).toHaveCount(1);
+      await expect(id(page, 'log-home').getByRole('button')).toHaveCount(1);
       await expect(page.getByText('1 voyage', { exact: true })).toBeVisible();
     });
     await shot('log');
-    const loot = async () => { await a.getByTestId('log-row').click(); return id(a, 'loot').innerText(); };
+    const loot = async () => { await id(a, 'log-home').getByRole('button').click(); return id(a, 'loot').innerText(); };
     const first = await loot();
     await goto(a, `${root}/log`);
     expect(await loot()).toBe(first);

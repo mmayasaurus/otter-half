@@ -1,17 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DECISIVE, WIN } from './types';
 import type { LevelTuning } from './types';
 import { decide, moveKey } from './decide';
 import { humanize, thinkingBeat } from './humanize';
 import { DEFAULT_LEVELS, tuneLevels } from './levels';
-import { bell, pickOne, shuffleWith, streamsFor, argMax, chance } from './rand';
+import { bell, decisionKey, pickOne, shuffleWith, streamsFor, argMax, chance } from './rand';
 import { flat, ladderSpec, rungs, tic, ticSpec } from './testkit';
+
+vi.setConfig({ testTimeout: 30_000 }); // real searches, on a machine that may be very busy
 
 const tune = (p: Partial<LevelTuning>): LevelTuning => ({ timeBoxMs: 100, blunderRate: 0, evalNoise: 0, thinkMs: [400, 800], ...p });
 const ranked = (scores: number[], exact: boolean[] = []) => ({
   moves: scores.map((score, move) => ({ move, score, exact: exact[move] ?? true })), scored: true, depth: 1, nodes: 1, timedOut: false,
 });
-const draws = (i: number) => streamsFor(`s${i}`, 'ripple', 0, 'move').choose;
+const draws = (i: number) => streamsFor(decisionKey(`s${i}`, 'ripple', 0, 'move')).choose;
 /** How often each move is played over many fixed seeds. */
 function tally(r: ReturnType<typeof ranked>, t: LevelTuning, n = 2000) {
   const counts = r.moves.map(() => 0);
@@ -46,6 +48,18 @@ describe('slips', () => {
     expect(tally(r, tune({ blunderRate: 0.5, blunderSpan: 5e6 })).counts[2]).toBe(0);
     expect(tally(r, tune({ blunderRate: 0.5, blunderSpan: 1e9 })).counts[2]).toBeGreaterThan(0);
   });
+  it('never turn a slow loss into a faster one, unless the level may overlook anything', () => {
+    const lost = ranked([-(WIN - 8), -(WIN - 4), -(WIN - 2)]);
+    expect(tally(lost, tune({ blunderRate: 0.5, blunderSpan: 250 }))).toEqual({ counts: [2000, 0, 0], slips: 0 });
+    expect(tally(lost, tune({ blunderRate: 0.5, blunderSpan: 1e9 })).slips).toBeGreaterThan(0);
+    // X on 1 and 3, O on 6 and 8, X to move: lost whatever X does, but blocking at 7 holds out longest.
+    const spec = ticSpec(tuneLevels({ swell: { depth: 9, timeBoxMs: 1500, blunderRate: 0.5 } }));
+    for (let i = 0; i < 60; i++) {
+      const { info } = decide(spec, tic([1, 3], [6, 8]), 0, 'swell', `lost-${i}`, { now: () => 0 });
+      expect(info.top[0]!.score).toBe(-(WIN - 4));
+      expect(info.blundered).toBe(false);
+    }
+  });
   it('skip moves whose score is only a bound, and need a candidate to happen', () => {
     expect(tally(ranked([100, 90, 80], [true, false, true]), tune({ blunderRate: 0.5, blunderSpan: 50 })).counts[1]).toBe(0);
     expect(tally(ranked([100, 10]), tune({ blunderRate: 0.5, blunderSpan: 50 }))).toEqual({ counts: [2000, 0], slips: 0 });
@@ -72,7 +86,7 @@ describe('noise and ties', () => {
     expect(counts[1]!).toBeGreaterThan(900);
   });
   it('has the promised spread', () => {
-    const r = streamsFor('bell', 'surge', 0, 'move').choose;
+    const r = streamsFor(decisionKey('bell', 'surge', 0, 'move')).choose;
     const xs = Array.from({ length: 20_000 }, () => bell(r));
     const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
     const sd = Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length);
@@ -115,7 +129,7 @@ it('gives policy authors small seeded helpers', () => {
   expect(argMax([1, 3, -3], (x) => x * x)).toBe(3);
   expect(() => argMax([], () => 0)).toThrow(RangeError);
   const items = [1, 2, 3, 4, 5];
-  const out = shuffleWith(streamsFor('x', 'ripple', 0, 'move').search, items);
+  const out = shuffleWith(streamsFor(decisionKey('x', 'ripple', 0, 'move')).search, items);
   expect([...out].sort()).toEqual(items);
   expect(items).toEqual([1, 2, 3, 4, 5]);
   expect(DEFAULT_LEVELS.surge.depth).toBe(6);

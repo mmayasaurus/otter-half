@@ -2,7 +2,7 @@
 export const route = '/src/kits/rpg-save/dev/live.html';
 export const timeout = 600;
 
-export default async function ({ a, b, step, shot, expect, reload, allowErrors }) {
+export default async function ({ a, b, goto, step, shot, expect, reload, allowErrors }) {
   allowErrors(/ERR_INTERNET_DISCONNECTED|ERR_FAILED|WebSocket/);
   const both = [a, b];
   const id = (page, name) => page.getByTestId(name);
@@ -23,6 +23,15 @@ export default async function ({ a, b, step, shot, expect, reload, allowErrors }
     };
   });
 
+  /**
+   * Waits until both phones hold the same, and returns it. A shared write shows at once on the phone that made it and is
+   * taken back when the other phone was first, so a single look can catch a phone in between.
+   */
+  const agreed = async () => {
+    const shared = async (page) => { const { xp, path, at, status, open, battle, yarn } = await state(page); return { xp, path, at, status, open, battle, yarn }; };
+    await expect.poll(async () => { const [x, y] = await Promise.all(both.map(shared)); return JSON.stringify(x) === JSON.stringify(y) && x.yarn.length > 0; }).toBe(true);
+    return state(a);
+  };
   /** Opens the next node, with both picks when the way forks. */
   const goOn = async (pages) => {
     const [first, second] = pages;
@@ -38,7 +47,9 @@ export default async function ({ a, b, step, shot, expect, reload, allowErrors }
   };
   const fightOn = async (page) => {
     const { open } = await state(page);
-    return open !== null && open.phase === 'plan';
+    if (!open || !['untangle', 'knotty', 'snarl'].includes(open.kind)) return false;
+    await expect.poll(async () => (await state(page)).open?.phase).toMatch(/plan|done/); // it starts a moment after it opens
+    return (await state(page)).open.phase === 'plan';
   };
 
   await step('two people sign up at the same moment and share one campaign', async () => {
@@ -55,9 +66,8 @@ export default async function ({ a, b, step, shot, expect, reload, allowErrors }
   await step('both set out at once: one expedition', async () => {
     await Promise.all(both.map((p) => press(p, 'Set out')));
     for (const page of both) await expect(page.getByRole('button', { name: /^Way 1/ })).toBeVisible();
-    const [x, y] = await Promise.all(both.map(state));
+    const x = await agreed();
     expect(x.path).toEqual([]);
-    expect(y).toEqual(x);
     expect(x.yarn.filter((k) => k === 'expedition.set-out')).toHaveLength(1);
   });
   await shot('set-out');
@@ -74,7 +84,7 @@ export default async function ({ a, b, step, shot, expect, reload, allowErrors }
     for (let i = 0; i < 6 && !(await fightOn(a)); i++) {
       if (!(await state(a)).open) await goOn(both);
       if (await fightOn(a)) break;
-      await Promise.all(both.map((p) => press(p, 'Finish')));
+      await press(a, 'Finish');
       for (const page of both) await expect.poll(async () => (await state(page)).open).toBe(null);
     }
     expect(await fightOn(a)).toBe(true);
@@ -87,8 +97,7 @@ export default async function ({ a, b, step, shot, expect, reload, allowErrors }
       const before = (await state(a)).open;
       await Promise.all(both.map((p) => press(p, 'Seal a plan')));
       for (const page of both) await expect.poll(async () => (await state(page)).open?.exchanges).toBe(before.exchanges + 1);
-      const [x, y] = await Promise.all(both.map(state));
-      expect(y.battle).toBe(x.battle);
+      const x = await agreed();
       expect(x.open.round).toBe(before.round + 1);
       expect(x.open.real).toHaveLength(2);
       if (i === 0) await shot('one-round');
@@ -98,87 +107,93 @@ export default async function ({ a, b, step, shot, expect, reload, allowErrors }
     for (const page of both) await expect(id(page, 'fight')).toContainText('done');
   });
 
-  await step('both press Finish: it is paid once, and each has their own find', async () => {
-    const before = await state(a);
-    await Promise.all(both.map((p) => press(p, 'Finish')));
-    for (const page of both) await expect.poll(async () => (await state(page)).open).toBe(null);
-    await expect.poll(async () => (await state(b)).xp).toBeGreaterThan(before.xp);
-    const [x, y] = await Promise.all(both.map(state));
-    expect(y.xp).toBe(x.xp);
-    // an untangling pays 10, a knotty one more; with both there a quarter on top. Twice would be at least 24.
-    expect([12, 22, 25]).toContain(x.xp - before.xp);
-    for (const s of [x, y]) expect(s.mats['spare-line']).toBeGreaterThan(0);
-    expect(x.yarn.filter((k) => k.startsWith('run.')).length).toBe(before.yarn.filter((k) => k.startsWith('run.')).length + 1);
+  await step('both phones finish it at the same moment: it is paid once, and each has their own find', async () => {
+    const before = await agreed();
+    const receipts = await Promise.all(both.map((p) => p.evaluate((run) => window.rpgSave.rpg.finishRun(run, { result: 'x', bundle: { mats: { 'spare-line': 2 } } }), before.open.id)));
+    expect(receipts.map((r) => r.duplicate).sort()).toEqual([false, true]);
+    expect({ ...receipts[0], duplicate: false }).toEqual({ ...receipts[1], duplicate: false });
+    const after = await agreed();
+    expect(after.open).toBe(null);
+    expect(after.xp - before.xp).toBe(12); // 10 for an untangling, and a quarter on top for two
+    expect(after.path).toHaveLength(before.path.length + 1);
+    for (const page of both) expect((await state(page)).mats['spare-line']).toBeGreaterThanOrEqual(2);
+    const lines = (s) => s.yarn.filter((k) => k.startsWith('run.')).length;
+    expect(lines(after)).toBe(lines(before) + 1);
   });
   await shot('paid-once');
 
-  await step('B leaves, A goes on alone with Fray and one Step', async () => {
+  await step('at a fork both pick the same way', async () => {
+    const ways = await a.getByRole('button', { name: /^Way \d/ }).count();
+    expect(ways).toBeGreaterThan(1);
+    await b.getByRole('button', { name: /^Way 2/ }).click();
+    await expect(id(a, 'votes')).toContainText('theirs in');
+    await a.getByRole('button', { name: /^Way 2/ }).click();
+    await expect(a).toHaveTitle(/"decidedBy":"agreed"/);
+    await press(a, 'Finish');
+    await expect.poll(async () => (await agreed()).open).toBe(null);
+  });
+
+  await step('B leaves, and Fray holds the other end of a fight', async () => {
     await b.goto('about:blank');
     await expect(id(a, 'steps')).not.toContainText('free now', { timeout: 60_000 });
-    const before = await state(a);
-    if (before.status !== 'active') { // the short way was already at its end
-      await a.evaluate(() => window.rpgSave.rpg.startExpedition({ chapterId: window.rpgSave.read.campaign().chapterId, index: 0, kind: 'far' }));
-    }
-    const runId = await a.evaluate(async () => {
-      const { rpg } = window.rpgSave;
-      return rpg.openRun({ kind: 'untangle', defId: window.rpgSave.env.content.get().all('encounter')[0].id, origin: { free: true }, returnTo: '/' });
-    });
-    const out = await a.evaluate(async (run) => {
+    const out = await a.evaluate(async () => {
       const kit = window.rpgSave;
+      const run = await kit.rpg.openRun({ kind: 'untangle', defId: 'ch0-enc-loose-threads', origin: { free: true }, returnTo: '/' });
       const d = kit.driver(run);
       d.start();
-      const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => { setTimeout(r, 50); }); };
+      const until = async (ok) => { for (let i = 0; i < 400 && !ok(); i++) await new Promise((r) => { setTimeout(r, 50); }); };
       await until(() => d.view().status === 'plan');
       for (let i = 0; i < 20 && d.view().status === 'plan'; i++) {
         const { exchanges } = d.view().run.battle;
         await d.lock({ actions: [0, 1, 2].map(() => ({ use: 'basic', targets: [] })) });
         await until(() => d.view().canFray);
         await d.continueWithFray();
-        await until(() => d.view().run.battle.exchanges > exchanges || d.view().status === 'done');
+        await until(() => d.view().run.battle.exchanges > exchanges);
       }
       const { battle } = d.view().run;
       d.stop();
       const r = await kit.rpg.finishRun(run, { result: 'x', bundle: { mats: { 'spare-line': 1 } } });
       return { phase: battle.phase, tempo: battle.tempo, real: battle.real.length, took: r.took.length, forBoth: Object.keys(r.mats).length };
-    }, runId);
-    expect(out).toEqual({ phase: 'done', tempo: 'echo', real: 1, took: 1, forBoth: 2 });
-    const ways = await a.getByRole('button', { name: /^Way \d/ }).count();
-    if (ways > 0) {
-      await a.getByRole('button', { name: /^Way 1/ }).click();
-      await done(a);
-      const after = await state(a);
-      expect(after.open).not.toBe(null);
-      // a Together moment and the main path's free nodes cost nothing; every other node costs exactly one
-      expect(after.steps).toBe(after.open.together ? before.steps : before.steps - 1);
-    }
-  });
-
-  let snarl = '';
-  await step('A reaches a Together moment while B is away: it waits', async () => {
-    const [run, gate] = await a.evaluate(async () => {
-      const { rpg, read } = window.rpgSave;
-      const defId = read.content().all('encounter')[0].id;
-      const opened = await rpg.openRun({ kind: 'snarl', defId, origin: { free: true }, returnTo: '/', together: true, key: 'the-snarl' });
-      return [opened, read.gate(opened).state];
     });
-    expect(gate).toBe('waiting');
-    snarl = run;
+    expect(out).toEqual({ phase: 'done', tempo: 'echo', real: 1, took: 1, forBoth: 2 });
   });
 
-  await step('B comes back: the find, the Yarn and the place on the map are there', async () => {
+  await step('A walks on alone: one Step, not two', async () => {
+    const before = await state(a);
+    await goOn([a]);
+    expect((await state(a)).open.kind).toBe('camp');
+    expect((await state(a)).steps).toBe(before.steps - 1);
+    await press(a, 'Finish');
+    await expect.poll(async () => (await state(a)).open).toBe(null);
+    expect((await state(a)).steps).toBe(before.steps - 1);
+  });
+
+  await step('A reaches the Snarl: it waits for B and costs nothing', async () => {
+    const before = await state(a);
+    await a.getByRole('button', { name: /^Way 1: snarl/ }).click();
+    await expect(a).toHaveTitle(/"blocked":"waiting"/);
+    await expect(id(a, 'moment')).toHaveText('snarl waiting');
+    expect((await state(a)).steps).toBe(before.steps);
+  });
+  await shot('waiting', { only: 'a' });
+
+  await step('B comes back: one notice, the find, the Yarn and the place on the map', async () => {
     const mine = await state(a);
-    await b.goto(new URL(route, a.url()).href + new URL(a.url()).hash);
+    await goto(b, route);
     await expect(id(b, 'party')).toContainText('Moss');
-    await expect.poll(async () => (await state(b)).xp).toBe(mine.xp);
-    const theirs = await state(b);
-    expect(theirs.yarn).toEqual(mine.yarn);
-    expect(theirs.path).toEqual(mine.path);
-    expect(theirs.mats['spare-line']).toBeGreaterThan(1);
+    const now = await agreed();
+    expect(now.yarn).toEqual(mine.yarn);
+    expect(now.path).toEqual(mine.path);
+    expect((await state(b)).mats['spare-line']).toBeGreaterThanOrEqual(4);
+    await expect(id(b, 'inbox')).toHaveText('1 together');
   });
 
-  await step('B has one notice about it, and both may start now', async () => {
-    await expect(id(b, 'inbox')).toHaveText('1 together');
-    for (const page of both) await expect.poll(() => page.evaluate((run) => window.rpgSave.read.gate(run).state, snarl)).toBe('ready');
+  await step('and they start the Snarl together', async () => {
+    for (const page of both) await expect(id(page, 'moment')).toHaveText('snarl ready');
+    for (const page of both) await expect(id(page, 'fight')).toContainText('plan live');
+    await Promise.all(both.map((p) => press(p, 'Seal a plan')));
+    await expect.poll(async () => (await agreed()).open.exchanges).toBe(1);
+    expect((await agreed()).open.real).toHaveLength(2);
   });
 
   await step('offline, a shared write is refused and nothing moves; a reload brings everything back', async () => {

@@ -29,6 +29,7 @@ export const liveServices: Services = {
   grant: (req) => rewards.grant({ ...req, moduleId: MODULE_ID }),
   preview: (key) => rewards.preview(key),
   saveCard: (card) => keepsakes.saveCard(card),
+  untuckCard: (cardId) => keepsakes.tuckCard(cardId, false),
   post: (post) => feed.post({ ...post, moduleId: MODULE_ID, actors: 'raft' }),
   async notice(notice) {
     await notify.send({ ...notice, to: 'both', cls: 'app', moduleId: MODULE_ID });

@@ -4,7 +4,7 @@ import { STATION_LABELS, describeRopewalk, npcLabel, stationLevel } from './desc
 import { STATION_IDS, uniqueIds } from './ids';
 import { BustShapes, bustVars } from './NpcPortrait';
 import { AMBER, INK, NIGHT_SKY, PAPER, ROPE, ROPE_SHADE, WOOD, WOOD_DARK, mix } from './palette';
-import { Art, pressable, useLive } from './rig';
+import { Art, HIT_R, pressable, useLive } from './rig';
 import { BRICK, GLASS, PERCHES, SAND, SEA, STATIONS, WALL } from './stations';
 import type { RopewalkSceneProps, StationArtId } from './types';
 
@@ -37,7 +37,7 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 function Visitor({ npcId, at: [x, y], onGuest }: { npcId: Id; at: readonly [number, number]; onGuest?(id: Id): void }): JSX.Element {
   return (
     <g data-visitor={npcId} {...(onGuest ? pressable(cap(npcLabel(npcId)), () => onGuest(npcId)) : {})}>
-      {onGuest && <circle cx={x} cy={y} r="22" fill="transparent" data-hit="" />}
+      {onGuest && <circle cx={x} cy={y} r={HIT_R} fill="transparent" data-hit="" />}
       {onGuest && <circle className="rw-ring" cx={x} cy={y} r="19" fill={PAPER} stroke={INK} strokeWidth="2" />}
       <g transform={`translate(${x - 14} ${y - 14}) scale(0.4375)`} style={bustVars(npcId, 'pebble-harbor')}><BustShapes npcId={npcId} regionId="pebble-harbor" /></g>
     </g>

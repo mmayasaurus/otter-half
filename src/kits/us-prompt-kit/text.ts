@@ -63,6 +63,8 @@ export const COPY = {
   emptyBody: 'Nothing fits your settings right now.',
   offlineCards: "Couldn't fetch the cards yet. They'll be here once you're back online.",
   veiled: "This one touches something you've switched off. It's fine to leave it.",
+  veiledDepth: "This one goes deeper than your dial. It's fine to leave it.",
+  veiledRetired: "This one has been waved goodbye, and there's no other card to take its place. It's fine to leave it.",
   dialRule: "Questions only go as deep as the shallower dial. That's how it's meant to work.",
   diveRule: "Dive isn't on the dial. It's something you both choose for a single sitting.",
   topicsRule: "A topic opens only when you've both switched it on. You each see only your own switch.",

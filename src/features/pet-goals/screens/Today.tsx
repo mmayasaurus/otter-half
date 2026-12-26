@@ -120,7 +120,7 @@ export default function Today(): ReactNode {
           <CatchStrip memberId={day.meId} finds={view.finds} invitation={lowTide ? 'Just looking. Nothing is waiting.' : pick(INVITATIONS[part], today)} dive={dive} belly={belly} />
           {hint && <p className="mt-3 rounded-control bg-cove-soft px-3 py-2 text-sm text-ink">A big haul today. Long-press any of them for the tiny version.</p>}
           {lowTide && <Button variant="secondary" size="sm" className="mt-3" onClick={() => setPeeking(false)}>Tuck the list back in</Button>}
-          <Tide day={day} ready={ready} untouched={dive === null} actions={actions} part={part} wheneverOpen={ui.wheneverOpen} onWhenever={(open) => patchUi({ wheneverOpen: open })} />
+          <Tide day={day} ready={ready} actions={actions} part={part} wheneverOpen={ui.wheneverOpen} onWhenever={(open) => patchUi({ wheneverOpen: open })} />
         </div>
       )}
       {!asleep && !(empty && !ready) && <Fab label="Add a goal" icon={Plus} onClick={() => setAdding(true)} />}
@@ -144,9 +144,9 @@ function LoadingRows(): ReactNode {
 
 // ---- the list -----------------------------------------------------------------------------------------------------
 
-interface TideProps { day: ForageDay; ready: boolean; /** nothing has been ticked on this visit */ untouched: boolean; actions: GoalActions; part: ReturnType<typeof partOfDay>; wheneverOpen?: boolean; onWhenever(open: boolean): void }
+interface TideProps { day: ForageDay; ready: boolean; actions: GoalActions; part: ReturnType<typeof partOfDay>; wheneverOpen?: boolean; onWhenever(open: boolean): void }
 
-function Tide({ day, ready, untouched, actions, part, wheneverOpen, onWhenever }: TideProps): ReactNode {
+function Tide({ day, ready, actions, part, wheneverOpen, onWhenever }: TideProps): ReactNode {
   const nav = useNav();
   const { view } = day;
   const ribbons = useRibbons();
@@ -162,12 +162,14 @@ function Tide({ day, ready, untouched, actions, part, wheneverOpen, onWhenever }
   // Groups that were already complete when the screen opened start folded; one finished here stays put under your thumb.
   const complete = (): ReadonlySet<GroupId> => new Set(GROUP_ORDER.filter((g) => isDone(view.groups[g]) && !view.groups[g].some((r) => r.item.id === spotlit)));
   const [folded, setFolded] = useState(complete);
-  // On a cold start the goals can be on screen a moment before today's ticks are: fold once more when all of it is in.
+  // On a cold start the goals can be on screen a moment before today's ticks are: fold once more when all of it is in,
+  // unless someone has already put a finger on the list.
   const settled = useRef(ready);
+  const touched = (): void => { settled.current = true; };
   useEffect(() => {
     if (settled.current || !ready) return;
     settled.current = true;
-    if (untouched) setFolded(complete());
+    setFolded(complete());
   });
   const toggle = (g: GroupId): void => setFolded((was) => { const next = new Set(was); if (!next.delete(g)) next.add(g); return next; });
 
@@ -177,7 +179,7 @@ function Tide({ day, ready, untouched, actions, part, wheneverOpen, onWhenever }
 
   const shared = { day, actions, ribbons, spotlit };
   return (
-    <>
+    <div onPointerDownCapture={touched} onClickCapture={touched}>
       {nothingDue && <p className="mt-4 text-ink-2">Nothing on today's tide. {view.whenever.length > 0 ? 'The Whenever shelf is open if you fancy a dive.' : 'Floating is a fine plan.'}</p>}
       {GROUP_ORDER.map((g) => {
         const rows = view.groups[g];
@@ -213,7 +215,7 @@ function Tide({ day, ready, untouched, actions, part, wheneverOpen, onWhenever }
           )}
         </Section>
       )}
-    </>
+    </div>
   );
 }
 

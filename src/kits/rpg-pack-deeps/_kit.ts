@@ -172,7 +172,8 @@ export function storyPlans(ch: Id, titles: [string, string, string, string], fro
 }
 /** What a Far Line through this region may hold: everything free, and never a Turn, a tie-up or a Snarl. */
 export const farPools = (ch: Id, foes: EncounterDef[], scene: Id[], withTrader = true): Pools & { campId: Id } => {
-  const calm = foes.filter((e) => !e.snarl), knotty = calm.filter((e) => e.band.rounds[1] === BANDS.knotty.rounds[1]);
+  // The found things of chapter 8 come once, with the story, and not again on every Far Line.
+  const calm = foes.filter((e) => !e.snarl && e.lootTableId !== `${ch}-loot-found`), knotty = calm.filter((e) => e.band.rounds[1] === BANDS.knotty.rounds[1]);
   return { untangle: calm.filter((e) => !knotty.includes(e)).map((e) => e.id), knotty: knotty.map((e) => e.id), scene, cache: [`${ch}-loot-cache`],
     ...(withTrader ? { trader: [`${ch}-trader`] } : {}), campId: `${ch}-camp` };
 };

@@ -133,7 +133,7 @@ export function Outro({ n, done, voyage, grants, onNext, onAgain, onChart }: {
           <ul className="flex flex-col items-center gap-2" data-testid="sgv-facts">
             {facts.map((f, i) => (
               <motion.li
-                key={f.key} className={cx('flex items-center gap-2 rounded-pill px-4 py-1.5 text-center font-bold', f.pin ? 'bg-shell-soft' : 'bg-surface')}
+                key={f.key} className={cx('flex items-center gap-2 rounded-pill px-4 py-1.5 text-center font-bold text-balance', f.pin ? 'bg-shell-soft' : 'bg-surface')}
                 initial={calm ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: calm ? 0 : 0.5 + i * 0.15 }}
               >
                 {f.pin && (

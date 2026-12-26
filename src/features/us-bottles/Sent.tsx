@@ -56,7 +56,7 @@ export function Sent({ us }: { us: Us }): ReactElement {
         {!loading && sent.length === 0 && (
           <EmptyState icon="💌" title="Nothing set adrift yet" body={`Write ${us.name} something for now, for Friday, or for a day you can't see coming.`} />
         )}
-        <Card padded={false}><ListRow title="Open-when stash" subtitle="Letters for moments you can't be there for" leading="🧺" trailing={<ChevronRight size={18} aria-hidden="true" />} onClick={() => nav.go(routes.stash)} /></Card>
+        <Card padded={false}><ListRow title="Open-when stash" clamp={false} subtitle="Letters for moments you can't be there for" leading="🧺" trailing={<ChevronRight size={18} aria-hidden="true" />} onClick={() => nav.go(routes.stash)} /></Card>
       </div>
     </Screen>
   );

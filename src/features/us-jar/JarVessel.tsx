@@ -73,21 +73,22 @@ export function JarVessel({ pieces, height = 220, open = false, rocking = false,
         <ellipse cx="100" cy="226" rx="72" ry="7" fill="var(--oh-ink)" opacity="0.1" />
         <path d={BODY} fill="color-mix(in oklab, var(--oh-cove-soft) 62%, var(--oh-surface))" />
         {slots.map((s, i) => {
+          // In and out through the neck: the turn of a piece sits inside its movement, so it never crosses the glass.
           const drop = falling.has(s.id) && !reduced;
           return (
-            <g key={s.id} transform={`translate(${s.x} ${s.y}) rotate(${s.rot})`}>
+            <g key={s.id} transform={`translate(${s.x} ${s.y})`}>
               <motion.g
-                initial={drop ? { y: 40 - s.y, opacity: 1 } : false}
+                initial={drop ? { x: 100 - s.x, y: 40 - s.y, opacity: 1 } : false}
                 animate={
                   tipping && !reduced
-                    ? { x: [0, 10, 30 + (i % 5) * 14], y: [0, -s.y * 0.55, -s.y - 60], opacity: [1, 1, 0] }
+                    ? { x: [0, (100 - s.x) * 0.85, 100 - s.x + ((i % 5) - 2) * 14], y: [0, 48 - s.y, -s.y - 60], opacity: [1, 1, 0] }
                     : jiggling.has(s.id) && !reduced
                       ? { x: [0, 2, -2, 0], y: 0 }
                       : { x: 0, y: 0, opacity: 1 }
                 }
                 transition={tipping ? { duration: 0.55, delay: 0.25 + Math.min(slots.length - 1 - i, 9) * 0.06 } : drop ? { type: 'spring', stiffness: 320, damping: 18 } : { duration: 0.32, delay: 0.16 }}
               >
-                <GlassArt seed={s.id} radius={s.size / 2 + 1} frosted />
+                <g transform={`rotate(${s.rot})`}><GlassArt seed={s.id} radius={s.size / 2 + 1} frosted /></g>
               </motion.g>
             </g>
           );

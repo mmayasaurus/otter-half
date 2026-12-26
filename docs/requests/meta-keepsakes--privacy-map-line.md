@@ -1,5 +1,7 @@
 # meta-keepsakes → meta-settings: one line for the "What they see" map
 
+**Status: done** in `src/kits/meta-settings/privacy/map-lines.ts` (`only.7`).
+
 **Needed:** a line under "Only you" in `src/kits/meta-settings/privacy/map-lines.ts`.
 
 > Your personal Keystones, unless you tap Show on one.

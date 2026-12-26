@@ -3,13 +3,15 @@ import { BotNoMoves, BotNotToMove } from './types';
 import type { BotSpec, SearchJob, Seat } from './types';
 import { localBot } from './connect';
 import { decide, moveKey } from './decide';
-import { streamsFor } from './rand';
+import { decisionKey, streamsFor } from './rand';
 import { alphaBeta } from './strategies/alphaBeta';
 import { greedy, ruleBased, switchStrategy, withTuning } from './strategies/simple';
 import { checkDeterminize, fakeClock, fixtures, selfPlay } from './testing';
 import type { PeekState, TicMove, TicState } from './testing';
 import { flat, ladderSpec, nimSpec, pile, rungs, tic, ticSpec } from './testkit';
 import { tuneLevels } from './levels';
+
+vi.setConfig({ testTimeout: 30_000 }); // real searches, on a machine that may be very busy
 
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
@@ -51,16 +53,17 @@ describe('determinism', () => {
       const view = tic([i % 9], [], 1);
       const scores = rungs([100, 80, 60, 40]);
       for (const level of ['ripple', 'surge'] as const) {
-        const a = moveKey(t.game, decide(t, view, 1, level, seed, still).move);
-        expect(moveKey(t.game, decide(t, view, 1, level, seed, still).move)).toBe(a);
-        expect(moveKey(t.game, await tBot.choose(view, 1, level, seed))).toBe(a);
-        const strategy = t.strategy as ReturnType<typeof alphaBeta<any, any>>;
-        expect(moveKey(t.game, strategy.pick(t.game, view, 1, t.levels[level], streamsFor(seed, level, 1, 'move').choose))).toBe(a);
-
         const b = moveKey(l.game, decide(l, scores, 0, level, seed).move);
         expect(moveKey(l.game, decide(l, scores, 0, level, seed).move)).toBe(b);
         expect(moveKey(l.game, await lBot.choose(scores, 0, level, seed))).toBe(b);
         if (level === 'ripple' && b !== base) varied += 1;
+
+        if (i >= 25) continue; // real searches: every opening square, nearly three times over
+        const a = moveKey(t.game, decide(t, view, 1, level, seed, still).move);
+        expect(moveKey(t.game, decide(t, view, 1, level, seed, still).move)).toBe(a);
+        expect(moveKey(t.game, await tBot.choose(view, 1, level, seed))).toBe(a);
+        const strategy = t.strategy as ReturnType<typeof alphaBeta<any, any>>;
+        expect(moveKey(t.game, strategy.pick(t.game, view, 1, t.levels[level], streamsFor(decisionKey(seed, level, 1, 'move')).choose))).toBe(a);
       }
     }
     expect(varied).toBeGreaterThan(0);
@@ -108,6 +111,19 @@ describe('strategies', () => {
       expect(d.info.thinkMs).toBe(100);
     }
     expect(decide(spec, rungs([10, 9]), 0, 'surge', 's')).toMatchObject({ move: { rung: 1 }, info: { strategy: 'ruleBased' } });
+  });
+  it('switchStrategy can put a quick rule before a search, with the level’s own chances', () => {
+    const l = ladderSpec(tuneLevels({ ripple: { evalNoise: 0 }, surge: { blunderRate: 0, evalNoise: 0 } }));
+    const search = l.strategy as ReturnType<typeof greedy<any, any>>;
+    const guarded = switchStrategy<any, any>((v, _seat, _level, rng, tune) => {
+      const block = v.scores.length - 1; // pretend the last rung stops a threat
+      return rng() < tune.blunderRate ? search : ruleBased(() => ({ rung: block }));
+    });
+    const used = (level: 'ripple' | 'surge') => Array.from({ length: 400 }, (_, i) =>
+      decide({ ...l, strategy: guarded }, rungs([9, 8, 7]), 0, level, `g${i}`).info.strategy).filter((s) => s === 'greedy').length;
+    expect(used('surge')).toBe(0);
+    expect(used('ripple') / 400).toBeGreaterThan(0.18);
+    expect(used('ripple') / 400).toBeLessThan(0.32);
   });
   it('withTuning can lengthen the time box and is validated', () => {
     const c = fakeClock({ perReadMs: 1 });

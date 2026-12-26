@@ -11,6 +11,8 @@ export const GLIDE_HOME_MS = 140;
 const LOUPE_AFTER_MS = 120;
 const LOUPE_AFTER_PX = 6;
 const LOUPE_LEAVE_PX = 24;
+/** A finger's tap waits this long for the browser's own click, which now and then never comes. */
+const CLICK_WAIT_MS = 120;
 
 export interface DragView { from: CellId; x: number; y: number; over: CellId | null; home: boolean }
 export interface LensView { clientX: number; clientY: number; x: number; y: number; over: CellId | null }
@@ -23,6 +25,8 @@ export interface PressOptions {
   onDrag?(from: CellId, to: CellId): void;
   loupe: boolean;
   onCell?(cell: CellId): void;
+  /** The page never scrolls or zooms from this board, so a finger lifted where it landed is always a tap. */
+  ownsTouch: boolean;
 }
 
 interface Press { id: number; x: number; y: number; cell: CellId | null; mode: 'tap' | 'drag' | 'lens'; over: CellId | null; timer?: ReturnType<typeof setTimeout> }
@@ -39,6 +43,7 @@ export function usePress(options: PressOptions): { handlers: PressHandlers; drag
   opts.current = options;
   const press = useRef<Press | null>(null);
   const swallow = useRef(false);
+  const late = useRef<{ cell: CellId; timer: ReturnType<typeof setTimeout> } | null>(null);
   const homing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [drag, setDrag] = useState<DragView | null>(null);
   const [lens, setLens] = useState<LensView | null>(null);
@@ -48,7 +53,17 @@ export function usePress(options: PressOptions): { handlers: PressHandlers; drag
     press.current = null;
     setLens(null);
   }, []);
+  /** Reports a tap whose click did not come. If it comes after all, it is not a second tap. */
+  const settleLate = useCallback(() => {
+    const tap = late.current;
+    if (!tap) return;
+    clearTimeout(tap.timer);
+    late.current = null;
+    swallow.current = true;
+    opts.current.onCell?.(tap.cell);
+  }, []);
   useEffect(() => () => {
+    clearTimeout(late.current?.timer);
     clearTimeout(press.current?.timer);
     clearTimeout(homing.current);
   }, []);
@@ -85,6 +100,7 @@ export function usePress(options: PressOptions): { handlers: PressHandlers; drag
     };
     return {
       onPointerDown(e) {
+        settleLate();
         if (press.current && !e.isPrimary) {
           swallow.current = true; // a second finger calls the gesture off
           abandon();
@@ -129,7 +145,12 @@ export function usePress(options: PressOptions): { handlers: PressHandlers; drag
         const p = press.current;
         if (!p || e.pointerId !== p.id) return;
         clear();
-        if (p.mode === 'tap') return;
+        if (p.mode === 'tap') {
+          // The click is still the better signal: whatever the tap opens cannot then be hit by the same finger.
+          if (!opts.current.ownsTouch || (e.pointerType !== 'touch' && e.pointerType !== 'pen') || p.cell === null) return;
+          if (opts.current.locate(e.clientX, e.clientY).cell === p.cell) late.current = { cell: p.cell, timer: setTimeout(settleLate, CLICK_WAIT_MS) };
+          return;
+        }
         swallow.current = true;
         if (p.mode === 'lens') {
           if (p.over !== null) opts.current.onCell?.(p.over);
@@ -147,7 +168,11 @@ export function usePress(options: PressOptions): { handlers: PressHandlers; drag
     };
   });
 
-  const swallowClick = useCallback(() => swallow.current, []);
+  const swallowClick = useCallback(() => {
+    clearTimeout(late.current?.timer);
+    late.current = null;
+    return swallow.current;
+  }, []);
   return { handlers, drag, lens, swallowClick };
 }
 

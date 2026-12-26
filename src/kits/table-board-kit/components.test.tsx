@@ -11,7 +11,7 @@ vi.mock('@/core/fx', () => ({ sfx: { play: fx.play }, haptics: { tap: fx.tap }, 
 vi.mock('@/core/ui', () => ({ cx: (...c: unknown[]) => c.filter(Boolean).join(' ') }));
 vi.mock('@/kits/table-core-kit', () => ({ useComfort: () => [fx.comfort, () => {}] }));
 
-const { Board, EdgeGrid, Disc, PieceRow, applyAnim, animMs, pitBoard, squareGrid, useBoardAnimator, useSelectMove } = await import('.');
+const { Board, EdgeGrid, Disc, PieceRow, applyAnim, animMs, pitBoard, pointsBoard, squareGrid, useBoardAnimator, useSelectMove } = await import('.');
 
 const G = squareGrid(4, 4);
 const TOKENS: Token[] = [{ id: 'a', cell: 0, side: 0 }, { id: 'b', cell: 5, side: 1 }];
@@ -161,6 +161,26 @@ describe('the animator', () => {
     expect(drawn()).toBe('a@3:0 b@5:1');
     await wait(5000);
     expect(drawn()).toBe('a@3:0 b@5:1');
+  });
+
+  it('goes to where the View is when that is somewhere else', async () => {
+    show(<Stage />);
+    run([{ t: 'move', token: 'a', to: 3 }]);
+    await wait(100);
+    act(() => h().set([{ id: 'a', cell: 9, side: 0 }]));
+    expect(drawn()).toBe('a@3:0 b@5:1');
+    await wait(200);
+    expect(drawn()).toBe('a@9:0');
+  });
+
+  it('is not put off by an earlier position of the same chain', async () => {
+    show(<Stage />);
+    run([{ t: 'move', token: 'a', to: 3 }]);
+    run([{ t: 'remove', cell: 5 }]);
+    await wait(300);
+    act(() => h().set([{ id: 'a', cell: 3, side: 0 }, TOKENS[1] as Token])); // the first step's result, while the second plays
+    await wait(400);
+    expect(drawn()).toBe('a@3:0');
   });
 
   it('returns to the old position when the move is rolled back', async () => {
@@ -349,6 +369,67 @@ describe('the animator', () => {
   });
 });
 
+describe('stacks', () => {
+  const POINTS = pointsBoard();
+  const pile = (cell: number, side: 0 | 1, n: number): Token[] => Array.from({ length: n }, (_, i) => ({ id: `${cell}-${i}`, cell, side, stack: i }));
+  let played: { el: Element; frames: Keyframe[] }[] = [];
+  const proto = Element.prototype as { animate?: unknown };
+  const had = proto.animate;
+  beforeEach(() => {
+    played = [];
+    proto.animate = function (this: Element, frames: Keyframe[]) { played.push({ el: this, frames }); return { cancel() {}, finished: Promise.resolve() }; };
+  });
+  afterEach(() => { proto.animate = had; });
+  const numbers = (text: string | null | undefined): number[] => [...(text ?? '').matchAll(/-?[\d.]+/g)].map((m) => Number(m[0]));
+  const spot = (id: string): number[] => numbers(one(`[data-tb-token="${id}"]`).getAttribute('transform'));
+  /** Where a piece is seen when its newest motion begins or ends. */
+  const seen = (id: string, at: 0 | -1): number[] => {
+    const frames = played.filter((p) => p.el.parentElement?.getAttribute('data-tb-token') === id).pop()?.frames ?? [];
+    const [dx = NaN, dy = NaN] = numbers(String(frames.at(at)?.transform));
+    return spot(id).map((v, i) => Math.round(v + (i ? dy : dx)));
+  };
+
+  it.each([false, true])('a piece slides from its place in one stack to its place in the next (flipped: %s)', async (flip) => {
+    show(<Stage key={String(flip)} start={[...pile(5, 0, 7), ...pile(12, 0, 2)]} geometry={POINTS} flip={flip} />);
+    const before = spot('5-6');
+    run([{ t: 'move', token: '5-6', to: 12 }], { paw: 'tide' });
+    expect(seen('5-6', 0)).toEqual(before.map(Math.round));
+    const paw = numbers(one('[data-tb-extra="paw"]').getAttribute('transform'));
+    expect(paw).toEqual(spot('5-6'));
+    expect(all('[data-tb-height]').map((e) => e.textContent)).toEqual(['6']);
+    const landing = spot('5-6');
+    await wait(400);
+    expect(spot('5-6')).toEqual(landing);
+    expect(seen('5-6', -1)).toEqual(landing);
+    expect(spot('12-1')[1]).not.toBe(landing[1]);
+    expect(all('[data-tb-token]').at(-1)?.dataset.tbToken).not.toBe('12-1');
+  });
+
+  it('nothing jumps while one checker hits another', async () => {
+    show(<Stage start={[...pile(3, 1, 1), ...pile(8, 0, 3)]} geometry={POINTS} />);
+    const base = spot('3-0');
+    run([{ t: 'move', token: '8-2', to: 3 }, { t: 'move', token: '3-0', to: 25, with: true, delay: 180 }]);
+    expect([spot('8-2'), spot('3-0')]).toEqual([base, base]);
+    await wait(185);
+    expect(seen('3-0', 0)).toEqual(base);
+    expect(spot('8-2')).toEqual(base);
+    await wait(500);
+    expect([spot('8-2'), spot('3-0')]).toEqual([base, [650, 480]]);
+  });
+
+  it('the same position under new ids is taken over without a flicker', async () => {
+    show(<Stage start={[...pile(5, 0, 5), ...pile(3, 0, 2)]} geometry={POINTS} />);
+    run([{ t: 'move', token: '5-4', to: 3 }]);
+    await wait(400);
+    const places = (): string[] => all('[data-tb-token]').map((t) => t.getAttribute('transform') ?? '').sort();
+    const held = places();
+    played = [];
+    act(() => h().set([...pile(5, 0, 4), ...pile(3, 0, 3)]));
+    expect(places()).toEqual(held);
+    expect(played).toHaveLength(0);
+  });
+});
+
 describe('fingers', () => {
   const pointer = (type: string, x: number, y: number, extra: Record<string, unknown> = {}): void => act(() => {
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
@@ -404,6 +485,39 @@ describe('fingers', () => {
     pointer('pointerup', 120, 40);
     click(120, 40);
     expect(onCell).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('a finger is heard once, with or without the click that should follow', async () => {
+    const touch = { pointerType: 'touch' };
+    draggable();
+    const press = (x: number): void => { pointer('pointerdown', x, 120, touch); pointer('pointerup', x + 4, 120, touch); };
+    press(120);
+    expect(onCell).not.toHaveBeenCalled(); // the click may still come
+    click(124, 120);
+    await wait(500);
+    expect(onCell).toHaveBeenCalledExactlyOnceWith(5);
+    press(120);
+    await wait(130);
+    expect(onCell).toHaveBeenCalledTimes(2);
+    click(124, 120); // late: the same tap
+    expect(onCell).toHaveBeenCalledTimes(2);
+    press(120); // two quick taps without clicks
+    press(200);
+    await wait(130);
+    expect(onCell.mock.calls.slice(2)).toEqual([[5], [6]]);
+  });
+
+  it('a mouse, a page that may scroll, and a finger that wandered wait for a real click', async () => {
+    draggable();
+    pointer('pointerdown', 120, 120, { pointerType: 'mouse' });
+    pointer('pointerup', 120, 120, { pointerType: 'mouse' });
+    pointer('pointerdown', 120, 120, { pointerType: 'touch' });
+    pointer('pointerup', 300, 120, { pointerType: 'touch' });
+    show(<Board geometry={G} tokens={TOKENS} onCell={onCell} />);
+    pointer('pointerdown', 120, 120, { pointerType: 'touch' });
+    pointer('pointerup', 120, 120, { pointerType: 'touch' });
+    await wait(500);
+    expect(onCell).not.toHaveBeenCalled();
   });
 
   it('pieces that may not be dragged still take taps', () => {

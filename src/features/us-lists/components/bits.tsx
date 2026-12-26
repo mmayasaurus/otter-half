@@ -73,6 +73,8 @@ export function Holder({ id, size = 26 }: { id: MemberId; size?: number }) {
       className="inline-flex shrink-0"
       initial={reduced ? false : { scale: 0.3, y: 10, rotate: -14 }}
       animate={{ scale: 1, y: 0, rotate: 0 }}
+      // Letting go: a little wave, then off the edge of the row.
+      exit={reduced ? { opacity: 0, transition: { duration: 0 } } : { rotate: [0, 18, -14, 16, 0], x: [0, 0, 0, 4, 30], opacity: [1, 1, 1, 1, 0], transition: { duration: 0.6 } }}
       transition={{ type: 'spring', stiffness: 420, damping: 15 }}
     >
       <OtterAvatar look={member.otter} size={size} mood="love" animated={false} title={id === me.id ? 'You have this one' : `${member.name} has this one`} />

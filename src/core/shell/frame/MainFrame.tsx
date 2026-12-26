@@ -79,7 +79,7 @@ export function MainFrame() {
         </div>
         <UpdatePrompt />
       </main>
-      <ConnectionBanner bottomInset={!tabs} />
+      {!match?.route.showsConnection && <ConnectionBanner bottomInset={!tabs} />}
       {tabs && <TabBar active={match?.route.tab ?? tabForPath(path, features)} badges={badges} onReselect={() => scrollToTop(mainRef.current, !reduced)} />}
       <Watchers />
       <ShellBlocks slot="app.overlay" />

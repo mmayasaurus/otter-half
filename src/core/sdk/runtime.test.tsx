@@ -253,3 +253,70 @@ describe('session', () => {
     await expect(sdk.session.redeemRecoveryKey('0')).rejects.toMatchObject({ code: 'rate_limited', retryAfter: 42 });
   });
 });
+
+describe('the server clock', () => {
+  const HOUR = 3_600_000;
+  const realNow = Date.now.bind(Date);
+  let shift = 0;
+  beforeEach(() => {
+    shift = 0;
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + shift);
+    intercept = (_method, path) => (path === '/api/time' ? json({ now: realNow() }) : undefined);
+  });
+  afterEach(() => void vi.mocked(Date.now).mockRestore());
+  const off = () => Math.abs(sdk.now() - realNow());
+  const asked = () => requests.filter((r) => r.path === '/api/time').length;
+
+  it('syncClock() takes the answer when the phone clock was set by hand, however slow it was', async () => {
+    await online();
+    await settle();
+    shift = 3 * HOUR;
+    expect(off()).toBeGreaterThan(2 * HOUR);
+    const slow = globalThis.fetch;
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+      await tick(80);
+      return slow(...args);
+    });
+    const time = await sdk.connection.syncClock();
+    expect(Math.abs(time! - realNow())).toBeLessThan(150);
+    expect(off()).toBeLessThan(150);
+    // and back again: the old rule refused this one, because the last sample lay in the future
+    shift = -HOUR;
+    await sdk.connection.syncClock();
+    expect(off()).toBeLessThan(150);
+  });
+
+  it('asks by itself when the app comes back to the foreground', async () => {
+    await online();
+    await settle();
+    const before = asked();
+    shift = -5 * HOUR;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(asked()).toBe(before + 1);
+    expect(off()).toBeLessThan(150);
+  });
+
+  it('resolves null when the server cannot be reached', async () => {
+    await online();
+    await settle();
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('offline');
+    });
+    expect(await sdk.connection.syncClock()).toBeNull();
+  });
+});
+
+describe('presence outside React', () => {
+  it('has the values of usePresence() and tells its subscribers', async () => {
+    await online();
+    const heard = vi.fn();
+    const stop = sdk.presence.subscribe(heard);
+    sockets.at(-1)!.push({ t: 'presence', presence: { member: 'partner', online: true, at: '/f/pet-cove', lastSeen: 5, state: {} } });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(sdk.presence.get()).toMatchObject({ online: true, at: '/f/pet-cove' });
+    stop();
+    sockets.at(-1)!.push({ t: 'presence', presence: { member: 'partner', online: false, at: null, lastSeen: 6, state: {} } });
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+});

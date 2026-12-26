@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { COLL, PENDING_KEY } from '../logic/docs';
 import type { OwnedDoc } from '../logic/docs';
 import { pocketOf } from '../logic/giftState';
@@ -7,6 +7,7 @@ import { computeStall, ownershipIndex } from '../logic/stall';
 import { ownership } from '../logic/visibility';
 import { shownWishes } from '../logic/wishRules';
 import { CATALOG } from '../catalog';
+import { RETRY_MS } from '../store/boot';
 import { createWorld } from '../testkit';
 import type { Phone, World } from '../testkit';
 
@@ -278,6 +279,27 @@ describe('a purchase cut short', () => {
     await again.goods.boot.ready();
     expect(again.goods.inventory.owns('hat-limpet')).toBe(true);
     expect(w.a.storage.has(PENDING_KEY)).toBe(false);
+  });
+  it('tries again by itself when no answer came although the signal never looked gone', async () => {
+    const w = createWorld();
+    await both(w);
+    const lost = Object.assign(new Error('timeout'), { name: 'OfflineError' });
+    const { refund } = w.a.deps;
+    w.a.deps.refund = async () => { throw lost; };
+    w.hooks.afterSpend = () => { throw lost; };
+    vi.useFakeTimers();
+    try {
+      expect(await w.a.goods.purchases.purchase('hat-limpet')).toEqual({ ok: false, reason: 'offline' });
+      await vi.advanceTimersByTimeAsync(RETRY_MS); // still no answer
+      expect(w.wallet.shells).toBe(955);
+      w.a.deps.refund = refund;
+      await vi.advanceTimersByTimeAsync(RETRY_MS);
+      expect(w.wallet.shells).toBe(1000);
+      expect(of(w, 'hat-limpet')).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('leaves nothing behind when a paid claim was undone on another device meanwhile', async () => {
     const w = createWorld();

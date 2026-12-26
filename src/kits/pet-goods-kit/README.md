@@ -108,7 +108,8 @@ A purchase claims the document first (held, invisible), then spends, then lifts 
 `localStorage`. Every attempt pays under its own key (in the marker and on the document as `payKey`), so an attempt that
 was cut short can be settled exactly: `goodsReady()` finishes one that was noted down as paid, and undoes any other,
 asking the wallet for that key's money back before the claim goes. The same happens when the till gives no answer. It
-needs a signal; until then the claim stays held and the next purchase says `offline`. My own holds are swept the same
+needs a signal; until then the claim stays held, the kit tries again when the signal returns (and every five seconds
+while there seems to be one), and the next purchase says `offline`. My own holds are swept the same
 way after ten minutes, from any of my devices.
 
 ## Deviations from the spec
@@ -126,10 +127,7 @@ way after ten minutes, from any of my devices.
 - More than the spec lists: the source `build`, two extra shapes in the art set, `fit`, `wearSeed`, `giftRef`.
 - A held lantern and a hanging one are both called "Bulb Lantern": the first name is the otter kit's.
 
-## Known gaps
-
-- `rewards.refund` answers from a cache that can be behind, so `store/live.ts` refreshes `core.spends` first. See
-  `docs/requests/pet-goods-kit--refund-fresh.md`.
+## Not in v1
 
 Bristle Flats is written but not in the catalog (`later/bristleFlats.ts`): everything in `CATALOG` can be had today.
 

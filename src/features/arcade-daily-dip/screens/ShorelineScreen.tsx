@@ -7,6 +7,7 @@ import { Badge, Button, EmptyState, OtterAvatar, Screen, Sheet, cx } from '@/cor
 import { Shell } from '../art/Shells';
 import { findGame } from '../hooks/useDip';
 import { useShore } from '../hooks/useShore';
+import { useWays } from '../hooks/useWays';
 import { dayAndMonth, longDay, monthName } from '../logic/dayWords';
 import { layoutShoreline, shoreCountLabel } from '../logic/shoreline';
 import type { MonthStrip, ShellSpot, ShoreDay } from '../logic/shoreline';
@@ -46,6 +47,7 @@ export function ShorelineScreen() {
 
 export function Beach({ days }: { days: ShoreDay[] }) {
   const nav = useNav();
+  const { leave } = useWays();
   const me = useMe();
   const still = useReducedMotion();
   const strips = useMemo(() => layoutShoreline(days), [days]);
@@ -54,7 +56,7 @@ export function Beach({ days }: { days: ShoreDay[] }) {
   const [picked, setPicked] = useState<ShellSpot>();
 
   return (
-    <Screen title="Shoreline" subtitle={shoreCountLabel(days.length)} padded={false} bodyClassName="bg-shell-soft">
+    <Screen title="Shoreline" subtitle={shoreCountLabel(days.length)} padded={false} bodyClassName="dip-sand">
       <div className="relative h-20 overflow-hidden" aria-hidden="true">
         <svg viewBox="-20 0 400 80" preserveAspectRatio="none" className={cx('absolute -left-5 size-full w-[calc(100%+40px)]', !still && 'dip-lap')}>
           <path d="M-20 0 H380 V56 Q350 70 320 58 T260 58 T200 58 T140 58 T80 58 T20 58 T-40 58 Z" fill="var(--oh-surface)" opacity="0.8" />
@@ -67,7 +69,7 @@ export function Beach({ days }: { days: ShoreDay[] }) {
           <EmptyState
             icon={<OtterAvatar look={me.otter} size={96} mood="sleepy" />} title="A clean stretch of sand"
             body="Your beach starts with the first day you both dip."
-            action={<Button onClick={() => nav.go('/')}>Back to the Dip</Button>}
+            action={<Button onClick={leave}>Back to the Dip</Button>}
           />
         ) : (
           <div className="flex flex-col gap-5">
@@ -81,7 +83,7 @@ export function Beach({ days }: { days: ShoreDay[] }) {
       </div>
       <Sheet
         open={picked !== undefined} onClose={() => setPicked(undefined)} title={picked && longDay(picked.raftDay)}
-        footer={picked && <Button block onClick={() => nav.go(`/reveal/${picked.raftDay}`)}>Replay the reveal</Button>}
+        footer={picked && <Button block onClick={() => { setPicked(undefined); nav.go(`/reveal/${picked.raftDay}?from=shore`); }}>Replay the reveal</Button>}
       >
         {picked && (
           <div className="flex items-center gap-4 pb-2">

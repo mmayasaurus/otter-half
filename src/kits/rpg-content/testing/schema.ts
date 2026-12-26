@@ -1,4 +1,5 @@
 import type { ContentKind, CorePack, ChapterPack, Id } from '@/kits/rpg-engine';
+import { extraLines, type PackExtras } from '../extras';
 import { lintText, REVIEW_RULES, type TextKind } from './words';
 
 export interface Issue { path: string; rule: string; message: string; severity?: 'error' | 'review' }
@@ -78,8 +79,19 @@ export const art = (kind: string): Field => (x, p, w) => {
 const plainJson = (x: unknown): boolean =>
   x === null || typeof x === 'string' || typeof x === 'boolean' || (typeof x === 'number' && Number.isFinite(x))
   || (Array.isArray(x) ? x.every(plainJson) : isObj(x) && Object.values(x).every(plainJson));
+/** An id, a flag or a list of them joined by colons: nothing a player reads. */
+const CODE = /^[a-z0-9]+([-:_.][a-z0-9]+)*$/;
+/** Words inside free JSON are read by players like any others, so every string that is not an id is linted as a line. */
+const jsonWords = (x: unknown, p: string, w: Walk): void => {
+  if (typeof x === 'string') {
+    if (!CODE.test(x)) w.text(p, x, 'line', ['star', 'hero']);
+  } else if (typeof x === 'object' && x !== null) for (const [k, v] of Object.entries(x)) jsonWords(v, `${p}.${k}`, w);
+};
 /** Extras: anything that is plain JSON. */
-export const json: Field = (x, p, w) => { if (!plainJson(x)) bad(w, p, 'plain JSON', x); };
+export const json: Field = (x, p, w) => {
+  if (!plainJson(x)) return bad(w, p, 'plain JSON', x);
+  jsonWords(x, p, w);
+};
 
 /** Pack fields no engine type has. Each belongs to a shape by name; their readers all have a default. */
 export const PACK_EXTRAS: Record<string, readonly string[]> = {
@@ -281,7 +293,7 @@ const oddJob = def({
     check: { band: opt(oneOf('setback', 'mixed', 'clean', 'flourish')) }, kettle: {}, gift: {}, waymark: {}, errand: {}, upgrade: {}, craft: {}, insync: {}, fish: {},
   }),
 });
-const npc = def({ name: text('name'), species: opt(str), role: text('desc'), regionId: opt(id('region')), art: art('npc') });
+const npc = def({ name: text('name'), species: opt(text('name')), role: text('desc'), regionId: opt(id('region')), art: art('npc') });
 const banterSet = def({ exchanges: arr(obj({ a: opt(id('temperament')), b: opt(id('temperament')), lines: arr(tuple(oneOf('a', 'b'), text('line')), 1, 6) }), 1) });
 
 const option = obj({
@@ -295,7 +307,7 @@ const beat = union('k', {
   name: { what: oneOf('star', 'legend', 'guest-room') }, pick: { listId: id('pickList') }, unsaid: {}, give: { bundle }, goto: { to: str },
 }, { id: opt(str), if: ifs });
 const scene = def({
-  title: text('title'), regionId: id('region'), kind: str, together: opt(bool), tags: opt(arr(str)), alt: opt(text('line')), est: opt(int(1, 600)), yarn: opt(text('line')),
+  title: text('title'), regionId: id('region'), kind: str, together: opt(bool), tags: opt(arr(str)), alt: opt(text('line')), est: opt(int(10, 600)), yarn: opt(text('line')),
   sections: arr(obj({ id: str, beats: arr(beat) })),
 }, 'scene');
 const pin = obj({ row: int(0, 8), lanes: opt(arr(oneOf(0, 1, 2), 1, 3)), kind: KIND, defId: str, together: opt(bool), then: opt(obj({ kind: KIND, defId: str })) });
@@ -342,7 +354,7 @@ const SHARED: ListSpec = {
 export const CORE_LISTS: ListSpec = {
   callings: ['calling', calling], skills: ['skill', skill],
   spliceHalves: ['spliceHalf', def({ calling: id('calling'), half: oneOf('open', 'finish'), nameFragment: text('name'), effects, target: opt(oneOf('foe', 'allFoes')) })],
-  marks: ['mark', def({ name: text('name'), desc: text('desc'), shape: str, appliedBy: tuple(id('calling'), id('calling')), cashedBy: tuple(id('calling'), id('calling')), fadeLine: text('toast') })],
+  marks: ['mark', def({ name: text('name'), desc: text('desc'), shape: text('desc'), appliedBy: tuple(id('calling'), id('calling')), cashedBy: tuple(id('calling'), id('calling')), fadeLine: text('toast') })],
   statuses: ['status', status], weathers: ['weather', weather],
   families: ['family', def({ name: text('name'), behavior, blurb: text('desc'), shape: str, keepId: id('keep'), homeChapters: opt(arr(str)) })],
   keeps: ['keep', def({ name: text('name'), line: text('desc'), dropId: id('material') })],
@@ -373,15 +385,16 @@ const wordMaps = (x: unknown, p: string, w: Walk) => {
     const kind = WORD_MAPS[k];
     if (kind) rec(str, k === 'cards' ? arr(text(kind)) : text(kind))(v, `${p}.${k}`, w);
     else if (k === 'basicNames') rec(id('calling'), text('name'))(v, `${p}.${k}`, w);
-    else if (k === 'markShapes') rec(id('mark'), str)(v, `${p}.${k}`, w);
+    else if (k === 'markShapes') rec(id('mark'), text('desc'))(v, `${p}.${k}`, w);
     else w.add(`${p}.${k}`, 'shape.unknown-key', `"${k}" is not a field here`);
   }
 };
-/** Lines copied from `extras` were linted there with their own limits. */
-const COPIED = /^(look|settle|codex|card)-/;
-const linesField: Field = (x, p, w) => {
+const LINE_KIND: Record<string, TextKind> = { look: 'desc', settle: 'desc', codex: 'desc', card: 'card' };
+/** `definePack` copies `extras` into the lines. Those were linted where they were written; everything else is linted here. */
+const linesField = (extras: unknown): Field => (x, p, w) => {
   if (!isObj(x)) return bad(w, p, 'a map', x);
-  for (const [k, v] of Object.entries(x)) if (!COPIED.test(k)) text('line')(v, `${p}.${k}`, w);
+  const copied = extraLines(isObj(extras) ? (extras as PackExtras) : undefined);
+  for (const [k, v] of Object.entries(x)) if (!Object.hasOwn(copied, k) || copied[k] !== v) text(LINE_KIND[k.split('-')[0]!] ?? 'line')(v, `${p}.${k}`, w);
 };
 
 function lists(pack: Obj, spec: ListSpec, w: Walk, required: boolean): void {
@@ -407,7 +420,7 @@ export function walk(core: CorePack, chapters: readonly ChapterPack[], words = t
   lists(c, CORE_LISTS, w, true);
   if (c.actions !== undefined) arr(obj({ id: oneOf('basic', 'guard', 'rally'), name: text('name'), desc: text('desc'), icon: art('skill') }), 3, 3)(c.actions, 'core.actions', w);
   if (c.extras !== undefined) wordMaps(c.extras, 'core.extras', w);
-  linesField(c.lines, 'core.lines', w);
+  linesField(c.extras)(c.lines, 'core.lines', w);
   if (c.tuning !== undefined) json(c.tuning, 'core.tuning', w);
   rest(c, [...Object.keys(CORE_LISTS), 'contentV', 'actions', 'extras', 'lines', 'tuning'], w, 'core pack');
   for (const pack of chapters as unknown as Obj[]) {
@@ -418,7 +431,7 @@ export function walk(core: CorePack, chapters: readonly ChapterPack[], words = t
     if (pack.region === undefined) w.add(w.pack, 'shape.missing', '"region" is missing');
     else region(pack.region, `${w.pack}.region`, w);
     lists(pack, PACK_LISTS, w, false);
-    if (pack.lines !== undefined) linesField(pack.lines, `${w.pack}.lines`, w);
+    if (pack.lines !== undefined) linesField(pack.extras)(pack.lines, `${w.pack}.lines`, w);
     if (pack.extras !== undefined) wordMaps(pack.extras, `${w.pack}.extras`, w);
     rest(pack, [...Object.keys(PACK_LISTS), 'id', 'contentV', 'chapter', 'region', 'lines', 'extras'], w, 'chapter pack');
   }

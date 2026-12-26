@@ -203,6 +203,8 @@ export interface SoundscapeHandle {
   playing?: SoundscapeId;
   /** 0..1 */
   volume: number;
+  /** The stop-after choice in force, for this sound or for the next one; `null` = play until stopped. */
+  stopAfterSec: number | null;
   stopAt?: ServerTime;
   remainingSec?: number;
   /** Gains of the playing soundscape. */
@@ -210,7 +212,11 @@ export interface SoundscapeHandle {
   play(id: SoundscapeId, opts?: { volume?: number; fadeSec?: number; stopAfterSec?: number | null }): void;
   setVolume(v: number): void;
   setLayer(layerId: string, gain: number): void;
-  setStopAfter(sec: number | null): void;
+  /**
+   * Counts from now for a sound that is playing. `remember: false` leaves the person's saved choice alone and is
+   * forgotten with the last mounted control: for a screen that needs another value for a while.
+   */
+  setStopAfter(sec: number | null, opts?: { remember?: boolean }): void;
   stop(fadeSec?: number): void;
 }
 

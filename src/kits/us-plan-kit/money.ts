@@ -108,12 +108,25 @@ export function formatMoney(
   }
 }
 
-/** What someone typed, as minor units: '12.50' → 1250, '1.234,56' → 123456. Unreadable or negative → null. */
+/** 1–3 digits, then groups of three; "1,00,000" (lakh) counts too. A leading 0 is never a group: 0.125 is a decimal. */
+function isGrouped(groups: readonly string[]): boolean {
+  return groups.every((g, i) => (i === 0 ? /^[1-9]\d{0,2}$/ : i === groups.length - 1 ? /^\d{3}$/ : /^\d{2,3}$/).test(g));
+}
+
+/**
+ * What someone typed, as minor units: '12.50' → 1250, '1.234,56' → 123456. Negative, or readable in two ways that
+ * differ a hundredfold → null: better to ask again than to log the wrong amount.
+ */
 export function parseMoney(input: string, currency: string): number | null {
   if (typeof input !== 'string') return null;
-  let s = input.trim();
+  let s = input.replace(/\p{Cf}/gu, '').trim(); // direction marks come along when a formatted amount is pasted
   if (s === '' || /^[-−–]/.test(s)) return null;
-  s = s.replace(/[\p{Sc}\p{L}\s]/gu, '');
+  // Letters or symbols inside the number ("1e3", "12€50") or a "5k" are not ours to guess.
+  if (/\d[^\d]*[\p{L}\p{Sc}][^\d]*\d/u.test(s) || /\d\s*[km](?!\p{L})/iu.test(s)) return null;
+  s = s.replace(/\p{L}+\.?/gu, '').replace(/\p{Sc}/gu, '').trim(); // "kr. 50": the full stop belongs to the word
+  // Spaces and apostrophes only ever group thousands: "1 234,50", "1'000".
+  if (/\d[\s'’](?!\d{3}(?!\d))/u.test(s)) return null;
+  s = s.replace(/[\s'’]/gu, '');
   if (!/^[0-9.,]+$/.test(s) || !/[0-9]/.test(s)) return null;
   const digits = minorDigits(currency);
   const dots = s.split('.').length - 1;
@@ -125,16 +138,18 @@ export function parseMoney(input: string, currency: string): number | null {
     frac = s.slice(i + 1);
   };
   if (dots > 0 && commas > 0) {
-    splitAt(Math.max(s.lastIndexOf('.'), s.lastIndexOf(',')));
+    const i = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+    if (!isGrouped(s.slice(0, i).split(s[i] === '.' ? ',' : '.'))) return null;
+    splitAt(i);
   } else if (dots + commas === 1) {
     const i = dots === 1 ? s.indexOf('.') : s.indexOf(',');
     const after = s.length - i - 1;
-    if (after === 3 && digits !== 3) whole = s.slice(0, i) + s.slice(i + 1);
+    if (digits !== 3 && after === 3 && isGrouped(s.split(/[.,]/))) whole = s.slice(0, i) + s.slice(i + 1);
     else splitAt(i);
   } else if (dots + commas > 1) {
-    // The same separator several times can only be grouping: every group after the first has three digits.
+    // The same separator several times can only be grouping.
     const groups = s.split(/[.,]/);
-    if (groups[0] === '' || groups.slice(1).some((g) => g.length !== 3)) return null;
+    if (!isGrouped(groups)) return null;
     whole = groups.join('');
   }
   if (/[.,]/.test(frac) || frac.length > digits) return null;

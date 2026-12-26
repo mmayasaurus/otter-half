@@ -12,8 +12,8 @@ const GROUPS: Record<string, [number, string[]]> = {
   hero: [26, ['Hero.tsx', 'render.tsx', 'raster.ts', 'rig/compose.ts', 'rig/pair.ts', 'rig/poses.ts', 'rig/faces.ts', 'rig/tree.ts', 'rig/dress.ts', 'shapes/kin.ts', 'shapes/shared.ts']],
   gear: [10, ['shapes/gear.ts', 'gear-index.ts']],
   icons: [22, ['icons/ItemIcon.tsx', 'icons/SkillIcon.tsx', 'icons/glyphs.tsx', 'shapes/glyphs.ts', 'shapes/marks.ts', 'shapes/materials.ts', 'Fx.tsx', 'rpg-art.css', 'ids.ts']],
-  // The spec asks for 2 KB here. The tables and alt-text words it also asks for are 4 KB even minified, so this group has
-  // its real size as the limit (README, "Deviations"). The other limits and the 60 KB total are the spec's own.
+  // The spec (4.14) still says 2 KB here; docs/requests/rpg-art--helpers-budget.md asks for 7, with the numbers. The
+  // tables and alt-text words it also asks for do not fit in 2. The other limits and the 60 KB total are the spec's own.
   helpers: [7, ['look.ts', 'color.ts', 'types.ts', 'index.ts']],
 };
 const SOURCES = (readdirSync(here, { recursive: true }) as string[]).map((f) => f.replaceAll('\\', '/')).filter((f) => /\.(tsx?|css)$/.test(f) && !f.includes('.test.') && !f.startsWith('dev/'));

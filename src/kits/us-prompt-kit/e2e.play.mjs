@@ -1,7 +1,9 @@
 // Two phones on the kit's bench page: one deal for both, swaps, holds, consent, a quiet mute, a written question,
-// "not for us" and an offline phone. Checklist items 14 to 18 of the spec.
+// "not for us" and an offline phone (checklist items 14 to 18 of the spec); then the gallery for the one-phone Dive and
+// large text.
 export const route = '/src/kits/us-prompt-kit/dev/demo.html?bench=main';
-export const timeout = 300;
+export const timeout = 480;
+const gallery = '/src/kits/us-prompt-kit/dev/demo.html';
 
 const textOf = (page) => page.getByTestId('text').textContent();
 const idOf = (page) => page.getByTestId('id').textContent();
@@ -9,7 +11,8 @@ const tap = (page, name) => page.getByRole('button', { name, exact: true }).clic
 const mode = (page, name) => page.getByRole('radio', { name, exact: true }).click();
 const swapButton = (page) => page.getByRole('button', { name: 'Swap this question' });
 
-export default async function ({ a, b, shot, step, expect, reload }) {
+export default async function ({ a, b, shot, step, expect, reload, goto, allowErrors }) {
+  allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket/);
   const phones = [a, b];
   const ready = (page) => expect(page.getByTestId('status')).toHaveText('ready', { timeout: 20_000 });
   const open = async (page) => {
@@ -167,5 +170,62 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     expect(gifts[0][0]).toBe('gift');
     expect(gifts[0][1]).toMatch(/tucked a question into the tide for you$/);
     await shot('after-offline');
+  });
+
+  await step('A swaps offline a card that B has just answered: the answered card stays, also after B takes it back', async () => {
+    for (const page of phones) await nextSlot(page);
+    await open(a);
+    await open(b);
+    const card = await same();
+    await a.context().setOffline(true);
+    await tap(b, 'Hold');
+    await expect(swapButton(b)).toHaveCount(0);
+    await swapButton(a).click();                     // A cannot know yet
+    await expect.poll(() => idOf(a)).not.toBe(card);
+    await a.context().setOffline(false);
+    await expect.poll(() => idOf(a), { timeout: 40_000 }).toBe(card);
+    await expect(swapButton(a)).toHaveCount(0);
+    await tap(b, 'Release');
+    for (const page of phones) {
+      await expect(swapButton(page)).toBeVisible();
+      expect(await idOf(page)).toBe(card);
+    }
+    await swapButton(b).click();
+    await expect.poll(() => idOf(b)).not.toBe(card);
+    await same();
+  });
+
+  await step('on one phone, two people hold their names at the same time and both count', async () => {
+    await goto(a, `${gallery}?part=Consent`);
+    const names = a.locator('.pk-hold');
+    await names.first().scrollIntoViewIfNeeded();
+    const fingers = [];
+    for (const id of [0, 1]) {
+      const r = await names.nth(id).boundingBox();
+      fingers.push({ x: r.x + r.width / 2, y: r.y + r.height / 2, id });
+    }
+    const touch = await a.context().newCDPSession(a);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [fingers[0]] });
+    await a.waitForTimeout(150);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers });
+    await expect(a.getByText('You both chose a Dive')).toBeVisible();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(a.locator('.pk-dusk')).toHaveCount(0, { timeout: 10_000 });
+    await shot('one-phone-dive', { only: 'a' });
+  });
+
+  await step('text at 200% stays inside its card and whole on every part of the gallery', async () => {
+    for (const part of ['Consent', 'Cards', 'Answers', 'Side by side', 'Writing', 'No card']) {
+      await goto(b, `${gallery}?part=${encodeURIComponent(part)}&text=200`);
+      await expect(b.getByRole('heading', { name: part, exact: true })).toBeVisible();
+      const outside = await b.evaluate(() => [...document.querySelectorAll('#root *')].filter((e) => {
+        if (e.closest('svg, .oh-sr, .pk-hidden-input')) return false;
+        const edge = Math.min(innerWidth, e.closest('.oh-card')?.getBoundingClientRect().right ?? innerWidth);
+        const cut = getComputedStyle(e).textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth + 1;
+        return cut || e.getBoundingClientRect().right > edge + 1;
+      }).map((e) => `${e.tagName}.${e.className} ${e.textContent.slice(0, 20)}`));
+      expect(outside, part).toEqual([]);
+      if (part === 'Consent' || part === 'Cards') await shot(`large-text-${part.toLowerCase()}`, { only: 'b' });
+    }
   });
 }

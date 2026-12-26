@@ -32,6 +32,9 @@ describe('days', () => {
     expect(diff('2025-10-25', '2025-10-27')).toBe(2); // across a fall-back weekend
     expect(diff('2024-02-29', '2025-03-01')).toBe(366);
     expect(diff('2026-12-25', '2026-12-24')).toBe(-1);
+    expect(fromOrdinal(ordinal('0020-03-01'))).toBe('0020-03-01'); // the years 0 to 99 are not 19xx
+    expect(diff('0099-12-31', '0100-01-01')).toBe(1);
+    expect(weekday('0050-01-01')).toBe(weekday('0450-01-01')); // the calendar repeats every 400 years
     expect(Number.isNaN(diff('nope', '2026-12-24'))).toBe(true);
   });
 

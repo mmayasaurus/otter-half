@@ -4,13 +4,15 @@ import { db, newId, now, useCollection, type Doc, type Json } from '@/core/sdk';
 import { day, notify, useToday } from '@/core/services';
 import { link } from '@/core/nav';
 import { people, usePeople } from './ctx';
-import { refKey, stampId } from './ids';
+import { memberTag, refKey, stampId } from './ids';
+import { US_MOMENTS } from './momentRules';
 import { moment } from './moments';
+import { announce, withdraw } from './notices';
 import { COLL, DEV, background, cached } from './platform';
 import { currentProfile } from './profile';
 import { refLink } from './refLink';
 import { canOpenThanks, planThanks, queryThanks, type ThanksDoc } from './thanksRules';
-import type { CareCurrent, Thanks, ThanksInput, ThanksQuery, ThanksView, UsRef } from './types';
+import type { CareCurrent, LocalDay, Thanks, ThanksInput, ThanksQuery, ThanksView, UsRef } from './types';
 
 /**
  * Leave a thank-you for the partner. The kit sends the notification and fires the moment itself. Resolves with
@@ -31,8 +33,9 @@ export async function giveThanks(t: ThanksInput): Promise<string> {
     // Stamping twice, or from two devices, is one stamp: nothing is written, paid or announced again.
     if (db.get(COLL.thanks, plan.id)) return plan.id;
     await db.set(COLL.thanks, plan.id, plan.doc as unknown as Json);
-    moment('thanks.stamp');
-    background('announcing a stamp', notify.partner({
+    // Keyed, so that taking a stamp back and giving it again counts and pays once.
+    moment('thanks.stamp', { key: `${refKey(about)}:${p.tag}`, quiet: stampsToday(p.me.id, today) > STAMPS_PAID_PER_DAY });
+    background('announcing a stamp', announce(p, {
       feature: about.module, kind: 'gift', title: `${p.me.name} saw that: ${about.title}`, link: refLink(about), key: stampNoticeKey(about),
     }));
     return plan.id;
@@ -46,6 +49,10 @@ export async function giveThanks(t: ThanksInput): Promise<string> {
   return id;
 }
 
+const STAMPS_PAID_PER_DAY = US_MOMENTS['thanks.stamp'].perDay ?? Infinity;
+const stampsToday = (me: string, today: LocalDay): number =>
+  db.list<ThanksDoc>(COLL.thanks).filter(({ data }) => data?.kind === 'stamp' && data.from === me && day.key(data.at) === today).length;
+
 const stampNoticeKey = (about: UsRef): string => `us-stamp:${refKey(about)}`;
 
 export async function takeBackStamp(about: UsRef): Promise<void> {
@@ -55,7 +62,8 @@ export async function takeBackStamp(about: UsRef): Promise<void> {
   const id = stampId(about, p.tag);
   if (!db.get(COLL.thanks, id)) return;
   await db.del(COLL.thanks, id);
-  background('withdrawing a stamp notice', notify.clear(stampNoticeKey(about)));
+  const theirs = p.partner != null && db.get(COLL.thanks, stampId(about, memberTag(p.partner.id, p.me.id))) !== undefined;
+  background('withdrawing a stamp notice', withdraw(p, stampNoticeKey(about), !theirs));
 }
 
 /** Put a care current on my stamp, or take it off. */

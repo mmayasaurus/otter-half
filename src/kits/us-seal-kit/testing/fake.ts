@@ -9,7 +9,7 @@ export class ConflictError extends Error { constructor() { super('conflict'); th
 export class OfflineError extends Error { constructor() { super('offline'); this.name = 'OfflineError'; } }
 
 interface Row { data: Json; rev: number; private: boolean; by: string }
-export interface CachedDoc { data: any; rev: number; pending: boolean; private: boolean }
+export interface CachedDoc { data: { [field: string]: Json }; rev: number; pending: boolean; private: boolean }
 
 export function mergePatch(target: Json | undefined, patch: Json): Json {
   if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) return patch;
@@ -51,7 +51,7 @@ export class FakeServer {
     const out = new Map<string, CachedDoc>();
     for (const [k, row] of this.rows) {
       if (row.private && row.by !== member) continue;
-      out.set(k, { data: clone(row.data), rev: row.rev, pending: false, private: row.private });
+      out.set(k, { data: clone(row.data) as CachedDoc['data'], rev: row.rev, pending: false, private: row.private });
     }
     return out;
   }
@@ -82,7 +82,7 @@ export class Phone<T = Json> implements PairIO<T> {
     if (op.op === 'del') { this.cache.delete(k); return; }
     if (op.op === 'inc') return;
     const data = op.op === 'set' ? clone(op.data) : mergePatch(cur?.data, clone(op.patch));
-    this.cache.set(k, { data, rev: cur?.rev ?? 0, pending: true, private: cur ? cur.private : Boolean(op.opts?.private) });
+    this.cache.set(k, { data: data as CachedDoc['data'], rev: cur?.rev ?? 0, pending: true, private: cur ? cur.private : Boolean(op.opts?.private) });
   }
   /** A plain optimistic write: applied locally, queued, delivered when online. */
   write(ops: BatchOp[]): void {

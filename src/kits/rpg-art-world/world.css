@@ -19,6 +19,9 @@
 .rw-hang { transform-box: fill-box; transform-origin: 50% 0%; }
 .rw-foot { transform-box: fill-box; transform-origin: 50% 100%; }
 
+/* Nobody is looking: everything stops where it is. */
+.rw-asleep, .rw-asleep * { animation-play-state: paused !important; }
+
 .rw-live .rw-detail { transition: fill 300ms, stroke 300ms; }
 .rw-live .rw-soft { transition: opacity 300ms; }
 

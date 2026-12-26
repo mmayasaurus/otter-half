@@ -68,6 +68,10 @@ export function SwapBoard(props: SwapBoardProps): ReactElement {
 
   const latest = useRef(props);
   useLayoutEffect(() => { latest.current = props; });
+  // Swipes are measured on the phone's screen, not on the board: if the page moves the board mid-swipe (a HUD line
+  // that wraps when the score lands), the swipe still means what the finger did. Gesture events carry board pixels
+  // only, so `toLocal`, which runs right before each of them, keeps the screen point here.
+  const finger = useRef({ x: 0, y: 0 });
   const gesture = useRef<{ id: number; cell: number; x: number; y: number; done: boolean } | null>(null);
   const lines = useRef(0);
 
@@ -171,6 +175,10 @@ export function SwapBoard(props: SwapBoardProps): ReactElement {
 
   const input: InputOptions = {
     keyboard: false,
+    toLocal: (clientX, clientY) => {
+      finger.current = { x: clientX, y: clientY };
+      return view.toBoard(clientX, clientY);
+    },
     onDown: (e) => {
       if (gesture.current) return;
       const cell = view.cellAt(e.x, e.y);
@@ -180,15 +188,15 @@ export function SwapBoard(props: SwapBoardProps): ReactElement {
       view.fastForward();
       const { state: now, disabled: off } = latest.current;
       if (off || now.status !== 'playing') return;
-      gesture.current = { id: e.id, cell, x: e.x, y: e.y, done: false };
+      gesture.current = { id: e.id, cell, ...finger.current, done: false };
     },
     onMove: (e) => {
       const g = gesture.current;
       if (!g || g.id !== e.id || g.done || !view.layout) return;
       const b = bytesOf(latest.current.state);
       if (!hasTile(b[g.cell])) return;
-      const dx = e.x - g.x;
-      const dy = e.y - g.y;
+      const dx = finger.current.x - g.x;
+      const dy = finger.current.y - g.y;
       const target = swipeTarget(g.cell, dx, dy, view.layout.cell);
       const follow = followOffset(dx, dy, view.layout.cell);
       if (!view.playing) view.press(g.cell, follow.dx, follow.dy);
@@ -204,7 +212,7 @@ export function SwapBoard(props: SwapBoardProps): ReactElement {
       gesture.current = null;
       if (g.done) return;
       view.release(false);
-      if (Math.hypot(e.x - g.x, e.y - g.y) > 12) return; // a half-hearted drag is not a tap
+      if (Math.hypot(finger.current.x - g.x, finger.current.y - g.y) > 12) return; // a half-hearted drag is not a tap
       const b = bytesOf(latest.current.state);
       const choice = tapChoice(selected, g.cell, hasTile(b[g.cell]));
       setSelected(choice.selected);

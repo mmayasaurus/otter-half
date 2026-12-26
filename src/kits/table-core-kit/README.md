@@ -98,18 +98,27 @@ const onColumn = async (col: number) => {
 ```
 
 - `phase`: `loading · active · over · shelved · missing · error`. In `error`, `view` is undefined and only `resign()`
-  works: it puts the match away.
+  works: it puts the match away. If the match had finished, `outcome` still says how, and `resign()` does nothing.
 - `catchUp`: what my partner did since I last looked, with a line per event. Replay it, then call `markSeen()`. When
   `catchUp.live` is true I was watching, so skip the interstitial. It returns with a new `key` for each new part.
-- `justPlayed`: animate its events once per `key`. It is there the moment I tap, before the server answers.
+  `stateAt(catchUp.from - 1)` is the position it starts from. In a `'both'` phase it also holds the move my own went on
+  top of.
+- `justPlayed`: animate its events once per `key`. A move that reveals nothing is there the moment I tap. A move that
+  reveals something (`reveals(s, m)`, or the end of a hidden game) waits for the server: until then `busy` is true,
+  `legal` is empty and everything else is unchanged; then `justPlayed`, `view` and `busy: false` come in one step. Shake
+  the dice while `busy`. If the connection breaks first, nothing was shown and the move is back.
+- `online`: false once the connection is known to be gone. While it is still opening (up to 4 seconds) it stays true, and
+  a move made then waits for it. If the answer to a move is lost, the kit asks whether it arrived before saying so.
 - `canUndo`: `'free' | 'live' | 'ask' | 'no'`. `undo()` with `'ask'` sends a request and resolves false.
+  `takebacks` counts, per seat, the moves that were given back.
 - `notice`: a sentence to show once per `key`, then `dismissNotice()`.
 - `offerDraw`, `answerDraw`, `askTakeback`, `answerTakeback`, `resign`, `shelve`, `unshelve` resolve also when the write
   failed; `notice` then says why. Asking for a take-back the state does not allow does nothing.
 - `react(n, id)`: the same reaction again removes it.
 - `history()` and `stateAt(n)` are masked for me. `stateAt(0)` is the start; a number that was taken back gives the
   position before it. After 60 days the move list is gone and `history()` is empty.
-- `rematch()`: both partners tapping it get the same match id. `rematchId` is set once either has.
+- `rematch()`: both partners tapping it get the same match id. On an older result it goes to the newest match of the
+  chain, or starts the next one if that is over. `rematchId` is set once either has.
 
 Pass `feats` to name the moments of a finished game. It gets the full final state and the unmasked turns, and runs once,
 on the phone that finished.
@@ -126,6 +135,23 @@ if (solo.empty) solo.restart({ mode: 'solo', rules, botLevel: 'ripple' });
 `empty` is true with no game, and again after `markSeen()` on a finished one. A bot that fails or answers with an illegal
 move is replaced by the forced or first legal move. Shelving and requests reject with `TableError('unavailable')`.
 
+`useSoloSummary(game, slot)` gives `{ loading, empty, finished, commitNo, botLevel? }` without opening the game, so a menu
+can show it and the Tide does not play.
+
+### Real-time games — `live.ts`
+
+For a game with `asyncFit: 'live'` (Speed), which runs on the Live kit and has no match here:
+
+```ts
+recordLiveResult({ matchId, game, finishedAt, winner, scores, presetId?, tags?, stake?, feats? }): Promise<'recorded' | 'already'>
+recordPractice({ game, key, result, level }): Promise<void>
+```
+
+Both phones may report the same `matchId`: one record is written, each phone is paid once, and it counts in the
+head-to-head. `scores` has exactly the two member ids; `winner: null` is a draw. It rejects with `TableError` for other
+games (`'unavailable'`), other people (`'setup'`) and without a connection (`'offline'`). `recordPractice` works offline
+and counts once per `key`.
+
 ### Rules and comfort
 
 | | |
@@ -133,7 +159,7 @@ move is replaced by the forced or first legal move. Shelving and requests reject
 | `defaultRules(specs)`, `normalizeRules(specs, raw)`, `applyPreset(specs, preset)` | complete, valid rules |
 | `matchPreset(specs, presets, rules)` | id of the preset these rules equal |
 | `ruleChips(specs, rules)` | labels of everything that is not default |
-| `useOurRules(game, specs)` | `{ rules, name?, presetId?, saved, save(rules, name?, presetId?) }`, shared |
+| `useOurRules(game, specs)` | `{ rules, name?, presetId?, saved, updatedBy?, updatedAt?, save(rules, name?, presetId?) }`, shared |
 | `useComfort()` | `[comfort, patch]`; changes show at once, offline too |
 | `useLearnerHints(game)` | resolves `'auto'`: the first three plays |
 | `confirmPolicy({ live, cellPx?, reveals, multiStep, comfort })` | `'instant' · 'instant-undo' · 'preview' · 'explicit'` |
@@ -143,6 +169,12 @@ Keep `specs` in a module constant: a new array on every render makes new rules o
 ### Catalog, results, copy
 
 `TABLE_CATALOG` (28 games), `catalogEntry(id)` (throws for an unknown id), `availableModes(id)`, `TABLE_CAPS`.
+`payFor(id, presetId?)` gives `{ weight, minCommitsEach }`: what a match is worth and how many moves each of you must have
+made before it counts. Use it instead of reading the row, because some presets have their own (Go's First Catch).
+`presets` lists only what the game ships. Presets that are designed but not built are marked `later` in `catalog.ts`; when
+you build one, ask for the mark to go.
+`personalBest(records, { game, member, presetId })` is the best score with one preset, the lowest one where the row says
+`best: 'low'` (Golf). `stablePlayers(me, partner)` gives the seat order a match will use.
 `useResults({ game?, tag?, limit? })` gives finished matches, newest first; `headToHead(records, members?)` adds them up.
 `REACTIONS`, `RULE_NAME_IDEAS`, `ERROR_TEXT` are the shared texts.
 
@@ -194,25 +226,34 @@ What is off says so: `createTableMatch` and `startSeries` reject with `'unavaila
 | `table-core-kit.comfort` | member id | `Comfort`, shared so my phone knows whether to play my partner's forced moves |
 | `table-core-kit.solo-day` | member id | private counter: five practice Shells a day |
 
-A move, its turn documents, the index row and the result go out in one compare-and-set batch. Matches that ended more than
+A move, its turn documents, the index row and the result go out in one compare-and-set batch. The row also notes the inbox
+work that move still owes (`chores`), and loses the note when it is done. If the app is closed right after a tap, or the
+answer is lost, the next visit of the same phone does that work. An item is only dropped after 14 quiet days. Matches that ended more than
 60 days ago are removed, at most 40 documents at a time; their results stay.
 
 ## How it is built
 
 `machine.ts` is pure and plans every change to a match. `session.ts` and `solo.ts` are the stores that carry plans out.
 `port.ts` is the only file that touches the platform (apart from `useStats` in `comfort.ts`). `fixtures/fakePort.ts` is
-the same port for two phones inside a test, with latency, conflicts and an offline switch.
+the same port for two phones inside a test, with latency, conflicts, lost answers and three states of the connection
+(`setLine('open' | 'opening' | 'gone')`). `fixtures/twoPhones.ts` sets both phones up for a test file.
 
 `node scripts/play.mjs table-core-kit` plays the fixtures on two real phones on the bench in `dev/`.
 
 ## Differences from the spec
 
+- **"Your turn" items (4.6):** withdrawing an item empties both inboxes, so it is only done when the mover has nothing
+  left to do, and the partner's own item is sent again if they still may move. A draw offer or a take-back request never
+  withdraws it. The spec's step list would have.
+- **Upkeep and lost answers:** `IndexDoc.chores` and the check after a lost answer are additions to 4.4 and 4.6.
+- **Notice `'granted'`:** the one who asked is told that the move is back. The spec only has `'declined'`.
+- **`last:` lookup:** who starts next also looks at duets, so the first seat alternates there too.
 - **Riders:** `verify`, `ghost` and `oops` are built and on. A seen move therefore gives `canUndo: 'ask'`, not `'no'`.
 - **`lastRun.steps`** records how many events each commit has, so `catchUp` holds only what I have not watched. Its key
   starts at the first unseen commit instead of `lastRun.from`.
 - **`TurnRecord.move` is null** for the other seat's moves while a hidden game is running: a raw move can carry a secret.
 - **`MatchSummary`** also has `commitNo` and `ask`; `movedAt` changes only with a move. **`TableSession`** also has
-  `rematchId`; **`ResultRecord`** also has `botLevel`.
+  `rematchId` and `takebacks`; **`ResultRecord`** also has `botLevel`.
 - **Extra exports:** the four list actions, `canonicalJson`, `maskFor`, `maskEvents`, `ERROR_TEXT`.
 - **`SoloDoc`** marks each move with its seat and whether the table played it, and has `calledOff` and `ack`.
 - **Duets:** their "it is over" item has copy of its own; so do the body of a take-back request and its "no".

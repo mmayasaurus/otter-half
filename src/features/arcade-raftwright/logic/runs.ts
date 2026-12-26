@@ -77,3 +77,8 @@ export function resultOf(run: RunDoc, labels: { bundles: string; planks: string;
     },
   };
 }
+
+/** Whether two copies of a saved run differ in anything the player would see. */
+export function isOtherState(a: RunDoc, b: RunDoc): boolean {
+  return a.runId !== b.runId || JSON.stringify(a.core) !== JSON.stringify(b.core);
+}

@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { capacityOf, paneFor } from './mosaic';
 import { A, B, fake, NOON, sdk } from './testing/fake';
 
 vi.mock('@/core/sdk', async () => (await import('./testing/fake')).sdk);
@@ -224,6 +225,28 @@ describe('jar day', () => {
     await open('/pour/today');
     await until(() => /\/pour\/2026-12-2[45]$/.test(path()));
     await until(() => buttons('Tip it out').length);
+  });
+});
+
+describe('a finished pane', () => {
+  it('is kept, paid and announced once, whichever phone sees it first, and starts the next pane', async () => {
+    const cells = capacityOf(paneFor(0));
+    for (let i = 0; i < cells + 1; i++) {
+      const note = { from: A.id, to: B.id, at: NOON - 2 * DAY + i, kind: 'note', text: `Number ${i}`, openedAt: NOON - DAY + i };
+      await sdk.db.set('us-common-kit.thanks', `seed${String(i).padStart(3, '0')}`, note);
+    }
+    for (const who of [A, B, A]) {
+      fake.hold(who);
+      await open('/mosaic');
+      await until(() => document.querySelectorAll('[data-pane]').length === 2);
+      await settle(700); // the mosaic waits a moment before it decides what is new
+    }
+    expect([...document.querySelectorAll('[data-pane]')].map((el) => [el.getAttribute('data-pane'), el.querySelectorAll('[data-piece]').length])).toEqual([['1', 1], ['0', cells]]);
+    expect(fake.all('us-common-kit.keepsakes').filter((r) => JSON.stringify(r.data).includes('Finished a mosaic pane: First Pebble'))).toHaveLength(1);
+    const feed = JSON.stringify(fake.all('core.activity').map((r) => r.data));
+    expect(feed.match(/finished a mosaic pane/g)).toHaveLength(1);
+    expect(feed).not.toContain('Number');
+    expect(purse().filter((r) => r.reason === 'Finished a mosaic pane')).toHaveLength(1);
   });
 });
 

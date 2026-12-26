@@ -40,6 +40,7 @@ export const errandScenes: SceneDef[] = [
       say('It is standing on the end of the jetty with a paper sail and a crumb for ballast. The sea is quite a lot bigger than it is.'),
       line('ch4-spoon', 'Tell me true. Do I have the lines of a boat?'),
       line('hero-a', 'You have the lines of something.'),
+      line('hero-b', 'Something with a handle.'),
       choice('which', 'alternate', [
         opt('sail', 'Help it to sea', 'sail', { set: [['spoon', 1]] }),
         opt('stay', 'Talk about soup', 'stay', { set: [['spoon', 2]] }),
@@ -66,6 +67,8 @@ export const errandScenes: SceneDef[] = [
       line('ch4-clove', 'You have a way with people who do not fill in forms. I have one of those. And a book.', is('trust', 2)),
       line('ch4-clove', 'You are new, and nobody has shouted at you yet. I have a book that wants returning by somebody like that.', unset('trust')),
       say('It was borrowed sixty-one years ago by an elderly limpet, who has sent it back by you, with a note that says: Nearly finished.'),
+      line('hero-a', 'It did say nearly.'),
+      line('hero-b', 'It is a very thick book.'),
       line('ch4-clove', 'The fine would be the archive, the rocks it stands on, and me. I would like to arrive at a different number.'),
       check('terms', 'wits', 1, { setback: 'again', mixed: 'stamp', clean: 'terms', flourish: 'chapter' }),
     ],
@@ -82,9 +85,16 @@ export const errandScenes: SceneDef[] = [
     start: [
       line('ch4-clove', 'Somewhere in the Wet Stacks there is a lamp that thinks it is a jar. Somewhere in the Card Room there is its card.'),
       line('ch4-clove', 'They want finding by two different people. If one of you does both, they arrive as luggage.'),
-      say('So there are two halves to this. Whichever one the other Tender takes, there is one left over.'),
-      choice('half', 'either', [opt('lamp', 'Look for the lamp', 'lamp'), opt('card', 'Look for its card', 'card')]),
+      goto('card-left', is('see-also', 1)),
+      goto('lamp-left', is('see-also', 2)),
+      say('So there are two halves to this. Whichever one you take, the other Tender gets the one left over.'),
+      choice('half', 'either', [
+        opt('lamp', 'Look for the lamp', 'lamp', { set: [['see-also', 1]] }), opt('card', 'Look for its card', 'card', { set: [['see-also', 2]] }),
+      ]),
     ],
+    // The half that is left once the other Tender has been: nothing to choose, and it says why.
+    'lamp-left': [line('ch4-clove', 'Its card has come in already. It has asked me twice whether the lamp is eating.'), goto('lamp')],
+    'card-left': [line('ch4-clove', 'The lamp has come in already. It is on my desk, being a jar at me. That leaves the card.'), goto('card')],
     lamp: [
       say('Third shelf, under the pickles: a jar with a wick. It is trying very hard to hold jam.'),
       say('You do not say anything. You hold it at the height a lamp likes to be held, and it goes a little quiet.'),
@@ -123,10 +133,12 @@ export const errandScenes: SceneDef[] = [
       line('ch4-thrift', 'It is for things we are going to use later. I know what that is called. Do not say it.'),
       say('At the archive, Clove has a reading chair with three legs, and has written "needs nothing" on it in a shaky hand.'),
       line('ch4-clove', 'If somebody who mended things were to be passing. I would not object. I would be out.'),
+      line('hero-a', 'We could be passing.'),
+      line('hero-b', 'We often are.'),
       check('trade', 'brawn', 1, { setback: 'both', mixed: 'level', clean: 'swap', flourish: 'fifth' }),
     ],
     both: outcome('You deliver the shelf to the archive and the chair to the yard. Each side unwraps it, says nothing, and keeps it.', { mats: { 'weathered-plank': 1 } }),
-    level: outcome('Shelf up, chair mended. Teasel marks where the shelf goes in chalk, and {b} was holding it, and is marked Level until the next stop.', { mats: { 'tumbled-glass': 1 } }),
+    level: outcome('Shelf up, chair mended. {b} was holding the shelf when Teasel chalked round it, and is marked Level for the rest of the day.', { mats: { 'tumbled-glass': 1 } }),
     swap: outcome('A shelf goes one way through the tunnel that is not there. Half an hour later a chair leg goes the other.', { mats: { 'tumbled-glass': 1 } }),
     fifth: outcome('Four legs, all level, and a fifth in the packing, "for after". The shelf has a small carved gull on it. Nobody has admitted to that.', { mats: { 'tumbled-glass': 2 } }),
     end: [line('ch4-thrift', 'It is not hoarding if you visit it. I have been in to visit it twice.')],
@@ -140,6 +152,7 @@ export const errandScenes: SceneDef[] = [
       line('ch4-bracken', 'Good morning. My label has come off. I have handed myself in, to be on the safe side.'),
       line('ch4-bracken', 'I believe I was something to do with drawers. It felt important. Would you happen to know?'),
       line('hero-b', 'We might.'),
+      line('hero-a', 'It is a friend of ours.'),
       choice('remind', 'alternate', [
         opt('tell', 'Say who it is', 'tell'), opt('ask', 'Ask what it likes', 'ask'), opt('drawer', 'Fetch the drawer', 'drawer'),
       ]),

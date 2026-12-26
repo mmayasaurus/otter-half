@@ -79,5 +79,22 @@ describe('parseMoney', () => {
     ['1.250', 'KWD', 1250], ['1.2505', 'KWD', null], ['12.505', 'USD', 1250500], ['12.5055', 'USD', null], ['-5', 'USD', null],
     ['$ 12.50', 'USD', 1250], ['12,50 €', 'EUR', 1250], ['1 234,50', 'EUR', 123450], ['1,000,000', 'USD', 100000000], ['.5', 'USD', 50],
     ['0.29', 'USD', 29], ['1.2.3', 'USD', null],
+    ['kr. 50', 'DKK', 5000], ['50 kr.', 'DKK', 5000], ['Rs.1,500', 'INR', 150000], ['$.50', 'USD', 50], ['50 د.إ', 'AED', 5000],
+    ['0.125', 'USD', null], ['0,500', 'EUR', null], ['.125', 'USD', null], ['0.125', 'KWD', 125], ['0.500', 'JPY', null],
+    ['1e3', 'USD', null], ['12€50', 'EUR', null], ['5k', 'USD', null], ['5 K', 'USD', null], ['5 kr', 'SEK', 500],
+    ['12 30', 'EUR', null], ['1 234 567', 'EUR', 123456700], ["1'000.50", 'CHF', 100050], ['1’000', 'CHF', 100000],
+    ['1234,567', 'EUR', null], ['1.234,567,89', 'EUR', null], ['1,00,000', 'INR', 10000000], ['1,2.50', 'USD', null], ['5.', 'USD', 500],
   ] as const)('%j in %s → %s', (input, currency, want) => expect(parseMoney(input, currency)).toBe(want));
+  it('reads back what formatMoney writes', () => {
+    const places = [
+      ['en-US', 'USD'], ['en-GB', 'GBP'], ['de-DE', 'EUR'], ['fr-FR', 'EUR'], ['de-CH', 'CHF'], ['da-DK', 'DKK'], ['sv-SE', 'SEK'],
+      ['pl-PL', 'PLN'], ['en-IN', 'INR'], ['ja-JP', 'JPY'], ['pt-BR', 'BRL'], ['he-IL', 'ILS'], ['en-US', 'KWD'],
+    ];
+    for (const [locale, currency] of places) {
+      for (const minor of [0, 5, 50, 1250, 100000, 123456, 123456789]) {
+        const shown = formatMoney(minor, currency, { locale });
+        expect(parseMoney(shown, currency), `${locale} ${shown}`).toBe(minor);
+      }
+    }
+  });
 });

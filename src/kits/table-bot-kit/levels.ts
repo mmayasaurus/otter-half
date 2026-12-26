@@ -96,7 +96,7 @@ export function checkSpec(spec: BotSpec<any, any>): Record<BotLevel, LevelTuning
   for (const level of BOT_LEVELS) {
     if (!spec.levels?.[level]) throw new Error(`Bot spec of ${name}: levels.${level} is missing.`);
     if (typeof strategyFor(spec, level)?.begin !== 'function') {
-      throw new Error(`Bot spec of ${name}: there is no strategy for ${level}.`);
+      throw new Error(`Bot spec of ${name}: there is no strategy for ${level} (a strategy needs begin(); pick() alone is not enough).`);
     }
   }
   const one = (level: BotLevel) => checkTuning(spec.levels[level], level, name, spec);
@@ -118,13 +118,15 @@ function noiseFact(noise: number): string | null {
 
 /** Name, blurb and facts for one level. The facts come from the real tuning, so they cannot drift from it. */
 export function levelCard(spec: BotSpec<any, any>, level: BotLevel): LevelCard {
-  const tune = checkSpec(spec)[level];
+  const base = checkSpec(spec)[level];
+  const strategy = strategyFor(spec, level);
+  const tune = strategy.effective?.(base) ?? base;
   const noise = noiseFact(tune.evalNoise);
   return {
     level,
     ...TIDE_LEVEL_COPY[level],
     facts: [
-      strategyFor(spec, level).describe(tune),
+      strategy.describe(base),
       slipFact(tune.blunderRate),
       ...(noise ? [noise] : []),
       ...(spec.disclosures?.[level] ?? []),

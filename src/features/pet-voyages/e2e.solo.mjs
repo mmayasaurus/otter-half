@@ -31,10 +31,9 @@ export default async function ({ a, shot, step, expect, reload, goto }) {
     await expect(a.getByRole('dialog')).toBeVisible();
     await shot('solo-settings');
     await a.keyboard.press('Escape');
-    await goto(a, '/');
+    await goto(a, `${root}/dev-widget`);
     await expect(id('voyages-widget')).toBeVisible({ timeout: 20_000 });
     await expect(id('voyages-widget')).toContainText('Warm enough for a Paddle');
-    await id('voyages-widget').scrollIntoViewIfNeeded();
     await shot('solo-widget');
   });
 
@@ -72,8 +71,9 @@ export default async function ({ a, shot, step, expect, reload, goto }) {
     await expect(id('question-card')).toBeVisible();
     await expect(id('question-card')).not.toContainText('sealed');
     await shot('solo-question-card');
-    await goto(a, '/');
+    await goto(a, `${root}/dev-widget`);
     await expect(id('voyages-widget')).toContainText('left you a question', { timeout: 20_000 });
+    await shot('solo-widget-question');
     await id('voyages-widget').click();
     await id('reply-c').click();
     await tap('Send it');

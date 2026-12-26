@@ -204,14 +204,14 @@ function MyNote({ card, slot }: { card: DateCard; slot: Row<SlotIndex> | undefin
         <>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" disabled={!online || !envelope} onClick={() => setWriting(true)}>Edit</Button>
-            <Button size="sm" variant="ghost" disabled={!online} onClick={() => {
+            <Button size="sm" variant="ghost" onClick={() => {
               takeBackNote(slot).then(
                 (r) => toast(r === 'was-open' ? `${name} had already opened it.` : NOTES.took),
                 (e: unknown) => toast(problemOf(e), { tone: 'warn' }),
               );
             }}>Take it back</Button>
           </div>
-          {!online && <p className="mt-1 text-sm text-ink-2">Changing a tucked-in note needs a connection.</p>}
+          {!online && <p className="mt-1 text-sm text-ink-2">Editing a tucked-in note needs a connection.</p>}
           <NoteSheet open={writing} onClose={() => setWriting(false)} title={`For ${card.date.title}`} action="Save" start={envelope?.body} onSave={(body) => editNote(slot, body)} />
         </>
       )}

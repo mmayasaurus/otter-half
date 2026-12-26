@@ -3,6 +3,7 @@
 import { PROTOCOL_VERSION } from './types';
 import type { BotSpec } from './types';
 import type { FromWorker, GoMessage } from './protocol';
+import type { Purpose } from './rand';
 
 export const READY_TIMEOUT_MS = 2000;
 export const WATCHDOG_MS = 1500;
@@ -10,12 +11,15 @@ export const WATCHDOG_MS = 1500;
 export type Reply =
   | Extract<FromWorker, { t: 'done' | 'fail' }>
   | { t: 'lost' } // the worker failed before it answered
-  | { t: 'dropped' }; // a newer search took this one's place in the queue
+  | { t: 'dropped' }; // nobody wants this answer any more
 
 export interface Link {
   where(): 'starting' | 'worker' | 'inline';
   ready: Promise<'worker' | 'inline'>;
+  /** Search now, or as soon as the worker is free: a move and a hint can be wanted at the same time. */
   ask(go: GoMessage, timeBoxMs: number): Promise<Reply>;
+  /** Forget searches of one kind that have not started. One under way runs out; the handle ignores its answer. */
+  drop(purpose: Purpose): void;
   close(): void;
 }
 
@@ -30,7 +34,7 @@ export function openLink(makeWorker: () => Worker, spec: BotSpec<any, any>, onCh
   let worker: Worker | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let busy: Ask | null = null; // posted, maybe already cancelled by the handle
-  let queued: Ask | null = null;
+  let queue: Ask[] = []; // first come, first served
   let settleReady!: (w: 'worker' | 'inline') => void;
   const ready = new Promise<'worker' | 'inline'>((resolve) => (settleReady = resolve));
 
@@ -45,10 +49,11 @@ export function openLink(makeWorker: () => Worker, spec: BotSpec<any, any>, onCh
     settle('inline');
     worker?.terminate();
     worker = null;
-    const waiting = [busy, queued];
-    busy = queued = null;
+    const waiting = busy ? [busy, ...queue] : queue;
+    busy = null;
+    queue = [];
     onChange();
-    for (const ask of waiting) ask?.resolve({ t: 'lost' });
+    for (const ask of waiting) ask.resolve({ t: 'lost' });
   }
 
   function send(ask: Ask): void {
@@ -74,11 +79,8 @@ export function openLink(makeWorker: () => Worker, spec: BotSpec<any, any>, onCh
     clearTimeout(timer);
     const answered = busy;
     busy = null;
-    if (queued) {
-      const next = queued;
-      queued = null;
-      send(next);
-    }
+    const next = queue.shift();
+    if (next) send(next);
     answered.resolve(msg);
   }
 
@@ -104,9 +106,13 @@ export function openLink(makeWorker: () => Worker, spec: BotSpec<any, any>, onCh
         const ask: Ask = { go, timeBoxMs, resolve };
         if (where !== 'worker') return resolve({ t: 'lost' });
         if (!busy) return send(ask);
-        queued?.resolve({ t: 'dropped' });
-        queued = ask;
+        queue.push(ask);
       }),
+    drop(purpose) {
+      const gone = queue.filter((ask) => ask.go.purpose === purpose);
+      queue = queue.filter((ask) => ask.go.purpose !== purpose);
+      for (const ask of gone) ask.resolve({ t: 'dropped' });
+    },
     close: lose,
   };
 }

@@ -148,6 +148,8 @@ export const beats: SceneDef[] = [
       line('ch4-spoon', 'Word from the open sea. It is large. I have been back twice for soup.', is('spoon', 1)),
       line('ch4-spoon', 'I am dining with the officers. By which I mean I am dining. It is what I do, and I do it well.', is('spoon', 2)),
       line('fray', '(Fray joins the queue, borrows itself, and signs for it.)'),
+      line('hero-a', 'What are you borrowing?'),
+      line('hero-b', 'You. It says to mind how I go.'),
       line('sorrel-quay', 'A lovely evening. Do take a leaflet. No? Well. I will leave one on the returns desk.'),
       toast('toast'),
       say('A star has come out over the roof that is not in the catalog. Clove holds a blank card and a pen, and looks at the two of you.'),

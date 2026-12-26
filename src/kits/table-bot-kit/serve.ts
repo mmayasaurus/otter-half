@@ -14,7 +14,7 @@ export function answer<S, M>(spec: BotSpec<S, M>, msg: ToWorker, post: (m: FromW
   if (msg.t !== 'go') return;
   try {
     const { purpose } = msg;
-    const d = runPlan(plan(spec, msg.view as S, msg.seat, msg.level, msg.seed, { purpose, where: 'worker' }));
+    const d = runPlan(plan(spec, msg.view as S, msg.seat, msg.level, msg.key, { purpose, where: 'worker' }));
     post({ t: 'done', id: msg.id, move: d.move, info: d.info });
   } catch (e) {
     const known = e instanceof BotNoMoves || e instanceof BotNotToMove;

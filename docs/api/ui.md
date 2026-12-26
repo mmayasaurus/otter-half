@@ -61,6 +61,12 @@ In canvas code read tokens as CSS variables: `getComputedStyle(document.document
 `h1`–`h3` use the display face by themselves; set the size with `text-xl` and so on. Themes: `html[data-theme]` is
 `light`, `dark`, or `system`/absent to follow the phone. The shell sets it.
 
+A dark patch in a light app: put the class `oh-night` on the element. Every token and `dark:` variant inside it is the
+night one. For a whole screen use `<Screen night>`.
+
+**Reduced motion** (the phone's setting or ours) switches every CSS transition off, so **`transitionend` never fires**:
+do not wait for it without a timer. CSS animations jump to their last frame and still fire `animationend`.
+
 ## 3. Layout
 
 ### `Screen`
@@ -77,6 +83,7 @@ In canvas code read tokens as CSS variables: `getComputedStyle(document.document
 | `scroll` | `boolean` | `true` | `false`: fixed column layout (boards, canvases); children may use `flex-1 min-h-0` |
 | `padded` | `boolean` | `true` | `false`: edge to edge |
 | `tone` | `Tone` | from the feature id | |
+| `night` | `boolean` | `false` | a dark screen in either theme (bedtime, stargazing); sheets, dialogs and menus opened from it are dark too |
 | `hideHeader` | `boolean` | `false` | immersive screens; the body then starts below the status bar |
 | `bodyRef`, `onBodyScroll` | | | the scrolling element |
 | `className`, `bodyClassName` | | | |
@@ -116,7 +123,8 @@ In canvas code read tokens as CSS variables: `getComputedStyle(document.document
 - `Chip { children; icon?; selected?; onClick?; onRemove?; removeLabel?; size?: 'sm' | 'md'; tone?; disabled? }`.
   Without handlers it is a plain tag. `<Chip selected={mine} onClick={toggle}>Mine</Chip>`
 - `SegmentedControl { label; options; value; onChange; size?; block? = true }` for 2–4 short options. `options` are
-  strings or `{ value, label, icon?, disabled?, ariaLabel? }`.
+  strings or `{ value, label, icon?, disabled?, ariaLabel? }`. When they do not fit side by side (large text, a narrow
+  box) it changes to two columns by itself.
   `<SegmentedControl label="Mode" options={['Easy', 'Hard']} value={mode} onChange={setMode} />`
 - `ChipGroup { label; options; value; onChange; multiple?; …field props }`: labelled, wrapping chips; one choice, or
   with `multiple` an array. `<ChipGroup label="Mood" multiple options={moods} value={picked} onChange={setPicked} />`
@@ -130,7 +138,8 @@ Type note: with inline string options TypeScript widens to `string`. For a union
 ## 5. Inputs
 
 All fields take `label` (required), `hideLabel?`, `hint?`, `error?`, `optional?`, `disabled?`, `className?`. `error`
-replaces the hint and marks the field invalid; say how to fix it.
+replaces the hint and marks the field invalid; say how to fix it. Fields with the control beside the label (`Switch`,
+`Stepper`) show the hint under the label, and wrap when there is no room.
 
 - `TextField { value: string; onChange; onSubmit?(value) (Enter); leading?; trailing?; clearable?; showCount?;
   …input attributes (type, placeholder, maxLength, inputMode, autoComplete, autoFocus …) }`
@@ -170,6 +179,9 @@ respect the keyboard and safe areas. They render into `document.body`.
   function that closes it. Swipe up dismisses.
 - `Menu { label; items; icon?; trigger?; disabled? }` with items `{ label; onSelect; icon?; danger?; disabled?; hint?;
   checked? }`, `'divider'`, or a falsy value (skipped).
+- `useOverlayLayer({ active; onClose; dismissible?; closeOnBack?; panel; initialFocus? })`: for a full-screen layer you
+  draw yourself (a book, "pass the phone"). It joins the one overlay stack, so focus, Escape and the back gesture behave
+  like a `Sheet`. `panel` is a ref to the layer's element. Prefer `Sheet` whenever it will do. Type: `OverlayLayerOptions`.
 - `UiRoot`: hosts toasts and the promise dialogs. **The shell renders it once**; only a standalone demo page
   renders its own.
 
@@ -185,7 +197,8 @@ const leave = async () => {
 ```
 
 Navigating right after an overlay closes is safe: the promise dialogs and menu items run your code once the overlay's
-history entry is gone, and `setOpen(false); nav.back()` or `nav.go(…)` in a sheet's button works too.
+history entry is gone, and `setOpen(false); nav.back()` or `nav.go(…)` in a sheet's button works too. A sheet that is a
+route of its own may pass `onClose={nav.back}`: one gesture steps back once.
 
 ## 7. People and otters
 

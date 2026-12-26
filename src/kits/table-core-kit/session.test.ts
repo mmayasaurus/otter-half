@@ -1,65 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeServer, pass } from './fixtures/fakePort';
-import type { FakePhone } from './fixtures/fakePort';
+import { describe, expect, it, vi } from 'vitest';
+import { pass } from './fixtures/fakePort';
 import { ROBIN, SAM, T0 } from './fixtures/match';
 import { CARD_BASE, peekDraw } from './fixtures/peekDraw';
 import { both, pebbles } from './fixtures/pebbles';
-import type { AnyTableGame } from './machine';
+import { create, docOf, enter, inbox, open, playOut, robin, run, sam, see, server, take } from './fixtures/twoPhones';
 import { createMatchOn, tidyMatches } from './matches';
+import { MatchSession } from './session';
 import { summarize } from './matches.logic';
 import { settleResults } from './results';
-import { MatchSession } from './session';
-import type { IndexDoc, ResultRecord, SessionOptions, TableMatchDoc } from './types';
-
-let server: FakeServer;
-let sam: FakePhone;
-let robin: FakePhone;
-let open: (() => void)[] = [];
-const take = (n: number) => ({ take: n });
-
-beforeEach(() => {
-  vi.useFakeTimers({ now: T0 });
-  server = new FakeServer();
-  sam = server.phone(SAM);
-  robin = server.phone(ROBIN);
-  open = [];
-});
-afterEach(async () => {
-  for (const close of open) close();
-  await pass(5000);
-  vi.useRealTimers();
-});
-
-async function create(game: AnyTableGame, rules: unknown, first: 0 | 1 = 0): Promise<string> {
-  const made = createMatchOn(sam, game, { mode: 'partner', rules, first });
-  await pass();
-  return (await made).matchId;
-}
-async function enter(phone: FakePhone, game: AnyTableGame, id: string, opts?: SessionOptions<any, any, any>): Promise<MatchSession & { leave(): void }> {
-  const s = new MatchSession(phone, game, id, opts) as MatchSession & { leave(): void };
-  s.leave = s.mount();
-  open.push(s.leave);
-  await pass(20);
-  return s;
-}
-const see = (s: MatchSession) => s.getSnapshot();
-/** Starts something and lets time pass until it is done. */
-async function run<T>(p: Promise<T>, ms = 100): Promise<T> {
-  await pass(ms);
-  return p;
-}
-const inbox = (who: string) => [...server.inbox.values()].filter((n) => n.to === who);
-const docOf = (game: AnyTableGame, id: string) => server.doc<TableMatchDoc>(`${game.id}.matches`, id)!;
-
-/** Plays alternately until the pile is empty; both sessions must be open. */
-async function playOut(a: MatchSession, b: MatchSession, moves: number[]): Promise<void> {
-  for (const [i, n] of moves.entries()) {
-    const s = i % 2 ? b : a;
-    see(s).markSeen();
-    const r = await run(see(s).play(take(n)));
-    expect(r).toMatchObject({ ok: true });
-  }
-}
+import type { IndexDoc, ResultRecord } from './types';
 
 describe('starting', () => {
   it('stores the match and its row, and tells the partner when they start', async () => {
@@ -153,7 +102,7 @@ describe('conflicts', () => {
     const b = await enter(robin, pebbles, id);
     see(b).markSeen();
     expect(await run(see(b).play(take(1)))).toMatchObject({ ok: true, commitNo: 2 });
-    expect(robin.batches).toBe(2); // the marker and one commit: no failed attempt in between
+    expect(robin.batches).toBe(3); // the marker, one commit and the ticked-off inbox work: no failed attempt in between
   });
   it('lets both partners act at the same moment', async () => {
     const id = await create(both, {});
@@ -444,10 +393,12 @@ describe('requests and the shelf', () => {
 
     await run(see(a).askTakeback());
     await run(see(b).answerTakeback(true));
-    for (const s of [a, b]) expect(see(s)).toMatchObject({ asking: null, view: { pile: 20 }, toMove: 0, catchUp: null, notice: null });
+    for (const s of [a, b]) expect(see(s)).toMatchObject({ asking: null, view: { pile: 20 }, toMove: 0, catchUp: null, takebacks: [1, 0] });
+    expect(see(a).notice).toMatchObject({ kind: 'granted', text: 'Robin said yes. That move is back in your hands.' });
+    expect(see(b).notice).toBeNull();
     expect(docOf(pebbles, id).table.oops).toEqual({ [SAM]: 1 });
     expect(server.all('table-four-in-a-row.turns')).toEqual([]);
-    expect(inbox(SAM).map((n) => n.kind)).toEqual(['turn']);
+    expect(inbox(SAM).map((n) => [n.kind, n.body])).toEqual([['turn', 'Robin said yes. That move is back in your hands.']]);
     expect(inbox(ROBIN)).toEqual([]);
     expect(await run(see(a).play(take(1)))).toMatchObject({ ok: true, commitNo: 2 });
   });
@@ -582,10 +533,10 @@ describe('trouble', () => {
   it('survives damaged documents and failing engines', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const id = await create(peekDraw, {});
-    await run(sam.merge('table-deciders.matches', id, { table: { game: { $sealed: 'aZZZZ' } } }));
+    await run(sam.merge('table-liars-dice.matches', id, { table: { game: { $sealed: 'aZZZZ' } } }));
     const a = await enter(sam, peekDraw, id);
     expect(see(a)).toMatchObject({ phase: 'error', errorKind: 'corrupt' });
-    await run(sam.set('table-deciders.matches', 'bad', { players: [SAM, ROBIN], status: 'active', table: 3 }));
+    await run(sam.set('table-liars-dice.matches', 'bad', { players: [SAM, ROBIN], status: 'active', table: 3 }));
     const c = await enter(sam, peekDraw, 'bad');
     expect(see(c)).toMatchObject({ phase: 'error', errorKind: 'corrupt' });
     await run(see(c).resign());

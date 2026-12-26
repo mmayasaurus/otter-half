@@ -106,11 +106,28 @@ async function sealOnce(ref: BoardRef, round: string, submit: SealedHandle<Tidep
     const run = buildGhost(done.tally, me.id, done.endedAt - done.startedAt);
     await extra('saving the ghost', () => saveGhost(ID, round, run, { keep: true, notify: false }));
   }
-  const at = now();
-  await db.merge<RunDoc>(COLL.runs, runIdOf(round, me.id), { submittedAt: at });
-  await db.merge<SetDoc>(COLL.sets, setId, { played: { [me.id]: { [String(n)]: at } } });
-  await dropLocal(LOCAL.draft(round));
+  await markPlayed(ref, round);
   if (mine && partner) await extra('the round notice', () => tellPartner(ref, partner, paired));
+}
+
+/** Run and set in one write: a phone that closes in between must not leave a board that is played in one of them only. */
+async function markPlayed({ setId, n, me }: BoardRef, round: string): Promise<void> {
+  const at = now();
+  await db.batch([
+    { op: 'merge', coll: COLL.runs, id: runIdOf(round, me.id), patch: { submittedAt: at } },
+    { op: 'merge', coll: COLL.sets, id: setId, patch: { played: { [me.id]: { [String(n)]: at } } } },
+  ]);
+  await dropLocal(LOCAL.draft(round));
+}
+
+/** My entry is sealed, but the app closed before the set heard of it: says so now, and tells the partner. */
+export async function finishSealing(ref: BoardRef, paired: boolean): Promise<void> {
+  const round = roundIdOf(ref.setId, ref.n);
+  const known = db.get<SetDoc>(COLL.sets, ref.setId)?.data ?? ref.set;
+  if (sealing.has(round) || playedAt(known, ref.me.id, ref.n) !== null) return;
+  await markPlayed(ref, round);
+  const { partner } = ref;
+  if (partner) await extra('the round notice', () => tellPartner(ref, partner, paired));
 }
 
 async function tellPartner({ setId, n, set, me }: BoardRef, partner: Member, paired: boolean): Promise<void> {

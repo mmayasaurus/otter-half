@@ -40,7 +40,7 @@ export function Log(): ReactNode {
     const title = discoveryOf(v.data.story?.discoveryId, pack)?.title;
     const keepsake = itemOf(v.data.loot?.keepsakeItemId);
     return (
-      <ListRow key={v.id} onClick={() => nav.go(`/v/${v.id}`)} chevron data-testid="log-row" title={place.name}
+      <ListRow key={v.id} onClick={() => nav.go(`/v/${v.id}`)} chevron title={place.name}
         subtitle={<>{out ? <><Countdown to={v.data.returnsAt} format="short" /> to go</> : formatDate(v.data.returnsAt)} · {LENGTHS[v.data.length].name}{title && <><br />{title}</>}</>}
         leading={<span className="block h-11 w-3 rounded-full" style={{ background: place.accent }} aria-hidden="true" />}
         trailing={

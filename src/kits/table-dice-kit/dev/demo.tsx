@@ -25,7 +25,7 @@ const ROLLS: RollRecord[] = [
   roll(5, 1, [4, 3, 3, 1, 6], [false, true, true, false, false]),
 ];
 
-const PARTS = ['Roll and hold', 'States', 'Faces', 'Trays', 'Seven and twelve', 'Shaking', 'Under a cup', 'One big die', 'Domino halves', 'Roll button', 'Luck', 'History', 'Dice style'] as const;
+const PARTS = ['Roll and hold', 'States', 'Faces', 'Trays', 'Scoring dice', 'Seven and twelve', 'Shaking', 'Under a cup', 'One big die', 'Domino halves', 'Roll button', 'Luck', 'History', 'Dice style'] as const;
 const from = PARTS.findIndex((p) => p === query.get('from'));
 
 function Part({ title, children }: { title: (typeof PARTS)[number]; children: ReactNode }): ReactElement | null {
@@ -122,6 +122,14 @@ function Gallery(): ReactElement {
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <DiceTray key={n} skin={skin} rollId={n} label={`${n} dice`} dice={[6, 3, 5, 2, 4, 1].slice(0, n)} held={[n > 1, false, n > 3]} locked={[false, n > 4]} ghostHeld={[false, false, false, n > 3]} onToggle={() => {}} />
           ))}
+        </Part>
+        <Part title="Scoring dice">
+          <DiceTray
+            skin={skin} rollId={4} label="Scoring dice" dice={[1, 5, 3, 1, 2, 5]} locked={[true, true]} held={[false, false, false, true]}
+            glow={[false, false, false, false, false, true]} heldLabel="picked" onToggle={() => {}}
+          />
+          <DiceTray skin={skin} rollId={7} size={44} label="Lead die" dice={[6, 3]} glow={[true]} locked={[false, true]} onToggle={() => {}} />
+          <Card><DiceTray skin={skin} rollId={2} label="On a card" dice={[4, 4, 1, 6, 2]} glow={[true, true]} ghostHeld={[false, false, true]} /></Card>
         </Part>
         <Part title="Seven and twelve">
           <DiceTray skin={skin} rollId={3} dice={[1, 2, 3, 4, 5, 6, 1]} />

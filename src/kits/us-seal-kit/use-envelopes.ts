@@ -1,17 +1,17 @@
 // Envelopes and done markers: hooks and actions (spec 3.3, 4.3). The rules live in envelope-logic.ts.
 import { useMemo } from 'react';
 import { db, newId, now, useCollection, useMe, usePartner, type Doc, type Json } from '@/core/sdk';
-import { day, useToday } from '@/core/services';
+import { useToday } from '@/core/services';
 import { refKey, type UsRef } from '@/kits/us-common-kit';
 import { doneIndex, envelopeIndex } from './envelope-index';
 import {
-  boxEnvelopes, canOpen, checkEnvelopeSizes, cleanLabel, defaultTellSender, nextOpeningAt, normaliseRule, viewEnvelope,
-  type DoneLookup, type EnvelopeEntry, type ViewCtx,
+  boxEnvelopes, canOpen, checkEnvelopeSizes, cleanLabel, defaultTellSender, localDayOf, nextOpeningAt, normaliseRule, viewEnvelope,
+  ruleOpensAt, type DoneLookup, type EnvelopeEntry, type ViewCtx,
 } from './envelope-logic';
 import { SealError } from './errors';
 import { assertCollection, assertEnvelopeId, safeKey, stampId, strictId } from './ids';
 import { MAX_CAS_ATTEMPTS } from './pair-logic';
-import { cacheReady, isNamed, myId, partnerId, useWakeAt } from './platform';
+import { cacheReady, gateNow, isNamed, myId, partnerId, useWakeAt } from './platform';
 import type { DoneDoc, Envelope, EnvelopeBox, EnvelopeDoc, MemberId, OpenStampDoc, RevealRule, SealStrength } from './types';
 
 export const DONE = 'us-seal-kit.done';
@@ -24,16 +24,22 @@ const doneLookup = (docs: readonly Doc[]): DoneLookup => {
 
 // ---------------------------------------------------------------------------------------------------- hooks
 
-/** The viewer's context, refreshed at local midnight, on done markers and at the next `at` opening. */
+/** Both the moment and the local day come from the gate clock, so moving the phone's clock opens neither rule. */
+function viewCtx(me: MemberId, partner: MemberId | null, doneDocs: readonly Doc[]): ViewCtx {
+  const at = gateNow();
+  return { me, partner, now: at, today: localDayOf(at), doneAt: doneLookup(doneDocs) };
+}
+
+/** The viewer's context, refreshed at local midnight, on done markers and at the next opening by date or time. */
 function useViewCtx(docs: readonly Doc[]): ViewCtx {
   const me = useMe().id;
   const partner = usePartner()?.id ?? null;
   const today = useToday();
   const { docs: doneDocs } = useCollection(DONE);
   const entries = useMemo(() => [...envelopeIndex(docs).values()], [docs]);
-  const tick = useWakeAt(nextOpeningAt(entries, now()));
+  const tick = useWakeAt(nextOpeningAt(entries, gateNow()));
   // `tick` stands for the clock: a new context is made when an opening time passes
-  return useMemo(() => ({ me, partner, now: now(), today, doneAt: doneLookup(doneDocs) }), [me, partner, today, doneDocs, tick, docs]);
+  return useMemo(() => viewCtx(me, partner, doneDocs), [me, partner, today, doneDocs, tick, docs]);
 }
 
 export function useEnvelopes<T extends Json>(collection: string, q?: { box: EnvelopeBox }): Envelope<T>[] {
@@ -56,10 +62,12 @@ export function useEnvelope<T extends Json>(collection: string, id: string | nul
 }
 
 export function useCanOpen(e: Envelope<unknown> | undefined): boolean {
-  const today = useToday();
+  useToday();
   const { docs } = useCollection(DONE);
-  useWakeAt(e?.rule.type === 'at' && e.rule.when > now() ? e.rule.when : undefined);
-  return !!e && canOpen(e, now(), today, doneLookup(docs));
+  const opensAt = e && ruleOpensAt(e.rule);
+  const at = gateNow();
+  useWakeAt(opensAt !== undefined && opensAt > at ? opensAt : undefined);
+  return !!e && canOpen(e, at, localDayOf(at), doneLookup(docs));
 }
 
 export function useDoneAt(ref: UsRef | undefined): number | undefined {
@@ -70,7 +78,7 @@ export function useDoneAt(ref: UsRef | undefined): number | undefined {
 // -------------------------------------------------------------------------------------------------- actions
 
 function currentCtx(): ViewCtx {
-  return { me: myId(), partner: partnerId() ?? null, now: now(), today: day.today(), doneAt: doneLookup(db.list(DONE)) };
+  return viewCtx(myId(), partnerId() ?? null, db.list(DONE));
 }
 async function entryOf(collection: string, id: string): Promise<EnvelopeEntry> {
   assertCollection(collection);

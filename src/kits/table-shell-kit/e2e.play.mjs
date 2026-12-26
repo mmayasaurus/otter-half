@@ -49,6 +49,8 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
 
   await step('away: a tap is only a preview until Play', async () => {
     await myGo(one);
+    // the other phone has just left the table: a tap only previews once this one has heard
+    await expect(one.locator('[data-side="other"] button')).not.toHaveAttribute('aria-label', /here now/, { timeout: 30_000 });
     const before = await one.locator('[data-table-view]').evaluate((el) => el.clientHeight);
     // header 56, caption 28, status 44, buttons 52: everything else is the board's
     expect(before).toBeGreaterThanOrEqual(one.viewportSize().height - 180);
@@ -61,6 +63,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(view(one)).toHaveAttribute('data-proposed', '');
     await tap(one, 'Take 4');
     await expect(caption(one)).toContainText('3 is the most you can carry.');
+    expect(await one.locator('[data-table-view]').evaluate((el) => el.clientHeight)).toBe(before);
     await pile(one, 14);
     await tap(one, 'Take 2');
     await tap(one, 'Play');
@@ -79,13 +82,22 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
   });
 
   await step('B sees the old position first, then the step, then the go is theirs', async () => {
+    // written down inside the page, change by change: a poll from outside could miss a step of 600 ms
+    await two.addInitScript(() => {
+      const seen = (window.__seen = []);
+      new MutationObserver(() => {
+        const now = `${document.querySelector('[data-view-pile]')?.getAttribute('data-view-pile') ?? '-'} ${document.querySelector('[data-catchup] p')?.textContent ?? '-'}`;
+        if (seen.at(-1) !== now) seen.push(now);
+      }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    });
     await goto(two, `${BENCH}?game=pebbles&m=${id}`);
-    await expect(two.locator('[data-catchup]')).toBeVisible();
-    await pile(two, 14);
-    await expect(two.locator('[data-catchup]')).toContainText('takes a pebble');
-    await shot('catch-up', two);
     await pile(two, 13);
     await myGo(two);
+    const seen = await two.evaluate(() => window.__seen);
+    const boards = seen.filter((x) => !x.startsWith('- ')).map((x) => x.split(' ')[0]);
+    expect(boards[0]).toBe('14');
+    expect([...new Set(boards)]).toEqual(['14', '13']);
+    expect(seen.some((x) => x.startsWith('14 ') && x.includes('takes a pebble'))).toBe(true);
     await expect(status(two)).toHaveText('Your go');
   });
 
@@ -163,6 +175,12 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     const sub = await a.locator('[data-sub]').innerText();
     await expect(headline(b)).toHaveText(words);
     await expect(b.locator('[data-sub]')).toHaveText(sub);
+    for (const p of [a, b]) {
+      // the card scrolls as a whole: nothing in it may be squeezed to fit
+      const cut = await p.locator('[data-result-body] > *').evaluateAll((els) => els.filter((el) => el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflowY !== 'visible').length);
+      expect(cut).toBe(0);
+      await expect(p.locator('[data-result-body] table').first()).toContainText('Pebbles taken');
+    }
     await one.waitForTimeout(1500);
     await shot('result');
     await reload(two);
@@ -201,7 +219,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     const mover = (await a.locator('[data-hands]').getAttribute('data-interactive')) === 'true' ? a : b;
     const watcher = mover === a ? b : a;
     await tap(mover, 'Draw a shell');
-    await expect(mover.getByText("Can't be taken back")).toBeVisible();
+    await expect(mover.getByRole('button', { name: /Can't be taken back/ })).toBeVisible();
     await shot('reveal', mover);
     await mover.getByRole('button', { name: /^Play/ }).click();
     await expect(mover.locator('[data-hands]')).toHaveAttribute('data-hands', '1/0');

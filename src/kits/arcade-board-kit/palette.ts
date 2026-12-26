@@ -86,6 +86,19 @@ export const PLANK_COLORS: Readonly<Record<PlankTone, { base: string; dark: stri
   pearl: { base: '#F4EEE6', dark: '#C9BFD6' },
 });
 
+/**
+ * Outline of a ghost plank (the landing preview): each tone's own hue, pushed dark by day and light by night
+ * until it stands out on every well. palette.test.ts holds each one to 3:1 against sand, deck and water.
+ */
+export const GHOST_EDGES: Readonly<Record<BoardTheme, Readonly<Record<PlankTone, string>>>> = Object.freeze({
+  day: Object.freeze({
+    pale: '#4A3614', honey: '#523203', russet: '#5A2210', drift: '#3B3731', moss: '#2E3B11', tar: '#1E1815', pearl: '#433259',
+  }),
+  night: Object.freeze({
+    pale: '#F2E2C2', honey: '#EBC469', russet: '#EE9A72', drift: '#C6C1BA', moss: '#BBCB7C', tar: '#B5A8A1', pearl: '#FBF8F4',
+  }),
+});
+
 /** The colour wet wood is pulled toward. */
 export const WET_TINT = '#2A6E96';
 

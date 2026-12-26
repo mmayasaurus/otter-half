@@ -26,24 +26,26 @@ export interface PromptCardProps {
 
 interface Face {
   id: string; text: string; why?: string; depth: Depth; secs?: number; memory?: string;
-  custom: boolean; askedBy?: string; askedFor?: string; echoDay?: string; veiled: boolean; canSwap: boolean;
+  custom: boolean; askedBy?: string; askedFor?: string; echoDay?: string; veiled: string | null; canSwap: boolean;
 }
+
+const VEIL = { topic: COPY.veiled, depth: COPY.veiledDepth, retired: COPY.veiledRetired };
 
 function faceOf(p: PromptCardProps['prompt']): Face {
   if ('prompt' in p) {
     return {
       id: p.prompt.id, text: p.prompt.text, depth: p.prompt.depth, secs: p.prompt.secs, custom: p.source === 'custom',
-      veiled: p.veiled, canSwap: !p.held && p.swapsLeft > 0,
+      veiled: p.veiled ? VEIL[p.veiledFor ?? 'topic'] : null, canSwap: !p.held && p.swapsLeft > 0,
       ...(p.prompt.why ? { why: p.prompt.why } : {}), ...(p.vars?.memory ? { memory: p.vars.memory } : {}),
       ...(p.askedBy ? { askedBy: p.askedBy } : {}), ...(p.askedFor ? { askedFor: p.askedFor } : {}),
       ...(p.echoOf ? { echoDay: p.echoOf.day } : {}),
     };
   }
   if ('by' in p) {
-    return { id: `cu.${p.id}`, text: p.text, depth: p.depth, custom: true, askedBy: p.by, askedFor: p.for, veiled: false, canSwap: true };
+    return { id: `cu.${p.id}`, text: p.text, depth: p.depth, custom: true, askedBy: p.by, askedFor: p.for, veiled: null, canSwap: true };
   }
   return {
-    id: p.id, text: p.text, depth: p.depth, secs: p.secs, custom: p.pack === 'custom', veiled: false, canSwap: true,
+    id: p.id, text: p.text, depth: p.depth, secs: p.secs, custom: p.pack === 'custom', veiled: null, canSwap: true,
     ...(p.why ? { why: p.why } : {}),
   };
 }
@@ -68,7 +70,7 @@ export function PromptCard(props: PromptCardProps): ReactElement {
   const tapped = useRef(false);                 // my own tap on "swap": keep the keyboard focus on the new card
   const last = useRef(face.id);
   const [said, setSaid] = useState('');
-  const spoken = face.veiled ? COPY.veiled : renderText(face.text, { me: people.myName, partner: people.partnerName, memory: face.memory });
+  const spoken = face.veiled ?? renderText(face.text, { me: people.myName, partner: people.partnerName, memory: face.memory });
 
   useEffect(() => {
     if (last.current === face.id) return;
@@ -107,7 +109,7 @@ function Front({ face, size = 'full', showWhy = 'toggle', onSwap, onRetire, onUn
       <Card className="pk-card" padded={size === 'compact' ? 'md' : 'lg'} data-size={size}>
         <div className="flex flex-col items-center gap-3 py-2 text-center">
           <PawsOverEyesOtter member={me} />
-          <p className="max-w-[20rem] text-base text-ink-2">{COPY.veiled}</p>
+          <p className="max-w-[20rem] text-base text-ink-2">{face.veiled}</p>
           {onUnveil && <Button variant="ghost" size="sm" icon={Eye} onClick={onUnveil}>Show me anyway</Button>}
         </div>
       </Card>
@@ -127,14 +129,16 @@ function Front({ face, size = 'full', showWhy = 'toggle', onSwap, onRetire, onUn
     <Card className="pk-card" padded={size === 'compact' ? 'md' : 'lg'} data-size={size} data-depth={face.depth}>
       <SeaFloor depth={face.depth} />
       <div className="relative flex min-w-0 flex-col gap-3">
-        <div className="flex min-h-11 items-center gap-2">
-          <DepthBadge depth={face.depth} size={size === 'compact' ? 'sm' : 'md'} />
-          {face.secs !== undefined && (
-            <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink-2">
-              <Clock3 size={15} aria-hidden="true" className="flex-none" />{timeChip(face.secs)}
-            </span>
-          )}
-          {actions.length > 0 && <span className="-mr-2 ml-auto"><Menu label="More for this question" items={actions} /></span>}
+        <div className="flex min-h-11 items-start gap-1">
+          <div className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            <DepthBadge depth={face.depth} size={size === 'compact' ? 'sm' : 'md'} />
+            {face.secs !== undefined && (
+              <span className="inline-flex min-w-0 items-center gap-1.5 text-sm font-semibold text-ink-2">
+                <Clock3 size={15} aria-hidden="true" className="flex-none" />{timeChip(face.secs)}
+              </span>
+            )}
+          </div>
+          {actions.length > 0 && <span className="-mr-2 flex-none"><Menu label="More for this question" items={actions} /></span>}
         </div>
         {ribbon && <p className="pk-ribbon">{ribbon.icon}<span className="min-w-0">{ribbon.text}</span></p>}
         <p className={cx('pk-text font-display', `pk-text--${size}`)}>{text}</p>

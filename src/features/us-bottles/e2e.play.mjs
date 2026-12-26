@@ -82,15 +82,15 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await expect(btn(b, 'Kept')).toBeVisible();
     await open(b, '/tin');
     await expect(b.getByRole('heading', { name: 'Kept' })).toBeVisible();
-    await b.getByLabel('Search your letters').fill('KETTLE four');
+    await b.getByRole('searchbox', { name: 'Search your letters' }).fill('KETTLE four');
     await expect(b.locator('[data-letter-row]')).toHaveCount(1);
-    await b.getByLabel('Search your letters').fill('zebra');
+    await b.getByRole('searchbox', { name: 'Search your letters' }).fill('zebra');
     await expect(b.getByText('Nothing matches that.', { exact: false })).toBeVisible();
     expect(await held(a, 'us-common-kit.keepsakes')).toContain('For the tea break');
   });
 
   await step('reply with a bottle; each letter links to the other on both phones', async () => {
-    await b.getByLabel('Search your letters').fill('');
+    await b.getByRole('searchbox', { name: 'Search your letters' }).fill('');
     await b.locator('[data-letter-row] button').first().click();
     await btn(b, 'Reply with a bottle').click();
     await expect(b.getByText('In reply to', { exact: false })).toBeVisible();
@@ -164,16 +164,17 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await expect(b.getByText("Only you know you've opened this.")).toHaveCount(0);
     await expect(sentRow(a, 'good cry')).toContainText('Opened', { timeout: 10_000 });
     await expect.poll(async () => (await traces(a)) !== quiet, { timeout: 10_000 }).toBe(true); // so the silence above meant something
-    await b.getByRole('button', { name: '🫂', exact: false }).first().click();
+    await btn(b, 'React').click();
+    await b.getByRole('group', { name: 'Choose a reaction' }).getByRole('button').first().click();
     await open(a, `/note/${whenId}`);
-    await expect(a.getByText('🫂').first()).toBeVisible({ timeout: 10_000 });
+    await expect(a.getByRole('button', { name: ' reaction: ' }).first()).toBeVisible({ timeout: 10_000 });
   });
 
   await step('take it back: gone from their bay, whole in my drafts', async () => {
     await write(a, 'I take this one back.');
     await cork(a);
     await choose(a, 'at');
-    await btn(a, 'In a week').click().catch(() => a.locator('[data-option="at"] [role="group"] button').first().click());
+    await a.getByRole('group', { name: 'Quick picks' }).getByRole('button').last().click();
     await a.waitForTimeout(300);
     await shot('date-and-time');
     await seal(a);
@@ -229,7 +230,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
   await step('the stash: a wish lands on the other phone, the crate counts only what was written', async () => {
     await open(b, '/stash');
     await btn(b, 'Add an idea').click();
-    await b.getByLabel('Open when…').fill('Open when the kettle breaks!');
+    await b.getByRole('textbox', { name: 'Open when…' }).fill('Open when the kettle breaks!');
     await b.getByRole('switch', { name: "This is one I'd love to open myself", exact: false }).click();
     await btn(b, 'Save').click();
     await open(a, '/stash');
@@ -281,8 +282,8 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
         const back = (d) => `${Number(d.slice(0, 4)) - 1}${d.slice(4)}`;
         await db.set('us-bottles.capsules', to, { ...c, title: `${to.slice(1)} Year Capsule`, startDay: back(c.startDay), openDay: back(c.openDay), openAt: now() - 60_000, opened: {} });
       }
-      const part = db.get('us-bottles.parts', `${from}.p.${me}`).data;
-      await db.set('us-bottles.parts', `${to}.p.${me}`, { ...part, pairId: to, sealedAt: now() - 90_000, terms: { ...part.terms, rule: { type: 'at', when: now() - 60_000 } } });
+      const part = db.get('us-bottles.capsuleParts', `${from}.p.${me}`).data;
+      await db.set('us-bottles.capsuleParts', `${to}.p.${me}`, { ...part, pairId: to, sealedAt: now() - 90_000, terms: { ...part.terms, rule: { type: 'at', when: now() - 60_000 } } });
     }, [season, older, record]);
     await move(a, true);
     await move(b, false);

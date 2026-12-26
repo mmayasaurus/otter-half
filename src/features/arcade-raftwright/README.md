@@ -28,6 +28,10 @@ Bundle codes, pile generation and scoring are a wire contract: a change needs a 
 - **Fleet milestones** count settled sections only: one that "Take it back" could still remove is left out. A partner's solo
   deck is private, so when the newest section is theirs it is left to their phone to celebrate. In the rare case that they
   lashed, and I lashed after them while their undo was still open, my phone cannot know.
+- **Reopening a solo deck.** The phone's cached copy can be a move behind the server (closed right after a placement, or
+  played on another phone). The newer copy takes over as long as this one has not been touched (`isOtherState`), and a new
+  run waits up to four seconds for the server's word that nothing was saved.
+- **Both tapping "Launch" at once** counts as one launch; the slower phone sees the same summary, not a conflict message.
 - **`window.__raftwright`** exists in development builds only. The two-phone scenario uses it to find cells on the canvas.
 
 ## Differences from the spec

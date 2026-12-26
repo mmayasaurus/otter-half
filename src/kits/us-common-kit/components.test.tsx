@@ -12,12 +12,13 @@ vi.mock('@/core/registry', () => ({
   useFeature: (id: string) => ({ feature: id === 'us-lists' ? lists : undefined, loading: false }),
 }));
 
-import { A, B, fake, sdk, services, setPresence } from './testing/fake';
+import { A, B, NOON, fake, sdk, services, setPresence } from './testing/fake';
 import { button, buttons, hook, mount, nameOf, page, settle, tap, type, unmount } from './testing/dom';
 import {
   ProfileSheet, ReactionRow, RefChip, STICKERS, SkyBadge, Sticker, SyncWave, ThanksStamp, ThreadButton, TwoSkies, WaveButton, WaveLanding, WhoChips,
   WhoDot, giveThanks, openRef, postComment, react, setSky, useTogetherProfile, type UsRef, type Who,
 } from './index';
+import { toast } from '@/core/ui';
 import { DRAWN_STICKERS } from './art/stickers';
 import { patchProfile } from './profile';
 import { sendWave } from './waves';
@@ -29,6 +30,8 @@ const as = (who: 'A' | 'B', run: () => unknown): Promise<void> =>
     fake.signIn(who);
     await run();
   });
+
+const leave = (el: HTMLElement): Promise<void> => act(async () => void el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
 
 beforeEach(async () => {
   // The profile sheet lists every zone: hundreds of options, which a simulated page draws very slowly.
@@ -151,6 +154,46 @@ describe('threads', () => {
     expect(page()).toContain('edited');
   });
 
+  it('keeps the words of an edit that comes too late, ready to send as a new comment', async () => {
+    await as('A', () => postComment(PICNIC, { text: 'one' }));
+    await mount(<ThreadButton target={PICNIC} />);
+    await tap(button(/^Comments on/));
+    await tap(document.querySelector<HTMLButtonElement>('[data-comment="mine"] [aria-haspopup="menu"]')!);
+    await tap([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => /Edit/.test(el.textContent!))!);
+    await type(document.querySelector('textarea')!, 'one, and much more');
+    await act(async () => fake.pass(15 * 60_000));
+    await tap(button('Save'));
+    expect(document.querySelector('textarea')!.value).toBe('one, and much more');
+    expect(page()).toContain('can no longer be changed');
+    await tap(button('Send'));
+    expect([...document.querySelectorAll('[data-comment="mine"] p:first-child')].map((el) => el.textContent)).toEqual(expect.arrayContaining(['one', 'one, and much more']));
+    // Messages outlive the page: let this one go before the next test reads it.
+    await act(async () => void toast('', { key: 'us-common-kit.edit', duration: 1 }));
+    await settle(300);
+  });
+
+  it('posts once for two taps in one frame', async () => {
+    await mount(<ThreadButton target={PICNIC} />);
+    await tap(button(/^Comments on/));
+    await type(document.querySelector('textarea')!, 'hello');
+    const send = button('Send');
+    await act(async () => {
+      send.click();
+      send.click();
+    });
+    expect(document.querySelectorAll('[data-comment="mine"]')).toHaveLength(1);
+  });
+
+  it('does not send taps in the sheet on to a row behind it', async () => {
+    const row = vi.fn();
+    await mount(<div onClick={row}><ThreadButton target={PICNIC} /></div>);
+    await tap(button(/^Comments on/));
+    row.mockClear();
+    await tap(button('Stickers'));
+    await tap(button('Close'));
+    expect(row).not.toHaveBeenCalled();
+  });
+
   it('puts refused words back in the box', async () => {
     await mount(<ThreadButton target={PICNIC} />);
     await tap(button(/^Comments on/));
@@ -226,6 +269,14 @@ describe('SkyBadge', () => {
     expect(dialog).toContain('long week');
     expect(dialog).not.toMatch(/ago|min|hour|just now/);
     expect(buttons('Clear')).toHaveLength(0);
+  });
+  it('tells the time back by my place, not by where the phone is', async () => {
+    await patchProfile({ places: { [A.id]: { tz: 'Pacific/Auckland' } } });
+    await as('B', () => setSky({ kind: 'sunny', away: { label: 'at the pool', backAt: NOON + 2 * 3_600_000 } }));
+    await as('A', () => undefined);
+    await mount(<SkyBadge member={B.id} />);
+    await tap(button("Sam's sky: Sunny"));
+    expect(document.querySelector('[role="dialog"]')?.textContent).toMatch(/0?3:00( AM)?/); // 14:00 UTC
   });
   it('is nothing without a sky, except an invitation for me', async () => {
     await mount(<><SkyBadge member={B.id} showEmpty /><SkyBadge member={A.id} /></>);
@@ -307,9 +358,21 @@ describe('ProfileSheet', () => {
     await mount(<><Watch /><ProfileSheet open onClose={() => undefined} /></>);
     await tap(document.querySelector<HTMLElement>('[role="switch"]')!);
     expect(profile?.apartMode).toBe(true);
-    await type(document.querySelector<HTMLInputElement>('input[type="date"]')!, '2023-02-28');
+    const date = document.querySelector<HTMLInputElement>('input[type="date"]')!;
+    expect(date.min).toBe('1946-12-25');
+    // The years on the way to 2023 are dates as well, and none of them is meant.
+    for (const step of ['0002-02-28', '0020-02-28', '0202-02-28', '2023-02-28']) await type(date, step);
+    expect(profile?.togetherSince).toBeUndefined();
+    expect(page()).toContain('1,396 days together');
+    await leave(date);
     expect(profile?.togetherSince).toBe('2023-02-28');
-    expect(page()).toContain('days together');
+    await type(date, '1823-02-28');
+    await leave(date);
+    expect(page()).toContain('Check the year');
+    expect(profile?.togetherSince).toBe('2023-02-28');
+    await type(date, '');
+    await leave(date);
+    expect(date.value).toBe('2023-02-28'); // half a date: what is stored comes back
     await tap(button('Clear the date'));
     expect(profile?.togetherSince).toBeUndefined();
     await tap([...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => nameOf(r) === 'Wednesday')!);
@@ -318,6 +381,12 @@ describe('ProfileSheet', () => {
     await type(place, "Mum's place");
     await settle(600);
     expect(profile?.places[A.id]?.label).toBe("Mum's place");
+  });
+  it('saves a date that was typed just before the sheet closed', async () => {
+    await mount(<ProfileSheet open onClose={() => undefined} />);
+    await type(document.querySelector<HTMLInputElement>('input[type="date"]')!, '2023-02-28');
+    await mount(<span />);
+    expect((fake.data('us-common-kit.profile', 'main') as { togetherSince?: string }).togetherSince).toBe('2023-02-28');
   });
   it('shows it has not synced', async () => {
     fake.hold(true);

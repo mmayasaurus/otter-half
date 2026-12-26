@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
@@ -9,6 +9,7 @@ import { useMilestones } from '../hooks/useMilestones';
 import { useShore } from '../hooks/useShore';
 import { prevDay } from '../logic/dayMath';
 import { longDay } from '../logic/dayWords';
+import { unopenedDays, veiledGames } from '../logic/veil';
 import { ChallengesSection } from '../sections/ChallengesSection';
 import { GamesDirectory } from '../sections/GamesDirectory';
 import { KelpTugCard } from '../sections/KelpTugCard';
@@ -35,6 +36,9 @@ export function HubScreen() {
   const days = useShore();
   const [settings, setSettings] = useState(false);
   useMilestones(days.length);
+  const { log, view, state } = dip;
+  const unopened = useMemo(() => (log.loading ? [] : unopenedDays(days, today, log.seenOf)), [days, today, log]);
+  const veiled = useMemo(() => veiledGames(view && { gameId: view.gameId, state }, unopened), [view, state, unopened]);
 
   const spots = useRef<Partial<Record<Target, HTMLDivElement | null>>>({});
   const jump = useCallback((to: Target, smooth: boolean) => {
@@ -42,6 +46,11 @@ export function HubScreen() {
   }, []);
 
   const wanted = TARGETS.find((t) => nav.path === `/${t}`);
+  // Leaving a cold reveal link climbs to '/reveal', which is no screen; settle on the hub's own address.
+  const lost = nav.path !== '/' && !wanted;
+  useEffect(() => {
+    if (lost) nav.go('/', { replace: true });
+  }, [lost, nav]);
   useEffect(() => {
     if (!wanted) return undefined;
     // Sections above the target grow as their data arrives; hold the target in place until they settle or I scroll.
@@ -86,14 +95,14 @@ export function HubScreen() {
         <div {...spot('today')}>
           <div className="flex flex-col gap-4">
             <TodayCard dip={dip} onBrowse={() => jump('games', !still)} />
-            {!dip.empty && <UnopenedChips days={days} today={today} log={dip.log} />}
+            {!dip.empty && <UnopenedChips unopened={unopened} log={log} />}
             {!dip.empty && <YesterdayRow dip={yesterday} />}
           </div>
         </div>
-        <ShorelineStrip days={days} />
+        <div><ShorelineStrip days={days} /></div>
         <div {...spot('challenges')}><ChallengesSection /></div>
         <div {...spot('tug')}><KelpTugCard /></div>
-        <div {...spot('records')}><RecordsWall /></div>
+        <div {...spot('records')}><RecordsWall veiled={veiled} /></div>
         <div {...spot('games')}><GamesDirectory /></div>
       </div>
       <SettingsSheet open={settings} onClose={() => setSettings(false)} />

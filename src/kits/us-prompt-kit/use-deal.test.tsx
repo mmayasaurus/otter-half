@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ANN, BEN, TODAY, actAs, db, hook, mount, reset, tick, unmount, until } from './testing/fake';
+import { ANN, BEN, NOW, TODAY, actAs, db, hook, mount, reset, tick, unmount, until } from './testing/fake';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });      // a busy machine is not a failure
 vi.mock('@/core/sdk', async () => (await import('./testing/fake')).sdk);
@@ -9,7 +9,7 @@ vi.mock('@/core/services', async () => (await import('./testing/fake')).services
 
 const { useDeal } = await import('./use-deal');
 const { useCustomPrompts, useDepthDial, useDivePact, useRetired, useTopicSwitches } = await import('./hooks');
-const { allowedForMe, dealOne, markSeen, packAvailability, listPacks, swap, unretire } = await import('./local');
+const { allowedForMe, dealOne, markSeen, packAvailability, listPacks, retire, swap, unretire } = await import('./local');
 const { loadPrompt, prepare } = await import('./store');
 const { baseId } = await import('./deals');
 
@@ -83,6 +83,55 @@ describe('useDeal', () => {
     const again = await open(BEN, daily);
     await act(async () => again.now.release(0));
     expect(again.now.cards[0]!.held).toBe(false);
+  });
+
+  it('taking an answer back keeps the question, even when an older swap arrives late', async () => {
+    const b = await open(BEN, daily);
+    const mine = b.now.cards[0]!.prompt.id;
+    tick();
+    await act(async () => b.now.hold(0));
+    // Ann swapped while offline, not knowing that Ben had answered
+    const other = (await loadPrompt('ds-001'))!;
+    tick();
+    const slot = b.now.slot;
+    await act(async () => void await db.set(shard, `${slot}.s0.1.a`, { k: 'swap', slot, index: 0, at: NOW + 1500, replaces: mine, card: { prompt: other, source: 'pack' } }));
+    expect(b.now.cards[0]).toMatchObject({ held: true, prompt: { id: mine } });
+    tick();
+    await act(async () => b.now.release(0));
+    expect(b.now.cards[0]).toMatchObject({ held: false, swapsLeft: 3, prompt: { id: mine } });
+    tick();
+    await act(async () => b.now.hold(0));
+    expect(b.now.cards[0]).toMatchObject({ held: true, prompt: { id: mine } });
+    await act(async () => b.now.release(0));
+    tick();
+    await act(async () => void expect(b.now.swap(0)).toBe('swapped'));
+    expect(b.now.cards[0]!.prompt.id).not.toBe(mine);
+  });
+
+  it('says why a card is covered: a topic, my dial, or a goodbye with nothing left to swap in', async () => {
+    const closing = { seed: 'c', packs: ['checkin-close'], maxDepth: 2 as const };
+    await prepare(['checkin-close']);
+    const a = await open(ANN, closing);
+    const now0 = a.now.cards[0]!.prompt.id;
+    await act(async () => { for (let i = 1; i <= 6; i += 1) if (`cc-00${i}` !== now0) retire(`cc-00${i}`); });
+    await act(async () => a.now.retire(0));
+    expect(a.now.cards[0]).toMatchObject({ veiled: true, veiledFor: 'retired', held: false });
+    await act(async () => a.now.unveil(0));
+    expect(a.now.cards[0]!.veiled).toBe(false);
+    expect(a.now.cards[0]).not.toHaveProperty('veiledFor');
+    // Ben answers a Wade card; Ann's dial goes to Splash, then she mutes the topic as well
+    const at = { scope: 'why', day: TODAY };
+    const wade = (await loadPrompt('kt-001'))!;
+    actAs(BEN);
+    await db.set(shard, `why.${TODAY}.b.b`, { k: 'base', slot: `why.${TODAY}`, at: 1, seed: 's', cap: 2, recycled: false, cards: [{ prompt: wade, source: 'pack' }], madeWith: { setting: 'any', packs: ['deck-kitchen-table'] } });
+    const b = await open(BEN, null, at);
+    await act(async () => b.now.hold(0));
+    actAs(ANN);
+    await db.set('us-prompt-kit.dials', 'ann', { depth: 1, at: 1 });
+    const deeper = await open(ANN, null, at);
+    expect(deeper.now.cards[0]).toMatchObject({ held: true, veiled: true, veiledFor: 'depth' });
+    await act(async () => void await db.set('us-prompt-kit.mutes', 'ann', { tags: { home: true } }, { private: true }));
+    expect(deeper.now.cards[0]!.veiledFor).toBe('topic');
   });
 
   it('quietly replaces a card on a topic this phone has muted, and shows only the replacement', async () => {

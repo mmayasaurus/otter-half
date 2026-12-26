@@ -133,7 +133,7 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     await step(`the whole gallery at ${width} px: 44 px targets, no sideways scroll`, async () => {
       await a.setViewportSize({ width, height: 844 });
       await goto(a, PAGE);
-      await expect(a.locator('[data-gallery]')).toHaveCount(10);
+      await expect(a.locator('[data-gallery]')).toHaveCount(11);
       const report = await a.evaluate(() => {
         const main = document.querySelector('main');
         const small = [];
@@ -174,6 +174,55 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors, lo
     await a.locator('[data-stage=PromptCard]').nth(3).scrollIntoViewIfNeeded();
     await shot('text-200', { settle: 300 });
   });
+
+  for (const scale of [100, 200]) {
+    await step(`long words at ${scale}%: they break inside their button and the screen`, async () => {
+      await a.setViewportSize({ width: 360, height: 844 });
+      await goto(a, `${PAGE}?only=long`);
+      await expect(a.locator('[data-gallery=long]')).toBeVisible();
+      await a.evaluate((s) => {
+        document.documentElement.style.fontSize = `${s}%`;
+        window.dispatchEvent(new Event('resize'));
+      }, scale);
+      await a.waitForTimeout(300);
+      // The words themselves are measured (a Range), not their boxes: text can spill out of a box that fits.
+      const spills = () => a.evaluate(() => {
+        const found = [];
+        const scope = document.querySelector('[data-stage-overlay]') ?? document.querySelector('main');
+        const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+        const range = document.createRange();
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const el = node.parentElement;
+          if (node.data.trim() === '' || el.closest('.psk-sr-only, .sr-only, .truncate, .oh-screen__title')) continue;
+          const box = el.closest('button, [role=radio], [data-reveal-panel], [data-stage]')?.getBoundingClientRect();
+          range.selectNodeContents(node);
+          for (const r of range.getClientRects()) {
+            const left = Math.max(0, box?.left ?? 0);
+            const right = Math.min(document.documentElement.clientWidth, box?.right ?? Infinity);
+            if (r.width > 1 && (r.left < left - 1 || r.right > right + 1)) {
+              found.push(`${node.data.slice(0, 40)} ${Math.round(r.left)}..${Math.round(r.right)} in ${Math.round(left)}..${Math.round(right)}`);
+            }
+          }
+        }
+        return found;
+      });
+      expect(await a.locator('[data-gallery=long] [data-stage]').count()).toBeGreaterThan(12);
+      const height = await a.evaluate(() => document.querySelector('main').scrollHeight);
+      await a.setViewportSize({ width: 360, height: Math.min(height, 5000) });
+      await shot(`long-${scale}`, { only: 'a' });
+      await a.setViewportSize({ width: 360, height: 844 });
+      expect(await spills()).toEqual([]);
+      const panels = await a.locator('[data-gallery=long] [data-reveal-panel]').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+      expect(panels[1] - panels[0] > 40).toBe(scale === 200); // one under the other, so a name keeps its letters together
+      await a.getByRole('button', { name: 'Pass to a long name' }).click();
+      await expect(a.locator('[data-stage-overlay]')).toBeVisible();
+      await a.waitForTimeout(400);
+      await shot(`long-pass-${scale}`, { only: 'a' });
+      expect(await spills()).toEqual([]);
+      await a.locator('[data-stage-overlay] button').click(); // taller than the screen, it scrolls to its button
+      await expect(a.locator('[data-stage-overlay]')).toHaveCount(0);
+    });
+  }
 
   await step('Pass the Phone covers everything, and only its button leaves', async () => {
     await a.setViewportSize({ width: 390, height: 844 });

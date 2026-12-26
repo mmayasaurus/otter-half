@@ -8,7 +8,7 @@ export { CampScene } from './CampScene';
 export { FrayMascot } from './FrayMascot';
 export { RopewalkScene } from './RopewalkScene';
 export { MooringKnot } from './MooringKnot';
-export { WorldArtGallery } from './Gallery';
+export { WorldArtGallery } from './LazyGallery';
 
 export { AMBER, INK, PAPER, NIGHT_SEA, NIGHT_SKY, REGION_PALETTES, islandFill } from './palette';
 export { WORLD_LAYOUT, MAIN_LINES, starSlot, knotStage } from './geom';

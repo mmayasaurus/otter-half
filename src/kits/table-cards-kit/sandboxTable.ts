@@ -54,7 +54,7 @@ export function stepsBetween(before: TableState, after: TableState, me: Seat): C
   if (after.stock.length < before.stock.length) {
     steps.push(gained.length === 1 ? { t: 'draw', card: gained[0]!, from: 'stock', to: 'hand' } : { t: 'draw', card: HIDDEN, from: 'stock', to: 'opp' });
   } else if (fromDiscard && top !== undefined) {
-    steps.push({ t: 'draw', card: top, from: { zone: 'discard', card: top }, to: gained.length === 1 ? 'hand' : 'opp' });
+    steps.push({ t: 'draw', card: top, from: 'discard', to: gained.length === 1 ? 'hand' : 'opp' });
   }
   const laid = topOf(after.discard);
   if (!fromDiscard && laid !== undefined && laid !== top) {

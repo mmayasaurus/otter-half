@@ -32,6 +32,7 @@
 /* Where it goes when the header band holds buttons; ui/Pill.tsx picks the first spot that covers no control. */
 .eco-pill[data-spot='below'] { top: calc(env(safe-area-inset-top, 0px) + 4.5rem); }
 .eco-pill[data-spot='foot'] { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem); }
+.eco-pill[data-folded] { display: grid; place-items: center; width: 2.75rem; padding: 0; margin-inline: auto 0.75rem; }
 .eco-pill:active { scale: 0.97; }
 .eco-pill:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 3px; }
 @keyframes eco-drop { from { transform: translateY(-140%); } to { transform: none; } }

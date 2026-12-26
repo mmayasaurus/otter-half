@@ -35,13 +35,13 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log }) 
       await expect(warmth(page)).toHaveText('Warmth 30', { timeout: 90_000 });
     });
   });
-  await shot('sides-lookout', { fullPage: true });
+  await shot('sides-lookout');
 
   let key = '';
   await step('the same place and length at the same moment is one boat, and each pays once', async () => {
     await both((page) => goto(page, `${root}/plan/tall-green`));
     await both((page) => page.getByRole('radio', { name: /^Paddle/ }).click());
-    await shot('sides-plan', { fullPage: true });
+    await shot('sides-plan');
     await both((page) => tap(page, /^Send .* off · 10 Warmth$/));
     await both((page) => expect(id(page, 'away')).toBeVisible({ timeout: 20_000 }));
     const ids = phones.map(idOf);
@@ -63,7 +63,7 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log }) 
   await step('A unpacks and seals; B only knows that there is something sealed', async () => {
     const shy = await traits(a);
     await toQuestion(a);
-    await shot('sides-loot', { only: 'a', fullPage: true });
+    await shot('sides-loot', { only: 'a' });
     await tap(a, 'Next');
     await id(a, 'reply-a').click();
     await a.getByRole('textbox').fill('one very good crab');

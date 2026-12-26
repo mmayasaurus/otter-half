@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GLYPH_PATHS } from './glyphs';
-import { SEA_TOKENS, SEA_TOKEN_ORDER, parseHex, tokenLabel, tokenSet, type SeaTokenId } from './palette';
+import {
+  FRAME_COLORS, GHOST_EDGES, PLANK_TONES, SEA_TOKENS, SEA_TOKEN_ORDER, WATER_COLORS, parseHex, tokenLabel, tokenSet, type SeaTokenId,
+} from './palette';
 
 type V3 = [number, number, number];
 const IDENTITY: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -33,6 +35,23 @@ function worstPair(ids: readonly SeaTokenId[]): number {
 }
 const luminance = (hex: string) => { const [r, g, b] = linear(hex); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((p, q) => q - p) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('ghost planks', () => {
+  it.each(['day', 'night'] as const)('outlines every tone clearly on every %s well', (theme) => {
+    const { sand, deck } = FRAME_COLORS[theme];
+    const { top, bottom } = WATER_COLORS[theme];
+    for (const tone of PLANK_TONES) {
+      for (const [well, color] of Object.entries({ sand, deck, 'water top': top, 'water bottom': bottom })) {
+        expect(contrast(GHOST_EDGES[theme][tone], color), `${tone} on ${well}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});
+
 describe('sea tokens', () => {
   it('keeps every pair apart for all four kinds of vision', () => {
     for (let n = 2; n <= 6; n++) expect(worstPair(tokenSet(n))).toBeGreaterThanOrEqual(13);
@@ -41,8 +60,7 @@ describe('sea tokens', () => {
 
   it('keeps every glyph readable on its fill', () => {
     for (const t of Object.values(SEA_TOKENS)) {
-      const [a, b] = [luminance(t.fill), luminance(t.ink)].sort((p, q) => q - p) as [number, number];
-      expect((a + 0.05) / (b + 0.05), t.id).toBeGreaterThanOrEqual(4);
+      expect(contrast(t.fill, t.ink), t.id).toBeGreaterThanOrEqual(4);
     }
   });
 

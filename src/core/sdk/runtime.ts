@@ -115,7 +115,16 @@ function consumeDevToken(): void {
 
 let clockOffset = 0;
 let clockRtt = Infinity;
-let clockAt = 0;
+let clockAt = 0; // performance.now() of the accepted sample
+/** `Date.now() - performance.now()` when the offset was last known to be right. */
+let clockMark: number | null = null;
+
+/** performance.now(), or the wall clock where there is none. */
+const steadyNow = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
+const clockGap = (): number => Date.now() - steadyNow();
+
+/** The phone's clock was set by hand since the last sample, or the phone slept: both look the same from here. */
+const clockMoved = (): boolean => clockMark !== null && Math.abs(clockGap() - clockMark) > 2_000;
 
 /** Server-synchronised epoch milliseconds. Use instead of Date.now(). */
 export function now(): number {
@@ -125,19 +134,47 @@ export function now(): number {
 /** Unique, time-sortable id — the same order on both phones. */
 export const newId = createIdGenerator(now);
 
-function clockSample(serverNow: number, sentAt: number, receivedAt: number): void {
-  const rtt = Math.max(0, receivedAt - sentAt);
-  if (!Number.isFinite(serverNow) || rtt > 15_000) return;
-  // prefer the sample with the shortest round trip, but let it age out
-  if (rtt > clockRtt && receivedAt - clockAt < 10 * 60_000) return;
+function clockSample(serverNow: number, rtt: number, receivedAt: number): void {
+  if (!Number.isFinite(serverNow)) return;
+  const offset = Math.round(serverNow + rtt / 2 - receivedAt);
+  if (clockMoved()) {
+    // An answer that agrees with the old offset means the phone only slept: the better sample stays. Anything else is
+    // taken however slow it was, because the old offset is wrong by at least two seconds.
+    clockMark = clockGap();
+    if (Math.abs(offset - clockOffset) <= rtt / 2 + 250) return;
+  } else {
+    // Prefer the sample with the shortest round trip, but let it age out.
+    if (rtt > 15_000 || (rtt > clockRtt && steadyNow() - clockAt < 10 * 60_000)) return;
+    clockMark = clockGap();
+  }
   clockRtt = rtt;
-  clockAt = receivedAt;
-  clockOffset = Math.round(serverNow + rtt / 2 - receivedAt);
+  clockAt = steadyNow();
+  clockOffset = offset;
   try {
     storageOf('local')?.setItem(K_CLOCK, String(clockOffset));
   } catch {
     // ignore
   }
+}
+
+let clockAsk: Promise<number | null> | null = null;
+let clockAskedAt = -Infinity;
+
+/** Asks the server for its time and corrects now(). Resolves with that time, or null when it cannot be reached. */
+function syncClock(): Promise<number | null> {
+  clockAskedAt = steadyNow();
+  clockAsk ??= request<{ now: number }>('GET', '/api/time', { auth: false })
+    .then(() => now())
+    .catch(() => null)
+    .finally(() => {
+      clockAsk = null;
+    });
+  return clockAsk;
+}
+
+/** Runs every second while connected: a clock that was set by hand is noticed without leaving the app. */
+function watchClock(): void {
+  if (clockMoved() && steadyNow() - clockAskedAt > 5_000) void syncClock();
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -170,7 +207,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
     body = JSON.stringify(opts.body);
     headers['Content-Type'] = 'application/json';
   }
-  const sentAt = Date.now();
+  const sentAt = steadyNow();
   let res: Response;
   try {
     const signal = AbortSignal.timeout(opts.raw ? UPLOAD_TIMEOUT : REQUEST_TIMEOUT);
@@ -178,6 +215,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
   } catch {
     throw new OfflineError();
   }
+  const rtt = steadyNow() - sentAt;
   const receivedAt = Date.now();
   let data: unknown = null;
   const isJsonBody = (res.headers.get('content-type') ?? '').includes('application/json');
@@ -199,7 +237,7 @@ export async function request<T>(method: string, path: string, opts: RequestOpts
     });
   }
   const serverNow = (data as { now?: unknown } | null)?.now;
-  if (typeof serverNow === 'number') clockSample(serverNow, sentAt, receivedAt);
+  if (typeof serverNow === 'number') clockSample(serverNow, rtt, receivedAt);
   return data as T;
 }
 
@@ -741,6 +779,12 @@ export const connection = {
       connectionSubs.delete(cb);
     };
   },
+  /**
+   * Asks the server for its time now and corrects now() with it. Resolves with the server's time, or null when it
+   * cannot be reached. The SDK does this by itself on every connection, when the app comes back to the foreground and
+   * when the phone's clock jumps; call it only before a decision that a wrong clock must not make (opening a letter).
+   */
+  syncClock,
 };
 
 // ---------------------------------------------------------------------------------------------------------
@@ -769,6 +813,7 @@ function setPartnerPresence(p: WirePresence | null): void {
   for (const fn of [...presenceSubs]) fn();
 }
 
+/** The partner's presence outside React; the same values as usePresence(). */
 export const presence = {
   get: (): Presence => partnerPresence,
   subscribe(cb: Listener): () => void {
@@ -968,10 +1013,13 @@ function onServerMessage(msg: ServerMsg, since: number | null, e: SyncEngine): v
       if (pingTimer) clearInterval(pingTimer);
       pingTimer = setInterval(() => ping(PONG_WITHIN), PING_EVERY);
       if (routeTimer) clearInterval(routeTimer);
-      routeTimer = setInterval(() => sendPresence(false), 1_000);
+      routeTimer = setInterval(() => {
+        sendPresence(false);
+        watchClock();
+      }, 1_000);
       e.handleReady(msg.seq, msg.resync, since);
       updateConnection();
-      void request<{ now: number }>('GET', '/api/time', { auth: false }).catch(() => undefined);
+      void syncClock();
       return;
     }
     case 'changes':
@@ -1090,8 +1138,10 @@ function boot(): void {
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    if (socket && socketReady) ping(5_000);
-    else {
+    if (socket && socketReady) {
+      ping(5_000);
+      void syncClock(); // the clock may have been changed in the phone's settings; a new connection asks by itself
+    } else {
       reconnectAttempt = 0;
       connect();
     }

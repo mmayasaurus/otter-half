@@ -1,14 +1,21 @@
 // The Together profile — pure rules (spec 4.2): defaults, device guesses, patch limits, zone drift.
-import { isValidDay } from './days';
+import { addYears, isValidDay } from './days';
 import { DEFAULT_QUIET, isValidZone } from './zones';
 import { REGION_CURRENCY, SUNDAY_REGIONS } from './content/copy';
-import type { PlaceInfo, ProfilePatch, TogetherProfile } from './types';
+import { cut } from './text';
+import type { LocalDay, PlaceInfo, ProfilePatch, TogetherProfile } from './types';
 
 export const PLACE_LABEL_MAX = 40;
 
 export const PROFILE_DEFAULTS: TogetherProfile = Object.freeze({
   apartMode: false, places: {}, weekStartsOn: 1, jarDay: 0, currency: 'USD',
 }) as TogetherProfile;
+
+/** How long two people can have been together. Older dates are a slip of the keyboard, like the year 0202. */
+export const SINCE_YEARS_MAX = 80;
+export const earliestSince = (today: LocalDay): LocalDay => addYears(today, -SINCE_YEARS_MAX);
+/** A usable "together since", whatever today is: no year that was only half typed. */
+export const isSinceDay = (day: unknown): day is LocalDay => isValidDay(day) && day >= '1900-01-01';
 
 const WEEKDAY = (n: unknown): n is TogetherProfile['jarDay'] => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 6;
 
@@ -23,6 +30,7 @@ export function readProfile(stored: Partial<TogetherProfile> | null | undefined)
     currency: typeof s.currency === 'string' && s.currency ? s.currency : PROFILE_DEFAULTS.currency,
   };
   if (s.togetherSince && isValidDay(s.togetherSince)) out.togetherSince = s.togetherSince;
+  if (typeof s.sinceSetAt === 'number' && Number.isFinite(s.sinceSetAt)) out.sinceSetAt = s.sinceSetAt;
   return out;
 }
 
@@ -52,7 +60,7 @@ export function cleanPatch(patch: ProfilePatch): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   if (patch.togetherSince !== undefined) {
     if (patch.togetherSince === null) out.togetherSince = null;
-    else if (isValidDay(patch.togetherSince)) out.togetherSince = patch.togetherSince;
+    else if (isSinceDay(patch.togetherSince)) out.togetherSince = patch.togetherSince;
   }
   if (patch.apartMode !== undefined) out.apartMode = patch.apartMode === true;
   if (patch.weekStartsOn !== undefined) out.weekStartsOn = patch.weekStartsOn;
@@ -62,7 +70,7 @@ export function cleanPatch(patch: ProfilePatch): Record<string, unknown> {
     const places: Record<string, Record<string, unknown>> = {};
     for (const [member, place] of Object.entries(patch.places)) {
       const p: Record<string, unknown> = {};
-      if (place.label !== undefined) p.label = String(place.label ?? '').trim().slice(0, PLACE_LABEL_MAX).trim() || null;
+      if (place.label !== undefined) p.label = cut(String(place.label ?? ''), PLACE_LABEL_MAX) || null;
       if (place.tz !== undefined && isValidZone(place.tz)) p.tz = place.tz;
       if (place.followDevice !== undefined) p.followDevice = place.followDevice === true;
       if (place.quiet !== undefined) p.quiet = place.quiet ?? null;

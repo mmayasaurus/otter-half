@@ -44,8 +44,30 @@ describe('wildcards', () => {
       expect(c.needs?.includes('drawing') ?? false, c.id).toBe(c.act === 'draw');
       // These needs are only ever met when the two are together, so the card has to say so.
       if (c.needs?.some((n) => n === 'movement' || n === 'props')) expect(setting(c), c.id).toBe('together');
-      if (c.needs?.includes('movement')) expect(c.text, c.id).toMatch(/seated|if that's easier|let two fingers|sit like one/);
+      if (c.needs?.includes('movement')) expect(c.text, c.id).toMatch(/seated|if that’s easier|let two fingers|sit like one/);
     }
+  });
+});
+
+describe('both packs', () => {
+  const all: Card<{ text: string }>[] = [...wildcards, ...surfacing];
+
+  it('ask nobody to get up without the movement tag', () => {
+    // "Moving about" can be left out, but only cards that carry the need are. The rest must work from a seat.
+    const moving = /\b(fetch|hunt|tidy|walk|stand|standing|step|jump|climb|kneel|get up|go to|search|move around|look out of|find(?! it))\b/i;
+    const seated = /within reach|from (where you sit|your( own)? seat|a window or from right where you are)|seated|sit like one|let two fingers|pointing is enough/i;
+    for (const c of all) {
+      if (!moving.test(c.text)) continue;
+      expect(seated.test(c.text), `${c.id}: ${c.text}`).toBe(true);
+    }
+  });
+
+  it('never ask for a photo, which can be left out too', () => {
+    for (const c of all) if (!c.needs?.includes('camera')) expect(c.text, c.id).not.toMatch(/\b(send|take|snap|share)\b.*\b(photo|picture|selfie)\b/i);
+  });
+
+  it('use the same punctuation throughout', () => {
+    for (const c of all) expect(c.text, c.id).not.toMatch(/\p{L}'\p{L}|'\s|\.\.\.|\s--?\s/u);
   });
 });
 

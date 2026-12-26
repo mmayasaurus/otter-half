@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { localDay } from '@/core/days';
 import { getPref, usePref } from '@/core/prefs';
-import { db, now, session, useCollection, useConnection, useDoc, useMe, usePartner, usePresence, useSession, useSpace, type Doc } from '@/core/sdk';
+import { db, now, session, useCollection, useDoc, useMe, usePartner, usePresence, useSession, useSpace, type Doc } from '@/core/sdk';
 import {
   ANSWERS_PREF, INVITES, INVITES_PER_DAY, MAX_PINS, ME, NO_ANSWERS, OPENED, PINS, REINVITE_MS,
   answerInvite, isShown, noteOurShelf, ownId, pinView, recentIds, sendInvite, sentOn, writePins, type PinView, type StoredInvite,
@@ -11,6 +11,7 @@ import { featuredFor } from './featured';
 import { filterFeatures } from './filter';
 import { getHubFeature, listFeatures, useVisible } from './features';
 import { useWaitingTurns } from './ports';
+import { isAtSea, useAtSea } from './sea';
 import { isNew, rankFeatures } from './suggest';
 import type {
   Favorites, FeatureFilter, Featured, HubFeature, HubInvite, HubMe, HubOpened, HubPin, InviteState, InviteWhen,
@@ -181,12 +182,6 @@ export function useDaySeed(): { seed: string; day: string } {
   return { seed: `${space.id}|${me.id}|${day}`, day };
 }
 
-let lastOnline = true;
-/** HubRuntime reports the connection here, for suggest(). */
-export function noteOnline(online: boolean): void {
-  lastOnline = online;
-}
-
 /** Ranked ideas from what this phone has loaded so far; whatever is missing counts as empty. Not a hook. */
 export function suggest(ctx: SuggestCtx): HubFeature[] {
   const { me, partner, space } = session.get();
@@ -199,7 +194,7 @@ export function suggest(ctx: SuggestCtx): HubFeature[] {
     myPins: pins.ids,
     ourPins: pins.ours,
     featured: [game, together].filter((id): id is string => id !== null),
-    online: lastOnline,
+    online: !isAtSea(),
     nowMs: now(),
   }, ctx);
 }
@@ -209,7 +204,7 @@ export function useSignals(): RankSignals {
   const { opened } = useOpened();
   const { ids, ours } = usePins();
   const { game, together } = useFeatured();
-  const { online } = useConnection();
+  const online = !useAtSea();
   const nowMs = useClock();
   return useMemo(
     () => ({
@@ -247,11 +242,11 @@ export function useTileBadges(id: string): TileBadges {
   const pins = usePins();
   const turn = useWaitingTurns().find((w) => w.featureId === id)?.count ?? 0;
   const invited = useIncoming(id) !== null;
-  const { online } = useConnection();
+  const sea = useAtSea();
   const at = useClock(60_000);
   const fresh = isNew(id, hubMe, openedIdsOnce(opened, features, me.id, null), at);
   const pin = pins.ours.includes(id) ? 'ours' : pins.ids.includes(id) ? 'mine' : null;
-  const atSea = online || !feature ? null : feature.offlineSolo ? 'ok' : 'needs-signal';
+  const atSea = !sea || !feature ? null : feature.offlineSolo ? 'ok' : 'needs-signal';
   return useMemo(() => ({ turn, invited, isNew: fresh, fresh: false, pin, atSea }), [turn, invited, fresh, pin, atSea]);
 }
 
@@ -294,9 +289,14 @@ export function useInvite(featureId: string): InviteState {
   );
 }
 
-/** A device counter that starts over each day, so reopening Surprise never repeats the same first pick. */
+/** What Surprise has done today on this device: a counter, and what each opening of the sheet showed first. */
 export const SURPRISE_PREF = 'hub.surprise';
-export function readRoll(day: string): number {
-  const saved = getPref<{ day: string; roll: number } | null>(SURPRISE_PREF, null);
-  return saved?.day === day ? saved.roll : 0;
+export interface SurpriseDay {
+  day: string;
+  roll: number;
+  firsts: string[];
+}
+export function readSurprise(day: string): SurpriseDay {
+  const saved = getPref<Partial<SurpriseDay> | null>(SURPRISE_PREF, null);
+  return saved?.day === day ? { day, roll: saved.roll ?? 0, firsts: saved.firsts ?? [] } : { day, roll: 0, firsts: [] };
 }

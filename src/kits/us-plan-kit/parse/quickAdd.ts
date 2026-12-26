@@ -4,16 +4,17 @@
 //
 // When in doubt, do not parse: a missed chip costs one tap on a ghost button, a wrong chip costs trust.
 import {
-  addDays, addMonths, clampMonthDay, dayFromParts, isLocalDay, nextWeekOf, partsOf, weekdayOf, weekendOf,
+  addDays, addMonths, clampMonthDay, dayFromParts, isLocalDay, nextWeekOf, partsOf, startOfWeek, weekdayOf,
+  weekendOf,
 } from '../days';
-import { normalizeName } from '../names';
+import { foldMarks, normalizeName } from '../names';
 import { normalizeRepeat } from '../repeat';
 import type {
   ClockTime, LocalDay, QuickAddContext, QuickAddKind, QuickAddResult, QuickAddToken, RepeatRule, Unit, Who,
 } from '../types';
 import {
-  AFTER_DONE_TAILS, BLOCKED_AFTER_NUMBER, BLOCKED_AFTER_WEEKDAY, DAY_ABSORBERS, DAY_WORDS, MEASURE_UNITS, MONTHS,
-  REPEAT_UNIT_WORDS, REPEAT_WORDS, TIME_ABSORBERS, TIME_WORDS, TIME_WORD_LEADERS, UNIT_WORDS, UNTIL_WORDS,
+  AFTER_DONE_TAILS, BLOCKED_AFTER_NUMBER, BLOCKED_AFTER_ORDINAL, BLOCKED_AFTER_WEEKDAY, DAY_ABSORBERS, DAY_WORDS,
+  MEASURE_UNITS, MONTHS, PAST_LEADERS, REPEAT_UNIT_WORDS, REPEAT_WORDS, TIME_ABSORBERS, TIME_WORDS, TIME_WORD_LEADERS, UNIT_WORDS, UNTIL_WORDS,
   WEEKDAY_FULL, WEEKDAY_LEADERS, WEEKDAY_SEPARATORS, WEEKDAY_SHORT, WHO_BOTH, WHO_ME, WHO_PARTNER,
 } from './lexicon';
 import type { RepeatUnit } from './lexicon';
@@ -145,7 +146,7 @@ function takeList(line: Line): string | undefined {
 }
 
 function fold(s: string): string {
-  return s.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase().trim();
+  return foldMarks(s).toLowerCase().trim();
 }
 
 function takeWho(line: Line, ctx: QuickAddContext): Who | undefined {
@@ -229,8 +230,14 @@ function nextMonthDay(monthDay: number | 'last', from: LocalDay): LocalDay {
   return clampMonthDay(next.y, next.m, monthDay);
 }
 
-/** monthDate [ year4 ] | isoDate, starting at word i. */
-function writtenDateAt(line: Line, i: number): { last: number; resolve: (from: LocalDay) => LocalDay } | null {
+interface WrittenDate { last: number; resolve: (from: LocalDay) => LocalDay }
+
+/** [ weekday ] monthDate [ year4 ] | [ weekday ] isoDate, starting at word i. The written date decides, not the weekday. */
+function writtenDateAt(line: Line, i: number): WrittenDate | null {
+  return plainDateAt(line, weekdayWord(line.at(i)) === undefined ? i : i + 1);
+}
+
+function plainDateAt(line: Line, i: number): WrittenDate | null {
   const w = line.at(i);
   if (isLocalDay(w)) return { last: i, resolve: () => w };
   const md = monthDateAt(line, i);
@@ -454,8 +461,13 @@ function rangeAt(line: Line, i: number): { last: number; value: TimeMatch } | nu
   }
   if (!start) return null;
   let from = start.minutes;
-  if (from > end.minutes && !start.sure) from = (from + 720) % 1440;
-  const minutes = end.minutes - from;
+  let { sure } = start;
+  if (from > end.minutes && !sure) {
+    from = (from + 720) % 1440;
+    sure = endHalf !== undefined; // "11-1am" can only mean from eleven at night
+  }
+  // Two clear times with the end first run past midnight, as in the time editor: "11pm-1am" is two hours.
+  const minutes = end.minutes - from + (from > end.minutes && sure && end.sure ? 1440 : 0);
   const value: TimeMatch = { time: clockText(from) };
   if (minutes >= 5 && minutes <= 1439) value.minutes = minutes;
   return { last, value };
@@ -511,12 +523,36 @@ function dayAt(line: Line, i: number, ctx: QuickAddContext): { last: number; val
     return led || line.isFirst(j) || line.isLast(j) ? short : undefined;
   };
   const comingWeekday = (wd: number): LocalDay => addDays(today, (wd - weekdayOf(today) + 7) % 7);
+  // "sat 6 feb", "sat 6th": a weekday together with its date is one day, and the date says which.
+  const datedWeekdayAt = (j: number): { last: number; value: LocalDay } | null => {
+    const wd = weekdayWord(line.at(j));
+    if (wd === undefined) return null;
+    const written = writtenDateAt(line, j);
+    if (written) return hit(written.last, written.resolve(today));
+    const at = line.at(j + 1) === 'the' ? j + 2 : j + 1;
+    const nth = ordinalWord(line.at(at));
+    if (nth === null || BLOCKED_AFTER_ORDINAL.includes(line.at(at + 1))) return null;
+    const d = nextMonthDay(nth, today);
+    return weekdayOf(d) === wd ? hit(at, d) : null;
+  };
+  /** "sat 7pm 6 feb": the date after the time says which day, so the weekday alone must not win. */
+  const datedLater = (j: number): boolean => {
+    let k = j + 1;
+    while (line.words[k]?.claimed) k++;
+    return k > j + 1 && plainDateAt(line, k) !== null;
+  };
 
   const offset = look(DAY_WORDS, w);
   if (offset !== undefined) return hit(i, addDays(today, offset));
-  if (w === 'weekend') return hit(i, weekendOf(today));
+  const before = line.words[i - 1];
+  // "last friday", "the weekend after next": some other one than the coming, so better left as text.
+  const another = (before !== undefined && !before.claimed && PAST_LEADERS.includes(before.low))
+    || (next === 'after' && line.at(i + 2) === 'next');
+  if (w === 'weekend') return another ? null : hit(i, weekendOf(today));
   if (w === 'this') {
     if (next === 'weekend') return hit(i + 1, weekendOf(today));
+    const dated = datedWeekdayAt(i + 1);
+    if (dated) return dated;
     const wd = weekdayAt(i + 1);
     return wd === undefined ? null : hit(i + 1, comingWeekday(wd));
   }
@@ -524,6 +560,10 @@ function dayAt(line: Line, i: number, ctx: QuickAddContext): { last: number; val
     const nextWeek = nextWeekOf(today, ctx.weekStartsOn);
     if (next === 'week') return hit(i + 1, nextWeek);
     if (next === 'month') return hit(i + 1, addMonths(`${today.slice(0, 8)}01`, 1));
+    // The Saturday after the coming (or current) weekend, whichever day the week starts on.
+    if (next === 'weekend') return hit(i + 1, addDays(startOfWeek(weekendOf(today), 1), 12));
+    const dated = datedWeekdayAt(i + 1);
+    if (dated) return dated;
     const wd = weekdayAt(i + 1);
     return wd === undefined ? null : hit(i + 1, addDays(nextWeek, (wd - ctx.weekStartsOn + 7) % 7));
   }
@@ -534,14 +574,22 @@ function dayAt(line: Line, i: number, ctx: QuickAddContext): { last: number; val
     return hit(i + 2, unit === 'month' ? addMonths(today, n) : addDays(today, unit === 'week' ? 7 * n : n));
   }
   if (w === 'the') {
+    if (next === 'weekend') return line.at(i + 2) === 'after' ? null : hit(i + 1, weekendOf(today));
     const nth = ordinalWord(next);
     return nth === null ? null : hit(i + 1, nextMonthDay(nth, today));
   }
   if (w === 'end' && next === 'of' && line.at(i + 2) === 'month') return hit(i + 2, nextMonthDay('last', today));
+  const dated = datedWeekdayAt(i);
+  if (dated) return dated;
   const wd = weekdayAt(i);
-  if (wd !== undefined) return hit(i, comingWeekday(wd));
-  const written = writtenDateAt(line, i);
-  return written ? hit(written.last, written.resolve(today)) : null;
+  if (wd !== undefined) return another || datedLater(i) ? null : hit(i, comingWeekday(wd));
+  const written = plainDateAt(line, i);
+  if (!written) return null;
+  const value = written.resolve(today);
+  // "6 feb, sat": the weekday behind the date belongs to it when the two agree.
+  const after = weekdayWord(line.at(written.last + 1));
+  const agrees = after === weekdayOf(value) && !isBlockedWeekday(line, written.last + 1, line.at(written.last + 1));
+  return hit(agrees ? written.last + 1 : written.last, value);
 }
 
 function takeDay(line: Line, ctx: QuickAddContext): LocalDay | undefined {
@@ -551,6 +599,7 @@ function takeDay(line: Line, ctx: QuickAddContext): LocalDay | undefined {
       const led = dayAt(line, i + 2, ctx);
       if (led) return led;
     }
+    if ((w === 'at' || w === 'over') && line.at(i + 1) === 'the' && line.at(i + 2) === 'weekend') return dayAt(line, i + 1, ctx);
     if (DAY_ABSORBERS.includes(w)) return dayAt(line, i + 1, ctx);
     return dayAt(line, i, ctx);
   });

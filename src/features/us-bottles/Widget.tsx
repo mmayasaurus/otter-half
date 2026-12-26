@@ -11,7 +11,7 @@ import { useBay, useBottleUs, useCapsules, useNoticeRunner, useNotesLoading, use
 export default function Widget(): ReactElement {
   const nav = useNav();
   const us = useBottleUs();
-  const groups = useBay(us.today, us.myTz);
+  const groups = useBay(us.myTz);
   const loading = useNotesLoading();
   const { capsules } = useCapsules();
   useNoticeRunner(us, useSent(), capsules);

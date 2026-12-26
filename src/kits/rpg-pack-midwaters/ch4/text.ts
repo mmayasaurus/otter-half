@@ -9,7 +9,7 @@ export const lines: Record<string, string> = {
   'ch4-c2-insync': 'You each said it at the same moment, and then each pretended you had not.',
   'ch4-c2-split': 'Two good answers. The current takes the book gently one way; the next call goes the other.',
   // Logbook pages (spec 6.8): two hands, both signed H.
-  'ch4-hh-1': 'For whichever two of you find this. We kept this log in turns. H. does the weather. H. does everything else. We have never agreed which is which.',
+  'ch4-hh-1': 'For whichever two of you find this. We kept this log in turns: H. does the weather, and H. does everything else. We have never agreed which is which.',
   'ch4-hh-2': 'Day 40. H. says a line only stays tight if somebody at each end is leaning a little. I said that sounded tiring. H. said, not if you both do it. H.',
   'ch4-hh-3': 'Every line we have walked is tied to another. We followed it back once, most of the way. There is a first one. We are not saying where. It likes its privacy. H. and H.',
 };

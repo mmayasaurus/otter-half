@@ -12,3 +12,5 @@ about: { ...ref, module: 'us-almanac' }
 ```
 
 The keepsake's `source` and every key must stay as they are, so nothing is rewarded or kept twice.
+
+**Done** by the kit's owner: `housekeeping.ts` passes `about: { ...ref, module: 'us-almanac' }`. Nothing is open here.

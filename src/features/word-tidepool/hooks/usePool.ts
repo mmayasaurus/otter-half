@@ -133,7 +133,8 @@ export function usePool(poolId: string) {
     void (async () => {
       // Each word once per round of trying, including the ones that join while it runs.
       const tried = new Set<string>();
-      for (let word = waiting.current[0]; word !== undefined; word = waiting.current.find((w) => !tried.has(w))) {
+      const untried = (): string | undefined => waiting.current.find((w) => !tried.has(w));
+      for (let word = untried(); word !== undefined; word = untried()) {
         const next = word;
         tried.add(next);
         await extra('netting a word', () => claim(next));

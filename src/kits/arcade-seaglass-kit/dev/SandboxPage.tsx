@@ -134,6 +134,9 @@ function Play({ name, seed, setName, setSeed, query }: {
       <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
         <ObjectiveBar state={hud} />
         <MovesPill movesLeft={hud.movesLeft} />
+      </div>
+      {/* A line of its own: a HUD that wraps while the board plays would move the board under the finger. */}
+      <div className="flex px-3 empty:hidden">
         {level.current && <CurrentMarker spec={level.current} movesUntil={hud.currentIn} />}
       </div>
       <SwapBoard

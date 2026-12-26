@@ -8,6 +8,7 @@ import { Button, IconButton, cx } from '@/core/ui';
 import { Bottle, FeatureIcon, PinMark } from './art';
 import { FeatureSheet } from './FeatureSheet';
 import { preloadFeature } from './features';
+import { useWhenGone } from './gone';
 import { openFeature, useSheetOpener, useTap } from './open';
 import { MODEL_LABELS, timeLabel } from './shelves';
 import { useFeature, useTileBadges } from './stores';
@@ -64,6 +65,7 @@ export function FeatureTile({ id, size = 'md', onPress, badges: show = 'auto' }:
   const openSheet = fromPage ?? (() => setOwn(true));
   const tap = useTap(openSheet);
   const press = useRef<{ timer: number; long: boolean }>({ timer: 0, long: false });
+  useWhenGone(feature !== undefined, () => setOwn(false));
   if (!feature) return null;
 
   const badges = show === 'none' ? NO_BADGES : live;
@@ -74,7 +76,8 @@ export function FeatureTile({ id, size = 'md', onPress, badges: show = 'auto' }:
   const iconSize = small ? 48 : big ? 56 : 40;
 
   const icon = (
-    <span className="relative inline-block shrink-0">
+    // Never stretched: the badges belong to the icon's corners, clear of the info button.
+    <span className="relative w-fit shrink-0">
       <FeatureIcon feature={feature} size={iconSize} />
       <span className="absolute -right-1.5 -top-1.5">
         <CornerBadge badges={badges} color={partner?.color} />
@@ -97,7 +100,7 @@ export function FeatureTile({ id, size = 'md', onPress, badges: show = 'auto' }:
           'relative flex h-full w-full select-none rounded-card transition-transform duration-[80ms] ease-squish active:scale-[0.96] [-webkit-touch-callout:none]',
           small ? 'min-h-[92px] flex-col items-center gap-1.5 px-0.5 py-1.5 text-center' : 'border border-line bg-surface p-3 text-left shadow-card',
           !small && !big && 'min-h-[116px] flex-col gap-1.5',
-          big && 'min-h-[136px] items-center gap-3.5 pr-4 pb-16',
+          big && 'min-h-[136px] items-center gap-3.5 pt-4 pr-4 pb-16',
         )}
         onPointerDown={() => {
           preloadFeature(id);

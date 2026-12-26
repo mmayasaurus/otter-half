@@ -82,7 +82,7 @@ function TodayCard({ onEntry }: { onEntry(e: AlmanacEntry): void }): ReactElemen
 
 /** A row's second line with a badge under it: beside it, the badge would squeeze the words out at large text sizes. */
 function Noted({ line, note }: { line: string; note: string }): ReactElement {
-  return <span className="flex flex-col items-start gap-1.5"><span>{line}</span><Badge tone="accent">{note}</Badge></span>;
+  return <span className="flex min-w-0 flex-col items-start gap-1.5"><span className="max-w-full [overflow-wrap:anywhere]">{line}</span><Badge tone="accent">{note}</Badge></span>;
 }
 
 function BigRows(): ReactElement {

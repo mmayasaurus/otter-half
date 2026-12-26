@@ -1,6 +1,6 @@
 // Threads and reactions — pure rules (spec 4.6).
 import type { Doc } from '@/core/sdk';
-import { cut } from './keepRules';
+import { clip, cut } from './text';
 import type { Comment, MemberId, UsRef } from './types';
 
 export const COMMENT_MAX = 500;
@@ -23,7 +23,7 @@ export interface ReactionDoc { key: string; by: MemberId; emoji: string; at: num
 
 /** Text or a sticker, not both (a sticker wins). Null when there is nothing to post. */
 export function commentBody(c: { text?: string; sticker?: string }): { text: string } | { sticker: string } | null {
-  if (typeof c.sticker === 'string' && c.sticker) return { sticker: c.sticker.slice(0, 40) };
+  if (typeof c.sticker === 'string' && c.sticker) return { sticker: clip(c.sticker, 40) };
   const text = typeof c.text === 'string' ? cut(c.text, COMMENT_MAX) : '';
   return text ? { text } : null;
 }

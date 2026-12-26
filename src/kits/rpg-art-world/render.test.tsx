@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
 // What the drawings promise: states, callbacks, names, fallbacks, colours and size. Looks are judged by eye in the gallery.
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -9,13 +11,17 @@ import { normalizeLook } from '@/kits/rpg-art';
 import type { MarkId } from '@/kits/rpg-engine';
 import {
   AMBER, CampScene, FrayMascot, INK, LooseEnd, MAIN_LINES, MooringKnot, NpcPortrait, PAPER, RegionBackdrop, RopewalkScene, SnarlCenter, SnarlFigure,
-  WORLD_ART_PLANNED, WorldArtGallery, WorldMap, describeBackdrop, describeCamp, describeFray, describeLooseEnd, describeNpc, describeRopewalk, describeSnarl,
+  WORLD_ART_PLANNED, WorldMap, describeBackdrop, describeCamp, describeFray, describeLooseEnd, describeNpc, describeRopewalk, describeSnarl,
   describeWorldMap, starSlot,
 } from '.';
 import { CAMP } from './CampScene';
+import { WorldArtGallery } from './Gallery';
 import { REGION_IDS } from './geom';
 import { CAST_IDS, FAMILY_IDS, FOLK_IDS, SNARL_IDS, STATION_IDS, WEATHER_IDS } from './ids';
 import type { FrayMood, KnotView, LooseEndMood, NpcExpression, WorldMapIsland, WorldMapLine } from './types';
+
+// Many tests here draw every id in every state; on a busy machine that takes longer than the default five seconds.
+vi.setConfig({ testTimeout: 90_000 });
 
 const motion = vi.hoisted(() => ({ reduced: false }));
 vi.mock('@/core/fx', async (load) => ({ ...(await load<object>()), useReducedMotion: () => motion.reduced }));
@@ -497,6 +503,28 @@ describe('every component', () => {
     // That works because every animation in the stylesheet asks for .rw-live: see art.test.ts.
   });
 
+  it('keeps a whole untangling light: under 400 elements and at most 24 loops', () => {
+    const css = readFileSync('src/kits/rpg-art-world/world.css', 'utf8');
+    const loops = [...css.matchAll(/^\.rw-live (\.[\w-]+) \{[^}]*infinite/gm)].map((m) => m[1]!);
+    expect(loops.length).toBeGreaterThan(15);
+    const cost = (weather: string, figures: ReactNode): [number, number] => {
+      show(<div><RegionBackdrop regionId="greenhush" variant="battle" weather={weather} />{figures}</div>);
+      return [roots().reduce((n, s) => n + count(s), 0), all(loops.join(',')).length];
+    };
+    const ends = (mood: LooseEndMood): ReactNode => ['ravels', 'squalls', 'dawdles', 'tin-things'].map((f) => <LooseEnd key={f + mood} defId={f} family={f} tier={2} mood={mood} marks={MARKS} />);
+    for (const [name, figures] of [
+      ['tangled', ends('tangled')], ['wary', ends('wary')], ['winding-up', ends('winding-up')], ['settled', ends('settled')],
+      ...[...SNARL_IDS, 'misfile'].flatMap((id) => [0, 3].flatMap((windUpIn) => [false, true].map((staggered) =>
+        [`${id} ${windUpIn} ${staggered}`, <SnarlFigure key={id} snarlId={id} phase={0} knots={[]} windUpIn={windUpIn} staggered={staggered} />] as const))),
+    ] as const) {
+      for (const weather of WEATHER_IDS) {
+        const [elements, running] = cost(weather, figures);
+        expect(elements, `${name}, ${weather}`).toBeLessThan(400);
+        expect(running, `${name}, ${weather}`).toBeLessThanOrEqual(24);
+      }
+    }
+  });
+
   it('tells every state apart without motion', () => {
     motion.reduced = true;
     const distinct = (nodes: ReactNode[]): number => new Set(nodes.map((n) => show(<div>{n}</div>).innerHTML.replace(/<title>.*?<\/title>/g, ''))).size;
@@ -557,5 +585,5 @@ describe('WorldArtGallery', () => {
     expect(all('main')).toHaveLength(1);
     // The one deliberate unknown family, drawn beside the others, is mentioned to developers.
     expect(noise.filter((n) => !n.includes('ravels-of-old'))).toEqual([]);
-  }, 60_000);
+  });
 });

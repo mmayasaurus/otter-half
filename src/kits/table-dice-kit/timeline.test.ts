@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rattlePlan } from './sound';
-import { cosmeticFaces, cosmeticSides, freeSlots, landAt, restingTilt, revealedSlots, speedOf, spinOf } from './timeline';
+import { clickAt, cosmeticFaces, cosmeticSides, freeSlots, landAt, restingTilt, revealedSlots, speedOf, spinOf } from './timeline';
 import { BLANK, HIDDEN } from './types';
 
 describe('timeline', () => {
@@ -8,6 +8,16 @@ describe('timeline', () => {
     expect([0, 1, 4, 5, 11].map((j) => landAt(j, 1))).toEqual([500, 540, 660, 700, 700]);
     expect(landAt(5, 2)).toBe(350);
     expect(landAt(0, 0.5)).toBe(1000);
+  });
+
+  it('sounds every landing far enough from the last to be heard', () => {
+    for (const speed of [0.5, 1, 2]) {
+      for (let j = 0; j < 12; j++) {
+        expect(clickAt(j, speed)).toBeGreaterThanOrEqual(landAt(j, speed));
+        if (j > 0) expect(clickAt(j, speed) - clickAt(j - 1, speed)).toBeGreaterThan(28); // SAME_NAME_GAP in core/fx
+      }
+    }
+    expect([0, 1, 2, 3, 4, 5].map((j) => clickAt(j, 1))).toEqual([500, 540, 580, 620, 660, 700]); // 1x is untouched
   });
 
   it('spins neighbours opposite ways, always ending square', () => {

@@ -8,7 +8,7 @@ import { useNav } from '@/core/nav';
 import { now } from '@/core/sdk';
 import { Avatar, Button, Card, ChipGroup, EmptyState, IconButton, Sheet, Skeleton, TextArea, TextField, cx, toast, useKeyboardInset } from '@/core/ui';
 import { ReactionRow, SyncWave } from '@/kits/us-common-kit';
-import { ChestArt } from './art';
+import { ChestArt, EmptyScene } from './art';
 import { BANKED, COPY, LAUGH_HINTS } from './copy';
 import { useAbout, useAnswered, useDriftwood } from './hooks';
 import { kidOf, pickIndex } from './ids';
@@ -43,7 +43,7 @@ export function Vault({ adding }: { adding: boolean }): ReactElement {
     <TopScreen tab="/vault" subtitle={settled ? `${laughs.length} banked` : ''} bodyRef={body} footer={<QuickAdd focus={adding} onBanked={() => { setQuery(''); body.current?.scrollTo({ top: 0, behavior: 'smooth' }); }} />}>
       <div className="flex flex-col gap-4 p-4">
         {!settled ? <><Skeleton variant="card" height={84} /><Skeleton variant="card" height={84} /></> : laughs.length === 0 ? (
-          <EmptyState icon={<ChestArt />} title={COPY.vaultEmpty} body={COPY.vaultEmptyBody} />
+          <EmptyScene art={<ChestArt />} title={COPY.vaultEmpty} body={COPY.vaultEmptyBody} />
         ) : (
           <>
             <div className="flex items-center gap-3 rounded-card bg-surface p-3 pl-4 shadow-card">

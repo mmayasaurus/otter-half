@@ -60,6 +60,15 @@ export function Shell({ shape, tone = 0, size = 32, rot = 0, className }: {
   );
 }
 
+/** Where the next shell will lie: a dashed cockle. */
+export function ShellOutline({ size = 32, className }: { size?: number; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
+      <path d={ART.cockle.body} fill="var(--oh-surface)" fillOpacity="0.45" stroke="var(--oh-ink-2)" strokeWidth="1.1" strokeDasharray="2.2 2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export function Starfish({ size = 22, className }: { size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>

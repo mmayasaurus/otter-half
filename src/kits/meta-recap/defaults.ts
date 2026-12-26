@@ -15,7 +15,7 @@ const isHidden = (f: Feature): boolean => f.contentTier === 'spicy' || f.status 
 export function toRecapFeature(f: Feature): RecapFeature | null {
   if (isHidden(f) || f.category === 'system' || f.featurable === false) return null;
   if (f.models && !f.models.some((m) => m !== 'same-room')) return null;
-  return { id: f.id, title: f.title, minutes: f.minutes, game: f.category === 'play' || f.category === 'adventure', link: `/f/${f.id}` };
+  return { id: f.id, title: f.title, minutes: f.minutes, game: f.category === 'play' || f.category === 'adventure', needsPartner: f.needsPartner, link: `/f/${f.id}` };
 }
 
 function useRecapFeatures(): readonly RecapFeature[] {

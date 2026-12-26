@@ -23,6 +23,7 @@ import { Snackbar, useSnacks } from '../components/Snackbar';
 import { SortableRows } from '../components/SortableRows';
 import type { Entry } from '../components/SortableRows';
 import { tickSound, untickSound } from '../components/juice';
+import { flyToBasket } from '../components/toBasket';
 import { useKeepPlace } from '../components/keepPlace';
 import { SETTING, SETTLE_MS, TWIN_FRESH_MS } from '../constants';
 import { COPY, EMPTY, GREAT_MINDS, count, nice, pick } from '../content/copy';
@@ -98,10 +99,14 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
   // ---- settling: struck rows wait for a still moment, then leave together ------------------------------------
   const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const fingers = useRef(0);
+  const settling = useRef(false);
   const armSettle = useCallback(() => {
     clearTimeout(settleTimer.current);
     if (fingers.current > 0) return;
-    settleTimer.current = setTimeout(() => setHeld(NO_HELD), SETTLE_MS);
+    settleTimer.current = setTimeout(() => {
+      settling.current = true;
+      setHeld(NO_HELD);
+    }, SETTLE_MS);
   }, []);
   useEffect(() => {
     const down = (): void => {
@@ -122,6 +127,23 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
       window.removeEventListener('pointercancel', up);
     };
   }, [armSettle]);
+
+  // The rows are still on screen, folding, when this runs: each sends its item over to the basket.
+  const wasHeld = useRef(held);
+  const settled = useEffectEvent((before: ReadonlyMap<string, Held>) => {
+    if (!body.current || !content.current) return;
+    const leaving = [...before.values()].flatMap(({ before: row }) => {
+      const from = content.current?.querySelector(`[data-anchor="${CSS.escape(row.id)}"]`);
+      return from ? [{ from, emoji: kind === 'groceries' ? SECTION_META[sectionOf(row)].emoji : list.data.emoji }] : [];
+    });
+    flyToBasket(leaving, () => content.current?.querySelector('[data-basket]') ?? null, body.current);
+  });
+  useEffect(() => {
+    const before = wasHeld.current;
+    wasHeld.current = held;
+    if (settling.current && held.size === 0 && before.size > 0) settled(before);
+    settling.current = false;
+  }, [held]);
 
   // ---- arriving and leaving ----------------------------------------------------------------------------------
   const arrive = useEffectEvent(() => {
@@ -282,7 +304,8 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
     for (const r of rows) {
       const h = held.get(r.id);
       // A held repeat has already moved on to its next day; it keeps its old place until the list settles.
-      if (h) out.push(kind === 'todo' ? { ...r, data: { ...r.data, due: h.before.data.due, time: h.before.data.time, done: false } } : r);
+      // The same goes for a flare, which the tick has answered: the row stays up top until then.
+      if (h) out.push({ ...r, data: { ...r.data, flare: h.before.data.flare, ...(kind === 'todo' ? { due: h.before.data.due, time: h.before.data.time, done: false } : {}) } });
       else if (inPlace || !r.data.done) out.push(r);
     }
     return out;
@@ -304,7 +327,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
     if (!label && !repeat && !chip && !(who && partner)) return null;
     return (
       <>
-        {who && partner && <WhoDot who={who} label />}
+        {who && partner && <span className="inline-flex min-w-0 text-sm font-bold text-ink-2"><WhoDot who={who} label /></span>}
         {label && <span className="text-sm font-bold text-ink-2">{label.text}{time ? ` ${time}` : ''}</span>}
         {repeat && <span role="img" aria-label="Repeats" className="text-sm text-ink-2">🔁</span>}
         {chip}

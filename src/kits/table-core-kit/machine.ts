@@ -1,13 +1,13 @@
 // The commit machine (spec 4.4 to 4.9): every change to a match as a pure function from one document to the next.
 // Nothing here writes, reads a clock or knows the network; session.ts and matches.ts perform the plans.
-import { catalogEntry } from './catalog';
+import { payFor } from './catalog';
 import { MESSAGES } from './copy';
 import { isSealed, jsonProblem, seal, unseal } from './seal';
 import { nextInt, newSeed } from './seed';
 import { STATE_LIMIT_BYTES, encodeMove } from './testing';
 import { IllegalMoveError, otherSeat } from './types';
 import type {
-  Ask, BackSnapshot, BotLevel, EnvelopeResult, HeadStart, IndexDoc, LastRun, MemberId, ModuleId, NewMatchOptions, Outcome,
+  Ask, BackSnapshot, BotLevel, Chore, Chores, EnvelopeResult, HeadStart, IndexDoc, LastRun, MemberId, ModuleId, NewMatchOptions, Outcome,
   PlayFailReason, ResultRecord, Seat, ServerTime, TableEvent, TableGame, TableMatchDoc, TableMatchPayload, ToMove, TurnDoc,
 } from './types';
 
@@ -148,8 +148,12 @@ export function envelopeResult(outcome: Outcome, scores?: [number, number]): Env
 /** The outcome of a finished match: what the engine says, or what was agreed when the position is unfinished. */
 export function outcomeOf(game: AnyTableGame, doc: TableMatchDoc, state: unknown): Outcome | null {
   if (doc.status !== 'finished') return null;
-  const own = game.outcome(state);
-  if (own) return own;
+  return game.outcome(state) ?? storedOutcome(doc);
+}
+
+/** The outcome as the envelope remembers it, without asking the rules: for a match this version cannot replay. */
+export function storedOutcome(doc: Pick<TableMatchDoc, 'status' | 'result'>): Outcome | null {
+  if (doc.status !== 'finished') return null;
   const result = doc.result;
   if (!result) return { kind: 'draw', reason: 'no-moves' };
   const reason = result.reason ?? 'finished';
@@ -170,6 +174,8 @@ export interface MatchPlan {
   events: TableEvent[];
   /** Members who can act now and could not before. */
   flippedTo: MemberId[];
+  /** Shows something its player could not know before: it may only appear once the server has it. */
+  reveals: boolean;
   /** Set when this plan finishes the match with a result. */
   outcome: Outcome | null;
   finished: boolean;
@@ -189,7 +195,7 @@ function flips(prev: TableMatchDoc | null, next: TableMatchDoc): MemberId[] {
 
 function plan(prev: TableMatchDoc | null, doc: TableMatchDoc, extra: Partial<MatchPlan> = {}): MatchPlan {
   return {
-    doc, turns: [], removed: [], events: [], outcome: null, finished: doc.status === 'finished', flippedTo: flips(prev, doc), ...extra,
+    doc, turns: [], removed: [], events: [], reveals: false, outcome: null, finished: doc.status === 'finished', flippedTo: flips(prev, doc), ...extra,
   };
 }
 
@@ -321,7 +327,8 @@ export function planCommit(
     finishedAt: outcome ? ctx.now : null,
     table,
   };
-  return plan(prev, doc, { turns, events: steps.flatMap((s) => s.events), outcome });
+  // the end of a hidden game opens every hand, whatever the last move was
+  return plan(prev, doc, { turns, events: steps.flatMap((s) => s.events), reveals: revealed || (outcome !== null && isHidden(game)), outcome });
 }
 
 // ---- undo --------------------------------------------------------------------------------------------------
@@ -390,7 +397,7 @@ export function planCallOff(prev: TableMatchDoc, now: ServerTime): MatchPlan {
     ...prev, status: 'abandoned', turn: null, finishedAt: now, updatedAt: now, result: { winner: 'nobody', reason: 'called-off' },
     table: damaged ? prev.table : { ...withoutKeys(prev.table, 'back', 'ask', 'shelvedBy'), toMove: null },
   };
-  return { doc, turns: [], removed: [], events: [], flippedTo: [], outcome: null, finished: false };
+  return { doc, turns: [], removed: [], events: [], reveals: false, flippedTo: [], outcome: null, finished: false };
 }
 
 /** Yes finishes the match (draw) or takes the move back; no, from either side, just closes the request. */
@@ -408,13 +415,13 @@ export function planAnswer(prev: TableMatchDoc, me: MemberId, kind: Ask['kind'],
 }
 
 /** Commits each member must make themselves before a match counts. */
-export function commitFloor(game: ModuleId, mode: 'partner' | 'team'): number {
-  const floor = catalogEntry(game).minCommitsEach;
+export function commitFloor(game: ModuleId, mode: 'partner' | 'team', presetId?: string): number {
+  const floor = payFor(game, presetId).minCommitsEach;
   return mode === 'team' ? Math.ceil(floor / 2) : floor;
 }
 
 export function floorMet(doc: TableMatchDoc): boolean {
-  const floor = commitFloor(doc.game, doc.table.mode);
+  const floor = commitFloor(doc.game, doc.table.mode, doc.table.presetId);
   return doc.players.every((m) => (doc.table.liveBy[m] ?? 0) >= floor);
 }
 
@@ -448,6 +455,48 @@ export function classifyConflict(base: TableMatchDoc, fresh: TableMatchDoc | und
     a.lastRun?.to === b.lastRun?.to && a.ask?.kind === b.ask?.kind && a.ask?.by === b.ask?.by && a.ask?.n === b.ask?.n;
   if (same) return 'benign';
   return a.toMove === 'both' && fresh.status === 'active' && !b.shelvedBy ? 'simultaneous' : 'stale';
+}
+
+// ---- inbox upkeep -------------------------------------------------------------------------------------------
+
+/**
+ * What a write of mine owes the two inboxes, in order (spec 4.6). Withdrawing an item empties both inboxes, so when only
+ * mine has to go and my partner can still act, theirs is sent again.
+ */
+export function choresOf(prev: TableMatchDoc | null, next: TableMatchDoc, me: MemberId): Chore[] {
+  const out: Chore[] = [];
+  const partner = otherMember(next, me);
+  const asked = prev?.table.ask;
+  const ask = next.table.ask;
+  if (asked && (asked !== ask || next.table.shelvedBy)) out.push('drop-ask');
+  if (next.status !== 'active') {
+    if (prev?.status === 'active') out.push('drop-turn', 'over');
+    return out;
+  }
+  const before = prev ? awaiting(prev) : [];
+  const after = awaiting(next);
+  const mineGoes = before.includes(me) && !after.includes(me);
+  const theirsGoes = before.includes(partner) && !after.includes(partner);
+  if (mineGoes || theirsGoes) out.push('drop-turn');
+  if (after.includes(partner) && (mineGoes || !before.includes(partner))) out.push('turn');
+  if (ask && ask !== asked && ask.by === me) out.push('ask');
+  return out;
+}
+
+/** The chores for the index row. Ones an earlier write of mine still owes are kept while they still apply. */
+export function noteChores(
+  prev: TableMatchDoc | null, next: TableMatchDoc, me: MemberId, now: ServerTime, open: Chores | undefined,
+): Chores | undefined {
+  const fresh = choresOf(prev, next, me);
+  const partner = otherMember(next, me);
+  const still = (c: Chore): boolean =>
+    c === 'over' ? next.status !== 'active' : c === 'turn' ? awaiting(next).includes(partner) : c === 'ask' ? next.table.ask?.by === me : true;
+  const old = open?.by === me ? open.do.filter((c) => still(c) && !fresh.includes(c)) : [];
+  const all = [...old, ...fresh];
+  const order: Chore[] = ['drop-ask', 'drop-turn', 'turn', 'over', 'ask'];
+  // an old "withdraw" is followed by whatever it would take away
+  if (all.includes('drop-turn') && !all.includes('turn') && awaiting(next).includes(partner)) all.push('turn');
+  return all.length ? { by: me, n: next.table.commitNo, at: now, do: order.filter((c) => all.includes(c)) } : undefined;
 }
 
 // ---- creating ----------------------------------------------------------------------------------------------
@@ -521,7 +570,7 @@ export function planNewMatch(game: AnyTableGame, o: NewMatchOptions<any>, ctx: N
 // ---- the index row -----------------------------------------------------------------------------------------
 
 /** The hub's row for a match. Rewritten with every commit so `movedAt` is always the last commit. */
-export function buildIndex(doc: TableMatchDoc, outcome: Outcome | null, keptAt?: ServerTime): IndexDoc {
+export function buildIndex(doc: TableMatchDoc, outcome: Outcome | null, keptAt?: ServerTime, chores?: Chores): IndexDoc {
   const t = doc.table;
   return {
     game: doc.game, mode: t.mode, players: doc.players, awaiting: awaiting(doc), status: doc.status,
@@ -539,5 +588,7 @@ export function buildIndex(doc: TableMatchDoc, outcome: Outcome | null, keptAt?:
     ...(keptAt ? { keptAt } : {}),
     commitNo: t.commitNo,
     ...(t.ask ? { ask: { kind: t.ask.kind, by: t.ask.by } } : {}),
+    ...(t.botLevel ? { botLevel: t.botLevel } : {}),
+    ...(chores ? { chores } : {}),
   };
 }

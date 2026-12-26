@@ -35,6 +35,11 @@ export interface Platform {
   list<T>(coll: string): StoredDoc<T>[];
   /** Compare-and-set on `rev`; 0 means "must not exist yet". */
   put(coll: string, id: string, data: object, rev: number): Promise<CreateResult>;
+  /**
+   * Read, `fn`, compare-and-set, retried on conflict. `fn` returns undefined to leave the document alone, and may run
+   * several times. 'offline' also means "no answer": ask again later.
+   */
+  update<T extends object>(coll: string, id: string, fn: (cur: T | undefined) => T | undefined): Promise<'ok' | 'unchanged' | 'offline'>;
   /** JSON merge patch; visible at once and queued at sea. */
   merge(coll: string, id: string, patch: object, opts?: { private?: boolean }): Promise<void>;
   subscribe(coll: string, cb: () => void): () => void;
@@ -65,6 +70,8 @@ export interface Services {
   grant(req: { key: MilestoneKey; sourceId: string; quiet?: boolean }): Promise<Receipt>;
   preview(key: MilestoneKey): { shells: number; pearls: number; bondXp: number };
   saveCard(card: KeepsakeCard): Promise<string>;
+  /** Back from the pages that were put away. */
+  untuckCard(cardId: string): Promise<void>;
   post(p: { kind: string; line: string; weight: 1 | 3; sourceId: string; dedupeKey?: string; link: DeepLink; icon: IconSpec }): Promise<void>;
   notice(n: { kind: string; title: string; link: DeepLink; tag: string; icon: IconSpec }): Promise<void>;
   resolveNotice(tag: string): Promise<void>;
@@ -84,6 +91,8 @@ export interface Live {
   /** My top waiting notice; a sealed one carries only its sealed line. */
   waiting: { title: string; link: DeepLink } | null;
   features: readonly RecapFeature[];
+  /** Module ids with a play on record, by either of us. */
+  tried: readonly string[];
   hiddenModules: readonly string[];
   suggestions: readonly SuggestionCandidate[];
   fresh: readonly FreshItem[];
@@ -97,6 +106,6 @@ export interface Live {
 }
 
 export const EMPTY_LIVE: Live = {
-  ready: false, togetherDays: 0, pawHolds: 0, bondLevel: 0, firstSeasonOpen: false, stats: {}, waiting: null, features: [],
+  ready: false, togetherDays: 0, pawHolds: 0, bondLevel: 0, firstSeasonOpen: false, stats: {}, waiting: null, features: [], tried: [],
   hiddenModules: [], suggestions: [], fresh: [], season: null, raftDay: null, pairedDay: null,
 };

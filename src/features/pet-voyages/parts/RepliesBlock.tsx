@@ -108,7 +108,7 @@ export function RepliesBlock({ voyage, view, replies, found, otters, me, justSen
     <div className="flex flex-col gap-3" data-testid="replies-open">
       {pair && (
         <Card className="flex flex-col items-center gap-2 overflow-hidden text-center">
-          <OtterPair scene={pair === 'match' ? 'cheer' : 'side-by-side'} size={260} {...(pair === 'match' ? {} : { faces: ['cheeky', 'curious'] as ['cheeky', 'curious'] })} />
+          <div className={pair === 'match' ? '-mt-4' : '-mt-12'}><OtterPair scene={pair === 'match' ? 'cheer' : 'side-by-side'} size={260} {...(pair === 'match' ? {} : { faces: ['cheeky', 'curious'] as ['cheeky', 'curious'] })} /></div>
           <p className="font-display text-lg font-semibold text-balance text-ink" data-testid="pair-line">{fill(pickLine(pair === 'match' ? MATCH_LINES : CONTRAST_LINES, id), otters.named(data.launchedBy))}</p>
         </Card>
       )}

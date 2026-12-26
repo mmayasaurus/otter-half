@@ -59,12 +59,16 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
   const asked = Number(new URLSearchParams(search).get('focus'));
   const focus = Number.isInteger(asked) && asked >= 1 && asked <= top ? asked : null;
   const placed = useRef<string | null>(null);
+  // Progress may still be on its way when the chart opens, so it follows the frontier until a hand is laid on it.
+  const held = useRef(false);
+  const hold = useCallback(() => { held.current = true; }, []);
   useLayoutEffect(() => {
     if (loading || width === 0) return;
-    const want = `${focus ?? 'frontier'}`;
-    if (placed.current === want) return;
+    const want = focus !== null ? `level ${focus}` : `frontier ${chart.next}`;
+    if (placed.current === want || (focus === null && held.current)) return;
+    const first = placed.current === null;
     placed.current = want;
-    scrollTo(focus ?? chart.next, false);
+    scrollTo(focus ?? chart.next, !first);
   }, [loading, width, focus, chart.next, scrollTo]);
 
   const onScroll = useCallback(() => {
@@ -136,6 +140,7 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
 
   const findTurn = useRef(0);
   const findBoats = (): void => {
+    hold();
     const theirs = chart.boat.partner;
     const target = findTurn.current % 2 === 1 && theirs !== null ? theirs : chart.boat.me;
     findTurn.current++;
@@ -170,8 +175,8 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
         </div>
       )}
     >
-      <div className={cx('sgv-water mx-auto max-w-xl overflow-hidden border-b-4 border-surface bg-primary-soft pb-5', calm && 'sgv-still')}>
-        <div className="relative" ref={setCanvas} style={{ height }} data-testid="sgv-chart">
+      <div className={cx('sgv-water mx-auto max-w-xl overflow-hidden border-b-4 border-surface bg-primary-soft pb-5', calm && 'sgv-still')} onPointerDown={hold} onWheel={hold}>
+        <div className="relative isolate" ref={setCanvas} style={{ height }} data-testid="sgv-chart">
           {loading ? (
             <div className="absolute inset-x-0 bottom-8 flex flex-col-reverse items-center gap-3">
               {Array.from({ length: 12 }, (_, i) => <Skeleton key={i} variant="circle" width={52} height={52} />)}
@@ -219,7 +224,7 @@ function SailingBoat({ from, to, width, side, member, mood, lively, label, onTap
   return (
     <motion.button
       type="button" aria-label={label} onClick={onTap} data-testid={side === -1 ? 'sgv-boat-mine' : 'sgv-boat-partner'}
-      className="absolute flex min-h-11 min-w-11 items-end justify-center"
+      className="absolute z-[3] flex min-h-11 min-w-11 items-end justify-center"
       style={{ x: '-50%', left: left[left.length - 1], bottom: bottom[bottom.length - 1] }}
       initial={travel ? { left: left[0], bottom: bottom[0] } : { opacity: 0 }}
       animate={travel ? { left, bottom } : { opacity: 1 }}
@@ -234,7 +239,7 @@ function SailingBoat({ from, to, width, side, member, mood, lively, label, onTap
 function Rope({ level, width }: { level: number; width: number }) {
   const { x } = nodeXY(level, width);
   return (
-    <svg className="pointer-events-none absolute" width={BOAT_SIDE * 2} height={24} style={{ left: x - BOAT_SIDE, bottom: nodeYUp(level) - 40 }} viewBox="0 0 100 24" aria-hidden="true">
+    <svg className="pointer-events-none absolute z-[3]" width={BOAT_SIDE * 2} height={24} style={{ left: x - BOAT_SIDE, bottom: nodeYUp(level) - 40 }} viewBox="0 0 100 24" aria-hidden="true">
       <path d="M18 4C34 26 66 26 82 4" fill="none" stroke="#C98F5A" strokeWidth="3.5" strokeLinecap="round" /><path d="M18 4C34 26 66 26 82 4" fill="none" stroke="#7A5236" strokeWidth="3.5" strokeDasharray="2 6" />
     </svg>
   );

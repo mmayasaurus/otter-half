@@ -187,8 +187,27 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
     await a.waitForTimeout(150);
     expect(await sg(a, 'animating')).toBe(true);
     await swipe(a, (await sg(a, 'legal'))[0]);
-    expect(movesMade(await sg(a, 'packed'))).toBe(before + 2);
     await still(a);
+    expect(movesMade(await sg(a, 'packed'))).toBe(before + 2);
+  });
+
+  await step('a swipe still counts when the page moves the board under the finger', async () => {
+    const before = await sg(a, 'packed');
+    const [move] = await sg(a, 'legal');
+    const [from, to] = [await point(a, move.a), await point(a, move.b)];
+    const along = (t) => a.mouse.move(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
+    const push = (px) => a.evaluate((y) => { document.querySelector('[data-testid="sg-board"]').style.marginTop = y; }, px);
+    await along(0);
+    await a.mouse.down();
+    await along(0.1);
+    await push('43px');
+    await along(0.15);
+    await along(0.6);
+    await a.mouse.up();
+    await a.waitForFunction((p) => globalThis.__sg.packed() !== p, before);
+    await still(a);
+    await push('');
+    expect(movesMade(await sg(a, 'packed'))).toBe(movesMade(before) + 1);
   });
 
   await step('a chain of five shows a badge for every link and cheers at three and five', async () => {
@@ -241,6 +260,8 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
     expect(chip).toBe(good);
     await dress(a, 390, 844, 'light');
     await dress(b, 390, 844, 'light');
+    // The next steps use the switches, which the bare page does not have.
+    for (const page of [a, b]) await open(page, 'level=30&seed=3&hint=600000');
   });
 
   await step('bigger glyphs and calm effects are personal', async () => {

@@ -16,3 +16,10 @@ export interface Nav {
 
 **Work-around until then.** `src/features/pet-pockets/ui/useQuery.ts` is the only file of the module that imports
 wouter (`useSearch`), as `meta-economy` already does. It becomes `useNav().query` in one line.
+
+---
+
+## Answer (integration lead)
+
+Done. `useNav().query` is a `URLSearchParams` that keeps its identity until the query changes. `ui/useQuery.ts` can
+become that one line.

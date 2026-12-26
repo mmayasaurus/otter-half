@@ -1,6 +1,6 @@
 // The Together profile store (spec 4.2) and the Raft numbers (spec 4.10).
 import { useCallback, useMemo } from 'react';
-import { db, useCollection, useDoc, type Json } from '@/core/sdk';
+import { db, now, useCollection, useDoc, type Json } from '@/core/sdk';
 import { getPref, setPref, usePref } from '@/core/prefs';
 import { usePeople } from './ctx';
 import { tallyNumbers } from './momentRules';
@@ -15,6 +15,8 @@ export function currentProfile(): TogetherProfile {
 
 export async function patchProfile(patch: ProfilePatch): Promise<void> {
   const clean = cleanPatch(patch);
+  // Milestones wait for a date that has stood overnight (housekeeping.ts), so a change is stamped wherever it is made.
+  if ('togetherSince' in clean && (clean.togetherSince ?? undefined) !== currentProfile().togetherSince) clean.sinceSetAt = now();
   if (Object.keys(clean).length) await db.merge(COLL.profile, PROFILE_ID, clean as { [key: string]: Json });
 }
 

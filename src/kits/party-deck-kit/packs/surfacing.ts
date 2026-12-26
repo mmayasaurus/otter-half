@@ -3,7 +3,7 @@
 import type { Card, CardTags, Mood } from '../types';
 
 type Closer = Card<{ text: string }>;
-type Extra = Pick<CardTags, 'setting' | 'needs'> & { heat?: 1; depth?: 2 };
+type Extra = Pick<CardTags, 'setting' | 'needs'> & { heat?: 1; depth?: 2; rev?: number };
 
 let next = 0;
 /** The number is spelled out in every row and checked, so a row can never slide onto another id. */
@@ -76,9 +76,9 @@ export const cards: Closer[] = [
 
   tiny(52, ['cozy'], 'Put the kettle on, or agree who will next time.', { setting: 'together' }),
   tiny(53, ['romantic', 'cozy'], 'Have one long hug before anybody picks up a phone again.', { setting: 'together', heat: 1 }),
-  tiny(54, ['cozy'], 'Step to a window together and find one light in the distance.', { setting: 'together' }),
+  tiny(54, ['cozy'], 'Find one light in the distance together, from a window or from right where you are.', { setting: 'together', rev: 2 }),
   tiny(55, ['playful'], 'Hide a tiny note somewhere your partner will find it tomorrow.', { setting: 'together' }),
-  tiny(56, ['cozy'], 'Send each other one last picture of where you are, then sleep well.', { setting: 'apart' }),
+  tiny(56, ['cozy'], 'Send each other one last line about where you are, then sleep well.', { setting: 'apart', rev: 2 }),
   tiny(57, ['cozy'], 'Agree on a song, then both play it once the app is closed.'),
   tiny(58, ['grateful'], 'Before bed, tell someone else one nice thing about your partner.'),
   tiny(59, ['cozy', 'reflective'], 'Each pick one thing to leave undone until tomorrow, and mean it.'),

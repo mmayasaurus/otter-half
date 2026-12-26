@@ -18,3 +18,9 @@ export function isPublicPath(path: string): boolean {
 export function signedOutPath(path: string): string {
   return isPublicPath(path) ? path.split(/[?#]/)[0] : '/welcome';
 }
+
+/** '/welcome/adrift' tells in its own words that this phone has left the Raft: no message on top of it. */
+export function pageExplainsLeaving(path: string): boolean {
+  const [area, page] = path.split(/[?#]/)[0].split('/').filter(Boolean);
+  return area === 'welcome' && page === 'adrift';
+}

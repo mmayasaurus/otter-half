@@ -30,6 +30,8 @@ export interface ReportView {
   report: TideReport | null;
   reactions: Record<MemberId, ReactionId>;
   kept: boolean;
+  /** Its page in the Logbook, once that is made. */
+  cardId?: string;
   opened: boolean;
 }
 export interface RaftDayView {
@@ -132,8 +134,9 @@ export function createRecapStore(p: Platform, s: Services) {
     };
   }
 
+  /** Features without a trace of use. Not proof that nobody was there: a private tool leaves none, so no line says so. */
   function unseenFeatures() {
-    const seen = new Set(readyReports().flatMap((r) => r.modules ?? []));
+    const seen = new Set([...live.tried, ...readyReports().flatMap((r) => r.modules ?? [])]);
     return live.features.filter((f) => !seen.has(f.id));
   }
 
@@ -156,12 +159,12 @@ export function createRecapStore(p: Platform, s: Services) {
       'bond-level': live.bondLevel,
       moments: live.stats['meta.wake.moments'] ?? 0,
       reactions: live.stats['meta.wake.reactions'] ?? 0,
-      kept: live.stats['meta-recap.kept'] ?? 0,
+      kept: readyReports().filter((r) => r.kept).length,
       reports: readySoFar + 1,
     };
   }
 
-  // ---- step 1: while you were ashore (spec 4.7) --------------------------------------------------------------------
+  // ---- step 2: while you were ashore (spec 4.7) --------------------------------------------------------------------
   const giftRequest = (who: Who, day: DayKey, quiet: boolean) => ({
     key: CFG.ashore.rewardKey as MilestoneKey, sourceId: `welcome:${who.me}:${day}`, ...(quiet ? { quiet } : {}),
   });
@@ -193,19 +196,21 @@ export function createRecapStore(p: Platform, s: Services) {
     if (me.lastBondLevel !== undefined && live.bondLevel > me.lastBondLevel) {
       fresh.push({ ref: `bond:${live.bondLevel}`, key: 'ashore.new.bond', vars: { n: live.bondLevel }, link: '/purse' });
     }
-    const features = unseenFeatures().map((f): SuggestionCandidate => ({
-      cls: 'feature', ref: `feature:${f.id}`, link: f.link,
-      vars: f.minutes ? { title: f.title, minutes: f.minutes[0] } : { title: f.title },
+    const solo = who.members.length < 2;
+    // Without its minutes: no figure on a welcome-back card that could be taken for a length of time away.
+    const features = unseenFeatures().filter((f) => !(solo && f.needsPartner)).map((f): SuggestionCandidate => ({
+      cls: 'feature', ref: `feature:${f.id}`, link: f.link, vars: { title: f.title },
     }));
+    const atSea = [...provisional.keys()][0];
     const cards = composeAshore({
       memberId: who.me,
       today,
       feed: await s.feedRange(since, now),
       waiting: live.waiting,
-      unopenedReport: homeReport(),
+      unopenedReport: homeReport() ?? (atSea ? { week: atSea } : null),
       fresh,
       suggestion: pickSuggestion([...live.suggestions, ...features], historyOf(null), `${who.me}|${today}`),
-      solo: who.members.length < 2,
+      solo,
       hiddenModules: live.hiddenModules,
       links: live.links,
     });
@@ -223,7 +228,7 @@ export function createRecapStore(p: Platform, s: Services) {
     return out;
   }
 
-  // ---- step 2: the weekly report (spec 4.2) ------------------------------------------------------------------------
+  // ---- step 1: the weekly report (spec 4.2) ------------------------------------------------------------------------
   async function weeklyStep(who: Who): Promise<void> {
     const due = dueReport(who);
     if (!due) return;
@@ -372,6 +377,18 @@ export function createRecapStore(p: Platform, s: Services) {
     p.setPref(PENDING_KEEP, null);
   }
 
+  // ---- step 6: keeps that were made without signal, and not counted yet ------------------------------------------------
+  async function countKeptStep(): Promise<void> {
+    for (const { week, kept } of readyReports()) if (kept && !kept.counted) await countKept(week);
+  }
+
+  /** Two phones may keep the same report at once. Only the one whose claim is written counts it. */
+  async function countKept(week: string): Promise<void> {
+    const claimed = await p.update<ReportDoc>(COLL.reports, week, (doc) =>
+      doc?.kept && !doc.kept.counted ? { ...doc, kept: { ...doc.kept, counted: true } } : undefined);
+    if (claimed === 'ok') s.bumpStat('meta-recap.kept');
+  }
+
   // ---- one run at a time ------------------------------------------------------------------------------------------------
   function logFailure(step: string, error: unknown): void {
     console.error(`[meta-recap] ${step} did not finish`, error);
@@ -381,9 +398,10 @@ export function createRecapStore(p: Platform, s: Services) {
     const who = p.who();
     if (!who) return;
     await Promise.all(Object.values(COLL).map((coll) => p.load(coll)));
+    // The report comes before the welcome, so that a welcome on a report day can point at it.
     const steps: [string, (who: Who) => Promise<void>][] = [
-      ['welcome back', welcomeStep], ['weekly report', weeklyStep], ['raft day', raftDayStep],
-      ['first season', firstSeasonStep], ['pending keep', pendingKeepStep],
+      ['weekly report', weeklyStep], ['welcome back', welcomeStep], ['raft day', raftDayStep],
+      ['first season', firstSeasonStep], ['pending keep', pendingKeepStep], ['kept count', countKeptStep],
     ];
     for (const [name, step] of steps) {
       try {
@@ -434,7 +452,10 @@ export function createRecapStore(p: Platform, s: Services) {
     const doc = p.get<ReportDoc>(COLL.reports, id)?.data;
     const opened = meDoc(who).opened?.[openKey.report(id)] === 1;
     if (isReady(doc)) {
-      return { status: 'ready', week: id, report: toReport(doc), reactions: doc.reactions ?? {}, kept: Boolean(doc.kept), opened };
+      return {
+        status: 'ready', week: id, report: toReport(doc), reactions: doc.reactions ?? {}, kept: Boolean(doc.kept),
+        cardId: doc.kept?.cardId, opened,
+      };
     }
     if (doc) return { status: doc.v === 1 && doc.status === 'skipped' ? 'skipped' : 'none', week: id, ...blank };
     const draft = provisional.get(id);
@@ -495,13 +516,13 @@ export function createRecapStore(p: Platform, s: Services) {
   async function performKeep(who: Who, doc: ReportDoc & Required<Pick<ReportDoc, 'cards'>>): Promise<void> {
     if (!doc.kept) {
       await p.merge(COLL.reports, doc.week, { kept: { at: p.now() } });
-      s.bumpStat('meta-recap.kept');
       await s.post({
         kind: 'recap.kept', line: text('feed.kept'), weight: 1, dedupeKey: 'recap.kept', sourceId: doc.week,
         link: `/report/${doc.week}`, icon: '📖',
       });
     }
     await saveReportCard(who, doc.week);
+    await countKept(doc.week);
   }
 
   async function saveReportCard(who: Who, week: string): Promise<void> {
@@ -520,6 +541,13 @@ export function createRecapStore(p: Platform, s: Services) {
       p.setPref(PENDING_KEEP, week);
       emit();
     }
+  }
+
+  /** Where a page is in the Logbook. One that was put away comes back, because its owner is asking for it. */
+  function openPage(cardId: string | undefined): string {
+    if (!cardId) return '/logbook';
+    s.untuckCard(cardId).catch((e: unknown) => logFailure('bringing a page back', e));
+    return `/logbook/cards/${encodeURIComponent(cardId)}`;
   }
 
   async function react(week: string, r: ReactionId | null): Promise<void> {
@@ -628,6 +656,7 @@ export function createRecapStore(p: Platform, s: Services) {
     },
 
     keep,
+    openPage,
     react,
     reactRaftDay,
     markOpened,

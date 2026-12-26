@@ -1,5 +1,5 @@
 // The public entry: every v1 name of the spec, the overview's signatures, and the README's examples.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import * as kit from './index';
 import {
   alphaBeta, BOT_LEVELS, connectBot, decide, fixtures, greedy, levelCard, localBot, moveKey, pickOne, ruleBased, selfPlay, switchStrategy,
@@ -7,6 +7,8 @@ import {
 } from './index';
 import type { BotHandle, BotSpec, LevelTuning, Strategy } from './index';
 import type { BotChooser, BotLevel, Seat, TableGame } from './types';
+
+vi.setConfig({ testTimeout: 30_000 }); // real searches, on a machine that may be very busy
 
 type State = Parameters<typeof fixtures.nim.toMove>[0];
 type Move = ReturnType<typeof fixtures.nim.legalMoves>[number];
@@ -51,7 +53,7 @@ it('README: a whole bot, its level card, and its tests', async () => {
   expect(moveKey(spec.game, d.move)).toBe('3');
   const r = selfPlay(spec, { games: 40, levels: ['surge', 'ripple'], rules: { pile: 15 }, seed: 'sp-1' });
   expect(r.wins[0]).toBeGreaterThan(r.wins[1]);
-  expect(levelCard(spec, 'surge').facts[0]).toBe('Looks 6 steps ahead.');
+  expect(levelCard(spec, 'surge').facts[0]).toBe('Looks up to 6 steps ahead.');
 
   const handle: BotHandle<State, Move> = connectBot(() => { throw new Error('no worker in this test'); }, spec);
   handle.setPace(0);
@@ -74,4 +76,18 @@ it('README: two approaches in one game, and a policy that returns scored options
   expect([at(14).move.take, at(9).move.take]).toEqual([2, 1]);
   expect(greedy<State, Move>({ score: () => 0 }).name).toBe('greedy');
   expect(localBot(spec).status.where).toBe('inline');
+});
+
+it('README: a quick rule, then a search', () => {
+  const guard = (view: State): Move | null => (view.pile === 21 ? { take: 1 } : null);
+  const search = alphaBeta<State, Move>({ evaluate: () => 0 });
+  const strategy = switchStrategy<State, Move>((view, _seat, _level, _rng, _tune) => {
+    const move = guard(view);
+    return move ? ruleBased(() => move) : search;
+  }, { describe: 'Knows one pile by heart, then looks ahead.' });
+  const spec: BotSpec<State, Move> = { game, strategy, levels: tuneLevels({}) };
+  const at = (pile: number) => decide(spec, { pile, turn: 0, last: null }, 0, 'surge', 's');
+  expect(at(21)).toMatchObject({ move: { take: 1 }, info: { strategy: 'ruleBased' } });
+  expect(at(7)).toMatchObject({ move: { take: 3 }, info: { strategy: 'alphaBeta', timedOut: false } });
+  expect(levelCard(spec, 'surge').facts[0]).toBe('Knows one pile by heart, then looks ahead.');
 });

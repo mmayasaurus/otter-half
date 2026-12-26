@@ -545,9 +545,11 @@ function EmptyBoard({ lowTide }: { lowTide: string | null }): ReactElement {
   };
   return (
     <div className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-3 px-6 pb-16 text-center">
-      <button type="button" aria-label="Write the first note" onClick={() => nav.go('/note/new')} className="usb-float pointer-events-auto relative mb-1">
+      <button type="button" aria-label="Write the first note" onClick={() => nav.go('/note/new')} className="usb-float pointer-events-auto relative mb-4">
         <OtterAvatar look={me.otter} size={132} mood="happy" />
-        <span className="usb-card usb-note absolute -bottom-1 left-1/2 !h-14 !w-14 -translate-x-1/2 rotate-[-6deg] bg-warn-soft text-warn" aria-hidden="true" />
+        <span className="absolute -bottom-6 left-1/2 block h-[3.25rem] w-[3.25rem] -translate-x-1/2 -rotate-6" aria-hidden="true">
+          <span className="usb-card usb-note block bg-accent-soft text-accent" />
+        </span>
       </button>
       <h2 className="font-display text-2xl font-semibold text-ink">{lowTide ? 'Fresh as low tide' : 'A clean board'}</h2>
       <p className="max-w-72 text-ink-2">{partner ? COPY.emptyBody(partnerName) : `Pin a note, a doodle or a photo. ${COPY.unpaired}`}</p>

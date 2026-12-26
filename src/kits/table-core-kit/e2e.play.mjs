@@ -1,5 +1,5 @@
 // Two real phones over the real SDK and Worker, on the kit's own bench: starting, moves, undo, catch-up, a race,
-// a hidden game, a lost connection, the end with its rewards, a rematch and practice.
+// a hidden game, a lost connection, a slow one, an app closed too early, the end with its rewards, a rematch and practice.
 const BENCH = '/src/kits/table-core-kit/dev/demo.html';
 const at = (q) => `${BENCH}?${new URLSearchParams(q)}`;
 export const route = at({ new: 'pebbles', rules: '{"pile":10}' });
@@ -177,6 +177,73 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     await expect(table(other)).not.toHaveAttribute('data-view', /70\d|71\d/);
     await has(first, 'undo', 'no');
     await shot('hidden');
+  });
+
+  await step('a granted take-back, a reaction and a move being lined up reach the other phone', async () => {
+    for (const p of [a, b]) await goto(p, at({ new: 'pebbles', rules: '{"pile":40,"blocks":3}' }));
+    await tap(a, 'Start');
+    await has(a, 'phase', 'active');
+    const id = await table(a).getAttribute('data-match-id');
+    await b.locator(`[data-match="${id}"]`).getByRole('button', { name: 'Open pebbles' }).click();
+    const [first, other] = await mover();
+    await first.getByRole('button', { name: 'Play take:2', exact: true }).dispatchEvent('pointerdown');
+    await has(other, 'ghost', '{"take":2}');
+    await play(first, other, 'take:1', 1);
+    await tap(other, 'Seen');
+    await has(first, 'undo', 'ask');
+    await tap(first, 'Undo');
+    await has(other, 'asking', 'takeback:theirs');
+    await has(other, 'inbox', /"turn"/); // asking must not take "your turn" away
+    await shot('asked');
+    await tap(other, 'Say yes');
+    await has(first, 'notice', 'granted');
+    await has(first, 'my-turn', 'true');
+    await has(first, 'inbox', /"turn"/);
+    expect((await view(first)).pile).toBe(40);
+    await shot('granted');
+    await play(first, other, 'take:2', 2);
+    await tap(other, 'React to move 1');
+    await tap(other, 'Seen');
+    await play(other, first, 'take:3', 4); // the forced pass that follows is played along
+    await has(first, 'catch-up', /./);
+    await seen(first);
+    await has(other, 'my-turn', 'true');
+    await play(other, first, 'take:1', 5);
+  });
+
+  await step('an app closed right after the tap still tells the partner', async () => {
+    const [m, o] = await mover();
+    await seen(m);
+    await tap(m, 'Play take:1');
+    await has(o, 'commit', '6');
+    await reload(m);
+    await expect(lobby(m)).toHaveAttribute('data-loading', 'false');
+    await has(o, 'inbox', /"turn"/);
+    await seen(o);
+  });
+
+  await step('while the connection is still opening nothing says offline, and a move goes through', async () => {
+    allowErrors(/WebSocket/);
+    const m = (await table(a).count()) ? a : b;
+    const o = m === a ? b : a;
+    let slow = true;
+    await m.routeWebSocket(/.*/, async (ws) => {
+      if (slow) await new Promise((r) => setTimeout(r, 2500));
+      ws.connectToServer();
+    });
+    await reload(m);
+    await m.locator('[data-match][data-my-turn="true"]').getByRole('button', { name: 'Open pebbles' }).first().click();
+    await has(m, 'my-turn', 'true');
+    await has(m, 'online', 'true');
+    const before = Number(await table(m).getAttribute('data-commit'));
+    await seen(m);
+    await tap(m, 'Play take:1');
+    await has(m, 'commit', String(before + 1));
+    await expect(table(m)).toHaveAttribute('data-said', /"ok":true/);
+    await has(m, 'notice', '');
+    slow = false;
+    await expect(lobby(o)).toBeVisible();
+    await expect(o.locator('[data-match][data-status="active"][data-my-turn="true"]').first()).toBeVisible();
   });
 
   await step('practice goes on without a connection and survives a reload', async () => {

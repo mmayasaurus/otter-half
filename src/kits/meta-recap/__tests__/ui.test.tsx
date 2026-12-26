@@ -56,6 +56,8 @@ const button = (name: string): HTMLButtonElement => {
   return found;
 };
 const press = (name: string) => act(async () => button(name).click());
+/** A card takes a moment to turn; until then another press is a bounce. */
+const settle = () => new Promise((r) => setTimeout(r, 280));
 
 describe('one report', () => {
   it('reveals three cards, one at a time, and opens only at the end', async () => {
@@ -66,14 +68,21 @@ describe('one report', () => {
     const slot = () => [...host.querySelectorAll('[data-slot]')].map((x) => x.getAttribute('data-slot'));
     expect(slot()).toEqual(['moment']);
     expect(host.textContent).toContain('Ana and Bo finished a round');
+    const spoken = () => host.querySelector('[aria-live]')!.textContent;
+    expect(spoken()).toBe('');
     await press('Next');
     expect(slot()).toEqual(['number']);
+    expect(spoken()).toContain(host.querySelector('[data-slot] p')!.textContent);
+    await settle();
     await press('Back one card');
     expect(slot()).toEqual(['moment']);
-    await press('Next');
-    await press('Next');
-    expect(slot()).toEqual(['suggestion']);
+    for (const name of ['number', 'suggestion']) {
+      await settle();
+      await press('Next');
+      expect(slot()).toEqual([name]);
+    }
     expect(a.store.homeReport()).not.toBeNull();
+    await settle();
     await press('Next');
     expect(slot()).toEqual([]);
     expect(a.store.homeReport()).toBeNull();
@@ -81,6 +90,43 @@ describe('one report', () => {
     await press('Keep in the Logbook');
     expect(raft.cards.size).toBe(1);
     expect(host.textContent).not.toContain('Keep in the Logbook');
+  });
+  it('takes a bouncing thumb for one tap, and has nothing to close where Next was', async () => {
+    const { raft, a, show } = await setup();
+    raft.wake({ id: 'w', at: noon('2026-12-09') });
+    await a.store.ensureCurrent();
+    await show(<TideReportScreen params={{ '*': '2026-W50' }} />);
+    await press('Next');
+    await press('Next');
+    expect(host.querySelector('[data-slot]')?.getAttribute('data-slot')).toBe('number');
+    await settle();
+    await press('Next');
+    await settle();
+    await press('Next');
+    expect([...host.querySelectorAll('footer button')].map((x) => x.getAttribute('aria-label') ?? x.textContent)).toEqual(['Back one card']);
+    expect(button('Done').closest('main')).not.toBeNull();
+  });
+  it('keeps heading and link apart on a card', async () => {
+    const { raft, a, show } = await setup();
+    raft.wake({ id: 'w', at: noon('2026-12-09') });
+    await a.store.ensureCurrent();
+    await a.store.markOpened('report:2026-W50');
+    await show(<TideReportScreen params={{ '*': '2026-W50' }} />);
+    for (const card of host.querySelectorAll('[data-slot]')) {
+      expect(card.querySelectorAll('h2')).toHaveLength(1);
+      expect(card.querySelector('button h2')).toBeNull();
+      expect(card.querySelector('button')?.textContent).toMatch(/^(See|Take|Open|Float) /);
+    }
+  });
+  it('leads from "In the Logbook" to the page itself', async () => {
+    const { raft, a, show } = await setup();
+    raft.wake({ id: 'w', at: noon('2026-12-09') });
+    await a.store.ensureCurrent();
+    await a.store.markOpened('report:2026-W50');
+    await a.store.keep('2026-W50');
+    await show(<TideReportScreen params={{ '*': '2026-W50' }} />);
+    await act(async () => [...host.querySelectorAll('button')].find((x) => x.textContent?.includes('In the Logbook'))!.click());
+    expect(window.location.pathname).toBe('/logbook/cards/recap.week.2026-W50');
   });
   it('stacks all three on a later visit', async () => {
     const { raft, a, show } = await setup();

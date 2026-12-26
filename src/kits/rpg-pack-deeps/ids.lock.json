@@ -3,15 +3,32 @@
  "ids": {
   "banter": [
    "ch7-banter",
-   "ch8-banter"
+   "ch8-banter",
+   "ch9-banter"
   ],
   "camp": [
    "ch7-camp",
-   "ch8-camp"
+   "ch8-camp",
+   "ch9-camp"
   ],
   "chapter": [
    "ch7",
-   "ch8"
+   "ch8",
+   "ch9"
+  ],
+  "condition": [
+   "ch9-far-clear-night",
+   "ch9-far-cross-swell",
+   "ch9-far-following-wind",
+   "ch9-far-hard-frost",
+   "ch9-far-head-wind",
+   "ch9-far-heavy-weather",
+   "ch9-far-high-spirits",
+   "ch9-far-kelp-bloom",
+   "ch9-far-slack-tide",
+   "ch9-far-spring-tide",
+   "ch9-far-steady-drizzle",
+   "ch9-far-warm-current"
   ],
   "encounter": [
    "ch7-enc-any-day-now",
@@ -47,7 +64,13 @@
    "ch8-enc-tag-and-key",
    "ch8-enc-teacup",
    "ch8-enc-the-hum",
-   "ch8-enc-unsaid"
+   "ch8-enc-unsaid",
+   "ch9-enc-last-errand",
+   "ch9-enc-long-watch",
+   "ch9-enc-old-habits",
+   "ch9-enc-root-threads",
+   "ch9-enc-slack-water",
+   "ch9-enc-the-slack"
   ],
   "errand": [
    "ch7-er-lanterns",
@@ -74,7 +97,13 @@
    "ch8-it-label-maker",
    "ch8-it-lost",
    "ch8-it-lure",
-   "ch8-it-umbrella"
+   "ch8-it-umbrella",
+   "ch9-it-old-coil",
+   "ch9-it-second-cup",
+   "ch9-st-compass",
+   "ch9-st-gansey",
+   "ch9-st-lantern",
+   "ch9-st-strand"
   ],
   "looseEnd": [
    "ch7-le-any-day-now",
@@ -101,7 +130,12 @@
    "ch8-loot-cache",
    "ch8-loot-found",
    "ch8-loot-knotty",
-   "ch8-loot-snarl"
+   "ch8-loot-snarl",
+   "ch9-loot-cache",
+   "ch9-loot-far-fair",
+   "ch9-loot-far-finale-fair",
+   "ch9-loot-far-finale-foul",
+   "ch9-loot-far-foul"
   ],
   "move": [
    "ch7-mv-clonk",
@@ -143,7 +177,10 @@
    "ch8-job-hold-this",
    "ch8-job-return-pigeonhole",
    "ch8-job-top-shelf",
-   "ch8-job-two-signatures"
+   "ch8-job-two-signatures",
+   "ch9-job-bring-soup",
+   "ch9-job-one-end-each",
+   "ch9-job-tidy-the-path"
   ],
   "prompt": [
    "ch7-k-assumed",
@@ -169,11 +206,20 @@
    "ch8-k-pigeonhole",
    "ch8-k-pocket",
    "ch8-k-put-down",
-   "ch8-k-small-lamp"
+   "ch8-k-small-lamp",
+   "ch9-k-again",
+   "ch9-k-bring-word",
+   "ch9-k-goose",
+   "ch9-k-ninety",
+   "ch9-k-old-hands",
+   "ch9-k-picked-up",
+   "ch9-k-took-hold",
+   "ch9-k-two-of"
   ],
   "pull": [
    "ch7-across-the-crack",
-   "ch8-paper-boat"
+   "ch8-paper-boat",
+   "ch9-first-knot"
   ],
   "quest": [
    "ch7-q-nine-chimneys",
@@ -181,10 +227,18 @@
    "ch7-q-stranger",
    "ch8-q-fray-picks",
    "ch8-q-return-counter",
-   "ch8-q-unclaimed"
+   "ch8-q-unclaimed",
+   "ch9-q-spare-chair"
+  ],
+  "recipe": [
+   "ch9-rc-compass",
+   "ch9-rc-gansey",
+   "ch9-rc-lantern",
+   "ch9-rc-strand"
   ],
   "region": [
    "belowdecks",
+   "the-first-mooring",
    "winterline"
   ],
   "scene": [
@@ -231,7 +285,23 @@
    "ch8-tend-two-pages",
    "ch8-third",
    "ch8-tieup",
-   "ch8-turn"
+   "ch8-turn",
+   "ch9-arrive",
+   "ch9-epilogue",
+   "ch9-far-light",
+   "ch9-hale",
+   "ch9-one-end",
+   "ch9-q-spare-chair",
+   "ch9-s-first-form",
+   "ch9-s-low-lines",
+   "ch9-s-old-camp",
+   "ch9-s-root-path",
+   "ch9-s-tally-marks",
+   "ch9-tend-ferry",
+   "ch9-tend-knot",
+   "ch9-tend-porch",
+   "ch9-tieup",
+   "ch9-word-back"
   ],
   "snarl": [
    "ch7-long-quiet",
@@ -244,7 +314,10 @@
    "ch8-tend-desk",
    "ch8-tend-lift",
    "ch8-tend-shelves",
-   "ch8-tend-two-pages"
+   "ch8-tend-two-pages",
+   "ch9-tend-ferry",
+   "ch9-tend-knot",
+   "ch9-tend-porch"
   ],
   "trader": [
    "ch7-trader",

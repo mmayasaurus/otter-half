@@ -378,6 +378,9 @@ export function tellReveal(duel: Duel, all: readonly Duel[], partnerName: string
 
 const RETRY_MS = 4000;
 
+/** Duels whose second board was mine, until the first finisher is sure to have heard of the reveal (see Chores). */
+const closedLast = new Set<string>();
+
 /**
  * One per live duel, mounted by App.tsx so it also works from the lobby. Hands my finished board to the match (the kit
  * keeps it sealed until both are in, then tells the first finisher that the reveal is ready). A board that was finished
@@ -385,22 +388,23 @@ const RETRY_MS = 4000;
  */
 export function Settler({ duel }: { duel: Duel }): null {
   const { online } = useConnection();
-  const { match, play, sealedMove } = useMatch(game, duel.id);
+  const { match, play, sealedMove, opponentSealed } = useMatch(game, duel.id);
   const done = duel.live && duel.mine.status !== 'open' && match !== undefined && sealedMove === undefined;
   const [attempt, setAttempt] = useState(0);
-  const board = useRef(duel.mine);
+  const latest = useRef({ board: duel.mine, opponentSealed });
   useEffect(() => {
-    board.current = duel.mine;
+    latest.current = { board: duel.mine, opponentSealed };
   });
   useEffect(() => {
     if (!done) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const { rows, status: how } = board.current;
+    const { rows, status: how } = latest.current.board;
+    if (latest.current.opponentSealed) closedLast.add(duel.id);
     void play({ t: 'close', guesses: rows.map((r) => r.word), ...(how === 'let-go' ? { letGo: true } : {}) }).then((ok) => {
       if (!ok) timer = setTimeout(() => setAttempt((n) => n + 1), RETRY_MS);
     });
     return () => clearTimeout(timer);
-  }, [done, online, attempt, play]);
+  }, [done, online, attempt, play, duel.id]);
   return null;
 }
 
@@ -455,6 +459,20 @@ export function Chores({ duels }: { duels: readonly Duel[] }): null {
       });
     }
   }, [duels, secrets.docs, online, me.id]);
+
+  // Either phone may write the ending, and the kit tells only the other one. When the first finisher's phone was quicker,
+  // its owner would hear nothing, so I send the same item under the same key.
+  useEffect(() => {
+    if (!online) return;
+    for (const duel of duels) {
+      if (duel.live || !closedLast.delete(duel.id) || duel.calledOff) continue;
+      const watched = db.get<Flags>(COLL.flags, `${duel.id}.${other(duel.mySeat)}`)?.data.seenAt !== undefined;
+      if (watched || db.get<KelpMatch>(COLL.matches, duel.id)?.updatedBy === me.id) continue;
+      notify.partner({
+        feature: MODULE_ID, kind: 'info', key: overKey(duel.id), title: t('revealReady'), body: t('revealSub'), link: link(MODULE_ID, `/m/${duel.id}`),
+      }).catch(report('reveal notice not sent'));
+    }
+  }, [duels, online, me.id]);
 
   // My stored guesses are only scaffolding once the match holds the board. A called-off duel keeps them for the reveal.
   useEffect(() => {

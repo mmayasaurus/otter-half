@@ -7,7 +7,7 @@ export const inserts = [
   ...barnaby('short-towels', 'barnaby-towels', 'tumbled-glass',
     'You look damp. I have no towels. I have some glass that used to be near a towel.', 'Take it. It is dry, which is more than either of us can say.'),
   ...barnaby('short-kindling', 'barnaby-kindling', 'tumbled-glass',
-    'Burned all your kindling on somebody else\'s boiler, I hear. Very noble. Very cold.', 'Here. Glass holds the heat. You bring the heat.'),
+    'Not a stick of kindling left between you, I hear. Gave it all to somebody. Very noble. Very cold.', 'Here. Glass holds the heat. You bring the heat.'),
 ];
 
 export const beats: SceneDef[] = [
@@ -148,6 +148,8 @@ export const beats: SceneDef[] = [
       line('oona-tack', 'Captain Oona Tack has not been this warm since the summer of the soup! Captain Oona Tack is not getting out!'),
       line('ch5-ash', 'I made a glass for everyone. They are bottles. I made a bottle for everyone.'),
       line('fray', '(Fray is floating on its back with a very small slice of lemon.)'),
+      line('hero-b', 'My paws have gone wrinkly.'),
+      line('hero-a', 'They suit you.'),
       line('sorrel-quay', 'I will not stay. It looks very well, though. The two pipes. One would not have thought it.'),
       toast('toast'),
       say('Through the steam there is one star that will not blur. Both owners point at it and say, together, that they saw it first.'),

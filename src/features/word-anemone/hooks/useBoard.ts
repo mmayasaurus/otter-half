@@ -137,6 +137,7 @@ export function useBoard(input: BoardInput): Board {
         haptics.heavy();
       }
       if (assist) sfx.play('flip');
+      if (find.bloom || assist) setTicker(line); // the toast is gone in a second; these deserve longer
       setFresh(word);
       setTurns((n) => n + 1);
       const after = tideOf([...now_.store.finds, ...now_.store.pending, find], now_.max, { joint: now_.joint });

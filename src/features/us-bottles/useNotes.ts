@@ -63,11 +63,11 @@ export function useSent(): Bottle[] {
 }
 export const useNotesLoading = (): boolean => db.isLoading(NOTES);
 
-export function useBay(today: LocalDay, tz: string): BayGroups {
+export function useBay(tz: string): BayGroups {
   const inbox = useEnvelopes<BottleBody>(NOTES, { box: 'inbox' });
   const n = useTick(nextReadyDelay(inbox, now(), tz));
-  // `n` is the clock: the same bottles sort differently as time passes.
-  return useMemo(() => (n >= 0 ? bayGroups(inbox, now(), today, tz) : { ready: [], whenever: [], onTheWay: [] }), [inbox, today, tz, n]);
+  // The kit moves a bottle to 'openable' by itself; `n` keeps lines such as "Opens in 3 days" fresh between those moments.
+  return useMemo(() => (n >= 0 ? bayGroups(inbox, tz) : { ready: [], whenever: [], onTheWay: [] }), [inbox, tz, n]);
 }
 
 export interface BayNews { fresh: Map<string, 'arrived' | 'turned'>; said: string }

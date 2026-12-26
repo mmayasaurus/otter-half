@@ -5,14 +5,16 @@ import { LABEL } from '@/core/copy';
 import { haptics, sfx } from '@/core/fx';
 import { go } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
-import { useConnection, useMe, usePartner, useSpace } from '@/core/sdk';
+import { useMe, usePartner, useSpace } from '@/core/sdk';
 import { useStats } from '@/core/services';
 import { Badge, Button, Sheet } from '@/core/ui';
 import { Bottle, FeatureIcon, PinMark } from './art';
 import { InviteControl } from './InviteControl';
 import { preloadFeature } from './features';
+import { useWhenGone } from './gone';
 import { openFeature } from './open';
 import { firstGoShells } from './ports';
+import { useAtSea } from './sea';
 import { MODEL_LABELS, timeLabel } from './shelves';
 import { useFavorites, useFeature, useInvite, useOpened } from './stores';
 import { t } from './strings';
@@ -159,7 +161,7 @@ export interface FeatureSheetProps {
 export function FeatureSheet({ id, onClose }: FeatureSheetProps): ReactElement | null {
   const feature = useFeature(id);
   const partner = usePartner();
-  const { online } = useConnection();
+  const atSea = useAtSea();
   const favorites = useFavorites();
   const { incoming } = useInvite(id);
   const [open, setOpen] = useState(true);
@@ -171,6 +173,8 @@ export function FeatureSheet({ id, onClose }: FeatureSheetProps): ReactElement |
     const timer = window.setTimeout(() => onClose?.(), 230); // let it slide away first
     return () => window.clearTimeout(timer);
   }, [open, onClose]);
+  // Its tier was switched off: closed for good, so it does not come back by itself with the switch.
+  useWhenGone(feature !== undefined, () => setOpen(false));
   if (!feature) return null;
 
   const close = (): void => setOpen(false);
@@ -230,7 +234,7 @@ export function FeatureSheet({ id, onClose }: FeatureSheetProps): ReactElement |
             ))}
           </ul>
           <Note title={t('sheet.alone')}>{t(`sheet.alone.${feature.soloPlay}`, names)}</Note>
-          {!online && !feature.offlineSolo && (
+          {atSea && !feature.offlineSolo && (
             <p className="flex items-start gap-2 text-[0.95rem] text-ink-2">
               <CloudOff size={18} className="mt-0.5 shrink-0" aria-hidden="true" /> {t('sea.needs')}
             </p>

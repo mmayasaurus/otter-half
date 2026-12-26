@@ -11,6 +11,8 @@ import type { DuelOutcome } from './content';
 export type DuelEvent =
   | { k: 'swell'; rows: number }
   | { k: 'washed'; score: number }
+  /** The answer to a splash: what the side still standing had. Only for the round's card. */
+  | { k: 'stood'; score: number }
   | { k: 'pause'; on: boolean };
 
 /** The partner's mini well, about three times a second. */

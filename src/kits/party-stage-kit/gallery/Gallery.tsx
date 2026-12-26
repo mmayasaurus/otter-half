@@ -29,12 +29,12 @@ import { TalkingOverlay } from '../TalkingOverlay';
 import { WaitingPanel } from '../WaitingPanel';
 import { partySfx } from '../sfx';
 import type { OtterMood, PartnerState, StampId, Verdict, Who } from '../types';
-import { ALEX, BOOK, FOLLOW_UPS, HOST_LINES, KEEPSAKES, MORE_KINDS, PAIRS, PROMPTS, SAM, SUMMARIES } from './fixtures';
+import { ALEX, BOOK, FOLLOW_UPS, HOST_LINES, KEEPSAKES, LONG_ME, LONG_PARTNER, LONG_TEXT, LONG_WORD, MORE_KINDS, PAIRS, PROMPTS, SAM, SUMMARIES } from './fixtures';
 import { TwoPhoneDemo } from './TwoPhoneDemo';
 
 const noop = () => undefined;
 
-export const GALLERY_SECTIONS = ['frame', 'prompt', 'answering', 'reveal', 'after', 'waiting', 'endings', 'meters', 'sounds', 'phones'] as const;
+export const GALLERY_SECTIONS = ['frame', 'prompt', 'answering', 'reveal', 'after', 'waiting', 'endings', 'meters', 'sounds', 'long', 'phones'] as const;
 export type GallerySection = (typeof GALLERY_SECTIONS)[number];
 
 function Block(p: { id: GallerySection; title: string; children: ReactNode }): JSX.Element {
@@ -279,6 +279,39 @@ function Sounds(): JSX.Element {
 }
 
 /** `only` limits the page to some sections (used by the demo page for screenshots). */
+/** Nothing here may spill out of its button or the screen, at any text size. */
+function Long(): JSX.Element {
+  const [picked, setPicked] = useState('a');
+  const [other, setOther] = useState(LONG_WORD);
+  const [passing, setPassing] = useState(false);
+  const options = [{ id: 'a', label: LONG_WORD }, { id: 'b', label: 'Short', sub: LONG_TEXT }];
+  return (
+    <Block id="long" title="Long words">
+      <div className="h-[24rem] overflow-hidden rounded-card border-2 border-line">
+        <SessionShell title="Rather Otter and the very long evening" step={2} steps={5} me={LONG_ME} partner={LONG_PARTNER} partnerState="here" onExit={noop}
+          footer={<SealButton ready sealed={false} labels={{ seal: LONG_WORD }} onSeal={noop} />}>
+          <HostLine text={LONG_TEXT} />
+        </SessionShell>
+      </div>
+      <PromptCard eyebrow={LONG_WORD} depth={4} from={LONG_PARTNER} text={LONG_TEXT} note={LONG_TEXT} />
+      <FilterChips label="Long filters" options={options} value={['a']} onChange={noop} />
+      <ChoiceRow label="Long answers" options={options} value={picked} onPick={setPicked} />
+      <ChoiceRow label="Long answers with your own" options={options} onPick={noop} allowOther={{ value: other, onChange: setOther }} />
+      <PredictRow label={`What will ${LONG_PARTNER.name} pick?`} options={options} value="a" onPick={noop} />
+      <RevealStage instant me={LONG_ME} partner={LONG_PARTNER} left={<p>{LONG_TEXT}</p>} right={<p>Short</p>} verdict="split" caption={LONG_TEXT} />
+      <StampTray onStamp={noop} />
+      <FollowUp text={LONG_TEXT} onTellMeLater={noop} onTalking={noop} />
+      <WaitingPanel headline={LONG_TEXT} actions={[{ label: LONG_WORD, hint: LONG_TEXT, onPress: noop }, { label: 'Short', onPress: noop }]} />
+      <SummaryCard title={LONG_TEXT} lines={[LONG_TEXT]} people={[LONG_ME, LONG_PARTNER]} splits={[{ label: LONG_WORD, a: LONG_TEXT, b: 'Short' }]}
+        primary={{ label: LONG_WORD, onPress: noop }} secondary={{ label: LONG_WORD, onPress: noop }} />
+      <div className="grid grid-cols-2 gap-3"><KeepsakeTile kind="book" title={LONG_TEXT} subtitle={LONG_WORD} onOpen={noop} /></div>
+      <Meter label={LONG_TEXT} value={1234} of={9999} stars={2} />
+      <Button block variant="secondary" onClick={() => setPassing(true)}>Pass to a long name</Button>
+      {passing ? <PassThePhone to={LONG_PARTNER} hint={LONG_TEXT} onReady={() => setPassing(false)} /> : null}
+    </Block>
+  );
+}
+
 export default function Gallery(p: { only?: GallerySection[] }): JSX.Element {
   const { me, partner } = useSession();
   const show = (id: GallerySection) => !p.only || p.only.includes(id);
@@ -295,6 +328,7 @@ export default function Gallery(p: { only?: GallerySection[] }): JSX.Element {
       {show('endings') ? <Endings /> : null}
       {show('meters') ? <Meters /> : null}
       {show('sounds') ? <Sounds /> : null}
+      {show('long') ? <Long /> : null}
       {show('phones') ? (
         <Block id="phones" title="Two-phone demo">
           {!me ? <p className="text-[0.9375rem] text-ink-2">Open this page from a signed-in Raft to try it with both phones.</p>

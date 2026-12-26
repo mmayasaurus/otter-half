@@ -13,9 +13,12 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
   const noon = new Date(base);
   noon.setHours(12, 0, 0, 0);
   const plus = (n) => iso(new Date(noon.getTime() + n * DAY));
-  const next = (weekday) => plus((weekday - noon.getDay() + 7) % 7 || 7); // quick add means the coming one
+  // Days are counted from today, never named, so that the run means the same on every day of the week.
+  const NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const word = (n) => NAMES[(noon.getDay() + n) % 7];
   const today = plus(0);
-  const saturday = next(6);
+  const soon = plus(4); // close enough to be in the month that is on screen
+  const soonWord = word(4).slice(0, 3);
 
   const docs = (page, coll) => page.evaluate(async (c) => {
     const { db } = await import('/src/core/sdk/index.ts');
@@ -44,29 +47,28 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
 
   await step('one line becomes a plan, and it reaches the other phone', async () => {
     await expect(a.getByRole('gridcell')).toHaveCount(42);
-    await quick(a, "sat 7pm Dinner at Luca's @us");
+    await quick(a, `${soonWord} 7pm Dinner at Luca's @us`);
     await expect(row(a, "Dinner at Luca's")).toBeVisible();
     const made = await named(a, "Dinner at Luca's");
-    expect(made.data).toMatchObject({ day: saturday, start: '19:00', who: 'both', allDay: false, remind: [60] });
-    await expect(cell(b, saturday)).toHaveAttribute('aria-label', /1 plan/);
-    await cell(b, saturday).click();
+    expect(made.data).toMatchObject({ day: soon, start: '19:00', who: 'both', allDay: false, remind: [60] });
+    await expect(cell(b, soon)).toHaveAttribute('aria-label', /1 plan/);
+    await cell(b, soon).click();
     await expect(row(b, "Dinner at Luca's")).toContainText('7 pm');
     await shot('first-plan');
     await settle(a);
   });
 
   await step('mine, yours and ours, a third thing to count, and a trip across the week', async () => {
-    await quick(a, 'sat picnic');
-    expect((await named(a, 'picnic')).data).toMatchObject({ allDay: true, day: saturday });
-    await quick(a, 'sat 10am dentist @me');
-    await quick(b, 'sat 11am haircut @me');
+    await quick(a, `${soonWord} picnic`);
+    expect((await named(a, 'picnic')).data).toMatchObject({ allDay: true, day: soon });
+    await quick(a, `${soonWord} 10am dentist @me`);
+    await quick(b, `${soonWord} 11am haircut @me`);
     await quick(a, 'kite flying #someday');
     await expect(a.getByRole('tab', { name: 'Someday (1)' })).toBeVisible();
-    await expect(cell(a, saturday)).toHaveAttribute('aria-label', /4 plans/);
-    await expect(cell(a, saturday)).toContainText('+2');
-    const monday = next(1);
-    await quick(b, 'mon 6pm choir @me');
-    await expect(cell(a, monday)).toHaveAttribute('aria-label', /1 plan/);
+    await expect(cell(a, soon)).toHaveAttribute('aria-label', /4 plans/);
+    await expect(cell(a, soon)).toContainText('+2');
+    await quick(b, `${word(5)} 6pm choir @me`);
+    await expect(cell(a, plus(5))).toHaveAttribute('aria-label', /1 plan/);
     await open(a, `/new?day=${plus((12 - noon.getDay()) % 7 + 7)}`);
     await field(a, 'Title').fill('Lakeside cabin');
     await btn(a, 'Trip').click();
@@ -77,9 +79,12 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await btn(a, 'Add to calendar').click();
     await expect(a.getByRole('grid')).toBeVisible();
     expect((await named(a, 'Lakeside cabin')).data).toMatchObject({ kind: 'trip', allDay: true, day: start, endDay: until });
+    await open(b, `/day/${until}`);
     await expect(cell(b, until)).toHaveAttribute('aria-label', /1 plan/);
     await expect(row(a, 'Lakeside cabin')).toContainText('day 1 of 4');
-    await cell(a, saturday).click();
+    await shot('trip-bar');
+    await Promise.all([a, b].map((p) => open(p, `/day/${soon}`)));
+    await expect(row(a, 'picnic')).toBeVisible();
     await shot('grid');
     await tidy(a, 'the month');
   });
@@ -129,10 +134,10 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
 
   await step('a series: one changed, all moved after a question, one taken off and put back', async () => {
     await open(a);
-    await quick(a, 'every 2 weeks thursday 7pm pottery @us');
+    await quick(a, `every 2 weeks ${word(3)} 7pm pottery @us`);
     const pottery = async () => named(a, 'pottery');
     const first = (await pottery()).data.day;
-    expect((await pottery()).data.repeat).toMatchObject({ unit: 'week', every: 2, weekdays: [4] });
+    expect((await pottery()).data.repeat).toMatchObject({ unit: 'week', every: 2, weekdays: [(noon.getDay() + 3) % 7] });
     const second = iso(new Date(new Date(`${first}T12:00`).getTime() + 14 * DAY));
     const { id } = await pottery();
     await open(a, `/e/${id}/${second}`);
@@ -201,9 +206,9 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await a.getByRole('button', { name: 'Pick a day for kite flying' }).click();
     await expect(sheet(a).getByRole('gridcell')).toHaveCount(42);
     await shot('pick-a-day');
-    await sheet(a).locator(`[data-day="${saturday}"]`).first().click();
+    await sheet(a).locator(`[data-day="${soon}"]`).first().click();
     await expect(field(a, 'Title')).toHaveValue('kite flying');
-    await expect(field(a, 'Day')).toHaveValue(saturday);
+    await expect(field(a, 'Day')).toHaveValue(soon);
     await btn(a, 'Add to calendar').click();
     await a.getByRole('tab', { name: 'Someday (1)' }).click();
     const chip = a.locator('[data-idea]', { hasText: 'moonlight swim' });
@@ -212,7 +217,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await a.mouse.move(from.x + 20, from.y + 20);
     await a.mouse.down();
     await a.waitForTimeout(400);
-    const target = cell(a, today);
+    const target = cell(a, soon);
     const to = await target.boundingBox();
     await a.mouse.move(from.x + 30, from.y - 40, { steps: 4 });
     await a.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
@@ -220,7 +225,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await shot('dragging');
     await a.mouse.up();
     await expect(field(a, 'Title')).toHaveValue('moonlight swim');
-    await expect(field(a, 'Day')).toHaveValue(today);
+    await expect(field(a, 'Day')).toHaveValue(soon);
     await btn(a, 'Add to calendar').click();
     await expect(a.getByRole('tab', { name: 'Someday (0)' })).toBeVisible();
     await row(a, 'moonlight swim').getByRole('button').first().click();
@@ -244,9 +249,9 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await shot('handoff');
     await btn(a, 'Keep it in Someday').click();
     await expect.poll(async () => (await docs(a, 'us-calendar.someday')).some((d) => d.data.title === 'See the northern lights')).toBe(true);
-    await hand({ title: 'Blanket fort film night', day: saturday, kind: 'date' });
+    await hand({ title: 'Blanket fort film night', day: soon, kind: 'date' });
     await expect(field(a, 'Title')).toHaveValue('Blanket fort film night');
-    await expect(field(a, 'Day')).toHaveValue(saturday);
+    await expect(field(a, 'Day')).toHaveValue(soon);
     await expect(btn(a, 'Date night')).toHaveAttribute('aria-pressed', 'true');
     await btn(a, 'Add to calendar').click();
     await expect.poll(async () => (await named(b, 'Blanket fort film night'))?.data.kind).toBe('date');
@@ -256,7 +261,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     allowErrors(/ERR_INTERNET_DISCONNECTED|Failed to fetch|WebSocket|net::/);
     await open(a);
     await a.context().setOffline(true);
-    await quick(a, 'sun 10am pancakes @us');
+    await quick(a, `${word(6)} 10am pancakes @us`);
     await expect(row(a, 'pancakes')).toBeVisible();
     await expect(a.getByText("It'll sync when you're back")).toBeVisible();
     await shot('offline');
@@ -403,7 +408,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
   });
 
   await step('a surprise shows only its wrapping until it is revealed', async () => {
-    await open(a, `/new?day=${saturday}&surprise=1`);
+    await open(a, `/new?day=${soon}&surprise=1`);
     await field(a, 'Title').fill('Balloon ride');
     await field(a, 'Place').fill('North meadow');
     await field(a, 'Notes').fill('Meet the pilot at five');
@@ -412,7 +417,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await a.getByLabel('Preview').scrollIntoViewIfNeeded();
     await shot('surprise-editor');
     await btn(a, 'Wrap it up').click();
-    await open(b, `/day/${saturday}`);
+    await open(b, `/day/${soon}`);
     await expect(row(b, "Something's planned")).toContainText('dress: warm layers');
     const raw = JSON.stringify(await docs(b, 'us-calendar.events'));
     for (const secret of ['Balloon', 'North meadow', 'pilot']) expect(raw).not.toContain(secret);
@@ -441,7 +446,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
       const { db, session } = await import('/src/core/sdk/index.ts');
       await db.merge('us-common-kit.profile', 'main', { places: { [session.get().me.id]: { tz: 'Asia/Tokyo', label: 'Kyoto' } } });
     });
-    await open(a, `/day/${saturday}`);
+    await open(a, `/day/${soon}`);
     await expect(row(a, "Dinner at Luca's")).toContainText(`for ${B}`);
     await expect(row(a, 'picnic')).not.toContainText(`for ${B}`);
     await shot('two-clocks');

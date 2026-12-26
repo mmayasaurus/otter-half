@@ -13,20 +13,23 @@ export type {
 export { fork, newSeed, nextInt, nextInts, seedWords, shuffled } from './seed';
 export { canonicalJson, isSealed, maskEvents, maskFor, seal, unseal } from './seal';
 
-export { TABLE_CAPS, TABLE_CATALOG, availableModes, catalogEntry } from './catalog';
+export { TABLE_CAPS, TABLE_CATALOG, availableModes, catalogEntry, payFor } from './catalog';
 export { ERROR_TEXT, REACTIONS, RULE_NAME_IDEAS } from './copy';
 export { applyPreset, defaultRules, matchPreset, normalizeRules, ruleChips } from './rules';
 export { DEFAULT_COMFORT, confirmPolicy } from './comfort.logic';
-export { headToHead } from './results.logic';
+export { headToHead, personalBest } from './results.logic';
 export { fuzzSelfPlay, replay } from './testing';
 export type { FuzzOptions, FuzzReport, TaggedMove } from './testing';
 
 export {
-  answerMatchDraw, createTableMatch, keepMatch, matchLink, offerMatchDraw, shelveMatch, unshelveMatch, useTableMatches,
+  answerMatchDraw, createTableMatch, keepMatch, matchLink, offerMatchDraw, shelveMatch, stablePlayers, unshelveMatch, useTableMatches,
 } from './matches';
-export { useSoloSession, useTableSession, useTabletopSession } from './useTableSession';
+export { useSoloSession, useSoloSummary, useTableSession, useTabletopSession } from './useTableSession';
+export type { SoloSummary } from './useTableSession';
 export { useOurRules } from './ourRules';
 export type { OurRules } from './ourRules';
 export { useComfort, useLearnerHints } from './comfort';
 export { useResults } from './results';
+export { recordLiveResult, recordPractice } from './live';
+export type { LiveResult, PracticeResult } from './live';
 export { startSeries, useSeries } from './series';

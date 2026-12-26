@@ -300,23 +300,26 @@ export function SegmentedControl<T extends string | number>({ label, options, va
       style={{ ['--seg-count' as string]: opts.length, ['--seg-index' as string]: Math.max(0, index) }}
       onKeyDown={onKeyDown}
     >
-      <span className="oh-seg__thumb" data-hidden={index < 0 ? 'true' : undefined} aria-hidden="true" />
-      {opts.map((o, i) => (
-        <button
-          key={String(o.value)}
-          type="button"
-          role="radio"
-          aria-checked={i === index}
-          aria-label={o.ariaLabel}
-          tabIndex={i === tabStop ? 0 : -1}
-          disabled={o.disabled}
-          className="oh-seg__opt"
-          onClick={() => i !== index && onChange(o.value)}
-        >
-          {renderIcon(o.icon ?? null)}
-          <span>{o.label}</span>
-        </button>
-      ))}
+      {/* Laid out in two columns by a container query when the text is large or the box narrow (components.css). */}
+      <div className="oh-seg__row" data-count={Math.min(5, opts.length)} role="presentation">
+        <span className="oh-seg__thumb" data-hidden={index < 0 ? 'true' : undefined} aria-hidden="true" />
+        {opts.map((o, i) => (
+          <button
+            key={String(o.value)}
+            type="button"
+            role="radio"
+            aria-checked={i === index}
+            aria-label={o.ariaLabel}
+            tabIndex={i === tabStop ? 0 : -1}
+            disabled={o.disabled}
+            className="oh-seg__opt"
+            onClick={() => i !== index && onChange(o.value)}
+          >
+            {renderIcon(o.icon ?? null)}
+            <span>{o.label}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

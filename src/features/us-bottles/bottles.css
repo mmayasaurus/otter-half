@@ -69,7 +69,7 @@
 .ub-paper[data-font='body'] textarea.oh-input__control { font-weight: 500; }
 .ub-paper textarea.oh-input__control::placeholder { color: var(--ub-ink-soft); opacity: 0.85; }
 .ub-paper .oh-field__label { color: var(--ub-ink-soft); }
-.ub-paper:focus-within { outline: 3px solid color-mix(in srgb, var(--oh-focus) 45%, transparent); outline-offset: 3px; }
+.ub-paper:has(.oh-input__control:focus) { outline: 3px solid color-mix(in srgb, var(--oh-focus) 45%, transparent); outline-offset: 3px; }
 .ub-stamp { position: absolute; right: 14px; top: 14px; display: grid; place-items: center; width: 62px; height: 72px; border: 2px dashed rgb(91 109 128 / 0.5); border-radius: 4px; }
 @keyframes ub-fade { from { opacity: 0; } }
 

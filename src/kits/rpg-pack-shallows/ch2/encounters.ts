@@ -34,7 +34,7 @@ export const thePull = pull('ch2-pull', 'The Same Sentence', {
 
 export const rumor = snarl('ch2-rumor', 'The Rumor', 'ch2', {
   center: 'center-true-words', art: 'snarl-rumor', payload: 'ch2-mv-go-round', pull: thePull,
-  scale: { tanglePct: 80, hitPct: 75 },
+  scale: { tanglePct: 80, hitPct: 100 },
   phases: [
     { below: 100, ai: [always('mv-fuss', 'threatening')], firstAt: 2, every: 3, rounds: 2, knots: ['a', 'b'],
       line: 'It is the size of a house and the shape of something somebody said.' },

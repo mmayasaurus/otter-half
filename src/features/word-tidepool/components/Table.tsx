@@ -112,12 +112,18 @@ export function Table({ board, hud, extra, items, emptyText, onTrace, total, tur
     return () => clearTimeout(timer);
   }, [ripple]);
 
+  // Start sits low on a short phone. The clock belongs in sight from the first second.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    root.current?.closest('main')?.scrollTo({ top: 0 });
+  }, [concealed]);
+
   const line = fresh ? praise(fresh, items.length) : '';
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+    <div ref={root} className="mx-auto flex w-full max-w-md flex-col gap-3 [@media(max-height:700px)]:gap-2">
       {hud}
       {extra}
-      <div className="h-[5.5rem] overflow-y-auto overscroll-contain rounded-card bg-surface-2 px-2.5 py-2" aria-label="Found words" role="region" ref={net} tabIndex={0}>
+      <div className="h-[5.5rem] overflow-y-auto [@media(max-height:700px)]:h-13 overscroll-contain rounded-card bg-surface-2 px-2.5 py-2" aria-label="Found words" role="region" ref={net} tabIndex={0}>
         <FoundWordList items={items} layout="chips" sort="recent" emptyText={emptyText} freshWord={fresh} max={200} />
       </div>
       <div className="relative">

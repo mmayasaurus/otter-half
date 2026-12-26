@@ -129,7 +129,7 @@ describe('feedback', () => {
         expect(scoreSealed(sealWord(answer, `salt${i}`), guess)).toEqual(scoreGuess(answer, guess));
       }
     }
-  });
+  }, 30_000); // 1,200 slow hashes: a second alone, much more on a crowded machine
 });
 
 describe('holdCourseBreak', () => {

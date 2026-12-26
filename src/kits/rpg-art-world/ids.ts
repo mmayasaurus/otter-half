@@ -15,6 +15,9 @@ export const CENTER_OF: Record<SnarlArtId, string> = {
   'harbor-knot': 'borrowed-ladder', 'overgrowth': 'planting-notes', 'rumor': 'true-words', 'return-to-sender': 'unposted-letter',
   'misfile': 'two-gifts', 'cold-shoulder': 'shared-blanket', 'rut': 'two-mugs', 'long-quiet': 'two-lanterns', 'unsaid': 'paper-boat',
 };
+/** A table entry by an id from outside. Only what the table itself holds counts: 'constructor' is not an art id. */
+export const own = <T,>(table: Readonly<Record<string, T>>, id: string | undefined): T | undefined => (id !== undefined && Object.hasOwn(table, id) ? table[id] : undefined);
+
 const REGIONS: readonly RegionId[] = ['pebble-harbor', 'greenhush', 'the-mutterings', 'tin-whistle-cliffs', 'ledger-shoals',
   'emberglass-springs', 'the-becalm', 'winterline', 'belowdecks', 'the-first-mooring'];
 const PLANNED_SNARLS: readonly SnarlArtId[] = ['misfile', 'cold-shoulder', 'rut', 'long-quiet', 'unsaid'];
@@ -23,7 +26,8 @@ const sorted = (ids: string[]): readonly Id[] => Object.freeze(ids.sort());
 
 /** Drawn and shippable. */
 export const WORLD_ART_IDS: readonly Id[] = sorted([
-  ...FAMILY_IDS.map((f) => `le-${f}`), 'le-left-behinds-sock', 'le-left-behinds-mitten', 'le-tin-things-windup',
+  ...FAMILY_IDS.map((f) => `le-${f}`),
+  ...['sock', 'mitten', 'key', 'umbrella'].map((o) => `le-left-behinds-${o}`), ...['windup', 'alarm', 'thinker', 'kettle'].map((o) => `le-tin-things-${o}`),
   ...SNARL_IDS.map((s) => `snarl-${s}`), ...SNARL_IDS.map((s) => `center-${CENTER_OF[s]}`),
   ...CAST_IDS.map((c) => `npc-${c}`), 'npc-fray', ...folkIds(FOLK_IDS),
   ...REGIONS.map((r) => `region-${r}`), ...WEATHER_IDS.map((w) => `weather-${w}`), ...STATION_IDS.map((s) => `station-${s}`),
@@ -31,7 +35,6 @@ export const WORLD_ART_IDS: readonly Id[] = sorted([
 ]);
 /** Specified, accepted everywhere, not drawn yet: these show the documented fallback. */
 export const WORLD_ART_PLANNED: readonly Id[] = sorted([
-  'le-left-behinds-key', 'le-left-behinds-umbrella', 'le-tin-things-alarm', 'le-tin-things-thinker', 'le-tin-things-kettle',
   ...PLANNED_SNARLS.map((s) => `snarl-${s}`), ...PLANNED_SNARLS.map((s) => `center-${CENTER_OF[s]}`),
   'npc-hale-oarlock', 'npc-hartley-splice', ...folkIds(['newt', 'seal', 'angler']),
 ]);
@@ -56,14 +59,17 @@ export function resolveFamily(id: Id): FamilyId | null {
 }
 
 /** Definitions whose object is fixed by their name, for callers that do not pass `art`. */
-const DEF_VARIANTS: Record<string, string> = { 'odd-sock': 'sock', 'lone-mitten': 'mitten', 'wind-up-worry': 'windup' };
+const DEF_VARIANTS: Record<string, string> = {
+  'odd-sock': 'sock', 'lone-mitten': 'mitten', 'key-to-nothing': 'key', 'umbrella-in-june': 'umbrella',
+  'wind-up-worry': 'windup', 'alarm-cluck': 'alarm', 'overthinker': 'thinker', 'kettle-left-on': 'kettle',
+};
 
 /** The object variant for a family: from the art id, else from the definition id, else null (the family default). */
 export function resolveVariant(family: FamilyId, variants: readonly string[], art: Id | undefined, defId: Id): string | null {
   const prefix = `le-${family}-`;
   const aliased = art?.replace(/^le-frays(?=-|$)/, 'le-ravels');
   const fromArt = aliased?.startsWith(prefix) ? aliased.slice(prefix.length) : undefined;
-  const pick = fromArt ?? (art && aliased !== `le-${family}` ? undefined : DEF_VARIANTS[defId.replace(/^(ch\d+-)?(le-)?/, '')]);
+  const pick = fromArt ?? (art && aliased !== `le-${family}` ? undefined : own(DEF_VARIANTS, defId.replace(/^(ch\d+-)?(le-)?/, '')));
   return pick && variants.includes(pick) ? pick : null;
 }
 

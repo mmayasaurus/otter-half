@@ -178,7 +178,7 @@ export function RepeatPicker({ value, onChange, allowAfterDone = false, anchor, 
   const untilBad = untilText !== '' && (!isLocalDay(untilText) || untilText < first);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="@container/picker flex min-w-0 flex-col gap-1">
       <div className="flex flex-wrap gap-2" role="group" aria-label={PICKER.presetsLabel}>
         {PRESETS.map((p) => (
           <Chip key={p} selected={selected === p} onClick={() => choose(p)}>
@@ -196,7 +196,7 @@ export function RepeatPicker({ value, onChange, allowAfterDone = false, anchor, 
           onChange={(unit) => change({ unit })}
         />
         {schedule && form.unit === 'week' && (
-          <div role="group" aria-label={PICKER.weekdays} className="grid grid-cols-7">
+          <div role="group" aria-label={PICKER.weekdays} className="grid grid-cols-7 @max-[16rem]/picker:grid-cols-4">
             {order.map((w) => {
               const on = form.weekdays.includes(w);
               return (

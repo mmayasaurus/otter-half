@@ -38,7 +38,9 @@ function Goal({ status: s, chip }: { status: ObjectiveStatus; chip: string }): R
     <li ref={ref} className={`${chip} ${s.met ? 'bg-good-soft' : 'bg-surface'}`} data-met={s.met}>
       <span aria-hidden="true" className="inline-flex items-center gap-2">
         <Mark objective={s.objective} />
-        {s.met ? <Check size={20} strokeWidth={3} className="text-good" /> : <span className="tabular-nums">{remaining(s)}</span>}
+        <span className="inline-flex justify-center tabular-nums" style={s.met ? undefined : room(remaining({ ...s, done: s.objective.kind === 'score' ? s.goal : 0 }))}>
+          {s.met ? <Check size={20} strokeWidth={3} className="text-good" /> : remaining(s)}
+        </span>
       </span>
       <span className="sr-only">
         {objectiveLabel(s.objective)}. {s.met ? 'Done.' : s.objective.kind === 'score' ? `${s.done} so far.` : `${Math.max(0, s.goal - s.done)} to go.`}
@@ -47,6 +49,9 @@ function Goal({ status: s, chip }: { status: ObjectiveStatus; chip: string }): R
   );
 }
 
+/** Room for the longest text a chip will show, so that the row does not shuffle about while the numbers run. */
+const room = (longest: string) => ({ minWidth: `${longest.length}ch` });
+
 /** Each goal of the level, counting down, with a tick when it is met. A score run shows the score. */
 export function ObjectiveBar({ state, compact = false }: { state: SgState; compact?: boolean }): ReactElement {
   const list = objectiveStatus(state);
@@ -54,7 +59,7 @@ export function ObjectiveBar({ state, compact = false }: { state: SgState; compa
   if (list.length === 0) {
     return (
       <div className="flex flex-wrap items-center gap-2" data-testid="sg-objectives">
-        <span className={`${chip} bg-surface`}><span className="text-ink-2 font-body text-sm font-normal">Score</span><span className="tabular-nums">{state.score.toLocaleString('en-US')}</span></span>
+        <span className={`${chip} bg-surface`}><span className="text-ink-2 font-body text-sm font-normal">Score</span><span className="text-right tabular-nums" style={room('9,999')}>{state.score.toLocaleString('en-US')}</span></span>
       </div>
     );
   }

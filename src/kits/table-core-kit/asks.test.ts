@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ROBIN, SAM, T0, commit, newDoc, playAll } from './fixtures/match';
 import { pebbles } from './fixtures/pebbles';
 import {
-  awaiting, canOfferDraw, commitFloor, floorMet, planAnswer, planAskTakeback, planCallOff, planOfferDraw, planResign, planShelve, planUnshelve,
+  awaiting, canOfferDraw, choresOf, commitFloor, floorMet, noteChores, planAnswer, planAskTakeback, planCallOff, planOfferDraw, planResign, planShelve, planUnshelve,
 } from './machine';
 
 const take = (n: number) => ({ take: n });
@@ -55,16 +55,17 @@ describe('take-back requests', () => {
 
 describe('calling it', () => {
   it('knows the floor of each game', () => {
-    expect(commitFloor('table-four-in-a-row', 'partner')).toBe(4);
+    expect(commitFloor('table-four-in-a-row', 'partner')).toBe(3);
     expect(commitFloor('table-mancala', 'team')).toBe(3);
+    expect(commitFloor('table-go', 'partner', 'quick')).toBe(2);
   });
   it('puts a young match away without a result', () => {
-    const p = planResign(rounds(3), SAM, now)!;
+    const p = planResign(rounds(2), SAM, now)!;
     expect(p).toMatchObject({ outcome: null, finished: false });
     expect(p.doc).toMatchObject({ status: 'abandoned', turn: null, result: { winner: 'nobody' } });
   });
   it('gives the other side the win once both have played enough', () => {
-    const doc = rounds(4);
+    const doc = rounds(3);
     expect(floorMet(doc)).toBe(true);
     expect(planResign(doc, SAM, now)!.outcome).toEqual({ kind: 'win', winner: 1, reason: 'called' });
     expect(planResign(doc, ROBIN, now)!.doc.result).toMatchObject({ winner: 0, reason: 'called' });
@@ -86,5 +87,28 @@ describe('the Back Shelf', () => {
     expect(back.flippedTo).toEqual([ROBIN]);
     expect(back.doc.table).not.toHaveProperty('shelvedBy');
     expect(planUnshelve(one, now)).toBeNull();
+  });
+});
+
+describe('what a write owes the inboxes', () => {
+  const looked = { ...one, table: { ...one.table, seen: { [SAM]: 1, [ROBIN]: 1 } } };
+  it('clears an item only when its reader has nothing left to do', () => {
+    expect(choresOf(null, start, SAM)).toEqual([]); // Sam starts: nobody to tell
+    expect(choresOf(null, start, ROBIN)).toEqual(['turn']);
+    expect(choresOf(start, one, SAM)).toEqual(['drop-turn', 'turn']);
+    const offered = planOfferDraw(one, SAM, now)!.doc;
+    expect(choresOf(one, offered, SAM)).toEqual(['ask']);
+    expect(choresOf(offered, planAnswer(offered, ROBIN, 'draw', false, now)!.doc, ROBIN)).toEqual(['drop-ask']);
+    expect(choresOf(offered, planAnswer(offered, ROBIN, 'draw', true, now)!.doc, ROBIN)).toEqual(['drop-ask', 'drop-turn', 'over']);
+    const asked = planAskTakeback(looked, SAM, now)!.doc;
+    expect(choresOf(asked, planAnswer(asked, ROBIN, 'takeback', true, now)!.doc, ROBIN)).toEqual(['drop-ask', 'drop-turn', 'turn']);
+  });
+  it('carries over what an earlier write never got done, while it still applies', () => {
+    const open = { by: SAM, n: 1, at: now, do: ['drop-turn', 'turn'] as const };
+    const offered = planOfferDraw(one, SAM, now)!.doc;
+    expect(noteChores(one, offered, SAM, now, { ...open, do: [...open.do] })?.do).toEqual(['drop-turn', 'turn', 'ask']);
+    expect(noteChores(one, offered, SAM, now, undefined)?.do).toEqual(['ask']);
+    const shelved = planShelve(one, SAM, now)!.doc;
+    expect(noteChores(one, shelved, SAM, now, { ...open, do: [...open.do] })?.do).toEqual(['drop-turn']);
   });
 });

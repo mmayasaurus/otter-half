@@ -136,6 +136,29 @@ describe('QuickAddBar', () => {
     expect(await paste(box(), 'one line')).toBe(false);
   });
 
+  it('a paste leaves the half-typed line its chips; into an empty box the chips go with it', async () => {
+    await open({ mode: 'item' });
+    const forUs = async () => {
+      await act(async () => box().focus());
+      await tap(button('Whose is it?'));
+      await tap(button('us'));
+    };
+    await fill(box(), 'cheese');
+    await forUs();
+    await paste(box(), 'rope\ntape');
+    expect(added[0].map((r) => [r.title, r.who])).toEqual([['rope', undefined], ['tape', undefined]]);
+    expect(chips()).toEqual(['For both of you. Change']);
+    await press(box(), 'Enter');
+    expect(added[1][0]).toMatchObject({ title: 'cheese', who: 'both' });
+    await wait(300);
+    await forUs();
+    await paste(box(), 'soap\nsalt');
+    expect(added[2].map((r) => r.who)).toEqual(['both', 'both']);
+    await fill(box(), 'jam');
+    await press(box(), 'Enter');
+    expect(added[3][0].who).toBeUndefined();
+  });
+
   it('asks before adding more than twelve', async () => {
     await open({ mode: 'item' });
     const block = Array.from({ length: 13 }, (_, i) => `thing ${'abcdefghijklm'[i]}`).join('\n');
@@ -222,6 +245,31 @@ describe('QuickAddBar', () => {
     expect(live()).toBe('');
     await wait(700);
     expect(live()).toBe('Repeats every week on Thursday. For Sam');
+  });
+
+  it('names the same chip again on the next line, but not a default', async () => {
+    await open({ mode: 'item', defaults: { who: 'S' } });
+    const heard: string[] = [];
+    const live = document.querySelector('p[aria-live="polite"]')!;
+    const watch = new MutationObserver(() => live.textContent && heard.push(live.textContent));
+    watch.observe(live, { childList: true, characterData: true, subtree: true });
+    for (const line of ['2 lemons', '2 apples']) {
+      await fill(box(), line);
+      await wait(700);
+      await press(box(), 'Enter');
+    }
+    await wait(700);
+    watch.disconnect();
+    expect(heard).toEqual(['Quantity 2', 'Quantity 2']);
+  });
+
+  it('floating: fixed to the bottom edge while no keyboard is open, and it adds all the same', async () => {
+    await open({ mode: 'item', floating: true });
+    const bar = box().closest<HTMLElement>('.fixed');
+    expect(bar?.style.bottom).toBe('0px');
+    await fill(box(), '2 lemons');
+    await press(box(), 'Enter');
+    expect(added[0][0]).toMatchObject({ title: 'lemons', qty: 2 });
   });
 
   it('works before the partner has joined', async () => {

@@ -390,11 +390,12 @@ await notify.clear(`table-four-in-a-row:${matchId}`);
 - There is no way to send an item at a later time: only an open app can write one. Show time-based things on the
   feature's own screen, widget or `todayItem`.
 
-### `notify.clear(key): Promise<void>`
+### `notify.clear(key, { who? }): Promise<void>`
 
 Removes the items with that collapse key from **both** inboxes. Call it when the thing the item pointed at is
 done (the turn was taken, the gift was opened) — from either phone. Quietly does nothing when there is no such
-item.
+item. `{ who: 'me' }` or `{ who: 'partner' }` empties one inbox only and leaves the other person's item, read or unread, as
+it is: for a turn that both of you still owe.
 
 ### Nudges — at most once per hour per key
 

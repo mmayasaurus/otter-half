@@ -9,13 +9,16 @@ interface Op { op: 'set' | 'merge' | 'inc' | 'del'; coll: string; id: string; da
 
 export class ConflictError extends Error { override name = 'ConflictError'; }
 export class OfflineError extends Error { override name = 'OfflineError'; }
-export class ApiError extends Error { override name = 'ApiError'; }
+export class ApiError extends Error {
+  override name = 'ApiError';
+  constructor(readonly code: string, message = code) { super(message); }
+}
 export const LIMITS = {};
 
 interface Person { id: string; name: string; color: string; otter: object; joinedAt: number }
 let round = 0;
 let people: Person[] = [];
-export const raft = { time: 0, online: true, paired: true, who: 0, uploads: [] as number[], removed: [] as string[], writes: [] as Op[] };
+export const raft = { time: 0, online: true, paired: true, who: 0, uploads: [] as number[], refuse: null as string | null, removed: [] as string[], writes: [] as Op[] };
 let tables = new Map<string, Map<string, Row>>();
 let snaps = new Map<string, unknown>();
 const watchers = new Set<() => void>();
@@ -38,7 +41,7 @@ export function hold(who: number): void {
 export function reset(at: number, paired = true): void {
   round += 1; // new ids: what the app remembers per person must not leak into the next test
   people = ['Robin', 'Sasha'].map((name, i) => ({ id: `m_${i}r${round}`, name, color: i ? '#c2517a' : '#336699', otter: {}, joinedAt: 0 }));
-  Object.assign(raft, { time: at, online: true, paired, uploads: [], removed: [], writes: [] });
+  Object.assign(raft, { time: at, online: true, paired, uploads: [], refuse: null, removed: [], writes: [] });
   tables = new Map();
   connectionNow = { ...connectionNow, online: true };
   hold(0);
@@ -108,6 +111,7 @@ export const db = {
   list: (coll: string): Row_[] => cached(coll, () => [...table(coll).values()].filter(mayRead).map((r) => doc(coll, r))),
   isLoading: () => false,
   load: () => Promise.resolve(),
+  refresh: () => Promise.resolve(raft.online),
   fetch: (coll: string) => Promise.resolve(db.list(coll)),
   async set(coll: string, id: string, data: unknown, opts?: Opts) { write([{ op: 'set', coll, id, data, opts }]); return db.get(coll, id); },
   async add(coll: string, data: unknown, opts?: Opts) { return db.set(coll, newId(), data, opts); },
@@ -137,6 +141,7 @@ export const blobs = {
   url: (id: string) => `/blob/${id}`,
   async upload(_file: Blob, o?: { maxEdge?: number }) {
     if (!raft.online) throw new OfflineError();
+    if (raft.refuse) throw new ApiError(raft.refuse);
     raft.uploads.push(o?.maxEdge ?? 0);
     const id = `blob${raft.uploads.length}`;
     return { id, url: `/blob/${id}`, width: 0, height: 0 };

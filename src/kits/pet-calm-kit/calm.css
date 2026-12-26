@@ -46,7 +46,10 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
-  min-height: 20rem;
+  /* 320 px where there is room. In a tight box (a short phone, very large text) it gives way in pixels, so the
+     words and the controls keep their place. */
+  flex: 1 1 clamp(200px, 36dvh, 320px);
+  min-height: 120px;
   border-radius: 1.75rem;
   background: linear-gradient(var(--pck-sky-top), var(--pck-sky-low) 62%);
 }
@@ -214,6 +217,15 @@
   to {
     transform: scaleY(1);
   }
+}
+
+/* The deck's buttons stay under the thumb while a long card scrolls behind them. */
+.pck-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-top: 1rem;
+  background: linear-gradient(transparent, var(--oh-bg) 0.75rem);
 }
 
 /* The app's own reduced-motion switch reaches this kit as data-still; the system setting as the media query. */

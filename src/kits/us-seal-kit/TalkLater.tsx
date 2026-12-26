@@ -92,17 +92,20 @@ function Item({ item, actions }: { item: TalkLaterItem; actions: TalkLaterAction
   const other: TalkWhere = item.where === 'in-person' ? 'raft-check' : 'in-person';
   const talked = item.doneAt !== undefined;
   return (
-    <li className="flex items-start gap-3 py-3">
-      <span className="mt-0.5 shrink-0"><Avatar member={by} size={32} /></span>
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-        <p className={cx('w-full break-words', talked && 'text-ink-2')}><span className="sr-only">{fill(TALK_COPY.savedBy, { name: by.name })}: </span>{item.text}</p>
+    <li className="flex flex-col gap-1.5 py-3">
+      <div className="flex items-start gap-[12px]">
+        <span className="mt-0.5 shrink-0"><Avatar member={by} size={32} /></span>
+        <p className={cx('min-w-0 flex-1 self-center break-words', talked && 'text-ink-2')}><span className="sr-only">{fill(TALK_COPY.savedBy, { name: by.name })}: </span>{item.text}</p>
+        <Menu label={fill(TALK_COPY.more, { text: item.text })} trigger={(t) => <IconButton {...t} label={fill(TALK_COPY.more, { text: item.text })} icon={Ellipsis} variant="plain" />} items={[
+          !talked && { label: TALK_COPY.move[other], icon: ArrowLeftRight, onSelect: () => void actions.moveTalkLater(item.id, other).catch(report('moving an item')) },
+          { label: TALK_COPY.remove, icon: Trash2, danger: true, onSelect: () => void actions.removeTalkLater(item.id).catch(report('removing an item')) },
+        ]} />
+      </div>
+      {/* Under the text, not beside the menu: in large type these need the width. */}
+      <div className="flex flex-col items-start gap-1.5 pl-[44px]">
         <RefChip target={item.target} size="sm" />
         <Checkbox label={TALK_COPY.talked} value={talked} onChange={(v) => void actions.markTalked(item.id, v).catch(report('marking an item'))} />
       </div>
-      <Menu label={fill(TALK_COPY.more, { text: item.text })} trigger={(t) => <IconButton {...t} label={fill(TALK_COPY.more, { text: item.text })} icon={Ellipsis} variant="plain" />} items={[
-        !talked && { label: TALK_COPY.move[other], icon: ArrowLeftRight, onSelect: () => void actions.moveTalkLater(item.id, other).catch(report('moving an item')) },
-        { label: TALK_COPY.remove, icon: Trash2, danger: true, onSelect: () => void actions.removeTalkLater(item.id).catch(report('removing an item')) },
-      ]} />
     </li>
   );
 }

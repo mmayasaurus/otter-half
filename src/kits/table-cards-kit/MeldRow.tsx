@@ -5,6 +5,7 @@ import { KitStyles } from './KitStyles';
 import { CardView } from './PlayingCard';
 import { heightOf, widthOf } from './geometry';
 import { meldKind } from './melds';
+import { GROUP_PAD } from './room';
 import { StyleScope, useCardStyle } from './style';
 import { TEXT } from './text';
 import { HIDDEN, type CardId, type Seat } from './types';
@@ -27,6 +28,9 @@ export interface MeldRowProps {
   label?: string;
 }
 
+/** The owner's bar and the space above it. */
+const BAR = 7;
+
 export function MeldRow(p: MeldRowProps): JSX.Element {
   const style = useCardStyle();
   const size = p.size ?? 'sm';
@@ -34,6 +38,7 @@ export function MeldRow(p: MeldRowProps): JSX.Element {
   const h = heightOf(w);
   const strip = size === 'sm' ? 18 : 26;
   const mirrored = style.leftHanded;
+  const bar = p.owner !== undefined ? BAR : 0;
 
   const fan = (cards: CardId[], slot: number, extra: { fade?: number }): ReactNode => (
     <span className="relative block" style={{ width: w + strip * Math.max(0, cards.length - 1), height: h }}>
@@ -54,6 +59,11 @@ export function MeldRow(p: MeldRowProps): JSX.Element {
         role="group"
         aria-label={p.label ?? TEXT.melds}
         data-tc-zone={p.zone ?? 'melds'}
+        data-tc-width={w}
+        data-tc-height={h}
+        data-tc-strip={strip}
+        data-tc-tall={h + bar + 2 * GROUP_PAD}
+        data-tc-turned={p.rotated ? '' : undefined}
         className={cx('isolate flex w-full flex-wrap items-end justify-center gap-x-2.5 gap-y-1.5', p.rotated && 'rotate-180')}
       >
         <KitStyles />
@@ -73,7 +83,7 @@ export function MeldRow(p: MeldRowProps): JSX.Element {
               )}
             </>
           );
-          const shared = { 'aria-label': TEXT.meldName(kindOf(cards), cards), className: 'block flex-none rounded-lg p-0.5' };
+          const shared = { 'data-tc-group': '', 'aria-label': TEXT.meldName(kindOf(cards), cards), className: 'block flex-none rounded-lg p-0.5' };
           return tappable ? (
             <button key={i} type="button" onClick={() => p.onMeldTap!(i)} {...shared} className={cx(shared.className, 'cursor-pointer')}>
               {body}
@@ -84,13 +94,14 @@ export function MeldRow(p: MeldRowProps): JSX.Element {
             </span>
           );
         })}
+        {/* Holds the height of an empty row. The animator opens room for new melds in front of it. */}
+        <span data-tc-land="" aria-hidden="true" className="pointer-events-none -ml-2.5 inline-block flex-none" style={{ width: 0, height: h + bar + 2 * GROUP_PAD }} />
         {p.loose && p.loose.cards.length > 0 && (
           <span role="img" aria-label={TEXT.looseName(p.loose.label, p.loose.cards)} className="block flex-none p-0.5">
             <span className="mb-0.5 block text-center text-xs font-bold text-ink-2">{p.loose.label}</span>
             {fan(p.loose.cards, slot, { fade: 0.4 })}
           </span>
         )}
-        <span data-tc-land="" aria-hidden="true" className="pointer-events-none -ml-2.5 inline-block flex-none" style={{ width: 0, height: h }} />
       </div>
     </StyleScope>
   );

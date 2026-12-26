@@ -159,6 +159,8 @@ export const beats: SceneDef[] = [
       line('ch6-breeze', 'I have been outside in it all day. It goes round you. It does not even mind that you are there.'),
       line('ch6-figurehead', 'To the west: sea. A ripple. I repeat, a ripple. I am quite all right. Somebody hold my lamp.'),
       line('fray', '(Fray dances with everybody, in order, and then with everybody, in the other order.)'),
+      line('hero-a', 'We have danced to this one three times.'),
+      line('hero-b', 'I was not counting. Four.'),
       line('sorrel-quay', 'We used to know this one. The second one. We were dreadful at it. I will just stay until it is over.'),
       toast('toast'),
       say('The water is still flat enough to hold the sky. There is one star in it more than there was on Monday, and nobody has called it anything yet.'),

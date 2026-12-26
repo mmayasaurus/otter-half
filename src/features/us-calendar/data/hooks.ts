@@ -74,7 +74,7 @@ export type OccLookup =
   | { status: 'loading' }
   | { status: 'found'; occ: Occ }
   /** soft-deleted: it can be put back */
-  | { status: 'removed'; eventId: string }
+  | { status: 'removed'; eventId: string; occDay?: LocalDay }
   /** a series opened without a day, or on a day it does not have: go there instead */
   | { status: 'redirect'; path: string }
   | { status: 'missing' };
@@ -89,7 +89,7 @@ export function useOcc(eventId: string, occDay: LocalDay | null): OccLookup {
     const occ = findOcc(ev, occDay, exc);
     if (occ) return { status: 'found', occ };
     if (!ev.data.repeat) return { status: 'redirect', path: routes.event(eventId) };
-    if (occDay && exc?.data.cancelled) return { status: 'missing' };
+    if (occDay && exc?.data.cancelled && exc.data.deletedAt == null) return { status: 'removed', eventId, occDay };
     const next = nextOccDay(ev, exceptions, today);
     return next && next !== occDay ? { status: 'redirect', path: routes.event(eventId, next) } : { status: 'missing' };
   }, [events, exceptions, today, loading, eventId, occDay]);
@@ -125,7 +125,7 @@ export function useBanners(isNoteOpen: (env: string) => boolean): Banner[] {
       const d = c.dates.find((x) => x.id === slot.data.dateId);
       if (d) out.push({ type: 'note', key: `n.${slot.id}`, slot, title: d.title });
     }
-    for (const reminder of myReminders(c, c.headsUp, (id) => c.sent.get(id)?.closed === true, (o) => c.face(o).title)) {
+    for (const reminder of myReminders(c, c.headsUp, (id) => c.sent.get(id)?.closed === true)) {
       out.push({ type: 'reminder', key: reminder.id, reminder });
     }
     const past = expand(c.events, c.exceptions, outcomeFrom(c.today), c.today);

@@ -14,7 +14,7 @@ import { ADDED, OUTCOME, fill, pick, remindLabel } from '../content/copy';
 import { DRESS_CHIPS, HINT_EXAMPLES } from '../content/surprise';
 import { buildOcc, normalizeSeries } from '../logic/expand';
 import {
-  blankForm, checkForm, formOf, formOfHandoff, formOfPlan, offsets, sameForm, toEvent, toFace, toFields, toPlan, toggleRemind, withAllDay, withDay, withEnd, withEndDay,
+  ENDS_TOO_SOON, checkForm, formOf, formOfHandoff, formOfPlan, offsets, sameForm, toEvent, toFace, toFields, toPlan, toggleRemind, withAllDay, withDay, withEnd, withEndDay,
   withKind, withStart, withWrap, type Form, type FormCtx,
 } from '../logic/form';
 import { apartLine, dayText, shortWhen, wallAt } from '../logic/time';
@@ -150,10 +150,6 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
     // A rhythm that does not include the chosen day starts on its first real day.
     const shaped = f.repeat && opened.type !== 'series' ? normalizeSeries(f.day as LocalDay, f.endDay, f.repeat) : null;
     const form: Form = shaped ? { ...f, day: shaped.day, endDay: shaped.endDay, repeat: shaped.repeat } : f;
-    if (form.repeat?.until && form.repeat.until < form.day) {
-      toast('That ends before the first one.', { tone: 'warn' });
-      return null;
-    }
     const before = toFields(first);
     const after = toFields(form);
     switch (opened.type) {
@@ -181,8 +177,8 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
       case 'series': {
         const { ev, occDay } = opened;
         const { plan, drops } = previewSeries(ev, occDay, after, form.repeat, c.exceptions, c.today);
-        if (plan.mode !== 'finished' && plan.repeat?.until && plan.day > plan.repeat.until) {
-          toast('That ends before the first one.', { tone: 'warn' });
+        if (plan.mode === 'empty') {
+          toast(ENDS_TOO_SOON, { tone: 'warn' });
           return null;
         }
         if (drops > 0 && !(await confirmDialog({

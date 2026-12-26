@@ -5,7 +5,7 @@ import { StrictMode, useEffect, useMemo, useState, type ReactElement } from 'rea
 import { createRoot } from 'react-dom/client';
 import { useSession } from '@/core/sdk';
 import { useInbox, useWallet } from '@/core/services';
-import { Button, Card, Screen, UiRoot } from '@/core/ui';
+import { Badge, Button, Card, Screen, UiRoot } from '@/core/ui';
 import {
   REACTIONS, createTableMatch, headToHead, keepMatch, nextInt, useComfort, useOurRules, useResults, useSoloSession, useTableMatches,
   useTableSession,
@@ -16,7 +16,7 @@ import { both, pebbles } from '../fixtures/pebbles';
 
 const query = new URLSearchParams(location.search);
 const GAMES: Record<string, TableGame<any, any, any, any>> = { pebbles, both, draw: peekDraw };
-const LABEL: Record<string, string> = { 'table-four-in-a-row': 'pebbles', 'table-mancala': 'both', 'table-deciders': 'draw' };
+const LABEL: Record<string, string> = { 'table-four-in-a-row': 'pebbles', 'table-mancala': 'both', 'table-liars-dice': 'draw' };
 const chosen = query.get('new') ?? 'pebbles';
 const rules = JSON.parse(query.get('rules') ?? '{"pile":20}') as Record<string, unknown>;
 
@@ -62,10 +62,16 @@ function Lobby(): ReactElement {
         <Button variant="secondary" block onClick={() => ours.save({ pile: 10 }, 'Tide pool rules')}>Save these rules</Button>
         {matches.map((m) => (
           <Card key={m.matchId} data-match={m.matchId} data-status={m.status} data-my-turn={m.myTurn}>
-            <Button block onClick={() => setOpen({ game: LABEL[m.game]!, id: m.matchId })}>Open {LABEL[m.game]}</Button>
-            <Button variant="ghost" onClick={() => void keepMatch(m.matchId)}>Keep it</Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-ink-2">{m.status === 'active' ? (m.myTurn ? 'Your turn' : 'Their turn') : m.status} · move {m.commitNo}</span>
+              <span className="flex gap-2">
+                <Button variant="ghost" onClick={() => void keepMatch(m.matchId)}>Keep it</Button>
+                <Button onClick={() => setOpen({ game: LABEL[m.game]!, id: m.matchId })}>Open {LABEL[m.game]}</Button>
+              </span>
+            </div>
           </Card>
         ))}
+        {!loading && matches.length === 0 && <p className="py-6 text-center text-ink-2">No matches yet. Start one and it shows up on both phones.</p>}
       </div>
     </Screen>
   );
@@ -90,10 +96,39 @@ function Solo(): ReactElement {
   );
 }
 
+const words = (x: unknown): string => JSON.stringify(x).replace(/[{}"]/g, '');
+
+const turnLine = (s: TableSession<any, any, any>): string =>
+  s.phase !== 'active' ? s.phase : s.busy ? 'Sending' : s.myTurn ? 'Your turn' : s.toMove === null ? 'Done' : `${s.seats[s.toMove === 1 ? 1 : 0].name}'s turn`;
+
+/** The position: a pile as pebbles, hands as cards, anything else in words. */
+function Look({ view }: { view: any }): ReactElement | null {
+  if (!view) return null;
+  if (typeof view.pile === 'number') {
+    return (
+      <Card>
+        <p className="mb-2 text-ink-2">{view.pile} in the pile, {view.taken[0]} and {view.taken[1]} taken</p>
+        <div className="flex min-h-6 flex-wrap gap-1.5">{Array.from({ length: view.pile }, (_, i) => <span key={i} className="size-5 rounded-full bg-ink-2" />)}</div>
+      </Card>
+    );
+  }
+  if (Array.isArray(view.hands)) {
+    return (
+      <Card>
+        {(view.hands as number[][]).map((hand, seat) => (
+          <p key={seat} className="tabular-nums">Seat {seat + 1}: {hand.length ? hand.map((c) => (c < 0 ? 'face down' : c)).join(', ') : 'no cards'}</p>
+        ))}
+      </Card>
+    );
+  }
+  return <Card><p>{words(view)}</p></Card>;
+}
+
 function Table({ s, children }: { s: TableSession<any, any, any>; children: React.ReactNode }): ReactElement {
   const [said, setSaid] = useState('');
   const [log, setLog] = useState<TurnRecord<any, any>[]>([]);
   const [proof, setProof] = useState('');
+  const { items } = useInbox();
   const tell = (p: Promise<unknown>): void => {
     p.then((r) => setSaid(JSON.stringify(r) ?? ''), (e: Error) => setSaid(`rejected: ${e.message}`));
   };
@@ -108,26 +143,44 @@ function Table({ s, children }: { s: TableSession<any, any, any>; children: Reac
         data-catch-up={s.catchUp?.key ?? ''} data-live={s.catchUp?.live ?? ''} data-asking={s.asking ? `${s.asking.kind}:${s.asking.mine ? 'mine' : 'theirs'}` : ''}
         data-ghost={JSON.stringify(s.ghost)} data-outcome={JSON.stringify(s.outcome)} data-played={s.justPlayed?.key ?? ''} data-played-by={s.justPlayed?.by ?? ''}
         data-said={said} data-log={JSON.stringify(log.map((t) => [t.n, t.move, t.note ?? null, Object.values(t.reactions ?? {})]))} data-proof={proof}
+        data-inbox={JSON.stringify(items.map((n) => [n.kind, n.title]))} data-just={JSON.stringify(s.justPlayed?.events ?? [])} data-log-size={log.length}
       >
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge>{turnLine(s)}</Badge>
+          {!s.online && <Badge>Offline</Badge>}
+          {s.partnerHere && <Badge>Both here</Badge>}
+          {s.ghost !== null && <Badge>Lining up {words(s.ghost)}</Badge>}
+        </div>
+        <Look view={s.view} />
+        {s.asking && (
+          <Card>
+            <p>{s.asking.mine ? 'You asked' : 'They ask'} {s.asking.kind === 'draw' ? 'to call it a draw.' : 'for the last move back.'}</p>
+            {!s.asking.mine && (
+              <div className="mt-2 flex gap-2">
+                <Button onClick={() => tell(s.asking?.kind === 'draw' ? s.answerDraw(true) : s.answerTakeback(true))}>Say yes</Button>
+                <Button variant="secondary" onClick={() => tell(s.asking?.kind === 'draw' ? s.answerDraw(false) : s.answerTakeback(false))}>Play on</Button>
+              </div>
+            )}
+          </Card>
+        )}
         {s.notice && <Card><p>{s.notice.text}</p><Button variant="ghost" onClick={s.dismissNotice}>Dismiss</Button></Card>}
         {s.catchUp && (
           <Card>
             {s.catchUp.lines.map((line, i) => <p key={i}>{line}</p>)}
             {s.catchUp.note && <p>“{s.catchUp.note}”</p>}
-            <Button onClick={s.markSeen}>Seen</Button>
+            <Button className="mt-2" onClick={s.markSeen}>Seen</Button>
           </Card>
         )}
         <div className="flex flex-wrap gap-2">
           {s.legal.map((m) => (
             <Button key={JSON.stringify(m)} onPointerDown={() => s.sendGhost(m)} onClick={() => tell(s.play(m, { note: s.commitNo === 0 ? 'Good luck' : undefined }))}>
-              Play {JSON.stringify(m).replace(/[{}"]/g, '')}
+              Play {words(m)}
             </Button>
           ))}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" disabled={s.canUndo === 'no'} onClick={() => tell(s.undo())}>Undo</Button>
           <Button variant="secondary" disabled={!s.canOfferDraw} onClick={() => tell(s.offerDraw())}>Suggest a draw</Button>
-          {s.asking && !s.asking.mine && <Button onClick={() => tell(s.asking?.kind === 'draw' ? s.answerDraw(false) : s.answerTakeback(false))}>Play on</Button>}
           <Button variant="secondary" onClick={() => tell(s.phase === 'shelved' ? s.unshelve() : s.shelve())}>{s.phase === 'shelved' ? 'Bring back' : 'Shelve'}</Button>
           <Button variant="secondary" onClick={() => tell(s.resign())}>Call it</Button>
           <Button variant="secondary" onClick={() => tell(s.react(1, REACTIONS[0]!.id))}>React to move 1</Button>

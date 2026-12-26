@@ -45,7 +45,8 @@ const TONE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['tone.harm', words(HARM)], ['tone.pressure', words(PRESSURE)], ['tone.role', words(ROLE)], ['tone.partner-terms', words(PARTNER)],
   ['tone.pronoun', words(PRONOUN)],
   // Retired names are case-sensitive: "winded" and "the float" are ordinary words, the old proper names are not.
-  ['tone.retired', words(RETIRED.flatMap((s) => (/^[a-z]+( [a-z]+)*$/.test(s) ? [s, s[0]!.toUpperCase() + s.slice(1)] : [s])), '')],
+  // Whatever starts small may also start a sentence.
+  ['tone.retired', words(RETIRED.flatMap((s) => [...new Set([s, s[0]!.toUpperCase() + s.slice(1)])]), '')],
   ['tone.names', words(NAMES)],
 ];
 const RE_ASSUME = words(ASSUME);
@@ -72,11 +73,12 @@ export function lintText(s: string, kind: TextKind = 'line', allow: readonly str
   const names = [...s.matchAll(PLACEHOLDER)].map((m) => m[1]!);
   const known = (n: string) => FREE.has(n) || allow.includes(n) || ((n === 'me' || n === 'partner') && PERSONAL.has(kind));
   if (!names.every(known) || /[{}]/.test(s.replace(PLACEHOLDER, ''))) out.push('text.placeholder');
-  const form = s === '' || s !== s.trim() || /\s{2,}/.test(s) || RE_SPELLING.test(s)
+  // No screen reads markup, so an asterisk would show as one and be read out as one.
+  const form = s === '' || s !== s.trim() || /\s{2,}|\*/.test(s) || RE_SPELLING.test(s)
     || (NAME_KINDS.has(kind) && (/['’]/.test(s) || /\p{Extended_Pictographic}/u.test(s)));
   if (form) out.push('text.form');
   // One of the Left-Behinds, the family, is a name and says nothing about anybody's place.
-  const plain = s.replace(/Left-Behinds?/g, 'Loose End');
+  const plain = s.replace(/Left-Behinds?/g, 'Loose End').replaceAll('’', "'");
   for (const [rule, re] of TONE) if (re.test(plain)) out.push(rule);
   if (kind === 'prompt' && RE_ASSUME.test(s)) out.push('tone.assume');
   return out;

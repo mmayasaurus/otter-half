@@ -39,8 +39,9 @@ const free = (i: number) => cells[i] === 0;
 | `compactDown(cells, g, isEmpty, { fixed? })` | `compactDown(cells, g, (c) => c === 0) // { cells, falls }` |
 | `collapseRows(cells, g, rows, empty)` | `collapseRows(cells, g, [13], 0) // { cells, falls }` |
 
-`falls` is `Array<{ from, to }>` of moved, non-empty cells, column by column and lowest first: animate it, then
-adopt `cells`.
+`falls` is `Array<{ from, to }>` of moved, non-empty cells: animate it, then adopt `cells`. The list order is a ready
+stagger order. `compactDown` goes column by column, lowest cell first. `collapseRows` goes by descending `from`: row by
+row from the bottom, each row right to left.
 
 ## Packed boards
 
@@ -171,12 +172,18 @@ const pose: OtterPose = won ? 'cheer' : 'ouch';
 
 ## Deviations from the spec
 
-- At night a ghost plank's outline uses a lightened base colour; the specified dark one vanished on the night well.
+- A ghost plank keeps the specified 22% fill, but its outline is solid and has its own colour per tone and theme
+  (`GHOST_EDGES` in `palette.ts`): dark by day, light by night. The specified edge (the tone's `dark` at 70%) nearly
+  vanished for pearl and pale planks on the sand, deck and water wells. A test holds every outline to 3:1 on every well.
+  A wet ghost tints only its fill.
 - Very dark otter fur gets a light rim and paler eye patches, or the face disappears.
 - Otter proportions were adjusted by eye (flat wide head, small low ears, whiskers); `bat` is a stretched float with
   both arms past the head. The `breath` value is rounded to six steps so it cannot flood the sprite cache.
 - `bubble` tokens have a tinted underlay so glyphs keep their contrast on dark boards. The wave, branch, leaf, sun
   and fish glyphs were made bolder than the first sketch.
+- `PackedBoardPreview` paints pearl planks in their lilac by day and tar planks lighter at night: as flat squares in
+  their base colour they matched the empty board.
+- `ShapeIcon` outlines are pulled toward the text colour, so pearl shows on a light card and tar on a dark one.
 - `ShapeIcon` without `tone` uses the shape's own `SHAPE_TONE`, and `honey` for custom shapes.
 - There is no `gallery-mount.tsx`: the scenario starts on `dev/demo.html`, as `docs/api/tooling.md` asks of kits, so a
   problem on the Home screen cannot fail this kit's run.

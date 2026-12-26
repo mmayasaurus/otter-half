@@ -1,7 +1,7 @@
 // Words for every picture: labels and the text descriptions screen readers get. Plain, present tense, no judgement.
 import type { Id, MarkId } from '@/kits/rpg-engine';
 import { REGION_IDS, clampInt, knotStage } from './geom';
-import { resolveFamily, resolveNpc, resolveRegion, resolveSnarl, resolveWeather, uniqueIds, STATION_IDS } from './ids';
+import { own, resolveFamily, resolveNpc, resolveRegion, resolveSnarl, resolveWeather, uniqueIds, STATION_IDS } from './ids';
 import type {
   CastId, FamilyId, FolkSpecies, FrayMood, LooseEndMood, NpcExpression, RegionId, SnarlArtId, StationArtId, WeatherId, WorldMapProps,
 } from './types';
@@ -96,8 +96,8 @@ export function describeLooseEnd(p: { family: Id; mood: LooseEndMood; name?: str
   const f = resolveFamily(p.family);
   const kind = `a ${f ? FAMILY_LABELS[f] : 'Loose End'}`;
   const who = p.name ? `${p.name}, ${kind}` : cap(kind);
-  const marks = p.marks?.length ? ` Marks: ${p.marks.map((m) => MARK_LABELS[m] ?? 'Unknown').join(', ')}.` : '';
-  return `${who}, ${MOOD_WORDS[p.mood] ?? MOOD_WORDS.tangled}.${marks}`;
+  const marks = p.marks?.length ? ` Marks: ${p.marks.map((m) => own(MARK_LABELS, m) ?? 'Unknown').join(', ')}.` : '';
+  return `${who}, ${own(MOOD_WORDS, p.mood) ?? MOOD_WORDS.tangled}.${marks}`;
 }
 
 export function describeSnarl(p: { snarlId: Id; knots: { need: MarkId | 'any'; untied: boolean }[]; staggered?: boolean; settled?: boolean; name?: string }): string {
@@ -106,7 +106,7 @@ export function describeSnarl(p: { snarlId: Id; knots: { need: MarkId | 'any'; u
   const label = p.name || w.label;
   if (p.settled) return `${label}, settled and content. At its heart: ${w.center}.`;
   const lead = p.staggered ? `${label} is off balance and has gone slack.` : `${label}: ${w.looks}, wound around ${w.center}.`;
-  const knots = p.knots.map((k) => `${k.need === 'any' ? 'Any mark' : MARK_LABELS[k.need] ?? 'Any mark'}, ${k.untied ? 'untied' : 'tied'}.`);
+  const knots = p.knots.map((k) => `${k.need === 'any' ? 'Any mark' : own(MARK_LABELS, k.need) ?? 'Any mark'}, ${k.untied ? 'untied' : 'tied'}.`);
   return knots.length ? `${lead} Knots: ${knots.join(' ')}` : lead;
 }
 export function describeSnarlCenter(snarlId: Id): string {
@@ -115,12 +115,12 @@ export function describeSnarlCenter(snarlId: Id): string {
 }
 
 export function describeFray(mood: FrayMood): string {
-  return `Fray, a small rope-end, ${FRAY_WORDS[mood] ?? FRAY_WORDS.bouncy}.`;
+  return `Fray, a small rope-end, ${own(FRAY_WORDS, mood) ?? FRAY_WORDS.bouncy}.`;
 }
 
 export function describeNpc(p: { npcId: Id; expression?: NpcExpression; name?: string }): string {
   const ref = resolveNpc(p.npcId);
-  const face = FACE_WORDS[p.expression ?? 'plain'] ?? '';
+  const face = own(FACE_WORDS, p.expression) ?? '';
   if (ref.kind === 'fray') return `${p.name || 'Fray'}, a small rope-end${face}.`;
   if (ref.kind === 'cast') {
     const c = CAST_WORDS[ref.id];
@@ -145,10 +145,25 @@ export function describeBackdrop(p: { regionId: Id; weather?: Id }): string {
 }
 
 export const islandName = (i: { regionId: Id; name?: string }): string => i.name || regionLabel(i.regionId);
-/** Islands the map can draw: known regions, first of each. */
-export function knownIslands<T extends { regionId: Id }>(islands: readonly T[]): T[] {
+/** Islands the map can draw: known regions, first of each, under their short ids. `given` is the id as the caller wrote it. */
+export function knownIslands<T extends { regionId: Id }>(islands: readonly T[]): (T & { regionId: RegionId; given: Id })[] {
   const seen = new Set<Id>();
-  return islands.filter((i) => resolveRegion(i.regionId) === i.regionId && !seen.has(i.regionId) && seen.add(i.regionId));
+  return islands.flatMap((i) => {
+    const regionId = resolveRegion(i.regionId);
+    if (!regionId || seen.has(regionId)) return [];
+    seen.add(regionId);
+    return [{ ...i, regionId, given: i.regionId }];
+  });
+}
+/** Lines between two islands that are on the map, first of each. */
+export function knownLines<T extends { from: Id; to: Id }>(lines: readonly T[], islands: readonly { regionId: Id }[]): (T & { from: RegionId; to: RegionId; given: [Id, Id] })[] {
+  const seen = new Set<string>();
+  return lines.flatMap((l) => {
+    const [from, to] = [resolveRegion(l.from), resolveRegion(l.to)];
+    if (!from || !to || from === to || seen.has(`${from}>${to}`) || ![from, to].every((id) => islands.some((i) => i.regionId === id))) return [];
+    seen.add(`${from}>${to}`);
+    return [{ ...l, from, to, given: [l.from, l.to] as [Id, Id] }];
+  });
 }
 
 export function describeWorldMap(p: Pick<WorldMapProps, 'islands' | 'lines' | 'stars'>): string {
@@ -156,7 +171,7 @@ export function describeWorldMap(p: Pick<WorldMapProps, 'islands' | 'lines' | 's
   const here = islands.find((i) => i.state === 'current');
   const tied = islands.filter((i) => i.state === 'tied').map(islandName);
   const flags = islands.filter((i) => i.state === 'tied' && i.flag).map(islandName);
-  const drawn = p.lines.filter((l) => islands.some((i) => i.regionId === l.from) && islands.some((i) => i.regionId === l.to));
+  const drawn = knownLines(p.lines, islands);
   return [
     'The Gentle Latitudes at night.',
     `${drawn.filter((l) => l.tied).length} of ${drawn.length} lines are lit.`,

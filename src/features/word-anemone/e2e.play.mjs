@@ -16,7 +16,7 @@ async function alone({ a, shot, step, expect, goto }) {
     await expect(a.getByRole('heading', { name: 'Spring Tide' })).toBeVisible();
     await expect(a.getByText('King Tide takes two otters.')).toBeVisible();
     await a.waitForTimeout(1500);
-    await shot('solo-full', { fullPage: true });
+    await shot('solo-full');
     await goto(a, '/f/word-anemone/make');
     await shot('solo-make');
     await goto(a, '/f/word-anemone/archive');
@@ -98,9 +98,8 @@ async function together({ a, b, pair, shot, step, expect, goto, reload, allowErr
   await step('a full bloom, ranks and a deep find', async () => {
     const bloom = await dev(b, 'bloom');
     await add(b, bloom);
-    await b.waitForTimeout(350);
+    await expect(b.getByText(/^FULL BLOOM!/).first()).toBeVisible();
     await shot('bloom', { only: 'b', settle: false });
-    await expect(toast(b, 'FULL BLOOM!')).toBeVisible();
     await expect(a.getByRole('heading', { name: /First Ripple|Turning Tide|Half Tide/ })).toBeVisible();
     const deep = await dev(a, 'deep');
     if (deep) await add(a, deep);
@@ -153,7 +152,7 @@ async function together({ a, b, pair, shot, step, expect, goto, reload, allowErr
     await a.getByRole('button', { name: `Keep it for ${pair.b.name}` }).click();
     await expect(a.getByTestId('entry')).toContainText('tap letters');
     await add(b, budWord);
-    await expect(toast(b, `A bud from ${pair.a.name}, opened.`)).toBeVisible();
+    await expect(b.getByText(new RegExp(`^A bud from ${pair.a.name}, opened|^FULL BLOOM`)).first()).toBeVisible();
     await expect(b.getByTestId('buds')).toHaveCount(0);
     await expect(a.getByTestId('buds')).toHaveCount(0);
   });
@@ -200,7 +199,9 @@ async function together({ a, b, pair, shot, step, expect, goto, reload, allowErr
     await expect(a.getByText('with soundings')).toBeVisible();
     await expect(a.getByRole('heading', { name: 'The ones that stayed under' })).toBeVisible();
     await a.waitForTimeout(1200);
-    await shot('day-card', { only: 'a', fullPage: true });
+    await shot('day-card', { only: 'a' });
+    await a.getByRole('heading', { name: 'The ones that stayed under' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot('day-card-below', { only: 'a' });
   });
 
   await step('the inbox: at most one rank item, and it is gone once B looks', async () => {
@@ -228,7 +229,7 @@ async function together({ a, b, pair, shot, step, expect, goto, reload, allowErr
     await expect(a.getByRole('heading', { name: 'King Tide' }).first()).toBeVisible();
     await shot('king-tide', { settle: false });
     await b.waitForTimeout(5000);
-    await shot('crowned', { fullPage: true });
+    await shot('crowned');
     const day = await a.evaluate(() => window.__anemone.day());
     await reload(a);
     await reload(b);

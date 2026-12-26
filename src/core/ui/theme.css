@@ -81,8 +81,10 @@
   --oh-speckle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg fill='%237a5520' fill-opacity='.11'%3E%3Ccircle cx='12' cy='18' r='1.1'/%3E%3Ccircle cx='47' cy='9' r='.8'/%3E%3Ccircle cx='83' cy='27' r='1.3'/%3E%3Ccircle cx='128' cy='14' r='.9'/%3E%3Ccircle cx='151' cy='44' r='1.1'/%3E%3Ccircle cx='29' cy='57' r='.8'/%3E%3Ccircle cx='66' cy='71' r='1.2'/%3E%3Ccircle cx='108' cy='62' r='.7'/%3E%3Ccircle cx='139' cy='93' r='1.2'/%3E%3Ccircle cx='17' cy='104' r='1.2'/%3E%3Ccircle cx='55' cy='118' r='.8'/%3E%3Ccircle cx='94' cy='108' r='1'/%3E%3Ccircle cx='122' cy='137' r='.8'/%3E%3Ccircle cx='38' cy='148' r='1.1'/%3E%3Ccircle cx='76' cy='151' r='.7'/%3E%3Ccircle cx='153' cy='126' r='.9'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-/* Night Cove. The block below is repeated for the explicit attribute and for "follow the device". */
-:root[data-theme='dark'] {
+/* Night Cove. The block below is repeated for the explicit attribute and for "follow the device". `.oh-night` is one
+   screen (and what opens from it) at night while the rest of the app follows the theme: <Screen night>. */
+:root[data-theme='dark'],
+.oh-night {
   color-scheme: dark;
 
   --oh-bg: #0c222c;
@@ -220,6 +222,7 @@
   /* Height of the on-screen keyboard overlapping the layout viewport; kept up to date by the UI kit. */
   --oh-kb: 0px;
 }
+.oh-night:not([data-tone]) { --oh-tone: var(--oh-primary); --oh-tone-ink: var(--oh-primary-ink); --oh-tone-soft: var(--oh-primary-soft); }
 [data-tone='primary'] { --oh-tone: var(--oh-primary); --oh-tone-ink: var(--oh-primary-ink); --oh-tone-soft: var(--oh-primary-soft); }
 [data-tone='accent'] { --oh-tone: var(--oh-accent); --oh-tone-ink: var(--oh-accent-ink); --oh-tone-soft: var(--oh-accent-soft); }
 [data-tone='good'] { --oh-tone: var(--oh-good); --oh-tone-ink: var(--oh-good-ink); --oh-tone-soft: var(--oh-good-soft); }
@@ -316,6 +319,9 @@
 /* `dark:` follows the same rule as the tokens (attribute first, device setting otherwise). */
 @custom-variant dark {
   :root[data-theme='dark'] & {
+    @slot;
+  }
+  .oh-night & {
     @slot;
   }
   @media (prefers-color-scheme: dark) {
@@ -471,14 +477,17 @@
     scrollbar-color: var(--oh-line-strong) transparent;
   }
 
-  /* Reduced motion: the device setting, or the in-app preference (html[data-reduced-motion="true"], set from the preference). */
+  /* `transition: none`, not a very short one: `transition-property` is `all` by default, so any duration on `*` would
+     give a transition to elements that never had one, and code that measures right after a render would read the old
+     place. Nothing may wait for `transitionend`: it does not come.
+     Reduced motion: the device setting, or the in-app preference (html[data-reduced-motion="true"], set from the preference). */
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition: none !important;
       scroll-behavior: auto !important;
     }
   }
@@ -487,7 +496,7 @@
   :root[data-reduced-motion='true'] ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
 }

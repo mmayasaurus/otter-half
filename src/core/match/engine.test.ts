@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEngine, marksCollection, sealedCollection, type ActionResult } from './engine';
 import { FakePhone, FakeServer } from './fakes';
-import { lanternRelay, pebbles, tideToss } from './fixtures';
+import { lanternRelay, pebbles, tideToss, type TossMove, type TossState } from './fixtures';
 import { defineGame, type MatchDoc } from './game';
 import { rematchSpec, turnKey } from './logic';
 
@@ -419,6 +419,22 @@ describe('simultaneous turns', () => {
     // Resolving again from either phone changes nothing.
     ok(await r.b.resolveSealed(tideToss, id, B));
     expect(doc(r.server, tideToss.collection, id).moveCount).toBe(1);
+  });
+
+  it('tells me too when my phone ends the match from the lobby, where I cannot see it', async () => {
+    const quick = defineGame<TossState, TossMove>({ ...tideToss, id: 'meta-fixture-quick', setup: () => ({ scores: [0, 0], held: null, rounds: [], target: 1 }) });
+    for (const away of [false, true]) {
+      const r = raft();
+      const { id } = ok(await r.a.create(quick, A, B, { vs: 'partner' }));
+      ok(await r.a.play(quick, id, A, { pick: 'shell' }));
+      // Bo's half arrives without his phone putting the step together.
+      await r.phoneB.set(sealedCollection(quick), `${id}.0.s1`, { match: id, n: 0, seat: 1, move: { pick: 'kelp' } }, { sealed: `${id}.0` });
+      ok(await r.a.resolveSealed(quick, id, A, { away }));
+      expect(doc(r.server, quick.collection, id).status).toBe('finished');
+      const over = r.server.notices.filter((n) => n.notice.key === `over:${id}`);
+      expect(over.map((n) => n.to).sort()).toEqual(away ? [A.id, B.id].sort() : [B.id]);
+      if (away) expect(over.find((n) => n.to === A.id)!.notice).toMatchObject({ kind: 'info', title: 'You won Tide Toss!', link: `/f/${quick.feature}/m/${id}` });
+    }
   });
 
   it('applies a step once when both phones resolve at the same moment', async () => {

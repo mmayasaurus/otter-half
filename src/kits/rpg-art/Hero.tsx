@@ -6,7 +6,7 @@ import { autoTrimmed, normalizeLook, stableStringify } from './look';
 import { heroThumbUrl } from './raster';
 import { a11y, inside, px, rootProps, useUid } from './render';
 import { composeHero, composePortrait } from './rig/compose';
-import { composePair, PAIR_WIDTH } from './rig/pair';
+import { composePair, PAIR_WIDTH, TENSION } from './rig/pair';
 import type { Expression, Facing, PairScene, Pose } from './types';
 import './rpg-art.css';
 
@@ -37,7 +37,8 @@ export interface HeroFigureProps {
 const STILL_UNDER = 40;
 
 export function HeroFigure(p: HeroFigureProps): JSX.Element {
-  const { look, gearArt = [], pose = 'idle', expression, facing = 'right', aura, shadow = true } = p;
+  const { look, pose = 'idle', expression, facing = 'right', aura, shadow = true } = p;
+  const gearArt = p.gearArt ?? [];
   const uid = useUid();
   const reduced = useReducedMotion();
   const size = px(p.size, 96);
@@ -114,7 +115,7 @@ export function HeroPair(p: HeroPairProps): JSX.Element {
   const [first, second] = [normalizeLook(p.a), normalizeLook(p.b)];
   const [a, b] = p.autoTrim === false ? [first, second] : autoTrimmed(first, second, p.ids);
   const tree = composePair({
-    a, b, scene, uid, gearA: p.gearA ?? [], gearB: p.gearB ?? [], tension: p.tension ?? 60, lit: p.lit === true,
+    a, b, scene, uid, gearA: p.gearA ?? [], gearB: p.gearB ?? [], tension: p.tension ?? TENSION, lit: p.lit === true,
     animate: p.animate !== false && !reduced && size >= STILL_UNDER, ...(p.expressions ? { expressions: p.expressions } : {}),
   });
   return (

@@ -3,7 +3,7 @@ import { always, atFocus, enc, FRESHER, under, WEARIER } from '../shared/build';
 
 export const looseEnds: LooseEndDef[] = [
   { id: 'ch4-le-red-tape', name: 'Red Tape', family: 'ravels', tier: 3, archetype: 'bruiser', behaviors: ['repeat-lock'],
-    ai: [atFocus(2, 'mv-pull-tight', WEARIER), atFocus(1, 'mv-tie-in-a-loop', 'mostFocus'), always('mv-fuss', FRESHER)],
+    ai: [atFocus(2, 'mv-tie-in-a-loop', 'mostFocus'), under(50, 'mv-pull-tight', WEARIER), always('mv-fuss', FRESHER)],
     becomes: 'keep-good-length', lootTableId: 'loot-ravels-high', art: 'le-ravels' },
   { id: 'ch4-le-loose-leaf', name: 'Loose Leaf', family: 'left-behinds', tier: 3, archetype: 'slippery', behaviors: ['flees-unless-cornered'],
     ai: [under(50, 'mv-scurry', 'self'), always('mv-underfoot', FRESHER)],
@@ -11,7 +11,7 @@ export const looseEnds: LooseEndDef[] = [
 ];
 
 export const cards: Record<string, string[]> = {
-  'ch4-le-red-tape': ['With 2 Focus saved, pulls tight on the wearier one.', 'Loops whoever has the most Focus.', 'Otherwise fusses at whoever looks fresher.'],
+  'ch4-le-red-tape': ['Every other round, loops whoever has the most Focus.', 'Once half undone, pulls tight on the wearier one.', 'Otherwise fusses at whoever looks fresher.'],
   'ch4-le-loose-leaf': ['Half found, it tucks itself in somewhere.', 'Gets under the feet of the fresher one.'],
 };
 export const looks: Record<string, string> = {
@@ -29,13 +29,13 @@ export const codexLines: Record<string, string> = {
 
 const K = { lootTableId: 'ch4-loot-knotty' };
 export const encounters = [
-  enc('ch4-enc-u1', 14, ['le-wind-up-worry', 'le-wind-up-worry', 'le-odd-sock']),
+  enc('ch4-enc-u1', 14, ['le-wind-up-worry', 'ch4-le-loose-leaf', 'le-odd-sock']),
   enc('ch4-enc-u2', 14, ['ch4-le-red-tape', 'le-stray-thread']),
-  enc('ch4-enc-u3', 14, ['le-alarm-cluck', 'le-wind-up-worry', 'le-wind-up-worry']),
+  enc('ch4-enc-u3', 14, ['le-overthinker', 'le-alarm-cluck']),
   enc('ch4-enc-u4', 14, ['ch4-le-loose-leaf', 'ch4-le-loose-leaf', 'le-hearsay']),
   enc('ch4-enc-u5', 14, ['le-overthinker', 'le-wind-up-worry']),
-  enc('ch4-enc-u6', 15, ['le-odd-sock', 'le-lone-mitten', 'ch4-le-loose-leaf', 'le-wind-up-worry']),
-  enc('ch4-enc-u7', 15, ['le-overthinker', 'le-wind-up-worry', 'le-alarm-cluck']),
+  enc('ch4-enc-u6', 15, ['le-odd-sock', 'le-lone-mitten', 'le-hearsay']),
+  enc('ch4-enc-u7', 15, ['le-overthinker', 'le-wind-up-worry', 'ch4-le-loose-leaf']),
   enc('ch4-enc-u8', 15, ['ch4-le-red-tape', 'ch4-le-loose-leaf', 'le-half-truth']),
   enc('ch4-enc-k1', 14, ['le-kettle-left-on', 'le-wind-up-worry'], K),
   enc('ch4-enc-k2', 14, ['le-granny-knot', 'ch4-le-red-tape'], K),

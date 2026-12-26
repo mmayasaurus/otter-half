@@ -15,28 +15,28 @@ import { useTide } from '../tide';
 import { AnswerBody } from './Answer';
 
 const AUTO_OPEN_MS = 400;
-export const OPEN_LABEL = 'Open together';
+const OPEN_LABEL = 'Open together';
 
 export function Ready({ day, prompt, state, pair, sides, autoOpen, onOpened }: {
   day: TideDay; prompt: Prompt; state: PairState<TideAnswer>; pair: Pair; sides: Sides; autoOpen: boolean; onOpened(): void;
 }): ReactElement {
   const { me, partner, partnerName } = useTide();
-  const box = useRef<HTMLDivElement>(null);
   const bringing = sides.theirs.live && !sides.theirs.body;
   // The ceremony needs both answers in the original pair. After a take-back one of them lives in a later attempt.
   const ceremony = useRef(state.status !== 'revealed');
   const canPlay = ceremony.current && !!state.mine && !state.mine.removed && !!state.theirs && !state.theirs.removed;
 
-  // I just pressed "Tuck it in and open": the pair opens itself as soon as it can.
-  const go = autoOpen && !bringing;
+  // I just pressed "Tuck it in and open". The kit's view opens itself; the plain stand-in below needs its own timer.
+  const plainOpen = autoOpen && !bringing && !canPlay;
+  const open = useRef(() => undefined as void);
   useEffect(() => {
-    if (!go) return undefined;
-    const timer = setTimeout(() => {
-      const button = [...(box.current?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === OPEN_LABEL);
-      button?.click();
-    }, AUTO_OPEN_MS);
+    open.current = () => { pair.markSeen(); onOpened(); };
+  });
+  useEffect(() => {
+    if (!plainOpen) return undefined;
+    const timer = setTimeout(() => open.current(), AUTO_OPEN_MS);
     return () => clearTimeout(timer);
-  }, [go]);
+  }, [plainOpen]);
 
   if (bringing) {
     return (
@@ -48,10 +48,10 @@ export function Ready({ day, prompt, state, pair, sides, autoOpen, onOpened }: {
     );
   }
   return (
-    <div ref={box}>
+    <div>
       {canPlay ? (
         <SealedPairView
-          state={state} actions={pair} allowSendNow={false} quiet={day.depth >= 3} labels={{ open: OPEN_LABEL }} onRevealed={onOpened}
+          state={state} actions={pair} allowSendNow={false} openAfterMs={autoOpen ? AUTO_OPEN_MS : undefined} quiet={day.depth >= 3} labels={{ open: OPEN_LABEL }} onRevealed={onOpened}
           renderBody={(body, by) => <AnswerBody body={body} prompt={prompt} by={by === me.id ? me : partner} mine={by === me.id} />}
         />
       ) : (
@@ -61,7 +61,7 @@ export function Ready({ day, prompt, state, pair, sides, autoOpen, onOpened }: {
             theirs={{ member: partner, name: partnerName, state: sides.theirs.live ? 'sealed' : 'dim', mood: 'happy', label: `${partnerName}'s clamshell` }}
           />
           <p className="text-center font-display text-xl text-ink">{LINES.readyMine}</p>
-          <Button block size="lg" variant="accent" onClick={() => { pair.markSeen(); onOpened(); }}>{OPEN_LABEL}</Button>
+          <Button block size="lg" variant="accent" onClick={() => open.current()}>{OPEN_LABEL}</Button>
         </div>
       )}
     </div>

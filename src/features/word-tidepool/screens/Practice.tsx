@@ -15,6 +15,7 @@ import { BOARDS, COLL, COUNT_IN_MS, GRACE_MS, ID, LOCAL, noticeKey, OPEN_SETS, S
 import { OTTER_LINES, pickLine, STYLE_BLURB, STYLE_LABEL, VERDICT } from '../data/copy';
 import { boardOpts, extra, saveRecords, setBoardKey } from '../hooks/boards';
 import { dropLocal, readLocal, writeLocal } from '../hooks/local';
+import { useArrive } from '../hooks/useArrive';
 import { useSets } from '../hooks/useSets';
 import { makeBoard, solveBoard } from '../logic/boards';
 import { buildEntry, buildGhost, readDraft, tallyOf, type Draft } from '../logic/round';
@@ -169,7 +170,7 @@ function PracticeResult({ dict, run, onAgain, onSent }: { dict: Dictionary; run:
 function SendPool({ dict, run, onSent }: { dict: Dictionary; run: Session; onSent(): void }) {
   const me = useMe();
   const partner = usePartner();
-  const nav = useNav();
+  const arrive = useArrive();
   const { online } = useConnection();
   const { sets } = useSets();
   const [open, setOpen] = useState(false);
@@ -200,7 +201,7 @@ function SendPool({ dict, run, onSent }: { dict: Dictionary; run: Session; onSen
       }));
       setOpen(false);
       onSent();
-      nav.go(`/set/${setId}`);
+      arrive(`/set/${setId}`);
     } catch (err) {
       console.warn('word-tidepool: could not send the pool', err);
       toast('That did not go out. Try again when you are connected.');

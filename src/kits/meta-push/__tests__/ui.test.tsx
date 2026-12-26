@@ -74,6 +74,22 @@ describe('PushExplainerSheet', () => {
     expect(document.querySelector('h2')?.textContent).toBe('Want to hear when something washes up for you?');
     expect(text()).not.toMatch(/null|undefined|\{/);
   });
+  it('the sheet is announced by what it says, not by its button', async () => {
+    const name = () => document.querySelector('[role="dialog"]')?.getAttribute('aria-label');
+    await sheet({ answer: 'denied' });
+    expect(name()).toBe(document.querySelector('h2')!.textContent);
+    await tap('Turn on nudges');
+    await pass(50);
+    expect(name()).toBe('No problem. Everything still lands in Bottle Post.');
+  });
+  it('closed while the phone is asking: the answer given meanwhile is the one that counts', async () => {
+    const { done } = await sheet({ delayMs: 100 });
+    await pass(200);
+    await tap('Turn on nudges');
+    await act(async () => void document.querySelector('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await pass(400);
+    expect(done.mock.calls).toEqual([['subscribed']]);
+  });
   it('a yes: asks, lights up, closes itself', async () => {
     const { phone, done } = await sheet({ delayMs: 50 });
     await pass(100);
@@ -196,10 +212,22 @@ describe('the card in the Locker', () => {
     const { phone } = await card({ register: 'offline' }, yes);
     expect(kind()).toBe('lapsed');
     expect(phone.calls.filter((c) => c === 'PUT sub')).toHaveLength(2);
+    expect(text()).toContain('Not connected yet.'); // nothing is running, so nothing says that it is
+    expect(text()).not.toContain('Reconnecting');
     phone.options.register = 'ok';
     await tap('Try again');
     await pass(0);
     expect(kind()).toBe('subscribed');
+  });
+  it('says "reconnecting" only while it is', async () => {
+    const { phone } = await card({ register: 'offline' }, yes);
+    let answer = (_: 'offline') => undefined as void;
+    phone.transport.register = () => new Promise((resolve) => { answer = resolve; });
+    await tap('Try again');
+    expect(text()).toContain('Reconnecting');
+    await act(async () => answer('offline'));
+    await pass(0);
+    expect(text()).toContain('Not connected yet.');
   });
   it('a browser tab is shown the way to the Home Screen', async () => {
     const { onInstall } = await card({ standalone: false });

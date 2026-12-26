@@ -43,9 +43,15 @@ Data: `arcade-tidestack.wells/voyage-<n>` (compare-and-set only) and `arcade-tid
   whether another dip is allowed is only known once the run is in.
 - **Duel pauses**: a pause is sent again if the sheet is still open when a held round goes on, since the partner's
   phone drops it at every new shared start.
+- **Round card**: it sits near the top of the well, above the shell's count, because the kit starts the next count the
+  moment both results are in. The side still standing answers a splash with its score (`stood`) for that card.
+- **Short phones with thumb pads** (under 720 px high): Lift and Undo move into the header of the shared well, so the
+  board keeps its size.
 
 ## Known gaps
 
+- A blind challenge made from a finished free run does not hide that run's score if it was a best: the kit's lobby shows
+  it. Asked for in `docs/requests/arcade-tidestack--blind-challenge-score.md`; a fresh blind dip stays sealed.
 - Touch feel has been tried with emulated touches only; the drag numbers (one constants block in `input/drag.ts`)
   deserve an evening on two real phones.
 - Frame rate has not been measured on a real mid-range phone.

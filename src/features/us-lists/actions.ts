@@ -357,8 +357,8 @@ export function createActions(scope: Scope) {
     later(send(planEndRun(run.id, list.id, me.id, now(), outcome, progress)));
     endCall(run);
     if (outcome === 'landed' && progress.got >= 3) {
-      // A private list never makes a feed line, and the kit has no way to pay without one.
-      moment('list.run-landed', list.isPrivate ? { quiet: true } : { about: runRef(run.id, list.data.title, list.data.emoji) });
+      // A private list earns the same and never makes a feed line.
+      moment('list.run-landed', list.isPrivate ? { noFeed: true } : { about: runRef(run.id, list.data.title, list.data.emoji) });
     }
     return progress;
   }

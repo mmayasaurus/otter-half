@@ -16,6 +16,15 @@ export const DICE_SKINS: readonly DiceSkin[] = [
   },
 ];
 
+/**
+ * How strongly a kept or set-aside die is drawn. Its value still matters, so the pips must keep 3:1 against the
+ * faded body on every surface of both themes; `skins.test.ts` holds this number to that.
+ */
+export const KEPT_OPACITY = 0.7;
+
+/** The colour token of the glow. The soft tokens are pale washes that vanish on a light page. */
+export const GLOW_TOKEN = 'shell';
+
 /** The skin with this id; pebble for a missing or unknown id. */
 export function diceSkin(id: string | undefined): DiceSkin {
   return DICE_SKINS.find((s) => s.id === id) ?? DICE_SKINS[0]!;

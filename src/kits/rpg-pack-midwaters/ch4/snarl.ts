@@ -34,7 +34,7 @@ export const pull: PullDef = {
   fray: 'Fray sorts the other heap by sitting on things until one feels right.',
 };
 
-const DRAWER = [atFocus(1, 'ch4-mv-see-also', 'threatening'), always('mv-fuss', 'threatening')];
+const DRAWER = [atFocus(2, 'ch4-mv-see-also', 'threatening'), always('mv-fuss', 'threatening')];
 
 /** Trade jobs: the piles change owners when the phase turns, so over the fight each hero does both. */
 export const snarl: SnarlDef = {

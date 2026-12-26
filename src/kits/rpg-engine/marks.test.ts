@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest';
-import { FOREVER, legalActions, MARKS, resolveRound, spliceOf, type BattleState, type CallingId, type Knot, type KnotPattern, type MarkId } from './index';
+import { buildIndex, FOREVER, legalActions, MARKS, resolveRound, spliceOf, type BattleState, type CallingId, type Knot, type KnotPattern, type MarkId } from './index';
 import { makeKnots } from './battle/foes';
 import { makeCtx } from './battle/state';
 import { hasOp, marksLeft } from './battle/legal';
+import { fixtures } from './fixtures';
 import { act, at, CALLINGS, fight, guard, index, ofKind, PAIRS, partyOf, play, tweak } from './testkit';
 
 vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
@@ -182,6 +183,29 @@ it('Knots pass to the one still standing, and retie when a pattern asks for one 
   const out = play(s, act('fx-lean-in', 's0'), guard('b'));
   expect(ofKind(out.events, 'knot').map((e) => e.op)).toEqual(['untie', 'retie']);
   expect(out.state.knots.every((k) => !k.untied)).toBe(true);
+});
+
+it('while one hero sits, every Knot asks for something the other can do', () => {
+  // Only the Breakwater leaves Soaked here; the Whipcord is the one still up.
+  const either: KnotPattern = { knots: [{ by: 'either', pick: 0 }, { by: 'either', need: 'soaked' }], rounds: 3, every: 4, effectId: 'mv-commotion' };
+  const down = tweak(fight([], { snarl: 'fx-muddle' }), (x) => void Object.assign(at(x, 'a'), { frazzled: true, hp: 0 }));
+  const shown = makeKnots(makeCtx(down, index, 'seed'), either, 's0');
+  expect(shown.map((k) => [k.by, k.need])).toEqual([['either', 'dizzy'], ['either', 'any']]);
+
+  // The same, with the sitting down after the Knots have shown.
+  const chapter = structuredClone(fixtures.chapter);
+  chapter.snarls![0]!.phases[0]!.knots = either;
+  const c = buildIndex(fixtures.core, [chapter]);
+  const s = tweak(play(fight([], { snarl: 'fx-muddle' }, c), guard('a'), guard('b'), 'seed', c).state, (x) => {
+    at(x, 'a').hp = 2; // the Snarl goes for whoever has more
+    at(x, 'b').hp = 1;
+    x.knots.push({ id: 'spare', need: 'soaked', by: 'a', untied: true, src: 's0' });
+  });
+  expect(s.knots.map((k) => k.need)).toEqual(['soaked', 'soaked', 'soaked']);
+  const out = play(s, act('basic', 's0'), guard('b'), 'seed', c).state;
+  expect(at(out, 'a').frazzled).toBe(true);
+  // One that is undone already passes on as well: with `sameRound` it could tie itself again.
+  expect(out.knots.map((k) => [k.by, k.need])).toEqual([['either', 'any'], ['either', 'any'], ['either', 'any']]);
 });
 
 it('knottier tuning adds one Knot, never to a bare pattern', () => {

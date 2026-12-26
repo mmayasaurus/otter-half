@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { go } from '@/core/nav';
 import { useReducedMotion } from '@/core/fx';
 import { Section, cx } from '@/core/ui';
-import { Compass } from '../art';
+import { Compass, PinMark } from '../art';
 import { HubPage } from '../HubPage';
 import { FeaturedTile } from '../PillarPage';
 import { OurPlank, RightNowCard, SurpriseButton, TileRow, YourTurnStrip } from '../parts';
@@ -75,8 +75,14 @@ export function HubScreen(): ReactElement {
       <RightNowCard />
       <OurPlank ids={ours} />
       {(mine.length > 0 || ids.length === 0) && (
-        <Section title={t('sec.mine')} description={ids.length === 0 ? t('sec.mine.hint') : undefined}>
-          {mine.length > 0 && <TileRow ids={mine} size="sm" label={t('sec.mine')} />}
+        <Section title={t('sec.mine')}>
+          {mine.length > 0 ? (
+            <TileRow ids={mine} size="sm" label={t('sec.mine')} />
+          ) : (
+            <p className="flex items-center gap-3.5 rounded-card border-2 border-dashed border-line-strong px-4 py-3.5 leading-snug text-ink-2">
+              <PinMark kind="mine" size={30} /> {t('sec.mine.hint')}
+            </p>
+          )}
         </Section>
       )}
       {recents.length > 0 && (

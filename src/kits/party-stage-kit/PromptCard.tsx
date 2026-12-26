@@ -27,7 +27,7 @@ export function PromptCard(p: PromptCardProps): JSX.Element {
               </span>
             ) : null}
             {p.eyebrow ? (
-              <p className="py-1 text-[0.75rem] font-extrabold uppercase leading-snug tracking-[0.09em] text-ink-3">{p.eyebrow}</p>
+              <p className="max-w-full py-1 [overflow-wrap:anywhere] text-[0.75rem] font-extrabold uppercase leading-snug tracking-[0.09em] text-ink-3">{p.eyebrow}</p>
             ) : null}
           </div>
           {p.depth ? <span className="flex-none"><DepthBadge depth={p.depth} /></span> : null}

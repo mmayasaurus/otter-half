@@ -20,7 +20,14 @@ export interface FamilyArt {
 }
 
 const only = (parts: readonly Part[]): Pick<FamilyArt, 'variants' | 'defaultVariant'> => ({ variants: { plain: parts }, defaultVariant: 'plain' });
+const GEAR = [
+  [-0.22, -1], [0.22, -1], [0.32, -0.62], [0.6, -0.55], [0.98, -0.69], [1, -0.3], [0.7, 0], [1, 0.3], [0.98, 0.69], [0.6, 0.55], [0.32, 0.62], [0.22, 1],
+  [-0.22, 1], [-0.32, 0.62], [-0.6, 0.55], [-0.98, 0.69], [-1, 0.3], [-0.7, 0], [-1, -0.3], [-0.98, -0.69], [-0.6, -0.55], [-0.32, -0.62],
+] as const;
 const ring = (cx: number, cy: number, r: number): string => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+
+/** A small six-toothed wheel. Straight lines only, so it needs no trigonometry at run time. */
+const gear = (cx: number, cy: number, r: number): string => `M${GEAR.map(([x, y]) => `${Math.round((cx + x * r) * 100) / 100} ${Math.round((cy + y * r) * 100) / 100}`).join('L')}Z`;
 
 export const FAMILY_ART: Record<FamilyId, FamilyArt> = {
   // A rope that stood up and lost its place.
@@ -48,6 +55,20 @@ export const FAMILY_ART: Record<FamilyId, FamilyArt> = {
         { d: 'M22 42V33C15 33 11 28 13 24C15 20 20 21 22 25C22 16 27 11 33 11C40 11 44 16 44 24V42Z', k: 'body' },
         { d: 'M20.500 38.500H45.500V46.500H20.500Z', k: 'detail', o: true },
         { d: 'M27 40.500V44.500M33 40.500V44.500M39 40.500V44.500', k: 'shade', w: 1.6 },
+      ],
+      // To what, nobody has said.
+      key: [
+        { d: 'M27 40H36V52H27ZM36 43H43V48H36Z', k: 'body' },
+        { d: 'M32 11C42 11 47 18 47 26C47 35 41 42 32 42C23 42 17 35 17 26C17 18 22 11 32 11Z', k: 'body' },
+        { d: 'M32 13.500V18', k: 'detail', w: 4 },
+        { d: 'M21 33C22.500 36 25 38 28 39', k: 'detail', w: 2.4 },
+      ],
+      // Shut, and just about dry.
+      umbrella: [
+        { d: 'M32 14V5.500', k: 'detail', w: 3, o: true },
+        { d: 'M25 13H39C43 21 45.500 32 46 44L39 40.500L32 45L25 40.500L18 44C18.500 32 21 21 25 13Z', k: 'body' },
+        { d: 'M28.500 15C26.500 20 25 24 24.500 25M35.500 15C37.500 20 39 24 39.500 25M25 32.500V39M39 32.500V39', k: 'shade', w: 1.8 },
+        { d: 'M23.500 34.500Q32 38 41 34.500', k: 'detail', w: 2.6 },
       ],
     },
     defaultVariant: 'sock',
@@ -115,6 +136,27 @@ export const FAMILY_ART: Record<FamilyId, FamilyArt> = {
         { d: 'M18 22H44C47 22 49 24 49 27V49C49 52 47 54 44 54H18C15 54 13 52 13 49V27C13 24 15 22 18 22Z', k: 'body' },
         { d: 'M21 44H36M21 48H36', k: 'shade', w: 2.2 },
         { d: `${ring(17.5, 26.5, 1.3)}${ring(44.5, 26.5, 1.3)}`, k: 'detail' },
+      ],
+      // Early, as ever.
+      alarm: [
+        { d: 'M14 24C10 19 14 13 20 14C23 14.500 24 17 24 19ZM48 24C52 19 48 13 42 14C39 14.500 38 17 38 19Z', k: 'detail', o: true },
+        { d: 'M31 18C43 18 49 26 49 36C49 47 42 54 31 54C20 54 13 47 13 36C13 26 19 18 31 18Z', k: 'body' },
+        { d: 'M31 22.500V25.500M17.500 36H20.500M41.500 36H44.500', k: 'shade', w: 2.2 },
+        { d: 'M31 42V47.500L26 49', k: 'shade', w: 2.2 },
+      ],
+      // Has been over it all again, from the start.
+      thinker: [
+        { d: 'M18 22H44C47 22 49 24 49 27V49C49 52 47 54 44 54H18C15 54 13 52 13 49V27C13 24 15 22 18 22Z', k: 'body' },
+        { d: gear(21, 45.5, 5.2), k: 'detail' },
+        { d: gear(31.5, 48, 4), k: 'detail' },
+        { d: gear(17.5, 27, 3), k: 'detail' },
+      ],
+      // It is fine. It is probably fine.
+      kettle: [
+        { d: 'M15 33C9 33 10 25 4.500 24L6.500 19.500C13 21 12 27 18 28Z', k: 'body' },
+        { d: 'M20 24H42C49 30 51 41 46 50C45 53 43 54 40 54H22C19 54 17 53 16 50C11 41 13 30 20 24Z', k: 'body' },
+        { d: 'M18 24.500C20 19 42 19 44 24.500ZM29.500 19C28.500 15 33.500 15 32.500 19Z', k: 'detail', o: true },
+        { d: 'M19 44C20 47 21.500 48.500 23 49.500', k: 'shade', w: 2.2 },
       ],
     },
     defaultVariant: 'windup',

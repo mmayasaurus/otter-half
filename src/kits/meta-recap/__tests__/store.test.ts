@@ -45,6 +45,14 @@ describe('the weekly report', () => {
     expect(a.homeReport()).toEqual({ week: '2026-W50' });
   });
 
+  it('does not suggest what is known to be in use, wherever that shows', async () => {
+    const { raft, a, report } = setup();
+    const features = ['word-foam', 'table-crabs', 'us-lists'].map((id) => ({ id, title: id, game: true, link: `/f/${id}` }));
+    a.setLive({ ...LIVE, features, tried: ['table-crabs', 'us-lists'] }); // played, but never a line in the Wake
+    raft.wake({ id: 'w', at: noon('2026-12-09'), moduleId: 'other' });
+    await a.ensureCurrent();
+    expect(report('2026-W50')?.cards?.suggestion.ref).toBe('feature:word-foam');
+  });
   it('skips an empty week without a word', async () => {
     const { raft, a, b, report } = setup();
     await a.ensureCurrent();
@@ -150,6 +158,36 @@ describe('keeping, reacting, opening', () => {
     expect(b.reportView().kept).toBe(true);
     expect(report('2026-W50')?.kept?.cardId).toBe('recap.week.2026-W50');
     expect(JSON.stringify(report('2026-W50')?.kept)).not.toMatch(/m-ana|m-bo/);
+  });
+  it('counts once when both keep at the same moment, or twice in a row', async () => {
+    const { raft, a, b } = await ready();
+    await Promise.all([a.keep('2026-W50'), b.keep('2026-W50'), a.keep('2026-W50')]);
+    await b.keep('2026-W50');
+    expect(raft.stats.get('meta-recap.kept')).toBe(1);
+    expect(raft.cards.size).toBe(1);
+  });
+  it('counts a keep at sea once there is signal, and only once', async () => {
+    const { raft, phoneA, phoneB, a, b, report } = await ready();
+    phoneA.setOnline(false);
+    phoneB.setOnline(false);
+    await a.keep('2026-W50');
+    await b.keep('2026-W50');
+    expect(a.reportView().kept).toBe(true);
+    expect(raft.stats.get('meta-recap.kept')).toBeUndefined();
+    phoneA.setOnline(true);
+    phoneB.setOnline(true);
+    await Promise.all([a.ensureCurrent(), b.ensureCurrent()]);
+    expect(raft.stats.get('meta-recap.kept')).toBe(1);
+    expect(report('2026-W50')?.kept?.cardId).toBe('recap.week.2026-W50');
+  });
+  it('opens the page itself, and brings one back that was put away', async () => {
+    const { raft, a } = await ready();
+    expect(a.openPage(undefined)).toBe('/logbook');
+    await a.keep('2026-W50');
+    const { cardId } = a.reportView();
+    raft.tucked.add(cardId!);
+    expect(a.openPage(cardId)).toBe('/logbook/cards/recap.week.2026-W50');
+    expect(raft.tucked.size).toBe(0);
   });
   it('takes a reaction back', async () => {
     const { a, b } = await ready();
@@ -280,6 +318,14 @@ describe('while you were ashore', () => {
     }
     const [x, y] = [await short.a.openGift(), await long.a.openGift()];
     expect([x?.shells, y?.shells]).toEqual([15, 15]);
+  });
+  it('points at the report that came in with me', async () => {
+    const all = setup({ now: noon('2026-12-08') });
+    await all.a.ensureCurrent();
+    all.raft.wake({ id: 'w', at: noon('2026-12-09'), actorIds: [BO] });
+    all.raft.advanceDays(5); // Sunday 13 December: a report is due, and nobody has composed it yet
+    await all.a.ensureCurrent();
+    expect(all.a.ashoreView()?.cards[1]).toMatchObject({ key: 'ashore.report', link: '/report/2026-W50' });
   });
   it('is private: my partner receives nothing about it', async () => {
     const { raft, b, phoneB, me } = await returnAfter(5);

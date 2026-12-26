@@ -51,6 +51,7 @@ interface NoiseOptions { q?: number /* 1; 0.3 airy … 10 whistle */; volume?: n
 | `levelup` | Bond level, big unlock | | `tick` | countdown second |
 | `whoosh` | sheet, swipe, fast move | | `splash` | water, otter dives in |
 | `place` | piece set down | | `slide` | tile or slider moved |
+| `dice` | dice shaken and thrown, 0.62 s | | | |
 
 ```ts
 sfx.play('combo', { pitch: semitones(chain * 2) });        // climbs a whole tone per link
@@ -97,6 +98,8 @@ page is hidden or sound is off, so follow `ctx.currentTime` (which stands still 
 Stop `music` first if both could play. Everything else should stay with `sfx` and `music`.
 
 ## Haptics: `haptics`
+
+Silent until the person has touched the page once: browsers refuse a vibration before that.
 
 ```ts
 haptics.tap() | .light() | .medium() | .heavy() | .success() | .error()       // void

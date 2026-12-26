@@ -49,7 +49,7 @@ export function CustomSheet({ slot, current, loading }: { slot: 1 | 2; current: 
       footer={(
         <div className="flex gap-2">
           {current ? <Button variant="ghost" onClick={() => void clear()}>Clear slot</Button> : null}
-          <Button className="flex-1" disabled={!emoji || !name} onClick={save}>Save</Button>
+          <Button className="flex-1" disabled={!emoji || !name} onClick={save}>{name && !emoji ? 'Pick an emoji first' : 'Save'}</Button>
         </div>
       )}
     >
@@ -64,7 +64,10 @@ export function CustomSheet({ slot, current, loading }: { slot: 1 | 2; current: 
               stage.perform(soloScene(next, 'left'), 0.6);
             }}
           />
-          <EmojiPicker label="Its emoji" value={emoji} onChange={setEmoji} />
+          <div className="flex flex-col gap-2">
+            <p aria-hidden="true" className="px-1 text-sm font-bold text-ink">Its emoji</p>
+            <EmojiPicker label="Its emoji" value={emoji} onChange={setEmoji} />
+          </div>
         </div>
       )}
     </Sheet>

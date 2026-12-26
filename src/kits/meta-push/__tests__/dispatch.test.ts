@@ -1,6 +1,6 @@
 // The whole pipeline on a manual clock: B is the recipient, in Lisbon, with the default quiet hours.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { COLL, isFreshForeground } from '../server';
+import { COLL, UNUSABLE_KEYS, isFreshForeground } from '../server';
 import { HOUR, NOON, ORIGIN, subRow, world } from './serverWorld';
 
 const at = (day: number, h: number, m = 0) => Date.UTC(2026, 11, day, h, m);
@@ -93,6 +93,31 @@ describe('presence', () => {
     expect(w.sent).toHaveLength(0);
     await w.pass(1);
     expect(w.titles()).toEqual(['Bottle n1']);
+  });
+  it('present, and the same bottle is sent again and again: an awake phone is never rung', async () => {
+    w.present.add('b');
+    // The phone answers in batches: at 1.5 s for the first two sends, and for the third a second and a half after it.
+    w.send('n1', { title: 'one' });
+    await w.pass(1_500);
+    w.write(COLL.acks, 'b', { v: 1, got: { n1: NOON } });
+    await w.pass(300);
+    w.send('n1', { title: 'two' });
+    await w.until(NOON + 13_500);
+    w.send('n1', { title: 'three' });
+    await w.pass(1_500); // past the first deadline of 14.5 s, before the answer
+    w.write(COLL.acks, 'b', { v: 1, got: { n1: NOON + 13_500 } });
+    await w.pass(HOUR);
+    expect(w.sent).toHaveLength(0);
+    expect(w.verdicts()).toEqual(['note.new toast present']);
+  });
+  it('a dead phone with a live socket rings within a minute, however often the bottle is sent again', async () => {
+    w.present.add('b');
+    for (let i = 0; i < 12; i++) {
+      w.send('n1', { title: `Note ${i}` });
+      await w.pass(5_000);
+    }
+    expect(w.sent.length).toBeGreaterThan(0);
+    expect(w.sent[0]!.at - NOON).toBeLessThanOrEqual(46_000); // the cap, and the second the alarm may rest
   });
   it('a foreground flag goes stale after 45 seconds', () => {
     expect(isFreshForeground({ fg: true, fgAt: NOON - 45_000 }, NOON)).toBe(true);
@@ -301,6 +326,70 @@ describe('the push services', () => {
     expect(warn).toHaveBeenCalledTimes(8);
     warn.mockRestore();
   });
+  it.each([0, 500, 503])('%i for twenty minutes says nothing about the phone: the row stays', async (status) => {
+    for (let i = 0; i < 10; i++) {
+      w.answers.push({ status }, { status });
+      w.send(`n${i}`);
+      await w.pass(2 * 60_000);
+    }
+    expect(await w.subs.of('raft', 'b')).toMatchObject([{ id: 's1', fail_count: 0 }]);
+    w.answers.length = 0;
+    w.send('after');
+    await w.pass(3_000);
+    expect(w.titles().at(-1)).toBe('Bottle after');
+  });
+  it('a phone whose keys do not work is counted; the other phone still rings', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await w.subs.put(subRow({ id: 's2', device_id: 'd2', endpoint: 'https://fcm.googleapis.com/two' }));
+    w.answers.push({ status: UNUSABLE_KEYS }, { status: 201 });
+    w.send('n1');
+    await w.pass(HOUR);
+    expect(w.sent.map((s) => s.sub).sort()).toEqual(['s1', 's2']);
+    expect((await w.subs.of('raft', 'b')).map((r) => r.fail_count).sort()).toEqual([0, 1]);
+    warn.mockRestore();
+  });
+  it('a note while the only phone is told to wait rings when the wait is over', async () => {
+    w.answers.push({ status: 429, retryAfterMs: 10 * 60_000 });
+    w.send('n1');
+    await w.pass(5_000);
+    w.send('n2');
+    await w.pass(5_000);
+    w.send('n3');
+    await w.pass(5_000);
+    w.resolve('n3');
+    await w.pass(9 * 60_000);
+    expect(w.sent).toHaveLength(1);
+    expect(w.verdicts()).toContain('note.new hold-until back-off');
+    await w.pass(HOUR);
+    expect(w.titles().sort()).toEqual(['Bottle n1', 'Bottle n1', 'Bottle n2']);
+  });
+  it('opening the app empties what waits for a push service', async () => {
+    w.answers.push({ status: 429, retryAfterMs: 10 * 60_000 });
+    w.send('n1');
+    await w.pass(5_000);
+    w.send('n2');
+    await w.pass(5_000);
+    w.push.onForeground('b', true);
+    await w.pass(HOUR);
+    expect(w.sent).toHaveLength(1);
+  });
+  it('a morning tide tried again only speaks of what is still unopened', async () => {
+    const morning = async (settle: string[]) => {
+      await start(at(23, 23));
+      for (const id of ['n1', 'n2', 'n3']) w.send(id);
+      await w.until(at(24, 7, 59));
+      w.answers.push({ status: 500 });
+      await w.until(at(24, 8, 0) + 30_000);
+      expect(w.titles()).toEqual(['The morning tide left 3 bottles']);
+      settle.forEach((id) => w.resolve(id));
+      await w.until(at(24, 9));
+      return w.titles().slice(1);
+    };
+    expect(await morning([])).toEqual(['The morning tide left 3 bottles']);
+    expect(await morning(['n1'])).toEqual(['The morning tide left 2 bottles']);
+    expect(await morning(['n1', 'n2'])).toEqual(['Bottle n3']);
+    expect(await morning(['n1', 'n2', 'n3'])).toEqual([]);
+  });
   it('no VAPID settings: everything stays in the inbox, nothing throws', async () => {
     w.vapid.on = false;
     w.send('n1');
@@ -308,22 +397,69 @@ describe('the push services', () => {
     expect(w.sent).toHaveLength(0);
     expect(w.verdicts()).toEqual(['note.new inbox-only no-push']);
   });
-  it('one bottle that breaks does not stop the next', async () => {
+});
+
+describe('the database is away', () => {
+  const failing = (w: World) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const byMember = w.subs.of;
-    let first = true;
-    w.subs.of = async (...args) => {
-      if (first) {
-        first = false;
-        throw new Error('database is away');
-      }
-      return byMember(...args);
+    const of = w.subs.of;
+    const calls: number[] = [];
+    w.subs.of = async () => {
+      calls.push(w.clock.now);
+      throw new Error('database is away');
     };
+    return { calls, back: () => { w.subs.of = of; }, done: () => warn.mockRestore() };
+  };
+  it('one bottle that breaks does not stop the next, and rings a minute later itself', async () => {
+    const { back, done } = failing(w);
+    w.send('n1');
+    await w.pass(1_000);
+    w.send('n2');
+    await w.pass(1_500);
+    back();
+    await w.pass(1_000);
+    expect(w.titles()).toEqual(['Bottle n2']);
+    await w.pass(60_000);
+    expect(w.titles()).toEqual(['Bottle n2', 'Bottle n1']);
+    done();
+  });
+  it('the alarm rests between tries, longer each time, and nothing is lost', async () => {
+    const { calls, back, done } = failing(w);
+    w.send('n1');
+    await w.pass(HOUR);
+    const gaps = calls.slice(1).map((t, i) => (t - calls[i]!) / 60_000);
+    expect(gaps).toEqual([1, 2, 4, 8, 15, 15]);
+    expect(w.sent).toHaveLength(0);
+    back();
+    await w.pass(20 * 60_000);
+    expect(w.titles()).toEqual(['Bottle n1']);
+    expect(w.alarmAt()).toBeNull();
+    done();
+  });
+  it('held bottles wait as well, and still come as one', async () => {
+    await start(at(23, 23));
     w.send('n1');
     w.send('n2');
-    await w.pass(2_500);
-    expect(w.titles()).toContain('Bottle n2');
-    warn.mockRestore();
+    await w.until(at(24, 7));
+    const { calls, back, done } = failing(w);
+    await w.until(at(24, 8, 10));
+    expect(calls.length).toBeLessThanOrEqual(4);
+    back();
+    await w.until(at(24, 9));
+    expect(w.titles()).toEqual(['The morning tide left 2 bottles']);
+    done();
+  });
+  it('the daily bottle gives its slot up after half an hour and comes back the next day', async () => {
+    w.prefs('b', { classes: { partner: true, turn: true, app: true }, digestTime: '18:30' });
+    w.send('news', { from: 'b', cls: 'app', kind: 'tide.news' });
+    const { calls, back, done } = failing(w);
+    await w.until(at(23, 21));
+    expect(calls).toHaveLength(6);
+    expect(w.push.nextAlarmAt()).toBe(at(24, 18, 30));
+    back();
+    await w.until(at(24, 19));
+    expect(w.titles()).toEqual(['A bottle from the Cove']);
+    done();
   });
 });
 

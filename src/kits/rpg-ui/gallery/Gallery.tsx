@@ -9,6 +9,7 @@ import {
   type RevealStyle, type RpgNoticeKind, type RpgSfxName, type SealState, type SealWhat,
 } from '../index';
 import { PairDemo } from './PairDemo';
+import { RevealStage } from '../reveal-art';
 import * as S from './samples';
 
 function Part({ name, children }: { name: string; children: ReactNode }): JSX.Element {
@@ -192,6 +193,11 @@ function Sealed(): JSX.Element {
       <Part name="Sealed, offline"><SealedPairPanel state="mine-sealed" partnerName="Juniper" mine={mine} offline onUnseal={none} /></Part>
       <Part name="Split, waiting for a pick"><SealedPairPanel layout="split" state="theirs-sealed" what="vote" partnerName="Juniper" mine={<p className="text-ink-2">Left or right?</p>} canSeal={false} sealHint="Pick a road first" onSeal={none} /></Part>
       <Part name="Open table"><SealedPairPanel open partnerActive state="draft" partnerName="Juniper" mine={mine} theirs={<Plan lines={['Step In']} />} onSeal={none} /></Part>
+      <Part name="Reveal art, held still">
+        <div className="grid gap-2">
+          {(['shell', 'kettle', 'envelope'] as const).flatMap((style) => [100, 700].map((t) => <div key={`${style}${t}`} className="relative h-32 rounded-card bg-surface"><RevealStage style={style} t={t} /></div>))}
+        </div>
+      </Part>
     </>
   );
 }
@@ -283,7 +289,7 @@ export default function Gallery(): JSX.Element {
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] bg-bg text-ink">
       <header className="flex items-center justify-between px-4 pt-3"><h1 className="font-display text-2xl">Adventure UI</h1><IconButton label={dark ? 'Day theme' : 'Night theme'} icon={dark ? Sun : Moon} onClick={flip} /></header>
-      <div className="px-2"><Tabs label="Pages" tabs={TABS} value={page} onChange={setPage} /></div>
+      <div className="px-4"><Tabs label="Pages" tabs={TABS} value={page} onChange={setPage} /></div>
       <div className="flex flex-col gap-6 px-4 pt-4 pb-16"><RpgUiProvider party={S.PARTY} names={S.NAMES}><Body /></RpgUiProvider></div>
     </main>
   );

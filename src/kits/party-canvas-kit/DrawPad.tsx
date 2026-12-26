@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { haptics, prefersReducedMotion, sfx } from '@/core/fx';
 import { cx } from '@/core/ui';
-import { COPY, PALETTE, PALETTE_DARK, TIDY_MAX_POINTS } from './constants';
+import { COPY, TIDY_MAX_POINTS } from './constants';
 import { allowedColors, allowedWidths, eraserAllowed, strokeCap, undoAllowed } from './constraints';
 import { emptyDrawing } from './drawing';
 import { pointCount, quantise, totalPoints } from './geometry';
@@ -14,6 +14,7 @@ import type { InkBarHandle } from './LimitsStrip';
 import { LiveCanvas } from './LiveCanvas';
 import { PadEngine, readValue } from './padEngine';
 import type { PadPort } from './padEngine';
+import { PadHint } from './PadHint';
 import { renderPoint, renderStroke, renderTail } from './render';
 import type { Frame } from './render';
 import { useDrawHand } from './settings';
@@ -232,6 +233,11 @@ function Pad({
     if (!el || readOnly) return;
     let finger: number | null = null;
     let box: DOMRect | null = null;
+    /** Read once per event, not once per stroke: if something above the page grows or folds, ink stays under the finger. */
+    const measure = (): void => {
+      const now = el.getBoundingClientRect();
+      if (now.width > 0 || !box) box = now;
+    };
     const at = (e: PointerEvent): [number, number] =>
       box ? quantise(e.clientX - box.left, e.clientY - box.top, box.width, box.height) : [0, 0];
 
@@ -239,7 +245,7 @@ function Pad({
       if (finger !== null && engine.active) return; // one pointer draws, the others are ignored
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.cancelable) e.preventDefault();
-      box = el.getBoundingClientRect();
+      measure();
       const [x, y] = at(e);
       if (!engine.down(x, y, sampleTime(e), now.current.tool)) return;
       finger = e.pointerId;
@@ -252,6 +258,7 @@ function Pad({
     };
     const move = (e: PointerEvent): void => {
       if (e.pointerId !== finger) return;
+      measure();
       const samples = e.getCoalescedEvents?.() ?? [];
       for (const s of samples.length > 0 ? samples : [e]) {
         const [x, y] = at(s);
@@ -262,6 +269,7 @@ function Pad({
       if (e.pointerId !== finger) return;
       finger = null;
       if (e.type === 'pointerup') {
+        measure();
         const [x, y] = at(e);
         engine.move(x, y, sampleTime(e));
       }
@@ -335,13 +343,7 @@ function Pad({
       )}
       <InkSurface ref={surface} aspect={pad.aspect} paper={paper} paint={paint} label={label} wetLayer interactive={!readOnly}>
         {!readOnly && pad.strokes === 0 && !pad.drawing && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 grid place-items-center p-4 text-center font-display text-2xl opacity-45"
-            style={{ color: (paper === 'dark' ? PALETTE_DARK : PALETTE)[0] }}
-          >
-            {COPY.hint}
-          </span>
+          <PadHint paper={paper} tool={tool} timed={maxMs !== undefined && !pad.running && !pad.timeUp} />
         )}
         {ink?.connected && (
           <span className="pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-pill bg-surface/85 px-2.5 py-0.5 text-xs font-extrabold text-ink">

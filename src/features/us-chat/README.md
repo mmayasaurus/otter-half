@@ -41,6 +41,8 @@ The couple's one private thread. Spec: `docs/specs/us/us-chat.md`.
 
 ## Known gaps
 
+- While offline two lines show: Chat's own under the header (the spec asks for it) and the app shell's strip at the
+  bottom of every screen. Only the shell can drop its own.
 - Two tabs of the same person open on Chat could both upload the same waiting photo.
 - Photos removed by an unsend while offline stay on the server unreferenced (the spec accepts this).
 

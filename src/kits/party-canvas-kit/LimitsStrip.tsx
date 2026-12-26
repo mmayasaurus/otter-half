@@ -1,4 +1,6 @@
 // Canvas Kit — the 28 px row above the pad: lines left, time left, ink left. Shown only when a rule needs it.
+// It has one height from the first look to the last line: the page below it must never move under a finger. That is why
+// "The clock starts with your first line." stands on the blank page (PadHint) and the full bar is here from the start.
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { cx } from '@/core/ui';
@@ -27,7 +29,16 @@ export function LimitsStrip({ constraints: c, strokes, running, clock, hand, ink
       className={cx('flex min-h-7 w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold text-ink-2', hand === 'left' && 'flex-row-reverse')}
     >
       {cap !== undefined && (
-        <span className={cx('rounded-pill px-2.5 py-0.5', left === 0 ? 'bg-warn-soft text-warn' : 'bg-surface-2 text-ink')}>
+        // The two hidden lines are the longest texts this chip can show: its width never changes, so nothing wraps later.
+        <span
+          data-first={c.noLift ? COPY.noLiftChip : COPY.linesLeft(cap)}
+          data-last={COPY.linesLeft(0)}
+          className={cx(
+            'inline-grid justify-items-center rounded-pill px-2.5 py-0.5 whitespace-nowrap transition-colors',
+            'before:invisible before:h-0 before:content-[attr(data-first)] after:invisible after:h-0 after:content-[attr(data-last)]',
+            left === 0 ? 'bg-warn-soft text-warn' : 'bg-surface-2 text-ink',
+          )}
+        >
           {c.noLift && left > 0 ? COPY.noLiftChip : COPY.linesLeft(left)}
         </span>
       )}
@@ -46,11 +57,10 @@ function TimeBar({ maxMs, running, clock }: { maxMs: number; running: boolean; c
     const timer = setInterval(read, 200);
     return () => clearInterval(timer);
   }, [maxMs, running, clock]);
-  if (!running && left >= maxMs) return <span className="min-w-0 flex-1 basis-40 leading-tight">{COPY.clockIdle}</span>;
   const seconds = Math.ceil(left / 1000);
   const late = left <= 10_000 && maxMs > 10_000;
   return (
-    <span className="flex min-w-24 flex-1 items-center gap-2" role="timer" aria-label={COPY.timeLabel}>
+    <span className="flex min-w-22 flex-1 items-center gap-2" role="timer" aria-label={COPY.timeLabel}>
       <span className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-pill bg-surface-2 ring-1 ring-line ring-inset">
         <span
           className={cx('block h-full rounded-pill transition-[width] duration-200 ease-linear', late ? 'bg-warn' : 'bg-primary')}
@@ -83,7 +93,7 @@ function InkBar({ ref }: { ref: Ref<InkBarHandle> }) {
   return (
     <span
       ref={meter} role="meter" aria-label={COPY.inkLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={100}
-      className="flex min-w-24 flex-1 items-center gap-1.5"
+      className="flex min-w-22 flex-1 items-center gap-1.5"
     >
       <svg ref={bottle} viewBox="0 0 24 24" className="size-6 shrink-0 text-primary" aria-hidden="true">
         <rect ref={level} x="5" y="8" width="14" height="13" fill="currentColor" opacity="0.85" />

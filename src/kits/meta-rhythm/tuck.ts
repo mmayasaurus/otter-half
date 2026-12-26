@@ -23,7 +23,12 @@ export async function tuckIn(why: TuckReason = 'manual'): Promise<void> {
   done.add(key);
   await whenLoaded();
   if (dayDoc(day)?.tucked?.[c.me] === true) return;
-  await db.merge(COLL.days, day, { day, tucked: { [c.me]: true } });
+  try {
+    await db.merge(COLL.days, day, { day, tucked: { [c.me]: true } });
+  } catch (err) {
+    done.delete(key); // not saved, so asking again must work
+    throw err;
+  }
   await writeMine({}, why === 'ceiling' ? ['health.tucked', 'health.ceiling'] : ['health.tucked']);
   emit({ type: 'tucked', day, why });
   if (why !== 'ceiling') port('restRewards', day);

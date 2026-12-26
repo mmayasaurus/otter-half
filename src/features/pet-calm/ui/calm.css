@@ -227,3 +227,9 @@
     animation: pcl-fade 0.2s ease both;
   }
 }
+
+/* The app's offline strip pushes every footer up, but the kit's care toast is fixed to the screen and would cover the
+   buttons (docs/requests/pet-calm--care-toast-offline.md). Only while this module shows a toast with no signal. */
+body:has(.pcl-offline) > div:has(> [role='status'][aria-label='Care logged']) {
+  translate: 0 -3.5rem;
+}

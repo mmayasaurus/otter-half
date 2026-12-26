@@ -130,7 +130,7 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
           <span className="flex shrink-0 items-center gap-1.5">
             {data.flare && !checked && <Flag role="img" aria-label="Flared" className="size-5 fill-accent text-accent" />}
             {paws && partner && !checked && <PawDots ids={view.paws} stamp={bubble !== undefined} />}
-            {holder && !checked && <Holder id={holder} />}
+            <AnimatePresence initial={false}>{holder && !checked && <Holder key={holder} id={holder} />}</AnimatePresence>
             <SyncWave pending={row.pending} />
             <IconButton label={`More about ${title}`} icon={<EllipsisVertical />} onClick={onMore} />
           </span>

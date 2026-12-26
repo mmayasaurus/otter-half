@@ -7,7 +7,7 @@ import { now, useCollection, useConnection, useMe, usePartner, type Doc } from '
 import { AvatarPair, toast } from '@/core/ui';
 import { INVITES, JUST_NOW_MS, OPENED, PINS, flushAnswers, noteSeen, recordOpen } from '../data';
 import { getHubFeature, noteSpicy, useRegistryIds, useVisible } from '../features';
-import { noteOnline, usePins } from '../stores';
+import { usePins } from '../stores';
 import { t } from '../strings';
 import type { HubInvite, HubOpened, HubPin } from '../types';
 
@@ -53,7 +53,6 @@ export function HubRuntime(): ReactElement | null {
   useRecordOpens();
 
   useEffect(() => noteSpicy(spicy), [spicy]);
-  useEffect(() => noteOnline(online), [online]);
   useEffect(() => {
     if (online) flushAnswers().catch(() => undefined);
   }, [online]);

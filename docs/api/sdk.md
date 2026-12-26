@@ -43,7 +43,7 @@ export function Items() {
 | --- | --- |
 | Documents | `db`, `newId`, `now`, `onSyncError`, `LIMITS` |
 | Hooks | `useCollection`, `useDoc`, `useSession`, `useMe`, `usePartner`, `useMembers`, `useSpace`, `useConnection`, `usePresence`, `useChannel` |
-| Realtime | `channel`, `setPresence`, `setPresenceRoute`, `setPresenceArea`, `connection` |
+| Realtime | `channel`, `setPresence`, `setPresenceRoute`, `setPresenceArea`, `presence`, `connection` |
 | Images | `blobs` |
 | Identity | `session` |
 | Errors | `ConflictError`, `OfflineError`, `ApiError` |
@@ -162,6 +162,9 @@ usePresence(): Presence          useChannel<T>(name, handler): (msg: T) => void
   offline. `syncing` is true while collections are being read or such a write is on its way. To know whether one
   particular document is confirmed, look at `doc.pending`.
   Outside React: `connection.get()` and `connection.subscribe(cb): () => void`.
+- `now()` follows the server. A phone whose clock is changed by hand is noticed within a second while connected, and when
+  the page comes back to the front. `connection.syncClock(): Promise<number | null>` asks the server at once and
+  resolves with its time, or `null` without a connection: use it before something that must not open early.
 
 ## Recipes
 

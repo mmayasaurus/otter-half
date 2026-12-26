@@ -56,7 +56,7 @@ export function ShellGlyph({ x = 0, y = 0, s = 1, tone = 'shell' }: { x?: number
   return (
     <g transform={`translate(${x} ${y}) scale(${s})`}>
       <path d="M8.5 21h7" className={body} strokeWidth="3" strokeLinecap="round" />
-      <path d="M12 21 2.5 11.5C1.4 6 6 2 12 2s10.6 4 9.5 9.500L12 21Z" className={body} strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 21 2.5 11.5C1.4 6 6 2 12 2s10.6 4 9.5 9.5L12 21Z" className={body} strokeWidth="1.6" strokeLinejoin="round" />
       <path d="M12 19V5M11 19 6.5 7M13 19l4.5-12" className={rib} strokeWidth="1.3" fill="none" strokeLinecap="round" opacity=".7" />
     </g>
   );
@@ -257,7 +257,7 @@ export function PennantScene({ n }: { n: number }) {
         {season && <rect width="320" height="160" className={TINT[season]} opacity=".12" />}
         <text x="160" y="86" textAnchor="middle" className="fill-together-ink font-display font-semibold" fontSize={n > 99 ? 20 : 26}>{n}</text>
       </svg>
-      <div className="absolute inset-x-0 bottom-2 flex justify-center gap-24">
+      <div className="absolute inset-x-0 bottom-2 flex justify-center" style={{ gap: 96 }}>
         {otters.map((o) => <OtterAvatar key={o.id} look={o.look} size={78} mood="love" />)}
       </div>
     </div>

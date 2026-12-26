@@ -133,6 +133,10 @@ type MarkKind = 'legal' | 'capture' | 'selected' | 'last-from' | 'last-to' | 'gh
 interface Stroke { cells: CellId[]; side?: Seat }
 ```
 
+`stack` orders pieces that share a cell, 0 at the bottom. Give it to every piece on a board with stacks. A piece that moves, drops or is
+placed on a stack goes on top of it, and slides from its own place in the old stack to its place in the new one. On backgammon points
+a stack of more than five shows its height on the outermost checker, and counts a newcomer when it lands.
+
 Kinds with art: `disc`, `stone`, `checker` (with `crowned`), `pebbles`, `K Q R B N P`. A ghost needs its `side`.
 
 ### `Board`
@@ -176,7 +180,8 @@ interface BoardAnimator { run(steps: BoardAnim[], o?: { gapMs?; quiet?; paw? }):
 
 Every step also takes `with` (start together with the group before), `delay` and `sfx` (`false`, or `{ name?, pitch?, volume? }`).
 `run` never rejects and always resolves. Two runs queue. The last frame stays until `until` or the content of `tokens` changes, or
-for 4 s. If `until` changes during a run, the run ends and the board returns to `tokens`.
+for 4 s. If `until` changes during a run, the run ends and the board returns to `tokens`. If `tokens` change during a run to a position
+the run never shows, the board plays the run to its end and then goes straight to them.
 
 `paw` takes the mover's otter colours `{ fur, belly }`, or `'tide'`; pass `null` for the member's own moves.
 
@@ -221,11 +226,14 @@ Handles for tests and scenarios: `[data-tb-board]`, `button[data-tb-cell="12"]`,
 - **The king's star** is filled like the rest of the piece, because in the outline colour alone it vanished on pale squares.
 - **Pebbles** stay inside the rim, so a full store is a narrower heap than the formula gives.
 - **Arrow keys** measure long cells from their nearest part. With centres only, the stores could not be reached.
+- **The height of a tall stack** is 60 units on a plain face instead of 40 on the rings: about 15 px on a 360 px phone instead of 10.
+- **Taps on a board that can be dragged or has the loupe:** browsers sometimes send no click for a touch that follows a flick. If no
+  click has come 120 ms after a finger lifted on the cell it touched, the kit reports the tap itself, once.
 - **`run` right after a run** continues from the held frame, so a chain never flashes the old position.
 - **`edgeHitPx(5)`** is 42, not 43: 60.7 / √2 rounded down. Dots have a radius of 10.
 - **`touch-action: none`** applies to the whole board while dragging or the loupe is possible, so a page cannot be scrolled from there.
 - **Coordinates** hide under 9 px. The outer lines of `EdgeGrid` are named "below row 5, box 2" and "right of row 1, box 5".
-- **Files:** `looks.tsx` is `board-looks.tsx`, `drag.ts` and the loupe's pointer code share `riders/press.ts`. The bench's two tabs are two
+- **Files:** `places.ts` says where every piece is drawn and `journey.ts` how a group of steps travels between those places. `looks.tsx` is `board-looks.tsx`, `drag.ts` and the loupe's pointer code share `riders/press.ts`. The bench's two tabs are two
   linked pages, and it uses no request note for commit sounds because `layout.ownSounds` already covers them.
 - **Not supported:** server rendering.
 

@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { rollKey, rollLoot } from '@/kits/rpg-engine';
 import type { ItemInstance, ItemSeed, Slot } from '@/kits/rpg-engine';
 import { COLLECTIONS } from './constants';
 import { RpgError } from './errors';
 import { createFakeServer, itemSeed, seedCampaign, settle } from './testing';
 import type { FakeServer, TestKit } from './testing';
-import type { HeroDoc, ReceiptDoc, StationDoc, TimerDoc, YarnDoc } from './types';
+import type { Campaign, HeroDoc, ReceiptDoc, StationDoc, TimerDoc, YarnDoc } from './types';
 
 let s: FakeServer;
 let a: TestKit;
@@ -45,6 +46,27 @@ describe('grants and prices', () => {
     expect(await reason(a.rpg.grant({ flags }, 'big'))).toBe('invalid');
     expect(await reason(a.rpg.grant({}, 'a key with spaces'))).toBe('invalid');
     expect(revs()).toBe(before);
+  });
+
+  it('carries "nothing rare lately" from one table to the next, and keeps it on the campaign', async () => {
+    const camp = (): Campaign => docs<Campaign>('campaign')[0]!.data;
+    const loot = Array.from({ length: 3 }, () => ({ tableId: 'fx-loot-node', level: 9 }));
+    for (let i = 0; i < 8; i++) {
+      const was = camp();
+      let { pity } = was;
+      let drops = 0;
+      loot.forEach((t, at) => {
+        const rolled = rollLoot({
+          ...t, heroes: ['m-a', 'm-b'].map((id) => a.read.hero(id)!), pity, seed: was.seed, key: rollKey('grant', `grant.loot-${i}`, at, 'party', 'loot'),
+        }, a.read.content()!);
+        ({ pity } = rolled);
+        drops += Object.values(rolled.drops).flat().filter((d) => d.k === 'item').length;
+      });
+      const r = await a.rpg.grant({ loot }, `loot-${i}`);
+      expect(camp().pity).toEqual(pity);
+      expect(Object.values(r.items).flat()).toHaveLength(drops);
+    }
+    expect(Object.keys(camp().pity)).toEqual(expect.arrayContaining(['rare.m-a', 'rare.m-b']));
   });
 
   it('deals the halves of a Twin one each and links them', async () => {
@@ -121,12 +143,21 @@ describe('one item', () => {
   });
 
   it('becomes materials once', async () => {
-    item('i1');
+    item('i1', 'm-a', itemSeed('fx-coat'));
     const [x, y] = await Promise.all([a.rpg.breakDown('i1'), a.rpg.breakDown('i1')]);
     expect(x).toEqual(y);
+    expect(Object.keys(x.mats!).length).toBeGreaterThan(0);
     expect(docs('items')).toHaveLength(0);
     expect(a.read.materials()).toEqual(x.mats);
-    expect(docs<ReceiptDoc>('receipts')[0]!.data.item).toMatchObject({ baseId: 'fx-left-glove' });
+    expect(docs<ReceiptDoc>('receipts')[0]!.data.item).toMatchObject({ baseId: 'fx-coat' });
+  });
+
+  it('stays when it cannot become materials: a Storied find is never lost for nothing', async () => {
+    const [uid] = (await a.rpg.grant({ items: [itemSeed('fx-coat', { rarity: 3 })] }, 'storied', { to: 'm-a' })).items['m-a']!;
+    const before = revs();
+    expect(await reason(a.rpg.breakDown(uid!))).toBe('invalid');
+    expect(revs()).toBe(before);
+    expect(a.read.item(uid!)?.ownerId).toBe('m-a');
   });
 
   it('climbs to +3 at the Workbench, one key at a time', async () => {

@@ -47,6 +47,12 @@ describe('composeAshore', () => {
     expect(composeAshore(ashoreInput({ fresh, suggestion }))[2].line).toBe('The Raft is at Bond level 9 now.');
     expect(composeAshore(ashoreInput({ fresh: [{ ...fresh[0], key: 'nope' }], suggestion }))[2]).toMatchObject({ key: 'suggest.crate', link: '/crates' });
   });
+  it('titles an idea as an idea, and words it for one on a Raft of one', () => {
+    const suggestion = { cls: 'crate' as const, ref: 'crate:1', vars: {}, link: '/crates' };
+    expect(composeAshore(ashoreInput({ suggestion }))[2].title).toBe('An idea for the water');
+    expect(composeAshore(ashoreInput({ solo: true, suggestion }))[2].line).not.toMatch(/both|together|each/i);
+    expect(composeAshore(ashoreInput({ solo: true }))[2].line).not.toMatch(/Paw Hold|both/);
+  });
   it('shows a partner or a shared moment, never my own, never a gated one, never a tally', () => {
     const feed = [
       item('mine', { actorIds: [ANA], weight: 3 }), item('gated', { actorIds: [BO], weight: 3, gated: true }),

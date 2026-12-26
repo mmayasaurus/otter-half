@@ -19,7 +19,11 @@ const person = (id: string, name: string): Member =>
   ({ id, name, color: '#336699', otter: { fur: '#7a6a45', belly: '#d9c9a0' }, joinedAt: 0 }) as unknown as Member;
 const members: Record<Phone, Member> = { a: person('m_a', 'Robin'), b: person('m_b', 'Sasha') };
 
-export const world = { time: 0 };
+export const world = {
+  time: 0,
+  /** while set, nothing finishes loading (what is already here can still be read, like a slow start) */
+  loading: null as Promise<void> | null,
+};
 let server = new Map<string, Map<string, Row>>();
 let me: Phone = 'a';
 let ids = 0;
@@ -101,7 +105,7 @@ export const db = {
   get,
   list,
   isLoading: (_coll: string): boolean => false,
-  load: async (_coll: string): Promise<void> => undefined,
+  load: async (_coll: string): Promise<void> => { await world.loading; },
   fetch: async (coll: string): Promise<Doc[]> => list(coll),
   flush: async (): Promise<void> => undefined,
   async set(coll: string, id: string, data: Json, opts?: Opts): Promise<Doc | undefined> { write([{ op: 'set', coll, id, data, opts }]); return get(coll, id); },

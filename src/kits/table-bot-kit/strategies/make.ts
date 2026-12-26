@@ -10,10 +10,12 @@ export function makeStrategy<S, M>(
   name: string,
   describe: (tune: LevelTuning) => string,
   begin: (ctx: SearchContext<S, M>) => SearchJob<M>,
+  effective?: (tune: LevelTuning) => LevelTuning,
 ): Strategy<S, M> {
   return {
     name,
     describe,
+    ...(effective ? { effective } : {}),
     begin,
     pick(game: TableGame<S, M, any, any>, given: S, seat: Seat, tune: LevelTuning, rng: () => number): M {
       // The same fair-play steps as `decide`; the stand-in seed is fixed so `rng` is left to the choice itself.

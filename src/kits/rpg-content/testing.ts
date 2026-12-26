@@ -4,8 +4,8 @@
  */
 import { buildIndex } from '@/kits/rpg-engine';
 import type { ChapterPack, CorePack, Id } from '@/kits/rpg-engine';
-import { aiRules, familyRules, itemRules, knackRules, lootRules, matrixRules, orderRules, skillRules, spliceRules, statusRules } from './testing/rules-core';
-import { artRules, checkLock, collectArtRefs as artOf, collectIds, definitions, idRules, refRules, sizeRule, type IdLock } from './testing/rules-ids';
+import { aiRules, banterRules, familyRules, itemRules, knackRules, lootRules, matrixRules, orderRules, skillRules, spliceRules, statusRules } from './testing/rules-core';
+import { artRules, checkLock, collectArtRefs as artOf, collectIds, definitions, idRules, lookRules, refRules, sizeRule, type IdLock } from './testing/rules-ids';
 import { chapterRules, encounterRules, flagRules, questRules, sceneRules } from './testing/rules-pack';
 import { walk, type Issue, type RefKind } from './testing/schema';
 import ownAllow from './lint-allow.json';
@@ -50,6 +50,8 @@ export function validateAll(o: {
     lootRules(w, core, chapters);
     itemRules(w, core, chapters);
     knackRules(w, core);
+    banterRules(w, core, chapters);
+    lookRules(w, core, chapters);
     encounterRules(w, core, chapters);
     sceneRules(w, chapters);
     flagRules(w, chapters);
@@ -58,7 +60,7 @@ export function validateAll(o: {
     sizeRule(w, core);
     if (!w.issues.some((i) => i.rule === 'id.duplicate')) orderRules(w, core, buildIndex(core, chapters));
     if (o.artIds) {
-      const waiting = artRules(w, core, o.artIds, o.plannedArtIds ?? []).filter((id) => !printed.has(id));
+      const waiting = artRules(w, o.artIds, o.plannedArtIds ?? []).filter((id) => !printed.has(id));
       for (const id of waiting) printed.add(id);
       if (waiting.length) console.warn(`art.planned: ${waiting.length} ids draw a stand-in for now: ${waiting.join(', ')}`);
     }

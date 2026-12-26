@@ -57,7 +57,8 @@ export function useDailyMoments(input: {
   useEffect(() => {
     if (!tide || loading) return;
     const owed = momentsOwed(tide, meIdNow, partnerId, reported);
-    if (owed.includes('tally') && !tally.today && tallied.current !== dayKey) {
+    // The kit marks the day it is now. A ring left on screen past the turn of the day must not count for the new one.
+    if (owed.includes('tally') && !tally.today && tallied.current !== dayKey && raftDayKey() === dayKey) {
       tallied.current = dayKey;
       tally.markToday().catch(warn('the shared day was not counted'));
     }

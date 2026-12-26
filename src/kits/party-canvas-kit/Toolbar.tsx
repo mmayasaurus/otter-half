@@ -29,14 +29,14 @@ export interface ToolbarProps {
 
 const pressed = 'aria-pressed:bg-primary-soft aria-pressed:text-primary aria-pressed:ring-2 aria-pressed:ring-primary';
 const plainButton =
-  'grid size-11 shrink-0 place-items-center rounded-2xl text-ink transition-transform active:scale-90 disabled:opacity-40';
+  'grid h-11 shrink-0 touch-manipulation place-items-center rounded-2xl text-ink transition-transform active:scale-90 disabled:opacity-40';
 
-function Swatch({ index, selected, paper, disabled, onPick }: {
-  index: number; selected: boolean; paper: PaperMode; disabled: boolean; onPick: () => void;
+function Swatch({ index, selected, paper, disabled, onPick, className }: {
+  index: number; selected: boolean; paper: PaperMode; disabled: boolean; onPick: () => void; className: string;
 }) {
   const ink = inksFor(paper)[index];
   return (
-    <button type="button" className={cx(plainButton, 'justify-self-center')} aria-label={PALETTE_NAMES[index]} aria-pressed={selected} disabled={disabled} onClick={onPick}>
+    <button type="button" className={cx(plainButton, className)} aria-label={PALETTE_NAMES[index]} aria-pressed={selected} disabled={disabled} onClick={onPick}>
       <span
         aria-hidden="true"
         className="grid size-7 place-items-center rounded-full transition-shadow"
@@ -45,7 +45,7 @@ function Swatch({ index, selected, paper, disabled, onPick }: {
           boxShadow: selected ? '0 0 0 3px var(--color-surface), 0 0 0 5.5px var(--color-ink)' : 'inset 0 0 0 1.5px rgb(0 0 0 / 0.14)',
         }}
       >
-        {selected && <Check size={17} strokeWidth={3.6} color={PAPER[paper]} />}
+        {selected && <Check className="size-[1.06rem]" strokeWidth={3.6} color={PAPER[paper]} />}
       </span>
     </button>
   );
@@ -54,20 +54,26 @@ function Swatch({ index, selected, paper, disabled, onPick }: {
 function Swatches({ colors, tool, paper, locked, onPick, fold }: {
   colors: number[]; tool: DrawTool; paper: PaperMode; locked: boolean; onPick: (i: number) => void; fold?: boolean;
 }) {
+  const all = colors.length === 8;
   return (
     <div
       role="group"
       aria-label={COPY.colors}
-      className={colors.length === 8 ? cx('grid w-full grid-cols-4', !fold && '@min-[352px]:grid-cols-8') : 'flex flex-wrap gap-x-1'}
+      className={all ? cx('grid w-full grid-cols-4', !fold && '@min-[22rem]:grid-cols-8') : 'flex flex-wrap gap-x-1'}
     >
       {colors.map((i) => (
-        <Swatch key={i} index={i} paper={paper} disabled={locked} selected={!tool.erase && tool.color === i} onPick={() => onPick(i)} />
+        // in the grid a swatch gives way to its column, so four still fit when the text is twice as large
+        <Swatch
+          key={i} index={i} className={all ? 'w-full max-w-11 justify-self-center' : 'w-11'} paper={paper} disabled={locked} selected={!tool.erase && tool.color === i}
+          onPick={() => onPick(i)}
+        />
       ))}
     </div>
   );
 }
 
-const DOT = [6, 12, 20];
+/** rem, so the dots grow with their buttons */
+const DOT = ['0.375rem', '0.75rem', '1.25rem'];
 function WidthDot({ index }: { index: number }) {
   return <span aria-hidden="true" className="rounded-full bg-current" style={{ width: DOT[index], height: DOT[index] }} />;
 }
@@ -75,7 +81,7 @@ function WidthDot({ index }: { index: number }) {
 export function Toolbar(p: ToolbarProps) {
   const pickColor = (color: number): void => p.onTool({ color, erase: false });
   const actions = (
-    <div role="group" aria-label={COPY.tools} className={cx('flex items-center gap-1', p.hand === 'left' && 'flex-row-reverse')}>
+    <div role="group" aria-label={COPY.tools} className={cx('flex flex-wrap items-center gap-1', p.hand === 'left' ? 'mr-auto flex-row-reverse' : 'ml-auto')}>
       {p.erasable && (
         <IconButton
           label={COPY.eraser} icon={Eraser} variant="soft" className={pressed} aria-pressed={p.tool.erase} disabled={p.locked}
@@ -90,9 +96,10 @@ export function Toolbar(p: ToolbarProps) {
       )}
     </div>
   );
+  // With large text the row breaks in two; the auto margins keep the trio on the side of the drawing hand.
   const row = (left: ReactNode) => (
-    <div data-canvas-kit="tools" className={cx('flex w-full items-center justify-between gap-2', p.hand === 'left' && 'flex-row-reverse')}>
-      <div className="flex items-center gap-1">{left}</div>
+    <div data-canvas-kit="tools" className={cx('@container flex w-full flex-wrap items-center gap-x-2 gap-y-1.5', p.hand === 'left' && 'flex-row-reverse')}>
+      <div className="flex flex-wrap items-center gap-1">{left}</div>
       {actions}
     </div>
   );
@@ -102,10 +109,10 @@ export function Toolbar(p: ToolbarProps) {
       <div className="@container flex w-full flex-col gap-1.5">
         <Swatches colors={p.colors} tool={p.tool} paper={p.paper} locked={p.locked} onPick={pickColor} />
         {row(
-          <div role="group" aria-label={COPY.widths} className="flex items-center gap-1">
+          <div role="group" aria-label={COPY.widths} className="flex flex-wrap items-center gap-1">
             {p.widths.map((i) => (
               <button
-                key={i} type="button" className={cx(plainButton, pressed)} aria-label={COPY.widthLabel(i)} disabled={p.locked}
+                key={i} type="button" className={cx(plainButton, 'w-11', pressed)} aria-label={COPY.widthLabel(i)} disabled={p.locked}
                 aria-pressed={p.tool.width === i} onClick={() => p.onTool({ width: i })}
               >
                 <WidthDot index={i} />
@@ -122,7 +129,7 @@ export function Toolbar(p: ToolbarProps) {
     <>
       <ColorWell {...p} onPick={pickColor} />
       <button
-        type="button" className={cx(plainButton, 'bg-surface-2')} aria-label={COPY.widthLabel(p.tool.width)}
+        type="button" className={cx(plainButton, 'w-11 bg-surface-2')} aria-label={COPY.widthLabel(p.tool.width)}
         disabled={p.locked || p.widths.length < 2} onClick={() => p.onTool({ width: nextWidth })}
       >
         <WidthDot index={p.tool.width} />
@@ -157,7 +164,7 @@ function ColorWell(p: ToolbarProps & { onPick: (i: number) => void }) {
   return (
     <div ref={root} className="relative">
       <button
-        ref={well} type="button" className={cx(plainButton, 'bg-surface-2')} aria-label={COPY.colorWell(p.tool.color)}
+        ref={well} type="button" className={cx(plainButton, 'w-11 bg-surface-2')} aria-label={COPY.colorWell(p.tool.color)}
         aria-expanded={shown} disabled={p.locked || p.colors.length < 2} onClick={() => setOpen(!open)}
       >
         <span
@@ -168,7 +175,7 @@ function ColorWell(p: ToolbarProps & { onPick: (i: number) => void }) {
       {shown && (
         <div
           className={cx('absolute bottom-full z-20 mb-2 w-max rounded-card border border-line bg-surface p-2 shadow-pop', p.hand === 'left' ? 'right-0' : 'left-0')}
-          style={p.colors.length === 8 ? { width: 204 } : undefined}
+          style={{ width: p.colors.length === 8 ? 'min(12.75rem, 100cqw)' : undefined, maxWidth: '100cqw' }}
         >
           <Swatches
             colors={p.colors} tool={p.tool} paper={p.paper} locked={false} fold

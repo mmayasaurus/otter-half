@@ -60,9 +60,9 @@ function Gift({ name }: { name: string }): ReactElement {
       actions={<IconButton label="Clear the page" icon={<Trash2 />} disabled={pad.strokes.length === 0 || sending} onClick={() => void sheet.current?.clear()} />}
       footer={
         <div className="flex flex-col gap-2.5">
-          <div className="flex items-end gap-2">
+          <div className={keyboard > 0 ? 'flex flex-col gap-2' : 'flex items-end gap-2'}>
             <div className="min-w-0 flex-1">
-              <TextField label="A few words" hideLabel placeholder="Add a few words (optional)" value={draft.caption} onChange={draft.setCaption} maxLength={CAPTION_MAX} />
+              <TextField label="A few words, if you like" hideLabel placeholder={keyboard > 0 ? 'Add a few words (optional)' : 'A few words'} value={draft.caption} onChange={draft.setCaption} maxLength={CAPTION_MAX} />
             </div>
             <Button icon={<Send />} disabled={!hasInk(draft.rows) || sending} aria-label={`Send to ${name}`} onClick={() => void deliver()}>
               <span className="max-w-28 truncate">Send to {name}</span>

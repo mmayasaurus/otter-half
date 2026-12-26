@@ -25,12 +25,12 @@ export function Settings({ us }: { us: Us }): ReactElement {
   const sunk = all.filter((c) => recentlySunk(c, now()));
   return (
     <Screen title="Bottle Notes settings">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col">
         <Section title="My usual paper">
           <Card padded={false}><ListRow title={paperOf(paper).name} subtitle="New bottles start on this" leading={<Swatch paper={paper} />} onClick={() => setPicking('paper')} /></Card>
         </Section>
         <Section title="Capsule day">
-          <Card padded={false}><ListRow title={isMonthDay(md) ? monthDayWords(md) : 'Not picked yet'} subtitle="Changing it affects future years only" leading="🏺" chevron={false}
+          <Card padded={false}><ListRow title={isMonthDay(md) ? monthDayWords(md) : 'Not picked yet'} subtitle="Changing it affects future years only" leading="🏺" chevron={false} clamp={false}
             trailing={<Button size="sm" variant="secondary" onClick={() => setPicking('day')}>{isMonthDay(md) ? 'Change' : 'Pick'}</Button>} /></Card>
         </Section>
         <Section title="Recently removed">
@@ -47,7 +47,7 @@ export function Settings({ us }: { us: Us }): ReactElement {
             </Card>
           )}
         </Section>
-        <Card variant="inset">
+        <Card variant="inset" className="mt-7">
           <h2 className="font-display text-lg">How sealing works here</h2>
           <p className="mt-1 text-ink-2">Bottles are sealed with a courtesy cork: the app won't show either of you what's inside before its moment. It's a promise, not a vault.</p>
         </Card>

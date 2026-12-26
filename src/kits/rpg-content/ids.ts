@@ -1,4 +1,4 @@
-import type { CallingId, MarkId } from '@/kits/rpg-engine';
+import type { CallingId, Id, MarkId } from '@/kits/rpg-engine';
 
 /** `x a b` becomes `['x-a', 'x-b']`: keeps the eager entry small without losing the literal types. */
 type Split<S extends string> = S extends `${infer H} ${infer T}` ? [H, ...Split<T>] : [S];
@@ -8,10 +8,11 @@ const pre = <P extends string, S extends string>(p: P, s: S): Prefixed<P, Split<
   s.split(' ').map((x) => p + x) as unknown as Prefixed<P, Split<S>>;
 
 const family = w('ravels left-behinds murmurs squalls clingers dawdles reruns tin-things');
-const calling = w('breakwater whipcord weatherhand kelpwright lightkeeper rigger');
+/** The six Callings in display order. The helpers sort a pair by it. */
+export const CALLINGS = w('breakwater whipcord weatherhand kelpwright lightkeeper rigger');
 
 /** The 32 core Loose Ends, family by family, tier 1 to tier 4 inside each. */
-const looseEnds = [
+const LOOSE_ENDS = [
   ...pre('le-', 'stray-thread kink plot-twist granny-knot'),
   ...pre('le-', 'odd-sock lone-mitten key-to-nothing umbrella-in-june'),
   ...pre('le-', 'hearsay half-truth tall-tale fish-story'),
@@ -25,9 +26,11 @@ const looseEnds = [
 /**
  * Every id the core pack defines, eager, so chapter packs can name core content without loading it.
  * The order is the display order. `validateAll` (rule `id.core-ids`) keeps it equal to the data.
+ * Marked pure, so a build that never reads this list does not carry it (3 KB). Inside this kit's shipped code use the two
+ * small lists above instead: one use of `CORE_IDS` there would put all of it into everybody's bundle.
  */
-export const CORE_IDS = {
-  callings: calling satisfies readonly CallingId[],
+export const CORE_IDS = /*#__PURE__*/ (() => ({
+  callings: CALLINGS satisfies readonly CallingId[],
   marks: w('soaked warmed snagged dizzy listening lit') satisfies readonly MarkId[],
   skills: [
     ...pre('bw-', 'slosh hear-me-out shoulder-the-swell stand-between warm-welcome ebb harbor-wall spring-tide hold-the-line safe-harbor undertow rising-water'),
@@ -42,7 +45,7 @@ export const CORE_IDS = {
   statuses: w('braced misted sidestep sipping long-simmer tailwind heartened helper becalmed in-a-loop off-balance second-guessing clung drowsy'),
   weathers: w('drizzle gusts chill downpour'),
   families: family,
-  looseEnds,
+  looseEnds: LOOSE_ENDS,
   moves: pre('mv-', 'fuss flap curl-up tie-in-a-loop pull-tight underfoot scurry repeat-it-wrong whisper turn-the-weather pelt latch-on squeeze put-it-off yawn same-again rehash tick commotion'),
   keeps: pre('keep-', 'good-length claim-ticket true-word fair-weather sturdy-patch now-stamp fresh-idea spare-part'),
   materials: w('spare-line tumbled-glass weathered-plank ember-salt claim-ticket fresh-idea spare-part kelp-frond sea-fennel salt-plum reed-sugar kettle-moss dune-potato harbor-bean bell-onion tide-lemon fog-mushroom lantern-squash pepper-dulse true-word fair-weather-token sturdy-patch now-stamp pv-crackers pv-toffee pv-calm-tea pv-fizz pv-second-wind'),
@@ -76,7 +79,7 @@ export const CORE_IDS = {
   npcs: w('marigold-bilge dabble fray barnaby-crank oona-tack sorrel-quay postmaster-hawser bosun-thistle hale-oarlock hartley-splice'),
   speakers: w('narrator hero-a hero-b both kettle'),
   banter: pre('banter-', 'settled regroup level-up quiet-night'),
-} as const;
+}) as const)();
 
 export type SkillId = (typeof CORE_IDS.skills)[number];
 export type StatusId = (typeof CORE_IDS.statuses)[number];
@@ -96,6 +99,12 @@ export const HERO_NAME_MAX = 12;
 
 /** Tier of a core Loose End, from its place in the list; undefined for anything else. */
 export function coreTier(id: string): 1 | 2 | 3 | 4 | undefined {
-  const i = (CORE_IDS.looseEnds as readonly string[]).indexOf(id);
+  const i = (LOOSE_ENDS as readonly string[]).indexOf(id);
   return i < 0 ? undefined : (((i % 4) + 1) as 1 | 2 | 3 | 4);
+}
+
+export type LineMoment = 'cash' | 'rally' | 'sit' | 'settled';
+/** Ids of the battle lines a hero may say at a moment, both Temperaments' together. Read the text with `index.line(id)`. */
+export function battleLineIds(moment: LineMoment, temperaments: readonly [Id, Id]): Id[] {
+  return temperaments.flatMap((t) => [`say-${moment}-${t}-1`, `say-${moment}-${t}-2`]);
 }

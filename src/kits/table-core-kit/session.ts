@@ -3,14 +3,15 @@
 import { TABLE_CAPS } from './catalog';
 import { COMFORT, comfortOf } from './comfort';
 import { MESSAGES } from './copy';
-import { INDEX, planOps, sendAskNotice, sendTurnNotices } from './effects';
+import { INDEX, catchUpOnChores, storePlan } from './effects';
 import {
   awaiting, canOfferDraw, classifyConflict, isHidden, isPlanError, isTableMatch, matchesColl, otherMember, outcomeOf, planAnswer,
   planAskTakeback, planCallOff, planCommit, planOfferDraw, planResign, planShelve, planUndo, planUnshelve, readRunEvents, readState,
-  seatOf, turnId, turnsColl, undoEligibility, unseenPart, LIVE_UNDO_MS,
+  seatOf, storedOutcome, turnId, turnsColl, undoEligibility, unseenPart, LIVE_UNDO_MS,
 } from './machine';
 import type { AnyTableGame, MatchPlan, PlanError } from './machine';
 import { DEV, rematchOn } from './matches';
+import { KEEP_FINISHED_MS } from './matches.logic';
 import { delOp, setOp } from './port';
 import type { Doc, TablePort } from './port';
 import { RESULTS, settleResults } from './results';
@@ -21,7 +22,7 @@ import { buildTrail, samePosition, trailEnd, trailRecords, trailStateAt, viewOf 
 import type { Trail } from './trail';
 import { TableError } from './types';
 import type {
-  CatchUpRun, Feat, MemberId, NewMatchOptions, NoticeKind, PlayFailReason, PlayResult, ReactionId, ResultRecord, Seat, SeatInfo,
+  CatchUpRun, Feat, IndexDoc, LastRun, MemberId, NewMatchOptions, NoticeKind, PlayFailReason, PlayResult, ReactionId, ResultRecord, Seat, SeatInfo,
   SessionOptions, TableEvent, TableMatchDoc, TableNotice, TableSession, TurnDoc, TurnRecord,
 } from './types';
 
@@ -34,6 +35,10 @@ export const LIVE_SEEN_MS = 3500;
 export const FORCED_DELAY_MS = 600;
 const SETTLE_WAIT_MS = 3000;
 const MAX_RETRIES = 3;
+/** How long to ask, after a lost answer, whether the write got through all the same. */
+const LANDED_WAIT_MS = 5000;
+/** The phone that ended the match names its moments at once; after this long another phone does it instead. */
+const FEATS_GRACE_MS = 5000;
 const GHOST_GAP_MS = 200;
 const GHOST_LIFE_MS = 4000;
 
@@ -54,6 +59,14 @@ interface LiveMessage {
   m: string | null;
 }
 
+/** Positions whose forced move a member took back. Kept while the app is open: leaving the screen does not play it again. */
+const tookBack = new WeakMap<TablePort, Map<string, string>>();
+const positionKey = (doc: TableMatchDoc): string => `${doc.table.commitNo}:${doc.table.lastRun?.to ?? 0}`;
+
+/** Does `events` start with everything in `shown`? */
+const startsWith = (events: readonly TableEvent[], shown: readonly TableEvent[]): boolean =>
+  shown.every((e, i) => JSON.stringify(e) === JSON.stringify(events[i]));
+
 export function playFailure<E>(reason: PlayFailReason, message: string): PlayResult<E> {
   return { ok: false, reason, message };
 }
@@ -70,7 +83,10 @@ export class MatchSession {
   private comfortReady = false;
   private overlay: TableMatchDoc | null = null;
   private busy = false;
+  /** A move that reveals something is on its way: the table stays as it was, and nothing can be chosen. */
+  private held = false;
   private settling = false;
+  private connected = false;
   private justPlayed: AnySession['justPlayed'] = null;
   private notice: TableNotice | null = null;
   private ghost: unknown = null;
@@ -80,13 +96,17 @@ export class MatchSession {
   private last: TableMatchDoc | null = null;
   /** Highest commit watched here; the stored marker may follow later. */
   private watched = 0;
+  /** A run of my partner's that my own move went on top of before I had watched it ('both' phases). */
+  private missed: { run: LastRun; seen: number } | null = null;
   /** `to` of the newest run that arrived while this session was showing the match. */
   private liveTo = -1;
   private seenTimer: ReturnType<typeof setTimeout> | null = null;
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
   private forcedTimer: ReturnType<typeof setTimeout> | null = null;
   private forcedKey = '';
+  /** The position whose forced move was already tried; a returning connection allows another try. */
   private forcedDone = '';
+  private featsTimer: ReturnType<typeof setTimeout> | null = null;
   private ghostTimer: ReturnType<typeof setTimeout> | null = null;
   private ghostSend: { at: number; timer: ReturnType<typeof setTimeout> | null; next: string | null } = { at: 0, timer: null, next: null };
 
@@ -182,10 +202,12 @@ export class MatchSession {
       port.subscribe(COMFORT, () => this.emit()),
       port.subscribe(this.turns, () => this.emit()),
       port.subscribe(RESULTS, () => this.onResult()),
+      port.subscribe(INDEX, () => this.makeGood()),
       port.subscribeEnv(() => this.onEnv()),
       port.channel(this.liveChannel()).on((msg, from) => this.onLive(msg, from)),
     ];
     port.setPresence({ table: this.matchId });
+    this.connected = port.connected();
     const ready = (coll: string): Promise<unknown> =>
       port.load(coll).catch((err: unknown) => console.error('[table] could not load', coll, err));
     void ready(this.coll).then(() => {
@@ -198,7 +220,7 @@ export class MatchSession {
       this.emit();
     });
     void ready(RESULTS).then(() => this.onResult());
-    void ready(INDEX);
+    void ready(INDEX).then(() => this.makeGood());
     this.onDoc();
   }
 
@@ -211,11 +233,12 @@ export class MatchSession {
       this.seenTimer = null;
       this.writeSeen();
     }
-    for (const timer of [this.undoTimer, this.forcedTimer, this.ghostTimer, this.ghostSend.timer]) if (timer) clearTimeout(timer);
-    this.undoTimer = this.forcedTimer = this.ghostTimer = null;
+    for (const timer of [this.undoTimer, this.forcedTimer, this.featsTimer, this.ghostTimer, this.ghostSend.timer]) if (timer) clearTimeout(timer);
+    this.undoTimer = this.forcedTimer = this.featsTimer = this.ghostTimer = null;
     this.ghostSend = { at: 0, timer: null, next: null };
     this.forcedKey = '';
     this.ghost = null;
+    this.missed = null;
     this.loaded = false;
     this.last = null;
   }
@@ -240,9 +263,22 @@ export class MatchSession {
   }
 
   private onEnv(): void {
-    this.forcedDone = '';
+    const up = this.port.connected();
+    if (up && !this.connected) {
+      this.forcedDone = '';
+      if (this.notice?.kind === 'offline') this.notice = null;
+      this.makeGood();
+      this.onResult();
+    }
+    this.connected = up;
     if (this.ghost !== null && !this.partnerHere()) this.ghost = null;
     this.emit();
+  }
+
+  /** Inbox upkeep of mine for this match that never got done: the app was closed, or the answer was lost. */
+  private makeGood(): void {
+    const chores = this.port.get<IndexDoc>(INDEX, this.matchId)?.data.chores;
+    if (chores?.by === this.me && this.port.connected()) this.enqueue('catching up on the inbox', () => catchUpOnChores(this.port, this.matchId));
   }
 
   private onDoc(): void {
@@ -252,13 +288,23 @@ export class MatchSession {
     this.emit();
   }
 
-  /** The finishing phone has completed the record: time for this phone to settle its own side. */
+  /** Once the record is complete this phone settles its own side. If nobody completes it, this phone does. */
   private onResult(): void {
-    const me = this.me;
-    const record = this.port.get<ResultRecord>(RESULTS, this.matchId)?.data;
-    if (this.settling || !me || !record?.featsDone || record.settled?.[me]) return;
+    const { port, me } = this;
+    const record = port.get<ResultRecord>(RESULTS, this.matchId)?.data;
+    if (!me || !record || !port.connected()) return;
+    if (!record.featsDone) {
+      this.featsTimer ??= setTimeout(() => {
+        this.featsTimer = null;
+        const doc = this.cached()?.data;
+        const open = port.get<ResultRecord>(RESULTS, this.matchId)?.data.featsDone !== true;
+        if (open && port.connected() && isTableMatch(doc) && this.getSnapshot().phase === 'over') this.enqueue('recording the result', () => this.recordFeats(doc));
+      }, Math.max(0, record.finishedAt + FEATS_GRACE_MS - port.now()));
+      return;
+    }
+    if (this.settling || record.settled?.[me]) return;
     this.settling = true;
-    this.enqueue('settling', () => settleResults(this.port).finally(() => (this.settling = false)));
+    this.enqueue('settling', () => settleResults(port).finally(() => (this.settling = false)));
   }
 
   /** What the other phone did, compared with the last settled document. */
@@ -283,7 +329,8 @@ export class MatchSession {
       else if (prev.table.ask?.by === me && !next.table.ask) {
         // a take-back that was granted has moved the run back; one that was declined has not
         if (prev.table.ask.kind === 'draw') this.setNotice('declined', MESSAGES.declined);
-        else if (run?.to === old?.to) this.setNotice('declined', MESSAGES.declinedTakeback);
+        else if ((run?.to ?? 0) === (old?.to ?? 0)) this.setNotice('declined', MESSAGES.declinedTakeback);
+        else this.setNotice('granted', MESSAGES.granted(partner));
       }
     }
     if (next.table.shelvedBy && next.table.shelvedBy !== me && !prev.table.shelvedBy) this.setNotice('shelved', MESSAGES.shelved);
@@ -330,9 +377,11 @@ export class MatchSession {
   }
 
   private deriveCatchUp(doc: TableMatchDoc, me: MemberId, seat: Seat): CatchUpRun<any> | null {
-    const run = doc.table.lastRun;
-    const seen = Math.max(doc.table.seen[me] ?? 0, this.watched);
-    if (!run || run.by === me || run.to <= seen || doc.status === 'abandoned') return (this.catchUp = null);
+    const newest = doc.table.lastRun;
+    const theirs = newest !== null && newest.by !== me;
+    const run = theirs ? newest : (this.missed?.run ?? null);
+    const seen = theirs ? Math.max(doc.table.seen[me] ?? 0, this.watched) : (this.missed?.seen ?? 0);
+    if (!run || run.to <= seen || doc.status === 'abandoned') return (this.catchUp = null);
     const live = this.liveTo === run.to;
     const all = readRunEvents(run, this.matchId);
     const part = unseenPart(run, all, seen);
@@ -340,7 +389,7 @@ export class MatchSession {
     if (this.catchUp?.key === key && this.catchUp.live === live) return this.catchUp;
     const events = maskEvents(this.game, part.events, seat);
     return (this.catchUp = {
-      key, seat: run.seat, by: run.by, events, lines: events.map((e) => this.describe(e)), live,
+      key, from: part.from, seat: run.seat, by: run.by, events, lines: events.map((e) => this.describe(e)), live,
       truncated: run.truncated === true && part.events.length === all.length,
       ...(run.note ? { note: run.note } : {}),
     });
@@ -372,7 +421,7 @@ export class MatchSession {
       matchId: this.matchId, game: this.game.id, mode: 'partner' as const, rules: undefined as unknown, tags: {} as Record<string, string>,
       seats: this.seats(doc), me: 0 as Seat, view: undefined as never, toMove: null, myTurn: false, legal: NO_LEGAL as unknown[], commitNo: 0,
       outcome: null, calledOff: false, online: this.port.online(), busy: this.busy, catchUp: null, justPlayed: this.justPlayed,
-      canUndo: 'no' as const, asking: null, canOfferDraw: false, partnerHere: this.partnerHere(), ghost: this.ghost, notice: this.notice,
+      canUndo: 'no' as const, takebacks: [0, 0] as [number, number], asking: null, canOfferDraw: false, partnerHere: this.partnerHere(), ghost: this.ghost, notice: this.notice,
       fair: { words: [] as string[], verify: () => this.verify() },
     };
     const seat = doc && me && Array.isArray(doc.players) ? seatOf(doc, me) : null;
@@ -389,11 +438,12 @@ export class MatchSession {
       phase,
       ...(d.errorKind ? { errorKind: d.errorKind } : {}),
       mode: t.mode, rules: t.rules, rulesName: t.rulesName, presetId: t.presetId, stake: t.stake, headStart: t.headStart, botLevel: t.botLevel,
-      tags: t.tags ?? {}, me: seat, view: d.view as never, toMove: t.toMove, myTurn, legal: myTurn ? d.legal : NO_LEGAL, commitNo: t.commitNo,
+      tags: t.tags ?? {}, me: seat, view: d.view as never, toMove: t.toMove, myTurn, legal: myTurn && !this.held ? d.legal : NO_LEGAL, commitNo: t.commitNo,
       ...(t.scores ? { scores: t.scores } : {}),
-      outcome: d.outcome, calledOff: doc.status === 'abandoned',
+      outcome: phase === 'error' ? storedOutcome(doc) : d.outcome, calledOff: doc.status === 'abandoned',
       catchUp: phase === 'error' ? null : this.deriveCatchUp(doc, me, seat),
       canUndo: this.busy || phase !== 'active' ? 'no' : undoEligibility(doc, me, this.port.now(), this.partnerHere(), TABLE_CAPS.oops),
+      takebacks: [t.oops?.[doc.players[0]] ?? 0, t.oops?.[doc.players[1]] ?? 0],
       asking: ask ? { kind: ask.kind, mine: ask.by === me } : null,
       canOfferDraw: phase === 'active' && canOfferDraw(doc, me),
       fair: { words: seedWords(t.seed), verify: () => this.verify(), ...(over && d.state !== undefined ? { finalState: d.state } : {}) },
@@ -425,11 +475,11 @@ export class MatchSession {
     const s = this.getSnapshot();
     const me = this.me;
     const doc = this.shown();
-    const key = `${s.commitNo}:${doc?.table?.lastRun?.to ?? 0}`;
+    const key = isTableMatch(doc) ? positionKey(doc) : '';
     const comfort = comfortOf(this.port, me);
     const ready =
-      me !== undefined && this.comfortReady && this.loaded && s.myTurn && !s.catchUp && !s.busy && s.online && !s.asking && comfort.autoForced &&
-      key !== this.forcedDone && !this.cached()?.pending;
+      me !== undefined && this.comfortReady && this.loaded && s.myTurn && !s.catchUp && !s.busy && this.connected && !s.asking && comfort.autoForced &&
+      key !== this.forcedDone && key !== tookBack.get(this.port)?.get(this.matchId) && !this.cached()?.pending;
     const move = ready ? this.forcedMove(s.me) : null;
     if (move === null) {
       if (this.forcedTimer) clearTimeout(this.forcedTimer);
@@ -470,6 +520,11 @@ export class MatchSession {
     const run = this.getSnapshot().catchUp;
     const stored = this.shown()?.table.lastRun;
     if (!run || !stored) return;
+    if (stored.by === this.me) {
+      this.missed = null; // my own commit already carries the marker past it
+      this.emit();
+      return;
+    }
     this.watched = Math.max(this.watched, stored.to);
     const wait = run.live ? stored.at + LIVE_SEEN_MS - this.port.now() : 0;
     if (this.seenTimer) clearTimeout(this.seenTimer);
@@ -515,22 +570,30 @@ export class MatchSession {
     });
   }
 
-  private async writePlan(rev: number, plan: MatchPlan): Promise<void> {
-    if (plan.outcome) await this.port.load(RESULTS); // the passport stamp depends on earlier results
-    await this.port.batch(planOps(this.port, this.matchId, rev, plan));
-  }
-
-  private afterWrite(prev: TableMatchDoc, plan: MatchPlan, extra: { note?: boolean; ask?: boolean } = {}): void {
-    const me = this.me!;
-    const next = plan.doc;
-    this.enqueue('telling your partner', async () => {
-      await sendTurnNotices(this.port, { matchId: this.matchId, me, prev, next, note: extra.note, back: Boolean(prev.table?.shelvedBy) });
-      if (extra.ask) await sendAskNotice(this.port, this.matchId, next);
-    });
+  /** After a write of mine: the inboxes, and at the end the record and the payout. */
+  private afterWrite(plan: MatchPlan, tell: () => Promise<void>): void {
+    if (this.notice?.kind === 'offline') this.notice = null;
+    this.enqueue('telling your partner', tell);
     if (plan.outcome) {
-      this.enqueue('recording the result', () => this.recordFeats(next));
+      this.enqueue('recording the result', () => this.recordFeats(plan.doc));
       this.enqueue('settling', () => settleResults(this.port));
     }
+  }
+
+  /** The answer to a write never came. Did it get through all the same? */
+  private async landed(plan: MatchPlan): Promise<boolean> {
+    const { port } = this;
+    if (!port.reachable()) return false;
+    const ask = (coll: string): Promise<boolean> =>
+      Promise.race([port.refresh(coll).catch(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), LANDED_WAIT_MS))]);
+    if (!(await ask(this.coll))) return false;
+    const now = this.cached()?.data;
+    if (now?.updatedAt === plan.doc.updatedAt && now.table.commitNo === plan.doc.table.commitNo) return true;
+    // my partner may have gone on from there already: my turn document tells
+    const turn = plan.turns[0];
+    if (!turn || !(await ask(this.turns))) return false;
+    const stored = port.get<TurnDoc>(this.turns, turnId(this.matchId, turn.n))?.data;
+    return stored !== undefined && stored.by === turn.by && stored.at === turn.at && stored.move === turn.move;
   }
 
   /** The finishing phone adds the game's notable moments to the record; the others wait for them. */
@@ -550,11 +613,31 @@ export class MatchSession {
     });
   }
 
+  /** Stores a plan; a lost answer counts as success when the write turns out to have landed. Rejects like the batch. */
+  private async write(doc: Doc<TableMatchDoc>, plan: MatchPlan, me: MemberId): Promise<void> {
+    const { port, matchId } = this;
+    let tell: () => Promise<void>;
+    try {
+      tell = await storePlan(port, { matchId, me, rev: doc.rev, prev: doc.data, plan });
+    } catch (err) {
+      if (!port.isOffline(err) || !(await this.landed(plan))) throw err;
+      tell = () => catchUpOnChores(port, matchId);
+    }
+    this.afterWrite(plan, tell);
+  }
+
+  /** In a 'both' phase my move can go on top of one I have not watched yet: keep it for the Catch-up. */
+  private keepMissed(doc: TableMatchDoc, me: MemberId): void {
+    const run = doc.table.lastRun;
+    const seen = Math.max(doc.table.seen[me] ?? 0, this.watched);
+    if (run && run.by !== me && run.to > seen) this.missed = { run, seen };
+  }
+
   private async play(move: unknown, extra: { note?: string } = {}, auto = false): Promise<PlayResult<any>> {
     const no = (reason: PlayFailReason, message: string): PlayResult<any> => playFailure(reason, message);
     const { port, game, matchId } = this;
     if (this.busy) return no('busy', MESSAGES.busy);
-    if (!port.online()) return no('offline', MESSAGES.offline);
+    if (!port.reachable()) return no('offline', MESSAGES.offline);
     const me = this.me;
     const found = this.cached();
     if (!me || !found || this.getSnapshot().phase === 'error') return no('stale', MESSAGES.stale);
@@ -568,44 +651,70 @@ export class MatchSession {
         },
         { partner: this.nameOf(otherMember(doc, me)) },
       );
+    const together = found.data.table.toMove === 'both';
+    /** The events the player has been shown before the server had the move; null while it is held back. */
+    let shown: TableEvent[] | null = null;
+    const publish = (plan: MatchPlan, events: TableEvent[]): void => {
+      this.justPlayed = { key: `${matchId}:${plan.turns[0]!.n}:${++this.serial}`, by: auto ? 'auto' : 'me', events };
+    };
+    /** What reveals nothing is on the table at once; anything else waits for the server (spec 4.5, step 8). */
+    const preview = (plan: MatchPlan, events: TableEvent[]): void => {
+      if (plan.reveals) {
+        this.held = true;
+        this.overlay ??= found.data;
+      } else {
+        this.held = false;
+        this.overlay = plan.doc;
+        if (!shown) publish(plan, (shown = events));
+      }
+      this.emit();
+    };
+    const stale = (): PlayResult<any> => {
+      if (shown) this.justPlayed = null;
+      this.setNotice('stale', MESSAGES.stale);
+      return no('stale', MESSAGES.stale);
+    };
 
     let base = found;
     try {
       let plan = planOn(base.data);
       if (isPlanError(plan)) return no(plan.error, plan.message);
       const seat = seatOf(base.data, me)!;
-      const events = maskEvents(game, plan.events, seat);
-      this.justPlayed = { key: `${matchId}:${plan.turns[0]!.n}:${++this.serial}`, by: auto ? 'auto' : 'me', events };
       this.busy = true;
       this.ghost = null;
-      this.overlay = plan.doc;
-      this.emit();
+      if (together) this.keepMissed(base.data, me);
+      preview(plan, maskEvents(game, plan.events, seat));
 
       for (let retries = 0; ; ) {
         const fresh = await this.settledDoc();
         if (!fresh || fresh.rev !== base.rev || fresh.data !== base.data) {
-          if (classifyConflict(base.data, fresh?.data) === 'stale') return this.stale();
+          if (classifyConflict(base.data, fresh?.data) === 'stale') return stale();
           base = fresh!;
           plan = planOn(base.data);
-          if (isPlanError(plan)) return this.stale();
-          this.overlay = plan.doc;
-          this.emit();
+          if (isPlanError(plan)) return stale();
+          if (together) this.keepMissed(base.data, me);
+          preview(plan, maskEvents(game, plan.events, seat));
         }
         const done: MatchPlan = plan;
         try {
-          await this.writePlan(base.rev, done);
+          await this.write(base, done, me);
         } catch (err) {
           if (!port.isConflict(err)) throw err;
           await port.load(this.coll);
-          if (++retries > MAX_RETRIES) return this.stale();
+          if (++retries > MAX_RETRIES) return stale();
           continue; // the cache now holds what the partner wrote; the top of the loop decides
         }
         this.watched = Math.max(this.watched, done.doc.table.commitNo);
-        this.afterWrite(base.data, done, { note: done.turns.some((t) => t.note) });
-        return { ok: true, commitNo: done.doc.table.commitNo, events: maskEvents(game, done.events, seat), finished: done.outcome !== null };
+        const events = maskEvents(game, done.events, seat);
+        if (this.held) {
+          const seenAlready: TableEvent[] = shown ?? [];
+          const rest = startsWith(events, seenAlready) ? events.slice(seenAlready.length) : events;
+          if (!shown || rest.length) publish(done, rest);
+        }
+        return { ok: true, commitNo: done.doc.table.commitNo, events, finished: done.outcome !== null };
       }
     } catch (err) {
-      this.justPlayed = null;
+      if (shown) this.justPlayed = null;
       if (port.isOffline(err)) {
         this.setNotice('offline', MESSAGES.offline);
         return no('offline', MESSAGES.offline);
@@ -614,28 +723,21 @@ export class MatchSession {
       return no('stale', MESSAGES.stale);
     } finally {
       this.overlay = null;
+      this.held = false;
       this.busy = false;
       this.emit();
     }
-  }
-
-  private stale(): PlayResult<any> {
-    this.justPlayed = null;
-    this.setNotice('stale', MESSAGES.stale);
-    return playFailure('stale', MESSAGES.stale);
   }
 
   /**
    * Every other write: read, plan, compare-and-set, and again while the plan still applies. Resolves the plan
    * that was stored, or null when it no longer applied (the snapshot shows why) or could not be sent.
    */
-  private async act(
-    make: (doc: TableMatchDoc, me: MemberId, now: number) => MatchPlan | null, ask = false,
-  ): Promise<MatchPlan | null> {
-    const me = this.me;
+  private async act(make: (doc: TableMatchDoc, me: MemberId, now: number) => MatchPlan | null): Promise<MatchPlan | null> {
+    const { port, me } = this;
     if (!me || this.busy) return null;
-    if (!this.port.online()) {
-      this.setNotice('offline', MESSAGES.offline);
+    if (!port.reachable()) {
+      this.setNotice('offline', MESSAGES.offlineAction);
       return null;
     }
     this.busy = true;
@@ -643,24 +745,23 @@ export class MatchSession {
     try {
       for (let retries = 0; ; retries++) {
         const doc = await this.settledDoc();
-        const plan = doc ? make(doc.data, me, this.port.now()) : null;
+        const plan = doc ? make(doc.data, me, port.now()) : null;
         if (!doc || !plan) return null;
         try {
-          await this.writePlan(doc.rev, plan);
+          await this.write(doc, plan, me);
         } catch (err) {
-          if (!this.port.isConflict(err)) throw err;
-          await this.port.load(this.coll);
+          if (!port.isConflict(err)) throw err;
+          await port.load(this.coll);
           if (retries >= MAX_RETRIES) {
             this.setNotice('stale', MESSAGES.stale);
             return null;
           }
           continue;
         }
-        this.afterWrite(doc.data, plan, { ask });
         return plan;
       }
     } catch (err) {
-      if (this.port.isOffline(err)) this.setNotice('offline', MESSAGES.offline);
+      if (port.isOffline(err)) this.setNotice('offline', MESSAGES.offlineAction);
       else {
         console.error('[table] an action failed', err);
         this.setNotice('stale', MESSAGES.stale);
@@ -683,8 +784,10 @@ export class MatchSession {
     });
     if (!done) return false;
     this.justPlayed = null;
-    // the same forced move is not played again at once: taking it back was the point
-    this.forcedDone = `${done.doc.table.commitNo}:${done.doc.table.lastRun?.to ?? 0}`;
+    // a forced move is not played again in this position: taking it back was the point
+    let positions = tookBack.get(this.port);
+    if (!positions) tookBack.set(this.port, (positions = new Map()));
+    positions.set(this.matchId, positionKey(done.doc));
     this.emit();
     return true;
   }
@@ -695,7 +798,7 @@ export class MatchSession {
   }
 
   private async ask(plan: typeof planAskTakeback): Promise<void> {
-    const asked = await this.act((doc, me, now) => plan(doc, me, now), true);
+    const asked = await this.act((doc, me, now) => plan(doc, me, now));
     if (asked && this.notice?.kind === 'declined') this.setNotice(null); // that was the answer to an earlier request
   }
 
@@ -711,9 +814,9 @@ export class MatchSession {
       return;
     }
     const doc = this.cached();
-    if (!doc || doc.data.status === 'abandoned') return;
+    if (!doc || doc.data.status === 'abandoned' || doc.data.status === 'finished') return; // over is over: the result stays
     if (isTableMatch(doc.data)) {
-      await this.act((d, _me, now) => (d.status === 'abandoned' ? null : planCallOff(d, now)));
+      await this.act((d, _me, now) => (d.status === 'active' ? planCallOff(d, now) : null));
       return;
     }
     // too damaged to rewrite: put it away and take its row off every list
@@ -722,7 +825,7 @@ export class MatchSession {
       await this.port.batch([setOp(this.coll, this.matchId, next, { ifRev: doc.rev }), delOp(INDEX, this.matchId)]);
     } catch (err) {
       console.error('[table] could not put a damaged match away', err);
-      this.setNotice(this.port.isOffline(err) ? 'offline' : 'stale', this.port.isOffline(err) ? MESSAGES.offline : MESSAGES.stale);
+      this.setNotice(this.port.isOffline(err) ? 'offline' : 'stale', this.port.isOffline(err) ? MESSAGES.offlineAction : MESSAGES.stale);
     }
   }
 
@@ -772,9 +875,14 @@ export class MatchSession {
     const doc = this.shown();
     if (!doc || s.phase === 'error' || n >= s.commitNo) return s.view;
     const trail = await this.loadTrail(doc);
-    // a finished match whose move list was tidied away only has its last position left
-    if (!trail.steps.length && doc.table.lastRun) return s.view;
+    // a match whose move list was tidied away, wholly or in part, only has its last position left
+    if (!this.complete(doc, trail) && n > (trail.steps.at(-1)?.info.n ?? 0)) return s.view;
     return viewOf(this.game, trailStateAt(trail, n), s.me);
+  }
+
+  /** Is every move of the match in the list? Housekeeping removes the newest ones first. */
+  private complete(doc: TableMatchDoc, trail: Trail): boolean {
+    return trail.firstBad !== undefined || (trail.steps.at(-1)?.info.n ?? 0) === (doc.table.lastRun?.to ?? 0);
   }
 
   /** Replays the whole match from its seed and compares it with what is stored (spec 4.21). */
@@ -783,7 +891,10 @@ export class MatchSession {
     if (!isTableMatch(doc) || doc.table.v !== this.game.version) return { ok: false, commitsChecked: 0 };
     this.trail = null; // from scratch: this is the point of the check
     const trail = await this.loadTrail(doc);
-    if (!trail.steps.length && trail.firstBad === undefined && doc.table.lastRun) return { ok: true, commitsChecked: 0 };
+    if (!this.complete(doc, trail)) {
+      const old = doc.status !== 'active' && this.port.now() - (doc.finishedAt ?? doc.updatedAt) > KEEP_FINISHED_MS;
+      if (old || !trail.steps.length) return { ok: true, commitsChecked: 0 }; // the move list is no longer kept
+    }
     if (trail.firstBad !== undefined) return { ok: false, commitsChecked: trail.steps.length, firstBad: trail.firstBad };
     let stored: unknown;
     try {

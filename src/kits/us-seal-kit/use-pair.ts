@@ -9,7 +9,7 @@ import {
   derivePair, nextBoundaryAt, planEdit, planMarkSeen, planRelease, planRemove, planSaveDraft, planSeal, planUnsend,
   runCompareAndSet, type PairCtx, type PairIO, type PairPlan, type PairSnapshot,
 } from './pair-logic';
-import { cacheReady, report, useSynced, useWakeAt } from './platform';
+import { cacheReady, gateNow, report, useSynced, useWakeAt } from './platform';
 import type { PairOptions, PairState, SealedPair } from './types';
 
 const FLUSH_TIMEOUT_MS = 8_000;
@@ -42,11 +42,11 @@ export function useSealedPair<T extends Json>(collection: string, pairId: string
   const { online } = useConnection();
 
   const snap = useMemo(() => snapshotFrom<T>(docs, pairId, me), [docs, pairId, me]);
-  const tick = useWakeAt(nextBoundaryAt(snap, now()));
+  const tick = useWakeAt(nextBoundaryAt(snap, gateNow()));
   const state = useMemo<PairState<T>>(
-    () => derivePair(snap, { me, now: now(), synced, defaults, ready: !loading }),
+    () => ({ ...derivePair(snap, { me, now: gateNow(), synced, defaults, ready: !loading }), pairId }),
     // `tick` stands for the clock: the derivation is repeated when a boundary passes
-    [snap, me, synced, defaults, loading, tick],
+    [snap, pairId, me, synced, defaults, loading, tick],
   );
 
   const latest = useRef({ synced, online });
@@ -56,7 +56,7 @@ export function useSealedPair<T extends Json>(collection: string, pairId: string
 
   const actions = useMemo<Omit<SealedPair<T>, 'state'>>(() => {
     const draftKey = `${collection}/${pairId}`;
-    const ctx = (): PairCtx => ({ me, now: now(), synced: latest.current.synced, defaults });
+    const ctx = (): PairCtx => ({ me, now: gateNow(), synced: latest.current.synced, defaults });
     const snapshot = (): PairSnapshot<T> => snapshotNow<T>(collection, pairId, me);
     const send = (plan: PairPlan): Promise<void> => (plan.ops.length > 0 ? db.batch(plan.ops) : Promise.resolve());
     const io: PairIO<T> = {
@@ -126,12 +126,12 @@ export function useSealedPairs<T extends Json>(collection: string, opts?: PairOp
   }, [docs, me]);
   let next: number | undefined;
   for (const p of pairs) {
-    const at = nextBoundaryAt(p.snap, now());
+    const at = nextBoundaryAt(p.snap, gateNow());
     if (at !== undefined && (next === undefined || at < next)) next = at;
   }
   const tick = useWakeAt(next);
   return useMemo(
-    () => pairs.map(({ pairId, snap }) => ({ pairId, state: derivePair(snap, { me, now: now(), synced, defaults, ready: !loading }) })),
+    () => pairs.map(({ pairId, snap }) => ({ pairId, state: { ...derivePair(snap, { me, now: gateNow(), synced, defaults, ready: !loading }), pairId } })),
     [pairs, me, synced, defaults, loading, tick],
   );
 }

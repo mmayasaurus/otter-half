@@ -19,6 +19,12 @@ describe('unseenRecords', () => {
     expect(numbers(1, true)).toEqual([5, 7, 8]);
     expect(numbers(99)).toEqual([5, 7, 8]);
   });
+  it("goes by the run's first commit when it is known", () => {
+    const from = (n: number, truncated = false) => unseenRecords(all, 'me', { from: n, events: [], truncated }).map((r) => r.n);
+    expect(from(7)).toEqual([7, 8]);
+    expect(from(2)).toEqual([5, 7, 8]); // never crosses my own move
+    expect(from(8, true)).toEqual([5, 7, 8]);
+  });
   it('copes with nothing', () => {
     expect(unseenRecords([], 'me', { events: [1], truncated: true })).toEqual([]);
     expect(unseenRecords([rec(1, 'me')], 'me', { events: [1], truncated: false })).toEqual([]);

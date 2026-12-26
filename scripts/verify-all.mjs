@@ -97,7 +97,13 @@ async function unitTests() {
   const workerHasTests =
     fs.existsSync(bin(workerDir, 'vitest')) && (fs.readdirSync(workerDir).some((n) => /^vitest\.config\./.test(n)) || walk(workerDir, isTest).length > 0);
   if (workerHasTests) projects.push({ name: 'worker', dir: workerDir });
-  return runUnitTests({ projects, workDir: WORK_DIR });
+  let lastSaid = Date.now();
+  const onBatch = ({ project, batch, batches, failed }) => {
+    if (batch === batches || Date.now() - lastSaid < 30_000) return;
+    lastSaid = Date.now();
+    say(c.dim(`         tests (${project}): batch ${batch} of ${batches} done, ${failed} failed so far`));
+  };
+  return runUnitTests({ projects, workDir: WORK_DIR, onBatch });
 }
 
 // ---------------------------------------------------------------------------------------------------------

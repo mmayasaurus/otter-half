@@ -12,8 +12,9 @@ export async function sendInviteNotice(p: { featureId: string; icon: string; tit
   });
 }
 
-export async function resolveInviteNotice(featureId: string): Promise<void> {
-  await notify.resolve(inviteTag(featureId));
+/** `both`: my partner's bottle about the same thing is settled too. */
+export async function resolveInviteNotice(featureId: string, whose: 'me' | 'both' = 'me'): Promise<void> {
+  await notify.resolve(inviteTag(featureId), { for: whose });
 }
 
 /** Shells a first finished go pays, or 0 when there is nothing to promise today. */

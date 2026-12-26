@@ -83,6 +83,8 @@ export interface Strategy<S, M> {
   readonly name: string;
   /** One honest sentence for the level card. */
   describe(tune: LevelTuning): string;
+  /** Set by wrappers that always change the tuning: what really applies, so the level card can quote it. */
+  effective?(tune: LevelTuning): LevelTuning;
   /** Resumable search, used by the worker and by the main-thread fallback. */
   begin(ctx: SearchContext<S, M>): SearchJob<M>;
   /** Whole decision in one synchronous call: search to completion, then humanize. No thinking beat. */
@@ -139,17 +141,18 @@ export interface ChooseOptions {
 export interface BotStatus {
   state: 'idle' | 'thinking' | 'disposed';
   where: 'starting' | 'worker' | 'inline';
-  /** These three are set while thinking. */
+  /** These three are set while thinking. With a move and a hint both pending they describe the move. */
   purpose?: 'move' | 'hint';
   level?: BotLevel;
   since?: number;
 }
 
+/** Holds one move and one hint at a time. A new call replaces only a pending call of its own kind. */
 export interface BotHandle<S, M> {
   /** A `BotChooser<S, M>` with an optional fifth argument. */
   choose: (view: S, seat: Seat, level: BotLevel, seed: string, opts?: ChooseOptions) => Promise<M>;
   hint: (view: S, seat: Seat) => Promise<M | null>;
-  /** Reject whatever is pending with BotCancelled. */
+  /** Reject whatever is pending, a move and a hint alike, with BotCancelled. */
   cancel(): void;
   /** Cancel, terminate the worker, refuse further calls. */
   dispose(): void;

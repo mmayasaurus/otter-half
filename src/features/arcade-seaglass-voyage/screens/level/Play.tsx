@@ -1,6 +1,6 @@
 // The board itself, inside the arcade shell: HUD, star meter, goals, swaps, pause sheet, and the end of the moves.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LifeBuoy, RotateCcw, Sailboat } from 'lucide-react';
+import { LifeBuoy, Lightbulb, RotateCcw, Sailboat } from 'lucide-react';
 import { sfx } from '@/core/fx';
 import { ListRow, Switch, confirmDialog } from '@/core/ui';
 import { ArcadeShell, Hud, newSeed, useComfort, useShellOtter } from '@/kits/arcade-kit';
@@ -104,8 +104,8 @@ export function Play({ n, level, voyage, initial, onCleared, onChart, onMoored }
         gameId={GAME_ID} saved paused={paused} onPausedChange={setPaused} onQuit={onChart} howTo={HOW_TO}
         hud={<Hud score={state.score} objective={`Level ${n}`} />}
         settings={(
-          <div className="-m-1 flex flex-col">
-            <Switch label="Idle hint" description="A gentle nudge when you have been looking for a while." value={hint} onChange={setHint} />
+          <div className="-mx-4 -my-2 flex flex-col">
+            <div className="px-4 py-1"><Switch label="Idle hint" description="A gentle nudge when you have been looking for a while." leading={<Lightbulb size={20} />} value={hint} onChange={setHint} /></div>
             <ListRow leading={<LifeBuoy size={20} />} title="Ask for a paw…" subtitle="Three free moves, or pass the level along" clamp={false} onClick={() => { setPaused(false); setAsking(true); }} />
             <ListRow leading={<RotateCcw size={20} />} title="Start over" subtitle="A new board for the same level" onClick={() => void startOver()} />
             <ListRow leading={<Sailboat size={20} />} title="Back to the chart" subtitle="Your board will keep." onClick={onChart} />

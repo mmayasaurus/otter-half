@@ -26,6 +26,9 @@ function patchInto(target: unknown, patch: unknown): unknown {
 
 const keyOf = (coll: string, id: string): string => `${coll}/${id}`;
 
+/** As long as the SDK waits for the answer to a compare-and-set write. */
+const CAS_TIMEOUT_MS = 10_000;
+
 export class FakeServer {
   rows = new Map<string, Row>();
   phones: FakePhone[] = [];
@@ -105,10 +108,14 @@ export class FakePhone implements TablePort {
   private envSubs = new Set<() => void>();
   private channels = new Map<string, Set<(msg: unknown, from: string) => void>>();
   private sending = false;
-  private connected = true;
+  private line: 'open' | 'opening' | 'gone' = 'open';
   private presence: Record<string, unknown> = {};
   /** Test hook: runs once on the server just before this phone's next compare-and-set arrives. */
   beforeCas: (() => void) | null = null;
+  /** Test hook: the next compare-and-set reaches the server, but its answer never comes back. */
+  loseAnswer = false;
+  /** Test hook: every read of the server's list fails. */
+  deaf = false;
   batches = 0;
 
   constructor(readonly server: FakeServer, readonly memberId: string) {}
@@ -116,13 +123,26 @@ export class FakePhone implements TablePort {
   // ---- switches for tests
 
   setOnline(on: boolean): void {
-    this.connected = on;
-    if (on) {
-      this.confirmed = new Map([...this.server.rows].filter(([, r]) => this.maySee(r)));
-      this.rebuild();
+    this.setLine(on ? 'open' : 'gone');
+  }
+
+  /** 'opening': the phone has a network, but its socket is still on the way. Writes wait for it, like the SDK's. */
+  setLine(line: 'open' | 'opening' | 'gone'): void {
+    this.line = line;
+    if (line === 'open') {
+      this.catchUp();
       void this.pump();
     }
     for (const phone of this.server.phones) phone.env();
+  }
+
+  private catchUp(): void {
+    this.confirmed = new Map([...this.server.rows].filter(([, r]) => this.maySee(r)));
+    this.rebuild();
+  }
+
+  get isOpen(): boolean {
+    return this.line === 'open';
   }
 
   private env(): void {
@@ -134,7 +154,7 @@ export class FakePhone implements TablePort {
   }
 
   receive(keys: string[]): void {
-    if (!this.connected) return;
+    if (!this.isOpen) return;
     for (const key of keys) {
       const row = this.server.rows.get(key);
       if (row && this.maySee(row)) this.confirmed.set(key, row);
@@ -168,25 +188,35 @@ export class FakePhone implements TablePort {
 
   private write(ops: BatchOp[]): Promise<void> {
     const cas = ops.some((op) => 'opts' in op && op.opts?.ifRev !== undefined);
-    if (cas && !this.connected) return Promise.reject(new OfflineError('offline'));
+    if (cas && this.line === 'gone') return Promise.reject(new OfflineError('offline'));
     this.batches += 1;
     return new Promise((resolve, reject) => {
       const w: Write = { ops: clone(ops), cas, resolve, reject };
       this.queue.push(w);
       this.rebuild();
+      if (cas) setTimeout(() => this.expire(w), CAS_TIMEOUT_MS);
       if (!cas) resolve(); // queued on this phone is as good as done
       void this.pump();
     });
+  }
+
+  private expire(w: Write): void {
+    const at = this.queue.indexOf(w);
+    if (at < 0) return;
+    this.queue.splice(at, 1);
+    this.rebuild();
+    w.reject(new OfflineError('no answer'));
   }
 
   private async pump(): Promise<void> {
     if (this.sending) return;
     this.sending = true;
     try {
-      while (this.queue.length && this.connected) {
+      while (this.queue.length && this.isOpen) {
         const w = this.queue[0]!;
         await new Promise((r) => setTimeout(r, this.server.latency));
-        if (!this.connected) {
+        if (this.queue[0] !== w) continue;
+        if (!this.isOpen) {
           if (w.cas) {
             this.queue.shift();
             this.rebuild();
@@ -200,6 +230,13 @@ export class FakePhone implements TablePort {
           hook();
         }
         const touched = this.server.apply(w.ops, this.memberId);
+        if (w.cas && this.loseAnswer) {
+          this.loseAnswer = false;
+          if (touched) this.server.broadcast(touched, this);
+          this.setLine('opening'); // the connection broke before the answer
+          this.expire(w);
+          break;
+        }
         this.queue.shift();
         this.receive(touched ?? w.ops.map((op) => keyOf(op.coll, op.id)));
         if (touched) {
@@ -217,10 +254,12 @@ export class FakePhone implements TablePort {
   me = (): Member | null => this.server.members.find((m) => m.id === this.memberId) ?? null;
   partner = (): Member | null => this.server.members.find((m) => m.id !== this.memberId) ?? null;
   members = (): Member[] => this.server.members;
-  online = (): boolean => this.connected;
+  online = (): boolean => this.line !== 'gone';
+  connected = (): boolean => this.isOpen;
+  reachable = (): boolean => this.line !== 'gone';
   partnerPresence = (): { online: boolean; state: Record<string, unknown> } => {
     const other = this.server.phones.find((p) => p.memberId !== this.memberId);
-    return other?.connected ? { online: true, state: other.presence } : { online: false, state: {} };
+    return other?.isOpen ? { online: true, state: other.presence } : { online: false, state: {} };
   };
   subscribeEnv = (cb: () => void): (() => void) => {
     this.envSubs.add(cb);
@@ -237,6 +276,13 @@ export class FakePhone implements TablePort {
   };
   isLoading = (): boolean => false;
   load = (): Promise<void> => Promise.resolve();
+  /** Works over plain requests, so also while the socket is still opening. */
+  refresh = async (): Promise<boolean> => {
+    await new Promise((r) => setTimeout(r, this.server.latency));
+    if (this.line === 'gone' || this.deaf) return false;
+    this.catchUp();
+    return true;
+  };
   subscribe = (coll: string, cb: () => void): (() => void) => {
     let set = this.subs.get(coll);
     if (!set) this.subs.set(coll, (set = new Set()));
@@ -261,10 +307,11 @@ export class FakePhone implements TablePort {
     if (!this.server.grants.has(p.key)) this.server.grants.set(p.key, p);
     return Promise.resolve();
   };
-  recordStats = (s: StatLine): Promise<void> => {
+  recordStats = (s: StatLine): Promise<boolean> => {
     const key = `${this.memberId}|${s.key}`;
-    if (!this.server.plays.has(key)) this.server.plays.set(key, { ...s, by: this.memberId });
-    return Promise.resolve();
+    if (this.server.plays.has(key)) return Promise.resolve(false);
+    this.server.plays.set(key, { ...s, by: this.memberId });
+    return Promise.resolve(true);
   };
   post = (p: { key: string; text: string }): Promise<void> => {
     if (!this.server.feed.has(p.key)) this.server.feed.set(p.key, p.text);
@@ -277,7 +324,7 @@ export class FakePhone implements TablePort {
   channel = (name: string): { send(msg: unknown): void; on(cb: (msg: unknown, from: string) => void): () => void } => ({
     send: (msg) => {
       for (const phone of this.server.phones) {
-        if (phone === this || !phone.connected || !this.connected) continue;
+        if (phone === this || !phone.isOpen || !this.isOpen) continue;
         for (const cb of [...(phone.channels.get(name) ?? [])]) cb(clone(msg), this.memberId);
       }
     },
@@ -290,7 +337,6 @@ export class FakePhone implements TablePort {
   });
   link = (game: string, sub: string): string => `/f/${game}/${sub}`;
   today = (): string => new Date(Date.now()).toISOString().slice(0, 10);
-  dayKey = (at: number): string => new Date(at).toISOString().slice(0, 10);
   isConflict = (err: unknown): boolean => err instanceof ConflictError;
   isOffline = (err: unknown): boolean => err instanceof OfflineError;
 }

@@ -1,5 +1,6 @@
 // Sky — pure rules (spec 4.8). One overwritten document per member; no log, no history.
 import { HELP_TAGS, SKY_KINDS } from './content/sky';
+import { cut } from './text';
 import type { MemberId, Sky, SkyInput } from './types';
 
 export const HOUR_MS = 3_600_000;
@@ -20,9 +21,9 @@ export function planSky(input: SkyInput, by: MemberId, setAt: number, hours?: nu
   if (!input || !(input.kind in SKY_KINDS)) return null;
   const sky: Sky = { by, kind: input.kind, setAt, expiresAt: setAt + clamp(finite(hours, SKY_DEFAULT_HOURS), 1, 24) * HOUR_MS };
   if (input.help && input.help in HELP_TAGS) sky.help = input.help;
-  const note = input.note?.trim().slice(0, SKY_NOTE_MAX).trim();
+  const note = input.note && cut(input.note, SKY_NOTE_MAX);
   if (note) sky.note = note;
-  const label = input.away?.label?.trim().slice(0, SKY_AWAY_LABEL_MAX).trim();
+  const label = input.away?.label && cut(input.away.label, SKY_AWAY_LABEL_MAX);
   if (input.away && label) {
     sky.away = { label };
     if (typeof input.away.backAt === 'number' && Number.isFinite(input.away.backAt)) {

@@ -14,10 +14,10 @@ vi.mock('@/core/days', () => {
   const localDay = (_member?: string, at = Date.now()) => new Date(at - 4 * 3_600_000).toISOString().slice(0, 10);
   return { localDay, addDays: (day: string, n: number) => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10) };
 });
-const ports = vi.hoisted(() => ({ sent: [] as any[], resolved: [] as string[] }));
+const ports = vi.hoisted(() => ({ sent: [] as any[], resolved: [] as string[], whose: [] as string[] }));
 vi.mock('./ports', () => ({
   sendInviteNotice: async (n: unknown) => void ports.sent.push(n),
-  resolveInviteNotice: async (id: string) => void ports.resolved.push(id),
+  resolveInviteNotice: async (id: string, whose = 'me') => void (ports.resolved.push(id), ports.whose.push(whose)),
 }));
 
 const NOON = Date.UTC(2026, 11, 25, 12);
@@ -33,6 +33,7 @@ beforeEach(() => {
   setPref(ANSWERS_PREF, {});
   ports.sent.length = 0;
   ports.resolved.length = 0;
+  ports.whose.length = 0;
 });
 
 describe('pins', () => {
@@ -188,6 +189,7 @@ describe('answering an invite', () => {
     await answerInvite(invite(), 'joined');
     expect(invite()).toMatchObject({ state: 'joined', answeredAt: NOON });
     expect(ports.resolved).toEqual([dip.id]);
+    expect(ports.whose).toEqual(['me']);
     expect(answers()).toEqual({});
     expect(db.get(TALLY, 'raft')?.data).toEqual({ invitesJoined: 1 });
   });
@@ -225,10 +227,33 @@ describe('answering an invite', () => {
     expect(answers()).toEqual({});
   });
 
-  it('settles my own invite to the same thing when I join', async () => {
+  it('keeps an answer the server refused, and sends the others all the same', async () => {
+    as('a');
+    await sendInvite(lists, 'now');
+    as('b');
+    world.refuses = true;
+    await answerInvite(invite(), 'later');
+    await answerInvite(db.get(INVITES, `a.${lists.id}`)!.data as any, 'joined');
+    expect(invite().state).toBe('open');
+    expect(Object.keys(answers())).toHaveLength(2);
+    world.refuses = false;
+    await flushAnswers();
+    expect(invite().state).toBe('later');
+    expect(db.get(INVITES, `a.${lists.id}`)?.data.state).toBe('joined');
+    expect(answers()).toEqual({});
+  });
+
+  it('crossed invites: joining settles my own, and the bottle it sent; "not now" settles neither', async () => {
     await sendInvite(dip, 'tonight');
+    const mine = () => db.get(INVITES, `b.${dip.id}`)?.data.state;
+    const theirs = invite();
+    await answerInvite(theirs, 'later');
+    expect(mine()).toBe('open');
+    expect(ports.whose).toEqual(['me']);
+    await db.merge(INVITES, theirs.id, { at: NOON + 5, state: 'open' });
     await answerInvite(invite(), 'joined');
-    expect(db.get(INVITES, `b.${dip.id}`)?.data.state).toBe('joined');
+    expect(mine()).toBe('joined');
+    expect(ports.whose).toEqual(['me', 'both']);
   });
 
   it('is shown today and tomorrow, then quietly not at all', () => {

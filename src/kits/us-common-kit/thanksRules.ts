@@ -1,7 +1,8 @@
 // Thanks — pure rules (spec 4.7): notes and stamps, hold-for-jar-day, the courtesy seal.
 import { nextWeekday } from './days';
 import { stampId } from './ids';
-import { cut, snapshotRef } from './keepRules';
+import { snapshotRef } from './keepRules';
+import { cut } from './text';
 import { CARE_CURRENTS } from './content/careCurrents';
 import type { LocalDay, MemberId, Thanks, ThanksInput, ThanksQuery, ThanksView } from './types';
 import { refKey } from './ids';
@@ -66,13 +67,13 @@ export function planThanks(input: ThanksInput, ctx: {
   return { ok: true, kind: 'note', doc };
 }
 
-/** Filter, seal for the viewer, newest first. */
+/** Filter, seal for the viewer, newest first. Asking by `about` leaves sealed notes out: a match would give away what they are about. */
 export function queryThanks(all: Thanks[], q: ThanksQuery, viewer: MemberId, today: LocalDay): ThanksView[] {
   const aboutKey = q.about ? refKey(q.about) : null;
   return all
     .filter((t) => (!q.to || t.to === q.to) && (!q.from || t.from === q.from))
     .filter((t) => (q.since == null || t.at >= q.since) && (!q.kind || t.kind === q.kind))
-    .filter((t) => !aboutKey || (t.about != null && refKey(t.about) === aboutKey))
     .sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1))
-    .map((t) => viewThanks(t, viewer, today));
+    .map((t) => viewThanks(t, viewer, today))
+    .filter((t) => !aboutKey || (t.about != null && refKey(t.about) === aboutKey));
 }

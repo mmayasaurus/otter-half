@@ -116,7 +116,13 @@ export function minutesUntil(target: number, minute: number): number {
 /** When a wave sent at `at` into the place's quiet hours may surface: the end of the window, on the minute. */
 export function quietEnd(at: number, place: PlaceInfo | undefined): number {
   const q = quietWindow(place);
-  return Math.floor(at / 60_000) * 60_000 + minutesUntil(q.to, localMinutes(at, place)) * 60_000;
+  let end = Math.floor(at / 60_000) * 60_000 + minutesUntil(q.to, localMinutes(at, place)) * 60_000;
+  // The clocks may change in between: read theirs again at the result and take the difference off.
+  const late = minutesUntil(localMinutes(end, place), q.to);
+  end -= (late > 720 ? late - 1440 : late) * 60_000;
+  // A window that ends inside the skipped hour is over when that hour is: zones change on the quarter.
+  for (let i = 0; i < 12 && isQuietAt(end, place); i++) end += 15 * 60_000;
+  return end;
 }
 
 const twelveHour = new Map<string, boolean>();

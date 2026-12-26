@@ -99,6 +99,18 @@ describe('quiet hours', () => {
     expect(zoneClock(atNz, 'Pacific/Auckland')).toMatchObject({ hour: 23, minute: 10 });
     expect(zoneClock(quietEnd(atNz, { tz: 'Pacific/Auckland' }), 'Pacific/Auckland')).toMatchObject({ day: '2026-12-26', hour: 8, minute: 0 });
   });
+  it('ends at their clock time on the nights the clocks change', () => {
+    const ends = (at: number, tz: string, quiet?: { from: string; to: string }) => {
+      const c = zoneClock(quietEnd(at, { tz, quiet }), tz);
+      return [c.day, c.hour, c.minute];
+    };
+    expect(ends(Date.UTC(2027, 2, 27, 23, 10), 'Europe/Lisbon')).toEqual(['2027-03-28', 8, 0]);
+    expect(ends(Date.UTC(2027, 9, 30, 22, 10), 'Europe/Lisbon')).toEqual(['2027-10-31', 8, 0]);
+    // Lord Howe Island moves by half an hour.
+    expect(ends(Date.UTC(2027, 3, 3, 12), 'Australia/Lord_Howe')).toEqual(['2027-04-04', 8, 0]);
+    // 01:30 does not exist that night: quiet is over when the skipped hour is, at 02:00.
+    expect(ends(Date.UTC(2027, 2, 27, 23, 10), 'Europe/Lisbon', { from: '22:00', to: '01:30' })).toEqual(['2027-03-28', 2, 0]);
+  });
 });
 
 describe('time for both', () => {

@@ -82,7 +82,7 @@ export function ComposerForm({ initial, saveLabel = 'Tuck it into the tide', onS
   };
 
   return (
-    <div className="relative flex flex-col gap-4">
+    <div className="pk-composer relative flex flex-col gap-4">
       <TextArea label="Your question" value={text} onChange={setText} maxLength={CUSTOM_MAX} showCount minRows={3} placeholder={STARTER_STEMS[stem]}
         hint={length > 0 && length < CUSTOM_MIN ? 'A few more words' : undefined} />
       {partner && (

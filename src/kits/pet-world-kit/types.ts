@@ -189,6 +189,9 @@ export interface Reply {
   traits: Partial<Traits>;
 }
 
+/** What the words of a text show: 'sun' cannot be told at night, 'dark' cannot be told at dawn or by day. */
+export type Light = 'sun' | 'dark';
+
 export interface Discovery {
   id: string;
   destinationId: string;
@@ -207,6 +210,8 @@ export interface Discovery {
   otterOpinion: Opinion;
   /** a weight boost, never a gate */
   when?: { season?: CoveSeason; tide?: 'low-low'; timeOfDay?: TimeOfDay };
+  /** set when the text only works in the sun or only after dark (see compose.ts) */
+  light?: Light;
   keepsakeItemId?: ItemId;
   factId?: string;
 }
@@ -233,6 +238,8 @@ export interface Line {
   dest?: string;
   mood?: 'still' | 'play';
   dive?: boolean;
+  /** set when the text only works in the sun or only after dark */
+  light?: Light;
 }
 
 export interface BlankLine extends Line {
@@ -248,6 +255,8 @@ export interface LinePools {
   rev: Line[];
   blank: BlankLine[];
   opinion: Record<Opinion, string[]>;
+  /** said just before a find whose light the launch hour does not have: how it came to be day, or dark */
+  turn: Record<Light, string[]>;
   fallback: Record<SlotKind, string>;
 }
 

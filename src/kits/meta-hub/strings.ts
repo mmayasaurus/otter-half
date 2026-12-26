@@ -26,6 +26,7 @@ export const STRINGS = {
   'filter.none.body': 'Nothing fits all of those at once. Loosen one?',
   'filter.ideas': 'Close enough, maybe',
   'btn.clear': 'Clear filters',
+  'btn.clearSearch': 'Clear the search',
   'count.fit': '{n} fit',
   'count.fit.one': '1 fits',
 

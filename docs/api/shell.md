@@ -145,7 +145,8 @@ announcing inbox items. When a kit claims `/purse`, the shell stops announcing l
 ### Presence and privacy
 
 The shell publishes the place through `shapePresence` from `@/core/consent`, and reads as unseen until that
-level is loaded and confirmed by the server (before a privacy document exists: here, without a place). Someone who chose not to be seen publishes `'unseen'` (`usePresence().at`), and someone on a quiet tide has
+level is loaded and confirmed by the server (before a privacy document exists: here, without a place). Someone who chose
+not to be seen publishes `'unseen'` (`usePresence().at`), and someone on a quiet tide has
 `veil: true` in `meta-home.float/<member>`. Home treats both as "not here". If you show presence yourself, do the same.
 
 ## Shell extensions (for kits)
@@ -153,7 +154,8 @@ level is loaded and confirmed by the server (before a privacy document exists: h
 `src/kits/<kit>/shell.ts` exports `defineShell({ id, routes, blocks })` (`docs/PLATFORM.md` section 16).
 
 **Routes.** The shell asks the extensions first for every path outside `/f/`. A match renders inside the frame: tab
-bar visible unless `fullscreen: true`, `tab` highlighted. The built-in screen for the same path, or not-found, is the
+bar visible unless `fullscreen: true`, `tab` highlighted. `showsConnection: true` means that the screen itself says when the
+phone is offline or still sending; the shell's strip above the tab bar then stays away. The built-in screen for the same path, or not-found, is the
 error fallback. You get `{ params }`, and you render your own `Screen`. Its back button is on by default: pass
 `back={false}` on a tab's root screen.
 
@@ -185,8 +187,10 @@ replaces `/`, `/settings` or a hub renders those slots itself with `<ShellBlocks
    until the partner has joined.
 
 When the session ends (signed out or Raft deleted, here or from the other phone) `Root` clears recents, drafts, hub
-filters, cached photos and the push subscription on this device, shows the welcome page and says so in a toast. Screens that call
-`session.signOut()` have nothing to tidy. The theme and sound stay.
+filters, cached photos and the push subscription on this device and shows the welcome page. A toast says so when the phone
+is still signed out three seconds later, except on `/welcome/adrift`, which explains it. A Raft that is left and started
+again at once stays quiet.
+Screens that call `session.signOut()` have nothing to tidy. The theme and sound stay.
 
 ## Offline, updates and installing
 
@@ -208,3 +212,7 @@ tests and tools: `HUBS`, `PLAY_GROUPS`, `TABS` and the types `HubCategory`, `Tab
 
 `node scripts/shot.mjs /` (or any route) and `play.mjs` go through this shell. Stable handles: `[data-screen="home"]`,
 `[data-widget="<id>"]`, `[data-feature="<id>"]` on hub tiles, `data-testid="presence-line"` and `data-testid="code"`.
+
+`node scripts/play.mjs src/core/shell` runs the shell's own scenario: tabs, hosting a hidden feature by its address, not
+found, a reload, and the Raft being deleted from the other phone. Pairing through the screens is in the scenario of
+`meta-onboarding`.

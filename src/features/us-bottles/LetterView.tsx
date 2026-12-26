@@ -4,12 +4,12 @@ import { Check, Heart, Reply, SmilePlus } from 'lucide-react';
 import { blobs } from '@/core/sdk';
 import { haptics, pulse, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { Button, Card, Chip, Dialog, Menu, confirmDialog, cx, formatDay, toast, type MenuItem } from '@/core/ui';
+import { Button, Card, Chip, Dialog, Menu, confirmDialog, cx, toast, type MenuItem } from '@/core/ui';
 import { ReactionRow, RefChip, Sticker, isKept, useIsKept, useReactions } from '@/kits/us-common-kit';
 import { sealErrorMessage } from '@/kits/us-seal-kit';
 import { needsTellFirst } from './logic';
 import { metaOf, noteRef, routes, type Bottle, type PhotoRef } from './model';
-import { PaperSheet } from './Paper';
+import { PaperSheet, onDay } from './Paper';
 import { announceOpened, keepLetter, quietly, removeLetter, tellLater, unkeepLetter } from './store';
 import { useReplies, useSent, type Us } from './useNotes';
 
@@ -52,7 +52,7 @@ export function LetterPaper({ e, author, fade, focus }: { e: Bottle; author: str
       <div className="mt-5 flex items-end justify-between gap-3">
         <div>
           <p className="font-display text-xl not-italic">{author}</p>
-          <p className="text-sm not-italic" style={{ color: 'var(--ub-ink-soft)' }}>Written {formatDay(e.createdAt)}</p>
+          <p className="text-sm not-italic" style={{ color: 'var(--ub-ink-soft)' }}>Written {onDay(e.createdAt)}</p>
         </div>
         {st && !postcard && <span className="-mb-1 rotate-6"><Sticker id={st} size={72} /></span>}
       </div>

@@ -1,4 +1,4 @@
-// The handle a game screen holds: one request at a time, thinking beat, fallback and rescue.
+// The handle a game screen holds: one move and one hint at a time, thinking beat, fallback and rescue.
 import { BotCancelled, BotNoMoves, BotNotToMove } from './types';
 import type {
   BotHandle, BotLevel, BotSpec, BotStatus, ChooseOptions, Decision, LevelTuning, SearchInfo, Seat,
@@ -9,7 +9,7 @@ import { SHORT_BEAT_MS, thinkingBeat } from './humanize';
 import { checkSpec, strategyFor } from './levels';
 import { openLink } from './link';
 import type { Link } from './link';
-import { hintSeed, pickOne, streamsFor } from './rand';
+import { decisionKey, hintSeed, pickOne, streamsFor } from './rand';
 import type { Purpose } from './rand';
 import { clock, warnOnce } from './util';
 
@@ -30,7 +30,7 @@ interface Question<S, M> {
   view: S;
   seat: Seat;
   level: BotLevel;
-  seed: string;
+  key: number;
   purpose: Purpose;
   legal: M[];
 }
@@ -57,7 +57,9 @@ function createHandle<S, M>(
   const listeners = new Set<() => void>();
   let pace = cleanPace(env.pace);
   let ids = 0;
-  let current: Request<S, M> | null = null;
+  // Apart, because in a phase where both seats may act I can ask for a hint while the Tide picks its own move.
+  const pending: Record<Purpose, Request<S, M> | null> = { move: null, hint: null };
+  let onPage: Promise<unknown> = Promise.resolve();
   let disposed = false;
   let lastInfo: SearchInfo | null = null;
   let link: Link | null = null;
@@ -65,29 +67,44 @@ function createHandle<S, M>(
 
   function refresh(): void {
     const where = link ? link.where() : 'inline';
+    const current = pending.move ?? pending.hint;
     status = Object.freeze(
       disposed ? { state: 'disposed' as const, where }
         : current ? { state: 'thinking' as const, where, purpose: current.q.purpose, level: current.q.level, since: current.start }
           : { state: 'idle' as const, where },
     );
-    for (const listener of [...listeners]) listener();
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch (e) {
+        console.error('[the Tide] a status listener failed', e); // never at the price of the answer
+      }
+    }
   }
 
-  function dropCurrent(): void {
-    const old = current;
-    if (!old) return;
-    current = null;
+  /** Turn one pending request away. True when there was one. */
+  function drop(purpose: Purpose): boolean {
+    const old = pending[purpose];
+    if (!old) return false;
+    pending[purpose] = null;
     old.cancelled = true;
+    link?.drop(purpose);
     old.reject(new BotCancelled());
+    return true;
+  }
+
+  function dropAll(): boolean {
+    const move = drop('move');
+    return drop('hint') || move;
   }
 
   /** Mask and scrub on this thread, and check that there is something to decide. */
   function ask(given: S, seat: Seat, level: BotLevel, seedOf: (masked: S) => string, purpose: Purpose): Question<S, M> {
     const masked = mask(spec, given, seat);
     if (masked.leaked) warnOnce(env, 'leak', leakMessage(game.id));
-    const seed = seedOf(masked.view);
-    const view = scrub(spec, masked.view, streamsFor(seed, level, seat, purpose).blind);
-    return { view, seat, level, seed, purpose, legal: movesFor(game, view, seat) };
+    const key = decisionKey(seedOf(masked.view), level, seat, purpose);
+    const view = scrub(spec, masked.view, streamsFor(key).blind);
+    return { view, seat, level, key, purpose, legal: movesFor(game, view, seat) };
   }
 
   function blankInfo(q: Question<S, M>, where: SearchInfo['where']): SearchInfo {
@@ -102,7 +119,7 @@ function createHandle<S, M>(
     q: Question<S, M>, where: SearchInfo['where'], degraded: 'strategy-error' | 'illegal-move', why: string,
   ): Decision<M> {
     warnOnce(env, degraded, `${game.id}: ${why}; playing a random legal move.`);
-    const streams = streamsFor(q.seed, q.level, q.seat, q.purpose);
+    const streams = streamsFor(q.key);
     const info = blankInfo(q, where);
     info.degraded = degraded;
     if (q.purpose === 'move') info.thinkMs = thinkingBeat([], null, levels[q.level], streams.delay());
@@ -117,8 +134,8 @@ function createHandle<S, M>(
       await link.ready;
       if (req.cancelled) return null;
       if (link.where() === 'worker') {
-        const { view, seat, level, seed, purpose } = q;
-        const reply = await link.ask({ t: 'go', id: req.id, view, seat, level, seed, purpose }, levels[level].timeBoxMs);
+        const { view, seat, level, key, purpose } = q;
+        const reply = await link.ask({ t: 'go', id: req.id, view, seat, level, key, purpose }, levels[level].timeBoxMs);
         if (req.cancelled || reply.t === 'dropped') return null;
         if (reply.t === 'done') {
           const move = reply.move as M;
@@ -134,19 +151,31 @@ function createHandle<S, M>(
         lost = true;
       }
     }
-    let found: Decision<M>;
+    const found = await inTurn(() => searchHere(req));
+    if (found && lost) found.info.degraded ??= 'worker-failed';
+    return found;
+  }
+
+  /** One search on the page at a time, so that a move and a hint do not eat each other's time box. */
+  function inTurn<T>(run: () => Promise<T>): Promise<T> {
+    const mine = onPage.then(run);
+    onPage = mine.catch(() => {});
+    return mine;
+  }
+
+  async function searchHere(req: Request<S, M>): Promise<Decision<M> | null> {
+    if (req.cancelled) return null;
+    const { q } = req;
     try {
-      const p = plan(spec, q.view, q.seat, q.level, q.seed, { purpose: q.purpose, now: env.now, box: inlineBox });
+      const p = plan(spec, q.view, q.seat, q.level, q.key, { purpose: q.purpose, now: env.now, box: inlineBox });
       while (!p.step(env.now() + SLICE_MS)) {
         await env.wait(0); // let input and animation run
         if (req.cancelled) return null;
       }
-      found = p.finish();
+      return p.finish();
     } catch (e) {
       return rescue(q, 'inline', 'strategy-error', `the strategy failed (${e instanceof Error ? e.message : String(e)})`);
     }
-    if (lost) found.info.degraded ??= 'worker-failed';
-    return found;
   }
 
   async function work(req: Request<S, M>): Promise<void> {
@@ -159,21 +188,21 @@ function createHandle<S, M>(
       await env.wait(left);
       if (req.cancelled) return;
     }
-    current = null;
+    pending[req.q.purpose] = null;
     lastInfo = { ...found.info, thinkMs: beat };
     refresh();
     req.resolve(found.move);
   }
 
   function start(q: Question<S, M>, opts: ChooseOptions, began: number): Promise<M> {
-    dropCurrent();
+    drop(q.purpose);
     return new Promise<M>((resolve, reject) => {
       const req: Request<S, M> = { id: ++ids, q, opts, start: began, cancelled: false, resolve, reject };
-      current = req;
+      pending[q.purpose] = req;
       refresh();
       work(req).catch((e: unknown) => {
         if (req.cancelled) return;
-        current = null;
+        pending[q.purpose] = null;
         refresh();
         reject(e);
       });
@@ -187,7 +216,7 @@ function createHandle<S, M>(
     try {
       q = ask(view, seat, level, () => seed, 'move');
     } catch (e) {
-      cancel(); // the position moved on, so an older answer is no use either
+      if (drop('move')) refresh(); // the position moved on, so an older answer is no use either
       throw e;
     }
     return start(q, opts, began);
@@ -208,9 +237,7 @@ function createHandle<S, M>(
   }
 
   function cancel(): void {
-    if (!current) return;
-    dropCurrent();
-    refresh();
+    if (dropAll()) refresh();
   }
 
   if (open) link = open(() => { if (link && !disposed) refresh(); });
@@ -223,7 +250,7 @@ function createHandle<S, M>(
     dispose() {
       if (disposed) return;
       disposed = true;
-      dropCurrent();
+      dropAll();
       link?.close();
       refresh();
       listeners.clear();

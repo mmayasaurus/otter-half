@@ -140,7 +140,7 @@ is idempotent, and every grant has a deterministic source, so running it on both
   `node scripts/play.mjs meta-rhythm --file src/kits/meta-rhythm/dev/live.play.mjs` (both pads down at once, then the real
   Home and Settings).
 - Every piece without a session: `/src/kits/meta-rhythm/dev/demo.html?section=chart|pad|tide|ashore|pace|live&theme=dark`,
-  `&sheet=chart|ashore|<milestone>`.
+  `section=chart&sheet=chart`, `section=ashore&sheet=ashore`, or `&sheet=<number>` for a milestone.
 
 ## Deviations from the spec
 
@@ -148,8 +148,8 @@ is idempotent, and every grant has a deterministic source, so running it on both
 - **The rollover timer** wakes at least hourly and looks again, instead of retrying after 60 s.
 - **Both-in lines do not promise a Pearl**, because the economy may be resting that day. The reward chips show what was paid.
 - **`home.cards` and `settings.sections` blocks.** The spec only wires `app.overlay`. The kit also offers its pieces to the
-  built-in Home and Settings. When a Home mounts `TideChart` or `PawHoldPad` itself, the home block adds only the Tide Goal
-  card, and nothing at all when that Home mounts `TideGoalCard` too;
+  built-in Home and Settings. When a kit serves `/` (`meta-home`), or a screen mounts `TideChart` or `PawHoldPad` itself, the home
+  block adds only the Tide Goal card, and nothing at all when that Home mounts `TideGoalCard` too;
   the settings block leaves out pace and going ashore when another kit owns `/settings/pace`.
 - **A `bumpStat` port**, off by default, for the Raft counters that `meta-keepsakes` lists (`meta-rhythm.pawHolds`,
   `.pawHoldLive`, `.tideGoalTiers`). Its member counter `meta-rhythm.daysStamped` is **not** sent: the spec allows no

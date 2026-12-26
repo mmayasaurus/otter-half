@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { Button, Dialog, OtterAvatar, Sheet, cx } from '@/core/ui';
 import { bottleSlot } from '../bottleSlots';
-import { tideName } from '../constants';
+import { ceremonyText } from '../constants';
 import { useRuntime } from '../runtime';
 import type { Deck } from '../types';
 import { useCustomCards } from '../useCustomCards';
@@ -14,19 +14,27 @@ import { Water } from './Water';
 
 /** Where the water stands once the tide is in, as a share of the screen. */
 const HIGH_WATER = 0.68;
+/** How long the tide takes to run out again, and then the plain screen to fade (ms). */
+const EBB = 620;
+const FADE = 150;
 
 /** The moment a deck is finished. Show it while `justCompletedCycle` is true; each partner sees it once a tide. */
 export function DeckCompleteCeremony({ deck, onClose }: { deck: Deck<unknown>; onClose: () => void }) {
   const rt = useRuntime();
   const { handle, engine } = useDeckAndEngine(rt, deck);
-  const { mine, shared } = useCustomCards(deck.def.id);
+  const { mine, shared, partnerWaiting } = useCustomCards(deck.def.id);
   const reduced = useReducedMotion();
-  const [phase, setPhase] = useState<'rising' | 'in' | 'writing' | 'leaving'>('rising');
+  const [phase, setPhase] = useState<'rising' | 'in' | 'writing' | 'leaving' | 'gone'>('rising');
   const [large] = useState(isLargeText); // then the words get the whole screen, on plain water
   const high = large ? 1 : HIGH_WATER;
   const main = useRef<HTMLButtonElement>(null);
   const slot = bottleSlot(deck.def.id);
   const washedUp = [...mine, ...shared].filter((c) => c.dealtAt !== undefined).length;
+  const figures: [string, number][] = [
+    ['Hearted by both', handle.hearts.ours.size],
+    ...(slot ? [[washedUp === 1 ? 'Bottle washed up' : 'Bottles washed up', washedUp] as [string, number]] : []),
+    [handle.cycle === 2 ? 'Tide completed' : 'Tides completed', handle.cycle - 1],
+  ];
   const otters = [rt.me, rt.partner].filter((m) => m !== null);
 
   useEffect(() => {
@@ -37,27 +45,58 @@ export function DeckCompleteCeremony({ deck, onClose }: { deck: Deck<unknown>; o
     return () => timers.forEach(clearTimeout);
   }, [reduced]);
 
+  // "Seen" is only written once the tide has run out: `justCompletedCycle` turns false with it, and with that the
+  // screen that shows this ceremony takes it down. If it is taken down half-way, it was still seen.
+  const farewell = useRef({ said: false, done: false, finish: () => {} });
+  useLayoutEffect(() => {
+    farewell.current.finish = () => {
+      if (farewell.current.done) return;
+      farewell.current.done = true;
+      void engine?.closeCeremony();
+    };
+  });
+  const after = useRef(onClose);
+  useLayoutEffect(() => { after.current = onClose; });
+  useEffect(() => {
+    if (phase !== 'leaving' && phase !== 'gone') return;
+    const timer = phase === 'leaving'
+      ? setTimeout(() => setPhase('gone'), reduced ? FADE : EBB)
+      : setTimeout(() => { farewell.current.finish(); after.current(); }, reduced ? 0 : FADE);
+    return () => clearTimeout(timer);
+  }, [phase, reduced]);
+  useEffect(() => {
+    const f = farewell.current;
+    return () => { if (f.said) f.finish(); };
+  }, []);
+
+  const ending = phase === 'leaving' || phase === 'gone';
   const close = () => {
-    if (phase === 'leaving') return;
-    void engine?.closeCeremony();
+    if (ending || farewell.current.said) return;
+    farewell.current.said = true;
+    if (!reduced) sfx.play('whoosh', { volume: 0.5 });
+    haptics.light();
     setPhase('leaving');
-    setTimeout(onClose, reduced ? 150 : 620);
   };
-  const up = phase !== 'rising' && phase !== 'leaving';
+  const up = phase !== 'rising' && !ending;
+  /** The words go first, then the water. */
+  const words = cx('transition-opacity duration-200', ending && 'pointer-events-none opacity-0');
 
   return (
     <>
-      <Dialog open={phase !== 'writing'} onClose={close} initialFocus={main} tone="cove" title="You finished the deck."
-        body={`Every card in ${deck.def.title} has had its turn. The ${tideName(handle.cycle)} is in: reshuffled, with a few more bottles in the mix.`}
+      <Dialog open={phase !== 'writing' && phase !== 'gone'} onClose={close} initialFocus={main} tone="cove"
+        title={<span className={cx('block', words)}>You finished the deck.</span>}
+        body={<span className={cx('block', words)}>
+          {ceremonyText(deck.def.title, handle.cycle, slot !== undefined && mine.length + shared.length + partnerWaiting > 0)}
+        </span>}
         className={cx('fixed inset-0 isolate max-h-none max-w-none rounded-none border-0 bg-bg pb-safe-4 text-center', large ? 'pt-safe' : 'pt-[min(40dvh,24rem)]')}
         actions={
-          <div className="mx-auto flex w-full max-w-sm flex-col gap-2">
+          <div className={cx('mx-auto flex w-full max-w-sm flex-col gap-2', words)}>
             <Button ref={main} block size="lg" onClick={close}>Bring in the tide</Button>
-            {slot && <Button block variant="ghost" onClick={() => setPhase('writing')}>Write a bottle for it</Button>}
+            {slot && <Button block variant="ghost" onClick={() => { if (!farewell.current.said) setPhase('writing'); }}>Write a bottle for it</Button>}
           </div>
         }>
-        <dl className={cx('mx-auto mt-2 grid max-w-sm gap-2', large ? 'grid-cols-1' : 'grid-cols-3')}>
-          {([['Hearted by both', handle.hearts.ours.size], ['Bottles washed up', washedUp], ['Tides completed', handle.cycle - 1]] as const).map(([label, n]) => (
+        <dl className={cx('mx-auto mt-2 grid max-w-sm gap-2', words, large ? 'grid-cols-1' : figures.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+          {figures.map(([label, n]) => (
             <div key={label} className="flex flex-col-reverse justify-end rounded-card bg-surface p-3">
               <dt className="text-sm leading-tight text-ink-2">{label}</dt>
               <dd className="nums font-display text-3xl text-ink">{n}</dd>

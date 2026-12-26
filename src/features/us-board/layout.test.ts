@@ -61,6 +61,16 @@ describe('findSpot', () => {
       placed.push(p);
     }
   });
+  it('prefers a place that hides nothing of what hangs there', () => {
+    const there = note('n', 'a', 1, { x: 500, y: 700 });
+    for (let i = 0; i < 40; i++) {
+      const p = findSpot(`photo${i}`, target, [there], 2400, { w: 400, h: 400 });
+      const x = Math.max(0, 370 - Math.abs(p.x - 500));
+      const y = Math.max(0, 370 - Math.abs(p.y - 700));
+      expect((x * y) / (340 * 340)).toBeLessThan(0.2);
+      expect(Math.hypot(p.x - 500, p.y - 700)).toBeGreaterThanOrEqual(CLEARANCE);
+    }
+  });
   it('still answers when the area is packed', () => {
     const packed = Array.from({ length: 400 }, (_, i) => ({ x: 80 + (i % 20) * 44, y: 80 + Math.floor(i / 20) * 60 }));
     const p = findSpot('tight', target, packed, 2400);

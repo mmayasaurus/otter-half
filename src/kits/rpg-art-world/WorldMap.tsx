@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { JSX } from 'react';
 import type { Id } from '@/kits/rpg-engine';
-import { describeWorldMap, islandName, knownIslands } from './describe';
+import { describeWorldMap, islandName, knownIslands, knownLines } from './describe';
 import { REGION_IDS, SAG_SLACK, SAG_SNUG, WORLD_LAYOUT, blobPath, clamp, lineCurve, r1 } from './geom';
 import type { Spot } from './geom';
+import { own } from './ids';
 import { AMBER, INK, LINE_SLACK, NIGHT_SEA, NIGHT_SKY, PAPER, islandFill, luma, mix, regionPalette } from './palette';
 import { Motif } from './RegionBackdrop';
-import { Art, pressable, useBeats, useLive, useMorph, vars } from './rig';
-import type { IslandState, MotifId, RegionId, WorldMapIsland, WorldMapLine, WorldMapProps, WorldMapStar } from './types';
+import { Art, HIT_R, pressable, useAwake, useBeats, useLive, useMorph, vars } from './rig';
+import { cut } from './text';
+import type { IslandState, MotifId, RegionId, WorldMapIsland, WorldMapProps, WorldMapStar } from './types';
 
 /** One line takes this long to light, start to finish. */
 export const LIT_MS = 1600;
@@ -24,7 +26,8 @@ const BERTH: Record<RegionId, readonly [number, number]> = {
 const STATE_WORDS: Record<IslandState, string> = { far: 'far off', reachable: 'within reach', current: 'you are here', tied: 'tied' };
 const SPARK = 'M0 -5L1.3 -1.300L5 0L1.300 1.300L0 5L-1.300 1.300L-5 0L-1.300 -1.300Z';
 
-export const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}\u2026` : text);
+/** The most a star's name may take: two of them fit side by side between the slots. */
+const STAR_ROOM = 112;
 const keyOf = (l: { from: Id; to: Id }): string => `${l.from}>${l.to}`;
 const spot = (id: Id): Spot => WORLD_LAYOUT[id as RegionId];
 
@@ -54,7 +57,7 @@ function Boat({ id, lanterns }: { id: RegionId; lanterns: 1 | 2 }): JSX.Element 
 }
 
 function Island({ i, lanterns, pulse, onIsland }: {
-  i: WorldMapIsland; lanterns: 1 | 2; /** Delay in ms of the one pulse while a line to it lights. */ pulse?: number; onIsland?(id: Id): void;
+  i: WorldMapIsland & { given: Id }; lanterns: 1 | 2; /** Delay in ms of the one pulse while a line to it lights. */ pulse?: number; onIsland?(id: Id): void;
 }): JSX.Element {
   const id = i.regionId as RegionId;
   const { x, y, r } = spot(id);
@@ -62,11 +65,13 @@ function Island({ i, lanterns, pulse, onIsland }: {
   // Winterline's pennant flies the other way, clear of the next island's name.
   const side = id === 'winterline' ? -1 : 1;
   const blob = useMemo(() => blobPath(id, x, y, r), [id, x, y, r]);
-  const label = `${islandName(i)}, ${STATE_WORDS[i.state] ?? STATE_WORDS.far}${i.state === 'tied' && i.flag ? ', flag up' : ''}`;
+  const label = `${islandName(i)}, ${own(STATE_WORDS, i.state) ?? STATE_WORDS.far}${i.state === 'tied' && i.flag ? ', flag up' : ''}`;
+  // A name may be as wide as the way to the nearer edge of the map allows.
+  const room = 2 * Math.min(x, 360 - x) - 4;
   return (
-    <g data-island={id} data-state={i.state} {...(onIsland ? pressable(label, () => onIsland(id)) : {})}>
-      {onIsland && <circle cx={x} cy={y} r={Math.max(r, 24)} fill="transparent" data-hit="" />}
-      <g className={pulse === undefined ? undefined : 'rw-self rw-lit-pulse'} style={pulse === undefined ? undefined : vars({ '--rw-at': `${pulse}ms` })}>
+    <g data-island={id} data-state={i.state} {...(onIsland ? pressable(label, () => onIsland(i.given)) : {})}>
+      {onIsland && <circle cx={x} cy={y} r={Math.max(r, HIT_R)} fill="transparent" data-hit="" />}
+      <g key={pulse === undefined ? 'rest' : 'pulse'} className={pulse === undefined ? undefined : 'rw-self rw-lit-pulse'} style={pulse === undefined ? undefined : vars({ '--rw-at': `${pulse}ms` })}>
         {i.state === 'reachable' && <circle cx={x} cy={y} r={r + 5.5} fill="none" stroke={PAPER} strokeWidth="1.500" strokeDasharray="3 4.500" strokeLinecap="round" />}
         <path d={blob} fill={far ? FAR : islandFill(id)} fillOpacity={i.state === 'reachable' ? 0.7 : undefined} stroke={WAVE} strokeWidth="9" strokeLinejoin="round" paintOrder="stroke" />
         {!far && <Motif id={regionPalette(id).motif as MotifId} x={x} y={y - (i.state === 'tied' ? 6 : 0)} scale={0.95} color={emblemColor(id)} />}
@@ -76,7 +81,7 @@ function Island({ i, lanterns, pulse, onIsland }: {
       </g>
       {!far && (
         <text x={x} y={y + r + 14} fontSize="11" textAnchor="middle" fill={PAPER} stroke={NIGHT_SEA} strokeWidth="5" strokeLinejoin="round" paintOrder="stroke" style={{ fontWeight: i.state === 'current' ? 800 : 500 }}>
-          {cut(islandName(i), 22)}
+          {cut(islandName(i), 22, room, 11)}
         </text>
       )}
       {i.state === 'current' && <Boat id={id} lanterns={lanterns} />}
@@ -124,7 +129,7 @@ function Star({ s, i }: { s: WorldMapStar; i: number }): JSX.Element {
   return (
     <g data-star="">
       <path className="rw-twinkle" d={SPARK} transform={`translate(${x} ${y})`} fill={PAPER} style={vars({ '--rw-t': `${5 + ((i * 3) % 5)}s`, '--rw-d': `${-i * 700}ms` })} />
-      <text x={edge === 'start' ? 6 : edge === 'end' ? 354 : x} y={y + 13.5} fontSize="9" textAnchor={edge} fill={PAPER} opacity="0.85">{cut(s.name, 18)}</text>
+      <text x={edge === 'start' ? 6 : edge === 'end' ? 354 : x} y={y + 13.5} fontSize="9" textAnchor={edge} fill={PAPER} opacity="0.85">{cut(s.name, 18, STAR_ROOM, 9)}</text>
     </g>
   );
 }
@@ -133,23 +138,28 @@ export function WorldMap(p: WorldMapProps): JSX.Element {
   const live = useLive(p.still);
   const islands = knownIslands(p.islands);
   const state = new Map(islands.map((i) => [i.regionId, i.state]));
-  const lines = p.lines.filter((l) => state.has(l.from) && state.has(l.to) && l.from !== l.to);
+  const lines = knownLines(p.lines, islands);
 
   // Lines light one after another, in order. A line that has finished stays lit while the caller catches up.
   const [done, setDone] = useState<readonly string[]>([]);
   const waiting = lines.filter((l) => l.justLit).map(keyOf);
   const kept = done.filter((k) => waiting.includes(k));
   if (kept.length !== done.length) setDone(kept);
-  const active = waiting.find((k) => !kept.includes(k)) ?? '';
+  // Nothing lights while the page is hidden: each partner gets to see it, once. If that made us late, the shared clock is no use.
+  const awake = useAwake();
+  const [late, setLate] = useState(false);
+  const pending = waiting.find((k) => !kept.includes(k));
+  if (late !== (pending !== undefined && (late || !awake))) setLate(!late);
+  const active = (awake && pending) || '';
   const [run, setRun] = useState({ key: '', lead: 0 });
   if (run.key !== active) {
     const passed = p.litClock ? p.litClock.now - p.litClock.at : 0;
     // Only the first of a run follows the shared clock; each next one starts when the one before it ends.
-    setRun({ key: active, lead: run.key === '' && passed > 0 && passed < LIT_MS ? passed : 0 });
+    setRun({ key: active, lead: !late && run.key === '' && passed > 0 && passed < LIT_MS ? passed : 0 });
   }
-  const finish = (l: WorldMapLine): void => {
+  const finish = (l: (typeof lines)[number]): void => {
     setDone((k) => [...k, keyOf(l)]);
-    p.onLitDone?.(l.from, l.to);
+    p.onLitDone?.(...l.given);
   };
 
   const whole = lines.length > 0 && lines.every((l) => l.tied) && waiting.length === kept.length && state.get(REGION_IDS[9]!) === 'tied';

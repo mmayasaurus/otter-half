@@ -69,7 +69,12 @@ describe('progression', () => {
 
   it('validates builds', () => {
     const b = party.heroes[0]!.build;
-    expect(validateBuild(b, 1, index)).toEqual([]);
+    // Four points to begin with, dealt as 2, 1, 1, 0; one more at every fifth level. The fixtures leave one unspent.
+    const dealt = { ...b, traits: { brawn: 2, finesse: 1, wits: 0, heart: 1 } };
+    expect(validateBuild(dealt, 1, index)).toEqual([]);
+    expect(validateBuild(dealt, 5, index)).toEqual(['trait-unspent']);
+    expect(validateBuild({ ...dealt, traits: { ...dealt.traits, wits: 1 } }, 1, index)).toEqual(['trait-total']);
+    expect(validateBuild(b, 1, index)).toEqual(['trait-unspent']);
     expect(validateBuild({ ...b, traits: { ...b.traits, brawn: 5 } }, 1, index)).toEqual(expect.arrayContaining(['bad-trait', 'trait-total']));
     expect(validateBuild({ ...b, traits: { ...b.traits, brawn: 0 } }, 1, index)).toEqual(['trait-unspent']);
     expect(validateBuild({ ...b, skillIds: ['fx-wring'] }, 1, index)).toContain('equipped-unknown');

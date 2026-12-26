@@ -11,6 +11,9 @@ import { encodeDrawing } from './codec';
 import { fixtureLine, fixtureOtter } from './fixtures';
 import type { Drawing, DrawPadHandle, DrawPadProps } from './types';
 
+// Plain computing, no waiting: on a crowded machine it can take longer than the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root;
@@ -67,6 +70,27 @@ describe('DrawPad', () => {
     act(() => button('Undo')!.click());
     expect(page.strokes).toHaveLength(1);
     expect(changes).toHaveLength(5);
+  });
+
+  it('keeps the ink under the finger when the page moves during a line', () => {
+    show();
+    fire('pointerdown', 10, 150);
+    fire('pointermove', 100, 150);
+    sheet().getBoundingClientRect = () => ({ left: 0, top: -30, width: 300, height: 300 }) as DOMRect;
+    fire('pointermove', 200, 120);
+    fire('pointerup', 290, 120);
+    expect(page.strokes[0].pts.filter((_, i) => i % 3 === 1)).toEqual(page.strokes[0].pts.filter((_, i) => i % 3 === 1).map(() => 512));
+  });
+
+  it('shows the full time bar and says when the clock starts, on the page itself', () => {
+    show({ constraints: { maxStrokes: 5, maxMs: 20000, undo: false } });
+    expect(host.querySelector('[role="timer"]')!.textContent).toBe('0:20');
+    expect(sheet().textContent).toContain('The clock starts with your first line.');
+    fire('pointerdown', 10, 50);
+    expect(sheet().textContent).toBe('');
+    expect(host.querySelector('[role="timer"]')).not.toBeNull();
+    fire('pointerup', 290, 50);
+    expect(host.querySelector('[data-canvas-kit="limits"]')!.textContent).toContain('4 lines left');
   });
 
   it('keeps every stroke when two are finished before the owner renders', () => {

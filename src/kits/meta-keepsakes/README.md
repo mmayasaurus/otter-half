@@ -178,5 +178,5 @@ Everything merges key by key, so two phones never undo each other. Payments use 
 
 ## Open
 
-- The "What they see" map has no line for personal Keystones yet: `docs/requests/meta-keepsakes--privacy-map-line.md`.
+- The app's Shell toast doubles the Logbook's own: `docs/requests/meta-keepsakes--quiet-grants.md`.
 - Later, by the spec: saving a card as a picture, a yearly book, search.

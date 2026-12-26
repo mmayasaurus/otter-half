@@ -20,15 +20,27 @@ function wordAfter(line: string, i: number): string {
   return m ? m[1] : '';
 }
 
+/** Which characters sit inside a pair of brackets. One without its partner ("eggs :(") is ordinary text. */
+function bracketed(line: string): boolean[] {
+  const inside = new Array<boolean>(line.length).fill(false);
+  const open: number[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '(') open.push(i);
+    else if (line[i] === ')') {
+      const from = open.pop();
+      if (from !== undefined && !inside[from]) inside.fill(true, from, i);
+    }
+  }
+  return inside;
+}
+
 function splitLine(line: string): string[] {
   const out: string[] = [];
-  let depth = 0;
+  const inside = bracketed(line);
   let from = 0;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
-    if (ch === '(') depth++;
-    else if (ch === ')') depth = Math.max(0, depth - 1);
-    else if ((ch === ',' || ch === ';') && depth === 0) {
+    if ((ch === ',' || ch === ';') && !inside[i]) {
       if (/\d/.test(line[i - 1] ?? '') && /\d/.test(line[i + 1] ?? '')) continue;
       if (isWeekdayWord(wordBefore(line, i)) && isWeekdayWord(wordAfter(line, i))) continue;
       out.push(line.slice(from, i));

@@ -99,6 +99,7 @@ export interface DealtCard {
   at: number;                                    // when this card became current
   held: boolean;                                 // an answer is sealed against it: no more swaps
   veiled: boolean;                               // this phone only: fails allowedForMe and cannot be swapped
+  veiledFor?: 'topic' | 'depth' | 'retired';     // only while veiled: which of my rules covers it
   swapsLeft: number;                             // manual swaps left for this card (0-3); show the button only if > 0
 }
 

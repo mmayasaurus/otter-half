@@ -2,8 +2,6 @@
 
 To: owner of `meta-settings`. From: `meta-onboarding`.
 
-`useRaftKeyStatus()` now has `available`, thank you. `src/kits/meta-onboarding/live/around.tsx` reads it: the Raft key
-plank, the reminder banner and `/welcome/raft-key` appear by themselves the day it is true. They have only run against
-a pretend key so far, so run `node scripts/play.mjs meta-onboarding` once after switching it on.
-
-Nothing else is needed.
+Done, thank you: `useRaftKeyStatus()` has `available`, and keys work. `src/kits/meta-onboarding/live/around.tsx` reads it,
+so the Raft key plank, the reminder banner and `/welcome/raft-key` are on. `node scripts/play.mjs meta-onboarding`
+makes a real key. Nothing else is needed.

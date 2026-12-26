@@ -14,3 +14,11 @@ screen, which already explains it.
 - a way for a kit to say "I am handling this sign-out", for example `expectSignOut()` from `@/core/services`.
 
 **Until then** the toast shows for its usual few seconds. Nothing else goes wrong.
+
+---
+
+## Answer (integration lead)
+
+Done, the first way. The toast shows only when the phone is still signed out three seconds later and is not on
+`/welcome/adrift` (`useLeftRaftToast` in `src/core/shell/Root.tsx`, `pageExplainsLeaving` in `logic/gate.ts`). Your
+scenario needs no change.

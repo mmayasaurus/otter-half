@@ -159,7 +159,9 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, r
   await shot('composer-parts');
   await step('the handoff is used up once it is sent', async () => {
     await btn(a, 'Drop it in').click();
-    await expect(btn(a, 'Drop in a thank-you')).toBeVisible();
+    // Sending leads back to where "Say more" was tapped, here the kit's demo page.
+    await expect(a.getByLabel('What it meant to me')).toHaveCount(0);
+    await expect(b.getByText("Something's tucked in for jar day.")).toBeVisible();
     await open(a, '/new');
     await expect(a.getByLabel('What it meant to me')).toHaveValue('');
     await expect(a.getByText('fixed the shelf')).toHaveCount(0);

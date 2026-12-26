@@ -356,7 +356,7 @@ export const NEIGHBOURS: Neighbour[] = [
         '{crew} sat down next to a lumpy brown stone and said nothing for a while. "This is my favourite kind of visit," said the stone, who was Barnaby.',
         'Barnaby asked if {crew} would like to see something. The edge of his shell went up, and inside it was every colour the sea has ever been. Then it went down. "That is it," he said shyly. "That is the thing."',
         '"I wrote you a song," Barnaby told {crew}, "but it is quite quiet." It was. {crew} leaned in until {their} whiskers touched the shell, and heard nearly all of it.',
-        'Barnaby had been planning to say hello all morning. He told {crew} the plan. It had four parts. "And this," he said, "is part four, and it is going very well."',
+        'Barnaby had been planning to say hello since the last tide. He told {crew} the plan. It had four parts. "And this," he said, "is part four, and it is going very well."',
       ],
       gift: ['Barnaby drew the wrapped snack in under his shell. A moment later a small voice said, "Thank you. Very much."'],
       farewell: ['"That was the right amount of company. Thank you."', '"I will just be here. I like knowing that you know."'],
@@ -368,7 +368,7 @@ export const NEIGHBOURS: Neighbour[] = [
   },
 ];
 
-const BY_ID = new Map(NEIGHBOURS.map((n) => [n.id, n]));
+const BY_ID = /* @__PURE__ */ new Map(/* @__PURE__ */ NEIGHBOURS.map((n) => [n.id, n]));
 
 /** Throws on an unknown id. */
 export function neighbour(id: string): Neighbour {

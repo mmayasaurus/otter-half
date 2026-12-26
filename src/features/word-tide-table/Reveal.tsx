@@ -177,7 +177,7 @@ function Verdict({ outcome, dayKey, still }: { outcome: DayOutcome; dayKey: stri
       </TideGauge>
       <motion.p
         className="font-display text-3xl leading-none font-black"
-        initial={still ? false : { scale: 1.8, opacity: 0, rotate: -6 }} animate={{ scale: 1, opacity: 1, rotate: 0 }}
+        initial={still ? false : { scale: 1.4, opacity: 0, rotate: -6 }} animate={{ scale: 1, opacity: 1, rotate: 0 }}
         transition={{ delay: 0.9, type: 'spring', stiffness: 420, damping: 18 }}
       >
         {tide.name}
@@ -241,7 +241,7 @@ function RevealShow({ dayKey, table, outcome, tease }: { dayKey: string; table: 
   const column = (result: DayResult): ReactNode => {
     if (still) {
       return (
-        <div className="flex flex-col items-center gap-6">
+        <div className="flex grow flex-col items-center gap-6">
           {BITES.map((bite) => {
             const Column = COLUMN[bite];
             return (
@@ -279,15 +279,19 @@ function RevealShow({ dayKey, table, outcome, tease }: { dayKey: string; table: 
         verdictTone="neutral"
         onDone={done}
         footer={
-          <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
-            {still ? <span /> : (
+          <div className="flex flex-col gap-2">
+            {!still && (
               <span role="img" aria-label={last ? 'The tide' : `${BITE_NAME[BITES[act]!]}, part ${act + 1} of 4`} className="flex items-center gap-1.5">
                 {[0, 1, 2, 3].map((i) => <span key={i} className={cx('size-2.5 rounded-pill', i === act ? 'bg-tone' : 'bg-line-strong')} />)}
                 <span className="ml-1 font-bold text-ink-2" aria-hidden="true">{last ? 'Tide' : BITE_NAME[BITES[act]!]}</span>
               </span>
             )}
-            {(!last || still) && <Chip selected={letters} onClick={() => setAsked(!letters)}>Show letters</Chip>}
-            {!last && <Button size="sm" variant="secondary" onClick={() => move(act + 1)}>Next</Button>}
+            {(!last || still) && (
+              <div className="flex min-h-11 items-center justify-between gap-2">
+                <Chip selected={letters} onClick={() => setAsked(!letters)}>Show letters</Chip>
+                {!last && <Button size="sm" variant="secondary" onClick={() => move(act + 1)}>Next</Button>}
+              </div>
+            )}
           </div>
         }
       />

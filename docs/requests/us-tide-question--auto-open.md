@@ -17,3 +17,7 @@ interface SealedPairViewProps<T> {
 
 **Workaround in place.** `phases/Ready.tsx` finds the kit's button by its label and clicks it after 400 ms. It
 works, but it depends on the button's text, which we pass in ourselves through `labels.open`.
+
+## Status: done
+
+`SealedPairView` has `openAfterMs` and `phases/Ready.tsx` uses it. Nothing is left to do.

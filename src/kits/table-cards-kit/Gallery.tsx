@@ -1,5 +1,5 @@
 // Every part of the kit in every state. A dev tool: see CardsGallery.tsx.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Chip, Section, SegmentedControl, Stepper, Switch } from '@/core/ui';
 import { CardChips } from './CardChips';
 import { CardGrid } from './CardGrid';
@@ -19,7 +19,7 @@ import { pipValue } from './model';
 import { dealTable, moveTable, viewTable, type TableMove } from './sandboxTable';
 import { CardStyleProvider } from './style';
 import { parseCards } from './text';
-import { HIDDEN, type CardId, type CardStyle } from './types';
+import { HIDDEN, type CardAnim, type CardId, type CardStyle } from './types';
 import { useHandOrder } from './useHandOrder';
 import { useHandSelection } from './useHandSelection';
 
@@ -30,7 +30,7 @@ const query = new URLSearchParams(location.search);
 const asked = new Set((query.get('on') ?? '').split(','));
 const START: CardStyle = {
   back: query.get('back') ?? 'kelp-weave', fourColour: asked.has('four'), largeIndex: asked.has('large'), leftHanded: asked.has('left'),
-  drag: !asked.has('nodrag'), speed: 1,
+  drag: !asked.has('nodrag'), speed: asked.has('slow') ? 0.5 : 1,
 };
 
 function Shelf({ children, tight }: { children: ReactNode; tight?: boolean }) {
@@ -155,7 +155,7 @@ function Zones() {
           <Pile label="Stock" zone="g-stock" faceDown count={31} action="Draw" glow onTap={cardSfx.land} />
           <Pile label="Thin" faceDown count={6} />
           <Pile label="Last one" faceDown count={1} />
-          <Pile label="Discard" zone="g-discard" top={topOf(under)} count={6} action="Take" onTap={cardSfx.land} />
+          <Pile label="Discard" zone="g-discard" cards={under} count={6} action="Take" onTap={cardSfx.land} />
           <Pile label="Fanned" cards={under} fan={3} count={3} />
           <Pile label="Empty" count={0} />
           <Pile label="Small" size="sm" top={c('AD')[0]} count={2} />
@@ -196,27 +196,73 @@ function Zones() {
   );
 }
 
+interface Spread {
+  hand: CardId[];
+  stock: CardId[];
+  discard: CardId[];
+  melds: CardId[][];
+  crib: CardId;
+}
+const SPREAD: Spread = { hand: c('6D 7D 8D 9S KC'), stock: c('2C 5S AH 4D JS 3H'), discard: c('4S 5C QH'), melds: [c('9H 9C 9D')], crib: HIDDEN };
+const RUN = c('6D 7D 8D');
+const [NINE, LADY] = c('9S QS') as [CardId, CardId];
+
+/** Every kind of flight, one button each. Wired as the README says: the next position comes when the cards have landed. */
 function MotionLab({ speed }: { speed: CardStyle['speed'] }) {
   const { run, skip, release, busy, layer } = useCardAnimator(speed);
-  const go = (steps: Parameters<typeof run>[0]) => () => void run(steps).then(() => setTimeout(release, 350));
-  const [ace, seven] = c('AH 7S') as [CardId, CardId];
+  const [at, setAt] = useState(SPREAD);
+  const [move, setMove] = useState<{ steps: CardAnim[]; next: Spread } | null>(null);
+  useLayoutEffect(() => {
+    if (!move) return;
+    let live = true;
+    void run(move.steps).then(() => {
+      if (!live) return;
+      setAt(move.next);
+      setMove(null);
+    });
+    return () => {
+      live = false;
+      skip();
+      release();
+    };
+  }, [move, run, skip, release]);
+
+  const drawn = topOf(at.stock);
+  const top = topOf(at.discard);
+  const last = at.hand[at.hand.length - 1];
+  const without = (...cards: CardId[]): CardId[] => at.hand.filter((x) => !cards.includes(x));
+  const go = (steps: CardAnim[], next: Partial<Spread>) => () => setMove({ steps, next: { ...at, ...next } });
+  const button = (label: string, ready: boolean, act: () => (() => void) | false) => (
+    <Button size="sm" variant="secondary" disabled={busy || !ready} onClick={() => (act() || skip)()}>
+      {label}
+    </Button>
+  );
   return (
     <Section title="Motion">
-      <div className="relative rounded-card bg-surface-2 p-3">
-        <div className="flex items-start justify-between">
-          <Pile label="Stock" zone="m-stock" faceDown count={20} />
-          <CardGrid zone="m-grid" rows={1} cols={2} size="md" cards={[ace, HIDDEN]} />
-          <Pile label="Discard" zone="m-discard" top={seven} count={4} />
+      <div className="relative -mx-4 flex flex-col gap-3 bg-surface-2 py-3">
+        <div className="flex items-start justify-center gap-6">
+          <Pile label="Stock" zone="m-stock" faceDown count={at.stock.length} />
+          <Pile label="Discard" zone="m-discard" cards={at.discard} count={at.discard.length} />
+          <div className="p-1">
+            <CardGrid zone="m-crib" label="Crib" rows={1} cols={1} size="md" cards={[at.crib]} />
+          </div>
         </div>
+        <MeldRow zone="m-melds" owner={0} melds={at.melds} />
+        <Hand zone="m-hand" label="Practice hand" cards={at.hand} />
         {layer}
       </div>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" onClick={go([{ t: 'draw', card: seven, from: 'm-stock', to: { zone: 'm-grid', slot: 1 } }])}>Draw</Button>
-        <Button size="sm" variant="secondary" onClick={go([{ t: 'play', card: ace, from: { zone: 'm-grid', card: ace }, to: 'm-discard' }])}>Play</Button>
-        <Button size="sm" variant="secondary" onClick={go([{ t: 'discard', card: ace, from: { zone: 'm-grid', slot: 0 }, to: 'm-discard' }])}>Discard</Button>
-        <Button size="sm" variant="secondary" onClick={go([{ t: 'flip', card: ace, from: { zone: 'm-grid', slot: 1 }, to: 'm-grid' }])}>Flip</Button>
-        <Button size="sm" variant="secondary" onClick={go([{ t: 'collect', card: seven, from: 'm-discard', to: 'm-stock' }])}>Collect</Button>
-        <Button size="sm" variant="ghost" disabled={!busy} onClick={skip}>Skip</Button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {button('Draw', at.hand.length < 10, () => drawn !== undefined && go([{ t: 'draw', card: drawn, from: 'm-stock', to: 'm-hand' }], { stock: at.stock.slice(0, -1), hand: [...at.hand, drawn] }))}
+        {button('Take', at.discard.length > 0, () => top !== undefined && go([{ t: 'draw', card: top, from: 'm-discard', to: 'm-hand' }], { discard: at.discard.slice(0, -1), hand: [...at.hand, top] }))}
+        {button('Discard', at.hand.length > 0, () => last !== undefined && go([{ t: 'discard', card: last, from: { zone: 'm-hand', card: last }, to: 'm-discard' }], { hand: without(last), discard: [...at.discard, last] }))}
+        {button('Lay a run', RUN.every((x) => at.hand.includes(x)), () =>
+          go(RUN.map((card) => ({ t: 'play', card, from: { zone: 'm-hand', card }, to: 'm-melds', stagger: true })), { hand: without(...RUN), melds: [...at.melds, RUN] }))}
+        {button('Lay off', at.hand.includes(NINE), () =>
+          go([{ t: 'play', card: NINE, from: { zone: 'm-hand', card: NINE }, to: { zone: 'm-melds', card: c('9H')[0]! } }], { hand: without(NINE), melds: at.melds.map((m, i) => (i === 0 ? c('9S 9H 9C 9D') : m)) }))}
+        {button('Turn over', true, () =>
+          go([{ t: 'flip', card: LADY, faceUp: at.crib === HIDDEN, from: { zone: 'm-crib', slot: 0 }, to: 'm-crib' }], { crib: at.crib === HIDDEN ? LADY : HIDDEN }))}
+        {button('Gather', at.discard.length > 0, () => top !== undefined && go([{ t: 'collect', card: top, from: 'm-discard', to: 'm-stock' }], { discard: [], stock: [...at.discard, ...at.stock] }))}
+        <Button size="sm" variant="ghost" disabled={busy || at === SPREAD} onClick={() => setAt(SPREAD)}>Start over</Button>
       </div>
     </Section>
   );

@@ -6,7 +6,7 @@ import {
   BOARD_LOOKS, BOARD_THEMES, Board, Checker, ChessPiece, Disc, EdgeGrid, PIECE_STYLES, Pebbles, PieceRow, Stone, at, graphBoard, hexRhombus, pitBoard,
   pointsBoard, squareGrid, useBoardAnimator, useSelectMove, type BoardProps, type CellId, type Geometry, type Token,
 } from '..';
-import { FIXTURES, TWO_BOXES, finalOf, type Fixture } from '../fixtures';
+import { FIXTURES, TWO_BOXES, finalOf, pile, type Fixture } from '../fixtures';
 import { DEMO_PAW } from './paw';
 
 export interface Setup { look: { theme: string; style: string }; flip: boolean; speed: 0.5 | 1 | 2 | 'off' }
@@ -118,7 +118,6 @@ const lap = graphBoard(
 );
 const hex = hexRhombus(9);
 const points = pointsBoard();
-const pile = (cell: CellId, side: 0 | 1, n: number): Token[] => Array.from({ length: n }, (_, i) => ({ id: `${cell}-${i}`, cell, side, kind: 'checker', stack: i }));
 
 function Shape({ id, title, s, ...p }: { id: string; title: string; s: Setup } & Omit<BoardProps, 'look' | 'flip'>): ReactElement {
   return <Part id={id} title={title}><Board {...p} flip={s.flip} look={s.look} label={title} onCell={() => {}} /></Part>;
@@ -200,7 +199,7 @@ export function Gallery({ query }: { query: URLSearchParams }): ReactElement {
     morris: <Shape id="morris" title="A graph" s={s} geometry={morris} tokens={[0, 3, 9, 12, 17].map((cell, i): Token => ({ id: `${cell}`, cell, side: (i % 2) as 0 | 1 }))} marks={[{ cell: 1, kind: 'legal' }, { cell: 12, kind: 'selected' }, { cell: 9, kind: 'last-to' }]} />,
     track: <Shape id="track" title="A track" s={s} geometry={lap} tokens={[0, 5, 9].map((cell, i): Token => ({ id: `${cell}`, cell, side: (i % 2) as 0 | 1 }))} marks={[{ cell: 7, kind: 'ghost', side: 1 }]} />,
     hex: <Shape id="hex" title="Hexagons" s={s} geometry={hex} loupe tokens={[30, 31, 40, 41, 49, 50, 22].map((cell, i): Token => ({ id: `${cell}`, cell, side: (i % 2) as 0 | 1 }))} marks={[{ cell: 50, kind: 'last-to' }, { cell: 58, kind: 'ghost', side: 1 }, { cell: 13, kind: 'legal' }]} strokes={[{ cells: [31, 41, 50], side: 1 }]} />,
-    points: <Shape id="points" title="Points, bar and trays" s={s} geometry={points} tokens={[...pile(5, 0, 5), ...pile(7, 0, 3), ...pile(12, 0, 8), ...pile(23, 0, 2), ...pile(18, 1, 5), ...pile(16, 1, 3), ...pile(11, 1, 5), ...pile(24, 0, 1), ...pile(27, 1, 3)]} marks={[{ cell: 3, kind: 'legal' }, { cell: 18, kind: 'selected' }]} />,
+    points: <Shape id="points" title="Points, bar and trays" s={s} geometry={points} piece="checker" tokens={[...pile(5, 0, 5), ...pile(7, 0, 3), ...pile(12, 0, 8), ...pile(23, 0, 2), ...pile(18, 1, 5), ...pile(16, 1, 3), ...pile(11, 1, 5), ...pile(24, 0, 1), ...pile(27, 1, 3)]} marks={[{ cell: 3, kind: 'legal' }, { cell: 18, kind: 'selected' }]} />,
     short: <Part id="short" title="In a view 320 px tall"><div style={TALL}><Board geometry={squareGrid(8, 8, { checkered: true, coords: true })} tokens={FIXTURES[1]?.tokens ?? []} look={s.look} flip={flip} label="Short board" /></div></Part>,
   };
   const only = query.get('part')?.split(',');

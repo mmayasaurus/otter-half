@@ -1,4 +1,5 @@
 // Answer values: empty state, completeness, one-line summary, guess comparison (spec section 4.12). Pure.
+import { renderText } from './text';
 import type { AnswerForm, AnswerValue, Prompt } from './types';
 
 export const TEXT_MAX = 2000;
@@ -81,18 +82,22 @@ export function sliderWords(at: number, slider: { left: string; right: string } 
   return `all the way ${right}`;
 }
 
-/** One plain line, at most 80 characters. Never throws, whatever the stored value looks like. */
-export function summarize(p: Prompt, v: AnswerValue): string {
-  const opt = (i: number) => p.options?.[i] ?? '';
+/**
+ * One plain line, at most 80 characters. Never throws, whatever the stored value looks like. The prompt may still hold its
+ * {partner} and {me} tokens: `names` says who they are, seen from the author of the answer ("your partner" without it).
+ */
+export function summarize(p: Prompt, v: AnswerValue, names: { me: string; partner: string; memory?: string } = { me: '', partner: '' }): string {
+  const say = (text: string) => renderText(text, names);
+  const opt = (i: number) => say(p.options?.[i] ?? '');
   switch (v?.form) {
     case 'text': return clip(String(v.text ?? ''));
     case 'finish': {
-      const stem = p.text.replace(/\s*(…|\.\.\.)\s*$/, '');
+      const stem = say(p.text).replace(/\s*(…|\.\.\.)\s*$/, '');
       return clip(`${stem} ${String(v.text ?? '').trim()}`);
     }
     case 'pick-one': case 'this-or-that': return clip(opt(v.pick));
     case 'pick-many': return clip((Array.isArray(v.picks) ? v.picks : []).map(opt).filter(Boolean).join(', '));
-    case 'slider': return clip(sliderWords(Number(v.at) || 0, p.slider));
+    case 'slider': return clip(sliderWords(Number(v.at) || 0, p.slider && { left: say(p.slider.left), right: say(p.slider.right) }));
     case 'emoji': return clip((Array.isArray(v.emoji) ? v.emoji : []).join(' '));
     case 'echo': return ECHO_LABEL[v.still] ?? '';
     case 'photo': return clip(v.caption ?? 'A photo');

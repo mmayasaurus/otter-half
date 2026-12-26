@@ -6,11 +6,12 @@ import { useConnection } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
 import { Badge, Card, IconButton, Menu, Screen } from '@/core/ui';
 import type { MenuItem } from '@/core/ui';
-import { useHowTo, wordFx } from '@/kits/word-play-kit';
+import { wordFx } from '@/kits/word-play-kit';
 import { MIN_WORD, MODULE } from '../config';
 import { copy } from '../data/copy';
 import { rankName } from '../data/ranks';
 import type { Board } from '../hooks/useBoard';
+import { useGuide } from '../hooks/useGuide';
 import { usePetals } from '../hooks/useRing';
 import { chatterLine, rankLine } from '../logic/lines';
 import { AnemoneRing } from './AnemoneRing';
@@ -49,7 +50,7 @@ export function PlayBoard({ board, subtitle, solo, partnerHere, sheet, onSheet, 
   const { input, entry, tide, finds, submit } = board;
   const { letters, ringKey, people, store, words, solved } = input;
   const { online } = useConnection();
-  const howTo = useHowTo(MODULE);
+  const howTo = useGuide();
   const [swayWhenIdle] = useMySetting(`${MODULE}.sway`, true);
   const { order, sway } = usePetals(ringKey, letters);
   const [swirl, setSwirl] = useState(0);
@@ -124,9 +125,9 @@ export function PlayBoard({ board, subtitle, solo, partnerHere, sheet, onSheet, 
             onLetter={type}
             behind={partnerHere && !solo && <PeekingOtter people={people} label={copy.here(partner)} />}
           >
-            {board.fish && <PartnerFish key={board.fish.key} by={board.fish.by} flip={board.fish.key % 2 === 0} />}
+            {board.fish && <PartnerFish key={`fish${board.fish.key}`} by={board.fish.by} flip={board.fish.key % 2 === 0} />}
           </AnemoneRing>
-          {board.rankUp?.rank === 7 && <KingTide key={board.rankUp.key} people={solo ? { ...people, partner: null } : people} name={rankName(7)} line={crownLine} />}
+          {board.rankUp?.rank === 7 && <KingTide key={`king${board.rankUp.key}`} people={solo ? { ...people, partner: null } : people} name={rankName(7)} line={crownLine} />}
         </div>
         {children}
       </div>
@@ -160,6 +161,8 @@ function useKeys(keys: { letters: string; type: (ch: string) => void; backspace:
         e.preventDefault();
         keys.submit();
       } else if (/^[a-z]$/.test(ch)) {
+        // Focus rests on whatever opened the last sheet. Whoever spells means the word, so the next Enter adds it.
+        if (!at?.closest('.wan-ring')) at?.blur();
         if (keys.letters.includes(ch)) keys.type(ch);
         else wordFx.reject('bump');
       }

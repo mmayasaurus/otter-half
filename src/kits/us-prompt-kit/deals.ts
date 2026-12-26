@@ -14,15 +14,20 @@ export interface MadeWith {
   forms?: AnswerForm[]; vars?: { memory?: string }; exclude?: string[];
 }
 
+/** A hold that is over. It stays on record: a swap made while the card was held never counts, not even afterwards. */
+export interface HoldSpan { promptId: string; from: number; to: number }
+
 export type DealDoc =
   | { k: 'base'; slot: string; at: number; seed: string; cap: Depth; recycled: boolean; cards: DealtCardData[]; madeWith: MadeWith }
   | { k: 'swap'; slot: string; index: number; at: number; replaces: string; card: DealtCardData }
-  | { k: 'hold'; slot: string; index: number; at: number; promptId: string }
+  | { k: 'hold'; slot: string; index: number; at: number; promptId: string; was?: HoldSpan[] }
+  | { k: 'released'; slot: string; index: number; at: number; was: HoldSpan[] }
   | { k: 'pact'; slot: string; at: number; both?: true };
 
 export type BaseDoc = Extract<DealDoc, { k: 'base' }>;
 export type SwapDoc = Extract<DealDoc, { k: 'swap' }>;
 export type HoldDoc = Extract<DealDoc, { k: 'hold' }>;
+export type ReleasedDoc = Extract<DealDoc, { k: 'released' }>;
 export type PactDoc = Extract<DealDoc, { k: 'pact' }>;
 
 export type MemberTag = 'a' | 'b';
@@ -94,7 +99,26 @@ function byAtThenId<T extends { at: number }>(a: Entry<T>, b: Entry<T>): number 
   return (a.data.at - b.data.at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Entry<HoldDoc>[]): ResolvedCard[] {
+interface Hold { index: number; tag: MemberTag; promptId: string; from: number; to: number }   // to: Infinity = still held
+
+const isSpan = (s: unknown): s is HoldSpan =>
+  isObj(s) && typeof s.promptId === 'string' && typeof s.from === 'number' && typeof s.to === 'number';
+
+function holdsOf(id: string, d: HoldDoc | ReleasedDoc): Hold[] {
+  const common = { index: d.index, tag: tagOfId(id) };
+  const spans: Hold[] = (Array.isArray(d.was) ? d.was : []).filter(isSpan).map((s) => ({ ...common, ...s }));
+  if (d.k === 'hold') spans.push({ ...common, promptId: d.promptId, from: d.at, to: Infinity });
+  return spans;
+}
+
+/** What a hold document becomes when its author takes the answer back; undefined when there is nothing to take back. */
+export function released(doc: DealDoc | undefined, at: number): ReleasedDoc | undefined {
+  if (doc?.k !== 'hold') return undefined;
+  const { slot, index } = doc;
+  return { k: 'released', slot, index, at, was: [...(doc.was ?? []), { promptId: doc.promptId, from: doc.at, to: Math.max(doc.at, at) }] };
+}
+
+function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Hold[]): ResolvedCard[] {
   return base.data.cards.map((first, index) => {
     let cur = first;
     let curAt = base.data.at;
@@ -102,16 +126,18 @@ function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Entry
     const passed: DealtCardData[] = [];
     const passedAt: number[] = [];
     const mine = swaps.filter((s) => s.data.index === index);
-    const myHolds = holds.filter((h) => h.data.index === index);
-    let holdAt = Infinity;
+    const myHolds = holds.filter((h) => h.index === index);
+    let held = false;
     let holdTags: MemberTag[] = [];
     for (let step = 0; ; step++) {
-      const matching = myHolds.filter((h) => h.data.promptId === cur.prompt.id);
-      holdAt = matching.reduce((min, h) => Math.min(min, h.data.at), Infinity);
-      holdTags = matching.map((h) => tagOfId(h.id)).sort();
+      const matching = myHolds.filter((h) => h.promptId === cur.prompt.id);
+      const active = matching.filter((h) => h.to === Infinity);
+      held = active.length > 0;
+      holdTags = active.map((h) => h.tag).sort();
       if (step >= MAX_CHAIN) break;
       const next = mine
-        .filter((s) => !used.has(s.id) && s.data.replaces === cur.prompt.id && s.data.at >= curAt && s.data.at < holdAt)
+        .filter((s) => !used.has(s.id) && s.data.replaces === cur.prompt.id && s.data.at >= curAt
+          && !matching.some((h) => s.data.at >= h.from && s.data.at < h.to))
         .sort(byAtThenId)[0];
       if (!next) break;
       used.add(next.id);
@@ -122,7 +148,7 @@ function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Entry
     }
     const chain = passed.length;
     return {
-      index, card: cur, at: curAt, held: Number.isFinite(holdAt), holdTags, chain,
+      index, card: cur, at: curAt, held, holdTags, chain,
       swapsLeft: Math.max(0, MANUAL_SWAPS - chain), passed, passedAt,
     };
   });
@@ -135,7 +161,7 @@ function resolveBase(base: Entry<BaseDoc>, swaps: Entry<SwapDoc>[], holds: Entry
 export function resolveDeal(slot: string, docs: readonly { id: string; data: unknown }[]): Resolved {
   const bases: Entry<BaseDoc>[] = [];
   const swaps: Entry<SwapDoc>[] = [];
-  const holds: Entry<HoldDoc>[] = [];
+  const holds: Hold[] = [];
   const pacts: Entry<PactDoc>[] = [];
   for (const doc of docs) {
     const d = doc.data;
@@ -144,7 +170,9 @@ export function resolveDeal(slot: string, docs: readonly { id: string; data: unk
     else if (d.k === 'swap' && typeof d.index === 'number' && typeof d.replaces === 'string' && validCard(d.card)) {
       swaps.push({ id: doc.id, data: d as unknown as SwapDoc });
     } else if (d.k === 'hold' && typeof d.index === 'number' && typeof d.promptId === 'string') {
-      holds.push({ id: doc.id, data: d as unknown as HoldDoc });
+      holds.push(...holdsOf(doc.id, d as unknown as HoldDoc));
+    } else if (d.k === 'released' && typeof d.index === 'number') {
+      holds.push(...holdsOf(doc.id, d as unknown as ReleasedDoc));
     } else if (d.k === 'pact') pacts.push({ id: doc.id, data: d as unknown as PactDoc });
   }
 
@@ -163,22 +191,16 @@ export function resolveDeal(slot: string, docs: readonly { id: string; data: unk
 
   const candidates = bases.map((base) => {
     const cards = resolveBase(base, swaps, holds);
-    let firstHold = Infinity;
-    for (const c of cards) {
-      if (!c.held) continue;
-      for (const h of holds) {
-        if (h.data.index === c.index && h.data.promptId === c.card.prompt.id) firstHold = Math.min(firstHold, h.data.at);
-      }
-    }
-    return { base, cards, firstHold };
+    const answered = holds.filter((h) => cards.some((c) => c.index === h.index && c.card.prompt.id === h.promptId));
+    const active = answered.filter((h) => h.to === Infinity);
+    const counting = active.length > 0 ? active : answered;
+    return {
+      base, cards, rank: active.length > 0 ? 0 : answered.length > 0 ? 1 : 2,
+      firstHold: counting.reduce((min, h) => Math.min(min, h.from), Infinity),
+    };
   });
-  candidates.sort((x, y) => {
-    const xh = Number.isFinite(x.firstHold);
-    const yh = Number.isFinite(y.firstHold);
-    if (xh !== yh) return xh ? -1 : 1;                                   // held bases beat unheld ones
-    if (xh && x.firstHold !== y.firstHold) return x.firstHold - y.firstHold;   // earliest hold wins
-    return byAtThenId(x.base, y.base);                                   // then earliest base, then smaller id
-  });
+  // Held bases beat ones that were held once, and those beat untouched ones; then the earliest hold, base and id.
+  candidates.sort((x, y) => (x.rank - y.rank) || (x.firstHold === y.firstHold ? 0 : x.firstHold - y.firstHold) || byAtThenId(x.base, y.base));
   const chosen = candidates[0]!;
   const passed: string[] = [];
   for (const c of chosen.cards) for (const p of c.passed) if (!passed.includes(p.prompt.id)) passed.push(p.prompt.id);

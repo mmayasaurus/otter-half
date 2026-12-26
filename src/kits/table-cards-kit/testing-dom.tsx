@@ -47,9 +47,9 @@ export function button(host: Element, name: string | RegExp): HTMLButtonElement 
 
 export const click = (el: Element): void => act(() => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) as unknown as void);
 
-export function pointer(el: Element, type: string, x: number, y: number): void {
+export function pointer(el: Element, type: string, x: number, y: number, more: PointerEventInit = {}): void {
   act(() => {
-    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', clientX: x, clientY: y }));
+    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, ...more }));
   });
 }
 

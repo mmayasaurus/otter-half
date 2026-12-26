@@ -9,7 +9,11 @@ import { ResponseTray } from './ResponseTray';
 import { SwipeStack } from './SwipeStack';
 import type { PairState } from './types';
 
-const posted = vi.hoisted(() => ({ calls: [] as { target: unknown; text?: string }[], removed: [] as string[] }));
+const posted = vi.hoisted(() => ({ calls: [] as { target: unknown; text?: string }[], removed: [] as string[], kept: {} as Record<string, unknown>, undo: undefined as undefined | (() => void) }));
+vi.mock('@/core/ui', async (original) => ({
+  ...(await original<object>()),
+  toast: (_t: string, o?: { action?: { onClick(): void } }) => { posted.undo = o?.action?.onClick; },
+}));
 vi.mock('@/kits/us-common-kit', () => ({
   refKey: (r: UsRef) => `${r.module}:${r.kind}:${r.id}`,
   postComment: (target: unknown, c: { text?: string }) => { posted.calls.push({ target, text: c.text }); return Promise.resolve('c1'); },
@@ -22,10 +26,10 @@ vi.mock('@/core/services', async (original) => {
   const { useState } = await import('react');
   return {
     ...(await original<object>()),
-    settings: { getMine: (_k: string, fallback: unknown) => fallback },
-    useMySetting: (_k: string, fallback: unknown) => {
-      const [v, set] = useState(fallback);
-      return [v, (next: unknown) => { set(next); return Promise.resolve(); }];
+    settings: { getMine: (k: string, fallback: unknown) => posted.kept[k] ?? fallback },
+    useMySetting: (k: string, fallback: unknown) => {
+      const [v, set] = useState(posted.kept[k] ?? fallback);
+      return [v, (next: unknown) => { posted.kept[k] = next; set(next); return Promise.resolve(); }];
     },
   };
 });
@@ -45,6 +49,7 @@ const button = (name: string | RegExp): HTMLButtonElement => {
   return hit;
 };
 const press = async (el: Element): Promise<void> => { await act(async () => { (el as HTMLElement).click(); await Promise.resolve(); }); };
+const wait = (ms: number): void => act(() => { vi.advanceTimersByTime(ms); });
 const spoken = (): string => host.querySelector('[role=status]')?.textContent ?? '';
 
 beforeEach(() => {
@@ -54,6 +59,7 @@ beforeEach(() => {
   root = createRoot(host);
   posted.calls.length = 0;
   posted.removed.length = 0;
+  posted.kept = {};
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -78,6 +84,20 @@ describe('ResponseTray', () => {
     expect(host.textContent).toContain('You replied');
     await press(button('Say more'));
     expect(host.querySelectorAll('[data-reply]')).toHaveLength(3);
+  });
+  it('Undo takes back that reply only: after a second one, the first still counts', async () => {
+    show(<ResponseTray target={target} by="b" />);
+    await press(host.querySelector('[data-reply=validate]')!);
+    wait(500);
+    const first = JSON.stringify(posted.kept);
+    await press(button('Say more'));
+    await press(host.querySelector('[data-reply=care]')!);
+    wait(500);
+    await act(async () => { posted.undo?.(); await Promise.resolve(); await Promise.resolve(); });
+    expect(posted.removed).toEqual(['c1']);
+    expect(JSON.stringify(posted.kept)).toBe(first);
+    expect(host.textContent).toContain('You replied');
+    show(<i />);
   });
   it('shows up to three of my own follow-ups, and other words on request', async () => {
     show(<ResponseTray target={target} by="b" askMore={['One?', 'Two?', 'Three?', 'Four?']} />);
@@ -112,13 +132,54 @@ describe('SwipeStack', () => {
     await press(button('Yes'));
     expect(spoken()).toBe('Yes to Kayak. Next: Soup.');
     expect(group().getAttribute('aria-label')).toBe('Card 2 of 3: Soup');
+    wait(300);
     await press(button('Not this one'));
-    await press(button('Later'));
-    expect(votes).toEqual(['Kayak:yes', 'Soup:no', 'Stars:later']);
+    wait(300);
+    await press(button('Yes'));
+    expect(votes).toEqual(['Kayak:yes', 'Soup:no', 'Stars:yes']);
     expect(empty).not.toHaveBeenCalled();
-    act(() => { vi.advanceTimersByTime(250); });
+    wait(250);
     expect(empty).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain("That's the whole pile.");
+  });
+  it('a double tap votes once: nobody has seen the next card yet', async () => {
+    const { votes } = setup();
+    await press(button('Yes'));
+    await press(button('Yes'));
+    key('ArrowRight');
+    expect(votes).toEqual(['Kayak:yes']);
+    wait(300);
+    await press(button('Yes'));
+    expect(votes).toEqual(['Kayak:yes', 'Soup:yes']);
+  });
+  it('Later on the only card brings it back instead of ending the pile', async () => {
+    const votes: string[] = [];
+    const empty = vi.fn();
+    show(<SwipeStack cards={['kayak']} keyOf={(c) => c} renderCard={(c) => c} onVote={(c, v) => votes.push(`${c}:${v}`)} onEmpty={empty} />);
+    await press(button('Later'));
+    expect(spoken()).toBe("kayak stays: it's the only one left.");
+    wait(300);
+    expect(top()).toBe('kayak');
+    expect(host.textContent).toContain('This one came round again.');
+    expect(empty).not.toHaveBeenCalled();
+    await press(button('Not this one'));
+    wait(300);
+    expect(votes).toEqual(['kayak:later', 'kayak:no']);
+    expect(empty).toHaveBeenCalledTimes(1);
+  });
+  it('an undo before the last card is gone means the pile never ended; leaving the screen after a last vote does', async () => {
+    const last = (empty: () => void, on = true): void => show(on
+      ? <SwipeStack cards={['kayak']} keyOf={(c) => c} renderCard={(c) => c} onVote={() => {}} onUndo={() => {}} onEmpty={empty} /> : <i />);
+    const empty = vi.fn();
+    last(empty);
+    await press(button('Yes'));
+    wait(100);
+    await press(button('Undo'));
+    wait(500);
+    expect(empty).not.toHaveBeenCalled();
+    await press(button('Not this one'));
+    last(empty, false);
+    expect(empty).toHaveBeenCalledTimes(1);
   });
   it('offers Later and speaks the key when the feature sets nothing', async () => {
     const votes: string[] = [];
@@ -130,15 +191,17 @@ describe('SwipeStack', () => {
   it('completes with the keyboard alone, and Backspace restores exactly the last card, once', () => {
     const { votes, undone } = setup();
     key('ArrowRight');
+    wait(300);
     key('ArrowUp');
     expect(top()).toBe('Stars');
     key('Backspace');
     key('Backspace');
     expect(undone).toEqual(['Soup']);
     expect(top()).toBe('Soup');
-    key('ArrowLeft');
-    key('ArrowLeft');
-    key('ArrowLeft');
+    for (let i = 0; i < 3; i++) {
+      key('ArrowLeft');
+      wait(300);
+    }
     expect(votes).toEqual(['Kayak:yes', 'Soup:later', 'Soup:no', 'Stars:no']);
   });
 });
@@ -189,6 +252,51 @@ describe('SealedPairView', () => {
     show(<i />);
     expect(actions.markSeen).toHaveBeenCalledTimes(1);
     expect(onRevealed).toHaveBeenCalledTimes(1);
+  });
+  it('opens by itself when asked to: once, like a tap, and a tap first wins', async () => {
+    const onRevealed = vi.fn();
+    const auto = (state: S, on = true): void => show(on ? <SealedPairView state={state} actions={actions} openAfterMs={400} onRevealed={onRevealed} renderBody={(b) => <p>{b.text}</p>} /> : <i />);
+    actions.markSeen.mockClear();
+    auto({ ready: true, status: 'both', waiting: 'sync', mine, theirs: { exists: true } });
+    wait(2000);
+    expect(actions.markSeen).not.toHaveBeenCalled();
+    auto(both);
+    wait(390);
+    expect(() => button('Open together')).not.toThrow();
+    wait(20);
+    expect(() => button('Open together')).toThrow();
+    wait(3000);
+    expect([actions.markSeen, onRevealed].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+    auto(both, false);
+    auto(both);
+    await press(button('Open together'));
+    wait(3000);
+    expect(onRevealed).toHaveBeenCalledTimes(2);
+    auto(both, false);
+    auto(both);
+    wait(100);
+    auto(both, false); // left before it began
+    wait(3000);
+    expect(onRevealed).toHaveBeenCalledTimes(2);
+  });
+  it('another pair in the same place starts closed, whatever the last one was doing', async () => {
+    view({ ...both, pairId: 'mon' });
+    await press(button('Open together'));
+    wait(1500);
+    expect(host.textContent).toContain('their words');
+    view({ ...both, pairId: 'tue' });
+    expect(host.textContent).not.toContain('their words');
+    expect(() => button('Open together')).not.toThrow();
+  });
+  it('an answer that arrives after I deleted mine can be read', async () => {
+    actions.markSeen.mockClear();
+    const late: S = { ...both, mine: { ...both.mine!, body: undefined, removed: true } };
+    view(late);
+    expect(host.textContent).not.toContain('their words');
+    await press(button('Read it'));
+    expect(actions.markSeen).toHaveBeenCalledTimes(1);
+    view({ ...late, status: 'revealed', seenAt: 1 });
+    expect(host.textContent).toContain('their words');
   });
   it('only offers what is possible', () => {
     view({ ready: true, status: 'mine-only', mine });

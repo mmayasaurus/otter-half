@@ -1,3 +1,4 @@
+import type { Member } from '@/core/sdk';
 import { describe, expect, it } from 'vitest';
 import { pebbles } from './bench/pebbles';
 import { defaultDraft, defaultLevel, offeredModes, rememberChoice, seatOfMember, toOptions } from './newMatch';
@@ -84,8 +85,9 @@ describe('toOptions', () => {
 });
 
 it('seatOfMember: who joined first, then the smaller id', () => {
-  const a = { id: 'a', joinedAt: 5 };
-  const b = { id: 'b', joinedAt: 3 };
+  const who = (id: string, joinedAt: number): Member => ({ id, joinedAt, name: id, color: '#2f8f83', otter: {} as Member['otter'] });
+  const a = who('a', 5);
+  const b = who('b', 3);
   expect([seatOfMember(a, b), seatOfMember(b, a)]).toEqual([1, 0]);
   expect([seatOfMember(a, { ...b, joinedAt: 5 }), seatOfMember({ ...b, joinedAt: 5 }, a)]).toEqual([0, 1]);
   expect(seatOfMember(a, null)).toBe(0);

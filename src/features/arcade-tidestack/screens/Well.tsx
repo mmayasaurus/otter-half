@@ -1,6 +1,6 @@
 // One Well, Two Paws: three pieces a turn in one shared well. My turn, their turn, and Home Cove.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { ArrowUpToLine, History, PawPrint, Undo2, Waves } from 'lucide-react';
 import { celebrate, haptics } from '@/core/fx';
@@ -15,12 +15,25 @@ import { COPY, SAY, WAITING_LINES, pick, stageArrival, stageName } from '../cont
 import { beforeLast, piecesToRise, placements, type CoopState, type WellDoc } from '../coop';
 import { replayDriver, stillDriver, turnDriver } from '../coopDriver';
 import type { Driver } from '../driver';
+import { useControls } from '../input/prefs';
 import { GAME_ID, NEED, PIECES_PER_TURN, STAGE_COUNT } from '../rules';
 import { PlaySurface } from '../surface';
 import { TURN_KEY, outcomeLine, stagesOfLast, useDeparture, useVoyage, type PassOutcome, type Voyage } from '../voyage';
 
 const BANNER_MS = 2400;
+const SHORT_SCREEN = 720;
 const SEEN_PREF = `${GAME_ID}.seen`;
+
+const onResize = (cb: () => void): (() => void) => {
+  window.addEventListener('resize', cb);
+  return () => window.removeEventListener('resize', cb);
+};
+/** A short phone with thumb pads has no height to spare: Lift and Undo move up beside the title. */
+function useTight(): boolean {
+  const [{ scheme }] = useControls();
+  const short = useSyncExternalStore(onResize, () => window.innerHeight < SHORT_SCREEN, () => false);
+  return short && scheme === 'pads';
+}
 
 /** The last turn this phone has watched, so a replay starts by itself only once. */
 const turnId = (doc: Doc<WellDoc>): string => `${doc.id}/${doc.data.turnNo}`;
@@ -238,13 +251,22 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
 
   const watching = replay.driver !== null;
   const placed = placements(turn.actions);
+  const placing = !watching && !turn.done;
+  const inHeader = useTight() && placing;
+  const canUndo = turn.actions.length > 0 && !passing;
   const undo = (
-    <Button variant="secondary" icon={Undo2} disabled={turn.actions.length === 0 || passing} onClick={() => turn.undo()} data-testid="ts-undo">{COPY.well.undo}</Button>
+    <Button variant="secondary" icon={Undo2} disabled={!canUndo} onClick={() => turn.undo()} data-testid="ts-undo">{COPY.well.undo}</Button>
   );
   return (
     <Room
       state={watching ? start : turn.state} placed={watching ? undefined : placed} me={me} stage={stage}
-      actions={doc.data.last && !watching ? <IconButton icon={History} label={COPY.well.watch} onClick={replay.watch} /> : undefined}
+      actions={watching ? undefined : (
+        <>
+          {doc.data.last && <IconButton icon={History} label={COPY.well.watch} onClick={replay.watch} />}
+          {inHeader && <IconButton icon={ArrowUpToLine} label={COPY.well.lift} onClick={() => turn.lift()} data-testid="ts-lift" />}
+          {inHeader && <IconButton icon={Undo2} label={COPY.well.undo} disabled={!canUndo} onClick={() => turn.undo()} data-testid="ts-undo" />}
+        </>
+      )}
     >
       <div className="min-h-0 flex-1">
         <PlaySurface
@@ -254,7 +276,7 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
           overlay={bailed && !watching ? <p className="text-balance rounded-card bg-surface p-3 font-bold shadow-pop" data-testid="ts-bail">{COPY.well.bail}</p> : undefined}
         />
       </div>
-      <div className="flex flex-col gap-2 px-4 pb-safe pt-2" data-testid="ts-turn" data-placed={placed} data-watching={watching}>
+      <div className={cx('flex flex-col gap-2 px-4', inHeader ? 'min-h-2 pb-safe' : 'pb-safe-4 pt-2')} data-testid="ts-turn" data-placed={placed} data-watching={watching}>
         {watching ? (
           <>
             <p className="text-center font-bold">{COPY.well.watching(partner.name)}</p>
@@ -268,7 +290,7 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
               <Button className="min-w-0 flex-1" loading={passing} disabled={voyage.leaving} onClick={pass} data-testid="ts-pass">{COPY.well.pass(partner.name)}</Button>
             </div>
           </>
-        ) : (
+        ) : inHeader ? null : (
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" icon={ArrowUpToLine} onClick={() => turn.lift()} data-testid="ts-lift">{COPY.well.lift}</Button>
             {undo}
@@ -301,7 +323,7 @@ function TheirTurn({ doc, state, me, partner }: { doc: Doc<WellDoc>; state: Coop
           say={watching ? by : SAY.theirTurn(partner.name)}
         />
       </div>
-      <div className="flex flex-col gap-2 px-4 pb-safe pt-2" data-testid="ts-waiting" data-watching={watching}>
+      <div className="flex flex-col gap-2 px-4 pb-safe-4 pt-2" data-testid="ts-waiting" data-watching={watching}>
         <p className="text-balance text-center font-bold">{watching ? by : line}</p>
         <div className="grid grid-cols-2 gap-2">
           <Button variant="secondary" size="sm" onClick={() => nav.go('/play/endless')}>{COPY.well.endless}</Button>

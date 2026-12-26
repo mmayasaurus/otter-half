@@ -5,10 +5,12 @@ import { useAlmanacSettings, useRaftDay } from '@/core/almanac';
 import { useLocalDay, usePawHold, useTideChart } from '@/core/days';
 import { useStat } from '@/core/keepsakes';
 import { SEALED } from '@/core/copy';
+import { useWakeTotals } from '@/core/feed';
 import { useInbox } from '@/core/notify';
 import { ShellBlocks } from '@/core/registry';
 import { useBond, useUnlock } from '@/core/rewards';
 import { useConnection, useSession } from '@/core/sdk';
+import { useRecentlyPlayed } from '@/core/services';
 import type { FavouriteQuestionFn, FreshItem, RecapSourceProps, RecapWiring, SuggestionCandidate } from '../types';
 import { MODULE_ID, RECAP_CONFIG } from '../config';
 import { useEngine } from '../hooks';
@@ -73,12 +75,13 @@ function Host({ wiring }: { wiring: RecapWiring }) {
   const today = useLocalDay();
   const raftDay = useRaftDay();
   const [almanac] = useAlmanacSettings();
+  const wake = useWakeTotals();
+  const played = useRecentlyPlayed(1000);
   const stats = {
     'meta.pairs.question': useStat('meta.pairs.question'),
     'meta.together': useStat('meta.together'),
-    'meta.wake.moments': useStat('meta.wake.moments'),
-    'meta.wake.reactions': useStat('meta.wake.reactions'),
-    'meta-recap.kept': useStat('meta-recap.kept'),
+    'meta.wake.moments': wake.moments,
+    'meta.wake.reactions': wake.reactions,
   };
   const features = safely('the feature list', wiring.useFeatures, []);
   const hiddenModules = safely('the hidden list', wiring.useHiddenModules, []);
@@ -101,6 +104,7 @@ function Host({ wiring }: { wiring: RecapWiring }) {
       stats,
       waiting: top ? { title: top.sealed ? SEALED.title : top.displayTitle, link: top.sealed ? '/inbox' : top.link } : null,
       features,
+      tried: played.map((x) => x.feature),
       hiddenModules,
       suggestions: [...wiredSuggestions, ...Object.values(offers.suggestions).flat()],
       fresh: [...wiredFresh, ...Object.values(offers.fresh).flat()],

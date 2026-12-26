@@ -6,6 +6,9 @@ import { buildSnapshot, initialWatchState, isInkMsg, newSessionId, watchReduce, 
 import type { InkMsg, WatchState } from './liveProtocol';
 import type { Drawing, Stroke } from './types';
 
+// Plain computing, no waiting: on a crowded machine it can take longer than the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
+
 const S = 'aaaaaa';
 const A: Stroke = { color: 1, width: 1, t: 0, pts: [10, 10, 0, 90, 90, 20] };
 const B: Stroke = { color: 2, width: 0, t: 100, pts: [20, 10, 0, 95, 90, 20, 99, 99, 20] };

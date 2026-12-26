@@ -1,7 +1,6 @@
 // Two clams side by side, one friendly line, the actions, and the opening ceremony (spec 3.2, section 8). It takes
 // state and actions as props and keeps nothing but the ceremony, so it renders anywhere.
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { now } from '@/core/sdk';
 import { useReducedMotion } from '@/core/fx';
 import { Button, OtterAvatar, confirmDialog, cx, toast, type OtterMood } from '@/core/ui';
 import { ClamArt, TeaserTag, type ClamState } from './Clam';
@@ -10,6 +9,7 @@ import { sealErrorMessage } from './errors';
 import { juice } from './fx';
 import { pairScene } from './pair-view-logic';
 import { usePeople, type Person } from './people';
+import { gateNow } from './platform';
 import type { MemberId, PairState, SealedPair } from './types';
 import { useTimeline } from './use-timeline';
 import './seal.css';
@@ -23,13 +23,23 @@ export interface SealedPairViewProps<T> {
   onRevealed?(): void;
   allowSendNow?: boolean;
   quiet?: boolean;
+  /**
+   * Starts the opening by itself this many ms after the pair becomes openable, exactly as a tap would, once per mount.
+   * For the moment right after someone seals the second part. Default: wait for the tap.
+   */
+  openAfterMs?: number;
   labels?: { waiting?: string; sendNow?: string; open?: string };
 }
 
 /** Where the ceremony is: wobbling, lids up, my note out, both notes out. */
 type Phase = 'wobble' | 'open' | 'mine' | 'both';
 
+/** One view per pair: moving on to another pair starts afresh, so a finished ceremony never carries over to it. */
 export function SealedPairView<T>(p: SealedPairViewProps<T>): JSX.Element {
+  return <PairCard key={p.state.pairId ?? ''} {...p} />;
+}
+
+function PairCard<T>(p: SealedPairViewProps<T>): JSX.Element {
   const { state, actions, quiet } = p;
   const { me, partner } = usePeople();
   const still = useReducedMotion();
@@ -45,7 +55,7 @@ export function SealedPairView<T>(p: SealedPairViewProps<T>): JSX.Element {
     late.current = { onRevealed: p.onRevealed, markSeen: actions?.markSeen };
   });
 
-  const scene = pairScene(state, { name: partner.name, now: now(), quiet, waiting: p.labels?.waiting });
+  const scene = pairScene(state, { name: partner.name, now: gateNow(), quiet, waiting: p.labels?.waiting });
   const arrivals = useArrivals(state, fx);
 
   const openTogether = (): void => {
@@ -67,6 +77,7 @@ export function SealedPairView<T>(p: SealedPairViewProps<T>): JSX.Element {
       { at: 600, run: () => setPhase('mine') }, { at: 680, run: () => setPhase('both') }, end,
     ]);
   };
+  useAutoOpen(scene.open === 'together' && !!actions && !phase ? p.openAfterMs : undefined, openTogether);
   const openLetter = (): void => {
     fx.sound('flip');
     fx.touch('light');
@@ -110,6 +121,7 @@ export function SealedPairView<T>(p: SealedPairViewProps<T>): JSX.Element {
   const tagRow = tags && !!(state.mine?.teaser || state.theirs?.teaser); // keeps both clams level when only one has a word
   const enter = phase ? 'sk-unroll' : undefined;
   const line = running ? '' : scene.line;
+  const bothOpen = state.status === 'revealed' && !state.mine?.removed && !state.theirs?.removed;
 
   const minor: ReactNode[] = [];
   if (!phase && scene.canChange && p.onEdit) minor.push(<Button key="edit" size="sm" variant="ghost" onClick={p.onEdit}>{PAIR_ACTIONS.edit}</Button>);
@@ -128,11 +140,11 @@ export function SealedPairView<T>(p: SealedPairViewProps<T>): JSX.Element {
           <Side person={me} name="You" clam={mineClam} glow={scene.glowMine && !phase} sealed={!!state.mine && !state.mine.removed}
             idle={!quiet && !phase && state.status === 'mine-only' ? 'breathe' : undefined} wobble={phase === 'wobble'} lean={phase !== null}
             teaser={tags ? state.mine?.teaser : undefined} tagRow={tagRow} removed={state.mine?.removed}
-            mood={phase || state.status === 'revealed' ? 'happy' : 'calm'} emptied={showMine} />
+            mood={phase || bothOpen ? 'happy' : 'calm'} emptied={showMine} />
           <Side key={arrivals} person={partner} name={partner.name} clam={theirClam} mirror glow={scene.glowTheirs && !phase} sealed={!!state.theirs && !state.theirs.removed}
             idle={!quiet && state.status === 'mine-only' ? 'bob' : undefined} wobble={phase === 'wobble'} lean={phase !== null} drop={arrivals > 0}
             teaser={tags ? state.theirs?.teaser : undefined} tagRow={tagRow} removed={state.theirs?.removed}
-            mood={state.status === 'mine-only' ? 'sleepy' : phase || state.status === 'revealed' ? 'happy' : 'calm'} emptied={showTheirs} />
+            mood={state.status === 'mine-only' ? 'sleepy' : phase || bothOpen ? 'happy' : 'calm'} emptied={showTheirs} />
         </div>
       </div>
 
@@ -173,6 +185,24 @@ export function SealedPairView<T>(p: SealedPairViewProps<T>): JSX.Element {
       </div>
     </section>
   );
+}
+
+/** Runs `open` once, `after` ms from when it became possible. A tap, or leaving, makes `after` undefined and cancels it. */
+function useAutoOpen(after: number | undefined, open: () => void): void {
+  const latest = useRef(open);
+  const done = useRef(false);
+  useEffect(() => {
+    latest.current = open;
+  });
+  useEffect(() => {
+    if (after === undefined || done.current) return;
+    const timer = setTimeout(() => {
+      if (document.visibilityState === 'hidden') return; // nobody is looking: the button is still there
+      done.current = true;
+      latest.current();
+    }, after);
+    return () => clearTimeout(timer);
+  }, [after]);
 }
 
 /** Counts how often the partner's part has turned up while this view was on screen, and plays both seal sounds. */

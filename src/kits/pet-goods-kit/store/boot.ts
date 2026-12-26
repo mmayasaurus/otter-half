@@ -45,6 +45,9 @@ export interface Boot {
   settle(): Promise<boolean>;
 }
 
+/** How often something that got no answer is tried again while there seems to be a signal. */
+export const RETRY_MS = 5_000;
+
 /** Thrown inside a compare-and-set to leave the document alone: it is no longer held by me. */
 class NotHeld extends Error {}
 
@@ -55,15 +58,22 @@ export function makeBoot(d: GoodsDeps, cache: Cache, isBuying: () => boolean): B
   const waiting = new Set<string>();
   let settling: Promise<boolean> | null = null;
 
-  /** Runs `job` once when the signal is back; asking twice for the same thing waits once. */
+  /**
+   * Runs `job` once when the signal is back; asking twice for the same thing waits once. The signal may have returned
+   * while the failing request was still running out of time, or never have looked gone at all, so listening for the
+   * change is not enough: a slow tick looks as well.
+   */
   function whenBack(what: string, job: () => Promise<unknown>): void {
     if (waiting.has(what)) return;
     waiting.add(what);
-    const stop = d.onOnline(() => {
+    const go = (): void => {
       stop();
+      clearInterval(tick);
       waiting.delete(what);
       job().catch((e: unknown) => d.report(what, e));
-    });
+    };
+    const stop = d.onOnline(go);
+    const tick = setInterval(() => { if (d.online()) go(); }, RETRY_MS);
   }
 
   /** Lifts my hold for good. Compare-and-set, because a late merge would bring back a claim that was undone elsewhere. */

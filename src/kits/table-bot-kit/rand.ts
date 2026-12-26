@@ -14,9 +14,17 @@ export interface Streams {
   delay: RandFn;
 }
 
-/** Forks depend only on the seed and the label, so the amount of searching never shifts the other draws. */
-export function streamsFor(seed: string, level: BotLevel, seat: Seat, purpose: Purpose): Streams {
-  const base = rng(seedFrom('tide', seed, level, seat, purpose));
+/**
+ * The one number all of a decision's randomness grows from. The page works it out and gives the worker only this,
+ * so the match seed inside `seed` stays where it is.
+ */
+export function decisionKey(seed: string, level: BotLevel, seat: Seat, purpose: Purpose): number {
+  return seedFrom('tide', seed, level, seat, purpose);
+}
+
+/** Forks depend only on the key and the label, so the amount of searching never shifts the other draws. */
+export function streamsFor(key: number): Streams {
+  const base = rng(key);
   const stream = (label: string): RandFn => {
     const r = base.fork(label);
     return () => r.next();

@@ -1,11 +1,11 @@
-// The view of the gallery's table, wired the way a game wires the kit: shown state, animator, swap and release together.
+// The view of the gallery's table. There is no shell here to hand it one batch of events at a time, so it keeps the
+// position on show itself, and swaps and releases together. A game under the shell uses the README's wiring instead.
 import { useEffect, useRef, useState } from 'react';
 import { Button, toast } from '@/core/ui';
 import { Hand } from './Hand';
 import { OpponentHand } from './OpponentHand';
 import { Pile } from './Pile';
 import { useCardAnimator } from './animator';
-import { topOf } from './deck';
 import { stepsBetween, type TableMove, type TableState } from './sandboxTable';
 import { useCardStyle } from './style';
 import type { Seat } from './types';
@@ -71,7 +71,7 @@ export function SandboxTable(p: {
         <Pile label="Stock" faceDown count={shown.stock.length} action="Draw" glow={canDraw} disabled={!canDraw} onTap={draw('stock')} />
         <Pile
           label="Discard"
-          top={topOf(shown.discard)}
+          cards={shown.discard}
           count={shown.discard.length}
           action={canDiscard ? 'Let go' : 'Take'}
           glow={canDiscard && sel.lifted !== null}

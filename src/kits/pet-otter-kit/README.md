@@ -124,6 +124,9 @@ Paddler" from `setGrowth`. No other module should post them again.
   merges just the change. This keeps a new phone from replacing an otter you already have.
 - **Creator**: the pronoun choice uses radio buttons, since `SegmentedControl` takes at most four options. The leaning
   has a "Wait and see" option.
+- **Performance target not yet shown**: the spec asks for a median frame under 20 ms at 4x CPU throttling while a pacer
+  drives `breath`. On a heavily loaded machine that scene measured 66.8 ms, the same as with no pacer (66.6 ms). Measure
+  `?part=perf` again on a quiet machine or a real phone.
 - `traitDay.fromPartner` was added to the document. It counts the partner nudges applied that day.
 - An otter's description mentions its face only when `face` is passed.
 

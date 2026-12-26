@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, type ReactNode } from 'react';
+import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,6 +34,7 @@ import {
   BottleEditor, CardMenu, ComfortPanel, DeckCompleteCeremony, DeckProgress, PackShelf, bottleSlot, useCustomCards, useDeck,
   useDeckTotals, useResolved, type Deck, type DeckHandle,
 } from '../index';
+import { ceremonyText } from '../constants';
 import { CUSTOM } from '../store/keys';
 import { FENCES, setAvoid, setFence } from '../store/fenceStore';
 import { readFlags } from '../store/flags';
@@ -281,7 +282,7 @@ describe('CardMenu', () => {
 
 describe('BottleEditor', () => {
   const slot = bottleSlot('party-deep-dive.cards')!;
-  const box = () => all('textarea')[0];
+  const box = () => all<HTMLTextAreaElement>('textarea')[0];
 
   it('checks the length in code points and explains what is wrong', async () => {
     const host = await phone(ROBIN, <BottleEditor slot={slot} />);
@@ -313,6 +314,25 @@ describe('BottleEditor', () => {
     await until(() => expect(seen).toEqual({ waiting: 1, text: '[]' }));
   });
 
+  it('makes one bottle of a double tap, and is ready for the next one', async () => {
+    const host = await phone(ROBIN, <BottleEditor slot={slot} />);
+    const submitTwice = () => act(async () => {
+      const form = all('form', host)[0];
+      for (let i = 0; i < 2; i++) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    const texts = () => raft.raft.dump(CUSTOM).map(({ row }) => row.data.text);
+    await submitTwice(); // refused, and not stuck afterwards
+    await until(() => expect(host.textContent).toContain("A few more words and it's a card."));
+    await type(box(), 'What is worth keeping?');
+    await submitTwice();
+    await until(() => expect(texts()).toEqual(['What is worth keeping?']));
+    await until(() => expect(box().value).toBe('')); // the bottle has drifted off
+    expect(texts()).toHaveLength(1);
+    await type(box(), 'And what is not?');
+    await submitTwice();
+    await until(() => expect(texts()).toEqual(['What is worth keeping?', 'And what is not?']));
+  });
+
   it('stops at thirty waiting bottles', async () => {
     for (let i = 0; i < 30; i++) {
       await raft.phones[ROBIN.id].batch([{ op: 'set', coll: CUSTOM, id: `w${i}`,
@@ -325,28 +345,95 @@ describe('BottleEditor', () => {
 });
 
 describe('DeckCompleteCeremony', () => {
+  const dialog = () => all('[role="dialog"]')[0];
+  /** One partner finishes a deck and sees the ceremony the way features show it: while the flag is up. */
+  async function finished(deck: Deck<Line>) {
+    const a: { handle?: DeckHandle<Line> } = {};
+    const closed = vi.fn();
+    const away: { go?: () => void } = {};
+    function Stage() {
+      const [here, setHere] = useState(true);
+      const { justCompletedCycle } = useDeck(deck);
+      away.go = () => setHere(false);
+      return here && justCompletedCycle ? <DeckCompleteCeremony deck={deck as Deck<unknown>} onClose={closed} /> : null;
+    }
+    await phone(ROBIN, <><Peek deck={deck} out={a} /><Stage /></>);
+    await until(() => expect(a.handle?.status).toBe('ready'));
+    for (let i = 0; i < 9; i++) await act(async () => { await a.handle!.deal(5); });
+    await until(() => expect(page()).toContain('You finished the deck.'));
+    return { a, closed, away };
+  }
+
   it('plays once for each partner', async () => {
     const deck = testDeck([pack(lineCards(45))]);
-    const a: { handle?: DeckHandle<Line> } = {};
     const b: { handle?: DeckHandle<Line> } = {};
     const totals: { decksCompleted?: number } = {};
     function Total() { totals.decksCompleted = useDeckTotals().decksCompleted; return null; }
-    const closed = vi.fn();
-    function Stage() { return useDeck(deck).justCompletedCycle ? <DeckCompleteCeremony deck={deck as Deck<unknown>} onClose={closed} /> : null; }
-    await phone(ROBIN, <><Peek deck={deck} out={a} /><Total /><Stage /></>);
-    await phone(SAGE, <Peek deck={deck} out={b} />);
-    await until(() => expect([a.handle?.status, b.handle?.status]).toEqual(['ready', 'ready']));
-    for (let i = 0; i < 9; i++) await act(async () => { await a.handle!.deal(5); });
-    await settle(1000);
-    await until(() => expect(a.handle!.justCompletedCycle).toBe(true));
+    const { a, closed } = await finished(deck);
+    await phone(SAGE, <><Peek deck={deck} out={b} /><Total /></>);
     await until(() => expect(b.handle!.justCompletedCycle).toBe(true));
-    await until(() => expect(page()).toContain('You finished the deck.'));
-    await until(() => expect(page()).toContain('The second tide is in'));
+    await until(() => expect(page()).toContain('The second tide is in: reshuffled and ready.'));
+    expect(page()).not.toContain('washed up'); // this deck takes no bottles
     await until(() => expect(fx.parties).toBe(1));
-    await click(() => named('Bring in the tide'), 750);
+    await click(() => named('Bring in the tide'));
     await until(() => expect(a.handle!.justCompletedCycle).toBe(false));
-    await until(() => expect(b.handle!.justCompletedCycle).toBe(true));
+    await until(() => expect(closed).toHaveBeenCalledOnce());
+    await until(() => expect(dialog()).toBeUndefined());
+    expect(b.handle!.justCompletedCycle).toBe(true);
     expect(totals.decksCompleted).toBe(1);
     expect(raft.tides).toHaveLength(1);
+  });
+
+  it('lets the tide run out before it goes, however often it is tapped', async () => {
+    const { a, closed } = await finished(testDeck([pack(lineCards(45))]));
+    const main = await until(() => named('Bring in the tide'));
+    const from = performance.now();
+    let gone = 0;
+    const watch = new MutationObserver(() => { if (!dialog()) gone ||= performance.now() - from; });
+    watch.observe(document.body, { childList: true, subtree: true });
+    await click(main);
+    await click(main);
+    // Read together: whatever the machine does, the flag outlives the first moment and the dialog goes after it.
+    if (performance.now() - from < 500) {
+      expect(a.handle!.justCompletedCycle).toBe(true);
+      expect(dialog()).toBeDefined();
+    }
+    await until(() => expect(a.handle!.justCompletedCycle).toBe(false));
+    await until(() => expect(dialog()).toBeUndefined());
+    watch.disconnect();
+    expect(gone).toBeGreaterThan(600);
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it('counts as seen when its screen goes away half-way through the farewell, and not before one', async () => {
+    const deck = testDeck([pack(lineCards(45))]);
+    const { a, away } = await finished(deck);
+    const main = await until(() => named('Bring in the tide'));
+    await act(async () => {
+      main.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      away.go!();
+    });
+    await until(() => expect(a.handle!.justCompletedCycle).toBe(false));
+
+    raft = new PretendRaft();
+    const second = await finished(testDeck([pack(lineCards(45))]));
+    await act(async () => { second.away.go!(); });
+    await settle(100);
+    expect(second.a.handle!.justCompletedCycle).toBe(true);
+  });
+
+  it('names the tide in a whole sentence, and bottles only when there are any', () => {
+    expect(ceremonyText('Splits', 2, true)).toBe('Every card in Splits has had its turn. The second tide is in: reshuffled, with a few more bottles in the mix.');
+    expect(ceremonyText('Splits', 4, false)).toBe('Every card in Splits has had its turn. Tide 4 is in: reshuffled and ready.');
+  });
+
+  it('shows the bottles of a deck that takes them', async () => {
+    const slot = bottleSlot('party-deep-dive.cards')!;
+    await raft.phones[SAGE.id].batch([{ op: 'set', coll: CUSTOM, id: 'w1',
+      data: { deckId: slot.deckId, authorId: SAGE.id, text: 'A question for later', sealed: true, createdAt: 1 } }]);
+    await finished({ def: { ...testDeck([pack(lineCards(40))]).def, id: slot.deckId } });
+    await until(() => expect(page()).toContain('with a few more bottles in the mix.'));
+    expect(page()).toContain('ottle washed up');
+    expect(named('Write a bottle for it')).toBeDefined();
   });
 });

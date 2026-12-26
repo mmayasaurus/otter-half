@@ -294,16 +294,11 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await btn(b, 'Save').click();
     await expect(row(b, 'Water the basil', 'not done')).toBeVisible(slow);
     await goto(b, '/f/pet-cove');
-    const name = b.getByRole('textbox', { name: 'Name', exact: true });
+    // On a first visit the Cove introduces my otter before it shows the day.
     const tick = btn(b, 'Tick Water the basil');
-    await expect(name.or(tick).first()).toBeVisible(slow);
-    if (await name.isVisible()) {
-      await name.fill('Biscuit');
-      await btn(b, 'Hello, Biscuit').click();
-      await btn(b, 'Skip for now').click();
-      await expect(tick.or(btn(b, 'Skip for now')).first()).toBeVisible(slow);
-      if (await btn(b, 'Skip for now').isVisible()) await btn(b, 'Skip for now').click();
-    }
+    const skip = btn(b, 'Skip for now');
+    await expect(skip.or(tick).first()).toBeVisible(slow);
+    if (await skip.isVisible()) await skip.click();
     await tick.click(slow);
     await expect(btn(b, 'Water the basil, done')).toBeVisible(slow);
     await btn(b, 'All of today').click();

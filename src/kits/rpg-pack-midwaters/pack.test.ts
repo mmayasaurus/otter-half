@@ -97,9 +97,9 @@ const gzipped = async (text: string): Promise<number> =>
 const WEIGHT = { plain: 1, bruiser: 1.6, slippery: 0.6, knotty: 2.5 } as const;
 /** The tables of spec 4.4, with the rows the gates changed (README): level and Tangle weight, U1 to U8 then K1 to K3. */
 const TABLE: Record<string, [level: number, weight: number][]> = {
-  ch4: [[14, 3], [14, 2.6], [14, 2.6], [14, 2.2], [14, 2.6], [15, 3.2], [15, 3.2], [15, 2.8], [14, 3.5], [14, 4.1], [15, 4.1]],
-  ch5: [[15, 2.6], [15, 2.6], [15, 2.2], [16, 2.2], [16, 2.2], [16, 2.6], [16, 3.2], [16, 3.2], [15, 3.5], [16, 4.1], [16, 3.5]],
-  ch6: [[17, 2.6], [17, 2.6], [17, 2.6], [17, 2.2], [17, 2.6], [18, 2.8], [18, 2.8], [18, 2.8], [17, 3.5], [17, 3.5], [18, 3.7]],
+  ch4: [[14, 2.6], [14, 2.6], [14, 2.2], [14, 2.2], [14, 2.6], [15, 2.6], [15, 3.2], [15, 2.8], [14, 3.5], [14, 4.1], [15, 4.1]],
+  ch5: [[15, 2.6], [15, 2.6], [15, 2.6], [16, 2.2], [16, 2.2], [16, 2.6], [16, 2.8], [16, 3.2], [15, 3.5], [16, 4.1], [16, 3.5]],
+  ch6: [[17, 2.6], [17, 2.6], [17, 2.6], [17, 2.2], [17, 2.6], [18, 2.2], [18, 2.8], [18, 2.8], [17, 3.5], [17, 3.5], [18, 3.7]],
 };
 const SNARL_LEVEL: Record<string, number> = { ch4: 15, ch5: 17, ch6: 18 };
 
@@ -222,32 +222,34 @@ const holds = (cond: FlagCond[] | undefined, flags: Flags): boolean => (cond ?? 
   return n >= (c.n ?? 0);
 });
 
-/** Walks a scene through every option and every band. Returns the ids of the sections that can be reached. */
-function walk(s: SceneDef, flags: Flags): Set<Id> {
+/** Walks a scene through every option and every band, with an option's flags set from there on. Returns the sections that can be reached. */
+function walk(s: SceneDef, before: Flags): Set<Id> {
   const reached = new Set<Id>();
   let ends = 0;
-  const go = (id: Id, depth: number) => {
+  const go = (id: Id, depth: number, flags: Flags) => {
     if (depth > 12) throw new Error(`${s.id}: goes round and round at ${id}`);
     const at = s.sections.find((x) => x.id === id);
     if (!at) throw new Error(`${s.id}: no section ${id}`);
     reached.add(id);
     for (const [i, b] of at.beats.entries()) {
       if (!holds(b.if, flags)) continue;
-      const next: (Id | undefined)[] = b.k === 'goto' ? [b.to]
-        : b.k === 'check' ? [b.setback, b.mixed, b.clean, b.flourish]
-          : b.k === 'choice' || b.k === 'crossroads' ? b.options.filter((o) => holds(o.if, flags)).map((o) => o.to) : [];
+      const next: { to?: Id | undefined; flags: Flags }[] = b.k === 'goto' ? [{ to: b.to, flags }]
+        : b.k === 'check' ? [b.setback, b.mixed, b.clean, b.flourish].map((to) => ({ to, flags }))
+          : b.k === 'choice' || b.k === 'crossroads'
+            ? b.options.filter((o) => holds(o.if, flags)).map((o) => ({ to: o.to, flags: { ...flags, ...Object.fromEntries((o.set ?? []).map((x) => [x.flag, x.n ?? 1])) } }))
+            : [];
       if (b.k === 'choice' || b.k === 'crossroads') {
         expect(b.options.filter((o) => !o.if && !o.needs).length, `${s.id}: ${b.id} is open to everybody`).toBeGreaterThanOrEqual(2);
       }
       if (next.length > 0) {
         expect(b.if ? i : at.beats.length - 1, `${s.id}.${id}: nothing after the beat that leaves`).toBe(i);
-        next.forEach((to) => to && go(to, depth + 1));
+        next.forEach((n) => n.to && go(n.to, depth + 1, n.flags));
         return;
       }
     }
     ends++;
   };
-  go('start', 0);
+  go('start', 0, before);
   expect(ends, s.id).toBeGreaterThan(0);
   return reached;
 }
@@ -269,10 +271,11 @@ each('%s scenes', (id, ch) => {
   it('can each be walked to the end through every option and band, whatever was decided before', () => {
     const states: Flags[] = [{}, ...[1, 2, 3].map((n) => ({
       arrived: 1, trust: n, logbook: n, spoon: n, told: n, blanket: n, stayed: n, pace: n, 'heard-sorrel': n, 'fourth-song': 1,
-      'short-glue': 1, 'short-string': 1, 'short-towels': 1, 'short-kindling': 1, 'short-oar': 1, 'short-jar': 1,
+      'short-glue': 1, 'short-string': 1, 'short-towels': 1, 'short-kindling': 1, 'short-oar': 1, 'short-jar': 1, 'see-also': Math.min(n, 2), 'half-recipe': Math.min(n, 2), 'half-story': Math.min(n, 2),
     }))];
-    for (const s of ch.scenes) for (const flags of states) {
-      expect([...walk(s, flags)].sort(), s.id).toEqual(s.sections.map((x) => x.id).sort());
+    // Every state gets to an end; the states together see every section.
+    for (const s of ch.scenes) {
+      expect([...new Set(states.flatMap((flags) => [...walk(s, flags)]))].sort(), s.id).toEqual(s.sections.map((x) => x.id).sort());
     }
   });
 
@@ -303,6 +306,37 @@ each('%s scenes', (id, ch) => {
     expect(ch.banter[0]!.exchanges.some((x) => !x.a && !x.b)).toBe(true);
   });
 
+  it('give both heroes a part in every scene of eight beats or more: something to say, or something to do by name', () => {
+    // The two halves of a pair errand are the exception: there a Tender is on an errand of their own.
+    const alone = new Set(ch.quests.flatMap((q) => q.steps.flatMap((x) => (x.goal.k === 'both' ? [x.goal.act] : []))));
+    const quiet = ch.scenes.filter((s) => {
+      const beats = beatsOf(s).filter((b) => b.k !== 'goto' && b.k !== 'give' && !(b.if ?? []).some((c) => c.flag.startsWith('barnaby-')));
+      if (alone.has(s.id) || beats.length < 8 || beats.some((b) => b.k === 'banter')) return false;
+      // What only one result of a check says does not count: most evenings nobody sees it.
+      const results = new Set(beats.flatMap((b) => (b.k === 'check' ? [b.setback, b.mixed, b.clean, b.flourish] : [])));
+      const sure = s.sections.filter((x) => !results.has(x.id)).flatMap((x) => x.beats);
+      const has = (seat: 'a' | 'b') => sure.some((b) => b.k === 'line' && (b.who === 'both' || b.who === `hero-${seat}` || b.text.includes(`{${seat}}`)));
+      return !has('a') || !has('b');
+    });
+    expect(quiet.map((s) => s.id)).toEqual([]);
+  });
+
+  it('give the second Tender of a pair errand the half that is left', () => {
+    const acts = ch.quests.flatMap((q) => q.steps.flatMap((x) => (x.goal.k === 'both' ? [x.goal.act] : [])));
+    expect(acts).toHaveLength(1);
+    for (const act of acts) {
+      const s = sceneOf(ch, act);
+      const [pickOne] = beatsOf(s).flatMap((b) => (b.k === 'choice' ? [b] : []));
+      const halves = pickOne!.options.map((o) => o.to!);
+      expect(halves).toHaveLength(2);
+      expect([...walk(s, {})].filter((x) => halves.includes(x)).sort(), act).toEqual([...halves].sort());
+      for (const o of pickOne!.options) {
+        const then = walk(s, Object.fromEntries((o.set ?? []).map((x) => [x.flag, x.n ?? 1])));
+        expect(halves.filter((h) => then.has(h)), `${act}, after ${o.id}`).toEqual(halves.filter((h) => h !== o.to));
+      }
+    }
+  });
+
   it('split the node checks by Trait and difficulty, and fail forward', () => {
     expect(nodes.map((s) => s.id)).toEqual(ch.chapter.expeditions.flatMap((e, i) => (i === 0 ? e.pools.scene!.slice(0, 4) : i === 3 ? e.pools.scene!.slice(2) : [])));
     const checks = nodes.map((s) => beatsOf(s).filter((b) => b.k === 'check'));
@@ -327,12 +361,16 @@ each('%s scenes', (id, ch) => {
       expect(bundleAt(c.clean).mats, s.id).toEqual({ [good]: 2 });
       const extra = bundleAt(flourish);
       expect(Boolean(extra.loot?.length) !== Boolean(extra.codex?.length), `${s.id}: one extra on a flourish`).toBe(true);
-      // A cost is a flag that brings Barnaby, or a line about something that stays on a hero until the next stop.
+      // A cost is a flag that brings Barnaby, or a line about something that stays on one of the heroes for a while.
       const mixed = s.sections.find((x) => x.id === c.mixed)!.beats;
       const flagged = Object.keys(bundleAt(c.mixed).flags ?? {}).some((f) => f.startsWith('short-'));
-      expect(flagged || mixed.some((b) => b.k === 'line' && /(until|for|by) the next stop/i.test(b.text)), `${s.id}: mixed`).toBe(true);
+      expect(flagged || mixed.some((b) => b.k === 'line' && /\{[ab]\}/.test(b.text)), `${s.id}: mixed`).toBe(true);
       expect(Object.keys(bundleAt(c.mixed))).not.toContain('items');
     }
+    const costs = ch.scenes.flatMap((s) => beatsOf(s).flatMap((b) => (b.k === 'check' ? s.sections.find((x) => x.id === b.mixed)!.beats : [])));
+    // The same cost in the same words wears thin: at least four of the ten or eleven are something running out, and the rest vary.
+    expect(costs.filter((b) => b.k === 'give' && Object.keys(b.bundle.flags ?? {}).some((f) => f.startsWith('short-'))).length).toBeGreaterThanOrEqual(4);
+    expect(costs.filter((b) => b.k === 'line' && b.text.includes('until the next stop')).length).toBeLessThanOrEqual(2);
   });
 
   it('give an errand scene a choice or a check, never both, and a Tending scene 2 materials', () => {
@@ -370,7 +408,7 @@ each('%s scenes', (id, ch) => {
       expect(six.map((b) => b.k), sid).toEqual(['line', 'line', 'give', 'line', 'line', 'give']);
       expect(six.every((b) => b.if?.length === 2 && b.if[0]!.op === 'set' && b.if[1]!.op === 'unset'), sid).toBe(true);
     }
-    expect(ch.scenes.filter((s) => beatsOf(s).some((b) => b.k === 'line' && b.who === 'barnaby-crank' && b.if)).map((s) => s.id).sort())
+    expect(ch.scenes.filter((s) => beatsOf(s).some((b) => (b.if ?? []).some((c) => c.flag.startsWith('short-')))).map((s) => s.id).sort())
       .toEqual([`${id}-b3`, `${id}-tend-1`, `${id}-v3`]);
     const gift = meets(`${id}-v3`)[2]!;
     expect(gift.k === 'give' && gift.bundle.mats).toEqual({ [PLACES[id]!.a]: 2 });
@@ -413,11 +451,11 @@ describe('moments the story counts on', () => {
 });
 
 // ---- flags -------------------------------------------------------------------------------------------------------------
-/** The complete list of spec 5.2, with every value. */
+/** The complete list of spec 5.2, with every value, and one more in each chapter: which half of the pair errand is taken. */
 const FLAGS: Record<string, Record<Id, number[]>> = {
-  ch4: { arrived: [1], trust: [1, 2], logbook: [1, 2], spoon: [1, 2], 'short-glue': [1], 'short-string': [1], 'barnaby-glue': [1], 'barnaby-string': [1] },
-  ch5: { arrived: [1], 'heard-sorrel': [1, 2], told: [1, 2], blanket: [1, 2, 3], 'short-towels': [1], 'short-kindling': [1], 'barnaby-towels': [1], 'barnaby-kindling': [1] },
-  ch6: { arrived: [1], stayed: [1, 2], pace: [1, 2, 3], 'fourth-song': [1], 'short-oar': [1], 'short-jar': [1], 'barnaby-oar': [1], 'barnaby-jar': [1] },
+  ch4: { arrived: [1], trust: [1, 2], logbook: [1, 2], spoon: [1, 2], 'see-also': [1, 2], 'short-glue': [1], 'short-string': [1], 'barnaby-glue': [1], 'barnaby-string': [1] },
+  ch5: { arrived: [1], 'heard-sorrel': [1, 2], told: [1, 2], blanket: [1, 2, 3], 'half-recipe': [1, 2], 'short-towels': [1], 'short-kindling': [1], 'barnaby-towels': [1], 'barnaby-kindling': [1] },
+  ch6: { arrived: [1], stayed: [1, 2], pace: [1, 2, 3], 'fourth-song': [1], 'half-story': [1, 2], 'short-oar': [1], 'short-jar': [1], 'barnaby-oar': [1], 'barnaby-jar': [1] },
 };
 each('%s flags', (id, ch) => {
   it('are the ones in the table, all written and all read', () => {

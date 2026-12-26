@@ -133,8 +133,9 @@ when a session appears.
 - **Otters.** With the pet kit present its creator appears as it is, with its own preview, and Next waits for a valid
   name. The finished otter is also saved as the member's pet profile, so nobody makes an otter twice. Two optional
   slots were added for this: `otterProblem` and `finishOtter`.
-- **Raft key** plank, banner and `/welcome/raft-key` are built and show once `useRaftKeyStatus().available` is true;
-  `meta-settings` says false today. The plank stays laid once the server has held a key.
+- **Raft key day** is "later" in the spec and is in, because the server keeps keys now: plank, banner from day three and
+  `/welcome/raft-key` show while `useRaftKeyStatus().available` is true (`meta-settings`). Without keys the plank lays
+  itself.
 - **Settings** rows show only when they lead somewhere: invite while solo, crates once paired, install in a browser tab.
 - **Crate links** use the hub's current addresses (`/together`, `/cove`, `/play`, `/adventure`) when a feature is not
   in the build. Crate 7 is titled "The Pearls crate".
@@ -142,8 +143,7 @@ when a session appears.
   with the app, so a few lines there keep the event for `platform.ts`. When the browser offers nothing, the two written
   steps show. The shell keeping one event for everybody would be tidier:
   `docs/requests/meta-onboarding--install-prompt.md`.
-- **Moving into the iPhone app** without Raft keys: "Bring this Raft to the app" shows a ten-minute link code on the
-  install screen, and the new app takes it under Come back aboard (`/aboard`, from `meta-settings`).
+- **Moving into the iPhone app:** "Bring this Raft to the app" shows a ten-minute link code on the install screen, and the new app takes it under Come back aboard (`/aboard`, from `meta-settings`).
 - **Opening the basket** is a compare-and-set online, as the spec has it. At sea the mark is a merge that waits in the
   queue, so the basket still opens. Taking something out again needs the network.
 - **Copy** changed to pass the lint: "{name} joined the Raft", "We tied the Raft. Aboard {raft}: {a} and {b}.", the

@@ -1,7 +1,7 @@
 // composeHero is the one source of truth for a figure: React renders its tree, the raster path serialises it.
 import { hash32 } from '@/kits/rpg-engine';
 import type { HeroLook, Id, MarkId } from '@/kits/rpg-engine';
-import { mix, oklab } from '../color';
+import { isDark, mix } from '../color';
 import { gearInfo, pickGear } from '../gear-index';
 import { normalizeLook, stableStringify } from '../look';
 import { GEAR_ART } from '../shapes/gear';
@@ -11,7 +11,7 @@ import { MARK_ART } from '../shapes/marks';
 import { BELLY, BISCUIT_BITTEN, BISCUIT_WHOLE, CORD, FOOT, LINE_COIL, SCRIBBLE, TORSO } from '../shapes/shared';
 import { EXPRESSIONS, LAYER_ORDER } from '../types';
 import type { Expression, Facing, LayerSlot, Pose, PoseDef, SvgNode, Tint } from '../types';
-import { gearStyle, INK, limb, sleeve } from './dress';
+import { gearStyle, INK, isDarkGear, limb, sleeve } from './dress';
 import { drawFace } from './faces';
 import {
   BODY_ANCHOR, bodyPoint, elbow, GROUND, HEAD_ANCHOR, headPoint, POSE_TABLE, r1, SHOULDER_B, SHOULDER_F, TAIL_ROOT,
@@ -40,7 +40,6 @@ const MOTION: Record<Pose, string> = {
   idle: 'breathe', ready: 'bob', act: 'lunge', guard: 'settle', cheer: 'hop', frazzled: '', sit: 'breathe-slow', pull: 'tug', wave: 'breathe',
 };
 const SITTING: ReadonlySet<Pose> = new Set<Pose>(['frazzled', 'sit']);
-export const isDark = (hex: string): boolean => oklab(hex)[0] < 0.42;
 
 const at = (p: Xy): string => `translate(${r1(p[0])} ${r1(p[1])})`;
 const turn = (deg: number): string => (deg ? ` rotate(${deg})` : '');
@@ -64,7 +63,11 @@ function auraMotes(aura: Aura, animate: boolean): SvgNode[] {
     'd': shape, 'transform': 'scale(.24) translate(-12 -12)', 'fill': color, 'stroke': mix(color, INK, 0.5), 'stroke-width': 3 })], i));
 }
 
-export interface Rig { defs: SvgNode[]; backdrop: SvgNode[]; slots: SvgNode[]; style: string; dark: boolean; look: HeroLook }
+export interface Rig {
+  defs: SvgNode[]; backdrop: SvgNode[]; slots: SvgNode[]; style: string; dark: boolean; look: HeroLook;
+  /** The near paw once more, for a scene that shows it in front of a face or a beak. */
+  paw: SvgNode[];
+}
 
 /** The slot groups of one figure in world units, facing right, plus what its wrapper needs. */
 export function composeRig(i: RigInput): Rig {
@@ -72,7 +75,9 @@ export function composeRig(i: RigInput): Rig {
   const kin = KIN_ART[look.kin] ?? KIN_ART.otter!;
   const pose: Pose = i.pose !== undefined && Object.hasOwn(POSE_TABLE, i.pose) ? i.pose : 'idle';
   const def: PoseDef = POSE_TABLE[pose];
-  const expression = i.expression && EXPRESSIONS.includes(i.expression) ? i.expression : def.expression;
+  const expression = i.expression ? (EXPRESSIONS.includes(i.expression) ? i.expression : 'calm') : def.expression;
+  // A newer content pack may name an aura this build cannot draw: then there is none, rather than a wrong one.
+  const aura = i.aura === 'tether' || (i.aura && Object.hasOwn(MARK_ART, i.aura)) ? i.aura : undefined;
   const { animate, bust = false } = i;
   const worn = pickGear(i.gearArt ?? []);
   const dark = isDark(look.palette.main);
@@ -88,6 +93,11 @@ export function composeRig(i: RigInput): Rig {
   const head = (nodes: SvgNode[]): SvgNode => g(headT, moving(animate && pose === 'frazzled', 'wobble', nodes));
   const gear = (id: Id, nodes: SvgNode[], transform?: string): SvgNode =>
     n('g', { ...(transform ? { transform } : {}), style: gearStyle(id, look.palette.trim) }, nodes);
+  /** Tools stand out from the body, so a deep one needs its own rim unless the whole figure has one. */
+  const tool = (id: Id, nodes: SvgNode[], transform: string): SvgNode => {
+    const node = gear(id, nodes, transform);
+    return !dark && isDarkGear(id, look.palette.trim) ? { ...node, attrs: { ...node.attrs, class: 'rpga-rim' } } : node;
+  };
   const mark = kin.markings[look.markings ?? 'none'] ?? {};
   const pawTint: Tint = mark.paws ? 'accent' : 'main';
 
@@ -137,28 +147,26 @@ export function composeRig(i: RigInput): Rig {
   }
 
   // ---- arms ------------------------------------------------------------------------------------
+  const pawAt = (e: Xy, hand: Xy, fill: Tint): SvgNode => (kin.paw === 'wing'
+    ? g(`${at(hand)}${turn(Math.round((Math.atan2(hand[1] - e[1], hand[0] - e[0]) * 180) / Math.PI))}`, [partNode({ d: WING_TIP, f: fill })])
+    : n('circle', { cx: r1(hand[0]), cy: r1(hand[1]), r: 3, fill: paint(fill) }));
   const arm = (shoulder: Xy, hand: Xy, bend: number, near: boolean): SvgNode[] => {
     const s = bodyPoint(def, shoulder);
     const e = elbow(s, hand, bend);
     const out = limb(`M${s[0]} ${s[1]}Q${r1(e[0])} ${r1(e[1])} ${r1(hand[0])} ${r1(hand[1])}`, near ? 'main' : 'shade');
-    const fill: Tint = near || mark.paws ? pawTint : 'shade';
-    if (kin.paw === 'wing') {
-      const deg = Math.round((Math.atan2(hand[1] - e[1], hand[0] - e[0]) * 180) / Math.PI);
-      out.push(g(`${at(hand)}${turn(deg)}`, [partNode({ d: WING_TIP, f: fill })]));
-    } else {
-      out.push(n('circle', { cx: r1(hand[0]), cy: r1(hand[1]), r: 3, fill: paint(fill) }));
-    }
+    out.push(pawAt(e, hand, near || mark.paws ? pawTint : 'shade'));
     if (worn.garb && garb?.sleeves) {
       out.push(gear(worn.garb, sleeve(s, e, hand, near)));
     }
     return out;
   };
+  const bendF = def.raised ? -3 : 3;
   if (!bust) {
     put('arm-back', ...arm(SHOULDER_B, handB, -3, false));
     const s = bodyPoint(def, SHOULDER_F);
     const swing = (cls: string, nodes: SvgNode[]): SvgNode[] =>
       (animate ? [g(at(s), moving(true, cls, [g(at([-s[0], -s[1]]), nodes)]))] : nodes);
-    const front = arm(SHOULDER_F, handF, def.raised ? -3 : 3, true);
+    const front = arm(SHOULDER_F, handF, bendF, true);
     // A raised arm goes up behind the head, or it would hide the face.
     put(def.raised ? 'arm-back' : 'arm-front', ...(pose === 'wave' ? swing('wave', front) : pose === 'frazzled' ? swing('nibble', front) : front));
 
@@ -175,12 +183,12 @@ export function composeRig(i: RigInput): Rig {
       }
       if (where === 'hand') {
         const grip = n('ellipse', { cx: 0, cy: 0.6, rx: 1.9, ry: 1.4, fill: paint(pawTint) });
-        put('tool-front', gear(worn.tool, [...nodes, grip], `${at(handF)}${turn(def.toolRot)}`));
+        put('tool-front', tool(worn.tool, [...nodes, grip], `${at(handF)}${turn(def.toolRot)}`));
       } else if (where === 'back') {
-        put('tool-back', g(bodyT, [gear(worn.tool, nodes, `${at(BODY_ANCHOR.back)}${turn(STOW_ROT)}`)]));
+        put('tool-back', g(bodyT, [tool(worn.tool, nodes, `${at(BODY_ANCHOR.back)}${turn(pose === 'cheer' ? STOW_ROT_CHEER : STOW_ROT)}`)]));
       } else {
         const [x, y, deg] = art.ground ?? [GROUND[0], GROUND[1], 87];
-        put('tool-front', gear(worn.tool, nodes, `${at([x, y])}${turn(deg)}`));
+        put('tool-front', tool(worn.tool, nodes, `${at([x, y])}${turn(deg)}`));
       }
     }
     const prop = i.prop ?? (pose === 'frazzled' ? 'biscuit' : undefined);
@@ -214,13 +222,13 @@ export function composeRig(i: RigInput): Rig {
     put('fx', g(at([crown[0] + 13, crown[1] - 3]), moving(animate, 'spin',
       [n('path', { 'd': SCRIBBLE, 'fill': 'none', 'stroke': '#8D8577', 'stroke-width': 1.4 })])));
   }
-  if (i.aura && !bust) put('fx', g(at([crown[0], crown[1] + 1]), auraMotes(i.aura, animate)));
+  if (aura && !bust) put('fx', g(at([crown[0], crown[1] + 1]), auraMotes(aura, animate)));
 
   const backdrop: SvgNode[] = [];
   const cx = SITTING.has(pose) ? 35 : 32;
   if (i.shadow !== false && !bust) backdrop.push(n('ellipse', { cx, cy: 58.5, rx: SITTING.has(pose) ? 16 : 13, ry: 2.6, fill: 'rgb(var(--oh-shadow-rgb, 94 64 22) / 0.18)', stroke: 'none' }));
-  if (i.aura && !bust) {
-    const color = i.aura === 'tether' ? '#F2B84B' : MARK_ART[i.aura].color;
+  if (aura && !bust) {
+    const color = aura === 'tether' ? '#F2B84B' : MARK_ART[aura].color;
     const id = `rpga-${i.uid}-ring`;
     defs.push(n('radialGradient', { id }, [n('stop', { 'offset': 0.45, 'stop-color': color, 'stop-opacity': 0 }), n('stop', { 'offset': 1, 'stop-color': color, 'stop-opacity': 0.55 })]));
     backdrop.push(n('ellipse', { cx, cy: 58, rx: 17, ry: 4, 'fill': `url(#${id})`, 'stroke': color, 'stroke-width': 1.1 }));
@@ -229,6 +237,7 @@ export function composeRig(i: RigInput): Rig {
   const cls = animate ? MOTION[pose] : '';
   return {
     defs, backdrop, dark, look, style: lookStyle(look.palette),
+    paw: [pawAt(elbow(bodyPoint(def, SHOULDER_F), handF, bendF), handF, pawTint)],
     slots: LAYER_ORDER.filter((s) => slots.has(s)).map((s) => n('g', cls && !(pose === 'cheer' && s === 'fx')
       ? { 'data-slot': s, 'class': `rpga-anim-${cls}` } : { 'data-slot': s }, slots.get(s)!)),
   };
@@ -236,6 +245,8 @@ export function composeRig(i: RigInput): Rig {
 
 /** A stowed tool leans back over the far shoulder, business end up, where it can be seen. */
 const STOW_ROT = -40;
+/** Lower when the far arm is up, or the arm would lie right on top of it. */
+const STOW_ROT_CHEER = -72;
 
 /** Head-and-shoulders window per Kin, on the 64 box: [x, y, side]. */
 export const PORTRAIT_BOX: Record<Id, [number, number, number]> = { otter: [13.4, 2.6, 38], hare: [11, -2, 44], heron: [12, 1.6, 42] };

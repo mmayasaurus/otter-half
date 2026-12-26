@@ -17,7 +17,11 @@ const CASES: [rule: string, bad: string, good: string, kind?: TextKind][] = [
   ['tone.role', 'It hid behind a post.', 'Settle a Left-Behind.'],
   ['tone.partner-terms', 'Your wife', 'The midwifery of rope'],
   ['tone.pronoun', 'It is hers.', 'There is a sheer drop here.'],
+  ['text.form', 'It is *a* coil.', 'It is a coil.'],
   ['tone.retired', 'Welcome to the Holt.', 'The float bobs.'],
+  ['tone.retired', 'The Holt is that way.', 'The holt is that way.'],
+  ['tone.retired', 'The Echo comes back.', 'The echo comes back.'],
+  ['tone.retired', 'Your Echo waves.', 'Your echo waves.'],
   ['tone.names', 'A small creeper', 'It mumbles in its sleep.'],
   ['tone.assume', 'What do your kids think?', 'What do your knees think?', 'prompt'],
 ];

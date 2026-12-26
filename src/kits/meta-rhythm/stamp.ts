@@ -62,7 +62,13 @@ export async function stampDay(kind: StampKind, moduleId: string, opts?: { toget
   const hadStamp = cached?.stamps?.[c.me] === true;
   if (!hadStamp || (together && cached?.game !== true)) {
     // Written before anything is awaited: closing the app right after an action must not lose the day.
-    await db.merge(COLL.days, day, { day, stamps: { [c.me]: true }, ...(together ? { game: true } : {}) });
+    try {
+      await db.merge(COLL.days, day, { day, stamps: { [c.me]: true }, ...(together ? { game: true } : {}) });
+    } catch (err) {
+      if (memo) done.set(memoKey, memo); // not saved: the next action of the day tries again
+      else done.delete(memoKey);
+      throw err;
+    }
   }
   if (memo) {
     emit({ type: 'stamp', day, first: false });

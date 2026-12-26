@@ -53,6 +53,20 @@ export default async function ({ a, b, shot, step, expect, reload, pair, allowEr
     await shot('pasted');
   });
 
+  await step('a pasted block leaves the half-typed line and its chip alone', async () => {
+    await box(b).fill('cheese');
+    await chip(b, 'Whose is it?').click();
+    await b.getByRole('dialog').getByRole('button', { name: 'us', exact: true }).click();
+    await expect(chip(b, 'For both of you. Change')).toBeVisible();
+    await paste(b, 'rope\ntape');
+    await expect.poll(async () => (await names(a)).slice(-2)).toEqual(['rope', 'tape']);
+    await expect(box(b)).toHaveValue('cheese');
+    await expect(chip(b, 'For both of you. Change')).toBeVisible();
+    await box(b).press('Enter');
+    await expect.poll(async () => (await names(a)).at(-1)).toBe('cheese');
+    await expect(chip(b, 'For both of you. Change')).toHaveCount(0);
+  });
+
   await step('adding a name that is already waiting leaves the row where it is', async () => {
     const before = await names(a);
     await box(b).fill('Oats, honey');

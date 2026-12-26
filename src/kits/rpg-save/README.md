@@ -156,13 +156,15 @@ Changing a shape: an optional field needs nothing. A changed meaning needs a hop
 
 1. **Expedition cap is 3 KB, not 2.** A real story map alone takes up to 2,045 bytes.
 2. **The sweep also deletes** receipts of broken-down items, and of joint acts both partners have claimed, after 30 days. Without
-   it a simulated year took about 1 MB. Both are safe: the item is gone, and the economy keeps its own record of each pair. All
+   it a simulated year took about 1 MB. Nothing can be paid twice: the item is gone, and the economy keeps its own record of each
+   pair. The cost: a trader who sells broken-down items back from `break.{uid}` finds only those of the last 30 days. All
    grant-like receipts are compacted, not only `run` and `grant`.
 3. The campaign, party XP included, is written as one guarded document instead of with `inc`, so a level is reached exactly once.
    A level also writes its own `level.up` line to the Yarn.
 4. A sealed draft replaces the stored one instead of merging into it.
 5. Refusals the spec leaves open: locking a different answer after both are sealed, a different Knack at a level already used, and
-   tying a chapter that is not the current one are `stale`; `openRun` with an expedition as origin is `invalid`.
+   tying a chapter that is not the current one are `stale`; `openRun` with an expedition as origin is `invalid`, and so is
+   breaking down an item that yields nothing (Storied, `keep`, Twin halves).
 6. A pledge can raise an item: `payload: { what: 'upgrade', uid, toPlus }`. The spec keeps this for later.
 7. "Refresh" updates the service worker and reloads by itself, because the shell exports no call for it.
 8. Presence is copied from a hook; see `docs/requests/rpg-save--presence-outside-react.md`.

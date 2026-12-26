@@ -55,6 +55,8 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
   const [tagsOpen, setTagsOpen] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [corked, setCorked] = useState(false);
+  // Two taps in one moment are one bottle. The ref answers at once, before React has drawn anything.
+  const saving = useRef(false);
   const patch = (p: Partial<Draft>) => { setProblem(null); setDraft((d) => ({ ...d, ...p })); };
 
   const limit = textLimit(slot, definedMaxLen(slot.deckId));
@@ -68,10 +70,23 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
   const full = !editing && waiting >= MAX_WAITING_BOTTLES;
 
   const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      // A new bottle keeps the form shut until it has drifted off and the form is empty again.
+      if (!await write()) saving.current = false;
+    } catch (e) {
+      saving.current = false;
+      throw e;
+    }
+  };
+
+  /** True when a new bottle was corked. */
+  const write = async (): Promise<boolean> => {
     const missing = (slot.fields ?? []).find((f) => f.required && !cleanText(draft.extra[f.key] ?? ''));
     if ((!slot.noText && length < CUSTOM_MIN_LEN) || missing) {
       setProblem(TOO_SHORT);
-      return;
+      return false;
     }
     const tags: CustomCard['tags'] = { depth: draft.depth, setting: draft.setting, topics: draft.topics };
     try {
@@ -80,23 +95,24 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
           text: draft.text, extra: draft.extra, sealed: draft.sealed, tags });
         toast('Saved.');
         onSaved?.();
-        return;
+        return false;
       }
       await add(draft.text, { sealed: draft.sealed, extra: draft.extra, tags });
     } catch (e) {
       if (!(e instanceof RangeError)) throw e;
       setProblem(e.message === 'too-many' ? (full ? TOO_MANY : DECK_FULL) : e.message === 'too-long' ? 'That is a little too long.' : TOO_SHORT);
-      return;
+      return false;
     }
     sfx.tone(520, 0.06);
     setTimeout(() => sfx.play('pop'), 90);
     haptics.medium();
     toast("Corked. It will wash up when it's ready.", { icon: <BottleGlyph /> });
     setCorked(true);
+    return true;
   };
 
   if (corked) {
-    return <Drifting onGone={() => { setDraft(draftOf()); setTagsOpen(false); setCorked(false); onSaved?.(); }} />;
+    return <Drifting onGone={() => { setDraft(draftOf()); setTagsOpen(false); setCorked(false); saving.current = false; onSaved?.(); }} />;
   }
 
   return (
@@ -141,7 +157,7 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
               <p className="mb-2 text-sm font-bold text-ink-2">Touches on…</p>
               <div className="flex flex-wrap gap-2">
                 {TOPICS.map((t) => (
-                  <Chip key={t} size="sm" selected={draft.topics.includes(t)}
+                  <Chip key={t} selected={draft.topics.includes(t)}
                     onClick={() => patch({ topics: draft.topics.includes(t) ? draft.topics.filter((x) => x !== t) : [...draft.topics, t] })}>
                     {TOPIC_LABELS[t]}
                   </Chip>

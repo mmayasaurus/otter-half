@@ -3,7 +3,7 @@
 // result is the same, whatever the partner's own dial, switches or Dive toggle say.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ANN, BEN, TODAY, actAs, all, click, db, mount, named, reset, sent, text, type, unmount, until } from '../testing/fake';
+import { ANN, BEN, NOW, TODAY, actAs, all, click, db, mount, named, reset, sent, text, type, unmount, until } from '../testing/fake';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });      // a busy machine is not a failure
 vi.mock('@/core/sdk', async () => (await import('../testing/fake')).sdk);
@@ -44,6 +44,18 @@ describe('DepthDial', () => {
       seen.push(html());
     }
     expect(new Set(seen).size).toBe(1);
+  });
+
+  it('says that the first week is Splash only, also to someone alone on the Raft', async () => {
+    const fresh = { ...ANN, joinedAt: NOW - 86_400_000 };
+    for (const crew of [[fresh], [fresh, BEN]]) {
+      actAs(fresh, crew);
+      await mount(<DepthDial />);
+      expect(text()).toContain('First week: Splash only until');
+    }
+    actAs(ANN);
+    await mount(<DepthDial />);
+    expect(text()).not.toContain('First week');
   });
 
   it('moves only my own stop', async () => {
@@ -113,6 +125,42 @@ describe('DivePact', () => {
       expect(text()).not.toContain('You both chose a Dive');
       await press('Ben', 1300);
       expect(text()).toContain('You both chose a Dive');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('on one phone, two people may hold at the same time', async () => {
+    vi.useFakeTimers();
+    try {
+      await mount(<DivePact slot={slot} mode="one-phone" minutes={25} />);
+      const button = (name: string): HTMLElement => all('button').find((b) => b.textContent?.includes(name))!;
+      const send = (name: string, event: string): Promise<void> =>
+        act(async () => void button(name).dispatchEvent(new PointerEvent(event, { bubbles: true, button: 0 })));
+      await send('Ann', 'pointerdown');
+      await act(async () => vi.advanceTimersByTime(150));
+      await send('Ben', 'pointerdown');
+      await act(async () => vi.advanceTimersByTime(1100));
+      expect(button('Ann').getAttribute('aria-label')).toBe('Ann said yes');
+      await act(async () => vi.advanceTimersByTime(200));
+      expect(text()).toContain('You both chose a Dive');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('on one phone, a yes that nobody joins lapses after half a minute', async () => {
+    vi.useFakeTimers();
+    try {
+      await mount(<DivePact slot={slot} mode="one-phone" minutes={25} />);
+      const button = (name: string): HTMLElement => all('button').find((b) => b.textContent?.includes(name))!;
+      const hold = async (name: string): Promise<void> => {
+        await act(async () => void button(name).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })));
+        await act(async () => vi.advanceTimersByTime(1300));
+      };
+      await hold('Ann');
+      await act(async () => vi.advanceTimersByTime(30_000));
+      expect(button('Ann').getAttribute('aria-label')).toBe('Ann: hold to say yes');
+      await hold('Ben');
+      expect(text()).not.toContain('You both chose a Dive');
     } finally {
       vi.useRealTimers();
     }

@@ -166,7 +166,9 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     await seconds(b, 2);
     const home = await b.evaluate(() => document.body.innerText);
     for (const word of ['Sense Sweep', 'grounding', 'Five trays']) expect(home.toLowerCase()).not.toContain(word.toLowerCase());
-    await shot('partner-home', { only: 'b' });
+    // Only a picture to look at: the check is the text above. The app's Home is drawn by another module and can be
+    // too slow to capture on a crowded machine, so a missed picture is written down and does not stop the run.
+    await shot('partner-home', { only: 'b' }).catch((err) => log(`no picture of Home: ${String(err.message).split('\n')[0]}`));
   });
 
   await step('A lets the tide take it; the words are nowhere afterwards', async () => {

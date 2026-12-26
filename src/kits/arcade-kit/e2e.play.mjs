@@ -144,6 +144,9 @@ export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors 
     await id(a, 'ak-comfort-calm').click();
     await until('B reads Calm', async () => (await text(b, 'ak-comfort-row')).includes('Calm'));
     await a.keyboard.press('Escape');
+    // Closing a sheet takes its step out of the history; a page load started before that is over would be cancelled.
+    await expect(id(a, 'ak-comfort-calm')).toHaveCount(0);
+    await a.waitForTimeout(1000);
   });
 
   await step('live: both ready, one start', async () => {

@@ -43,6 +43,10 @@ describe('content', () => {
     }
   });
 
+  it('follows a name with a verb for one otter, whatever the pronouns', () => {
+    expect(all.filter((s) => /\{name\} (\{(are|have|were|do)\}|\w+\{(s|es|ies)\}|are |have |were )/.test(s))).toEqual([]);
+  });
+
   it('starts sentences with a capital place', () => {
     expect(fill('{Place} at {place}', undefined, vars)).toBe('The Tall Green at the Tall Green');
   });

@@ -3,6 +3,8 @@
 export const PUSH_CONFIG = {
   settleMs: 2_500,
   ackWaitMs: 12_000,
+  /** A silent phone is treated as asleep after this long, even when its bottle keeps being sent again. */
+  maxAckWaitMs: 45_000,
   fgStaleMs: 45_000,
   maxHoldMs: 36 * 3_600_000,
   /** Older bottles never start a push (a long-offline phone flushing its outbox). */
@@ -15,6 +17,11 @@ export const PUSH_CONFIG = {
   jwt: { lifeSec: 43_200, reuseMarginSec: 3_600 },
   payload: { softMaxBytes: 3_000, maxTrimRetries: 2, bodyCut: 80, titleCut: 40 },
   retry: { serverErrorMs: 60_000, defaultBackoffMs: 900_000, minBackoffMs: 60_000, maxBackoffMs: 21_600_000, maxTries: 2 },
+  /** Work that failed on this side (the database was away) comes back after a minute, then two, up to a quarter of an hour. */
+  stall: { firstMs: 60_000, maxMs: 900_000, digestTries: 6 },
+  /** The alarm never asks to be woken sooner than this. */
+  minAlarmGapMs: 1_000,
+  /** Refusals in a row, not outages. */
   maxFails: 8,
   maxSubsPerMember: 3,
   maxEndpointLength: 1_024,

@@ -3,6 +3,7 @@ import { useMe, usePartner } from '@/core/sdk';
 import { formatScore, pairBand } from '@/kits/arcade-kit';
 import { ceremonyFor } from '../logic/ceremony';
 import type { Ceremony } from '../logic/ceremony';
+import { comesFirst } from '../logic/couple';
 import { dipLine } from '../logic/lines';
 import type { Dip } from './useDip';
 
@@ -28,8 +29,7 @@ export function useCeremony(dip: Dip, kind: 'pair' | 'solo' | undefined): Ceremo
     const theirName = partner?.name ?? 'your partner';
     // Lines both phones read name the couple in one fixed order; the late lines are about whoever dipped second.
     const late = ceremony.lineSet === 'late' || ceremony.lineSet === 'late-me';
-    const meFirst = late || !partner || me.joinedAt < partner.joinedAt
-      || (me.joinedAt === partner.joinedAt && me.id < partner.id);
+    const meFirst = late || comesFirst(me, partner);
     const names = meFirst ? { me: me.name, partner: theirName } : { me: theirName, partner: me.name };
     return {
       ...ceremony, format: ceremony.split ? (score) => formatScore({ unit: 'points', better: 'higher' }, score) : format,

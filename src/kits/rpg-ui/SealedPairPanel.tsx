@@ -115,7 +115,7 @@ export function SealedPairPanel(p: SealedPairPanelProps): JSX.Element {
       {both || open ? (
         <div className={cx(entering)} style={hidden ? { visibility: 'hidden' } : undefined}>{theirs}</div>
       ) : theirsSealed ? (
-        <div className="flex items-center gap-3"><SealArt style={revealStyle} /><p className="min-w-0 leading-snug font-semibold wrap-anywhere">{sealedLine}</p></div>
+        <div className={cx('flex items-center', layout === 'split' ? 'flex-col gap-1 text-center' : 'gap-3')}><SealArt style={revealStyle} /><p className="min-w-0 leading-snug font-semibold wrap-anywhere">{sealedLine}</p></div>
       ) : (
         <p className="leading-snug text-ink-2">{say(copy.empty, v)}</p>
       )}

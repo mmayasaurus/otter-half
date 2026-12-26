@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { describeFray } from './describe';
+import { own } from './ids';
 import { AMBER, INK, ROPE, ROPE_SHADE } from './palette';
 import { Art, Parts, Rim, safeSize, useLive, vars } from './rig';
 import type { Part } from './rig';
@@ -55,7 +56,7 @@ const LINE: readonly Part[] = [{ d: 'M36 45L70 34', k: 'body', w: 3, o: true }];
 
 /** Fray's shapes alone, for nesting inside a portrait frame. */
 export function FrayShapes({ mood, side = 'right' }: { mood: FrayMood; side?: 'left' | 'right' }): JSX.Element {
-  const pose = POSES[mood] ?? POSES.bouncy;
+  const pose = own(POSES, mood) ?? POSES.bouncy;
   const holding = mood === 'holding';
   const arms: readonly Part[] = pose.arms ? [{ d: pose.arms, k: 'body', w: holding ? 3.4 : 4, o: true }] : [];
   const tuft: readonly Part[] = [{ d: pose.tuft, k: 'body', w: 3, o: true }];
@@ -90,7 +91,7 @@ export const FRAY_VARS = vars({ '--rw-body': ROPE, '--rw-shade': ROPE_SHADE });
 
 export function FrayMascot(p: FrayMascotProps): JSX.Element {
   const size = safeSize(p.size, 64);
-  const mood = p.mood in POSES ? p.mood : 'bouncy';
+  const mood = own(POSES, p.mood) ? p.mood : 'bouncy';
   return (
     <Art p={p} label={describeFray(mood)} box={[64, 64]} size={[size, size]} live={useLive(p.still)} style={FRAY_VARS}>
       <ellipse cx="33" cy="59" rx={mood === 'asleep' ? 24 : 13} ry="2.200" fill={INK} opacity="0.18" />

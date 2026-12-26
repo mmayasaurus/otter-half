@@ -23,7 +23,7 @@ export const FACTS: FactCard[] = [
   // paws
   card('paws', SOLID, 'paws-up', 'Why the paws are up', 'Fur is thin on the paws and feet, so a floating sea otter often holds all four out of the water. It saves heat and catches the sun.'),
   card('paws', SOME, 'mitten-paws', 'Mittens with grip', 'Sea otter front paws are a bit like mittens, with rough pads for holding slippery or spiny things. The claws are often described as retractable.'),
-  card('paws', SOLID, 'touch', 'Reading with paws', 'In one experiment a sea otter told two surfaces apart by grooves that differed by about a quarter of a millimetre (a hundredth of an inch), using only a paw, in a fraction of a second.'),
+  card('paws', SOLID, 'touch', 'Reading with paws', 'In one experiment a sea otter told two surfaces apart using only a paw, in a fraction of a second. The grooves differed by about a quarter of a millimetre (a hundredth of an inch).'),
   card('paws', SOME, 'paw-holding', 'Holding paws', 'Sea otters are sometimes seen resting paw in paw, mostly mothers with pups, and mostly in aquariums. It keeps them from drifting apart. In the wild, wrapping up in kelp is the more usual anchor.'),
   card('paws', POPULAR, 'all-night', '"All night, every night"', 'You may have read that otters hold paws all night, every night. A lovely picture, and mostly an exaggeration. They do it sometimes. They wrap in kelp far more often.'),
   card('paws', SOME, 'juggling', 'Pebble juggling', 'Some otters juggle pebbles, mostly small-clawed and smooth-coated otters in zoos. One study found they do it more when hungry. It did not make them better at puzzles.'),
@@ -33,7 +33,7 @@ export const FACTS: FactCard[] = [
   card('food', SOLID, 'quarter-weight', 'A serious appetite', 'A sea otter gets through about a quarter to a third of its own body weight in food every day. Staying warm without blubber takes fuel.'),
   card('food', SOLID, 'one-minute', 'About a minute', 'A typical sea otter feeding dive lasts about one minute. In Alaska, dives to 33 to 40 feet (10 to 12 m) averaged roughly that. Then up, float, snack, repeat.'),
   card('food', SOME, 'night-forage', 'Finding supper in the dark', 'Sea otters often forage at night or in murky water. They cannot sniff while holding their breath, so they find food by feel.'),
-  card('food', SOME, 'chest-table', 'The built-in table', 'Sea otters are usually described as dining on their backs, with the chest for a table and a quick roll now and then to rinse off the crumbs.'),
+  card('food', SOME, 'chest-table', 'The built-in table', 'Sea otters are usually described as dining on their backs, with the chest for a table. A quick roll now and then rinses off the crumbs.'),
   card('food', SOME, 'purple-teeth', 'Purple teeth', 'Sea otters that dine on a great many urchins are said to end up with teeth and bones stained purple. It is the pigment, and it does not wash out.'),
   card('food', SOLID, 'foraging-hours', 'The working day', 'In Alaska, sea otters spend 8 to 10.5 hours a day finding food, depending on the season. In Monterey, males were measured at about 28% of the day.'),
   // tools
@@ -55,11 +55,11 @@ export const FACTS: FactCard[] = [
   card('pups', SOLID, 'belly-ride', 'First class, on the belly', 'A sea otter mother floats on her back and carries her pup on her chest, where it feeds, naps and gets groomed. There is one pup at a time.'),
   card('pups', SOLID, 'kelp-cradle', 'Parked in kelp', 'When a sea otter mother dives for food, she may wrap her pup in kelp at the surface first. The pup bobs. The kelp holds. Everyone knows where everyone is.'),
   card('pups', SOLID, 'surrogate', 'Foster mothers', 'One aquarium pairs orphaned pups with adult females who raise them as their own. The first foster mother went on to raise 13. Three in four of the fostered pups in one count returned to the wild.'),
-  card('pups', SOME, 'six-months', 'Half a year together', 'A sea otter pup is usually said to stay with its mother for about six months, being fed, fluffed and shown how things are done.'),
+  card('pups', SOME, 'six-months', 'Half a year together', 'A sea otter pup is usually said to stay with its mother for about six months. It is fed, fluffed and shown how things are done.'),
   card('pups', SOLID, 'ten-calls', 'Ten kinds of call', "Researchers sort sea otter sounds into about ten basic kinds of call. A mother and her pup can pick out each other's voices."),
   // kelp
-  card('kelp', SOLID, 'kelp-growth', 'Fast kelp', 'Giant kelp typically grows 10 to 18 inches (25 to 45 cm) a day in good conditions, and at its best close to 2 feet (60 cm).'),
-  card('kelp', SOLID, 'three-layers', 'Three floors of kelp', 'A kelp forest has three layers: a sunlit canopy at the top, sheltered water in the middle, and a rocky floor where the kelp holds on.'),
+  card('kelp', SOLID, 'kelp-growth', 'Fast kelp', 'In good conditions giant kelp typically grows 10 to 18 inches (25 to 45 cm) a day. At its best it comes close to 2 feet (60 cm).'),
+  card('kelp', SOLID, 'three-layers', 'Three floors of kelp', 'A kelp forest has three layers. There is a sunlit canopy at the top, sheltered water in the middle, and a rocky floor where the kelp holds on.'),
   card('kelp', SOLID, 'holdfasts', 'Holdfasts', 'Kelp has no roots. It grips the rock with a tangle called a holdfast, and the gaps in one are home to sea stars, snails, anemones and more.'),
   card('kelp', SOLID, 'keystone', 'Keystone', 'Sea otters eat urchins, and urchins eat kelp. Where otters live, kelp can grow tall. An animal with an effect that much bigger than its numbers is called a keystone species.'),
   card('kelp', POPULAR, 'not-alone', 'All by themselves?', 'It is often told as if otters keep the kelp standing all by themselves. They do a great deal. Sunflower sea stars, spiny lobsters and sheephead fish keep urchins in check too.'),
@@ -67,7 +67,7 @@ export const FACTS: FactCard[] = [
   card('kelp', SOME, 'canopy-season', 'Kelp has seasons', 'Winter storms tear at the kelp canopy, and it tends to grow back through spring and summer. By late summer and fall it is usually at its thickest.'),
   // pools
   card('pools', SOLID, 'sculpin', 'The fish that goes home', 'The tidepool sculpin is a tiny fish that can find its way back to its own pool after being moved.'),
-  card('pools', SOLID, 'tide-bands', 'The shore has storeys', 'Tide pools come in bands. Limpets and periwinkles live high in the splash zone, mussels and anemones in the middle, and the low zone only shows at the lowest tides.'),
+  card('pools', SOLID, 'tide-bands', 'The shore has storeys', 'Tide pools come in bands. Limpets and periwinkles live high in the splash zone, mussels and anemones in the middle. The low zone only shows at the lowest tides.'),
   card('pools', SOLID, 'anemones-close', 'Closed for low tide', 'When the tide goes out, anemones fold in and mussels shut tight. It keeps the wet in until the water returns.'),
   card('pools', SOLID, 'lowest-tides', 'The moon opens the door', 'The lowest tides come around the new moon and the full moon. That is when the deepest pools show, with their urchins and sea slugs.'),
   card('pools', SOLID, 'pool-manners', 'Tide pool manners', 'Arrive about an hour before low tide, keep an eye on the returning water, and take nothing home. Everything in a pool lives there.'),
@@ -75,7 +75,7 @@ export const FACTS: FactCard[] = [
   // cousins
   card('cousins', SOLID, 'thirteen', 'Thirteen kinds of otter', 'There are 13 species of otter in the world. One of the smallest juggles pebbles. The longest can reach 1.8 m (6 ft), and lives in a loud family.'),
   card('cousins', SOME, 'slides', 'Sliding, for reasons', 'River otters slide on mud, snow and ice. On hard snow it is a fast way to travel. One study of wild otters decided that some of it is simply play.'),
-  card('cousins', SOLID, 'throat-patch', 'A name tag at the throat', 'Every giant otter in South America has a cream throat patch in a shape of its own, and the pattern works like a name tag.'),
+  card('cousins', SOLID, 'throat-patch', 'A name tag at the throat', 'Every giant otter in South America has a cream throat patch in a shape of its own. The pattern works like a name tag.'),
   card('cousins', SOLID, 'family-chorus', 'A family tune', 'Giant otter families call out together, and each family has a sound of its own. A study of eight groups could tell them all apart.'),
   card('cousins', SOLID, 'river-sounds', 'Chuckles and a "hah!"', 'North American river otters whistle, buzz, twitter, chirp and chuckle. When something startles them they let out an explosive "hah!".'),
   // comeback

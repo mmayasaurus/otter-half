@@ -14,7 +14,7 @@ import { diceSkin } from './skins';
 import { playLanding, playRattle } from './sound';
 import {
   FACE_TICK_MS, FADE_MS, FADE_SETTLE_MS, FLIP_HALF_MS, FLIP_STAGGER_MS, POP_MS,
-  cosmeticFaces, cosmeticSides, freeSlots, landAt, restingTilt, revealedSlots, speedOf, spinOf,
+  clickAt, cosmeticFaces, cosmeticSides, freeSlots, landAt, restingTilt, revealedSlots, speedOf, spinOf,
 } from './timeline';
 import { BLANK, HIDDEN, MAX_DICE, type DiceSkinId } from './types';
 
@@ -221,8 +221,8 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
         stopSpin();
         r.stops.push(pop(hops.current[i], POP_MS / speed));
         setFlight((f) => f && { ...f, faces: f.faces.map((v, s) => (s === i ? null : v)), air: f.air.map((v, s) => s !== i && v) });
-        if (!muted) playLanding(j);
       }, lands));
+      if (!muted) r.timers.push(setTimeout(() => playLanding(j), clickAt(j, speed)));
     });
     if (!muted) r.stops.push(playRattle(last, slots.length));
     r.timers.push(setTimeout(() => {
@@ -309,7 +309,7 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
   const tappable = onToggle !== undefined || onWhy !== undefined;
   const still = reduced || speed === null;
   const count = dice.length;
-  const cellHeight = 'calc(var(--die) + 12px + 1.125rem)'; // die + hold drop + gap + caption
+  const cellHeight = 'calc(var(--die) + 8px + 1.125rem)'; // die + hold drop + caption
   const row: CSSProperties & { '--die': string } = {
     '--die': size === undefined ? FITTED : `${size}px`,
     ...(size === undefined ? {} : { '--cols': count <= 6 ? count : Math.ceil(count / 2) }),
@@ -353,7 +353,8 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
               {tappable ? (
                 <button
                   type="button"
-                  className="block w-full rounded-[1rem]"
+                  // Flex, because a plain button centres its content: the die would sit 4 px low and touch the caption.
+                  className="flex w-full items-start rounded-[1rem]"
                   style={{ height: 'calc(var(--die) + 8px)' }}
                   aria-label={name}
                   aria-pressed={isHeld}
@@ -368,7 +369,7 @@ export function DiceTray(props: DiceTrayProps): ReactElement {
                 </span>
               )}
               {(isHeld || isLocked) && (
-                <span className="mt-1 block truncate text-center text-[0.6875rem] font-bold leading-[1.125rem] text-ink-2" aria-hidden="true">
+                <span className="block truncate pt-0.5 text-center text-[0.6875rem] font-bold leading-4 text-ink-2" aria-hidden="true">
                   {isLocked ? DICE_COPY.kept : heldLabel}
                 </span>
               )}

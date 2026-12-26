@@ -6,7 +6,7 @@ import { useNav } from '@/core/nav';
 import { now, useConnection } from '@/core/sdk';
 import { Button, ChipGroup, EmptyState, Fab, ListRow, Sheet, Skeleton, cx } from '@/core/ui';
 import { SyncWave, type Keepsake } from '@/kits/us-common-kit';
-import { PlankArt, TidelineArt } from './art';
+import { EmptyScene, PlankArt, TidelineArt } from './art';
 import { COPY, EMPTY_CHIP } from './copy';
 import { useDriftwood } from './hooks';
 import { KeepsakeCard } from './KeepsakeCard';
@@ -63,7 +63,7 @@ export function Timeline({ chip }: { chip: ChipId }): ReactElement {
           {[210, 120, 170].map((h) => <Skeleton key={h} variant="card" height={h} />)}
         </div>
       ) : list.length === 0 && chip === 'all' ? (
-        <EmptyState icon={<TidelineArt />} title={COPY.emptyTitle} body={COPY.emptyBody} action={<Button onClick={() => nav.go('/new')}>{COPY.emptyAction}</Button>} className="px-4 pt-8" />
+        <EmptyScene art={<TidelineArt />} title={COPY.emptyTitle} body={COPY.emptyBody} action={<Button onClick={() => nav.go('/new')}>{COPY.emptyAction}</Button>} className="px-4 pt-8" />
       ) : shown.length === 0 && chip !== 'all' ? (
         <EmptyState icon={CHIP_INFO[chip].icon} title={`No ${CHIP_INFO[chip].label.toLowerCase()} yet`} body={EMPTY_CHIP[chip]} action={<Button variant="secondary" onClick={() => choose('all')}>Show everything</Button>} className="px-4 pt-8" />
       ) : <Stream key={chip} list={shown} body={body} />}
@@ -208,7 +208,7 @@ function JumpSheet({ open, onClose, groups, onJump }: { open: boolean; onClose()
 }
 
 function UploadBanner(): ReactElement | null {
-  const { waiting, outbox } = useDriftwood();
+  const { waiting, resting, outbox } = useDriftwood();
   const { online } = useConnection();
   const count = (failed: boolean): number => waiting.filter((i) => (i.failed === true) === failed).reduce((n, i) => n + i.files.length, 0);
   const going = count(false);
@@ -219,7 +219,7 @@ function UploadBanner(): ReactElement | null {
     <div className="mx-4 mt-2 flex flex-col gap-2" role="status">
       {going > 0 ? (
         <p className="flex items-center gap-2.5 rounded-card bg-cove-soft px-4 py-3 font-semibold text-ink">
-          <span className="text-cove"><SyncWave pending size={22} /></span>{photos(going)} will sync{online ? '' : " when you're back online"}
+          <span className="text-cove"><SyncWave pending size={22} /></span>{resting ? COPY.enoughToday : `${photos(going)} will sync${online ? '' : " when you're back online"}`}
         </p>
       ) : null}
       {failed > 0 ? (

@@ -3,6 +3,7 @@ import { gzipSync } from 'node:zlib';
 import { BUILTIN_STATUSES } from '@/kits/rpg-engine';
 import type { ChapterPack, CorePack, Id } from '@/kits/rpg-engine';
 import { CORE_IDS, SYSTEM_FLAG } from '../ids';
+import { itemShape } from '../sentences';
 import { CORE_LISTS, PACK_LISTS, asArr, isObj, type Issue, type RefKind, type Walk } from './schema';
 
 type Obj = Record<string, unknown>;
@@ -144,7 +145,7 @@ export function collectArtRefs(w: Walk): { id: Id; kind: string; from: string }[
 }
 
 /** Returns the planned ids in use, so the caller can print them once. */
-export function artRules(w: Walk, core: CorePack, artIds: readonly Id[], planned: readonly Id[]): Id[] {
+export function artRules(w: Walk, artIds: readonly Id[], planned: readonly Id[]): Id[] {
   const drawn = new Set(artIds);
   const coming = new Set(planned);
   const waiting = new Set<Id>();
@@ -154,8 +155,22 @@ export function artRules(w: Walk, core: CorePack, artIds: readonly Id[], planned
     if (coming.has(a.id) || (a.kind === 'material' && a.id.startsWith('mat-'))) waiting.add(a.id);
     else w.add(a.from, 'art.missing', `no art kit draws "${a.id}"`);
   }
-  for (const b of core.buffs) if (!b.icon) w.add(`core.buffs.${b.id}`, 'art.unused', `"${b.id}" has no icon`);
   return [...waiting].sort();
+}
+
+/** Everything that is drawn needs words for whoever cannot see it. An NPC always has some: its name, species and role. */
+export function lookRules(w: Walk, core: CorePack, chapters: readonly ChapterPack[]): void {
+  for (const b of core.buffs) if (!b.icon) w.add(`core.buffs.${b.id}`, 'art.unused', `"${b.id}" has no icon`);
+  for (const p of [core, ...chapters]) {
+    const at = 'id' in p ? (p as ChapterPack).id : 'core';
+    const pack = p as Partial<ChapterPack>;
+    const plain = (key: string, id: Id) => {
+      if (!(pack.lines?.[`look-${id}`] ?? '').trim()) w.add(`${at}.${key}.${id}`, 'art.unused', `"${id}" is drawn, but nothing says what it looks like: write extras.looks["${id}"]`);
+    };
+    for (const e of pack.looseEnds ?? []) plain('looseEnds', e.id);
+    for (const s of pack.snarls ?? []) plain('snarls', s.id);
+    for (const i of pack.items ?? []) if (!itemShape(i.art)) plain('items', i.id);
+  }
 }
 
 export const CORE_MAX_BYTES = 40_000;
@@ -164,9 +179,11 @@ export function sizeRule(w: Walk, core: CorePack): void {
   if (bytes > CORE_MAX_BYTES) w.add('core', 'bundle.size', `the core is ${bytes} bytes gzipped, over ${CORE_MAX_BYTES}`);
 }
 
-/** Source files outside tests that import the test-only entry. Give it `{ path: source }` for everything under src/. */
+/** Any way to name the test-only entry: by alias or by a relative path, the entry itself or a file under it. */
+const TEST_ENTRY = /['"`][^'"`\n]*\brpg-content\/testing(?:\/[^'"`\n]*|\.tsx?)?['"`]/;
+/** Source files outside tests that name the test-only entry. Give it `{ path: source }` for everything under src/. */
 export function testingLeaks(files: Record<string, string>): Issue[] {
   return Object.entries(files)
-    .filter(([path, source]) => !/\.test\.tsx?$/.test(path) && !path.includes('kits/rpg-content/testing') && /['"]@\/kits\/rpg-content\/testing['"]/.test(source))
+    .filter(([path, source]) => !/\.(test|spec|test-util)\.tsx?$/.test(path) && !path.includes('kits/rpg-content/testing') && TEST_ENTRY.test(source))
     .map(([path]) => ({ path, rule: 'bundle.testing-leak', message: 'imports the test-only entry of rpg-content' }));
 }

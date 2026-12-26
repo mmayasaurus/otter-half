@@ -44,6 +44,8 @@ export default function RecapSource({ offerSuggestions }: Props): null {
 `ref` must be stable (`crate:3`): a ref is not repeated for four reports. A candidate whose variables fit no line gets
 an evergreen line. Both partners read this card: never offer something that would spoil a surprise.
 
+On a Raft of one the lines come from the `suggest.<cls>.solo` banks, and a feature with `needsPartner` is left out.
+
 The kit fills `feature`, `day` and `season-step` itself from `@/core/registry` and `@/core/almanac` (`defaults.ts`).
 
 ## Screens and blocks
@@ -64,10 +66,10 @@ A home that takes hooks instead of slots gets `recapSystemCards` and `useAshoreC
 ```ts
 // hooks
 useTideReport(week?: string): TideReport | null                 // names filled; default: the most recent due week
-useTideReportState(week?: string): TideReportState              // { status, report, reactions, kept, opened, react(r), keep(), markOpened() }
+useTideReportState(week?: string): TideReportState              // { status, report, reactions, kept, cardId?, opened, react(r), keep(), markOpened() }
                                                                 // status: 'loading' | 'none' | 'skipped' | 'provisional' | 'ready'
 useReportList(): { week; reportDay; from; to; kept }[]          // ready reports, newest first
-useRaftDayCard(month?: string): RaftDayCardState                // { status, card, reactions, opened, react(r), markOpened() }
+useRaftDayCard(month?: string): RaftDayCardState                // { status, card, reactions, cardId?, opened, react(r), markOpened() }
 useReportSettings(): { dow; weekly; set(patch): Promise<void> } // for the Raft; dow 0 = Sunday
 useAshoreCards(): ReportCard[] | null                           // my welcome-back cards while they are showing
 useWelcomeBackSetting(): [boolean, (on: boolean) => void]       // private to me
@@ -85,7 +87,7 @@ configureRecap(w: RecapWiring): void                            // later fields 
 composeReport(input: ReportInput): TideReport
 weekHasActivity({ feed, marks }): boolean                       // false = the week is skipped
 scoreMoment(item, members): number | null                       // null = cannot be the moment
-pickNumber(numbers, prevNumbers, history, seed): { id; variant; r? }
+pickNumber(numbers, prevNumbers, history, seed): { id; variant; r? } // 'one' | 'exact' | 'past' | 'plain'
 pickSuggestion(candidates, history, seed): SuggestionCandidate
 composeRaftDay(input: RaftDayInput): RaftDayCardData
 composeFirstSeason(input: FirstSeasonInput): KeepsakeCard
@@ -115,12 +117,17 @@ Keepsake kinds: `recap.week`, `recap.raft-day`, `recap.first-season`. Shapes are
 Whoever opens the app first on a report day composes; the other phone shows that document. At sea a phone shows its own
 provisional report until the stored one arrives. A week in which nothing happened is stored as `skipped`, without a word.
 
+Keeping is a plain merge, so it works at sea. The counter behind the Keystone "shelf" is bumped only by the phone whose
+compare-and-set wrote `kept.counted`; a keep made without signal is counted on the next run.
+
 ## Rules to keep
 
 - Do put every new line into `strings.ts`; `copy.lint.test.ts` reads all of them.
 - Do pass every feed item through `isReportable`. The composers do it again, on purpose.
 - Don't add a number for one partner, a comparison between weeks, or the length of an absence. `privacy.test.ts` has the
   sentences that must never appear.
+- Don't say that something was not tried yet. Many modules leave no trace we may read; `copy.lint.test.ts` has the words.
+- Don't put a button where Next was. A thumb that taps on after the last card must not close anything.
 - Don't tell the partner about opening, keeping or coming back.
 - Don't grant, notify or post for a Raft Day. The Almanac does.
 
@@ -141,6 +148,14 @@ has `shiftClock(ms)` and `run()`; the two-phone scenario uses them.
 - **Welcome back.** The card from the Wake always uses the wording for one, so it never shows a count.
 - **Gated items** carry `FeedItem.gated`. One partner's `care.`, `goal.`, `habit.` and solo-play kinds count as gated
   too, for posts that never went through a share gate.
-- **Three numbers wait for their counter.** "Questions opened together" (`docs/requests/meta-recap--questions-from-us.md`),
-  "Ripples in the Wake" and "Reactions left" (`docs/requests/meta-recap--wake-counters.md`) read 0 until somebody counts
-  them, and a 0 is never picked.
+- **Order of a run.** The weekly report comes before the welcome, so that a welcome on a report day can point at it.
+- **Round numbers** have a fourth wording, `exact`, for landing on one; `past` is only for going beyond it. A total that
+  was 0 last time is not celebrated, because it may be a counter nobody read before.
+- **Suggested features.** The spec's lines say that a feature was never opened. The kit drops what it can see in use
+  (past reports and `useRecentlyPlayed`), and the lines claim nothing. `docs/requests/meta-recap--tried-modules.md`
+  asks for a list that would make the pick better.
+- **Wake numbers** come from `useWakeTotals()`, not from stats. It counts moments of weight 2 and 3, hence "Big ripples".
+- **"Tide Reports kept"** counts the kept reports themselves; the Logbook also holds pages of other kits.
+- **An idea on the welcome-back card** is titled "An idea for the water", and never names a length in minutes.
+- **One number waits for its counter.** "Questions opened together" reads 0 until somebody counts it
+  (`docs/requests/meta-recap--questions-from-us.md`), and a 0 is never picked.

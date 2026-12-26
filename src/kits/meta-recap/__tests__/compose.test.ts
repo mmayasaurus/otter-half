@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RecapFeature, ReportHistory, SuggestionCandidate } from '../types';
-import { DEFAULT_LINKS, RECAP_CONFIG } from '../config';
+import { DEFAULT_LINKS, NUMBER_SOURCES, RECAP_CONFIG } from '../config';
 import { fillCard, toKeepsake } from '../logic/cards';
 import { composeReport, pickNumber, pickSuggestion, roundAtOrBelow, scoreMoment, weekHasActivity } from '../logic/compose';
 import { ANA, BO, NAMES, item, reportInput } from './fixtures';
@@ -81,6 +81,20 @@ describe('pickNumber', () => {
       id: 'rounds', variant: 'past', r: 25,
     });
   });
+  it('has words of its own for landing on a round number, for every source', () => {
+    for (const { id } of NUMBER_SOURCES) {
+      const report = composeReport(reportInput({ numbers: { [id]: 10 }, prevNumbers: { reports: 1, [id]: 9 } }));
+      expect(report.number).toMatchObject({ ref: id, big: 10, key: `number.${id}.exact` });
+      expect(report.number.line).toMatch(/\b10\b/);
+      expect(report.number.line).not.toMatch(/past|came and went|slipped|behind|somewhere|along the way/i);
+      expect(pickNumber({ [id]: 11 }, { [id]: 9 }, EMPTY, 's')).toEqual({ id, variant: 'past', r: 10 });
+    }
+    const fifth = composeReport(reportInput({ numbers: { reports: 5 }, prevNumbers: { reports: 4 } }));
+    expect(fifth.number).toMatchObject({ key: 'number.reports.exact', big: 5 });
+  });
+  it('does not celebrate a counter that only just started to be read', () => {
+    expect(pickNumber({ reactions: 240 }, { reactions: 0 }, EMPTY, 's')).toEqual({ id: 'reactions', variant: 'plain' });
+  });
   it('has no "past" without an earlier report', () => {
     expect(pickNumber({ 'together-days': 30 }, null, EMPTY, 's')).toEqual({ id: 'together-days', variant: 'plain' });
   });
@@ -143,6 +157,16 @@ describe('pickSuggestion', () => {
       const { suggestion } = composeReport(reportInput({ raftId: `raft-${i}`, feed: [item('a')], features }));
       expect(suggestion.ref).toBe('feature:word-foam');
       expect(suggestion.line).not.toMatch(/[{}]/);
+    }
+  });
+  it('speaks to one otter on a Raft of one, and leaves out what needs two', () => {
+    const features = [{ ...feature('table-crabs', [5, 10]), needsPartner: true }, feature('word-foam', [5, 10])];
+    for (let i = 0; i < 20; i++) {
+      const { suggestion } = composeReport(reportInput({ raftId: `raft-${i}`, members: [ANA], features }));
+      expect(suggestion.ref).toBe('feature:word-foam');
+      expect(suggestion.line).not.toMatch(/both|together|side by side/i);
+      const idea = composeReport(reportInput({ raftId: `raft-${i}`, members: [ANA] })).suggestion;
+      expect(idea.line).not.toMatch(/both|Paw Hold|back through the Logbook together/);
     }
   });
   it('uses an evergreen line when a candidate misses its variables', () => {

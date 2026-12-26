@@ -162,7 +162,7 @@ export function AnswerPairView({ prompt, mine, theirs, quiet }: {
           <p className="oh-sr">You: {sliderWords(mine.at, p.slider)}. {partner?.name ?? 'Your partner'}: {sliderWords(theirs.at, p.slider)}.</p>
         </>
       ) : (
-        <ul className={cx('gap-2', mine.form === 'this-or-that' ? 'grid grid-cols-2' : 'flex flex-col')}>
+        <ul className={cx('gap-2', mine.form === 'this-or-that' ? 'pk-pair' : 'flex flex-col')}>
           {(p.options ?? []).map((option, i) => {
             const here = [me, partner].filter((_, k) => (picksOf(k === 0 ? mine : theirs) ?? []).includes(i));
             return (

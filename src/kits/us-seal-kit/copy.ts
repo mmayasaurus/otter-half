@@ -15,6 +15,9 @@ export type PairSlot =
   | 'iRemoved'
   | 'sync'
   | 'rule' // an 'at' pair that has not reached its time
+  | 'authorRule' // author: the time has come, theirs never did
+  | 'ruleOpen' // reader: the time has come, and I never added mine
+  | 'lateAnswer' // I deleted mine, and they answered after that
   | 'empty';
 
 export const PAIR_LINES: Record<PairSlot, string[]> = {
@@ -62,6 +65,9 @@ export const PAIR_LINES: Record<PairSlot, string[]> = {
   iRemoved: ['Removed for both of you.'],
   sync: ["This opens as soon as you're back in range."],
   rule: ['Sealed until {day}. It opens for you both then.'],
+  authorRule: ['The day came. Yours is open for {name} now.', 'Yours is open on their side now, right on time.'],
+  ruleOpen: ["It's time. {name}'s is open for you.", "The day came round, and {name}'s is open."],
+  lateAnswer: ["{name} answered. It's here when you want it.", "{name} left you something after all. Read it whenever you like."],
   empty: ['Two clams, waiting. Tuck yours in whenever you like.'],
 };
 
@@ -79,6 +85,9 @@ export const PAIR_LINES_QUIET: Record<PairSlot, string> = {
   iRemoved: 'Removed for both of you.',
   sync: 'This opens once you are back in range.',
   rule: 'Sealed until {day}.',
+  authorRule: 'Yours is open for {name} now.',
+  ruleOpen: "{name}'s is open. You can read it now.",
+  lateAnswer: '{name} has answered. You can read it when you want to.',
   empty: 'Nothing sealed yet.',
 };
 
@@ -122,11 +131,14 @@ export const PAIR_SPOKEN = {
   empty: 'Nothing is sealed yet.',
   mineOnly: 'Yours is sealed. {name} has not added theirs yet.',
   mineOnlyRule: 'Yours is sealed. It opens {on}.',
+  mineRuleOpen: 'The time has come. {name} can read yours now.',
   mineReleased: 'Yours is sent ahead. {name} can read it now.',
   mineLapsed: 'Yours has gone over to {name} as a letter.',
   theirsOnly: '{name} has sealed theirs. Add yours and both open.',
   theirsOnlyRule: '{name} has sealed theirs. It opens {on}.',
   theirsAhead: '{name} sent theirs ahead. You can read it now.',
+  theirsRuleOpen: "{name}'s is open. You can read it now.",
+  lateAnswer: 'You removed yours. {name} has answered, and you can read it now.',
   theirsLetter: '{name} has left you a letter. You can read it now.',
   theirsWaitingSync: '{name} has something for you. It opens as soon as you are back in range.',
   bothWaitingSync: 'Both are in. This opens as soon as you are back in range.',
@@ -176,6 +188,8 @@ export const SWIPE_COPY = {
   voted: { yes: 'Yes to {name}.', no: 'Not {name}.', later: '{name} saved for later.' },
   next: 'Next: {name}.',
   last: 'That was the last card.',
+  onlyOne: "{name} stays: it's the only one left.",
+  again: 'This one came round again.',
   undone: '{name} is back on top.',
 } as const;
 

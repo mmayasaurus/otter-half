@@ -93,10 +93,6 @@ export function Stash({ us }: { us: Us }): ReactElement {
   const letters = useMemo(() => stashOf(sent), [sent]);
   const written = useMemo(() => writtenIdeas(sent), [sent]);
   const count = crateCount(sent);
-  const add = (): void => {
-    if (couple.live >= LIMITS.ideas) toast('Your ideas shelf is full. Remove one to make room.', { tone: 'warn' });
-    else setAdding(true);
-  };
   return (
     <Screen title="Open-when stash" subtitle="Letters for moments you can't be there for.">
       <div className="flex flex-col gap-1" data-still={still ? '' : undefined}>
@@ -118,9 +114,11 @@ export function Stash({ us }: { us: Us }): ReactElement {
         <Section title={couple.own.length ? 'Your own ideas' : undefined}>
           <Card padded={false}>
             {couple.own.map((i) => (
-              <IdeaLine key={i.id} idea={i} done={written.has(i.id)} note={i.wish ? 'One you would love to open' : undefined} menu={i.by === us.me.id ? () => void removeIdea(i.id) : undefined} />
+              <IdeaLine key={i.id} idea={i} done={written.has(i.id)} note={i.wish ? 'Wished for' : undefined} menu={i.by === us.me.id ? () => void removeIdea(i.id) : undefined} />
             ))}
-            <ListRow title="Add an idea" leading={<span className="grid size-10 place-items-center rounded-control bg-surface-2"><Plus size={20} aria-hidden="true" /></span>} chevron={false} onClick={add} />
+            {couple.live >= LIMITS.ideas
+              ? <p className="px-4 py-3 text-ink-2">That's a full notebook. Remove one to add another.</p>
+              : <ListRow title="Add an idea" leading={<span className="grid size-10 place-items-center rounded-control bg-surface-2"><Plus size={20} aria-hidden="true" /></span>} chevron={false} onClick={() => setAdding(true)} />}
           </Card>
         </Section>
         {IDEA_GROUPS.map((g) => (

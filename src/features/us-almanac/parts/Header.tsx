@@ -98,7 +98,7 @@ function Side({ member, mine = false, cheering }: { member: Member; mine?: boole
       </div>
       <span className="flex max-w-full items-center justify-center gap-1.5 text-center font-display text-base font-semibold leading-tight text-ink">
         <span className="min-w-0 break-words">{member.name}</span>
-        <WhoDot who={member.id} label />
+        <WhoDot who={member.id} />
       </span>
     </div>
   );

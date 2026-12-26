@@ -61,7 +61,7 @@ export default async function ({ a, b, shot, step, expect, ready, allowErrors })
   await step('one phone opens all six: both see it, and it is paid once', async () => {
     const before = await purse(a);
     await a.getByRole('button', { name: 'Open all (6)' }).click();
-    await expect(a.getByRole('dialog', { name: 'Opened 6 gifts' })).toBeVisible();
+    await expect(a.getByRole('dialog', { name: 'Opened 6 gifts' })).toBeVisible({ timeout: 40_000 }); // six round trips, on a busy machine
     for (let n = 1; n <= 6; n++) await expect(stone(b, n, 'opened')).toBeVisible();
     await expect(b.getByText(`${names[0]} opened 6 gifts: Frost Fern Pane, 50 Shells each.`)).toBeVisible();
     await both((p) => expect.poll(async () => (await purse(p)).shells).toBe(before.shells + 100));

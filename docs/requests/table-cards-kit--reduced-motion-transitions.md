@@ -21,3 +21,11 @@ pieces, floating numbers, drag targets) can show the same fault.
 
 The animator finishes every running `CSSTransition` under the table before it measures (`settleTransitions` in
 `src/kits/table-cards-kit/zones.ts`). It stays harmless when the stylesheet changes.
+
+---
+
+## Answer (integration lead)
+
+Done. With reduced motion every transition is now `none` instead of 0.01 ms, so nothing flashes and nothing is left
+half-way. The consequence to know: **`transitionend` never fires then**. Do not wait for it without a timer.
+(`docs/api/ui.md` says so.) Animations still jump to their last frame and do fire `animationend`.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { allowed, dealCap, effectiveDepth, isHeavy, jointOn, topicsOn } from './consent';
 import { firstWeekEnd } from './dealer';
+import { addDays } from './days';
 import { prompt } from './fixtures';
 
 const at = { effective: 3 as const, diveAgreed: false, today: '2026-12-25' };
@@ -34,12 +35,26 @@ describe('depth', () => {
     expect(dealCap({ seed: 's', packs: ['x'], maxDepth: 3, minutes: 25, dive: true }, yes)).toBe(3);
   });
   it('keeps the first week shallow for daily deals only', () => {
-    const end = firstWeekEnd(['2026-12-01', '2026-12-20']);
+    const end = firstWeekEnd([Date.UTC(2026, 11, 1, 9), Date.UTC(2026, 11, 20, 23, 30)]);
     expect(end).toBe('2026-12-27');
     const week = { ...at, firstWeekEnds: end };
     expect(dealCap({ seed: 's', kind: 'daily', maxDepth: 3 }, week)).toBe(1);
     expect(dealCap({ seed: 's', kind: 'daily', maxDepth: 3 }, { ...week, today: '2026-12-27' })).toBe(3);
     expect(dealCap({ seed: 's', kind: 'deck', maxDepth: 3 }, week)).toBe(3);
+  });
+  it('counts the first week in one time zone, whatever the phone is set to', () => {
+    const was = process.env.TZ;
+    try {
+      const ends = ['Pacific/Auckland', 'Europe/Berlin', 'America/Los_Angeles'].map((tz) => {
+        process.env.TZ = tz;
+        return firstWeekEnd([Date.UTC(2026, 11, 20, 23, 30)]);
+      });
+      expect(ends).toEqual(Array(3).fill(addDays('2026-12-20', 7)));
+    } finally {
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
+    expect(firstWeekEnd([])).toBeUndefined();
   });
   it('calls Swim and Dive heavy', () => {
     expect([1, 2, 3, 4].map((d) => isHeavy({ depth: d as 1 }))).toEqual([false, false, true, true]);

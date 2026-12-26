@@ -11,6 +11,9 @@ import { CORE_IDS, defaultLoadout, defaultOrders, hasChapter, loadCore, loadInde
 import {
   balanceGate, baselinePlans, checkLock, collectIds, gateParty, mapGate, mergeLocks, validateAll, type IdLock, type LintAllow,
 } from '@/kits/rpg-content/testing';
+import { ch4 } from './ch4';
+import { ch5 } from './ch5';
+import { ch6 } from './ch6';
 import lock from './ids.lock.json';
 import allow from './lint-allow.json';
 import packs from './index';
@@ -244,11 +247,71 @@ describe.each(packs.map((p) => [p.snarls![0]!.name, p] as const))('%s', (name, p
   }, LONG);
 });
 
+// ---- what the rule cards promise ----------------------------------------------------------------------------------------------
+test('no rule of ours is there for show: every one is used', () => {
+  const unused = new Set(packs.flatMap((p) => [
+    ...(p.looseEnds ?? []).flatMap((l) => l.ai.map((_, i) => `${l.id} ${i}`)),
+    ...(p.snarls ?? []).flatMap((s) => s.phases.flatMap((phase, n) => phase.ai.map((_, i) => `${s.id}.${n} ${i}`))),
+  ]));
+  const ours = new Set(packs.flatMap((p) => (p.looseEnds ?? []).map((l) => l.id)));
+  for (const e of packs.flatMap((p) => p.encounters).filter((x) => x.snarl || x.foes.some((f) => ours.has(f)))) {
+    for (let i = 0; i < 42; i++) {
+      const seedKey = `rules|${i}`;
+      let s = startBattle(e, gateParty(index, e.level, ...PAIRS[i % 21]!), index, seedKey);
+      while (!s.outcome) {
+        const next = bothPlanned(s, seedKey);
+        for (const ev of next.events) {
+          if (ev.t !== 'act' || ev.byRule === undefined) continue;
+          const who = s.units.find((u) => u.uid === ev.uid)!;
+          unused.delete(`${who.defId}${who.kind === 'snarl' ? `.${s.phase ?? 0}` : ''} ${ev.byRule}`);
+        }
+        s = next.state;
+      }
+    }
+  }
+  expect([...unused]).toEqual([]);
+}, LONG);
+
+test('a card that says "every other round" means it', () => {
+  const claims = [ch4, ch5, ch6].flatMap((ch) => ch.looseEnds.flatMap((l) =>
+    ch.extras.cards[l.id]!.flatMap((card, rule) => (card.startsWith('Every other round') ? [{ id: l.id, rule }] : []))));
+  expect(claims.map((c) => c.id)).toEqual(['ch4-le-red-tape', 'ch6-le-small-talk']);
+  for (const { id, rule } of claims) {
+    // By itself, against two heroes who only Guard, and never worn down.
+    let s = startBattle({ ...index.encounter('ch4-enc-u2'), foes: [id] }, gateParty(index, 14, 'breakwater', 'whipcord'), index, 'cards');
+    for (const u of s.units) u.hp = u.maxHp = 1_000_000;
+    const on: number[] = [];
+    for (let round = 1; round <= 12; round++) {
+      const next = resolveRound(s, { a: { use: 'guard', targets: ['a'] }, b: { use: 'guard', targets: ['b'] } }, index, 'cards');
+      if (next.events.some((e) => e.t === 'act' && e.uid !== 'a' && e.uid !== 'b' && e.byRule === rule)) on.push(round);
+      s = next.state;
+    }
+    expect(on, id).toEqual([2, 4, 6, 8, 10, 12]);
+  }
+});
+
+test('an ordinary untangling can be settled with the basic move alone', () => {
+  const plain: Round = (s, seedKey) => resolveRound(s, Object.fromEntries(s.units.filter((u) => u.side === 'hero').map((h) => {
+    const open = legalActions(s, h.uid, index).filter((o) => !o.disabled);
+    const it = open.find((o) => o.use === 'basic') ?? open[0]!;
+    return [h.uid, { use: it.use, targets: it.targetChoices[0] ?? [] }];
+  })), index, seedKey);
+  const rows = packs.flatMap((p) => p.encounters).filter((e) => /-u\d$/.test(e.id)).map((e) =>
+    ({ id: e.id, settled: play(e, 63, (i) => gateParty(index, e.level, ...PAIRS[i % 21]!), plain).settled }));
+  expect(rows).toHaveLength(24);
+  expect(rows.filter((r) => r.settled < 90)).toEqual([]);
+}, LONG);
+
 // ---- safety ----------------------------------------------------------------------------------------------------------------
 /** What one use of a move takes from an unguarded hero, at its unluckiest, as the engine counts it. */
 const blow = (power: number, foePower: number, ward: number): number =>
   Math.floor((Math.floor((Math.floor((power * foePower) / 100) * 100) / (100 + ward)) * 110) / 100);
 const powerOf = (move: MoveDef): number => move.effects.reduce((n, e) => n + (e.op === 'hit' ? e.power * (e.hits ?? 1) : 0), 0);
+/** Everything a Loose End can do in a round: its rules, and the Commotion a fuse ends in. */
+function movesOf(id: Id): Id[] {
+  const def = index.looseEnd(id);
+  return [...def.ai.map((o) => o.use), ...(def.behaviors.includes('fuse') ? [def.params?.fuseMoveId ?? 'mv-commotion'] : [])];
+}
 
 test('nothing can fold a hero in one round', () => {
   const pct = (e: EncounterDef): { all: number; windUp: number } => {
@@ -262,7 +325,7 @@ test('nothing can fold a hero in one round', () => {
         let sum = 0;
         for (const u of s.units.filter((x) => x.side === 'foe')) {
           const snarl = u.kind === 'snarl' ? index.snarl(u.defId) : undefined;
-          const uses = snarl ? snarl.phases.flatMap((p) => p.ai.map((o) => o.use)) : index.looseEnd(u.defId).ai.map((o) => o.use);
+          const uses = snarl ? snarl.phases.flatMap((p) => p.ai.map((o) => o.use)) : movesOf(u.defId);
           sum += Math.max(...uses.map((use) => from(use, u.power)));
           for (const p of snarl?.phases ?? []) windUp = Math.max(windUp, from(p.knots.effectId, u.power));
         }

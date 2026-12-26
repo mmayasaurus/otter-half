@@ -30,6 +30,7 @@ const named = (name: string) => {
 const activate = (el: HTMLElement) => act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 })));
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -141,6 +142,34 @@ describe('LetterKeyboard', () => {
     await press(document.body, { key: 'p' });
     expect(second.mock.calls).toEqual([['p']]);
     expect(first).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Enter on a hardware keyboard', () => {
+  const press = (target: EventTarget, key: string) => act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  it('sends the word after a button was tapped, and presses a button reached with Tab', async () => {
+    const onEnter = vi.fn();
+    await show(<><button type="button">Elsewhere</button><LetterKeyboard onKey={() => undefined} onEnter={onEnter} onBackspace={() => undefined} layout="qwerty" /></>);
+    const button = named('Elsewhere');
+    // Tapped: it keeps the focus, but the player goes on typing.
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    button.focus();
+    await press(button, 'k');
+    await press(button, 'Enter');
+    expect(onEnter).toHaveBeenCalledTimes(1);
+    // Even without a letter in between.
+    await press(button, 'Enter');
+    expect(onEnter).toHaveBeenCalledTimes(2);
+    // Walked to with Tab: Enter belongs to the button…
+    button.blur();
+    await press(document.body, 'Tab');
+    button.focus();
+    await press(button, 'Enter');
+    expect(onEnter).toHaveBeenCalledTimes(2);
+    // …until the player types again.
+    await press(button, 'e');
+    await press(button, 'Enter');
+    expect(onEnter).toHaveBeenCalledTimes(3);
   });
 });
 

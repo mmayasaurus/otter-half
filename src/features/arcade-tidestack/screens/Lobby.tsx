@@ -113,7 +113,7 @@ function SprintSheet({ open, onClose, onGo }: { open: boolean; onClose: () => vo
             {COPY.sprintSheet.raceMine} — {formatScore(score, mine.score)}
           </Button>
         )}
-        <ChallengeButton gameId={GAME_ID} variantId="sprint" rulesVersion={RULES_VERSION} onCreated={onClose} />
+        <ChallengeButton gameId={GAME_ID} variantId="sprint" rulesVersion={RULES_VERSION} onCreated={onClose} label={COPY.duel.challenge} />
       </div>
     </Sheet>
   );

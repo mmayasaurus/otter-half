@@ -8,6 +8,33 @@
 .ps-lamp[data-bob='true'] { animation: ps-bob 1.2s ease-in-out infinite; }
 .ps-lamp[data-wink='true'] .ps-lamp__glow, .ps-lamp[data-wink='true'] .ps-lamp__rays { animation: ps-wink 1.4s ease-in-out 4s 1 both; }
 
+/* The otter with the lamp is a picture with sizes in px, so its box is in px too: large text never pulls it apart. */
+.ps-scene { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 208px; height: 128px; margin-inline: auto; }
+
+/* The sheet. On short phones the picture makes room for the words, and with large text it steps aside. `rem` in a container query is
+   the text size in use, so "narrower than 13rem" means about one and a half times the usual size on a phone. */
+.ps-sheet { container-type: inline-size; }
+.ps-sheet__art { height: 128px; margin-top: -1.5rem; }
+.ps-sheet__art > .ps-scene { transform-origin: 50% 0; }
+@media (max-height: 800px) {
+  .ps-sheet__art { height: 84px; margin-top: -0.5rem; }
+  .ps-sheet__art > .ps-scene { transform: scale(0.66); }
+}
+@container (max-width: 13rem) {
+  .ps-sheet__art { display: none; }
+  .ps-sheet__head { margin-top: 0; font-size: 1.15rem; }
+}
+
+/* "There is more below": the words fade out at the lower edge until the last line has been seen. */
+.ps-more { position: sticky; bottom: -1.25rem; z-index: 1; height: 0; pointer-events: none; }
+.ps-more::before { content: ''; position: absolute; inset: auto -1.25rem 0; height: 56px; background: linear-gradient(to top, var(--oh-surface) 12%, transparent); opacity: 0; transition: opacity 200ms ease; }
+.ps-more[data-on='true']::before { opacity: 1; }
+
+/* Side by side; when large text needs the width, "Turn on" goes on top and "Not now" below it. */
+.ps-foot { display: flex; flex-wrap: wrap-reverse; gap: 0.5rem; }
+.ps-foot > .oh-btn { flex: 1 1 auto; min-height: 52px; padding: 6px 1.125rem; }
+.ps-foot > .oh-btn:last-child { flex-grow: 99; }
+
 .ps-row { animation: ps-fade 140ms ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
 .ps-chip { animation: ps-chip-in 220ms var(--ease-squish, ease-out) both; }
 .ps-chip[data-leaving='true'] { animation: ps-fade 160ms ease-in reverse both; }
@@ -20,4 +47,5 @@
 [data-still='true'] :is(.ps-lamp, .ps-lamp__glow, .ps-lamp__rays, .ps-lamp__glass), .ps-lamp[data-still='true'], .ps-lamp[data-still='true'] * { animation: none !important; transition: none !important; }
 .ps-chip[data-still='true'] { animation: ps-fade 150ms ease-out both; }
 .ps-chip[data-still='true'][data-leaving='true'] { animation: ps-fade 150ms ease-in reverse both; }
+[data-still='true'] .ps-more::before { transition: none; }
 [data-still='true'] .ps-row { animation-delay: 0ms; animation-duration: 150ms; }

@@ -24,7 +24,7 @@ HeroPair(p: { a: HeroLook; b: HeroLook; scene: PairScene; size?: number /* heigh
   tension?: number /* 'pulling': 0 slack .. 100 taut, 60 */; lit?: boolean; title?; animate? })
 HeroSilhouette(p: { size?: number /* 96 */; title? })                       // "no Tender here yet"
 HeroThumb(p: { look; gearArt?; size?: number /* 32 */; title? })            // still <img>, cached; for long lists
-heroBitmap(look: HeroLook, gearArt: Id[], px: number): Promise<ImageBitmap> // for canvases, cached
+heroBitmap(look: HeroLook, gearArt: Id[], px: number): Promise<ImageBitmap> // for canvases, cached, box -2 -4 68 68
 poseAnchor(pose: Pose, anchor: AnchorName, o?: { facing?: Facing; size?: number }): [number, number]
 ```
 
@@ -32,6 +32,9 @@ poseAnchor(pose: Pose, anchor: AnchorName, o?: { facing?: Facing; size?: number 
 - Pair scenes: `side-by-side`, `high-paw`, `pulling`, `one-holds` (`a` minds the line, `b` rests with a biscuit).
 - `poseAnchor` answers in px of a figure of that `size`, or in units of the 64 box without one. Use it to tie a line to a
   paw: `poseAnchor('pull', 'handF', { size: 120 })`.
+- `heroBitmap` draws the `idle` figure in the box `-2 -4 68 68`, so tall ears are not cut off: it is 6 percent smaller than
+  a `HeroFigure` of the same size. A point `[x, y]` of `poseAnchor('idle', …)` without `size` lands at
+  `[(x + 2) / 68 * px, (y + 4) / 68 * px]`.
 - `act`, `guard` and `cheer` play their entrance when `pose` changes to them. To replay one, change the `key`.
 
 ```tsx
@@ -63,7 +66,7 @@ Fx(p: { kind: FxKind; at?: [number, number] /* percent, [50, 50] */; size?: numb
 
 `Fx` needs a positioned parent and plays once per mount. Length in ms: `splash` 420, `glow` 600, `spark` 360, `knot-undo`
 520, `line-light` 900, `shell-crack` 480, `confetti` 1100. `onDone` comes 30 ms later, once, never after unmount (260 ms
-with reduced motion).
+with reduced motion, where one still picture shows and fades).
 
 ## Looks (pure functions)
 
@@ -110,7 +113,8 @@ creator's highlight.
 - Do put seat `a` on the left on both phones: use `pairOrder`. Do pass `ids` to `HeroPair`, so both phones agree on the trim.
 - Do give a `title` when the picture carries meaning. Leave it out when text next to it says the same.
 - Do use `HeroThumb` or `heroBitmap` when more than about eight figures are on screen.
-- Do catch `heroBitmap` and draw `HeroFigure` instead. Do not `close()` its bitmap: it is shared.
+- Do catch `heroBitmap` and draw `HeroFigure` instead. Do not `close()` its bitmap: it is shared. It stays
+  valid while you hold it, even after the cache of 48 has moved on.
 - Do not grey out, shrink or put to sleep a partner who is away.
 - Do not size the pictures by CSS alone; pass `size`. Do not put a tap target on them; wrap them in your own button.
 - Do not import from inside the kit. Everything public is in `index.ts`.
@@ -118,7 +122,7 @@ creator's highlight.
 ## Fallbacks
 
 Nothing throws. Unknown Kin: otter. Unknown part: that Kin's first. Bad colour: the first palette's. Unknown pose or
-expression: `idle`, the pose's own. Unknown gear: skipped on a figure, a wrapped parcel in `ItemIcon` (one console warning
+expression: `idle`, `calm`. Unknown aura: none. A `tension` that is not a number: 60. Unknown gear: skipped on a figure, a wrapped parcel in `ItemIcon` (one console warning
 per id in development). Unknown skill glyph: the open paw, in the right roundel if the id ends in a Calling. Unknown
 material: a tied sack, 25 looks, no warning. A size that is not positive: the default.
 
@@ -130,8 +134,12 @@ Drawing, decided on screenshots:
   because the listed values put the tool over the face. `cheer` and `wave` reach further out too. `poseAnchor` reports the
   real positions; `pull` is exactly as listed.
 - **Raised arm.** In `cheer` and `wave` the near arm is drawn in the `arm-back` slot, behind the head, not over the face.
-- **Stowed tools** lean at -40 degrees, not 150, which hid them behind the body. A dropped tool lies in front of the feet
+- **Stowed tools** lean at -40 degrees (-72 in `cheer`, under the raised arm), not 150, which hid them behind the body. A dropped tool lies in front of the feet
   at `(17, 60.4)`, in `tool-front`.
+- **High-paw.** The two paws touch at `(56, 17)` instead of lying on the same point, which hid one of them; the heroes
+  stand 3 units further apart, the paws are drawn over faces and beaks, and the sparkle sits just above.
+- **Dark things in Night Cove.** Tarred, ink and dyed items get a pale rim on their card, and such tools get one in the
+  paw of a lighter hero. The spec only gives a rim to dark fur.
 - **Ear roots** are per Kin. The otter's head is wider and flatter than the example path; the heron's head scale is 86, not 90.
 - **Item icons.** Scarves have no torso outline (it did not fit the frame). The Twin rings sit just above the pips.
 - **Breathing and hopping** move all slots together, so gear never drifts off the body.
@@ -140,9 +148,13 @@ Drawing, decided on screenshots:
 
 Code:
 
-- **Budget.** Whole kit 51 of 60 KB gzipped; figures, gear and icons are each under their limit. The "helpers 2 KB" line is
+- **Budget.** Whole kit about 52 of 60 KB gzipped; figures, gear and icons are each under their limit. The "helpers 2 KB" line is
   not met: `look.ts`, `color.ts`, `types.ts` and `index.ts` are 6.8 KB of source. The tables and wording the spec asks for
-  are 4 KB even minified. The test holds that group to 7 KB.
+  are 4 KB even minified. The test holds that group to 7 KB;
+  `docs/requests/rpg-art--helpers-budget.md` asks for the spec to say so.
+- **Bitmaps** that leave the cache are dropped, not `close()`d: a caller may still be drawing one.
+- **The still `Fx` frame** fades through `element.animate`, not the stylesheet. Under reduced motion the platform cuts every
+  CSS animation to nothing, so the picture was gone after one frame.
 - **Shapes** have no stored `box`; tests measure the real outlines (`dev/measure.ts`). Kin share one file. Gear names and
   tints are in `gear-index.ts`, apart from the drawings, so text helpers do not load them.
 - `resolveGearArt` is internal. `HeroFigureProps`, `HeroPairProps` and `HeroPortraitProps` are exported as well.

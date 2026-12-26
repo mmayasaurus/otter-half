@@ -7,7 +7,7 @@ The kit owns no collections, grants no rewards and sends no notifications. Every
 optimistic write, so all of it works offline.
 
 - Demo: `http://127.0.0.1:5173/src/kits/us-plan-kit/dev/demo.html` (`?theme=dark`, `?mode=item|todo|event`,
-  `?only=list|picker`, `?alone` for the unpaired bar). It needs no sign-in; signed in, its list is really shared.
+  `?only=list|picker`, `?alone` for the unpaired bar, `?floating`, `?text=200` for large text). It needs no sign-in; signed in, its list is really shared.
 - Tests: `node scripts/check.mjs us-plan-kit`. Two phones: `node scripts/play.mjs us-plan-kit`.
 - Lines written as a call, `// →` and its result below are run by `readme.test.ts`.
 
@@ -27,8 +27,11 @@ optimistic write, so all of it works offline.
 | `placeholder?` `label?` `weekStartsOn?` (1) `stayOpen?` (true) `autoFocus?` (false) | as named |
 | `floating?` | false: put it in the `Screen` footer. True: it fixes itself above the keyboard |
 
+Pasting several lines adds them at once. Into an empty box, chips set by hand go with them; while a line is half
+typed, that line keeps its chips and the pasted lines get only the `defaults`.
+
 A result has `title`, `raw`, `tokens` and, when known, `qty` `unit` `day` `time` `minutes` `repeat` `who` `listHint` `note`.
-With a `repeat`, `day` is its first occurrence. `listHint` is what was typed: resolve it yourself.
+With a `repeat`, `day` is its first occurrence. `time` plus `minutes` can end after midnight (`11pm-1am` is 120). `listHint` is what was typed: resolve it yourself.
 
 Writing the results so that both partners adding "milk" gives one row:
 
@@ -57,6 +60,8 @@ splitQuickAdd('dinner, then a film', { commas: false }) // → ["dinner, then a 
 parseQuickAdd('2 lemons', ctx('item')).qty // → 2
 parseQuickAdd('call the vet tomorrow', ctx('todo')).day // → "2027-01-14"
 parseQuickAdd('sat 10am-12pm market', ctx('event')).minutes // → 120
+parseQuickAdd('party saturday 6 feb', ctx('event')).day // → "2027-02-06"
+parseQuickAdd('cabin next weekend', ctx('event')).day // → "2027-01-23"
 parseQuickAdd('bins every thu', ctx('todo')).repeat // → {"mode":"schedule","every":1,"unit":"week","anchor":"2027-01-14","weekdays":[4]}
 resolveListHint('gro', [{ id: 'g', name: 'Groceries' }, { id: 'h', name: 'Hardware' }]) // → "g"
 ```
@@ -73,7 +78,8 @@ or `{ mode: 'after-done', every, unit }` (counts from when it was last done).
 ```
 
 It is inline: put it in your own `Sheet`. `onChange(undefined)` means "doesn't repeat". Give it at least 308 px of
-width so the seven weekday buttons keep their 44 px; a `Sheet` at 360 px does.
+width so the seven weekday buttons keep their 44 px; a `Sheet` at 360 px does. With
+large text they stand four to a row.
 
 ```js
 describeRepeat({ mode: 'schedule', every: 2, unit: 'week', weekdays: [4], anchor: '2027-01-14' }) // → "every other week on Thu"
@@ -119,6 +125,7 @@ comparePos({ id: 'x', pos: 'a1' }, { id: 'y', pos: 'a1' }) < 0 // → true
 keyAt([{ id: 'x', pos: 'a1' }, { id: 'y', pos: 'a2' }], 2) // → {"keys":["a3"],"fixes":[]}
 normalizeName('  Crème   Fraîche ') // → "creme fraiche"
 nameId('list', 'Oat Milk') === nameId('list', ' oat  milk ') // → true
+nameId('list', 'かき') === nameId('list', 'かぎ') // → false
 ```
 
 `keyAt(others, index)` is for a dropped row (leave the moved row out of `others`): write `keys[0]` to it and every entry
@@ -161,8 +168,10 @@ balanceOf([{ paidBy: 'a', otherShare: 1700, kind: 'expense' }], 'a') // → 1700
 minorDigits('JPY') // → 0
 formatMoney(4250, 'USD', { locale: 'en-US' }) // → "$42.50"
 parseMoney('42,50', 'EUR') // → 4250
+parseMoney('0.125', 'USD') // → null
 ```
 
+`parseMoney` returns `null` for anything that could mean two amounts (`1e3`, `5k`, `12 30`): ask again, don't guess.
 `balanceOf` needs the entries in order; an `even-out` entry resets it.
 
 ## Documents the kit reads and writes
@@ -183,12 +192,20 @@ Types: `Removable`, `EditTracked`.
   Tuesday, would land on Tuesday. Order here: set in an editor, then typed, then default.
 - **Count from** is two full-width choices, each with its help line, instead of a segmented control, whose second label
   was cut off at 360 px.
-- The chip row is one scrolling row at every text size; it does not wrap to a second row at 200 %.
+- With large text the chips wrap onto two rows and scroll up and down from there. The suggestions stay one row.
 - If an add fails later (a rejected promise), the text returns to the box in front of anything typed since.
 - The placeholder `sat 10-12 market` became `sat 10am-12pm market`: bare `10-12` is not a time in the grammar.
 - Parser: `every other weekend` works; a one-word repeat may be followed by a closing time (`meds daily at 8`);
   `7-9 pm` is accepted; words marked "Just text" are never read again by a later rule; punctuation right after a chip's
   words goes with them; `until 30 jun` means the next one on or after the start; "after done" ignores an `until`.
+- **Dates.** `sat 6 feb`, `on saturday, 6 february`, `6 feb sat` and `sat 6th` are one day chip. The written date decides,
+  even when the weekday is wrong (`sat 6th` counts only when they agree). `next weekend` is the Saturday after the coming
+  or current weekend, `over the weekend` works; `last friday` and `friday after next` stay text.
+- **Ranges past midnight** keep their end when both times are clear (`11pm-1am`, `22:00-06:00`), as in the time editor.
+- **Splitting:** a bracket without its partner (`eggs :( , milk`) is ordinary text.
+- **Names:** accents are dropped from Latin, Greek and Cyrillic letters only. Elsewhere a mark can change the word
+  (か/が, दाल/दिल), so it counts; Hebrew points, Arabic short vowels and invisible characters never do.
+- **`parseMoney`** also reads `kr. 50`, `1'000` and `1,00,000`, and refuses `0.125`, `1234,567` or letters inside a number.
 - **`editPatch` keeps the earlier `base` when someone edits their own latest words again.** With the spec's formula
   (`base` = whatever the field held), two saves in a row by one partner offered back the other's older, long-read text.
 - `nameId` hashes names made only of emoji instead of throwing.

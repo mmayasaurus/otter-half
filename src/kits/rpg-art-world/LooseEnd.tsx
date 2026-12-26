@@ -7,7 +7,7 @@ import type { FamilyArt } from './families';
 import { clamp, clampInt, knotStage, phaseOf } from './geom';
 import { resolveFamily, resolveVariant, warnUnknown } from './ids';
 import { AMBER, FAMILY_COLORS, INK, NEUTRAL_BODY, PAPER, shadeOf } from './palette';
-import { Art, Eyes, Parts, Rim, TopKnot, inkOf, safeSize, useBeats, useChanges, useLive, vars } from './rig';
+import { Art, Eyes, Parts, Rim, TopKnot, inkOf, safeSize, useAwake, useBeats, useFlash, useLive, vars } from './rig';
 import type { EyeMode } from './rig';
 import type { LooseEndProps } from './types';
 
@@ -49,6 +49,14 @@ function TierMark({ tier, art }: { tier: 1 | 2 | 3 | 4; art: FamilyArt }): JSX.E
 
 const WIND_TICKS = 'M22 4L20.500 -0.500M32 2V-3M42 4L43.500 -0.500';
 
+/** How high the badges stand: clear of the top-knot, which shows the Tangle left, and of the hat, which shows tier 3. */
+export function marksY(art: FamilyArt, tier: number): number {
+  const top = Math.min(art.knot[1] - 9, tier === 3 ? art.hat[1] - 7.5 : 64);
+  return Math.min(4, top - 8);
+}
+
+const TUG_MS = 300;
+
 export function LooseEnd(p: LooseEndProps): JSX.Element {
   const live = useLive(p.still);
   const family = resolveFamily(p.family);
@@ -63,14 +71,15 @@ export function LooseEnd(p: LooseEndProps): JSX.Element {
   const flip = p.facing === 'right';
 
   const settling = p.mood === 'settling' && !p.silhouette;
-  const beat = useBeats(settling, live ? SETTLE_BEATS : [250], p.onSettled);
+  const awake = useAwake();
+  const { beat, take } = useBeats(settling, live ? SETTLE_BEATS : [250], p.onSettled);
   // Without motion the settled pose fades in at once; with it, the pose arrives beat by beat.
-  const rest = p.mood === 'settled' || (settling && (!live || beat >= 4));
+  const rest = p.mood === 'settled' || (settling && (live ? beat >= 4 : awake || beat > 0));
   const undone = rest || (settling && beat >= 1);
   const eased = rest || (settling && beat >= 2);
   const mood = rest ? 'settled' : p.mood;
-  const tugs = useChanges(p.tug);
-  const tug = tugs > 0 && !settling && !rest ? `rw-tug-${tugs % 2}` : undefined;
+  const { n: tugs, on: tugged } = useFlash(p.tug, TUG_MS);
+  const tug = tugged && !settling && !rest ? `rw-tug-${tugs % 2}` : undefined;
 
   const seed = p.seed ?? p.defId;
   const style = vars({
@@ -101,9 +110,9 @@ export function LooseEnd(p: LooseEndProps): JSX.Element {
   return (
     <Art {...root}>
       <ellipse cx="32" cy="59" rx={art.float ? 13 : 19} ry={art.float ? 1.8 : 2.4} fill={INK} opacity="0.18" />
-      <g key={rest && !live ? 'rest' : 'now'} className={rest && settling && !live ? 'rw-fade' : undefined} transform={flip ? 'translate(64 0) scale(-1 1)' : undefined}>
+      <g key={`${rest && !live ? 'rest' : 'now'}${take}`} className={rest && settling && !live ? 'rw-fade' : undefined} transform={flip ? 'translate(64 0) scale(-1 1)' : undefined}>
         <g className={tug ? `rw-ground ${tug}` : undefined}>
-          <g className={settling && !rest ? 'rw-ground rw-exhale' : undefined}>
+          <g className={settling && awake && !rest ? 'rw-ground rw-exhale' : undefined}>
             <g transform={wary ? 'rotate(5 32 58)' : undefined}>
               <g className={loop && `rw-ground ${loop}`}>
                 {art.legs && (
@@ -138,7 +147,7 @@ export function LooseEnd(p: LooseEndProps): JSX.Element {
         )}
         {settling && live && beat >= 2 && beat < 4 && <path className="rw-curl" d="M18 14C14 10 20 6 22 10M46 10C50 6 54 11 50 13" fill="none" stroke={INK} strokeWidth="1.800" strokeLinecap="round" />}
       </g>
-      {p.marks && <MarkRow marks={p.marks} />}
+      {p.marks && <MarkRow marks={p.marks} y={marksY(art, tier)} />}
     </Art>
   );
 }

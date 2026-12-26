@@ -17,6 +17,14 @@ export function landAt(j: number, speed: number): number {
   return Math.min(500 + 40 * j, 700) / speed;
 }
 
+/** The platform drops a sound that follows the same one within 28 ms; this leaves room for a late timer. */
+const CLICK_GAP_MS = 32;
+
+/** When the j-th free die is heard to land: as it lands, but never so close to the last click that it is dropped. */
+export function clickAt(j: number, speed: number): number {
+  return j === 0 ? landAt(0, speed) : Math.max(landAt(j, speed), clickAt(j - 1, speed) + CLICK_GAP_MS);
+}
+
 /** How far the j-th free die spins, in degrees: alternate directions, always ending square to its rest. */
 export function spinOf(j: number): number {
   return (j % 2 === 0 ? 1 : -1) * (360 + 90 * (j % 3));

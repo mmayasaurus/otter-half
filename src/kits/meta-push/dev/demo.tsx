@@ -1,5 +1,6 @@
 // Every state of Tide Signal on a pretend phone; no session, no server, no real question from the browser.
-// http://127.0.0.1:5173/src/kits/meta-push/dev/demo.html  (?theme=dark, ?open=<scene> opens a sheet straight away)
+// http://127.0.0.1:5173/src/kits/meta-push/dev/demo.html  (?theme=dark, ?open=<scene> opens a sheet straight away,
+// ?text=200 is the page with text at twice the size)
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Badge, Button, Card, Chip, otterLookFrom, Screen, Section, Stack, Switch, UiRoot } from '@/core/ui';
@@ -18,6 +19,7 @@ import { StateCardView } from '../ui/PushStateCard';
 
 const query = new URLSearchParams(location.search);
 document.documentElement.dataset.theme = query.get('theme') ?? 'light';
+if (query.has('text')) document.documentElement.style.fontSize = `${Number(query.get('text')) || 100}%`;
 
 interface Scene { id: string; name: string; what: string; moment: PushMoment; partner?: string | null; phone: FakePlatformOptions }
 const SCENES: Scene[] = [

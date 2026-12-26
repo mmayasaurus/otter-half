@@ -175,16 +175,22 @@ function doSplice(ctx: Ctx): void {
   if (!checkOutcome(ctx)) doHero(ctx, finish);
 }
 
+/** Hands back what a Splice cost that is not going to happen: the Tether, and the use of whatever made it cheaper. */
+function returnSplice(ctx: Ctx): void {
+  if (!ctx.splice) return;
+  ctx.s.tether = Math.min(TETHER_MAX, ctx.s.tether + ctx.splice.cost);
+  refundSplice(ctx.s, ctx.splice);
+  delete ctx.splice;
+}
+
 /** On a reversed round a half can be put off or sit down before the Splice comes round. Everything it cost comes back. */
 function breakSplice(ctx: Ctx): void {
-  const { s, c, splice } = ctx;
-  if (!splice) return;
+  const { s, c } = ctx;
+  if (!ctx.splice) return;
   const left = ctx.pending.filter((p) => p.action.use === 'splice');
   if (left.length === 2) return;
   const held = arr(s.held).filter((h) => h.action.use === 'splice');
-  delete ctx.splice;
-  s.tether = Math.min(TETHER_MAX, s.tether + splice.cost);
-  refundSplice(s, splice);
+  returnSplice(ctx);
   ctx.pending = ctx.pending.filter((p) => p.action.use !== 'splice');
   for (const p of left) {
     const u = unitOf(s, p.uid)!;
@@ -334,7 +340,10 @@ export function resolveRound(
     const move = u && moveFor(c, u, h.action);
     if (!u || !standing(u) || !move) continue;
     doHero(ctx, { uid: h.uid, action: h.action, speed: move.speed, cost: move.cost }, { held: true });
-    if (checkOutcome(ctx)) return { state: st, events: ctx.events };
+    if (checkOutcome(ctx)) {
+      returnSplice(ctx); // it was over before the two of them got to it
+      return { state: st, events: ctx.events };
+    }
   }
   const order = isReversed(st) ? SPEEDS.slice().sort((x, y) => speedIndex(y) - speedIndex(x)) : SPEEDS;
   for (const at of order) {

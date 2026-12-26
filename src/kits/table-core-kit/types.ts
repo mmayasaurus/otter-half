@@ -164,6 +164,8 @@ export interface MatchSummary {
   commitNo: number;
   /** The open request, if any. */
   ask?: { kind: 'takeback' | 'draw'; by: MemberId };
+  /** Tide level of a team match. */
+  botLevel?: BotLevel;
 }
 
 // ---- sessions ----------------------------------------------------------------------------------------------
@@ -221,6 +223,8 @@ export interface FairSeal {
 
 export interface CatchUpRun<E> {
   key: string;
+  /** Number of the first commit in here: the position before it is `stateAt(from - 1)`. */
+  from: number;
   seat: Seat;
   by: MemberId | 'tide';
   events: E[];
@@ -231,7 +235,7 @@ export interface CatchUpRun<E> {
   truncated: boolean;
 }
 
-export type NoticeKind = 'retracted' | 'forced' | 'stale' | 'offline' | 'declined' | 'shelved';
+export type NoticeKind = 'retracted' | 'granted' | 'forced' | 'stale' | 'offline' | 'declined' | 'shelved';
 
 export interface TableNotice {
   key: string;
@@ -256,7 +260,7 @@ export interface TableSession<S, M, E> {
   seats: [SeatInfo, SeatInfo];
   /** team: the couple's seat; tabletop: the seat acting now. */
   me: Seat;
-  /** Already masked for me; includes my optimistic move while it is in flight. */
+  /** Already masked for me; includes my own move while it is in flight, unless that move reveals something. */
   view: S;
   toMove: ToMove;
   myTurn: boolean;
@@ -268,6 +272,7 @@ export interface TableSession<S, M, E> {
   outcome: Outcome | null;
   /** Ended below the commit floor, no result. */
   calledOff: boolean;
+  /** False once the connection is known to be gone; the first seconds of connecting still count as online. */
   online: boolean;
   /** One of my writes is in flight. */
   busy: boolean;
@@ -281,6 +286,8 @@ export interface TableSession<S, M, E> {
   play(m: M, extra?: { note?: string }): Promise<PlayResult<E>>;
   canUndo: 'free' | 'live' | 'ask' | 'no';
   undo(): Promise<boolean>;
+  /** How many moves each seat has been given back in this match. Every session of this kit carries it; optional for hand-made ones. */
+  takebacks?: [number, number];
   /** The open request, if any. */
   asking: { kind: 'takeback' | 'draw'; mine: boolean } | null;
   askTakeback(): Promise<void>;
@@ -382,7 +389,10 @@ export interface CatalogEntry {
   modes: TableMode[];
   /** The game defines `viewFor`. */
   hidden: boolean;
-  presets: { id: string; title: string; kind: PresetKind }[];
+  /** Only presets the game ships. `weight` and `minCommitsEach` override the row: read them with `payFor`. */
+  presets: { id: string; title: string; kind: PresetKind; weight?: 1 | 2 | 3; minCommitsEach?: number; blurb?: string }[];
+  /** Which score is the better one. Default 'high'. */
+  best?: 'high' | 'low';
 }
 
 export interface ResultRecord {
@@ -414,6 +424,8 @@ export interface ResultRecord {
   featsDone?: boolean;
   /** Tide level of a team match. */
   botLevel?: BotLevel;
+  /** Written by recordLiveResult: a real-time game, so no moves and no first seat. */
+  live?: true;
   /** Each member's phone marks its own payout done. */
   settled?: Record<MemberId, ServerTime>;
 }
@@ -608,6 +620,20 @@ export interface IndexDoc {
   keptAt?: ServerTime;
   commitNo: number;
   ask?: { kind: 'takeback' | 'draw'; by: MemberId };
+  botLevel?: BotLevel;
+  /** Inbox upkeep the writer still has to do. Gone once it is done; its phone catches up on the next visit otherwise. */
+  chores?: Chores;
+}
+
+/** 'drop-…' withdraws an item, the others send one. */
+export type Chore = 'drop-ask' | 'drop-turn' | 'turn' | 'over' | 'ask';
+
+export interface Chores {
+  by: MemberId;
+  /** The commit they belong to, and when they were noted: together they name one write. */
+  n: number;
+  at: ServerTime;
+  do: Chore[];
 }
 
 /** `table-core-kit.rules/{game}` */

@@ -136,7 +136,7 @@ describe('healthCheck', () => {
     expect([...new Uint8Array(phone.live()!.serverKey!)]).toEqual([...applicationKey(OTHER_KEY)!]);
     expect(store.get().state).toBe('subscribed');
   });
-  it('registers again after a week and after a change of time zone, not in between', async () => {
+  it('registers again after a day (the server may have lost the row) and after a change of time zone, not in between', async () => {
     const { phone, clock, store } = await on();
     await store.healthCheck();
     expect(phone.calls).toEqual([]);

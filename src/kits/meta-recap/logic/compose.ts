@@ -5,7 +5,7 @@ import type {
   SuggestionClass, TideReport,
 } from '../types';
 import { DEFAULT_LINKS, NUMBER_SOURCES, RECAP_CONFIG } from '../config';
-import { bank, fillVars, text, usableBank, type StringKey } from '../strings';
+import { bank, bankFor, fillVars, text, usableBank, type StringKey } from '../strings';
 import { LINE_MAX, TITLE_MAX, clipText } from './cards';
 import { weekdayName } from './dates';
 import { bestBy, compareText, pickFrom } from './hash';
@@ -92,18 +92,20 @@ export function roundAtOrBelow(value: number): number {
 
 const wholeNumber = (n: number | undefined): number => (Number.isFinite(n) ? Math.max(0, Math.floor(n as number)) : 0);
 
+/** 'exact' lands on a round number (every fifth report does), 'past' went beyond one since the last report. */
 export function pickNumber(
   numbers: Readonly<Record<string, number>>,
   prevNumbers: Readonly<Record<string, number>> | null,
   history: ReportHistory,
   seed: string,
-): { id: string; variant: 'one' | 'past' | 'plain'; r?: number } {
+): { id: string; variant: 'one' | 'exact' | 'past' | 'plain'; r?: number } {
   const c = CFG.number;
   const rated = NUMBER_SOURCES.map((s) => {
     const value = wholeNumber(numbers[s.id]);
     const prev = prevNumbers?.[s.id];
     const round = roundAtOrBelow(value);
-    const crossed = prev !== undefined && round > prev;
+    // A total of 0 may also be one nobody counted yet, so what comes after it is not a round number passed.
+    const crossed = prev !== undefined && prev > 0 && round > prev;
     const moved = prev !== undefined && value > prev;
     const score =
       (crossed ? c.crossed : 0) + (moved ? c.moved : 0) + (history.numbers.includes(s.id) ? 0 : c.fresh) + s.base;
@@ -112,7 +114,8 @@ export function pickNumber(
   const best = bestBy(rated, (s) => s.score, (s) => s.id, seed);
   if (!best) return { id: 'reports', variant: 'one' };
   if (best.value === 1) return { id: best.id, variant: 'one' };
-  return best.crossed ? { id: best.id, variant: 'past', r: best.round } : { id: best.id, variant: 'plain' };
+  if (!best.crossed) return { id: best.id, variant: 'plain' };
+  return { id: best.id, variant: best.round === best.value ? 'exact' : 'past', r: best.round };
 }
 
 const NUMBER_LINKS: Readonly<Record<string, string>> = { 'bond-level': '/purse', reports: '/report', kept: '/report' };
@@ -178,25 +181,25 @@ const SUGGESTION_ART: Readonly<Record<SuggestionClass, string>> = {
 };
 
 /** The line of a suggestion, with its bank key. A candidate whose variables fit no wording gets an evergreen line. */
-export function suggestionLine(pick: SuggestionCandidate, seed: string): { key: string; line: string } {
+export function suggestionLine(pick: SuggestionCandidate, seed: string, solo = false): { key: string; line: string } {
   if (pick.cls !== 'evergreen') {
-    const lines = usableBank(`suggest.${pick.cls}`, pick.vars);
+    const lines = usableBank(`suggest.${pick.cls}`, pick.vars, solo);
     if (lines.length > 0) {
       const line = fillVars(pickFrom(lines, seed, 'suggestion.line'), pick.vars);
       return { key: `suggest.${pick.cls}`, line: clipText(line, LINE_MAX) };
     }
   }
-  const lines = bank('suggest.evergreen');
+  const lines = bankFor('suggest.evergreen', solo);
   const index = pick.cls === 'evergreen' ? Number(pick.ref.split(':')[1]) - 1 : -1;
   return { key: 'suggest.evergreen', line: lines[index] ?? pickFrom(lines, seed, 'suggestion.line') };
 }
 
-export function suggestionCard(pick: SuggestionCandidate, seed: string): ReportCard {
+export function suggestionCard(pick: SuggestionCandidate, seed: string, solo = false): ReportCard {
   return {
     slot: 'suggestion',
     scene: SUGGESTION_SCENE[pick.cls],
     title: clipText(pickFrom(bank('suggest.title'), seed, 'suggestion.title'), TITLE_MAX),
-    ...suggestionLine(pick, seed),
+    ...suggestionLine(pick, seed, solo),
     art: pick.art ?? SUGGESTION_ART[pick.cls],
     link: pick.link,
     ref: pick.ref,
@@ -222,9 +225,10 @@ export function composeReport(raw: ReportInput): TideReport {
   for (const s of NUMBER_SOURCES) snapshot[s.id] = wholeNumber(input.numbers[s.id]);
   snapshot.reports = Math.max(1, snapshot.reports);
 
+  const solo = input.members.length < 2;
   const candidates: SuggestionCandidate[] = input.suggestions.filter((s) => s.cls !== 'evergreen');
   for (const f of input.features) {
-    if (modules.includes(f.id) || input.hiddenModules.includes(f.id)) continue;
+    if (modules.includes(f.id) || input.hiddenModules.includes(f.id) || (solo && f.needsPartner)) continue;
     const vars: Record<string, string | number> = f.minutes ? { title: f.title, minutes: f.minutes[0] } : { title: f.title };
     candidates.push({ cls: 'feature', ref: `feature:${f.id}`, vars, link: f.link });
   }
@@ -238,7 +242,7 @@ export function composeReport(raw: ReportInput): TideReport {
     kind: moment ? 'full' : 'quiet',
     moment: moment ?? quietMoment({ ...input, marks }, seed, links),
     number: numberCard(input, snapshot, seed, links),
-    suggestion: suggestionCard(pickSuggestion([...candidates, ...evergreens(links)], input.history, seed), seed),
+    suggestion: suggestionCard(pickSuggestion([...candidates, ...evergreens(links)], input.history, seed), seed, solo),
     marks,
     snapshot,
     modules,

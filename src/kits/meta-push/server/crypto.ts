@@ -2,6 +2,7 @@
 import { concat, fromB64u, toB64u, utf8 } from './b64';
 import type { Bytes } from './b64';
 import { PUSH_CONFIG } from './config';
+import { UNUSABLE_KEYS } from './types';
 import type { PushPayload, PushSubRow, SendOpts, SendResult } from './types';
 
 export interface VapidKeys {
@@ -68,6 +69,13 @@ export async function deriveKeys(sub: { p256dh: string; auth: string }, test?: T
   return { secret, ikm, cek, nonce, asPublic, salt };
 }
 
+/** Whether a phone's public key is a real point on the curve; the right length alone proves nothing. */
+export async function isUsableKey(p256dh: string): Promise<boolean> {
+  const point = fromB64u(p256dh);
+  if (!point) return false;
+  return crypto.subtle.importKey('raw', point, P256, false, []).then(() => true, () => false);
+}
+
 /** One aes128gcm record: header, then the ciphertext of plaintext || 0x02. */
 export async function encryptPayload(plaintext: Uint8Array, sub: { p256dh: string; auth: string }, test?: TestEntropy): Promise<Bytes> {
   const k = await deriveKeys(sub, test);
@@ -105,7 +113,12 @@ export async function sendPushDetailed(
   };
   if (o.urgency) headers.Urgency = o.urgency;
   if (o.topic) headers.Topic = o.topic;
-  const body = await encryptPayload(utf8(JSON.stringify(payload)), sub);
+  let body: Bytes;
+  try {
+    body = await encryptPayload(utf8(JSON.stringify(payload)), sub);
+  } catch {
+    return { status: UNUSABLE_KEYS, retryAfterMs: null };
+  }
   const send: Fetcher = env.fetcher ?? ((url, init) => fetch(url, init));
   try {
     // Never follow a redirect: the endpoint was checked against the list of real push services, its target was not.

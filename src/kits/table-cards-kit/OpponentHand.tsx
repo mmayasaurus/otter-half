@@ -51,6 +51,8 @@ export function OpponentHand(p: OpponentHandProps): JSX.Element {
   const strip = drawn > 1 ? Math.min(faces ? 18 : 16, (width - W) / (drawn - 1)) : 0;
   const span = drawn > 0 ? W + strip * (drawn - 1) : W;
   const label = p.name ? TEXT.handOf(p.name) : TEXT.partnerHand;
+  // One more back makes the centred row one strip wider, half of it on each side.
+  const grows = drawn >= MAX_BACKS ? 0 : (strip || 16) / 2;
   const middle = Math.floor((drawn - 1) / 2);
   const name = count === 0 ? TEXT.opponentEmpty(label) : faces ? TEXT.opponentShown(label, faces) : TEXT.opponentHidden(label, count);
 
@@ -62,6 +64,7 @@ export function OpponentHand(p: OpponentHandProps): JSX.Element {
         aria-label={p.thinking && !faces ? `${name}, ${TEXT.thinking}` : name}
         data-tc-zone={p.zone ?? 'opp'}
         data-tc-spread="16"
+        data-tc-turned={p.rotated ? '' : undefined}
         className={cx('isolate flex w-full justify-center px-3 py-1', p.rotated && 'rotate-180')}
       >
         <div className="relative" style={{ width: span, height: H }} aria-hidden="true">
@@ -81,7 +84,7 @@ export function OpponentHand(p: OpponentHandProps): JSX.Element {
           {p.thinking && !faces && reduced && drawn > 0 && (
             <span className="absolute -top-1.5 left-1/2 size-2.5 -translate-x-1/2 rounded-pill bg-accent ring-2 ring-surface" style={{ zIndex: 60 }} />
           )}
-          <span data-tc-land="" className="pointer-events-none absolute top-0" style={{ left: drawn > 0 ? span - W + Math.min(strip || 16, 16) : 0, width: W, height: H }} />
+          <span data-tc-land="" className="pointer-events-none absolute top-0" style={{ left: drawn > 0 ? span - W + grows : 0, width: W, height: H }} />
         </div>
       </div>
     </StyleScope>

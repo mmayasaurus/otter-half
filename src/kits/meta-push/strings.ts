@@ -52,6 +52,7 @@ export const STRINGS = {
   'signal.phone.is.denied': "Notifications are switched off for Otter Half in this phone's settings.",
   'signal.phone.is.subscribed': 'On for this phone.',
   'signal.phone.is.lapsed': 'Reconnecting notifications\u2026',
+  'signal.phone.is.lapsed.idle': 'Not connected yet. This phone tries again when it is back in range.',
   'signal.phone.turnOn': 'Turn on',
   'signal.phone.turnOff': 'Turn off on this phone',
   'signal.phone.install': 'Show me how',

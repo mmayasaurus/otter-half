@@ -3,7 +3,7 @@ import type { PairBand } from '@/kits/arcade-kit';
 import type { DipState } from './dipState';
 import { lineSetFor } from './lines';
 import type { LineSet } from './lines';
-import { bandFromKit, halfScore } from './pairScore';
+import { bandFromKit, halfGap, halfScore } from './pairScore';
 import type { Par, TideBand } from './pairScore';
 
 export interface EntryLike { score: number; at: number; onDay?: boolean }
@@ -34,10 +34,28 @@ export interface Ceremony {
   split: boolean;
 }
 
+/**
+ * Entries are pruned after a month; after that the kit only knows the score. A real run always took some time, so a
+ * duration of zero marks one of those, and its comfort level is a stand-in that must not be shown.
+ */
+export const comfortKnown = (entry: { durationMs: number }): boolean => entry.durationMs > 0;
+
 export function ceremonyFor(kind: 'pair' | 'solo', c: CeremonyInput): Ceremony {
   const half = (e: EntryLike): number | undefined => (c.par && !c.split ? halfScore(e.score, c, c.par) : undefined);
   const { mine, theirs } = c;
   const mineHalf = half(mine);
+  const split = c.split === true;
+  const mixed = split || c.mixedRules === true;
+  if (kind === 'pair' && !theirs && c.rating) {
+    // An old shared day of which this phone has the pair score but, for now, not the partner's number.
+    const known = mixed || mineHalf === undefined ? undefined : c.rating;
+    const band = known && bandFromKit(known.band);
+    return {
+      kind, halves: mineHalf === undefined ? undefined : { mine: mineHalf }, pair: known?.score, band,
+      starfish: { mine: false, theirs: false }, lineSet: lineSetFor({ mixed, late: false, iWasLater: false, level: false, band }),
+      late: false, split,
+    };
+  }
   if (kind === 'solo' || !theirs) {
     return {
       kind: 'solo', halves: mineHalf === undefined ? undefined : { mine: mineHalf },
@@ -46,8 +64,6 @@ export function ceremonyFor(kind: 'pair' | 'solo', c: CeremonyInput): Ceremony {
   }
   const theirHalf = half(theirs);
   const halves = mineHalf === undefined || theirHalf === undefined ? undefined : { mine: mineHalf, theirs: theirHalf };
-  const split = c.split === true;
-  const mixed = split || c.mixedRules === true;
   const rating = mixed || !halves ? undefined : c.rating;
   const band = rating && bandFromKit(rating.band);
   const late = mine.onDay === false || theirs.onDay === false;
@@ -56,7 +72,7 @@ export function ceremonyFor(kind: 'pair' | 'solo', c: CeremonyInput): Ceremony {
   return {
     kind: 'pair', halves, pair: rating?.score, band,
     starfish: mixed ? { mine: false, theirs: false } : { mine: level || ahead, theirs: level || !ahead },
-    lineSet: lineSetFor({ mixed, late, iWasLater: mine.at > theirs.at, level, halves, band }),
+    lineSet: lineSetFor({ mixed, late, iWasLater: mine.at > theirs.at, level, gap: c.par && halfGap(mine.score, theirs.score, c, c.par), band }),
     late, split,
   };
 }

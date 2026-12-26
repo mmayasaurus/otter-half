@@ -1,5 +1,5 @@
 // The shared drawing rig: one svg root, one sticker style, one set of eyes, one knot. Every figure is built from this.
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { CSSProperties, JSX, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { cx } from '@/core/ui';
@@ -25,6 +25,14 @@ export function useLive(still?: boolean): boolean {
   return !still && !reduced;
 }
 
+const watchPage = (changed: () => void): (() => void) => {
+  document.addEventListener('visibilitychange', changed);
+  return () => document.removeEventListener('visibilitychange', changed);
+};
+const pageShown = (): boolean => document.visibilityState !== 'hidden';
+/** Whether anyone can see the page: false in a pocket, or while another app is in front. */
+export const useAwake = (): boolean => useSyncExternalStore(watchPage, pageShown, () => true);
+
 /** Any size prop: finite and at least 16. */
 export const safeSize = (v: number | undefined, fallback: number): number => (v === undefined ? fallback : Number.isFinite(v) && v >= 16 ? v : 16);
 
@@ -37,18 +45,22 @@ export function Art(o: {
   /** 'group' when the picture holds real controls. */
   role?: 'img' | 'group'; fit?: string; style?: Vars; className?: string; clip?: boolean; children: ReactNode;
 }): JSX.Element {
+  const awake = useAwake();
   const name = o.p.title ?? o.label;
   const a11y = o.p.decorative ? { 'aria-hidden': true as const } : { role: o.role ?? 'img', 'aria-label': name };
   return (
     <svg
       viewBox={`0 0 ${o.box[0]} ${o.box[1]}`} width={o.size?.[0] ?? '100%'} height={o.size?.[1]} preserveAspectRatio={o.fit}
-      className={cx('rw', o.live && 'rw-live', o.clip && 'rw-clip', o.className, o.p.className)} style={o.style} focusable="false" {...a11y}
+      className={cx('rw', o.live && 'rw-live', !awake && 'rw-asleep', o.clip && 'rw-clip', o.className, o.p.className)} style={o.style} focusable="false" {...a11y}
     >
       {!o.p.decorative && <title>{name}</title>}
       {o.children}
     </svg>
   );
 }
+
+/** Radius of a round tap area in a 360-wide scene: still 44 px across when the scene is only 328 px wide. */
+export const HIT_R = 25;
 
 /** Enter and Space for svg buttons. */
 export function pressable(label: string, onPress: () => void): {
@@ -138,7 +150,7 @@ export function useMorph(d: string, ms: number, onFrame?: (d: string, t: number)
       frame.current?.(next, t);
     };
     const from = shown.current;
-    if (from === d || ms <= 0) {
+    if (from === d || ms <= 0 || !pageShown()) {
       draw(d, 1);
       return;
     }
@@ -179,28 +191,44 @@ export function TopKnot({ at, stage, ms, jitter, bead }: {
 }
 
 // ---- one-shots
+export interface Beats {
+  /** How many beats have passed; Infinity once the last one has. */
+  beat: number;
+  /** Goes up each time the page is put away half-way. As a `key` it gives the next showing fresh elements, so CSS plays again. */
+  take: number;
+}
 /**
- * Runs a list of beats while `active`: returns how many have passed, and calls `done` once after the last.
+ * Runs a list of beats while `active`, and calls `done` once after the last. A one-shot belongs to the person watching: while
+ * the page is hidden nothing runs and nothing is reported, and it plays from the start when they are back.
  * Unmounting or going inactive cancels everything.
  */
-export function useBeats(active: boolean, at: readonly number[], done?: () => void): number {
+export function useBeats(active: boolean, at: readonly number[], done?: () => void): Beats {
+  const awake = useAwake();
   const [beat, setBeat] = useState(0);
+  const [take, setTake] = useState(0);
+  const over = useRef(false);
   const last = useRef(done);
   useEffect(() => { last.current = done; });
   const plan = at.join();
   useEffect(() => {
-    if (!active) {
-      setBeat(0);
+    if (!active) over.current = false;
+    // A new plan (motion switched off, say) does not replay what has already ended.
+    if (over.current) return;
+    setBeat(0);
+    if (!active) return;
+    if (!awake) {
+      setTake((n) => n + 1);
       return;
     }
     const times = plan.split(',').map(Number);
     const timers = times.map((ms, i) => setTimeout(() => {
-      setBeat(i + 1);
-      if (i === times.length - 1) last.current?.();
+      over.current = i === times.length - 1;
+      setBeat(over.current ? Infinity : i + 1);
+      if (over.current) last.current?.();
     }, ms));
     return () => timers.forEach(clearTimeout);
-  }, [active, plan]);
-  return active ? beat : 0;
+  }, [active, awake, plan]);
+  return { beat: active ? beat : 0, take };
 }
 
 /** Counts changes of a value after the first render. */
@@ -208,4 +236,16 @@ export function useChanges(value: unknown): number {
   const [seen, setSeen] = useState({ value, n: 0 });
   if (!Object.is(seen.value, value)) setSeen({ value, n: seen.n + 1 });
   return Object.is(seen.value, value) ? seen.n : seen.n + 1;
+}
+
+/** Counts changes of `value`, and says whether the last one is less than `ms` old. */
+export function useFlash(value: unknown, ms: number): { n: number; on: boolean } {
+  const n = useChanges(value);
+  const [over, setOver] = useState(0);
+  useEffect(() => {
+    if (n === 0) return;
+    const t = setTimeout(() => setOver(n), ms);
+    return () => clearTimeout(t);
+  }, [n, ms]);
+  return { n, on: n !== over };
 }

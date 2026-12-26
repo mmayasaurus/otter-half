@@ -101,6 +101,7 @@ export const COPY = {
   sixPhotos: 'Six photos per memory. The rest stayed behind.',
   badPhoto: "Couldn't read one of those photos.",
   outboxFull: "That's as many photos as I can hold until these have synced.",
+  enoughToday: "That's a lot of photos for one day. The rest go up tomorrow.",
   photoGone: "This photo isn't available right now",
   notKept: "That didn't keep. Try again?",
   deleted: 'Deleted for both of you.',

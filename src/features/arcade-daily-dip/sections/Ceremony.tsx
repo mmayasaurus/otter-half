@@ -1,8 +1,8 @@
 // The reveal itself (spec 3.2, 4.6): two clams, two scores counting up, one tide for the pair, one kind line.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { motion } from 'motion/react';
 import { celebrate, haptics, sfx } from '@/core/fx';
-import { useNav } from '@/core/nav';
 import { now, useMe, usePartner } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
 import { stats, useToday } from '@/core/services';
@@ -21,8 +21,10 @@ import { useQuickReveal } from '../hooks/useDipSettings';
 import { useProgress } from '../hooks/useProgress';
 import { useShore } from '../hooks/useShore';
 import { useWatchTogether } from '../hooks/useWatchTogether';
-import { ceremonyKind, phaseTimes, reached, rewardCaption } from '../logic/ceremony';
+import { useWays } from '../hooks/useWays';
+import { ceremonyKind, comfortKnown, phaseTimes, reached, rewardCaption } from '../logic/ceremony';
 import type { Phase } from '../logic/ceremony';
+import { comesFirst } from '../logic/couple';
 import { weekday } from '../logic/dayWords';
 import { TIDE_BAND_NAMES } from '../logic/pairScore';
 import { shoreCountLabel } from '../logic/shoreline';
@@ -32,8 +34,8 @@ const POP_MS = 500;
 const COUNT_MS = 1800;
 const GAUGE_MS = 1200;
 
-function Diver({ who, side, clam, mood, score, text, half, progress, starfish, entry, still, cheer, testId }: {
-  who: Member; side: 'mine' | 'theirs'; clam: 'closed' | 'open' | 'empty'; mood: OtterMood;
+function Diver({ who, side, mark, clam, mood, score, text, half, progress, starfish, entry, still, cheer, testId }: {
+  who: Member; side: 'mine' | 'theirs'; mark: 'curl' | 'zigzag'; clam: 'closed' | 'open' | 'empty'; mood: OtterMood;
   /** Shown once the counting has begun. */
   score: boolean; text: string; half?: number; progress: number; starfish: boolean; entry?: ChallengeEntry;
   still: boolean; cheer: boolean; testId: string;
@@ -45,25 +47,25 @@ function Diver({ who, side, clam, mood, score, text, half, progress, starfish, e
         initial={false} animate={cheer && !still ? { x: 16 * lean, y: [0, -12, 0], rotate: 6 * lean } : { x: 0, y: 0, rotate: 0 }}
         transition={{ duration: still ? 0 : 0.45 }}
       >
-        <OtterAvatar look={who.otter} size={68} mood={mood} />
+        <OtterAvatar look={who.otter} size={64} mood={mood} />
       </motion.div>
-      <p className="mt-1 max-w-full truncate font-bold text-ink">{who.name}</p>
-      <div className="mt-2 flex h-[92px] items-end"><Clam color={who.color} look={clam} wiggle={clam === 'closed' && !score} still={still} size={98} /></div>
+      <p className="mt-0.5 max-w-full truncate font-bold text-ink">{who.name}</p>
+      <div className="mt-1 flex h-[90px] items-end"><Clam color={who.color} look={clam} wiggle={clam === 'closed' && !score} still={still} size={98} /></div>
       {score && (
-        <div className={cx('mt-3 flex w-full flex-col items-center', still ? 'dip-fade-quick' : 'dip-fade')}>
+        <div className={cx('mt-1.5 flex w-full flex-col items-center', still ? 'dip-fade-quick' : 'dip-fade')}>
           <p className="flex min-h-9 max-w-full flex-wrap items-center justify-center gap-1 text-center font-display text-xl leading-tight tabular-nums text-ink" data-testid={testId}>
             {text}
           </p>
           {half !== undefined && (
-            <div className="mt-1.5 flex w-full items-center gap-1.5 text-ink-2" aria-hidden="true">
+            <div className="mt-1 flex w-full items-center gap-1.5 text-ink-2" aria-hidden="true">
               <span className="h-3 flex-1 overflow-hidden rounded-pill border border-line-strong bg-surface-2">
                 <span className="block h-full origin-left rounded-pill" style={{ background: who.color, transform: `scaleX(${(half / 100) * progress})` }} />
               </span>
-              <MemberGlyph side={side} />
+              <MemberGlyph mark={mark} />
             </div>
           )}
-          <div className="mt-2 flex min-h-6 items-center gap-2 text-ink-2">
-            {entry && <ComfortWaves level={entry.comfort} />}
+          <div className="mt-1.5 flex min-h-6 items-center gap-2 text-ink-2">
+            {entry && comfortKnown(entry) && <ComfortWaves level={entry.comfort} />}
             {starfish && progress === 1 && <span className={still ? 'dip-fade-quick' : 'dip-fade'}><Starfish /></span>}
           </div>
         </div>
@@ -76,10 +78,11 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
   const { raftDay, view, state, log } = dip;
   const me = useMe();
   const partner = usePartner();
-  const nav = useNav();
+  const ways = useWays();
   const today = useToday();
   const open = useOpenGame();
   const quick = useQuickReveal();
+  const meFirst = comesFirst(me, partner);
   const shells = useShore().length;
 
   const offered = (state && ceremonyKind(state)) ?? 'solo';
@@ -177,9 +180,9 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
   });
 
   if (!view?.mine || !show) return null;
-  const pairKind = kind === 'pair' && view.theirs !== undefined;
+  const pairKind = show.kind === 'pair';
   const mineText = show.format(Math.round(view.mine.score * progress));
-  const theirsText = view.theirs ? show.format(Math.round(view.theirs.score * progress)) : '';
+  const theirsText = view.theirs ? show.format(Math.round(view.theirs.score * progress)) : 'Out at sea';
   const level = pairKind ? show.pair : show.halves?.mine;
   const gaugeOn = shown && level !== undefined && reached(phase, 'pair');
   const lineOn = shown && reached(phase, 'line');
@@ -188,7 +191,7 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
 
   const spoken = [
     `You ${show.format(view.mine.score)}.`,
-    pairKind && view.theirs ? `${partner?.name ?? 'Your partner'} ${show.format(view.theirs.score)}.` : '',
+    pairKind ? `${partner?.name ?? 'Your partner'} ${view.theirs ? show.format(view.theirs.score) : 'dipped too'}.` : '',
     show.split ? 'You dipped in different pools.' : '',
     pairKind && band ? `Pair score ${show.pair}, ${band.toLowerCase()}.` : '',
     !pairKind && level !== undefined ? `Your tide mark ${level}.` : '',
@@ -209,10 +212,9 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
           {running && <Button ref={skipRef} block variant="secondary" onClick={skip}>Skip</Button>}
           {phase === 'done' && (
             <>
-              <Button ref={doneRef} block onClick={() => nav.go('/')}>Back to the Dip</Button>
-              <div className="flex flex-wrap justify-center gap-x-1">
+              <Button ref={doneRef} block onClick={ways.leave}>{ways.from === 'shore' ? 'Back to the shoreline' : 'Back to the Dip'}</Button>
+              <div className="flex flex-wrap justify-center gap-x-2">
                 <Button variant="ghost" size="sm" onClick={replay}>Replay</Button>
-                {pairKind && <Button variant="ghost" size="sm" onClick={() => nav.go('/shoreline')}>Walk the shoreline</Button>}
                 {dip.game && <Button variant="ghost" size="sm" onClick={() => open.lobby(view.gameId)}>Practise {dip.gameTitle}</Button>}
               </div>
             </>
@@ -221,14 +223,14 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
       )}
     >
       {/* Tapping anywhere skips; the Skip button is the same thing for keyboards and screen readers. */}
-      <div onClick={skip} className="flex min-h-full flex-col items-center gap-4 pb-4" data-testid="dip-ceremony" data-phase={phase} data-kind={kind}>
+      <div onClick={skip} className="flex min-h-full flex-col items-center gap-3 pb-3 [@media(min-height:800px)]:gap-4 [@media(min-height:800px)]:pb-4 [@media(min-height:880px)]:gap-7 [@media(min-height:880px)]:pt-4" data-testid="dip-ceremony" data-phase={phase} data-kind={kind}>
         {/* The closed shells sit mid-screen and float up to make room once they open. */}
         <motion.div
           className="grid w-full grid-cols-[minmax(0,1fr)_60px_minmax(0,1fr)] items-start gap-2"
           initial={false} animate={{ y: shown ? 0 : '14vh' }} transition={quick ? { duration: 0 } : { duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         >
           <Diver
-            who={me} side="mine" testId="reveal-mine" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued && pairKind}
+            who={me} side="mine" mark={meFirst ? 'curl' : 'zigzag'} testId="reveal-mine" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued && pairKind}
             mood={cued || shown ? 'happy' : 'excited'} score={shown} text={mineText} half={show.halves?.mine}
             progress={progress} starfish={show.starfish.mine} entry={view.mine}
           />
@@ -239,12 +241,12 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
           </div>
           {pairKind && partner ? (
             <Diver
-              who={partner} side="theirs" testId="reveal-theirs" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued}
+              who={partner} side="theirs" mark={meFirst ? 'zigzag' : 'curl'} testId="reveal-theirs" clam={shown ? 'open' : 'closed'} still={quick} cheer={cued}
               mood={cued || shown ? 'happy' : 'excited'} score={shown} text={theirsText} half={show.halves?.theirs}
               progress={progress} starfish={show.starfish.theirs} entry={view.theirs}
             />
           ) : partner ? (
-            <Diver who={partner} side="theirs" testId="reveal-theirs" clam="empty" still={quick} cheer={false} mood="sleepy" score={false} text="" progress={0} starfish={false} />
+            <Diver who={partner} side="theirs" mark={meFirst ? 'zigzag' : 'curl'} testId="reveal-theirs" clam="empty" still={quick} cheer={false} mood="sleepy" score={false} text="" progress={0} starfish={false} />
           ) : <span />}
         </motion.div>
 
@@ -280,16 +282,25 @@ export function CeremonyScreen({ dip }: { dip: Dip }) {
         )}
         {rewardsOn && (
           <div ref={rewardsRef} className={cx('mt-auto w-full scroll-mb-6', quick ? 'dip-fade-quick' : 'dip-fade')}>
-            <p className="mb-3 text-center text-ink-2" data-testid="reveal-caption">{rewardCaption(show, raftDay === today)}</p>
-            <div className="flex items-center justify-center gap-3 rounded-card border border-line bg-shell-soft px-4 py-3">
+            <p className="mb-2 text-center text-ink-2" data-testid="reveal-caption">{rewardCaption(show, raftDay === today)}</p>
+            {/* Until the ceremony is over a tap here means what it means everywhere else: skip. */}
+            <button
+              type="button" onClick={() => { if (phase === 'done') ways.toShore(); }} data-testid="reveal-shore"
+              className="dip-sand flex min-h-14 w-full items-center gap-3 rounded-card border border-line px-4 py-2 text-left"
+            >
               <motion.span
+                className="flex-none"
                 initial={settled ? false : { x: -90, y: -190, rotate: -220, scale: 1.5 }} animate={{ x: 0, y: 0, rotate: 0, scale: 1 }}
                 transition={settled ? { duration: 0 } : { delay: 0.85, duration: 0.7, ease: 'easeIn', x: { delay: 0.85, duration: 0.7, ease: 'linear' } }}
               >
                 <Shell shape={SHELL_FOR_GAME[view.gameId] ?? 'cockle'} size={34} />
               </motion.span>
-              <p className="font-bold text-ink">{shoreCountLabel(Math.max(shells, 1))}</p>
-            </div>
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="block font-bold text-ink">{shoreCountLabel(Math.max(shells, 1))}</span>
+                <span className="block text-sm text-ink-2">Walk the shoreline</span>
+              </span>
+              <ChevronRight className="size-5 flex-none text-ink-2" aria-hidden="true" />
+            </button>
           </div>
         )}
         <p className="sr-only" aria-live="polite" data-testid="reveal-spoken">{played && phase === 'done' ? spoken : ''}</p>

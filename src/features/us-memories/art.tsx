@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { getPref, setPref } from '@/core/prefs';
-import { cx } from '@/core/ui';
+import { EmptyState, cx, type EmptyStateProps } from '@/core/ui';
 import './driftwood.css';
 
 const wood = { fill: 'color-mix(in oklab, var(--oh-shell-soft) 62%, var(--oh-surface-2))', edge: 'color-mix(in oklab, var(--oh-line-strong) 72%, transparent)' };
@@ -145,5 +145,15 @@ export function FoamLine(): ReactElement {
     <svg aria-hidden="true" className="h-2.5 w-full" viewBox="0 0 360 10" preserveAspectRatio="none">
       <path d="M0 6 Q15 1 30 5 T60 5 T90 5 T120 5 T150 5 T180 5 T210 5 T240 5 T270 5 T300 5 T330 5 T360 5" fill="none" stroke="var(--oh-cove)" strokeWidth="2" strokeLinecap="round" opacity="0.35" vectorEffect="non-scaling-stroke" />
     </svg>
+  );
+}
+
+/** An empty state with a real picture above it: the kit's own icon slot is the size of an emoji. */
+export function EmptyScene({ art, className, ...rest }: Omit<EmptyStateProps, 'icon'> & { art: ReactNode }): ReactElement {
+  return (
+    <div className={cx('flex flex-col items-center pt-6', className)}>
+      <div className="-mb-5" aria-hidden="true">{art}</div>
+      <EmptyState {...rest} />
+    </div>
   );
 }

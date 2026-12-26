@@ -159,6 +159,14 @@ export default async function play({ a, b, open, reload, shot, step, expect }) {
     await expect(row(b, 'call the landlord').getByRole('img', { name: /has this one/ })).toBeVisible(slow);
     await expect(row(b, 'call the landlord').getByRole('button', { name: 'I’ve got this' })).toHaveCount(0);
     await add(b, 'overripe bananas into bread fri');
+    // Both reach for the same one at once: the first claim holds, and the other phone is told who has it.
+    await add(a, 'water the ferns');
+    await expect(row(b, 'water the ferns')).toBeVisible(slow);
+    const reach = (page) => row(page, 'water the ferns').getByRole('button', { name: 'I’ve got this' }).click({ timeout: 4000 }).catch(() => undefined);
+    await Promise.all([reach(a), reach(b)]);
+    const mine = (page) => row(page, 'water the ferns').getByRole('button', { name: 'Yours' }).count();
+    for (const page of [a, b]) await expect(row(page, 'water the ferns').getByRole('img', { name: /ha(s|ve) this one/ })).toBeVisible(slow);
+    await expect.poll(async () => (await mine(a)) + (await mine(b)), slow).toBe(1);
     await shot('dibs');
     for (const page of [a, b]) expect(await page.locator('body').innerText()).not.toMatch(/overdue/i);
   });
@@ -231,6 +239,38 @@ export default async function play({ a, b, open, reload, shot, step, expect }) {
       for (const t of ['soap', 'bread']) await expect(row(page, t)).toHaveCount(1, slow);
       await expect(page.locator('[data-item^="plum"]')).toHaveCount(1);
       await expect(button(page, /In the basket · 1/)).toBeVisible(slow);
+    }
+  });
+
+  await step('both without signal: one row, and one turn of the bins', async () => {
+    const away = async (off) => {
+      for (const page of [a, b]) await page.context().setOffline(off);
+      if (off) for (const page of [a, b]) await expect(page.getByText('Everything you do here will sync.', { exact: false })).toBeVisible(slow);
+    };
+    await away(true);
+    await add(a, 'ginger');
+    await add(b, '2 ginger');
+    await away(false);
+    for (const page of [a, b]) {
+      await expect(box(page, 'ginger')).toHaveAccessibleName(/added by .+ and .+, not ticked/, slow);
+      await expect(row(page, 'ginger')).toHaveCount(1);
+    }
+    for (const page of [a, b]) await open(page, '/list/todo');
+    await add(a, 'sheets every thu');
+    await expect(row(b, 'sheets')).toBeVisible(slow);
+    const due = await row(b, 'sheets').innerText();
+    await away(true);
+    for (const page of [a, b]) await box(page, 'sheets').click();
+    await away(false);
+    for (const page of [a, b]) {
+      await expect(button(page, /Done · last 14 days · 1/)).toBeVisible(slow);
+      await expect.poll(async () => (await row(page, 'sheets').innerText()) !== due, slow).toBe(true);
+    }
+    await expect.poll(async () => (await row(a, 'sheets').getByText(/\d/).allInnerTexts()).join() === (await row(b, 'sheets').getByText(/\d/).allInnerTexts()).join(), slow).toBe(true);
+    await shot('one-turn');
+    for (const page of [a, b]) {
+      await open(page, '/list/groceries');
+      await expect(row(page, 'soap')).toBeVisible(slow);
     }
   });
 

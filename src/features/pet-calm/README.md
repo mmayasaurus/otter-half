@@ -48,6 +48,8 @@ Deep links, `from`, `item` and Lee mode follow section 3.0 of the spec.
 
 ## Known gaps
 
+- **The care toast with no signal** is lifted by a rule in `ui/calm.css`, because the kit's toast does not know about the
+  app's offline strip (`docs/requests/pet-calm--care-toast-offline.md`). When the kit does, the rule can go.
 - **Forage** has launch rows for all eight tools of v1. The three `pause-*` rows of
   `docs/requests/pet-calm--launch-rows.md` are still open and only matter for stage 2.
 - **"Breathe with {partner}"** lands on Tandem's breath menu; its live duet is that module's later stage.

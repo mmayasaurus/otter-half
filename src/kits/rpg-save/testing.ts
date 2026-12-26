@@ -2,7 +2,7 @@
 // code that ships.
 import { buildIndex, fixtures, generateExpedition, levelFromXp, rollItem, xpToNext } from '@/kits/rpg-engine';
 import type { CallingId, ContentIndex, HeroBuild, Id, ItemSeed, MemberId, Rarity, StationDef } from '@/kits/rpg-engine';
-import { defaultLoadout, defaultOrders, knownSkillsAt } from '@/kits/rpg-content';
+import { defaultLoadout, defaultOrders, knownSkillsAt, loadCore } from '@/kits/rpg-content';
 import { newCampaign } from './campaign';
 import { COLLECTIONS, DOC_V, STATION_IDS, STEPS_PER_DAY } from './constants';
 import type { CollectionKey } from './constants';
@@ -14,6 +14,10 @@ import type { Kit } from './kit';
 import { ordersFor } from './party';
 import type { MutualId, RpgPlatform } from './port';
 import type { DayKey, ExpeditionDoc, HeroDoc, RewardReceipt, Seat } from './types';
+
+// rpg-content's helpers travel with its core and refuse to work before it is there. The app has it by the time it holds an index;
+// here the index is built by hand, so the core is fetched once, and everything below can stay synchronous.
+await loadCore();
 
 export { createFakeServer };
 export type { FakeClient, FakeServer };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { rng } from '@/core/gamekit';
 import {
   ByteReader, ByteWriter, decodeDrawing, DrawingDecodeError, encodeDrawing, fnv1a, fromBase64Url, toBase64Url, tryDecodeDrawing, unzigzag,
@@ -10,6 +10,9 @@ import { fit, previewOf } from './fit';
 import { fixtureDot, fixtureHeavy, fixtureLine, fixtureMinuteDoodle, fixtureOtter, fixtureScribble, fixtureSpiral } from './fixtures';
 import { distU, flattenStroke, pointCount, quantise, rdpKeep, settledSamples, strokeDuration, strokeLength } from './geometry';
 import type { Drawing, Stroke } from './types';
+
+// Plain computing, no waiting: on a crowded machine it can take longer than the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 const FIXTURES: Record<string, Drawing> = {
   dot: fixtureDot(), line: fixtureLine(), spiral: fixtureSpiral(), minute: fixtureMinuteDoodle(), heavy: fixtureHeavy(),
@@ -225,14 +228,43 @@ describe('geometry', () => {
 });
 
 describe('fit and previewOf', () => {
-  it('previews every fixture in 2 KB, or in less when asked', () => {
-    for (const d of Object.values(FIXTURES)) {
-      for (const max of [2048, 256]) {
-        const s = previewOf(d, max);
-        expect(s.length).toBeLessThanOrEqual(max);
-        expect(decodeDrawing(s).aspect).toBe(d.aspect);
-      }
+  it.each(Object.entries(FIXTURES))('previews %s in 2 KB, or in less when asked', (_name, d) => {
+    for (const max of [2048, 256]) {
+      const s = previewOf(d, max);
+      expect(s.length).toBeLessThanOrEqual(max);
+      expect(decodeDrawing(s).aspect).toBe(d.aspect);
+      expect(isBlank(decodeDrawing(s))).toBe(isBlank(d));
     }
+  });
+  it('never turns a drawing into a blank page, however hard it is thinned', () => {
+    const wave = (k: number, erase: boolean): Stroke => {
+      const pts: number[] = [];
+      for (let i = 0; i < 40; i++) pts.push(20 + i * 25, 100 + ((k * 37) % 800) + (i % 2) * 90, i === 0 ? 0 : 16);
+      return erase ? { color: 0, width: 1, erase, t: k * 700, pts } : { color: k % 8, width: 1, t: k * 700, pts };
+    };
+    const page = (inks: number, rubs: number): Drawing => normalizeDrawing({
+      v: 1, aspect: 1, ms: 0, strokes: Array.from({ length: inks + rubs }, (_, k) => wave(k, k >= inks)),
+    });
+    for (const [d, max] of [[page(20, 100), 900], [page(20, 200), 2048]] as const) {
+      const got = decodeDrawing(previewOf(d, max));
+      const inks = got.strokes.filter((s) => !s.erase).length;
+      expect(inks).toBeGreaterThanOrEqual(1);
+      expect(got.strokes.length - inks).toBeLessThanOrEqual(inks * 12); // the erasing went with the ink
+      expect(got.strokes.length).toBeGreaterThanOrEqual(5);
+    }
+    const zigzag: number[] = [];
+    for (let i = 0; i < 1000; i++) zigzag.push((i * 389) % 1024, (i * 701) % 1024, i === 0 ? 0 : 10);
+    const dense: Drawing = { v: 1, aspect: 1, ms: 9990, strokes: [stroke(zigzag)] };
+    for (const timing of [true, false]) {
+      const thin = fit(dense, 2048, timing);
+      expect(thin.encoded.length).toBeLessThanOrEqual(2048);
+      expect(thin.encoded.length).toBeGreaterThan(1600); // no more is given up than it takes
+      const [line] = thin.drawing.strokes;
+      expect([...line.pts.slice(0, 2), ...line.pts.slice(-3, -1)]).toEqual([...zigzag.slice(0, 2), ...zigzag.slice(-3, -1)]);
+      expect(strokeDuration(line)).toBe(9990);
+    }
+  });
+  it('refuses a preview size too small for any drawing', () => {
     expect(() => previewOf(FIXTURES.dot, 100)).toThrow(RangeError);
   });
   it('leaves a drawing alone when it fits, thins it when it does not, drops the shortest lines last', () => {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { pile, pruneVoted, stampFor, swipeVote, tilt } from './swipe-logic';
+import { pile, pruneVoted, stampFor, swipeVote, tilt, type Voted } from './swipe-logic';
+
+const no = (key: string, next?: string): Voted => ({ key, next, vote: 'no' });
+const later = (key: string, next?: string): Voted => ({ key, next, vote: 'later' });
 
 describe('swipeVote', () => {
   const at = (dx: number, dy = 0, vx = 0, later = true) => swipeVote({ dx, dy, vx }, later);
@@ -22,16 +25,25 @@ describe('swipeVote', () => {
 describe('the pile', () => {
   it('a feature that keeps passing the whole list: voted cards stay off', () => {
     const keys = ['a', 'b', 'c'];
-    const voted = [{ key: 'a', next: 'b' }, { key: 'b', next: 'c' }];
+    const voted = [no('a', 'b'), no('b', 'c')];
     expect(pile(keys, voted, null)).toEqual(['c']);
-    expect(pile(keys, [...voted, { key: 'c' }], null)).toEqual([]);
+    expect(pile(keys, [...voted, no('c')], null)).toEqual([]);
   });
   it('a feature that drops voted cards: records are forgotten, so the card may come back later', () => {
-    expect(pruneVoted([{ key: 'a', next: 'b' }], ['b', 'c'])).toEqual([]);
+    expect(pruneVoted([no('a', 'b')], ['b', 'c'])).toEqual([]);
   });
   it('a "later" card re-queued further down is shown again in its turn', () => {
-    expect(pile(['a', 'b', 'c'], [{ key: 'a', next: 'b' }], null)).toEqual(['b', 'c']);
-    expect(pile(['b', 'c', 'a'], [{ key: 'a', next: 'b' }], null)).toEqual(['b', 'c', 'a']);
+    expect(pile(['b', 'c', 'a'], [later('a', 'b')], null)).toEqual(['b', 'c', 'a']);
+  });
+  it('in a list that never changes, "later" cards go round again in the order they were put off', () => {
+    const keys = ['a', 'b', 'c'];
+    expect(pile(keys, [later('a', 'b')], null)).toEqual(['b', 'c', 'a']);
+    expect(pile(keys, [later('a', 'b'), no('b', 'c')], null)).toEqual(['c', 'a']);
+    expect(pile(keys, [later('a', 'b'), later('b', 'c'), later('c')], null)).toEqual(['a', 'b', 'c']);
+    expect(pile(keys, [no('b', 'c'), later('c'), later('a', 'b')], null)).toEqual(['c', 'a']);
+  });
+  it('"later" on the only card leaves it on the pile', () => {
+    expect(pile(['a'], [later('a')], null)).toEqual(['a']);
   });
   it('the undone card is on top wherever the feature lists it, even before it is back in the list', () => {
     expect(pile(['b', 'a'], [], 'a')).toEqual(['a', 'b']);

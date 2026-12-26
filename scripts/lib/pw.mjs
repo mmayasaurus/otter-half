@@ -432,7 +432,10 @@ export function neighbourNoise(problem, ownId) {
   const { text } = problem;
   // A private build replaces other people's half-written files by an error that says so (./site-build.mjs).
   const unfinished = text.match(/\[unfinished ((?:features|kits|core)\/([^\]]+))\]/);
-  if (unfinished) return unfinished[2] !== ownId ? `${unfinished[1]} (unfinished)` : null;
+  if (unfinished && unfinished[2] !== ownId) {
+    return text.includes('left out of this private build') ? `${unfinished[1]}: not in this build, name it in the scenario` : `${unfinished[1]} (unfinished)`;
+  }
+  if (unfinished) return null;
   if (problem.kind !== 'console.error') return null;
   if (text.startsWith('Failed to load resource')) {
     const m = String(problem.url ?? '').match(/\/(src\/(?:features|kits)\/([^/?#]+)\/[^?#]*)/);

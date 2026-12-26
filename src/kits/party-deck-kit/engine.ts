@@ -266,8 +266,11 @@ export class DeckEngine<P> {
 
     const ours = filter?.include?.ours === true;
     const run = this.openRun(pool, ctx, ours);
+    // Until the second partner has joined, what I wrote waits: it is meant for them, not for its author.
+    const alone = this.host.inputs().memberIds.length < 2;
     const waiting = !ours && filter?.include?.custom !== false
-      ? [...this.bottles().values()].filter(({ c, card }) => c.dealtAt === undefined && eligible(card, undefined, ctx))
+      ? [...this.bottles().values()].filter(({ c, card }) => c.dealtAt === undefined
+        && !(alone && c.authorId === this.host.me) && eligible(card, undefined, ctx))
       : [];
     const wildRun = wilds ? this.wild.openWildRun(filter) : null;
     const every = wilds ? spacingOf(this.def).wildcardEvery : undefined;
@@ -512,6 +515,7 @@ class Run<P> {
   private last: string[];
   private prevCard: Card<P> | undefined;
   private left: Card<P>[];
+  private readonly poolIds: ReadonlySet<string>;
   private readonly n: number;
   /** What pickDeal needs of the running tide, kept in step with `entries` instead of rebuilt for every slot. */
   private seen = new Set<string>();
@@ -531,6 +535,7 @@ class Run<P> {
     this.entries = new Map(readSeen(init.db, init.key, this.cycle));
     this.prev = this.cycle > 1 ? readSeen(init.db, init.key, this.cycle - 1) : new Map();
     this.left = init.pool.slice();
+    this.poolIds = new Set(init.pool.map((c) => c.id));
     const lastId = this.last.at(-1);
     this.prevCard = lastId === undefined ? undefined : init.find(lastId);
     this.openTide();
@@ -549,15 +554,20 @@ class Run<P> {
     let card = this.choose(false);
     if (!card && this.rollIfDone()) card = this.choose(false);
     card ??= this.choose(true, new Set(this.last));
-    // A small pool can sit entirely inside the trail. An empty table is worse than an early repeat.
-    if (!card && this.count === 0) {
-      card = this.choose(true, new Set(this.last.slice(this.last.length - Math.min(this.last.length, this.left.length >> 1))));
-    }
+    // A pool of twenty or fewer can sit entirely inside the trail. A short round is worse than an early repeat.
+    card ??= this.choose(true, this.shortTrail());
     if (!card) return null;
     const before = this.entries.get(card.id);
     const again = before !== undefined && seenState(before) !== 2;
     this.record(card, isBottleId(card.id) ? 'bottle' : 'card', bottleWaiting, true);
     return { card, again };
+  }
+
+  /** The most recent half of what this pool can deal. It moves along with every card, so a small pool still goes
+   *  all the way round: a card returns only after at least half of the others. */
+  private shortTrail(): ReadonlySet<string> {
+    const recent = this.last.filter((id) => this.poolIds.has(id));
+    return new Set(recent.slice(Math.max(0, recent.length - (this.poolIds.size >> 1))));
   }
 
   /** Records a card as dealt. `recycled` bottles count as ordinary cards for the cadence. */

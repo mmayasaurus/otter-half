@@ -1,6 +1,6 @@
 // node scripts/play.mjs word-tide-table        (also: --theme dark --w 360, --unpaired, --reduced-motion)
 // Checklist item 8 of the spec and the days around it: A plays and seals, B plays, both watch, then rollovers.
-export const timeout = 420;
+export const timeout = 840; // under three minutes on an idle machine, far more on a busy one
 
 const M = 'word-tide-table';
 const GUESSES = {
@@ -135,15 +135,17 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     const word = await answer(page);
     for (const ch of word.slice(0, 3)) await page.getByRole('group', { name: 'Loose letters' }).getByRole('button', { name: `letter ${ch.toUpperCase()}`, exact: true }).first().tap();
   }
-  await step('A crosses the stones on par', async () => {
+  await step('A crosses the stones by the common path', async () => {
     await button(a, 'Next: Stones').tap();
     await gotIt(a);
     await a.keyboard.press('e');
     await expect(a.getByText('Tap the letter you want to change.').first()).toBeVisible();
     await shot('stones-start', { only: 'a' });
-    await solveStones(a);
+    const par = Number((await a.getByRole('group', { name: /^Target / }).getAttribute('aria-label')).match(/par (\d)$/)[1]);
+    // The answer goes by common words only, so it can be longer than par.
+    const over = (await solveStones(a)).length - par;
     await expect(result(a)).toBeVisible();
-    await expect(result(a).getByRole('img', { name: '3 of 3 drops' })).toBeVisible();
+    await expect(result(a).getByRole('img', { name: `${over <= 0 ? 3 : over <= 2 ? 2 : 1} of 3 drops` })).toBeVisible();
     await a.waitForTimeout(900);
     await shot('stones-solved', { only: 'a' });
     await button(a, 'Back to the table').tap();
@@ -239,23 +241,35 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   });
   const tide = {};
   await step('both watch the four acts and see the same tide', async () => {
+    // The acts move on by themselves, so a busy machine can miss one: the page writes down what it showed.
+    for (const page of [a, b]) {
+      await inApp(page, () => {
+        const acts = (window.__acts = []);
+        const read = () => {
+          const now = document.querySelector('[role="img"][aria-label$="of 4"], [role="img"][aria-label="The tide"]')?.getAttribute('aria-label');
+          if (now && acts.at(-1) !== now) acts.push(now);
+        };
+        new MutationObserver(read).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-label'] });
+      });
+    }
     await Promise.all([button(a, 'Open the reveal').tap(), button(b, 'Open the reveal').tap()]);
-    await expect(a.getByRole('button', { name: 'Next', exact: true })).toBeVisible({ timeout: 15_000 });
-    await a.waitForTimeout(1300);
-    await shot('reveal-code');
+    const still = await inApp(a, () => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!still) await expect(a.getByRole('button', { name: 'Next', exact: true })).toBeVisible({ timeout: 15_000 });
     await a.getByRole('button', { name: 'Show letters' }).tap();
-    await expect(a.getByLabel(/^Tangle, part 2/)).toBeVisible({ timeout: 15_000 });
-    await a.waitForTimeout(700);
-    await shot('reveal-tangle');
-    await expect(a.getByLabel(/^Stones, part 3/)).toBeVisible({ timeout: 15_000 });
-    await a.waitForTimeout(1500);
-    await shot('reveal-stones');
+    await a.waitForTimeout(1300);
+    await shot('reveal-first');
+    await a.waitForTimeout(3500);
+    await shot('reveal-middle');
     for (const [name, page] of [['a', a], ['b', b]]) {
       const together = page.getByText(/^Together \d+ of 18$/);
       await expect(together).toBeVisible({ timeout: 20_000 });
       tide[name] = [await together.textContent(), await page.getByText(/^(Low Tide|Slack Water|Turning Tide|Flood Tide|Spring Tide|King Tide)$/).first().textContent()];
     }
     expect(tide.a).toEqual(tide.b);
+    if (still) for (const name of ['Code', 'Tangle', 'Stones']) await expect(a.getByRole('heading', { name })).toHaveCount(2);
+    else for (const page of [a, b]) {
+      expect(await inApp(page, () => window.__acts)).toEqual(['Code, part 1 of 4', 'Tangle, part 2 of 4', 'Stones, part 3 of 4', 'The tide']);
+    }
     await a.waitForTimeout(2600);
     await shot('reveal-tide', { fullPage: true });
     await expect(a.getByText("Days we've both played: 1")).toBeVisible();

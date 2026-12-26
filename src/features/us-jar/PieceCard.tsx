@@ -7,7 +7,7 @@ import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { rng } from '@/core/gamekit';
 import { db, now, type Json } from '@/core/sdk';
 import { day } from '@/core/services';
-import { Avatar, Button, Chip, cx, formatDay, IconButton } from '@/core/ui';
+import { Avatar, Button, Chip, cx, formatDay, IconButton, OtterAvatar } from '@/core/ui';
 import {
   CARE_CURRENTS, keep, postComment, ReactionRow, RefChip, ThreadButton, unkeep, useThread, type ThanksView,
 } from '@/kits/us-common-kit';
@@ -189,19 +189,27 @@ function ReplyChips({ t }: { t: ThanksView }): ReactElement | null {
 export function RevealCard({ t, onTurn }: { t: ThanksView; onTurn(): void }): ReactElement {
   const jar = useJar();
   const giver = memberOf(jar, t.from)?.name ?? 'your partner';
+  const reduced = useReducedMotion();
+  const up = t.openedAt !== undefined;
   return (
-    <Turnable
-      up={t.openedAt !== undefined}
-      down={
-        <div className="flex flex-col items-center gap-4 pt-2 pb-1 text-center">
-          <button type="button" className="rounded-card p-2 active:scale-95" aria-label={`Turn over a ${t.kind === 'stamp' ? 'chip' : 'piece'} from ${giver}`} onClick={onTurn}>
-            <FaceDown t={t} />
-          </button>
-          <p className="text-ink-2">From {giver}</p>
-          <Button variant="primary" block onClick={onTurn}>{COPY.turnOver}</Button>
-        </div>
-      }
-      face={<FaceUp t={t} fresh />}
-    />
+    <div className="relative">
+      {/* My otter leans in while the piece is face-down, and is pleased once it has turned. */}
+      <motion.span aria-hidden="true" className="absolute top-0 left-0 origin-bottom" initial={false} animate={reduced ? { rotate: 0 } : { rotate: up ? 0 : 12, y: up ? 0 : 6 }} transition={{ type: 'spring', stiffness: 180, damping: 11 }}>
+        <OtterAvatar look={jar.me.otter} size={60} mood={up ? 'love' : 'calm'} />
+      </motion.span>
+      <Turnable
+        up={up}
+        down={
+          <div className="flex flex-col items-center gap-4 pt-2 pb-1 text-center">
+            <button type="button" className="rounded-card p-2 active:scale-95" aria-label={`Turn over a ${t.kind === 'stamp' ? 'chip' : 'piece'} from ${giver}`} onClick={onTurn}>
+              <FaceDown t={t} />
+            </button>
+            <p className="text-ink-2">From {giver}</p>
+            <Button variant="primary" block onClick={onTurn}>{COPY.turnOver}</Button>
+          </div>
+        }
+        face={<FaceUp t={t} fresh />}
+      />
+    </div>
   );
 }

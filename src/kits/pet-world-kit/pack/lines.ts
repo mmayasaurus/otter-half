@@ -3,9 +3,11 @@
 // diving belongs to {a}, and the otter at home is only ever shown doing something kind or funny.
 import type { BlankLine, CoveSeason, Line, LinePools, TideLevel, TimeOfDay } from '../types';
 
-const at = (t: TimeOfDay, key: string, text: string): Line => ({ id: `open:${t}-${key}`, t: text, when: { timeOfDay: t } });
+// `light` marks a text that is only true in the sun or only after dark; the composer never tells it at the wrong hour
+type T = Partial<Pick<Line, 'mood' | 'needs' | 'dive' | 'light'>>;
+const at = (t: TimeOfDay, key: string, text: string, tags: T = {}): Line => ({ id: `open:${t}-${key}`, t: text, when: { timeOfDay: t }, ...tags });
 const tide = (t: TideLevel, key: string, text: string): Line => ({ id: `open:tide-${t}-${key}`, t: text, when: { tide: t } });
-const season = (s: CoveSeason, key: string, text: string): Line => ({ id: `open:${s}-${key}`, t: text, when: { season: s } });
+const season = (s: CoveSeason, key: string, text: string, tags: T = {}): Line => ({ id: `open:${s}-${key}`, t: text, when: { season: s }, ...tags });
 
 const open: Line[] = [
   at('dawn', 'shell', 'The water was still the colour of the inside of a shell when {crew} slipped off the Float.'),
@@ -15,10 +17,10 @@ const open: Line[] = [
   at('day', 'plain', 'It was a plain good day, the kind that does not make a fuss. {crew} took it out for a paddle.'),
   at('day', 'glitter', 'The sun had scattered itself all over the water. {crew} went straight through the middle of it, blinking.'),
   at('day', 'kelp-tops', '{crew} rolled off the Float with a splash that was either an accident or a statement.'),
-  at('day', 'plan', 'There was a plan. {crew} had agreed on it over breakfast. By the first rock it had become a different plan.'),
+  at('day', 'plan', 'There was a plan, made over breakfast. By the first rock it had become a different plan. {crew} liked that one better.'),
   at('dusk', 'hurry', 'The sun was going down in a hurry. {crew} went out in no hurry at all.'),
   at('dusk', 'peach', 'The sky had gone peach at the edges. {crew} paddled along underneath it, slightly peach as well.'),
-  at('dusk', 'lamps', 'One by one the far lights came on along the shore. {crew} left by the side where it was still evening.'),
+  at('dusk', 'lamps', 'One by one the far lights came on along the shore. {crew} left by the side where it was still evening.', { light: 'dark' }),
   at('dusk', 'long-shadow', 'Every rock had grown a long shadow and was wearing it proudly. {crew} went out between them.'),
   at('night', 'tucked', 'Night had tucked the cove in. {crew} went anyway, quietly, the way you leave a room where someone is asleep.'),
   at('night', 'stars', 'There were stars above and stars on the water, and {crew} went out along the seam.'),
@@ -26,7 +28,7 @@ const open: Line[] = [
   at('night', 'owl', 'Somewhere on the shore an owl asked its one question. {crew} did not know either, and went to look.'),
   tide('low-low', 'book', 'The tide had gone out further than seemed reasonable and left the whole shore open like a book. {crew} set off to read it.'),
   tide('low-low', 'floor', 'The sea had pulled right back, and there was the floor of everything, wet and shining. {crew} went to have a look while it lasted.'),
-  tide('low', 'rocks', 'The tide was down and the rocks had come up for air. {crew} said good day to each of them on the way past.'),
+  tide('low', 'rocks', 'The tide was down and the rocks had come up for air. {crew} said hello to each of them on the way past.'),
   tide('low', 'smell', 'Low water, and the shore smelled of salt and good secrets. {crew} followed {their} nose.'),
   tide('mid', 'middle', 'The tide was in the middle of changing its mind. {crew} left while it was still deciding.'),
   tide('mid', 'ride', 'The current was going the right way for once. {crew} accepted the lift.'),
@@ -38,15 +40,14 @@ const open: Line[] = [
   season('welling', 'breakfast', "The Welling had arrived. The water was cold and green and so full of small drifting things that {crew} kept swimming through somebody's breakfast."),
   season('welling', 'taller', 'It was the Welling, and the kelp had put on a good stretch since yesterday. {crew} checked it against one paw, nodded, and set off.'),
   season('welling', 'cold', 'The water of the Welling is cold enough to make your whiskers stand up. {crew} went in all at once, which is the only way.'),
-  season('longlight', 'evening', 'In Longlight the evening goes on and on, like a guest who is having a lovely time. {crew} went out in the best of it.'),
+  season('longlight', 'evening', 'The Longlight sky goes on and on, like a guest who is having a lovely time. {crew} went out underneath it.'),
   season('longlight', 'canopy', 'The kelp was at its thickest and the sea at its laziest. {crew} left through a gap in the green, one shoulder at a time.'),
   season('longlight', 'warm', 'Longlight had warmed the top paw-width of the sea and nothing below it. {crew} stayed in the top paw-width.'),
   season('gathering', 'tideline', "The Gathering had piled the tideline high. {crew} went out past a week's worth of other people's lost property."),
   season('gathering', 'collecting', 'Everything collects things in the Gathering: the rocks, the pools, the snails. {crew} went out with empty pouches and high hopes.'),
-  season('gathering', 'gold', 'The light had gone low and gold, the way it does in the Gathering. {crew} took the long way, to have more of it.'),
+  season('gathering', 'gold', 'The light had gone low and gold, the way it does in the Gathering. {crew} took the long way, to have more of it.', { light: 'sun' }),
 ];
 
-type T = Partial<Pick<Line, 'mood' | 'needs' | 'dive'>>;
 const go = (dest: string, key: string, text: string, tags: T = {}): Line => ({ id: `travel:${dest}-${key}`, t: text, dest, ...tags });
 const way = (key: string, text: string, tags: T = {}): Line => ({ id: `travel:any-${key}`, t: text, ...tags });
 
@@ -58,9 +59,9 @@ const travel: Line[] = [
   go('cove-edge', 'tideline', '{crew} followed the tideline along the shore, nose first, stopping for anything shiny and most things that were not.'),
   go('cove-edge', 'look-back', 'From out here the Float looked very small and very snug. {crew} waved at it, in case it was looking.'),
 
-  go('tall-green', 'paw-over-paw', '{a} went down one kelp stalk paw over paw: past the canopy, past the middle water where the orange fish live, down to where the light gives up.', { dive: true }),
+  go('tall-green', 'paw-over-paw', '{a} went down one kelp stalk paw over paw, past the canopy, past the middle water where the orange fish live. {a.They} stopped where the light gives up.', { dive: true }),
   go('tall-green', 'navigation', '{a} did the paddling. {b} rode along on {a.their} belly and handled navigation, which was mostly pointing.', { needs: 'rider' }),
-  go('tall-green', 'cathedral', 'In among the stalks everything slowed down. {crew} drifted from one patch of gold to the next and did not talk, because the light was busy.', { mood: 'still' }),
+  go('tall-green', 'cathedral', 'In among the stalks everything slowed down. {crew} drifted from one patch of gold to the next and did not talk, because the light was busy.', { mood: 'still', light: 'sun' }),
   go('tall-green', 'slalom', '{crew} took the kelp at speed, left, right, left, right, and came out the far side wearing quite a lot of it.', { mood: 'play' }),
   go('tall-green', 'floor-touch', '{a} dived for the bottom, touched it with one paw to make it official, and came up through a cloud of small surprised fish.', { dive: true }),
   go('tall-green', 'looking-up', 'The kelp went up and up. {crew} floated along underneath the tops and tried to find the tallest one. Every one of them was the tallest one.'),
@@ -69,28 +70,28 @@ const travel: Line[] = [
   go('slowwater-slough', 'bends', 'The channel bent left, then right, then left again, as if it had lost something. {crew} kept to the outside of every bend, where the good mud is.'),
   go('slowwater-slough', 'mud-paint', '{crew} found the best mud on the coast and wore it as a hat, then as a moustache, then as a mistake.', { mood: 'play' }),
   go('slowwater-slough', 'duck-escort', '{a} paddled upstream with {b} aboard, and a line of ducklings fell in behind. {b} saluted them. It seemed called for.', { needs: 'rider' }),
-  go('slowwater-slough', 'murk', '{a} went under where the water was thick as tea, and found the way along the bottom with both paws out in front, reading as {a.they} went.', { dive: true }),
+  go('slowwater-slough', 'murk', '{a} went under where the water was thick as tea. {a.They} found the way along the bottom with both paws out in front, reading.', { dive: true }),
   go('slowwater-slough', 'grass-roots', '{a} slipped down between the eelgrass blades to see where they start. They start in the dark, holding on to each other. {a} came up and said so.', { dive: true }),
 
   go('clam-shallows', 'whisker-deep', 'Out on the flats the water was a whisker deep. {crew} went along by feel, paws in the sand, reading it.'),
   go('clam-shallows', 'sky-floor', 'With so little water and so much sky it was hard to say which one {crew} {crewWas} in. {They} lay down in the middle and called it both.', { mood: 'still' }),
   go('clam-shallows', 'belly-slide', 'The flats were slick as a plate. {crew} took a run-up and slid on {their} belly until the beach ran out of beach.', { mood: 'play' }),
   go('clam-shallows', 'sedan', 'The water was too shallow for two abreast, so {b} rode on {a.their} belly like a very relaxed parcel, and steered with one foot.', { needs: 'rider' }),
-  go('clam-shallows', 'channel', '{a} found the one deep channel and followed it down, sand on both sides, till it opened into a room full of still, bright water.', { dive: true }),
-  go('clam-shallows', 'dig', '{a} dived in the last of the deep water, dug with both paws and came up with sand to the elbows, looking delighted about it.', { dive: true }),
+  go('clam-shallows', 'channel', '{a} found the one deep channel and followed it down, sand on both sides. It opened into a room full of still, clear water.', { dive: true }),
+  go('clam-shallows', 'dig', '{a} dived in the last of the deep water and dug with both paws. {a.They} came up with sand to the elbows, looking delighted about it.', { dive: true }),
 
   go('old-pilings', 'weave', '{crew} wove through the pilings, in one side and out the other, for no reason except that it was there to be done.', { mood: 'play' }),
   go('old-pilings', 'count', 'There are forty-one pilings. Or forty-two. {crew} counted them on the way in and again on the way along, and let the pier have the last word.'),
   go('old-pilings', 'lean', '{crew} leaned against the oldest post for a while. It leaned back. Nobody had anywhere to be.', { mood: 'still' }),
   go('old-pilings', 'figurehead', '{b} rode up front on {a.their} belly, chin out, like the carving on an old ship. {a} did the sound effects.', { needs: 'rider' }),
-  go('old-pilings', 'post-down', '{a} followed one post all the way down, past the mussels, past the soft green fuzz, to where it stands in the mud and minds its own business.', { dive: true }),
+  go('old-pilings', 'post-down', '{a} followed one post all the way down, past the mussels, past the soft green fuzz. At the bottom it stands in the mud and minds its own business.', { dive: true }),
   go('old-pilings', 'dropped-things', '{a} dived under the end of the pier, where everything anybody ever dropped has ended up, and had a good respectful look round.', { dive: true }),
 
   go('mussel-steps', 'threes', 'At the Steps the swell comes in threes. {crew} learned this on the second wave and rode the third on purpose.', { mood: 'play' }),
   go('mussel-steps', 'lee-side', 'Behind the biggest rock there was a pocket of calm the size of a blanket. {crew} sat in it and listened to the noise happen to somebody else.', { mood: 'still' }),
   go('mussel-steps', 'staircase', '{a} went down the reef one step at a time: the noisy step, the bubbly step, the blue step, and then the quiet one.', { dive: true }),
   go('mussel-steps', 'back-seat', '{b} held on to {a.their} shoulders and called the waves: "Small. Small. Medium. Oh." They surfaced laughing.', { needs: 'rider' }),
-  go('mussel-steps', 'under-wave', '{a} dived under a breaking wave and watched it go over from below, all silver and thunder, and popped up behind it, dry of all opinions but one: again.', { dive: true }),
+  go('mussel-steps', 'under-wave', '{a} dived under a breaking wave and watched it go over from below, all silver and thunder. {a.They} popped up behind it, dry of all opinions but one: again.', { dive: true }),
   go('mussel-steps', 'spray', 'The spray reached {crew} well before the reef did. By the time {they} got to the first step there was no dry whisker left to protect.'),
 
   go('hush-grotto', 'softer', 'Inside the grotto every sound came out softer than it went in. {crew} paddled with {their} smallest strokes, and the drips kept time.', { mood: 'still' }),
@@ -98,14 +99,14 @@ const travel: Line[] = [
   go('hush-grotto', 'whisper-game', '{crew} said one small silly word to the cave, to see if it would keep a straight face. It passed the word along the wall, all the way round and back.', { mood: 'play' }),
   go('hush-grotto', 'ducked', '{a} took it slowly through the low door. {b} lay flat along {a.their} belly and watched the roof go by, close enough to count the drips.', { needs: 'rider' }),
   go('hush-grotto', 'sill', '{a} dived below the stone sill and came up inside, where the only light was the light that had followed {a.them} in.', { dive: true }),
-  go('hush-grotto', 'floor-stones', '{a} went down to the cave floor, where the stones are as round as eggs, and turned one over very gently, and put it back the way it was.', { dive: true }),
+  go('hush-grotto', 'floor-stones', '{a} went down to the cave floor, where the stones are as round as eggs. {a.They} turned one over very gently, and put it back the way it was.', { dive: true }),
 
   go('glimmer-bight', 'write', '{crew} swam the first stretch in loops, so that anybody looking down would see that somebody had been happy here.', { mood: 'play' }),
-  go('glimmer-bight', 'hold-still', 'Halfway across, {crew} held perfectly still until the glimmer went out, and floated in the dark, and then moved one toe.', { mood: 'still' }),
-  go('glimmer-bight', 'comet', '{a} swam and {b} trailed one paw over the side, and between them they drew a line of light right across the bay.', { needs: 'rider' }),
-  go('glimmer-bight', 'lit-dive', '{a} dived, and the water lit up round {a.them} in the shape of an otter, all the way down and all the way back.', { dive: true }),
+  go('glimmer-bight', 'hold-still', 'Halfway across, {crew} held perfectly still until the glimmer went out, and floated in the dark, and then moved one toe.', { mood: 'still', light: 'dark' }),
+  go('glimmer-bight', 'comet', '{a} swam and {b} trailed one paw over the side, and between them they drew a line of light right across the bay.', { needs: 'rider', light: 'dark' }),
+  go('glimmer-bight', 'lit-dive', '{a} dived, and the water lit up round {a.them} in the shape of an otter, all the way down and all the way back.', { dive: true, light: 'dark' }),
   go('glimmer-bight', 'bubbles', '{a} went under and let go of a mouthful of bubbles, and each one went up like a tiny lamp being carried upstairs.', { dive: true }),
-  go('glimmer-bight', 'headland', 'The headland closed behind {crew} like a door on a noisy room. Inside the Bight the water was flat and dark and waiting to be asked.'),
+  go('glimmer-bight', 'headland', 'The headland closed behind {crew} like a door on a noisy room. Inside the Bight the water was flat and still and waiting to be asked.'),
 
   way('landmarks', '{crew} steered by the usual landmarks: the rock like a loaf, the rock like a smaller loaf, and a cloud that had moved.'),
   way('song', 'It is a two-song trip to {dest}. {crew} did both songs, and then the first one again with more feeling.', { mood: 'play' }),
@@ -119,14 +120,14 @@ const travel: Line[] = [
 
 const aside: Line[] = [
   { id: 'aside:rinse', needs: 'solo', t: 'Halfway there {crew} stopped, rolled over twice to rinse off, and looked at the sky for longer than strictly needed.' },
-  { id: 'aside:cloud', needs: 'solo', t: '{crew} spent some time on a cloud that looked like a boot, then like a better boot, then like rain.' },
+  { id: 'aside:cloud', needs: 'solo', light: 'sun', t: '{crew} spent some time on a cloud that looked like a boot, then like a better boot, then like rain.' },
   { id: 'aside:pebble-swap', needs: 'solo', t: '{crew} picked up a pebble, carried it a fair distance, swapped it for a different pebble, and felt that everyone had come out ahead.' },
   { id: 'aside:small-bow', needs: 'solo', t: 'A seal looked round at {crew}. {crew} looked round at the seal. They both pretended to have been looking at something else.' },
   { id: 'aside:tail-chase', needs: 'solo', t: 'For a short while there was nobody about, so {crew} chased {their} own tail. It was close. The tail won.' },
   { id: 'aside:nap-minute', needs: 'solo', t: '{crew} shut {their} eyes for one minute. The minute was a generous size.' },
   { id: 'aside:race', needs: 'duo', t: 'Somewhere along the way it turned into a race. Nobody announced it. {a} says {a.they} won. {b} has a different account.' },
   { id: 'aside:last-crumb', needs: 'duo', t: 'There was one last crumb of snack. {a} offered it to {b}. {b} offered it to {a}. This went on until the crumb dissolved.' },
-  { id: 'aside:same-thing', needs: 'duo', t: '{a} and {b} started to say something at the same moment, stopped, said "you go" at the same moment, and then forgave the silence for being funny.' },
+  { id: 'aside:same-thing', needs: 'duo', t: '{a} and {b} started to say something at the same moment, stopped, and said "you go" at the same moment. Then they forgave the silence for being funny.' },
   { id: 'aside:paw-check', needs: 'duo', t: 'Now and then {b} reached out a paw to check that {a} was there. {a} was there. It was only a check.' },
   { id: 'aside:rock-debate', needs: 'duo', t: '{a} found a rock that looked like {b}. {b} found one that looked like {a}. Both rocks were kept out of the discussion after that.' },
   { id: 'aside:quiet-stretch', needs: 'duo', t: 'There was a long stretch with no talking in it. {a} and {b} agreed later that it had been one of the best bits.' },
@@ -143,14 +144,14 @@ const home: Line[] = [
   { id: 'home:two-versions', needs: 'two-paddlers', t: 'By the time {crew} reached the Float there were two versions of the story. Both were true. One had better sound effects.' },
   { id: 'home:one-strand', needs: 'two-paddlers', t: '{a} held one end of the kelp and {b} held the other, and between them they rolled up warm, sandy and very pleased.' },
   { id: 'home:last-stretch', needs: 'two-paddlers', t: 'On the last stretch {crew} stopped paddling and let the tide take them in, paw in paw, so as not to drift apart.' },
-  { id: 'home:who-first', needs: 'two-paddlers', t: 'At the Float {a} held the kelp aside for {b}, and {b} held it aside for {a}, and in the end they fell in together.' },
+  { id: 'home:who-first', needs: 'two-paddlers', t: 'At the Float {a} held the kelp aside for {b}, and {b} held it aside for {a}. In the end they fell in together.' },
   { id: 'home:wet-prints', needs: 'two-paddlers', t: 'Two sets of wet pawprints crossed the Float, went twice round the best spot and stopped very close together.' },
   { id: 'home:recount', needs: 'rider', t: '{b} rode the last stretch on {a.their} belly, recounting the voyage in full, including the parts {a} had also been there for.' },
   { id: 'home:asleep', needs: 'rider', t: 'Somewhere on the way back {b} went quiet, then heavy. {a} paddled the rest in small soft strokes and did not mention the snoring.' },
   { id: 'home:docking', needs: 'rider', t: '{b} guided {a} in to the Float with grand arm signals. {a} docked perfectly. {b} took a small bow on behalf of the crew.' },
   { id: 'home:thanks-lift', needs: 'rider', t: '"Same time tomorrow?" said {b}, climbing off. {a} lay down flat on the Float. "Ask me in the morning," {a.they} said, smiling.' },
   { id: 'home:dry-ears', needs: 'rider', t: '{b} arrived with perfectly dry ears and dried {a.their} ears too, one at a time, by way of a fare.' },
-  { id: 'home:carried', needs: 'rider', t: '{a} brought {b} in on the last of the light, and {b} brought in everything they had seen, still talking.' },
+  { id: 'home:carried', needs: 'rider', t: '{a} brought {b} in on the last of the swell, and {b} brought in everything they had seen, still talking.' },
 ];
 
 const rev: Line[] = [
@@ -232,6 +233,18 @@ export const LINES: LinePools = {
       '{name} said "hm" in the voice {they} kept for soup.',
       '{name} found a nearby rock much more interesting, and said so kindly.',
       '{name} has seen it now. That is that done.',
+    ],
+  },
+  turn: {
+    sun: [
+      '{crew} stayed out until the sun came up to join in.',
+      'The night ran out before {they} did, and it got light.',
+      'One thing led to another, and then it was morning.',
+    ],
+    dark: [
+      '{crew} stayed out until the last of the light had gone home.',
+      'The day ran out before {they} did, and the stars came on.',
+      'One thing led to another, and then it was dark.',
     ],
   },
   fallback: {

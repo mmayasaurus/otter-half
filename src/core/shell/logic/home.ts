@@ -77,8 +77,12 @@ export interface WalletGain {
   levelUp: number | null;
 }
 
-/** What grew between two wallet readings. Spending (a drop) is not a gain and reports zero. */
+/**
+ * What grew between two wallet readings. Spending (a drop) is not a gain and reports zero. Nothing can grow from a wallet
+ * without any XP: that is what a phone shows before it has heard from the server, and the whole purse is not news.
+ */
 export function walletGain(prev: WalletLike, next: WalletLike): WalletGain | null {
+  if (prev.xp === 0) return null;
   const gain: WalletGain = {
     shells: Math.max(0, next.shells - prev.shells),
     pearls: Math.max(0, next.pearls - prev.pearls),

@@ -121,7 +121,11 @@ export default async function ({ a, b, goto, reload, shot, step, expect }) {
 
   await step('step deck: Next is never blocked, and the summary tells done from skipped', async () => {
     await goto(b, `${DEMO}?view=steps`);
-    const press = (name) => b.getByRole('button', { name, exact: true }).click();
+    // A new card takes no taps for its first 400 ms: a person has to see it first.
+    const press = async (name) => {
+      await b.waitForTimeout(500);
+      await b.getByRole('button', { name, exact: true }).click();
+    };
     await expect(b.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
     await shot('steps', { only: 'b' });
     await press('Next');
@@ -135,5 +139,48 @@ export default async function ({ a, b, goto, reload, shot, step, expect }) {
     expect(s.completed).toBe(true);
     const keys = await b.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('calm')));
     for (const k of keys) expect(k.startsWith('oh.pref.pet-calm-kit.')).toBe(true);
+  });
+
+  await step('small phone: a double tap on Next moves one card, and the buttons never move', async () => {
+    await a.setViewportSize({ width: 360, height: 740 });
+    await goto(a, `${DEMO}?view=steps`);
+    const next = a.getByRole('button', { name: 'Next', exact: true });
+    await a.waitForTimeout(600);
+    const at = await next.boundingBox();
+    expect(at.y + at.height).toBeLessThanOrEqual(740); // on screen without scrolling
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    await a.touchscreen.tap(x, y);
+    await a.waitForTimeout(200);
+    await a.touchscreen.tap(x, y);
+    await a.waitForTimeout(500);
+    await expect(a.getByText('2 of 3')).toBeVisible();
+    await expect(a.locator('[data-summary]')).toHaveCount(0);
+    expect(Math.abs((await next.boundingBox()).y - at.y)).toBeLessThan(2);
+  });
+
+  await step('large text on a small phone: Begin, Pause and Finish here stay on screen', async () => {
+    await goto(a, `${DEMO}?pattern=double-sip`);
+    const onScreen = async (name) => {
+      const button = a.getByRole('button', { name, exact: true });
+      await button.waitFor();
+      const r = await button.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return { top: box.top, bottom: box.bottom, height: innerHeight, hit: el.contains(hit) };
+      });
+      if (!(r.top >= 0 && r.bottom <= r.height && r.hit)) throw new Error(`"${name}" cannot be tapped: ${JSON.stringify(r)}`);
+    };
+    for (const size of ['100%', '130%', '200%']) {
+      await a.evaluate((v) => { document.documentElement.style.fontSize = v; }, size);
+      await a.waitForTimeout(300);
+      await onScreen('Begin');
+      await shot(`text-${parseInt(size, 10)}`, { only: 'a' });
+    }
+    await a.getByRole('button', { name: 'Begin', exact: true }).click();
+    await a.locator('[data-phase="out"]').waitFor({ timeout: 30_000 });
+    await onScreen('Pause');
+    await onScreen('Finish here');
+    await expect(word(a)).toBeInViewport();
+    await shot('text-200-breathing', { only: 'a', settle: 0 });
   });
 }

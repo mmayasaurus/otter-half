@@ -4,7 +4,7 @@ import type { Id, Rarity } from '@/kits/rpg-engine';
 import { useReducedMotion } from '@/core/fx';
 import { gearInfo } from '../gear-index';
 import { px, toReact, useUid } from '../render';
-import { armNodes, gearVars } from '../rig/dress';
+import { armNodes, gearVars, isDarkGear } from '../rig/dress';
 import { GEAR_ART } from '../shapes/gear';
 import { PARCEL, PARCEL_TINTS } from '../shapes/materials';
 import { TORSO } from '../shapes/shared';
@@ -80,10 +80,12 @@ export function ItemIcon(p: { baseId: Id; art?: Id; rarity?: Rarity; plus?: numb
     const torso = gearInfo(found.id)!.slot === 'garb' && !art.hat && scale <= 1;
     picture = (
       <g transform={`translate(16 ${plus ? 15 : 16}) rotate(${turn}) scale(${scale}) translate(${dx} ${dy})`}>
-        {art.back && <Art list={art.back} vars={vars} />}
         {torso && <path d={TORSO} fill="none" stroke="var(--oh-line-strong)" strokeWidth={1} strokeDasharray="1.6 1.8" opacity={0.7} />}
-        <Art list={art.parts} vars={vars} />
-        {art.sleeves && <g style={{ '--rpg-ink': '#3A2E2A', ...vars } as Record<string, string>} stroke="var(--rpg-ink)" strokeWidth={1.4} paintOrder="stroke">{armNodes().map(toReact)}</g>}
+        <g className={isDarkGear(found.id, PLAIN_TRIM) ? 'rpga-rim-item' : undefined}>
+          {art.back && <Art list={art.back} vars={vars} />}
+          <Art list={art.parts} vars={vars} />
+          {art.sleeves && <g style={{ '--rpg-ink': '#3A2E2A', ...vars } as Record<string, string>} stroke="var(--rpg-ink)" strokeWidth={1.4} paintOrder="stroke">{armNodes().map(toReact)}</g>}
+        </g>
       </g>
     );
   } else {

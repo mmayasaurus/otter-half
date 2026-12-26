@@ -1,5 +1,5 @@
 // The app's own store: createGoods over the real data layer and services.
-import { OfflineError, db, newId, now, session } from '@/core/sdk';
+import { db, newId, now, session } from '@/core/sdk';
 import { activity, day, notify, rewards, settings } from '@/core/services';
 import { CATALOG } from '../catalog';
 import { makeRng } from '../logic/random';
@@ -40,11 +40,7 @@ const deps: GoodsDeps = {
     return rewards.wallet();
   },
   spend: (amount, key) => rewards.spend({ feature: 'pet-goods-kit', reason: 'pet.goods.buy', key, ...amount }),
-  async refund(key) {
-    // rewards.refund answers from the cache, which may not know yet about a payment whose answer got lost
-    if (!await db.refresh('core.spends')) throw new OfflineError('This needs a connection');
-    return rewards.refund(key);
-  },
+  refund: (key) => rewards.refund(key),
   notifyPartner: (o) => notify.partner(o),
   clearNotice: (key) => notify.clear(key),
   postActivity: (p) => activity.post(p),

@@ -1,5 +1,5 @@
 // Local-day arithmetic on calendar fields (spec 4.0). Never divides local millisecond differences:
-// everything goes through Date.UTC(y, m - 1, d), so daylight-saving changes cannot affect a result.
+// everything goes through UTC midnights, so daylight-saving changes cannot affect a result.
 import type { LocalDay } from './types';
 
 const DAY_MS = 86_400_000;
@@ -36,10 +36,13 @@ export function format(y: number, m: number, d: number): LocalDay {
   return `${pad(y, 4)}-${pad(m)}-${pad(d)}`;
 }
 
+/** UTC midnight of a day. Not Date.UTC(y, …), which reads the years 0 to 99 as 1900 to 1999. */
+const utc = ({ y, m, d }: Ymd): number => new Date(0).setUTCFullYear(y, m - 1, d);
+
 /** Day number on a continuous scale (days since 1970-01-01). Invalid input → NaN. */
 export function ordinal(day: LocalDay): number {
   const p = parse(day);
-  return p ? Math.round(Date.UTC(p.y, p.m - 1, p.d) / DAY_MS) : NaN;
+  return p ? Math.round(utc(p) / DAY_MS) : NaN;
 }
 
 export function fromOrdinal(n: number): LocalDay {
@@ -76,7 +79,7 @@ export function addYears(day: LocalDay, n: number): LocalDay {
 /** 0 Sunday … 6 Saturday. */
 export function weekday(day: LocalDay): number {
   const p = parse(day);
-  return p ? new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay() : NaN;
+  return p ? new Date(utc(p)).getUTCDay() : NaN;
 }
 
 /** The first day on or after `day` whose weekday is `wd`. */

@@ -6,7 +6,7 @@ import { EllipsisVertical, X, Check } from 'lucide-react';
 import { canUseDOM, cx, ensureKeyboardTracking, overlaysSettled, trapTab, useExitPresence, useOverlayLayer, type Tone } from './internal';
 import { IconButton, rovingIndex, useSafeId } from './controls';
 import { noIcon, renderIcon, type IconLike } from './icon';
-import { ScreenToneContext } from './layout';
+import { ScreenNightContext, ScreenToneContext } from './layout';
 
 /* ------------------------------------------------ Sheet ------------------------------------------------ */
 
@@ -39,8 +39,9 @@ export interface SheetProps {
 export function Sheet(props: SheetProps) {
   const { mounted, state } = useExitPresence(props.open, 210);
   const screenTone = useContext(ScreenToneContext);
+  const night = useContext(ScreenNightContext);
   if (!mounted || !canUseDOM) return null;
-  return createPortal(<SheetPanel {...props} state={state} tone={props.tone ?? screenTone} />, document.body);
+  return createPortal(<SheetPanel {...props} state={state} tone={props.tone ?? screenTone} night={night} />, document.body);
 }
 
 const DRAG_CLOSE_PX = 110;
@@ -62,7 +63,8 @@ function SheetPanel({
   className,
   children,
   state,
-}: SheetProps & { state: 'open' | 'closing' }) {
+  night,
+}: SheetProps & { state: 'open' | 'closing'; night: boolean }) {
   const id = useSafeId('sheet');
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; y: number; t: number; dy: number; speed: number } | null>(null);
@@ -119,7 +121,7 @@ function SheetPanel({
   const hasDesc = description != null && description !== false;
   const hasFooter = footer != null && footer !== false;
   return (
-    <div className="oh-overlay" data-state={state} data-tone={tone}>
+    <div className={cx('oh-overlay', night && 'oh-night')} data-state={state} data-tone={tone}>
       <div className="oh-scrim" onClick={() => dismissible && open && onClose()} />
       <div
         ref={panel}
@@ -187,8 +189,9 @@ export interface DialogProps {
 export function Dialog(props: DialogProps) {
   const { mounted, state } = useExitPresence(props.open, 150);
   const screenTone = useContext(ScreenToneContext);
+  const night = useContext(ScreenNightContext);
   if (!mounted || !canUseDOM) return null;
-  return createPortal(<DialogPanel {...props} state={state} tone={props.tone ?? screenTone} />, document.body);
+  return createPortal(<DialogPanel {...props} state={state} tone={props.tone ?? screenTone} night={night} />, document.body);
 }
 
 function DialogPanel({
@@ -205,14 +208,15 @@ function DialogPanel({
   className,
   children,
   state,
-}: DialogProps & { state: 'open' | 'closing' }) {
+  night,
+}: DialogProps & { state: 'open' | 'closing'; night: boolean }) {
   const id = useSafeId('dialog');
   const panel = useRef<HTMLDivElement>(null);
   useOverlayLayer({ active: open, onClose, dismissible, panel, initialFocus });
   useLayoutEffect(ensureKeyboardTracking, []);
   const hasBody = body != null && body !== false && body !== '';
   return (
-    <div className="oh-overlay" data-kind="dialog" data-state={state} data-tone={tone}>
+    <div className={cx('oh-overlay', night && 'oh-night')} data-kind="dialog" data-state={state} data-tone={tone}>
       <div className="oh-scrim" onClick={() => dismissible && open && onClose()} />
       <div
         ref={panel}
@@ -284,11 +288,12 @@ export interface MenuProps {
 export function Menu({ label, items, icon, trigger, disabled }: MenuProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const night = useContext(ScreenNightContext);
   const props: MenuTriggerProps = { ref: button, onClick: () => setOpen((v) => !v), 'aria-haspopup': 'menu', 'aria-expanded': open };
   return (
     <>
       {trigger ? trigger(props) : <IconButton {...props} label={label} icon={icon ?? EllipsisVertical} disabled={disabled} />}
-      {open && canUseDOM && createPortal(<MenuPanel label={label} items={items} anchor={button} onClose={() => setOpen(false)} />, document.body)}
+      {open && canUseDOM && createPortal(<MenuPanel label={label} items={items} anchor={button} night={night} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
@@ -296,7 +301,15 @@ export function Menu({ label, items, icon, trigger, disabled }: MenuProps) {
 const MARGIN = 12;
 const GAP = 6;
 
-function MenuPanel({ label, items, anchor, onClose }: { label: string; items: MenuProps['items']; anchor: RefObject<HTMLButtonElement | null>; onClose: () => void }) {
+interface MenuPanelProps {
+  label: string;
+  items: MenuProps['items'];
+  anchor: RefObject<HTMLButtonElement | null>;
+  night: boolean;
+  onClose: () => void;
+}
+
+function MenuPanel({ label, items, anchor, night, onClose }: MenuPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   useOverlayLayer({ active: true, onClose, panel });
 
@@ -334,7 +347,7 @@ function MenuPanel({ label, items, anchor, onClose }: { label: string; items: Me
   return (
     <>
       <div className="oh-menu-layer" onClick={onClose} />
-      <div ref={panel} className="oh-menu" role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}>
+      <div ref={panel} className={cx('oh-menu', night && 'oh-night')} role="menu" aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}>
         {list.map((item, i) =>
           item === 'divider' ? (
             <div key={`d${i}`} className="oh-menu__sep" role="separator" />

@@ -29,10 +29,14 @@ export function Header() {
   const unread = inbox.unread > 0;
   return (
     <header className="flex min-h-14 flex-wrap items-center gap-x-1.5 gap-y-1">
-      <button type="button" onClick={() => p.go(links.settings)} aria-label={t('header.raft', { raft })} className="-ml-1 flex min-h-11 min-w-28 flex-1 items-center gap-2 rounded-control px-1 text-left active:opacity-70">
-        {bond.introduced ? <BondRing size={28} /> : <RaftGlyph />}
-        <span className="min-w-0 truncate font-display text-[1.15rem] font-semibold text-ink">{raft}</span>
-      </button>
+      {/* The ring is a button of its own (it opens the purse), so it stands beside the Raft's button, not in it. */}
+      <div className="-ml-1 flex min-w-28 flex-1 items-center">
+        {bond.introduced && <BondRing size={28} />}
+        <button type="button" onClick={() => p.go(links.settings)} aria-label={t('header.raft', { raft })} className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control pr-1 text-left active:opacity-70 ${bond.introduced ? '' : 'pl-1'}`}>
+          {!bond.introduced && <RaftGlyph />}
+          <span className="min-w-0 truncate font-display text-[1.15rem] font-semibold text-ink">{raft}</span>
+        </button>
+      </div>
       <div className="flex items-center gap-1">
         <WalletChip currency="shells" onPress={toPurse} />
         {model.partner && <WalletChip currency="pearls" onPress={toPurse} />}

@@ -1,89 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { getFeature } from '@/core/registry';
-import { ConflictError, OfflineError } from '@/core/sdk';
 import { celebrate, useReducedMotion } from '@/core/fx';
 import { Avatar, Button, Card, OtterAvatar, TimeAgo } from '@/core/ui';
-import { LexiconError, useLexicon } from '@/kits/word-kit';
+import { useLexicon } from '@/kits/word-kit';
 import type { LexiconEntry, Word } from '@/kits/word-kit';
 import { copy } from './copy';
 import { wordFx } from './fx';
 import { useKitPeople } from './owner';
 import type { KitPerson } from './owner';
 import { toastStore } from './toast';
-import { UNDO_MS } from './vouch';
-import { WordRow } from './WordRow';
+import { SpelledWord } from './SpelledWord';
+import { useDeferredVerdicts } from './verdicts';
+import type { Verdict } from './verdicts';
 import './play.css';
-
-type Verdict = 'vouched' | 'declined';
-
-/** Verdicts wait UNDO_MS before they are saved; leaving the screen or the app saves them at once. */
-function useDeferredVerdicts(decide: (word: Word, status: Verdict) => Promise<void>, onVouched: (word: Word) => void) {
-  const [chosen, setChosen] = useState<Readonly<Record<Word, Verdict>>>({});
-  const [problem, setProblem] = useState<Readonly<Record<Word, string>>>({});
-  const waiting = useRef(new Map<Word, { status: Verdict; timer: ReturnType<typeof setTimeout> }>());
-  const latest = useRef({ decide, onVouched });
-  useEffect(() => {
-    latest.current = { decide, onVouched };
-  });
-
-  const forget = (word: Word) =>
-    setChosen((all) => {
-      const { [word]: _gone, ...rest } = all;
-      return rest;
-    });
-
-  const save = useRef(async (word: Word): Promise<void> => {
-    const item = waiting.current.get(word);
-    if (!item) return;
-    clearTimeout(item.timer);
-    waiting.current.delete(word);
-    try {
-      await latest.current.decide(word, item.status);
-      if (item.status === 'vouched') latest.current.onVouched(word);
-    } catch (error) {
-      // Decided or withdrawn elsewhere: the live list already shows the truth.
-      const gone = error instanceof ConflictError || (error instanceof LexiconError && error.code === 'not-found');
-      if (!gone) setProblem((all) => ({ ...all, [word]: error instanceof OfflineError ? copy.inbox.offline : copy.inbox.failed }));
-    }
-    forget(word);
-  });
-
-  useEffect(() => {
-    const pending = waiting.current;
-    const saveAll = () => {
-      for (const word of [...pending.keys()]) void save.current(word);
-    };
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') saveAll();
-    };
-    document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('pagehide', saveAll);
-    return () => {
-      document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('pagehide', saveAll);
-      saveAll();
-    };
-  }, []);
-
-  return {
-    chosen,
-    problem,
-    choose(word: Word, status: Verdict) {
-      if (waiting.current.has(word)) return;
-      setProblem(({ [word]: _old, ...rest }) => rest);
-      setChosen((all) => ({ ...all, [word]: status }));
-      waiting.current.set(word, { status, timer: setTimeout(() => void save.current(word), UNDO_MS) });
-    },
-    undo(word: Word) {
-      const item = waiting.current.get(word);
-      if (!item) return;
-      clearTimeout(item.timer);
-      waiting.current.delete(word);
-      forget(word);
-    },
-  };
-}
 
 function InboxRow({ entry, verdict, problem, people, onChoose, onUndo }: {
   entry: LexiconEntry;
@@ -98,7 +28,7 @@ function InboxRow({ entry, verdict, problem, people, onChoose, onUndo }: {
   return (
     <li className="flex flex-col gap-3 border-t border-line py-3.5 first:border-t-0" data-word={entry.word}>
       <div>
-        <div className="flex"><div style={{ width: `min(100%, ${entry.word.length * 36}px)` }}><WordRow length={Math.min(15, Math.max(2, entry.word.length))} letters={[...entry.word]} size="sm" /></div></div>
+        <SpelledWord word={entry.word} size="sm" start />
         <p className="mt-1.5 text-sm text-ink-2">
           {title && `${copy.inbox.askedIn(title)} · `}
           <TimeAgo ts={entry.askedAt} />
@@ -154,10 +84,15 @@ export function VouchInboxView({ variant = 'banner', showEmpty = false, pendingF
     if (row) spot.current = { x: row.left + row.width / 2, y: row.top + row.height / 2 };
     verdicts.choose(word, status);
   };
-  const verdicts = useDeferredVerdicts(decide, (word) => {
-    wordFx.vouched();
-    celebrate('stars', { origin: spot.current, count: 18, power: 0.7 });
-    toastStore.showNext({ kind: 'vouch', text: copy.inbox.nowAWord(word) });
+  const verdicts = useDeferredVerdicts({
+    meId: people.me?.id ?? null,
+    pending: pendingForMe,
+    decide,
+    onVouched(word) {
+      wordFx.vouched();
+      celebrate('stars', { origin: spot.current, count: 18, power: 0.7 });
+      toastStore.showNext({ kind: 'vouch', text: copy.inbox.nowAWord(word) });
+    },
   });
   const asker = people.partner;
   const n = asker ? pendingForMe.length : 0;

@@ -41,6 +41,7 @@ usePrivateDraft<T>(collection, key): { draft: T | undefined; save(body); clear()
 | `state.mine` | `body, sealedAt, teaser?, pending, openToPartner: false \| via, locked, lapsesAt?, removed?` |
 | `state.theirs` | `exists, teaser?, removed?`; `body, via, sealedAt` **only once I may read it** |
 | `state.waiting` | why theirs is still closed: `'partner' \| 'rule' \| 'sync'` |
+| `state.pairId` | which pair this is |
 | `state.draft, opensAt, revealedAt, seenAt, ready` | wait for `ready` before drawing an empty composer |
 | `saveDraft(body)`, `clearDraft()` | private, saved 600 ms after the last change, on all my phones |
 | `seal(body, { teaser? })` | works offline |
@@ -61,9 +62,15 @@ useEffect(() => { if (bothIn) moment('question.pair', { about: ref }); }, [bothI
 ```
 
 `SealedPairView { state; renderBody(body, by); actions?; onEdit?; onWave?; onRevealed?; allowSendNow? = true; quiet?;
-labels?: { waiting?; sendNow?; open? } }`. It shows each button only when it is possible and confirms the two that
+openAfterMs?; labels?: { waiting?; sendNow?; open? } }`. It shows each button only when it is possible and confirms the two that
 cannot be undone. `onRevealed` fires once per ceremony, also when the screen is left half-way; it does not fire for a
 lone letter or on later visits. Without `actions` it is read-only. `quiet`: calm wording, no idle motion, no sound.
+
+- `openAfterMs`: starts the ceremony by itself that long after the pair becomes openable, exactly like a tap. For the moment
+  after someone seals the second part: `openAfterMs={justSealed ? 400 : undefined}`. Once per mount; a tap or leaving
+  cancels it; never while a part is in transit, offline or in the background.
+- A different `state.pairId` starts the view afresh, so it needs no `key`.
+- If I deleted mine and the partner answers after that, their answer is offered to me as a letter ("Read it").
 
 `Clam { color; state: 'dim' | 'sealed' | 'ajar' | 'open'; teaser?; size? = 120; label }` for list rows (`size={28}`);
 the teaser tag shows from 72 px. Pass `label=""` when text beside it says the same.
@@ -98,7 +105,15 @@ const inbox = useEnvelopes<{ text: string }>('us-bottles.notes', { box: 'inbox' 
 
 `EnvelopeCard { envelope; look: 'bottle' | 'letter' | 'capsule'; size?: 'card' | 'row'; onOpen(); onPress?() }`:
 `onOpen` for openable and opened ones, `onPress` while sealed. The sheet remembers the envelope it was opened with, so
-it does not matter that an opened one leaves the inbox list.
+it does not matter that an opened one leaves the inbox list. Labels and rules take up to two lines in a row and three in a
+card. For a grid that turns into one column in large type use `grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))]`.
+
+**Whose clock?** Letters, timed pairs and lapses are judged by `gateNow()` (`gate-clock.ts`): one server time, counted on
+with the phone's monotonic clock. Moving the phone's clock while the app is open opens nothing early. After sleep the reading
+may be behind for a moment, never ahead, until the server answers. Out of range the phone's own time counts, so that a
+letter which is due opens on a train; someone who goes offline and then moves the clock can therefore open early. That is
+the courtesy promise below, not a lock. A feature that calls `canOpen(e, now(), today)` itself uses the SDK's clock and does
+not get this; prefer `useCanOpen` or `envelope.state`.
 
 ## Blind match
 
@@ -116,9 +131,11 @@ const bm = useBlindMatch('us-dates.votes', 'main', cards.map((c) => c.id));
 ```
 
 A match is recorded for good: taking a yes back later does not remove it. `SwipeStack` works with a list that shrinks
-as you vote (like `queue`) and with a fixed one. A `later` card comes round again at the end of `queue`; pass
-`allowLater={false}` to leave that choice out. Always give `describe` (default: the key); it is what a screen reader
-hears. The card face fills a 3:4 box, so let `renderCard` use `h-full`.
+as you vote (like `queue`) and with a fixed one. A `later` card goes to the back and comes round again, also when it is the
+only one left; the pile ends (`onEmpty`) when every card has had a yes or a no. Pass `allowLater={false}` to leave that choice
+out. After a vote the buttons and keys rest for 300 ms, so a double tap never votes on a card nobody has seen. Always give `describe` (default: the key); it is what a screen reader
+hears. The card face fills a 3:4 box, which grows when large type needs it, so let `renderCard` use
+`h-full` and no fixed heights. An option id the kit cannot store throws `SealError('bad-id')` with its name.
 
 ## Replies and talk later
 
@@ -129,7 +146,8 @@ hears. The card face fills a 3:4 box, so let `renderCard` use `h-full`.
 ```
 
 `saveForLater(target, text, where)`, `useTalkLater(where?, { includeDone? })`, `markTalked(id, done?)`,
-`moveTalkLater(id, where)`, `removeTalkLater(id)`. The tray renders nothing when `by` is me.
+`moveTalkLater(id, where)`, `removeTalkLater(id)`. A topic both of you save at the same moment shows once; ticking, moving or
+removing it clears the copy too. The tray renders nothing when `by` is me.
 
 ## Errors
 
@@ -172,7 +190,9 @@ unreleased `author` envelopes, noes, quiet open stamps): private documents that 
 5. `unsendEnvelope` on an unannounced strict envelope deletes it without leaving a tombstone the partner could notice.
 6. The tray picks its lines with a small local generator rather than `rng` from `@/core/gamekit`.
 7. The otters are 46 px, not 28, and move down behind the rim once a clam is open. Clock times follow the phone's own style ("7:30 PM" or "19:30").
-8. `SwipeStack` calls `onVote` at once and `onEmpty` when the last card has left (220 ms).
+8. `SwipeStack` calls `onVote` at once and `onEmpty` when the last card has left (220 ms), unless that vote is undone first.
+9. Time rules use the kit's own clock guard instead of `now()` alone (see "Whose clock?"), with one `GET /api/time` per app
+   start and after each jump or sleep. `docs/requests/us-seal-kit--clock-jump.md` asks the SDK to take this over.
 
 ## Tests
 

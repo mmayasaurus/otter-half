@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PREF, setPref } from '@/core/prefs';
+import { FakeContext, contexts, made, phone, resetAudio, type Param } from './testaudio';
 vi.mock('@/core/sdk', async (original) => ({
   ...(await original<typeof import('@/core/sdk')>()),
   now: () => Date.now(),
@@ -9,61 +10,6 @@ vi.mock('@/core/sdk', async (original) => ({
 
 vi.setConfig({ testTimeout: 40_000 });
 
-/** Just enough of WebAudio to run the graph code; parameters remember the last value they were sent to. */
-class Param {
-  value = 0;
-  setValueAtTime(v: number) { this.value = v; return this; }
-  linearRampToValueAtTime(v: number) { this.value = v; return this; }
-  exponentialRampToValueAtTime(v: number) { this.value = v; return this; }
-  setTargetAtTime(v: number) { this.value = v; return this; }
-  cancelScheduledValues() { return this; }
-}
-const made: { kind: string; node: Record<string, unknown> }[] = [];
-function node(kind: string): Record<string, unknown> {
-  const params = new Map<string, Param>();
-  const base: Record<string, unknown> = { connect: (n: unknown) => n, disconnect: () => undefined, start: () => undefined, stop: () => undefined, setPeriodicWave: () => undefined, addEventListener: () => undefined };
-  const proxy = new Proxy(base, {
-    get(t, key: string) {
-      if (key in t) return t[key];
-      if (['gain', 'frequency', 'detune', 'Q', 'pan', 'threshold', 'ratio', 'knee', 'attack', 'release', 'playbackRate', 'delayTime', 'offset'].includes(key)) {
-        let p = params.get(key);
-        if (!p) params.set(key, (p = new Param()));
-        return p;
-      }
-      return undefined;
-    },
-    set(t, key: string, v) { t[key] = v; return true; },
-  });
-  made.push({ kind, node: proxy });
-  return proxy;
-}
-let startState: AudioContextState = 'suspended';
-let refuse = false;
-const contexts: FakeContext[] = [];
-class FakeContext {
-  state: AudioContextState = startState;
-  sampleRate = 8000;
-  destination = node('destination');
-  get currentTime() { return Date.now() / 1000; }
-  listeners: (() => void)[] = [];
-  constructor() { contexts.push(this); }
-  addEventListener(_type: string, fn: () => void) { this.listeners.push(fn); }
-  become(state: AudioContextState) { this.state = state; this.listeners.forEach((fn) => fn()); }
-  resume() { if (!refuse) this.state = 'running'; return Promise.resolve(); }
-  suspend() { this.state = 'suspended'; return Promise.resolve(); }
-  createBuffer(_c: number, length: number) { const data = new Float32Array(length); return { duration: length / 8000, getChannelData: () => data }; }
-  createGain() { return node('gain'); }
-  createOscillator() { return node('osc'); }
-  createBiquadFilter() { return node('filter'); }
-  createBufferSource() { return node('source'); }
-  createDynamicsCompressor() { return node('comp'); }
-  createAnalyser() { return node('analyser'); }
-  createStereoPanner() { return node('pan'); }
-
-  createWaveShaper() { return node('shaper'); }
-  createPeriodicWave() { return {}; }
-}
-
 type Engine = typeof import('./engine');
 let engine: Engine;
 const status = () => engine.getState().status;
@@ -71,10 +17,7 @@ const status = () => engine.getState().status;
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.stubGlobal('AudioContext', FakeContext);
-  startState = 'suspended';
-  refuse = false;
-  made.length = 0;
-  contexts.length = 0;
+  resetAudio();
   vi.resetModules();
   setPref(PREF.music, true);
   engine = await import('./engine');
@@ -117,12 +60,45 @@ describe('the soundscape engine', () => {
     expect(status()).toBe('idle');
   });
 
+  it('keeps one stop-after choice for every control, and saves only what the person chose', async () => {
+    const { PREF_KEYS } = await import('../prefs');
+    setPref(PREF_KEYS.sound, undefined);
+    vi.resetModules();
+    engine = await import('./engine');
+    const choice = () => engine.getState().stopAfterSec;
+    const saved = () => engine.readSoundPrefs().stopAfterSec;
+    const release = engine.retain();
+    expect(choice()).toBe(1800);
+    // A length given with play belongs to that sound, also when another soundscape takes over from it.
+    engine.play('drizzle', { stopAfterSec: 900 });
+    expect(engine.getState()).toMatchObject({ stopAfterSec: 900, remainingSec: 900 });
+    engine.play('swell');
+    expect(engine.getState()).toMatchObject({ stopAfterSec: 900, remainingSec: 900 });
+    engine.stop(0);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(choice()).toBe(1800);
+    // A screen borrows the choice, before and while something plays, and hands it back.
+    engine.setStopAfter(null, { remember: false });
+    engine.play('swell');
+    expect(engine.getState()).toMatchObject({ stopAfterSec: null, stopAt: undefined, remainingSec: undefined });
+    expect(saved()).toBe(1800);
+    engine.setStopAfter(1800, { remember: false });
+    expect(engine.getState()).toMatchObject({ stopAfterSec: 1800, remainingSec: 1800 });
+    engine.setStopAfter(300);
+    expect([choice(), saved()]).toEqual([300, 300]);
+    // Left without handing it back: it goes with the last control.
+    engine.setStopAfter(null, { remember: false });
+    release();
+    await vi.advanceTimersByTimeAsync(4000);
+    expect([status(), choice(), saved()]).toEqual(['idle', 300, 300]);
+  });
+
   it('says so when the phone refuses to start sound, and recovers on the next tap', async () => {
-    refuse = true;
+    phone.refuse = true;
     engine.play('swell');
     await vi.advanceTimersByTimeAsync(10);
     expect(status()).toBe('blocked');
-    refuse = false;
+    phone.refuse = false;
     engine.play('swell');
     await vi.advanceTimersByTimeAsync(10);
     expect(status()).toBe('playing');

@@ -48,6 +48,7 @@ function Tray({ target, askMore, quiet = false }: ResponseTrayProps): JSX.Elemen
   const send = async (line: string): Promise<void> => {
     if (sent !== null) return;
     setSent(line);
+    const before = settings.getMine<RepliedMap>(REPLIED, NONE)[key] ?? null; // an earlier reply still stands after Undo
     const fx = juice(quiet);
     fx.sound('tap');
     fx.touch('light');
@@ -58,17 +59,17 @@ function Tray({ target, askMore, quiet = false }: ResponseTrayProps): JSX.Elemen
       play([{ at: 450, run: () => { setSent(null); setMore(false); } }]);
       toast(TRAY_COPY.sent, {
         duration: 4000,
-        action: { label: TRAY_COPY.undo, onClick: () => { void takeBack(id); } },
+        action: { label: TRAY_COPY.undo, onClick: () => { void takeBack(id, before); } },
       });
     } catch (e) {
       setSent(null);
       toast(sealErrorMessage(e), { tone: 'warn' });
     }
   };
-  const takeBack = async (id: string): Promise<void> => {
+  const takeBack = async (id: string, before: number | null): Promise<void> => {
     try {
       await removeComment(id);
-      await remember(null);
+      await remember(before);
       toast(TRAY_COPY.undone);
     } catch (e) {
       toast(sealErrorMessage(e), { tone: 'warn' });

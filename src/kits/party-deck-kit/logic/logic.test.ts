@@ -271,6 +271,16 @@ describe('bottles', () => {
     expect(cleanText('  a \n\t b\u0000\u0007c\u202E  ')).toBe('a bc');
     expect(textLength('🦦🦦')).toBe(2);
   });
+  it('takes out what cannot be seen, and keeps what holds emoji and scripts together', () => {
+    expect(cleanText('\uFEFFhow\u200B are\u2060 you\u00AD?')).toBe('how are you?');
+    expect(cleanText('👩\u200D🚀 می\u200Cخواهم')).toBe('👩\u200D🚀 می\u200Cخواهم');
+    for (const blank of ['\u200B\u200B\u200B', '\u200D\u200C\u200D', '\u3164\u3164\u3164', '\u2800 \u2800', '\uFE0F\uFE0F\uFE0F']) {
+      expect(cleanText(blank)).toBe('');
+      expect(() => prepareBottle({ text: blank }, undefined)).toThrow(new RangeError('too-short'));
+    }
+    const slot = { deckId: 'x.y', moduleId: 'x', label: '', hint: '', placeholder: '', fields: [{ key: 'a', label: 'A', required: true }] };
+    expect(() => prepareBottle({ text: 'fine text', extra: { a: '\u200B\u200B' } }, slot)).toThrow('too-short');
+  });
   it('checks limits in code points', () => {
     expect(prepareBottle({ text: '🦦'.repeat(140) }, undefined).text).toHaveLength(280);
     expect(() => prepareBottle({ text: 'x'.repeat(141) }, undefined)).toThrow(new RangeError('too-long'));

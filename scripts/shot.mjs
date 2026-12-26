@@ -103,6 +103,7 @@ try {
     try {
       const own = moduleId ? ['src/features', 'src/kits'].map((d) => `${d}/${moduleId}`).find((d) => fs.existsSync(path.join(ROOT, d))) : null;
       site = await openSite({ entries: siteEntries(null, [route]), screens: siteScreens(own, [route]), own });
+      if (site.reused !== undefined) console.log(c.dim(`using the app built ${formatMs(site.reused)} ago: ${moduleId} has not changed since (OH_FRESH=1 builds it again)`));
       for (const p of own ? site.problems.filter((x) => x.file.startsWith(`${own}/`)).slice(0, 8) : []) console.log(`${c.yellow('warning')}: ${p.file}: ${p.text}`);
     } catch (err) {
       console.log(c.dim(`no private build (${stripAnsi(String(err?.message ?? err)).split('\n')[0]}); using the shared dev server`));

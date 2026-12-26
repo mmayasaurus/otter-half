@@ -152,6 +152,9 @@ export class FakePhone implements MatchDb {
         clear: (key) => {
           server.cleared.push({ member, key });
         },
+        me: (notice) => {
+          server.notices.push({ to: member, from: member, notice });
+        },
       },
       stats: { record: (feature, entry) => void server.stats.push({ member, feature, entry }) },
       rewards: { grant: (grant) => Promise.resolve(server.pay(member, grant)) },

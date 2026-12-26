@@ -148,7 +148,7 @@ export function TodayPanel({ waiting, morning, onMorningDone, tucked }: TodayPan
       <CardSlot morning={morning} onMorningDone={onMorningDone} />
       {tucked && (
         <div className="flex flex-col items-center gap-2 py-4 text-center" data-tucked="true">
-          <p role="status" className="m-0 font-display text-xl text-ink">{raft.state === 'rafted' ? S.rafted : S.kelpWrapped}</p>
+          <p role="status" className="m-0 font-display text-xl text-balance text-ink">{raft.state === 'rafted' ? S.rafted : S.kelpWrapped}</p>
           <p className="m-0 text-ink-2">{S.tuckedIn}</p>
           {!stillUp && <Button variant="ghost" onClick={() => setStillUp(true)}>{S.stillUp}</Button>}
         </div>

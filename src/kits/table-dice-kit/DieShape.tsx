@@ -4,7 +4,11 @@ import { motion } from 'motion/react';
 import type { ReactElement, Ref } from 'react';
 import { cx } from '@/core/ui';
 import { DieArt, LockGlyph } from './DieArt';
+import { GLOW_TOKEN, KEPT_OPACITY } from './skins';
 import type { DiceSkinId } from './types';
+
+/** A crisp edge that reads on any page, then the light it gives off. */
+const GLOW = `0 0 0 2px var(--color-${GLOW_TOKEN}), 0 0 12px 4px color-mix(in srgb, var(--color-${GLOW_TOKEN}) 45%, transparent)`;
 
 export interface DieShapeProps {
   value: number;
@@ -42,7 +46,7 @@ export function DieShape({
           className={cx('absolute inset-0 block rounded-[22%]', ease)}
           style={{
             transform: `rotate(${down ? 0 : tilt}deg)${glow ? ' scale(1.04)' : ''}`,
-            boxShadow: glow ? '0 0 0 4px var(--color-accent-soft), 0 0 14px 5px var(--color-accent-soft)' : undefined,
+            boxShadow: glow ? GLOW : undefined,
           }}
         >
           {/* The rings lie behind the art and just outside the body, so they never cross the numeral disc. */}
@@ -62,7 +66,7 @@ export function DieShape({
             className="absolute inset-0 block"
             style={{ filter: airborne ? undefined : 'drop-shadow(0 2px 2px rgb(0 0 0 / 0.18))' }}
           >
-            <span className="block size-full" style={{ opacity: locked ? 0.55 : dimmed ? 0.45 : undefined }}>
+            <span className="block size-full" style={{ opacity: locked ? KEPT_OPACITY : dimmed ? 0.45 : undefined }}>
               {/* No numbers on passing faces: spinning digits are noise, and only the real one is worth reading. */}
               <DieArt value={value} skin={skin} numerals={numerals && !airborne} />
             </span>

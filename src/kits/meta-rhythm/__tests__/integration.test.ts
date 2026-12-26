@@ -112,6 +112,17 @@ describe('Together Days on two phones', () => {
     expect(raft()).toMatchObject({ togetherDays: 1, lastBothDay: '2026-03-10' });
   });
 
+  it('can stamp and tuck in again after a write that was turned down', async () => {
+    const a = await boot(server, 'a');
+    server.refuse = 1;
+    await expect(a.kit.stampDay('care', 'x')).rejects.toThrow('refused');
+    await a.kit.stampDay('care', 'x');
+    server.refuse = 1;
+    await expect(a.kit.tuckIn()).rejects.toThrow('refused');
+    await a.kit.tuckIn();
+    expect(server.data('meta-rhythm.days', TODAY)).toMatchObject({ stamps: { a: true }, tucked: { a: true } });
+  });
+
   it('sends the half of a stamp whose app closed at once', async () => {
     const [a, b] = [await boot(server, 'a'), await boot(server, 'b')];
     await a.kit.stampDay('care', 'x');

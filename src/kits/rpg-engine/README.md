@@ -52,7 +52,7 @@ stateHash(s);
 | Function | For |
 |---|---|
 | `startBattle(encounter, party, c, seedKey, o?)` | the opening state; `o`: `level`, `conditionIds` |
-| `foeIntents(s, c, seedKey, 1 \| 2 \| 3)` | what Loose Ends are about to do; row 0 is exact |
+| `foeIntents(s, c, seedKey, 1 \| 2 \| 3)` | what Loose Ends are about to do; row 0 is what will happen (see below for `amount`) |
 | `legalActions(s, uid, c)`, `isLegal(s, uid, a, c)` | the tray; the last look before sealing |
 | `previewAction(s, uid, a, c)` | range, marks, Tether, Focus and warnings of one action |
 | `resolveRound(s, plans, c, seedKey)` | one round. Ending a finished fight again returns the same state and no events |
@@ -92,8 +92,9 @@ fights was 1.6 KB.
 - **Do** ignore event kinds you don't know. New ones may appear.
 - **Do** seal an action that targets something which has since settled: the engine aims again. `orElse` covers a Splice that cannot happen.
 - **Don't** change a state by hand, compute odds or amounts yourself, or use `Math.random` anywhere near these calls.
-- **Don't** end a list of Standing Orders with an `always` rule by default. It fires every round and the stance is never reached;
-  see `docs/requests/rpg-engine--default-orders-shut-out-the-stance.md` for what that costs.
+- **Don't** end a list of Standing Orders with an `always` rule by default. It fires every round and the stance is never reached. With
+  such a default Fray settled about half as many Snarls; `rpg-content` has since dropped it.
+- **Do** pass `label` to `recap` and `yarnLine`. Without a name for an id, the entry gets its kind's plain sentence instead.
 - **Don't** recompute a stored map, item or fight after an update. `ENGINE_V` and `GEN_V` say which rules made it.
 
 Nothing in the resolver throws, whatever it is given: unknown ids do nothing, broken plans become Guard. Only `buildIndex`, the named
@@ -127,8 +128,17 @@ Additions to the types:
 
 Choices where the spec leaves room:
 
-- **Traits.** `validateBuild` allows 3 points plus the unlocked ones and reports `trait-total` otherwise. `rpg-hero` deals 4 at the start and treats
-  that code as harmless.
+- **Traits.** `validateBuild` counts 4 points at level 1 (dealt as 2, 1, 1, 0) plus the unlocked ones, as `rpg-hero` and `rpg-hub` do. This kit's own
+  spec still says 3; see `docs/requests/rpg-engine--spec-corrections.md`. The fixture heroes have 3, so they report `trait-unspent`.
+- **Telegraphs.** Everything about a Loose End's action is settled when the round begins, driven moves included: a mimic answers whoever touched it last
+  *before* the round, and touches made during it count for the next. If that hero is sitting down by then, the other one is named. `amount` is
+  worked out from how things stand at that moment, before Guard and cover: weather or a status that arrives earlier in the round can still move it.
+- **A Splice that does not happen** (broken on a reversed round, or the fight ends first) costs nothing: the Tether and the use of a `spliceCost` mod come back.
+- **Knots while a hero sits.** `either` Knots too ask only for what the hero still standing can do. Undone Knots pass on as well, because `sameRound` may
+  tie them again.
+- **Content lines in the log** may name the pair as `{a}` and `{b}`; `logLine` fills them in from `names`.
+- **Raw ids in the Yarn.** A text value that looks like an id (small letters, digits, `-`, `.`, `_`, `:`), or sits under a key ending in `Id`, counts as missing when
+  `label` has no name for it. `name` is exempt, since a person typed it.
 - **Starting mods.** The larger of `startCover` and `startCoverPct` counts; the best `startTether` of the two heroes counts. A `rallyPct` of 31
   or more replaces the base of 30, a smaller one adds to it; the cap is 60.
 - **Weather.** When the Loose End that brought it leaves, the condition's weather comes back.
@@ -158,6 +168,15 @@ behavior, more knottier rules, the `capstone` unlock, Splice discounts per exped
 | `rules`, `marks`, `orders`, `fray`, `preview` | the rules themselves; preview compared with 1,000 real results |
 | `twin`, `fuzz` | 2,000 random fights resolved twice; 2,000 rounds of garbage |
 | `golden` | 14 recorded fights |
-| `phones` | two phones, one shared document, one of them away for a while |
+| `phones` | two phones, one shared document, one of them away for a while (a stand-in for the store) |
 | `loot`, `maps`, `yarn` | tables, 3,000 maps, the recap |
 | `sources` | what the code may not use, the tone of its words, sizes, the examples above |
+
+`node scripts/play.mjs rpg-engine` plays one untangling on two real browsers through the real synced store: both start at once, equal hashes on both phones
+every round, a kept telegraph, Fray for a phone that is offline, a reload, the end. It drives `dev/bench.html`, a page for developers that shows
+what the engine hands out. The page is not part of the kit; no feature may import it.
+
+## Versions
+
+- `ENGINE_V` 2: a mimic's answer is fixed when the round begins, an undone Splice returns its discount, Knots follow the hero who is standing. Fights stored
+  under 1 go on under 2; the shape of the state is the same. Of the recordings only `murmur` changed.

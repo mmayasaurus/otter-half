@@ -157,7 +157,7 @@ describe('hidden coves', () => {
     const { items } = theirs as { items: string[] };
     expect(items.length).toBeGreaterThan(0);
     expect([...goods.granted.values()].sort()).toEqual([...items].sort());
-    expect([...paid.rewards.values()]).toMatchObject([{ pearls: 1, xp: 30, reason: 'pet.cove.revived', feature: 'pet-cove' }]);
+    expect([...paid.rewards.values()]).toMatchObject([{ pearls: 1, xp: 30, reason: 'Word back from Thimble Cove', feature: 'pet-cove' }]);
     expect([...paid.posts.values()]).toMatchObject([{ text: 'heard back from Thimble Cove', together: true }]);
     expect(state('lantern-notch')).toBeUndefined();
     expect(await syncHiddenCoves({})).toEqual({ found: ['lantern-notch'] });

@@ -2,7 +2,7 @@
 // Checklist items 19 and 20 of the spec, plus what only a real browser can show: touch drags and flights that clean up.
 const DEMO = '/src/kits/table-cards-kit/dev/demo.html';
 export const route = `${DEMO}?tab=phones`;
-export const timeout = 300;
+export const timeout = 480;
 
 const hand = (page) => page.locator('[data-tc-zone="hand"] [data-hand-index] [data-tc-card]').evaluateAll((els) => els.map((e) => Number(e.dataset.tcCard)));
 const everyId = (page) => page.locator('[data-tc-card]').evaluateAll((els) => els.map((e) => Number(e.dataset.tcCard)));
@@ -33,7 +33,38 @@ const flightsStayed = async (page, expect) => {
   expect(astray).toEqual([]);
 };
 
-export default async function ({ a, b, shot, step, expect, goto }) {
+/** Notes, frame by frame, where each flying card is headed and how many copies of it can be seen. */
+const watchLanding = (page) => page.evaluate(() => {
+  const seen = { aims: {}, doubles: 0, holes: 0, most: 0 };
+  window.cardLanding = seen;
+  const shown = (el) => !el.closest('[data-tc-away]');
+  const look = () => {
+    if (window.cardLanding !== seen) return;
+    for (const layer of document.querySelectorAll('[data-tc-layer]')) {
+      const box = layer.getBoundingClientRect();
+      const clones = [...layer.querySelectorAll('[data-tc-clone]')];
+      seen.most = Math.max(seen.most, clones.length);
+      for (const el of clones) {
+        const { left, top, width, height } = el.style;
+        const id = el.dataset.tcClone;
+        seen.aims[id] = { x: box.left + scrollX + parseFloat(left) + parseFloat(width) / 2, y: box.top + scrollY + parseFloat(top) + parseFloat(height) / 2, w: parseFloat(width) };
+        if (id !== 'back' && [...layer.parentElement.querySelectorAll(`[data-tc-card="${id}"]`)].filter(shown).length !== 1) seen.doubles++;
+      }
+      const pile = layer.parentElement.querySelector('[data-tc-zone="m-discard"]');
+      if (pile && clones.length && ![...pile.querySelectorAll('[data-tc-card], [data-pile-under]')].some(shown)) seen.holes++;
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+});
+
+/** A finger on the glass: real touch events, which a mouse does not send. */
+const finger = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  return (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+};
+
+export default async function ({ a, b, shot, step, expect, goto, log }) {
   const secretsKept = async () => {
     const [mine, theirs, onA, onB] = [await hand(a), await hand(b), await everyId(a), await everyId(b)];
     expect(mine.filter((id) => onB.includes(id))).toEqual([]);
@@ -141,6 +172,79 @@ export default async function ({ a, b, shot, step, expect, goto }) {
       await flightsStayed(p, expect);
     }
     await secretsKept();
+  });
+
+  await step('cards land where the table draws them, and are never seen twice', async () => {
+    await goto(a, `${DEMO}?tab=table&on=slow`);
+    const lab = a.locator('[data-tc-zone="m-hand"]');
+    await lab.scrollIntoViewIfNeeded();
+    for (const [name, picture] of [['Take', 'taking'], ['Lay a run', 'laying'], ['Lay off'], ['Draw'], ['Discard']]) {
+      await watchLanding(a);
+      await a.getByRole('button', { name, exact: true }).click();
+      if (picture) {
+        await expect(a.locator('[data-tc-clone]').first()).toBeAttached();
+        await shot(picture, { only: 'a', settle: 60 });
+      }
+      await expect(a.getByRole('button', { name: 'Start over' })).toBeEnabled();
+      await settled(a, expect);
+      const { aims, doubles, holes, most } = await a.evaluate(() => window.cardLanding);
+      expect(most, name).toBeGreaterThan(0);
+      expect([doubles, holes], `${name}: seen twice, or a hole in the pile`).toEqual([0, 0]);
+      await a.waitForTimeout(500);
+      for (const [id, aim] of Object.entries(aims)) {
+        const at = await a.locator(`[data-tc-zone^="m-"] [data-tc-card="${id}"]`).evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.left + scrollX + r.width / 2, y: r.top + scrollY + r.height / 2, w: el.offsetWidth };
+        });
+        log(`${name}, card ${id}: aimed at ${JSON.stringify(aim)}, lies at ${JSON.stringify(at)}`);
+        expect(at.w, name).toBe(aim.w);
+        if (name === 'Draw' || name === 'Take') continue; // the hand may have to close up around it
+        expect(Math.hypot(at.x - aim.x, at.y - aim.y), `${name}, card ${id}`).toBeLessThan(2);
+      }
+    }
+  });
+
+  await step('a card dragged up out of a sliding hand stays in sight', async () => {
+    await goto(a, `${DEMO}?tab=hand&cards=26`);
+    const touch = await finger(a);
+    const box = await a.locator('[data-hand-index="4"]').boundingBox();
+    const [x, y] = [box.x + 14, box.y + 40];
+    await touch('touchStart', x, y);
+    for (const up of [12, 30, 60, 100]) await touch('touchMove', x, y - up);
+    const held = await a.locator('[data-hand-held]').boundingBox();
+    expect(Math.abs(held.x - box.x)).toBeLessThan(2);
+    expect(Math.abs(held.y - (box.y - 124))).toBeLessThan(2);
+    await shot('held-above-sliding-hand', { only: 'a', settle: 60 });
+    await touch('touchEnd');
+    await expect(a.getByTestId('hand-log')).toHaveText(/^Played/);
+  });
+
+  await step('dragging survives a hand that changes under the finger', async () => {
+    await goto(a, `${DEMO}?tab=hand&cards=8`);
+    const touch = await finger(a);
+    const box = await a.locator('[data-hand-index="7"]').boundingBox();
+    await touch('touchStart', box.x + 14, box.y + 40);
+    await a.getByRole('button', { name: /fewer|less|decrease|minus/i }).first().evaluate((el) => el.click());
+    await expect(a.locator('[data-hand-index]')).toHaveCount(7);
+    for (const up of [60, 160, 260]) await touch('touchMove', box.x + 14, box.y + 40 - up);
+    await touch('touchEnd');
+    const other = await a.locator('[data-hand-index="3"]').boundingBox();
+    await touch('touchStart', other.x + 14, other.y + 40);
+    for (const up of [12, 40, 90]) await touch('touchMove', other.x + 14, other.y + 40 - up);
+    await touch('touchEnd');
+    await expect(a.getByTestId('hand-log')).toHaveText(/^Played/);
+  });
+
+  await step('a card played with Enter hands the focus to its neighbour', async () => {
+    await goto(a, `${DEMO}?tab=table`);
+    await zone(a, 'stock').click();
+    await expect(a.locator('[data-tc-zone="hand"] [data-hand-index]')).toHaveCount(8);
+    await settled(a, expect);
+    await a.locator('[data-tc-zone="hand"] [data-hand-index="2"] button').focus();
+    await a.keyboard.press('Enter');
+    await a.keyboard.press('Enter');
+    await expect(a.locator('[data-tc-zone="hand"] [data-hand-index]')).toHaveCount(7);
+    expect(await a.evaluate(() => document.activeElement.closest('[data-hand-index]')?.dataset.handIndex)).toBe('2');
   });
 
   await step('no shelf of the gallery scrolls sideways', async () => {

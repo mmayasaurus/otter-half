@@ -199,7 +199,7 @@ function Seal({ fresh }: { fresh: boolean }): ReactElement {
   const still = useReducedMotion();
   return (
     <motion.div
-      role="img" aria-label="Sealed" className="pointer-events-none absolute -right-2 -bottom-5 z-10 drop-shadow"
+      role="img" aria-label="Sealed" className="pointer-events-none absolute -bottom-5 left-[46%] z-10 drop-shadow"
       initial={fresh ? (still ? { opacity: 0 } : { scale: 2.4, opacity: 0, rotate: -24 }) : false}
       animate={{ scale: 1, opacity: 1, rotate: -10 }} transition={still ? { duration: 0.2 } : { duration: 0.35, delay: 0.5, ease: [0.5, 0, 0.9, 0.6] }}
       onAnimationComplete={() => {

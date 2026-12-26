@@ -1,5 +1,5 @@
 // One milestone at a time, at the top of the page, for the week after it happened (spec 4.5, 4.6).
-import { NotebookPen, Wine, X } from 'lucide-react';
+import { NotebookPen, ScrollText, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
@@ -108,7 +108,7 @@ export function CelebrationCard({ since, onCheer }: { since: LocalDay; onCheer()
           key={card.id}
           initial={reduced ? { opacity: 0 } : { opacity: 0, y: -28, rotate: -2 }}
           animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, rotate: [-2, 1.4, -0.7, 0] }}
-          exit={{ opacity: 0, ...(reduced ? {} : { scale: 0.96 }) }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0, overflow: 'hidden' }}
           transition={{ duration: reduced ? 0.12 : 0.45, ease: 'easeOut' }}
         >
           <CardBody m={card} today={today} done={lingering !== null} onCelebrate={() => celebrateIt(card)} onClose={() => seen.add(card, false)} />
@@ -146,7 +146,7 @@ function CardBody({ m, today, done, onCelebrate, onClose }: { m: Milestone; toda
         )}
         {bottle || memory ? (
           <div className="flex flex-wrap justify-center gap-2">
-            {bottle ? <Button size="sm" variant="ghost" icon={Wine} onClick={() => handoff({ to: 'us-bottles', action: 'new-note', draft: { label: m.label, from } })}>{COPY.card.bottle}</Button> : null}
+            {bottle ? <Button size="sm" variant="ghost" icon={ScrollText} onClick={() => handoff({ to: 'us-bottles', action: 'new-note', draft: { label: m.label, from } })}>{COPY.card.bottle}</Button> : null}
             {memory ? <Button size="sm" variant="ghost" icon={NotebookPen} onClick={() => handoff({ to: 'us-memories', action: 'new-memory', draft: { title: m.label, day: m.day, from } })}>{COPY.card.memory}</Button> : null}
           </div>
         ) : null}

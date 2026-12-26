@@ -7,6 +7,7 @@ import { hasDaily } from '../logic/catalogView';
 import { diffDays, isDayKey } from '../logic/dayMath';
 import { dipState } from '../logic/dipState';
 import type { DipState } from '../logic/dipState';
+import { beyondLog } from '../logic/log';
 import { useMyDipLog } from './useMyDipLog';
 import type { DipLogApi } from './useMyDipLog';
 
@@ -51,7 +52,9 @@ export function useDip(raftDay?: string): Dip {
         age: diffDays(today, target),
         mineIn: view.mine !== undefined,
         theirsIn: view.theirsIn || view.theirs !== undefined,
-        theirsVisible: view.theirs !== undefined,
+        // For a few days around its thirtieth, an old shared day can be missing the partner's number on one phone while
+        // the kit still has the pair score (docs/requests/arcade-daily-dip--kit-daily-gaps.md). It stays a pair day.
+        theirsVisible: view.theirs !== undefined || (view.pairScore !== undefined && beyondLog(target, today)),
         seen: log.seenOf(target),
         playable: games.some((g) => g.id === view.gameId),
       });

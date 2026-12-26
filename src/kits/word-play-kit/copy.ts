@@ -11,10 +11,11 @@ export function pickLine<T>(variants: readonly T[], word: string | null | undefi
 const UP = (word: string) => word.toUpperCase();
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** These share a toast with a button: two lines at 360 px, so about 35 characters. */
 const UNKNOWN = [
-  'Not in our dictionary. Think it should be?',
-  'The dictionary shrugs. Want a second opinion?',
-  'No sign of that one ashore. Care to make a case for it?',
+  'Not in our dictionary. Should it be?',
+  'The dictionary shrugs. Do you?',
+  'No sign of that one ashore.',
 ] as const;
 const REPEAT = [
   'Already in the net.',
@@ -41,6 +42,8 @@ export const copy = {
     unknown: (word: Word | null) => pickLine(UNKNOWN, word, 'unknown'),
     unknownPlain: 'Not in our dictionary.',
     unknownAsked: (partner: string) => `${partner} hasn't decided on that one yet.`,
+    unknownYours: (partner: string) => `${partner} asked about that one. Your call.`,
+    unknownWaiting: 'That one is still waiting for a verdict.',
     repeat: (word: Word | null) => pickLine(REPEAT, word, 'repeat'),
     short: (n: number, word: Word | null) =>
       pickLine([`A bit short. ${n} letters or more.`, `Needs at least ${n} letters.`], word, 'short'),
@@ -52,15 +55,17 @@ export const copy = {
     nice: (length: number, word: Word | null) => pickLine(NICE[Math.min(8, Math.max(3, length))], word, 'nice'),
     deepFind: (word: Word) => pickLine(DEEP, word, 'deep-find')(UP(word)),
     vouchButton: "That's a word!",
+    decideButton: 'Decide',
   },
   vouch: {
     sheetTitle: "That's a word!",
+    decideTitle: 'Is it a word?',
     ask: 'Not in our dictionary. Think it should be?',
     askButton: (partner: string) => `Ask ${partner} to vouch`,
     asked: (partner: string) => `Asked. ${partner} will see it next time they're on the Word Shore.`,
     askedToast: (partner: string, word: Word) => `Asked ${partner} to vouch for ${UP(word)}.`,
     pending: (partner: string) => `${partner} hasn't decided on this one yet.`,
-    yours: (partner: string) => `${partner} asked about this one first. The verdict is yours, in any word game lobby.`,
+    yours: (partner: string) => `${partner} asked about this one first. The verdict is yours.`,
     declined: (who: string, days: number) => `${who} passed on this one for now. You can ask again in ${plural(days, 'day')}.`,
     you: 'You',
     full: (partner: string) => `Five words are already waiting for ${partner}. One verdict at a time.`,

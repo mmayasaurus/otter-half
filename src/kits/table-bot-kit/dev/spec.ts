@@ -11,4 +11,5 @@ export const spec: BotSpec<Walk, Step> = {
   game: fixtures.endless,
   strategy,
   levels: tuneLevels({ ripple: { depth: 3, timeBoxMs: 1500 }, swell: { depth: 40 }, surge: { depth: 40, timeBoxMs: 1500 } }),
+  hint: { level: 'ripple' },
 };

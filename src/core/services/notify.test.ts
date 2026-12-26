@@ -101,6 +101,16 @@ describe('collapse keys', () => {
     expect(inbox()).toEqual([]);
   });
 
+  it('clear(key, { who }) empties one inbox and leaves the other item as it is', async () => {
+    await notify.partner({ feature: 'table-gin', title: 'You may still move', kind: 'turn', key: 'table-gin:m1' });
+    await notify.me({ feature: 'table-gin', title: 'So may you', kind: 'turn', key: 'table-gin:m1' });
+    await notify.clear('table-gin:m1', { who: 'me' });
+    expect(inbox().map((d) => d.data.title)).toEqual(['You may still move']);
+    await notify.me({ feature: 'table-gin', title: 'So may you', kind: 'turn', key: 'table-gin:m1' });
+    await notify.clear('table-gin:m1', { who: 'partner' });
+    expect(inbox().map((d) => d.data.title)).toEqual(['So may you']);
+  });
+
   it('clear(key) is quiet when there is nothing to clear', async () => {
     const before = fake.batchCount();
     await notify.clear('nothing-here');

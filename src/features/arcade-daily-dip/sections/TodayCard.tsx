@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CloudOff, Hand } from 'lucide-react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
-import { link, useNav } from '@/core/nav';
+import { link } from '@/core/nav';
 import { useConnection, useMe, usePartner } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
 import { notify } from '@/core/services';
@@ -12,6 +12,7 @@ import { PoolArt } from '../art/PoolArt';
 import { useCeremony } from '../hooks/useCeremony';
 import type { Dip } from '../hooks/useDip';
 import { useOpenGame } from '../hooks/useDip';
+import { useWays } from '../hooks/useWays';
 import { scoringRule, typicalLength } from '../logic/catalogView';
 import type { DipState } from '../logic/dipState';
 import { TIDE_BAND_NAMES } from '../logic/pairScore';
@@ -59,7 +60,7 @@ export function TodayCard({ dip, onBrowse }: { dip: Dip; onBrowse: () => void })
   const partner = usePartner();
   const { online } = useConnection();
   const still = useReducedMotion();
-  const nav = useNav();
+  const { enter } = useWays();
   const open = useOpenGame();
   const ceremony = useCeremony(dip, dip.state === 'pair-seen' ? 'pair' : undefined);
   const [waving, setWaving] = useState(false);
@@ -179,12 +180,12 @@ export function TodayCard({ dip, onBrowse }: { dip: Dip; onBrowse: () => void })
             </>
           )}
           {state === 'pair-ready' && (
-            <Button block size="lg" variant="accent" onClick={() => nav.go(`/reveal/${view.raftDay}`)}>Open the shells</Button>
+            <Button block size="lg" variant="accent" onClick={() => enter(`/reveal/${view.raftDay}`)}>Open the shells</Button>
           )}
           {both && (
             <>
               {known && <Button block variant="secondary" onClick={() => open.lobby(view.gameId)}>Practise {dip.gameTitle}</Button>}
-              <Button variant="ghost" onClick={() => nav.go(`/reveal/${view.raftDay}`)}>Replay the reveal</Button>
+              <Button variant="ghost" onClick={() => enter(`/reveal/${view.raftDay}`)}>Replay the reveal</Button>
             </>
           )}
           {state === 'unavailable' && <Button block variant="secondary" onClick={onBrowse}>Browse all games</Button>}

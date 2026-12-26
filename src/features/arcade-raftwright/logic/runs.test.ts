@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cellsAt, unpackBoard } from './deck';
 import { nearestSpot } from './snap';
 import { RULES_VERSION } from './rules';
-import { MAX_GAP_MS, closeRun, freshRun, laySolo, openRun, resultOf, takeBack, turnBundle, type RunRequest } from './runs';
+import { MAX_GAP_MS, closeRun, freshRun, isOtherState, laySolo, openRun, resultOf, takeBack, turnBundle, type RunRequest } from './runs';
 import type { RunDoc } from './types';
 
 const ids = { seed: 77, runId: 'r1', at: 1000 };
@@ -89,5 +89,16 @@ describe('playing', () => {
     const result = resultOf(over, { bundles: 'B', planks: 'P', masts: 'M', lashes: 'L', chain: 'C' });
     expect(result).toMatchObject({ variantId: 'deck20', seed: 77, runId: 'r1', score: over.core.score, durationMs: over.activeMs });
     expect(Object.keys(result.detail!)).toEqual(['B', 'P', 'M', 'L', 'C']);
+  });
+});
+
+describe('telling two copies of a run apart', () => {
+  it('sees a move, a turn or another run, and nothing else', () => {
+    const run = freshRun({ ...free, comfort: 'calm' }, ids);
+    expect(isOtherState(run, structuredClone(run))).toBe(false);
+    expect(isOtherState(run, { ...run, submitted: true, activeMs: 5 })).toBe(false);
+    expect(isOtherState(run, { ...run, runId: 'r2' })).toBe(true);
+    const spot = nearestSpot(unpackBoard(run.core.board), run.core.tray[0]!.code, 3, 3)!;
+    expect(isOtherState(run, laySolo(run, 0, spot.col, spot.row, 0).run)).toBe(true);
   });
 });

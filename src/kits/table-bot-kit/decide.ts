@@ -7,7 +7,7 @@ import type {
 import { mask, scrub } from './blind';
 import { humanize, SHORT_BEAT_MS, thinkingBeat } from './humanize';
 import { checkSpec, strategyFor } from './levels';
-import { pickOne, streamsFor } from './rand';
+import { decisionKey, pickOne, streamsFor } from './rand';
 import type { Purpose } from './rand';
 import { clock, warnOnce } from './util';
 
@@ -55,14 +55,14 @@ export function hintLevel(spec: BotSpec<any, any>): BotLevel {
   return (spec.hint && spec.hint.level) || 'surge';
 }
 
-/** Steps 1 to 5 of the pipeline: a resumable search, ready to be stepped. */
+/** Steps 1 to 5 of the pipeline: a resumable search, ready to be stepped. `key` comes from `decisionKey`. */
 export function plan<S, M>(
-  spec: BotSpec<S, M>, given: S, seat: Seat, level: BotLevel, seed: string, o: PlanOptions = {},
+  spec: BotSpec<S, M>, given: S, seat: Seat, level: BotLevel, key: number, o: PlanOptions = {},
 ): Plan<M> {
   const { purpose = 'move', now = clock, where = 'inline' } = o;
   const { game } = spec;
   const levelTune = checkSpec(spec)[level];
-  const streams = streamsFor(seed, level, seat, purpose);
+  const streams = streamsFor(key);
 
   const masked = mask(spec, given, seat);
   if (masked.leaked) warnOnce(spec, 'leak', leakMessage(game.id));
@@ -129,9 +129,9 @@ export function leakMessage(game: string): string {
 /** The whole pipeline, synchronously. Pure given its arguments (the clock is read only to stop). */
 export function decide<S, M>(
   spec: BotSpec<S, M>, view: S, seat: Seat, level: BotLevel, seed: string,
-  o?: { purpose?: 'move' | 'hint'; now?: () => number },
+  o: { purpose?: 'move' | 'hint'; now?: () => number } = {},
 ): Decision<M> {
-  return runPlan(plan(spec, view, seat, level, seed, o));
+  return runPlan(plan(spec, view, seat, level, decisionKey(seed, level, seat, o.purpose ?? 'move'), o));
 }
 
 export function runPlan<M>(p: Plan<M>): Decision<M> {

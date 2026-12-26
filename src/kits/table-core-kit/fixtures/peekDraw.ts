@@ -17,7 +17,7 @@ const sum = (hand: number[]): number => hand.reduce((a, b) => a + b, 0);
 const over = (s: DrawState): boolean => s.stopped[0] && s.stopped[1];
 
 export const peekDraw: TableGame<DrawState, DrawMove, DrawEvent, Record<string, unknown>> = {
-  id: 'table-deciders', version: 1,
+  id: 'table-liars-dice', version: 1,
   setup(_rules, seed, ctx) {
     const [stock] = shuffled(seed, Array.from({ length: 12 }, (_, i) => CARD_BASE + i));
     return { stock, hands: [[], []], turn: ctx.firstSeat, stopped: [false, false] };

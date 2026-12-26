@@ -119,6 +119,8 @@ interface Layer {
   dismissible: () => boolean;
   /** owns a history entry so the back gesture closes it */
   back: boolean;
+  /** The back gesture has asked it to close and the owner has not answered yet: see askToClose(). */
+  asked?: ReturnType<typeof setTimeout>;
 }
 
 interface OverlayHistoryState {
@@ -177,6 +179,36 @@ export function overlaysSettled(): Promise<void> {
   });
 }
 
+/** How long an owner that never renders again may leave the question of the back gesture open. */
+const ANSWER_WITHIN = 400;
+/** After a render of the owner: a route change that is still on its way gets this long to take the overlay away. */
+const ANSWER_SETTLES = 120;
+
+/**
+ * The back gesture used up this overlay's history entry: ask the owner to close. Until the owner has answered, the
+ * layer gets no new entry and is not asked again. Otherwise an overlay that is a route (`onClose={nav.back}`), whose
+ * own step back is still on its way, would be asked a second time and step off the screen underneath as well.
+ */
+function askToClose(layer: Layer): void {
+  if (layer.asked !== undefined) return;
+  layer.asked = setTimeout(() => answered(layer), ANSWER_WITHIN);
+  layer.requestClose();
+}
+
+/** The owner kept the overlay open: it gets its history entry back. */
+function answered(layer: Layer): void {
+  if (layer.asked === undefined) return;
+  clearTimeout(layer.asked);
+  layer.asked = undefined;
+  queueReconcile();
+}
+
+function ownerRendered(layer: Layer): void {
+  if (layer.asked === undefined) return;
+  clearTimeout(layer.asked);
+  layer.asked = setTimeout(() => answered(layer), ANSWER_SETTLES);
+}
+
 function queueReconcile(): void {
   if (reconcileQueued || !canUseDOM) return;
   reconcileQueued = true;
@@ -188,7 +220,7 @@ function reconcileHistory(): void {
   reconcileQueued = false;
   if (typeof window.history?.pushState !== 'function') return flushSettled();
   if (ignorePops > 0) return; // a pop is on its way; its handler reconciles again
-  const want = layers.filter((l) => l.back).map((l) => l.id);
+  const want = layers.filter((l) => l.back && l.asked === undefined).map((l) => l.id);
   let keep = 0;
   while (keep < pushed.length && keep < want.length && pushed[keep] === want[keep]) keep++;
   const drop = pushed.length - keep;
@@ -233,7 +265,7 @@ function onPopState(): void {
     const layer = layers.find((l) => l.id === id);
     if (!layer) continue;
     live = true;
-    if (layer.dismissible()) layer.requestClose();
+    if (layer.dismissible()) askToClose(layer);
   }
   if (gone.length > 0 && !live) {
     // The overlay had just been closed by code that then went back itself (`close(); nav.back()`): that step
@@ -249,6 +281,7 @@ function onKeyDown(event: globalThis.KeyboardEvent): void {
   const top = layers[layers.length - 1];
   if (!top) return;
   event.preventDefault();
+  if (event.repeat || top.asked !== undefined) return; // a held key asks once
   if (top.dismissible()) top.requestClose();
 }
 
@@ -265,6 +298,8 @@ export function ensureOverlayHistory(): void {
 
 function addLayer(layer: Layer): void {
   ensureOverlayHistory();
+  // Something opened on top (a "Discard this?" dialog): whoever was asked to close below has given its answer.
+  layers.forEach(answered);
   layers.push(layer);
   if (!listening) {
     listening = true;
@@ -277,6 +312,8 @@ function addLayer(layer: Layer): void {
 function removeLayer(layer: Layer): void {
   const i = layers.indexOf(layer);
   if (i >= 0) layers.splice(i, 1);
+  clearTimeout(layer.asked);
+  layer.asked = undefined;
   if (layers.length === 0) {
     delete document.documentElement.dataset.overlay;
     if (listening) {
@@ -335,12 +372,15 @@ export interface OverlayLayerOptions {
 
 /**
  * Registers an open overlay: Escape and the back gesture close the topmost one, focus moves into it and
- * returns to where it was when it closes.
+ * returns to where it was when it closes. Sheet, Dialog and Menu use it; call it yourself only for a full-screen
+ * page of your own (a read-aloud book, "pass the phone") that must close like every other overlay.
  */
 export function useOverlayLayer(options: OverlayLayerOptions): void {
   const latest = useRef(options);
+  const registered = useRef<Layer | null>(null);
   useEffect(() => {
     latest.current = options;
+    if (registered.current) ownerRendered(registered.current);
   });
   const { active } = options;
   // Remember the opener while rendering: an autoFocus field inside takes the focus before effects run.
@@ -360,11 +400,13 @@ export function useOverlayLayer(options: OverlayLayerOptions): void {
       back,
     };
     addLayer(layer);
+    registered.current = layer;
     const panel = latest.current.panel.current;
     const target =
       latest.current.initialFocus?.current ?? panel?.querySelector<HTMLElement>('[data-autofocus]') ?? panel;
     if (target && document.activeElement !== target) target.focus({ preventScroll: true });
     return () => {
+      registered.current = null;
       removeLayer(layer);
       // Give the focus back, unless something else has deliberately taken it meanwhile.
       const now = document.activeElement;

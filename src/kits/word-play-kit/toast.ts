@@ -12,6 +12,8 @@ export interface WordToast {
   /** 'vouch' is internal: verdicts and ask confirmations */
   kind: ToastKind | 'vouch';
   text: string;
+  /** the caller gave no text: the host may say it better, knowing the word's history */
+  auto?: boolean;
   word?: Word;
   moduleId?: string;
   at: number;
@@ -29,8 +31,13 @@ const DURATION: Readonly<Record<WordToast['kind'], number>> = {
 const WITH_BUTTON_MS = 3500;
 const DEEP_FIND_HOLD_MS = 1200;
 
-export function toastDuration(kind: WordToast['kind'], hasButton: boolean): number {
-  return hasButton ? WITH_BUTTON_MS : DURATION[kind];
+/** An unknown word may come with an explanation ("You can ask again in 5 days"), which takes longer to read. */
+const LONG_TEXT = 40;
+const LONG_TEXT_MS = 3200;
+
+export function toastDuration(kind: WordToast['kind'], hasButton: boolean, text = ''): number {
+  if (hasButton) return WITH_BUTTON_MS;
+  return kind === 'unknown' && text.length > LONG_TEXT ? LONG_TEXT_MS : DURATION[kind];
 }
 
 /** A fresh deep find is not elbowed aside by small talk. */
@@ -117,7 +124,7 @@ export function say(
   if (!opts?.silent) SOUND[kind]();
   const word = opts?.word;
   const canAsk = Boolean(word && opts?.moduleId && session.get().partner);
-  show({ kind, text: text ?? defaultToastText(kind, word ?? null, canAsk), word, moduleId: opts?.moduleId });
+  show({ kind, text: text ?? defaultToastText(kind, word ?? null, canAsk), auto: text === undefined, word, moduleId: opts?.moduleId });
 }
 
 export interface WordToastApi {

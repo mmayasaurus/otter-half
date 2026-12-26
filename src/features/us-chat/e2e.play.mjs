@@ -121,10 +121,16 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
   });
 
   await step('one-tap otters: a hug, a cooldown, waves', async () => {
-    await btn(a, 'Send a hug').click();
+    // Three eager taps inside the page: on a slow machine the cooldown would be over between two clicks from here.
+    const resting = await btn(a, 'Send a hug').evaluate(async (el) => {
+      el.click();
+      el.click();
+      await new Promise((r) => setTimeout(r, 60));
+      el.click();
+      return el.getAttribute('aria-disabled');
+    });
+    expect(resting).toBe('true');
     await expect(b.getByRole('button', { name: 'a hug. Play it again' })).toBeVisible();
-    await expect(btn(a, 'Send a hug')).toHaveAttribute('aria-disabled', 'true');
-    await btn(a, 'Send a hug').click({ force: true });
     await btn(a, 'Send a wave, 3 left today').click();
     await expect(btn(a, 'Send a wave, 2 left today')).toBeVisible();
     await expect(b.getByRole('button', { name: 'a wave. Play it again' })).toBeVisible();
@@ -163,7 +169,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await say(b, 'Yes please');
     await expect(row(a, 'Yes please')).toBeVisible();
     await choose(a, 'Dinner at seven', 'Unsend');
-    await a.getByRole('alertdialog').or(a.getByRole('dialog')).getByRole('button', { name: 'Unsend' }).click();
+    await a.getByRole('alertdialog').getByRole('button', { name: 'Unsend' }).click();
     await expect(a.getByText('You unsent a message')).toBeVisible();
     await expect(b.getByText(`${nameA} unsent a message`)).toBeVisible();
     for (const p of [a, b]) await expect(row(p, 'Yes please').getByText('Unsent message')).toBeVisible();

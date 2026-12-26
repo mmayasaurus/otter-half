@@ -35,7 +35,7 @@ export function ComfortPanel() {
   const quiet = (write: Promise<void>) => { haptics.tap(); void write; };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div>
       <Section title="Topics to leave out">
         <PrivateFold about="Topics to leave out">
           <div role="group" aria-label="Topics to leave out" className="flex flex-wrap gap-2">

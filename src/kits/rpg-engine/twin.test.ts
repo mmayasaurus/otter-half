@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { foeIntents, logLine, resolveRound, resolveVolley, stateHash, stream, type Action, type BattleEvent, type BattleState } from './index';
-import { anyFight, anyPlans, at, fight, freeze, index } from './testkit';
+import { act, anyFight, anyPlans, at, fight, freeze, guard, index, ofKind, play, tweak } from './testkit';
 
 vi.setConfig({ testTimeout: 300_000 }); // the machine is shared; time says nothing about these tests
 
@@ -86,8 +86,9 @@ it('2,000 random fights: frozen inputs and copied inputs agree, and every invari
   expect(largestState).toBeLessThan(4096);
 });
 
-it('row 0 of the intents is what then happens', () => {
+it('row 0 of the intents is what then happens: moves, targets and amounts', () => {
   let compared = 0;
+  const aimed: Record<string, number> = {};
   for (let n = 0; compared < 1000; n++) {
     const { state, seed, next } = anyFight('intent-' + n);
     let s = state;
@@ -99,12 +100,41 @@ it('row 0 of the intents is what then happens', () => {
       for (const i of row) {
         const did = out.events.find((e) => e.t === 'act' && e.uid === i.uid);
         if (did?.t !== 'act' || delayed) continue;
+        const where = `${seed} round ${s.round}: ${JSON.stringify(i)}`;
         expect([seed, s.round, did.use, did.speed]).toEqual([seed, s.round, i.use, i.speed]);
+        // Redirects, decoys and heroes who sat down in between change who receives it; nothing else does.
+        const from = out.events.indexOf(did);
+        if (out.events.slice(0, from).some((e) => e.t === 'frazzle')) continue;
+        const until = out.events.findIndex((e, at) => at > from && (e.t === 'act' || (e.t === 'status' && e.op === 'tick')));
+        const hits = ofKind(out.events.slice(from, until < 0 ? undefined : until), 'hit').filter((e) => e.src === i.uid);
+        if (!hits.length || hits.some((e) => e.redirected || e.note === 'decoyed')) continue;
+        expect([...new Set(hits.map((e) => e.dst))].sort(), where).toEqual(i.targets.slice().sort());
+        if (!hits.some((e) => e.note)) {
+          for (const uid of i.targets) {
+            const sum = hits.reduce((n, e) => (e.dst === uid ? n + e.amount : n), 0);
+            if (sum < i.amount![0] || sum > i.amount![1]) throw new Error(`${where}: ${uid} took ${sum}`);
+          }
+        }
+        aimed[i.use] = (aimed[i.use] ?? 0) + 1;
       }
       compared++;
       s = out.state;
     }
   }
+  console.log('intents:', JSON.stringify(aimed));
+  expect(aimed['mv-repeat-it-wrong']).toBeGreaterThan(20);
+});
+
+it('a mimic answers whoever touched it before the round began, as it said it would', () => {
+  const s = play(fight(['fx-murmur', 'fx-heap']), act('basic', 'f0'), guard('b')).state;
+  const said = foeIntents(s, index, 'seed', 1)[0]![0]!;
+  expect(said).toMatchObject({ use: 'mv-repeat-it-wrong', targets: ['a'], firm: true });
+  const out = play(s, guard('a'), act('fx-twirl', 'f0')); // Swift: b touches it before it acts
+  expect(ofKind(out.events, 'hit').filter((e) => e.src === 'f0').map((e) => e.dst)).toEqual(['a']);
+  expect(at(out.state, 'f0').mem.echoBy).toBe('b'); // that one counts from the next round on
+  // The one it wants to answer has sat down since: it says so, and turns to the other.
+  const down = tweak(s, (x) => Object.assign(at(x, 'a'), { frazzled: true, hp: 0, focus: 0 }));
+  expect(foeIntents(down, index, 'seed', 1)[0]![0]!.targets).toEqual(['b']);
 });
 
 it('a volley is a loop of rounds', () => {

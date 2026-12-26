@@ -10,6 +10,7 @@ import { WAVE_PRESETS, WAVE_PRESET_IDS, WAVE_SENT_LINES } from '../content/waves
 import { report } from '../platform';
 import { WAVE_CAP } from '../waveRules';
 import { sendWave, useIncomingWaves, useWavesLeftToday } from '../waves';
+import { Overlay } from './Overlay';
 import { RefChip } from './refs';
 import type { IncomingWave, UsRef, WavePreset } from '../types';
 
@@ -66,9 +67,9 @@ export function WaveButton({ about, presets = WAVE_PRESET_IDS, variant = 'second
       <Button variant={variant} disabled={capped} icon="👋" iconRight={<Meter left={left} />} aria-label={capped ? COPY.capReached : `${label}, ${left} of ${WAVE_CAP} left today`} onClick={() => setOpen(true)}>
         {capped ? COPY.capReached : label}
       </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={`Wave at ${partner.name}`} description={`${left} of ${WAVE_CAP} left today`}>
+      <Overlay><Sheet open={open} onClose={() => setOpen(false)} title={`Wave at ${partner.name}`} description={`${left} of ${WAVE_CAP} left today`}>
         <WavePicker me={me} choices={choices} sending={sending} onPick={(p) => void send(p)} />
-      </Sheet>
+      </Sheet></Overlay>
     </>
   );
 }

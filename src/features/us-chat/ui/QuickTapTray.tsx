@@ -12,6 +12,8 @@ export function QuickTapTray({ onTap, invite, waves }: { onTap(tap: QuickTapId):
   const reduced = useReducedMotion();
   const left = useWavesLeftToday();
   const [resting, setResting] = useState<ReadonlySet<QuickTapId>>(new Set());
+  /** the same set, known before the next render: two fingers can be quicker than that */
+  const busy = useRef(new Set<QuickTapId>());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {
     const all = timers.current;
@@ -19,10 +21,12 @@ export function QuickTapTray({ onTap, invite, waves }: { onTap(tap: QuickTapId):
   }, []);
 
   const tap = (id: QuickTapId): void => {
-    if (resting.has(id)) return;
+    if (busy.current.has(id)) return;
+    busy.current.add(id);
     setResting((s) => new Set(s).add(id));
     const timer = setTimeout(() => {
       timers.current.delete(timer);
+      busy.current.delete(id);
       setResting((s) => {
         const next = new Set(s);
         next.delete(id);

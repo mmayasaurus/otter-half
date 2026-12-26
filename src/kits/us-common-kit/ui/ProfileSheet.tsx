@@ -1,5 +1,5 @@
 // "You two": every shared setting of the domain in one sheet (spec 3.2). Everything saves as it changes.
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useToday } from '@/core/services';
 import { ChipGroup, IconButton, SegmentedControl, Select, Sheet, Switch, TextField } from '@/core/ui';
@@ -8,11 +8,12 @@ import { daysTogether, daysTogetherLabel } from '../dateRules';
 import { COPY, CURRENCIES, WEEKDAY_LONG, WEEKDAY_SHORT } from '../content/copy';
 import { SyncWave } from '../art/SyncWave';
 import { useProfilePending, useTogetherProfile } from '../profile';
-import { PLACE_LABEL_MAX, guessFromLocale } from '../profileRules';
+import { PLACE_LABEL_MAX, earliestSince, guessFromLocale } from '../profileRules';
 import { isValidDay } from '../days';
 import { useMinute } from '../time';
 import { clockText, deviceZone, zoneChoices, zoneCity } from '../zones';
 import { ZoneDriftChip } from './ZoneDrift';
+import './kit.css';
 import type { LocalDay, TogetherProfile } from '../types';
 
 type Focus = 'since' | 'places' | 'week';
@@ -108,62 +109,113 @@ function ProfileForm({ focus }: { focus?: Focus }): ReactElement {
   );
 }
 
-function SinceField({ value, today, onChange }: { value: LocalDay | undefined; today: LocalDay; onChange(day: LocalDay | null): void }): ReactElement {
-  // A half-typed date reads as '' in the browser: it is kept here and only whole dates are saved.
-  const [text, setText] = useState<string>(value ?? '');
-  useEffect(() => setText(value ?? ''), [value]);
-  return (
-    <TextField
-      label="Together since"
-      type="date"
-      max={today}
-      value={text}
-      hint={value ? daysTogetherLabel(daysTogether(value, today)) : 'Any day that feels like the start'}
-      onChange={(next) => {
-        setText(next);
-        if (isValidDay(next) && next <= today) onChange(next as LocalDay);
-      }}
-      trailing={value ? <IconButton label="Clear the date" icon={X} size="sm" onClick={() => onChange(null)} /> : undefined}
-    />
-  );
-}
-
 const SAVE_AFTER_MS = 500;
+/** A date is typed in three parts, and the years in between are real dates too. */
+const SAVE_DATE_AFTER_MS = 1500;
 
-/** Saves half a second after the last letter, on blur, and when the sheet closes. */
-function PlaceField({ value, onSave }: { value: string; onSave(label: string): void }): ReactElement {
-  const [text, setText] = useState(value);
-  const typed = useRef<string | null>(null);
-  const save = useRef(onSave);
-  save.current = onSave;
+/**
+ * What is being typed belongs to the field until it is finished: `save` runs after a pause, on blur and when the sheet
+ * closes. `typed` is null while the field only shows the stored value.
+ */
+function useTyped<T>(stored: T, wait: number, save: (value: T) => void): { value: T; typed: boolean; type(next: T): void; flush(): void; drop(): void } {
+  const [typed, setTyped] = useState<{ value: T } | null>(null);
+  const waiting = useRef<{ value: T } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const flush = (): void => {
     clearTimeout(timer.current);
-    if (typed.current === null) return;
-    const label = typed.current;
-    typed.current = null;
-    save.current(label);
+    const last = waiting.current;
+    waiting.current = null;
+    if (last) save(last.value);
   };
   const latest = useRef(flush);
   latest.current = flush;
-  useEffect(() => {
-    if (typed.current === null) setText(value);
-  }, [value]);
   useEffect(() => () => latest.current(), []);
+  // Once it is stored, or the partner has changed it since, the stored value is shown again.
+  useEffect(() => {
+    if (!waiting.current) setTyped(null);
+  }, [stored]);
+  return {
+    value: typed ? typed.value : stored,
+    typed: typed !== null,
+    type: (next) => {
+      waiting.current = { value: next };
+      setTyped(waiting.current);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => latest.current(), wait);
+    },
+    flush,
+    drop: () => {
+      clearTimeout(timer.current);
+      waiting.current = null;
+      setTyped(null);
+    },
+  };
+}
+
+function SinceField({ value, today, onChange }: { value: LocalDay | undefined; today: LocalDay; onChange(day: LocalDay | null): void }): ReactElement {
+  const hint = useId();
+  const [left, setLeft] = useState(false);
+  const min = earliestSince(today);
+  const usable = (day: string): boolean => isValidDay(day) && day >= min && day <= today;
+  const field = useTyped<string>(value ?? '', SAVE_DATE_AFTER_MS, (day) => {
+    if (usable(day) && day !== value) onChange(day);
+  });
+  const wrong = left && isValidDay(field.value) && !usable(field.value);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="uck-since">
+        <TextField
+          className="uck-since__field"
+          label="Together since"
+          type="date"
+          min={min}
+          max={today}
+          value={field.value}
+          aria-describedby={wrong ? undefined : hint}
+          error={wrong ? (field.value > today ? 'That day is still to come' : 'That is a very long time ago. Check the year') : undefined}
+          onChange={(next) => {
+            setLeft(false);
+            field.type(next);
+          }}
+          onBlur={() => {
+            setLeft(true);
+            field.flush();
+            // Half a date reads as '' here. The stored one comes back rather than an empty box that is not true.
+            if (!isValidDay(field.value)) field.drop();
+          }}
+          onSubmit={() => {
+            setLeft(true);
+            field.flush();
+          }}
+        />
+        {value && !wrong ? (
+          <IconButton
+            label="Clear the date"
+            icon={X}
+            onClick={() => {
+              field.drop();
+              onChange(null);
+            }}
+          />
+        ) : null}
+      </div>
+      {wrong ? null : <p id={hint} className="px-1 text-[0.8125rem] text-ink-2">{usable(field.value) ? daysTogetherLabel(daysTogether(field.value, today)) : 'Any day that feels like the start'}</p>}
+    </div>
+  );
+}
+
+/** Saves half a second after the last letter, on blur, and when the sheet closes. */
+function PlaceField({ value, onSave }: { value: string; onSave(label: string): void }): ReactElement {
+  const field = useTyped(value, SAVE_AFTER_MS, onSave);
   return (
     <TextField
       label="Your place"
       placeholder="A city, a home, wherever you are"
       hint="Typed by you. Your phone's location is never used."
       maxLength={PLACE_LABEL_MAX}
-      value={text}
-      onChange={(next) => {
-        setText(next);
-        typed.current = next;
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => latest.current(), SAVE_AFTER_MS);
-      }}
-      onBlur={flush}
+      value={field.value}
+      onChange={field.type}
+      onBlur={field.flush}
     />
   );
 }

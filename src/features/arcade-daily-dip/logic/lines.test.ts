@@ -3,21 +3,21 @@ import { LINES, type LineSet } from '../content/lines';
 import { dipLine, lineSetFor, type LineFacts } from './lines';
 
 const facts = (over: Partial<LineFacts> = {}): LineFacts => ({
-  mixed: false, late: false, iWasLater: false, level: false, halves: { mine: 80, theirs: 60 }, band: 'high-tide', ...over,
+  mixed: false, late: false, iWasLater: false, level: false, gap: 20, band: 'high-tide', ...over,
 });
 const names = { me: 'Mara', partner: 'Jo', game: 'Tidestack' };
 
 describe('lineSetFor', () => {
   it('follows the priority order', () => {
-    const everything = facts({ mixed: true, late: true, band: undefined, level: true, halves: { mine: 50, theirs: 50 } });
+    const everything = facts({ mixed: true, late: true, band: undefined, level: true, gap: 0 });
     expect(lineSetFor(everything)).toBe('mixed');
     expect(lineSetFor({ ...everything, mixed: false })).toBe('unrated');
     expect(lineSetFor({ ...everything, mixed: false, band: 'swell' })).toBe('late');
     expect(lineSetFor({ ...everything, mixed: false, band: 'swell', iWasLater: true })).toBe('late-me');
     expect(lineSetFor({ ...everything, mixed: false, band: 'swell', late: false })).toBe('dead-heat');
-    expect(lineSetFor(facts({ halves: { mine: 80, theirs: 77 } }))).toBe('close');
-    expect(lineSetFor(facts({ halves: { mine: 80, theirs: 76 } }))).toBe('high-tide');
-    expect(lineSetFor(facts({ halves: undefined }))).toBe('high-tide');
+    expect(lineSetFor(facts({ gap: 3 }))).toBe('close');
+    expect(lineSetFor(facts({ gap: 4 }))).toBe('high-tide');
+    expect(lineSetFor(facts({ gap: undefined }))).toBe('high-tide');
     expect(lineSetFor(facts({ band: undefined }))).toBe('unrated');
   });
 });

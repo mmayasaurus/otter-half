@@ -61,7 +61,8 @@ function Counter({ since, onChangeDate }: { since: LocalDay; onChangeDate(): voi
   return (
     <Card className="relative overflow-hidden" padded={false}>
       {since >= today ? <Sunrise /> : null}
-      <div className="relative flex justify-end px-1.5 pt-1.5">
+      {/* Above the figure: the whole width of the card below it changes the unit. */}
+      <div className="absolute right-1.5 top-1.5 z-10">
         <Menu
           label={COPY.counter.options}
           icon={Pencil}
@@ -75,7 +76,7 @@ function Counter({ since, onChangeDate }: { since: LocalDay; onChangeDate(): voi
       <button
         type="button"
         data-testid="counter"
-        className="@container relative -mt-6 flex w-full flex-col items-center px-4 pb-2 text-center active:scale-[0.985] motion-safe:transition-transform"
+        className="@container relative flex w-full flex-col items-center px-4 pb-2 pt-7 text-center active:scale-[0.985] motion-safe:transition-transform"
         aria-label={`${view.spoken}, tap to change unit`}
         onClick={() => show(nextUnit(unit))}
       >

@@ -6,7 +6,8 @@ import type { Verdict } from './decide';
 import type { BuiltPush } from './payload';
 import { COLL, badgeCount, bottleOf, num, prefsOver, rec, toNotice } from './notice';
 import { buildPush, firstFit, fitPayload, nextTrim, topicFor } from './payload';
-import type { MemberRow, PushCount, PushStore, SubStore } from './store';
+import type { MemberRow, PendingRow, PushCount, PushStore, RetryRow, SubStore } from './store';
+import { UNUSABLE_KEYS } from './types';
 import type { NotifyLogic, NotifyPrefs, PushItem, PushNotice, PushPayload, PushSubRow, RecipientState, SendOpts, SendResult } from './types';
 
 /** Everything the pipeline needs from the world. RaftRoom implements it; the tests fake it. */
@@ -34,7 +35,6 @@ export function isFreshForeground(socket: { fg?: boolean; fgAt?: number }, nowMs
   return socket.fg === true && typeof socket.fgAt === 'number' && nowMs - socket.fgAt <= PUSH_CONFIG.fgStaleMs;
 }
 
-const NO_COUNT: PushCount = { touch: 0, turn: 0, system: 0 };
 const SYSTEM_COUNT: PushCount = { touch: 0, turn: 0, system: 1 };
 
 const kindOf = (item: PushItem): string =>
@@ -45,6 +45,20 @@ function countOf(item: PushItem): PushCount {
   const notices = item.type === 'notice' ? [item.notice] : item.notices;
   const turn = notices.some((n) => n.cls === 'turn') ? 1 : 0;
   return { touch: notices.some((n) => n.cls === 'partner' && n.kind.startsWith('touch.')) ? 1 : 0, turn, system: turn };
+}
+
+const noticesOf = (item: PushItem): readonly PushNotice[] =>
+  item.type === 'notice' ? [item.notice] : item.type === 'bundle' ? item.notices : [];
+
+/** `retryAt` is set when it is worth one more try. */
+interface Delivered { status: number; retryAt: number | null }
+
+interface Phones {
+  /** Rows that can take a push right now. */
+  usable: PushSubRow[];
+  /** Every phone of the member was told to wait: when the first of them may ring again. */
+  backAt: number | null;
+  tz: string;
 }
 
 const ok = (status: number): boolean => status === 200 || status === 201 || status === 202;
@@ -65,7 +79,7 @@ export class PushDispatcher {
   onForeground(memberId: string, on: boolean): void {
     if (!on) return;
     const m = this.host.store.member(memberId);
-    this.host.store.dropHeldOf(memberId); // they are looking at the tray now
+    this.host.store.dropWaitingOf(memberId); // they are looking at the tray now
     this.host.store.saveMember({
       ...m,
       lastFgAt: this.host.now(),
@@ -99,7 +113,8 @@ export class PushDispatcher {
     this.running ??= this.sweep().finally(() => {
       this.running = null;
       const next = this.nextAlarmAt();
-      if (next !== null) this.host.requestAlarm(next);
+      // Never a time that has passed: whatever keeps failing must not spin.
+      if (next !== null) this.host.requestAlarm(Math.max(next, this.host.now() + PUSH_CONFIG.minAlarmGapMs));
     });
     return this.running;
   }
@@ -129,7 +144,7 @@ export class PushDispatcher {
     const seen = store.seenAt(id);
     if (seen !== null && n.at <= seen) return;
     store.markSeen(id, n.at);
-    store.addPending(id, n.to, now + PUSH_CONFIG.settleMs);
+    store.addPending(id, n.to, n.at, now);
     this.host.requestAlarm(now + PUSH_CONFIG.settleMs);
   }
 
@@ -138,28 +153,47 @@ export class PushDispatcher {
   private async sweep(): Promise<void> {
     const { store } = this.host;
     const now = this.host.now();
-    // One bad row must never stop the others; it is already off its queue when it is worked on.
-    const each = async <T>(rows: readonly T[], work: (row: T) => Promise<void>): Promise<void> => {
-      for (const row of rows) {
-        try {
-          await work(row);
-        } catch (err) {
-          console.warn('push.sweep', err instanceof Error ? err.message : err);
-        }
-      }
-    };
-    await each(store.dueRetries(now), (r) => this.retry(r));
-    await each(store.duePending(now), (p) => this.settle(p.noticeId, p.memberId, p.stage));
-    await each(store.dueHeldMembers(now), (m) => this.release(m));
-    await each(store.dueDigests(now), (m) => this.digest(m));
+    await this.each(store.dueRetries(now), (r) => `retry:${r.id}`, (r) => this.retry(r), (r, at) => store.postponeRetry(r.id, at));
+    await this.each(store.duePending(now), (p) => `pending:${p.noticeId}`, (p) => this.settle(p), (p, at) => store.postponePending(p.noticeId, at));
+    await this.each(store.dueHeldMembers(now), (m) => `held:${m}`, (m) => this.release(m), (m, at) => store.postponeHeld(m, now, at));
+    await this.each(store.dueDigests(now), (m) => `digest:${m}`, (m) => this.digest(m), (m, at, fails) => {
+      // A bottle for half past six is no bottle for ten: after half an hour the slot is given up.
+      if (fails >= PUSH_CONFIG.stall.digestTries) this.planDigest(m);
+      else store.saveMember({ ...store.member(m), nextDigestAt: at });
+    });
     store.forgetSeenBefore(now - PUSH_CONFIG.maxIntakeAgeMs);
   }
 
-  private async usableSubs(memberId: string): Promise<{ usable: PushSubRow[]; tz: string }> {
-    const now = this.host.now();
+  /**
+   * One bad row must never stop the others. Work leaves its queue only after everything that can fail on this side has
+   * been read, so a failure finds the row still there and gives it a later time.
+   */
+  private async each<T>(rows: readonly T[], name: (row: T) => string, work: (row: T) => Promise<void>, postpone: (row: T, at: number, fails: number) => void): Promise<void> {
+    const { store } = this.host;
+    const { firstMs, maxMs } = PUSH_CONFIG.stall;
+    for (const row of rows) {
+      try {
+        await work(row);
+        store.unstall(name(row));
+      } catch (err) {
+        console.warn('push.sweep', err instanceof Error ? err.message : err);
+        const now = this.host.now();
+        const fails = store.stall(name(row), now);
+        postpone(row, now + Math.min(maxMs, firstMs * 2 ** Math.min(fails - 1, 10)), fails);
+      }
+    }
+  }
+
+  private async phonesOf(memberId: string): Promise<Phones> {
     const all = await this.host.subs.of(this.host.spaceId, memberId);
-    const usable = this.host.send ? all.filter((s) => s.backoff_until === null || s.backoff_until <= now) : [];
-    return { usable, tz: all[0]?.tz ?? this.host.store.member(memberId).tz ?? 'UTC' };
+    const now = this.host.now();
+    const usable: PushSubRow[] = [];
+    let backAt: number | null = null;
+    for (const row of this.host.send ? all : []) {
+      if (row.backoff_until === null || row.backoff_until <= now) usable.push(row);
+      else backAt = Math.min(backAt ?? row.backoff_until, row.backoff_until);
+    }
+    return { usable, backAt: usable.length > 0 ? null : backAt, tz: all[0]?.tz ?? this.host.store.member(memberId).tz ?? 'UTC' };
   }
 
   private prefs(memberId: string): NotifyPrefs {
@@ -173,11 +207,11 @@ export class PushDispatcher {
     return m.day === day ? { ...m, tz } : { ...m, tz, day, touch: 0, turn: 0, system: 0 };
   }
 
-  private stateOf(memberId: string, subs: { usable: PushSubRow[]; tz: string }): RecipientState {
+  private stateOf(memberId: string, subs: Phones): RecipientState {
     const m = this.memberToday(memberId, subs.tz);
     return {
       present: this.host.isForeground(memberId),
-      pushAvailable: subs.usable.length > 0,
+      pushAvailable: subs.usable.length > 0 || subs.backAt !== null,
       tz: subs.tz,
       prefs: this.prefs(memberId),
       sentToday: { touch: m.touch, turn: m.turn, system: m.system },
@@ -185,40 +219,60 @@ export class PushDispatcher {
     };
   }
 
-  private acked(n: PushNotice): boolean {
-    const got = rec(rec(this.host.getDoc(COLL.acks, n.to))?.got);
-    return got?.[n.id] === n.at;
+  /** The send of this bottle that the recipient's phone last said it has. */
+  private ackedAt(n: PushNotice): number | undefined {
+    return num(rec(rec(this.host.getDoc(COLL.acks, n.to))?.got)?.[n.id]);
+  }
+
+  /**
+   * Someone seems to be looking, but this send is not acknowledged yet: wait until a phone that is awake would have
+   * answered to the newest send. An answer to an earlier send since the wait began shows that it is awake and starts
+   * the wait anew; without one it ends after `maxAckWaitMs`, however often the bottle is sent again.
+   */
+  private waitForAck(row: PendingRow, n: PushNotice, now: number): boolean {
+    const awake = (this.ackedAt(n) ?? -Infinity) >= row.firstAt;
+    const since = awake ? now : row.since;
+    const newest = row.sentAt + PUSH_CONFIG.settleMs + PUSH_CONFIG.ackWaitMs;
+    let until = Math.min(newest, since + PUSH_CONFIG.maxAckWaitMs);
+    if (row.stage !== 1) until = Math.max(until, now + PUSH_CONFIG.ackWaitMs); // the first look always waits
+    if (until <= now) return false;
+    this.host.store.waitForAck(n.id, until, since, awake ? n.at : row.firstAt);
+    return true;
   }
 
   private log(memberId: string, kind: string, how: string, reason: string, statuses: number[] | null = null): void {
     this.host.store.log({ at: this.host.now(), memberId, kind, how, reason, statuses: statuses?.length ? statuses.join(',') : null });
   }
 
-  private async settle(id: string, memberId: string, stage: 0 | 1): Promise<void> {
+  private async settle({ noticeId: id, memberId }: PendingRow): Promise<void> {
     const { store } = this.host;
-    const subs = await this.usableSubs(memberId);
+    const phones = await this.phonesOf(memberId);
+    const row = store.pending(id); // as it is now: the bottle may have been settled or sent again meanwhile
+    if (!row) return;
     const n = this.notice(id);
-    if (!PushDispatcher.open(n)) {
+    const now = this.host.now();
+    if (!PushDispatcher.open(n) || (row.stage === 2 && now - row.since > PUSH_CONFIG.maxHoldMs)) {
       store.dropPending(id);
       return;
     }
-    const now = this.host.now();
-    const state = this.stateOf(memberId, subs);
+    const state = this.stateOf(memberId, phones);
     let v: Verdict = decide(this.logic, n, state, now);
-    if (v.how === 'toast' && !this.acked(n)) {
-      if (stage === 0) {
-        store.waitForAck(id, now + PUSH_CONFIG.ackWaitMs);
-        return;
-      }
+    if (v.how === 'toast' && this.ackedAt(n) !== n.at) {
+      if (this.waitForAck(row, n, now)) return;
       v = decide(this.logic, n, { ...state, present: false }, now); // the socket looks alive, the phone is not
     }
-    if (!store.dropPending(id)) return;
     if (v.how !== 'hold-until') store.dropHeld(id); // an earlier send may still be held: this verdict covers it
+    if (v.how === 'push-now' && phones.backAt !== null) {
+      store.waitForService(id, phones.backAt);
+      if (row.stage !== 2) this.log(memberId, n.kind, 'hold-until', 'back-off');
+      return;
+    }
+    store.dropPending(id);
     if (v.how === 'hold-until') {
       store.hold({ noticeId: id, memberId, releaseAt: v.at ?? now, reason: v.reason, heldAt: now });
       this.log(memberId, n.kind, v.how, v.reason);
     } else if (v.how === 'push-now') {
-      await this.ring({ type: 'notice', notice: n }, memberId, subs.usable, v.reason);
+      await this.ring({ type: 'notice', notice: n }, memberId, phones.usable, v.reason);
     } else {
       this.log(memberId, n.kind, v.how, v.reason);
     }
@@ -226,19 +280,23 @@ export class PushDispatcher {
 
   private async release(memberId: string): Promise<void> {
     const { store } = this.host;
-    const subs = await this.usableSubs(memberId);
+    const phones = await this.phonesOf(memberId);
     const now = this.host.now();
     if (this.host.isForeground(memberId)) {
-      store.dropHeldOf(memberId);
+      store.dropWaitingOf(memberId);
       return;
     }
-    const state = { ...this.stateOf(memberId, subs), present: false };
+    if (phones.backAt !== null) {
+      store.postponeHeld(memberId, now, phones.backAt);
+      return;
+    }
+    const state = { ...this.stateOf(memberId, phones), present: false };
     const batch: PushNotice[] = [];
     const reasons = new Set<string>();
     for (const row of store.dueHeld(memberId, now)) {
       const n = this.notice(row.noticeId);
       // Sent again a moment ago: the pending row decides about the new words.
-      if (!PushDispatcher.open(n) || now - row.heldAt > PUSH_CONFIG.maxHoldMs || store.isPending(row.noticeId)) {
+      if (!PushDispatcher.open(n) || now - row.heldAt > PUSH_CONFIG.maxHoldMs || store.pending(row.noticeId)) {
         store.dropHeld(row.noticeId);
         continue;
       }
@@ -255,9 +313,9 @@ export class PushDispatcher {
     }
     const first = batch[0];
     if (!first) return;
-    if (batch.length === 1) return this.ring({ type: 'notice', notice: first }, memberId, subs.usable, 'ok');
+    if (batch.length === 1) return this.ring({ type: 'notice', notice: first }, memberId, phones.usable, 'ok');
     const why = reasons.has('quiet-hours') ? 'morning' : reasons.has('quiet-tide') ? 'quiet' : 'turn';
-    return this.ring({ type: 'bundle', why, notices: batch }, memberId, subs.usable, 'ok');
+    return this.ring({ type: 'bundle', why, notices: batch }, memberId, phones.usable, 'ok');
   }
 
   // ---- the daily bottle ------------------------------------------------------------------------------------
@@ -273,19 +331,19 @@ export class PushDispatcher {
 
   private async digest(memberId: string): Promise<void> {
     const { store } = this.host;
-    const subs = await this.usableSubs(memberId);
+    const phones = await this.phonesOf(memberId);
     const now = this.host.now();
-    const m = this.memberToday(memberId, subs.tz);
+    const m = this.memberToday(memberId, phones.tz);
     store.saveMember(m);
     this.planDigest(memberId); // first, so nothing below can leave the slot due for ever
-    const today = this.logic.dayKeyAt(now, subs.tz);
+    const today = this.logic.dayKeyAt(now, phones.tz);
     const stateDoc = this.host.getDoc(COLL.state, memberId);
     const appDay = rec(stateDoc)?.lastForegroundDay;
-    const fgDays = [m.lastFgAt === null ? null : this.logic.dayKeyAt(m.lastFgAt, subs.tz), typeof appDay === 'string' ? appDay : null];
+    const fgDays = [m.lastFgAt === null ? null : this.logic.dayKeyAt(m.lastFgAt, phones.tz), typeof appDay === 'string' ? appDay : null];
     const lastForegroundDay = fgDays.filter((d): d is string => d !== null).sort().pop() ?? null;
     const bottle = bottleOf(this.notices(), memberId, stateDoc, now);
     const plan = decideDigest(this.logic, { ...(m.digest ?? NEW_DIGEST), lastForegroundDay }, {
-      pushAvailable: subs.usable.length > 0,
+      pushAvailable: phones.usable.length > 0,
       present: this.host.isForeground(memberId),
       awayUntilMs: num(rec(this.host.getDoc(COLL.away, memberId))?.untilMs) ?? null,
       tuckedIn: rec(rec(this.host.getDoc(COLL.days, today))?.tucked)?.[memberId] === true,
@@ -301,7 +359,7 @@ export class PushDispatcher {
       this.log(memberId, 'digest', 'inbox-only', plan.gate);
       return;
     }
-    await this.ring(plan.send === 'bottle' ? { type: 'digest', bottle } : { type: 'farewell' }, memberId, subs.usable, plan.gate);
+    await this.ring(plan.send === 'bottle' ? { type: 'digest', bottle } : { type: 'farewell' }, memberId, phones.usable, plan.gate);
   }
 
   // ---- sending ---------------------------------------------------------------------------------------------
@@ -311,41 +369,41 @@ export class PushDispatcher {
     return this.host.listDocs(COLL.inbox).flatMap((d) => toNotice(d.id, d.data, extras.get(d.id)) ?? []);
   }
 
-  private words(item: PushItem, memberId: string): BuiltPush {
-    return buildPush(item, {
+  /** The words and the headers, as they are at this moment. */
+  private async compose(item: PushItem, memberId: string): Promise<{ payload: PushPayload; opts: SendOpts }> {
+    const { payload, ttl, tag, urgency }: BuiltPush = buildPush(item, {
       origin: this.host.origin,
       badge: badgeCount(this.notices(), memberId),
       discreet: this.prefs(memberId).discreet,
       partnerName: this.host.members().find((m) => m.id !== memberId)?.name ?? '',
       sealedLine: this.logic.sealedLine,
     });
+    return { payload, opts: { ttl, topic: await topicFor(memberId, tag), urgency } };
   }
 
   private async ring(item: PushItem, memberId: string, subs: readonly PushSubRow[], reason: string): Promise<void> {
     const now = this.host.now();
-    const built = this.words(item, memberId);
-    // What is waiting to be tried again about the same bottles is older than this push.
-    for (const n of item.type === 'notice' ? [item.notice] : item.type === 'bundle' ? item.notices : []) this.host.store.dropRetriesOf(n.id);
-    const opts: SendOpts = { ttl: built.ttl, topic: await topicFor(memberId, built.tag), urgency: built.urgency };
+    const { payload, opts } = await this.compose(item, memberId);
     const pushId = this.host.newId();
-    const count = countOf(item);
-    const kind = kindOf(item);
-
-    const answers = await Promise.all(subs.map(async (sub) => ({ sub, ...(await this.deliver(sub, built.payload, opts)) })));
+    const answers = await Promise.all(subs.map(async (sub) => ({ sub, ...(await this.deliver(sub, payload, opts)) })));
     const rang = answers.some((a) => ok(a.status));
-    if (rang) this.count(memberId, count);
+    if (rang) this.count(memberId, countOf(item));
+    const about = {
+      type: item.type, ...(item.type === 'bundle' ? { why: item.why } : {}),
+      notices: noticesOf(item).map(({ id, at }) => ({ id, at })),
+    };
     for (const a of answers) {
       if (a.retryAt === null) continue;
       this.host.store.addRetry({
-        id: `${pushId}.${a.sub.id}`, pushId, subId: a.sub.id, memberId, noticeId: item.type === 'notice' ? item.notice.id : null,
-        kind, payload: built.payload, opts, count: rang ? null : count, notBefore: a.retryAt, tries: 1, expiresAt: now + built.ttl * 1000,
+        id: `${pushId}.${a.sub.id}`, pushId, subId: a.sub.id, memberId, about, at: now, counted: rang,
+        notBefore: a.retryAt, tries: 1, expiresAt: now + opts.ttl * 1000,
       });
     }
-    this.log(memberId, kind, 'push-now', reason, answers.map((a) => a.status));
+    this.log(memberId, kindOf(item), 'push-now', reason, answers.map((a) => a.status));
   }
 
   private count(memberId: string, c: PushCount): void {
-    if (c === NO_COUNT || c.touch + c.turn + c.system === 0) return;
+    if (c.touch + c.turn + c.system === 0) return;
     const stored = this.host.store.member(memberId);
     const m = this.memberToday(memberId, stored.tz ?? 'UTC');
     this.host.store.saveMember({
@@ -354,8 +412,25 @@ export class PushDispatcher {
     });
   }
 
-  /** One push to one phone, with the status table of 4.13. `retryAt` is set when it is worth one more try. */
-  private async deliver(sub: PushSubRow, payload: PushPayload, opts: SendOpts): Promise<{ status: number; retryAt: number | null }> {
+  /**
+   * One push to one phone. Never throws: what goes wrong with one phone is no reason to leave out the others, and a
+   * push that rang has rung, whether or not that could be written down.
+   */
+  private async deliver(sub: PushSubRow, payload: PushPayload, opts: SendOpts): Promise<Delivered> {
+    try {
+      return await this.post(sub, payload, opts);
+    } catch (err) {
+      console.warn('push.send', err instanceof Error ? err.message : err);
+      return { status: 0, retryAt: null };
+    }
+  }
+
+  private async noted(write: Promise<void>): Promise<void> {
+    await write.catch((err: unknown) => console.warn('push.note', err instanceof Error ? err.message : err));
+  }
+
+  /** The status table of 4.13. */
+  private async post(sub: PushSubRow, payload: PushPayload, opts: SendOpts): Promise<Delivered> {
     const { subs, send } = this.host;
     if (!send) return { status: 0, retryAt: null };
     let step = firstFit(payload);
@@ -370,51 +445,80 @@ export class PushDispatcher {
     const { status } = res;
     const { retry } = PUSH_CONFIG;
     if (ok(status)) {
-      await subs.sent(sub.id, now);
+      await this.noted(subs.sent(sub.id, now));
       return { status, retryAt: null };
     }
     if (status === 404 || status === 410) {
-      await subs.drop(sub.id); // the phone registers again on its next health check if it still wants to
+      await this.noted(subs.drop(sub.id)); // the phone registers again on its next health check if it still wants to
       return { status, retryAt: null };
     }
     if (status === 429) {
       const wait = Math.min(Math.max(res.retryAfterMs ?? retry.defaultBackoffMs, retry.minBackoffMs), retry.maxBackoffMs);
-      await subs.backOff(sub.id, now + wait);
+      await this.noted(subs.backOff(sub.id, now + wait));
       return { status, retryAt: now + wait };
     }
-    await subs.failed(sub.id);
+    // An outage says nothing about this phone, and neither does a push that is too big.
     if (status === 0 || status >= 500) return { status, retryAt: now + retry.serverErrorMs };
-    if (status === 400 || status === 401 || status === 403) console.warn('push.rejected', status);
+    if (status === 413) return { status, retryAt: null };
+    await this.noted(subs.failed(sub.id));
+    if (status === UNUSABLE_KEYS || status === 400 || status === 401 || status === 403) console.warn('push.rejected', status);
     return { status, retryAt: null };
   }
 
-  private async retry(r: ReturnType<PushStore['dueRetries']>[number]): Promise<void> {
+  private async retry({ id }: RetryRow): Promise<void> {
     const { store, subs } = this.host;
-    store.dropRetry(r.id);
     const now = this.host.now();
-    if (r.tries >= PUSH_CONFIG.retry.maxTries || now >= r.expiresAt || this.host.isForeground(r.memberId)) return;
-    const n = r.noticeId === null ? null : this.notice(r.noticeId);
-    if (r.noticeId !== null && (!PushDispatcher.open(n) || store.isPending(r.noticeId))) return;
-    const sub = await subs.byId(r.subId);
-    if (!sub || sub.member_id !== r.memberId) return;
-
-    // Waiting out a push service must not end in the middle of the night. Budgets were settled at the first try.
-    if (r.kind !== 'digest') {
-      const calm = { present: false, pushAvailable: true, tz: sub.tz, prefs: this.prefs(r.memberId), sentToday: NO_COUNT, lastTurnPushAt: null };
-      const v = this.logic.route({ cls: n?.cls ?? 'partner', kind: n?.kind ?? r.kind }, calm, now);
-      if (v.how === 'hold-until' && n && r.count) store.hold({ noticeId: n.id, memberId: r.memberId, releaseAt: v.at ?? now, reason: v.reason, heldAt: now });
-      if (v.how !== 'push-now') return;
+    const due = store.dueRetries(now).find((r) => r.id === id);
+    if (!due) return;
+    if (due.tries >= PUSH_CONFIG.retry.maxTries || now >= due.expiresAt || this.host.isForeground(due.memberId)) {
+      store.takeRetry(id);
+      return;
     }
-    // The words as they are now: the bottle may have been sent again, or the member turned discreet.
-    const payload = n ? this.words({ type: 'notice', notice: n }, r.memberId).payload : r.payload;
-    const a = await this.deliver(sub, payload, { ...r.opts, ttl: Math.max(1, Math.ceil((r.expiresAt - now) / 1000)) });
-    if (ok(a.status) && n) store.dropHeld(n.id);
-    if (ok(a.status) && r.count) {
-      this.count(r.memberId, r.count);
+    const sub = await subs.byId(due.subId);
+    const r = store.takeRetry(id);
+    if (!r || !sub || sub.member_id !== r.memberId) return;
+    const item = this.stillWorth(r, sub.tz);
+    if (!item) return;
+    const { payload, opts } = await this.compose(item, r.memberId);
+    const left = Math.max(1, Math.ceil((r.expiresAt - now) / 1000));
+    const a = await this.deliver(sub, payload, { ...opts, ttl: Math.min(opts.ttl, left) });
+    if (ok(a.status)) {
+      for (const n of noticesOf(item)) store.dropHeld(n.id);
+      if (!r.counted) this.count(r.memberId, countOf(item));
       store.countedPush(r.pushId);
     } else if (a.retryAt !== null && r.tries + 1 < PUSH_CONFIG.retry.maxTries) {
       store.addRetry({ ...r, notBefore: a.retryAt, tries: r.tries + 1 });
     }
-    this.log(r.memberId, r.kind, 'push-now', 'retry', [a.status]);
+    this.log(r.memberId, kindOf(item), 'push-now', 'retry', [a.status]);
+  }
+
+  /** What is left of a push that has to be tried again. Budgets were settled at the first try; the clock was not. */
+  private stillWorth(r: RetryRow, tz: string): PushItem | null {
+    const { about, memberId } = r;
+    const now = this.host.now();
+    const prefs = this.prefs(memberId);
+    const calm: RecipientState = { present: false, pushAvailable: true, tz, prefs, sentToday: { touch: 0, turn: 0, system: 0 }, lastTurnPushAt: null };
+
+    if (about.type === 'digest' || about.type === 'farewell') {
+      const hushed = (at: number): boolean => this.logic.route({ cls: 'partner', kind: about.type }, { ...calm, prefs: { ...prefs, classes: { ...prefs.classes, partner: true } } }, at).how !== 'push-now';
+      if (!prefs.classes.app || prefs.digestTime === null || (prefs.quietUntil ?? 0) > now) return null;
+      if (hushed(now) && !hushed(r.at)) return null; // a time inside quiet hours is fine only when the member chose it
+      if (about.type === 'farewell') return { type: 'farewell' };
+      const bottle = bottleOf(this.notices(), memberId, this.host.getDoc(COLL.state, memberId), now);
+      return bottle.length > 0 ? { type: 'digest', bottle } : null;
+    }
+
+    const ready: PushNotice[] = [];
+    for (const { id, at } of about.notices) {
+      const n = this.notice(id);
+      if (!PushDispatcher.open(n) || n.at !== at) continue; // settled, or sent again: the newer send has its own verdict
+      const v = this.logic.route(n, calm, now);
+      if (v.how === 'push-now') ready.push(n);
+      // Waiting out a push service must not end in the middle of the night.
+      else if (v.how === 'hold-until' && !r.counted) this.host.store.hold({ noticeId: id, memberId, releaseAt: v.at ?? now, reason: v.reason, heldAt: now });
+    }
+    const first = ready[0];
+    if (!first) return null;
+    return ready.length === 1 ? { type: 'notice', notice: first } : { type: 'bundle', why: about.why ?? 'turn', notices: ready };
   }
 }

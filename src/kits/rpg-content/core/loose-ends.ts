@@ -142,7 +142,7 @@ export const looseEnds: LooseEndDef[] = [
       [always, 'mv-fuss', 'mostTangled', 'Fusses at whoever looks freshest.'],
     ], 'A broad spiral shell with a closed sign on the door.', 'It turns the sign round. It is open, and rather well stocked.', 'A bad moment, it says. It has said so at every moment.'],
     ['snooze', 'Snooze', 'slippery', [
-      [saved(2), 'mv-yawn', 'mostTangled', 'Every other round, yawns. It is catching.'],
+      [saved(2), 'mv-yawn', 'mostTangled', 'Yawns when it has saved 2 Focus. It is catching.'],
       [always, 'mv-fuss', 'mostTangled', 'Fusses at whoever looks freshest.'],
     ], 'A shell in a nightcap with one eye open.', 'It gets up, makes the bed, and is unbearable about it.', 'Nine more minutes. It has had several hundred nine more minutes.'],
     ['someday', 'Someday', 'knotty', [
@@ -176,16 +176,16 @@ export const looseEnds: LooseEndDef[] = [
       [always, 'mv-tick', 'self', 'Ticks. Goes off on round 3.'],
     ], 'A tin mouse with a key in its back, walking in small circles.', 'The spring runs down. It was only ever one small thought.', 'What if. That is the whole mechanism.', { art: 'le-tin-things-windup' }],
     ['alarm-cluck', 'Alarm Cluck', 'slippery', [
-      [saved(2), 'mv-tick', 'self', 'Every other round, only ticks.'],
+      [saved(2), 'mv-tick', 'self', 'With 2 Focus saved, it stops flapping and ticks.'],
       [always, 'mv-flap', 'mostTangled', 'Flaps about until somebody finds the button.'],
     ], 'A tin hen with a clock face where the feathers stop.', 'Somebody finds the button. It lays one small brass bell.', 'Set for six. Nobody knows which six.', { art: 'le-tin-things-alarm' }],
     ['overthinker', 'Overthinker', 'bruiser', [
-      [saved(2), 'mv-whisper', 'mostFocus', 'Every other round, whispers to whoever saved most.'],
+      [saved(2), 'mv-whisper', 'mostFocus', 'After each commotion, whispers to whoever saved most.'],
       [always, 'mv-fuss', 'mostTangled', 'Fusses at whoever looks freshest.'],
     ], 'A tin head with far too many cogs showing.', 'One cog stops. The other forty find they were not needed.', 'Has considered this from every side, including two that are not there.', { art: 'le-tin-things-thinker' }],
     ['kettle-left-on', 'Kettle Left On', 'knotty', [
       [low(40), 'mv-pelt', 'mostTangled', 'Near the boil, spits at both of you.'],
-      [saved(2), 'mv-curl-up', 'self', 'Every other round, puts its lid back on.'],
+      [saved(2), 'mv-curl-up', 'self', 'After each commotion, puts its lid back on.'],
       [always, 'mv-fuss', 'leastTangled', 'Whistles at the wearier one.'],
     ], 'A tin box with a bell and a rising plume of steam.', 'Someone takes it off the heat. It sighs.', 'You did turn it off. You are fairly sure you turned it off.', { art: 'le-tin-things-kettle' }],
   ]),

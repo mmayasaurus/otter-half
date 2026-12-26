@@ -19,10 +19,11 @@ export { definePack, definePrompts, fx, move } from './define';
 export type { ChapterPackInput, EncounterInput, PromptInput } from './define';
 export type { ActionText, CoreExtras, FullCorePack, PackExtras } from './extras';
 
+export { battleLineIds } from './ids';
+export type { LineMoment } from './ids';
 export {
-  battleLineIds, behaviorRules, defaultLoadout, defaultOrders, knownSkillsAt, offerKnacks, pickBanter, spliceName, twinActive,
-} from './helpers';
-export type { LineMoment } from './helpers';
-export { altText, explainEffects, explainOrder, explainSkill } from './explain';
+  altText, behaviorRules, defaultLoadout, defaultOrders, explainEffects, explainOrder, explainSkill, knownSkillsAt, offerKnacks, pickBanter,
+  spliceName, twinActive,
+} from './late';
 export { loadingLine } from './loading-lines';
 export { fingerprint } from './fingerprint';

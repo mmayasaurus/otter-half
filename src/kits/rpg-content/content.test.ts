@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
@@ -84,13 +84,13 @@ describe('what ships', () => {
     const files: Record<string, string> = {};
     const walk = (dir: string) => {
       for (const d of readdirSync(dir, { withFileTypes: true })) {
-        if (d.isDirectory()) walk(`${dir}${d.name}/`);
-        else if (/\.tsx?$/.test(d.name)) files[`${dir}${d.name}`.slice(src.length)] = readFileSync(`${dir}${d.name}`, 'utf8');
+        const path = `${dir}${d.name}`;
+        if (d.isDirectory()) walk(`${path}/`);
+        else if (/\.tsx?$/.test(d.name) && existsSync(path)) files[path.slice(src.length)] = readFileSync(path, 'utf8');
       }
     };
-    for (const d of readdirSync(`${src}kits`)) if (d.startsWith('rpg-')) walk(`${src}kits/${d}/`);
-    for (const d of readdirSync(`${src}features`)) if (d.startsWith('rpg-')) walk(`${src}features/${d}/`);
-    expect(Object.keys(files).length).toBeGreaterThan(40);
+    walk(src);
+    expect(Object.keys(files).length).toBeGreaterThan(200);
     expect(testingLeaks(files)).toEqual([]);
   });
   it('has a loading line for any seed', () => {

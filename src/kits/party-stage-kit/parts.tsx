@@ -32,14 +32,25 @@ function isLargeText(): boolean {
   return window.innerWidth / rem < LARGE_TEXT_REM;
 }
 
-function watchWindowSize(changed: () => void): () => void {
-  window.addEventListener('resize', changed);
-  return () => window.removeEventListener('resize', changed);
+function watchTextSize(changed: () => void): () => void {
+  let later: ReturnType<typeof setTimeout> | undefined;
+  const onResize = () => {
+    changed();
+    // With reduced motion the app's styles give every change a tiny transition, the root's font size included. Until it
+    // ends the old size is what can be read, so look once more.
+    clearTimeout(later);
+    later = setTimeout(changed, 120);
+  };
+  window.addEventListener('resize', onResize);
+  return () => {
+    clearTimeout(later);
+    window.removeEventListener('resize', onResize);
+  };
 }
 
 /** True when the phone's text size leaves room for one column only. */
 export function useLargeText(): boolean {
-  return useSyncExternalStore(watchWindowSize, isLargeText, () => false);
+  return useSyncExternalStore(watchTextSize, isLargeText, () => false);
 }
 
 /** True when movement is allowed. Read once per component (spec 4.1 rule 3). */

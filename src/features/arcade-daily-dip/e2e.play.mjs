@@ -125,6 +125,11 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     expect(mine).toMatch(/\d/);
     await state(b, 'open-partner-in');
     expect(await b.locator('body').innerText()).not.toContain(mine);
+    await visit(b, '/dev'); // the home widget sits on the bench too
+    await expect(b.getByTestId('dip-widget')).toHaveAttribute('data-state', 'open-partner-in');
+    expect(await b.getByTestId('dip-widget').innerText()).not.toMatch(/\d/);
+    await shot('widget', { only: 'b' });
+    await visit(b, '/');
   });
 
   await step('A waves once', async () => {
@@ -148,6 +153,18 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     }
   });
   await shot('hub-pair-ready');
+
+  const record = (page, title) => page.getByTestId('records-wall').getByRole('button', { name: title });
+  await step('the records wall does not tell before the reveal has', async () => {
+    const title = await a.getByTestId('dip-game').innerText();
+    await record(a, title).tap();
+    // Partner and Raft best, for every way to play the game.
+    const hidden = a.getByTestId('records-wall').getByText('Under the shell');
+    await expect(hidden.first()).toBeVisible();
+    expect(await hidden.count() % 2).toBe(0);
+    await shot('records-veiled', { only: 'a' });
+    await record(a, title).tap();
+  });
 
   await step('one tap opens both phones', async () => {
     await a.getByRole('button', { name: 'Open the shells' }).tap();
@@ -178,8 +195,25 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await reload(b);
     await state(b, 'pair-seen');
     await expect(b.getByRole('button', { name: 'Replay the reveal' })).toBeVisible();
+    const title = await a.getByTestId('dip-game').innerText();
+    await record(a, title).tap();
+    await expect(a.getByTestId('records-wall').getByText('Raft best').first()).toBeVisible();
+    await expect(a.getByTestId('records-wall').getByText('Under the shell')).toHaveCount(0);
+    await record(a, title).tap();
   });
   await shot('hub-pair-seen');
+
+  await step('one step back leaves the hub, with no reveal in the way', async () => {
+    await a.getByRole('button', { name: 'Back', exact: true }).tap(); // the bench is where A came from
+    await expect(a.getByTestId('dev-today')).toBeVisible();
+    await open(b, `/reveal/${secondDay}`); // a cold link has no hub behind it
+    await b.getByRole('button', { name: 'Back to the Dip' }).tap();
+    await state(b, 'pair-seen');
+    await b.getByRole('button', { name: 'Back', exact: true }).tap();
+    await b.waitForURL((url) => url.pathname === '/');
+    await visit(b, '/');
+    await visit(a, '/');
+  });
 
   await step('with "Open together" off, B is left alone', async () => {
     await b.getByRole('button', { name: 'Dip settings' }).tap();
@@ -208,6 +242,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await shells.last().tap();
     await a.getByRole('button', { name: 'Replay the reveal' }).tap();
     await expect(a.getByRole('button', { name: 'Replay', exact: true })).toBeVisible();
+    await a.getByRole('button', { name: 'Back to the shoreline' }).tap();
+    await expect(shells).toHaveCount(2);
   });
 
   await step('records and the games list', async () => {
@@ -233,5 +269,10 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await visit(b, '/reveal/not-a-day');
     await expect(b.getByText('This pool isn’t open for you right now.')).toBeVisible();
     await expect(b.getByRole('button', { name: 'Back to the Dip' })).toBeVisible();
+    // Tomorrow's pool keeps its name to itself.
+    const next = new Date(Date.parse(secondDay) + 86_400_000).toISOString().slice(0, 10);
+    await visit(b, `/reveal/${next}`);
+    await expect(b.getByTestId('reveal-shut')).toHaveAttribute('data-state', 'not-yet', { timeout: 15_000 });
+    await expect(b.getByRole('banner')).not.toContainText(' · ');
   });
 }

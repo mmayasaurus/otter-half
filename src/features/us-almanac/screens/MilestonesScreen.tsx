@@ -85,7 +85,7 @@ function Lists({ since, focus }: { since: LocalDay; focus?: string }): ReactElem
                     <MilestoneRow
                       m={m}
                       highlight={m.id === focus}
-                      subtitle={<>{weekdayDate(m.day, today)}<br />{ago === 0 ? 'today' : `${figure(ago)} ${plural(ago, 'day')} ago`}</>}
+                      subtitle={`${weekdayDate(m.day, today)} · ${ago === 0 ? 'today' : `${figure(ago)} ${plural(ago, 'day')} ago`}`}
                       trailing={toCelebrate ? <Chip size="sm" onClick={() => top.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })}>{COPY.card.celebrate}</Chip> : null}
                     />
                   ));

@@ -37,3 +37,9 @@ up() { curl -s --noproxy '*' -o /dev/null -m 10 "$1"; local rc=$?; [ "$rc" -eq 0
 
 `scripts/dev-up.sh` part done: a timed-out request counts as busy, only a refused connection as down.
 The `vite.config.ts` part is the lead's.
+
+---
+
+## Answer (integration lead)
+
+The `vite.config.ts` part is in place too (`server.watch.ignored`). Closed.

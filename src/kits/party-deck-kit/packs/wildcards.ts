@@ -2,7 +2,7 @@
 // Ids are permanent: fix wording with `rev`, withdraw with `retired`, never renumber or reuse.
 import type { Card, CardTags, Mood, Wildcard } from '../types';
 
-type Extra = Pick<CardTags, 'setting' | 'needs'> & { heat?: 1; depth?: 2; seconds?: number };
+type Extra = Pick<CardTags, 'setting' | 'needs'> & { heat?: 1; depth?: 2; seconds?: number; rev?: number };
 
 let next = 0;
 /** The number is spelled out in every row and checked, so a row can never slide onto another id. */
@@ -24,7 +24,7 @@ export const cards: Card<Wildcard>[] = [
   say(1, ['playful'], 'Give your partner a job title based only on what they did today.'),
   say(2, ['silly'], 'Name three things within reach that you would rescue from a very small flood.'),
   say(3, ['romantic'], 'Tell your partner one thing they did this week that was unfairly charming.', { heat: 1 }),
-  act(4, ['silly'], "Swap places. Stay put if that's easier, and swap cushions instead.", { setting: 'together', needs: ['movement'] }),
+  act(4, ['silly'], 'Swap places. Stay put if that’s easier, and swap cushions instead.', { setting: 'together', needs: ['movement'], rev: 2 }),
   act(5, ['silly', 'playful'], 'Describe the view from exactly where you are, in the voice of a nature documentary.', { setting: 'apart' }),
   act(6, ['romantic', 'cozy'], 'Hold hands for the whole of the next card. Explaining yourselves is optional.', { setting: 'together', heat: 1 }),
   draw(7, ['playful'], 'Draw the last thing you ate. Your partner gets three guesses.'),
@@ -45,7 +45,7 @@ export const cards: Card<Wildcard>[] = [
   say(20, ['playful'], 'Speak only in questions until the next card. Is that clear?'),
   say(21, ['silly'], 'Congratulate your partner, very formally, on something extremely small.'),
   say(22, ['grateful'], 'Thank an object in the room for its long and faithful service.'),
-  say(23, ['romantic'], 'Finish the sentence: "I still get a little flutter when you..."', { heat: 1, depth: 2 }),
+  say(23, ['romantic'], 'Finish the sentence: "I still get a little flutter when you…"', { heat: 1, depth: 2, rev: 2 }),
   say(24, ['playful'], 'Pick a theme tune for the last hour, then justify it badly.'),
   say(25, ['silly'], 'Tell a ghost story that is exactly seven words long.'),
   say(26, ['playful'], 'Name a food that deserves a better reputation, and plead its case.'),
@@ -78,7 +78,7 @@ export const cards: Card<Wildcard>[] = [
   act(51, ['playful'], 'Stand like a lighthouse, or sit like one, and sweep the room with your gaze.', { setting: 'together', needs: ['movement'] }),
   act(52, ['silly'], 'Fold a piece of paper into the worst boat you can. Name it properly.', { setting: 'together', needs: ['props'] }),
   act(53, ['romantic'], 'Look at each other without talking until one of you smiles.', { setting: 'together', heat: 1 }),
-  act(54, ['playful'], 'Copy whatever your partner does for the next twenty seconds.', { setting: 'together' }),
+  act(54, ['playful'], 'Copy whatever your partner does for the next twenty seconds, seated or standing.', { setting: 'together', needs: ['movement'], rev: 2 }),
   act(55, ['silly'], 'Conduct an invisible orchestra to its grand finale. Arms optional, drama required.', { setting: 'together' }),
   act(56, ['cozy'], 'Rest a hand on your partner’s shoulder and agree on a snack.', { setting: 'together', heat: 1 }),
   act(57, ['playful'], 'Build the tallest thing you can from what is within arm’s reach. It has one minute to live.', { setting: 'together', needs: ['props'] }),
@@ -87,18 +87,18 @@ export const cards: Card<Wildcard>[] = [
   act(60, ['cozy'], 'Trade a sock, a scarf or whatever is in your hand until the round ends.', { setting: 'together' }),
   act(61, ['playful'], 'Point at something blue without looking first. Then check.'),
   act(62, ['cozy'], 'Unclench your jaw, drop your shoulders, and report what else let go.'),
-  act(63, ['silly'], 'Rearrange three nearby things into a tiny parade. Say who is leading it.'),
+  act(63, ['silly'], 'Rearrange three things within reach into a tiny parade. Say who is leading it.', { rev: 2 }),
   act(64, ['reflective', 'cozy'], 'Close your eyes and count three sounds. Swap your lists.', { depth: 2 }),
   act(65, ['playful'], 'Write your partner’s name with your other hand, on anything, even the air.'),
   act(66, ['silly'], 'Sit like a statue and give the statue a name. Your partner guesses why it was built.'),
   act(67, ['grateful'], 'Pat yourself on the back, actually pat, and say what it was for.', { depth: 2 }),
   say(68, ['playful'], 'Send your partner the first emoji you see and defend it as a life motto.', { setting: 'apart' }),
-  act(69, ['cozy'], 'Fetch the nearest soft thing and tell your partner how it feels.', { setting: 'apart' }),
+  act(69, ['cozy'], 'Touch the nearest soft thing within reach and tell your partner how it feels.', { setting: 'apart', rev: 2 }),
   act(70, ['silly'], 'Give the room you are in a star rating and a grumpy guest’s complaint.', { setting: 'apart' }),
   act(71, ['romantic'], 'Put a hand on your heart for one beat, then send whatever word comes with it.', { setting: 'apart', heat: 1, depth: 2 }),
-  act(72, ['playful'], 'Find something near you that is older than your phone and introduce it.', { setting: 'apart' }),
-  act(73, ['dreamy'], 'Look out of the nearest window and pass on one detail. Any window will do.', { setting: 'apart' }),
-  act(74, ['silly'], 'Tidy exactly one thing. Announce it as if ribbon had been cut.', { setting: 'apart' }),
+  act(72, ['playful'], 'Pick something within reach that is older than your phone and introduce it.', { setting: 'apart', rev: 2 }),
+  act(73, ['dreamy'], 'Pass on one detail from the nearest window you can see. A screen counts as a window.', { setting: 'apart', rev: 2 }),
+  act(74, ['silly'], 'Straighten exactly one thing within reach. Announce it as if ribbon had been cut.', { setting: 'apart', rev: 2 }),
 
   // draw
   draw(75, ['silly'], 'Draw a fish that has just heard some gossip.'),
@@ -122,7 +122,7 @@ export const cards: Card<Wildcard>[] = [
 
   // timer
   timer(93, 60, ['silly'], 'Tell a story one word each. When time is up, the last word is the title.'),
-  timer(94, 45, ['playful'], 'Between you, spot twelve round things in two different rooms before the time runs out.', { setting: 'apart' }),
+  timer(94, 45, ['playful'], 'Between you, spot twelve round things, each from your own seat, before the time runs out.', { setting: 'apart', rev: 2 }),
   timer(95, 30, ['playful'], 'List every shade of green you can think of. Invented ones count.'),
   timer(96, 60, ['nostalgic'], 'Race through a song you both half remember, one line each.'),
   timer(97, 40, ['silly'], 'Together, think of ten bad names for a boat.'),
@@ -145,8 +145,8 @@ export const cards: Card<Wildcard>[] = [
   timer(114, 60, ['cozy'], 'Shoulder rub, half a minute each way. A hand rub is just as good.', { setting: 'together', heat: 1 }),
   timer(115, 45, ['silly'], 'Mirror each other in slow motion, seated or standing, until someone laughs or time wins.', { setting: 'together', needs: ['movement'] }),
   timer(116, 30, ['playful'], 'Keep a scrap of paper in the air using breath alone, or bat it between you.', { setting: 'together', needs: ['props'] }),
-  timer(117, 60, ['playful'], 'Both hunt for something the same colour, then compare what you found.', { setting: 'apart' }),
-  timer(118, 45, ['romantic'], 'Take turns finishing "When you get here, first we..." until time runs out.', { setting: 'apart', heat: 1, depth: 2 }),
+  timer(117, 60, ['playful'], 'Both spot something of the same colour from where you sit, then compare what you found.', { setting: 'apart', rev: 2 }),
+  timer(118, 45, ['romantic'], 'Take turns finishing "When you get here, first we…" until time runs out.', { setting: 'apart', heat: 1, depth: 2, rev: 2 }),
   timer(119, 60, ['silly'], 'Describe an object near you without naming it. Guess each other’s before time is up.', { setting: 'apart' }),
   timer(120, 30, ['cozy'], 'Same time, two places: both sit still for half a minute, then send one word.', { setting: 'apart' }),
 ];

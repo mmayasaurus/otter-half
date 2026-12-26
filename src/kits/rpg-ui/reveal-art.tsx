@@ -9,28 +9,36 @@ const EDGE = { stroke: 'var(--oh-line-strong)', strokeWidth: 2, strokeLinecap: '
 function Shell({ open, size }: { open: boolean; size: number }): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={{ overflow: 'visible' }}>
-      <path d="M8 36c3 13 12 20 24 20s21-7 24-20c-6 3-10-1-16 2-5 2.5-11 2.5-16 0-6-3-10 1-16-2z" fill="var(--oh-shell-soft)" {...EDGE} />
-      <path d="M20 41c1 5 3 9 6 12M32 42v13M44 41c-1 5-3 9-6 12" stroke="var(--oh-shell)" strokeWidth="1.8" fill="none" strokeLinecap="round" />
-      {open && <circle cx="32" cy="34" r="6" fill="var(--oh-surface)" stroke="var(--oh-pearl)" strokeWidth="2" />}
-      <g className="rpgu-a-lid" style={{ transformOrigin: '32px 38px', transform: open ? 'translateY(-9px) rotate(-16deg)' : undefined }}>
+      <g className="rpgu-a-lid" style={{ transformOrigin: '32px 38px', transform: open ? 'translateY(-14px) rotate(-14deg)' : undefined }}>
         <path d="M8 36C6 20 18 9 32 9s26 11 24 27c-6 3-10-1-16 2-5 2.5-11 2.5-16 0-6-3-10 1-16-2z" fill="var(--oh-shell-soft)" {...EDGE} />
         <path d="M32 11v26M23 13c-3 7-4 15-3 24M41 13c3 7 4 15 3 24M15 19c-2 5-2 11-1 17M49 19c2 5 2 11 1 17" stroke="var(--oh-shell)" strokeWidth="1.8" fill="none" strokeLinecap="round" />
       </g>
+      {open && <><circle cx="33" cy="33" r="7.5" className="fill-pearl-soft dark:fill-pearl" stroke="var(--oh-pearl)" strokeWidth="2" /><path d="M29 32c.5-2 2-3.2 4-3.4" className="stroke-surface dark:stroke-ink" strokeWidth="2" fill="none" strokeLinecap="round" /></>}
+      <path d="M8 36c3 13 12 20 24 20s21-7 24-20c-6 3-10-1-16 2-5 2.5-11 2.5-16 0-6-3-10 1-16-2z" fill="var(--oh-shell-soft)" {...EDGE} />
+      <path d="M20 41c1 5 3 9 6 12M32 42v13M44 41c-1 5-3 9-6 12" stroke="var(--oh-shell)" strokeWidth="1.8" fill="none" strokeLinecap="round" />
     </svg>
   );
 }
 
 function Envelope({ open, size }: { open: boolean; size: number }): JSX.Element {
+  const soft = 'var(--oh-accent-soft)';
+  if (open) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={{ overflow: 'visible' }}>
+        <path d="M7 25 28 5c3-2.5 5-2.5 8 0l21 20z" fill={soft} {...EDGE} />
+        <path d="M14 11c0-1.5 1-2 2-2h32c1 0 2 .5 2 2v34H14z" fill="var(--oh-surface)" {...EDGE} />
+        <path d="M20 16h24M20 22h24M20 28h15" stroke="var(--oh-ink-3)" strokeWidth="2" strokeLinecap="round" />
+        <path d="M7 25l22 17c2 1.5 4 1.5 6 0l22-17v26c0 2-1 3-3 3H10c-2 0-3-1-3-3z" fill={soft} {...EDGE} />
+        <path d="M8 53l17-14M56 53 39 39" {...EDGE} fill="none" />
+      </svg>
+    );
+  }
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" style={{ overflow: 'visible' }}>
-      {open && <path d="M15 14h34v30H15z" fill="var(--oh-surface)" {...EDGE} />}
-      {open && <path d="M21 21h22M21 27h16" stroke="var(--oh-ink-3)" strokeWidth="2" strokeLinecap="round" />}
-      <path d="M7 24c0-2 1-3 3-3h44c2 0 3 1 3 3v27c0 2-1 3-3 3H10c-2 0-3-1-3-3z" fill="var(--oh-accent-soft)" {...EDGE} />
+      <path d="M7 24c0-2 1-3 3-3h44c2 0 3 1 3 3v27c0 2-1 3-3 3H10c-2 0-3-1-3-3z" fill={soft} {...EDGE} />
       <path d="M8 53l19-15M56 53 37 38" {...EDGE} fill="none" />
-      <path
-        d={open ? 'M8 22 28 6c3-2 5-2 8 0l20 16' : 'M8 22l20 18c3 2 5 2 8 0l20-18'} fill={open ? 'none' : 'var(--oh-accent-soft)'} {...EDGE}
-      />
-      {!open && <><circle cx="32" cy="40" r="6.5" fill="var(--oh-accent)" /><path d="M29 40c2-3 4 3 6 0" stroke="var(--oh-surface)" strokeWidth="1.8" fill="none" strokeLinecap="round" /></>}
+      <path d="M8 22l20 18c3 2 5 2 8 0l20-18" fill={soft} {...EDGE} />
+      <circle cx="32" cy="40" r="6.5" fill="var(--oh-accent)" /><path d="M29 40c2-3 4 3 6 0" stroke="var(--oh-surface)" strokeWidth="1.8" fill="none" strokeLinecap="round" />
     </svg>
   );
 }

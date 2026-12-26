@@ -9,11 +9,17 @@ interface ServerState {
   phones: Set<() => void>;
   paid: Set<string>;
   posted: Set<string>;
+  /** Notices lying in someone's inbox, by collapse key. */
+  inbox: Map<string, NotifyOptions>;
+  /** When each nudge key last went out; the service lets one an hour through. */
+  nudged: Map<string, number>;
   clock: number;
 }
 
+export const NUDGE_EVERY_MS = 3_600_000;
+
 export function makeServer(clock = 1_000_000_000): ServerState {
-  return { docs: new Map(), phones: new Set(), paid: new Set(), posted: new Set(), clock };
+  return { docs: new Map(), phones: new Set(), paid: new Set(), posted: new Set(), inbox: new Map(), nudged: new Map(), clock };
 }
 
 export interface FakePhone {
@@ -22,6 +28,7 @@ export interface FakePhone {
   /** The next conditional write reaches the server, but its answer gets lost. */
   loseNextAnswer: boolean;
   grants: GrantRequest[];
+  /** The notices that went out, not the ones the service held back. */
   notices: NotifyOptions[];
   cleared: string[];
   posts: ActivityPost[];
@@ -67,6 +74,7 @@ export function makePhone(
         load: async () => {
           if (session.status !== 'ready') throw new Error('Not signed in');
         },
+        refresh: async () => phone.online,
         set: async (coll: string, id: string, data: unknown, opts?: WriteOpts) => {
           await Promise.resolve();
           const old = server.docs.get(key(coll, id));
@@ -119,11 +127,16 @@ export function makePhone(
       },
       notify: {
         partner: async (options) => {
+          const noticeKey = options.key ?? '';
+          await Promise.resolve();
+          if (server.clock - (server.nudged.get(noticeKey) ?? -Infinity) < NUDGE_EVERY_MS) return null;
+          server.nudged.set(noticeKey, server.clock);
+          server.inbox.set(noticeKey, options);
           phone.notices.push(options);
           return 'notice';
         },
         clear: async (noticeKey) => {
-          phone.cleared.push(noticeKey);
+          if (server.inbox.delete(noticeKey)) phone.cleared.push(noticeKey);
         },
       },
       activity: {

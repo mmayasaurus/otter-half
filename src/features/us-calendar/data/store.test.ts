@@ -40,7 +40,7 @@ vi.mock('@/kits/us-common-kit', async (original) => ({
 import { EVENTS, EXCEPTIONS, SOMEDAY, SURPRISES, exceptionId, type CalEvent, type CalException, type EventFields, type Occ, type Row, type SomedayIdea } from '../model';
 import { buildOcc, expand } from '../logic/expand';
 import { ME, YOU, event, weekly } from '../logic/testkit';
-import { addIdea, cancelOcc, createEvent, currentOcc, endSeriesBefore, moveToSomeday, previewSeries, removeEvent, sayYes, saveOneOff, saveSeries, saveThisOne, trayIdeas } from './store';
+import { addIdea, cancelOcc, createEvent, currentOcc, endSeriesBefore, moveToSomeday, previewSeries, removeEvent, restoreEvent, sayYes, saveOneOff, saveSeries, saveThisOne, trayIdeas } from './store';
 import { createSurprise, revealSurprise, saveSurprise } from './surprise';
 import type { Actor } from './core';
 
@@ -143,8 +143,28 @@ describe('a date night', () => {
     expect(sayYes(currentOcc('d', null)!, { ...me, me: me.partner!, partner: me.me })).toBe(false);
     expect(calls.keep).toHaveLength(1);
     expect(Object.keys(ev('d').data.outcome!.yes!)).toHaveLength(2);
-    removeEvent('d', me);
+    const undo = removeEvent('d', me);
     expect(calls.unkeep).toHaveLength(1);
+    undo();
+    expect(calls.keep).toHaveLength(2);
+  });
+  it('starts afresh on a new day, and gives its keepsake back', () => {
+    put('d', { title: 'Cinema', kind: 'date', day: '2026-06-09' });
+    sayYes(currentOcc('d', null)!, me);
+    const occ = currentOcc('d', null)!;
+    saveOneOff(occ, fieldsOf(occ), { ...fieldsOf(occ), day: '2026-06-12' }, null);
+    expect(calls.unkeep).toHaveLength(1);
+    expect(currentOcc('d', null)!.state).toMatchObject({ outcome: null, happenedAt: null });
+  });
+});
+
+describe('a trip', () => {
+  it('gets its keepsake back when the plan comes back', () => {
+    put('t', { title: 'Dunes', kind: 'trip', day: '2026-06-01', endDay: '2026-06-03', keptAt: 5 });
+    removeEvent('t', me);
+    expect(calls.unkeep).toHaveLength(1);
+    restoreEvent('t');
+    expect(calls.keep).toEqual([expect.objectContaining({ kind: 'trip', title: 'Dunes' })]);
   });
 });
 

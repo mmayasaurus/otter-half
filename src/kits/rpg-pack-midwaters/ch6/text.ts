@@ -8,8 +8,8 @@ export const lines: Record<string, string> = {
   'ch6-c1-split': 'One of you is already sitting. One of you already has the loaf. The current leans one way; the next call goes the other.',
   'ch6-c2-insync': 'Gale writes it once. "Same answer. Saves ink."',
   'ch6-c2-split': 'Gale writes both down and draws a small ferry between them.',
-  'ch6-hh-6': 'Still here. The bread is very good. H. says a week. I said a week last week. We are leaving a page in the wheel so that we will know if we have been here before. H.',
-  'ch6-hh-7': 'We have been here before. We went on in the end. It was no hardship to stay and none to go, which is how you can tell. We stopped writing in this somewhere cold. H. and H.',
+  'ch6-hh-6': 'Still here, and the bread is very good. H. says a week; I said a week last week. We are leaving a page in the wheel, so that we will know if we have been here before. H.',
+  'ch6-hh-7': 'We have been here before, and went on in the end. It was no hardship to stay and none to go, which is how you can tell. We stopped writing in this somewhere cold. H. and H.',
 };
 
 export const regroup: ChapterText['regroup'] = {

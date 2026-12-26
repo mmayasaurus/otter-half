@@ -129,7 +129,8 @@ export function LandedCard({ list, run, rows }: { list: ListRowData; run: LiveRu
   const thanked = useThanks({ about: ref, kind: 'stamp', to: me.id }).length > 0;
   // The shopper has had their own landing; they see this again only when it was noticed.
   if (seen === run.id || !partner || list.isPrivate || (mine && !thanked)) return null;
-  const open = rows.filter(isOpen).slice(0, 5).map((r) => nice(r.data.title));
+  // What the run left behind, not what has been thought of since.
+  const open = rows.filter((r) => isOpen(r) && r.view.lastAdd <= (run.data.endedAt ?? Infinity)).slice(0, 5).map((r) => nice(r.data.title));
   return (
     <Card tone="shell" className="mb-4">
       <div className="flex items-start gap-3">

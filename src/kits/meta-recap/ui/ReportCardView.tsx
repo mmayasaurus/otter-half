@@ -1,10 +1,10 @@
-// One card of a report: a scene, a title, a sentence, and for the number card its figure.
+// One card of a report: a scene, a title, a sentence, for the number card its figure, and the way to where it came from.
 import { useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { celebrate, sfx } from '@/core/fx';
 import { go } from '@/core/nav';
 import type { ReportCard } from '../types';
-import { num, text } from '../strings';
+import { num, text, type StringKey } from '../strings';
 import { Scene } from './Scenes';
 import { useCountUp } from './parts';
 
@@ -24,38 +24,43 @@ function Figure({ n, label, lively, burst }: { n: number; label: string; lively:
 }
 
 const TONE = { moment: 'cove', number: 'adventure', suggestion: 'play', waiting: 'together', new: 'adventure' } as const;
-const LINK_LABEL = { moment: 'btn.seeMoment', number: null, suggestion: 'btn.takeUsThere', waiting: null, new: null } as const;
+
+function linkLabel(card: ReportCard): StringKey {
+  if (card.slot === 'suggestion') return 'btn.takeUsThere';
+  if (card.slot === 'number') return card.link === '/purse' ? 'btn.seePurse' : card.link === '/report' ? 'btn.seeShelf' : 'btn.seeNumbers';
+  return card.key === 'moment.feed' ? 'btn.seeMoment' : 'btn.floatHome';
+}
+
+/** The whole card as one sentence, for the live region of the reveal. */
+export function spokenCard(card: ReportCard): string {
+  const title = card.big === undefined ? card.title : `${num(card.big)} ${card.title}`;
+  return `${title}. ${card.line}`;
+}
 
 export function ReportCardView({ card, lively = false }: { card: ReportCard; lively?: boolean }) {
-  const label = card.key === 'moment.feed' || card.slot === 'suggestion' ? LINK_LABEL[card.slot] : null;
-  const body = (
-    <>
+  const { link } = card;
+  const milestone = card.key.endsWith('.past') || card.key.endsWith('.exact');
+  return (
+    <article data-tone={TONE[card.slot]} data-slot={card.slot} className="oh-card relative overflow-hidden" data-variant="raised" data-pad="none">
       <Scene scene={card.scene} n={card.big} />
-      <div className="flex flex-1 flex-col items-center gap-2 px-5 pt-5 pb-5 text-center">
-        {card.big !== undefined && (
-          <Figure key={card.key} n={card.big} label={card.title} lively={lively} burst={card.key.endsWith('.past')} />
-        )}
+      <div className="flex flex-col items-center gap-2 px-5 pt-5 pb-4 text-center">
+        {card.big !== undefined && <Figure key={card.key} n={card.big} label={card.title} lively={lively} burst={milestone} />}
         <h2 className="font-display text-2xl leading-tight font-semibold text-balance text-ink" aria-hidden={card.big !== undefined || undefined}>
           {card.title}
         </h2>
-        <p className="text-lg leading-snug text-pretty text-ink-2">{card.line}</p>
-        {card.link && label && (
-          <span className="mt-2 inline-flex items-center gap-1 font-bold text-tone">
-            {text(label)}
+        <p className="text-lg leading-snug text-balance text-ink-2">{card.line}</p>
+        {link && (
+          // The button's own ::after covers the card: a tap anywhere follows it, and the heading stays a heading.
+          <button
+            type="button"
+            onClick={() => go(link)}
+            className="inline-flex min-h-11 items-center gap-1 rounded-pill px-3 font-bold text-tone after:absolute after:inset-0 after:content-['']"
+          >
+            {text(linkLabel(card))}
             <ChevronRight size={18} strokeWidth={2.6} aria-hidden="true" />
-          </span>
+          </button>
         )}
       </div>
-    </>
-  );
-  const link = card.link;
-  return (
-    <article data-tone={TONE[card.slot]} data-slot={card.slot} className="oh-card overflow-hidden" data-variant="raised" data-pad="none">
-      {link ? (
-        <button type="button" onClick={() => go(link)} className="flex w-full flex-col text-left">{body}</button>
-      ) : (
-        <div className="flex flex-col">{body}</div>
-      )}
     </article>
   );
 }

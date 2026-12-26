@@ -38,8 +38,7 @@ const h = vi.hoisted(() => {
     update: async (coll: string, id: string, fn: (cur: unknown) => Record<string, unknown> | undefined) => {
       if (world.offline) throw new OfflineError();
       const next = fn(get(coll, id)?.data);
-      if (next === undefined) docs.delete(`${coll}/${id}`);          // exactly what the real SDK does
-      else put(coll, id, next);
+      if (next !== undefined) put(coll, id, next);                   // undefined changes nothing, as in the real SDK
     },
   };
   return {

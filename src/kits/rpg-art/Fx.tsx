@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, JSX, ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
 import { px, useUid } from './render';
@@ -10,6 +10,8 @@ import './rpg-art.css';
 export const FX_MS: Record<FxKind, number> = {
   'splash': 420, 'glow': 600, 'spark': 360, 'knot-undo': 520, 'line-light': 900, 'shell-crack': 480, 'confetti': 1100,
 };
+/** With reduced motion: one still picture that fades. */
+export const FX_STILL_MS = 240;
 export const FX_STILL_DONE_MS = 260;
 const TONE: Record<Exclude<FxKind, 'confetti'>, string> = {
   'splash': '#2F8FB0', 'glow': '#F2B84B', 'spark': '#E2B13C', 'knot-undo': '#C8A46A', 'line-light': '#F2B84B', 'shell-crack': '#F3EBDD',
@@ -150,7 +152,13 @@ function FxRun({ kind, at = [50, 50], size, tone, onDone }: FxProps): JSX.Elemen
   const still = useReducedMotion();
   const done = useRef(onDone);
   const fired = useRef(false);
+  const svg = useRef<SVGSVGElement>(null);
   useEffect(() => { done.current = onDone; }, [onDone]);
+  // The still frame fades here and not in the stylesheet: under reduced motion the platform cuts every CSS animation to
+  // nothing, and the picture would be gone before anyone saw it. A fade is not motion. Without it the frame just stays.
+  useLayoutEffect(() => {
+    if (still) svg.current?.animate?.([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: FX_STILL_MS, fill: 'forwards' });
+  }, [still]);
   useEffect(() => {
     if (fired.current) return undefined;
     const timer = setTimeout(() => {
@@ -161,8 +169,8 @@ function FxRun({ kind, at = [50, 50], size, tone, onDone }: FxProps): JSX.Elemen
   }, [kind, still]);
   const side = px(size, 96);
   return (
-    <svg aria-hidden focusable="false" data-fx={kind} width={side} height={side} viewBox="0 0 64 64" overflow="visible"
-      strokeLinecap="round" strokeLinejoin="round" className={still ? 'rpga-fx rpga-fx-still' : 'rpga-fx'}
+    <svg key={still ? 'still' : 'moving'} ref={svg} aria-hidden focusable="false" data-fx={kind} width={side} height={side} viewBox="0 0 64 64" overflow="visible"
+      strokeLinecap="round" strokeLinejoin="round" className="rpga-fx" data-still={still || undefined}
       style={{ 'left': `${at[0]}%`, 'top': `${at[1]}%`, '--fx-ms': `${FX_MS[kind]}ms` } as CSSProperties}>
       {picture(kind, tone ?? (kind === 'confetti' ? '' : TONE[kind]), still, uid)}
     </svg>

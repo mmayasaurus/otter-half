@@ -30,6 +30,8 @@ export const STATES: { name: string; state: S }[] = [
   { name: 'Both in', state: { ...base, status: 'both', mine: mine({ openToPartner: 'pair', locked: true, teaser: 'soup' }), theirs: theirs({ body: THEIRS, via: 'pair', teaser: 'scarf' }) } },
   { name: 'Both sealed for a day', state: { ...base, status: 'both', opensAt: at + 80 * HOUR, waiting: 'rule', mine: mine(), theirs: theirs() } },
   { name: 'Open', state: { ...base, status: 'revealed', seenAt: at, mine: mine({ openToPartner: 'pair', locked: true }), theirs: theirs({ body: THEIRS, via: 'pair' }) } },
+  { name: 'I deleted mine, then they answered', state: { ...base, status: 'both', mine: mine({ openToPartner: 'released', locked: true, removed: true, body: undefined }), theirs: theirs({ body: THEIRS, via: 'pair' }) } },
+  { name: 'Its day came, only mine is in', state: { ...base, status: 'mine-only', opensAt: at - HOUR, mine: mine({ openToPartner: 'rule', locked: true }) } },
   { name: 'They took theirs back', state: { ...base, status: 'revealed', seenAt: at, mine: mine({ openToPartner: 'pair', locked: true }), theirs: theirs({ removed: true }) } },
 ];
 export const bothIn = (): S => STATES[5]!.state;

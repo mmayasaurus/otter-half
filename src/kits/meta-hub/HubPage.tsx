@@ -37,6 +37,8 @@ function SearchField({ value, onChange }: { value: string; onChange: (q: string)
   return (
     <TextField
       label={t('search.label')} hideLabel type="search" enterKeyHint="search" autoComplete="off" placeholder={t('search.placeholder')}
+      // One clear button, the kit's; the browser would add its own.
+      className="[&_input::-webkit-search-cancel-button]:hidden"
       leading={Search} clearable value={text} onChange={setText}
     />
   );
@@ -64,14 +66,14 @@ function Results({ hits, within, query, onClear }: { hits: HubFeature[]; within?
 
   return (
     <>
-      <p className="font-bold text-ink-2" aria-live="polite">
+      <p className={n === 0 ? 'sr-only' : 'font-bold text-ink-2'} aria-live="polite">
         {n === 1 ? t('count.fit.one') : t('count.fit', { n })}
       </p>
       {n === 0 && (
         <>
           <EmptyState
             icon="🔭" title={searching ? t('search.none.title') : t('filter.none.title')} body={searching ? t('search.none.body') : t('filter.none.body')}
-            action={<Button variant="secondary" onClick={onClear}>{t('btn.clear')}</Button>}
+            action={<Button variant="secondary" onClick={onClear}>{t(searching ? 'btn.clearSearch' : 'btn.clear')}</Button>}
           />
           {ideas.length > 0 && (
             <Section title={t('filter.ideas')}>

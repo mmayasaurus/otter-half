@@ -49,7 +49,7 @@ export function Boat({ crew, named, size = 150, still = false, pose, className }
   pose?: OtterPose; className?: string;
 }): ReactNode {
   const color = useMemberColor();
-  const otter = Math.round(size * (crew.length > 1 ? 0.46 : 0.54));
+  const otter = Math.round(size * (crew.length > 1 ? 0.58 : 0.62));
   return (
     <div className={cx('relative', className)} style={{ width: size, height: size * 0.76 }}>
       <div className={cx('absolute inset-0', !still && 'pvy-bob')}>
@@ -58,11 +58,11 @@ export function Boat({ crew, named, size = 150, still = false, pose, className }
         </div>
         <div className="absolute inset-x-0 flex items-end justify-center" style={{ bottom: size * 0.26 }}>
           {crew.map((c) => (
-            <span key={c.id} className="relative block" style={{ marginInline: crew.length > 1 ? -size * 0.035 : 0 }}>
+            <span key={c.id} className="relative block" style={{ marginInline: crew.length > 1 ? -size * 0.07 : 0 }}>
               <Otter memberId={c.id} size={otter} pose={c.role === 'riding' ? 'sleep-kelp' : (pose ?? 'carry')} animate={!still}
                 label={c.role === 'riding' ? `${named(c.id).name} asleep in the bow` : `${named(c.id).name} in the boat`} />
               {c.role === 'riding' && (
-                <span className="pvy-zz absolute -top-1 right-0 font-display text-sm font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]" aria-hidden="true">zz</span>
+                <span style={{ right: otter * 0.2, top: -otter * 0.04 }} className="pvy-zz absolute font-display text-sm font-bold text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.5)]" aria-hidden="true">zz</span>
               )}
             </span>
           ))}

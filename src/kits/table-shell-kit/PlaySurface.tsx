@@ -6,7 +6,7 @@ import {
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { Badge, Button, EmptyState, IconButton, Skeleton, confirmDialog, cx, promptDialog, toast } from '@/core/ui';
-import { ERROR_TEXT, defaultRules, matchPreset, normalizeRules, ruleChips, useComfort, useResults } from '@/kits/table-core-kit';
+import { defaultRules, ERROR_TEXT, matchPreset, normalizeRules, payFor, ruleChips, useComfort, useResults } from '@/kits/table-core-kit';
 import type { BreakdownLine, Feat, LuckReport, TableEvent, TableSession, TurnRecord } from '@/kits/table-core-kit';
 import { CatchUpBar, Postcard } from './CatchUp';
 import { ComfortSheet } from './ComfortSheet';
@@ -169,7 +169,7 @@ function Surface<S, M, E extends TableEvent, O>(p: PlaySurfaceProps<S, M, E, O> 
   const cut = shared && !s.online;
   const needs = cut ? { disabled: true, hint: STATES.needsConnection } : {};
   const callIt = async (): Promise<void> => {
-    const early = await tooEarly(s, entry?.minCommitsEach ?? 0);
+    const early = await tooEarly(s, entry ? payFor(entry.id, s.presetId).minCommitsEach : 0);
     const body = early
       ? "It's early days, so this one just gets put away. Nobody takes it."
       : s.mode === 'team' ? 'The Tide takes this one.' : `This one goes to ${partnerName}. Well played either way.`;
@@ -249,7 +249,7 @@ function Surface<S, M, E extends TableEvent, O>(p: PlaySurfaceProps<S, M, E, O> 
       {active ? (
         <>
           <CatchUpBar by={catchUp.by} lines={catchUp.lines} step={catchUp.step} total={catchUp.total} onSkip={catchUp.skip} />
-          <div className="min-h-13 bg-tone-soft pb-safe" />
+          <div className="bg-tone-soft pb-safe"><div className="h-13" /></div>
         </>
       ) : (
         <TurnBar

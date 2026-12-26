@@ -36,6 +36,9 @@ export function oklab(hex: string): [number, number, number] {
   ];
 }
 
+/** Dark enough to need help against dark water: a rim, or a ring round the eyes. */
+export const isDark = (hex: string): boolean => oklab(hex)[0] < 0.42;
+
 /** sRGB hex to OKLCH; the hue is in degrees. */
 export function oklch(hex: string): [number, number, number] {
   const [L, a, b] = oklab(hex);

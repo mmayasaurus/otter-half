@@ -2,7 +2,8 @@
 // dictionary reads on each lookup. The rules live in lexicon-core.ts.
 import { link } from '@/core/nav';
 import {
-  LEXICON_LIMITS, assertRemovable, canAskAbout, diffEntries, newestAskFirst, planAsk, planDecide, readEntry,
+  LEXICON_LIMITS, assertRemovable, canAskAbout, diffEntries, newestAskFirst, pendingByAsker, planAsk, planDecide,
+  readEntry,
 } from './lexicon-core';
 import { normalizeWord } from './normalize';
 import { extra } from './platform';
@@ -46,11 +47,21 @@ export function createLexiconStore(p: Platform, inBase: (word: Word) => boolean)
   const listeners = new Set<(event: LexiconEvent) => void>();
   const removing = new Set<Word>();
   const extras = new Set<Promise<void>>();
+  let notices: Promise<void> = Promise.resolve(); // sent and cleared in order: a clear never overtakes its notice
 
   const later = (what: string, run: () => Promise<unknown>): void => {
     const job = extra(what, run).finally(() => extras.delete(job));
     extras.add(job);
   };
+
+  const notice = (what: string, run: () => Promise<unknown>): void =>
+    later(what, () => (notices = notices.then(() => extra(what, run))));
+
+  /** Takes the vouch notice of this asker out of the inbox, unless something is waiting again by then. */
+  const clearNotice = (askerId: string, isCurrent: () => Promise<boolean> = async () => true): void =>
+    notice('clearing the vouch notice', async () => {
+      if ((await isCurrent()) && !pendingByAsker(current.byWord).has(askerId)) await p.notify.clear(vouchKey(askerId));
+    });
 
   const refresh = (): void => {
     const byWord = new Map<Word, LexiconEntry>();
@@ -62,6 +73,7 @@ export function createLexiconStore(p: Platform, inBase: (word: Word) => boolean)
       updatedBy.set(entry.word, doc.updatedBy);
     }
     const changes = diffEntries(current.byWord, byWord);
+    const waitedBefore = pendingByAsker(current.byWord);
     const nextVouched = new Set([...byWord.values()].filter((e) => e.status === 'vouched').map((e) => e.word));
     const vouchedChanged = nextVouched.size !== vouched.size || [...nextVouched].some((word) => !vouched.has(word));
     vouched = nextVouched;
@@ -71,6 +83,12 @@ export function createLexiconStore(p: Platform, inBase: (word: Word) => boolean)
       rev: current.rev + (vouchedChanged ? 1 : 0),
     };
     for (const cb of [...subscribers]) cb();
+
+    if (primed) {
+      // Decided or withdrawn, here or on the other phone: with the last ask of a member gone, so is the notice.
+      const waiting = pendingByAsker(byWord);
+      for (const askerId of waitedBefore.keys()) if (!waiting.has(askerId)) clearNotice(askerId);
+    }
 
     const me = p.session.get().me?.id;
     for (const change of changes) {
@@ -94,6 +112,11 @@ export function createLexiconStore(p: Platform, inBase: (word: Word) => boolean)
         if (identity !== next) return;
         refresh();
         primed = true;
+        // My partner may have withdrawn an ask while this app was closed. An old cache must not decide that.
+        const { partner } = p.session.get();
+        if (partner && !pendingByAsker(current.byWord).has(partner.id)) {
+          clearNotice(partner.id, async () => (await p.db.refresh(LEXICON_COLL)) && identity === next);
+        }
       },
       (error: unknown) => console.warn('[word-kit] the Raft lexicon could not be loaded', error),
     );
@@ -144,8 +167,9 @@ export function createLexiconStore(p: Platform, inBase: (word: Word) => boolean)
       const plan = planAsk({ entries: current.byWord, raw, me: me.id, moduleId, now: p.now(), inBase });
       if (plan.outcome !== 'asked') return plan.outcome;
       await p.db.set(LEXICON_COLL, plan.entry.word, plan.entry);
-      if (plan.notify && p.session.get().partner) {
-        later('the vouch request', () =>
+      if (p.session.get().partner) {
+        // Offered for every ask; the service lets one an hour through and the others ride along silently.
+        notice('the vouch request', () =>
           p.notify.partner({
             feature: moduleId,
             kind: 'nudge',
@@ -182,8 +206,6 @@ export function createLexiconStore(p: Platform, inBase: (word: Word) => boolean)
         );
       }
       refresh();
-      const stillPending = current.entries.some((e) => e.status === 'asked' && e.askedBy !== me.id);
-      if (!stillPending) later('clearing the vouch notice', () => p.notify.clear(vouchKey(entry.askedBy)));
     },
 
     async remove(rawWord) {

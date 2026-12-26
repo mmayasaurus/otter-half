@@ -27,7 +27,8 @@ export function humanize<M>(ranked: Ranked<M>, tune: LevelTuning, rand: () => nu
 
   if (slip) {
     const span = spanOf(tune);
-    const spareLosses = span < 1e8 && best.score > -DECISIVE;
+    // Short of BLUNDER_ANY, a slip never walks into a loss already seen, nor from a slow loss into a faster one.
+    const spareLosses = span < 1e8;
     const slips = list
       .filter((c) => c !== best && c.exact && c.score < best.score && c.score >= best.score - span)
       .filter((c) => !(spareLosses && c.score <= -DECISIVE))

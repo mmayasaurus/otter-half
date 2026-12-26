@@ -26,7 +26,7 @@ const EVAL_LIMIT = DECISIVE - 1;
 export function alphaBeta<S, M>(o: AlphaBetaOptions<S, M>): Strategy<S, M> {
   return makeStrategy(
     'alphaBeta',
-    (tune) => ((tune.depth ?? 4) === 1 ? 'Looks one step ahead.' : `Looks ${tune.depth ?? 4} steps ahead.`),
+    (tune) => ((tune.depth ?? 4) === 1 ? 'Looks one step ahead.' : `Looks up to ${tune.depth ?? 4} steps ahead.`),
     (ctx) => search(o, ctx),
   );
 }

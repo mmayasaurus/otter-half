@@ -34,7 +34,6 @@ Good to know:
 
 ## Differences from the spec
 
-- `?hold=1` is read with `useSearch` from `wouter`; `@/core/nav` has no helper for queries.
 - Tapping a tile replaces `/mosaic` with `/note/:id` instead of adding to the history, so Back never walks through
   every piece I looked at.
 - "Our mosaic" on Home shows the pane in progress, which can be an empty outline right after a pane is finished.

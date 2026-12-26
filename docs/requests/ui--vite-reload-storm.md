@@ -20,3 +20,9 @@ once, pages reload in the middle of `play.mjs` / `shot.mjs` runs and navigations
 
 `check.mjs` now calls the generated file `scoped-types.json`, so a check no longer clears Vite's cache. Part 1
 (`vite.config.ts`) is the lead's; see also `tooling--vite-watch-ignore.md`.
+
+---
+
+## Answer (integration lead)
+
+The `vite.config.ts` part is in place too (`server.watch.ignored`). Closed.

@@ -1,10 +1,10 @@
 // One line of quick add → an event or a Someday idea, and what the bar suggests while typing (spec 4.3).
-import { diffDays, normalizeName, type QuickAddResult } from '@/kits/us-plan-kit';
+import { addDays, diffDays, normalizeName, type QuickAddResult } from '@/kits/us-plan-kit';
 import {
   IDEA_NOTE_MAX, NOTES_MAX, TITLE_MAX, isWrapped, type CalEvent, type LocalDay, type Row, type SomedayIdea,
 } from '../model';
 import { normalizeSeries } from './expand';
-import { addClock } from './time';
+import { clockOf, minutesOf } from './time';
 
 export interface QuickCtx {
   /** the day an undated line lands on: the selected day in Month view, today in Agenda view */
@@ -44,15 +44,19 @@ export function fromQuickAdd(r: QuickAddResult, ctx: QuickCtx): QuickOutcome | n
     data.start = r.time;
     data.tz = ctx.tz;
     if (r.minutes && r.minutes > 0) {
-      const end = addClock(r.time, r.minutes);
-      if (end > r.time) data.end = end;
+      // Up to a day long; one that runs past midnight ends on the next day, as in the editor.
+      const end = minutesOf(r.time) + Math.min(r.minutes, 1440);
+      data.end = clockOf(end % 1440);
+      if (end >= 1440) data.endDay = addDays(data.day, 1);
     }
     if (ctx.defaultRemind !== null) data.remind = [ctx.defaultRemind];
   }
   if (r.note) data.notes = cut(r.note, NOTES_MAX);
   if (r.repeat?.mode === 'schedule') {
-    const s = normalizeSeries(data.day, null, r.repeat);
+    const s = normalizeSeries(data.day, data.endDay, r.repeat);
+    if (!s) return null;
     data.day = s.day;
+    if (s.endDay) data.endDay = s.endDay;
     data.repeat = s.repeat;
   }
   return { type: 'event', data };

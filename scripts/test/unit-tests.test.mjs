@@ -44,3 +44,16 @@ test('results are added up over batches; a batch that hangs is named and costs o
   assert.equal(out.runs[0].notes.length, 1);
   assert.match(out.runs[0].notes[0], /batch 4 of 5\) ran out of time, so these have no result: /);
 });
+
+test('a large batch that runs out of time is run again in quarters, so one hanging file does not cost the others', async () => {
+  const [good, bad, , hangs, after] = files;
+  const seen = [];
+  const out = await runUnitTests({
+    projects: [{ name: 'app', dir: FILES, files: [good, hangs, bad, after] }], workDir: TMP, batchSize: 4, batchMs: 25_000, retryFrom: 4, onBatch: (b) => seen.push(b.batch),
+  });
+  assert.equal(out.ok, false);
+  assert.deepEqual([out.files, out.passed, out.failed], [3, 2, 1]);
+  assert.equal(out.runs[0].notes.length, 1);
+  assert.match(out.runs[0].notes[0], /batch 3 of 5\) ran out of time/);
+  assert.deepEqual(seen, [2, 3, 4, 5]);
+});

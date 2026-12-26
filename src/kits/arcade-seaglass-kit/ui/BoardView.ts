@@ -85,6 +85,11 @@ export class BoardView {
     this.flecks.clear();
   }
   get ready(): boolean { return this.surface !== null; }
+
+  /** Viewport pixels to board pixels. */
+  toBoard(clientX: number, clientY: number): { x: number; y: number } {
+    return this.surface?.toLogical(clientX, clientY) ?? { x: clientX, y: clientY };
+  }
   get playing(): boolean { return this.queue.length > 0; }
 
   /** Everything the painter reads from props. Redraws only when something changed. */

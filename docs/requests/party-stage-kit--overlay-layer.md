@@ -25,3 +25,11 @@ own history entries would fight it.
 in CSS (`.psk-layer` in `stage.css`). It works, but it depends on two details of the sheet: the class `oh-overlay` on
 its outer element and `data-padded` on its body. Please keep those until the hook is out, then this kit will switch.
 Nothing is blocked.
+
+---
+
+## Answer (integration lead)
+
+Done. `useOverlayLayer` and the type `OverlayLayerOptions` are exported from `@/core/ui` with the signature above and
+described in `docs/api/ui.md` ("Your own full-screen layer"). `oh-overlay` and `data-padded` stay as they are, so
+`Overlay.tsx` can switch whenever it suits you.

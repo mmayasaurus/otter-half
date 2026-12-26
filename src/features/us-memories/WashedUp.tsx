@@ -5,9 +5,9 @@ import { motion } from 'motion/react';
 import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { usePref } from '@/core/prefs';
-import { Button, EmptyState, IconButton, Menu, Screen, cx, toast } from '@/core/ui';
+import { Button, IconButton, Menu, Screen, cx, toast } from '@/core/ui';
 import { ReactionRow } from '@/kits/us-common-kit';
-import { FoamLine, TidelineArt } from './art';
+import { EmptyScene, FoamLine, TidelineArt } from './art';
 import { COPY, RESURFACE_HEADERS } from './copy';
 import { useAbout, useDriftwood } from './hooks';
 import { kidOf, pickIndex } from './ids';
@@ -117,7 +117,7 @@ export function TodayScreen(): ReactElement {
   return (
     <Screen title={COPY.washed} subtitle={longDay(ctx.today)}>
       {count === 0 ? (
-        <EmptyState icon={<TidelineArt />} title="A quiet day on the water" body="Nothing from this date yet. Today could be the one that comes back next year." />
+        <EmptyScene art={<TidelineArt />} title="A quiet day on the water" body="Nothing from this date yet. Today could be the one that comes back next year." />
       ) : (
         <ul className="flex flex-col gap-3">
           {echoes.map((e) => <li key={e.k.id + e.rank}><EchoCard echo={e} wide /></li>)}

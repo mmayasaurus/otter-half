@@ -1,20 +1,23 @@
 // The next three milestones, on the page.
 import { useMemo, type ReactElement } from 'react';
 import { useNav } from '@/core/nav';
-import { Button, Card, Section } from '@/core/ui';
+import { Button, Card, formatDate, Section } from '@/core/ui';
 import { useKeyDates, useUs, type KeyDate, type LocalDay, type Milestone } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
 import { diff } from '../days';
 import { aheadList, milestoneNote } from '../milestoneView';
-import { figure, plural, weekdayDate } from '../words';
+import { figure, noonOf, plural, weekdayDate, weekdayName } from '../words';
 import { MilestoneRow } from './rows';
 
 export function AheadRow({ m, since, today, dates, highlight, onClick }: { m: Milestone; since: LocalDay; today: LocalDay; dates: readonly KeyDate[]; highlight?: boolean; onClick?(): void }): ReactElement {
   const days = diff(today, m.day);
+  const note = milestoneNote(m, { since, today, dates });
+  // Most notes name the weekday, so the date beside them need not.
+  const date = note.includes(weekdayName(m.day)) ? formatDate(m.day, noonOf(today)) : weekdayDate(m.day, today);
   return (
     <MilestoneRow
       m={m}
-      subtitle={<>{weekdayDate(m.day, today)}<br />{milestoneNote(m, { since, today, dates })}</>}
+      subtitle={`${date} · ${note}`}
       trailing={<span className="nums whitespace-nowrap">in {figure(days)} {plural(days, 'day')}</span>}
       highlight={highlight}
       onClick={onClick}

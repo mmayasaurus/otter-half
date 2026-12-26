@@ -1,6 +1,6 @@
 // "Turn on nudges": what will ring, in full, before the phone's own question. Only ever opened by a tap.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { Bell, Gift, Moon, Newspaper } from 'lucide-react';
 import { defineStrings, LABEL, shortName, timeLabel, useNames } from '@/core/copy';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
@@ -71,6 +71,22 @@ function blockedBy(s: PushSnapshot): 'unsupported' | 'needs-install' | 'denied' 
   return null;
 }
 
+/** Whether the end of the promise is still out of sight. */
+function useMoreBelow(end: RefObject<HTMLElement | null>, present: boolean): boolean {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = end.current;
+    if (!present || !el || typeof IntersectionObserver === 'undefined') return;
+    const watch = new IntersectionObserver((seen) => setMore(!seen.at(-1)!.isIntersecting));
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      setMore(false);
+    };
+  }, [end, present]);
+  return more;
+}
+
 export function ExplainerView({ moment, onDone, store, platform, partner, quietHours, look }: ExplainerViewProps) {
   const snap = useSyncExternalStore(store.subscribe, store.get, store.get);
   const still = useReducedMotion();
@@ -85,7 +101,8 @@ export function ExplainerView({ moment, onDone, store, platform, partner, quietH
     if (done.current) return;
     done.current = true;
     setOpen(false);
-    setTimeout(() => onDone(result), LEAVE_MS);
+    // Closed while the phone was still asking: whatever has been answered by then is the truth.
+    setTimeout(() => onDone(phase === 'asking' && result === 'not-asked' ? store.get().state : result), LEAVE_MS);
   };
 
   useEffect(() => {
@@ -114,8 +131,10 @@ export function ExplainerView({ moment, onDone, store, platform, partner, quietH
   const settled: PushState = denied ? 'denied' : phase === 'on' ? 'subscribed' : phase === 'almost' ? 'lapsed' : (blocked ?? 'not-asked');
   const scene: SignalScene = denied ? 'denied' : phase === 'on' || blocked === 'subscribed' ? 'on' : phase === 'asking' ? 'asking' : 'idle';
   const asksNow = !denied && !blocked && (phase === 'intro' || phase === 'asking');
+  const end = useRef<HTMLParagraphElement>(null);
+  const more = useMoreBelow(end, asksNow);
 
-  let title: ReactNode = t(`signal.sheet.head.${moment}`, { partner });
+  let title: string = t(`signal.sheet.head.${moment}`, { partner });
   let body: ReactNode = null;
   if (denied) {
     title = t('signal.denied.head');
@@ -140,7 +159,7 @@ export function ExplainerView({ moment, onDone, store, platform, partner, quietH
           ))}
         </ul>
         <p className="mt-4 text-pretty text-ink">{t('signal.sheet.foot')}</p>
-        <p className="mt-1 text-sm text-ink-2">{t('signal.sheet.change')}</p>
+        <p ref={end} className="mt-1 text-sm text-ink-2">{t('signal.sheet.change')}</p>
       </>
     );
   }
@@ -152,29 +171,30 @@ export function ExplainerView({ moment, onDone, store, platform, partner, quietH
       open={open}
       onClose={() => finish(settled)}
       tone="cove"
-      label={t('signal.sheet.cta')}
+      label={title}
       footer={
         asksNow ? (
-          <div className="grid gap-2">
+          <div className="ps-foot">
+            <Button size="lg" variant="secondary" onClick={() => finish('not-asked')} disabled={phase === 'asking'}>{LABEL.notNow}</Button>
             <Button
-              size="lg" block onClick={turnOn}
+              size="lg" onClick={turnOn}
               disabled={phase === 'asking' || snap.key !== 'ready' || snap.worker !== 'ready'}
               icon={<SignalLamp size={24} bob={phase === 'asking'} />}
             >
               {t('signal.sheet.cta')}
             </Button>
-            <Button size="lg" block variant="secondary" onClick={() => finish('not-asked')} disabled={phase === 'asking'}>{LABEL.notNow}</Button>
           </div>
         ) : phase === 'on' ? undefined : (
           <Button size="lg" block onClick={() => finish(settled)}>{LABEL.gotIt}</Button>
         )
       }
     >
-      <div data-still={still} data-phase={blocked ?? phase} className={phase === 'on' ? 'pb-6' : ''}>
+      <div data-still={still} data-phase={blocked ?? phase} className={phase === 'on' ? 'ps-sheet pb-6' : 'ps-sheet'}>
         {/* beside the close button, not under it */}
-        <div className="-mt-6"><SignalOtter look={look} scene={scene} /></div>
-        <h2 className="mt-4 text-balance text-center font-display text-[1.4rem] leading-tight text-ink">{title}</h2>
+        <div className="ps-sheet__art"><SignalOtter look={look} scene={scene} /></div>
+        <h2 className="ps-sheet__head mt-3 text-balance text-center font-display text-[1.4rem] leading-tight text-ink">{title}</h2>
         {body}
+        {asksNow && <div className="ps-more" data-on={more} aria-hidden="true" />}
         <p className="sr-only" aria-live="polite">{live}</p>
       </div>
     </Sheet>

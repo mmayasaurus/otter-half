@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURES, UNLISTED, hub, make } from './__fixtures__/manifests';
 import { hash32 } from './seed';
-import { NEW_FOR_MS, isNew, rankFeatures, surprisePick, surprisePool } from './suggest';
+import { NEW_FOR_MS, firstPick, isNew, rankFeatures, surprisePick, surprisePool } from './suggest';
 import type { HubFeature, RankSignals, SuggestCtx } from './types';
 
 const HOUR = 3_600_000;
@@ -71,6 +71,23 @@ describe('Surprise us', () => {
   it('is the highest hash for the seed and roll', () => {
     const want = [...pool].sort((a, b) => hash32(`me|7|${b.id}`) - hash32(`me|7|${a.id}`))[0];
     expect(surprisePick(pool, 'me', 7, [])).toBe(want);
+  });
+  it('never opens on the same pick twice a day, until every one has had its turn', () => {
+    always((seed) => {
+      let firsts: string[] = [];
+      const shown: string[] = [];
+      for (let roll = 0; roll < 12; roll++) {
+        const next = firstPick(pool, seed, roll, firsts);
+        firsts = next.firsts;
+        shown.push(next.pick!.id);
+      }
+      for (const round of [0, 3, 6, 9]) expect(new Set(shown.slice(round, round + 3)).size).toBe(3);
+      shown.slice(1).forEach((id, i) => expect(id).not.toBe(shown[i])); // not across two rounds either
+    });
+  });
+  it('remembers other pages’ first picks, and copes with a pool of one or none', () => {
+    expect(firstPick([pool[0]], 'me', 1, ['us-x', 'word-a'])).toEqual({ pick: pool[0], firsts: ['us-x', 'word-a'] });
+    expect(firstPick([], 'me', 0, ['us-x'])).toEqual({ pick: null, firsts: ['us-x'] });
   });
   it('widens a short list, skips utilities and my two latest opens', () => {
     const lists = make('us-lists', { featurable: false });

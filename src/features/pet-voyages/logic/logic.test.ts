@@ -84,8 +84,9 @@ describe('boarding', () => {
   it('offers earlier months until the Raft itself is behind us', () => {
     const born = Date.UTC(2026, 4, 9);
     expect(monthsLeft(['2026-07', '2026-06'], {}, born)).toBe(true);
-    expect(monthsLeft(['2026-07', '2026-06', '2026-05', '2026-04'], { '2026-05': 1 }, born)).toBe(true);
-    expect(monthsLeft(['2026-05', '2026-04', '2026-03'], { '2026-05': 1 }, born)).toBe(false);
+    expect(monthsLeft(['2026-07', '2026-06', '2026-05'], { '2026-05': 1 }, born)).toBe(true);
+    expect(monthsLeft(['2026-05', '2026-04'], { '2026-05': 1 }, born)).toBe(false); // a new Raft has nothing earlier
+    expect(monthsLeft(['2026-05', '2026-04'], { '2026-04': 1 }, born)).toBe(true);
     expect(monthsLeft(['2026-07', '2026-06'], {}, undefined)).toBe(true);
   });
   it('shortens trips only in fast mode', () => {

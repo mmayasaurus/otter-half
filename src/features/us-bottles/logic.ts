@@ -1,7 +1,7 @@
 // Every rule of Bottle Notes, pure (spec section 4). Time, zones and people always come in as arguments.
 import { rng } from '@/core/gamekit';
 import { nextKeyDate, type KeyDate } from '@/kits/us-common-kit';
-import { canOpen, type RevealRule } from '@/kits/us-seal-kit';
+import type { RevealRule } from '@/kits/us-seal-kit';
 import {
   LIMITS, isDrop, metaOf,
   type Bottle, type BottleDraft, type BottleMeta, type DraftRule, type LabelIdea, type LocalDay, type PaperId, type RuleKind,
@@ -11,6 +11,12 @@ import { dayDiff, isDay, isTime, zonedInstant } from './time';
 // ------------------------------------------------------------------------------------------------- small text
 
 export const hasInk = (text: string | undefined | null): boolean => /\S/.test(text ?? '');
+
+/** At most `max` characters with its lines kept, never ending in half an emoji. */
+export function clipTo(s: string, max: number): string {
+  const cut = s.slice(0, max);
+  return cut.length < s.length && /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
 
 /** Trimmed, one line, at most `max` characters, ending in "…" when something was cut. */
 export function trimTo(s: string, max: number): string {
@@ -206,13 +212,15 @@ export function readyInstant(e: Pick<Bottle, 'rule'>, tz: string): number | unde
   return undefined;
 }
 
+/** Openness is the kit's word (`state`), judged by its guarded clock: moving the phone's clock moves no bottle, and the
+ *  bay can never call a bottle ready that the opening sheet would refuse. */
 export interface BayGroups { ready: Bottle[]; whenever: Bottle[]; onTheWay: Bottle[] }
-export function bayGroups(envelopes: Bottle[], now: number, today: LocalDay, tz: string): BayGroups {
+export function bayGroups(envelopes: Bottle[], tz: string): BayGroups {
   const out: BayGroups = { ready: [], whenever: [], onTheWay: [] };
   for (const e of envelopes) {
     if (isDrop(e) || e.state === 'opened') continue;
     if (e.rule.type === 'reader-choice') out.whenever.push(e);
-    else if (canOpen(e, now, today)) out.ready.push(e);
+    else if (e.state === 'openable') out.ready.push(e);
     else out.onTheWay.push(e);
   }
   const at = (e: Bottle): number => readyInstant(e, tz) ?? 0;

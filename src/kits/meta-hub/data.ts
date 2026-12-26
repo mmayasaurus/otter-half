@@ -194,9 +194,9 @@ async function deliver(inviteId: string, a: { at: number; how: 'joined' | 'later
       return { ...cur, state: a.how, answeredAt: now() };
     });
   } catch (err) {
-    if (err instanceof OfflineError) return; // stays in the queue; HubRuntime sends it on reconnect
-    forget(inviteId, a.at);
-    if (err !== STOP) throw err;
+    // STOP: there is nothing left to answer. Offline or refused, the answer stays in the queue, and HubRuntime
+    // sends it again at the next connection.
+    if (err === STOP) forget(inviteId, a.at);
     return;
   }
   forget(inviteId, a.at);
@@ -211,9 +211,10 @@ export async function answerInvite(invite: HubInvite, how: 'joined' | 'later'): 
   const answer = { at: invite.at, how };
   setPref(ANSWERS_PREF, { ...readAnswers(), [invite.id]: answer });
   const mine = db.get<HubInvite>(INVITES, ownId(myId(), invite.featureId));
-  const jobs = [deliver(invite.id, answer, how === 'joined'), resolveInviteNotice(invite.featureId)];
-  // We had both invited each other: joining one settles the other.
-  if (how === 'joined' && mine?.data?.state === 'open') jobs.push(db.merge(INVITES, mine.id, { state: 'joined', answeredAt: now() }).then(() => undefined));
+  // We had both invited each other: joining one settles the other, and the bottle it sent.
+  const crossed = how === 'joined' && mine?.data?.state === 'open';
+  const jobs = [deliver(invite.id, answer, how === 'joined'), resolveInviteNotice(invite.featureId, crossed ? 'both' : 'me')];
+  if (crossed) jobs.push(db.merge(INVITES, mine.id, { state: 'joined', answeredAt: now() }).then(() => undefined));
   await Promise.all(jobs);
 }
 

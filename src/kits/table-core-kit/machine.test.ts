@@ -217,9 +217,11 @@ describe('ids and lists', () => {
     expect(first.every((d) => d.coll === 'table-chess.turns')).toBe(true);
     expect(tidyPlan([{ matchId: 'long', data: row({}), turnIds: turnIds.slice(0, 10) }], now)).toHaveLength(12);
     expect(tidyPlan([
-      { matchId: 'open', data: row({ status: 'active' }), turnIds: [] }, { matchId: 'open2', data: row({ status: 'active' }), turnIds: [], missing: true },
+      { matchId: 'open', data: row({ status: 'active' }), turnIds: [] },
       { matchId: 'new', data: row({ finishedAt: now - 59 * day }), turnIds: [] },
     ], now)).toEqual([]);
     expect(tidyPlan([{ matchId: 'lost', data: row({ finishedAt: now }), turnIds: [], missing: true }], now)).toEqual([{ coll: 'table-core-kit.index', id: 'lost' }]);
+    // a row whose match is gone goes too, even when it says the match is being played
+    expect(tidyPlan([{ matchId: 'ghost', data: row({ status: 'active' }), turnIds: [], missing: true }], now)).toEqual([{ coll: 'table-core-kit.index', id: 'ghost' }]);
   });
 });

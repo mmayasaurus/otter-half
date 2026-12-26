@@ -60,6 +60,8 @@ export interface Dictionary {
   isFamiliar(word: Word): boolean;
   /** Exact match on the deny list; works for non-dictionary strings too. */
   isDenied(word: Word): boolean;
+  /** Denied itself, or a plural, tense or similar form of a denied word. Never true for a familiar word. */
+  isDeniedForm(word: Word): boolean;
   /** Obscure enough to collect. Always false in scope 'five'. */
   isDeepFind(word: Word): boolean;
   tierOf(word: Word): 'common' | 'familiar' | 'all' | 'lexicon' | null;

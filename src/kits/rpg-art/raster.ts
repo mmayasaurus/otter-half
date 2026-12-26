@@ -7,10 +7,10 @@ import { composeHero, composePortrait } from './rig/compose';
 import { toSvgString } from './rig/tree';
 import type { Pose, SvgNode } from './types';
 
-/** Least-recently-used map; `onEvict` lets bitmaps free their memory. */
+/** Least-recently-used map. */
 export class Lru<V> {
   private readonly map = new Map<string, V>();
-  constructor(private readonly max: number, private readonly onEvict?: (v: V) => void) {}
+  constructor(private readonly max: number) {}
   get size(): number { return this.map.size; }
   get(key: string): V | undefined {
     const v = this.map.get(key);
@@ -20,11 +20,7 @@ export class Lru<V> {
   set(key: string, v: V): void {
     this.map.delete(key);
     this.map.set(key, v);
-    while (this.map.size > this.max) {
-      const [oldest, gone] = this.map.entries().next().value!;
-      this.map.delete(oldest);
-      this.onEvict?.(gone);
-    }
+    while (this.map.size > this.max) this.map.delete(this.map.keys().next().value!);
   }
   delete(key: string): void { this.map.delete(key); }
 }
@@ -32,14 +28,21 @@ export class Lru<V> {
 export const artKey = (look: HeroLook, gearArt: readonly Id[]): string =>
   String(hash32(`${stableStringify(normalizeLook(look))}|${gearArt.join(',')}`));
 
+/** A class means nothing outside the app's stylesheet. */
+const bare = ({ attrs: { class: _c, ...attrs }, children, ...node }: SvgNode): SvgNode =>
+  ({ ...node, attrs, ...(children ? { children: children.map(bare) } : {}) });
+
+/** A bitmap cannot overflow like the figure on the page does, so its window leaves room for a hare's ears. */
+export const FIGURE_BOX = '-2 -4 68 68';
+
 /** One figure as a standalone SVG document. No animation, fixed ids. */
 export function heroSvgString(look: HeroLook, gearArt: readonly Id[], o: { pose?: Pose; crop?: 'figure' | 'portrait'; px?: number } = {}): string {
   const root: SvgNode = o.crop === 'portrait'
     ? composePortrait({ look, gearArt, uid: 'b', disc: mix(normalizeLook(look).palette.accent, '#8FB9B4', 0.45) })
     : composeHero({ look, gearArt: [...gearArt], pose: o.pose ?? 'idle', uid: 'b', animate: false, shadow: true });
   const side = o.px ?? 96;
-  const { class: _rim, ...attrs } = root.attrs;
-  return toSvgString({ ...root, attrs: { xmlns: 'http://www.w3.org/2000/svg', width: side, height: side, ...attrs } });
+  const viewBox = o.crop === 'portrait' ? root.attrs.viewBox! : FIGURE_BOX;
+  return toSvgString(bare({ ...root, attrs: { xmlns: 'http://www.w3.org/2000/svg', width: side, height: side, ...root.attrs, viewBox } }));
 }
 
 const urls = /* @__PURE__ */ new Lru<string>(64);
@@ -50,7 +53,8 @@ export function heroThumbUrl(look: HeroLook, gearArt: readonly Id[]): string {
   return url;
 }
 
-const bitmaps = /* @__PURE__ */ new Lru<Promise<ImageBitmap>>(48, (p) => { p.then((b) => b.close(), () => undefined); });
+// Dropped, never closed: a caller may still be drawing the oldest one, and a closed bitmap throws in its canvas.
+const bitmaps = /* @__PURE__ */ new Lru<Promise<ImageBitmap>>(48);
 
 async function rasterise(svg: string, side: number): Promise<ImageBitmap> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -74,8 +78,8 @@ async function rasterise(svg: string, side: number): Promise<ImageBitmap> {
 }
 
 /**
- * A figure as a bitmap for canvases, `px` CSS pixels at the screen's density. Cached: do not close() it, and draw it
- * soon after you get it (the 49th different figure frees the oldest). Rejects when the browser cannot decode it.
+ * A figure as a bitmap for canvases, `px` CSS pixels at the screen's density. Shared through a cache of 48, so do not
+ * close() it; it stays valid for as long as you keep it. Rejects when the browser cannot decode it.
  */
 export function heroBitmap(look: HeroLook, gearArt: Id[], px: number): Promise<ImageBitmap> {
   const css = Number.isFinite(px) && px > 0 ? px : 96;

@@ -1,7 +1,7 @@
 // Key dates, days together and milestones — pure rules (spec 4.3).
 import { addDays, addMonths, addYears, daysInMonth, diff, format, parse } from './days';
 import { FUN_MILESTONES } from './content/funMilestones';
-import type { KeyDate, LocalDay, Milestone, Occurrence } from './types';
+import type { Keepsake, KeyDate, LocalDay, Milestone, Occurrence } from './types';
 
 export const TOGETHER_SINCE_ID = 'together-since';
 
@@ -97,6 +97,26 @@ export function nextMilestone(since: LocalDay, today: LocalDay): Milestone | nul
  */
 export function milestonesToNotice(since: LocalDay, today: LocalDay): Array<Milestone & { fires: boolean }> {
   return markFiring(milestones(since, addDays(today, -6), today));
+}
+
+/** What to do about a kept milestone when "together since" is not what it was when it was kept. */
+export type MilestoneRepair = { id: string; day: LocalDay } | { id: string; remove: true };
+
+/**
+ * Milestones the kit kept by itself follow the date: one that falls on another day moves there, one that has not come
+ * yet goes, unless somebody has added a line, words or photos to it. Then it is theirs, and only its day can move.
+ */
+export function repairMilestones(kept: Array<Pick<Keepsake, 'id' | 'day' | 'source' | 'deletedAt' | 'sides' | 'photos' | 'body'>>, since: LocalDay, today: LocalDay): MilestoneRepair[] {
+  const days = new Map(allMilestones(since).map((m) => [m.id, m.day]));
+  const out: MilestoneRepair[] = [];
+  for (const k of kept) {
+    if (k.source?.module !== 'us-common-kit' || k.source.kind !== 'milestone' || k.deletedAt != null) continue;
+    const day = days.get(k.source.id);
+    if (!day || day === k.day) continue;
+    if (day <= today) out.push({ id: k.id, day });
+    else if (!k.body && !k.photos?.length && !Object.keys(k.sides ?? {}).length) out.push({ id: k.id, remove: true });
+  }
+  return out;
 }
 
 /** Flags the first (highest-priority) milestone of each day in an already sorted list. */

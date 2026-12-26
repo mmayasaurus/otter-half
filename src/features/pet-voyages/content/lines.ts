@@ -13,7 +13,7 @@ export const SEND_OFF_LINES: readonly string[] = [
   '{name} saluted the anchor line. The anchor line took it well.',
   '{Place} has been warned.',
   '{name} asked the tide for a lift and the tide said yes.',
-  'Paddle in, whiskers forward. {name} {are} on the way.',
+  'Paddle in, whiskers forward. {name} is on the way.',
   'Nobody has ever left the Float with such good posture.',
 ];
 
@@ -44,7 +44,7 @@ export const AWAY_LINES: Readonly<Record<Leg, readonly string[]>> = {
     '{name} is rehearsing the story. It gets better each time.',
     'Following the smell of home kelp, whiskers first.',
     'The current is doing the work. {name} is taking the credit.',
-    'Something in the satchel is dripping. {name} {are} calling it atmosphere.',
+    'Something in the satchel is dripping. {name} is calling it atmosphere.',
     'Waving at the headland, in case the headland waves back.',
     'Round the last point, with the good news held in both paws.',
   ],
@@ -67,12 +67,12 @@ export const HOMECOMING_LINES: readonly string[] = [
   'The boat bumped the Float. Somebody is very pleased with {themself}.',
   'Home. First the story, then a snack. {name} was firm on the order.',
   '{name} smells of salt and success.',
-  'One boat, one otter shape, one suspiciously lumpy satchel.',
+  'One boat, damp to the rim, and one suspiciously lumpy satchel.',
   'The rope is tied in a knot of {name}\'s own invention. It may be permanent.',
   '{name} came in sideways, which counts.',
   'A long shake, a small rainbow, and {name} is back on the Float.',
   '{Place} sends its regards, and some sand.',
-  '{name} {have} a face that says: ask me. Ask me now.',
+  '{name} has a face that says: ask me. Ask me now.',
 ];
 
 export const MATCH_LINES: readonly string[] = [

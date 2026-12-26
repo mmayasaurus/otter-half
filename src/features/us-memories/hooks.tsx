@@ -2,7 +2,7 @@
 import { createContext, use, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { get, set } from 'idb-keyval';
 import { blobs, newId, useCollection, useSpace } from '@/core/sdk';
-import { useInbox } from '@/core/services';
+import { day, useInbox } from '@/core/services';
 import { useKeepsakes, useUs, type Keepsake } from '@/kits/us-common-kit';
 import { useSealedPairs } from '@/kits/us-seal-kit';
 import { pairIdOf } from './ids';
@@ -10,7 +10,7 @@ import type { Pair } from './logic';
 import { COLL, ID, PAIR_OPTIONS, type KeepsakeMeta, type Laugh, type SideBody } from './model';
 import { Outbox, type OutboxItem } from './outbox';
 import { releaseUrls } from './photos';
-import { isOffline, landPhotos, type Ctx } from './store';
+import { isOffline, landPhotos, photoLimit, type Ctx } from './store';
 import { useSwitches, useVault, useWashed, type Washed } from './washed';
 
 // --------------------------------------------------------------------------------------------- the one outbox
@@ -29,7 +29,7 @@ export function outboxFor(space: string, me: string): Outbox {
       upload: (photo, opts) => blobs.upload(photo, opts),
       remove: (id) => blobs.remove(id),
       land: (target, photos, info) => landPhotos(target, photos, info, (kid) => findKeepsake(kid)),
-      online, isOffline, newKey: newId, release: releaseUrls,
+      online, isOffline, limitOf: photoLimit, today: () => day.today(), newKey: newId, release: releaseUrls,
     })));
   }
   return box;
@@ -41,6 +41,8 @@ export interface Driftwood {
   ctx: Ctx;
   outbox: Outbox;
   waiting: readonly OutboxItem[];
+  /** today's uploads are used up; the rest go tomorrow */
+  resting: boolean;
   /** the timeline: nothing tucked away */
   list: Keepsake[];
   tucked: Keepsake[];
@@ -65,6 +67,7 @@ export function DriftwoodProvider({ children }: { children: ReactNode }): ReactN
   const switches = useSwitches();
   const outbox = outboxFor(space, me.id);
   const waiting = useSyncExternalStore(outbox.subscribe, outbox.snapshot, outbox.snapshot);
+  const resting = useSyncExternalStore(outbox.subscribe, outbox.resting, outbox.resting);
 
   const list = useMemo(() => all.filter((k) => !k.hidden), [all]);
   const washed = useWashed(list, laughs, today);
@@ -76,8 +79,8 @@ export function DriftwoodProvider({ children }: { children: ReactNode }): ReactN
   }, [byId]);
 
   const value = useMemo<Driftwood>(() => ({
-    ctx: { me, partner, today }, outbox, waiting, list, tucked: all.filter((k) => k.hidden), byId, metas, pairs, laughs, washed, switches, loading,
-  }), [me, partner, today, outbox, waiting, list, all, byId, metas, pairs, laughs, washed, switches, loading]);
+    ctx: { me, partner, today }, outbox, waiting, resting, list, tucked: all.filter((k) => k.hidden), byId, metas, pairs, laughs, washed, switches, loading,
+  }), [me, partner, today, outbox, waiting, resting, list, all, byId, metas, pairs, laughs, washed, switches, loading]);
   return <Context value={value}>{children}</Context>;
 }
 

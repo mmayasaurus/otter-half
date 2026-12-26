@@ -12,7 +12,7 @@ import { TouchButton } from './TouchRow';
 import { useTouchCaption } from './useCaption';
 
 /** Petal centres, relative to the hub, in px. */
-const PETAL: Record<TouchId, readonly [number, number]> = { chirp: [-122, -44], coo: [-50, -142], chuckle: [50, -142], whistle: [122, -44] };
+const PETAL: Record<TouchId, readonly [number, number]> = { chirp: [-122, -44], coo: [-50, -162], chuckle: [50, -162], whistle: [122, -44] };
 
 export function TouchWheel({ open, onClose }: { open: boolean; onClose(): void }) {
   const p = port();

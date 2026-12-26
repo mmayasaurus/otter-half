@@ -120,12 +120,10 @@ export function planBoarding(
 }
 
 /**
- * Is it worth offering an earlier month? Not once the two oldest loaded months are empty and lie before the Raft
- * itself (`months` runs from new to old).
+ * Is it worth offering an earlier month? `months` runs from new to old. Not once the oldest one loaded lies before the
+ * Raft itself and holds nothing: there is nothing further down.
  */
 export function monthsLeft(months: readonly string[], countOf: Readonly<Record<string, number>>, raftSince: number | undefined): boolean {
-  const oldest = months.slice(-2);
-  const empty = oldest.every((m) => !countOf[m]);
-  const before = oldest.every((m) => raftSince !== undefined && m < utcMonth(raftSince));
-  return !(empty && before) && (raftSince === undefined || (months[months.length - 1] ?? '') > prevMonth(utcMonth(raftSince), 2));
+  const oldest = months[months.length - 1] ?? '';
+  return raftSince === undefined || oldest >= utcMonth(raftSince) || Boolean(countOf[oldest]);
 }

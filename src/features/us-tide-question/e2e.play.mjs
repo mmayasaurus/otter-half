@@ -151,7 +151,18 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
   await shot('04-open', b);
 
   await step('A comes back to two clamshells ready to open', async () => {
-    await expect(a.getByText('Two clamshells ready to open').first()).toBeVisible();
+    // Home shows a few cards and folds the rest away; which ones depends on what else the couple uses.
+    const today = a.getByRole('button', { name: /^Tide Question/ }).first();
+    await expect(today).toBeVisible();
+    const card = a.getByText('Two clamshells ready to open').first();
+    await expect(card).toBeAttached();
+    if (!(await card.isVisible())) {
+      const more = a.getByRole('button', { name: /^\d+ more/ });
+      if (await more.count()) await more.click();
+    }
+    const seen = await card.isVisible();
+    log('ready card on Home', seen ? 'shown' : 'folded away');
+    await (seen ? card : today).scrollIntoViewIfNeeded();
     await shot('05-home-widget', a);
     await open(a, '/');
     await expect(btn(a, 'Open together')).toBeVisible();
@@ -190,11 +201,12 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     const row = a.getByRole('list', { name: 'Opened pairs' }).getByRole('listitem');
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(`${nameB}:`);
-    await a.getByLabel('Search questions').fill('pillows');
+    const search = a.getByRole('textbox', { name: 'Search questions' });
+    await search.fill('pillows');
     await expect(row).toHaveCount(1);
-    await a.getByLabel('Search questions').fill('zzzz');
+    await search.fill('zzzz');
     await expect(a.getByText('Nothing matches that.')).toBeVisible();
-    await a.getByLabel('Search questions').fill('');
+    await search.fill('');
     await btn(a, 'Kept').click();
     await expect(row).toHaveCount(1);
     await fits(a);

@@ -1,4 +1,4 @@
-// Envelope: pure rules (spec 4.3). `now` is the SDK's server time and `today` is day.key(now()).
+// Envelope: pure rules (spec 4.3). `now` is server time and `today` the local day it falls on.
 import type { Json } from '@/core/sdk';
 import { formatTime } from '@/core/ui';
 import type { UsRef } from '@/kits/us-common-kit';
@@ -159,12 +159,21 @@ function opensSoonest(e: Envelope<unknown>): number | undefined {
   return undefined;
 }
 
-/** When the next `at` envelope of a collection opens; undefined when none is waiting. */
+/** When a rule with a date or a time opens on this phone (a day begins at local midnight); undefined for the others. */
+export function ruleOpensAt(rule: RevealRule | undefined): number | undefined {
+  if (rule?.type === 'at') return rule.when;
+  if (rule?.type !== 'on-day') return undefined;
+  const [y, m, d] = rule.day.split('-').map(Number);
+  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1).getTime();
+}
+
+/** When the next dated or timed envelope of a collection opens; undefined when none is waiting. */
 export function nextOpeningAt(entries: Iterable<EnvelopeEntry<unknown>>, now: number): number | undefined {
   let next: number | undefined;
   for (const { main } of entries) {
-    if (!main || main.rule?.type !== 'at' || main.rule.when <= now) continue;
-    if (next === undefined || main.rule.when < next) next = main.rule.when;
+    const at = ruleOpensAt(main?.rule);
+    if (at === undefined || at <= now) continue;
+    if (next === undefined || at < next) next = at;
   }
   return next;
 }

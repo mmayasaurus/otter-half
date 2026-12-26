@@ -1,6 +1,7 @@
 // Per-member preferences shared by every word game.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMySetting } from '@/core/services';
+import { db } from '@/core/sdk';
+import { settings, useMySetting } from '@/core/services';
 import type { KeyboardLayout } from './types';
 
 export interface WordPrefs {
@@ -43,27 +44,37 @@ export function useCalmMode(): [boolean, (v: boolean) => void] {
 }
 
 const FIRST_VISIT_DELAY_MS = 400;
+/** where the services keep useMySetting values */
+const MY_SETTINGS = 'core.mysettings';
 
 /** Drives a feature's HowToSheet: opens by itself on the first visit, on demand afterwards. */
 export function useHowTo(moduleId: string): { open: boolean; show(): void; hide(): void; firstVisit: boolean } {
-  const [seen, setSeen] = useMySetting<boolean>(`word-play-kit.howto.${moduleId}`, false);
-  const [open, setOpen] = useState(false);
+  const key = `word-play-kit.howto.${moduleId}`;
+  const [seen, setSeen] = useMySetting<boolean>(key, false);
+  const [sheet, setSheet] = useState<'shut' | 'greeting' | 'asked'>('shut');
   const firstVisit = seen !== true;
+  // Offline on a new phone, the news that this player has been here before can still come late.
+  if (sheet === 'greeting' && !firstVisit) setSheet('shut');
   const latest = useRef(firstVisit);
   useEffect(() => {
     latest.current = firstVisit;
   });
   useEffect(() => {
-    // The delay also gives the local cache time to answer, so returning players never see a flash of it.
-    const timer = setTimeout(() => {
-      if (latest.current) setOpen(true);
-    }, FIRST_VISIT_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [moduleId]);
-  const show = useCallback(() => setOpen(true), []);
+    let left = false;
+    const delay = new Promise<void>((resolve) => setTimeout(resolve, FIRST_VISIT_DELAY_MS));
+    // Nobody is greeted before this phone has read what it knows about them. Signed out there is nothing to read.
+    const read = db.load(MY_SETTINGS).catch(() => undefined);
+    void Promise.all([delay, read]).then(() => {
+      if (!left && settings.getMine<boolean>(key, false) !== true) setSheet((now) => (now === 'shut' ? 'greeting' : now));
+    });
+    return () => {
+      left = true;
+    };
+  }, [key]);
+  const show = useCallback(() => setSheet('asked'), []);
   const hide = useCallback(() => {
-    setOpen(false);
+    setSheet('shut');
     if (latest.current) save(() => setSeen(true));
   }, [setSeen]);
-  return { open, show, hide, firstVisit };
+  return { open: sheet === 'asked' || (sheet === 'greeting' && firstVisit), show, hide, firstVisit };
 }

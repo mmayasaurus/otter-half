@@ -47,6 +47,11 @@ function DuelRoom({ partner }: { partner: Member }) {
   const { online } = usePresence();
   const [last, setLast] = useState<RoundScore | null>(null);
 
+  // Their score reaches the side that washed over a moment after its own card is up.
+  const stood = useCallback((seed: number, theirs: number) => {
+    setLast((now) => (now?.seed === seed ? { ...now, theirs } : now));
+  }, []);
+
   // Being "away" only counts once presence has had a moment to arrive.
   const [alone, setAlone] = useState(false);
   useEffect(() => {
@@ -73,7 +78,7 @@ function DuelRoom({ partner }: { partner: Member }) {
 
   if (link.status === 'idle' && alone && link.rounds.length === 0) return <Away name={partner.name} />;
   if (link.status === 'idle' || link.status === 'waiting' || (ended && (settled || !last))) return <LiveLobby link={link} onSolo={exit} />;
-  return <DuelRound link={link} partner={partner} last={last} onRound={setLast} onQuit={exit} />;
+  return <DuelRound link={link} partner={partner} last={last} onRound={setLast} onStood={stood} onQuit={exit} />;
 }
 
 function Away({ name }: { name: string }) {
@@ -114,8 +119,9 @@ function MiniWell({ view, partner }: { view: DuelView | undefined; partner: Memb
 
 // ---------------------------------------------------------------- one round after another
 
-function DuelRound({ link, partner, last, onRound, onQuit }: {
-  link: Link; partner: Member; last: RoundScore | null; onRound: (r: RoundScore) => void; onQuit: () => void;
+function DuelRound({ link, partner, last, onRound, onStood, onQuit }: {
+  link: Link; partner: Member; last: RoundScore | null; onRound: (r: RoundScore) => void;
+  onStood: (seed: number, score: number) => void; onQuit: () => void;
 }) {
   const nav = useNav();
   const me = useMe();
@@ -157,7 +163,7 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
     if (ending.current === seed) return;
     ending.current = seed;
     const now = linkRef.current;
-    if (!survived) now.send({ k: 'washed', score: sim.score });
+    now.send({ k: survived ? 'stood' : 'washed', score: sim.score });
     now.finishRound({ score: sim.score, survived });
     setOverSeed(seed);
     onRound({ seed, mine: sim.score, theirs, iSurvived: survived, solo: now.solo === true });
@@ -171,11 +177,15 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
       sfx.tone(130, 0.3, { type: 'sine', volume: 0.5 });
       setSay(SAY.incoming(e.rows));
     } else if (e.k === 'washed') {
-      if (ending.current === seed) return; // the two splashes crossed: the kit compares scores
+      if (ending.current === seed) {
+        onStood(seed, e.score); // the two splashes crossed: the kit compares scores
+        return;
+      }
       sfx.play('success', { volume: 0.7 });
       finish(true, e.score);
-    } else if (e.k === 'pause') setTheyPaused(e.on);
-  }), [onEvent, sim, seed, finish]);
+    } else if (e.k === 'stood') onStood(seed, e.score);
+    else if (e.k === 'pause') setTheyPaused(e.on);
+  }), [onEvent, sim, seed, finish, onStood]);
   // The durable result says the same as the message, should the message never arrive.
   const washedFirst = link.partnerResult?.survived === false;
   useEffect(() => {
@@ -254,18 +264,20 @@ function DuelRound({ link, partner, last, onRound, onQuit }: {
         paneHeight={link.solo ? 0 : PANE_HEIGHT}
         pane={link.solo ? undefined : (
           <div className="h-full [&>div]:h-full">
-            <PartnerPane status={status} label={theirs ? formatScore(spec, pictureOf(theirs).score) : partner.name}>
+            <PartnerPane status={status} label={formatScore(spec, pictureOf(theirs).score)}>
               <MiniWell view={theirs} partner={partner} />
             </PartnerPane>
           </div>
         )}
         onEvents={onEvents} onStep={onStep}
-        overlay={card ?? (status === 'countdown' ? (
+        overlay={!card && status === 'countdown' ? (
           <p className="rounded-card bg-surface p-3 text-sm font-bold shadow-card">
             {me.name}: {COPY.comfort[level]}<br />{partner.name}: {COPY.comfort[theirLevel]}
           </p>
-        ) : undefined)}
+        ) : undefined}
       />
+      {/* Above the shell's count, which runs in the middle while this is being read. */}
+      {card && <div className="pointer-events-none absolute inset-x-0 top-[9%] z-40 mx-auto w-full max-w-xs px-4 text-center">{card}</div>}
       {held && longPause && (
         <HoldingYourSpot
           status="partner-away" graceMs={0} onKeepWaiting={() => setPatience((n) => n + 1)}

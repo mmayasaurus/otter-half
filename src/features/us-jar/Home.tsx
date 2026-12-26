@@ -38,6 +38,7 @@ export function Home(): ReactElement {
   const [yours, setYours] = useState(false);
   const [reveal, setReveal] = useState<{ id: string; open: boolean; turned: boolean } | null>(null);
   const [flying, setFlying] = useState<ThanksView | null>(null);
+  const [mountedAt] = useState(now);
   const mosaicCard = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -89,8 +90,9 @@ export function Home(): ReactElement {
             rocking={jarDay && offered}
             dropIds={drops}
             onLand={(ids) => {
-              const own = ids.some((id) => all.find((t) => t.id === id)?.from === me.id);
-              clink(own);
+              // Glass that was only slow to load falls in without a sound; what has just been given clinks.
+              const heard = all.filter((t) => ids.includes(t.id) && (t.id === dropped || t.at >= mountedAt));
+              if (heard.length) clink(heard.some((t) => t.from === me.id));
               if (dropped && ids.includes(dropped)) setDropped(null);
             }}
           />

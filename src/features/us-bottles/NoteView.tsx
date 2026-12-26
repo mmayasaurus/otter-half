@@ -4,14 +4,14 @@ import { now } from '@/core/sdk';
 import { notify } from '@/core/services';
 import { useNav } from '@/core/nav';
 import { useReducedMotion } from '@/core/fx';
-import { Button, EmptyState, Menu, Screen, Skeleton, confirmDialog, formatDay, toast } from '@/core/ui';
+import { Button, EmptyState, Menu, Screen, Skeleton, confirmDialog, toast } from '@/core/ui';
 import { OpenEnvelopeSheet, describeRule, sealErrorMessage } from '@/kits/us-seal-kit';
 import { BottleArt, bobStyle } from './Bottle';
 import { NOT_YET_LINES } from './copy';
 import { ReaderLetter, WriterLetter, useLetterMenu } from './LetterView';
 import { pickLine } from './logic';
 import { NOTES, metaOf, routes, type Bottle } from './model';
-import { dayWord } from './Paper';
+import { dayWord, onDay } from './Paper';
 import { noticeKey, onOpened, quietly, takeBack } from './store';
 import { useBottle, useDates, useNotesLoading, useRemoved, useSeenNotices, useTick, type Us } from './useNotes';
 
@@ -109,7 +109,7 @@ export function NoteView({ id, us }: { id: string; us: Us }): ReactElement {
         <h2 className="font-display text-2xl text-balance">{e.label}</h2>
         {line.toLowerCase() !== e.label.toLowerCase() && <p className="font-bold text-ink-2">{line}</p>}
         {!openable && <p className="text-ink-2">{pickLine(e.id, 'not-yet', NOT_YET_LINES)}</p>}
-        <p className="text-sm text-ink-3">Set adrift {formatDay(e.createdAt)}</p>
+        <p className="text-sm text-ink-3">Set adrift {onDay(e.createdAt)}</p>
       </div>
       <OpenBottle id={id} open={opening} us={us} onClose={() => setOpening(false)} />
     </Screen>

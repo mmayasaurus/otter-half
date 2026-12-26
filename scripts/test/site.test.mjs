@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ROOT, rmrf, run, uniqueTag } from '../lib/util.mjs';
-import { openSite, scenarioTexts, siteEntries } from '../lib/site.mjs';
+import { openSite, scenarioTexts, siteEntries, siteScreens } from '../lib/site.mjs';
 
 const TMP = path.join(ROOT, '.tmp', 'tooling', `site-${uniqueTag()}`);
 const LOGIC = 'src/features/meta-harness-demo/logic.ts';
@@ -29,6 +29,33 @@ test('siteEntries: finds demo pages and source files a scenario names, and nothi
   const pattern = siteEntries(null, ['import(`/src/features/${id}/logic.ts`)']);
   assert.ok(pattern.includes(LOGIC), 'a template stands for every module that has the file');
   assert.ok(siteEntries(null, ['import(`/src/features/meta-harness-demo/${name}.ts`)']).every((f) => !f.includes('.test.')), 'tests are never part of it');
+});
+
+test('siteScreens: the module itself and the features its scenario names', () => {
+  assert.deepEqual(siteScreens('src/features/meta-harness-demo', ["goto(a, '/f/us-chat')", 'not-a-feature']), ['meta-harness-demo', 'us-chat']);
+  assert.deepEqual(siteScreens('src/core/ui', []), []);
+});
+
+test('a build is used again while the module is unchanged and built anew when it is not', async () => {
+  // Its own folder is what is watched for changes, so nobody else's work can disturb this test.
+  const own = path.relative(ROOT, TMP).split(path.sep).join('/');
+  const watched = path.join(TMP, 'watched.ts');
+  fs.writeFileSync(watched, 'export {};');
+  const options = { entries: [LOGIC], screens: ['meta-harness-demo'], own };
+  const first = await openSite(options);
+  first.close();
+  if (first.problems.length) return; // half-written files somewhere: such a build is never kept
+  assert.equal(first.reused, undefined);
+  const second = await openSite(options);
+  assert.equal((await fetch(second.url)).status, 200);
+  second.close();
+  assert.ok(second.reused >= 0, 'the second run takes the build of the first');
+
+  fs.writeFileSync(watched, 'export const changed = true;');
+  fs.utimesSync(watched, new Date(), new Date(Date.now() + 5000));
+  const third = await openSite(options);
+  third.close();
+  assert.equal(third.reused, undefined, 'a changed file means a new build');
 });
 
 test('scenarioTexts: follows relative imports once, also in a circle', () => {

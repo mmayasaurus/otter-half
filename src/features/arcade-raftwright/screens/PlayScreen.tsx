@@ -11,7 +11,7 @@ import { GAME_ID, bankSection, checkMilestones, saveRun, slotFor, tidyRuns, useS
 import { unpackBoard } from '../logic/deck';
 import { hasOpenLash } from '../logic/fleet';
 import { RULES_VERSION } from '../logic/rules';
-import { closeRun, laySolo, openRun, resultOf, takeBack, turnBundle } from '../logic/runs';
+import { closeRun, isOtherState, laySolo, openRun, resultOf, takeBack, turnBundle } from '../logic/runs';
 import type { RunDoc, Variant } from '../logic/types';
 import { HOW_TO_STEPS } from '../view/art';
 import { EndBanner } from '../view/EndBanner';
@@ -93,16 +93,29 @@ interface BoardProps {
   onFree: () => void;
 }
 
-/** Waits for the saved run, then hands it to the game exactly once. */
+/**
+ * Waits for the saved run, then hands it to the game. The cached copy can be a move behind the server's (the app was
+ * closed right after a placement, or I played on another phone): the newer deck takes over until this one is touched.
+ */
 function Board(props: BoardProps) {
   const slot = slotFor(props.variant, props.context);
   const saved = useSavedRun(slot);
-  const [first, setFirst] = useState<{ run: RunDoc | undefined } | null>(null);
-  if (!first && !saved.loading) setFirst({ run: saved.run });
-  return first ? <Game {...props} slot={slot} saved={first.run} /> : <DeckSkeleton />;
+  const [first, setFirst] = useState<{ run: RunDoc | undefined; n: number } | null>(null);
+  if (!first && !saved.loading) setFirst({ run: saved.run, n: 0 });
+  const reopen = useCallback((run: RunDoc) => setFirst((f) => ({ run, n: (f?.n ?? 0) + 1 })), []);
+  return first ? <Game key={first.n} {...props} slot={slot} saved={first.run} latest={saved.run} onNewer={reopen} /> : <DeckSkeleton />;
 }
 
-function Game({ me, variant, context, seed, onFree, slot, saved }: BoardProps & { slot: Slot; saved: RunDoc | undefined }) {
+interface GameProps extends BoardProps {
+  slot: Slot;
+  /** The run to open. */
+  saved: RunDoc | undefined;
+  /** The stored run as it is now. */
+  latest: RunDoc | undefined;
+  onNewer: (run: RunDoc) => void;
+}
+
+function Game({ me, variant, context, seed, onFree, slot, saved, latest, onNewer }: GameProps) {
   const nav = useNav();
   const [comfort] = useComfort(GAME_ID);
   const best = useBests(GAME_ID, variant).mine?.score;
@@ -115,11 +128,18 @@ function Game({ me, variant, context, seed, onFree, slot, saved }: BoardProps & 
   const field = useRef<PlayfieldHandle>(null);
   const clock = useRef(performance.now());
 
+  const touched = useRef(false);
   const commit = useCallback((next: RunDoc): void => {
+    touched.current = true;
     current.current = next;
     setRun(next);
     saveRun(me.id, slot, next);
   }, [me.id, slot]);
+
+  useEffect(() => {
+    // Newer means: neither what was opened nor what this game has written itself.
+    if (!touched.current && latest && isOtherState(latest, current.current) && (!saved || isOtherState(latest, saved))) onNewer(latest);
+  }, [latest, saved, onNewer]);
 
   const cheerFleet = useCallback(() => checkMilestones((n) => toast(copy.fleet.milestoneToast(n), { icon: '🛶', tone: 'good', key: 'rw-fleet' })), []);
 

@@ -306,6 +306,8 @@ function Round() {
   const { me, partner } = useKitPeople();
   const [endsAt, setEndsAt] = useState(() => now() + 60_000);
   const [soon] = useState(() => now() + 8_000);
+  // The next full five minutes, so two phones count down to the same moment.
+  const [shared] = useState(() => Math.ceil((now() + 60_000) / 300_000) * 300_000);
   const [paused, setPaused] = useState(false);
   const [expired, setExpired] = useState(0);
   const howTo = useHowTo('word-play-kit-demo');
@@ -323,6 +325,7 @@ function Round() {
           <div className="flex flex-wrap items-center gap-3">
             <RoundTimer endsAt={endsAt} paused={paused} size="sm" onExpire={() => undefined} />
             <RoundTimer endsAt={soon} size="sm" onExpire={() => undefined} />
+            <RoundTimer endsAt={shared} size="sm" label="Shared clock" onExpire={() => undefined} />
             <Button size="sm" variant="secondary" onClick={() => setPaused((p) => !p)}>{paused ? 'Go on' : 'Pause'}</Button>
             <Button size="sm" variant="secondary" onClick={() => setEndsAt(now() + 60_000)}>Again</Button>
           </div>

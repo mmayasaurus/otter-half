@@ -146,8 +146,14 @@ the union are ordinary shared documents, so someone who inspects the database ca
   by side across two deals) and `quiet` (this deck finishes without a ceremony, so `decksCompleted` leaves it out).
 - **The reshuffle guard** is read from the seen entries of the finished tide, not from `last`: `last` moves with every deal, and
   the order of a tide must not.
-- **Very small decks.** When every repeatable card is among the last 20 dealt, the trail shrinks to half the pool instead of
-  dealing nothing. Otherwise `deal` can return fewer cards than `available()` says.
+- **Small pools.** When a filter leaves 20 cards or fewer, all of them can be among the last 20 dealt. Then a card may come back
+  after half of the pool has had another turn, so that a round still gets the number of cards it asked for.
+- **Before the partner joins** a bottle waits: `deal` never washes one up for its own author while the Raft has one member.
+- **The ceremony's sentence** names the tide ("The second tide is in", "Tide 4 is in") and mentions bottles only when the deck
+  takes them and has some. The spec has one fixed sentence that promises bottles to every deck.
+- **Closing the ceremony** first lets the water run out (0.8 seconds, less with reduced motion). Only then does
+  `justCompletedCycle` turn false and `onClose` run. If its screen is left in between, it counts as seen.
+- **Bottle text** loses characters nobody can see (zero-width spaces and the like). A text of nothing else is too short.
 - **Loading.** `useResolved().cards` is empty until its status is `ready`. A deck is `loading` until this phone knows its Warm
   switch. The very first deal waits up to 1.2 seconds for the server's documents, so that a new phone does not repeat cards.
 - **Resting** also covers cards about a shared home or a long history once those facts are switched off, and every card of a warm
@@ -169,4 +175,5 @@ the union are ordinary shared documents, so someone who inspects the database ca
 
 `node scripts/check.mjs party-deck-kit` runs the type check and the unit and component tests (an in-memory Raft with offline
 phones in `testing/`). `node scripts/play.mjs party-deck-kit` plays acceptance item 20 on two phones with the real Worker, then
-the Warm switch, retire and the ceremony.
+the Warm switch, retire and undo, and a tide both phones finish while one is offline: 10 XP and one feed line in all, one
+ceremony each. A small phone runs in the light and a large one in the dark.

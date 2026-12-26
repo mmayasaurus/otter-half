@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROFILE_DEFAULTS, cleanPatch, guessFromLocale, planQuiet, planSeed, readProfile, zoneDrift } from './profileRules';
+import { PROFILE_DEFAULTS, cleanPatch, earliestSince, guessFromLocale, planQuiet, planSeed, readProfile, zoneDrift } from './profileRules';
 
 describe('readProfile', () => {
   it('answers the defaults for nothing and for rubbish', () => {
@@ -32,6 +32,8 @@ describe('cleanPatch', () => {
       .toEqual({ togetherSince: null, apartMode: true, jarDay: 3, places: { m1: { label: 'Lisbon', tz: 'Europe/Lisbon', followDevice: true } } });
   });
   it('drops bad days, weekdays and zones, cuts labels to 40, and an empty label removes it', () => {
+    for (const slip of ['0002-06-10', '0202-06-10', '1899-12-31']) expect(cleanPatch({ togetherSince: slip })).toEqual({});
+    expect(earliestSince('2026-12-25')).toBe('1946-12-25');
     expect(cleanPatch({ togetherSince: '2023-02-30', jarDay: 8 as never, places: { m1: { tz: 'Mars/Base' } } })).toEqual({});
     expect(cleanPatch({ places: { m1: { label: 'x'.repeat(60) } } })).toEqual({ places: { m1: { label: 'x'.repeat(40) } } });
     expect(cleanPatch({ places: { m1: { label: ' ' } } })).toEqual({ places: { m1: { label: null } } });

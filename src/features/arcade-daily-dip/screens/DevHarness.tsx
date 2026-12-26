@@ -1,6 +1,6 @@
 // Development only: App.tsx imports this behind import.meta.env.DEV. A bench that makes real dips without playing a
 // game (the two-phone scenario uses it), and still previews of states that take days to reach: /dev?view=<screen>:<state>:<twist>,
-// for example reveal:pair-seen:split, card:sealed, beach, rope.
+// for example reveal:pair-seen:split, card:sealed, beach, rope, strip.
 import { useState } from 'react';
 import { useNav } from '@/core/nav';
 import { useMe, usePartner } from '@/core/sdk';
@@ -16,6 +16,7 @@ import { CeremonyScreen } from '../sections/Ceremony';
 import { RopeCard } from '../sections/KelpTugCard';
 import { ShorelineStrip } from '../sections/ShorelineStrip';
 import { TodayCard } from '../sections/TodayCard';
+import Widget from '../Widget';
 import { Beach } from './ShorelineScreen';
 
 /** Keeps the day it was opened on, like a game that is still running at midnight: that one run may land a day late. */
@@ -57,7 +58,7 @@ function sampleDip(raftDay: string, state: DipState, twist?: string): Dip {
   const pair = state.startsWith('pair');
   const view: DailyView = {
     raftDay, gameId: game.id, variantId: variant.id, seed: 1, rulesVersion: 1, closed: false, canPlay: state === 'open',
-    mine: state.startsWith('open') || state === 'unavailable' ? undefined : entry(12_400), theirs: pair ? entry(7_001, twist !== 'late') : undefined,
+    mine: state.startsWith('open') || state === 'unavailable' ? undefined : entry(12_400), theirs: pair && twist !== 'gone' ? entry(7_001, twist !== 'late') : undefined,
     theirsIn: pair || state === 'open-partner-in', revealed: pair, pairScore: pair && twist !== 'unrated' ? 80 : undefined,
     split: twist === 'split', mixedRules: twist === 'mixed',
   };
@@ -91,6 +92,7 @@ function Previews({ name }: { name: string }) {
           />
         ))}
         {kind === 'rope' && <ShorelineStrip days={days} />}
+        {kind === 'strip' && [0, 1, 5].map((n) => <div key={n}><ShorelineStrip days={days.slice(0, n)} /></div>)}
       </div>
     </Screen>
   );
@@ -101,7 +103,10 @@ export function DevHarness() {
   if (view) return <Previews name={view} />;
   return (
     <Screen title="Dip test bench">
-      <TestDip />
+      <div className="flex flex-col gap-4">
+        <TestDip />
+        <Card padded="sm"><Widget /></Card>
+      </div>
     </Screen>
   );
 }

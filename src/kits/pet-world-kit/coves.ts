@@ -85,7 +85,7 @@ const ROWS: Row[] = [
   },
 ];
 
-export const HIDDEN_COVES: HiddenCove[] = ROWS.map((row, i) => ({ ...row, order: i + 1, itemSet: [...(COVE_ITEMS[row.id] ?? [])] }));
+export const HIDDEN_COVES: HiddenCove[] = /* @__PURE__ */ ROWS.map((row, i) => ({ ...row, order: i + 1, itemSet: [...(COVE_ITEMS[row.id] ?? [])] }));
 
 /** Tides together at which word of the first cove arrives. */
 export const FIRST_COVE_TIDES = 10;

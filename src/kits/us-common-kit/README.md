@@ -66,7 +66,8 @@ useUsNumbers(): Record<UsNumber, number>                                 // for 
 
 ```ts
 useKeyDates(q?: { includeRemoved? }): KeyDate[]     // next first; past one-offs last; includes 'together-since'
-saveKeyDate(d: KeyDateInput): Promise<string>       // with an id it patches; '' when the day or title is unusable
+saveKeyDate(d: KeyDateInput): Promise<string>       // with an id it patches; '' when the day or title is unusable,
+                                                    // or 'together-since' is before 1900
 removeKeyDate(id) / restoreKeyDate(id): Promise<void>
 nextOccurrence(d, today): Occurrence                // also exported as nextKeyDate
 daysTogether(since, today): number
@@ -137,7 +138,8 @@ if (!r.ok) toast('This one stays between you two');
 useThread(ref): Comment[]                            // oldest first
 useThreadCount(ref): number
 postComment(ref, { text? , sticker? }): Promise<string>   // the id, '' when there is nothing to post
-removeComment(id): Promise<void>                     // my own; with my last one gone, so is the partner's notice
+removeComment(id, { undoMs? }?): Promise<void>       // my own; with my last one gone, so is the partner's notice,
+                                                     // at once or once `undoMs` has passed without an Undo
 <ReactionRow target={ref} palette? size? align? />
 useReactions(ref): { mine?, theirs? }
 react(ref, emoji | null): Promise<void>              // the same emoji again clears it
@@ -149,7 +151,8 @@ react(ref, emoji | null): Promise<void>              // the same emoji again cle
 giveThanks(t: ThanksInput): Promise<string>          // '' when unusable
 takeBackStamp(about) / openThanks(id): Promise<void>
 canOpenThanks(t, today): boolean
-useThanks(q?: ThanksQuery): ThanksView[]             // sealed: true hides the words from their reader
+useThanks(q?: ThanksQuery): ThanksView[]             // sealed: true hides the words from their reader; asking by
+                                                     // `about` leaves sealed notes out for them
 <ThanksStamp about to compact? />                    // draws the right side for whoever is looking
 <CurrentChips value onChange />
 CARE_CURRENTS
@@ -225,10 +228,13 @@ All shared unless marked private. Only the kit writes these.
 | `us-common-kit.marks` | `m.<kind>.<hash>` | `{ k, d }`, one per keyed moment |
 
 Synced settings per person: `us-common-kit.threadSeen`, `us-common-kit.waveSeenAt`. On the device only: daily moment
-counts, the housekeeping guards, "keep my zone" answers, and a copy of `waveSeenAt`.
+counts, the housekeeping guards, "keep my zone" answers, a copy of `waveSeenAt`, and which inbox lines this phone sent.
 
-Once a day, when online and caught up, `useUs()` seeds my place, keeps and announces milestones of the last seven days,
-and deletes my expired sky and drafts, my waves older than a week, and dates and keepsakes removed over 30 days ago.
+`profile.sinceSetAt` is stamped by the kit whenever `togetherSince` changes. The sheet saves a date after a pause, on blur
+or when it closes, never while it is being typed.
+
+Once a day, when online and caught up, `useUs()` seeds my place, keeps and announces milestones of the last seven days
+(for a date that has stood overnight), and deletes my expired sky and drafts, my waves older than a week, and dates and keepsakes removed over 30 days ago.
 
 ## What the platform does and does not do
 
@@ -252,7 +258,15 @@ Changed:
   inboxes, so my open sheet would delete the line waiting for a partner who has not read my comment.
 - The feed line of a milestone links to `/f/us-almanac/milestone/<id>`, which has the screen. The keepsake's source, the
   reward keys and the marks stay under `us-common-kit`.
-- Milestones are checked again whenever "together since" changes, not only once a day.
+- A changed "together since" is not acted on until the next local day, and at least six hours later. A slip that is put
+  right the same day therefore pays, posts and keeps nothing. A milestone that falls on the day the date is set is
+  noticed the next morning (the Almanac celebrates it at once by itself). The same check moves milestones kept earlier to
+  the days they now fall on, and deletes those that have not come yet unless somebody has written on them.
+- A milestone's reward and feed line stay keyed by its id alone, as the Almanac expects: once for the two of you, ever.
+  If a wrong date stands overnight and pays for a milestone, the real one is still kept and celebrated, but not paid again.
+- A stamp pays and counts once per thing stamped, however often it is taken back and given again.
+- Taking a comment or a stamp back removes only the line I sent, never the partner's line waiting in my inbox.
+- Text is cut between whole characters, and a shortened title in the feed ends in "…".
 - Housekeeping waits until the phone is online and caught up, so that "no profile yet" is never a guess.
 - `list.packed` always asks for its Pearl. The Lists spec wants it only when both people packed; the kit cannot know.
 
@@ -272,3 +286,6 @@ node scripts/play.mjs us-common-kit        # two phones on the demo page
 The demo is `/src/kits/us-common-kit/dev/demo.html` on the dev server; `?only=thanks,sky` shows some parts and
 `?theme=dark` fixes the theme. Rules live in the `*Rules.ts` files and are pure; stores carry them out. `testing/` is an
 in-memory SDK shared by both people, for this kit's own tests.
+
+Put any sheet or dialog that hangs off a small button inside `ui/Overlay.tsx`: React would otherwise pass the taps in it
+on to a tappable row around the button.

@@ -57,17 +57,23 @@ in 5 to 8, a Snarl 65 to 100 in 9 to 12.
 
 **Scenes.** Start with a section that has beats; reach every section; put nothing after an unconditional `goto`, `choice`, `crossroads` or
 `check`. A choice needs one option without `if` or `needs`. A Crossroads has two to four options. A scene marked `together` needs a beat that takes two,
-unless it is a tie-up; a `pull` belongs only in a tie-up. A check names its `setback`, `mixed` and `clean` sections. `est` is in seconds, up to 600.
+unless it is a tie-up; a `pull` belongs only in a tie-up. A check names its `setback`, `mixed` and `clean` sections. `est` is in seconds, 10 to 600.
 
 **Quests.** No circles, and the main quest must be finishable from an empty flag set. A flag that is read but never written, or written but
 never read, is a review matter.
 
 **Loot.** Never Shells, Pearls or Bond XP. Weights of 1 or more, no circles, something for every Calling, and a family's keep in its tables.
 
+**Banter.** Every set has at least one exchange without `a` and `b`: it is what a pair hears when nothing else suits them.
+
+**Pictures.** Give every Loose End and Snarl of yours a line in `extras.looks`. It is the alt text.
+
+**Rule cards.** "Every other round" is only true of a rule that needs 2 Focus when nothing else in the list spends or stalls. Play it out first.
+
 **Camp vignettes.** `withGuest` is an option id of any chapter's `pickLists`, or an NPC id.
 
 **Your own fields.** `extras` on a pack, scene, camp or option, plus `beats`, `questIds`, `festival`, `tending` and `tendingSceneIds` on a chapter
-and `endCards` on a pull, may hold any plain JSON. A new key anywhere else is an error: ask for it.
+and `endCards` on a pull, may hold any plain JSON. Words in there are checked like any line. A new key anywhere else is an error: ask for it.
 
 ## Words
 
@@ -89,7 +95,7 @@ buttons, toasts and cards. `{hero}` in spotlight text, `{star}` in feed lines. `
 - No pronouns for the heroes, ever. For the cast they are a review matter. Never husband, wife, boyfriend, girlfriend and the like.
 - "Host", "guest", "carry", "behind" and "catch up" are review matters: fine about a position, not about a person.
 - Prompts assume nothing: no shared home, marriage, children, alcohol, religion, money or ability, and no fishing for complaints.
-- US spelling, no apostrophe or emoji in a name, no double spaces.
+- US spelling, no apostrophe or emoji in a name, no double spaces, no asterisks: nothing here is markup.
 - Retired words and real product names are on a list in `testing/words.ts`. Check one string with `lintText('…', 'button')`.
 
 How everybody talks is in `cast.md`.

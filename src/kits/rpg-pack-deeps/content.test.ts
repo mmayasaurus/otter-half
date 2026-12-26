@@ -5,12 +5,13 @@ import { collectIds, gateParty, mergeLocks, validateAll, type IdLock, type LintA
 import { buildIndex, rollLoot, type Beat, type CallingId, type ChapterPack, type Id, type SceneDef } from '@/kits/rpg-engine';
 import { ART_IDS } from '@/kits/rpg-art';
 import { WORLD_ART_IDS, WORLD_ART_PLANNED } from '@/kits/rpg-art-world';
-import coreLockJson from '../rpg-content/ids.lock.json';
 import { factSets, reads, strings, walk, writes, type Path } from './_walk.test-util';
 import lockJson from './ids.lock.json';
+import { isFoul } from './_kit';
 import { DEEPS } from './ids';
 import packs from './index';
 import allowJson from './lint-allow.json';
+import { DEEPS_SCENARIO } from './testing';
 
 const core = await loadCore();
 const index = buildIndex(core, packs);
@@ -31,9 +32,8 @@ describe('content rules', () => {
     expect((JSON.parse(readFileSync(lockFile, 'utf8')) as IdLock).ids).toEqual(own);
   });
   it('is valid content', () => {
-    // The core lock also remembers the content kit's own practice chapter, which this pack does not load.
-    const coreIds = Object.fromEntries(Object.entries((coreLockJson as IdLock).ids).map(([kind, all]) => [kind, all.filter((id) => !id.startsWith('fx0'))])) as IdLock['ids'];
-    const issues = validateAll({ core, chapters: packs, lock: mergeLocks({ v: 1, ids: coreIds }, lock), allow: allowJson as LintAllow,
+    // The core guards its own ids with its own lock, so here its half is simply what it has today.
+    const issues = validateAll({ core, chapters: packs, lock: mergeLocks({ v: 1, ids: collectIds(core, []) }, lock), allow: allowJson as LintAllow,
       artIds: [...ART_IDS, ...WORLD_ART_IDS], plannedArtIds: WORLD_ART_PLANNED });
     expect(issues.filter((i) => !i.path.startsWith('core'))).toEqual([]); // the core's own findings are the core's own test
   });
@@ -206,6 +206,45 @@ describe('rewards', () => {
   });
 });
 
+describe.runIf(ids.includes('ch9'))('after the finale', () => {
+  const far = () => chapter('ch9').conditions!;
+  it('names the twelve conditions, and each says exactly what its data does', () => {
+    expect(far().filter((c) => !isFoul(c)).map((c) => c.id)).toEqual([...DEEPS.farFair]);
+    expect(far().filter(isFoul).map((c) => c.id)).toEqual([...DEEPS.farFoul]);
+    const word: Record<string, string> = { gusts: 'Gusts', drizzle: 'Drizzle', chill: 'Chill', downpour: 'Downpour' };
+    for (const c of far()) {
+      const marks = Object.values(c.perks?.markTurns ?? {}), p = c.perks ?? {};
+      expect([0, 6]).toContain(marks.length);
+      // `startCoverPct` is the one number said in words: "a little cover".
+      const data = [p.startFocus, marks[0], p.cashBonusPct, p.steadyPct, p.firstHitPct, c.foePct?.power, c.foePct?.tangle].filter((n) => n !== undefined).map(Math.abs);
+      expect([c.id, (c.desc.match(/\d+/g) ?? []).map(Number)]).toEqual([c.id, data]);
+      expect(/a little cover/.test(c.desc), c.id).toBe(p.startCoverPct !== undefined);
+      if (c.weather) expect(c.desc.startsWith(word[c.weather]!), c.id).toBe(true);
+      expect(/ less/.test(c.desc), c.id).toBe((c.foePct?.power ?? 0) < 0);
+    }
+  });
+  it('opens four Storied recipes that take the same from each partner', () => {
+    const made = chapter('ch9').recipes!;
+    expect(made.map((r) => r.resultBaseId)).toEqual([...DEEPS.storied]);
+    for (const r of made) expect([r.id, r.kind, r.resultRarity, r.cost, r.station, r.stationLevel, r.requires, Object.keys(r.each!).length])
+      .toEqual([r.id, 'craft', 3, undefined, 'workbench', 5, { flag: 'sys-tied-ch9' }, 3]);
+  });
+  it('never offers a Turn, a tie-up, a Snarl or the found things on a Far Line', () => {
+    for (const p of packs) {
+      const { campId, ...pools } = p.region.rules.far!;
+      expect(campId).toBe(`${p.id}-camp`);
+      expect(pools.scene!.map((id) => index.scene(id).kind)).toEqual(pools.scene!.map(() => 'node'));
+      for (const id of [...pools.untangle!, ...pools.knotty!]) expect([id, index.encounter(id).snarl, index.encounter(id).lootTableId === 'ch8-loot-found']).toEqual([id, undefined, false]);
+    }
+  });
+  it('has the ids that features look up', () => {
+    for (const id of [...Object.values(DEEPS.farLoot)]) expect(index.lootTable(id).id).toBe(id);
+    for (const id of [...Object.values(DEEPS.unsaid), ...Object.values(DEEPS.finale)]) expect(index.scene(id).id).toBe(id);
+    expect(packs.flatMap((p) => p.twins!.map((t) => t.id))).toEqual([...DEEPS.twins]);
+    expect(packs.map((p) => p.region.id)).toEqual(Object.values(DEEPS.regions));
+  });
+});
+
 describe('pulls', () => {
   it('resolve by id, whether or not a Snarl holds them', () => {
     for (const [ch, id] of Object.entries(DEEPS.pulls)) if (ids.includes(ch)) {
@@ -218,6 +257,18 @@ describe('pulls', () => {
     for (const p of packs) for (const pull of p.pulls!) for (const s of pull.steps!) for (const z of s.puzzles ?? []) {
       expect(z.clueTo).not.toBe(z.askedOf);
       expect(Object.keys(z.wrong).sort()).toEqual(z.options.map((o) => o.id).filter((o) => o !== z.right).sort());
+    }
+  });
+});
+
+describe.runIf(ids.length === 3)('the two-phone scenario', () => {
+  it('starts each step at a stop that exists, with flags the story can have set', () => {
+    expect(DEEPS_SCENARIO.map((s) => s.step).join('')).toBe('abcdef');
+    for (const s of DEEPS_SCENARIO) {
+      const plan = chapter(s.chapterId).chapter.expeditions[s.expedition]!, pin = plan.pins.find((p) => p.row === s.row)!;
+      expect([s.step, plan.level]).toEqual([s.step, s.level]);
+      expect([[pin.kind, pin.defId], [pin.then?.kind, pin.then?.defId]], s.step).toContainEqual([s.kind, s.defId]);
+      for (const [ch, flags] of Object.entries(s.flags)) for (const [flag, n] of Object.entries(flags)) expect(FLAGS[`${ch}:${flag}`]?.values, `${s.step} ${ch}:${flag}`).toContain(n);
     }
   });
 });

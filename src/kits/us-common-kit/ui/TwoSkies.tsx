@@ -7,6 +7,7 @@ import { useTogetherProfile } from '../profile';
 import { orbAt, showsTwoSkies } from '../skiesRules';
 import { useMinute } from '../time';
 import { bothTimes, clockText, deviceZone, isValidZone, skyPhase, zoneClock, zoneOffsetMinutes } from '../zones';
+import { Overlay } from './Overlay';
 import { ProfileSheet } from './ProfileSheet';
 import { SkyBadge } from './Sky';
 import { ZoneDriftChip } from './ZoneDrift';
@@ -32,7 +33,7 @@ export function TwoSkies({ compact = false }: { compact?: boolean }): ReactEleme
   const times = bothTimes(at, myTz, theirTz);
   const shift = times.theirDayOffset === 1 ? 'tomorrow' : times.theirDayOffset === -1 ? 'yesterday' : null;
   const summary = `${times.mine} here${partner ? `, ${times.theirs}${shift ? ` ${shift}` : ''} for ${partner.name}` : ''}. Open places`;
-  const sheet = <ProfileSheet open={open} onClose={() => setOpen(false)} focus="places" />;
+  const sheet = <Overlay><ProfileSheet open={open} onClose={() => setOpen(false)} focus="places" /></Overlay>;
 
   if (compact) {
     return (

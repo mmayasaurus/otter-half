@@ -95,9 +95,9 @@ export function RpgNotice({ kind, detail, onRetry, onAction, compact }: RpgNotic
   const body: ReactNode = retry && detail ? detail : say(copy.body);
   const button = act && <Button size={compact ? 'sm' : 'lg'} variant={compact ? 'secondary' : 'primary'} onClick={() => act()}>{say(copy.button)}</Button>;
   return (
-    <div role={kind === 'error' ? 'alert' : 'status'} className={cx(compact ? 'flex min-h-11 items-center gap-3 bg-surface-2 px-4 py-2' : 'flex flex-col items-center gap-4 px-4 py-8 text-center')}>
-      <NoticeArt kind={kind} size={compact ? 56 : 156} />
-      <div className={cx('min-w-0', compact && 'flex-1')}>
+    <div role={kind === 'error' ? 'alert' : 'status'} className={cx(compact ? 'flex min-h-11 flex-wrap items-center justify-end gap-x-3 gap-y-1.5 bg-surface-2 px-4 py-2' : 'flex flex-col items-center gap-4 px-4 py-8 text-center')}>
+      <NoticeArt kind={kind} size={compact ? 44 : 156} />
+      <div className={compact ? 'min-w-48 flex-1' : 'min-w-0'}>
         {compact ? <p className="leading-snug font-bold">{say(copy.title)}</p> : <h2 className="font-display text-xl leading-tight font-semibold">{say(copy.title)}</h2>}
         <p className={cx('text-ink-2 wrap-anywhere', compact ? 'text-sm leading-snug' : 'mt-1 max-w-xs')}>{body}</p>
       </div>

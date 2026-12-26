@@ -44,7 +44,8 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
   await step('one skip raises one stone on both phones and pays each share once', async () => {
     await kit(a, 'bumpStat', 'meta-keepsakes.dev-skips', 1, { for: 'raft' });
     for (const page of both) {
-      await expect(page.getByRole('status').getByText(/Skipping Stones/)).toBeVisible({ timeout: 30_000 });
+      // The Logbook's own toast, not the app's Shell toast that also names the stone.
+      await expect(page.getByRole('button', { name: /^Keystone · Sandstone\. .*Skipping Stones/ })).toBeVisible({ timeout: 30_000 });
     }
     await shot('toast');
     await expect.poll(async () => stoneKeys(await paid(a)).length, { timeout: 30_000 }).toBe(2);

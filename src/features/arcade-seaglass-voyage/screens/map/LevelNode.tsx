@@ -54,7 +54,7 @@ export const LevelNode = memo(function LevelNode(p: LevelNodeProps) {
     <button
       type="button" aria-label={label} onClick={() => p.onPick(n)} data-testid={`sgv-node-${n}`}
       data-state={p.open ? (p.frontier ? 'next' : 'open') : 'locked'} data-paired={paired || undefined}
-      className="absolute flex size-[58px] -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-pill outline-offset-2 active:scale-95"
+      className="absolute z-[2] flex size-[58px] -translate-x-1/2 translate-y-1/2 items-center justify-center rounded-pill outline-offset-2 active:scale-95"
       style={{ left: p.x, bottom: p.bottom, opacity: 1 - p.fog * 0.85 }}
     >
       {!p.open ? (
@@ -70,8 +70,8 @@ export const LevelNode = memo(function LevelNode(p: LevelNodeProps) {
           <span className={cx('relative font-display text-xl leading-none', p.frontier ? 'text-tone' : 'text-ink')}>{n}</span>
           {(marks?.mine || marks?.theirs) && (
             <span className="absolute inset-x-1.5 -bottom-2 flex justify-between text-[0.625rem] font-extrabold leading-none" aria-hidden="true">
-              <span className="rounded-pill bg-surface px-1 py-0.5">{marks.mine ? me.name.slice(0, 1).toUpperCase() : ''}</span>
-              <span className="rounded-pill bg-surface px-1 py-0.5">{marks.theirs ? partner?.name.slice(0, 1).toUpperCase() : ''}</span>
+              <span className={cx('rounded-pill bg-surface px-1 py-0.5', !marks.mine && 'invisible')}>{me.name.slice(0, 1).toUpperCase()}</span>
+              <span className={cx('rounded-pill bg-surface px-1 py-0.5', !marks.theirs && 'invisible')}>{partner?.name.slice(0, 1).toUpperCase()}</span>
             </span>
           )}
           {paired && (
@@ -89,7 +89,7 @@ export const LevelNode = memo(function LevelNode(p: LevelNodeProps) {
       )}
       {p.choppy && <Waves size={18} strokeWidth={2.8} aria-hidden="true" className={cx('absolute -right-2 -top-1', p.open ? 'text-primary' : 'text-ink-3')} />}
       {p.passed && (
-        <span className="absolute -left-1.5 -top-2 rounded-pill border-2 border-surface p-1" style={{ background: partner?.color }} aria-hidden="true">
+        <span className="absolute -left-4 -top-1 rounded-pill border-2 border-surface p-1" style={{ background: partner?.color }} aria-hidden="true">
           <Flag size={12} strokeWidth={3} className="text-[#22303C]" />
         </span>
       )}

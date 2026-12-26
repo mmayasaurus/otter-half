@@ -80,13 +80,19 @@ URL state: `?f=turns,quick` (chips), `?q=word`, `?sheet=<id>[&invite=<id>]`. `ur
 | `meta-hub.me` | `{member}` | its member, **private** | `{ seen, hiddenBefore?, straightIn?, suggestions? }` |
 | `meta-hub.tally` | `raft` | both | `{ invitesJoined?, surprisesTaken?, ourShelf? }` |
 
-Device prefs: `hub.minutes`, `hub.surprise`, `hub.pinHintSeen`, `hub.answers`.
+Device prefs: `hub.minutes`, `hub.surprise` (`{ day, roll, firsts }`), `hub.pinHintSeen`, `hub.answers`.
 
 ## Do and don't
 
 - Do read `memberId` and `featureId` from the document. Never split the id.
 - Do ask `usePartnerHere()`, never `usePresence().online`: a partner who is unseen or on a quiet tide counts as not here.
   It reads `at === 'unseen'` and `meta-home.float/{partner}.veil`, the rule in `docs/api/shell.md`.
+- Do ask `useAtSea()` (or `isAtSea()` outside React, both in `sea.ts`) for anything that looks or ranks differently
+  offline, never `useConnection().online`: it waits two seconds, once for the whole kit, and does not count time in the
+  background, so a blip or a cold start never shows the offline look. Only `HubRuntime` reads the bare connection, to
+  know when it can send.
+- An invite answer leaves the `hub.answers` queue only when it has arrived or when there is nothing left to answer.
+  Offline or refused, it is sent again at the next connection.
 - Don't show a member's opens, searches or invite answers to the partner. "Not now" is silent by design.
 - Don't pay rewards or post to the feed for browsing, pinning, spinning or inviting.
 - A feature that only asks whether a neighbour is installed uses `getFeature(id)` from `@/core/registry`, not this kit.
@@ -95,14 +101,15 @@ Device prefs: `hub.minutes`, `hub.surprise`, `hub.pinHintSeen`, `hub.answers`.
 ## Files
 
 `derive`, `validate`, `filter`, `search`, `featured`, `suggest`, `seed`, `url`: logic. `data`: every write.
-`stores`: hooks. `HubPage`: the frame both page kinds share. `parts`: page sections. `art`: drawings. `strings`: copy.
+`stores`: hooks. `sea`: the offline clock. `gone`: closes what a switched-off tier leaves open. `HubPage`: the frame both page kinds share. `parts`: page sections. `art`: drawings. `strings`: copy.
 
 ## Demo and tests
 
 - `http://127.0.0.1:5173/src/kits/meta-hub/dev/demo.html` with `?page=hub|play|together|cove|adventure|settings|issues`,
   `?theme=dark`, `?real=1` (the repository's own features instead of the examples). It signs itself in to a throwaway Raft.
 - `node scripts/check.mjs meta-hub`: types and unit tests.
-- `node scripts/play.mjs meta-hub`: two phones on the demo page.
+- `node scripts/play.mjs meta-hub`: two phones on the demo page: invites (one way, crossed, at sea), "Not now", private
+  recents, Our shelf, the spicier tier on, off and on again, a quiet tide, Surprise.
 
 ## Where this differs from the spec
 
@@ -119,4 +126,7 @@ Device prefs: `hub.minutes`, `hub.surprise`, `hub.pinHintSeen`, `hub.answers`.
 - Four invite lines differ from the spec's examples: Bottle Post refuses a name beside "fancies", "has in mind",
   "thought of" or "pencilled in". A name may only sit beside a finished, generous act; `data.test.ts` lints the filled lines.
 - "Partner aboard" is `usePartnerHere()`, not the bare `usePresence().online` of the spec, so that a hidden partner stays hidden.
+- `hub.surprise` also keeps the day's first picks. The spec's counter alone made a repeated first pick rare, not
+  impossible. When every member of the pool has opened a sheet once that day, the round starts over.
+- When both invite each other and one joins, the joiner also settles the other's Bottle Post item (`resolve … 'both'`).
 - `TileBadges.fresh` is always `false`, as the spec reserves it.

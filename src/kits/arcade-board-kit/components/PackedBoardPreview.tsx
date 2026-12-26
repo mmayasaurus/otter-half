@@ -5,10 +5,10 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { onThemeChange } from '@/core/gamekit';
 import type { GridSize } from '../grid';
 import { tryUnpackCells, type BitsPerCell } from '../pack';
-import { FRAME_COLORS, PLANK_COLORS, SEA_TOKENS, withAlpha, type PlankTone, type SeaTokenId } from '../palette';
+import { FRAME_COLORS, PLANK_COLORS, SEA_TOKENS, lighten, withAlpha, type BoardTheme, type PlankTone, type SeaTokenId } from '../palette';
 import { boardTheme, cappedPixelRatio } from '../sprites';
 
-/** What one cell value looks like: nothing, a CSS colour, a sea token's fill or a plank tone's base. */
+/** What one cell value looks like: nothing, a CSS colour, a sea token's fill or a plank tone. */
 export type PreviewSwatch = null | string | { token: SeaTokenId } | { plank: PlankTone };
 
 export interface PackedBoardPreviewProps {
@@ -24,11 +24,19 @@ export interface PackedBoardPreviewProps {
   className?: string;
 }
 
-export function swatchColor(swatch: PreviewSwatch | undefined): string | null {
+/**
+ * The colour a swatch is painted in. Flat squares have no grain or bevel to lean on, so the one tone per theme that
+ * matches the empty board, pearl by day and tar by night, is shifted until its cells show.
+ */
+export function swatchColor(swatch: PreviewSwatch | undefined, theme: BoardTheme = 'day'): string | null {
   if (swatch === null || swatch === undefined) return null;
   if (typeof swatch === 'string') return swatch;
   if ('token' in swatch) return SEA_TOKENS[swatch.token]?.fill ?? null;
-  return PLANK_COLORS[swatch.plank]?.base ?? null;
+  const plank = PLANK_COLORS[swatch.plank];
+  if (!plank) return null;
+  if (theme === 'day' && swatch.plank === 'pearl') return plank.dark;
+  if (theme === 'night' && swatch.plank === 'tar') return lighten(plank.base, 0.24);
+  return plank.base;
 }
 
 export function PackedBoardPreview({ packed, bits, size, palette, width = 96, label, className }: PackedBoardPreviewProps) {
@@ -39,7 +47,7 @@ export function PackedBoardPreview({ packed, bits, size, palette, width = 96, la
   const cssW = Math.max(width, cols * cell);
   const cssH = rows * cell;
   // Callers usually write the palette inline, so compare its colours rather than its identity.
-  const colors = palette.map(swatchColor);
+  const colors = palette.map((swatch) => swatchColor(swatch, theme));
   const colorKey = JSON.stringify(colors);
 
   useLayoutEffect(() => {

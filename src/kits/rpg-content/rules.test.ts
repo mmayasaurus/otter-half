@@ -92,6 +92,26 @@ const BREAKS: [rule: string, change: (x: Copy) => void][] = [
   ['tone.pronoun', say('She waves back.')],
   ['tone.assume', (x) => { x.fx.prompts![0]!.text = 'What would you change about our house?'; }],
   ['tone.names', say('It looks like Hyrule.')],
+  ['text.form', say('It is *a* coil.')],
+  ['banter.fallback', (x) => { x.core.banter[0]!.exchanges = x.core.banter[0]!.exchanges.filter((e) => e.a || e.b); }],
+  ['banter.fallback', (x) => { x.fx.banter = [{ ...structuredClone(x.core.banter[0]!), id: 'fx0-banter', exchanges: x.core.banter[0]!.exchanges.filter((e) => e.a || e.b) }]; }],
+  ['shape.type', (x) => { x.fx.scenes![0]!.est = 4; }],
+];
+
+/** Every place a pack can put words, each with a line nobody may ship. */
+const BAD = 'The goose will attack.';
+const PLACES: [where: string, change: (x: Copy) => void][] = [
+  ['fx0.chapter.festival.toast', (x) => { x.f.chapter.festival = { toast: BAD }; }],
+  ['fx0.chapter.festival.stalls.1.sign', (x) => { x.f.chapter.festival = { stalls: [{ sign: 'Pie' }, { sign: BAD }] }; }],
+  ['fx0.snarls.fx0-the-muddle.pull.endCards.0', (x) => { x.f.snarls[0].pull.endCards = [BAD, 'The rope is dry.']; }],
+  ['fx0.camps.fx0-camp.extras.sign', (x) => { x.f.camps[0].extras = { sign: BAD }; }],
+  ['fx0.extras.looks.fx0-the-muddle', (x) => { x.f.extras = { looks: { 'fx0-the-muddle': BAD } }; }],
+  ['fx0.extras.cards.fx0-the-muddle.0', (x) => { x.f.extras = { cards: { 'fx0-the-muddle': [BAD] } }; }],
+  ['fx0.chapter.beats.0', (x) => { x.f.chapter.beats = [BAD]; }],
+  ['fx0.chapter.tending', (x) => { x.f.chapter.tending = BAD; }],
+  ['fx0.scenes.fx0-hello.extras.note', (x) => { x.f.scenes[0].extras = { note: BAD }; }],
+  ['fx0.lines.odd-remark', (x) => { x.f.lines = { ...x.f.lines, 'odd-remark': BAD }; }],
+  ...['look', 'settle', 'codex', 'card'].map((k): [string, (x: Copy) => void] => [`fx0.lines.${k}-by-hand`, (x) => { x.f.lines = { ...x.f.lines, [`${k}-by-hand`]: BAD }; }]),
 ];
 
 describe('every rule can fail', () => {
@@ -99,6 +119,19 @@ describe('every rule can fail', () => {
   it.each(BREAKS)('%s', (rule, change) => {
     expect(untouched).toEqual([]);
     expect(run(change)).toContain(rule);
+  });
+
+  it.each(PLACES)('reads the words at %s', (where, change) => {
+    const x = { core, fx: structuredClone(fixture) } as Copy;
+    x.f = x.fx as unknown as Loose;
+    change(x);
+    expect(validateAll({ core, chapters: [x.fx], allow }).filter((i) => i.rule === 'tone.harm').map((i) => i.path)).toEqual([where]);
+  });
+  it('reads a line copied from extras once, and again when the copy was changed', () => {
+    const fx = structuredClone(fixture);
+    const [key] = Object.entries(fx.lines!).find(([k]) => k.startsWith('look-'))!;
+    fx.lines![key] = BAD;
+    expect(validateAll({ core, chapters: [fx], allow }).map((i) => [i.rule, i.path])).toEqual([['tone.harm', `fx0.lines.${key}`]]);
   });
 
   it('id.removed and id.unlocked', () => {
@@ -117,6 +150,9 @@ describe('every rule can fail', () => {
   it('bundle.testing-leak', () => {
     const source = "import { validateAll } from '@/kits/rpg-content/testing';";
     expect(testingLeaks({ 'features/x/App.tsx': source, 'features/x/a.test.ts': source, 'features/x/b.ts': "import '@/kits/rpg-content';" }).map((i) => i.path)).toEqual(['features/x/App.tsx']);
+    for (const from of ['../rpg-content/testing', '../../kits/rpg-content/testing.ts', '@/kits/rpg-content/testing/gates', '/src/kits/rpg-content/testing/words.ts'])
+      for (const s of [`import { x } from '${from}';`, `const x = await import("${from}");`]) expect(testingLeaks({ 'games/x/index.ts': s }), s).toHaveLength(1);
+    expect(testingLeaks({ 'a.ts': "import '@/kits/rpg-content/testing-notes';", 'kits/rpg-content/testing/gates.ts': source })).toEqual([]);
   });
 });
 
@@ -130,6 +166,12 @@ describe('art', () => {
     expect(run(() => {}, { artIds: ids.filter((i) => i !== some) })).toContain('art.missing');
     expect(run(() => {}, { artIds: ids.filter((i) => i !== some), plannedArtIds: [some] })).toEqual([]);
     expect(warn.mock.calls.flat().join(' ')).toContain(some);
+  });
+  it('wants words for every picture that has none of its own', () => {
+    const quiet = (change: (x: Copy) => void) => run(change);
+    expect(quiet((x) => { delete x.core.lines['look-le-kink']; })).toEqual(['art.unused']);
+    expect(quiet((x) => { delete x.f.lines['look-fx0-the-muddle']; })).toEqual(['art.unused']);
+    expect(quiet((x) => { x.core.items[0]!.art = 'gear-teacup-kelp'; })).toEqual(['art.unused']);
   });
   it('wants an icon for every buff', () => {
     const ids = collectArtRefs(core, [fixture]).map((a) => a.id);

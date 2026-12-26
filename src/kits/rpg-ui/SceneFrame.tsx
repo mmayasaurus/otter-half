@@ -58,7 +58,7 @@ export function SceneFrame(p: SceneFrameProps): JSX.Element {
       <div className="rpgu-backdrop" aria-hidden={backdrop ? undefined : true}>
         {backdrop ?? (
           <svg className="absolute inset-0 size-full" viewBox="0 0 360 180" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-            <circle cx="282" cy="52" r="24" fill="var(--oh-surface)" opacity=".75" />
+            <circle cx="282" cy="52" r="24" className="fill-surface opacity-75 dark:fill-ink dark:opacity-50" />
             <path d="M0 122q45-30 90 0t90 0 90 0 90 0v58H0z" fill={tint} opacity=".22" /><path d="M-30 146q45-26 90 0t90 0 90 0 90 0 90 0v40H-30z" fill={tint} opacity=".3" />
           </svg>
         )}

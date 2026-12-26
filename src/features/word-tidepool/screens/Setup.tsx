@@ -9,6 +9,7 @@ import { Gate } from '../components/Gate';
 import { BOARDS, COLL, OPEN_SETS, SETTING } from '../config';
 import { STYLE_BLURB, STYLE_LABEL } from '../data/copy';
 import { createPool, createSet } from '../hooks/boards';
+import { useArrive } from '../hooks/useArrive';
 import { useSets } from '../hooks/useSets';
 import type { BoardKind, PoolDoc, Setup as Choice } from '../logic/types';
 import { openSets } from '../logic/views';
@@ -41,6 +42,7 @@ export function Setup() {
 
 function Form({ dict }: { dict: Dictionary }) {
   const nav = useNav();
+  const arrive = useArrive();
   const me = useMe();
   const partner = usePartner();
   const presence = usePresence();
@@ -70,10 +72,10 @@ function Form({ dict }: { dict: Dictionary }) {
     setBusy(true);
     void saveLast(choice);
     try {
-      if (choice.style === 'coop') nav.go(`/coop/${await createPool(choice.board, dict, me, partner)}`, { replace: true });
+      if (choice.style === 'coop') arrive(`/coop/${await createPool(choice.board, dict, me, partner)}`, { replace: true });
       else {
         const id = await createSet({ ...choice, style: choice.style }, dict, me);
-        nav.go(choice.way === 'live' ? `/live/${id}` : `/set/${id}/b/1`, { replace: true });
+        arrive(choice.way === 'live' ? `/live/${id}` : `/set/${id}/b/1`, { replace: true });
       }
     } catch (err) {
       setBusy(false);

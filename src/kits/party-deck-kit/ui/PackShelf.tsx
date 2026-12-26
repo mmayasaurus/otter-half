@@ -69,11 +69,13 @@ export function PackShelf({ deck }: { deck: Deck<unknown> }) {
               ) : !packUnlocked(pack, ctx) ? (
                 <LockedRow pack={pack} day={raftAgeDays + 1} bondLevel={bondLevel} />
               ) : (
-                <Switch label={pack.title} value={isOn} onChange={(v) => flip(pack, v)}
-                  description={<>
-                    <span className="block">{pack.blurb}</span>
-                    <span className="block text-ink-3">{cardsLabel(pack.count)} · {isOn ? 'In play' : 'Off'}</span>
-                  </>} />
+                <div className="py-1.5">
+                  <Switch label={pack.title} value={isOn} onChange={(v) => flip(pack, v)}
+                    description={<>
+                      <span className="block text-sm">{pack.blurb}</span>
+                      <span className="block text-sm text-ink-3">{cardsLabel(pack.count)} · {isOn ? 'In play' : 'Off'}</span>
+                    </>} />
+                </div>
               )}
             </div>
           );

@@ -15,3 +15,7 @@ interface MomentOpts {
 ```
 
 **Until then.** `us-lists` passes `quiet: true` for private runs, so they are counted and not rewarded.
+
+---
+
+**Closed.** The kit has `noFeed`; private runs in `us-lists` now pay through it.

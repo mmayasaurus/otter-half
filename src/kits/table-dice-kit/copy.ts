@@ -58,6 +58,14 @@ export const HEADLINES = {
     'A slight tilt in the tray tonight.',
     'The dice had a soft spot, and only a small one.',
   ],
+  /** The favoured seat's own average is not above normal, so these only compare the two. */
+  higher: [
+    '{name} had the higher dice of the two.',
+    "The dice ran lower on one side, and it wasn't {name}'s.",
+    'The bigger faces sat a little closer to {name}.',
+    'One side of the table had the lower dice tonight.',
+    'One side of the tray kept the smaller faces.',
+  ],
   highNeutral: [
     "{name}'s dice ran high tonight.",
     'The big faces kept turning up for {name}.',

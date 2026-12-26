@@ -39,12 +39,13 @@ happen once however many phones notice.
 - The counter menu reads "Show as days", "Show as weeks" and so on: `Menu` has no group headings.
 - The otters hop, looking excited, instead of raising a paw: `OtterAvatar` has no such pose.
 - Games played are read through `stats.get` with one subscription, not through a mounted probe per game.
-- The presence flag is removed rather than set to `false` on leaving.
+- A milestone row leaves the weekday out of its date when the note beside it already names it ("Mar 30, 2027 · a Tuesday"),
+  and the four kind glyphs are drawn as SVG, because phones render the characters differently or not at all.
+- The kit now lets a new date stand overnight before it notices milestones. This page still does so at once when the date
+  is set for the first time (spec 4.5, checklist 6); a date changed within the last week waits for the kit.
 
 ## Known gaps
 
-- The kit's own milestone notices link to `/f/us-common-kit/milestone/:id`, which is not a page
-  (`docs/requests/us-almanac--milestone-ref-link.md`).
 - Rows and numbers of sibling features appear when those features are installed; until then they are absent.
 
 ## Later

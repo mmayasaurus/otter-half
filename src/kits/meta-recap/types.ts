@@ -161,7 +161,7 @@ export interface ReportInput {
   history: ReportHistory;
   /** Offered by other kits; 'evergreen' is added by the composer. */
   suggestions: readonly SuggestionCandidate[];
-  /** Features not seen in any earlier report; the composer drops the ones used in this window. */
+  /** Features without a trace of use so far; the composer drops the ones used in this window. */
   features: readonly RecapFeature[];
   /** Spicy-tier and hidden module ids. */
   hiddenModules: readonly string[];
@@ -255,6 +255,8 @@ export interface RecapFeature {
   /** Absent when the manifest names no session length. */
   minutes?: [number, number];
   game: boolean;
+  /** Nothing to do in it alone: not suggested on a Raft of one. */
+  needsPartner?: boolean;
   link: DeepLink;
 }
 export type FavouriteQuestionFn = (
@@ -305,8 +307,8 @@ export interface ReportDoc {
   /** Server ms; never rendered. */
   composedAt: number;
   reactions?: Record<MemberId, ReactionId>;
-  /** Deliberately no member id. */
-  kept?: { at: number; cardId?: string };
+  /** Deliberately no member id. `counted`: claimed with compare-and-set by the one phone that bumped the counter. */
+  kept?: { at: number; cardId?: string; counted?: true };
 }
 
 /** meta-recap.raftdays/{YYYY-MM} — shared, created once with compare-and-set. */
@@ -317,7 +319,7 @@ export interface RaftDayDoc {
   n: number;
   card: RaftDayCardData;
   questionId: string;
-  /** Grant, keepsake, feed line and notice have all been issued. */
+  /** The page in the Logbook has been made. */
   effects?: true;
   cardId?: string;
   reactions?: Record<MemberId, ReactionId>;

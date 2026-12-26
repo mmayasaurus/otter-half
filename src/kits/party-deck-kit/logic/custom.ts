@@ -8,13 +8,24 @@ export const isBottleId = (cardId: string): boolean => cardId.startsWith(BOTTLE_
 export const isWildId = (cardId: string): boolean => cardId.startsWith(WILD_PREFIX);
 export const bottleDocId = (cardId: string): string => cardId.slice(BOTTLE_PREFIX.length);
 
-/** Trimmed, whitespace collapsed to single spaces, control and text-direction characters removed. */
+/** Characters that take no ink, apart from the two joiners that emoji and some scripts need: soft hyphen, zero-width
+ *  space, word joiner, invisible operators, byte order mark. */
+const INKLESS = /[\u00AD\u180E\u200B\u2060-\u2064\uFEFF]/gu;
+/** Blanks that Unicode counts as letters or symbols. */
+const FILLER = /[\u2800\u3164\uFFA0]/gu;
+const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
+
+/** Trimmed, whitespace collapsed to single spaces, control, text-direction and invisible characters removed.
+ *  Text with nothing to see in it is empty text. */
 export function cleanText(s: string): string {
-  return s
+  const clean = s
+    .replace(INKLESS, '')
+    .replace(FILLER, ' ')
     .replace(/\s+/gu, ' ')
     .replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, '')
     .replace(/ {2,}/g, ' ')
     .trim();
+  return VISIBLE.test(clean) ? clean : '';
 }
 
 /** Length in code points, so a simple emoji counts as one. */

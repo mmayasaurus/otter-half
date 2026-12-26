@@ -49,8 +49,10 @@ const plan: BreathPlan = { patternId: 'even-tide', seconds: 60, gentler: false, 
 | `onProgress?(frame)` | At most 4 a second, only while breathing. |
 | `onDone(summary)` | Exactly once per pacer: finished, "Finish here", "Step out", or unmounted while under way. |
 
-It fills its parent and wants a height: give it a flex column or `h-full`; about 500 px reads well, the scene never goes
-under 320 px. The end frame stays up until you replace the pacer. A different `pattern` or `startAt` starts over; use
+It fills its parent and wants a height: give it a flex column or `h-full`; about 500 px reads well. In a tight box (a
+short phone, very large text) the scene shrinks first, then the scene and words scroll together; the buttons always stay
+on screen. In a parent that grows with its content the scene is 200 to 320 px high, by the height of the phone. Begin,
+Pause and Resume share one spot, so a second tap within 500 ms presses nothing. The end frame stays up until you replace the pacer. A different `pattern` or `startAt` starts over; use
 `key` to restart the same one. `seconds` is only read again while it is waiting for Begin.
 
 `BreathSummary`: `{ seconds, cycles, completed, counted, minutes, patternId, gentler, skipHolds, duet }`.
@@ -97,7 +99,7 @@ The name clashes with the app session: `import { useSession as useCalmSession } 
 ```tsx
 <SoundscapeBar />                                   // picker, volume, stop-after
 <SoundscapeBar compact only={['swell']} defaultId="swell" />
-const { status, playing, play, stop, setVolume, setStopAfter, setLayer } = useSoundscape();
+const { status, playing, stopAfterSec, play, stop, setVolume, setStopAfter, setLayer } = useSoundscape();
 <Button onClick={() => play('drizzle', { stopAfterSec: 900 })}>Rain</Button>   // must run inside a tap
 ```
 
@@ -105,6 +107,22 @@ const { status, playing, play, stop, setVolume, setStopAfter, setLayer } = useSo
 3.5 s after the last mounted `SoundscapeBar` or `useSoundscape()` is gone. `status`: `idle`, `starting`, `playing`,
 `fading`, `blocked` (the phone wants a tap, or a call took the audio), `muted` (Sound or Music is off in Settings). Web audio stops when the screen
 locks: never promise all-night sound.
+
+`stopAfterSec` is the stop-after in force (`null` = until stopped), and every bar marks it. A length passed to `play` lasts
+as long as that listening does. `setStopAfter(sec)` saves the person's choice. A screen that needs another value for a
+while borrows it instead:
+
+```tsx
+useEffect(() => {
+  if (!focusing) return;
+  const before = stopAfterSec;
+  setStopAfter(null, { remember: false });                 // the saved choice stays as it was
+  return () => setStopAfter(before, { remember: false });
+}, [focusing]);
+```
+
+If the page dies in between, or the last control goes away, the saved choice is back by itself. `only` limits what a bar
+offers; a sound that is already playing is always named for what it is.
 
 `calmCue('in' | 'top-up' | 'hold' | 'out' | 'tick' | 'done', { sound?, haptics?, volume? })` plays one chime and buzz.
 
@@ -128,7 +146,9 @@ locks: never promise all-night sound.
 
 `onDone` fires once: last card passed (`finished`), "Finish here" (`stopped`, then `onExit`), or unmounted (`left`). "Finish
 here" only shows when you pass `onExit`. The timer is an offer: Next always works. `step` in `StepCard` is `{ index, total }`
-with a 0-based index. `renderExtra(step, index)` fills the slot under the body.
+with a 0-based index. The buttons stick to the bottom of the screen while a long card scrolls behind them (their backing is
+the page colour), and a deck ignores its buttons for the first 400 ms of a card, so a double tap never skips one or ends
+the deck. In a browser test, wait that long between two presses. `renderExtra(step, index)` fills the slot under the body.
 
 ## Do and don't
 
@@ -157,6 +177,8 @@ No documents, channel messages, rewards, notifications or activity. Device prefe
 - **Otters are larger**: 172 alone and 148 in pairs instead of 132 and 108, because the finished otter fills only part of
   its square and a young one looked lost on the water. Positions (x 180, or 124 and 236), waterline and the 60 unit
   travel (y 214 to 154) are the spec's.
+- **The scene may go under 320 px** when the box is tight, down to 120 px. At a fixed 320 px a 360 x 740 phone cut off the
+  bottom of the pacer, and 200% text pushed Begin out of reach.
 - Two solid otters float paw to paw (`raft-up`) only when they are this Raft's two members, in member order or me first.
   Any other pair of ids is drawn as two separate otters.
 - **Ambience runs on the app's shared context** (`audioContext()` and `musicBus()` of `@/core/fx`), so it also follows the
@@ -165,7 +187,7 @@ No documents, channel messages, rewards, notifications or activity. Device prefe
 - Ambience is also muted by the main **Sound** switch, not only by Music: sound off always means a silent phone.
 - `SessionCheckpoint` is stored as `null` when cleared, because `@/core/prefs` has no remove.
 - Extra exports: `BASIS_LEGEND`, `CLOSING_LINES`, `closingLine`, and the types `SoundStatus`, `StepSegment`, `StepPrefs`,
-  `SoundPrefs`, `SessionCheckpoint`.
+  `SoundPrefs`, `SessionCheckpoint`. `SoundscapeHandle` also has `stopAfterSec` and the `remember` option.
 - An unmounted live duet that had not started yet reports nothing: there was no session to end.
 
 ## Later

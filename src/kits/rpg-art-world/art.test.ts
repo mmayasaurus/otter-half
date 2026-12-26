@@ -168,12 +168,12 @@ describe('paths and places', () => {
 });
 
 describe('art ids', () => {
-  it('ships exactly 73, sorted, unique and kebab-case', () => {
-    expect(WORLD_ART_IDS).toHaveLength(73);
-    expect(new Set([...WORLD_ART_IDS, ...WORLD_ART_PLANNED]).size).toBe(73 + WORLD_ART_PLANNED.length);
+  it('ships the 73 of the first release and five objects more, sorted, unique and kebab-case', () => {
+    expect(WORLD_ART_IDS).toHaveLength(78);
+    expect(new Set([...WORLD_ART_IDS, ...WORLD_ART_PLANNED]).size).toBe(78 + WORLD_ART_PLANNED.length);
     expect([...WORLD_ART_IDS].sort()).toEqual([...WORLD_ART_IDS]);
     for (const id of [...WORLD_ART_IDS, ...WORLD_ART_PLANNED]) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-    expect(WORLD_ART_PLANNED).toHaveLength(5 + 5 + 5 + 2 + 12);
+    expect(WORLD_ART_PLANNED).toHaveLength(5 + 5 + 2 + 12);
   });
 
   it('never drops or renames a shipped id', () => {

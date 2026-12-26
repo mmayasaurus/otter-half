@@ -167,6 +167,16 @@ describe('composeHero', () => {
   it('falls back instead of throwing', () => {
     const odd = { look: { kin: 'walrus' } as unknown as HeroLook, pose: 'fly' as 'idle', expression: 'smug' as 'calm', gearArt: ['gear-jetpack-plain'] };
     expect(toSvgString(hero(odd))).toBe(toSvgString(hero()));
+    const ready = (expression: string) => toSvgString(hero({ pose: 'ready', expression: expression as 'calm' }));
+    expect(ready('smug')).toBe(ready('calm'));
+    expect(ready('calm')).not.toBe(toSvgString(hero({ pose: 'ready' })));
+    for (const aura of ['frosted', 'toString', '']) {
+      for (const animate of [true, false]) expect(toSvgString(hero({ aura: aura as 'lit', animate }))).toBe(toSvgString(hero({ animate })));
+    }
+  });
+  it('gives a dark tool its own rim, unless the whole figure has one', () => {
+    const rims = (palette: Id, tool: Id) => walk(hero({ look: withPalette(look('otter'), palette), gearArt: [tool] })).filter((q) => q.attrs.class === 'rpga-rim').length;
+    expect([rims('sandbar', 'gear-oar-tarred'), rims('sandbar', 'gear-oar-plain'), rims('tar-black', 'gear-oar-tarred')]).toEqual([1, 0, 1]);
   });
   it('mirrors a left-facing hero as a whole', () => {
     const left = hero({ facing: 'left' });
@@ -225,11 +235,17 @@ describe('composePair', () => {
   });
   it('meets paw to paw in the high-paw, and ties the line to both front paws', () => {
     const [a, b] = PAIR_SCENES['high-paw'];
-    expect([a.x + a.handF![0], a.handF![1]]).toEqual([...PAW_MEET]);
-    expect([b.x + 64 - b.handF![0], b.handF![1]]).toEqual([...PAW_MEET]);
+    const [left, right] = [a.x + a.handF![0], b.x + 64 - b.handF![0]];
+    expect([(left + right) / 2, a.handF![1], b.handF![1]]).toEqual([PAW_MEET[0], PAW_MEET[1], PAW_MEET[1]]);
+    // Two paws of radius 3: they touch, and neither covers the other.
+    expect(right - left).toBeGreaterThan(4.5);
+    expect(right - left).toBeLessThanOrEqual(6);
+    const root = pair({ scene: 'high-paw', b: look('heron') });
+    for (const who of ['a', 'b'] as const) expect(side(root, who)).toHaveLength(2);
+    expect(toSvgString(pair({ tension: NaN }))).toBe(toSvgString(pair({ tension: 60 })));
     expect(toSvgString(pair({ tension: 100 }))).toContain('M44 38Q64 38 84 38');
     expect(toSvgString(pair({ tension: 0 }))).toContain('M44 38Q64 44 84 38');
-    expect([-20, 0, 50, 60, 100, 300].map(lineSag)).toEqual([6, 6, 3, 2, 0, 0]);
+    expect([-20, 0, 50, 60, 100, 300, NaN, Infinity].map(lineSag)).toEqual([6, 6, 3, 2, 0, 0, 2, 0]);
   });
   it('lights the line only when asked', () => {
     expect(toSvgString(pair({ lit: true }))).toContain('#F2B84B');

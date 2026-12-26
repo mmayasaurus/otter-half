@@ -1,10 +1,13 @@
 // node scripts/play.mjs meta-hub
 // The Compass on two phones, over the example features of the demo page: invites, shelves, private opens, at sea.
 export const route = '/src/kits/meta-hub/dev/demo.html';
-export const timeout = 420;
+export const timeout = 600;
+// '/src/core/services/index.ts' is used on the page below; written out here so that the build includes it.
 
 const LADDER = 'word-fixture-ladder';
 const SKETCH = 'party-fixture-sketch';
+const FOUR = 'table-fixture-four';
+const SPICY = 'party-fixture-spicy';
 /** An in-app navigation, as a link in the app would do it. */
 const nav = (page, to) => page.evaluate((path) => {
   history.pushState(null, '', path);
@@ -43,9 +46,8 @@ export default async function ({ a, b, pair, shot, step, expect, allowErrors, ba
     await expect(sheet(a).getByText('Invite sent')).toBeVisible();
     const toast = b.getByTestId('otter-toast');
     await expect(toast).toContainText('Kelp Ladder');
-    await shot('invite toast');
+    await toast.getByRole('button').first().tap(); // at once: on a slow machine a screenshot outlasts the toast
     await closeSheet(a);
-    await toast.getByRole('button').first().tap();
     await expect(sheet(b).getByText('Kelp Ladder').first()).toBeVisible();
     await expect(sheet(b).getByText(`${A} saved you a seat`)).toBeVisible();
     await shot('invited');
@@ -95,6 +97,55 @@ export default async function ({ a, b, pair, shot, step, expect, allowErrors, ba
     await shot('our shelf');
   });
 
+  await step('both invite each other to the same thing; one joins, and nothing is left unread', async () => {
+    for (const page of [a, b]) {
+      await openSheet(page, FOUR, 'Four in a Row');
+      await sheet(page).getByRole('button', { name: /^Invite / }).tap();
+    }
+    await Promise.all([a, b].map((page) => sheet(page).getByRole('button', { name: 'Tonight' }).tap()));
+    await expect(sheet(a).getByText(`${B} saved you a seat`)).toBeVisible();
+    await expect(sheet(b).getByText(`${A} saved you a seat`)).toBeVisible();
+    await sheet(b).getByRole('button', { name: 'Play', exact: true }).tap();
+    await expect(sheet(a).getByText(`${B} saved you a seat`)).toHaveCount(0);
+    await expect.poll(async () => {
+      const res = await fetch(`${baseUrl}/api/docs?coll=meta-notify.notices`, { headers: { authorization: `Bearer ${pair.a.token}` } });
+      const { docs } = await res.json();
+      return docs.filter((d) => d.data?.key === `hub.invite:${FOUR}`).map((d) => Boolean(d.data.resolvedAt));
+    }).toEqual([true, true]);
+    await closeSheet(a);
+    await nav(a, '/inbox');
+    await expect(a.getByRole('heading', { name: 'Bottle Post' })).toBeVisible();
+    await shot('crossed invites settled');
+    for (const page of [a, b]) await nav(page, '/hub');
+  });
+
+  await step('spicy things need both switches, vanish with either, and never reopen by themselves', async () => {
+    const turn = (page, on) => page.evaluate(async (v) => {
+      const { settings } = await import('/src/core/services/index.ts');
+      await settings.setOptIn('tier.spicy', v);
+    }, on);
+    const tiles = async () => Promise.all([a, b].map(async (page) => (await page.locator(`[data-feature="${SPICY}"]`).count()) > 0));
+    for (const page of [a, b]) await nav(page, '/play');
+    await expect(a.getByText('Party Tide')).toBeVisible();
+    await turn(a, true);
+    await a.waitForTimeout(1500);
+    expect(await tiles()).toEqual([false, false]);
+    await turn(b, true);
+    await expect.poll(tiles).toEqual([true, true]);
+    await nav(b, `/play?sheet=${SPICY}`);
+    await expect(sheet(b).getByText('Lantern Dares').first()).toBeVisible();
+    await turn(a, false);
+    await expect.poll(tiles).toEqual([false, false]);
+    await expect(sheet(b)).toHaveCount(0);
+    await turn(a, true);
+    await expect.poll(tiles).toEqual([true, true]);
+    await b.waitForTimeout(800);
+    await expect(sheet(b)).toHaveCount(0);
+    await turn(a, false);
+    await expect.poll(tiles).toEqual([false, false]);
+    for (const page of [a, b]) await nav(page, '/hub');
+  });
+
   await step('a partner on a quiet tide counts as not here, and nothing says so', async () => {
     const veil = async (on) => {
       const res = await fetch(`${baseUrl}/api/docs/batch`, {
@@ -129,6 +180,37 @@ export default async function ({ a, b, pair, shot, step, expect, allowErrors, ba
       await a.waitForTimeout(700);
     }
     await closeSheet(a);
+    // Every opening of the day starts with something else.
+    const firsts = await a.evaluate(() => JSON.parse(localStorage.getItem('oh.pref.hub.surprise')).firsts);
+    for (let i = 0; i < 2; i++) {
+      await a.getByRole('button', { name: /^Surprise us/ }).tap();
+      await sheet(a).getByRole('button', { name: 'Not that one' }).waitFor();
+      await closeSheet(a);
+    }
+    const all = await a.evaluate(() => JSON.parse(localStorage.getItem('oh.pref.hub.surprise')).firsts);
+    expect(all).toHaveLength(firsts.length + 2);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  await step('a blip in the signal changes nothing on the page', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to load resource|Failed to fetch/);
+    await nav(a, '/play');
+    await expect(a.getByText('Party Tide')).toBeVisible();
+    // Offline and back inside the page, so that a slow machine cannot stretch the blip.
+    const looks = await a.evaluate(async () => {
+      const seaLook = () => document.querySelector('[data-feature] .lucide-cloud-off') !== null || document.body.innerText.includes('Show only those');
+      const seen = [];
+      dispatchEvent(new Event('offline'));
+      const back = setTimeout(() => dispatchEvent(new Event('online')), 600);
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        seen.push(seaLook());
+      }
+      clearTimeout(back);
+      return seen;
+    });
+    expect(looks).not.toContain(true);
+    await nav(a, '/hub');
   });
 
   await step('at sea the hub still works, and an answer given there arrives later', async () => {
@@ -146,6 +228,7 @@ export default async function ({ a, b, pair, shot, step, expect, allowErrors, ba
     await expect.poll(() => here(a)).toBe('/f/party-fixture-sketch');
     await nav(a, '/hub');
     await expect(a.getByRole('button', { name: 'Show only those' })).toBeVisible();
+    await expect(a.locator(`[data-feature="${SKETCH}"]`).getByRole('button', { name: /Needs signal/ }).first()).toBeVisible();
     await shot('at sea');
     await a.context().setOffline(false);
     await expect(b.getByText(`${A} is heading to Squiggle Relay`)).toBeVisible({ timeout: 60_000 });

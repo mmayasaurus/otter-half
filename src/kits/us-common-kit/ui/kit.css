@@ -66,6 +66,22 @@
 .uck-land { animation: uck-land 420ms var(--ease-squish) both; }
 .uck-leave { animation: uck-leave 180ms ease-in both; }
 
+/* ── The comment box ── */
+/* One row. When large text leaves the words too little room, they get a row to themselves above the buttons. */
+.uck-composer { container-type: inline-size; }
+.uck-composer__row { display: flex; align-items: flex-end; gap: 0.375rem; }
+.uck-composer__field { flex: 1; min-width: 0; }
+.uck-composer__send { margin-left: auto; }
+@container (max-width: 13rem) {
+  .uck-composer__row { flex-wrap: wrap; }
+  .uck-composer__field { order: -1; flex: 1 0 100%; }
+}
+
+/* ── Together since ── */
+/* The clear button is beside the box, not in it, where it would cover the year; with large text it goes below. */
+.uck-since { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 0.25rem; }
+.uck-since__field { flex: 1 1 min(100%, 12rem); }
+
 /* ── Two Skies ── */
 /* Side by side from 340 px of room, and stacked again once the text is larger than 150%. */
 .uck-skies__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(165px, 7.25rem)), 1fr)); gap: 0.625rem; }

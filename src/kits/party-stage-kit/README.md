@@ -142,8 +142,9 @@ The components already play their own sounds; call `partySfx` only for a moment 
 - **`Meter`** draws its own bar, because `ProgressBar` reports percentages and the spec wants `value` of `of`.
 - **Unavailable buttons that hold focus** (the unready seal, the pass button's first 400 ms, the book's arrows at
   either end) use `aria-disabled`, not `disabled`, so focus stays where it was.
-- **Very large text** (a screen under 16 rem wide: about 150% at 360 px): `ChoiceRow` always stacks and the title gets
-  its own wrapping row under the header, instead of two columns of broken words and a one-letter title.
+- **Very large text** (a screen under 16 rem wide: about 150% at 360 px): `ChoiceRow`, `RevealStage` and
+  `StampTray` always stack and the title gets its own wrapping row under the header, instead of columns of broken words
+  and a one-letter title. The gallery's "Long words" section and the scenario check this at 100% and 200%.
 - **With reduced motion** the pet kit's reaction is heard but not drawn. The mood badge still shows.
 - **Two labels** were added to the spec's list: `choices` and `filters`.
 - **`pageAnnouncement`** credits only words that are really marked on the page.

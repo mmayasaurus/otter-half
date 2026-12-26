@@ -127,14 +127,14 @@ const ROWS: Row[] = [
   },
 ];
 
-export const DESTINATIONS: Destination[] = ROWS.map((row) => {
+export const DESTINATIONS: Destination[] = /* @__PURE__ */ ROWS.map((row) => {
   const d: Destination = { ...row, sideFinds: [...(SIDE_FINDS[row.id] ?? [])] };
   const postcard = POSTCARD_OF[row.id];
   if (postcard) d.postcardItemId = postcard;
   return d;
 });
 
-const BY_ID = new Map(DESTINATIONS.map((d) => [d.id, d]));
+const BY_ID = /* @__PURE__ */ new Map(/* @__PURE__ */ DESTINATIONS.map((d) => [d.id, d]));
 
 /** Throws on an unknown id. */
 export function destination(id: string): Destination {

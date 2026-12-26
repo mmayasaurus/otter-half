@@ -11,7 +11,7 @@ const region = 'fx0-practice-shoal';
 
 const scenes: SceneDef[] = [
   {
-    id: 'fx0-hello', title: 'Mind the Step', regionId: region, kind: 'scene', est: 1,
+    id: 'fx0-hello', title: 'Mind the Step', regionId: region, kind: 'scene', est: 40,
     alt: 'A low sandbank with a signpost, a bench and a great many ropes laid out for practice.',
     yarn: '{a} and {b} found the Practice Shoal, and read the sign twice.',
     sections: [{ id: 'start', beats: [
@@ -25,7 +25,7 @@ const scenes: SceneDef[] = [
     ] }],
   },
   {
-    id: 'fx0-fork', title: 'The Toll Goose', regionId: region, kind: 'scene', est: 2,
+    id: 'fx0-fork', title: 'The Toll Goose', regionId: region, kind: 'scene', est: 60,
     alt: 'A goose in an official-looking hat, standing across a plank.',
     yarn: '{a} and {b} were stopped by a goose, and got past it with dignity.',
     sections: [
@@ -48,7 +48,7 @@ const scenes: SceneDef[] = [
     ],
   },
   {
-    id: 'fx0-vote', title: 'High Rope, Low Rope', regionId: region, kind: 'scene', together: true, est: 3,
+    id: 'fx0-vote', title: 'High Rope, Low Rope', regionId: region, kind: 'scene', together: true, est: 90,
     alt: 'Two ropes across a narrow channel, one high and dry, one low and dripping.',
     yarn: '{a} and {b} crossed the channel by rope, and have agreed on how it went.',
     sections: [
@@ -71,7 +71,7 @@ const scenes: SceneDef[] = [
     ],
   },
   {
-    id: 'fx0-tie-up', title: 'Two Ends of a Short Rope', regionId: region, kind: 'tieup', together: true, est: 4,
+    id: 'fx0-tie-up', title: 'Two Ends of a Short Rope', regionId: region, kind: 'tieup', together: true, est: 120,
     alt: 'A short thick rope between two posts, with a lantern hung in the middle.',
     yarn: '{a} and {b} tied up the Practice Shoal. It counts.',
     sections: [{ id: 'start', beats: [

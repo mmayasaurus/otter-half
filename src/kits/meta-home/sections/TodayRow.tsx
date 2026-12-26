@@ -92,10 +92,10 @@ export function TodayRow() {
             {[0, 1, 2].map((i) => <Skeleton key={i} width={104} height={88} />)}
           </div>
         ) : empty ? (
-          <p className="text-ink-2">
-            {t('today.empty')}{' '}
-            <TextButton className="mx-0 px-1" onClick={() => port().go(homeLinks().hub)}>{t('today.emptyLink')}</TextButton>
-          </p>
+          <div>
+            <p className="text-ink-2">{t('today.empty')}</p>
+            <TextButton className="mx-0 px-0" onClick={() => port().go(homeLinks().hub)}>{t('today.emptyLink')}</TextButton>
+          </div>
         ) : (
           <TodayChips model={model} />
         )}

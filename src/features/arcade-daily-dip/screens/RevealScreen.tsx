@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useNav } from '@/core/nav';
 import { usePartner } from '@/core/sdk';
 import { Button, OtterAvatar, Screen, Skeleton } from '@/core/ui';
 import { useMe } from '@/core/sdk';
 import { Clam } from '../art/Clam';
 import { useDip, useOpenGame } from '../hooks/useDip';
+import { useWays } from '../hooks/useWays';
 import { ceremonyKind } from '../logic/ceremony';
 import { isDayKey } from '../logic/dayMath';
 import { weekday } from '../logic/dayWords';
@@ -19,7 +19,7 @@ export function RevealScreen({ raftDay }: { raftDay: string }) {
   const dip = useDip(raftDay);
   const me = useMe();
   const partner = usePartner();
-  const nav = useNav();
+  const { from, leave } = useWays();
   const open = useOpenGame();
   const [patient, setPatient] = useState(true);
   useEffect(() => {
@@ -41,15 +41,17 @@ export function RevealScreen({ raftDay }: { raftDay: string }) {
     );
   }
 
+  // A pool that has not opened, or has closed, keeps its name to itself.
+  const named = view !== undefined && state !== undefined && state !== 'closed' && state !== 'not-yet';
   const canPlay = state !== undefined && canDip(state) && view !== undefined;
   const text = state === 'sealed'
     ? (partner ? `Still sealed. It opens when ${partner.name} dips, or when today ends.` : 'Still sealed. It opens when today ends.')
     : canPlay ? 'You haven’t dipped this one yet.' : 'This pool isn’t open for you right now.';
   return (
     <Screen
-      title={title} tone="play" subtitle={view && state !== 'closed' ? [dip.gameTitle, dip.variant?.title].filter(Boolean).join(' · ') : undefined}
+      title={title} tone="play" subtitle={named ? [dip.gameTitle, dip.variant?.title].filter(Boolean).join(' · ') : undefined}
       footer={canPlay ? <Button block size="lg" onClick={() => open.dip(view)}>Dip in</Button>
-        : <Button block onClick={() => nav.go('/')}>Back to the Dip</Button>}
+        : <Button block onClick={leave}>{from === 'shore' ? 'Back to the shoreline' : 'Back to the Dip'}</Button>}
     >
       <div className="flex min-h-full flex-col items-center justify-center gap-6 py-6 text-center" data-testid="reveal-shut" data-state={state ?? 'closed'}>
         <div className="flex items-end justify-center gap-4">

@@ -84,8 +84,8 @@ export const tendingScenes: SceneDef[] = [
     say('Dill has got as far as the dark shelf with the broom, and likes it there.', unset('dill')),
     'Two things on the trolley are ready to be put away. Take one each. They have asked for a good spot.',
     choice('put', [opt('low', 'Low, by the lamp'), opt('high', 'High, with a view')])),
-  at('low', 'They settle in, and turn round once or twice, and the lamp comes up a little, to see who it is.', goto('end')),
-  at('high', 'You lift each other up to reach. It is a very good view, of a wall, and a lamp, and all of the other shelves.', goto('end')),
+  at('low', 'They settle in, and the lamp comes up a little, to see who it is.', goto('end')),
+  at('high', 'You lift each other up to reach. It is a very good view, of a wall, and a lamp.', goto('end')),
   at('end',
     say('The ladder from Pebble Harbor holds itself steady for you.', set('ladder')),
     say('The tiny life jacket has been hung on a tiny hook.', set('spoon')),
@@ -115,8 +115,8 @@ export const tendingScenes: SceneDef[] = [
     say('From the end of aisle nineteen comes one slow creak. It is somebody\'s turn on the swing.', set('unclaimed')),
     'They both turn round and look at you, over two pairs of glasses, as if you might be about to have a K.',
     choice('clue', [opt('kettle', 'Suggest "kettle"'), opt('count', 'Count the letters')])),
-  at('kettle', 'That is six, says Nettle. Comfrey writes it in anyway, with three small drawings of a kettle to fill up the squares.', goto('end')),
-  at('count', 'You count them. It is eight. It has been eight the entire time. Nobody speaks. Then Comfrey starts to laugh, and has to hold on to the desk.', goto('end')),
+  at('kettle', 'That is six, says Nettle. Comfrey writes it in anyway, with two small drawings of a kettle to fill up the squares.', goto('end')),
+  at('count', 'You count the squares. There are eight. There have been eight the entire time. Nobody speaks. Then Comfrey starts to laugh, and has to hold on to the desk.', goto('end')),
   at('end', dill('They have been on that one since Tuesday. I know what it is. I am not going to tell them.'))),
 ];
 export const tending: TendingDef[] = tendingScenes.map((s) => ({ id: s.id, chapterId: 'ch8', sceneId: s.id, weight: 10 }));

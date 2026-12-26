@@ -11,6 +11,7 @@ export const COPY = {
   threadEmptyTitle: 'Nothing here yet',
   threadEmptyBody: 'Say it where the thing is.',
   threadPlaceholder: 'Add a note…',
+  editTooLate: 'That one can no longer be changed. Send this as a new note?',
   stampIdle: 'I saw that',
   stampDone: 'Seen — thank you',
   keepRefused: 'This one stays between you two',

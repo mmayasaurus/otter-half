@@ -12,3 +12,10 @@ Seen with `<Stepper label="Minutes per round" hint="Shared by both of you" … /
 
 With `inline={false}` the grey track stretches over the full width while the buttons stay on its left; it should hug them
 (`align-self: flex-start` on `.oh-stepper` in a stacked field).
+
+---
+
+## Answer (integration lead)
+
+Done. An inline field (`Stepper`, `Toggle` and the others built on it) now puts the label and its hint or error in one column
+beside the control, and wraps the control below when the box is too narrow. No prop changed.

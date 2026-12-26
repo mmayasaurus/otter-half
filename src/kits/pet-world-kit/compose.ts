@@ -7,8 +7,8 @@ import { satchelItem } from './satchel';
 import { rng, weightedPick } from './seeded';
 import type { Seeded } from './seeded';
 import type {
-  BlankLine, CrewMember, Destination, Discovery, DiscoveryKind, FillEnv, Line, LineNeeds, Neighbour, SatchelItem,
-  SlotKind, StoryBlank, StoryContext, StoryOtter, VoyageLength, VoyageStory, WorldPack,
+  BlankLine, CrewMember, Destination, Discovery, DiscoveryKind, FillEnv, Light, Line, LineNeeds, Neighbour, SatchelItem,
+  SlotKind, StoryBlank, StoryContext, StoryOtter, TimeOfDay, VoyageLength, VoyageStory, WorldPack,
 } from './types';
 
 export const SKELETONS: Record<VoyageLength, { id: string; slots: SlotKind[] }[]> = {
@@ -88,6 +88,10 @@ function fits(line: Line, ctx: StoryContext, shape: Shape, destId: string): bool
     && (w.tide === undefined || w.tide === ctx.tide)
     && (w.season === undefined || w.season === ctx.season);
 }
+
+/** Dusk still has some sun in it and already some dark, so both kinds of text are true then. */
+const lightFits = (light: Light | undefined, hour: TimeOfDay): boolean =>
+  light === undefined || (light === 'sun' ? hour !== 'night' : hour === 'dusk' || hour === 'night');
 
 export function neighbourIsAbout(n: Neighbour, ctx: Pick<StoryContext, 'season' | 'tide'>): boolean {
   return (!n.when?.season || n.when.season.includes(ctx.season)) && (n.when?.tide !== 'low-low' || ctx.tide === 'low-low');
@@ -190,7 +194,10 @@ export function composeVoyageStory(ctx: StoryContext, pack: WorldPack): VoyageSt
   const seen = new Set(ctx.seen);
   const unseen = here.filter((d) => !seen.has(d.id));
   const isRevisit = unseen.length === 0;
-  const candidates = isRevisit ? leastUsed(here, usage, (d) => `d:${d.id}`) : unseen;
+  const open = isRevisit ? leastUsed(here, usage, (d) => `d:${d.id}`) : unseen;
+  // a find that fits the hour goes first; the others wait, and get a `turn` sentence when only they are left
+  const timely = open.filter((d) => lightFits(d.light, ctx.timeOfDay));
+  const candidates = timely.length > 0 ? timely : open;
   const found = weightedPick(candidates, candidates.map((d) => discoveryWeight(d, length, ctx, steers)), root.fork('discovery'));
 
   const env: FillEnv = { crew, destination: dest, find: found };
@@ -207,7 +214,11 @@ export function composeVoyageStory(ctx: StoryContext, pack: WorldPack): VoyageSt
   let neighbourId: string | undefined;
   let asideItem: Packed | undefined;
 
-  const eligible = (pool: readonly Line[]): Line[] => pool.filter((l) => !inStory.has(l.id) && fits(l, ctx, shape, dest.id));
+  // the story's own clock: it starts at the launch hour (a dusk with a sunny find in it is still day) and moves on
+  // when something is told that needs the dark, or the sun
+  let hour: TimeOfDay = ctx.timeOfDay === 'dusk' && found.light === 'sun' ? 'day' : ctx.timeOfDay;
+  const eligible = (pool: readonly Line[]): Line[] =>
+    pool.filter((l) => !inStory.has(l.id) && fits(l, ctx, shape, dest.id) && lightFits(l.light, hour));
 
   const leastPacked = (r: Seeded, from: readonly Packed[]): Packed => {
     const low = leastUsed(from, usage, (p) => `item:${p.item.id}`);
@@ -218,6 +229,7 @@ export function composeVoyageStory(ctx: StoryContext, pack: WorldPack): VoyageSt
     const got = fillPick(eligible(pool), (l) => l.t, env, usage, r, steer);
     if (!got) return pack.lines.fallback[slot];
     use(got.line.id);
+    if (got.line.light === 'dark') hour = 'night';
     return got.text;
   };
 
@@ -266,8 +278,11 @@ export function composeVoyageStory(ctx: StoryContext, pack: WorldPack): VoyageSt
         return fromPool(pack.lines.aside, r, slot);
       }
       case 'discovery': {
-        if (isRevisit) return fromPool(pack.lines.rev, r, slot);
-        return tryFill(found.text, env) ?? pack.lines.fallback.discovery;
+        const turn = found.light && !lightFits(found.light, hour) ? tryFill(r.fork('turn').pick(pack.lines.turn[found.light]), env) : undefined;
+        if (found.light === 'dark') hour = 'night';
+        else if (found.light === 'sun' && hour === 'night') hour = 'day';
+        const beat = isRevisit ? fromPool(pack.lines.rev, r, slot) : tryFill(found.text, env) ?? pack.lines.fallback.discovery;
+        return turn === undefined ? beat : `${turn} ${beat}`;
       }
       case 'home': {
         let beat = fromPool(pack.lines.home, r, slot);
@@ -325,12 +340,41 @@ export function composeVoyageStory(ctx: StoryContext, pack: WorldPack): VoyageSt
   return story;
 }
 
-/** Put an answer into a stem: one line, trimmed, at most 60 characters. An empty answer leaves the blank open. */
+const ANSWER_MAX = 60;
+/** An answer that brings its own full stop, question or exclamation mark, perhaps inside a closing quote or bracket. */
+const ENDS_ITSELF = /[.!?\u2026\u3002\uff01\uff1f]["'\u2019\u201d)\]]*$/u;
+
+/** At most `max` characters, never through the middle of one that is built from several (a family emoji, an accent). */
+function clip(text: string, max: number): string {
+  let out = '';
+  let n = 0;
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)) {
+    n += Array.from(segment).length;
+    if (n > max) break;
+    out += segment;
+  }
+  // one endless pile of accents is not worth keeping whole
+  return (out || Array.from(text).slice(0, max).join('')).trim();
+}
+
+/**
+ * Put an answer into a stem: one line, trimmed, at most 60 characters. An empty answer leaves the blank open.
+ * The sentence ends once: an answer with its own ending keeps it and the stem gives up its full stop.
+ */
 export function fillBlank(stem: string, answer: string): string {
   const at = stem.indexOf('____');
-  let text = Array.from(answer.replace(/\s+/gu, ' ').trim()).slice(0, 60).join('').trim();
+  let text = clip(answer.replace(/\s+/gu, ' ').trim(), ANSWER_MAX).replace(/[,;]+$/u, '').trimEnd();
   if (at < 0 || !text) return stem;
-  const after = stem.slice(at + 4);
-  if (after.startsWith('.') && /[^.]\.$/.test(text)) text = text.slice(0, -1);
-  return stem.slice(0, at) + text + after;
+  const before = stem.slice(0, at);
+  let after = stem.slice(at + 4);
+  const quoted = before.endsWith('"') && after.startsWith('"');
+  if (quoted) {
+    // the stem has the quotes already
+    text = text.replace(/^["\u201c](.+)["\u201d]$/u, '$1');
+    if (/[^.]\.$/u.test(text)) text = text.slice(0, -1);
+  } else if (after.startsWith('.')) {
+    if (/[^.]\.$/u.test(text)) text = text.slice(0, -1);
+    else if (ENDS_ITSELF.test(text)) after = after.slice(1);
+  }
+  return before + text + after;
 }

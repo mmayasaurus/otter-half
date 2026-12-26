@@ -1,6 +1,6 @@
 // Practice against the Tide (spec 4.12): one private document per member and slot, playable with no connection.
 // The store owns the bot pump, undo by replay, and what a finished practice game is worth. No React.
-import { catalogEntry } from './catalog';
+import { catalogEntry, payFor } from './catalog';
 import { COMFORT, comfortOf } from './comfort';
 import { LEDGER, MESSAGES, TIDE_NAME } from './copy';
 import { NAME_MAX, assertStep, pickFirstSeat, soloColl } from './machine';
@@ -16,7 +16,7 @@ import { buildTrail, samePosition, trailEnd, trailRecords, trailStateAt, viewOf 
 import type { Trail, TrailMove } from './trail';
 import { IllegalMoveError, TableError, otherSeat } from './types';
 import type {
-  BotChooser, NewMatchOptions, Outcome, PlayResult, Seat, SeatInfo, SessionOptions, SoloDayDoc, SoloDoc, SoloSession, TableEvent,
+  BotChooser, MemberId, ModuleId, NewMatchOptions, Outcome, PlayResult, Seat, SeatInfo, SessionOptions, SoloDayDoc, SoloDoc, SoloSession, TableEvent,
   TableNotice, TurnRecord,
 } from './types';
 
@@ -29,7 +29,18 @@ const SLOT = /^[a-z0-9-]{1,12}$/;
 export type SoloOptions = SessionOptions<any, any, any> & { bot: BotChooser<any, any> };
 export type AnySoloSession = SoloSession<any, any, any>;
 
-const isSoloDoc = (x: unknown): x is SoloDoc => {
+/** A Shell for the first few finished practice games of a day, counted on a private page of the member's own. */
+export async function payPractice(port: TablePort, game: ModuleId, me: MemberId): Promise<void> {
+  await port.load(SOLO_DAY);
+  const today = port.today();
+  const stored = port.get<SoloDayDoc>(SOLO_DAY, me)?.data;
+  const n = stored?.day === today ? stored.n : 0;
+  if (n >= SOLO_SHELLS_A_DAY) return;
+  await port.set(SOLO_DAY, me, { day: today, n: n + 1 } satisfies SoloDayDoc, { private: true });
+  await port.grant({ feature: game, reason: LEDGER.practice, key: `table:solo:${me}:${today}:${n + 1}`, shells: 1, xp: 0 });
+}
+
+export const isSoloDoc = (x: unknown): x is SoloDoc => {
   const d = x as Partial<SoloDoc> | null;
   return typeof d === 'object' && d !== null && typeof d.v === 'number' && typeof d.seed === 'string' && Array.isArray(d.moves) && 'game' in d;
 };
@@ -217,7 +228,7 @@ export class SoloStore {
       matchId: `solo:${this.slot}`, game: this.game.id, mode: 'solo' as const, rules: undefined as unknown, tags: {} as Record<string, string>,
       seats: this.seats(d?.mySeat ?? this.stableSeat()), me: d?.mySeat ?? this.stableSeat(), view: undefined as never, toMove: null,
       myTurn: false, legal: [] as unknown[], commitNo: 0, outcome: null, calledOff: false, online: this.port.online(), busy: false,
-      catchUp: null, justPlayed: this.justPlayed, canUndo: 'no' as const, asking: null, canOfferDraw: false, partnerHere: false, ghost: null,
+      catchUp: null, justPlayed: this.justPlayed, canUndo: 'no' as const, takebacks: [0, 0] as [number, number], asking: null, canOfferDraw: false, partnerHere: false, ghost: null,
       notice: this.notice, fair: { words: [] as string[], verify: () => Promise.resolve(this.verify()) }, empty: false,
     } satisfies Partial<AnySoloSession>;
     if (!d || !id) return { ...base, phase: this.loaded && id ? 'missing' : 'loading', empty: this.loaded && id !== null };
@@ -339,7 +350,7 @@ export class SoloStore {
     if (!d || d.over || d.calledOff) return Promise.resolve();
     this.epoch += 1;
     this.pumping = false;
-    const counts = this.mine(d) >= catalogEntry(this.game.id).minCommitsEach;
+    const counts = this.mine(d) >= payFor(this.game.id, d.presetId).minCommitsEach;
     const over: Outcome = { kind: 'win', winner: otherSeat(d.mySeat), reason: 'called' };
     const next: SoloDoc = { ...d, ...(counts ? { over } : { calledOff: true as const }), updatedAt: this.port.now() };
     this.store(next);
@@ -383,21 +394,14 @@ export class SoloStore {
   private async finish(d: SoloDoc, over: Outcome): Promise<void> {
     const { port, game } = this;
     const me = port.me()?.id;
-    const entry = catalogEntry(game.id);
-    if (!me || this.mine(d) < Math.max(1, entry.minCommitsEach)) return;
-    const score = game.scores?.(d.game)[d.mySeat];
+    if (!me || this.mine(d) < Math.max(1, payFor(game.id, d.presetId).minCommitsEach)) return;
+    const score = catalogEntry(game.id).best === 'low' ? undefined : game.scores?.(d.game)[d.mySeat];
     await port.recordStats({
       feature: game.id, vs: 'ai', mode: d.botLevel, key: `solo:${d.seed}`,
       result: over.kind === 'win' ? (over.winner === d.mySeat ? 'win' : 'loss') : over.kind === 'draw' ? 'draw' : 'done',
       ...(score === undefined ? {} : { score }),
     });
-    await port.load(SOLO_DAY);
-    const today = port.today();
-    const stored = port.get<SoloDayDoc>(SOLO_DAY, me)?.data;
-    const n = stored?.day === today ? stored.n : 0;
-    if (n >= SOLO_SHELLS_A_DAY) return;
-    await port.set(SOLO_DAY, me, { day: today, n: n + 1 } satisfies SoloDayDoc, { private: true });
-    await port.grant({ feature: game.id, reason: LEDGER.practice, key: `table:solo:${me}:${today}:${n + 1}`, shells: 1, xp: 0 });
+    await payPractice(port, game.id, me);
   }
 
   // ---- the pumps ---------------------------------------------------------------------------------------------

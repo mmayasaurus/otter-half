@@ -34,19 +34,18 @@ export const lookupDeal = (promptId: string): DealFields | undefined => {
   return p && dealFields(p);
 };
 
-class Abort extends Error {}
-
-/** db.update where the function may decline: undefined means "leave it alone" (the SDK itself would delete). */
+/** db.update with a compare-and-set function from updates.ts, which returns undefined for "leave it alone". */
 async function changeDay(dayId: LocalDay, fn: (cur: Partial<TideDay> | undefined) => TideDay | undefined): Promise<Outcome> {
+  let changed = false;
   try {
     await db.update<Partial<TideDay>>(DAYS, dayId, (cur) => {
       const next = fn(cur);
-      if (!next) throw new Abort();
+      changed = next !== undefined;                                    // runs again after a conflict: the last run counts
       return next;
     });
-    return 'done';
+    return changed ? 'done' : 'noop';
   } catch (e) {
-    if (e instanceof Abort || e instanceof ConflictError) return 'noop';
+    if (e instanceof ConflictError) return 'noop';
     if (isOffline(e)) return 'offline';
     throw e;
   }

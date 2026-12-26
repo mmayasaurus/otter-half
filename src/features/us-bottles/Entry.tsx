@@ -1,11 +1,12 @@
 // /new, /reply/:id, /idea/:id, /drop/:id — each makes one private draft and steps aside for the composer.
 import { useEffect, type ReactElement } from 'react';
 import { useNav } from '@/core/nav';
+import { useCollection } from '@/core/sdk';
 import { settings } from '@/core/services';
 import { Screen, Skeleton } from '@/core/ui';
 import { useHandoff } from '@/kits/us-common-kit';
 import { BUILT_IN_IDEAS } from './ideas';
-import { trimTo } from './logic';
+import { clipTo, trimTo } from './logic';
 import { LIMITS, USUAL_PAPER, routes, type BottleDraft, type PaperId } from './model';
 import { paperOf } from './papers';
 import { createDraft } from './store';
@@ -47,8 +48,10 @@ const Wait = (): ReactElement => <Screen title="A bottle"><Skeleton variant="car
 
 export function NewEntry(): ReactElement {
   const handoff = useHandoff('new-note');
+  // On a cold start the kit's drafts take a moment to load: a blank sheet made now would lose what was handed over.
+  const { loading } = useCollection('us-common-kit.handoffs');
   const d = handoff?.draft;
-  useEntry('new', d ? { text: trimTo(d.text ?? '', LIMITS.text), ...(d.label ? { label: trimTo(d.label, LIMITS.label) } : {}), ...(d.from ? { from: d.from } : {}) } : {}, () => handoff?.done());
+  useEntry('new', d ? { text: clipTo(d.text ?? '', LIMITS.text), ...(d.label ? { label: trimTo(d.label, LIMITS.label) } : {}), ...(d.from ? { from: d.from } : {}) } : loading ? undefined : {}, () => handoff?.done());
   return <Wait />;
 }
 export function ReplyEntry({ id }: { id: string }): ReactElement {

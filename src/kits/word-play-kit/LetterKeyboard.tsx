@@ -37,6 +37,8 @@ export interface LetterKeyboardProps {
   captureHardware?: boolean;
 }
 
+const PRESSABLE = 'button, a[href], summary, [role="button"]';
+
 /** Only the most recently mounted keyboard listens to physical keys. */
 const captureStack: object[] = [];
 
@@ -129,15 +131,36 @@ export function LetterKeyboard(props: LetterKeyboardProps) {
       if (modal && !modal.contains(root.current)) return;
       const id = e.key.length === 1 ? e.key.toLowerCase() : e.key === 'Enter' ? 'enter' : e.key === 'Backspace' ? 'backspace' : '';
       if (!/^([a-z]|enter|backspace)$/.test(id)) return;
-      if (id === 'enter' && e.target instanceof HTMLElement && e.target.matches('button:focus-visible, a:focus-visible, [role="button"]:focus-visible')) return;
+      if (id === 'enter' && walkedTo && e.target instanceof Element && e.target.closest(PRESSABLE)) return;
       e.preventDefault();
+      walkedTo = false; // back to typing: the next Enter is for the word
       if (e.repeat && id !== 'backspace') return;
       fireRef.current(id);
       press(id);
       setTimeout(() => release(id), BALLOON_MS);
     };
+    // Enter presses a focused button only when the player walked to it with the keyboard. One that was tapped or clicked
+    // keeps the focus too, and :focus-visible cannot tell them apart: it turns on with the first key pressed.
+    let walking = false;
+    let walkedTo = false;
+    const onAnyKey = (e: KeyboardEvent) => {
+      walking = /^(Tab|Arrow\w+|Home|End)$/.test(e.key);
+    };
+    const onPointer = () => {
+      walking = false;
+      walkedTo = false;
+    };
+    const onFocus = () => {
+      walkedTo = walking;
+    };
+    window.addEventListener('keydown', onAnyKey, true);
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('focusin', onFocus);
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.removeEventListener('keydown', onAnyKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('focusin', onFocus);
       window.removeEventListener('keydown', onKeyDown);
       captureStack.splice(captureStack.indexOf(token), 1);
     };

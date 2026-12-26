@@ -16,6 +16,7 @@ describe('word toasts', () => {
   it('stays longer when there is a button to press', () => {
     expect(toastDuration('unknown', false)).toBe(1600);
     expect(toastDuration('unknown', true)).toBe(3500);
+    expect(toastDuration('unknown', false, 'Robin passed on this one for now. You can ask again in 5 days.')).toBe(3200);
   });
   it('replaces at once, queues news, and empties when the last host leaves', () => {
     const leave = toastStore.addHost();

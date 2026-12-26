@@ -43,6 +43,23 @@ it('every kind has a line that needs nothing, and all of them fit', () => {
   expect(yarnLine(entry(1, 'nobody.knows'))).toBe('');
 });
 
+it('never prints an id: a value nobody has a name for counts as missing', () => {
+  const e = entry(1, 'fish.first', 'm-b', { fish: 'fs-pocket-eel' });
+  const safe = 'A new fish was introduced to everybody and then went home.';
+  const first = [1, 2, 3, 4].map((i) => ({ ...e, id: 'z' + i })).find((x) => yarnLine(x, 'm-a', { label: () => 'Pocket Eel' }) !== safe)!;
+  expect(yarnLine(first, 'm-a', { label: () => 'Pocket Eel' })).toBe('Your partner landed a Pocket Eel. It was asked to sign the book, and did.');
+  expect(yarnLine({ ...first, data: { fish: 'Pocket Eel' } }, 'm-a')).toContain('Pocket Eel');
+  expect(yarnLine(first, 'm-a')).toBe(safe);
+  expect(yarnLine(first, 'm-a', { label: () => undefined })).toBe(safe);
+  expect(recap([first], 0, 'm-a').lines).toEqual([safe]);
+  const templates = { t: { one: ['{x}!', 'Something.'] } };
+  const says = (data: YarnEntry['data']): string[] => [1, 2, 3, 4].map((i) => yarnLine({ ...entry(1, 't', 'm-b', data), id: 'z' + i }, 'm-a', { templates }));
+  for (const x of ['undertow', 'ch2-enc-rumor', 'run.scene']) expect(new Set(says({ x }))).toEqual(new Set(['Something.']));
+  for (const x of ['Mend the net', '12', 7]) expect(says({ x })).toContain(`${x}!`);
+  // What somebody typed as a name is printed the way it was typed.
+  expect(yarnLine(entry(1, 't', 'm-b', { name: 'anne-lou' }), 'm-a', { templates: { t: { one: ['{name}.'] } } })).toBe('anne-lou.');
+});
+
 it('speaks of you, your partner, both and Fray', () => {
   const templates = { t: { one: ['{by}.'] } };
   const by = (who: YarnEntry['by']): string => yarnLine(entry(1, 't', who), 'm-a', { templates });

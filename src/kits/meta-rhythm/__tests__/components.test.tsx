@@ -4,10 +4,17 @@ import { act } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import * as kit from '../index';
 import HomeBlock from '../blocks/HomeBlock';
 import { dayAria } from '../components/TideChart';
+
+/** The kit that serves '/', if any. */
+const home = vi.hoisted(() => ({ kit: null as string | null }));
+vi.mock('@/core/registry', async (original) => ({
+  ...(await original<typeof import('@/core/registry')>()),
+  useShellRoute: () => ({ match: home.kit ? { kit: home.kit, params: {}, route: { path: '/' } } : null, loading: false }),
+}));
 
 const roots: Root[] = [];
 afterEach(() => act(async () => roots.splice(0).forEach((root) => root.unmount())));
@@ -46,6 +53,15 @@ it('fills a plain Home, and leaves only the Tide Goal to a Home that places the 
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   const placed = await render(<><kit.TideChart compact /><section><HomeBlock /></section></>);
   expect(placed.querySelector('section')!.innerHTML).toBe('');
+});
+
+it('adds no second chart, pad or tuck-in button to a Home from a kit, even while that Home shows none', async () => {
+  home.kit = 'meta-home';
+  try {
+    expect((await render(<HomeBlock />)).innerHTML).toBe('');
+  } finally {
+    home.kit = null;
+  }
 });
 
 it('names the day and never a partner', () => {

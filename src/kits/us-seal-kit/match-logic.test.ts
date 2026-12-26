@@ -159,6 +159,17 @@ describe('blind match', () => {
   });
 });
 
+describe('option ids', () => {
+  const empty: MatchSnapshot = { myYes: undefined, theirYes: undefined, mine: undefined, latch: undefined };
+  it('an id the kit cannot store is refused by name instead of missing from the pile', () => {
+    expect(() => deriveMatch(empty, ['kayak', 'mac.cheese'])).toThrow(/mac\.cheese/);
+  });
+  it('words that every object knows are ordinary options', () => {
+    const odd = ['constructor', 'toString', 'valueOf'];
+    expect(deriveMatch(empty, odd)).toMatchObject({ queue: odd, matches: [] });
+  });
+});
+
 describe('overlapRank / overlapWinners', () => {
   const ids = (a: string[], b: string[]) => overlapRank(a, b).map((e) => e.id);
 

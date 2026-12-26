@@ -1,5 +1,6 @@
 // Colours. Integer maths only, so every phone and every test gets the same hex string.
 import type { Id } from '@/kits/rpg-engine';
+import { resolveRegion } from './ids';
 import type { CastId, FamilyId, FolkSpecies, MotifId, RegionId } from './types';
 
 /** The one shared lantern amber: on screen it always means "tied, warm or done". */
@@ -58,7 +59,7 @@ export const REGION_COLORS: Record<RegionId, RegionPalette> = {
 export const REGION_PALETTES: Record<Id, RegionPalette> = REGION_COLORS;
 
 export function regionPalette(regionId: Id): RegionPalette {
-  return REGION_PALETTES[regionId] ?? REGION_COLORS['pebble-harbor'];
+  return REGION_COLORS[resolveRegion(regionId) ?? 'pebble-harbor'];
 }
 
 /** The lightest of a, b and c: how an island reads on the night sea. */

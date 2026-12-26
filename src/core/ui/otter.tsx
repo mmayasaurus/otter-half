@@ -158,9 +158,12 @@ function mix(a: readonly number[], b: readonly number[], t: number): number[] {
 const INK: readonly number[] = [43, 27, 20];
 const WHITE: readonly number[] = [255, 252, 244];
 
+/** After the slot in an id: 'hat-beret', 'hat:beret', 'hat_beret'. Spelled this way because Tailwind reads a bracketed set as a class. */
+const SLOT_MARK = '(?:-|:|_)';
+
 function cosmeticId(value: unknown, slot: string): string | null {
   if (typeof value !== 'string') return null;
-  const id = value.trim().toLowerCase().replace(new RegExp(`^${slot}[-:_]`), '');
+  const id = value.trim().toLowerCase().replace(new RegExp(`^${slot}${SLOT_MARK}`), '');
   return id || null;
 }
 

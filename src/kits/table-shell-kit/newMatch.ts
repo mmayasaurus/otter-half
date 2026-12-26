@@ -1,5 +1,6 @@
 // Setting up a match (spec 4.4): what the sheet starts with and what it hands to core. Pure.
-import { applyPreset, defaultRules, matchPreset } from '@/kits/table-core-kit';
+import type { Member } from '@/core/sdk';
+import { applyPreset, defaultRules, matchPreset, stablePlayers } from '@/kits/table-core-kit';
 import type { BotLevel, HeadStart, NewMatchOptions, RulePreset, RuleSpec, Seat, TableMode } from '@/kits/table-core-kit';
 import { sanitizeStake } from './route';
 import type { AnyTableDef, TableLink } from './types';
@@ -17,10 +18,8 @@ export function offeredModes(coreModes: readonly TableMode[], hasBot: boolean, p
 }
 
 /** Core's rule for who sits where: seat 0 joined first, then the smaller id. Without a partner I am seat 0. */
-export function seatOfMember(me: { id: string; joinedAt: number }, partner: { id: string; joinedAt: number } | null): Seat {
-  if (!partner) return 0;
-  const first = me.joinedAt !== partner.joinedAt ? me.joinedAt < partner.joinedAt : me.id < partner.id;
-  return first ? 0 : 1;
+export function seatOfMember(me: Member, partner: Member | null): Seat {
+  return partner && stablePlayers(me, partner)[1] === me.id ? 1 : 0;
 }
 
 export type RulesChoice = { kind: 'ours' } | { kind: 'preset'; id: string } | { kind: 'custom'; rules: unknown; name?: string };

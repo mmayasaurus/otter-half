@@ -131,6 +131,13 @@ PASS  meta-harness-demo  5 steps, 41.3s
 `play` and `shot` do not use the shared dev server. When a run gets its slot it builds the tree as it is at that moment
 and serves the result to its own browsers. Nobody's edits can change or reload it half-way.
 
+- **A build is used again for up to 6 minutes** while no file of your module has changed (tests, scenarios and `.md` files do
+  not count); the output says `using the app built 2m10s ago`. A change somewhere else, for example in a kit you also edit,
+  is not noticed: `OH_FRESH=1 node scripts/play.mjs <id>` always builds.
+- **Only the screens you need are in it:** your module's, and those of every feature whose id appears in the scenario
+  or a file it imports. If your scenario taps its way into another feature, that id must be written somewhere in it; a
+  comment will do. Otherwise the screen fails to open and the summary says `features/us-chat: not in this build, name it
+  in the scenario`. Entries, widgets and home blocks of all features are always there.
 - It is a development build: `import.meta.env.DEV` is true, React prints its warnings, and `#devtoken=` signs a tab in.
   The API is the shared local Worker.
 - Other people's half-written files do not stop the build. They become an error at run time that starts with
@@ -170,7 +177,13 @@ export const route = '/src/kits/us-plan-kit/dev/demo.html';   // where both phon
 export const timeout = 240;                                    // overall budget in seconds, default 120
 export const allowErrors = [/expected message/];
 export const unpaired = true;                                  // same as --unpaired
+export const endlessAnimations = true;                         // leave animations that never end running, see below
 ```
+
+**Animations that never end are paused** about a second after they start (a bobbing otter, drifting clouds): drawn in
+software they cost half of every browser on this machine. Animations that end, transitions and canvas games are untouched.
+A scenario that checks such an animation exports `endlessAnimations = true`; for a single run or a `shot`, set
+`OH_ANIMATE=1`.
 
 **Kits have no route of their own.** Without `export const route` both phones open `/`, the whole Home screen. Point
 `route` at the kit's demo page, so that other modules cannot get in the way.
@@ -328,7 +341,8 @@ node scripts/verify-all.mjs             # the same, then the production build an
   goes to a temporary folder, never to `dist/`.
 
 It writes `.tmp/verify/summary.md` (read this) and `.tmp/verify/report.json`. It takes no queue slot and uses up to three
-vitest workers (`OTTER_VERIFY_WORKERS`), so run it when few others are working.
+vitest workers (`OTTER_VERIFY_WORKERS`), so run it when few others are working: about 40 minutes on a crowded machine.
+Tests that hang or time out are named under "these have no result"; run `check.mjs` on those owners.
 
 ### Tests of the tooling itself
 

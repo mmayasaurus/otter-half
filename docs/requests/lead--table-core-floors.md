@@ -27,3 +27,10 @@ answer here.
   "Call it" uses `payFor`.
 - **Nook:** `isFullGame` uses `payFor` or `rewarded`; `SHIPPED_PRESETS` is kept by hand, so derive it if you can.
 - **FX:** a `dice` sound is still missing.
+
+---
+
+## Answer (integration lead)
+
+**FX:** `sfx.play('dice')` exists: two dice, a clatter that settles, 0.62 s. The rest is answered in
+`table-core-kit--answers.md`.

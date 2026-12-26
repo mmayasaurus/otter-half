@@ -24,7 +24,8 @@ export type SfxName =
   | 'win'
   | 'lose'
   | 'tick'
-  | 'splash';
+  | 'splash'
+  | 'dice';
 
 export interface VoiceSpec {
   type?: OscillatorType;
@@ -277,6 +278,19 @@ export const SFX_RECIPES: Record<SfxName, SfxRecipe> = {
       noise(s, { dur: 0.03, vol: 0.09, filter: 'lowpass', freq: 950 });
     },
   },
+  // Dice in a cup and out on the felt: wooden knocks that spread out and settle.
+  dice: {
+    length: 0.62,
+    build: (s) => {
+      const knocks: readonly (readonly [at: number, freq: number, vol: number])[] = [
+        [0, 520, 0.12], [0.045, 640, 0.1], [0.085, 470, 0.13], [0.14, 700, 0.1], [0.2, 560, 0.14], [0.285, 610, 0.11], [0.4, 430, 0.15], [0.49, 500, 0.07],
+      ];
+      for (const [at, freq, vol] of knocks) {
+        voice(s, { freq, to: freq * 0.72, at, dur: 0.05, vol, attack: 0.001 });
+        noise(s, { at, dur: 0.018, vol: vol * 0.5, filter: 'bandpass', freq: 2100, q: 1.2 });
+      }
+    },
+  },
   // A tile sliding across felt.
   slide: {
     length: 0.18,
@@ -397,6 +411,7 @@ export const SFX_NAMES: readonly SfxName[] = [
   'lose',
   'tick',
   'splash',
+  'dice',
 ];
 
 export interface ToneOptions {

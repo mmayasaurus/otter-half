@@ -1,6 +1,6 @@
 // Gear colours, limbs and sleeves: shared by the figure and the item icons, with no hero parts in it.
 import type { Id } from '@/kits/rpg-engine';
-import { mix } from '../color';
+import { isDark, mix } from '../color';
 import { GEAR_SHAPES, gearInfo, TINTS } from '../gear-index';
 import type { SvgNode, Tint } from '../types';
 import { elbow, r1 } from './poses';
@@ -17,6 +17,9 @@ export function gearVars(id: Id, trim: string): Record<string, string> {
 }
 export const gearStyle = (id: Id, trim: string): string => Object.entries(gearVars(id, trim)).map(([k, v]) => `${k}:${v}`).join(';');
 
+/** Tarred, ink and other deep tints: these get a pale rim in Night Cove, where their outline disappears. */
+export const isDarkGear = (id: Id, trim: string): boolean => isDark(gearVars(id, trim)['--g2']!);
+
 export function limb(d: string, color: Tint, w = 5, cap = 'round'): SvgNode[] {
   return [
     n('path', { d, 'fill': 'none', 'stroke-width': w + 1.4, 'stroke-linecap': cap }),
@@ -30,7 +33,6 @@ function subArm(s: Xy, e: Xy, h: Xy, t0: number, t1: number): string {
   const c = [2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2];
   return `M${r1(a[0])} ${r1(a[1])}Q${r1(c[0]!)} ${r1(c[1]!)} ${r1(b[0])} ${r1(b[1])}`;
 }
-
 
 /** A sleeve over the first part of an arm, with its cuff. The far one is a shade deeper. */
 export function sleeve(s: Xy, e: Xy, hand: Xy, near: boolean): SvgNode[] {

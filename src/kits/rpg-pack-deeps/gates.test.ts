@@ -10,6 +10,8 @@ import packs from './index';
 
 /** `RPG_GATE_FULL=1` plays the numbers the spec asks for (minutes); without it a sample runs. `PACK_REPORT=1` prints the figures. */
 const full = process.env.RPG_GATE_FULL === '1', report = !!process.env.PACK_REPORT;
+/** This machine is shared: a minute of work can take many. */
+const LONG = full ? 14_400_000 : 1_800_000;
 const core = await loadCore();
 const index = buildIndex(core, packs);
 const CALLINGS: readonly CallingId[] = ['breakwater', 'whipcord', 'weatherhand', 'kelpwright', 'lightkeeper', 'rigger'];
@@ -23,7 +25,7 @@ const pct = (n: number, of: number): number => Math.round((n * 1000) / Math.max(
 const TABLE: Record<string, [level: number, weight: number][]> = {
   ch7: [[18, 2.6], [18, 2.6], [18, 2.2], [18, 2.6], [19, 2.6], [19, 2.6], [19, 2.8], [19, 2.8], [19, 2.6], [20, 2.8], [20, 3.2], [20, 3.2],
     [18, 4.1], [19, 4.1], [19, 4.1], [20, 4.7], [20, 1]],
-  ch8: [[20, 2.6], [20, 2.6], [20, 2.2], [20, 2.6], [21, 2.8], [21, 2.8], [21, 3.2], [21, 2.8], [21, 2.6], [22, 2.8], [22, 2.2], [22, 3.2],
+  ch8: [[20, 2.6], [20, 2.6], [20, 2.2], [20, 2.6], [21, 2.8], [21, 2.8], [21, 2.8], [21, 2.8], [21, 2.6], [22, 2.8], [22, 2.2], [22, 3.2],
     [20, 3.7], [21, 3.7], [21, 4.1], [22, 4.1], [22, 1]],
   ch9: [[22, 2.6], [22, 2.6], [22, 2.6], [23, 2.8], [24, 2], [23, 4.1]],
 };
@@ -54,14 +56,14 @@ describe('encounters', () => {
     if (report) console.log(rows.map((r) => `${r.ok ? 'ok ' : 'OFF'} ${r.encounterId.padEnd(28)} settled ${r.settledPct} rounds ${r.p10Rounds}/${r.medianRounds}/${r.p90Rounds} frazzle ${r.frazzlePct} worst ${r.worstPair} ${r.worstPairSettledPct}`).join('\n'));
     expect(rows.filter((r) => !r.ok)).toEqual([]);
     expect(rows).toHaveLength(encounters.length);
-  }, 600_000);
-  it('hold the settled floor one level either side', () => {
+  }, LONG);
+  it('land in band one level either side as well', () => {
     const near = encounters.flatMap((e) => [e.level - 1, e.level + 1].map((level) => ({ ...e, id: `${e.id}@${level}`, level })));
     const at = { ...index, encounter: (id: Id) => near.find((e) => e.id === id) ?? index.encounter(id) };
-    const rows = balanceGate({ index: at, seeds: full ? 504 : 21, encounterIds: near.map((e) => e.id) });
+    const rows = balanceGate({ index: at, seeds: full ? 504 : 42, encounterIds: near.map((e) => e.id) });
     if (report) console.log(`one level either side, out of band: ${rows.filter((r) => !r.ok).map((r) => `${r.encounterId} settled ${r.settledPct} median ${r.medianRounds}`).join('; ') || 'none'}`);
-    expect(rows.filter((r) => r.settledPct < near.find((e) => e.id === r.encounterId)!.band.settledPct[0])).toEqual([]);
-  }, 600_000);
+    expect(rows.filter((r) => !r.ok)).toEqual([]);
+  }, LONG);
 });
 
 const guards = (s: BattleState): Record<string, Action> =>
@@ -86,7 +88,7 @@ describe('safety', () => {
     if (report) console.log(`most in a round ${top.toFixed(1)} percent of Poise, most from a wind-up ${topWind.toFixed(1)}`);
     expect(topWind).toBeGreaterThan(0);
     expect(over).toEqual([]);
-  }, 600_000);
+  }, LONG);
 });
 
 type Plans = (s: BattleState, round: number) => Record<string, Action>;
@@ -144,12 +146,12 @@ describe.each(snarls)('%s', (id, e) => {
     if (report) console.log(`${id}: settled with Fray as a ${inA}, as b ${inB}`);
     expect(Math.min(inA, inB)).toBeGreaterThanOrEqual(55);
     expect(Math.abs(inA - inB)).toBeLessThanOrEqual(10);
-  }, 600_000);
+  }, LONG);
   it('can be planned three rounds at a time', () => {
     const got = settled(sweep((_a, _b, seed) => relay(seed)));
     if (report) console.log(`${id}: settled in Relay ${got}`);
     expect(got).toBeGreaterThanOrEqual(55);
-  }, 600_000);
+  }, LONG);
   it('leaves room for the second Path skill (printed, never a failure)', () => {
     const big = new Map(CALLINGS.map((c) => [c, (index.all('skill') as SkillDef[]).filter((k) => k.calling === c && k.unlock === 20 && k.path).map((k) => k.id)]));
     // The suggested loadout leaves the level 20 skill out, so for this report each hero swaps it in for the last of the four.
@@ -164,7 +166,7 @@ describe.each(snarls)('%s', (id, e) => {
       const share = pct(own.filter((r) => big.get(c)!.some((k) => r.used.has(k))).length, own.length);
       if (report) console.log(`${id}: ${c} used a level 20 Path skill in ${share} percent of runs${share < 25 ? ' (WARNING: under 25)' : ''}`);
     }
-  }, 600_000);
+  }, LONG);
   it('has its wind-up land on two heroes who leave the Knots alone', () => {
     const effect = index.get<SnarlDef>('snarl', e.snarl!)!.phases[0]!.knots.effectId;
     let s = startBattle(e, gateParty(index, e.level, 'breakwater', 'kelpwright'), index, 'idle'), landed = 0;
@@ -191,14 +193,13 @@ describe('The Long Quiet', () => {
           if (s.knots.length && !sat) expect(s.knots.map((k) => [k.by, k.need])).toEqual([['a', 'any'], ['b', 'any']]);
           return baselinePlans(s, index, seed);
         });
-        const due = [2, 5, 8, 11, 14, 17];
-        expect(run.shown).toEqual(due.slice(0, run.shown.length));
+        expect(run.shown).toEqual(run.shown.map((_, k) => 2 + 3 * k)); // 2, 5, 8, 11, and on in the same step
         expect(run.shown.length).toBeGreaterThanOrEqual(3);
         lit += run.bothLit;
       }
       expect(lit, `${a} and ${b} never lit both`).toBeGreaterThan(0);
     }
-  }, 600_000);
+  }, LONG);
 });
 
 describe('maps', () => {
@@ -206,7 +207,7 @@ describe('maps', () => {
     const rows = mapGate({ index, seeds: 1000 });
     expect(rows.filter((r) => !r.ok)).toEqual([]);
     expect(rows.map((r) => `${r.regionId} ${r.kind}`)).toEqual(packs.flatMap((p) => [...new Set(p.chapter.expeditions.map((x) => x.kind)), 'far'].map((k) => `${p.region.id} ${k}`)));
-  }, 600_000);
+  }, LONG);
   it('meet every pinned stop on every route, the Turn at row 7 among them', () => {
     for (const p of packs) for (const x of p.chapter.expeditions) {
       if (['ch7', 'ch8'].includes(p.id) && x.index === 2) expect(x.pins.find((pin) => pin.row === 7)?.defId).toBe(`${p.id}-turn`);
@@ -253,7 +254,7 @@ describe.runIf(has('ch9'))('Far Lines', () => {
     }));
     if (report) console.log(`Far Lines: the least settled of 36 pairs is ${least} percent`);
     expect(low).toEqual([]);
-  }, 3_000_000);
+  }, LONG);
   it('never cost more than two rounds', () => {
     const median = (rounds: number[]) => rounds.sort((a, b) => a - b)[Math.floor(rounds.length / 2)]!;
     const seeds = full ? 105 : 21, slow: string[] = [];
@@ -262,5 +263,5 @@ describe.runIf(has('ch9'))('Far Lines', () => {
       for (const c of foul) { const m = median(run(e, level, [c.id], seeds).map((r) => r.rounds)); if (m > plain + 2) slow.push(`${c.id} on ${e.id}@${level}: ${plain} to ${m}`); }
     }
     expect(slow).toEqual([]);
-  }, 600_000);
+  }, LONG);
 });

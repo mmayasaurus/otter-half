@@ -80,6 +80,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
   await step('a verdict can be undone, then it stands, and A hears about it', async () => {
     const row = b.locator('[data-word="snorfle"]').first();
     await row.getByRole('button', { name: 'Not this time, snorfle' }).click();
+    await b.waitForTimeout(500); // sooner would count as a double tap
     await row.getByRole('button', { name: 'Undo' }).click();
     await row.getByRole('button', { name: 'Vouch for snorfle' }).click();
     await expect(row.getByText('Vouched')).toBeVisible();
@@ -112,6 +113,44 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await b.context().setOffline(false);
     await expect(a.getByText(new RegExp(`${B} (vouched for YOINKED|vouched for 1|passed on GLORBLE)`)).last()).toBeVisible({ timeout: 30_000 });
     await expect(b.getByTestId('inbox')).toHaveText('', { timeout: 15_000 });
+  });
+
+  await step('A types a word B asked about: the toast says whose call it is, and A decides right there', async () => {
+    await tab(b, 'Board');
+    await key(b, 'Delete letter').click({ delay: 700 });
+    await type(b, 'gorbly');
+    await key(b, 'Enter').click();
+    await b.getByRole('button', { name: "That's a word!" }).click();
+    await b.getByRole('button', { name: `Ask ${A} to vouch` }).click();
+    await b.waitForTimeout(500);
+    await b.getByRole('button', { name: 'Done' }).click();
+    await expect(a.getByTestId('who')).toHaveText(`${A} · 1 waiting`);
+    await key(a, 'Delete letter').click({ delay: 700 });
+    await type(a, 'gorbly');
+    await key(a, 'Enter').click();
+    await expect(a.locator('.wpk-toast').getByText(`${B} asked about that one. Your call.`)).toBeVisible();
+    await shot('partner asked first', { only: 'a' });
+    if (!(await a.getByRole('button', { name: 'Decide' }).isVisible())) await key(a, 'Enter').click();
+    await a.getByRole('button', { name: 'Decide' }).click();
+    const sheet = a.getByRole('dialog');
+    await expect(sheet.getByText(`${B} asked about this one first. The verdict is yours.`)).toBeVisible();
+    await a.waitForTimeout(400);
+    await shot('decide sheet', { only: 'a' });
+    await sheet.getByRole('button', { name: 'Vouch', exact: true }).click();
+    await expect(sheet.getByRole('button', { name: 'Undo' })).toBeVisible();
+  });
+  await step('a verdict outlives a reload inside its undo time', async () => {
+    await reload(a);
+    await expect(b.getByText(`${A} vouched for GORBLY.`, { exact: false }).last()).toBeVisible({ timeout: 30_000 });
+    await expect(a.getByTestId('who')).toHaveText(A);
+  });
+  await step('a hardware Enter sends the word, also after a tab was clicked', async () => {
+    await tab(b, 'Board');
+    await key(b, 'Delete letter').click({ delay: 700 });
+    await tab(b, 'Board');
+    await b.keyboard.type('slide');
+    await b.keyboard.press('Enter');
+    await expect(b.getByTestId('found').getByText(`slide, found by ${B}`)).toBeVisible();
   });
 
   await step('A swipes a word in the pool and B sees the rope with A on it', async () => {
@@ -199,6 +238,16 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await tab(a, 'Round');
     await a.waitForTimeout(900);
     await expect(a.getByRole('button', { name: 'Got it' })).toHaveCount(0);
+  });
+
+  await step('both phones show the same second', async () => {
+    await tab(b, 'Round');
+    const got = b.getByRole('button', { name: 'Got it' });
+    await got.click();
+    const read = (page) => page.getByRole('timer', { name: 'Shared clock' }).innerText();
+    const seconds = (text) => text.match(/(\d+):(\d\d)/).slice(1).reduce((m, s) => Number(m) * 60 + Number(s));
+    const [x, y] = (await Promise.all([read(a), read(b)])).map(seconds);
+    expect(Math.abs(x - y)).toBeLessThan(2);
   });
 
   await step('no view is wider than the phone', async () => {

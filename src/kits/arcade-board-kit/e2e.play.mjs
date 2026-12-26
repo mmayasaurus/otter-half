@@ -19,6 +19,28 @@ async function isMoving(page, id) {
   return (await grab()) !== first;
 }
 
+/** For each otter on the crew canvas: is its printed fur and its printed scarf really there? */
+const paintedCrew = (page) => page.evaluate(() => {
+  const canvas = document.getElementById('crew');
+  const k = canvas.width / 330;
+  const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  const has = (hex, from, to) => {
+    const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    let hits = 0;
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = Math.round(from * k); x < to * k; x++) {
+        const o = (y * canvas.width + x) * 4;
+        if (data[o + 3] > 250 && want.every((v, i) => Math.abs(data[o + i] - v) < 3)) hits++;
+      }
+    }
+    return hits > 10;
+  };
+  return document.querySelector('[data-testid=crew-probe]').textContent.split(' ').map((colors, i) => {
+    const [fur, , scarf] = colors.split('/');
+    return { fur: has(fur, 12 + i * 90, 88 + i * 90), scarf: has(scarf, 12 + i * 90, 88 + i * 90) };
+  });
+});
+
 const text = (page, id) => page.getByTestId(id).innerText();
 
 export default async function ({ a, b, shot, step, expect, reload, pair, baseUrl, allowErrors }) {
@@ -41,6 +63,9 @@ export default async function ({ a, b, shot, step, expect, reload, pair, baseUrl
     const crew = await text(a, 'crew-probe');
     expect(crew.split(' ').length).toBe(2);
     expect(await text(b, 'crew-probe')).toBe(crew);
+    // The printout alone would not notice a canvas still showing the stand-ins.
+    const real = { fur: true, scarf: true };
+    for (const page of [a, b]) await expect.poll(() => paintedCrew(page)).toEqual([real, real]);
     const pixels = (page) => page.evaluate(() => document.getElementById('crew').toDataURL());
     expect((await pixels(a)) === (await pixels(b))).toBe(true);
     for (const page of [a, b]) await scrollTo(page, '#crew');

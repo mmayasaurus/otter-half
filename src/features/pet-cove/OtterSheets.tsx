@@ -43,7 +43,7 @@ function Duo(): ReactNode {
 
 function LinkRow({ to, icon, title, subtitle }: { to: LinkTarget | null; icon: string; title: string; subtitle?: string }): ReactNode {
   const nav = useNav();
-  return to && <ListRow leading={icon} title={title} subtitle={subtitle} chevron onClick={() => nav.open(to.feature, to.sub)} />;
+  return to && <ListRow clamp={false} leading={icon} title={title} subtitle={subtitle} chevron onClick={() => nav.open(to.feature, to.sub)} />;
 }
 
 export function MeSheet({ open, onClose, onRaftUp }: { open: boolean; onClose(): void; onRaftUp(): void }): ReactNode {

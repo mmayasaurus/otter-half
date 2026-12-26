@@ -130,6 +130,61 @@ describe('dragging', () => {
     expect(onPlay).not.toHaveBeenCalled();
   });
 
+  it('works again after the pressed card has gone and the finger was lifted elsewhere', () => {
+    const onPlay = vi.fn();
+    const { host, render } = mount(<Hand cards={HAND} onPlay={onPlay} />);
+    pointer(button(host, /^three/), 'pointerdown', 100, 400);
+    render(<Hand cards={parseCards('4S 5H')} onPlay={onPlay} />);
+    // Even if the browser never says that the finger is gone, a new press starts a new drag.
+    drag(button(host, /^four/), 0, -90);
+    expect(onPlay.mock.calls).toEqual([parseCards('4S')]);
+    pointer(button(host, /^five/), 'pointerdown', 100, 400);
+    pointer(button(host, /^five/), 'pointermove', 100, 340);
+    pointer(document.body, 'pointerup', 100, 200);
+    pointer(button(host, /^five/), 'pointermove', 100, 200);
+    pointer(button(host, /^five/), 'pointerup', 100, 200);
+    expect(onPlay).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a second finger out of a drag', () => {
+    const onPlay = vi.fn();
+    const { host } = mount(<Hand cards={HAND} onPlay={onPlay} />);
+    pointer(button(host, /^three/), 'pointerdown', 100, 400);
+    pointer(button(host, /^king/), 'pointerdown', 200, 400, { pointerId: 2, isPrimary: false });
+    pointer(button(host, /^three/), 'pointermove', 100, 320);
+    pointer(button(host, /^three/), 'pointerup', 100, 320);
+    expect(onPlay.mock.calls).toEqual([[HAND[0]]]);
+  });
+
+  it('does not swallow the next key press after a drag without a click', () => {
+    const onTap = vi.fn();
+    const { host } = mount(<Hand cards={HAND} onTap={onTap} onPlay={() => {}} />);
+    const el = button(host, /^three/);
+    pointer(el, 'pointerdown', 100, 400);
+    pointer(el, 'pointermove', 100, 375);
+    pointer(el, 'pointerup', 100, 375);
+    key(button(host, /^nine/), 'Enter');
+    click(button(host, /^nine/)); // what a browser makes of Enter on a button
+    expect(onTap.mock.calls).toEqual([[HAND[1]]]);
+  });
+
+  it('shows the held card outside a sliding hand, which would cut it off', () => {
+    const onPlay = vi.fn();
+    const { host } = mount(<Hand cards={HAND} onPlay={onPlay} overflow="scroll" />);
+    const many = mount(<Hand cards={Array.from({ length: 26 }, (_, i) => i)} onPlay={onPlay} />).host;
+    expect(host.querySelector('[data-hand-scroll]')).toBeNull(); // four cards need no sliding
+    const el = many.querySelector('[data-hand-index="4"] [data-tc-card]')!;
+    pointer(el, 'pointerdown', 100, 400);
+    pointer(el, 'pointermove', 100, 300);
+    const held = many.querySelector('[data-hand-held]')!;
+    expect(held.closest('[data-hand-scroll]')).toBeNull();
+    expect(held.querySelector('[data-tc-card="4"]')).not.toBeNull();
+    expect(many.querySelector<HTMLElement>('[data-hand-index="4"]')!.style.opacity).toBe('0');
+    pointer(el, 'pointerup', 100, 300);
+    expect(many.querySelector('[data-hand-held]')).toBeNull();
+    expect(onPlay.mock.calls).toEqual([[4]]);
+  });
+
   it('is replaced by the arrow buttons when switched off', () => {
     const onPlay = vi.fn();
     const { host } = mount(<Table onPlay={onPlay} />, { drag: false });
@@ -160,6 +215,22 @@ describe('keyboard and names', () => {
     expect(stops()[0]).toMatch(/^nine of hearts/);
     key(document.activeElement!, 'End');
     expect(document.activeElement!.getAttribute('aria-label')).toMatch(/^two of diamonds/);
+  });
+
+  it('keeps the focus in the hand when the focused card is played', () => {
+    const hand = (cards: CardId[]) => <Hand cards={cards} onPlay={() => {}} />;
+    const { host, render } = mount(hand(HAND));
+    const focused = (): string => document.activeElement?.getAttribute('aria-label') ?? '';
+    button(host, /^nine/).focus();
+    render(hand(HAND.filter((c) => c !== HAND[1])));
+    expect(focused()).toMatch(/^king/);
+    button(host, /^two/).focus();
+    render(hand([HAND[0]!, HAND[2]!]));
+    expect(focused()).toMatch(/^king/);
+    // Cards that go while the focus is somewhere else do not pull it back.
+    (document.activeElement as HTMLElement).blur();
+    render(hand([HAND[0]!]));
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('names the hand and says which cards wait', () => {

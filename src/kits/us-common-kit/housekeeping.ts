@@ -1,10 +1,11 @@
 // Once a day, inside useUs() (spec 4.13): seed my place, notice milestones, clear out what has run its course.
 import { useEffect } from 'react';
 import { db, now, useConnection, type Doc } from '@/core/sdk';
-import { milestonesToNotice } from './dateRules';
+import { day } from '@/core/services';
+import { milestonesToNotice, repairMilestones } from './dateRules';
 import { deleteExpiredDrafts } from './handoff';
 import { skyId } from './ids';
-import { longRemovedIds } from './keepRules';
+import { longRemovedIds, type KeepsakeDoc } from './keepRules';
 import { keep } from './keepsakes';
 import { hasMoment, moment } from './moments';
 import { COLL, PROFILE_ID, background, local, report, useMyQuietHours } from './platform';
@@ -44,6 +45,9 @@ async function seedProfile(me: string): Promise<void> {
 }
 
 async function noticeMilestones(since: LocalDay, today: LocalDay): Promise<void> {
+  // Deleted for real, not soft: the same milestone is kept again, on the right day, when it comes.
+  await Promise.all(repairMilestones(list<KeepsakeDoc>(COLL.keepsakes).map((d) => ({ ...d.data, id: d.id })), since, today).map((r) =>
+    'remove' in r ? db.del(COLL.keepsakes, r.id) : db.merge(COLL.keepsakes, r.id, { day: r.day })));
   for (const m of milestonesToNotice(since, today)) {
     const ref = milestoneRef(m);
     await keep({ kind: 'milestone', day: m.day, title: m.label, by: 'both', source: ref }, { auto: true });
@@ -68,15 +72,20 @@ async function sweep(me: string): Promise<boolean> {
   return results.every(Boolean);
 }
 
+/** So that a date set just before midnight does not count as having stood overnight a minute later. */
+const SINCE_SETTLE_MS = 6 * 3_600_000;
+
 let queue: Promise<unknown> = Promise.resolve();
 
 async function run({ me, tag }: People, today: LocalDay): Promise<void> {
   await Promise.all(Object.values(COLL).map((coll) => db.load(coll)));
   await step('seeding the profile', () => seedProfile(me.id));
-  const since = readProfile(db.get<Partial<TogetherProfile>>(COLL.profile, PROFILE_ID)?.data).togetherSince;
-  // Guarded by the date itself as well, so setting "together since" is noticed the same day.
+  const { togetherSince: since, sinceSetAt = 0 } = readProfile(db.get<Partial<TogetherProfile>>(COLL.profile, PROFILE_ID)?.data);
+  // A date has to stand overnight before it is acted on: a slip put right the same day must not be paid for, posted or
+  // kept. Milestones are looked for over seven days, so one that falls on the day itself is noticed the next morning.
+  const settled = day.key(sinceSetAt) !== today && now() - sinceSetAt >= SINCE_SETTLE_MS;
   const checked = `${today}|${since ?? ''}`;
-  if (since && local.get('milestonesChecked', tag, '') !== checked) {
+  if (since && settled && local.get('milestonesChecked', tag, '') !== checked) {
     if (await step('noticing milestones', () => noticeMilestones(since, today))) local.set('milestonesChecked', tag, checked);
   }
   if (local.get('swept', tag, '') !== today && (await sweep(me.id))) local.set('swept', tag, today);
@@ -102,14 +111,14 @@ export function useQuietMirror(me: string, hasPlace: boolean): void {
 
 /**
  * Runs when the phone is online and up to date: only then does "there is no profile yet" mean that nobody has
- * made one, rather than that this phone has not heard.
+ * made one, rather than that this phone has not heard. `since` is listed because the date may arrive after the day began.
  */
 export function useHousekeeping(p: People, today: LocalDay, since: LocalDay | undefined): void {
   const { online, syncing } = useConnection();
   const ready = online && !syncing;
   useEffect(() => {
     if (!ready) return;
-    // One after another, never skipped: a date set while a run is under way still gets its milestone check.
+    // One after another, never skipped.
     queue = queue.then(() => step('housekeeping', () => run(p, today)));
   }, [ready, p, today, since]);
 }

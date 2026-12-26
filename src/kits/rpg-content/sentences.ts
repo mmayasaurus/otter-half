@@ -1,5 +1,5 @@
 import { describeOrder } from '@/kits/rpg-engine';
-import type { Cond, ContentIndex, Effect, Id, ItemBaseDef, LooseEndDef, MarkDef, MaterialDef, NpcDef, Order, SkillDef, To } from '@/kits/rpg-engine';
+import type { Behavior, Cond, ContentIndex, Effect, Id, ItemBaseDef, LooseEndDef, MarkDef, MaterialDef, NpcDef, Order, SkillDef, SnarlDef, To } from '@/kits/rpg-engine';
 
 type Aim = SkillDef['target'] | 'any';
 const AIM: Record<Aim, string> = {
@@ -120,6 +120,12 @@ const SHAPES: Record<string, string> = {
   letter: 'a folded note', pebble: 'a smooth stone with a pale band', ticket: 'a torn ticket stub', jar: 'a corked jar',
 };
 
+/** What the picture of an item shows, from its art id `gear-<shape>-<tint>`; undefined for a shape without words. */
+export function itemShape(art: Id): string | undefined {
+  const shape = art.replace(/^gear-/, '').replace(/-[a-z]+$/, '');
+  return Object.hasOwn(SHAPES, shape) ? SHAPES[shape] : undefined;
+}
+
 /** A text description for anything this kit's data can be drawn as. Falls back to the name, never to nothing. */
 export function altText(c: ContentIndex, kind: 'looseEnd' | 'item' | 'mark' | 'npc' | 'material', id: Id): string {
   const look = c.line(`look-${id}`);
@@ -131,7 +137,7 @@ export function altText(c: ContentIndex, kind: 'looseEnd' | 'item' | 'mark' | 'n
     }
     case 'item': {
       const i = c.get<ItemBaseDef>('item', id);
-      const shape = i && SHAPES[i.art.replace(/^gear-/, '').replace(/-[a-z]+$/, '')];
+      const shape = i && itemShape(i.art);
       return i ? (shape ? `${i.name}: ${shape}` : i.name) : id;
     }
     case 'npc': {
@@ -142,6 +148,46 @@ export function altText(c: ContentIndex, kind: 'looseEnd' | 'item' | 'mark' | 'n
       const m = c.get<MaterialDef>('material', id);
       return m ? `${m.name}, in a tied sack` : id;
     }
-    case 'looseEnd': return c.get<LooseEndDef>('looseEnd', id)?.name ?? id;
+    case 'looseEnd': return (c.get<LooseEndDef>('looseEnd', id) ?? c.get<SnarlDef>('snarl', id))?.name ?? id;
   }
+}
+
+const BEHAVIORS: Record<Behavior, { rule: string; answer: string }> = {
+  'repeat-lock': {
+    rule: 'Ties your moves in a loop: next round you repeat this one.',
+    answer: 'Pick something worth repeating, or have your partner clear it.',
+  },
+  'flees-unless-cornered': {
+    rule: 'Wanders off at the end of round 3 unless both of you have reached for it in one round.',
+    answer: 'Both of you reach for it in the same round. Then it stays, and loosens a quarter faster.',
+  },
+  mimic: {
+    rule: 'Says your last skill back at you, slightly wrong, at 60 percent.',
+    answer: 'Use small setups on it. Save the big moves for the others.',
+  },
+  weather: {
+    rule: 'Changes the weather.',
+    answer: 'Play to the upside of the weather. A Weatherhand can clear it.',
+  },
+  cling: {
+    rule: 'Holds on to one of you. Only the other can coax it off.',
+    answer: 'The free one reaches for it. The held one works elsewhere.',
+  },
+  dawdle: {
+    rule: 'Pushes one move to the next round.',
+    answer: 'Give the setup to whoever it is not eyeing. Swift skills land before it acts.',
+  },
+  adapts: {
+    rule: 'Shrugs off whatever loosened it last, at half effect.',
+    answer: 'Change skills and take turns.',
+  },
+  fuse: {
+    rule: 'Counts down three rounds to a loud, harmless commotion.',
+    answer: 'Settle it first, or untie its one Knot. Any mark will do.',
+  },
+};
+
+/** What a Loose End behavior does, and what the two of you can do about it. */
+export function behaviorRules(b: Behavior): { rule: string; answer: string } {
+  return { ...BEHAVIORS[b] };
 }

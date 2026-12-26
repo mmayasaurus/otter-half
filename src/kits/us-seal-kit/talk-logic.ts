@@ -19,10 +19,31 @@ function toItem({ id, data }: Row): TalkLaterItem {
   return item;
 }
 
+/** The same topic for the same place, saved by both of us at once (or offline): one item in two documents. */
+const twins = (a: TalkLaterDoc, b: TalkLaterDoc): boolean => a.key === b.key && a.where === b.where;
+const isOpen = (d: TalkLaterDoc | undefined): d is TalkLaterDoc =>
+  !!d && typeof d.doneAt !== 'number' && typeof d.deletedAt !== 'number';
+const older = (a: Row, b: Row): number => a.data.at - b.data.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/** The other open documents behind one open item. Whoever changes the item removes these, so no copy surfaces later. */
+export function copiesOf(rows: readonly Row[], id: string): string[] {
+  const row = rows.find((r) => r.id === id);
+  if (!row || !isOpen(row.data)) return [];
+  return rows.filter((r) => r.id !== id && isOpen(r.data) && twins(r.data, row.data)).map((r) => r.id);
+}
+
 /** Open items oldest first; with includeDone, items talked about in the last 30 days follow, newest first. */
 export function selectTalkLater(rows: readonly Row[], q: { where?: TalkWhere; includeDone?: boolean; now: number }): TalkLaterItem[] {
-  const items = rows
+  const taken = new Set<string>();
+  const items = [...rows].filter((r) => r.data).sort(older)
     .filter((r) => typeof r.data?.deletedAt !== 'number' && r.data?.target && (!q.where || r.data.where === q.where))
+    .filter(({ data }) => { // of an item saved twice, both phones show the earliest
+      if (!isOpen(data)) return true;
+      const topic = `${data.where} ${data.key}`;
+      if (taken.has(topic)) return false;
+      taken.add(topic);
+      return true;
+    })
     .map(toItem);
   const byId = (a: TalkLaterItem, b: TalkLaterItem): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const open = items.filter((i) => i.doneAt === undefined).sort((a, b) => a.at - b.at || byId(a, b));
@@ -34,6 +55,5 @@ export function selectTalkLater(rows: readonly Row[], q: { where?: TalkWhere; in
 }
 
 export function findOpen(rows: readonly Row[], key: string, where: TalkWhere): Row | undefined {
-  return rows.find((r) => r.data?.key === key && r.data.where === where
-    && typeof r.data.doneAt !== 'number' && typeof r.data.deletedAt !== 'number');
+  return rows.find((r) => isOpen(r.data) && r.data.key === key && r.data.where === where);
 }

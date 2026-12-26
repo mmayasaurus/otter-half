@@ -18,7 +18,8 @@ Spec: `docs/specs/us/us-memories.md`. Built: all of its v1 (section 11.5).
 ## Where things live
 
 - Pure and unit-tested: `ids`, `logic` (days, months, echoes, resurfacing, titles, who may do what, side states).
-- `outbox.ts`: photos waiting on this phone, with its I/O passed in; wired up in `hooks.tsx`. `photos.tsx` shrinks and shows.
+- `outbox.ts`: photos waiting on this phone, with its I/O passed in; wired up in `hooks.tsx`. Offline it waits, at the
+  day's upload limit it rests until tomorrow, a picture that will never fit fails at once. `photos.tsx` shrinks and shows.
 - `store.ts`: every write and notification. `hooks.tsx`: the one join the screens read.
 - `washed.ts`, `resurface.ts`: all the home card needs, so Home loads neither the seal kit nor the forms.
 - `copy.ts`, `art.tsx`, `driftwood.css`: words, drawings, motion.
@@ -47,8 +48,6 @@ Spec: `docs/specs/us/us-memories.md`. Built: all of its v1 (section 11.5).
 
 ## Known gaps
 
-- "Open together" is pressed by the module for whoever seals second, because the seal kit has no prop for it
-  (`docs/requests/us-memories--auto-open.md`).
 - Photos on keepsakes from other modules have no thumbs, so their full picture is loaded, lazily.
 - Deleting a memory cannot delete the partner's still-sealed line; it stays behind, unreferenced (spec 11.4).
 

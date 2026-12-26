@@ -1,6 +1,6 @@
 // The published example of RFC 8291 (section 5 and Appendix A), VAPID, and the subscription checks.
 import { describe, expect, it, vi } from 'vitest';
-import { checkSubscription, deleteSubscription, d1Subs, encryptPayload, isPushEndpoint, keyAnswer, putSubscription, readVapid, retryAfterMs, sendPushDetailed, vapidAuthorization } from '../server';
+import { UNUSABLE_KEYS, checkSubscription, deleteSubscription, d1Subs, encryptPayload, isPushEndpoint, keyAnswer, putSubscription, readVapid, retryAfterMs, sendPushDetailed, vapidAuthorization } from '../server';
 import type { PushPayload, VapidKeys } from '../server';
 import { fromB64u, toB64u, utf8 } from '../server/b64';
 import { deriveKeys } from '../server/crypto';
@@ -20,6 +20,8 @@ const V = {
   nonce: '4h_95klXJ5E_qnoN',
   body: 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
 };
+/** 65 bytes that start like a public key and are not one. */
+const OFF_CURVE = toB64u(new Uint8Array(65).fill(7).fill(4, 0, 1));
 const jwkOf = (pub: string, d?: string) => {
   const raw = fromB64u(pub)!;
   return { kty: 'EC', crv: 'P-256', x: toB64u(raw.slice(1, 33)), y: toB64u(raw.slice(33)), ...(d ? { d } : {}) };
@@ -110,6 +112,11 @@ describe('sending', () => {
     const fetcher = async () => { throw new TypeError('network'); };
     expect(await sendPushDetailed(to, payload, { ttl: 60 }, { keys, nowMs: NOON, fetcher })).toEqual({ status: 0, retryAfterMs: null });
   });
+  it('a key that is not on the curve: nothing is posted, and the answer says whose fault it is', async () => {
+    const fetcher = vi.fn();
+    expect(await sendPushDetailed({ ...to, p256dh: OFF_CURVE }, payload, { ttl: 60 }, { keys, nowMs: NOON, fetcher })).toEqual({ status: UNUSABLE_KEYS, retryAfterMs: null });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('reads Retry-After in both forms', () => {
     expect(retryAfterMs('120', NOON)).toBe(120_000);
     expect(retryAfterMs(new Date(NOON + 90_000).toUTCString(), NOON)).toBe(90_000);
@@ -139,6 +146,12 @@ describe('the routes', () => {
     expect(checkSubscription(body)).toMatchObject({ tz: 'Europe/Lisbon', platform: 'ios' });
     expect(checkSubscription({ ...body, tz: 'Mars/Olympus' })).toMatchObject({ tz: 'UTC' });
     for (const bad of [null, {}, { ...body, keys: null }, { ...body, keys: { ...body.keys, p256dh: V.auth } }, { ...body, keys: { ...body.keys, auth: 'AAAA' } }, { ...body, platform: 'toaster' }]) expect(checkSubscription(bad)).toBeTypeOf('string');
+  });
+  it('refuses a key that has the right length but is no key', async () => {
+    const subs = d1Subs(memoryD1());
+    const answer = await putSubscription({ spaceId: 'raft', memberId: 'b', deviceId: 'd' }, { ...body, keys: { ...body.keys, p256dh: OFF_CURVE } }, { subs, now: 1, newId: () => 'x' });
+    expect(answer.status).toBe(400);
+    expect(await subs.of('raft', 'b')).toEqual([]);
   });
   it('one row per phone, three phones per member, the oldest gives way', async () => {
     const subs = d1Subs(memoryD1());

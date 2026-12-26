@@ -21,6 +21,34 @@ export default async function ({ a, b, shot, step, goto, expect }) {
     await both((p) => expect(p.getByText('The sheet answered: subscribed')).toBeAttached({ timeout: 6000 }));
   });
 
+  await step('a small and a large phone: the name, the hint that there is more, and the end of the promise', async () => {
+    const sizes = [a.viewportSize(), b.viewportSize()];
+    await a.setViewportSize({ width: 360, height: 740 });
+    await b.setViewportSize({ width: 430, height: 932 });
+    await open('paired');
+    await both((p) => expect(p.getByRole('dialog', { name: 'Alex is aboard. Want to hear when they leave you something?' })).toBeVisible());
+    await a.waitForTimeout(900);
+    await expect(a.locator('.ps-more')).toHaveAttribute('data-on', 'true'); // the small one has to scroll
+    await expect(b.locator('.ps-more')).toHaveAttribute('data-on', 'false'); // the large one shows it all
+    await shot('360-430');
+    await a.getByText('Change any of it in the Locker').scrollIntoViewIfNeeded();
+    await expect(a.locator('.ps-more')).toHaveAttribute('data-on', 'false');
+    await a.waitForTimeout(300);
+    await shot('360-end');
+    await Promise.all([goto(a, `${demo}?theme=light&open=settings&text=200`), goto(b, `${demo}?theme=dark&open=settings&text=200`)]);
+    await both((p) => expect(cta(p)).toBeVisible());
+    await a.waitForTimeout(900);
+    await shot('large-text');
+    for (const p of [a, b]) {
+      const foot = await p.locator('.oh-sheet__foot').boundingBox();
+      if (foot.height > p.viewportSize().height * 0.35) throw new Error(`with large text the buttons take ${Math.round(foot.height)} px`);
+      const wide = await p.getByRole('dialog').evaluate((el) => el.scrollWidth - el.clientWidth);
+      if (wide > 0) throw new Error(`with large text the sheet is ${wide} px too wide`);
+    }
+    await a.setViewportSize(sizes[0]);
+    await b.setViewportSize(sizes[1]);
+  });
+
   await step('"no" shows the way back once', async () => {
     await open('no');
     await both((p) => cta(p).click());
@@ -58,6 +86,7 @@ export default async function ({ a, b, shot, step, goto, expect }) {
 
   await step('the whole page fits a phone', async () => {
     await open('');
+    await both((p) => expect(p.locator('[data-kind="lapsed"]')).toContainText('Not connected yet.')); // nothing runs, nothing claims to
     for (const [name, title] of [['page-lamp', 'The lamp'], ['page-card', 'In the Locker'], ['page-phone', 'A pretend phone'], ['page-lock', 'On the lock screen']]) {
       await both((p) => p.getByRole('heading', { name: title }).evaluate((el) => el.scrollIntoView({ block: 'start' })));
       await a.waitForTimeout(300);

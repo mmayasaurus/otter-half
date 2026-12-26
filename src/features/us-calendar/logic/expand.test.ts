@@ -177,3 +177,23 @@ describe('planPatternChange', () => {
     expect(samePattern(null, undefined)).toBe(true);
   });
 });
+
+describe('a rule rarer than once a year', () => {
+  it('still finds its first day', () => {
+    const rare: Rule = { mode: 'schedule', every: 18, unit: 'month', monthDay: 1, anchor: '2026-06-15' };
+    const s = normalizeSeries('2026-06-15', null, rare)!;
+    expect(s.day > '2026-06-15').toBe(true);
+    expect(s.repeat).toMatchObject({ anchor: s.day, every: 18 });
+    expect(nextOccDay(event('r', { day: s.day, repeat: s.repeat }), [], '2026-06-01')).toBe(s.day);
+  });
+});
+
+describe('a rule that ends too soon', () => {
+  it('has no first day, and a series cannot take it', () => {
+    expect(normalizeSeries('2026-06-02', null, weekly('2026-06-02', [5], 1, '2026-06-04'))).toBeNull();
+    const ev = event('s', { day: '2026-06-05', repeat: weekly('2026-06-05', [5]) });
+    const change = (today: string) => planPatternChange(ev, [], { occDay: '2026-06-19', day: '2026-06-20', endDay: null, repeat: weekly('2026-06-06', [1], 1, '2026-06-07') }, today);
+    expect(change('2026-06-16')).toEqual({ mode: 'empty' });
+    expect(change('2026-06-01')).toEqual({ mode: 'empty' });
+  });
+});

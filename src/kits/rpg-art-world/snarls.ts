@@ -14,6 +14,8 @@ export interface SnarlArt {
   byPhase?: boolean;
   /** The outer ring rides on top of the inner one. */
   outerOnTop?: boolean;
+  /** How much of the wind-up's pull the inner ring follows. Below 1 where its pieces would close over what is in the middle. */
+  grip?: number;
   /** Pokes out behind the tangle for as long as there is one. */
   back?: readonly Part[];
   center: { colors: Colors; parts: readonly Part[] };
@@ -92,6 +94,7 @@ export const SNARLS: Partial<Record<SnarlArtId, SnarlArt>> = {
   // It started as a hedge.
   'overgrowth': {
     colors: { ...colors('#6F946F', '#E9E2C8', '#4F7459'), detail: '#93B089' },
+    grip: 0.25,
     elements: [
       {
         turns: true, eyes: [0, 5],
@@ -130,7 +133,7 @@ export const SNARLS: Partial<Record<SnarlArtId, SnarlArt>> = {
   // Nobody said it. Everybody heard it.
   'rumor': {
     colors: { ...colors('#F2B9A0', '#FFF6EC', '#E8937E') },
-    byPhase: true,
+    byPhase: true, grip: 0.25,
     elements: [
       bubble('M0 -19C13 -19 22 -11 22 0C22 11 13 19 0 19C-13 19 -22 11 -22 0C-22 -11 -13 -19 0 -19Z'),
       bubble('M0 -25L5 -16L15 -20L14 -10L25 -6L17 1L24 11L12 11L9 22L0 15L-9 22L-12 11L-24 11L-17 1L-25 -6L-14 -10L-15 -20L-5 -16Z'),

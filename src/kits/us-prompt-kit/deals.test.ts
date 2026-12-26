@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { baseId, holdId, memberTag, pactId, resolveDeal, shardOf, slotOf, swapId } from './deals';
+import { baseId, holdId, memberTag, pactId, released, resolveDeal, shardOf, slotOf, swapId } from './deals';
 import type { DealDoc, MemberTag } from './deals';
 import { prompt } from './fixtures';
 import { seeded } from './seeded';
@@ -70,6 +70,27 @@ describe('resolveDeal', () => {
     expect(two.cards).toEqual(one.cards);
     expect(resolveDeal(slot, [base('a', 10, 'p'), base('b', 12, 'p'), ...rest]).cards).toEqual(one.cards);
   });
+  it('a swap made while the card was held stays ignored after the answer is taken back', () => {
+    const held = hold('b', 20, 'p');
+    const free: D = { id: held.id, data: released(held.data, 30)! };
+    const late = swap('a', 25, 'p', 'q');
+    const r = resolveDeal(slot, [base('a', 10, 'p'), free, late]);
+    expect(r.cards[0]).toMatchObject({ held: false, holdTags: [], swapsLeft: 3, card: { prompt: { id: 'p' } } });
+    // a new swap counts, also from the phone whose first one was ignored (same id, written over it)
+    expect(ids([base('a', 10, 'p'), free, swap('a', 40, 'p', 'r')])).toEqual(['r']);
+    expect(ids([base('a', 10, 'p'), free, late, swap('b', 40, 'p', 'r')])).toEqual(['r']);
+    // held again: still held, and the first hold is still on record
+    const again: D = { id: held.id, data: { k: 'hold', slot, index: 0, at: 50, promptId: 'p', was: (free.data as { was: [] }).was } };
+    expect(resolveDeal(slot, [base('a', 10, 'p'), again, late]).cards[0]).toMatchObject({ held: true, card: { prompt: { id: 'p' } } });
+    expect(released(again.data, 60)).toMatchObject({ was: [{ from: 20, to: 30 }, { from: 50, to: 60 }] });
+    expect([released(undefined, 1), released(free.data, 1)]).toEqual([undefined, undefined]);
+  });
+  it('keeps the deal someone had answered when they take the answer back', () => {
+    const held = hold('b', 20, 'q');
+    const free: D = { id: held.id, data: released(held.data, 30)! };
+    expect(ids([base('a', 10, 'p'), base('b', 12, 'q'), free])).toEqual(['q']);
+    expect(ids([base('a', 10, 'p'), base('b', 12, 'q'), free, hold('a', 40, 'p')])).toEqual(['p']);
+  });
   it('stops after twelve swaps', () => {
     const docs = [base('a', 0, 'p0')];
     for (let i = 0; i < 15; i++) docs.push(swap('a', i + 1, `p${i}`, `p${i + 1}`, i + 1));
@@ -96,6 +117,7 @@ describe('resolveDeal', () => {
     const docs = [
       base('a', 10, 'p', 'k'), base('b', 11, 'q', 'k'), swap('a', 20, 'p', 'r'), swap('b', 20, 'q', 's'), swap('a', 31, 'r', 't', 2),
       swap('b', 30, 'r', 'u', 2), hold('b', 40, 'u'), swap('a', 50, 'k', 'm', 1, 1), hold('a', 45, 'k', 1),
+      { id: holdId(slot, 0, 'a'), data: { k: 'released', slot, index: 0, at: 29, was: [{ promptId: 'r', from: 22, to: 29 }] } } as D,
     ];
     const want = resolveDeal(slot, docs);
     for (let i = 0; i < 500; i++) expect(resolveDeal(slot, seeded(`o${i}`).shuffle(docs))).toEqual(want);

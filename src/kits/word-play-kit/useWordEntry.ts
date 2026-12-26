@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { session } from '@/core/sdk';
-import { checkWord, isKnownFind, recordFind } from '@/kits/word-kit';
+import { now, session } from '@/core/sdk';
+import { checkWord, isKnownFind, recordFind, useLexicon } from '@/kits/word-kit';
 import type { CheckRules, Dictionary, Word } from '@/kits/word-kit';
 import { cleanValue, planFeedback, typeInto } from './entry';
 import { wordFx } from './fx';
 import { say } from './toast';
 import type { EntryResult, WordEntryOptions } from './types';
+import { askState } from './vouch';
 
 const DEFAULT_MAX = 8;
 
@@ -46,8 +47,9 @@ export function useWordEntry(dict: Dictionary | null, rules: CheckRules, opts: W
   const [last, setLast] = useState<EntryResult | null>(null);
   // Always the newest props, so a stable submit() sees this render's rules. Written in render on purpose: a key press
   // can arrive between commit and effects.
-  const latest = useRef({ dict, rules, opts });
-  latest.current = { dict, rules, opts };
+  const { entries } = useLexicon();
+  const latest = useRef({ dict, rules, opts, entries });
+  latest.current = { dict, rules, opts, entries };
   // The value as typed so far, ahead of React's state when two keys land in one frame.
   const typed = useRef('');
 
@@ -59,19 +61,22 @@ export function useWordEntry(dict: Dictionary | null, rules: CheckRules, opts: W
     };
 
     const submitWord = (raw: string): EntryResult => {
-      const { dict: words, rules: r, opts: o } = latest.current;
+      const { dict: words, rules: r, opts: o, entries: lexicon } = latest.current;
       const result: EntryResult =
         words === null
           ? { ok: false, word: null, canVouch: false, reason: 'not-ready' }
           : raw.trim() === ''
             ? { ok: false, word: null, canVouch: false, reason: 'empty' }
             : checkWord(words, raw, r);
-      const { partner } = session.get();
+      const { me, partner } = session.get();
+      // A game without the Raft's own words has nothing to ask or decide.
+      const unknown = !result.ok && result.reason === 'unknown' && r.allowLexicon !== false;
       const plan = planFeedback(result, {
         minLength: r.minLength ?? words?.minLength ?? 3,
         maxLength: r.maxLength ?? words?.maxLength ?? cap(),
         hasPartner: partner !== null,
         partnerName: partner?.name,
+        ask: unknown && me ? askState(result.word ?? '', { entries: lexicon, meId: me.id, hasPartner: partner !== null, nowMs: now() }) : undefined,
         opts: o,
       });
       setLast(result);

@@ -23,6 +23,9 @@ const NEXT: Record<Speed, Speed> = { 1: 2, 2: 4, 4: 1 };
 /** the scrubber and onProgress move at most this often (ms) */
 const REPORT_MS = 100;
 
+/** Up to this many samples a line in progress is painted whole on every frame, which leaves no seams in it. */
+const WHOLE_LINE_MAX = 1500;
+
 /** The corner button over the page. On a small page only its icon shows; the name stays for screen readers. */
 const corner = '@container pointer-events-none absolute inset-0';
 const cornerText = 'sr-only @min-[240px]:not-sr-only';
@@ -75,15 +78,24 @@ export function DrawingReplay({
   const paintTo = useCallback((ctx: CanvasRenderingContext2D, frame: Frame, T: number) => {
     const c = cursorAt(plan, T);
     const from = drawn.current;
+    // Lines that are complete go onto the page as one path each, so they have clean edges.
     for (let k = from.done; k < c.done; k++) {
       const s = plan.strokes[k];
-      const started = k === from.done ? from.samples : 0;
+      const started = s.stroke.erase && k === from.done ? from.samples : 0;
       renderSamples(ctx, s.stroke, s.line, started, s.line.length / 3, frame);
     }
+    if (c.done > from.done) surface.current?.clearWet();
     const sofar = c.done === from.done ? from.samples : 0;
     if (c.drawing >= 0 && c.samples > 0) {
       const s = plan.strokes[c.drawing];
-      renderSamples(ctx, s.stroke, s.line, sofar, c.samples, frame, c.pen);
+      if (s.stroke.erase) {
+        renderSamples(ctx, s.stroke, s.line, sofar, c.samples, frame, c.pen);
+      } else {
+        // The line in progress lives on the wet layer until it is done.
+        const first = c.samples <= WHOLE_LINE_MAX ? 0 : sofar;
+        const wet = surface.current?.wet(first > 0);
+        if (wet) renderSamples(wet.ctx, s.stroke, s.line, first, c.samples, wet.frame, c.pen);
+      }
       drawn.current = { done: c.done, samples: c.samples };
     } else {
       drawn.current = { done: c.done, samples: c.done === from.done ? sofar : 0 };
@@ -101,6 +113,13 @@ export function DrawingReplay({
     paintTo(ctx, frame, player.at);
   }, [still, drawing, paintTo, player]);
 
+  /** when play was asked for: the time until the loop runs counts too */
+  const startedAt = useRef<number | null>(null);
+  const start = useCallback(() => {
+    player.play();
+    startedAt.current = performance.now();
+  }, [player]);
+
   // ---- a new drawing, or the first one -----------------------------------------------------------------------
   const wish = useRef({ autoPlay, reduced });
   useLayoutEffect(() => {
@@ -111,7 +130,7 @@ export function DrawingReplay({
     player.restart();
     player.pause();
     if (!still && calm) player.seek(player.total);
-    else if (!still && auto) player.play();
+    else if (!still && auto) start();
     pen.current?.hide();
     surface.current?.repaint();
     setView({ at: player.at, playing: player.playing, started: player.playing });
@@ -119,13 +138,15 @@ export function DrawingReplay({
     // Nothing moves, but the game around it does: the end still comes.
     const timer = setTimeout(end, LIMITS.END_HOLD);
     return () => clearTimeout(timer);
-  }, [player, still, end]);
+  }, [player, still, end, start]);
 
   // ---- the loop ----------------------------------------------------------------------------------------------
   useEffect(() => {
     if (!view.playing || still) return;
     let frame = 0;
-    let last = performance.now();
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    let last = startedAt.current ?? performance.now();
+    startedAt.current = null;
     let reported = -Infinity;
     const report = (t: number): void => {
       reported = t;
@@ -140,13 +161,20 @@ export function DrawingReplay({
       if (main) paintTo(main.ctx, main.frame, player.at);
       if (finished || t - reported >= REPORT_MS) report(t);
       if (finished) {
-        surface.current?.repaint(); // one clean pass: no seams from drawing in steps
         end();
+        surface.current?.repaint(); // one clean pass over what erasers left
       }
-      if (player.playing) frame = requestAnimationFrame(tick);
+      if (!player.playing) return;
+      // Nothing moves in the closing rest: one timer meets its end more exactly than frames do.
+      if (player.at >= player.total) rest = setTimeout(tick, player.remaining(now.current.speed));
+      else frame = requestAnimationFrame(tick);
+    };
+    const stop = (): void => {
+      cancelAnimationFrame(frame);
+      clearTimeout(rest);
     };
     const visibility = (): void => {
-      cancelAnimationFrame(frame);
+      stop();
       if (document.hidden) return;
       last = performance.now(); // time away does not count
       frame = requestAnimationFrame(tick);
@@ -154,7 +182,7 @@ export function DrawingReplay({
     document.addEventListener('visibilitychange', visibility);
     if (!document.hidden) frame = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       document.removeEventListener('visibilitychange', visibility);
     };
   }, [view.playing, still, player, plan, paintTo, show, end]);
@@ -163,12 +191,13 @@ export function DrawingReplay({
   const resume = useRef(false);
   const play = (): void => {
     const again = player.at >= player.total;
-    player.play();
+    start();
     if (again) surface.current?.repaint();
     show();
   };
   const pause = (): void => {
     player.pause();
+    surface.current?.repaint(); // a very long line in progress is whole again, without seams
     show();
   };
   const seek = (at: number): void => {
@@ -185,7 +214,7 @@ export function DrawingReplay({
   const release = (): void => {
     if (!resume.current) return;
     resume.current = false;
-    if (player.at < player.total) player.play();
+    if (player.at < player.total) start();
     show();
   };
 
@@ -196,7 +225,7 @@ export function DrawingReplay({
 
   return (
     <div className={cx('flex w-full flex-col items-center gap-2', className)} data-canvas-kit="replay" data-playing={view.playing}>
-      <InkSurface ref={surface} aspect={drawing.aspect} paper={paper} paint={paint} label={alt}>
+      <InkSurface ref={surface} aspect={drawing.aspect} paper={paper} paint={paint} label={alt} wetLayer>
         {blank && (
           <span
             aria-hidden="true"
@@ -231,26 +260,29 @@ export function DrawingReplay({
         )}
       </InkSurface>
       {scrub && !still && (
-        <div className="flex w-full items-center gap-2" data-canvas-kit="scrubber">
-          <IconButton
-            variant="tone"
-            icon={view.playing ? Pause : PlayIcon}
-            label={view.playing ? COPY.pause : playLabel}
-            onClick={view.playing ? pause : play}
-          />
-          <div className="min-w-0 flex-1" onPointerUp={release} onPointerCancel={release}>
-            <Slider
-              label={COPY.position} hideLabel showValue={false} min={0} max={Math.max(1, plan.total)} step={10}
-              value={view.at} onChange={seek} onCommit={release}
-              formatValue={(v) => COPY.positionText(Math.round(v / 1000), seconds)}
+        <div className="@container w-full" data-canvas-kit="scrubber">
+          {/* where the slider would be squeezed (large text, a small page) it gets a row of its own */}
+          <div className="flex w-full flex-wrap items-center justify-between gap-x-2">
+            <IconButton
+              variant="tone"
+              icon={view.playing ? Pause : PlayIcon}
+              label={view.playing ? COPY.pause : playLabel}
+              onClick={view.playing ? pause : play}
             />
+            <div className="order-last min-w-0 basis-full @min-[14rem]:order-none @min-[14rem]:flex-1 @min-[14rem]:basis-0" onPointerUp={release} onPointerCancel={release}>
+              <Slider
+                label={COPY.position} hideLabel showValue={false} min={0} max={Math.max(1, plan.total)} step={10}
+                value={view.at} onChange={seek} onCommit={release}
+                formatValue={(v) => COPY.positionText(Math.round(v / 1000), seconds)}
+              />
+            </div>
+            <button
+              type="button" aria-label={COPY.speedLabel(speed)} onClick={() => setSpeed(NEXT[speed])}
+              className="nums grid h-11 min-w-12 place-items-center rounded-2xl bg-surface-2 font-extrabold text-ink transition-transform active:scale-90"
+            >
+              {speed}x
+            </button>
           </div>
-          <button
-            type="button" aria-label={COPY.speedLabel(speed)} onClick={() => setSpeed(NEXT[speed])}
-            className="nums grid h-11 min-w-12 place-items-center rounded-2xl bg-surface-2 font-extrabold text-ink transition-transform active:scale-90"
-          >
-            {speed}x
-          </button>
         </div>
       )}
     </div>

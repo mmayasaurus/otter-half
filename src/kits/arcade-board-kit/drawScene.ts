@@ -96,11 +96,18 @@ function paintFrame(
   const ow = w + BORDER * 2;
   const oh = h + BORDER * 2;
 
+  // The opaque well covers the middle, so shadow and wood are filled as rings: on a full-size board that saves
+  // painting several screenfuls of pixels nobody sees.
+  const fillRing = () => {
+    ctx.rect(MARGIN + 2, MARGIN + 2, w - 4, h - 4);
+    ctx.fill('evenodd');
+  };
+
   // Soft drop shadow: a few stacked translucent outlines (no canvas blur, which is slow on some phones).
   for (let i = 4; i >= 1; i--) {
     roundRectPath(ctx, ox - i * 0.8, ox - i * 0.6 + 1, ow + i * 1.6, oh + i * 1.6, 14 + i * 0.8);
     ctx.fillStyle = `rgba(24, 16, 4, ${theme === 'day' ? 0.055 : 0.12})`;
-    ctx.fill();
+    fillRing();
   }
 
   // Driftwood border.
@@ -110,7 +117,7 @@ function paintFrame(
   wood.addColorStop(1, c.woodDark);
   roundRectPath(ctx, ox, ox, ow, oh, 14);
   ctx.fillStyle = wood;
-  ctx.fill();
+  fillRing();
   roundRectPath(ctx, ox + 0.5, ox + 0.5, ow - 1, oh - 1, 13.5);
   ctx.lineWidth = 1;
   ctx.strokeStyle = c.woodDark;

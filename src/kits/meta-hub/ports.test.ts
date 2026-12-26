@@ -12,7 +12,9 @@ describe('ports', () => {
     await sendInviteNotice({ featureId: 'word-x', icon: '🐚', title: 'T', body: 'B', link: '/hub?sheet=word-x' });
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: 'partner', cls: 'partner', kind: 'hub.invite', actionable: false, tag: 'hub.invite:word-x' }));
     await resolveInviteNotice('word-x');
-    expect(resolve).toHaveBeenCalledWith('hub.invite:word-x');
+    expect(resolve).toHaveBeenLastCalledWith('hub.invite:word-x', { for: 'me' });
+    await resolveInviteNotice('word-x', 'both');
+    expect(resolve).toHaveBeenLastCalledWith('hub.invite:word-x', { for: 'both' });
   });
   it('groups my waiting turns by feature and ignores gifts and notes', () => {
     const n = (moduleId: string, cls: string, link: string) => ({ moduleId, cls, link }) as never;

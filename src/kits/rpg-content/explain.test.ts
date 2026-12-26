@@ -65,6 +65,7 @@ describe('altText', () => {
       expect(s.length).toBeGreaterThan(6);
       expect(s.length, s).toBeLessThanOrEqual(110);
     }
+    for (const id of ['it-left-glove', 'it-right-glove']) expect(altText(c, 'item', id)).toMatch(/glove/);
     expect(altText(c, 'looseEnd', 'fx0-the-muddle')).toMatch(/shed/);
     expect(altText(c, 'npc', 'nobody')).toBe('nobody');
   });

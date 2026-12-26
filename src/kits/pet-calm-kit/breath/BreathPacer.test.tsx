@@ -72,6 +72,24 @@ describe('BreathPacer, alone', () => {
     expect(onDone.mock.calls[0][0]).toMatchObject({ completed: false, seconds: 18 });
   });
 
+  it('takes a double tap on Begin, Pause or Resume for one, but still pauses at once when the page is hidden', async () => {
+    await page.render(<BreathPacer pattern={even} seconds={60} onDone={() => undefined} />);
+    await page.click('Begin');
+    await pass(250);
+    await page.click('Pause');
+    expect(view()).toBe('lead-in');
+    await pass(4000);
+    await page.click('Pause');
+    await pass(250);
+    await page.click('Resume');
+    expect(view()).toBe('paused');
+    await pass(400);
+    await page.click('Resume');
+    expect(view()).toBe('lead-in');
+    await setVisibility('hidden');
+    expect(view()).toBe('paused');
+  });
+
   it('pauses by itself when the page is hidden and waits for a tap', async () => {
     await page.render(<BreathPacer pattern={even} seconds={60} onDone={() => undefined} />);
     await page.click('Begin');
@@ -117,6 +135,16 @@ describe('BreathPacer, alone', () => {
     await setVisibility('hidden');
     await setVisibility('visible');
     expect(page.button('Resume')).toBeTruthy();
+  });
+
+  it('means it when it says "Tap anywhere for sound."', async () => {
+    await page.render(<BreathPacer pattern={even} seconds={60} controls="none" onDone={() => undefined} />);
+    await pass(3100);
+    expect(page.text()).toContain('Tap anywhere for sound.');
+    page.host.querySelector('[data-words]')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await pass(6000);
+    expect(page.text()).not.toContain('Tap anywhere for sound.');
+    expect(cue).toHaveBeenLastCalledWith('out', expect.objectContaining({ sound: true }));
   });
 
   it('keeps the three cue channels apart', async () => {

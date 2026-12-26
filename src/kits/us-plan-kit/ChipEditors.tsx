@@ -39,6 +39,9 @@ export interface EditorProps {
 
 const UNIT_CHOICES: readonly Unit[] = ['g', 'kg', 'ml', 'l', 'pack', 'can', 'bottle', 'bag'];
 
+/** Two to a row, or one below the other with large text. */
+const HALF = 'min-w-[min(9rem,100%)] flex-1';
+
 function unitStep(unit: Unit | undefined): number {
   if (unit === 'g' || unit === 'ml') return 50;
   return unit === 'kg' || unit === 'l' ? 0.5 : 1;
@@ -52,13 +55,13 @@ function Frame({ p, onDone, children }: { p: EditorProps; onDone: () => void; ch
       onClose={p.onClose}
       title={EDITOR_TITLES[p.kind]}
       footer={
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           {p.present && (
             <Button variant="ghost" className="shrink-0 whitespace-nowrap" onClick={p.onDrop}>
               {p.typed ? BAR.justText : BAR.remove}
             </Button>
           )}
-          <Button block onClick={onDone}>
+          <Button className="min-w-28 flex-1" onClick={onDone}>
             {BAR.done}
           </Button>
         </div>
@@ -128,9 +131,9 @@ function TimeEditor(p: EditorProps) {
   };
   return (
     <Frame p={p} onDone={done}>
-      <div className="flex gap-3">
-        <TextField type="time" label={BAR.starts} value={time} onChange={setTime} />
-        {p.mode === 'event' && <TextField type="time" label={BAR.ends} optional value={end} onChange={setEnd} />}
+      <div className="flex flex-wrap gap-3">
+        <TextField className={HALF} type="time" label={BAR.starts} value={time} onChange={setTime} />
+        {p.mode === 'event' && <TextField className={HALF} type="time" label={BAR.ends} optional value={end} onChange={setEnd} />}
       </div>
     </Frame>
   );

@@ -47,6 +47,21 @@ export const livePlatform: Platform = {
       throw error;
     }
   },
+  async update<T extends object>(coll: string, id: string, fn: (cur: T | undefined) => T | undefined) {
+    if (!connection.online) return 'offline';
+    let changed = false;
+    try {
+      await db.update<T>(coll, id, (cur) => {
+        const next = fn(cur);
+        changed = next !== undefined;
+        return next;
+      });
+      return changed ? 'ok' : 'unchanged';
+    } catch (error) {
+      if (error instanceof ConflictError || error instanceof OfflineError) return 'offline';
+      throw error;
+    }
+  },
   async merge(coll, id, patch, opts) {
     await db.merge(coll, id, patch, opts);
   },

@@ -233,7 +233,7 @@ export function useKit(): Kit {
 export function dealInput(kit: Kit, diveAgreed: boolean): DealInput {
   return {
     now: now(), today: day.today(), spaceId: kit.spaceId,
-    firstWeekEnds: firstWeekEnd(kit.members.map((m) => day.key(m.joinedAt))),
+    firstWeekEnds: firstWeekEnd(kit.members.map((m) => m.joinedAt)),
     effective: kit.effective, topicsOn: kit.topicsOn, myMutes: kit.mutes, seen: kit.seen, retired: kit.retired,
     custom: kit.custom, diveAgreed,
   };

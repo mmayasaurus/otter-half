@@ -45,10 +45,15 @@ Spec: `docs/specs/pet/pet-voyages.md`. Route `/f/pet-voyages`, with `/plan/:dest
 - **The loot moment**: the shell announces a grant when it is paid, which is on the first card. The phone that paid
   therefore gets no second coin and Pearl burst on the satchel card (`docs/requests/pet-voyages--quiet-grants.md`).
 - **The away picture** is 300 px tall instead of 240, so that the boat sits in the water above the route.
+- **Earlier trips** in the log stops at the month before the Raft began, instead of after two empty months: nothing can
+  be further down.
 - **Tests** live in one `logic.test.ts` instead of four files.
 
 ## Known gaps
 
+- Home never shows this widget today: `meta-home` mounts the first twelve widgets in registry order and this one is the
+  fourteenth (`docs/requests/pet-voyages--home-widgets-out-of-reach.md`). It can be looked at under `/f/pet-voyages/dev-widget`
+  in a dev build.
 - On the phone that settles a trip, the shell's toasts give the Shells and the Pearl away before the satchel is
   unpacked. It needs the quiet grant asked for above.
 - If a phone disappears between claiming a side find and handing it over, that one find is lost (accepted in the spec).

@@ -24,6 +24,7 @@ export function useFirstOpenReceipt(markKey: string, rewardKey: MilestoneKey, re
 }
 
 export function FirstSeasonBody({ doc }: { doc: FirstSeasonDoc }) {
+  const { store } = useStore();
   const { KeepsakeCardView, RewardChips } = useParts();
   const receipt = useFirstOpenReceipt(FIRST_SEASON_ID, RECAP_CONFIG.firstSeason.rewardKey, doc.effects === true);
   useEffect(() => {
@@ -33,7 +34,7 @@ export function FirstSeasonBody({ doc }: { doc: FirstSeasonDoc }) {
     <div className="flex flex-col items-center gap-5">
       <KeepsakeCardView card={doc.card} size="full" />
       {receipt && <RewardChips receipt={receipt} anchor="inline" />}
-      <Button block variant="ghost" size="lg" icon="📖" onClick={() => go('/logbook')}>{text('report.kept')}</Button>
+      <Button block variant="ghost" size="lg" icon="📖" onClick={() => go(store.openPage(doc.cardId))}>{text('report.kept')}</Button>
     </div>
   );
 }

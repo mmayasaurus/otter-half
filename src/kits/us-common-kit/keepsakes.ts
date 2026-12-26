@@ -3,8 +3,9 @@ import { useMemo } from 'react';
 import { db, now, useCollection, useDoc, type Doc, type Json } from '@/core/sdk';
 import { people, usePeople } from './ctx';
 import { keepsakeId } from './ids';
-import { KEEP_SIDE_MAX, cut, planKeep, queryKeepsakes, type KeepsakeDoc } from './keepRules';
+import { KEEP_SIDE_MAX, planKeep, queryKeepsakes, type KeepsakeDoc } from './keepRules';
 import { COLL, cached } from './platform';
+import { cut } from './text';
 import type { KeepInput, Keepsake, KeepResult, KeepsakeQuery, UsRef } from './types';
 
 type JsonObject = { [key: string]: Json };

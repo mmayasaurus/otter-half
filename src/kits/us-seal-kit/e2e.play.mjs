@@ -119,6 +119,25 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     await a.emulateMedia({ reducedMotion: null });
   });
 
+  await step('sent ahead, deleted, then answered: the answer still reaches the one who deleted', async () => {
+    await openPlay('four');
+    await answer(a).fill('never mind this');
+    await pair(a).getByRole('button', { name: 'Seal it' }).click();
+    await pair(a).getByRole('button', { name: 'Send mine now' }).click();
+    await a.getByRole('button', { name: 'Send it ahead' }).click();
+    await pair(a).getByRole('button', { name: 'Delete for both' }).click();
+    await a.getByRole('button', { name: 'Delete it' }).click();
+    await expect(spoken(b)).toContainText('took theirs back', { timeout: 20_000 });
+    await answer(b).fill('I wanted to say it anyway');
+    await pair(b).getByRole('button', { name: 'Seal it' }).click();
+    await expect(spoken(a)).toContainText('has answered', { timeout: 20_000 });
+    await shot('late-answer');
+    await pair(a).getByRole('button', { name: 'Read it' }).click();
+    await expect(pair(a).getByText('I wanted to say it anyway')).toBeVisible();
+    await a.reload();
+    await expect(pair(a).getByText('I wanted to say it anyway')).toBeVisible({ timeout: 20_000 });
+  });
+
   await step('a lone answer lapses into a letter: locked for its author, readable for B without answering', async () => {
     await openPlay('three');
     await answer(a).fill('drifting over');
@@ -160,6 +179,35 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     await expect(box(b, 'Opened').getByRole('button', { name: /Soon/ })).toBeVisible();
   });
 
+  await step('moving the phone clock ahead while the app is open opens nothing early', async () => {
+    const [id, day] = await a.evaluate(async (coll) => {
+      const { sealEnvelope } = await import('/src/kits/us-seal-kit/index.ts');
+      const { now } = await import('/src/core/sdk/index.ts');
+      const tomorrow = new Date(now() + 24 * 3_600_000);
+      const key = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+      return [await sealEnvelope(coll, { label: 'In two hours', rule: { type: 'at', when: now() + 2 * 3_600_000 }, body: { text: 'x' } }),
+        await sealEnvelope(coll, { label: 'On the day', rule: { type: 'on-day', day: key }, body: { text: 'x' } })];
+    }, COLL);
+    const cards = [/In two hours/, /On the day/].map((name) => box(b, 'Inbox').getByRole('button', { name }));
+    for (const card of cards) await expect(card).toHaveAttribute('data-envelope-state', 'sealed', { timeout: 20_000 });
+    const setClock = (ms) => b.evaluate((by) => {
+      window.realNow ??= Date.now.bind(Date);
+      Date.now = () => window.realNow() + by;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, ms);
+    await setClock(30 * 3_600_000);
+    await b.waitForTimeout(2000);
+    for (const card of cards) await expect(card).toHaveAttribute('data-envelope-state', 'sealed');
+    for (const e of [id, day]) {
+      expect(await b.evaluate(async ([coll, x]) => {
+        const { openEnvelope } = await import('/src/kits/us-seal-kit/index.ts');
+        return openEnvelope(coll, x).then(() => 'opened', (err) => err.code);
+      }, [COLL, e])).toBe('not-open-yet');
+    }
+    await setClock(0);
+    for (const e of [id, day]) await kit(a, 'unsendEnvelope', COLL, e);
+  });
+
   await step('reader-choice starts with "let them know" off; opening works offline', async () => {
     await a.getByRole('button', { name: 'Seal for a mood' }).click();
     await box(b, 'Inbox').getByRole('button', { name: /A rough day/ }).click();
@@ -199,7 +247,10 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
   });
 
   await step('blind match: only a mutual yes appears, noes never travel', async () => {
-    const vote = (p, name) => p.getByRole('button', { name, exact: true }).click();
+    const vote = async (p, name) => {
+      await p.getByRole('button', { name, exact: true }).click();
+      await p.waitForTimeout(350); // the buttons rest while a card flies off
+    };
     await vote(a, 'Yes'); // tidepools
     await vote(a, 'Not this one'); // pancakes
     await expect(a.getByTestId('matches')).toHaveText('Matches: none yet');
@@ -207,6 +258,9 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     await vote(b, 'Yes');
     for (const p of phones) await expect(p.getByTestId('matches')).toHaveText('Matches: tidepools');
     expect(await cached(b, COLL)).not.toContain('"no":{"pancakes"');
+    await vote(a, 'Later'); // the only card left comes back
+    await expect(a.locator('[data-swipe-card=top]')).toHaveText('stargazing');
+    await expect(a.getByText('This one came round again.')).toBeVisible();
     await vote(a, 'Yes');
     await vote(b, 'Not this one');
     for (const p of phones) await expect(p.getByTestId('both-done')).toHaveText('Both finished');
@@ -249,7 +303,38 @@ export default async function ({ a, b, shot, step, expect, allowErrors }) {
     await expect.poll(() => cached(b, 'us-seal-kit.talkLater')).toContain('doneAt');
   });
 
+  await step('swiping and opening with motion switched off', async () => {
+    await b.emulateMedia({ reducedMotion: 'reduce' });
+    await b.goto(`http://127.0.0.1:5173${DEMO}?page=swipe&theme=light`);
+    await b.getByRole('button', { name: 'Yes', exact: true }).click();
+    await expect(b.getByTestId('log')).toHaveText('Paddle to the sandbar: yes');
+    await expect(b.locator('[data-swipe-card=top]')).toContainText('Breakfast for dinner');
+    expect(await b.locator('[data-swipe-card=top]').evaluate((el) => getComputedStyle(el).transitionProperty)).toBe('none');
+    await b.goto(`http://127.0.0.1:5173${DEMO}?page=sheet&theme=light`);
+    await b.getByRole('button', { name: 'Ready to open' }).click();
+    await b.getByRole('button', { name: 'Pull the cork' }).click();
+    await expect(b.getByText("If you're reading this", { exact: false })).toBeVisible();
+    await b.emulateMedia({ reducedMotion: null });
+  });
+
+  await step('text at 200 percent: nothing is cut off at 360 px', async () => {
+    await b.setViewportSize({ width: 360, height: 780 });
+    for (const page of ['pair', 'states', 'envelopes', 'swipe', 'talk']) {
+      await b.goto(`http://127.0.0.1:5173${DEMO}?page=${page}&theme=light`);
+      await b.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      await b.waitForTimeout(500);
+      await b.screenshot({ path: `.shots/us-seal-kit/big-${page}.png`, fullPage: true });
+      expect(await b.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      const cut = await b.evaluate(() => [...document.querySelectorAll('[data-vote], [data-envelope-state] span, [data-swipe-card=top] *')]
+        .filter((el) => { const r = el.getBoundingClientRect(); const card = el.closest('[data-swipe-card]')?.getBoundingClientRect();
+          return r.left < 0 || r.right > window.innerWidth || el.scrollWidth > el.clientWidth + 2 && getComputedStyle(el).display !== 'inline' || (card && r.bottom > card.bottom + 1); })
+        .map((el) => el.textContent));
+      expect(cut).toEqual([]);
+    }
+  });
+
   await step('the gallery, both themes, at two widths', async () => {
+    await a.setViewportSize({ width: 430, height: 880 });
     await b.setViewportSize({ width: 360, height: 780 });
     for (const page of ['pair', 'states', 'envelopes', 'swipe', 'talk']) {
       await a.goto(`http://127.0.0.1:5173${DEMO}?page=${page}&theme=light`);

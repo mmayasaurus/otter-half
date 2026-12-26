@@ -28,9 +28,6 @@ Links: `/list/:id`, `/item/:id`, `/done/:id`, `/run/:id`, and `/list/groceries` 
 
 - **Item route.** `/list/:id/item/:itemId` opens the sheet and then leaves `/list/:id` in the address bar. An open sheet
   already owns a history entry for the back gesture; a route of its own on top meant pressing back twice.
-- **Private runs pay nothing.** `moment('list.run-landed')` always writes a feed line, and nothing from a private list
-  may reach the feed (section 7), so a private run is counted quietly. Asked for in
-  `docs/requests/us-lists--moment-without-feed.md`.
 - **Keep it in place** applies to groceries and checklists. Finished to-dos always move to the Done block, which is
   built from completions, or they would be listed twice.
 - **Dragging into an empty section** is not possible, because empty sections are not drawn. The Section field in the row
@@ -41,8 +38,6 @@ Links: `/list/:id`, `/item/:id`, `/done/:id`, `/run/:id`, and `/list/groceries` 
 
 ## Known gaps
 
-- Settling folds the rows and bumps the basket; there is no item flying along an arc into the icon, and letting go of a
-  claim has no wave goodbye (section 8).
 - Safari has no scroll anchoring, so `components/keepPlace.ts` does it by hand. It has not been tried on a real iPhone.
 
 ## Later

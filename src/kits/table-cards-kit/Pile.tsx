@@ -21,7 +21,7 @@ export interface PileProps {
   fan?: number;
   onTap?(): void;
   glow?: boolean;
-  /** The ids for a fan; the last element is the top. */
+  /** The ids of the pile, or its last few; the last element is the top. Used by `fan`, and to show the card beneath while the top one is taken. */
   cards?: CardId[];
   /** Pill under the pile and part of the accessible name: "Draw", "Take". */
   action?: string;
@@ -46,6 +46,8 @@ function useLastCardWobble(count: number, on: boolean): boolean {
   return wobble;
 }
 
+const topIsLast = (cards: CardId[], top: CardId | undefined): boolean => cards.length > 1 && cards[cards.length - 1] === top;
+
 export function Pile(p: PileProps): JSX.Element {
   const style = useCardStyle();
   const w = widthOf(p.size ?? 'md');
@@ -56,6 +58,7 @@ export function Pile(p: PileProps): JSX.Element {
   const layers = p.faceDown ? (p.count >= 10 ? 2 : p.count >= 2 ? 1 : 0) : 0;
   const wobble = useLastCardWobble(p.count, p.faceDown === true);
   const spread = fanned ? (fanned.length - 1) * strip : 0;
+  const second = p.cards && topIsLast(p.cards, top) ? p.cards[p.cards.length - 2] : undefined;
   const canTap = !!p.onTap && !p.disabled;
   const spokenTop = p.faceDown ? undefined : top;
   const radius = w * 0.09;
@@ -64,8 +67,13 @@ export function Pile(p: PileProps): JSX.Element {
     <>
       <KitStyles />
       <span className="relative block" style={{ width: w + spread, height: h }}>
-        {p.count <= 0 && (
-          <span className="absolute inset-0 grid place-items-center border-2 border-dashed border-line-strong text-ink-3" style={{ borderRadius: radius }}>
+        {/* The empty place also waits under the last card, for the moment that card is taken. */}
+        {p.count <= 1 && (
+          <span
+            data-pile-under="empty"
+            className={cx('absolute grid place-items-center border-2 border-dashed border-line-strong text-ink-3', p.count === 1 ? 'inset-px' : 'inset-0')}
+            style={{ borderRadius: radius }}
+          >
             <PawPrint size={w * 0.46} className="opacity-45" />
           </span>
         )}
@@ -80,6 +88,16 @@ export function Pile(p: PileProps): JSX.Element {
                 <span className="tck-back" data-back={backId(style.back)} />
               </span>
             ))}
+            {/* What comes to light when the top card is taken: the next card if it is known, else the paper of one. */}
+            {p.count > 1 && (fanned?.length ?? 1) === 1 && (
+              <span className="absolute inset-0" data-pile-under={p.faceDown ? 'back' : second !== undefined ? 'card' : 'paper'}>
+                {p.faceDown || second !== undefined ? (
+                  <CardView quiet key={second} id={p.faceDown ? HIDDEN : second!} size={w} />
+                ) : (
+                  <span className="tck-paper" style={{ borderRadius: radius }} />
+                )}
+              </span>
+            )}
             {fanned ? (
               fanned.map((c, i) => (
                 <span key={`${c}-${i}`} className="absolute top-0" style={{ left: style.leftHanded ? (fanned.length - 1 - i) * strip : i * strip }}>
@@ -87,7 +105,7 @@ export function Pile(p: PileProps): JSX.Element {
                 </span>
               ))
             ) : (
-              <span className={cx('absolute inset-0', wobble && 'tck-wobble')}>
+              <span className={cx('absolute inset-0', wobble && 'tck-wobble')} data-tc-top={p.faceDown ? '' : undefined}>
                 {/* A new top card is a new card, not the old one turning over. */}
                 <CardView quiet key={p.faceDown ? 'stock' : (top ?? 'none')} id={p.faceDown ? HIDDEN : (top ?? HIDDEN)} size={w} />
               </span>

@@ -32,3 +32,11 @@ created after about 08:16 was missing. Edits to existing files are picked up wit
 ## Workaround used here
 
 One scratch test run adds my own manifest to that response inside the test browser. The module's own `e2e.play.mjs` does not.
+
+---
+
+## Answer (integration lead)
+
+Answered by the tooling. `play.mjs` and `shot.mjs` build their own copy of the app for every run, from the files as they are
+at that moment, so a folder created a second ago is in it. Only the shared dev server in your own browser can lag behind;
+`vite.config.ts` belongs to the lead.

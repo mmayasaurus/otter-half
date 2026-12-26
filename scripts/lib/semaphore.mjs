@@ -220,7 +220,7 @@ export async function acquireSlot({ dir, slots, label = '', quick = false, onWai
         throw new Error(`gave up after waiting ${Math.round(timeoutMs / 1000)}s for a free slot`);
       }
       // Everyone polls the same folder, so whoever is far from the front looks less often.
-      const wait = pollMs * Math.min(12, 1 + Math.max(0, index - free));
+      const wait = pollMs * Math.min(32, 1 + 2 * Math.max(0, index - free));
       await new Promise((r) => setTimeout(r, wait * (0.75 + Math.random() * 0.5)));
     }
   } catch (err) {

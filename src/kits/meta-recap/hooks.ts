@@ -22,6 +22,8 @@ export interface TideReportState {
   reactions: Record<MemberId, ReactionId>;
   /** Already in the Logbook, by either of us; never says who. */
   kept: boolean;
+  /** Its page in the Logbook, once that is made. */
+  cardId?: string;
   /** I have opened it. Private to me. */
   opened: boolean;
   /** Does nothing while the report is provisional. */
@@ -49,8 +51,8 @@ export function useTideReportState(week?: string): TideReportState {
   const markOpened = useCallback(() => {
     if (id) void store.markOpened(openKey.report(id));
   }, [store, id]);
-  const { status, report, reactions, kept, opened } = view;
-  return { status, report, reactions, kept, opened, react, keep, markOpened };
+  const { status, report, reactions, kept, cardId, opened } = view;
+  return { status, report, reactions, kept, cardId, opened, react, keep, markOpened };
 }
 
 /** The report with names filled; null while loading, when skipped or absent. Default: the most recent due week. */
@@ -72,6 +74,8 @@ export interface RaftDayCardState {
   status: 'loading' | 'none' | 'ready';
   card: RaftDayCardData | null;
   reactions: Record<MemberId, ReactionId>;
+  /** Its page in the Logbook, once that is made. */
+  cardId?: string;
   opened: boolean;
   react(r: ReactionId | null): Promise<void>;
   markOpened(): void;
@@ -85,7 +89,7 @@ export function useRaftDayCard(month?: string): RaftDayCardState {
   const markOpened = useCallback(() => {
     if (id) void store.markOpened(openKey.raftDay(id));
   }, [store, id]);
-  return { status, card: doc?.card ?? null, reactions: doc?.reactions ?? {}, opened, react, markOpened };
+  return { status, card: doc?.card ?? null, reactions: doc?.reactions ?? {}, cardId: doc?.cardId, opened, react, markOpened };
 }
 
 export function useReportSettings(): {

@@ -247,6 +247,7 @@ export async function runPlay(opts) {
     }, timeoutSec * 1000);
 
     const phoneOpts = { width, height, hd, theme: opts.theme ?? null, reducedMotion: Boolean(opts.reducedMotion), prefs: settledPrefs(pair) };
+    if (typeof mod.endlessAnimations === 'boolean') phoneOpts.endlessAnimations = mod.endlessAnimations;
     const a = await openPhone(browser, { name: 'a', ...phoneOpts });
     a.who = pair.a.name;
     phones = [a];

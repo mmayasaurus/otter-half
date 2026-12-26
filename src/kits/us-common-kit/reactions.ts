@@ -5,6 +5,7 @@ import { people, usePeople } from './ctx';
 import { reactionId, refKey } from './ids';
 import { COLL, cached } from './platform';
 import { indexReactions, type ReactionDoc } from './threadRules';
+import { oneEmoji } from './text';
 import type { MemberId, UsRef } from './types';
 
 const indexes = new WeakMap<object, Map<string, Record<MemberId, string>>>();
@@ -31,5 +32,5 @@ export async function react(target: UsRef, emoji: string | null): Promise<void> 
     if (current) await db.del(COLL.reactions, id);
     return;
   }
-  await db.set(COLL.reactions, id, { key: refKey(target), by: p.me.id, emoji: emoji.slice(0, 32), at: now() });
+  await db.set(COLL.reactions, id, { key: refKey(target), by: p.me.id, emoji: oneEmoji(emoji), at: now() });
 }

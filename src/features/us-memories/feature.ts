@@ -1,3 +1,4 @@
+import { link } from '@/core/nav';
 import { defineFeature } from '@/core/registry';
 
 export default defineFeature({
@@ -11,13 +12,14 @@ export default defineFeature({
   order: 60,
   needsPartner: false,
   shelf: 'remember',
-  models: ['async-turns', 'shared-state'],
+  models: ['shared-state'],
+  minutes: [1, 10],
   soloPlay: 'full',
   offlineSolo: true,
-  tags: ['memories', 'photos', 'jokes', 'cozy'],
-  description: 'Every keepsake you two make, on one long beach: photos and notes you keep, dates and milestones that wash up by themselves, and a vault for the jokes only you get. Each memory has room for both of your sides.',
+  tags: ['photos', 'memories'],
+  description: 'Every date, first, laugh and ordinary Tuesday you two decide to keep, washed up on one long shoreline.',
   quickActions: [
-    { id: 'keep', label: 'Keep a memory', icon: '🪵', link: '/f/us-memories/new' },
-    { id: 'laugh', label: 'Bank a laugh', icon: '😂', link: '/f/us-memories/vault/add' },
+    { id: 'keep', label: 'Keep a memory', icon: '🪵', link: link('us-memories', '/new') },
+    { id: 'laugh', label: 'Bank a laugh', icon: '😂', link: link('us-memories', '/vault/add') },
   ],
 });

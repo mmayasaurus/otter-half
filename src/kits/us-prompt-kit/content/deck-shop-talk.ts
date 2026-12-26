@@ -4,7 +4,7 @@ import { meta } from './packs';
 
 export default pack(meta('deck-shop-talk'), [
   ['st-001', 1, 'text', "What's the best thing that happened in your day between nine and five?", { ask: ['Who else was there?', 'Did you tell anyone?'], topics: ['work'], closer: true }],
-  ['st-002', 1, 'pick-one', "What's your spirit animal in a long meeting or queue?", { options: ['An owl, blinking slowly', 'A meerkat, alert for snacks', 'A sloth on mute', 'A border collie, herding everyone'], topics: ['work'], guess: true }],
+  ['st-002', 1, 'pick-one', "Which animal are you in a long meeting or queue?", { options: ['An owl, blinking slowly', 'A meerkat, alert for snacks', 'A sloth on mute', 'A border collie, herding everyone'], topics: ['work'], guess: true }],
   ['st-003', 2, 'text', 'How did you end up doing what you do with your days?', { ask: ['Was it a plan?', 'What would younger you say?'], topics: ['work'] }],
   ['st-004', 1, 'text', "What's the most satisfying small task in your week?", { topics: ['work'] }],
   ['st-005', 2, 'text', 'Who makes your days easier, and how do they do it?', { ask: ['Have you told them?', 'What would you copy?'], topics: ['work'] }],

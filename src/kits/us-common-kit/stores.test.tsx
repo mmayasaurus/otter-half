@@ -22,7 +22,7 @@ import { react, useReactions } from './reactions';
 import { removeKeyDate, restoreKeyDate, saveKeyDate, useKeyDates } from './dates';
 import { clearSky, setSky, useSky } from './sky';
 import { giveThanks, openThanks, setStampCurrent, takeBackStamp, useThanks } from './thanks';
-import { editComment, postComment, removeComment, setPartnerThread, useThread } from './threads';
+import { editComment, postComment, removeComment, restoreComment, setPartnerThread, useThread } from './threads';
 import { sendWave, useIncomingWaves, useWavesLeftToday } from './waves';
 import { useUs } from './useUs';
 import type { UsRef } from './types';
@@ -94,10 +94,10 @@ describe('threads and reactions', () => {
     const thread = await hook(() => useThread(PICNIC));
     await as('B', () => editComment(id, 'hacked'));
     await as('B', () => removeComment(id));
-    await as('A', () => editComment(id, 'two'));
+    expect(await as('A', () => editComment(id, 'two'))).toBe(true);
     expect(thread.now[0]).toMatchObject({ text: 'two', editedAt: NOON });
     await act(async () => fake.pass(15 * 60_000));
-    await as('A', () => editComment(id, 'three'));
+    expect(await as('A', () => editComment(id, 'three'))).toBe(false);
     expect(thread.now[0].text).toBe('two');
     await as('A', () => removeComment(id));
     await as('A', () => removeComment('nothing-here'));
@@ -110,6 +110,36 @@ describe('threads and reactions', () => {
     await as('A', () => removeComment(first));
     expect(fake.inbox('B')).toEqual(['Robin wrote on Picnic']);
     await as('A', () => removeComment(second));
+    expect(fake.inbox('B')).toEqual([]);
+  });
+  it('leaves their words in my inbox when it withdraws mine from theirs', async () => {
+    const id = await as('A', () => postComment(PICNIC, { text: 'one' }));
+    await as('B', () => postComment(PICNIC, { text: 'two' }));
+    await as('A', () => removeComment(id));
+    expect(fake.inbox('B')).toEqual([]);
+    expect(fake.inbox('A')).toEqual(['Sam wrote on Picnic']);
+    // Sent from my other phone: its line is unknown here, and theirs is still unread, so nothing is cleared.
+    const other = await as('A', () => postComment(PICNIC, { text: 'three' }));
+    localStorage.clear();
+    await as('A', () => removeComment(other));
+    expect(fake.inbox('A')).toEqual(['Sam wrote on Picnic']);
+  });
+  it('clears a line sent from my other phone when nothing of theirs is waiting', async () => {
+    const id = await as('A', () => postComment(PICNIC, { text: 'one' }));
+    localStorage.clear();
+    await as('A', () => removeComment(id));
+    expect(fake.inbox('B')).toEqual([]);
+  });
+  it('waits for an Undo before it withdraws the notice', async () => {
+    const id = await as('A', () => postComment(PICNIC, { text: 'one' }));
+    await as('A', () => removeComment(id, { undoMs: 40 }));
+    expect(fake.inbox('B')).toHaveLength(1);
+    await as('A', () => restoreComment(id));
+    await settle(60);
+    expect(fake.inbox('B')).toHaveLength(1);
+    expect(services.notify.partner).toHaveBeenCalledTimes(1);
+    await as('A', () => removeComment(id, { undoMs: 40 }));
+    await settle(60);
     expect(fake.inbox('B')).toEqual([]);
   });
   it('one reaction each: another replaces it, the same again clears it', async () => {
@@ -141,6 +171,23 @@ describe('thanks', () => {
     expect(seen.now[0].current).toBe('carried');
     await as('A', () => takeBackStamp(PICNIC));
     expect(seen.now).toEqual([]);
+  });
+  it('counts and pays one stamp once, however often it is taken back and given again', async () => {
+    const numbers = await hook(useUsNumbers);
+    for (let i = 0; i < 4; i++) {
+      await as('A', () => giveThanks({ kind: 'stamp', to: B.id, about: PICNIC }));
+      await as('A', () => takeBackStamp(PICNIC));
+    }
+    expect(numbers.now.thanksGiven).toBe(1);
+    const keys = (services.rewards.grant.mock.calls as unknown as [{ key: string }][]).map(([g]) => g.key);
+    expect(new Set(keys).size).toBe(1);
+    expect(fake.inbox('B')).toEqual([]);
+  });
+  it('pays for five stamps a day and counts them all', async () => {
+    const numbers = await hook(useUsNumbers);
+    for (let i = 0; i < 7; i++) await as('A', () => giveThanks({ kind: 'stamp', to: B.id, about: { ...PICNIC, id: `l${i}` } }));
+    expect(services.rewards.grant).toHaveBeenCalledTimes(5);
+    expect(numbers.now.thanksGiven).toBe(7);
   });
   it('holds a note for jar day: sealed for the reader, open for the giver, openable on the day', async () => {
     // 25 December 2026 is a Friday and jar day is Sunday.
@@ -287,7 +334,7 @@ describe('useUs housekeeping', () => {
   it('seeds my place, keeps milestones once for both, and sweeps what has run out', async () => {
     await as('A', () => patchProfile({ togetherSince: '2026-09-16' })); // 100 days on 25 December
     await as('A', () => setSky({ kind: 'sunny' }, { hours: 1 }));
-    await act(async () => fake.pass(2 * HOUR));
+    await act(async () => fake.pass(24 * HOUR));
     await hook(useUs);
     await settle(20);
     const profile = fake.data('us-common-kit.profile', 'main') as { places: Record<string, { tz: string }>; currency: string };
@@ -304,16 +351,54 @@ describe('useUs housekeeping', () => {
     expect(fake.ids('us-common-kit.keepsakes')).toEqual(keepsakes);
     expect(fake.ids('us-common-kit.marks')).toEqual(marks);
   });
-  it('notices a together-since date set while a run is still sweeping', async () => {
-    await as('A', () => setSky({ kind: 'sunny' }, { hours: 1 }));
-    await act(async () => fake.pass(50 * HOUR)); // a later day than the test above, so there is a sweep to do
-    const slow = vi.spyOn(sdk.db, 'del').mockImplementation(() => new Promise((done) => setTimeout(done, 60)));
+  const kept = () => sdk.db.list('us-common-kit.keepsakes').map((d) => [d.id.split('.').at(-1), (d.data as { day: string }).day]);
+  const set = async (day: string | null) => {
+    await as('A', () => patchProfile({ togetherSince: day }));
+    await settle(20);
+  };
+  const sleep = async (days = 1) => {
+    await act(async () => fake.pass(days * 24 * HOUR));
+    await settle(30);
+  };
+  it('pays, posts and keeps nothing for a date that is put right the same day, and everything for the right one', async () => {
     await hook(useUs);
-    expect(slow).toHaveBeenCalled();
-    await as('A', () => patchProfile({ togetherSince: '2026-09-15' }));
-    await settle(200);
-    slow.mockRestore();
-    expect(fake.ids('us-common-kit.keepsakes')).toContain('k.us-common-kit.milestone.days-100');
+    for (const slip of ['2025-12-25', '2024-12-25', '2026-06-10']) await set(slip);
+    expect(services.rewards.grant).not.toHaveBeenCalled();
+    expect(services.activity.post).not.toHaveBeenCalled();
+    expect(kept()).toEqual([]);
+    await act(async () => fake.setClock(Date.UTC(2027, 5, 10, 12)));
+    await settle(30);
+    expect(services.rewards.grant).toHaveBeenCalledWith(expect.objectContaining({ key: 'us:milestone.reached:years-1' }));
+    expect(kept()).toContainEqual(['years-1', '2027-06-10']);
+  });
+  it('does not count a few minutes over midnight as a night', async () => {
+    await hook(useUs);
+    await act(async () => fake.setClock(Date.UTC(2026, 11, 25, 23, 50)));
+    await set('2025-12-25');
+    await act(async () => fake.pass(HOUR / 2));
+    await settle(30);
+    expect(kept()).toEqual([]);
+  });
+  it('moves kept milestones with a corrected date, and lets go of what has not come yet unless someone wrote on it', async () => {
+    await hook(useUs);
+    await set('2025-12-24');
+    await sleep();
+    expect(kept()).toEqual([['years-1', '2026-12-24']]);
+    await set('2025-12-20');
+    expect(kept()).toEqual([['years-1', '2026-12-24']]); // not on the day of the change: it may be a slip as well
+    await sleep();
+    expect(kept()).toEqual([['years-1', '2026-12-20']]);
+    await set('2026-06-10');
+    await sleep();
+    expect(kept().map(([id]) => id)).not.toContain('years-1');
+    // The same year mark, on its real day: kept again.
+    await act(async () => fake.setClock(Date.UTC(2027, 5, 10, 12)));
+    await settle(30);
+    expect(kept()).toContainEqual(['years-1', '2027-06-10']);
+    await as('B', () => setMySide({ module: 'us-common-kit', kind: 'milestone', id: 'years-1', title: '' }, 'the pier!'));
+    await set('2026-09-01');
+    await sleep();
+    expect(kept()).toContainEqual(['years-1', '2027-06-10']);
   });
   it('mirrors my own quiet hours, so a sender hears the truth, and never the defaults on the way', async () => {
     await as('B', () => patchProfile({ places: { [B.id]: { tz: 'UTC', quiet: { from: '11:00', to: '13:00' } } } }));

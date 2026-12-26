@@ -4,13 +4,19 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import core from './core';
 import fixture from './fixture';
+import { itemShape } from './sentences';
 import { validateAll, type LintAllow } from './testing';
 import { readRecord } from './testing/files';
 
 const has = (kit: string) => existsSync(fileURLToPath(new URL(`../${kit}/ids.ts`, import.meta.url)));
+const gear = import.meta.glob<{ GEAR_SHAPES: Record<string, unknown> }>('../rpg-art/gear-index.ts');
 const kits = import.meta.glob<Record<string, readonly string[]>>(['../rpg-art/ids.ts', '../rpg-art-world/ids.ts']);
 
 describe('art ids', () => {
+  it.runIf(has('rpg-art'))('have words for every shape of gear that can be drawn', async () => {
+    const { GEAR_SHAPES } = await gear['../rpg-art/gear-index.ts']!();
+    expect(Object.keys(GEAR_SHAPES).filter((s) => !itemShape(`gear-${s}-kelp`))).toEqual([]);
+  });
   it('sees each art kit that is there', () => {
     expect(Object.keys(kits).sort()).toEqual(['rpg-art', 'rpg-art-world'].filter(has).map((k) => `../${k}/ids.ts`).sort());
   });

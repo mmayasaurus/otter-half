@@ -70,13 +70,13 @@ function useAnswered(coll: string): boolean {
   return answered;
 }
 
-/** `loading` holds until a missing run is known to be missing, so a fresh deck never overwrites a kept one. */
+/** `loading` holds until a missing or finished run is known to be the last word, so a fresh deck never overwrites a kept one. */
 export function useSavedRun(slot: Slot): { run: RunDoc | undefined; loading: boolean } {
   const me = useMe();
   const { data, loading } = useDoc<RunDoc>(C.runs, `${me.id}.${slot}`);
   const answered = useAnswered(C.runs);
   const run = isRunDoc(data) ? data : undefined;
-  return { run, loading: loading || (!run && !answered) };
+  return { run, loading: loading || (!isResumable(run) && !answered) };
 }
 
 export function saveRun(memberId: string, slot: Slot, run: RunDoc): void {
@@ -274,6 +274,11 @@ export async function launchSharedDeck(view: SharedView, jointBest: number | und
   const next = launchShared(view.deck, now(), record);
   const { rev } = view.doc;
   const result = await guarded(() => db.set(C.decks, DECK_ID, next, { ifRev: rev }));
+  if (result === 'conflict') {
+    // We both tapped "Launch": the deck is on its way, which is what was asked. The other phone does the rest.
+    const theirs = db.get<SharedDeckDoc>(C.decks, DECK_ID)?.data;
+    return theirs?.deckNo === next.deckNo && theirs.core.status === 'finished' ? 'ok' : result;
+  }
   if (result !== 'ok') return result;
 
   // Only this phone gets here for this deck, so these run once.
@@ -282,7 +287,7 @@ export async function launchSharedDeck(view: SharedView, jointBest: number | und
     await submitCoopRecord(GAME_ID, 'shared-deck', score, 'higher');
     await submitCoopRecord(GAME_ID, 'shared-chain', bestChain, 'higher');
   });
-  // The Shells are not among them: each partner's phone claims its own share (settleLaunch).
+  // The Shells are not among them: each partner's phone claims its own share (settleLaunches).
   if (countsAsJointWin(next)) background('count the launch', () => recordOutcome({ gameId: GAME_ID, kind: 'coop', key }));
   background('post the launch', () => activity.post({
     feature: GAME_ID, icon: '🛶', together: true, key, link: sharedLink(), text: copy.feed.launched(score, lashes, record),

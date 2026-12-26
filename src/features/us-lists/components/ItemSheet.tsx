@@ -114,13 +114,15 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
           onBlur={saveTitle} onSubmit={saveTitle}
         />
         {(kind === 'groceries' || kind === 'packing') && (
-          <Row gap={3} align="end" wrap>
-            <Stepper
-              label="How many" value={view.qty ?? 1} min={1} max={999} inline={false}
-              onChange={(v) => act.bump(row, v > (view.qty ?? 1) ? 1 : -1)}
-            />
+          <Row gap={3} align="end">
+            <div className="shrink-0">
+              <Stepper
+                label="How many" value={view.qty ?? 1} min={1} max={999} inline={false}
+                onChange={(v) => act.bump(row, v > (view.qty ?? 1) ? 1 : -1)}
+              />
+            </div>
             <TextField
-              label="Unit" value={unit} maxLength={MAX_UNIT} placeholder="kg, pack…" className="w-32" optional
+              label="Unit" value={unit} maxLength={MAX_UNIT} placeholder="kg, pack…" className="min-w-0 flex-1" optional
               onChange={(v) => {
                 typing.current = 'unit';
                 setUnit(v);
@@ -206,7 +208,7 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
           />
         )}
         {data.from && <div><RefChip target={data.from} /></div>}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-wrap gap-2 *:grow *:basis-[45%]">
           {shared && (!held || mine) && (
             <Button variant={mine ? 'secondary' : 'primary'} size="sm" icon={<Hand />} onClick={() => onDibs(row)}>
               {mine ? 'Let it go' : kind === 'packing' ? 'I’ll bring it' : 'I’ve got this'}
@@ -232,7 +234,7 @@ export function ItemSheet({ list, row, open, onClose, group, onRemove, onFlare, 
               <Button variant="secondary" size="sm" icon={<ArrowDown />} disabled={at === group.length - 1} onClick={() => shift(1)}>Move down</Button>
             </>
           )}
-          <Button variant="ghost" size="sm" icon={<Trash2 />} onClick={() => onRemove(row)}>Remove</Button>
+          <Button variant="ghost" size="sm" className="basis-full!" icon={<Trash2 />} onClick={() => onRemove(row)}>Remove</Button>
         </div>
       </Stack>
     </Sheet>

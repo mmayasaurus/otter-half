@@ -13,8 +13,9 @@ import { AskedWords, CountUp, DeepFinds, GotAway, sortWords, WordChip, WordColum
 import { BOARDS, COLL, ID, noticeKey, OPEN_SETS } from '../config';
 import { ECHO_TIERS, compareLists, echoTier, longestOf, standingOf, wordsOf } from '../logic/score';
 import { OTTER_LINES, pickLine, SEALED_LINE, STYLE_LABEL, VERDICT, type Situation } from '../data/copy';
-import { boardOpts, createSet, extra, reportBoard, saveSummary, setBoardKey, shareFinds, type BoardRef } from '../hooks/boards';
+import { boardOpts, createSet, extra, finishSealing, reportBoard, saveSummary, setBoardKey, shareFinds, type BoardRef } from '../hooks/boards';
 import { rememberReel, sawReel } from '../hooks/local';
+import { useArrive } from '../hooks/useArrive';
 import { useRuns, useSets, useSetView } from '../hooks/useSets';
 import { makeBoard, solveBoard } from '../logic/boards';
 import type { BoardNo, BoardPayload, RunDoc, SetDoc, TidepoolEntry } from '../logic/types';
@@ -32,6 +33,14 @@ export function BoardResult({ setId, n }: { setId: string; n: BoardNo }) {
   useEffect(() => {
     if (notMine) nav.go(`/set/${setId}`, { replace: true });
   }, [notMine]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const me = useMe();
+  const partner = usePartner();
+  const unsaid = set !== undefined && set.status !== 'banked' && sealed.mine != null && playedAt(set, me.id, n) === null;
+  const paired = sealed.theirs != null;
+  useEffect(() => {
+    if (unsaid && set) void extra('finishing the seal', () => finishSealing({ setId, n, set, me, partner }, paired));
+  }, [unsaid, paired]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen
@@ -198,6 +207,7 @@ interface PageProps {
 
 function Page({ dict, board, setId, n, set, mine, theirWords, cmp, missed, onReplay }: PageProps) {
   const nav = useNav();
+  const arrive = useArrive();
   const me = useMe();
   const partner = usePartner();
   const { online } = useConnection();
@@ -219,7 +229,7 @@ function Page({ dict, board, setId, n, set, mine, theirWords, cmp, missed, onRep
     setBusy(true);
     try {
       const id = await createSet({ board: set.board, style: set.style, way: set.way, length: set.length }, dict, me);
-      nav.go(set.way === 'live' ? `/live/${id}` : `/set/${id}/b/1`, { replace: true });
+      arrive(set.way === 'live' ? `/live/${id}` : `/set/${id}/b/1`, { replace: true });
     } catch (err) {
       console.warn('word-tidepool: rematch failed', err);
       setBusy(false);

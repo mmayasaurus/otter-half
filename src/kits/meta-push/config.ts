@@ -4,7 +4,7 @@ import type { PushClientConfig } from './types';
 
 export const PUSH_CLIENT_CONFIG: Readonly<PushClientConfig> = {
   offers: { max: 3, gapsMs: [0, 7 * 86_400_000, 30 * 86_400_000], chipMs: 12_000, chipDelayMs: 1_500 },
-  health: { minHiddenMs: 30 * 60_000, reRegisterMs: 7 * 86_400_000, keyMaxAgeMs: 86_400_000 },
+  health: { minHiddenMs: 30 * 60_000, reRegisterMs: 86_400_000, keyMaxAgeMs: 86_400_000 },
   fg: { beatMs: 20_000 },
   badgeMax: 99,
   sheetAutoCloseMs: 1_600,

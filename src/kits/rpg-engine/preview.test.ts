@@ -78,6 +78,17 @@ it('warns about loops, put-offs, no grip and shy ones', () => {
   });
   expect(previewAction(later, 'a', act('fx-douse', 'f0'), index).warnings).toEqual(['will-be-put-off']);
   expect(previewAction(later, 'a', act('fx-lean-in', 'f0'), index).warnings).toEqual([]);
+  // Another one that cannot make up its mind says nothing about this one, which is certain of b.
+  const two = tweak(fight(['fx-thread', 'fx-later']), (x) => {
+    for (const uid of ['a', 'b']) Object.assign(at(x, uid), { hp: 100, maxHp: 200 });
+    at(x, 'f1').focus = 2;
+    at(x, 'b').focus = 3;
+  });
+  expect(previewAction(two, 'a', act('fx-douse', 'f0'), index).warnings).toEqual([]);
+  expect(previewAction(two, 'b', act('fx-wring', 'f0'), index).warnings).toEqual(['will-be-put-off']);
+  // On an equal footing it could be either of them, and both are told.
+  const even = tweak(two, (x) => void (at(x, 'a').focus = 3));
+  expect(previewAction(even, 'a', act('fx-douse', 'f0'), index).warnings).toEqual(['will-be-put-off']);
   const seen = play(fight(['fx-rerun'], { level: 20 }), act('basic', 'f0'), guard('b')).state;
   expect(previewAction(seen, 'b', act('basic', 'f0'), index)).toMatchObject({ warnings: ['no-grip'], hits: [{ note: 'no-grip' }] });
   expect(previewAction(fight(['fx-sock', 'fx-heap']), 'a', act('basic', 'f0'), index).warnings).toEqual(['not-cornered']);

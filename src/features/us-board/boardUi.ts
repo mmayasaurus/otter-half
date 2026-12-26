@@ -29,23 +29,29 @@ export const useReveal = (): Reveal | null => useSyncExternalStore(subscribe, ()
 export const viewerStack = { path: '' };
 
 const NEW_DOODLE = 'us-board.newDoodle';
+const TOLD_DOODLE = 'us-board.toldDoodle';
+function readKey(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null; // storage blocked: the doodle is then treated as an existing one
+  }
+}
+function writeKey(key: string, value: string | null): void {
+  try {
+    if (value) sessionStorage.setItem(key, value);
+    else sessionStorage.removeItem(key);
+  } catch {
+    /* storage blocked: see readKey() */
+  }
+}
 /** The doodle created in this visit: removed again if it stays empty, counted as a pin if it does not. */
 export const newDoodle = {
-  get(): string | null {
-    try {
-      return sessionStorage.getItem(NEW_DOODLE);
-    } catch {
-      return null; // storage blocked: the doodle is then treated as an existing one
-    }
-  },
-  set(id: string | null): void {
-    try {
-      if (id) sessionStorage.setItem(NEW_DOODLE, id);
-      else sessionStorage.removeItem(NEW_DOODLE);
-    } catch {
-      /* storage blocked: see get() */
-    }
-  },
+  get: (): string | null => readKey(NEW_DOODLE),
+  set: (id: string | null): void => writeKey(NEW_DOODLE, id),
+  /** Counted and told already, because the app was put away in the middle of it. */
+  told: (id: string): boolean => readKey(TOLD_DOODLE) === id,
+  setTold: (id: string): void => writeKey(TOLD_DOODLE, id),
 };
 
 /** A link to a pin that has been washed: the wash page opens it. */

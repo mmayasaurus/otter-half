@@ -79,3 +79,10 @@ export function tideName(cycle: number): string {
   const c = Math.max(1, Math.floor(Number.isFinite(cycle) ? cycle : 1));
   return c <= ORDINALS.length ? `${ORDINALS[c - 1]} tide` : `tide ${c}`;
 }
+
+/** What the ceremony says: which tide has come in, and the bottles only when there are any to come. */
+export function ceremonyText(deckTitle: string, cycle: number, withBottles: boolean): string {
+  const name = tideName(cycle);
+  const tide = name.startsWith('tide') ? `Tide${name.slice(4)}` : `The ${name}`;
+  return `Every card in ${deckTitle} has had its turn. ${tide} is in: reshuffled${withBottles ? ', with a few more bottles in the mix.' : ' and ready.'}`;
+}

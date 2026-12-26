@@ -5,6 +5,7 @@ import { PUSH_CONFIG } from './config';
 import { rec } from './notice';
 import type { SubStore } from './store';
 import type { PushSubRow } from './types';
+import { isUsableKey } from './crypto';
 import type { VapidKeys } from './crypto';
 
 export interface Answer { status: 200 | 204 | 400 | 503; body?: Record<string, unknown>; headers?: Record<string, string> }
@@ -73,6 +74,7 @@ export function checkSubscription(input: unknown): Pick<PushSubRow, 'endpoint' |
 export async function putSubscription(caller: PushCaller, input: unknown, d: { subs: SubStore; now: number; newId(): string }): Promise<Answer> {
   const checked = checkSubscription(input);
   if (typeof checked === 'string') return bad(checked);
+  if (!(await isUsableKey(checked.p256dh))) return bad('The p256dh key is not usable');
   await d.subs.put({
     ...checked, id: d.newId(), space_id: caller.spaceId, member_id: caller.memberId, device_id: caller.deviceId,
     created_at: d.now, updated_at: d.now, last_ok_at: null, fail_count: 0, backoff_until: null,

@@ -24,7 +24,10 @@ const TIP_MS = 950;
 const FOLLOW_MS = 600;
 const GATHER_MS = 120;
 const AWW_MS = 800;
+const PLEASED_MS = 1800;
 const HOP: Keyframe[] = [{ transform: 'none' }, { transform: 'translateY(-14px) rotate(-4deg)', offset: 0.35 }, { transform: 'scale(1.05, 0.94)', offset: 0.7 }, { transform: 'none' }];
+/** A look down at the piece that is turning. */
+const LEAN: Keyframe[] = [{ transform: 'none' }, { transform: 'translateY(5px) rotate(9deg)', offset: 0.3 }, { transform: 'translateY(5px) rotate(9deg)', offset: 0.65 }, { transform: 'none' }];
 
 export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
   const jar = useJar();
@@ -60,6 +63,16 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
     const spot = { x: r.left + r.width / 2, y: r.top + r.height / 3 };
     for (let i = 0; i < 3; i++) setTimeout(() => floatText('♥', { x: spot.x + (i - 1) * 12, y: spot.y }, { size: 18 + i * 3, rise: 44 + i * 16 }), i * 110);
   };
+  const [pleased, setPleased] = useState<MemberId | null>(null);
+  useEffect(() => {
+    if (!pleased) return;
+    const timer = setTimeout(() => setPleased(null), PLEASED_MS);
+    return () => clearTimeout(timer);
+  }, [pleased]);
+  const lean = useCallback((el: HTMLElement | null, who: MemberId): void => {
+    if (!reduced) el?.animate?.(LEAN, { duration: 900, easing: 'ease-in-out' });
+    setPleased(who);
+  }, [reduced]);
   const [heardTip, setHeardTip] = useState(false);
   const send = useChannel<PourMsg>('us-jar.pour', (msg) => {
     if (msg.t === 'tip' && msg.day === pourDay) setHeardTip(true);
@@ -112,6 +125,7 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
     sfx.tone(chimeFor(Math.max(chimed.current, turned)), 0.6, { volume: 0.5 });
     chimed.current = Math.max(chimed.current, turned) + step;
     haptics.tap();
+    lean(myOtter.current, me.id);
     if (!paidSolo.current && !partnerHere) moment('jar.opened-solo');
     paidSolo.current = true;
   };
@@ -144,10 +158,11 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
     if (!theirs) return;
     sfx.tone(chimeFor(Math.max(0, open.length - 1)), 0.6, { volume: 0.25 });
     chimed.current = Math.max(chimed.current, open.length);
+    lean(theirOtter.current, theirs.to);
     if (!touching.current) {
       body.current?.querySelector(`[data-card="${CSS.escape(theirs.kind === 'stamp' ? `chips-${theirs.to}` : theirs.id)}"]`)?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
     }
-  }, [spill, ready, jar, me.id, mountedAt, reduced]);
+  }, [spill, ready, jar, me.id, mountedAt, reduced, lean]);
 
   // ── The Pearl: both here, and something turned over ──
   const together = phase !== 'rim' && togetherNow(partnerHere, spill, since);
@@ -173,11 +188,11 @@ export function Pour({ pourDay }: { pourDay: LocalDay }): ReactElement {
   const otters = (
     <div className="relative flex items-end justify-center">
       <button ref={myOtter} type="button" className="rounded-card active:scale-95" aria-label={partnerHere ? `A little joy for ${partner?.name}` : 'Your otter'} onClick={aww}>
-        <OtterAvatar look={me.otter} size={64} mood={moodOf(phase, together)} />
+        <OtterAvatar look={me.otter} size={64} mood={pleased === me.id ? 'excited' : moodOf(phase, together)} />
       </button>
       {partnerHere && partner ? (
         <span ref={theirOtter} className="-ml-3 usj-in" data-partner-otter>
-          <OtterAvatar look={partner.otter} size={64} mood={moodOf(phase, together)} title={partner.name} />
+          <OtterAvatar look={partner.otter} size={64} mood={pleased === partner.id ? 'excited' : moodOf(phase, together)} title={partner.name} />
         </span>
       ) : null}
       {pearl && !reduced ? (

@@ -29,7 +29,7 @@ export function PostcardPreview({ voyage, view, otters }: { voyage: Voyage; view
       <div className="pvy-place relative aspect-[3/2] w-full">
         {place.known && <DestinationArt id={data.destinationId} width={264} height={176} variant="postcard" timeOfDay={data.sky.timeOfDay} tide={backdropTide(data.sky.tide)} />}
         <span className="pvy-stamp absolute right-4 bottom-4 grid size-16 -rotate-6 place-items-center rounded-full border-2 border-[#8d3b2f]/80 bg-[#fdf6e6]/70 text-center text-[0.625rem] leading-tight font-extrabold tracking-wide text-[#8d3b2f] uppercase" aria-hidden="true">
-          <span>{formatDate(data.returnsAt)}<br />Cove post</span>
+          <span>{formatDate(data.returnsAt)}<br />Cove<br />post</span>
         </span>
       </div>
       <figcaption className="px-3 pt-2">

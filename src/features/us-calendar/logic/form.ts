@@ -1,5 +1,5 @@
 // The event editor's state and rules, without React (spec 3.5, 4.1, 4.4, 4.8).
-import { addDays, diffDays, isLocalDay } from '@/kits/us-plan-kit';
+import { addDays, diffDays, firstOccurrence, isLocalDay } from '@/kits/us-plan-kit';
 import {
   ALLDAY_OFFSETS, DRESS_MAX, FIRST_DAY, HINT_MAX, LAST_DAY, NOTES_MAX, PLACE_MAX, REMIND_MAX, SPAN_MAX_DAYS, TIMED_OFFSETS, TITLE_MAX,
   type CalEvent, type Clock, type EventFields, type EventKind, type LocalDay, type MemberId, type Occ, type Rule, type SurprisePlan, type UsRef, type Who,
@@ -133,6 +133,7 @@ export function withWrap(f: Form, on: boolean): Form {
 
 // ── checking and saving ────────────────────────────────────────────────────────────────────────────────────
 
+export const ENDS_TOO_SOON = 'That ends before the first one.';
 export type Field = 'title' | 'day' | 'endDay' | 'end' | 'repeat' | 'wrap';
 /** The first thing that stops a save, in one plain line. */
 export function checkForm(f: Form): { field: Field; reason: string } | null {
@@ -142,7 +143,7 @@ export function checkForm(f: Form): { field: Field; reason: string } | null {
   if (f.endDay && f.endDay < f.day) return { field: 'endDay', reason: 'It has to end after it starts' };
   if (f.endDay && diffDays(f.endDay, f.day) >= SPAN_MAX_DAYS) return { field: 'endDay', reason: `At most ${SPAN_MAX_DAYS} days in one plan` };
   if (!f.allDay && f.end && !f.endDay && minutesOf(f.end) <= minutesOf(f.start)) return { field: 'end', reason: 'It has to end after it starts' };
-  if (f.repeat?.until && f.repeat.until < f.day) return { field: 'repeat', reason: 'That ends before the first one.' };
+  if (f.repeat && !firstOccurrence({ ...f.repeat, anchor: f.day }, f.day)) return { field: 'repeat', reason: ENDS_TOO_SOON };
   if (f.wrap?.keep === 'hours' && minutesOf(f.wrap.end) <= minutesOf(f.wrap.start)) return { field: 'wrap', reason: 'The free hours have to end after they start' };
   return null;
 }

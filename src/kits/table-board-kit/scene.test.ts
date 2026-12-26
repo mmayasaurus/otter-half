@@ -39,6 +39,16 @@ describe('applyAnim', () => {
     expect(run(base, { t: 'drop', token: 'new', to: 30, side: 1 })[3]).toEqual({ id: 'new', cell: 30, side: 1 });
     expect(run(base, { t: 'drop', token: 'new', to: 30 })).toEqual(base);
   });
+  it('a piece that joins a stack goes on top of it', () => {
+    const pile: Token[] = [0, 1, 2].map((stack) => ({ id: `p${stack}`, cell: 7, side: 0, stack }));
+    const top = (...steps: BoardAnim[]): number | undefined => run([...pile, { id: 'x', cell: 1, side: 0, stack: 0 }, { id: 'y', cell: 2, side: 0 }], ...steps).at(-1)?.stack;
+    for (const t of ['move', 'hop', 'drop'] as const) expect(top({ t, token: 'x', to: 7 })).toBe(3);
+    expect(top({ t: 'move', token: 'p2', to: 8 })).toBe(0);
+    expect(top({ t: 'move', token: 'y', to: 7 })).toBe(3);
+    expect(top({ t: 'move', token: 'y', to: 8 })).toBeUndefined();
+    expect(top({ t: 'place', cell: 7, side: 0 })).toBe(3);
+    expect(top({ t: 'remove', cell: 7, token: 'p2' }, { t: 'move', token: 'x', to: 7 })).toBe(2);
+  });
   it('sow spreads seeds and may pass its own house', () => {
     const lap: BoardAnim = { t: 'sow', from: 2, path: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1, 2] };
     const after = run([pit(2, 13), pit(3, 1)], lap);

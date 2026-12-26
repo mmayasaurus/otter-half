@@ -100,7 +100,7 @@ export function TeaserTag({ word, className }: { word: string; className?: strin
   return (
     <span className={cx('inline-flex max-w-full items-center gap-1.5 rounded-pill border border-line-strong/40 bg-surface px-3 py-1 text-sm text-ink shadow-card', className)}>
       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-pill bg-line-strong/60" />
-      <span className="truncate font-display italic">{word}</span>
+      <span className="-mr-0.5 truncate pr-0.5 font-display italic">{word}</span>
     </span>
   );
 }

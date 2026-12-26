@@ -71,8 +71,11 @@ export function TableShell(p: TableShellProps): ReactElement {
   const menu = p.menu ?? [];
   const log = p.log ?? [];
   const caption = !p.hideCaption && (
-    <div className={cx('flex min-h-7 items-center gap-1 px-3 text-sm', floatCaption && 'absolute inset-x-0 bottom-0 bg-surface/90')} data-caption>
-      {p.caption}
+    // the strip keeps its 28 px: a second line grows up over the edge of the board instead of pushing it
+    <div className={cx('h-7 shrink-0', floatCaption ? 'pointer-events-none absolute inset-x-0 bottom-0 z-10' : 'relative z-10')}>
+      <div className={cx('pointer-events-none absolute inset-x-0 bottom-0 flex min-h-7 items-center gap-1 px-3 text-sm [&_button]:pointer-events-auto', floatCaption ? 'bg-surface/90' : 'bg-bg/90')} data-caption>
+        {p.caption}
+      </div>
     </div>
   );
   return (

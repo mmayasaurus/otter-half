@@ -163,6 +163,12 @@ ofAKindChance(5, 3);             // 1656 / 7776, about 0.21
 
 `RollRecord` is `{ seat, dice, kept?, commitNo }`; `LuckReport` is the table engine's `{ headline, lines }`.
 
+`best` names the roll by its number in the whole match, `6·6 (#5)`, the same number `RollHistory` prints beside it.
+Pass every roll of the match to both, or the numbers will not agree. `SeatLuck.best.ordinal` still counts per seat.
+
+When the favoured seat's own average is at or below the expected one, the headline only compares the two seats: "ran
+high" or "loved" would contradict the average printed under it.
+
 Kept, blank and hidden dice never count. With fewer than six fresh dice for a seat the headline says there is
 too little to go on. Pass `highIsGood: false` or a `rate` function when more pips are not better. The same
 rolls always give the same sentence, on both phones.
@@ -197,8 +203,18 @@ Both belong to the viewer: a partner's dice never change.
 - Empty slots wobble too while `shaking`, so the first roll of a turn has the same feedback as the others.
 - The rings sit just outside the body and behind it, so they never cross the numeral disc. Numerals are left off
   while a die is in the air.
-- Kept dice in `RollHistory` are at 60 % opacity, not 45 %: at 22 px their pips were hard to read. The
-  "luckiest" tag sits under the dice, so five dice stay on one line at 360 px.
+- `glow` is a 2 px ring in the `shell` token with a soft halo of the same colour, not a halo in `accent-soft`, which
+  could not be told from the light page (1.04:1). Gold and solid, it is not the dashed coral partner ring or the
+  green held ring.
+- Set-aside (`locked`) dice and kept dice in `RollHistory` are at 70 % opacity, not 55 % and 45 %, so their pips keep
+  3:1 in both themes with every skin (`skins.test.ts`).
+- The "luckiest" tag of `RollHistory` sits under the dice, so five dice stay on one line at 360 px.
+- The luck report prints "(#4)", the roll's number in the match, instead of "(roll 2)", its number within the seat:
+  the roll list shows match numbers, and the two did not agree.
+- A ninth headline bank, `higher` (five lines), for a favoured seat whose own average is not above normal.
+- Landing clicks are at least 32 ms apart. At 2× the dice land 20 ms apart, and the platform drops a repeat of the
+  same sound within 28 ms. At 1× nothing changes for up to six dice.
+- In `RollHistory` the names take all the width the dice leave.
 - The slot outline of an empty die uses `line-strong` instead of `line`, which was too faint on the page.
 - `RollHistory` with a `max` always keeps the newest rolls; in `'oldest'` order "and N earlier rolls" comes first.
 

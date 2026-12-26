@@ -148,6 +148,7 @@ export function RpgArtGallery({ only }: { only?: string }): JSX.Element {
         <Row className="gap-2">{([0, 1, 2, 3] as Rarity[]).map((r) => <ItemIcon key={r} baseId="" art={['gear-oar-plain', 'gear-gansey-coral', 'gear-lantern-pole-brass', 'gear-compass-pewter'][r]!} rarity={r} plus={r + 2} twin={r === 3} size={72} />)}</Row>
         <Row className="mt-2 gap-1.5">{gearIds().map((id, i) => <ItemIcon key={id} baseId={id} rarity={(i % 4) as Rarity} plus={i % 6} twin={i % 9 === 0} size={48} title={gearInfo(id)!.label} />)}
           <ItemIcon baseId="a-newer-thing" title="A wrapped parcel" />{(['tool', 'garb', 'charm', 'memento'] as const).map((s) => <SlotGlyph key={s} slot={s} title={`Empty ${s} slot`} />)}</Row>
+        <Row className="mt-2 gap-1.5">{[32, 44, 56].flatMap((size) => ['gear-oar-tarred', 'gear-barrel-lid-tarred', 'gear-scarf-ink'].map((id) => <ItemIcon key={id + size} baseId={id} size={size} />))}</Row>
       </>
     )],
     ['skills', 'Skills', () => (

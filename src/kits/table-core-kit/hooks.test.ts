@@ -7,7 +7,7 @@ import { FakeServer } from './fixtures/fakePort';
 import type { FakePhone } from './fixtures/fakePort';
 import { ROBIN, SAM, T0 } from './fixtures/match';
 import { pebbles } from './fixtures/pebbles';
-import { createTableMatch, useComfort, useOurRules, useSoloSession, useTableMatches, useTableSession, useTabletopSession } from './index';
+import { createTableMatch, useComfort, useOurRules, useSoloSession, useSoloSummary, useTableMatches, useTableSession, useTabletopSession } from './index';
 import { setPortForTests } from './port';
 import type { BotChooser, RuleSpec } from './types';
 
@@ -79,6 +79,25 @@ describe('the hooks', () => {
     await act(async () => void (await s.now.play({ take: 1 })));
     await settle(500);
     expect(s.now).toMatchObject({ commitNo: 2, myTurn: true });
+    const summary = await render(() => useSoloSummary('table-four-in-a-row', 'a'));
+    expect(summary.now).toMatchObject({ loading: false, empty: false, finished: false, commitNo: 2 });
+    const none = await render(() => useSoloSummary('table-four-in-a-row', 'b'));
+    expect(none.now).toMatchObject({ empty: true, commitNo: 0 });
+  });
+  it('settle and tidy from a list that was open before the connection was', async () => {
+    const outcome = { kind: 'win', winner: 0, reason: 'x' };
+    const record = {
+      matchId: 'm', game: 'table-reversi', mode: 'partner', finishedAt: T0, outcome, seats: [SAM, ROBIN], firstSeat: 0, commits: 20,
+      feats: [], tags: {}, rewarded: true, weight: 2, featsDone: true,
+    };
+    server.broadcast(server.apply([{ op: 'set', coll: 'table-core-kit.results', id: 'm', data: record }], ROBIN)!);
+    sam.setLine('opening');
+    await render(() => useTableMatches());
+    await settle(500);
+    expect(server.grants.size).toBe(0);
+    await act(async () => sam.setLine('open'));
+    await settle(500);
+    expect(server.grants.has(`table:m:shells:${SAM}`)).toBe(true);
   });
   it('show a comfort change at once while offline and keep keys they do not know', async () => {
     server.broadcast(server.apply([{ op: 'set', coll: 'table-core-kit.comfort', id: SAM, data: { speed: 2, futureKey: 'kept' } }], SAM)!);
@@ -102,7 +121,7 @@ describe('the hooks', () => {
     expect(s.now).toMatchObject({ saved: false, rules: { pile: 10, gentle: false } });
     await act(async () => void s.now.save({ pile: 20, gentle: 3 } as never, `  ${'Rainy Sunday rules '.repeat(3)}`));
     await settle();
-    expect(s.now).toMatchObject({ saved: true, rules: { pile: 20, gentle: false } });
+    expect(s.now).toMatchObject({ saved: true, updatedBy: SAM, rules: { pile: 20, gentle: false } });
     expect(s.now.name!.length).toBeLessThanOrEqual(24);
     expect(server.doc('table-core-kit.rules', 'table-chess')).toMatchObject({ updatedBy: SAM });
   });

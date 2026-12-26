@@ -1,6 +1,7 @@
 // The kit's own gallery: every place, neighbour, find, fact and story, with no sign-in. Development only.
 // http://127.0.0.1:5173/src/kits/pet-world-kit/dev/demo.html?view=stories&theme=dark
-// Presets: from (a number), view (places | tides | neighbours | finds | facts | stories | world | sheet), theme, seed, place, still=1.
+// Presets: from (a number), view (places | tides | neighbours | finds | facts | stories | world | sheet), theme, seed, place, still=1,
+// hour (dawn | day | dusk | night), left (a find id: every other find of the place has been seen).
 import { StrictMode, useMemo, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -13,7 +14,7 @@ import {
   blockerText, composeVoyageStory, coveClock, destination, destinationStatus, discovery, factSourceHint, fillBlank,
   neighbourCue, neighbourLine, opinionLine, otterPicksReply, useWorldPack,
 } from '..';
-import type { CrewMember, OtterStage, StoryContext, VoyageLength, WorldPack } from '..';
+import type { CrewMember, OtterStage, StoryContext, TimeOfDay, VoyageLength, WorldPack } from '..';
 
 const query = new URLSearchParams(window.location.search);
 const theme = query.get('theme');
@@ -21,6 +22,7 @@ if (theme) document.documentElement.dataset.theme = theme;
 const still = query.has('still');
 /** ?from=4 leaves out the first four of a long list, for screenshots. */
 const from = Number(query.get('from') ?? 0);
+const LEFT = query.get('left');
 
 const VIEWS = [
   { value: 'places', label: 'Places' }, { value: 'tides', label: 'Light and tide' }, { value: 'neighbours', label: 'Neighbours' },
@@ -78,7 +80,7 @@ function Neighbours(): ReactElement {
       <SegmentedControl label="Pose" options={['idle', 'wave', 'gift']} value={pose} onChange={(p) => { setPose(p as typeof pose); setTurn((n) => n + 1); }} />
       <div className="grid grid-cols-2 gap-3">
         {NEIGHBOURS.slice(from).map((n) => (
-          <Card key={n.id} padded="sm" onClick={() => { neighbourCue(n.id); setTurn((t) => t + 1); }}>
+          <Card key={n.id} padded="sm" className="flex flex-col items-stretch justify-start" onClick={() => { neighbourCue(n.id); setTurn((t) => t + 1); }}>
             <div className="flex justify-center rounded-lg bg-surface-2 py-3"><NeighbourArt key={`${pose}${turn}`} id={n.id} size={116} pose={pose} animate={!still} /></div>
             <h2 className="mt-2 text-base">{n.name}</h2>
             <p className="text-xs text-ink-2">{n.species}. {n.role}.</p>
@@ -146,11 +148,16 @@ function Stories({ pack }: { pack: WorldPack }): ReactElement {
   const [length, setLength] = useState<VoyageLength>('long');
   const [who, setWho] = useState('Both');
   const [item, setItem] = useState<string>(query.get('item') ?? 'shared-snack');
+  const [hour, setHour] = useState<TimeOfDay>((query.get('hour') as TimeOfDay | null) ?? 'day');
   const dest = destination(place);
   const use = dest.lengths.includes(length) ? length : dest.lengths[0]!;
   const story = useMemo(
-    () => composeVoyageStory({ ...base, seed: `demo-${voyage}`, destinationId: place, length: use, ...CREWS[who]!(item || undefined) }, pack),
-    [voyage, place, use, who, item, pack],
+    () => composeVoyageStory({
+      ...base, seed: `demo-${voyage}`, destinationId: place, length: use, timeOfDay: hour,
+      seen: LEFT && dest.discoveries.includes(LEFT) ? dest.discoveries.filter((id) => id !== LEFT) : [],
+      ...CREWS[who]!(item || undefined),
+    }, pack),
+    [voyage, dest, place, use, hour, who, item, pack],
   );
   const found = discovery(story.discoveryId, pack);
   return (
@@ -159,12 +166,13 @@ function Stories({ pack }: { pack: WorldPack }): ReactElement {
         <div className="grid gap-3">
           <Select label="Place" value={place} onChange={setPlace} options={DESTINATIONS.map((d) => ({ value: d.id, label: d.name }))} />
           <SegmentedControl label="Length" options={dest.lengths} value={use} onChange={(v) => setLength(v as VoyageLength)} />
+          <SegmentedControl label="Hour" options={['dawn', 'day', 'dusk', 'night']} value={hour} onChange={(v) => setHour(v as TimeOfDay)} />
           <SegmentedControl label="Crew" options={Object.keys(CREWS)} value={who} onChange={setWho} />
           <Select label="Packed" value={item} onChange={setItem} options={SATCHEL_ITEMS.map((s) => ({ value: s.id, label: `${s.icon} ${s.name}` }))} />
         </div>
       </Card>
       <article className="overflow-hidden rounded-2xl bg-surface shadow-card">
-        <Fluid><DestinationArt id={place} width={360} height={240} animate={!still} /></Fluid>
+        <Fluid><DestinationArt id={place} width={360} height={240} timeOfDay={hour} animate={!still} /></Fluid>
         <div className="grid gap-3 p-4">
           {story.beats.map((b, i) => (
             <div key={i} className="flex items-start gap-3">

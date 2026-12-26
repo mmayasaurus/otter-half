@@ -66,7 +66,7 @@ export function ReactionRow({ reactions, onReact }: {
   const theirs = Object.entries(reactions).filter(([id]) => id !== who?.me && names[id]);
   return (
     <div className="flex flex-col items-center gap-2">
-      <div role="group" aria-label={text('report.react')} className="flex w-full max-w-xs justify-between">
+      <div role="group" aria-label={text('report.react')} className="flex w-full flex-wrap justify-center gap-x-4 gap-y-3">
         {REACTIONS.map(({ id, glyph, label }) => {
           const on = mine === id;
           return (
@@ -83,7 +83,7 @@ export function ReactionRow({ reactions, onReact }: {
                 }
                 void onReact(on ? null : id);
               }}
-              className={`grid size-12 place-items-center rounded-full border-2 text-2xl transition-colors ${
+              className={`grid size-12 shrink-0 place-items-center rounded-full border-2 text-2xl transition-colors ${
                 on ? 'border-primary bg-primary-soft' : 'border-line bg-surface'
               }`}
             >

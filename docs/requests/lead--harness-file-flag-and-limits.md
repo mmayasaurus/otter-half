@@ -36,3 +36,6 @@ Document all of it in `docs/api/tooling.md`.
    cores.
 
 Everything is described in `docs/api/tooling.md`.
+
+Changed on 26 December: the type check left the `OH_CHECK_MAX` queue. It has a short one of its own (`OH_TYPES_MAX`,
+default 2), so types are reported within seconds and only unit tests wait for one of the 4 slots.

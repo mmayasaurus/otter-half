@@ -13,7 +13,7 @@ const said: Record<TemperamentId, Said> = {
     settled: ['Done, and done properly.', 'That will hold.'],
   },
   curious: {
-    cash: ['Oh, so *that* is what that does.', 'Can we do that one again, but sideways?'],
+    cash: ['Oh, so that is what it does!', 'Can we do that one again, but sideways?'],
     rally: ['Are you all right? What was it like down there?', 'Up you get. I have three questions.'],
     sit: ['Interesting. The ground is warmer than I expected.', 'You go on, I will take notes from here.'],
     settled: ['I wonder what it was before.', 'Where does the tangled part go, do you think?'],
@@ -37,7 +37,7 @@ const said: Record<TemperamentId, Said> = {
     settled: ['Well, that is one way to spend a Tuesday.', 'It started it. For the record.'],
   },
   fussy: {
-    cash: ['In the correct order. Finally.', 'And *that* is why we label things.'],
+    cash: ['In the correct order. Finally.', 'This is why we label things.'],
     rally: ['You are creased. Stand up, let me look.', 'Up. Shoulders. There, much tidier.'],
     sit: ['This was not on the schedule.', 'I will be here, sorting my pockets.'],
     settled: ['Coil it clockwise, please.', 'Everything back where it lives.'],

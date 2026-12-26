@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Pencil } from 'lucide-react';
 import { celebrate, haptics } from '@/core/fx';
-import { useConnection } from '@/core/sdk';
 import { Avatar, Button, IconButton, Sheet, Skeleton, TextArea, cx, toast } from '@/core/ui';
 import { sendWave, whoName, type Keepsake } from '@/kits/us-common-kit';
 import { SealError, SealedPairView, sealErrorMessage, useSealedPair, type SealedPair } from '@/kits/us-seal-kit';
@@ -16,7 +15,6 @@ import { composeMode, mySide, readyToOpen, sideBadge, sideScene, theirSide } fro
 import { COLL, PAIR_OPTIONS, SIDE_MAX, kindInfo, type KeepsakeMeta, type SideBody } from './model';
 import { payForBothSides, report, sendSideAhead, setNudge, takeSideBack, writeSide, type Ctx } from './store';
 
-const AUTO_OPEN_MS = 400;
 const NUDGE_PACK = 'memory-my-side';
 const NUDGE_WAIT_MS = 1_000;
 
@@ -24,7 +22,6 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
   const { ctx } = useDriftwood();
   const { meta } = useAbout(k.id);
   const { me, partner } = ctx;
-  const { online } = useConnection();
   const pair = useSealedPair<SideBody>(COLL.sides, pairIdOf(k.id), PAIR_OPTIONS);
   const P = pair.state;
   const [writing, setWriting] = useState(() => takeIntent(k.id, 'side'));
@@ -32,9 +29,6 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
   const [ceremony, setCeremony] = useState(false);
   const [fresh, setFresh] = useState(false);
   const wrotePlainly = useRef(false);
-  // Set before the write: the pair is ready to open while the write is still on its way.
-  const [secondIn, setSecondIn] = useState(false);
-  const clams = useRef<HTMLDivElement>(null);
 
   const ready = readyToOpen(P);
   useEffect(() => {
@@ -46,16 +40,6 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
     const timer = setTimeout(() => setCeremony(false), 2_500);
     return () => clearTimeout(timer);
   }, [ceremony, ready, P.status]);
-  // Second one in: the clams open by themselves. The kit's view has no prop for it, so this presses its button.
-  useEffect(() => {
-    if (!ready || !secondIn || !online) return;
-    const timer = setTimeout(() => {
-      setSecondIn(false);
-      const open = [...(clams.current?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === OPEN_LABEL);
-      open?.click();
-    }, AUTO_OPEN_MS);
-    return () => clearTimeout(timer);
-  }, [ready, secondIn, online]);
 
   const badge = sideBadge(k, P, me.id, partner?.id ?? null);
   const scene = ceremony ? 'clams' : sideScene(k, P, me.id, partner?.id ?? null);
@@ -95,7 +79,7 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
   if (!P.ready) body = <Skeleton variant="card" height={150} />;
   else if (scene === 'clams') {
     body = (
-      <div ref={clams} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         {badge === 'theirs-tucked' && partner ? <p className="text-center font-semibold text-ink-2">{COPY.theirsTucked(partner.name)}</p> : null}
         <SealedPairView<SideBody>
           state={P}
@@ -113,8 +97,10 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
             setFresh(true);
             celebrate('pearls');
           }}
-          labels={{ waiting: COPY.mineTucked(partner?.name ?? 'your partner'), sendNow: 'Show mine now', open: OPEN_LABEL }}
+          labels={{ waiting: COPY.mineTucked(partner?.name ?? 'your partner'), sendNow: 'Show mine now', open: 'Open together' }}
         />
+        {/* The kit keeps a sealed line out of sight; here my own stays readable to me. */}
+        {mine && scene === 'clams' && !ceremony && !P.mine?.locked ? <Line ctx={ctx} mine text={mine} fresh={false} /> : null}
         {badge === 'theirs-tucked' && !P.mine && canWrite ? <Button block size="lg" onClick={write}>{COPY.addToOpen}</Button> : null}
       </div>
     );
@@ -148,12 +134,10 @@ export function SideBlock({ k }: { k: Keepsake }): ReactElement | null {
           haptics.light();
           if (how === 'plain') wrotePlainly.current = true;
         }}
-        onSealing={(going) => setSecondIn(going && P.theirs?.exists === true && !P.theirs.removed)}
       />
     </section>
   );
 }
-const OPEN_LABEL = 'Open together';
 
 const SideText = ({ text }: { text: string }): ReactElement => <p className="whitespace-pre-line break-words text-[1.0625rem] leading-snug">{text}</p>;
 
@@ -177,11 +161,9 @@ function Line({ ctx, mine = false, text, fresh, onEdit }: { ctx: Ctx; mine?: boo
 
 // ------------------------------------------------------------------------------------------------- the sheet
 
-function SideSheet({ open, onClose, k, pair, meta, current, onWritten, onSealing }: {
+function SideSheet({ open, onClose, k, pair, meta, current, onWritten }: {
   open: boolean; onClose(): void; k: Keepsake; pair: SealedPair<SideBody>; meta: KeepsakeMeta | undefined; current: string;
   onWritten(how: 'plain' | 'edit' | 'sealed'): void;
-  /** true just before my line is sealed, false when that did not work */
-  onSealing(going: boolean): void;
 }): ReactElement {
   const { ctx } = useDriftwood();
   const partnerId = ctx.partner?.id ?? null;
@@ -212,13 +194,7 @@ function SideSheet({ open, onClose, k, pair, meta, current, onWritten, onSealing
   };
   const save = (): Promise<void> => attempt(async () => {
     if (!text.trim()) return;
-    if (mode === 'sealed') onSealing(true);
-    try {
-      await writeSide(ctx, k, pair, mode, text, !!current);
-    } catch (e) {
-      onSealing(false);
-      throw e;
-    }
+    await writeSide(ctx, k, pair, mode, text, !!current);
     onWritten(mode);
   });
   const takeBack = (): Promise<void> => attempt(async () => {

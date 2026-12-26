@@ -1,6 +1,6 @@
 // Finding places on the table. A zone is any element with data-tc-zone; inside it, slots carry data-tc-slot,
 // visible cards data-tc-card, and data-tc-land marks where the zone's next card would come to rest.
-import type { CardAnim, CardId, ZoneRef } from './types';
+import { HIDDEN, type CardAnim, type CardId, type ZoneRef } from './types';
 
 export interface Spot {
   /** Centre, relative to the layer. */
@@ -8,7 +8,9 @@ export interface Spot {
   y: number;
   /** Width of the card there. */
   width: number;
-  /** The card or slot element itself, when the reference named one. */
+  /** Degrees a card is turned there: the place in a fanned hand. */
+  tilt: number;
+  /** The card that lies there, which hides while its copy flies. */
   source: HTMLElement | null;
 }
 
@@ -39,18 +41,35 @@ export function settleTransitions(root: Element): void {
   for (const a of root.getAnimations({ subtree: true })) if (a instanceof CSSTransition) a.finish();
 }
 
-/** `root` must contain every zone; `origin` is the layer's box. Null when the reference leads nowhere. */
-export function resolveZone(root: Element, origin: DOMRect, ref: ZoneRef, fallbackWidth: number): Spot | null {
+export function findZone(root: Element, name: string): HTMLElement | null {
+  return withAttribute(root, 'data-tc-zone', name);
+}
+
+/**
+ * `root` must contain every zone; `origin` is the layer's box. Null when the reference leads nowhere.
+ * `leaving` is the card that takes off from here: named by its zone alone, it is still that very card (or the back on
+ * top of a stock) that has to hide, or it would be seen twice.
+ */
+export function resolveZone(root: Element, origin: DOMRect, ref: ZoneRef, fallbackWidth: number, leaving?: CardId): Spot | null {
   const { zone, slot, card } = typeof ref === 'string' ? { zone: ref, slot: undefined, card: undefined } : ref;
-  const zoneEl = withAttribute(root, 'data-tc-zone', zone);
+  const zoneEl = findZone(root, zone);
   if (!zoneEl) return null;
   const at = (el: HTMLElement, width: number, source: HTMLElement | null): Spot => {
     const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2 - origin.left, y: r.top + r.height / 2 - origin.top, width, source };
+    let x = r.left + r.width / 2;
+    // A sliding hand shows only part of itself: fly to the edge of what can be seen, not off the screen.
+    const view = el.closest('[data-hand-scroll]')?.getBoundingClientRect();
+    if (view && view.width > width) x = Math.min(view.right - width / 2, Math.max(view.left + width / 2, x));
+    const tilt = Number(el.closest<HTMLElement>('[data-tc-tilt]')?.dataset.tcTilt ?? 0);
+    return { x: x - origin.left, y: r.top + r.height / 2 - origin.top, width, tilt, source };
   };
   if (card !== undefined || slot !== undefined) {
     const el = card !== undefined ? withAttribute(zoneEl, 'data-tc-card', String(card)) : withAttribute(zoneEl, 'data-tc-slot', String(slot));
     return el ? at(el, cardWidth(el, fallbackWidth), el) : null;
+  }
+  if (leaving !== undefined) {
+    const el = (leaving === HIDDEN ? null : withAttribute(zoneEl, 'data-tc-card', String(leaving))) ?? withAttribute(zoneEl, 'data-tc-top');
+    if (el) return at(el, cardWidth(el, fallbackWidth), el);
   }
   const land = withAttribute(zoneEl, 'data-tc-land');
   return land ? at(land, cardWidth(land, fallbackWidth), null) : at(zoneEl, fallbackWidth, null);

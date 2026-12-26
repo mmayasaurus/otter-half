@@ -94,7 +94,11 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await b.waitForTimeout(1_200);
     await shot('side-sheet', b);
     await button(b, 'Tuck it in').click();
-    // It opens by itself; the button is there for whoever is faster.
+    await expect(button(b, 'Open together')).toBeVisible({ timeout: 10_000 });
+    // Never by itself, also not for the second one in.
+    await b.waitForTimeout(800);
+    await expect(b.getByText('dropped the olives')).toHaveCount(0);
+    await button(b, 'Open together').click();
     await expect(b.locator('[data-sides="two"]')).toBeVisible({ timeout: 10_000 });
     await expect(b.getByText('You dropped the olives and bowed')).toBeVisible({ timeout: 10_000 });
     await expect(b.getByText('I bowed because you were already laughing')).toBeVisible();

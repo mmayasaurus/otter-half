@@ -64,7 +64,7 @@ export function PinMark({ kind, size = 20 }: { kind: 'ours' | 'mine'; size?: num
   const reduced = useReducedMotion();
   return (
     <motion.svg
-      key={kind} viewBox={kind === 'ours' ? '0 0 30 20' : '0 0 20 20'} height={size} width={kind === 'ours' ? size * 1.5 : size} aria-hidden="true"
+      key={kind} className="shrink-0" viewBox={kind === 'ours' ? '0 0 30 20' : '0 0 20 20'} height={size} width={kind === 'ours' ? size * 1.5 : size} aria-hidden="true"
       initial={reduced ? false : { y: -10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', duration: 0.4, bounce: 0.5 }}
     >
       <ShellShape className={kind === 'ours' ? 'fill-pearl' : 'fill-shell'} />

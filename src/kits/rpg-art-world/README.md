@@ -161,6 +161,7 @@ islander, Pebble Harbor's colours. In development it says so once per id in the 
 - **Anchors** in `families.ts` were tuned by eye; a few moved further than 3 units.
 - **Animated properties.** Besides transform and opacity, a line being lit animates its dash offset, and the settled
   colour is a colour transition. Pausing in a hidden tab is left to the browser, which stops CSS animations itself.
+- **Rain and snow** fall in pairs, so a stormy field with a Snarl off balance stays within the 24 running loops.
 - Ropewalk levels 4 and 5 show level 3's art with the right number of pips, as the spec asks for v1.
 
 Not drawn yet (the spec's "later" list): Snarls 5 to 9 and their centres, five more objects, Hale and Hartley, newt,

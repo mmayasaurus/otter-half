@@ -8,12 +8,15 @@ import { STEP_COPY } from '../copy';
 import { useStepPrefs } from '../prefs';
 import { SafetyNote } from '../SafetyNote';
 import { useSession } from '../session/useSession';
+import { useTapGuard } from '../tap';
 import type { StepDeckProps } from '../types';
 import { deckInit, deckIsLast, deckReduce, deckSummary, emptyDeckSummary, type DeckAction, type DeckState } from './deck';
-import { StepCard } from './StepCard';
+import { StepCardView } from './StepCard';
 
 /** Once the deck is over, a timer still running on its last card makes no more sound. */
 const SILENT = { sound: false, haptics: false };
+/** After a card has changed its buttons wait this long, so a double tap never decides about a card nobody has seen. */
+const TAP_GUARD_MS = 400;
 
 export function StepDeck(props: StepDeckProps) {
   // A deck with nothing in it is over before it begins.
@@ -37,6 +40,9 @@ function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey,
   const [prefs, setPrefs] = useStepPrefs();
   const [deck, setDeck] = useState<DeckState>(() => deckInit(steps));
   const deckRef = useRef(deck);
+  const [visit, setVisit] = useState(0);
+  // Armed from the start: the tap that opened the deck may be a double one, too.
+  const guard = useTapGuard(TAP_GUARD_MS, true);
 
   const session = useSession({
     plannedSec: 0,
@@ -65,10 +71,13 @@ function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey,
   }, [autoPaused, resume]);
 
   const act = (action: DeckAction) => {
+    if (guard.closed()) return;
     const next = deckReduce(deckRef.current, action);
     if (next === deckRef.current) return;
+    guard.arm();
     deckRef.current = next;
     setDeck(next);
+    if (!next.passedLast) setVisit((n) => n + 1);
     if (next.passedLast) stop();
   };
 
@@ -78,42 +87,44 @@ function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey,
   if (!step) return null;
 
   return (
-    <div className="flex w-full flex-1 flex-col gap-2" data-deck={session.state} data-still={reduced ? 'true' : undefined}>
+    <div className="flex min-h-0 w-full flex-1 flex-col gap-2" data-deck={session.state} data-still={reduced ? 'true' : undefined}>
       {safety && index === 0 && <SafetyNote kind={safety} compact />}
-      <div key={step.id} className="pck-fade flex flex-1 flex-col">
-        <StepCard
-          title={step.title}
-          body={step.body}
-          seconds={step.seconds}
-          timeline={step.timeline}
-          alt={step.alt}
-          altOn={prefs.altOn}
-          onAltChange={(altOn) => setPrefs({ altOn })}
-          otterPose={step.otterPose}
-          step={{ index, total: steps.length }}
-          autoAdvance={autoAdvance}
-          cues={deck.passedLast ? SILENT : undefined}
-          nextLabel={deckIsLast(deck) || deck.passedLast ? STEP_COPY.done : undefined}
-          onNext={() => act({ type: 'next' })}
-          onSkip={step.skippable === false ? undefined : () => act({ type: 'skip' })}
-          onBack={index > 0 ? () => act({ type: 'back' }) : undefined}
-        >
-          {renderExtra?.(step, index)}
-        </StepCard>
-      </div>
-      {onExit && (
-        <div className="flex justify-center">
-          <Button
-            variant="ghost"
-            onClick={() => {
-              stop();
-              onExit();
-            }}
-          >
-            {STEP_COPY.finish}
-          </Button>
-        </div>
-      )}
+      <StepCardView
+        visit={visit}
+        title={step.title}
+        body={step.body}
+        seconds={step.seconds}
+        timeline={step.timeline}
+        alt={step.alt}
+        altOn={prefs.altOn}
+        onAltChange={(altOn) => setPrefs({ altOn })}
+        otterPose={step.otterPose}
+        step={{ index, total: steps.length }}
+        autoAdvance={autoAdvance}
+        cues={deck.passedLast ? SILENT : undefined}
+        nextLabel={deckIsLast(deck) || deck.passedLast ? STEP_COPY.done : undefined}
+        onNext={() => act({ type: 'next' })}
+        onSkip={step.skippable === false ? undefined : () => act({ type: 'skip' })}
+        onBack={index > 0 ? () => act({ type: 'back' }) : undefined}
+        footerExtra={
+          onExit && (
+            <div className="flex justify-center pt-1">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (guard.closed()) return;
+                  stop();
+                  onExit();
+                }}
+              >
+                {STEP_COPY.finish}
+              </Button>
+            </div>
+          )
+        }
+      >
+        {renderExtra?.(step, index)}
+      </StepCardView>
     </div>
   );
 }

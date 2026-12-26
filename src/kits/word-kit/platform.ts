@@ -10,6 +10,8 @@ export interface Platform {
     get(coll: string, id: string): Doc | undefined;
     list(coll: string): Doc[];
     load(coll: string): Promise<void>;
+    /** Resolves true when the cache now holds everything the server has. */
+    refresh(coll: string): Promise<boolean>;
     set(coll: string, id: string, data: unknown, opts?: WriteOpts): Promise<Doc>;
     del(coll: string, id: string): Promise<void>;
     subscribe(coll: string, cb: () => void): () => void;

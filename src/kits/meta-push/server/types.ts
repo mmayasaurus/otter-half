@@ -58,7 +58,7 @@ export type Delivery = 'toast' | 'push-now' | 'hold-until' | 'inbox-only';
 export type RouteReason =
   | 'present' | 'no-push' | 'class-off' | 'bottle' | 'low-key' | 'quiet-tide' | 'quiet-hours'
   | 'touch-budget' | 'turn-budget' | 'system-budget' | 'bundle' | 'ok';
-export type PushReason = RouteReason | 'own-action' | 'resolved';
+export type PushReason = RouteReason | 'own-action' | 'resolved' | 'back-off';
 export type DigestGate = 'no-push' | 'present' | 'away' | 'tucked' | 'plan';
 
 /**
@@ -84,7 +84,9 @@ export interface PushPayload {
 
 export type Urgency = 'low' | 'normal' | 'high';
 export interface SendOpts { ttl: number; topic?: string; urgency?: Urgency }
+/** `status` 0: the push service was out of reach. UNUSABLE_KEYS: nothing was sent, this phone's keys do not work. */
 export interface SendResult { status: number; retryAfterMs: number | null }
+export const UNUSABLE_KEYS = -1;
 
 /** One row of D1 `push_subscriptions`. */
 export interface PushSubRow {

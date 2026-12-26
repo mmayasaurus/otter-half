@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TALKED_KEEP_MS, TALK_TEXT_MAX, cleanTalkText, findOpen, selectTalkLater } from './talk-logic';
+import { TALKED_KEEP_MS, TALK_TEXT_MAX, cleanTalkText, copiesOf, findOpen, selectTalkLater } from './talk-logic';
 import type { TalkLaterDoc } from './types';
 
 const NOW = 100 * 86_400_000;
@@ -28,6 +28,14 @@ describe('talk-later selection', () => {
     expect(findOpen(rows, 'k-new', 'raft-check')).toBeUndefined();
     expect(findOpen(rows, 'k-talked', 'in-person')).toBeUndefined();
     expect(findOpen(rows, 'k-gone', 'in-person')).toBeUndefined();
+  });
+  it('the same topic saved by both of us at once shows once, the earliest; the copies are known, so they go with it', () => {
+    const twice = [row('b', { key: 'k', at: 21 }), row('a', { key: 'k', at: 20 }), row('raft', { key: 'k', where: 'raft-check' }), row('was', { key: 'k', at: 1, doneAt: NOW })];
+    expect(selectTalkLater(twice, { now: NOW, where: 'in-person' }).map((i) => i.id)).toEqual(['a']);
+    expect(selectTalkLater(twice, { now: NOW }).map((i) => i.id)).toEqual(['raft', 'a']);
+    expect(copiesOf(twice, 'a')).toEqual(['b']);
+    expect(copiesOf(twice, 'was')).toEqual([]);
+    expect(copiesOf(twice, 'nope')).toEqual([]);
   });
   it('keeps the summary to one line of 140 characters', () => {
     expect(cleanTalkText('  two\n lines ')).toBe('two lines');

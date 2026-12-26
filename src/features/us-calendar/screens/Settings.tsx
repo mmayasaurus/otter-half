@@ -11,6 +11,7 @@ import { EVENTS, EXCEPTIONS, HEADS_UP_CHOICES, HEADS_UP_DEFAULT, SETTING, SOMEDA
 import { COPY } from '../content/copy';
 import { background } from '../data/core';
 import { useCalendar, useDefaultRemind } from '../data/hooks';
+import { restoreEvent, restoreOcc } from '../data/store';
 import { dateEmoji } from '../logic/shelf';
 import { clockText, dayText, wallAt } from '../logic/time';
 
@@ -88,13 +89,13 @@ function Removed(): ReactElement {
     ...events
       // My partner's wrapped surprise stays their business, and mine cannot come back without its plan.
       .filter((r) => !(r.data.surprise && r.data.surprise.revealedAt == null))
-      .map((r) => ({ key: r.id, emoji: r.data.emoji ?? '🗓️', title: r.data.title, at: r.deletedAt, note: dayText(r.data.day, c.today), back: () => background('putting a plan back', restore(EVENTS, r.id)) })),
+      .map((r) => ({ key: r.id, emoji: r.data.emoji ?? '🗓️', title: r.data.title, at: r.deletedAt, note: dayText(r.data.day, c.today), back: () => restoreEvent(r.id) })),
     ...ideas.map((r) => ({ key: r.id, emoji: r.data.emoji ?? '🫙', title: r.data.title, at: r.deletedAt, note: 'Someday idea', back: () => background('putting an idea back', restore(SOMEDAY, r.id)) })),
     ...c.exceptions.flatMap((x) => {
       const ev = titles.get(x.data.eventId);
       const at = db.get(EXCEPTIONS, x.id)?.updatedAt ?? 0;
       if (!ev || !x.data.cancelled || x.data.deletedAt != null || now() - at > 30 * DAY) return [];
-      return [{ key: x.id, emoji: ev.emoji ?? '🗓️', title: ev.title, at, note: `Only ${dayText(x.data.occDay, c.today)}`, back: () => background('putting a day back', db.merge(EXCEPTIONS, x.id, { cancelled: null })) }];
+      return [{ key: x.id, emoji: ev.emoji ?? '🗓️', title: ev.title, at, note: `Only ${dayText(x.data.occDay, c.today)}`, back: () => restoreOcc(x.data.eventId, x.data.occDay) }];
     }),
     ...c.allDates.filter((d) => d.deletedAt != null && now() - d.deletedAt < 30 * DAY)
       .map((d) => ({ key: d.id, emoji: dateEmoji(d), title: d.title, at: d.deletedAt!, note: 'Countdown', back: () => background('putting a date back', restoreKeyDate(d.id)) })),

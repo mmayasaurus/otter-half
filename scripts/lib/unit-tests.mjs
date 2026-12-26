@@ -1,6 +1,7 @@
 // Runs many unit-test files with vitest and groups the results by owner folder (used by ../verify-all.mjs).
 // The files run in batches, one after the other, each with its own time limit and report. A test that hangs then
-// costs its own batch, and the summary names the owners in it, instead of losing every result of the project.
+// costs its own batch, and the summary names the owners in it, instead of losing every result of the project. A large
+// batch that ran out of time is run again in quarters first: on a crowded machine it was often only slow.
 import fs from 'node:fs';
 import path from 'node:path';
 import { ownerOf } from './tsdiag.mjs';
@@ -15,9 +16,11 @@ const head = (text, lines = 4) => stripAnsi(String(text ?? '')).split('\n').slic
  * @param {string} o.workDir     an existing folder for the raw reports
  * @param {number} [o.batchSize]
  * @param {number} [o.batchMs]   time limit of one batch on a machine that keeps up
+ * @param {number} [o.retryFrom]  a batch of at least this many files that runs out of time is run again in quarters
+ * @param {(done: { project: string, batch: number, batches: number, failed: number }) => void} [o.onBatch]  after each batch
  * @returns {{ ok, files, passed, failed, skipped, failedFiles, byOwner, runs: { project, ok, ms, batches, notes }[] }}
  */
-export async function runUnitTests({ projects, workDir, batchSize = 60, batchMs = 6 * 60_000 }) {
+export async function runUnitTests({ projects, workDir, batchSize = 60, batchMs = 6 * 60_000, retryFrom = 16, onBatch = () => {} }) {
   const out = { ok: true, files: 0, passed: 0, failed: 0, skipped: 0, runs: [], byOwner: {} };
   for (const project of projects) {
     const batches = [];
@@ -36,15 +39,21 @@ export async function runUnitTests({ projects, workDir, batchSize = 60, batchMs 
       entry.ms += res.ms;
       const report = readJson(jsonFile);
       fs.rmSync(jsonFile, { force: true });
+      if (!report && res.timedOut && batch?.length >= retryFrom) {
+        const size = Math.ceil(batch.length / 4);
+        for (let from = 0; from < batch.length; from += size) batches.push(batch.slice(from, from + size));
+        entry.batches = batches.length;
+        continue;
+      }
       if (res.code !== 0 || !report) entry.ok = false;
-      if (!report) {
+      if (report) addReport(out, report);
+      else {
         const owners = batch ? [...new Set(batch.map((f) => ownerOf(f, ROOT)))] : [project.name];
         const why = res.timedOut ? 'ran out of time' : `ended with status ${res.code} and no report`;
         const said = stripAnsi(res.output).trim().split('\n').slice(-6).join(' | ');
         entry.notes.push(`vitest (${project.name}${batches.length > 1 ? `, batch ${i + 1} of ${batches.length}` : ''}) ${why}, so these have no result: ${owners.join(', ')}${said ? ` — ${said}` : ''}`);
-        continue;
       }
-      addReport(out, report);
+      onBatch({ project: project.name, batch: i + 1, batches: batches.length, failed: out.failed });
     }
     if (!entry.ok) out.ok = false;
   }

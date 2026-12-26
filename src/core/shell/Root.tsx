@@ -1,6 +1,6 @@
 // The app root. Applies device preferences, mounts the UI kit's overlay root, and gates on the session:
 // loading splash → onboarding while signed out → the main frame once ready.
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { UiRoot, toast } from '@/core/ui';
 import { useSession } from '@/core/sdk';
@@ -12,7 +12,7 @@ import { useLocation } from 'wouter';
 import { forgetDevice } from './boot/forget';
 import { getLanding } from './boot/landing';
 import { useThemeSync } from './boot/theme';
-import { isPublicPath, signedOutPath } from './logic/gate';
+import { isPublicPath, pageExplainsLeaving, signedOutPath } from './logic/gate';
 import { startInstallWatcher } from './pwa/install';
 import { startServiceWorker } from './pwa/sw';
 import { ErrorBoundary } from './host/ErrorBoundary';
@@ -46,6 +46,28 @@ function SignedOut() {
   return <Onboarding />;
 }
 
+/** A restart of the Raft (onboarding's "That's not my person") signs out for a moment and is back within this time. */
+const SIGNED_OUT_FOR_GOOD_MS = 3_000;
+
+/**
+ * Says why the welcome page is showing: often it was the other phone that deleted the Raft. Waits until the phone is
+ * certainly signed out, and stays silent where the page itself explains it.
+ */
+function useLeftRaftToast(signedOut: boolean, path: string): (left: boolean) => void {
+  const [left, setLeft] = useState(false);
+  const explained = pageExplainsLeaving(path);
+  useEffect(() => {
+    if (!left || !signedOut) return;
+    if (explained) return setLeft(false);
+    const timer = window.setTimeout(() => {
+      setLeft(false);
+      toast('This phone is no longer on the Raft', { icon: '⚓' });
+    }, SIGNED_OUT_FOR_GOOD_MS);
+    return () => window.clearTimeout(timer);
+  }, [left, signedOut, explained]);
+  return setLeft;
+}
+
 function Gate() {
   const session = useSession();
   const { loading } = useShellRoute('/');
@@ -56,6 +78,7 @@ function Gate() {
   const wasSignedOut = useRef(false);
   const wasReady = useRef(false);
   const landing = ready && wasSignedOut.current ? getLanding() : null;
+  const setLeftRaft = useLeftRaftToast(session.status === 'signed-out', path);
   useLayoutEffect(() => {
     if (session.status === 'signed-out') {
       wasSignedOut.current = true;
@@ -64,14 +87,14 @@ function Gate() {
       wasReady.current = false;
       forgetDevice();
       if (!isPublicPath(path)) go('/', { replace: true });
-      // Often it was the other phone that did it: never leave someone on the welcome page wondering why.
-      toast('This phone is no longer on the Raft', { icon: '⚓' });
+      setLeftRaft(true);
     } else if (ready) {
       wasReady.current = true;
       wasSignedOut.current = false;
+      setLeftRaft(false);
       if (landing && landing !== path) go(landing, { replace: true });
     }
-  }, [ready, session.status, landing, path]);
+  }, [ready, session.status, landing, path, setLeftRaft]);
 
   if (landing && landing !== path) return <Splash />;
   if (session.status === 'loading' || loading) return <Splash />;

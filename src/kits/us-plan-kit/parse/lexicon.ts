@@ -41,6 +41,13 @@ export const BLOCKED_AFTER_WEEKDAY: Readonly<Record<string, readonly string[]>> 
 /** Words a short weekday form may directly follow to count as a day. */
 export const WEEKDAY_LEADERS: readonly string[] = ['on', 'by', 'due', 'this', 'next', 'every'];
 
+/** "last weekend", "past friday": days gone by are not plans, so the word after one of these is no day. */
+export const PAST_LEADERS: readonly string[] = ['last', 'past', 'previous'];
+/** "friday 12th birthday party": with one of these behind it the number counts something else, not the date. */
+export const BLOCKED_AFTER_ORDINAL: readonly string[] = [
+  'birthday', 'anniversary', 'floor', 'street', 'avenue', 'grade', 'place', 'round', 'time',
+];
+
 /** Words absorbed into a day token when they directly precede it ('due on' and 'due by' work as pairs). */
 export const DAY_ABSORBERS: readonly string[] = ['on', 'by', 'due'];
 /** Words absorbed into a time token when they directly precede it. */

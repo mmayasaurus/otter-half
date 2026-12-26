@@ -114,8 +114,8 @@ function Face({ item }: { item: Item }): ReactElement {
   if (item.kind === 'note') {
     const c = noteColor(item.color);
     return (
-      <div className={cx('usb-card usb-note mx-auto grid aspect-square w-full max-w-80 place-items-center overflow-y-auto p-6', c.bg, c.edge)}>
-        <p className={cx('w-full select-text whitespace-pre-wrap text-center font-display text-ink [overflow-wrap:anywhere]', item.text.length <= 20 ? 'text-4xl' : item.text.length <= 50 ? 'text-3xl' : item.text.length <= 90 ? 'text-2xl' : 'text-xl')}>
+      <div className={cx('usb-card usb-note mx-auto grid min-h-80 w-full max-w-80 place-items-center p-6', c.bg, c.edge)}>
+        <p className={cx('relative w-full select-text whitespace-pre-wrap text-center font-display text-ink [overflow-wrap:anywhere]', item.text.length <= 20 ? 'text-4xl' : item.text.length <= 50 ? 'text-3xl' : item.text.length <= 90 ? 'text-2xl' : 'text-xl')}>
           {item.text}
         </p>
       </div>

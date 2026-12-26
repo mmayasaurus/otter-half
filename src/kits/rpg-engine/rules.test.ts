@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildIndex, isLegal, legalActions, logLine, resolveRound, withdraw, type ActionOption, type BattleState, type ContentIndex, type Effect, type SkillDef, type StatusDef,
+  buildIndex, foeIntents, isLegal, legalActions, logLine, resolveRound, withdraw, type ActionOption, type BattleState, type ContentIndex, type Effect, type Mod, type SkillDef, type StatusDef,
 } from './index';
 import { fixtures } from './fixtures';
 import { act, at, fight, guard, index, ofKind, play, tweak } from './testkit';
@@ -221,11 +221,17 @@ describe('the eight behaviors', () => {
     expect(at(only, 'f0').away).toBeUndefined();
   });
 
-  it('a murmur answers whoever touched it, at 60 percent of what they did', () => {
-    const s = fight(['fx-murmur']);
-    const first = play(s, guard('a'), act('basic', 'f0'));
-    expect(ofKind(first.events, 'hit').filter((e) => e.src === 'f0')).toMatchObject([{ dst: 'b' }]);
-    expect(at(first.state, 'f0').mem).toMatchObject({ echoBy: 'b', echoPower: 100 });
+  it('a murmur answers whoever touched it last before the round, at 60 percent of what they did', () => {
+    const first = play(fight(['fx-murmur']), guard('a'), act('fx-twirl', 'f0'));
+    const { power } = index.skill('fx-twirl').effects.find((e) => e.op === 'hit')!;
+    expect(at(first.state, 'f0').mem).toMatchObject({ echoBy: 'b', echoPower: power });
+    // It had already made up its mind when b touched it, so round 1 is its plain bother; round 2 is the answer.
+    const next = foeIntents(first.state, index, 'seed', 1)[0]![0]!;
+    expect(next).toMatchObject({ use: 'mv-repeat-it-wrong', targets: ['b'], tell: 'trick' });
+    const second = play(first.state, act('fx-lean-in', 'f0'), guard('b'));
+    const hit = ofKind(second.events, 'hit').find((e) => e.src === 'f0')!;
+    expect(hit).toMatchObject({ dst: 'b', note: 'guarded' });
+    expect(at(second.state, 'f0').mem.echoBy).toBe('a');
   });
 
   it('a limpet holds one hero, squeezes, and lets go when the other touches it', () => {
@@ -320,6 +326,56 @@ describe('conditions, sitting down, long fights', () => {
     expect(state.tether).toBe(3);
     expect(state.held).toMatchObject([{ uid: 'a', action: { use: 'basic' } }]);
     expect(ofKind(events, 'act').find((e) => e.uid === 'b')).toMatchObject({ use: 'basic', was: 'splice' });
+    expect(ofKind(events, 'tether')).toEqual([]);
+    // No Focus was spent on a Splice, so none is shown leaving; a second choice that costs some is.
+    expect(ofKind(events, 'focus').filter((e) => e.uid === 'a')).toEqual([]);
+    expect(at(state, 'a').mem.lastUse).toBe('basic');
+    const dearer = resolveRound(s, {
+      a: { use: 'splice', splice: 'open', targets: [], orElse: act('fx-douse', 'f0') }, b: { use: 'splice', splice: 'finish', targets: ['f0'], orElse },
+    }, c, 'seed');
+    expect(ofKind(dearer.events, 'focus').filter((e) => e.uid === 'a')).toEqual([{ t: 'focus', uid: 'a', delta: -index.skill('fx-douse').cost }]);
+  });
+
+  it('a Splice that never happens costs nothing: not the Tether, not the discount', () => {
+    const cheaper = { conditions: ['fx-slack-water'], tether: 2, mods: [[{ k: 'spliceCost', minus: 1, uses: 1 }], []] as [Mod[], Mod[]] };
+    const both = { a: { use: 'splice', splice: 'open' as const, targets: [] }, b: { use: 'splice', splice: 'finish' as const, targets: ['f0'] } };
+    // Reversed: the Slow commotion Frazzles b before the two of them get to it.
+    const loud = tweak(fight(['fx-ticker', 'fx-heap'], cheaper), (x) => {
+      x.round = 2;
+      at(x, 'f0').mem.fuse = 1;
+      at(x, 'b').hp = 1;
+    });
+    const broken = resolveRound(loud, both, index, 'seed');
+    expect(ofKind(broken.events, 'frazzle').map((e) => e.uid)).toEqual(['b']);
+    expect(broken.state.tether).toBe(2);
+    expect(at(broken.state, 'a').mem.spent).toBeUndefined();
+    const again = tweak(broken.state, (x) => {
+      delete at(x, 'b').frazzled;
+      at(x, 'b').hp = 50;
+    });
+    expect(legalActions(again, 'a', index).filter((o) => o.use === 'splice').map((o) => o.disabled)).toEqual([undefined, undefined]);
+    // Something put off last round settles the last one first.
+    const over = tweak(fight(['fx-heap'], cheaper), (x) => {
+      at(x, 'f0').hp = 1;
+      x.held = [{ uid: 'a', action: act('basic', 'f0'), from: 1 }];
+      x.round = 3;
+    });
+    const early = resolveRound(over, both, index, 'seed').state;
+    expect([early.outcome, early.tether, at(early, 'a').mem.spent]).toEqual(['settled', 2, undefined]);
+    // One that does happen uses both up.
+    const done = resolveRound(fight(['fx-grudge', 'fx-heap'], cheaper), both, index, 'seed');
+    expect(ofKind(done.events, 'tether')[0]).toEqual({ t: 'tether', delta: -2, why: 'spent' });
+    expect(at(done.state, 'a').mem.spent).toMatchObject({ m0: 1 });
+  });
+
+  it('a line of content may name the pair, and the log fills the names in', () => {
+    const s = fight(['fx-thread']);
+    const c: ContentIndex = { ...index, line: () => '{a} goes east. {b} goes west. {b} waves.' };
+    const say = { t: 'say', uid: 'f0', lineId: 'any' } as const;
+    expect(logLine(say, s, c, { a: 'Alder', b: 'Birch', f0: 'The Thread' })).toBe('The Thread: "Alder goes east. Birch goes west. Birch waves."');
+    expect(logLine(say, s, c, {})).not.toMatch(/[{}]/);
+    // A name that looks like a placeholder is still only a name.
+    expect(logLine(say, s, c, { a: '{b}', b: 'Birch', f0: 'It' })).toBe('It: "{b} goes east. Birch goes west. Birch waves."');
   });
 
   it('rest, head start, good company, softer hits, one level up', () => {

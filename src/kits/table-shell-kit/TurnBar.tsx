@@ -49,7 +49,7 @@ export function TurnBar(p: TurnBarProps): ReactElement {
   const buttons = primary || secondary || undoChip;
   const note = p.primaryNote;
   return (
-    <div className="border-t border-line bg-surface">
+    <div className="bg-surface shadow-[inset_0_1px_0_var(--oh-line)]">
       <div className="grid min-h-11 grid-cols-[fit-content(6.75rem)_minmax(0,1fr)_fit-content(6.75rem)] items-center gap-1.5 px-3 py-0.5">
         <Side session={session} seat={me} active={turnOf(me)} score={scores?.[me]} />
         <div className="flex min-w-0 items-center justify-center gap-0.5">
@@ -64,7 +64,7 @@ export function TurnBar(p: TurnBarProps): ReactElement {
         <Side session={session} seat={other} active={turnOf(other)} score={scores?.[other]} end />
       </div>
       {(buttons || p.steady) && (
-        <div className={cx('flex min-h-13 items-start gap-2 px-3 pb-1', left && 'flex-row-reverse')}>
+        <div className={cx('flex h-13 items-start gap-2 px-3', left && 'flex-row-reverse')}>
           {secondary && (
             <Button variant="secondary" className="h-12 min-w-0 flex-1" disabled={secondary.disabled} onClick={secondary.onPress}>{secondary.label}</Button>
           )}

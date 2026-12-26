@@ -9,8 +9,11 @@ import { HOW_TO_STEPS } from './art';
 
 const HOW_TO_TITLE = 'How the Tidepool works';
 
-/** `welcome` also opens the how-to by itself on the very first visit. */
-export function Options({ welcome = false }: { welcome?: boolean }) {
+/**
+ * `welcome` also opens the how-to by itself on the very first visit. While it is 'soon', this phone is still reading what
+ * it knows, and a returning player must not be greeted as a new one.
+ */
+export function Options({ welcome }: { welcome?: 'soon' | 'now' }) {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const [calm, setCalm] = useCalmMode();
@@ -18,7 +21,8 @@ export function Options({ welcome = false }: { welcome?: boolean }) {
   const [preview, setPreview] = useMySetting(SETTING.showPreview, true);
   return (
     <>
-      {welcome && <Welcome />}
+      {welcome === 'soon' && <IconButton label="How to play" icon={CircleHelp} onClick={() => setReading(true)} />}
+      {welcome === 'now' && <Welcome />}
       <IconButton label="Tidepool settings" icon={Settings2} onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title="Tidepool settings">
         <Stack>

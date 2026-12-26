@@ -55,6 +55,26 @@ export function derivedStems(word: Word): Word[] {
   return keep(word, out);
 }
 
+/** What may follow a word to make another form of it: plural, tense, comparison, adverb, and the endings for a person. */
+const FORM_ENDING = /^(?:e?s|e?d|ings?|e?rs?|e?st|l?y|ish|isms?|dom|sters?|m[ae]n)$/;
+
+/**
+ * Is `word` another form of a word in `isBase` ('kills', 'killer', 'ladies' for 'kill', 'lady')? Broader than stems()
+ * and strict on purpose: `hives` counts for `hiv`. Only for keeping things out, never to say what a word means.
+ */
+export function isFormOf(word: Word, isBase: (stem: Word) => boolean): boolean {
+  for (let cut = 3; cut < word.length; cut++) {
+    const ending = word.slice(cut);
+    if (!FORM_ENDING.test(ending)) continue;
+    const stem = word.slice(0, cut);
+    if (isBase(stem) || (/^[eiy]/.test(ending) && isBase(`${stem}e`))) return true;
+    if (stem.endsWith('i') && isBase(`${stem.slice(0, -1)}y`)) return true;
+    // One letter shorter must still be a word of three: 'add' is no form of 'ad'.
+    if (cut > 3 && stem.at(-1) === stem.at(-2) && isBase(stem.slice(0, -1))) return true;
+  }
+  return false;
+}
+
 /**
  * Plural and tense look-alikes such as tide / tides / tided. Needs no dictionary and has false positives
  * (car / caring): use it for friendly notices, never to reject a play.

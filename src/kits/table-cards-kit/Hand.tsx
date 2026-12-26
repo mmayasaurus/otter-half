@@ -1,5 +1,5 @@
 // The viewer's own hand: fan, two rows or a sliding row; tap-tap first, drag as a shortcut, keyboard throughout.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type JSX, type KeyboardEvent, type PointerEvent } from 'react';
 import { ArrowDownUp, ChevronLeft, ChevronRight } from 'lucide-react';
 import { haptics, useReducedMotion } from '@/core/fx';
 import { getPref, setPref } from '@/core/prefs';
@@ -55,6 +55,8 @@ const TAP_SLOP = 10;
 const PLAY_DISTANCE = 48;
 const FINGER_OFFSET = 24;
 const GLIDE_MS = 180;
+/** A mouse sends its click right after letting go, some phones a little later. */
+const CLICK_WAIT_MS = 350;
 const HINT_PREF = 'table-cards.hint.scroll';
 
 interface Drag {
@@ -66,6 +68,8 @@ interface Drag {
   dy: number;
   /** Where the card would land (sort only). */
   target: number;
+  /** Sliding hand: where the card lies in the hand's own box, because the sliding part would cut it off. */
+  home: { x: number; y: number } | null;
 }
 
 interface Gesture {
@@ -89,10 +93,13 @@ const HandCard = memo(function HandCard(p: {
   dimmed: boolean;
   isNew: boolean;
   tabIndex: number;
+  tilt: number;
   glide: boolean;
   snap: boolean;
+  /** Its picture is drawn outside the sliding part while it is dragged. */
+  away: boolean;
   onTap(c: CardId): void;
-  onFocusCard(i: number): void;
+  onFocusCard(i: number, c: CardId): void;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const moving = useRef<Animation | null>(null);
@@ -117,8 +124,9 @@ const HandCard = memo(function HandCard(p: {
       ref={box}
       className={cx('absolute left-0 top-0', p.snap && 'snap-start')}
       data-hand-index={p.index}
-      style={{ transform: p.transform, zIndex: p.z, scrollMarginLeft: 12 }}
-      onFocus={() => p.onFocusCard(p.index)}
+      data-tc-tilt={p.tilt || undefined}
+      style={{ transform: p.transform, zIndex: p.z, scrollMarginLeft: 12, opacity: p.away ? 0 : undefined }}
+      onFocus={() => p.onFocusCard(p.index, id)}
     >
       <CardView id={id} size={p.width} selected={p.selected} dimmed={p.dimmed} mark={p.isNew ? 'new' : undefined} markStrip={p.strip} tabIndex={p.tabIndex} onTap={tap} />
     </div>
@@ -155,11 +163,15 @@ export function Hand(p: HandProps): JSX.Element {
   const n = shown.length;
   const handNow = shown.join();
 
-  const layout = useMemo(
-    () =>
-      layoutHand({
-        n, width, card: cardW, height: cardH, minStrip: strip, overflow: p.overflow, groups: groupSizes, mirrored: style.leftHanded, flat: reduced,
-      }),
+  // `next` is the hand with one card more: its last place is where a drawn card lands.
+  const { layout, next } = useMemo(
+    () => {
+      const of = (count: number) =>
+        layoutHand({
+          n: count, width, card: cardW, height: cardH, minStrip: strip, overflow: p.overflow, groups: groupSizes, mirrored: style.leftHanded, flat: reduced,
+        });
+      return { layout: of(n), next: of(n + 1) };
+    },
     [n, width, cardW, cardH, strip, p.overflow, groupSizes, style.leftHanded, reduced],
   );
 
@@ -205,13 +217,36 @@ export function Hand(p: HandProps): JSX.Element {
 
   const gesture = useRef<Gesture | null>(null);
   const swallowClick = useRef(false);
+  const letClicksThrough = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const scroller = useRef<HTMLDivElement | null>(null);
   const [held, setHeld] = useState<Drag | null>(null);
   const drag = held?.hand === handNow ? held : null;
   const draggable = style.drag && (!!p.onPlay || !!p.onReorder);
 
+  // A finger can leave the glass anywhere, also after the card it pressed has gone, and then the hand never hears of it.
+  // React handles its own events first, so a drag that did end on the hand is over before this runs.
+  useEffect(() => {
+    const lost = (e: globalThis.PointerEvent): void => {
+      if (gesture.current?.pointerId !== e.pointerId) return;
+      gesture.current = null;
+      setHeld(null);
+    };
+    window.addEventListener('pointerup', lost);
+    window.addEventListener('pointercancel', lost);
+    return () => {
+      window.removeEventListener('pointerup', lost);
+      window.removeEventListener('pointercancel', lost);
+      clearTimeout(letClicksThrough.current);
+    };
+  }, []);
+
   const onPointerDown = (e: PointerEvent<HTMLDivElement>): void => {
     swallowClick.current = false;
-    if (!draggable || gesture.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    // A second finger stays out of a drag, but a new first one means that the old press is over, whatever became of it.
+    if (gesture.current && !e.isPrimary) return;
+    gesture.current = null;
+    setHeld(null);
+    if (!draggable || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const holder = (e.target as Element).closest<HTMLElement>('[data-hand-index]');
     if (!holder) return;
     const index = Number(holder.dataset.handIndex);
@@ -239,7 +274,10 @@ export function Hand(p: HandProps): JSX.Element {
     const slot = layout.slots[g.index];
     if (!slot) return;
     if (g.lock === 'sort') g.target = nearestSlot(layout, slot.x + dx, slot.y + dy, loose, n - 1);
-    setHeld({ hand: g.hand, index: g.index, kind: g.lock, dx, dy, target: g.target });
+    const sliding = layout.mode === 'scroll' ? scroller.current : null;
+    // The sliding part reaches 12 px beyond the hand's padding and gives them back as its own.
+    const home = sliding && { x: sliding.offsetLeft + 12 + slot.x - sliding.scrollLeft, y: sliding.offsetTop + HEADROOM + slot.y };
+    setHeld({ hand: g.hand, index: g.index, kind: g.lock, dx, dy, target: g.target, home });
   };
 
   const endDrag = (e: PointerEvent<HTMLDivElement>, cancelled: boolean): void => {
@@ -247,6 +285,10 @@ export function Hand(p: HandProps): JSX.Element {
     if (!g || g.pointerId !== e.pointerId) return;
     gesture.current = null;
     setHeld(null);
+    clearTimeout(letClicksThrough.current);
+    letClicksThrough.current = setTimeout(() => {
+      swallowClick.current = false;
+    }, CLICK_WAIT_MS);
     if (cancelled || g.hand !== handNow) return;
     const card = shown[g.index];
     if (g.lock === 'play' && card !== undefined && g.y - e.clientY >= PLAY_DISTANCE && canPlay(card)) p.onPlay!(card);
@@ -255,9 +297,30 @@ export function Hand(p: HandProps): JSX.Element {
 
   // ---- keyboard ------------------------------------------------------------------------------------------
 
+  // When the focused card is played, the focus would fall to the top of the page. Its neighbour takes it instead.
+  const focused = useRef<CardId | null>(null);
   const [focus, setFocus] = useState(0);
+  const onFocusCard = useCallback((i: number, c: CardId) => {
+    focused.current = c;
+    setFocus(i);
+  }, []);
   const tabStop = Math.min(focus, Math.max(0, n - 1));
+
+  const onBlur = (e: FocusEvent<HTMLDivElement>): void => {
+    // A card in flight is hidden, and hidden elements lose the focus: that is not the member leaving.
+    if (e.relatedTarget === null && e.target.closest('[data-tc-away]')) return;
+    if (!e.currentTarget.contains(e.relatedTarget)) focused.current = null;
+  };
+  useLayoutEffect(() => {
+    if (focused.current === null || shown.includes(focused.current)) return;
+    focused.current = null;
+    const now = document.activeElement;
+    if (now && now !== document.body && now.isConnected) return;
+    stage.current?.querySelector<HTMLElement>(`[data-hand-index="${tabStop}"] button`)?.focus({ preventScroll: true });
+  });
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>): void => {
+    swallowClick.current = false;
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     const to = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : step !== 0 ? tabStop + step : null;
     if (to === null || to < 0 || to >= n) return;
@@ -299,10 +362,23 @@ export function Hand(p: HandProps): JSX.Element {
     setHint(true);
   }, [scrolls]);
 
-  const lastSlot = layout.slots[n - 1];
-  const land = lastSlot
-    ? { x: Math.min(lastSlot.x + (layout.strips[layout.strips.length - 1] || cardW + 6), Math.max(0, layout.contentWidth - cardW)), y: lastSlot.y }
-    : { x: (width - cardW) / 2, y: 0 };
+  const nextSlot = next.slots[n]!;
+  // Never beyond the hand itself: that would widen the page, or the sliding part.
+  const land = { ...nextSlot, x: Math.min(nextSlot.x, layout.contentWidth - cardW) };
+
+  // A card that arrives in a sliding hand may lie outside the window: slide it into view.
+  const before = useRef(shown);
+  useEffect(() => {
+    const was = before.current;
+    before.current = shown;
+    const el = scroller.current;
+    const at = was.length > 0 ? shown.findIndex((c) => !was.includes(c)) : -1;
+    const slot = layout.slots[at];
+    if (!scrolls || !el || !slot) return;
+    if (slot.x < el.scrollLeft || slot.x + cardW > el.scrollLeft + width) {
+      el.scrollTo({ left: slot.x - (width - cardW) / 2, behavior: reduced ? 'auto' : 'smooth' });
+    }
+  }, [shown, scrolls, layout, cardW, width, reduced]);
 
   const only = selected.length === 1 ? shown.indexOf(selected[0]!) : -1;
   const nudge = !!p.onReorder && only >= loose;
@@ -329,6 +405,7 @@ export function Hand(p: HandProps): JSX.Element {
           </div>
         )}
         <div
+          ref={scroller}
           className={cx(scrolls && 'scrollbar-none -mx-3 snap-x snap-proximity overflow-x-auto overflow-y-hidden px-3 tck-edges')}
           data-hand-scroll={scrolls ? '' : undefined}
         >
@@ -341,6 +418,7 @@ export function Hand(p: HandProps): JSX.Element {
             onPointerUp={(e) => endDrag(e, false)}
             onPointerCancel={(e) => endDrag(e, true)}
             onKeyDown={onKeyDown}
+            onBlur={onBlur}
             onClickCapture={(e) => {
               if (!swallowClick.current) return;
               swallowClick.current = false;
@@ -361,10 +439,12 @@ export function Hand(p: HandProps): JSX.Element {
                 dimmed={p.playable ? !p.playable.includes(c) : false}
                 isNew={p.newest === c && c !== HIDDEN}
                 tabIndex={i === tabStop ? 0 : -1}
+                tilt={drag?.index === i ? 0 : layout.slots[place(i)]!.rotate}
                 glide={glide && drag?.index !== i}
                 snap={scrolls}
+                away={drag?.index === i && drag.home !== null}
                 onTap={tapCard}
-                onFocusCard={setFocus}
+                onFocusCard={onFocusCard}
               />
             ))}
             {layout.brackets.map((b, i) => (
@@ -378,11 +458,22 @@ export function Hand(p: HandProps): JSX.Element {
             <span
               aria-hidden="true"
               data-tc-land=""
+              data-tc-tilt={land.rotate || undefined}
               className="pointer-events-none absolute left-0 top-0"
               style={{ width: cardW, height: cardH, transform: `translate(${land.x}px, ${HEADROOM + land.y}px)` }}
             />
           </div>
         </div>
+        {drag?.home && (
+          <div
+            aria-hidden="true"
+            data-hand-held=""
+            className="pointer-events-none absolute left-0 top-0"
+            style={{ zIndex: 200, transform: `translate(${drag.home.x + drag.dx}px, ${drag.home.y + drag.dy - FINGER_OFFSET}px)` }}
+          >
+            <CardView quiet id={shown[drag.index]!} size={cardW} />
+          </div>
+        )}
         {hint && <p className="pt-1 text-center text-sm text-ink-2">{TEXT.scrollHint}</p>}
       </div>
     </StyleScope>

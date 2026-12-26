@@ -5,21 +5,22 @@ import { celebrate, sfx } from '@/core/fx';
 import { go } from '@/core/nav';
 import { LABEL } from '@/core/copy';
 import { Button, Card, ListRow } from '@/core/ui';
-import { useEngine, useRaftDayCard } from '../hooks';
+import { useEngine, useRaftDayCard, useStore } from '../hooks';
 import { text } from '../strings';
 import { PennantScene } from './Scenes';
 import { ReactionRow } from './parts';
 
 const ICON: Readonly<Record<string, string>> = { together: '🦦', game: '🎲', 'kept-question': '💬' };
 
-export function RaftDayCard({ month, variant = 'full' }: { month?: string; variant?: 'home' | 'full' }) {
+/** `corner` keeps the top right of the tile free for a button of whoever shows it. */
+export function RaftDayCard({ month, variant = 'full', corner = false }: { month?: string; variant?: 'home' | 'full'; corner?: boolean }) {
   const { card } = useRaftDayCard(month);
   if (!card) return null;
   if (variant === 'full') return <FullCard month={card.month} />;
   const first = card.rows[0];
   return (
     <Card padded={false} tone="together" onClick={() => go(`/report/raft-day/${card.month}`)} className="text-left">
-      <span className="flex items-center gap-3 p-4">
+      <span className={`flex items-center gap-3 p-4 ${corner ? 'pr-13' : ''}`}>
         <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" className="shrink-0">
           <path d="M10 4v45" className="stroke-ink-2" strokeWidth="4" strokeLinecap="round" />
           <path d="M12 7h36l-9 13 9 13H12Z" className="fill-together" />
@@ -29,17 +30,20 @@ export function RaftDayCard({ month, variant = 'full' }: { month?: string; varia
           <span className="block font-display text-lg leading-tight font-semibold text-ink">{card.title}</span>
           <span className="block text-ink-2">{first ? `${first.label}: ${first.text}` : text('raftday.home.fallback')}</span>
         </span>
-        <span className="flex shrink-0 items-center font-bold text-tone">
-          {LABEL.open}
-          <ChevronRight size={18} strokeWidth={2.6} aria-hidden="true" />
-        </span>
+        {!corner && (
+          <span className="flex shrink-0 items-center font-bold text-tone">
+            {LABEL.open}
+            <ChevronRight size={18} strokeWidth={2.6} aria-hidden="true" />
+          </span>
+        )}
       </span>
     </Card>
   );
 }
 
 function FullCard({ month }: { month: string }) {
-  const { card, reactions, react, opened, markOpened } = useRaftDayCard(month);
+  const { store } = useStore();
+  const { card, cardId, reactions, react, opened, markOpened } = useRaftDayCard(month);
   const answersOpen = useEngine().useAnswersOpen(card?.n ?? 0);
   const pennant = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -71,7 +75,7 @@ function FullCard({ month }: { month: string }) {
         </div>
       </article>
       <ReactionRow reactions={reactions} onReact={react} />
-      <Button block variant="ghost" size="lg" icon="📖" onClick={() => go('/logbook')}>{text('report.kept')}</Button>
+      <Button block variant="ghost" size="lg" icon="📖" onClick={() => go(store.openPage(cardId))}>{text('report.kept')}</Button>
     </div>
   );
 }

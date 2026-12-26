@@ -3,7 +3,7 @@
 // at pixel ratio 2 gets exactly the sizes in the comments; one sprite can then serve every nearby cell size.
 
 import {
-  FLAG_STICK, PLANK_COLORS, SAND_COLORS, WET_TINT, lighten, mix, withAlpha, type BoardTheme, type PlankTone,
+  FLAG_STICK, GHOST_EDGES, PLANK_COLORS, SAND_COLORS, WET_TINT, lighten, mix, withAlpha, type BoardTheme, type PlankTone,
 } from './palette';
 import { boardTheme, getSprite, roundRectPath, spriteSizeFor, type Ctx2D } from './sprites';
 
@@ -133,12 +133,11 @@ function paintPlank(ctx: Ctx2D, S: number, tone: PlankTone, ghost: boolean, wet:
     roundRectPath(ctx, inset, inset, side, side, radius);
     ctx.fillStyle = withAlpha(base, 0.22);
     ctx.fill();
-    // On the night wells a `dark` outline would sink into the background, so it turns light there.
-    const edge = theme === 'night' ? lighten(base, 0.3) : dark;
+    // The outline carries the preview: wood tones sit too close to the sand and deck wells for the fill to do it.
     const width = S * PX * 2;
     roundRectPath(ctx, inset + width / 2, inset + width / 2, side - width, side - width, radius - width / 2);
     ctx.lineWidth = width;
-    ctx.strokeStyle = withAlpha(edge, 0.7);
+    ctx.strokeStyle = GHOST_EDGES[theme][tone];
     ctx.stroke();
     return;
   }

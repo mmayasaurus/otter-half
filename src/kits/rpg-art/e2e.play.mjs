@@ -1,5 +1,5 @@
 // Two phones, one in each theme, must draw the same two heroes. Also in a real browser: bitmaps, effects, reduced motion.
-export const route = '/src/kits/rpg-art/dev/demo.html?only=pair,small,poses,held,fx';
+export const route = '/src/kits/rpg-art/dev/demo.html?only=pair,small,poses,held,pairs,fx';
 export const timeout = 600;
 
 const scrollTo = (page, id) => page.evaluate((x) => document.getElementById(x).scrollIntoView(), id);
@@ -66,6 +66,15 @@ export default async function ({ a, b, shot, step, expect, reload }) {
   });
   await shot('auras-mid-motion');
 
+  await step('two look-alikes: both phones swap the same trim', async () => {
+    const twins = (page) => page.locator('[data-twins]').getAttribute('data-twins');
+    const mine = await twins(a);
+    expect(new Set(mine.split(' ')).size).toBe(2);
+    expect(await twins(b)).toBe(mine);
+    for (const page of [a, b]) await page.locator('[data-twins]').scrollIntoViewIfNeeded();
+  });
+  await shot('pair-scenes');
+
   await step('every effect plays and finishes once', async () => {
     const kinds = await a.locator('[data-play]').evaluateAll((all) => all.map((e) => e.dataset.play));
     expect(kinds).toHaveLength(7);
@@ -87,6 +96,22 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     await expect(a.getByText('Finished so far: 1', { exact: false })).toBeVisible();
     expect(await a.locator('[class*="rpga-anim"]').count()).toBe(0);
     expect(await hashes(a)).toEqual(await hashes(b));
+  });
+
+  await step('with reduced motion an effect is still seen: one frame that fades', async () => {
+    const seen = await a.evaluate(async () => {
+      document.querySelector('[data-play="splash"]').click();
+      await new Promise(requestAnimationFrame);
+      const svg = document.querySelector('[data-fx="splash"]');
+      const [fade] = svg.getAnimations();
+      fade.pause();
+      return [90, 200, 240].map((t) => { fade.currentTime = t; return Number(getComputedStyle(svg).opacity); });
+    });
+    expect(seen[0]).toBe(1);
+    expect(seen[1]).toBeGreaterThan(0);
+    expect(seen[1]).toBeLessThan(1);
+    expect(seen[2]).toBe(0);
+    await expect(a.getByText('Finished so far: 2', { exact: false })).toBeVisible();
   });
 
   await step('nothing is wider than the phone', async () => {

@@ -286,18 +286,12 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
         }
         // The blank-free stage has already reported plays without a blank.
         if (blanksAllowed > 0 && blanksUsed === 0) return;
-        if (length > 2 && !allowed(text)) return;
-        if (blanksUsed === 0) report(tiles, laid);
-        else for (const variant of blankVariants(tiles)) report(variant, laid);
+        if (blanksUsed === 0) report(text, tiles, laid);
+        else for (const variant of blankVariants(tiles)) report(text, variant, laid);
       };
 
       /** `laid` is the face value of the tiles of the main word that were already on the raft. */
-      const report = (tiles: readonly number[], laid: number): void => {
-        const lone = tiles.length === 1 ? tiles[0]! : -1;
-        if (lone >= 0) {
-          if (loneSeen.has(lone)) return;
-          loneSeen.add(lone);
-        }
+      const report = (text: string, tiles: readonly number[], laid: number): void => {
         let base = laid;
         let multiplier = 1;
         let crossTotal = 0;
@@ -309,9 +303,17 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
           if (cross.sums[cell]! >= 0) crossTotal += (cross.sums[cell]! + face) * wordBonus[cell]!;
         }
         const bonus = tiles.length === rules.rackSize ? rules.fullRackBonus : 0;
+        const score = base * multiplier + crossTotal + bonus;
+        // The score first: it is cheaper than asking the word lists, and with a limit it settles most plays.
+        if (score < toBeat() || (text.length > 2 && !allowed(text))) return;
+
+        const lone = tiles.length === 1 ? tiles[0]! : -1;
+        if (lone >= 0) {
+          if (loneSeen.has(lone)) return;
+          loneSeen.add(lone);
+        }
         // A lone tile reads across whenever it forms an across word (same rule as the scorer).
         const down = step !== 1 && (lone < 0 || cross.sums[cellOfTile(lone)]! < 0);
-        const score = base * multiplier + crossTotal + bonus;
         noteScore(score);
         found.push({ score, tiles, down });
       };

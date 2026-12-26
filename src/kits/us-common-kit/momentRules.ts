@@ -1,5 +1,6 @@
 // Moments — the table and the pure planner (spec 4.10). moment() in moments.ts executes what planMoment returns.
 import { markId, refKey } from './ids';
+import { shorten } from './text';
 import type { LocalDay, MomentDef, MomentOpts, UsMomentKind, UsNumber } from './types';
 
 const SILENT = { feature: 'us-common-kit', reason: '', silent: true } as const;
@@ -190,9 +191,10 @@ function feedText(def: MomentDef, opts: MomentOpts): string {
   // A caller may hand over the whole finished line ("packed for Lisbon"): it is used once, not nested.
   const lead = template.slice(0, template.indexOf('{title}')).trim();
   const given = (opts.text ?? opts.about?.title ?? '').trim();
-  if (lead && given.startsWith(`${lead} `)) return given.slice(0, lead.length + 1 + FEED_TITLE_MAX).trim();
-  const title = given.slice(0, FEED_TITLE_MAX).trim();
-  if (title) return template.replace('{title}', title);
+  if (lead && given.startsWith(`${lead} `)) return shorten(given, lead.length + 1 + FEED_TITLE_MAX);
+  const title = shorten(given, FEED_TITLE_MAX);
+  // A function, because in a replacement string "$$" and "$&" mean something else.
+  if (title) return template.replace('{title}', () => title);
   return def.feedBare ?? template.replace(/:?\s*\{title\}/, '').replace(/\s+/g, ' ').trim();
 }
 

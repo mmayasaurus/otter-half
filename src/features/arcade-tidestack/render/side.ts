@@ -165,10 +165,11 @@ export function drawSide(ctx: CanvasRenderingContext2D, scene: Scene, pic: Pictu
   for (let i = 0; i < pic.nextCount; i++) {
     const kind = pic.next[i];
     if (!kind) break;
-    const cell = Math.min((scene.next.w - 14) / 4, (scene.slot - 8) / 2) * (i === 0 ? 1 : 0.88);
-    const cy = nextTop + scene.slot * (i + 0.5);
-    drawKind(ctx, kind, cx, cy, cell, i === 0 ? 1 : 0.9);
     const owner = pic.nextOwners?.[i];
+    const dot = owner ? 9 : 0; // room for whose piece it is
+    const cell = Math.min((scene.next.w - 14 - dot) / 4, (scene.slot - 8) / 2) * (i === 0 ? 1 : 0.88);
+    const cy = nextTop + scene.slot * (i + 0.5);
+    drawKind(ctx, kind, cx + dot / 2, cy, cell, i === 0 ? 1 : 0.9);
     if (owner) {
       ctx.beginPath();
       ctx.arc(scene.next.x + 8, cy, 4, 0, Math.PI * 2);

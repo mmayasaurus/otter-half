@@ -10,10 +10,18 @@ const STILL_MS = 700;
 
 export const speedFactor = (speed: Speed): number => (speed === 'off' ? 1 : speed);
 
-/** The commits a run is made of: the trailing records not made by me, until their events add up to the run's. */
-export function unseenRecords<T extends { by: string; events: unknown[] }>(
-  all: T[], me: string, run: { events: unknown[]; truncated: boolean },
+/**
+ * The commits a run is made of: the trailing records not made by me, from the run's first commit on. When core had to cut
+ * the run (or gives no `from`) they are taken until their events add up, or as the whole block.
+ */
+export function unseenRecords<T extends { n?: number; by: string; events: unknown[] }>(
+  all: T[], me: string, run: { from?: number; events: unknown[]; truncated: boolean },
 ): T[] {
+  const first = run.truncated ? undefined : run.from;
+  if (first !== undefined) {
+    const mine = all.findLastIndex((r) => r.by === me);
+    return all.slice(mine + 1).filter((r) => (r.n ?? 0) >= first);
+  }
   let from = all.length;
   let events = 0;
   while (from > 0 && all[from - 1]!.by !== me && (run.truncated || events < run.events.length)) {

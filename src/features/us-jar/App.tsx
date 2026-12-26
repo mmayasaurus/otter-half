@@ -1,6 +1,5 @@
 // Sea-Glass Jar: one read of the shared documents, then one screen per path (spec 3).
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { useSearch } from 'wouter';
 import { useNav } from '@/core/nav';
 import { useCollection, useConnection } from '@/core/sdk';
 import { useThanks, useUs, WaveLanding } from '@/kits/us-common-kit';
@@ -43,11 +42,10 @@ export default function App(): ReactElement {
 
 function Route({ jar }: { jar: JarState }): ReactElement {
   const nav = useNav();
-  const search = useSearch();
   const pour = nav.match('/pour/:day');
   const note = nav.match('/note/:id');
   if (nav.path === '/') return <Home />;
-  if (nav.match('/new')) return <Composer hold={new URLSearchParams(search).get('hold') === '1'} />;
+  if (nav.match('/new')) return <Composer hold={nav.query.get('hold') === '1'} />;
   if (nav.match('/mosaic') || note) return <Mosaic noteId={note?.id} />;
   if (pour) {
     if (pour.day === 'today') return jar.settled ? <Redirect to={`/pour/${currentPourDay(jar.today, jar.profile.jarDay, jar.all) ?? jar.today}`} /> : <Home />;

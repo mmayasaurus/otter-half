@@ -1,5 +1,6 @@
 // Handoffs — pure rules (spec 4.4): the route table, draft limits, and the expiry filter.
 import { snapshotRef } from './keepRules';
+import { clip } from './text';
 import type { Handoff, HandoffAction, UsModuleId, UsRef } from './types';
 
 export const HANDOFF_TTL_MS = 10 * 60_000;
@@ -28,9 +29,9 @@ export function routeMatches(to: UsModuleId, action?: HandoffAction): boolean {
   return HANDOFF_ROUTES[action]?.to === to;
 }
 
-const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' ? v.slice(0, max) : undefined);
+const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' ? clip(v, max) : undefined);
 const list = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').slice(0, 100).map((x) => x.slice(0, 120)) : [];
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').slice(0, 100).map((x) => clip(x, 120)) : [];
 const ref = (v: unknown): UsRef | undefined => {
   const r = v as UsRef | undefined;
   return r && typeof r === 'object' && r.module && r.kind && r.id != null ? snapshotRef(r) : undefined;

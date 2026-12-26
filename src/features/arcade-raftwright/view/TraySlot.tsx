@@ -7,6 +7,9 @@ import { ShapeIcon, useCalmEffects } from '@/kits/arcade-board-kit';
 import { copy } from '../content';
 import { bundle, bundleLabel } from '../logic/bundles';
 
+/** Any bundle of the darkest wood. */
+const HOOK = 13;
+
 /** Bundles are drawn as large as fits, at most 18 px a cell. */
 export function trayCell(code: number, box = 72): number {
   const { w, h } = bundle(code);
@@ -48,7 +51,8 @@ export interface TraySlotProps {
 
 export function TraySlot({ slot, code, swapped, selected, live, theirs = false, owner, fits, lifted, wobble, onPointerDown, onClick }: TraySlotProps) {
   const calm = useCalmEffects();
-  const box = theirs ? 44 : 72;
+  const marked = fits !== undefined && !theirs;
+  const box = theirs ? 44 : marked ? 64 : 72; // the fit mark needs the bottom line
   const b = bundle(code);
   const label = [
     `${owner ? `${owner}: ` : ''}${bundleLabel(code)}`,
@@ -66,11 +70,15 @@ export function TraySlot({ slot, code, swapped, selected, live, theirs = false, 
         selected ? 'border-primary bg-primary-soft' : theirs || fits === false ? 'border-dashed border-line-strong bg-surface-2' : 'border-line bg-surface',
       )}
     >
-      <span className={cx('flex transition-transform', selected && !calm && '-translate-y-1.5', lifted && 'opacity-0', !live && !theirs && 'opacity-60')}>
+      <span
+        // Dark wood would drown in a dark slot without a rim.
+        style={b.tone === bundle(HOOK).tone ? { filter: 'drop-shadow(0 0 1px var(--color-line-strong)) drop-shadow(0 0 1px var(--color-line-strong))' } : undefined}
+        className={cx('flex transition-transform', marked && 'mb-3', selected && !calm && '-translate-y-1.5', lifted && 'opacity-0', !live && !theirs && 'opacity-60')}
+      >
         <ShapeIcon shape={b.shape} tone={b.tone} cell={trayCell(code, box)} label="" />
       </span>
       {swapped && <Knot calm={calm} />}
-      {fits !== undefined && !theirs && (
+      {marked && (
         <span className={cx('absolute bottom-0.5 right-1 flex items-center gap-0.5 text-[0.6875rem] font-bold leading-tight', fits ? 'text-good' : 'text-ink-2')} aria-hidden="true">
           {fits ? <><Check size={13} strokeWidth={3.5} />{copy.play.fits}</> : copy.play.noRoom}
         </span>

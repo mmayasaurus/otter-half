@@ -9,12 +9,14 @@ import {
   drawBoardFrame, drawPlankCell, drawSandCell, drawToken, drawWater, fitBoard, packCells, setCalmEffects, shapeAt, tokenSet,
   useScorePops,
 } from './index';
-import { PLANK_TONES } from './palette';
+import { swatchColor } from './components/PackedBoardPreview';
+import { FRAME_COLORS, GHOST_EDGES, PLANK_TONES, parseHex } from './palette';
 import { getSprite, spriteCacheSize } from './sprites';
 
 type Call = [string, ...unknown[]];
-function fakeContext(scale = 2) {
-  const calls: Call[] = [];
+/** Every fill and stroke painted into a sprite, in order. */
+const inked: Call[] = [];
+function fakeContext(scale = 2, calls: Call[] = []) {
   const props: Record<string, unknown> = { globalAlpha: 1 };
   const ctx = new Proxy(props, {
     get(target, key: string) {
@@ -22,7 +24,7 @@ function fakeContext(scale = 2) {
       if (key in target) return target[key];
       if (key === 'getTransform') return () => ({ a: scale, b: 0 });
       if (key.startsWith('create')) return () => ({ addColorStop() {} });
-      return (...args: unknown[]) => void calls.push([key, ...args, ...(key === 'fillRect' ? [target.fillStyle] : [])]);
+      return (...args: unknown[]) => void calls.push([key, ...args, ...(key === 'fillRect' ? [target.fillStyle] : key === 'stroke' ? [target.strokeStyle] : [])]);
     },
     set(target, key: string, value) {
       target[key] = value;
@@ -41,7 +43,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubGlobal('OffscreenCanvas', class {
     constructor(public width: number, public height: number) { created++; }
-    getContext() { return fakeContext(); }
+    getContext() { return fakeContext(2, inked); }
   });
   vi.stubGlobal('Path2D', class {});
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
@@ -53,6 +55,7 @@ afterAll(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 beforeEach(() => {
   clearSpriteCache();
   created = 0;
+  inked.length = 0;
   setCalmEffects(false);
   host = document.createElement('div');
   document.body.append(host);
@@ -100,6 +103,19 @@ describe('sprites', () => {
     drawSandCell(ctx, 0, 0, 40, 'covered');
     delete document.documentElement.dataset.theme;
     expect(created).toBe(2);
+  });
+
+  it('outlines a ghost plank in the solid edge colour of the theme, wet or dry', () => {
+    const ctx = fakeContext();
+    for (const [applied, theme] of [['light', 'day'], ['dark', 'night']] as const) {
+      document.documentElement.dataset.theme = applied;
+      for (const wet of [false, true]) {
+        inked.length = 0;
+        drawPlankCell(ctx, 0, 0, 40, 'pearl', { ghost: true, wet });
+        expect(inked.filter((c) => c[0] === 'stroke')).toEqual([['stroke', GHOST_EDGES[theme].pearl]]);
+      }
+    }
+    delete document.documentElement.dataset.theme;
   });
 
   it('restores the alpha it borrows', () => {
@@ -169,6 +185,16 @@ describe('components', () => {
     const before = rects().length;
     act(() => root.render(<PackedBoardPreview packed="?!" bits={3} size={size} palette={palette} label="Deck" />));
     expect(rects().length).toBe(before + 1); // only the background
+  });
+
+  it('gives every plank tone a preview colour that differs from the empty board', () => {
+    for (const theme of ['day', 'night'] as const) {
+      const empty = parseHex(FRAME_COLORS[theme].sand)!;
+      for (const plank of PLANK_TONES) {
+        const cell = parseHex(swatchColor({ plank }, theme)!)!;
+        expect(Math.hypot(...cell.map((v, i) => v - empty[i]!)), `${plank} by ${theme}`).toBeGreaterThan(30);
+      }
+    }
   });
 
   it('useScorePops formats, caps, animates calmly and cleans up', () => {

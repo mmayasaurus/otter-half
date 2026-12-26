@@ -10,7 +10,7 @@ and the server pipeline that decides whether a bottle may ring. A feature never 
   Until they land, `pushState()` is `unsupported` (or `needs-install` in a phone's browser tab) and nothing is offered.
 
 Demo with every state, no session needed: <http://127.0.0.1:5173/src/kits/meta-push/dev/demo.html>
-(`?theme=dark`, `?open=yes|no|paired|solo|settings|almost|offline|install|unsupported|chip`).
+(`?theme=dark`, `?text=200` for large text, `?open=yes|no|paired|solo|settings|almost|offline|install|unsupported|chip`).
 
 ## Public API
 
@@ -31,7 +31,7 @@ import type { PushState, PushMoment, PushControls, PushOffer, PushSignal } from 
 | `useBadgeCount` | `() => number` | Things from the partner that need a tap, live. |
 | `usePushOffer` | `() => { moment: 'first-turn' \| null, open(), dismiss() }` | What the chip shows. |
 | `recentSignals` | `() => Promise<PushSignal[]>` | My last 40 delivery decisions, without any content. Rejects when the server cannot be reached. |
-| `PushExplainerSheet` | `{ moment, onDone(state) }` | Render it as the result of a tap; unmount it in `onDone`, which is called once. |
+| `PushExplainerSheet` | `{ moment, onDone(state) }` | Render it as the result of a tap; unmount it in `onDone`, which is called once. Closed while the phone is still asking, it hands over the state as it is then; `usePush()` hears a later answer. |
 | `PushDeniedHelp` | `{ compact? }` | The way back through the system settings. `compact` leaves out the heading. |
 | `PushRuntime`, `PushOfferChip` | no props | Already mounted through `shell.ts` in `app.overlay`. Do not mount them again. |
 | `derivePushState` | `(env: PushEnv) => PushState` | |
@@ -81,7 +81,7 @@ const [asking, setAsking] = useState(false);
   over a game), for 12 s. At most three counted offers per phone, 7 and 30 days apart. Settings never counts.
 - **Health check.** At start, after 30 minutes away, when back in range with a half-made registration, and when the
   system permission changes. It repairs a lost subscription, a changed server key, a new time zone, and registers
-  again every 7 days.
+  once a day, which brings back a row the server has lost.
 - **Opening the app** clears the badge and every notification still shown.
 - **A tapped notification** opens `/?n=<id>`; `meta-notify` routes it. If it has not after 600 ms, `PushRuntime`
   opens the bottle itself.
@@ -100,6 +100,7 @@ No synced documents. Reads `core.inbox` and, through `@/core/notify`, the inbox 
 
 On the server: D1 `push_subscriptions` (`server/push_subscriptions.sql`) and the `push_*` tables inside the Raft's
 Durable Object (`server/store.ts`). `push_log` keeps 40 rows per member and never a title, a body or a link.
+`push_retry` keeps what a push was about (ids), never what it said.
 
 ## The Worker half
 
@@ -111,6 +112,18 @@ Durable Object (`server/store.ts`). `push_log` keeps 40 rows per member and neve
 ```ts
 decide(logic, notice, recipient, nowMs)   // → { how: 'push-now' | 'hold-until' | 'toast' | 'inbox-only', at?, reason }
 ```
+
+How it behaves when things go wrong:
+
+| What happens | What the pipeline does |
+|---|---|
+| The recipient seems to be looking, but their phone does not confirm the bottle | Waits 12 s after the newest send. A phone that confirms anything is awake; a silent one rings after 45 s at the latest. |
+| D1 cannot be read | The row stays in its queue and comes back after 1, 2, 4, 8, then every 15 minutes. The alarm never asks for less than a second. The daily bottle gives its slot up after half an hour. |
+| Push service down (no answer, 5xx) | One more try after a minute. It does not count against the phone. |
+| 429 | The phone rests as long as it was told. Bottles that arrive meanwhile wait for it and ring afterwards, unless they are settled or the app is opened. |
+| 404, 410 | The row goes. |
+| 400, 401, 403 and keys that do not work | Counted; eight in a row delete the row. The member's other phones ring as usual. |
+| A bundle or daily bottle has to be tried again | Its words are made again from what is still unopened. One left is pushed as itself, none left is silence. |
 
 ## Testing
 
@@ -125,9 +138,10 @@ await store.ask(); // 'denied'
 
 - `./node_modules/.bin/vitest run src/kits/meta-push`: unit tests. The dispatcher runs its real SQL on Node's SQLite.
 - `node scripts/play.mjs meta-push`: the demo on two phones, light and dark.
-- The mounting patch was also run in a scratch copy of the Worker under `wrangler dev` (last on 2026-12-26), against a
+- The mounting patch was also run in a scratch copy of the Worker under `wrangler dev` (last on 2026-12-26, against that day's Worker), against a
   local stand-in for the push service that checked the signature and decrypted the message: a bottle rang 2.6 s after it
-  was written; a member in the app with proof was not rung; one that only looked present was rung after 14.6 s; four
+  was written; a member in the app with proof was not rung; one that only looked present was rung after 14.6 s; three spread-out sends of one bottle to a phone that confirmed them
+  never rang; a key that is no key was refused; a phone pushed out by the device limit lost its row; four
   quick edits of one bottle rang once; a held turn sent again as a note rang once; nothing rang after switching off,
   signing out, or deleting the Raft.
 - **Not tested:** a real push service, a real phone, and the system's own handling of the payload on iOS.
@@ -153,6 +167,16 @@ the injected `NotifyLogic`, the tables and `sendPushDetailed` as built. What sti
    blames the browser, which would be untrue on a phone that can.
 10. **A bottle sent again** replaces its earlier send everywhere: an older hold or retry never rings a second time, and
     a retry carries the words and the badge as they are at that moment.
+11. **The wait for proof follows the newest send** (the spec has one fixed wait of 12 s after the first). Two notes and a
+    third a few seconds later used to ring a phone in the hand of its owner. Capped at 45 s for a silent phone.
+12. **5xx and "no answer" do not count towards the eight failures.** Four bottles during a 20-minute outage would have
+    deleted the subscription while the phone still said "On".
+13. **Re-registration is daily**, not weekly.
+14. **A member whose phones all rest after a 429 still counts as reachable**: the bottle waits instead of falling silent.
+15. **The tables** `push_pending` and `push_retry` have other columns than the spec lists, and `push_stall` is new. They
+    are not deployed anywhere, so nothing has to be migrated.
+16. **The two buttons of the sheet stand side by side** and wrap when large text needs the width; "Turn on" is then on
+    top. On short phones the picture is smaller, and with text at about one and a half times the size it steps aside.
 
 Not built: everything in the spec's "Later" list (11.6). The dot on the tab bar belongs to the shell; its number is
 `useBadgeCount()`.

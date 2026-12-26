@@ -23,7 +23,7 @@ afterEach(() => {
 describe('sfx without WebAudio', () => {
   it('has every documented preset and never throws', async () => {
     expect([...SFX_NAMES].sort()).toEqual(
-      ['tap', 'pop', 'success', 'fail', 'coin', 'pearl', 'levelup', 'whoosh', 'splash', 'tick', 'place', 'match', 'combo', 'win', 'lose', 'notify', 'flip', 'slide', 'error'].sort(),
+      ['tap', 'pop', 'success', 'fail', 'coin', 'pearl', 'levelup', 'whoosh', 'splash', 'tick', 'place', 'match', 'combo', 'win', 'lose', 'notify', 'flip', 'slide', 'error', 'dice'].sort(),
     );
     for (const name of sfx.names) {
       expect(() => sfx.play(name, { pitch: 2, volume: 0.5, delay: 0.1 })).not.toThrow();
@@ -58,6 +58,17 @@ describe('haptics', () => {
     haptics.success();
     expect(haptics.pattern([20, 30])).toBe(false);
     expect(vibrate.mock.calls.filter(([p]) => p !== 0)).toHaveLength(0);
+  });
+
+  it('stays quiet until the page has been touched: Chrome logs an error for every refused call', () => {
+    const touched = Object.getOwnPropertyDescriptor(navigator, 'userActivation');
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: false } });
+    expect(haptics.pattern(20)).toBe(false);
+    expect(vibrate).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: true } });
+    expect(haptics.pattern(20)).toBe(true);
+    if (touched) Object.defineProperty(navigator, 'userActivation', touched);
+    else Reflect.deleteProperty(navigator, 'userActivation');
   });
 
   it('survives a missing or throwing vibrate', () => {

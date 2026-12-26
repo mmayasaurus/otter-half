@@ -66,7 +66,7 @@ function Fight({ runId }: { runId: string }): ReactNode {
 function Moment({ runId }: { runId: string }): ReactNode {
   const run = useRun(runId);
   const gate = useTogetherGate(runId);
-  const { me, partner } = useParty();
+  const { me, partner, partnerHere } = useParty();
   if (!run) return null;
   const fight = ['untangle', 'knotty', 'snarl'].includes(run.kind);
   return (
@@ -76,8 +76,8 @@ function Moment({ runId }: { runId: string }): ReactNode {
         {fight && gate.state !== 'waiting' && <Fight runId={runId} />}
         <Button
           disabled={fight && run.battle?.phase !== 'done'}
-          onClick={() => say(rpg.finishRun(runId, { result: 'cleared', took: [me, partner].flatMap((h) => (h ? [h.memberId] : [])), bundle: { mats: { 'spare-line': 1 } } })
-            .then(async (r) => { await rpgMoments.jointAct(`run.${runId}`, 'rpg-battle'); return { xp: r.xp, duplicate: r.duplicate }; }))}
+          onClick={() => say(rpg.finishRun(runId, { result: 'cleared', took: [me, partnerHere ? partner : undefined].flatMap((h) => (h ? [h.memberId] : [])), bundle: { mats: { 'spare-line': 1 } } })
+            .then(async (r) => { if (r.joint) await rpgMoments.jointAct(`run.${runId}`, 'rpg-battle'); return { xp: r.xp, duplicate: r.duplicate }; }))}
         >Finish</Button>
       </Stack>
     </Card>

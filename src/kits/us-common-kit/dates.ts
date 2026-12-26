@@ -5,9 +5,11 @@ import { useToday } from '@/core/services';
 import { people, usePeople } from './ctx';
 import { TOGETHER_SINCE_ID, sortKeyDates, togetherSinceDate } from './dateRules';
 import { isValidDay } from './days';
-import { cut, snapshotRef } from './keepRules';
+import { snapshotRef } from './keepRules';
 import { COLL } from './platform';
 import { patchProfile, useTogetherProfile } from './profile';
+import { isSinceDay } from './profileRules';
+import { cut, oneEmoji } from './text';
 import type { KeyDate, KeyDateInput } from './types';
 
 type KeyDateDoc = Omit<KeyDate, 'id' | 'fixed'>;
@@ -35,7 +37,7 @@ export function keyDateFields(d: KeyDateInput): Record<string, unknown> {
     kind: d.kind, title: cut(String(d.title ?? ''), KEY_DATE_TITLE_MAX), day: d.day, yearly: d.yearly === true, who: d.who,
   };
   if ('noYear' in d) out.noYear = d.noYear ? true : null;
-  if ('emoji' in d) out.emoji = d.emoji ? d.emoji.slice(0, 16) : null;
+  if ('emoji' in d) out.emoji = d.emoji ? oneEmoji(d.emoji) : null;
   if ('from' in d) out.from = d.from ? snapshotRef(d.from) : null;
   return out;
 }
@@ -48,6 +50,7 @@ export async function saveKeyDate(d: KeyDateInput): Promise<string> {
   const p = people();
   if (!p || !isValidDay(d.day)) return '';
   if (d.id === TOGETHER_SINCE_ID) {
+    if (!isSinceDay(d.day)) return '';
     await patchProfile({ togetherSince: d.day });
     return TOGETHER_SINCE_ID;
   }

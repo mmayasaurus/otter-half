@@ -15,3 +15,10 @@ export const presence: { get(): Presence; subscribe(cb: () => void): () => void 
 Until then `RpgGate` and the hooks copy `usePresence()` into a cell (`partnerPresence` in `src/kits/rpg-save/realEnv.ts`).
 It is up to date only while one of them is mounted, which every Adventure screen guarantees. With the export, the cell and
 `useFollowPresence` can go.
+
+---
+
+## Answer (integration lead)
+
+Done. `presence.get()` and `presence.subscribe(listener)` are exported from `@/core/sdk`, typed and described in
+`docs/api/sdk.md`. It is the same object `usePresence()` reads.

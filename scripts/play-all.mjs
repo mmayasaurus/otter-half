@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // node scripts/play-all.mjs [--only <prefix>] [--jobs <n>] [--hd] [--bail]
 //
-// Builds one private copy of the app (lib/site.mjs) and runs every module's e2e.play.mjs on it through the two-phone harness (scripts/play.mjs — same machine-wide browser
-// semaphore) and reports pass / fail per module. Logs: .tmp/play-all/<id>.log, report: .tmp/play-all/report.json
+// Builds one private copy of the app (lib/site.mjs), runs every module's e2e.play.mjs on it through the two-phone
+// harness (scripts/play.mjs — same machine-wide browser semaphore) and reports pass / fail per module. Logs: .tmp/play-all/<id>.log, report: .tmp/play-all/report.json
 // Exit status: 0 everything passed · 1 at least one scenario failed or could not run · 2 usage.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -92,17 +92,18 @@ async function worker() {
     children.delete(promise);
     const output = stripAnsi(res.output);
     fs.writeFileSync(logFile, output);
-    const detail = readJson(path.join(planRun(m.arg).shotsDir, 'result.json'));
     const status = res.code === 0 ? 'pass' : res.code === 1 ? 'fail' : 'error';
+    const detail = status === 'error' ? null : readJson(path.join(planRun(m.arg).shotsDir, 'result.json')); // else it may be an older run's
+    const ms = detail?.ms ?? res.ms; // the run itself, without the wait in the queue
     const failedStep = output.match(/^\s*FAIL\s+\d+\.\s+(.*?)\s{2}/m)?.[1] ?? null;
     const reason =
       status === 'pass'
         ? null
         : (output.match(/^error: (.*)$/m)?.[1] ?? (failedStep ? `step "${failedStep}"` : output.trim().split('\n').filter((l) => /FAIL/.test(l))[0]?.trim() ?? `exit status ${res.code}`));
-    const entry = { id: m.id, status, ms: res.ms, steps: detail?.steps?.length ?? null, reason, log: rel(logFile), shots: detail?.shotsDir ?? null };
+    const entry = { id: m.id, status, ms, queuedMs: detail?.queuedMs ?? null, steps: detail?.steps?.length ?? null, reason, log: rel(logFile), shots: detail?.shotsDir ?? null };
     results.push(entry);
     const mark = status === 'pass' ? c.green('PASS ') : status === 'fail' ? c.red('FAIL ') : c.red('ERROR');
-    console.log(`  ${mark}  ${m.id.padEnd(28)} ${c.dim(formatMs(res.ms).padStart(7))}${reason ? `  ${reason.slice(0, 140)}` : ''}`);
+    console.log(`  ${mark}  ${m.id.padEnd(28)} ${c.dim(formatMs(ms).padStart(7))}${reason ? `  ${reason.slice(0, 140)}` : ''}`);
     if (status !== 'pass' && args.bail) stop = true;
   }
 }

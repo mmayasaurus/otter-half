@@ -4,7 +4,7 @@ export type {
   MoonName, TideLevel, CoveSeason, TimeOfDay, Hemisphere, MoonPhase, TideState, CoveClock,
   VoyageLength, Habitat, Destination, PlaceContext, Blocker, DestinationStatus, DestinationArtProps,
   NeighbourLineKey, PronounSet, Neighbour, NeighbourArtProps,
-  Opinion, DiscoveryKind, Reply, Discovery, FactTopic, FactCard, SlotKind, LineNeeds, Line, BlankLine, LinePools,
+  Opinion, DiscoveryKind, Reply, Light, Discovery, FactTopic, FactCard, SlotKind, LineNeeds, Line, BlankLine, LinePools,
   WorldPack, DiscoveryGlyphProps, DiscoveryEntry,
   SatchelItemId, Steer, SatchelItem, CrewMember, StoryOtter, StoryContext, StoryBlank, VoyageStory, FillEnv,
   StoryInputs, SeasonStep, SeasonDef, HiddenCove, CoveState, CoveRow, CoveCountsInput,

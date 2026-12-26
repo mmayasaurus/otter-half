@@ -6,7 +6,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, g
   const nameB = pair.b.name;
   const id = (page) => page.url().match(/\/m\/([^/?]+)/)?.[1];
   const button = (page, name) => page.getByRole('button', { name });
+  /** Enter rests until the dictionary is there, which takes a while on a busy machine. */
   const guess = async (page, word) => {
+    await expect(page.getByText('Fetching the dictionary…')).toHaveCount(0, { timeout: 30_000 });
     await page.keyboard.type(word, { delay: 40 });
     await page.keyboard.press('Enter');
   };
@@ -80,7 +82,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, g
     await expect(a.getByText('The reveal is ready').first()).toBeVisible({ timeout: 40_000 });
     // The inbox says that it is ready, never who won.
     await goto(a, '/inbox');
-    await expect(a.getByText('The reveal is ready').first()).toBeVisible({ timeout: 10_000 });
+    await expect(a.getByText('The reveal is ready').first()).toBeVisible({ timeout: 30_000 });
     await expect(a.getByText(/won Kelp Code/)).toHaveCount(0);
     await shot('inbox', { only: 'a' });
     await open(a, '/');

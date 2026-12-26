@@ -10,3 +10,10 @@ opens the purse. The unit test does not show it, because its stand-in ring is no
 **Wanted:** the ring beside the button instead of in it, or a plain ring without the link.
 
 **Until then** our scenario lets this one message through; it is recognised by the "Raft settings" label.
+
+---
+
+## Answer (integration lead)
+
+Done by the integration lead in `src/kits/meta-home/sections/Header.tsx`: the ring stands beside the Raft's button. The
+`allowErrors` line for "Raft settings for" in your scenario can go.

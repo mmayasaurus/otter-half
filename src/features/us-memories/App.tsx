@@ -71,11 +71,12 @@ function EditRoute({ id }: { id: string }): ReactElement {
 function Chores(): null {
   const { outbox, waiting, byId, pairs, ctx } = useDriftwood();
   const { online } = useConnection();
-  // Send waiting photos when something is waiting, when the connection returns, and when a keepsake shows up.
+  // Send waiting photos when something is waiting, when the connection returns,
+  // when a keepsake shows up, and on a new day (the server takes only so many a day).
   const pending = waiting.filter((i) => !i.failed).length;
   useEffect(() => {
     if (pending > 0 && online) outbox.run().catch(report('sending photos'));
-  }, [outbox, pending, online, byId]);
+  }, [outbox, pending, online, byId, ctx.today]);
 
   // Once a side of mine is open to both, the keepsake itself carries it (4.6), so other features can show it.
   const mirrored = useRef(new Set<string>());

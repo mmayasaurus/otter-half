@@ -11,6 +11,7 @@ export function useSoundscape(): SoundscapeHandle {
       status: state.status,
       playing: state.playing,
       volume: state.volume,
+      stopAfterSec: state.stopAfterSec,
       stopAt: state.stopAt,
       remainingSec: state.remainingSec,
       layers: state.layers,

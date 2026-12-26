@@ -1,6 +1,7 @@
 // The kit's own page. Plain, it shows everything without signing in; signed in, the list at the top is a real
 // shared one, which is what e2e.play.mjs drives on two phones. ?theme=dark, ?mode=item|todo|event and
-// ?only=list|picker preset it. Development only; the app never loads this file.
+// ?only=list|picker preset it; ?floating tries the bar that fixes itself, ?text=200 large text. Development only; the
+// app never loads this file.
 import { StrictMode, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,6 +22,9 @@ type Mode = QuickAddContext['mode'];
 const query = new URLSearchParams(location.search);
 const theme = query.get('theme');
 if (theme) document.documentElement.dataset.theme = theme;
+const text = Number(query.get('text'));
+if (text > 0) document.documentElement.style.fontSize = `${text}%`;
+const floating = query.get('floating') !== null;
 const only = query.get('only');
 const firstMode = query.get('mode');
 
@@ -60,12 +64,16 @@ function Bench({ me, partner, rows, onAdd, onRemove, extra }: {
   extra?: ReactNode;
 }) {
   const [mode, setMode] = useState<Mode>(firstMode === 'todo' || firstMode === 'event' ? firstMode : 'item');
+  const bar = (
+    <AddBar
+      key={mode} mode={mode} me={me} partner={partner} lists={LISTS} suggest={suggest} onAdd={onAdd} floating={floating}
+      label="Add to the list"
+    />
+  );
   return (
-    <Screen
-      title="Plan Kit"
-      footer={<AddBar key={mode} mode={mode} me={me} partner={partner} lists={LISTS} suggest={suggest} onAdd={onAdd} label="Add to the list" />}
-    >
-      <div className="flex flex-col gap-7">
+    <Screen title="Plan Kit" footer={floating ? undefined : bar}>
+      {floating && bar}
+      <div className={floating ? 'flex flex-col gap-7 pb-36' : 'flex flex-col gap-7'}>
         {only !== 'picker' && (
           <Section title="Add bar">
             <SegmentedControl label="Mode" options={['item', 'todo', 'event'] as const} value={mode} onChange={setMode} />

@@ -1,6 +1,6 @@
 // Blind match and overlap ranking: pure logic (spec 4.4).
 import type { BatchOp, Json } from '@/core/sdk';
-import { isSealId, latchId, privateVotesId, yesId } from './ids';
+import { assertSealId, isSealId, latchId, privateVotesId, yesId } from './ids';
 import type { MatchLatchDoc, MatchPrivateDoc, MatchYesDoc, MemberId, OverlapEntry, Vote } from './types';
 
 export interface MatchSnapshot {
@@ -31,6 +31,8 @@ const nums = (m: unknown): NumMap => {
   }
   return out;
 };
+/** Option ids are the feature's own words: 'constructor' is a fine one, so never look them up with `in`. */
+const has = (map: object, id: string): boolean => Object.hasOwn(map, id);
 const byTimeDesc = (at: NumMap) => (a: string, b: string): number => (at[b]! - at[a]!) || (a < b ? -1 : a > b ? 1 : 0);
 const byTimeAsc = (at: NumMap) => (a: string, b: string): number => (at[a]! - at[b]!) || (a < b ? -1 : a > b ? 1 : 0);
 
@@ -49,12 +51,12 @@ export function deriveMatch(snap: MatchSnapshot, optionIds: readonly string[]): 
   for (const id of Object.keys(yes)) myVotes[id] = 'yes';
 
   const matches = Object.keys(matchedAt).sort(byTimeDesc(matchedAt));
-  const unlatched = Object.keys(yes).filter((id) => id in theirYes && !(id in matchedAt)).sort();
-  const newMatches = matches.filter((id) => !(id in seen));
+  const unlatched = Object.keys(yes).filter((id) => has(theirYes, id) && !has(matchedAt, id)).sort();
+  const newMatches = matches.filter((id) => !has(seen, id));
 
   const options = dedupe(optionIds);
-  const undecided = options.filter((id) => !(id in myVotes) && !(id in matchedAt));
-  const laters = options.filter((id) => myVotes[id] === 'later' && !(id in matchedAt)).sort(byTimeAsc(later));
+  const undecided = options.filter((id) => !has(myVotes, id) && !has(matchedAt, id));
+  const laters = options.filter((id) => has(myVotes, id) && myVotes[id] === 'later' && !has(matchedAt, id)).sort(byTimeAsc(later));
   const queue = [...undecided, ...laters];
 
   return {
@@ -64,10 +66,10 @@ export function deriveMatch(snap: MatchSnapshot, optionIds: readonly string[]): 
   };
 }
 
+/** Each option once. A bad id throws: left out silently, the card would be missing from the pile for no visible reason. */
 function dedupe(ids: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const id of ids) if (isSealId(id) && !seen.has(id)) { seen.add(id); out.push(id); }
+  const out = [...new Set(ids)];
+  for (const id of out) assertSealId(id, 'option id');
   return out;
 }
 
@@ -85,7 +87,7 @@ const privatePatch = (c: MatchCtx, patch: Record<string, Json>): BatchOp => ({
 /** One plain batch per vote. Unknown and already-matched options are ignored (empty plan). */
 export function planVote(snap: MatchSnapshot, optionIds: readonly string[], c: MatchCtx, optionId: string, v: Vote | null): BatchOp[] {
   if (!optionIds.includes(optionId) || !isSealId(optionId)) return [];
-  if (typeof nums(snap.latch?.at)[optionId] === 'number') return [];
+  if (has(nums(snap.latch?.at), optionId)) return [];
   const at = (kind: Vote): Json => (v === kind ? c.now : null);
   return [
     yesPatch(c, { yes: { [optionId]: at('yes') } }),

@@ -142,7 +142,7 @@ export const COPY = {
   oneVoyage: '1 voyage',
 
   paceLabel: 'Story pace',
-  paceBeats: 'One beat at a time',
+  paceBeats: 'Beat by beat',
   paceAll: 'All at once',
   tellLabel: 'Tell my partner when I set off',
   tellNote: 'One quiet note, so there is room for a second paddle.',

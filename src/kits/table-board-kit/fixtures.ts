@@ -1,5 +1,6 @@
-// Ten small positions for the bench, the tests and the README (spec section 6).
+// Small positions for the bench, the tests and the README (spec section 6).
 import { at, pitBoard, squareGrid } from './geometry';
+import { pointsBoard } from './riders/points';
 import { applyAnim, rippleFlips } from './scene';
 import type { BoardAnim, BoardProps, EdgeId, Geometry, Mark, MarkKind, Token, Tone } from './types';
 
@@ -45,6 +46,9 @@ export const CHESS_START: Token[] = BACK.flatMap((kind, col): Token[] => {
     { id: name(6), side: 1, cell: at(chessboard, 6, col), kind: 'P' }, { id: name(7), side: 1, cell: at(chessboard, 7, col), kind },
   ];
 });
+
+/** Checkers on one point, bar or tray, from the base up. */
+export const pile = (cell: number, side: 0 | 1, n: number): Token[] => Array.from({ length: n }, (_, stack) => man(`${cell}-${stack}`, side, cell, { stack }));
 
 const pits = (counts: number[]): Token[] => counts.map((count, i) => ({ id: `pit${i}`, cell: i, side: 'neutral', count }));
 
@@ -124,9 +128,16 @@ export const FIXTURES: readonly Fixture[] = [
     marks: [{ cell: STONES[99]?.cell ?? 0, kind: 'last-to' }],
     anims: [{ t: 'place', cell: (100 * 37 + 11) % 169, side: 0 }],
   },
+  {
+    id: 'stack-hit', title: 'Points: onto a stack, a hit, and one goes home', geometry: pointsBoard(), piece: 'checker',
+    tokens: [...pile(5, 0, 5), ...pile(12, 0, 7), ...pile(7, 0, 3), ...pile(3, 1, 1), ...pile(18, 1, 5), ...pile(11, 1, 5), ...pile(26, 0, 1)],
+    anims: [
+      { t: 'move', token: '12-6', to: 5 }, { t: 'move', token: '7-2', to: 3 }, { t: 'move', token: '3-0', to: 25, with: true, delay: 180 }, { t: 'move', token: '5-3', to: 26 },
+    ],
+  },
 ];
 
-/** The tenth: one line that closes two boxes. */
+/** And one for lines: one line that closes two boxes. */
 export const TWO_BOXES: { rows: number; cols: number; edges: Record<EdgeId, 0 | 1 | 'neutral'>; boxes: (0 | 1 | null)[]; line: EdgeId; closes: number[] } = {
   rows: 5, cols: 5,
   edges: {

@@ -13,3 +13,6 @@ bumpStat('meta.wake.reactions', 1, { for: 'raft' });  // a member's first reacti
 
 **Workaround in place:** none needed. An unknown counter reads 0 and its number is never picked, so the report chooses
 among the other sources.
+
+**Settled for this kit:** `meta-notify` answered in `meta-notify--wake-counters.md`. The report now reads
+`useWakeTotals()` from `@/core/feed`; no stat is needed here. The Keystone "Cheer Squad" is between the other two kits.

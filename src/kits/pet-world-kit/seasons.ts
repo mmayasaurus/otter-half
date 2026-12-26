@@ -26,7 +26,7 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'lantern-float', name: 'Lantern Float', season: 'stormlight',
     blurb: 'Long nights, sheltered water, kelp-bulb lanterns set drifting with a wish each.',
-    steps: steps('lantern-float'),
+    steps: /* @__PURE__ */ steps('lantern-float'),
     lines: [
       'Stormlight. The lee side of the kelp is the popular side today.',
       'Somebody has hung a lantern on the last stalk. It is swinging, but it is lit.',
@@ -37,7 +37,7 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'welling-table', name: 'The Welling Table', season: 'welling',
     blurb: 'The cold water brings the food. Everybody eats. The kelp gets ideas.',
-    steps: steps('welling-table'),
+    steps: /* @__PURE__ */ steps('welling-table'),
     lines: [
       'The Welling is in. You can taste the green.',
       'The kelp is taller than it was this morning. It is trying not to look smug.',
@@ -48,7 +48,7 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'high-canopy', name: 'High Canopy', season: 'longlight',
     blurb: 'The kelp at its thickest and the evenings at their longest.',
-    steps: steps('high-canopy'),
+    steps: /* @__PURE__ */ steps('high-canopy'),
     lines: [
       'Longlight: the sun is taking its time, and so can you.',
       'The canopy is so thick today that a small crab is walking across it.',
@@ -59,7 +59,7 @@ export const SEASONS: SeasonDef[] = [
   {
     id: 'wrack-fair', name: 'Wrack Fair', season: 'gathering',
     blurb: 'The lowest tides of the year leave the best tideline.',
-    steps: steps('wrack-fair'),
+    steps: /* @__PURE__ */ steps('wrack-fair'),
     lines: [
       'The Gathering has left a good line on the beach this morning.',
       'Everything is collecting: leaves, feathers, birds on wires, thoughts.',

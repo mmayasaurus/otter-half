@@ -11,11 +11,12 @@ export const PAIR_WIDTH: Record<PairScene, number> = { 'side-by-side': 112, 'hig
 interface Side { x: number; pose: Pose; expression: Expression; handF?: [number, number]; prop?: Prop }
 export const PAIR_SCENES: Record<PairScene, [Side, Side]> = {
   'side-by-side': [{ x: 0, pose: 'idle', expression: 'calm' }, { x: 48, pose: 'idle', expression: 'calm' }],
-  'high-paw': [{ x: 6, pose: 'cheer', expression: 'grin', handF: [50, 17] }, { x: 42, pose: 'cheer', expression: 'grin', handF: [50, 17] }],
+  // Each paw stops short of the middle by almost its own radius, so palm meets palm and both paws show.
+  'high-paw': [{ x: 3, pose: 'cheer', expression: 'grin', handF: [50.3, 17] }, { x: 45, pose: 'cheer', expression: 'grin', handF: [50.3, 17] }],
   'pulling': [{ x: 0, pose: 'pull', expression: 'determined' }, { x: 64, pose: 'pull', expression: 'determined' }],
   'one-holds': [{ x: 0, pose: 'ready', expression: 'determined', prop: 'coil' }, { x: 50, pose: 'sit', expression: 'calm', prop: 'biscuit' }],
 };
-/** Where the two paws meet in 'high-paw', in scene units. */
+/** Where the two palms touch in 'high-paw', in scene units. */
 export const PAW_MEET: readonly [number, number] = [56, 17];
 
 export interface PairInput {
@@ -23,7 +24,10 @@ export interface PairInput {
   tension: number; lit: boolean; animate: boolean; uid: string;
 }
 
-export const lineSag = (tension: number): number => Math.round(((100 - Math.min(100, Math.max(0, tension))) * 6) / 100);
+/** What a line of unknown tension looks like. */
+export const TENSION = 60;
+export const lineSag = (tension: number): number =>
+  Math.round(((100 - Math.min(100, Math.max(0, Number.isNaN(tension) ? TENSION : tension))) * 6) / 100);
 
 function pullLine(i: PairInput): { defs: SvgNode[]; back: SvgNode[]; line: SvgNode[] } {
   const [hx, hy] = POSE_TABLE.pull.handF;
@@ -81,7 +85,9 @@ export function composePair(i: PairInput): SvgNode {
   ];
   if (pull) children.push(...pull.line, wrap(a, 0, [gripTail(i.animate)]), wrap(b, 1, [gripTail(i.animate)]));
   if (i.scene === 'high-paw') {
-    children.push(g(`translate(${PAW_MEET[0]} ${PAW_MEET[1] - 5})`, moving(i.animate, 'twinkle', [
+    // Over the faces: a long beak would hide the very thing the picture is about.
+    for (const [r, k] of [[a, 0], [b, 1]] as const) children.push(wrap(r, k, moving(i.animate, 'hop', r.paw)));
+    children.push(g(`translate(${PAW_MEET[0]} ${PAW_MEET[1] - 7})`, moving(i.animate, 'twinkle', [
       n('path', { 'd': SPARKLE, 'transform': 'scale(1.25)', 'fill': '#FFE08A', 'stroke': '#8A5A12', 'stroke-width': 0.9 }),
       n('path', { 'd': 'M-8-2-6.6-1.4M8-2 6.6-1.4M-5.4-6.4-4.4-5.2M5.4-6.4 4.4-5.2', 'fill': 'none', 'stroke': '#E2B13C', 'stroke-width': 1.2 })])));
   }

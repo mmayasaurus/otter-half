@@ -228,6 +228,11 @@ export function itemRules(w: Walk, core: CorePack, chapters: readonly ChapterPac
   }
 }
 
+export function banterRules(w: Walk, core: CorePack, chapters: readonly ChapterPack[]): void {
+  for (const [at, sets] of [['core', core.banter] as const, ...chapters.map((p) => [p.id, p.banter ?? []] as const)])
+    for (const s of sets) if (!s.exchanges.some((x) => !x.a && !x.b)) w.add(`${at}.banter.${s.id}`, 'banter.fallback', 'one exchange must suit anybody: leave out both a and b');
+}
+
 export function knackRules(w: Walk, core: CorePack): void {
   for (const tier of [1, 2, 3]) {
     const tags = live(core.knacks).filter((k) => k.tier === tier).map((k) => k.tag);

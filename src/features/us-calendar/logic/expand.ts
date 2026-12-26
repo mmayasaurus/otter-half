@@ -1,6 +1,6 @@
 // Repeating events are never materialised: occurrences are worked out on read (spec 4.2, 4.4).
 import {
-  addDays, clampMonthDay, diffDays, normalizeRepeat, occurrencesBetween,
+  addDays, clampMonthDay, diffDays, firstOccurrence, normalizeRepeat, occurrencesBetween,
 } from '@/kits/us-plan-kit';
 import {
   EXPAND_CAP, exceptionId, type CalEvent, type CalException, type EventFields, type LocalDay, type Occ, type OccPatch, type OccState,
@@ -148,11 +148,16 @@ export function nextOccDay(ev: Row<CalEvent>, exceptions: readonly Row<CalExcept
 
 const isLastOfMonth = (d: LocalDay): boolean => addDays(d, 1).slice(5, 7) !== d.slice(5, 7);
 
-/** Keeps the invariant of a series: its day is the rule's anchor and is itself an occurrence. */
-export function normalizeSeries(day: LocalDay, endDay: LocalDay | null | undefined, rule: Rule): { day: LocalDay; endDay: LocalDay | null; repeat: Rule } {
+/**
+ * Keeps the invariant of a series: its day is the rule's anchor and is itself an occurrence. Null when the rule ends
+ * before its first one.
+ */
+export function normalizeSeries(
+  day: LocalDay, endDay: LocalDay | null | undefined, rule: Rule,
+): { day: LocalDay; endDay: LocalDay | null; repeat: Rule } | null {
   const anchored = normalizeRepeat({ ...rule, anchor: day }) as Rule;
-  // Eight years covers every rule a picker can make, 29 February included.
-  const first = occurrencesBetween(anchored, day, addDays(day, 366 * 8), 1)[0] ?? day;
+  const first = firstOccurrence(anchored, day);
+  if (!first) return null;
   const span = Math.max(0, diffDays(endDay ?? day, day));
   return { day: first, endDay: span > 0 ? addDays(first, span) : null, repeat: { ...anchored, anchor: first } };
 }
@@ -186,7 +191,9 @@ export type PatternChange =
   /** what has already happened stays: the old event ends on `until`, a new one carries on */
   | ({ mode: 'split'; until: LocalDay; resets: string[] } & SeriesShape)
   /** the series is over, so there is nothing left to move */
-  | { mode: 'finished' };
+  | { mode: 'finished' }
+  /** the new rhythm would end before its first one */
+  | { mode: 'empty' };
 
 /**
  * "Every one": what happens to the pattern when the form, opened on `occDay`, is saved. `change.day` is that
@@ -206,18 +213,21 @@ export function planPatternChange(
   if (change.repeat && same && delta === 0) {
     return { mode: 'place', day: e.day, endDay: end(e.day), repeat: withUntil(rule, change.repeat.until), resets: [] };
   }
-  const shape = (base: LocalDay, single: LocalDay): SeriesShape => (change.repeat
+  const shape = (base: LocalDay, single: LocalDay): SeriesShape | null => (change.repeat
     ? normalizeSeries(base, end(base), same ? withUntil(moved, change.repeat.until) : change.repeat)
     : { day: single, endDay: end(single), repeat: null });
   const live = exceptions.filter((x) => x.data.eventId === event.id && x.data.deletedAt == null);
   if (e.day >= today) {
-    return { mode: 'place', ...shape(addDays(e.day, delta), change.day), resets: live.map((x) => x.id) };
+    const next = shape(addDays(e.day, delta), change.day);
+    return next ? { mode: 'place', ...next, resets: live.map((x) => x.id) } : { mode: 'empty' };
   }
-  const cut = occurrencesBetween(rule, today, addDays(today, 366 * 8), 1)[0];
+  const cut = firstOccurrence(rule, today);
   if (!cut) return { mode: 'finished' };
   const base = addDays(cut, delta);
+  const next = shape(base, change.day >= today ? change.day : base);
+  if (!next) return { mode: 'empty' };
   return {
-    mode: 'split', until: addDays(cut, -1), ...shape(base, change.day >= today ? change.day : base),
+    mode: 'split', until: addDays(cut, -1), ...next,
     resets: live.filter((x) => x.data.occDay >= cut).map((x) => x.id),
   };
 }

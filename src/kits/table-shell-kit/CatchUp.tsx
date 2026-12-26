@@ -25,7 +25,7 @@ export function CatchUpBar({ by, lines, step, total, onSkip }: CatchUpBarProps):
   const [first, second] = lines;
   const more = lines.length - 2;
   return (
-    <div className="flex min-h-[72px] items-center gap-3 border-t border-line bg-tone-soft px-3 py-1.5" data-catchup={`${step + 1}/${total}`}>
+    <div className="flex h-[72px] items-center gap-3 border-t border-line bg-tone-soft px-3" data-catchup={`${step + 1}/${total}`}>
       <MoverFace by={by} size={44} />
       <div className="min-w-0 flex-1">
         <div key={`${step}${first ?? ''}`} className="ts-fade">

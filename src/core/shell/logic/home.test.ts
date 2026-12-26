@@ -56,6 +56,9 @@ describe('wallet', () => {
     expect(walletGain(base, { ...base, xp: 60 })).toBeNull();
     expect(walletGain(base, { shells: 12, pearls: 2, xp: 120, level: 3 })).toEqual({ shells: 2, pearls: 1, xp: 70, levelUp: 3 });
   });
+  it('does not announce the whole purse on a phone that sees it for the first time', () => {
+    expect(walletGain({ shells: 0, pearls: 0, xp: 0, level: 1 }, { shells: 305, pearls: 2, xp: 400, level: 3 })).toBeNull();
+  });
   it('writes the gain', () => {
     expect(gainText({ shells: 5, pearls: 0, xp: 0, levelUp: null })).toBe('+5 Shells');
     expect(gainText({ shells: 1, pearls: 1, xp: 0, levelUp: null })).toBe('+1 Shell and 1 Pearl');

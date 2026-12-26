@@ -35,6 +35,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload })
     await expect(a.getByText('Nothing stayed under. Every everyday word found.')).toBeVisible();
     await goto(a, `${base}/archive`);
     await expect(a.getByText('King Tide').first()).toBeVisible();
+    await expect(a.locator('dl > div').filter({ hasText: 'Days we both played' })).toContainText('1'); // not the new day too
     await shot('archive', { only: 'a' });
 
     await goto(b, `${base}/replay/${old}`);
@@ -50,7 +51,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload })
     await b.getByRole('menuitem', { name: "Show what's left" }).click();
     await button(b, "Show what's left").click();
     await expect(b.getByTestId('left-words')).toBeVisible();
-    await shot('replay', { only: 'b', fullPage: true });
+    await shot('replay', { only: 'b' });
   });
 
   await step('a ring made for B, with a word no dictionary knows', async () => {
@@ -116,6 +117,6 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload })
     }
     await goto(b, '/');
     await b.waitForTimeout(1500);
-    await shot('home', { only: 'b', fullPage: true });
+    await shot('home', { only: 'b' });
   });
 }

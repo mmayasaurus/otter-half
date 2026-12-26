@@ -6,7 +6,7 @@ import type { BotChooser, NewMatchOptions, Seat, TableError, TableEvent } from '
 import { confirmDialog } from '@/core/ui';
 import { NewMatchSheet } from './NewMatchSheet';
 import { PlaySurface } from './PlaySurface';
-import { IDLE, TableLobby } from './TableLobby';
+import { IDLE, TableLobby, useStillGame } from './TableLobby';
 import { LAST, NO_CHOICES, rememberChoice } from './newMatch';
 import { Curtain } from './small/Curtain';
 import { SHELL_MODES } from './types';
@@ -87,7 +87,7 @@ function useCreate<S, M, E extends TableEvent, O>(
 
 function LobbyRoute<S, M, E extends TableEvent, O>({ def, route, tideOut }: RouteProps<S, M, E, O> & { tideOut: boolean }): ReactElement {
   const { link, go } = route;
-  const solo = useSoloSession(def.game, 'main', IDLE as never);
+  const solo = useSoloSession(useStillGame(def.game), 'main', IDLE as never);
   // An open sheet has its own step in the history. `?new=1` therefore becomes state here and leaves the address, or Back
   // from the match would land on the sheet again.
   const [sheet, setSheet] = useState<{ open: boolean; link?: TableLink }>({ open: false });

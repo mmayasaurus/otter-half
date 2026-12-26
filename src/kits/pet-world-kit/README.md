@@ -7,7 +7,8 @@ and the shared logs behind them. A kit: it has no screen of its own.
 Spec: `docs/specs/pet/pet-world-kit.md`. Everything is imported from `@/kits/pet-world-kit`.
 
 Gallery (no sign-in): `http://127.0.0.1:5173/src/kits/pet-world-kit/dev/demo.html`, with
-`?view=places|tides|neighbours|finds|facts|stories|world`, `&theme=dark`, `&place=old-pilings`, `&from=4`, `&still=1`.
+`?view=places|tides|neighbours|finds|facts|stories|world`, `&theme=dark`, `&place=old-pilings`, `&from=4`, `&still=1`. For stories also
+`&hour=night` and `&left=tg-tall-hall` (every other find of that place has been seen).
 
 ## What is inside
 
@@ -116,7 +117,7 @@ unlockFact(id, via?: string): Promise<{ isNew: boolean }>
 composeVoyageStory(ctx: StoryContext, pack: WorldPack): VoyageStory    // pure: same context, same story
 useStoryInputs(): { ready, seen, usage, owned }                        // the shared part of the context
 commitStory(seed: string, story: VoyageStory, crew: MemberId[]): Promise<{ newDiscovery, newFacts }>
-fillBlank(stem: string, answer: string): string                        // one line, at most 60 characters
+fillBlank(stem: string, answer: string): string                        // one line, at most 60 characters, ends once
 crewMember(otter: OtterProfile, aboard, packed?): CrewMember
 SATCHEL_ITEMS: SatchelItem[]
 availableSatchelItems(coupleTides: number): SatchelItem[]
@@ -142,6 +143,14 @@ const story = composeVoyageStory({
 3. Then call `commitStory` once. It records the find, the facts and the line usage that keeps openings fresh.
 4. Granting `keepsakeItemId`, `sideFinds` and the postcard, and applying reply traits, is the feature's job.
 
+**Light.** A story never puts the sun in the night or the stars in the day. Texts that only work in one of them carry
+`light: 'sun' | 'dark'`; dusk counts as both. Finds that suit the launch hour come first. When only the others are left,
+the find opens with a short sentence that lets time pass ("... stayed out until the sun came up to join in."), so the
+opening and the art, both at the launch hour, stay true, and all eight finds can be reached at any hour.
+
+**`fillBlank`** never cuts a joined emoji or an accent in half, and ends the sentence once: "wow!" gives "It was wow!",
+"wet." gives "It was wet.", and an answer typed with quotes is not quoted twice.
+
 `beats` and `beatKinds` run in parallel: draw a `NeighbourArt` beside the `neighbour` beat and a `DiscoveryGlyph`
 beside the `discovery` beat.
 
@@ -159,7 +168,8 @@ evaluateCoves(rows, counts): { toFind: string[]; ready: string[] }     // pure
 ```
 
 Call `syncHiddenCoves` when a count changes, or once when your screen opens. `reviveCove` needs a connection. It
-pays exactly once for the couple: the cove's items to the Raft, 1 Pearl, 30 xp and one feed post. Of two phones
+pays exactly once for the couple: the cove's items to the Raft, 1 Pearl, 30 xp (shown in the ledger as "Word back from
+Thimble Cove") and one feed post. Of two phones
 tapping together one gets the `items`, the other `{ ok: true, items: [] }`. Without signal it is
 `{ ok: false, items: [] }`: say that the cove will hear you once you are back in signal.
 
@@ -193,10 +203,19 @@ Read them through the hooks, never directly.
   art markup, and `content.test.ts`, the lint for every string. Run them with `node scripts/check.mjs pet-world-kit`.
 - `e2e.play.mjs`: two real phones on `dev/live.html`. Run it with `node scripts/play.mjs pet-world-kit`.
 
-To add content, write it in `pack/` or the definition files and raise the counts at the top of `content.test.ts`.
+To add content, write it in `pack/` or the definition files and raise the counts at the top of `content.test.ts`. The
+lint also holds every sentence under 25 words, and asks for a `light` tag on any text with sun, moon, stars or night in it.
+
+## Size
+
+The texts of the pack are a separate chunk of about 25 kB (gzip), loaded on demand. The rest is about 50 kB if you use all
+of it, 24 kB for the portraits and neighbours, and 3 kB for the clock alone. Keep it that way: top-level `new Map(...)`,
+`.map(...)` and helper calls in data files need `/* @__PURE__ */`, or every page that wants the time also gets the neighbours.
 
 ## Where this differs from the spec
 
+- **Light tags, the time-passing sentence, `fillBlank` endings, the ledger text and a few example lines** are new or changed.
+  The wording for the spec is in `docs/requests/pet-world-kit--spec-amendments.md`.
 - **Own seasons.** The Cove's seasons follow the hemisphere and are worked out here; `@/core` has no almanac to share.
 - **`opinionLine`** fills its tokens with this kit's `fillLine`, the same code as the stories, not the otter kit's `pronounFill`.
 - **`PronounSet`** has optional `plural` and `nameOnly`, so the otter kit's "name only" choice works in stories.

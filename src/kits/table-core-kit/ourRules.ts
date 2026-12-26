@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { NAME_MAX } from './machine';
 import { getPort, usePortCollection } from './port';
 import { normalizeRules } from './rules';
-import type { ModuleId, OurRulesDoc, RuleSpec } from './types';
+import type { MemberId, ModuleId, OurRulesDoc, RuleSpec, ServerTime } from './types';
 
 export const RULES = 'table-core-kit.rules';
 
@@ -12,6 +12,9 @@ export interface OurRules<O> {
   name?: string;
   presetId?: string;
   saved: boolean;
+  /** Who saved them last, and when. */
+  updatedBy?: MemberId;
+  updatedAt?: ServerTime;
   save(r: O, name?: string, presetId?: string): Promise<void>;
 }
 
@@ -38,6 +41,7 @@ export function useOurRules<O>(game: ModuleId, specs: RuleSpec<O>[]): OurRules<O
     () => ({
       rules: normalizeRules(specs, stored?.rules),
       saved: stored !== undefined,
+      ...(stored ? { updatedBy: stored.updatedBy, updatedAt: stored.updatedAt } : {}),
       ...(stored?.name ? { name: stored.name } : {}),
       ...(stored?.presetId ? { presetId: stored.presetId } : {}),
       save,

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import { db, now } from '@/core/sdk';
 import { allowed, isSession } from './consent';
-import { MAX_CHAIN, baseId, holdId, memberTag, resolveDeal, shardOf, slotOf, swapId } from './deals';
+import { MAX_CHAIN, baseId, holdId, memberTag, released, resolveDeal, shardOf, slotOf, swapId } from './deals';
 import type { DealDoc, MadeWith, Resolved, ResolvedCard, SwapDoc } from './deals';
 import { dealBase, pickSwap, settingOf } from './dealer';
 import type { Dealt } from './dealer';
@@ -44,10 +44,12 @@ export function showable(card: ResolvedCard, resolved: Pick<Resolved, 'cap'>, ki
   return allowed(card.card.prompt, { cap: cap as 1 | 2 | 3 | 4, topicsOn: kit.topicsOn, mutes: kit.mutes, retired: kit.retired });
 }
 
-/** A card that has to stay is covered on this phone, unless I answered it myself or it was only retired afterwards. */
-function covered(card: ResolvedCard, resolved: Pick<Resolved, 'cap'>, kit: Kit): boolean {
-  if (kit.me && card.holdTags.includes(memberTag(kit.me.id, kit.members))) return false;
-  return !showable(card, resolved, { ...kit, retired: card.held ? [] : kit.retired });
+/** Why a card that has to stay is covered on this phone. Never when I answered it myself, or when it was retired after someone did. */
+function covered(card: ResolvedCard, resolved: Pick<Resolved, 'cap'>, kit: Kit): DealtCard['veiledFor'] {
+  if (kit.me && card.holdTags.includes(memberTag(kit.me.id, kit.members))) return undefined;
+  const open = { ...kit, retired: [] };
+  if (!showable(card, resolved, open)) return showable(card, { cap: 4 }, open) ? 'depth' : 'topic';
+  return !card.held && !showable(card, resolved, kit) ? 'retired' : undefined;
 }
 
 interface Slot { ref: DealRef; slot: string; shard: string }
@@ -173,14 +175,17 @@ export function useDeal(ref: DealRef | null, opts: DealOptions | SessionOptions 
 
   const cards = useMemo<DealtCard[]>(() => {
     if (!ready || !at || !resolved) return [];
-    return resolved.cards.map((c) => ({
-      index: c.index, prompt: c.card.prompt, source: c.card.source, at: c.at, held: c.held,
-      veiled: covered(c, resolved, kit) && !unveiled.has(veilKey(at.slot, c)),
-      swapsLeft: c.held || !content.ready ? 0 : c.swapsLeft,
-      ...(c.card.role ? { role: c.card.role } : {}), ...(c.card.askedBy ? { askedBy: c.card.askedBy } : {}),
-      ...(c.card.askedFor ? { askedFor: c.card.askedFor } : {}), ...(c.card.echoOf ? { echoOf: c.card.echoOf } : {}),
-      ...(c.card.vars ? { vars: c.card.vars } : {}),
-    }));
+    return resolved.cards.map((c) => {
+      const why = unveiled.has(veilKey(at.slot, c)) ? undefined : covered(c, resolved, kit);
+      return {
+        index: c.index, prompt: c.card.prompt, source: c.card.source, at: c.at, held: c.held,
+        veiled: why !== undefined, ...(why ? { veiledFor: why } : {}),
+        swapsLeft: c.held || !content.ready ? 0 : c.swapsLeft,
+        ...(c.card.role ? { role: c.card.role } : {}), ...(c.card.askedBy ? { askedBy: c.card.askedBy } : {}),
+        ...(c.card.askedFor ? { askedFor: c.card.askedFor } : {}), ...(c.card.echoOf ? { echoOf: c.card.echoOf } : {}),
+        ...(c.card.vars ? { vars: c.card.vars } : {}),
+      };
+    });
     // `unveils` is not read here: it says the unveiled set has changed
   }, [ready, at, resolved, kit, content.ready, unveils]);
 
@@ -234,13 +239,19 @@ function dealActions(at: Slot | null, exclude: readonly string[] | undefined, bu
       if (!at || !s?.kit.me || !card) return;
       const tag = memberTag(s.kit.me.id, s.kit.members);
       if (card.holdTags.includes(tag)) return;
-      db.set<DealDoc>(at.shard, holdId(at.slot, index, tag), {
-        k: 'hold', slot: at.slot, index, at: Math.max(now(), card.at), promptId: card.card.prompt.id,
+      const id = holdId(at.slot, index, tag);
+      const old = db.get<DealDoc>(at.shard, id)?.data;
+      const was = old?.k === 'released' ? old.was : released(old, now())?.was;  // earlier holds stay on record
+      db.set<DealDoc>(at.shard, id, {
+        k: 'hold', slot: at.slot, index, at: Math.max(now(), card.at), promptId: card.card.prompt.id, ...(was?.length ? { was } : {}),
       }).catch(report('holding a card'));
     },
     release: (index: number): void => {
       const { me, members } = readKit();
-      if (at && me) db.del(at.shard, holdId(at.slot, index, memberTag(me.id, members))).catch(report('releasing a card'));
+      if (!at || !me) return;
+      const id = holdId(at.slot, index, memberTag(me.id, members));
+      const doc = released(db.get<DealDoc>(at.shard, id)?.data, now());
+      if (doc) db.set<DealDoc>(at.shard, id, doc).catch(report('releasing a card'));
     },
     isCurrent: (index: number, promptId: string): boolean => {
       const card = current()?.resolved.cards[index];

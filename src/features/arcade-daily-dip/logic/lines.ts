@@ -14,7 +14,8 @@ export interface LineFacts {
   iWasLater: boolean;
   /** Equal scores. */
   level: boolean;
-  halves?: { mine: number; theirs: number };
+  /** How far apart the two dips are on the 20..100 scale, counted past its ends too. */
+  gap?: number;
   /** The band of the pair score; undefined when the day has none. */
   band?: TideBand;
 }
@@ -26,7 +27,7 @@ export function lineSetFor(f: LineFacts): LineSet {
   if (!f.band) return 'unrated';
   if (f.late) return f.iWasLater ? 'late-me' : 'late';
   if (f.level) return 'dead-heat';
-  if (f.halves && Math.abs(f.halves.mine - f.halves.theirs) <= CLOSE) return 'close';
+  if (f.gap !== undefined && f.gap <= CLOSE) return 'close';
   return f.band;
 }
 

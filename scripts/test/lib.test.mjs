@@ -170,6 +170,12 @@ test('extractPair understands the usual answer shapes', () => {
   assert.throws(() => extractPair(null), /JSON object/);
 });
 
+test('neighbourNoise: a screen that was left out of the build says how to include it', () => {
+  const text = 'Error: [unfinished features/us-chat] the screen of us-chat was left out of this private build to save time: …';
+  assert.equal(neighbourNoise({ kind: 'uncaught error', text }, 'us-lists'), 'features/us-chat: not in this build, name it in the scenario');
+  assert.equal(neighbourNoise({ kind: 'uncaught error', text }, 'us-chat'), null);
+});
+
 test('settledPrefs: two partners have met before; a Raft of one still gets its welcome', () => {
   const members = [{ id: 'm1', name: 'Avery', token: 'ta' }, { id: 'm2', name: 'Blake', token: 'tb' }];
   assert.deepEqual(settledPrefs(extractPair({ spaceId: 's1', members })), { 'shell.partnerSeen.s1': true });

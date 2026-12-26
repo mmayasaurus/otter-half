@@ -45,7 +45,7 @@ export function useLaunchShare(deck: SharedDeckDoc | undefined): void {
 /** Tells the player how a refused write went; true when it went through. */
 function tell(result: WriteResult): boolean {
   if (result === 'ok') return true;
-  toast(result === 'offline' ? copy.shared.offline : copy.shared.changed, { tone: 'warn', key: 'rw-shared' });
+  toast(result === 'offline' ? copy.shared.unsent : copy.shared.changed, { tone: 'warn', key: 'rw-shared' });
   return false;
 }
 
@@ -87,12 +87,11 @@ function Summary({ deck, me, partner }: { deck: SharedDeckDoc; me: Member; partn
       <p className="mb-3 text-sm text-ink-2">{copy.shared.jointScore}</p>
       {deck.record && <p className="mb-3"><Badge tone="shell">{copy.shared.launchedRecord}</Badge></p>}
       <dl className="grid grid-cols-2 gap-2">
-        <Fact label={me.name}>{deck.placedBy[seat]}</Fact>
-        <Fact label={partner.name}>{deck.placedBy[otherSeat(seat)]}</Fact>
+        <Fact label={copy.shared.laidBy(me.name)}>{deck.placedBy[seat]}</Fact>
+        <Fact label={copy.shared.laidBy(partner.name)}>{deck.placedBy[otherSeat(seat)]}</Fact>
         <Fact label={copy.shared.sections}>⛵ {deck.core.lashes}</Fact>
         <Fact label={copy.shared.bestChain}>{deck.core.bestChain}</Fact>
       </dl>
-      <p className="mt-2 text-xs text-ink-2">{copy.shared.bundlesNote}</p>
     </Card>
   );
 }

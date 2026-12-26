@@ -29,7 +29,7 @@ const TONE = {
 function Action({ icon, label, sub, done, tone = 'plain', pulse, onClick }: ActionProps): ReactNode {
   return (
     <button type="button" onClick={onClick}
-      className={cx('relative flex min-h-[5.5rem] min-w-[6.5rem] flex-1 basis-[6.5rem] flex-col items-center justify-center gap-1 rounded-card border px-2 py-2.5 text-center shadow-card transition-transform duration-[120ms] ease-squish active:scale-95 focus-visible:outline-3 focus-visible:outline-tone', TONE[tone], pulse && 'scale-[1.03]')}>
+      className={cx('relative flex min-h-[5.5rem] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-card border px-2 py-2.5 text-center shadow-card transition-transform duration-[120ms] ease-squish active:scale-95 focus-visible:outline-3 focus-visible:outline-tone', TONE[tone], pulse && 'scale-[1.03]')}>
       <span className="text-2xl leading-none" aria-hidden="true">{icon}</span>
       <span className="text-sm leading-tight font-bold [overflow-wrap:anywhere]">{label}</span>
       {(sub || done) && (
@@ -76,7 +76,7 @@ export function QuickActions(): ReactNode {
   };
 
   return (
-    <div className="flex flex-wrap justify-center gap-2.5">
+    <div className="flex justify-center gap-2.5">
       {fluff && <Action icon="🫧" label={S.qaFluff} sub={fluffed ? S.qaAgain : S.qaFluffSub} done={fluffed} onClick={() => nav.open(fluff.feature, fluff.sub)} />}
       <Action icon="💨" label={S.qaBreath} sub={breathed ? S.qaAgain : breath ? S.qaBreathSub : S.qaBreathSubBuiltIn} done={breathed}
         onClick={() => (breath ? nav.open(breath.feature, breath.sub) : nav.go('/breathe'))} />

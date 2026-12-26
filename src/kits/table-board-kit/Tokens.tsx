@@ -1,14 +1,15 @@
 // The one layer of pieces. At rest it draws the View's tokens; during a run it draws the animator's scene.
-import { memo, useLayoutEffect, useRef, type ReactElement, type ReactNode } from 'react';
+import { memo, useContext, useLayoutEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { isChessKind } from './chess';
 import type { Extra } from './controller';
 import { cellOf, flipPoint } from './geometry';
+import type { Place } from './places';
 import { pitRadii } from './Ground';
-import { start, type Motion } from './motion';
+import { LookContext } from './look-context';
+import { start, type Motion, type Point } from './motion';
 import { PawArt } from './Paw';
 import { Pebble, Pebbles } from './Pebbles';
 import { Checker, ChessPiece, Disc, Stone } from './pieces';
-import { stackSpot } from './riders/points';
 import { countOf } from './scene';
 import type { BoardProps, BoardTheme, Cell, Geometry, Token } from './types';
 
@@ -37,9 +38,12 @@ interface TokenViewProps {
   cell: Cell;
   x: number;
   y: number;
-  /** From the piece to the place of its count numeral, for pits and tall stacks. */
-  tag: readonly [number, number] | null;
-  numeral: string | null;
+  /** From the piece to the place of its own count, which pits and counted pieces have. */
+  tagX: number;
+  tagY: number;
+  count: string | null;
+  /** Pieces in the stack below this one, when they are too many to see. */
+  height: string | null;
   theme: BoardTheme;
   px: number;
   upsideDown: boolean;
@@ -48,6 +52,19 @@ interface TokenViewProps {
   motion: Motion | undefined;
   fallback: PieceKind;
   render: BoardProps['renderToken'];
+}
+
+/** How many stand here, on a plain face over the rings: at 25 px a figure among them could not be read. */
+function StackCount({ token, text }: { token: Token; text: string }): ReactElement | null {
+  const look = useContext(LookContext);
+  if (!look) return null;
+  const ink = look.style[token.side === 'neutral' ? 'dark' : look.tones[token.side]];
+  return (
+    <g data-tb-height="">
+      <circle r={37} fill={ink.body} />
+      <text y={21} textAnchor="middle" fontSize={text.length > 1 ? 52 : 60} fontWeight={800} className="font-body tabular-nums" fill={ink.edge}>{text}</text>
+    </g>
+  );
 }
 
 const TokenView = memo(function TokenView(p: TokenViewProps): ReactElement {
@@ -65,24 +82,29 @@ const TokenView = memo(function TokenView(p: TokenViewProps): ReactElement {
     art = <Pebbles count={p.lifted ? 0 : countOf(token)} seed={token.cell} rx={rx} ry={ry} numeral={false} />;
   } else art = <KitArt token={token} fallback={p.fallback} />;
   const turn = `${pit ? '' : `scale(${Math.round((cell.r / 42) * 1000) / 1000})`}${p.upsideDown ? ' rotate(180)' : ''}`;
+  const count = p.count !== null && (
+    <text
+      data-tb-count="" x={p.tagX} y={p.tagY + 14} textAnchor="middle" fontSize={40} fontWeight={800} className="font-body tabular-nums"
+      fill={p.theme.line} opacity={p.count === '0' ? 0.55 : 1} {...(pit ? {} : { stroke: p.theme.ground, strokeWidth: 9, strokeLinejoin: 'round', style: { paintOrder: 'stroke' } })}
+    >
+      {p.count}
+    </text>
+  );
   return (
     <g data-tb-token={token.id} data-tb-at={token.cell} data-tb-side={token.side} transform={`translate(${p.x} ${p.y})`} opacity={p.dim ? 0.35 : undefined}>
-      <g ref={mover}><g transform={turn || undefined}>{art}</g></g>
-      {p.numeral !== null && p.tag && (
-        <text
-          data-tb-count="" x={p.tag[0]} y={p.tag[1] + 14} textAnchor="middle" fontSize={40} fontWeight={800} className="font-body tabular-nums"
-          fill={p.theme.line} opacity={p.numeral === '0' ? 0.55 : 1} {...(pit ? {} : { stroke: p.theme.ground, strokeWidth: 9, strokeLinejoin: 'round', style: { paintOrder: 'stroke' } })}
-        >
-          {p.numeral}
-        </text>
-      )}
+      <g ref={mover}>
+        <g transform={turn || undefined}>{art}</g>
+        {!pit && count}
+        {p.height !== null && <StackCount token={token} text={p.height} />}
+      </g>
+      {pit && count}
     </g>
   );
 }, (a, b) => {
   const s = a.token;
   const t = b.token;
   return s.id === t.id && s.cell === t.cell && s.side === t.side && s.kind === t.kind && s.count === t.count && s.crowned === t.crowned && s.stack === t.stack
-    && a.cell === b.cell && a.x === b.x && a.y === b.y && a.tag?.[0] === b.tag?.[0] && a.tag?.[1] === b.tag?.[1] && a.numeral === b.numeral
+    && a.cell === b.cell && a.x === b.x && a.y === b.y && a.tagX === b.tagX && a.tagY === b.tagY && a.count === b.count && a.height === b.height
     && a.theme === b.theme && a.upsideDown === b.upsideDown && a.dim === b.dim && a.lifted === b.lifted && a.motion === b.motion
     && a.fallback === b.fallback && a.render === b.render && (a.render === undefined || a.px === b.px);
 });
@@ -90,8 +112,10 @@ const TokenView = memo(function TokenView(p: TokenViewProps): ReactElement {
 export interface TokenLayerProps {
   g: Geometry;
   flip: boolean;
-  tokens: readonly Token[];
+  /** Every piece where it stands, in drawing order. */
+  places: readonly Place[];
   motions?: ReadonlyMap<string, Motion>;
+  pins?: ReadonlyMap<string, Point>;
   lifted?: readonly number[];
   theme: BoardTheme;
   /** px of 100 units on screen. */
@@ -104,26 +128,16 @@ export interface TokenLayerProps {
 
 export function TokenLayer(p: TokenLayerProps): ReactElement {
   const { g, flip } = p;
-  const stacks = new Map<number, Token[]>();
-  for (const t of p.tokens) if (t.stack !== undefined) stacks.set(t.cell, [...(stacks.get(t.cell) ?? []), t]);
-  for (const list of stacks.values()) list.sort((a, b) => (a.stack ?? 0) - (b.stack ?? 0));
-  const ordered = stacks.size ? [...p.tokens].sort((a, b) => (a.stack ?? 0) - (b.stack ?? 0)) : p.tokens;
   return (
     <g>
-      {ordered.map((token) => {
-        const cell = cellOf(g, token.cell) as Cell;
-        const [cx, cy] = flipPoint(g, cell.x, cell.y, flip);
-        const stack = stacks.get(token.cell);
-        const height = stack && token.stack !== undefined ? stack.length : 1;
-        const spot = stack && token.stack !== undefined ? stackSpot(cell, stack.indexOf(token), height, cy > g.height / 2) : { dx: 0, dy: 0, numeral: null };
+      {p.places.map(({ token, cell, x, y, numeral: height }) => {
+        const [px, py] = p.pins?.get(token.id) ?? [x, y];
         const pit = cell.shape === 'pit' || cell.shape === 'store';
-        const tag: readonly [number, number] | null = pit && cell.tag
-          ? (() => { const [tx, ty] = flipPoint(g, cell.tag.x, cell.tag.y, flip); return [tx - cx, ty - cy] as const; })()
-          : [0, 0];
+        const [tx, ty] = pit && cell.tag ? flipPoint(g, cell.tag.x, cell.tag.y, flip) : [px, py];
         return (
           <TokenView
-            key={token.id} token={token} cell={cell} x={cx + spot.dx} y={cy + spot.dy} tag={tag}
-            numeral={pit ? String(countOf(token)) : spot.numeral ?? (token.count !== undefined && token.count > 1 && token.kind !== 'pebbles' ? String(countOf(token)) : null)}
+            key={token.id} token={token} cell={cell} x={px} y={py} tagX={tx - px} tagY={ty - py} height={height}
+            count={pit ? String(countOf(token)) : token.count !== undefined && token.count > 1 && token.kind !== 'pebbles' ? String(countOf(token)) : null}
             theme={p.theme} px={(p.scale * cell.r) / 42} upsideDown={p.rotateSide !== null && token.side === p.rotateSide}
             dim={p.dimToken === token.id} lifted={p.lifted?.includes(token.cell) ?? false} motion={p.motions?.get(token.id)}
             fallback={p.fallback} render={p.render}

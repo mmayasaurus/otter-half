@@ -2,23 +2,21 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import { motion } from 'motion/react';
 import { useReducedMotion } from '@/core/fx';
-import { useNav } from '@/core/nav';
-import { Avatar, Button, EmptyState, Screen, Skeleton } from '@/core/ui';
+import { link, useNav } from '@/core/nav';
+import { Avatar, Button, Screen, Skeleton } from '@/core/ui';
 import { ReactionRow, RefChip, SyncWave, ThreadButton, WhoDot, type Keepsake } from '@/kits/us-common-kit';
-import { TidelineArt } from './art';
+import { EmptyScene, TidelineArt } from './art';
 import { COPY } from './copy';
 import { useAbout, useAnswered, useDriftwood } from './hooks';
 import { leaveIntent } from './intent';
 import { KeepsakeMenu, bringBack, tuckAway } from './KeepsakeMenu';
 import { LaughBlock } from './LaughBlock';
 import { longDay } from './logic';
-import { isOwn, kindInfo } from './model';
+import { ID, isOwn, kindInfo } from './model';
 import { Mosaic, shotsOf } from './photos';
 import { SideBlock } from './SideBlock';
 import { noticeKeys, screenPath } from './store';
 import { useSettled } from './Timeline';
-import { link } from '@/core/nav';
-import { ID } from './model';
 
 export function KeepsakeScreen({ kid }: { kid: string }): ReactElement {
   const nav = useNav();
@@ -35,7 +33,7 @@ export function KeepsakeScreen({ kid }: { kid: string }): ReactElement {
   }
   return (
     <Screen title="Driftwood">
-      <EmptyState icon={<TidelineArt />} title={COPY.gone} body="It may have been deleted, or it hasn't reached this phone." action={<Button onClick={() => nav.go('/', { replace: true })}>Back to Driftwood</Button>} />
+      <EmptyScene art={<TidelineArt />} title={COPY.gone} body="It may have been deleted, or it hasn't reached this phone." action={<Button onClick={() => nav.go('/', { replace: true })}>Back to Driftwood</Button>} />
     </Screen>
   );
 }

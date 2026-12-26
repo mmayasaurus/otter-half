@@ -1,12 +1,15 @@
 // A small pill above every screen. It never sits on a control: it takes the header band when that is free, else the
-// space under it, else the space over the tab bar.
-import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+// space under it, else the space over the tab bar. After a few seconds it folds into a small star at the right edge, so
+// it does not lie on the screen's title for the rest of the evening.
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { Sparkles } from 'lucide-react';
 
 const SPOTS = ['header', 'below', 'foot'] as const;
 type Spot = (typeof SPOTS)[number];
 const CONTROLS = 'a[href], button, input, textarea, select, canvas, [role="button"], [role="slider"], [role="switch"]';
 /** Screens load lazily and lists fill in, so the choice is looked at again. */
 const LOOK_AGAIN_MS = [250, 900, 2500];
+const FOLD_AFTER_MS = 6000;
 
 function covers(pill: HTMLElement): boolean {
   const p = { top: pill.offsetTop, left: pill.offsetLeft, width: pill.offsetWidth, height: pill.offsetHeight };
@@ -20,6 +23,12 @@ function covers(pill: HTMLElement): boolean {
 export function Pill({ text, place, onPress }: { text: string; place: string; onPress: () => void }): ReactElement {
   const ref = useRef<HTMLButtonElement>(null);
   const [spot, setSpot] = useState<Spot>('header');
+  const [folded, setFolded] = useState(false);
+  useEffect(() => {
+    setFolded(false);
+    const timer = setTimeout(() => setFolded(true), FOLD_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [text]);
   useLayoutEffect(() => {
     const look = (): void => {
       const pill = ref.current;
@@ -39,6 +48,11 @@ export function Pill({ text, place, onPress }: { text: string; place: string; on
       timers.forEach(clearTimeout);
       window.removeEventListener('resize', look);
     };
-  }, [place, text]);
-  return <button ref={ref} type="button" className="eco-pill" data-spot={spot} onClick={onPress}>{text}</button>;
+  }, [place, text, folded]);
+  return (
+    <button ref={ref} type="button" className="eco-pill" data-spot={spot} data-folded={folded || undefined} onClick={onPress}>
+      {folded && <Sparkles size={20} aria-hidden="true" />}
+      <span className={folded ? 'sr-only' : undefined}>{text}</span>
+    </button>
+  );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { JSX } from 'react';
 import { MarkIcon } from '@/kits/rpg-art';
 import { stream } from '@/kits/rpg-engine';
@@ -7,7 +7,7 @@ import { describeSnarl, describeSnarlCenter } from './describe';
 import { clampInt, formatPath, parsePath, r1 } from './geom';
 import { resolveSnarl, warnUnknown } from './ids';
 import { AMBER, INK, PAPER } from './palette';
-import { Art, Parts, Rim, inkOf, safeSize, useBeats, useLive, useMorph, vars } from './rig';
+import { Art, Parts, Rim, inkOf, safeSize, useAwake, useBeats, useLive, useMorph, vars } from './rig';
 import type { Vars } from './rig';
 import { ANY_SNARL, SNARLS } from './snarls';
 import type { Colors, Element, SnarlArt } from './snarls';
@@ -44,6 +44,9 @@ export function snarlLayout(key: string): Placed[] {
   return out;
 }
 
+/** How far a piece is drawn in: all of the pull on the outer ring, and only as much on the inner one as leaves the middle open. */
+export const pullOf = (art: SnarlArt, i: number, tight: number): number => (i % 2 === 0 ? tight * (art.grip ?? 1) : tight);
+
 const varsOf = (c: Colors): Vars => vars({ '--rw-body': c.body, '--rw-shade': c.shade, '--rw-detail': c.detail, '--rw-prop': c.prop });
 
 /** Shown, on its way out for a moment, or gone. */
@@ -63,10 +66,14 @@ function useLeaving(shown: boolean, ms: number): 'in' | 'out' | 'gone' {
 
 const WAVY = 'M-20 2C-13 -8 -7 -8 0 2C7 12 13 12 20 2';
 
-function Outer({ at, el, shown, live, tight, eyes, slack }: {
+function Outer({ at, el: now, shown, live, tight, eyes, slack }: {
   at: Placed; el: Element; shown: boolean; live: boolean; tight: number; eyes: boolean; slack: boolean;
 }): JSX.Element | null {
   const state = useLeaving(shown, live ? LOOSEN_MS : 0);
+  // On its way out a piece keeps the shape it was last held in, whatever the rest of the Snarl turns into.
+  const [held, setHeld] = useState(now);
+  if (shown && held !== now) setHeld(now);
+  const el = shown ? now : held;
   if (state === 'gone') return null;
   const out = state === 'out';
   const turn = el.turns ? at.deg : r1(at.dx * 14);
@@ -154,18 +161,17 @@ export function SnarlFigure(p: SnarlFigureProps): JSX.Element {
   const { key, art } = artOf(p.snarlId);
   const width = safeSize(p.size, 300);
   const phase = clampInt(p.phase, 0, 2) as 0 | 1 | 2;
-  const settled = p.settled === true;
-  useBeats(settled, [live ? EXIT_MS : 250], p.onSettled);
+  const awake = useAwake();
+  const { beat, take } = useBeats(p.settled === true, [live ? EXIT_MS : 250], p.onSettled);
+  // The end waits for somebody to see it.
+  const settled = p.settled === true && (awake || beat > 0);
   const count = settled ? 0 : SHOWN[phase];
   const beads = p.windUpIn === undefined || Number.isNaN(p.windUpIn) ? null : clampInt(p.windUpIn, 0, 3);
   const tight = beads === null || settled ? 0 : 4 * (3 - beads);
   const slack = p.staggered === true && !settled;
   const places = snarlLayout(key);
-  // An element keeps the shape it had when it was last held, so a leaving bubble does not change outline on its way out.
-  const heldPhase = useRef(phase);
-  useEffect(() => { heldPhase.current = phase; }, [phase]);
-  const shape = (at: Placed): Element => art.elements[art.byPhase ? (at.rank < count ? phase : heldPhase.current) : at.i % art.elements.length]!;
-  const root = { p, label: describeSnarl({ ...p, settled }), box: [200, 150] as const, size: [width, (width * 3) / 4] as const, style: varsOf(art.colors) };
+  const shape = (at: Placed): Element => art.elements[art.byPhase ? phase : at.i % art.elements.length]!;
+  const root = { p, label: describeSnarl(p), box: [200, 150] as const, size: [width, (width * 3) / 4] as const, style: varsOf(art.colors) };
 
   if (p.silhouette) {
     return (
@@ -181,7 +187,7 @@ export function SnarlFigure(p: SnarlFigureProps): JSX.Element {
     );
   }
   const ring = (odd: 0 | 1): JSX.Element[] => places.filter((at) => at.i % 2 === odd).map((at) => (
-    <Outer key={at.i} at={at} el={shape(at)} shown={at.rank < count} live={live} tight={tight} eyes={LOOKERS.has(at.rank)} slack={slack} />
+    <Outer key={`${at.i}.${take}`} at={at} el={shape(at)} shown={at.rank < count} live={live} tight={pullOf(art, at.i, tight)} eyes={LOOKERS.has(at.rank)} slack={slack} />
   ));
   return (
     <Art {...root} live={live}>
@@ -192,7 +198,7 @@ export function SnarlFigure(p: SnarlFigureProps): JSX.Element {
           {!settled && <ellipse cx={CX} cy={CY} rx="40" ry="32" fill={INK} opacity={[0.92, 0.6, 0.28][phase]} data-hollow="" />}
           {ring(art.outerOnTop ? 0 : 1)}
           <g className="rw-pull" data-center="" transform={settled ? 'translate(73 76) scale(1.125)' : 'translate(77 49) scale(0.9583)'}>
-            <g className={settled && !live ? 'rw-fade' : settled ? 'rw-rest' : undefined}><Center art={art} /></g>
+            <g className={settled && !live ? 'rw-fade' : settled && beat === 0 ? 'rw-rest' : undefined}><Center art={art} /></g>
           </g>
           {ring(art.outerOnTop ? 1 : 0)}
         </g>

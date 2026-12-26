@@ -8,6 +8,7 @@ import type { HeroLook, Id, MarkId } from '@/kits/rpg-engine';
 import { normalizeLook, withKin, withPalette } from '@/kits/rpg-art';
 import { CampScene } from './CampScene';
 import { FAMILY_LABELS, MARK_LABELS, REGION_LABELS, STATION_LABELS } from './describe';
+import { FAMILY_ART } from './families';
 import { FrayMascot } from './FrayMascot';
 import { MAIN_LINES, REGION_IDS, starSlot } from './geom';
 import { CAST_IDS, FAMILY_IDS, FOLK_IDS, SNARL_IDS, STATION_IDS, WEATHER_IDS } from './ids';
@@ -145,6 +146,9 @@ export function WorldArtGallery(): JSX.Element {
             </Tile>
           )))}
           {FAMILY_IDS.map((f) => <Tile key={f} region="pebble-harbor"><LooseEnd defId={f} family={f} tier={1} mood="tangled" silhouette size={72} /></Tile>)}
+          {(['left-behinds', 'tin-things'] as const).flatMap((f, n) => Object.keys(FAMILY_ART[f].variants).map((o, i) => (
+            <Tile key={o} region={at(n * 4 + i)} note={o}><LooseEnd defId={o} family={f} art={`le-${f}-${o}`} tier={(i + 1) as 1} mood={s.mood} tangle={s.tangle} tug={plays} size={72} still={still} /></Tile>
+          )))}
           <Tile region="greenhush" note="Unknown"><LooseEnd defId="?" family="ravels-of-old" tier={2} mood={s.mood} size={72} still={still} decorative /></Tile>
         </div>
       </>
@@ -173,12 +177,17 @@ export function WorldArtGallery(): JSX.Element {
         {[...SNARL_IDS, 'misfile'].map((id, i) => (
           <Frame key={id}>
             <RegionBackdrop regionId={at(i)} variant="battle" still={still} />
-            <div className="absolute inset-0 grid place-items-center pt-6">
+            <div className="absolute inset-0 grid place-items-end justify-center">
               <SnarlFigure snarlId={`snarl-${id}`} phase={s.phase} staggered={s.staggered} windUpIn={s.windUp} settled={s.settled} size={280} still={still}
                 knots={KNOTS.map((k, n) => (n === 0 ? { ...k, untied: s.phase > 0 } : k)).concat(i === 0 ? KNOTS : [])} />
             </div>
           </Frame>
         ))}
+        <div className="grid grid-cols-2 gap-1.5">
+          {SNARL_IDS.flatMap((id, i) => [3, 2, 1, 0].map((n) => (
+            <Tile key={`${id}${n}`} region={at(i)} note={n ? `${n} to go` : 'any moment'}><SnarlFigure snarlId={id} phase={s.phase} knots={[]} windUpIn={n} size={140} still={still} /></Tile>
+          )))}
+        </div>
         <div className="grid grid-cols-5 gap-1.5">{[...SNARL_IDS, 'misfile'].map((id, i) => <Tile key={id} region={at(i + 3)}><SnarlCenter snarlId={id} size={52} /></Tile>)}</div>
         <div className="grid grid-cols-2 gap-1.5">{SNARL_IDS.map((id) => <Tile key={id} region="pebble-harbor"><SnarlFigure snarlId={id} phase={0} knots={[]} silhouette size={140} /></Tile>)}</div>
       </>
@@ -267,7 +276,7 @@ export function WorldArtGallery(): JSX.Element {
         </Frame>
         <Frame>
           <RegionBackdrop regionId="the-mutterings" variant="battle" still={still} />
-          <div className="absolute inset-0 grid place-items-center pt-6"><SnarlFigure snarlId="rumor" phase={s.phase} knots={KNOTS} windUpIn={2} size={280} still={still} /></div>
+          <div className="absolute inset-0 grid place-items-end justify-center"><SnarlFigure snarlId="rumor" phase={s.phase} knots={KNOTS} windUpIn={2} size={280} still={still} /></div>
         </Frame>
       </>
     ),

@@ -2,7 +2,7 @@
 // SDK and the services, and fixtures/fakePort.ts implements the same interface for two phones inside a test.
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import {
-  ConflictError, OfflineError, channel, db, newId, now, session, setPresence, useConnection, usePresence,
+  ConflictError, OfflineError, channel, connection, db, newId, now, session, setPresence, usePresence,
 } from '@/core/sdk';
 import type { BatchOp, Doc, Json, Member } from '@/core/sdk';
 import { activity, day, notify, rewards, stats } from '@/core/services';
@@ -25,7 +25,12 @@ export interface TablePort {
   me(): Member | null;
   partner(): Member | null;
   members(): readonly Member[];
+  /** For showing: false once the connection is known to be gone. The first seconds of connecting still count as online. */
   online(): boolean;
+  /** The server can be heard right now: what the cache says is current. For decisions that must not rest on old data. */
+  connected(): boolean;
+  /** False only when a write cannot get through at all; while the connection is still opening, writes simply wait for it. */
+  reachable(): boolean;
   partnerPresence(): { online: boolean; state: Record<string, unknown> };
   /** Calls back when a member, the connection or the partner's presence changes. */
   subscribeEnv(cb: () => void): () => void;
@@ -35,6 +40,8 @@ export interface TablePort {
   list<T>(coll: string): Doc<T>[];
   isLoading(coll: string): boolean;
   load(coll: string): Promise<unknown>;
+  /** Asks the server now. False when it did not answer. */
+  refresh(coll: string): Promise<boolean>;
   subscribe(coll: string, cb: () => void): () => void;
   /** All or nothing. Rejects when an `ifRev` does not match or the server cannot be reached for one. */
   batch(ops: BatchOp[]): Promise<unknown>;
@@ -43,13 +50,13 @@ export interface TablePort {
   notifyPartner(n: PortNotice): Promise<unknown>;
   clearNotice(key: string): Promise<unknown>;
   grant(p: Payout): Promise<unknown>;
-  recordStats(s: StatLine): Promise<unknown>;
+  /** Resolves false when a play with this key had been counted before. */
+  recordStats(s: StatLine): Promise<boolean>;
   post(p: { feature: ModuleId; key: string; text: string; link: string }): Promise<unknown>;
   setPresence(state: Record<string, unknown>): void;
   channel(name: string): { send(msg: unknown): void; on(cb: (msg: unknown, from: MemberId) => void): () => void };
   link(game: ModuleId, sub: string): string;
   today(): string;
-  dayKey(at: ServerTime): string;
   isConflict(err: unknown): boolean;
   isOffline(err: unknown): boolean;
 }
@@ -61,22 +68,55 @@ export const delOp = (coll: string, id: string): BatchOp => ({ op: 'del', coll, 
 
 // ---- the real port -----------------------------------------------------------------------------------------
 
-// The SDK publishes connection and presence through hooks only; usePortEnv() below copies them here.
-interface Live {
-  online: boolean | null;
-  partner: { online: boolean; state: Record<string, unknown> };
-}
-const live: Live = { online: null, partner: { online: false, state: {} } };
+/** A connection that has been opening for longer than this is shown as offline. */
+const CONNECT_GRACE_MS = 4000;
+
+// The SDK publishes the partner's presence through a hook only; usePortEnv() below copies it here.
+const live: { partner: { online: boolean; state: Record<string, unknown> } } = { partner: { online: false, state: {} } };
 const envListeners = new Set<() => void>();
+const ring = (): void => {
+  for (const cb of [...envListeners]) cb();
+};
+
+const phoneOffline = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+/** Follows the SDK's connection and tells "still opening" from "gone". */
+function watchConnection(): { open(): boolean; shown(): boolean } {
+  let open = connection.get().online;
+  let gone = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const arm = (): void => {
+    if (timer) clearTimeout(timer);
+    timer = open
+      ? null
+      : setTimeout(() => {
+          gone = true;
+          ring();
+        }, CONNECT_GRACE_MS);
+  };
+  arm();
+  connection.subscribe(() => {
+    const now = connection.get().online;
+    if (now === open) return;
+    open = now;
+    gone = false;
+    arm();
+    ring();
+  });
+  return { open: () => open, shown: () => open || (!gone && !phoneOffline()) };
+}
 
 const NOBODY: readonly Member[] = [];
 
 function createRealPort(): TablePort {
+  const line = watchConnection();
   return {
     me: () => session.get().me,
     partner: () => session.get().partner,
     members: () => session.get().space?.members ?? NOBODY,
-    online: () => live.online !== false,
+    online: line.shown,
+    connected: line.open,
+    reachable: () => line.open() || !phoneOffline(),
     partnerPresence: () => live.partner,
     subscribeEnv(cb) {
       envListeners.add(cb);
@@ -91,6 +131,7 @@ function createRealPort(): TablePort {
     list: <T,>(coll: string) => db.list<T>(coll),
     isLoading: (coll) => db.isLoading(coll),
     load: (coll) => db.load(coll),
+    refresh: (coll) => db.refresh(coll),
     subscribe: (coll, cb) => db.subscribe(coll, cb),
     batch: (ops) => db.batch(ops),
     set: (coll, id, data, opts) => db.set(coll, id, data as Json, opts),
@@ -104,7 +145,6 @@ function createRealPort(): TablePort {
     channel: (name) => channel<Json>(name) as ReturnType<TablePort['channel']>,
     link,
     today: () => day.today(),
-    dayKey: (at) => day.key(at),
     isConflict: (err) => err instanceof ConflictError,
     isOffline: (err) => err instanceof OfflineError,
   };
@@ -122,16 +162,21 @@ export function setPortForTests(port: TablePort | null): void {
   current = port;
 }
 
-/** Keeps the port's connection and presence up to date. Every hook of the kit that needs them calls this. */
+/** Keeps the partner's presence in the port up to date. Every session hook calls this. */
 export function usePortEnv(): void {
-  const { online } = useConnection();
   const partner = usePresence();
   useEffect(() => {
-    if (live.online === online && live.partner.online === partner.online && live.partner.state === partner.state) return;
-    live.online = online;
+    if (live.partner.online === partner.online && live.partner.state === partner.state) return;
     live.partner = { online: partner.online, state: partner.state };
-    for (const cb of [...envListeners]) cb();
-  }, [online, partner.online, partner.state]);
+    ring();
+  }, [partner.online, partner.state]);
+}
+
+/** Can the server be heard right now? */
+export function useConnected(): boolean {
+  const port = getPort();
+  const subscribe = useCallback((cb: () => void) => port.subscribeEnv(cb), [port]);
+  return useSyncExternalStore(subscribe, () => port.connected());
 }
 
 /** A live collection through the port. */

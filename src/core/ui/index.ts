@@ -1,6 +1,6 @@
 // @/core/ui: the Otter Half design system. Reference: docs/api/ui.md
-export { cx, useKeyboardInset } from './internal';
-export type { Tone } from './internal';
+export { cx, useKeyboardInset, useOverlayLayer } from './internal';
+export type { Tone, OverlayLayerOptions } from './internal';
 export { renderIcon } from './icon';
 export type { IconLike, IconComponent } from './icon';
 

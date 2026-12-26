@@ -25,11 +25,27 @@ function singular(word: string): string {
   return word;
 }
 
+/** Joiners, zero-width spaces, soft hyphens and variation selectors: nobody typed them on purpose. */
+const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFE00-\uFE0F\uFEFF\u{E0100}-\u{E01EF}]/gu;
+/** Hebrew points and Arabic short vowels, which everyday writing leaves out. */
+const OPTIONAL_VOWELS = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\u064B-\u0652\u0670]/gu;
+const ACCENTED_SCRIPT = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
+
+/**
+ * Internal: drops accents from Latin, Greek and Cyrillic letters. In other scripts a combining mark can be half the
+ * word (か/が, दाल/दिल, ข้าว/ขาว), so there it stays and is put back together with its letter.
+ */
+export function foldMarks(s: string): string {
+  return s.normalize('NFKD').replace(INVISIBLE, '').replace(OPTIONAL_VOWELS, '')
+    .replace(/(\p{L}?)(\p{M}+)/gu, (all: string, base: string) => (base !== '' && !ACCENTED_SCRIPT.test(base) ? all : base))
+    .normalize('NFC');
+}
+
 /** Case, accents, simple plurals and spacing folded away: 'Crème fraîche' → 'creme fraiche', 'Lemons' → 'lemon'. */
 export function normalizeName(s: string): string {
-  let t = String(s).normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
+  let t = foldMarks(String(s)).toLowerCase();
   t = t.replace(/[ßæœøđłðþ]/g, (ch) => SPECIAL[ch] ?? ch);
-  t = t.replace(/&/g, ' and ').replace(/['’`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ');
+  t = t.replace(/&/g, ' and ').replace(/['’`]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ');
   t = t.replace(/ +/g, ' ').trim();
   if (t === '') return '';
   const words = t.split(' ');

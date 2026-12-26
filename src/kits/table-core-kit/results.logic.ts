@@ -1,5 +1,5 @@
 // Results as pure maths (spec 4.18 and 4.19): the record, who is paid what, the feed line, head-to-head.
-import { catalogEntry } from './catalog';
+import { catalogEntry, knownEntry } from './catalog';
 import { LEDGER, feedCopy } from './copy';
 import { floorMet } from './machine';
 import type { CatalogEntry, HeadToHead, MemberId, ModuleId, Outcome, ResultRecord, Seat, TableMatchDoc } from './types';
@@ -9,7 +9,7 @@ export function buildResult(
   matchId: string,
   doc: TableMatchDoc,
   outcome: Outcome,
-  entry: Pick<CatalogEntry, 'weight'>,
+  pay: Pick<CatalogEntry, 'weight'>,
   earlier: readonly ResultRecord[],
 ): ResultRecord {
   const t = doc.table;
@@ -27,7 +27,7 @@ export function buildResult(
     feats: [],
     tags: t.tags ?? {},
     rewarded,
-    weight: entry.weight,
+    weight: pay.weight,
     ...(t.stake ? { stake: t.stake } : {}),
     ...(t.seriesId ? { seriesId: t.seriesId } : {}),
     ...(outcome.kind !== 'together' && outcome.reason === 'called' ? { called: true } : {}),
@@ -52,11 +52,13 @@ function teamWon(r: ResultRecord): boolean {
 }
 
 /** Every grant `me`'s phone asks for. The couple grants carry shared keys, so the second phone's are no-ops. */
-export function payoutFor(r: ResultRecord, me: MemberId, dayKey: string): Payout[] {
+export function payoutFor(r: ResultRecord, me: MemberId): Payout[] {
   const out: Payout[] = [];
   if (!r.rewarded) return out;
   const w = r.weight;
   const base = { feature: r.game };
+  // UTC for both: with each phone's own day, partners in two time zones would ask for one Pearl under two keys
+  const utcDay = new Date(r.finishedAt).toISOString().slice(0, 10);
   const mine = (shells: number, reason: string): void => {
     out.push({ ...base, reason, key: `table:${r.matchId}:shells:${me}`, shells, xp: 0 });
   };
@@ -68,12 +70,12 @@ export function payoutFor(r: ResultRecord, me: MemberId, dayKey: string): Payout
     const reason = won ? LEDGER.tide : LEDGER.together;
     mine((won ? 4 : 2) * w, reason);
     ours((won ? 8 : 4) * w, reason);
-    if (won) out.push({ ...base, reason, key: `table:team-pearl:${dayKey}`, pearls: 1, xp: 0 });
+    if (won) out.push({ ...base, reason, key: `table:team-pearl:${utcDay}`, pearls: 1, xp: 0 });
   } else if (r.outcome.kind === 'together') {
     const hit = r.outcome.tier >= 1;
     mine(hit ? 4 : 2, LEDGER.together);
     ours(hit ? 10 : 4, LEDGER.together);
-    if (r.outcome.tier === 3) out.push({ ...base, reason: LEDGER.together, key: `table:duet-pearl:${dayKey}`, pearls: 1, xp: 0 });
+    if (r.outcome.tier === 3) out.push({ ...base, reason: LEDGER.together, key: `table:duet-pearl:${utcDay}`, pearls: 1, xp: 0 });
   } else {
     mine(4 * w, LEDGER.finished);
     ours(5 * w, LEDGER.finished);
@@ -100,17 +102,19 @@ export function statsFor(r: ResultRecord, me: MemberId): StatLine[] {
   const out: StatLine[] = [];
   const seat = r.seats.indexOf(me) as Seat | -1;
   const key = `table:${r.matchId}`;
+  // the platform keeps one best per feature, and higher wins there: a game where low is good reports none
+  const low = knownEntry(r.game)?.best === 'low';
   if (r.mode === 'team') {
     out.push({ feature: r.game, result: 'done', vs: 'partner', mode: teamWon(r) ? 'team-win' : 'team-loss', key });
   } else if (seat !== -1) {
     const score = r.scores?.[seat];
-    const part = score === undefined ? {} : { score };
+    const part = score === undefined || low ? {} : { score };
     if (r.outcome.kind === 'together') {
       const own = r.outcome.score ?? score;
-      out.push({ feature: r.game, result: 'done', vs: 'partner', mode: 'duet', key, ...(own === undefined ? {} : { score: own }) });
+      out.push({ feature: r.game, result: 'done', vs: 'partner', mode: 'duet', key, ...(own === undefined || low ? {} : { score: own }) });
     } else {
       const result = r.outcome.kind === 'draw' ? 'draw' : r.outcome.winner === seat ? 'win' : 'loss';
-      const mode = `${seat === r.firstSeat ? 'first' : 'second'}${r.headStart ? '-hs' : ''}`;
+      const mode = r.live ? 'live' : `${seat === r.firstSeat ? 'first' : 'second'}${r.headStart ? '-hs' : ''}`;
       out.push({ feature: r.game, result, vs: 'partner', mode, key, ...part });
     }
   }
@@ -146,6 +150,23 @@ export function feedLines(r: ResultRecord, nameOf: (member: MemberId) => string)
   return lines;
 }
 
+/**
+ * A member's best score with exactly one preset: the lowest where the row says so. Looks at versus results that counted,
+ * were played out and had no head start. Null when there is none, or no preset to compare within.
+ */
+export function personalBest(results: readonly ResultRecord[], o: { game: ModuleId; member: MemberId; presetId?: string }): number | null {
+  if (o.presetId === undefined) return null;
+  const low = knownEntry(o.game)?.best === 'low';
+  let best: number | null = null;
+  for (const r of results) {
+    if (r.game !== o.game || r.presetId !== o.presetId || !r.rewarded || r.called || r.headStart || r.mode !== 'partner' || r.outcome.kind === 'together') continue;
+    const seat = r.seats.indexOf(o.member) as Seat | -1;
+    const score = seat === -1 ? undefined : r.scores?.[seat];
+    if (score !== undefined && (best === null || (low ? score < best : score > best))) best = score;
+  }
+  return best;
+}
+
 const FORM_MAX = 10;
 const LOPSIDED_OF = 6;
 const LOPSIDED_WINS = 5;
@@ -170,7 +191,7 @@ export function headToHead(results: readonly ResultRecord[], members?: [MemberId
     if (r.headStart) continue;
     if (out.form.length < FORM_MAX) out.form.push(winner ?? 'draw');
     if (winner !== null && r.outcome.kind === 'win') {
-      out.byFirstSeat[r.outcome.winner === r.firstSeat ? 0 : 1] += 1;
+      if (!r.live) out.byFirstSeat[r.outcome.winner === r.firstSeat ? 0 : 1] += 1;
       decided.push(winner);
     }
   }

@@ -104,8 +104,30 @@ describe('tides', () => {
       expect(new Set(ids).size).toBe(ids.length);
       expect(ids.length).toBeGreaterThan(0);
     }
-    expect((await e.deal(30)).length).toBeLessThanOrEqual(6);
+    expect(await e.deal(30)).toHaveLength(6);
     expect(p.finished).toEqual([]); // under 40 cards nothing is celebrated
+  });
+
+  it.each([1, 2, 8, 12, 20, 21])('keeps dealing full rounds from a filtered pool of %i', async (size) => {
+    const p = new TestRaft().phone(A);
+    // The rest of the deck stays fresh, so the tide cannot turn and give the pool back.
+    const e = p.engine(testDeck([pack([...lineCards(size, () => ({ depth: 1 })), ...lineCards(30, () => ({ depth: 2 }), 'dp')])]));
+    const splash = { depth: [1, 1] as [1, 1] };
+    const dealt: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      const ids = idsOf(await e.deal(5, splash));
+      expect(ids).toHaveLength(Math.min(5, size));
+      expect(new Set(ids).size).toBe(ids.length);
+      dealt.push(...ids);
+      if (i % 3 === 2) await e.deal(4, { depth: [2, 2] }); // other rounds in between do not get in the way
+    }
+    expect(await e.deal(30, splash)).toHaveLength(size);
+    expect(e.view(p.inputs).cycle).toBe(1);
+    // Nothing comes back before half of the pool has had another turn.
+    dealt.forEach((id, i) => {
+      const next = dealt.indexOf(id, i + 1);
+      if (next >= 0) expect(next - i).toBeGreaterThan(size >> 1);
+    });
   });
 
   it('counts a small finished pile only once per member and per tide', async () => {
@@ -251,6 +273,20 @@ describe('bottles', () => {
     expect(await b.engine(deck).resolve(['btl_note'])).toEqual([{ id: 'btl_note', source: 'resting' }]);
   });
 
+  it('wait for the second partner before they wash up', async () => {
+    const r = new TestRaft();
+    const p = r.phone(A, [A]);
+    const deck = testDeck([pack(lineCards(200))]);
+    await bottle(p, r, deck, 'hello', 'For when you get here: tea or coffee?');
+    await bottle(p, r, deck, 'open', 'This one is no secret', { sealed: false });
+    const e = p.engine(deck);
+    expect((await dealMany(e, 40)).filter((d) => d.source === 'custom')).toEqual([]);
+    expect(bottleShelf(p.db, deck.def.id, A).mine.map((c) => c.dealtAt)).toEqual([undefined, undefined]);
+    // The partner joins, and either phone may deal them now.
+    p.inputs = { ...p.inputs, memberIds: [A, B] };
+    expect((await dealMany(e, 24)).filter((d) => d.source === 'custom').map((d) => d.id)).toEqual(['btl_hello', 'btl_open']);
+  });
+
   it('are limited to thirty waiting per author, and only their author edits them', async () => {
     const r = new TestRaft();
     const [a, b] = [r.phone(A), r.phone(B)];
@@ -279,7 +315,8 @@ describe('skips and marks', () => {
   it('a skipped card waits for every fresh one, returns once, and names nobody', async () => {
     const r = new TestRaft();
     const p = r.phone(A);
-    const e = p.engine(testDeck([pack(lineCards(50))]));
+    // A category each: spacing would otherwise be free to put the skipped card before the very last fresh one.
+    const e = p.engine(testDeck([pack(lineCards(50, (i) => ({ category: `only-${i}` })))]));
     const [first] = await e.deal(1);
     await e.skip(first.id);
     await e.skip(first.id);

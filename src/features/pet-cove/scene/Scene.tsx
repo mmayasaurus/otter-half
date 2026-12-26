@@ -141,7 +141,7 @@ export function Scene({ model, backdrop, members, sky = {}, flavour, ready, onMe
           {pair && members.partner
             ? (
               <div className="absolute" style={at(pair.x, pair.y)} data-slot="pair">
-                <OtterPair scene="raft-up" size={Math.round(size * 1.9)} label="" />
+                <OtterPair scene="raft-up" size={Math.round(size * 2.6)} label="" />
                 <button type="button" className="absolute inset-y-[18%] left-0 w-1/2 rounded-full" aria-label={me.label} onClick={onMe} />
                 <button type="button" className="absolute inset-y-[18%] right-0 w-1/2 rounded-full" aria-label={partner?.label} onClick={onPartner} />
               </div>

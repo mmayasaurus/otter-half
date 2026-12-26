@@ -55,6 +55,8 @@ export function createFakeRaft(opts: FakeRaftOptions = {}) {
     stats: new Map<string, number>(),
     grants: new Map<string, Receipt & { by: MemberId; key: string }>(),
     cards: new Map<string, KeepsakeCard>(),
+    /** Pages put away in the Logbook. */
+    tucked: new Set<string>(),
     posts: new Map<string, { kind: string; line: string }>(),
     notices: new Map<string, { kind: string; title: string; to: MemberId; resolved: boolean }>(),
     toasts: [] as { to: MemberId; title: string }[],
@@ -126,6 +128,20 @@ export function createFakeRaft(opts: FakeRaftOptions = {}) {
         commit(key, plain(data), null);
         return 'ok';
       },
+      update: async <T extends object>(coll: string, id: string, fn: (cur: T | undefined) => T | undefined) => {
+        const key = `${coll}/${id}`;
+        for (;;) {
+          await Promise.resolve();
+          if (!online) return 'offline';
+          const rev = docs.get(key)?.rev ?? 0;
+          const next = fn(docs.get(key)?.data as T | undefined);
+          if (next === undefined) return 'unchanged';
+          await Promise.resolve();
+          if ((docs.get(key)?.rev ?? 0) !== rev) continue;
+          commit(key, plain(next), null);
+          return 'ok';
+        }
+      },
       merge: async (coll, id, patch, o) => {
         const key = `${coll}/${id}`;
         const owner = o?.private ? me : null;
@@ -177,6 +193,7 @@ export function createFakeRaft(opts: FakeRaftOptions = {}) {
         raft.cards.set(id, card); // like the Logbook: one page per kind and id, the latest version stays
         return id;
       },
+      untuckCard: async (id) => void raft.tucked.delete(id),
       post: async (post) => void raft.posts.set(`${post.kind}|${post.sourceId}`, { kind: post.kind, line: post.line }),
       notice: async (n) => {
         for (const m of members) {

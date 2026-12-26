@@ -148,7 +148,7 @@ export function ResultCard(p: ResultCardProps): ReactElement {
           <span className="h-1.5 w-10 rounded-pill bg-line-strong" />
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-2 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 pt-2 pb-4 *:shrink-0" data-result-body>
         {outcome && (
           <div className="flex items-center justify-center gap-6">
             {outcome.kind === 'together' ? (

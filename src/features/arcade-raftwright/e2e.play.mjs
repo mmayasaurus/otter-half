@@ -194,7 +194,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await yes(a, 'Launch it');
     await expect(tid(a, 'rw-summary')).toBeVisible();
     await expect(tid(a, 'rw-joint-score')).toHaveText(score.toLocaleString('en-US'));
-    const feed = async () => (await docs(b, 'core.activity')).filter((d) => JSON.stringify(d.data).includes('launched a Shared Deck'));
+    const feed = async () => (await docs(b, `core.activity.${new Date().toISOString().slice(0, 7)}`)).filter((d) => JSON.stringify(d.data).includes('launched a Shared Deck'));
     await expect.poll(async () => (await feed()).length).toBe(1);
     await expect.poll(async () => launchShare(a, pair.a)).toBe(1);
     expect(await launchShare(a, pair.b)).toBe(0);
@@ -274,7 +274,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await board(a);
   });
 
-  await step('A plays it out: banner first, then the results, then a fresh deck', async () => {
+  await step('A plays it out: banner first, then the results', async () => {
     let first = true;
     for (let i = 0; i < 16 && (await state(a)).status === 'playing'; i++) {
       const move = await lay(a);
@@ -316,6 +316,16 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await tid(b, 'ak-resume').click();
   });
 
+  await step('A dips again: a fresh deck with other lumber', async () => {
+    const { score } = await state(a);
+    expect(score).toBeGreaterThan(0);
+    await a.keyboard.press('Escape');
+    await tid(a, 'ak-retry').click();
+    await expect(tid(a, 'ak-results')).toBeHidden();
+    await board(a);
+    expect(await state(a)).toMatchObject({ score: 0, placed: 0, status: 'playing' });
+  });
+
   await step('B finishes it: both scores open', async () => {
     for (let i = 0; i < 20 && (await state(b)).status === 'playing'; i++) await lay(b);
     await tid(b, 'rw-finish').click();
@@ -329,13 +339,14 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await board(b);
     await expect(turn(b)).toHaveText('Your turn');
     const { placed } = await state(b);
+    await best(b); // loads the rules while there is a connection
     await b.context().setOffline(true);
     await expect(tid(b, 'rw-offline')).toBeVisible({ timeout: 60000 });
     const move = await best(b);
     await tid(b, `rw-slot-${move.slot}`).click();
     await b.mouse.click(...await cell(b, ...move.tap));
     await tid(b, 'rw-place').click();
-    await expect(b.getByText("You're offline.").first()).toBeVisible();
+    await expect(b.getByText('No connection just now, so nothing has changed.')).toBeVisible();
     expect((await state(b)).placed).toBe(placed);
     await shot('offline', { only: 'b' });
     await tid(b, 'ak-pause').click();

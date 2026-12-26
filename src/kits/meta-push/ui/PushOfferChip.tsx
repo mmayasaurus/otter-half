@@ -6,7 +6,7 @@ import { useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { IconButton } from '@/core/ui';
 import { PUSH_CLIENT_CONFIG } from '../config';
-import { offerStore } from '../runtime';
+import { offerStore, usePushSnapshot } from '../runtime';
 import { STRINGS } from '../strings';
 import { SignalLamp } from './lamp';
 import { WiredExplainer } from './PushExplainerSheet';
@@ -62,7 +62,8 @@ export function OfferChipView({ onMore, onLeave, stayMs = PUSH_CLIENT_CONFIG.off
 /** Mounted once by the shell. Waits until the member is out of a game before it shows up. */
 export function PushOfferChip() {
   const { chip, sheet } = useSyncExternalStore(offerStore.subscribe, offerStore.get, offerStore.get);
-  const visible = useNav().featureId === null && chip;
+  const { state } = usePushSnapshot();
+  const visible = useNav().featureId === null && chip && state === 'not-asked'; // switched on elsewhere: nothing to offer
   useEffect(() => {
     if (visible) offerStore.chipShown();
   }, [visible]);

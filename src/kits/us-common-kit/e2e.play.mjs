@@ -71,6 +71,31 @@ export default async function ({ a, b, shot, step, expect, log }) {
     }
   });
 
+  await step("A removes a comment and undoes it: B's notice stays; removed for good, it goes", async () => {
+    const inbox = part(b, 'refs').getByRole('list', { name: 'Inbox' });
+    // A's earlier words keep a notice alive, so this is a thread where the slip is all A has said.
+    const other = part(a, 'refs').getByRole('button', { name: /^Comments on/ }).last();
+    await other.click();
+    const sheet = a.getByRole('dialog');
+    await sheet.getByPlaceholder('Add a note…').fill('wrong thread, sorry');
+    await sheet.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(inbox).toContainText(`${nameA} wrote on`);
+    const remove = async () => {
+      await sheet.locator('[data-comment="mine"]').getByRole('button', { name: 'More' }).click();
+      await a.getByRole('menuitem', { name: 'Remove' }).click();
+      await expect(sheet.locator('[data-comment="mine"]')).toHaveCount(0);
+    };
+    await remove();
+    await a.getByRole('button', { name: 'Undo' }).click();
+    await expect(sheet.getByText('wrong thread, sorry')).toBeVisible();
+    await a.waitForTimeout(7500);
+    await expect(inbox).toContainText(`${nameA} wrote on`);
+    await remove();
+    await expect(inbox).not.toContainText('wrote on', { timeout: 15000 });
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+  });
+
   await step('B reacts with an otter and A sees the chip', async () => {
     await part(b, 'refs').getByRole('button', { name: 'React', exact: true }).click();
     await part(b, 'refs').getByRole('button', { name: 'otter', exact: true }).click();
@@ -134,9 +159,41 @@ export default async function ({ a, b, shot, step, expect, log }) {
     await a.getByRole('switch', { name: "We're apart right now" }).click();
     await expect(a.getByRole('switch', { name: "We're apart right now" })).toBeChecked();
   });
+  await step('together since, typed key by key: only the finished date is saved, and no milestone fires for it today', async () => {
+    const sheet = a.getByRole('dialog');
+    const field = sheet.getByLabel('Together since');
+    const year = new Date().getUTCFullYear() - 1;
+    const slip = new Date().toISOString().slice(5, 10);
+    await field.fill(`${year}-${slip === '02-29' ? '02-28' : slip}`);
+    await expect(sheet.getByText('365 days together').or(sheet.getByText('366 days together'))).toBeVisible();
+    await field.focus();
+    await a.keyboard.type('06102023');
+    await field.blur();
+    await expect(field).toHaveValue('2023-06-10');
+    await part(b, 'skies').getByRole('button', { name: 'You two' }).click();
+    await expect(b.getByRole('dialog').getByLabel('Together since')).toHaveValue('2023-06-10');
+    await expect(part(a, 'keep').locator('[data-keepsakes]')).not.toContainText('together');
+  });
   await shot('profile-sheet');
-  await step('and the skies are there', async () => {
+  await step('at twice the text size the year and the comment box stay readable', async () => {
+    const scale = (p, size) => p.evaluate((s) => { document.documentElement.style.fontSize = s; }, size);
+    for (const p of [a, b]) await scale(p, '200%');
+    const field = await b.getByRole('dialog').getByLabel('Together since').boundingBox();
+    expect(field.width).toBeGreaterThan(240);
     await a.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(a.getByRole('dialog')).toHaveCount(0);
+    await thread(a, 2).click();
+    expect((await a.getByPlaceholder('Add a note…').boundingBox()).width).toBeGreaterThan(200);
+  });
+  await shot('large-text');
+  await step('and back', async () => {
+    for (const p of [a, b]) {
+      await p.evaluate(() => { document.documentElement.style.fontSize = ''; });
+      await p.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(p.getByRole('dialog')).toHaveCount(0);
+    }
+  });
+  await step('and the skies are there', async () => {
     for (const p of [a, b]) await expect(p.getByRole('region', { name: 'Two skies' })).toBeVisible();
     await part(a, 'skies').getByRole('button', { name: 'Far apart' }).click();
     for (const p of [a, b]) {

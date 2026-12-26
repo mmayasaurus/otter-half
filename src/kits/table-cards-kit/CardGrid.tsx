@@ -54,6 +54,7 @@ export function CardGrid(p: CardGridProps): JSX.Element {
           role="group"
           aria-label={p.label ?? TEXT.grid}
           data-tc-zone={p.zone ?? 'grid'}
+          data-tc-turned={p.rotated ? '' : undefined}
           className="relative grid flex-none"
           style={{ gridTemplateColumns: `repeat(${p.cols}, ${w}px)`, gridAutoRows: h, gap: GAP }}
         >

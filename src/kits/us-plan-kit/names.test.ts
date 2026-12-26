@@ -15,6 +15,19 @@ describe('normalizeName', () => {
   it.each(rows)('%j → %s', (inputs, want) => {
     for (const input of inputs) expect(normalizeName(input)).toBe(want);
   });
+  it('folds what everyday typing leaves out', () => {
+    const same = [
+      ['\uff76\uff9e', 'ガ'], ['が', 'か\u3099'], ['한국', '한국'.normalize('NFD')], ['شَاي', 'شاي'], ['חָלָב', 'חלב'], ['Ёлка', 'елка'],
+      ['choco\u00adlate', 'chocolate'], ['Καφές', 'καφες'], ['1\ufe0f\u20e3 milk', '1 milk'], ['İnek', 'inek'],
+    ];
+    for (const [a, b] of same) expect(normalizeName(a), a).toBe(normalizeName(b));
+  });
+  it('keeps names apart that only their marks tell apart', () => {
+    for (const [a, b] of [['かき', 'かぎ'], ['くり', 'ぐり'], ['ハン', 'パン'], ['दाल', 'दिल'], ['ข้าว', 'ขาว'], ['বালি', 'বালু']]) {
+      expect(nameId('L1', a), a).not.toBe(nameId('L1', b));
+      expect(nameId('L1', a)).toBe(nameId('L1', a.normalize('NFD')));
+    }
+  });
   it('keeps different things apart', () => {
     for (const [a, b] of [['milk', 'oat milk'], ['peas', 'pear'], ['tea bags', 'teas bag']]) expect(normalizeName(a)).not.toBe(normalizeName(b));
   });

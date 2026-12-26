@@ -75,7 +75,7 @@ export function ClamsPage(): JSX.Element {
 export function EnvelopesPage(): JSX.Element {
   return (
     <>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-3">
         {ENVELOPES.map((x) => <EnvelopeCard key={x.envelope.id} {...x} onOpen={() => toast('Open')} onPress={() => toast('Details')} />)}
       </div>
       <Name>Rows</Name>

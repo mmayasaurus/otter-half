@@ -218,7 +218,8 @@ function Scene({ model, onTapMine, onTapTheirs }: { model: HomeModel } & OtterPa
   const reach = together ? half * 0.97 : w * 0.25 - (model.bothHere ? 12 : 0);
   const mineX = w / 2 - reach;
   const theirsX = w / 2 + reach;
-  const move = still ? { duration: 0 } : tucked && model.justTucked ? { duration: 1.6, ease: 'easeInOut' as const } : SPRING;
+  // opening the Float already tucked in shows the end state; only a tuck-in of this session drifts
+  const move = still || (tucked && !model.justTucked) ? { duration: 0 } : tucked ? { duration: 1.6, ease: 'easeInOut' as const } : SPRING;
   const spin = paw.live && !still;
   const otterTop = h - size - 46;
   const flightY = otterTop + size * 0.35;

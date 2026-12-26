@@ -47,7 +47,7 @@ finds the worker when `new URL` sits directly inside `new Worker` and the option
 | `alphaBeta({ evaluate, order?, quiet?, noisy?, drawScore?, maxQuiesce? })` | Open-information games without dice. Iterative deepening inside a time box. |
 | `greedy({ score(view, move, seat) })` | One-move judgement. Never calls `apply`, so hidden parts are fine. |
 | `ruleBased((view, legal, seat, level, rng, tune) => scoredList or move, { describe? })` | Hand-written policies. |
-| `switchStrategy((view, seat, level) => strategy, { describe? })` | Different phases: place then fire, midgame then exact endgame. |
+| `switchStrategy((view, seat, level, rng, tune) => strategy, { describe? })` | Different phases: place then fire, midgame then exact endgame, or a quick rule before a search. |
 | `withTuning(strategy, patch or (view, tune) => patch)` | Run a strategy with some tuning fields replaced. |
 
 ```ts
@@ -58,6 +58,23 @@ const banker = ruleBased<View, Move>(
 const exact = withTuning(alphaBeta<State, Move>({ evaluate: discDifference }), { depth: 12, timeBoxMs: 1200, evalNoise: 0 });
 const surge = switchStrategy<State, Move>((v) => (empties(v) <= 8 ? exact : mid));
 ```
+
+**A quick rule, then a search.** Let `switchStrategy` decide who answers. The search then keeps its slices, its time box
+and an honest `timedOut`:
+
+```ts
+const search = alphaBeta<State, Move>({ evaluate, order });
+const strategy = switchStrategy<State, Move>((view, seat, level, rng, tune) => {
+  const move = guard(view, seat, rng, tune);          // a Move the rule insists on, or null
+  return move ? ruleBased(() => move) : search;
+}, { describe: 'Guards its edges first, then looks ahead.' });
+```
+
+Never call `search.pick(...)` inside a policy. It runs the whole search in one go, which freezes the page whenever there
+is no worker, ignores the shorter boxes for hints and the page, and makes `selfPlay` depend on the machine. You rarely
+need a guard for wins and blocks: `alphaBeta` sees them from depth 2, and a win on the board is always taken.
+
+**Your own `Strategy`** needs a `begin(ctx)` that returns a resumable job; one with only `pick()` is refused.
 
 **Scale.** 100 is one advantage a casual player would notice (a checker, a claimed box, five card points). Slips
 and noise are measured in it. Stay within ±100,000. `evaluate` should be roughly antisymmetric between seats.
@@ -82,7 +99,9 @@ warning. A level or strategy that is missing throws when the bot is connected.
 | `rollouts` (reserved for a later strategy) | 60 | 300 | 1200 | 8..20,000 |
 
 `levelCard(spec, level)` → `{ level, name, blurb, facts }`. The facts are written from the real tuning, then your
-`disclosures`, then `TIDE_HONOUR_LINE`. `TIDE_LINES.thinking[level][commitNo % 3]` is the status line;
+`disclosures`, then `TIDE_HONOUR_LINE`. An object patch in `withTuning` is counted in, however deep it is wrapped. A
+function patch and `switchStrategy` depend on the position, so the card quotes the level's own numbers there: if what
+really applies is weaker, say so in `disclosures`. `TIDE_LINES.thinking[level][commitNo % 3]` is the status line;
 `TIDE_LINES.hint` the hint captions.
 
 ### Handles
@@ -100,8 +119,10 @@ handle.status, handle.subscribe                 // for useSyncExternalStore(hand
 handle.lastInfo: SearchInfo | null              // developer overlay and tests only; never show it to players
 ```
 
-- One request at a time: a new `choose` or `hint` rejects the older one with `BotCancelled`. A `hint` that answers
-  `null` leaves the Tide's own thinking alone.
+- One move and one hint at a time. A new `choose` replaces only a pending `choose`, a new `hint` only a pending `hint`;
+  the one replaced rejects with `BotCancelled`. So in a phase where both seats may act, a hint never costs the Tide its
+  move. Searches run one after the other, each with its whole time box. While both are pending, `status` describes the
+  move. `cancel()` and `dispose()` turn both away.
 - `choose` rejects with `BotNoMoves` or `BotNotToMove` for a caller mistake. For anything else that goes wrong it
   still plays a legal move and says so in `lastInfo.degraded`.
 - If the worker is not ready in 2 s, answers for another game version, errors or stalls, the handle searches on the
@@ -126,10 +147,12 @@ expect(r.wins[0]).toBeGreaterThanOrEqual(28);                // wins[0] belongs 
 ## What the kit guarantees
 
 - **Fair.** A strategy only ever gets `viewFor(state, seat)`, and every `{ seed, n }` cursor in it is replaced, so a
-  simulated roll is a guess. Neither hidden state nor the match seed reaches the worker.
+  simulated roll is a guess. Neither hidden state nor the match seed reaches the worker: it gets a one-way number made
+  from the seed instead.
 - **Repeatable.** The same `(view, seat, level, seed)` gives the same move on both phones whenever
   `info.timedOut` is false. If it is often true for your game, lower the depth rather than raising the box.
-- **Honest.** The Tide is weakened only by its tuning and by your `disclosures`. It always takes a win on the board.
+- **Honest.** The Tide is weakened only by its tuning and by your `disclosures`. It always takes a win on the board,
+  and unless `blunderSpan` is `BLUNDER_ANY` no slip walks into a loss it has seen or makes a lost game end sooner.
 
 ## Do and don't
 
@@ -150,6 +173,11 @@ expect(r.wins[0]).toBeGreaterThanOrEqual(28);                // wins[0] belongs 
 - Additions: `SearchJob.via` and `SearchContext.box` (optional; how wrappers report the strategy and tuning that really
   ran), the `AlphaBetaOptions` type, `selfPlay`'s `timed`, and a level-card fact for `evalNoise` (fair-play rule 5 says
   noise is disclosed, but the spec's templates had no sentence for it).
+- `switchStrategy`'s function also gets `rng` and `tune`, and a `Strategy` may have `effective(tune)`, which wrappers use
+  to tell the level card what really applies.
+- One move and one hint can be pending together (spec 4.11 step 4 allowed a single request), and the `go` message
+  carries `key`, a number derived from the seed, instead of the seed.
+- The card says "Looks up to 8 steps ahead.", because the time box may stop a search sooner.
 - A move whose score is only an upper bound is never played, and the root margin is at least 1, so a bounded move can
   never tie with the best one. The bound recorded is the one the search proved, not the window's edge, so
   `info.gap` (and with it the thinking beat) can still tell a runaway best move from a close call.
@@ -164,7 +192,9 @@ Later, not exported: `expectimax`, `monteCarlo`, a transposition table, richer h
 ## Checking it
 
 `node scripts/check.mjs table-bot-kit` runs the unit tests. `node scripts/play.mjs table-bot-kit` opens
-`dev/worker-check.html` on two pages and proves the protocol against a real Web Worker.
+`dev/worker-check.html` on two phones and proves, against a real Web Worker, that capped moves equal `decide()`, that both
+phones choose the same ones, that a hint and a move asked for together are both answered, and that the page answers alone
+without a worker. The page also shows the three level cards, so their sentences can be read at phone size.
 
 In a build, a small game's worker is about 12 KB: `vite.config.ts` drops what the kits' index files re-export but a bot
 never calls (React, the SDK). The dev server does not do that. It loads every one of those files separately, so on a busy

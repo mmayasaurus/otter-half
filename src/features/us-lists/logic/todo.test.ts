@@ -63,6 +63,13 @@ describe('completing', () => {
     expect(next('2027-01-21')).toBe('2027-01-28'); // done early keeps the grid
   });
 
+  it('lowers the flare of a repeating to-do with the turn it was about', () => {
+    const { s, get } = setup({ repeat: thu, due: '2027-01-14', flare: { by: YOU, at: T0 } });
+    s.apply(planComplete('i1', get(), ME, T0 + 1, TODAY).ops);
+    expect(get()).toMatchObject({ due: '2027-01-21' });
+    expect(get().flare ?? null).toBeNull();
+  });
+
   it('counts an after-done rule from today', () => {
     expect(planComplete('i1', item('sheets', { repeat: sheets, due: '2027-01-02' }), ME, T0, TODAY).nextDue).toBe('2027-01-29');
     expect(planComplete('i1', item('sheets', { repeat: sheets, due: '2027-01-20' }), ME, T0, TODAY).nextDue).toBe('2027-01-29');

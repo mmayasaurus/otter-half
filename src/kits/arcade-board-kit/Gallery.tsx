@@ -27,14 +27,19 @@ const STAND_INS: readonly OtterColors[] = [
   { body: '#4B3A33', belly: '#CDB8A2', accent: '#2FA7A0' },
 ];
 
-/** A canvas that redraws on every theme change, or every frame while it is on screen when `animate` is set. */
-function Sheet({ w, h, draw, animate = false, label, id }: {
+/**
+ * A canvas that redraws when the theme or `version` changes, or every frame while it is on screen when `animate`
+ * is set. `version` must name whatever else the picture depends on: the couple arrive after the first paint.
+ */
+function Sheet({ w, h, draw, animate = false, version = '', label, id }: {
   w: number; h: number; draw: (ctx: CanvasRenderingContext2D, timeMs: number) => void;
-  animate?: boolean; label: string; id?: string;
+  animate?: boolean; version?: string; label: string; id?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const latest = useRef(draw);
   latest.current = draw;
+  const wanted = useRef(version);
+  wanted.current = version;
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
@@ -48,7 +53,7 @@ function Sheet({ w, h, draw, animate = false, label, id }: {
     const watcher = new IntersectionObserver((entries) => { visible = entries.at(-1)?.isIntersecting ?? true; });
     watcher.observe(canvas);
     const paint = (time: number) => {
-      const key = boardTheme();
+      const key = `${boardTheme()}|${wanted.current}`;
       if ((animate && visible) || key !== shown) {
         shown = key;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -162,6 +167,7 @@ export default function Gallery({ seed = '20261225', members }: BoardKitGalleryP
     return SHAPE_SETS.stacker.map((id) => ({ id, left: left.has(id) }));
   }, [seed]);
   const everyone = [...crew, BOT_OTTER_COLORS];
+  const crewKey = crew.map((c) => `${c.body}/${c.belly ?? '-'}/${c.accent}`).join(' ');
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-3 bg-bg p-3 text-ink" data-testid="board-kit-gallery" data-calm={calm ? 'yes' : 'no'}>
@@ -203,6 +209,18 @@ export default function Gallery({ seed = '20261225', members }: BoardKitGalleryP
             drawPlankCell(ctx, x, 170, 24, tone, { ghost: true, wet: true });
           });
         }} />
+        <p className="text-sm text-ink-2">Landing ghosts on the sand, deck and water wells</p>
+        <Sheet w={330} h={198} label="Ghost planks of every tone on every well" draw={(ctx) => {
+          (['sand', 'deck', 'water'] as const).forEach((well, row) => {
+            const layout = fitBoard({ cols: PLANK_TONES.length, rows: 1 }, { w: 330, h: 66 }, { pad: 11 });
+            layout.y += row * 66;
+            drawBoardFrame(ctx, layout, { well });
+            PLANK_TONES.forEach((tone, col) => {
+              const r = cellRect(layout, col, 0);
+              drawPlankCell(ctx, r.x, r.y, r.w, tone, { ghost: true });
+            });
+          });
+        }} />
       </Block>
 
       <Block title="Sand">
@@ -218,7 +236,7 @@ export default function Gallery({ seed = '20261225', members }: BoardKitGalleryP
       </Block>
 
       <Block title="Otters">
-        <Sheet w={330} h={everyone.length * 74 * 3 + 6} label="Otter poses at 72 px" draw={(ctx) => {
+        <Sheet w={330} h={everyone.length * 74 * 3 + 6} version={crewKey} label="Otter poses at 72 px" draw={(ctx) => {
           everyone.forEach((colors, m) => POSES.forEach((pose, i) => {
             const y = m * 222 + Math.floor(i / 3) * 74;
             const x = (i % 3) * 110;
@@ -314,10 +332,10 @@ export default function Gallery({ seed = '20261225', members }: BoardKitGalleryP
         <p className="text-xs text-ink-2">Seed <span data-testid="seed">{String(seed)}</span></p>
         <p className="break-words text-xs text-ink-2" data-testid="bag-probe">{draws.join(' ')}</p>
         <p className="break-all text-xs text-ink-2" data-testid="pack-probe">{packed}</p>
-        <Sheet w={330} h={80} id="crew" label="This raft's otters" draw={(ctx) => {
+        <Sheet w={330} h={80} id="crew" version={crewKey} label="This raft's otters" draw={(ctx) => {
           crew.forEach((colors, i) => drawArcadeOtter(ctx, 50 + i * 90, 40, 76, 'cheer', colors));
         }} />
-        <p className="break-words text-xs text-ink-2" data-testid="crew-probe">{crew.map((c) => `${c.body}/${c.belly ?? '-'}/${c.accent}`).join(' ')}</p>
+        <p className="break-words text-xs text-ink-2" data-testid="crew-probe">{crewKey}</p>
       </Block>
     </div>
   );

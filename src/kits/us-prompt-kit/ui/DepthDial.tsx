@@ -22,7 +22,7 @@ export function DepthDial({ compact }: { compact?: boolean }): ReactElement {
   const ends = dealInput(kit, false).firstWeekEnds;
   const view = (
     <DepthDialView mine={dial.mine} together={kit.partner ? dial.effective : null} me={kit.me} onPick={dial.setMine}
-      splashUntil={kit.partner && ends && today < ends ? ends : null} />
+      splashUntil={ends && today < ends ? ends : null} />
   );
   return compact ? <CompactDial effective={dial.effective}>{view}</CompactDial> : view;
 }
@@ -62,10 +62,10 @@ export function DepthDialView({ mine, together, me, splashUntil, onPick }: {
                 </motion.span>
               )}
             </span>
-            <span className="relative flex min-w-0 flex-1 flex-col items-start">
-              <span className="font-display text-xl leading-tight">{DEPTHS[d].label}{mine === d && <span className="ml-2 align-middle font-body text-sm font-bold">my stop</span>}</span>
-              <span className="pr-14 text-sm">{DEPTHS[d].blurb}</span>
-              {together === d && <span className="pk-buoy"><Buoy />{"Together you're at: "}{DEPTHS[d].label}</span>}
+            <span className="pk-stop__words">
+              <span className="font-display text-xl leading-tight">{DEPTHS[d].label}{mine === d && <> <span className="ml-1 whitespace-nowrap align-middle font-body text-sm font-bold">my stop</span></>}</span>
+              <span className="pk-stop__blurb text-sm">{DEPTHS[d].blurb}</span>
+              {together === d && <span className="pk-buoy"><Buoy /><span className="min-w-0">{"Together you're at: "}{DEPTHS[d].label}</span></span>}
             </span>
           </label>
         ))}
@@ -79,7 +79,7 @@ export function DepthDialView({ mine, together, me, splashUntil, onPick }: {
 
 function Buoy(): ReactElement {
   return (
-    <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true">
+    <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true" className="flex-none">
       <path d="M9 1v4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       <path d="M5 14 7 5h4l2 9Z" fill="var(--oh-accent)" />
       <path d="M6.2 9.6h5.6" stroke="var(--oh-accent-ink)" strokeWidth="1.8" />

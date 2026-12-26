@@ -1,7 +1,7 @@
 // Everything Driftwood writes (spec 4.4 to 4.9). Plain optimistic writes that work offline; the only compare-and-set is
 // inside the seal kit.
 import { link } from '@/core/nav';
-import { OfflineError, blobs, db, newId, now, type Json, type Member } from '@/core/sdk';
+import { ApiError, OfflineError, blobs, db, newId, now, type Json, type Member } from '@/core/sdk';
 import { notify } from '@/core/services';
 import {
   hasMoment, isKept, keep, moment, refKey, refLink, setMySide, unkeep, type BlobId, type Keepsake, type KeepsakeKind, type LocalDay, type UsRef,
@@ -241,5 +241,11 @@ export const setNudge = (kid: string, prompt: string): Promise<void> => db.merge
 /** No connection, whichever way it shows: the SDK's own error, or the TypeError browsers throw from fetch(). */
 export const isOffline = (e: unknown): boolean =>
   e instanceof OfflineError || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message));
+
+/** What the server says no to for good, or for today (4.5). */
+export function photoLimit(e: unknown): 'day' | 'size' | null {
+  if (!(e instanceof ApiError)) return null;
+  return e.code === 'rate_limited' ? 'day' : e.code === 'too_large' ? 'size' : null;
+}
 
 export const newSlot = (): string => hash14(newId());

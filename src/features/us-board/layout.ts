@@ -69,8 +69,22 @@ export function viewportTarget(scrollTop: number, viewportHeight: number, scale:
 /** The top band, where doodle notes land. */
 export const giftTarget = (height: number): Pt => ({ x: BOARD_W / 2, y: 60 + height / 2 });
 
-/** A free place near the target: same id and board → same place, on any phone. */
-export function findSpot(id: string, target: Pt, others: readonly Pt[], height: number): Pt {
+interface Box {
+  w: number;
+  h: number;
+}
+/** How much of either pin the other hides, 0 to 1 (tilt ignored). */
+function covered(a: Pt, sa: Box, b: Pt, sb: Box): number {
+  const x = Math.min(a.x + sa.w / 2, b.x + sb.w / 2) - Math.max(a.x - sa.w / 2, b.x - sb.w / 2);
+  const y = Math.min(a.y + sa.h / 2, b.y + sb.h / 2) - Math.max(a.y - sa.h / 2, b.y - sb.h / 2);
+  return x <= 0 || y <= 0 ? 0 : (x * y) / Math.min(sa.w * sa.h, sb.w * sb.h);
+}
+
+/**
+ * A free place near the target: same id and board → same place, on any phone. Of the candidates that keep their
+ * distance, the one that hides least of what already hangs there; the first of them when none hides anything.
+ */
+export function findSpot(id: string, target: Pt, others: readonly (Pt | Item)[], height: number, size?: Box): Pt {
   const r = rng(id).fork('spot');
   const candidates: Pt[] = [{ x: target.x + r.int(-140, 140), y: target.y + r.int(-60, 60) }];
   const start = r.int(0, 359);
@@ -80,19 +94,25 @@ export function findSpot(id: string, target: Pt, others: readonly Pt[], height: 
       candidates.push({ x: target.x + radius * Math.cos(a), y: target.y + radius * Math.sin(a) });
     }
   }
+  let clear: Pt | null = null;
+  let hides = Infinity;
   let best: Pt | null = null;
   let bestGap = -1;
   for (const c of candidates) {
     const at = clampPos({ x: Math.round(c.x), y: Math.round(c.y) }, height);
     let gap = Infinity;
     for (const o of others) gap = Math.min(gap, Math.hypot(o.x - at.x, o.y - at.y));
-    if (gap >= CLEARANCE) return at;
+    if (gap >= CLEARANCE) {
+      const hidden = size ? others.reduce((sum, o) => sum + ('kind' in o ? covered(at, size, o, { w: o.w, h: itemHeight(o) }) : 0), 0) : 0;
+      if (hidden === 0) return at;
+      if (hidden < hides) [clear, hides] = [at, hidden];
+    }
     if (gap > bestGap) {
       best = at;
       bestGap = gap;
     }
   }
-  return best ?? clampPos(target, height);
+  return clear ?? best ?? clampPos(target, height);
 }
 
 export const isCrowdedSpot = (at: Pt, others: readonly Pt[]): boolean => others.some((o) => Math.hypot(o.x - at.x, o.y - at.y) < CLEARANCE);

@@ -16,13 +16,17 @@ interface TileProps {
   bare?: boolean;
 }
 
+/** Room for the "Tuck away" button in the corner; a home that draws its own gets the arrow instead. */
+const inner = (bare?: boolean): string => `flex items-center gap-3 p-4 ${bare ? '' : 'pr-13'}`;
+const Arrow = () => <ChevronRight className="shrink-0 text-tone" size={22} strokeWidth={2.6} aria-hidden="true" />;
+
 function Tuckable({ id, bare, children }: { id: string; bare?: boolean; children: ReactNode }) {
   const { store } = useStore();
   if (bare) return children;
   return (
-    <div className="flex items-center gap-1">
-      <div className="min-w-0 flex-1">{children}</div>
-      <IconButton label={text('btn.tuckAway')} icon={X} onClick={() => void store.tuckAway(id)} />
+    <div className="relative">
+      {children}
+      <IconButton label={text('btn.tuckAway')} icon={X} className="absolute top-1 right-1" onClick={() => void store.tuckAway(id)} />
     </div>
   );
 }
@@ -44,7 +48,7 @@ export function ReportTile({ bare }: TileProps) {
   return (
     <Tuckable id={openKey.report(week)} bare={bare}>
       <Card padded={false} tone="cove" onClick={() => go(`/report/${week}`)} className="text-left">
-        <span className="flex items-center gap-3 p-4">
+        <span className={inner(bare)}>
           <span className="relative shrink-0">
             <svg ref={bottle} width="72" height="52" viewBox="-74 -46 148 92" aria-hidden="true">
               <g transform="rotate(-16)"><BottleShape /></g>
@@ -55,7 +59,7 @@ export function ReportTile({ bare }: TileProps) {
             <span className="block font-display text-lg leading-tight font-semibold text-balance text-ink">{text('home.report.title')}</span>
             <span className="block text-ink-2">{text('home.report.line')}</span>
           </span>
-          <ChevronRight className="shrink-0 text-tone" size={22} strokeWidth={2.6} aria-hidden="true" />
+          {bare && <Arrow />}
         </span>
       </Card>
     </Tuckable>
@@ -67,7 +71,7 @@ export function RaftDayTile({ bare }: TileProps) {
   if (!month) return null;
   return (
     <Tuckable id={openKey.raftDay(month)} bare={bare}>
-      <RaftDayCard month={month} variant="home" />
+      <RaftDayCard month={month} variant="home" corner={!bare} />
     </Tuckable>
   );
 }
@@ -78,13 +82,13 @@ export function FirstSeasonTile({ bare }: TileProps) {
   return (
     <Tuckable id={openKey.firstSeason} bare={bare}>
       <Card padded={false} tone="pearl" onClick={() => go(`/report/${FIRST_SEASON_ID}`)} className="text-left">
-        <span className="flex items-center gap-3 p-4">
+        <span className={inner(bare)}>
           <span className="grid size-13 shrink-0 place-items-center rounded-card bg-surface text-3xl" aria-hidden="true">🎐</span>
           <span className="min-w-0 flex-1">
             <span className="block font-display text-lg leading-tight font-semibold text-ink">{doc.card.title}</span>
             <span className="block text-ink-2">{text('season.home.line')}</span>
           </span>
-          <ChevronRight className="shrink-0 text-tone" size={22} strokeWidth={2.6} aria-hidden="true" />
+          {bare && <Arrow />}
         </span>
       </Card>
     </Tuckable>

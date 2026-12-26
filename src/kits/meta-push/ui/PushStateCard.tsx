@@ -38,12 +38,19 @@ export interface StateCardViewProps {
 export function StateCardView({ store, platform, onTurnOn, onInstall }: StateCardViewProps) {
   const kind = cardKind(useSyncExternalStore(store.subscribe, store.get, store.get));
   const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false); // the card's own attempt is over
 
   useEffect(() => void store.prepare(), [store]);
   // One quiet attempt when the card finds a half-made connection; after that it is the member's tap.
   const lapsed = kind === 'lapsed';
   useEffect(() => {
-    if (lapsed) void store.healthCheck();
+    if (!lapsed) return;
+    let here = true;
+    void store.healthCheck().finally(() => here && setTried(true));
+    return () => {
+      here = false;
+      setTried(false);
+    };
   }, [lapsed, store]);
 
   const during = (work: () => Promise<void>) => (): void => {
@@ -51,6 +58,7 @@ export function StateCardView({ store, platform, onTurnOn, onInstall }: StateCar
     void work().finally(() => setBusy(false));
   };
   const check = during(store.healthCheck);
+  const line = lapsed && !busy && tried ? t('signal.phone.is.lapsed.idle') : t(`signal.phone.is.${kind}`);
   const action =
     kind === 'not-asked' ? <Button block onClick={onTurnOn}>{t('signal.phone.turnOn')}</Button>
     : kind === 'needs-install' ? <Button block variant="secondary" onClick={onInstall}>{t('signal.phone.install')}</Button>
@@ -65,7 +73,7 @@ export function StateCardView({ store, platform, onTurnOn, onInstall }: StateCar
         <SignalLamp size={44} lit={kind === 'subscribed'} className="shrink-0" />
         <div className="min-w-0">
           <h2 className="text-lg">{t('signal.phone.title')}</h2>
-          <p className="text-pretty text-ink-2" aria-live="polite">{t(`signal.phone.is.${kind}`)}</p>
+          <p className="text-pretty text-ink-2" aria-live="polite">{line}</p>
         </div>
       </div>
       {kind === 'denied' && <div className="mt-3"><DeniedHelp platform={platform} compact /></div>}

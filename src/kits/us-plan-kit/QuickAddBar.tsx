@@ -126,6 +126,16 @@ function Mirror({ text, tokens, fade }: { text: string; tokens: QuickAddToken[];
   return <>{parts}</>;
 }
 
+/** What an add was made from, so a failed one can go back into the box. */
+interface Source {
+  pieces: string[];
+  typed: boolean;
+  /** more than the 100 that fit in one go */
+  over: boolean;
+  /** the chips set by hand belong to this add and are used up by it */
+  ownsChips: boolean;
+}
+
 interface Editing {
   kind: QuickAddKind;
   /** a new number remounts the editor with fresh fields */
@@ -154,7 +164,7 @@ export function AddBar({
   const [literal, setLiteral] = useState<string[]>([]);
   const [focused, setFocused] = useState(false);
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [asking, setAsking] = useState<{ results: QuickAddResult[]; pieces: string[]; typed: boolean; over: boolean } | null>(null);
+  const [asking, setAsking] = useState<(Source & { results: QuickAddResult[] }) | null>(null);
   const [askOpen, setAskOpen] = useState(false);
   const [leaving, setLeaving] = useState<{ no: number; text: string } | null>(null);
   const [counting, setCounting] = useState(0);
@@ -175,7 +185,8 @@ export function AddBar({
   // A single piece is read exactly as typed, so token offsets line up with the box.
   const reading = readPiece(many ? '' : text, ctx, set, base);
   const words = { today, me, partner, lists };
-  const chips = many ? [] : reading.chips.map((c) => ({ ...c, ...wording(c.kind, reading.result, words) }));
+  const chipsOf = (r: Reading) => r.chips.map((c) => ({ ...c, ...wording(c.kind, r.result, words) }));
+  const chips = many ? [] : chipsOf(reading);
   const ghosts = many ? [] : ghostKinds(mode, chips.map((c) => c.kind), lists.length);
   const offers = !many && suggest && reading.result.title !== '' ? suggest(reading.result.title).slice(0, MAX_SUGGESTIONS) : [];
 
@@ -209,7 +220,7 @@ export function AddBar({
     const timer = setTimeout(() => {
       const fresh = latestSpoken.current.filter((s) => !said.current.includes(s));
       said.current = latestSpoken.current;
-      if (fresh.length > 0) setAnnouncement(fresh.join('. '));
+      setAnnouncement(fresh.join('. ')); // empty when nothing is new, so the same words can be said again later
     }, 600);
     return () => clearTimeout(timer);
   }, [spokenKey]);
@@ -258,19 +269,26 @@ export function AddBar({
     if (value === '') setLiteral([]);
   };
 
-  const readAll = (from: string[]): QuickAddResult[] =>
-    from.map((piece) => readPiece(piece, ctx, set, base).result)
+  /** The next line starts clean: only the defaults stay, and every other chip is announced again when it returns. */
+  const resetChips = (): void => {
+    setOverrides({});
+    said.current = chipsOf(readPiece('', { ...ctx, literal: [] }, {}, base)).map((c) => c.spoken);
+    setAnnouncement('');
+  };
+
+  const readAll = (from: string[], ownsChips: boolean): QuickAddResult[] =>
+    from.map((piece) => readPiece(piece, ownsChips ? ctx : { ...ctx, literal: [] }, ownsChips ? set : {}, base).result)
       .filter((r) => r.title !== '')
       .map((r) => ({ ...r, title: clip(r.title, MAX_TITLE) }));
 
-  const commit = (results: QuickAddResult[], source: { pieces: string[]; typed: boolean; over: boolean }): void => {
+  const commit = (results: QuickAddResult[], source: Source): void => {
     const failed = (): void => {
       // A tab separates pieces in every mode and survives in a one-line box.
       const back = source.typed ? text : source.pieces.join('\t');
       setText((current) => (current === back || (!source.typed && current.includes(back)) ? current : [back, current].filter(Boolean).join('\t')));
-      if (source.typed) {
-        setOverrides(set);
-        setLiteral(literal);
+      if (source.ownsChips) {
+        setOverrides((o) => ({ ...set, ...o }));
+        setLiteral((l) => [...new Set([...literal, ...l])]);
       }
       toast(BAR.failed, { tone: 'warn', key: 'us-plan-kit.failed' });
     };
@@ -285,7 +303,7 @@ export function AddBar({
       if (!reduced) setLeaving({ no: ++serial.current, text });
       type('');
     }
-    setOverrides({});
+    if (source.ownsChips) resetChips();
     sfx.play('pop');
     haptics.tap();
     if (results.length >= 5) {
@@ -300,12 +318,14 @@ export function AddBar({
 
   const submit = (from: string, typed: boolean): void => {
     const all = splitQuickAdd(from, { commas });
-    const results = readAll(all);
+    // A block pasted while a line is half typed leaves that line and its chips alone.
+    const ownsChips = typed || text.trim() === '';
+    const results = readAll(all, ownsChips);
     if (results.length === 0) {
       shake(pill.current, { intensity: 4 });
       return;
     }
-    const source = { pieces: all, typed, over: countQuickAdd(from, { commas }) > all.length };
+    const source: Source = { pieces: all, typed, ownsChips, over: countQuickAdd(from, { commas }) > all.length };
     if (results.length > ASK_ABOVE) {
       setAsking({ results, ...source });
       setAskOpen(true);
@@ -383,10 +403,10 @@ export function AddBar({
                 initial={reduced ? { opacity: 0 } : { opacity: 0, x: 24 }}
                 animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
                 transition={{ duration: 0.18, delay: i * 0.03 }}
-                onClick={() => commit([{ ...reading.result, title: clip(o.label, MAX_TITLE) }], { pieces: [text], typed: true, over: false })}
+                onClick={() => commit([{ ...reading.result, title: clip(o.label, MAX_TITLE) }], { pieces: [text], typed: true, over: false, ownsChips: true })}
               >
-                <span className="text-ink">{o.label}</span>
-                {o.hint && <span className="text-xs font-semibold text-ink-2">{o.hint}</span>}
+                <span className="min-w-0 truncate text-ink">{o.label}</span>
+                {o.hint && <span className="shrink-0 text-xs font-semibold text-ink-2">{o.hint}</span>}
               </motion.button>
             ))}
           </div>
@@ -395,48 +415,56 @@ export function AddBar({
         {many ? (
           <p className="px-1 py-3 text-sm font-extrabold text-ink-2" role="status">{BAR.adds(pieces.length)}</p>
         ) : (chips.length > 0 || focused) && (
-          <div role="group" aria-label={BAR.details} className={rowStyle} onMouseDown={keepFocus}>
-            <AnimatePresence initial={false} mode="popLayout">
-              {chips.map((c) => {
-                const Icon = KIND_ICON[c.kind];
-                const who = reading.result.who;
-                const person = who === me.id ? me : partner;
+          <div className="@container">
+            {/* With large text the row wraps instead, two rows high, and the rest scrolls. */}
+            <div
+              role="group"
+              aria-label={BAR.details}
+              className={cx(rowStyle, '@max-[16rem]:max-h-[5.75rem] @max-[16rem]:flex-wrap @max-[16rem]:overflow-y-auto @max-[16rem]:overscroll-y-contain')}
+              onMouseDown={keepFocus}
+            >
+              <AnimatePresence initial={false} mode="popLayout">
+                {chips.map((c) => {
+                  const Icon = KIND_ICON[c.kind];
+                  const who = reading.result.who;
+                  const person = who === me.id ? me : partner;
+                  return (
+                    <motion.button
+                      key={c.kind}
+                      type="button"
+                      {...pop}
+                      data-chip={c.kind}
+                      aria-label={BAR.change(c.spoken)}
+                      className={cx(CHIP, TINT[c.kind], EDGE[c.kind])}
+                      onClick={() => openEditor(c.kind)}
+                    >
+                      {c.kind === 'who' ? (
+                        <>
+                          {who === 'both' ? <AvatarPair members={[me, partner]} size={20} /> : <Avatar member={person} size={22} decorative />}
+                          {(who === 'both' ? [me, partner] : [person]).map((m) => m && <Dot key={m.id} color={m.color} />)}
+                        </>
+                      ) : c.kind !== 'qty' && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+                      <span className="max-w-56 truncate">{c.label}</span>
+                    </motion.button>
+                  );
+                })}
+              </AnimatePresence>
+              {ghosts.map((kind) => {
+                const Icon = KIND_ICON[kind];
                 return (
-                  <motion.button
-                    key={c.kind}
+                  <button
+                    key={kind}
                     type="button"
-                    {...pop}
-                    data-chip={c.kind}
-                    aria-label={BAR.change(c.spoken)}
-                    className={cx(CHIP, TINT[c.kind], EDGE[c.kind])}
-                    onClick={() => openEditor(c.kind)}
+                    aria-label={GHOST_LABELS[kind]}
+                    className="oh-chip shrink-0 border-dashed bg-transparent"
+                    onClick={() => openEditor(kind)}
                   >
-                    {c.kind === 'who' ? (
-                      <>
-                        {who === 'both' ? <AvatarPair members={[me, partner]} size={20} /> : <Avatar member={person} size={22} decorative />}
-                        {(who === 'both' ? [me, partner] : [person]).map((m) => m && <Dot key={m.id} color={m.color} />)}
-                      </>
-                    ) : c.kind !== 'qty' && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-                    <span className="max-w-56 truncate">{c.label}</span>
-                  </motion.button>
+                    {kind !== 'qty' && <Icon aria-hidden="true" className="size-4 shrink-0" />}
+                    {GHOST_SHORT[kind]}
+                  </button>
                 );
               })}
-            </AnimatePresence>
-            {ghosts.map((kind) => {
-              const Icon = KIND_ICON[kind];
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  aria-label={GHOST_LABELS[kind]}
-                  className="oh-chip shrink-0 border-dashed bg-transparent"
-                  onClick={() => openEditor(kind)}
-                >
-                  {kind !== 'qty' && <Icon aria-hidden="true" className="size-4 shrink-0" />}
-                  {GHOST_SHORT[kind]}
-                </button>
-              );
-            })}
+            </div>
           </div>
         )}
 
@@ -531,10 +559,10 @@ export function AddBar({
         onClose={() => setAskOpen(false)}
         title={BAR.addAllTitle(asking?.results.length ?? 0)}
         footer={
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Button variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => setAskOpen(false)}>{BAR.notNow}</Button>
             <Button
-              block
+              className="min-w-28 flex-1"
               onClick={() => {
                 setAskOpen(false);
                 if (asking) commit(asking.results, asking);

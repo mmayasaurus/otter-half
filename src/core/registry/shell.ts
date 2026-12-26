@@ -19,6 +19,8 @@ export interface ShellRoute {
   fullscreen?: boolean;
   /** The bottom tab that is highlighted while this screen shows. */
   tab?: ShellTab;
+  /** true = this screen says by itself that the phone is offline or still sending, so the shell's strip stays away. */
+  showsConnection?: boolean;
   /** Higher wins when two kits claim the same path. Default 0. The shell's built-in screens are the fallback. */
   priority?: number;
 }

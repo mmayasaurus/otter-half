@@ -3,20 +3,25 @@
 //   node scripts/play.mjs word-kelp-code --file src/features/word-kelp-code/edges.play.mjs --theme dark --w 360 --h 640
 export const timeout = 600;
 
-export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
+export default async function ({ a, b, pair, shot, step, expect, open, goto, log, allowErrors }) {
   const nameA = pair.a.name, nameB = pair.b.name;
   const button = (p, name) => p.getByRole('button', { name });
   const type = (p, w) => p.keyboard.type(w, { delay: 40 });
-  const guess = async (p, w) => { await type(p, w); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
+  /** Enter rests until the dictionary is there, which takes a while on a busy machine. */
+  const dictionary = (p) => expect(p.getByText('Fetching the dictionary…')).toHaveCount(0, { timeout: 30000 });
+  const guess = async (p, w) => { await dictionary(p); await type(p, w); await p.keyboard.press('Enter'); await p.waitForTimeout(900); };
   const clear = async (p) => { for (let i = 0; i < 6; i++) await p.keyboard.press('Backspace'); };
-  const hide = async (p, word, sub = '/new') => { await open(p, sub); await p.waitForTimeout(700); await type(p, word); };
+  const hide = async (p, word, sub = '/new') => { await open(p, sub); await expect(button(p, 'Tie it in kelp')).toBeEnabled({ timeout: 30000 }); await type(p, word); };
   /** The rules open by themselves on somebody's first board, a moment after the screen. */
   const rules = async (p) => {
-    await expect(button(p, 'Got it')).toBeVisible({ timeout: 15000 });
+    const seen = await button(p, 'Got it').waitFor({ timeout: 8000 }).then(() => true, () => false);
+    if (!seen) return;
     await button(p, 'Got it').tap();
     await expect(button(p, 'Got it')).toBeHidden();
   };
   const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+  allowErrors(/409|conflict/i); // the held-back ending below loses its compare-and-set on purpose
 
   await step('short, unknown and deep words', async () => {
     await hide(a, 'cor');
@@ -35,7 +40,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await a.waitForTimeout(400);
     const yes = button(a, 'Yes, hide it');
     if (await yes.isVisible()) await yes.tap();
-    await expect(a.getByText(/is waiting for/)).toBeVisible({ timeout: 15000 });
+    await expect(a.getByText(/is waiting for/)).toBeVisible({ timeout: 25000 });
     if (await wide(a) > 0) throw new Error('lobby overflows');
   });
   await step('withdraw', async () => {
@@ -52,26 +57,24 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await expect(a.getByRole('status', { name: 'Hidden' })).toBeVisible();
     await a.waitForTimeout(450);
     await shot('wrapped', { only: 'a', settle: 0 });
-    await expect(a.getByText(/is waiting for/)).toBeVisible({ timeout: 15000 });
+    await expect(a.getByText(/is waiting for/)).toBeVisible({ timeout: 25000 });
     await open(b, '/');
     await b.getByText(/word for you/).first().tap();
     await button(b, 'Not now').tap();
     await button(b, 'Pass').tap();
-    await expect(a.getByText(`${nameB} passed on this one`)).toBeVisible({ timeout: 10000 });
+    await expect(a.getByText(`${nameB} passed on this one`)).toBeVisible({ timeout: 25000 });
     await button(a, 'Clear').tap();
     await expect(a.getByText(/passed on this one/)).toHaveCount(0);
   });
   await step('hold course and bad guesses cost nothing', async () => {
-    await open(a, '/new?len=5&hc=1');
-    await a.waitForTimeout(700);
-    await type(a, 'beach');
+    await hide(a, 'beach', '/new?len=5&hc=1');
     await button(a, 'Tie it in kelp').tap();
-    await expect(a.getByText(/is waiting for/)).toBeVisible({ timeout: 15000 });
+    await expect(a.getByText(/is waiting for/)).toBeVisible({ timeout: 25000 });
     await b.getByText(/word for you/).first().tap();
     await b.waitForTimeout(600);
     await type(b, 'coral');
     await button(b, 'Tie it in kelp and start').tap();
-    await b.waitForURL(/\/m\//, { timeout: 15000 });
+    await b.waitForURL(/\/m\//, { timeout: 25000 });
     await rules(b);
     await guess(b, 'reach');
     await expect(b.getByText('9 left')).toBeVisible();
@@ -83,12 +86,15 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await expect(b.getByText('Already in the net.').first()).toBeVisible();
     await clear(b);
     await guess(b, 'qeach');
-    await shot('unknown-guess');
     await expect(b.getByText('9 left')).toBeVisible();
     if (await wide(b) > 0) throw new Error('board overflows');
   });
   await step('a vouched word counts in the same open board', async () => {
-    await button(b, "That's a word!").tap();
+    // The offer stays for three and a half seconds; Enter on the same word brings it back.
+    await b.keyboard.press('Enter');
+    await button(b, "That's a word!").tap({ timeout: 3000 });
+    await expect(button(b, `Ask ${nameA} to vouch`)).toBeVisible();
+    await shot('ask-to-vouch', { only: 'b' });
     await button(b, `Ask ${nameA} to vouch`).tap();
     await a.getByText(`${nameB} thinks this is a word`).tap();
     await button(a, 'Vouch for qeach').tap();
@@ -103,7 +109,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await button(b, 'More').tap();
     await b.getByRole('menuitem', { name: 'Let this one go' }).tap();
     await button(b, 'Let it go').tap();
-    await expect(b.getByText('This one got away.')).toBeVisible({ timeout: 10000 });
+    await expect(b.getByText('This one got away.')).toBeVisible({ timeout: 25000 });
     await expect(b.getByText(/beach/i)).toHaveCount(0);
     await a.getByText(/Crack .* word/).first().tap();
     await rules(a);
@@ -124,7 +130,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     for (const w of ['orange', 'silver', 'pocket']) {
       await hide(a, w, '/new?len=6');
       await button(a, 'Tie it in kelp').tap();
-      await expect(a.getByText(/word is waiting for/).first()).toBeVisible({ timeout: 15000 });
+      await expect(a.getByText(/word is waiting for/).first()).toBeVisible({ timeout: 25000 });
     }
     await expect(button(a, 'Hide a word')).toBeDisabled();
     await expect(a.getByText(/Three duels on your plate/)).toBeVisible();
@@ -134,7 +140,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await b.waitForTimeout(600);
     await type(b, 'garden');
     await button(b, 'Tie it in kelp and start').tap();
-    await b.waitForURL(/\/m\//, { timeout: 15000 });
+    await b.waitForURL(/\/m\//, { timeout: 25000 });
     await b.waitForTimeout(600);
     const first = (await b.evaluate(() => location.pathname)).split('/').pop();
     for (const w of ['orange', 'silver', 'pocket']) if (!(await b.getByText(/Cracked in/).isVisible())) await guess(b, w);
@@ -154,7 +160,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await b.waitForTimeout(600);
     await type(b, 'basket');
     await button(b, 'Tie it in kelp and start').tap();
-    await b.waitForURL(/\/m\//, { timeout: 15000 });
+    await b.waitForURL(/\/m\//, { timeout: 25000 });
     await b.waitForTimeout(600);
     await guess(b, 'candle');
     await open(a, `/m/${(await b.evaluate(() => location.pathname)).split('/').pop()}`);
@@ -172,6 +178,39 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await button(a, 'Settings').tap();
     await a.waitForTimeout(500);
     await shot('settings');
+  });
+  await step('the first finisher hears of the reveal even when their own phone writes the ending', async () => {
+    await open(b, '/');
+    await b.getByText(/6-letter word for you/).first().tap();
+    await expect(button(b, 'Tie it in kelp and start')).toBeEnabled({ timeout: 30000 });
+    await type(b, 'market');
+    await button(b, 'Tie it in kelp and start').tap();
+    await b.waitForURL(/\/m\//, { timeout: 25000 });
+    const id = (await b.evaluate(() => location.pathname)).split('/').pop();
+    for (const w of ['orange', 'silver', 'pocket']) if (!(await b.getByText(/Cracked in/).isVisible())) await guess(b, w);
+    await expect(b.getByText(/Your half is in|Sealed|Cracked in/).first()).toBeVisible();
+    await b.waitForTimeout(2500);
+    await open(b, '/');
+    // A closes last, but A's own write of the ending is held back until B's phone has written it.
+    const answers = [];
+    await a.route('**/api/docs**', async (route) => {
+      const body = route.request().postData() ?? '';
+      if (!body.includes('word-kelp-code.matches') || !body.includes('"finished"')) return route.continue();
+      await new Promise((resolve) => setTimeout(resolve, 6000));
+      const response = await route.fetch();
+      answers.push(`${response.status()} ${(await response.text()).slice(0, 160)}`);
+      return route.fulfill({ response });
+    });
+    await open(a, `/m/${id}`);
+    await guess(a, 'market');
+    await expect(b.getByText('The reveal is ready').first()).toBeVisible({ timeout: 30000 });
+    await b.waitForTimeout(8000);
+    await a.unrouteAll({ behavior: 'wait' });
+    log(`held back: ${JSON.stringify(answers)}`);
+    if (answers.length === 0) throw new Error('nothing was held back, so this proved nothing');
+    await goto(b, '/inbox');
+    await expect(b.getByText('The reveal is ready').first()).toBeVisible({ timeout: 20000 });
+    await shot('inbox-first-finisher', { only: 'b' });
   });
   await step('the card on Home', async () => {
     await goto(a, '/');

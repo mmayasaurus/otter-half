@@ -11,8 +11,6 @@ export const LEXICON_LIMITS = Object.freeze({
   maxEntries: 2000,
   /** A declined word may be asked again after this long. */
   reaskAfterMs: 86_400_000,
-  /** At most one "vouch for a word?" notification per asker in this window. */
-  notifyEveryMs: 1_800_000,
 } as const);
 
 export type Entries = ReadonlyMap<Word, LexiconEntry>;
@@ -44,6 +42,15 @@ export function canAskAbout(word: Word, entry: LexiconEntry | undefined, now: nu
   return entry.status === 'declined' && now - (entry.decidedAt ?? 0) >= LEXICON_LIMITS.reaskAfterMs;
 }
 
+/** How many asks of each member still wait for an answer. */
+export function pendingByAsker(entries: Entries): Map<MemberId, number> {
+  const counts = new Map<MemberId, number>();
+  for (const { status, askedBy } of entries.values()) {
+    if (status === 'asked') counts.set(askedBy, (counts.get(askedBy) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export interface AskInput {
   entries: Entries;
   raw: string;
@@ -53,7 +60,7 @@ export interface AskInput {
   inBase(word: Word): boolean;
 }
 export type AskPlan =
-  | { outcome: 'asked'; entry: LexiconEntry; notify: boolean }
+  | { outcome: 'asked'; entry: LexiconEntry }
   | { outcome: Exclude<AskOutcome, 'asked'> };
 
 /** Decides what an ask does. Throws LexiconError when it is not allowed. */
@@ -66,13 +73,12 @@ export function planAsk({ entries, raw, me, moduleId, now, inBase }: AskInput): 
   if (old?.status === 'asked') return { outcome: 'already-asked' };
   if (old && !canAskAbout(word, old, now)) throw new LexiconError('cooling-off', 'Declined less than a day ago');
 
-  const mine = [...entries.values()].filter((entry) => entry.status === 'asked' && entry.askedBy === me);
-  if (mine.length >= LEXICON_LIMITS.maxPendingPerMember) throw new LexiconError('too-many-pending');
+  const mine = pendingByAsker(entries).get(me) ?? 0;
+  if (mine >= LEXICON_LIMITS.maxPendingPerMember) throw new LexiconError('too-many-pending');
   if (!old && entries.size >= LEXICON_LIMITS.maxEntries) throw new LexiconError('full');
   return {
     outcome: 'asked',
     entry: { word, status: 'asked', askedBy: me, askedIn: moduleId, askedAt: now, asks: (old?.asks ?? 0) + 1 },
-    notify: !mine.some((entry) => now - entry.askedAt < LEXICON_LIMITS.notifyEveryMs),
   };
 }
 

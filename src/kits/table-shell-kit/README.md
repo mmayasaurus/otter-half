@@ -149,8 +149,8 @@ Matches, results, Our Rules and comfort belong to core; the shell writes no docu
 - The turn bar keeps the height of its button row during a match even when the row is empty (`steady`), so the board never
   moves when a button appears. `TurnBar` on its own collapses, as specified.
 - Extra optional props and fields, all listed above; `MenuItem.hint` and `ResultCopyInput.botLevel`.
-- Our Rules has no "updated by", rows have no "new" mark, the reward line has no amounts, team rows do not name the Tide's
-  level: core does not offer these yet (see the request file).
+- Lobby rows have no "new" mark and the reward line has no amounts: core has said no to both (`docs/requests/table-core-kit--answers.md`).
+  Our Rules does not say who saved it last; core offers `updatedBy` now, so this can be added.
 - The crash notice says "Nothing's gone." because the copy rules ban the other word.
 - One-phone play has its route and curtain, and stays closed until core's `TABLE_CAPS.tabletop` and `SHELL_MODES` both allow it.
 - Later items of the spec (11.6) are not built: reactions during Catch-up, the illustrated Fair Shake, the series picker, the

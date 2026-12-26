@@ -27,18 +27,26 @@ export default async function ({ a, b, shot, step, expect, goto, log }) {
     await shot('live-met');
   });
 
-  await step('Home shows the chart and the finished hold', async () => {
+  await step('Home shows the finished hold once, and nothing of the kit twice', async () => {
     await Promise.all([goto(a, '/'), goto(b, '/')]);
-    for (const page of [a, b]) await expect(page.getByRole('button', { name: 'Open the Tide Chart' }).first()).toBeVisible({ timeout: 20_000 });
-    await expect(a.getByText('Paws held, at the very same moment.')).toBeVisible();
+    for (const page of [a, b]) {
+      await expect(page.getByText('Paws held today')).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(1500); // late blocks have had their chance
+      await expect(page.locator('button.mr-pad')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: "That's me for today" })).toHaveCount(1);
+    }
     await shot('home', { fullPage: true });
   });
 
-  await step('ending the day on Home reaches the document, and Settings offers tapping', async () => {
+  await step('ending the day on Home lasts over a reload, and Settings offers tapping', async () => {
     await a.getByRole('button', { name: "That's me for today" }).click();
-    await expect(a.getByText('Tucked in', { exact: true })).toBeVisible();
+    await a.getByRole('button', { name: 'Keep it to myself' }).click(); // Home asks once whether the nap shows
+    await expect(a.getByTestId('tucked-strip')).toBeVisible();
+    await a.waitForTimeout(1500);
+    await goto(a, '/');
+    await expect(a.getByTestId('tucked-strip')).toBeVisible({ timeout: 30_000 });
     await goto(b, '/settings');
-    await expect(b.getByText('Tap instead of hold')).toBeVisible({ timeout: 20_000 });
+    await expect(b.getByText('Tap instead of hold')).toBeVisible({ timeout: 30_000 });
     await shot('tucked-and-settings', { fullPage: true });
   });
 }

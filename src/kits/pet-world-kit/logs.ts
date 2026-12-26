@@ -29,9 +29,9 @@ const LOAD_LIMIT_MS = 3000;
 /** How long the phone that revived a cove has to hand everything over before another sync finishes the job. */
 const DELIVERY_GRACE_MS = 60_000;
 
-const DISCOVERY_IDS = new Set(DESTINATIONS.flatMap((d) => d.discoveries));
-const NEIGHBOUR_BY_ID = new Map(NEIGHBOURS.map((n) => [n.id, n]));
-const COVE_BY_ID = new Map(HIDDEN_COVES.map((c) => [c.id, c]));
+const DISCOVERY_IDS = /* @__PURE__ */ new Set(/* @__PURE__ */ DESTINATIONS.flatMap((d) => d.discoveries));
+const NEIGHBOUR_BY_ID = /* @__PURE__ */ new Map(/* @__PURE__ */ NEIGHBOURS.map((n) => [n.id, n]));
+const COVE_BY_ID = /* @__PURE__ */ new Map(/* @__PURE__ */ HIDDEN_COVES.map((c) => [c.id, c]));
 
 /** Bring collections up to date, but never hang: on a stalled network carry on with what this phone has. */
 async function ready(...colls: string[]): Promise<void> {
@@ -238,7 +238,7 @@ async function deliver(id: string, feature: ModuleId): Promise<ItemId[]> {
   for (const itemId of knownItems(cove.itemSet)) {
     if (await send(itemId, () => grantItem(itemId, { to: 'raft', via: 'keystone', key: `${key}:${itemId}`, quiet: true }))) given.push(itemId);
   }
-  await send('the Pearl', () => rewards.grant({ feature, reason: 'pet.cove.revived', pearls: 1, xp: 30, key }));
+  await send('the Pearl', () => rewards.grant({ feature, reason: `Word back from ${cove.name}`, pearls: 1, xp: 30, key }));
   await send('the news', () => activity.post({ feature, text: `heard back from ${cove.name}`, icon: '🏮', together: true, key }));
   if (complete) await db.merge(COVES, id, { sent: true });
   return given;

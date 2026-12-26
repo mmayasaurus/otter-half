@@ -5,7 +5,7 @@ import type { Person } from './cast';
 import { describeNpc } from './describe';
 import { FOLK, ISLANDER, wearing } from './folk';
 import { FRAY_VARS, FrayShapes } from './FrayMascot';
-import { resolveNpc, resolveRegion, warnUnknown } from './ids';
+import { own, resolveNpc, resolveRegion, warnUnknown } from './ids';
 import { CAST_COLORS, FOLK_TINTS, INK, ISLANDER_TINTS, PAPER, regionPalette } from './palette';
 import type { PersonColors } from './palette';
 import { Art, Parts, Rim, inkOf, safeSize, useLive, vars } from './rig';
@@ -63,7 +63,7 @@ const PUFF = 'M5 13C2 13 1.500 9.500 4 9C4 6 8 5.500 9 8C12 7.500 13 12 10 13Z';
 /** A bust's shapes without an svg root, for scenes that seat several people. Give the parent `bustVars`. */
 export function BustShapes({ npcId, expression = 'plain', regionId }: { npcId: Id; expression?: NpcExpression; regionId?: Id }): JSX.Element {
   const look = lookOf(npcId, regionId);
-  const mood = expression in FRAY_FACE ? expression : 'plain';
+  const mood = own(FRAY_FACE, expression) ? expression : 'plain';
   if (!look) return <FrayShapes mood={FRAY_FACE[mood]} />;
   const { who, extra } = look;
   const [nx, ny] = who.neck;

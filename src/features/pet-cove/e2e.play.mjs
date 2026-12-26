@@ -211,7 +211,8 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await expect(squeeze).toBeVisible(SLOW);
     await shot('20-low-tide');
     await squeeze.click();
-    await expect(squeeze).toBeHidden(SLOW);
+    await expect(a.getByRole('dialog', { name: 'Low Tide' })).toBeHidden(SLOW);
+    await a.waitForTimeout(600); // its steps back are over before the next cold open
     await open(a, '/low-tide');
     await expect(byButton(a, 'Squeezed. That counted.')).toBeDisabled(SLOW);
     log('done');

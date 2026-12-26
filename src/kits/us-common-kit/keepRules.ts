@@ -1,6 +1,7 @@
 // Keepsakes — pure rules (spec 4.5). The store in keepsakes.ts is a thin shell over these.
 import { isLeap, isValidDay, parse } from './days';
 import { keepsakeId } from './ids';
+import { cut, oneEmoji } from './text';
 import type { KeepInput, Keepsake, KeepsakeQuery, LocalDay, MemberId, UsRef } from './types';
 
 export type KeepsakeDoc = Omit<Keepsake, 'id'>;
@@ -15,11 +16,9 @@ export type KeepPlan =
   | { ok: false; reason: 'heavy' | 'invalid' }
   | { ok: true; id: string; write?: KeepsakeDoc; patch?: Record<string, unknown> };
 
-export const cut = (s: string, max: number): string => s.trim().slice(0, max).trim();
-
 export function snapshotRef(ref: UsRef): UsRef {
   const out: UsRef = { module: String(ref.module), kind: String(ref.kind), id: String(ref.id), title: cut(String(ref.title ?? ''), 120) };
-  if (ref.emoji) out.emoji = String(ref.emoji).slice(0, 16);
+  if (ref.emoji) out.emoji = oneEmoji(ref.emoji);
   return out;
 }
 
@@ -47,7 +46,8 @@ function cleanSides(sides: KeepInput['sides']): Record<MemberId, string> | undef
 
 /**
  * Decide what keep() writes.
- * - first keep → `write` (the whole document, at = `at`)
+ * - first keep → `write` (the whole document, at = `at`). By hand it also clears `deletedAt`: the partner may have
+ *   removed this one and my phone not know yet. An auto keep leaves such a removal alone.
  * - keeping again → `patch` (merge of the provided fields except `at`; a manual keep also clears deletedAt)
  * - an auto keep of something that already exists, removed or not → neither (nothing is touched)
  */
@@ -70,6 +70,7 @@ export function planKeep(existing: KeepsakeDoc | undefined | null, input: KeepIn
 
   const write: Record<string, unknown> = { ...fields, at: opts.at };
   for (const key of Object.keys(write)) if (write[key] === null) delete write[key];
+  if (!opts.auto) write.deletedAt = null; // merged, so the server drops the field
   return { ok: true, id, write: write as unknown as KeepsakeDoc };
 }
 

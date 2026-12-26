@@ -42,6 +42,8 @@ export interface PairOptions {
 export type PairVia = 'pair' | 'released' | 'lapsed' | 'rule';
 
 export interface PairState<T> {
+  /** which pair this is; set by the hooks. SealedPairView starts afresh when it changes */
+  pairId?: string;
   /** false for the first few ms while the cache loads */
   ready: boolean;
   status: 'empty' | 'mine-only' | 'theirs-only' | 'both' | 'revealed';

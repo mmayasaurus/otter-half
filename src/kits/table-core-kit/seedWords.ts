@@ -11,9 +11,9 @@ export const SEED_WORDS: readonly string[] = (
   'fossil fulmar galley gannet gurnard gazebo gangway goby goggles gondola grotto grouper haddock halibut halyard hammock ' +
   'hamper hatch headland helm hermit herring hoist horizon hull inkfish iris island isthmus jellyfish jib kayak ' +
   'keel ketch krill kipper kite kittiwake ladder lagoon landing lugworm lifeboat lifebuoy lightship lobster locker loft ' +
-  'logbook lugger mackerel manatee mangrove marina mariner marlin marsh mast monkfish mermaid minnow mist mooring moonbeam ' +
+  'logbook lugger mackerel manatee mangrove marina moorhen marlin marsh mast monkfish mermaid minnow mist mooring moonbeam ' +
   'moonfish nautilus narwhal net nook oar ocean octopus osprey otter outrigger paddle parasol parrot pearl pelican ' +
   'penguin periscope picnic pier pilot plankton plover pontoon porpoise porthole prawn promenade raft rainbow regatta rigging ' +
-  'ripcurl river rockpool rope rowboat rudder sailor salmon sandal sardine seaweed scallop schooner seahorse seal seashell ' +
+  'saltpan river rockpool rope rowboat rudder sailor salmon sandal sardine seaweed scallop schooner seahorse seal seashell ' +
   'sextant shanty shingle shoal shrimp sloop snorkel spinnaker sponge squid sundial sunrise tackle trawler tiller tugboat'
 ).split(' ');

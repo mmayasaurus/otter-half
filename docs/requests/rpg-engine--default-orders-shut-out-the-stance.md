@@ -1,5 +1,7 @@
 # rpg-content: the default Standing Orders shut out the stance
 
+**Closed.** `rpg-content` dropped the `always` rule and aims its cash-ins at `markedForMe`. Kept for the measurements.
+
 From: `rpg-engine`. To: the owner of `rpg-content` (`core/callings.ts`, `orders`). For information: `rpg-pack-shallows`, whose
 "goes about as well with Fray in either seat" test fails because of this.
 

@@ -10,7 +10,7 @@ import {
 } from '@/kits/rpg-engine';
 import { ART_IDS } from '@/kits/rpg-art';
 import { WORLD_ART_IDS, WORLD_ART_PLANNED } from '@/kits/rpg-art-world';
-import coreLockJson from '../rpg-content/ids.lock.json';
+import coreLockJson from '../rpg-content/ids.lock.json'; // the one sibling file a pack may read (rpg-content AUTHORING.md)
 import allowJson from './lint-allow.json';
 import lockJson from './ids.lock.json';
 import packs from './index';
@@ -44,7 +44,15 @@ describe('content rules', () => {
       plannedArtIds: [...WORLD_ART_PLANNED, 'ch0-fennel-bowline', 'ch1-the-wrasse'],
     });
     expect(issues.filter((i) => mine(i.path))).toEqual([]); // the core's own findings are the core's own test
-  });
+  }, 60_000);
+  it.each(packs.map((p) => [p.id, p] as const))('%s loads alone, with every reference inside it or in the core', (id, p) => {
+    const alone = buildIndex(core, [p]);
+    expect(alone.chapter(id).id).toBe(id);
+    expect(() => alone.chapter(id === 'ch0' ? 'ch1' : 'ch0')).toThrow();
+    const lost = validateAll({ core, chapters: [p] }).filter((i) => i.rule.startsWith('ref.') && !i.path.startsWith('core'));
+    // A later camp may greet a lodger from an earlier chapter's bunk list; that line only shows once the lodger lives there.
+    expect(lost.filter((i) => !i.path.endsWith('withGuest'))).toEqual([]);
+  }, 60_000);
 });
 
 /** Spec 4.4 and section 6: the weight an encounter was budgeted at. */
@@ -77,8 +85,8 @@ describe('encounters', () => {
     if (process.env.PACK_REPORT) report(rows);
     expect(rows.filter((r) => !r.ok)).toEqual([]);
   }, 600_000);
-  it('stay within ten points of the band one level either side', () => {
-    const near = packs.flatMap((p) => p.encounters.flatMap((e) => [e.level - 1, e.level + 1].filter((l) => l >= 1).map((level) => ({ ...e, id: `${e.id}@${level}`, level }))));
+  it.each(packs.map((p) => [p.id, p] as const))('stay within ten points of the band one level either side: %s', (_, p) => {
+    const near = p.encounters.flatMap((e) => [e.level - 1, e.level + 1].filter((l) => l >= 1).map((level) => ({ ...e, id: `${e.id}@${level}`, level })));
     const at = { ...index, encounter: (id: Id) => near.find((e) => e.id === id) ?? index.encounter(id) };
     const rows = balanceGate({ index: at, seeds: full ? 504 : 42, encounterIds: near.map((e) => e.id) });
     expect(rows.filter((r) => r.settledPct < near.find((e) => e.id === r.encounterId)!.band!.settledPct[0] - 10)).toEqual([]);
@@ -123,7 +131,7 @@ describe('safety (spec 4.4)', () => {
   }, 600_000);
 });
 
-interface Wind { untied: number; landed: number; overtaken: number; outcome: BattleState['outcome'] }
+interface Wind { untied: number; landed: number; overtaken: number; outcome: BattleState['outcome'] | undefined }
 type Seats = 'both' | 'fray-a' | 'fray-b' | 'nobody';
 /** One round with Fray holding `away`'s end on core's default Standing Orders. */
 function withFray(s: BattleState, away: 'a' | 'b', calling: CallingId, seed: string): Record<string, Action> {
@@ -136,7 +144,7 @@ function withFray(s: BattleState, away: 'a' | 'b', calling: CallingId, seed: str
 }
 /** Plays a whole Snarl battle and says how each of its wind-ups ended: untied, landed, or overtaken by the next phase or the end. */
 function watch(e: EncounterDef, a: CallingId, b: CallingId, seed: string, who: Seats): Wind {
-  const out: Wind = { untied: 0, landed: 0, overtaken: 0, outcome: null };
+  const out: Wind = { untied: 0, landed: 0, overtaken: 0, outcome: undefined };
   let s = startBattle(e, gateParty(index, e.level, a, b), index, seed);
   const payload = index.get<SnarlDef>('snarl', e.snarl!)!.phases[0]!.knots!.effectId;
   for (let round = 0; round < 40 && !s.outcome; round++) {
@@ -202,7 +210,7 @@ describe('maps', () => {
       for (const pin of x.pins) {
         const row = map.nodes.filter((n) => n.row === pin.row);
         expect([x.title, pin.row, row.map((n) => n.defId)]).toEqual([x.title, pin.row, [pin.defId]]);
-        if (pin.then) expect(row[0]!.then?.defId ?? pin.then.defId).toBe(pin.then.defId);
+        if (pin.then) expect(row[0]!.tags).toContain(`then:${pin.then.kind}:${pin.then.defId}`);
       }
     }
   }, 600_000);

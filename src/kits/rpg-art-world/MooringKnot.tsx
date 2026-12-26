@@ -4,7 +4,7 @@ import { describeMooring } from './describe';
 import { clamp, lerpPath, r1 } from './geom';
 import { resolveRegion, warnUnknown } from './ids';
 import { AMBER, INK, PAPER, ROPE, ROPE_SHADE, regionPalette } from './palette';
-import { Art, safeSize, useBeats, useLive, vars } from './rig';
+import { Art, safeSize, useAwake, useBeats, useLive, vars } from './rig';
 import type { MooringKnotProps } from './types';
 
 const LIT_MS = 700;
@@ -52,7 +52,9 @@ export function MooringKnot(p: MooringKnotProps): JSX.Element {
   const b = pct(p.ends.b);
   const tight = Math.floor((a + b) / 2) / 100;
   const lit = p.lit === true;
-  useBeats(lit, [live ? LIT_MS : 250], p.onLit);
+  const awake = useAwake();
+  const { beat } = useBeats(lit, [live ? LIT_MS : 250], p.onLit);
+  const running = live && beat === 0;
 
   const bightA = lerpPath(LOOSE, TIGHT, tight).replace(/\s*([A-Z])\s*/g, '$1');
   const bightB = mirror(bightA);
@@ -71,7 +73,8 @@ export function MooringKnot(p: MooringKnotProps): JSX.Element {
         <g clipPath={`url(#${clip})`}><Rope d={halfA + bightA} color={ROPE} /></g>
         <path d={halfA + halfB} fill="none" stroke={c} strokeWidth="2.400" strokeLinecap="round" />
       </g>
-      {lit && (
+      {/* The light waits for somebody to see it. */}
+      {lit && (awake || beat > 0) && (
         <g className={live ? undefined : 'rw-fade'} data-lit="">
           {/* The light starts in the knot and runs out along both halves. */}
           <g className="rw-fade">
@@ -80,7 +83,7 @@ export function MooringKnot(p: MooringKnotProps): JSX.Element {
             <g clipPath={`url(#${clip})`}><Rope d={bightA} color={AMBER} /></g>
           </g>
           {[halfA, halfB].map((d, i) => (
-            <path key={i} className={live ? 'rw-lit-line' : undefined} d={d} pathLength="1" strokeDasharray={live ? '1 2' : undefined} fill="none" stroke={AMBER} strokeWidth="11.500" />
+            <path key={i} className={running ? 'rw-lit-line' : undefined} d={d} pathLength="1" strokeDasharray={running ? '1 2' : undefined} fill="none" stroke={AMBER} strokeWidth="11.500" />
           ))}
           <path className="rw-glow" d={whole} fill="none" stroke={AMBER} strokeWidth="24" strokeLinejoin="round" opacity="0.22" />
         </g>

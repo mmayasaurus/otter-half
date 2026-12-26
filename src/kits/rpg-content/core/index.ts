@@ -1,4 +1,7 @@
 import { extraLines, type CoreExtras, type FullCorePack } from '../extras';
+import * as helpers from '../helpers';
+import { provide } from '../late';
+import * as sentences from '../sentences';
 import { CONTENT_V } from '../version';
 import { actions } from './actions';
 import { banter } from './banter';
@@ -7,7 +10,7 @@ import { materialLooks, npcLooks, npcs } from './cast';
 import { errands } from './errands';
 import { families, keeps } from './families';
 import { charms } from './items-charm';
-import { garb } from './items-garb';
+import { garb, garbLooks } from './items-garb';
 import { mementos } from './items-memento';
 import { tools } from './items-tool';
 import { knacks } from './knacks';
@@ -36,7 +39,7 @@ import { weathers } from './weathers';
 
 const extras: CoreExtras = {
   cards: looseEndWords.cards,
-  looks: { ...looseEndWords.looks, ...npcLooks, ...materialLooks },
+  looks: { ...looseEndWords.looks, ...npcLooks, ...materialLooks, ...garbLooks },
   settleLines: looseEndWords.settleLines,
   codexLines: looseEndWords.codexLines,
   basicNames,
@@ -53,4 +56,7 @@ const core: FullCorePack = {
   lines: { ...extraLines(extras), ...lines },
   tuning, extras,
 };
+// Whoever has the core has these too: `late.ts` is only their front door.
+provide({ ...helpers, ...sentences });
+
 export default core;

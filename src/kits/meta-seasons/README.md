@@ -112,7 +112,8 @@ All under `meta-seasons.*`; ids are deterministic, so both phones may write the 
 | `prep`, `mine` | per member | private | plan notes; what this member has seen |
 
 `runner.ts` does everything nobody taps for; every task can run twice and on both phones at once. A claim is written
-first and paid second, and opening never waits for the payment. If the app dies in between, `repairClaims` pays it on the next launch of either phone, once.
+first and paid second, and opening never waits for the payment. `claimAll` starts
+the payments after its last claim, because writes leave a phone in order. If the app dies in between, `repairClaims` pays it on the next launch of either phone, once.
 A claim that cannot be paid never holds up the others. A finished path saves its keepsake card before its mark, so a
 failed save is tried again.
 
@@ -146,4 +147,6 @@ only in development builds.
 - `useSeasonPath().open` is also true once any step exists, so the trail does not flicker shut while the reward kit loads.
 - The `path` variable of a `season-step` suggestion is the bare name ("Greenwater"): the recap's own sentences add "path".
 - The `resolve` port takes a second argument, `'me' | 'both'`: a gift one partner opens clears the notice on both phones.
+- Kind and whose day are chips, not a segmented control: "Anniversary" did not fit at 360 px.
+- `claim()` and `claimAll()` resolve once the gifts are opened; the wallet may follow a moment later.
 - Nothing from the v1 list or its "cut in this order" list was cut.

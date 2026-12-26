@@ -27,26 +27,38 @@ same page together, leave each other wrapped doodle notes, and let the tide take
 Collections: `us-board.items`, `us-board.ink.<doodleId>`, `us-board.archive`, `us-board.state`. Settings:
 `us-board.seen`, `us-board.prefs`, `us-board.tide` (the last wash line I dismissed). Presence key: `usBoard`. Channel:
 `us-board.live`. On the device: `us-board.draft.gift`, `us-board.thumb.*` (IndexedDB), `us-board.swept`,
-`us-board.cheered`, `us-board.burst`, `us-board.newDoodle` (web storage).
+`us-board.cheered`, `us-board.burst`, `us-board.newDoodle`, `us-board.toldDoodle` (web storage).
 
 ## Where it differs from the spec, and why
 
 - **Own long-press drag instead of a drag library.** The same finger scrolls, lifts, resizes and pinches on one
   surface; `gestures.ts` needs about 200 lines and no React state while moving.
+- **A new pin avoids covering others.** `findSpot` keeps the spec's candidates and its 150-unit distance, but among those that
+  qualify it takes the one that hides least instead of the first: 150 units still let a photo lie across a note's words.
 - **A viewer link puts the board under itself first** (`OpenLink` in `App.tsx`), so "back" from a pin is always the board.
 - **The pad's options are a sheet, not a menu**, because the wave button brings its own sheet and cannot live in a menu.
   "Done" is both the back arrow (named "Done drawing") and a button at the top right.
 - **The note editor uses a bare `textarea`**, not the kit's `TextArea`: the text has to follow the note's own type sizes.
 - **`us-board.tide` and `us-board.cheered`** are extra keys: one remembers a dismissed wash line, the other keeps the
   "You drew together" cheer to once a day per phone.
+- **Putting the app away counts as leaving.** When the pad goes into the background, what is on the page is told and paid for
+  at once (and only once), because a phone that goes into a pocket may never come back to "Done".
+- A second person's wash that lands while the confirmation is open gives the same "already fresh" toast as losing on the server.
 - A doodle keeps at least 320 px of backing store on its card, so the kept picture also serves the Home card.
 
 ## Known gaps
 
 - Drawing has no alternative without a pointer (as the spec says): captions, notes, photos and stickers do.
-- If the app is closed in the middle of a brand-new doodle, the drawing is on the board but the inbox line and the reward
-  for it are not sent.
+- Frame rates (60 fps while drawing with 300 strokes, and while dragging on a board of 60 pins) have not been measured on a
+  real phone. The scenario only prints how long a full repaint takes on the machine it runs on.
 
 ## Later
 
-The daily doodle prompt (spec 4.13) with its settings switch and Add-sheet card; streaming pin drags live.
+As in spec 11.6: the daily doodle prompt (4.13, 6.4) with its settings switch and Add-sheet card; streaming pin drags live;
+stickers and text on doodles; replay of a doodle; more papers; zoom in the pad; two-finger rotate; saving a doodle or a
+washed board as an image; washed pins in collections of their own once there are a few thousand.
+
+## Checking it
+
+`node scripts/check.mjs us-board`, then `node scripts/play.mjs us-board` (also with `--theme dark --w 360`, `--unpaired`,
+`--reduced-motion`). It takes both phones through every flow above, offline included, up to a full page and a full board.

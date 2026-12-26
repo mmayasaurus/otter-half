@@ -38,6 +38,12 @@ export const PAIRS: PairFixture[] = [
   { me: 'You, every single time', partner: 'Both, in fairness', verdict: 'discovery', caption: 'New to one of you.' },
 ];
 
+/** What a couple can really type: one word with no break in it, and names that do not fit a header. */
+export const LONG_WORD = 'Lighthousekeeperskettlewarmingsocks';
+export const LONG_TEXT = `${LONG_WORD} and then a second thought about the harbour, the fog and the kettle`;
+export const LONG_ME: Who = { id: 'fixture-long-me', name: 'Alexandrina-Wilhelmina', color: '#0f7f7a' };
+export const LONG_PARTNER: Who = { id: 'fixture-long-partner', name: 'Bartholomewthethirdofthenorthpier', color: '#ff7d61' };
+
 export const HOST_LINES = [
   'Two bubbles, one tide. Go on, pop it.',
   'New discovery. That one goes on the reef.',

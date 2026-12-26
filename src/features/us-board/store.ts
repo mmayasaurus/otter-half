@@ -29,6 +29,8 @@ export interface StoreEnv {
   partnerAt: string | null;
 }
 
+/** A wash by the partner this recent explains an empty board better than "nothing to wash". */
+const RACE_MS = 60_000;
 const BURST_KEY = 'us-board.burst';
 function readBurst(): Burst | null {
   try {
@@ -74,7 +76,7 @@ export function createStore(env: () => StoreEnv) {
     const clean = caption ? cleanCaption(caption) : '';
     const h = itemHeight({ ...body, w, caption: clean });
     const target = body.kind === 'doodle' && body.gift ? giftTarget(h) : viewportTarget(boardView.scrollTop, boardView.height, boardView.scale);
-    const spot = findSpot(id, target, others, boardHeight(others));
+    const spot = findSpot(id, target, others, boardHeight(others), { w, h });
     return {
       ...body, ...(clean ? { caption: clean } : {}), ...spot, w, rot: tiltFor(body.kind, id), z: at, by: me.id, pinnedAt: at, freshAt: at, freshBy: me.id,
     } as ItemData;
@@ -114,7 +116,7 @@ export function createStore(env: () => StoreEnv) {
     const others = neighbours(env().items, item.id);
     const height = boardHeight(others);
     const old = clampPos(item, Math.max(height, item.y + 80));
-    return isCrowdedSpot(old, others) ? findSpot(item.id, old, others, height) : old;
+    return isCrowdedSpot(old, others) ? findSpot(item.id, old, others, height, { w: item.w, h: itemHeight(item) }) : old;
   }
 
   const api = {
@@ -135,15 +137,13 @@ export function createStore(env: () => StoreEnv) {
       send(db.set(COLL.items, id, compose(id, { kind: 'doodle' })));
       return id;
     },
-    /** Leaving the pad of a doodle I created in this visit. */
-    finishDoodle(id: string, hasStrokes: boolean, inkIds: readonly string[]): void {
-      if (!hasStrokes) {
-        send(dropInk(id, inkIds));
-        send(db.del(COLL.items, id));
-        return;
-      }
-      sfx.play('place');
-      haptics.light();
+    /** A doodle I created in this visit stayed empty: as if it had never been. */
+    dropDoodle(id: string, inkIds: readonly string[]): void {
+      send(dropInk(id, inkIds));
+      send(db.del(COLL.items, id));
+    },
+    /** A doodle I created in this visit has ink on it: now it is a pin like any other. */
+    finishDoodle(id: string): void {
       tellPinned('doodle', `/doodle/${id}`);
       moment('doodle.pinned');
     },
@@ -181,7 +181,7 @@ export function createStore(env: () => StoreEnv) {
     toFront: (id: string) => send(patch(id, { z: now() })),
     moveToTop(item: Item): void {
       const others = neighbours(env().items, item.id);
-      const spot = findSpot(`${item.id}.top`, { x: 500, y: 80 + itemHeight(item) / 2 }, others, boardHeight(others));
+      const spot = findSpot(`${item.id}.top`, { x: 500, y: 80 + itemHeight(item) / 2 }, others, boardHeight(others), { w: item.w, h: itemHeight(item) });
       send(patch(item.id, { ...spot, z: now() }));
       toast('Moved to the top of the board', { key: 'us-board.moved' });
     },
@@ -213,7 +213,12 @@ export function createStore(env: () => StoreEnv) {
       const state = db.get<BoardState>(COLL.state, STATE_ID);
       const washId = newId();
       const plan = planWash({ items, state: state && { data: state.data, rev: state.rev }, washId, at: now(), me: me.id, height: boardHeight(onBoard()) });
-      if (!plan) return void toast(COPY.emptyWash);
+      if (!plan) {
+        // The partner's wash landed while I was being asked: the same news as losing the race on the server.
+        const last = state?.data.lastWashId ? db.get<WashDoc>(COLL.archive, state.data.lastWashId)?.data : undefined;
+        const raced = partner !== null && last?.by === partner.id && last.at > now() - RACE_MS;
+        return void toast(raced ? COPY.washRace(partner.name) : COPY.emptyWash, { duration: 5000 });
+      }
       try {
         await db.batch(plan.ops);
       } catch (error) {

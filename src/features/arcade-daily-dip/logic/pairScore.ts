@@ -17,13 +17,23 @@ export function bandFromKit(band: PairBand): TideBand {
   return band === 'wave' ? 'high-tide' : band;
 }
 
+/** `floor` is worth 20 and `target` 100, and the scale runs on past both ends. Undefined for a par that says nothing. */
+function openShare(score: number, spec: Pick<ScoreSpec, 'better'>, par: Par): number | undefined {
+  const span = spec.better === 'higher' ? par.target - par.floor : par.floor - par.target;
+  if (!(span > 0) || !Number.isFinite(score)) return undefined;
+  return Math.round(20 + (80 * (spec.better === 'higher' ? score - par.floor : par.floor - score)) / span);
+}
+
 /**
- * One dip on a 20..100 scale: `floor` is worth 20, `target` 100, clamped. The kit's own formula (its spec, 4.5.5), so
- * the two bars always average to the number on the gauge.
+ * One dip on a 20..100 scale. The kit's own formula (its spec, 4.5.5), so the two bars always average to the number on
+ * the gauge.
  */
 export function halfScore(score: number, spec: Pick<ScoreSpec, 'better'>, par: Par): number {
-  const span = spec.better === 'higher' ? par.target - par.floor : par.floor - par.target;
-  if (!(span > 0) || !Number.isFinite(score)) return 20;
-  const p = (spec.better === 'higher' ? score - par.floor : par.floor - score) / span;
-  return Math.round(20 + 80 * Math.max(0, Math.min(1, p)));
+  return Math.max(20, Math.min(100, openShare(score, spec, par) ?? 20));
+}
+
+/** How far apart two dips really are on that scale. Two capped bars look the same; 12,000 and 60,000 points are not. */
+export function halfGap(a: number, b: number, spec: Pick<ScoreSpec, 'better'>, par: Par): number | undefined {
+  const [one, other] = [openShare(a, spec, par), openShare(b, spec, par)];
+  return one === undefined || other === undefined ? undefined : Math.abs(one - other);
 }

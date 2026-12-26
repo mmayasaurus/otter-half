@@ -68,7 +68,9 @@ export interface EngineDeps {
   newId(): string;
   isConflict(err: unknown): boolean;
   isOffline(err: unknown): boolean;
-  notify: { partner(n: TurnNotice): unknown; clear(key: string): unknown };
+  notify: { partner(n: TurnNotice): unknown; clear(key: string): unknown; me?(n: TurnNotice): unknown };
+  /** Display name of a member, for an item about the partner that this phone puts in its own inbox. */
+  nameOf?(memberId: string): string | undefined;
   stats: { record(feature: string, entry: StatsEntry & { key?: string }): unknown };
   rewards: { grant(g: RewardGrant): unknown };
   activity: {
@@ -250,22 +252,27 @@ export function createEngine(deps: EngineDeps) {
       }
       await deps.notify.clear(key);
       if (partnerSeat === null) return;
-      let title: string;
-      let body = 'Fancy a rematch?';
-      if (next.status === 'abandoned') {
-        title = `${me.name} called off ${game.name}`;
-        body = 'No harm done — start a fresh one whenever you like.';
-      } else {
-        const theirs = outcomeFor(next.result, partnerSeat);
-        const resigned = next.result?.reason === 'resign';
-        if (game.coop) title = theirs === 'win' ? `You two finished ${game.name}!` : `${game.name} got away this time`;
-        else if (theirs === 'draw') title = `${game.name} ended in a tie`;
-        else if (theirs === 'win') title = resigned ? `${me.name} bowed out — ${game.name} is yours` : `You won ${game.name}!`;
-        else title = `${me.name} won ${game.name}`;
-      }
-      const words = worded(game, id, next, me, partnerSeat, 'over', { title, body, link });
+      const words = overWords(game, id, next, me, partnerSeat);
       if (words) await deps.notify.partner({ feature: game.feature, ...words, kind: 'info', key: overKey(id) });
     });
+  }
+
+  /** The item that says how a match ended, written for the member in `toSeat`; `from` is the other one. */
+  function overWords(game: AnyGame, id: string, next: MatchDoc, from: Who, toSeat: Seat): (NoticeText & { link: string }) | null {
+    let title: string;
+    let body = 'Fancy a rematch?';
+    if (next.status === 'abandoned') {
+      title = `${from.name} called off ${game.name}`;
+      body = 'No harm done — start a fresh one whenever you like.';
+    } else {
+      const theirs = outcomeFor(next.result, toSeat);
+      const resigned = next.result?.reason === 'resign';
+      if (game.coop) title = theirs === 'win' ? `You two finished ${game.name}!` : `${game.name} got away this time`;
+      else if (theirs === 'draw') title = `${game.name} ended in a tie`;
+      else if (theirs === 'win') title = resigned ? `${from.name} bowed out — ${game.name} is yours` : `You won ${game.name}!`;
+      else title = `${from.name} won ${game.name}`;
+    }
+    return worded(game, id, next, from, toSeat, 'over', { title, body, link: matchLink(game, id) });
   }
 
   /** An inbox item in the game's own words when it has any; null: the game wants none. */
@@ -456,8 +463,11 @@ export function createEngine(deps: EngineDeps) {
   /**
    * Finish a simultaneous step once both sealed moves are revealed: apply seat 0's, then seat 1's, with
    * compare-and-set (so two phones doing this at once produce one step). Safe to call at any time.
+   *
+   * `away`: this phone does it in the background, from the lobby. When that ends the match, nobody else would tell me:
+   * `announce` writes to the partner only. So the same item goes into my own inbox.
    */
-  async function resolveSealed<S, M, C>(game: Game<S, M, C>, id: string, me: Who): Promise<ActionResult> {
+  async function resolveSealed<S, M, C>(game: Game<S, M, C>, id: string, me: Who, opts: { away?: boolean } = {}): Promise<ActionResult> {
     const doc = await read(game, id);
     if (!doc) return unreadable(game, id);
     const match = doc.data;
@@ -480,12 +490,22 @@ export function createEngine(deps: EngineDeps) {
       return fail('illegal', 'Those two moves did not fit together — please both choose again.');
     }
     const done = await commit(game, id, doc.rev, next as MatchDoc, me);
-    if (done.ok) for (const sid of ids) void db.del(coll, sid).catch(() => undefined);
-    else if (done.reason === 'conflict') {
+    if (done.ok) {
+      for (const sid of ids) void db.del(coll, sid).catch(() => undefined);
+      if (opts.away) tellMyself(game, id, next as MatchDoc, me);
+    } else if (done.reason === 'conflict') {
       const latest = await read(game, id);
       if (latest) return { ok: true, id, match: latest.data as MatchDoc };
     }
     return done;
+  }
+
+  function tellMyself(game: AnyGame, id: string, next: MatchDoc, me: Who): void {
+    const seat = seatOf(next.players, me.id);
+    if (next.status === 'active' || seat === null || !deps.notify.me) return;
+    const partner = next.players[otherSeat(seat)];
+    const words = overWords(game, id, next, { id: partner, name: deps.nameOf?.(partner) ?? 'Your partner' }, seat);
+    if (words) quietly(() => deps.notify.me?.({ feature: game.feature, ...words, kind: 'info', key: overKey(id) }));
   }
 
   /** My sealed move for the current simultaneous step, if I have locked one in. */

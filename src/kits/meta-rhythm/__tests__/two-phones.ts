@@ -59,6 +59,8 @@ export class Server {
   halves = new Map<string, Set<Who>>();
   pairsPaid: string[] = [];
   halfCalls = 0;
+  /** How many of the next writes the server turns down. */
+  refuse = 0;
   feed = new Map<string, { by: Who; text: string }>();
   notices: { by: Who; title: string; body?: string; key?: string }[] = [];
   readonly listeners = new Set<(coll?: string) => void>();
@@ -94,6 +96,10 @@ function makeSdk(server: Server, who: Who) {
   };
 
   async function batch(ops: Op[]): Promise<void> {
+    if (server.refuse > 0) {
+      server.refuse -= 1;
+      throw new Error('refused');
+    }
     const checks = ops.filter((op) => op.op !== 'inc' && op.opts?.ifRev !== undefined);
     if (!link.online) {
       if (checks.length > 0) throw new OfflineError();

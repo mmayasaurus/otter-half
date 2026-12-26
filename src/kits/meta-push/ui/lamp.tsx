@@ -60,7 +60,7 @@ export type SignalScene = 'idle' | 'asking' | 'on' | 'denied';
 export function SignalOtter({ look, scene }: { look: OtterAvatarProps['look']; scene: SignalScene }) {
   const lit = scene === 'on';
   return (
-    <div className="relative mx-auto flex h-32 w-52 items-end justify-center" aria-hidden="true">
+    <div className="ps-scene" aria-hidden="true">
       <div className="absolute inset-x-4 bottom-1 h-5 rounded-pill bg-tone-soft" />
       <OtterAvatar look={look ?? DEFAULT_OTTER_LOOK} size={116} mood={lit ? 'happy' : 'calm'} className="relative" />
       <div className="absolute bottom-1 right-3">

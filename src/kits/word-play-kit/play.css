@@ -215,6 +215,9 @@ button.wpk-tile:active:not(:disabled) { transform: scale(0.94); transition-durat
 .wpk-flick { position: absolute; inset: 0; display: grid; align-items: center; pointer-events: none; animation: wpk-flick 0.16s ease-in both; }
 .wpk-rackrow { display: flex; justify-content: center; gap: 6px; }
 
+/* Entry tiles shrink with a long word: their hit area stays 44 px tall and closes the gaps between them. */
+.wpk-entry button.wpk-tile::after { inset: min(0px, (100% - 44px) / 2) -2px; }
+
 /* ---- trace grid ---- */
 .wpk-trace { width: 100%; max-width: 400px; margin-inline: auto; }
 .wpk-pool { position: relative; margin-inline: auto; touch-action: none; user-select: none; -webkit-user-select: none; }

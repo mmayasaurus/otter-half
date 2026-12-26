@@ -28,7 +28,7 @@ export const SATCHEL_ITEMS: SatchelItem[] = [
     blurb: 'Wrapped in kelp. Enough for one more.',
     steers: 'Somebody always turns up for this.', steer: { neighbour: true },
     tripLine: '{packer} carried {item} the whole way without opening it, which took character.',
-    homeLine: 'The wrapping came home. The snack, by agreement, did not.',
+    homeLine: 'The snack did not come home. That was always the plan.',
   },
   {
     id: 'moss-pad', name: 'Moss Sitting-Pad', inText: 'the moss sitting-pad', icon: '🌿', fromCoupleTides: 5,
@@ -70,7 +70,7 @@ export const SATCHEL_ITEMS: SatchelItem[] = [
     blurb: 'Everything looks greener and slightly more important.',
     steers: 'Good for noticing true things.', steer: { facts: true },
     tripLine: '{packer} looked at a barnacle through {item}. The barnacle, enlarged, had a lot going on.',
-    homeLine: '{Item} was polished and set in the window, where it turned the evening green.',
+    homeLine: '{Item} was polished and set in the window. The view went green and slightly more important.',
   },
   {
     id: 'folded-note', name: 'Note Folded Small', inText: 'the folded note', icon: '💌', fromCoupleTides: 25,
@@ -88,7 +88,7 @@ export const SATCHEL_ITEMS: SatchelItem[] = [
   },
 ];
 
-const BY_ID = new Map(SATCHEL_ITEMS.map((s) => [s.id, s]));
+const BY_ID = /* @__PURE__ */ new Map(/* @__PURE__ */ SATCHEL_ITEMS.map((s) => [s.id, s]));
 
 export function satchelItem(id: SatchelItemId | undefined): SatchelItem | undefined {
   return id === undefined ? undefined : BY_ID.get(id);

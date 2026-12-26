@@ -200,12 +200,16 @@ export const notify = {
   async me(opts: NotifyOptions): Promise<string | null> {
     return send(who.me().id, opts);
   },
-  /** Remove the items with this collapse key from both inboxes — e.g. when the turn has been taken. */
-  async clear(key: string): Promise<void> {
+  /**
+   * Remove the items with this collapse key — e.g. when the turn has been taken. From both inboxes, or from one only
+   * with `{ who: 'me' }` or `{ who: 'partner' }`: the other person's item then stays as it is, read or unread.
+   */
+  async clear(key: string, opts: { who?: 'both' | 'me' | 'partner' } = {}): Promise<void> {
     const clean = typeof key === 'string' ? key.trim() : '';
     if (!clean) return;
+    const whose = opts.who ?? 'both';
     await loadQuietly(INBOX);
-    const ids = [who.meOrNull()?.id, who.partner()?.id]
+    const ids = [whose === 'partner' ? null : who.meOrNull()?.id, whose === 'me' ? null : who.partner()?.id]
       .filter((id): id is string => Boolean(id))
       .map((memberId) => collapseId(memberId, clean))
       .filter((id) => db.get(INBOX, id));

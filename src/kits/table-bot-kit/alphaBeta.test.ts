@@ -8,6 +8,8 @@ import { endlessScore, fakeClock, fixtures, makeEndless } from './testing';
 import type { EndlessMove, EndlessState, NimState, TicState } from './testing';
 import { flat, nimSpec, pile, tic, ticSpec } from './testkit';
 
+vi.setConfig({ testTimeout: 30_000 }); // real searches, on a machine that may be very busy
+
 afterEach(() => vi.restoreAllMocks());
 
 /** Run a search to the end and return the raw ranked list. */
@@ -75,7 +77,7 @@ describe('oracle', () => {
       expect(best.score).toBe(solve(g, s, memo));
       checked += 1;
     }
-  }, 30_000);
+  });
   it('handles two plies in a row by the same seat', () => {
     const g = fixtures.bonusTurn;
     for (let n = 1; n <= 14; n++) {

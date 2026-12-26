@@ -1,9 +1,9 @@
 // node scripts/play.mjs arcade-seaglass-voyage --file src/features/arcade-seaglass-voyage/e2e.more.play.mjs
 // What the main scenario leaves out: clearing without a connection, taking a lent board back early, passing a level,
-// the Open Sea, and starting over a saved board.
+// starting over a saved board, the Open Sea, and a Tide 15 challenge.
 import { clearLevel, docsOf, peek } from './e2e.play.mjs';
 
-export const timeout = 480;
+export const timeout = 600;
 export const allowErrors = [/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to load resource/];
 
 const ID = 'arcade-seaglass-voyage';
@@ -87,6 +87,7 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     expect(res.status, res.text).toBe(200);
     await open(a, '/map');
     await expect(a.getByTestId('sgv-node-121')).toHaveAttribute('data-state', 'next', { timeout: 20_000 });
+    await expect(a.getByTestId('sgv-node-121')).toBeInViewport();
     const later = a.getByRole('button', { name: 'Onward' });
     if (await later.isVisible()) await later.click();
     await a.waitForTimeout(1200);
@@ -103,5 +104,33 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await expect(a.getByTestId('sgv-node-121')).toBeVisible();
     await a.waitForTimeout(1500);
     await shot('open-sea');
+  });
+
+  await step('a Tide 15 challenge gives B the same board, survives a reload, and counts once', async () => {
+    await open(a, '/tide');
+    await expect(a.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    await a.evaluate(() => window.__sgv.autoplay());
+    await expect(a.getByTestId('ak-results')).toBeVisible({ timeout: 20_000 });
+    await a.getByTestId('ak-challenge').click();
+    await a.getByTestId('ak-send').click();
+    await expect.poll(async () => (await docsOf(b, pair.b.token, 'arcade-kit.challenges')).length).toBe(1);
+    const [challenge] = await docsOf(b, pair.b.token, 'arcade-kit.challenges');
+    await open(b, `/?challenge=${challenge.id}`);
+    await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    await expect(b.getByText('Fifteen moves, same board for you both')).toBeVisible();
+    await b.evaluate(() => window.__sgv.nudge());
+    const before = await peek(b);
+    await b.getByTestId('ak-pause').click();
+    await expect(b.getByText('Save for later')).toBeVisible();
+    await expect(b.getByText('Start over')).toBeHidden();
+    await shot('challenge-pause', { only: 'b' });
+    await open(b, `/?challenge=${challenge.id}`);
+    await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(await peek(b)).toEqual(before);
+    await b.evaluate(() => window.__sgv.autoplay());
+    await expect(b.getByTestId('ak-results')).toBeVisible({ timeout: 20_000 });
+    await shot('challenge-results', { only: 'b', settle: 1500 });
+    await open(b, `/?challenge=${challenge.id}`);
+    await expect(b.getByTestId('sgv-tide')).toBeHidden();
   });
 }

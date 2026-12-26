@@ -115,6 +115,13 @@ function useRewardFeedback(kitEconomy: boolean): void {
   const partner = usePartner();
   const prev = useRef<WalletLike | null>(null);
   const ownUntil = useRef(0);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const partnerName = partner?.name ?? null;
 
   useEffect(() => {
@@ -150,16 +157,21 @@ function useRewardFeedback(kitEconomy: boolean): void {
     prev.current = next;
     if (!before) return;
     const gain = walletGain(before, next);
-    // Our own grants have their moment in onGranted; a keyed one shows in the wallet before the server agreed.
-    if (!gain || kitEconomy || rewards.busy() || Date.now() < ownUntil.current) return;
-    const text = gainText(gain);
-    if (gain.levelUp !== null) {
-      celebrate('stars');
-      sfx.play('levelup');
-      toast(`Bond level ${gain.levelUp}! You two keep growing.`, { icon: '✨', tone: 'pearl', duration: 5000 });
-    } else if (text && partnerName) {
-      toast(`${partnerName} brought home ${text.slice(1)}`, { icon: gain.pearls > 0 ? '🫧' : '🐚', tone: gain.pearls > 0 ? 'pearl' : 'shell' });
-    }
+    if (!gain || kitEconomy) return;
+    // The wallet shows our own grants a moment before onGranted fires, and keyed ones before the server agreed. Those
+    // have their own moment: wait a beat, then only tell what this phone did not do.
+    if (rewards.busy() || Date.now() < ownUntil.current) return;
+    window.setTimeout(() => {
+      if (!mounted.current || rewards.busy() || Date.now() < ownUntil.current) return;
+      const text = gainText(gain);
+      if (gain.levelUp !== null) {
+        celebrate('stars');
+        sfx.play('levelup');
+        toast(`Bond level ${gain.levelUp}! You two keep growing.`, { icon: '✨', tone: 'pearl', duration: 5000 });
+      } else if (text && partnerName) {
+        toast(`${partnerName} brought home ${text.slice(1)}`, { icon: gain.pearls > 0 ? '🫧' : '🐚', tone: gain.pearls > 0 ? 'pearl' : 'shell' });
+      }
+    }, 700);
   }, [wallet.loading, wallet.shells, wallet.pearls, wallet.xp, wallet.level, partnerName, kitEconomy]);
 }
 

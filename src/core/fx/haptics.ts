@@ -39,12 +39,15 @@ function run(pattern: number | readonly number[]): boolean {
     if (!enabled()) return false;
     const vibrate = vibrateFn();
     if (!vibrate) return false;
+    // Before the first touch Chrome refuses, and logs an error it does not throw: a cue that plays by itself after a
+    // deep link (a board that washes in, a verdict toast) must stay silent.
+    if (navigator.userActivation?.hasBeenActive === false) return false;
     const safe =
       typeof pattern === 'number'
         ? Math.min(Math.max(0, Math.round(pattern)), 400)
         : pattern.slice(0, 12).map((ms) => Math.min(Math.max(0, Math.round(Number(ms) || 0)), 400));
-    // A new pattern replaces one still playing, so the latest cue always wins. Browsers ignore
-    // vibration before the first user gesture and may throw in odd embeds.
+    // A new pattern replaces one still playing, so the latest cue always wins. Browsers may
+    // throw in odd embeds.
     return vibrate(safe) !== false;
   } catch {
     return false;

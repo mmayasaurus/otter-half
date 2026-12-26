@@ -1,6 +1,6 @@
 // greedy, ruleBased, switchStrategy, withTuning.
 import type { BotLevel, LevelTuning, Ranked, Scored, SearchContext, SearchJob, Seat, Strategy } from '../types';
-import { checkTuning } from '../levels';
+import { checkTuning, levelOf } from '../levels';
 import { warnOnce } from '../util';
 import { makeStrategy } from './make';
 
@@ -74,13 +74,16 @@ function delegate<S, M>(inner: Strategy<S, M>, ctx: SearchContext<S, M>): Search
   };
 }
 
-/** Choose a strategy per position: placement versus firing, midgame versus exact endgame. */
+/**
+ * Choose a strategy per position: placement versus firing, midgame versus exact endgame, or a quick rule before a
+ * search. `rng` and `tune` are the ones a `ruleBased` policy would get.
+ */
 export function switchStrategy<S, M>(
-  choose: (view: S, seat: Seat, level: BotLevel) => Strategy<S, M>,
+  choose: (view: S, seat: Seat, level: BotLevel, rng: () => number, tune: LevelTuning) => Strategy<S, M>,
   o: { describe?: string } = {},
 ): Strategy<S, M> {
   return makeStrategy('switch', () => o.describe ?? 'Changes its approach as the game goes on.', (ctx) =>
-    delegate(choose(ctx.view, ctx.seat, ctx.level), ctx));
+    delegate(choose(ctx.view, ctx.seat, ctx.level, ctx.rng, ctx.tune), ctx));
 }
 
 /** Run a strategy with some tuning fields replaced (for example a deeper, slower exact endgame). */
@@ -88,8 +91,11 @@ export function withTuning<S, M>(
   inner: Strategy<S, M>,
   patch: Partial<LevelTuning> | ((view: S, tune: LevelTuning) => Partial<LevelTuning>),
 ): Strategy<S, M> {
-  const describe = (tune: LevelTuning) =>
-    inner.describe(typeof patch === 'function' ? tune : { ...tune, ...patch });
+  // A patch that depends on the position cannot be known here, so the card then keeps the level's own numbers.
+  const known = (tune: LevelTuning): LevelTuning =>
+    typeof patch === 'function' ? tune : checkTuning({ ...tune, ...patch }, levelOf(tune), 'withTuning', patch);
+  const describe = (tune: LevelTuning) => inner.describe(known(tune));
+  const effective = (tune: LevelTuning) => inner.effective?.(known(tune)) ?? known(tune);
   return makeStrategy(inner.name, describe, (ctx) => {
     const fields = typeof patch === 'function' ? patch(ctx.view, ctx.tune) : patch;
     const tune = checkTuning({ ...ctx.tune, ...fields }, ctx.level, `${ctx.game.id} (withTuning)`, patch);
@@ -97,5 +103,5 @@ export function withTuning<S, M>(
       ? ctx.deadline
       : ctx.now() + (ctx.box ? ctx.box(tune.timeBoxMs) : tune.timeBoxMs);
     return delegate(inner, { ...ctx, tune, deadline });
-  });
+  }, effective);
 }

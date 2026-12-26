@@ -218,6 +218,35 @@ describe('sessions', () => {
       }
     }
   }, 120_000);
+  it('ends on a closer while the deck has one, for every deck by itself with the switches as they come', () => {
+    for (const pack of PACKS.filter((p) => p.kind === 'deck')) for (const setting of ['any', 'same-room'] as const) {
+      for (const m of minutes) for (const effective of [1, 2, 3] as const) {
+        const inp = input({ effective, topicsOn: ['work', 'future', 'home', ...(pack.needs ? [pack.needs] : [])] });
+        for (let i = 0; i < 200; i++) {
+          const opts = { seed: `q${i}`, packs: [pack.id], maxDepth: 4 as const, minutes: m, setting };
+          const cap = dealCap(opts, inp);
+          const closers = eligiblePrompts(real, opts, inp, cap).filter((p) => p.closer);
+          const cards = pickSession(real, opts, inp).cards;
+          if (closers.length === 0 || cards.length === 0) continue;
+          const where = `${pack.id} ${setting} ${m} min dial ${effective} seed ${i}`;
+          expect(cards.at(-1)!.prompt.closer, where).toBe(true);
+          expect(cards.at(-1)!.role, where).toBe('surfacing');
+          expect(new Set(cards.map((c) => c.prompt.id)).size, where).toBe(cards.length);
+        }
+      }
+    }
+  }, 120_000);
+  it('keeps the last closer usable: a card that would use up its topic is not dealt before it', () => {
+    const p = (id: string, over: Partial<Prompt> = {}) => prompt(id, { pack: 'deck-low-tide', ...over });
+    const small: Pool = { packs: pool.packs, prompts: [
+      p('a', { topics: ['health'] }), p('b', { topics: ['health'] }), p('c', { topics: ['health'] }), p('d'), p('e'), p('z', { topics: ['health'], closer: true }),
+    ] };
+    for (let i = 0; i < 60; i++) {
+      const cards = pickSession(small, { seed: `${i}`, packs: ['deck-low-tide'], maxDepth: 1, minutes: 10 }, input({ topicsOn: ['health'] })).cards;
+      expect(cards.at(-1)!.prompt.id).toBe('z');
+      expect(cards.filter((c) => c.prompt.topics.includes('health')).length).toBeLessThanOrEqual(2);
+    }
+  });
   it('names the roles', () => {
     const roles = pickSession(real, session(15, 'r'), open(3)).cards.map((c) => c.role);
     expect(roles).toEqual(['warm-up', 'warm-up', 'deeper', 'deeper', 'deeper', 'deeper', 'surfacing']);

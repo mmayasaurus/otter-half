@@ -38,7 +38,8 @@ function Level({ n, attempt }: { n: number; attempt: string }) {
 **`state` or `hud`.** The rules are done the moment a swap is made, so `game.state` already holds the final score
 while the cascade is still playing. `game.hud` is the same board as a player should hear about it: the swap and the
 current's countdown are spent at once, but score, goals and `status` land when the animation has finished. Show
-`hud`; save, send and play `state`.
+`hud`; save, send and play `state`. Since those numbers land while the player may already be on the next swap, keep
+the HUD's height fixed (give `CurrentMarker` a line of its own): a line that wraps moves the board under the finger.
 
 A win always shows at least one star, hence the `Math.max`. Never pass your own `onStepsDone` after spreading
 `boardProps`: it replaces the hook's, and `game.animating` stays `true` for ever. Watch `game.animating` instead.

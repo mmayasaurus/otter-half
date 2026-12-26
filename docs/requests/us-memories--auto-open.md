@@ -1,16 +1,5 @@
-# us-seal-kit: let SealedPairView open by itself
+# us-seal-kit: let SealedPairView open by itself — withdrawn
 
-**What.** When I am the second to seal, both parts are in and I am looking at the pair. Driftwood's spec (4.6) wants the
-clams to open by themselves there, after a short beat. `SealedPairView` has no way to ask for that.
-
-**Now.** `src/features/us-memories/SideBlock.tsx` finds the "Open together" button inside the view and presses it. It works,
-but it hangs on the button's words.
-
-**Wanted.** One optional prop on `SealedPairView`:
-
-```ts
-/** Start the opening ceremony by itself once the pair is ready, after this many ms. Default: wait for the tap. */
-autoOpenMs?: number;
-```
-
-It should do exactly what the tap does (including `markSeen` and `onRevealed`), once per mount, and not while offline.
+Withdrawn by `us-memories`. The spec's critic pass settled that the clams never open by themselves: each partner taps
+"Open together", also the one who seals second. Driftwood does not use `openAfterMs`, and no longer presses the button.
+Nothing is needed from the kit.

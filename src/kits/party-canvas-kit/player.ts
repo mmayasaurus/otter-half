@@ -48,6 +48,11 @@ export class Player {
     this.playing = true;
   }
 
+  /** Real milliseconds until the replay is complete, closing hold included. */
+  remaining(speed: number): number {
+    return this.lead + (this.total - this.at) / speed + Math.max(0, LIMITS.END_HOLD - this.hold);
+  }
+
   /** `elapsed` real milliseconds at `speed`. Returns true on the tick that completes the replay. */
   tick(elapsed: number, speed: number): boolean {
     if (!this.playing || this.finished) return false;

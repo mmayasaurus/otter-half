@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { copy, defaultToastText } from './copy';
 import { cleanValue, planFeedback, typeInto } from './entry';
 import type { EntryResult, FailReason, WordEntryOptions } from './types';
+import type { AskState } from './vouch';
 
 const plan = (result: EntryResult, opts: Partial<WordEntryOptions> = {}, hasPartner = true) =>
   planFeedback(result, { minLength: 3, maxLength: 5, hasPartner, partnerName: hasPartner ? 'Robin' : undefined, opts: { moduleId: 'word-demo', ...opts } });
@@ -52,8 +53,29 @@ describe('planFeedback', () => {
   it('offers the vouch button only with a partner and a word worth asking about', () => {
     expect(plan(bad('unknown', { canVouch: true })).toast).toEqual({ kind: 'unknown', text: copy.toast.unknown('zzyx'), vouch: true });
     expect(plan(bad('unknown', { canVouch: true }), {}, false).toast).toEqual({ kind: 'unknown', text: 'Not in our dictionary.', vouch: false });
-    expect(plan(bad('unknown', { vouch: 'asked' })).toast?.text).toBe("Robin hasn't decided on that one yet.");
+    // Without the lexicon at hand nobody is named: the verdict may well be mine.
+    expect(plan(bad('unknown', { vouch: 'asked' })).toast?.text).toBe('That one is still waiting for a verdict.');
     expect(plan(bad('unknown', { vouch: 'declined' })).toast?.text).toBe('Not in our dictionary.');
+  });
+  it('explains where an unknown word stands between the two of you', () => {
+    const say = (ask: AskState, over: object = { canVouch: true }) => {
+      const { toast } = planFeedback(bad('unknown', over), { minLength: 3, maxLength: 5, hasPartner: true, partnerName: 'Robin', ask, opts: { moduleId: 'word-demo' } });
+      return [toast?.text, toast?.vouch];
+    };
+    const plain = ['Not in our dictionary.', false];
+    expect(say({ state: 'askable' })).toEqual([copy.toast.unknown('zzyx'), true]);
+    expect(say({ state: 'askable' }, { canVouch: false })).toEqual(plain);
+    expect(say({ state: 'yours' }, { vouch: 'asked' })).toEqual(['Robin asked about that one. Your call.', true]);
+    expect(say({ state: 'pending' }, { vouch: 'asked' })).toEqual(["Robin hasn't decided on that one yet.", false]);
+    expect(say({ state: 'declined', days: 5, byMe: false })).toEqual(['Robin passed on this one for now. You can ask again in 5 days.', false]);
+    expect(say({ state: 'declined', days: 1, byMe: true }, { vouch: 'declined' })).toEqual(['You passed on this one for now. You can ask again in 1 day.', false]);
+    expect(say({ state: 'full' })).toEqual(['Five words are already waiting for Robin. One verdict at a time.', false]);
+    expect(say({ state: 'full' }, { canVouch: false })).toEqual(plain);
+    expect(say({ state: 'vouched' }, { canVouch: false })).toEqual(plain);
+    expect(say({ state: 'no-partner' })).toEqual(plain);
+  });
+  it('keeps the lines that share a toast with a button short', () => {
+    for (const w of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) expect(copy.toast.unknown(w).length).toBeLessThanOrEqual(36);
   });
   it('uses message overrides, plain or built from the word', () => {
     expect(plan(bad('rule'), { messages: { rule: 'Use the middle letter.' } }).toast?.text).toBe('Use the middle letter.');

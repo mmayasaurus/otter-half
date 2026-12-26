@@ -109,7 +109,7 @@ export function DiceTray(p: DiceTrayProps): JSX.Element {
   const settled = !line.playing;
   return (
     <div className="rpgu-tray" onClick={line.playing ? line.skip : undefined}>
-      <div className={cx('flex justify-center gap-3', calm && line.playing && 'rpgu-fade')} style={{ paddingBottom: three ? 14 : 0 }}>
+      <div className={cx('flex justify-center gap-3', calm && line.playing && 'rpgu-fade')} style={{ paddingBottom: three ? 28 : 0 }}>
         {faces.map((d, i) => {
           const landed = at >= LAND[i];
           const aside = !d.kept && at >= asideAt;

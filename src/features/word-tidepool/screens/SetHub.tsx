@@ -8,6 +8,7 @@ import { Drained } from '../components/Gate';
 import { BOARDS, COLL, ID } from '../config';
 import { pickLine, STYLE_LABEL, VERDICT } from '../data/copy';
 import { bankSet } from '../hooks/boards';
+import { useArrive } from '../hooks/useArrive';
 import { useSetView } from '../hooks/useSets';
 import { useTick } from '../hooks/useTick';
 import { longestOf, standingOf } from '../logic/score';
@@ -109,7 +110,7 @@ function Row({ setId, set, row, run, partner, partnerId }: { setId: string; set:
 }
 
 function Bank({ setId, set }: { setId: string; set: SetDoc }) {
-  const nav = useNav();
+  const arrive = useArrive();
   const me = useMe();
   const partner = usePartner();
   const { online } = useConnection();
@@ -128,7 +129,7 @@ function Bank({ setId, set }: { setId: string; set: SetDoc }) {
       const entries: Record<string, TidepoolEntry | null> = { [roundIdOf(setId, 1)]: first, [roundIdOf(setId, 2)]: second, [roundIdOf(setId, 3)]: third };
       const fresh = db.get<SetDoc>(COLL.sets, setId)?.data ?? set;
       await bankSet({ setId, set: fresh, me, partner }, (round) => entries[round] ?? null);
-      nav.go('/');
+      arrive('/');
     } catch (err) {
       console.warn('word-tidepool: banking failed', err);
       toast('That did not go through. Try again in a moment.');

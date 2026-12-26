@@ -356,7 +356,8 @@ Two helper collections belong to the kit: `<game.id>.match-marks` (who has recor
   document changed meanwhile the newest version is loaded, nothing is played, and the player is asked to look again.
   Offline moves are refused, not queued: the board could have moved on.
 - **Turn notices.** One inbox item per match (`turn:<matchId>`), sent when the turn becomes the partner's and
-  cleared when it is taken. A finished match sends one `over:<matchId>` item to the other partner.
+  cleared when it is taken. A finished match sends one `over:<matchId>` item to the other partner. When my own phone
+  settles a match from the lobby (the last secret half was the partner's and I am not on the board), I get that item too.
 - **Notice words.** `game.notice({ event, matchId, from, toSeat, state, config, status, result, standard })` returns
   `{ title, body?, link? }`, or `null` for no item. `event` is `'start'` (a new match the partner opens), `'turn'`,
   `'half'` (simultaneous turn: my half is in) or `'over'`. The kit keeps key and kind, so items still replace each

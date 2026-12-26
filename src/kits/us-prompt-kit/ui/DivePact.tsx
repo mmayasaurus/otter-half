@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
-import { haptics } from '@/core/fx';
+import { haptics, useReducedMotion } from '@/core/fx';
 import { Button, Switch, confirmDialog } from '@/core/ui';
 import { useDepthDial, useDivePact } from '../hooks';
-import { COPY, DEPTHS } from '../text';
+import { COPY } from '../text';
 import type { Depth } from '../types';
 import { DepthBadge } from './DepthBadge';
 import { usePeople } from './people';
@@ -34,27 +35,61 @@ export function DivePactView({ pact, mode, minutes, normal }: {
       </div>
     );
   }
-  return pact.agreed ? (
-    <div className="pk-dive" data-agreed="true">
-      <p className="font-display text-xl">You both chose a Dive</p>
-      <p className="text-base">Go gently. You can surface whenever you like.</p>
-      <Button variant="secondary" size="sm" className="mt-1 self-start" onClick={pact.clear}>Not tonight after all</Button>
-    </div>
-  ) : <OnePhone onBoth={pact.confirmBoth} />;
+  return <OnePhonePact pact={pact} />;
 }
+
+/** Hold, hold, and the light goes down for a moment. Only when it happens here: not again after a reload. */
+function OnePhonePact({ pact }: { pact: ReturnType<typeof useDivePact> }): ReactElement {
+  const still = useReducedMotion();
+  const [dusk, setDusk] = useState(false);
+  if (!pact.agreed) {
+    return <OnePhone onBoth={() => {
+      setDusk(!still);
+      pact.confirmBoth();
+    }} />;
+  }
+  return (
+    <>
+      {dusk && createPortal(<span className="pk-dusk bg-ink dark:bg-bg" aria-hidden="true" onAnimationEnd={() => setDusk(false)} />, document.body)}
+      <div className="pk-dive bg-ink text-surface dark:bg-surface-2 dark:text-ink" data-agreed="true" role="status">
+        <Lantern />
+        <p className="font-display text-xl">You both chose a Dive</p>
+        <p className="text-base">Go gently. You can surface whenever you like.</p>
+        <Button variant="secondary" size="sm" className="mt-2 self-start" onClick={pact.clear}>Not tonight after all</Button>
+      </div>
+    </>
+  );
+}
+
+function Lantern(): ReactElement {
+  return (
+    <svg className="pk-dive__lantern" width="40" height="52" viewBox="0 0 40 52" aria-hidden="true">
+      <path d="M13 9q7-9 14 0M20 5v6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M9 14h22l-3 28H12Z" fill="var(--oh-select)" />
+      <path d="M20 21q6 7 3 12-3 3.5-6 0-3-5 3-12Z" fill="var(--oh-surface)" opacity=".85" />
+      <path d="M7 13h26M10 43h20" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const NOBODY = { mine: false, theirs: false };
 
 function OnePhone({ onBoth }: { onBoth(): void }): ReactElement {
   const { me, partner } = usePeople();
-  const [held, setHeld] = useState<{ mine: boolean; theirs: boolean }>({ mine: false, theirs: false });
+  const [held, setHeld] = useState(NOBODY);
+  const latest = useRef(NOBODY);                       // two people hold at once: each hold must see what the other one did
   const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(expiry.current), []);
+  const show = (next: typeof NOBODY): void => {
+    latest.current = next;
+    setHeld(next);
+  };
   const done = (who: 'mine' | 'theirs'): void => {
-    const next = { ...held, [who]: true };
+    show({ ...latest.current, [who]: true });
     haptics.medium();
     clearTimeout(expiry.current);
-    setHeld(next);
-    if (next.mine && next.theirs) onBoth();
-    else expiry.current = setTimeout(() => setHeld({ mine: false, theirs: false }), WINDOW_MS);
+    if (latest.current.mine && latest.current.theirs) onBoth();
+    else expiry.current = setTimeout(() => show(NOBODY), WINDOW_MS);
   };
   return (
     <div className="flex flex-col gap-3">

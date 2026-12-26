@@ -31,10 +31,12 @@ export function changeCount(tokens: readonly Token[], cell: CellId, change: (cou
 
 const withKind = (kind: string | undefined): Partial<Token> => (kind !== undefined ? { kind } : {});
 
+/** Puts a piece on its cell as the newest one there; where pieces are stacked, that means on top. */
 function land(scene: Token[], token: Token): void {
   const i = scene.findIndex((t) => t.id === token.id);
   if (i >= 0) scene.splice(i, 1);
-  scene.push(token);
+  const pile = scene.flatMap((t) => (t.cell === token.cell && t.stack !== undefined ? [t.stack] : []));
+  scene.push(token.stack === undefined && pile.length === 0 ? token : { ...token, stack: Math.max(-1, ...pile) + 1 });
 }
 
 /** Why a step cannot be played on this scene, or null when it can. */

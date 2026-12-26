@@ -18,7 +18,7 @@ export function TalkingOverlay(p: TalkingOverlayProps): JSX.Element {
       <div data-stage="TalkingOverlay" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-8">
         <div className="m-auto flex w-full max-w-[19rem] flex-col items-center gap-4 rounded-card bg-surface px-6 pb-7 pt-6 text-center shadow-pop">
           <LanternGlyph size={104} glow={motion} className="text-ink-2" />
-          <h2 className="font-display text-[1.625rem] font-semibold leading-tight">{title}</h2>
+          <h2 className="max-w-full [overflow-wrap:anywhere] font-display text-[1.625rem] font-semibold leading-tight">{title}</h2>
           <Button ref={button} variant="secondary" block className="mt-2" onClick={p.onResume}>{labels.talking.resume}</Button>
         </div>
       </div>

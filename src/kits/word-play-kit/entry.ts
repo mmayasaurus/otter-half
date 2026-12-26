@@ -1,8 +1,11 @@
 // Pure cores of useWordEntry: what a keystroke does to the value, and what a check result should feel like.
 import { copy } from './copy';
 import type { EntryResult, FailReason, ToastKind, WordEntryOptions } from './types';
+import { unknownLine } from './vouch';
+import type { AskState } from './vouch';
 
 export interface FeedbackPlan {
+  /** `vouch`: the toast carries a button that opens the vouch sheet (to ask, or to decide) */
   toast: { kind: ToastKind; text: string; vouch: boolean } | null;
   fx: 'accept' | 'reject-unknown' | 'reject-repeat' | 'reject-short' | 'reject-rule' | 'bump';
   clear: boolean;
@@ -39,7 +42,15 @@ const FX: Readonly<Record<'unknown' | 'repeat' | 'short' | 'rule', FeedbackPlan[
 
 export function planFeedback(
   result: EntryResult,
-  ctx: { minLength: number; maxLength: number; hasPartner: boolean; opts: WordEntryOptions; partnerName?: string },
+  ctx: {
+    minLength: number;
+    maxLength: number;
+    hasPartner: boolean;
+    opts: WordEntryOptions;
+    partnerName?: string;
+    /** where an unknown word stands between the two of you; without it only `result` is known */
+    ask?: AskState;
+  },
 ): FeedbackPlan {
   const { opts } = ctx;
   const toasts = opts.toasts !== false;
@@ -60,7 +71,7 @@ export function planFeedback(
   }
 
   const { reason, word } = result;
-  const vouch = reason === 'unknown' && result.canVouch && ctx.hasPartner;
+  let vouch = false;
   let text: string;
   switch (reason) {
     case 'not-letters':
@@ -79,9 +90,14 @@ export function planFeedback(
       text = copy.toast.repeat(word);
       break;
     case 'unknown':
-      if (vouch) text = copy.toast.unknown(word);
-      else if (ctx.partnerName && result.vouch === 'asked') text = copy.toast.unknownAsked(ctx.partnerName);
-      else text = copy.toast.unknownPlain;
+      if (ctx.hasPartner && ctx.ask && ctx.partnerName) {
+        const line = unknownLine(word, { ask: ctx.ask, partnerName: ctx.partnerName, canVouch: result.canVouch });
+        text = line.text;
+        vouch = line.action !== null;
+      } else {
+        vouch = result.canVouch && ctx.hasPartner;
+        text = vouch ? copy.toast.unknown(word) : ctx.hasPartner && result.vouch === 'asked' ? copy.toast.unknownWaiting : copy.toast.unknownPlain;
+      }
       break;
   }
   const override = opts.messages?.[reason];

@@ -3,9 +3,10 @@ type Data = Record<string, any>;
 interface Stored { coll: string; id: string; data: Data; rev: number; private: boolean; updatedBy: string }
 
 export class OfflineError extends Error {}
+export class ApiError extends Error {}
 
 const docs = new Map<string, Stored>();
-export const world = { now: 0, online: true, me: 'a', solo: false };
+export const world = { now: 0, online: true, refuses: false, me: 'a', solo: false };
 /** Runs once inside the next compare-and-set, after the read: the other phone gets there first. */
 let race: (() => void) | null = null;
 
@@ -50,6 +51,7 @@ export const db = {
       const before = docs.get(key(coll, id));
       const next = fn(before && copy(before.data));
       if (!world.online) throw new OfflineError();
+      if (world.refuses) throw new ApiError();
       race?.();
       race = null;
       if (docs.get(key(coll, id))?.rev !== before?.rev) continue;
@@ -68,6 +70,6 @@ export const session = {
 export function reset(at: number): void {
   docs.clear();
   race = null;
-  Object.assign(world, { now: at, online: true, me: 'a', solo: false });
+  Object.assign(world, { now: at, online: true, refuses: false, me: 'a', solo: false });
 }
 export const beforeNextCas = (fn: () => void): void => void (race = fn);

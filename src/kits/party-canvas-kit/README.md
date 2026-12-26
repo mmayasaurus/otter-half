@@ -151,7 +151,18 @@ Reading a drawing loads its whole collection. Use `inkShard` and keep the collec
   next point arrives. On one canvas those ends left spurs at tight corners.
 - **A repaint after each stroke** (pages up to 4,000 points) removes the seams of drawing point by point. It paints the
   points as drawn, so nothing moves, which is why the spec asked for no repaint.
-- **The watcher's page and a replay get the same clean repaint**, once a line or the whole replay is done.
+- **The watcher's page gets the same clean repaint** once a line is done and nothing else is waiting to be played.
+- **A replay has a wet layer too.** The line in progress is painted there, whole, on every frame, and goes onto the page as
+  one path when it is complete. So no line has seams, during the replay or on pause. Its closing rest runs on a timer.
+- **"The clock starts with your first line." stands on the blank page**, under the hint, and the full time bar is shown from
+  the start. In the bar's place the sentence wrapped at 360 px, and the page jumped up under the finger when it went away.
+  The line counter keeps the width of its longest text for the same reason.
+- **A squiggle under "Doodle here"** shows the picked colour and width before the first line.
+- **The pad measures itself on every touch event**, not once per line, so ink stays under the finger when something above
+  the page changes height. Still avoid that: keep the space above a live pad constant.
+- **A page with ink on it never becomes a blank preview.** When even the coarsest simplification is too long, ink and
+  eraser strokes are dropped in step, shortest first, and the longest ink stroke stays, on fewer points if it must. (The
+  spec drops ink strokes only, which left eraser-heavy pages empty.)
 - **The time bar turns to `warn`** in the last 10 seconds only when the limit is longer than that; a ten-second rule would
   be all warning.
 - **An ink budget keeps every point.** Under `inkBudget` strokes are not simplified, because a shorter line would hand
@@ -163,3 +174,12 @@ Reading a drawing loads its whole collection. Use `inkShard` and keep the collec
 - **Extra prop** `tipColor` on `DrawingReplay`, for your own drawings: the default pen tip is the partner's colour.
 - **Hand without a session** (dev pages) is kept on the device.
 - **A cap of one line** is worded "Your one line is used."
+
+## Not proven yet
+
+Measured only in software-rendered Chromium on a very busy machine, never on a real phone or in Safari:
+
+- **Full redraw of the heaviest page** (300 lines, 11,000 points): the target is under 8 ms on an idle desktop; the best
+  measured was 28 ms. The kit's own part of that, issuing the drawing commands, took about 1 ms; the rest is the browser
+  filling pixels without a graphics card. Handler time per touch sample was 0.02 to 0.20 ms (target: under 1 ms).
+- **60 frames a second** while drawing on a mid-range phone.

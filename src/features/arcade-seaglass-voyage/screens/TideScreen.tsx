@@ -1,6 +1,6 @@
 // Tide 15: fifteen moves on a free board, as a free dip, today's dip, or the answer to a challenge.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RotateCcw, Sailboat } from 'lucide-react';
+import { Lightbulb, RotateCcw, Sailboat } from 'lucide-react';
 import { useSearch } from 'wouter';
 import { newId, useDoc, useMe } from '@/core/sdk';
 import { haptics, sfx } from '@/core/fx';
@@ -130,8 +130,8 @@ function TideTable({ id, initial, context, onNext }: { id: string; initial: Atte
       gameId={GAME_ID} paused={paused} onPausedChange={setPaused} onQuit={exit} howTo={HOW_TO} context={context}
       hud={<Hud score={run.state.score} objective="Most points" />}
       settings={(
-        <div className="-m-1 flex flex-col">
-          <Switch label="Idle hint" description="A gentle nudge when you have been looking for a while." value={hint} onChange={setHint} />
+        <div className="-mx-4 -my-2 flex flex-col">
+          <div className="px-4 py-1"><Switch label="Idle hint" description="A gentle nudge when you have been looking for a while." leading={<Lightbulb size={20} />} value={hint} onChange={setHint} /></div>
           {context.kind === 'free' && <ListRow leading={<RotateCcw size={20} />} title="Start over" subtitle="A new board and fifteen fresh moves" onClick={() => void startOver()} />}
           <ListRow leading={<Sailboat size={20} />} title="Save for later" subtitle="Your board will keep." onClick={exit} />
         </div>

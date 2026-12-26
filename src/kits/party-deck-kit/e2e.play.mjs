@@ -1,8 +1,9 @@
-// Two phones on the real Worker: acceptance 20 of the spec, then the Warm switch, retire and undo, and the same
-// ceremony once for each partner. Afterwards the in-memory gallery on phone A, in both themes and at 360 px.
+// Two phones on the real Worker: acceptance 20 of the spec, then the Warm switch, retire and undo, and a tide that both
+// finish at once: paid and posted once, celebrated once on each phone. Afterwards the in-memory gallery, in both
+// themes, at 360 and 430 px. Phone A is a small one in the light, phone B a large one in the dark.
 const PAGE = '/src/kits/party-deck-kit/dev/demo.html';
 export const route = `${PAGE}?live=1`;
-export const timeout = 600;
+export const timeout = 900;
 
 const SECRET = 'Which song is stuck to our first summer?';
 const table = (p) => p.getByTestId('live');
@@ -16,12 +17,21 @@ const menu = async (card, item) => {
   await card.page().getByRole('menuitem', { name: item, exact: true }).click();
 };
 
-export default async function ({ a, b, shot, step, expect, goto, allowErrors }) {
-  allowErrors(/ERR_INTERNET_DISCONNECTED/); // B is taken offline on purpose
+export default async function ({ a, b, pair, baseUrl, shot, step, expect, goto, allowErrors }) {
+  allowErrors(/ERR_INTERNET_DISCONNECTED/); // each phone is taken offline once, on purpose
+  /** What the server holds, as partner A may read it. */
+  const stored = async (coll) => {
+    const res = await fetch(`${baseUrl}/api/docs?coll=${coll}&since=0`, { headers: { Authorization: `Bearer ${pair.a.token}` } });
+    return ((await res.json()).docs ?? []).map((d) => d.data).filter(Boolean);
+  };
   const ready = (p) => expect(table(p)).toHaveAttribute('data-status', 'ready', { timeout: 60000 });
   let first = [];
 
   await step('B is offline; A deals two rounds, hearts a card and corks a bottle', async () => {
+    await a.setViewportSize({ width: 360, height: 740 });
+    await b.setViewportSize({ width: 430, height: 932 });
+    await goto(a, `${route}&theme=light`);
+    await goto(b, `${route}&theme=dark`);
     await ready(a);
     await ready(b);
     await b.context().setOffline(true);
@@ -32,7 +42,7 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors }) 
     first = [...await read(a, 1), ...await read(a, 2)];
     expect(new Set(first.map((c) => c.id)).size).toBe(10);
     await a.getByLabel('A conversation card', { exact: true }).fill(SECRET);
-    await a.getByRole('button', { name: 'Cork it' }).click();
+    await a.getByRole('button', { name: 'Cork it' }).dblclick(); // an eager thumb still makes one bottle
     await expect(a.getByText('Corked. It will wash up when it\'s ready.')).toBeVisible();
     await expect(a.getByTestId('readable')).toContainText(SECRET);
   });
@@ -116,34 +126,78 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors }) 
     await expect(warm(b)).toHaveAttribute('aria-checked', 'true');
   });
 
-  await step('A retires a card: it rests on both phones until Undo', async () => {
+  await step('A retires a card: Undo brings it back, a second time it rests on both phones', async () => {
     const other = first.filter((c) => !isMoney(c))[1];
     const at = (p) => p.locator(`[data-round] [data-card="${other.id}"]`);
-    await menu(at(a), 'Not for us');
-    await a.getByRole('button', { name: 'Retire it' }).click();
+    const retire = async () => {
+      await menu(at(a), 'Not for us');
+      await a.getByRole('button', { name: 'Retire it' }).click();
+    };
+    await retire();
+    await a.getByRole('button', { name: 'Undo' }).click({ timeout: 7500 });
+    await expect(at(a)).toHaveAttribute('data-source', 'pack');
+    await retire();
     for (const p of [a, b]) await expect(at(p)).toHaveAttribute('data-source', 'resting', { timeout: 30000 });
-    const undo = a.getByRole('button', { name: 'Undo' });
-    if (await undo.count()) { // eight seconds can pass on a loaded machine; the unit test covers Undo every time
-      await undo.click();
-      for (const p of [a, b]) await expect(at(p)).toHaveAttribute('data-source', 'pack', { timeout: 30000 });
-    }
   });
 
-  await step('A plays the deck out: each partner gets the ceremony once', async () => {
-    const title = (p) => p.getByRole('dialog', { name: 'You finished the deck.' });
-    for (let i = 0; i < 16 && !(await title(a).count()); i++) {
+  const title = (p) => p.getByRole('dialog', { name: 'You finished the deck.' });
+  const KEY = 'party-deck-kit:done:party-deep-dive.cards:1';
+  /** One finished tide is worth 10 XP and one line in the feed, whoever finished it and however many times. */
+  const paidOnce = async () => {
+    const month = new Date().toISOString().slice(0, 7);
+    const read = async () => ({
+      xp: (await stored('core.wallet')).map((w) => w.xp),
+      grants: (await stored('core.grants')).filter((g) => g.key === KEY).map((g) => g.xp),
+      feed: (await stored(`core.activity.${month}`)).filter((f) => f.key === KEY).map((f) => f.text),
+    });
+    await expect.poll(read, { timeout: 45000 }).toEqual({ xp: [10], grants: [10], feed: ['finished the Demo Dive deck'] });
+  };
+
+  await step('B lets Money back in, A adds a pack, and they play on until the tide is about to turn', async () => {
+    await b.getByRole('button', { name: 'Money' }).click();
+    const money = first.find(isMoney);
+    for (const p of [a, b]) await expect(p.locator(`[data-round] [data-card="${money.id}"]`)).toHaveAttribute('data-source', 'pack', { timeout: 45000 });
+    await a.getByRole('switch', { name: /^Cozy Season/ }).click();
+    await expect(table(b)).toHaveAttribute('data-total', '70', { timeout: 30000 });
+    const left = async () => Number(await table(a).getAttribute('data-left'));
+    for (let i = 0; i < 20 && await left() > 5; i++) {
       const before = await a.locator('[data-round]').count();
       await deal(a);
       await expect(a.locator('[data-round]')).toHaveCount(before + 1, { timeout: 30000 });
       await a.waitForTimeout(300);
     }
-    for (const p of [a, b]) await expect(title(p)).toBeVisible({ timeout: 30000 });
-    await a.waitForTimeout(2500);
+    expect(await left()).toBeGreaterThan(0);
+    await expect(table(b)).toHaveAttribute('data-left', String(await left()), { timeout: 30000 });
+    expect(await stored('core.wallet')).toEqual([]);
+  });
+
+  await step('A goes offline and both finish the same tide: one reward, one line in the feed', async () => {
+    await a.context().setOffline(true);
+    for (const p of [a, b]) {
+      for (let i = 0; i < 8 && !(await title(p).count()); i++) {
+        await deal(p);
+        await p.waitForTimeout(1500);
+      }
+      await expect(title(p)).toBeVisible({ timeout: 30000 });
+    }
+    await a.context().setOffline(false);
+    await a.waitForTimeout(3000);
     await shot('ceremony');
-    await a.getByRole('button', { name: 'Bring in the tide' }).click();
+    await paidOnce();
+  });
+
+  await step('each closes the ceremony once, and the water runs out first', async () => {
+    const stays = await a.evaluate(() => new Promise((done) => {
+      const from = performance.now();
+      const look = () => { if (document.querySelector('[role="dialog"]')) requestAnimationFrame(look); else done(performance.now() - from); };
+      [...document.querySelectorAll('button')].find((x) => x.textContent === 'Bring in the tide').click();
+      look();
+    }));
+    expect(stays).toBeGreaterThan(600);
     await expect(title(a)).toHaveCount(0);
     await expect(title(b)).toBeVisible();
     await b.getByRole('button', { name: 'Bring in the tide' }).click();
+    await expect(title(b)).toHaveCount(0);
     await a.waitForTimeout(2000);
     for (const p of [a, b]) {
       await goto(p, route);
@@ -152,9 +206,11 @@ export default async function ({ a, b, shot, step, expect, goto, allowErrors }) 
       await expect(title(p)).toHaveCount(0);
       await expect(table(p)).toHaveAttribute('data-cycle', '2');
     }
+    await paidOnce();
   });
 
-  await step('the gallery: light on A, dark at 360 px on B', async () => {
+  await step('the gallery: light at 430 px on A, dark at 360 px on B', async () => {
+    await a.setViewportSize({ width: 430, height: 932 });
     await b.setViewportSize({ width: 360, height: 780 });
     await goto(a, `${PAGE}?only=deal,packs&theme=light&warm=1`);
     await goto(b, `${PAGE}?only=deal,packs&theme=dark`);

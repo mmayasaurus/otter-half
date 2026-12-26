@@ -16,13 +16,13 @@ import { Driftwood, Horizon, Pool } from './Tide';
 import { useBay, useBayNews, useNotesLoading, useSeenNotices, type Us } from './useNotes';
 import { useCapsuleLine } from './useYear';
 
-const LOOK = { ready: { size: 96, clamp: 1, cols: 'grid-cols-3' }, whenever: { size: 76, clamp: 3, cols: 'grid-cols-3' }, onTheWay: { size: 60, clamp: 2, cols: 'grid-cols-4' } } as const;
+const LOOK = { ready: { size: 96, clamp: 2, cols: 'grid-cols-3' }, whenever: { size: 76, clamp: 3, cols: 'grid-cols-3' }, onTheWay: { size: 60, clamp: 2, cols: 'grid-cols-4' } } as const;
 
 export function Bay({ us }: { us: Us }): ReactElement {
   const nav = useNav();
   const still = useReducedMotion();
   const { pendingWrites } = useConnection();
-  const groups = useBay(us.today, us.myTz);
+  const groups = useBay(us.myTz);
   const loading = useNotesLoading();
   const capsuleLine = useCapsuleLine(us);
   const [wide, setWide] = useState<Partial<Record<BayPlace, boolean>>>({});

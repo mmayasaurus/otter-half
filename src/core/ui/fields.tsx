@@ -51,32 +51,52 @@ function describedBy(id: string, hint: ReactNode, error: ReactNode, extra?: stri
 function FieldShell({ id, label, hideLabel, hint, error, optional, count, inline, group, className, children }: FieldShellProps) {
   const LabelTag = group ? 'span' : 'label';
   const showMsg = hasText(error) || hasText(hint) || count !== undefined;
-  return (
-    <div className={cx('oh-field', className)} data-inline={inline ? 'true' : undefined}>
-      <LabelTag id={`${id}-label`} htmlFor={group ? undefined : id} className={hideLabel ? 'oh-sr' : 'oh-field__label'}>
-        <span>{label}</span>
-        {optional && <span className="oh-field__opt">optional</span>}
-      </LabelTag>
-      {children}
-      {showMsg && (
-        <div className="oh-field__msg">
-          <span id={`${id}-msg`} aria-live="polite">
-            {hasText(error) ? (
-              <span className="oh-field__error">
-                <CircleAlert strokeWidth={2.6} aria-hidden="true" />
-                <span>{error}</span>
-              </span>
-            ) : (
-              hint
-            )}
+  const name = (
+    <LabelTag id={`${id}-label`} htmlFor={group ? undefined : id} className={hideLabel ? 'oh-sr' : 'oh-field__label'}>
+      <span>{label}</span>
+      {optional && <span className="oh-field__opt">optional</span>}
+    </LabelTag>
+  );
+  const message = showMsg && (
+    <div className="oh-field__msg">
+      <span id={`${id}-msg`} aria-live="polite">
+        {hasText(error) ? (
+          <span className="oh-field__error">
+            <CircleAlert strokeWidth={2.6} aria-hidden="true" />
+            <span>{error}</span>
           </span>
-          {count && (
-            <span className="oh-field__count" data-over={count.value > count.max ? 'true' : undefined} aria-hidden="true">
-              {count.value}/{count.max}
-            </span>
-          )}
-        </div>
+        ) : (
+          hint
+        )}
+      </span>
+      {count && (
+        <span className="oh-field__count" data-over={count.value > count.max ? 'true' : undefined} aria-hidden="true">
+          {count.value}/{count.max}
+        </span>
       )}
+    </div>
+  );
+  if (inline) {
+    // Label and hint share one column beside the control; the control moves below them when the row is too narrow.
+    return (
+      <div className={cx('oh-field', className)} data-inline="true">
+        {hideLabel && !showMsg ? (
+          name
+        ) : (
+          <div className="oh-field__text">
+            {name}
+            {message}
+          </div>
+        )}
+        {children}
+      </div>
+    );
+  }
+  return (
+    <div className={cx('oh-field', className)}>
+      {name}
+      {children}
+      {message}
     </div>
   );
 }

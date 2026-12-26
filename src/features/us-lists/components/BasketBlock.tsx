@@ -23,7 +23,14 @@ function Block({ icon, title, count, children, action }: { icon: string; title: 
     <section className="mt-5 overflow-hidden rounded-card bg-surface-2">
       <div className="flex items-center pr-2">
         <button type="button" aria-expanded={open} className="flex min-h-14 min-w-0 flex-1 items-center gap-2 pl-4 text-left font-extrabold text-ink" onClick={() => setOpen(!open)}>
-          <motion.span key={count} aria-hidden="true" initial={reduced ? false : { scale: 1.45, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} className="text-xl">{icon}</motion.span>
+          <motion.span
+            key={count} data-basket aria-hidden="true" className="text-xl"
+            initial={{ scale: 1, rotate: 0 }}
+            animate={reduced ? { scale: 1, rotate: 0 } : { scale: [1, 1.4, 1], rotate: [0, -10, 0] }}
+            transition={{ duration: 0.35, delay: 0.34 }}
+          >
+            {icon}
+          </motion.span>
           <span className="min-w-0 truncate">{title} · <span className="nums">{count}</span></span>
           <ChevronDown aria-hidden="true" className={cx('size-5 shrink-0 text-ink-2 transition-transform', open && 'rotate-180')} />
         </button>
@@ -73,11 +80,14 @@ export function DoneTodos({ list }: { list: ListRowData }) {
             <button type="button" aria-label={`Undo ${title}`} className="grid size-14 shrink-0 place-items-center" onClick={() => act.undoComplete(id)}>
               <span className="grid size-7 place-items-center rounded-full bg-good text-good-ink"><Check aria-hidden="true" className="size-4.5" strokeWidth={3.4} /></span>
             </button>
-            <p className="min-w-0 flex-1 py-2">
-              <span className="block font-bold break-words text-ink">{title}</span>
-              <span className="text-sm font-semibold text-ink-2">{who.charAt(0).toUpperCase() + who.slice(1)} · {formatDay(doer.at, now())}</span>
-            </p>
-            {partner && !list.isPrivate && <ThanksStamp about={doneRef(id, data.title, list.data.emoji)} to={doer.by} compact />}
+            {/* The stamp grows a few links once it is given; then it takes a line of its own instead of squeezing the title. */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+              <p className="min-w-0 flex-1 basis-40 py-2">
+                <span className="block font-bold break-words text-ink">{title}</span>
+                <span className="text-sm font-semibold text-ink-2">{who.charAt(0).toUpperCase() + who.slice(1)} · {formatDay(doer.at, now())}</span>
+              </p>
+              {partner && !list.isPrivate && <ThanksStamp about={doneRef(id, data.title, list.data.emoji)} to={doer.by} compact />}
+            </div>
           </div>
         );
       })}

@@ -137,10 +137,13 @@ describe('planMoment', () => {
 
   it('fills, trims and falls back the feed title', () => {
     const about: UsRef = { module: 'us-shelf', kind: 'item', id: 'i1', title: 'The Very Long Saga of the Lighthouse Keeper and the Whale' };
-    expect(plan('shelf.finished-together', { key: 'i1', about }).feed?.text).toBe('finished The Very Long Saga of the Lighthouse Kee together');
+    expect(plan('shelf.finished-together', { key: 'i1', about }).feed?.text).toBe('finished The Very Long Saga of the Lighthouse Ke… together');
     expect(plan('shelf.finished-together', { key: 'i1', about, text: 'Tide Songs' }).feed?.text).toBe('finished Tide Songs together');
     expect(plan('shelf.finished-together', { key: 'i1' }).feed?.text).toBe('finished something together');
     expect(plan('date.done', { key: 'p1' }).feed?.text).toBe('went on a date');
+    expect(plan('date.done', { key: 'p1', text: 'Cheap $$ night' }).feed?.text).toBe('went on a date: Cheap $$ night');
+    expect(plan('shelf.finished-together', { key: 'i1', text: "A$&B $' $1" }).feed?.text).toBe("finished A$&B $' $1 together");
+    expect(plan('date.done', { key: 'p1', text: `${'x'.repeat(38)}🦦 pier` }).feed?.text).toBe(`went on a date: ${'x'.repeat(38)}…`);
     expect(plan('milestone.reached', { key: 'days-500', text: '500 days together' }).feed?.text).toBe('reached 500 days together');
     expect(plan('milestone.small', { key: 'fun-pi' }).feed?.text).toBe('reached a milestone');
   });

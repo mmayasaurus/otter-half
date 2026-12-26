@@ -3,7 +3,7 @@ import type { KeyDate } from '@/kits/us-common-kit';
 import * as copy from './copy';
 import { BUILT_IN_IDEAS, IDEA_GROUPS } from './ideas';
 import {
-  DEFAULT_LABEL, bayChanges, bayGroups, canCork, cleanCondition, condOk, crateCount, defaultLabel, draftFromBottle, dueReadyNotices, ideaChips,
+  DEFAULT_LABEL, bayChanges, bayGroups, canCork, cleanCondition, clipTo, condOk, crateCount, defaultLabel, draftFromBottle, dueReadyNotices, ideaChips,
   ideaPool, initialRule, keyDateOptions, metaFor, needsTellFirst, nextReadyDelay, placesOf, readDraft, readyInstant, recentlyRemoved, ruleFor,
   searchLetters, sortIdeas, tintOf, trimTo, validateDraft, widgetState, writtenIdeas, type IdeaRow, type SealCtx,
 } from './logic';
@@ -116,6 +116,11 @@ describe('validateDraft', () => {
   });
 });
 
+it('clips a handed-over letter without touching its lines', () => {
+  expect(clipTo('Dear you,\n\nhello', 100)).toBe('Dear you,\n\nhello');
+  expect(clipTo('ab🦦', 3)).toBe('ab');
+});
+
 it('offers key dates soonest first, without past or distant ones', () => {
   expect(keyDateOptions(DATES, TODAY).map((k) => [k.id, k.inDays])).toEqual([['together-since', 2], ['k3', 2], ['k1', 13]]);
 });
@@ -128,11 +133,15 @@ describe('the bay', () => {
   const when1 = bottle({ rule: { type: 'reader-choice', label: 'x' }, createdAt: 1 });
   const when2 = bottle({ rule: { type: 'reader-choice', label: 'y' }, createdAt: 2 });
   const drop = bottle({ m: { k: 'drop', cap: 'c' } });
-  const g = bayGroups([later, readyDay, when1, ready, drop, soon, when2], NOW, TODAY, 'UTC');
+  const g = bayGroups([later, readyDay, when1, ready, drop, soon, when2], 'UTC');
   it('sorts into three groups', () => {
     expect(g.ready).toEqual([ready, readyDay]);
     expect(g.whenever).toEqual([when2, when1]);
     expect(g.onTheWay).toEqual([soon, later]);
+  });
+  it('leaves a bottle the kit still calls sealed on its way, whatever this phone\'s clock says', () => {
+    const early = bottle({ rule: { type: 'at', when: 0 }, state: 'sealed' });
+    expect(bayGroups([early], 'UTC')).toMatchObject({ ready: [], onTheWay: [early] });
   });
   it('knows when each opens', () => {
     expect(readyInstant(later, 'Asia/Kolkata')).toBe(Date.UTC(2026, 3, 8, 18, 30));
@@ -142,8 +151,8 @@ describe('the bay', () => {
     expect(nextReadyDelay([ready], NOW, 'UTC')).toBeUndefined();
   });
   it('tells an arrival from a turning', () => {
-    const before = placesOf(bayGroups([soon, when1], NOW, TODAY, 'UTC'));
-    const after = placesOf(bayGroups([soon, when1, when2], NOW + 5, TODAY, 'UTC'));
+    const before = placesOf(bayGroups([soon, when1], 'UTC'));
+    const after = placesOf(bayGroups([{ ...soon, state: 'openable' }, when1, when2], 'UTC'));
     expect(bayChanges(before, after)).toEqual({ arrived: [when2.id], turned: [soon.id] });
     expect(bayChanges(after, after)).toEqual({ arrived: [], turned: [] });
   });

@@ -1,14 +1,16 @@
 // Opening an envelope: the ceremony plus the "let them know" choice (spec 3.3, 6.3, section 8).
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { now, type Json } from '@/core/sdk';
+import type { Json } from '@/core/sdk';
 import { useToday } from '@/core/services';
 import { useReducedMotion } from '@/core/fx';
 import { Button, OtterAvatar, Sheet, Switch, confirmDialog, toast } from '@/core/ui';
 import { ENVELOPE_COPY, fill } from './copy';
+import { localDayOf } from './envelope-logic';
 import { daysUntil, envelopeWords } from './envelope-view-logic';
 import { sealErrorMessage } from './errors';
 import { juice } from './fx';
 import { LookArt, type LookStage } from './looks';
+import { gateNow } from './platform';
 import { usePeople, type Person } from './people';
 import type { Envelope, EnvelopeLook, MemberId } from './types';
 import { markDone, openEnvelope, tellSenderNow, useEnvelope } from './use-envelopes';
@@ -66,7 +68,9 @@ const CEREMONY_MS: Record<EnvelopeLook, number> = { bottle: 640, letter: 480, ca
 
 function Contents<T>({ envelope: e, look, renderBody, onOpened, actions }: Pick<EnvelopeSheetViewProps<T>, 'look' | 'renderBody' | 'onOpened' | 'actions'> & { envelope: Envelope<T> }): JSX.Element {
   const { me, partner } = usePeople();
-  const today = useToday();
+  useToday(); // a new day changes the wording
+  const at = gateNow();
+  const today = localDayOf(at);
   const still = useReducedMotion();
   const play = useTimeline();
   const [tell, setTell] = useState(e.tellSender);
@@ -82,7 +86,7 @@ function Contents<T>({ envelope: e, look, renderBody, onOpened, actions }: Pick<
   const readable = e.state === 'opened' || e.mine;
   const showBody = readable && !opening && e.body !== undefined;
   const stage: LookStage = opening ? 'opening' : e.state === 'opened' ? 'open' : 'closed';
-  const words = envelopeWords(e, look, { me: me.name, partner: partner.name, now: now(), today });
+  const words = envelopeWords(e, look, { me: me.name, partner: partner.name, now: at, today });
 
   const attempt = async (work: () => Promise<void>): Promise<void> => {
     if (busy) return;

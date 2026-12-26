@@ -8,6 +8,8 @@ export const timeout = 900;
 const SPICY = 'Spicier cards';
 /** The harness's machine is shared: the first load of a screen may take a while, everything after it is quick. */
 const FIRST = { timeout: 45_000 };
+/** A phone that has just come aboard reads the whole home screen first, and only then sends its two notices. */
+const NOTICE = { timeout: 90_000 };
 
 async function to(page, path, heading) {
   await page.evaluate(async (p) => {
@@ -185,15 +187,13 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
       expect(new URL(page.url()).hash).toBe(''); // the words left the address bar
       await page.getByRole('button', { name: 'Come aboard' }).click();
       await expect.poll(() => who(page), FIRST).toEqual({ me: pair.a.memberId, mood: 'private' });
-      const since = Date.now();
       const told = (phone) => phone.evaluate(async () => {
         const { db, session } = await import('/src/core/sdk/index.ts');
         await db.load('core.inbox');
         return db.list('core.inbox').filter((d) => d.data.to === session.get().me.id).map((d) => d.data.title).filter((t) => /new phone|Raft key/.test(t));
       }).catch(() => null);
-      await expect.poll(() => told(b), FIRST).toEqual(['A new phone came aboard']);
-      await expect.poll(() => told(a), FIRST).toEqual(['Your Raft key was used']);
-      console.log(`        both notices arrived ${Date.now() - since} ms after the new phone was aboard`);
+      await expect.poll(() => told(b), NOTICE).toEqual(['A new phone came aboard']);
+      await expect.poll(() => told(a), NOTICE).toEqual(['Your Raft key was used']);
     });
   });
 
@@ -253,7 +253,6 @@ export default async function ({ a, b, pair, shot, step, expect, reload, allowEr
     await expect(b.getByText('Open for you both.', { exact: false })).toHaveCount(0);
     await b.evaluate(async () => (await import('/src/core/nav.ts')).go('/'));
     await expect(b.getByText(/The Raft is put away on/)).toBeVisible(FIRST);
-    await shot('home-card', { only: 'b' });
     await to(b, '/settings/data', 'Data');
     await b.getByRole('button', { name: 'Keep the Raft' }).tap();
     for (const page of [a, b]) await expect(page.getByRole('heading', { name: /The Raft is put away on/ })).toHaveCount(0, FIRST);

@@ -215,7 +215,10 @@ describe('who may do what', () => {
   const date = keepsake({ kind: 'date', source: { module: 'us-dates', kind: 'plan', id: 'p', title: 'Dinner' } });
   it('gives the author everything', () => {
     expect(actionsFor(own, { v: 1, author: ME }, ME, true)).toEqual(['edit', 'side', 'share', 'tuck', 'delete']);
-    expect(actionsFor(own, undefined, ME, false)).toEqual(['edit', 'side', 'tuck', 'delete']);
+  });
+  it('takes nobody for the author while the note about who made it is missing', () => {
+    expect(actionsFor(own, undefined, ME, false)).toEqual(['side', 'tuck']);
+    expect(actionsFor(own, { v: 1 }, ME, false)).toEqual(['side', 'tuck']);
   });
   it('lets the partner tuck away but not edit or delete', () => {
     expect(actionsFor(own, { v: 1, author: THEM }, ME, false)).toEqual(['side', 'tuck']);

@@ -16,6 +16,7 @@ import { BOARDS, COUNT_IN_MS, GRACE_MS, ID, LOCAL, SETTING } from '../config';
 import { STYLE_BLURB, STYLE_LABEL } from '../data/copy';
 import { boardOpts, sealRun, setBoardKey, startRun, type BoardRef } from '../hooks/boards';
 import { readLocal, writeLocal } from '../hooks/local';
+import { useArrive } from '../hooks/useArrive';
 import { useHere } from '../hooks/useHere';
 import { useLiveTicks } from '../hooks/useLiveTicks';
 import { useSetView } from '../hooks/useSets';
@@ -71,6 +72,7 @@ interface LoadedProps {
 
 function Loaded({ dict, board, setId, n, set, row, run }: LoadedProps) {
   const nav = useNav();
+  const arrive = useArrive();
   const me = useMe();
   const partner = usePartner();
   const { entries } = useLexicon();
@@ -95,15 +97,15 @@ function Loaded({ dict, board, setId, n, set, row, run }: LoadedProps) {
     setFailed(null);
     try {
       await sealRun(ref, submit, { ...end, startedAt, dictVersion: dict.version });
-      nav.go(`/set/${setId}/b/${n}/result`, { replace: true });
+      arrive(`/set/${setId}/b/${n}/result`, { replace: true });
     } catch (err) {
       console.warn('word-tidepool: sealing failed', err);
       setFailed(end);
     }
-  }, [ref, submit, startedAt, dict.version, nav, setId, n]);
+  }, [ref, submit, startedAt, dict.version, arrive, setId, n]);
 
   // My other phone was quicker: its entry stands.
-  const inTime = run !== undefined && draft !== undefined && now() <= run.endsAt + GRACE_MS;
+  const inTime = run !== undefined && draft !== undefined && !sealed.loading && !sealed.myDone && now() <= run.endsAt + GRACE_MS;
   useEffect(() => {
     if (inTime) setBegun(true); // from here on only the round itself ends it, however late its timer fires
   }, [inTime]);

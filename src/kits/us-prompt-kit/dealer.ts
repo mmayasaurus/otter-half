@@ -1,7 +1,7 @@
 // The dealer (spec sections 4.4-4.8). Pure: everything it knows arrives as arguments (prompts, options, a
 // DealInput snapshot, a seed), so the same inputs always give the same cards on both phones.
 import { allowed, dealCap, isSession } from './consent';
-import { addDays, dayNumber, isoWeekKey, weekday } from './days';
+import { addDays, dayFromNumber, isoWeekKey, weekday } from './days';
 import { DAY_MS, SHOWN_DAYS, pickEchoFrom } from './echo';
 import { seeded } from './seeded';
 import { FORMS_V1 } from './text';
@@ -240,7 +240,16 @@ export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput):
   const picked: Prompt[] = [];
   let recycled = false;
 
-  const open = () => eligible.filter((p) => !used.has(p.id) && p.topics.every((t) => !limited.includes(t) || (tagCount.get(t) ?? 0) < 2));
+  const fits = (p: Prompt, more: readonly TopicTag[] = []) =>
+    p.topics.every((t) => !limited.includes(t) || (tagCount.get(t) ?? 0) + (more.includes(t) ? 1 : 0) < 2);
+  const open = () => eligible.filter((p) => !used.has(p.id) && fits(p));
+  const isCloser = (p: Prompt) => p.closer === true && p.depth <= 2;
+  /** The cards the arc may use: none that would leave the session without a closer to end on. */
+  const beforeTheEnd = (): Prompt[] => {
+    const all = open();
+    const closers = all.filter(isCloser);
+    return closers.length === 0 ? all : all.filter((p) => closers.some((c) => c.id !== p.id && fits(c, p.topics)));
+  };
   const take = (p: Prompt, wasRecycled: boolean) => {
     used.add(p.id);
     picked.push(p);
@@ -255,7 +264,7 @@ export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput):
   arc.forEach((want, i) => {
     const prev = picked.length > 0 ? picked[picked.length - 1]!.depth : 0;
     const target = Math.max(floor, Math.min(want, prev + 1));          // never rise by more than one tier
-    const hit = pickOne(open(), {
+    const hit = pickOne(beforeTheEnd(), {
       seed: `${opts.seed}/${i}`, now: input.now, seen: input.seen, cap: target, target, downOnly: true,
       avoidForm: runForm() ?? opts.avoidForm,
     });
@@ -263,7 +272,7 @@ export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput):
   });
 
   const last = arc.length;
-  const closers = open().filter((p) => p.closer === true && p.depth <= 2);
+  const closers = open().filter(isCloser);
   const surfacing = closers.length > 0 ? closers : open().filter((p) => p.depth === 1);
   const end = pickOne(surfacing, {
     seed: `${opts.seed}/${last}`, now: input.now, seen: input.seen, cap: 2, avoidForm: runForm() ?? opts.avoidForm,
@@ -348,9 +357,11 @@ export function pickSwap(pool: Pool, opts: DealOptions | SessionOptions, input: 
   return { card: packCard(hit.prompt, replaced.role, opts.vars), recycled: hit.recycled };
 }
 
-/** The local day on which the first-week shallows end: the later join day plus 7. */
-export function firstWeekEnd(joinDays: readonly LocalDay[]): LocalDay | undefined {
-  if (joinDays.length === 0) return undefined;
-  const latest = joinDays.reduce((a, b) => (dayNumber(a) >= dayNumber(b) ? a : b));
-  return addDays(latest, 7);
+/**
+ * The day on which the first-week shallows end: the day the later partner joined, plus 7. The join day is read in UTC on
+ * every phone, so that partners in different time zones agree on the last shallow day.
+ */
+export function firstWeekEnd(joinedAt: readonly number[]): LocalDay | undefined {
+  if (joinedAt.length === 0) return undefined;
+  return addDays(dayFromNumber(Math.floor(Math.max(...joinedAt) / DAY_MS)), 7);
 }

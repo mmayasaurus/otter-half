@@ -15,7 +15,9 @@ import { COMMENT_COUNTER_AT, COMMENT_MAX, canEditComment, hasNew, type CommentDo
 import {
   editComment, postComment, removeComment, restoreComment, setPartnerThread, threadNoticeKey, useThread, useThreadSeen,
 } from '../threads';
+import { Overlay } from './Overlay';
 import { StickerGrid } from './StickerGrid';
+import './kit.css';
 import { useLongPress } from './a11y';
 import { RefChip, openRef, takeOpenThread } from './refs';
 import type { Comment, UsRef } from '../types';
@@ -64,7 +66,7 @@ export function ThreadButton({ target, compact = false, onOpen }: { target: UsRe
           ) : null}
         </span>
       </button>
-      {onOpen ? null : <ThreadSheet target={target} open={open} onClose={() => setOpen(false)} />}
+      {onOpen ? null : <Overlay><ThreadSheet target={target} open={open} onClose={() => setOpen(false)} /></Overlay>}
     </>
   );
 }
@@ -75,6 +77,7 @@ const EMPTY: Draft = { text: '', sticker: null, editing: null };
 const drafts = new Map<string, Draft>();
 
 const NEAR_END_PX = 80;
+const UNDO_MS = 6000;
 
 export function ThreadSheet({ target, open, onClose }: { target: UsRef; open: boolean; onClose(): void }): ReactElement {
   const key = refKey(target);
@@ -229,8 +232,8 @@ function Bubble({ c, me, author, isNew, onEdit }: { c: Comment; me: Member; auth
     }
   };
   const remove = async (): Promise<void> => {
-    await removeComment(c.id);
-    toast('Comment removed', { action: { label: 'Undo', onClick: () => background('restoring a comment', restoreComment(c.id)) } });
+    await removeComment(c.id, { undoMs: UNDO_MS + 500 });
+    toast('Comment removed', { duration: UNDO_MS, action: { label: 'Undo', onClick: () => background('restoring a comment', restoreComment(c.id)) } });
   };
   const items = mine
     ? [
@@ -287,34 +290,44 @@ function Composer({ target, draft, setDraft, stickers, setStickers }: {
 }): ReactElement {
   const field = useRef<HTMLTextAreaElement>(null);
   const { text, sticker, editing } = draft;
-  const ready = sticker != null || text.trim() !== '';
+  const sendable = (d: Draft): boolean => d.sticker != null || d.text.trim() !== '';
+  const ready = sendable(draft);
 
   useEffect(() => {
     if (editing) field.current?.focus();
   }, [editing]);
 
   const send = (): void => {
-    if (!ready) return;
+    // Not from the last drawing: two taps in one frame must not post the same words twice.
+    const { text, sticker, editing } = drafts.get(refKey(target)) ?? draft;
+    if (!sendable({ text, sticker, editing })) return;
     setStickers(false);
-    setDraft(EMPTY);
     if (editing) {
-      background('editing a comment', editComment(editing, text));
+      background('editing a comment', saveEdit(editing, text));
       return;
     }
+    setDraft(EMPTY);
     sfx.play(sticker ? 'pop' : 'tap');
     haptics.tap();
     background('posting a comment', postComment(target, sticker ? { sticker } : { text }));
   };
 
+  /** Too late, or the comment is gone: the words stay in the box, as a new comment nobody has sent yet. */
+  const saveEdit = async (id: string, text: string): Promise<void> => {
+    const saved = await editComment(id, text);
+    setDraft(saved ? EMPTY : { text, sticker: null, editing: null });
+    if (!saved) toast(COPY.editTooLate, { key: 'us-common-kit.edit' });
+  };
+
   return (
-    <div className="flex flex-col gap-2">
+    <div className="uck-composer flex flex-col gap-2">
       {editing ? (
-        <div className="flex items-center justify-between text-sm font-bold text-ink-2">
+        <div className="flex flex-wrap items-center justify-between text-sm font-bold text-ink-2">
           <span>Editing your comment</span>
           <button type="button" className="min-h-11 px-3 text-primary" onClick={() => setDraft(EMPTY)}>Cancel</button>
         </div>
       ) : null}
-      <div className="flex items-end gap-1.5">
+      <div className="uck-composer__row">
         {editing ? null : (
           <IconButton
             label={stickers ? 'Hide stickers' : 'Stickers'}
@@ -327,7 +340,7 @@ function Composer({ target, draft, setDraft, stickers, setStickers }: {
             }}
           />
         )}
-        <div className="min-w-0 flex-1">
+        <div className="uck-composer__field">
           {sticker ? (
             <div className="flex min-h-11 items-center gap-2 rounded-control bg-surface-2 px-2 py-1">
               <Sticker id={sticker} size={56} />
@@ -351,7 +364,7 @@ function Composer({ target, draft, setDraft, stickers, setStickers }: {
             />
           )}
         </div>
-        <IconButton label={editing ? 'Save' : 'Send'} icon={SendHorizontal} variant="solid" disabled={!ready} onClick={send} />
+        <IconButton className="uck-composer__send" label={editing ? 'Save' : 'Send'} icon={SendHorizontal} variant="solid" disabled={!ready} onClick={send} />
       </div>
       {stickers ? (
         <div className="max-h-[38dvh] overflow-y-auto overscroll-contain">

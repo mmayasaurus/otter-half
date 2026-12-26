@@ -241,8 +241,9 @@ export function validateMemory(form: MemoryInput, photos: number, today: LocalDa
 
 export type Action = 'edit' | 'side' | 'share' | 'open' | 'tuck' | 'bring-back' | 'delete';
 
+/** Without the note that says who made it (not here yet, or never written), nobody counts as the author. */
 export function isAuthor(k: Pick<Keepsake, 'source'>, meta: KeepsakeMeta | undefined, me: MemberId): boolean {
-  return isOwn(k) && (meta?.author === undefined || meta.author === me);
+  return isOwn(k) && meta?.author === me;
 }
 
 export function actionsFor(k: Pick<Keepsake, 'source' | 'kind' | 'hidden'>, meta: KeepsakeMeta | undefined, me: MemberId, canShare: boolean): Action[] {

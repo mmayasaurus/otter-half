@@ -249,7 +249,7 @@ function Form({ heading, action, initial, order: startOrder, meta, item, from, w
         <TextField label="Title" optional value={form.title} maxLength={TITLE_MAX} placeholder={hint} enterKeyHint="next" onChange={(v) => set('title', v)} />
 
         <fieldset className="min-w-0">
-          <legend className="mb-2 text-sm font-bold text-ink-2">When</legend>
+          <legend className="mb-2 pl-1 text-sm font-extrabold text-ink">When</legend>
           <div className="flex flex-wrap gap-2">
             <Chip selected={form.day === ctx.today && !picking} onClick={() => { setPicking(false); set('day', ctx.today); }}>Today</Chip>
             <Chip selected={form.day === yesterday && !picking} onClick={() => { setPicking(false); set('day', yesterday); }}>Yesterday</Chip>
@@ -266,7 +266,7 @@ function Form({ heading, action, initial, order: startOrder, meta, item, from, w
           placeholder="As much or as little as you like" onChange={(v) => set('caption', v)} />
 
         <div>
-          <p className="mb-1 text-sm font-bold text-ink-2" aria-hidden="true">Whose</p>
+          <p className="mb-1 pl-1 text-sm font-extrabold text-ink" aria-hidden="true">Whose</p>
           <WhoChips value={form.by} onChange={(v) => set('by', v)} label="Whose" />
         </div>
 

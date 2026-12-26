@@ -40,6 +40,11 @@ describe('fromQuickAdd', () => {
     expect(out).toMatchObject({ data: { notes: 'row 4', start: '20:00', end: '21:30' } });
     expect(out).not.toHaveProperty('data.remind');
   });
+  it('ends on the next day when it runs past midnight, also in a series', () => {
+    expect(read('fri 11pm-1am jazz')).toMatchObject({ data: { day: '2026-06-12', start: '23:00', end: '01:00', endDay: '2026-06-13' } });
+    expect(read('jazz 11pm-1am every fri')).toMatchObject({ data: { day: '2026-06-12', endDay: '2026-06-13', end: '01:00', repeat: { anchor: '2026-06-12' } } });
+    expect(read('fri 7pm-9pm film')).not.toHaveProperty('data.endDay');
+  });
   it('adds nothing without a title', () => expect(read('sat 7pm')).toBeNull());
 });
 

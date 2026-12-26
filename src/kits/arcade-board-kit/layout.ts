@@ -84,7 +84,8 @@ export function fitBoard(
   }
 
   const x = Math.round((area.w - w) / 2);
-  const y = align === 'top' ? pad : align === 'bottom' ? area.h - pad - h : Math.round((area.h - h) / 2);
+  // Measured areas and safe-area pads are often fractional; a board on half pixels has blurred cell edges.
+  const y = Math.round(align === 'top' ? pad : align === 'bottom' ? area.h - pad - h : (area.h - h) / 2);
   return { x, y, cell, cols, rows, w, h, hex, rowPitch };
 }
 

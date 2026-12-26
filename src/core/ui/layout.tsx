@@ -47,6 +47,9 @@ export const FloatLayerContext = createContext<HTMLElement | null | undefined>(u
 /** The tone of the Screen an overlay was opened from (overlays render outside it, so CSS cannot inherit it). */
 export const ScreenToneContext = createContext<Tone | undefined>(undefined);
 
+/** True inside `<Screen night>`: overlays opened from it are at night too. */
+export const ScreenNightContext = createContext(false);
+
 export interface ScreenProps {
   /** Shown in the header in the display face. */
   title?: ReactNode;
@@ -69,6 +72,11 @@ export interface ScreenProps {
   tone?: Tone;
   /** Extra header content under the title row that stays put while the body scrolls (Tabs, a search field). */
   headerExtra?: ReactNode;
+  /**
+   * This screen at night whatever the theme is: the dark tokens apply to its header, body and footer and to the sheets,
+   * dialogs and menus opened from it. For screens made for a dark room; everything else follows the theme.
+   */
+  night?: boolean;
   /** Hide the header entirely (immersive game screens). The body then starts below the status bar. */
   hideHeader?: boolean;
   /** Accessible name for the back button. Default 'Back'. */
@@ -92,6 +100,7 @@ export function Screen({
   padded = true,
   tone,
   headerExtra,
+  night = false,
   hideHeader = false,
   backLabel = 'Back',
   bodyRef,
@@ -127,50 +136,52 @@ export function Screen({
 
   return (
     <ScreenToneContext.Provider value={resolvedTone}>
-      <div
-        className={cx('oh-screen', className)}
-        data-tone={resolvedTone}
-        data-scrolled={scrolled ? 'true' : undefined}
-        data-footer={hasFooter ? 'true' : undefined}
-      >
-        {!hideHeader && (
-          <header className="oh-screen__header">
-            <div className="oh-screen__bar" data-back={showBack ? 'true' : 'false'}>
-              {showBack && (
-                <button type="button" className="oh-iconbtn" aria-label={backLabel} onClick={goBack}>
-                  <ArrowLeft aria-hidden="true" strokeWidth={2.4} />
-                </button>
-              )}
-              <div className="oh-screen__titles">
-                {title !== undefined && title !== null && <h1 className="oh-screen__title">{title}</h1>}
-                {subtitle !== undefined && subtitle !== null && subtitle !== false && (
-                  <p className="oh-screen__subtitle">{subtitle}</p>
+      <ScreenNightContext.Provider value={night}>
+        <div
+          className={cx('oh-screen', night && 'oh-night', className)}
+          data-tone={resolvedTone}
+          data-scrolled={scrolled ? 'true' : undefined}
+          data-footer={hasFooter ? 'true' : undefined}
+        >
+          {!hideHeader && (
+            <header className="oh-screen__header">
+              <div className="oh-screen__bar" data-back={showBack ? 'true' : 'false'}>
+                {showBack && (
+                  <button type="button" className="oh-iconbtn" aria-label={backLabel} onClick={goBack}>
+                    <ArrowLeft aria-hidden="true" strokeWidth={2.4} />
+                  </button>
                 )}
+                <div className="oh-screen__titles">
+                  {title !== undefined && title !== null && <h1 className="oh-screen__title">{title}</h1>}
+                  {subtitle !== undefined && subtitle !== null && subtitle !== false && (
+                    <p className="oh-screen__subtitle">{subtitle}</p>
+                  )}
+                </div>
+                {actions !== undefined && actions !== null && <div className="oh-screen__actions">{actions}</div>}
               </div>
-              {actions !== undefined && actions !== null && <div className="oh-screen__actions">{actions}</div>}
-            </div>
-            {headerExtra !== undefined && headerExtra !== null && headerExtra !== false && (
-              <div className="oh-screen__extra">{headerExtra}</div>
-            )}
-          </header>
-        )}
-        <div className="oh-screen__main">
-          <FloatLayerContext.Provider value={floatLayer}>
-            <main
-              ref={bodyRef}
-              className={cx('oh-screen__body', bodyClassName)}
-              data-scroll={scroll ? 'true' : 'false'}
-              data-padded={padded ? 'true' : 'false'}
-              data-header={hideHeader ? 'false' : 'true'}
-              onScroll={onScroll}
-            >
-              {children}
-            </main>
-            <div className="oh-screen__float" ref={setFloatLayer} />
-          </FloatLayerContext.Provider>
+              {headerExtra !== undefined && headerExtra !== null && headerExtra !== false && (
+                <div className="oh-screen__extra">{headerExtra}</div>
+              )}
+            </header>
+          )}
+          <div className="oh-screen__main">
+            <FloatLayerContext.Provider value={floatLayer}>
+              <main
+                ref={bodyRef}
+                className={cx('oh-screen__body', bodyClassName)}
+                data-scroll={scroll ? 'true' : 'false'}
+                data-padded={padded ? 'true' : 'false'}
+                data-header={hideHeader ? 'false' : 'true'}
+                onScroll={onScroll}
+              >
+                {children}
+              </main>
+              <div className="oh-screen__float" ref={setFloatLayer} />
+            </FloatLayerContext.Provider>
+          </div>
+          {hasFooter && <footer className="oh-screen__footer">{footer}</footer>}
         </div>
-        {hasFooter && <footer className="oh-screen__footer">{footer}</footer>}
-      </div>
+      </ScreenNightContext.Provider>
     </ScreenToneContext.Provider>
   );
 }

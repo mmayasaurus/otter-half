@@ -10,7 +10,7 @@ import { isWrapped, occRef, routes, type LocalDay, type Occ } from '../model';
 import { COPY, OUTCOME, SURPRISE, remindLabel } from '../content/copy';
 import { outcomeView } from '../logic/outcome';
 import { apartLine, dayText, whenText } from '../logic/time';
-import { cancelOcc, endSeriesBefore, moveToSomeday, removeEvent, restoreEvent, unsayYes } from '../data/store';
+import { cancelOcc, endSeriesBefore, moveToSomeday, removeEvent, restoreEvent, restoreOcc, unsayYes } from '../data/store';
 import { markUnwrapped, removeSurprise } from '../data/surprise';
 import { useCalendar, useNowTick, useOcc } from '../data/hooks';
 import { MemoryButton, OutcomeCard, TripCard } from '../ui/KindCards';
@@ -50,7 +50,8 @@ export function EventDetail({ eventId, occDay }: { eventId: string; occDay: Loca
     const ev = c.events.find((e) => e.id === eventId)?.data;
     const surprise = ev?.surprise && ev.surprise.revealedAt == null;
     return <Gone onRestore={surprise ? undefined : () => {
-      restoreEvent(eventId);
+      if (found.occDay) restoreOcc(eventId, found.occDay);
+      else restoreEvent(eventId);
       sfx.play('pop');
     }} />;
   }

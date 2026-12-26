@@ -75,8 +75,8 @@ node scripts/play.mjs arcade-seaglass-voyage          # spec acceptance item 20
 node scripts/play.mjs arcade-seaglass-voyage --keep --file src/features/arcade-seaglass-voyage/e2e.more.play.mjs
 ```
 
-The second scenario covers clearing offline, taking a lent board back early, passing a level, replacing a begun board and
-the Open Sea.
+The second scenario covers clearing offline, taking a lent board back early, passing a level, replacing a begun board,
+the Open Sea and a Tide 15 challenge.
 
 In development builds the board screens expose `window.__sgv` (`autoplay`, `nudge`, `peek`) for the scenario. Production builds
 do not contain it.

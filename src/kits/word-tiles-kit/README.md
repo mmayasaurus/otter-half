@@ -92,13 +92,15 @@ time. **Not measured on a real phone.**
 | Same games, one blank, 78 positions | at most 142,164 steps, 10 ms on average, 58 ms at worst; none cut |
 | Same games, two blanks, 6 positions | at most 166,480 steps, 37 ms at worst; none cut |
 | Two blanks put on 60 mid-game racks on purpose | 5 cut by the budget; 1 of those missed the best play, by 6 points |
-| Every play (no `limit`), two blanks | up to 832,000 steps, so the 300,000 budget cuts many of these |
+| Every play (no `limit`), two blanks | up to 832,000 steps, so the 300,000 budget cuts some of these |
 | Level 1 self-play, 20 seeds | mean total 167, 40 turns |
 | Level 2 self-play, 60 seeds | mean total 372 (299–487), 32 turns, about 65 ms CPU a game |
 | Level 3 self-play, 20 seeds | mean total 705, 27 turns |
 
-An earlier version of the search, in Chromium at 4x CPU throttling on the same busy machine, took a median of 34 ms (90th
-percentile 118 ms, worst 214 ms) without a blank, and up to 525 ms with one. The present search takes fewer steps.
+In Chromium at 4x CPU throttling, wall time on this machine says more about its load than about the kit: two runs of the
+same positions gave a median of 34 ms (worst 214 ms) and, with the load above 50, 100 ms (worst 427 ms) without a blank;
+one blank took up to 0.5 s and 1.2 s, and an opening rack with two blanks about 4 s in the busier run. So the 150 ms target
+holds for most blank-free racks and not for racks with a blank. Show a thinking state before `botMove`.
 
 **Par level.** `coopPar` over seeds 1 to 60 averages 398 (250–495), against the 400 the spec asks for. Re-measure
 `PAR_FACTOR` if word-kit's answer lists change a lot.

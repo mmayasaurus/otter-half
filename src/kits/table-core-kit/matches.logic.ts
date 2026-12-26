@@ -31,6 +31,7 @@ export function summarize(matchId: string, d: IndexDoc, me: MemberId, now: Serve
     quiet: d.status === 'active' && !d.shelvedBy && now - Math.max(d.movedAt, d.keptAt ?? 0) > QUIET_AFTER_MS,
     commitNo: d.commitNo ?? 0,
     ...(d.ask ? { ask: d.ask } : {}),
+    ...(d.botLevel ? { botLevel: d.botLevel } : {}),
   };
 }
 
@@ -55,12 +56,12 @@ export interface TidyRow {
   missing?: boolean;
 }
 
-/** At most 40 deletions. A long match may take several runs: its turns go first, newest first, the match last. */
+/** What is old, and rows whose match is gone (whatever their status). At most 40 deletions. A long match may take several runs: its turns go first, newest first, the match last. */
 export function tidyPlan(rows: readonly TidyRow[], now: ServerTime): { coll: string; id: string }[] {
   const out: { coll: string; id: string }[] = [];
   const game = (id: ModuleId): { matches: string; turns: string } => ({ matches: matchesColl(id), turns: turnsColl(id) });
   for (const row of rows) {
-    if (row.data.status === 'active' || (!row.missing && !isStaleIndex(row.data, now))) continue;
+    if (!row.missing && !isStaleIndex(row.data, now)) continue;
     const coll = game(row.data.game);
     const turns = [...row.turnIds].sort().reverse();
     const room = TIDY_MAX - out.length;

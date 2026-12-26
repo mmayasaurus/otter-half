@@ -196,6 +196,12 @@ describe('two sides', () => {
     await tap('Add yours to open both');
     await type('Your side', 'You bowed');
     await tap('Tuck it in');
+    // Never by itself, also not for the second one in.
+    await until(() => find('Open together'));
+    await settle(700);
+    expect(text()).not.toContain('olives');
+    expect(paid('memory.both-sides')).toBe(0);
+    await tap('Open together');
     await until(() => document.querySelector('[data-sides="two"]') && text().includes('You dropped the olives') && text().includes('You bowed'));
     await until(() => paid('memory.both-sides') === 1);
 
@@ -257,6 +263,19 @@ describe('photos', () => {
     // A card asks for the small ones.
     expect([...document.querySelectorAll('[data-mosaic] img')].map((i) => i.getAttribute('src'))).toEqual([blobs.url('blob2'), blobs.url('blob4')]);
     expect(paid('memory.added')).toBe(1);
+  });
+
+  it('say so when the server has had enough for one day, and go up the next', async () => {
+    raft.refuse = 'rate_limited';
+    await createMemory(ctx(), box(), { id: 'pics', input, order: ['local:p1'], staged: [snap('p1')] });
+    await open();
+    await until(() => text().includes("That's a lot of photos for one day. The rest go up tomorrow."));
+    expect(find('Try again')).toBeUndefined();
+    raft.refuse = null;
+    raft.time += 86_400_000;
+    await act(async () => box().run());
+    await until(() => kept('Train picnic')?.photos?.length === 1);
+    expect(text()).not.toContain('go up tomorrow');
   });
 
   it('leave nothing behind when the memory is deleted first', async () => {

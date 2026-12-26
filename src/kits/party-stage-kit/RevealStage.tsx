@@ -8,7 +8,7 @@ import { BubbleArt, CardBackPattern, Droplet, VerdictGlyph } from './glyphs';
 import { useStageLabels } from './labels';
 import { revealTimeline, safeColor } from './logic';
 import { PartnerOtter } from './PartnerOtter';
-import { cx, tintOf, useCopyGuard } from './parts';
+import { cx, tintOf, useCopyGuard, useLargeText } from './parts';
 import { partySfx } from './sfx';
 import type { OtterMood, RevealStageProps, Verdict, Who } from './types';
 
@@ -203,7 +203,9 @@ export function RevealStage(p: RevealStageProps): JSX.Element {
     leftText: nodeText(p.left), rightText: nodeText(p.right), verdict, caption: p.caption,
   }, labels);
   const mood = aftermath ? moodFor(verdict) : 'idle';
-  const stack = p.layout === 'stack';
+  // Side by side, a very large text size would break the names into single letters.
+  const large = useLargeText();
+  const stack = large || p.layout === 'stack';
   const showBanner = aftermath && verdict !== 'none';
   const rise = motion && phase === 'popped';
 

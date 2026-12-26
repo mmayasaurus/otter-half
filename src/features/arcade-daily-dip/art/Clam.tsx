@@ -66,11 +66,11 @@ export function Clam({ color, look, wiggle, bubble, still, size = 92, inside }: 
   );
 }
 
-/** Each partner has a wave of their own, so a bar never depends on its colour alone. */
-export function MemberGlyph({ side, size = 14 }: { side: 'mine' | 'theirs'; size?: number }) {
+/** Each partner has a wave of their own, the same one on both phones, so a bar never depends on its colour alone. */
+export function MemberGlyph({ mark, size = 14 }: { mark: 'curl' | 'zigzag'; size?: number }) {
   return (
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true">
-      {side === 'mine'
+      {mark === 'curl'
         ? <path d="M1 11 C4 3 8 3 9 7 C9.6 9.6 7 10.4 6.4 8.8 M9 11 H15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
         : <path d="M1 10 L4.5 5.5 L8 10 L11.5 5.5 L15 10" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />}
     </svg>

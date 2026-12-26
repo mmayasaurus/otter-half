@@ -22,7 +22,6 @@ export function SoundscapeBar({ compact, only, defaultId }: SoundscapeBarProps) 
   const reduced = useReducedMotion();
   const choices = SOUNDSCAPES.filter((s) => !only || only.includes(s.id));
   const [picked, setPicked] = useState<SoundscapeId | undefined>(() => defaultId ?? readSoundPrefs().lastId);
-  const [stopAfter, setStopAfterShown] = useState<number | null>(() => readSoundPrefs().stopAfterSec);
   const [open, setOpen] = useState(false);
   const [hint, setHint] = useState(false);
 
@@ -46,7 +45,9 @@ export function SoundscapeBar({ compact, only, defaultId }: SoundscapeBarProps) 
     }
   }, [audible]);
 
-  const def = choices.find((s) => s.id === picked) ?? choices[0];
+  // `only` limits what this bar offers. What is playing is named whatever it is, so Stop never lies.
+  const offered = choices.find((s) => s.id === picked) ?? choices[0];
+  const def = SOUNDSCAPES.find((s) => s.id === playing) ?? offered;
   if (!def) return null;
 
   const toggle = () => {
@@ -59,11 +60,10 @@ export function SoundscapeBar({ compact, only, defaultId }: SoundscapeBarProps) 
     if (active) sound.play(id);
     else writeSoundPrefs({ lastId: id });
   };
-  const setStop = (sec: number | null) => {
-    setStopAfterShown(sec);
-    sound.setStopAfter(sec);
-  };
 
+  const { stopAfterSec } = sound;
+  // A screen may have asked for a length of its own: it gets a chip too, so one is always marked.
+  const lengths = stopAfterSec === null || STOP_AFTER_OPTIONS.includes(stopAfterSec) ? STOP_AFTER_OPTIONS : [...STOP_AFTER_OPTIONS, stopAfterSec].sort((x, y) => x - y);
   const left = sound.remainingSec;
   const draining = active && left !== undefined && left <= STOP_TAIL_SEC;
   const line =
@@ -120,10 +120,10 @@ export function SoundscapeBar({ compact, only, defaultId }: SoundscapeBarProps) 
 
       {expanded && (
         <div className="mt-3 flex flex-col gap-3">
-          {choices.length > 1 && (
+          {(choices.length > 1 || (offered && offered !== def)) && (
             <div role="group" aria-label="Sounds" className="flex flex-wrap gap-2">
               {choices.map((s) => (
-                <Chip key={s.id} icon={s.icon} selected={s.id === def.id} onClick={() => pick(s.id)}>
+                <Chip key={s.id} className="min-h-11" icon={s.icon} selected={s.id === def.id} onClick={() => pick(s.id)}>
                   {s.name}
                 </Chip>
               ))}
@@ -138,16 +138,16 @@ export function SoundscapeBar({ compact, only, defaultId }: SoundscapeBarProps) 
           />
           <div role="group" aria-label={SOUND_COPY.stopAfter}>
             <p className="mb-1.5 text-sm font-bold text-ink-2">{SOUND_COPY.stopAfter}</p>
-            <div className="flex flex-wrap gap-2">
-              {[null, ...STOP_AFTER_OPTIONS].map((sec) => {
-                const on = stopAfter === sec;
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-2">
+              {[null, ...lengths].map((sec) => {
+                const on = stopAfterSec === sec;
                 return (
-                  <span key={String(sec)} className="relative">
-                    <Chip size="sm" selected={on} onClick={() => setStop(sec)}>
+                  <span key={String(sec)} className="relative grid">
+                    <Chip className="min-h-11 justify-center" selected={on} onClick={() => sound.setStopAfter(sec)}>
                       {stopAfterLabel(sec)}
                     </Chip>
                     {on && draining && (
-                      <span className="pointer-events-none absolute inset-x-3 bottom-0.5 h-1 overflow-hidden rounded-pill" aria-hidden="true">
+                      <span className="pointer-events-none absolute inset-x-4 bottom-1.5 h-1 overflow-hidden rounded-pill" aria-hidden="true">
                         <span
                           className="block h-full origin-left bg-current transition-transform duration-1000 ease-linear"
                           style={{ transform: `scaleX(${(left ?? 0) / STOP_TAIL_SEC})` }}

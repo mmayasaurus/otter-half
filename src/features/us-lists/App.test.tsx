@@ -79,6 +79,8 @@ const row = (title: string): HTMLElement | null => document.querySelector(`[data
 const tick = (title: string): Promise<void> => tap(/ticked$/, () => row(title));
 // Checkbox rows are buttons too, so `tap` finds them by the end of their spoken name.
 const items = (title: string): ItemDoc[] => fake.all(COLL.items).map((d) => d.data as unknown as ItemDoc).filter((d) => d.title === title);
+const feed = (): string[] => fake.all('core.activity').map((d) => JSON.stringify(d.data));
+const paid = (reason: string): boolean => fake.all('core.ledger').some((d) => JSON.stringify(d.data).includes(reason));
 const inbox = (): string[] => fake.all('core.inbox').map((d) => JSON.stringify(d.data));
 
 beforeEach(() => {
@@ -181,6 +183,39 @@ describe('groceries', () => {
     expect(inbox().filter((d) => d.includes('sent a flare'))).toHaveLength(0);
   });
 
+  it('keeps pinning after the third flare of the day, but stops pinging', async () => {
+    for (const [n, thing] of ['batteries', 'tape', 'candles', 'matches'].entries()) {
+      await tap('List options');
+      await tap('Send a flare');
+      await type('The one thing', thing);
+      await tap(/^Send flare/);
+      await until(() => row(thing));
+      expect(items(thing)[0].flare).toBeTruthy();
+      expect(inbox().filter((d) => d.includes('sent a flare'))).toHaveLength(Math.min(n + 1, 3));
+      fake.pass(61_000);
+      await open('/list/groceries');
+    }
+  });
+
+  it('keeps ticked rows where they are when asked to, and arranges one list\'s sections', async () => {
+    await add('rice, bread, lemons');
+    const order = (): (string | null)[] => [...document.querySelectorAll('[data-item]')].map((el) => el.getAttribute('data-item'));
+    const before = order();
+    await open('/list/groceries/settings');
+    await tap('Keep it in place');
+    await open('/list/groceries');
+    await until(() => row('rice'));
+    await tick(before[0]!);
+    await settle(2300);
+    expect(order()).toEqual(before);
+    expect(row(before[0]!)?.querySelector('[role=checkbox]')?.getAttribute('aria-checked')).toBe('true');
+    expect(text()).not.toContain('In the basket');
+    await rest();
+    await tap('Clear ticked');
+    await until(() => row(before[0]!) === null);
+    expect(order()).toEqual(before.slice(1));
+  });
+
   it('tells the partner about a burst of adds once, when I leave', async () => {
     await add('oat milk, 2 lemons');
     await add('rice');
@@ -229,9 +264,41 @@ describe('a Tide Run', () => {
     await open('/run/' + fake.all(COLL.runs)[0].id);
     await until(() => window.location.pathname.endsWith('/list/groceries'));
   });
+
+  it('pays for a run on a list of my own without a word to anybody', async () => {
+    await open('/new');
+    await type('Name', 'Secret shop');
+    await tap('Just me');
+    await tap('Create');
+    await add('rice, bread, eggs');
+    await rest();
+    await tap(/Heading out/);
+    await until(() => document.querySelectorAll('[data-tile]').length === 3);
+    for (const t of document.querySelectorAll<HTMLElement>('[data-tile]')) await act(async () => t.click());
+    await settle();
+    await tap(/^Landed/);
+    await until(() => text().includes('3 of 3'));
+    await until(() => paid('Finished a shopping run'));
+    expect(inbox()).toHaveLength(0);
+    expect(feed()).toHaveLength(0);
+  });
 });
 
 describe('to-dos', () => {
+  it('leaves a flared to-do up top until it settles, then lowers the flare for the next turn', async () => {
+    await open('/list/todo');
+    await add('bins every day');
+    await until(() => row('bins'));
+    await tap('More about Bins');
+    await tap('Flare this', () => document.querySelector('[role=dialog]'));
+    await until(() => text().includes('Up top'));
+    await tick('bins');
+    expect(text()).toContain('Up top');
+    expect(items('bins')[0].flare ?? null).toBeNull();
+    await until(() => !text().includes('Up top'));
+    expect(row('bins')).not.toBeNull();
+  });
+
   it('moves a repeat on, writes one completion, and undoes it', async () => {
     await open('/list/todo');
     await add('bins every thu @them');

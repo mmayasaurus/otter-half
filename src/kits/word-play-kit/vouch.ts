@@ -38,6 +38,33 @@ export function askState(
   return mine >= MAX_PENDING_ASKS ? { state: 'full' } : { state: 'askable' };
 }
 
+/**
+ * What an unknown word's toast says, and which button it carries. `canVouch` is word-kit's own opinion of the word;
+ * the reasons why not (waiting, declined, five asks out) are this kit's to explain.
+ */
+export function unknownLine(
+  word: Word | null,
+  ctx: { ask: AskState; partnerName: string; canVouch: boolean },
+): { text: string; action: 'ask' | 'decide' | null } {
+  const { ask, partnerName, canVouch } = ctx;
+  switch (ask.state) {
+    case 'yours':
+      return { text: copy.toast.unknownYours(partnerName), action: 'decide' };
+    case 'pending':
+      return { text: copy.toast.unknownAsked(partnerName), action: null };
+    case 'declined':
+      return { text: copy.vouch.declined(ask.byMe ? copy.vouch.you : partnerName, ask.days), action: null };
+    case 'full':
+      return { text: canVouch ? copy.vouch.full(partnerName) : copy.toast.unknownPlain, action: null };
+    case 'askable':
+      return canVouch ? { text: copy.toast.unknown(word), action: 'ask' } : { text: copy.toast.unknownPlain, action: null };
+    // Vouched, yet not accepted: this game does not count the Raft's own words.
+    case 'vouched':
+    case 'no-partner':
+      return { text: copy.toast.unknownPlain, action: null };
+  }
+}
+
 /** Verdicts on my asks that I have not been told about yet, oldest first. */
 export function unseenDecisions(entries: readonly LexiconEntry[], meId: MemberId, lastSeenAt: number): LexiconEntry[] {
   return entries
