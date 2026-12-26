@@ -1,7 +1,7 @@
 // A relay (spec 3.4): one path, a stone each in turn, inside the Match kit's frame.
 import { useEffect, useState } from 'react';
 import { Hand } from 'lucide-react';
-import { sfx } from '@/core/fx';
+import { sfx, useReducedMotion } from '@/core/fx';
 import { MatchShell, useMatch } from '@/core/match';
 import { useNav } from '@/core/nav';
 import { now, useConnection } from '@/core/sdk';
@@ -59,6 +59,7 @@ function Playing({ id, match, state, partner, stream }: { id: string; match: Liv
   const nav = useNav();
   const { online } = useConnection();
   const howTo = useHowTo(MODULE_ID);
+  const still = useReducedMotion();
   const [stuck, setStuck] = useState(false);
   const { x, steps, tosses, lastToss } = state;
   const over = match.status !== 'active';
@@ -115,6 +116,7 @@ function Playing({ id, match, state, partner, stream }: { id: string; match: Liv
         <div className="flex w-full flex-col items-center gap-3">
           <OfflineChip />
           <Strip board={board} />
+          {lastToss && !still && <span className="relative h-0" aria-hidden="true"><i className="ss-tossed" data-to={myTurn ? 'me' : 'them'}>🪨</i></span>}
           <div className="flex w-full max-w-md flex-col items-center gap-3 px-4 pb-3">
             <Field board={board} owners={state.path.map((p) => ids[p.by] ?? '')} nameOf={(who) => (who === partner.id ? partner.name : 'you')} label="Our stones" />
             {stuck && !online && <p role="alert" className="rounded-card bg-warn-soft px-4 py-2 text-center text-sm font-bold text-ink">{t('needsNet')}</p>}

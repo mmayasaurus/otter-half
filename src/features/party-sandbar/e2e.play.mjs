@@ -468,7 +468,13 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     expect(fresh).toContain('"link":"/f/party-sandbar"');
     await a.locator('[data-section="notify"]').scrollIntoViewIfNeeded();
     await shot('notice-switches', { only: 'a' });
-    for (const sid of [quietly, vaguely]) { await answer(a, sid); await watch(a, sid); await watch(b, sid); }
+    for (const sid of [quietly, vaguely]) {
+      await answer(a, sid);
+      await watch(a, sid);
+      await expect(bubble(b, game)).toContainText('1 ready to pop', slow); // B has heard of the answer
+      await watch(b, sid);
+      await expect(bubble(b, game)).toHaveCount(0, slow);
+    }
   });
 
   await part('the decks of a game turn up on Comfort once it has been opened', async () => {
@@ -569,7 +575,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await expect(bubble(b, DARE)).toBeVisible(slow); // looking is not moving
     await bubble(b, DARE).click();
     await share(b);
-    await open(b);
+    await b.goBack();
     await expect(headline(b)).toHaveText(nothing, slow);
     await open(a);
     await expect(bubble(a, DARE)).toContainText('your move', slow);
@@ -577,13 +583,23 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
 
   await part('the card on the home screen', async () => {
     await goto(a, '/');
-    const card = a.locator('[data-widget="party-sandbar"]');
-    await card.first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => undefined);
-    if (!(await card.count())) return log('the home screen does not show this card by default');
-    await card.first().scrollIntoViewIfNeeded();
-    await expect(card.first()).toContainText('One bubble waiting on the Sandbar', slow);
-    await expect(card.first()).not.toContainText('Dare or Share');
+    const card = a.locator('[data-card="widget:party-sandbar"]');
+    await expect(card).toBeAttached(slow);
+    // Home shows the first few cards; the others move up as those in front are put away.
+    const front = a.locator('[data-card]:not([hidden])');
+    for (let i = 0; i < 12 && !(await card.isVisible()); i++) {
+      const more = a.getByRole('button', { name: /^Show \d+ more/ });
+      if (await more.count()) await more.click();
+      else await front.first().getByRole('button', { name: 'Tuck this card away' }).click();
+      await a.waitForTimeout(500);
+    }
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toContainText('One bubble waiting on the Sandbar', slow);
+    await expect(card).not.toContainText('Dare or Share');
+    await noSideways(a, 'home');
     await shot('home-card', { only: 'a' });
+    await card.getByText('One bubble waiting on the Sandbar').click();
+    await expect(a.locator('[data-scene]')).toBeVisible(slow);
   });
 
   if (broken.length) throw new Error(`did not hold: ${broken.join(' · ')}`);

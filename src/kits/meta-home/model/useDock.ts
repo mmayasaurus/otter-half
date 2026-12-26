@@ -4,11 +4,15 @@ import { port } from '../port';
 import type { DockAction } from '../types';
 import { useMeDoc } from './useMe';
 
-/** The four actions on the dock and everything that could be there. */
-export function useDock(): { dock: DockAction[]; all: DockAction[] } {
-  const { features } = port().useFeatures();
-  const saved = useMeDoc().me.dock;
-  return useMemo(() => {
+/**
+ * The four actions on the dock and everything that could be there. `ready`: my saved choice and the features are both
+ * known, so this really is my dock and may be edited.
+ */
+export function useDock(): { dock: DockAction[]; all: DockAction[]; ready: boolean } {
+  const { features, loading } = port().useFeatures();
+  const { me, ready } = useMeDoc();
+  const saved = me.dock;
+  const list = useMemo(() => {
     const offered = features
       .filter((f) => f.status !== 'hidden')
       .flatMap((f) =>
@@ -16,4 +20,5 @@ export function useDock(): { dock: DockAction[]; all: DockAction[] } {
       );
     return { dock: resolveDock(saved, offered), all: allDockActions(offered) };
   }, [features, saved]);
+  return { ...list, ready: ready && !loading };
 }

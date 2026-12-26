@@ -67,7 +67,6 @@ export function usePlayback(p: Props, table: RefObject<HTMLElement | null>): Pla
       release();
     };
     // the position cannot change while it is untouched, and any move ends the show
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opening]);
   const early = opening && (playing !== null || !untouched(view));
   useLayoutEffect(() => {

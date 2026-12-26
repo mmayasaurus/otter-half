@@ -277,13 +277,22 @@ export interface SegmentedControlProps<T extends string | number> {
 }
 
 // The widths in rem below which a row of longer options is stacked; components.css has a container query for each.
-const ROOMS = [12, 15, 18, 21, 24, 28] as const;
+const ROOMS = [10, 12, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 28] as const;
+
+/** About how wide a label is in the bold body font, in em: within 7% for every option row the app had when it was measured. */
+function wordWidth(label: ReactNode): number {
+  let width = 0;
+  for (const c of typeof label === 'string' ? label : '') {
+    width += /[iljtfrI1.,'’:! ]/.test(c) ? 0.3 : /[mwMW]/.test(c) ? 0.88 : /\p{Lu}/u.test(c) ? 0.67 : 0.56;
+  }
+  return width;
+}
 
 /** The step for these words, or undefined when the short-word limits of the stylesheet are enough. */
 export function roomFor(opts: readonly ChoiceOption<string | number>[], size: 'sm' | 'md' = 'md'): number | undefined {
-  // All options are as wide as the longest one needs: about half a letter height per letter, an icon counts as three.
-  const longest = Math.max(0, ...opts.map((o) => (typeof o.label === 'string' ? o.label.length : 0) + (noIcon(o.icon) ? 0 : 3)));
-  const need = opts.length * (size === 'sm' ? longest * 0.44 + 1 : longest * 0.47 + 1.5);
+  // All options are as wide as the widest one needs: its words, its padding, and an icon with the gap beside it.
+  const [font, padding] = size === 'sm' ? [0.8125, 1] : [0.9375, 1.5];
+  const need = opts.length * Math.max(0, ...opts.map((o) => wordWidth(o.label) * font + padding + (noIcon(o.icon) ? 0 : 1.5)));
   const short = opts.length === 2 ? 7.5 : opts.length === 3 ? 11 : 13;
   return need <= short ? undefined : (ROOMS.find((r) => r >= need) ?? ROOMS[ROOMS.length - 1]);
 }

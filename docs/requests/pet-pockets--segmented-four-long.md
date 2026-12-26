@@ -15,5 +15,5 @@ about 28rem; for `mid`, below about 20rem. No change to the component's props.
 ## Answer (integration lead)
 
 **Done**, for any number of options: the control estimates from its longest word how much room the row needs and stacks below
-that, in steps from 12 to 28 rem. Your four options now stand in two columns on a phone. `.pk-quiet` can go. The attribute is
+that, in steps from 10 to 28 rem. Your four options now stand in two columns on a phone. `.pk-quiet` can go. The attribute is
 `data-room`; `data-words` was gone again within the day.

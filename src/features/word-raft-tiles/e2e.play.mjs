@@ -7,6 +7,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
   const B = pair.b.name;
   const tid = (page, id) => page.getByTestId(id);
   const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
+  const see = (page, text, o = {}) => expect(page.getByText(text).first()).toBeVisible({ timeout: 15000, ...o });
   const path = (page) => new URL(page.url()).pathname.replace('/f/word-raft-tiles', '') || '/';
   const docs = (page, coll) => page.evaluate(async (c) => {
     const { db } = await import('/src/core/sdk/index.ts');
@@ -22,8 +23,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
   const slot = (page, n) => page.locator(`[data-testid="rack"] [data-rack="${n}"] button`);
   const arrange = async (page, n = 0) => {
     await page.waitForFunction(() => window.__raftTiles !== undefined);
-    await expect.poll(() => page.evaluate((k) => window.__raftTiles.arrange(k), n), { timeout: 30000 }).toBeDefined();
-    return page.evaluate((k) => window.__raftTiles.arrange(k), n);
+    let laid = null;
+    await expect.poll(async () => (laid = await page.evaluate((k) => window.__raftTiles?.arrange(k) ?? null, n)), { timeout: 30000 }).not.toBeNull();
+    return laid;
   };
   const menu = async (page, item) => {
     await press(page, 'Game menu');
@@ -56,10 +58,10 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
 
   await step('the first visit explains the game, then the lobby has two things to do', async () => {
     for (const page of [a, b]) {
-      await expect(page.getByText('Lay a word with tiles from your rack', { exact: false })).toBeVisible();
+      await see(page, 'Lay a word with tiles from your rack');
       if (page === a) await shot('how-to', { only: 'a' });
       await page.getByRole('dialog').getByRole('button').last().click();
-      await expect(page.getByText('No raft on the water yet.')).toBeVisible();
+      await see(page, 'No raft on the water yet.');
     }
   });
   await shot('lobby-empty');
@@ -126,7 +128,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
       }
     }
     await tid(a, 'play').click();
-    await expect(a.getByText(`${word} isn't in our dictionary.`)).toBeVisible();
+    await see(a, `${word} isn't in our dictionary.`);
     expect(await moves(a)).toBe(0);
     await shot('unknown-word', { only: 'a' });
     await press(a, "That's a word!");
@@ -135,7 +137,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
 
   await step('B vouches from the lobby and the same tiles become playable', async () => {
     const mine = await raft(a);
-    await expect(b.getByText(/vouch/i).first()).toBeVisible({ timeout: 15000 });
+    await see(b, /vouch/i);
     const row = b.getByRole('button', { name: new RegExp(`^Vouch for ${word}$`, 'i') });
     if ((await row.count()) === 0) await b.locator('.wpk-banner').first().click();
     await row.click();
@@ -192,7 +194,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
     await b.context().setOffline(true);
     await b.waitForTimeout(1500);
     await tid(b, 'play').click();
-    await expect(b.getByText('Your tiles will stay right here.', { exact: false })).toBeVisible({ timeout: 15000 });
+    await see(b, 'Your tiles will stay right here.');
     await b.waitForTimeout(500);
     await b.context().setOffline(false);
     await reload(b);
@@ -214,16 +216,16 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
     await press(a, 'Swap 2 tiles');
     await expect(tid(b, 'strip')).toContainText(`${A} swapped 2 tiles.`, { timeout: 15000 });
     await menu(b, 'Resign');
-    await expect(b.getByText("It won't count.")).toBeVisible();
+    await see(b, "It won't count.");
     await press(b, 'Call it off');
-    for (const p of [a, b]) await expect(p.getByText('This raft was put away.')).toBeVisible({ timeout: 15000 });
+    for (const p of [a, b]) await see(p, 'This raft was put away.');
   });
   await shot('called-off', { only: 'a' });
 
   await step('from six moves on, resigning gives the other the win', async () => {
     const game = await launch(a, '/new/versus/late');
     await menu(a, 'Resign');
-    await expect(a.getByText(`${B} takes the win.`)).toBeVisible();
+    await see(a, `${B} takes the win.`);
     await a.getByRole('dialog').getByRole('button', { name: 'Resign' }).or(a.getByRole('alertdialog').getByRole('button', { name: 'Resign' })).click();
     await expect(tid(a, 'result')).toBeVisible({ timeout: 15000 });
     await expect.poll(async () => (await inbox(b, 'You won Raft Tiles')).length, { timeout: 15000 }).toBe(1);
@@ -283,7 +285,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
     expect(path(a)).toBe(path(b));
     await expect(tid(b, 'actions')).toBeVisible({ timeout: 15000 });
     await expect(tid(a, 'waiting')).toBeVisible({ timeout: 15000 });
-    await expect(a.getByText('game 2', { exact: false })).toBeVisible();
+    await see(a, /game 2/i);
   });
 
   await step('a late Build game: both racks, one score, one par, one rating', async () => {

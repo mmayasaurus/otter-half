@@ -19,6 +19,7 @@ import { FloatRing, PlainOtter } from './PlainOtter';
 import { SceneBack, SceneFront } from './SceneBackdrop';
 
 const OTTER_HEIGHT = 0.42; // a little over the spec's 38%: PlainOtter's box keeps room for a raised arm
+const PLAIN_HOLD_REACH = 0.73;
 const SPRING = { type: 'spring', stiffness: 170, damping: 19 } as const;
 
 function useSize(): [React.RefObject<HTMLDivElement | null>, { w: number; h: number }] {
@@ -205,7 +206,7 @@ function Scene({ model, onTapMine, onTapTheirs }: { model: HomeModel } & OtterPa
   const holding = model.partner !== null && (paw.live || pawDone);
   const mine = useMyPose(model, holding, mutualWave);
   const { view, partner, tucked } = model;
-  const Backdrop = getWiring().otterArt?.Backdrop;
+  const { Backdrop, holdReach = PLAIN_HOLD_REACH } = getWiring().otterArt ?? {};
 
   let theirs: { pose: HomePose; face: HomeFace } = { pose: view.pose, face: view.face };
   const free = view.drawn === 'float' || view.drawn === 'sky';
@@ -214,13 +215,14 @@ function Scene({ model, onTapMine, onTapTheirs }: { model: HomeModel } & OtterPa
 
   const size = Math.round(h * OTTER_HEIGHT);
   const half = size * 0.75;
-  const together = tucked || (holding && theirs.pose === 'hold-right');
-  const reach = together ? half * 0.97 : w * 0.25 - (model.bothHere ? 12 : 0);
+  const together = partner !== null && (tucked || (holding && theirs.pose === 'hold-right'));
+  const reach = together ? size * holdReach : tucked ? size * PLAIN_HOLD_REACH : w * 0.25 - (model.bothHere ? 12 : 0);
+  const inner = Math.min(half, reach); // holding paws, each keeps its own half of the scene for a tap
   const mineX = w / 2 - reach;
   const theirsX = w / 2 + reach;
   // opening the Float already tucked in shows the end state; only a tuck-in of this session drifts
   const move = still || (tucked && !model.justTucked) ? { duration: 0 } : tucked ? { duration: 1.6, ease: 'easeInOut' as const } : SPRING;
-  const spin = paw.live && !still;
+  const spin = paw.live && !still; // both sway as one, or the paws would part
   const otterTop = h - size - 46;
   const flightY = otterTop + size * 0.35;
 
@@ -247,11 +249,11 @@ function Scene({ model, onTapMine, onTapTheirs }: { model: HomeModel } & OtterPa
   const side = (x: number, art: ReactNode, late: boolean): ReactNode => (
     <motion.div className="pointer-events-none absolute z-10" style={{ left: -half, top: otterTop, width: half * 2, height: size }} initial={false} animate={{ x }} transition={move}>
       <motion.div
-        animate={spin ? { x: [0, late ? -8 : 8, 0, late ? 8 : -8, 0], y: [0, late ? 5 : -5, late ? 8 : -8, late ? 5 : -5, 0] } : { x: 0, y: 0 }}
+        animate={spin ? { x: [0, 8, 0, -8, 0], y: [0, -5, -8, -5, 0] } : { x: 0, y: 0 }}
         transition={spin ? { duration: 1.2, repeat: Infinity, ease: 'linear' } : { duration: 0.2 }}
         className="relative h-full w-full"
       >
-        <div className="mh-bob h-full w-full" data-late={late}>{art}</div>
+        <div className="mh-bob h-full w-full" data-late={late && !together}>{art}</div>
       </motion.div>
     </motion.div>
   );
@@ -298,13 +300,13 @@ function Scene({ model, onTapMine, onTapTheirs }: { model: HomeModel } & OtterPa
 
       {!Backdrop && <div className="pointer-events-none absolute inset-0 z-20"><SceneFront tint={model.tint} /></div>}
 
-      <button type="button" data-testid="my-otter" aria-label={t('a11y.myOtter')} className="absolute z-30 rounded-card" style={{ left: mineX - half, top: otterTop, width: half * 2, height: Math.max(size, 88) }}
+      <button type="button" data-testid="my-otter" aria-label={t('a11y.myOtter')} className="absolute z-30 rounded-card" style={{ left: mineX - half, top: otterTop, width: half + inner, height: Math.max(size, 88) }}
         onClick={() => {
           model.clearCoach('otters');
           if (onTapMine) onTapMine();
           else p.go(homeLinks().cove);
         }} />
-      <button type="button" data-testid="partner-otter" aria-label={partnerLabel} className="absolute z-30 rounded-card" style={{ left: theirsX - half, top: otterTop, width: half * 2, height: h - otterTop }} onClick={tapPartner} />
+      <button type="button" data-testid="partner-otter" aria-label={partnerLabel} className="absolute z-30 rounded-card" style={{ left: theirsX - inner, top: otterTop, width: half + inner, height: h - otterTop }} onClick={tapPartner} />
 
       <div className="absolute bottom-0 z-30 flex -translate-x-1/2 justify-center" style={{ left: w * 0.25, width: w * 0.48 }}>
         <button type="button" onClick={() => model.open('myday')} className="flex min-h-12 max-w-full items-center pb-2 pt-1">

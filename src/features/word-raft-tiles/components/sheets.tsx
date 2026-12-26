@@ -59,7 +59,7 @@ export function SwapSheet({ open, onClose, view, rack, warning, busy, onSwap, on
       }
     >
       {allowed && (
-        <div className="flex flex-wrap justify-center gap-2 py-1" data-testid="swap-rack">
+        <div className="-mx-2 flex justify-center gap-0.5 py-1 min-[400px]:gap-2" data-testid="swap-rack">
           {rack.map((ch, i) => (
             <span key={i} className="rt-slot" data-blank={ch === '?' ? 'true' : undefined}>
               <LetterTile

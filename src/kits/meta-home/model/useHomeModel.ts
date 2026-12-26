@@ -17,7 +17,6 @@ import { todayProbes } from './probes';
 import { napUntil, useDeviceHour, useFloats, useGlow, useHeld, useNow } from './useFloat';
 import { patchMe, readMe, useMeDoc } from './useMe';
 import { useStable } from './useStable';
-import { welcomeDay } from './welcome';
 
 export type SheetId = 'wheel' | 'myday' | 'dock' | 'tide';
 
@@ -98,7 +97,6 @@ export function useBuildHomeModel(me: Person): HomeModel {
   const season = (wiring.useSeason ?? useBuiltInSeason)();
   const sky = (wiring.useSky ?? noSky)(partner?.id ?? '');
   const wiredWelcome = (wiring.useWelcomeBack ?? noWelcome)();
-  const fallbackDay = welcomeDay.use();
   const mineAshore = p.useAshore();
   const theirAshore = p.useAshore(partner?.id);
   const quietUntil = p.useQuietTide().until;
@@ -194,9 +192,9 @@ export function useBuildHomeModel(me: Person): HomeModel {
   const coach = nextCoach({ firstDay, cleared: meDoc.coach, hasPartner: partner !== null, hasToday: today.length > 0 });
   const usesFallback = !wiring.useWelcomeBack;
   const welcome = useStable({
-    active: usesFallback ? fallbackDay === day : wiredWelcome !== null,
+    active: usesFallback ? meDoc.welcomeDay === day : wiredWelcome !== null,
     slot: wiredWelcome ? wiredWelcome.render : null,
-    dismissFallback: useCallback(() => welcomeDay.set(null), []),
+    dismissFallback: useCallback(() => patchMe({ welcomeDay: null }), []),
   });
 
   return useStable({

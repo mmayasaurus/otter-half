@@ -132,6 +132,7 @@ export const STRINGS = {
   'sea.offline': 'At sea · everything is saved here',
   'sea.offlinePending': "At sea · {n} saved here, sailing when signal's back",
   'sea.sending': 'Back in signal · sending {n}',
+  'sea.slow': 'Still sending {n}',
   'sea.caught': 'All caught up',
 
   // ---- section titles, buttons, sheets, empty and error lines ------------------------------------------------------
@@ -208,6 +209,7 @@ export const STRINGS = {
   'myday.aboard': 'Come back aboard',
   'myday.quiet': 'Quiet tide',
   'myday.quietHint': 'Mutes little hellos and toasts on this side. Nobody is told.',
+  'myday.quietUntil': 'On until {time}. Little hellos and toasts wait on this side.',
   'myday.quiet.1': '1 hour',
   'myday.quiet.4': '4 hours',
   'myday.quiet.24': 'A day',

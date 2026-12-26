@@ -280,7 +280,16 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
   await step('the home card shows the newest ripple and answers it in one tap', async () => {
     await goto(a, '/');
     const card = a.locator('[data-card="widget:us-ripples"]');
-    // Home arranges its own cards and may keep this one back, above all on a first day.
+    // On a first day Home shows one card. Tell it that this is not the first, and put the others away.
+    await a.evaluate(async (me) => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      const others = () => [...document.querySelectorAll('[data-card]')].map((el) => el.getAttribute('data-card')).filter((id) => id !== 'widget:us-ripples');
+      for (let i = 0; i < 8 && !document.querySelector('[data-card="widget:us-ripples"]')?.checkVisibility(); i++) {
+        await db.merge('meta-home.me', me, { firstDay: '2020-01-01', dismissed: Object.fromEntries(others().map((id) => [id, '2099-01-01'])) }, { private: true });
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }, pair.a.memberId);
+    // It arranges its cards by its own rules all the same, and may keep this one back.
     await card.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => undefined);
     if (!(await card.isVisible())) return log('Home is not showing the Ripples card today, so it was not checked');
     await tile(b, 'Miss you').click();

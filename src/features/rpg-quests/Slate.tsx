@@ -27,6 +27,8 @@ import { parseVisitId } from './tending';
 
 const STAMP_LINE_MS = 4000;
 const ASKING = 3;
+/** The column has its own gaps. */
+const FLUSH = { marginTop: 0 };
 
 /** One line for the date, the same on both phones. */
 export function lineOfDay({ flags, campaign, today }: Pick<SlateData, 'flags' | 'campaign' | 'today'>): string {
@@ -100,9 +102,9 @@ function Going(): ReactNode {
   const nav = useNav();
   const active = [...quests.values()].filter((q) => q.state === 'active' && !isVisitId(q.questId)).sort((a, b) => a.startedAt - b.startedAt);
   if (!active.length) return null;
-  if (packs === 'loading' && !index) return <Section title={say(T.goingTitle)}><Skeleton variant="card" height={72} /></Section>;
+  if (packs === 'loading' && !index) return <Section title={say(T.goingTitle)} style={FLUSH}><Skeleton variant="card" height={72} /></Section>;
   return (
-    <Section title={say(T.goingTitle)}>
+    <Section title={say(T.goingTitle)} style={FLUSH}>
       <Card padded={false}>
         {active.map((quest) => {
           const errand = errands.find((e) => e.id === quest.questId);
@@ -135,7 +137,7 @@ function Asking(): ReactNode {
   const lost = packs === 'missing';
   if (!open.length && packs === 'ready') return null;
   return (
-    <Section title={say(T.askingTitle)}>
+    <Section title={say(T.askingTitle)} style={FLUSH}>
       {open.length > 0 && (
         <Card padded={false}>
           {shown.map((e) => (

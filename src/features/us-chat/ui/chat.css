@@ -1,4 +1,5 @@
-/* The pulse behind a message that was jumped to. With reduced motion the row holds a still tint instead. */
+/* The pulse behind a message that was jumped to. With reduced motion the row holds a still tint for as
+   long as Thread keeps it marked. */
 .us-chat-flash {
   background: var(--oh-accent-soft);
   opacity: 0;

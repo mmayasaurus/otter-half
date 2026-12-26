@@ -37,7 +37,7 @@ export interface Receiving {
   /** Stones waiting to be used. */
   waiting: number;
   /** Lays the next stone of a shortest way from where the walker stands, if one can land there. */
-  use(board: { dict: Dictionary | null; D: Distances | null; x: Crossing; path: readonly Word[] }, lay: (word: Word) => void): void;
+  use(board: { dict: Dictionary | null; D: Distances | null; x: Crossing; path: readonly Word[]; arrive(word: Word): void }, lay: (word: Word) => void): void;
   /** Asking makes sense now. */
   canAsk: boolean;
   ask(): void;
@@ -47,7 +47,7 @@ export interface Receiving {
 export function useReceiving(kind: 'v' | 'm', id: string, partnerKnows: boolean, flags: Flags): Receiving {
   const key = giftKey(kind, id);
   const { incoming, unopened, open } = useHintGifts(MODULE_ID, key);
-  const use: Receiving['use'] = ({ dict, D, x, path }, lay) => {
+  const use: Receiving['use'] = ({ dict, D, x, path, arrive }, lay) => {
     const partner = session.get().partner;
     const gift = incoming.slice(0, GIFTS_MAX).find((g) => g.openedAt === undefined);
     if (!gift || !partner || !dict) return;
@@ -55,9 +55,10 @@ export function useReceiving(kind: 'v' | 'm', id: string, partnerKnows: boolean,
     const word = nextStone(dict, D, tipOf(x, path), new Set([x.start, ...path]));
     if (!word) return void toast(t('giftStuck'));
     open(gift.id).catch(report('gift not opened'));
+    arrive(word);
     lay(word);
     sfx.play('whoosh');
-    setTimeout(() => sfx.play('place'), 140);
+    setTimeout(() => sfx.play('place'), 480);
     haptics.light();
     toast(t('giftLaid', { ps: owns(partner.name), w: up(word) }));
   };

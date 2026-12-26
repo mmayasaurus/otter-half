@@ -1,22 +1,23 @@
 // The Float without a session: every state on an in-memory platform.
-// /src/kits/meta-home/dev/demo.html?theme=dark&s=solo,tucked,welcome,offline,first,here,ashore,napping,held&hour=22
+// /src/kits/meta-home/dev/demo.html?theme=dark&s=solo,tucked,welcome,offline,first,here,ashore,napping,held&hour=22 (cove: with the Otter Kit's otters)
 // #float (default) · #poses · #settings
 import { StrictMode, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Feature } from '@/core/registry';
 import { Card, Currency, MEMBER_COLORS, OTTER_FURS, UiRoot, cx, otterLookFrom, toast } from '@/core/ui';
+import { coveArt } from '../art/coveArt';
 import { COLL } from '../config';
 import { HomeScreen } from '../HomeScreen';
 import { HomeSettingsSection } from '../HomeSettingsSection';
 import { sceneTint } from '../logic';
-import { welcomeDay } from '../model/welcome';
 import { installPort } from '../port';
 import type { Person } from '../port';
 import { FloatRing, PlainOtter } from '../sections/PlainOtter';
 import { SceneBack, SceneFront } from '../sections/SceneBackdrop';
 import { TouchHost } from '../touch/TouchHost';
 import type { HomePose, SeasonId, TouchId } from '../types';
+import { configureHome } from '../wiring';
 import { createMemoryPort } from './memoryPort';
 
 const params = new URLSearchParams(window.location.search);
@@ -112,14 +113,14 @@ const mem = createMemoryPort(
 );
 mem.port.toast = ({ title, icon }) => toast(title, { icon });
 installPort(mem.port);
+if (has('cove')) configureHome({ otterArt: coveArt }); // the otters of the Otter Kit, both still Fluffs
 
 mem.put(COLL.me, me.id, {
-  firstDay: has('first') ? day : '2026-05-01', lastOpenDay: has('welcome') ? '2026-06-01' : day, ...(has('asknap') ? {} : { napShare: true }),
+  firstDay: has('first') ? day : '2026-05-01', lastOpenDay: day, ...(has('welcome') ? { welcomeDay: day } : {}), ...(has('asknap') ? {} : { napShare: true }),
   ...(has('tucked') ? { tuck: { day, reason: 'set-done' } } : {}),
 });
 mem.put(COLL.float, 'wren', { memberId: 'wren', veil: false, updatedAt: 1, ...(nap ? { nap: { on: true, until: Date.now() + 9e8 } } : {}) });
 if (has('bottles')) mem.put(COLL.touchdays, `wren_${day}`, { from: 'wren', day, live: 0, bottled: 3, updatedAt: 1, seq: [{ i: '1', t: 'c' }, { i: '2', t: 'c' }, { i: '3', t: 'o' }] });
-if (has('welcome')) welcomeDay.set(day);
 
 // the partner's phone answers while they are here
 const send = mem.port.channel.send;

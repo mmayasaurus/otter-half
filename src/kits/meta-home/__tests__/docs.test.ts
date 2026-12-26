@@ -4,7 +4,7 @@ import type { FloatInput } from '../logic';
 import type { FloatDoc } from '../types';
 
 const NOW = 1_800_000_000_000;
-const base: FloatInput = { nowMs: NOW, quietUntil: null, lastQuietUntil: null, presenceShared: true, napShare: null };
+const base: FloatInput = { nowMs: NOW, quietUntil: null, lastQuietUntil: null, presenceShared: true, napShare: null, chosenNapUntil: null };
 const doc = (nap: FloatDoc['nap'], veil = false): FloatDoc => ({ memberId: 'a', nap, veil, updatedAt: 1 });
 
 describe('nextFloat', () => {
@@ -23,6 +23,13 @@ describe('nextFloat', () => {
     const quiet = { ...base, napShare: true, lastQuietUntil: NOW + 50 };
     expect(nextFloat(doc({ on: true, until: NOW + 50 }, true), quiet)).toEqual({ nap: null, veil: false });
     expect(nextFloat(doc({ on: true, until: NOW + 99 }), quiet)).toBeNull();
+  });
+  it('a longer quiet tide or a stay out of sight gives a chosen nap back when it ends early', () => {
+    const quiet = { ...base, napShare: true, chosenNapUntil: NOW + 30 };
+    expect(nextFloat(doc({ on: true, until: NOW + 30 }), { ...quiet, quietUntil: NOW + 50 })).toEqual({ nap: { on: true, until: NOW + 50 }, veil: true });
+    expect(nextFloat(doc({ on: true, until: NOW + 50 }, true), { ...quiet, lastQuietUntil: NOW + 50 })).toEqual({ nap: { on: true, until: NOW + 30 }, veil: false });
+    expect(nextFloat(doc({ on: true, until: null }, true), quiet)).toEqual({ nap: { on: true, until: NOW + 30 }, veil: false });
+    expect(nextFloat(doc({ on: true, until: NOW + 50 }, true), { ...quiet, lastQuietUntil: NOW + 50, chosenNapUntil: NOW })).toEqual({ nap: null, veil: false });
   });
   it('keeps the longer of a chosen nap and the quiet tide', () => {
     expect(nextFloat(doc({ on: true, until: NOW + 99 }, true), { ...base, napShare: true, quietUntil: NOW + 50 })).toBeNull();
@@ -91,11 +98,13 @@ it('the next rollover is 04:00', () => {
 });
 
 it('the at-sea chip', () => {
-  const s = { online: true, pending: 0, lingering: false, justCaughtUp: false };
+  const s = { online: true, pending: 0, lost: false, wasLost: false, slow: false, justCaughtUp: false };
   expect(seaState(s)).toBeNull();
-  expect(seaState({ ...s, online: false })).toBe('offline');
-  expect(seaState({ ...s, online: false, pending: 2 })).toBe('offlinePending');
+  expect(seaState({ ...s, online: false })).toBeNull(); // the first moment without signal is no news
+  expect(seaState({ ...s, online: false, lost: true })).toBe('offline');
+  expect(seaState({ ...s, online: false, lost: true, pending: 2 })).toBe('offlinePending');
   expect(seaState({ ...s, pending: 2 })).toBeNull();
-  expect(seaState({ ...s, pending: 2, lingering: true })).toBe('sending');
+  expect(seaState({ ...s, pending: 2, wasLost: true })).toBe('sending');
+  expect(seaState({ ...s, pending: 2, slow: true })).toBe('slow'); // never "back in signal" to someone who had it all along
   expect(seaState({ ...s, justCaughtUp: true })).toBe('caught');
 });

@@ -1,4 +1,5 @@
 // "All tucked in" decision (spec 4.8).
+import { HOME } from '../config';
 import type { TuckReason } from '../types';
 
 export function tuckDecision(i: {
@@ -13,6 +14,6 @@ export function tuckDecision(i: {
   if (i.chose) return 'chosen';
   if (!i.settled) return null;
   if (i.walletResting) return 'ceiling';
-  if (i.setSize >= 1 && i.completeCount === i.setSize) return 'set-done';
+  if (i.setSize >= HOME.SET_DONE_MIN && i.completeCount === i.setSize) return 'set-done';
   return null;
 }

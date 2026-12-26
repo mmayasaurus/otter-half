@@ -20,7 +20,7 @@ leaving the subtitle out below about 12.5rem, gives the title its room back. Sti
 
 ## Answer (integration lead)
 
-**Done**, without a prop. `SegmentedControl` counts the letters of its longest option (an icon counts as three): two options
-stack below 7.5 to 15 rem and more, depending on their words. At normal text size on a phone nothing changes for them. The
+**Done**, without a prop. `SegmentedControl` estimates how wide its longest option is, icon included, and stacks when the row
+has less room than all of them need. At normal text size on a phone your two options stay side by side. The
 header: Back and the actions stop at 48 px, and the subtitle keeps at most two lines in little room. `.pcl-two`,
 `.pcl-head-key` and `.pcl-subtitle` can go whenever it suits you.

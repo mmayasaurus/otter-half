@@ -26,6 +26,12 @@ kind words. Spec: `docs/specs/pet/pet-pockets.md`.
 | `ui/useClearNotices.ts` | clears the inbox items of whatever the tray shows |
 | `screens/`, `ui/` | screens and drawn pieces |
 
+## Checks
+
+`node scripts/check.mjs pet-pockets` for types and unit tests. Two scenarios: `e2e.play.mjs` (the main flow) and
+`edges.play.mjs` (limits, no signal, a pile of unheard calls, a gift on to the Holt), the second with
+`node scripts/play.mjs pet-pockets --file src/features/pet-pockets/edges.play.mjs`.
+
 ## Deviations from the spec, and why
 
 - The scene is a little taller than 16:9 (1.55:1), so a caption fits under two 120 px otters.

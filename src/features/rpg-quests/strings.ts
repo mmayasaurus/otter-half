@@ -25,20 +25,17 @@ export const T = {
   here: L('{partner} is here too', 'partner'),
 
   // the strip
-  yourDoodle: L('Your doodle'),
   drawDoodle: L('Draw a doodle in the margin'),
   partnerDoodle: L("{partner's} doodle", 'partner'),
   changeDoodle: L('Your doodle: {doodle}. Draw another.', 'doodle'),
 
   // flags
   flagsTitle: L('Flags up'),
-  flagLine: L('{region} has a flag up.', 'region'),
   aboutAMinute: L('About a minute.'),
   visit: L('Visit'),
   visitName: L('Visit {region}: {title}', 'region', 'title'),
   goBackIn: L('Go back in'),
   goBackInName: L('Go back in: {title}', 'title'),
-  visited: L('Visited. Something for each of you.'),
   unpacking: L('The storyteller is still unpacking.'),
 
   // jobs
@@ -54,7 +51,6 @@ export const T = {
   swap: L('Swap for another'),
   swapUsed: L('One swap a day'),
   swapNone: L('No other chalk in the box today.'),
-  swapReady: L('This one is ready to file'),
   withdrawn: L('Form withdrawn'),
   withdrawnText: L('Paid anyway. Marigold was not consulted.'),
   unread: L('A form from far out'),
@@ -87,7 +83,6 @@ export const T = {
   pairReady: L('Both halves are in.'),
   pairStamp: L('Stamp it for both'),
   pairFiled: L('Another form tomorrow.'),
-  pairAlt: L('Signed by {a} and {b}', 'a', 'b'),
   signedBy: L('{name}: in', 'name'),
   notSigned: L('{name}: open', 'name'),
 
@@ -128,7 +123,6 @@ export const T = {
   onTrail: L('That sort turns up along the trail.'),
   handIn: L('Hand it in'),
   somethingEach: L('Something for each of you'),
-  settledTitle: L('Settled'),
   giverless: L('A note on the slate'),
 
   // margin
@@ -141,7 +135,6 @@ export const T = {
   folderTotalAlone: L('{n|One form|# forms} filed.', 'n'),
   folderEmpty: L('An empty folder, neatly labelled.'),
   folderEmptyHint: L('Favors and visits are kept in here once settled.'),
-  folderErrands: L('Settled'),
   folderVisits: L('Visits'),
   oneAnd: L('{a} and {b}', 'a', 'b'),
   openYarn: L('Read {title} in the Yarn', 'title'),

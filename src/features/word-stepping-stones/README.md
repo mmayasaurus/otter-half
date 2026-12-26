@@ -36,8 +36,9 @@ All of v1, core and second wave.
 - "stepped back" announcements in a Relay do not name the word that was lifted: the match state no longer holds it.
 - A Relay on the partner's turn uses its own "Meanwhile" list with the same three actions as `SealedWaiting`.
 - The "Ask for a stone" button in Versus appears once the partner has finished. That they have finished is shown; how is not.
-- Some motion of spec section 8 is simpler: the otters hop or swim in a small scene on the finish card instead of crossing
-  the chain itself, a gifted stone drops in like any other, and the turn banner does not flip after a toss.
+- On the finish card the otters hop or swim in a small scene of their own while the stones light up in order; they do not
+  cross the chain itself. After "Toss it back" a pebble tumbles under the turn banner; the banner belongs to the Match
+  kit and does not flip.
 
 ## Known limits
 

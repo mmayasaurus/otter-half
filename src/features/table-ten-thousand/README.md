@@ -13,7 +13,7 @@ Spec: `docs/specs/table/table-ten-thousand.md`.
 - The basket adds up the sets by name and shows how rough the next throw is: a word and a wave for everybody, a percentage
   while hints are on.
 - A roll is shown only once the server has it. Until then the old faces shake, for the eye and for a screen reader.
-- Result card with turns, best turn and hot dice, busts beside what the odds promised, and moments of the winner.
+- Result card with turns, best turn and hot dice, busts beside what the odds promised, and up to five kinds of moment, the winner's first.
 
 ## Files
 
@@ -40,12 +40,11 @@ The module stores nothing itself. Core keeps the match, its turns and the practi
 - **The rules pages show Classic values**; demos are not told the rules of a match.
 - **On the last turn the track has no dashed gap** to the score to beat: `RaceTrack` has no such prop. The line above the dice
   names the number instead.
-- **All moments belong to the winner**, because the feed adds them to a line that already names the winner.
 
 ## Not built
 
-Later, as in the spec: To 10,000, an opening score, doubling fours, 500 for three pairs, Us vs the Tide and one phone for two.
-The engine and its tests already take the target, the opening score and both scoring options.
+Later, as in the spec: opening score, four of a kind and three pairs in Our Rules; the To 10,000 preset; one phone for two; a
+score chart on the result card; a jar the couple fills together. The engine and its tests already take all four rules.
 
 ## Checks
 

@@ -75,7 +75,8 @@ export default async function ({ a, b, shot, step, expect, allowErrors, goto }) 
     await expect(b.getByRole('dialog').getByText('Reed Mat')).toBeVisible(slow);
     await shot('gift-open', { only: 'b', settle: 600 });
     await b.getByRole('dialog').getByRole('button', { name: 'Find it a spot' }).click();
-    await expect(b).toHaveURL(/\/f\/pet-holt\/room\/\w+\?.*place=/, slow);
+    await expect(b).toHaveURL(/\/f\/pet-holt\/room\/mine/, slow);
+    await expect(b.getByText('Reed Mat is in your paws', { exact: false })).toBeVisible(slow);
     await shot('holt', { only: 'b', settle: 1200 });
   });
 

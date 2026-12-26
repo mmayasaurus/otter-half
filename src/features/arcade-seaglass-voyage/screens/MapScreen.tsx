@@ -9,7 +9,7 @@ import { link, useNav } from '@/core/nav';
 import { Button, IconButton, Screen, Sheet, Skeleton, cx, toast, type OtterMood } from '@/core/ui';
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { copy } from '../content/copy';
-import { useCaughtUp, useClaims, useGrants, useSeen, type Voyage } from '../data/store';
+import { useCaughtUp, useClaims, useSeen, type Voyage } from '../data/store';
 import { FOG_AHEAD, GAME_ID, OPEN_SEA } from '../logic/constants';
 import { NODE_ROW, SEG_BANNER, SEG_HEIGHT, nodeXY, nodeYUp } from '../logic/chart';
 import { campaignLen, chapterOf, chartLevel, isOpenSea, lastLevelOf } from '../logic/levels';
@@ -118,12 +118,9 @@ export function MapScreen({ voyage }: { voyage: Voyage }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, loading, chart.unlocked, chart.boat.me, chart.pairedCount, chart.chaptersDone, calm]);
 
-  // Declared after the celebrations above, so "seen" is raised only once they have been set off.
+  // Declared after the celebrations above, so "seen" is raised only once they have been set off. The app's own toast
+  // tells what a pairing brought in.
   useClaims(voyage.map, ready && !loading);
-  useGrants((grants) => {
-    const shells = grants.filter((g) => g.moment === 'coop.win').reduce((sum, g) => sum + g.shells, 0);
-    if (shells > 0) toast(`Paired together. +${shells} Shells`, { icon: '🐚', key: 'sgv-paired' });
-  });
 
   // The Open Sea is generated ahead of time, when the phone has nothing better to do.
   useEffect(() => {

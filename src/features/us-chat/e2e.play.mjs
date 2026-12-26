@@ -64,6 +64,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(a.locator('.us-chat-flash')).toHaveCount(1);
   });
   await shot('reply');
+  await expect(a.locator('.us-chat-flash')).toHaveCount(0);
 
   await step('typing shows, stops with the message, and is never stored', async () => {
     await box(b).pressSequentially('Thinking about', { delay: 40 });

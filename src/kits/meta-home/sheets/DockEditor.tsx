@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { LABEL } from '@/core/copy';
-import { Button, cx, IconButton, Sheet, toast } from '@/core/ui';
+import { Button, cx, IconButton, Sheet, Skeleton, toast } from '@/core/ui';
 import { HOME } from '../config';
 import { moveDockEntry, resolveDock, t } from '../logic';
 import { useDock } from '../model/useDock';
@@ -19,8 +19,19 @@ export function DockEditor({ open, onClose }: { open: boolean; onClose(): void }
   );
 }
 
+/** Waits for my own dock: a draft that starts from the usual four would write over it at the first tap. */
 function Editor() {
-  const { dock, all } = useDock();
+  const { dock, all, ready } = useDock();
+  if (ready) return <Choices dock={dock} all={all} />;
+  return (
+    <div aria-hidden="true" data-testid="dock-waiting" className="flex flex-col gap-4 pb-2">
+      <div className="grid grid-cols-4 gap-2">{Array.from({ length: HOME.DOCK_SLOTS }, (_, i) => <Skeleton key={i} height={72} />)}</div>
+      <Skeleton variant="text" lines={5} />
+    </div>
+  );
+}
+
+function Choices({ dock, all }: { dock: readonly DockAction[]; all: readonly DockAction[] }) {
   const [draft, setDraft] = useState<string[]>(() => dock.map((a) => a.key));
   const byKey = new Map(all.map((a) => [a.key, a]));
   const save = (next: string[]): void => {

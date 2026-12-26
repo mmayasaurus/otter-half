@@ -91,7 +91,7 @@ function paintClam(ctx: Ctx, { tint, open, old, eyes }: ClamLook): void {
     ctx.fill();
   }
   if (eyes) {
-    const y = open === 4 ? 27 : 33 - gap * 0.35;
+    const y = open === 4 ? 27 : lidBottom + 6.5;
     for (const x of [17.5, 30.5]) {
       ctx.beginPath();
       ctx.arc(x, y, 4.2, 0, TAU);
@@ -111,19 +111,19 @@ function paintClam(ctx: Ctx, { tint, open, old, eyes }: ClamLook): void {
     }
   }
   // the lid: a scalloped fan
-  ctx.beginPath();
-  ctx.moveTo(4, lidBottom);
-  ctx.bezierCurveTo(0.5, lidTop + 12, 9, lidTop, 24, lidTop);
-  ctx.bezierCurveTo(39, lidTop, 47.5, lidTop + 12, 44, lidBottom);
+  const lid = new Path2D();
+  lid.moveTo(4, lidBottom);
+  lid.bezierCurveTo(0.5, lidTop + 12, 9, lidTop, 24, lidTop);
+  lid.bezierCurveTo(39, lidTop, 47.5, lidTop + 12, 44, lidBottom);
   for (let i = 0; i < 5; i++) {
     const x = 44 - i * 8;
-    ctx.quadraticCurveTo(x - 4, lidBottom + 5, x - 8, lidBottom);
+    lid.quadraticCurveTo(x - 4, lidBottom + 5, x - 8, lidBottom);
   }
-  ctx.closePath();
+  lid.closePath();
   ctx.fillStyle = t.lid;
-  ctx.fill();
+  ctx.fill(lid);
   ctx.save();
-  ctx.clip();
+  ctx.clip(lid);
   ctx.strokeStyle = t.rib;
   ctx.lineWidth = 2;
   for (const x of [6, 14.5, 24, 33.5, 42]) {
@@ -139,7 +139,7 @@ function paintClam(ctx: Ctx, { tint, open, old, eyes }: ClamLook): void {
   ctx.restore();
   ctx.lineWidth = 2;
   ctx.strokeStyle = t.rim;
-  ctx.stroke();
+  ctx.stroke(lid);
   if (old) { // barnacles, and a moustache of seaweed
     for (const [x, y, r] of [[9.5, 13, 3.2], [38, 10.5, 3.6], [41, 17.5, 2.5]] as const) {
       ctx.beginPath();
@@ -183,7 +183,7 @@ export function drawClam(ctx: Ctx, p: ClamPose): void {
   const { x, y, hits, full, old, squash = 0, alpha = 1, scale = 1, wide = false, tilt = 0 } = p;
   const look: ClamLook = wide
     ? { tint: tintOf(hits), open: 4, old, eyes: true }
-    : { tint: tintOf(hits), open: Math.max(openness(hits, full), hits <= 3 ? 2 : 0), old, eyes: hits <= 3 };
+    : { tint: tintOf(hits), open: hits <= 3 ? 3 : openness(hits, full), old, eyes: hits <= 3 };
   ctx.save();
   ctx.globalAlpha *= alpha;
   ctx.translate(x + CELL / 2, y + CELL / 2);
@@ -404,6 +404,9 @@ const SAND: Readonly<Record<BoardTheme, { top: string; bottom: string; speck: st
 };
 
 let sand: { key: string; canvas: HTMLCanvasElement } | null = null;
+
+/** The colour the sand strip ends in, for the beach below the canvas. */
+export const sandEnd = (): string => SAND[boardTheme()].bottom;
 
 /** The strip under the field, in canvas units: foam, wet sand, speckles and a few pebbles. */
 export function drawSand(ctx: Ctx, scale: number): void {

@@ -11,7 +11,7 @@ import { mountedWidgets, orderCards, pruneDismissed, t } from '../logic';
 import { useFilled } from '../model/useFilled';
 import { useHomeModel } from '../model/useHomeModel';
 import type { HomeModel } from '../model/useHomeModel';
-import { Isolate, systemCardProbes } from '../model/probes';
+import { Isolate, Render, systemCardProbes } from '../model/probes';
 import { patchMe, readMe } from '../model/useMe';
 import { useStable } from '../model/useStable';
 import type { Feature } from '../port';
@@ -125,7 +125,7 @@ const Frame = memo(function Frame({ card, shown, day, onFilled }: { card: Card; 
       {!feature && canGo && <div className="absolute right-1 top-1 z-10"><CloseButton onClick={go} /></div>}
       <div ref={body} className={cx(feature ? 'mh-widget max-h-80 overflow-hidden px-4 pb-4 pt-1' : canGo && 'pr-9')}>
         <Isolate label={`card ${id}`}>
-          <Suspense fallback={null}>{card.render()}</Suspense>
+          <Suspense fallback={null}><Render of={card.render} /></Suspense>
         </Isolate>
       </div>
     </motion.article>

@@ -37,7 +37,7 @@ export interface Slate {
   /** The Tender's name, or the member's while there is no Tender. */
   nameOf(id: MemberId): string;
   names?: RpgNames; view: RpgPartyView;
-  /** Connected and up to date: payouts may be asked for. */
+  /** Payouts, openings and answers need the server. */
   online: boolean;
   today: DayKey; index: ContentIndex | null;
   packs: 'loading' | 'ready' | 'missing'; coreMissing: boolean; retry(): void;
@@ -70,6 +70,7 @@ export function useSlate(): Slate {
 const DAY_MS = 86_400_000;
 /** A run receipt shrinks to a stub after thirty days; from then on nobody can say what it held. */
 const RECEIPT_MS = 29 * DAY_MS;
+const PATIENCE_MS = 1500;
 const PRACTICE = 'fx0';
 const FLAG_CHAPTERS: readonly Id[] = [...manifest.chapters.map((c) => c.id), ...(import.meta.env.DEV ? [PRACTICE] : [])];
 
@@ -104,8 +105,13 @@ export function SlateProvider({ campaign, children }: { campaign: Campaign; chil
   const me = useMe();
   const partnerMember = usePartner();
   const party = useParty();
-  const { online: connected, syncing } = useConnection();
-  const online = connected && !syncing;
+  const { online, syncing } = useConnection();
+  // `syncing` is also true while a small write of mine is on its way, so it only counts right after the signal is back
+  const [upToDate, setUpToDate] = useState(false);
+  if (upToDate !== (online && (upToDate || !syncing))) setUpToDate(!upToDate);
+  // on a phone that has never seen this slate, an empty cache is not an empty slate: give the server a moment
+  const [patient, setPatient] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setPatient(true), PATIENCE_MS); return () => clearTimeout(timer); }, []);
   const realToday = useToday();
   const { features, loading: featuresLoading } = useFeatures();
   const [dev] = useState(devState);
@@ -148,7 +154,7 @@ export function SlateProvider({ campaign, children }: { campaign: Campaign; chil
     counterOf: (goal) => { const c = counterFor(goal); return c && counters[c]; },
   }), [index, packs, featuresLoading, seed, today, chapterIndex, jobs, has, partnerPlays, counters]);
 
-  const settled = !mine.loading && !pairDoc.loading && !firstReceipt.loading && !(connected && syncing);
+  const settled = !mine.loading && !pairDoc.loading && !firstReceipt.loading && (mine.data !== undefined || upToDate || patient);
   // the same rule whether it is written or only shown, so an evening without a signal looks no different
   const lost = mine.data === undefined && firstReceipt.doc !== undefined;
   const board = useMemo(() => {
@@ -205,7 +211,7 @@ export function SlateProvider({ campaign, children }: { campaign: Campaign; chil
   const [seen] = useState<Seen>(() => ({ chalked: new Set(), ticked: new Set(), chimed: false }));
 
   // ---- chores
-  const canWrite = online && settled && !newer;
+  const canWrite = upToDate && settled && !newer;
   const due = canWrite && draw !== null && board !== mine.data;
   useEffect(() => {
     if (due && draw) quietly(chalkIn(desk, draw, lost ? 1 + Math.floor(now() / 1000) : 1));

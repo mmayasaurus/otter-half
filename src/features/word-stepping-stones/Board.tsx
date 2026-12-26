@@ -62,8 +62,10 @@ export interface BoardHandle extends BoardInput {
   erase(): void;
   submit(): void;
   stepBack(): void;
-  /** Lays a word that did not come from the keys (a gifted stone). */
-  put(word: Word): void;
+  /** The gifted stone that landed last, for its flight. */
+  gift: Word | null;
+  /** Says that a gifted stone is landing on the trail. */
+  arrive(word: Word): void;
 }
 
 const EARS_NOTES: Record<EarsRead, readonly number[]> = { warmer: [660, 880], colder: [440, 330], same: [520], lost: [] };
@@ -83,6 +85,7 @@ export function useBoard(input: BoardInput): BoardHandle {
   const [shake, setShake] = useState(0);
   const [pulse, setPulse] = useState(0);
   const [bubbles, setBubbles] = useState(0);
+  const [gift, setGift] = useState<Word | null>(null);
   const [lastStep, setStep] = useState<{ prev: Word; cur: Word; at: number; read: EarsRead | null; hop: boolean } | null>(null);
   // An edit belongs to the word it was made on: once the trail ends elsewhere it is gone.
   const picked = edit?.on === tip ? edit : null;
@@ -99,12 +102,19 @@ export function useBoard(input: BoardInput): BoardHandle {
   };
   const put = (word: Word) => settle(input.lay(word, ears), () => {
     setEdit(null);
+    setGift(null);
     sfx.play('place');
     setTimeout(() => sfx.play('splash', { volume: 0.35 }), 90);
     haptics.light();
     if (ears && word !== goal) listen(tip, word);
     else setStep(null);
   });
+  const arrive = (word: Word) => {
+    setGift(word);
+    setEdit(null);
+    if (ears && word !== goal) listen(tip, word);
+    else setStep(null);
+  };
   const stepBack = () => {
     if (!open || path.length === 0) return;
     const under = path[path.length - 2] ?? from;
@@ -174,14 +184,14 @@ export function useBoard(input: BoardInput): BoardHandle {
     : { read, line: read === null ? 'The otter is listening…' : read === 'warmer' && hop ? ONE_HOP : pickLine(`${thing}.${step.at}`, EARS_LINES[read]) };
 
   return {
-    ...input, dict, dictStatus: status, retry, D, tip, ears, heard, slot, row, changed: row !== tip, shake, pulse, bubbles,
+    ...input, dict, dictStatus: status, retry, D, tip, ears, heard, slot, row, changed: row !== tip, shake, pulse, bubbles, gift,
     toggleEars: () => {
       earsOf.set(thing, !ears);
       setStep(null);
       sfx.play('tap');
       redraw((n) => n + 1);
     },
-    pick, type, erase, submit, stepBack, put,
+    pick, type, erase, submit, stepBack, arrive,
   };
 }
 
@@ -229,10 +239,10 @@ export function Strip({ board, label, count: own, extra, help }: { board: BoardH
 
 const FOLD_OVER = 7;
 
-export interface ChainProps { from: Word; path: readonly Word[]; bankLabel: string; owners?: readonly string[]; nameOf?: (id: string) => string; label: string; bubbles?: number; flip?: boolean }
+export interface ChainProps { from: Word; path: readonly Word[]; bankLabel: string; owners?: readonly string[]; nameOf?: (id: string) => string; label: string; bubbles?: number; flip?: boolean; gift?: Word | null }
 
 /** A bank and every stone standing. `flip` draws it from the water up to its bank (the other walker's side). */
-export function Chain({ from, path, bankLabel, owners, nameOf, label, bubbles = 0, flip }: ChainProps) {
+export function Chain({ from, path, bankLabel, owners, nameOf, label, bubbles = 0, flip, gift }: ChainProps) {
   const still = useReducedMotion();
   const [unfolded, setUnfolded] = useState(false);
   // Stones that were here when the screen opened are simply there; later ones drop in.
@@ -246,8 +256,9 @@ export function Chain({ from, path, bankLabel, owners, nameOf, label, bubbles = 
     return (
       <motion.li
         key={`${i}-${word}`} aria-label={stoneLabel(i + 1, word, path[i - 1] ?? from, owner && nameOf?.(owner))}
-        initial={still || i < first ? false : { y: flip ? -22 : 26, scale: 1.1, opacity: 0 }}
-        animate={{ y: 0, scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 460, damping: 19 }}
+        initial={still || i < first ? false : word === gift ? { x: 150, y: 40, rotate: 70, scale: 0.5, opacity: 0 } : { y: flip ? -22 : 26, scale: 1.1, opacity: 0 }}
+        animate={{ x: 0, y: word === gift && !still ? [40, -50, 0] : 0, rotate: 0, scale: 1, opacity: 1 }}
+        transition={word === gift ? { duration: 0.55, ease: 'easeOut' } : { type: 'spring', stiffness: 460, damping: 19 }}
       >
         <Stone word={word} from={path[i - 1] ?? from} index={i} owner={owner} />
       </motion.li>
@@ -330,7 +341,7 @@ export interface FieldProps extends Partial<Pick<ChainProps, 'owners' | 'nameOf'
 export function Field({ board, owners, nameOf, bankLabel = 'Near bank', label = 'Stones', entry }: FieldProps) {
   return (
     <div className="flex w-full flex-col items-center gap-2">
-      <Chain from={board.from} path={board.path} bankLabel={bankLabel} owners={owners} nameOf={nameOf} label={label} bubbles={board.bubbles} />
+      <Chain from={board.from} path={board.path} bankLabel={bankLabel} owners={owners} nameOf={nameOf} label={label} bubbles={board.bubbles} gift={board.gift} />
       <EarsLine board={board} />
       {entry ?? (board.open && <EntryRow board={board} />)}
     </div>

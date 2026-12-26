@@ -46,7 +46,8 @@ function Seed(): ReactNode {
           traits: { brawn: 1, finesse: 1, wits: 1, heart: 1 }, skillIds: defaultLoadout(c, s.calling, 1), knownSkillIds: knownSkillsAt(c, s.calling, 1),
         });
       }
-      if (!latest.current.campaign?.linesTied.includes('ch0')) await rpg.tieLine('ch0');
+      // `?tie=0`: before the harbor is untied
+      if (nav.query.get('tie') !== '0' && !latest.current.campaign?.linesTied.includes('ch0')) await rpg.tieLine('ch0');
       setDevState({ shift: 0, practice: nav.query.get('fx') === '1' });
       // more to look at for a single screenshot: a morning of odd jobs, and an errand that is under way
       if (nav.query.get('with') === 'busy') {

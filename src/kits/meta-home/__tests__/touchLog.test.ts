@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceCursor, appendSeq, replayCaption, unplayedTouches } from '../logic';
+import { advanceCursor, appendSeq, heardCursor, replayCaption, unplayedTouches } from '../logic';
 
 const doc = (day: string, ...ids: string[]) => ({ day, seq: ids.map((i) => ({ i, t: 'c' as const })) });
 
@@ -42,4 +42,15 @@ it('keeps the newest twelve entries', () => {
 it('writes one caption for a run', () => {
   expect(replayCaption(['chirp', 'chirp', 'coo'], 'Sam', 0)).toBe('2 chirps and a coo from Sam');
   expect(replayCaption(['whistle'], 'Sam', 2)).toBe('A whistle from Sam, and a few more');
+});
+
+describe('heardCursor', () => {
+  const day = (...ids: string[]) => ({ day: '2026-06-10', seq: ids.map((i) => ({ i, t: 'c' as const })) });
+  it('passes what was heard live, but never a bottle nobody heard', () => {
+    expect(heardCursor([day('1', '2', '3')], null, new Set(['1', '2', '3']))).toBe('3');
+    expect(heardCursor([day('1', '2', '3')], '1', new Set(['2']))).toBe('2');
+    expect(heardCursor([day('1', '2', '3')], null, new Set(['2', '3']))).toBeNull();
+    expect(heardCursor([day('1')], '1', new Set(['1']))).toBeNull();
+    expect(heardCursor([], null, new Set())).toBeNull();
+  });
 });

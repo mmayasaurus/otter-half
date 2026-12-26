@@ -39,6 +39,11 @@ export class Isolate extends Component<{ label: string; onFail?(): void; fallbac
   }
 }
 
+/** Runs someone else's render function in a component of its own: only then can an `Isolate` around it catch it. */
+export function Render({ of }: { of(): ReactNode }): ReactNode {
+  return of();
+}
+
 const TodayProbe = memo(function TodayProbe({ feature }: { feature: Feature }) {
   const item = feature.todayItem?.() ?? null;
   const { id, label, icon, state, link, order } = item ?? {};

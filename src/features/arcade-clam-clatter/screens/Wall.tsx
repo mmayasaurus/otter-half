@@ -120,6 +120,8 @@ const isNews = (wall: WallDoc, seat: Seat, seen: Seen, watched: number): boolean
   wall.last !== null && wall.last.seat !== seat && wall.moveNo > watched && !(seen.wallNo === wall.wallNo && seen.moveNo >= wall.moveNo);
 
 const TURN_LINE_MS = 1700;
+/** How long a refusal for want of a connection is explained; a longer gap has its own caption. */
+const NO_LINE_MS = 6000;
 
 function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
   const nav = useNav();
@@ -160,9 +162,9 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
   // ---- captions
   const [said, setSaid] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const say = useCallback((text: string | null, then?: () => void): void => {
+  const say = useCallback((text: string | null, then?: () => void, afterMs = TURN_LINE_MS): void => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = then ? setTimeout(then, TURN_LINE_MS) : null;
+    timer.current = then ? setTimeout(then, afterMs) : null;
     setSaid(text);
   }, []);
   useEffect(() => () => {
@@ -218,8 +220,13 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
   // ---- my launch
   const right = launchRight(wall, seat, at, cover.active);
   const mayCover = !replaying && flying === null && canCover(wall, seat, at, cover.active);
-  const live = !replaying && !over && (chalking || (!offline && (right === 'turn' || (covering && right === 'cover'))));
+  const live = !replaying && !over && (chalking || right === 'turn' || (covering && right === 'cover'));
+  const noLine = (): null => {
+    say(copy.wall.offline, () => say(null), NO_LINE_MS);
+    return null;
+  };
   const onLaunch = async (aim: number): Promise<LaunchPlan | null> => {
+    if (offline) return noLine();
     setHeld(wall);
     setFlying('mine');
     const washing = sill.order[sill.raw];
@@ -231,7 +238,11 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
     };
     try {
       const { result, launch } = await launchWall({ view, me, partner, seat, aim, coverActive: cover.active, jointBest: best });
-      if (result !== 'ok' || !launch) return back(result === 'offline' ? copy.wall.offline : copy.wall.conflict);
+      if (result === 'offline') {
+        back();
+        return noLine();
+      }
+      if (result !== 'ok' || !launch) return back(copy.wall.conflict);
       const find = launch.found ? washing : undefined;
       mineNow.current = { ...launch, ...(find ? { find, last: sill.raw === sill.order.length - 1 } : {}) };
       setCovering(false);
@@ -269,7 +280,7 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
   const ownLine = !myTurn && !chalking && flying === null ? liveChalk(myChalk, wall) : null;
   const toes = flying === null && !replaying ? toesIn(core) : 0;
   const quiet = (): string => {
-    if (offline) return copy.wall.offline;
+    if (flying === 'mine') return '';
     if (chalking) return copy.wall.chalkHow;
     if (wall.moveNo === 0) {
       if (missed) return copy.wall.earlier(missed.rows);
@@ -278,7 +289,7 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
     if (myTurn) return copy.wall.calmTurn;
     return ownLine !== null ? copy.wall.chalkLeft(partner.name) : turnLine(wall.core.seed, wall.moveNo, partner.name, spotOf(wall.core.launchX));
   };
-  const words = [said ?? quiet(), toes > 0 && !chalking ? line('toes', core.seed, wall.moveNo) : ''].filter(Boolean).join(' ');
+  const words = [offline && flying === null ? copy.wall.offline : said ?? quiet(), toes > 0 && !chalking && !offline ? line('toes', core.seed, wall.moveNo) : ''].filter(Boolean).join(' ');
   const tail = myTurn ? copy.field.yours : copy.field.theirs(partner.name);
 
   return (
@@ -300,9 +311,9 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
           </span>
           <span
             role="status" data-testid="cc-turn"
-            className={cx('min-w-0 truncate rounded-pill px-2.5 py-1 text-xs font-bold leading-4', myTurn ? 'bg-tone text-tone-ink' : 'bg-surface-2 text-ink')}
+            className={cx('min-w-0 truncate rounded-pill px-2.5 py-1 text-xs font-bold leading-4', myTurn && shown.core.status === 'playing' ? 'bg-tone text-tone-ink' : 'bg-surface-2 text-ink')}
           >
-            {myTurn ? copy.badge.mine : copy.badge.theirs(partner.name)}
+            {shown.core.status === 'ashore' && !replaying ? copy.field.over : myTurn ? copy.badge.mine : copy.badge.theirs(partner.name)}
           </span>
           <span className="ml-auto flex-none text-right leading-none">
             <span className="block font-display text-lg leading-tight nums" data-testid="cc-row">{copy.wall.row(core.rows)}</span>

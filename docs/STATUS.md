@@ -1,8 +1,8 @@
 # Status
 
-_Generated 2026-12-26 06:25 UTC. One row per module; "code" means files exist, the last column is the furthest stage an engineer reported._
+_Generated 2026-12-26 06:30 UTC. One row per module; "code" means files exist, the last column is the furthest stage an engineer reported._
 
-**170 of 170 designs written, 129 of 170 modules have code, 48 are built, reviewed and fixed.**
+**170 of 170 designs written, 130 of 170 modules have code, 49 are built, reviewed and fixed.**
 
 - Live app: https://otter-half.netlify.app (Netlify project `otter-half`), backend https://otter-half-api.mayasaurus.workers.dev (`worker/`, D1 `otter-half`).
 - Release: production build with `VITE_API_URL` set to the backend address, `meta-*demo*` modules left out, uploaded prebuilt. Backend: `wrangler deploy` in `worker/`.
@@ -19,7 +19,7 @@ _Generated 2026-12-26 06:25 UTC. One row per module; "code" means files exist, t
 | `pet-world-kit` | yes | 48 | fixed |
 | `pet-calm-kit` | yes | 60 | fixed |
 | `pet-cove` | yes | 59 | reviewed |
-| `pet-goals` | yes | 54 | reviewed |
+| `pet-goals` | yes | 54 | fixed |
 | `pet-checkin` | yes | 75 | fixed |
 | `pet-voyages` | yes | 52 | built |
 | `pet-calm` | yes | 50 | fixed |
@@ -73,7 +73,7 @@ _Generated 2026-12-26 06:25 UTC. One row per module; "code" means files exist, t
 | `word-kelp-code` | yes | 22 | built |
 | `word-tidepool` | yes | 52 | built |
 | `word-anemone` | yes | 60 | built |
-| `word-raft-tiles` | yes | 50 | – |
+| `word-raft-tiles` | yes | 51 | – |
 | `word-flotsam` | yes | 61 | – |
 | `word-stepping-stones` | yes | 32 | – |
 | `word-quick-catch` | yes | 38 | – |
@@ -197,8 +197,8 @@ _Generated 2026-12-26 06:25 UTC. One row per module; "code" means files exist, t
 | `rpg-campfire` | yes | 33 | built |
 | `rpg-gear` | yes | 39 | – |
 | `rpg-lodge` | yes | 31 | built |
-| `rpg-quests` | yes | 33 | – |
-| `rpg-chronicle` | yes | – | – |
+| `rpg-quests` | yes | 35 | – |
+| `rpg-chronicle` | yes | 7 | – |
 | `rpg-fishing` | yes | – | – |
 | `rpg-galley` | yes | – | – |
 
@@ -211,7 +211,7 @@ _Generated 2026-12-26 06:25 UTC. One row per module; "code" means files exist, t
 | `meta-rhythm` | yes | 68 | reviewed |
 | `meta-notify` | yes | 64 | fixed |
 | `meta-hub` | yes | 49 | fixed |
-| `meta-home` | yes | 88 | reviewed |
+| `meta-home` | yes | 90 | reviewed |
 | `meta-onboarding` | yes | 102 | fixed |
 | `meta-settings` | yes | 100 | fixed |
 | `meta-keepsakes` | yes | 77 | fixed |

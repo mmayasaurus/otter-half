@@ -21,7 +21,7 @@ class Clock {
       const next = this.timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
       if (!next) break;
       this.timers = this.timers.filter((x) => x !== next);
-      this.t = next.at;
+      this.t = Math.max(this.t, next.at);
       next.fn();
     }
     this.t = end;
@@ -95,6 +95,17 @@ beforeEach(() => {
 });
 
 describe('two phones', () => {
+  it('a page that was blocked for seconds still reads the answer that came in meanwhile', () => {
+    b.visible = false;
+    void a.engine.send('coo');
+    const id = a.engine.getStatus().id!;
+    clock.t += 5000;
+    clock.run(0); // the overdue timer goes first, the message right after it
+    a.engine.receive({ t: 'ack', id, from: 'b' }, 'b');
+    clock.run(5000);
+    expect(a.landed).toEqual([id]);
+    expect(a.doc.bottled).toBe(0);
+  });
   it('(a) present: acked and landed, with no bottle and no notice', async () => {
     delay = 100;
     const sent = a.engine.send('coo');

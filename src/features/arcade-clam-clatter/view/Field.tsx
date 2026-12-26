@@ -13,7 +13,7 @@ import { AIM_NUDGE, MIN_DRAG, aimFromPoint, clampAim, dialAim } from '../logic/a
 import { LAUNCH_Y } from '../logic/constants';
 import type { CoreState } from '../logic/types';
 import { AimBar } from './AimBar';
-import { STRIP_Y, VIEW_H, VIEW_W } from './draw';
+import { STRIP_Y, VIEW_H, VIEW_W, sandEnd } from './draw';
 import { Stage, fieldPoint, inStrip, type Chalk, type LaunchPlan, type Phase } from './stage';
 
 /** The otter crouches at least this long, so a launch never feels like a slip of the thumb. */
@@ -273,9 +273,9 @@ export function Field(props: FieldProps) {
   const pct = (x: number, y: number) => ({ left: `${(x / VIEW_W) * 100}%`, top: `${(y / VIEW_H) * 100}%` });
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 items-start justify-center" style={{ containerType: 'size' }}>
+      <div className="flex min-h-0 flex-1 flex-col items-center" style={{ containerType: 'size' }}>
         <div
-          className="relative" data-testid="cc-field" data-phase={phase}
+          className="relative flex-none" data-testid="cc-field" data-phase={phase}
           style={{ width: `min(100cqw, ${(VIEW_W / VIEW_H) * 100}cqh)`, aspectRatio: `${VIEW_W} / ${VIEW_H}` }}
         >
           <GameCanvas
@@ -308,6 +308,8 @@ export function Field(props: FieldProps) {
             )}
           </GameCanvas>
         </div>
+        {/* On a tall phone the beach goes on below the canvas. */}
+        <div aria-hidden="true" className="w-full flex-1" style={{ background: `linear-gradient(${sandEnd()}, transparent)` }} />
       </div>
       {showBar ? (
         <AimBar

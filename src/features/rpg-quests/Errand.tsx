@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNav } from '@/core/nav';
-import { Button, toast } from '@/core/ui';
+import { Button, Card, toast } from '@/core/ui';
 import { MaterialIcon } from '@/kits/rpg-art';
 import { RegionBackdrop } from '@/kits/rpg-art-world';
 import { hash32 } from '@/kits/rpg-engine';
@@ -103,7 +103,8 @@ function Open({ errand, quest }: { errand: ErrandDef; quest: QuestDoc | undefine
   const action = stepAction(errand, quest, { ...step, openRunId: run?.status === 'open' ? run.id : null });
   const i = quest ? currentIndex(errand, quest) : 0;
   const giver = npc(errand.giver);
-  const speech = !quest ? errand.blurb : quest.state === 'done' ? closingOf(errand) : i < 0 ? say(T.allSteps) : errand.steps[i]!.text;
+  // the step itself stands right below on the rope, so while it is under way the giver says why
+  const speech = quest?.state === 'done' ? closingOf(errand) : quest && i < 0 ? say(T.allSteps) : errand.blurb;
 
   const open = (kind: NodeKind, defId: Id): void => {
     void act('go', async () => enter(nav, await desk.rpg.openRun({ kind, defId, origin: { questId: errand.id }, returnTo: errandPath(errand.id) }), kind));
@@ -171,7 +172,7 @@ function Open({ errand, quest }: { errand: ErrandDef; quest: QuestDoc | undefine
           {quest?.state === 'done' && (
             <p className="text-center font-semibold text-good">{handedBy(quest, meId) === 'both' ? say(T.doneTogether) : say(T.doneBy, { name: nameOf(handedBy(quest, meId)) })}</p>
           )}
-          <Rope errand={errand} quest={quest} />
+          <Card><Rope errand={errand} quest={quest} /></Card>
           {action.t === 'bring' && goal?.k === 'bring' && index && (
             <p className="flex items-center justify-center gap-2 font-semibold"><MaterialIcon id={goal.materialId} size={32} /><span className="nums">{say(T.ofN, { have: Math.min(action.have, action.n), n: action.n })}</span></p>
           )}

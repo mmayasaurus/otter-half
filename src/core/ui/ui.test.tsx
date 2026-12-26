@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { act, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +8,7 @@ import {
   Button, Checkbox, ChipGroup, Menu, OtterAvatar, OTTER_COSMETICS, OTTER_FURS, ProgressBar, SegmentedControl, Sheet, Stepper, Switch,
   TextField, UiRoot, confirmDialog, otterLookFrom, promptDialog, toast,
 } from './index';
-import { rovingIndex } from './controls';
+import { roomFor, rovingIndex } from './controls';
 import { progressFraction } from './feedback';
 import { MAX_TOASTS } from './hosts';
 import { toneOfFeature } from './layout';
@@ -181,6 +183,21 @@ describe('controlled inputs', () => {
     expect(one('output').textContent).toBe('Quiet,Snacks');
     await click(button('Quiet'));
     expect(one('output').textContent).toBe('Snacks');
+  });
+
+  it('SegmentedControl asks for more room the longer its words are, and the stylesheet knows every step', () => {
+    const opts = (...labels: string[]) => labels.map((label) => ({ value: label, label }));
+    expect(roomFor(opts('A', 'B', 'C'))).toBeUndefined();
+    expect(roomFor(opts('Light', 'Dark', 'Auto'))).toBeLessThan(16); // stays in one row on every phone
+    const four = roomFor(opts('Off', 'An hour', 'Until tomorrow', 'Until I say'), 'sm')!;
+    expect(four).toBeGreaterThan(22.5); // wider than the content of a 390 px phone, so it stacks there
+    const css = readFileSync('src/core/ui/components.css', 'utf8');
+    for (const n of [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24]) {
+      for (const count of [2, 3, 4, 5]) {
+        const room = roomFor(opts(...Array.from({ length: count }, (_, i) => String(i).repeat(n))));
+        if (room !== undefined) expect(css).toContain(`@container oh-seg (max-width: ${room}rem) {\n    .oh-seg__row[data-room='${room}']`);
+      }
+    }
   });
 
   it('SegmentedControl moves with the arrow keys and skips disabled options', async () => {

@@ -52,6 +52,8 @@ export interface Target { m: MonthKey; id: string }
 const CAUGHT_UP = '\uffff';
 const SURFACED_MS = 15_000;
 const OFFLINE_AFTER_MS = 1200;
+/** How long a message that was jumped to stays marked. With reduced motion nothing else would take the tint away. */
+const FLASH_MS = 2400;
 
 function usePageVisible(): boolean {
   const [on, setOn] = useState(() => document.visibilityState === 'visible');
@@ -155,6 +157,11 @@ export function Thread({ me, partner, space, online, here, apart, target, onTarg
   }, []);
 
   const flashRow = useCallback((id: string) => setFlash((f) => ({ id, n: (f?.n ?? 0) + 1 })), []);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [flash]);
 
   // Live arrivals. Each picture of the thread is greeted once: opening a photo or switching the sounds must not
   // count the same message again, so what else matters is read through a ref.

@@ -4,7 +4,8 @@
 export const timeout = 600;
 
 const PURSE = '/f/meta-services-demo';
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64');
+/** A tiny sunset: 24 by 18 pixels. */
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABgAAAASCAIAAADOjonJAAADBklEQVR42g3MocquMACA4XNhfzKZbCaTyWaZQQRBVlY0DOEFsaxoGMJAVlZmEEHwps73XMDz74834U15M96ct+AteSvemrfh7XgHXsU78c68C6/h3XkP3pM38F68D+/H+++PO+FOuTPunLvgLrkr7pq74e64B27FPXHP3Au34d65D+6TO3Bf3A/3x/2LYkJMiRkxJxbEklgRa2JD7IgDUREn4kxciIa4Ew/iSQzEi/gQP+IvCgkhJWSEnFAQSkJFqAkNoSMMBEWYCDNhIRjCTjgIJyEQLsJD+Ai/yCf4FJ/hc3yBL/EVvsY3+A4/4BV+ws/4BW/wO/7An/iAv/AP/sP/IpfgUlyGy3EFrsRVuBrX4DrcgFO4CTfjFpzB7bgDd+IC7sI9uA/3i2yCTbEZNscW2BJbYWtsg+2wA1ZhJ+yMXbAGu2MP7IkN2Av7YD/sL9oStpQtY8vZCraSrWKr2Rq2jm1gU2wT28y2sBm2ne1gO9kC28X2sH1sv8gkmBSTYXJMgSkxFabGNJgOM2AUZsLMmAVjMDvmwJyYgLkwD+bD/KI1YU1ZM9actWAtWSvWmrVh7VgHVsU6sc6sC6th3VkP1pM1sF6sD+vH+otIIIUMciighApqaKCDARRMMMMCBnY44IQAFzzwwS/SCTpFZ+gcXaBLdIWu0Q26Qw9ohZ7QM3pBG/SOPtAnOqAv9IP+0L9oTBhTxowxZywYS8aKsWZsGDvGgVExTowz48JoGHfGg/FkDIwX48P4Mf4ilaBSVIbKUQWqRFWoGtWgOtSAUqgJNaMWlEHtqAN1ogLqQj2oD/WLZIJMkRkyRxbIElkha2SD7JADUiEn5IxckAa5Iw/kiQzIC/kgP+Qv6hP6lD6jz+kL+pK+oq/pG/qOfqBX9BP9TL/QG/qd/qA/6QP9Rf/Qf/S/qE1oU9qMNqctaEvairambWg72oFW0U60M+1Ca2h32oP2pA20F+1D+9H+IpEgUkSGyBEFokRUiBrRIDrEgFCICTEjFoRB7IgDcSIC4kI8iA/xH15e5O/fcY+7AAAAAElFTkSuQmCC', 'base64');
 
 export default async function ({ a, b, pair, shot, step, expect, open, goto, reload, allowErrors, log }) {
   const btn = (p, name, exact = true) => p.getByRole('button', { name, exact });
@@ -15,6 +16,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect.poll(() => topId(p)).not.toBe(before);
     await p.waitForTimeout(350);
   };
+  /** A pile row, a hub tile: anything one can open by its title. */
+  const row = (p, title) => p.getByRole('button', { name: title }).first();
   const topId = (p) => p.evaluate(() => document.querySelector('[data-swipe-card=top] [data-card]')?.getAttribute('data-card') ?? 'none');
   const topTitle = (p) => p.locator('[data-swipe-card=top] h2').innerText();
   const fits = async (p) => expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -80,8 +83,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(sheet(b).getByText('You both said yes', { exact: true })).toBeVisible();
     await shot('match', { settle: 150 });
     await btn(sheet(b), 'See the Yes pile').click();
-    await expect(b.getByText(x.title)).toBeVisible();
-    await expect(b.getByText(y.title)).toHaveCount(0);
+    await expect(row(b, x.title)).toBeVisible();
+    await expect(b.getByRole('button', { name: y.title })).toHaveCount(0);
   });
 
   await step('A floats three sealed yeses, and may not do it twice', async () => {
@@ -113,13 +116,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await a.getByLabel('How does it go?').fill('Blanket, two forks, whatever the fridge has.');
     await shot('new-idea', { only: 'a' });
     await btn(a, 'Into the Yes pile').click();
-    await expect(b.getByText('Balcony picnic')).toBeVisible();
-    await a.getByRole('button', { name: /Balcony picnic/ }).first().click();
+    await expect(row(b, 'Balcony picnic')).toBeVisible();
+    await row(a, 'Balcony picnic').click();
     await btn(a, 'Idea options').click();
     await a.getByRole('menuitem', { name: 'Edit' }).click();
     await a.getByLabel('What is it?').fill('Balcony picnic, deluxe');
     await btn(a, 'Save').click();
-    await expect(b.getByText('Balcony picnic, deluxe')).toBeVisible();
+    await expect(row(b, 'Balcony picnic, deluxe')).toBeVisible();
     await open(a, '/pile');
   });
   await shot('pile');
@@ -144,7 +147,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     const old = await label(b, 0).getAttribute('aria-label');
     await btn(a, 'Shake again (2 left)').click();
     await expect(btn(b, 'Shake again (1 left)')).toBeVisible();
-    await expect(b.getByText('The jar got another shake. Fresh three!')).toBeVisible();
+    await expect(b.getByText('The jar got another shake. Fresh three!').first()).toBeVisible();
     log('was', old, 'now', await label(b, 0).getAttribute('aria-label'));
   });
   await step('both seal opposite tops; nobody sees the other order', async () => {
@@ -153,12 +156,12 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await shot('jar-order');
     await btn(a, 'Seal my order').click();
     await expect(a.getByText('Your order is in', { exact: true })).toBeVisible();
-    await expect(b.getByText(`${pair.a.name}’s order is in their clam.`, { exact: false })).toBeVisible();
+    await expect(b.getByText(`${pair.a.name}’s order is in their clam.`).first()).toBeVisible();
     await expect(btn(b, 'Shake again (1 left)')).toHaveCount(0);
     await shot('jar-sealed', { settle: 600 });
     await btn(b, 'Seal my order').click();
     for (const p of [a, b]) await expect(p.getByTestId('jar-line')).toHaveText('A dead heat, so the tide chose.', { timeout: 15_000 });
-    expect(await a.locator('main h2, h2').first().innerText()).toBe(await b.locator('main h2, h2').first().innerText());
+    expect(await a.locator('[data-card] h2').first().innerText()).toBe(await b.locator('[data-card] h2').first().innerText());
   });
   await shot('jar-result', { settle: 900 });
   let winner;
@@ -177,7 +180,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await shot('when', { only: 'a' });
     await sheet(a).getByRole('button', { name: /pencil it in/i }).click();
     await expect(b.getByText('Coming up')).toBeVisible();
-    await expect(b.getByRole('button', { name: new RegExp(winner.replace(/[^\w ]/g, '.')) }).first()).toBeVisible();
+    await expect(row(b, winner)).toBeVisible();
     await btn(a, 'Open the idea').click();
     await expect(a.getByText(/^Pencilled in for/).first()).toBeVisible();
   });
@@ -233,10 +236,10 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(b.getByText('Out of range. Everything here still works and will sync.')).toBeVisible({ timeout: 20_000 });
     await b.getByLabel('What is it?').fill('Lighthouse of cushions');
     await btn(b, 'Into the Yes pile').click();
-    await expect(b.getByText('Lighthouse of cushions')).toBeVisible();
+    await expect(row(b, 'Lighthouse of cushions')).toBeVisible();
     await shot('offline', { only: 'b' });
     await b.context().setOffline(false);
-    await expect(a.getByText('Lighthouse of cushions')).toBeVisible({ timeout: 30_000 });
+    await expect(row(a, 'Lighthouse of cushions')).toBeVisible({ timeout: 30_000 });
   });
 
   // The rest is for looking at: a small phone, at night.

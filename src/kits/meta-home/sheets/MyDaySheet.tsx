@@ -1,4 +1,4 @@
-import { Button, Chip, SegmentedControl, Sheet, Switch } from '@/core/ui';
+import { Button, Chip, formatDay, formatTime, SegmentedControl, Sheet, Switch } from '@/core/ui';
 import type { ReactNode } from 'react';
 import { t } from '../logic';
 import { useHomeModel } from '../model/useHomeModel';
@@ -12,7 +12,7 @@ function Group({ title, hint, children }: { title: string; hint: string; childre
   return (
     <section className="border-t border-line pt-4">
       <h3 className="font-display text-[1.1rem] font-semibold text-ink">{title}</h3>
-      <p className="mb-2.5 text-[0.92rem] leading-snug text-ink-2">{hint}</p>
+      <p aria-live="polite" className="mb-2.5 text-[0.92rem] leading-snug text-ink-2">{hint}</p>
       {children}
     </section>
   );
@@ -35,12 +35,20 @@ export function MyDaySheet() {
   );
 }
 
+/** '9:40 PM', or 'tomorrow, 9:40 PM'. */
+function untilWords(until: number, now: number): string {
+  const day = formatDay(until, now);
+  if (day === 'Today') return formatTime(until);
+  return `${day === 'Tomorrow' ? 'tomorrow' : day}, ${formatTime(until)}`;
+}
+
 function Body({ model }: { model: HomeModel }) {
   const p = port();
   const ashore = p.useAshore();
   const quiet = p.useQuietTide();
   const [pace, setPace] = p.usePace();
   const { partner, meDoc } = model;
+  const quietTill = model.quiet && quiet.until !== null ? untilWords(quiet.until, p.now()) : null;
 
   const startQuiet = (hours: 1 | 4 | 24 | null): void => {
     quiet.set(hours).catch(report('quiet tide'));
@@ -82,7 +90,7 @@ function Body({ model }: { model: HomeModel }) {
         )}
       </Group>
 
-      <Group title={t('myday.quiet')} hint={t('myday.quietHint')}>
+      <Group title={t('myday.quiet')} hint={quietTill === null ? t('myday.quietHint') : t('myday.quietUntil', { time: quietTill })}>
         <div className="flex flex-wrap gap-2">
           {QUIET.map((hours) => (
             <Chip key={hours} onClick={() => (partner && meDoc.napShare === null ? model.setAsking(hours) : startQuiet(hours))}>{t(`myday.quiet.${hours}`)}</Chip>

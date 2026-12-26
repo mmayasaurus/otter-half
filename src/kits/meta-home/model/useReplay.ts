@@ -1,7 +1,7 @@
 // Bottles that washed up while I was away, played one after another on the Float (spec 4.4, "Receiving bottles").
 import { useEffect, useRef, useState } from 'react';
 import { COLL, HOME } from '../config';
-import { advanceCursor, replayCaption, tv, unplayedTouches } from '../logic';
+import { advanceCursor, heardCursor, replayCaption, tv, unplayedTouches } from '../logic';
 import type { ReplayPlan } from '../logic';
 import { port } from '../port';
 import { iAmVeiled } from '../touch/sendTouch';
@@ -11,9 +11,11 @@ import { buzzReceipt, IN_VOLUME, playCall } from '../touch/touchSound';
 import type { TouchDayDoc } from '../types';
 import { patchMe, readMe, useMeDoc } from './useMe';
 
+const touchDaysOf = (partner: string): TouchDayDoc[] =>
+  port().db.list<TouchDayDoc>(COLL.touchdays).map((d) => d.data).filter((d) => d?.from === partner);
+
 function plan(partner: string, max: number): ReplayPlan {
-  const docs = port().db.list<TouchDayDoc>(COLL.touchdays).map((d) => d.data).filter((d) => d?.from === partner);
-  return unplayedTouches(docs, readMe().touchCursor, played.set(), { max });
+  return unplayedTouches(touchDaysOf(partner), readMe().touchCursor, played.set(), { max });
 }
 
 export function useReplay(o: { max: number; atOnce: boolean }): void {
@@ -38,7 +40,11 @@ export function useReplay(o: { max: number; atOnce: boolean }): void {
   }, []);
 
   useEffect(() => {
-    if (!ready || !partnerId || !visible || plan(partnerId, max.current).play.length === 0) return undefined;
+    if (!ready || !partnerId || !visible) return undefined;
+    // heard live, and bottled all the same because my answer came too late: my other devices need not play it again
+    const heard = heardCursor(touchDaysOf(partnerId), readMe().touchCursor, played.set());
+    if (heard !== null) patchMe({ touchCursor: heard });
+    if (plan(partnerId, max.current).play.length === 0) return undefined;
     const timers: ReturnType<typeof setTimeout>[] = [];
     let last: string | null = null;
     const finish = (): void => {

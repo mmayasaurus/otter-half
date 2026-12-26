@@ -78,6 +78,16 @@
 .ss-hop { animation: ss-hop 0.5s var(--ease-squish) 3; }
 @keyframes ss-hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-14px); } }
 
+/* A turn tossed back: a pebble tumbles over from one walker to the other, under the banner. */
+.ss-tossed { position: absolute; left: -12px; top: -6px; z-index: 2; font-style: normal; font-size: 1.5rem; opacity: 0; pointer-events: none; animation: ss-toss 0.8s ease-in-out 1; }
+.ss-tossed[data-to='me'] { animation-direction: reverse; }
+@keyframes ss-toss {
+  0% { transform: translate(-120px, 20px) rotate(0); opacity: 0; }
+  15%, 85% { opacity: 1; }
+  50% { transform: translate(0, -26px) rotate(200deg); }
+  100% { transform: translate(120px, 20px) rotate(400deg); opacity: 0; }
+}
+
 .ss-note { animation: ss-note 0.5s var(--ease-squish) 0.9s both; }
 @keyframes ss-note { from { transform: translateY(-18px) scaleY(0.4); opacity: 0; } }
 

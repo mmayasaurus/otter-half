@@ -10,13 +10,13 @@ import { BOT_LEVELS, finalScores } from '@/kits/word-tiles-kit';
 import type { BotLevel } from '@/kits/word-tiles-kit';
 import { HowTo } from '../components/HowTo';
 import { MiniBoard } from '../components/MiniBoard';
-import { RaftArt } from '../components/art';
+import { RaftScene } from '../components/art';
 import { COLL, FINISHED_ROWS, MODULE, RAFT_ROW } from '../config';
 import { copy, plural } from '../data/copy';
 import { deedOf, ratingOf } from '../game/defs';
 import type { RecapDoc } from '../game/recap';
 import type { SoloDoc, SoloLogDoc } from '../game/solo';
-import { other, outcomeWord, sortForLobby } from '../game/view';
+import { BOT, other, outcomeWord, sortForLobby } from '../game/view';
 import type { GameView } from '../game/view';
 import { device } from '../hooks/device';
 import { usePlayers, useSoloDoc, viewOfPartnerGame, viewOfSolo } from '../hooks/useGame';
@@ -57,10 +57,13 @@ export function Lobby() {
       <div className="flex flex-col gap-6">
         {!online && <Chip icon={CloudOff}>{text.offline}</Chip>}
         {loading && empty ? <Skeleton variant="card" height={110} /> : empty ? (
-          <EmptyState
-            icon={<RaftArt width={200} />} title={text.empty} body={text.emptyBody}
-            action={<div className="flex flex-col gap-2"><Button onClick={() => nav.go('/new')}>{text.newGame}</Button><Button variant="secondary" onClick={() => nav.go('/new/solo')}>{text.playOtter}</Button></div>}
-          />
+          <div className="pt-4">
+            <RaftScene players={seatsOf([me.id, partner?.id ?? BOT], 1)} winner="draw" word={null} />
+            <EmptyState
+              compact title={text.empty} body={text.emptyBody}
+              action={<div className="flex flex-col gap-2"><Button onClick={() => nav.go('/new')}>{text.newGame}</Button><Button variant="secondary" onClick={() => nav.go('/new/solo')}>{text.playOtter}</Button></div>}
+            />
+          </div>
         ) : null}
         {partner ? (
           <>

@@ -5,6 +5,7 @@ import { napActive } from './partnerView';
 
 export const EMPTY_ME: MeDoc = {
   firstDay: null, lastOpenDay: null, coach: {}, dismissed: {}, dock: null, touchCursor: null, napShare: null, tuck: null,
+  napUntil: null, welcomeDay: null,
 };
 const REASONS: readonly TuckReason[] = ['set-done', 'ceiling', 'chosen'];
 
@@ -20,6 +21,8 @@ export function normalizeMe(raw: Partial<MeDoc> | null | undefined): MeDoc {
     touchCursor: raw.touchCursor ?? null,
     napShare: typeof raw.napShare === 'boolean' ? raw.napShare : null,
     tuck,
+    napUntil: typeof raw.napUntil === 'number' ? raw.napUntil : null,
+    welcomeDay: raw.welcomeDay ?? null,
   };
 }
 
@@ -41,6 +44,8 @@ export interface FloatInput {
   /** null: my presence level is not known on this phone yet. */
   presenceShared: boolean | null;
   napShare: boolean | null;
+  /** When the nap I chose myself ends. */
+  chosenNapUntil: number | null;
 }
 
 /** What my float doc should say now (spec 4.17). Returns null when nothing has to be written. */
@@ -49,15 +54,16 @@ export function nextFloat(prev: FloatDoc | null, i: FloatInput): Pick<FloatDoc, 
   // an open-ended nap only ever comes from the private presence level: until the level is known, it says what it was
   const shared = i.presenceShared ?? !(prev?.nap && prev.nap.until === null);
   const veil = quiet !== null || !shared;
+  const chosen: FloatDoc['nap'] = i.chosenNapUntil !== null && i.chosenNapUntil > i.nowMs ? { on: true, until: i.chosenNapUntil } : null;
   let nap = prev?.nap ?? null;
   if (!shared) {
     nap = { on: true, until: null };
   } else {
-    // the private presence level has just been left
-    if (nap && nap.until === null) nap = null;
+    // the private presence level has just been left: back to the nap I chose, if it still runs
+    if (nap && nap.until === null) nap = chosen;
     if (nap && !napActive(nap, i.nowMs)) nap = null;
-    // the quiet tide that set this nap was ended early
-    if (nap && quiet === null && i.lastQuietUntil !== null && nap.until === i.lastQuietUntil) nap = null;
+    // the quiet tide that set this nap was ended early: the same
+    if (nap && quiet === null && i.lastQuietUntil !== null && nap.until === i.lastQuietUntil) nap = chosen;
     if (i.napShare !== true) nap = null;
     else if (quiet !== null && (nap === null || (nap.until ?? 0) < quiet)) nap = { on: true, until: quiet };
   }
@@ -95,10 +101,13 @@ export function nextRollover(nowMs: number): number {
   return next.getTime();
 }
 
-export type SeaState = 'offline' | 'offlinePending' | 'sending' | 'caught' | null;
-/** The at-sea chip (spec 4.13). `lingering`: something has been queued for more than AT_SEA_AFTER_MS. */
-export function seaState(i: { online: boolean; pending: number; lingering: boolean; justCaughtUp: boolean }): SeaState {
-  if (!i.online) return i.pending > 0 ? 'offlinePending' : 'offline';
-  if (i.pending > 0) return i.lingering ? 'sending' : null;
+export type SeaState = 'offline' | 'offlinePending' | 'sending' | 'slow' | 'caught' | null;
+/**
+ * The at-sea chip (spec 4.13). `lost`: the signal has been gone long enough to say so. `wasLost`: it was, and not
+ * everything has been sent since. `slow`: with signal all along, something has waited for SLOW_SEND_MS.
+ */
+export function seaState(i: { online: boolean; pending: number; lost: boolean; wasLost: boolean; slow: boolean; justCaughtUp: boolean }): SeaState {
+  if (!i.online) return !i.lost ? null : i.pending > 0 ? 'offlinePending' : 'offline';
+  if (i.pending > 0) return i.wasLost ? 'sending' : i.slow ? 'slow' : null;
   return i.justCaughtUp ? 'caught' : null;
 }

@@ -13,6 +13,8 @@ describe('tuckDecision', () => {
     ['ceiling wins over set-done', { walletResting: true, completeCount: 4 }, 'ceiling'],
     ['set done', { completeCount: 4 }, 'set-done'],
     ['set not done', {}, null],
+    ['two are a set', { setSize: 2, completeCount: 2 }, 'set-done'],
+    ['one done thing does not end the day', { setSize: 1, completeCount: 1 }, null],
     ['an empty set never tucks', { setSize: 0, completeCount: 0 }, null],
   ] as const)('%s', (_name, over, want) => {
     expect(tuckDecision({ ...base, ...over })).toBe(want);

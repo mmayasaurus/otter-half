@@ -11,6 +11,7 @@ const GAME = 'arcade-clam-clatter';
 export default async function ({ a, b, pair, shot, step, expect, open, reload, allowErrors, log }) {
   const A = pair.a.name;
   const B = pair.b.name;
+  const idOf = (page) => (page === a ? pair.a.memberId : pair.b.memberId);
   const tid = (page, id) => page.getByTestId(id);
   const state = (page) => page.evaluate(() => window.__clamClatter.state());
   const field = async (page) => {
@@ -33,6 +34,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   const wallDoc = async (page) => (await docs(page, `${GAME}.walls`)).find((d) => d.id === 'shared')?.data;
   const finds = async (page) => (await docs(page, `${GAME}.shelf`)).find((d) => d.id === 'total')?.data.finds ?? 0;
   const notices = async (page, text) => (await docs(page, 'core.inbox')).filter((d) => JSON.stringify(d.data).includes(text));
+  /** The open "your launch" item of one partner. */
+  const turnItems = async (page, memberId) => (await docs(page, 'core.inbox')).filter((d) => JSON.stringify(d).includes(`:turn:${memberId}`));
   const feed = async (page, text) => (await docs(page, `core.activity.${new Date().toISOString().slice(0, 7)}`)).filter((d) => JSON.stringify(d.data).includes(text));
   const grants = async (page, text) => (await docs(page, 'core.grants')).filter((d) => JSON.stringify(d).includes(text));
   /** A point of the canvas (360 x 540 units) on the screen. */
@@ -91,6 +94,17 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   });
   await shot('wall-new');
 
+  await step('how to play, with its sketches', async () => {
+    await tid(b, 'ak-pause').click();
+    await b.getByText('How to play').click();
+    await b.waitForTimeout(500);
+    await shot('how-to', { only: 'b' });
+    await b.getByRole('dialog').locator('li').last().scrollIntoViewIfNeeded();
+    await shot('how-to-end', { only: 'b' });
+    await b.keyboard.press('Escape');
+    await expect(b.getByRole('dialog')).toHaveCount(0);
+  });
+
   await step('a tap, the hold-fire corner and a cancelled finger launch nothing', async () => {
     await s.mouse.click(...await at(s, 200, 150));
     await s.mouse.move(...await at(s, 250, 200));
@@ -122,7 +136,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect(turn(o)).toHaveText('Your launch');
     await expect(turn(s)).toHaveText(`${O}'s launch`);
     await expect(caption(o)).toContainText(S);
-    await expect.poll(async () => (await notices(o, 'Your launch in Clam Clatter')).length).toBe(1);
+    await expect.poll(async () => (await turnItems(o, idOf(o))).length).toBe(1);
     await s.evaluate(() => window.__clamClatter.launch(100)); // not my turn
     await s.waitForTimeout(500);
     expect((await wallDoc(s)).moveNo).toBe(1);
@@ -143,7 +157,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect(tid(o, 'cc-idea')).toHaveCount(0);
     await expect(turn(s)).toHaveText('Your launch');
     await expect(tid(s, 'cc-idea')).toHaveCount(0);
-    await expect.poll(async () => (await notices(o, 'Your launch in Clam Clatter')).length).toBe(0);
+    await expect.poll(async () => (await turnItems(o, idOf(o))).length).toBe(0);
+    await expect.poll(async () => (await turnItems(s, idOf(s))).length).toBe(1);
   });
 
   await step('the wall changes under a launch: it is refused kindly and nothing flies', async () => {
@@ -176,7 +191,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect(tid(s, 'cc-field')).toHaveAttribute('data-phase', 'flying');
     await reload(s);
     await field(s);
-    expect((await state(s)).moveNo).toBe(moveNo + 1);
+    await expect.poll(async () => (await state(s)).moveNo).toBe(moveNo + 1);
     await expect(turn(s)).toHaveText(`${O}'s launch`);
     await watch(o);
     expect((await state(o)).core).toEqual((await state(s)).core);
@@ -363,7 +378,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await tid(a, 'ak-challenge').click();
     await tid(a, 'ak-send').click();
     await expect.poll(async () => (await docs(b, 'arcade-kit.challenges')).length).toBe(1);
-    await a.keyboard.press('Escape');
+    await a.getByRole('button', { name: 'Back to shore', exact: true }).click();
+    await tid(a, 'ak-exit').click();
+    await expect(tid(a, 'ak-lobby')).toBeVisible();
   });
 
   await step('dip again: a fresh wall at once', async () => {
@@ -435,6 +452,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await turnOf.evaluate(() => window.__clamClatter.launch(100));
     await turnOf.waitForTimeout(800);
     expect((await state(turnOf)).moveNo).toBe(moveNo);
+    await idle(turnOf);
+    await expect(turn(turnOf)).toHaveText('Your launch');
     await shot('offline', { only: turnOf === a ? 'a' : 'b' });
     await tid(turnOf, 'ak-pause').click();
     await turnOf.getByRole('button', { name: 'Leave', exact: true }).click();

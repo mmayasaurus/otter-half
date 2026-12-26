@@ -11,7 +11,11 @@ export const HOME = {
   WAKE_DAYS: 2,
   WAKE_LIMIT: 6,
   DOCK_SLOTS: 4,
+  /** One small thing is not a whole day: a smaller set never tucks in by itself. */
+  SET_DONE_MIN: 2,
   ACK_TIMEOUT_MS: 1500,
+  /** The last part of that wait starts anew after the first, so a page that was busy still reads an answer that is in. */
+  ACK_GRACE_MS: 150,
   STALE_TOUCH_MS: 10_000,
   TOUCH_COOLDOWN_MS: 700,
   BURST_LIMIT: 6,
@@ -30,6 +34,8 @@ export const HOME = {
   AUTOTUCK_HOLD_MS: 2000,
   PRESENCE_ON_MS: 2000,
   AT_SEA_AFTER_MS: 2000,
+  /** With signal all along, a save may take this long before the chip mentions it. */
+  SLOW_SEND_MS: 6000,
   ABSENCE_DAYS: 3,
   /** A terminal touch phase falls back to idle after this long. */
   PHASE_IDLE_MS: 2500,
@@ -37,7 +43,7 @@ export const HOME = {
   POSE_MS: 1200,
   /** A live exchange posts to the Wake when my touch lands within this window after theirs arrived. */
   EXCHANGE_WINDOW_MS: 10 * 60_000,
-  /** In-memory and sessionStorage memory of touch ids already played on this device. */
+  /** In-memory and localStorage memory of touch ids already played on this device. */
   PLAYED_IDS_KEEP: 30,
   /** Bottles per sender-day that still send a notice (spec 4.4 step 7b). */
   NOTICE_CAP: 12,

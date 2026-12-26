@@ -22,6 +22,39 @@ export function advanceCursor(cursor: string | null | undefined, newest: string 
   return newest > cursor ? newest : cursor;
 }
 
+/** The partner's two most recent touch days as one list in id order, without what the cursor has passed. */
+function openEntries(partnerDocs: readonly Pick<TouchDayDoc, 'day' | 'seq'>[], cursor: string | null | undefined): TouchSeqEntry[] {
+  const recent = [...partnerDocs]
+    .filter((d) => d && typeof d.day === 'string')
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
+    .slice(0, HOME.REPLAY_DOC_DAYS);
+  const byId = new Map<string, TouchSeqEntry>();
+  for (const doc of recent) {
+    for (const e of doc.seq ?? []) {
+      if (!e || typeof e.i !== 'string' || !(e.t in CODE_TOUCH) || byId.has(e.i)) continue;
+      if (!cursor || e.i > cursor) byId.set(e.i, e);
+    }
+  }
+  return [...byId.values()].sort((a, b) => (a.i < b.i ? -1 : a.i > b.i ? 1 : 0));
+}
+
+/**
+ * Where the cursor may move without playing anything: the newest bottle this phone has already heard, but never past
+ * one it has not. (A touch heard live is bottled as well when its answer comes too late.) Null: stay.
+ */
+export function heardCursor(
+  partnerDocs: readonly Pick<TouchDayDoc, 'day' | 'seq'>[],
+  cursor: string | null | undefined,
+  playedIds: ReadonlySet<string>,
+): string | null {
+  let last: string | null = null;
+  for (const e of openEntries(partnerDocs, cursor)) {
+    if (!playedIds.has(e.i)) break;
+    last = e.i;
+  }
+  return last;
+}
+
 export interface ReplayPlan {
   /** Entries to play now, oldest first (at most `max`). */
   play: { id: string; touch: TouchId }[];
@@ -43,23 +76,7 @@ export function unplayedTouches(
 ): ReplayPlan {
   const max = o.max ?? HOME.REPLAY_MAX;
   const played = playedIds instanceof Set ? playedIds : new Set(playedIds as readonly string[]);
-  const recent = [...partnerDocs]
-    .filter((d) => d && typeof d.day === 'string')
-    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
-    .slice(0, HOME.REPLAY_DOC_DAYS);
-  const seen = new Set<string>();
-  const entries: TouchSeqEntry[] = [];
-  for (const doc of recent) {
-    for (const e of doc.seq ?? []) {
-      if (!e || typeof e.i !== 'string' || !(e.t in CODE_TOUCH)) continue;
-      if (seen.has(e.i)) continue;
-      seen.add(e.i);
-      if (cursor && e.i <= cursor) continue;
-      if (played.has(e.i)) continue;
-      entries.push(e);
-    }
-  }
-  entries.sort((a, b) => (a.i < b.i ? -1 : a.i > b.i ? 1 : 0));
+  const entries = openEntries(partnerDocs, cursor).filter((e) => !played.has(e.i));
   if (entries.length === 0) return { play: [], skipped: 0, newest: null };
   const chosen = entries.slice(Math.max(0, entries.length - max));
   return {

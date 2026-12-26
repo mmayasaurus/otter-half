@@ -131,13 +131,17 @@ export function createTouchEngine(deps: TouchEngineDeps): TouchEngine {
       if (deps.online() && deps.partnerHere()) {
         dispatch({ type: 'SEND', id, touch, at, route: 'sending' });
         return new Promise<void>((resolve) => {
-          const cancel = deps.setTimer(() => {
+          const giveUp = (): void => {
             pending.delete(id);
             const stocked = bottle(id, touch);
             dispatch({ type: 'TIMEOUT', id, at: deps.now(), online: deps.online(), stocked });
             resolve();
-          }, HOME.ACK_TIMEOUT_MS);
-          pending.set(id, { touch, cancel, done: resolve });
+          };
+          // In two steps: on a page that was blocked, an overdue timer runs before the answer that already came in.
+          let cancel = deps.setTimer(() => {
+            cancel = deps.setTimer(giveUp, HOME.ACK_GRACE_MS);
+          }, HOME.ACK_TIMEOUT_MS - HOME.ACK_GRACE_MS);
+          pending.set(id, { touch, cancel: () => cancel(), done: resolve });
           deps.send({ t: 'touch', id, touch, from: me.id, at });
         });
       }

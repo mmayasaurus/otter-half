@@ -1,11 +1,12 @@
-// Touch ids this phone has already played: in memory, with the newest few kept for a reload of the same tab.
+// Touch ids this phone has already played: in memory, with the newest few kept for the next start
+// of the app. A touch heard live on another screen may be bottled as well, and the Float is not there to move the cursor.
 import { HOME } from '../config';
 
 const KEY = 'meta-home.played';
 
 function read(): string[] {
   try {
-    const raw: unknown = JSON.parse(globalThis.sessionStorage?.getItem(KEY) ?? '[]');
+    const raw: unknown = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '[]');
     return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
   } catch {
     return []; // storage blocked or unreadable: memory alone still dedupes this session
@@ -22,7 +23,7 @@ export const played = {
     if (set.has(id)) return;
     set.add(id);
     try {
-      globalThis.sessionStorage?.setItem(KEY, JSON.stringify([...set].slice(-HOME.PLAYED_IDS_KEEP)));
+      globalThis.localStorage?.setItem(KEY, JSON.stringify([...set].slice(-HOME.PLAYED_IDS_KEEP)));
     } catch {
       // storage full or blocked: see read()
     }

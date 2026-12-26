@@ -11,7 +11,7 @@ import { createMemoryPort } from '../dev/memoryPort';
 import type { MemoryPort, World } from '../dev/memoryPort';
 import { HomeScreen } from '../HomeScreen';
 import { normalizeMe } from '../logic';
-import { resetWelcome, welcomeDay } from '../model/welcome';
+import { resetWelcome } from '../model/welcome';
 import { installPort } from '../port';
 import { TouchHost } from '../touch/TouchHost';
 import type { HomeWiring, MeDoc, TouchDayDoc } from '../types';
@@ -174,7 +174,7 @@ describe('welcome back (4.14)', () => {
     await act(async () => mem.world.set((w) => ({ ...w, day: '2026-06-11' })));
     await tick(100);
     expect(myDoc().lastOpenDay).toBe('2026-06-11');
-    expect(welcomeDay.get()).toBeNull();
+    expect(myDoc().welcomeDay).toBeNull();
   });
   it('an empty cache without signal is not taken for a first day', async () => {
     await mount({ online: false }, { me: { lastOpenDay: null } });
@@ -184,7 +184,7 @@ describe('welcome back (4.14)', () => {
       mem.world.set((w) => ({ ...w, online: true }));
     });
     await tick(100);
-    expect(welcomeDay.get()).toBe(DAY);
+    expect(myDoc().welcomeDay).toBe(DAY);
     expect(myDoc().lastOpenDay).toBe(DAY);
   });
   it('a gap of three days shows the plain card; closing it brings the usual Float back', async () => {
@@ -197,9 +197,25 @@ describe('welcome back (4.14)', () => {
     expect($('[data-testid=welcome-fallback]')).toBeNull();
     expect($('[data-piece=wake]')?.dataset.days).toBe('2');
   });
+  it('is still there when the app is opened again the same day, until it is closed', async () => {
+    await mount({}, { me: { lastOpenDay: DAY, welcomeDay: DAY } });
+    expect($('[data-testid=welcome-fallback]')).not.toBeNull();
+    await click(byText('Got it'));
+    expect(myDoc().welcomeDay).toBeNull();
+    await act(async () => root.render(null));
+    await mount({}, { me: { lastOpenDay: '2026-06-09', welcomeDay: '2026-06-09' } });
+    expect($('[data-testid=welcome-fallback]')).toBeNull();
+    expect(myDoc()).toMatchObject({ lastOpenDay: DAY, welcomeDay: null });
+  });
+  it('a welcome moment that breaks leaves the Float standing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await mount({}, { wiring: { useWelcomeBack: () => ({ render: () => { throw new Error('boom'); } }) } });
+    expect($('[data-testid=float]')).not.toBeNull();
+    expect(text()).toContain('Little hellos');
+  });
   it('two days away is nothing to mention', async () => {
     await mount({}, { me: { lastOpenDay: '2026-06-08' } });
-    expect(welcomeDay.get()).toBeNull();
+    expect(myDoc().welcomeDay).toBeNull();
   });
   it('a wired moment is the only authority', async () => {
     await mount({}, { me: { lastOpenDay: '2026-05-01' }, wiring: { useWelcomeBack: () => ({ render: () => <b data-gift="" /> }) } });
@@ -304,6 +320,16 @@ describe('touches', () => {
     await tick(4000);
     expect(text()).not.toContain('from Wren');
   });
+  it('a touch heard live and bottled all the same is passed, also when I heard it on another screen', async () => {
+    await mount({ partnerOnline: true });
+    await act(async () => mem.receive({ t: 'touch', id: '5-live', touch: 'coo', from: 'b', at: mem.port.now() }));
+    await tick(3000);
+    expect(myDoc().touchCursor).toBeNull();
+    await act(async () => mem.put(COLL.touchdays, `b_${DAY}`, { from: 'b', day: DAY, live: 0, bottled: 1, updatedAt: 1, seq: [{ i: '5-live', t: 'o' }] }));
+    await tick(100);
+    expect(myDoc().touchCursor).toBe('5-live');
+    expect(JSON.parse(localStorage.getItem('meta-home.played') ?? '[]')).toContain('5-live');
+  });
   it('a live touch elsewhere in the app is a toast; on the Float it is a caption', async () => {
     await mount();
     const now = mem.port.now();
@@ -390,6 +416,15 @@ describe('cards, dock, address', () => {
     expect(cardsShown()).not.toContain(first);
     expect(myDoc().dismissed).toEqual({ [first]: DAY });
   });
+  it('a system card whose render throws takes away only itself', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await mount({ features: [] }, {
+      wiring: { systemCards: [() => ({ id: 'bang', priority: 90, render: () => { throw new Error('boom'); } }), () => ({ id: 'crate', priority: 85, render: () => <p>A crate</p> })] },
+    });
+    await tick(100);
+    expect(cardsShown()).toEqual(['crate']);
+    expect($('[data-testid=otter-scene]')).not.toBeNull();
+  });
   it('a system card hook that throws removes only that card', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await mount({ features: [] }, {
@@ -402,6 +437,57 @@ describe('cards, dock, address', () => {
   it('the dock keeps four when a module is gone', async () => {
     await mount({ features: [] }, { me: { dock: ['gone:x', 'meta:logbook'] } });
     expect([...host.querySelectorAll<HTMLElement>('[data-dock]')].map((d) => d.dataset.dock)).toEqual(['meta:logbook', 'meta:play', 'meta:inbox', 'meta:hub']);
+  });
+  it('the dock can be edited only once my own dock is known', async () => {
+    const mine = ['meta:logbook', 'meta:purse', 'meta:hub', 'meta:inbox'];
+    let arrive = (): void => undefined;
+    await mount({ features: [], search: 'dock=edit' }, {
+      before: (m) => {
+        m.put(COLL.me, 'a', { firstDay: '2026-05-01', lastOpenDay: DAY });
+        const loaded = new Promise<void>((resolve) => {
+          arrive = () => {
+            m.put(COLL.me, 'a', { firstDay: '2026-05-01', lastOpenDay: DAY, dock: mine });
+            resolve();
+          };
+        });
+        m.port.db.load = () => loaded;
+      },
+    });
+    await tick(400);
+    expect($('[data-testid=dock-waiting]')).not.toBeNull();
+    expect(document.querySelectorAll('[role=checkbox]')).toHaveLength(0);
+    await act(async () => arrive());
+    await tick(100);
+    expect(document.querySelectorAll('[role=checkbox][aria-checked=true]')).toHaveLength(4);
+    await click(byText('Move Logbook down'));
+    expect(myDoc().dock).toEqual(['meta:purse', 'meta:logbook', 'meta:hub', 'meta:inbox']);
+  });
+  it('My day says until when a quiet tide runs', async () => {
+    await mount({ search: 'myday=1' });
+    await tick(400);
+    expect(text()).toContain('Nobody is told');
+    await act(async () => mem.world.set((w) => ({ ...w, quietUntil: Date.now() + 3_600_000 })));
+    await tick(100);
+    expect(text()).toMatch(/On until .*\d/);
+    expect(text()).not.toContain('Nobody is told');
+  });
+  it('the chip speaks of lost signal only to a phone that lost it', async () => {
+    await mount({ pending: 1 });
+    const chip = (): string | undefined => $('[data-testid=at-sea]')?.textContent ?? undefined;
+    await tick(5000);
+    expect(chip()).toBeUndefined();
+    await tick(1500);
+    expect(chip()).toBe('Still sending 1');
+    await act(async () => mem.world.set((w) => ({ ...w, pending: 0 })));
+    await tick(3000);
+    expect(chip()).toBeUndefined();
+    await act(async () => mem.world.set((w) => ({ ...w, online: false, pending: 2 })));
+    await tick(1000);
+    expect(chip()).toBeUndefined();
+    await tick(1500);
+    expect(chip()).toMatch(/^At sea/);
+    await act(async () => mem.world.set((w) => ({ ...w, online: true })));
+    expect(chip()).toBe('Back in signal · sending 2');
   });
   it('acts on the address once and cleans it', async () => {
     await mount({ search: 'wheel=1&keep=2' });

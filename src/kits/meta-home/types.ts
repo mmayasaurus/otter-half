@@ -74,9 +74,14 @@ export interface MeDoc {
   touchCursor: string | null;
   napShare: boolean | null;
   tuck: { day: DayKey; reason: TuckReason } | null;
+  /** When the nap I chose myself ends; my float doc may show a longer one while a quiet tide runs. */
+  napUntil: number | null;
+  /** The day a welcome-back moment belongs to, until it is closed. */
+  welcomeDay: DayKey | null;
 }
 
 // ---- otter art -------------------------------------------------------------------------------------------
+/** `hold-left` is the left otter of a pair, reaching to the right; `hold-right` the right one, reaching to the left. */
 export type HomePose =
   | 'float' | 'wave' | 'hug' | 'cheer' | 'paws-up' | 'nap-blanket' | 'sleep-kelp' | 'hold-left' | 'hold-right';
 export type HomeFace = 'content' | 'happy' | 'tender' | 'cheeky' | 'sleepy';
@@ -92,6 +97,8 @@ export interface OtterArtProps {
   onTap?(): void;
 }
 export interface OtterArt {
+  /** Half the distance between the centres of two otters holding paws, as a share of `size`. Default: PlainOtter's. */
+  holdReach?: number;
   Otter(p: OtterArtProps): ReactElement;
   Backdrop?(p: { timeOfDay: TimeOfDay; children?: ReactNode }): ReactElement;
   playCall?(call: TouchId, o?: { volume?: number; memberId?: MemberId }): void;

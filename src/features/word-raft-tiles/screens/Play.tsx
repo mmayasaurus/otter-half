@@ -225,9 +225,10 @@ export function Play({ game, view, words, recapPath, otherTurn, hasSolo }: PlayP
     if (!import.meta.env.DEV) return;
     const { lex } = words;
     const hook = {
-      /** Lays out the n-th best play; false when there is none. */
+      /** Lays out the n-th best play; false when there is none, null before the dictionary is here. */
       arrange: async (n = 0) => {
-        const move = lex && searchMoves(live.current.state, lex, { limit: n + 1 }).moves[n]?.move;
+        if (!lex) return null;
+        const move = searchMoves(live.current.state, lex, { limit: n + 1 }).moves[n]?.move;
         if (move) live.current.act({ type: 'load', move });
         return Boolean(move);
       },

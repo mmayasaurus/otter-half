@@ -2,7 +2,7 @@
 import { memo } from 'react';
 import { LABEL } from '@/core/copy';
 import { t } from '../logic';
-import { Isolate } from '../model/probes';
+import { Isolate, Render } from '../model/probes';
 import { useHomeModel } from '../model/useHomeModel';
 import { port } from '../port';
 import { Hint } from './parts';
@@ -18,7 +18,7 @@ export const WelcomeSlot = memo(function WelcomeSlot() {
   const { active, slot, dismissFallback } = model.welcome;
   return (
     <>
-      {active && slot && <Isolate label="welcome back">{slot()}</Isolate>}
+      {active && slot && <Isolate label="welcome back"><Render of={slot} /></Isolate>}
       {active && !slot && !guests.includes(WELCOME_KIT) && (
         <div data-testid="welcome-fallback"><Hint action={LABEL.gotIt} onAction={dismissFallback}>{t('welcome.fallback')}</Hint></div>
       )}

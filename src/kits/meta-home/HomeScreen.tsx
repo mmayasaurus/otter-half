@@ -118,8 +118,10 @@ function Float({ me }: { me: Person }) {
           <h1 className="sr-only">{t('title.float')}</h1>
           <LiveLine />
           <Header />
-          <AtSeaChip />
-          <Otters />
+          <div className="relative">
+            <Otters />
+            <AtSeaChip />
+          </div>
           <Coach id="otters" />
           <Greeting />
           <WelcomeSlot />

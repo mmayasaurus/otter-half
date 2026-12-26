@@ -5,7 +5,7 @@ import { msToNextBoundary, nextFloat, normalizeFloat } from '../logic';
 import { port } from '../port';
 import type { FloatDoc } from '../types';
 import { report } from '../touch/sendTouch';
-import { readMe } from './useMe';
+import { patchMe, readMe } from './useMe';
 
 export function useFloats(): { mine: FloatDoc | null; theirs: FloatDoc | null; loading: boolean } {
   const p = port();
@@ -27,6 +27,7 @@ function writeFloat(patch: Partial<Pick<FloatDoc, 'nap' | 'veil'>>): void {
 
 /** An explicit "that's me for today" with nap sharing on. */
 export function napUntil(until: number): void {
+  patchMe({ napUntil: until });
   writeFloat({ nap: { on: true, until } });
 }
 
@@ -45,7 +46,7 @@ export function useHonestFloat(presenceShared: boolean | null): void {
       if (!alive) return;
       const now = p.now();
       const prev = normalizeFloat(me, p.db.get<FloatDoc>(COLL.float, me));
-      const next = nextFloat(prev, { nowMs: now, quietUntil, lastQuietUntil: last.current, presenceShared, napShare: readMe().napShare });
+      const next = nextFloat(prev, { nowMs: now, quietUntil, lastQuietUntil: last.current, presenceShared, napShare: readMe().napShare, chosenNapUntil: readMe().napUntil });
       if (quietUntil !== null && quietUntil > now) last.current = quietUntil;
       else if (next) last.current = null;
       if (next) writeFloat(next);

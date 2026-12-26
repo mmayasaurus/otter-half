@@ -11,7 +11,7 @@ export { isComplete, pillarOf, PILLAR_ORDER, selectTodaySet } from './todaySet';
 export type { TodayEntry } from './todaySet';
 export { createTouchEngine } from './touchEngine';
 export type { TouchEngine, TouchEngineDeps, TouchNoticeOut } from './touchEngine';
-export { advanceCursor, appendSeq, CODE_TOUCH, TOUCH_CODE, touchDayId, unplayedTouches } from './touchLog';
+export { advanceCursor, appendSeq, CODE_TOUCH, heardCursor, TOUCH_CODE, touchDayId, unplayedTouches } from './touchLog';
 export type { ReplayPlan } from './touchLog';
 export { IDLE, touchReducer } from './touchReducer';
 export type { TouchEvent } from './touchReducer';

@@ -36,7 +36,7 @@ export function Folder(): ReactNode {
   });
   const empty = !settled.length && !visits.length;
   return (
-    <RpgScreen title={say(T.folder)} subtitle={say(partnerId ? T.folderTotal : T.folderTotalAlone, { n: total })} onBack={nav.back} regionId="pebble-harbor" tint={TINT} party={view} {...(names ? { names } : {})}>
+    <RpgScreen title={say(T.folder)} {...(total > 0 ? { subtitle: say(partnerId ? T.folderTotal : T.folderTotalAlone, { n: total }) } : {})} onBack={nav.back} regionId="pebble-harbor" tint={TINT} party={view} {...(names ? { names } : {})}>
       {empty && packs === 'loading' ? <RpgNotice kind="loading" /> : empty ? (
         <EmptyState icon={<FrayMascot mood="asleep" size={96} />} title={say(T.folderEmpty)} body={say(T.folderEmptyHint)} />
       ) : (

@@ -5,7 +5,7 @@ import { Heart } from 'lucide-react';
 import { useNav } from '@/core/nav';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useMySetting } from '@/core/services';
-import { Button, cx, EmptyState, OtterAvatar, Screen } from '@/core/ui';
+import { Button, cx, EmptyState, IconButton, OtterAvatar, Screen } from '@/core/ui';
 import { SwipeStack, type Vote } from '@/kits/us-seal-kit';
 import { FilterChips, OfflineLine, toggled } from '../components/bits';
 import { DateCardFace } from '../components/DateCardFace';
@@ -92,7 +92,7 @@ export function Deck({ scout }: { scout: string | null }): ReactElement {
   return (
     <Screen
       title="The Deck" subtitle="Only mutual yeses are ever shown"
-      actions={<Button size="sm" variant="ghost" icon={Heart} onClick={() => setYeses('sealed')}>My yeses</Button>}
+      actions={<IconButton label="My yeses" icon={Heart} variant="soft" onClick={() => setYeses('sealed')} />}
       headerExtra={<FilterChips label="Deal me" options={DECK_CHIPS} on={chips} onToggle={toggle} />}
     >
       <OfflineLine />
