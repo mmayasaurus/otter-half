@@ -10,7 +10,7 @@ import type { Member } from '@/core/sdk';
 import { useToday } from '@/core/services';
 import { Button, Card, Chip, IconButton, Screen, Section, SegmentedControl, TextField, UiRoot } from '@/core/ui';
 import {
-  RepeatPicker, addDays, balanceOf, completeRepeat, describeRepeat, formatMoney, keysBetween, liveDocs, nameId, normalizeName,
+  RepeatPicker, addDays, balanceOf, completeRepeat, describeRepeat, formatMoney, keyBetween, liveDocs, nameId, normalizeName,
   parseMoney, parseQuickAdd, patchKeepingPrev, restore, softDelete, sortByPos, splitShares, useLosingEdit, useRecentlyRemoved,
 } from '..';
 import type { QuickAddContext, QuickAddResult, RepeatRule } from '..';
@@ -136,13 +136,17 @@ function Shared() {
   const rows = useMemo(() => sortByPos(liveDocs(docs).filter((d) => typeof d.data.pos === 'string').map((d) => ({ id: d.id, ...d.data }))), [docs]);
   const removed = useRecentlyRemoved<Row>(COLL);
   const add = (results: QuickAddResult[]): void => {
-    const keys = keysBetween(rows.at(-1)?.pos ?? null, null, results.length);
-    results.forEach((r, i) => {
-      void db.merge(COLL, nameId('demo', r.title), {
-        name: r.title, pos: keys[i], detail: detailOf(r), addedBy: { [me.id]: now() }, deletedAt: null, deletedBy: null,
+    let last = rows.at(-1)?.pos ?? null;
+    const waiting = new Set(rows.map((r) => r.id));
+    for (const r of results) {
+      const id = nameId('demo', r.title);
+      const place = waiting.has(id) ? {} : { pos: (last = keyBetween(last, null)) }; // already waiting: stays put
+      waiting.add(id);
+      void db.merge(COLL, id, {
+        name: r.title, ...place, detail: detailOf(r), addedBy: { [me.id]: now() }, deletedAt: null, deletedBy: null,
         ...(r.qty === undefined ? {} : { qtyBy: { [me.id]: r.qty } }),
       });
-    });
+    }
   };
   return (
     <Bench

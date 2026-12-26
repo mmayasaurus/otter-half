@@ -107,6 +107,21 @@ describe('useDeal', () => {
     expect(JSON.stringify(db.list(shard))).not.toMatch(/mute|auto/i);
   });
 
+  it('keeps to what the dealing phone ruled out when the other phone swaps', async () => {
+    await prepare(['deck-kitchen-table']);
+    const pool = { seed: 'x', packs: ['deck-kitchen-table'], maxDepth: 2 as const, forms: ['text' as const] };
+    const ids: string[] = [];
+    for (let p = dealOne(pool); p; p = dealOne({ ...pool, exclude: ids })) ids.push(p.id);
+    const allowed = ids.slice(0, 2);
+    await open(ANN, { ...pool, exclude: ids.slice(2) });
+    const b = await open(BEN, null);
+    const first = b.now.cards[0]!.prompt.id;
+    tick();
+    await act(async () => void b.now.swap(0));
+    const second = b.now.cards[0]!.prompt.id;
+    expect([first, second].every((id) => allowed.includes(id))).toBe(true);
+  });
+
   it('veils a held card on a muted topic instead of replacing it', async () => {
     const a = await open(ANN, kitchen);
     await act(async () => a.now.hold(0));
@@ -253,6 +268,33 @@ describe('written questions', () => {
     const later = await hook(() => useCustomPrompts());
     expect(later.now.mine[0]!.usedAt).toBeGreaterThan(0);
     await expect(later.now.remove(id)).rejects.toThrow(/already been dealt/);
+  });
+
+  it('go back to waiting when the other phone\'s deal wins the slot', async () => {
+    const who = await hook(() => useCustomPrompts());
+    let id = '';
+    await act(async () => { id = await who.now.add(good, { for: 'ben', depth: 1 }); });
+    let at = ref;
+    let deal = await open(ANN, null, at);
+    for (let i = 20; i <= 31 && deal.now.cards[0]?.source !== 'custom'; i += 1) {
+      at = { scope: 'c', day: `2026-12-${i}` };
+      deal = await open(ANN, { ...daily, mix: { custom: true } }, at);
+    }
+    expect(deal.now.cards[0]!.source).toBe('custom');
+    const slot = deal.now.slot;
+    expect(data('us-prompt-kit.custom', id)).toMatchObject({ usedSlot: slot });
+    // Ben was offline, dealt something else for the same day and has already answered it
+    const other = (await loadPrompt('ds-001'))!;
+    actAs(BEN);
+    await act(async () => {
+      await db.set(shard, `${slot}.b.b`, { ...data(shard, `${slot}.b.a`), at: 1, cards: [{ prompt: other, source: 'pack' }] });
+      await db.set(shard, `${slot}.h0.b`, { k: 'hold', slot, index: 0, at: 2, promptId: other.id });
+    });
+    const after = await open(ANN, null, at);
+    expect(after.now.cards[0]!.prompt.id).toBe('ds-001');
+    await until(() => data('us-prompt-kit.custom', id).usedAt === undefined, 'the question to be waiting again');
+    expect(data('us-prompt-kit.custom', id)).not.toHaveProperty('usedSlot');
+    expect(data('us-prompt-kit.custom', id)).not.toHaveProperty('passedAt');
   });
 
   it('checks length, author and the cap of fifty', async () => {

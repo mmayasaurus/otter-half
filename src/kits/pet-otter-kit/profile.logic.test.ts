@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { kelpCount, kelpStalks, waterlineAt } from './FloatBackdrop';
-import { callTones, OTTER_CALLS, voiceSemitones } from './calls';
+import { callParts, OTTER_CALLS, voiceSemitones } from './calls';
 import { COATS } from './palette';
 import { defaultDraft, docFromDraft, movedOn, provisionalProfile, pronounPatch, readProfile, sameMirror, toMemberLook, validateDraft } from './profile.logic';
 import { nextName } from './CreatorPanel';
@@ -95,8 +95,8 @@ describe('calls', () => {
   it('are ten, fit their stated length, and shift as a whole', () => {
     expect(OTTER_CALLS).toHaveLength(10);
     for (const c of OTTER_CALLS) {
-      for (const t of callTones(c.id)) expect(t.at + t.seconds).toBeLessThanOrEqual(c.seconds + 1e-9);
-      expect(callTones(c.id, 2)[0]!.hz).toBeCloseTo(callTones(c.id)[0]!.hz * 2);
+      for (const t of callParts(c.id)) expect(t.at + t.seconds).toBeLessThanOrEqual(c.seconds + 1e-9);
+      expect(callParts(c.id, 2)[0]!.hz).toBeCloseTo(callParts(c.id)[0]!.hz * 2);
     }
   });
 });

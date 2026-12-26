@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { haptics, sfx, useReducedMotion } from '@/core/fx';
+import { sfx, useReducedMotion } from '@/core/fx';
 import { Button } from '@/core/ui';
 import { copy } from './copy';
 import { createExpiry, useServerCountdown } from './countdown';
+import { buzz } from './fx';
 import { FloatingOtter, Hourglass, PauseGlyph } from './glyphs';
 import './play.css';
 
@@ -63,7 +64,7 @@ export function RoundTimer({ endsAt, warnAt = 10, onExpire, calm, onFinish, tota
     if (call) setHeard(call);
     if (seconds > 0 && seconds <= warnAt) {
       sfx.play('tick', { volume: 0.4 });
-      if (seconds <= 3) haptics.light();
+      if (seconds <= 3) buzz('light');
     }
   }, [endsAt, seconds, armed, warnAt]);
 

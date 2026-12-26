@@ -1,46 +1,90 @@
-import { describe, expect, it } from 'vitest';
-import { SETTLE_MS, initialSync, stepSync, syncDelay, type SyncInput } from './sync-logic';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RETRY_MS, createSyncStore } from './sync-logic';
 
-const at = (over: Partial<SyncInput> = {}): SyncInput => ({ loaded: true, online: true, syncing: false, now: 1000, ...over });
+const C = 'x.answers';
+function setup(online = true) {
+  const net = { online, cb: (): void => {}, asked: [] as { coll: string; answer: (ok: boolean) => void; fail: () => void }[] };
+  const store = createSyncStore({
+    online: () => net.online,
+    onConnection: (cb) => { net.cb = cb; return () => {}; },
+    refresh: (coll) => new Promise((resolve, reject) => { net.asked.push({ coll, answer: resolve, fail: () => reject(new Error('signed out')) }); }),
+  });
+  const turn = (on: boolean): void => { net.online = on; net.cb(); };
+  const settle = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
+  return { net, store, turn, settle };
+}
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
 
-describe('synced', () => {
-  it('a hook mounted on a live, loaded collection is current at once', () => {
-    expect(initialSync(at()).synced).toBe(true);
+describe('sync store', () => {
+  it('is current only once the server has answered', async () => {
+    const { net, store, settle } = setup();
+    const cb = vi.fn();
+    store.watch(C, cb);
+    expect(store.isCurrent(C)).toBe(false);
+    net.asked[0]!.answer(true);
+    await settle();
+    expect(store.isCurrent(C)).toBe(true);
+    expect(cb).toHaveBeenCalledTimes(1);
   });
-  it('waits for the first load and for a refresh that is still running', () => {
-    let s = initialSync(at({ loaded: false }));
-    expect(s.synced).toBe(false);
-    s = stepSync(s, at({ syncing: true }));
-    expect(s.synced).toBe(false);
-    s = stepSync(s, at());
-    expect(s.synced).toBe(true);
+  it('asks once however many hooks watch, and not again when a screen is reopened', async () => {
+    const { net, store, settle } = setup();
+    const off = store.watch(C, () => {});
+    store.watch(C, () => {})();
+    net.asked[0]!.answer(true);
+    await settle();
+    off();
+    store.watch(C, () => {});
+    expect(net.asked).toHaveLength(1);
+    expect(store.isCurrent(C)).toBe(true);
   });
-  it('is never current offline, even with a loaded cache', () => {
-    const s = initialSync(at({ online: false }));
-    expect(s.synced).toBe(false);
-    expect(syncDelay(s, at({ online: false }))).toBeUndefined();
+  it('keeps collections apart', async () => {
+    const { net, store, settle } = setup();
+    store.watch(C, () => {});
+    store.watch('y.answers', () => {});
+    net.asked[1]!.answer(true);
+    await settle();
+    expect([store.isCurrent(C), store.isCurrent('y.answers')]).toEqual([false, true]);
   });
-  it('my own writes in flight do not take it away again', () => {
-    const s = initialSync(at());
-    expect(stepSync(s, at({ syncing: true }))).toBe(s);
+  it('is never current offline; losing the connection resets it and the next one asks again', async () => {
+    const { net, store, turn, settle } = setup(false);
+    const cb = vi.fn();
+    store.watch(C, cb);
+    expect(net.asked).toHaveLength(0);
+    turn(true);
+    net.asked[0]!.answer(true);
+    await settle();
+    turn(false);
+    expect(store.isCurrent(C)).toBe(false);
+    expect(cb).toHaveBeenCalledTimes(2);
+    turn(true);
+    expect(store.isCurrent(C)).toBe(false);
+    expect(net.asked).toHaveLength(2);
   });
-  it('losing the connection resets it, and a reconnect has to settle first', () => {
-    let s = initialSync(at());
-    s = stepSync(s, at({ online: false }));
-    expect(s.synced).toBe(false);
-    s = stepSync(s, at({ now: 5000 }));
-    expect(s.synced).toBe(false);
-    expect(syncDelay(s, at({ now: 5000 }))).toBe(SETTLE_MS);
-    s = stepSync(s, at({ now: 5000 + SETTLE_MS - 1 }));
-    expect(s.synced).toBe(false);
-    s = stepSync(s, at({ now: 5000 + SETTLE_MS }));
-    expect(s.synced).toBe(true);
+  it('ignores an answer that belongs to an earlier connection', async () => {
+    const { net, store, turn, settle } = setup();
+    store.watch(C, () => {});
+    turn(false);
+    turn(true);
+    net.asked[0]!.answer(true);
+    await settle();
+    expect(store.isCurrent(C)).toBe(false);
+    net.asked[1]!.answer(true);
+    await settle();
+    expect(store.isCurrent(C)).toBe(true);
   });
-  it('a refresh that outlasts the settle time still blocks it', () => {
-    let s = initialSync(at({ online: false }));
-    s = stepSync(s, at({ now: 2000, syncing: true }));
-    s = stepSync(s, at({ now: 9000, syncing: true }));
-    expect(s.synced).toBe(false);
-    expect(stepSync(s, at({ now: 9001 })).synced).toBe(true);
+  it('tries again after a failed or refused answer, but not for a screen that has gone', async () => {
+    const { net, store, settle } = setup();
+    const off = store.watch(C, () => {});
+    net.asked[0]!.answer(false);
+    await settle();
+    expect(store.isCurrent(C)).toBe(false);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
+    expect(net.asked).toHaveLength(2);
+    net.asked[1]!.fail();
+    await settle();
+    off();
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
+    expect(net.asked).toHaveLength(2);
   });
 });

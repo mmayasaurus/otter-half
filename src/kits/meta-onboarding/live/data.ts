@@ -1,7 +1,6 @@
 // Documents, rewards, notices, feed and days, on the SDK and the meta facades.
 import { useMemo } from 'react';
-import { db, useCollection } from '@/core/sdk';
-
+import { ConflictError, OfflineError, connection, db, useCollection, type Json } from '@/core/sdk';
 import { rewards } from '@/core/rewards';
 import { deviceZone } from '@/core/services';
 import { feed } from '@/core/feed';
@@ -14,6 +13,18 @@ const ID = 'meta-onboarding';
 
 const toStored = <T,>(d: { id: string; data: T; private: boolean; createdBy: string; locked: boolean }): StoredDoc<T> =>
   ({ id: d.id, data: d.data, private: d.private, createdBy: d.createdBy, ...(d.locked ? { locked: true } : null) });
+
+const SETTLE_MS = 5000;
+/** The document once my own writes to it are confirmed, so that its revision can be compared. */
+async function settled<T>(coll: string, id: string): Promise<ReturnType<typeof db.get<T>>> {
+  if (!db.get(coll, id)?.pending) return db.get<T>(coll, id);
+  if (!connection.get().online) throw new OfflineError();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([db.flush(), new Promise((done) => { timer = setTimeout(done, SETTLE_MS); })]);
+  clearTimeout(timer);
+  if (db.get(coll, id)?.pending) throw new OfflineError();
+  return db.get<T>(coll, id);
+}
 
 export const docs: DocPort = {
   use<T>(coll: string) {
@@ -30,6 +41,21 @@ export const docs: DocPort = {
   del: (coll, id) => db.del(coll, id),
   update: async <T extends object>(coll: string, id: string, fn: (cur: T | undefined) => T | undefined) =>
     void (await db.update<T>(coll, id, (cur) => fn(cur ?? undefined))),
+  makePrivate: async <T extends object>(coll: string, id: string, as: { id: string; data: T }, allowed: (cur: T) => boolean) => {
+    for (let attempt = 0; ; attempt++) {
+      const doc = await settled<T>(coll, id);
+      if (!doc?.data || !allowed(doc.data)) return false;
+      try {
+        await db.batch([
+          { op: 'del', coll, id, opts: { ifRev: doc.rev } },
+          { op: 'set', coll, id: as.id, data: JSON.parse(JSON.stringify(as.data)) as Json, opts: { private: true } },
+        ]);
+        return true;
+      } catch (err) {
+        if (!(err instanceof ConflictError) || attempt >= 3) throw err; // the cache now holds what won: look again
+      }
+    }
+  },
 };
 
 export const money: MoneyPort = {

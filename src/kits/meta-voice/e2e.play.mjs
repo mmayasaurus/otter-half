@@ -46,6 +46,8 @@ export default async function ({ a, b, shot, step, expect }) {
     await expect(a.getByText('Ready to sail.')).toBeVisible();
     await a.getByLabel('Your line').fill('{partner} forgot to play');
     await expect(a.getByText('blame-partner')).toBeVisible();
+    await a.getByLabel('Your line').fill('Your partner is waiting');
+    await expect(a.getByText('blame-partner')).toBeVisible();
   });
   await step('Plain words and solo change the bank at once', async () => {
     await b.getByRole('tab', { name: 'Line bank' }).click();
@@ -53,9 +55,16 @@ export default async function ({ a, b, shot, step, expect }) {
     await expect(b.getByText('Saved for when Alex surfaces.')).toBeVisible();
     await expect(b.getByText('Tucked away.')).toBeVisible();
     await b.getByRole('switch', { name: 'Nobody has joined yet' }).click();
-    await b.getByRole('switch', { name: 'Plain words' }).click();
     await expect(b.getByText('Saved for later.', { exact: true })).toBeVisible();
+    await b.getByRole('switch', { name: 'Plain words' }).click();
+    await expect(b.getByTestId('sent')).toHaveText('Saved. It can be opened any time.');
+    await expect(b.getByText('Saved for later.', { exact: true })).toHaveCount(0);
     await expect(b.getByText('Tucked away.')).toHaveCount(0);
+    await b.getByRole('button', { name: 'offline', exact: true }).click();
+    await expect(b.getByText('No signal', { exact: true })).toBeVisible();
+    await expect(b.getByText('At sea', { exact: true })).toHaveCount(0);
+    await b.getByRole('button', { name: 'confirm', exact: true }).click();
+    await expect(b.getByText('Delete this?', { exact: true })).toBeVisible();
   });
   await shot('copy-desk');
   await step('everything still talks with no signal', async () => {

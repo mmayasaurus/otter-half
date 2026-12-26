@@ -38,6 +38,24 @@ async function tap(page, cell) {
   await page.mouse.click(p.x, p.y);
 }
 
+/** Plays a move that is known to chain five times and returns the chain badges that appeared, in order. */
+async function fiveChain(page) {
+  await open(page, 'level=free&seed=12&hint=600000');
+  await page.evaluate(() => {
+    globalThis.__badges = [];
+    new MutationObserver((list) => {
+      for (const m of list) for (const node of m.addedNodes) {
+        const badge = /[\u00d7x](\d+)/.exec(node.textContent ?? '');
+        if (badge) globalThis.__badges.push(Number(badge[1]));
+      }
+    }).observe(document.querySelector('[data-testid="sg-board"]'), { childList: true, subtree: true });
+  });
+  expectTrue(await sg(page, 'play', { a: 3, b: 4 }), 'the five-chain move is legal');
+  await still(page);
+  return { badges: await page.evaluate(() => globalThis.__badges), beats: await sg(page, 'beats') };
+}
+function expectTrue(value, what) { if (!value) throw new Error(`expected: ${what}`); }
+
 export default async function ({ a, b, step, shot, expect, allowErrors }) {
   await step('the same seed opens the same board on both phones', async () => {
     await open(a, 'level=free&seed=21&hint=600000');
@@ -66,7 +84,7 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
       expect(await sg(to, 'score')).toBe(await sg(from, 'score'));
     }
     expect(shifts).toBe(2);
-const shown = async (page) => (await page.getByTestId('sg-status').innerText()).split(' · ').slice(0, 3);
+    const shown = async (page) => (await page.getByTestId('sg-status').innerText()).split(' · ').slice(0, 3);
     expect((await shown(a)).join(' · ')).toBe((await shown(b)).join(' · '));
   });
   await shot('after-ten');
@@ -169,6 +187,12 @@ const shown = async (page) => (await page.getByTestId('sg-status').innerText()).
     await still(a);
   });
 
+  await step('a chain of five shows a badge for every link and cheers at three and five', async () => {
+    const seen = await fiveChain(a);
+    expect(seen.badges).toEqual([2, 3, 4, 5]);
+    expect(seen.beats).toEqual(['chain3', 'chain5']);
+  });
+
   await step('bigger glyphs and calm effects are personal', async () => {
     await b.getByRole('switch', { name: 'Bigger glyphs' }).click();
     await b.getByRole('switch', { name: 'Calm effects' }).click();
@@ -178,6 +202,12 @@ const shown = async (page) => (await page.getByTestId('sg-status').innerText()).
     await a.getByTestId('sg-board').scrollIntoViewIfNeeded();
   });
   await shot('b-bigger-glyphs');
+
+  await step('calm effects keep every badge and beat of the same chain', async () => {
+    const seen = await fiveChain(b);
+    expect(seen.badges).toEqual([2, 3, 4, 5]);
+    expect(seen.beats).toEqual(['chain3', 'chain5']);
+  });
 
   await step('with B offline, A plays a level to the end without an error', async () => {
     allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|Failed to load resource/);

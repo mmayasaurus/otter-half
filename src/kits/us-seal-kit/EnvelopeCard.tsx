@@ -38,7 +38,6 @@ export function EnvelopeCard({ envelope: e, look, size = 'card', onOpen, onPress
     <button type="button" aria-label={words.spoken} onClick={canRead ? onOpen : onPress} data-envelope-state={e.state}
       className={cx(
         'w-full min-w-0 rounded-card bg-surface text-ink shadow-card transition-transform duration-150 active:scale-[0.98]',
-        
         ready && 'border-[2.5px] border-(--oh-select)',
         row ? 'flex min-h-16 items-center text-left gap-3 px-3 py-2' : 'flex min-h-[188px] flex-col items-center gap-1 px-3 pt-3 pb-3 text-center',
       )}>

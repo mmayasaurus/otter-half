@@ -74,13 +74,13 @@ function LateResults({ run, late }: { run: RunResult; late: RunOutcome }) {
   return <ResultsScreen result={run} outcome={found} onRetry={noop} onExit={noop} />;
 }
 
-function ShellScene({ paused: start = false, context, link, children }: {
-  paused?: boolean; context?: RunResult['context']; link?: VersusLink<unknown, unknown>; children?: ReactNode;
+function ShellScene({ paused: start = false, saved, context, link, children }: {
+  paused?: boolean; saved?: boolean; context?: RunResult['context']; link?: VersusLink<unknown, unknown>; children?: ReactNode;
 }) {
   const [paused, setPaused] = useState(start);
   return (
     <ArcadeShell
-      gameId={GAME} paused={paused} onPausedChange={setPaused} onQuit={noop} howTo={HOW_TO} context={context} link={link} onRestart={noop}
+      gameId={GAME} paused={paused} onPausedChange={setPaused} onQuit={noop} howTo={HOW_TO} context={context} link={link} saved={saved} onRestart={noop}
       hud={<Hud score={12400} best={15200} timerMs={83_400} moves={31} spec={spec} />}
     >
       <div className="flex h-full items-center justify-center text-ink-2">{children ?? 'The board goes here.'}</div>
@@ -148,7 +148,11 @@ const SCENES: Record<string, () => ReactNode> = {
     { id: 'live', title: 'Side by side', blurb: 'Best of three on the same planks.', model: 'live-versus', badge: 'New', needsPartnerOnline: true, onSelect: noop },
     { id: 'moon', title: 'Moonlit stack', blurb: 'Stack by lantern light.', model: 'async-coop', disabledReason: 'Opens after your tenth sprint.', onSelect: noop },
   ]} /></SignedIn>,
+  'lobby-bare': () => <SignedIn><ArcadeLobby gameId="arcade-memory-mosaic" howTo={HOW_TO} modes={[
+    { id: 'together', title: 'One table', blurb: 'Build it side by side.', model: 'live-coop', onSelect: noop },
+  ]} /></SignedIn>,
   shell: () => <ShellScene />,
+  'paused-saved': () => <ShellScene paused saved />,
   paused: () => <ShellScene paused />,
   'paused-daily': () => <ShellScene paused context={{ kind: 'daily', raftDay: '2026-12-25' }} />,
   holding: () => <HoldingYourSpot status="partner-away" awayReason="silent" onKeepWaiting={noop} onContinueSolo={noop} onSaveForLater={noop} />,

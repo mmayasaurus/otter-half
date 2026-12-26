@@ -153,6 +153,17 @@ export function makePhone(server: FakeServer, options: PhoneOptions = {}): Phone
       if (offline) throw new OfflineError();
       if (session) server.cas(session.raft, coll, id, session.member, fn as (cur: object | undefined) => object | undefined);
     },
+    makePrivate: async <T extends object>(coll: string, id: string, as: { id: string; data: T }, allowed: (cur: T) => boolean) => {
+      if (offline) throw new OfflineError();
+      if (!session) return false;
+      const { raft: at, member } = session;
+      let may = false;
+      server.cas(at, coll, id, member, (cur) => { may = cur !== undefined && allowed(cur as T); return may ? cur : undefined; });
+      if (!may) return false;
+      server.drop(at, coll, id);
+      server.put(at, coll, as.id, as.data, member, { private: true });
+      return true;
+    },
   };
 
   const receipt = (key: string, pay: { shells: number; pearls: number; bondXp: number } | null): RewardReceipt => {
@@ -233,6 +244,7 @@ export function makePhone(server: FakeServer, options: PhoneOptions = {}): Phone
         bump();
         return ok(undefined);
       },
+      linkPhone: async () => (offline ? no('offline') : ok({ code: 'WAVE2TJQ', expiresAt: server.now + 10 * 60_000 })),
       leaveSoloRaft: async () => {
         if (offline) return no('offline');
         const r = row();

@@ -78,5 +78,3 @@ export const FACES: Record<OtterFace, FaceDef> = {
 
 export const FACE_IDS = Object.keys(FACES) as OtterFace[];
 
-/** Every element kind the face renderer can draw. There is deliberately no tear, sweat, shiver or frown. */
-export const FACE_ELEMENTS = ['eye', 'lid', 'brow', 'mouth', 'tongue', 'blush', 'freckle', 'glint', 'zzz'] as const;

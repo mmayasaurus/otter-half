@@ -32,6 +32,9 @@ export function ConfirmBody({ onDone, onPhase }: { onDone(): void; onPhase?(answ
   if (!crew || !partner) return null;
 
   const yes = () => run(async () => {
+    // Said before the write: saving the answer ends "is this due?", and a sheet that closes for that moment
+    // unmounts this body, then opens again asking the same question.
+    onPhase?.(true);
     const res = await confirmYes(env);
     if (res.kind === 'gone') return onDone();
     if (res.kind === 'saved') return setPhase({ kind: 'saved' });

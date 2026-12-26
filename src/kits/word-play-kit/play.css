@@ -406,4 +406,6 @@ button.wpk-chip::after { content: ''; position: absolute; inset: -6px 0; }
 [data-mark='anchored'] > .wpk-knot { background: var(--oh-primary-ink); }
 /* On an anchored pebble the owner's bar rides above the notch, with a pale edge so any colour shows on the fill. */
 [data-mark='anchored'] > .wpk-ownerbar { bottom: 17%; filter: drop-shadow(0 0 1px var(--oh-surface)) drop-shadow(0 0 0.5px var(--oh-surface)); }
+/* …and stops short of a value, which sits at the same height there. */
+[data-mark='anchored'] > .wpk-ownerbar:has(~ .wpk-value) { right: 38%; }
 .wpk-tile > .wpk-letter[data-wide='true'] ~ .wpk-value { right: 10%; bottom: 10%; font-size: 20cqw; }

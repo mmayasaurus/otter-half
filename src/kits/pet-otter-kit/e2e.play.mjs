@@ -113,6 +113,27 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     await expect.poll(() => a.evaluate((id) => window.otterKit.session.space.members.find((m) => m.id === id).otter.coat, idB), patient).toBe('midnight');
   });
 
+  await step('all ten calls sound, and none of them with sound switched off', async () => {
+    await a.getByTestId('title').click(); // audio waits for a gesture
+    await a.evaluate(() => window.otterKit.setSound(true));
+    await expect.poll(() => a.evaluate(() => window.otterKit.sfx.unlock()), patient).toBe(true);
+    const heard = () => a.evaluate(async (id) => {
+      const { OTTER_CALLS, playOtterCall, sfx } = window.otterKit;
+      const out = [];
+      for (const c of OTTER_CALLS) {
+        await new Promise((r) => { setTimeout(r, 1300); }); // let the last one ring out
+        const before = sfx.voices;
+        playOtterCall(c.id, { memberId: id });
+        if (sfx.voices > before) out.push(c.id);
+      }
+      return out;
+    }, idA);
+    expect(await heard()).toHaveLength(10);
+    await a.evaluate(() => window.otterKit.setSound(false));
+    expect(await heard()).toEqual([]);
+    await a.evaluate(() => window.otterKit.setSound(true));
+  });
+
   await step('a tap is a tap on that otter, and everything survives a reload', async () => {
     await a.getByRole('button', { name: 'Kombu' }).first().click();
     expect(await a.title()).toBe(`tapped ${idA}`);

@@ -31,8 +31,10 @@ async function carryOn(page) {
 
 export default async function ({ a, b, shot, step, expect, goto, reload, allowErrors }) {
   allowErrors(/\b(400|401|404|410)\b/); // a wrong code is refused; a phone that signs out asks once more
-  // meta-economy's overlay still writes "seen" while the session is going away.
-  allowErrors((text) => /Not signed in/.test(text) && text.includes('/kits/meta-economy/'));
+  // Two of the neighbours' leftovers while a session goes away (docs/requests/meta-onboarding--signout-writes.md):
+  // meta-economy's overlay still writes "seen", and the SDK sends once more on the closing socket.
+  allowErrors((text) => /Not signed in/.test(text) && /\/kits\/meta-economy\/|\bmarkSeen\b/.test(text));
+  allowErrors('WebSocket is already in CLOSING or CLOSED state');
   let code = '';
   const at = (page, want) => expect.poll(() => path(page), { timeout: 30_000 }).toBe(want);
 

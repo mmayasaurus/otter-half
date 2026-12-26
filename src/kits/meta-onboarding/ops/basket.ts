@@ -84,14 +84,15 @@ export async function tuck(env: Env, kind: BasketKind, opts: { late?: boolean } 
 export async function untuck(env: Env, kind: BasketKind): Promise<boolean> {
   const raft = mustRaft(env);
   const { coll, id } = place(kind, raft.me);
-  if (basketOf(readBasket(env, raft.me)).openedAt !== undefined) return false;
-  const doc = env.docs.get<BasketDoc | FirstAnswerDoc>(coll, id)?.data;
-  const body = bodyOf(kind, doc);
-  if (!body) return false;
-  // Put a mark on it first: this write loses if the receiver opened it a moment ago.
-  if (!(await change(env, kind, body))) return false;
-  await env.docs.set(coll, draftId(id), toDoc(body, raft.me), { private: true });
-  await env.docs.del(coll, id);
+  const partner = partnerIn(raft);
+  const isOpen = (): boolean => basketOf(readBasket(env, raft.me)).openedAt !== undefined
+    || (kind === 'answer' && partner !== undefined && answerDoc(env, partner.id) !== undefined);
+  const body = bodyOf(kind, env.docs.get<BasketDoc | FirstAnswerDoc>(coll, id)?.data);
+  if (!body || isOpen()) return false;
+  // One step on the server, which loses if the receiver opened it a moment ago.
+  const out = await env.docs.makePrivate<BasketDoc | FirstAnswerDoc>(coll, id, { id: draftId(id), data: toDoc(body, raft.me) },
+    (cur) => !('openedAt' in cur && cur.openedAt) && !isOpen());
+  if (!out) return false;
   if (kind === 'answer') await env.docs.merge(COLL.journey, JOURNEY_ID, { firstQuestionId: null });
   return true;
 }
@@ -112,7 +113,17 @@ export async function handOver(env: Env): Promise<number> {
   return n;
 }
 
-/** Receiver only. The mark is a merge, so it can never wipe out a change that landed in the same instant. */
+/** Compare-and-set, so it never wipes out a change that landed in the same instant; at sea the mark waits in the queue. */
+async function markOpened(env: Env, kind: 'note' | 'gift', openedAt: number): Promise<void> {
+  try {
+    await env.docs.update<BasketDoc>(COLL.basket, kind, (cur) => (cur && !cur.openedAt ? { ...cur, openedAt } : undefined));
+  } catch (error) {
+    if (!isOffline(error)) throw error;
+    await env.docs.merge(COLL.basket, kind, { openedAt });
+  }
+}
+
+/** Receiver only. */
 export async function openBasket(env: Env, grantItem?: (ref: string, to: string) => Promise<void>): Promise<void> {
   const raft = mustRaft(env);
   const from = partnerIn(raft);
@@ -120,7 +131,7 @@ export async function openBasket(env: Env, grantItem?: (ref: string, to: string)
   const docs = readBasket(env, from.id);
   const at = env.device.now();
   for (const kind of ['note', 'gift'] as const) {
-    if (docs[kind] && !docs[kind].openedAt) await env.docs.merge(COLL.basket, kind, { openedAt: at });
+    if (docs[kind] && !docs[kind].openedAt) await markOpened(env, kind, at);
   }
   if (docs.gift?.giftId && !docs.gift.openedAt && grantItem) {
     const ref = docs.gift.giftId;

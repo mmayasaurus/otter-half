@@ -11,30 +11,30 @@ describe('Tap Race rules', () => {
 
   it('counts a tap for whoever sent it', () => {
     let s = initRace({ players: ['a', 'b'] });
-    s = reduceRace(s, tap, { from: 'a', elapsed: 100 });
-    s = reduceRace(s, tap, { from: 'b', elapsed: 120 });
-    s = reduceRace(s, tap, { from: 'a', elapsed: 300 });
+    s = reduceRace(s, tap, { from: 'a', at: 100 });
+    s = reduceRace(s, tap, { from: 'b', at: 120 });
+    s = reduceRace(s, tap, { from: 'a', at: 300 });
     expect(s.taps).toEqual({ a: 2, b: 1 });
   });
 
   it('counts the very first tap at time zero', () => {
-    const s = reduceRace(initRace({ players: ['a'] }), tap, { from: 'a', elapsed: 0 });
+    const s = reduceRace(initRace({ players: ['a'] }), tap, { from: 'a', at: 0 });
     expect(s.taps.a).toBe(1);
   });
 
   it('ignores accidental double taps, strangers and taps after the bell', () => {
     let s = initRace({ players: ['a', 'b'] });
-    s = reduceRace(s, tap, { from: 'a', elapsed: 500 });
-    const same = reduceRace(s, tap, { from: 'a', elapsed: 500 + MIN_TAP_GAP_MS - 1 });
+    s = reduceRace(s, tap, { from: 'a', at: 500 });
+    const same = reduceRace(s, tap, { from: 'a', at: 500 + MIN_TAP_GAP_MS - 1 });
     expect(same).toBe(s);
-    expect(reduceRace(s, tap, { from: 'b', elapsed: 501 }).taps.b).toBe(1);
-    expect(reduceRace(s, tap, { from: 'zed', elapsed: 600 })).toBe(s);
-    expect(reduceRace(s, tap, { from: 'a', elapsed: RACE_MS })).toBe(s);
+    expect(reduceRace(s, tap, { from: 'b', at: 501 }).taps.b).toBe(1);
+    expect(reduceRace(s, tap, { from: 'zed', at: 600 })).toBe(s);
+    expect(reduceRace(s, tap, { from: 'a', at: RACE_MS })).toBe(s);
   });
 
   it('has no result until ten seconds of play, then names the winner', () => {
     let s = initRace({ players: ['a', 'b'] });
-    s = reduceRace(s, tap, { from: 'b', elapsed: 100 });
+    s = reduceRace(s, tap, { from: 'b', at: 100 });
     expect(raceResult(s, { elapsed: RACE_MS - 1 })).toBeNull();
     expect(raceResult(s, { elapsed: RACE_MS })).toEqual({ winner: 'b', taps: { a: 0, b: 1 } });
   });

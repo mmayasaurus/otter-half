@@ -142,7 +142,9 @@ One column, no page scroll. The shell gives about 436 px of View at 360 × 640. 
 `layout = { multiStep: true, minViewPx: 410 }`. The primary label stays **End turn**.
 
 - **Do not pass `sortButton` or `onReorder` to `Hand`.** Either one adds a 44 px toolbar and the hand grows to 218 px, which does not
-  fit. The strip's button calls `sortBy` from `useHandOrder(matchId + '.' + me + '.' + view.no, cards)`, alternating suits and ranks.
+  fit. The strip's button calls `sortBy` from `const order = useHandOrder(matchId + '.' + me, view.hands[me])`, alternating suits and ranks.
+  The key has no deal number, so the choice lasts the whole match. Give the hook the **full** hand and filter afterwards
+  (`cards={order.ordered.filter(inHandNow)}`): fed the drafted-down hand, it would mark every card I pick back up as new.
   Without `onReorder`, dragging a card up still works.
 - **Why the shore fits.** A hand can only be 11 cards wide while I have laid nothing, so only the partner's row is showing. In about 4,000 measured hands
   there were never more than six melds, three a side. If a row wraps (long runs, large text), the shore scrolls inside itself,
@@ -176,7 +178,12 @@ interface Draft { melds: CardId[][]; lays: { card: CardId; meld: number }[]; out
 ```
 
 `handNow` = my hand minus every card in the draft. The shore shows `view.table` with the draft applied; drafted cards have a dashed
-outline and the label "not sent yet". A meld index counts `view.table` first, then `draft.melds`.
+outline and the label "Not sent yet". A meld index counts `view.table` first, then `draft.melds`.
+
+**The dashed outline is ours to draw:** `MeldRow` has no prop for it. `Shore.tsx` lays one absolutely positioned,
+`pointer-events-none`, `aria-hidden` layer over the shore. In a layout effect (and on resize) it finds each drafted card by `[data-tc-card]` inside
+the shore and draws one dashed `border-accent` box around each run of neighbouring drafted cards, with a single small "Not sent yet" pill
+on the first box. Melds stay in their one `MeldRow` per side, so animator zones and `{ zone, card }` references keep working.
 
 **The contextual button**, first match wins:
 
@@ -197,7 +204,9 @@ what *is* a meld, never what I *should* do: no nudge, no pulse, no warning when 
 1. **Draw.** Tap a pile: `propose({ t: 'draw' }, { direct: true })` or `propose({ t: 'take' }, { direct: true })`. Commits at once.
 2. **Meld.** Lift cards, tap **Meld**. An invalid group keeps its cards lifted, and `why` says what is wrong (4.9).
 3. **Tuck on.** With cards lifted, every meld that would accept *all* of them glows (`highlight`). Tap it and they go on, in an order that
-   works: for a run, nearest card first. Tapping a meld that does not glow calls `why`.
+   works: for a run, nearest card first. Tapping a meld that does not glow calls `why`. The kit makes such a meld inert (a `span`, not a
+   button), so the shore's wrapper has one `onClick`: when the target is not inside a `button` but is inside a `[data-tc-card]`, look up the meld
+   holding that card and explain. With nothing lifted, omit `highlight`, or gesture 5 has nothing to tap.
 4. **Let one go.** With one card lifted, tap the discard pile or **Let it go**. Dragging a card up does the same.
 5. **Change my mind.** Tap a drafted meld to take it back; tap a meld carrying my drafted lay-offs to take those back. With an
    untouched shore, tapping does nothing.
@@ -212,15 +221,21 @@ When a drafted meld goes, higher meld indexes shift down by one. The function is
 `propose({ t: 'end', … })`; on any change it proposes again; if it stops being complete it calls `cancel()`. Compare by `moveKey` and never
 propose the same move twice from an effect: a repeated `propose` commits.
 
-**Clearing the draft: get this right.** `proposed` turns to `null` for three different reasons. Use these two rules:
+**Clearing the draft: get this right.** `proposed` turns to `null` when I cancel, when the bar's **Undo** is pressed, *and* as soon as a commit
+starts, before anyone knows whether it will land. So `proposed === null` alone says nothing. Use these two rules:
 
-- When `proposed` goes to `null`, the View did not call `cancel()` itself (keep a ref), and `interactive` is true, clear the draft. That covers the bar's
-  **Undo**, a stale commit and a refused move.
-- When `view.no`, `view.turns` or `view.phase` changes, clear the draft. That covers a commit that landed. Until then `interactive` is
-  false, so the draft stays on the shore and nothing jumps back into the hand for a frame.
+- **The position moved on.** Store `at = view.no + '.' + view.turns + '.' + view.phase` in the draft when its first card goes in. While rendering, a draft whose
+  `at` differs from the current one counts as empty; a layout effect then really empties it, so a later **Take it back** does not bring the old one to
+  life. This covers a commit that landed, and nothing is drawn twice for a frame.
+- **The proposal was dropped.** Keep a ref `offered`: true when the View calls `propose({ t: 'end', … })`, false when it calls `cancel()` or the draft empties. In an effect on
+  `[proposed, interactive]`: if `offered`, `proposed === null` and `interactive` is true, empty the draft. This covers the bar's **Undo**, and a stale or refused
+  commit, where `proposed` went to `null` earlier, while `interactive` was still false.
+
+While a commit is on its way `interactive` is false and neither rule applies, so the arrangement stays on the shore. When a commit fails for want of
+signal the shell puts `proposed` back, so the draft stays too, ready for **Try again**.
 
 **Cards that cannot go.** The card just taken from the pile may be laid down, tucked on or kept, but not let go in the same turn. It keeps the "new" mark
-until the turn ends. Choosing it as the discard calls `why`.
+until the turn ends: `newest={view.took ?? order.newest}`, because the hook's own mark fades after four seconds. Choosing it as the discard calls `why`.
 
 **The dead end.** I take 5♥ while holding only 5♠, and tuck the 5♠ on. Now 5♥ is my only card and may not go back. **End turn** stays
 off and `why` says: "That leaves only the card you just picked up. Keep another one back." There is always a legal turn: every hand has at least one
@@ -233,14 +248,17 @@ other card after drawing.
 | Ordinary End turn | **End turn** and **Undo** | **Take it back** until the partner has looked |
 | End turn that empties my hand, or uses up the stock | **End turn** with "Can't be taken back" | none |
 
+In solo the Tide draws straight after my End turn, and a draw cannot be unwound, so **Take it back** is normally gone at once. That is as intended.
+
 ### 3.6 The hand panel
 
-When a hand ends, its events play in at most 3 s at 1× (section 8), then `onPlayed()` is called. The **hand panel** then covers the
+When a hand ends, its events play inside the time budget of section 8 (about 2 s at 1×), then `onPlayed()` is called. The **hand panel** then covers the
 View area (not the turn bar, header or menu). It is local UI, not a shell sheet.
 
 - **Rule for opening:** keep `shownNo` in a ref, initialised on mount to `view.last?.no ?? 0`. When `playing` is null, `phase` is
   not `'catchup'`, the match is not over, and `view.last` has a higher `no`, open the panel and set `shownNo`. This covers my own finish,
   Catch-up, a skipped Catch-up and several hands in one run. A reload does not reopen it; **Last hand** does.
+  Work out "should be open" while rendering, not in a passive effect, or the next hand shows for a frame before the panel covers it.
 - **Contents:** headline (6.4); the cards left over as `CardChips` (both hands if the stock ran out); the sum; `RaceTrack` to the
   target with the previous scores; who goes first next.
 - **Button:** **Deal me in** when it opened by itself, **Back to the table** from **Last hand**. **Deal me in** plays the new deal once,
@@ -455,6 +473,9 @@ Set `last`, push to `lines`, event `done`. The match then ends if the seat that 
 (reason `worn-deck`: higher score wins, level is a draw). Otherwise deal `no + 1` with a `deal` event. **Whoever scored deals, so the other partner goes first.**
 After a level dry hand the other seat than last time goes first.
 
+*The seat does not always flip here.* If my End turn runs the stock dry and my partner has the lower total, they score and I go first again. Then `toMove` is still me, no "your turn"
+is sent, and I may play on; my partner's next Catch-up holds the dry hand and my new turn together. The panel rule of 3.6 already handles this.
+
 ### 4.7 Why a match always ends
 
 Taking discards never shrinks the stock, so two stubborn players could trade cards for ever. A hand is therefore called dry after 120 End turns
@@ -472,8 +493,8 @@ so tests use `maxCommits: 14400`. People should never meet either limit; both ha
 | `end` that leaves cards in my hand, with stock left and `turns < 119` | false | **End turn**; **Take it back** until the partner has looked |
 | `end` that empties my hand, or with `stock.length === 0`, or with `turns >= 119` | true | needs the button; final |
 
-`take` uncovers nothing by itself. It is marked true because the shell commits at once only for `reveals` moves with `direct: true`; marked false, taking a card would need a
-second tap while drawing one would not. An ordinary End turn shows the *partner* my cards but never tells the *mover* anything new, so undoing it is
+`take` uncovers nothing by itself; making it final is a choice. Both piles then follow one rule ("a card you've drawn is drawn"), nobody can try a card on, watch
+their groups re-form and put it back, and a partner in the match never sees a card leave the pile and return. `direct: true` commits either move at once, whatever `reveals` says. An ordinary End turn shows the *partner* my cards but never tells the *mover* anything new, so undoing it is
 fair until the partner has looked. This is the same narrow reading of Core §4.1 rule 7 that Gin Rummy uses.
 
 ### 4.9 Messages
@@ -676,7 +697,9 @@ All through `@/core/fx` and the kit's `useCardAnimator(comfort.speed)`; duration
 - **Playing events.** Follow Shell §3.5: `view` is the position before the commit while `playing` is set. Use `usePlayEvents`, call `anim.release()` in a layout effect when `view` changes, and pass
   `quiet: true` for anything that is not my own commit.
 - **My own End turn is already on the shore.** When the batch is mine, skip its `meld`, `lay` and `discard` events and animate only what follows them. After Catch-up or for the partner's batch, play them all.
-- **Time budget.** Core's watchdog allows 1,500 + 350 × events ms. Partner melds take 350 ms, lay-offs 250 ms, a discard 250 ms, the count at the end at most 1,200 ms.
+- **Time budget.** The shell's watchdog (Shell §3.5 rule 4) allows 1,500 + 350 × events ms, divided by the speed, never more than 6 s; past it the View loses its last frames. Partner melds take 350 ms, lay-offs
+  250 ms, a discard 250 ms, the count at the end at most 1,200 ms. The tightest case, `discard`, `done`, `deal`, then uses about 1.5 s of its 2.55 s. The new deal is not part of the batch: its flight starts
+  from **Deal me in**, so `onPlayed()` does not wait for it.
 
 | Event | Zones |
 |---|---|
@@ -695,7 +718,8 @@ All through `@/core/fx` and the kit's `useCardAnimator(comfort.speed)`; duration
 ## 9. Accessibility and settings
 
 - **Never colour alone.** Suits are shapes; groups are bracketed; whose melds is row plus solid or dotted bar; a tuck-on target has a ring *and* is the only tappable meld; unsent cards have a dashed outline *and* a label.
-- **Real controls.** Piles, strip buttons, melds and panel buttons are at least 44 px in each direction; hand cards follow the kit's strip rule. Names: "Stock, 24 cards. Draw.", "Run: seven, eight, nine of spades. Robin's. Tuck the ten of spades on."
+- **Real controls.** Piles, strip buttons, melds and panel buttons are at least 44 px in each direction; hand cards follow the kit's strip rule. Names come from the kit: "Stock, 24 cards. Draw.", "Run: seven of spades, …". A meld's name cannot carry its owner or what a tap does,
+  so the row's `label` says whose melds they are ("Robin's melds") and, when cards are lifted, the View announces which melds take them: "Ten of spades fits one of Robin's melds."
 - **Groups are spoken.** A focusable, visually hidden summary beside the hand: "One meld: three sevens. Others: king of diamonds, two of hearts. In hand 33." It is not a live region.
 - **Live region.** The shell reads each `describe` line once. Local steps are announced briefly by the View: "Three sevens ready. Not sent yet." Opening the hand panel moves focus to its headline; closing returns it to the hand.
 - **No drag needed.** All of it works by tap and by keyboard: arrows in the hand, Enter to lift, Tab to the strip button, the melds and **End turn**.
@@ -726,7 +750,8 @@ All through `@/core/fx` and the kit's `useCardAnimator(comfort.speed)`; duration
 13. **No leaks.** At every step of scenario 12 before the end, no `data-tc-card` on Robin's page is a card in Sam's hand that was not taken from the pile, and the reverse; each `session.view` holds only `HIDDEN` for the other hand and the
     stock; turn documents contain `d` for stock draws.
 14. Killing and reopening the app after a draw shows the same drawn card, an empty draft and an open turn.
-15. An ordinary End turn can be taken back until the partner's Catch-up has finished, and the partner then never learns of it. Draws, takes and the turn that ends a hand cannot.
+15. A stale or refused End turn, and the bar's **Undo**, return every drafted card to the hand; an offline one keeps the arrangement. No card is ever drawn twice or missing for a frame.
+    An ordinary End turn can be taken back until the partner's Catch-up has finished, and the partner then never learns of it. Draws, takes and the turn that ends a hand cannot.
 16. In a longer match the hand panel appears once on each phone, **Deal me in** deals the next hand, a reload does not reopen it, and the next hand never flashes before it closes.
 17. Solo works in airplane mode at all three levels and resumes mid-turn after a reload. Changing my hidden cards in a test does not change the Tide's decision.
 18. At 360 × 640, 390 and 430 px, in both themes, an 11-card hand, both piles, one row of melds, the strip and the turn bar are visible with no page scroll and no clipped index. With three melds a side and eight cards in hand, every meld is
@@ -805,7 +830,7 @@ Also: with the stock *and* pile empty before the discard, the hand is dry at onc
 - `encode` and `decode` round-trip for every listed move and for R1 to R16; `reveals` for each row of 4.8.
 - `bonus` with `out`, `rummy` (doubled, then added) and `dry` (not added). Next first seat after each kind of finish. Both match ends. Deal n is the same whatever happened before it.
 - `viewFor`: idempotent; hides the other hand, stock and tally; `legalMoves(viewFor(s, seat), seat)` equals `legalMoves(s, seat)`.
-- `draft`: `settle` drops a stranded lay-off and re-indexes after a drafted meld goes; `targetsFor` with one card, two chained cards, and two ends; a draft's `toMove` is accepted by `apply` for 500 random drafts.
+- `draft`: a draft made at another position counts as empty; `settle` drops a stranded lay-off and re-indexes after a drafted meld goes; `targetsFor` with one card, two chained cards, and two ends; a draft's `toMove` is accepted by `apply` for 500 random drafts.
 - `whyNotMeld`: each row of 4.9, and null exactly when `meldKind` is not null.
 - `summary`: each feat's boundary; merged score rows; both phones choose the same headline.
 - **Fuzz:** `fuzzSelfPlay` with `maxCommits: 14400`: 40 matches of One hand and 40 of Seven cards with doubling (about 7 s and 16 s in the reference run; lower the second to 15 if the suite feels slow). Random play does go out here, so scoring is exercised. Invariant: 52 distinct
@@ -834,7 +859,7 @@ The core, bot and cards kits were built when this was written; the shell kit was
 | The shell skips its `session.legal` check for `layout.multiStep` (Shell §4.6 step 2). **This game depends on it.** | Stop and file a request to the shell. Listing every arrangement is not practical. |
 | `propose(m, { direct: true })` commits an `explicit` move at once. | The pile proposes and the turn bar confirms. One extra tap a turn. |
 | The bar shows **End turn** disabled when there is no proposal. | The strip's button and captions already say what is missing; nothing else changes. |
-| An ordinary End turn may have `reveals: false` (4.8). | Return true; drop checklist item 15's first sentence and the **Take it back** rows. |
+| An ordinary End turn may have `reveals: false` (4.8). | Return true; drop checklist item 15's "can be taken back" sentence and the **Take it back** rows. |
 | Core strips `secret` for all but `event.seat`, and seals state, events and the undo copy. | Stop: this is the game's privacy. Raise it with core. |
 | Core accepts the `one-hand` preset once its row is added. | Ship it as a chip in Our Rules ("Play to: One hand") until the row lands. |
 | A small `Pile` with an action label is about 117 px tall, and `Hand` without a toolbar 174 px for eleven cards. Worked out from the kit's source, not measured in a browser. | Measure first. If short of room, drop the pile's `label` text in favour of its action before shrinking anything tappable. |

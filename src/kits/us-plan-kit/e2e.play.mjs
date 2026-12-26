@@ -53,6 +53,13 @@ export default async function ({ a, b, shot, step, expect, reload, pair, allowEr
     await shot('pasted');
   });
 
+  await step('adding a name that is already waiting leaves the row where it is', async () => {
+    const before = await names(a);
+    await box(b).fill('Oats, honey');
+    await box(b).press('Enter');
+    await expect.poll(async () => (await names(a)).map((n) => n.toLowerCase())).toEqual([...before.map((n) => n.toLowerCase()), 'honey']);
+  });
+
   await step('offline the bar adds as always, and the row arrives later', async () => {
     allowErrors(/ERR_INTERNET_DISCONNECTED|Failed to fetch|WebSocket|net::/);
     await a.context().setOffline(true);
@@ -92,6 +99,15 @@ export default async function ({ a, b, shot, step, expect, reload, pair, allowEr
       await expect(p.locator('[data-title]')).toHaveText(won === 'Oat milk' ? 'Milk (2 L)' : 'Oat milk');
       await expect(restore(p)).toHaveCount(0);
     }
+  });
+
+  await step('touching up your own title twice is no clash', async () => {
+    for (const text of ['Oat milk 1 L', 'Oat milk 2 L']) {
+      await a.getByLabel('Shared title').fill(text);
+      await a.getByRole('button', { name: 'Save' }).click();
+      await expect(b.locator('[data-title]')).toHaveText(text);
+    }
+    for (const p of [a, b]) await expect(p.getByRole('button', { name: /· Restore$/ })).toHaveCount(0);
   });
 
   await step('after a reload everything is still there, in order', async () => {

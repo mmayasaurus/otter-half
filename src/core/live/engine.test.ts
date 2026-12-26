@@ -772,3 +772,123 @@ describe('LiveEngine — housekeeping', () => {
     expect((view(b).state as Race & { blob: string }).blob.length).toBe(5000);
   });
 });
+
+describe('LiveEngine — nobody is left stranded', () => {
+  it('the guest can go back to the lobby after a round when the host has already left', () => {
+    const { a, b } = playing();
+    run(ROUND_MS + 200);
+    expect(view(b)).toMatchObject({ phase: 'ended', isHost: false });
+    a.stop();
+    run(100);
+    b.reset();
+    run(50);
+    expect(view(b)).toMatchObject({ phase: 'lobby', isHost: true, state: null, result: null, partnerConnected: false });
+    // … and when the partner comes back, the two of them can play again.
+    const a2 = make('amy', 'bo');
+    a2.start();
+    run(100);
+    a2.setReady(true);
+    b.setReady(true);
+    run(3200);
+    expect(view(a2).phase).toBe('playing');
+    expect(view(b)).toMatchObject({ phase: 'playing', solo: false });
+  });
+
+  it('a partner who says hello and vanishes before hosting does not leave me waiting for ever', () => {
+    const b = make('bo', 'amy');
+    b.start();
+    hub.transport('amy').send({ t: 'hi', i: 'gone', c: [0, null, null, 0], r: -1, q: 0, n: 1 });
+    run(20);
+    expect(view(b)).toMatchObject({ phase: 'idle', isHost: false });
+    run(5000);
+    expect(view(b)).toMatchObject({ phase: 'lobby', isHost: true, partnerConnected: false });
+    b.startRound({ solo: true });
+    run(3100);
+    expect(view(b)).toMatchObject({ phase: 'playing', solo: true });
+  });
+
+  it('a session opened in the background does not pretend to be there', () => {
+    const a = make('amy', 'bo');
+    a.start();
+    run(1000);
+    const b = make('bo', 'amy');
+    b.setVisible(false);
+    b.start();
+    run(100);
+    expect(view(a).partnerConnected).toBe(false);
+    b.setVisible(true);
+    run(50);
+    expect(view(a).partnerConnected).toBe(true);
+    expect(view(b)).toMatchObject({ phase: 'lobby', partnerConnected: true });
+  });
+});
+
+describe('LiveEngine — when an input was made', () => {
+  const stamped = (log: Array<{ from: string; at: number; elapsed: number }>): Extra['reduce'] => (s, _input, ctx) => {
+    log.push({ from: ctx.from, at: ctx.at, elapsed: ctx.elapsed });
+    return { ...s, taps: { ...s.taps, [ctx.from]: s.taps[ctx.from] + 1 } };
+  };
+
+  it('inputs that arrive bunched together keep the moment they were made', () => {
+    const log: Array<{ from: string; at: number; elapsed: number }> = [];
+    const { b } = playing({ reduce: stamped(log) });
+    hub.setLatency(200);
+    const first = b.elapsed();
+    b.send({ tap: 1 });
+    run(100);
+    hub.setLatency(100); // the second message catches up with the first: both land in the same instant
+    b.send({ tap: 1 });
+    run(300);
+    expect(log).toHaveLength(2);
+    expect(log[1].elapsed).toBe(log[0].elapsed);
+    expect(log[0].at).toBeCloseTo(first, -1);
+    expect(log[1].at - log[0].at).toBeGreaterThanOrEqual(95);
+  });
+
+  it('a stamp from the future or the past of that player is pulled into range', () => {
+    const log: Array<{ from: string; at: number; elapsed: number }> = [];
+    const { a } = playing({ reduce: stamped(log) });
+    run(1000);
+    const x = (hub.sentBy('amy').filter((m) => (m as { t: string }).t === 's').pop() as { x: string }).x;
+    hub.transport('bo').send({ t: 'i', x, n: 1, d: [{ tap: 1 }, { tap: 1 }, { tap: 1 }, { tap: 1 }], e: [500, 100, 999_999, 'soon'] });
+    run(20);
+    expect(log.map((l) => l.at)).toEqual([500, 500, log[2].elapsed, log[3].elapsed]);
+    expect(log[2].elapsed).toBeLessThanOrEqual(a.elapsed());
+    expect(view(a).state!.taps.bo).toBe(4);
+  });
+
+  it('the host and a solo player see at === elapsed', () => {
+    const log: Array<{ from: string; at: number; elapsed: number }> = [];
+    const a = make('amy', null, { reduce: stamped(log) });
+    a.start();
+    a.startRound({ solo: true });
+    run(3500);
+    a.send({ tap: 1 });
+    expect(log).toHaveLength(1);
+    expect(log[0].at).toBe(log[0].elapsed);
+  });
+});
+
+describe('LiveEngine — the last moment', () => {
+  it('the final state on the guest is the host\'s, without unconfirmed predictions on top', () => {
+    const { a, b } = playing({}, { predict: true });
+    hub.dropWhen((m) => (m as { t: string }).t === 'i');
+    b.send({ tap: 1 });
+    expect(view(b).state!.taps.bo).toBe(1);
+    a.end({ winner: 'amy' });
+    run(50);
+    expect(view(b)).toMatchObject({ phase: 'ended', result: { winner: 'amy' } });
+    expect(view(b).state!.taps).toEqual(view(a).state!.taps);
+  });
+
+  it('end() from the guest does not overtake inputs that are still queued', () => {
+    const { a, b } = playing({}, { inputHz: 1 });
+    b.send({ tap: 1 });
+    b.send({ tap: 1 });
+    b.send({ tap: 1 });
+    b.end({ winner: 'bo' });
+    run(50);
+    expect(view(a)).toMatchObject({ phase: 'ended', result: { winner: 'bo' } });
+    expect(view(a).state!.taps.bo).toBe(3);
+  });
+});

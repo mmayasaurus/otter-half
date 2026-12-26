@@ -117,6 +117,8 @@ export interface PendingInput<I> {
   /** Guest-side sequence number, starting at 1 in each stream. */
   n: number;
   input: I;
+  /** Guest-side play clock (ms) when the input was made. */
+  at: number;
 }
 
 /** Drop the inputs the host has acknowledged. */
@@ -125,16 +127,18 @@ export function dropAcked<I>(pending: readonly PendingInput<I>[], acked: number)
 }
 
 /** The guest's view: the newest snapshot with the not-yet-acknowledged inputs replayed on top. */
-export function replay<S, I>(base: S, pending: readonly PendingInput<I>[], apply: (state: S, input: I) => S): S {
+export function replay<S, I>(base: S, pending: readonly PendingInput<I>[], apply: (state: S, pending: PendingInput<I>) => S): S {
   let state = base;
-  for (const p of pending) state = apply(state, p.input);
+  for (const p of pending) state = apply(state, p);
   return state;
 }
 
-/** Rough wire size of a value in bytes (UTF-16 code units of its JSON — close enough for budgeting). */
+const utf8 = new TextEncoder();
+
+/** Wire size of a value: the UTF-8 bytes of its JSON, which is what the channel's limit counts. */
 export function jsonSize(value: unknown): number {
   try {
-    return JSON.stringify(value)?.length ?? 0;
+    return utf8.encode(JSON.stringify(value) ?? '').length;
   } catch {
     return Number.POSITIVE_INFINITY;
   }

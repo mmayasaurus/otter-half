@@ -12,7 +12,7 @@ import type {
   ClockTime, LocalDay, QuickAddContext, QuickAddKind, QuickAddResult, QuickAddToken, RepeatRule, Unit, Who,
 } from '../types';
 import {
-  AFTER_DONE_TAILS, BLOCKED_AFTER_NUMBER, BLOCKED_AFTER_WEEKDAY, DAY_WORDS, MEASURE_UNITS, MONTHS,
+  AFTER_DONE_TAILS, BLOCKED_AFTER_NUMBER, BLOCKED_AFTER_WEEKDAY, DAY_ABSORBERS, DAY_WORDS, MEASURE_UNITS, MONTHS,
   REPEAT_UNIT_WORDS, REPEAT_WORDS, TIME_ABSORBERS, TIME_WORDS, TIME_WORD_LEADERS, UNIT_WORDS, UNTIL_WORDS,
   WEEKDAY_FULL, WEEKDAY_LEADERS, WEEKDAY_SEPARATORS, WEEKDAY_SHORT, WHO_BOTH, WHO_ME, WHO_PARTNER,
 } from './lexicon';
@@ -551,7 +551,7 @@ function takeDay(line: Line, ctx: QuickAddContext): LocalDay | undefined {
       const led = dayAt(line, i + 2, ctx);
       if (led) return led;
     }
-    if (w === 'on' || w === 'by' || w === 'due') return dayAt(line, i + 1, ctx);
+    if (DAY_ABSORBERS.includes(w)) return dayAt(line, i + 1, ctx);
     return dayAt(line, i, ctx);
   });
 }

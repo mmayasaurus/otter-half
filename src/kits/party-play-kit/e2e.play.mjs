@@ -120,13 +120,16 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log, al
 
   await step('take back and seal at the same instant: never half a pair', async () => {
     const seen = {};
-    for (let n = 0; n < 5; n++) {
+    const { me } = await ids(a);
+    let putBack = 0; // the delete landed after the reveal, and the kit restored the entry (its revision tells)
+    for (let n = 0; n < 8; n++) {
       const id = await start(a, 'New by step');
       await tap(card(a, 0), 'Seal');
       await see(a, 0, { canUnseal: true });
       await goto(b, `${route}?s=${id}`);
       await see(b, 0, { partnerSealed: true });
-      await Promise.all([tap(card(a, 0), 'Take back'), tap(card(b, 0), 'Seal')]);
+      // Each time A is a little later, so that both orders happen at the server.
+      await Promise.all([a.waitForTimeout(n * 8).then(() => tap(card(a, 0), 'Take back')), tap(card(b, 0), 'Seal')]);
       await expect.poll(async () => (await facts(card(a, 0), 'step')).said).not.toBe('working');
       const { said } = await facts(card(a, 0), 'step');
       seen[said] = (seen[said] ?? 0) + 1;
@@ -135,11 +138,12 @@ export default async function ({ a, b, shot, step, expect, reload, goto, log, al
         for (const p of [a, b]) await see(p, 0, { revealed: true });
         await see(a, 0, { mine: 'a0', partner: 'b0' });
         await see(b, 0, { mine: 'b0', partner: 'a0' });
+        if ((await cached(a, `${id}.0.${me}`)).rev > 1) putBack += 1;
       }
       await tap(a, 'Withdraw');
       await round(a, { said: 'too-late' });
     }
-    log('outcomes', seen);
+    log('outcomes', seen, 'put back after a reveal', putBack);
   });
 
   await step('sealed as one: B learns nothing until A has answered everything', async () => {

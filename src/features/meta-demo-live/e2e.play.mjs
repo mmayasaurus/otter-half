@@ -51,8 +51,8 @@ export default async function ({ a, b, shot, step, expect, open }) {
   });
   await shot('lobby-partner-elsewhere');
 
-  await step('B joins: both are in one lobby and see each other get ready', async () => {
-    await b.getByRole('button', { name: /Tap Race/ }).click();
+  await step('B taps the invitation: both are in one lobby and see each other get ready', async () => {
+    await b.getByRole('button', { name: /wants to play Tap Race/ }).click();
     await expect(a.getByTestId('live-lobby')).toHaveAttribute('data-scene', 'gather');
     await expect(b.getByTestId('live-lobby')).toHaveAttribute('data-scene', 'gather');
     await ready(a).click();

@@ -187,27 +187,30 @@ const trees = new WeakMap<Dictionary, WordTree>();
 function wordTree(dict: Dictionary): WordTree {
   const cached = trees.get(dict);
   if (cached) return cached;
-  const children: number[] = new Array(26).fill(0);
-  const kind = [0];
+  const listed: { word: Word; what: number }[] = [];
+  let letters = 0;
   for (let length = 4; length <= dict.maxLength; length++) {
     for (const word of dict.words(length)) {
       const what = dict.isDenied(word) ? DENIED : isExpected(dict, word) ? EXPECTED : 0;
       if (!what) continue;
-      let node = 0;
-      for (let i = 0; i < word.length; i++) {
-        const slot = node * 26 + word.charCodeAt(i) - 97;
-        if (!children[slot]) {
-          children[slot] = kind.push(0) - 1;
-          for (let k = 0; k < 26; k++) children.push(0);
-        }
-        node = children[slot];
-      }
-      kind[node] = what;
+      listed.push({ word, what });
+      letters += length;
     }
   }
-  const tree = {
-    children: Int32Array.from(children), kind: Uint8Array.from(kind), seen: new Int32Array(kind.length), stamp: 0,
-  };
+  // Every letter needs at most one node, so the arrays are as large as they can ever get from the start.
+  const children = new Int32Array((letters + 1) * 26);
+  const kind = new Uint8Array(letters + 1);
+  let size = 1;
+  for (const { word, what } of listed) {
+    let node = 0;
+    for (let i = 0; i < word.length; i++) {
+      const slot = node * 26 + word.charCodeAt(i) - 97;
+      if (!children[slot]) children[slot] = size++;
+      node = children[slot];
+    }
+    kind[node] = what;
+  }
+  const tree = { children: children.slice(0, size * 26), kind: kind.slice(0, size), seen: new Int32Array(size), stamp: 0 };
   trees.set(dict, tree);
   return tree;
 }

@@ -11,7 +11,7 @@ import { asPartyError, background, runtime } from './runtime';
 import type { Runtime } from './runtime';
 import { buildEntry, draftEntries, draftSteps, stepView } from './sealed-logic';
 import type { AnySealed, StepDocs } from './sealed-logic';
-import { needSession, readSession, sessionOf } from './session-docs';
+import { needSession, sessionOf } from './session-docs';
 import { allSteps, sortedUnique, stepsOf } from './session-logic';
 import { markWatchedOn } from './sessions';
 import { PartyError } from './types';
@@ -120,8 +120,20 @@ export async function unsealOn(rt: Runtime, sid: string, step: number, as?: Memb
   const perSession = s.reveal === 'per-session';
   const own = (perSession ? d.ownPack : d.own) as unknown as Doc<Json>;
   const key = perSession ? packSeal(sid) : stepSeal(sid, step);
+  const mine = stepsOf(s.sealed, me);
+  const say = (steps: number[]): BatchOp => ({ op: 'merge', coll: COLL.sessions, id: sid, patch: { sealed: { [me]: steps } } });
+  // All of it or none of it. "No answer from the server" may still mean "done", and a session that lists a step whose
+  // entry is gone could never be finished by anybody.
+  const ops: BatchOp[] = [{ op: 'del', coll: COLL.entries, id: own.id, opts: { ifRev: own.rev } }];
+  if (perSession) {
+    const e: DraftDoc['e'] = {};
+    for (const entry of (d.ownPack as Doc<PackDoc>).data.entries) if (entry.step !== step) e[String(entry.step)] = [entry];
+    ops.push({ op: 'set', coll: COLL.entries, id: draftId(sid, me), data: json({ e }), opts: { private: true } }, say([]));
+  } else {
+    ops.push(say(mine.filter((i) => i !== step)));
+  }
   try {
-    await docs.del(COLL.entries, own.id, { ifRev: own.rev });
+    await docs.batch(ops);
   } catch (err) {
     throw asPartyError(err);
   }
@@ -129,21 +141,11 @@ export async function unsealOn(rt: Runtime, sid: string, step: number, as?: Memb
   // The partner's open entry is the proof: put mine back exactly as it was and let the reveal stand.
   const after = stepDocs(rt, s, step);
   const theirs = perSession ? after.theirPack : after.their;
-  if (theirs && !theirs.locked) {
-    await docs.set(COLL.entries, own.id, own.data, sealedWith(key));
-    throw new PartyError('too-late');
-  }
-  const mine = stepsOf(readSession(rt, sid)?.sealed ?? s.sealed, me);
-  if (!perSession) {
-    await docs.merge(COLL.sessions, sid, { sealed: { [me]: mine.filter((i) => i !== step) } });
-    return;
-  }
-  const e: DraftDoc['e'] = {};
-  for (const entry of (d.ownPack as Doc<PackDoc>).data.entries) if (entry.step !== step) e[String(entry.step)] = [entry];
-  await docs.batch([
-    { op: 'set', coll: COLL.entries, id: draftId(sid, me), data: json({ e }), opts: { private: true } },
-    { op: 'merge', coll: COLL.sessions, id: sid, patch: { sealed: { [me]: [] } } },
-  ]);
+  if (!theirs || theirs.locked) return;
+  const back: BatchOp[] = [{ op: 'set', coll: COLL.entries, id: own.id, data: own.data, opts: sealedWith(key) }, say(mine)];
+  if (perSession) back.push({ op: 'del', coll: COLL.entries, id: draftId(sid, me) });
+  await docs.batch(back);
+  throw new PartyError('too-late');
 }
 
 // ---- Hooks ------------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 # arcade-seaglass-kit: the Sea Glass Engine
 
 A 7 by 8 match-three with a drifting row, as a pure engine plus the board that shows it. Used by
-`arcade-seaglass-voyage`, `arcade-tug-of-tides` and the daily's score run. The kit has no collections, posts
+`arcade-seaglass-voyage`, `arcade-seaglass-duel` (Tug of Tides) and the Daily Dip's score run. The kit has no collections, posts
 nothing and grants nothing. Import only from `@/kits/arcade-seaglass-kit`.
 
 - Rules, levels, bot and codec load in plain Node (no `@/core` at run time).
@@ -15,6 +15,7 @@ import {
   comfortMoves, CurrentMarker, MovesPill, ObjectiveBar, serializeState, sgSeed, starsFor, SwapBoard, useSwapGame, VOYAGE_LEVELS,
 } from '@/kits/arcade-seaglass-kit';
 
+// Render as <Level key={`${n}:${attempt}`} … /> so that a new level or attempt starts a new game.
 function Level({ n, attempt }: { n: number; attempt: string }) {
   const base = VOYAGE_LEVELS[n - 1];
   const level = useMemo(() => ({ ...base, moves: comfortMoves(base, 'calm') }), [base]);
@@ -27,11 +28,14 @@ function Level({ n, attempt }: { n: number; attempt: string }) {
       <MovesPill movesLeft={game.state.movesLeft} />
       {level.current && <CurrentMarker spec={level.current} movesUntil={game.state.currentIn} />}
       <SwapBoard {...game.boardProps} onBeat={cheer} />
-      {game.state.status === 'won' && !game.animating && <Result stars={starsFor(level, game.state.score)} />}
+      {game.state.status === 'won' && !game.animating && <Result stars={Math.max(1, starsFor(level, game.state.score))} />}
     </>
   );
 }
 ```
+
+A win always shows at least one star, hence the `Math.max`. Never pass your own `onStepsDone` after spreading
+`boardProps`: it replaces the hook's, and `game.animating` stays `true` for ever. Watch `game.animating` instead.
 
 Give the board the full screen width (`<Screen padded={false}>`): cells are then 49 px on a 360 px phone. It
 sizes itself from its width, 7 by 8 cells plus a 6 px frame.
@@ -51,8 +55,9 @@ if (serializeState(again.state) === packed) game.load(again.state, again.steps);
 else game.load(packed);                                        // drifted or missed a move: adopt, no animation
 ```
 
-`deserializeState` throws `SgCodecError` for a damaged string or another rules version. Catch it and close that
-board kindly.
+`deserializeState` throws `SgCodecError` (`reason`: `'format' | 'rules-version' | 'level'`) for a damaged string or
+another rules version. Catch it and close that board kindly. `useSwapGame({ initial })` and `game.load` throw the same
+error when given a string, so unpack a stored string yourself first when it may be old.
 
 ## API
 
@@ -88,7 +93,7 @@ tally.points === state.score - start.score;       // true
 
 ```ts
 serializeState(state: SgState): string            // under 1,000 characters, safe in a document field
-deserializeState(packed: string): SgState
+deserializeState(packed: string, level?: LevelDef): SgState   // a supplied level must match the stored one
 ```
 
 An unchanged bundled, generated or free-play level is stored by id. Any other level, comfort-adjusted moves
@@ -143,6 +148,7 @@ Copy: `SG_HOWTO` (seven steps), `objectiveLabel(objective)`, `describeCell(state
 
 ## Do and don't
 
+- Don't show stars for a score run: random play passes all three thresholds. Compare scores.
 - Do save from `onResolved`, and show results when `animating` turns false.
 - Do memoise a `level` you build in render, and give `useSwapGame` a `key` when the level changes: it reads
   `level` and `seed` at mount and on `restart()`.
@@ -168,7 +174,6 @@ a level and only writes the table, `.tmp/arcade-seaglass-kit/levels-table.txt`.
 
 ## Where this differs from the spec
 
-- `hintMove` on `SwapBoard` and the type `SwapGameOptions` are additions.
 - `stepsKey` defaults to `state.movesMade`, and also replays for each new list that starts with an `invalid` step,
   because an invalid move does not change `movesMade`.
 - At `currentIn === 1` the row's end tabs pulse twice and stay highlighted, and the row stays leaned 2 px. The

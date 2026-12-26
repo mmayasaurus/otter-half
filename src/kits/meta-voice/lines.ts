@@ -165,7 +165,11 @@ export const BANK = {
   // ---- toasts ------------------------------------------------------------------------------------------
   'toast.saved': { text: ['Saved.', 'Tucked away.'], calm: 'Saved.' },
   'toast.sent': { text: ['Sent.', 'Off it floats.', 'Away it goes.'], calm: 'Sent.' },
-  'toast.sentFor': { text: 'Saved for when {partner} surfaces.', solo: 'Saved for later.', calm: 'Saved for later.' },
+  'toast.sentFor': {
+    text: 'Saved for when {partner} surfaces.',
+    solo: 'Saved for later.',
+    calm: 'Saved. It can be opened any time.',
+  },
   'toast.undone': { text: ['Undone.', 'Back as it was.'], calm: 'Undone.' },
   'toast.copied': 'Copied.',
   'toast.added': { text: ['Added.', 'On it goes.'], calm: 'Added.' },
@@ -341,7 +345,7 @@ export const BANK = {
   'solo.live': 'This one is for two. You can still look around.',
   'solo.days': {
     text: 'Together Days begin when your Raft has two.',
-    calm: 'Days you both show up are counted once there are two of you.',
+    calm: 'Shared days are counted once there are two of you.',
   },
 
   // ---- confirmations: plain ----------------------------------------------------------------------------------

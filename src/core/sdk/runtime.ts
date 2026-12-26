@@ -567,13 +567,13 @@ export const db = {
     });
   },
   /**
-   * Read → fn → compare-and-set, retried on conflict (up to 5 times). Return undefined from `fn` to delete
-   * the document. Needs the server: rejects with OfflineError when it cannot be reached.
+   * Read → fn → compare-and-set, retried on conflict (up to 5 times). Return undefined from `fn` to change
+   * nothing, null to delete the document. Needs the server: rejects with OfflineError when it cannot be reached.
    */
   update<T = any>(
     coll: string,
     id: string,
-    fn: (cur: T | undefined) => T | undefined,
+    fn: (cur: T | undefined) => T | null | undefined,
     opts?: WriteOpts,
   ): Promise<Doc<T> | undefined> {
     return withEngine((e) => inTurn(`${engineName}\n${coll}\n${id}`, async () => {
@@ -586,7 +586,8 @@ export const db = {
         if (cur?.locked) throw new ApiError('forbidden', 'This document is still sealed by your partner');
         const next = fn(cur ? (cloneJson(cur.data as Json) as T) : undefined);
         let op: BatchOp;
-        if (next === undefined) {
+        if (next === undefined) return cur as Doc<T> | undefined; // nothing returned: nothing changes
+        if (next === null) {
           if (!cur) return undefined;
           op = { op: 'del', coll, id, opts: { ifRev: cur.rev } };
         } else {

@@ -3,6 +3,7 @@
 // be imported in tests and before React mounts.
 import { useCallback, useSyncExternalStore } from 'react';
 import { getPref, setPref, usePref } from '@/core/prefs';
+import { early } from './shell';
 import type { InstallState, Platform, PromptOutcome } from './types';
 
 export const PREF_INSTALL_SKIPPED = 'meta-onboarding.installSkipped';
@@ -79,17 +80,17 @@ function refresh(): void {
 }
 
 /**
- * Call once before React mounts (main.tsx). Stashes `beforeinstallprompt` (which can fire before the first
- * render) and listens for `appinstalled`. Safe to call more than once and outside a browser.
+ * Takes over the `beforeinstallprompt` that shell.ts has been listening for since the app started, and listens for
+ * `appinstalled`. Safe to call more than once and outside a browser.
  */
 export function captureInstallPrompt(): void {
   if (listening || typeof window === 'undefined') return;
   listening = true;
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault();
-    stashed = event as InstallPromptEvent;
+  early.tell = () => {
+    stashed = early.prompt as InstallPromptEvent | null;
     refresh();
-  });
+  };
+  early.tell();
   window.addEventListener('appinstalled', () => {
     installedNow = true;
     stashed = null;
@@ -108,6 +109,7 @@ export async function promptInstall(): Promise<PromptOutcome> {
   const event = stashed;
   if (!event) return 'unavailable';
   stashed = null;
+  early.prompt = null;
   refresh();
   try {
     await event.prompt();

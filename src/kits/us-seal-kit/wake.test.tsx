@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useWakeAt } from './platform';
 
 const clock = vi.hoisted(() => ({ t: 1000 }));
-vi.mock('@/core/sdk', () => ({ now: () => clock.t, db: {}, session: {}, useConnection: () => ({}) }));
+vi.mock('@/core/sdk', () => ({ now: () => clock.t, db: {}, session: {}, connection: {} }));
 vi.setConfig({ testTimeout: 60_000 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

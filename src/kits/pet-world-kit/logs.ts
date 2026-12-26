@@ -222,20 +222,24 @@ async function deliver(id: string, feature: ModuleId): Promise<ItemId[]> {
   const cove = COVE_BY_ID.get(id);
   if (!cove) return [];
   const key = `pet-world-kit:cove:${id}`;
-  const items = knownItems(cove.itemSet);
   let complete = true;
-  const given: ItemId[] = [];
-  for (const itemId of items) {
+  // The cove is revived already, so a part that fails is left for a later sync and never undoes the rest.
+  const send = async (what: string, run: () => Promise<unknown>): Promise<boolean> => {
     try {
-      await grantItem(itemId, { to: 'raft', via: 'keystone', key: `${key}:${itemId}`, quiet: true });
-      given.push(itemId);
+      await run();
+      return true;
     } catch (e) {
-      complete = false; // not marked as sent: a later sync tries again
-      console.warn(`[pet-world-kit] ${itemId} from ${id} will be sent again later`, e);
+      complete = false;
+      console.warn(`[pet-world-kit] ${what} from ${id} will be sent again later`, e);
+      return false;
     }
+  };
+  const given: ItemId[] = [];
+  for (const itemId of knownItems(cove.itemSet)) {
+    if (await send(itemId, () => grantItem(itemId, { to: 'raft', via: 'keystone', key: `${key}:${itemId}`, quiet: true }))) given.push(itemId);
   }
-  await rewards.grant({ feature, reason: 'pet.cove.revived', pearls: 1, xp: 30, key });
-  await activity.post({ feature, text: `heard back from ${cove.name}`, icon: '🏮', together: true, key });
+  await send('the Pearl', () => rewards.grant({ feature, reason: 'pet.cove.revived', pearls: 1, xp: 30, key }));
+  await send('the news', () => activity.post({ feature, text: `heard back from ${cove.name}`, icon: '🏮', together: true, key }));
   if (complete) await db.merge(COVES, id, { sent: true });
   return given;
 }

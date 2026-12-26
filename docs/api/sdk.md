@@ -117,7 +117,8 @@ async function claim(doc: Doc<{ owner?: string }>, me: string): Promise<'ok' | '
 
 4. `db.update` is read → `fn` → compare-and-set, retried up to 5 times. Calls on the same
    document from one phone run one after another. `fn` may run several times: keep it pure.
-   Return `undefined` to delete the document. Throw inside `fn` to abort (nothing is written).
+   Return `undefined` (or simply nothing) to leave the document as it is, `null` to delete it. Throw inside `fn`
+   to abort with an error (nothing is written). *Changed on 26 December:* `undefined` used to delete.
 
 ```ts
 await db.update<{ votes: string[] }>('party-example.rounds', roundId, (cur) => {

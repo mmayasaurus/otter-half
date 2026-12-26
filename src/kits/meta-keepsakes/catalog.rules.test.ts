@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Every module's Keystones, collections and number lines, judged together (spec 5, rules C1 to C5).
 import { describe, expect, it } from 'vitest';
 import { manifests } from './manifests.eager';

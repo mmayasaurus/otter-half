@@ -59,6 +59,8 @@ export interface IdentityPort {
    */
   removal: 'member' | 'restart';
   removeUnconfirmedMember(memberId: MemberId): Promise<Res<void, 'already-confirmed' | 'gone' | 'offline'>>;
+  /** A short-lived code that signs one more phone in as me. */
+  linkPhone(): Promise<Res<CodeTicket, 'offline'>>;
   leaveSoloRaft(): Promise<Res<void, 'not-solo' | 'offline'>>;
   updateMe(patch: Partial<MemberSetup>): Promise<Res<void, 'offline'>>;
   codeShape: CodeShape;
@@ -79,12 +81,17 @@ export interface DocPort {
   del(coll: string, id: string): Promise<void>;
   /** Read, change, compare-and-set, retried on conflict. `undefined` from fn leaves it alone. Needs the server. */
   update<T extends object>(coll: string, id: string, fn: (cur: T | undefined) => T | undefined): Promise<void>;
+  /**
+   * Replaces a shared document with a private one under another id, in one step. False when it is gone, or when
+   * `allowed` says no to what it holds at that moment. Needs the server.
+   */
+  makePrivate<T extends object>(coll: string, id: string, as: { id: string; data: T }, allowed: (cur: T) => boolean): Promise<boolean>;
 }
 
 // ---- rewards, notices, feed, days -----------------------------------------------------------------------
 
 export type OnboardingGrantKey =
-  | 'milestone.pairing' | 'milestone.otter-made' | 'milestone.first-touch' | 'milestone.raft-built' | 'ritual.question';
+  | 'milestone.paired' | 'milestone.otter-made' | 'milestone.first-touch' | 'milestone.raft-built' | 'ritual.question';
 export interface MoneyPort {
   grant(key: OnboardingGrantKey, sourceId: string): Promise<RewardReceipt>;
   pairHalf(key: 'pair.crate' | 'pair.question', pairId: string): Promise<RewardReceipt>;

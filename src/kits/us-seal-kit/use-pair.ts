@@ -63,7 +63,11 @@ export function useSealedPair<T extends Json>(collection: string, pairId: string
       snapshot, ctx, flush: flushSoon,
       // The socket may be between two connections; only refuse at once when the phone itself says it is offline.
       online: () => latest.current.online || (typeof navigator !== 'undefined' && navigator.onLine),
-      load: () => db.load(collection),
+      // db.load() asks the server only the first time. A refused batch brings back just the document it tripped over (the
+      // gate), so without a real reload the retry could take back a part whose partner has already sealed.
+      load: async () => {
+        if (!(await db.refresh(collection))) throw new SealError('offline');
+      },
       send: (ops) => db.batch(ops),
     };
     /** Plain plans apply in this tick; compare-and-set plans go through the retry procedure. */

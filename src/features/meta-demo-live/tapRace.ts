@@ -28,13 +28,14 @@ export function initRace({ players }: Pick<LiveInitContext, 'players'>): RaceSta
   };
 }
 
-export function reduceRace(state: RaceState, _input: RaceInput, ctx: Pick<LiveReduceContext, 'from' | 'elapsed'>): RaceState {
+export function reduceRace(state: RaceState, _input: RaceInput, ctx: Pick<LiveReduceContext, 'from' | 'at'>): RaceState {
   if (!(ctx.from in state.taps)) return state; // not in this race
-  if (ctx.elapsed >= RACE_MS) return state; // too late
-  if (ctx.elapsed - state.last[ctx.from] < MIN_TAP_GAP_MS) return state;
+  if (ctx.at >= RACE_MS) return state; // too late
+  // `at`, not `elapsed`: two honest taps can reach the host in the same instant.
+  if (ctx.at - state.last[ctx.from] < MIN_TAP_GAP_MS) return state;
   return {
     taps: { ...state.taps, [ctx.from]: state.taps[ctx.from] + 1 },
-    last: { ...state.last, [ctx.from]: ctx.elapsed },
+    last: { ...state.last, [ctx.from]: ctx.at },
   };
 }
 

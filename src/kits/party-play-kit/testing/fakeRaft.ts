@@ -126,6 +126,8 @@ export class FakePhone {
   online = true;
   /** true = my writes are on the wire but have not reached the server; the server's news still reaches me */
   held = false;
+  /** true = compare-and-set writes land, but the server's answer never comes back */
+  mute = false;
   /** where I am in the app */
   at: string | null = null;
   path = '/';
@@ -231,7 +233,8 @@ export class FakePhone {
         this.raft.commit(this.me, m.ops);
         this.raft.other(this).sync();
         this.sync();
-        m.resolve();
+        if (m.cas && this.mute) m.reject(new OfflineError());
+        else m.resolve();
       } catch (err) {
         this.sync();
         if (!m.cas) throw err; // a refused plain write is a bug in the kit

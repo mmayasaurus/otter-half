@@ -41,7 +41,7 @@ export const BLOCKED_AFTER_WEEKDAY: Readonly<Record<string, readonly string[]>> 
 /** Words a short weekday form may directly follow to count as a day. */
 export const WEEKDAY_LEADERS: readonly string[] = ['on', 'by', 'due', 'this', 'next', 'every'];
 
-/** Words absorbed into a day token when they directly precede it ('due on' and 'due by' as pairs). */
+/** Words absorbed into a day token when they directly precede it ('due on' and 'due by' work as pairs). */
 export const DAY_ABSORBERS: readonly string[] = ['on', 'by', 'due'];
 /** Words absorbed into a time token when they directly precede it. */
 export const TIME_ABSORBERS: readonly string[] = ['at', 'by', 'from'];

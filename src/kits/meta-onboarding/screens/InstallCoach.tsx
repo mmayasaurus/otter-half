@@ -4,20 +4,20 @@ import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 
 import { motion } from 'motion/react';
 import { Copy, Download } from 'lucide-react';
 import { useReducedMotion } from '@/core/fx';
-import { Button, Card, Sheet, toast } from '@/core/ui';
+import { Button, Card, Sheet, formatTime, toast } from '@/core/ui';
 import { BeachScene, Figure } from '../art/scene';
 import { AddStep, OpenStep, PreviewArt, ShareStep } from '../art/install';
 import { groupCode, joinUrl } from '../codes';
 import { PRESETS } from '../content/otters';
 import { codeFromSearch } from '../gate';
-import { useRaft } from '../hooks';
+import { useBusy, useRaft } from '../hooks';
 import { savePendingCode } from '../ops/pairing';
 import { markTiming } from '../ops/store';
 import { platformFamily } from '../platform';
-import { useEnv } from '../ports';
+import { useEnv, type CodeTicket } from '../ports';
 import { t, type StringKey } from '../strings';
 import type { JoinFailure, Platform, RaftPeek } from '../types';
-import { Frame, QrCard, TextButton } from './parts';
+import { CodeBoard, Frame, QrCard, TextButton, codeText } from './parts';
 
 const LOOKS: [unknown, unknown] = [PRESETS[2].look, PRESETS[1].look];
 const PEEK_WAIT_MS = 3000;
@@ -128,6 +128,33 @@ function CodeCard({ code, washed, android }: { code: string; washed: boolean; an
   );
 }
 
+/** An iPhone's Home Screen app shares nothing with this tab, so a short-lived code carries the member across. */
+function MoveIn(): ReactElement {
+  const env = useEnv();
+  const { busy, failed, run } = useBusy();
+  const [ticket, setTicket] = useState<CodeTicket | null>(null);
+  const [offline, setOffline] = useState(false);
+  const get = () => run(async () => {
+    const res = await env.identity.linkPhone();
+    setOffline(!res.ok);
+    if (res.ok) setTicket(res.value);
+  });
+  const copy = async () => {
+    if (ticket) toast(t((await env.device.copy(codeText(ticket.code))) ? 'invite.copied' : 'invite.copy.failed'), { key: 'copy' });
+  };
+  return (
+    <div className="mt-4 flex flex-col gap-3" aria-live="polite" data-move-in>
+      {ticket && <CodeBoard code={ticket.code} />}
+      {ticket && <p className="text-center text-ink-2">{t('install.moved.code', { time: formatTime(ticket.expiresAt) })}</p>}
+      {(offline || failed) && <p className="text-ink-2">{t(offline ? 'confirm.remove.offline' : 'error.retry')}</p>}
+      <div className="flex flex-wrap justify-center gap-2">
+        {ticket && <Button variant="secondary" icon={Copy} onClick={() => void copy()}>{t('invite.btn.copy')}</Button>}
+        <Button variant={ticket ? 'ghost' : 'secondary'} block={!ticket} loading={busy} onClick={() => void get()}>{t(ticket ? 'install.moved.again' : 'install.moved.btn.link')}</Button>
+      </div>
+    </div>
+  );
+}
+
 export function InstallCoach(): ReactElement {
   const env = useEnv();
   const raft = useRaft();
@@ -176,7 +203,7 @@ export function InstallCoach(): ReactElement {
                   : family === 'ios' ? 'install.lead' : family === 'android' ? 'install.lead.android' : 'install.desktop.title')}
               </p>
               {mode === 'moved-in' && family === 'ios' && (
-                <Button className="mt-3" variant="secondary" onClick={() => env.nav.go(keys ? '/welcome/raft-key' : '/settings/recovery')}>{t(keys ? 'install.moved.btn' : 'install.moved.btn.link')}</Button>
+                keys ? <Button className="mt-3" variant="secondary" onClick={() => env.nav.go('/welcome/raft-key')}>{t('install.moved.btn')}</Button> : <MoveIn />
               )}
             </div>
           </>

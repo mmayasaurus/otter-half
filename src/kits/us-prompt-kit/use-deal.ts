@@ -23,7 +23,7 @@ export function optionsOf(resolved: Resolved): Options | null {
   return {
     seed: base.seed, maxDepth: base.cap, setting: m.setting,
     ...(m.kind ? { kind: m.kind } : {}), ...(m.packs ? { packs: m.packs } : {}), ...(m.forms ? { forms: m.forms } : {}),
-    ...(m.vars ? { vars: m.vars } : {}), ...(m.minutes ? { minutes: m.minutes as SessionOptions['minutes'] } : {}),
+    ...(m.vars ? { vars: m.vars } : {}), ...(m.exclude ? { exclude: m.exclude } : {}), ...(m.minutes ? { minutes: m.minutes as SessionOptions['minutes'] } : {}),
     ...(m.dive ? { dive: true } : {}),
   };
 }
@@ -34,6 +34,7 @@ function madeWith(opts: Options): MadeWith {
     ...(opts.kind ? { kind: opts.kind } : {}), ...(opts.packs ? { packs: opts.packs } : {}),
     ...(isSession(opts) ? { minutes: opts.minutes, ...(opts.dive ? { dive: true } : {}) } : {}),
     ...(opts.forms ? { forms: opts.forms } : {}), ...(opts.vars ? { vars: opts.vars } : {}),
+    ...(opts.exclude?.length ? { exclude: opts.exclude } : {}),
   };
 }
 
@@ -62,7 +63,7 @@ function planSwap(
   const chunks = chunksFor(opts);
   if (!contentLoaded(chunks)) return null;
   const cap = resolved.cap === 4 ? 4 : (Math.min(resolved.cap, kit.effective) as 1 | 2 | 3);   // never past today's dials
-  const hit = pickSwap(poolOf(chunks), { ...opts, ...(exclude ? { exclude: [...exclude] } : {}) }, dealInput(kit, resolved.cap === 4), {
+  const hit = pickSwap(poolOf(chunks), { ...opts, exclude: [...(opts.exclude ?? []), ...(exclude ?? [])] }, dealInput(kit, resolved.cap === 4), {
     replaced: cur.card, index, generation: cur.chain + 1, dealSeed: opts.seed, cap, everInSlot: ever, day: at.ref.day,
     ...(light ? { maxDepth: 2, preferCloser: true } : {}),
   });
@@ -79,7 +80,7 @@ const writeSwap = (shard: string, plan: SwapPlan): void => {
 };
 
 /** Keeps the seen log and the written-question queue in step with a resolved slot. Safe to run any number of times. */
-function recordDeal(at: Slot, resolved: Resolved): void {
+function recordDeal(at: Slot, resolved: Resolved, settled: boolean): void {
   const usedNow = (id: string, when: number): void => {
     const c = db.get<CustomDoc>(COLL.custom, id)?.data;
     if (!c || (c.usedAt !== undefined && (c.usedSlot !== at.slot || c.usedAt === when))) return;
@@ -98,6 +99,13 @@ function recordDeal(at: Slot, resolved: Resolved): void {
       else recordSeen(id, when, kind, at.ref.scope);
       if (card.source === 'custom' && id.startsWith('cu.')) (kind === 'shown' ? usedNow : passedOn)(id.slice(3), when);
     }
+  }
+  // Both phones dealt this slot while apart and the other deal won: a question only mine had was never asked.
+  if (!settled) return;
+  const current = new Set(resolved.cards.map((c) => c.card.prompt.id));
+  for (const doc of db.list<CustomDoc>(COLL.custom)) {
+    if (doc.data?.usedSlot !== at.slot || current.has(`cu.${doc.id}`)) continue;
+    db.merge<CustomDoc>(COLL.custom, doc.id, { usedAt: null, usedSlot: null } as never).catch(report('returning a written question'));
   }
 }
 
@@ -152,8 +160,8 @@ export function useDeal(ref: DealRef | null, opts: DealOptions | SessionOptions 
   }, [at, kit, proposal, quiet, wanted]);
 
   useEffect(() => {
-    if (at && resolved?.base && known && quiet.length === 0) recordDeal(at, resolved);
-  }, [at, resolved, known, quiet]);
+    if (at && resolved?.base && known && quiet.length === 0) recordDeal(at, resolved, settled);
+  }, [at, resolved, known, quiet, settled]);
 
   const shown = useRef('');                                                  // the slot whose cards were on screen already
   const waiting = hasBase && (!known || quiet.length > 0

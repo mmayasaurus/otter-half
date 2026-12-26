@@ -1,9 +1,9 @@
 // The kit's few touch points with the SDK outside React rendering: who I am, a ready cache, honest error reports, and
 // the hooks that turn connection and clock events into re-renders.
-import { useEffect, useReducer, useState } from 'react';
-import { db, now, session, useConnection } from '@/core/sdk';
+import { useCallback, useEffect, useReducer, useSyncExternalStore } from 'react';
+import { connection, db, now, session } from '@/core/sdk';
 import type { MemberId } from './types';
-import { SETTLE_MS, initialSync, stepSync, syncDelay, type SyncState } from './sync-logic';
+import { createSyncStore, type SyncStore } from './sync-logic';
 
 export function myId(): MemberId {
   const id = session.get().me?.id;
@@ -37,36 +37,17 @@ export function report(what: string) {
 
 export const isNamed = (e: unknown, name: string): boolean => e instanceof Error && e.name === name;
 
+let syncStore: SyncStore | undefined;
+const sync = (): SyncStore => (syncStore ??= createSyncStore({
+  online: () => connection.get().online,
+  onConnection: (cb) => connection.subscribe(cb),
+  refresh: (collection) => db.refresh(collection),
+}));
+
 /** Is my copy of the collection known to be current? See sync-logic.ts. */
 export function useSynced(collection: string): boolean {
-  const { online, syncing } = useConnection();
-  const [loadedColl, setLoaded] = useState<string | null>(null);
-  const loaded = loadedColl === collection;
-  const [state, setState] = useState<SyncState>(() => initialSync({ loaded: false, online, syncing, now: now() }));
-  const [tick, bump] = useReducer((n: number) => n + 1, 0);
-
-  useEffect(() => {
-    let live = true;
-    const done = (): void => {
-      if (live) setLoaded(collection);
-    };
-    db.load(collection).then(done, done);
-    return () => {
-      live = false;
-    };
-  }, [collection]);
-
-  useEffect(() => {
-    const input = { loaded, online, syncing, now: now() };
-    const next = stepSync(state, input);
-    if (next !== state) setState(next);
-    const wait = syncDelay(next, input);
-    if (wait === undefined) return;
-    const timer = setTimeout(bump, Math.min(wait + 5, SETTLE_MS + 50));
-    return () => clearTimeout(timer);
-  }, [loaded, online, syncing, state, tick]);
-
-  return state.synced && online && loaded;
+  const watch = useCallback((cb: () => void) => sync().watch(collection, cb), [collection]);
+  return useSyncExternalStore(watch, () => sync().isCurrent(collection));
 }
 
 const WAKE_MAX_MS = 12 * 3_600_000; // longer timers overflow or sleep with the phone; look again instead

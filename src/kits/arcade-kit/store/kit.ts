@@ -7,7 +7,7 @@ import type { ChallengeDoc, ChaseEntryDoc } from '../logic/challenge';
 import { dailyCollection } from '../logic/daily';
 import type { DayDoc } from '../logic/daily';
 import { shiftDay } from '../logic/seeds';
-import { CLOSED_KEEP_MS, settleChallenges } from './challenges';
+import { CLOSED_KEEP_MS, listHeaders, settleChallenges } from './challenges';
 import { dailyCollections, pinToday, settleDaily } from './daily';
 import { C, background, loadFresh, who, whoOrNull } from './io';
 import { flushOutbox, settleWeek } from './outcomes';
@@ -25,6 +25,7 @@ const PRELOAD = [C.bests, C.comfort, C.rivalry, C.weeks, C.challenges, C.entries
 let startedFor: string | null = null;
 let stop: Array<() => void> = [];
 let midnight: ReturnType<typeof setTimeout> | null = null;
+let expiry: ReturnType<typeof setTimeout> | null = null;
 let waiting = false;
 
 const isDay = (coll: string): boolean => coll.startsWith('arcade-kit.daily.');
@@ -46,6 +47,21 @@ async function sweep(): Promise<void> {
       console.warn(`[arcade-kit] settling ${what}`, error);
     }
   }
+  armExpiry();
+}
+
+/**
+ * A page that stays open wakes up when the next open challenge drifts. Only expiries still to come count: one that is
+ * past and still open (offline, or a run in progress) waits for the ordinary triggers, so this can never spin.
+ */
+function armExpiry(): void {
+  if (expiry) clearTimeout(expiry);
+  expiry = null;
+  const at = now();
+  const next = listHeaders().reduce(
+    (soonest, { data }) => (data.status === 'open' && data.expiresAt > at ? Math.min(soonest, data.expiresAt) : soonest), Infinity,
+  );
+  if (startedFor && next < Infinity) expiry = setTimeout(() => sweepSoon(0), Math.min(next - at + 1000, DAY_MS));
 }
 
 function armMidnight(): void {
@@ -92,6 +108,8 @@ function halt(): void {
   daySubs = [];
   if (midnight) clearTimeout(midnight);
   midnight = null;
+  if (expiry) clearTimeout(expiry);
+  expiry = null;
   startedFor = null;
 }
 

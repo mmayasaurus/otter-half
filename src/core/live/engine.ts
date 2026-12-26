@@ -61,8 +61,13 @@ export interface LiveReduceContext {
   solo: boolean;
   /** Server-clock time (epoch ms). */
   now: number;
-  /** Play clock: ms of actual play this round (pauses excluded). */
+  /** Play clock when the input is applied: ms of actual play this round (pauses excluded). */
   elapsed: number;
+  /**
+   * Play clock when the player made the input. A guest's inputs travel and can arrive several at once, so judge
+   * reaction times and the gap between two taps by `at`. Never later than `elapsed`, never going back for one player.
+   */
+  at: number;
   seed: number;
   round: number;
 }
@@ -189,7 +194,8 @@ type Wire<S, I, R> =
   // `n`: the sender is catching up (just joined, came back online or on screen) and wants an answer right away.
   | { t: 'hi'; i: string; c: ClaimWire; r: number; q: number; n?: 1; m?: Meta<R> }
   | ({ t: 's' } & SnapshotFrame<S>)
-  | { t: 'i'; x: string; n: number; d: I[] }
+  // `d`: inputs, numbered from `n`. `e`: the sender's play clock at each of them.
+  | { t: 'i'; x: string; n: number; d: I[]; e: number[] }
   | { t: 'rq'; a: 'start' | 'end' | 'reset'; d?: R | null }
   | { t: 'pi'; c: number }
   | { t: 'po'; c: number }
@@ -253,6 +259,8 @@ export class LiveEngine<S, I = never, R = unknown> {
   private readonly rx = createSnapshotReceiver<S>();
   private pending: PendingInput<I>[] = [];
   private inputSeq = 0;
+  /** Host: the play clock of the last guest input applied in this stream. */
+  private peerInputAt = 0;
   private outbox: PendingInput<I>[] = [];
   private outboxTimer: unknown = null;
   private needFull = false;
@@ -317,13 +325,14 @@ export class LiveEngine<S, I = never, R = unknown> {
     }
     if (!this.forcedSolo) {
       this.off = this.o.transport.on((msg, from) => this.receive(msg, from));
-      this.sendHi(true);
+      // Opened in the background: stay silent until the page is on screen, or the partner would count me in.
+      if (this.visible) this.sendHi(true);
       if (!isDecided(this.claim)) {
         this.electionTimer = this.timers.setTimeout(() => {
           this.electionTimer = null;
           if (!isDecided(this.claim)) {
             this.becomeHost(claimAlone(this.o.me, this.inc, this.claim), false);
-            this.sendHi();
+            if (this.visible) this.sendHi();
             this.emit();
           }
         }, ELECTION_MS);
@@ -458,7 +467,7 @@ export class LiveEngine<S, I = never, R = unknown> {
       return true;
     }
     if (this.rx.state === null || this.outbox.length >= MAX_QUEUED_INPUTS) return false;
-    const entry = { n: ++this.inputSeq, input };
+    const entry = { n: ++this.inputSeq, input, at: Math.round(this.elapsed()) };
     this.pending.push(entry);
     this.outbox.push(entry);
     this.flushOutbox();
@@ -483,6 +492,7 @@ export class LiveEngine<S, I = never, R = unknown> {
       this.finish(result, 'finished');
       this.emit();
     } else {
+      this.drainOutbox(); // the last taps still count
       this.post({ t: 'rq', a: 'end', d: result });
     }
   }
@@ -495,6 +505,10 @@ export class LiveEngine<S, I = never, R = unknown> {
       this.emit();
     } else if (this.spectating()) {
       return;
+    } else if (this.meta.p === 'ended' && !this.peerConnected) {
+      // The host has left and nobody would hear the request: the session is mine now.
+      this.becomeHost(claimTakeover(this.o.me, this.inc, this.claim, false), false);
+      this.emit();
     } else {
       this.post({ t: 'rq', a: 'reset' });
     }
@@ -539,6 +553,7 @@ export class LiveEngine<S, I = never, R = unknown> {
       if (this.meta.pa === null && this.localPausedAt !== null) this.meta = { ...this.meta, pa: this.localPausedAt };
       this.localPausedAt = null;
       this.tx.begin(this.streamKey());
+      this.peerInputAt = 0;
       this.simulated = this.elapsed();
       this.meta = { ...this.meta, h: this.readyStamp };
       if (this.meta.p === 'playing') this.startTick();
@@ -635,16 +650,21 @@ export class LiveEngine<S, I = never, R = unknown> {
   private flushOutbox(): void {
     if (this.outboxTimer !== null || this.outbox.length === 0) return;
     if (!this.peerConnected || !this.online) return; // re-sent on reconnect
-    if (this.inputLimiter.take()) {
-      const batch = this.outbox;
-      this.outbox = [];
-      this.post({ t: 'i', x: this.rx.stream, n: batch[0].n, d: batch.map((b) => b.input) });
-    } else {
+    if (this.inputLimiter.take()) this.drainOutbox();
+    else {
       this.outboxTimer = this.timers.setTimeout(() => {
         this.outboxTimer = null;
         this.flushOutbox();
       }, Math.max(1, this.inputLimiter.waitMs()));
     }
+  }
+
+  /** Send every queued input in one message, whatever the limiter says. */
+  private drainOutbox(): void {
+    const batch = this.outbox;
+    if (batch.length === 0 || !this.peerConnected || !this.online) return;
+    this.outbox = [];
+    this.post({ t: 'i', x: this.rx.stream, n: batch[0].n, d: batch.map((b) => b.input), e: batch.map((b) => b.at) });
   }
 
   private receive(raw: unknown, from: string): void {
@@ -785,7 +805,11 @@ export class LiveEngine<S, I = never, R = unknown> {
     msg.d.forEach((input, idx) => {
       const n = msg.n + idx;
       if (this.meta.p !== 'playing' || !this.tx.ack(n)) return;
-      this.applyInput(input, from);
+      const elapsed = this.elapsed();
+      const sentAt = Array.isArray(msg.e) ? msg.e[idx] : undefined;
+      const at = typeof sentAt === 'number' && Number.isFinite(sentAt) ? sentAt : elapsed;
+      this.peerInputAt = Math.min(elapsed, Math.max(this.peerInputAt, at));
+      this.applyInput(input, from, this.peerInputAt);
       applied = true;
     });
     if (applied) this.afterChange(true);
@@ -863,6 +887,7 @@ export class LiveEngine<S, I = never, R = unknown> {
     this.peerReadyStamp = -1;
     this.claim = { ...this.claim, active: true };
     this.tx.begin(this.streamKey());
+    this.peerInputAt = 0;
     this.simulated = 0;
     this.localPausedAt = null;
     this.dropDeadline = null;
@@ -943,21 +968,23 @@ export class LiveEngine<S, I = never, R = unknown> {
     this.emit();
   }
 
-  private reduceCtx(from: string): LiveReduceContext {
+  private reduceCtx(from: string, at?: number): LiveReduceContext {
+    const elapsed = this.elapsed();
     return {
       from,
       players: this.meta.pl,
       solo: this.meta.o,
       now: this.o.now(),
-      elapsed: this.elapsed(),
+      elapsed,
+      at: Math.min(elapsed, at ?? elapsed),
       seed: this.meta.s,
       round: this.meta.r,
     };
   }
 
-  private applyInput(input: I, from: string): void {
+  private applyInput(input: I, from: string, at?: number): void {
     if (this.state === null || !this.o.reduce) return;
-    this.state = this.o.reduce(this.state, input, this.reduceCtx(from));
+    this.state = this.o.reduce(this.state, input, this.reduceCtx(from, at));
   }
 
   /** Host: the state (or an acknowledgement) changed. */
@@ -1103,6 +1130,11 @@ export class LiveEngine<S, I = never, R = unknown> {
         this.markPeerGone();
         changed = true;
       }
+      if (this.visible && !this.synced && !this.peerConnected && isDecided(this.claim) && !this.isHost()) {
+        // The phone that was to host vanished before it said a word: do not wait for it.
+        this.becomeHost(claimTakeover(this.o.me, this.inc, this.claim, false), false);
+        changed = true;
+      }
       if (t - this.lastHiAt >= HEARTBEAT_MS && this.visible) this.sendHi();
       if (this.peerConnected && this.visible && t - this.lastPingAt >= PING_MS) {
         this.lastPingAt = t;
@@ -1134,14 +1166,14 @@ export class LiveEngine<S, I = never, R = unknown> {
     const base = this.rx.state;
     if (base === null) return null;
     const predict = this.o.predict;
-    if (!predict || this.pending.length === 0) return base;
+    // Once the round is over the host's last word is the truth: an input it never counted must not show.
+    if (!predict || this.pending.length === 0 || this.meta.p === 'ended') return base;
     const apply = predict === true ? this.o.reduce : predict;
     if (!apply) return base;
     const last = this.pending[this.pending.length - 1].n;
     const cache = this.predicted;
     if (cache && cache.base === base && cache.count === this.pending.length && cache.last === last) return cache.value;
-    const ctx = this.reduceCtx(this.o.me);
-    const value = replay<S, I>(base as S, this.pending, (s, input) => apply(s, input, ctx));
+    const value = replay<S, I>(base as S, this.pending, (s, p) => apply(s, p.input, this.reduceCtx(this.o.me, p.at)));
     this.predicted = { base, count: this.pending.length, last, value };
     return value;
   }

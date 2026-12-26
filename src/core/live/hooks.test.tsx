@@ -488,11 +488,13 @@ describe('useEphemeralState', () => {
     expect(eph.current[0]).toEqual({ x: 99 });
     expect(eph.current[2]).toMatchObject({ updatedBy: 'bo', mine: false });
 
-    // The partner's value is current: a query from them is not answered with a stale value of mine.
+    // The partner's value is current and they ask (their phone reloaded and lost it): they get their own value
+    // back, still signed as theirs, never a stale one of mine.
     const before = theirs.length;
     bo.send({ t: 'q' });
     run(200);
-    expect(theirs.length).toBe(before);
+    expect(theirs.length).toBe(before + 1);
+    expect(theirs[theirs.length - 1]).toMatchObject({ t: 'v', v: { x: 99 }, b: 'bo' });
     // Once I write again, a late joiner gets my value.
     act(() => eph.current[1]({ x: 7 }));
     run(200);
@@ -501,6 +503,29 @@ describe('useEphemeralState', () => {
     run(200);
     expect(theirs.length).toBe(n + 1);
     expect(theirs[theirs.length - 1]).toMatchObject({ t: 'v', v: { x: 7 } });
+    await settle();
+  });
+
+  it('after a dropped connection both sides catch up', async () => {
+    const theirs: unknown[] = [];
+    const bo = partnerTransport(name);
+    bo.on((m) => theirs.push(m));
+    const eph = mount<Tuple>(() => useEphemeralState(name, { x: 0 }));
+    const online = (up: boolean): void =>
+      act(() => {
+        fake.state.conn = { ...fake.state.conn, online: up };
+        fake.state.connSubs.forEach((fn) => fn());
+      });
+    run(10);
+    online(false);
+    act(() => eph.current[1]({ x: 3 }));
+    run(200);
+    expect(eph.current[0]).toEqual({ x: 3 });
+    theirs.length = 0;
+    online(true);
+    run(200);
+    expect(theirs).toContainEqual({ t: 'q' });
+    expect(theirs).toContainEqual(expect.objectContaining({ t: 'v', v: { x: 3 } }));
     await settle();
   });
 });

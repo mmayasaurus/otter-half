@@ -102,6 +102,25 @@ describe('losingEdit', () => {
     const seen = arrive(start, alex);
     expect(losingEdit(arrive(seen, editPatch(seen, 'title', 'Milk (2 L)', 'S', 20)), 'title', 30)).toBeNull();
   });
+  it('saving twice in a row after reading the partner\'s text is no clash', () => {
+    const write = (doc: Rec, text: string, by: string, at: number) => arrive(doc, editPatch(doc, 'title', text, by, at));
+    let doc = write(start, 'Oat milk', 'S', 10);
+    for (const [text, by] of [['Oat milk 1 L', 'A'], ['Oat milk 2 L', 'A'], ['Oat milk, 2 L', 'A'], ['Soy', 'S'], ['Soy milk', 'S'], ['Tea', 'A']]) {
+      doc = write(doc, text, by, 20);
+      expect(losingEdit(doc, 'title', 30), text).toBeNull();
+    }
+    // Both wrote the same words apart; whoever goes on from there starts from them.
+    const same = arrive(start, alex, editPatch(start, 'title', 'Oat milk', 'S', 20));
+    expect(losingEdit(write(same, 'Oat milk!', 'A', 30), 'title', 40)).toBeNull();
+  });
+  it('several offline edits by one partner still clash with what the other wrote meanwhile', () => {
+    const read = arrive(start, editPatch(start, 'title', 'Oat milk', 'S', 10));
+    const first = editPatch(read, 'title', 'Oat milk 1 L', 'A', 20);
+    const second = editPatch(arrive(read, first), 'title', 'Oat milk 2 L', 'A', 21);
+    const other = editPatch(read, 'title', 'Soy milk', 'S', 22);
+    expect(losingEdit(arrive(read, first, second, other), 'title', 30)).toMatchObject({ text: 'Oat milk 2 L', by: 'A' });
+    expect(losingEdit(arrive(read, other, first, second), 'title', 30)).toMatchObject({ text: 'Soy milk', by: 'S' });
+  });
   it('one author, same text, blank text or a third value give nothing', () => {
     expect(losingEdit(arrive(start, alex), 'title', 30)).toBeNull();
     expect(losingEdit(arrive(start, alex, editPatch(start, 'title', 'Oat milk', 'S', 20)), 'title', 30)).toBeNull();

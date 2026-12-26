@@ -178,7 +178,7 @@ function dailyPackPick(
 
 /** One daily card for `day` (the slot's day): custom lane, then echo lane, then pack lane. */
 export function dealDaily(pool: Pool, opts: DealOptions, input: DealInput, day: LocalDay = input.today): Dealt {
-  const cap = dealCap(opts, input);
+  const cap = dealCap(opts, { ...input, today: day });               // the slot's day, not this phone's: time zones differ
   const waiting = eligibleCustom(input, cap, opts.exclude);
   const plan = weekPlan(input.spaceId, isoWeekKey(day), waiting.length >= 6);
   const wd = weekday(day);

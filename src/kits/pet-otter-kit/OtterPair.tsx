@@ -175,7 +175,7 @@ export function OtterPairView({ scene: asked, size = 320, animate = true, breath
           face={faces?.[side] ?? def.face} facing={side === 0 || scene === 'kelp-solo' ? 'right' : 'left'} motion={motion} breathing={breathing} seed={m.profile.memberId} px={px}
           layer={layer} calm={together} delay={scene === 'cheer' ? side * 0.12 : scene === 'float' ? side - r.phase : 0}
           headTurn={scene === 'side-by-side' ? 4 : scene === 'raft-up' ? 3 : 0}
-          armL={scene === 'hug' ? -40 : undefined} armR={scene === 'hug' ? 95 : undefined} />
+          noHeld={scene === 'hug'} armL={scene === 'hug' ? -40 : undefined} armR={scene === 'hug' ? 95 : undefined} />
       </g>
     );
   };

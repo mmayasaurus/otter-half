@@ -70,7 +70,7 @@ function Lobby({
 
   const view = lobbyView({
     phase: session.phase,
-    partnerName: session.solo ? null : (partner?.name ?? null),
+    partnerName: partner?.name ?? null,
     online,
     partnerHere: partnerConnected,
     partnerInApp: presence.online,
@@ -78,6 +78,7 @@ function Lobby({
     partnerReady,
     ready,
     autoStart: session.autoStart,
+    soloOnly: session.solo,
   });
 
   // They came: the invitation has done its job, on both phones.
@@ -122,7 +123,7 @@ function Lobby({
     else session.startSolo();
   };
 
-  const alone = view.scene === 'unpaired' || view.scene === 'offline';
+  const alone = view.scene === 'solo' || view.scene === 'unpaired' || view.scene === 'offline';
   const soloFirst = allowSolo && alone;
 
   return (
@@ -157,7 +158,7 @@ function Lobby({
             {ready ? 'Wait, not yet' : "I'm ready"}
           </Button>
         )}
-        {view.scene === 'unpaired' && !session.solo && (
+        {view.scene === 'unpaired' && (
           <Button block size="lg" variant={soloFirst ? 'secondary' : 'primary'} onClick={() => go('/invite')}>
             Invite your partner
           </Button>

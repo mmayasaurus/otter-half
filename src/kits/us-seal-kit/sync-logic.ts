@@ -1,43 +1,92 @@
-// "Is this phone's copy of the collection current?" (spec 4.1, "Synced"). Pure; the hook in platform.ts feeds it.
+// "Is this phone's copy of a collection current?" (spec 4.1, "Synced"). No SDK import: platform.ts wires it.
 //
-// Why no reload after my part is confirmed: the server orders all writes and delivers, on one socket, every earlier
-// change before the acknowledgement of mine. So when my part turns confirmed, an unsend that beat it has already been
-// applied here. What an acknowledgement cannot cover is a lapse or a timed opening after a stretch offline; for that
-// the copy counts as current only once the collection was refreshed, the socket is open, nothing is still being
-// fetched, and the backlog the server replays right after a reconnect has had SETTLE_MS to land.
+// A copy is current once db.refresh() has answered true on the connection that is open now. It then stays current for as
+// long as that connection lasts, because the server sends every change and every acknowledgement in order on one socket:
+// when my part turns confirmed, an unsend that beat it has already been applied here, so no second reload is needed.
+// Losing the connection makes every copy doubtful again. One question per collection, however many hooks ask.
 
-export const SETTLE_MS = 400;
+export const RETRY_MS = 5_000;
 
-export interface SyncInput {
-  /** db.load() has resolved: the cache was read and a refresh from the server was attempted */
-  loaded: boolean;
-  online: boolean;
-  syncing: boolean;
-  now: number;
+export interface SyncDeps {
+  online(): boolean;
+  onConnection(cb: () => void): () => void;
+  /** db.refresh(): true when the cache holds everything the server had when it answered */
+  refresh(collection: string): Promise<boolean>;
 }
-export interface SyncState {
-  synced: boolean;
-  wasOnline: boolean;
-  /** when the replayed backlog can be considered applied */
-  settledAt: number;
+export interface SyncStore {
+  isCurrent(collection: string): boolean;
+  /** Starts asking about a collection and calls back whenever the answer changes. */
+  watch(collection: string, cb: () => void): () => void;
 }
 
-/** A hook that mounts while the connection is already up has not missed a reconnect: nothing to settle. */
-export function initialSync(input: SyncInput): SyncState {
-  return stepSync({ synced: false, wasOnline: input.online, settledAt: 0 }, input);
+interface Entry {
+  current: boolean;
+  /** the connection a question is out on, if one is */
+  asking?: number;
+  retry?: ReturnType<typeof setTimeout>;
+  watchers: Set<() => void>;
 }
 
-/** Once current, a copy stays current for as long as the connection lasts; losing the connection resets it. */
-export function stepSync(prev: SyncState, input: SyncInput): SyncState {
-  if (!input.online) return prev.synced || prev.wasOnline ? { synced: false, wasOnline: false, settledAt: 0 } : prev;
-  const settledAt = prev.wasOnline ? prev.settledAt : input.now + SETTLE_MS;
-  const synced = prev.synced || (input.loaded && !input.syncing && input.now >= settledAt);
-  if (synced === prev.synced && prev.wasOnline && settledAt === prev.settledAt) return prev;
-  return { synced, wasOnline: true, settledAt };
-}
+export function createSyncStore(deps: SyncDeps): SyncStore {
+  const entries = new Map<string, Entry>();
+  let connection = 0; // counts connections, so an answer from an earlier one is recognised and dropped
+  let online = false;
+  let listening = false;
 
-/** How long until the state can change by time alone; undefined when only an event can change it. */
-export function syncDelay(state: SyncState, input: SyncInput): number | undefined {
-  if (state.synced || !input.online || !input.loaded || input.syncing) return undefined;
-  return Math.max(0, state.settledAt - input.now);
+  const tell = (e: Entry): void => {
+    for (const cb of [...e.watchers]) cb();
+  };
+  const ask = (collection: string, e: Entry): void => {
+    if (!online || e.current || e.asking === connection || e.retry !== undefined || e.watchers.size === 0) return;
+    const asked = connection;
+    e.asking = asked;
+    deps.refresh(collection).catch(() => false).then((ok) => {
+      if (asked !== connection || !online) return;
+      e.asking = undefined;
+      if (ok) {
+        e.current = true;
+        tell(e);
+        return;
+      }
+      e.retry = setTimeout(() => {
+        e.retry = undefined;
+        ask(collection, e);
+      }, RETRY_MS);
+    });
+  };
+  const onConnection = (): void => {
+    const next = deps.online();
+    if (next === online) return;
+    online = next;
+    if (online) {
+      for (const [collection, e] of entries) ask(collection, e);
+      return;
+    }
+    connection += 1;
+    for (const e of entries.values()) {
+      e.asking = undefined;
+      if (e.retry !== undefined) clearTimeout(e.retry);
+      e.retry = undefined;
+      if (!e.current) continue;
+      e.current = false;
+      tell(e);
+    }
+  };
+
+  return {
+    isCurrent: (collection) => online && entries.get(collection)?.current === true,
+    watch(collection, cb) {
+      if (!listening) {
+        listening = true;
+        deps.onConnection(onConnection);
+        online = deps.online();
+      }
+      let e = entries.get(collection);
+      if (!e) entries.set(collection, (e = { current: false, watchers: new Set() }));
+      const entry = e;
+      entry.watchers.add(cb);
+      ask(collection, entry);
+      return () => { entry.watchers.delete(cb); };
+    },
+  };
 }

@@ -51,3 +51,23 @@ describe('demo scenes', () => {
     errors.mockRestore();
   });
 });
+
+describe('moved in, on an iPhone tab without Raft keys', () => {
+  const show = async (offline: boolean) => {
+    const s = await stage('install-moved-code');
+    s.wren.set({ offline });
+    await act(async () => root.render(<EnvProvider value={s.wren.env}><App /></EnvProvider>));
+    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Bring this Raft to the app');
+    await act(async () => { button?.click(); await new Promise((done) => setTimeout(done, 30)); });
+  };
+  it('gives a short-lived code to type in the new app', async () => {
+    await show(false);
+    expect(document.querySelector('[data-code]')?.getAttribute('data-code')).toBe('WAVE2TJQ');
+    expect(document.body.textContent).toMatch(/Come back aboard/);
+  });
+  it('says so when there is no signal, and shows no code', async () => {
+    await show(true);
+    expect(document.querySelector('[data-code]')).toBeNull();
+    expect(document.querySelector('[data-move-in] p')?.textContent).toBeTruthy();
+  });
+});

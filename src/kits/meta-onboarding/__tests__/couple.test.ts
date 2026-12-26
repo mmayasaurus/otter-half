@@ -270,6 +270,29 @@ describe('basket', () => {
     expect(await saveDraft(a.env, 'note', 'second')).toBe(false);
     expect(basketOf(readBasket(a.env, a.me() ?? ''))).toMatchObject({ note: { text: 'first' }, openedAt: server.now });
   });
+  it('taking something out again loses to an opening in the same instant, and leaves it for the receiver', async () => {
+    const code = await launch();
+    await saveDraft(a.env, 'note', 'first');
+    await tuck(a.env, 'note');
+    await join(code);
+    server.onNextCas = () => void openBasket(b.env);
+    expect(await untuck(a.env, 'note')).toBe(false);
+    expect(basketOf(readBasket(b.env, a.me() ?? ''))).toMatchObject({ note: { text: 'first' }, openedAt: server.now });
+  });
+  it('at sea nothing comes out of the basket, and an opening waits in the queue', async () => {
+    const code = await launch();
+    await saveDraft(a.env, 'note', 'first');
+    await tuck(a.env, 'note');
+    await join(code);
+    a.set({ offline: true });
+    await expect(untuck(a.env, 'note')).rejects.toThrow();
+    expect(basketOf(readBasket(a.env, a.me() ?? ''))).toMatchObject({ note: { text: 'first', state: 'tucked' } });
+    b.set({ offline: true });
+    await openBasket(b.env);
+    b.set({ offline: false });
+    a.set({ offline: false });
+    expect(basketOf(readBasket(a.env, a.me() ?? '')).openedAt).toBe(server.now);
+  });
   it('a late basket is handed over with one sealed notice and gives its item on opening', async () => {
     await aboard();
     await openBasket(b.env);

@@ -224,6 +224,8 @@ Nothing here changes a name or a signature.
 
 - **Boxed values.** Draft answers and `summary` are stored as one-item arrays, because a merge patch treats `null` as
   "delete this key" and would lose a skip or a null inside a summary. The API returns them unboxed.
+- **Taking an answer back is one batch** (entry, draft and session map together), not a delete followed by a merge. An
+  `offline` rejection can mean that the server did it but its answer got lost; the round stays playable either way.
 - **Offline cursor.** When my own queued seal completes a pair, `cursor` carries on with the next answer (or
   `waiting`) until the server has opened it, instead of offering a reveal with nothing in it.
 - **Counter keys** may also be written `party.<game>.<key>`, as several game specs do; they are stored as `<key>`.

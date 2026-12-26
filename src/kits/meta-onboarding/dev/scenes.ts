@@ -42,6 +42,7 @@ export const SCENES = {
   'install-washed': { group: 'Install', title: 'A code that washed out', juno: { platform: 'android-other', standalone: false }, shown: 'juno', to: '/install?c=CODE', prep: async (s) => { await launch(s); later(s, 8); } },
   'install-desktop': { group: 'Install', title: 'Computer', wren: { platform: 'desktop', standalone: false }, to: '/install' },
   'install-moved': { group: 'Install', title: 'Moved in, in a tab', wren: { platform: 'ios-safari', standalone: false }, to: '/install', prep: paired },
+  'install-moved-code': { group: 'Install', title: 'Moved in, no Raft keys', wren: { platform: 'ios-safari', standalone: false, keyAvailable: false }, to: '/install', prep: paired },
 
   hello: { group: 'Start', title: 'Hello', to: '/welcome' },
   you: { group: 'Start', title: 'Name and colour', to: '/welcome/you' },

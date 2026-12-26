@@ -13,7 +13,7 @@ import {
 } from './profile.logic';
 import { cleanName, validPronouns } from './pronouns';
 import { STAGES, laterStage, stageFor } from './stages';
-import { TRAIT_IDS, applyNudge, duoTitle } from './traits';
+import { applyNudge, duoTitle } from './traits';
 import type {
   DuoTitle, MemberId, NudgeDoc, OtterDoc, OtterDraft, OtterLook, OtterProfile, OtterStage, OtterWriteErrorCode, Traits,
   WearableId, WearSlot,
@@ -388,6 +388,7 @@ function scheduleMirror(): void {
   if (mirrorTimer) clearTimeout(mirrorTimer);
   mirrorTimer = setTimeout(() => {
     mirrorTimer = null;
+    if (!navigatorOnline()) return; // useMyOtter tries again when the connection returns
     const me = memberOf(session.get().me?.id);
     const raw = me && db.get<OtterDoc>(OTTERS, me.id)?.data;
     if (!me || !raw) return;

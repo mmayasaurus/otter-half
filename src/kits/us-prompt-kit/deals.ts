@@ -11,7 +11,7 @@ const SLOT_RE = /^[A-Za-z0-9._-]{1,44}$/;
 /** What a swap needs to know about the options of the deal, so that either phone can replace a card. */
 export interface MadeWith {
   kind?: PackKind; packs?: string[]; minutes?: number; setting: Setting; dive?: boolean;
-  forms?: AnswerForm[]; vars?: { memory?: string };
+  forms?: AnswerForm[]; vars?: { memory?: string }; exclude?: string[];
 }
 
 export type DealDoc =

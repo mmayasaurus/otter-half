@@ -243,8 +243,10 @@ db.inc(coll, id, field, by): Promise<Doc>            // atomic add on a numeric 
                                                      // both partners' increments always both count
 db.del(coll, id, opts?): Promise<void>
 db.reveal(coll, id): Promise<Doc>                    // make my private doc visible to my partner (one-way)
-db.update<T>(coll, id, fn: (cur: T | undefined) => T | undefined, opts?): Promise<Doc<T> | undefined>
-                                                     // read → fn → compare-and-set, retried on conflict (≤ 5)
+db.update<T>(coll, id, fn: (cur: T | undefined) => T | null | undefined, opts?): Promise<Doc<T> | undefined>
+                                                     // read → fn → compare-and-set, retried on conflict (≤ 5);
+                                                     // fn returns undefined: nothing changes, null: delete
+                                                     // (specs that warn "undefined deletes" predate this)
 db.batch(ops: BatchOp[]): Promise<void>              // applied together on the server, all or nothing (≤ 100 ops)
 db.subscribe(coll, cb: () => void): () => void       // local change listener (the hooks below use this)
 db.flush(): Promise<void>                            // resolves when every queued write has been confirmed

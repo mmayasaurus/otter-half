@@ -18,9 +18,10 @@ export interface SwipeStackProps<T> {
   onVote(c: T, v: Vote): void;
   onEmpty?(): void;
   onUndo?(c: T): void;
+  /** default true */
   allowLater?: boolean;
   labels?: { yes?: string; no?: string; later?: string };
-  /** a card's name for screen readers */
+  /** a card's short spoken name for screen readers; default keyOf */
   describe?(c: T): string;
   emptyState?: ReactNode;
 }
@@ -29,7 +30,7 @@ interface Leaving<T> { card: T; key: string; vote: Vote; dx: number; dy: number;
 interface Drag { id: number; x: number; y: number; dx: number; dy: number; held: boolean; trail: { x: number; t: number }[] }
 
 export function SwipeStack<T>(p: SwipeStackProps<T>): JSX.Element {
-  const { cards, keyOf, renderCard, allowLater = false } = p;
+  const { cards, keyOf, renderCard, allowLater = true } = p;
   const { me } = usePeople();
   const still = useReducedMotion();
   const play = useTimeline();
@@ -60,7 +61,7 @@ export function SwipeStack<T>(p: SwipeStackProps<T>): JSX.Element {
     });
   }, [keys]);
 
-  const nameOf = (c: T): string => p.describe?.(c) ?? 'this card';
+  const nameOf = (c: T): string => p.describe?.(c) ?? keyOf(c);
   const labels = {
     yes: p.labels?.yes ?? SWIPE_COPY.yes, no: p.labels?.no ?? SWIPE_COPY.no, later: p.labels?.later ?? SWIPE_COPY.later,
   };

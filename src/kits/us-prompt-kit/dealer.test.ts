@@ -146,6 +146,11 @@ describe('daily lanes', () => {
     expect(splash).toBeLessThan(660);
     for (let i = 0; i < 50; i++) expect(dealDaily(pool, { ...daily, seed: `${i}` }, input({ effective: 1 })).cards[0]!.prompt.depth).toBe(1);
   });
+  it('judges the first week by the slot\'s day, whatever day it is on this phone', () => {
+    const deal = (today: LocalDay) => dealDaily(pool, daily, input({ today, firstWeekEnds: '2026-12-26' }), '2026-12-25');
+    expect(deal('2026-12-26')).toEqual(deal('2026-12-25'));
+    expect(deal('2026-12-26').cap).toBe(1);
+  });
   it('returns nothing, calmly, when everything is retired', () => {
     expect(dealDaily(pool, daily, input({ retired: pool.prompts.map((p) => p.id) }))).toEqual({ cap: 2, recycled: false, cards: [] });
   });

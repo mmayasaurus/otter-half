@@ -57,7 +57,7 @@ export type AnswerValue =
 export interface EchoSource { promptId: string; day: LocalDay; prompt?: Prompt }
 
 export interface DealOptions {
-  seed: string;                                  // e.g. dailySeed('us-tide-question'), or a session id
+  seed: string;                                  // `${spaceId}:${raftDay}` for a daily card, or a session id
   kind?: PackKind;
   packs?: string[];                              // one of kind / packs is required
   maxDepth: Depth;                               // the feature's ceiling; consent can only lower it

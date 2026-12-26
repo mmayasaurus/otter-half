@@ -167,9 +167,11 @@ export function useLiveSession<S, I = never, R = Json>(opts: LiveSessionOptions<
     const onPageHide = (): void => created.setVisible(false);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onVisibility); // back from the browser's page cache
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onVisibility);
       created.stop();
       setEngine((cur) => (cur === created ? null : cur));
     };

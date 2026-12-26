@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Badge, Card, Chip, OtterAvatar, Row, SegmentedControl, Stack, Switch, Tabs, TextArea, TextField, OTTER_FURS } from '@/core/ui';
+import { useSession } from '@/core/sdk';
 import {
   GLOSSARY, lintCopy, lintShape, RULE_HINT, say, ToneScope, useNames, usePlainWords, useSay, useTone,
   type LineKey, type Tone, type Vars,
@@ -21,6 +22,7 @@ const TRY = [
   '{partner} is waiting for you',
   'A new question washed up.',
   'Hurry, only 2 hours left',
+  'Opens when your partner answers',
   'Enter your Tide Code',
 ];
 const VARS: Vars = {
@@ -40,9 +42,6 @@ function Check() {
     <Stack gap={4}>
       <SegmentedControl label="Where it appears" options={KINDS} value={kind} onChange={setKind} />
       <TextArea label="Your line" value={text} onChange={setText} />
-      <Row gap={2} wrap>
-        {TRY.map((line) => <Chip key={line} selected={line === text} onClick={() => setText(line)}>{line}</Chip>)}
-      </Row>
       <div aria-live="polite">
         {issues.length === 0 ? (
           <Card>
@@ -62,6 +61,12 @@ function Check() {
             ))}
           </Stack>
         )}
+      </div>
+      <div>
+        <p className="mb-2 px-1 text-sm font-bold text-ink-2">Or try one of these</p>
+        <Row gap={2} wrap>
+          {TRY.map((line) => <Chip key={line} selected={line === text} onClick={() => setText(line)}>{line}</Chip>)}
+        </Row>
       </div>
     </Stack>
   );
@@ -102,11 +107,12 @@ function Bank() {
         <Switch label="Plain words" value={plainWords} onChange={setPlainWords} />
       </Card>
       <TextField label="Find a line" value={search} onChange={setSearch} clearable />
-      <Row gap={2} wrap>
+      {/* One scrolling row, so the lines themselves start on the first screen. */}
+      <div role="group" aria-label="Families" className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1">
         {FAMILIES.map((name) => (
-          <Chip key={name} selected={search === '' && name === family} onClick={() => { setFamily(name); setSearch(''); }}>{name}</Chip>
+          <Chip key={name} className="shrink-0" selected={search === '' && name === family} onClick={() => { setFamily(name); setSearch(''); }}>{name}</Chip>
         ))}
-      </Row>
+      </div>
       <ToneScope tone={tone}><Lines family={family} solo={solo} search={search} /></ToneScope>
     </Stack>
   );
@@ -132,10 +138,12 @@ function Words() {
 function Host() {
   const names = useNames();
   const line = useSay();
+  // Without this the page says "friend" for a blink before the session is read.
+  const { status } = useSession();
   return (
     <Row gap={3} align="center">
       <OtterAvatar look={{ ...OTTER_FURS[0]! }} mood="calm" size={72} />
-      <div className="min-w-0">
+      <div className={status === 'loading' ? 'invisible min-w-0' : 'min-w-0'}>
         <h1 className="font-display text-2xl text-ink">Copy desk</h1>
         <p className="text-ink-2" data-testid="greeting">{line('greet.morning')}</p>
         <p className="text-sm text-ink-3" data-testid="sent">{line('toast.sentFor')}</p>

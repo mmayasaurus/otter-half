@@ -15,9 +15,11 @@ export interface LobbyFacts {
   partnerReady: boolean;
   ready: boolean;
   autoStart: boolean;
+  /** The session was created with `solo: true`: the partner plays no part in it. */
+  soloOnly: boolean;
 }
 
-export type LobbyScene = 'unpaired' | 'offline' | 'joining' | 'away' | 'nearby' | 'busy' | 'gather' | 'they-wait' | 'i-wait' | 'both-ready';
+export type LobbyScene = 'solo' | 'unpaired' | 'offline' | 'joining' | 'away' | 'nearby' | 'busy' | 'gather' | 'they-wait' | 'i-wait' | 'both-ready';
 
 export interface LobbyView {
   scene: LobbyScene;
@@ -33,6 +35,9 @@ export interface LobbyView {
 
 export function lobbyView(f: LobbyFacts): LobbyView {
   const base = { canInvite: false, canReady: false, canStart: false };
+  if (f.soloOnly) {
+    return { ...base, scene: 'solo', headline: 'Just you this time', detail: 'Get comfy. It starts when you do.' };
+  }
   if (f.partnerName === null) {
     return { ...base, scene: 'unpaired', headline: 'Room for one more', detail: 'This one is best with two. Invite your partner aboard, or have a go on your own.' };
   }

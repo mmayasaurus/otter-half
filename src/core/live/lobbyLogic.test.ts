@@ -11,12 +11,21 @@ const facts = (over: Partial<LobbyFacts> = {}): LobbyFacts => ({
   partnerReady: false,
   ready: false,
   autoStart: true,
+  soloOnly: false,
   ...over,
 });
 
 describe('lobbyView', () => {
   it('not paired: neither ready nor nudge makes sense', () => {
     expect(lobbyView(facts({ partnerName: null, partnerHere: false }))).toMatchObject({ scene: 'unpaired', canReady: false, canInvite: false });
+  });
+
+  it('a solo-only session talks about neither the partner nor the connection', () => {
+    for (const over of [{}, { partnerName: null }, { online: false }]) {
+      const view = lobbyView(facts({ soloOnly: true, ...over }));
+      expect(view).toMatchObject({ scene: 'solo', canInvite: false, canReady: false, canStart: false });
+      expect(`${view.headline} ${view.detail}`).not.toMatch(/partner|Bo|offline/);
+    }
   });
 
   it('offline wins over what we last knew about the partner', () => {

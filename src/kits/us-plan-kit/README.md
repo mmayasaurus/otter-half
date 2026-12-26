@@ -34,12 +34,18 @@ Writing the results so that both partners adding "milk" gives one row:
 
 ```tsx
 onAdd={(results) => {
-  const keys = keysBetween(rows.at(-1)?.pos ?? null, null, results.length);
-  results.forEach((r, i) => void db.merge('us-lists.items', nameId(listId, r.title), {
-    listId, name: r.title, norm: normalizeName(r.title), pos: keys[i],
-    addedBy: { [me.id]: now() },                       // a map: both names survive
-    deletedAt: null, deletedBy: null,                  // adding a removed name brings it back
-  }));
+  let last = rows.at(-1)?.pos ?? null;
+  const waiting = new Set(rows.filter((r) => !r.checkedAt).map((r) => r.id));
+  for (const r of results) {
+    const id = nameId(listId, r.title);
+    const place = waiting.has(id) ? {} : { pos: (last = keyBetween(last, null)) };   // already waiting: stays put
+    waiting.add(id);
+    void db.merge('us-lists.items', id, {
+      listId, name: r.title, norm: normalizeName(r.title), ...place,
+      addedBy: { [me.id]: now() },                     // a map: both names survive
+      checkedAt: null, deletedAt: null, deletedBy: null,   // adding a ticked or removed name brings it back
+    });
+  }
 }}
 ```
 
@@ -183,6 +189,8 @@ Types: `Removable`, `EditTracked`.
 - Parser: `every other weekend` works; a one-word repeat may be followed by a closing time (`meds daily at 8`);
   `7-9 pm` is accepted; words marked "Just text" are never read again by a later rule; punctuation right after a chip's
   words goes with them; `until 30 jun` means the next one on or after the start; "after done" ignores an `until`.
+- **`editPatch` keeps the earlier `base` when someone edits their own latest words again.** With the spec's formula
+  (`base` = whatever the field held), two saves in a row by one partner offered back the other's older, long-read text.
 - `nameId` hashes names made only of emoji instead of throwing.
 
 ## Later

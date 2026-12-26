@@ -214,9 +214,11 @@ export function ArcadeLobby({ gameId, modes, hero, extras, howTo = [], describeC
             ))}
           </div>
         </Section>
-        <Section title={copy.lobby.bests}>
-          <Card padded={false}>{game.variants.slice(0, BESTS_SHOWN).map((v) => <BestRow key={v.id} gameId={gameId} variantId={v.id} />)}</Card>
-        </Section>
+        {game.variants.length > 0 && (
+          <Section title={copy.lobby.bests}>
+            <Card padded={false}>{game.variants.slice(0, BESTS_SHOWN).map((v) => <BestRow key={v.id} gameId={gameId} variantId={v.id} />)}</Card>
+          </Section>
+        )}
         <RivalryLine gameId={gameId} />
         {extras}
         <Card padded={false}>

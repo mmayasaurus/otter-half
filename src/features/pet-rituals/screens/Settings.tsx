@@ -13,7 +13,10 @@ import { warn } from '../data/warn';
 import { useRitual } from '../ritual';
 import { LanternSetup } from './LanternSetup';
 
-export const clockLabel = (h: number, m = 0): string => formatTime(new Date(2026, 0, 1, h, m).getTime());
+// A hoisted function, not a const: LanternSetup calls it while this file (which imports LanternSetup) is still loading.
+export function clockLabel(h: number, m = 0): string {
+  return formatTime(new Date(2026, 0, 1, h, m).getTime());
+}
 const HOURS = Array.from({ length: 12 }, (_, i) => ({ value: String(i + 12), label: clockLabel(i + 12) }));
 
 /** The three breath cues, shared with the echo player. */

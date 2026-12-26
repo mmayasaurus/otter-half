@@ -3,13 +3,15 @@
 import { StrictMode, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { sfx } from '@/core/fx';
+import { PREF, setPref } from '@/core/prefs';
 import { useActivity } from '@/core/services';
 import { db, useCollection, useSession } from '@/core/sdk';
 import { Button } from '@/core/ui';
 import * as kit from '../index';
 
 declare global {
-  interface Window { otterKit?: typeof kit & { db: typeof db; feed: string[]; session: ReturnType<typeof useSession> } }
+  interface Window { otterKit?: typeof kit & { db: typeof db; sfx: typeof sfx; setSound: (on: boolean) => void; feed: string[]; session: ReturnType<typeof useSession> } }
 }
 
 function Probe({ who, otter }: { who: string; otter: kit.OtterProfile | undefined }): ReactNode {
@@ -25,7 +27,7 @@ function Bench(): ReactNode {
   const { items } = useActivity(20);
   const nudges = useCollection('pet-otter-kit.nudges').docs.length;
   const [draft, setDraft] = useState<kit.OtterDraft | null>(null);
-  window.otterKit = { ...kit, db, feed: items.map((i) => i.text), session };
+  window.otterKit = { ...kit, db, sfx, setSound: (on) => setPref(PREF.sound, on), feed: items.map((i) => i.text), session };
   if (!me) return <p>Signed out</p>;
   const value = draft ?? kit.defaultDraft(me.id);
   const check = kit.validateDraft(value);

@@ -84,6 +84,22 @@ export async function purgeRemoved(
 
 // ── keeping the text that lost ───────────────────────────────────────────────
 
+/**
+ * What this writer's text was based on. Someone touching up their own words is still answering whatever they
+ * answered the first time, so the earlier base stays; otherwise a second save in a row would look like a clash
+ * with the partner's older, long-read text. If the partner wrote the very same words, those are the base.
+ */
+function baseOf(current: Record<string, unknown> | undefined, field: string, by: MemberId): string | null {
+  const before = current?.[field];
+  if (typeof before !== 'string') return null;
+  const edits = current?.edits;
+  const slots = isRecord(edits) ? edits[field] : undefined;
+  const mine = isRecord(slots) ? slots[by] : undefined;
+  if (!isRecord(slots) || !isRecord(mine) || mine.text !== before) return before;
+  const shared = Object.entries(slots).some(([id, s]) => id !== by && isRecord(s) && s.text === before);
+  return shared || typeof mine.base !== 'string' ? before : mine.base;
+}
+
 /** Pure: the merge patch `patchKeepingPrev` sends. Text over 2 000 characters is written but not tracked. */
 export function editPatch(
   current: Record<string, unknown> | undefined,
@@ -95,11 +111,9 @@ export function editPatch(
   if (value.length > MAX_TRACKED) {
     return { [field]: value, edits: { [field]: null }, editsSeen: { [field]: null } };
   }
-  const before = current?.[field];
-  const base = typeof before === 'string' ? before : null;
   return {
     [field]: value,
-    edits: { [field]: { [by]: { text: value, base, at } } },
+    edits: { [field]: { [by]: { text: value, base: baseOf(current, field, by), at } } },
     editsSeen: { [field]: null },
   };
 }

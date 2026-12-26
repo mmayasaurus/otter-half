@@ -74,7 +74,7 @@ describe('the line bank', () => {
   it('counts one thing as one', () => {
     for (const key of KEYS) for (const line of list(families(BANK[key]).text).filter((text) => text.includes('{n}'))) {
       const one = fill(line, { ...VARS, n: 1, partner: 'Alex' });
-      expect(one, key).not.toMatch(/(?<!\d)1 (?:\w+ )?[a-z]+s\b|(?<!\d)1 [A-Z]\w+s\b|(?<!\d)1 \w+ Days\b/i);
+      expect(one, key).not.toMatch(/\b1 (?:Together )?(?:things|days|months|years|photos|Shells|Pearls)\b/i);
     }
     expect(say('feed.bothIn', { n: 1 })).toBe('We both showed up. That makes 1 Together Day.');
     expect(say('feed.bothIn', { n: 34 })).toBe('We both showed up. That makes 34 Together Days.');

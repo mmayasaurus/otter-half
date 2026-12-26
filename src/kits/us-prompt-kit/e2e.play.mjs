@@ -117,6 +117,31 @@ export default async function ({ a, b, shot, step, expect, reload }) {
     await expect(a.getByText('Nothing here. Every card is still in the deck.')).toBeVisible();
   });
 
+  await step('a Dive needs both; then both phones hold the same session, and either can surface', async () => {
+    const session = (page) => page.getByTestId('session').textContent();
+    const depths = async (page) => (await session(page)).split(' ').map((c) => Number(c[0]));
+    const pact = (page) => page.getByRole('switch', { name: "I'm up for a Dive tonight" });
+    for (const page of phones) await mode(page, 'dive');
+    await pact(a).click();
+    await expect(pact(a)).toBeChecked();
+    await expect(a.getByText("Tonight's depth:")).toContainText('Wade');
+    await expect(b.getByText("Tonight's depth:")).toContainText('Wade');
+    await expect(pact(b)).not.toBeChecked();
+    await pact(b).click();
+    for (const page of phones) await expect(page.getByText("Tonight's depth:")).toContainText('Dive');
+    await shot('dive-pact');
+    await tap(b, 'Open slot');                       // the reading phone waits for the dealing one
+    await expect(b.getByTestId('status')).toHaveText('idle', { timeout: 20_000 });
+    await open(a);
+    await ready(b);
+    expect(await session(b)).toBe(await session(a));
+    expect(await depths(a)).toEqual([1, 2, 2, 3, 3, 4, expect.any(Number)]);
+    await tap(b, 'Surface');
+    for (const page of phones) await expect.poll(async () => Math.max(...await depths(page)), { timeout: 10_000 }).toBeLessThanOrEqual(2);
+    await expect.poll(async () => (await session(a)) === (await session(b)), { timeout: 10_000 }).toBe(true);
+    for (const page of phones) await mode(page, 'today');
+  });
+
   await step('offline, A opens a new slot, swaps and writes a question; back online both agree', async () => {
     for (const page of phones) await nextSlot(page);
     await a.context().setOffline(true);

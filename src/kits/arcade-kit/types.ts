@@ -290,6 +290,8 @@ export interface ArcadeShellProps {
   link?: VersusLink<any, any>;
   /** Default false. */
   resumeCountdown?: boolean;
+  /** The board saves itself: leaving asks nothing, and a comfort change applies at once. Default false. Optional addition. */
+  saved?: boolean;
   /** "Dip again" row of the pause sheet (free runs only). Optional addition to the spec. */
   onRestart?: () => void;
   /** Live rounds: called after the kit has voided the round. Default: the board simply resumes as a free run. */

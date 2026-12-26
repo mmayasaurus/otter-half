@@ -63,10 +63,12 @@ describe('generated and free-play levels', () => {
       expect(def.index).toBe(index);
     }
   });
-  it('mirror left to right, kelp and all', () => {
-    for (let index = 12; index < 120; index += 5) {
-      // Only the holes, sand and barnacles are mirrored by rule; the current is what breaks the symmetry.
-      for (const row of levelArt(generateLevel(index, 3))) expect(row.replace(/[^#]/g, '.')).toBe([...row].reverse().join('').replace(/[^#]/g, '.'));
+  it('mirror left to right: holes, sand, barnacles, kelp and anchors', () => {
+    for (let index = 0; index < 240; index++) {
+      // Which sand cells are deep is decided innermost first, so only the depth may differ between two halves.
+      for (const row of levelArt(generateLevel(index, 3)).map((text) => text.replace(/S/g, 's'))) {
+        expect(row).toBe([...row].reverse().join(''));
+      }
     }
   });
   it('free play: five glasses, a current every four swaps, nothing else, ends as won', () => {

@@ -24,12 +24,25 @@ export interface LadderGraph {
 /** `familiar`: words the app expects a player to know. `full`: every base word. Neither holds denied words. */
 export type GraphKind = 'familiar' | 'full';
 
-const patternAt = (word: Word, i: number): string => `${word.slice(0, i)}_${word.slice(i + 1)}`;
+const A_TO_Z = /^[a-z]+$/;
+/** Powers of 27 up to the longest word whose number still fits a double exactly. */
+const POWERS = Array.from({ length: 11 }, (_, i) => 27 ** i);
+
+/**
+ * The bucket key of a word with one letter blanked. Up to eleven letters it is a number in base 27 (a = 1,
+ * blank = 0), which is quicker to build and look up than a string.
+ */
+function patternAt(word: Word, blank: number): number | string {
+  if (word.length > POWERS.length) return `${word.slice(0, blank)}_${word.slice(blank + 1)}`;
+  let code = 0;
+  for (let i = 0; i < word.length; i++) if (i !== blank) code += (word.charCodeAt(i) - 96) * POWERS[i];
+  return code;
+}
 
 export function buildGraph(nodes: readonly Word[], length: number): LadderGraph {
   const idOf = new Map(nodes.map((word, id) => [word, id]));
   const buckets: number[][] = [];
-  const bucketByPattern = new Map<string, number>();
+  const bucketByPattern = new Map<number | string, number>();
   const bucketsOf = new Int32Array(nodes.length * length);
   nodes.forEach((word, id) => {
     for (let i = 0; i < length; i++) {
@@ -44,7 +57,9 @@ export function buildGraph(nodes: readonly Word[], length: number): LadderGraph 
     }
   });
   const bucketsAround = (word: Word): number[] =>
-    Array.from({ length }, (_, i) => bucketByPattern.get(patternAt(word, i))).filter((b) => b !== undefined);
+    word.length === length && A_TO_Z.test(word)
+      ? Array.from(word, (_, i) => bucketByPattern.get(patternAt(word, i))).filter((b) => b !== undefined)
+      : [];
 
   return {
     neighbours: (word) =>

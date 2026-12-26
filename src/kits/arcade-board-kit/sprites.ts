@@ -84,6 +84,7 @@ interface Entry {
 // Map iteration order is insertion order, so re-inserting on every hit makes the first key the least
 // recently used one.
 const cache = new Map<string, Entry>();
+let painted = 0;
 
 function release(entry: Entry): void {
   // Zeroing the size frees the backing store promptly (matters on iOS).
@@ -113,6 +114,7 @@ export function getSprite(
   const ctx = canvas.getContext('2d') as Ctx2D | null;
   if (!ctx) throw new Error('arcade-board-kit: could not get a 2D context for a sprite');
   paint(ctx, canvas.width, canvas.height);
+  painted++;
   const entry: Entry = { canvas, group };
   cache.set(key, entry);
 
@@ -147,6 +149,11 @@ export function clearSpriteCache(): void {
 /** How many sprites are cached right now (never more than 200). */
 export function spriteCacheSize(): number {
   return cache.size;
+}
+
+/** How many sprites were ever painted. Stands still once a scene is warm, even when the cache is full. */
+export function spritesPainted(): number {
+  return painted;
 }
 
 // ---------- small path helpers used by several draw modules ----------

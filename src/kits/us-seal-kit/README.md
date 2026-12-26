@@ -53,7 +53,11 @@ const pair = useSealedPair<{ text: string }>('us-tide-question.answers', dayKey)
 <TeaserField value={teaser} onChange={setTeaser} />
 <Button onClick={() => pair.seal({ text }, { teaser }).catch((e) => toast(sealErrorMessage(e)))}>Seal it</Button>
 <SealedPairView state={pair.state} actions={pair} onEdit={openComposer}
-  renderBody={(b, by) => <p>{b.text}</p>} onRevealed={() => moment('question.pair', { about: ref })} />
+  renderBody={(b, by) => <p>{b.text}</p>} onRevealed={() => celebrate('stars')} />
+
+// The together moment belongs to "both parts are in", not to the ceremony:
+const bothIn = !pair.state.waiting && (pair.state.status === 'both' || pair.state.status === 'revealed');
+useEffect(() => { if (bothIn) moment('question.pair', { about: ref }); }, [bothIn]);
 ```
 
 `SealedPairView { state; renderBody(body, by); actions?; onEdit?; onWave?; onRevealed?; allowSendNow? = true; quiet?;
@@ -107,13 +111,13 @@ overlapRank(a, b): OverlapEntry[]      overlapWinners(ranked): string[]
 
 ```tsx
 const bm = useBlindMatch('us-dates.votes', 'main', cards.map((c) => c.id));
-<SwipeStack cards={bm.queue.map(byId)} keyOf={(c) => c.id} describe={(c) => c.title} allowLater
+<SwipeStack cards={bm.queue.map(byId)} keyOf={(c) => c.id} describe={(c) => c.title}
   renderCard={(c) => <DateCard card={c} />} onVote={(c, v) => bm.vote(c.id, v)} onUndo={(c) => bm.unvote(c.id)} />
 ```
 
 A match is recorded for good: taking a yes back later does not remove it. `SwipeStack` works with a list that shrinks
-as you vote (like `queue`) and with a fixed one. A `later` card comes round again at the end of `queue`. Always give
-`describe`; it is what a screen reader hears. The card face fills a 3:4 box, so let `renderCard` use `h-full`.
+as you vote (like `queue`) and with a fixed one. A `later` card comes round again at the end of `queue`; pass
+`allowLater={false}` to leave that choice out. Always give `describe` (default: the key); it is what a screen reader hears. The card face fills a 3:4 box, so let `renderCard` use `h-full`.
 
 ## Replies and talk later
 
@@ -149,16 +153,18 @@ unreleased `author` envelopes, noes, quiet open stamps): private documents that 
 ## Do and don't
 
 - Do take the partner's words only from `state.theirs.body` and `envelope.body`. Never read the collection yourself.
-- Do call `moment()` in `onRevealed` with the key `<collection>:<pairId>`. The kit grants, notifies and posts nothing.
+- Do fire the together moment when both parts are in (example above), with the key `<collection>:<pairId>` or an `about`
+  ref per pair. Not from `onRevealed`: someone who already read the other part as a letter never gets a ceremony.
+  `onRevealed` is for screen effects. The kit grants, notifies and posts nothing.
 - Don't mention a teaser, label or answer in a notification or feed line, or announce a quiet open (`told === false`).
 - Don't pass a sealed body as the `text` of `saveForLater`.
 - Don't change `pairId` rules between releases: they are the storage key.
 
 ## Differences from the spec
 
-1. **Knowing that the cache is current.** The spec reloads the collection before an opening; `db.load` never refetches.
-   `sync-logic.ts` waits for a connection with nothing syncing plus 400 ms, and starts again after each drop. One gap is
-   described in `docs/requests/us-seal-kit--db-refresh.md`.
+1. **Knowing that the cache is current.** The spec reloads with `db.load`, which asks the server only once. The kit uses
+   `db.refresh`: once per collection and connection (`sync-logic.ts`), and again before every retry of a refused edit or
+   unsend. No reload after my part is confirmed: the server's changes and acknowledgements arrive in order on one socket.
 2. `status` is also `revealed` after the partner deleted theirs (`theirs.removed`), so my own words stay on screen.
 3. `slip.draft` is stored as a one-element list, because a merge would otherwise mix the fields of two drafts.
 4. `editEnvelope` replaces the whole document (compare-and-set) instead of merging, for the same reason.

@@ -14,12 +14,12 @@ import { world } from './testing/fakeSdk';
 import type { VoyageStory } from './types';
 
 const goods = vi.hoisted(() => ({ granted: new Map<string, string>(), breakAt: '' }));
-const paid = vi.hoisted(() => ({ rewards: new Map<string, unknown>(), posts: new Map<string, { text: string }>() }));
+const paid = vi.hoisted(() => ({ rewards: new Map<string, unknown>(), posts: new Map<string, { text: string }>(), broken: false }));
 
 vi.mock('@/core/sdk', () => import('./testing/fakeSdk'));
 vi.mock('@/core/services', () => ({
-  rewards: { grant: async (g: { key: string }) => { if (!paid.rewards.has(g.key)) paid.rewards.set(g.key, g); return {}; } },
-  activity: { post: async (p: { key: string; text: string }) => { if (!paid.posts.has(p.key)) paid.posts.set(p.key, p); } },
+  rewards: { grant: async (g: { key: string }) => { if (paid.broken) throw new Error('signal lost'); if (!paid.rewards.has(g.key)) paid.rewards.set(g.key, g); return {}; } },
+  activity: { post: async (p: { key: string; text: string }) => { if (paid.broken) throw new Error('signal lost'); if (!paid.posts.has(p.key)) paid.posts.set(p.key, p); } },
 }));
 vi.mock('@/kits/pet-goods-kit', async () => ({
   // the links themselves are proved against the real catalog in tracks.test.ts
@@ -47,7 +47,7 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 beforeEach(() => {
   world.reset();
   goods.granted.clear(); goods.breakAt = '';
-  paid.rewards.clear(); paid.posts.clear();
+  paid.rewards.clear(); paid.posts.clear(); paid.broken = false;
 });
 
 describe('discoveries and facts', () => {
@@ -189,6 +189,23 @@ describe('hidden coves', () => {
     expect(goods.granted.size).toBe(2);
     expect(paid.rewards.size).toBe(1);
     expect(paid.posts.size).toBe(1);
+    expect(world.server(COVES, 'thimble-cove')).toMatchObject({ state: 'revived', sent: true });
+    quiet.mockRestore();
+  });
+
+  it('keeps the gifts when the Pearl or the post fails, and sends those later', async () => {
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await syncHiddenCoves({ coupleTides: 20 });
+    paid.broken = true;
+    const first = await reviveCove('thimble-cove', { feature: 'pet-cove' });
+    expect(first).toMatchObject({ ok: true });
+    expect(first.items).toHaveLength(HIDDEN_COVES[0]!.itemSet.length);
+    expect(world.server(COVES, 'thimble-cove')).not.toHaveProperty('sent');
+    world.advance(61_000);
+    await expect(syncHiddenCoves({}), 'still broken: a sync does not fail over it').resolves.toBeDefined();
+    paid.broken = false;
+    await syncHiddenCoves({});
+    expect([paid.rewards.size, paid.posts.size, goods.granted.size]).toEqual([1, 1, first.items.length]);
     expect(world.server(COVES, 'thimble-cove')).toMatchObject({ state: 'revived', sent: true });
     quiet.mockRestore();
   });

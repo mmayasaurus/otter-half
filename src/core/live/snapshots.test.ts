@@ -52,20 +52,21 @@ describe('snapshot sequencing', () => {
   it('replays unacknowledged inputs on top of a snapshot (prediction)', () => {
     const add = (s: number, i: number): number => s + i;
     const pending = [
-      { n: 1, input: 1 },
-      { n: 2, input: 10 },
-      { n: 3, input: 100 },
+      { n: 1, input: 1, at: 1 },
+      { n: 2, input: 10, at: 2 },
+      { n: 3, input: 100, at: 3 },
     ];
     expect(replay(0, pending, add)).toBe(111);
     // The host has applied inputs 1 and 2: its snapshot already contains them.
     const left = dropAcked(pending, 2);
-    expect(left).toEqual([{ n: 3, input: 100 }]);
+    expect(left).toEqual([{ n: 3, input: 100, at: 3 }]);
     expect(replay(11, left, add)).toBe(111);
     expect(replay(111, dropAcked(pending, 3), add)).toBe(111);
   });
 
   it('estimates the wire size of a snapshot', () => {
     expect(jsonSize({ a: 1 })).toBe(7);
+    expect(jsonSize('é🦦')).toBe(8); // bytes on the wire, not characters
     const circular: Record<string, unknown> = {};
     circular.self = circular;
     expect(jsonSize(circular)).toBe(Number.POSITIVE_INFINITY);

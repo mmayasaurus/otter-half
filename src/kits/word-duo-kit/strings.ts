@@ -167,3 +167,10 @@ export function duoLine(kind: DuoLineKind, roundId: string, vars: Record<string,
   if (kind === 'win-by') variants = Number(vars.d) === 1 ? variants.slice(-1) : variants.slice(0, -1);
   return fill(variants[fnv1a32(roundId) % variants.length], vars);
 }
+
+/** All of the above as one flat record. Only the repository's copy lint reads it (src/kits/meta-voice). */
+export const STRINGS: Record<string, string> = Object.fromEntries([
+  ...Object.entries(LINES).flatMap(([kind, variants]) => variants.map((text, i) => [`line.${kind}.${i + 1}`, text])),
+  ...Object.entries(N).flatMap(([kind, { title, body }]) => [[`notice.${kind}.title`, title], [`notice.${kind}.body`, body]]),
+  ...Object.entries(S).map(([key, text]) => [`ui.${key}`, text]),
+]);

@@ -201,7 +201,7 @@ To add content, write it in `pack/` or the definition files and raise the counts
 - **`opinionLine`** fills its tokens with this kit's `fillLine`, the same code as the stories, not the otter kit's `pronounFill`.
 - **`PronounSet`** has optional `plural` and `nameOnly`, so the otter kit's "name only" choice works in stories.
 - **Cove documents** carry `sent: true` once the gifts have gone out. If the phone that revived a cove loses its line
-  halfway, the next `syncHiddenCoves` a minute or more later finishes the delivery. Every payment is keyed, so nothing is paid twice.
+  halfway, or one gift, the Pearl or the post fails, `reviveCove` still resolves with what went out, and the next `syncHiddenCoves` a minute or more later finishes the delivery. Every payment is keyed, so nothing is paid twice.
 - **Water height.** The kelp forest, sand flats and sea cave have their waterline moved from the spec's 150 / 132 /
   114, because those scenes need more forest, more sand or more roof.
 - **Goods links.** Only items the goods catalog has are linked (`goodsLinks.ts`), and a test holds every one against the

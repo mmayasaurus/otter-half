@@ -118,7 +118,7 @@ export function HowToList({ steps }: { steps: readonly HowToStep[] }) {
 
 // ---------------------------------------------------------------- pause sheet
 
-function ComfortRow({ gameId, locked }: { gameId: ArcadeGameId; locked: boolean }) {
+function ComfortRow({ gameId, locked, atOnce }: { gameId: ArcadeGameId; locked: boolean; atOnce: boolean }) {
   const [level, setLevel] = useComfort(gameId);
   return (
     <div className="px-4 py-3">
@@ -127,7 +127,9 @@ function ComfortRow({ gameId, locked }: { gameId: ArcadeGameId; locked: boolean 
         label={copy.shell.comfort} value={level} onChange={setLevel}
         options={COMFORT_LEVELS.map((l) => ({ value: l, label: COMFORT_NAME[l], disabled: locked }))}
       />
-      <p className="mt-1.5 text-sm text-ink-2">{locked ? copy.shell.comfortLocked : `${COMFORT_BLURB[level]} ${copy.shell.comfortNext}`}</p>
+      <p className="mt-1.5 text-sm text-ink-2" data-testid="ak-comfort-note">
+        {locked ? copy.shell.comfortLocked : atOnce ? COMFORT_BLURB[level] : `${COMFORT_BLURB[level]} ${copy.shell.comfortNext}`}
+      </p>
     </div>
   );
 }
@@ -138,12 +140,13 @@ interface PauseSheetProps {
   howTo: HowToStep[];
   settings?: ReactNode;
   sealed: boolean;
+  saved: boolean;
   onResume: () => void;
   onRestart?: () => void;
   onLeave: () => void;
 }
 
-function PauseSheet({ open, gameId, howTo, settings, sealed, onResume, onRestart, onLeave }: PauseSheetProps) {
+function PauseSheet({ open, gameId, howTo, settings, sealed, saved, onResume, onRestart, onLeave }: PauseSheetProps) {
   const [page, setPage] = useState<'menu' | 'how'>('menu');
   const [sound, setSound] = usePref<boolean>(PREF.sound, true);
   const [buzz, setBuzz] = usePref<boolean>(PREF.haptics, true);
@@ -167,7 +170,7 @@ function PauseSheet({ open, gameId, howTo, settings, sealed, onResume, onRestart
             <div className="px-4 py-1"><Switch label={copy.shell.haptics} leading={<Vibrate size={20} />} value={buzz} onChange={setBuzz} /></div>
             <div className="px-4 py-1"><Switch label={copy.shell.calm} description={copy.shell.calmHint} leading={<Waves size={20} />} value={calm} onChange={setCalm} /></div>
           </Card>
-          <Card variant="outline" padded={false}><ComfortRow gameId={gameId} locked={sealed} /></Card>
+          <Card variant="outline" padded={false}><ComfortRow gameId={gameId} locked={sealed} atOnce={saved} /></Card>
           {settings && <Card variant="outline">{settings}</Card>}
           <Card variant="outline" padded={false}>
             <ListRow leading={<CircleHelp size={20} />} title={copy.shell.how} onClick={() => setPage('how')} chevron />
@@ -229,7 +232,7 @@ export function SyncedCount({ startAt, caption }: { startAt: number | undefined;
 /** The in-game frame. It never un-pauses by itself, except when a live round goes again on the shared clock. */
 export function ArcadeShell({
   gameId, hud, paused, onPausedChange, onQuit, howTo, settings, wakeLock = false, context = FREE, link,
-  resumeCountdown = false, onRestart, onContinueSolo, onSaveForLater, children,
+  resumeCountdown = false, saved = false, onRestart, onContinueSolo, onSaveForLater, children,
 }: ArcadeShellProps) {
   const surface = useRef<HTMLDivElement>(null);
   const [leftHanded] = useMySetting<boolean>('arcade.leftHanded', false);
@@ -333,7 +336,7 @@ export function ArcadeShell({
   const inLiveRound = !!link && !link.solo;
   const leave = async (): Promise<void> => {
     const elapsed = played.current.total + (paused ? 0 : performance.now() - played.current.since);
-    if (sealed || inLiveRound || elapsed >= QUICK_LEAVE_MS) {
+    if (inLiveRound || (!saved && (sealed || elapsed >= QUICK_LEAVE_MS))) {
       const ok = await confirmDialog({
         title: inLiveRound ? copy.shell.leaveLiveTitle : copy.shell.leaveTitle,
         body: inLiveRound ? copy.shell.leaveLive : sealed ? copy.shell.leaveSealed : copy.shell.leaveFree,
@@ -381,7 +384,7 @@ export function ArcadeShell({
         )}
       </div>
       <PauseSheet
-        open={sheetOpen} gameId={gameId} howTo={howTo} settings={settings} sealed={sealed}
+        open={sheetOpen} gameId={gameId} howTo={howTo} settings={settings} sealed={sealed} saved={saved}
         onResume={resume} onLeave={() => void leave()}
         onRestart={onRestart && !sealed && !inLiveRound ? onRestart : undefined}
       />

@@ -91,6 +91,39 @@ describe('Bottle Post', () => {
     expect(b.inbox.snapshot().waiting).toHaveLength(1);
     expect(box.textContent).toContain('Ada left you a striped scarf');
   });
+  it('leaving the page breaks no wax; a tap does, for good, also while the gift still waits', async () => {
+    const { a, b } = await start();
+    await a.notify.send(note({ kind: 'surprise.new', title: 'Ada knitted a tiny hat' }));
+    await a.notify.send(note({ kind: 'gift.arrived', title: 'Ada left you a striped scarf', actionable: true }));
+    const leave = async (): Promise<void> => {
+      await act(async () => root!.unmount());
+      await does(() => new Promise<void>((r) => setTimeout(r, 5)));
+    };
+    await show(<InboxScreen />);
+    await leave();
+    expect(b.inbox.snapshot().unread).toBe(0);
+    await show(<InboxScreen />);
+    expect(box.innerHTML).not.toMatch(/hat|scarf/);
+    await tap(/^Open: A bottle from Ada/);
+    await leave();
+    await show(<InboxScreen />);
+    expect(box.textContent).toContain('striped scarf');
+    expect(box.innerHTML).not.toContain('hat');
+    const hat = b.inbox.snapshot().items.find((n) => n.kind === 'surprise.new')!;
+    await does(() => b.runtime.open(hat));
+    await leave();
+    await show(<InboxScreen />);
+    expect(box.textContent).toContain('tiny hat');
+  });
+  it('every line of a full bottle can be reached from the inbox', async () => {
+    const { a } = await start();
+    for (let i = 1; i <= 7; i++) await a.notify.send(news({ tag: `t${i}`, title: `First frost reached cove ${i}` }));
+    await show(<InboxScreen />);
+    expect(box.textContent).not.toContain('cove 1');
+    await tap('+2 more');
+    expect(box.textContent).toContain('cove 1');
+    expect(box.textContent).not.toContain('more');
+  });
   it('says so when it is empty, and when it is at sea', async () => {
     const { pb } = await start();
     await show(<InboxScreen />);

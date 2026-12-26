@@ -100,6 +100,35 @@ describe('ArcadeShell', () => {
   });
 });
 
+describe('ArcadeShell leaving', () => {
+  const leaveRow = () => [...document.querySelectorAll<HTMLElement>('button')].find((el) => el.textContent?.trim() === 'Leave')!;
+  const open = async (saved: boolean, onQuit: () => void) => {
+    const clock = vi.spyOn(performance, 'now');
+    clock.mockReturnValue(1000);
+    const shell = (paused: boolean) => (
+      <ArcadeShell gameId="arcade-sand-sketches" hud={null} paused={paused} onPausedChange={() => {}} onQuit={onQuit} howTo={[]} saved={saved} />
+    );
+    await show(shell(false));
+    clock.mockReturnValue(61_000);
+    await show(shell(true));
+    clock.mockRestore();
+  };
+  it('asks first once a run has been going for a while', async () => {
+    const onQuit = vi.fn();
+    await open(false, onQuit);
+    expect(find('ak-comfort-note')!.textContent).toContain('next dip');
+    await act(async () => leaveRow().click());
+    expect(onQuit).not.toHaveBeenCalled();
+  });
+  it('asks nothing and promises nothing about the next dip when the board saves itself', async () => {
+    const onQuit = vi.fn();
+    await open(true, onQuit);
+    expect(find('ak-comfort-note')!.textContent).not.toContain('next dip');
+    await act(async () => leaveRow().click());
+    expect(onQuit).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('ChallengeReveal', () => {
   const view: ChallengeView = {
     id: 'c1', gameId: 'arcade-tidestack', variantId: 'sprint', seed: 1, rulesVersion: 1, style: 'blind', status: 'revealed',

@@ -159,7 +159,7 @@ export async function confirmYes(env: Env): Promise<ConfirmOutcome> {
     cur?.pairedAt ? undefined : { ...(cur ?? { v: 1, startedAt: raft.createdAt }), pairedAt: env.device.now() }));
   let receipt: RewardReceipt | null = null;
   await quietly('pairing reward', async () => {
-    receipt = await env.money.grant('milestone.pairing', 'pairing');
+    receipt = await env.money.grant('milestone.paired', raft.id);
   });
   await quietly('pairing feed line', () => env.news.post({
     kind: 'raft.paired', weight: 3, icon: '🪢', link: '/', sourceId: 'paired',

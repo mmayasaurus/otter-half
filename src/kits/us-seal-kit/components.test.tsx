@@ -120,6 +120,13 @@ describe('SwipeStack', () => {
     expect(empty).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain("That's the whole pile.");
   });
+  it('offers Later and speaks the key when the feature sets nothing', async () => {
+    const votes: string[] = [];
+    show(<SwipeStack cards={['kayak', 'soup']} keyOf={(c) => c} renderCard={(c) => c} onVote={(c, v) => votes.push(`${c}:${v}`)} />);
+    expect(group().getAttribute('aria-label')).toBe('Card 1 of 2: kayak');
+    await press(button('Later'));
+    expect(votes).toEqual(['kayak:later']);
+  });
   it('completes with the keyboard alone, and Backspace restores exactly the last card, once', () => {
     const { votes, undone } = setup();
     key('ArrowRight');

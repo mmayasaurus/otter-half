@@ -320,6 +320,27 @@ describe('unsealing (acceptance 6)', () => {
     });
 });
 
+describe('taking an answer back when the server\'s answer is lost', () => {
+  // "No answer" is not "did not happen": the round must be playable either way.
+  it.each(['per-step', 'per-session'] as const)('leaves a round both can still play (%s)', async (reveal) => {
+    const s = await createSessionOn(A, init({ steps: ['x', 'y'], reveal }));
+    for (const i of [0, 1]) await sealOn(A, s.id, i, `a${i}`);
+    await settle();
+    raft.a.mute = true;
+    await expect(unsealOn(A, s.id, 0)).rejects.toMatchObject({ code: 'offline' });
+    raft.a.mute = false;
+    await settle();
+    expect(cursor(A, s)).toEqual({ phase: 'answer', step: 0 });
+    expect(view(A, s, 1).mine?.answer).toBe('a1');
+    expect(view(B, s, 0).partnerSealed).toBe(false);
+    await sealOn(A, s.id, 0, 'again');
+    for (const i of [0, 1]) await sealOn(B, s.id, i, `b${i}`);
+    await settle();
+    expect(see(A, s).status).toBe('revealed');
+    for (const i of [0, 1]) expect(view(B, s, i)).toMatchObject({ revealed: true, partner: { answer: ['again', 'a1'][i] } });
+  });
+});
+
 describe('per-session (acceptance 7)', () => {
   it('shows the partner nothing until everything is answered, then opens as one', async () => {
     const s = await createSessionOn(A, init({ reveal: 'per-session' }));

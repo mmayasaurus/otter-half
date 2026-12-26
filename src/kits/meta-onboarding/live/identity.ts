@@ -133,7 +133,7 @@ export const identity: IdentityPort = {
     const raft = raftNow();
     if (!raft || !raft.members.some((m) => m.id === memberId)) return no('gone');
     try {
-      await db.update<ConfirmDoc>(COLL.journey, CONFIRM_ID, (cur) => (cur ? undefined : { memberId, by: raft.me }));
+      await db.update<ConfirmDoc>(COLL.journey, CONFIRM_ID, (cur) => cur ?? { memberId, by: raft.me });
       return ok(undefined);
     } catch (err) {
       if (isServerTrouble(err)) return no('offline');
@@ -142,6 +142,15 @@ export const identity: IdentityPort = {
   },
   removal: 'restart',
   removeUnconfirmedMember: restart,
+  async linkPhone() {
+    try {
+      const { code, expiresAt } = await session.linkDevice();
+      return ok({ code: parseCode(code) ?? code, expiresAt });
+    } catch (err) {
+      if (isServerTrouble(err)) return no('offline');
+      throw err;
+    }
+  },
   async leaveSoloRaft() {
     const { space } = session.get();
     if (!space || space.members.length !== 1) return no('not-solo');

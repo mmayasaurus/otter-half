@@ -1,33 +1,8 @@
 // Two phones, one art kit: the same seed and board give the same printouts, calm effects belong to one phone,
-// and the kit works offline and stores nothing. A kit has no route, so each phone mounts the gallery as an
-// overlay through the dev server.
+// and the kit works offline and stores nothing. A kit has no route, so both phones open its demo page, which
+// draws the signed-in couple's own otters.
+export const route = '/src/kits/arcade-board-kit/dev/demo.html?seed=20261225';
 export const timeout = 600;
-
-const MOUNT = '/src/kits/arcade-board-kit/gallery-mount.tsx';
-
-/**
- * Mount the gallery and wait for it. The dev server may reload a page once while it bundles dependencies, which
- * takes the overlay with it, and a busy one needs a while for the lazy gallery chunk: so look, mount if it is
- * missing, and look again.
- */
-async function openGallery(page) {
-  const gallery = page.getByTestId('board-kit-gallery');
-  let lastError = null;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    try {
-      await page.evaluate(async (path) => {
-        if (document.getElementById('board-kit-gallery-host')) return;
-        globalThis.__boardKitGallery = { seed: '20261225' };
-        await import(/* @vite-ignore */ path);
-      }, MOUNT);
-      await gallery.waitFor({ timeout: 25_000 });
-      return;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError;
-}
 
 // Scrolling and clicking go through the DOM: Playwright's own versions first wait for two calm animation frames,
 // which a machine running many browsers may not give a page that repaints canvases all the time.
@@ -48,7 +23,7 @@ const text = (page, id) => page.getByTestId(id).innerText();
 
 export default async function ({ a, b, shot, step, expect, reload, pair, baseUrl, allowErrors }) {
   await step('both phones open the gallery', async () => {
-    await Promise.all([openGallery(a), openGallery(b)]);
+    for (const page of [a, b]) await expect(page.getByTestId('seed')).toHaveText('20261225');
   });
 
   await step('the same seed and board give identical printouts', async () => {
@@ -61,6 +36,8 @@ export default async function ({ a, b, shot, step, expect, reload, pair, baseUrl
   });
 
   await step('both phones draw both otters in the same colours', async () => {
+    // Two real members, not the signed-out stand-ins.
+    for (const page of [a, b]) await expect(page.getByTestId('crew-probe')).toContainText(pair.b.member.color);
     const crew = await text(a, 'crew-probe');
     expect(crew.split(' ').length).toBe(2);
     expect(await text(b, 'crew-probe')).toBe(crew);
@@ -83,18 +60,19 @@ export default async function ({ a, b, shot, step, expect, reload, pair, baseUrl
 
   await step('the choice survives a reload, on A only', async () => {
     await reload(a);
-    await openGallery(a);
     await expect(a.getByRole('switch', { name: 'Calm effects' })).toHaveAttribute('aria-checked', 'true');
     await expect(b.getByRole('switch', { name: 'Calm effects' })).toHaveAttribute('aria-checked', 'false');
   });
 
-  await step('the sprite cache settles and stays within its limit', async () => {
+  await step('a board in play paints no new sprites once it is warm', async () => {
     await scrollTo(b, '#glass-board');
-    await b.waitForTimeout(1200);
-    const before = await text(b, 'sprite-count');
+    await b.waitForTimeout(1500);
+    // The gallery holds more art than the cache does, so the number painted tells, not the number cached.
+    const before = await text(b, 'sprites-painted');
+    expect(Number(before)).toBeGreaterThan(0);
     await b.waitForTimeout(3000);
-    expect(await text(b, 'sprite-count')).toBe(before);
-    expect(Number(before)).toBeLessThan(201);
+    expect(await text(b, 'sprites-painted')).toBe(before);
+    expect(Number(await text(b, 'sprite-count'))).toBeLessThan(201);
   });
 
   await step('the kit stored no documents', async () => {
@@ -108,6 +86,7 @@ export default async function ({ a, b, shot, step, expect, reload, pair, baseUrl
     await b.context().setOffline(true);
     await press(b, 'Shake');
     await expect(b.getByTestId('shake-probe')).toHaveText('medium: 200 ms / 6 px');
+    await scrollTo(b, '[data-testid=pop-field]');
     // A pop lives for 0.7 s, so count it from inside the page, a moment after the tap.
     const pops = await b.evaluate(async () => {
       const button = [...document.querySelectorAll('[data-testid=pop-field] button')][0];

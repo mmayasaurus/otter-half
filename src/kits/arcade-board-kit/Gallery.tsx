@@ -1,5 +1,5 @@
-// Developer art sheet for arcade-board-kit (see components/BoardKitGallery.tsx). Reached from dev/demo.html and
-// from gallery-mount.tsx; never part of a player's screen.
+// Developer art sheet for arcade-board-kit (see components/BoardKitGallery.tsx). Reached from dev/demo.html;
+// never part of a player's screen.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rng } from '@/core/gamekit';
@@ -19,7 +19,7 @@ import { cellCenter, cellRect, fitBoard } from './layout';
 import { packCells } from './pack';
 import { PLANK_TONES, SEA_TOKEN_ORDER, tokenLabel, tokenSet } from './palette';
 import { DRIFTWOOD_SHAPES, SHAPE_SETS, shapeCellsAt, shapeAt } from './shapes';
-import { boardTheme, spriteCacheSize } from './sprites';
+import { boardTheme, spriteCacheSize, spritesPainted } from './sprites';
 
 const POSES: readonly OtterPose[] = ['float', 'sleep', 'bat', 'swim', 'dive', 'leap', 'aim', 'cheer', 'ouch'];
 const STAND_INS: readonly OtterColors[] = [
@@ -136,12 +136,12 @@ function PopProbe() {
 }
 
 function CacheProbe() {
-  const [count, setCount] = useState(0);
+  const [{ count, painted }, setNumbers] = useState({ count: 0, painted: 0 });
   useEffect(() => {
-    const timer = setInterval(() => setCount(spriteCacheSize()), 500);
+    const timer = setInterval(() => setNumbers({ count: spriteCacheSize(), painted: spritesPainted() }), 500);
     return () => clearInterval(timer);
   }, []);
-  return <p className="text-sm text-ink-2">Sprites cached: <span data-testid="sprite-count">{count}</span> of 200</p>;
+  return <p className="text-sm text-ink-2">Sprites cached: <span data-testid="sprite-count">{count}</span> of 200, painted so far: <span data-testid="sprites-painted">{painted}</span></p>;
 }
 
 export default function Gallery({ seed = '20261225', members }: BoardKitGalleryProps) {
