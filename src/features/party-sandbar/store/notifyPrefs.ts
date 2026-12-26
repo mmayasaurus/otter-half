@@ -6,10 +6,19 @@ import { NOTIFY_ROWS } from '../strings';
 
 /** Ship gate: a switch that does nothing must never ship. Play-kit's `deliver()` obeys the recipient's document. */
 export const PREFS_HONOURED: boolean = true;
+/**
+ * The same gate for "Your move". Turn games tell the other phone through the Match kit, which does not read this
+ * collection (docs/requests/party-sandbar--match-turn-prefs.md), and no game sends play-kit's own `turn` notice. Once it
+ * does, set this to true and give `vague` and the footer in strings.ts back the wording of the spec.
+ */
+export const TURN_HONOURED: boolean = false;
 
 export const PREFS = 'party-sandbar.notifyPrefs';
 export type NotifyKey = (typeof NOTIFY_ROWS)[number]['key'];
 export type PartyNotifyPrefs = Partial<Record<NotifyKey, boolean>>;
+
+/** The switches that do something. */
+export const SHOWN_ROWS = NOTIFY_ROWS.filter((r) => r.key !== 'turn' || TURN_HONOURED);
 
 /** A missing document or key means the default. */
 export function prefsOf(doc: PartyNotifyPrefs | undefined): Record<NotifyKey, boolean> {

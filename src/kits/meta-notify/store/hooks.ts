@@ -5,7 +5,7 @@ import { groupDays } from '../logic/feed';
 import type { FeedDay } from '../logic/feed';
 import { addMonths, dayKeyAt, monthsBetween, nextTimeOfDay, utcMonth } from '../logic/time';
 import type { Platform } from '../platform';
-import type { DeliveryState, FeedItem, Notice, NotifyPrefs } from '../types';
+import type { DeliveryState, FeedItem, Notice, NoticeClass, NotifyPrefs } from '../types';
 import type { InboxSnapshot } from './inbox';
 import { useKit } from './KitContext';
 
@@ -61,6 +61,25 @@ export function useNotifyPrefs(): [NotifyPrefs, (patch: Partial<NotifyPrefs>) =>
   const prefs = useSyncExternalStore(inbox.subscribe, get, get);
   const patch = useCallback((next: Partial<NotifyPrefs>) => quietly(inbox.setPrefs(next)), [inbox]);
   return [prefs, patch];
+}
+
+const NONE_MUTED: readonly NoticeClass[] = [];
+
+/**
+ * What I switched off for one group of modules, by the start of their ids: `useMutedClasses('rpg-')`. Such a bottle still
+ * lands in my inbox, but brings no toast and no push, on none of my phones. Only I know.
+ */
+export function useMutedClasses(prefix: string): [readonly NoticeClass[], (next: readonly NoticeClass[]) => Promise<void>] {
+  const { inbox } = useKit();
+  const [{ muted }] = useNotifyPrefs();
+  const set = useCallback((next: readonly NoticeClass[]) => inbox.setPrefs({ muted: { [prefix]: [...next] } }), [inbox, prefix]);
+  return [muted?.[prefix] ?? NONE_MUTED, set];
+}
+
+/** True while a Bottle Post toast is on screen: for a kit whose own banner sits in the same place and can wait. */
+export function useToastShowing(): boolean {
+  const { toasts } = useKit();
+  return useSyncExternalStore(toasts.subscribe, () => toasts.current() !== null, () => false);
 }
 
 export interface QuietTide {

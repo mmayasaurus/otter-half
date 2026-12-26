@@ -1,5 +1,5 @@
 // Adding or changing a key date (spec 3.6, 6.6). No holiday is ever suggested.
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { Button, Chip, EmojiPicker, Screen, Skeleton, Switch, TextField, confirmDialog, toast } from '@/core/ui';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
@@ -45,9 +45,11 @@ function Editor({ date }: { date?: KeyDate }): ReactElement {
 
   const titleError = f.title.trim() ? undefined : 'Give it a name first';
   const dayError = !f.day ? 'Pick a day' : fixed && f.day > c.today ? 'That one is still to come' : !f.yearly && f.day < c.today && f.day !== first.day ? 'Pick today or a day to come' : undefined;
+  const saved = useRef(false);
   const save = (): void => {
     setTried(true);
-    if (titleError || dayError) return;
+    if (titleError || dayError || saved.current) return;
+    saved.current = true;
     background('saving a date', saveKeyDate({
       ...(date ? { id: date.id } : {}), kind: f.kind, title: f.title.trim(), day: f.day, yearly: f.yearly, who: f.who, emoji: f.emoji,
     }));
@@ -71,9 +73,9 @@ function Editor({ date }: { date?: KeyDate }): ReactElement {
             </div>
             <div>
               <TextField label="Title" value={f.title} onChange={(title) => set({ ...f, title })} maxLength={DATE_TITLE_MAX} error={tried ? titleError : undefined} leading={f.emoji} />
-              <div role="group" aria-label="Title ideas" className="mt-2 flex flex-wrap gap-1.5">
+              <div role="group" aria-label="Title ideas" className="mt-2 flex flex-wrap gap-2">
                 {suggestions.map((t) => (
-                  <Chip key={t} size="sm" selected={f.title === t} onClick={() => set({ ...f, title: t, who: t === 'My birthday' ? c.me.id : f.who })}>{t}</Chip>
+                  <Chip key={t} selected={f.title === t} onClick={() => set({ ...f, title: t, who: t === 'My birthday' ? c.me.id : f.who })}>{t}</Chip>
                 ))}
               </div>
             </div>

@@ -108,7 +108,8 @@ export function ReplayView({ rescue, me, partner, saved }: { rescue: Doc<RescueD
             {mine ? 'Your' : `${name}’s`} moves: {board.hud.movesLeft}
           </span>
         </div>
-        <div className="min-h-0 flex-1">
+        {/* Room above the board for the otter that looks over it, so that it never covers the count. */}
+        <div className={mine && partner ? 'min-h-0 flex-1 pt-7' : 'min-h-0 flex-1'}>
           <BoardFit>
             <SwapBoard {...board.boardProps} disabled hintAfterMs={null} />
             {mine && !over && partner && (

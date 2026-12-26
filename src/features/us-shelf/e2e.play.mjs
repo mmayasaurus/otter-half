@@ -231,7 +231,7 @@ export default async function play({ a, b, open, reload, shot, step, expect, all
   await step('B is away: A swipes, goes with one of its own, and B finds out kindly', async () => {
     await b.context().setOffline(true);
     await open(a, '/tonight');
-    await exact(a, 'Deal the cards').click();
+    await exact(a, 'Deal again').click();
     await expect(a.locator('[data-swipe-card="top"]')).toBeVisible(slow);
     await swipe(a, [NINE]);
     await exact(a, 'Go with one of mine').click();

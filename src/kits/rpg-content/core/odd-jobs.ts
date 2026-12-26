@@ -35,6 +35,8 @@ export const oddJobs: OddJobDef[] = [
     ['open-the-box', 'See What Is in the Box', 'Open one cache. It is probably not a hat.', { k: 'node', kind: 'cache' }, 1, 7],
     ['window-shopping', 'Window Shopping', 'Visit the trader. Buying is not on the form.', { k: 'node', kind: 'trader' }, 1, 5, 1],
     ['gone-fishing', 'Gone Fishing', 'Two fish. They know what this is about.', { k: 'fish' }, 2, 6],
+    ['pot-on', 'Form 7-C: Supper', 'Finish a pot in the Galley. Something Warm counts.', { k: 'cook' }, 1, 7, 3],
+    ['seconds-please', 'Seconds, Please', 'Two pots from the Galley. The spoon is out already.', { k: 'cook' }, 2, 5, 3],
   ]),
   ...jobs(true, [
     ['sign-here-and-here', 'Sign Here, and Here', 'Each of you plays a part in one untangling.', { k: 'node', kind: 'untangle' }, 1, 9],

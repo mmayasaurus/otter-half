@@ -75,6 +75,7 @@ function apply(op: BatchOp): void {
   });
 }
 
+const named = (name: string): Error => Object.assign(new Error(name), { name });
 const db = {
   get(coll: string, id: string) {
     const d = docs.get(path(coll, id));
@@ -102,9 +103,17 @@ const db = {
     changed();
     return db.get(coll, id);
   },
-  async del(coll: string, id: string) {
+  async del(coll: string, id: string, opts?: { ifRev?: number }) {
+    if (opts?.ifRev !== undefined) {
+      if (!connection.online) throw named('OfflineError');
+      if (docs.get(path(coll, id))?.rev !== opts.ifRev) throw named('ConflictError');
+    }
     apply({ op: 'del', coll, id });
     changed();
+  },
+  /** Delivers what hold() has kept back. */
+  async flush() {
+    if (holding) fake.hold(false);
   },
   async batch(ops: BatchOp[]) {
     ops.forEach(apply);
@@ -121,6 +130,7 @@ export const sdk = {
   now: () => clock,
   newId: () => `id${String(++ids).padStart(6, '0')}`,
   session: { get: () => session, subscribe },
+  connection: { get: () => connection, subscribe },
   setPresence,
   onSyncError(fn: (e: { code: string; message: string; ops: BatchOp[] }) => void) {
     errorListeners.add(fn);
@@ -147,7 +157,7 @@ const day = createDay({ now: () => clock, zone: 'UTC' });
 interface Notice { to: string; key: string | null; title: string }
 const INBOX = 'core.inbox';
 const noticeId = (to: string, key: string): string => `${to}.${key.replace(/[^A-Za-z0-9._-]/g, '-')}`.slice(0, 80);
-/** One inbox line per recipient and key; clear() removes both people's, as the real service does. */
+/** One inbox line per recipient and key; clear() removes both people's unless told whose, as the real service does. */
 const notices = {
   partner: vi.fn(async ({ key = null, title }: { key?: string | null; title: string }) => {
     const to = session.partner?.id;
@@ -156,8 +166,8 @@ const notices = {
     await db.set(INBOX, id, { to, key, title });
     return id;
   }),
-  clear: vi.fn(async (key: string) => {
-    for (const person of [A, B]) await db.del(INBOX, noticeId(person.id, key));
+  clear: vi.fn(async (key: string, { who = 'both' }: { who?: 'both' | 'me' | 'partner' } = {}) => {
+    for (const person of [A, B]) if (who === 'both' || (who === 'me') === (person.id === me?.id)) await db.del(INBOX, noticeId(person.id, key));
   }),
   dismiss: vi.fn(async (id: string) => db.del(INBOX, id)),
 };

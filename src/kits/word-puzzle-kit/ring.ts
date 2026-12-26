@@ -7,7 +7,7 @@ import {
   type RingLimits, type RingWords,
 } from './ringCore';
 import { mix, openStream } from './stream';
-import { isExpected } from './tiers';
+import { isExpected, isShowable } from './tiers';
 import { RING_RULES, RING_SOFT_FLOOR, RING_TRIES } from './tuning';
 import type { RingFromWord, RingPuzzle, RingSolution, Rng } from './types';
 import { ForgeError, GEN_VERSION } from './version';
@@ -32,10 +32,11 @@ export function solveRing(dict: Dictionary, puzzle: RingPuzzle): RingSolution {
   const words = ringWords(dict);
   const mask = maskOf(puzzle.heart + puzzle.petals.join(''));
   const { required, bonus, blooms } = countRing(words, wordsInSet(words, mask), mask, puzzle.heart);
+  const show = (word: Word) => isShowable(dict, word);
   return {
     required,
-    bonus,
-    fullBlooms: blooms,
+    bonus: bonus.filter(show),
+    fullBlooms: blooms.filter(show),
     maxScore: required.reduce((sum, w) => sum + RING_SCORE(w, maskOf(w) === mask), 0),
   };
 }
@@ -164,12 +165,13 @@ export function ringFromWord(dict: Dictionary, word: Word): RingFromWord {
   if (!chosen) {
     return { ok: false, reason: Math.max(...hearts.map(size)) < low ? 'too-few-answers' : 'too-many-answers' };
   }
+  const show = (w: Word) => isShowable(dict, w);
   return {
     ok: true,
     puzzle: puzzleOf(ringString(mask, chosen.heart)),
     requiredCount: chosen.count.required.length,
-    bonusCount: chosen.count.bonus.length,
-    fullBloomCount: chosen.count.blooms.length,
+    bonusCount: chosen.count.bonus.filter(show).length,
+    fullBloomCount: chosen.count.blooms.filter(show).length,
     seedIsWord: dict.inBase(word),
   };
 }

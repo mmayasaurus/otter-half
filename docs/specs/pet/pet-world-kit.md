@@ -213,6 +213,7 @@ export interface Discovery {
   replies: [Reply, Reply, Reply];
   otterOpinion: Opinion;         // the usual otter reaction
   when?: { season?: CoveSeason; tide?: 'low-low'; timeOfDay?: TimeOfDay };   // a weight boost, never a gate
+  light?: 'sun' | 'dark';        // set when the text only works in the sun, or only after dark (4.6)
   keepsakeItemId?: ItemId; factId?: string;
 }
 export interface FactCard { id: string; title: string; body: string;
@@ -286,7 +287,7 @@ export interface VoyageStory {
   flags: { neighbourGift?: boolean };
 }
 export function composeVoyageStory(ctx: StoryContext, pack: WorldPack): VoyageStory;   // pure and deterministic
-export function fillBlank(stem: string, answer: string): string;                       // trims, one line, max 60 chars
+export function fillBlank(stem: string, answer: string): string;                       // trims, one line, max 60 chars (4.9)
 export function useStoryInputs(): { ready: boolean; seen: string[]; usage: Record<string, number>; owned: ItemId[] };
 export function commitStory(seed: string, story: VoyageStory, crew: MemberId[]): Promise<{ newDiscovery: boolean; newFacts: string[] }>;
 
@@ -494,6 +495,8 @@ Inside `composeVoyageStory`:
 1. `pool` = the destination's 8 discoveries. `unseen` = those not in `ctx.seen` (unknown ids in `seen` are ignored).
 2. If `unseen` is not empty: candidates = `unseen`, `isRevisit = false`. Otherwise candidates = the members of
    `pool` with the lowest `usage['d:' + id]`, `isRevisit = true`.
+   Among the candidates, those whose `light` fits the launch hour are preferred: `sun` fits dawn, day and dusk; `dark`
+   fits dusk and night; no `light` fits always. The others are used only when none of those is left.
 3. Weight of a candidate = base × length × steer × when:
    - base: common 8, uncommon 4, rare 2, treasure 1;
    - length: on `long`, rare and treasure ×2; on `paddle`, treasure ×0.5;
@@ -573,14 +576,17 @@ Line shape:
 interface Line { id: string;            // '<pool>:<key>', key is [a-z0-9-], unique
   t: string; needs?: 'home' | 'duo' | 'rider' | 'two-paddlers' | 'solo';
   when?: { timeOfDay?: TimeOfDay; tide?: TideLevel; season?: CoveSeason };
-  dest?: string; mood?: 'still' | 'play'; dive?: boolean }
+  dest?: string; mood?: 'still' | 'play'; dive?: boolean;
+  light?: 'sun' | 'dark' }          // set when the text only works in the sun, or only after dark
 interface LinePools { open: Line[]; travel: Line[]; aside: Line[]; home: Line[]; rev: Line[];
   blank: (Line & { pool: 'trip' | 'home' | 'about'; prompt: string })[];
-  opinion: Record<Opinion, string[]>; fallback: Record<SlotKind, string> }
+  opinion: Record<Opinion, string[]>; fallback: Record<SlotKind, string>;
+  turn: Record<'sun' | 'dark', string[]> }   // three each: how it came to be day, or dark, just before a find
 ```
 
 A line is **eligible** when its `needs` fits the crew shape, every field of its `when` equals the context,
-its `dest` (if any) is this destination, and it is not already in this story.
+its `dest` (if any) is this destination, its `light` (if any) fits the story's hour (4.9 step 6), and it is not already
+in this story.
 
 **No repeats until a pool is exhausted.** `pickLine(eligible, usage, r)`: keep only the eligible lines with the
 lowest `usage[id] ?? 0`; weight each by `1 + 2 × (number of when fields)` times any steer multiplier; weighted
@@ -627,10 +633,15 @@ never shifts another:
    - `travel`: `pickLine` over travel lines with `dest` equal to this destination or absent; `mood` steer applies.
    - `aside`: if any item is packed, the `tripLine` of the packed item with the lowest `usage['item:' + id]`
      (seeded on a tie), with `{packer}` set; otherwise `pickLine` over `pack.lines.aside`.
-   - `discovery`: the discovery's `text`, or a `rev` line on a revisit.
+   - `discovery`: the discovery's `text`, or a `rev` line on a revisit. When the find's `light` does not fit the
+     story's hour, the beat (on revisits too) starts with one `turn` sentence, picked from the slot's own fork. It is
+     not in `lineIds`.
    - `home`: `pickLine` over home lines whose `needs` fits (`solo` with or without `home`, `two-paddlers`,
      or `rider`). If any item is packed, append one `homeLine`: the item not used in the aside if there are
      two, otherwise the only one. Every story with a packed item therefore mentions it on the way home.
+   **The story's hour** starts at the launch hour and moves on: a line with `light: 'dark'` or a dark find makes it
+   night; a sun find in a night story makes it day. A story launched at dusk whose find needs the sun counts as day, so
+   that nothing before the find goes dark.
 7. **Fill** each beat. If `fillLine` throws for a candidate, drop it and pick again; if a pool has nothing
    left, use `pack.lines.fallback[slot]` (token-free). The composer never throws for content reasons and never
    returns a string containing `{` from a template.
@@ -644,6 +655,11 @@ never shifts another:
 10. `keepsakeItemId` = the discovery's keepsake when not a revisit and not in `ctx.owned`.
 11. `lineIds` = skeleton id, every pool line id used, `d:<discoveryId>`, `nb:<neighbourId>`, `item:<id>` for
     each item mentioned, and each blank id.
+
+`fillBlank(stem, answer)` puts an answer into a stem: one line, trimmed, at most 60 code points, cut between whole
+characters as people see them (joined emoji, accents). A trailing comma or semicolon is dropped. If the answer ends with
+its own `!`, `?` or ellipsis, the stem gives up its full stop. In a quoted stem the answer loses its own outer quotes and
+single full stop. An empty answer leaves the blank open.
 
 Seeded randomness comes from a local `seeded.ts` (a string hash and a small 32-bit generator with `next`,
 `int`, `pick`, `shuffle`, `fork`), not from the game kit, so the kit's pure files run in plain node tests and
@@ -704,8 +720,9 @@ State per cove: `unknown` → `found` → `revived`. Documents exist only for fo
 - `reviveCove(id, { feature })` is called from a button ("Send word to the cove"), by either partner:
   compare-and-set `found` → `{ state: 'revived', revivedAt: now() }` with the document's current `rev`.
   The winner then **delivers**: grants each item of `itemSet` with `grantItem(itemId, { to: 'raft', via: 'keystone',
-  key: 'pet-world-kit:cove:' + id + ':' + itemId, quiet: true })`, calls `rewards.grant({ feature, reason: 'pet.cove.revived', pearls: 1, xp: 30, key: 'pet-world-kit:cove:' + id })`
+  key: 'pet-world-kit:cove:' + id + ':' + itemId, quiet: true })`, calls `rewards.grant({ feature, reason: 'Word back from ' + cove.name, pearls: 1, xp: 30, key: 'pet-world-kit:cove:' + id })`
   and `activity.post({ feature, text: 'heard back from ' + cove.name, together: true, key: 'pet-world-kit:cove:' + id })`.
+  The `reason` is a sentence because the ledger shows it to people.
   On `ConflictError` return `{ ok: true, items: [] }` (it is already revived). On `OfflineError` return
   `{ ok: false, items: [] }`; the caller says "The cove will hear you once you are back in signal."
 - **Delivery survives a closed app.** Every part of a delivery is keyed, so repeating it gives nothing twice. When all
@@ -883,7 +900,7 @@ Eight complete examples, one per destination:
 
 1. `ce-glass-bead` · object · common · usual opinion loves · keepsake: sea-glass bead · fact `fact-favourite-stone`
    - Text: "At the wrack line, half under a ribbon of kelp, {crew} found a bead of sea glass, frosted green
-     and worn smooth all over. {They} held it up to the sun and the whole cove went the colour of pea soup."
+     and worn smooth all over. {They} held it up to the light and the whole cove went the colour of pea soup."
    - Question: "The sea spent years sanding this. What would you do with it?"
    - a "Keep it where I'd see it every day." (tenderness +2) · b "Look at everything through it, at once."
      (wonder +2) · c "Balance it on my nose. For science." (mischief +2)
@@ -905,13 +922,13 @@ Eight complete examples, one per destination:
    - Question: "A sound with no explanation. How does that sit with you?"
    - a "I like a mystery. Leave it be." (stillness +2) · b "I need to know. I'm digging." (pluck +2) ·
      c "I'd click back and see what happens." (mischief +1, wonder +1)
-5. `op-anchor-button` · object · rare · likes · keepsake: brass button
+5. `op-anchor-button` · object · rare · likes
    - Text: "Wedged in a crack in the oldest piling: one brass button, gone green at the edges, with a tiny
      anchor stamped on it. {crew} turned it over about forty times. It did not get less interesting."
    - Question: "Where has this button been?"
    - a "On a coat, in a storm, on someone brave." (pluck +2) · b "In a drawer for years, waiting for today."
      (tenderness +1, stillness +1) · c "It jumped. It wanted to see the sea." (mischief +1, wonder +1)
-6. `ms-anvil-stone` · object · uncommon · loves · fact `fact-anvil` · keepsake: a chip of blue mussel shell
+6. `ms-anvil-stone` · object · uncommon · loves · fact `fact-anvil` · keepsake: a flake of the anvil stone
    - Text: "On the third step of the reef sat a flat stone, pitted all over with small dents. Somebody had
      cracked a great many shells here, for a great many years. {crew} added one dent, to be part of it."
    - Question: "Whose stone do you think it was?"
@@ -937,14 +954,14 @@ Eight complete examples, one per destination:
 - night: "Night had tucked the cove in. {crew} went anyway, quietly, the way you leave a room where someone is asleep."
 - tide low-low: "The tide had gone out further than seemed reasonable and left the whole shore open like a book. {crew} set off to read it."
 - tide high: "The tide was up and the kelp tops lay flat on the water, so the first stretch felt like paddling across a lawn."
-- stormlight: "It was Stormlight weather: wind with opinions, rain going sideways. {crew} kept to the lee and enjoyed having the sea to {them}."
+- stormlight: "It was Stormlight weather: wind with opinions, rain going sideways. {crew} kept to the lee and had the whole sea to play with."
 - welling: "The Welling had arrived. The water was cold and green and so full of small drifting things that {crew} kept swimming through somebody's breakfast."
 - gathering: "The Gathering had piled the tideline high. {crew} went out past a week's worth of other people's lost property."
 
 ### 6.5 Travel lines (examples)
 
 - `cove-edge`: "{crew} did not go far. Only to the edge of the canopy, where the home kelp thins out and the water starts to feel like somewhere else."
-- `tall-green`, dive: "{a} went down one kelp stalk paw over paw: past the canopy, past the middle water where the orange fish live, down to where the light gives up."
+- `tall-green`, dive: "{a} went down one kelp stalk paw over paw, past the canopy, past the middle water where the orange fish live. {a.They} stopped where the light gives up."
 - `tall-green`, rider: "{a} did the paddling. {b} rode along on {a.their} belly and handled navigation, which was mostly pointing."
 - `slowwater-slough`, still: "The slough does not hurry and neither did {crew}. Eelgrass combed past underneath, all leaning the same way, like a field in a slow wind."
 - `clam-shallows`: "Out on the flats the water was a whisker deep. {crew} went along by feel, paws in the sand, reading it."
@@ -966,12 +983,12 @@ Eight complete examples, one per destination:
 
 | Item | Blurb | Trip line | Home line |
 |---|---|---|---|
-| Kelp-Bulb Lantern | A kelp float with a glow in it. Makes dark corners interesting. | "{packer} held up {item}, and the dark corner turned out to be mostly anemones." | "The lantern went on its hook, still warm." |
+| Kelp-Bulb Lantern | A kelp float with a glow in it. Makes dark corners interesting. | "{packer} held up {item}, and the dark corner turned out to be mostly anemones." | "The lantern went back on its hook, still warm." |
 | Spare Pebble | Not the keepstone. The other one. For tapping things. | "{packer} tapped three rocks with {item}. Two sounded like rocks. One sounded like it knew something." | "{packer} put {item} on the shelf, slightly more travelled." |
-| Snack for Sharing | Wrapped in kelp. Enough for one more. | "{packer} carried {item} the whole way without opening it, which took character." | "The wrapping came home. The snack, by agreement, did not." |
-| Reed Whistle | One note. A good one. | "{packer} blew {item} once and waited to see what answered." | "{item} got one last toot at the Float, to say so." |
-| A Very Good Stick | You know one when you see one. | "{packer} brought {item} and found eleven uses for it, four of them sensible." | "{item} was put somewhere safe, where it can be admired." |
-| Note Folded Small | Not for reading on the way. | "{packer} checked twice that {item} was still dry." | "{item} stayed folded. Some things are for later." |
+| Snack for Sharing | Wrapped in kelp. Enough for one more. | "{packer} carried {item} the whole way without opening it, which took character." | "The snack did not come home. That was always the plan." |
+| Reed Whistle | One note. A good one. | "{packer} blew {item} once and waited to see what answered." | "{Item} got one last toot at the Float, to say so." |
+| A Very Good Stick | You know one when you see one. | "{packer} brought {item} and found eleven uses for it, four of them sensible." | "{Item} was put somewhere safe, where it can be admired." |
+| Note Folded Small | Not for reading on the way. | "{packer} checked twice that {item} was still dry." | "{Item} stayed folded. Some things are for later." |
 
 ### 6.8 Blank stems and opinion lines (examples)
 
@@ -1290,4 +1307,5 @@ Corrections made in review, for anyone who has already built from this file.
 - **To do in code.** 6.10: `POSTCARD_OF` gains `'cove-edge': 'postcard-cove-edge'` once `pet-goods-kit` ships the row (asked for in its spec). Until then `postcardItemId` is undefined there and callers skip the postcard.
 - 3 and 4.8: crew pronouns are a `PronounSet` with `plural` and `nameOnly`, matching the otter kit. `types.ts` and `fill.ts` already do this.
 - 4.12 and 5: cove gifts are granted with keys, marked `sent`, and delivered again by `syncHiddenCoves` after an interruption. `logs.ts` already does this.
+- 3.5, 4.6, 4.8, 4.9: `light` on lines and discoveries, the `turn` sentences and the story's hour; 4.9: what `fillBlank` does; 4.12: the reward's reason; section 6: the examples that were reworded. All as the code has it (`docs/requests/pet-world-kit--spec-amendments.md`).
 - Section 10: items 20 and 21 are new; the old item 20 is now 22.

@@ -110,12 +110,11 @@ holds for most blank-free racks and not for racks with a blank. Show a thinking 
 
 ## Differences from the spec
 
-- **Forms of denied words are not suggested either.** word-kit's deny list holds base forms and matches exactly, so
-  plurals and tenses of slurs passed the spec's test and level 3 could play them. `lexicon.ts` also denies the usual
-  endings (-s, -ed, -ing, -er, -est, -ly …) of every denied word, except for words on an authored list. A few harmless
-  words (`hives`) are lost as suggestions. People may play all of them.
-- **Search order.** The spec visits anchors left to right. The kit visits them by the most each could score, and with a
-  `limit` it skips those that cannot reach the top. The order depends on the position alone, so results still match on every
+- **Forms of denied words are not suggested either.** The spec asks word-kit's `isDenied`, which matches base forms exactly.
+  `lexicon.ts` asks `isDeniedForm`, which also knows their plurals and tenses and leaves look-alikes (`hives`) alone. People
+  may play all of them.
+- **Search order** (section 4.9 of the spec now says the same). Anchors are visited by the most each could score, and with a
+  `limit` those that cannot reach the top are skipped. The order depends on the position alone, so results still match on every
   phone, but a search cut by its budget has now looked in the best places first. Complete results are the same as before.
 - **Two-letter main words** are tested with `lex.has`, so a two-letter word you two vouched for can be suggested.
 - **Additions.** `reconcileDraft` is generic and keeps extra fields such as `rackIndex`; `result()` of an analysis or par run
@@ -129,8 +128,7 @@ holds for most blank-free racks and not for racks with a blank. Show a thinking 
   Raft lexicon. People can play both.
 - With two blanks the search may be cut by its budget. The answer is the same on every phone, but it may not be the true
   best; `complete` and `searchComplete` say so.
-- The deny check is only as good as word-kit's list. A few base forms are missing there (`docs/requests/word-tiles-kit--deny-gaps.md`),
-  so until they are added level 3 and the recap can still suggest those words.
+- The deny check is only as good as word-kit's list. A missing word goes into `src/kits/word-kit/data/deny.txt`, not here.
 - Later, not built: leave-aware evaluation, a trie or worker, other board sizes, daily best-move positions, free-order
   co-op, handicaps.
 

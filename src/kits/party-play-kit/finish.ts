@@ -14,7 +14,7 @@ import { readSession } from './session-docs';
 import { allSteps } from './session-logic';
 import { saveKeepsakeOn, validateKeepsake } from './shelf';
 import { bumpStats, cleanCounters } from './stats-docs';
-import { FEED, HANDOFF_FALLBACK } from './strings';
+import { FEED, HANDOFF_FALLBACK, REWARD_REASON } from './strings';
 import { PartyError } from './types';
 import type {
   DeepLink, Finishable, FinishDoc, FinishInput, FinishResult, HandoffResult, MemberId, ModuleId, Outcome, PartyLaunch,
@@ -128,12 +128,13 @@ async function finish(rt: Runtime, given: Finishable, input: FinishInput<unknown
   // Shells and Bond XP for me (or for both, when one phone was passed around), and the day's two shared Pearls.
   const asked = REWARDS[tier];
   const pay = tier === 'none' ? [] : shared ? participants : participants.filter((p) => p === me);
+  const reason = REWARD_REASON.finish(gameTitle(moduleId), target.quiet === true);
   const star = outcome.kind === 'coop' && pair && (outcome.stars === 3 || outcome.best === true);
   const [pairPearl, coopPearl, ...paid] = await Promise.all([
-    settle(rt, pair && tier !== 'none' ? { feature: moduleId, reason: 'party.pair', pearls: 1, key: `party:pair:${day}` } : null),
-    settle(rt, star ? { feature: moduleId, reason: 'party.coop', pearls: 1, key: `party:coop:${day}` } : null),
+    settle(rt, pair && tier !== 'none' ? { feature: moduleId, reason: REWARD_REASON.pair, pearls: 1, key: `party:pair:${day}` } : null),
+    settle(rt, star ? { feature: moduleId, reason: REWARD_REASON.coop, pearls: 1, key: `party:coop:${day}` } : null),
     ...pay.map((p) => settle(rt, {
-      feature: moduleId, reason: `party.finish.${tier}`, shells: asked.shells, xp: asked.xp, key: `party:${T}:${p}`,
+      feature: moduleId, reason, shells: asked.shells, xp: asked.xp, key: `party:${T}:${p}`,
     })),
   ]);
 

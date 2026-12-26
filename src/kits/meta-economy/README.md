@@ -174,6 +174,8 @@ cleared after 35 days, crates and one-offs never.
   countdown words.
 - Two phones that ask for the same `raft` one-off at the same moment may both show chips. It is paid once.
 - The toast's Undo disappears as soon as the purchase can no longer be taken back (a pouch was opened, an item sealed).
+- The Bond pill stays away from games (`/f/arcade-*`, `table-*`, `party-*`, `word-*`, `rpg-*`) and comes up on the next page.
+  A screen of its own can keep a spot free with `data-keep-clear` on an element: the pill treats it as a control.
 - The Bond pill sits in the header band only when no control is there; otherwise below it, or above the tab bar. After six
   seconds it folds into a small star at the right edge, so it never keeps covering what lies under it.
 

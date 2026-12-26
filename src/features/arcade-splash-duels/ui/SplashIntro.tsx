@@ -66,7 +66,9 @@ export interface SplashIntroProps {
 }
 
 export function SplashIntro({ splash, comfort, extra, calm, canSkip, around = false }: SplashIntroProps) {
-  useEffect(() => sfx.play('splash', { volume: 0.6 }), [splash.id]);
+  useEffect(() => {
+    sfx.play('splash', { volume: 0.6 });
+  }, [splash.id]);
   if (around) {
     return (
       <div className="mx-auto flex h-full max-w-lg flex-col justify-between p-4" data-testid="sd-intro" data-splash={splash.id}>

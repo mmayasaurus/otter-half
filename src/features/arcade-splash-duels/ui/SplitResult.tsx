@@ -58,7 +58,9 @@ export interface SplitResultProps {
 
 export function SplitResult({ splash, me, them, mine, theirs, outcome, ribbon, children }: SplitResultProps) {
   const calm = useCalmEffects();
-  useEffect(() => sfx.play(outcome === 'a' ? 'success' : 'splash', { volume: 0.6, delay: 0.5 }), [outcome]);
+  useEffect(() => {
+    sfx.play(outcome === 'a' ? 'success' : 'splash', { volume: 0.6, delay: 0.5 });
+  }, [outcome]);
   return (
     <div className="mx-auto flex h-full w-full max-w-lg flex-col gap-3 overflow-y-auto p-4" data-testid="sd-split" data-outcome={outcome}>
       <p className="text-center font-display text-xl"><span aria-hidden="true">{CARDS[splash].icon}</span> {CARDS[splash].title}</p>

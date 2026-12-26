@@ -28,7 +28,7 @@ function Questions({ who }: { who: Who }): ReactNode {
       {failed ? <Card variant="inset"><p className="text-ink-2">The questions need a moment of connection the first time.</p><Button variant="ghost" size="sm" className="-ml-2 mt-1" onClick={retry}>Try again</Button></Card> : (
         <Stack gap={3}>
           {three ? three.map((p) => <PromptCard key={p.id} prompt={p} onClick={() => nav.go(`/write/${p.id}`)} />) : [0, 1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-card" />)}
-          <Button variant="ghost" size="sm" className="justify-self-center" onClick={() => setReroll((n) => n + 1)}>Three others</Button>
+          <Button variant="ghost" size="sm" className="self-center" onClick={() => setReroll((n) => n + 1)}>Three others</Button>
         </Stack>
       )}
     </Section>

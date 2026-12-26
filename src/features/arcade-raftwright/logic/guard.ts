@@ -6,6 +6,7 @@ export const QUIET_MS = 600;
 /** The swap can come late: the turn only passes once the server has answered. */
 const WATCH_MS = 6000;
 
+/** All times are `performance.now()` times. Ask with `event.timeStamp`: a busy phone handles a tap long after it was made. */
 export interface TapGuard {
   /** The player has just acted with a button. */
   acted: (at: number) => void;

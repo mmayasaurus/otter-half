@@ -9,7 +9,7 @@ import { Button, Card, EmptyState, Row, Skeleton, Stack, confirmDialog, formatDa
 import { SyncWave } from '@/kits/us-common-kit';
 import { PromptCard, allowedForMe } from '@/kits/us-prompt-kit';
 import type { AnswerValue, Prompt } from '@/kits/us-prompt-kit';
-import { SealError, sealErrorMessage } from '@/kits/us-seal-kit';
+import { SealError, sealErrorMessage, useTalkLater } from '@/kits/us-seal-kit';
 import { LINES, SWAP_LIMIT_CAPTION, TOASTS } from './copy';
 import { nextSwap } from './deal';
 import { effectiveMark, marksFor, phaseOf, shelfOf, swapState } from './logic';
@@ -114,6 +114,7 @@ function LiveDay({ day, provisional, children }: { day: TideDay; provisional: bo
   const sides = useMemo(() => sidesOf(pairs, day.day, day.promptId), [pairs, day.day, day.promptId]);
   const { state, pair } = useAnswerPair(attemptPairId(day.day, day.promptId, sides.nextGen));
   const draft = useDraft(day.day, day.promptId);
+  const talkLater = useTalkLater('in-person');
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<AnswerValue | null>(null);
@@ -178,6 +179,8 @@ function LiveDay({ day, provisional, children }: { day: TideDay; provisional: bo
   };
 
   const redo = sides.nextGen > 0 || phase === 'open';
+  /** An answer that replaces one which was already open is readable straight away: the screen says so before it goes. */
+  const atOnce = redo && phase !== 'theirs-only';
   const seal = (value: AnswerValue | null, teaser?: string): void => void run(async () => {
     const second = phase === 'theirs-only' || phase === 'theirs-sent';
     setAutoOpen(second && net === 'online');
@@ -200,8 +203,10 @@ function LiveDay({ day, provisional, children }: { day: TideDay; provisional: bo
     toast(on ? TOASTS.drifted : TOASTS.broughtBack);
   });
   const back = (): void => void run(async () => {
-    const out = await takeBack(ctx, sides.mine.body, myMark?.early === true || state.mine?.locked === true);
-    if (tellOutcome(out, TOASTS.takeBackOffline, TOASTS.takenBack)) setJustSealed(false);
+    const mine = sides.mine.body;
+    const reminders = myMark?.inPerson ? talkLater.filter((i) => i.by === me.id && i.target.module === FEATURE && i.target.id === day.day).map((i) => i.id) : [];
+    const out = await takeBack(ctx, mine, myMark?.early === true || state.mine?.locked === true, reminders);
+    if (tellOutcome(out, TOASTS.takeBackOffline, mine?.value ? TOASTS.takenBack : TOASTS.takenBackEmpty)) setJustSealed(false);
   });
   const ahead = async (): Promise<void> => {
     if (net !== 'online') {
@@ -238,6 +243,13 @@ function LiveDay({ day, provisional, children }: { day: TideDay; provisional: bo
     setValue: (v: AnswerValue | undefined) => setEditing(v ?? blank(prompt)),
   };
   const isEditing = phase === 'mine-only' && editDraft;
+  // My partner can swap the question while the sheet is up. What it was reading back is gone, so it closes.
+  const sealable = writing && !needsDeck && canSeal(prompt, draft);
+  useEffect(() => {
+    if (!sealable) setSheet(false);
+  }, [sealable]);
+  const composer = needsDeck ? <DeckWait />
+    : <Composer prompt={prompt} draft={draft} atOnce={atOnce} arrive={again} heading={phase === 'theirs-sent' ? LINES.addYours : undefined} />;
 
   const content = (
     <Stack gap={4}>
@@ -254,7 +266,7 @@ function LiveDay({ day, provisional, children }: { day: TideDay; provisional: bo
             ...(drifted || provisional ? [] : [{ label: 'Let it drift', onSelect: () => drift(true) }]),
           ] : undefined}
         />
-        {phase === 'fresh' && swap === 'limit' && <p className="text-center text-sm text-ink-2">{SWAP_LIMIT_CAPTION}</p>}
+        {phase === 'fresh' && swap === 'limit' && <p className="text-center text-sm text-balance text-ink-2">{SWAP_LIMIT_CAPTION}</p>}
         {provisional && <p className="flex items-center justify-center gap-2 text-sm text-ink-2"><SyncWave pending />{TOASTS.dealOffline}</p>}
         {drifted && canAnswer(phase) && <AdriftNote onBack={() => drift(false)} />}
       </div>
@@ -271,21 +283,21 @@ function LiveDay({ day, provisional, children }: { day: TideDay; provisional: bo
       {phase === 'ready' && (
         <Ready
           day={day} prompt={prompt} state={state} pair={pair} sides={sides} autoOpen={autoOpen}
-          onOpened={() => { setJustOpened(true); setAutoOpen(false); void run(() => markOpened(day.day, me)); }}
+          onOpened={() => { setJustOpened(true); setAutoOpen(false); void run(() => markOpened(day.day, me, partner)); }}
         />
       )}
       {phase === 'open' && (
         <Opened
-          day={day} prompt={prompt} sides={sides} justOpened={justOpened} busy={busy}
+          day={day} prompt={prompt} sides={sides} justOpened={justOpened} busy={busy} composer={writing ? composer : undefined}
           onStar={(on) => { sfx.play('pop'); haptics.light(); void run(() => setStar(day, me, partner, { mine: sides.mine.body, theirs: sides.theirs.body }, on)); }}
-          onTakeBack={() => void takeBackOpened()} onAgain={again ? undefined : () => setAgain(true)}
+          onTakeBack={() => void takeBackOpened()} onAgain={() => setAgain(true)}
           onTalked={(work) => void run(async () => { await work(); toast(TOASTS.talked); })}
         />
       )}
-      {writing && (needsDeck ? <DeckWait /> : <Composer prompt={prompt} draft={draft} heading={phase === 'theirs-sent' ? LINES.addYours : undefined} />)}
+      {writing && phase !== 'open' && composer}
       {isEditing && <Composer prompt={prompt} draft={editDraft} heading="Change your answer" />}
       {!needsDeck && (
-        <SealSheet open={sheet && writing} onClose={() => setSheet(false)} busy={busy} dayId={day.day} prompt={prompt} draft={draft} askTeaser={!redo} onSeal={(t) => seal(draft.value ?? null, t)} />
+        <SealSheet open={sheet && sealable} onClose={() => setSheet(false)} busy={busy} dayId={day.day} prompt={prompt} draft={draft} askTeaser={!redo} onSeal={(t) => seal(draft.value ?? null, t)} />
       )}
     </Stack>
   );
@@ -293,11 +305,12 @@ function LiveDay({ day, provisional, children }: { day: TideDay; provisional: bo
   let footer: ReactNode;
   if (writing && !needsDeck) {
     const first = phase === 'fresh' && !redo;
-    footer = (
-      <Button block size="lg" loading={busy && !sheet} disabled={!canSeal(prompt, draft)} onClick={() => (first ? setSheet(true) : seal(draft.value ?? null))}>
-        {phase === 'theirs-only' ? 'Tuck it in and open' : 'Tuck it in'}
+    const send = (
+      <Button block className="flex-1" size="lg" loading={busy && !sheet} disabled={!canSeal(prompt, draft)} onClick={() => (first ? setSheet(true) : seal(draft.value ?? null))}>
+        {phase === 'theirs-only' ? 'Tuck it in and open' : atOnce ? 'Send it' : 'Tuck it in'}
       </Button>
     );
+    footer = phase === 'open' ? <Row gap={2}><Button variant="ghost" onClick={() => setAgain(false)}>Not now</Button>{send}</Row> : send;
   } else if (isEditing) {
     footer = (
       <Row gap={2}>

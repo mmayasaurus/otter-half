@@ -1,5 +1,5 @@
 // Tide 15: fifteen moves on a free board, as a free dip, today's dip, or the answer to a challenge.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Lightbulb, RotateCcw, Sailboat } from 'lucide-react';
 import { useSearch } from 'wouter';
 import { newId, useDoc, useMe } from '@/core/sdk';
@@ -12,7 +12,7 @@ import {
 } from '@/kits/arcade-kit';
 import { MovesPill, SwapBoard } from '@/kits/arcade-seaglass-kit';
 import { HOW_TO, copy } from '../content/copy';
-import { BoardSaver, COLL, useVoyageSettings } from '../data/store';
+import { COLL, useBoardSaver, useVoyageSettings } from '../data/store';
 import { COMFORT_HINT_MS, GAME_ID, KEEP_ASK_MOVES, RULES_VERSION, TIDE_VARIANT } from '../logic/constants';
 import { newDipAsks, tideAttemptKey, unpackAttempt, type AttemptRun } from '../logic/attempt';
 import { movesLeftText } from '../logic/levels';
@@ -109,7 +109,7 @@ function TideTable({ id, initial, context, onNext }: { id: string; initial: Atte
   const { hint, setHint } = useVoyageSettings();
   const otter = useShellOtter();
   const [paused, setPaused] = useState(false);
-  const saver = useMemo(() => new BoardSaver(id), [id]);
+  const saver = useBoardSaver(id);
   const clock = useActiveClock(!paused, initial.activeMs);
   const board = useBoard<AttemptRun>(initial, tideMove, ({ run }) => {
     const kept = { ...run, activeMs: clock.read() };
@@ -120,7 +120,6 @@ function TideTable({ id, initial, context, onNext }: { id: string; initial: Atte
   });
   const { run, hud, busy } = board;
   const over = isTideOver(run.state);
-  useEffect(() => () => saver.flush(), [saver]);
   useEffect(() => { if (paused) saver.flush(); }, [paused, saver]);
 
   const [result, setResult] = useState<RunResult | null>(null);

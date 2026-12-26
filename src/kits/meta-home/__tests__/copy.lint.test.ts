@@ -4,7 +4,7 @@ import { bottleCopy, fill, TOUCH_ORDER } from '../logic';
 import { NOTICE_KEYS, STRINGS } from '../strings';
 import type { StringKey } from '../strings';
 
-const VARS = { me: 'Juniper', partner: 'Wren', n: 3, list: '2 chirps and a coo', date: 'Friday', label: 'Chat', raft: 'Driftwood', touch: 'coo' };
+const VARS = { me: 'Juniper', partner: 'Wren', n: 3, list: '2 chirps and a coo', date: 'Friday', label: 'Chat', raft: 'Driftwood', touch: 'coo', time: '9:40 PM' };
 
 describe('every string of the Float', () => {
   it('the lint itself is awake', () => {

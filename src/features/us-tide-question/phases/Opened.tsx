@@ -1,6 +1,6 @@
 // The opened day: both answers side by side, ways to respond, and everything you can do with a pair afterwards.
 import { useEffect, useRef, useState } from 'react';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { RotateCcw, Star } from 'lucide-react';
 import { celebrate } from '@/core/fx';
 import { Badge, Button, Card, Chip, Currency, Menu, Row } from '@/core/ui';
@@ -17,8 +17,10 @@ import { markDayTalked, neutral } from '../store';
 import { useTide } from '../tide';
 import { AnswerBody, EmptySide } from './Answer';
 
-export function Opened({ day, prompt, sides, justOpened, busy, onStar, onTakeBack, onAgain, onTalked }: {
+export function Opened({ day, prompt, sides, justOpened, busy, composer, onStar, onTakeBack, onAgain, onTalked }: {
   day: TideDay; prompt: Prompt; sides: Sides; justOpened: boolean; busy: boolean;
+  /** the input for writing mine again; it takes the place of my empty side */
+  composer?: ReactNode;
   onStar(on: boolean): void; onTakeBack(): void; onAgain?(): void; onTalked(work: () => Promise<void>): void;
 }): ReactElement {
   const { me, partner } = useTide();
@@ -75,21 +77,24 @@ export function Opened({ day, prompt, sides, justOpened, busy, onStar, onTakeBac
         ) : <EmptySide text={sides.theirs.live ? `${LINES.bringing}.` : LINES.theirsEmpty} />}
       </div>
       <div role="group" aria-label="Your answer">
-        {sides.mine.body ? <Card><AnswerBody body={sides.mine.body} prompt={prompt} by={me} mine /></Card>
-          : <EmptySide text={LINES.tookBack} action={onAgain && <Button variant="secondary" size="sm" icon={RotateCcw} onClick={onAgain}>Answer again</Button>} />}
+        {sides.mine.body ? (
+          <Card>
+            <div className="relative">
+              <AnswerBody body={sides.mine.body} prompt={prompt} by={me} mine />
+              <span className="absolute -top-1 -right-2"><Menu label="More for this pair" items={[{ label: 'Take my answer back', danger: true, disabled: busy, onSelect: onTakeBack }]} /></span>
+            </div>
+          </Card>
+        ) : composer ?? <EmptySide text={LINES.tookBack} action={onAgain && <Button variant="secondary" size="sm" icon={RotateCcw} onClick={onAgain}>Answer again</Button>} />}
       </div>
 
       {(mineInPerson || theirsInPerson) && (
         day.talkedAt ? <p className="text-center text-sm font-semibold text-ink-2">{LINES.talkedAbout}</p>
           : <Button variant="secondary" block disabled={busy} onClick={() => onTalked(talked)}>We talked about it</Button>
       )}
-      <Row gap={2} wrap align="center">
+      <Row gap={1} wrap align="center">
         <Chip selected={starred} icon={Star} disabled={busy} onClick={() => onStar(!starred)}>Keep this one</Chip>
         <SaveForLaterButton target={ref} text={ref.title} compact />
-        <ThreadButton target={ref} />
-        {sides.mine.live && (
-          <span className="ml-auto"><Menu label="More for this pair" items={[{ label: 'Take my answer back', danger: true, disabled: busy, onSelect: onTakeBack }]} /></span>
-        )}
+        <span className="ml-auto"><ThreadButton target={ref} /></span>
       </Row>
       {day.starred[partner?.id ?? ''] === true && !starred && <Badge tone="warn" icon={Star} className="self-start">{partner?.name} keeps this one</Badge>}
     </div>

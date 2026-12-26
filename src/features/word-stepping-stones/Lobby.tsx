@@ -36,7 +36,7 @@ function OurCard({ stream }: { stream: Stream }) {
       <AvatarPair size={56} />
       {tally.crossings === 0 ? <p className="font-bold text-ink-2">{t('noCrossings')}</p> : (
         <dl className="nums flex justify-center gap-8">
-          {([['crossings', tally.crossings], ['at par', tally.atPar]] as const).map(([label, n]) => (
+          {([[tally.crossings === 1 ? 'crossing' : 'crossings', tally.crossings], ['at par', tally.atPar]] as const).map(([label, n]) => (
             <div key={label} className="flex flex-col-reverse"><dt className="text-sm text-ink-2">{label}</dt><dd className="font-display text-2xl leading-tight font-bold text-ink">{n}</dd></div>
           ))}
         </dl>

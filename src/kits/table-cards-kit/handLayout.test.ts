@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutHand, nearestSlot, type HandLayoutInput } from './handLayout';
+import { ROW_DROP, layoutHand, nearestSlot, type HandLayoutInput } from './handLayout';
 
 const base = { card: 62, height: 87, minStrip: 28 };
 const lay = (n: number, width: number, more: Partial<HandLayoutInput> = {}) => layoutHand({ ...base, n, width, ...more });
@@ -50,6 +50,19 @@ describe('layoutHand', () => {
     }
   });
 
+  it('marks the groups of the back row inside the strip that shows, not across the front row', () => {
+    const two = lay(11, 336, { groups: [3, 3, 3] });
+    expect(two.mode).toBe('rows');
+    const back = two.brackets.filter((b) => b.side === 'above');
+    const front = two.brackets.filter((b) => b.side === 'below');
+    expect(back.length).toBeGreaterThan(0);
+    expect(front.length).toBeGreaterThan(0);
+    for (const b of back) expect(b.y).toBeLessThan(ROW_DROP);
+    for (const b of front) expect(b.y).toBeGreaterThan(ROW_DROP + 80);
+    // a line still ends where the next card covers its group
+    for (const [i, b] of two.brackets.entries()) if (two.brackets[i + 1]?.side === b.side) expect(b.x + b.width).toBeLessThan(two.brackets[i + 1]!.x);
+    expect(lay(7, 366, { groups: [3] }).brackets.map((b) => b.side)).toEqual(['below']);
+  });
   it('sets groups apart and moves the row break to a group boundary nearby', () => {
     const one = lay(7, 366, { groups: [3] });
     expect(one.slots[3]!.x - one.slots[2]!.x).toBeCloseTo(one.strips[0]! + 8);

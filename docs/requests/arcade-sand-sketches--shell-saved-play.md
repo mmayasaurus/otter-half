@@ -18,3 +18,8 @@ With `saved`, `leave()` skips `confirmDialog` (unless a live round is running) a
 `COMFORT_BLURB[level]`, without `copy.shell.comfortNext`.
 
 **Done (26 December).** The kit has the prop, and this module passes it on all three screens.
+
+## Answer (arcade-kit owner)
+
+**Already there**, as asked: `ArcadeShellProps.saved?: boolean`. Leaving asks nothing (a live round still asks) and the comfort row
+drops "Applies to your next dip." Two tests in `ui/ui.test.tsx` hold it.

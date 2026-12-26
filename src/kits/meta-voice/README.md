@@ -80,7 +80,7 @@ A key, or a group ending in `.*`. The reason needs ten characters or more, an en
 | `<ToneScope tone>` · `useTone()` | `warm` by default; nothing inside `calm` can leave it. Render no rewards, confetti or stings under `calm` |
 | `usePlainWords()` · `PLAIN_WORDS_PREF` · `useTerm()` | the "Plain words" setting; `useTerm()('wake')` gives "the Wake" or "activity feed" |
 | `LABEL` · `SEALED` · `LIMITS` · `TERM` · `GLOSSARY` | shared buttons, the sealed notice, lengths, words |
-| `lintCopy(strings, opts?)` · `lintShape(strings)` | the two lints, as lists of issues |
+| `lintCopy(strings, opts?)` · `lintShape(strings)` | the two lints, as lists of issues. `opts.quoted`: words the couple typed (a Raft name, a list title), read by no rule |
 | `lintStrings(strings, allow?, opts?)` | both lints plus exceptions, as printable lines; `[]` is clean |
 | `assertCopy(kind, text, names?)` | last check on a composed notice, feed line or toast; dev and test only |
 | `RULE_HINT` · `CopyError` | how to fix each rule · what the kit throws |

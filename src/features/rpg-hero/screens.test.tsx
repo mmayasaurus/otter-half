@@ -5,22 +5,24 @@ import { MotionGlobalConfig } from 'motion/react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadIndex } from '@/kits/rpg-content';
-import { swapKit } from '@/kits/rpg-save/instance';
-import { ALDER, BIRCH, createFakeServer, seedCampaign, settle, type FakeServer, type TestKit } from '@/kits/rpg-save/testing';
+import { ALDER, BIRCH, createFakeServer, seedCampaign, settle, swapKit, type FakeServer, type TestKit } from '@/kits/rpg-save/testing';
 import { COLLECTIONS, sealCtx, type HeroTab } from '@/kits/rpg-save';
 import { ContentContext } from './saveReads';
 import { offerFor } from './pair';
+import { knackOf } from './core';
 import { SheetFrame } from './screens/SheetFrame';
 
-const who = vi.hoisted(() => ({ partner: true, settings: new Map<string, unknown>() }));
+const who = vi.hoisted(() => ({ partner: true, online: true, settings: new Map<string, unknown>() }));
 vi.mock('@/core/sdk', async (original) => ({
   ...await original<typeof import('@/core/sdk')>(),
   useMe: () => ({ id: 'm-a', name: 'Alder', color: '#4F9D8F', emoji: '' }),
   usePartner: () => (who.partner ? { id: 'm-b', name: 'Birch', color: '#C25B3F', emoji: '' } : null),
-  useConnection: () => ({ online: true, syncing: false, pendingWrites: 0 }),
+  useConnection: () => ({ online: who.online, syncing: false, pendingWrites: 0 }),
   useDoc: () => ({ data: undefined, loading: false }),
   db: { load: () => Promise.resolve() },
 }));
+const toasted = vi.hoisted(() => vi.fn());
+vi.mock('@/core/ui', async (original) => ({ ...await original<typeof import('@/core/ui')>(), toast: toasted }));
 vi.mock('@/core/services', async (original) => ({
   ...await original<typeof import('@/core/services')>(),
   useMySetting: (key: string, fallback: unknown) => [who.settings.get(key) ?? fallback, () => Promise.resolve()],
@@ -53,7 +55,7 @@ function start(o: Parameters<typeof seedCampaign>[1]): void {
   back = swapKit(a);
   root = createRoot(document.body.appendChild(document.createElement('div')));
 }
-beforeEach(() => { who.partner = true; who.settings.clear(); });
+beforeEach(() => { who.partner = true; who.online = true; who.settings.clear(); });
 afterEach(() => { act(() => { root.unmount(); }); document.body.replaceChildren(); back(); });
 
 const TABS: HeroTab[] = ['sheet', 'skills', 'growth', 'orders', 'knacks'];
@@ -153,6 +155,7 @@ describe('changes that need the server', () => {
     await tapAt(0);
     await tapAt(1);
     expect(loadout()).toEqual([before[1], before[0], ...before.slice(2)]);
+    expect(toasted).toHaveBeenLastCalledWith('The lines need a connection for this one. Nothing is lost.', expect.objectContaining({ tone: 'warn' }));
   });
 });
 
@@ -169,6 +172,23 @@ describe('both envelopes in', () => {
     expect([offers[x], offers[y]]).toContain(camp.knacks[0]);
     expect(camp.swayHeldBy === null).toBe(how === 'in-sync');
     expect(b.read.campaign()).toEqual(camp);
+  });
+});
+
+describe('a Knack out of range', () => {
+  it('seals on this phone, says when it travels, and gets there', async () => {
+    start({ level: 8 });
+    const offers = offerFor(index, { id: 'm-a', calling: 'breakwater' }, { id: 'm-b', calling: 'whipcord' }, 1, 'c-seeded');
+    who.online = false;
+    a.client.setOnline(false);
+    await open('knacks');
+    await press(new RegExp(`^${knackOf(index, offers[0]!)!.name}`));
+    await press(/^Seal/);
+    expect(text()).toMatch(/travels when you are back in range/i);
+    expect(b.seals.view(sealCtx('knack', 8)).theirsLocked).toBe(false);
+    who.online = true;
+    await act(async () => { a.client.setOnline(true); await settle(); });
+    expect(b.seals.view(sealCtx('knack', 8)).theirsLocked).toBe(true);
   });
 });
 

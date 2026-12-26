@@ -65,6 +65,8 @@ What is open is always derived from the progress documents, so an offline clear 
   levels, and its address becomes `/tide`, so a reload lands on that board and not on the finished link.
 - **Finishing an island** puts its card straight under the stars and leaves out the outro's otter and line, so the card fits
   a 360 x 740 screen.
+- **Saved boards** are written at most every two seconds, and at once when the board is paused, left or the page is hidden or
+  closed (`useBoardSaver`), so an app that is swiped away loses no move.
 - The kit's catalog calls the variant "Fifteen-move tide" on its own screens; this module calls the mode "Tide 15".
 
 ## Known gaps
@@ -87,7 +89,8 @@ node scripts/play.mjs arcade-seaglass-voyage --keep --file src/features/arcade-s
 ```
 
 The second scenario covers clearing offline, taking a lent board back early, passing a level, replacing a begun board,
-the Open Sea, the free dip after a finished link, a Tide 15 challenge, and a returned board that was sailed on since.
+the Open Sea, the free dip after a finished link, a Tide 15 challenge, a returned board that was sailed on since, and the
+day's dip.
 
 In development builds the board screens expose `window.__sgv` (`autoplay`, `nudge`, `peek`) for the scenario. Production builds
 do not contain it.

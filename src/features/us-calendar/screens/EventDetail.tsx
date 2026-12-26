@@ -1,5 +1,5 @@
 // Everything about one plan, and the conversation about it (spec 3.4).
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { CalendarPlus2, Copy, Pencil, Share2, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, IconButton, Menu, Screen, Section, Skeleton, confirmDialog, toast, type MenuItem } from '@/core/ui';
 import { sfx } from '@/core/fx';
@@ -7,15 +7,17 @@ import { useNav } from '@/core/nav';
 import { ReactionRow, RefChip, ThreadButton, canHandoff, handoff } from '@/kits/us-common-kit';
 import { describeRepeat } from '@/kits/us-plan-kit';
 import { isWrapped, occRef, routes, type LocalDay, type Occ } from '../model';
-import { COPY, OUTCOME, SURPRISE, remindLabel } from '../content/copy';
+import { COPY, OUTCOME, SURPRISE, fill, remindLabel } from '../content/copy';
 import { outcomeView } from '../logic/outcome';
-import { apartLine, dayText, whenText } from '../logic/time';
+import { apartLine, dayText, daysText, whenText } from '../logic/time';
 import { nameOf } from '../logic/face';
 import { cancelOcc, endSeriesBefore, moveToSomeday, removeEvent, restoreEvent, restoreOcc, unsayYes } from '../data/store';
 import { markUnwrapped, removeSurprise } from '../data/surprise';
 import { useCalendar, useNowTick, useOcc } from '../data/hooks';
 import { MemoryButton, OutcomeCard, TripCard } from '../ui/KindCards';
+import { useLeave } from '../ui/leave';
 import { OwnerMark } from '../ui/Marks';
+import { keepFree } from '../ui/OccRow';
 import { ScopeSheet } from '../ui/ScopeSheet';
 import { PlaceholderFace, PlannerCard, Unwrap } from '../ui/SurpriseCard';
 
@@ -36,8 +38,8 @@ export function Gone({ onRestore }: { onRestore?: () => void }): ReactElement {
   );
 }
 
-export function EventDetail({ eventId, occDay }: { eventId: string; occDay: LocalDay | null }): ReactElement {
-  const found = useOcc(eventId, occDay);
+export function EventDetail({ eventId, occDay, first }: { eventId: string; occDay: LocalDay | null; first: boolean }): ReactElement {
+  const found = useOcc(eventId, occDay, first);
   const nav = useNav();
   const c = useCalendar();
   const to = found.status === 'redirect' ? found.path : null;
@@ -62,6 +64,7 @@ export function EventDetail({ eventId, occDay }: { eventId: string; occDay: Loca
 function Detail({ occ }: { occ: Occ }): ReactElement {
   const c = useCalendar();
   const nav = useNav();
+  const leave = useLeave();
   const at = useNowTick();
   const f = c.face(occ);
   const wrapped = isWrapped(occ);
@@ -79,9 +82,13 @@ function Detail({ occ }: { occ: Occ }): ReactElement {
     setUnwrapping(false);
   }, [occ.eventId]);
 
-  const leaveWith = (line: string, undo: (() => void) | null): void => {
+  const left = useRef(false);
+  const leaveWith = (line: string, act: () => (() => void) | null): void => {
+    if (left.current) return;
+    left.current = true;
+    const undo = act();
     sfx.play('whoosh', { volume: 0.4 });
-    nav.back();
+    leave.back(routes.day(occ.day));
     toast(line, { icon: '🫧', duration: 6000, key: 'us-calendar.gone', ...(undo ? { action: { label: 'Undo', onClick: undo } } : {}) });
   };
   const edit = (): void => {
@@ -90,28 +97,33 @@ function Detail({ occ }: { occ: Occ }): ReactElement {
   };
   const remove = (): void => {
     if (occ.occDay) return setAsking('delete');
-    if (!wrapped) return leaveWith(`${occ.title} came off the calendar`, removeEvent(occ.eventId, c));
+    if (!wrapped) return leaveWith(`${occ.title} came off the calendar`, () => removeEvent(occ.eventId, c));
     void confirmDialog({ title: 'Call off the surprise?', body: 'Your secret plan goes with it, for good.', confirmLabel: 'Call it off', cancelLabel: 'Keep it', danger: true })
       .then((yes) => {
         if (!yes) return;
-        removeSurprise(occ, c);
-        leaveWith('The surprise is off', null);
+        leaveWith('The surprise is off', () => {
+          removeSurprise(occ, c);
+          return null;
+        });
       });
   };
   const items: MenuItem[] = f.sealed ? [] : [
     ...(wrapped ? [] : [{ label: 'Duplicate', icon: <Copy />, onSelect: () => nav.go(routes.create({ dup: occ.key })) }]),
     ...(!wrapped && canHandoff('us-chat') ? [{ label: 'Share in Chat', icon: <Share2 />, onSelect: () => handoff({ to: 'us-chat', action: 'compose', draft: { share: target } }) }] : []),
-    ...(!wrapped && occ.occDay === null ? [{ label: 'Move to Someday', icon: <Sparkles />, onSelect: () => leaveWith('Back in the Someday tray', moveToSomeday(occ, c)) }] : []),
+    ...(!wrapped && occ.occDay === null ? [{ label: 'Move to Someday', icon: <Sparkles />, onSelect: () => leaveWith('Back in the Someday tray', () => moveToSomeday(occ, c)) }] : []),
     ...(outcome.happened ? [{ label: OUTCOME.undo, icon: <Undo2 />, onSelect: () => unsayYes(occ) }] : []),
     { label: 'Delete', icon: <Trash2 />, danger: true, onSelect: remove },
   ];
   const series = occ as Occ & { occDay: LocalDay };
   const day = dayText(occ.day, c.today);
-  const apart = apartLine(occ, c.apart);
+  // My own surprise says when it really is; what my partner keeps free comes under it.
+  const plan = f.secret ? c.plans.get(occ.eventId) : undefined;
+  const real = plan ? { allDay: plan.allDay, day: plan.day, endDay: plan.endDay ?? plan.day, start: plan.start ?? undefined, end: plan.end ?? undefined, tz: plan.tz ?? undefined } : occ;
+  const apart = apartLine(real, c.apart);
 
   return (
     <Screen
-      title={f.sealed ? SURPRISE.title : 'Plan'}
+      title={f.sealed ? SURPRISE.title : 'Plan'} back={() => leave.back(routes.day(occ.day))}
       actions={items.length > 0 && <Menu label="More" items={items} />}
       footer={f.sealed ? undefined : <Button block icon={<Pencil />} onClick={edit}>Edit</Button>}
     >
@@ -126,8 +138,9 @@ function Detail({ occ }: { occ: Occ }): ReactElement {
           )}
           {!f.sealed && (
             <Card>
-              <p className="nums text-lg font-bold">{whenText(occ, c.today)}</p>
+              <p className="nums text-lg font-bold">{whenText(real, c.today)}</p>
               {apart && <p className="text-sm text-ink-2">{apart}</p>}
+              {plan && <p className="text-sm text-ink-2">{fill(SURPRISE.kept, { name: c.partner?.name ?? 'Your partner', when: daysText(occ, c.today), free: keepFree(occ) })}</p>}
               {occ.repeat && <p className="text-sm text-ink-2">{describeRepeat(occ.repeat)}</p>}
               {occ.changed && <Badge className="mt-2">Changed for this day</Badge>}
               {f.place && (
@@ -177,9 +190,9 @@ function Detail({ occ }: { occ: Occ }): ReactElement {
       <ScopeSheet
         open={asking !== null} onClose={() => setAsking(null)} title={asking === 'delete' ? 'Take off which?' : 'Change which?'}
         choices={asking === 'delete' ? [
-          { label: `Just this one · ${day}`, onPick: () => leaveWith(`${occ.title} on ${day} came off`, cancelOcc(series)) },
-          { label: 'This and all later ones', onPick: () => leaveWith(`${occ.title} stops before ${day}`, endSeriesBefore(series, c)) },
-          { label: 'Every one', danger: true, onPick: () => leaveWith(`${occ.title} came off the calendar`, removeEvent(occ.eventId, c)) },
+          { label: `Just this one · ${day}`, onPick: () => leaveWith(`${occ.title} on ${day} came off`, () => cancelOcc(series)) },
+          { label: 'This and all later ones', onPick: () => leaveWith(`${occ.title} stops before ${day}`, () => endSeriesBefore(series, c)) },
+          { label: 'Every one', danger: true, onPick: () => leaveWith(`${occ.title} came off the calendar`, () => removeEvent(occ.eventId, c)) },
         ] : [
           { label: `Just this one · ${day}`, onPick: () => nav.go(routes.edit(occ.eventId, occ.occDay, 'one')) },
           { label: everyLabel(c.events.find((e) => e.id === occ.eventId)?.data.day, c.today), onPick: () => nav.go(routes.edit(occ.eventId, occ.occDay, 'all')) },

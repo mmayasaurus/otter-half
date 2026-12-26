@@ -212,14 +212,11 @@ Chapter 9 is as the spec has it: `root-threads`, `old-habits`, `slack-water` (22
   play and a later visit can remember it.
 - The Twins come in the tie-ups, as in the Shallows, because no feature spec takes the job of granting them
   (`docs/requests/rpg-pack-deeps--spec-corrections.md`). Somebody who plays with Fray gets both halves.
-- The three chapters travel as one lazy chunk; the spec wants one each. That needs a change in the registry of `rpg-content`
+- The three chapters travel as one lazy chunk: the registry of `rpg-content` reads one file per pack, and its owner keeps it that way
   (`docs/requests/rpg-pack-deeps--chapter-chunks.md`).
 - `ch7:side`, `ch7:count`, `ch8:form` and `ch9:hale-word` are read in a few more places than spec 5.2 lists.
-- `chapter.unsaid.later` and `finale.latePaw`, which the `rpg-quests` spec reads for its "Always open" row, are not fields of the published types,
-  so that row has no data yet (`docs/requests/rpg-pack-deeps--unsaid-later-and-late-paw.md`). The ids are in the table above.
-- Some things are drawn as something else until the art exists: mitts as a scarf, doorknobs as bells, a trunk as a sock, and Hale and Hartley as two
-  hooded islanders that other chapters use too (`docs/requests/rpg-pack-deeps--drawings.md`).
-- `gansey`, `compass` and the other items use the art kit's `gear-<shape>-<tint>` ids. 42 of the art ids used here are planned and draw a stand-in for now.
+- `ch8` has `chapter.unsaid.later` and `ch9` has `chapter.finale.latePaw`, for the "Always open" row of `rpg-quests`.
+- Everything here is drawn as what it is: the pack uses no planned art id. A picture whose words are not simply "a doorknob" has a line in `itemLooks`.
 - The epilogue counts as a fixed scene, so chapter 9 has 7 fixed scenes and 1 errand scene where spec 6.1 says 6 and 2.
 
 **Words**

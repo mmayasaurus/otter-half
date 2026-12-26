@@ -68,11 +68,26 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   };
   /** Two touches on the same spot, as a quick thumb does it. */
   const doubleTap = async (page, id, gap = 200) => {
-    const box = await tid(page, id).boundingBox();
-    const at = [box.x + box.width * 0.4, box.y + box.height / 2];
-    await page.touchscreen.tap(...at);
+    const target = typeof id === 'string' ? tid(page, id) : id;
+    const box = await target.boundingBox();
+    const at = { x: box.x + box.width * 0.4, y: box.y + box.height / 2 };
+    await page.evaluate(() => {
+      window.__taps = [];
+      window.addEventListener('pointerdown', (event) => window.__taps.push(event.timeStamp), { capture: true });
+    });
+    // Sent without waiting for an answer and stamped with the time of the touch: on a busy machine a second round trip
+    // would arrive long after any double tap.
+    const cdp = await page.context().newCDPSession(page);
+    const start = Date.now() / 1000;
+    const touch = (type, after) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchStart' ? [at] : [], timestamp: start + after / 1000 });
+    const first = [touch('touchStart', 0), touch('touchEnd', 40)];
     await page.waitForTimeout(gap);
-    await page.touchscreen.tap(...at);
+    await Promise.all([...first, touch('touchStart', gap), touch('touchEnd', gap + 40)]);
+    await cdp.detach();
+    const taps = await page.evaluate(() => window.__taps);
+    log(`double tap: ${taps.map((t) => Math.round(t - taps[0])).join(' and ')} ms`);
+    expect(taps.length).toBe(2);
+    expect(taps[1] - taps[0]).toBeLessThan(gap + 100);
   };
   const path = (page) => new URL(page.url()).pathname.replace('/f/arcade-raftwright', '') || '/';
   const leave = async (page) => {
@@ -407,9 +422,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     const button = b.getByRole('button', { name: 'Leave', exact: true });
     await expect(button).toBeVisible();
     await b.waitForTimeout(500); // the sheet has come to rest
-    const box = await button.boundingBox();
-    // A double tap is still one step back.
-    for (let i = 0; i < 2; i++) await b.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    await doubleTap(b, button, 80); // still one step back
     await expect(tid(b, 'ak-lobby')).toBeVisible();
     await b.waitForTimeout(800);
     expect(path(b)).toBe('/');

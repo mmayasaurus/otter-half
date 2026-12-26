@@ -8,6 +8,7 @@ export interface FakeRaftOptions {
   members: readonly [Person, Person?];
   startAt: number;
   createdAt?: number;
+  raftName?: string;
   /** Zone per member id. Default UTC. */
   tz?: Record<string, string>;
   icons?: Record<string, string>;
@@ -23,6 +24,8 @@ export interface FakePhone extends Platform {
   person: Person;
   cues: Cue[];
   visited: string[];
+  /** 'coll/id' of every plain write the server refused, which the real app shows as a toast. */
+  refused: string[];
   isOnline(): boolean;
   setOnline(on: boolean): void;
   setVisible(visible: boolean): void;

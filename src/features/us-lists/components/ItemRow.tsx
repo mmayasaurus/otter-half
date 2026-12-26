@@ -33,7 +33,7 @@ export interface ItemRowProps {
 }
 
 export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws = false, tag, bubble }: ItemRowProps) {
-  const { partner } = useListsApp();
+  const { partner, large } = useListsApp();
   const name = useName();
   const reduced = useReducedMotion();
   const x = useMotionValue(0);
@@ -77,6 +77,34 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
     data.flare && !checked ? 'flared' : null, checked ? 'ticked' : 'not ticked',
   ].filter(Boolean).join(', ');
 
+  // Who and what, beside the name; with large text they move below it, or the name would break into letters.
+  const signed = !checked && (data.flare != null || holder !== null || (paws && partner !== null && view.paws.length > 0));
+  const signs = (
+    <>
+      {data.flare && !checked && <Flag role="img" aria-label="Flared" className="size-5 fill-accent text-accent" />}
+      {paws && partner && !checked && (
+        <span className="relative inline-flex">
+          <PawDots ids={view.paws} stamp={bubble !== undefined} />
+          <AnimatePresence>
+            {bubble !== undefined && (
+              <motion.span
+                role="status"
+                initial={reduced ? { opacity: 0 } : { opacity: 0, x: 10, scale: 0.8 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0 }}
+                className={cx('pointer-events-none absolute top-1/2 z-10 -mt-4 rounded-pill bg-together px-3 py-1.5 text-sm leading-5 font-extrabold whitespace-nowrap text-together-ink shadow-pop', large ? 'left-full ml-1.5 origin-left' : 'right-full mr-1.5 origin-right')}
+              >
+                {bubble}
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
+      )}
+      <AnimatePresence initial={false}>{holder && !checked && <Holder key={holder} id={holder} />}</AnimatePresence>
+      <SyncWave pending={row.pending} />
+    </>
+  );
+
   return (
     <div className="relative overflow-hidden" data-item={data.title}>
       <div className="absolute inset-y-0 right-0 grid w-[92px] place-items-center bg-bad-soft" aria-hidden={!open}>
@@ -109,8 +137,8 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
               onToggle();
             }}
           >
-            <span className="grid size-14 shrink-0 place-items-center">
-              <span className={cx('grid size-7 place-items-center rounded-full border-2 transition-colors duration-150', checked ? 'border-good bg-good text-good-ink' : 'border-line-strong bg-surface')}>
+            <span className={cx('grid h-14 shrink-0 place-items-center', large ? 'w-9' : 'w-14')}>
+              <span className={cx('grid place-items-center rounded-full border-2 transition-colors duration-150', large ? 'size-5' : 'size-7', checked ? 'border-good bg-good text-good-ink' : 'border-line-strong bg-surface')}>
                 <AnimatePresence>
                   {checked && (
                     <motion.span initial={reduced ? false : { scale: 0, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }} transition={{ type: 'spring', stiffness: 600, damping: 20 }}>
@@ -128,31 +156,12 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
             </span>
           </button>
           <span className="flex shrink-0 items-center gap-1.5">
-            {data.flare && !checked && <Flag role="img" aria-label="Flared" className="size-5 fill-accent text-accent" />}
-            {paws && partner && !checked && (
-              <span className="relative inline-flex">
-                <PawDots ids={view.paws} stamp={bubble !== undefined} />
-                <AnimatePresence>
-                  {bubble !== undefined && (
-                    <motion.span
-                      role="status"
-                      initial={reduced ? { opacity: 0 } : { opacity: 0, x: 10, scale: 0.8 }}
-                      animate={{ opacity: 1, x: 0, scale: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="pointer-events-none absolute top-1/2 right-full z-10 mr-1.5 -mt-4 origin-right rounded-pill bg-together px-3 py-1.5 text-sm leading-5 font-extrabold whitespace-nowrap text-together-ink shadow-pop"
-                    >
-                      {bubble}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </span>
-            )}
-            <AnimatePresence initial={false}>{holder && !checked && <Holder key={holder} id={holder} />}</AnimatePresence>
-            <SyncWave pending={row.pending} />
+            {!large && signs}
             <IconButton label={`More about ${title}`} icon={<EllipsisVertical />} onClick={onMore} />
           </span>
         </div>
-        {meta && <div className={cx('-mt-1.5 flex flex-wrap items-center gap-x-2 pb-2.5 pl-14', checked && 'opacity-60')}>{meta}</div>}
+        {large && (signed || row.pending) && <div className="-mt-1 flex items-center gap-2 pb-2 pl-9">{signs}</div>}
+        {meta && <div className={cx('-mt-1.5 flex flex-wrap items-center gap-x-2 pr-2 pb-2.5', large ? 'pl-9' : 'pl-14', checked && 'opacity-60')}>{meta}</div>}
       </motion.div>
     </div>
   );

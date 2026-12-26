@@ -9,14 +9,14 @@ import type { GrantInput } from './bundle';
 import { counterOps, loadContent, myId, theCampaign, yarnOp } from './ctx';
 import type { Ctx } from './ctx';
 import { RpgError } from './errors';
-import { chapterOf, patchedExpedition, pawsMax } from './expedition';
+import { chapterOf, patchedExpedition, pawsMax, withoutSpent } from './expedition';
 import { buildOf } from './party';
 import { sealCtx } from './sealCtx';
 import type { Seals } from './seals';
 import { offPathPct, offPathToday } from './steps';
 import { checkKey } from './store';
 import type { Campaign, Counter, ExpeditionDoc, GrantReceipt, QuestDoc, RpgApi, RunDoc, RunScene, SealDoc } from './types';
-import { YARN_RUN_KINDS } from './yarnKinds';
+import { runYarnData, YARN_RUN_KINDS } from './yarnKinds';
 
 const HISTORY_MAX = 40;
 const BATTLE_KINDS: ReadonlySet<string> = new Set(['untangle', 'knotty', 'snarl']);
@@ -41,7 +41,8 @@ export function runsApi(x: Ctx, seals: Seals): Part {
   return {
     async openRun(i) {
       const me = myId(x);
-      if ('expeditionId' in i.origin) throw new RpgError('invalid', 'expedition stops open through openNode');
+      const then = 'expeditionId' in i.origin ? i.origin : null;
+      if (then && !then.then) throw new RpgError('invalid', 'expedition stops open through openNode');
       const questId = 'questId' in i.origin ? i.origin.questId : null;
       const key = i.key === undefined ? undefined : checkKey(`open.${i.key}`);
       return store.tx<string>({
@@ -52,11 +53,19 @@ export function runsApi(x: Ctx, seals: Seals): Part {
           const quest = questId ? store.read<QuestDoc>('quests', questId) : undefined;
           const open = quest?.data.runId ? read.run(quest.data.runId) : undefined;
           if (open?.status === 'open') return { ops: [], result: open.id };
+          if (then) {
+            const e = read.expedition(then.expeditionId);
+            if (!e) throw new RpgError('not-found', `expedition ${then.expeditionId}`);
+            if (!e.path.includes(then.nodeId)) throw new RpgError('invalid', 'they have not passed that stop');
+            const going = read.openRuns().find((r) => r.defId === i.defId && 'then' in r.origin && r.origin.then
+              && r.origin.expeditionId === then.expeditionId && r.origin.nodeId === then.nodeId);
+            if (going) return { ops: [], result: going.id };
+          }
 
           const at = env.now();
           const id = env.newId();
           const together = Boolean(i.together);
-          const alone = !together && !read.partnerHere();
+          const alone = !then && !together && !read.partnerHere();
           const ops: BatchOp[] = [];
           let xpPct: 50 | 100 = 100;
           if (alone) {
@@ -127,10 +136,7 @@ export function runsApi(x: Ctx, seals: Seals): Part {
           const kind = result === 'regroup' ? 'run.regroup' : `run.${r.kind}`;
           const line = YARN_RUN_KINDS.has(r.kind) ? yarnOp(x, {
             by, kind, chapterId,
-            data: {
-              defId: r.defId, runId, fray: joint ? 0 : 1,
-              ...(result === 'regroup' ? {} : { result, ...(battle ? { rounds: battle.round - 1 } : {}), ...outcome.yarn }),
-            },
+            data: runYarnData(r, { result, fray: !joint, ...(battle ? { rounds: battle.round - 1 } : {}), ...(outcome.yarn ? { yarn: outcome.yarn } : {}) }),
           }) : null;
 
           const grant = deriveGrant(x, c, {
@@ -143,12 +149,22 @@ export function runsApi(x: Ctx, seals: Seals): Part {
           const after: (() => unknown)[] = [];
 
           if ('expeditionId' in r.origin) {
-            const { expeditionId, nodeId } = r.origin;
+            const { expeditionId, nodeId, then } = r.origin;
             const e = store.read<ExpeditionDoc>('expeditions', expeditionId);
-            // a run that is no longer the open one (a far trip left behind) still pays, but moves nothing
-            if (e && e.data.openRunId === runId) {
-              const patch = advances && battle ? { tether: battle.state.tether, ...outcome.expedition } : outcome.expedition;
-              let to = patchedExpedition({ ...e.data, openRunId: null, openNodeId: null }, patch, pawsMax(x, camp.data));
+            const patch = advances && battle ? { tether: battle.state.tether, ...outcome.expedition } : outcome.expedition;
+            const settledBy = (was: ExpeditionDoc): ExpeditionDoc => {
+              const to = patchedExpedition(was, patch, pawsMax(x, camp.data));
+              return advances ? { ...to, buffs: withoutSpent(was.buffs, to.buffs, { kind: r.kind, rolled: outcome.yarn?.band !== undefined }, c) } : to;
+            };
+            if (then) {
+              // a second half brings home what it changed only while they still stand at that stop
+              if (e && e.data.status === 'active' && !e.data.openRunId && e.data.at === nodeId) {
+                const to = settledBy(e.data);
+                if (JSON.stringify(to) !== JSON.stringify(e.data)) ops.push(store.cas('expeditions', expeditionId, to, e));
+              }
+            } else if (e && e.data.openRunId === runId) {
+              // a run that is no longer the open one (a far trip left behind) still pays, but moves nothing
+              let to = settledBy({ ...e.data, openRunId: null, openNodeId: null });
               if (advances) {
                 to = { ...to, at: nodeId, path: [...to.path, nodeId], forkSince: at };
                 if (nodeId === e.data.map.finale) {
@@ -186,7 +202,8 @@ export function runsApi(x: Ctx, seals: Seals): Part {
           const counts: [Counter, number][] = [['rpg.nodes', advances ? 1 : 0], ['rpg.together', joint ? 1 : 0], ['rpg.settled', settled]];
           for (const [stat, n] of counts) ops.push(...counterOps(x, stat, n));
 
-          if (joint) {
+          // a screen that asked for its half first has already noted the pair
+          if (joint && !store.get('receipts', `joint.${key}`)) {
             ops.push(store.receipt(`joint.${key}`, 'joint', {
               joint: { pairId: key, moduleId: x.links.parse(x.links.run(r))?.moduleId ?? 'rpg-hub', members: real, claimed: {} },
             }));

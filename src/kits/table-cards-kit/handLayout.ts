@@ -39,8 +39,11 @@ export interface HandLayout {
   /** Size of the whole arrangement; wider than `width` only when scrolling. */
   contentWidth: number;
   contentHeight: number;
-  /** One line under each meld group; a group split over two rows gets one per row. */
-  brackets: { x: number; y: number; width: number; group: number }[];
+  /**
+   * One line for each meld group; a group split over two rows gets one per row. The last row has its lines below. A row
+   * with another one in front of it has them above: below, they would run across the faces of the front row.
+   */
+  brackets: { x: number; y: number; width: number; group: number; side: 'below' | 'above' }[];
 }
 
 export const ROW_DROP = 46;
@@ -80,6 +83,8 @@ export function layoutHand(input: HandLayoutInput): HandLayout {
   const slots: HandSlot[] = [];
   const strips: number[] = [];
   const brackets: HandLayout['brackets'] = [];
+  const sideOf = (row: number): 'below' | 'above' => (row < rows.length - 1 ? 'above' : 'below');
+  const lineY = (row: number): number => (sideOf(row) === 'above' ? row * ROW_DROP - 4 : row * ROW_DROP + height + 5);
   const grouped = groupOf.some((g) => g >= 0);
   let contentWidth = width;
   let maxDrop = 0;
@@ -107,9 +112,9 @@ export function layoutHand(input: HandLayoutInput): HandLayout {
       const g = groupOf[i]!;
       if (g < 0) continue;
       const line = brackets[brackets.length - 1];
-      const y = row * ROW_DROP + height + 5;
+      const y = lineY(row);
       if (line && line.group === g && line.y === y) line.width = x + card - line.x;
-      else brackets.push({ x, y, width: card, group: g });
+      else brackets.push({ x, y, width: card, group: g, side: sideOf(row) });
     }
     first += count;
   });
@@ -127,7 +132,7 @@ export function layoutHand(input: HandLayoutInput): HandLayout {
   }
   const looseSlot = slots[groupOf.indexOf(-1)];
   const lastLine = brackets[brackets.length - 1];
-  if (!input.mirrored && lastLine && looseSlot && looseSlot.row * ROW_DROP + height + 5 === lastLine.y) {
+  if (!input.mirrored && lastLine && looseSlot && lineY(looseSlot.row) === lastLine.y) {
     lastLine.width = Math.min(lastLine.width, Math.max(12, looseSlot.x - 6 - lastLine.x));
   }
 

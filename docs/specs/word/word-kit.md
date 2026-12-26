@@ -112,6 +112,7 @@ export interface Dictionary {
   isFamiliar(word: Word): boolean;          // common OR on the authored familiar list
   isDenied(word: Word): boolean;            // exact match on the deny list; works for non-dictionary strings too
   isDeepFind(word: Word): boolean;          // 4.3; always false in scope 'five'
+  isDeniedForm(word: Word): boolean;        // denied, or a plural, tense, -er, -est or -ly form of a denied word
   tierOf(word: Word): 'common' | 'familiar' | 'all' | 'lexicon' | null;
 
   words(len: number): readonly Word[];      // base words of that length, sorted; [] outside the scope
@@ -371,7 +372,7 @@ unit (plain `<`, never `localeCompare`), unique, with a trailing newline, no com
 | `extra.txt` | authored | everyday words the package lacks, 2 to 8 letters; merged into the three files above | 40 to 120 words |
 | `common-4.txt` … `common-8.txt` | authored | answer lists | about 5,600 words in total |
 | `familiar.txt` | authored | well-known words of 3 to 8 letters that are not answers | about 5,500 words (the targets in 6.2 are a guide, not a cap) |
-| `deny.txt` | authored | never chosen by the app, never left in generated letters | 150 to 300 entries |
+| `deny.txt` | authored | never chosen by the app, never left in generated letters | 150 to 400 entries, base forms; `isDeniedForm` covers their endings |
 | `manifest.ts` | build script | `DICT_SHA`, per-length counts, `LETTER_WEIGHTS`, source package version | generated, committed |
 | `lists-manifest.ts` | lint script | `LISTS_SHA`, counts of each authored list | generated, committed |
 
@@ -882,7 +883,7 @@ calmly, without euphemism, and reviewed. Nothing in any list assumes anything ab
 7. None of these appears on a common list: color, colour, favor, favour, honor, honour, humor, humour, labor,
    labour, gray, grey, center, centre, theater, theatre, meter, metre, fiber, fibre, realize, realise, organize,
    organise, traveled, travelled, jewelry, defense, defence, license, licence.
-8. Floors of 6.1 and 6.2 are met; `deny.txt` has 150 to 300 entries; `extra.txt` has 40 to 120.
+8. Floors of 6.1 and 6.2 are met; `deny.txt` has 150 to 400 entries; `extra.txt` has 40 to 120.
 9. `common-7.txt` has at least 250 words with seven distinct letters and no `s`.
 10. Sanity anchors: `otter`, `tide`, `blanket` are common; `the`, `went` are familiar; `sposh` is in the base,
     not familiar, and `isDeepFind('sposh')` is true; `isDeepFind('sikas')` is false.

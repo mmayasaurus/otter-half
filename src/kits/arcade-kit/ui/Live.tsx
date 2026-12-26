@@ -75,7 +75,7 @@ function endLine(link: VersusLink<unknown, unknown>, myId: string, name: string)
 }
 
 /** Ready check with both otters. Show it while `link.status` is idle, waiting or ended. */
-export function LiveLobby({ link, onSolo }: LiveLobbyProps) {
+export function LiveLobby({ link, onSolo, subtitle }: LiveLobbyProps) {
   const { me, partner } = usePeople();
   const controls = controlsOf(link);
   const presence = usePresence();
@@ -126,7 +126,7 @@ export function LiveLobby({ link, onSolo }: LiveLobbyProps) {
   );
 
   return (
-    <Screen title={game?.title ?? MODEL_BADGE['live-versus']} subtitle={variant?.title} tone="play" footer={footer}>
+    <Screen title={game?.title ?? MODEL_BADGE['live-versus']} subtitle={subtitle ?? variant?.title} tone="play" footer={footer}>
       <PartnerGate partner={partner}>
         <div className="relative flex flex-col gap-5 pt-[12dvh]" data-testid="ak-live-lobby" data-status={link.status}>
           <div className="flex items-start">

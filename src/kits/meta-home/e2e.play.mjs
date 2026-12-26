@@ -40,22 +40,11 @@ export default async function (ctx) {
     return { live: day?.live ?? 0, bottled: day?.bottled ?? 0 };
   };
   let bottled = 0;
-  // When each of A's touches left, and how long B's answer took: tells a slow machine from a phone that never answers.
-  const leftAt = new Map();
-  const answeredIn = new Map();
-  a.on('websocket', (ws) => {
-    const read = (f) => {
-      if (!String(f.payload).includes('"meta-home.touch"')) return {};
-      return JSON.parse(String(f.payload)).d ?? {};
-    };
-    ws.on('framesent', (f) => {
-      const d = read(f);
-      if (d.t === 'touch') leftAt.set(d.id, Date.now());
-    });
-    ws.on('framereceived', (f) => {
-      const d = read(f);
-      if (d.t === 'ack' && leftAt.has(d.id)) answeredIn.set(d.id, Date.now() - leftAt.get(d.id));
-    });
+  // When B's answers reached A's page: tells a slow machine from a phone that never answers.
+  await a.evaluate(async () => {
+    const { channel } = await import('/src/core/sdk/index.ts');
+    window.__acks = [];
+    channel('meta-home.touch').on((m) => m.t === 'ack' && window.__acks.push(Date.now()));
   });
   const touch = (page, id) => page.locator(`[data-touch=${id}]`).first();
 
@@ -72,18 +61,8 @@ export default async function (ctx) {
   });
   await shot('first-day');
 
-  // On a brand-new Raft the shell may publish "unseen" until the next screen change: see
-  // docs/requests/meta-home--presence-stuck-unseen.md. Once the levels are stored, a fresh start publishes the truth.
   // Motion is off for the live touch: drawn in software on a busy machine, the animations alone outlast the 1.5 s.
-  await step('both phones open again with their privacy levels stored', async () => {
-    for (const p of [a, b]) {
-      await p.emulateMedia({ reducedMotion: 'reduce' });
-      await expect.poll(async () => (await docsOf(p, 'meta-settings.privacy')).length, { timeout: 60_000 }).toBe(1);
-      await p.goto('about:blank');
-      await open(p);
-      await expect(float(p)).toBeVisible();
-    }
-  });
+  for (const p of [a, b]) await p.emulateMedia({ reducedMotion: 'reduce' });
   await step('both on the Float: the presence glow lights', async () => {
     await expect(a.getByTestId('presence-glow')).toBeVisible({ timeout: 45_000 });
   });
@@ -92,11 +71,12 @@ export default async function (ctx) {
     let before;
     for (let tries = 0; ; tries++) {
       before = await sentByA(a);
+      const tapped = Date.now();
       await touch(a, 'coo').click();
       const landed = await a.getByText('Landed').first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
       if (landed) break;
-      const id = [...leftAt.keys()].at(-1);
-      log(`coo ${tries + 1} did not land: ${!id ? 'never left as a live touch' : answeredIn.has(id) ? `answered after ${answeredIn.get(id)} ms` : 'no answer within 15 s'}`);
+      const answer = (await a.evaluate(() => window.__acks)).find((at) => at >= tapped);
+      log(`coo ${tries + 1} did not land: ${answer ? `answered ${answer - tapped} ms after the tap` : 'no answer within 15 s'}`);
       expect(tries).toBeLessThan(7); // eight at most: twelve bottles a day would change the captions below
       await a.waitForTimeout(3000);
     }
@@ -160,12 +140,26 @@ export default async function (ctx) {
     for (const word of ['lastOpenDay', 'touchCursor', 'dismissed', 'pace', 'coach']) expect(shared).not.toContain(word);
   });
 
-  await step('the dock keeps four of my choosing', async () => {
-    await a.goto('about:blank');
-    await open(a, '/?dock=edit');
+  await step('the dock keeps four of my choosing, also when a cold start opens its editor', async () => {
+    const dock = async () => (await docsOf(a, 'meta-home.me')).find((d) => d.id === idA)?.data?.dock ?? null;
     const sheet = a.getByRole('dialog');
-    await expect(sheet).toBeVisible();
-    await expect(a.locator('[data-dock]')).toHaveCount(4);
+    const cold = async () => {
+      await a.goto('about:blank');
+      await open(a, '/?dock=edit');
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByRole('checkbox', { checked: true })).toHaveCount(4, { timeout: 45_000 });
+      await expect(a.locator('[data-dock]')).toHaveCount(4);
+    };
+    await cold();
+    await sheet.getByRole('checkbox', { checked: true }).first().click();
+    await expect(sheet.getByRole('checkbox', { checked: true })).toHaveCount(3);
+    await sheet.getByRole('checkbox', { name: 'Logbook' }).click();
+    await expect.poll(dock, { timeout: 45_000 }).toContain('meta:logbook');
+    const mine = await dock();
+    await cold();
+    await sheet.getByRole('button', { name: 'Move Logbook up' }).click();
+    const moved = [mine[0], mine[1], mine[3], mine[2]];
+    await expect.poll(dock, { timeout: 45_000 }).toEqual(moved);
     await a.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
   });
@@ -175,6 +169,14 @@ export default async function (ctx) {
     await a.getByRole('dialog').getByRole('button', { name: 'Yes', exact: true }).click();
     await expect(a.getByTestId('tucked-strip')).toBeVisible();
     await expect(b.getByTestId('partner-otter')).toHaveAccessibleName(new RegExp(`${nameA}, napping`), { timeout: 45_000 });
+  });
+  await step('tucked in, the two otters lie paw in paw', async () => {
+    await float(a).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await a.waitForTimeout(2500); // the slow drift together
+    const mine = await a.getByTestId('my-otter').boundingBox();
+    const theirs = await a.getByTestId('partner-otter').boundingBox();
+    expect(Math.abs(mine.x + mine.width - theirs.x)).toBeLessThan(2); // side by side, each with its own half to tap
+    expect(Math.min(mine.width, theirs.width)).toBeGreaterThanOrEqual(88);
   });
   await shot('tucked-and-napping');
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GLYPH_PATHS } from './glyphs';
 import {
-  FRAME_COLORS, GHOST_EDGES, PLANK_TONES, SEA_TOKENS, SEA_TOKEN_ORDER, WATER_COLORS, parseHex, tokenLabel, tokenSet, type SeaTokenId,
+  FRAME_COLORS, GHOST_EDGES, PLANK_COLORS, PLANK_RIMS, PLANK_TONES, SEA_TOKENS, SEA_TOKEN_ORDER, WATER_COLORS, parseHex, tokenLabel, tokenSet, type SeaTokenId,
 } from './palette';
 
 type V3 = [number, number, number];
@@ -47,6 +47,20 @@ describe('ghost planks', () => {
     for (const tone of PLANK_TONES) {
       for (const [well, color] of Object.entries({ sand, deck, 'water top': top, 'water bottom': bottom })) {
         expect(contrast(GHOST_EDGES[theme][tone], color), `${tone} on ${well}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+});
+
+describe('planks', () => {
+  /** What a plank stands on: the sand well, and the card surfaces of the app's two themes. */
+  const grounds = { day: [FRAME_COLORS.day.sand, '#FFFAF0', '#F2E3C9'], night: [FRAME_COLORS.night.sand, '#14313D', '#1C3F4D'] };
+  it.each(['day', 'night'] as const)('shows every tone at 3:1 by %s, by its rim or by its own colours', (theme) => {
+    for (const tone of PLANK_TONES) {
+      const rim = PLANK_RIMS[theme][tone];
+      const colors = rim ? [rim] : [PLANK_COLORS[tone].base, PLANK_COLORS[tone].dark];
+      for (const ground of rim ? [...grounds[theme], FRAME_COLORS[theme].deck] : grounds[theme]) {
+        expect(Math.max(...colors.map((c) => contrast(c, ground))), `${tone} on ${ground}`).toBeGreaterThanOrEqual(3);
       }
     }
   });

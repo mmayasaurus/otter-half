@@ -199,7 +199,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     allowErrors(/409|Conflict/i);
     await Promise.all([btn(a, 'Fresh handful').click(), btn(b, 'Fresh handful').click()]);
     await expect.poll(() => idOf(a)).not.toBe(id);
-    await expect.poll(() => idOf(b)).toBe(idOf(a));
+    await expect.poll(() => idOf(b) === idOf(a)).toBe(true);
     expect((await docs(a, PICKS)).length).toBe(before + 1);
     const [old, next] = [await pickDoc(a, id), await pickDoc(a, idOf(a))];
     const was = Object.values(old.options).map((o) => o.title);
@@ -225,11 +225,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(b.locator('[data-cut]')).toHaveCount(2);
     await fits(b);
     await shot('strike');
+    await open(a); // whoever is looking at the pick needs no notice, so A is elsewhere
     await btn(b, 'Send two out to sea').click();
+    await expect.poll(async () => (await notices(a)).some((d) => d.data.title === 'Yours to choose')).toBe(true);
+    await btn(a, 'Choose').click();
     await expect(a.getByRole('heading', { name: 'Yours to choose' })).toBeVisible();
     await expect(a.getByRole('radio')).toHaveCount(3);
-    await expect.poll(async () => (await notices(a)).some((d) => d.data.title === 'Yours to choose')).toBe(true);
-    const pickMe = (await a.getByRole('radio').first().locator('.font-display').innerText()).trim();
+    const pickMe = (await a.getByRole('radio').first().locator('.font-display.text-2xl').first().innerText()).trim();
     await a.getByRole('radio').first().click();
     await shot('choose');
     await btn(a, "That's the one").click();
@@ -329,6 +331,22 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect.poll(async () => (await notices(b)).filter((d) => /tide/i.test(d.data.title)).length).toBeLessThanOrEqual(1);
   });
 
+  await step('twelve on the wheel, by keyboard, with reduced motion: nothing turns, both get the same', async () => {
+    await b.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    const id = await ask(b, 'Which mug tonight?', Array.from({ length: 12 }, (_, i) => `Mug ${i + 1}`), /Tide/);
+    await expect(btn(b, 'Spin it')).toBeVisible();
+    await fits(b);
+    await shot('wheel-of-twelve', { only: 'b' });
+    await open(a, `/pick/${id}`);
+    await btn(b, 'Spin it').press('Enter');
+    for (const p of [a, b]) await expect(how(p)).toHaveText('The wheel has spoken.', { timeout: 20_000 });
+    expect(await winner(a).innerText()).toBe(await winner(b).innerText());
+    await open(a, '/log');
+    await a.getByText('Who reads aloud?').first().click();
+    await expect(winner(a)).toBeVisible();
+    await b.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
+  });
+
   await step('a usual: saved from an answer, started in two taps, kept by both', async () => {
     await btn(a, 'Save options as a usual').click();
     await a.getByRole('dialog').getByLabel('Name').fill('Story time');
@@ -379,7 +397,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(btn(a, 'Trim to 12').first()).toBeVisible();
     await shot('handoff', { only: 'a' });
     await a.goBack();
-    await a.waitForTimeout(600);
+    await expect.poll(async () => [(await docs(a, 'us-common-kit.handoffs')).length, (await docs(a, SLIPS)).some((d) => d.id.startsWith('draft.'))]).toEqual([0, false]);
     await open(a, '/new');
     await expect(a.getByLabel('What are we deciding?')).toHaveValue('');
   });

@@ -51,6 +51,8 @@ export const SURPRISE = {
   title: "Something's planned",
   hours: 'keep {range} free',
   day: 'keep the day free',
+  days: 'keep these days free',
+  kept: '{name} sees: {when}, {free}',
   dress: 'dress: {dress}',
   from: 'from {name}',
   secret: 'Only you can see the details',
@@ -66,7 +68,19 @@ export const NOTES = {
   tucked: 'Your note is tucked in. It opens on {date}.',
   waiting: '{name} tucked something in here for today.',
   past: 'Notes from past years',
+  moving: 'Your note is moving with the date.',
+  movingLater: 'Your note moves with the date once you are back online.',
+  waits: 'The note you tucked in waits with it: put the day back within 30 days and it is there again.',
   took: 'Your note is back with you',
+} as const;
+
+export const EDITOR = {
+  gone: '{name} took this off the calendar while you were typing.',
+  goneBody: 'Nothing you typed is lost. Save puts it back with your changes.',
+  moved: 'This day has moved while you were typing.',
+  movedBody: 'Nothing you typed is lost. Save keeps it as a plan of its own.',
+  putBack: 'Put it back and save',
+  ownPlan: 'Save as its own plan',
 } as const;
 
 export const COPY = {
@@ -85,7 +99,7 @@ export const COPY = {
   shelfBody: 'Birthdays, anniversaries, the next visit, a holiday you love. Add the days that matter to you two.',
   countdownInvite: 'Count down to something',
   reminders:
-    "Otter Half can't ring your phone yet. A reminder turns up in your inbox once either of you has the app open at or after its time, "
+    "The Calendar has no alarm of its own. A reminder goes out once either of you has the app open at or after its time: to your inbox, "
     + "and as a banner on this screen. For anything you truly can't miss, set a phone alarm as well.",
 } as const;
 

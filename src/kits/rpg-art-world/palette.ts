@@ -96,17 +96,21 @@ export const CAST_COLORS: Record<CastId, PersonColors> = {
   'sorrel-quay': { body: '#7A6657', second: '#B9A493', prop: '#3E9C98' },
   'postmaster-hawser': { body: '#2E3440', second: '#F6F1E7', prop: '#D2463C' },
   'bosun-thistle': { body: '#C2A27A', second: '#F3EBDD', prop: '#E8C860' },
-  'hale-oarlock': { body: '#6F946F', second: '#D9C7A3', prop: '#D9B77E' },
-  'hartley-splice': { body: '#F3EFE6', second: '#5B6470', prop: '#F2A93B' },
+  'hale-oarlock': { body: '#8C6A52', second: '#DDD8CE', prop: '#D9B77E' },
+  'hartley-splice': { body: '#A98F78', second: '#F3EFE6', prop: '#F2A93B' },
 };
 
 /** Four tints per species, chosen to sit inside that species' home region. */
-export const FOLK_TINTS: Partial<Record<FolkSpecies, { bodies: [string, string, string, string]; second: string; props: [string, string, string, string] }>> = {
+export const FOLK_TINTS: Record<FolkSpecies, { bodies: [string, string, string, string]; second: string; props: [string, string, string, string] }> = {
   urchin: { bodies: ['#8E6FA8', '#B5687A', '#5F7FA8', '#A8744F'], second: '#F1E3CF', props: ['#3E9C98', '#B5533C', '#E9D6AE', '#E8C860'] },
   frog: { bodies: ['#7FAE5E', '#5E9A78', '#B3A04C', '#8C9FBF'], second: '#EDE8C4', props: ['#E8C860', '#4C5870', '#B9A6D9', '#B5533C'] },
   puffin: { bodies: ['#3A4356', '#4A3F4C', '#34505A', '#54503F'], second: '#F4EFE4', props: ['#D2463C', '#8CC6E8', '#E8C860', '#3E9C98'] },
   gull: { bodies: ['#EDEBE4', '#DCE3E8', '#F0E0CF', '#D5DDD2'], second: '#8E9BA6', props: ['#D2463C', '#2F4B6E', '#3E9C98', '#A8744F'] },
   crab: { bodies: ['#D9694F', '#E39A5A', '#C25B72', '#5E8FA3'], second: '#F3DCC0', props: ['#2D3F73', '#3E9C98', '#F1EEE4', '#8A6246'] },
+  newt: { bodies: ['#DDB04E', '#4F97A3', '#8FB05E', '#A58FA0'], second: '#F4E2D0', props: ['#B5533C', '#E8C860', '#3E6F9C', '#2F8F88'] },
+  seal: { bodies: ['#9FB3C6', '#B8A898', '#7F8AA3', '#D3D9DE'], second: '#F6F1E7', props: ['#D2463C', '#3E9C98', '#F29AC2', '#2F4B6E'] },
+  angler: { bodies: ['#8A6BA0', '#5B8696', '#A8607F', '#6C78A8'], second: '#CDEFF0', props: ['#E8C860', '#F29AC2', '#E9D6AE', '#E07A5F'] },
+  turtle: { bodies: ['#7F9F6A', '#6FA39A', '#A3A064', '#8C97A8'], second: '#DCC9A0', props: ['#B5533C', '#2F4B6E', '#3E9C98', '#E8C860'] },
 };
 /** A person this build has never met: four calm coats, picked from the id. */
 export const ISLANDER_TINTS = {

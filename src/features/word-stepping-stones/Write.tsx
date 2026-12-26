@@ -67,6 +67,7 @@ function Form({ stream, partner }: { stream: Stream; partner: Member }) {
     setLen(near.length === 5 ? 5 : 4);
     setWords({ near, far });
     setAt('far');
+    setWriting(false);
   };
   const send = async () => {
     const x = dict && ready ? crossingFromPair(dict, normalizeWord(words.near) ?? '', normalizeWord(words.far) ?? '') : null;
@@ -112,7 +113,8 @@ function Form({ stream, partner }: { stream: Stream; partner: Member }) {
             {row('far', 'Far bank')}
             <p role="status" data-testid="check-line" className={cx('min-h-6 text-center font-bold text-balance', ready ? 'text-good' : 'text-ink-2')}>{full ? t('mailFull', { p: partner.name }) : pairLine(check)}</p>
             {unknown && <VouchPrompt key={unknown} word={unknown} moduleId={MODULE_ID} compact />}
-            <div onFocus={() => setWriting(true)} onBlur={() => setWriting(false)}>
+            {/* The keys stay away until a bank is tapped: coming back on blur, they would push "Send" from under the finger. */}
+            <div onFocus={() => setWriting(true)}>
               <TextArea label="A note for the far bank (optional)" value={note} onChange={setNote} maxLength={NOTE_MAX} minRows={2} showCount placeholder={`Waits under the last stone for ${partner.name}`} />
             </div>
           </div>

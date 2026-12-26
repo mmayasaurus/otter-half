@@ -1,4 +1,4 @@
-// The four Snarls as data: what they are wound from, and what sits at their heart. Elements are drawn around their own
+// The nine Snarls as data: what they are wound from, and what sits at their heart. Elements are drawn around their own
 // middle, about 40 units wide, pointing outward (up). Centre objects live in a 48 box.
 import { dot } from './cast';
 import { FAMILY_COLORS, INK, PAPER, ROPE, ROPE_SHADE, WOOD, mix, shadeOf } from './palette';
@@ -57,7 +57,60 @@ const arc: Element = {
   ],
 };
 
-/** Stand-in for Snarls that are planned, or that nobody has drawn: rope around a plain coil. */
+const drawer: Element = {
+  turns: false, eyes: [0, -1.5],
+  parts: [
+    { d: 'M-21 -13H21V13H-21Z', k: 'body' },
+    { d: 'M-17 -9.500H17V9.500H-17Z', k: 'shade', w: 1.6 },
+    { d: 'M-12 -7L12 -8.500L12.500 3L-11.500 4.500Z', k: 'paper', o: true },
+    { d: dot(0, 8.6, 2.4), k: 'detail', o: true },
+  ],
+};
+/** Pulled open, and nobody will say by whom. */
+const openDrawer: Element = {
+  turns: false, eyes: [0, 7],
+  parts: [
+    { d: 'M-15 -2L-17 -18L-6 -19L-5 -2ZM4 -2L7 -20L18 -18L15 -2Z', k: 'prop' },
+    { d: 'M-7 -2V-23H5V-2Z', k: 'paper', o: true },
+    { d: 'M-4 -18.500H2M-4 -14.500H1', k: 'ink', w: 1.4 },
+    { d: 'M-22 -3H22L19 15H-19Z', k: 'body' },
+    { d: 'M-20 0.500H20', k: 'shade', w: 2 },
+  ],
+};
+const boat: Element = {
+  turns: false, eyes: [0, 7.5],
+  parts: [
+    { d: 'M-1 1V-22C10 -18 13 -9 12 -2Z', k: 'detail', o: true },
+    { d: 'M-4 1V-17C-11 -13 -13 -7 -12 -1Z', k: 'detail', o: true },
+    { d: 'M-19 2H19C17 12 11 15 5 15H-5C-11 15 -17 12 -19 2Z', k: 'prop' },
+  ],
+};
+const ripple: Element = {
+  turns: true, eyes: [0, -5],
+  parts: [
+    { d: 'M-25 5C-16 -9 16 -9 25 5', k: 'body', w: 9, o: true },
+    { d: 'M-15 -4C-8 -8 3 -8 10 -5.500', k: 'detail', w: 1.8 },
+  ],
+};
+/** Folded once, meant for somebody, and kept. */
+const note: Element = {
+  turns: false, eyes: [0, -4],
+  parts: [
+    { d: 'M-17 -17H10L18 -9V11H-3L-11 20V11H-17Z', k: 'body' },
+    { d: 'M10 -17V-9H18Z', k: 'shade', o: true },
+    { d: 'M-11 4.500H4', k: 'detail', w: 2 },
+  ],
+};
+const tent: Element = {
+  turns: false, eyes: [-7, 2],
+  parts: [
+    { d: 'M2 -12L19 -8L16 11L-1 9Z', k: 'shade', o: true },
+    { d: 'M2 -12L-18 -7L-16 12L-1 9Z', k: 'prop' },
+    { d: 'M6 -5L14.500 -3M5.500 1L14 2.500', k: 'detail', w: 1.8 },
+  ],
+};
+
+/** Stand-in for a Snarl nobody has drawn: rope around a plain coil. */
 export const ANY_SNARL: SnarlArt = {
   colors: { body: ROPE, shade: ROPE_SHADE, detail: PAPER, prop: '#C99A5B' },
   elements: [coil, loop],
@@ -71,7 +124,7 @@ export const ANY_SNARL: SnarlArt = {
   },
 };
 
-export const SNARLS: Partial<Record<SnarlArtId, SnarlArt>> = {
+export const SNARLS: Record<SnarlArtId, SnarlArt> = {
   // Every rope in the harbor, and somebody's ferry.
   'harbor-knot': {
     colors: { body: ROPE, shade: ROPE_SHADE, detail: PAPER, prop: '#C99A5B' },
@@ -165,6 +218,139 @@ export const SNARLS: Partial<Record<SnarlArtId, SnarlArt>> = {
         { d: 'M4 10.500L24 27L40 14M4.500 38.500L18 22.500M43.500 38.500L30 22.500', k: 'ink', w: 1.6 },
         { d: dot(24, 27, 5.4), k: 'detail', o: true },
         { d: 'M21.800 27C21.800 24.800 24 25 24 26.800C24 25 26.200 24.800 26.200 27C26.200 28.500 24 29.500 24 29.500C24 29.500 21.800 28.500 21.800 27Z', k: 'paper' },
+      ],
+    },
+  },
+  // Everything is in here somewhere, under the wrong letter.
+  'misfile': {
+    colors: colors('#8FA3AE', '#C9774B', '#E8C98A'),
+    elements: [drawer, openDrawer], grip: 0.25,
+    back: [
+      { d: 'M34 126V20H166V126Z', k: 'body' },
+      { d: 'M34 46H166M34 74H166M34 102H166M78 20V126M122 20V126', k: 'shade', w: 3 },
+      { d: 'M46 30L66 27L67 36L47 39ZM134 29L154 32L153 41L133 38ZM91 26H109V36H91Z', k: 'paper', o: true },
+    ],
+    center: {
+      colors: colors('#D9694F', '#F6E3C8', '#4F8F8A'),
+      parts: [
+        { d: 'M3 21H25V44H3Z', k: 'body' },
+        { d: 'M14 21V44M3 32H25', k: 'detail', w: 3 },
+        { d: 'M14 20C9 11 2 15 6 19C8 21 12 20.500 14 20C16 20.500 20 21 22 19C26 15 19 11 14 20Z', k: 'detail', o: true },
+        { d: 'M24 29H45V44H24Z', k: 'prop' },
+        { d: 'M34.500 29V44', k: 'detail', w: 3 },
+        { d: 'M34.500 28C30 20 24 23 27.500 27C29.500 28.700 33 28.400 34.500 28C36 28.400 39.500 28.700 41.500 27C45 23 39 20 34.500 28Z', k: 'detail', o: true },
+      ],
+    },
+  },
+  // Two of them, back to back, each waiting for the other to turn round.
+  'cold-shoulder': {
+    colors: colors('#A9C3D6', '#F1F8FB', '#7FB4C9'),
+    grip: 0.25,
+    elements: [
+      {
+        turns: false, eyes: [0, 1],
+        parts: [
+          { d: 'M-14 13C-24 13 -26 1 -17 -2C-18 -12 -5 -17 1 -10C8 -17 20 -11 18 -1C26 2 24 13 15 13Z', k: 'body' },
+          { d: 'M-16 7C-14 9 -11 9 -8 9M13 -5C15 -4 15.500 -2 15 0', k: 'shade', w: 2 },
+        ],
+      },
+      {
+        turns: true, eyes: [0, 7],
+        parts: [
+          { d: 'M-17 12L-13 -7L-7 12ZM17 12L14 -9L7 12Z', k: 'prop' },
+          { d: 'M-10 14L-1 -22L10 14Z', k: 'body' },
+          { d: 'M-1 -13L-4 1M3 -4L4 2', k: 'detail', w: 2 },
+        ],
+      },
+    ],
+    back: [
+      { d: 'M97 132V20C90 4 66 4 56 20C48 32 40 32 30 40C12 54 10 92 22 132Z', k: 'body' },
+      { d: 'M103 132V20C110 4 134 4 144 20C152 32 160 32 170 40C188 54 190 92 178 132Z', k: 'body' },
+      { d: 'M36 46C26 54 22 66 22 80M164 46C174 54 178 66 178 80', k: 'detail', w: 3 },
+      { d: 'M100 4L96 14L104 24L96 36', k: 'detail', w: 4, o: true },
+    ],
+    center: {
+      colors: colors('#C98BA6', '#F6E9D8', '#4F8F8A'),
+      parts: [
+        { d: 'M7 33H40C45 33 45 43 40 43H7C2 43 2 33 7 33Z', k: 'body' },
+        { d: 'M8 23H41C46 23 46 33 41 33H8C3 33 3 23 8 23Z', k: 'prop' },
+        { d: 'M7 12H40C45 12 45 23 40 23H7C2 23 2 12 7 12Z', k: 'body' },
+        { d: 'M9 19L13 15.500L17 19L21 15.500L25 19L29 15.500L33 19L37 15.500M10 28H39', k: 'detail', w: 2 },
+        { d: 'M9 38H12M16 38H19M23 38H26M30 38H33M37 38H39', k: 'detail', w: 2.4 },
+      ],
+    },
+  },
+  // Lovely current. Goes nowhere. Very punctual about it.
+  'rut': {
+    colors: colors('#4AA59F', '#F6F1E7', '#D98A78'),
+    elements: [ripple, boat], outerOnTop: false,
+    back: [
+      { d: 'M14 74a86 54 0 1 0 172 0a86 54 0 1 0 -172 0Z', k: 'body' },
+      { d: 'M24 74a76 46 0 1 0 152 0a76 46 0 1 0 -152 0Z', k: 'detail', w: 2 },
+      { d: 'M35 74a65 38 0 1 0 130 0a65 38 0 1 0 -130 0Z', k: 'shade' },
+    ],
+    center: {
+      colors: colors('#C98A5A', '#F6F1E7', '#5E8FA3'),
+      parts: [
+        { d: 'M15 12C12 9 18 7 15 3M33 12C30 9 36 7 33 3', k: 'ink', w: 1.8 },
+        { d: 'M7 22C1 22 1 32 8 32M41 22C47 22 47 32 40 32', k: 'prop', w: 3, o: true },
+        { d: 'M7 17H22V33C22 36 20 38 17 38H12C9 38 7 36 7 33Z', k: 'prop' },
+        { d: 'M26 17H41V33C41 36 39 38 36 38H31C28 38 26 36 26 33Z', k: 'detail', o: true },
+        { d: 'M2 37H46L43 44H5Z', k: 'body' },
+      ],
+    },
+  },
+  // Nobody is cross. Nobody has said so, either.
+  'long-quiet': {
+    colors: { ...colors('#C6D0DE', '#F7FAFC', '#A8E3CF'), shade: '#93A3B8' },
+    grip: 0.25,
+    elements: [
+      {
+        turns: false, eyes: [0, 0],
+        parts: [
+          { d: 'M-20 -9H8M-12 11H21', k: 'detail', w: 9, o: true },
+          { d: 'M-15 1H16', k: 'body', w: 12, o: true },
+        ],
+      },
+      {
+        turns: false, eyes: [-1, 4],
+        parts: [
+          { d: 'M-24 6H18C28 6 27 -11 16 -10C9 -9 9 0 15 -1', k: 'body', w: 10, o: true },
+          { d: 'M-15 -8H0', k: 'detail', w: 7, o: true },
+        ],
+      },
+    ],
+    back: [
+      { d: 'M2 112L14 98L52 94L74 104L70 128L20 132L6 126Z', k: 'prop' },
+      { d: 'M198 112L186 98L148 94L126 104L130 128L180 132L194 126Z', k: 'prop' },
+      { d: 'M2 113L22 119L72 114M198 113L178 119L128 114', k: 'shade', w: 2 },
+    ],
+    center: {
+      colors: colors('#4F6A8A', '#F29AC2', '#C99A5B'),
+      parts: [
+        { d: 'M7 14C7 3 19 3 19 14M29 14C29 3 41 3 41 14', k: 'ink', w: 2 },
+        { d: 'M5 18H21V38H5ZM27 18H43V38H27Z', k: 'paper', o: true },
+        { d: 'M14 35C9 33 10 28 15 22C19 28 19 33 14 35ZM34 35C39 33 38 28 33 22C29 28 29 33 34 35Z', k: 'amber' },
+        { d: 'M4 19L8 12H18L22 19ZM3 37H23V43H3ZM26 19L30 12H40L44 19ZM25 37H45V43H25Z', k: 'body' },
+      ],
+    },
+  },
+  // Mostly beginnings.
+  'unsaid': {
+    colors: { ...colors('#F3E4EC', '#A34E78', '#E3A9C2'), shade: '#CDB2C6' },
+    elements: [tent, note], grip: 0.25,
+    back: [
+      { d: 'M58 132C48 100 54 56 72 40L78 12L100 1L122 12L128 40C146 56 152 100 142 132Z', k: 'body' },
+      { d: 'M100 1V34M78 12L100 34L122 12M72 40L100 34L128 40', k: 'shade', w: 2.4 },
+      { d: 'M84 25H92M108 25H116', k: 'ink', w: 2.6 },
+    ],
+    center: {
+      colors: colors(PAPER, '#A34E78', '#E6D6C0'),
+      parts: [
+        { d: 'M24 6L36 30H12Z', k: 'body' },
+        { d: 'M24 6L36 30H24Z', k: 'prop' },
+        { d: 'M2 25L24 31L46 25L37 42H11Z', k: 'body' },
+        { d: 'M13 35H29M15 38.500H24', k: 'detail', w: 1.6 },
       ],
     },
   },

@@ -247,6 +247,45 @@ describe('sessions', () => {
       expect(cards.filter((c) => c.prompt.topics.includes('health')).length).toBeLessThanOrEqual(2);
     }
   });
+  it('brings one written question in about a third of the sessions, in the middle, and keeps the shape', () => {
+    const custom = [
+      { id: 'c1', text: 'What did you nearly tell me today?', by: 'ann', for: 'ben', depth: 2 as const, topics: [], createdAt: 1 },
+      { id: 'c2', text: 'What should we cook on a rainy day?', by: 'ben', for: 'both', depth: 1 as const, topics: ['health' as const], createdAt: 2 },
+    ];
+    for (const waiting of [custom, custom.slice(1)]) for (const m of minutes) {
+      const inp = { ...open(3), custom: waiting };
+      let brought = 0;
+      for (let i = 0; i < 300; i++) {
+        const opts = { ...session(m, `cu${i}`), mix: { custom: true } };
+        const cards = pickSession(real, opts, inp).cards;
+        expect(pickSession(real, opts, inp).cards).toEqual(cards);
+        const at = cards.findIndex((c) => c.source === 'custom');
+        expect(cards).toHaveLength(count[m]);
+        expect(cards.at(-1)!.prompt.closer).toBe(true);
+        for (let k = 1; k < cards.length; k++) expect(cards[k]!.prompt.depth - cards[k - 1]!.prompt.depth).toBeLessThanOrEqual(1);
+        expect(cards.filter((c) => c.prompt.topics.includes('health')).length).toBeLessThanOrEqual(2);
+        if (at < 0) continue;
+        brought += 1;
+        expect(cards.filter((c) => c.source === 'custom')).toHaveLength(1);
+        expect(cards[at]).toMatchObject({ role: 'deeper', askedBy: waiting[0]!.by, askedFor: waiting[0]!.for, prompt: { id: `cu.${waiting[0]!.id}` } });
+        expect(at).toBeGreaterThan(0);
+        expect(at).toBeLessThan(cards.length - 1);
+      }
+      expect(brought).toBeGreaterThan(60);
+      expect(brought).toBeLessThan(140);
+      expect(pickSession(real, session(m, 'plain'), inp).cards.every((c) => c.source === 'pack')).toBe(true);
+    }
+  }, 120_000);
+  it('leaves a written question out when a topic is off, it is too deep, or the feature takes no text', () => {
+    const c = { id: 'c1', text: 'What are we saving for?', by: 'ann', for: 'both', depth: 3 as const, topics: ['money' as const], createdAt: 1 };
+    const brings = (inp: DealInput, more = {}) => Array.from({ length: 40 }, (_, i) =>
+      pickSession(real, { ...session(15, `n${i}`), mix: { custom: true }, ...more }, inp).cards.some((x) => x.source === 'custom')).some(Boolean);
+    expect(brings({ ...open(3), custom: [c] })).toBe(true);
+    expect(brings({ ...open(3), custom: [c], topicsOn: ['home'] })).toBe(false);
+    expect(brings({ ...open(3), custom: [c], myMutes: ['money'] })).toBe(false);
+    expect(brings({ ...open(2), custom: [c] })).toBe(false);
+    expect(brings({ ...open(3), custom: [c] }, { forms: ['pick-one', 'slider', 'this-or-that'] })).toBe(false);
+  });
   it('names the roles', () => {
     const roles = pickSession(real, session(15, 'r'), open(3)).cards.map((c) => c.role);
     expect(roles).toEqual(['warm-up', 'warm-up', 'deeper', 'deeper', 'deeper', 'deeper', 'surfacing']);

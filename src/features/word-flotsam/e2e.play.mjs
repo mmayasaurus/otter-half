@@ -13,6 +13,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
   const A = pair.a.name;
   const B = pair.b.name;
   const ID = 'word-flotsam';
+  const CLOCK = 20; // seconds for a rack of the Solo run
   const tid = (page, id) => page.getByTestId(id);
   const button = (page, name) => page.getByRole('button', { name, exact: true });
   const press = (page, name) => button(page, name).click();
@@ -35,6 +36,15 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
   const feed = async (page, text) => (await docs(page, `core.activity.${new Date().toISOString().slice(0, 7)}`)).filter((d) => JSON.stringify(d.data).includes(text));
   const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+  /** The whole page: it scrolls inside the app, so the phone grows for a moment. */
+  const tall = async (name, only, height = 2000) => {
+    const pages = [a, b].filter((p) => !only || p === { a, b }[only]);
+    const sizes = pages.map((p) => p.viewportSize());
+    for (const [i, p] of pages.entries()) await p.setViewportSize({ width: sizes[i].width, height });
+    await pages[0].waitForTimeout(500);
+    await shot(name, only ? { only } : {});
+    for (const [i, p] of pages.entries()) await p.setViewportSize(sizes[i]);
+  };
   const hints = async (page, n) => {
     await page.waitForFunction(() => window.__flotsam !== undefined);
     return page.evaluate((k) => ({ words: window.__flotsam.words(k), whole: window.__flotsam.catchWord() }), n);
@@ -85,7 +95,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
 
   let runId;
   await step('A pushes off alone, with the network off: the catch, then a rack that gets away', async () => {
-    await open(a, '/solo?clock=14');
+    await open(a, '/solo?clock=' + CLOCK);
     await expect(tid(a, 'solo-start')).toBeVisible();
     await shot('solo-start', { only: 'a' });
     await docs(a, `${ID}.solo`); // offline there is nothing left to fetch the SDK from
@@ -97,13 +107,13 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     expect(whole).toHaveLength(7);
     await type(a, words[0]);
     await inBucket(a, words[0]);
+    const again = a.getByText('Already in the net.').first().waitFor(); // it comes and goes quickly
     await type(a, words[0]);
-    await expect(a.getByText('Already in the net.').first()).toBeVisible();
+    await again;
     expect(await raw(a)).toBe(worth(words[0]));
     await expect(button(a, 'Next rack')).toHaveCount(0);
     await type(a, whole);
     await expect(tid(a, 'catch-moment')).toBeVisible();
-    await a.waitForTimeout(350);
     await shot('solo-catch', { only: 'a' });
     // The moment is still up: the next word goes in regardless.
     await type(a, words[1]);
@@ -122,11 +132,11 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await reload(a);
     await playing(a);
     await inBucket(a, second.words[0]);
-    await expect(tid(a, 'breather')).toHaveAttribute('data-lost', 'true', { timeout: 20000 });
+    await expect(tid(a, 'breather')).toHaveAttribute('data-lost', 'true', { timeout: 40000 });
     await expect(tid(a, 'missed-catch')).toContainText(second.whole.toUpperCase());
     await expect(tid(a, 'floats')).toHaveAttribute('data-left', '2');
     await a.waitForTimeout(1500);
-    await shot('breather-lost', { only: 'a', fullPage: true });
+    await tall('breather-lost', 'a');
     await open(a, '/');
     await expect(tid(a, 'card-solo')).toContainText('two floats left');
     await press(a, 'Carry on');
@@ -138,7 +148,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await expect(tid(a, 'solo-row')).toHaveCount(2);
     await expect.poll(async () => (await docs(a, `${ID}.solo`))[0]?.data.reported).toBe(true);
   });
-  await shot('solo-summary', { only: 'a', fullPage: true });
+  await tall('solo-summary', 'a');
 
   let roundId;
   let mineA;
@@ -207,14 +217,14 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await expect(a.getByText('Words you asked for')).toBeVisible();
     await expect(tid(b, 'card-ghost')).toContainText(`${A} left a ghost`, { timeout: 5000 });
     await expect.poll(async () => (await inbox(b, `${ID}:ghost:${roundId}`)).length).toBe(1);
-    await shot('sealed', { only: 'a', fullPage: true });
+    await tall('sealed', 'a');
     await a.getByRole('radio', { name: 'No pressure. Some pressure.' }).click();
     await press(a, `Send to ${B}`);
     await expect(tid(a, 'challenge-sent')).toContainText('No pressure. Some pressure.');
     await expect(tid(b, 'card-ghost')).toContainText('No pressure. Some pressure.', { timeout: 5000 });
     await expect.poll(async () => JSON.stringify((await inbox(b, `${ID}:ghost:${roundId}`)).map((d) => d.data))).toContain('sent you a Flotsam challenge');
     expect(await inbox(b, `${ID}:ghost:${roundId}`)).toHaveLength(1);
-    expect(await feed(b, 'left a Flotsam challenge')).toHaveLength(1);
+    await expect.poll(async () => (await feed(b, 'left a Flotsam challenge')).length).toBe(1);
   });
   await shot('lobby-ghost', { only: 'b' });
   await step('B vouches for the word A was sure of', async () => {
@@ -238,7 +248,6 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await expect(tid(b, 'ghost-row')).toHaveAttribute('data-flag', 'true', { timeout: 20000 });
     await tapWord(b, mineB[0]);
     await expect(tid(b, 'catch-moment')).toBeVisible();
-    await b.waitForTimeout(350);
     await shot('play-ghost-catch', { only: 'b' });
     for (const w of mineB.slice(2)) await tapWord(b, w);
     await tapLetters(b, hint.words[5].slice(0, 3));
@@ -248,8 +257,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     expect(await b.evaluate(() => { const e = document.querySelector('[data-testid="rack-game"]').getBoundingClientRect(); return e.bottom <= innerHeight; })).toBe(true);
     await finish(b);
     await expect(tid(b, 'haul')).toBeVisible({ timeout: 15000 });
-    await b.waitForTimeout(950);
-    await shot('haul');
+    await shot('haul', { only: 'b' });
   });
 
   await step('both phones agree: shared words clash, both have the catch, one Pearl is asked for', async () => {
@@ -266,8 +274,9 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     }
     await expect.poll(async () => (await docs(a, `${ID}.runs`)).filter((d) => d.data.reported).length, { timeout: 20000 }).toBe(2);
     expect(await feed(a, 'both hauled in')).toHaveLength(1);
-    expect(await inbox(a, 'The haul is in')).toHaveLength(1);
-    expect(await inbox(b, 'The haul is in')).toHaveLength(0);
+    // The inbox is one collection for both of us: one notice, and it is for whoever played first.
+    const told = await inbox(b, 'The haul is in');
+    expect(told.map((d) => d.data.to)).toEqual([pair.a.memberId]);
     await a.waitForTimeout(1500);
     const counts = async () => JSON.stringify([(await docs(a, `${ID}.records`)).map((d) => [d.id, d.data.words, d.data.catches]).sort(), await docs(a, 'core.wallet').catch(() => [])]);
     const before = await counts();
@@ -281,7 +290,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     expect(await feed(a, 'both hauled in')).toHaveLength(1);
   });
   await shot('result');
-  await shot('result-full', { fullPage: true });
+  await tall('result-full');
 
   let liveId;
   await step('a live Echo rack: both ready, one start, points and a flag but no words', async () => {
@@ -350,7 +359,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await press(a, 'Bank it as a solo run');
     await a.getByRole('dialog').getByRole('button', { name: 'Bank it' }).click();
     await expect(tid(a, 'banked')).toBeVisible({ timeout: 20000 });
-    await shot('banked', { only: 'a', fullPage: true });
+    await tall('banked', 'a');
     await open(b, '/');
     await ready(b);
     await expect(tid(b, 'card-ghost')).toHaveCount(0);
@@ -381,7 +390,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await solve(a, (p, w) => p.keyboard.type(w), 4);
     await expect(tid(a, 'my-ten')).toBeVisible({ timeout: 15000 });
     await expect(tid(a, 'my-ten')).toContainText('with 20 s for skips');
-    await shot('untangle-sealed', { only: 'a', fullPage: true });
+    await tall('untangle-sealed', 'a');
     await open(b, '/');
     await expect(tid(b, 'card-untangle')).toBeVisible({ timeout: 10000 });
     await tid(b, 'card-untangle').getByRole('button').click();
@@ -394,7 +403,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     for (const t of ta.match(/\d:\d\d\.\d/g)) expect(tb).toContain(t);
     await a.waitForTimeout(800);
   });
-  await shot('untangle-result', { fullPage: true });
+  await tall('untangle-result');
 
   await step('a rack of the Solo run goes to B as a ghost', async () => {
     await open(a, `/solo/run/${runId}`);
@@ -406,11 +415,11 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await open(b, '/');
     await expect(tid(b, 'card-ghost')).toContainText('Echo', { timeout: 10000 });
     await press(b, 'Race it');
-    await expect(tid(b, 'curtain')).toContainText('14 seconds');
+    await expect(tid(b, 'curtain')).toContainText(`${CLOCK} seconds`);
     await b.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await press(b, 'Start');
     await playing(b);
-    await b.waitForTimeout(8000);
+    await b.waitForTimeout((CLOCK - 6) * 1000);
     await shot('last-seconds', { only: 'b' });
     await expect(tid(b, 'result')).toBeVisible({ timeout: 30000 });
     await expect(tid(b, 'haul')).toHaveCount(0);
@@ -433,7 +442,7 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
     await shot('solo-calm', { only: 'b' });
     await b.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await b.waitForTimeout(400);
-    await shot('text-200', { only: 'b', fullPage: true });
+    await tall('text-200', 'b');
     expect(await fits(b)).toBe(true);
     await b.evaluate(() => { document.documentElement.style.fontSize = ''; });
     for (let float = 2; float >= 0; float--) {
@@ -471,6 +480,6 @@ export default async function ({ a, b, pair, shot, step: strict, expect, open, r
       expect(await fits(page)).toBe(true);
     }
   });
-  await shot('lobby-full', { fullPage: true });
+  await tall('lobby-full');
   await strict('nothing went wrong', () => { if (wrong.length) throw new Error(wrong.join('\n----\n')); });
 }

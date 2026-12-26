@@ -3,7 +3,7 @@ import type { Dictionary, Word } from '@/kits/word-kit';
 import { answerPool } from './answers';
 import { tangle } from './scramble';
 import { byCode, openStream } from './stream';
-import { isExpected, isVowel } from './tiers';
+import { isExpected, isShowable, isVowel } from './tiers';
 import { RACK_BANDS, RACK_TRIES } from './tuning';
 import type { RackPuzzle, RackSolution, Rng } from './types';
 import { ForgeError, GEN_VERSION } from './version';
@@ -39,7 +39,7 @@ export function generateRack(
     const common = subs.filter((w) => w.length >= 4 && isExpected(dict, w)).length;
     const miss = Math.max(low - common, common - high, 0);
     if (!best || miss < best.miss) {
-      best = { word, miss, common, all: subs.filter((w) => !dict.isDenied(w)).length };
+      best = { word, miss, common, all: subs.filter((w) => isShowable(dict, w)).length };
       if (miss === 0) break;
     }
   }
@@ -56,7 +56,7 @@ export function generateRack(
 /** Everything the rack can spell. Lists run longest first, then a-z. */
 export function solveRack(dict: Dictionary, rack: RackPuzzle, minLength: number): RackSolution {
   const all = dict.subWords(rack.letters.join(''), { min: minLength, tier: 'all' })
-    .filter((w) => !dict.isDenied(w))
+    .filter((w) => isShowable(dict, w))
     .sort((a, b) => b.length - a.length || byCode(a, b));
   const common = all.filter((w) => w.length >= 4 && isExpected(dict, w));
   const score = (words: readonly Word[]) => words.reduce((sum, w) => sum + TRACE_SCORE(w.length), 0);

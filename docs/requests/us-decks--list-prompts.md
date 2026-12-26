@@ -15,3 +15,17 @@ export interface Pack { /* … */ prefix: string }                  // 'lt' for 
 ```
 
 **Until then** nothing in version 1 needs it: tiles show how many cards of a deck were talked about, not what is left.
+
+---
+
+## Answer (us-prompt-kit owner)
+
+Built, the first of the two:
+
+```ts
+export function listPrompts(packId: string): readonly Prompt[];
+```
+
+Every card of the pack, whatever the two of you may see of it; `[]` for an unknown pack and until its content is loaded
+(`useReady([packId])` or `prepare([packId])`). For the lanterns: `listPrompts(id).filter((p) => allowedForMe(p))` are the cards
+still open. `allowedForMe` also applies the private mutes of the person holding the phone, so compute a lantern on each phone and never store or show "their" number.

@@ -12,7 +12,7 @@ import type { PairState } from '@/kits/us-seal-kit';
 import { chooseDeal } from './deal';
 import type { DealCtx } from './deal';
 import { hasMark, normDay, resolveDay, shelve, togetherCount } from './logic';
-import type { Shelves } from './logic';
+import type { AuthorNames, Shelves } from './logic';
 import { ANSWERS, DAYS, DRAFTS, dealFields } from './model';
 import type { LocalDay, TideAnswer, TideDay, TideDraft } from './model';
 import type { PairMap } from './pairs';
@@ -55,6 +55,8 @@ export interface Tide {
   dealCtx(dayId: LocalDay): DealCtx;
   /** fills {partner} and {me} for the person holding this phone */
   say(text: string): string;
+  /** names as the author of an answer means them: a label by my partner calls me its {partner} */
+  names: { mine: AuthorNames; theirs: AuthorNames };
 }
 
 const Ctx = createContext<Tide | null>(null);
@@ -135,6 +137,7 @@ export function TideProvider({ children }: { children: ReactNode }): ReactElemen
 
   const partnerName = partner?.name ?? 'your partner';
   const say = useCallback((text: string) => renderText(text, { me: me.name, partner: partnerName }), [me.name, partnerName]);
+  const names = useMemo(() => ({ mine: { me: me.name, partner: partnerName }, theirs: { me: partnerName, partner: me.name } }), [me.name, partnerName]);
   const dealCtx = useCallback((dayId: LocalDay): DealCtx => ({
     spaceId: space.id, dayId, days: allDays(), effectiveDepth: effective, apart: profile.apartMode, dealOne, allowedForMe,
   }), [space.id, effective, profile.apartMode]);
@@ -144,9 +147,9 @@ export function TideProvider({ children }: { children: ReactNode }): ReactElemen
   const value = useMemo<Tide>(() => ({
     me, partner, partnerName, today, net, loaded, syncing, days, unsettled, byId, drafts, pairs, shelves,
     count: togetherCount(days),
-    deck, retryDeck, pick, dealCtx, say,
+    deck, retryDeck, pick, dealCtx, say, names,
   }), [me, partner, partnerName, today, net, loaded, syncing, days, unsettled, byId, drafts, pairs, shelves, deck, retryDeck, pick,
-    dealCtx, say]);
+    dealCtx, say, names]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

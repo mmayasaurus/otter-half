@@ -15,7 +15,7 @@ import { rewards, settings } from '@/core/services';
 import { amended } from './amend';
 import { RAFT_UP_REF, logCare, setCareShare, undoCare } from './care';
 import { COLL, COVE, KIT_ID } from './constants';
-import { archiveCareItem, completeCareItem, joinCareItem, leaveCareItem, saveCareItem } from './items';
+import { archiveCareItem, completeCareItem, hideWholeItems, joinCareItem, leaveCareItem, saveCareItem } from './items';
 import { addDays, monthOf, prevWeek, weekOf } from './logic/dates';
 import { settlePearl } from './pearl';
 import { poolOf } from './pool';
@@ -428,20 +428,65 @@ describe('Low Tide', () => {
 });
 
 describe('care items', () => {
-  it('stores a personal item privately and shows it on request', async () => {
+  const shownGoal = (over: Partial<CareItemInput> = {}): CareItemInput => goal({ mode: 'mine-flagged', share: 'full', tiny: 'One reach', anchor: 'After tea', ...over });
+  it('keeps a personal item private and shows only its card, with no signal needed', async () => {
     const item = await saveCareItem(goal());
+    setOnline(false);
+    await saveCareItem({ ...shownGoal(), id: item.id });
+    setOnline(true);
     use('b');
     expect(all(COLL.items)).toHaveLength(0);
-    use('a');
-    await saveCareItem({ ...goal({ mode: 'mine-flagged', share: 'full' }), id: item.id });
-    use('b');
-    expect(all(COLL.items)).toHaveLength(1);
+    expect(one(COLL.cards, item.id)).toEqual({ owner: A, title: 'Stretch', icon: '🐚', module: 'pet-goals' });
     expect(await code(saveCareItem({ ...goal(), id: item.id }))).toBe('not-yours');
     use('a');
+    await saveCareItem({ ...shownGoal({ title: 'Reach' }), id: item.id });
+    await archiveCareItem(item.id);
+    expect(one(COLL.cards, item.id)).toMatchObject({ title: 'Reach', archivedAt: NOON });
     const hidden = await saveCareItem({ ...goal(), id: item.id });
-    expect(hidden.prevIds).toEqual([item.id]);
+    expect(hidden).toMatchObject({ id: item.id });
+    expect(hidden.prevIds).toBeUndefined();
+    expect(world.server.get(COLL.cards)?.size).toBe(0);
+  });
+  it('takes back goals that an older version shared whole, once, whichever phone gets there first', async () => {
+    const old = { ...shownGoal(), id: 'old-1', createdAt: NOON - HOUR };
+    await db.set(COLL.items, 'old-1', JSON.parse(JSON.stringify(old)));
+    await db.set(COLL.items, 'raft-1', JSON.parse(JSON.stringify(goal({ owner: 'raft', mode: 'either' }))));
     use('b');
-    expect(all(COLL.items)).toHaveLength(0);
+    await drain(); // not theirs to tidy
+    expect(all(COLL.items)).toHaveLength(2);
+    use('a');
+    await Promise.all([hideWholeItems(), hideWholeItems()]);
+    const mine = items().find((i) => i.owner === A);
+    expect(mine).toMatchObject({ tiny: 'One reach', anchor: 'After tea', createdAt: NOON - HOUR, prevIds: ['old-1'] });
+    expect(items()).toHaveLength(2);
+    use('b');
+    expect(items().map((i) => i.owner)).toEqual(['raft']);
+    expect(one(COLL.cards, mine?.id ?? '')).toEqual({ owner: A, title: 'Stretch', icon: '🐚', module: 'pet-goals', prevIds: ['old-1'] });
+  });
+  it('gives a personal item to the raft, card and all', async () => {
+    const item = await saveCareItem(shownGoal());
+    setOnline(false);
+    expect(await code(saveCareItem({ ...goal({ owner: 'raft', mode: 'either' }), id: item.id }))).toBe('OfflineError');
+    setOnline(true);
+    await saveCareItem({ ...goal({ owner: 'raft', mode: 'either' }), id: item.id });
+    use('b');
+    expect(items()).toHaveLength(1);
+    expect(all(COLL.cards)).toHaveLength(0);
+  });
+  it('remembers the days of a pause, whatever the caller hands back', async () => {
+    const item = await saveCareItem(goal());
+    const put = await saveCareItem({ ...item, pausedUntil: addDays(DAY, 1) });
+    expect(put.pausedFrom).toBe(DAY);
+    world.time += 24 * HOUR;
+    const again = await saveCareItem({ ...item, pausedUntil: addDays(DAY, 2), pausedFrom: '2020-01-01' });
+    expect(again).toMatchObject({ pausedFrom: addDays(DAY, 1), pauses: [{ from: DAY, until: addDays(DAY, 1) }] });
+    world.time += 48 * HOUR;
+    await saveCareItem({ ...again, pausedUntil: undefined });
+    expect(items()[0]).toMatchObject({ pauses: [{ from: DAY, until: addDays(DAY, 2) }] });
+    expect(items()[0]).not.toHaveProperty('pausedFrom');
+    const shared = await saveCareItem(goal({ owner: 'raft', mode: 'parallel' }));
+    await saveCareItem({ ...shared, per: { [A]: { pausedUntil: addDays(DAY, 9) } } });
+    expect(items().find((i) => i.id === shared.id)?.per?.[A]).toEqual({ pausedUntil: addDays(DAY, 9), pausedFrom: addDays(DAY, 3) });
   });
   it('clears fields and swaps schedules cleanly', async () => {
     const item = await saveCareItem(goal({ tiny: 'One reach', schedule: { kind: 'weekdays', weekdays: [1, 2] } }));
@@ -582,6 +627,20 @@ describe('care items', () => {
     await undoCare(r.entry.id);
     expect(one<{ doneOn?: string }>(COLL.items, item.id)?.doneOn).toBeUndefined();
   });
+  it('says nothing on a shared one-off that its entry keeps back', async () => {
+    const item = await saveCareItem(goal({ owner: 'raft', mode: 'either', schedule: { kind: 'once' } }));
+    const r = await as('a', () => logCare({ kind: 'checkin', source: 'pet-checkin', refId: item.id, share: 'me' }));
+    expect(r.entry).toMatchObject({ share: 'me', refId: item.id });
+    expect(await code(completeCareItem(item.id))).toBe('done-for-today');
+    use('b');
+    expect(care()).toHaveLength(0);
+    expect(items()[0]).not.toHaveProperty('doneOn');
+    use('a');
+    expect(await undoCare(r.entry.id)).toBe(true);
+    // Asking for more than the item gives does not open it.
+    const own = await saveCareItem(goal());
+    expect((await logCare({ kind: 'goal', source: 'x', refId: own.id, share: 'full' })).entry.share).toBe('me');
+  });
   it('never finishes a one-off twice, on that day or a later one', async () => {
     const item = await saveCareItem(goal({ schedule: { kind: 'once' } }));
     await as('a', () => completeCareItem(item.id));
@@ -604,6 +663,15 @@ describe('care items', () => {
 });
 
 describe('Warmth and whereabouts', () => {
+  it('keeps the note of a voyage on my own phone', async () => {
+    await setWhereabouts({ state: 'voyage', until: NOON + HOUR, label: 'the reef', link: '/f/pet-voyages' });
+    expect(one<MineState>(COLL.mine, A)?.back).toEqual({ until: NOON + HOUR, label: 'the reef', link: '/f/pet-voyages' });
+    expect(one<MemberState>(COLL.members, A)?.where).toEqual({ state: 'voyage', until: NOON + HOUR, label: 'the reef' });
+    await setWhereabouts({ state: 'home' }); // called back early: nothing to unpack
+    expect(one<MineState>(COLL.mine, A)?.back).toBeUndefined();
+    use('b');
+    expect(one(COLL.mine, A)).toBeUndefined();
+  });
   it('spends only what is there', async () => {
     await as('a', () => logCare({ kind: 'goal', source: 'x' }));
     expect(await spendWarmth(6, 'voyage')).toBe(false);

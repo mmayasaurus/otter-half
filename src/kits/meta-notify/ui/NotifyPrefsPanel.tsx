@@ -1,5 +1,6 @@
 // What may chime, and when (spec 9). Private to the member. Mounted by meta-settings; also a screen of its own.
 import { useState } from 'react';
+import type { ComponentProps } from 'react';
 import { Button, Card, Divider, Screen, Switch, TextField } from '@/core/ui';
 import { NOTIFY_CONFIG } from '../config';
 import { parseClock } from '../logic/time';
@@ -21,6 +22,11 @@ function Clock({ label, value, onChange }: { label: string; value: string; onCha
   );
 }
 
+/** With very large text the switch goes under its words instead of squeezing them into a few letters a line. */
+function Row(props: ComponentProps<typeof Switch>) {
+  return <Switch {...props} className="flex-wrap justify-end [&>.oh-toggle\_\_text]:basis-36" />;
+}
+
 export function NotifyPrefsPanel() {
   const { platform } = useKit();
   const [prefs, patch] = useNotifyPrefs();
@@ -33,17 +39,17 @@ export function NotifyPrefsPanel() {
   return (
     <div className="flex flex-col gap-4">
       <Card>
-        <Switch
+        <Row
           label={partner ? t('prefs.partner', { partner }) : t('prefs.partner.solo')} description={t('prefs.partner.note')}
           value={classes.partner} onChange={(on) => patch({ classes: { ...classes, partner: on } })}
         />
         <Divider />
-        <Switch
+        <Row
           label={t('prefs.turn')} description={t('prefs.turn.note')}
           value={classes.turn} onChange={(on) => patch({ classes: { ...classes, turn: on } })}
         />
         <Divider />
-        <Switch
+        <Row
           label={t('prefs.app')} description={t('prefs.app.note')} value={daily}
           onChange={(on) => patch({ digestTime: on ? NOTIFY_CONFIG.digest.suggestedTime : null, classes: { ...classes, app: on } })}
         />
@@ -54,7 +60,7 @@ export function NotifyPrefsPanel() {
         )}
       </Card>
       <Card>
-        <Switch
+        <Row
           label={t('prefs.hours')} description={t('prefs.hours.note')}
           value={quietHours.on} onChange={(on) => patch({ quietHours: { ...quietHours, on } })}
         />
@@ -65,9 +71,9 @@ export function NotifyPrefsPanel() {
           </div>
         )}
         <Divider />
-        <Switch label={t('prefs.discreet')} description={t('prefs.discreet.note')} value={prefs.discreet} onChange={(on) => patch({ discreet: on })} />
+        <Row label={t('prefs.discreet')} description={t('prefs.discreet.note')} value={prefs.discreet} onChange={(on) => patch({ discreet: on })} />
         <Divider />
-        <Switch label={t('prefs.long')} value={long} onChange={setLong} />
+        <Row label={t('prefs.long')} value={long} onChange={setLong} />
       </Card>
       <Card>
         <div className="flex flex-wrap items-center gap-3">

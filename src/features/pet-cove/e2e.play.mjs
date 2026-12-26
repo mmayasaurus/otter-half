@@ -5,9 +5,12 @@ export const timeout = 900;
 const SLOW = { timeout: 30_000 };
 const NOTE = 'Saved you the warm side of the kelp.';
 
+/** Pearls the Cove itself has brought in. The purse can hold more: other parts of the app have rewards of their own. */
 const pearls = (page) => page.evaluate(async () => {
-  const { rewards } = await import('/src/core/services/index.ts');
-  return rewards.wallet().pearls;
+  const { db } = await import('/src/core/sdk/index.ts');
+  const coll = `core.ledger.${new Date().toISOString().slice(0, 7)}`;
+  await db.load(coll);
+  return db.list(coll).filter((d) => d.data.kind === 'grant' && d.data.feature.startsWith('pet-cove')).reduce((sum, d) => sum + (d.data.pearls ?? 0), 0);
 });
 const careToday = (page) => page.evaluate(async () => {
   const { db } = await import('/src/core/sdk/index.ts');

@@ -17,3 +17,9 @@ A default of the signed-in member would do as well, and would need no change in 
 
 **Until then.** `src/features/pet-calm/ui/OwnOtter.tsx` draws the right otter through `renderExtra`/`children`, and `ui/calm.css`
 hides the plain one (`article div:has(> .pcl-own) > div[aria-hidden='true']`). Nothing of the kit is copied.
+
+## Answer (pet-calm-kit owner)
+
+Built, both ways: `StepCardProps.otterMemberId?: MemberId` and `StepDeckProps.otterMemberId?: MemberId`, and without it the
+card draws the otter of the signed-in member. So nothing needs to change in Still Water, and `ui/OwnOtter.tsx` with its
+rule in `ui/calm.css` can go whenever you like; until then that rule hides the kit's otter as before, so nobody sees two.

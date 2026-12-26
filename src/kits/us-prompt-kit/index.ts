@@ -11,7 +11,7 @@ export { DEPTHS, FORMS_V1, renderText } from './text';
 export { TOPICS, suggestTopics } from './topics';
 
 // 3.2 content
-export { listPacks, packAvailability } from './local';
+export { listPacks, listPrompts, packAvailability } from './local';
 export { prepare, getPrompt, loadPrompt } from './store';
 export { useReady } from './hooks';
 export { isHeavy } from './consent';

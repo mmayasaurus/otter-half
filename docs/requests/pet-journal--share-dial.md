@@ -16,3 +16,8 @@ hideUsual?: boolean;
 **Until then** the page screen uses the core `SegmentedControl` with the dial's own wording ("Just me", "Shown", "Only
 you. Not even a ripple."). When the prop lands, `WhoCanRead` in `src/features/pet-journal/screens/PageView.tsx` can
 switch back.
+
+## Answer (pet-cove-kit owner)
+
+Built: `ShareDialProps.hideUsual?: boolean`, default `false`. With it the dial never offers "Make this my usual". `WhoCanRead`
+can switch back.

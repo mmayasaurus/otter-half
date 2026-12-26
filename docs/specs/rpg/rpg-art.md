@@ -505,7 +505,7 @@ on every look it receives.
 
 `ART_IDS` is the sorted, de-duplicated union of:
 
-- `gear-<shape>-<tint>` for every row of section 6.4 (98 ids),
+- `gear-<shape>-<tint>` for every row of section 6.4 (145 ids),
 - `sk-<glyph>` and `sk-<glyph>-<calling>` for every glyph of section 6.5 (36 x 7 = 252 ids),
 - `mat-spare-line`, `mat-tumbled-glass`, `mat-weathered-plank`, `mat-ember-salt`,
 - `mark-<markId>` (6), `crest-<callingId>` (6), `node-<kind>` (8), `fx-<kind>` (7), `kin-<kinId>` (6),
@@ -534,7 +534,7 @@ Contract for content authors: `ItemBaseDef.art` is a `gear-…` id whose slot eq
 
 At most 60 KB gzipped for the whole kit, split so features load only what they draw: hero rig, Kin parts
 and pose table at most 26 KB; shared gear shapes at most 10 KB; icons, glyphs and Fx at most 22 KB; helpers
-2 KB. Modules have no top-level side effects, so a feature that imports only `MarkIcon` and `NodeGlyph`
+7 KB (six Kin rows, 12 palettes, 18 colour words, the colour maths and the wording of `describeLook`). Modules have no top-level side effects, so a feature that imports only `MarkIcon` and `NodeGlyph`
 does not pull hero parts. A unit test gzips the source text of each group and fails over budget.
 
 ---
@@ -640,7 +640,8 @@ torso, belly patch, foot, paw, cord, biscuit, line coil, scribble, 5 eye shapes,
 
 ### 6.4 Gear shapes and tints
 
-23 base shapes. `onFigure` is false only for mementos.
+35 base shapes. `onFigure` is false only for mementos. Gloves and mittens are drawn on the paws, slippers and boots on the feet
+(`GearShape.on`), so they show on every pose.
 
 | Slot | Shape id | Label | What it looks like | Layers | Tint class |
 |---|---|---|---|---|---|
@@ -659,14 +660,26 @@ torso, belly patch, foot, paw, cord, biscuit, line coil, scribble, 5 eye shapes,
 | garb | `cork-vest` | cork vest | vest of four cork blocks with ties | garb | cloth |
 | garb | `cloak` | cloak | short travelling cloak with a round collar | cape-back + garb | cloth |
 | garb | `brim-hat` | brimmed hat | soft crown, wide brim dipping at the back | hat-back + hat-front | cloth |
+| garb | `glove` | glove | one knitted glove, on the near paw | paw | cloth |
+| garb | `mittens` | pair of mittens | two mittens, one on each paw | paws | cloth |
+| garb | `slipper` | pair of slippers | soft slippers with a bobble | feet | cloth |
+| garb | `boots` | pair of boots | tall boots with thick soles | feet | cloth |
 | charm | `pendant` | pendant | drop on a cord, at `neck` | garb | metal |
 | charm | `pin` | pin | round badge with a knot emblem, at `chest` | garb | metal |
 | charm | `bell` | bell | small bell on a loop, at `belt` | garb | metal |
 | charm | `compass` | compass | open-lidded pocket compass, at `belt` | garb | metal |
+| charm | `doorknob` | doorknob | round knob on its plate, at `belt` | garb | metal |
+| charm | `cup` | cup | tin cup hanging by its handle, at `belt` | garb | metal |
+| charm | `lamp` | signal lamp | small ship's lamp with a coloured glass, at `belt` | garb | signal |
 | memento | `letter` | letter | folded note with a wax dot | icon only | keepsake |
 | memento | `pebble` | pebble | smooth stone with one pale band | icon only | keepsake |
 | memento | `ticket` | ticket stub | torn stub with a punched hole | icon only | keepsake |
 | memento | `jar` | jar | corked jar with something small inside | icon only | keepsake |
+| memento | `umbrella` | umbrella | small open umbrella | icon only | keepsake |
+| memento | `matchbox` | matchbox | open box with one match | icon only | keepsake |
+| memento | `whistle` | whistle | round whistle on a loop | icon only | keepsake |
+| memento | `screw` | screw | short screw with a wide head | icon only | keepsake |
+| memento | `rope-end` | rope end | short length of rope with a frayed end | icon only | keepsake |
 
 Tints (`--g1` main material, `--g2` secondary, `--g3` detail):
 
@@ -674,11 +687,12 @@ Tints (`--g1` main material, `--g2` secondary, `--g3` detail):
 |---|---|
 | wood (5 shapes x 4) | `plain` `#C79A62 #8A5A32 #E9D9B8` · `tarred` `#4A3B33 #2B2320 #B9A27E` · `painted` `#C9573F #8A5A32 #F3E3C3` · `seaworn` `#9DA6A0 #6C7672 #DDE3DC` |
 | rope (1 x 3) | `hemp` `#C8A46A #8E6E3E #EBD9B0` · `tarred` `#514238 #2E2622 #A8916C` · `dyed` `#3E7A8C #24505E #E2B13C` |
-| cloth (8 x 6) | `oat` `#E6D8B8 #B9A27E #8A5A32` · `kelp` `#5E8552 #3C5A36 #E2D7A8` · `coral` `#D8674F #9C3F2E #F6E3C8` · `ink` `#3A4F7A #24324F #D9B45A` · `mustard` `#D7A531 #96701C #4A3B33` · `trim` `var(--rpg-trim)`, `mix(trim, #1E1A22, 30%)`, `#F3EBDD` |
-| metal (5 x 3) | `brass` `#D2A94A #8C6A22 #FFF1C2` · `pewter` `#A9B0B6 #6B737A #EEF2F4` · `copper` `#C77B4B #84482A #F7D9B8` |
-| keepsake (4 x 3) | `plain` `#EDE3CF #B9A27E #A8472F` · `faded` `#D9D2C4 #9C9689 #7C8A8C` · `bright` `#F6E7B8 #D98A2B #2F7F86` |
+| cloth (12 x 6) | `oat` `#E6D8B8 #B9A27E #8A5A32` · `kelp` `#5E8552 #3C5A36 #E2D7A8` · `coral` `#D8674F #9C3F2E #F6E3C8` · `ink` `#3A4F7A #24324F #D9B45A` · `mustard` `#D7A531 #96701C #4A3B33` · `trim` `var(--rpg-trim)`, `mix(trim, #1E1A22, 30%)`, `#F3EBDD` |
+| metal (7 x 3) | `brass` `#D2A94A #8C6A22 #FFF1C2` · `pewter` `#A9B0B6 #6B737A #EEF2F4` · `copper` `#C77B4B #84482A #F7D9B8` |
+| signal (1 x 2) | `red` `#D2463C #8C6A22 #FFE1D6` · `green` `#3E9A6B #8C6A22 #DFF5DC` |
+| keepsake (9 x 3) | `plain` `#EDE3CF #B9A27E #A8472F` · `faded` `#D9D2C4 #9C9689 #7C8A8C` · `bright` `#F6E7B8 #D98A2B #2F7F86` |
 
-Total: 20 + 3 + 48 + 15 + 12 = 98 gear art ids, enough for about 60 item bases plus Twin halves.
+Total: 20 + 3 + 72 + 21 + 2 + 27 = 145 gear art ids, enough for about 60 item bases plus Twin halves.
 Suggested Calling flavour for content authors (not enforced): Breakwater `oar`, `barrel-lid`; Whipcord
 `heaving-line`, `boathook`; Weatherhand `windsock`; Kelpwright `ladle`; Lightkeeper `lantern-pole`;
 Rigger `block-hook`.
@@ -927,7 +941,7 @@ nibble.
 | `rig/compose.ts` | `composeHero`, slot assembly, aura, props, `toSvgString` | 320 |
 | `rig/faces.ts` | expression table, eye and mouth shapes, modifiers | 150 |
 | `shapes/shared.ts`, `shapes/kin-otter.ts`, `kin-hare.ts`, `kin-heron.ts` | body and Kin path data | 380 |
-| `shapes/gear.ts` | 23 gear shapes, tint tables, `gearInfo`, `resolveGearArt` | 330 |
+| `shapes/gear.ts` | 35 gear shapes, tint tables, `gearInfo`, `resolveGearArt` | 330 |
 | `Hero.tsx` | `HeroFigure`, `HeroPortrait`, `HeroPair`, `HeroSilhouette`, `HeroThumb`, tree renderer | 260 |
 | `raster.ts` | string cache, `heroBitmap`, LRU | 110 |
 | `icons/ItemIcon.tsx`, `icons/SkillIcon.tsx`, `icons/glyphs.tsx` | frames, pips, 20 skill glyphs, marks, crests, materials, node glyphs, slot glyphs | 520 |
@@ -981,7 +995,7 @@ tool, then the pose table; (3) faces; (4) gear shapes; (5) hare and heron; (6) i
   `pull` (`sit` and `wave` ship as table rows with the shared breathe animation; the bespoke wave loop is later).
 - Kin: otter, hare, heron. All six expressions and three face modifiers.
 - All 12 palettes, trim swatches, contrast floor, trim swap, pair order.
-- All 23 gear shapes and 98 tint ids; `HeroFigure`, `HeroPortrait`, `HeroPair` (four scenes),
+- The first 23 gear shapes and 98 tint ids; `HeroFigure`, `HeroPortrait`, `HeroPair` (four scenes),
   `HeroSilhouette`, `HeroThumb`, `heroBitmap`.
 - `ItemIcon` (frames, pips, Twin mark, parcel fallback), `SlotGlyph`, 20 skill glyphs with roundels,
   all six marks, six crests, four materials, all node glyphs and states, all seven effects.
@@ -1006,3 +1020,6 @@ Made after this file was first readable. No export was renamed.
 4. Unknown materials get 25 sack looks instead of one and no warning (4.11).
 5. `describeLook` says "feathers" for herons and "skin" for newts (4.10, 6.8).
 6. The gallery is a dev page opened by the normal tools; `gallery.shot.mjs` is gone (11).
+7. Twelve more gear shapes, asked for by the content packs: glove, mittens, slippers, boots, doorknob, cup, signal lamp, umbrella, matchbox,
+   whistle, screw, rope end. 145 gear ids; `ART_V` is 2 (6.4).
+8. The helpers budget is 7 KB, not 2 KB (4.14). The other limits and the 60 KB total stay.

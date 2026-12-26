@@ -18,6 +18,8 @@ export interface StoreDoc<T = unknown> {
   data: T;
   /** My write of it has not reached the server yet. */
   pending: boolean;
+  /** Who made it. */
+  createdBy?: string;
 }
 
 export interface ServiceNotice {
@@ -35,6 +37,8 @@ export interface Platform {
   // the Raft
   me(): Person | null;
   partner(): Person | null;
+  /** What the couple calls their Raft; '' before it is known. */
+  raftName(): string;
   raftCreatedAt(): number;
   subscribeSession(cb: () => void): () => void;
   // time and ids
@@ -53,6 +57,11 @@ export interface Platform {
   subscribe(coll: string, cb: () => void): () => void;
   merge(coll: string, id: string, patch: object, opts?: { private?: boolean }): Promise<void>;
   set(coll: string, id: string, data: object, opts?: { private?: boolean }): Promise<void>;
+  /**
+   * Make a private document under an id somebody else may have taken. False when it did not go through: the id is taken
+   * (the partner's private document cannot be seen, so nothing else tells), or the server did not answer.
+   */
+  claim(coll: string, id: string, data: object): Promise<boolean>;
   inc(coll: string, id: string, field: string, by: number): Promise<void>;
   del(coll: string, id: string): Promise<void>;
   // the section 11 services: the store of record
@@ -117,6 +126,7 @@ function playCue(kind: Cue): void {
 export const livePlatform: Platform = {
   me: () => session.get().me,
   partner: () => session.get().partner,
+  raftName: () => session.get().space?.name ?? '',
   raftCreatedAt: () => session.get().space?.createdAt ?? 0,
   subscribeSession: (cb) => session.subscribe(cb),
 
@@ -148,6 +158,14 @@ export const livePlatform: Platform = {
   },
   async set(coll, id, data, opts) {
     await db.set(coll, id, data, opts);
+  },
+  async claim(coll, id, data) {
+    try {
+      await db.set(coll, id, data, { private: true, ifRev: 0 });
+      return true;
+    } catch {
+      return false; // the caller has another id; if that write fails too, its error is the one to report
+    }
   },
   async inc(coll, id, field, by) {
     await db.inc(coll, id, field, by);

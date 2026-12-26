@@ -53,7 +53,7 @@ export function Reveal({ sides, opener, pearl, onDone }: {
     <div onFocus={(e) => { if (e.target.matches(':focus-visible')) setByHand(true); }}>
       <Stack gap={4}>
         <div ref={scene} className="relative overflow-hidden rounded-card bg-cove-soft pb-3 pt-4 text-center">
-          <div className="flex justify-center"><OtterPair scene={final ? 'hug' : 'side-by-side'} size={260} label={final ? 'Your two otters, hugging' : 'Your two otters, side by side'} /></div>
+          <div className="-mt-8 flex justify-center"><OtterPair scene={final ? 'hug' : 'side-by-side'} size={260} label={final ? 'Your two otters, hugging' : 'Your two otters, side by side'} /></div>
           {step < 0 && <div className="-mt-2 flex justify-center gap-6"><Basket size={92} /><Basket size={92} /></div>}
           <p className="mt-1 px-4 font-display text-xl font-semibold text-ink">{opener}</p>
         </div>

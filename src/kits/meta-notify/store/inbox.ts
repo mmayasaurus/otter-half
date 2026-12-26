@@ -7,9 +7,10 @@ import {
   readExtra, readInboxItem, selectBottle, selectItems, selectWaiting, serviceCopy, staleMarks, withRead,
 } from '../logic/notice';
 import type { InboxItem, LateResolve, PreviousSend } from '../logic/notice';
+import { ownPrefs } from '../logic/prefs';
 import { dayKeyAt } from '../logic/time';
 import { lintNotice, NotifyCopyError, NotifyInputError, validateNotice } from '../logic/validate';
-import type { Platform } from '../platform';
+import type { Platform, StoreDoc } from '../platform';
 import { t } from '../strings';
 import type {
   AcksDoc, DayKey, DeliveryState, MemberId, Notice, NoticeExtraDoc, NoticeInput, NoticeMark, NotifyPrefs,
@@ -51,6 +52,7 @@ const EMPTY: InboxSnapshot = { items: [], waiting: [], bottle: [], unread: 0, lo
 
 export class InboxStore {
   private chain: Promise<unknown> = Promise.resolve();
+  private prefsChain: Promise<unknown> = Promise.resolve();
   private modelKey: unknown[] = [];
   private modelValue: Model = { all: [], mine: [], items: new Map(), extras: new Map() };
   private snapKey: unknown[] = [];
@@ -103,9 +105,13 @@ export class InboxStore {
     return data?.v === 1 ? { ...data, ...NO_MARKS, ...pickMarks(data) } : { v: 1, ...NO_MARKS };
   }
 
-  prefs(): NotifyPrefs {
+  private prefsDoc(): StoreDoc<NotifyPrefsDoc> | undefined {
     const me = this.p.me()?.id;
-    const data = me ? this.p.get<NotifyPrefsDoc>(COLL.prefs, me)?.data : undefined;
+    return me ? ownPrefs(this.p.list<NotifyPrefsDoc>(COLL.prefs), me) : undefined;
+  }
+
+  prefs(): NotifyPrefs {
+    const data = this.prefsDoc()?.data;
     if (data === this.prefsKey) return this.prefsValue;
     this.prefsKey = data;
     this.prefsValue = data?.v === 1
@@ -115,6 +121,7 @@ export class InboxStore {
         quietHours: { ...DEFAULT_PREFS.quietHours, ...data.quietHours },
         quietUntil: data.quietUntil ?? null,
         discreet: data.discreet === true,
+        ...(data.muted ? { muted: data.muted } : {}),
       }
       : DEFAULT_PREFS;
     return this.prefsValue;
@@ -212,7 +219,7 @@ export class InboxStore {
 
   /** The nudge lint. Dev and test: throw. Production: send a plain line instead of the failing one. */
   private lint(input: NoticeInput, names: string[]): NoticeInput {
-    const issues = lintNotice(input, names.filter((n) => n !== ''));
+    const issues = lintNotice(input, names.filter((n) => n !== ''), this.p.raftName());
     if (issues.length === 0) return input;
     const error = new NotifyCopyError(`notify.send(${input.moduleId} ${input.kind})`, issues);
     if (this.strict()) throw error;
@@ -435,12 +442,25 @@ export class InboxStore {
     for (const n of lines) await this.p.markItemRead(n.id);
   }
 
-  async setPrefs(patch: Partial<NotifyPrefs>): Promise<void> {
+  /** One save after the other: the first one may have to look for an id. */
+  setPrefs(patch: Partial<NotifyPrefs>): Promise<void> {
+    const run = this.prefsChain.then(() => this.savePrefs(patch));
+    this.prefsChain = run.catch(() => undefined); // the caller gets the error; the next save is not held up by it
+    return run;
+  }
+
+  private async savePrefs(patch: Partial<NotifyPrefs>): Promise<void> {
     const me = this.p.me()?.id;
     if (!me) return;
     await this.ready(COLL.prefs);
-    const base = this.p.get(COLL.prefs, me) ? {} : DEFAULT_PREFS;
-    await this.p.merge(COLL.prefs, me, { ...base, ...patch, v: 1, updatedAt: this.p.now() }, { private: true });
+    const change = { ...patch, v: 1, updatedAt: this.p.now() };
+    const first = { ...DEFAULT_PREFS, ...change };
+    // The first save. My partner may have made a document under my id: a shared one I can see, a private one only shows
+    // in the refusal. At sea nobody can tell, and a refusal after landing would lose the setting. Both take an id of my own.
+    if (!this.prefsDoc() && this.p.online() && !this.p.get(COLL.prefs, me) && (await this.p.claim(COLL.prefs, me, first))) return;
+    const mine = this.prefsDoc(); // looked up again: another phone of mine may have been first
+    if (mine) await this.p.merge(COLL.prefs, mine.id, change, { private: true });
+    else await this.p.set(COLL.prefs, `${me}.${this.p.newId()}`, first, { private: true });
   }
 
   async setQuietTide(hours: 1 | 4 | 24 | null): Promise<void> {

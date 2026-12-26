@@ -51,7 +51,7 @@ export function PieceBar({ piece, room, actions, onClose }: { piece: PlacedPiece
       <div className="flex flex-wrap gap-2 px-3">
         {other && <Button size="sm" variant="secondary" className="flex-1" icon={other === 'commons' ? Users : House} onClick={() => { if (actions.carry(piece, other)) onClose(); }}>{other === 'commons' ? S.bar.toCommons : S.bar.toNook}</Button>}
         <Button size="sm" variant="secondary" className="flex-1" icon={Package} onClick={() => { if (actions.away(piece)) onClose(); }}>{S.bar.away}</Button>
-        {was && <Button size="sm" className="flex-1" icon={Undo2} onClick={() => actions.putBack(piece)}>{S.bar.putBack}</Button>}
+        {was && <Button size="sm" className="basis-full" icon={Undo2} onClick={() => actions.putBack(piece)}>{S.bar.putBack}</Button>}
       </div>
     </div>
   );
@@ -66,8 +66,8 @@ export function PawBar({ piece, room, actions, onClose }: { piece: DenPiece; roo
       <Head piece={piece} note={was} onClose={onClose} />
       <p className="px-4 text-sm text-ink-2">{S.inPaw(piece.def.name)}</p>
       <div className="flex flex-wrap gap-2 px-3">
-        <Button size="sm" className="flex-1" icon={Hand} onClick={() => done(actions.placeForMe(piece, room))}>{S.placeForMe}</Button>
-        {was && room === 'commons' && <Button size="sm" variant="secondary" className="flex-1" icon={Undo2} onClick={() => done(actions.putBack(piece))}>{S.bar.putBack}</Button>}
+        {was && room === 'commons' && <Button size="sm" className="basis-full" icon={Undo2} onClick={() => done(actions.putBack(piece))}>{S.bar.putBack}</Button>}
+        <Button size="sm" variant={was && room === 'commons' ? 'secondary' : 'primary'} className="flex-1" icon={Hand} onClick={() => done(actions.placeForMe(piece, room))}>{S.placeForMe}</Button>
         {piece.where === 'chest' && piece.item.owner === den.me.id && <Button size="sm" variant="secondary" className="flex-1" icon={House} onClick={() => done(actions.takeHome(piece))}>{S.takeHome}</Button>}
         <Button size="sm" variant="ghost" className="flex-1" onClick={onClose}>{S.neverMind}</Button>
       </div>

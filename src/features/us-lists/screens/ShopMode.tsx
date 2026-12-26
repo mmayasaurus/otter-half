@@ -15,7 +15,7 @@ import { CheerPop } from '../components/RunCard';
 import { tickSound, untickSound } from '../components/juice';
 import { RUN_CHANNEL, SETTING } from '../constants';
 import { COPY, cheerLines, landedLines, nice, pick } from '../content/copy';
-import { useLargeText, useList, useListItems, useListsApp, useNowAt, useRun, useRunRows } from '../hooks';
+import { useList, useListItems, useListsApp, useNowAt, useRun, useRunRows } from '../hooks';
 import type { ListRowData, LiveRun } from '../hooks';
 import { isOpen, qtyLabel } from '../logic/itemState';
 import type { ItemRow } from '../logic/itemState';
@@ -67,13 +67,12 @@ function useAwake(on: boolean): void {
 }
 
 function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: LiveRun; live: boolean; runs: LiveRun[]; onEnding(): void }) {
-  const { act, me, partner } = useListsApp();
+  const { act, me, partner, large } = useListsApp();
   const nav = useNav();
   const { rows } = useListItems(list.id);
   // What was ticked before the run set off is not part of it; what was ticked on it stays, swept or not.
   const inRun = useRunRows(list.id, run);
   const paired = partner !== null && !list.isPrivate;
-  const large = useLargeText();
   const [awake] = useMySetting(SETTING.keepAwake, true);
   useAwake(awake);
   const [hide, setHide] = useState(false);
@@ -158,13 +157,16 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
 
   return (
     <Screen
-      title="Tide Run" subtitle={`${list.data.emoji} ${list.data.title}`}
+      title="Tide Run" subtitle={large ? undefined : `${list.data.emoji} ${list.data.title}`}
       back={() => nav.go(routes.list(list.id), { replace: true })}
       actions={
         <>
-          <ProgressRing value={progress.got} max={Math.max(1, progress.total)} size={44} stroke={5} label="In the basket">
-            <span className="nums text-xs font-extrabold text-ink">{progress.got}/{progress.total}</span>
-          </ProgressRing>
+          {/* Large text has no room for a number in a ring; the button below says it too. */}
+          {!large && (
+            <ProgressRing value={progress.got} max={Math.max(1, progress.total)} size={44} stroke={5} label="In the basket">
+              <span className="nums text-xs font-extrabold text-ink">{progress.got}/{progress.total}</span>
+            </ProgressRing>
+          )}
           <IconButton label="Add something" icon={<Plus />} variant="soft" onClick={() => setAdding(true)} />
           <Menu
             label="Run options" icon={<EllipsisVertical />}
@@ -179,7 +181,7 @@ function Tiles({ list, run, live, runs, onEnding }: { list: ListRowData; run: Li
       footer={
         <div className="relative">
           <AnimatePresence>{cheer && partner && <CheerPop key={cheer.n} line={cheer.line} from={partner} />}</AnimatePresence>
-          <Button block size="lg" disabled={!live} onClick={land}>Landed 🏝️ · <span className="nums">{progress.got} of {progress.total}</span></Button>
+          <Button block size="lg" disabled={!live} onClick={land}><span>Landed 🏝️ · <span className="nums whitespace-nowrap">{progress.got} of {progress.total}</span></span></Button>
         </div>
       }
     >

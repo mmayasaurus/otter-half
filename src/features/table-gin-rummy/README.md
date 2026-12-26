@@ -32,15 +32,15 @@ Changing `GinState`, the move text or a rule means raising `version` in `rules.t
 node scripts/check.mjs table-gin-rummy
 node scripts/play.mjs table-gin-rummy --w 360 --h 640
 node scripts/play.mjs table-gin-rummy --theme dark
+node scripts/play.mjs table-gin-rummy --unpaired
 ```
 
 The scenario plays two whole hands with a plain player of its own, so it takes a few minutes.
 
 ## Where it differs from the spec
 
-- **A second tap on the lifted card** is settled in the View, at least 350 ms after the first. The shell commits multi-step games by its
-  button only (`docs/requests/table-gin-rummy--multistep-second-tap.md`). A discard that ends the hand, and every discard when "always
-  confirm" is on, still needs **Lay it down**.
+- **A discard that ends the hand** (it leaves two cards in the stock) needs **Lay it down**; a second tap only says so. Every other
+  lifted card goes with a second tap, at least 350 ms after the first, or with a tap on the pile.
 - **`base` stays in the masked view.** The kits scrub the seed themselves, and the headline needs it so that both phones choose the same one.
 - **The strip has a sort button** next to **Arrange**, so that sorting does not need the arranging tray.
 - **Off turn a lifted card** only stands up; the total does not change, because nothing is about to leave.
@@ -48,8 +48,6 @@ The scenario plays two whole hands with a plain player of its own, so it takes a
 
 ## Known gaps
 
-- In a two-row hand (eleven cards at 360 px) the kit draws the brackets of the back row across the front row's faces
-  (`docs/requests/table-gin-rummy--back-row-brackets.md`).
 - The three levels have been measured against each other, not against people, and not on a real phone.
 
 ## Later

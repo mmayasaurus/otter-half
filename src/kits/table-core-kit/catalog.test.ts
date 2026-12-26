@@ -27,6 +27,7 @@ describe('the catalog', () => {
     expect(payFor('table-go')).toEqual({ weight: 3, minCommitsEach: 10 });
     expect(payFor('table-go', 'quick')).toEqual({ weight: 1, minCommitsEach: 2 });
     expect(payFor('table-go', 'first-three')).toEqual({ weight: 1, minCommitsEach: 5 });
+    expect(payFor('table-dots-boxes', 'quick')).toEqual({ weight: 1, minCommitsEach: 6 }); // a whole small game can end with 7
     expect(payFor('table-go', 'made-up')).toEqual({ weight: 3, minCommitsEach: 10 });
     expect(() => payFor('table-nope')).toThrow();
   });

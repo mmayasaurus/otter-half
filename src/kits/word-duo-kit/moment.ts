@@ -1,6 +1,8 @@
 // Moments (spec 4.7): one way to say "we finished something". Features name events, never amounts.
 import { FEED_TEXT_MAX, REWARDS } from './config';
 import { realIO, type DuoIO } from './io';
+import type { Ledger } from './ledger';
+import type { GrantResult } from './platform';
 import { fill, S } from './strings';
 import { completedAt } from './sealed';
 import { markDayCore, recordBestCore } from './tally';
@@ -80,12 +82,24 @@ export function planMoment(moduleId: string, event: WordEvent, ctx: { meId: Memb
   }
 }
 
-async function quietly(what: string, job: () => Promise<void>): Promise<void> {
+/** Runs a job whose failure must not reach the game. Resolves whether it went through. */
+async function quietly(what: string, job: () => Promise<void>): Promise<boolean> {
   try {
     await job();
+    return true;
   } catch (err) {
     warnDev(`${what} failed`, err);
+    return false;
   }
+}
+
+/** Moments being sent right now, per device ledger. In memory only: after a restart an unfinished one may be sent again. */
+const sending = new WeakMap<Ledger, Set<string>>();
+
+function sendingFrom(ledger: Ledger): Set<string> {
+  let keys = sending.get(ledger);
+  if (!keys) sending.set(ledger, (keys = new Set()));
+  return keys;
 }
 
 export async function wordMomentCore(io: DuoIO, moduleId: string, event: WordEvent): Promise<MomentResult> {
@@ -99,24 +113,52 @@ export async function wordMomentCore(io: DuoIO, moduleId: string, event: WordEve
   if (event.type === 'best') {
     // The stored best is its own once-guard: the same value a second time is no improvement.
     total.improved = await recordBestCore(io, moduleId, event.key, event.value, event.higherIsBetter);
-    if (!total.improved) return total;
-  } else {
-    if (io.ledger.has(plan.onceKey)) return { ...total, skipped: 'duplicate' };
-    io.ledger.add(plan.onceKey);
+    if (total.improved) await send(io, moduleId, event, plan, total);
+    return total;
   }
 
+  const busy = sendingFrom(io.ledger);
+  if (io.ledger.has(plan.onceKey) || busy.has(plan.onceKey)) return { ...total, skipped: 'duplicate' };
+  busy.add(plan.onceKey);
+  try {
+    // Remembered last: when the app is closed half way or a job fails, the next call finishes the work. Every job has
+    // its own key on the server, so what went through the first time is not paid or posted again.
+    if (await send(io, moduleId, event, plan, total)) io.ledger.add(plan.onceKey);
+  } finally {
+    busy.delete(plan.onceKey);
+  }
+  return total;
+}
+
+/** Pays, records and posts a plan and adds what was paid to `total`. Resolves whether every job went through. */
+async function send(io: DuoIO, moduleId: string, event: WordEvent, plan: MomentPlan, total: MomentResult): Promise<boolean> {
   // The tally counts the day the round was completed, not the day somebody got round to watching it.
   const at = plan.tally && 'ref' in event ? event.at ?? completedAt(io, moduleId, event.ref) : null;
-  let pairPaidBefore = false;
+  // Without a time, "now" is right only for the first report; whoever made that one has counted the day.
+  const dayCounted = `${plan.onceKey}|day`;
+  const countToday = async (mayComeAgain: boolean): Promise<void> => {
+    if (at !== null || io.ledger.has(dayCounted)) return;
+    await markDayCore(io, moduleId);
+    if (mayComeAgain) io.ledger.add(dayCounted);
+  };
 
-  await Promise.all([
+  const jobs = await Promise.all([
     ...plan.grants.map((g) =>
       quietly(`grant ${g.reason}`, async () => {
-        const got = await io.platform.grant(moduleId, g);
+        const shared = g.reason === 'pair.play';
+        let got: GrantResult;
+        try {
+          got = await io.platform.grant(moduleId, g);
+        } catch (err) {
+          // This moment will be reported again, perhaps tomorrow: the day stays today.
+          if (shared) await countToday(true);
+          throw err;
+        }
         total.shells += got.shells;
         total.pearls += got.pearls;
         total.xp += got.xp;
-        if (g.reason === 'pair.play') pairPaidBefore = got.duplicate;
+        // Straight after the Pearl, not after the slower jobs: once it is paid, no later call can count the day.
+        if (shared && !got.duplicate) await countToday(false);
       }),
     ),
     quietly('stats', async () => {
@@ -129,9 +171,7 @@ export async function wordMomentCore(io: DuoIO, moduleId: string, event: WordEve
       if (plan.tally && at !== null) await markDayCore(io, moduleId, at);
     }),
   ]);
-  // Without a time, "now" is right only for the first report; whoever made that one has counted the day.
-  if (plan.tally && at === null && !pairPaidBefore) await quietly('tally', () => markDayCore(io, moduleId));
-  return total;
+  return jobs.every(Boolean);
 }
 
 /** Never throws: a game's finish path must not break because a reward could not be paid. */

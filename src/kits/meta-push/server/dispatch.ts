@@ -4,7 +4,7 @@ import { PUSH_CONFIG } from './config';
 import { NEW_DIGEST, decide, decideDigest, weekOf } from './decide';
 import type { Verdict } from './decide';
 import type { BuiltPush } from './payload';
-import { COLL, badgeCount, bottleOf, num, prefsOver, rec, toNotice } from './notice';
+import { COLL, badgeCount, bottleOf, isPrefsIdOf, num, ownPrefsOf, prefsOver, rec, toNotice } from './notice';
 import { buildPush, firstFit, fitPayload, nextTrim, topicFor } from './payload';
 import type { MemberRow, PendingRow, PushCount, PushStore, RetryRow, SubStore } from './store';
 import { UNUSABLE_KEYS } from './types';
@@ -91,7 +91,7 @@ export class PushDispatcher {
   /** After every committed write. What the document says is read when it is needed, as its reader may see it. */
   onDocChange(coll: string, id: string): void {
     if (coll === COLL.inbox || coll === COLL.extras) this.intake(id);
-    else if (coll === COLL.prefs) this.planDigest(id);
+    else if (coll === COLL.prefs) for (const m of this.host.members()) if (isPrefsIdOf(id, m.id)) this.planDigest(m.id);
   }
 
   onForeground(memberId: string, on: boolean): void {
@@ -278,7 +278,9 @@ export class PushDispatcher {
   }
 
   private prefs(memberId: string): NotifyPrefs {
-    return prefsOver(this.logic.defaultPrefs, this.host.getDoc(COLL.prefs, memberId, memberId));
+    const others = this.host.members().filter((m) => m.id !== memberId);
+    const othersSee = new Set(others.flatMap((m) => this.host.listDocs(COLL.prefs, m.id).map((d) => d.id)));
+    return prefsOver(this.logic.defaultPrefs, ownPrefsOf(memberId, this.host.listDocs(COLL.prefs, memberId), othersSee));
   }
 
   /** Counters belong to the recipient's day; a new day starts them at zero. */
@@ -429,7 +431,10 @@ export class PushDispatcher {
     const appDay = rec(stateDoc)?.lastForegroundDay;
     const fgDays = [m.lastFgAt === null ? null : this.logic.dayKeyAt(m.lastFgAt, phones.tz), typeof appDay === 'string' ? appDay : null];
     const lastForegroundDay = fgDays.filter((d): d is string => d !== null).sort().pop() ?? null;
-    const bottle = bottleOf(this.notices(memberId), memberId, stateDoc, now);
+    const awake = { ...this.stateOf(memberId, phones), present: false, pushAvailable: true };
+    // News of a group they switched off is no reason to ring; it still lies in the bottle when they open the app.
+    const bottle = bottleOf(this.notices(memberId), memberId, stateDoc, now)
+      .filter((n) => this.logic.route(n, awake, now).reason !== 'class-off');
     const plan = decideDigest(this.logic, { ...(m.digest ?? NEW_DIGEST), lastForegroundDay }, {
       pushAvailable: phones.usable.length > 0,
       present: this.host.isForeground(memberId),

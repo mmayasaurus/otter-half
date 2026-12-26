@@ -144,6 +144,9 @@ await finishPlay({ id: match.id, moduleId: 'party-doodle' }, {
 | `none` / `quick` | 0 / 1 | 0 / 0 |  | first finish by two | 1 |
 | `standard` / `long` | 4 / 8 | 2 / 5 |  | co-op with 3 stars or a new best | 1 |
 
+What people read next to the amount (toast and wallet) is the game's title, "First game together today" or "Brilliant
+teamwork"; a quiet target reads "A round on the Sandbar".
+
 `feed`: `undefined` posts the automatic co-op moments, an object posts your line, `null` posts neither. "tried … for the
 first time" is separate and is posted once ever per game, unless the target is quiet or your own line already contains
 "for the first time".
@@ -223,31 +226,16 @@ after 45 days, a session's receipt together with the session: **keep your own hi
 
 Nothing here changes a name or a signature.
 
-- **One key per step.** `sealed` and `watched` are stored as `{ [member]: { "0": true, "2": true } }` instead of a list
-  (spec 5.1). A list is replaced whole by every write, so several seals in one handler, two devices of one member, or a
-  seal while another answer is on its way back could lose a step, and a lost step blocked the round for both. A list is
-  still read (a committed pack writes one). `PartySession.sealed` and `.watched` are ascending lists as before.
-- **A session's receipt is tidied with its session**, not by its own age (spec 4.17 rule 3): a round that is still listed
-  can be reopened, and without its receipt it would pay again.
-- **A keepsake is saved once per play.** The receipt remembers it (`kept`), so taking it off the shelf before the partner
-  finishes does not bring it back.
-- **Host lines are dealt, not drawn,** when the seed ends in a step number (spec 4.16 draws every line by itself, which
-  repeated one in most seven-step rounds).
 - **Boxed values.** Draft answers and `summary` are stored as one-item arrays, because a merge patch treats `null` as
   "delete this key" and would lose a skip or a null inside a summary. The API returns them unboxed.
-- **Taking an answer back is one batch** (entry, draft and session map together), not a delete followed by a merge. An
-  `offline` rejection can mean that the server did it but its answer got lost; the round stays playable either way.
 - **Offline cursor.** When my own queued seal completes a pair, `cursor` carries on with the next answer (or
   `waiting`) until the server has opened it, instead of offering a reveal with nothing in it.
 - **Counter keys** may also be written `party.<game>.<key>`, as several game specs do; they are stored as `<key>`.
-- **The recipient's notice switches** are honoured (`docs/requests/party-sandbar--notify-prefs.md`); the spec does not
-  mention them.
 - **Orphaned entries** are tidied only when they are over 45 days old themselves, so a session that has not loaded yet
   can never cost anybody an answer.
 - **Failures after the receipt** (a counter, the feed, a keepsake) are logged and do not reject `finishPlay`.
 - **`finishPlay` with only the ids of a stored session** picks up its `quiet` and `launch` by itself.
 - **Launch links** drop `DealFilter.have`, and drop the whole filter if the link would exceed 900 characters.
-- **`ensureHandoffSession`** deals once even if the effect that calls it runs twice.
 
 ## Testing
 

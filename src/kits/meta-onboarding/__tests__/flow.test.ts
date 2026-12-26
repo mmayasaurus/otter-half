@@ -4,7 +4,7 @@ import { ApiError, OfflineError, type Session, type Space } from '@/core/sdk';
 import { isBusyPath } from '../OnboardingHost';
 import { PREFS, type JourneyDoc, type WelcomeDraft } from '../docs';
 import { joinFailure } from '../live/errors';
-import { isOnTrial, raftOf, toRaftInfo, trialMark } from '../live/raft';
+import { isAshore, isOnTrial, raftOf, toRaftInfo, trialMark } from '../live/raft';
 import { keyCheck } from '../logic/keycheck';
 import { askMe } from '../logic/pairing';
 import { canResume, flowOf, runJoin, runLaunch } from '../ops/flow';
@@ -138,6 +138,14 @@ describe('reading today\'s session', () => {
   });
   it('a yes for someone else does not count', () => {
     expect(askMe(toRaftInfo(space('a', 'c'), 'a', { loading: false, journey, confirm: { memberId: 'b', by: 'a' } }))).toBe(true);
+  });
+  it('is ashore when the server ended a trial, not after signing out myself', () => {
+    const out: Session = { status: 'signed-out', space: null, me: null, partner: null };
+    expect(isAshore({ ...out, endedBy: 'server' }, 'raft')).toBe(true);
+    expect(isAshore(out, 'raft')).toBe(true);
+    expect(isAshore({ ...out, endedBy: 'me' }, 'raft')).toBe(false);
+    expect(isAshore({ ...out, endedBy: 'server' }, null)).toBe(false);
+    expect(isAshore({ ...out, status: 'loading' }, 'raft')).toBe(false);
   });
   it('tells reading, signed out and swapping apart', () => {
     const none: Session = { status: 'loading', space: null, me: null, partner: null };

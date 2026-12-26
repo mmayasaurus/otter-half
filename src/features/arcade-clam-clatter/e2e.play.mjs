@@ -5,6 +5,8 @@ export const timeout = 900;
 
 const TURNS = '/src/features/arcade-clam-clatter/logic/turns.ts';
 const RUN = '/src/features/arcade-clam-clatter/logic/run.ts';
+const CONTENT = '/src/features/arcade-clam-clatter/content.ts';
+const SEEDS = '/src/kits/arcade-kit/logic/seeds.ts';
 const SDK = '/src/core/sdk/index.ts';
 const GAME = 'arcade-clam-clatter';
 
@@ -60,7 +62,13 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
   };
   const watch = async (page) => {
     // The replay has a Skip of its own; an early tap on it is what an impatient partner does.
-    await tid(page, 'cc-skip').click({ timeout: 20000 });
+    // On a busy machine the replay may be over before this line runs, so it only has to have been shown by now.
+    const { moveNo } = await wallDoc(page === a ? b : a);
+    await expect.poll(async () => {
+      await tid(page, 'cc-skip').click({ timeout: 300 }).catch(() => undefined);
+      const now = await state(page);
+      return now.moveNo === moveNo && now.flying === null && !now.replaying;
+    }, { timeout: 60000 }).toBe(true);
     await idle(page);
   };
   const ask = (page, name) => page.getByRole('dialog').getByRole('button', { name, exact: true }).click();
@@ -268,6 +276,11 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await expect(tid(a, 'cc-find')).toHaveCount(1);
     await expect(tid(b, 'cc-find')).toHaveCount(1);
     expect(await tid(a, 'cc-find').textContent()).toBe(await tid(b, 'cc-find').textContent());
+    const first = await a.evaluate(async ([turns, content, seeds, space]) => {
+      const [{ findOrder }, { FINDS }, { seedFrom }] = await Promise.all([import(turns), import(content), import(seeds)]);
+      return findOrder(FINDS, seedFrom('clam-finds', space))[0].name;
+    }, [TURNS, CONTENT, SEEDS, pair.spaceId]);
+    await expect(tid(a, 'cc-find')).toContainText(first);
     await tid(b, 'cc-find').click();
     await shot('sill', { settle: 700 });
     await b.getByRole('button', { name: 'Put it back' }).click();

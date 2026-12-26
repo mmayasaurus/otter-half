@@ -200,6 +200,11 @@ describe('packs', () => {
     expect(run((x) => { x.f.chapter.festival = { open: () => true }; })).toContain('shape.type');
     expect(run((x) => { x.f.chapter.carnival = 1; })).toContain('shape.unknown-key');
   });
+  it('lets a chapter name the scene of its two pages and its late paw, and checks both', () => {
+    expect(run((x) => { x.fx.chapter.unsaid = { later: 'fx0-hello' }; x.fx.chapter.finale = { latePaw: 'fx0-vote' }; })).toEqual([]);
+    expect(run((x) => { x.fx.chapter.unsaid = { later: 'fx0-nowhere' }; })).toEqual(['ref.missing']);
+    expect(run((x) => { x.fx.chapter.finale = { latePaw: 'fx0-nowhere' }; })).toEqual(['ref.missing']);
+  });
   it('may read a flag of a chapter that is not loaded', () => {
     expect(run((x) => { x.fx.tending![0]!.requires!.push({ flag: 'ch3:letter', op: 'set' }); })).toEqual([]);
     expect(run((x) => { x.fx.tending![0]!.requires = [{ flag: 'zz9:letter', op: 'set' }]; })).toContain('ref.missing');

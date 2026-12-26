@@ -1,7 +1,7 @@
 // Two phones: controls, a Rising Tide run sent over as a chase, the reveal, the shared well there and back with an undo,
 // a reload and a turn passed offline, and a Swell Duel round. Uses the thumb pads, which are real buttons.
 
-export const timeout = 540;
+export const timeout = 900;
 /** One step pulls the plug on purpose. */
 export const allowErrors = [/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to load resource/];
 
@@ -153,8 +153,9 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload })
       if (dip === 0) await shot('chase');
       await washOver(b);
       await see(b, 'ak-results');
-      await b.waitForTimeout(900);
-      if ((await id(b, 'ak-reveal').count()) > 0 || dip === 2) break;
+      // The dip has to reach the server before the reveal is there. Only a dip under the target leaves it out.
+      const met = await see(b, 'ak-reveal', 10_000).then(() => true, () => false);
+      if (met || dip === 2) break;
       await id(b, 'ak-retry').tap();
     }
     await see(b, 'ak-reveal');

@@ -26,9 +26,11 @@ describe('the core pack', () => {
       recipes: count(core.recipes), lootTables: count(core.lootTables), banter: count(core.banter), keeps: count(core.keeps), actions: count(core.actions),
     }).toEqual({
       callings: 6, skills: 72, spliceHalves: 12, marks: 6, statuses: 14, weathers: 4, families: 8, looseEnds: 32, moves: 19, materials: 28, buffs: 17, stations: 6,
-      items: 60, traits: 26, twins: 8, knacks: 30, origins: 6, temperaments: 8, errands: 6, oddJobs: 40, npcs: 10, recipes: 17, lootTables: 28, banter: 4, keeps: 8, actions: 3,
+      items: 60, traits: 26, twins: 8, knacks: 30, origins: 6, temperaments: 8, errands: 6, oddJobs: 42, npcs: 10, recipes: 17, lootTables: 28, banter: 4, keeps: 8, actions: 3,
     });
     expect(core.oddJobs.filter((j) => j.pair)).toHaveLength(12);
+    // the Galley opens once chapter 2 is tied, so its jobs wait for chapter 3
+    expect(core.oddJobs.filter((j) => j.goal.k === 'cook').map((j) => j.minChapter)).toEqual([3, 3]);
   });
   it('is clean by its own rules, together with the practice chapter', () => {
     const issues = validateAll({ core, chapters: [fixture], lock: readRecord<IdLock>('ids.lock.json')!, allow: readRecord<LintAllow>('lint-allow.json')! });

@@ -63,7 +63,7 @@ export function moves({ expect }) {
     const gone = async () => (await cardIn(p, card).count()) === 0;
     await p.waitForTimeout(450); // longer than the guard against a double tap
     if (await gone()) return undefined;
-    const go = button(p, 'Play');
+    const go = p.getByRole('button', { name: /^Play/ }); // a last card adds "Can't be taken back" to the name
     if (await go.isVisible() && await go.isEnabled()) await go.click();
     else if (!suit) await tapCard(p, card);
     return undefined;

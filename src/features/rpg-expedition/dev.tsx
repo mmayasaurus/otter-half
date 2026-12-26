@@ -10,7 +10,7 @@ import type { ContentIndex, ExpeditionMap, Id } from '@/kits/rpg-engine';
 import { COLLECTIONS, rpg, useCampaign, useExpedition, useParty, useSteps } from '@/kits/rpg-save';
 import type { ExpeditionDoc } from '@/kits/rpg-save';
 import { assertDrawable, nodeOf } from './logic/map';
-import { useRuns } from './road';
+import { useExpeditions, useRuns } from './road';
 
 const EXP = 'x-fx0-0';
 const MATS = { 'spare-line': 12, 'tumbled-glass': 9, 'true-word': 2, 'fair-weather-token': 1, 'sturdy-patch': 3, 'now-stamp': 1 };
@@ -45,6 +45,7 @@ export default function Dev(): ReactNode {
   const { me: hero, partner } = useParty();
   const steps = useSteps();
   const exp = useExpedition(EXP);
+  const { exps } = useExpeditions();
   const { runs } = useRuns();
   const [note, setNote] = useState('Ready');
   const open = runs.filter((r) => r.status === 'open').sort((a, b) => b.openedAt - a.openedAt)[0];
@@ -78,6 +79,8 @@ export default function Dev(): ReactNode {
       v: 1, id: EXP, kind: 'story', chapterId: 'fx0', index: 0, level: 3, map: MAP, at: null, path: [], forkSince: at, openRunId: null, openNodeId: null, paid: [],
       lastRouteWonBy: null, supplies: {}, paws: 3, grit: 0, tether: 0, buffs: [], status: 'active', startedBy: me.id, startedAt: at,
     };
+    // one story chart at a time, as in real play
+    for (const e of exps) if (e.id !== EXP && e.status === 'active') await db.merge(COLLECTIONS.expeditions, e.id, { status: 'left', openRunId: null, openNodeId: null });
     await db.set(COLLECTIONS.expeditions, EXP, doc);
     await db.merge(COLLECTIONS.campaign, 'main', { chapterId: 'fx0', expeditionId: EXP, phase: 'chapter' });
   };

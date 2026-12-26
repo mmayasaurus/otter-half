@@ -21,3 +21,16 @@
   from { transform: translateX(-110%); }
   to { transform: translateX(110%); }
 }
+
+/* The Deck. The card is as wide as leaves its three buttons on the screen. */
+.dates-deck { max-width: min(340px, max(280px, calc((100dvh - 440px) * 0.75))); }
+/* On a short phone the face is packed tighter instead of narrower: a narrow card only wraps into a taller one. */
+@media (max-height: 800px) {
+  .dates-deck { margin-top: 1.75rem; }
+  .dates-deck .dates-peek { top: -2.25rem; }
+  .dates-deck [data-part='sky'] { min-height: 0; padding-top: 1.75rem; padding-bottom: 1rem; }
+  .dates-deck [data-part='emoji'] { font-size: 2.5rem; }
+  .dates-deck [data-part='body'] { gap: 0.4rem; padding-bottom: 0.75rem; }
+  .dates-deck [data-part='body'] h2 { font-size: 1.25rem; }
+  .dates-deck [data-part='body'] p { font-size: 0.875rem; }
+}

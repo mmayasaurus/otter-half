@@ -11,10 +11,10 @@ import { dailyScope } from '../logic/sealed';
 import { shiftDay } from '../logic/seeds';
 import type { ArcadeGameId, DailyView } from '../types';
 import { availableGames, isInstalled } from './available';
-import { background, guarded, id, incOps, json, readDoc, who, whoOrNull } from './io';
+import { background, guarded, id, incOps, json, loadLocal, readDoc, who, whoOrNull } from './io';
 import { grantCouple } from './rewards';
 import { putSealed, putVoid, readPair } from './sealed';
-import { isDailyMounted } from './signal';
+import { isDailyMounted, sweepNow } from './signal';
 
 export const dailyReadyKey = (raftDay: string): string => `ak:dip:${raftDay}:rev`;
 const DAILY_HUB = 'arcade-daily-dip';
@@ -133,9 +133,20 @@ async function bothDipped(raftDay: string): Promise<void> {
   }
 }
 
-/** The reveal has been opened: take the "ready to open" item out of my inbox. */
+/** The reveal has been opened: remember it, and take the "ready to open" item out of my inbox. */
 export function markDailySeen(raftDay: string): void {
-  background('clear daily notification', () => notify.clear(dailyReadyKey(raftDay)));
+  background('mark daily seen', async () => {
+    const coll = dailyCollection(raftDay);
+    await loadLocal(coll);
+    const { me } = who();
+    // Only a day that still has something to open: older ones are never held back, so replays write nothing.
+    if (readDaily(raftDay)?.unopened) {
+      // Opened before the sweep has settled a day nobody pinned: a merge now would create a day without a game.
+      if (!readDay(raftDay)) await sweepNow();
+      if (readDay(raftDay)) await db.merge(coll, id(raftDay), { seen: { [me.id]: true } });
+    }
+    await notify.clear(dailyReadyKey(raftDay));
+  });
 }
 
 export function dailyCollections(today: string): string[] {

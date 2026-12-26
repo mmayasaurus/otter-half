@@ -99,10 +99,17 @@ export interface EventFields {
 export interface CalEvent extends EventFields, OccState {
   v: 1;
   repeat?: Rule | null;
+  /**
+   * What a plan's first day was called before the plan began (or stopped) repeating: 'event' for a former one-off, a
+   * rule day for what is left of a series. That occurrence keeps its old ref, so its comments and its keepsake stay
+   * with it, and its state stays on this document.
+   */
+  firstRef?: 'event' | LocalDay | null;
   from?: UsRef | null;
   fromSomeday?: string | null;
   surprise?: SurpriseMark | null;
   deletedAt?: number | null;
+  deletedBy?: MemberId | null;
 }
 
 export type OccPatch = Partial<EventFields>;
@@ -185,6 +192,10 @@ export interface Occ {
   eventId: string;
   /** the original rule day; null for a one-off */
   occDay: LocalDay | null;
+  /** its state lives on the event itself: a one-off, or the first day of a former one-off */
+  own: boolean;
+  /** the rule day in its ref; null when its ref is the event's (see `CalEvent.firstRef`) */
+  refDay: LocalDay | null;
   /** it has its own changes for this day */
   changed: boolean;
   title: string;
@@ -237,10 +248,10 @@ export const WRAPPED_TITLE = "Something's planned";
 export function eventRef(id: string, title: string, emoji?: string | null): UsRef {
   return { module: FEATURE, kind: 'event', id, title: title || WRAPPED_TITLE, ...(emoji ? { emoji } : {}) };
 }
-export function occRef(o: Pick<Occ, 'eventId' | 'occDay' | 'title' | 'emoji' | 'kind' | 'surprise'>): UsRef {
+export function occRef(o: Pick<Occ, 'eventId' | 'refDay' | 'title' | 'emoji' | 'kind' | 'surprise'>): UsRef {
   const emoji = isWrapped(o) ? '🎁' : o.emoji || KIND_EMOJI[o.kind] || '🗓️';
-  if (o.occDay === null) return eventRef(o.eventId, o.title, emoji);
-  return { module: FEATURE, kind: 'occ', id: exceptionId(o.eventId, o.occDay), title: o.title || WRAPPED_TITLE, emoji };
+  if (o.refDay === null) return eventRef(o.eventId, o.title, emoji);
+  return { module: FEATURE, kind: 'occ', id: exceptionId(o.eventId, o.refDay), title: o.title || WRAPPED_TITLE, emoji };
 }
 export const dateRef = (d: { id: string; title: string; emoji?: string }): UsRef =>
   ({ module: FEATURE, kind: 'date', id: d.id, title: d.title, ...(d.emoji ? { emoji: d.emoji } : {}) });
@@ -259,6 +270,8 @@ export type Scope = 'one' | 'all';
 export const routes = {
   home: '/',
   day: (day: LocalDay) => `/day/${day}`,
+  /** the occurrence an 'event' ref means: the plan itself, or the first day of one that repeats by now */
+  firstOf: (eventId: string) => `/e/${enc(eventId)}?first=1`,
   create: (q: { day?: string; someday?: string; dup?: string; surprise?: string } = {}) => `/new${query(q)}`,
   event: (eventId: string, occDay?: LocalDay | null) => `/e/${enc(eventId)}${occDay ? `/${occDay}` : ''}`,
   edit: (eventId: string, occDay?: LocalDay | null, scope?: Scope) => `/e/${enc(eventId)}${occDay ? `/${occDay}` : ''}/edit${query({ scope })}`,
@@ -273,7 +286,7 @@ export const occRoute = (o: Pick<Occ, 'eventId' | 'occDay'>): string => routes.e
 
 /** Where a ref of this module opens: its path, or null when the kind or id means nothing here. */
 export function refRoute(kind: string, id: string): string | null {
-  if (kind === 'event') return routes.event(id);
+  if (kind === 'event') return routes.firstOf(id);
   if (kind === 'occ') {
     const o = parseOccId(id);
     return o && routes.event(o.eventId, o.occDay);

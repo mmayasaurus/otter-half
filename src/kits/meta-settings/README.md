@@ -182,8 +182,7 @@ screen or export shows it. The spec accepts this (section 4.3).
 - **One colour each.** When both take the same colour in the same moment, the one who came aboard later goes back to the
   colour they had, or takes the next free one, and hears it in one line (`platform/colour.ts`, run by `LockerRuntime`).
   Two who were alike from the start are left to the welcome of meta-onboarding.
-- **Napping is not lifted during a live session** yet: `shapePresence` has the rule, but nothing tells the shell that a
-  session is on. See `docs/requests/meta-settings--presence-live.md`.
+- **Napping is lifted during a live session**: the shell passes `useLiveNow()` of `@/core/live` to `shapePresence`.
 - **Boarding passes, the 72-hour hold, the device list and one member leaving** are not built, as the spec says: the Worker
   has nothing for them.
 

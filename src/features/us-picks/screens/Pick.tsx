@@ -25,6 +25,9 @@ import { useNoticesSeen } from '../watchers';
 type Phase = 'wait' | 'away' | 'show' | RevealPhase;
 
 /** Whoever chose it knows it already: only the board goes up for them. */
+/** Will the header cut this question short on a small phone, beside two buttons? Narrow letters count half. */
+const tooWide = (question: string): boolean => [...question].reduce((sum, c) => sum + (/[\sfijlrt'’.,!|]/i.test(c) ? 0.5 : 1), 0) > 14.5;
+
 function firstPhase(p: Pick, me: string, seen: boolean, watched: boolean): Phase {
   if (seen) return 'done';
   const r = p.result!;
@@ -53,7 +56,11 @@ function Body({ pick, pending }: { pick: Pick; pending: boolean }): ReactElement
   const saveUsual = useSaveUsual();
   useNoticesSeen(pick.id);
 
-  const decided = pick.status === 'decided' && pick.result !== undefined;
+  // A contested move shows on this phone before the server has agreed to it, and may still be taken back. Coin and wheel
+  // are never contested, and what I have seen before is settled.
+  const unsure = pending && slip?.seenAt === undefined && !(pick.result?.via === 'tide' && pick.tide?.tool !== 'clams');
+  const decided = pick.status === 'decided' && pick.result !== undefined && (!unsure || slipLoading);
+  const shelved = pick.status === 'shelved' && !pending;
   const [watched, setWatched] = useState(pick.status === 'open');
   const [phase, setPhase] = useState<Phase>('wait');
   if (pick.status === 'open' && !watched) setWatched(true);
@@ -66,7 +73,7 @@ function Body({ pick, pending }: { pick: Pick; pending: boolean }): ReactElement
   }, [showing, unseen, pick.id, me.id]);
 
   // Replaced while I was looking at it: follow it to the new one.
-  const nextId = pick.status === 'shelved' ? pick.nextId : undefined;
+  const nextId = shelved ? pick.nextId : undefined;
   const { go } = nav;
   useEffect(() => {
     if (nextId && watched) go(`/pick/${nextId}`, { replace: true });
@@ -98,12 +105,13 @@ function Body({ pick, pending }: { pick: Pick; pending: boolean }): ReactElement
       </>}>
       <Stack gap={4}>
         {pick.from && <div className="flex flex-wrap items-center gap-2 text-sm text-ink-2"><span>From</span><RefChip target={pick.from} size="sm" /></div>}
+        {tooWide(pick.question) && <p className="text-center font-display text-lg font-semibold leading-snug text-balance [overflow-wrap:anywhere]">{pick.question}</p>}
         {waitsForNet && <p className="rounded-control bg-cove-soft px-3 py-2 text-center text-sm font-semibold" role="status">Out of range. Your half still counts and will sync.</p>}
         {decided && phase !== 'show' ? (
           phase === 'wait' ? <Skeleton variant="card" height={320} />
             : phase === 'away' ? <WhileYouWereOut pick={pick} onWatch={() => setPhase('show')} onTell={() => setPhase('heave')} />
               : <Decided pick={pick} phase={phase} setPhase={setPhase} />
-        ) : pick.status === 'shelved' ? <PutAway pick={pick} />
+        ) : shelved ? <PutAway pick={pick} />
           : pick.stage === 'tide' ? <TideStage key="tide" pick={pick} onShown={() => setPhase('heave')} />
             : pick.stage === 'swipe' ? <SwipeStage pick={pick} />
               : pick.stage === 'runoff' ? <RunoffStage pick={pick} />

@@ -17,3 +17,10 @@ change. Also answers `arcade-tidestack--blind-challenge-score.md`.
    `finished?: boolean`; the button then reads "Count mine as a solo dip", and the void also applies with one result present.
 6. **4.10, series end.** Settled by the sweep of 4.13 as well as by the live room, for series up to 14 days old.
 7. **3.10, launch.** `?daily=` accepts real calendar days up to today only.
+
+## Answer (arcade-kit owner)
+
+**Done, all seven.** Each was checked against the code first. In `docs/specs/arcade/arcade-kit.md`: 1 in 4.2 step 4 and 4.3.2; 2 in
+section 5 (with `touchedAt` and the shape of `last`); 3 in 4.3.5, where the payout is described; 4 in 4.4; 5 in 3.14 and 4.10;
+6 in 4.10; 7 in 3.4, where the launch links are. Also corrected: 4.5.6 (the shoreline reads every year) and section 12, whose
+"code that must follow" has followed.

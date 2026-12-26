@@ -463,15 +463,14 @@ describe('what did not go through is asked for again', () => {
 });
 
 describe('the feed line about pairing', () => {
-  const names = { names: ['Ada', 'Bo'] };
   it.each(['The Kelp Knot', 'HMS Snuggles', 'OUR RAFT', 'LOVE BOAT', 'HMS SNUGGLES', 'Good Ship Hooray!!', 'Last Chance Saloon', 'Husband and Wife', 'Mr and Mrs Otter', 'W'.repeat(24)])('is said for %s', (raft) => {
     const line = pairedLine(raft, 'Ada', 'Bo');
-    expect(lintCopy({ 'feed.line': line }, names)).toEqual([]);
+    expect(lintCopy({ 'feed.line': line }, { names: ['Ada', 'Bo'], quoted: [raft] })).toEqual([]); // as the feed reads it
     expect(Array.from(line).length).toBeLessThanOrEqual(90);
   });
   it('keeps the name whenever it can', () => {
     expect(pairedLine('The Kelp Knot', 'Ada', 'Bo')).toBe('We tied the Raft. Aboard The Kelp Knot: Ada and Bo.');
-    expect(pairedLine('OUR RAFT', 'Ada', 'Bo')).not.toContain('OUR RAFT');
+    expect(pairedLine('OUR RAFT', 'Ada', 'Bo')).toContain('OUR RAFT');
     expect(Array.from(pairedLine('W'.repeat(24), 'A'.repeat(20), 'B'.repeat(20))).length).toBeLessThanOrEqual(90);
   });
 });

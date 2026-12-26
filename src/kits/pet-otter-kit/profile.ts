@@ -141,14 +141,15 @@ function inTurn<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-interface Mine { me: Member; raw: OtterDoc | undefined; profile: OtterProfile }
+/** `late`: the server was asked for my otter and had not answered after ASK_MS. */
+interface Mine { me: Member; raw: OtterDoc | undefined; profile: OtterProfile; late: boolean }
 
 /** My profile as this phone knows it. Without a document it is the provisional one, which may be plain wrong: see loadSure. */
 async function loadMine(memberId?: MemberId): Promise<Mine> {
   const me = meOrThrow(memberId);
-  if (!db.get(OTTERS, me.id)) await within(db.load(OTTERS), ASK_MS, undefined);
+  const late = !db.get(OTTERS, me.id) && (await within(db.load(OTTERS).then(() => false, () => false), ASK_MS, true));
   const raw = db.get<OtterDoc>(OTTERS, me.id)?.data ?? undefined;
-  return { me, raw, profile: raw ? profileOf(raw, me) : provisionalOf(me.id, me.joinedAt) };
+  return { me, raw, profile: raw ? profileOf(raw, me) : provisionalOf(me.id, me.joinedAt), late };
 }
 
 /**
@@ -159,6 +160,7 @@ async function loadMine(memberId?: MemberId): Promise<Mine> {
 async function loadSure(memberId?: MemberId): Promise<Mine & { sure: boolean }> {
   const mine = await loadMine(memberId);
   if ((db.get(OTTERS, mine.me.id)?.rev ?? 0) > 0) return { ...mine, sure: true };
+  if (mine.late) return { ...mine, sure: false }; // one wait on a connection that hangs is enough
   const sure = navigatorOnline() && (await within(db.refresh(OTTERS), ASK_MS, false));
   return { ...(await loadMine(memberId)), sure };
 }
@@ -221,7 +223,8 @@ export async function createOtter(draft: OtterDraft): Promise<OtterProfile> {
         return readProfile(doc, me.id, me.joinedAt);
       } catch (err) {
         if (!expected(err)) throw err;
-        mine = { ...(await loadMine()), sure: err instanceof ConflictError }; // my other phone was first, or no answer
+        // my other phone was first, or there was no answer and asking again would only add to the wait
+        mine = err instanceof ConflictError ? { ...(await loadMine()), sure: true } : { ...mine, sure: false };
       }
     }
     if (mine.sure && mine.raw && isWhole(mine.raw)) {

@@ -29,37 +29,50 @@ export function View(p: Props): ReactElement {
   return <Table key={`${p.session.matchId}/${p.view.root.seed}`} {...p} />;
 }
 
-/** Card width and spare room for a given height of the table. */
-export function fitTable(height: number): { width: number; lift: number } {
-  const h = Math.min(118, Math.max(72, Math.floor((height - BAND - STRIP - GAPS - ROW_GAP) / 2)));
-  const spare = height - (BAND + STRIP + GAPS + ROW_GAP + 2 * h);
+/** Card width and spare room for a given height of the table. The strip grows with large text, and my cards make room. */
+export function fitTable(height: number, strip = STRIP): { width: number; lift: number } {
+  const h = Math.min(118, Math.max(72, Math.floor((height - BAND - strip - GAPS - ROW_GAP) / 2)));
+  const spare = height - (BAND + strip + GAPS + ROW_GAP + 2 * h);
   return { width: Math.round(h / 1.4), lift: Math.min(12, Math.max(3, Math.floor(spare / 2))) };
 }
 
-function useTableHeight(): [React.RefObject<HTMLDivElement | null>, number] {
+interface Measured {
+  height: number;
+  strip: number;
+  /** Text so large that a word under each pile would run into its neighbour. */
+  large: boolean;
+}
+
+function useMeasured(): [React.RefObject<HTMLDivElement | null>, Measured] {
   const ref = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(436);
+  const [size, setSize] = useState<Measured>({ height: 436, strip: STRIP, large: false });
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    const strip = el?.querySelector<HTMLElement>('[data-strip]');
+    if (!el || !strip) return;
     const read = (): void => {
-      if (el.clientHeight > 0) setHeight(el.clientHeight);
+      if (el.clientHeight === 0) return;
+      const next = {
+        height: el.clientHeight, strip: Math.max(STRIP, strip.offsetHeight), large: parseFloat(getComputedStyle(document.documentElement).fontSize) > 20,
+      };
+      setSize((old) => (old.height === next.height && old.strip === next.strip && old.large === next.large ? old : next));
     };
     read();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(read);
     observer.observe(el);
+    observer.observe(strip);
     return () => observer.disconnect();
   }, []);
-  return [ref, height];
+  return [ref, size];
 }
 
 function Table(p: Props): ReactElement {
   const { session, view, me, interactive, playing, propose, proposed, cancel, why, say, phase, names, comfort, hints, lastEvents } = p;
   const them = otherSeat(me);
   const partner = names[them];
-  const [box, height] = useTableHeight();
-  const { width, lift } = fitTable(height);
+  const [box, { height, strip: stripHeight, large }] = useMeasured();
+  const { width, lift } = fitTable(height, stripHeight);
 
   // ---- what lies on the table ------------------------------------------------------------------------------------------------
   const running = phase !== 'over' && phase !== 'shelved' && !view.over;
@@ -227,7 +240,7 @@ function Table(p: Props): ReactElement {
     return {
       open: could && !chosen, picked: chosen, hinted, fresh: myNews.includes(cell),
       incoming: chosen && !turnUp && !flips ? incoming : undefined,
-      tag: chosen && !turnUp && proposed && interactive ? (flips ? TABLE.turnUp : TABLE.place) : undefined,
+      tag: chosen && !turnUp && proposed && interactive && !large ? (flips ? TABLE.turnUp : TABLE.place) : undefined,
       extra: (chosen && !turnUp ? (flips ? TABLE.flipping : incoming === undefined ? '' : TABLE.incoming(cardName(incoming))) : '') + (hinted ? TABLE.suggested : ''),
     };
   };
@@ -247,7 +260,7 @@ function Table(p: Props): ReactElement {
   const liftedTop = lifted ? top : undefined;
   const stockN = s.stock.length;
   const pileTopNow = pileTop(s);
-  const pileLabel = heldMine && running ? TABLE.throwBack : TABLE.pile;
+  const pileLabel = large ? '' : heldMine && running ? TABLE.throwBack : TABLE.pile;
   const pileName = pileTopNow === undefined ? TABLE.pileEmpty
     : !myGo ? TABLE.pileName(cardName(pileTopNow))
     : heldMine ? TABLE.pileThrow(cardName(heldCard)) : (lifted ? TABLE.pilePutDown : TABLE.pileTake)(cardName(pileTopNow));
@@ -295,11 +308,11 @@ function Table(p: Props): ReactElement {
                 </div>
               }
             >
-              <Pile zone="stock" label={heldMine ? TABLE.drawn : TABLE.draw} faceDown count={stockN} glow={myGo && view.held === null && !lifted} />
+              <Pile zone="stock" label={large ? '' : heldMine ? TABLE.drawn : TABLE.draw} faceDown count={stockN} glow={myGo && view.held === null && !lifted} />
             </Spot>
             <Spot
               pile="pile" name={pileName} onTap={running && pileTopNow !== undefined ? onPile : undefined}
-              hinted={hint?.t === 'take' || hint?.t === 'toss'} badge={liftedTop !== undefined && pileCards.length > 0 ? pileCards.length : undefined}
+              hinted={hint?.t === 'take' || hint?.t === 'toss'} badge={liftedTop !== undefined ? s.pile.length : undefined}
               over={liftedTop !== undefined && (
                 <span aria-hidden="true" data-lifted="" className="pointer-events-none absolute left-1/2 z-10 -ml-[31px] rounded-lg shadow-pop ring-[3px] ring-primary" style={{ top: 4 - lift }}>
                   <PlayingCard id={liftedTop} size="md" flip={false} />
@@ -321,7 +334,7 @@ function Table(p: Props): ReactElement {
         </div>
       </div>
       {play.layer}
-      {covered && <HoleCard key={view.holes.length} view={view} me={me} names={names} still={comfort.speed === 'off'} compact={height < 400} onClose={closeCard} />}
+      {covered && <HoleCard key={view.holes.length} view={view} me={me} names={names} still={comfort.speed === 'off'} compact={height < 400 || large} onClose={closeCard} />}
     </div>
   );
 }

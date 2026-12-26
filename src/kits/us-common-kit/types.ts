@@ -301,4 +301,6 @@ export interface TimeForBoth {
   theirs: string;
   sameDay: boolean;
   theirDayOffset: -1 | 0 | 1;
+  /** false while the partner's zone is not stored yet (or there is no partner): `theirs` is then my own time, so do not show it as theirs */
+  theirsKnown: boolean;
 }

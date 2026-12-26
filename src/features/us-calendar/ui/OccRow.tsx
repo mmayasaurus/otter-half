@@ -11,8 +11,8 @@ import { useCalendar } from '../data/hooks';
 import { OwnerMark } from './Marks';
 
 /** "keep 7 to 10 pm free" or "keep the day free". */
-export function keepFree(o: Pick<Occ, 'allDay' | 'start' | 'end'>): string {
-  if (o.allDay || !o.start) return SURPRISE.day;
+export function keepFree(o: Pick<Occ, 'allDay' | 'start' | 'end' | 'day' | 'endDay'>): string {
+  if (o.allDay || !o.start) return o.endDay > o.day ? SURPRISE.days : SURPRISE.day;
   return fill(SURPRISE.hours, { range: o.end ? rangeText(o.start, o.end) : `from ${rangeText(o.start, o.start).split(' to ')[0]}` });
 }
 

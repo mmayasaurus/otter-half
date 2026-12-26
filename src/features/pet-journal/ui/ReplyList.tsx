@@ -35,7 +35,7 @@ function Row({ who, reply: r }: { who: Who; reply: ReplyRow }): ReactNode {
     <li className="flex gap-3 p-3.5">
       <OtterAvatar memberId={r.from} size={40} face={gestureById(r.paw)?.face} />
       <div className="min-w-0 flex-1">
-        <p className="inline-block wrap-anywhere rounded-card rounded-tl-none bg-cove-soft px-3.5 py-2 font-bold text-ink">
+        <p className="w-fit wrap-anywhere rounded-card rounded-tl-none bg-cove-soft px-3.5 py-2 font-bold text-ink">
           {r.kind === 'paw' && <span aria-hidden="true">{gestureById(r.paw)?.icon} </span>}{words}
         </p>
         {r.reply && !editing && <p className="mt-1.5 wrap-anywhere font-semibold text-ink-2">{responseLine(r, null)}</p>}

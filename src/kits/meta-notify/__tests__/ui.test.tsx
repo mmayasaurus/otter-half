@@ -18,6 +18,7 @@ import { WaitingTray } from '../ui/WaitingTray';
 import { WakeFeed } from '../ui/WakeFeed';
 import { WakeScreen } from '../ui/WakeScreen';
 import { KitProvider } from '../store/KitContext';
+import { useToastShowing } from '../store/hooks';
 import { ADA, BO, DAY, MIN, news, note, pair, post, turn } from './fixtures';
 import type { Pair } from './fixtures';
 
@@ -272,6 +273,16 @@ describe('small print', () => {
     });
     await tap('Undo');
     expect(undone).toBe(1);
+  });
+  it('says whether a toast is up, for banners that can wait', async () => {
+    const { a, b } = await start();
+    const Banner = () => <output>{useToastShowing() ? 'wait' : 'go'}</output>;
+    await show(<><ToastHost /><Banner /></>);
+    expect(box.querySelector('output')?.textContent).toBe('go');
+    await does(() => a.notify.send(turn()).then(() => undefined));
+    expect(box.querySelector('output')?.textContent).toBe('wait');
+    await does(() => { const t = b.toasts.current(); if (t) b.toasts.dismiss(t.key); });
+    expect(box.querySelector('output')?.textContent).toBe('go');
   });
   it('nudge switches write my private prefs; a bottle time turns the bottle on', async () => {
     const { b } = await start();

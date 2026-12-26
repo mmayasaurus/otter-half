@@ -1204,7 +1204,8 @@ All through `@/core/notify`. There is no notice that says a partner has not done
 | turn | `raftday.reveal` | both answers are in | the partner who answered first | "Your Raft Day answers are ready to read" | tag `raftday.<n>` (collapses the item above) |
 
 Class `app` items ride the daily bottle and follow the member's notification prefs. Shell and Pearl steps send
-no notice. Preparation prompts send no notice to anyone.
+no notice. Preparation prompts send no notice to anyone. While either partner is ashore, a class `app` notice of a kind
+`hold` answers for (`season.beat`) is dropped for both, not queued; its feed moment is still posted.
 
 ### 7.3 Feed moments
 
@@ -1217,7 +1218,7 @@ All through `@/core/feed`, `actors: 'raft'`, one sentence, past tense, `dedupeKe
 | `path.headline` | "We reached the Aurora Skylight on the Frostglass Path." | 3 |
 | `path.finished` | "We walked the whole Frostglass Path." | 3 |
 | `raftday.done` | "We marked Raft Day, month 7." | 2 |
-| `yours.today` | "Today is {label}." | 2 |
+| `yours.today` | "It was {label}." (read on other days too, so never "today") | 2 |
 
 Ordinary steps, switches, Your Day edits and moon tides post nothing.
 
@@ -1394,7 +1395,9 @@ interface AlmanacPorts {
   unlock(): { open: boolean; openedAt?: number; rule: { level: number; day: number } };
   grant(req: { key: RewardKey; sourceId: string; memberId?: MemberId }): Promise<unknown>;
   preview(key: RewardKey): { shells: number; pearls: number; bondXp: number };
-  notify?(n: NoticeInput): Promise<unknown>; resolve?(tag: string): Promise<void>;
+  notify?(n: NoticeInput): Promise<unknown>;
+  hold?(kind: string): boolean;                                     // shouldHoldAppNotice of @/core/days
+  resolve?(tag: string): Promise<void>;
   post?(p: FeedPost): Promise<void>; bump?(stat: string, by?: number): void;
   holidaysActive?(): boolean;
   saveCard?(c: { kind: 'season-path'; id: string; title: string; line: string; data: Record<string, unknown> }): Promise<unknown>;

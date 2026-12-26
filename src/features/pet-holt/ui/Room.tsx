@@ -11,6 +11,7 @@ import { ring } from '../sounds';
 import { useDen, type Den } from '../store/den';
 import type { RoomKey } from '../types';
 import { Crate, type CrateStage } from './Crate';
+import { useOnScreen } from './useOnScreen';
 import { DenOtter } from './DenOtter';
 import { FlagArt, MouthWater, RoomArt } from './RoomArt';
 import { Piece } from './Piece';
@@ -156,11 +157,13 @@ function Flag({ box, cell, cols, color }: { box: Box; cell: number; cols: number
 }
 
 function Note({ box, cell, cols, text }: { box: Box | undefined; cell: number; cols: number; text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useOnScreen(ref, `${text}|${box?.x}|${box?.y}`);
   if (!box) return null;
   const right = box.x + box.w / 2 > cols / 2;
   const above = box.y > 1.6;
   return (
-    <div className="pointer-events-none absolute" style={{
+    <div ref={ref} className="pointer-events-none absolute w-max" style={{
       zIndex: 110, ...(right ? { right: Math.max(4, (cols - box.x - box.w) * cell) } : { left: Math.max(4, box.x * cell) }),
       ...(above ? { bottom: (ROOM_HEIGHT - box.y) * cell + 6 } : { top: (box.y + box.h) * cell + 6 }),
     }}>

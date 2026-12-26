@@ -181,7 +181,7 @@ export function RackGame({ dict, rack: payload, startedAt, endsAt, initial, vers
       </div>
       {extra?.(haul)}
       <TideChart chart={chart} caught={haul.catchAt !== null} hidden={!started} />
-      <div ref={bucket} className="max-h-[92px] min-h-[76px] grow overflow-y-auto overscroll-contain rounded-card bg-surface-2/60 p-2" data-testid="bucket">
+      <div ref={bucket} className="max-h-[max(92px,calc(100dvh-640px))] min-h-[76px] grow overflow-y-auto overscroll-contain rounded-card bg-surface-2/60 p-2" data-testid="bucket">
         <FoundWordList items={items} layout="chips" sort="recent" freshWord={fresh} emptyText={started ? PLAY.empty : 'Paws ready…'} />
       </div>
       <WordToastHost />

@@ -22,4 +22,5 @@ export default defineFeature({
     'A small private notebook among the reeds. Pick a question, answer it in a line or three, and a reed grows. Any page can be handed over, one at a time. Once a week you each set out three good things, one of them about the other, and open them together.',
   quickActions: [{ id: 'free', label: 'Write a page', icon: '📓', link: '/f/pet-journal?new=1' }],
   todayItem: useTidesToday,
+  atStart: () => import('./start').then((m) => m.openDueSets()),
 });

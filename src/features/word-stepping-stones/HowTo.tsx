@@ -9,7 +9,7 @@ const Col = ({ children }: { children: ReactNode }) => <div className="flex flex
 
 const ART: ReactNode[] = [
   <Col key="one"><Stone word="wave" bank /><Stone word="save" from="wave" /></Col>,
-  <Col key="far"><Stone word="save" from="wave" /><Stone word="sane" from="save" index={1} /><Stone word="sand" from="sane" index={2} target /></Col>,
+  <Col key="far"><Stone word="sane" from="save" index={1} /><Stone word="sand" from="sane" index={2} target /></Col>,
   <Col key="par"><span className="nums font-display text-2xl font-bold text-ink">3 steps · par 3</span></Col>,
   <div key="ears" className="flex gap-6"><EarsOtter read="warmer" size={56} /><EarsOtter read="colder" size={56} /></div>,
   <AvatarPair key="pair" size={60} />,

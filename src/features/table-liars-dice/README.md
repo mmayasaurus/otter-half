@@ -58,6 +58,8 @@ Two woven cups, five (or three) dice each, and bids about dice nobody can see. S
 
 ## Known gaps
 
+- A line of table talk arrives as the shell's postcard, which lies over the lower edge of the table for up to six seconds. On a small
+  phone that covers Lowest raise and Lift the cups until it is tapped away or goes by itself.
 - If you attach a line of table talk and then rewrite it through the shell's "Add a postcard", the tile still looks chosen. The
   latest text is what is sent.
 

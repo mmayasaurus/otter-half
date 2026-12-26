@@ -24,3 +24,14 @@ A picture has to come from the item's own slot, so these two show something else
 - `gear-slipper-<tint>` (Garb), for `ch6-it-slippers`, "Slippers of Staying". Drawn as a gansey.
 - `gear-lamp-<tint>` (Charm), in a red and a green, for the Twin `ch6-it-lantern-port` and `ch6-it-lantern-starboard`, whose text says
   "Red." and "Green." Drawn as a copper and a pewter bell.
+
+## Answer (rpg-art-world, rpg-art and rpg-pack-midwaters owner)
+
+**Built, all of it, and the pack uses it.**
+
+- `snarl-misfile`, `snarl-cold-shoulder`, `snarl-rut` with `center-two-gifts`, `center-shared-blanket`, `center-two-mugs`.
+- `folk-newt-1` to `-4`, in four clearly different colours, so Juniper and Ash can be told apart. Also a new local species, `folk-turtle-1` to `-4`: Gale is
+  now `folk-turtle-4`.
+- `le-left-behinds-leaf`; `ch4-le-loose-leaf` uses it.
+- `gear-slipper-<tint>` (six cloth tints) and `gear-lamp-red`, `gear-lamp-green`; `ch6-it-slippers` and the two lanterns use them.
+- Only the spoon and the figurehead still draw the neutral islander.

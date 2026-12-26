@@ -15,11 +15,11 @@ export const RING_RULES: Readonly<{
   required: readonly [number, number];
   /** Bonus answers must stay below this. */
   bonusMax: number;
-  /** Required answers allowed in a ring made from a partner's word. */
+  /** Required answers allowed in a ring made from a partner's word: a long ring is kinder than refusing their word. */
   customRequired: readonly [number, number];
   /** The count a custom ring aims for. */
   customTarget: number;
-}> = { ...RING_PACK_LIMITS, customRequired: [12, 60], customTarget: 30 };
+}> = { ...RING_PACK_LIMITS, customRequired: [12, 140], customTarget: 30 };
 /** The smallest pack we are willing to ship, in rings and in letter sets: a year without a repeat. */
 export const RING_PACK_MIN = 366;
 export const RING_TRIES = 300;

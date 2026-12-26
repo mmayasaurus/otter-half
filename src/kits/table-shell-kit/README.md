@@ -57,8 +57,12 @@ function View(p: ViewProps<Pile, Take, Took>) {
 4. Propose illegal attempts too: the shell shows `game.explainIllegal(...)`. `why(line)` says why not, `say(line)` is neutral.
 5. Multi-step turns (`layout.multiStep`) keep their steps in the View and propose the whole turn on every change. When
    `proposed` goes from a move to `null`, clear them. With `multiStep` the shell does not check `legal` first.
+   Proposing the same turn again only replaces the proposal. Where a second tap on the same thing means "yes", say so:
+   `propose(m, { repeat: 'commit' })` plays it (not when the move reveals something or Comfort says "always ask").
 6. A move for which `game.reveals` is true is not shown until the server has it: `view` stands still and `playing` is null
    while `session.busy`. Draw the wait as a wait, never as a value.
+   A forced move the table played for me comes right after my partner's move, as a commit of its own in `playing`, and the
+   shell says "Only one move there, so the table played it for you."
 7. Do not draw names, scores, whose go it is, or Play/Undo buttons. Do not assume `me` is seat 0.
 8. Fit the box: size boards with `min(100%, var(--table-view-h))`. At 360 × 640 with chips and buttons the box is 436 px high.
 
@@ -163,6 +167,7 @@ Matches, results, Our Rules and comfort belong to core; the shell writes no docu
 - The stake in the chip row is a label, not a button (4.5): 44 px do not fit into a row of 24. It opens from the menu.
 - "Back to the games" and "Look at the board" on the result card are quiet buttons under Rematch, and "Change level" stands
   beside "Play again", so that all of them fit without scrolling.
+- When the history takes too long, the postcard still comes and Replay appears as soon as the moves are there.
 - The bot's worker starts with practice, and otherwise with the first question for the Tide: a match between two people
   never starts one.
 - The partner who says "Sure" to a take-back reads "Robin has that one back."; the spec has words for the asker only.

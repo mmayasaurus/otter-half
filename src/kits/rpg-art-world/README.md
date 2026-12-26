@@ -123,7 +123,7 @@ Leave `b` out when there is no second hero yet. The camp fits a 3:2 frame.
 | `MAIN_LINES` | nine `{ index, from, to }`; line `i` is lit by chapter `i` |
 | `starSlot(i)` | one of ten places in the sky |
 | `knotStage(tangle)` | 0 to 3: how tight the top-knot is |
-| `WORLD_ART_IDS`, `WORLD_ART_PLANNED`, `hasWorldArt(id)` | 78 drawn ids, 24 planned ones |
+| `WORLD_ART_IDS`, `WORLD_ART_PLANNED`, `hasWorldArt(id)` | 108 drawn ids; the planned list is empty today |
 | `describeLooseEnd`, `describeSnarl`, `describeNpc`, `describeBackdrop`, `describeWorldMap`, `describeCamp`, `describeFray`, `describeRopewalk` | the text each picture announces |
 
 ```ts
@@ -171,8 +171,7 @@ islander, Pebble Harbor's colours. In development it says so once per id in the 
 - **Tied islands** keep their emblem a little higher, with the knot dot under it instead of on top of it.
 - **The Overgrowth** has its lit window in a hut that shows between the fronds.
 - **Anchors** in `families.ts` were tuned by eye; a few moved further than 3 units.
-- **78 ids, not 73.** The five objects `rpg-content` already uses (umbrella, key, kettle, alarm, thinker) moved from the
-  planned list to the drawn one, at its request (`docs/requests/rpg-content--art-ids.md`).
+- **Turtles** are a local species of their own (`folk-turtle-1..4`): two islanders of the packs are sea turtles.
 - **Tap areas** on the map and in the Ropewalk have a radius of 25 units, not 22, so they are 44 px on a 360 px phone.
 - **Badges** stand higher than y 4 where a hat or top-knot needs the room; they may reach above the figure's box.
 - **The Rumor and the Overgrowth** draw only their outer ring in as a wind-up nears. The inner one would cover the middle.
@@ -181,5 +180,6 @@ islander, Pebble Harbor's colours. In development it says so once per id in the 
 - **Rain and snow** fall in pairs, so a stormy field with a Snarl off balance stays within the 24 running loops.
 - Ropewalk levels 4 and 5 show level 3's art with the right number of pips, as the spec asks for v1.
 
-Not drawn yet (the spec's "later" list): Snarls 5 to 9 and their centres, Hale and Hartley, newt,
-seal and angler locals, landmarks for regions 4 to 9, Ropewalk art for levels 4 and 5.
+Size: 46.7 KB gzipped without the gallery (bundled alone, minified; React, `@/core` and `rpg-art` left out), of the 50 KB the spec allows.
+
+Not drawn yet (the spec's "later" list): landmarks for regions 4 to 9, Ropewalk art for levels 4 and 5.

@@ -61,7 +61,65 @@ const docsOf = (page, token, coll) => page.evaluate(async ([t, c]) => {
   return (await res.json()).docs.filter((d) => d.data);
 }, [token, coll]);
 
-export default async function ({ a, b, pair, shot, step, expect, reload, goto, allowErrors, log }) {
+/** node scripts/play.mjs table-gin-rummy --unpaired */
+async function alone({ a, shot, step, expect, reload, allowErrors, log }) {
+  allowErrors(...NETWORK);
+  const settled = () => expect(a.locator('[data-tc-away], [data-fx]')).toHaveCount(0);
+  const mayDraw = () => pileButton(a, 'stock').filter({ hasText: 'Draw' });
+  const lay = () => button(a, /^Lay it down/);
+  await step('alone: practice is there, and the partner part says what it needs', async () => {
+    await expect(a.getByRole('radio', { name: 'Surge' })).toBeVisible();
+    await shot('alone');
+  });
+  for (const level of ['Ripple', 'Swell', 'Surge']) {
+    await step(`alone, in flight mode: ${level} answers three goes`, async () => {
+      if (await button(a, 'Start fresh').isVisible()) {
+        await tap(a, 'Start fresh');
+        await a.getByRole('dialog').getByRole('button', { name: 'Start fresh' }).click();
+      }
+      await a.getByRole('radio', { name: level }).click();
+      await tap(a, 'Start');
+      await expect.poll(async () => (await hand(a)).length).toBe(10);
+      await a.context().setOffline(true);
+      for (let go = 0; go < 3; go++) {
+        await expect.poll(async () => (await test(a, 'gin-pass').count()) + (await mayDraw().count())).toBeGreaterThan(0);
+        if (await test(a, 'gin-pass').count()) {
+          await settled();
+          await test(a, 'gin-pass').click();
+          await expect(test(a, 'gin-pass')).toHaveCount(0);
+        }
+        await expect(mayDraw()).toBeVisible();
+        await settled();
+        await pileButton(a, 'stock').click();
+        await expect.poll(async () => (await hand(a)).length).toBe(11);
+        await settled();
+        await zone(a, 'hand').locator(`[data-tc-card="${shedBest(await hand(a), null).card}"]`).click({ position: { x: 12, y: 14 } });
+        const t = Date.now();
+        await lay().click();
+        await expect.poll(async () => (await hand(a)).length).toBe(10);
+        await expect(mayDraw()).toBeVisible();
+        log(`${level}: my go again after ${Date.now() - t} ms`);
+      }
+      await shot(level.toLowerCase());
+      await a.context().setOffline(false);
+      await a.waitForTimeout(2500);
+      if (level === 'Surge') {
+        const had = await hand(a);
+        await reload(a);
+        await expect.poll(() => hand(a)).toEqual(had);
+      }
+      await tap(a, 'Back');
+      await expect(button(a, 'Carry on')).toBeVisible();
+    });
+  }
+}
+
+export default async function (kit) {
+  const { a, b, pair, shot, step, expect, reload, goto, allowErrors, log } = kit;
+  if (!b) {
+    await alone(kit);
+    return;
+  }
   const fits = async (p) => {
     const over = await p.evaluate(() => {
       const el = document.scrollingElement;
@@ -356,8 +414,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
   await step('practice with the network off, by keyboard, and after a reload', async () => {
     allowErrors(...NETWORK);
     await goto(a, '/f/table-gin-rummy?new=1&mode=solo&preset=one-hand');
-    await a.getByRole('radio', { name: /Ripple/ }).click();
-    await tap(a, 'Start');
+    const sheet = a.getByRole('dialog');
+    await sheet.getByRole('radio', { name: /Ripple/ }).click();
+    await sheet.getByRole('button', { name: /^Start/ }).click();
     await expect.poll(async () => (await hand(a)).length).toBe(10);
     await expect(canDraw(a)).toBeVisible();
     await a.context().setOffline(true);

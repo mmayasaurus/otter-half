@@ -4,7 +4,7 @@ import { db, now, useCollection, useConnection, useDoc, useSession } from '@/cor
 import { useToday } from '@/core/services';
 import { getVariant } from './catalog';
 import { SealedPairError } from './errors';
-import { holdTarget, isFresh, shownBest, stillSealed } from './logic/bests';
+import { heldBack, holdTarget, isFresh, shownBest } from './logic/bests';
 import type { BestDoc } from './logic/bests';
 import { DEFAULT_COMFORT } from './logic/comfort';
 import { openChallenges } from './logic/challenge';
@@ -79,7 +79,7 @@ export function useBeatPings(): [boolean, (on: boolean) => void] {
 
 // ---------------------------------------------------------------- bests, rivalry, records
 
-/** Is the partner's best the result of a dip that is still sealed on this phone? Reading counts as sealed. */
+/** Is the partner's best the result of a dip I have not seen yet, sealed or waiting to be opened? Reading counts as sealed. */
 function useHeld(best: Partial<BestDoc> | null | undefined): boolean {
   const { meId, partnerId } = useKit();
   const today = useToday();
@@ -89,9 +89,13 @@ function useHeld(best: Partial<BestDoc> | null | undefined): boolean {
   const mine = useDoc<SealedData<unknown>>(C.sealed, hold && meId ? sealedId(key, meId) : null);
   const theirs = useDoc<SealedData<unknown>>(C.sealed, hold && partnerId ? sealedId(key, partnerId) : null);
   const header = useDoc<ChallengeDoc>(C.challenges, target?.kind === 'challenge' ? target.id : null);
+  const raftDay = target?.kind === 'daily' ? target.raftDay : undefined;
+  const pin = useDoc<DayDoc>(dailyCollection(raftDay ?? today), raftDay ?? null);
   if (!hold) return false;
-  if (mine.loading || theirs.loading || header.loading) return true;
-  return stillSealed(target, pairView(mine.doc, theirs.doc), { today, challengeOpen: header.data?.status === 'open' });
+  if (mine.loading || theirs.loading || header.loading || pin.loading) return true;
+  return heldBack(hold, {
+    pair: pairView(mine.doc, theirs.doc), reader: meId, today, now: now(), day: pin.data, duel: header.data,
+  });
 }
 
 /**

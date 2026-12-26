@@ -17,7 +17,7 @@ export interface Bump { id: number; gain: Pair }
 
 interface RowProps {
   seat: SeatNo; player: MatchPlayer; mine: boolean; name: string; colours: readonly number[]; color: string; value: number;
-  bump: Bump | null; calm: boolean; won: boolean; tied: boolean; cheer: number;
+  bump: Bump | null; calm: boolean; won: boolean; tied: boolean; cheer: number; ended: boolean;
 }
 
 const share = (n: number): number => Math.min(100, (n / TARGET) * 100);
@@ -33,12 +33,12 @@ function Crest({ color, bob, calm }: { color: string; bob: number; calm: boolean
   );
 }
 
-function Row({ seat, player, mine, name, colours, color, value, bump, calm, won, tied, cheer }: RowProps) {
+function Row({ seat, player, mine, name, colours, color, value, bump, calm, won, tied, cheer, ended }: RowProps) {
   const row = useRef<HTMLDivElement>(null);
   const count = useRef<HTMLSpanElement>(null);
   const shown = useCountUp(value, calm, () => sfx.play('tick', { volume: 0.25 }));
   const left = TARGET - value;
-  const near = left > 0 && left <= NEAR;
+  const near = !ended && left > 0 && left <= NEAR;
   const gain = bump?.gain[seat] ?? 0;
   useEffect(() => {
     if (gain > 0) floatText(`+${gain}`, count.current, { color: 'var(--oh-ink)' });
@@ -103,7 +103,7 @@ function Row({ seat, player, mine, name, colours, color, value, bump, calm, won,
   );
 }
 
-export function TideMeters({ players, mySeat, nameOf, colours, colors, meters, bump, calm, winner, cheer }: {
+export function TideMeters({ players, mySeat, nameOf, colours, colors, meters, bump, calm, ended, winner, cheer }: {
   players: [MatchPlayer, MatchPlayer];
   /** The seat drawn first, as "mine". */
   mySeat: SeatNo;
@@ -114,7 +114,9 @@ export function TideMeters({ players, mySeat, nameOf, colours, colors, meters, b
   meters: Pair;
   bump: Bump | null;
   calm: boolean;
-  /** Set while the finish plays. */
+  /** The match is over and the last swap has settled. */
+  ended: boolean;
+  /** Set once the finish has played on this screen. */
   winner: SeatNo | 'draw' | null;
   /** Goes up by one each time the other side sends me a gift: my otter hops. */
   cheer: number;
@@ -125,7 +127,7 @@ export function TideMeters({ players, mySeat, nameOf, colours, colors, meters, b
       {order.map((seat) => (
         <Row
           key={seat} seat={seat} player={players[seat]} mine={seat === mySeat} name={nameOf(seat)} colours={colours[seat]} color={colors[seat]}
-          value={meters[seat]} bump={bump} calm={calm} won={winner === seat} tied={winner === 'draw'} cheer={seat === mySeat ? cheer : 0}
+          value={meters[seat]} bump={bump} calm={calm} won={winner === seat} tied={winner === 'draw'} ended={ended} cheer={seat === mySeat ? cheer : 0}
         />
       ))}
     </div>

@@ -167,6 +167,26 @@ describe('planPatternChange', () => {
     expect(never('2026-07-03', running)).toMatchObject({ mode: 'split', until: '2026-06-18', day: '2026-07-03', repeat: null });
     expect(never('2026-06-05', running)).toMatchObject({ mode: 'split', day: '2026-06-19', repeat: null });
   });
+  it('never plans a day that has gone', () => {
+    // Tuesday the 16th: Fridays become Mondays from the opened day on. Monday the 15th is over, so it starts on the 22nd.
+    const weekdays = planPatternChange(ev, [], { occDay: '2026-06-19', day: '2026-06-15', endDay: null, repeat: weekly('2026-06-01', [1]) }, running);
+    expect(weekdays).toMatchObject({ mode: 'split', until: '2026-06-18', day: '2026-06-22', repeat: { weekdays: [1], anchor: '2026-06-22' } });
+    const fortnight = planPatternChange(ev, [], { occDay: '2026-06-19', day: '2026-06-15', endDay: '2026-06-16', repeat: weekly('2026-06-01', [1], 2) }, running);
+    expect(fortnight).toMatchObject({ mode: 'split', day: '2026-06-29', endDay: '2026-06-30', repeat: { every: 2, anchor: '2026-06-29' } });
+    const m: Rule = { mode: 'schedule', every: 1, unit: 'month', monthDay: 20, anchor: '2026-05-20' };
+    const monthly = planPatternChange(event('m', { day: '2026-05-20', repeat: m }), [], { occDay: '2026-06-20', day: '2026-06-02', endDay: null, repeat: { ...m, monthDay: 2, anchor: '2026-05-02' } }, running);
+    expect(monthly).toMatchObject({ mode: 'split', day: '2026-07-02' });
+    const early = planPatternChange(event('s', { day: '2026-06-19', repeat: weekly('2026-06-19', [5]) }), [], { occDay: '2026-06-19', day: '2026-06-15', endDay: null, repeat: weekly('2026-06-15', [1]) }, running);
+    expect(early).toMatchObject({ mode: 'place', day: '2026-06-22' });
+    const once = planPatternChange(ev, [], { occDay: '2026-06-05', day: '2026-06-02', endDay: null, repeat: null }, running);
+    expect(once).toMatchObject({ mode: 'split', day: '2026-06-16', repeat: null });
+  });
+  it('leaves today alone once you both said yes to it', () => {
+    const yes = [exception('s', '2026-06-12', {}, { happenedAt: 5 })];
+    const change = (list: typeof yes) => planPatternChange(ev, list, { occDay: '2026-06-12', day: '2026-06-13', endDay: null, repeat: weekly('2026-06-06', [6]) }, '2026-06-12');
+    expect(change([])).toMatchObject({ mode: 'split', until: '2026-06-11', day: '2026-06-13' });
+    expect(change(yes)).toMatchObject({ mode: 'split', until: '2026-06-18', day: '2026-06-20', resets: [] });
+  });
   it('has nothing to move once a series is over', () => {
     const over = event('s', { day: '2026-06-05', repeat: weekly('2026-06-05', [5], 1, '2026-06-12') });
     expect(planPatternChange(over, [], { occDay: '2026-06-12', day: '2026-06-13', endDay: null, repeat: weekly('2026-06-06', [6]) }, running)).toEqual({ mode: 'finished' });

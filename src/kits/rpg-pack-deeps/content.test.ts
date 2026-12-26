@@ -294,9 +294,17 @@ describe.runIf(ids.includes('ch9'))('after the finale', () => {
       for (const id of [...pools.untangle!, ...pools.knotty!]) expect([id, index.encounter(id).snarl, index.encounter(id).lootTableId === 'ch8-loot-found']).toEqual([id, undefined, false]);
     }
   });
+  it('draws the things that used to be stand-ins as what they are', () => {
+    const artOf = (id: string) => [...packs.flatMap((p) => p.items ?? []), ...packs.flatMap((p) => p.looseEnds ?? [])].find((x) => x.id === id)?.art;
+    const now = { 'ch7-it-mitts': 'gear-mittens-ink', 'ch7-it-knob-n': 'gear-doorknob-brass', 'ch8-it-diving-boots': 'gear-boots-ink', 'ch8-it-umbrella': 'gear-umbrella-faded',
+      'ch8-it-found-whistle': 'gear-whistle-plain', 'ch8-it-found-rope': 'gear-rope-end-faded', 'ch9-it-second-cup': 'gear-cup-copper', 'ch8-le-unclaimed-trunk': 'le-left-behinds-trunk' };
+    expect(Object.fromEntries(Object.keys(now).map((id) => [id, artOf(id)]))).toEqual(now);
+  });
   it('has the ids that features look up', () => {
     for (const id of [...Object.values(DEEPS.farLoot)]) expect(index.lootTable(id).id).toBe(id);
     for (const id of [...Object.values(DEEPS.unsaid), ...Object.values(DEEPS.finale)]) expect(index.scene(id).id).toBe(id);
+    expect(packs.map((p) => [p.chapter.unsaid?.later, p.chapter.finale?.latePaw]))
+      .toEqual([[undefined, undefined], [DEEPS.unsaid.later, undefined], [undefined, DEEPS.finale.tieup]]);
     expect(packs.flatMap((p) => p.twins!.map((t) => t.id))).toEqual([...DEEPS.twins]);
     expect(packs.map((p) => p.region.id)).toEqual(Object.values(DEEPS.regions));
   });

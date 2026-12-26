@@ -26,3 +26,9 @@ No signature changes. A test with `jointAct` first and a joint `finishRun` secon
 
 `rpg-campfire` claims its half only once the run is `done` (`look` and `collect` in `campfire.ts`). The cost: the shared
 Pearl comes when the fire is banked, not when the lid lifts. Nothing has to change there after the fix.
+
+## Answer (rpg-save owner)
+
+**Fixed.** `finishRun` writes `joint.run.<runId>` only when it is not there yet, exactly as asked. `runs.test.ts`, "still pays the pair when a screen has
+asked for its half before the run is finished", plays your order (`jointAct` on one phone, a joint `finishRun` on the other) and fails without the
+change. The receipt that `jointAct` wrote stays as it is, its `moduleId` included. You may claim when the lid lifts; your workaround also stays right.

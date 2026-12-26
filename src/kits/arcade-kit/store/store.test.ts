@@ -239,6 +239,33 @@ describe('a best set by a sealed dip', () => {
     expect(w.server.data('arcade-kit.ghosts', `best.${GAME}.sprint.memberA`)).toBeUndefined();
   });
 
+  it('is not told by the stand-in of the next best while the partner has not opened the shells', async () => {
+    const w = await twoPhones(NOON);
+    const best = () => w.server.data<{ score: number; prev?: { score: number }; before?: { score: number } }>('arcade-kit.bests', `${GAME}.sprint.memberA`)!;
+    const duel = async (score: number, seed: number) => {
+      const { id } = await send(w, w.a, { seed });
+      await answer(w, w.a, id, score, { seed });
+      return id;
+    };
+    await settled(w, w.a.submitRun(run(500)));
+    const one = await duel(800, 5);
+    await answer(w, w.b, one, 400);
+    await duel(900, 6);
+    expect(best()).toMatchObject({ score: 900, prev: { score: 500 } }); // 800 is still under Jo's unopened shell
+    w.b.markChallengeSeen(one);
+    await w.pass(1000);
+
+    // Once they have opened it, the result is no secret any more.
+    const two = await duel(1000, 7);
+    await answer(w, w.b, two, 400, { seed: 7 });
+    await settled(w, w.a.submitRun(run(1100)));
+    expect(best()).toMatchObject({ score: 1100, before: { score: 500 } });
+    w.b.markChallengeSeen(two);
+    await w.pass(1000);
+    await duel(1200, 8);
+    expect(best()).toMatchObject({ score: 1200, prev: { score: 1100 } });
+  });
+
   it('comes out when the challenge drifts', async () => {
     const w = await twoPhones(NOON);
     const { id } = await send(w, w.a);
@@ -522,6 +549,13 @@ describe('the daily dip (checklist 13, 14)', () => {
     expect(ra.pairScore).toBeGreaterThanOrEqual(20);
     expect(books(w)).toEqual({ knots: 0, together: 1, wins: 0, ties: 0, coop: 0 });
     expect(w.server.data('arcade-kit.daily.2026', '2026-12-23')).toMatchObject({ both: true });
+
+    // Each phone remembers for itself that the shells have been opened.
+    expect([ra.unopened, rb.unopened]).toEqual([true, true]);
+    w.a.markDailySeen('2026-12-23');
+    await w.pass(1000);
+    expect([w.a, w.b].map((p) => p.readDaily('2026-12-23')!.unopened)).toEqual([undefined, true]);
+    expect(w.server.data('arcade-kit.daily.2026', '2026-12-23')).toMatchObject({ both: true, seen: { memberA: true } });
     noErrors(w);
   });
 
@@ -541,6 +575,20 @@ describe('the daily dip (checklist 13, 14)', () => {
     expect(w.server.data('arcade-kit.daily.2026', '2026-12-23')!.both).toBeUndefined();
     expect([pearls(), inbox(w).length]).toEqual([before, notes]);
     noErrors(w);
+  });
+
+  it('remembers an opening that comes before anybody has written the day down', async () => {
+    const w = await twoPhones(NOON);
+    await dip(w, w.a, 5000);
+    await dip(w, w.b, 7000);
+    // As after a whole day offline: both sides are there, the day document is not.
+    await settled(w, w.a.phone.sdk().db.del('arcade-kit.daily.2026', '2026-12-23'));
+    w.a.markDailySeen('2026-12-23');
+    await w.pass(2000);
+    const day = w.server.data<Record<string, unknown>>('arcade-kit.daily.2026', '2026-12-23')!;
+    expect(day).toMatchObject({ both: true, seen: { memberA: true } });
+    expect(day.gameId).toBeTruthy();
+    expect(w.a.readDaily('2026-12-23')!.unopened).toBeUndefined();
   });
 
   it('counts a run that crossed midnight', async () => {

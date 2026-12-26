@@ -306,7 +306,12 @@ test('an ordinary untangling can be settled with the basic move alone', () => {
 /** What one use of a move takes from an unguarded hero, at its unluckiest, as the engine counts it. */
 const blow = (power: number, foePower: number, ward: number): number =>
   Math.floor((Math.floor((Math.floor((power * foePower) / 100) * 100) / (100 + ward)) * 110) / 100);
-const powerOf = (move: MoveDef): number => move.effects.reduce((n, e) => n + (e.op === 'hit' ? e.power * (e.hits ?? 1) : 0), 0);
+const hitOf = (move: Pick<MoveDef, 'effects'>): number => move.effects.reduce((n, e) => n + (e.op === 'hit' ? e.power * (e.hits ?? 1) : 0), 0);
+/** A copied hit has no effects of its own. A mimic gives a hero 60 percent of that hero's own hardest skill, between 40 and 150, as the engine
+ * does; a "same again" is the hardest of the foe's other moves and a fifth more. */
+const powerOf = (move: MoveDef, others: MoveDef[], heard: number): number =>
+  move.drivenBy === 'mimic' ? Math.min(150, Math.max(40, Math.ceil(heard * 0.6)))
+  : move.drivenBy === 'adapts' ? Math.ceil(Math.max(0, ...others.map(hitOf)) * 1.2) : hitOf(move);
 /** Everything a Loose End can do in a round: its rules, and the Commotion a fuse ends in. */
 function movesOf(id: Id): Id[] {
   const def = index.looseEnd(id);
@@ -321,12 +326,13 @@ test('nothing can fold a hero in one round', () => {
       const s = startBattle(e, gateParty(index, e.level, a, b), index, 'safe');
       const heroes = s.units.filter((u) => u.side === 'hero');
       for (const h of heroes) {
-        const from = (use: Id, foePower: number) => (100 * blow(powerOf(index.move(use)), foePower, h.ward)) / h.maxHp;
+        const heard = Math.max(100, ...(h.skillIds ?? []).map((id) => hitOf(index.skill(id))));
+        const from = (use: Id, foePower: number, uses: Id[] = []) => (100 * blow(powerOf(index.move(use), uses.map((id) => index.move(id)), heard), foePower, h.ward)) / h.maxHp;
         let sum = 0;
         for (const u of s.units.filter((x) => x.side === 'foe')) {
           const snarl = u.kind === 'snarl' ? index.snarl(u.defId) : undefined;
           const uses = snarl ? snarl.phases.flatMap((p) => p.ai.map((o) => o.use)) : movesOf(u.defId);
-          sum += Math.max(...uses.map((use) => from(use, u.power)));
+          sum += Math.max(...uses.map((use) => from(use, u.power, uses)));
           for (const p of snarl?.phases ?? []) windUp = Math.max(windUp, from(p.knots.effectId, u.power));
         }
         all = Math.max(all, sum);

@@ -21,6 +21,8 @@ export interface Lists {
   partner: Member | null;
   today: LocalDay;
   weekStartsOn: 0 | 1;
+  /** text at 150% or more: rows give up their columns so that names stay whole */
+  large: boolean;
   act: Actions;
 }
 export const ListsContext = createContext<Lists | null>(null);

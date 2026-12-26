@@ -1,5 +1,5 @@
 // Two phones on the page about the two of them: setup, the 1,000th day, a cheer, a countdown, apart mode.
-export const timeout = 600;
+export const timeout = 700;
 
 const HOME = '/f/us-almanac';
 

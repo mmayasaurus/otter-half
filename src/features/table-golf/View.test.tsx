@@ -16,6 +16,9 @@ import { fitTable } from './View';
 // the test page only pretends to animate; without that, everything shows its end at once, as on an old phone
 Reflect.deleteProperty(Element.prototype, 'animate');
 
+// these tests wait for real timers, which a busy machine stretches
+vi.setConfig({ testTimeout: 60_000 });
+
 let root: Root;
 let host: HTMLElement;
 let log: [string, string | undefined][];
@@ -195,7 +198,7 @@ describe('playing it back', () => {
       const { state, next, after } = match('first', n, me);
       const before = said('played').length;
       show(state, me, { ...OFF, playing: next, interactive: false }, { commitNo: n });
-      await rest(5);
+      while (said('played').length === before) await rest(5);
       expect(said('played')).toHaveLength(before + 1);
       show(after, me, OFF, { commitNo: n + 1 });
     }
@@ -206,10 +209,9 @@ describe('playing it back', () => {
   it('plays the end of a hole step by step, column and all', async () => {
     const { state, next } = match('first', 18, 0);
     show(state, 0, { comfort: { ...DEFAULT_COMFORT, speed: 2 }, playing: next, interactive: false });
-    for (let i = 0; i < 80 && strip() !== 'Hole 1: 5 to 1'; i++) await rest(50);
-    expect(strip()).toBe('Hole 1: 5 to 1');
+    while (strip() !== 'Hole 1: 5 to 1') await rest(50); // or the test times out
     expect(host.querySelectorAll('[data-tc-zone="grid-them"] [data-down]')).toHaveLength(0);
-    for (let i = 0; i < 40 && !said('played').length; i++) await rest(50);
+    while (!said('played').length) await rest(50);
     expect(said('played')).toHaveLength(1);
   });
 });

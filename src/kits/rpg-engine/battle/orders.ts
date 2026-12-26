@@ -312,6 +312,8 @@ export function validateOrders(o: StandingOrders, hero: HeroBuild, maxRules: num
     if (closed) add('after-always');
     if (r?.use === 'rally') {
       if (r.target !== 'partner') add('rally-needs-partner');
+    } else if (isAuto(r?.use)) {
+      if (!autoFits(r.use, r.target)) add('bad-target');
     } else if (r?.use !== 'basic' && r?.use !== 'guard') {
       const d = typeof r?.use === 'string' ? skillDef(c, r.use) : undefined;
       if (!d) add('unknown-move');
@@ -323,6 +325,10 @@ export function validateOrders(o: StandingOrders, hero: HeroBuild, maxRules: num
   });
   return out;
 }
+
+/** `auto:protect` reads whom to look after; every other selector ends on a Loose End. */
+const autoFits = (use: AutoUse, rule: TargetRule): boolean =>
+  (use === 'auto:protect' ? rule === 'self' || rule === 'partner' : FOE_RULES.includes(rule));
 
 /** The target rule only matters for moves with a choice; the others accept any known one. */
 function targetFits(kind: SkillDef['target'], rule: TargetRule): boolean {

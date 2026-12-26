@@ -203,7 +203,7 @@ export const S = {
   'trade.title': 'Barnaby Crank',
   'trade.shell': 'Today\'s shell: {shell}, mostly',
   'trade.pairs': 'Barnaby deals in pairs: every price buys one for each of you.',
-  'trade.each': 'one each',
+  'trade.each': '{n|one|#} each',
   'trade.left': '{n|Sold out|One left|# left}',
   'trade.back': 'Brought back',
   'trade.buy': 'Buy, {n|one Shell|# Shells}',

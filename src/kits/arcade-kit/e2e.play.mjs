@@ -138,6 +138,17 @@ export default async function ({ a, b, shot, step, expect, baseUrl, allowErrors 
     await until('both daily reveals', async () => (await open(a)) && (await open(b)));
     await shot('daily-both');
     await Promise.all([home(a), home(b)]);
+    // B's 600 is a new best and A's phone has it, but A has not opened the day yet: the lobby may tell neither.
+    await until('the shells are ready', async () => (await text(a, 'ak-dip-card')).includes('ready to open'));
+    const early = await a.locator('body').innerText();
+    expect([early.includes('Pair score'), early.includes('600'), early.includes('400')]).toEqual([false, false, true]);
+    await shot('daily-unopened');
+    for (const page of [a, b]) {
+      await id(page, 'ak-dip-card').click();
+      await see(page, 'ak-daily-result');
+    }
+    await Promise.all([home(a), home(b)]);
+    await until('B\'s best on A', async () => (await a.locator('body').innerText()).includes('600'));
     await until('the same pair score', async () => (await text(a, 'ak-dip-card')).includes('Pair score'));
     const pair = async (page) => /Pair score \d+/.exec(await text(page, 'ak-dip-card'))?.[0];
     expect(await pair(b)).toBe(await pair(a));

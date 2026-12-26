@@ -203,6 +203,7 @@ describe('welcome back (4.14)', () => {
     await click(byText('Got it'));
     expect(myDoc().welcomeDay).toBeNull();
     await act(async () => root.render(null));
+    resetWelcome();
     await mount({}, { me: { lastOpenDay: '2026-06-09', welcomeDay: '2026-06-09' } });
     expect($('[data-testid=welcome-fallback]')).toBeNull();
     expect(myDoc()).toMatchObject({ lastOpenDay: DAY, welcomeDay: null });

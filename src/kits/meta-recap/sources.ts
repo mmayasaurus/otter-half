@@ -1,6 +1,6 @@
 // The live Services: the calls this kit makes into its sibling kits, all through their facades.
 import { feed, type FeedItem } from '@/core/feed';
-import { fetchDayRecords, localDay } from '@/core/days';
+import { fetchDayRecords, localDay, sharedLoopsPaused, shouldHoldAppNotice } from '@/core/days';
 import { bumpStat, keepsakes } from '@/core/keepsakes';
 import { notify } from '@/core/notify';
 import { rewards } from '@/core/rewards';
@@ -32,6 +32,8 @@ export const liveServices: Services = {
   untuckCard: (cardId) => keepsakes.tuckCard(cardId, false),
   post: (post) => feed.post({ ...post, moduleId: MODULE_ID, actors: 'raft' }),
   async notice(notice) {
+    // The report waits on home without a notice while one of us is ashore.
+    if (shouldHoldAppNotice(notice.kind) || (notice.kind === 'report.ready' && sharedLoopsPaused())) return;
     await notify.send({ ...notice, to: 'both', cls: 'app', moduleId: MODULE_ID });
   },
   resolveNotice: (tag) => notify.resolve(tag, { for: 'me' }),

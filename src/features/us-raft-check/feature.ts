@@ -14,6 +14,7 @@ export default defineFeature({
   minutes: [5, 20],
   soloPlay: 'prepare',
   offlineSolo: true,
+  showsConnection: true,
   needsPartner: false,
   tags: ['conversation', 'weekly', 'cozy'],
   description:

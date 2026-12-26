@@ -14,6 +14,7 @@ table is enough, and the other phone mirrors it by itself. Spec: `docs/specs/us/
 | `App.tsx` | Routes |
 | `Shelf`, `Setup`, `SessionScreen` → `Player` / `Recap`, `RandomCard`, `CardView`, `Hearts`, `Settings` | The screens |
 | `TalkOverlay.tsx`, `FinishSheet.tsx` | "We're talking" and blowing the lantern out |
+| `useCards`, `useCouple`, `useSwipe`, `useWakeLock`, `useSaveForLater` | Fetching packs (and again when back online), who we are, gestures, screen lock, the two "save" items |
 | `parts/` | Lantern art, flame row, heart row, arc strip, deck tiles, house rules, consent sheets |
 
 Data: `us-decks.sessions` (one document per evening), `.hearts` (one per card and person), `.progress` (one per pack).
@@ -38,8 +39,8 @@ Cards themselves live in the prompt kit's deal documents; a session keeps a snap
   dealt fewer than planned.
 - The recap covers cards whose topic is now switched off for the reader, or that were retired, with "Show me anyway".
 - A session whose deal came back empty ends as `empty` and offers topics, writing and the shelf, not a recap.
+- On a recap, both hearts can be lit only on the phone that hosted a one-phone evening. Anywhere else I light my own.
 - "Look again" on an exhausted random pile draws once more, for the case that a topic was opened in the meantime.
-- Keyboard and switch users finish through a question instead of the two holds.
 
 ## Known gaps
 

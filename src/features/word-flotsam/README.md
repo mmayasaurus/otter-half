@@ -41,7 +41,7 @@ Things worth knowing before a change:
 - After a write, move on with `useArrive`, not `nav.go`: it does nothing once the player has left the screen. Anything
   that acts on something being *absent* goes through `useSettled`.
 - The number of common words per length is stored with the rack, so both phones draw the same tide chart.
-- In development builds `window.__flotsam` and `window.__flotsamKnot` give answers away, and `/solo?clock=14` shortens
+- In development builds `window.__flotsam` and `window.__flotsamKnot` give answers away, and `/solo?clock=20` shortens
   Solo clocks. They are for `e2e.play.mjs` and do nothing in production builds.
 
 ## Where it differs from the spec, and why
@@ -58,6 +58,8 @@ Things worth knowing before a change:
 - **Banked rounds** show the words that got away: nobody is going to play them any more.
 - **Extra fields**: `seenAt` and `fromSolo` on a run document; `best`, `words`, `swept`, `deep` and `reported` on a Solo
   summary.
+- **The bucket** of found words is two rows high on a short phone and grows on a taller one.
+- **Send as a challenge** sits inside the card with my result, above the "meanwhile" list, so it is on the first screen.
 - **The live countdown** is the Live kit's lobby, with both otters in it; there is no second scene of our own.
 
 ## Known gaps

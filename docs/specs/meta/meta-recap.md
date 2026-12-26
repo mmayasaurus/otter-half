@@ -906,6 +906,8 @@ deterministic tag makes a repeat harmless):
 | `report.ready` | "This week's Tide Report is in" | `/report/{week}` | `report:{week}` |
 | `recap.first-season` | "A keepsake of your first season is ready" | `/report/first-season` | `first-season` |
 
+While either partner is ashore, `report.ready` is not sent to anyone and not queued; the report itself waits on home.
+
 **Notification budget.** These ride in the daily bottle like any class-C news and add no push of their own. On a
 day whose bottle holds one of these kinds, the digest push uses that notice's title as its headline instead of
 the generic bottle line, and still counts as that day's single class-C push (1 a day, 5 a week): the Tide Report

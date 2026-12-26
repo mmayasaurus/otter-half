@@ -38,7 +38,12 @@ export function RecapGate({ game, words, base }: { game: GameHandle; words: Tile
   useEffect(() => {
     if (early) nav.go(base, { replace: true });
   }, [early, nav, base]);
-  if (game.phase !== 'ready' || !game.view || early) return <Shore phase={game.phase === 'ready' ? 'loading' : game.phase} />;
+  if (game.phase !== 'ready' || !game.view || early) {
+    const putAway = async () => {
+      if (await game.resign()) nav.go('/', { replace: true });
+    };
+    return <Shore phase={game.phase === 'ready' ? 'loading' : game.phase} busy={game.busy} onPutAway={() => void putAway()} />;
+  }
   return <Recap key={game.id} game={game} view={game.view} words={words} base={base} />;
 }
 

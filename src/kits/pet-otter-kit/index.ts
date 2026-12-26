@@ -19,9 +19,9 @@ export {
 } from './profile';
 export { Otter } from './Otter';
 export { OtterAvatar } from './OtterAvatar';
-export { OtterPair } from './OtterPair';
+export { OtterPair, holdPlace } from './OtterPair';
 export { FloatBackdrop } from './FloatBackdrop';
-export { OtterCreator } from './OtterCreator';
+export { OtterCreator, loadCreator } from './OtterCreator';
 export { OtterReaction } from './OtterReaction';
 export { StageBadge, TraitBars } from './badges';
 export { OTTER_CALLS, playOtterCall } from './calls';

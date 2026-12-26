@@ -208,5 +208,7 @@ export const CREATOR_TEXT = {
   twinning: 'Twinning with {name}',
   emptyName: 'Every otter answers to something. Even "Pip" will do.',
   longName: 'A little long for a name tag. Sixteen characters at most.',
+  missing: 'The combs and brushes need a connection the first time.',
+  tryAgain: 'Try again',
   badPronouns: 'Each pronoun needs 1 to 12 letters (apostrophes and hyphens are fine).',
 } as const;

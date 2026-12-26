@@ -16,6 +16,7 @@ import { openScouts } from '../logic/done';
 import { SETTING } from '../store';
 import type { Idea } from '../types';
 import { MyYeses } from './MyYeses';
+import '../dates.css';
 
 const keyOf = (c: Idea): string => c.id;
 const describe = (c: Idea): string => c.title;
@@ -111,9 +112,9 @@ export function Deck({ scout }: { scout: string | null }): ReactElement {
           <ol aria-label={`Handful: ${hand.voted.length} of ${hand.ids.length} looked at`} className="flex gap-1.5">
             {hand.ids.map((id, i) => <li key={id} aria-hidden="true" className={cx('size-2 rounded-pill transition-colors duration-200', i < hand.voted.length ? 'bg-tone' : 'bg-line-strong/50')} />)}
           </ol>
-          <div className="relative mt-12 w-full" style={{ maxWidth: 'min(340px, max(248px, calc((100dvh - 440px) * 0.75)))' }} {...follow}>
+          <div className="dates-deck relative mt-12 w-full" {...follow}>
             {left.length > 0 && (
-              <div aria-hidden="true" className="absolute -top-11 left-1/2 -z-0 transition-transform duration-150"
+              <div aria-hidden="true" className="dates-peek absolute -top-11 left-1/2 -z-0 transition-transform duration-150"
                 style={{ transform: `translateX(calc(-50% + ${still ? 0 : lean * 10}px)) rotate(${still ? 0 : lean * 5}deg)` }}>
                 <OtterAvatar look={me.otter} size={64} mood="happy" />
               </div>

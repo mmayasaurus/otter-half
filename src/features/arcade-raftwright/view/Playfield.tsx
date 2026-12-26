@@ -160,9 +160,14 @@ export function Playfield({
 
   // What stands in the strip. When it changes right after my own placement, the new controls wait out a double tap.
   const inStrip = selected !== null ? 'mine' : strip ? 'strip' : 'next';
-  useLayoutEffect(() => guard.changed(performance.now()), [guard, inStrip]);
+  useLayoutEffect(() => {
+    guard.changed(performance.now());
+    // Nobody can see it before it has been drawn, so the quiet moment counts from there.
+    const frame = requestAnimationFrame(() => guard.changed(performance.now()));
+    return () => cancelAnimationFrame(frame);
+  }, [guard, inStrip]);
   const holdBack = (event: MouseEvent): void => {
-    if (!guard.blocks(performance.now())) return;
+    if (!guard.blocks(event.timeStamp)) return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -219,7 +224,7 @@ export function Playfield({
     if (!cell) return;
     if (selected === null || selectedCode === null) {
       // The tap that laid a bundle may have a twin: it must not leave an emote on the line it has just cleared.
-      if (!guard.blocks(performance.now())) onCell?.(cell.row * DECK.cols + cell.col);
+      if (!guard.blocks(event.timeStamp)) onCell?.(cell.row * DECK.cols + cell.col);
       return;
     }
     if (spot && cellsAt(selectedCode, spot.col, spot.row).includes(cell.row * DECK.cols + cell.col)) {

@@ -544,7 +544,8 @@ whose cross-words all pass the chosen tier. It is an anchor-based search over th
    perpendicular run valid (`lex.has` for tier `all`, `lex.isFamiliar` for `familiar`, `lex.isCommon` for `common`; all 26 if the cell has no
    perpendicular neighbour) and the face-value sum of that perpendicular run. One pass per state.
 2. **Anchors.** Empty cells orthogonally next to a tile; on an empty board, only the mooring.
-3. For each axis, each of the 11 lines with an anchor, each anchor (left to right / top to bottom):
+3. For each axis and each anchor, highest possible score first (the order depends on the position alone; with a `limit`,
+   anchors that cannot reach the top are skipped):
    - if the cell before the anchor is occupied, the left part is the existing run: descend it letter by letter
      (stop if the range dies) and extend right from the anchor;
    - otherwise build left parts from the rack, up to `min(tilesOnRack − 1, emptyNonAnchorCellsBefore)` letters, each
@@ -555,7 +556,7 @@ whose cross-words all pass the chosen tier. It is an anchor-based search over th
 4. **Two-letter main words** are not in the descent: at word length 2 test `TWO_LETTER_WORDS` directly (and
    `COMMON_TWOS` for tier `common`) **before** discarding a dead range (`xu`, `qi`).
 5. The narrower tiers additionally require the main word to be in the tier when recording. Unless `includeDenied` is
-   set, a play whose main or cross word is denied is not recorded in any tier: the app never suggests one (so no
+   set, a play whose main or cross word is denied (`core.isDeniedForm`, so plurals and tenses count) is not recorded in any tier: the app never suggests one (so no
    bot plays it and no recap shows it), though a person may play it. A play that spends a blank on a letter still on
    the rack is never recorded either: it is legal but never better (the 80 plays of BM2 are counted this way).
 6. Score each recorded play with the same code path as `checkStructure`. De-duplicate by the sorted set of

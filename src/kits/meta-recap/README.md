@@ -153,8 +153,8 @@ has `shiftClock(ms)` and `run()`; the two-phone scenarios use them:
 - **Round numbers** have a fourth wording, `exact`, for landing on one; `past` is only for going beyond it. A total that
   was 0 last time is not celebrated, because it may be a counter nobody read before.
 - **Suggested features.** The spec's lines say that a feature was never opened. The kit drops what it can see in use
-  (past reports and `useRecentlyPlayed`), and the lines claim nothing. `docs/requests/meta-recap--tried-modules.md`
-  asks for a list that would make the pick better.
+  (past reports, `useRecentlyPlayed` and the Logbook's `useTriedModules`), and the lines claim nothing.
+- **While somebody is ashore** the weekly report comes without a notice, for both (`sharedLoopsPaused` of `@/core/days`).
 - **Wake numbers** come from `useWakeTotals()`, not from stats. It counts moments of weight 2 and 3, hence "Big ripples".
 - **"Tide Reports kept"** counts the kept reports themselves; the Logbook also holds pages of other kits.
 - **An idea on the welcome-back card** is titled "An idea for the water", and never names a length in minutes.

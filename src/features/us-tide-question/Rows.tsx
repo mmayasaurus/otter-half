@@ -4,7 +4,7 @@ import { Undo2, Waves } from 'lucide-react';
 import { useNav } from '@/core/nav';
 import { Badge, Menu, formatDay, toast } from '@/core/ui';
 import { PILLS, TOASTS } from './copy';
-import { fill, hasMark, phaseOf, rowPill, truncate } from './logic';
+import { excerpt, fill, hasMark, phaseOf, rowPill } from './logic';
 import { FEATURE, dayPath } from './model';
 import type { TideDay } from './model';
 import { writeDraft } from './store';
@@ -33,7 +33,7 @@ export function DayRow({ day, actions = false }: { day: TideDay; actions?: boole
           <span className="text-sm font-bold text-ink-2">{formatDay(day.day)}</span>
           <Badge tone={TONES[pill]}>{fill(PILLS[pill], { name: partnerName })}</Badge>
         </span>
-        <span className="text-ink [overflow-wrap:anywhere]">{truncate(say(day.promptText), 60)}</span>
+        <span className="text-ink [overflow-wrap:anywhere]">{excerpt(say(day.promptText), 60)}</span>
       </button>
       {actions && !answered && (drifted || !hasMark(day) || pill === 'theirs') && (
         <span className="flex-none pr-1"><Menu label={`More for ${formatDay(day.day)}`} items={[item]} /></span>

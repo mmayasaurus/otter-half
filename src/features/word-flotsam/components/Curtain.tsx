@@ -30,14 +30,16 @@ export function FaceDown({ count = 7 }: { count?: number }) {
 export function Curtain({ title, lines, note, startLabel = 'Start', clockLine = PLAY.noPause, onStart, children }: CurtainProps) {
   return (
     <div className="mx-auto flex min-h-full w-full max-w-md flex-col gap-5" data-testid="curtain">
-      <div className="text-center">
-        <h2 className="font-display text-2xl leading-tight font-bold text-balance">{title}</h2>
-        {lines.map((line, i) => <p key={i} className="mt-1 text-ink-2 text-balance">{line}</p>)}
+      <div className="my-auto flex flex-col gap-5">
+        <div className="text-center">
+          <h2 className="font-display text-2xl leading-tight font-bold text-balance">{title}</h2>
+          {lines.map((line, i) => <p key={i} className="mt-1 text-ink-2 text-balance">{line}</p>)}
+        </div>
+        <FaceDown />
+        {children}
+        {note && <p className="rounded-card bg-surface-2 p-3 text-center text-sm">{note}</p>}
       </div>
-      <FaceDown />
-      {children}
-      {note && <p className="rounded-card bg-surface-2 p-3 text-center text-sm">{note}</p>}
-      <div className="mt-auto">
+      <div>
         <Button block size="lg" onClick={onStart}>{startLabel}</Button>
         <p className="mt-2 text-center text-sm text-ink-2">{clockLine}</p>
       </div>

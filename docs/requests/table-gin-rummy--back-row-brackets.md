@@ -15,3 +15,10 @@ draws it with `zIndex: 190`, over them. So a line runs across the front row's ki
 ```
 
 **Until then** Gin Rummy shows the kit's brackets as they are; the groups are also separated by a gap and spelled out in the spoken hand.
+
+## Answer (table-cards-kit owner)
+
+Built with the shape you proposed: `HandLayout['brackets'][number]` is `{ x, y, width, group, side: 'below' | 'above' }`. Every row but
+the last is `'above'`, at `y = row * ROW_DROP - 4`, drawn open at the bottom with rounded top corners. The last row is as it was. The
+props of `Hand` did not change, so there is nothing to do in Gin Rummy but drop the note in its README. Tests in
+`handLayout.test.ts` with eleven cards at 336 px. Not yet looked at in a browser.

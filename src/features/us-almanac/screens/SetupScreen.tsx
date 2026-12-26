@@ -5,7 +5,7 @@ import { deviceZone } from '@/core/services';
 import { Button, cx, OtterAvatar, Screen, Stack, Switch, TextField, toast } from '@/core/ui';
 import { ProfileSheet, useTogetherProfile, useUs, type TogetherProfile } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
-import { useIgnoreDoubleTap, useSaveSince, useSinceNote } from '../hooks';
+import { useJustShown, useSaveSince, useSinceNote } from '../hooks';
 import { JarDayChips } from '../parts/TogetherSettings';
 import { SinceField } from '../parts/SinceSheet';
 import { useApart } from '../parts/PlacesCard';
@@ -66,7 +66,10 @@ function Frame({ step, notNow, onNext, title, primary, onPrimary, disabled, chil
 }): ReactElement {
   const { me } = useUs();
   const heading = useRef<HTMLHeadingElement>(null);
-  const once = useIgnoreDoubleTap();
+  const justShown = useJustShown();
+  const unhurried = (run: () => void) => (): void => {
+    if (!justShown()) run();
+  };
   useEffect(() => heading.current?.focus({ preventScroll: true }), []);
   return (
     <Screen
@@ -75,8 +78,8 @@ function Frame({ step, notNow, onNext, title, primary, onPrimary, disabled, chil
       actions={<Button size="sm" variant="ghost" onClick={notNow}>{T.notNow}</Button>}
       footer={
         <div className="grid grid-cols-[auto_1fr] gap-3">
-          <Button variant="ghost" onClick={once(onNext)}>{T.skip}</Button>
-          <Button onClick={once(onPrimary)} disabled={disabled}>{primary}</Button>
+          <Button variant="ghost" onClick={unhurried(onNext)}>{T.skip}</Button>
+          <Button onClick={unhurried(onPrimary)} disabled={disabled}>{primary}</Button>
         </div>
       }
     >

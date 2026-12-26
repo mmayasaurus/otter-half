@@ -13,7 +13,9 @@
   --pck-kelp: color-mix(in srgb, var(--oh-adventure) 72%, var(--oh-cove));
   --pck-guide: color-mix(in srgb, var(--oh-ink) 46%, transparent);
 }
-:root[data-theme='dark'] .pck {
+/* The second one is a single night screen inside the day theme (`<Screen night>`). */
+:root[data-theme='dark'] .pck,
+.oh-night .pck {
   --pck-sky-top: color-mix(in srgb, var(--oh-bg) 88%, var(--oh-pearl));
   --pck-sky-low: color-mix(in srgb, var(--oh-cove-soft) 78%, var(--oh-shell));
   --pck-sun: color-mix(in srgb, var(--oh-shell) 78%, var(--oh-surface));

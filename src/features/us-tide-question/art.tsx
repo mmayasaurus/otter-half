@@ -33,23 +33,40 @@ function Side({ side, mirror, wobble }: { side: ClamSide; mirror?: boolean; wobb
         </motion.span>
       </div>
       <p className="max-w-full truncate text-sm font-bold text-ink">{side.name}</p>
-      {side.teaser && (
-        <p className="max-w-full rounded-pill border border-line-strong/40 bg-surface px-3 py-1 font-display text-lg text-ink italic [overflow-wrap:anywhere]">
-          “{side.teaser}”
-        </p>
-      )}
+      {side.teaser && <Hint text={side.teaser} />}
     </div>
   );
 }
 
-/** Two clamshells afloat, mine on the left. `solo` shows only my partner's, bigger on the page. */
-export function ClamPair({ mine, theirs, solo, wobble }: { mine?: ClamSide; theirs: ClamSide; solo?: boolean; wobble?: boolean }): ReactElement {
+function Hint({ text }: { text: string }): ReactElement {
+  return <p className="max-w-full rounded-pill border border-line-strong/40 bg-surface px-3 py-1 font-display text-lg text-ink italic [overflow-wrap:anywhere]">“{text}”</p>;
+}
+
+/** My partner's clamshell alone, with its line beside it: low enough that my own answer box stays on screen. */
+export function ClamAlone({ side, line, wobble }: { side: ClamSide; line: string; wobble?: boolean }): ReactElement {
+  const { teaser, ...clam } = side;
+  return (
+    <div className="relative overflow-hidden rounded-card bg-cove-soft px-3 pt-4 pb-7">
+      <Water />
+      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="flex flex-none"><Side side={clam} mirror wobble={wobble} /></div>
+        <div className="flex min-w-0 flex-1 basis-36 flex-col items-start gap-2.5">
+          <p className="font-display text-xl leading-snug text-balance text-ink">{line}</p>
+          {teaser && <Hint text={teaser} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Two clamshells afloat, mine on the left. */
+export function ClamPair({ mine, theirs }: { mine: ClamSide; theirs: ClamSide }): ReactElement {
   return (
     <div className="relative overflow-hidden rounded-card bg-cove-soft px-3 pt-4 pb-8">
       <Water />
       <div className="relative flex flex-wrap items-start justify-center gap-3">
-        {!solo && mine && <Side side={mine} />}
-        <Side side={theirs} mirror wobble={wobble} />
+        <Side side={mine} />
+        <Side side={theirs} mirror />
       </div>
     </div>
   );

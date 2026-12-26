@@ -4,7 +4,7 @@ import { Hand } from 'lucide-react';
 import { sfx, useReducedMotion } from '@/core/fx';
 import { MatchShell, useMatch } from '@/core/match';
 import { useNav } from '@/core/nav';
-import { now, useConnection } from '@/core/sdk';
+import { connection, now, useConnection } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
 import { Button, ListRow, toast } from '@/core/ui';
 import { useHowTo } from '@/kits/word-play-kit';
@@ -71,11 +71,13 @@ function Playing({ id, match, state, partner, stream }: { id: string; match: Liv
   const play = async (move: RelayMove): Promise<boolean> => {
     if (match.busy) return false;
     setStuck(false);
-    if (!online) {
-      setStuck(true);
-      return false;
-    }
+    // The kit is asked even when the socket looks closed: right after opening the app it may only be on its way.
     const landed = await match.play(move);
+    console.info('ZZ play', JSON.stringify(move), landed, connection.get().online);
+    if (!landed && !connection.get().online) {
+      match.clearMessage(); // our own line says it, next to the stone that is waiting
+      setStuck(true);
+    }
     if (landed && move.t === 'lay' && move.w === x.target) countCrossing(steps + 1, x.par);
     return landed;
   };
@@ -119,7 +121,7 @@ function Playing({ id, match, state, partner, stream }: { id: string; match: Liv
           {lastToss && !still && <span className="relative h-0" aria-hidden="true"><i className="ss-tossed" data-to={myTurn ? 'me' : 'them'}>🪨</i></span>}
           <div className="flex w-full max-w-md flex-col items-center gap-3 px-4 pb-3">
             <Field board={board} owners={state.path.map((p) => ids[p.by] ?? '')} nameOf={(who) => (who === partner.id ? partner.name : 'you')} label="Our stones" />
-            {stuck && !online && <p role="alert" className="rounded-card bg-warn-soft px-4 py-2 text-center text-sm font-bold text-ink">{t('needsNet')}</p>}
+            {stuck && myTurn && <p role="alert" className="rounded-card bg-warn-soft px-4 py-2 text-center text-sm font-bold text-ink">{t(online ? 'netBack' : 'needsNet')}</p>}
             {!myTurn && (
               <>
                 <p className="nums flex items-center gap-2 text-sm text-ink-2" aria-label={`Far bank, ${up(x.target)}`}>Far bank: <strong className="font-display text-lg tracking-widest text-ink">{up(x.target)}</strong></p>

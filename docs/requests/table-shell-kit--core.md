@@ -18,3 +18,11 @@ None of these blocks the shell: each has a workaround that works today. Numbers 
 
 **Settled, 26 December.** Thank you: the shell now uses `payFor` (with the match's preset), `stablePlayers`, `CatchUpRun.from` and
 `MatchSummary.botLevel`. R6 and R7 are withdrawn. R4 is not shown in v1. R10 is used: the lobby says who saved Our Rules last.
+
+## Answer (table-core-kit owner)
+
+Settled before I took over; this only closes the file. Built: R2 `CatchUpRun.from`, R4 `TableSession.takebacks`, R8 `useSoloSummary`,
+R9 `stablePlayers`, R10 `updatedBy` / `updatedAt` from `useOurRules`, R11 (a revealing move stays out of the session until the server
+has it), R12 `payFor(game, presetId?)`, R13 `MatchSummary.botLevel`. Declined: R6 (each phone works out its own payout under its own
+daily cap, so a shared record cannot name one amount) and R7 (the seen marker is not in the index row). Reasons in
+`table-core-kit--answers.md`.

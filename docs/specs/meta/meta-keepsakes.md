@@ -442,6 +442,8 @@ never both.
   slugged to `[A-Za-z0-9.-]`, at most 38 chars; mark names at most 40 chars.
 - Every shared `bumpStat`, `maxStat` and `markOnce` also calls `keepsakes.tried(modulePrefix)` for the member it
   credits. `tried` is `markOnce('meta.tried', moduleId)` behind a local-cache check, so repeats cost nothing.
+- Together and Cove tools bump no counter. The runtime reads the newest page of the Wake (`useActivity`) and marks as
+  tried, for me only, every feature behind a moment of mine or one marked `together`. Kits and `meta-*` do not count.
 
 **Once per event.** Writers are not idempotent by themselves. The caller bumps once per real event: the acting
 member's client for "I did" counters; one designated client (whoever's action ended the round) for Raft facts.
@@ -889,7 +891,8 @@ B3, B4, B5. A7 and A8 are not marked because a `.together` or `.coop` bump is on
 Alternates, if a Group B feeder is missing at build time (11.4): **Lamplighters** (raft,
 `useLanterns().total`, derived like the pouches, 1 / 5 / 15, pace 0.3, "Lanterns lit along the Lantern Coast."), **Season Walkers** (raft,
 `meta-seasons.steps`, 10 / 56 / 112, pace 8, "Steps taken along a season path."), **Cheer Squad** (raft,
-`meta.wake.reactions`, 5 / 40 / 150, pace 4, "Reactions left on moments in the Wake.").
+5 / 40 / 150, pace 4, "Reactions left on moments in the Wake."; it needs a probe over `useWakeTotals().reactions` of
+`@/core/feed`, because no stat of that name is bumped). All Group B feeders exist, so none of the three is shipped.
 
 ### 6.3 The kit's own sets (structure complete; the builder writes the remaining names and notes)
 

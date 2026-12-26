@@ -120,7 +120,7 @@ async function followMovedDates({ core, prep, online }: Live): Promise<void> {
       const label = db.get<{ label?: string }>(SLOTS, slot.data.env)?.data?.label;
       return label !== undefined && label !== labelFor(title);
     };
-    for (const m of movedSlots(prep, core.allDates, core.me.id, core.today, isStale)) await followDate(m.slot, m.title, m.day, core);
+    for (const m of movedSlots(prep, core.allDates, core.me.id, core.today, now(), isStale)) await followDate(m.slot, m.title, m.day, core);
   } finally {
     following = false;
   }
@@ -198,6 +198,13 @@ export function useReminderRunner(): CalendarCore & { headsUp: number[]; prep: R
       flushDigest();
     };
   }, [ready]);
+
+  // A date that just moved takes its note along straight away, not on the next tick.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => background('moving a note', followMovedDates(live.current)), 400);
+    return () => clearTimeout(timer);
+  }, [ready, online, core.allDates]);
 
   return useMemo(() => ({ ...core, headsUp, prep, sent }), [core, headsUp, prep, sent]);
 }

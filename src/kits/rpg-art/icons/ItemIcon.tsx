@@ -77,7 +77,7 @@ export function ItemIcon(p: { baseId: Id; art?: Id; rarity?: Rarity; plus?: numb
     const [scale, turn, dx, dy] = art.icon;
     const vars = { ...gearVars(found.id, PLAIN_TRIM), '--rpg-trim': PLAIN_TRIM };
     // A scarf is drawn larger than the frame could hold a torso.
-    const torso = gearInfo(found.id)!.slot === 'garb' && !art.hat && scale <= 1;
+    const torso = gearInfo(found.id)!.slot === 'garb' && !art.hat && !art.on && scale <= 1;
     picture = (
       <g transform={`translate(16 ${plus ? 15 : 16}) rotate(${turn}) scale(${scale}) translate(${dx} ${dy})`}>
         {torso && <path d={TORSO} fill="none" stroke="var(--oh-line-strong)" strokeWidth={1} strokeDasharray="1.6 1.8" opacity={0.7} />}

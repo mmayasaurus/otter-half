@@ -79,7 +79,7 @@ const ROWS: Row[] = [
     weight: 1, minCommitsEach: 8, modes: 'P S T 1', hidden: false,
     blurb: 'Draw one line at a time; close a tide pool to claim it and go again.',
     more: [
-      quick('Small pool', { blurb: '9 pools, about 15 turns. Good for playing apart.' }), twist('border', 'Border drawn', later),
+      quick('Small pool', { floor: 6, blurb: '9 pools, about 15 turns. Good for playing apart.' }), twist('border', 'Border drawn', later),
       twist('big', 'Big pool', later),
     ],
   },

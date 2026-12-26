@@ -11,9 +11,9 @@ import { wordMoment } from '@/kits/word-duo-kit';
 import { useCalmMode } from '@/kits/word-play-kit';
 import { PAWS, marksPhrase, t, timePhrase } from '../copy';
 import { MODULE_ID, PAW_MAX, TIDE_MARKS, askKey, isFinished, resultOf, swapDone, swapOf, wrapLines } from '../rules';
-import { tideWords } from '../cells';
+import { cipherWords, tideWords } from '../cells';
 import type { InkMail, Paw } from '../types';
-import { isTide, noteBoard, report, saveProgress, useNoteReward } from '../useNote';
+import { isCipher, isTide, noteBoard, report, saveProgress, useNoteReward } from '../useNote';
 import type { Shore } from '../useNote';
 import { titleOf } from '../screens/Note';
 import { Rescue } from './Beach';
@@ -132,7 +132,7 @@ function SwapNote({ mail, shore }: { mail: InkMail; shore: Shore }) {
   const { swap } = mail.pub;
   if (!swap) return null;
   const pair = swapOf(mail, shore.swaps);
-  if (!pair) return null;
+  if (!pair) return swap.first && mail.to === shore.me.id ? <p className="text-center text-ink-2">{t('wantsBack', { p: shore.partner?.name ?? '' })}</p> : null;
   if (swapDone(pair)) return <Button block variant="accent" onClick={() => nav.go(`/swap/${pair.id}`)}>{t('seeSwap')}</Button>;
   return (
     <Card variant="flat" className="flex items-center gap-3">
@@ -190,7 +190,8 @@ export function EndCard({ mail, shore }: { mail: InkMail; shore: Shore }) {
 
   const blanks = useMemo(() => {
     const board = noteBoard(mail, progress, shore.giftsOf(mail).opened);
-    return board?.seal === 'tide' && isTide(mail) ? tideWords(mail.pub.sealed, mail.pub.caps, board.state.open) : null;
+    if (board?.seal === 'tide' && isTide(mail)) return tideWords(mail.pub.sealed, mail.pub.caps, board.state.open);
+    return board?.seal === 'cipher' && isCipher(mail) ? cipherWords(mail.pub.puzzle.cipherText, board.board.guess) : null;
   }, [mail, progress, shore]);
 
   const letRead = async () => {
@@ -212,7 +213,7 @@ export function EndCard({ mail, shore }: { mail: InkMail; shore: Shore }) {
     : <Rescue flag={flagOf(mine ? partner ?? me : me)} />;
   const paper = text !== null
     ? <PaperText><p className="sq-develop font-display text-2xl sq-ruled whitespace-pre-wrap text-ink select-text wrap-anywhere">{text}</p></PaperText>
-    : blanks && <PaperText wavy><InkNote words={blanks} layout="tide" label={t('note')} calm /></PaperText>;
+    : blanks && <PaperText wavy><InkNote words={blanks} layout={mail.pub.seal} label={t('note')} calm /></PaperText>;
 
   return (
     <Screen

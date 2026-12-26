@@ -4,7 +4,7 @@ import type { Deck } from '@/kits/party-deck-kit';
 import { game, sess } from '../model/fixtures';
 import { createSandbarStore } from './core';
 import { arrangeDecks } from './decks';
-import { prefsOf } from './notifyPrefs';
+import { prefsOf, SHOWN_ROWS, TURN_HONOURED } from './notifyPrefs';
 import { flushTold, tellSoon, undoTold, UNDO_MS } from './told';
 import { turnGamesOf, turnRefsFrom } from './turns';
 
@@ -84,6 +84,9 @@ describe('preferences and decks', () => {
   it('falls back to the defaults', () => {
     expect(prefsOf(undefined)).toEqual({ turn: true, waiting: true, reveal: true, invite: true, vague: false });
     expect(prefsOf({ waiting: false, vague: true })).toMatchObject({ waiting: false, vague: true, turn: true });
+  });
+  it('shows no switch for turns while nothing obeys it', () => {
+    expect(SHOWN_ROWS.map((r) => r.key)).toEqual([...(TURN_HONOURED ? ['turn'] : []), 'waiting', 'reveal', 'invite', 'vague']);
   });
   it('puts shared decks first and lists games without one', () => {
     const deck = (id: string, title: string) => ({ def: { id, title, packs: [] } }) as unknown as Deck<unknown>;

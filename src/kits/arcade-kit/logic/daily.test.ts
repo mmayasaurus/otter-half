@@ -138,6 +138,15 @@ describe('the view of a day', () => {
     expect(old.theirs).toEqual({ score: 6, durationMs: 0, comfort: 'choppy', at: 9, onDay: false });
   });
 
+  it('says so until I have opened a day both dipped, and only while it is recent', () => {
+    const both = { mine: entry(5), theirs: entry(6) };
+    expect(view(both).unopened).toBe(true);
+    expect(view({ ...both, pin: { ...pin, both: true, seen: { you: true } } }).unopened).toBe(true);
+    expect(view({ ...both, pin: { ...pin, both: true, seen: { me: true } } }).unopened).toBeUndefined();
+    expect(view({ ...both, today: '2026-12-28' }).unopened).toBeUndefined(); // days from before `seen` existed
+    expect(view({ mine: entry(5), today: '2026-12-26' }).unopened).toBeUndefined();
+  });
+
   it('never fills in a kept score while the pair is only half in', () => {
     const half = view({ theirs: 'locked', pin: { ...pin, scores: { you: 6 } } });
     expect(half.theirs).toBeUndefined();

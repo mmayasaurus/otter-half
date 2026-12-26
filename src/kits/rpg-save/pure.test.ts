@@ -22,7 +22,7 @@ import { STRINGS, t } from './strings';
 import { slimReceipt } from './sync';
 import { contentPort, heroBuild, testContent } from './testing';
 import type { ReceiptDoc, SealDoc, StepsDoc } from './types';
-import { cleanYarnData, YARN_KINDS } from './yarnKinds';
+import { cleanYarnData, YARN_COUNTED, YARN_KINDS } from './yarnKinds';
 
 const FROZEN = import.meta.glob<Record<string, unknown>>('./fixtures/v1/*.json', { eager: true, import: 'default' });
 const SOURCES = import.meta.glob<string>('./*.{ts,tsx}', { eager: true, query: '?raw', import: 'default' });
@@ -204,7 +204,7 @@ describe('words', () => {
     }
   });
   it('lists the same Yarn kinds as the engine', () => {
-    expect(YARN_KINDS.map((k) => k.kind).sort()).toEqual([...ENGINE_KINDS].sort());
+    expect([...YARN_KINDS, ...YARN_COUNTED].map((k) => k.kind).sort()).toEqual([...ENGINE_KINDS].sort());
     expect(cleanYarnData({ a: 'x'.repeat(80), b: 2.9, c: Number.NaN, d: 1, e: 1, f: 1, g: 1, h: 1, i: 1 }))
       .toEqual({ a: 'x'.repeat(60), b: 2, d: 1, e: 1, f: 1, g: 1, h: 1 });
   });

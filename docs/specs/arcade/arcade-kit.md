@@ -163,7 +163,8 @@ export type ArcadeLaunch = { clear(): void } & (
   | { kind: 'challenge'; challenge?: ChallengeView;
       state: 'loading' | 'play' | 'waiting-for-pace' | 'done' | 'closed' | 'update-needed' | 'not-found' }
 );
-/** Parses ?daily= ?challenge= ?mode= ?match= once, in one place, and applies the rules-version check. */
+/** Parses ?daily= ?challenge= ?mode= ?match= once, in one place, and applies the rules-version check.
+ *  ?daily= counts only for a real calendar day up to today; anything else opens the lobby. */
 export function useArcadeLaunch(gameId: ArcadeGameId, rulesVersion: number): ArcadeLaunch;
 ```
 
@@ -383,6 +384,7 @@ export interface VersusLink<E, V> {
 export type Unsub = () => void;
 export function useVersusLink<E, V>(opts: {
   gameId: ArcadeGameId; variantId: string; bestOf?: 1 | 3 | 5; rulesVersion?: number;
+  soloRuns?: boolean;        // default true; false: no round of this link is ever counted as a run of `variantId`
 }): VersusLink<E, V>;
 ```
 
@@ -426,11 +428,11 @@ export interface HowToStep { title: string; body: string; art?: ReactNode; }
 | `OpenChallengesList` | `gameId?` | Rows for `useOpenChallenges`: unopened reveals first, then "your dip", then "waiting". Tapping navigates with `challengeLink`. Empty state only when `gameId` is omitted. |
 | `LaunchNotice` | `launch: ArcadeLaunch`, `onBack`, `onFreeRun?(seed?: Seed)` | The card for every non-playable launch state (4.3.6 and 4.14), so all games say the same thing. Renders `ChallengeReveal` for a closed challenge. "Dip again, just for fun" calls `onFreeRun`. |
 | `ComfortPicker` | `gameId`, `describe: (l: ComfortLevel) => string[]` | Three large radio cards with the feature's lever descriptions, the partner's current level shown openly. |
-| `LiveLobby` | `link: VersusLink<any, any>`, `onSolo?` | Ready check with both otters, synced 3-2-1, high-five on go, "pick up 1-1" when a saved series exists, a nudge button and a solo fallback when the partner is not here. |
+| `LiveLobby` | `link: VersusLink<any, any>`, `onSolo?`, `subtitle?` (default: the variant's title) | Ready check with both otters, synced 3-2-1, high-five on go, "pick up 1-1" when a saved series exists, a nudge button and a solo fallback when the partner is not here. |
 | `PartnerPane` | `status: LinkStatus`, `label?`, `children` | Framed mini-view with a connection dot (green live, amber stale over 2 s, sleeping otter when away). |
 | `SeriesScore` | `rounds`, `me: Member`, `partner: Member` | Pips for a best-of series; void rounds are not drawn. |
 | `SplitScreen` | `top`, `bottom`, `divider?: ReactNode` | Same-phone layout: two equal halves, the top rotated 180 degrees, a 28 px divider. Each half has `touch-action: none`. |
-| `HoldingYourSpot` | `status: LinkStatus`, `awayReason?`, `graceMs?` (default 45 000), `onKeepWaiting`, `onContinueSolo`, `onSaveForLater` | Overlay for a paused live round. |
+| `HoldingYourSpot` | `status: LinkStatus`, `awayReason?`, `graceMs?` (default 45 000), `finished?`, `soloRuns?` (4.10), `onKeepWaiting`, `onContinueSolo`, `onSaveForLater` | Overlay for a paused live round. |
 | `GhostBadge` | `who: MemberId`, `score: number`, `spec?: ScoreSpec` | Small pill: translucent otter face plus the ghost's score. |
 | `KelpRope` | `week: KelpTugWeek`, `compact?`, `animateKnot?: 'mine' \| 'theirs'` | The rope: 15 marks, a kelp flag at centre plus `pull`, both knot counts, the together meter below. |
 | `GameIcon` | `gameId`, `size?` | The catalog emoji on a rounded `play-soft` tile. |
@@ -573,6 +575,11 @@ offline). It never waits for the network. Steps, in order:
    (or nothing) for as long as the pair of that scope is not open there, and `useGhost(…, 'partner-best')`
    returns `undefined` for the same time. A missing sealed document counts as open once the scope's challenge is
    closed or its day has ended. The owner always sees their own new best.
+   The best also stays back while the pair is open but its reveal has not been opened on that phone (`seen` on the
+   challenge or day document), for at most three days: a lobby must not tell how the reveal ends.
+   **A free best may still be sent off as a blind duel** (4.3.2), so it is not told to the partner while its player is on
+   the results: the document carries `before` (the best it replaced) and `until` (at most ten minutes on), and the
+   partner sees `before` until then. The feed line, the ping and the score in the statistics wait on the phone.
 5. **Platform stats.** `stats.record(gameId, { result: 'done', vs: 'solo', mode: variantId, score, best })` with
    `best: 'high'` for `higher` variants and `'low'` for `lower` ones.
 6. **Personal rewards.** `run.first-of-day` always (the key makes it once per game per day); `run.personal-best`
@@ -616,8 +623,9 @@ joined (`'not-paired'`).
   ends with "Dip now" (`onPlayNow`) and "Later". Chase: the creator must set the pace first, so the sheet's
   confirm button reads "Set the pace" and calls `onPlayNow` (the feature navigates with `challengeLink`). Until
   the pace exists the answerer sees "Mara is still setting the pace" and cannot play this challenge.
-  `createChallenge` never rejects a chase without `first`, and `createChallenge({ first })` does not touch
-  bests: the run was already counted by `submitRun`. An answerer's run submitted before the pace
+  `createChallenge` never rejects a chase without `first`. The run behind `first` was already counted by
+  `submitRun`, so it is not counted again; but if it is also my stored best, a **blind** duel seals that best with
+  `hold: 'c.<id>'`, so the score does not reach the partner through Bests, the feed, the ping or the statistics. An answerer's run submitted before the pace
   exists counts as a free run.
 - Creation is one `db.batch` without compare-and-set (works offline): header, optional entry, optional ghost.
   Then `notify.partner({ feature: gameId, kind: 'turn', key: 'ak:ch:<id>:turn', link: challengeLink, … })`.
@@ -700,7 +708,9 @@ guarded status change, the rope moves exactly once.
 After a successful reveal batch, the settling phone (and, idempotently, any phone that later sees a revealed
 header without `payout`) does the couple-level effects: `rewardMoment('challenge.both-played', { gameId,
 key: id })`, merges `payout = { shellsEach: 5, pearls, xp }` into the header (`pearls` and `xp` are what the
-couple grant actually paid), posts the feed line, and, when the settler dipped last, sends the partner a "ready
+couple grant actually paid; which duel has the day's Pearl is already decided in the reveal batch, by a claim on
+`arcade-kit.outcomes/pearl-<day>` with `ifRev: 0` and `pearl` on the header, so that duel's reveal always shows it,
+whichever phone settles), posts the feed line, and, when the settler dipped last, sends the partner a "ready
 to open" notification (`kind: 'info'`, key `ak:ch:<id>:rev`). A phone that did not settle waits 15 s before it
 steps in for a missing `payout`. Each phone grants its own personal Shells for the challenge the first
 time it shows the reveal (the key includes the member id). The reveal draws `shellsEach` under both names; if
@@ -745,7 +755,8 @@ have written a document with the same seal key, then reveals both at once.
   document is not a void.
 - **Void.** `forceOpen()` writes `{ void: true, at: now() }` under the same seal key *if I have no document*.
   That completes the pair on the server, so the partner's value opens for me and my side reads as "did not
-  play". If I already have a value, `forceOpen()` does nothing: only the partner's phone can complete the pair,
+  play". The void is written with `ifRev: 0`, only where nothing is stored, so it can never replace a dip that arrived
+  at the same moment; it therefore needs the server, and `forceOpen()` rejects with `OfflineError` offline. If I already have a value, `forceOpen()` does nothing: only the partner's phone can complete the pair,
   and it does so through its own sweep (4.3.5 rule 1, 4.5.4). Consequence, stated plainly: a value whose
   partner never opens the app again stays sealed for that partner's phone only; the author always sees their own.
 - This is about delight, not security. The kit never calls `forceOpen` to peek; a determined partner with
@@ -873,12 +884,8 @@ Vectors: Tidestack sprint (floor 2000, target 12000), scores 12400 and 7000 → 
 #### 4.5.6 Shoreline
 
 `useShoreline(limit)` lists day documents with `both: true`, newest first, from `arcade-kit.daily.<thisYear>`
-and, when that yields fewer than `limit`, `arcade-kit.daily.<lastYear>`. There is no streak counter anywhere,
-and gaps are not drawn.
-
-**Known limit, to fix after v1:** older years are not read, so a beach loses a year of shells every second new
-year. The fix is in this hook alone: subscribe to one shard per year from the year the Raft was created. Until
-then nothing may treat the length of this list as an all-time count that can only grow.
+and every year before it back to the one the Raft was created in. There is no streak counter anywhere, and gaps are
+not drawn.
 
 ### 4.6 Comfort levels
 
@@ -998,7 +1005,8 @@ result banner, then 3-2-1), `results: {}`. No ready check between rounds.
 For last-one-standing games the feature watches `link.partnerResult`: when the partner reports
 `survived: false`, end your own round at once with `finishRound({ score, survived: true })`.
 
-**Series end.** Every phone that sees `phase: 'ended'` calls
+**Series end.** Every phone that sees `phase: 'ended'` (in the live room, or later through the sweep of 4.13, for series
+up to 14 days old; `last` on the document keeps the end of a series after the next one has begun) calls
 `recordOutcome({ gameId, kind: 'versus', winner, key: 'vs:' + epoch })`, `rewardMoment('versus.played',
 { gameId, key: epoch })` and `stats.record(gameId, { result, vs: 'partner', mode: 'live' })` once (guarded by
 a device-local set of handled epochs). `rematch()` is `setReady(true)`.
@@ -1029,7 +1037,9 @@ type VsMsg<E, V> =
   change during a round: measure elapsed play in your own clock, not from it). The three buttons appear after grace
   for `'silent'`, and at once for `'left'` and `'round-void'`: **Keep waiting** (another 45 s), **Continue solo** (Void the round; my board resumes as
   a free run and its result goes through `submitRun` with `context: free`), **Save for later** (Void with
-  `savedAt`; leave). A saved series keeps its `rounds` for 12 h and `LiveLobby` offers "Pick up at 1-1" or
+  `savedAt`; leave). When **my own board is already finished** there is nothing to continue: the second button then
+  reads "Count mine as a solo dip", keeps the score as a free run and leaves, and the void also applies with my one
+  result present. With `soloRuns: false` that button is left out and no run is ever written. A saved series keeps its `rounds` for 12 h and `LiveLobby` offers "Pick up at 1-1" or
   "Fresh series".
 - **Reload mid-round.** A hook instance that mounts and finds `phase: 'round'` with `now() >= startAt` for a
   round it did not start writes Void. The partner's phone sees `'round-void'` and offers Continue solo or wait
@@ -1123,7 +1133,8 @@ read through the hooks, never through `db`. "CAS" means compare-and-set (`ifRev`
 ```ts
 // arcade-kit.bests / <gameId>.<variantId>.<memberId>          one writer: that member
 interface BestDoc { score: number; at: number; comfort: ComfortLevel; seed: Seed; rulesVersion: number; runs: number;
-  hold?: string; prev?: { score: number; at: number; comfort: ComfortLevel }; }      // see 4.2 step 4
+  hold?: string; prev?: { score: number; at: number; comfort: ComfortLevel };        // see 4.2 step 4
+  before?: { score: number; at: number; comfort: ComfortLevel }; until?: number; }   // not told to the partner yet
 //   one optimistic batch per run: merge (only for a new best) plus inc 'runs'. One writer, so no CAS.
 
 // arcade-kit.coopRecords / <gameId>.<docKey(key)>              shared
@@ -1137,6 +1148,7 @@ interface ChallengeDoc {
   status: ChallengeStatus; closeReason?: CloseReason; closedAt?: number;
   winner?: MemberId | 'tie'; scores?: Record<MemberId, number>;
   payout?: { shellsEach: number; pearls: number; xp: number };
+  payDay?: string; pearl?: boolean;                             // Raft day of the reveal; did it bring that day's Pearl
   seen?: Record<MemberId, true>;
 }
 //   create: plain batch. status changes: CAS (reveal in an atomic batch with the counters). payout, seen: plain merge.
@@ -1155,6 +1167,8 @@ interface DayDoc {
   gameId: ArcadeGameId; variantId: string; seed: Seed;         // the pin, written with ifRev: 0
   rulesVersion?: number; both?: boolean; pairScore?: number; split?: boolean; mixedRules?: boolean; revealedAt?: number;
   scores?: Record<MemberId, number>;
+  kept?: Record<MemberId, { comfort: ComfortLevel; at: number; onDay?: boolean }>;   // for a replay after pruning
+  seen?: Record<MemberId, true>;                                // who has opened the reveal; plain merge
 }
 
 // arcade-kit.weeks / <weekKey>.<memberId>  -> { knots: number }      db.inc only
@@ -1162,6 +1176,7 @@ interface DayDoc {
 // arcade-kit.rivalry / <gameId>.<memberId> -> { wins: number }      db.inc only
 // arcade-kit.rivalry / <gameId>.raft       -> { ties: number; coop: number }
 // arcade-kit.outcomes / <docKey(key)>      -> { gameId; kind; winner?; at }   created with ifRev: 0 (the idempotency ledger)
+// arcade-kit.outcomes / pearl-<day>        -> { challengeId; at }   the duel that has that day's Pearl
 
 // arcade-kit.comfort / <memberId>                              one writer, plain merge
 interface ComfortDoc { levels: Partial<Record<ArcadeGameId, ComfortLevel>>; pings?: { beatBest?: boolean }; }
@@ -1176,7 +1191,8 @@ interface LinkDoc {
   round: number; seed: Seed; startAt: number;
   results: Record<MemberId, { score: number; survived: boolean; at: number }>;
   rounds: Array<{ winner: MemberId | 'tie' | null; void?: true; scores?: Record<MemberId, number> }>;
-  winner?: MemberId | 'tie'; savedAt?: number;
+  winner?: MemberId | 'tie'; savedAt?: number; touchedAt: number;
+  last?: { epoch: string; winner: MemberId | 'tie'; at: number };                    // how the series before ended
 }
 
 // arcade-kit.drafts / <docKey(context)>.<memberId>             created with { private: true }; tier "next"
@@ -1209,12 +1225,12 @@ real play: on a poorly tuned variant the couple sees the same band every time.
 | Game | Icon | Genre | Variant | Unit, better | About | Daily | Duel | Ghost | Par floor → target |
 |---|---|---|---|---|---|---|---|---|---|
 | Tidestack | 🪵 | stacker | `sprint` | points, higher | 120 s | yes | yes | yes | 2000 → 12000 |
-| | | | `endless` | points, higher | 240 s | no | yes | no | 3000 → 30000 |
+| | | | `endless` (title "Rising Tide") | points, higher | 240 s | no | yes | no | 3000 → 30000 |
 | Sea Glass Voyage | ⛵ | swap-match | `tide15` | points, higher | 150 s | yes | yes | no | 1500 → 6000 † |
 | Tug of Tides | 🌊 | swap-match duel | `same-tide` | points, higher | 120 s | no | yes | no | 1500 → 6000 † (unused: never a daily) |
 | Raftwright | 🛶 | block-fitting | `deck20` | points, higher | 240 s † | yes | yes | no | 250 → 1100 † |
 | | | | `endless` | points, higher | 420 s † | no | yes | no | 600 → 5000 |
-| Urchin Hunt | 🔎 | sweeper | `solo10` | ms, lower | 150 s | yes | yes | no | 300000 → 75000 |
+| Urchin Hunt | 🌊 | sweeper | `solo10` (title "Quick Dip") | ms, lower | 120 s | yes | yes | no | 300000 → 75000 |
 | Sand Sketches | 🏖️ | picture logic | `pattern10` | ms, lower | 240 s † | yes | yes | no | 480000 → 120000 † |
 | Hold Paws | 🦦 | one-button swimmer | `drift` | meters, higher | 60 s | yes | yes | yes | 100 → 1500 |
 | Tide Tables | 🔢 | sudoku | `quick6` | ms, lower | 180 s | yes | yes | no | 480000 → 120000 |
@@ -1547,7 +1563,7 @@ a missing document; a void written days later completes its pair; `seedFrom` and
 
 ## 12. Changes
 
-Made in the review, after the kit was first built. **Code that must follow** (`src/kits/arcade-kit/`):
+Made in the review, after the kit was first built. The code has followed on all three points (`src/kits/arcade-kit/`):
 
 1. `catalog.ts`: the values marked † in 6.1, the new Clam Clatter variant `endless`, and the title "Quick Dip" for
    Urchin Hunt's `solo10` (its spec's name; the build says "Ten-urchin pool").
@@ -1563,4 +1579,13 @@ chase retries and restarted a finished deep link); best writes, reward timing, p
 stored; the together-meter key; device-local calm effects; the daily is today-only with no catch-up.
 
 Requests noted for later: a blind-only option for `ChallengeButton` (Sand Sketches `pattern10`, where a chase gives
-the picture away on the second try); all years in `useShoreline` (4.5.6).
+the picture away on the second try).
+
+Later corrections, from the finished kit and its games' requests:
+
+- Blind duels from a fresh best, `before` and `until`, the Pearl's claim, voids, a finished board in a live round, series
+  settled later, launch days (3.4, 4.2 to 4.4, 4.10, 5).
+- New and optional: `soloRuns` on `useVersusLink`, `subtitle` on `LiveLobby`, `unopened` on `DailyView`, `seen` on the day.
+- `useShoreline` reads every year of the Raft. Urchin Hunt's icon and time, and "Rising Tide", in 6.1.
+- `ArcadeShell`: the element `data-testid="ak-shell"` stands for "a game is on screen", and its HUD slot is marked
+  `data-keep-clear`: overlays from outside the game stay off it.

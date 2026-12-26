@@ -374,7 +374,7 @@ function Arrived({ doc, me, partner, busy, onAgain }: {
         </div>
         <VoyageMap done={STAGE_COUNT} />
         <Card className="w-full">
-          <dl className="grid grid-cols-3 gap-2">
+          <dl className="grid grid-cols-3 gap-2 text-center">
             {totals.map((t) => (
               <div key={t.label} className="flex flex-col-reverse">
                 <dt className="text-sm text-ink-2">{t.label}</dt>

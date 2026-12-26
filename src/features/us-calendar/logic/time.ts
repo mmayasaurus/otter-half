@@ -140,6 +140,14 @@ export function shownUntil(o: Timed): LocalDay {
   return late ? o.day : o.endDay;
 }
 
+/** The days of a plan: "Fri 13 June", "Fri 13 to Sun 15 June". */
+export function daysText(o: Pick<Occ, 'day' | 'endDay'>, today: LocalDay): string {
+  const day = dayText(o.day, today);
+  if (o.endDay <= o.day) return day;
+  const sameMonth = o.day.slice(0, 7) === o.endDay.slice(0, 7);
+  return `${sameMonth ? day.split(' ').slice(0, 2).join(' ') : day} to ${dayText(o.endDay, today)}`;
+}
+
 /** The full "When" line of an occurrence. */
 export function whenText(o: Timed, today: LocalDay, h12 = phoneIsTwelveHour()): string {
   const day = dayText(o.day, today);
@@ -147,12 +155,8 @@ export function whenText(o: Timed, today: LocalDay, h12 = phoneIsTwelveHour()): 
     if (o.allDay || !o.start) return `${day} · all day`;
     return `${day} · ${o.end ? rangeText(o.start, o.end, h12) : clockText(o.start, h12)}`;
   }
-  const last = dayText(o.endDay, today);
-  if (o.allDay || !o.start) {
-    const sameMonth = o.day.slice(0, 7) === o.endDay.slice(0, 7);
-    return `${sameMonth ? day.split(' ').slice(0, 2).join(' ') : day} to ${last}`;
-  }
-  return `${day}, ${clockText(o.start, h12)} to ${last}${o.end ? `, ${clockText(o.end, h12)}` : ''}`;
+  if (o.allDay || !o.start) return daysText(o, today);
+  return `${day}, ${clockText(o.start, h12)} to ${dayText(o.endDay, today)}${o.end ? `, ${clockText(o.end, h12)}` : ''}`;
 }
 
 /** The short form used in toasts and digest lines: "Fri 13 June, 7 pm". */

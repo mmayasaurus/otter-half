@@ -22,9 +22,6 @@ type Props = ViewProps<GinState, GinMove, GinEvent>;
 
 /** Below this the piles are drawn small (spec 3.2). */
 const ROOMY_PX = 425;
-/** A quick double tap is not a decision. */
-const SECOND_TAP_MS = 350;
-
 /** Nothing has happened in this hand yet. */
 const untouched = (s: GinState): boolean => !s.end && s.turns === 0 && s.passes === 0 && s.phase !== 'shed';
 
@@ -96,7 +93,11 @@ function Table(p: Props): ReactElement {
     if (!again && untouched(view)) dealIn(order.ordered);
     setShownNo(lastNo);
     setAgain(false);
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>('[data-tc-zone="hand"] button, [data-testid="gin-strip"] button')?.focus({ preventScroll: true }));
+    // the hand is still in the air after a deal; then the table itself takes the focus
+    requestAnimationFrame(() => {
+      const next = root.current?.querySelector<HTMLElement>('[data-tc-zone="hand"] button') ?? root.current?.closest<HTMLElement>('[data-table-view]');
+      next?.focus({ preventScroll: true });
+    });
   };
 
   // ---- the card about to go --------------------------------------------------------------------------------------
@@ -109,7 +110,6 @@ function Table(p: Props): ReactElement {
   const shedding = view.phase === 'shed' && view.turn === me && cards.length > 10;
   const knocking = pending?.t === 'knock' && shedding ? pending : null;
   const lifted = shedding && pending && 'card' in pending ? pending.card : planned?.hand === handKey ? planned.card : null;
-  const tappedAt = useRef(0);
 
   const arranged = useMemo(() => {
     if (knocking) return knocking.melds ? arrange(cards.filter((c) => c !== knocking.card), knocking.melds) : arrange(cards.filter((c) => c !== knocking.card), null);
@@ -144,25 +144,20 @@ function Table(p: Props): ReactElement {
       }
       return;
     }
-    tappedAt.current = Date.now();
-    propose({ t: 'discard', card });
+    propose({ t: 'discard', card }, { repeat: 'commit' });
   };
 
-  /** The shell lets multi-step games commit by its own button only, so a second tap is settled here (README). */
-  const layDown = (card: CardId): void => {
-    if (view.stock.length <= 2 || p.policyFor({ t: 'discard', card }) === 'explicit') say(UI.endsHand);
-    else propose({ t: 'discard', card }, { direct: true });
+  /** The lifted card goes: a second tap on it, a flick, or a tap on the pile. */
+  const letGo = (card: CardId): void => {
+    if (p.policyFor({ t: 'discard', card }) === 'explicit') say(UI.endsHand);
+    else propose({ t: 'discard', card }, { repeat: 'commit' });
   };
-  const playCard = (card: CardId): void => {
-    if (pending?.t === 'discard' && pending.card === card) {
-      if (Date.now() - tappedAt.current >= SECOND_TAP_MS && comfort.confirm !== 'always') layDown(card);
-    } else tapCard(card);
-  };
+  const playCard = (card: CardId): void => (pending?.t === 'discard' && pending.card === card ? letGo(card) : tapCard(card));
 
   const tapPile = (which: 'draw' | 'take'): void => {
     if (!interactive) return;
     if (which === 'take' && pending?.t === 'discard' && shedding) {
-      layDown(pending.card);
+      letGo(pending.card);
       return;
     }
     if (which === 'take' && knocking) return;

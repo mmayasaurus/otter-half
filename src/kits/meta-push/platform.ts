@@ -2,6 +2,7 @@
 // @/core/prefs. Everything else works against the two seams below; fakes live in ./testing.ts.
 import * as sdk from '@/core/sdk';
 import { getPref, setPref } from '@/core/prefs';
+import { deviceZone } from '@/core/zone';
 import { platformOf } from './logic/state';
 import type { PushPlatform, PushSignal } from './types';
 
@@ -121,13 +122,7 @@ export const browserDevice: PushDevice = {
     const sub = await (await worker())?.pushManager?.getSubscription();
     await sub?.unsubscribe();
   },
-  timeZone: () => {
-    try {
-      return new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    } catch {
-      return 'UTC';
-    }
-  },
+  timeZone: deviceZone,
   onPermissionChange: (fn) => {
     let stopped = false;
     let status: PermissionStatus | null = null;

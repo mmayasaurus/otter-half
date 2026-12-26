@@ -109,7 +109,6 @@ export const COPY = {
     on: 'Apart mode on. Both skies are up.',
     onOneSky: 'Apart mode on.',
     unknown: 'Their place goes here',
-    oneSky: (name: string) => `Both skies go up here once ${name} has a place too.`,
     off: 'Apart mode off. Same sky again.',
     sameSky: 'Same sky tonight.',
     addVisit: 'Add a visit date',

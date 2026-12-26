@@ -87,7 +87,7 @@ export function Rack({ tiles, W, live, lead, deal, still, pace, shrug, faceDown,
               <>
                 <span
                   className={cx('block rounded-lg', !still && 'transition-[transform,opacity] duration-200', live && !proud && !t.fresh && 'opacity-60', (t.picked || t.fresh) && 'ring-3 ring-shell', t.hinted && 'ring-3 ring-pearl')}
-                  style={{ transform: proud ? `translateY(-${t.picked ? shape.lift + 2 : shape.lift}px)` : undefined }}
+                  style={{ transform: proud ? `translateY(-${t.picked ? shape.lift + 2 : shape.lift}px)` : t.fresh ? 'translateY(-3px)' : undefined }}
                 >
                   {known ? <TileUp id={t.id} w={shape.tile.w} /> : <TileBack w={shape.tile.w} />}
                 </span>

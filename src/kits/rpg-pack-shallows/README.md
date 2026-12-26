@@ -77,7 +77,6 @@ interface CacheDef { id: Id; lootTableId: Id; finds: string[] }               //
 - Do run the long gate, `RPG_GATE_FULL=1 ./node_modules/.bin/vitest run src/kits/rpg-pack-shallows/content.test.ts`, after touching a battle or
   after `rpg-engine` or `rpg-content` changes a number. The normal run uses fewer seeds. `PACK_REPORT=1` prints the table.
   On a busy machine run it in slices with `-t` (`-t "land in band"`, `-t "either side: ch1"`, `-t "ch1-enc-overgrowth"`).
-- Do expect one import warning from `scripts/check.mjs`: `content.test.ts` reads `../rpg-content/ids.lock.json`, which `rpg-content` allows packs to do.
 - Do not rename or reuse an id, reorder a pick list, or refer from one chapter to another's ids.
 - Do not define Loose Ends here; they are core's.
 
@@ -182,8 +181,7 @@ ones with a Rigger or a Whipcord, under the gate's floor for the worst pair, so 
 - **A wind-up overtaken** by the next phase, or by the end of the battle, counts as neither untied nor landed in the untying test. "At least one lands"
   is shown by a pair that only guards, because planned pairs untie every one of the Harbor Knot's.
 
-**Art fallbacks used:** `ch0-fennel-bowline` and `ch1-the-wrasse` have no portrait and pass their own NPC id, which draws the neutral islander.
-`folk-seal-1` (Tansy) is planned in `rpg-art-world`, and draws its fallback until then. Every other wanted id is drawn.
+**Art fallback used:** `ch1-the-wrasse` has no portrait and passes its own NPC id, which draws the neutral islander. Every other wanted id is drawn.
 
 **Ids left out:** none. The lean cut was not used. Everything under "Later" in spec 11.5 is not built.
 

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { XP_REWARD } from '@/kits/rpg-engine';
-import type { ExpeditionMap, MapNode, NodeKind } from '@/kits/rpg-engine';
+import type { ConditionDef, ContentIndex, ExpeditionMap, MapNode, NodeKind } from '@/kits/rpg-engine';
 import { COLLECTIONS, FRAY_ID, OFF_PATH_FULL_XP_RUNS, PRESENCE_GRACE_MS, TOGETHER_WAIT_MS } from './constants';
 import { RpgError } from './errors';
-import { createFakeServer, itemSeed, seedCampaign, settle } from './testing';
+import { createFakeServer, itemSeed, seedCampaign, settle, testContent } from './testing';
 import type { FakeServer, TestKit } from './testing';
 import type { Campaign, ExpeditionDoc, HeroDoc, ReceiptDoc, RunDoc, YarnDoc } from './types';
 
@@ -334,6 +334,132 @@ describe('openNode', () => {
   });
 });
 
+/** The test content with buffs of one use each, and one that lasts. */
+function withBuffs(): ContentIndex {
+  const base = testContent();
+  const buff = (id: string, scope: 'untangling' | 'check', charges?: number): ConditionDef =>
+    ({ id, name: id, desc: 'For tests.', kind: 'buff', scope, ...(charges ? { charges } : {}) });
+  const buffs = [buff('for-knots', 'untangling', 1), buff('for-talk', 'check', 1), buff('for-good', 'check')];
+  return { ...base, get: ((kind: string, id: string) => (kind === 'condition' ? buffs.find((d) => d.id === id) : undefined) ?? base.get(kind as 'condition', id)) as ContentIndex['get'] };
+}
+
+describe('what a stop uses up and brings aboard', () => {
+  const ALL = ['for-knots', 'for-talk', 'for-good', 'unheard-of'];
+  const buffs = (): string[] => a.read.expedition(EXP)!.buffs;
+  beforeEach(async () => {
+    start({ expedition: true, content: withBuffs() });
+    chart([['scene'], ['scene'], ['scene']]);
+    await a.rpg.patchExpedition(EXP, () => ({ buffs: ALL, tether: 1 }));
+  });
+  const go = async (node = 'n0a'): Promise<string> => ((await a.rpg.openNode(EXP, node)) as { runId: string }).runId;
+
+  it('a scene that rolled uses up the buff for it, in the write that closes the run', async () => {
+    const runId = await go();
+    s.log.length = 0;
+    await a.rpg.finishRun(runId, { result: 'cleared', bundle: {}, yarn: { band: 'clean' } });
+    expect(buffs()).toEqual(['for-knots', 'for-good', 'unheard-of']);
+    expect(s.log.filter((l) => l.ops.some((op) => op.coll === COLLECTIONS.expeditions))).toHaveLength(1);
+  });
+
+  it('a scene without a roll, and a sit-down, use up nothing', async () => {
+    await a.rpg.finishRun(await go(), { result: 'regroup', bundle: {}, yarn: { band: 'setback' } });
+    expect(buffs()).toEqual(ALL);
+    await a.rpg.finishRun(await go(), { result: 'cleared', bundle: {} });
+    expect(buffs()).toEqual(ALL);
+  });
+
+  it('keeps one that the run itself hands out', async () => {
+    await a.rpg.finishRun(await go(), { result: 'cleared', bundle: {}, yarn: { band: 'clean' }, expedition: { buffs: ['for-talk', 'for-good', 'for-talk'] } });
+    expect(buffs()).toEqual(['for-good', 'for-talk']);
+  });
+
+  it('a fight uses up the one for fights, also as the second half of a stop', async () => {
+    await a.rpg.finishRun(await go(), { result: 'cleared', bundle: {} });
+    const id = await a.rpg.openRun({ kind: 'untangle', defId: 'fx-two-threads', origin: { expeditionId: EXP, nodeId: 'n0a', then: true }, returnTo: '/' });
+    const driver = a.driver(id);
+    driver.start();
+    await settle();
+    const run = docs<RunDoc>('runs').find((r) => r.id === id)!.data;
+    expect(run.battle!.state.tether).toBeGreaterThanOrEqual(1);
+    s.put(COLLECTIONS.runs, id, { ...run, battle: { ...run.battle!, phase: 'done', round: 5, real: ['m-a'], state: { ...run.battle!.state, outcome: 'settled', tether: 4 } } });
+    await settle();
+    await a.rpg.finishRun(id, { result: 'settled', bundle: {} });
+    expect(a.read.expedition(EXP)).toMatchObject({ at: 'n0a', path: ['n0a'], status: 'active', tether: 4, buffs: ['for-talk', 'for-good', 'unheard-of'] });
+  });
+});
+
+describe('the second half of a stop', () => {
+  const origin = (nodeId = 'n0a') => ({ expeditionId: EXP, nodeId, then: true as const });
+  const more = (nodeId?: string): Promise<string> => a.rpg.openRun({ kind: 'scene', defId: 'sc-fx-one', origin: origin(nodeId), returnTo: '/', key: `then.${nodeId ?? 'n0a'}` });
+  beforeEach(async () => {
+    start({ expedition: true });
+    chart([['scene'], ['scene'], ['scene']]);
+    b.client.setOnline(false);
+    await a.rpg.finishRun(((await a.rpg.openNode(EXP, 'n0a')) as { runId: string }).runId, { result: 'cleared', bundle: {} });
+  });
+
+  it('opens only behind them, once, and is neither a side run nor a Step', async () => {
+    expect(await reason(more('n1a'))).toBe('invalid');
+    const { banked, offPathToday } = a.read.steps();
+    const before = a.read.expedition();
+    const id = await more();
+    expect(await more()).toBe(id);
+    expect(await a.rpg.openRun({ kind: 'scene', defId: 'sc-fx-one', origin: origin(), returnTo: '/' })).toBe(id);
+    expect(docs<RunDoc>('runs').find((r) => r.id === id)!.data).toMatchObject({ xpPct: 100, status: 'open', origin: origin() });
+    expect(a.read.steps()).toMatchObject({ banked, offPathToday });
+    expect(a.read.expedition()).toEqual(before);
+  });
+
+  it('brings home what it changed without moving them, unless they have gone on', async () => {
+    const id = await more();
+    const { path, at, openRunId } = a.read.expedition()!;
+    const forkSince = a.read.expedition()!.forkSince;
+    s.clock.advance(1000);
+    await a.rpg.finishRun(id, { result: 'cleared', bundle: {}, expedition: { tether: 3 } });
+    expect(a.read.expedition()).toMatchObject({ tether: 3, path, at, openRunId, forkSince });
+
+    await a.rpg.finishRun(((await a.rpg.openNode(EXP, 'n1a')) as { runId: string }).runId, { result: 'cleared', bundle: {} });
+    const late = await more('n1a');
+    await a.rpg.openNode(EXP, 'n2a');
+    const going = a.read.expedition();
+    expect((await a.rpg.finishRun(late, { result: 'cleared', bundle: {}, expedition: { tether: 0 } })).xp).toBe(XP_REWARD.scene);
+    expect(a.read.expedition()).toEqual(going);
+  });
+});
+
+describe('pack', () => {
+  const stock = (k: TestKit): number => k.read.stock(k.read.me()!, 'spare-line');
+  beforeEach(async () => {
+    start({ expedition: true });
+    await a.rpg.grant({ mats: { 'spare-line': 3 } }, 'pockets');
+    await settle();
+  });
+
+  it('moves materials aboard in one write, once for each of them', async () => {
+    expect(await a.rpg.pack(EXP, { 'spare-line': 4 })).toBe(false);
+    expect(stock(a)).toBe(3);
+    s.log.length = 0;
+    expect(await a.rpg.pack(EXP, { 'spare-line': 2, none: 0 })).toBe(true);
+    expect(s.log).toHaveLength(1);
+    expect(await a.rpg.pack(EXP, { 'spare-line': 1 })).toBe(true);
+    await settle();
+    expect(await b.rpg.pack(EXP, { 'spare-line': 1 })).toBe(true);
+    await settle();
+    expect(a.read.expedition()!.supplies).toEqual({ 'spare-line': 3 });
+    expect([stock(a), stock(b)]).toEqual([1, 2]);
+  });
+
+  it('takes nothing for a trip that is over, for more than fits, or for empty pockets', async () => {
+    expect(await a.rpg.pack(EXP, {})).toBe(true);
+    await a.rpg.patchExpedition(EXP, () => ({ supplies: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`kind-${i}`, 1])) }));
+    expect(await reason(a.rpg.pack(EXP, { 'spare-line': 1 }))).toBe('invalid');
+    s.put(COLLECTIONS.expeditions, EXP, { ...docs<ExpeditionDoc>('expeditions')[0]!.data, status: 'done' });
+    await settle();
+    expect(await reason(a.rpg.pack(EXP, { 'spare-line': 1 }))).toBe('stale');
+    expect(stock(a)).toBe(3);
+  });
+});
+
 describe('finishRun', () => {
   beforeEach(() => start({ expedition: true }));
   const open = async (): Promise<string> => ((await a.rpg.openNode(EXP, 'n0a')) as { runId: string }).runId;
@@ -426,6 +552,39 @@ describe('finishRun', () => {
     expect(docs<YarnDoc>('yarn').some((y) => y.data.kind === 'run.regroup')).toBe(true);
     await open();
     expect(a.read.steps().banked).toBe(2);
+  });
+
+  it('still pays the pair when a screen has asked for its half before the run is finished', async () => {
+    chart([['scene'], ['scene']]);
+    b.client.env.presence.set({ rpg: 1 });
+    const runId = await open();
+    await settle();
+    await a.rpgMoments.jointAct(`run.${runId}`, 'rpg-story');
+    const noted = docs<ReceiptDoc>('receipts').find((r) => r.id === `joint.run.${runId}`)!.data;
+    const r = await b.rpg.finishRun(runId, { result: 'cleared', bundle: {}, took: ['m-a', 'm-b'] });
+    expect(r).toMatchObject({ duplicate: false, took: ['m-a', 'm-b'] });
+    expect(a.read.expedition()).toMatchObject({ at: 'n0a', openRunId: null });
+    expect(docs<ReceiptDoc>('receipts').find((x) => x.id === `joint.run.${runId}`)!.data).toMatchObject({ at: noted.at, joint: { moduleId: 'rpg-story' } });
+  });
+
+  it('a sit-down keeps how far they got, and nothing that reads as a result', async () => {
+    chart([['scene'], ['scene']]);
+    const runId = await open();
+    await a.rpg.finishRun(runId, { result: 'regroup', bundle: {}, yarn: { rounds: 6, closest: 3, best: 40, band: 'clean' } });
+    expect(docs<YarnDoc>('yarn').find((y) => y.data.kind === 'run.regroup')!.data.data).toEqual({ defId: 'sc-fx-one', runId, fray: 1, rounds: 6, closest: 3 });
+  });
+
+  it('leaves a line that can be counted at a stall and at a box, and says nothing of Fray in it', async () => {
+    chart([['trader'], ['cache'], ['scene']]);
+    for (const [node, result, yarn] of [['n0a', 'left', { bought: 2, shell: 'pin' }], ['n1a', 'cleared', { pick: 'lid' }]] as const) {
+      const { runId } = (await a.rpg.openNode(EXP, node)) as { runId: string };
+      await a.rpg.finishRun(runId, { result, bundle: {}, yarn });
+    }
+    const lines = docs<YarnDoc>('yarn').map((y) => y.data).filter((y) => y.kind === 'run.trader' || y.kind === 'run.cache');
+    expect(lines).toMatchObject([
+      { kind: 'run.trader', by: 'm-a', chapterId: 'ch-fx', data: { result: 'left', bought: 2, shell: 'pin' } }, { kind: 'run.cache', by: 'm-a', data: { result: 'cleared', pick: 'lid' } },
+    ]);
+    for (const y of lines) expect(y.data).not.toHaveProperty('fray');
   });
 
   it('a retried Together moment does not wait a second day', async () => {

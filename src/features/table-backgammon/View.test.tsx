@@ -198,6 +198,9 @@ describe('rolling', () => {
 });
 
 describe('what the board says', () => {
+  it('counts ties at the opening once each', () => {
+    expect(TEXT.opening([[2, 2], [5, 5], [2, 2], [2, 6]], ['Sam', 'Robin'])).toBe('You tied on 2s twice and 5s first. Opening roll: Sam 2, Robin 6. Robin starts with both.');
+  });
   it('names every place in the numbers of the one who looks', async () => {
     await show(at('8:3 6:2 bar:1 off:4', '8:2 24:1 off:2', [6, 5], { turn: 0 }), 0);
     expect([label(8), label(17), label(5), label(25), label(0)]).toEqual([

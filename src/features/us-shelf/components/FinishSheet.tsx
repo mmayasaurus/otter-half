@@ -54,7 +54,7 @@ function FinishForm({ item, onClose, onFinished, onDrift }: { item: Item; onClos
         <div className="grid gap-2.5">
           <Button block size="lg" disabled={!fine} onClick={() => done(true)}>We both finished it</Button>
           <Button block size="lg" variant="secondary" disabled={!fine} onClick={() => done(false)}>Just me so far</Button>
-          <p className="text-center text-sm text-ink-2">Either way, your verdict stays sealed until {partnerName(shelf)} adds theirs.</p>
+          <p className="text-center text-sm text-balance text-ink-2">Either way, your verdict stays sealed until {partnerName(shelf)} adds theirs.</p>
         </div>
       ) : <Button block size="lg" disabled={!fine} onClick={() => done(false)}>Finished it</Button>}
       {ours && <Switch label="Keep the title off the feed" description="It will only say that you finished something." value={quiet ?? !feedTitles} onChange={setQuiet} />}

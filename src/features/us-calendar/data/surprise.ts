@@ -11,7 +11,7 @@ import {
 import { buildOcc } from '../logic/expand';
 import { background, json, type Actor } from './core';
 import { digestKey, queueDigest } from './digest';
-import { currentOcc } from './store';
+import { currentOcc, forgetReminders } from './store';
 
 /** What the partner may know. */
 export interface PublicFace {
@@ -62,6 +62,7 @@ export function saveSurprise(occ: Occ, plan: Partial<SurprisePlan>, face: Public
   if (!writePlan(occ.eventId, plan)) return;
   const was = currentOcc(occ.eventId, null);
   const next = publicDoc(face, by.me.id);
+  if (was && (was.day !== next.day || (was.start ?? null) !== (next.start ?? null))) forgetReminders(occ.eventId);
   background('saving a surprise', db.merge(EVENTS, occ.eventId, json({
     allDay: next.allDay, day: next.day, endDay: next.endDay ?? null, start: next.start ?? null, end: next.end ?? null, tz: next.tz ?? null,
     remind: next.remind ?? null, surprise: { keep: next.surprise!.keep, dress: next.surprise!.dress ?? null, hint: next.surprise!.hint ?? null },
@@ -95,5 +96,6 @@ export function removeSurprise(occ: Occ, by: Actor): void {
   background('removing a surprise', softDelete(EVENTS, occ.eventId, by.me.id));
   background('removing a surprise plan', db.del(SURPRISES, occ.eventId));
   background('clearing a notice', notify.clear(digestKey(occ.eventId)));
+  forgetReminders(occ.eventId);
   queueDigest(occ.eventId, occ, null, routes.day(occ.day));
 }

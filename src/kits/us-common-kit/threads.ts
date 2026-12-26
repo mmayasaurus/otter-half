@@ -1,14 +1,13 @@
 // Comment store (spec 4.6). The sheet and the button are in ui/Thread.tsx.
 import { useCallback } from 'react';
 import { db, newId, now, useCollection, type Doc, type Json } from '@/core/sdk';
-import { settings, useMySetting } from '@/core/services';
+import { notify, settings, useMySetting } from '@/core/services';
 import { people, usePeople, type People } from './ctx';
 import { refKey } from './ids';
 import { snapshotRef } from './keepRules';
-import { announce, withdraw } from './notices';
 import { COLL, background } from './platform';
 import { refLink } from './refLink';
-import { COMMENT_MAX, canEditComment, commentBody, hasNew, indexComments, markSeen, type CommentDoc } from './threadRules';
+import { COMMENT_MAX, canEditComment, commentBody, indexComments, markSeen, type CommentDoc } from './threadRules';
 import { cut } from './text';
 import type { Comment, UsRef } from './types';
 
@@ -61,7 +60,7 @@ export async function postComment(target: UsRef, c: { text?: string; sticker?: s
   const doc: CommentDoc = { key, target: snapshotRef(target), by: p.me.id, at: now(), ...body };
   await db.set(COLL.comments, id, doc as unknown as Json);
   if (p.partner && partnerIsIn !== key) {
-    background('announcing a comment', announce(p, {
+    background('announcing a comment', notify.partner({
       feature: target.module, kind: 'info', title: `${p.me.name} wrote on ${target.title}`, link: refLink(target), key: threadNoticeKey(key),
     }));
   }
@@ -90,8 +89,7 @@ export async function editComment(id: string, text: string): Promise<boolean> {
 async function withdrawNotice(p: People, key: string): Promise<void> {
   const left = threadOf(db.list<CommentDoc>(COLL.comments), key);
   if (left.some((c) => c.by === p.me.id)) return;
-  const seenAt = settings.getMine<Record<string, number>>(SEEN, {})[key] ?? 0;
-  await withdraw(p, threadNoticeKey(key), !hasNew(left, p.me.id, seenAt));
+  await notify.clear(threadNoticeKey(key), { who: 'partner' }); // their words may be waiting for me under the same key
 }
 
 /** Withdrawals that wait for an Undo, by comment id. */

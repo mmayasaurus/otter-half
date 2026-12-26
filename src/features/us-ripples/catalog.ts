@@ -193,10 +193,10 @@ export const CUSTOM_IDEAS: { emoji: string; label: string }[] = [
 ];
 
 // ── 6.6 Good Tide ────────────────────────────────────────────────────────────────────────────────────────
-export const WIN_SIZES: { id: WinSize; name: string; hint: string; emoji: string }[] = [
-  { id: 'minnow', name: 'Minnow', hint: 'small', emoji: '🐟' },
-  { id: 'dolphin', name: 'Dolphin', hint: 'solid', emoji: '🐬' },
-  { id: 'whale', name: 'Whale', hint: 'huge', emoji: '🐋' },
+export const WIN_SIZES: { id: WinSize; name: string; hint: string }[] = [
+  { id: 'minnow', name: 'Minnow', hint: 'small' },
+  { id: 'dolphin', name: 'Dolphin', hint: 'solid' },
+  { id: 'whale', name: 'Whale', hint: 'huge' },
 ];
 export const WIN_PLACEHOLDERS: string[] = [
   'I finally made the call.',

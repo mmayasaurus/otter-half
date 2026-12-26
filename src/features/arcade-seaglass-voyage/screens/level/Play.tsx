@@ -1,5 +1,5 @@
 // The board itself, inside the arcade shell: HUD, star meter, goals, swaps, pause sheet, and the end of the moves.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LifeBuoy, Lightbulb, RotateCcw, Sailboat } from 'lucide-react';
 import { sfx } from '@/core/fx';
 import { ListRow, Switch, confirmDialog } from '@/core/ui';
@@ -7,7 +7,7 @@ import { ArcadeShell, Hud, newSeed, useComfort, useShellOtter } from '@/kits/arc
 import { useCalmEffects } from '@/kits/arcade-board-kit';
 import { CurrentMarker, MovesPill, ObjectiveBar, SwapBoard, type BoardBeat, type LevelDef, type Step } from '@/kits/arcade-seaglass-kit';
 import { HOW_TO, copy } from '../../content/copy';
-import { BoardSaver, recordClear, useVoyageSettings, voyageId, type ClearSummary, type Voyage } from '../../data/store';
+import { recordClear, useBoardSaver, useVoyageSettings, voyageId, type ClearSummary, type Voyage } from '../../data/store';
 import { COMFORT_HINT_MS, GAME_ID, KEEP_ASK_MOVES, RULES_VERSION } from '../../logic/constants';
 import { applyAttemptMove, newAttempt, remainingText, type AttemptRun } from '../../logic/attempt';
 import { movesLeftText } from '../../logic/levels';
@@ -44,7 +44,7 @@ export function Play({ n, level, voyage, initial, onCleared, onChart, onMoored }
   const [paused, setPaused] = useState(false);
   const [asking, setAsking] = useState(false);
   const [out, setOut] = useState(false);
-  const saver = useMemo(() => new BoardSaver(voyageId(me.id)), [me.id]);
+  const saver = useBoardSaver(voyageId(me.id));
   const clock = useActiveClock(!paused && !out, initial.activeMs);
   const cleared = useRef<Cleared | null>(null);
 
@@ -60,7 +60,6 @@ export function Play({ n, level, voyage, initial, onCleared, onChart, onMoored }
   const { run, hud, busy } = board;
   const { state } = run;
 
-  useEffect(() => () => saver.flush(), [saver]);
   useEffect(() => {
     if (paused || asking) saver.flush();
   }, [paused, asking, saver]);

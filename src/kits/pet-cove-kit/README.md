@@ -54,21 +54,22 @@ Types are in `types.ts` and are all exported from `index.ts`.
 | `useCareRange(from, to): CareEntry[]` | Mine, plus the partner's `'full'` entries. Loads older months itself. |
 | `useGlints(day?): { by, at }[]` | Partner entries at `'sky'`: who and when, nothing else. |
 | `CareToast`, `useCareToast(): { toastNode, show }` | Render `toastNode` once. A new result replaces the old toast. It corrects its Shells and stage if the receipt says otherwise, and moves up while the app shows its offline strip. |
-| `categoryOf(kind)`, `useShareDefault(category)`, `ShareDial` | The dial does not save; pass its value to `logCare`. |
+| `categoryOf(kind)`, `useShareDefault(category)`, `ShareDial` | The dial does not save; pass its value to `logCare`. `hideUsual` drops "Make this my usual", for modules that share piece by piece. |
 
-`share` defaults to the member's own default for the category of `kind`.
+`share` defaults to the member's own default for the category of `kind`. With the `refId` of a care item, the more private of
+the item's level and `share` counts: you can keep a completion to yourself, never open more than the item gives.
 
 ### Care items, Today, rhythm
 
 | Export | Notes |
 |---|---|
-| `saveCareItem(item): Promise<CareItem>` | Without `id` it creates. With `id` it replaces the editable fields. **Use the returned `id`**: making a shown item private gives it a new one. |
+| `saveCareItem(item): Promise<CareItem>` | Without `id` it creates. With `id` it replaces the editable fields. **Use the returned `id`**: turning a raft item into a personal one gives it a new one. Showing or hiding a personal item keeps the id and works offline; giving one to the raft needs the server (`OfflineError`). `pausedFrom` and `pauses` are the kit's: set only `pausedUntil`. |
 | `archiveCareItem(id)`, `joinCareItem(id)`, `leaveCareItem(id)` | A raft item is archived only once nobody has it on their list. |
-| `useCareItems(filter?)` | Every item I may see, also raft items I have not joined (invitations). |
+| `useCareItems(filter?)` | Every item I may see, also raft items I have not joined (invitations). Of a partner's shown item only `id`, `owner`, `title`, `icon`, `module`, `createdAt`, `archivedAt` and `prevIds` are real; its schedule always reads `anytime` and its kind `goal`. |
 | `completeCareItem(id, { tiny?, minutes? }?)` | Rejects `done-for-today` at the daily target and for a one-off that is done, `not-yours` for a partner's item. Adds my paw when one is awaited. |
 | `useToday({ evenIfResting? }?): TodayRow[]` | Folds to what is already done while I rest. |
 | `TodayList` | `compact`, `max`, `showLanes`, `onOpen`, `onResult`, `emptyAction`. A ticked row keeps its place for 1.5 s before it sinks. Only the row being saved is locked. |
-| `isDue`, `rhythm`, `beadsFor` | Pure. |
+| `isDue`, `rhythm`, `beadsFor`, `pausedDays` | Pure. `rhythm` and `beadsFor` know an item's current pause; for earlier ones pass `{ viewer, paused: pausedDays(item, viewer, from, to) }`. |
 | `useRhythm(itemId, days?)`, `rhythmBeads(itemId, days?)`, `RhythmString` | `rhythmBeads` reads what is loaded; the hook loads the history. |
 
 ### Warmth, tides, Pearl half, Tide Pool
@@ -91,7 +92,8 @@ Types are in `types.ts` and are all exported from `index.ts`.
 | `useVisibleRestDays(memberId): ReadonlySet<LocalDay>` | Added. My own rest days, or the ones a partner chose to show. |
 | `setSheltering(on, { share?, wish? }?)`, `useSheltering(memberId?)` | Until my local midnight. |
 | `setSky(icon \| null)`, `useSky(memberId)` | Until my local midnight. |
-| `useWhereabouts(memberId)`, `setWhereabouts(w)`, `whereaboutsLine(w, name, seed)` | `setWhereabouts` takes `home`, `voyage`, `asleep`; the rest is derived (`derived-state`). |
+| `useWhereabouts(memberId)`, `setWhereabouts(w)`, `whereaboutsLine(w, name, seed)` | `setWhereabouts` takes `home`, `voyage`, `asleep`; the rest is derived (`derived-state`). A voyage may carry a `link` for `useMyReturn`. |
+| `useMyReturn()`, `clearMyReturn(until)` | My own voyage that is over and not unpacked yet, else `null`. Whoever owns the voyage clears it. Never about the partner. |
 | `useCovePresence()`, `usePartnerInCove(): boolean` | Never a "last seen". `false` for a partner who hid their presence or is on a quiet tide. |
 | `nightKey(at)`, `useRaftUp(night?)`, `raftUp()`, `PawHold` | A night runs from 05:00 to 05:00 on the member's own clock. |
 
@@ -108,7 +110,8 @@ Only this kit writes these collections. Shapes: `types.ts`, "stored document sha
 | Collection | Id | Who can read it |
 |---|---|---|
 | `pet-cove-kit.care.<YYYY-MM>` | new id | private at `'me'`, else both |
-| `pet-cove-kit.items` | new id | private for `mine` and for `mine-flagged` at `'sky'`, else both |
+| `pet-cove-kit.items` | new id | private for personal items, both for raft items |
+| `pet-cove-kit.cards` | item id | both: title and icon of a personal item shown at `'full'` |
 | `pet-cove-kit.days` | `<day>_<member>` | both (a count per day; no export passes a partner's on) |
 | `pet-cove-kit.members` | member id | both |
 | `pet-cove-kit.mine` | member id | private |
@@ -161,7 +164,8 @@ Asked for by siblings and not built: a voyage tally per member (`pet-wardrobe`),
 
 - **Names**: `CareItem.doneOn` is new (a one-off stays done after its history is out of reach). `useRhythm` takes an
   optional `days`. `useVisibleRestDays` is new. `PearlDoc.last` and `rests[].visible` are new stored fields.
-- **`saveCareItem` can change the id** when a shown item becomes private (a shared document cannot be hidden again).
+- **`saveCareItem` changes the id** when a raft item becomes personal (a shared document cannot be hidden again), and
+  `settle()` does once for goals that a version before the cards had shared whole. `prevIds` keeps the old ones.
 - **Sealing a week** uses a compare-and-set update rather than "create only", because sparkle may have created the
   document first. If last week has no document, nothing is carried over.
 - **Adding a paw** to a side-by-side item is allowed even when the daily target is reached.

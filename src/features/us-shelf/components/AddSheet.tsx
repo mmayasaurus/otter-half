@@ -145,9 +145,9 @@ function AddForm({ foot, onClose, editing }: { foot: HTMLElement | null; onClose
       {foot && createPortal(
         editing ? <Button block size="lg" disabled={!title.trim()} onClick={save}>Save</Button> : (
           <div className="flex flex-col gap-1.5">
-            <div className="flex gap-2">
-              {twin ? <Button className="min-w-0 flex-1" size="lg" onClick={() => openItem(twin)}>It's here already: open it</Button>
-                : <Button className="min-w-0 flex-1" size="lg" disabled={!title.trim()} onClick={() => add()}>Put it up</Button>}
+            <div className="flex flex-wrap gap-2">
+              {twin ? <Button className="min-w-0 flex-1 basis-44" size="lg" onClick={() => openItem(twin)}>It's here already: open it</Button>
+                : <Button className="min-w-0 flex-1 basis-44" size="lg" disabled={!title.trim()} onClick={() => add()}>Put it up</Button>}
               <Button variant="secondary" size="lg" onClick={onClose}>Done</Button>
             </div>
             {twin && <Button variant="ghost" onClick={() => add(twin)}>Put up another anyway</Button>}

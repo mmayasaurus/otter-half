@@ -15,6 +15,7 @@ import { hasHalf } from '../logic/moves';
 import { titleKey } from '../logic/options';
 import { LOCK_DELAY_MS, VOTES, type OptId, type Pick } from '../types';
 import { useAct } from '../useAct';
+import { Face } from './Face';
 import { SeeSaw } from './SeeSaw';
 
 export function SwipeStage({ pick }: { pick: Pick }): ReactElement {
@@ -101,7 +102,7 @@ function Pile({ pick, main, near, order }: { pick: Pick; main: BlindMatch; near:
             return (
               <div className="up-card">
                 <div className={`up-card-top ${BAND_CLASS[BANDS[pick.order.indexOf(id) % BANDS.length]!]}`}>
-                  <span className="text-[72px] leading-none drop-shadow-sm" aria-hidden="true">{o?.emoji ?? pick.emoji}</span>
+                  <Face option={o} size="xl" />
                   {standing(past, today) === 'favourite' && <span className="absolute right-3 top-3 rounded-pill bg-surface px-3 py-1 text-sm font-bold text-ink shadow-card">Old favourite</span>}
                 </div>
                 <div className="flex flex-[1_1_44%] flex-col justify-center gap-1.5 px-5 pb-5 pt-2 text-center">
@@ -195,7 +196,7 @@ function HalfIn({ pick, main, near, order }: { pick: Pick; main: BlindMatch; nea
           {main.matches.map((id) => (
             <Card key={id} tone="together">
               <p className="text-sm font-semibold">You both said yes</p>
-              <div className="mt-1 flex items-center gap-3"><span className="text-3xl" aria-hidden="true">{pick.options[id]?.emoji}</span><span className="min-w-0 flex-1 font-display text-xl font-semibold leading-tight">{title(id)}</span>
+              <div className="mt-1 flex items-center gap-3"><Face option={pick.options[id]} /><span className="min-w-0 flex-1 font-display text-xl font-semibold leading-tight">{title(id)}</span>
                 <Button size="sm" loading={busy} onClick={() => void run({ type: 'match', id, matches: main.matches })}>That'll do</Button></div>
             </Card>
           ))}
@@ -206,7 +207,7 @@ function HalfIn({ pick, main, near, order }: { pick: Pick; main: BlindMatch; nea
         <div className="flex justify-center"><WaveButton about={pickRef(pick)} presets={['paw-tap']} variant="ghost" /></div>
       </div>
       <Sheet open={choosing} onClose={() => setChoosing(false)} title="Go ahead with one of mine" description={yeses.length ? 'The ones you said yes to.' : open.length ? 'No yeses, so here are your maybes.' : 'Any of them, then.'}>
-        <Stack gap={1}>{mine.map((id) => <ListRow key={id} leading={pick.options[id]?.emoji ?? pick.emoji} title={title(id)} clamp={false} onClick={() => void solo(id)} />)}</Stack>
+        <Stack gap={1}>{mine.map((id) => <ListRow key={id} leading={<Face option={pick.options[id]} size="sm" />} title={title(id)} clamp={false} onClick={() => void solo(id)} />)}</Stack>
       </Sheet>
     </Stack>
   );

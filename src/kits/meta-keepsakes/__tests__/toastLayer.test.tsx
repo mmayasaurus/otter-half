@@ -17,6 +17,10 @@ vi.mock('motion/react', () => {
 const told = vi.hoisted(() => vi.fn());
 vi.mock('@/core/ui', async (original) => ({ ...(await original<typeof import('@/core/ui')>()), toast: told }));
 
+/** Why Bottle Post is asked to wait right now. */
+const held = vi.hoisted(() => new Set<string>());
+vi.mock('@/core/notify', () => ({ notify: { holdToasts: (why: string) => { held.add(why); return () => held.delete(why); } } }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const stone = keystone({ tiers: [1, 2, 3], pace: 1 });
@@ -73,6 +77,15 @@ describe('the Keystone toast', () => {
     expect(me.book.engine.waiting(me.book.core.world()!)).toHaveLength(0);
     await wait(TOAST_MS + 1000);
     expect(toast()).toBe('');
+  });
+  it('keeps Bottle Post waiting for as long as it is on screen', async () => {
+    await show(false);
+    expect(held.size).toBe(0);
+    await raise();
+    expect([...held]).toEqual(['keystone']);
+    await wait(TOAST_MS + 1);
+    expect(toast()).toBe('');
+    expect(held.size).toBe(0);
   });
   it('waits while a quiet screen is open and appears after it', async () => {
     await show(true);

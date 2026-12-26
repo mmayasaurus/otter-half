@@ -10,3 +10,7 @@ be a day, for example `i.setSize >= 2` (or the pace's own count, capped by what 
 **Then.** `us-tide-question` can add its item (id `us-tide-question.today`, order 20): `open` until I have answered,
 `saved-for-partner` while only mine is in, `done` once both are. Until then the widget and the "Today's question"
 shortcut are what Home shows of it.
+
+## Status: done
+
+`HOME.SET_DONE_MIN` is 2, so a set of one no longer ends the day. `us-tide-question` has its `todayItem` (`today.ts`).

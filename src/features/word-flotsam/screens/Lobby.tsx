@@ -43,6 +43,7 @@ export function Lobby() {
   const { forYou, sealed } = useMemo(() => lobbyCards({ me: me.id, partner: partner?.id ?? null, rounds, runs }), [me.id, partner?.id, rounds, runs]);
   const waitingIn = usePartnerWaiting();
   const live = rounds.find((r) => r.id === waitingIn && !runs.has(`${r.id}.${me.id}`));
+  const cards = forYou.filter((c) => c.row.id !== live?.id); // the banner has that one already
   const history = historyOf(rounds, solo);
   const empty = !busy && forYou.length + sealed.length === 0 && !active && !live;
   return (
@@ -56,11 +57,11 @@ export function Lobby() {
           </Card>
         )}
         {busy && <Skeleton variant="card" height={120} />}
-        {empty && <div className="text-center"><BeachScene looks={partner ? [me.otter, partner.otter] : [me.otter]} /><p className="mt-3 font-display text-xl font-bold text-balance">Nothing on the tideline yet. Go and comb it.</p></div>}
-        {!busy && (forYou.length > 0 || active) && (
+        {empty && <div className="text-center"><BeachScene looks={partner ? [me.otter, partner.otter] : [me.otter]} /><p className="mt-3 font-display text-xl font-bold text-balance">{history.length > 0 ? 'All combed for now. The tide brings more.' : 'Nothing on the tideline yet. Go and comb it.'}</p></div>}
+        {!busy && (cards.length > 0 || active) && (
           <Section title="For you">
             <div className="flex flex-col gap-3">
-              {forYou.map((c) => <ForYou key={c.row.id} card={c} partner={partner?.name ?? 'Your partner'} />)}
+              {cards.map((c) => <ForYou key={c.row.id} card={c} partner={partner?.name ?? 'Your partner'} />)}
               {active && (
                 <Shell kind="solo" title="Solo run" line={active.phase === 'over' ? 'The third float is under' : `Rack ${active.index} · ${active.calm ? 'no clock · ' : ''}${FLOATS_LEFT[active.floats] ?? ''}`} button={active.phase === 'over' ? 'See the run' : 'Carry on'} onPress={() => nav.go('/solo')} />
               )}

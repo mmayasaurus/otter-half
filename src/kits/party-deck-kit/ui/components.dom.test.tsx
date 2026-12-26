@@ -333,6 +333,18 @@ describe('BottleEditor', () => {
     await until(() => expect(texts()).toEqual(['What is worth keeping?', 'And what is not?']));
   });
 
+  it('reports the fields while they are written, and that the form is empty again afterwards', async () => {
+    const drafts: Record<string, string>[] = [];
+    const host = await phone(ROBIN, <BottleEditor slot={bottleSlot('party-same-wave.pairs')!} onDraft={(f) => { drafts.push(f); }} />);
+    await until(() => expect(drafts).toEqual([{}]));
+    const [left, right] = all<HTMLInputElement>('input[type="text"], input:not([type])', host);
+    await type(left, 'Cold toast');
+    await type(right, 'Warm socks');
+    await until(() => expect(drafts.at(-1)).toEqual({ left: 'Cold toast', right: 'Warm socks' }));
+    await click(() => named('Cork it', 'button', host));
+    await until(() => expect(drafts.at(-1)).toEqual({}));
+  });
+
   it('stops at thirty waiting bottles', async () => {
     for (let i = 0; i < 30; i++) {
       await raft.phones[ROBIN.id].batch([{ op: 'set', coll: CUSTOM, id: `w${i}`,

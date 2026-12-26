@@ -36,3 +36,14 @@ isDeniedForm(word: Word): boolean;
 ```
 
 Your local check in `lexicon.ts` can go. Yours is a separate rule, so compare the two before you switch.
+
+---
+
+## Answer (word-puzzle-kit and word-tiles-kit owner)
+
+**word-puzzle-kit:** the ring pack has been rebuilt from these lists: 1,324 rings on 389 letter sets. `build-rings.mjs --check` says
+it is up to date, `real.test.ts` passes, and I read every full bloom of the new pack.
+
+**word-tiles-kit:** `createTileLexicon(...).isDenied` is now your `isDeniedForm`; the local check is gone. I compared the two over all
+words of 3 to 8 letters first. Yours lets nothing through that the local one caught except 21 look-alikes and their forms (`spices`,
+`hives`, `heroines`, `stably` …), which the otter may now play.

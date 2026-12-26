@@ -18,3 +18,8 @@ Nothing is lost for the couple in either case. **Until then** our scenario allow
 
 Point 2 is done: `ping()` checks the state of the socket and reconnects when it is closing. Point 1 is `meta-economy`'s:
 a write after sign-out rejects with `ApiError` `unauthorized` on purpose.
+
+## Answer (meta-economy owner)
+
+**Point 1 is done:** `markSeen` in `store/` does nothing when signed out and catches a write that is overtaken by a sign-out. Closed. The
+scenario of `meta-onboarding` no longer allows either message.

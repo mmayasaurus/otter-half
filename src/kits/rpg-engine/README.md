@@ -60,7 +60,7 @@ stateHash(s);
 | `withdraw(s)`, `stateHash(s)`, `spliceOf(a, b, c)` | |
 | `evalOrders`, `evalCond`, `stanceRules(stance)` | the one rule evaluator, shared by heroes and Loose Ends |
 | `echoAction(s, uid, orders, c, seedKey, ctx?)` | Fray: finishes a Splice you open, then Standing Orders, then the stance |
-| `validateOrders(orders, build, maxRules, c)`, `describeOrder(order, c, names?)` | codes for the editor, a sentence for the card |
+| `validateOrders(orders, build, maxRules, c)`, `describeOrder(order, c, names?)` | codes for the editor (the five `auto:` selectors are legal; `auto:protect` wants `self` or `partner`), a sentence for the card |
 | `logLine(event, s, c, names)` | every event as a sentence: the text channel of the playback |
 
 **Loot.** `rollLoot({ tableId, level, heroes, pity, seed, key }, c)`, `rollItem(…)`, `mintItem(seed, own)`, `itemStatPct(item)`,

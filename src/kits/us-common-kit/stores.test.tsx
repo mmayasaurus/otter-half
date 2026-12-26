@@ -18,10 +18,11 @@ import { canHandoff, handoff, useHandoff } from './handoff';
 import { isKept, keep, setMySide, unkeep, useKeepsakes } from './keepsakes';
 import { hasMoment, moment } from './moments';
 import { patchProfile, useUsNumbers } from './profile';
+import { timeForBoth } from './times';
 import { react, useReactions } from './reactions';
 import { removeKeyDate, restoreKeyDate, saveKeyDate, useKeyDates } from './dates';
 import { clearSky, setSky, useSky } from './sky';
-import { giveThanks, openThanks, setStampCurrent, takeBackStamp, useThanks } from './thanks';
+import { giveThanks, openThanks, setStampCurrent, takeBackStamp, takeBackThanks, useThanks } from './thanks';
 import { editComment, postComment, removeComment, restoreComment, setPartnerThread, useThread } from './threads';
 import { sendWave, useIncomingWaves, useWavesLeftToday } from './waves';
 import { useUs } from './useUs';
@@ -118,10 +119,11 @@ describe('threads and reactions', () => {
     await as('A', () => removeComment(id));
     expect(fake.inbox('B')).toEqual([]);
     expect(fake.inbox('A')).toEqual(['Sam wrote on Picnic']);
-    // Sent from my other phone: its line is unknown here, and theirs is still unread, so nothing is cleared.
+    // Sent from my other phone: nothing here knows of it, and it goes all the same.
     const other = await as('A', () => postComment(PICNIC, { text: 'three' }));
     localStorage.clear();
     await as('A', () => removeComment(other));
+    expect(fake.inbox('B')).toEqual([]);
     expect(fake.inbox('A')).toEqual(['Sam wrote on Picnic']);
   });
   it('clears a line sent from my other phone when nothing of theirs is waiting', async () => {
@@ -202,6 +204,64 @@ describe('thanks', () => {
     expect(seen.now[0]).toMatchObject({ sealed: false, text: 'for the soup', openedAt: NOON + 2 * 24 * HOUR });
     const call = (services.notify.partner.mock.calls as unknown as [{ title: string; key: string }][])[0][0];
     expect(call).toMatchObject({ title: 'Robin dropped sea glass in the jar', key: 'us-thanks:2026-12-25' });
+  });
+});
+
+describe('taking a note back', () => {
+  const note = (text = 'for the soup') => giveThanks({ kind: 'note', to: B.id, text });
+  it('removes it and its line, and keeps what it earned', async () => {
+    const id = await as('A', () => note());
+    expect(fake.inbox('B')).toHaveLength(1);
+    expect(await as('A', () => takeBackThanks(id))).toBe(true);
+    expect(fake.ids('us-common-kit.thanks')).toEqual([]);
+    expect(fake.inbox('B')).toEqual([]);
+    expect(services.rewards.grant).toHaveBeenCalledTimes(1);
+    expect(await as('A', () => takeBackThanks(id))).toBe(false);
+  });
+  it('leaves the line while another unread note of that day is in the jar, and never touches my own inbox', async () => {
+    const first = await as('A', () => note('one'));
+    const second = await as('A', () => note('two'));
+    await as('B', () => giveThanks({ kind: 'note', to: A.id, text: 'back at you' }));
+    await as('A', () => takeBackThanks(first));
+    expect(fake.inbox('B')).toHaveLength(1);
+    await as('A', () => takeBackThanks(second));
+    expect(fake.inbox('B')).toEqual([]);
+    expect(fake.inbox('A')).toEqual(['Sam dropped sea glass in the jar']);
+  });
+  it('is too late once it has been turned over, even if this phone has not heard', async () => {
+    const id = await as('A', () => note());
+    expect(await as('B', () => takeBackThanks(id))).toBe(false); // nor can its reader
+    const stale = sdk.db.get('us-common-kit.thanks', id);
+    await as('B', () => openThanks(id));
+    expect(await as('A', () => takeBackThanks(id))).toBe(false);
+    const get = vi.spyOn(sdk.db, 'get').mockReturnValue(stale); // the tap has not arrived here yet
+    expect(await as('A', () => takeBackThanks(id))).toBe(false);
+    get.mockRestore();
+    expect(fake.ids('us-common-kit.thanks')).toEqual([id]);
+  });
+  it('waits for a note that is still on its way, and changes nothing offline', async () => {
+    fake.hold(true);
+    const id = await as('A', () => note());
+    expect(await as('A', () => takeBackThanks(id))).toBe(true);
+    const other = await as('A', () => note());
+    await act(async () => fake.connection({ online: false }));
+    expect(await as('A', () => takeBackThanks(other))).toBe(false);
+    expect(fake.ids('us-common-kit.thanks')).toEqual([other]);
+  });
+  it('shows nothing when a reading that was still offline arrives after the note is gone', async () => {
+    await as('B', () => sdk.db.merge('us-common-kit.thanks', 'gone', { openedAt: NOON }));
+    expect((await hook(() => useThanks())).now).toEqual([]);
+  });
+});
+
+describe('timeForBoth', () => {
+  it('says whether the partner has a clock of their own yet', async () => {
+    await as('A', () => patchProfile({ places: { [A.id]: { tz: 'Europe/Lisbon' } } }));
+    expect(timeForBoth(NOON)).toMatchObject({ theirsKnown: false, sameDay: true });
+    await as('A', () => patchProfile({ places: { [B.id]: { tz: 'Pacific/Auckland' } } }));
+    expect(timeForBoth(NOON)).toMatchObject({ theirsKnown: true, theirDayOffset: 1 });
+    await act(async () => fake.solo());
+    expect(timeForBoth(NOON).theirsKnown).toBe(false);
   });
 });
 
@@ -327,6 +387,22 @@ describe('key dates', () => {
     await as('A', () => restoreKeyDate(id));
     expect(seen.now).toHaveLength(1);
     expect(await as('A', () => saveKeyDate({ kind: 'visit', title: 'x', day: '2027-02-30', yearly: false, who: 'both' }))).toBe('');
+  });
+});
+
+describe('editing a key date', () => {
+  it('sends only what changed, so a late save does not undo the partner', async () => {
+    const date = { kind: 'visit', title: 'Lisbon', day: '2027-01-10', yearly: false, who: 'both', emoji: '✈️' } as const;
+    const id = await as('A', () => saveKeyDate({ ...date, from: PICNIC }));
+    const merge = vi.spyOn(sdk.db, 'merge');
+    await as('B', () => saveKeyDate({ ...date, id, day: '2027-01-11', noYear: false, from: PICNIC }));
+    expect(merge.mock.calls).toEqual([['us-common-kit.dates', id, { day: '2027-01-11' }]]);
+    merge.mockClear();
+    expect(await as('B', () => saveKeyDate({ ...date, id, day: '2027-01-11' }))).toBe(id);
+    expect(merge).not.toHaveBeenCalled();
+    await as('B', () => saveKeyDate({ ...date, id, day: '2027-01-11', emoji: undefined }));
+    expect(merge.mock.calls).toEqual([['us-common-kit.dates', id, { emoji: null }]]);
+    merge.mockRestore();
   });
 });
 

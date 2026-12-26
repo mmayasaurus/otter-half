@@ -88,17 +88,29 @@ export function ideaWord(cipherWord: string): string | null {
   return /^[a-z]{3,8}$/.test(word) ? word : null;
 }
 
-/** Everyday words that fit the pattern of `word` and agree with every guess so far. */
+/** The small words most sentences are built from. They come first among the ideas: only six are shown. */
+const SMALL_WORDS = (
+  'the and you for not but are was all can her his our out one had has how its who did now get see too any may '
+  + 'that with have this from they will what your when there their which about would could should were been them then than some just '
+  + 'like into over only here more time know want said each where after before because again always never still every other think'
+).split(' ');
+const SMALL_RANK = new Map(SMALL_WORDS.map((w, i) => [w, i]));
+const rank = (w: string): number => SMALL_RANK.get(w) ?? SMALL_WORDS.length;
+
+/**
+ * Everyday words that fit the pattern of `word` and agree with every guess so far.
+ * From the kit's `familiar` tier: `common` has neither three-letter words nor "with" and "have", where a cipher begins.
+ */
 export function wordIdeas(dict: Pick<Dictionary, 'byPattern'>, word: string, guess: Guess): string[] {
   const takenBy = new Map(Object.entries(guess).map(([c, p]) => [p, c]));
-  return dict.byPattern(letterPattern(word), 'common').filter((candidate) =>
+  return dict.byPattern(letterPattern(word), 'familiar').filter((candidate) =>
     [...candidate].every((p, i) => {
       const c = word[i];
       if (p === c) return false; // no letter stands for itself
       if (guess[c]) return guess[c] === p;
       const other = takenBy.get(p);
       return other === undefined || other === c;
-    }));
+    })).sort((a, b) => rank(a) - rank(b));
 }
 
 /** Every letter of an idea as one change, leaving out what is already so. */

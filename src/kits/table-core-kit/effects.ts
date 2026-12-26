@@ -4,7 +4,7 @@
 import { knownEntry, payFor } from './catalog';
 import { askCopy, overCopy, turnCopy } from './copy';
 import type { OverKind } from './copy';
-import { buildIndex, isTableMatch, matchesColl, noteChores, otherMember, turnId, turnsColl } from './machine';
+import { awaiting, buildIndex, isTableMatch, matchesColl, noteChores, otherMember, turnId, turnsColl } from './machine';
 import type { MatchPlan } from './machine';
 import { isIndexDoc, QUIET_AFTER_MS } from './matches.logic';
 import { delOp, setOp } from './port';
@@ -65,7 +65,11 @@ async function tell(port: TablePort, matchId: string, me: MemberId, chores: Chor
 
   const jobs: Record<Chore, () => Promise<boolean>> = {
     'drop-ask': () => quietly('clearing a request', () => port.clearNotice(askKey(matchId))),
-    'drop-turn': () => quietly('clearing the turn item', () => port.clearNotice(turnKey(matchId))),
+    'drop-turn': () => {
+      // a partner who could already move, and still can, keeps the item they have, read or unread
+      const theirsStays = awaiting(next).includes(partner) && !chores.do.includes('turn');
+      return quietly('clearing the turn item', () => port.clearNotice(turnKey(matchId), theirsStays ? 'me' : undefined));
+    },
     turn: () => {
       const moved = run?.by === me && prev?.table.commitNo !== next.table.commitNo;
       if (prev === undefined && moved && (next.table.seen[partner] ?? 0) >= run.to) return Promise.resolve(true); // they have been here since

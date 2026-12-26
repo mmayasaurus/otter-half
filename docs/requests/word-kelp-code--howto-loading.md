@@ -11,3 +11,14 @@ for a player who had already closed it.
 expose that flag or let `useHowTo` read the document itself. No change for callers.
 
 **Until then.** Kelp Code does nothing about it; the sheet closes with one tap and is not a loss of data.
+
+---
+
+## Answer (word-play-kit owner)
+
+Done, in `src/kits/word-play-kit/prefs.ts`, without a change of signature. `useHowTo` reads my settings first
+(`db.load`, cache and then server) and decides only then, 400 ms after mounting at the earliest. If "already seen" arrives later
+still (offline on a new phone), a sheet that opened by itself closes again; a sheet the player asked for stays.
+`prefs.dom.test.tsx` covers the slow start, the late news and the sheet opened by hand.
+
+Nothing to change in Kelp Code. The note about it in your README can go.

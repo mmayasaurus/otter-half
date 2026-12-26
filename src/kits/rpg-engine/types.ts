@@ -320,7 +320,7 @@ export interface KettlePromptDef extends Retire { id: Id; depth: 'sparks' | 'emb
 export interface OddJobDef extends Retire { id: Id; title: string; text: string; pair: boolean; weight: number; minChapter: number; n: number;
   goal: { k: 'settle'; family?: Id } | { k: 'cash'; partners?: true } | { k: 'untie' } | { k: 'splice' }
       | { k: 'node'; kind: NodeKind } | { k: 'check'; band?: CheckBand } | { k: 'kettle' } | { k: 'gift' }
-      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } | { k: 'fish' } }
+      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } | { k: 'fish' } | { k: 'cook' } }
 export interface QuestDef extends Retire { id: Id; chapterId: Id; title: string; giver?: Id; blurb?: string; requires: FlagCond[]; give: Bundle;
   steps: { id: Id; text: string; onDone?: Bundle; by?: 'either' | 'each' | 'a' | 'b';
     goal: { k: 'run'; kind: NodeKind; defId: Id } | { k: 'flag'; cond: FlagCond } | { k: 'settle'; looseEndId: Id; n: number }
@@ -338,7 +338,9 @@ export interface RegionDef extends Retire { id: Id; name: string; blurb: string;
 export interface ChapterDef extends Retire { id: Id; index: number; title: string; regionId: Id; levels: [number, number];
   expeditions: ExpeditionPlan[]; snarlId?: Id; tieupSceneId?: Id; festivalSceneId?: Id; prologueSceneId?: Id;
   tendingIds?: Id[]; unlocks?: Id[]; lessons?: Record<Id, Id[]>; regroup?: { lines: string[]; hints: Record<Id, string[]> };
-  together?: Record<string, string>; feed?: Record<string, string>; recap?: string[] }
+  together?: Record<string, string>; feed?: Record<string, string>; recap?: string[];
+  unsaid?: { later: Id };                                 // the scene that still offers the two pages once the line is tied
+  finale?: { latePaw: Id } }                              // the tie-up a Tender who missed it may still add a paw to
 
 export interface CorePack { contentV: number; callings: CallingDef[]; skills: SkillDef[]; statuses: StatusDef[];
   weathers: WeatherDef[]; marks: MarkDef[]; spliceHalves: SpliceHalfDef[]; families: FamilyDef[]; looseEnds: LooseEndDef[];

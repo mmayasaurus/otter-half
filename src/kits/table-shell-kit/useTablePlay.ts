@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useSession } from '@/core/sdk';
-import { TABLE_CAPS, canonicalJson, confirmPolicy, otherSeat, useComfort, useLearnerHints } from '@/kits/table-core-kit';
+import { MESSAGES, TABLE_CAPS, canonicalJson, confirmPolicy, otherSeat, useComfort, useLearnerHints } from '@/kits/table-core-kit';
 import type { CatchUpRun, Seat, TableEvent, TableGame, TableSession, TurnRecord } from '@/kits/table-core-kit';
 import { ACTIONS, CAPTIONS, COACH, STATUS, TIDE_HINT, fill, notYourTurn } from './copy';
 import { barPrimary, barSecondary, barStatus, onlyMineIn } from './bars';
@@ -107,7 +107,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
   });
   const io = useRef({
     epoch: 0, fetching: null as string | null, notice: '', quietUntil: 0, committing: false, gate: false, online: session.online,
-    toMove: null as unknown, myTurn: false, taps: 0, coached: 0, coachedAt: -1, told: false, marked: false, sound: '', alive: true,
+    toMove: null as unknown, myTurn: false, taps: 0, coached: 0, coachedAt: -1, told: false, marked: false, jumped: false, card: '', sound: '', alive: true,
   });
 
   const log = useCallback((lines: string[]) => {
@@ -124,6 +124,13 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
     },
     [],
   );
+
+  /** The postcard of a run nobody animates. The note belongs to the whole run, so it can come by more than once. */
+  const showNote = useCallback((run: Pick<CatchUpRun<E>, 'key' | 'note' | 'by'>) => {
+    if (!run.note || io.current.card === run.note) return;
+    io.current.card = run.note;
+    dispatch({ t: 'postcard', key: run.key, text: run.note, by: run.by, now: Date.now() });
+  }, []);
 
   // ---- what the session has that the board has not shown yet ---------------------------------------------------
 
@@ -155,6 +162,10 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
             needBase ? s.stateAt(play[0]!.n - 1) : null, ...play.map((r, i) => (i === play.length - 1 ? s.view : s.stateAt(r.n))),
           ]);
           const batches = play.map((r, i): Batch<S, E> => batchOf(r, after[i] as S, s));
+          // a postcard whose own move is hidden from me, or too far back to be played, comes with their last move
+          const noted = records.findLast((r) => r.note && r.by !== myId);
+          const theirs = batches.findLast((b) => b.by !== myId);
+          if (noted && theirs && !batches.some((b) => b.note)) theirs.note = noted.note;
           return {
             t: 'enqueue', keys, batches, pace: run.live ? 'live' : 'catchup', now: Date.now(), earlier,
             ...(needBase ? { base: { view: base as S, n: play[0]!.n - 1 } } : {}),
@@ -173,6 +184,8 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
       const latest = ref.current.session;
       dispatch({ t: 'start', view: latest.view, n: latest.commitNo, keys, events: run.events });
       dispatch({ t: 'known', keys, unseen: true });
+      showNote(run);
+      io_.jumped = first; // Replay is offered as soon as the moves have arrived after all
       if (run.lines.length) {
         const some = run.lines.slice(0, 3).join(' · ');
         const more = run.lines.length > 3 ? ` · ${fill(CAPTIONS.more, { n: run.lines.length - 3 })}` : '';
@@ -181,7 +194,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
         log([text]);
       }
     },
-    [caption, log],
+    [caption, log, showNote],
   );
 
   // Session and queue meet here. One effect, in this order: retraction, start, my own move, theirs, and when all is
@@ -226,6 +239,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
     }
 
     if (newOwn) {
+      if (newOwn.by === 'me') io_.card = ''; // what they write next is a new line, even with the same words
       const seat = newOwn.by === 'tide' ? otherSeat(s.me) : s.me;
       if (newOwn.by === 'tide' && bothOpen) {
         dispatch({ t: 'absorb', key: newOwn.key, view: s.view, n: s.commitNo, events: newOwn.events });
@@ -251,6 +265,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
         dispatch({ t: 'known', keys: [newRun.key], unseen: true });
       } else if (bothOpen || (idle && newRun.events.length === 0)) {
         dispatch({ t: 'absorb', key: newRun.key, view: s.view, n: s.commitNo, events: newRun.events });
+        showNote(newRun);
         sayLines(newRun.lines);
       } else if (s.commitNo === st.lastQueuedN + 1 && !st.unseen && !newRun.truncated) {
         io_.epoch += 1;
@@ -293,7 +308,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
       if (lines.length) caption(lines.join(' '), 'say', SAY_MS);
       log(lines);
     }
-  }, [session, st, idle, inPlace, readable, newOwn, newRun, fetchRun, caption, log]);
+  }, [session, st, idle, inPlace, readable, newOwn, newRun, fetchRun, showNote, caption, log]);
 
   useEffect(() => {
     const io_ = io.current;
@@ -336,7 +351,12 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
   useEffect(() => {
     if (!playing) return;
     if (!playing.mine && !layout?.ownSounds) sfx.play('slide', { volume: 0.6 });
+    if (playing.note) io.current.card = playing.note;
     if (st.run?.replay) return;
+    if (playing.auto && !playing.mine && playing.seat === ref.current.session.me) {
+      caption(MESSAGES.forced, 'notice');
+      log([MESSAGES.forced]);
+    }
     if (!long) log(playing.lines);
     else if (st.run?.step === 1) log([[...playing.lines, ...st.queue.flatMap((b) => b.lines)].join(' ')]);
     // the lines of a batch never change: once per batch is the point
@@ -345,7 +365,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
   // ---- marks and Replay after opening a match nobody moved in ----------------------------------------------------
 
   useEffect(() => {
-    if (io.current.marked || !idle || st.lastPlayedN >= 0 || st.lastEvents || session.commitNo === 0 || !inPlace) return;
+    if (io.current.marked || !idle || st.lastPlayedN >= 0 || (st.lastEvents && !io.current.jumped) || session.commitNo === 0 || !inPlace) return;
     io.current.marked = true;
     const s = session;
     const myId = s.seats[s.me].who;
@@ -538,7 +558,8 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
         return;
       }
       const again = q.proposed?.key === key && opts.note === undefined;
-      if (again && policy === 'preview' && !d.layout?.multiStep && ref.current.comfort.confirm !== 'always' && q.hold === 'none') {
+      const repeats = !d.layout?.multiStep || opts.repeat === 'commit';
+      if (again && policy === 'preview' && repeats && ref.current.comfort.confirm !== 'always' && q.hold === 'none') {
         if (Date.now() - q.proposed!.at < DOUBLE_TAP_MS) return;
         s.sendGhost(null);
         void commit(move, { note, policy });
@@ -786,7 +807,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
 function batchOf<S, M, E extends TableEvent>(r: TurnRecord<M, E>, after: S, s: TableSession<S, M, E>): Batch<S, E> {
   return {
     key: `${s.matchId}#${r.n}`, n: r.n, seat: r.seat, by: r.by, mine: false, events: r.events, lines: r.events.map(s.describe), after,
-    ...(r.note ? { note: r.note } : {}),
+    ...(r.auto ? { auto: true } : {}), ...(r.note ? { note: r.note } : {}),
   };
 }
 

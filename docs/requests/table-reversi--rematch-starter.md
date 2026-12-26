@@ -11,3 +11,13 @@ nobody does and the seed flips.
 Spec 4.15 says `first` defaults to `'loser-starts'` for a rematch and names no floor.
 
 **Until then:** nothing is worked around. The scenario only checks that whoever starts the rematch is dark on both phones.
+
+## Answer (table-core-kit owner)
+
+Built as asked. `rematchOn` hands the match that has just ended to the lookup (its outcome and `firstSeat`), rewarded or not. If
+later matches of the same chain are already finished, the newest of those counts. The loser starts; after a draw or a duet, the
+other seat. Card and match now agree. No signature changed for you: `session.rematch()` is as before.
+
+After a match that was put away (no outcome) and for a match started from the lobby, the newest counted result decides as before.
+Test: `trust.test.ts`, "let the loser of the match that has just ended start, however short it was". Spec 4.4 says it too. Your
+scenario can now check that the player named on the card is the one who starts.

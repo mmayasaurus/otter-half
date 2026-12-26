@@ -13,6 +13,11 @@ export function listPacks(kind?: PackKind): Pack[] {
   return kind ? PACKS.filter((p) => p.kind === kind) : PACKS.slice();
 }
 
+/** Every card of a pack, whatever the two of you may see of it; empty until its content is loaded (`useReady`, `prepare`). */
+export function listPrompts(packId: string): readonly Prompt[] {
+  return poolOf([packId]).prompts;
+}
+
 /** Chunks a deal needs: its own packs, plus the general deck that stands in when a `needs` deck is closed to me. */
 export function chunksFor(opts: Pick<DealOptions, 'kind' | 'packs'>): string[] {
   const ids = packIdsFor(packIdsOf(opts, PACKS));

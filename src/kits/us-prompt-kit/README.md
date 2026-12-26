@@ -51,6 +51,7 @@ const next = dealOne({ seed: `${me.id}:${n}`, packs: ['deck-mischief'], maxDepth
 | Export | What it does |
 |---|---|
 | `listPacks(kind?): Pack[]` | Pack metadata, no loading needed |
+| `listPrompts(packId): readonly Prompt[]` | Every card of a pack; `[]` until its content is loaded. Filter with `allowedForMe` |
 | `prepare(what): Promise<void>` | Loads content chunks and the kit's collections. `what`: a kind, kinds, or pack ids. Rejects when a chunk cannot be fetched |
 | `useReady(what): boolean` | The same as a hook; retries when back online |
 | `getPrompt(id)`, `loadPrompt(id)` | A prompt by id: from what is loaded / loading its chunk first. The partner's unused written question is always `undefined` |
@@ -79,6 +80,13 @@ const next = dealOne({ seed: `${me.id}:${n}`, packs: ['deck-mischief'], maxDepth
 `Deal.status`: `loading` (cache and content; `offline: true` when the cards could not be fetched), `idle` (nothing dealt
 and no options), `empty` (nothing fits), `ready`. `Deal.swap` returns `swapped`, `held` or `none-left`; toast the reason.
 Options may be written inline: they are compared by content.
+
+A dealt card counts as shown at once. For a session that may stop halfway pass `markOnDeal: false` and call
+`deal.markShown(i)` when card `i` has really been on screen: cards nobody reached stay fresh, and a written question that did
+not come up keeps waiting. The choice is stored with the deal, so the phone that only reads follows it. Either phone may
+report a card, as often as it likes. Swapped cards still count as passed.
+
+`mix: { custom: true }` on a session brings one written question into about one session in three, somewhere in the middle.
 
 **Written questions and echoes** `useCustomPrompts(): { mine, theirsWaiting, add, edit, remove }` (`add`, `edit` and
 `remove` reject with a plain `Error` when the text is not 8-200 characters, the author has 50 waiting, or the question was
@@ -121,7 +129,7 @@ Only the kit writes these. All ids and shapes are in `store.ts` and `deals.ts`.
 - **Sessions from decks without Splash cards** (The Map Room, Weather Report, Roots & Rings, Loose Change) start at Wade.
   By the letter of section 4.7 they would have been empty, because nothing may start above depth 1.
 - **`AnswerPairView` takes `quiet`** (no entrance, no sound) for history screens.
-- **`madeWith` in the base document** also keeps `forms`, `vars`, `exclude` and `dive`, so either phone can swap by the same
+- **`madeWith` in the base document** also keeps `forms`, `vars`, `exclude`, `dive` and `markLater`, so either phone can swap by the same
   rules.
 - **A written question is never lost to a clash.** When both phones deal one slot while apart and the other deal wins, a
   question that only the losing deal held goes back to waiting.

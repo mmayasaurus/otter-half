@@ -38,7 +38,7 @@ const SHELLS: Record<string, [number, number]> = {
 interface World {
   server: MemoryServer; day: string; ms: number; chart: ChartDayIn[]; openedAt: number | null;
   paid: Map<string, string>; purse: { shells: number; pearls: number }; grantFails: boolean; grantPending: boolean; grantGate?: Promise<void>; onGrant?: () => void;
-  notices: NoticeInput[]; feed: FeedPost[]; stats: Record<string, number>; cards: string[]; cardFails: boolean; resolved: string[];
+  notices: NoticeInput[]; feed: FeedPost[]; stats: Record<string, number>; ashore: boolean; cards: string[]; cardFails: boolean; resolved: string[];
   /** Notices and what clears them, in order: what each member still finds waiting. */
   waiting: Map<string, NoticeInput>; resolveFails: boolean;
 }
@@ -72,6 +72,7 @@ function phone(id: string): Phone {
       const to = n.to === 'both' ? ['ma', 'mb'] : [n.to === 'partner' ? other(id) : n.to];
       for (const m of to) w.waiting.set(`${m} ${n.tag}`, n);
     },
+    hold: (kind) => w.ashore && kind.startsWith('season.'),
     post: async (f) => void w.feed.push(f),
     async resolve(tag, whose = 'me') {
       if (w.resolveFails) throw new Error('no line');
@@ -105,7 +106,7 @@ let b: Phone;
 beforeEach(() => {
   w = {
     server: memoryServer({ members: [A, B], createdAt: A.joinedAt, now: T0 }), day: '2027-01-04', ms: T0, chart: [], openedAt: T0,
-    paid: new Map(), purse: { shells: 0, pearls: 0 }, grantFails: false, grantPending: false, notices: [], feed: [], stats: {}, cards: [], cardFails: false, resolved: [], waiting: new Map(), resolveFails: false,
+    paid: new Map(), purse: { shells: 0, pearls: 0 }, grantFails: false, grantPending: false, notices: [], feed: [], stats: {}, ashore: false, cards: [], cardFails: false, resolved: [], waiting: new Map(), resolveFails: false,
   };
   a = phone('ma');
   b = phone('mb');
@@ -464,6 +465,8 @@ describe('Your Days', () => {
     await both(a, b);
     expect(prepPrompts(b.core, b.core.snap())).toEqual([]);
     expect(new Set(w.notices.filter((n) => n.kind === 'yours.today').map((n) => n.title))).toEqual(new Set(["Today is Ada's birthday"]));
+    // the Wake is read on other days too
+    expect(new Set(w.feed.filter((f) => f.kind === 'yours.today').map((f) => f.line))).toEqual(new Set(["It was Ada's birthday."]));
   });
 });
 
@@ -518,6 +521,15 @@ describe('seasons', () => {
     goTo('2027-03-02');
     await both(a, b);
     expect(w.notices).toHaveLength(before);
+  });
+  it('sends no season notice while one of them is ashore, now or later', async () => {
+    w.ashore = true;
+    goTo('2027-03-01');
+    await both(a, b);
+    w.ashore = false;
+    await both(a, b);
+    expect(w.notices).toEqual([]);
+    expect(w.feed.map((f) => f.kind)).toContain('season.turn');
   });
 });
 

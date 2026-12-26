@@ -39,15 +39,22 @@ function roomLeft(left: number): string {
   return '';
 }
 
+interface EditorProps {
+  slot: BottleSlot;
+  onSaved?: () => void;
+  /** The slot's fields by key as they stand, at first and after every change: for a preview. Untouched ones are missing. */
+  onDraft?: (fields: Record<string, string>) => void;
+}
+
 /** Write a card for your partner to be dealt some day, or change one (`editId`). */
-export function BottleEditor({ slot, editId, onSaved }: { slot: BottleSlot; editId?: string; onSaved?: () => void }) {
+export function BottleEditor({ slot, editId, onSaved, onDraft }: EditorProps & { editId?: string }) {
   const { mine } = useCustomCards(slot.deckId);
   const editing = editId ? mine.find((c) => c.id === editId) : undefined;
   if (editId && !editing) return <p className="py-6 text-center text-ink-2">This bottle is no longer here.</p>;
-  return <Editor key={editId ?? 'new'} slot={slot} editing={editing} mine={mine} onSaved={onSaved} />;
+  return <Editor key={editId ?? 'new'} slot={slot} editing={editing} mine={mine} onSaved={onSaved} onDraft={onDraft} />;
 }
 
-function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: CustomCard; mine: CustomCard[]; onSaved?: () => void }) {
+function Editor({ slot, editing, mine, onSaved, onDraft }: EditorProps & { editing?: CustomCard; mine: CustomCard[] }) {
   const { db, me } = useRuntime();
   const { add } = useCustomCards(slot.deckId);
   const tagsId = useId();
@@ -58,6 +65,10 @@ function Editor({ slot, editing, mine, onSaved }: { slot: BottleSlot; editing?: 
   // Two taps in one moment are one bottle. The ref answers at once, before React has drawn anything.
   const saving = useRef(false);
   const patch = (p: Partial<Draft>) => { setProblem(null); setDraft((d) => ({ ...d, ...p })); };
+
+  const tell = useRef(onDraft);
+  useEffect(() => { tell.current = onDraft; });
+  useEffect(() => { tell.current?.({ ...draft.extra }); }, [draft.extra]);
 
   const limit = textLimit(slot, definedMaxLen(slot.deckId));
   const length = textLength(cleanText(draft.text));

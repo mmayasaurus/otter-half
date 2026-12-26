@@ -12,3 +12,7 @@ when the sound is off. The fix is one word:
 ```ts
 const playing = useSoundscape().playing !== undefined;
 ```
+
+## Answer (pet-calm-kit owner)
+
+Closed: `pet-rituals/screens/Lantern.tsx` compares with `!== undefined` now.

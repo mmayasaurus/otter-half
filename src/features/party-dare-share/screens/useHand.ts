@@ -1,13 +1,12 @@
 // The card in my hand: dealing, passing, swapping. This module writes all of it to one private document that is always
-// replaced as a whole, so nothing of ours can tell how many cards went by. The deck kit does keep its shared tally of dealt
-// cards, without a name (README, Known gaps).
+// replaced as a whole, and a card put back is skipped quietly: it leaves the deck's shared documents too.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { haptics, sfx } from '@/core/fx';
 import { newId, useMe } from '@/core/sdk';
 import { toast } from '@/core/ui';
 import { useComfort, useDeck, useTonight } from '@/kits/party-deck-kit';
 import { barnacle } from '@/kits/party-play-kit';
-import { dealFilter, drawCard, otterWeights, type Hand } from '../deal';
+import { dealFilter, drawCard, otterWeights } from '../deal';
 import { daresDeck, sharesDeck } from '../decks';
 import type { DsConfig, DsState, Kind, Seat } from '../game';
 import { line as hostLine } from '../lines';
@@ -44,7 +43,7 @@ export function useHand(i: { gameId: string | null; config: DsConfig; state: DsS
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const warmOn = config.warm && heatCap >= 2 && !signal?.warmRest;
-  const handFor = useCallback((kind: Kind): Hand => (kind === 'share' ? shares : dares) as Hand, [shares, dares]);
+  const handFor = useCallback((kind: Kind) => (kind === 'share' ? shares : dares), [shares, dares]);
 
   const takeRaw = async (kind: Kind, opts: TakeOpts): Promise<void> => {
     if (working.current) return;
@@ -53,12 +52,12 @@ export function useHand(i: { gameId: string | null; config: DsConfig; state: DsS
     try {
       const old = opts.back ?? opts.gone;
       forgetPhoto(old);
-      if (opts.back) await handFor(opts.back.kind).skip(opts.back.cardId);
+      if (opts.back) await handFor(opts.back.kind).skip(opts.back.cardId, { quiet: true });
       const filter = dealFilter(kind, filters, {
         turnNo: state.n + 1, warmOn, quiet: config.warm, onePhone: false, launchFilter: config.deal,
       });
       const drawn = await drawCard(handFor(kind), kind, filter,
-        { me: me.id, place: isSet ? tonight.setting : 'apart', notThis: old?.cardId });
+        { place: isSet ? tonight.setting : 'apart', notThis: old?.cardId });
       setLine(opts.say ?? null);
       if (!drawn) {
         setEmpty(kind);
@@ -99,7 +98,7 @@ export function useHand(i: { gameId: string | null; config: DsConfig; state: DsS
     if (!stored) return;
     forgetPhoto(stored);
     await dropDraft(key);
-    await handFor(stored.kind).skip(stored.cardId).catch(() => undefined);
+    await handFor(stored.kind).skip(stored.cardId, { quiet: true }).catch(() => undefined);
   };
 
   const status = shares.status === 'error' || dares.status === 'error' ? 'error'

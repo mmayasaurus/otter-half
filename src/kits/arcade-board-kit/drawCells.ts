@@ -3,7 +3,7 @@
 // at pixel ratio 2 gets exactly the sizes in the comments; one sprite can then serve every nearby cell size.
 
 import {
-  FLAG_STICK, GHOST_EDGES, PLANK_COLORS, SAND_COLORS, WET_TINT, lighten, mix, withAlpha, type BoardTheme, type PlankTone,
+  FLAG_STICK, GHOST_EDGES, PLANK_COLORS, PLANK_RIMS, SAND_COLORS, WET_TINT, lighten, mix, withAlpha, type BoardTheme, type PlankTone,
 } from './palette';
 import { boardTheme, getSprite, roundRectPath, spriteSizeFor, type Ctx2D } from './sprites';
 
@@ -182,11 +182,24 @@ function paintPlank(ctx: Ctx2D, S: number, tone: PlankTone, ghost: boolean, wet:
     ctx.quadraticCurveTo(S * 0.68, S * 0.25, S * 0.86, S * 0.2);
     ctx.stroke();
   }
+
+  const rim = PLANK_RIMS[theme][tone];
+  if (rim) {
+    const width = Math.max(1.5, S * 0.045);
+    roundRectPath(ctx, inset + width / 2, inset + width / 2, side - width, side - width, radius - width / 2);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = rim;
+    ctx.stroke();
+  }
 }
+
+/** Tones that look different by day and by night; the others share one sprite. */
+const rimmed = (tone: PlankTone): boolean => !!(PLANK_RIMS.day[tone] ?? PLANK_RIMS.night[tone]);
 
 /**
  * Draw one plank cell into the `size x size` box whose top-left corner is (x, y). `ghost` is the landing
- * preview look, `wet` the look below a water line; they combine. Plank colours are the same in both themes.
+ * preview look, `wet` the look below a water line; they combine. The faces are the same in both
+ * themes; a tone that would sink into the board gets a thin rim.
  */
 export function drawPlankCell(
   ctx: CanvasRenderingContext2D,
@@ -199,7 +212,7 @@ export function drawPlankCell(
   if (!(size > 0) || !PLANK_COLORS[tone]) return;
   const ghost = opts?.ghost === true;
   const wet = opts?.wet === true;
-  const theme: BoardTheme = ghost ? boardTheme() : 'day'; // only the ghost outline depends on the theme
+  const theme: BoardTheme = ghost || rimmed(tone) ? boardTheme() : 'day'; // outlines depend on it, faces do not
   const d = spriteSizeFor(ctx, size);
   const image = getSprite(`plank|${tone}|${ghost ? 'g' : '-'}${wet ? 'w' : '-'}|${d}|${theme}`, d, d, (c, S) =>
     paintPlank(c, S, tone, ghost, wet, theme),

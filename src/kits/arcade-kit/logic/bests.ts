@@ -3,7 +3,9 @@
 // A free best may still be sent off in a blind duel, so it carries `before`, the best it replaced, and until the player
 // has left the results screen `until`, the moment the partner sees it at the latest.
 import type { BestEntry, ComfortLevel, MemberId } from '../types';
+import type { ChallengeDoc } from './challenge';
 import { asComfort } from './comfort';
+import type { DayDoc } from './daily';
 import type { PairView } from './sealed';
 import { shiftDay } from './seeds';
 
@@ -36,6 +38,36 @@ export function stillSealed(
   if (target.kind === 'challenge') return pair.theirsIn || f.challengeOpen;
   if (target.raftDay < shiftDay(f.today, -2)) return false;
   return pair.theirsIn || target.raftDay >= f.today;
+}
+
+const UNOPENED_MS = 3 * 86_400_000;
+
+/**
+ * Both results are in, but I have not opened them yet: a best on show in a lobby would tell the reveal's ending. Only
+ * for a while, so a reveal nobody ever opens (or one from before days remembered it) hides nothing for good.
+ */
+export function unopened(target: HoldTarget | undefined, bothIn: boolean, f: { seen: boolean; today: string; now: number; closedAt?: number }): boolean {
+  if (!target || !bothIn || f.seen) return false;
+  if (target.kind === 'daily') return target.raftDay >= shiftDay(f.today, -2);
+  return f.now - (f.closedAt ?? f.now) < UNOPENED_MS;
+}
+
+/**
+ * Must a best that carries `hold` stay out of `reader`'s sight, because its pair is sealed or they have not opened it?
+ * `pair.theirsIn` is the owner's side. A closed duel without `closedAt` counts as closed long ago.
+ */
+export function heldBack(hold: string | undefined, f: {
+  pair: PairView<unknown>; reader: MemberId | undefined; today: string; now: number;
+  day?: Pick<DayDoc, 'seen'> | null; duel?: Pick<ChallengeDoc, 'status' | 'closedAt' | 'seen'> | null;
+}): boolean {
+  if (!hold) return false;
+  const target = holdTarget(hold);
+  const { pair, duel } = f;
+  if (stillSealed(target, pair, { today: f.today, challengeOpen: duel?.status === 'open' })) return true;
+  const daily = target?.kind === 'daily';
+  const bothIn = pair.open && pair.mine !== undefined && pair.theirs !== undefined && (daily || !!duel);
+  const seen = !!f.reader && !!(daily ? f.day?.seen : duel?.seen)?.[f.reader];
+  return unopened(target, bothIn, { seen, today: f.today, now: f.now, closedAt: duel?.status === 'open' ? f.now : (duel?.closedAt ?? 0) });
 }
 
 /** The player is still on the results screen of this best and may yet send it as a blind duel. */

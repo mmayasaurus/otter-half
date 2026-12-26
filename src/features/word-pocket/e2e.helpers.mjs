@@ -33,8 +33,11 @@ export const docs = (page, name) =>
 const month = () => new Date().toISOString().slice(0, 7);
 /** What the feed says about a module, oldest first. */
 export const feed = async (page, has) => (await docs(page, `core.activity.${month()}`)).filter((doc) => JSON.stringify(doc.data).includes(has));
-/** What has been paid under a key. */
-export const paid = async (page, key) => (await docs(page, `core.ledger.${month()}`)).filter((doc) => JSON.stringify([doc.id, doc.data]).includes(key));
+/** The grant paid under a key, if any. */
+export const paid = async (page, key) => (await docs(page, 'core.grants')).map((doc) => doc.data).filter((grant) => grant.key === key);
+/** Everything both phones were paid for first meanings. */
+export const paidForLines = async (page) =>
+  (await docs(page, `core.ledger.${month()}`)).map((doc) => doc.data).filter((line) => line.reason === 'Wrote a meaning').reduce((sum, line) => sum + line.shells, 0);
 
 export const card = (page, word) => page.locator(`[data-word="${word}"]`).getByRole('button').first();
 export const button = (page, name) => page.getByRole('button', { name, exact: true });

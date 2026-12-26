@@ -69,7 +69,12 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
 
   await step('starting another level over a begun board asks first', async () => {
     for (let i = 0; i < 3; i++) await a.evaluate(() => window.__sgv.nudge());
-    expect((await peek(a)).status).toBe('playing');
+    // The page goes away right after a move, without a pause: nothing may be missing from the board that was saved.
+    const last = await peek(a);
+    expect(last.status).toBe('playing');
+    await open(a, '/level/2?play=1');
+    await expect(a.getByTestId('sg-board')).toBeVisible({ timeout: 20_000 });
+    expect(await peek(a)).toEqual(last);
     await open(a, '/level/3');
     await a.getByRole('button', { name: 'Dip in' }).click();
     await expect(a.getByText('Starting Level 3 replaces your saved Level 2 board.')).toBeVisible();
@@ -230,5 +235,35 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await open(a, '/level/3?play=1');
     await expect(a.getByTestId('sg-board')).toBeVisible({ timeout: 20_000 });
     expect(await peek(a)).toEqual(newer);
+  });
+
+  await step("the day's dip counts once, and one more just for fun is a free board", async () => {
+    // The day picks a game for each couple. This couple's day is pinned to this one.
+    const daily = `arcade-kit.daily.${new Date().getUTCFullYear()}`;
+    let pin;
+    await expect.poll(async () => { [pin] = (await docsOf(a, pair.a.token, daily)).slice(-1); return !!pin; }, { timeout: 20_000 }).toBe(true);
+    const res = await a.evaluate(async ([t, coll, id, data]) => {
+      const r = await fetch('/api/docs/batch', {
+        method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${t}` },
+        body: JSON.stringify({ id: `sgv-day-${Date.now()}`, ops: [{ op: 'set', coll, id, data }] }),
+      });
+      return { status: r.status, text: await r.text() };
+    }, [pair.a.token, daily, pin.id, { gameId: ID, variantId: 'tide15', seed: 20260101 }]);
+    expect(res.status, res.text).toBe(200);
+    await open(a, `/?daily=${pin.id}`);
+    await expect(a.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(new URL(a.url()).search).toBe(`?daily=${pin.id}`);
+    await shot('daily-play', { only: 'a' });
+    await a.evaluate(() => window.__sgv.autoplay());
+    await expect(a.getByTestId('ak-results')).toBeVisible({ timeout: 30_000 });
+    await open(a, `/?daily=${pin.id}`);
+    await expect(a.getByTestId('ak-notice')).toBeVisible({ timeout: 20_000 });
+    await expect(a.getByRole('button', { name: 'Back', exact: true })).toHaveCount(1);
+    await shot('daily-done', { only: 'a' });
+    await a.getByRole('button', { name: FUN }).click();
+    await expect(a.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(path(a)).toBe('/tide');
+    expect(new URL(a.url()).search).toBe('');
+    expect(await peek(a)).toMatchObject({ movesLeft: 15, score: 0 });
   });
 }

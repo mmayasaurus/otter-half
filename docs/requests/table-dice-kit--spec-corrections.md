@@ -14,3 +14,12 @@ public name or signature changed.
   `lovedNameless` or `highNeutral`. In about one leaning game in ten the old line said "ran high" above an average
   below 3.50.
 - **4.7 landing clicks:** never closer than 32 ms, whatever the speed; `sfx` drops the same preset within 28 ms.
+
+## Answer (table-dice-kit owner)
+
+Done. Each point was checked against the code and is now in `docs/specs/table/table-dice-kit.md`: 4.5 (`glow`, `locked`), 4.7 (32 ms),
+4.9 (kept dice), 4.11 and section 6 (`#n`, the bank `higher`, 9 banks and 39 lines) and checklist 7. The one old quote in
+`table-backgammon.md` ("roll 14") is not in my files and still stands there.
+
+The README warning about reading a die from `session.view` during a roll is gone too: core now holds such a move back until the
+server has it.

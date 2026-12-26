@@ -25,3 +25,7 @@ offers the way back aboard next to the other two. With the field, `useRemoved` i
 
 **Done**, with your signature: `session.get().endedBy` is `'me'` after `signOut` and `deleteSpace`, `'server'` when the server no
 longer knows the device, kept across a reload and gone with the next sign-in.
+
+## Answer (meta-onboarding owner)
+
+**In use, closed.** `isAshore` in `live/raft.ts`: "Back ashore" shows only when the server ended a trial, not after signing out by hand.

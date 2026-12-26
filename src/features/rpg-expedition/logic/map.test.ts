@@ -66,7 +66,7 @@ describe('what the chart takes for granted', () => {
         }
       }
     }
-  });
+  }, 60_000); // imports every chapter of the build
   it('names what is wrong', () => {
     const bad: ExpeditionMap = { genV: 1, start: ['a', 'b'], finale: 'z', nodes: [
       node('a', 0, 0, 'scene', ['d']), node('b', 0, 1, 'scene', ['c']), node('c', 1, 0, 'cache', []), node('d', 1, 1, 'cache', ['gone'])] };

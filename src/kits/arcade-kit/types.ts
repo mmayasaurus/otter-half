@@ -180,6 +180,8 @@ export interface DailyView {
   split?: boolean;
   /** Both dipped, on different rules versions: show both results, name nobody as ahead. */
   mixedRules?: boolean;
+  /** Both results are in and I have not opened them yet. For the last three days only; older days never say so. */
+  unopened?: boolean;
 }
 
 export type PairBand = 'ripple' | 'swell' | 'wave' | 'spring-tide';
@@ -246,6 +248,11 @@ export interface VersusLink<E, V> {
 
 export interface VersusLinkOpts {
   gameId: ArcadeGameId; variantId: string; bestOf?: 1 | 3 | 5; rulesVersion?: number;
+  /**
+   * false: a round that floats free, or is finished alone, leaves no run behind and none is offered. For a live round
+   * that is not a whole run of `variantId`. Default true. Optional addition.
+   */
+  soloRuns?: boolean;
 }
 
 // ---------------------------------------------------------------- 3.14 components
@@ -357,6 +364,8 @@ export interface LiveLobbyProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   link: VersusLink<any, any>;
   onSolo?: () => void;
+  /** What the game calls its live mode. Default: the variant's title. Optional addition. */
+  subtitle?: string;
 }
 export interface PartnerPaneProps { status: LinkStatus; label?: string; children?: ReactNode; }
 export interface SeriesScoreProps {
@@ -372,6 +381,8 @@ export interface HoldingYourSpotProps {
   graceMs?: number;
   /** My own board is done, so there is nothing to continue: the second button counts my score as a run of my own. */
   finished?: boolean;
+  /** false: a finished score cannot be counted as a run, so that button is left out. Default true. */
+  soloRuns?: boolean;
   onKeepWaiting: () => void;
   onContinueSolo: () => void;
   onSaveForLater: () => void;

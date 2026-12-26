@@ -1,7 +1,7 @@
 // Two phones, one basket: a turn played while the other phone is elsewhere, a bank taken back and banked again, the
 // notice and Catch-up, the same dice live on both, a slow and a dead connection, a reload in mid-turn, the last turn,
 // the same card on both, practice and the rules. Practice from start to finish is in e2e.solo.play.mjs.
-import { button, caption, dice, docsOf, headline, line, matchId, moves, rollButton, scores, status, table } from './e2e.helpers.mjs';
+import { button, caption, dice, docsOf, headline, line, matchId, moves, overflow, rollButton, scores, status, table } from './e2e.helpers.mjs';
 
 export const timeout = 900;
 
@@ -75,6 +75,7 @@ export default async function (kit) {
         await expect(button(one, 'Bank')).toBeEnabled();
         const total = Number(await one.locator('[data-basket]').getAttribute('data-basket'));
         await shot('pick', only(one));
+        expect(await overflow(one)).toEqual({ sideways: 0, cut: 0 });
         await one.waitForTimeout(1200); // waiting on a chosen pick never banks by itself
         expect((await table(one)).phase).toBe('pick');
         await button(one, 'Bank').click();
@@ -172,7 +173,7 @@ export default async function (kit) {
     allowErrors(/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to fetch|ERR_NETWORK/);
     await who.context().setOffline(true);
     await expect(rollButton(who)).toBeDisabled({ timeout: 30_000 });
-    await expect(who.locator('[data-roll]')).toContainText('No signal just now. The dice will wait right here.');
+    await expect(line(who)).toHaveText('No signal just now. The dice will wait right here.');
     await shot('no-signal', only(who));
     await who.context().setOffline(false);
     await expect(rollButton(who)).toBeEnabled({ timeout: 60_000 });
@@ -209,8 +210,10 @@ export default async function (kit) {
     await expect(headline(b)).toHaveText(await headline(a).innerText());
     await a.waitForTimeout(1500);
     await shot('result');
+    // a match of a handful of throws has no luck to speak of
+    const odds = (await a.getByRole('rowheader', { name: 'Rolls' }).count()) ? ['Rolls', 'Busts by the odds'] : [];
     for (const p of [a, b]) {
-      for (const label of ['Turns taken', 'Best turn', 'Hot dice', 'Busts by the odds']) await expect(p.getByRole('rowheader', { name: label })).toBeVisible();
+      for (const label of ['Turns taken', 'Best turn', 'Hot dice', ...odds]) await expect(p.getByRole('rowheader', { name: label })).toBeVisible();
       await expect(p.locator('[data-result]')).not.toContainText(/lucky|unlucky/i);
     }
     await a.locator('[data-result-body]').evaluate((el) => el.scrollTo(0, el.scrollHeight));

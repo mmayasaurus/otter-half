@@ -1,0 +1,30 @@
+// Fishy Facts: rock, mountains, deserts and islands (25). See card.ts for the row format.
+import { toFacts } from './card';
+
+export const cards = toFacts('land', [
+  [83, 1, 'Pumice is a stone so full of holes that it can ____.', 'float', ['melt', 'bend', 'whistle'], 'It is volcanic froth gone solid, and rafts of it can drift across an ocean.', { alts: ['float on water', 'swim'] }],
+  [84, 1, 'Most of the stone columns at the Giant\'s Causeway have ____ sides.', 'six', ['three', 'four', 'nine'], 'They formed when a thick layer of lava cooled, shrank and cracked.', { kind: 'number' }],
+  [85, 1, 'When a stalactite and a stalagmite finally meet, they form a ____.', 'column', ['curtain', 'chimney', 'bridge'], 'It takes patience: many grow by less than a millimetre a year.', { alts: ['pillar', 'stalagnate'] }],
+  [86, 1, 'The rock at the very top of Everest formed at the bottom of a ____.', 'shallow sea', ['deep lake', 'huge volcano', 'river delta'], 'It contains crumbs of small sea creatures more than 400 million years old.', { kind: 'phrase', alts: ['sea', 'ocean', 'warm sea', 'deep sea'] }],
+  [87, 1, 'Going by rain and snowfall alone, Antarctica counts as a ____.', 'desert', ['jungle', 'swamp', 'meadow'], 'Its inland plateau gets only a few centimetres a year, once you melt the snow.', { alts: ['polar desert'] }],
+  [88, 1, 'Obsidian, which flows out of some volcanoes, is natural ____.', 'glass', ['chalk', 'metal', 'coal'], 'A broken edge can be sharper than steel, and people used it for blades for thousands of years.'],
+  [89, 2, 'Before heat and pressure got to it, marble was ____.', 'limestone', ['sandstone', 'granite', 'mudstone'], 'The swirls are traces of clay, sand and iron that were caught in it.', { alts: ['dolomite', 'dolostone', 'lime'] }],
+  [90, 2, 'The wandering stones of Death Valley are pushed along by thin sheets of ____.', 'ice', ['mud', 'sand', 'dust'], 'They need a shallow pond, a freezing night and a light breeze, so it hardly ever happens.'],
+  [91, 1, 'Some desert dunes give off a deep hum when the sand on them ____.', 'slides', ['freezes', 'melts', 'glows'], 'The note can carry for kilometres, like a propeller plane passing over.', { alts: ['slips', 'moves', 'falls', 'avalanches', 'shifts'] }],
+  [92, 1, 'Diamonds and the grey core of a pencil are made of the same thing: ____.', 'carbon', ['silica', 'calcium', 'iron'], 'In one the atoms lock together in every direction; in the other they slide in sheets.'],
+  [93, 3, 'Rubies and sapphires are two colours of the same mineral, ____.', 'corundum', ['feldspar', 'tourmaline', 'beryl'], 'A trace of chromium turns it red; nearly every other shade goes by sapphire.'],
+  [94, 1, 'Petrified wood has turned, bit by bit, into ____.', 'stone', ['coal', 'resin', 'chalk'], 'The swap is so gradual that you can sometimes count the tree rings.', { alts: ['rock', 'quartz', 'minerals', 'mineral', 'silica'] }],
+  [95, 1, 'Amber is the hardened ____ of ancient trees.', 'resin', ['bark', 'pollen', 'fruit'], 'Its Greek name, elektron, gave us electricity, because rubbed amber picks up fluff.', { alts: ['sap', 'gum', 'tree resin'] }],
+  [96, 1, 'The very centre of the Earth is a solid ball made mostly of ____.', 'iron', ['gold', 'lead', 'salt'], 'It is about as hot as the face of the Sun, and only the pressure keeps it solid.'],
+  [97, 2, 'Some beetles in the Namib desert drink by standing on a dune and catching ____.', 'fog', ['rain', 'ants', 'hail'], 'They tilt head down until the drops roll along their backs into their mouths.', { alts: ['mist', 'dew'] }],
+  [98, 3, 'A strip of sand that ties an island to the mainland is called a ____.', 'tombolo', ['barrico', 'sandello', 'lagunet'], 'An island caught this way is called a tied island.'],
+  [99, 1, 'A mesa, the flat-topped hill of the American west, is named after the Spanish for ____.', 'table', ['hat', 'shelf', 'step'], 'When a mesa has worn down until it is taller than it is wide, people call it a butte.'],
+  [100, 2, 'Loess, one of the richest soils there is, was laid down by the ____.', 'wind', ['tide', 'frost', 'fire'], 'In northern China, people have dug whole homes into cliffs of it.', { alts: ['winds'] }],
+  [101, 2, 'When a volcano sets off a lahar, what comes rushing down is ____.', 'mud', ['lava', 'gas', 'salt'], 'The word is Javanese, and the stuff sets almost like concrete.', { alts: ['mudflow', 'wet mud', 'a mudslide', 'mudslide', 'water'] }],
+  [102, 3, 'Ground counts as permafrost once it has been frozen for ____ years in a row.', 'two', ['five', 'seven', 'nine'], 'Mammoths have come out of it with their hair on.', { kind: 'number' }],
+  [103, 1, 'A fjord is a valley that was carved out by a ____.', 'glacier', ['volcano', 'river', 'landslide'], 'Many are deepest far inland and shallow at the mouth, where the ice dropped its rubble.', { alts: ['ice', 'an ice sheet', 'ice sheet'] }],
+  [104, 2, 'Boulders that a glacier has carried far from home are called ____.', 'erratics', ['nomads', 'orphans', 'castaways'], 'The name comes from the Latin for wandering.', { alts: ['glacial erratics'] }],
+  [105, 2, 'The white chalk cliffs of southern England are built from the remains of ____.', 'plankton', ['starfish', 'sardines', 'seahorses'], 'The shells of these floating algae are so small that you need an electron microscope to admire them.', { alts: ['algae', 'coccoliths', 'tiny algae', 'plankton shells'] }],
+  [106, 2, 'One whole step up in earthquake magnitude means the ground shakes ____ times as much.', '10', ['20', '50', '70'], 'The energy let loose grows even faster, by about thirty-two times.', { kind: 'number', alts: ['ten'] }],
+  [107, 1, 'The deep red of Australia\'s desert sand comes from ____.', 'rust', ['algae', 'copper', 'lichen'], 'Each grain wears a thin coat of it, like paint.', { alts: ['iron', 'iron oxide'] }],
+]);

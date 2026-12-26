@@ -4,7 +4,7 @@ import { availableModes } from './catalog';
 import { MESSAGES } from './copy';
 import { INDEX, catchUpOnChores, matchLinkOf, resultsOf, storePlan } from './effects';
 import {
-  fitId, matchesColl, planAnswer, planNewMatch, planOfferDraw, planShelve, planUnshelve, isTableMatch, turnsColl,
+  fitId, matchesColl, planAnswer, planNewMatch, planOfferDraw, planShelve, planUnshelve, isTableMatch, storedOutcome, turnsColl,
 } from './machine';
 import type { AnyTableGame, MatchPlan } from './machine';
 import { compareSummaries, isIndexDoc, isStaleIndex, summarize, tidyPlan } from './matches.logic';
@@ -14,7 +14,7 @@ import type { Member, TablePort } from './port';
 import { RESULTS, useSettling } from './results';
 import { TableError } from './types';
 import type {
-  IndexDoc, MatchSummary, MemberId, ModuleId, NewMatchOptions, TableGame, TableMatchDoc, TurnDoc,
+  IndexDoc, MatchSummary, MemberId, ModuleId, NewMatchOptions, ResultRecord, TableGame, TableMatchDoc, TurnDoc,
 } from './types';
 
 export const DEV = import.meta.env?.DEV === true;
@@ -26,7 +26,7 @@ export function stablePlayers(a: Member, b: Member): [MemberId, MemberId] {
 }
 
 export async function createMatchOn(
-  port: TablePort, game: AnyTableGame, o: NewMatchOptions<any>, chain?: { id: string; root: string; index: number },
+  port: TablePort, game: AnyTableGame, o: NewMatchOptions<any>, chain?: { id: string; root: string; index: number; last?: Pick<ResultRecord, 'outcome' | 'firstSeat'> },
 ): Promise<{ matchId: string }> {
   if ((o.mode !== 'partner' && o.mode !== 'team') || !availableModes(game.id).includes(o.mode)) {
     throw new TableError('unavailable', MESSAGES.unavailable);
@@ -44,7 +44,7 @@ export async function createMatchOn(
   try {
     plan = planNewMatch(game, o, {
       matchId, players: stablePlayers(me, partner), me: me.id, now: port.now(),
-      last: resultsOf(port, game.id).find((r) => r.mode === 'partner' && r.rewarded && !r.live),
+      last: chain?.last ?? resultsOf(port, game.id).find((r) => r.mode === 'partner' && r.rewarded && !r.live),
       ...(chain ? { chain: { root: chain.root, index: chain.index } } : {}),
       strict: DEV,
     });
@@ -79,7 +79,8 @@ export function createTableMatch<O>(game: TableGame<any, any, any, O>, o: NewMat
 
 /**
  * The next match of a chain. Both partners tapping Rematch get the same id, and tapping it on an older result goes on
- * from the newest match: into it while it is being played, else to a new one after it.
+ * from the newest match: into it while it is being played, else to a new one after it. Who starts follows from the match
+ * that has just ended, whether or not it was long enough to count, as the result card says.
  */
 export async function rematchOn(
   port: TablePort, game: AnyTableGame, matchId: string, prev: TableMatchDoc, o: Partial<NewMatchOptions<unknown>> = {},
@@ -89,14 +90,19 @@ export async function rematchOn(
   await port.load(coll);
   const idOf = (n: number): string => fitId(`${prev.seriesId}-r${n}`);
   let index = prev.seriesGame + 1;
-  for (let next = port.get<TableMatchDoc>(coll, idOf(index)); next && next.data.status !== 'active'; next = port.get(coll, idOf(index))) index += 1;
+  let ended = prev;
+  for (let next = port.get<TableMatchDoc>(coll, idOf(index)); next && next.data.status !== 'active'; next = port.get(coll, idOf(index))) {
+    if (next.data.status === 'finished' && isTableMatch(next.data)) ended = next.data;
+    index += 1;
+  }
+  const outcome = storedOutcome(ended); // null for a match that was put away: then the newest counted result decides
   const made = await createMatchOn(
     port, game,
     {
       mode: t.mode, rules: t.rules, rulesName: t.rulesName, presetId: t.presetId, botLevel: t.botLevel, stake: t.stake, tags: t.tags,
       seriesId: t.seriesId, first: 'loser-starts', ...o,
     },
-    { id: idOf(index), root: prev.seriesId, index },
+    { id: idOf(index), root: prev.seriesId, index, ...(outcome ? { last: { outcome, firstSeat: ended.table.firstSeat } } : {}) },
   );
   if (port.get(coll, matchId)) {
     port

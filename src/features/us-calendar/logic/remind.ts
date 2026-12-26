@@ -13,8 +13,15 @@ export interface RemindCtx {
   zoneOf(m: MemberId): string;
 }
 
-export const ledgerId = (o: Pick<Occ, 'eventId' | 'occDay'>, offset: number, seat: 0 | 1): string =>
-  `r.${o.eventId}.${o.occDay ?? '0'}.${offset}.${seat}`;
+/** Every mark of one occurrence starts with this; without a day, every mark of the whole plan. */
+export const ledgerPrefix = (eventId: string, occDay?: LocalDay | null): string =>
+  `r.${eventId}.${occDay === undefined ? '' : `${occDay ?? '0'}.`}`;
+/**
+ * The mark of one reminder. The moment the plan starts is part of it, so a plan that moves after its reminder went out
+ * reminds again: the day for all-day plans (both phones must agree on it), the instant in minutes for timed ones.
+ */
+export const ledgerId = (o: Pick<Occ, 'eventId' | 'occDay' | 'allDay' | 'day'>, startAt: number, offset: number, seat: 0 | 1): string =>
+  `${ledgerPrefix(o.eventId, o.occDay)}${o.allDay ? o.day : Math.round(startAt / 60_000).toString(36)}.${offset}.${seat}`;
 export const headsUpId = (dateId: string, occ: LocalDay, daysBefore: number, seat: 0 | 1): string =>
   `k.${dateId}.${occ}.${daysBefore}.${seat}`;
 export const noteGiftId = (slot: string): string => `n.${slot}`;
@@ -45,7 +52,7 @@ export function dueReminders(occs: readonly Occ[], c: RemindCtx): Due<Occ>[] {
           ? zonedToInstant(addDays(o.day, -Math.round(offset / 1440)), ALLDAY_REMIND_CLOCK, tz)
           : startAt - offset * 60_000;
         if (remindAt <= c.now && c.now < endAt) {
-          out.push({ id: ledgerId(o, offset, seatOf(member, c.members)), member, subject: o, offset, remindAt, startAt, endAt });
+          out.push({ id: ledgerId(o, startAt, offset, seatOf(member, c.members)), member, subject: o, offset, remindAt, startAt, endAt });
         }
       }
     }

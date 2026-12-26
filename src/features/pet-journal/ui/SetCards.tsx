@@ -24,7 +24,7 @@ export function ThingCard({ side, index, className }: { side: Side; index: 0 | 1
         {about && <span aria-hidden="true" className="ml-auto">🐾</span>}
       </div>
       <p className={cx('mt-2 whitespace-pre-wrap wrap-anywhere font-semibold text-ink', about ? 'font-display text-xl leading-snug' : 'text-lg')}>{tide.text}</p>
-      {tide.why && <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-ink-2">Because {tide.why}</p>}
+      {tide.why && <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-ink-2">{/^because\b/i.test(tide.why) ? tide.why : `Because ${tide.why}`}</p>}
     </Card>
   );
 }

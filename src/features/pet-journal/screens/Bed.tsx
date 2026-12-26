@@ -140,7 +140,7 @@ function List({ joined, open, tag, setTag }: { joined: string; open(p: PageRow):
       {groups.map(([m, rows]) => (
         <Section key={m} className="mt-0" title={monthName(m, true)}><Card padded={false}>{rows.map((p) => <PageRowItem key={p.id} page={p} onOpen={open} />)}</Card></Section>
       ))}
-      {(found.length > limit || from > joined) && <Button variant="secondary" className="justify-self-center" loading={loading} onClick={() => setLimit((n) => n + STEP)}>Earlier</Button>}
+      {(found.length > limit || from > joined) && <Button variant="secondary" className="self-center" loading={loading} onClick={() => setLimit((n) => n + STEP)}>Earlier</Button>}
     </Stack>
   );
 }

@@ -452,7 +452,8 @@ export function Hand(p: HandProps): JSX.Element {
               <span
                 key={i}
                 aria-hidden="true"
-                className="pointer-events-none absolute h-1.5 rounded-b-md border-2 border-t-0 border-primary"
+                data-hand-bracket={b.side}
+                className={cx('pointer-events-none absolute h-1.5 border-2 border-primary', b.side === 'above' ? 'rounded-t-md border-b-0' : 'rounded-b-md border-t-0')}
                 style={{ left: b.x + 2, top: HEADROOM + b.y - 2, width: Math.max(8, b.width - 4), zIndex: 190 }}
               />
             ))}

@@ -11,7 +11,7 @@ vi.mock('@/core/sdk', () => import('../testing/fakeSdk'));
 
 import { day } from '@/core/services';
 import { amend } from '../amend';
-import { CareToast, CovePeek, PawHold, TodayList, logCare, saveCareItem, setLowTide, useCareToday, useToday } from '..';
+import { CareToast, CovePeek, PawHold, ShareDial, TodayList, logCare, saveCareItem, setLowTide, useCareToday, useToday } from '..';
 import type { CareResult, RaftUpResult } from '..';
 import { reset, setOnline, use, world } from '../testing/fakeSdk';
 
@@ -221,6 +221,17 @@ describe('TodayList', () => {
     expect(host.textContent).not.toContain('Stretch');
     await click('Show my list anyway');
     expect(host.textContent).toContain('Stretch');
+  });
+});
+
+describe('ShareDial', () => {
+  it('offers to remember a level, unless the module shares piece by piece', async () => {
+    const dial = (more: object): ReactNode => <ShareDial value="full" onChange={() => undefined} category="journal" {...more} />;
+    await show(dial({}));
+    expect(host.textContent).toContain('Make this my usual');
+    await show(dial({ hideUsual: true }));
+    expect(host.textContent).not.toContain('Make this my usual');
+    expect(host.textContent).toContain('Just me');
   });
 });
 

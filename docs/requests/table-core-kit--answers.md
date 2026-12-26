@@ -50,3 +50,10 @@ partner's item becomes unread once more in a phase where both may act.
 
 The wish is granted: `notify.clear(key, { who: 'me' })`, also `'partner'`; without the option both inboxes are cleared as
 before. The partner's item keeps its read state, so there is no need to send it again.
+
+## Answer (table-core-kit owner)
+
+- **Spec corrections:** done in `docs/specs/table/table-core-kit.md` (4.4, 4.6, 4.9, 5.2 and the notice kinds).
+- **`notify.clear` for one inbox:** used. `TablePort.clearNotice(key, who?: 'me')` hands it on. When both may act and only I am done, my
+  item goes and my partner's stays as it is, read or unread; nothing is sent again. Test: `trust.test.ts`, "stays with a partner who
+  may still move when I have moved". Chores noted by an older version of the app still work.

@@ -26,7 +26,8 @@ import { tellError } from './bits';
 const instance = (g: Extract<StallGood, { k: 'item' }>, me: string): ItemInstance =>
   ({ v: 1, uid: `stall-${g.id}`, ownerId: me, foundBy: me, foundAt: 0, ...g.seed }) as ItemInstance;
 const nameOfGood = (road: Road, g: StallGood): string => (g.k === 'item' ? road.index?.get<ItemBaseDef>('item', g.seed.baseId)?.name ?? g.seed.baseId
-  : `${materialOf(road.index, g.materialId)?.name ?? g.materialId} ×${g.n}`);
+  : materialOf(road.index, g.materialId)?.name ?? g.materialId);
+const perHero = (g: StallGood): number => (g.k === 'mat' ? g.n : 1);
 
 /** Puts the awning up if nobody has yet. */
 function useStall(road: Road, run: RunDoc): StallDoc | undefined {
@@ -73,7 +74,7 @@ function GoodRow({ road, stall, good, onOpen }: { road: Road; stall: StallDoc; g
         <span className="min-w-0 flex-1">
           {good.id === BACK && <span className="mb-0.5 inline-block rounded-pill bg-accent-soft px-2 py-0.5 text-xs font-bold">{say('trade.back')}</span>}
           <span className="block leading-tight font-bold wrap-anywhere">{nameOfGood(road, good)}</span>
-          <span className="block text-sm text-ink-2">{[good.k === 'item' && RARITY_LABEL[good.seed.rarity], say('trade.each'), say('trade.left', { n: left })].filter(Boolean).join(' · ')}</span>
+          <span className="block text-sm text-ink-2">{[good.k === 'item' && RARITY_LABEL[good.seed.rarity], say('trade.each', { n: perHero(good) }), say('trade.left', { n: left })].filter(Boolean).join(' · ')}</span>
         </span>
         <span className="flex-none"><Currency kind="shells" amount={good.shells} pill /></span>
       </button>
@@ -123,7 +124,7 @@ function GoodSheet({ road, run, stall, good, onClose }: { road: Road; run: RunDo
         {g.id === BACK && <p className="leading-snug italic">{SETS.back[0]}</p>}
         {g.k === 'item' && base && <ItemCard item={instance(g, me)} base={base} {...(mine && mineBase ? { compareTo: mine, compareBase: mineBase } : {})} />}
         {mat && <div className="flex items-center gap-4"><MaterialIcon id={mat.id} size={72} /><p className="min-w-0 flex-1 leading-snug">{(mat.buffId && index?.get<ConditionDef>('condition', mat.buffId)?.desc) || mat.desc}</p></div>}
-        <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-2"><span>{say('trade.each')}</span><span>{say('trade.left', { n: left })}</span></p>
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-ink-2"><span>{say('trade.each', { n: perHero(g) })}</span><span>{say('trade.left', { n: left })}</span></p>
       </div>
     </Sheet>
   );

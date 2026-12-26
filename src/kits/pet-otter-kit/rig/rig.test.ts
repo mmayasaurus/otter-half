@@ -54,9 +54,12 @@ describe('faces', () => {
 
 describe('wearables', () => {
   const items = Object.values(WEARABLES);
-  it('are sixteen, two to a slot, with honest rows', () => {
-    expect(items).toHaveLength(16);
-    for (const slot of WEAR_SLOTS) expect(items.filter((w) => w.slot === slot)).toHaveLength(2);
+  it('are two to a slot and the two welcome gifts, with honest rows', () => {
+    expect(items).toHaveLength(18);
+    const gifts = ['bow-kelp-ribbon', 'charm-raft-key'];
+    for (const slot of WEAR_SLOTS) expect(items.filter((w) => w.slot === slot && !gifts.includes(w.id))).toHaveLength(2);
+    expect(gifts.map((id) => WEARABLES[id]?.slot)).toEqual(['head', 'neck']);
+    for (const w of items) if (w.slot === 'neck') expect(w.bbox[3], w.id).toBeLessThanOrEqual(14);
     for (const [id, w] of Object.entries(WEARABLES)) {
       expect(w.id).toBe(id);
       expect(w.hides ?? []).not.toContain('face');

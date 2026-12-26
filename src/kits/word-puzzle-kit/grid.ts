@@ -3,7 +3,7 @@ import type { Dictionary, PrefixRange, Word } from '@/kits/word-kit';
 import { answerPool } from './answers';
 import { GRID_DICE, rollDice } from './dice';
 import { byCode, openStream, type Stream } from './stream';
-import { isExpected, isVowel } from './tiers';
+import { isExpected, isShowable, isVowel } from './tiers';
 import { GRID_BANDS, GRID_FALLBACK_TRIES, GRID_TRIES } from './tuning';
 import type { GridSolution, LetterGrid, Rng } from './types';
 import { ForgeError, GEN_VERSION } from './version';
@@ -91,6 +91,7 @@ export function solveGrid(dict: Dictionary, grid: LetterGrid, minLength: number)
       if (word.length >= 4) denied.push(word);
       continue;
     }
+    if (!isShowable(dict, word)) continue;
     const score = TRACE_SCORE(word.length);
     all.push(word);
     maxScore += score;

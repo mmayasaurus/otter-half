@@ -8,7 +8,7 @@ import { DEPS } from './selectors';
 import type {
   AssistsView, CampaignView, CodexKind, CodexView, Counter, ExpeditionDoc, GrantReceipt, PartyView, PlaqueDoc, QuestDoc,
   ReachableView, ReceiptDoc, ReceiptRow, RpgSettingsView, RunDoc, SealedPair, SealOpts, StationId, StationView, StepsView, TimerDoc,
-  TogetherGateView,
+  TogetherGateView, WaitingOnMe,
 } from './types';
 
 type ReadWith = 'here' | 'content' | 'seals';
@@ -100,6 +100,11 @@ export function useRun(runId: string): RunDoc | undefined {
   }, [path, runId]);
   return run;
 }
+
+/** Every run that is still open, the newest first: path stops, side runs and far trips alike. */
+export const useOpenRuns = (): RunDoc[] => useLive(DEPS.run, (k) => k.read.openRuns(), []);
+/** Open runs where my partner has locked their half and mine is missing. One entry per run. */
+export const useWaitingOnMe = (): WaitingOnMe[] => useLive(DEPS.waitingOnMe, (k) => k.read.waitingOnMe(), []);
 
 export function useTogetherGate(runId: string): TogetherGateView {
   const ashore = usePort().usePartnerAshore();

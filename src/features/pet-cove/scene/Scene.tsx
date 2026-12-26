@@ -67,7 +67,7 @@ const TARGET = 'grid place-items-center rounded-full transition-transform durati
 
 function Pill({ name, text, accent }: { name?: string; text?: string; accent?: boolean }): ReactNode {
   return (
-    <span className={cx('inline-block max-w-full rounded-[14px] px-2.5 py-1 text-center text-xs leading-tight shadow-card [overflow-wrap:anywhere]', accent ? 'bg-accent text-accent-ink' : 'bg-surface/85 text-ink')}>
+    <span className={cx('inline-block max-w-full rounded-[14px] px-2.5 py-1 text-center text-xs leading-tight text-balance shadow-card [overflow-wrap:anywhere]', accent ? 'bg-accent text-accent-ink' : 'bg-surface/85 text-ink')}>
       {name && <b>{name}</b>}
       {name && text && <br />}
       {text}

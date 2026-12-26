@@ -4,7 +4,6 @@ import {
   COLL, FIRST_SEAL, JOURNEY_ID, PENDING_CODE_MS, PREFS,
   type ConfirmIntent, type JoinAttempt, type JourneyDoc, type PendingCode, type PlanksDoc, type WelcomeDraft,
 } from '../docs';
-import { lintCopy } from '@/core/copy';
 import { groupCode, joinUrl } from '../codes';
 import { meIn, partnerIn, pairStateOf } from '../logic/pairing';
 import { ok, no, type CodeTicket, type Env, type MemberSetup, type RaftInfo, type Res } from '../ports';
@@ -156,14 +155,10 @@ export async function shareInvite(env: Env, code: string): Promise<ShareOutcome 
 
 // ---- confirm and decline --------------------------------------------------------------------------------------
 
-/**
- * The Wake checks a line's words, and a couple may call their Raft anything ("LOVE BOAT", "Mr and Mrs Otter"). When
- * the name would sink the line, or make it too long, the line does without it.
- */
+/** With long names the line does without the Raft's, because the Wake takes 90 characters. */
 export function pairedLine(raft: string, a: string, b: string): string {
   const line = news('feed.paired', { raft, a, b });
-  const fits = Array.from(line).length <= FEED_LINE_MAX && lintCopy({ line }, { names: [a, b] }).length === 0;
-  return fits ? line : news('feed.paired.plain');
+  return Array.from(line).length <= FEED_LINE_MAX ? line : news('feed.paired.plain');
 }
 const FEED_LINE_MAX = 90;
 

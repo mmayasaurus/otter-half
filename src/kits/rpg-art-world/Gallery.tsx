@@ -174,7 +174,7 @@ export function WorldArtGallery(): JSX.Element {
         </Row>
         <Switch label="Off balance" value={s.staggered} onChange={(staggered) => set({ staggered })} />
         <Switch label="Settled" value={s.settled} onChange={(settled) => set({ settled })} />
-        {[...SNARL_IDS, 'misfile'].map((id, i) => (
+        {[...SNARL_IDS, 'nobody-drew-this'].map((id, i) => (
           <Frame key={id}>
             <RegionBackdrop regionId={at(i)} variant="battle" still={still} />
             <div className="absolute inset-0 grid place-items-end justify-center pb-1.5">
@@ -188,7 +188,7 @@ export function WorldArtGallery(): JSX.Element {
             <Tile key={`${id}${n}`} region={at(i)} note={n ? `${n} to go` : 'any moment'}><SnarlFigure snarlId={id} phase={s.phase} knots={[]} windUpIn={n} size={140} still={still} /></Tile>
           )))}
         </div>
-        <div className="grid grid-cols-5 gap-1.5">{[...SNARL_IDS, 'misfile'].map((id, i) => <Tile key={id} region={at(i + 3)}><SnarlCenter snarlId={id} size={52} /></Tile>)}</div>
+        <div className="grid grid-cols-5 gap-1.5">{[...SNARL_IDS, 'nobody-drew-this'].map((id, i) => <Tile key={id} region={at(i + 3)}><SnarlCenter snarlId={id} size={52} /></Tile>)}</div>
         <div className="grid grid-cols-2 gap-1.5">{SNARL_IDS.map((id) => <Tile key={id} region="pebble-harbor"><SnarlFigure snarlId={id} phase={0} knots={[]} silhouette size={140} /></Tile>)}</div>
       </>
     ),
@@ -196,7 +196,7 @@ export function WorldArtGallery(): JSX.Element {
       <>
         {pickRegion}
         <div className="grid grid-cols-4 gap-1.5">
-          {[...CAST_IDS.map((c) => `npc-${c}`), 'npc-fray', 'npc-hale-oarlock', 'npc-hartley-splice'].flatMap((id, n) => FACES.map((f, i) => (
+          {[...CAST_IDS.map((c) => `npc-${c}`), 'npc-fray', 'npc-nobody'].flatMap((id, n) => FACES.map((f, i) => (
             <Tile key={`${id}${f}`} region={at(n + i)} note={i === 0 ? id.slice(4) : undefined}><NpcPortrait npcId={id} expression={f} regionId={s.region} size={72} still={still} /></Tile>
           )))}
         </div>
@@ -206,7 +206,7 @@ export function WorldArtGallery(): JSX.Element {
       <>
         <ChipGroup label="Expression" options={FACES} value={s.face} onChange={(face) => set({ face: face as NpcExpression })} />
         <div className="grid grid-cols-4 gap-1.5">
-          {[...FOLK_IDS, 'seal'].flatMap((f, n) => [1, 2, 3, 4].map((v) => <Tile key={`${f}${v}`} region={at(n * 2 + v)} note={v === 1 ? f : undefined}><NpcPortrait npcId={`folk-${f}-${v}`} expression={s.face} size={72} still={still} /></Tile>))}
+          {FOLK_IDS.flatMap((f, n) => [1, 2, 3, 4].map((v) => <Tile key={`${f}${v}`} region={at(n * 2 + v)} note={v === 1 ? f : undefined}><NpcPortrait npcId={`folk-${f}-${v}`} expression={s.face} size={72} still={still} /></Tile>))}
         </div>
       </>
     ),

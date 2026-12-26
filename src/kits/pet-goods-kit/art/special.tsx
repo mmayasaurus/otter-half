@@ -263,8 +263,17 @@ const row = (slot: BlanketRow['slot'], pat: BlanketRow['pat'] = 'none'): Blanket
 const FIXED_BLANKETS: Readonly<Record<string, BlanketWeave>> = {
   'blanket-kelp-weave': { pal: 'kelp', rows: [row('a'), row('b', 'stripe'), row('a'), row('c'), row('a'), row('b', 'wave'), row('a')] },
   'blanket-fog-grey-throw': { pal: 'slate', rows: [row('b'), row('b'), row('e'), row('b'), row('b'), row('e'), row('b')] },
+  'blanket-star-patch': { pal: 'midnight', rows: [row('a'), row('b'), row('b'), row('b'), row('a')] },
 };
 export const blanketWeave = (itemId: string, meta?: ItemMeta): BlanketWeave => FIXED_BLANKETS[itemId] ?? loomWeave(meta);
+
+/** Five-point stars on the star-patch blanket: [x, y, radius]. */
+const STARS: readonly [number, number, number][] = [[27, 47, 6], [50, 56, 8], [72, 44, 6.5], [70, 64, 3.6], [36, 66, 3.6], [50, 40, 3.2]];
+const star = ([cx, cy, r]: readonly [number, number, number]): string => `M${Array.from({ length: 10 }, (_, i) => {
+  const a = (i * Math.PI) / 5 - Math.PI / 2;
+  const k = i % 2 ? r * 0.46 : r;
+  return `${Math.round((cx + Math.cos(a) * k) * 10) / 10} ${Math.round((cy + Math.sin(a) * k) * 10) / 10}`;
+}).join('L')}Z`;
 
 const PATCHES: readonly [PaletteId, PaletteSlot, PatternId][] = [
   ['coral', 'a', 'none'], ['foam', 'a', 'dots'], ['lantern', 'a', 'none'], ['kelp', 'b', 'check'], ['shellpink', 'a', 'wave'], ['storm', 'b', 'none'],
@@ -311,6 +320,7 @@ export function BlanketArt({ itemId, meta, uid }: { itemId: string; meta?: ItemM
               </g>
             );
           })}
+        {itemId === 'blanket-star-patch' && STARS.map((s) => <path key={s[0] + s[1]} d={star(s)} fill={p.c} stroke={p.d} strokeWidth={1.4} strokeLinejoin="round" />)}
         <path d="M78 20Q71 50 79 80H90V20Z" fill={p.d} opacity={0.12} />
       </g>
       <rect x={10} y={top} width={80} height={height} rx={7} fill="none" stroke={p.d} strokeWidth={2.5} />

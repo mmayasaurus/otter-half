@@ -1,6 +1,6 @@
 // Development only; the app never loads it. Moments of the game that take a while to reach by hand, over a recorded game.
 //   ?scene=mine | draft | theirs | coop | solo | final | won | lost | build | recap | swap | left | log | howto    (shot.mjs signs in)
-//   &n=<moves of the recorded game to show>
+//   &n=<moves of the recorded game to show>   &set=leftHanded,premiumLabels,values
 import { StrictMode, useEffect, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { settings } from '@/core/services';
@@ -78,7 +78,9 @@ function Bench({ me, partner }: { me: Member; partner: Member }) {
 function Demo() {
   const { me, partner } = useSession();
   useEffect(() => {
-    if (me && scene !== 'howto') void settings.setMine(`word-play-kit.howto.${MODULE}`, true);
+    if (!me) return;
+    if (scene !== 'howto') void settings.setMine(`word-play-kit.howto.${MODULE}`, true);
+    for (const name of query.get('set')?.split(',') ?? []) void (name === 'values' ? settings.setMine(`${MODULE}.boardValues`, 'on') : settings.setMine(`${MODULE}.${name}`, true));
   }, [me]);
   return me && partner ? <Bench me={me} partner={partner} /> : null;
 }

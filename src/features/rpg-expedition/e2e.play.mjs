@@ -27,6 +27,8 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(page.getByTestId('node-card')).toBeVisible();
     await button(page, label).click();
   };
+  /** Whoever opens a stop is walked into it once the pair has hopped over. */
+  const walkedIn = (page) => page.waitForURL((url) => !url.pathname.startsWith(HOME), long);
   const map = async (page) => {
     await goto(page, EXP);
     await expect(dock(page)).toBeVisible(long);
@@ -88,6 +90,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await button(a, 'Go in').click();
     await expect(dock(b)).toHaveAttribute('data-dock', 'resume', long);
     await expect(button(b, 'Join Wren')).toBeVisible();
+    await walkedIn(a);
     await bench(a, 'We both finished it');
     await map(a);
     await expect(dock(a)).toHaveAttribute('data-dock', 'fork', long);
@@ -115,6 +118,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(b.getByTestId('waymark')).toBeVisible();
     await shot('waymark-open', { only: 'b' });
     await b.keyboard.press('Escape');
+    await walkedIn(b);
     await bench(b, 'We both finished it');
     await expect(facts(b)).toContainText('Tether: 1', long);
     await map(b);
@@ -131,6 +135,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(line).toHaveText(/^The coin says (Wren|Tansy)\. The next split goes to (Wren|Tansy)\.$/, long);
     const told = await line.textContent(); // before the picture: the reveal is over after a breath
     await shot('reveal-split', { only: 'a' });
+    await walkedIn(b);
     await map(b);
     await expect(b.getByTestId('fork-line').or(b.getByTestId('reveal-line'))).toHaveText(told, long);
   });
@@ -153,7 +158,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await shot('cache-open', { only: 'a' });
     await button(a, 'Take this one').click();
     await expect(a.getByTestId('cache')).toHaveAttribute('data-state', 'done', long);
-    await a.waitForTimeout(2500);
+    await a.waitForTimeout(5000); // both rows of finds have dropped in
     await shot('cache-finds', { only: 'a' });
     const onward = button(a, 'Onward');
     await expect(onward).toBeVisible(long);
@@ -180,6 +185,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
   await step('the Kettle stop has a second half, and it comes first', async () => {
     await button(b, 'Go in').click();
     await expect(dock(a)).toHaveAttribute('data-dock', 'resume', long);
+    await walkedIn(b);
     await bench(b, 'We both finished it');
     await map(b);
     for (const page of both) await expect(dock(page)).toContainText('First: The Toll Goose', long);
@@ -187,6 +193,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await button(a, 'Go in').click();
     await expect(dock(b)).toHaveAttribute('data-dock', 'follow-up', long);
     await expect(button(b, 'Back in')).toBeVisible(long);
+    await walkedIn(a);
     await bench(a, 'We both finished it');
     await map(a);
     for (const page of both) await expect(dock(page)).toContainText('Next: Barnaby Crank', long);
@@ -234,6 +241,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(dock(b)).toContainText('Wren has a pick sealed here.', long);
     await seal(b, 'n60', 'Seal and see');
     await expect(dock(a)).toHaveAttribute('data-dock', 'resume', long);
+    await walkedIn(b);
     await bench(b, 'Back to the Kettle');
     await expect(dock(a)).toHaveAttribute('data-dock', 'regrouped', long);
     await expect(marker(a)).toHaveAttribute('data-at', 'n41', long);
@@ -247,6 +255,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await node(a, 'n60').click();
     await button(a, 'Take this way').click();
     await expect(dock(b)).toHaveAttribute('data-dock', 'resume', long);
+    await walkedIn(a);
     await bench(a, 'We both finished it');
   });
 
@@ -256,7 +265,9 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(dock(a)).toContainText('No Step needed', { timeout: 150_000 });
     await button(a, 'Go in').click();
     await expect(dock(a)).toHaveAttribute('data-dock', 'together', long);
-    await expect(button(a, 'Get my half ready')).toBeVisible();
+    await expect(button(a, 'Get my half ready')).toBeInViewport();
+    await a.waitForTimeout(900);
+    await expect(marker(a)).toBeInViewport();
     await shot('together', { only: 'a' });
     await map(b);
     for (const page of both) await expect(button(page, 'Go in together')).toBeVisible(long);
@@ -267,7 +278,9 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
   await step('as a list, and without a signal', async () => {
     await button(a, 'More about this chart').click();
     await a.getByRole('menuitem', { name: 'As a list' }).click();
-    await expect(a.getByRole('listitem').first()).toContainText('Row 9: The Muddle');
+    // from where we stand upward, then what is behind us
+    await expect(a.getByRole('listitem').first()).toContainText('Row 8: High Rope, Low Rope');
+    await expect(a.getByRole('listitem').nth(1)).toContainText('Row 9: The Muddle');
     await shot('list', { only: 'a' });
     await a.context().setOffline(true);
     await expect(a.getByText('Browsing only until the signal is back.')).toBeVisible(long);
@@ -292,6 +305,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(button(a, 'Go in')).toBeEnabled(long);
     await button(a, 'Go in').click();
     await expect(dock(b)).toHaveAttribute('data-dock', 'resume', long);
+    await walkedIn(a);
     await bench(a, 'We both finished it');
     await goto(a, HOME);
     for (const page of both) await expect(dock(page)).toContainText('Tie up The Practice Shoal', long);
@@ -299,6 +313,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(dock(b)).toContainText('Tie up The Practice Shoal', long);
     await shot('tie-up', { only: 'b' });
     await button(b, 'Go in').click();
+    await walkedIn(b);
     await bench(b, 'We both finished it');
     for (const page of both) {
       await goto(page, `${EXP}/summary`);

@@ -359,7 +359,7 @@ export function ArcadeShell({
     >
       <div className={cx('flex h-12 flex-none items-center gap-1 px-safe', leftHanded && 'flex-row-reverse')}>
         <IconButton label={copy.shell.pause} icon={Pause} className="mx-1" onClick={() => pause('button')} data-testid="ak-pause" />
-        <div className="min-w-0 flex-1 px-2">{hud}</div>
+        <div className="min-w-0 flex-1 px-2" data-keep-clear>{hud}</div>
       </div>
       {sealed && !inLiveRound && <ContextStrip context={context} />}
       <div className="relative min-h-0 flex-1 pb-safe pl-safe pr-safe">
@@ -368,7 +368,7 @@ export function ArcadeShell({
         {liveStatus === 'countdown' && <SyncedCount startAt={link?.startAt} />}
         {away && (
           <HoldingYourSpot
-            status="partner-away" awayReason={link?.awayReason} finished={controls?.finished}
+            status="partner-away" awayReason={link?.awayReason} finished={controls?.finished} soloRuns={controls?.soloRuns}
             onKeepWaiting={() => {
               if (link?.awayReason === 'round-void') controls?.backToLobby();
             }}

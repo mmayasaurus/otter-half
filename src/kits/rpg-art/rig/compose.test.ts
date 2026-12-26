@@ -102,6 +102,18 @@ describe('composeHero', () => {
       }
     }
   });
+  it('puts gloves on paws and boots on feet, and closes the wool, not the fur, over a handle', () => {
+    const worn = (name: string, id: Id, pose: ComposeInput['pose'] = 'ready', kin = 'otter') => walk(slot(hero({ look: look(kin), pose: pose!, gearArt: [id, 'gear-oar-plain'] }), name)!)
+      .filter((q) => String(q.attrs.style ?? '').includes('--g1:#D8674F')).length;
+    for (const kin of ['otter', 'hare', 'heron']) {
+      expect([worn('arm-front', 'gear-glove-coral', 'ready', kin), worn('arm-back', 'gear-glove-coral', 'ready', kin)], kin).toEqual([1, 0]);
+      expect([worn('arm-front', 'gear-mittens-coral', 'ready', kin), worn('arm-back', 'gear-mittens-coral', 'ready', kin)], kin).toEqual([1, 1]);
+      for (const id of ['gear-boots-coral', 'gear-slipper-coral']) expect(worn('body', id, 'ready', kin), `${kin} ${id}`).toBe(2);
+    }
+    expect(slot(hero({ gearArt: ['gear-boots-ink'] }), 'garb')).toBeUndefined();
+    const grip = (gearArt: Id[]) => walk(slot(hero({ pose: 'ready', gearArt: ['gear-oar-plain', ...gearArt] }), 'tool-front')!).find((q) => q.tag === 'ellipse')!.attrs.fill;
+    expect([grip(['gear-mittens-coral']), grip([])]).toEqual(['#D8674F', 'var(--rpg-main)']);
+  });
   it('never lets gear cover the eyes', () => {
     const eye = (kin: Id, pose: ComposeInput['pose']): Box => union(shapeBoxes({ ...hero(), children: [slot(hero({ look: look(kin), pose: pose!, expression: 'calm' }), 'face')!] })
       .filter((b) => b.node.tag === 'circle').map((b) => b.box));

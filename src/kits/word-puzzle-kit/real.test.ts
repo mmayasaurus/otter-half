@@ -129,6 +129,7 @@ describe('rings', () => {
       expect(required.length).toBeLessThanOrEqual(RING_RULES.required[1]);
       expect(bonus.length).toBeLessThan(RING_RULES.bonusMax);
       expect(fullBlooms.length).toBeGreaterThan(0);
+      expect([...bonus, ...fullBlooms].filter((w) => dict.isDeniedForm(w))).toEqual([]);
     }
   });
   it('practice rings hardly ever relax', () => {
@@ -141,6 +142,9 @@ describe('rings', () => {
     const refused = usable.filter((w) => !ringFromWord(dict, w).ok);
     report(`custom rings: ${usable.length - refused.length} of ${usable.length} fitting answers work`);
     expect(refused.length / usable.length).toBeLessThan(0.1);
+    expect(refused.map((w) => ringFromWord(dict, w)).filter((r) => !r.ok && r.reason === 'too-many-answers')).toEqual([]);
     expect(ringFromWord(dict, 'holiday').ok).toBe(true);
+    // Friendly letters, as names and private words have them, make long rings.
+    for (const name of ['adelinr', 'aeinrts']) expect(ringFromWord(dict, name)).toMatchObject({ ok: true });
   }, 60_000);
 });

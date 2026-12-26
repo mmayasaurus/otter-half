@@ -90,8 +90,8 @@ export function ShelfHome({ tab, adding }: { tab: Tab; adding: boolean }): React
         ]} />
       )}
       footer={(
-        <div className="flex items-center gap-3">
-          <Button block size="lg" icon="🎬" onClick={() => nav.go('/tonight')}>Tonight?</Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button className="flex-1 basis-44" size="lg" icon="🎬" onClick={() => nav.go('/tonight')}>Tonight?</Button>
           <IconButton label="Add something" icon={Plus} variant="tone" size="lg" onClick={() => nav.go('/new')} />
         </div>
       )}

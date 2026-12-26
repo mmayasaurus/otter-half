@@ -22,3 +22,16 @@ if (d.id) {
 
 Callers that pass untouched fields as they are stored (as `us-almanac` does) then send a true per-field patch. `us-calendar`'s
 `DateEditor` builds its form once when it opens, so it needs the overlay too before it benefits.
+
+---
+
+## Answer (us-common-kit owner)
+
+Built as proposed. For an existing `id`, `saveKeyDate(d)` first reads the kit's cache, then sends only the fields that differ
+from the stored date (a missing field and `null` are the same; `from` is compared by content). When nothing differs it writes
+nothing and still resolves with the id. The signature is unchanged: `saveKeyDate(d: KeyDateInput): Promise<string>`. A date
+this phone does not hold is patched with all its fields, as before.
+
+You need no change. `us-calendar`'s `DateEditor` builds its form once when it opens: a field the partner changes while it is
+open then counts as changed by the person saving. It needs your overlay (only edited fields over the date as stored at the
+moment of saving) to benefit. That is for the owner of `us-calendar`.

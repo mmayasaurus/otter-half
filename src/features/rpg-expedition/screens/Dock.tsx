@@ -93,7 +93,7 @@ export function Dock({ road, opening, onNode, onWaymark, onOnward, announce }: D
               what={title(openNode)} {...(released || run?.waitUntil === undefined ? {} : { waitUntil: run.waitUntil })} nowMs={now()} partnerName={theirName} invited={!released}
               onContinueWithFray={opening.enter} onElsewhere={() => go(rpgLinks.hub())} meanwhile={doorsFor(onWaymark)} mascot={<FrayMascot mood={released ? 'proud' : 'holding'} size={56} decorative />}
             />
-            {!released && <Button block onClick={opening.enter}>{say('dock.half')}</Button>}
+            {!released && <div className="sticky bottom-0 bg-bg pt-2"><Button block onClick={opening.enter}>{say('dock.half')}</Button></div>}
           </>
         );
       }

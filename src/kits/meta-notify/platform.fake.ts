@@ -7,8 +7,8 @@ import { addMonths, utcMonth } from './logic/time';
 import type { Person, StoreDoc } from './platform';
 
 type Json = Record<string, unknown>;
-interface Row { data: Json; owner: string | null; author: string; seq: number }
-type Write = { coll: string; id: string; apply(prev: Row | undefined): Row | undefined };
+interface Row { data: Json; owner: string | null; author: string; maker?: string; seq: number }
+type Write = { coll: string; id: string; by: string; apply(prev: Row | undefined): Row | undefined };
 
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -40,11 +40,15 @@ export function createFakeRaft(options: FakeRaftOptions): FakeRaft {
     return rows;
   };
 
-  function commit(w: Write): void {
+  /** False: refused. Another member's private document cannot be read, changed or replaced. */
+  function commit(w: Write): boolean {
     const rows = rowsOf(w.coll);
-    const next = w.apply(rows.get(w.id));
-    if (next) rows.set(w.id, { ...next, seq: ++clock.seq });
+    const prev = rows.get(w.id);
+    if (prev && prev.owner !== null && prev.owner !== w.by) return false;
+    const next = w.apply(prev);
+    if (next) rows.set(w.id, { ...next, maker: prev?.maker ?? w.by, seq: ++clock.seq });
     else rows.delete(w.id);
+    return true;
   }
 
   function announce(coll: string): void {
@@ -81,19 +85,21 @@ export function createFakeRaft(options: FakeRaftOptions): FakeRaft {
       const pending = new Set<string>();
       for (const w of outbox) {
         if (w.coll !== coll) continue;
-        const next = w.apply(rows.get(w.id));
-        if (next) rows.set(w.id, next);
+        const prev = rows.get(w.id);
+        const next = w.apply(prev);
+        if (next) rows.set(w.id, { ...next, maker: prev?.maker ?? me.id });
         else rows.delete(w.id);
         pending.add(w.id);
       }
-      const list = [...rows].map(([id, row]) => ({ id, data: row.data, pending: pending.has(id) }))
+      const list = [...rows].map(([id, row]) => ({ id, data: row.data, pending: pending.has(id), createdBy: row.maker }))
         .sort((a, b) => (a.id < b.id ? -1 : 1));
       lists.set(coll, list);
       return list;
     };
-    const write = async (w: Write): Promise<void> => {
+    const write = async (change: Omit<Write, 'by'>): Promise<void> => {
+      const w: Write = { ...change, by: me.id };
       if (online) {
-        commit(w);
+        if (!commit(w)) phone.refused.push(`${w.coll}/${w.id}`);
         pull(w.coll);
         changed(w.coll);
         announce(w.coll);
@@ -118,6 +124,7 @@ export function createFakeRaft(options: FakeRaftOptions): FakeRaft {
       person: me,
       me: () => me,
       partner: () => partner,
+      raftName: () => options.raftName ?? '',
       raftCreatedAt: () => options.createdAt ?? options.startAt,
       subscribeSession: () => () => undefined,
       now: () => nowMs(),
@@ -152,6 +159,11 @@ export function createFakeRaft(options: FakeRaftOptions): FakeRaft {
         };
       },
       set: (coll, id, data, opts) => put(coll, id, data, opts?.private),
+      async claim(coll, id, data) {
+        if (!online || rowsOf(coll).has(id)) return false;
+        await put(coll, id, data, true);
+        return true;
+      },
       merge: (coll, id, change, opts) => patch(coll, id, change, opts?.private),
       inc: (coll, id, field, by) => write({
         coll, id,
@@ -228,6 +240,7 @@ export function createFakeRaft(options: FakeRaftOptions): FakeRaft {
 
       cues: [],
       visited: [],
+      refused: [],
       isOnline: () => online,
       receive(coll) {
         pull(coll);
@@ -237,7 +250,7 @@ export function createFakeRaft(options: FakeRaftOptions): FakeRaft {
         online = next;
         if (next) {
           const colls = new Set(outbox.map((w) => w.coll));
-          for (const w of outbox.splice(0)) commit(w);
+          for (const w of outbox.splice(0)) if (!commit(w)) phone.refused.push(`${w.coll}/${w.id}`);
           for (const coll of new Set([...server.keys(), ...base.keys()])) {
             pull(coll);
             changed(coll);

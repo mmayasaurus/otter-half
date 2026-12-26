@@ -299,8 +299,8 @@ export class FakePhone implements TablePort {
     this.server.inbox.set(`${to}|${n.key}`, { ...n, to });
     return Promise.resolve();
   };
-  clearNotice = (key: string): Promise<void> => {
-    for (const m of this.server.members) this.server.inbox.delete(`${m.id}|${key}`);
+  clearNotice = (key: string, who?: 'me'): Promise<void> => {
+    for (const m of this.server.members) if (!who || m.id === this.me()!.id) this.server.inbox.delete(`${m.id}|${key}`);
     return Promise.resolve();
   };
   grant = (p: Payout): Promise<void> => {

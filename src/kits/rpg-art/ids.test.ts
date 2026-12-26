@@ -5,11 +5,11 @@ import { GEAR_ART } from './shapes/gear';
 
 describe('art ids', () => {
   it('is a sorted, unique, kebab-case list of the promised size', () => {
-    expect(ART_V).toBe(1);
+    expect(ART_V).toBe(2);
     expect(ART_IDS).toEqual([...new Set(ART_IDS)].sort());
     expect(ART_IDS.every((id) => /^[a-z]+(-[a-z]+)+$/.test(id))).toBe(true);
-    expect([ART_INDEX.gear.length, ART_INDEX.skill.length, ART_INDEX.material.length]).toEqual([98, 252, 4]);
-    expect(ART_IDS).toHaveLength(98 + 252 + 4 + 6 + 6 + 8 + 7 + 6 + 9);
+    expect([ART_INDEX.gear.length, ART_INDEX.skill.length, ART_INDEX.material.length]).toEqual([145, 252, 4]);
+    expect(ART_IDS).toHaveLength(145 + 252 + 4 + 6 + 6 + 8 + 7 + 6 + 9);
   });
   it('knows its own ids and no others', () => {
     for (const id of ['gear-oar-plain', 'sk-loop-whipcord', 'sk-belay', 'mat-ember-salt', 'mark-lit', 'crest-rigger', 'node-tieup', 'fx-confetti', 'kin-newt', 'pose-sit']) expect(hasArt(id)).toBe(true);

@@ -379,7 +379,7 @@ export class Stage {
     else this.drawCells(ctx, wall, -(1 - slide) * CELL, calm);
     const toes = this.phase === 'idle' && this.live && this.facts().edge > 0;
     drawRope(ctx, toes ? this.colors.warn : null, calm ? 0 : t * 1.4);
-    this.drawLines(ctx, night);
+    this.drawLines(ctx);
     if (this.sim) this.drawPearls(ctx, this.sim, alpha);
     this.drawOpenings(ctx, calm);
     this.particles.draw(ctx);
@@ -416,12 +416,12 @@ export class Stage {
     }
   }
 
-  private drawLines(ctx: Ctx, night: boolean): void {
+  private drawLines(ctx: Ctx): void {
     if (this.phase !== 'idle' && this.phase !== 'windup') return;
     const from: [number, number] = [this.core.launchX, LAUNCH_Y];
     if (this.chalk && this.phase === 'idle') {
       const line = this.lineFor(this.chalk.aim, 'rolling', 'idea');
-      drawPreview(ctx, line, { color: this.chalk.color, edge: night ? 'rgba(8, 26, 32, 0.75)' : 'rgba(255, 252, 244, 0.9)', dashed: true }, from);
+      drawPreview(ctx, line, { color: this.chalk.color, edge: 'rgba(255, 252, 244, 0.9)', dashed: true }, from);
       drawInitial(ctx, line.end[0], line.end[1], this.chalk.initial, this.chalk.color);
     }
     if (this.aim === null) return;

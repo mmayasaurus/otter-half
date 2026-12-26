@@ -189,6 +189,7 @@ export const STRINGS = {
   'cats.home': 'Include categories about a home you share.',
   'keeper.kept': 'kept',
   'keeper.posted': 'On the feed',
+  'practice.rules': 'A point for every answer you keep, and one more when all its words are on the letter.',
   'practice.best': 'Best so far: {n}',
   'practice.newBest': 'A new best: {n}',
   'practice.mark': 'Be your own judge. Keep what deserves keeping.',

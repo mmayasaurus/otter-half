@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { Card, ListRow, Screen, Section, Stack, Switch } from '@/core/ui';
 import { ProfileSheet } from '@/kits/us-common-kit';
 import { useRaft } from '../raft';
-import { BiggerThanAnApp } from '../ui/bits';
+import { BiggerThanAnApp, RangeLine } from '../ui/bits';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -13,6 +13,7 @@ export function Settings(): ReactElement {
   return (
     <Screen title="Raft Check settings">
       <Stack gap={5}>
+        <RangeLine />
         <Section title="For both of you">
           <Card padded={false}><ListRow leading="🗓️" title="Ritual day" subtitle="The same day as the Sea-Glass Jar" clamp={false} trailing={<span className="font-bold text-ink-2">{DAYS[profile.jarDay]}</span>} chevron onClick={() => setWeek(true)} /></Card>
         </Section>

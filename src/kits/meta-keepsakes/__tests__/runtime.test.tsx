@@ -19,7 +19,9 @@ vi.mock('../instance', async () => {
   const { book } = new FakeRaft().phone('ann', []);
   return { logbook: book, bumpStat: book.bumpStat };
 });
-vi.mock('../ambient', () => ({ useAmbient: () => NO_AMBIENT }));
+const now = vi.hoisted(() => ({ ready: false, tried: [] as string[] }));
+vi.mock('../ambient', () => ({ useAmbient: () => ({ ...NO_AMBIENT, ready: now.ready }) }));
+vi.mock('../wakeFeed', () => ({ useTriedInWake: () => now.tried }));
 vi.mock('@/core/sdk', async (original) => ({
   ...(await original<typeof import('@/core/sdk')>()), useSession: () => ({ status: 'ready', me: { id: 'ann' } }),
 }));
@@ -39,4 +41,16 @@ it('keeps counting Paw Holds after the Logbook has been closed', async () => {
   await act(async () => screen.unmount());
   expect(hold()).toBe(3);
   await act(async () => host.unmount());
+});
+
+it('marks what I did in the Wake as tried, once the Logbook knows what is marked already', async () => {
+  now.tried = ['us-ripples', 'pet-cove'];
+  const root = createRoot(document.createElement('div'));
+  await act(async () => root.render(<LogbookRuntime />));
+  expect(logbook.readStat('meta.tried').u).toBe(0);
+  now.ready = true;
+  await act(async () => root.render(<LogbookRuntime key="ready" />));
+  expect(logbook.viewOf('meta.tried', 'mine')).toBe(2);
+  expect(logbook.viewOf('meta.pillars', 'raft')).toBe(2);
+  await act(async () => root.unmount());
 });

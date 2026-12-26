@@ -28,7 +28,7 @@ export const plans: ExpeditionPlan[] = expeditions('ch6', {
 
 export const npcs: NpcDef[] = [
   { id: 'ch6-gale', name: 'Gale Painter', species: 'sea turtle', role: 'harbormaster of the Standstill',
-    regionId: 'the-becalm', art: art('npc-gale', 'ch6-gale') },
+    regionId: 'the-becalm', art: art('folk-turtle-4', 'ch6-gale') },
   { id: 'ch6-barley', name: 'Barley Sheet', species: 'cormorant', role: 'baker of one excellent loaf',
     regionId: 'the-becalm', art: art('folk-gull-3', 'ch6-barley') },
   { id: 'ch6-breeze', name: 'Breeze Lanyard', species: 'tern', role: 'born here, and doubtful about wind',

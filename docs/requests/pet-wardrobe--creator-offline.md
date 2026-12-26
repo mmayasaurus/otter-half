@@ -17,3 +17,20 @@ export function loadCreator(): Promise<void>;
 ```
 
 `OtterCreator` would use the same loader, and show its own small message with "Try again" when loading fails.
+
+## Answer (pet-otter-kit owner)
+
+**Built.** `src/kits/pet-otter-kit/OtterCreator.tsx`, exported from the index:
+
+```ts
+/** Resolves when the creator can be shown without a connection. Safe to call often; a failed call can be repeated. */
+export function loadCreator(): Promise<void>;
+```
+
+It rejects when loading fails. `OtterCreator` uses the same loader and shows its own message with "Try again" when loading
+fails, so it no longer throws into the surrounding boundary. Tests: `creator.test.tsx`.
+
+In `CoatTab.tsx` you can now replace the hidden creator (`CreatorAhead`) by `void loadCreator().catch(() => undefined)` once
+the pool has settled, and drop `CreatorGuard` and `CreatorMissing`. Until you do, both keep working. Not checked in a real
+browser: whether a second `import()` of a chunk that failed really goes to the network again is up to the browser, so on some
+phones "Try again" may still need a reload.

@@ -454,9 +454,9 @@ States:
 |---|---|---|
 | resting | body + pips, turned by a small fixed tilt (section 4.6) | |
 | `held` | tilt 0, dropped 8 px, a 3 px ring in `primary`, a round lock badge on the top-right corner, and the caption under the die | Three signals besides colour: position, badge, word. |
-| `locked` | as held but the badge is `ink-3` on `surface-2`, the die is at 55 % opacity, caption `DICE_COPY.kept` | Not tappable. |
+| `locked` | as held but the badge is `ink-3` on `surface-2`, the die is at 70 % opacity (below that the pips fall under 3 : 1), caption `DICE_COPY.kept` | Not tappable. |
 | `ghostHeld` | a dashed 2 px ring in `accent` | Decorative; hidden from assistive tech. |
-| `glow` | a 4 px soft outer glow in `accent-soft` and a 1.04 scale | |
+| `glow` | a 2 px ring in `shell` just outside the body, a soft halo of the same token and a 1.04 scale | `accent-soft` is 1.04 : 1 on the light page: too faint for a line that says "the glowing dice score". |
 | `dimmed` | 45 % opacity | |
 | `rolling` | tumbling (section 4.7) | Not tappable. |
 | `HIDDEN` | body with three wavy lines in `edge` (paths across the face at y = 34, 50, 66, amplitude 4), no pips | aria-label "hidden die". |
@@ -545,7 +545,8 @@ no dice sound, so the kit builds one from `sfx.tone`: `ticks = min(4 + 2 × free
 `k` at time `durationMs × (k / ticks)^0.8 + JITTER[k % 5]` ms with `JITTER = [0, 9, -7, 12, -4]`, frequency
 `1700 + 130 × ((k × 5) % 7)` Hz, length 0.02 s, volume 0.18, using the noisiest waveform and shortest decay
 `sfx.tone` offers. `durationMs` is the last `T_j` after speed scaling. `sound={false}` skips the rattle and
-the landing clicks; haptics are separate and stay.
+the landing clicks; haptics are separate and stay. Landing clicks are never closer than 32 ms, whatever the speed: `sfx`
+drops a sound that follows the same one within 28 ms.
 
 **The flip** (hidden dice revealed). When a slot's value changes from `HIDDEN` to a real face while the tray
 is not rolling, that die flips: scaleX 1 → 0 (110 ms), swap to the face, 0 → 1 (110 ms), slots staggered by
@@ -573,7 +574,7 @@ not called for flips.
 - **`RollHistory`.** A plain list, one row per roll, `order` default `'newest'`, at most `max` rows (default
   60; when there are more, a last row reads "and N earlier rolls"). Row, left to right: the seat's name
   (`names[seat]`) with the seat marker the UI kit's `Chip` gives it; the ordinal `#n` counted from the first
-  roll of the match; the dice as 22 px `Die`s in slot order, kept dice at 45 % opacity with a 10 px lock; and,
+  roll of the match; the dice as 22 px `Die`s in slot order, kept dice at 70 % opacity with a 10 px lock; and,
   if `highlight` contains the row's `commitNo`, a small "luckiest" tag. Rows are at least 44 px tall. Empty
   list: `DICE_COPY.noRolls` in `text-ink-3`. Each row's accessible text is `describeRoll(...)`.
 - **`RollsButton`.** A `Chip` reading `"Rolls · <count>"` (hidden when the count is 0). Opens a `Sheet`
@@ -666,7 +667,7 @@ Default lines, in order:
 | `top` | "Sixes rolled" (six sides) or "Top faces rolled" | `"<top> of <dice>"` | `"about 1 in <s>"` | every counted roll has exactly one fresh die |
 | `hot` | "Longest hot run" (`highIsGood`) or "Longest high run" | `"1 roll"` / `"<n> rolls"` | `"<t> or so is normal"`, `t` = the larger `typicalRun` of the two seats | always |
 | `cold` | "Longest cold run" / "Longest low run" | as `hot` | as `hot` | only when asked for in `lines` |
-| `best` | "Luckiest roll" (`highIsGood` or `rate` given) or "Standout roll" | `diceText(fresh sorted high to low) + " (roll <ordinal>)"`, or "–" | none | at least one counted roll has two or more fresh dice, or `rate` is given |
+| `best` | "Luckiest roll" (`highIsGood` or `rate` given) or "Standout roll" | `diceText(fresh sorted high to low) + " (#<number in the match>)"`, the number `RollHistory` shows, or "–" | none | at least one counted roll has two or more fresh dice, or `rate` is given |
 
 `lines` given: exactly those ids in that order, each still skipped if it has no data for either seat.
 With no rolls at all the report is `{ headline: <a 'thin' headline>, lines: [] }`.
@@ -683,6 +684,7 @@ may start the sentence). Without `names`, use the bank's nameless variants.
 | `even` | band `'even'` |
 | `thin` | band `'thin'` |
 | `lovedNameless`, `leanedNameless` | as `loved` / `leaned` without names |
+| `higher` | the favoured seat's printed average is at or below the expected one, and the bank would be `loved`, `lovedNameless` or `highNeutral` |
 | `highNeutral` | `highIsGood` false and band `'leaned'` or `'loved'` (names given: "{name}'s dice ran high tonight.") |
 | `stingy` | a one-seat game with `z <= −0.7` |
 
@@ -738,8 +740,9 @@ that live inside documents owned by core and the games:
 The kit ships a small amount of copy in `copy.ts`. All of it is freshly written, second person or name-based,
 gender-neutral, and follows overview section 8.
 
-**Headline banks** for `luckReport`: 8 banks, 34 lines in total: `loved` 6, `leaned` 6, `even` 6, `thin` 3,
-`lovedNameless` 3, `leanedNameless` 3, `highNeutral` 4 (two with `{name}`, two nameless), `stingy` 3. Each
+**Headline banks** for `luckReport`: 9 banks, 39 lines in total: `loved` 6, `leaned` 6, `even` 6, `thin` 3,
+`lovedNameless` 3, `leanedNameless` 3, `higher` 5 (three with `{name}`, two nameless), `highNeutral` 4 (two with
+`{name}`, two nameless), `stingy` 3. Each
 line is one sentence of at most 60 characters after a ten-character name is substituted, so it fits one or
 two lines on a 360 px result card. Examples (the builder writes the rest in the same voice):
 
@@ -754,6 +757,7 @@ two lines on a 360 px result card. Examples (the builder writes the rest in the 
 | `even` | "Level dice. Nobody can blame the pebbles." |
 | `thin` | "Too few rolls to gossip about the dice." |
 | `lovedNameless` | "The dice played favourites tonight." |
+| `higher` | "{name} had the higher dice of the two." |
 | `stingy` | "The dice were in a mood tonight. It happens." |
 
 **Fixed strings** (final wording): the six `DICE_COPY` entries in section 3.3; the line labels and expected
@@ -863,7 +867,7 @@ Both are reached through `DiceSkinPicker`.
    the golden table exactly.
 7. `luckReport` for the worked example with `names: ['Sam', 'Robin']` has a `loved` headline containing
    "Sam", and the lines "Dice rolled 8 | 8", "Average pips 3.88 | 2.38 (expected 3.50)", "Doubles 2 of 4 |
-   2 of 4", "Longest hot run 1 roll | 1 roll", "Luckiest roll 6·6 (roll 1) | 3·3 (roll 2)". The same call
+   2 of 4", "Longest hot run 1 roll | 1 roll", "Luckiest roll 6·6 (#1) | 3·3 (#4)". The same call
    on the same rolls returns the same headline every time.
 8. Kept, blank and hidden dice are excluded from every luck number; a match with fewer than six fresh dice
    for either seat gets a `thin` headline.

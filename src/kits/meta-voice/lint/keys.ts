@@ -44,7 +44,18 @@ function formsOf(name: string): string[] {
 
 /** Swaps names (two or more characters, whole word, exact case), in full or shortened, for a placeholder. */
 export function replaceNames(text: string, names: readonly string[] | undefined, placeholder: string): string {
-  const forms = (names ?? []).flatMap((name) => formsOf(name.trim())).filter((form) => Array.from(form).length >= 2);
+  return replaceWhole(text, (names ?? []).flatMap((name) => formsOf(name.trim())), placeholder);
+}
+
+/** Swaps the couple's own words for a placeholder no rule looks for. A member's name stays a name, also when quoted. */
+export function replaceQuoted(text: string, quoted: readonly string[] | undefined, names: readonly string[] | undefined): string {
+  const people = (names ?? []).flatMap((name) => formsOf(name.trim()));
+  const own = (quoted ?? []).flatMap((words) => [words.trim(), straighten(words)]);
+  return replaceWhole(text, own.filter((words) => !people.includes(words)), '{own}');
+}
+
+function replaceWhole(text: string, words: readonly string[], placeholder: string): string {
+  const forms = words.filter((form) => Array.from(form).length >= 2);
   if (forms.length === 0) return text;
   const real = [...new Set(forms)].sort((a, b) => b.length - a.length); // "Sam Lee" before "Sam"
   const any = real.map(escapeRegExp).join('|');

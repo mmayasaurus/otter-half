@@ -54,7 +54,7 @@ export function Rescue({ flag, size = 84 }: { flag: Flag; size?: number }) {
   return (
     <span className="sq-rise relative inline-flex items-end" aria-hidden="true">
       <OtterAvatar look={otter} size={size} mood="happy" />
-      <svg viewBox="-3 -34 30 70" width={size * 0.4} height={size * 0.93} className="-ml-2"><path d="M0 0v34" stroke="var(--oh-ink-2)" strokeWidth="2" strokeLinecap="round" /><g transform="translate(0 -36)"><FlagArt flag={flag} /></g></svg>
+      <svg viewBox="-3 -34 30 70" width={size * 0.4} height={size * 0.93} className="-ml-2"><path d="M2 0v34" stroke="var(--oh-ink-2)" strokeWidth="2" strokeLinecap="round" /><g transform="translate(0 -36)"><FlagArt flag={flag} /></g></svg>
     </span>
   );
 }

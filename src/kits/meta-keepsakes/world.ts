@@ -37,6 +37,8 @@ export interface World {
   cards: readonly { docId: string; card: CardDoc }[];
   card(docId: string): CardDoc | undefined;
   seen: SeenDoc;
+  /** Modules either of us has tried, without who or when. */
+  tried: readonly string[];
 }
 
 export const stateDocId = (def: Pick<KeystoneDef, 'id' | 'scope'>, me: MemberId): string =>
@@ -253,6 +255,8 @@ export function buildWorld(db: KitDb, ports: Ports, registry: Registry, ambient:
     cards: [...cards].map(([docId, card]) => ({ docId, card })),
     card: (docId) => cards.get(docId),
     seen,
+    // Counters of a whole domain ('rpg.nodes') and of kits like this one are not modules to try.
+    tried: [...(marks.get('meta.tried')?.keys() ?? [])].filter((id) => id.includes('-') && !id.startsWith('meta-')),
   };
 }
 

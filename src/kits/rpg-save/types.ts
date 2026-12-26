@@ -55,7 +55,8 @@ export interface ExpeditionPatch {
   supplies?: Record<Id, number>; paws?: number; grit?: number; tether?: number; buffs?: Id[];
 }
 
-export type RunOrigin = { expeditionId: string; nodeId: string } | { questId: Id } | { free: true };
+/** `then`: the second half of a stop they already passed. It belongs to the expedition and never moves it. */
+export type RunOrigin = { expeditionId: string; nodeId: string; then?: true } | { questId: Id } | { free: true };
 export interface RunBattle {
   engineV: number; round: number; phase: 'plan' | 'done'; state: BattleState;
   lastEvents: BattleEvent[]; lastFrom: number; exchanges: number; resolvedBy: MemberId; tempo: Tempo;
@@ -76,6 +77,8 @@ export interface SealDoc<T = unknown> {
   v: number; ctx: string; memberId: MemberId | 'fray'; epoch?: number; payload?: T;
   locked: boolean; lockedAt?: number; by: MemberId | 'fray'; runId?: string; touchedAt: number;
 }
+
+export type Pace = Campaign['settings']['pace'];
 
 export interface FlagsDoc { v: number; chapterId: Id; flags: Record<string, number> }
 export interface QuestDoc {
@@ -178,7 +181,11 @@ export interface CodexView { firstAt: number; by: MemberId | 'both'; count: numb
 export interface AssistsView { tokens: { id: string; skillId: Id; bankedAt: number }[]; cap: 1 | 2 }
 export interface ReceiptRow {
   key: string; kind: ReceiptDoc['kind']; at: number; by: MemberId; made?: 'item' | 'other';
+  /** What was broken down, on a `break` row. */
+  item?: ItemSeed;
 }
+/** My half is the one missing: the partner has locked theirs on this open run. */
+export interface WaitingOnMe { runId: string; ctx: string }
 
 export interface SealOpts {
   /** Show the partner's draft and lock live (open table). */
@@ -281,10 +288,13 @@ export interface RpgApi {
   /** Any fork, any time; works offline. */
   voteRoute(expeditionId: string, fromNodeId: string | null, nodeId: string): Promise<void>;
   openNode(expeditionId: string, nodeId: string): Promise<OpenNodeResult>;
+  /** Runs off the path, and with `then: true` the second half of a stop the expedition has passed. Path stops open with openNode. */
   openRun(i: { kind: NodeKind; defId: Id; origin: RunOrigin; returnTo: string; together?: boolean; key?: string }): Promise<string>;
   /** Scene progress only. */
   patchRun(runId: string, fn: (r: RunDoc) => Pick<RunDoc, 'scene'> | null): Promise<void>;
   patchExpedition(expeditionId: string, fn: (e: ExpeditionDoc) => ExpeditionPatch | null): Promise<void>;
+  /** Loads my materials into the supplies, once per member and expedition. False = cannot afford, nothing written. */
+  pack(expeditionId: string, counts: Record<Id, number>): Promise<boolean>;
   finishRun(runId: string, outcome: FinishOutcome): Promise<GrantReceipt>;
   /** Far Lines only. */
   leaveExpedition(expeditionId: string): Promise<void>;

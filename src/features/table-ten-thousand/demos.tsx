@@ -37,19 +37,19 @@ const ROWS: { dice: number[]; label: string }[][] = [
 
 function ScoringTable(): ReactElement {
   return (
-    <div className="flex h-[200px] w-[328px] max-w-full items-center justify-between gap-3" role="group" aria-label={DEMO.scoring}>
+    <div className="flex h-[200px] w-[328px] max-w-full items-center justify-between gap-4 px-4" role="group" aria-label={DEMO.scoring}>
       {ROWS.map((rows, i) => (
-        <ul key={i} className={i === 0 ? 'flex w-[42%] flex-col gap-0.5' : 'flex flex-1 flex-col gap-1'}>
+        <ul key={i} className={i === 0 ? 'flex w-[39%] flex-col' : 'flex flex-1 flex-col'}>
           {rows.map((row) => (
-            <li key={row.dice.join('')} className={i === 0 ? 'flex h-[23px] items-center justify-between' : 'flex h-[31px] items-center justify-between'}>
+            <li key={row.dice.join('')} className={i === 0 ? 'flex h-[22px] items-center justify-between' : 'flex h-[30px] items-center justify-between'}>
               <span className="min-w-0">
                 <span className="flex gap-0.5">
                   {row.dice.map((v, j) => (
-                    <span key={j} className="rounded-[4px] border border-line-strong bg-surface text-ink"><PipFace value={v} size={15} decorative={j > 0 && v === row.dice[j - 1]} /></span>
+                    <span key={j} className="rounded-[4px] border border-line-strong bg-surface text-ink"><PipFace value={v} size={14} decorative={j > 0 && v === row.dice[j - 1]} /></span>
                   ))}
                   {i === 0 && row.label && <span className="ml-1 text-xs text-ink-2">{row.label}</span>}
                 </span>
-                {i === 1 && <span className="block text-[11px] leading-[13px] text-ink-2">{row.label}</span>}
+                {i === 1 && <span className="block text-[11px] leading-[12px] text-ink-2">{row.label}</span>}
               </span>
               <span className="nums text-sm font-bold">{worth(row.dice)}</span>
             </li>

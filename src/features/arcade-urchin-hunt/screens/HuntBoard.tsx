@@ -157,7 +157,8 @@ export function HuntBoard({ matchId }: { matchId: string }) {
     await match.play({ k: 'dip', c: cell });
   };
   const note = (cell: number): void => {
-    if (!active || !view || mySeat === null || view.open[cell] || view.found?.[cell]) return;
+    // Notes are stored as one map: a mark made before the old ones are here would wipe them.
+    if (!active || !view || notes.loading || mySeat === null || view.open[cell] || view.found?.[cell]) return;
     const on = notes.toggle(cell);
     const { row, col } = rowCol(HUNT_SPEC, cell);
     setLive(on ? `Note planted, row ${row + 1}, column ${col + 1}.` : 'Note lifted.');

@@ -4,6 +4,7 @@ import { COLL, CORE_INBOX, DEVICE_PREF, NOTIFY_CONFIG } from '../config';
 import { arrivalOf } from '../logic/arrival';
 import { pickLaunchTarget, samePlace, takeNoticeParam } from '../logic/launch';
 import { isConsumed, isRead } from '../logic/notice';
+import { classOn } from '../logic/prefs';
 import { orphanExtras, settledMoments } from '../logic/prune';
 import { dayKeyAt, nextTimeOfDay } from '../logic/time';
 import type { Platform } from '../platform';
@@ -232,7 +233,7 @@ export class Runtime {
       const others = plan.consume.filter((n) => n !== target);
       if (others.length > 0) this.guard(this.inbox.mark(others, { c: 1 }));
       if (plan.action === 'navigate') this.open(target);
-      else if (this.inbox.prefs().classes[target.cls]) this.showToast(target);
+      else if (classOn(this.inbox.prefs(), target)) this.showToast(target);
     }
   }
 

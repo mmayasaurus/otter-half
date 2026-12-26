@@ -75,6 +75,7 @@ import { STAKE_IDEAS } from './copy';
 import { TIDE_SEAT, fakeSession, seat } from './dev/fake';
 import type { Fake } from './dev/fake';
 import { TableGameScreen } from './TableGameScreen';
+import { TableShell } from './TableShell';
 import { usePlayEvents } from './usePlayEvents';
 import type { AnyTableDef, ViewProps } from './types';
 
@@ -174,6 +175,28 @@ describe('proposing', () => {
     expect(s.play).not.toHaveBeenCalled();
     await press('Play');
     expect(s.play).toHaveBeenCalledWith({ take: 2 }, undefined);
+  });
+
+  it('several steps: proposing the same turn again commits it only where the View asks for that', async () => {
+    const steps: AnyTableDef = { ...def, layout: { ...def.layout, multiStep: true } };
+    const s = fakeSession(pebbles.game, pile(14));
+    await open(s, steps);
+    const again = async (repeat?: 'commit'): Promise<void> => {
+      act(() => props.propose({ take: 2 }, repeat ? { repeat } : {}));
+      await settle(400);
+    };
+    const played = (): string[] => s.calls.filter((c) => c.startsWith('play'));
+    await again();
+    await again();
+    expect(played()).toEqual([]);
+    env.comfort = { ...env.comfort, confirm: 'always' };
+    await become(s, steps);
+    await again('commit');
+    expect(played()).toEqual([]);
+    env.comfort = { ...env.comfort, confirm: 'auto' };
+    await become(s, steps);
+    await again('commit');
+    expect(played().map((c) => c.trim())).toEqual(['play {"take":2}']);
   });
 
   it('a written postcard survives a change of mind', async () => {
@@ -401,6 +424,52 @@ describe('Catch-up', () => {
     await settle(1300);
     expect(shown()).toBe('9');
     expect(text('[data-caption]')).toContain('Robin takes 2 pebbles.');
+  });
+
+  it('a postcard still arrives when the history is slow, and Replay is there once the moves are', async () => {
+    const s = missed();
+    let answer: (all: typeof turns) => void = () => {};
+    await open({ ...s, catchUp: { ...s.catchUp!, note: 'Back after tea' }, history: () => new Promise((done) => { answer = done; }) });
+    await settle(1300);
+    expect(shown()).toBe('9');
+    expect(text('[data-postcard]')).toContain('Back after tea');
+    expect(find('Watch that again')).toBeUndefined();
+    answer(turns);
+    await settle(20);
+    await press('Watch that again');
+    await settle(20);
+    expect(shown()).toBe('13');
+  });
+
+  it('a postcard comes along when its own move is hidden from me', async () => {
+    const hidden = { ...took(3, 1, 1, 11), events: [], note: 'Guess what I drew' };
+    const s = missed(1);
+    await open({ ...s, history: () => Promise.resolve([turns[0], hidden, turns[3]]), catchUp: { ...s.catchUp!, events: turns[3]!.events, truncated: true, note: hidden.note } });
+    await settle(1500);
+    expect(shown()).toBe('9');
+    expect(text('[data-postcard]')).toContain('Guess what I drew');
+  });
+
+  it.each([true, false])("plays their move and the one the table played for me, each on its own (watching: %s)", async (live) => {
+    const start = fakeSession(pebbles.game, pile(14, 1), { partnerHere: live });
+    const theirs = took(1, 1, 2, 14);
+    const forced = { ...took(2, 0, 1, 12), auto: true };
+    const after = fakeSession(pebbles.game, pile(11, 1), {
+      partnerHere: live, commitNo: 2, history: () => Promise.resolve([theirs, forced]), stateAt: (n) => Promise.resolve(pile([14, 12, 11][n]!)),
+      catchUp: { key: 'run-2', from: 1, seat: 1, by: 'm-robin', events: [...theirs.events, ...forced.events], lines: ['Robin takes 2 pebbles.', 'Sam takes a pebble.'], live, truncated: false },
+    });
+    if (live) {
+      await open(start);
+      await become(after);
+    } else await open(after);
+    const seen = new Set([shown()]);
+    for (let i = 0; i < 25; i++) {
+      await settle(100);
+      seen.add(shown());
+    }
+    expect([...seen]).toEqual(['14', '12', '11']);
+    expect(text('[data-caption]')).toBe('Only one move there, so the table played it for you.');
+    expect(text('[data-log]')).toContain('Robin takes 2 pebbles.');
   });
 
   it('a View that never answers does not hold up the match', async () => {
@@ -697,4 +766,42 @@ it('makes no sound of its own for a game that has its own', async () => {
   act(() => props.propose({ take: 2 }));
   await settle(10);
   expect(sfx.play).not.toHaveBeenCalledWith('place');
+});
+
+describe('a low screen', () => {
+  /** Lays the column out as a browser would: the View gets what the chips (24 px) and the caption strip (28 px) leave. */
+  async function heights(total: number, minViewPx: number): Promise<number[]> {
+    let tell: (h: number) => void = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(cb: (entries: unknown[]) => void) {
+        tell = (height) => cb([{ contentRect: { height } }]);
+      }
+      observe(): void {}
+      disconnect(): void {}
+    });
+    act(() => root.render(
+      <TableShell session={fakeSession(pebbles.game, pile(14))} title="Pebbles" chips={['Classic']} caption="Hello" minViewPx={minViewPx}>x</TableShell>,
+    ));
+    const view = host.querySelector('[data-table-view]')!;
+    const seen: number[] = [];
+    for (let i = 0; i < 12; i++) {
+      const strip = host.querySelector('[data-caption]')!.parentElement!;
+      const height = total - (host.querySelector('[data-chips]') ? 24 : 0) - (strip.parentElement === view.parentElement ? 0 : 28);
+      if (seen.at(-1) === height) break;
+      seen.push(height);
+      act(() => tell(height));
+      await settle();
+    }
+    vi.unstubAllGlobals();
+    return seen;
+  }
+  it('gives way once and then stands still, at every height', async () => {
+    for (let total = 380; total <= 500; total += 4) {
+      const seen = await heights(total, 432);
+      expect(seen.length, `${total} px: ${seen.join(', ')}`).toBeLessThan(6);
+      act(() => root.render(null));
+    }
+    // 432 - 28 = 404 px is the case where the caption used to jump in and out for ever
+    expect((await heights(432, 432)).at(-1)).toBe(432);
+  });
 });

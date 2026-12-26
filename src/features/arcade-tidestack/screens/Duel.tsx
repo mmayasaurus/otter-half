@@ -77,7 +77,7 @@ function DuelRoom({ partner }: { partner: Member }) {
   }, [ended, last, soloDone, exit]);
 
   if (link.status === 'idle' && alone && link.rounds.length === 0) return <Away name={partner.name} />;
-  if (link.status === 'idle' || link.status === 'waiting' || (ended && (settled || !last))) return <LiveLobby link={link} onSolo={exit} />;
+  if (link.status === 'idle' || link.status === 'waiting' || (ended && (settled || !last))) return <LiveLobby link={link} onSolo={exit} subtitle={COPY.duel.title} />;
   return <DuelRound link={link} partner={partner} last={last} onRound={setLast} onStood={stood} onQuit={exit} />;
 }
 
@@ -264,8 +264,14 @@ function DuelRound({ link, partner, last, onRound, onStood, onQuit }: {
         paneHeight={link.solo ? 0 : PANE_HEIGHT}
         pane={link.solo ? undefined : (
           <div className="h-full [&>div]:h-full">
-            <PartnerPane status={status} label={formatScore(spec, pictureOf(theirs).score, { compact: true })}>
-              <MiniWell view={theirs} partner={partner} />
+            <PartnerPane status={status}>
+              {/* On its own line: beside the kit's dot and icon a narrow column has no room for a number. */}
+              <div className="flex h-full flex-col">
+                <p className="nums text-center text-sm font-extrabold leading-tight" aria-hidden="true" data-testid="ts-their-score">
+                  {formatScore(spec, pictureOf(theirs).score, { compact: true })}
+                </p>
+                <div className="min-h-0 flex-1"><MiniWell view={theirs} partner={partner} /></div>
+              </div>
             </PartnerPane>
           </div>
         )}

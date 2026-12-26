@@ -1,4 +1,4 @@
-// A small pill above every screen. It never sits on a control: it takes the header band when that is free, else the
+// A small pill above every screen but a game's. It never sits on a control, nor on anything marked data-keep-clear: it takes the header band when that is free, else the
 // space under it, else the space over the tab bar. After a few seconds it folds into a small star at the right edge, so
 // it does not lie on the screen's title for the rest of the evening.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
@@ -6,7 +6,7 @@ import { Sparkles } from 'lucide-react';
 
 const SPOTS = ['header', 'below', 'foot'] as const;
 type Spot = (typeof SPOTS)[number];
-const CONTROLS = 'a[href], button, input, textarea, select, canvas, [role="button"], [role="slider"], [role="switch"]';
+const CONTROLS = 'a[href], button, input, textarea, select, canvas, [role="button"], [role="slider"], [role="switch"], [data-keep-clear]';
 /** Screens load lazily and lists fill in, so the choice is looked at again. */
 const LOOK_AGAIN_MS = [250, 900, 2500];
 const FOLD_AFTER_MS = 6000;

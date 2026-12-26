@@ -1,5 +1,7 @@
 // Every word this kit shows, as one flat record (6.8). Keys that start with `notice.` are notice titles and are
 // linted as nudges. Placeholders in braces are filled by t(). Longer content lives in ./content.
+import type { CopyAllow } from '@/core/copy';
+
 export const S = {
   // names
   'almanac.title': 'The Almanac',
@@ -101,7 +103,7 @@ export const S = {
   'open.partner': '{name} opened this one a moment ago.',
   'open.done': 'Lovely',
   'open.next': 'Next one',
-  'open.tideAgain': 'The tide brought shells this year.',
+  'open.tideAgain': 'The tide brought Shells this year.',
   'open.step': 'Step {n} · {path}',
   'open.headline': 'The big one',
   'open.finish': 'The end of the path',
@@ -272,11 +274,17 @@ export const S = {
   'feed.headline': 'We reached the {item} on the {path}.',
   'feed.finished': 'We walked the whole {path}.',
   'feed.raftday': 'We marked Raft Day, month {n}.',
-  'feed.yours': 'Today is {label}.',
+  'feed.yours': 'It was {label}.',
 
   // keepsake card
   'card.finished': 'Step 24 brought the {item}.',
 } as const;
+
+/** The name the copy lint of meta-voice looks for. */
+export const STRINGS = S;
+export const COPY_ALLOW: CopyAllow = {
+  'notice.yours': { rules: ['stored-pov'], why: 'Sent on the day itself, for the bottle of that day.' },
+};
 
 export type StringKey = keyof typeof S;
 

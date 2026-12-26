@@ -34,6 +34,7 @@ const CLASSES: readonly NoticeClass[] = ['partner', 'turn', 'app'];
 const KIND = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+){1,3}$/;
 const size = (text: string): number => Array.from(text).length;
 const isText = (v: unknown): v is string => typeof v === 'string';
+const isQuoted = (v: unknown): boolean => v === undefined || (Array.isArray(v) && v.length <= 4 && v.every(isText));
 const isPath = (v: unknown): boolean => isText(v) && v.startsWith('/') && !v.startsWith('//');
 
 /** Throws NotifyInputError when the call is malformed. `recipients` are the resolved member ids. */
@@ -53,19 +54,20 @@ export function validateNotice(n: NoticeInput, me: MemberId, recipients: readonl
   if (!isPath(n.link)) fail("link must be an in-app path that starts with '/'");
   if (n.tag !== undefined && (n.tag.trim() === '' || size(n.tag) > limits.tag)) fail(`tag must have 1 to ${limits.tag} characters`);
   if (n.tag?.startsWith('~')) fail("tag may not start with '~'");
+  if (!isQuoted(n.quoted)) fail('quoted must be at most 4 strings');
   if (n.cls === 'partner' && recipients.includes(me)) fail("cls 'partner' is for things one partner does for the other, not for yourself");
 }
 
-/** The copy issues in a notice's own words, in nudge mode. */
-export function lintNotice(n: NoticeInput, names: string[]): CopyIssue[] {
+/** The copy issues in a notice's own words, in nudge mode. What the couple typed is theirs: `raftName` and `quoted` are left out. */
+export function lintNotice(n: NoticeInput, names: string[], raftName = ''): CopyIssue[] {
   const strings: Record<string, string> = { title: n.title };
   if (n.titleMany !== undefined) strings.titleMany = n.titleMany;
   if (n.body !== undefined && n.body !== '' && !n.bodyIsUserText) strings.body = n.body;
-  return lintCopy(strings, { nudge: true, names });
+  return lintCopy(strings, { nudge: true, names, quoted: [raftName, ...(n.quoted ?? [])] });
 }
 
 /** Throws FeedInputError when a Wake post is malformed or its words break the voice. */
-export function validatePost(p: FeedPost, names: string[]): void {
+export function validatePost(p: FeedPost, names: string[], raftName = ''): void {
   const { limits } = NOTIFY_CONFIG;
   const fail = (why: string): never => {
     throw new FeedInputError(`feed.post: ${why}`);
@@ -81,10 +83,11 @@ export function validatePost(p: FeedPost, names: string[]): void {
   }
   if (p.link !== undefined && !isPath(p.link)) fail("link must be an in-app path that starts with '/'");
   if (p.weight !== undefined && ![1, 2, 3].includes(p.weight)) fail('weight must be 1, 2 or 3');
+  if (!isQuoted(p.quoted)) fail('quoted must be at most 4 strings');
   // To the lint an actor is the partner: '{actors} hasn't …' is the same finger pointed.
   const named = (line: string): string => line.replaceAll('{actors}', '{partner}');
   const strings: Record<string, string> = { line: named(p.line) };
   if (p.lineMany !== undefined) strings.lineMany = named(p.lineMany);
-  const issues = lintCopy(strings, { names });
+  const issues = lintCopy(strings, { names, quoted: [raftName, ...(p.quoted ?? [])] });
   if (issues.length > 0) fail(issues.map((i) => `${i.key} breaks "${i.rule}" (${i.excerpt})`).join('; '));
 }

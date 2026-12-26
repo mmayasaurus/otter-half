@@ -23,6 +23,7 @@ import {
   CovePeek, PawHold, RhythmString, TidePoolMeter, TodayList, WarmthMeter, completeCareItem, joinCareItem, logCare, raftUp, saveCareItem, setLowTide,
   setSheltering, setSky, useCareRange, useCoveSettings, useGlints, useLowTide, useRhythm, useSheltering, useSky, useTidePool, useToday,
   useCovePresence, useVisibleRestDays, useWarmth, useWhereabouts,
+  clearMyReturn, setWhereabouts, useCareItems, useMyReturn,
 } from '.';
 import { db, reset, use, world } from './testing/fakeSdk';
 
@@ -117,6 +118,23 @@ describe('what a partner can see', () => {
   });
 });
 
+describe('coming back from a voyage', () => {
+  it('is known to its owner alone, from the moment it is over until it is unpacked', async () => {
+    const until = NOON + 3_600_000;
+    await on('a', () => setWhereabouts({ state: 'voyage', until, label: 'the reef' }));
+    expect(await read('a', () => useMyReturn())).toBeNull();
+    world.time = until + 1;
+    expect(await read('a', () => useWhereabouts(A))).toEqual({ state: 'home' });
+    expect(await read('b', () => useMyReturn())).toBeNull();
+    await on('a', () => setWhereabouts({ state: 'home' }));
+    expect(await read('a', () => useMyReturn())).toEqual({ until, label: 'the reef' });
+    await on('a', () => clearMyReturn(until - 1)); // some other voyage
+    expect(await read('a', () => useMyReturn())).not.toBeNull();
+    await on('a', () => clearMyReturn(until));
+    expect(await read('a', () => useMyReturn())).toBeNull();
+  });
+});
+
 describe('settings', () => {
   it("need both of us to open up, and only one to be careful", async () => {
     const save = async (phone: 'a' | 'b', patch: object): Promise<void> => {
@@ -134,6 +152,31 @@ describe('settings', () => {
 });
 
 describe('items', () => {
+  const mine = { owner: A, mode: 'mine-flagged', module: 'pet-goals', title: 'Walk', icon: '🌿', kind: 'movement', schedule: { kind: 'daily' }, share: 'full', tiny: 'To the door' } as const;
+  it('show my partner the title and icon of a goal, and that it was done', async () => {
+    const goal = await on('a', () => saveCareItem(mine));
+    await on('a', () => completeCareItem(goal.id));
+    // One from before the cards, still shared whole.
+    await on('a', async () => { await db.set('pet-cove-kit.items', 'old', { ...mine, id: 'old', createdAt: NOON, title: 'Swim' }); });
+    const card = { owner: A, mode: 'mine-flagged', share: 'full', module: 'pet-goals', icon: '🌿', kind: 'goal', schedule: { kind: 'anytime' }, createdAt: NOON };
+    const theirs = await read('b', () => useCareItems());
+    expect(theirs.map((i) => ({ ...i, id: '' })).sort((x, y) => (x.title < y.title ? -1 : 1))).toEqual([{ ...card, id: '', title: 'Swim' }, { ...card, id: '', title: 'Walk' }]);
+    expect((await read('b', () => useRhythm(goal.id))).beads.at(-1)?.state).toBe('done');
+    const own = await read('a', () => useCareItems({ module: 'pet-goals' }));
+    expect(own.filter((i) => i.tiny === 'To the door')).toHaveLength(own.length);
+  });
+  it('freeze an earlier pause in the rhythm and its beads', async () => {
+    const goal = await on('a', () => saveCareItem(mine));
+    await on('a', () => completeCareItem(goal.id));
+    const { score } = await read('a', () => useRhythm(goal.id));
+    world.time += 24 * 3_600_000;
+    await on('a', () => saveCareItem({ ...goal, pausedUntil: '2026-03-14' }));
+    world.time += 3 * 24 * 3_600_000;
+    await on('a', () => saveCareItem({ ...goal, pausedUntil: undefined }));
+    const after = await read('a', () => useRhythm(goal.id, 5));
+    expect(after.beads.map((b) => b.state)).toEqual(['done', 'rest', 'rest', 'rest', 'open']);
+    expect(after.score).toBe(score);
+  });
   it('keep one rhythm per person on a parallel item', async () => {
     const it1 = await on('a', () => saveCareItem({ owner: 'raft', mode: 'parallel', module: 'pet-holdfasts', title: 'Walk', icon: '🌿', kind: 'goal', schedule: { kind: 'daily' }, share: 'full' }));
     await on('b', () => joinCareItem(it1.id));

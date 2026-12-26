@@ -59,6 +59,8 @@ export interface LintOpts {
   nudge?: boolean;
   /** Real member names to treat as person placeholders (for rendered strings). */
   names?: string[];
+  /** Words the couple typed that appear in these strings: a Raft name, a list title. Whole words, exact case; no rule reads them. */
+  quoted?: readonly string[];
 }
 
 /** A module's written exceptions: `{ 'rules.must': { rules: ['guilt'], why: 'Game rules use must.' } }`. */

@@ -11,7 +11,7 @@ import { useShard } from './hooks';
 import { chunksFor, retireWithText } from './local';
 import type { CustomDoc, Kit } from './store';
 import { COLL, contentLoaded, dealInput, poolOf, readKit, recordSeen, report, useContent, useKit } from './store';
-import type { Deal, DealOptions, DealRef, DealtCard, SessionOptions } from './types';
+import type { Deal, DealOptions, DealRef, DealtCard, DealtCardData, SessionOptions } from './types';
 
 type Options = DealOptions | SessionOptions;
 
@@ -24,7 +24,7 @@ export function optionsOf(resolved: Resolved): Options | null {
     seed: base.seed, maxDepth: base.cap, setting: m.setting,
     ...(m.kind ? { kind: m.kind } : {}), ...(m.packs ? { packs: m.packs } : {}), ...(m.forms ? { forms: m.forms } : {}),
     ...(m.vars ? { vars: m.vars } : {}), ...(m.exclude ? { exclude: m.exclude } : {}), ...(m.minutes ? { minutes: m.minutes as SessionOptions['minutes'] } : {}),
-    ...(m.dive ? { dive: true } : {}),
+    ...(m.dive ? { dive: true } : {}), ...(m.markLater ? { markOnDeal: false } : {}),
   };
 }
 
@@ -34,7 +34,7 @@ function madeWith(opts: Options): MadeWith {
     ...(opts.kind ? { kind: opts.kind } : {}), ...(opts.packs ? { packs: opts.packs } : {}),
     ...(isSession(opts) ? { minutes: opts.minutes, ...(opts.dive ? { dive: true } : {}) } : {}),
     ...(opts.forms ? { forms: opts.forms } : {}), ...(opts.vars ? { vars: opts.vars } : {}),
-    ...(opts.exclude?.length ? { exclude: opts.exclude } : {}),
+    ...(opts.exclude?.length ? { exclude: opts.exclude } : {}), ...(opts.markOnDeal === false ? { markLater: true as const } : {}),
   };
 }
 
@@ -81,26 +81,29 @@ const writeSwap = (shard: string, plan: SwapPlan): void => {
   db.set<DealDoc>(shard, plan.id, plan.doc).catch(report('swapping a card'));
 };
 
+/** One card of a slot has been seen, or has made way for another. Its own time makes this the same on both phones. */
+function recordCard(at: Slot, card: DealtCardData, when: number, kind: 'shown' | 'passed'): void {
+  const id = card.prompt.id;
+  recordSeen(card.source === 'echo' ? `echo.${id}` : id, when, kind, at.ref.scope);
+  if (card.source !== 'custom' || !id.startsWith('cu.')) return;
+  const docId = id.slice(3);
+  const c = db.get<CustomDoc>(COLL.custom, docId)?.data;
+  if (!c) return;
+  if (kind === 'shown') {
+    if (c.usedAt !== undefined && (c.usedSlot !== at.slot || c.usedAt === when)) return;
+    db.merge<CustomDoc>(COLL.custom, docId, { usedAt: when, usedSlot: at.slot }).catch(report('marking a written question as used'));
+  } else {
+    if ((c.usedAt !== undefined && c.usedSlot !== at.slot) || (c.passedAt ?? 0) >= when) return;
+    db.merge<CustomDoc>(COLL.custom, docId, { usedAt: null, usedSlot: null, passedAt: when } as never).catch(report('returning a written question'));
+  }
+}
+
 /** Keeps the seen log and the written-question queue in step with a resolved slot. Safe to run any number of times. */
 function recordDeal(at: Slot, resolved: Resolved, settled: boolean): void {
-  const usedNow = (id: string, when: number): void => {
-    const c = db.get<CustomDoc>(COLL.custom, id)?.data;
-    if (!c || (c.usedAt !== undefined && (c.usedSlot !== at.slot || c.usedAt === when))) return;
-    db.merge<CustomDoc>(COLL.custom, id, { usedAt: when, usedSlot: at.slot }).catch(report('marking a written question as used'));
-  };
-  const passedOn = (id: string, when: number): void => {
-    const c = db.get<CustomDoc>(COLL.custom, id)?.data;
-    if (!c || (c.usedAt !== undefined && c.usedSlot !== at.slot) || (c.passedAt ?? 0) >= when) return;
-    db.merge<CustomDoc>(COLL.custom, id, { usedAt: null, usedSlot: null, passedAt: when } as never).catch(report('returning a written question'));
-  };
+  const later = resolved.base?.madeWith.markLater === true;
   for (const c of resolved.cards) {
-    const line = [...c.passed.map((card, i) => ({ card, at: c.passedAt[i] ?? c.at, kind: 'passed' as const })), { card: c.card, at: c.at, kind: 'shown' as const }];
-    for (const { card, at: when, kind } of line) {
-      const id = card.prompt.id;
-      if (card.source === 'echo') recordSeen(`echo.${id}`, when, kind, at.ref.scope);
-      else recordSeen(id, when, kind, at.ref.scope);
-      if (card.source === 'custom' && id.startsWith('cu.')) (kind === 'shown' ? usedNow : passedOn)(id.slice(3), when);
-    }
+    c.passed.forEach((card, i) => recordCard(at, card, c.passedAt[i] ?? c.at, 'passed'));
+    if (!later) recordCard(at, c.card, c.at, 'shown');
   }
   // Both phones dealt this slot while apart and the other deal won: a question only mine had was never asked.
   if (!settled) return;
@@ -272,6 +275,11 @@ function dealActions(at: Slot | null, exclude: readonly string[] | undefined, bu
       if (!at || !card) return;
       unveiled.add(veilKey(at.slot, card));
       bump();
+    },
+    markShown: (index: number): void => {
+      const s = current();
+      const card = s?.resolved.cards[index];
+      if (at && s?.kit.me && card) recordCard(at, card.card, card.at, 'shown');
     },
   };
 }

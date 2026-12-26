@@ -586,6 +586,12 @@ function Board(props: PoolBoardProps) {
     press.current = null;
     wake();
     if (!act || held.done || !now.current.enabled) return;
+    // A busy phone can deliver the release before the hold timer has run. The press was still long: a kelp, never a dip.
+    if (!held.aiming && e.duration >= now.current.holdMs && held.cell !== null) {
+      haptics.medium();
+      now.current.onHold(held.cell);
+      return;
+    }
     const cell = held.aiming ? cellAt(e.x, e.y) : held.cell;
     if (cell !== null) now.current.onTap(cell);
   };

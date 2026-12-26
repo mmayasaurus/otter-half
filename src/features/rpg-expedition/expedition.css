@@ -2,7 +2,9 @@
 .exp-chart { position: relative; isolation: isolate; width: 100%; max-width: 430px; margin-inline: auto; container-type: inline-size; }
 .exp-ropes { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .exp-ropes path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
-.exp-rope-ahead { stroke: var(--oh-ink-3); stroke-width: 3; stroke-dasharray: 2 9; opacity: 0.75; }
+/* dots on sand that is light in both themes: a surface-colored rim keeps them readable where ink is light */
+.exp-rope-ahead { stroke: var(--oh-ink-2); stroke-width: 3; stroke-dasharray: 1 10; }
+.exp-rope-ahead-edge { stroke: var(--oh-surface); stroke-width: 7; stroke-dasharray: 1 10; }
 .exp-rope-open { stroke: var(--oh-ink-2); stroke-width: 4; }
 .exp-rope-edge { stroke: var(--oh-surface); stroke-width: 10; opacity: 0.8; }
 .exp-rope-traveled { stroke: var(--oh-adventure); stroke-width: 5; }

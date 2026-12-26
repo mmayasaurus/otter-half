@@ -134,7 +134,7 @@ describe('HeroThumb', () => {
 });
 
 describe('icons', () => {
-  it('draws all 98 gear ids, and a parcel for anything else with one warning', () => {
+  it('draws every gear id, and a parcel for anything else with one warning', () => {
     for (const id of ART_INDEX.gear) expect(show(<ItemIcon baseId="x" art={id} />).querySelector('svg')!.dataset.art).toBe(id);
     expect(warnings).not.toHaveBeenCalled();
     for (let i = 0; i < 3; i++) expect(show(<ItemIcon baseId="comet" key={i} />).querySelector('svg')!.dataset.art).toBe('parcel');

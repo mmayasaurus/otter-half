@@ -90,6 +90,11 @@ export default async function (kit) {
     return now;
   };
   const other = (p) => (p === a ? b : a);
+  /** The other otter's face says whether they are at the table too: moves commit at once then. */
+  const here = async (p, yes) => {
+    const face = p.locator('[data-side="other"] button').first();
+    await (yes ? expect(face) : expect(face).not).toHaveAttribute('aria-label', /here now/, { timeout: 40_000 });
+  };
   const settled = (p) => p.waitForTimeout(700);
 
   await step('A deals a single hole and turns up two while B is away', async () => {
@@ -114,7 +119,7 @@ export default async function (kit) {
     await expect.poll(() => down(a)).toEqual([0, 2, 3, 4]);
     await settled(a);
     await cell(a, 0).click();
-    await expect(caption(a)).toContainText('still has two to turn');
+    await expect(caption(a)).toContainText("You've turned up your two. Waiting on");
     await shot('waiting', a);
   });
 
@@ -188,17 +193,18 @@ export default async function (kit) {
   await step('apart, a card on a face-up one can be undone until it has been seen', async () => {
     await tap(one, 'Back');
     await expect(lobby(one)).toBeVisible();
-    await settled(two);
+    await here(two, false);
     const before = await upWords(two, 'me');
     await spot(two, 'pile').click();
     await expect(two.locator('[data-lifted]')).toBeVisible();
-    await cell(two, 0).click();
-    await expect(strip(two)).toContainText('would be');
+    const faceDown = await down(two);
+    await cell(two, [0, 1, 2, 3, 4, 5].find((n) => !faceDown.includes(n))).click();
+    await expect(strip(two)).toContainText(/would be|stays there/);
     await shot('take-from-pile', two);
     await press(two);
-    await expect(button(two, 'Undo')).toBeVisible();
+    await expect(button(two, 'Take it back')).toBeVisible();
     await expect.poll(() => upWords(two, 'me')).not.toEqual(before);
-    await tap(two, 'Undo');
+    await tap(two, 'Take it back');
     await expect(table(two, 'choose')).toBeVisible();
     expect(await upWords(two, 'me')).toEqual(before);
     await draw(two);

@@ -109,10 +109,8 @@ describe('the table', () => {
     expect(game).not.toBe('');
     expect(raft.all(DRAFTS)).toHaveLength(0);
     const kept = new Set(cards.slice(0, -1).filter((id) => id !== cards.at(-1)));
-    // The deck kit's own tally of dealt cards is the one exception (README, Known gaps); it must not say whose they were.
-    const tally = ['party-deck-kit.seen', 'party-deck-kit.cycles'];
-    const mine = raft.readableBy(B).filter((d) => !tally.includes(d.coll));
-    expect(JSON.stringify(raft.readableBy(B).filter((d) => tally.includes(d.coll)).map((d) => d.data))).not.toContain(A.id);
+    const mine = raft.readableBy(B);
+    expect(JSON.stringify(mine)).toContain(cards.at(-1)); // the played card can be found, so the check below means something
     for (const id of kept) expect(JSON.stringify(mine)).not.toContain(id);
 
     await open(B);

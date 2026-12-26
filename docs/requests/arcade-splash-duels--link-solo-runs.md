@@ -20,3 +20,14 @@ With `soloRuns: false`, `submitFree` does nothing and "Count mine as a solo dip"
 
 **Until then.** Splash Duels leaves the link before it goes on alone (`onContinueSolo` opens the bot series), so only the
 finished-then-partner-vanished case leaves such a run. No points, knots or documents of the module are affected.
+
+## Answer (arcade-kit owner)
+
+**Done**, with your signature: `VersusLinkOpts.soloRuns?: boolean`, default true. With `false`
+
+- a finished round that floats free submits nothing, and the ready check does not say that the score counts;
+- "Count mine as a solo dip" is not offered: "Keep waiting" and "Save for later" stay;
+- a board finished after "Continue solo" submits nothing either.
+
+**For you to do:** pass `soloRuns: false` to `useVersusLink`. Until then nothing changes. A single splash that is already stored as a
+best stays there; the kit cannot tell it from a gauntlet.

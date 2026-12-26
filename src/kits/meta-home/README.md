@@ -46,7 +46,8 @@ Do
 
 Don't
 
-- return `null` from `todayItem` once it is done: the set would reshuffle under the reader's thumb;
+- return `null` from `todayItem` once it is done: the set would reshuffle under the reader's thumb. (A set of one never
+  ends the day by itself, so the first feature with an item is safe to add it);
 - put counts of what someone has not done in a card, or how long somebody was away;
 - show "here" from presence alone: `at === 'unseen'` and `meta-home.float/{memberId}.veil` both mean "not here".
 
@@ -94,10 +95,12 @@ is then taken out of the address.
 |---|---|---|---|
 | `meta-home.float` | member | both; its owner writes | `memberId`, `nap: { on: true, until: number \| null } \| null`, `veil: boolean`, `updatedAt` |
 | `meta-home.touchdays` | `{sender}_{day}` | both; the sender writes | `from`, `day`, `live`, `bottled` (counters), `seq: { i, t }[]` (newest 12 bottles), `updatedAt`. Own ones are deleted after 14 days |
-| `meta-home.me` | member | **private** | `firstDay`, `lastOpenDay`, `coach`, `dismissed`, `dock`, `touchCursor`, `napShare`, `tuck` |
+| `meta-home.me` | member | **private** | `firstDay`, `lastOpenDay`, `coach`, `dismissed`, `dock`, `touchCursor`, `napShare`, `tuck`, `napUntil` (when the nap I chose ends), `welcomeDay` (the day of an open welcome-back moment) |
 
 Channel `meta-home.touch`: `{ t: 'touch', id, touch, from, at }` and `{ t: 'ack', id, from }`. A touch is "landed" only
-after an ack; without one it becomes a bottle after 1.5 s. Device prefs: `home.dimWhenTucked`,
+after an ack; without one it becomes a bottle after 1.5 s. A touch can be heard live and still be bottled, when its ack is
+late: ids already played are kept on the device (`meta-home.played` in localStorage, newest 30), and the Float moves
+`touchCursor` past them without playing them again. Device prefs: `home.dimWhenTucked`,
 `home.touchSoundAnywhere`, `home.health`, `home.answeredDay`; `hemisphere` is only read.
 
 Stats: `meta-home.touchSent`, `meta-home.touchAnswered` (once a day), `meta-home.touchLive`. Reward keys: `first.try`
@@ -113,8 +116,13 @@ Stats: `meta-home.touchSent`, `meta-home.touchAnswered` (once a day), `meta-home
 - `logic/` is pure. `model/` is what the sections read, shared through a context. `touch/` works on any screen.
 - `art/coveArt.tsx` brings the couple's own otters and voices from `pet-otter-kit`, loaded with the Float only.
   Without them (demo, tests, a failed download) `PlainOtter` and the built-in calls stand in.
+- **Holding paws.** Here `hold-left` is the otter on the left, reaching right; the Otter Kit names the same pose
+  `hold-right`, and `coveArt` translates. `OtterArt.holdReach` says how far apart two holding otters lie. `art/hold.ts`
+  moves younger, smaller otters in, so that their paws still meet; its table of sizes copies the kit's, and
+  `__tests__/hold.test.ts` fails when the two part (`docs/requests/meta-home--hold-geometry.md`).
 - Demo: `/src/kits/meta-home/dev/demo.html?theme=dark&hour=22&s=tucked` (states: `solo tucked welcome offline first here
-  ashore me-ashore napping held quiet quietday empty asknap clean`; `#poses`, `#settings`).
+  ashore me-ashore napping held quiet quietday empty asknap bottles clean`, and `cove` for the otters of the Otter Kit;
+  `q=myday%3D1` sets the address; `#poses`, `#settings`).
 - Two phones: `node scripts/play.mjs meta-home`.
 
 ## Deviations from the spec
@@ -135,5 +143,13 @@ Stats: `meta-home.touchSent`, `meta-home.touchAnswered` (once a day), `meta-home
   does not offer.
 - **"Until I'm back"** ashore asks rhythm for its longest stay, 14 days: rhythm has no open end.
 - **The nap question** is not asked while solo floating; there is nobody to show it to.
-- **The dock** saves only while exactly four actions are ticked.
+- **The dock** saves only while exactly four actions are ticked, and its editor waits for my saved dock and the features.
+- **Tucking in by itself** (4.8) needs a set of at least two: one finished thing is not a finished day.
+- **The at-sea chip** (4.13) lies on the scene instead of pushing it down. "At sea" appears once the signal has been gone for
+  two seconds; "Back in signal" is only said to a phone that was at sea; with signal all along, a save that takes longer
+  than six seconds reads "Still sending". The offline line is shorter than the spec's, to fit one row at 360 px.
+- **Welcome back** (4.14) is remembered for the day in my private note, so it survives a restart until it is closed.
+- **A chosen nap** (4.17) is remembered in my private note too: a longer quiet tide or a private presence level that ends
+  gives it back.
+- **Played touch ids** are in localStorage, not sessionStorage: an installed app starts a new session each time.
 - `OtterPair`'s two handlers are optional, and `TouchStatus` has an extra `stocked`.

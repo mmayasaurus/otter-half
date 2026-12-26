@@ -224,7 +224,6 @@ export const DEMO = {
     bonuses: 'Gin scores 18 and a bonus of 25. An undercut scores 2 and a bonus of 25 for the other side.',
     race: 'A score of 40 moves along the track to 72.',
   },
-  left: (n: number): string => `Unmatched ${n}`,
   sum: '21 – 3 = 18',
   gin: { title: 'Gin', cards: 'Unmatched cards', cardsValue: '18', bonus: 'Gin bonus', total: '43' },
   undercut: { title: 'Undercut', cards: 'Difference', cardsValue: '2', bonus: 'Undercut bonus', total: '27' },

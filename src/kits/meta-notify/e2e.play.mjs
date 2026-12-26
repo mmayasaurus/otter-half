@@ -208,6 +208,21 @@ export default async function ({ a, b, shot, step, expect, log }) {
     await expect.poll(unread, { timeout: 30_000 }).toBe(0);
   });
 
+  await step('at 200% text on a narrow phone the words of a switch keep their room', async () => {
+    const size = b.viewportSize();
+    await b.setViewportSize({ width: 360, height: 780 });
+    await go(b, '/settings/notifications');
+    await b.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const words = b.locator('main .oh-toggle__text');
+    await expect.poll(() => words.count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(5);
+    const widths = await words.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width)));
+    log(`words of the switches: ${widths.join(', ')} px`);
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(200);
+    await shot('large-text', { only: 'b' });
+    await b.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    await b.setViewportSize(size);
+  });
+
   await step('nothing scrolls sideways', async () => {
     for (const p of [a, b]) expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });

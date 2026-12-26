@@ -67,14 +67,14 @@ export function RollHere({ poke, onRoll }: { poke: number; onRoll(): void }): Re
 export function RowLayout({ left, children, note }: { left: ReactNode; children: ReactNode; note?: ReactNode }): ReactElement {
   if (note) {
     return (
-      <div className="flex min-h-[72px] items-center justify-center gap-3">
+      <div className="flex min-h-[78px] items-center justify-center gap-3">
         <div className="shrink-0 pt-2">{children}</div>
         <p className="max-w-[260px] text-[13px] font-semibold leading-[1.3] text-ink-2" data-bg-opening>{note}</p>
       </div>
     );
   }
   return (
-    <div className="grid min-h-[72px] grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+    <div className="grid min-h-[78px] grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center gap-2">
       <div>{left}</div>
       {children}
     </div>

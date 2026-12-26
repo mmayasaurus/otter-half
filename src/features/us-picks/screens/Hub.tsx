@@ -10,6 +10,7 @@ import { inWords, capital } from '../copy';
 import { useFavourites, usePicks, useSets, useWorld } from '../hooks';
 import { hubPicks, moveOf } from '../logic/moves';
 import { strikesAllowed, survivors } from '../logic/pick';
+import { Face } from '../parts/Face';
 import { SeeSaw } from '../parts/SeeSaw';
 import type { Pick } from '../types';
 
@@ -106,7 +107,7 @@ export function Hub(): ReactElement {
           <Section title="Lately" action={<Button variant="ghost" size="sm" onClick={() => nav.go('/log')}>See the log</Button>}>
             <Card padded={false}>
               {lately.map((p) => (
-                <ListRow key={p.id} leading={p.options[p.result!.winner]?.emoji ?? p.emoji} title={p.options[p.result!.winner]?.title ?? p.question} subtitle={p.question}
+                <ListRow key={p.id} leading={<Face option={p.options[p.result!.winner]} size="sm" />} title={p.options[p.result!.winner]?.title ?? p.question} subtitle={p.question}
                   trailing={<span className="text-sm text-ink-2"><TimeAgo ts={p.result!.at} /></span>} onClick={() => open(`/pick/${p.id}`)} />
               ))}
             </Card>

@@ -133,13 +133,11 @@ export const KEY = {
   nudge: (id: string, to: string) => `${MODULE_ID}:nudge:${id}:${to}`,
 } as const;
 
-type Words = { title: string; body?: string };
-async function tell(kind: 'turn' | 'nudge' | 'info', key: string, sub: string, words: Words, vars: Record<string, string | number>): Promise<boolean> {
-  const { me } = session.get();
-  const all = { ...vars, me: me?.name ?? '' };
+async function tell(kind: 'turn' | 'nudge' | 'info', key: string, sub: string, write: (me: string) => { title: string; body?: string }): Promise<boolean> {
+  const words = write(session.get().me?.name ?? '');
   try {
     const sent = await notify.partner({
-      feature: MODULE_ID, kind, key, link: path(sub), title: fill(words.title, all), body: words.body && fill(words.body, all),
+      feature: MODULE_ID, kind, key, link: path(sub), ...words,
     });
     return sent !== null;
   } catch (error) {
@@ -162,7 +160,7 @@ export function useClearNotices(...keys: string[]): void {
 export const mayNudge = (since: number, flags: Flags): boolean => maySend(since, flags.nudgedAt, flags.nudges, now());
 export async function nudge(thingId: string, sub: string, flags: Flags): Promise<boolean> {
   const { partner } = session.get();
-  if (!partner || !(await tell('nudge', KEY.nudge(thingId, partner.id), sub, NOTICE.nudge, {}))) return false;
+  if (!partner || !(await tell('nudge', KEY.nudge(thingId, partner.id), sub, (me) => ({ ...NOTICE.nudge, title: fill(NOTICE.nudge.title, { me }) })))) return false;
   setFlags(thingId, { nudgedAt: now(), nudges: (flags.nudges ?? 0) + 1 });
   return true;
 }
@@ -170,7 +168,7 @@ export async function nudge(thingId: string, sub: string, flags: Flags): Promise
 export const mayAsk = (flags: Flags): boolean => maySend(0, flags.askedAt, flags.asks, now());
 export async function askForStone(thingId: string, key: string, sub: string, flags: Flags): Promise<boolean> {
   const { partner } = session.get();
-  if (!partner || !(await tell('nudge', KEY.ask(key, partner.id), sub, NOTICE.ask, {}))) return false;
+  if (!partner || !(await tell('nudge', KEY.ask(key, partner.id), sub, (me) => ({ ...NOTICE.ask, title: fill(NOTICE.ask.title, { me }) })))) return false;
   setFlags(thingId, { askedAt: now(), asks: (flags.asks ?? 0) + 1 });
   return true;
 }
@@ -194,7 +192,7 @@ export async function createRound(x: Crossing, clock: boolean): Promise<string> 
   const { me } = session.get();
   const id = newId();
   await db.set<VersusRound>(COLL.rounds, id, { v: 1, x, clock, by: me?.id ?? '', createdAt: now() });
-  void tell('turn', KEY.versus(id), `/v/${id}`, NOTICE.versus, { n: x.len, par: x.par });
+  void tell('turn', KEY.versus(id), `/v/${id}`, () => ({ title: NOTICE.versus.title, body: fill(NOTICE.versus.body, { n: x.len, par: x.par }) }));
   return id;
 }
 
@@ -305,7 +303,7 @@ export async function createMeet(x: Crossing, side: Side): Promise<string> {
   const id = newId();
   const [near, far] = side === 'n' ? [me.id, partner.id] : [partner.id, me.id];
   await db.set<Meet>(COLL.meets, id, { v: 1, x, near, far, by: me.id, createdAt: now() });
-  void tell('turn', KEY.meet(id), `/x/${id}`, NOTICE.meet, { n: x.len, par: x.par });
+  void tell('turn', KEY.meet(id), `/x/${id}`, (me) => ({ title: fill(NOTICE.meet.title, { me }), body: fill(NOTICE.meet.body, { n: x.len, par: x.par }) }));
   return id;
 }
 
@@ -352,7 +350,7 @@ export async function endMeet(id: string, swam: boolean): Promise<'done' | 'offl
       clearNotice(KEY.meet(id));
       if (done.kind === 'met') {
         countCrossing(done.total, doc.data.x.par);
-        void tell('info', KEY.met(id), `/x/${id}`, NOTICE.met, {});
+        void tell('info', KEY.met(id), `/x/${id}`, () => NOTICE.met);
       }
     }
     return 'done';
@@ -415,7 +413,9 @@ export async function finishMail(handle: MailHandle, mail: Mail, x: Crossing, ru
     tellUnderPar(mail.id, x, steps, `/mail/${mail.id}`);
   }
   // With a note the kit has a reason of its own to call the author.
-  if (!mail.hasSecret) void tell('info', KEY.done(mail.id), `/mail/${mail.id}`, crossed ? NOTICE.mailCrossed : NOTICE.mailSwam, { s: count(steps, 'step'), par: x.par });
+  if (!mail.hasSecret) void tell('info', KEY.done(mail.id), `/mail/${mail.id}`, (me) => (crossed
+    ? { ...NOTICE.mailCrossed, title: fill(NOTICE.mailCrossed.title, { me, s: count(steps, 'step'), par: x.par }) }
+    : { ...NOTICE.mailSwam, title: fill(NOTICE.mailSwam.title, { me }) }));
 }
 
 // ---- everything at once --------------------------------------------------------------------------------------------------------------

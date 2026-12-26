@@ -28,6 +28,8 @@ export interface LinkEngineOptions {
   gameId: ArcadeGameId; variantId: string; bestOf: BestOf; rulesVersion: number;
   me: MemberId; partner: MemberId;
   comfort: () => ComfortLevel;
+  /** false: nothing played on this link is ever submitted as a run. Default true. */
+  soloRuns?: boolean;
 }
 
 type Away = { reason: 'silent' | 'left' | 'round-void'; since: number };
@@ -48,6 +50,8 @@ export interface LinkControls {
   partnerFinishing?: boolean;
   /** The score of a finished round that floated free: it has been counted as a run of my own. */
   kept?: number;
+  /** false: the game has asked for no runs from its rounds. */
+  soloRuns?: boolean;
   freshSeries(): void;
   /** After a void: back to the ready check. */
   backToLobby(): void;
@@ -256,13 +260,14 @@ export class LinkEngine<E, V> {
 
   /** The round I finished floated free: my own board was played to its end, so it counts as a run of my own, once. */
   private keepScore(): void {
-    if (!this.iFinished() || this.kept !== undefined) return;
+    if (!this.iFinished() || this.kept !== undefined || this.o.soloRuns === false) return;
     const { seed, durationMs, score } = this.finished!;
     this.kept = score;
     this.submitFree(seed, durationMs, score);
   }
 
   private submitFree(seed: number, durationMs: number, score: number): void {
+    if (this.o.soloRuns === false) return;
     const { gameId, variantId, rulesVersion, comfort } = this.o;
     background('solo finish', () => submitRun({
       gameId, variantId, seed, rulesVersion, score, comfort: comfort(), context: { kind: 'free' }, durationMs, runId: newId(),
@@ -569,6 +574,7 @@ export class LinkEngine<E, V> {
       finished: this.iFinished(),
       partnerFinishing: this.lastFinishing,
       kept: this.kept,
+      soloRuns: o.soloRuns,
       pickUp: canPickUp(doc, now()) ? { mine: series.myWins, theirs: series.partnerWins } : undefined,
       ...this.controls,
     };

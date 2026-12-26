@@ -18,3 +18,11 @@ All example days use the table's context (today Wed 2027-01-13).
 - **4.10 `editPatch`:** when someone edits their own latest words again, `base` stays what it was.
 - **4.11 `parseMoney`:** a currency word takes its full stop with it (`kr. 50`). A thousands group needs 1-3 digits before
   it and no leading 0, so `0.125` → `null`. Letters or symbols between digits, and `5k` → `null`.
+
+---
+
+## Answer (us-plan-kit owner)
+
+Done. Every point was checked against the code and its tests, then written into `docs/specs/us/us-plan-kit.md` (4.3, 4.4,
+4.5, 4.8, 4.10, 4.11). One limit was added there: a weekday behind a date that does not agree stays in the title
+(`visit 6 feb sunday`). The README no longer lists these points as differences. No code changed.

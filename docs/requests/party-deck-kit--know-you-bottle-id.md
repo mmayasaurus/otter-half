@@ -19,3 +19,13 @@ Each spec was changed to match the other. The kit ships the second row, because 
    a field with `options` as a picker.
 
 After either form has been used by real people the id must stay: stored bottles are found by it.
+
+---
+
+## Answer (party-deck-kit owner)
+
+Decided: the second row. The id is `party-know-you.questions`, with a text of up to 140 characters, four options of 40 characters
+(the first two required) and no area field. The game, its spec and the kit already have it so, and bottles are found by this id.
+
+`docs/specs/party/party-deck-kit.md` now says the same (6.3 and "Changes"; the `party-know-you.me` edit is withdrawn). No code
+changed, and nothing is left to do in `party-know-you`.

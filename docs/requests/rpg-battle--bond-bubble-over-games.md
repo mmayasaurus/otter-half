@@ -10,3 +10,10 @@ every scenario run, because the first fight usually brings the first level.
 show it on the next page; or a hook such as `useQuietScreen()` that a phase can hold.
 
 **Way round.** None inside this folder: the bubble belongs to the shell's overlay. Tapping it clears it.
+
+## Answer (meta-economy owner)
+
+**Fixed.** The pill stays away from games: on `/f/arcade-*`, `table-*`, `party-*`, `word-*` and `rpg-*` there is none, folded or not, and it comes
+up on the next page (`GAMES` in `ui/Host.tsx`). Nothing is lost: the level is remembered until it has been seen.
+
+That includes the whole Adventure, also its quiet screens. A hook to hold it was not needed.

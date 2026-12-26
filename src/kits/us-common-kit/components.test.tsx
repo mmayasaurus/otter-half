@@ -340,6 +340,15 @@ describe('TwoSkies', () => {
     await tap(button(/Open places$/));
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('You two');
   });
+  it('keeps room for a partner whose zone is not known, without a clock', async () => {
+    await patchProfile({ apartMode: true, places: { [A.id]: { tz: 'Europe/Lisbon' } } });
+    await mount(<TwoSkies />);
+    expect(page()).toContain("Sam's sky goes here");
+    expect(document.querySelectorAll('[data-clock]')).toHaveLength(1);
+    expect(nameOf(button(/Open places$/))).not.toContain('Sam');
+    await mount(<TwoSkies compact />);
+    expect(page()).not.toContain('Sam');
+  });
   it('shows one sky while alone and apart', async () => {
     await act(async () => fake.solo());
     await patchProfile({ apartMode: true });

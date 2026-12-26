@@ -47,7 +47,7 @@ export function TogetherSettings(): ReactElement {
           <JarDayChips value={profile.jarDay} hint={T.jarSub} onChange={(jarDay) => patch({ jarDay })} />
         </div>
         <div className="flex flex-col gap-2 border-t border-line p-4">
-          <span aria-hidden="true" className="text-sm font-bold text-ink-2">{T.week}</span>
+          <span aria-hidden="true" className="px-1 text-sm font-bold text-ink">{T.week}</span>
           <SegmentedControl<0 | 1>
             label={T.week}
             options={[{ value: 0, label: longWeekday(0) }, { value: 1, label: longWeekday(1) }]}

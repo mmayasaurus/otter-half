@@ -55,8 +55,8 @@ export function BreatherPage({ check, room, here, extra, onClose, onAgain }: {
       <Screen title="Breather" tone="neutral" back={onClose} backLabel="Close, keep our place"
         footer={here ? <Button size="lg" block onClick={() => session.act({ type: 'resume' })}>We're back</Button> : undefined}>
         <div className="rc-fade flex flex-col items-center gap-5 pt-6 text-center">
-          <span aria-hidden="true" className="rc-slow size-36 rounded-pill bg-surface-2" style={{ boxShadow: '0 0 0 14px color-mix(in oklab, var(--oh-surface-2) 45%, transparent)' }} />
-          <h2 role="status" className="mt-4 font-display text-2xl text-balance text-ink">{breatherLine(backAt, now)}</h2>
+          <span aria-hidden="true" className="rc-slow size-36 rounded-pill" style={{ background: 'color-mix(in oklab, var(--oh-ink-2) 20%, transparent)', boxShadow: '0 0 0 14px color-mix(in oklab, var(--oh-ink-2) 9%, transparent)' }} />
+          <h2 aria-live="polite" className="mt-4 font-display text-2xl text-balance text-ink">{breatherLine(backAt, now)}</h2>
           <p className="text-ink-2">{BREATHER_LINE}</p>
           <RangeLine />
           <div className="flex flex-col items-center">

@@ -8,3 +8,8 @@ From: `rpg-quests`. To: `rpg-engine` (type), `rpg-content` (jobs).
 
 **Then.** Two or three jobs of that goal in core. No change is needed in `rpg-quests`: a job is drawn once its goal can be counted
 and `rpg-galley` is registered.
+
+## Answer (rpg-engine, rpg-content owner)
+
+**Built.** `OddJobDef['goal']` has `{ k: 'cook' }`, the schema takes it, and core has two jobs: `job-pot-on` (one pot) and `job-seconds-please` (two). Both have
+`minChapter: 3`, because the Galley opens when chapter 2 is tied. `CONTENT_V` is 2. As you say, they are not drawn until `rpg-galley` is registered.

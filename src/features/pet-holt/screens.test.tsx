@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/core/sdk', () => import('./testing/raft'));
 
 import { go } from '@/core/nav';
-import { UiRoot } from '@/core/ui';
+import { UiRoot, toast } from '@/core/ui';
+import { grantItem } from '@/kits/pet-goods-kit';
 import App from './App';
 import { S } from './content/strings';
 import type { Placement } from './types';
@@ -59,6 +60,12 @@ async function moveIn(kind: 'mine' | 'raft' = 'mine'): Promise<string[]> {
   return owned(kind === 'mine' ? idOf(raft.who) : 'raft').map((o) => o.id);
 }
 
+/** two floor pieces of the Raft's, waiting in the chest */
+async function twoStools(): Promise<[string, string]> {
+  const give = async (item: string) => (await grantItem(item, { to: 'raft', via: 'market', key: `t:${item}`, quiet: true })).id;
+  return [await give('decor-well-chewed-stool'), await give('decor-holdfast-stool')];
+}
+
 beforeEach(() => {
   localStorage.clear();
   reset(NOON);
@@ -69,6 +76,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => { root.unmount(); });
   await settle(80);
+  // toasts outlive a screen: none may stand in for one of the next test
+  for (const key of ['pet-holt', 'pet-holt-away', 'pet-holt-show', 'pet-holt-hop']) toast('-', { key })();
   document.body.innerHTML = '';
   vi.useRealTimers();
 });
@@ -92,6 +101,14 @@ describe('crates', () => {
     await press(all('[data-crate="raft"]')[0], 'crate', 120);
     expect(text()).toContain('Shell Chimes');
     expect(owned('raft')).toHaveLength(0);
+  });
+  it('finishes a hand-over that was cut off', async () => {
+    const items = ['decor-shell-chimes', 'decor-fog-bell'];
+    await db.set('pet-holt.builds', `crate-${idOf(0)}`, { kind: 'crate', openedBy: idOf(0), openedAt: NOON, items });
+    await open(HOLT);
+    await settle(80);
+    expect(owned(idOf(0)).map((o) => o.data.itemId).sort()).toEqual([...items].sort());
+    expect(db.get('pet-holt.builds', `crate-${idOf(0)}`)?.data.granted).toBe(true);
   });
   it('waits for a signal', async () => {
     await open(HOLT);
@@ -179,15 +196,17 @@ describe('two of us', () => {
     expect(where(id!)?.moved.by).toBe(idOf(1));
   });
   it('lets go of a piece in my paws that my partner has just placed', async () => {
-    const [id] = await moveIn('raft');
-    const item = owned('raft').find((o) => o.id === id)!.data.itemId;
+    const [id] = await twoStools();
     const spot = { room: 'commons', zone: 'floor', x: 5, depth: 0 };
-    await tile(id!);
+    await open(`${HOLT}/room/commons?edit=1`);
+    await tile(id);
     expect(all('[data-testid="paw-bar"]')).toHaveLength(1);
-    await act(async () => { await db.set('pet-holt.placements', id!, { itemId: item, ...spot, moved: { by: idOf(1), at: NOON, kind: 'place' }, arrived: { by: idOf(1), at: NOON } }); });
+    expect(text()).not.toContain(S.conflictFirst('Sasha'));
+    await act(async () => { await db.set('pet-holt.placements', id, { itemId: 'decor-well-chewed-stool', ...spot, moved: { by: idOf(1), at: NOON, kind: 'place' }, arrived: { by: idOf(1), at: NOON } }); });
     await settle();
-    if (shown() === 1) expect(text()).toContain(S.conflictFirst('Sasha'));
-    expect(where(id!)).toMatchObject(spot);
+    expect(all('[data-testid="paw-bar"]')).toHaveLength(0);
+    expect(text()).toContain(S.conflictFirst('Sasha'));
+    expect(where(id)).toMatchObject(spot);
   });
   it('gives up waiting after six seconds and shows the piece where it was', async () => {
     const [id] = await moveIn('raft');
@@ -200,6 +219,37 @@ describe('two of us', () => {
     expect(shown()).toBe(0);
     await settle(900); // the answer came after all
     expect(shown()).toBe(1);
+  });
+  it('offers to put back what my partner moved, but not what I moved', async () => {
+    const [id] = await moveIn('raft');
+    await tile(id!);
+    await tap(S.placeForMe);
+    const spot = where(id!)!;
+    await piece(id!);
+    expect(text()).not.toContain(S.bar.putBack);
+    raft.time += 1000;
+    await open(`${HOLT}/room/commons?edit=1`, 1);
+    await piece(id!);
+    await tap(S.bar.away);
+    raft.time += 1000;
+    await open(`${HOLT}/room/commons?edit=1`, 0);
+    await tile(id!);
+    await tap(S.bar.putBack);
+    expect(where(id!)).toMatchObject({ room: 'commons', zone: spot.zone, x: spot.x });
+    await piece(id!);
+    expect(text()).not.toContain(S.bar.putBack);
+  });
+  it('moves the later of two things on one spot aside and says so', async () => {
+    const [p, q] = await twoStools();
+    const spot = { room: 'commons', zone: 'floor', x: 5, depth: 0 };
+    await db.set('pet-holt.placements', p, { itemId: 'decor-well-chewed-stool', ...spot, moved: { by: idOf(1), at: NOON - 9000, kind: 'place' } });
+    await db.set('pet-holt.placements', q, { itemId: 'decor-holdfast-stool', ...spot, moved: { by: idOf(0), at: NOON - 3000, kind: 'place' } });
+    await open(`${HOLT}/room/commons`);
+    await settle(80);
+    expect(text()).toMatch(/hopped aside/);
+    expect(where(p)).toMatchObject(spot);
+    expect(where(q)).toMatchObject({ room: 'commons', zone: 'floor' });
+    expect([where(q)!.x, where(q)!.depth]).not.toEqual([5, 0]);
   });
   it('may look at the other nook but not arrange it', async () => {
     await open(`${HOLT}/room/theirs?edit=1`);

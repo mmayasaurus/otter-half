@@ -1,5 +1,5 @@
 // IdentityPort on today's session API. What the server cannot do yet (remove one member, hand out the current code
-// again, say why a phone was signed out) is bridged here and nowhere else; docs/requests/meta-onboarding--identity.md
+// again) is bridged here and nowhere else; docs/requests/meta-onboarding--identity.md
 // asks for the real thing, and testing/contract.ts is what a replacement must pass.
 import { useMemo, useSyncExternalStore } from 'react';
 import { ApiError, db, now, session, useCollection, useSession } from '@/core/sdk';
@@ -10,7 +10,7 @@ import { no, ok, type CodeTicket, type IdentityPort, type MemberSetup, type Raft
 import type { JoinFailure, MemberId } from '../types';
 import { isServerTrouble, joinFailure, retryTime } from './errors';
 import { keepOtter, saveKeptOtter, sendable } from './otter';
-import { trialMark, raftOf, type JourneyFacts } from './raft';
+import { isAshore, trialMark, raftOf, type JourneyFacts } from './raft';
 
 type Look = Parameters<typeof session.createSpace>[0];
 const toInit = (me: MemberSetup): Look => ({ name: me.name, color: me.color, otter: sendable(me.otter) });
@@ -90,9 +90,9 @@ export const identity: IdentityPort = {
   useRaft,
   raft: raftNow,
   useRemoved: () => {
-    const { status } = useSession();
+    const current = useSession();
     const [trial] = usePref<string | null>(PREFS.unconfirmed, null);
-    return status === 'signed-out' && Boolean(trial);
+    return isAshore(current, trial);
   },
   clearRemoved: () => setPref(PREFS.unconfirmed, null),
   async createRaft({ raftName, me }) {

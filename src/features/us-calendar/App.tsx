@@ -83,11 +83,11 @@ function Routes(): ReactElement {
 
   const scope = nav.query.get('scope') === 'all' ? 'all' : 'one';
   const editOne = nav.match('/e/:id/edit');
-  if (editOne) return <EditEvent eventId={editOne.id} occDay={null} scope={scope} onSaved={showDay} />;
+  if (editOne) return <EditEvent key={path} eventId={editOne.id} occDay={null} scope={scope} onSaved={showDay} />;
   const editOcc = nav.match('/e/:id/:day/edit');
-  if (editOcc) return <EditEvent eventId={editOcc.id} occDay={editOcc.day} scope={scope} onSaved={showDay} />;
+  if (editOcc) return <EditEvent key={`${path}.${scope}`} eventId={editOcc.id} occDay={editOcc.day} scope={scope} onSaved={showDay} />;
   const event = nav.match('/e/:id') ?? nav.match('/e/:id/:day');
-  if (event) return <EventDetail eventId={event.id} occDay={event.day ?? null} />;
+  if (event) return <EventDetail eventId={event.id} occDay={event.day ?? null} first={nav.query.get('first') === '1'} />;
 
   const ref = nav.match('/:kind/:id');
   return <Redirect to={(ref && refRoute(ref.kind, ref.id)) ?? routes.home} />;

@@ -15,3 +15,9 @@ The code already works this way and is tested. Nothing waits for this; it only k
 - **3.2 and 6.2, level cards.** `Strategy` has an optional `effective(tune): LevelTuning`, set by `withTuning` for an object
   patch. `levelCard` reads the slip and noise facts through it.
 - **6.2 template 1.** "Looks up to {depth} steps ahead." The time box may end a search sooner.
+
+## Answer (table-bot-kit owner)
+
+Done. Each point was checked against the code and is now in `docs/specs/table/table-bot-kit.md`: 3.2 (`choose` with `rng` and `tune`,
+`Strategy.effective`), 3.5 and 4.11 step 4 (one pending request of each kind), 4.1, 4.10 and 4.11 (`key` in place of the seed), 4.6,
+4.7 step 4 and 6.2.

@@ -115,6 +115,7 @@ export interface SearchJob<M> {
 export interface Strategy<S, M> {
   readonly name: string;                                    // 'alphaBeta', 'greedy', 'ruleBased', ...
   describe(tune: LevelTuning): string;                      // one honest sentence for the level card (6.2)
+  effective?(tune: LevelTuning): LevelTuning;               // what really applies, for the level card (4.6)
   begin(ctx: SearchContext<S, M>): SearchJob<M>;            // resumable search, used by worker and fallback
   /** Whole decision in one synchronous call: search to completion, then humanize. No thinking beat. */
   pick(game: TableGame<S, M, any, any>, view: S, seat: Seat, tune: LevelTuning, rng: () => number): M;
@@ -138,7 +139,8 @@ export function ruleBased<S, M>(
 
 /** Choose a strategy per position: placement versus firing, midgame versus exact endgame. */
 export function switchStrategy<S, M>(
-  choose: (view: S, seat: Seat, level: BotLevel) => Strategy<S, M>, o?: { describe?: string }): Strategy<S, M>;
+  choose: (view: S, seat: Seat, level: BotLevel, rng: () => number, tune: LevelTuning) => Strategy<S, M>,
+  o?: { describe?: string }): Strategy<S, M>;
 /** Run a strategy with some tuning fields replaced (for example a deeper, slower exact endgame). */
 export function withTuning<S, M>(
   inner: Strategy<S, M>, patch: Partial<LevelTuning> | ((view: S, tune: LevelTuning) => Partial<LevelTuning>)): Strategy<S, M>;
@@ -204,7 +206,8 @@ export interface BotStatus {
 export interface BotHandle<S, M> {
   choose(view: S, seat: Seat, level: BotLevel, seed: string, opts?: ChooseOptions): Promise<M>;   // a BotChooser<S, M>
   hint(view: S, seat: Seat): Promise<M | null>;
-  cancel(): void;                         // reject whatever is pending with BotCancelled
+  // one pending choose and one pending hint; a new call replaces only the pending one of its own kind (4.11 step 4)
+  cancel(): void;                         // reject whatever is pending, of both kinds, with BotCancelled
   dispose(): void;                        // cancel, terminate the worker, refuse further calls
   setPace(multiplier: number): void;      // scales the thinking beat; 0 removes it. Default 1.
   warm(): Promise<'worker' | 'inline'>;   // resolves when the handle knows where it will search
@@ -347,7 +350,8 @@ expect(r.wins[0]).toBeGreaterThanOrEqual(28);
    `{ seed: 'tide:' + <8 hex digits from the decision's 'blind' stream>, n: 0 }`. The walk covers plain objects
    and arrays, copies only the paths that lead to a cursor, and leaves everything else shared. A game may
    supply `reseed` instead. After this, any roll or draw the search simulates through `game.apply` is a guess,
-   never the match's real next roll. The true match seed never reaches a strategy or the worker.
+   never the match's real next roll. The true match seed never reaches a strategy or the worker: the worker is sent
+   only the number its random streams start from (`key`, 4.10).
 3. **Same generator, same dice, same deck.** The kit obtains moves only from `game.legalMoves(view, seat)`
    and advances positions only with `game.apply`. It has no other way to act. The Tide's real rolls and draws
    happen when core applies its committed move to the real state with the real cursor, exactly as for a
@@ -482,10 +486,13 @@ A policy must be a pure function of its arguments and must take all randomness f
 
 ### 4.6 `switchStrategy` and `withTuning`
 
-`switchStrategy` calls `choose(view, seat, level)` once per decision, after masking and scrubbing, and
+`switchStrategy` calls `choose(view, seat, level, rng, tune)` once per decision, after masking and scrubbing, and
 delegates to the returned strategy. `withTuning` merges the patch over the level's tuning (validated again)
 before delegating. Both forward `name` from the delegate into `SearchInfo.strategy`; `describe` comes from
 their options, defaulting to "Changes its approach as the game goes on." and the inner strategy's sentence.
+A strategy may have `effective(tune): LevelTuning`, the tuning that really applies. `withTuning` sets it when the patch
+is an object, and `levelCard` (6.2) reads its facts through it. A patch that is a function of the position cannot be
+known in advance, so the card then keeps the level's own numbers.
 
 ### 4.7 Humanizing: slips, noise and ties
 
@@ -499,8 +506,8 @@ decision's `'choose'` stream, in exactly this order, so timing can never change 
    throwing the game.
 4. **Slip.** If `roll` is true, build the candidates `C`: moves other than `L[0]` with `exact` true,
    `score < L[0].score` and `score >= L[0].score - blunderSpan`. Unless `blunderSpan >= 1e8`, also remove moves
-   with `score <= -DECISIVE` (a loss the Tide has already seen) when the best move is not itself such a loss.
-   Keep the first four. If `C` is not empty, play one of them with weights 4, 3, 2, 1 by rank and set
+   with `score <= -DECISIVE`: a slip never walks into a loss the Tide has already seen, nor from a slow loss into
+   a faster one (4.13). Keep the first four. If `C` is not empty, play one of them with weights 4, 3, 2, 1 by rank and set
    `blundered = true`. A slip is thus usually the second-best move, sometimes the third, and at Ripple it can
    be the move that fails to block.
 5. **Noise.** Otherwise, for each move in ranked order: if `evalNoise > 0` and `|score| < DECISIVE`, add
@@ -577,7 +584,8 @@ condition.
 Random streams for one decision, all from the Game kit's generator:
 
 ```
-base   = rng(seedFrom('tide', seed, level, seat, purpose))      // purpose: 'move' | 'hint'
+key    = seedFrom('tide', seed, level, seat, purpose)           // purpose: 'move' | 'hint'; worked out on the page
+base   = rng(key)
 blind  = base.fork('blind')    // seed scrub
 search = base.fork('search')   // strategy and policy draws; Monte Carlo playout i uses search.fork('p' + i)
 choose = base.fork('choose')   // slip roll, slip pick, noise, tie-break (4.7)
@@ -602,7 +610,7 @@ Messages (structured clone; views and moves are plain JSON):
 
 ```ts
 type ToWorker   = { t: 'hello'; v: 1 }
-                | { t: 'go'; id: number; view: unknown; seat: Seat; level: BotLevel; seed: string; purpose: 'move' | 'hint' };
+                | { t: 'go'; id: number; view: unknown; seat: Seat; level: BotLevel; key: number; purpose: 'move' | 'hint' };   // key: 4.10
 type FromWorker = { t: 'ready'; v: 1; game: string; version: number }
                 | { t: 'done'; id: number; move: unknown; info: SearchInfo }
                 | { t: 'fail'; id: number; message: string };
@@ -625,10 +633,12 @@ scrubbed; `decide` masking and scrubbing it again is harmless and keeps one code
    for the handle. `warm()` resolves with the outcome.
 3. A `choose` or `hint` made while starting waits for step 2, then runs in whichever mode was reached. The
    wait is hidden inside the thinking beat in the normal case.
-4. **One request at a time.** The handle masks and scrubs on the calling thread, then posts `go`. A new call
-   while one is pending supersedes it: the older promise rejects with `BotCancelled`, its eventual reply is
-   ignored by id, and the new `go` is posted when the worker is free. `cancel()` does the same without a new
-   request.
+4. **One search at a time, one request of each kind.** The handle masks and scrubs on the calling thread, then posts
+   `go`. It holds at most one pending `choose` and one pending `hint`. A new call replaces only the pending one of its
+   own kind: the older promise rejects with `BotCancelled` and its eventual reply is ignored by id. While a search is
+   running the next one waits for it, in the worker and on the page alike. (Where both seats may act, asking for a hint
+   must not cancel the Tide's own move.) `cancel()` and `dispose()` clear both. While both are pending, `status`
+   describes the move.
 5. **Watchdog.** If no reply arrives within `timeBoxMs + 1500 ms` of posting, the worker is terminated, the
    handle switches to inline mode, and the request is recomputed inline with `info.degraded = 'worker-failed'`.
    A `DataCloneError` from `postMessage` is handled the same way.
@@ -768,7 +778,8 @@ Names and blurbs (final copy, original):
 
 Fact templates (the builder writes the final set; these are the shapes and examples):
 
-1. `alphaBeta`, `expectimax`: "Looks {depth} steps ahead." (depth 1: "Looks one step ahead.")
+1. `alphaBeta`, `expectimax`: "Looks up to {depth} steps ahead." (depth 1: "Looks one step ahead."); the time box may end a
+   search sooner.
 2. `monteCarlo`: "Plays out {rollouts} quick what-ifs before each move."
 3. `greedy`: "Picks whatever looks best right now."
 4. `ruleBased` default: "Follows a handful of sensible habits."

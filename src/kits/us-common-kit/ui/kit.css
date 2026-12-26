@@ -94,6 +94,8 @@
 .uck-sky { position: relative; isolation: isolate; overflow: hidden; min-height: 10rem; border-radius: var(--radius-card); color: var(--oh-ink); }
 .uck-sky__wash { position: absolute; inset: 0; z-index: -2; opacity: 0; transition: opacity 2s linear; }
 .uck-sky__wash[data-on='true'] { opacity: 1; }
+/* Kept free for a partner whose zone is not known yet. */
+.uck-sky--open { background: var(--oh-surface-2); outline: 2px dashed var(--oh-line-strong); outline-offset: -2px; }
 /* The mixes stay close to the page tones so the ink on top keeps its contrast in both themes. */
 .uck-sky__wash[data-phase='dawn'] { background: linear-gradient(to bottom, var(--oh-pearl-soft), var(--oh-accent-soft) 62%, var(--oh-shell-soft)); }
 .uck-sky__wash[data-phase='day'] { background: linear-gradient(to bottom, color-mix(in oklab, var(--oh-cove) 20%, var(--oh-cove-soft)), var(--oh-cove-soft) 58%, var(--oh-surface)); }

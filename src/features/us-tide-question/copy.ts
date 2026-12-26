@@ -81,6 +81,7 @@ export const TOASTS = {
   sendOffline: 'That needs a connection. Your answer is still safely tucked in.',
   takeBackOffline: 'Taking it back needs a connection. Your answer is still safely tucked in.',
   takenBack: 'Back in your hands. Your words are saved as a draft.',
+  takenBackEmpty: 'Back in your hands.',
   alreadyOpen: "Too late to change, it's just opened.",
   waved: 'Waved.',
   waveCap: "You're out of waves for today.",
@@ -99,17 +100,18 @@ export const TOASTS = {
 export const SWAP_LIMIT_CAPTION = "That's today's last swap. You can still save it for in person.";
 export const TEASER_ERROR = 'One word, up to 16 characters';
 
-
 export const LINES = {
   dock: 'Waiting on the dock until your partner joins the Raft.',
   sentAhead: '{name} can read yours whenever they surface.',
   bringing: 'The tide is bringing their answer in',
   addYours: 'Add yours whenever you like',
   private: 'Only you can see this until you tuck it in.',
+  atOnce: 'As soon as you send it, {name} can read it.',
   tookBack: 'You took this one back. Fancy another go?',
   theirsEmpty: 'This side is empty now.',
   settled: 'The tide settled on a different question while you were away. What you wrote before is kept below.',
   changed: 'The question changed. Keep what you wrote?',
+  carry: 'Choose first, and your words come along.',
   bothOpen: 'Both answers are open.',
   inPersonMine: 'You saved this one for in person.',
   inPersonTheirs: '{name} saved this one for in person.',

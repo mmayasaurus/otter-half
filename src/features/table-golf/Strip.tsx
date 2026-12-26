@@ -57,9 +57,9 @@ export function stripText(o: {
 export function Strip({ text, mustFlip, still, onLeave, onKeep }: { text: StripText; mustFlip: boolean; still: boolean; onLeave(): void; onKeep(): void }): ReactElement {
   const reduced = useReducedMotion();
   return (
-    <div className="flex h-11 w-full shrink-0 items-center justify-center" data-strip={text.k}>
+    <div className="flex min-h-11 w-full shrink-0 items-center justify-center" data-strip={text.k}>
       {text.k === 'throw' && (
-        <div className="flex w-full items-center justify-center gap-1.5">
+        <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
           <p className="min-w-0 text-sm leading-tight font-bold">{mustFlip ? STRIP.pickOne : STRIP.turnOneUp}</p>
           {!mustFlip && <Button size="sm" variant="secondary" className="min-h-11 px-3 whitespace-nowrap" onClick={onLeave}>{STRIP.leaveDown}</Button>}
           <Button size="sm" variant="ghost" className="min-h-11 px-3 whitespace-nowrap" onClick={onKeep}>{STRIP.keepIt}</Button>
@@ -69,18 +69,18 @@ export function Strip({ text, mustFlip, still, onLeave, onKeep }: { text: StripT
         {text.k === 'last' ? (
           <motion.p
             key="last" initial={reduced ? { opacity: 0 } : { opacity: 0, x: -60 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.32, ease: 'easeOut' }}
-            className="relative mt-1.5 w-full rounded-b-control bg-accent px-3 pt-1 pb-2 text-center font-display text-lg leading-tight font-bold text-accent-ink" data-last-banner=""
+            className="relative mt-1.5 w-full rounded-b-control bg-accent px-3 pt-1 pb-2 text-center font-display text-[min(1.125rem,24px)] leading-tight font-bold text-accent-ink" data-last-banner=""
           >
             <WaveEdge />
             {text.text}
           </motion.p>
         ) : text.k === 'hole' ? (
-          <p className="nums text-center text-sm leading-tight text-ink-2">
+          <p className="nums text-center text-[min(0.875rem,22px)] leading-tight text-ink-2">
             {text.left && <><span className="font-bold text-ink">{text.left}</span><span aria-hidden="true" className="px-2">·</span></>}
             <Showing mine={text.mine} theirs={text.theirs} still={still || reduced} />
           </p>
         ) : text.k === 'throw' ? null : (
-          <p className={cx('nums px-3 text-center leading-tight text-balance', text.k === 'warn' ? 'rounded-pill bg-warn-soft py-1.5 text-sm font-bold text-ink' : 'text-sm font-semibold')}>{text.text}</p>
+          <p className={cx('nums px-3 text-center text-[min(0.875rem,22px)] leading-tight text-balance', text.k === 'warn' ? 'rounded-control bg-warn-soft py-1.5 font-bold text-ink' : 'font-semibold')}>{text.text}</p>
         )}
       </div>
     </div>

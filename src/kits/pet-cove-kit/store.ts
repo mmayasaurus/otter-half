@@ -4,9 +4,9 @@ import type { Doc, Member } from '@/core/sdk';
 import { day } from '@/core/services';
 import { COLL } from './constants';
 import { addMonths, monthOf } from './logic/dates';
-import { dataOf, toEntry, toItem, toMark, toMember, toMine, toNight, toPearl, toSettings, toWeek } from './logic/parse';
+import { dataOf, toCard, toEntry, toItem, toMark, toMember, toMine, toNight, toPearl, toSettings, toWeek, visibleItems } from './logic/parse';
 import type {
-  CareDoc, CareItem, DayMark, LocalDay, MemberId, MemberState, MineState, NightDoc, PearlDoc, RaftSettings, WeekDoc,
+  CareDoc, CareItem, DayMark, ItemCard, LocalDay, MemberId, MemberState, MineState, NightDoc, PearlDoc, RaftSettings, WeekDoc,
 } from './types';
 
 export interface Crew { me: Member; partner: Member | null; ids: MemberId[]; spaceId: string }
@@ -23,7 +23,7 @@ export function crew(): Crew {
 }
 
 export const markId = (d: LocalDay, by: MemberId): string => `${d}_${by}`;
-export const BASE_COLLS = [COLL.members, COLL.mine, COLL.raft, COLL.days, COLL.weeks, COLL.nights, COLL.items] as const;
+export const BASE_COLLS = [COLL.members, COLL.mine, COLL.raft, COLL.days, COLL.weeks, COLL.nights, COLL.items, COLL.cards] as const;
 
 /** True when the browser itself says there is no network (the SDK's own state is only visible to hooks). */
 export const noNetwork = (): boolean => typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -90,12 +90,16 @@ function parsed<D, T>(parse: (doc: Doc<D>) => T | null): (list: Doc<D>[]) => T[]
 export const entriesIn = parsed<CareDoc, CareDoc>(toEntry);
 export const marksIn = parsed<DayMark, DayMark>(toMark);
 export const itemsIn = parsed<CareItem, CareItem>(toItem);
+export const cardsIn = parsed<ItemCard, CareItem>(toCard);
 export const nightsIn = parsed<NightDoc, NightDoc>(toNight);
 
 export const careOf = (month: string): CareDoc[] => entriesIn(db.list<CareDoc>(COLL.care(month)));
 export const entriesOn = (d: LocalDay): CareDoc[] => careOf(monthOf(d)).filter((e) => e.day === d);
 export const marks = (): DayMark[] => marksIn(db.list<DayMark>(COLL.days));
+/** Every item document on this phone. Something of my partner's is in here only until `settle` on their phone has tidied it. */
 export const items = (): CareItem[] => itemsIn(db.list<CareItem>(COLL.items));
+/** Everything this phone may show, my partner's shown goals as their cards. */
+export const shownItems = (me: MemberId): CareItem[] => visibleItems(items(), cardsIn(db.list<ItemCard>(COLL.cards)), me);
 export const nights = (): NightDoc[] => nightsIn(db.list<NightDoc>(COLL.nights));
 
 export function markOf(d: LocalDay, by: MemberId): DayMark | undefined {

@@ -3,7 +3,7 @@ import { levelFromXp } from '@/kits/rpg-engine';
 import type {
   ContentIndex, HeroBuild, HeroStats, Id, ItemInstance, MemberId, PartySnapshot, Slot, StandingOrders, YarnEntry,
 } from '@/kits/rpg-engine';
-import { ROUTE_WAIT_MS, ROUTE_WAIT_WHEN_PARTNER_OFFLINE, STATION_IDS } from './constants';
+import { FRAY_ID, ROUTE_WAIT_MS, ROUTE_WAIT_WHEN_PARTNER_OFFLINE, STATION_IDS } from './constants';
 import type { CollectionKey } from './constants';
 import type { Env } from './env';
 import { togetherGate } from './gate';
@@ -17,7 +17,7 @@ import type { Store } from './store';
 import type {
   AssistsDoc, AssistsView, Campaign, CampaignView, CodexDoc, CodexKind, CodexView, Counter, ExpeditionDoc, FlagsDoc, GrantReceipt,
   HeroDoc, MatDoc, OrdersDoc, PartyView, PlaqueDoc, QuestDoc, ReachableView, ReceiptDoc, ReceiptRow, RpgSettingsView, RunDoc,
-  Seat, SealDoc, StationDoc, StationId, StationView, StepsDoc, StepsView, TimerDoc, TogetherGateView, YarnDoc,
+  Seat, SealDoc, StationDoc, StationId, StationView, StepsDoc, StepsView, TimerDoc, TogetherGateView, WaitingOnMe, YarnDoc,
 } from './types';
 
 export const COUNTERS: readonly Counter[] = [
@@ -32,7 +32,7 @@ export const DEPS = {
   settings: ['campaign'],
   party: ['campaign', 'heroes', 'items', 'expeditions'],
   items: ['items'], equipped: ['heroes', 'items'], materials: ['mats'], orders: ['orders'], steps: ['steps', 'campaign', 'heroes'],
-  expedition: ['expeditions', 'campaign'], reachable: ['expeditions', 'campaign', 'seals', 'heroes'], run: ['runs'],
+  expedition: ['expeditions', 'campaign'], reachable: ['expeditions', 'campaign', 'seals', 'heroes'], run: ['runs'], waitingOnMe: ['seals', 'runs'],
   gate: ['runs', 'campaign', 'heroes'], stations: ['stations'], plaques: ['plaques'], timers: ['timers'], flags: ['flags'],
   quests: ['quests'], yarn: ['yarn'], codex: ['codex'], assists: ['assists', 'stations'], receipts: ['receipts'],
 } satisfies Record<string, CollectionKey[]>;
@@ -171,6 +171,23 @@ export function createSelectors(env: Env, store: Store, here: HereTracker) {
   }
 
   const run = (id: string): RunDoc | undefined => store.get<RunDoc>('runs', id);
+  const openRuns = (): RunDoc[] => store.list<RunDoc>('runs').map((s) => s.data).filter((r) => r.status === 'open')
+    .sort((a, b) => b.openedAt - a.openedAt || (a.id < b.id ? 1 : -1));
+  /** One entry per open run where the partner's own lock (never Fray's) is in and mine is not, for a fight's current round. */
+  function waitingOnMe(): WaitingOnMe[] {
+    const mine = me();
+    const theirs = partner();
+    if (!mine || !theirs) return [];
+    const out = new Map<string, WaitingOnMe>();
+    for (const { data: s } of store.list<SealDoc>('seals')) {
+      if (s.memberId !== theirs || !s.locked || s.by === FRAY_ID || !s.runId || out.has(s.runId)) continue;
+      const r = run(s.runId);
+      if (r?.status !== 'open' || (r.battle && s.epoch !== r.battle.round)) continue;
+      const m = store.get<SealDoc>('seals', `${s.ctx}.${mine}`);
+      if (!(m?.locked && m.epoch === s.epoch)) out.set(s.runId, { runId: s.runId, ctx: s.ctx });
+    }
+    return [...out.values()];
+  }
   const gateOf = (r: Pick<RunDoc, 'together' | 'waitUntil'>): TogetherGateView =>
     togetherGate(r, { partnerHere: partnerHere(), waitsForPartner: waitsForPartner(), now: env.now() });
   const gate = (runId: string): TogetherGateView => {
@@ -217,7 +234,7 @@ export function createSelectors(env: Env, store: Store, here: HereTracker) {
     store.list<ReceiptDoc>('receipts').map((s) => s.data)
       .filter((r) => f.kinds.includes(r.kind) && (f.since === undefined || r.at > f.since) && (f.by === undefined || r.by === f.by))
       .sort((a, b) => b.at - a.at || (a.key < b.key ? 1 : -1))
-      .map((r) => ({ key: r.key, kind: r.kind, at: r.at, by: r.by, ...(r.made ? { made: r.made } : {}) }));
+      .map((r) => ({ key: r.key, kind: r.kind, at: r.at, by: r.by, ...(r.made ? { made: r.made } : {}), ...(r.item ? { item: r.item } : {}) }));
 
   function campaignView(): CampaignView {
     if (store.needsUpdate()) return { campaign: null, status: 'needs-update' };
@@ -231,7 +248,7 @@ export function createSelectors(env: Env, store: Store, here: HereTracker) {
 
   return {
     me, partner, campaign, campaignView, settings, party, items, item, equipped, stock, materials, orders, steps, stepsDoc, expedition,
-    reachable: reachableView, routePick, run, gate, gateOf, stations, stationLevel, plaques, timers, flags, quest, quests, yarn, codex,
+    reachable: reachableView, routePick, run, openRuns, waitingOnMe, gate, gateOf, stations, stationLevel, plaques, timers, flags, quest, quests, yarn, codex,
     counters, assists, receipt, receipts, hero, heroes, realMembers, snapshot, waitsForPartner, partnerHere, partnerHasHero, level,
     content, seat,
   };

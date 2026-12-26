@@ -47,13 +47,18 @@ const MOOD_WORDS: Record<LooseEndMood, string> = {
   'settling': 'coming undone and relaxing',
   'settled': 'settled and content',
 };
-const SNARL_WORDS: Partial<Record<SnarlArtId, { label: string; looks: string; center: string }>> = {
+const SNARL_WORDS: Record<SnarlArtId, { label: string; looks: string; center: string }> = {
   'harbor-knot': { label: 'The Harbor Knot', looks: 'a ball of mooring rope with a ferry funnel poking out', center: 'a borrowed ladder' },
   'overgrowth': { label: 'The Overgrowth', looks: 'a wall of kelp with one small lit window', center: 'a planting notebook' },
   'rumor': { label: 'The Rumor', looks: 'a speech bubble the size of a house', center: 'a few true words' },
   'return-to-sender': { label: 'Return to Sender', looks: 'a slow whirl of envelopes', center: 'one unposted letter' },
+  'misfile': { label: 'The Misfile', looks: 'a wall of card drawers with every label askew', center: 'two small wrapped parcels' },
+  'cold-shoulder': { label: 'The Cold Shoulder', looks: 'two shoulders of ice, back to back, with a line of frost between them', center: 'one folded blanket, big enough for two' },
+  'rut': { label: 'The Rut', looks: 'a perfectly round current with small boats going round it', center: 'two mugs on a tray' },
+  'long-quiet': { label: 'The Long Quiet', looks: 'a bank of fog between two small ice floes', center: 'two lanterns facing each other' },
+  'unsaid': { label: 'The Unsaid', looks: 'a tall, soft shape made of folded notes', center: 'a paper boat with writing on it' },
 };
-/** A Snarl without its own drawing yet, or one nobody has named. */
+/** A Snarl nobody has named. */
 const ANY_SNARL = { label: 'A Snarl', looks: 'a great tangle of line', center: 'a plain coil of rope' };
 
 export const CAST_WORDS: Record<CastId, { name: string; species: string; prop: string }> = {
@@ -64,11 +69,11 @@ export const CAST_WORDS: Record<CastId, { name: string; species: string; prop: s
   'sorrel-quay': { name: 'Sorrel Quay', species: 'a sea lion', prop: 'a neat bow tie and a leaflet' },
   'postmaster-hawser': { name: 'Postmaster Hawser', species: 'a puffin', prop: 'a rubber stamp at the ready' },
   'bosun-thistle': { name: 'Bosun Thistle', species: 'a sandpiper', prop: 'a measuring tape' },
-  'hale-oarlock': { name: 'Hale Oarlock', species: 'an old sea turtle', prop: 'a coil of line' },
-  'hartley-splice': { name: 'Hartley Splice', species: 'an old albatross', prop: 'a lantern' },
+  'hale-oarlock': { name: 'Hale Oarlock', species: 'an old otter', prop: 'a wide gray muzzle and a coil of line' },
+  'hartley-splice': { name: 'Hartley Splice', species: 'an old otter', prop: 'round glasses and a lantern' },
 };
 const FOLK_WORDS: Record<FolkSpecies, string> = {
-  urchin: 'an urchin', frog: 'a frog', puffin: 'a puffin', gull: 'a gull', crab: 'a crab', newt: 'a newt', seal: 'a seal', angler: 'an anglerfish',
+  urchin: 'an urchin', frog: 'a frog', puffin: 'a puffin', gull: 'a gull', crab: 'a crab', newt: 'a newt', seal: 'a seal', angler: 'an anglerfish', turtle: 'a sea turtle',
 };
 export const EXTRA_WORDS = { 1: 'a scarf', 2: 'a flat cap', 3: 'round spectacles', 4: 'a satchel' } as const;
 const FACE_WORDS: Record<NpcExpression, string> = { plain: '', pleased: ', looking pleased', huffy: ', looking huffy', moved: ', looking moved' };

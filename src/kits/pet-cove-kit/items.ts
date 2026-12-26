@@ -1,7 +1,7 @@
 // Care items: goals, habits and shared holdfasts, and the merged Today view over them (spec 4.10).
 import { useMemo } from 'react';
 import { db, newId, now, useSession } from '@/core/sdk';
-import type { Json } from '@/core/sdk';
+import type { BatchOp, Json } from '@/core/sdk';
 import { link } from '@/core/nav';
 import { day, notify } from '@/core/services';
 import { isDone, logCareWith, onMyList, recentCare, sbsKey } from './care';
@@ -10,12 +10,12 @@ import { CARE_KIND_COPY, TODAY, fill } from './content/copy';
 import { CoveError } from './errors';
 import { useDayKey, useEngine, useLists, useMinute } from './hooks';
 import { addMonths, isLocalDay, monthOf, partOfDay, wallClock } from './logic/dates';
-import { countedDay } from './logic/due';
-import { patchTo } from './logic/parse';
-import { isCareKind, isRaftMode, itemIsPrivate, shareFor } from './logic/share';
+import { countedDay, pauseNote } from './logic/due';
+import { cardOf, patchTo, toItem, visibleItems } from './logic/parse';
+import { isCareKind, isRaftMode, itemIsPrivate, itemIsShown, shareFor } from './logic/share';
 import { pawFor, todayRows } from './logic/today';
-import { crew, ensureCove, entriesIn, items, itemsIn, memberOf, report } from './store';
-import type { CareItem, CareItemFilter, CareItemInput, CareResult, MemberId, Schedule, TodayRow } from './types';
+import { cardsIn, crew, ensureCove, entriesIn, items, itemsIn, memberOf, report } from './store';
+import type { CareItem, CareItemFilter, CareItemInput, CareResult, ItemCard, MemberId, Schedule, TodayRow } from './types';
 import { lowTideOn } from './warmth';
 
 const SCHEDULES: readonly Schedule['kind'][] = ['daily', 'weekdays', 'times-per-week', 'every-n-days', 'once', 'anytime'];
@@ -59,18 +59,57 @@ function shape(input: CareItemInput, me: MemberId): Omit<CareItem, 'id' | 'creat
 
 const findItem = (id: string): CareItem | undefined => items().find((i) => i.id === id || i.prevIds?.includes(id));
 
+/** Keeps the card my partner's phone gets in step with one of my items (spec 4.9): there while it is shown, gone otherwise. */
+function cardOps(item: CareItem): BatchOp[] {
+  const had = db.get<ItemCard>(COLL.cards, item.id);
+  if (!itemIsShown(item)) return had ? [{ op: 'del', coll: COLL.cards, id: item.id }] : [];
+  const card = cardOf(item);
+  return had && same(had.data, card) ? [] : [{ op: 'set', coll: COLL.cards, id: item.id, data: card as unknown as Json }];
+}
+/** The same item under a new, private id: the only way to take back a document my partner's phone has. */
+function moveOps(item: CareItem, oldId: string, ifRev?: number): { moved: CareItem; ops: BatchOp[] } {
+  const moved: CareItem = { ...item, id: newId(), prevIds: [...(item.prevIds ?? []), oldId].slice(-10) };
+  return {
+    moved,
+    ops: [
+      { op: 'del', coll: COLL.items, id: oldId, ...(ifRev === undefined ? {} : { opts: { ifRev } }) },
+      { op: 'set', coll: COLL.items, id: moved.id, data: moved as unknown as Json, opts: { private: true } },
+      ...cardOps(moved),
+    ],
+  };
+}
+/** Older versions kept a goal I show as one shared document. Mine become private again, with a card in its place. */
+export async function hideWholeItems(): Promise<void> {
+  const { me } = crew();
+  for (const doc of db.list<CareItem>(COLL.items)) {
+    if (doc.private || doc.pending || doc.rev === 0) continue;
+    const item = toItem(doc);
+    if (!item || item.owner !== me.id) continue;
+    try {
+      await db.batch(moveOps(item, doc.id, doc.rev).ops);
+    } catch (error) {
+      // Changed or tidied by another phone of mine in the same moment: the next pass sees what it left.
+      if ((error as Error).name !== 'ConflictError') throw error;
+    }
+  }
+}
+
 /**
- * Create an item, or change one when `id` is given. A field passed as undefined is cleared. Personal items are
- * private documents unless shown to the partner; showing a private one needs the server (OfflineError).
+ * Create an item, or change one when `id` is given. A field passed as undefined is cleared. Personal items are always
+ * private documents; one shown in full also has a card for my partner. Giving a personal item to the raft needs the
+ * server (OfflineError).
  */
 export async function saveCareItem(input: CareItemInput): Promise<CareItem> {
   await ensureCove();
   const { me } = crew();
-  const next = shape(input, me.id);
+  const wanted = shape(input, me.id);
   const before = input.id ? findItem(input.id) : undefined;
   if (input.id && !before) throw new CoveError('not-yours', 'There is no such item on this phone');
   if (before && !onMyList(before, me.id)) throw new CoveError('not-yours');
-  const mySize = input.per?.[me.id];
+  const today = day.today();
+  const next = { ...wanted, ...pauseNote(before, wanted.pausedUntil, today) };
+  const size = input.per?.[me.id];
+  const mySize = size && { ...size, ...pauseNote(before?.per?.[me.id], size.pausedUntil, today) };
 
   const joinsList = !next.archivedAt && (!before || before.archivedAt !== undefined);
   if (joinsList && items().filter((i) => onMyList(i, me.id) && !i.archivedAt).length >= COVE.itemsMax) {
@@ -82,7 +121,10 @@ export async function saveCareItem(input: CareItemInput): Promise<CareItem> {
       ...next, id: newId(), createdAt: now(),
       ...(next.owner === 'raft' ? { acceptedBy: [me.id], ...(mySize ? { per: { [me.id]: mySize } } : {}) } : {}),
     };
-    await db.set(COLL.items, item.id, item as unknown as Json, { private: itemIsPrivate(item) });
+    await db.batch([
+      { op: 'set', coll: COLL.items, id: item.id, data: item as unknown as Json, opts: { private: itemIsPrivate(item) } },
+      ...cardOps(item),
+    ]);
     return item;
   }
 
@@ -90,17 +132,15 @@ export async function saveCareItem(input: CareItemInput): Promise<CareItem> {
     ? { acceptedBy: before.owner === 'raft' ? before.acceptedBy : [me.id], per: { ...before.per, ...(mySize ? { [me.id]: mySize } : {}) } }
     : { acceptedBy: undefined, per: undefined };
   const after: CareItem = { ...before, ...next, ...raftFields };
+  const hidden = db.get(COLL.items, before.id)?.private === true;
 
-  if (!itemIsPrivate(before) && itemIsPrivate(after)) {
+  if (!hidden && itemIsPrivate(after)) {
     if (before.owner === 'raft' && (before.acceptedBy ?? []).some((id) => id !== me.id)) throw invalid('Somebody else is growing this too');
-    const moved: CareItem = { ...after, id: newId(), prevIds: [...(before.prevIds ?? []), before.id].slice(-10) };
-    await db.batch([
-      { op: 'del', coll: COLL.items, id: before.id },
-      { op: 'set', coll: COLL.items, id: moved.id, data: moved as unknown as Json, opts: { private: true } },
-    ]);
+    const { moved, ops } = moveOps(after, before.id);
+    await db.batch(ops);
     return moved;
   }
-  if (itemIsPrivate(before) && !itemIsPrivate(after)) await db.reveal(COLL.items, before.id);
+  if (hidden && !itemIsPrivate(after)) await db.reveal(COLL.items, before.id);
   // Patch only what changed, and of `per` only my own size: my partner may be editing theirs right now.
   const patch = patchTo(before as unknown as Record<string, unknown>, {
     ...next,
@@ -111,7 +151,8 @@ export async function saveCareItem(input: CareItemInput): Promise<CareItem> {
   // also keeps `archivedAt` out of the document when it only follows from who has the item (logic/parse.ts).
   for (const key of Object.keys(next)) if (same(before[key as keyof CareItem], next[key as keyof typeof next])) delete patch[key];
   if (before.owner !== next.owner) patch.seats = null;
-  if (Object.keys(patch).length) await db.merge(COLL.items, before.id, patch);
+  const ops: BatchOp[] = [...(Object.keys(patch).length ? [{ op: 'merge' as const, coll: COLL.items, id: before.id, patch: patch as Json }] : []), ...cardOps(after)];
+  if (ops.length) await db.batch(ops);
   return after;
 }
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -123,7 +164,8 @@ async function stepBack(id: string, archiveEmpty: boolean): Promise<void> {
   const item = findItem(id);
   if (!item || !onMyList(item, me.id)) throw new CoveError('not-yours');
   if (item.owner !== 'raft') {
-    await db.merge(COLL.items, item.id, { archivedAt: now() });
+    const archivedAt = now();
+    await db.batch([{ op: 'merge', coll: COLL.items, id: item.id, patch: { archivedAt } }, ...cardOps({ ...item, archivedAt })]);
     return;
   }
   // Only my own seat: my partner may be joining or leaving in the same moment.
@@ -148,16 +190,17 @@ export async function joinCareItem(id: string): Promise<void> {
   await db.merge(COLL.items, item.id, { seats: { [me.id]: { in: true, away: null } }, ...(item.archivedAt ? { archivedAt: null } : {}) });
 }
 
-/** Every item this phone can see: mine, shared ones, and those my partner shows me. Oldest first. */
+/** Every item this phone can see: mine, shared ones, and those my partner shows me (title and icon only). Oldest first. */
 export function useCareItems(filter?: CareItemFilter): CareItem[] {
   useEngine();
-  const [list] = useLists([COLL.items]);
+  const [list, cards] = useLists([COLL.items, COLL.cards]);
+  const meId = useSession().me?.id;
   const { owner, module, includeArchived } = filter ?? {};
   return useMemo(
-    () => itemsIn(list)
+    () => visibleItems(itemsIn(list), cardsIn(cards), meId)
       .filter((i) => (owner === undefined || i.owner === owner) && (module === undefined || i.module === module) && (includeArchived || !i.archivedAt))
       .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1)),
-    [list, owner, module, includeArchived],
+    [list, cards, meId, owner, module, includeArchived],
   );
 }
 

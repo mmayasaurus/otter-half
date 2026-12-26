@@ -18,7 +18,7 @@ import { usePeople, useSaveUsual } from '../useAct';
 
 export type Way = { to: 'blank' } | { to: 'deck'; id: string } | { to: 'set'; id: string } | { to: 'mode'; mode: OpenMode } | { to: 'again'; id: string };
 
-/** Leaving the form ends its draft, however you leave. The moment's delay is for React's double mount and for reloads. */
+/** Leaving the form ends its draft, however you leave. It waits one tick, because React's development mode unmounts and remounts at once. */
 let leaving: ReturnType<typeof setTimeout> | undefined;
 
 export function New({ way }: { way: Way }): ReactElement {
@@ -75,7 +75,7 @@ export function New({ way }: { way: Way }): ReactElement {
       leaving = setTimeout(() => {
         clearDraft(me.id);
         done.current?.();
-      }, 250);
+      }, 0);
     };
   }, [me.id]);
 

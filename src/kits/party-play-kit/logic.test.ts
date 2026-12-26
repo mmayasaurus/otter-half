@@ -178,6 +178,8 @@ describe('launch blobs (acceptance 14)', () => {
     const full: PartyEntry = { mode: 'split-second', rounds: 7, filter, launch: { ...launch, mode: 'split-second', rounds: 7, filter } };
     expect(decodeEntry(encodeEntry(full))).toEqual(full);
     expect(decodeEntry(encodeEntry({ mode: 'classic' }))).toEqual({ mode: 'classic' });
+    expect(decodeEntry(encodeEntry({ filter: { include: { custom: 'partner' } } }))).toEqual({ filter: { include: { custom: 'partner' } } });
+    expect(decodeEntry(raw({ m: 'x', f: { include: { custom: 'mine', ours: 'partner' } } }))).toEqual({ mode: 'x' });
     expect(handoffSessionId(launch)).toBe('ho.n1.0');
   });
   it.each([

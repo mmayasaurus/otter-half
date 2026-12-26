@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Send } from 'lucide-react';
 import { sfx } from '@/core/fx';
 import { useConnection } from '@/core/sdk';
-import { Button, Card, cx, toast } from '@/core/ui';
+import { Button, cx, toast } from '@/core/ui';
 import { TEASES } from '../data/copy';
 import { sendChallenge, type RoundRef } from '../hooks/rounds';
 
@@ -16,7 +16,7 @@ export function ChallengePanel({ ref: round }: { ref: RoundRef }) {
   const { challenge } = round.round;
   if (!round.partner) return null;
   if (challenge) {
-    return <Card variant="flat" role="status" data-testid="challenge-sent"><p className="font-bold">Challenge sent</p>{challenge.tease && <p className="text-ink-2">“{challenge.tease}”</p>}</Card>;
+    return <div className="mt-4 border-t border-line pt-3" role="status" data-testid="challenge-sent"><p className="font-bold">Challenge sent</p>{challenge.tease && <p className="text-ink-2">“{challenge.tease}”</p>}</div>;
   }
   const send = async (): Promise<void> => {
     setBusy(true);
@@ -30,7 +30,7 @@ export function ChallengePanel({ ref: round }: { ref: RoundRef }) {
     setBusy(false);
   };
   return (
-    <Card data-testid="challenge">
+    <section className="mt-4 border-t border-line pt-3" data-testid="challenge">
       <h3 className="font-display text-lg font-bold">Send it as a challenge</h3>
       <div className="-mx-4 my-2 flex snap-x gap-2 overflow-x-auto px-4 pb-2" role="radiogroup" aria-label="Message">
         {[NONE, ...TEASES].map((text) => {
@@ -47,6 +47,6 @@ export function ChallengePanel({ ref: round }: { ref: RoundRef }) {
       </div>
       <Button block icon={Send} loading={busy} disabled={!online} onClick={() => void send()}>Send to {round.partner.name}</Button>
       {!online && <p className="mt-2 text-center text-sm text-ink-2">Challenges need a connection.</p>}
-    </Card>
+    </section>
   );
 }

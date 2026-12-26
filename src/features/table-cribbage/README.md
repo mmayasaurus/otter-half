@@ -29,9 +29,10 @@ This module stores nothing in the couple's documents by itself; the core kit doe
 
 ## Checks
 
-- `node scripts/check.mjs table-cribbage`. The kit's law fuzz plays 60 matches for each of the four rule sets there, plus 1,000 plain
-  ones each. `CRIB_FULL=1 ./node_modules/.bin/vitest run src/features/table-cribbage/rules.test.ts` runs the kit's laws over
-  1,000 matches each; it takes very long on a busy machine.
+- `node scripts/check.mjs table-cribbage`. For each of the four rule sets 1,000 random matches end inside the move limits of the spec, and
+  60 more are played with the kit checking every law at every position.
+- `CRIB_FULL=1 ./node_modules/.bin/vitest run src/features/table-cribbage/rules.test.ts` raises those 60 to 1,000, as the spec asks. It needs
+  more than ten minutes of processor time and **has not been run to its end yet**: the shared machine was too busy.
 - `node scripts/play.mjs table-cribbage`: two phones; `--unpaired`: whole matches against each level without a connection.
 - `node scripts/play.mjs table-cribbage --file src/features/table-cribbage/e2e.match.play.mjs`: a whole match to 61.
 

@@ -26,7 +26,7 @@ export function BidBubble({ bids, seats, mood, line, quiet, empty }: {
     return (
       <div className="flex min-h-16 flex-col items-center justify-center text-center" data-bubble="none">
         <p className="font-display text-lg leading-tight text-ink-2">{quiet ?? TEXT.nothingSaid}</p>
-        {quiet === undefined && <p className="text-sm text-ink-2">{line ?? empty}</p>}
+        {quiet === undefined && (line ?? empty) && <p className="text-sm text-ink-2">{line ?? empty}</p>}
       </div>
     );
   }

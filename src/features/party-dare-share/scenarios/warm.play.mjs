@@ -56,13 +56,9 @@ export default async function (ctx) {
     await expect(btn(b, 'Tell me later')).toHaveCount(0);
   });
 
-  let warmCard;
+  const warmCard = 'dswd-0018'; // six words exactly
+  const sixWords = 'You, in that jumper, on Sunday';
   await step('a Warm card is in B’s hand when A switches Warm off', async () => {
-    warmCard = await b.evaluate(async () => {
-      const { daresDeck } = await import('/src/features/party-dare-share/decks.ts');
-      const pack = await daresDeck.def.packs.find((p) => p.id.includes('warm')).load();
-      return pack.find((c) => c.setting === 'anywhere' && c.apart?.via === 'text' && !c.apart.check)?.id ?? pack.find((c) => c.setting !== 'together').id;
-    });
     await hold(b, game, holding(2, warmCard));
     await expect(b.locator(`[data-card="${warmCard}"]`)).toBeVisible();
     await expect(btn(b, 'Add a photo')).toHaveCount(0);
@@ -84,16 +80,17 @@ export default async function (ctx) {
     await expect(b.getByText('Warm', { exact: true })).toBeVisible();
     await hold(b, game, holding(2, warmCard));
     await expect(b.locator(`[data-card="${warmCard}"]`)).toBeVisible();
-    const words = b.getByLabel('Your words');
-    if (await words.count()) { await words.fill('You, in that jumper'); await btn(b, 'Send').click(); } else await btn(b, 'Did it').click();
+    await b.getByLabel('Your words').fill(sixWords);
+    await btn(b, 'Send').click();
     await expect(waiting(b)).toBeVisible();
     await open(a, `/m/${game}`);
     await expect(a.locator('[data-review="2"]')).toBeVisible();
+    await expect(a.getByText(sixWords)).toBeVisible();
     await expect(a.getByText('This card is resting.')).toHaveCount(0);
     await comfort(b, async (sheet) => { await warmSwitch(sheet).click(); });
     await open(b, `/m/${game}`);
     for (const p of [a, b]) await expect(p.getByText('This card is resting.')).toBeVisible();
-    await expect(a.getByText('You, in that jumper')).toHaveCount(0);
+    await expect(a.getByText(sixWords)).toHaveCount(0);
   });
 
   await step('one game can rest its Warm deck for good', async () => {

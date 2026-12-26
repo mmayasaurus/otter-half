@@ -166,7 +166,8 @@ export const copy = {
   undo: 'Undo',
   counter: (used: number, max: number) => `${used} of ${max}`,
   left: (n: number) => (n === 0 ? 'That is all the room there is' : `${count(n, 'character')} left`),
-  partnerWrote: (partner: string, text: string) => `${partner} just wrote: '${text}'. If you save, yours goes on top and theirs stays underneath.`,
+  partnerWrote: (partner: string, text: string) =>
+    `${partner} just wrote: '${text}'${/[.!?…]$/.test(text) ? '' : '.'} If you save, yours goes on top and theirs stays underneath.`,
 
   // Vouches
   forYou: 'Waiting for you',

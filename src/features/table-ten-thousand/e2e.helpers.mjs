@@ -14,6 +14,11 @@ export const table = (p) => p.locator('[data-ten]').evaluate((el) => ({
 }));
 /** "Race to 2500: Sam 0, Robin 650." → [0, 650] */
 export const scores = async (p) => (await p.getByRole('img', { name: /^Race to/ }).getAttribute('aria-label')).match(/: .*? (\d+), .*? (\d+)\.$/).slice(1).map(Number);
+/** How far the page scrolls sideways, and how much of the table is cut off by the frame around it; both should be 0. */
+export const overflow = (p) => p.locator('[data-ten]').evaluate((el) => ({
+  sideways: document.documentElement.scrollWidth - window.innerWidth,
+  cut: Math.max(0, Math.round(el.offsetHeight - el.closest('[data-table-view]').clientHeight)),
+}));
 export const docsOf = (page, token, coll) => page.evaluate(async ([t, c]) => {
   const res = await fetch(`/api/docs?coll=${encodeURIComponent(c)}&since=0`, { headers: { Authorization: `Bearer ${t}` } });
   if (!res.ok) throw new Error(`${c}: ${res.status}`);

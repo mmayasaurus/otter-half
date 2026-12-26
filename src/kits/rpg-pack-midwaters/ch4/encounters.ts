@@ -7,7 +7,7 @@ export const looseEnds: LooseEndDef[] = [
     becomes: 'keep-good-length', lootTableId: 'loot-ravels-high', art: 'le-ravels' },
   { id: 'ch4-le-loose-leaf', name: 'Loose Leaf', family: 'left-behinds', tier: 3, archetype: 'slippery', behaviors: ['flees-unless-cornered'],
     ai: [under(50, 'mv-scurry', 'self'), always('mv-underfoot', FRESHER)],
-    becomes: 'keep-claim-ticket', lootTableId: 'loot-left-behinds-high', art: 'le-left-behinds' },
+    becomes: 'keep-claim-ticket', lootTableId: 'loot-left-behinds-high', art: 'le-left-behinds-leaf' },
 ];
 
 export const cards: Record<string, string[]> = {

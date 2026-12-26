@@ -317,7 +317,7 @@ Bold names are this pack's own; everything else is core. Ids are `chN-enc-u1` to
 |---|---|---|---|---|
 | U1 | 17 | Swarm | Encore x2, **Small Talk** | 2.6 |
 | U2 | 17 | Duel | Same Old, Encore | 2.6 |
-| U3 | 17 | Clock | Later, Wind-Up Worry, Broken Record | 2.6 |
+| U3 | 17 | Clock | Later, Wind-Up Worry, Encore | 3.0 |
 | U4 | 17 | Chase | **Small Talk** x2, Sulk | 2.2 |
 | U5 | 17 | Duel | Same Old, Limpet | 2.6 |
 | U6 | 18 | Swarm | Encore, Broken Record x2, **Small Talk** | 2.8 |

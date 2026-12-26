@@ -13,7 +13,7 @@ import { useDayKey, useEngine, useLists } from './hooks';
 import { addMonths, monthOf, monthsBetween, weekOf } from './logic/dates';
 import { countedDay, doneOnOf, entriesFor, targetOf } from './logic/due';
 import { pearlStep } from './logic/pearlMath';
-import { categoryOf, isCareKind, isShareLevel, shareFor } from './logic/share';
+import { categoryOf, isCareKind, isShareLevel, narrower, shareFor } from './logic/share';
 import { bankWarmth, clampWarmth, computeWarmth } from './logic/warmthMath';
 import { payBack } from './payback';
 import { owedBefore, settlePearl, withdrawPearl } from './pearl';
@@ -94,7 +94,7 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
   const item = input.refId ? items().find((i) => (i.id === input.refId || i.prevIds?.includes(input.refId as string)) && onMyList(i, me.id)) : undefined;
   const paw = extra.confirms;
   if (paw ? recentCare(D).some((e) => e.by === me.id && e.confirms === paw.id) : item && isDone(item, me.id, D)) throw new CoveError('done-for-today');
-  const share: ShareLevel = item ? shareFor(item) : (input.share ?? shareDefaultOf(me.id, categoryOf(kind)));
+  const share: ShareLevel = item ? narrower(shareFor(item), input.share) : (input.share ?? shareDefaultOf(me.id, categoryOf(kind)));
   const label = clip(input.label ?? item?.title);
 
   const mineToday = entriesOn(D).filter((e) => e.by === me.id);
@@ -148,7 +148,7 @@ export async function logCareWith(input: LogCareInput, extra: LogExtra = {}): Pr
   if ((state.asleepUntil ?? 0) > t && input.refId !== RAFT_UP_REF) {
     ops.push({ op: 'merge', coll: COLL.members, id: me.id, patch: { asleepUntil: null } });
   }
-  if (item?.schedule.kind === 'once') ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: onceNote(item, me.id, D) });
+  if (item?.schedule.kind === 'once' && mayNote(item, share)) ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: onceNote(item, me.id, D) });
   const stageBefore = stageFor(tideDaysOf(me.id));
   // The change is on screen in this very tick and queued to be sent. What the promise still waits for is the phone's
   // disk, which can take a second when it is busy: worth a moment (bad input is refused at once), not a pause.
@@ -238,6 +238,9 @@ export const sbsKey = (entryId: string): string => `${KIT_ID}:sbs:${entryId}`;
 
 const outcomeShown = (o: PearlOutcome | undefined): CareResult['pearlHalf'] => (o === 'set' || o === 'completed' ? o : 'none');
 
+/** A raft item is on both phones: it may not say what its entry keeps back. */
+const mayNote = (item: CareItem, share: ShareLevel): boolean => item.owner !== 'raft' || share === 'full';
+
 /** A 'once' item remembers its day, so it stays done when its entry is months away and not loaded. */
 const onceNote = (item: CareItem, me: MemberId, d: LocalDay | null): Record<string, Json> =>
   (item.mode === 'parallel' ? { per: { [me]: { doneOn: d } } } : { doneOn: d });
@@ -285,7 +288,7 @@ export async function undoCare(entryId: string): Promise<boolean> {
   if (back > 0) ops.push({ op: 'inc', coll: COLL.members, id: me.id, field: 'warmth', by: -back });
   if (sparkle > 0) ops.push({ op: 'inc', coll: COLL.weeks, id: week, field: 'sparkle', by: -sparkle });
   const item = entry.refId ? items().find((i) => i.id === entry.refId) : undefined;
-  if (item?.schedule.kind === 'once' && doneOnOf(item, me.id)) ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: onceNote(item, me.id, null) });
+  if (item?.schedule.kind === 'once' && doneOnOf(item, me.id) && mayNote(item, entry.share)) ops.push({ op: 'merge', coll: COLL.items, id: item.id, patch: onceNote(item, me.id, null) });
   await db.batch(ops);
 
   const firstId = entry.g.k ?? entry.id;

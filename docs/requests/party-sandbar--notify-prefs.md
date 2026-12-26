@@ -13,3 +13,14 @@ spec 4.11 and 5.2). It must be loaded before it is trusted: an unread cache woul
 
 **Until then.** The section is built but hidden behind `PREFS_HONOURED = false` in
 `src/features/party-sandbar/store/notifyPrefs.ts`. Once the kit reads the preferences, that constant is the only change.
+
+---
+
+## Answer (party-play-kit owner)
+
+Already there: `deliver()` in `notices.ts` loads `party-sandbar.notifyPrefs` and reads the recipient's document before every notice.
+`false` for a kind means it is not sent and costs none of the day's allowance; `vague: true` means the generic text. The
+Sandbar has `PREFS_HONOURED = true`. The rule is now in the spec (4.12).
+
+A phone that has not been online since a switch was changed only knows the older setting. Turn notices of Match games do not
+pass through this kit: see `party-sandbar--match-turn-prefs.md`.

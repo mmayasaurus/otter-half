@@ -48,8 +48,7 @@ and otter names come from that kit.
 
 ## Known gaps
 
-- The Match kit has no hook for the text of its result item in the feed. Until it has one
-  (`docs/requests/word-raft-tiles--match-feed-text.md`), whichever line arrives first is kept. There is only ever one.
+- The module is about 4,600 lines of source without tests, over the spec's target of 3,000. Nothing was cut for it.
 - The frame rate of a drag was not measured on a real phone.
 
 ## Later

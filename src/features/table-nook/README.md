@@ -46,3 +46,10 @@ Data: `table-nook.picks/{memberId}`, written only by its member and only with `d
 
 Trophies, Twist of the Week, Tonight's Table and series. For the first three the rules, copy and tests are here; the switches
 in `config.ts` stay off until their screens exist. Series wait for `TABLE_CAPS.series`.
+
+## Known gaps
+
+- Us vs the Tide, One phone and real-time results are drawn from core's records and covered by unit tests, but no game offers
+  those modes yet, so they were only seen with results written by hand.
+- Two quiet weeks are played by dating a real match back; the "second quiet match, same day" rule is covered by unit tests only.
+- Labels for screen readers are checked by name in the scenario and not yet by ear on a phone.

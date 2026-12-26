@@ -126,7 +126,7 @@ export function OrdersTab({ w, hero, mine, seen, markSeen }: TabProps): JSX.Elem
       </Section>
 
       {mine && (
-        <div className="sticky -bottom-4 z-10 -mx-4 flex flex-col gap-1 border-t border-line bg-bg/95 px-4 pt-3 pb-3">
+        <div className="sticky -bottom-[calc(1.75rem+env(safe-area-inset-bottom,0px))] z-10 -mx-4 -mb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] flex flex-col gap-1 border-t border-line bg-bg px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           <Button block icon={Eye} loading={!snapshot} onClick={() => { setShot(party.snapshot()); setTrying(true); }}>{say(ORDERS.watch)}</Button>
           <Button block size="sm" variant="ghost" disabled={same(orders, suggested)} onClick={() => void suggest()}>{say(ORDERS.use, { calling: CALLING_LABEL[hero.calling] })}</Button>
         </div>

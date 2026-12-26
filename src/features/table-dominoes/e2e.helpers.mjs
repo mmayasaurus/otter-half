@@ -53,7 +53,15 @@ export function hands({ expect, seen = {} }) {
     const before = await look(p);
     await p.locator('[data-draw]').click();
     await expect.poll(async () => (await look(p)).bones, { timeout: 20_000 }).toBeLessThan(before.bones);
-    return before.bones - (await look(p)).bones;
+    // the tiles come one by one: wait until no more do
+    let last = -1;
+    await expect.poll(async () => {
+      const { bones } = await look(p);
+      const same = bones === last;
+      last = bones;
+      return same;
+    }, { timeout: 20_000, intervals: [600] }).toBe(true);
+    return before.bones - last;
   };
   /** The phone that may act, or null when the match is over. */
   const mover = async (a, b) => {

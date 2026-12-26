@@ -28,6 +28,9 @@ export const STRINGS = {
   'feed.newBest': 'set a new best in {game}',
   'feed.keepsake': 'added "{title}" to the shelf',
   'handoff.fallback': 'Played {game}',
+  'reward.quiet': 'A round on the Sandbar',
+  'reward.pair': 'First game together today',
+  'reward.coop': 'Brilliant teamwork',
 } as const;
 
 /** For the copy lint: what is on purpose. */
@@ -72,6 +75,13 @@ export const FEED = {
   threeStars: withGame('feed.threeStars'),
   newBest: withGame('feed.newBest'),
   keepsake: (title: string) => fill('feed.keepsake', { title }),
+} as const;
+
+/** What people read next to an amount: in the toast ("+4 Shells. Deep Dive") and in the wallet. */
+export const REWARD_REASON = {
+  finish: (game: string, quiet: boolean) => (quiet || game === UNKNOWN_GAME_TITLE ? STRINGS['reward.quiet'] : game),
+  pair: STRINGS['reward.pair'],
+  coop: STRINGS['reward.coop'],
 } as const;
 
 export const HANDOFF_FALLBACK = withGame('handoff.fallback');

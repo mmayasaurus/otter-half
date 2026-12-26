@@ -4,7 +4,7 @@ import { Card } from '@/core/ui';
 import { ThreadButton } from '@/kits/us-common-kit';
 import { ResponseTray } from '@/kits/us-seal-kit';
 import type { Prompt } from '@/kits/us-prompt-kit';
-import { ClamPair } from '../art';
+import { ClamAlone } from '../art';
 import { LEFT_FOR_YOU_LINES, PLAIN_LEFT } from '../copy';
 import { fill, pickLine } from '../logic';
 import { dayRef } from '../model';
@@ -18,16 +18,13 @@ export function TheirsSealed({ day, theirs }: { day: TideDay; theirs: Side }): R
   const { partner, partnerName } = useTide();
   const line = day.depth >= 3 ? PLAIN_LEFT : pickLine(`${day.day}:left`, LEFT_FOR_YOU_LINES);
   return (
-    <div className="flex flex-col gap-3">
-      <ClamPair
-        solo wobble={day.depth < 3}
-        theirs={{
-          member: partner, name: partnerName, state: 'sealed', mood: 'calm', teaser: theirs.teaser,
-          label: `${partnerName}'s answer, sealed${theirs.teaser ? `, hint: ${theirs.teaser}` : ''}`,
-        }}
-      />
-      <p className="text-center font-display text-xl text-balance text-ink">{fill(line, { name: partnerName })}</p>
-    </div>
+    <ClamAlone
+      wobble={day.depth < 3} line={fill(line, { name: partnerName })}
+      side={{
+        member: partner, name: partnerName, state: 'sealed', mood: 'calm', teaser: theirs.teaser,
+        label: `${partnerName}'s answer, sealed${theirs.teaser ? `, hint: ${theirs.teaser}` : ''}`,
+      }}
+    />
   );
 }
 

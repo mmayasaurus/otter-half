@@ -102,6 +102,7 @@ export default function Gallery(): ReactElement {
             <div className="flex flex-wrap gap-2"><StakeChip text="One cup of tea, delivered to the sofa" /><StakeChip text="" /></div>
             <RaceTrack target={121} scores={[87, 64]} previous={[79, 64]} marks={[30, 61, 91]} names={['Sam', 'Robin']} />
             <RaceTrack target={100} scores={[100, 0]} />
+            <RaceTrack target={2500} scores={[2850, 1200]} marks={[1250]} />
             <ScoreSheet
               columns={['Sam', 'Robin']} pickColumn={0} picked={picked} onPick={setPicked} totals={[45, 58]}
               rows={[

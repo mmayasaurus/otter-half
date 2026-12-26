@@ -22,20 +22,31 @@ const BANNED = /\b(streak|missed|failed|lapsed|forgot|overdue|lonely|come back|s
 describe('catalog integrity', () => {
   it('has the promised amounts', () => {
     const n = (kind: string) => ALL.filter((d) => d.kind === kind).length;
-    expect(ALL.filter((d) => d.kind === 'decor' && !d.duo)).toHaveLength(40);
+    expect(ALL.filter((d) => d.kind === 'decor' && !d.duo)).toHaveLength(42);
     expect(ALL.filter((d) => d.kind === 'decor' && d.duo)).toHaveLength(8);
-    expect(n('keepsake')).toBe(71);
+    expect(n('keepsake')).toBe(73);
     expect(n('postcard')).toBe(8);
     expect(ALL.filter((d) => d.kind === 'postcard').every((d) => d.variants?.length === 2)).toBe(true);
     expect(n('keepstone')).toBe(8);
     expect(n('wrap')).toBe(6);
-    expect(n('blanket')).toBe(4);
+    expect(n('blanket')).toBe(5);
+  });
+
+  it('has the seven welcome gifts, given and never sold', () => {
+    const gifts = findItems({ source: 'welcome' });
+    expect(gifts.map((d) => d.id)).toEqual([
+      'blanket-star-patch', 'bow-kelp-ribbon', 'charm-raft-key', 'decor-lantern-jar', 'decor-tin-kettle', 'keep-driftwood-heart', 'keep-lucky-striped-pebble',
+    ]);
+    for (const d of gifts) {
+      expect([d.sources, d.price, d.multi, d.set], d.id).toEqual([['welcome'], undefined, undefined, undefined]);
+      expect(d.rarity, d.id).toBe('uncommon'); // pet-cove hands out a random common keepsake
+    }
   });
 
   it('spreads decor over rarities, zones, tints and sounds', () => {
     const decor = ALL.filter((d) => d.kind === 'decor' && !d.duo);
     const by = (r: string) => decor.filter((d) => d.rarity === r).length;
-    expect([by('common'), by('uncommon'), by('rare'), by('treasure')]).toEqual([18, 12, 7, 3]);
+    expect([by('common'), by('uncommon'), by('rare'), by('treasure')]).toEqual([18, 14, 7, 3]);
     for (const zone of ['floor', 'wall', 'hang', 'water', 'rug', 'shelf'] as const) expect(findItems({ zone }).length, zone).toBeGreaterThanOrEqual(5);
     expect(decor.filter((d) => d.variants?.length === 2)).toHaveLength(10);
     expect(decor.filter((d) => d.decor?.sound)).toHaveLength(3);
@@ -108,7 +119,7 @@ describe('catalog integrity', () => {
   });
 
   it('covers every source other kits draw from', () => {
-    for (const source of ['starter', 'market', 'pearl-shelf', 'voyage', 'tide-pool', 'season', 'wrack', 'loom', 'build', 'keystone'] as const) {
+    for (const source of ['starter', 'market', 'pearl-shelf', 'voyage', 'tide-pool', 'season', 'wrack', 'loom', 'build', 'keystone', 'welcome'] as const) {
       expect(findItems({ source }).length, source).toBeGreaterThan(0);
     }
     expect(findItems({ source: 'season' }).length).toBeGreaterThanOrEqual(12);

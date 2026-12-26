@@ -5,6 +5,8 @@ vi.mock('@/core/sdk', async (original) => ({
   now: () => Date.now(),
   useSession: () => ({ status: 'ready', me: { id: 'A' }, partner: { id: 'B' } }),
 }));
+const drawn = vi.hoisted(() => vi.fn());
+vi.mock('@/kits/pet-otter-kit', () => ({ Otter: (p: { memberId?: string }) => { drawn(p.memberId); return null; } }));
 const cue = vi.hoisted(() => vi.fn());
 vi.mock('../cue', () => ({ calmCue: cue }));
 import { setPref } from '@/core/prefs';
@@ -35,6 +37,13 @@ beforeEach(() => {
 afterEach(cleanUp);
 
 describe('StepCard', () => {
+  it('is shown by my own otter, or by the one it is told', async () => {
+    await page.render(<StepCard title="Wash" body="Warm water." onNext={() => undefined} />);
+    expect(drawn).toHaveBeenLastCalledWith('A');
+    await page.render(<StepDeck steps={steps} otterMemberId="B" onDone={() => undefined} />);
+    expect(drawn).toHaveBeenLastCalledWith('B');
+  });
+
   it('runs its timeline through both labels, cues each and ends with a tick', async () => {
     await page.render(<StepCard {...steps[0]} onNext={() => undefined} />);
     expect(timer()).toBe('Squeeze, 5 seconds left');

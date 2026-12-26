@@ -10,6 +10,8 @@ export interface PushNotice {
   to: string;
   cls: NoticeClass;
   kind: string;
+  /** The module it is from, for the groups a member switched off (NotifyPrefs.muted). */
+  moduleId?: string;
   displayTitle: string;
   body?: string;
   at: number;
@@ -25,6 +27,8 @@ export interface NotifyPrefs {
   quietHours: { on: boolean; start: string; end: string };
   quietUntil: number | null;
   discreet: boolean;
+  /** Module id prefix → classes switched off for that group only. */
+  muted?: Record<string, readonly NoticeClass[]>;
 }
 
 export interface RecipientState {
@@ -66,7 +70,7 @@ export type DigestGate = 'no-push' | 'present' | 'away' | 'tucked' | 'plan';
  * routing table: the Worker passes the functions of src/kits/meta-notify/logic/*.
  */
 export interface NotifyLogic {
-  route(n: { cls: NoticeClass; kind: string }, r: RecipientState, nowMs: number): { how: Delivery; at?: number; reason: RouteReason };
+  route(n: { cls: NoticeClass; kind: string; moduleId?: string }, r: RecipientState, nowMs: number): { how: Delivery; at?: number; reason: RouteReason };
   digestPlan(d: DigestState, c: DigestContext): { send: 'bottle' | 'farewell' | 'none'; next: DigestState };
   dayKeyAt(ms: number, tz: string): string;
   nextTimeOfDay(ms: number, tz: string, clock: string): number;

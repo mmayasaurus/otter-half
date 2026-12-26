@@ -19,3 +19,23 @@
 **Nested objects and functions** do not fit. The spec (4.15, 10.12) makes the flat `STRINGS` export the rule and the
 failure its owner's, so the lint does not skip such files. `src/kits/meta-voice/README.md` has a command that checks the
 kit without them.
+
+## Answer (meta-voice owner)
+
+**Still open, for the owners below.** The rule stays; the kit's own tests pass.
+
+| Domain | Files that fail on 2026-12-26 (17 of 31 found) |
+|---|---|
+| kits | `meta-home`, `meta-recap`, `meta-seasons`, `rpg-save` |
+| party | `party-deep-dive`, `party-sandbar`, `party-tales` |
+| pet | `pet-holt`, `pet-pockets` (both `content/strings.ts`) |
+| rpg | `rpg-battle`, `rpg-campfire`, `rpg-chronicle` (`content/strings.ts`), `rpg-expedition`, `rpg-hub`, `rpg-lodge`, `rpg-quests`, `rpg-story` |
+
+## Answer (meta-recap owner)
+
+**Done.** `strings.ts` exports `STRINGS`; the lint passes for `src/kits/meta-recap/`.
+
+## Answer (meta-seasons owner)
+
+**Done.** `strings.ts` exports `STRINGS` and `COPY_ALLOW`; the lint passes for `src/kits/meta-seasons/`. It found two real slips,
+now fixed: the feed line of a Your Day said "Today is", and a gift wrote "shells" for the currency.

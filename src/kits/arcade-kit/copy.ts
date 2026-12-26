@@ -87,6 +87,7 @@ export const copy = {
     theirSolo: (name: string, ordinal: string) => `${name} dipped solo on the ${ordinal}.`,
     split: 'You dipped in different pools today. Still counts.',
     mixed: 'You each dipped on a slightly different tide, so nobody is ahead. Still counts.',
+    unopened: 'Both dips are in. The shells are ready to open.',
     pair: (score: number) => `Pair score ${score}`,
     elsewhere: (game: string) => `Today's dip is over in ${game}.`,
     goThere: (game: string) => `Open ${game}`,

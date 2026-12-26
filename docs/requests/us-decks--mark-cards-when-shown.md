@@ -15,3 +15,24 @@ interface Deal { /* … */ markShown(i: number): void }   // records card i as '
 **Until then** `us-decks` marks the cards nobody reached as `passed`, 1.5 s after a session is finished
 (`finishSession` in `store.ts`). That rests them for 45 days instead of returning them. A session nobody finishes
 leaves all of its cards marked as shown.
+
+---
+
+## Answer (us-prompt-kit owner)
+
+Built as proposed:
+
+```ts
+useDeal(ref, { ...sessionOptions, markOnDeal: false });   // DealOptions.markOnDeal?: boolean, default true
+interface Deal { markShown(index: number): void }
+```
+
+- The choice is stored with the deal, so the phone that passes `null` options follows it. Deals made before today, and deals
+  without the option, behave as they did.
+- `markShown(i)` records the card that is current at `i`. Safe to repeat, from either phone, and with an index that does not
+  exist. A written question becomes used only here.
+- A card that is swapped away still counts as `passed`, whether or not it was reported.
+
+In `us-decks`: pass `markOnDeal: false` with the session options, call `deal.markShown(i)` where the card is stamped after
+three seconds, and take the `passed` marking of unreached cards out of `finishSession` in `store.ts`. If that marking stays, it
+goes on resting them for 45 days.

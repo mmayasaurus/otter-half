@@ -25,6 +25,23 @@ and the change digest; date nights, trips and their keepsakes; two clocks in apa
 A plan stores a local day and a clock time with its zone, never an instant. Repeats are expanded when they are shown;
 nothing is written per occurrence until somebody changes, answers or comments on one.
 
+### What keeps things attached to a plan
+
+- **Refs.** A one-off is `event/<id>`, a day of a series is `occ/<id>.<rule day>`. Threads, reactions and keepsakes hang on
+  these, so they must not change when a plan starts or stops repeating. `CalEvent.firstRef` says what the first day keeps:
+  `'event'` for a former one-off, a rule day for what is left of a series. That occurrence is `Occ.own`: its answer and
+  its keepsake marks stay on the plan's document, not on an exception. Always go through `occRef()` and `patchOccState()`.
+- **Happened, then changed.** A new day, another kind, or a trip whose end moves ahead of today starts afresh: the answer
+  and the keepsake go (`startAfresh` in `data/store.ts`). A new name or place leaves both alone.
+- **Reminder marks** in `us-calendar.sent` are `r.<plan>.<rule day or 0>.<start>.<offset>.<seat>`, where `<start>` is the day
+  of an all-day plan or the start instant in minutes, base 36. A plan that moves therefore reminds again. The id is also
+  the inbox key: `forgetReminders()` clears it when the plan moves or goes.
+- **A hidden note** follows its date to a new day or name. While its date is removed the note waits, untouched, for the 30
+  days in which the date can be put back; only then is it taken back.
+- **Leaving a screen** goes through `ui/leave.ts`. Core's `back()` climbs to the parent path on a cold link, and the parent of
+  a day of a series leads straight back to one of its days.
+- **An open editor keeps what it opened with.** If the plan goes away meanwhile, the form stays and Save brings it back.
+
 ## Deviations, and why
 
 - **"Our anniversary".** The common kit makes the yearly entry from the together-since day. It is shown here with that
@@ -40,11 +57,16 @@ nothing is written per occurrence until somebody changes, answers or comments on
 - **"So, did {title} happen?"** replaces "How did {title} go?": the buttons under it answer yes or no.
 - **Putting a plan back puts its keepsake back**, from Undo, from Settings and from the page of a removed plan. Moving a
   date night that was marked as happened to another day takes its keepsake away, together with the answer.
+- **What a surprise keeps free follows the plan** (the hours of an evening, all the days of a trip) until the planner picks
+  "These hours" or "The whole day" by hand.
+- **"Every one from now on" never plans a day that has gone.** Moved to an earlier weekday, a series starts on the next
+  such day from today; today stays put once you both had it.
 - **Dates are written one way** ("Sat 14 June") on every phone. Clock times follow the phone's 12 or 24 hours.
 
 ## Known gaps
 
 - There is no server-side timer: a reminder needs one of the two phones open at or after its time (4.11). Settings says so.
+- "Every one from now on" carries on as a new plan, so comments already left on days ahead stay with the old one.
 - Editing a tucked-in note, and moving it when its date changes, need a connection. Taking it back does not.
 - "Only I see this" on something to prepare hides it on the other phone's screens. The document itself is shared (4.9), so
   it is a courtesy, not a lock.

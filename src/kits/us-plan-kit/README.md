@@ -198,16 +198,6 @@ Types: `Removable`, `EditTracked`.
 - Parser: `every other weekend` works; a one-word repeat may be followed by a closing time (`meds daily at 8`);
   `7-9 pm` is accepted; words marked "Just text" are never read again by a later rule; punctuation right after a chip's
   words goes with them; `until 30 jun` means the next one on or after the start; "after done" ignores an `until`.
-- **Dates.** `sat 6 feb`, `on saturday, 6 february`, `6 feb sat` and `sat 6th` are one day chip. The written date decides,
-  even when the weekday is wrong (`sat 6th` counts only when they agree). `next weekend` is the Saturday after the coming
-  or current weekend, `over the weekend` works; `last friday` and `friday after next` stay text.
-- **Ranges past midnight** keep their end when both times are clear (`11pm-1am`, `22:00-06:00`), as in the time editor.
-- **Splitting:** a bracket without its partner (`eggs :( , milk`) is ordinary text.
-- **Names:** accents are dropped from Latin, Greek and Cyrillic letters only. Elsewhere a mark can change the word
-  (か/が, दाल/दिल), so it counts; Hebrew points, Arabic short vowels and invisible characters never do.
-- **`parseMoney`** also reads `kr. 50`, `1'000` and `1,00,000`, and refuses `0.125`, `1234,567` or letters inside a number.
-- **`editPatch` keeps the earlier `base` when someone edits their own latest words again.** With the spec's formula
-  (`base` = whatever the field held), two saves in a row by one partner offered back the other's older, long-read text.
 - `nameId` hashes names made only of emoji instead of throwing.
 
 ## Later

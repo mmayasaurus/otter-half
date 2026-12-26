@@ -102,6 +102,27 @@ describe('before the partner has joined', () => {
   });
 });
 
+describe('the pill', () => {
+  it('stays away from games and comes up on the next page', async () => {
+    raft.write('meta-economy.seen', 'memberA', { level: 5 }, 'memberA');
+    raft.write('core.wallet', 'wallet', { xp: cumulativeXp(5) });
+    raft.write('meta-economy.unlocks', 'raft', { 'o_pet.cove.dock': { at: 1, by: 'day' } });
+    window.history.replaceState(null, '', '/f/rpg-battle/fight?x=1');
+    const { LevelUpCeremony } = await import('../ui/Host');
+    const { go } = await import('@/core/nav');
+    await show(react.createElement(LevelUpCeremony));
+    const pill = (): Element | null => document.querySelector('.eco-pill');
+    expect(pill()).toBeNull();
+    for (const path of ['/f/arcade-raftwright', '/f/word-dive/match/1']) {
+      await react.act(async () => go(path));
+      expect(pill()).toBeNull();
+    }
+    await react.act(async () => go('/f/us-lists'));
+    await settle();
+    expect(pill()?.textContent).toContain('Something new opened');
+  });
+});
+
 describe('links out of the purse', () => {
   it('are offered only where something is there', async () => {
     const { UnlockRows } = await import('../ui/UnlockRows');

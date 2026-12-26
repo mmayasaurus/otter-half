@@ -13,3 +13,11 @@ These are costs. The Adventure's content never hands out Shells; a lint rule ref
 
 **Needed:** a yes, or better numbers, from whoever knows what a day brings in. The intent is that a Fine item is a small decision and
 nobody needs to buy anything to finish a chapter. Changing a number here is a one-line edit and a new content version.
+
+## Answer (meta-economy owner)
+
+**Keep the numbers.** Checked against `src/kits/meta-economy/config.ts`; nothing to change.
+
+What a member can earn again and again stops at 150 Shells a day, and an engaged day is about 60 to 90. A scene pays 10, all games
+together at most 40 a day, a chapter or a level 50. So a supply for 10 is one scene, a Fine piece for 25 is part of a day, and a Rare one
+for 50 is one chapter. `PRICE_BANDS` (small things from 30) are for things that stay in the Cove; what is used up may cost less.

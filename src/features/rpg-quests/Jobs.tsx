@@ -10,7 +10,7 @@ import { Button, Sheet, Skeleton, toast } from '@/core/ui';
 import { FrayMascot } from '@/kits/rpg-art-world';
 import { rollInt, rollKey } from '@/kits/rpg-engine';
 import type { GrantReceipt } from '@/kits/rpg-save';
-import { RewardSummary, rpgSfx } from '@/kits/rpg-ui';
+import { RewardSummary, RpgUiProvider, rpgSfx } from '@/kits/rpg-ui';
 import { fileAll, fileJob, sumReceipts, swap } from './actions';
 import { DoodleArt, doodleOf } from './doodles';
 import { CHALK_GAP, CHALK_MS, JobRow } from './JobRow';
@@ -79,7 +79,7 @@ export function Strip(): ReactNode {
 
 export function Jobs({ onLine }: { onLine(line: string): void }): ReactNode {
   const slate = useSlate();
-  const { rows, board, drawn, online, desk, party, draw, seen, total, campaign, names, meId, saved } = slate;
+  const { rows, board, drawn, online, desk, party, draw, seen, total, campaign, names, view, meId, saved } = slate;
   const pace = usePace();
   const { busy, act } = useAct();
   const [ghosts, setGhosts] = useState<ReadonlyMap<number, Ghost>>(new Map());
@@ -210,7 +210,7 @@ export function Jobs({ onLine }: { onLine(line: string): void }): ReactNode {
       </div>
       <ChalkPanel>
         {ready.length > 1 && (
-          <div className="px-3 pt-3">
+          <div className="p-3">
             <Button block variant="accent" loading={busy === 'all'} disabled={!online || busy !== null} onClick={stampAll}>{say(T.stampAll, { n: ready.length })}</Button>
           </div>
         )}
@@ -243,7 +243,12 @@ export function Jobs({ onLine }: { onLine(line: string): void }): ReactNode {
       </ChalkPanel>
       <p role="status" className="sr-only">{told}</p>
       <Sheet open={sum !== null} onClose={() => setSum(null)} label={say(T.filedAll, { n: 2 })} tone="adventure">
-        {sum && <RewardSummary bundle={sum} forBoth={false} doneLabel={say(T.lovely)} onDone={() => setSum(null)} />}
+        {sum && (
+          // odd jobs pay their finds to whoever filed, so only that column is shown
+          <RpgUiProvider party={{ ...view, heroes: view.heroes.filter((h) => h.memberId === meId) }} names={names}>
+            <RewardSummary bundle={sum} forBoth={false} doneLabel={say(T.lovely)} onDone={() => setSum(null)} />
+          </RpgUiProvider>
+        )}
       </Sheet>
     </section>
   );

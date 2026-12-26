@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deepLink } from './deepLink';
 import { DAILY_SEAL_MS, improve, openBest, reseal, type SplashBest } from './records';
 import { doneSplash, freshSave, levelOf, resultOf, slotOf, usableSave } from './gauntlet';
 
@@ -47,5 +48,15 @@ describe('splash bests', () => {
     expect(openBest(reseal(one, undefined), 10)).toEqual(best(700));
     expect(openBest(reseal(one, 20), 30)).toEqual(best(700));
     expect(openBest(undefined, 0)).toBeUndefined();
+  });
+});
+
+describe('the arcade\'s deep links', () => {
+  const to = (query: string) => deepLink(new URLSearchParams(query));
+  it('lead to the right screen, and anything else to the lobby', () => {
+    expect(to('daily=2026-12-26')).toBe('/gauntlet?daily=2026-12-26');
+    expect(to('challenge=a b&mode=live')).toBe('/gauntlet?challenge=a%20b');
+    expect([to('mode=live'), to('mode=gauntlet'), to('mode=practice')]).toEqual(['/live', '/gauntlet', '/practice']);
+    expect([to(''), to('mode=high-five'), to('challenge=')]).toEqual([null, null, null]);
   });
 });

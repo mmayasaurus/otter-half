@@ -2,6 +2,7 @@
 import { useState, type ReactElement } from 'react';
 import { OtterAvatar, cx } from '@/core/ui';
 import type { Member } from '@/core/sdk';
+import { COPY } from '../content/copy';
 import { usePeople } from '../ctx';
 import { useTogetherProfile } from '../profile';
 import { orbAt, showsTwoSkies } from '../skiesRules';
@@ -22,17 +23,17 @@ export function TwoSkies({ compact = false }: { compact?: boolean }): ReactEleme
   const [profile] = useTogetherProfile();
   const at = useMinute();
   const [open, setOpen] = useState(false);
-  const zone = (m: Member): string => {
+  const zone = (m: Member): string | null => {
     const tz = profile.places[m.id]?.tz;
-    return isValidZone(tz) ? tz : deviceZone();
+    return isValidZone(tz) ? tz : null;
   };
-  const myTz = zone(me);
-  const theirTz = partner ? zone(partner) : null;
+  const myTz = zone(me) ?? deviceZone();
+  const theirTz = partner ? zone(partner) : null; // null: their phone has not said yet, and mine would be a guess
   if (!showsTwoSkies(profile.apartMode, zoneOffsetMinutes(at, myTz), theirTz ? zoneOffsetMinutes(at, theirTz) : null)) return null;
 
   const times = bothTimes(at, myTz, theirTz);
   const shift = times.theirDayOffset === 1 ? 'tomorrow' : times.theirDayOffset === -1 ? 'yesterday' : null;
-  const summary = `${times.mine} here${partner ? `, ${times.theirs}${shift ? ` ${shift}` : ''} for ${partner.name}` : ''}. Open places`;
+  const summary = `${times.mine} here${partner && theirTz ? `, ${times.theirs}${shift ? ` ${shift}` : ''} for ${partner.name}` : ''}. Open places`;
   const sheet = <Overlay><ProfileSheet open={open} onClose={() => setOpen(false)} focus="places" /></Overlay>;
 
   if (compact) {
@@ -56,7 +57,11 @@ export function TwoSkies({ compact = false }: { compact?: boolean }): ReactEleme
       <div className="uck-skies__grid relative">
         <button type="button" className="absolute inset-0 z-10 rounded-card" aria-label={summary} onClick={() => setOpen(true)} />
         <Panel member={me} place={profile.places[me.id]?.label} tz={myTz} at={at} mine />
-        {partner && theirTz ? <Panel member={partner} place={profile.places[partner.id]?.label} tz={theirTz} at={at} note={shift} /> : null}
+        {partner ? (
+          theirTz
+            ? <Panel member={partner} place={profile.places[partner.id]?.label} tz={theirTz} at={at} note={shift} />
+            : <OpenPanel member={partner} />
+        ) : null}
       </div>
       <ZoneDriftChip />
       {sheet}
@@ -67,6 +72,25 @@ export function TwoSkies({ compact = false }: { compact?: boolean }): ReactEleme
 const PhaseDot = ({ at, tz }: { at: number; tz: string }) => (
   <span aria-hidden="true" className="uck-phase" data-phase={skyPhase(zoneClock(at, tz).hour)} style={{ width: 14, height: 14 }} />
 );
+
+/** Room kept for a partner whose zone is not known: no clock and no sun, because either would be a claim. */
+function OpenPanel({ member }: { member: Member }): ReactElement {
+  return (
+    <div className="uck-sky uck-sky--open" data-phase="unknown">
+      <svg aria-hidden="true" className="uck-sky__sea w-full" viewBox="0 0 160 28" preserveAspectRatio="none">
+        <path d="M0 9q10-7 20 0t20 0t20 0t20 0t20 0t20 0t20 0t20 0V28H0z" />
+      </svg>
+      <span className="absolute right-0.5 top-0.5 z-20"><SkyBadge member={member.id} size="sm" /></span>
+      <div className="flex min-h-[inherit] flex-col justify-end gap-1 px-3 pb-1 pt-9">
+        <p className="font-display text-lg font-semibold leading-tight">{member.name}'s sky goes here</p>
+        <div className="flex items-start justify-between gap-1">
+          <p className="min-w-0 text-xs font-bold text-ink-2">{COPY.skyToCome}</p>
+          <span className="shrink-0"><OtterAvatar look={member.otter} size={44} mood="happy" /></span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Panel({ member, place, tz, at, mine = false, note }: { member: Member; place?: string; tz: string; at: number; mine?: boolean; note?: string | null }): ReactElement {
   const clock = zoneClock(at, tz);

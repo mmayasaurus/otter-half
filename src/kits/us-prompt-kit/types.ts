@@ -67,7 +67,8 @@ export interface DealOptions {
   exclude?: string[];                            // prompt ids never to deal here
   vars?: { memory?: string };                    // unlocks prompts whose text uses {memory}
   avoidForm?: AnswerForm;                        // soft: prefer a different form (e.g. yesterday's)
-  mix?: { custom?: boolean; echoFrom?: EchoSource[] };   // daily lanes, spec section 4.6
+  mix?: { custom?: boolean; echoFrom?: EchoSource[] };   // daily lanes, spec section 4.6; sessions: custom, section 4.7
+  markOnDeal?: boolean;                          // default true. false: a card counts as shown once markShown() says so
 }
 export interface SessionOptions extends DealOptions { minutes: 5 | 10 | 15 | 25; dive?: boolean }
 
@@ -117,6 +118,7 @@ export interface Deal {
   isCurrent(index: number, promptId: string): boolean;   // false => my answer is an orphan (spec section 4.9)
   surfaceFrom(index: number): void;              // swap every later card deeper than Wade for a light one
   unveil(index: number): void;                   // this phone only: show a veiled card anyway
+  markShown(index: number): void;                // for deals with markOnDeal: false. Safe to repeat, from either phone
 }
 
 // ── couple-written prompts ───────────────────────────────────────────────────

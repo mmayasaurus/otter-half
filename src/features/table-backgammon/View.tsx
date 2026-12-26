@@ -18,7 +18,7 @@ import { FRESH, canonicalFor, chooseDie, look, stepBack, tap, type DieView, type
 
 const GAP_PX = 6;
 /** The strip, the dice row and the gaps: what the board may not use. More when large text makes the strip wrap. */
-const ROWS_PX = 24 + 72 + 2 * GAP_PX;
+const ROWS_PX = 24 + 78 + 2 * GAP_PX;
 const RING_MS = 1300;
 const NONE: readonly number[] = [];
 

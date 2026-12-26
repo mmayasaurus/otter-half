@@ -13,7 +13,8 @@ const inMonth = async (page, prefix) => {
 };
 const pagesOf = (page) => inMonth(page, 'pet-journal.pages');
 const careOf = async (page) => (await inMonth(page, 'pet-cove-kit.care')).filter((d) => d.data?.source === 'pet-journal').map((d) => d.data);
-const pearls = async (page) => (await docs(page, 'core.wallet'))[0]?.data.pearls ?? 0;
+/** Pearls this module has paid out. The Cove kit pays one of its own when both of us looked after ourselves on one day. */
+const pearls = async (page) => (await inMonth(page, 'core.ledger')).filter((d) => d.data.feature === 'pet-journal').reduce((sum, d) => sum + d.data.pearls, 0);
 /** Every synced document of this module that reached this phone's own cache. */
 const cached = (page) => page.evaluate(async () => {
   const [{ db }, { day }] = await Promise.all([import('/src/core/sdk/index.ts'), import('/src/core/services/index.ts')]);
@@ -69,7 +70,6 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
   await step('A presses the page: a reed grows and Warmth arrives', async () => {
     await button(a, 'Press the page').tap();
     await expect(a.getByRole('heading', { name: 'Pressed' })).toBeVisible();
-    await a.waitForTimeout(350);
     await shot('pressing', { only: 'a' });
     await expect(a.getByText(/\+\d+ Warmth/).first()).toBeVisible();
     await expect(a.getByText('Only you. Not even a ripple.')).toBeVisible();
@@ -227,6 +227,17 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await expect.poll(async () => (await docs(b, 'pet-journal.rounds')).map((d) => [d.locked, d.data]), slow).toEqual([[true, null]]);
     await b.getByText(`${A} has set out three good tides. Yours open both.`).scrollIntoViewIfNeeded();
     await shot('tides-waiting', { only: 'b' });
+    // The card on the app's Home says the same, and nothing that was written.
+    await goto(b, '/');
+    const card = b.locator('[data-card="widget:pet-journal"], [data-widget="pet-journal"]');
+    await expect(card.getByText(`${A} has set out three good tides`)).toHaveCount(1, slow);
+    // Home folds most cards away on a couple's first day, ours too. It is mounted; unfold it to look at it.
+    await card.evaluate((el) => { el.hidden = false; });
+    await card.scrollIntoViewIfNeeded(slow);
+    await expect(card.getByText('Yours to answer')).toBeVisible(slow);
+    await b.waitForTimeout(500);
+    await shot('widget', { only: 'b' });
+    await goto(b, '/f/pet-journal');
   });
 
   await step('A changes a word while it is still sealed', async () => {
@@ -287,6 +298,10 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await expect(b.getByText('The first cold morning')).toBeVisible();
     await expect.poll(async () => (await docs(b, 'pet-journal.rounds')).length, slow).toBe(1);
     expect(await pearls(b)).toBe(1);
+    // A set I took back still counts as written: the week is not offered again.
+    await goto(a, '/f/pet-journal/tides/write');
+    await expect(a.getByText(/^Next one opens /)).toBeVisible();
+    await expect(a.getByRole('textbox')).toHaveCount(0);
   });
 
   await step('a free page from a link: Done returns to where it began, long words stay inside', async () => {
@@ -367,5 +382,21 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     }
     await a.waitForTimeout(1500);
     expect([await pearls(a), await pearls(b)]).toEqual([1, 1]);
+  });
+
+  await step('a set that has waited a day opens by itself, wherever its writer opens the app', async () => {
+    const id = `2025-W10.${pair.a.memberId}`;
+    await a.evaluate(async ([key, by]) => {
+      const { db, now } = await import('/src/core/sdk/index.ts');
+      const at = now() - 25 * 3_600_000;
+      const things = [{ text: 'An older kindness' }, { text: '' }, { text: 'You waved from the ferry' }];
+      await db.set('pet-journal.rounds', key, { v: 1, by, round: '2025-W10', day: '2025-03-09', at, mode: 'sealed', things }, { sealed: 'r.2025-W10' });
+    }, [id, pair.a.memberId]);
+    const seen = async () => (await docs(b, 'pet-journal.rounds')).find((d) => d.id === id)?.locked;
+    await expect.poll(seen, slow).toBe(true);
+    await goto(a, '/');
+    await expect.poll(seen, { timeout: 60_000 }).toBe(false);
+    await goto(b, '/f/pet-journal/tides/2025-W10');
+    await expect(b.getByText('You waved from the ferry')).toBeVisible();
   });
 }

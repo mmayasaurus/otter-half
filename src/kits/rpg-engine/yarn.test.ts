@@ -27,7 +27,7 @@ it('leaves out the reader, orders by weight, prints oldest first', () => {
 });
 
 it('every kind has a line that needs nothing, and all of them fit', () => {
-  expect(YARN_KINDS).toHaveLength(25);
+  expect(YARN_KINDS).toHaveLength(27);
   let lines = 0;
   for (const kind of YARN_KINDS) {
     const t = YARN_TEMPLATES[kind]!;

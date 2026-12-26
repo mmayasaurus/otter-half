@@ -10,6 +10,7 @@ import { useNames, useWorld } from '../hooks';
 import { howLine, runnerUpLine } from '../logic/lines';
 import type { Pick } from '../types';
 import { useSaveUsual } from '../useAct';
+import { Face } from './Face';
 import { Board } from './SeeSaw';
 
 export type RevealPhase = 'drum' | 'heave' | 'done';
@@ -55,7 +56,7 @@ export function Decided({ pick, phase, setPhase }: { pick: Pick; phase: RevealPh
         <Board phase={phase === 'drum' ? 'hidden' : phase}>
           {phase === 'drum' ? <p className="font-display text-xl italic text-ink-2">{lineFor(DRUM_ROLL, pick.id)}</p> : (
             <div className="up-answer grid justify-items-center gap-1">
-              <span className="text-6xl leading-none" aria-hidden="true">{won.emoji ?? pick.emoji}</span>
+              <Face option={won} size="lg" />
               <h2 className="font-display text-3xl font-bold leading-tight text-balance [overflow-wrap:anywhere]" data-testid="winner">{won.title}</h2>
             </div>
           )}

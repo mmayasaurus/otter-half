@@ -76,9 +76,14 @@ A nudge for your own otter waits in the same queue only while the phone cannot t
 | `OtterReaction` | `memberId`, `call`, `onDone`, `size`, `silent` |
 | `StageBadge`, `TraitBars` | `stage`, `size`, `showName`; `traits`, `compact` |
 
+- `OtterCreator` arrives in a chunk of its own. `loadCreator(): Promise<void>` fetches it ahead of time, so that it is there
+  offline later. It is safe to call often, and a failed call can be repeated. The component says so itself, with a "Try
+  again" button, when loading fails.
 - Explicit `look`, `stage` and `keepBabyCoat` win over the stored profile.
 - Eight later poses (`dive`, `slide`, `weave` and others) are accepted now and draw a v1 pose instead.
 - `children` of `OtterPair` are drawn inside its SVG, so pass SVG elements centred on (200, 150) in a 400 x 260 box.
+- `holdPlace(side, stage): { x, y }` is for a scene that moves two `Otter`s by itself: where the `'left'` (`hold-right`) and
+  `'right'` (`hold-left`) otter's centre lies from the point where the paws meet, as shares of `size`, for any stage.
 - `OtterPair` is `size` wide, or as wide as a narrower parent. Its tap targets shrink with it.
 - A new coat or stage cross-fades and a new item drops in, in `Otter` and in `OtterPair`, also when the change arrives
   from the other phone. Reduced motion skips both; the only thing left moving is a slow blink.

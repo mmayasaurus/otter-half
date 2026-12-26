@@ -47,7 +47,6 @@ const become = (page, as) => page.evaluate((v) => (v ? localStorage.setItem('e2e
 export default async function ({ a, b, shot, step, expect, goto, reload, allowErrors }) {
   allowErrors(/\b(400|401|404|410)\b/); // a wrong code is refused; a phone that signs out asks once more
   allowErrors(/api\/ws\?.*HTTP Authentication failed/); // the same 401, when the phone set ashore tries its socket first
-  allowErrors('WebSocket is already in CLOSING or CLOSED state'); // the SDK may send once more while the session goes away
   allowErrors(/ERR_CONNECTION_RESET|ERR_INTERNET_DISCONNECTED/); // answers lost and phones at sea, on purpose
   let code = '';
   const at = (page, want) => expect.poll(() => path(page), { timeout: 30_000 }).toBe(want);
@@ -186,6 +185,8 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await expect(b.getByText('The spare key is under the blue pot.')).toBeVisible();
     await expect(b.getByText(HERS)).toHaveCount(0); // sealed until Juno has answered
     await shot('basket-open');
+    const found = () => sdk(b, async ({ db }) => (await db.fetch('pet-goods-kit.owned')).map((d) => d.data).filter((o) => o.via === 'welcome').map((o) => o.itemId));
+    await expect.poll(found, { timeout: 20_000 }).toEqual(['keep-driftwood-heart']); // the first of the six, now in the Cove
     await tap(b, 'Next');
   });
 

@@ -24,7 +24,7 @@ function idleLink<E, V>(gameId: ArcadeGameId, variantId: string, bestOf: 1 | 3 |
  * series. Leaving the component leaves the link. One link per game may be mounted at a time.
  */
 export function useVersusLink<E, V>(opts: VersusLinkOpts): VersusLink<E, V> {
-  const { gameId, variantId, bestOf = 1, rulesVersion = 1 } = opts;
+  const { gameId, variantId, bestOf = 1, rulesVersion = 1, soloRuns = true } = opts;
   const { meId, partnerId } = useKit();
   const [comfort] = useComfort(gameId);
   const level = useRef(comfort);
@@ -35,9 +35,9 @@ export function useVersusLink<E, V>(opts: VersusLinkOpts): VersusLink<E, V> {
 
   const engine = useMemo(
     () => (meId && partnerId
-      ? new LinkEngine<E, V>({ gameId, variantId, bestOf, rulesVersion, me: meId, partner: partnerId, comfort: () => level.current })
+      ? new LinkEngine<E, V>({ gameId, variantId, bestOf, rulesVersion, soloRuns, me: meId, partner: partnerId, comfort: () => level.current })
       : null),
-    [meId, partnerId, gameId, variantId, bestOf, rulesVersion],
+    [meId, partnerId, gameId, variantId, bestOf, rulesVersion, soloRuns],
   );
   useEffect(() => {
     if (!engine) return undefined;

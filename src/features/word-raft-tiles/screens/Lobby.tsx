@@ -54,7 +54,7 @@ export function Lobby() {
 
   return (
     <Screen title={copy.title} actions={<IconButton label={copy.menu.howTo} icon={CircleHelp} onClick={howTo.show} />}>
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
         {!online && <Chip icon={CloudOff}>{text.offline}</Chip>}
         {loading && empty ? <Skeleton variant="card" height={110} /> : empty ? (
           <div className="pt-4">

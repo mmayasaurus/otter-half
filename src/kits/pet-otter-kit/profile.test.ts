@@ -105,6 +105,22 @@ describe('first writes', () => {
     await saveLook({ coat: 'midnight' });
     expect(mine()).toMatchObject({ name: 'Kombu', look: { coat: 'midnight', bibSeed: 'me' } });
   });
+  it('create waits once, not three times, on a connection that hangs', async () => {
+    vi.useFakeTimers();
+    const { load, refresh } = fake.db;
+    const never = (): Promise<never> => new Promise(() => undefined);
+    Object.assign(fake.db, { load: never, refresh: never });
+    fake.state.reachable = false;
+    try {
+      let made: unknown;
+      void createOtter({ ...defaultDraft('me'), name: 'Kombu' }).then((p) => { made = p; });
+      await vi.advanceTimersByTimeAsync(4100);
+      expect(made).toMatchObject({ name: 'Kombu' });
+    } finally {
+      Object.assign(fake.db, { load, refresh });
+      vi.useRealTimers();
+    }
+  });
   it('create keeps an otter my other phone has just made', async () => {
     await createOtter({ ...defaultDraft('me'), name: 'Kombu' });
     await setGrowth('me', 30);

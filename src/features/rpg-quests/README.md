@@ -44,8 +44,7 @@ are quest documents of `rpg-save`. `contract.test.ts` holds what the hub may rea
 ## Known gaps
 
 - Jobs about traders and caches are not drawn: those stops leave no line in the Yarn (`docs/requests/rpg-quests--trader-cache-yarn.md`).
-- No cooking jobs: the engine has no such goal (`docs/requests/rpg-quests--cook-goal.md`). Fishing jobs appear with `rpg-fishing`.
-- Entries in the folder open the Yarn once `rpg-chronicle` is in the build.
+- No cooking jobs: the engine has no such goal (`docs/requests/rpg-quests--cook-goal.md`).
 - No shipped pack uses "one finds it, the other returns it" or a step with its own reward; both are covered by unit tests only.
 
 ## Later, in this order

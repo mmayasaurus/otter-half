@@ -30,7 +30,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, l
     await autoplay(a, { pace: 260 });
     await autoplay(b, { pace: 620 });
     await see(a, 'sd-sitout');
-    await id(a, 'sd-sitout').click();
+    await id(a, 'sd-sitout').getByRole('button').click();
     await id(a, 'sd-sit-thumb-type').getByRole('switch').click();
     await shot('sit-outs', { only: 'a', settle: 700 });
     await a.keyboard.press('Escape');
@@ -91,7 +91,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, l
     expect(new Set(halves.map((d) => d.data.sid)).size).toBe(1);
     expect(halves.map((d) => Object.keys(d.data.rounds).length)).toEqual([rounds, rounds]);
     for (const page of [a, b]) {
-      const posts = (await docs(page, 'core.activity')).filter((d) => JSON.stringify(d.data).includes('best of five in Splash Duels'));
+      const posts = (await docs(page, `core.activity.${new Date().toISOString().slice(0, 7)}`)).filter((d) => JSON.stringify(d.data).includes('best of five in Splash Duels'));
       expect(posts.length).toBe(1);
       await id(page, 'sd-done').click();
       await see(page, 'sd-recent');

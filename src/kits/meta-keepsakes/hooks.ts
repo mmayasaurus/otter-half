@@ -16,6 +16,13 @@ export function useStat(name: string, view: StatView = 'raft'): number {
   return viewStat(world.read(name), view, world.who.members, world.who.me, view === 'mine' ? world.readPrivate(name) : 0);
 }
 
+const NONE: readonly string[] = [];
+
+/** Ids of the modules either partner has tried, without who or when. Empty while loading. */
+export function useTriedModules(): readonly string[] {
+  return useWorld()?.tried ?? NONE;
+}
+
 export function useKeystone(id: string): KeystoneProgress {
   const world = useWorld();
   const { core: { registry } } = useLogbook();

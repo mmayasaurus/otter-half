@@ -266,7 +266,7 @@ export function tidyAnswer(value: AnswerValue): AnswerValue {
   return (note ? { ...rest, note } : rest) as AnswerValue;
 }
 
-/** Human-readable copy of a choice at answer time; '' for text forms. */
+/** Human-readable copy of a choice at answer time; '' for text forms. It may hold {partner} / {me}: see labelText. */
 export function labelOf(prompt: PromptShape, value: AnswerValue | null | undefined): string {
   if (value == null) return '';
   switch (value.form) {
@@ -285,12 +285,20 @@ export function labelOf(prompt: PromptShape, value: AnswerValue | null | undefin
   }
 }
 
+/** The author of an answer and the person they call their partner. */
+export interface AuthorNames { me: string; partner: string }
+
+/** A saved label with its names filled in, as its author meant it: "After {partner}" by Sam reads "After Robin". */
+export function labelText(label: string, author: AuthorNames): string {
+  return fill(label, { me: author.me, partner: author.partner });
+}
+
 /** Every word of an answer, for search: text, label and note. */
-export function answerWords(a: TideAnswer | null | undefined): string {
+export function answerWords(a: TideAnswer | null | undefined, author: AuthorNames): string {
   if (!a || a.form === 'in-person' || !a.value) return a?.form === 'in-person' ? 'saved for in person' : '';
   const v = a.value;
   const text = v.form === 'text' || v.form === 'finish' ? v.text : '';
-  return [text, a.label, noteOf(v) ?? ''].filter(Boolean).join(' ');
+  return [text, labelText(a.label, author), noteOf(v) ?? ''].filter(Boolean).join(' ');
 }
 
 export function truncate(s: string, max: number): string {
@@ -298,12 +306,23 @@ export function truncate(s: string, max: number): string {
   return chars.length <= max ? chars.join('') : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
 }
 
+/** Like truncate, but it lets go at a word: for questions, which read badly when cut inside one. */
+export function excerpt(s: string, max: number): string {
+  const cut = truncate(s, max);
+  if (!cut.endsWith('…') || cut === s) return cut;
+  const flat = s.replace(/\s+/g, ' ').trim();
+  const kept = cut.slice(0, -1);
+  if (/\s/.test(flat.charAt(kept.length))) return cut;
+  const space = kept.lastIndexOf(' ');
+  return space > kept.length / 2 ? `${kept.slice(0, space).replace(/[\s,;:–-]+$/, '')}…` : cut;
+}
+
 /** One line for a keepsake side or a history snippet: the text or the label, cut to `max` characters. */
-export function sideLine(a: TideAnswer | null | undefined, max = 140): string {
+export function sideLine(a: TideAnswer | null | undefined, author: AuthorNames, max = 140): string {
   if (!a) return '';
   if (a.form === 'in-person') return 'Saved for in person';
   const v = a.value;
-  const text = v && (v.form === 'text' || v.form === 'finish') ? v.text : a.label;
+  const text = v && (v.form === 'text' || v.form === 'finish') ? v.text : labelText(a.label, author);
   return truncate(text, max);
 }
 
@@ -402,11 +421,44 @@ export function widgetState(i: WidgetInput): WidgetState {
   const at = parseClock(i.deliverAt);
   const due = at === null || i.minutesNow >= at;
   if (i.invite && due) {
-    const quote = today && today.depth < 3 && today.promptText ? truncate((i.render ?? ((t: string) => t))(today.promptText), 60) : undefined;
+    const quote = today && today.depth < 3 && today.promptText ? excerpt((i.render ?? ((t: string) => t))(today.promptText), 60) : undefined;
     return { ...base, kind: 'invite', text: 'A new question washed up', sub: quote };
   }
   const next = !due && i.deliverAt ? `Next one around ${i.deliverAt}` : undefined;
   return { ...base, kind: 'idle', text: 'Tide Question', sub: next ?? countLine };
+}
+
+// ── Home's Today row ───────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Today's state for Home, or null while there is nothing to say: nobody has answered, and it is either before my
+ * delivery time or I switched the invitation off. Home counts everything but 'open' as complete.
+ */
+export function todayState(i: Pick<WidgetInput, 'days' | 'me' | 'partner' | 'today' | 'minutesNow' | 'deliverAt' | 'invite'>): 'open' | 'saved-for-partner' | 'done' | null {
+  const today = i.days.find((d) => d.day === i.today);
+  const phase = today && resolveDay(today).promptId ? phaseOf(today, i.me, i.partner) : 'fresh';
+  if (phase === 'ready' || phase === 'open') return 'done';
+  if (phase === 'mine-only' || phase === 'mine-sent') return 'saved-for-partner';
+  if (phase === 'theirs-only' || phase === 'theirs-sent') return 'open';
+  const at = parseClock(i.deliverAt);
+  return i.invite && (at === null || i.minutesNow >= at) ? 'open' : null;
+}
+
+// ── notices ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const NOTICE_RE = /^us-tide-question:(in|ahead|ready):(\d{4}-\d{2}-\d{2})(?::|$)/;
+
+/**
+ * The notices in my inbox that no longer say anything true: "add yours whenever" once mine is in, "ready to open"
+ * once I have looked. An answer sealed offline can bring its notice in long after I sealed mine.
+ */
+export function staleNotices(keys: readonly (string | null | undefined)[], byId: ReadonlyMap<LocalDay, TideDay>, me: MemberId): string[] {
+  return keys.filter((key): key is string => {
+    const m = NOTICE_RE.exec(key ?? '');
+    const d = m && byId.get(m[2]);
+    if (!d) return false;
+    return m[1] === 'ready' ? !!d.seen[me] : !!d.pairedAt || effectiveMark(d, me) !== null;
+  });
 }
 
 // ── drafts ─────────────────────────────────────────────────────────────────────────────────────────────────

@@ -70,6 +70,21 @@ export const FAMILY_ART: Record<FamilyId, FamilyArt> = {
         { d: 'M28.500 15C26.500 20 25 24 24.500 25M35.500 15C37.500 20 39 24 39.500 25M25 32.500V39M39 32.500V39', k: 'shade', w: 1.8 },
         { d: 'M23.500 34.500Q32 38 41 34.500', k: 'detail', w: 2.6 },
       ],
+      // Page 112.
+      leaf: [
+        { d: 'M18 12L22 13.500L25 11.500H38L46 19.500V47L42 45.500L38 47.500L33 45.500L28 47.500L23 45.500L18 47Z', k: 'detail', o: true },
+        { d: 'M38 11.500V19.500H46Z', k: 'body' },
+        { d: 'M22.500 36H41M22.500 40.500H36', k: 'body', w: 2.2 },
+        { d: 'M23 19.500H33', k: 'body', w: 2.2 },
+      ],
+      // Has a return address. Is not going to it.
+      trunk: [
+        { d: 'M26 16C26 9.500 37 9.500 37 16', k: 'detail', w: 3, o: true },
+        { d: 'M16 15H47C50 15 52 17 52 20V46C52 48.500 50 50 47 50H16C13 50 11 48.500 11 46V20C11 17 13 15 16 15Z', k: 'body' },
+        { d: 'M17 16V49M46.500 16V49', k: 'detail', w: 3.6 },
+        { d: 'M12 34H51', k: 'shade', w: 2.4 },
+        { d: 'M28 32H36V40H28Z', k: 'detail', o: true },
+      ],
     },
     defaultVariant: 'sock',
   },

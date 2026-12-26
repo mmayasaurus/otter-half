@@ -1,10 +1,10 @@
 // Locals: one shape per species, four borrowed extras, four tints. Plus the hooded islander nobody has drawn yet.
-import { dot, puffin } from './cast';
+import { dot, puffin, turtle } from './cast';
 import type { Person } from './cast';
 import type { Part } from './rig';
 import type { FolkSpecies } from './types';
 
-export const FOLK: Partial<Record<FolkSpecies, Person>> = {
+export const FOLK: Record<FolkSpecies, Person> = {
   urchin: {
     torso: [],
     head: [
@@ -55,6 +55,53 @@ export const FOLK: Partial<Record<FolkSpecies, Person>> = {
     neck: [32, 58], eyes: { x1: 25, x2: 39, y: 28.5 }, blush: 'second',
     wear: { neck: [32, 47, 17], top: [32, 36, 9] },
   },
+  newt: {
+    torso: [
+      { d: 'M16 60C11 60 11 54 14 51C19 46 25 45 32 45C39 45 45 46 50 51C53 54 53 60 48 60Z', k: 'body' },
+      { d: 'M24 60C24 54 27 51 32 51C37 51 40 54 40 60Z', k: 'second' },
+    ],
+    head: [
+      { d: 'M14 27L4 20M12 33L2 32M14 39L5 44M50 27L60 20M52 33L62 32M50 39L59 44', k: 'second', w: 4.6, o: true },
+      { d: 'M23 19C23 12 27 14 28 8C31 11 33 11 36 8C37 14 41 12 41 19Z', k: 'second', o: true },
+      { d: 'M32 15C46 15 54 23 54 33C54 43 45 49 32 49C19 49 10 43 10 33C10 23 18 15 32 15Z', k: 'body' },
+      { d: 'M17 39C24 45 40 45 47 39M30 35V35.500M34 35V35.500', k: 'ink', w: 1.5 },
+      { d: `${dot(31, 20.5, 1.7)}${dot(37, 22.5, 1.3)}${dot(26, 22.8, 1.2)}`, k: 'second' },
+    ],
+    neck: [32, 48], eyes: { x1: 20, x2: 44, y: 30 }, blush: 'second',
+    wear: { neck: [32, 48.5, 15], top: [32, 17, 11] },
+  },
+  seal: {
+    torso: [
+      { d: 'M12 60C7 60 7 53 10 49C15 42 21 40 32 40C43 40 49 42 54 49C57 53 57 60 52 60Z', k: 'body' },
+      { d: 'M22 60C22 53 26 50 32 50C38 50 42 53 42 60Z', k: 'second' },
+    ],
+    head: [
+      { d: 'M12 32C12 18 20 10 32 10C44 10 52 18 52 32C52 43 44 48 32 48C20 48 12 43 12 32Z', k: 'body' },
+      { d: 'M21 35C21 29 29 29 32 32.500C35 29 43 29 43 35C43 41 36 43 32 40C28 43 21 41 21 35Z', k: 'second' },
+      { d: `M28.500 30.500C28.500 28 35.500 28 35.500 30.500C35.500 33 32 34.500 32 34.500C32 34.500 28.500 33 28.500 30.500Z${dot(25.5, 36, 0.8)}${dot(38.5, 36, 0.8)}`, k: 'ink' },
+      { d: 'M18.500 36L9 34.500M18.500 39L10 41M45.500 36L55 34.500M45.500 39L54 41', k: 'ink', w: 1.2 },
+      { d: `${dot(27, 15.5, 1.6)}${dot(32.5, 14, 1.3)}${dot(37, 16, 1.8)}`, k: 'second' },
+    ],
+    neck: [32, 47], eyes: { x1: 22, x2: 42, y: 25.5, r: 2.7 }, blush: 'second',
+    wear: { neck: [32, 48, 17], top: [32, 12, 13] },
+  },
+  // Brings a light. Would rather not say whose.
+  angler: {
+    torso: [
+      { d: 'M9 45C1 40 0 50 4 55C8 57 11 54 13 51ZM55 45C63 40 64 50 60 55C56 57 53 54 51 51Z', k: 'second', o: true },
+    ],
+    head: [
+      { d: 'M33 20C33 8 40 3 49 7', k: 'body', w: 3.2, o: true },
+      { d: dot(52, 10, 5), k: 'second', o: true },
+      { d: 'M32 17C47 17 56 26 56 39C56 52 46 60 32 60C18 60 8 52 8 39C8 26 17 17 32 17Z', k: 'body' },
+      { d: 'M14 45C22 48.500 42 48.500 50 45C47 53 41 57 32 57C23 57 17 53 14 45Z', k: 'second' },
+      { d: 'M21 46C20.500 40 25.500 39 27.500 46.800ZM36.500 46.800C38.500 39 43.500 40 43 46Z', k: 'paper', o: true },
+      { d: 'M12 42.500C20 48 44 48 52 42.500', k: 'ink', w: 1.8 },
+    ],
+    neck: [32, 58], eyes: { x1: 22, x2: 42, y: 30 }, blush: 'second',
+    wear: { neck: [32, 53, 19], top: [32, 19, 11] },
+  },
+  turtle: { ...turtle(), blush: 'prop', wear: { neck: [32, 45, 14], top: [32, 13, 11] } },
 };
 
 /** Someone this build has not met: a rounded hood and two kind dots. */

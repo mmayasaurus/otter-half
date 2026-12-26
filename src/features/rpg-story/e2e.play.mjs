@@ -49,8 +49,8 @@ export default async function ({ a, b, shot, step, expect, open, reload, log }) 
   const pullThrough = async (p, last) => {
     for (let i = 0; i < 40; i++) {
       if (await last.first().isVisible()) return;
-      const pull = p.getByTestId('pull');
-      if ((await pull.isVisible()) && (await pull.getAttribute('aria-pressed')) === 'false') await pull.click({ timeout: 1500 }).catch(() => undefined);
+      const idle = p.locator('[data-testid="pull"][aria-pressed="false"]'); // asked in one go: it may be gone a moment later
+      if (await idle.isVisible()) await idle.click({ timeout: 1500 }).catch(() => undefined);
       await p.waitForTimeout(500);
     }
     await expect(last.first()).toBeVisible();

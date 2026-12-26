@@ -79,7 +79,8 @@ export type OccLookup =
   | { status: 'redirect'; path: string }
   | { status: 'missing' };
 
-export function useOcc(eventId: string, occDay: LocalDay | null): OccLookup {
+/** `first`: opened through the plan's own ref, which for a former one-off means the day it had then. */
+export function useOcc(eventId: string, occDay: LocalDay | null, first = false): OccLookup {
   const { events, exceptions, today, loading } = useCalendar();
   return useMemo<OccLookup>(() => {
     const ev = events.find((e) => e.id === eventId);
@@ -90,9 +91,10 @@ export function useOcc(eventId: string, occDay: LocalDay | null): OccLookup {
     if (occ) return { status: 'found', occ };
     if (!ev.data.repeat) return { status: 'redirect', path: routes.event(eventId) };
     if (occDay && exc?.data.cancelled && exc.data.deletedAt == null) return { status: 'removed', eventId, occDay };
+    if (first && !occDay && ev.data.firstRef) return { status: 'redirect', path: routes.event(eventId, ev.data.day) };
     const next = nextOccDay(ev, exceptions, today);
     return next && next !== occDay ? { status: 'redirect', path: routes.event(eventId, next) } : { status: 'missing' };
-  }, [events, exceptions, today, loading, eventId, occDay]);
+  }, [events, exceptions, today, loading, eventId, occDay, first]);
 }
 
 /** Re-renders every half minute, for "in 25 min" and "has it ended". */

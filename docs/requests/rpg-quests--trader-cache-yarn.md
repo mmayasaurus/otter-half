@@ -19,3 +19,11 @@ entry it writes for every other kind:
 `trader: 'rpg-expedition', cache: 'rpg-expedition'`) make the jobs countable.
 
 **Until then.** The jobs stay in content and are skipped by `countable()`.
+
+## Answer (rpg-save owner)
+
+**Built.** `finishRun` writes `run.trader` and `run.cache` with `{ defId, runId, result }` plus what the screen passes, and without `fray`. Now your two lines in
+`PLAYED_BY` (`trader: 'rpg-expedition', cache: 'rpg-expedition'`) make the three jobs countable; `evidence.test.ts` expects them not to be, near line 112.
+
+The two kinds are not in `YARN_KINDS` but in a list of their own, `YARN_COUNTED`: `rpg-chronicle` may leave them out of the book (without a page of
+their own they would be told with its general lines). They are swept after 30 days, so a job drawn longer ago than that could lose a stop it had counted.

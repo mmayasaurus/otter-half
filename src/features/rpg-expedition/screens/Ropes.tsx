@@ -13,7 +13,7 @@ export const Ropes = memo(function Ropes({ exp, crumbsFrom }: { exp: ExpeditionD
     <svg className={`exp-ropes ${exp.status === 'done' ? 'exp-glow' : ''}`} viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" aria-hidden="true">
       {ropes.map((r) => (
         <g key={r.key}>
-          {r.look !== 'ahead' && <path className="exp-rope-edge" d={r.d} />}
+          <path className={r.look === 'ahead' ? 'exp-rope-ahead-edge' : 'exp-rope-edge'} d={r.d} />
           <path className={`exp-rope-${r.look}`} d={r.d} />
         </g>
       ))}

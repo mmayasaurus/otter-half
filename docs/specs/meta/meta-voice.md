@@ -178,7 +178,7 @@ export const GLOSSARY: readonly GlossaryEntry[];
 export interface GlossaryEntry { id: TermId; term: string; plain: string; meaning: string; owner: string; strict: boolean }
 
 // lint (pure; safe in tests and in dev builds)
-export function lintCopy(strings: Record<string, string>, opts?: LintOpts): CopyIssue[];
+export function lintCopy(strings: Record<string, string>, opts?: LintOpts): CopyIssue[]; // opts.quoted: words the couple chose, left out
 export function lintShape(strings: Record<string, string>): ShapeIssue[];
 export function assertCopy(kind: 'notice' | 'feed' | 'toast', text: string, names?: string[]): void; // dev and test only
 export const RULE_HINT: Readonly<Record<CopyRule | ShapeRule, string>>; // one-line "how to fix"

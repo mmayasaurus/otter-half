@@ -87,4 +87,8 @@ describe('solveRack', () => {
     expect(found.maxScore).toBe(TRACE_SCORE(5) + TRACE_SCORE(4) + 3 * TRACE_SCORE(3));
     expect(found.maxCommonScore).toBe(TRACE_SCORE(5) + TRACE_SCORE(4));
   });
+  it('drops the plurals and tenses of denied words too, not their look-alikes', () => {
+    const tiny = smallDictionary({ words: ['nopes', 'pens', 'penoh'], common: ['pen'], denied: ['nope'] });
+    expect(solveRack(tiny, { gen: 1, letters: [...'penohs'] }, 3).all).toEqual(['penoh', 'pens', 'pen']);
+  });
 });

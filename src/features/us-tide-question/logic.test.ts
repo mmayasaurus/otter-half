@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { AnswerValue } from '@/kits/us-prompt-kit';
 import { fixture } from './fixtures';
 import {
-  answerWords, cleanTeaser, diffDays, earnsPearl, effectiveMark, fill, isDayKey, isKept, keepable, labelOf,
+  answerWords, cleanTeaser, diffDays, earnsPearl, effectiveMark, excerpt, fill, isDayKey, isKept, keepable, labelOf,
   marksFor, milestoneFor, normDay, normalize, parseClock, pearlDayFor, phaseOf, pickLine, resolveDay, rowPill,
   searchDays, shelfOf, shelve, sideLine, swapState, tidyAnswer, togetherCount, truncate, usedPromptIds,
-  validateAnswer, widgetState,
+  labelText, staleNotices, todayState, validateAnswer, widgetState,
 } from './logic';
 import type { WidgetInput } from './logic';
-import { attemptPairId, newDay, pairIdOf } from './model';
+import { attemptPairId, newDay, notifyKeys, pairIdOf } from './model';
 import type { Mark, TideAnswer, TideDay } from './model';
 
 const A = 'mem-a';
@@ -328,20 +328,47 @@ describe('labelOf', () => {
 });
 
 describe('answer lines', () => {
+  const names = { me: 'Robin', partner: 'Sam' };
   const textA: TideAnswer = { v: 1, promptId: 'fx-004', form: 'text', value: { form: 'text', text: 'The Long Tuesday' }, label: '' };
   const pickA: TideAnswer = { v: 1, promptId: 'fx-002', form: 'pick-one', value: { form: 'pick-one', pick: 0, note: 'crisps forever' }, label: 'Something salty' };
   const inPerson: TideAnswer = { v: 1, promptId: 'fx-004', form: 'in-person', value: null, label: '' };
   it('gives one line per side', () => {
-    expect(sideLine(textA)).toBe('The Long Tuesday');
-    expect(sideLine(pickA)).toBe('Something salty');
-    expect(sideLine(inPerson)).toBe('Saved for in person');
-    expect(sideLine({ ...textA, value: { form: 'text', text: 'x'.repeat(300) } }).length).toBe(140);
+    expect(sideLine(textA, names)).toBe('The Long Tuesday');
+    expect(sideLine(pickA, names)).toBe('Something salty');
+    expect(sideLine(inPerson, names)).toBe('Saved for in person');
+    expect(sideLine({ ...textA, value: { form: 'text', text: 'x'.repeat(300) } }, names).length).toBe(140);
     expect(truncate('a  b\n c', 10)).toBe('a b c');
   });
-  it('collects every word for search', () => {
-    expect(answerWords(pickA)).toBe('Something salty crisps forever');
-    expect(answerWords(null)).toBe('');
+  it('cuts a question between words, and one endless word where it must', () => {
+    expect(excerpt('Sunrise or sunset?', 60)).toBe('Sunrise or sunset?');
+    expect(excerpt("What's one small thing you'd do over from today, just for fun?", 56)).toBe("What's one small thing you'd do over from today, just…");
+    expect(excerpt('one two three', 8)).toBe('one two…');
+    expect(excerpt('x'.repeat(80), 60)).toHaveLength(60);
   });
+  it('collects every word for search', () => {
+    expect(answerWords(pickA, names)).toBe('Something salty crisps forever');
+    expect(answerWords(null, names)).toBe('');
+  });
+  it('fills the names of a label from its author’s side, and never touches typed words', () => {
+    const boat: TideAnswer = { ...pickA, value: { form: 'pick-one', pick: 3, note: 'like {partner} says' }, label: 'After {partner}' };
+    expect(sideLine(boat, names)).toBe('After Sam');
+    expect(sideLine(boat, { me: 'Sam', partner: 'Robin' })).toBe('After Robin');
+    expect(answerWords(boat, names)).toBe('After Sam like {partner} says');
+    expect(sideLine({ ...textA, value: { form: 'text', text: '{partner}!' } }, names)).toBe('{partner}!');
+  });
+  it('leaves no token in any label of the shipped daily deck', async () => {
+    const { listPacks, listPrompts, prepare } = await import('@/kits/us-prompt-kit');
+    await prepare(['daily']);
+    let withToken = 0;
+    for (const p of listPacks('daily').flatMap((pack) => listPrompts(pack.id))) {
+      const labels = [...(p.options ?? []), p.slider?.left ?? '', p.slider?.right ?? ''];
+      for (const l of labels) {
+        if (/\{\w+\}/.test(l)) withToken++;
+        expect(labelText(l, names), p.id).not.toMatch(/\{\w+\}/);
+      }
+    }
+    expect(withToken).toBeGreaterThan(0);
+  }, 60_000);                                        // loads the whole prompt kit
   it('keeps only Splash and Wade pairs with two written answers', () => {
     expect(keepable(day('a', 'fx-004'), textA, textA)).toBe(true);
     expect(keepable(day('a', 'fx-010'), textA, textA)).toBe(false);
@@ -430,5 +457,43 @@ describe('widgetState', () => {
     expect(parseClock('07:30')).toBe(450);
     expect(parseClock('24:00')).toBeNull();
     expect(parseClock(null)).toBeNull();
+  });
+});
+
+describe('todayState', () => {
+  const at = { me: A, partner: B, today: '2026-12-20', minutesNow: 600, deliverAt: null, invite: true };
+  const mark = (over: Partial<Mark> = {}): Mark => ({ p: 'fx-004', at: 1, on: '2026-12-20', ...over });
+  const d = (answered: TideDay['answered'], over: Partial<TideDay> = {}): TideDay => ({ ...newDay('2026-12-20', fixture('fx-004')), answered, ...over });
+  it('is open until I answer, saved while only mine is in, done once both are', () => {
+    expect(todayState({ ...at, days: [] })).toBe('open');
+    expect(todayState({ ...at, days: [d({})] })).toBe('open');
+    expect(todayState({ ...at, days: [d({ [B]: mark() })] })).toBe('open');
+    expect(todayState({ ...at, days: [d({ [A]: mark() })] })).toBe('saved-for-partner');
+    expect(todayState({ ...at, days: [d({ [A]: mark(), [B]: mark({ at: 2 }) })] })).toBe('done');
+    expect(todayState({ ...at, days: [d({ [B]: mark() }, { pairedAt: 3, seen: { [A]: 4 } })] })).toBe('done');
+  });
+  it('invites from my delivery time on, and not at all with the invitation off', () => {
+    expect(todayState({ ...at, days: [], deliverAt: '18:00' })).toBeNull();
+    expect(todayState({ ...at, days: [], deliverAt: '09:30' })).toBe('open');
+    expect(todayState({ ...at, days: [], invite: false })).toBeNull();
+    expect(todayState({ ...at, days: [d({ [B]: mark() })], invite: false })).toBe('open');
+  });
+});
+
+describe('staleNotices', () => {
+  const DAY = '2026-12-20';
+  const mark: Mark = { p: 'fx-004', at: 1, on: DAY };
+  const map = (over: Partial<TideDay>) => new Map([[DAY, { ...newDay(DAY, fixture('fx-004')), ...over }]]);
+  const keys = [notifyKeys.in(DAY, B), notifyKeys.ahead(DAY, B), notifyKeys.ready(DAY)];
+  it('"add yours" stands until mine is in, however late it arrived', () => {
+    expect(staleNotices(keys, map({ answered: { [B]: mark } }), A)).toEqual([]);
+    expect(staleNotices(keys, map({ answered: { [A]: mark, [B]: { ...mark, at: 0 } } }), A)).toEqual(keys.slice(0, 2));
+  });
+  it('"ready to open" stands until I have looked', () => {
+    expect(staleNotices(keys, map({ pairedAt: 5 }), A)).toEqual(keys.slice(0, 2));
+    expect(staleNotices(keys, map({ pairedAt: 5, seen: { [A]: 6 } }), A)).toEqual(keys);
+  });
+  it('leaves other items and unknown days alone', () => {
+    expect(staleNotices([undefined, 'us-jar:in:x', notifyKeys.in('2026-01-01', B)], map({ pairedAt: 5 }), A)).toEqual([]);
   });
 });

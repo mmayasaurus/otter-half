@@ -1,6 +1,6 @@
 // isDue, the rhythm score and beads (spec 4.10, 4.11). Pure: entries, days and rest days are passed in.
 import { COVE } from '../constants';
-import type { Bead, CareEntry, CareItem, LocalDay, MemberId } from '../types';
+import type { Bead, CareEntry, CareItem, LocalDay, MemberId, PauseSpan } from '../types';
 import { addDays, diffDays, localDayOf, mondayOf, sundayOf, weekdayOf } from './dates';
 
 /** Extra context the pure functions cannot read from the item alone. All optional. */
@@ -9,6 +9,8 @@ export interface DueCtx {
   viewer?: MemberId;
   /** The item's creation day on the viewer's calendar. Default: the device-local day of `createdAt`. */
   createdDay?: LocalDay;
+  /** Quiet days of pauses that are over (`pausedDays`). `pausedFrom`..`pausedUntil` of the item itself counts anyway. */
+  paused?: ReadonlySet<LocalDay>;
 }
 
 /** Entries that belong to an item: `refId` is the item's id or one it had before a privacy change. */
@@ -35,6 +37,49 @@ export function pausedUntilOf(item: CareItem, viewer?: MemberId): LocalDay | und
   const own = viewer ? item.per?.[viewer]?.pausedUntil : undefined;
   if (own && item.pausedUntil) return own > item.pausedUntil ? own : item.pausedUntil;
   return own ?? item.pausedUntil;
+}
+
+type Pausing = Pick<CareItem, 'pausedUntil' | 'pausedFrom' | 'pauses'>;
+/** Older items do not say when their pause began: then nothing before `today` is taken for a quiet day. */
+const spanOf = (p: Pausing | undefined, today: LocalDay): PauseSpan[] =>
+  (p?.pausedUntil ? [{ from: p.pausedFrom ?? today, until: p.pausedUntil }] : []);
+const partsOf = (item: CareItem, viewer?: MemberId): (Pausing | undefined)[] => [item, viewer ? item.per?.[viewer] : undefined];
+
+function pauseCheck(item: CareItem, viewer: MemberId | undefined, today: LocalDay, ctx?: DueCtx): (d: LocalDay) => boolean {
+  const spans = partsOf(item, viewer).flatMap((p) => spanOf(p, today));
+  return (d) => spans.some((s) => s.from <= d && d < s.until) || (ctx?.paused?.has(d) ?? false);
+}
+/** Every day in [from, to] this item was paused for `viewer`, earlier pauses included. */
+export function pausedDays(item: CareItem, viewer: MemberId | undefined, from: LocalDay, to: LocalDay): Set<LocalDay> {
+  const out = new Set<LocalDay>();
+  for (const s of partsOf(item, viewer).flatMap((p) => [...(Array.isArray(p?.pauses) ? p.pauses : []), ...spanOf(p, to)])) {
+    for (let d = s.from > from ? s.from : from; d < s.until && d <= to; d = addDays(d, 1)) out.add(d);
+  }
+  return out;
+}
+/**
+ * The pause fields to store when `pausedUntil` becomes `until` (spec 4.11). A new pause begins today, a longer one keeps its
+ * first day, and one that is over (or ended early) moves to `pauses`, so its days stay known.
+ */
+export function pauseNote(before: Pausing | undefined, until: LocalDay | undefined, today: LocalDay): Pick<CareItem, 'pausedFrom' | 'pauses'> {
+  const past = Array.isArray(before?.pauses) ? before.pauses : [];
+  const was = before?.pausedUntil;
+  const running = was !== undefined && today < was;
+  if (running && until !== undefined && today < until) return { pausedFrom: before?.pausedFrom ?? today, pauses: before?.pauses };
+  if (was !== undefined && was === until) return { pausedFrom: before?.pausedFrom, pauses: before?.pauses };
+  const from = before?.pausedFrom;
+  const end = running ? today : was;
+  const all = from !== undefined && end !== undefined && from < end ? [...past, { from, until: end }] : past;
+  const kept: PauseSpan[] = [];
+  for (const s of all) {
+    const near = kept.at(-1);
+    if (near && s.from <= near.until) near.until = s.until > near.until ? s.until : near.until;
+    else kept.push({ ...s });
+  }
+  return {
+    pausedFrom: until !== undefined && today < until ? today : undefined,
+    pauses: kept.length ? kept.slice(-COVE.pausesKept) : undefined,
+  };
 }
 export const createdDayOf = (item: CareItem, ctx?: DueCtx): LocalDay => ctx?.createdDay ?? localDayOf(item.createdAt);
 
@@ -89,8 +134,8 @@ const ANYTIME_ALPHA = Math.pow(0.5, 1 / COVE.rhythmAnytimeHalfLife);
 const round3 = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
 
 /**
- * How settled an item is, 0..1: exponential smoothing over opportunities with a half-life of 13. Rest days and
- * paused days are frozen; today never counts against. There is no counter and no reset.
+ * How settled an item is, 0..1: exponential smoothing over opportunities with a half-life of 13. Rest days are frozen,
+ * paused days too unless something was done on them; today never counts against. There is no counter and no reset.
  */
 export function rhythm(entries: CareEntry[], item: CareItem, day: LocalDay, restDays?: ReadonlySet<LocalDay>, ctx?: DueCtx): number {
   const mine = entriesFor(item, entries);
@@ -104,8 +149,7 @@ export function rhythm(entries: CareEntry[], item: CareItem, day: LocalDay, rest
   const earliest = addDays(day, -COVE.rhythmLookbackDays);
   const start = created > earliest ? created : earliest;
   if (start > day) return 0;
-  const paused = pausedUntilOf(item, viewer);
-  const frozen = (d: LocalDay): boolean => (restDays?.has(d) ?? false) || (paused !== undefined && d < paused);
+  const paused = pauseCheck(item, viewer, day, ctx);
   const n = Math.max(1, s.n ?? 2);
   const times = Math.min(7, Math.max(1, s.times ?? 1));
 
@@ -116,8 +160,9 @@ export function rhythm(entries: CareEntry[], item: CareItem, day: LocalDay, rest
   let weekDone = 0;
 
   for (let d = start; d <= day; d = addDays(d, 1)) {
-    const isFrozen = frozen(d);
-    const isDone = !isFrozen && done.has(d);
+    const resting = restDays?.has(d) ?? false;
+    const isDone = !resting && done.has(d);
+    const isFrozen = resting || (!isDone && paused(d));
     if (!isFrozen) {
       weekActive++;
       if (isDone) {
@@ -156,7 +201,7 @@ export function beadsFor(
 ): Bead[] {
   const mine = entriesFor(item, entries);
   const viewer = viewerOf(item, mine, ctx);
-  const paused = pausedUntilOf(item, viewer);
+  const paused = pauseCheck(item, viewer, day, ctx);
   const byDay = new Map<LocalDay, { full: boolean }>();
   for (const e of mine) {
     const cur = byDay.get(countedDay(e)) ?? { full: false };
@@ -170,7 +215,7 @@ export function beadsFor(
     const hit = byDay.get(d);
     const state: Bead['state'] = hit
       ? (hit.full ? 'done' : 'tiny')
-      : (restDays?.has(d) ?? false) || (paused !== undefined && d < paused) ? 'rest' : 'open';
+      : (restDays?.has(d) ?? false) || paused(d) ? 'rest' : 'open';
     out.push({ day: d, state });
   }
   return out;

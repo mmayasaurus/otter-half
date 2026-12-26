@@ -7,7 +7,7 @@ export type {
 export { CardTooBigError, UnknownItemError, UnknownSetError } from './types';
 
 export { bumpStat, defineKeystones, defineNumbers, defineSet, keepsakes, markOnce, maxStat, readStat } from './instance';
-export { useCards, useKeystone, useKeystones, useLogbookSummary, useSet, useSets, useStat } from './hooks';
+export { useCards, useKeystone, useKeystones, useLogbookSummary, useSet, useSets, useStat, useTriedModules } from './hooks';
 export { ItemTile, KeepsakeCardView, KeystoneBadge, SetProgress } from './components';
 export { KeystoneToastHost, useQuietScreen } from './toasts';
 export { LogbookScreen } from './LogbookScreen';

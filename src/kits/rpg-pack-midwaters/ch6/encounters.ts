@@ -31,7 +31,7 @@ const K = { lootTableId: 'ch6-loot-knotty' };
 export const encounters = [
   enc('ch6-enc-u1', 17, ['le-encore', 'le-encore', 'ch6-le-small-talk']),
   enc('ch6-enc-u2', 17, ['le-same-old', 'le-encore']),
-  enc('ch6-enc-u3', 17, ['le-later', 'le-wind-up-worry', 'le-broken-record']),
+  enc('ch6-enc-u3', 17, ['le-later', 'le-wind-up-worry', 'le-encore']),
   enc('ch6-enc-u4', 17, ['ch6-le-small-talk', 'ch6-le-small-talk', 'le-sulk']),
   enc('ch6-enc-u5', 17, ['le-same-old', 'le-limpet']),
   enc('ch6-enc-u6', 18, ['le-encore', 'le-broken-record', 'ch6-le-small-talk']),

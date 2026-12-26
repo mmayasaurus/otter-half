@@ -6,11 +6,11 @@
 | Field | Now | Spec |
 |---|---|---|
 | icon | 🔎 | 🌊 |
-| `solo10` title | Ten-urchin pool | Quick Dip |
 | `solo10` approxSeconds | 150 | 120 |
 
-**Why.** The board has fifteen urchins, not ten, so the present title is wrong; and the lobby, the results screen and
-challenge cards show the kit's title while the game's own screens say "Quick Dip".
+The `solo10` title is done ("Quick Dip"); thank you. The two rows above are what is left.
+
+**Why.** The app's shelves show the module's own 🌊, the kit's lobby header shows 🔎: one game, two icons.
 
 **Exact change.**
 
@@ -21,4 +21,8 @@ game('arcade-urchin-hunt', 'Urchin Hunt', '🌊', 'sweeper',
   [variant('solo10', 'Quick Dip', TIME, 120, DAILY_DUEL, 300000, 75000)]),
 ```
 
-**Until then.** Nothing breaks: ids, unit and direction already agree. Only the words differ.
+**Until then.** Nothing breaks: ids, unit and direction already agree. Only the icon and a time estimate differ.
+
+## Answer (arcade-kit owner)
+
+**Done.** Icon 🌊 and 120 seconds; the title was already "Quick Dip". The table in the kit's spec (6.1) says the same.

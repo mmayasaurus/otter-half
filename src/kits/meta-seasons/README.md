@@ -161,6 +161,7 @@ only in development builds.
 - The step counter is bumped under two names, `meta-seasons.steps` (this spec) and `meta-seasons.pathSteps` (the Logbook's).
 - `useSeasonPath().open` is also true once any step exists, so the trail does not flicker shut while the reward kit loads.
 - The `path` variable of a `season-step` suggestion is the bare name ("Greenwater"): the recap's own sentences add "path".
+- While somebody is ashore, `season.beat` is not sent to either of you (`hold` port, `shouldHoldAppNotice` of `@/core/days`).
 - The `resolve` port takes a second argument, `'me' | 'both'`: a gift one partner opens clears the notice on both phones.
 - Kind and whose day are chips, not a segmented control: "Anniversary" did not fit at 360 px.
 - `raftday.reveal` has a tag of its own (the spec gives it the tag of the request), because clearing the request on both phones
@@ -170,7 +171,7 @@ only in development builds.
 - Closing a sheet that has an address (`/almanac/days/:id`, `/almanac/tide/:tideId`) is one step back, so it returns to where the
   link was followed from. A bare `/almanac/tide` goes to `/almanac`.
 - "Earlier" sits in the head of the first month, not in a row of its own.
-- Known gap at 200% text on a 360 px phone: long words in a list row still break mid-word, and the header title "The Almanac" is
-  cut. Both come from the core row and header; the row is asked for in `docs/requests/meta-seasons--large-text-row-icon.md`.
+- Known gap at 200% text on a 360 px phone: long words in a list row still break mid-word. That comes
+  from the core row; it is asked for in `docs/requests/meta-seasons--large-text-row-icon.md`.
 - `claim()` and `claimAll()` resolve once the gifts are opened; the wallet may follow a moment later.
 - Nothing from the v1 list or its "cut in this order" list was cut.

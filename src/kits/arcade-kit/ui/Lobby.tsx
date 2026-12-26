@@ -28,7 +28,7 @@ export function DipCard({ view }: { view: DailyView }) {
   const { partner } = usePeople();
   const game = getGame(view.gameId);
   const variant = getVariant(view.gameId, view.variantId);
-  const waiting = !!view.mine && !view.revealed;
+  const waiting = !!view.mine && (!view.revealed || !!view.unopened);
   return (
     <Card tone="play" onClick={() => go(dailyLink(view))} data-testid="ak-dip-card">
       <span className="flex items-center gap-3 text-left">
@@ -39,7 +39,7 @@ export function DipCard({ view }: { view: DailyView }) {
             {view.canPlay && <Badge tone="play" variant="solid">{copy.daily.dipIn}</Badge>}
           </span>
           <span className="block font-display text-lg leading-tight">{copy.daily.card(game.title, variant.title.toLowerCase())}</span>
-          <span className="mt-0.5 block text-sm text-ink-2">{dailyLine(view, partner?.name)}</span>
+          <span className="mt-0.5 block text-sm text-ink-2">{view.unopened ? copy.daily.unopened : dailyLine(view, partner?.name)}</span>
         </span>
       </span>
     </Card>

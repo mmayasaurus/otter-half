@@ -151,6 +151,7 @@ here" only shows when you pass `onExit`. The timer is an offer: Next always work
 with a 0-based index. The buttons stick to the bottom of the screen while a long card scrolls behind them (their backing is
 the page colour), and a deck ignores its buttons for the first 400 ms of a card, so a double tap never skips one or ends
 the deck. In a browser test, wait that long between two presses. `renderExtra(step, index)` fills the slot under the body.
+The otter on a card is the one of whoever holds the phone; `otterMemberId` (on both) names another.
 
 ## Do and don't
 

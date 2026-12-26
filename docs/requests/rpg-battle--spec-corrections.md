@@ -28,3 +28,13 @@ cannot find its encounters.
 **Wanted.** A node that already has a finished `regroup` run opens with `waitUntil = now`.
 
 **Way round.** None: the Together card shows again, and "Don't wait for me" releases it.
+
+## Answer (rpg-save, rpg-content owner)
+
+1. **Declined: `fx0` stays out of the app.** `bundle.test.ts` guards that on purpose, and a development build that knows more chapters than the real one
+   would hide mistakes. Chapter 0 on the bench is the right way round; for tests `@/kits/rpg-content/testing` has the fixture. The two lines in the
+   battle's own spec should name `ch0-enc-loose-threads` and `ch0-enc-harbor-knot`; that file is not mine to edit.
+2. **Built.** A `run.regroup` line now keeps `rounds` and `closest` of `outcome.yarn` (`rounds` also comes from the battle itself). Everything else you pass
+   is left out there, because `best` or `band` in it would read as a result. No change on your side.
+3. **Already there.** `openNode` gives a stop that is in `expedition.paid` `waitUntil = now`. Tests: `runs.test.ts`, "a retried Together moment does
+   not wait a second day". If the Together card still shows on your side, it is not this window; send me the steps.

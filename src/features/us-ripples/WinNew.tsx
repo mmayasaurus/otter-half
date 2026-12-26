@@ -19,7 +19,7 @@ import { selfLine, validWinText } from './wins';
 export function SizePicker({ value, onChange }: { value: WinSize; onChange: (size: WinSize) => void }): ReactElement {
   return (
     <div className="flex flex-col gap-1.5">
-      <SegmentedControl label="How big is it?" value={value} onChange={onChange} options={WIN_SIZES.map((s) => ({ value: s.id, label: s.name, icon: s.emoji }))} />
+      <SegmentedControl label="How big is it?" value={value} onChange={onChange} options={WIN_SIZES.map((s) => ({ value: s.id, label: s.name }))} />
       <p className="text-center text-sm text-ink-2">{COPY.smallCounts}</p>
     </div>
   );

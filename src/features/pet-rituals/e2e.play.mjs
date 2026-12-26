@@ -21,15 +21,15 @@ export default async function play({ a, b, pair, baseUrl, shot, step, expect, go
     /** Nothing may stick out sideways; with large text the page only grows downwards. */
     const sideways = () => a.evaluate(() => Math.max(...[...document.querySelectorAll('body, .oh-screen__body, [role="dialog"], .oh-sheet__body')].map((el) => el.scrollWidth - el.clientWidth)));
     const fits = async (name, seen) => {
-      expect(await sideways(), `${name} fits the width`).toBeLessThanOrEqual(1);
+      // Polled: right after a change of text size the sizes are still on their way.
+      await expect.poll(sideways, { message: `${name} fits the width`, ...slow }).toBeLessThanOrEqual(1);
       await a.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
       await a.waitForTimeout(300);
-      const wide = await sideways();
+      await expect.poll(sideways, { message: `${name} fits the width in large text`, ...slow }).toBeLessThanOrEqual(1);
       if (seen?.scroll) await a.locator(seen.scroll).scrollIntoViewIfNeeded();
       if (seen?.now) await expect(a.locator(seen.now), `${name}: ${seen.now} is in view in large text`).toBeInViewport({ ratio: 0.95 });
       await shot(`${name}-large`);
       await a.evaluate(() => { document.documentElement.style.fontSize = ''; });
-      expect(wide, `${name} fits the width in large text`).toBeLessThanOrEqual(1);
     };
     await step('home, with nobody else on the raft', async () => {
       await expect(a.locator('[data-ritual]')).toHaveCount(3, slow);

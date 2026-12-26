@@ -46,11 +46,20 @@ node scripts/play.mjs table-chess --theme dark --w 360 --h 640
   that is still being played back.
 - **A captured piece under a ghost** is drawn faintly, so that a proposed capture can be read at a glance.
 - **After a mate** the tray says "Checkmate" instead of "Check".
+- **`minViewPx` is 0, not 432.** Just below its threshold the shell's floating caption never settles and the board would change size
+  without end (`docs/requests/table-chess--caption-float-loop.md`). At 360 × 640 the squares are 44 px, and smaller while
+  something takes some of the height: 38 px in offline practice (level chip and a two-line "Offline" strip). Below 40 px, tapping
+  works and dragging is off.
 
 ## Known gaps
 
+- When the history takes over 1.2 s to read, the shell lists the partner's moves as text instead of replaying them, and the postcard is
+  then only in the Move log (`docs/requests/table-chess--postcard-on-slow-history.md`).
 - Positions that are dead for a reason other than missing material (a locked pawn wall, say) are not ended by the table. Agree, call it, or
   wait for the seventy-five-move rule.
+- One two-phone run out of the many made here saw a tap on a piece select nothing, on a very busy machine. The cause was not found; a
+  recorded run of 42 moves afterwards lost none. If it is ever reported, start with `useSelectMove` and the shell's `interactive`.
+- Surge usually answers in about a second, but once took 5 s on the overloaded build machine. The 2.5 s goal has not been measured on a phone.
 - The strength of the three levels has only been measured between bots, not against people, and not on a real phone.
 
 ## Later

@@ -1,0 +1,90 @@
+/* The Yarn: ledger paper, a rope down the margin, and ink that dries. Everything else comes from the UI kits. */
+.chron-page { background-image: repeating-linear-gradient(transparent 0 31px, color-mix(in oklab, var(--oh-line) 45%, transparent) 31px 32px); }
+.chron-said, .chron-margin { font-family: var(--font-display); font-weight: 500; font-size: 1.0625rem; }
+.chron-margin { display: flex; gap: 0.5rem; padding: 0.625rem 0.875rem; text-align: left; font-size: 0.9375rem; line-height: 1.35; color: var(--oh-ink-2); border-left: 3px dotted var(--oh-line-strong); rotate: -0.5deg; }
+.chron-sign { display: grid; flex: none; place-items: center; border-radius: 99px; background: var(--oh-adventure-soft); color: var(--oh-ink); font-weight: 700; }
+
+.chron-line, .chron-shelf, .chron-row, .chron-section, .chron-dust { display: flex; width: 100%; min-height: 44px; text-align: left; }
+.chron-line { align-items: flex-start; gap: 0.75rem; padding: 0.5rem 0.25rem; border-radius: 0.75rem; }
+.chron-shelf { align-items: center; gap: 0.5rem; padding: 0.5rem 0.25rem; font-weight: 600; border-bottom: 1px dashed var(--oh-line); }
+.chron-line:active, .chron-shelf:active, button.chron-row:active { background: color-mix(in oklab, var(--oh-surface-2) 70%, transparent); }
+.chron-pill { position: sticky; top: 0.5rem; z-index: 2; display: flex; align-items: center; align-self: center; gap: 0.5rem; min-height: 44px; padding: 0.5rem 1rem; border-radius: 99px; background: var(--oh-shell-soft); color: var(--oh-ink); font-weight: 700; box-shadow: var(--oh-shadow-pop); }
+
+.chron-dabble { flex: none; border-radius: 99px; }
+.chron-dabble > span { display: block; }
+.chron-blot { position: absolute; right: 0.75rem; bottom: 0.5rem; fill: var(--oh-pearl); opacity: 0.8; pointer-events: none; }
+
+.chron-strip { position: relative; height: 72px; overflow: hidden; }
+/* the scene is drawn 3:2; a strip shows the part around its horizon, where the place is recognizable */
+.chron-strip > *, .chron-plate > svg { position: absolute; inset: 0 0 auto; width: 100%; height: auto; aspect-ratio: 3 / 2; transform: translateY(-33%); }
+.chron-plate > svg { transform: translateY(-20%); }
+.chron-onward { padding: 0.75rem 1rem 0; text-align: center; font-size: 0.9375rem; color: var(--oh-ink-2); border-top: 4px dotted var(--oh-line-strong); }
+.chron-plate { position: relative; height: 140px; overflow: hidden; border-radius: 1rem; }
+
+.chron-section { align-items: center; gap: 0.5rem; padding: 0.5rem 0.25rem; font-family: var(--font-display); font-size: 1.125rem; font-weight: 600; }
+.chron-rope { position: relative; display: flex; flex-direction: column; }
+.chron-rope::before { content: ''; position: absolute; top: 1rem; bottom: 1rem; left: calc(0.25rem + 16px); width: 4px; border-radius: 4px; background: repeating-linear-gradient(160deg, var(--oh-line-strong) 0 4px, var(--oh-line) 4px 8px); opacity: 0.6; }
+.chron-item { position: relative; border-radius: 0.875rem; outline-offset: -2px; }
+.chron-row { position: relative; align-items: flex-start; gap: 0.75rem; padding: 0.625rem 0.25rem; border-radius: 0.875rem; }
+.chron-folded { padding-left: 0.75rem; }
+.chron-chip { max-width: 100%; padding: 0.125rem 0.5rem; border-radius: 0.5rem; background: var(--oh-surface-2); font-size: 0.8125rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.chron-sub { display: flex; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.9375rem; line-height: 1.35; }
+.chron-ledger { margin: 0 0.25rem 0.5rem 3.25rem; padding: 0.5rem 0.75rem; border-radius: 0.75rem; background: var(--oh-surface-2); font-size: 0.9375rem; font-weight: 600; }
+.chron-new { width: 10px; height: 10px; margin-top: 0.4rem; flex: none; border-radius: 99px; background: var(--oh-cove); }
+.chron-item[data-ink] .chron-ink { color: var(--oh-cove); }
+.chron-item[data-ink='drying'] .chron-ink { animation: chron-dry 600ms ease-out both; }
+.chron-new[data-ink='drying'] { animation: chron-out 600ms ease-out both; }
+.chron-glow { animation: chron-glow 1200ms ease-out both; }
+.chron-fray { display: flex; justify-content: flex-end; padding-right: 1rem; }
+.chron-step { display: inline-flex; align-items: center; gap: 0.25rem; min-height: 44px; padding: 0.25rem 0.25rem; font-weight: 600; color: var(--oh-ink-2); }
+
+.chron-shells { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.625rem; perspective: 600px; }
+.chron-shell { display: flex; flex-direction: column; gap: 0.375rem; padding: 0.75rem; border-radius: 1.25rem 1.25rem 0.75rem 0.75rem; background: var(--oh-shell-soft); transform-origin: bottom; }
+.chron-shells-one { gap: 0; }
+.chron-shells-one > :first-child:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chron-shells-one > :last-child:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+[data-outline] .chron-crest { opacity: 0.45; filter: grayscale(1); }
+.chron-name { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-family: var(--font-display); font-size: 1.625rem; font-weight: 600; line-height: 1.15; }
+.chron-table { overflow-x: auto; }
+.chron-table table { margin: 0 auto; border-collapse: separate; border-spacing: 2px; }
+.chron-table th { width: 32px; padding: 2px; }
+.chron-table th > svg { margin: 0 auto; }
+.chron-cell { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px dashed var(--oh-line-strong); border-radius: 0.625rem; }
+.chron-cell > svg { margin: 0 -1px; opacity: 0.4; filter: grayscale(1); }
+.chron-cell[data-own] { border-style: solid; background: var(--oh-shell-soft); }
+.chron-cell[data-found] { background: var(--oh-adventure-soft); border-color: var(--oh-adventure); border-style: solid; }
+.chron-cell[data-found] > svg { opacity: 1; filter: none; }
+
+.chron-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; margin-top: 0.25rem; padding-bottom: 0.25rem; border-bottom: 6px solid var(--oh-line); border-radius: 0 0 4px 4px; }
+.chron-slot { display: flex; flex-direction: column; align-items: center; width: 100%; min-height: 100%; border-radius: 0.75rem; }
+/* the art kit draws a silhouette in dark ink, which a dark shelf would swallow */
+:root[data-theme='dark'] .chron-unmet svg { filter: invert(1); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .chron-unmet svg { filter: invert(1); } }
+.chron-slotname { font-size: 0.8125rem; font-weight: 600; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.chron-rule { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; margin-top: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--oh-surface-2); font-size: 0.875rem; line-height: 1.35; }
+.chron-rule dt { font-weight: 700; }
+.chron-dust { align-items: center; padding: 0.75rem 1rem; border: 2px dashed var(--oh-line-strong); border-radius: 1rem; color: var(--oh-ink-2); font-weight: 600; }
+
+.chron-open { animation: chron-open 280ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.chron-appear { animation: chron-appear 260ms ease-out both; }
+.chron-unclose { animation: chron-unclose 300ms 200ms cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+.chron-hop { animation: chron-hop 320ms cubic-bezier(0.3, 1.5, 0.5, 1); }
+.chron-turn { animation: chron-turn 260ms cubic-bezier(0.2, 0.7, 0.3, 1) both; transform-origin: left center; }
+.chron-shuffle { animation: chron-shuffle 500ms ease-in-out; }
+.chron-from-left { animation: chron-left 420ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.chron-from-right { animation: chron-right 420ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.chron-write { animation: chron-write 500ms 300ms ease-out both; }
+
+@keyframes chron-open { from { opacity: 0; transform: translateY(12px); } }
+@keyframes chron-appear { from { opacity: 0; transform: translateY(6px); } }
+@keyframes chron-unclose { from { opacity: 0.35; transform: rotateX(72deg); } }
+@keyframes chron-hop { 40% { transform: translateY(-7px) rotate(-5deg); } }
+@keyframes chron-turn { from { opacity: 0.2; transform: perspective(900px) rotateY(24deg); } }
+@keyframes chron-shuffle { 0% { transform: translateX(-28px); } 50% { transform: translateX(-12px) rotate(-4deg); } }
+@keyframes chron-left { from { opacity: 0; transform: translateX(-40px) rotate(-30deg); } }
+@keyframes chron-right { from { opacity: 0; transform: translateX(40px) rotate(30deg); } }
+@keyframes chron-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes chron-dry { from { color: var(--oh-cove); } to { color: var(--oh-ink); } }
+@keyframes chron-out { to { opacity: 0; } }
+@keyframes chron-glow { 0%, 60% { background: var(--oh-shell-soft); } to { background: transparent; } }

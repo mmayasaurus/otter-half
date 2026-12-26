@@ -295,6 +295,99 @@ describe('privacy', () => {
   });
 });
 
+describe('my settings are mine, whoever was there first', () => {
+  const quiet = { classes: { partner: false, turn: true, app: false } };
+  const theirs = (raft: Pair['raft'], data: object) => raft.a.set(COLL.prefs, BO.id, { v: 1, updatedAt: 9e15, ...data }, { private: true });
+
+  it('a private document of the partner under my id does not stop me from saving', async () => {
+    const { raft, b, pb } = await open();
+    await theirs(raft, {});
+    await b.inbox.setPrefs(quiet);
+    await b.inbox.setPrefs({ discreet: true });
+    await raft.settle();
+    expect(b.inbox.prefs()).toMatchObject({ ...quiet, discreet: true });
+    expect(pb.refused).toEqual([]); // the app would show each of these as "that did not save"
+    const mine = raft.documents(COLL.prefs).filter((d) => d.owner === BO.id);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.id).toMatch(new RegExp(`^${BO.id}\\.`));
+  });
+  it('a shared one is not taken for mine, nor filled with what I chose', async () => {
+    const { raft, b } = await open();
+    await raft.a.set(COLL.prefs, BO.id, { v: 1, updatedAt: 9e15, ...quiet, discreet: true });
+    await raft.settle();
+    expect(b.inbox.prefs()).toMatchObject({ classes: { partner: true }, discreet: false });
+    await b.inbox.setPrefs({ digestTime: '07:15' });
+    expect(b.inbox.prefs()).toMatchObject({ digestTime: '07:15', classes: { partner: true } });
+    expect(raft.sharedJson()).not.toContain('07:15');
+  });
+  it('saved at sea, it is still there after landing', async () => {
+    const { raft, b, pb } = await open();
+    await theirs(raft, {});
+    pb.setOnline(false);
+    await b.inbox.setPrefs(quiet);
+    expect(b.inbox.prefs()).toMatchObject(quiet);
+    pb.setOnline(true);
+    await raft.settle();
+    expect(b.inbox.prefs()).toMatchObject(quiet);
+    expect(pb.refused).toEqual([]);
+  });
+  it('settings from before keep their document, and two quick changes make one', async () => {
+    const { raft, a, b } = await open();
+    await raft.a.merge(COLL.prefs, ADA.id, { v: 1, updatedAt: 1, ...quiet }, { private: true });
+    await a.inbox.setPrefs({ discreet: true });
+    expect(a.inbox.prefs()).toMatchObject({ ...quiet, discreet: true });
+    await Promise.all([b.inbox.setPrefs(quiet), b.inbox.setPrefs({ discreet: true })]);
+    expect(b.inbox.prefs()).toMatchObject({ ...quiet, discreet: true });
+    expect(raft.documents(COLL.prefs).map((d) => d.id).sort()).toEqual([ADA.id, BO.id]);
+  });
+});
+
+describe('a group of modules that is switched off', () => {
+  it('brings no toast; everything else does, and the bottle still lands', async () => {
+    const { raft, a, b } = await open();
+    await b.inbox.setPrefs({ muted: { 'rpg-': ['turn'] } });
+    await b.inbox.setPrefs({ muted: { 'party-': ['partner'] } }); // another group is left as it is
+    expect(b.inbox.prefs().muted).toEqual({ 'rpg-': ['turn'], 'party-': ['partner'] });
+    const id = await a.notify.send(turn({ moduleId: 'rpg-battle', tag: 'r1' }));
+    await raft.settle();
+    expect(b.toasts.current()).toBeNull();
+    expect(b.inbox.find(id)).toBeDefined();
+    await a.notify.send(turn());
+    await raft.settle();
+    expect(b.toasts.current()?.title).toBe('Your move in Word Dive');
+    expect(raft.sharedJson()).not.toContain('muted');
+  });
+  it('a toast that waits is dropped when its group is switched off meanwhile', async () => {
+    const { raft, a, b } = await open();
+    const release = b.notify.holdToasts('test');
+    await a.notify.send(turn({ moduleId: 'rpg-battle' }));
+    await raft.settle();
+    await b.inbox.setPrefs({ muted: { 'rpg-': ['turn'] } });
+    release();
+    await raft.settle();
+    expect(b.toasts.current()).toBeNull();
+  });
+});
+
+describe('words the couple typed', () => {
+  it('the name of the Raft and quoted words never sink a line; what we write around them is still checked', async () => {
+    const { raft, a, b } = await open({ raftName: 'Mr and Mrs Otter' });
+    await a.feed.post(post({ line: 'We tied the Raft. Aboard Mr and Mrs Otter: Ada and Bo.', lineMany: undefined }));
+    await a.feed.post(post({ line: 'We finished LAST CHANCE PACKING', lineMany: undefined, quoted: ['LAST CHANCE PACKING'] }));
+    expect((await today(b, raft)).map((m) => m.displayLine).sort()).toEqual([
+      'We finished LAST CHANCE PACKING.', 'We tied the Raft. Aboard Mr and Mrs Otter: Ada and Bo.',
+    ]);
+    expect(raft.sharedJson()).not.toContain('quoted');
+    await expect(a.feed.post(post({ line: 'We finished LAST CHANCE PACKING', lineMany: undefined }))).rejects.toThrow(FeedInputError);
+    await expect(a.feed.post(post({ line: 'Last chance: LOVE BOAT', lineMany: undefined, quoted: ['LOVE BOAT'] }))).rejects.toThrow(/countdown/);
+    await expect(a.feed.post(post({ quoted: ['a1', 'a2', 'a3', 'a4', 'a5'] }))).rejects.toThrow(/quoted/);
+
+    await a.notify.send(note({ title: 'Ada ticked the last of OUR HOUSE', quoted: ['OUR HOUSE'] }));
+    await expect(a.notify.send(note({ title: 'Ada ticked the last of OUR HOUSE' }))).rejects.toThrow(NotifyCopyError);
+    expect(raft.sharedJson()).not.toContain('quoted');
+  });
+});
+
 describe('the bottle, quiet tide and the daily toast', () => {
   it('cork empties it; a retired line leaves by itself', async () => {
     const { raft, a, b } = await open();

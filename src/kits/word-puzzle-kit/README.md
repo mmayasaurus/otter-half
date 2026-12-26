@@ -72,7 +72,9 @@ if (word) submit(checkWord(dict, word, { minLength: 3, seen }));
 ```
 
 - A `'qu'` cell is one cell and two letters. Draw it "Qu", announce it "Q U".
-- `paths` holds one path per word and also the rude words a player might still type; the lists leave those out.
+- `paths` holds one path per word and also the rude words a player might still type; the lists leave those out, with their
+  plurals and tenses (`dict.isDeniedForm`). So do `solveRing`, `solveRack` and the counts beside a puzzle: you may show any of
+  their words. The generators reject a puzzle for `dict.isDenied` alone, so a seed keeps making the same one.
 - Generate behind a loading state, never during render: an unlucky 5×5 can take about a second on a slow phone, and the
   first pool also builds an index (see "First use").
 
@@ -98,8 +100,8 @@ else if (made.reason === 'need-seven-distinct') say('Pick a word with exactly se
 
 **Pick daily rings with `ringIndexAt`, not with `seededIndex(RING_PACK.length, …)`.** Rings that share their seven letters
 share their full bloom, and the pack has up to seven hearts per letter set. `ringIndexAt` visits every letter set before
-any returns, always in the same order, so the same letters are 427 days apart from any starting day. A set that returns
-has another heart when the pack holds one (90 sets have a single ring, which then comes back itself).
+any returns, always in the same order, so the same letters are 389 days apart from any starting day. A set that returns
+has another heart when the pack holds one (96 sets have a single ring, which then comes back itself).
 
 `ringFromWord` takes names and private words too. When `seedIsWord` is false, accept the seed word yourself as an
 honorary full bloom. Read `RING_PACK.length`; never assume a size.
@@ -250,15 +252,17 @@ bands, so nothing had to be lowered. Counts read lowest / median / highest.
 
 | Generator | Band | Fallback | Relaxed | Expected words | Tries |
 | --- | --- | --- | --- | --- | --- |
-| Pool 4×4 | 35 to 90 | 0% | 0% | 35 / 43 / 82 | 1 / 6 / 76 |
-| Pool 5×5 | 80 to 180 | 0% | 0% | 80 / 91 / 161 | 1 / 11 / 92 |
+| Pool 4×4 | 35 to 90 | 0% | 0% | 35 / 44 / 89 | 1 / 5 / 38 |
+| Pool 5×5 | 80 to 180 | 0% | 0% | 80 / 93 / 170 | 1 / 8 / 74 |
 | Rack 6 | 10 to 30 | | 0% | 10 / 14 / 30 | |
-| Rack 7 | 15 to 40 | | 0% | 15 / 23 / 39 | |
+| Rack 7 | 15 to 40 | | 0% | 15 / 24 / 40 | |
 | Ladders, 4 letters, distance 3 to 6 | | | 0% | | |
 | Ladders, 5 letters, distance 3 and 4 | | | 0% | | |
 | `generateRing` | 16 to 45 | | 0% | | |
 
-`ringFromWord` accepts 844 of the 882 answers that have seven different letters; the rest hide too many or too few words.
+`ringFromWord` accepts 877 of the 878 answers that have seven different letters; the other one hides too few words. It takes up
+to 140 expected words (`customRequired`): friendly letters such as A E I N R S T hide more than 100, and a long ring is kinder
+than refusing a name that means something to two people. `requiredCount` tells the author before sending.
 Pools took 21 ms (4×4) and 26 to 46 ms (5×5) each on a heavily loaded development machine, against a budget of 40 ms.
 No real phone has been timed. The numbers print with `./node_modules/.bin/vitest run --reporter=verbose
 src/kits/word-puzzle-kit/real.test.ts`.
@@ -271,11 +275,12 @@ read). Words or ring strings listed in `data/ring-veto.txt` never get in. A norm
 only swaps out rings that stopped passing (for a new ring, or for the last one in the pack when there is no new one); `--check` tells whether the committed pack is current. Run it again when
 word-kit's lists change: `real.test.ts` fails if a ring no longer passes.
 
-**1,567 rings** on 427 letter sets, 16 to 45 required words each (median 29). Reaching the target of 1,500 took four steps of
+**1,324 rings** on 389 letter sets, 16 to 45 required words each (median 30); before word-kit doubled its familiar words
+there were 1,567. Reaching the target of 1,500 took four steps of
 the spec's yield ladder, so the shipped limits are `required: [16, 45]`, `bonusMax: 220` (planned: 20 and 150) and a letter
 set may appear with several hearts. The limits are written into the pack file, and normal runs keep them, because
-`generateRing` uses them too. No heart letter leads more than 15% of the pack. Every full bloom in the pack was read once and
-six were vetoed; the sample answers were only spot-checked.
+`generateRing` uses them too. No heart letter leads more than 15% of the pack. Every full bloom in the pack was read, again after
+the last rebuild, and six words are vetoed; the sample answers were only spot-checked.
 
 ## Two phones
 
@@ -297,8 +302,9 @@ need no bump. Payloads only ever grow by optional fields.
   (its spec, 4.3 and 11.4). With `common` alone, 92% of 5×5 pools fell back to planting and 64% missed the band (100
   seeds), so the floors would have had to drop, and "of N" would leave out words like `went`. Answers still come from
   `common`. `isExpected` is exported so that features count the same way.
-- **Additions:** `ringIndexAt`, `warmUp` and `CipherGate.unhidden`. The spec's daily ring example uses `seededIndex` over the
-  pack, which repeats letter sets.
+- **Additions:** `ringIndexAt`, `warmUp` and `CipherGate.unhidden`. `seededIndex` over the pack, as first specified, repeats letter
+  sets.
+- **Custom rings** may expect up to 140 words, not 60 (asked for by word-anemone).
 - **More folding than the spec's NFD** in ciphers and word searches (`ß`, `æ`, `ø`, `ł` …), and accents are dropped from Latin
   letters only, so `й` no longer turns into `и`. All golden values are unchanged.
 - **Hints have a middle step:** answer word, then familiar word, then any word.

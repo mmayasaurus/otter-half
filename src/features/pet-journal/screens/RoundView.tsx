@@ -101,8 +101,8 @@ function Week({ who, round }: { who: Who; round: Round }): ReactNode {
           <Reveal key={again ? 'again' : 'first'} sides={both} opener={rng(round).pick(REVEAL_OPENERS)} pearl={!again && pearlCameHere(round)}
             onDone={() => { setOpened(true); if (round > seenRound) saveQuietly(setSeenRound(round)); }} />
         ) : both ? <SetCards sides={[both[1], both[0]]} /> : null}
-        {staging && opened && !again && <p className="text-center font-semibold text-ink-2" role="status">One Pearl for the two of you.</p>}
-        {both && !reduced && !stage && <Button variant="ghost" className="justify-self-center" onClick={() => { setOpened(false); setAgain(true); }}>See it open again</Button>}
+        {both && staging && opened && !again && <p className="text-center font-semibold text-ink-2" role="status">One Pearl for the two of you.</p>}
+        {both && !reduced && !stage && <Button variant="ghost" className="self-center" onClick={() => { setOpened(false); setAgain(true); }}>See it open again</Button>}
 
         {mine && !mine.open && <Unread row={mine} saved={saved} fresh={fresh} />}
         {!both && mine?.set && <Section className="mt-0" title="Yours"><SetCards sides={[sideOf(who, me.id, mine.set)]} unfurl={fresh} /></Section>}

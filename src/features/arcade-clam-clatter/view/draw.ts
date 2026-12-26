@@ -407,6 +407,11 @@ let sand: { key: string; canvas: HTMLCanvasElement } | null = null;
 
 /** The colour the sand strip ends in, for the beach below the canvas. */
 export const sandEnd = (): string => SAND[boardTheme()].bottom;
+/** The same strip as a CSS background, for the beach beside a canvas that is narrower than the phone. */
+export const sandBeside = (): string => {
+  const { foam, wet, top, bottom } = SAND[boardTheme()];
+  return `linear-gradient(${foam} 0 3%, ${wet} 3% 12%, ${top} 12%, ${bottom})`;
+};
 
 /** The strip under the field, in canvas units: foam, wet sand, speckles and a few pebbles. */
 export function drawSand(ctx: Ctx, scale: number): void {

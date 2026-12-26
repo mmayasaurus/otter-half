@@ -197,7 +197,7 @@ async function together(kit) {
     await a.getByRole('radio', { name: /^Count it yourself/ }).click();
     await a.getByRole('radio', { name: /^Ripple/ }).click();
     await shot('solo-sheet', { only: 'a' });
-    await button(a, 'Start').click();
+    await button(a, 'Start practice').click();
     await expect(hand(a)).toHaveCount(6);
     allowErrors(OFFLINE);
     await a.context().setOffline(true);
@@ -212,7 +212,10 @@ async function together(kit) {
         await count.getByRole('group').getByRole('button').nth(i).click();
         await count.getByRole('group').getByRole('button').nth(j).click();
         await button(a, 'Count these').click();
-        for (const up of await count.getByRole('group').getByRole('button', { name: /, lifted$/ }).all()) await up.click().catch(() => undefined);
+        for (const k of [i, j]) {
+          const card = count.getByRole('group').getByRole('button').nth(k);
+          if ((await card.getAttribute('aria-label')).endsWith(', lifted')) await card.click();
+        }
         if (i === 0 && j === 1) await shot('count', { only: 'a' });
       }
     }
@@ -222,6 +225,9 @@ async function together(kit) {
     await button(a, "That's all I see").click();
     await expect(panel(a)).toBeVisible();
     await expect(panel(a)).toContainText(/You found|Nothing to find/);
+    const [, got, of] = /You found (\d+) of (\d+)/.exec(await panel(a).innerText()) ?? [];
+    if (of) expect(await panel(a).locator('[data-chip^="missed-"]').count()).toBeGreaterThan(0);
+    log(`found ${got} of ${of}`);
     await a.waitForTimeout(2200);
     await shot('found', { only: 'a' });
     await a.context().setOffline(false);

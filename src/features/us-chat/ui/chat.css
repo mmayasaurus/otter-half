@@ -72,6 +72,12 @@
     white-space: nowrap;
   }
 }
+/* A small phone at 200%: the line under the name says the same as the dot on the face, so the words get the room. */
+@container oh-header (max-width: 12rem) {
+  .us-chat-face {
+    display: none;
+  }
+}
 @container us-chat-composer (max-width: 14rem) {
   .us-chat-write {
     flex-wrap: wrap;

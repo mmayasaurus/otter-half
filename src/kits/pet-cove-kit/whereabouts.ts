@@ -5,18 +5,44 @@ import { COLL, COVE, COVE_AREA } from './constants';
 import { CoveError } from './errors';
 import { useDayKey, useEngine, useLists, useMinute } from './hooks';
 import { deriveWhereabouts, inCoveNow } from './logic/whereLogic';
-import { ensureCove, memberOf, patchMember } from './store';
-import type { MemberId, Whereabouts } from './types';
+import { crew, ensureCove, memberOf, mineOf, patchMember, patchMine } from './store';
+import type { DeepLink, MemberId, ServerTime, Whereabouts } from './types';
 import { lowTideOn, shelteringNow } from './warmth';
 
-/** Accepts home, voyage and asleep. Resting and sheltering follow from Low Tide and Sheltering. */
+/**
+ * Accepts home, voyage and asleep. Resting and sheltering follow from Low Tide and Sheltering. A voyage also leaves a
+ * private note for `useMyReturn`; coming home early takes it back.
+ */
 export async function setWhereabouts(w: Whereabouts): Promise<void> {
   if (w.state === 'resting' || w.state === 'sheltering') throw new CoveError('derived-state', `"${w.state}" follows from Low Tide or Sheltering`);
   if (w.state === 'voyage' && (!Number.isFinite(w.until) || typeof w.label !== 'string' || !w.label.trim())) throw new CoveError('invalid', 'A voyage has a label and a time to be back');
   await ensureCove();
   if (w.state === 'asleep') await patchMember({ asleepUntil: w.until ?? now() + COVE.asleepHours * 3_600_000 });
-  else if (w.state === 'voyage') await patchMember({ where: { state: 'voyage', until: w.until, label: w.label.trim().slice(0, 60) } });
-  else await patchMember({ where: { state: 'home', until: null, label: null } });
+  else if (w.state === 'voyage') {
+    const label = w.label.trim().slice(0, 60);
+    await patchMember({ where: { state: 'voyage', until: w.until, label } });
+    await patchMine({ back: { until: w.until, label, link: w.link ?? null } });
+  } else {
+    await patchMember({ where: { state: 'home', until: null, label: null } });
+    if ((mineOf(crew().me.id).back?.until ?? 0) > now()) await patchMine({ back: null });
+  }
+}
+
+/** My own voyage that is over and that I have not unpacked yet; null for everything else. Never about my partner. */
+export function useMyReturn(): { label: string; until: ServerTime; link?: DeepLink } | null {
+  useEngine();
+  const minute = useMinute();
+  const lists = useLists([COLL.mine]);
+  const meId = useSession().me?.id;
+  return useMemo(() => {
+    const back = meId ? mineOf(meId).back : undefined;
+    return back && typeof back.label === 'string' && back.until <= now() ? back : null;
+  }, [meId, minute, lists]);
+}
+/** I have unpacked the voyage that ended at `until`. Does nothing when another one has begun since. */
+export async function clearMyReturn(until: ServerTime): Promise<void> {
+  await ensureCove();
+  if (mineOf(crew().me.id).back?.until === until) await patchMine({ back: null });
 }
 
 export function useWhereabouts(memberId: MemberId): Whereabouts {

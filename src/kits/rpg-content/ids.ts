@@ -73,7 +73,7 @@ export const CORE_IDS = /*#__PURE__*/ (() => ({
   ] as const,
   errands: pre('errand-', 'check-the-lines borrow-sugar unload-the-ferry low-water-walk long-way-round night-watch'),
   oddJobs: [
-    ...pre('job-', 'three-of-anything return-one-sock loose-thread hear-it-out cloud-watching gently-does-it now-is-fine something-new off-the-heat five-of-anything tidy-as-you-go wring-things-out mind-the-knots four-knots one-good-splice biscuit-audit second-cup small-kindness leave-word stretch-your-legs two-errands sharpen-up made-by-paw read-the-room neatly-done open-the-box window-shopping gone-fishing'),
+    ...pre('job-', 'three-of-anything return-one-sock loose-thread hear-it-out cloud-watching gently-does-it now-is-fine something-new off-the-heat five-of-anything tidy-as-you-go wring-things-out mind-the-knots four-knots one-good-splice biscuit-audit second-cup small-kindness leave-word stretch-your-legs two-errands sharpen-up made-by-paw read-the-room neatly-done open-the-box window-shopping gone-fishing pot-on seconds-please'),
     ...pre('job-', 'sign-here-and-here proof-of-splice two-mugs trade-parcels after-you nod-in-time two-waymarks a-knot-each a-story-each both-benches two-lines-out knotty-paperwork'),
   ] as const,
   npcs: w('marigold-bilge dabble fray barnaby-crank oona-tack sorrel-quay postmaster-hawser bosun-thistle hale-oarlock hartley-splice'),

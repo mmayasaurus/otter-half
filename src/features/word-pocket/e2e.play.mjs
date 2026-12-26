@@ -1,6 +1,6 @@
 // The Pocket on two phones: an empty album, a vouch, meanings that swap places, stars, offline, milestones, League, Today.
 // Games it opens or names: word-anemone, word-tidepool, word-kelp-code, word-tide-table.
-import { NOISE, button, card, closeHowTo, deepWords, docs, feed, find, flush, noSideScroll, paid, tab, visit } from './e2e.helpers.mjs';
+import { NOISE, button, card, closeHowTo, deepWords, docs, feed, find, flush, noSideScroll, paid, paidForLines, tab, visit } from './e2e.helpers.mjs';
 
 export const timeout = 840;
 
@@ -46,6 +46,25 @@ async function alone({ a, shot, step, expect }) {
     }
     await visit(a, '/letter/QQ');
     await expect(a.getByText('All found by you, so far')).toBeVisible();
+  });
+  await step('the longest word, an unbroken meaning and text at 200%: nothing scrolls sideways', async () => {
+    const long = 'abcdefghijklmno';
+    await a.evaluate(async (word) => {
+      const { db, now } = await import('/src/core/sdk/index.ts');
+      const [first] = (await db.fetch('word-kit.finds')).map((doc) => doc.data);
+      await db.set('word-kit.finds', word, { ...first, word, foundAt: now() });
+    }, long);
+    await visit(a, `/w/${long}`);
+    await write(a, long, 'm'.repeat(140), 'Say what it means');
+    expect(await noSideScroll(a)).toBe(true);
+    await shot('solo-long');
+    await a.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+    for (const [path, name] of [[`/w/${long}`, 'word'], ['/', 'finds'], ['/vouches', 'vouches'], ['/league', 'league'], ['/today', 'today']]) {
+      await visit(a, path);
+      await a.waitForTimeout(400);
+      expect(await noSideScroll(a)).toBe(true);
+      await shot(`big-${name}`);
+    }
   });
 }
 
@@ -130,6 +149,7 @@ async function together({ a, b, pair, shot, step, expect, open, goto, reload, al
     await a.waitForTimeout(500);
     await shot('saved', { settle: 0 });
     await expect(quote(b)).toContainText('given up');
+    await expect(b.locator('.wpo-peek')).toHaveCount(1); // A's otter looks over the card
     await expect(b.locator('figure')).toContainText('noise');
     await expect.poll(async () => (await paid(a, `word-pocket:line:${word}`)).length).toBe(1);
 
@@ -275,7 +295,8 @@ async function together({ a, b, pair, shot, step, expect, open, goto, reload, al
     await write(b, words[10], 'The third one makes it ours.', 'Say what it means');
     await expect.poll(async () => (await docs(b, 'word-pocket.marks')).map((doc) => doc.id), { timeout: 20_000 }).toEqual(['lines-10']);
     await expect.poll(async () => (await feed(b, 'wrote 10 meanings')).length, { timeout: 15_000 }).toBe(1);
-    expect(await paid(b, 'word-pocket:lines-10')).toHaveLength(1);
+    const [pearl] = await paid(b, 'word-pocket:lines-10');
+    expect(pearl.pearls).toBe(1);
   });
 
   await step('League: together first, then side by side', async () => {
@@ -315,11 +336,14 @@ async function together({ a, b, pair, shot, step, expect, open, goto, reload, al
       await notify.partner({ feature: 'word-anemone', title: 'A ring made for you', body: 'Seven letters, one heart', link: '/f/word-anemone', kind: 'gift', key: 'e2e-gift' });
     });
     for (const page of [a, b]) await visit(page, '/today');
-    await expect(a.getByText('A code is waiting')).toBeVisible();
-    await expect(a.getByText('A ring made for you')).toBeVisible();
-    await expect(b.getByText('A code is waiting')).toHaveCount(0);
+    // The shell announces both with a toast of its own; the rows are inside the tab.
+    const row = (page, title) => page.locator('#root').getByRole('button', { name: new RegExp(title) });
+    await expect(row(a, 'A code is waiting')).toBeVisible();
+    await expect(row(a, 'A ring made for you')).toBeVisible();
+    await expect(row(b, 'A code is waiting')).toHaveCount(0);
     await shot('today');
-    await a.getByRole('button', { name: /A code is waiting/ }).click();
+    await expect(a.getByTestId('otter-toast')).toHaveCount(0, { timeout: 20_000 });
+    await row(a, 'A code is waiting').click();
     await expect.poll(() => a.evaluate(() => location.pathname + location.hash)).toContain('word-kelp-code');
   });
 
@@ -340,6 +364,8 @@ async function together({ a, b, pair, shot, step, expect, open, goto, reload, al
       const kit = await import('/src/kits/word-kit/index.ts');
       return kit.checkWord(await kit.loadDictionary('core'), 'snorfle', { minLength: 3, maxLength: 8 }).ok;
     })).toBe(false);
+    // quop, zoaea, gowpen, fipple, the eleventh line and snorfle: two Shells each, however often they were rewritten.
+    await expect.poll(() => paidForLines(a), { timeout: 15_000 }).toBe(12);
     await visit(a, '/w/nonesuch');
     await expect(a.getByText("That word isn't in the Pocket")).toBeVisible();
   });

@@ -1,6 +1,6 @@
 // Two phones, one calendar: a plan from both sides with its thread, a series, the Someday tray, offline adds,
 // key dates with a hidden note, date nights, a trip, reminders, a surprise and two clocks (spec section 10).
-export const timeout = 420;
+export const timeout = 700;
 
 const DAY = 86_400_000;
 const pad = (n) => String(n).padStart(2, '0');
@@ -40,6 +40,41 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await box.fill(text);
     await box.press('Enter');
     await expect(box).toHaveValue('');
+  };
+  const more = async (page, item) => {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  const say = async (page, text) => {
+    await page.getByRole('button', { name: /Comments on/ }).first().click();
+    await sheet(page).getByRole('textbox').fill(text);
+    await sheet(page).getByRole('textbox').press('Enter');
+    if (await sheet(page).getByRole('textbox').inputValue()) await sheet(page).getByRole('button', { name: /send/i }).click();
+    await expect(sheet(page).getByText(text)).toBeVisible();
+  };
+  const kept = async (page, title) => (await docs(page, 'us-common-kit.keepsakes')).filter((d) => d.data.title === title && !d.data.deletedAt).length;
+  /** A real finger: down, held until the thing lifts, along the points, and up. */
+  const finger = async (page, from, stops, mid) => {
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at.x, y: at.y }] : [] });
+    let at = from;
+    await touch('touchStart', at);
+    await page.waitForTimeout(450);
+    for (const to of stops) {
+      for (let i = 1; i <= 8; i++) {
+        await touch('touchMove', { x: at.x + ((to.x - at.x) * i) / 8, y: at.y + ((to.y - at.y) * i) / 8 });
+        await page.waitForTimeout(25);
+      }
+      at = to;
+    }
+    await page.waitForTimeout(300);
+    if (mid) await mid();
+    await touch('touchEnd');
+    await cdp.detach();
+  };
+  const middle = async (locator) => {
+    const r = await locator.boundingBox();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
   const tidy = async (page, where) => {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -93,11 +128,7 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
   await step('the plan has a conversation', async () => {
     await row(b, "Dinner at Luca's").getByRole('button').first().click();
     await expect(b.getByRole('heading', { name: "Dinner at Luca's" })).toBeVisible();
-    await b.getByRole('button', { name: /Comments on/ }).click();
-    await sheet(b).getByRole('textbox').fill("I'll book");
-    await sheet(b).getByRole('textbox').press('Enter');
-    if (await sheet(b).getByRole('textbox').inputValue()) await sheet(b).getByRole('button', { name: /send/i }).click();
-    await expect(sheet(b).getByText("I'll book")).toBeVisible();
+    await say(b, "I'll book");
     const thread = row(a, "Dinner at Luca's").getByRole('button', { name: /Comments on Dinner at Luca's, 1/ });
     await expect(thread).toBeVisible();
     await thread.click();
@@ -200,6 +231,53 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await expect(row(b, 'long walk')).toBeVisible();
   });
 
+  await step('from a cold link, back leads out: to the plan, then to its day', async () => {
+    const id = (await events(b)).find((e) => e.data.title === 'long walk' && e.id !== 'e2ewalk').id;
+    await open(b, `/e/${id}/${plus(10)}/edit?scope=one`);
+    await expect(field(b, 'Title')).toHaveValue('long walk');
+    await btn(b, 'Back').click();
+    await expect(b.getByRole('heading', { name: 'long walk' })).toBeVisible();
+    await btn(b, 'Back').click();
+    await expect(b.getByRole('grid')).toBeVisible();
+    expect(b.url()).toContain(`/day/${plus(10)}`);
+    // The phone's own back: it closes a sheet first, then the plan.
+    await row(b, 'long walk').getByRole('button').first().click();
+    await btn(b, 'Edit').click();
+    await expect(sheet(b)).toBeVisible();
+    await b.goBack();
+    await expect(sheet(b)).toHaveCount(0);
+    await expect(b.getByRole('heading', { name: 'long walk' })).toBeVisible();
+    await b.goBack();
+    await expect(b.getByRole('grid')).toBeVisible();
+  });
+
+  await step('two quick taps on Add make one plan', async () => {
+    await open(a, `/new?day=${plus(8)}`);
+    await field(a, 'Title').fill('stargazing');
+    await btn(a, 'Add to calendar').evaluate((el) => {
+      el.click();
+      el.click();
+    });
+    await expect(a.getByRole('grid')).toBeVisible();
+    await a.waitForTimeout(600);
+    expect(a.url()).toContain('/f/us-calendar');
+    expect((await events(a)).filter((e) => e.data.title === 'stargazing').length).toBe(1);
+  });
+
+  await step('what I typed outlives the plan being taken off under my hands', async () => {
+    await expect.poll(async () => !!(await named(b, 'stargazing'))).toBe(true);
+    const { id } = await named(a, 'stargazing');
+    await Promise.all([open(b, `/e/${id}/edit`), open(a, `/e/${id}`)]);
+    await field(b, 'Place').fill('The north tower');
+    await more(a, 'Delete');
+    await expect(b.getByText(`${A} took this off the calendar while you were typing.`)).toBeVisible();
+    await expect(field(b, 'Place')).toHaveValue('The north tower');
+    await b.getByRole('heading', { name: 'Change plan' }).scrollIntoViewIfNeeded();
+    await shot('gone-under-the-editor');
+    await btn(b, 'Put it back and save').click();
+    await expect.poll(async () => (await named(a, 'stargazing'))?.data.place).toBe('The north tower');
+  });
+
   await step('an idea gets a day, by hand and by dragging', async () => {
     await open(a);
     await quick(a, 'moonlight swim #someday');
@@ -214,29 +292,41 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await a.getByRole('tab', { name: 'Someday (1)' }).click();
     const chip = a.locator('[data-idea]', { hasText: 'moonlight swim' });
     await chip.scrollIntoViewIfNeeded();
-    const from = await chip.boundingBox();
-    await a.mouse.move(from.x + 20, from.y + 20);
-    await a.mouse.down();
-    await a.waitForTimeout(400);
-    const target = cell(a, soon);
-    const to = await target.boundingBox();
-    await a.mouse.move(from.x + 30, from.y - 40, { steps: 4 });
-    await a.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
-    await a.waitForTimeout(250);
-    await shot('dragging');
-    await a.mouse.up();
+    const at = await chip.boundingBox();
+    const from = { x: at.x + 20, y: at.y + 20 };
+    await finger(a, from, [{ x: from.x + 10, y: from.y - 40 }, await middle(cell(a, soon))], () => shot('dragging'));
     await expect(field(a, 'Title')).toHaveValue('moonlight swim');
     await expect(field(a, 'Day')).toHaveValue(soon);
     await btn(a, 'Add to calendar').click();
     await expect(a.getByRole('tab', { name: 'Someday (0)' })).toBeVisible();
     await row(a, 'moonlight swim').getByRole('button').first().click();
-    await a.getByRole('button', { name: 'More', exact: true }).click();
-    await a.getByRole('menuitem', { name: 'Delete' }).click();
+    await more(a, 'Delete');
+    await open(b);
     await expect(b.getByRole('tab', { name: 'Someday (1)' })).toBeVisible();
     await open(a, '/someday');
     await expect(a.getByText('moonlight swim')).toBeVisible();
     await shot('someday');
     await tidy(a, 'the tray');
+  });
+
+  await step('ideas that were added in the same moment can still be put in order', async () => {
+    await a.evaluate(async () => {
+      const { db, session } = await import('/src/core/sdk/index.ts');
+      const pos = db.list('us-calendar.someday').find((d) => d.data.title === 'moonlight swim').data.pos;
+      for (const title of ['twin one', 'twin two']) await db.set('us-calendar.someday', `e2e${title.slice(5)}`, { v: 1, title, pos, by: session.get().me.id });
+    });
+    const order = async (page) => (await page.locator('[data-idea]').allInnerTexts()).map((t) => t.split('\n').find((l) => /swim|twin/.test(l)));
+    await expect(a.locator('[data-idea]')).toHaveCount(3);
+    const was = await order(a);
+    const grip = (i) => a.locator('[data-idea]').nth(i).locator('span[aria-hidden]').first();
+    await finger(a, await middle(grip(2)), [await middle(grip(1))]);
+    await expect.poll(() => order(a)).toEqual([was[0], was[2], was[1]]);
+    await open(b, '/someday');
+    await expect.poll(() => order(b)).toEqual([was[0], was[2], was[1]]);
+    await a.evaluate(async () => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      for (const id of ['e2eone', 'e2etwo']) await db.del('us-calendar.someday', id);
+    });
   });
 
   await step('a handoff without a day may stay an idea; one with a day is ready to save', async () => {
@@ -269,6 +359,14 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     expect(await named(b, 'pancakes')).toBeUndefined();
     await a.context().setOffline(false);
     await expect.poll(async () => !!(await named(b, 'pancakes')), { timeout: 30_000 }).toBe(true);
+    await a.context().setOffline(true);
+    await row(a, 'pancakes').getByRole('button').first().click();
+    await more(a, 'Delete');
+    await expect(a.getByRole('grid')).toBeVisible();
+    await expect(row(a, 'pancakes')).toHaveCount(0);
+    expect(!!(await named(b, 'pancakes'))).toBe(true);
+    await a.context().setOffline(false);
+    await expect.poll(async () => !!(await named(b, 'pancakes')), { timeout: 30_000 }).toBe(false);
   });
 
   await step('countdowns: a birthday today, things to prepare, and one of them a secret', async () => {
@@ -327,6 +425,27 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await expect(b.getByText(/tucked/)).toHaveCount(0);
     await expect(a.getByRole('checkbox', { name: 'Hide the present' })).toBeVisible();
 
+    // The date moves by a day and the note goes along; then it is removed and put back, and the note is still there.
+    await btn(a, 'Edit').click();
+    await field(a, 'Day').fill(`1996-${plus(41).slice(5)}`);
+    await btn(a, 'Save').click();
+    await expect(a.locator('[data-note="mine"]')).toBeVisible();
+    await expect(btn(a, 'Write a note')).toHaveCount(0);
+    const tucked = async () => (await docs(a, 'us-calendar.prep')).filter((d) => d.data.t === 'slot').map((d) => d.data.occ);
+    await expect.poll(tucked).toEqual([plus(41)]);
+    await more(a, 'Remove');
+    await expect(sheet(a)).toContainText('The note you tucked in waits with it');
+    await shot('remove-with-note');
+    await sheet(a).getByRole('button', { name: 'Remove' }).click();
+    await expect(sheet(a)).toHaveCount(0);
+    await a.waitForTimeout(1500);
+    expect(await tucked()).toEqual([plus(41)]);
+    await open(a, '/settings');
+    await a.locator('.oh-listrow, li, [role="listitem"], div').filter({ hasText: `${B}'s birthday` }).filter({ has: a.getByRole('button', { name: 'Put it back' }) }).last().getByRole('button', { name: 'Put it back' }).click();
+    await open(a, '/countdowns');
+    await a.getByText(`${B}'s birthday`).first().click();
+    await expect(a.locator('[data-note="mine"]')).toBeVisible();
+
     await open(a, '/countdowns');
     await a.getByText('Pancake day').first().click();
     await write('Extra syrup. Always.');
@@ -365,8 +484,40 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await btn(b, 'It did!').click();
     await expect(b.getByText('It happened')).toBeVisible();
     await expect(card(b)).toHaveCount(0);
-    const kept = (await docs(b, 'us-common-kit.keepsakes')).filter((d) => d.data.title === 'Rooftop cinema');
-    expect(kept.length).toBe(1);
+    expect(await kept(b, 'Rooftop cinema')).toBe(1);
+  });
+
+  await step('made to repeat, that evening keeps its answer, its thread and its one keepsake', async () => {
+    await say(b, 'Best seats in town');
+    await b.keyboard.press('Escape');
+    const { id } = await named(a, 'Rooftop cinema');
+    await expect(a.getByRole('button', { name: /Comments on Rooftop cinema, 1/ })).toBeVisible();
+    await btn(a, 'Edit').click();
+    await btn(a, 'Every week').click();
+    await btn(a, 'Save').click();
+    const same = async () => {
+      await expect(a.getByText('It happened')).toBeVisible();
+      await expect(a.getByRole('button', { name: /Comments on Rooftop cinema, 1/ })).toBeVisible();
+    };
+    await same();
+    expect(a.url()).toContain(`/e/${id}/${plus(-1)}`);
+    await shot('repeats-and-kept');
+    await a.waitForTimeout(800);
+    expect(await kept(a, 'Rooftop cinema')).toBe(1);
+    await goto(a, `/f/us-calendar/event/${id}`);
+    await same();
+    await open(a, `/e/${id}/${plus(6)}`);
+    await expect(a.getByRole('heading', { name: 'Rooftop cinema' })).toBeVisible();
+    await expect(a.getByText('It happened')).toHaveCount(0);
+    await expect(a.getByRole('button', { name: /Comments on Rooftop cinema, 1/ })).toHaveCount(0);
+
+    // Off the calendar the keepsake goes too; Undo brings back both.
+    await open(a, `/e/${id}/${plus(-1)}`);
+    await more(a, 'Delete');
+    await sheet(a).getByRole('button', { name: 'This and all later ones' }).click();
+    await expect.poll(() => kept(b, 'Rooftop cinema')).toBe(0);
+    await btn(a, 'Undo').click();
+    await expect.poll(() => kept(b, 'Rooftop cinema')).toBe(1);
   });
 
   await step('a finished trip leaves exactly one keepsake with both phones open', async () => {
@@ -404,10 +555,10 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await reload(a);
     await a.waitForTimeout(1500);
     expect((await inbox(b, 'Catch the ferry')).length).toBe(1);
-    await a.evaluate(async (x) => {
-      const { db } = await import('/src/core/sdk/index.ts');
-      await db.del('us-calendar.events', x);
-    }, id);
+    // Taken off the calendar, its reminder is no news any more.
+    await open(a, `/e/${id}`);
+    await more(a, 'Delete');
+    await expect.poll(async () => (await inbox(b, 'Today')).filter((d) => JSON.stringify(d.data).includes('Catch the ferry')).length).toBe(0);
   });
 
   await step('a surprise shows only its wrapping until it is revealed', async () => {
@@ -439,6 +590,23 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, p
     await expect(b.getByRole('heading', { name: 'Balloon ride' })).toBeVisible({ timeout: 15_000 });
     await expect(b.getByText('North meadow')).toBeVisible();
     await expect.poll(async () => (await inbox(b, `${A} revealed the surprise`)).length).toBe(1);
+  });
+
+  await step('a surprise trip asks for all of its days', async () => {
+    await open(a, `/new?day=${plus(9)}&surprise=1`);
+    await field(a, 'Title').fill('Cabin by the lake');
+    await btn(a, 'Trip').click();
+    await field(a, 'Until').fill(plus(11));
+    await expect(a.getByLabel('Preview')).toContainText('keep these days free');
+    await btn(a, 'Wrap it up').click();
+    await open(b, `/day/${plus(10)}`);
+    await expect(row(b, "Something's planned")).toContainText('keep these days free');
+    await row(b, "Something's planned").getByRole('button').first().click();
+    await open(a, `/day/${plus(10)}`);
+    await row(a, 'Cabin by the lake').getByRole('button').first().click();
+    await expect(a.getByText(`${B} sees:`)).toBeVisible();
+    await expect(b.getByText('keep these days free')).toBeVisible();
+    await shot('surprise-trip');
   });
 
   await step('two clocks, the agenda, settings and the Home card', async () => {

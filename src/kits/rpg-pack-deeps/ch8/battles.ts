@@ -26,7 +26,7 @@ const rows: LooseEndRow[] = [
     ],
     look: 'A rope that keeps going out of the picture.', settle: 'It reaches the end. It was about a spoon.',
     codex: 'To cut it short was suggested once, and is now a chapter.' },
-  { id: 'ch8-le-unclaimed-trunk', name: 'Unclaimed Trunk', family: 'left-behinds', behavior: 'flees-unless-cornered', tier: 4, archetype: 'knotty', becomes: 'keep-claim-ticket',
+  { id: 'ch8-le-unclaimed-trunk', name: 'Unclaimed Trunk', family: 'left-behinds', behavior: 'flees-unless-cornered', tier: 4, archetype: 'knotty', becomes: 'keep-claim-ticket', art: 'le-left-behinds-trunk',
     rules: [
       [under(50), 'mv-curl-up', 'self', 'Once half open, shuts itself up. It takes some saving.'],
       [saved(2), 'ch8-mv-snap-shut', 'mostTangled', 'Every other round, snaps shut near the fresher one.'],

@@ -1,6 +1,6 @@
 // The no-fault lint (spec 4.15). Pure: strings in, issues out.
 import type { CopyIssue, CopyRule, LintOpts } from '../types';
-import { excerptOf, hasSegment, isNudgeKey, lowerPlaceholders, replaceNames, straighten } from './keys';
+import { excerptOf, hasSegment, isNudgeKey, lowerPlaceholders, replaceNames, replaceQuoted, straighten } from './keys';
 import {
   ACCOUNTING, ACRONYMS, BUTTON_SHAME, GIFT, OBLIGATION, REASSURANCE, RULES, RULE_ORDER,
 } from './rules';
@@ -42,8 +42,8 @@ const OTTER = /\{(otter|otterName)\}/g;
 /** Spelled out, it is still the partner: "Your partner is waiting" is the same finger pointed. */
 const YOUR_PARTNER = /\byour partner\b/gi;
 
-function normalise(raw: string, names: readonly string[] | undefined): string {
-  return lowerPlaceholders(replaceNames(straighten(raw), names, '{p}'))
+function normalise(raw: string, { names, quoted }: LintOpts): string {
+  return lowerPlaceholders(replaceNames(replaceQuoted(straighten(raw), quoted, names), names, '{p}'))
     .replace(PERSON, '{p}')
     .replace(YOUR_PARTNER, '{p}')
     .replace(OTTER, '{o}');
@@ -95,7 +95,7 @@ export function lintCopy(strings: Record<string, string>, opts: LintOpts = {}): 
   const { rules, button, question, reassuring } = patterns();
   const issues: CopyIssue[] = [];
   for (const key of Object.keys(strings).sort()) {
-    const text = normalise(strings[key]!, opts.names);
+    const text = normalise(strings[key]!, opts);
     const low = text.toLowerCase();
     const stripped = low.replace(reassuring, ' ');
     const nudge = opts.nudge === true || isNudgeKey(key);

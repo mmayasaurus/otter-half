@@ -112,15 +112,17 @@ export function visibleSlots(docs: readonly Row<PrepDoc>[], me: MemberId, today:
     .sort((a, b) => (a.data.occ < b.data.occ ? 1 : a.data.occ > b.data.occ ? -1 : a.id < b.id ? -1 : 1));
 }
 
-/** The kit's own entry for the day the couple started; it has no document, so "missing" means "removed". */
-const SINCE_ID = 'together-since';
+/** A removed date can be put back for this long; until then a note for it stays where it is. */
+export const NOTE_WAITS_DAYS = 30;
 
 /**
- * My unopened notes whose key date moved, was renamed (`isStale` compares the envelope's words) or was removed
- * (`day` null). `dates` includes removed ones: a date this phone has not heard of yet is left alone.
+ * My unopened notes whose key date has a new day or a new name (`isStale` compares the envelope's words), and those whose
+ * date is gone for good (`day` null). `dates` includes removed ones. Everything else is left alone, because a note is
+ * somebody's words: a date that was only just removed, one that has no day ahead any more, one this phone has not heard
+ * of yet. While its date is off the shelf nobody can reach the note.
  */
 export function movedSlots(
-  docs: readonly Row<PrepDoc>[], dates: readonly KeyDate[], me: MemberId, today: LocalDay,
+  docs: readonly Row<PrepDoc>[], dates: readonly KeyDate[], me: MemberId, today: LocalDay, now: number,
   isStale: (slot: Row<SlotIndex>, title: string) => boolean = () => false,
 ): { slot: Row<SlotIndex>; day: LocalDay | null; title: string }[] {
   const byId = new Map(dates.map((d) => [d.id, d]));
@@ -128,13 +130,21 @@ export function movedSlots(
   for (const slot of docs.filter(isSlot)) {
     if (slot.data.by !== me || slot.data.occ <= today) continue;
     const d = byId.get(slot.data.dateId);
-    if (!d && slot.data.dateId !== SINCE_ID) continue;
-    const next = d && d.deletedAt == null ? nextKeyDate(d, today).day : null;
-    const day = next !== null && next >= today ? next : null;
-    const title = d?.title ?? '';
-    if (day !== slot.data.occ || isStale(slot, title)) out.push({ slot, day, title });
+    if (!d) continue;
+    if (d.deletedAt != null) {
+      if (now - d.deletedAt > NOTE_WAITS_DAYS * 86_400_000) out.push({ slot, day: null, title: d.title });
+      continue;
+    }
+    const { day } = nextKeyDate(d, today);
+    if (day >= today && (day !== slot.data.occ || isStale(slot, d.title))) out.push({ slot, day, title: d.title });
   }
   return out;
+}
+
+/** My note for the coming time round. One that is still on its way to a new day counts, so a second is never offered. */
+export function myNoteFor(slots: readonly Row<SlotIndex>[], dateId: string, me: MemberId, day: LocalDay, today: LocalDay): Row<SlotIndex> | undefined {
+  const mine = slots.filter((s) => s.data.dateId === dateId && s.data.by === me);
+  return mine.find((s) => s.data.occ === day) ?? mine.find((s) => s.data.occ > today);
 }
 
 /** The heading over a count: a day word for the near ones. */

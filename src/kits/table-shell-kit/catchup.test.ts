@@ -25,6 +25,15 @@ describe('unseenRecords', () => {
     expect(from(2)).toEqual([5, 7, 8]); // never crosses my own move
     expect(from(8, true)).toEqual([5, 7, 8]);
   });
+  it('counts a move the table played for me as theirs', () => {
+    const auto = (n: number) => ({ ...rec(n, 'me'), auto: true });
+    const both = [rec(1, 'me'), rec(2, 'sam'), auto(3), rec(4, 'sam'), auto(5)];
+    const get = (run: object) => unseenRecords(both, 'me', { events: [], truncated: false, ...run }).map((r) => r.n);
+    expect(get({ from: 4 })).toEqual([4, 5]);
+    expect(get({ from: 2 })).toEqual([2, 3, 4, 5]);
+    expect(get({ events: [1, 2] })).toEqual([4, 5]);
+    expect(get({ truncated: true })).toEqual([2, 3, 4, 5]);
+  });
   it('copes with nothing', () => {
     expect(unseenRecords([], 'me', { events: [1], truncated: true })).toEqual([]);
     expect(unseenRecords([rec(1, 'me')], 'me', { events: [1], truncated: false })).toEqual([]);

@@ -4,6 +4,7 @@ import type { PointerEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { go } from '@/core/nav';
+import { notify } from '@/core/notify';
 import { useSession } from '@/core/sdk';
 import { Currency, OtterAvatar, toast } from '@/core/ui';
 import { Medallion } from './art';
@@ -182,6 +183,9 @@ export function ToastLayer() {
       setResting(true);
     };
   }, [show, engine]);
+  // Bottle Post uses the same place at the top: what arrives now comes after the stone, not on top of it.
+  const showing = show !== null;
+  useEffect(() => (showing ? notify.holdToasts('keystone') : undefined), [showing]);
   useEffect(() => {
     if (!resting || show) return;
     const timer = setTimeout(() => setResting(false), TOAST_GAP_MS);

@@ -11,9 +11,8 @@ nothing. Look at all of it at `http://127.0.0.1:5173/src/kits/table-dice-kit/dev
 
 1. Create values only in `apply` or `setup`, with `rollDice` / `rerollUnheld` and the cursor from game state.
    **Store the returned cursor in the next state.** One roll is one commit.
-2. Show committed values only. The table shell keeps `view` at the old position while `session.busy`; pass `shaking`
-   for that time and the tray keeps its old faces too, whatever `dice` says. Never read a die value from
-   `session.view` yourself, and write none elsewhere on the screen (a total, a caption) while a roll is in flight.
+2. Show committed values only. The core holds a move that reveals something back until the server has it: `view` stays at
+   the old position while `session.busy`. Pass `shaking` for that time. Practice against the Tide has no server to wait for.
 3. A roll is never undoable: `reveals(state, move)` returns true for it.
 4. Nothing looks at scores or seats when making or showing a value. The Tide rolls through the same functions.
 5. Emit every roll as a `rollEvent`, so the roll list and the luck report are complete.

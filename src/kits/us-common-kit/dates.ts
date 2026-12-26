@@ -6,7 +6,7 @@ import { people, usePeople } from './ctx';
 import { TOGETHER_SINCE_ID, sortKeyDates, togetherSinceDate } from './dateRules';
 import { isValidDay } from './days';
 import { snapshotRef } from './keepRules';
-import { COLL } from './platform';
+import { COLL, cached } from './platform';
 import { patchProfile, useTogetherProfile } from './profile';
 import { isSinceDay } from './profileRules';
 import { cut, oneEmoji } from './text';
@@ -45,6 +45,15 @@ export function keyDateFields(d: KeyDateInput): Record<string, unknown> {
 const withoutNulls = (o: Record<string, unknown>): Json =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined)) as Json;
 
+/**
+ * What differs from the date as it is stored here. A save that waits offline must not carry the fields nobody touched:
+ * arriving late, it would put them back over what the partner has changed since.
+ */
+export function changedFields(fields: Record<string, unknown>, stored: Record<string, unknown> = {}): Record<string, unknown> {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  return Object.fromEntries(Object.entries(fields).filter(([k, v]) => !same(v, stored[k])));
+}
+
 /** Create (no `id`) or patch a key date. Resolves with its id, or '' when the day or the title is unusable. */
 export async function saveKeyDate(d: KeyDateInput): Promise<string> {
   const p = people();
@@ -57,7 +66,9 @@ export async function saveKeyDate(d: KeyDateInput): Promise<string> {
   const fields = keyDateFields(d);
   if (!fields.title) return '';
   if (d.id) {
-    await db.merge(COLL.dates, d.id, fields as { [key: string]: Json });
+    await cached(COLL.dates);
+    const patch = changedFields(fields, db.get<Record<string, unknown>>(COLL.dates, d.id)?.data);
+    if (Object.keys(patch).length) await db.merge(COLL.dates, d.id, patch as { [key: string]: Json });
     return d.id;
   }
   const id = newId();

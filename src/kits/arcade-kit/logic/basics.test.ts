@@ -1,7 +1,7 @@
 // Scores, seeds, comfort, codec, sealed keys, rope (spec 11).
 import { describe, expect, it } from 'vitest';
 import type { ScoreSpec } from '../types';
-import { holdTarget, shownBest, stillSealed } from './bests';
+import { heldBack, holdTarget, shownBest, stillSealed, unopened } from './bests';
 import { byComfort } from './comfort';
 import {
   GHOST_MAX_BYTES, createInputLog, decodeInputs, decodedSize, encodeInputs, ghostCursor, ghostFits,
@@ -193,6 +193,31 @@ describe('bests behind a seal', () => {
     const on = (raftDay: string, theirsIn: boolean) => stillSealed(holdTarget(`d.${raftDay}`), pair(false, theirsIn), day);
     expect([on('2026-12-25', false), on('2026-12-25', true), on('2026-12-24', true), on('2026-12-24', false), on('2026-12-22', true)])
       .toEqual([true, true, true, false, false]);
+  });
+  it('waits a little longer for me to open the shells, but never for good', () => {
+    const f = { seen: false, today: '2026-12-25', now: 10 * 86_400_000 };
+    const days = ['2026-12-25', '2026-12-23', '2026-12-22'].map((d) => unopened(holdTarget(`d.${d}`), true, f));
+    expect(days).toEqual([true, true, false]);
+    const c = holdTarget('c.abc');
+    expect(unopened(c, true, { ...f, closedAt: 9 * 86_400_000 })).toBe(true);
+    expect(unopened(c, true, { ...f, closedAt: 6 * 86_400_000 })).toBe(false);
+    expect(unopened(c, true, { ...f, closedAt: 9 * 86_400_000, seen: true })).toBe(false);
+    expect(unopened(c, false, f)).toBe(false); // somebody never dipped: there is no reveal to spoil
+  });
+  it('puts both together for one reader', () => {
+    const both = { ...pairView(undefined, undefined), open: true, mineIn: true, theirsIn: true, mine: {}, theirs: {} };
+    const f = { pair: both, reader: 'me', today: '2026-12-25', now: 10 * 86_400_000 };
+    const duel = { status: 'revealed' as const, closedAt: f.now - 1000 };
+    expect(heldBack(undefined, f)).toBe(false);
+    expect(heldBack('c.abc', { ...f, duel })).toBe(true);
+    expect(heldBack('c.abc', { ...f, duel: { ...duel, seen: { jo: true } } })).toBe(true); // they opened it, I have not
+    expect(heldBack('c.abc', { ...f, duel: { ...duel, seen: { me: true } } })).toBe(false);
+    expect(heldBack('c.abc', { ...f, duel: { status: 'revealed' } })).toBe(false); // closed, nobody knows when: long ago
+    expect(heldBack('c.abc', { ...f, duel: { status: 'open' } })).toBe(true); // both in, about to close
+    expect(heldBack('c.abc', f)).toBe(false); // pruned
+    expect(heldBack('d.2026-12-25', { ...f, day: { seen: { jo: true } } })).toBe(true);
+    expect(heldBack('d.2026-12-25', { ...f, day: { seen: { me: true } } })).toBe(false);
+    expect(heldBack('d.2026-12-24', { ...f, pair: { ...both, theirs: undefined, theirsVoid: true } })).toBe(false);
   });
   it('shows the best before it meanwhile', () => {
     const doc = { score: 9, at: 2, comfort: 'calm' as const, prev: { score: 5, at: 1, comfort: 'choppy' as const } };

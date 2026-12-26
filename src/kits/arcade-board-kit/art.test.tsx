@@ -10,7 +10,7 @@ import {
   useScorePops,
 } from './index';
 import { swatchColor } from './components/PackedBoardPreview';
-import { FRAME_COLORS, GHOST_EDGES, PLANK_TONES, parseHex } from './palette';
+import { FRAME_COLORS, GHOST_EDGES, PLANK_RIMS, PLANK_TONES, parseHex } from './palette';
 import { getSprite, spriteCacheSize } from './sprites';
 
 type Call = [string, ...unknown[]];
@@ -118,6 +118,23 @@ describe('sprites', () => {
     delete document.documentElement.dataset.theme;
   });
 
+  it('rims the planks that match the board of the theme, and shares one sprite for the others', () => {
+    const ctx = fakeContext();
+    for (const [applied, theme] of [['light', 'day'], ['dark', 'night']] as const) {
+      document.documentElement.dataset.theme = applied;
+      for (const tone of ['pale', 'pearl', 'tar', 'russet'] as const) {
+        inked.length = 0;
+        drawPlankCell(ctx, 0, 0, 40, tone);
+        const rims = Object.values({ ...PLANK_RIMS.day, ...PLANK_RIMS.night }) as unknown[];
+        const drawn = inked.filter((c) => c[0] === 'stroke' && rims.includes(c[1])).map((c) => c[1]);
+        expect(drawn, `${tone} by ${theme}`).toEqual(PLANK_RIMS[theme][tone] ? [PLANK_RIMS[theme][tone]] : []);
+      }
+      drawPlankCell(ctx, 0, 0, 40, 'honey');
+    }
+    delete document.documentElement.dataset.theme;
+    expect(created).toBe(4 * 2 + 1);
+  });
+
   it('restores the alpha it borrows', () => {
     const ctx = fakeContext();
     ctx.globalAlpha = 0.5;
@@ -148,6 +165,18 @@ describe('drawWater', () => {
     const still = frameAt(0);
     setCalmEffects(true);
     expect([frameAt(0), frameAt(900), frameAt(123456)]).toEqual([still, still, still]);
+  });
+  it('makes one gradient per context and theme, however the water rises', () => {
+    const ctx = fakeContext();
+    const make = vi.fn(() => ({ addColorStop() {} }));
+    (ctx as unknown as { createLinearGradient: unknown }).createLinearGradient = make;
+    for (let i = 0; i < 60; i++) drawWater(ctx, { x: 0, y: 300 - i, w: 200, h: 40 + i }, i * 16);
+    expect(make).toHaveBeenCalledTimes(1);
+    document.documentElement.dataset.theme = 'dark';
+    drawWater(ctx, { x: 0, y: 200, w: 200, h: 90 }, 0);
+    drawWater(ctx, { x: 0, y: 190, w: 200, h: 99 }, 16);
+    delete document.documentElement.dataset.theme;
+    expect(make).toHaveBeenCalledTimes(2);
   });
 });
 

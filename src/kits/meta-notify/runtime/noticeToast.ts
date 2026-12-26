@@ -1,6 +1,7 @@
 // The toast for one bottle, and whether it may show at all right now (spec 4.4, 4.5).
 import { TURN_ICON } from '../config';
 import { isRead, sealedLine, viewFor } from '../logic/notice';
+import { classOn } from '../logic/prefs';
 import type { Platform } from '../platform';
 import type { InboxStore } from '../store/inbox';
 import { t } from '../strings';
@@ -28,11 +29,11 @@ export function noticeToast(p: Platform, inbox: InboxStore, n: Notice): ToastIte
 export function refreshToast(p: Platform, inbox: InboxStore, toast: ToastItem): ToastItem | null {
   if (toast.kind === 'local') return toast.announces && inbox.quietTide() ? null : toast;
   if (inbox.quietTide()) return null;
-  const { classes } = inbox.prefs();
+  const prefs = inbox.prefs();
   const state = inbox.state();
   const showable = (id: string): Notice | null => {
     const n = inbox.find(id);
-    return n && n.resolvedAt === undefined && !isRead(n, state) && classes[n.cls] ? n : null;
+    return n && n.resolvedAt === undefined && !isRead(n, state) && classOn(prefs, n) ? n : null;
   };
   if (toast.kind === 'summary') {
     const noticeIds = (toast.noticeIds ?? []).filter((id) => showable(id) !== null);

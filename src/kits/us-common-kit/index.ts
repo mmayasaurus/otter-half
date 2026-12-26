@@ -48,7 +48,7 @@ export { useReactions, react } from './reactions';
 export { DEFAULT_REACTIONS } from './content/copy';
 
 // 3.7 Thanks and care currents
-export { giveThanks, takeBackStamp, openThanks, useThanks } from './thanks';
+export { giveThanks, takeBackThanks, takeBackStamp, openThanks, useThanks } from './thanks';
 export { ThanksStamp, CurrentChips } from './ui/Thanks';
 export { canOpenThanks } from './thanksRules';
 export { CARE_CURRENTS } from './content/careCurrents';

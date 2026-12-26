@@ -13,7 +13,7 @@ import { AIM_NUDGE, MIN_DRAG, aimFromPoint, clampAim, dialAim } from '../logic/a
 import { LAUNCH_Y } from '../logic/constants';
 import type { CoreState } from '../logic/types';
 import { AimBar } from './AimBar';
-import { STRIP_Y, VIEW_H, VIEW_W, sandEnd } from './draw';
+import { STRIP_Y, VIEW_H, VIEW_W, sandBeside, sandEnd } from './draw';
 import { Stage, fieldPoint, inStrip, type Chalk, type LaunchPlan, type Phase } from './stage';
 
 /** The otter crouches at least this long, so a launch never feels like a slip of the thumb. */
@@ -273,11 +273,12 @@ export function Field(props: FieldProps) {
   const pct = (x: number, y: number) => ({ left: `${(x / VIEW_W) * 100}%`, top: `${(y / VIEW_H) * 100}%` });
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col items-center" style={{ containerType: 'size' }}>
+      <div className="flex min-h-0 flex-1 flex-col items-center overflow-hidden" style={{ containerType: 'size' }}>
         <div
-          className="relative flex-none" data-testid="cc-field" data-phase={phase}
+          className="relative isolate flex-none" data-testid="cc-field" data-phase={phase}
           style={{ width: `min(100cqw, ${(VIEW_W / VIEW_H) * 100}cqh)`, aspectRatio: `${VIEW_W} / ${VIEW_H}` }}
         >
+          <div aria-hidden="true" className="absolute bottom-0 -left-[50vw] -right-[50vw] -z-10" style={{ top: `${(STRIP_Y / VIEW_H) * 100}%`, background: sandBeside() }} />
           <GameCanvas
             ref={canvas} width={VIEW_W} height={VIEW_H} fit="contain" paused={paused} label={label}
             update={(dt) => stage.update(dt)} render={(ctx, surface, alpha) => stage.draw(ctx, surface.scale * surface.dpr, alpha)}
@@ -301,7 +302,7 @@ export function Field(props: FieldProps) {
               </span>
             )}
             {(phase === 'shore' || phase === 'handover') && (
-              <span className={cx('absolute bottom-2 rounded-pill bg-surface px-3 py-1 text-xs font-bold text-ink-2', leftHanded ? 'left-2' : 'right-2')}>{copy.field.skip}</span>
+              <span className={cx('absolute top-5 rounded-pill bg-surface px-3 py-1 text-xs font-bold text-ink-2', leftHanded ? 'left-6' : 'right-6')}>{copy.field.skip}</span>
             )}
             {phase === 'flying' && slow && (
               <FasterButton left={leftHanded} onPress={() => { stage.fast = true; setSlow(false); }} />

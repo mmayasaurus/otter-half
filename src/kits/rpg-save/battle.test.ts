@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isLegal, resolveVolley } from '@/kits/rpg-engine';
+import { ENGINE_V, isLegal, resolveVolley } from '@/kits/rpg-engine';
 import type { Action } from '@/kits/rpg-engine';
 import { COLLECTIONS, FRAY_ID, RESOLVE_YIELD_MS } from './constants';
 import { playExchange } from './driver';
@@ -119,6 +119,31 @@ describe('two phones, one fight', () => {
     expect(await reason(da.lock({ actions: [guard('a'), guard('a'), guard('a'), guard('a')] }))).toBe('invalid');
   });
 
+  it('says on both phones whose half is missing, for the round being played', async () => {
+    expect([a.read.waitingOnMe(), b.read.waitingOnMe()]).toEqual([[], []]);
+    await db.lock({ actions: [guard('b')] });
+    await settle();
+    expect(a.read.waitingOnMe()).toEqual([{ runId, ctx: `plan.${runId}` }]);
+    expect(b.read.waitingOnMe()).toEqual([]);
+    const { battle, ...rest } = run();
+    s.put(COLLECTIONS.runs, runId, { ...rest, battle: { ...battle!, round: 2 } });
+    await settle();
+    expect(a.read.waitingOnMe()).toEqual([]); // that half was for a round that is over
+  });
+
+  it('goes on with a fight that was stored under the rules before these', async () => {
+    const { battle, ...rest } = run();
+    s.put(COLLECTIONS.runs, runId, { ...rest, battle: { ...battle!, engineV: ENGINE_V - 1 } });
+    await settle();
+    expect(a.read.campaignView().status).toBe('ready');
+    await Promise.all([da.lock({ actions: [basic()] }), db.lock({ actions: [guard('b')] })]);
+    await settle();
+    s.clock.advance(RESOLVE_YIELD_MS + 50);
+    await settle();
+    expect(run().battle).toMatchObject({ engineV: ENGINE_V, exchanges: 1 });
+    expect(run().battle!.round).toBeGreaterThan(1);
+  });
+
   it('seals offline and resolves once it is back', async () => {
     await db.lock({ actions: [guard('b')] });
     await settle();
@@ -149,6 +174,7 @@ describe('Fray holds the other end', () => {
     await da.continueWithFray();
     await settle();
     expect(run().battle).toMatchObject({ round: 2, exchanges: 1, tempo: 'echo', real: ['m-a'] });
+    expect(a.read.waitingOnMe()).toEqual([]);
     expect(run().battle!.lastEvents.some((e) => JSON.stringify(e).includes('guard'))).toBe(true);
     expect(da.view().plan.status).toBe('draft');
     da.setFrayMode(true);

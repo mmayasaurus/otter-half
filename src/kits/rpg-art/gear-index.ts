@@ -2,7 +2,7 @@
 import type { Id, Slot } from '@/kits/rpg-engine';
 import type { GearArtInfo } from './types';
 
-export type TintClass = 'wood' | 'rope' | 'cloth' | 'metal' | 'keepsake';
+export type TintClass = 'wood' | 'rope' | 'cloth' | 'metal' | 'keepsake' | 'signal';
 export type VisibleSlot = Exclude<Slot, 'memento'>;
 
 /** shape: slot, label, tint class. */
@@ -13,11 +13,15 @@ export const GEAR_SHAPES: Record<Id, readonly [Slot, string, TintClass]> = {
   'lantern-pole': ['tool', 'lantern pole', 'metal'],
   'scarf': ['garb', 'scarf', 'cloth'], 'gansey': ['garb', 'gansey', 'cloth'], 'slicker': ['garb', 'slicker', 'cloth'],
   'apron': ['garb', 'apron', 'cloth'], 'cork-vest': ['garb', 'cork vest', 'cloth'], 'cloak': ['garb', 'cloak', 'cloth'],
-  'brim-hat': ['garb', 'brimmed hat', 'cloth'],
+  'brim-hat': ['garb', 'brimmed hat', 'cloth'], 'glove': ['garb', 'glove', 'cloth'], 'mittens': ['garb', 'pair of mittens', 'cloth'],
+  'slipper': ['garb', 'pair of slippers', 'cloth'], 'boots': ['garb', 'pair of boots', 'cloth'],
   'pendant': ['charm', 'pendant', 'metal'], 'pin': ['charm', 'pin', 'metal'], 'bell': ['charm', 'bell', 'metal'],
-  'compass': ['charm', 'compass', 'metal'],
+  'compass': ['charm', 'compass', 'metal'], 'doorknob': ['charm', 'doorknob', 'metal'], 'cup': ['charm', 'cup', 'metal'],
+  'lamp': ['charm', 'signal lamp', 'signal'],
   'letter': ['memento', 'letter', 'keepsake'], 'pebble': ['memento', 'pebble', 'keepsake'],
   'ticket': ['memento', 'ticket stub', 'keepsake'], 'jar': ['memento', 'jar', 'keepsake'],
+  'umbrella': ['memento', 'umbrella', 'keepsake'], 'matchbox': ['memento', 'matchbox', 'keepsake'],
+  'whistle': ['memento', 'whistle', 'keepsake'], 'screw': ['memento', 'screw', 'keepsake'], 'rope-end': ['memento', 'rope end', 'keepsake'],
 };
 
 /** [g1 main material, g2 secondary, g3 detail]. The cloth tint `trim` takes the wearer's trim colour. */
@@ -29,6 +33,7 @@ export const TINTS: Record<TintClass, Record<Id, readonly [string, string, strin
     ink: ['#3A4F7A', '#24324F', '#D9B45A'], mustard: ['#D7A531', '#96701C', '#4A3B33'], trim: ['trim', 'trim', '#F3EBDD'] },
   metal: { brass: ['#D2A94A', '#8C6A22', '#FFF1C2'], pewter: ['#A9B0B6', '#6B737A', '#EEF2F4'], copper: ['#C77B4B', '#84482A', '#F7D9B8'] },
   keepsake: { plain: ['#EDE3CF', '#B9A27E', '#A8472F'], faded: ['#D9D2C4', '#9C9689', '#7C8A8C'], bright: ['#F6E7B8', '#D98A2B', '#2F7F86'] },
+  signal: { red: ['#D2463C', '#8C6A22', '#FFE1D6'], green: ['#3E9A6B', '#8C6A22', '#DFF5DC'] },
 };
 
 /** Retired id -> its replacement. Ids are forever: never remove or reuse one, add a row here instead. */

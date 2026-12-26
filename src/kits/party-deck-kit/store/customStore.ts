@@ -7,15 +7,17 @@ import type { BottleSlot, CustomCard } from '../types';
 import { memoOnList, type Db } from './db';
 import { CUSTOM } from './keys';
 
-export type CustomDoc = Omit<CustomCard, 'id'>;
+/** `dealtNo` is the seen entry the finding deal wrote. While that entry stands, the bottle has only been dealt this once. */
+export type CustomDoc = Omit<CustomCard, 'id'> & { dealtNo?: number };
+export type StoredBottle = CustomDoc & { id: string };
 
-const byDeck = memoOnList<CustomDoc, string, CustomCard[]>((docs, deckId) => docs
+const byDeck = memoOnList<CustomDoc, string, StoredBottle[]>((docs, deckId) => docs
   .filter((d) => d.data?.deckId === deckId)
   .map((d) => ({ ...d.data, id: d.id }))
   .sort((a, b) => (a.createdAt - b.createdAt) || (a.id < b.id ? -1 : 1)));
 
 /** Every bottle of a deck, oldest first. For the engine only: it includes texts nobody has been dealt yet. */
-export function allBottles(db: Db, deckId: string): readonly CustomCard[] { return byDeck(db.list<CustomDoc>(CUSTOM), deckId); }
+export function allBottles(db: Db, deckId: string): readonly StoredBottle[] { return byDeck(db.list<CustomDoc>(CUSTOM), deckId); }
 
 export interface BottleShelf { mine: CustomCard[]; partnerWaiting: number; shared: CustomCard[] }
 
@@ -38,7 +40,7 @@ export function bottleCounts(db: Db, me: string): { written: number; forMe: numb
   let written = 0;
   let forMe = 0;
   for (const { data } of db.list<CustomDoc>(CUSTOM)) {
-    if (!data) continue;
+    if (!data?.authorId) continue; // removed by its author while the other phone was dealing it: only a mark is left
     if (data.authorId === me) written++;
     else if (data.dealtAt === undefined) forMe++;
   }
@@ -91,5 +93,7 @@ export async function removeBottle(db: Db, deckId: string, id: string, me: strin
   if (ownBottle(db, deckId, id, me)) await db.batch([{ op: 'del', coll: CUSTOM, id }]);
 }
 
-export const dealtOp = (docId: string, nowMs: number): BatchOp =>
-  ({ op: 'merge', coll: CUSTOM, id: docId, patch: { dealtAt: nowMs } });
+export const dealtOp = (docId: string, nowMs: number, dealtNo: number): BatchOp =>
+  ({ op: 'merge', coll: CUSTOM, id: docId, patch: { dealtAt: nowMs, dealtNo } });
+/** Back into the water: for its author it reads as if it had never been found. */
+export const undealtOp = (docId: string): BatchOp => ({ op: 'merge', coll: CUSTOM, id: docId, patch: { dealtAt: null, dealtNo: null } });

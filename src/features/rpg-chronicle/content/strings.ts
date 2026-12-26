@@ -5,8 +5,6 @@ export const S = {
   'book': 'The Yarn',
   'tab.sofar': 'So Far', 'tab.chapters': 'Chapters', 'tab.splices': 'Splices', 'tab.settled': 'Settled', 'tabs': 'Pages of the Yarn',
 
-  'none.title': 'The Yarn starts with a Tender',
-
   'sofar.title': 'The story so far',
   'sofar.quiet': 'The last page you turned',
   'sofar.turn': 'Turn the page',
@@ -38,7 +36,7 @@ export const S = {
   'chapter.star': 'Under {star}',
   'chapter.told': 'As Dabble tells it',
   'filter': 'Show', 'filter.all': 'Everything', 'filter.scenes': 'Scenes', 'filter.choices': 'Choices',
-  'section.before': 'Before setting out', 'section.since': 'Since then', 'section.outing': '{nth} outing',
+  'section.before': 'Before setting out', 'section.since': 'Since then', 'section.outing': '{nth} outing', 'section.outing.n': 'Outing {n}',
   'section.scenes': '{n|no scenes|1 scene|# scenes}',
   'chapter.more': 'More of this chapter',
   'chapter.blank': 'Dabble has the date and nothing else yet.',
@@ -65,10 +63,11 @@ export const S = {
   'pick.sync': 'In Sync',
   'pick.sway': 'The Sway settled it: {label}.', 'pick.coin': 'The current settled it: {label}.',
   'pick.tried': '{name} tried it', 'pick.paw': 'With a paw from {name}',
-  'pick.ends': 'Two ends of the rope', 'pick.end': '{end}: {name}', 'pick.end.fray': '{end}: Fray, leaning', 'pick.late': 'A paw from {name}, too',
+  'pick.ends': 'Two ends of the rope', 'pick.end.one': 'One end', 'pick.end.other': 'The other end', 'pick.end': '{end}: {name}', 'pick.end.fray': '{end}: Fray, leaning', 'pick.late': 'A paw from {name}, too',
 
-  'splices.mine': '{n|Yours to tie|Yours to tie}',
-  'splices.opens': '{a} opens, {b} finishes', 'splices.sheet': 'About {name}',
+  'splices.mine': 'Yours to tie',
+  'splices.either': 'One of you opens, the other finishes',
+  'splices.opens': '{a} opens, {b} finishes',
   'splices.first': 'First tied {day}', 'splices.count': 'Tied {n} times',
   'splices.unnamed': 'A Splice with no name yet',
   'splices.how': 'Three pips of Tether, then one of you opens and the other finishes.',
@@ -76,7 +75,7 @@ export const S = {
   'splices.others': "Other crews' Splices",
   'splices.caption': 'Thirty-six ways to tie two Tenders together. These belong to other pairs.',
   'splices.theirs': "{open} opens, {finish} finishes. Another pair's to name.",
-  'splices.cell': '{open} opens, {finish} finishes', 'splices.cell.yours': '{open} opens, {finish} finishes: yours', 'splices.cell.found': '{name}',
+  'splices.cell': '{open} opens, {finish} finishes', 'splices.cell.yours': '{open} opens, {finish} finishes: yours', 'splices.cell.found': '{name}: {open} opens, {finish} finishes',
   'splices.corner': 'Opens, down. Finishes, across.',
   'splices.half.open': '{name} opens', 'splices.half.finish': '{name} finishes',
   'splices.hear': 'Hear it',
@@ -88,10 +87,9 @@ export const S = {
   'settled.empty.title': 'The cabinet is ready', 'settled.empty.body': 'Dabble has labeled the dust.',
   'settled.habit': 'The habit', 'settled.answer': 'The answer', 'settled.answer.later': 'Dabble is still working out what you did.',
   'settled.first': 'First settled {day}', 'settled.times': 'Settled on {n|one outing|# outings}', 'settled.became': 'Became: {keep}',
-  'settled.does': 'What it does', 'settled.cousins': 'Cousins',
+  'settled.does': 'What it does', 'settled.wobble': 'Give {name} a pat', 'settled.cousins': 'Cousins',
 
   'link.later': 'That page is still on its way.',
-  'when.unknown': 'some fine day',
 } as const;
 export type StringKey = keyof typeof S;
 
@@ -101,7 +99,7 @@ export const say = (key: StringKey, vars: Record<string, string | number> = {}):
 const NTH = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth'];
 /** "First" to "Twelfth", then "Outing 13" is said by the caller. */
 export const nth = (n: number): string | undefined => NTH[n - 1];
-export const outing = (n: number): string => (nth(n) ? say('section.outing', { nth: nth(n)! }) : `Outing ${n}`);
+export const outing = (n: number): string => (nth(n) ? say('section.outing', { nth: nth(n)! }) : say('section.outing.n', { n }));
 
 const COUNT = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 export const inWords = (n: number): string => COUNT[n] ?? String(n);

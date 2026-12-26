@@ -32,7 +32,7 @@ domain's two-player models safe. The contract every consumer follows:
 |--------|---------------|------------------------------------------|----------------------------|
 | Daily answer word | first opener, `pickAnswerAt` | the word, casually sealed by the feature | feedback marks |
 | Letter pool | first opener or live host, `generateGrid` | `LetterGrid` (16 or 25 cells) | `solveGrid` word list and paths |
-| Daily ring | first opener, `ringFromPack(seededIndex(...))` | `RingPuzzle` (7 letters) | `solveRing` lists and max score |
+| Daily ring | first opener, `ringFromPack(ringIndexAt(...))` | `RingPuzzle` (7 letters) | `solveRing` lists and max score |
 | Custom ring | the author, `ringFromWord` | `RingPuzzle` in puzzle mail; the seed word in the author's private document | `solveRing` |
 | Rack | first opener or live host, `generateRack` | `RackPuzzle` (6 or 7 letters) | `solveRack` |
 | Tangle (scrambled word) | first opener, `pickAnswerAt` + `scramble` | scrambled string, plus the answer casually sealed | accepts any dictionary anagram |
@@ -175,6 +175,7 @@ export const RING_RULES: Readonly<{ required: readonly [number, number]; bonusMa
   customRequired: readonly [number, number]; customTarget: number }>;
 
 export function ringFromPack(index: number): RingPuzzle;                    // index wraps modulo pack length
+export function ringIndexAt(cycleSeed: number, position: number): number;    // which pack ring a day gets
 export function generateRing(dict: Dictionary, rng: Rng): RingPuzzle;       // runtime, for practice rings
 export function ringFromWord(dict: Dictionary, word: Word):
   | { ok: true; puzzle: RingPuzzle; requiredCount: number; bonusCount: number;
@@ -278,8 +279,8 @@ function onCommit(path: number[]) {
   if (text) submit(checkWord(dict, text, { minLength: 3, seen }));
 }
 
-// Anemone: the daily ring never repeats until the pack has been used up.
-const index = seededIndex(RING_PACK.length, dailySeed('word-anemone', 'cycle', 'all'), dayNumber);
+// Anemone: the same seven letters stay more than a year apart.
+const index = ringIndexAt(dailySeed('word-anemone', 'cycle', 'all'), dayNumber);   // walks the letter sets, not the rings
 const ring = ringFromPack(index);
 const { required, maxScore } = solveRing(dict, ring);
 
@@ -416,7 +417,8 @@ for each cell in index order: visit(cell, dict.prefix(''), cells[cell].length, [
 ```
 
 The first path found in this order is the recorded one (deterministic). Classification afterwards:
-`denied` = found words with `isDenied` and 4+ letters; `all` = found words minus every denied word;
+`denied` = found words with `isDenied` and 4+ letters; `all` = found words minus every denied word and its plurals and tenses
+(`isDeniedForm`; they do not reject a pool);
 `common` = expected found words (4.2) of 4+ letters, so the count is the same for `minLength` 3 and 4.
 `paths` keeps every found word, including denied ones,
 because a rude word typed by a player is still accepted (overview 3.1) and needs a highlight.
@@ -466,7 +468,8 @@ contains the heart. A **full bloom** uses all seven.
 **Solver** (`solveRing`): `M` = 26-bit mask of the seven letters, `c` = heart bit. Enumerate the 127
 non-empty submasks with `for (sub = M; sub; sub = (sub - 1) & M)`; for each with `sub & c`, take
 `dict.byMask(sub, 'all')`, keep words of 4+ letters. `required` = the expected ones (4.2);
-`bonus` = the rest that are not denied; `fullBlooms` = non-denied words whose mask equals `M`;
+`bonus` = the rest without denied words and their forms (`isDeniedForm`; only `isDenied` counts for gate G3);
+`fullBlooms` = the words of both lists whose mask equals `M`;
 `maxScore` = Σ `RING_SCORE(word, mask === M)` over `required`. All lists sorted a-z.
 
 **Shared gates** (file `ringCore.ts`, used by the build script, `generateRing` and the pack hygiene test).
@@ -506,7 +509,7 @@ installed Node 22 imports `ringCore.ts` directly because that file has no import
 8. Emit `data/ringPack.ts`: `export const RING_PACK: readonly string[] = '<strings joined by spaces>'.split(' ')`
    (about 8 bytes per ring; 1,500 rings is about 12 KB).
 
-Yield: 1,576 rings on 425 letter sets with the real lists, reached at step (c). `RING_PACK_MIN = 366` (a full year
+Yield: 1,324 rings on 389 letter sets with today's lists (step (c) limits; 1,576 on 425 before `familiar.txt` doubled). `RING_PACK_MIN = 366` (a full year
 without a repeat) stays the floor. Features read `RING_PACK.length` and never assume a size.
 
 **Ring string format.** Seven lowercase letters: heart first, then the six petals in a-z order.
@@ -523,7 +526,7 @@ with `relaxed: true`; `ForgeError('exhausted')` only if no set exists at all.
 1. The word must contain exactly seven distinct letters (any length of 7 or more, repeats allowed, `s`
    allowed, need not be in the dictionary: a name is a lovely seed). Otherwise `need-seven-distinct`.
 2. For each of the seven possible hearts compute the required count `R` (expected words that fit).
-3. Eligible hearts have `R` inside `RING_RULES.customRequired` (`[12, 60]`). Choose the one minimising
+3. Eligible hearts have `R` inside `RING_RULES.customRequired` (`[12, 140]`: a long ring is kinder than refusing a word that matters to them). Choose the one minimising
    `|R - 30|`; ties go to the larger `R`, then to the alphabetically earlier heart.
 4. If no heart is eligible: `too-few-answers` when the largest `R` is below 12, otherwise `too-many-answers`.
 5. Report `requiredCount`, `bonusCount`, `fullBloomCount` (non-denied dictionary words using all seven
@@ -548,7 +551,7 @@ A rack is the letters of one common word in a display order that spells nothing.
 6. After `RACK_TRIES` failures return the candidate that passed steps 2 and 3 with `count` closest to the
    band, `relaxed: true`. `ForgeError('exhausted')` only if no candidate ever passed steps 2 and 3.
 
-`solveRack(dict, rack, minLength)`: `all` = `subWords` of `minLength`+ minus denied, sorted by length
+`solveRack(dict, rack, minLength)`: `all` = `subWords` of `minLength`+ minus denied words and their forms (`isDeniedForm`), sorted by length
 descending then a-z; `common` = expected ones (4.2) of 4+; `fullLength` = members of `all` using every letter;
 scores use `TRACE_SCORE`. Eight-letter racks are a "later" item (type widens to `6 | 7 | 8`, band `[20, 60]`).
 

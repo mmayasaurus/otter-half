@@ -434,7 +434,7 @@ function View({ view, me, session, interactive, playing, onPlayed, propose, why,
       <div className="flex flex-1 items-center justify-center gap-6">
         <Pile label="Stock" faceDown count={view.stock.length} action={drawing ? 'Draw' : undefined}
               glow={drawing} onTap={drawing ? () => draw('stock') : undefined} />
-        <Pile label="Discard" zone="discard" top={topOf(view.discard)} count={view.discard.length}
+        <Pile label="Discard" zone="discard" cards={view.discard} count={view.discard.length}
               onTap={!free ? undefined : () => (sel.lifted != null ? sel.onPlay(sel.lifted) : draw('discard'))} />
       </div>
       <Hand cards={order.ordered} selected={sel.selected} playable={free ? legalDiscards(view, me) : undefined}
@@ -664,7 +664,8 @@ number of cards n.
   card after it, indexes move to the top-right corner, and the toolbar moves to the left side.
 - **Groups.** When `groups` is given, the display order is the groups in the given order followed by the
   remaining cards in `cards` order. Each group gets 8 px of extra space before the next and a thin bracket
-  under its cards. Reordering then applies to the ungrouped cards only.
+  under its cards. In two rows the back row has its brackets above the cards: below, they would run across the faces of
+  the front row. Reordering then applies to the ungrouped cards only.
 - **Hit areas.** A card's tap area is its visible strip at full card height (at least 28 × 87 px; the last
   card is fully exposed). Z-order follows the fan, so a touch always goes to the card whose strip is under the
   finger. A lifted card keeps its place in the z-order.
@@ -732,6 +733,10 @@ Accessible name: "<name>'s hand: <count> cards, face down", or the card names wh
 - The whole pile is one button of at least 62 × 87 px. Accessible name: "<label>, <count> cards" plus
   ", top card <name>" for a face-up pile and ". <action>." when given.
 
+**Pile.** Pass the ids with `cards` rather than `top` alone: the kit then shows the card beneath while the top one flies
+away, and blank paper otherwise. A pile that is switched off by the very tap of a keyboard user stays focused, spoken as
+unavailable, until the focus moves on.
+
 **MeldRow.** Each meld is an overlapped group (strip 18 px at `sm`, 26 px at `md`) in the order given. Groups
 are separated by 10 px and wrap onto further lines 6 px apart. `owner` draws a 3 px bar under each group:
 solid for seat 0, dotted for seat 1 (a pattern, not only a colour). `highlight` gives those groups the glow
@@ -758,7 +763,13 @@ prop (defaults: `hand`, `opp`, the pile label in kebab-case, `melds`, `grid`). I
 **Resolving a `ZoneRef`** (relative to the layer's parent, which must be `position: relative` and contain
 every zone): `{ zone, card }` is the element showing that card; `{ zone, slot }` is that slot; a bare name is
 the zone's landing marker, or its centre if it has none. Positions are taken from element centres, so a
-rotated zone resolves correctly. A reference that cannot be resolved makes that one step a no-op.
+rotated zone resolves correctly. A reference that cannot be resolved makes that one step a no-op. As `from`, a bare
+name first means the step's own card in that zone if it can be seen there, or the back on top of a stock; that card
+hides at take-off, so it is never seen twice.
+
+**Meld rows.** A step to the bare zone of a `MeldRow` lays a new meld; a step to `{ zone, card }` lays off on the meld that
+card belongs to. The row opens room before the flight, and each card lands where it will be drawn. Send the cards of a
+new meld in the order the meld will show them.
 
 **A step.** A card-sized clone is drawn in the layer at the source and moved to the destination, scaling
 between the two card sizes. If the source was a specific card or slot, that element is hidden for the rest of

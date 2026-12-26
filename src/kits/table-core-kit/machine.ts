@@ -460,8 +460,8 @@ export function classifyConflict(base: TableMatchDoc, fresh: TableMatchDoc | und
 // ---- inbox upkeep -------------------------------------------------------------------------------------------
 
 /**
- * What a write of mine owes the two inboxes, in order (spec 4.6). Withdrawing an item empties both inboxes, so when only
- * mine has to go and my partner can still act, theirs is sent again.
+ * What a write of mine owes the two inboxes, in order (spec 4.6). 'drop-turn' without 'turn' leaves the item of a partner
+ * who may still act where it is.
  */
 export function choresOf(prev: TableMatchDoc | null, next: TableMatchDoc, me: MemberId): Chore[] {
   const out: Chore[] = [];
@@ -478,7 +478,7 @@ export function choresOf(prev: TableMatchDoc | null, next: TableMatchDoc, me: Me
   const mineGoes = before.includes(me) && !after.includes(me);
   const theirsGoes = before.includes(partner) && !after.includes(partner);
   if (mineGoes || theirsGoes) out.push('drop-turn');
-  if (after.includes(partner) && (mineGoes || !before.includes(partner))) out.push('turn');
+  if (after.includes(partner) && !before.includes(partner)) out.push('turn');
   if (ask && ask !== asked && ask.by === me) out.push('ask');
   return out;
 }
@@ -494,8 +494,6 @@ export function noteChores(
   const old = open?.by === me ? open.do.filter((c) => still(c) && !fresh.includes(c)) : [];
   const all = [...old, ...fresh];
   const order: Chore[] = ['drop-ask', 'drop-turn', 'turn', 'over', 'ask'];
-  // an old "withdraw" is followed by whatever it would take away
-  if (all.includes('drop-turn') && !all.includes('turn') && awaiting(next).includes(partner)) all.push('turn');
   return all.length ? { by: me, n: next.table.commitNo, at: now, do: order.filter((c) => all.includes(c)) } : undefined;
 }
 

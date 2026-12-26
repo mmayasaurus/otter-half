@@ -7,6 +7,15 @@ import {
 import { shiftRule } from './expand';
 import { addClock, defaultStart, minutesOf } from './time';
 
+export interface Wrap {
+  keep: 'hours' | 'day';
+  /** the planner picked "These hours" or "The whole day"; until then it follows the plan */
+  chosen: boolean;
+  start: Clock;
+  end: Clock;
+  dress: string;
+  hint: string;
+}
 export interface Form {
   title: string;
   kind: EventKind;
@@ -27,7 +36,7 @@ export interface Form {
   remindWho: Who | null;
   notes: string;
   /** the shared half of a surprise; null for an ordinary plan */
-  wrap: { keep: 'hours' | 'day'; start: Clock; end: Clock; dress: string; hint: string } | null;
+  wrap: Wrap | null;
 }
 
 export interface FormCtx {
@@ -60,8 +69,9 @@ export function formOf(o: Pick<Occ, 'day' | 'endDay'> & EventFields, repeat: Rul
 
 export function formOfPlan(plan: SurprisePlan, shared: Occ, c: FormCtx): Form {
   const base = formOf({ ...plan, who: 'both', endDay: plan.endDay ?? plan.day, remind: shared.remind, remindWho: null }, null, c);
+  const keep = shared.surprise?.keep ?? 'day';
   return { ...base, wrap: {
-    keep: shared.surprise?.keep ?? 'day', start: shared.start ?? base.start, end: shared.end ?? base.end ?? addClock(base.start, 120),
+    keep, chosen: keep !== keepOf(base), start: shared.start ?? base.start, end: shared.end ?? base.end ?? addClock(base.start, 120),
     dress: shared.surprise?.dress ?? '', hint: shared.surprise?.hint ?? '',
   } };
 }
@@ -84,9 +94,9 @@ export function withDay(f: Form, day: LocalDay | ''): Form {
 
 export function withAllDay(f: Form, allDay: boolean, c: FormCtx): Form {
   if (allDay === f.allDay) return f;
-  if (!allDay) return { ...f, allDay, start: defaultStart(f.day || c.today, c.today, c.nowClock), end: null, tz: c.tz, remind: defaults(c) };
+  if (!allDay) return follow(f, { ...f, allDay, start: defaultStart(f.day || c.today, c.today, c.nowClock), end: null, tz: c.tz, remind: defaults(c) });
   const remind = [...new Set(f.remind.map((m) => (m < 1440 ? 0 : m)))].sort((a, b) => a - b);
-  return { ...f, allDay, remind, end: null, endDay: f.overnight ? null : f.endDay, overnight: false };
+  return follow(f, { ...f, allDay, remind, end: null, endDay: f.overnight ? null : f.endDay, overnight: false });
 }
 
 export function withKind(f: Form, kind: EventKind, c: FormCtx): Form {
@@ -102,13 +112,18 @@ function settleEnd(f: Form): Form {
   if (!early && f.overnight) return { ...f, endDay: null, overnight: false };
   return f;
 }
-const hoursOf = (f: Form): { start: Clock; end: Clock } => ({ start: f.start, end: f.end && !f.endDay ? f.end : addClock(f.start, 120) });
-/** Keep-free hours follow the real ones until the planner touches them. */
+/** What a surprise asks the other one to keep free. A plan of several days takes the days; an evening past midnight does not. */
+const keepOf = (f: Pick<Form, 'allDay' | 'endDay' | 'overnight'>): Wrap['keep'] => (f.allDay || (f.endDay !== null && !f.overnight) ? 'day' : 'hours');
+/** The hours of the plan itself, on its own day; two of them while it has no end. */
+const hoursOf = (f: Form): { start: Clock; end: Clock } =>
+  ({ start: f.start, end: f.overnight && f.start < '23:55' ? '23:55' : f.end && !f.endDay ? f.end : addClock(f.start, 120) });
+/** What is kept free follows the real plan until the planner says otherwise. */
 function follow(before: Form, after: Form): Form {
   const w = before.wrap;
   if (!w || !after.wrap) return after;
   const was = hoursOf(before);
-  return w.start === was.start && w.end === was.end ? { ...after, wrap: { ...after.wrap, ...hoursOf(after) } } : after;
+  const following = w.start === was.start && w.end === was.end;
+  return { ...after, wrap: { ...after.wrap, ...(w.chosen ? {} : { keep: keepOf(after) }), ...(following ? hoursOf(after) : {}) } };
 }
 /** Edited times belong to this phone's zone, unless they are on the partner's clock. */
 const retimed = (f: Form, c: FormCtx, partnerTz: string | null): string => (partnerTz && f.tz === partnerTz ? f.tz : c.tz);
@@ -118,7 +133,8 @@ export function withStart(f: Form, start: Clock, c: FormCtx, partnerTz: string |
 }
 export const withEnd = (f: Form, end: Clock | null, c: FormCtx, partnerTz: string | null): Form =>
   follow(f, settleEnd({ ...f, end, tz: retimed(f, c, partnerTz) }));
-export const withEndDay = (f: Form, endDay: LocalDay | null): Form => settleEnd({ ...f, endDay: endDay && f.day && endDay === f.day ? null : endDay, overnight: false });
+export const withEndDay = (f: Form, endDay: LocalDay | null): Form =>
+  follow(f, settleEnd({ ...f, endDay: endDay && f.day && endDay === f.day ? null : endDay, overnight: false }));
 
 export const offsets = (f: Pick<Form, 'allDay'>): readonly number[] => (f.allDay ? ALLDAY_OFFSETS : TIMED_OFFSETS);
 export function toggleRemind(f: Form, minutes: number): Form {
@@ -128,7 +144,7 @@ export function toggleRemind(f: Form, minutes: number): Form {
 
 export function withWrap(f: Form, on: boolean): Form {
   if (!on) return { ...f, wrap: null };
-  return { ...f, who: 'both', repeat: null, wrap: { keep: f.allDay ? 'day' : 'hours', ...hoursOf(f), dress: '', hint: '' } };
+  return { ...f, who: 'both', repeat: null, wrap: { keep: keepOf(f), chosen: false, ...hoursOf(f), dress: '', hint: '' } };
 }
 
 // ── checking and saving ────────────────────────────────────────────────────────────────────────────────────

@@ -27,6 +27,7 @@ Spec: `docs/specs/rpg/rpg-hero.md`.
 | `content/` | names, pair lines, example checks, practice sets and all copy |
 | `*.test.ts` | rules, content and copy checks, and the write paths against the save kit's test kit |
 | `e2e.play.mjs` | the two-phone run |
+| `solo.play.mjs` | the one-phone run: `node scripts/play.mjs rpg-hero --unpaired --file src/features/rpg-hero/solo.play.mjs` |
 
 Data: `rpg-hero.drafts` (owner only, deleted after signing), the synced setting `rpg-hero.seen`, and everything else through `rpg-save`.
 
@@ -34,8 +35,6 @@ Data: `rpg-hero.drafts` (owner only, deleted after signing), the synced setting 
 
 - **Rule sheet:** When, Do and On are lists of large buttons, not `Select` menus. The kit's `Select` has no groups, and the "Do" list needs them.
 - **A pick and its Sway move in one write** (`rpg.pickKnack(level, id, { swayTo })`), because the save kit offers that. Spec 4.9 has two.
-- **Orders check:** `validateOrders` refuses the five `auto:` moves that the suggested Orders themselves use. `orderProblems` lets those five
-  through. Request: `docs/requests/rpg-hero--validate-orders-auto.md`.
 - **Back** goes to the map when `rpg-hub` is there and to Home when it is not. Links to the Kitbag and the line about the Bunkroom also wait for
   their module.
 - **A split seen later** says who holds Sway, without saying whether Sway or the shell decided: the save does not keep that.

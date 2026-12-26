@@ -42,6 +42,8 @@ export interface Mark {
   waved?: true;
   /** set when the answer was taken back after opening and written again (it lives in an attempt pair) */
   redo?: true;
+  /** my partner's answer was already in when I sealed this one, so I told them that both are */
+  second?: true;
 }
 
 /** `us-tide-question.days`, id = the day key. Shared by both partners; the index every list reads. */

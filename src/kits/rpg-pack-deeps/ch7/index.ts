@@ -1,9 +1,9 @@
 // Chapter 7, Lanterns (Winterline). Complete by itself.
 import type { NpcDef, RegionDef } from '@/kits/rpg-engine';
 import { definePack } from '@/kits/rpg-content';
-import { farPools, layout, poolScenes, storyPlans } from '../_kit';
+import { farPools, layout, poolScenes, storyPlans, withLooks } from '../_kit';
 import { encounters, extras, longQuiet, looseEnds, moves, pull } from './battles';
-import { items, lootTables, trader, twins } from './gear';
+import { itemLooks, items, lootTables, trader, twins } from './gear';
 import { story } from './scenes';
 import { camp, errandScenes, errands, oddJobs, quests, tending, tendingScenes } from './side';
 import { banter, feed, lines, prompts, recap, regroup, together } from './text';
@@ -32,5 +32,5 @@ export const ch7 = definePack({
     snarlId: 'ch7-long-quiet', tieupSceneId: 'ch7-tieup', tendingIds: tending.map((t) => t.id), regroup, together, feed, recap },
   region, npcs, looseEnds, moves, encounters, snarls: [longQuiet], pulls: [pull],
   scenes: [...story, ...errandScenes, ...tendingScenes], camps: [camp], banter: [banter], prompts, quests, oddJobs, errands, tending,
-  lootTables, items, twins, traders: [trader], lines, extras,
+  lootTables, items, twins, traders: [trader], lines, extras: withLooks(extras, itemLooks),
 });

@@ -27,6 +27,8 @@ export const def: TableGameDef<ChessState, ChessMove, ChessEvent, ChessRules> = 
   scoreLines,
   feats: featsOf,
   coach,
-  layout: { flipForSeat1: false, cellPx: 44, minViewPx: 432, ownSounds: true },
+  // minViewPx is 432 by the spec, but the shell's floating caption never settles just below it, and the board would keep
+  // changing size (docs/requests/table-chess--caption-float-loop.md). With 0 the board gives way instead.
+  layout: { flipForSeat1: false, cellPx: 44, minViewPx: 0, ownSounds: true },
   comfort: { looks: BOARD_LOOKS },
 };

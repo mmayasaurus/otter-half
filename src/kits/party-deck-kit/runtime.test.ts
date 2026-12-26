@@ -17,7 +17,7 @@ beforeEach(() => { calls.grant = []; calls.post = []; });
 it('a finished tide is one grant and one feed line under a key both phones share', () => {
   celebrateTide({ id: 'party-rather.dilemmas', title: 'Would You' }, 2);
   const key = 'party-deck-kit:done:party-rather.dilemmas:2';
-  expect(calls.grant).toEqual([{ feature: 'party-rather', reason: 'party.deck-complete', xp: 10, key }]);
+  expect(calls.grant).toEqual([{ feature: 'party-rather', reason: 'Finished the Would You deck', xp: 10, key }]);
   expect(calls.post).toEqual([{ feature: 'party-rather', text: 'finished the Would You deck', icon: '🌊', together: true,
     link: expect.stringContaining('party-rather'), key }]);
 });

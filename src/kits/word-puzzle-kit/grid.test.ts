@@ -80,6 +80,13 @@ describe('solveGrid', () => {
     expect(found.maxScore).toBe(found.all.reduce((sum, w) => sum + TRACE_SCORE(w.length), 0));
   });
 
+  it('keeps the forms of a denied word out of the lists as well, and never rejects a pool for them', () => {
+    const tiny = smallDictionary({ words: ['yucks', 'suck'], denied: ['yuck'] });
+    const found = solveGrid(tiny, gridOf('y u c k x x s x x x x x x x x x'), 5);
+    expect([...found.paths.keys()]).toEqual(['yucks']);
+    expect([found.all, found.denied, found.maxScore]).toEqual([[], [], 0]);
+  });
+
   it('finds the same common words whether three-letter words count or not', () => {
     const grid = generateGrid(dict, forgeRng(4), { size: 4, minLength: 3, band: FIXTURE_GRID_BAND });
     expect(solveGrid(dict, grid, 3).common).toEqual(solveGrid(dict, grid, 4).common);

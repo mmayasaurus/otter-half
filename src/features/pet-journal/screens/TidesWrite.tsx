@@ -21,7 +21,7 @@ import { opensAt, weekdayName } from '../ui/words';
 const NONE: Tide[] = [{ text: '' }, { text: '' }, { text: '' }];
 const anything = (t: Tide[]): boolean => t.some((x) => x.text.trim() || x.why?.trim());
 
-function Cards({ who, round, row }: { who: Who; round: Round; row?: SetRow }): ReactNode {
+function Cards({ who, round, row, onSaving }: { who: Who; round: Round; row?: SetRow; onSaving?(busy: boolean): void }): ReactNode {
   const nav = useNav();
   const today = useToday();
   const { carry, item } = useLaunch();
@@ -43,6 +43,7 @@ function Cards({ who, round, row }: { who: Who; round: Round; row?: SetRow }): R
   const save = async (mode: 'sealed' | 'own'): Promise<void> => {
     if (busy) return;
     setBusy(true);
+    onSaving?.(true);
     try {
       if (row) {
         if (!(await editSet(row, things))) toast('They opened while you were writing. The first version is the one out there.');
@@ -58,6 +59,7 @@ function Cards({ who, round, row }: { who: Who; round: Round; row?: SetRow }): R
       console.warn('[pet-journal] set', error);
       toast(SORRY, { tone: 'warn' });
       setBusy(false);
+      onSaving?.(false);
     }
   };
 
@@ -108,16 +110,19 @@ export default function TidesWrite({ who }: { who: Who }): ReactNode {
   const { carry } = useLaunch();
   const edit = nav.query.get('edit');
   const { pick, sets, tide, loading } = useOpenRound(who);
-  // The round is decided once: it stays the same while I write past midnight, or while my own set lands.
+  // The round is decided once and stays the same while I write past midnight. A set of mine that turns up later (this
+  // phone was still catching up, or I wrote it on another device) ends that; the one I am saving right now does not.
   const [fixed, setFixed] = useState<Round | null>(null);
-  if (!fixed && !edit && pick) setFixed(pick.round);
+  const [saving, setSaving] = useState(false);
+  if (fixed && !saving && sets.mine.some((m) => m.round === fixed)) setFixed(null);
+  else if (!fixed && !edit && !loading && pick) setFixed(pick.round);
   if (loading) return <Waiting title="Three good tides" />;
   if (edit) {
     const row = isRound(edit) ? sets.mine.find((m) => m.round === edit) : undefined;
     return row?.set ? <Cards who={who} round={row.round} row={row} /> : <Nothing title="Nothing in the reeds for that week." body="" />;
   }
   const round = fixed ?? pick?.round;
-  if (round) return <Cards who={who} round={round} />;
+  if (round) return <Cards who={who} round={round} onSaving={setSaving} />;
   const next = nextOpening({ today, T: tide.T, mine: sets.mine.map((m) => m.round) });
   return (
     <Screen title="Three good tides">

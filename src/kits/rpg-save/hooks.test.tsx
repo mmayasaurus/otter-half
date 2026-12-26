@@ -5,11 +5,10 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { COLLECTIONS, TOGETHER_WAIT_MS } from './constants';
-import { swapKit } from './instance';
 import {
-  RpgGate, rpg, rpgLinks, useBattleDriver, useCampaign, useExpedition, useItems, useMaterials, useParty, useReachable, useSealedPair, useSteps, useTogetherGate,
+  RpgGate, rpg, rpgLinks, useBattleDriver, useCampaign, useExpedition, useItems, useMaterials, useOpenRuns, useParty, useReachable, useSealedPair, useSteps, useTogetherGate, useWaitingOnMe,
 } from './index';
-import { createFakeServer, itemSeed, makeKit, seedCampaign, settle } from './testing';
+import { createFakeServer, itemSeed, makeKit, seedCampaign, settle, swapKit } from './testing';
 import type { FakeServer, TestKit } from './testing';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -104,6 +103,20 @@ describe('hooks', () => {
     await act(async () => { await b.rpg.openNode(result.current.expedition!.id, way!.id); await settle(); });
     expect(result.current.reach.openRunId).not.toBeNull();
     expect(rpgLinks.hero()).toBe('/f/rpg-hero/h/m-a');
+  });
+
+  it('list what is open and which half is missing, as either phone goes on', async () => {
+    const { result } = renderHook(() => ({ open: useOpenRuns(), mine: useWaitingOnMe() }));
+    await later();
+    expect(result.current).toEqual({ open: [], mine: [] });
+    const run = (defId: string): Promise<string> => b.rpg.openRun({ kind: 'camp', defId, origin: { free: true }, returnTo: '/' });
+    let ids: string[] = [];
+    await act(async () => { const first = await run('x'); s.clock.advance(5); ids = [await run('y'), first]; await b.seals.lock('kettle.7', { runId: first }, 'soup'); await settle(); });
+    expect(result.current.open.map((r) => r.id)).toEqual(ids);
+    expect(result.current.mine).toEqual([{ runId: ids[1], ctx: 'kettle.7' }]);
+    await act(async () => { await a.seals.lock('kettle.7', { runId: ids[1]! }, 'toast'); await b.rpg.finishRun(ids[0]!, { result: 'rested', bundle: {} }); await settle(); });
+    expect(result.current.open.map((r) => r.id)).toEqual([ids[1]]);
+    expect(result.current.mine).toEqual([]);
   });
 
   it('keep the same value while nothing it depends on has changed', async () => {

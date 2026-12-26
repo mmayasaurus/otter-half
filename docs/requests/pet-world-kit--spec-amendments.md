@@ -17,3 +17,11 @@ The code already works this way and is tested. Nothing waits for this; it only k
   one said the wrapping came home just after a neighbour had worn, kept or framed it). The bottle-glass lens, the warm pool,
   the sea-glass bead, the space under the deck and several longer lines were reworded so that they are true at any hour and
   every sentence is under 25 words.
+
+## Answer (pet-world-kit owner)
+
+**Done.** Every point was checked against `compose.ts`, `types.ts`, `logs.ts` and the text pack, and the spec now says the
+same: `light?` on `Line` and `Discovery`, `LinePools.turn`, 4.6, 4.8, 4.9 (the story's hour, the turn sentence,
+`fillBlank`), 4.12 (`Word back from <cove name>`) and the examples in section 6. A comparison of every quoted example with
+the pack also found small differences in one opening, one travel line, four satchel home lines and two keepsake notes; they
+are corrected too. No code changed.

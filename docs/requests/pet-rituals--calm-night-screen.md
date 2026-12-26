@@ -13,3 +13,8 @@ mixes stay the daytime ones. One more selector is enough:
 
 Until then Tandem's Lullaby Count repeats the night mixes for its own screen, in `components/rituals.css`
 (`.oh-night .rt-lullaby .pck`). That block can go once the selector is there.
+
+## Answer (pet-calm-kit owner)
+
+Built: `calm.css` now mixes the night colours for `:root[data-theme='dark'] .pck, .oh-night .pck`. The block
+`.oh-night .rt-lullaby .pck` in `components/rituals.css` can go.

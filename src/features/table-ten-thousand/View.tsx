@@ -191,7 +191,8 @@ export function View(p: Props): ReactElement {
   const offline = session.mode === 'partner' && !session.online;
   const lastTurn = (view.final !== null && !view.over) || live?.last === true;
 
-  const status = live?.line ?? statusLine(p, inHand, short);
+  // up here because a phone too small for both would lay the shell's own caption over a line under the button
+  const status = live?.line ?? (offline && mine ? DICE_COPY.offline : statusLine(p, inHand, short));
 
   // Only the settled total is read out, and only while somebody is choosing.
   const spoken = useRef('');
@@ -240,7 +241,7 @@ export function View(p: Props): ReactElement {
       </div>
       <div className="flex min-h-10 items-center justify-center gap-2 text-center text-sm leading-5">
         {lastTurn && <span className={cx('shrink-0 rounded-pill bg-accent px-2.5 py-0.5 font-bold text-accent-ink', live?.last && 'tt-unroll')} data-last-turn>{STATUS.lastChip}</span>}
-        <p className="min-w-0 text-balance" data-line>{status}</p>
+        <p className={cx('min-w-0', lastTurn ? 'text-left' : 'text-balance')} data-line>{status}</p>
       </div>
 
       <div className="relative">
@@ -278,10 +279,10 @@ export function View(p: Props): ReactElement {
       />
       <p className="sr-only" role="status" aria-live="polite" data-aloud>{spoken.current}</p>
 
-      <div className={cx('rounded-control pt-1', !mayRoll && 'invisible', hint?.t === 'roll' && 'ring-4 ring-primary-soft', mayRoll && empty && !shaking && !live && 'opacity-55')} data-roll>
+      <div className={cx('rounded-control pt-1', !mayRoll && 'invisible', hint?.t === 'roll' && 'ring-4 ring-primary-soft', mayRoll && empty && !offline && !shaking && !live && '[&_button]:opacity-55')} data-roll>
         <RollButton
           key={turnstile.key} label={empty ? ACTIONS.rollRest : ACTIONS.roll(diceAfter(view, pick), view.phase === 'pick' && diceAfter(view, pick) === 6)}
-          caption={offline ? DICE_COPY.offline : undefined} disabled={offline || !mayRoll} busy={shaking || live !== null} onRoll={roll}
+          disabled={offline || !mayRoll} busy={shaking || live !== null} onRoll={roll}
         />
       </div>
     </div>

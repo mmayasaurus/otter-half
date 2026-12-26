@@ -32,8 +32,8 @@ export function moves({ expect }) {
     await expect(hand(p)).toHaveCount(6);
     await hand(p).nth(0).click();
     await hand(p).nth(1).click();
-    await expect(button(p, 'Lay it down')).toBeEnabled();
-    await button(p, 'Lay it down').click();
+    await expect(p.getByRole('button', { name: /^Lay it down/ })).toBeEnabled();
+    await p.getByRole('button', { name: /^Lay it down/ }).click();
   };
   /** Lays a card (or says go) on a phone whose go it is. `how`: 'well', 'twice' or 'bar'. */
   const lay = async (p, how = 'well') => {
@@ -46,7 +46,7 @@ export function moves({ expect }) {
     await card.click();
     await expect(well(p)).toHaveAttribute('aria-label', /^Lay the/);
     if (how === 'twice') await card.click();
-    else if (how === 'bar') await button(p, 'Lay it down').click();
+    else if (how === 'bar') await p.getByRole('button', { name: /^Lay it down/ }).click();
     else await well(p).click();
   };
   /** Does the next thing on any of these phones, whatever it is. Returns what it did. */

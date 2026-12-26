@@ -40,7 +40,6 @@ Two things to know before changing it:
 
 ## Known gaps
 
-- At 200 % text the labels under the piles are not dropped; they stay at their size.
 - The "pair of twos" remark is once per visit to a match, not once per match across reloads.
 
 ## Later (from the spec)

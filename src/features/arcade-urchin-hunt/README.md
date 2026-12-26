@@ -42,6 +42,11 @@ Rules worth knowing before a change:
 - **A saved dip with an ouch in it goes on under three ouches**, even if comfort was switched to choppy meanwhile;
   otherwise it would end the moment it is opened.
 - **On phones narrower than 380 px** the HUD leaves out the comfort badge at the default level (rolling).
+- **On short phones the Hunt board shrinks** to the height that is left. The canvas takes every touch, so rows under the
+  toolbar could not be scrolled into view.
+- **The Hunt words its own inbox items** (`notice` in `logic/hunt.ts`): they say what the other hunter found and left.
+- **Two of the six result lines are kept for close hunts** (four urchins apart or less); "a close tide" is odd at 15 to 1.
+- **The recap's sentence stays 1.5 s** before the second splash replaces it, a little longer than the pulses alone.
 
 ## Known gaps
 
@@ -49,6 +54,17 @@ Rules worth knowing before a change:
   one already seen are on the board, but not counted or tinted.
 - If the app dies between the compare-and-set and the shared effects, that pool's feed post, joint best and rope knot are
   lost (accepted in the spec). Each member's own Shells are not affected.
+
+- With both hunters' sonar spent on a very short phone (640 px), the sonar caption can sit under the toolbar. The number
+  is on the board's ring as well.
+
+## Checking it
+
+- `node scripts/check.mjs arcade-urchin-hunt`
+- `node scripts/play.mjs arcade-urchin-hunt` (two phones, about seven minutes); with `--unpaired --theme dark --w 360 --h 640`
+  for the not-yet-paired state.
+- The same with `--file src/features/arcade-urchin-hunt/edges.play.mjs --w 360 --h 640`: the Hunt on a short phone, a pool the
+  tide takes, one daily dip for two.
 
 ## Next
 

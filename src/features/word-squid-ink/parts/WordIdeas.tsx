@@ -20,10 +20,11 @@ function Ideas({ word, guess, onUse }: { word: string; guess: Readonly<Record<st
   const body = () => {
     if (status === 'loading') return <p className="flex items-center gap-3 text-ink-2"><Spinner label={t('ideasLoading')} />{t('ideasLoading')}</p>;
     if (status === 'error') {
+      const old = error?.code === 'stale' || error?.code === 'corrupt';
       return (
         <div role="alert" className="flex flex-col items-start gap-3">
-          <p className="text-ink">{error?.message ?? t('failed')}</p>
-          <Button variant="secondary" onClick={retry}>{t('retry')}</Button>
+          <p className="text-ink">{t(old ? 'ideasStale' : 'ideasFailed')}</p>
+          <Button variant="secondary" onClick={old ? () => window.location.reload() : retry}>{t(old ? 'reload' : 'retry')}</Button>
         </div>
       );
     }

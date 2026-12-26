@@ -21,7 +21,7 @@ type Phase = 'rest' | 'write' | 'knot' | 'stamp';
 
 function Signature({ name, on, write }: { name: string; on: boolean; write: boolean }): ReactNode {
   return (
-    <div className="min-w-0 flex-1 basis-32">
+    <div className="min-w-0 flex-1 basis-[5.5rem]">
       <p className={`min-h-8 border-b-2 border-line-strong pb-0.5 font-display text-lg leading-tight wrap-break-word ${on ? 'font-semibold' : 'text-ink-3'}`}>
         <span className={write ? 'slate-chalk inline-block' : undefined} style={write ? { animationDuration: '420ms' } : undefined}>{on ? name : say(T.pairOpen)}</span>
       </p>
@@ -78,14 +78,14 @@ export function PairForm(): ReactNode {
       <p className="text-sm font-semibold text-together">{say(T.pairTitle)}</p>
       {pairJob && <h2 className="font-display text-xl leading-tight font-semibold wrap-break-word">{pairJob.title}</h2>}
       {pairJob && <p className="mt-1 leading-snug text-ink-2">{pairJob.text}</p>}
-      <div className="relative mt-3 flex flex-wrap gap-x-4 gap-y-2">
+      <div className="mt-3 flex flex-wrap gap-x-2 gap-y-2">
         <Signature name={nameOf(meId)} on={halves.mine} write={false} />
+        <svg viewBox="0 0 44 32" width={44} height={32} aria-hidden="true" className="shrink-0 text-together">
+          {filed && phase !== 'write' && (
+            <path d="M1 27c9 0 12-14 20-14s10 12 2 12-7-14 4-14 8 16 16 16" fill="none" stroke="currentColor" strokeWidth={2.500} strokeLinecap="round" pathLength={1} className={playing ? 'slate-draw' : undefined} style={{ '--i': 0 } as CSSProperties} />
+          )}
+        </svg>
         <Signature name={partner} on={halves.theirs} write={phase === 'write'} />
-        {filed && phase !== 'write' && (
-          <svg viewBox="0 0 60 24" width={60} height={24} aria-hidden="true" className="absolute top-1.5 left-1/2 -translate-x-1/2 text-together">
-            <path d="M2 14c10 0 14-8 24-8s10 12 2 12-6-13 6-13 12 9 24 9" fill="none" stroke="currentColor" strokeWidth={2.500} strokeLinecap="round" pathLength={1} className={playing ? 'slate-draw' : undefined} style={{ '--i': 0 } as CSSProperties} />
-          </svg>
-        )}
       </div>
       <div className="mt-3 flex min-h-11 flex-wrap items-center gap-x-3 gap-y-2">
         {filed ? (

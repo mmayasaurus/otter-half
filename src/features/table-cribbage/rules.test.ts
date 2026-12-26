@@ -139,7 +139,7 @@ const LAWFUL = (globalThis as { process?: { env: Record<string, string | undefin
 describe('random matches', () => {
   it.each([
     [CLASSIC, 320], [{ target: 121, countIt: true }, 370], [SHORT, 180], [{ target: 61, countIt: true }, 210],
-  ] as [CribRules, number][])('%o ends within %i moves', { timeout: 240_000 * (LAWFUL / 60) }, (rules, maxCommits) => {
+  ] as [CribRules, number][])('%o ends within %i moves', { timeout: LAWFUL > 60 ? 6 * 3_600_000 : 240_000 }, (rules, maxCommits) => {
     const report = fuzzSelfPlay(game, { games: LAWFUL, rules, seed: 'cribbage', maxCommits });
     expect(report.finished).toBe(LAWFUL);
     expect(report.draws).toBe(0);

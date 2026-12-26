@@ -446,7 +446,8 @@ export function DailyResult({ view }: { view: DailyView }) {
   const both = !!view.mine && !!view.theirs;
   useEffect(() => {
     if (view.revealed && whoOrNull()) markDailySeen(view.raftDay);
-  }, [view.revealed, view.raftDay]);
+    // `unopened` too: a late dip can turn a day that already lies open here into one that both dipped.
+  }, [view.revealed, view.raftDay, view.unopened]);
   const pair = view.pairScore;
   return (
     <div className="flex flex-col gap-3" data-testid="ak-daily-result">

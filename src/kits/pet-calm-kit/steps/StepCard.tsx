@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ChevronLeft } from 'lucide-react';
 import { Button, Chip, IconButton } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
+import { useSession } from '@/core/sdk';
 import { Otter } from '@/kits/pet-otter-kit';
 import '../calm.css';
 import { STEP_COPY } from '../copy';
@@ -29,6 +30,7 @@ export interface StepCardViewProps extends StepCardProps {
 export function StepCardView(props: StepCardViewProps) {
   const { visit = 0, title, body, seconds, timeline, alt, onNext, onSkip, onBack, step, autoStart = true, autoAdvance = false } = props;
   const reduced = useReducedMotion();
+  const meId = useSession().me?.id;
   const [prefs] = useBreathPrefs();
   const cues = props.cues ?? { sound: prefs.cues.sound, haptics: prefs.cues.haptics };
 
@@ -75,7 +77,7 @@ export function StepCardView(props: StepCardViewProps) {
           </div>
         )}
         <div key={`otter-${visit}`} aria-hidden="true" className="pck-fade mt-auto">
-          <Otter pose={props.otterPose ?? 'sit'} face={props.otterFace ?? 'calm'} size={96} label="" />
+          <Otter memberId={props.otterMemberId ?? meId} pose={props.otterPose ?? 'sit'} face={props.otterFace ?? 'calm'} size={96} label="" />
         </div>
         {/* The live region outlives the card in it, so the next step is read out when it appears. */}
         <div aria-live="polite">

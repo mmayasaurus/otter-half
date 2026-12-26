@@ -272,6 +272,24 @@ describe('alone on the raft', () => {
   });
 });
 
+describe('the unsent form', () => {
+  const question = (): string => document.querySelector('input')?.value ?? '';
+  it('takes twenty options from another feature, and ends when I leave', async () => {
+    await open();
+    const { handoff } = await import('@/kits/us-common-kit');
+    await act(async () => handoff({ to: 'us-picks', action: 'new-pick', draft: { question: 'Which name?', options: Array.from({ length: 20 }, (_, i) => `Name ${i}`) } }));
+    await until(() => question() === 'Which name?');
+    await see('16 in');
+    await act(async () => { // back, the way the phone's own button does it
+      window.history.pushState(null, '', HOME);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await until(() => !fake.all('us-common-kit.handoffs').length && !fake.all('us-picks.slips').some((r) => r.id.startsWith('draft.')));
+    await open('/new');
+    expect(question()).toBe('');
+  });
+});
+
 describe('usuals, decks, the log', () => {
   it('keeps a usual, starts it in two taps and remembers the last answer', async () => {
     await open('/sets/new');

@@ -11,7 +11,7 @@ import { MARK_ART } from '../shapes/marks';
 import { BELLY, BISCUIT_BITTEN, BISCUIT_WHOLE, CORD, FOOT, LINE_COIL, SCRIBBLE, TORSO } from '../shapes/shared';
 import { EXPRESSIONS, LAYER_ORDER } from '../types';
 import type { Expression, Facing, LayerSlot, Pose, PoseDef, SvgNode, Tint } from '../types';
-import { gearStyle, INK, isDarkGear, limb, sleeve } from './dress';
+import { gearStyle, gearVars, INK, isDarkGear, limb, sleeve } from './dress';
 import { drawFace } from './faces';
 import {
   BODY_ANCHOR, bodyPoint, elbow, GROUND, HEAD_ANCHOR, headPoint, POSE_TABLE, r1, SHOULDER_B, SHOULDER_F, TAIL_ROOT,
@@ -100,6 +100,10 @@ export function composeRig(i: RigInput): Rig {
   };
   const mark = kin.markings[look.markings ?? 'none'] ?? {};
   const pawTint: Tint = mark.paws ? 'accent' : 'main';
+  const garb = worn.garb ? GEAR_ART[gearInfo(worn.garb)!.shape] : undefined;
+  const mitts = garb?.on === 'paws' || garb?.on === 'near-paw';
+  /** What a holding paw shows around a handle: fur, or the wool over it. */
+  const gripFill = worn.garb && mitts ? gearVars(worn.garb, look.palette.trim)['--g1']! : paint(pawTint);
 
   // ---- body ------------------------------------------------------------------------------------
   if (!bust) {
@@ -107,6 +111,8 @@ export function composeRig(i: RigInput): Rig {
     put('tail', g(bodyT, [g(`${at(TAIL_ROOT)}${turn(def.tail)}`,
       moving(animate, pose === 'act' ? 'whip' : 'sway', parts(tail)))]));
   }
+  const shod = (at3: [number, number, number], back: boolean): SvgNode[] => [...foot(at3, back),
+    ...(worn.garb && garb?.on === 'feet' ? [gear(worn.garb, parts(garb.worn!), `${at([at3[0], at3[1]])}${turn(at3[2])}`)] : [])];
   const foot = ([x, y, deg]: [number, number, number], back: boolean): SvgNode[] => {
     if (kin.foot === 'toes') {
       const hip = bodyPoint(def, [back ? -4 : 4, -5]);
@@ -119,7 +125,7 @@ export function composeRig(i: RigInput): Rig {
     return [g(`${at([x, y])}${turn(deg)}${kin.footScale === 1 ? '' : ` scale(${kin.footScale} 1)`}`,
       [partNode({ ...FOOT[0]!, f: tint }), partNode(FOOT[1]!)])];
   };
-  const feet = bust ? [] : [...foot(def.feet[0], true), ...foot(def.feet[1], false)];
+  const feet = bust ? [] : [...shod(def.feet[0], true), ...shod(def.feet[1], false)];
   const torso = g(bodyT, [
     partNode({ d: kin.torso ?? TORSO, f: 'main' }), partNode({ d: kin.belly ?? BELLY, f: 'accent', s: 0 }),
     ...parts(mark.body ?? []),
@@ -128,8 +134,7 @@ export function composeRig(i: RigInput): Rig {
   put('body', ...(SITTING.has(pose) ? [torso, ...feet] : [...feet, torso]));
 
   // ---- garb and charm --------------------------------------------------------------------------
-  const garb = worn.garb ? GEAR_ART[gearInfo(worn.garb)!.shape] : undefined;
-  if (worn.garb && garb) {
+  if (worn.garb && garb && !garb.on) {
     if (garb.hat) {
       put('hat-back', head([gear(worn.garb, parts(garb.back ?? []))]));
       put('hat-front', head([gear(worn.garb, parts(garb.parts))]));
@@ -147,14 +152,17 @@ export function composeRig(i: RigInput): Rig {
   }
 
   // ---- arms ------------------------------------------------------------------------------------
-  const pawAt = (e: Xy, hand: Xy, fill: Tint): SvgNode => (kin.paw === 'wing'
-    ? g(`${at(hand)}${turn(Math.round((Math.atan2(hand[1] - e[1], hand[0] - e[0]) * 180) / Math.PI))}`, [partNode({ d: WING_TIP, f: fill })])
-    : n('circle', { cx: r1(hand[0]), cy: r1(hand[1]), r: 3, fill: paint(fill) }));
+  const along = (e: Xy, hand: Xy): string => `${at(hand)}${turn(Math.round((Math.atan2(hand[1] - e[1], hand[0] - e[0]) * 180) / Math.PI))}`;
+  const pawAt = (e: Xy, hand: Xy, fill: Tint, near: boolean): SvgNode[] => [
+    kin.paw === 'wing' ? g(along(e, hand), [partNode({ d: WING_TIP, f: fill })])
+      : n('circle', { cx: r1(hand[0]), cy: r1(hand[1]), r: 3, fill: paint(fill) }),
+    ...(worn.garb && mitts && (near || garb!.on === 'paws') ? [gear(worn.garb, parts(garb!.worn!), along(e, hand))] : []),
+  ];
   const arm = (shoulder: Xy, hand: Xy, bend: number, near: boolean): SvgNode[] => {
     const s = bodyPoint(def, shoulder);
     const e = elbow(s, hand, bend);
     const out = limb(`M${s[0]} ${s[1]}Q${r1(e[0])} ${r1(e[1])} ${r1(hand[0])} ${r1(hand[1])}`, near ? 'main' : 'shade');
-    out.push(pawAt(e, hand, near || mark.paws ? pawTint : 'shade'));
+    out.push(...pawAt(e, hand, near || mark.paws ? pawTint : 'shade', near));
     if (worn.garb && garb?.sleeves) {
       out.push(gear(worn.garb, sleeve(s, e, hand, near)));
     }
@@ -182,7 +190,7 @@ export function composeRig(i: RigInput): Rig {
         nodes.unshift(n('circle', { cx: art.glow[0], cy: art.glow[1], r: art.glow[2], fill: `url(#${id})`, stroke: 'none' }));
       }
       if (where === 'hand') {
-        const grip = n('ellipse', { cx: 0, cy: 0.6, rx: 1.9, ry: 1.4, fill: paint(pawTint) });
+        const grip = n('ellipse', { cx: 0, cy: 0.6, rx: 1.9, ry: 1.4, fill: gripFill });
         put('tool-front', tool(worn.tool, [...nodes, grip], `${at(handF)}${turn(def.toolRot)}`));
       } else if (where === 'back') {
         put('tool-back', g(bodyT, [tool(worn.tool, nodes, `${at(BODY_ANCHOR.back)}${turn(pose === 'cheer' ? STOW_ROT_CHEER : STOW_ROT)}`)]));
@@ -195,7 +203,7 @@ export function composeRig(i: RigInput): Rig {
     if (prop) {
       const nodes = prop === 'coil' ? parts(LINE_COIL)
         : [...parts(BISCUIT_BITTEN), ...(animate ? moving(true, 'first-bite', parts(BISCUIT_WHOLE)) : [])];
-      const held = [g(at(handF), nodes), n('ellipse', { cx: r1(handF[0]), cy: r1(handF[1] + 0.9), rx: 2.3, ry: 1.6, fill: paint(pawTint) })];
+      const held = [g(at(handF), nodes), n('ellipse', { cx: r1(handF[0]), cy: r1(handF[1] + 0.9), rx: 2.3, ry: 1.6, fill: gripFill })];
       put('tool-front', ...(pose === 'frazzled' ? swing('nibble', held) : held));
     }
   }
@@ -237,7 +245,7 @@ export function composeRig(i: RigInput): Rig {
   const cls = animate ? MOTION[pose] : '';
   return {
     defs, backdrop, dark, look, style: lookStyle(look.palette),
-    paw: [pawAt(elbow(bodyPoint(def, SHOULDER_F), handF, bendF), handF, pawTint)],
+    paw: pawAt(elbow(bodyPoint(def, SHOULDER_F), handF, bendF), handF, pawTint, true),
     slots: LAYER_ORDER.filter((s) => slots.has(s)).map((s) => n('g', cls && !(pose === 'cheer' && s === 'fx')
       ? { 'data-slot': s, 'class': `rpga-anim-${cls}` } : { 'data-slot': s }, slots.get(s)!)),
   };

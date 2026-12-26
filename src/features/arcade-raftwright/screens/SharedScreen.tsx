@@ -1,6 +1,6 @@
 // The Shared Deck: one board, two bundles each, a placement at a time. Every write is compare-and-set.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { celebrate, haptics, sfx } from '@/core/fx';
 import { now, useMe, usePartner, usePresence } from '@/core/sdk';
 import type { Member } from '@/core/sdk';
@@ -141,6 +141,7 @@ function Harbour({ view, me, partner, launchSeen, onLeave }: {
   const [busy, setBusy] = useState(false);
   const last = view.deck;
   const arrived = useArrived(last ? SUMMARY_FIRST_MS : 0);
+  const [shownAt] = useState(() => performance.now());
   const { value: seen, known, remember } = launchSeen;
   const lastNo = last?.deckNo ?? 0;
   useLaunchParty(known && lastNo > seen);
@@ -155,10 +156,15 @@ function Harbour({ view, me, partner, launchSeen, onLeave }: {
     if (result === 'offline') toast(copy.shared.startFailed, { tone: 'warn', key: 'rw-shared' });
     else sfx.play('splash');
   };
+  // By the time of the tap itself: a busy phone may handle the second half of a double tap late.
+  const press = (event: MouseEvent): void => {
+    if (last && event.timeStamp - shownAt < SUMMARY_FIRST_MS) return;
+    void start();
+  };
   return (
     <Screen
       title={copy.shared.title} back={onLeave} tone="play"
-      footer={<Button block size="lg" loading={busy} disabled={offline || !arrived} onClick={() => void start()} data-testid="rw-start">{last ? copy.shared.another : copy.shared.start}</Button>}
+      footer={<Button block size="lg" loading={busy} disabled={offline || !arrived} onClick={press} data-testid="rw-start">{last ? copy.shared.another : copy.shared.start}</Button>}
     >
       <div className="flex flex-col gap-4 pt-4" data-testid="rw-harbour">
         {last ? <Summary launch={launchedDeck(last)} title={copy.shared.launchedTitle} me={me} partner={partner} /> : <HeroStrip me={me} partner={partner} />}

@@ -33,6 +33,7 @@ export default async function ({ a, b, shot, step, expect, open, reload, allowEr
     const [w] = await docs(b, 'core.wallet');
     return { shells: w?.data.shells ?? 0, pearls: w?.data.pearls ?? 0, xp: w?.data.xp ?? 0 };
   };
+  const fold = (p, title) => p.locator('summary').filter({ hasText: title });
   const addDream = async (p, title) => {
     await p.getByRole('textbox', { name: 'Add a dream' }).fill(title);
     await btn(p, 'Add').click();
@@ -257,7 +258,7 @@ export default async function ({ a, b, shot, step, expect, open, reload, allowEr
     await a.waitForTimeout(500);
     await shot('tell-the-story');
     await btn(a, 'Keep it between me and the chest').click();
-    await a.getByText('Given', { exact: true }).first().click();
+    await fold(a, 'Given').click();
     await expect(a.getByText('Between you and the chest')).toBeVisible();
     await a.waitForTimeout(1500);
     expect(await traces(b)).toBe(clean);
@@ -294,7 +295,7 @@ export default async function ({ a, b, shot, step, expect, open, reload, allowEr
     await reload(b);
     await expect(btn(b, 'Unwrap the story')).toHaveCount(0);
     await open(b, '/lists/mine');
-    await b.getByText('Came true').click();
+    await fold(b, 'Came true').click();
     await expect(b.getByText('A tiny teapot')).toBeVisible();
   });
 
@@ -364,10 +365,13 @@ export default async function ({ a, b, shot, step, expect, open, reload, allowEr
   await step('twice the text size: nothing runs off the side', async () => {
     const wide = (p) => p.evaluate(() => {
       document.documentElement.style.fontSize = '200%';
-      const scrolls = (el) => { for (let e = el.parentElement; e; e = e.parentElement) if (/auto|scroll|hidden|clip/.test(getComputedStyle(e).overflowX) && e.scrollHeight <= e.clientHeight + 1 && e !== document.body) return true; return false; };
+const inRow = (el) => { // a row of chips that scrolls sideways on purpose
+        for (let e = el.parentElement; e; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1 && e.clientHeight < 200) return true;
+        return false;
+      };
       return [...document.querySelectorAll('button, a, input, h1, h2, h3, p')].filter((el) => {
         const r = el.getBoundingClientRect();
-        return r.width > 1 && r.height > 1 && r.right > innerWidth + 1 && !scrolls(el);
+        return r.width > 1 && r.height > 1 && r.right > innerWidth + 1 && !inRow(el);
       }).map((el) => `${el.tagName} ${el.getAttribute('aria-label') ?? el.textContent.slice(0, 40)}`);
     });
     for (const [path, name] of [['/', 'someday'], ['/lists/mine', 'mine'], ['/lists/theirs', 'theirs'], ['/stash', 'stash']]) {

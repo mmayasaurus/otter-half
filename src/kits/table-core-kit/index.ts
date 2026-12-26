@@ -14,7 +14,7 @@ export { fork, newSeed, nextInt, nextInts, seedWords, shuffled } from './seed';
 export { canonicalJson, isSealed, maskEvents, maskFor, seal, unseal } from './seal';
 
 export { TABLE_CAPS, TABLE_CATALOG, availableModes, catalogEntry, payFor } from './catalog';
-export { ERROR_TEXT, REACTIONS, RULE_NAME_IDEAS } from './copy';
+export { ERROR_TEXT, MESSAGES, REACTIONS, RULE_NAME_IDEAS } from './copy';
 export { applyPreset, defaultRules, matchPreset, normalizeRules, ruleChips } from './rules';
 export { DEFAULT_COMFORT, confirmPolicy } from './comfort.logic';
 export { headToHead, personalBest } from './results.logic';

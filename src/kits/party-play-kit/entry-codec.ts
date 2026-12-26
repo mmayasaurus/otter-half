@@ -68,6 +68,7 @@ function cleanFilter(raw: Record<string, unknown>): DealFilter | undefined {
     for (const k of ['custom', 'ours', 'wildcards', 'saved'] as const) {
       const v = raw.include[k];
       if (typeof v === 'boolean') include[k] = v;
+      else if (k === 'custom' && v === 'partner') include.custom = v;
     }
     if (Object.keys(include).length) out.include = include;
   }

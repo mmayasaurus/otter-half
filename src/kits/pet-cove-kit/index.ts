@@ -2,13 +2,13 @@
 export type {
   MemberId, LocalDay, ServerTime, ModuleId, DeepLink, OtterStage, SkyIcon,
   CareKind, ShareLevel, ShareCategory, CareEntry, CareResult, LogCareInput, CareToastProps,
-  CareItemMode, Schedule, CareItem, CareItemInput, CareItemFilter, Bead, TodayRow, TodayListProps, RhythmStringProps,
+  CareItemMode, Schedule, PauseSpan, CareItem, CareItemInput, CareItemFilter, Bead, TodayRow, TodayListProps, RhythmStringProps,
   WarmthView, TidesView, CoveTotals, PearlHalfView, TidePoolView, TidePoolMeterProps, WarmthMeterProps,
   Ripple, RippleEvent, RippleTemplate,
   WishChip, WishChipDef, LowTideView, LowTideOpts, LowTideSheetProps, SqueezeButtonProps, ShareDialProps, Whereabouts,
   RaftState, RaftUpView, RaftUpResult, PawHoldProps,
   CovePeekProps, CoveSettings, CovePlace, CoveErrorCode,
-  CareDoc, DayMark, MemberState, MineState, WeekDoc, PearlDoc, RaftSettings, NightDoc, CheerDoc, PawMsg,
+  CareDoc, DayMark, MemberState, MineState, WeekDoc, ItemCard, PearlDoc, RaftSettings, NightDoc, CheerDoc, PawMsg,
   PearlOutcome, PearlStepResult, PoolInput, PoolResult,
 } from './types';
 export type { DueCtx } from './logic/due';
@@ -24,7 +24,7 @@ export { computeWarmth, bankWarmth } from './logic/warmthMath';
 export { pearlStep, pearlWithdraw } from './logic/pearlMath';
 export { raftHold, raftState } from './logic/raftMath';
 export { poolState } from './logic/poolMath';
-export { isDue, rhythm, beadsFor } from './logic/due';
+export { isDue, rhythm, beadsFor, pausedDays } from './logic/due';
 export { generateRipples } from './logic/ripplesGen';
 export { whereaboutsLine } from './logic/whereLogic';
 
@@ -51,7 +51,7 @@ export { TidePoolMeter } from './ui/TidePoolMeter';
 // rest, sky, whereabouts
 export { useLowTide, setLowTide, squeeze, useVisibleRestDays, useSheltering, setSheltering, setSky, useSky } from './rest';
 export { LowTideSheet, SqueezeButton } from './ui/LowTideSheet';
-export { useWhereabouts, setWhereabouts, useCovePresence, usePartnerInCove } from './whereabouts';
+export { useWhereabouts, setWhereabouts, useMyReturn, clearMyReturn, useCovePresence, usePartnerInCove } from './whereabouts';
 
 // Raft Up
 export { nightKey, useRaftUp, raftUp } from './raft';

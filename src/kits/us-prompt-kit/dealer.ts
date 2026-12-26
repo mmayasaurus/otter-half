@@ -228,6 +228,31 @@ function limitedTags(opts: DealOptions, pool: Pool): TopicTag[] {
   return (Object.keys(TOPICS) as TopicTag[]).filter((t) => TOPICS[t].sensitive && !needed.includes(t));
 }
 
+const CUSTOM_SESSION_SHARE = 1 / 3;
+
+/**
+ * With `mix.custom`, about one session in three brings one question the two of you wrote. It takes the place of a card
+ * in the middle, never the first or the last, where the depth still rises by no more than one tier at a time; a card
+ * of its own depth makes way if there is one. The oldest question that fits goes first.
+ */
+function withCustomCard(cards: DealtCardData[], opts: SessionOptions, input: DealInput, cap: Depth, limited: readonly TopicTag[]): DealtCardData[] {
+  if (!opts.mix?.custom || !(opts.forms ?? FORMS_V1).includes('text')) return cards;
+  const dice = seeded(`${opts.seed}/custom`);
+  if (dice.next() >= CUSTOM_SESSION_SHARE) return cards;
+  const depthAt = (i: number): number => cards[i]!.prompt.depth;
+  for (const c of eligibleCustom(input, cap, opts.exclude)) {
+    const spots = cards.map((_, i) => i).filter((i) => cards[i]!.role === 'deeper' && i > 0 && i < cards.length - 1
+      && c.depth <= depthAt(i - 1) + 1 && depthAt(i + 1) <= c.depth + 1
+      && c.topics.every((t) => !limited.includes(t) || cards.filter((o, k) => k !== i && o.prompt.topics.includes(t)).length < 2));
+    const same = spots.filter((i) => depthAt(i) === c.depth);
+    if (spots.length === 0) continue;
+    const spot = dice.pick(same.length > 0 ? same : spots);
+    const mine: DealtCardData = { prompt: customAsPrompt(c), source: 'custom', role: 'deeper', askedBy: c.by, askedFor: c.for };
+    return cards.map((card, i) => (i === spot ? mine : card));
+  }
+  return cards;
+}
+
 export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput): Dealt {
   const cap = dealCap(opts, input);
   const eligible = eligiblePrompts(pool, opts, input, cap);
@@ -287,7 +312,7 @@ export function pickSession(pool: Pool, opts: SessionOptions, input: DealInput):
     const role: CardRole = isLast ? 'surfacing' : lead ? 'warm-up' : 'deeper';
     return packCard(p, role, opts.vars);
   });
-  return { cap, recycled, cards };
+  return { cap, recycled, cards: withCustomCard(cards, opts, input, cap, limited) };
 }
 
 // ── one entry point for a fresh deal ─────────────────────────────────────────

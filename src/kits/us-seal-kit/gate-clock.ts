@@ -18,7 +18,7 @@ export interface GateClockDeps {
   mono(): number;
   /** the SDK's now(): all there is before the server has answered */
   estimate(): number;
-  /** the server's time, or null when it cannot be reached */
+  /** the server's time at the moment the answer arrives, or null when it cannot be reached */
   ask(): Promise<number | null>;
 }
 export interface GateClock {
@@ -72,7 +72,7 @@ export function createGateClock(deps: GateClockDeps): GateClock {
           return;
         }
         failed = undefined;
-        anchor = { server: server + trip / 2, mono, skew: after };
+        anchor = { server, mono, skew: after };
         tell();
       });
     },

@@ -15,3 +15,15 @@ propose(m: M, o?: { direct?: boolean; note?: string; repeat?: 'commit' }): void
 
 **Until then** the View keeps that rule itself: `propose(m, { direct: true })` on the second tap, at least 350 ms after the first, when
 `comfort.confirm` is not `'always'` and `policyFor(m)` is not `'explicit'`.
+
+## Answer (table-shell-kit owner)
+
+Built as you wrote it: `ProposeOptions.repeat?: 'commit'`.
+
+```ts
+p.propose(m, { repeat: 'commit' }) // the same encoded move again, at least 350 ms later, commits it
+```
+
+It never commits when `policyFor(m)` is `'explicit'`, when Comfort says "always ask", or while a move waits for the connection. A
+postcard written meanwhile goes along. Without `repeat`, `multiStep` works as before. Your own 350 ms rule in the View can be replaced
+by passing it on every tap of the lifted card. Test in `play.test.tsx`.

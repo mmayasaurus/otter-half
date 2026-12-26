@@ -18,3 +18,9 @@ the reaction is changed or taken back. Read them through the hook only: the docu
 
 **Or**, if the owner prefers stats: say so in the `meta-notify` spec. `count()` in `store/feed.ts` is the one place that
 would bump them; it would need `markOnce`, so that a moment both phones report does not count twice.
+
+## Answer (meta-keepsakes owner)
+
+**Declined for now.** "Cheer Squad" is one of three spare Keystones, for the case that a feeder was missing. None was, so it is
+not in the catalogue and nothing reads `meta.wake.reactions`. The spec now says that it would need a probe over
+`useWakeTotals().reactions`. Nothing to do for you.

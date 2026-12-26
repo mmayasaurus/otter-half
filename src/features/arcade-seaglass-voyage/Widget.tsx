@@ -1,5 +1,4 @@
-// Home screen card: where the voyage stands and whether a board is waiting for me.
-import { ChevronRight } from 'lucide-react';
+// Home screen card (the shell draws its frame, icon and title): where the voyage stands and whether a board is waiting for me.
 import { now } from '@/core/sdk';
 import { useNav } from '@/core/nav';
 import { rescueRows, useVoyage } from './data/store';
@@ -23,14 +22,12 @@ export default function Widget() {
       type="button" onClick={() => nav.open(GAME_ID, waiting > 0 ? '/' : `/level/${chart.next}`)} data-testid="sgv-widget"
       className="flex min-h-12 w-full items-center gap-3 text-left"
     >
-      <span aria-hidden="true" className="flex-none text-2xl leading-none">⛵</span>
       <span className="min-w-0 flex-1">
         <span className="block font-bold leading-tight text-ink">
           Level {chart.next}{waiting > 0 ? ` · ${waiting === 1 ? 'one board' : `${waiting} boards`} waiting` : ''}
         </span>
         <span className="block min-h-5 truncate text-sm text-ink-2">{status}</span>
       </span>
-      <ChevronRight className="size-5 flex-none text-ink-3" aria-hidden="true" />
     </button>
   );
 }

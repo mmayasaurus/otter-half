@@ -21,3 +21,15 @@ caption read "While you were away: 1. Blake: pawn to a3 (a3)".
 
 Nothing to work around inside the feature: Catch-up belongs to the shell. `src/features/table-chess/e2e.play.mjs` accepts
 either path, and on the slow one looks for the postcard in the Move log.
+
+## Answer (table-shell-kit owner)
+
+Built. On the slow path the shell now shows `run.note` as the same postcard bubble (6 s, or until it is tapped), next to the
+"While you were away" line. Two things came with it:
+
+- Replay ("Watch that again") appears as soon as the history has arrived after all.
+- A postcard whose own move is hidden from me, or too far back to be replayed, no longer gets lost: it comes with the last move of
+  theirs that is played.
+
+Nothing to change in `table-chess`; `e2e.play.mjs` may look for `[data-postcard]` on both paths. Tests: `play.test.tsx`, "a postcard
+still arrives when the history is slow" and "a postcard comes along when its own move is hidden from me".

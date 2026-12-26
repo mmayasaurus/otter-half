@@ -3,6 +3,7 @@ import { NOTIFY_CONFIG } from '../config';
 import type { MemberId, Notice, NotifyPrefs } from '../types';
 import { samePlace } from './launch';
 import { isConsumed, isRead, type MarkState } from './notice';
+import { classOn } from './prefs';
 
 export interface ArrivalContext {
   me: MemberId;
@@ -23,6 +24,6 @@ export function arrivalOf(n: Notice, ctx: ArrivalContext): Arrival {
   // Being there comes first in effect: a bottle for the open screen is read even while the tide is quiet.
   if (samePlace(ctx.path, n.link)) return 'here';
   if (ctx.prefs.quietUntil !== null && ctx.prefs.quietUntil > ctx.now) return 'silent';
-  if (!ctx.prefs.classes[n.cls]) return 'silent';
+  if (!classOn(ctx.prefs, n)) return 'silent';
   return 'toast';
 }

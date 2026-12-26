@@ -43,7 +43,7 @@ export function RecapCard({ reveal, wilds, seats, me, out, heading, children }: 
             <Speaker who={seats[seat]} size={38} mood={out === seat ? 'worried' : seat === reveal.loser ? 'calm' : 'happy'} />
             <div className="min-w-0 flex-1 text-left">
               <p className="truncate text-sm leading-tight font-semibold">{whose}</p>
-              <div role="img" aria-label={TEXT.shownDice(whose, dice)} className="mt-1 flex gap-2" data-cup={seat === me ? 'mine' : 'theirs'}>
+              <div role="img" aria-label={TEXT.shownDice(whose, dice)} className="mt-1.5 flex gap-2" data-cup={seat === me ? 'mine' : 'theirs'}>
                 {dice.map((die, i) => {
                   const hit = hits.find((h) => h.seat === seat && h.i === i);
                   return (

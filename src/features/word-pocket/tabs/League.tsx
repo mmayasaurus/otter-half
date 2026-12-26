@@ -58,9 +58,9 @@ const openGame = (feature: Feature): void => go(link(feature.id));
 function BigNumbers({ items }: { items: { n: number; label: string }[] }) {
   return (
     <Card tone="together">
-      <dl className="flex flex-wrap gap-x-6 gap-y-3">
+      <dl className="flex flex-wrap gap-x-4 gap-y-3">
         {items.map(({ n, label }) => (
-          <div key={label} className="flex min-w-[6.5rem] flex-1 flex-col-reverse justify-end">
+          <div key={label} className="flex min-w-[5.5rem] flex-1 flex-col-reverse justify-end">
             <dt className="text-sm leading-snug text-ink-2">{label}</dt>
             <dd className="nums font-display text-4xl leading-tight font-semibold text-ink">{n.toLocaleString('en')}</dd>
           </div>
@@ -148,7 +148,7 @@ export function League({ shelfLit }: { shelfLit: { current: boolean } }) {
       {(longest || league.favourite) && (
         <div className="mb-6 flex flex-wrap gap-3">
           {longest && (
-            <Card className="min-w-[11rem] flex-1 text-left" onClick={() => nav.go(wordPath(longest.word))}>
+            <Card className="min-w-[9.5rem] flex-1 text-left" onClick={() => nav.go(wordPath(longest.word))}>
               <span className="block text-sm text-ink-2">{copy.longest}</span>
               <span className="block font-display text-2xl leading-tight font-semibold wrap-anywhere text-ink">{longest.word}</span>
               <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-2">
@@ -157,7 +157,7 @@ export function League({ shelfLit }: { shelfLit: { current: boolean } }) {
             </Card>
           )}
           {league.favourite && (
-            <Card className="min-w-[11rem] flex-1">
+            <Card className="min-w-[9.5rem] flex-1">
               <span className="block text-sm text-ink-2">{copy.mostPlayed}</span>
               <span className="block font-display text-2xl leading-tight font-semibold text-ink">{league.favourite.title}</span>
             </Card>

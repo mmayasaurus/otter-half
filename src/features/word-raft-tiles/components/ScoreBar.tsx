@@ -63,7 +63,8 @@ function Otter({ player, moving, here }: { player: Player; moving: boolean; here
   );
 }
 
-function Bag({ count, onBag, bagRef }: { count: number } & Pick<ScoreBarProps, 'onBag' | 'bagRef'>) {
+/** `bare` leaves out the caption, where another line runs right below. */
+function Bag({ count, bare = false, onBag, bagRef }: { count: number; bare?: boolean } & Pick<ScoreBarProps, 'onBag' | 'bagRef'>) {
   return (
     <button
       ref={bagRef} type="button" onClick={onBag} data-testid="bag"
@@ -71,7 +72,7 @@ function Bag({ count, onBag, bagRef }: { count: number } & Pick<ScoreBarProps, '
       aria-label={`${count === 0 ? copy.turn.bagEmpty : copy.lobby.bag(count)}. ${copy.left.title}`}
     >
       <span className="flex items-center gap-1 font-display text-base font-semibold"><SackGlyph size={18} /><CountUp value={count} /></span>
-      <span className="mt-0.5 text-[0.6875rem] font-bold text-ink-2">{count === 0 ? copy.turn.bagEmpty : 'in the bag'}</span>
+      {!bare && <span className="mt-0.5 text-[0.6875rem] font-bold text-ink-2">{count === 0 ? copy.turn.bagEmpty : 'in the bag'}</span>}
     </button>
   );
 }
@@ -127,7 +128,7 @@ function BuildBar({ caption, ...props }: ScoreBarProps & { caption(seat: Seat): 
           <span className="font-display text-2xl font-semibold text-ink tabular-nums" data-score="me" data-testid="shared-score"><CountUp value={shared} /></span>
           <span className="sr-only"> {copy.build.together}</span>
         </span>
-        <div className="flex flex-1 justify-end"><Bag {...props} count={state.bagCount} /></div>
+        <div className="flex flex-1 justify-end"><Bag {...props} count={state.bagCount} bare /></div>
       </div>
       <div className="flex h-3.5 items-center gap-2">
         <div

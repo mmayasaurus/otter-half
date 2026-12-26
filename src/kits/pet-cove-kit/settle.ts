@@ -2,6 +2,7 @@
 import { setGrowth } from '@/kits/pet-otter-kit';
 import { day } from '@/core/services';
 import { addDays, prevWeek, weekOf } from './logic/dates';
+import { hideWholeItems } from './items';
 import { settleNight } from './nights';
 import { payBackOwed } from './payback';
 import { owedBefore, settlePearl } from './pearl';
@@ -35,6 +36,7 @@ async function pass(): Promise<void> {
     const open = nights().filter((n) => Object.keys(n.holds).length >= 2).sort((a, b) => (a.night < b.night ? 1 : -1)).slice(0, 2).filter((n) => !n.paid);
     steps.push(
       ...owed.map((d): [string, () => Promise<unknown>] => ['the Pearl half', () => settlePearl(d)]),
+      ['keeping my goals to myself', hideWholeItems],
       ['the Pearl setting', mirrorPearlMode],
       ['the week', () => sealWeek(week)],
       ['last week’s tide marks', () => payTiers(prevWeek(week), today)],

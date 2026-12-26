@@ -1,6 +1,6 @@
 // Dealing, tides, marks, comfort and bottles over an in-memory Raft (spec section 10).
 import { describe, expect, it, vi } from 'vitest';
-import type { DeckEngine } from './engine';
+import { DeckEngine } from './engine';
 import { orderForCycle } from './logic/order';
 import { guardFrom } from './logic/seen';
 import { addBottle, bottleCounts, bottleShelf, removeBottle, updateBottle } from './store/customStore';
@@ -309,6 +309,164 @@ describe('bottles', () => {
     await setFence(b.db, self(b), 'money', true);
     expect(idsOf(await dealMany(a.engine(deck), 30))).not.toContain('btl_cash');
   });
+});
+
+describe('a quiet skip', () => {
+  const shared = (r: TestRaft) => JSON.stringify(r.raft.dump().map(({ key, row }) => [key, row.data]));
+  const each = (n: number) => testDeck([pack(lineCards(n, (i) => ({ category: `only-${i}` })))]);
+
+  it('leaves no id behind, and only the one who passed waits for the card', async () => {
+    const r = new TestRaft();
+    const [a, b] = [r.phone(A), r.phone(B)];
+    const deck = each(50);
+    const e = a.engine(deck);
+    await e.deal(3);
+    const [card] = await e.deal(1);
+    expect(shared(r)).toContain(card.id);
+    await e.skip(card.id, { quiet: true });
+    expect(shared(r)).not.toContain(card.id);
+    expect(shared(r)).not.toContain(A);
+    expect(b.engine(deck).remaining()).toBe(47);
+    // Every other card comes first on this phone, then this one, once; a second pass lets the tide end.
+    const rest = idsOf(await dealMany(e, 46));
+    expect(new Set(rest).size).toBe(46);
+    expect(rest).not.toContain(card.id);
+    expect(idsOf(await e.deal(1))).toEqual([card.id]);
+    expect(e.view(a.inputs).cycle).toBe(2);
+  });
+
+  it('counts the second time, so that two people who both pass can still finish the deck', async () => {
+    const r = new TestRaft();
+    const e = r.phone(A).engine(testDeck([pack(lineCards(9, (i) => ({ depth: i <= 3 ? 1 : 2 })))]));
+    const splash = { depth: [1, 1] as [1, 1] };
+    const [first] = await e.deal(3, splash);
+    await e.skip(first.id, { quiet: true });
+    expect(e.remaining(splash)).toBe(1);
+    expect(await e.deal(1, splash)).toMatchObject([{ id: first.id }]);
+    await e.skip(first.id, { quiet: true });
+    expect(e.remaining(splash)).toBe(0);
+    // A card that had its turn and came round again keeps that turn.
+    const [again] = await e.deal(1, splash);
+    expect(again).toMatchObject({ again: true });
+    await e.skip(again.id, { quiet: true });
+    expect(e.remaining(splash)).toBe(0);
+  });
+
+  it('lets a bottle read as unfound for its author, and does not bring it straight back', async () => {
+    const r = new TestRaft();
+    const [a, b] = [r.phone(A), r.phone(B)];
+    const deck = testDeck([pack(lineCards(80))]);
+    await bottle(b, r, deck, 'note', 'Dance in the kitchen for a minute');
+    const before = bottleShelf(b.db, deck.def.id, B);
+    const e = a.engine(deck);
+    expect(idsOf(await dealMany(e, 12, undefined, 1))).toContain('btl_note');
+    expect(bottleShelf(b.db, deck.def.id, B)).not.toEqual(before);
+    await e.skip('btl_note', { quiet: true });
+    expect(bottleShelf(b.db, deck.def.id, B)).toEqual(before);
+    expect(bottleCounts(a.db, A).forMe).toBe(1);
+    expect(shared(r)).not.toContain('btl_note');
+    expect(idsOf(await dealMany(e, 40, undefined, 1))).not.toContain('btl_note');
+    // The next tide offers it again. Found for good by then, a later pass does not throw it back into the water.
+    const later = await dealMany(e, 60, undefined, 1);
+    expect(idsOf(later)).toContain('btl_note');
+    while (e.view(a.inputs).cycle < 3) await e.deal(1);
+    while (!idsOf(await e.deal(1)).includes('btl_note')) { /* until it comes round */ }
+    await e.skip('btl_note', { quiet: true });
+    expect(bottleShelf(b.db, deck.def.id, B).mine[0].dealtAt).toBeDefined();
+  });
+});
+
+describe('a quiet skip of a bottle', () => {
+  type Found = Awaited<ReturnType<typeof found>>;
+  const next = async (e: DeckEngine<Line>, filter?: DealFilter) => {
+    for (let i = 0; i < 300; i++) if (idsOf(await e.deal(1, filter)).includes('btl_note')) return;
+    throw new Error('the bottle never came');
+  };
+  /** B wrote it, A has just found it. */
+  async function found(online = true) {
+    const r = new TestRaft();
+    const [a, b] = [r.phone(A), r.phone(B)];
+    const deck = testDeck([pack(lineCards(60))]);
+    await bottle(b, r, deck, 'note', 'Dance in the kitchen for a minute');
+    if (!online) a.db.setOnline(false);
+    const e = a.engine(deck);
+    await next(e);
+    return { r, a, b, deck, e };
+  }
+  const restarted = ({ r, a, deck }: Found, db = a.db) =>
+    new DeckEngine<Line>({ db, me: A, space: SPACE, now: () => r.time, inputs: () => a.inputs }, deck);
+  const dealtAt = ({ b, deck }: Found) => bottleShelf(b.db, deck.def.id, B).mine[0]?.dealtAt;
+
+  it('undoes the deal that found it, also after a restart in between', async () => {
+    const s = await found();
+    await restarted(s).skip('btl_note', { quiet: true });
+    expect(dealtAt(s)).toBeUndefined();
+  });
+
+  it.each(['ours', 'saved', 'again'])('does not unfind one that came back from: %s', async (from) => {
+    const s = await found();
+    if (from === 'ours') for (const p of [s.a, s.b]) await p.engine(s.deck).heart('btl_note', true);
+    if (from === 'saved') await s.e.saveForLater('btl_note', true);
+    await next(s.e, from === 'again' ? { depth: [2, 2] } : { include: { [from]: true } });
+    // A repeat is told apart even when the app was closed with the card in hand.
+    await (from === 'again' ? restarted(s) : s.e).skip('btl_note', { quiet: true });
+    expect(dealtAt(s)).toBeDefined();
+  });
+
+  it('leaves nothing to count when its author removed it meanwhile', async () => {
+    const s = await found(false);
+    await removeBottle(s.b.db, s.deck.def.id, 'note', B);
+    await s.e.skip('btl_note', { quiet: true });
+    s.a.db.setOnline(true);
+    for (const p of [s.a, s.b]) expect(bottleCounts(p.db, p.me)).toEqual({ written: 0, forMe: 0 });
+  });
+
+  it.each([true, false])('waits for the documents on a cold start (quiet: %s)', async (quiet) => {
+    const s = await found();
+    const [card] = await s.e.deal(1);
+    const left = s.b.engine(s.deck).remaining();
+    let read = false;
+    const subs = new Set<() => void>();
+    const real = s.a.db;
+    const cold: TestPhone['db'] = Object.assign(Object.create(real), {
+      get: (coll: string, id: string) => (read ? real.get(coll, id) : undefined),
+      list: (coll: string) => (read ? real.list(coll) : []),
+      isLoading: () => !read,
+      load: async () => { setTimeout(() => { read = true; subs.forEach((cb) => cb()); }, 20); },
+      subscribe: (_: string, cb: () => void) => { subs.add(cb); return () => { subs.delete(cb); }; },
+      batch: (ops: Parameters<typeof real.batch>[0]) => real.batch(ops),
+    });
+    await restarted(s, cold).skip(card.id, { quiet });
+    expect(s.b.engine(s.deck).remaining()).toBe(left + 1);
+  });
+});
+
+it('a skip marks the pile the card was dealt from', async () => {
+  const r = new TestRaft();
+  const [a, b] = [r.phone(A), r.phone(B)];
+  const deck = testDeck([pack(lineCards(30))]);
+  const e = a.engine(deck);
+  const [card] = await e.deal(1); // last in the deck's own trail, and in a moment last in that of the Ours pile
+  for (const p of [a, b]) await p.engine(deck).heart(card.id, true);
+  expect(idsOf(await e.deal(1, { include: { ours: true } }))).toEqual([card.id]);
+  await e.skip(card.id);
+  expect(e.remaining()).toBe(29);
+});
+
+it('a deal can ask for the partner\'s bottles only', async () => {
+  const r = new TestRaft();
+  const [a, b] = [r.phone(A), r.phone(B)];
+  const deck = testDeck([pack(lineCards(60))]);
+  for (let i = 0; i < 3; i++) for (const p of [a, b]) await bottle(p, r, deck, `${p.me}-${i}`, `number ${i} from ${p.me}`);
+  const theirs = { include: { custom: 'partner' as const } };
+  const e = a.engine(deck);
+  const authors = (dealt: Dealt<Line>[]) => dealt.flatMap((d) => (d.source === 'custom' ? [d.authorId] : []));
+  expect(authors(await dealMany(e, 40, theirs, 1))).toEqual([B, B, B]);
+  expect(bottleShelf(a.db, deck.def.id, A).mine.every((c) => c.dealtAt === undefined)).toBe(true);
+  // Mine wash up for the partner; found by now, they still never come to me with this filter.
+  expect(authors(await dealMany(b.engine(deck), 60, theirs, 1))).toContain(A);
+  expect(authors(await dealMany(e, 80, theirs, 1))).not.toContain(A);
+  expect(e.available()).toBeGreaterThan(e.available(theirs));
 });
 
 describe('skips and marks', () => {

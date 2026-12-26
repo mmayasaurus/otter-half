@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { sfx, useReducedMotion } from '@/core/fx';
 import { cx } from '@/core/ui';
 import { useComfort, type Seat } from '@/kits/table-core-kit';
-import { BOX_CLASS, HIT_CLASS, boardBox } from './Board';
+import { BOX_CLASS, boardBox } from './Board';
 import { EDGE_LABEL, boxLabel, edgeLabel, toneNames } from './copy';
 import { EDGE_PAD, allEdges, edgeAt, edgeEnds, edgeMid, parseEdge, type Edge } from './edges';
 import { cellTowards } from './geometry';
@@ -182,7 +182,7 @@ export function EdgeGrid(p: EdgeGridProps): ReactElement {
           <button
             key={id} type="button" data-tb-edge={id} tabIndex={id === tabStop ? 0 : -1}
             aria-label={edgeLabel(rows, cols, id, shown.edges[id], names, { last: p.last?.includes(id), ghost: p.ghost === id })}
-            className={HIT_CLASS} style={{ ...rect(hit.x, hit.y, hit.w, hit.h, width, height), clipPath: hit.clip }}
+            className={EDGE_HIT_CLASS} style={{ ...rect(hit.x, hit.y, hit.w, hit.h, width, height), clipPath: hit.clip }}
             onFocus={(ev) => { setRoving(id); setFocused(ev.currentTarget.matches(':focus-visible') ? id : null); }}
             onBlur={() => setFocused(null)}
           />
@@ -191,6 +191,9 @@ export function EdgeGrid(p: EdgeGridProps): ReactElement {
     </div>
   );
 }
+
+/** No outline of its own: the clip-path would cut it to crumbs, and the ring around the line shows the focus. */
+const EDGE_HIT_CLASS = 'absolute m-0 min-h-0 min-w-0 cursor-pointer border-0 bg-transparent p-0 outline-none focus-visible:z-10 focus-visible:outline-none';
 
 const pct = (n: number): string => `${Math.round(n * 10000) / 100}%`;
 const rect = (x: number, y: number, w: number, h: number, W: number, H: number): { left: string; top: string; width: string; height: string } => (

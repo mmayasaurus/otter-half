@@ -286,7 +286,8 @@ One component mounted once above the router, by this kit's own `shell.ts` (3.8).
 - the **undo toast** after every successful spend: "{label} is yours · Undo" for 8 s (the purse ledger keeps the
   undo for the full window).
 
-Pills sit under the top safe area, never cover controls, never auto-open inside a feature route (`/f/*`), and
+Pills sit under the top safe area, never cover controls or anything marked `data-keep-clear`, never show inside a game
+(`/f/arcade-*`, `table-*`, `party-*`, `word-*`, `rpg-*`), never auto-open inside a feature route (`/f/*`), and
 auto-open once on `/` and `/purse`.
 
 ### 3.7 `PurseScreen` (`/purse`)
@@ -612,7 +613,7 @@ pending when the highest level whose grant document is present and `applied` is 
 The pointer is private so it cannot act as a "have they opened the app" signal.
 
 **Presentation.** First the Bond pill: "Bond 7 · tap to celebrate". It auto-opens on `/` and `/purse`, never
-inside `/f/*`. A level-up caused by a `quiet` grant shows no pill on that device until the next visit to `/` or
+inside `/f/*`; during a game there is no pill either, it waits for the next page. A level-up caused by a `quiet` grant shows no pill on that device until the next visit to `/` or
 `/purse`. The sheet shows, in order:
 
 1. both otters (via `renderOtter`) either side of a large ring that closes and rolls to the new numeral;

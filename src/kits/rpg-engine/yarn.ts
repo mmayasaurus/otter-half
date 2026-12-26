@@ -73,6 +73,22 @@ export const YARN_TEMPLATES: Record<Id, Template> = {
       'A tie-up was tied up. I checked it by leaning on it.',
     ],
   },
+  'run.trader': {
+    weight: 4,
+    one: [
+      '{by} looked at everything on the stall, and then at the price, and then at the view.',
+      'A trader was visited. I asked what the smallest thing cost. It was the button I had just dropped.',
+    ],
+    many: ['{n} stops at a stall. I have been told that asking the price of the stall is not done.'],
+  },
+  'run.cache': {
+    weight: 6,
+    one: [
+      '{by} opened a box that was not locked, only shy.',
+      'There was a box, and then there was an open box. I have kept the hinge squeak in my notes.',
+    ],
+    many: ['{n} boxes opened. I sat in the biggest one for a bit, to see what it is like.'],
+  },
   'run.regroup': {
     weight: 50,
     one: [

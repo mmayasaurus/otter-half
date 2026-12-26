@@ -1,3 +1,4 @@
+import { loadTestDictionary } from '@/kits/word-kit/testing';
 import { describe, expect, it } from 'vitest';
 import { encipher, forgeRng, makeCipherPuzzle } from '@/kits/word-puzzle-kit';
 import {
@@ -65,11 +66,24 @@ describe('word ideas', () => {
     expect(ideaWord('abcdefghi')).toBeNull();
   });
   it('agrees with the guesses, reuses no letter and lets none stand for itself', () => {
-    expect(wordIdeas(dict, 'qwx', {})).toEqual(['and', 'cat', 'sea', 'tea', 'the']);
+    expect(wordIdeas(dict, 'qwx', {})).toEqual(['the', 'and', 'cat', 'sea', 'tea']);
     expect(wordIdeas(dict, 'qwx', { w: 'e' })).toEqual(['sea', 'tea']);
     expect(wordIdeas(dict, 'qwx', { w: 'e', z: 't' })).toEqual(['sea']);
     expect(wordIdeas(dict, 'swx', { w: 'e' })).toEqual(['tea']);
   });
+});
+
+it('finds the words a cipher begins with in the real dictionary', () => {
+  const dict = loadTestDictionary();
+  // cipher letters that never clash with the plain ones
+  for (const word of ['the', 'and', 'with', 'have', 'that']) {
+    const seen = new Map<string, string>();
+    const cipher = [...word].map((ch) => {
+      if (!seen.has(ch)) seen.set(ch, 'zxqj'[seen.size]);
+      return seen.get(ch);
+    }).join('');
+    expect(wordIdeas(dict, cipher, {}).slice(0, 6), word).toContain(word);
+  }
 });
 
 it('reads a stored map defensively', () => {

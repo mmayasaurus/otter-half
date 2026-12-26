@@ -118,6 +118,9 @@ const SHAPES: Record<string, string> = {
   gansey: 'a knit jumper', slicker: 'a rain jacket', apron: 'an apron', 'cork-vest': 'a cork vest', cloak: 'a short cloak',
   'brim-hat': 'a hat with a wide brim', pendant: 'a drop on a cord', pin: 'a round pin', bell: 'a small bell', compass: 'a pocket compass',
   letter: 'a folded note', pebble: 'a smooth stone with a pale band', ticket: 'a torn ticket stub', jar: 'a corked jar',
+  glove: 'a knitted glove', mittens: 'a pair of mittens', slipper: 'a slipper with a bobble', boots: 'a pair of tall boots',
+  doorknob: 'a round doorknob on its plate', cup: 'a tin cup', lamp: 'a small signal lamp', umbrella: 'an open umbrella',
+  matchbox: 'a matchbox with one match', whistle: 'a whistle', screw: 'a short, thick screw', 'rope-end': 'a short length of rope',
 };
 
 /** What the picture of an item shows, from its art id `gear-<shape>-<tint>`; undefined for a shape without words. */

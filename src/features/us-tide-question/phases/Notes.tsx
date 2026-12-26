@@ -10,7 +10,7 @@ import { useTide } from '../tide';
 export function DisplacedNote({ kept, onDismiss }: { kept: SetAside; onDismiss(): void }): ReactElement {
   const { say } = useTide();
   const [open, setOpen] = useState(false);
-  const words = [kept.label, kept.text].filter(Boolean).join(' · ');
+  const words = [say(kept.label), kept.text].filter(Boolean).join(' · ');
   const copy = (): void => {
     navigator.clipboard.writeText(words).then(() => toast(TOASTS.copied), () => toast("Couldn't copy it. The words are right here.", { tone: 'warn' }));
   };

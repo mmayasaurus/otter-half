@@ -74,8 +74,9 @@ describe('constructors', () => {
   });
   it('picks wanted art when it is listed, else the fallback', () => {
     expect(artOf('ch1-clover-thimble')).toBe('folk-urchin-1');
-    expect(artOf('ch0-fennel-bowline')).toBe('ch0-fennel-bowline');
-    expect(artOf('ch0-fennel-bowline', ['npc-fennel-bowline'])).toBe('npc-fennel-bowline');
+    expect(artOf('ch0-fennel-bowline')).toBe('folk-turtle-1');
+    expect(artOf('ch1-the-wrasse')).toBe('ch1-the-wrasse');
+    expect(artOf('ch1-the-wrasse', ['npc-the-wrasse'])).toBe('npc-the-wrasse');
     expect(artOf('ch1-clover-thimble', [])).toBe('ch1-clover-thimble');
     expect(() => artOf('nobody')).toThrow(/art row/);
   });

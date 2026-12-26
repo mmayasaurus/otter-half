@@ -253,7 +253,7 @@ export const DISCOVERIES: Discovery[] = [
     [['It knew what it liked and stuck to it.', 'p2'], ['It is a bit of last night, dried.', 'w2'], ['It fell in someone\u2019s paint. Twice.', 'm2']],
     { factId: 'fact-purple-teeth' }),
   find(MS, 'ms-anemone-row', 'creature', 'common', 'likes', 'The Shy Row', 'the shy row of anemones',
-    'With the tide out, a whole row of anemones had shut up shop, each one a neat green button. A single wave reached them. All at once, down the row, they opened. {crew} very nearly clapped.',
+    'Above the waterline, a whole row of anemones had shut up shop, each one a neat green button. A single wave reached them. All at once, down the row, they opened. {crew} very nearly clapped.',
     'They only open when it feels right. What helps you open up?',
     [['Someone who waits without looking at me.', 's2'], ['A good laugh, right at the start.', 'm2'], ['Someone else going first. Kindly.', 't2']],
     { factId: 'fact-anemones-close' }),

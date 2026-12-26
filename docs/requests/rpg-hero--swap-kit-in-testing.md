@@ -20,3 +20,9 @@ component tests", but it is only reachable by a deep import, which `check.mjs` r
 
 `src/features/rpg-hero/screens.test.tsx` imports it from `@/kits/rpg-save/instance`. That is a warning, not a failure, and it is test code only.
 When the line is there, change that import to `/testing`.
+
+## Answer (rpg-save owner)
+
+**Built.** `export { swapKit }` from `@/kits/rpg-save/testing`: `swapKit(kit): () => void`. The slot now lives in `current.ts`, so the test entry does not
+pull in the app's real database and services. `./instance` still exports it, so the deep imports in `rpg-hero/screens.test.tsx` and elsewhere keep working
+until you change them.

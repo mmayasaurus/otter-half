@@ -8,6 +8,22 @@ import { boardTheme, contextScale, getSprite, roundRectPath, type Ctx2D } from '
 const TAU = Math.PI * 2;
 const SAMPLE_PX = 8;
 
+/** One gradient per context and theme, from 0 to 1, stretched over the band when it is filled: none is made per frame. */
+const waterFills = new WeakMap<CanvasRenderingContext2D, Partial<Record<BoardTheme, CanvasGradient>>>();
+
+function waterFill(ctx: CanvasRenderingContext2D, theme: BoardTheme): CanvasGradient {
+  let fills = waterFills.get(ctx);
+  if (!fills) waterFills.set(ctx, (fills = {}));
+  let fill = fills[theme];
+  if (!fill) {
+    fill = ctx.createLinearGradient(0, 0, 0, 1);
+    fill.addColorStop(0, WATER_COLORS[theme].top);
+    fill.addColorStop(1, WATER_COLORS[theme].bottom);
+    fills[theme] = fill;
+  }
+  return fill;
+}
+
 /**
  * A band of water filling `rect`, with a travelling wave along its top edge. Animated and drawn directly (not
  * cached). Under calm effects `timeMs` is ignored and the still t = 0 frame is drawn.
@@ -23,7 +39,6 @@ export function drawWater(
   const alpha = opts?.alpha ?? 1;
   if (!(alpha > 0)) return;
   const t = isCalmEffects() || !Number.isFinite(timeMs) ? 0 : timeMs;
-  const colors = WATER_COLORS[boardTheme()];
   const A = Math.min(4, h * 0.15);
   const steps = Math.max(1, Math.ceil(w / SAMPLE_PX));
 
@@ -33,10 +48,6 @@ export function drawWater(
   ctx.rect(x, y - 2 * A, w, h + 2 * A);
   ctx.clip();
 
-  const fill = ctx.createLinearGradient(0, y, 0, y + h);
-  fill.addColorStop(0, colors.top);
-  fill.addColorStop(1, colors.bottom);
-  ctx.fillStyle = fill;
   ctx.beginPath();
   for (let i = 0; i <= steps; i++) {
     const dx = Math.min(w, i * SAMPLE_PX);
@@ -47,7 +58,13 @@ export function drawWater(
   ctx.lineTo(x + w, y + h);
   ctx.lineTo(x, y + h);
   ctx.closePath();
+  // The path is already placed; only the gradient follows this transform.
+  ctx.save();
+  ctx.translate(0, y);
+  ctx.scale(1, h);
+  ctx.fillStyle = waterFill(ctx, boardTheme());
   ctx.fill();
+  ctx.restore();
 
   // A second, paler crest just under the surface, travelling the other way.
   ctx.beginPath();

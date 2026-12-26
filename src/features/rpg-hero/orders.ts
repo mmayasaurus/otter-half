@@ -62,7 +62,6 @@ export const AUTO: readonly { use: AutoUse; label: string }[] = [
   { use: 'auto:cash', label: 'Cash whatever is ready' }, { use: 'auto:setup', label: 'Set up a mark' }, { use: 'auto:protect', label: 'Protect' },
   { use: 'auto:untie', label: 'Untie' }, { use: 'auto:big', label: 'Go big' },
 ];
-const isAuto = (use: Id): boolean => AUTO.some((a) => a.use === use);
 
 export interface DoGroup { title: string; options: Choice<Id>[] }
 /** What Fray may be asked to do. A stored move that is not in the loadout stays on the list, and says so. */
@@ -122,17 +121,14 @@ export function sentence(c: ContentIndex, o: Order): string {
 
 export interface Problem { rule: number | null; code: string; text: string }
 /**
- * What stops a list from being saved. Two codes of the engine are not used as they are: it does not know the five `auto:` uses that
- * its own evaluator runs, and a rule whose skill was swapped out is only skipped by Fray, so it is advice (`advisories`), except for
- * the rule under the pen.
+ * What stops a list from being saved. A rule whose skill was swapped out is only skipped by Fray, so it is advice (`advisories`), except
+ * for the rule under the pen.
  */
 export function orderProblems(c: ContentIndex, h: HeroBuild, o: StandingOrders, maxRules: number, editing?: number): Problem[] {
   return validateOrders(o, h, maxRules, c).flatMap((raw): Problem[] => {
     const m = /^rule-(\d+):(.+)$/.exec(raw);
     const rule = m ? Number(m[1]) - 1 : null;
     const code = m ? m[2]! : raw;
-    const use = rule === null ? undefined : o.rules[rule]?.use;
-    if (code === 'unknown-move' && use !== undefined && isAuto(use)) return [];
     if ((code === 'not-equipped' || code === 'not-known') && rule !== editing) return [];
     return [{ rule, code, text: say(ORDER_PROBLEM[code] ?? ORDER_FALLBACK) }];
   });

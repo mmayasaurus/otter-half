@@ -6,20 +6,20 @@ import { activity, day, notify, stats } from '@/core/services';
 import { getGame, getVariant } from '../catalog';
 import { feed, push } from '../copy';
 import { ArcadeError } from '../errors';
-import { holdTarget, shownBest, stillSealed } from '../logic/bests';
+import { heldBack, holdTarget, shownBest, stillSealed } from '../logic/bests';
 import type { BestDoc, PriorBest } from '../logic/bests';
 import { asComfort } from '../logic/comfort';
-import { dailyCollection } from '../logic/daily';
 import { formatScore, isBetter, normalizeScore } from '../logic/scores';
 import { challengeScope, dailyScope, docKey } from '../logic/sealed';
-import { newSeed, shiftDay } from '../logic/seeds';
+import type { PairView } from '../logic/sealed';
+import { newSeed } from '../logic/seeds';
 import type {
   ArcadeGameId, ArcadeMoment, BestEntry, ChallengeEntry, GhostBlob, RewardGrant, RunContext, RunOutcome, RunResult, Seed,
 } from '../types';
 import { acceptsRun, enterChallenge, readChallenge, readHeader, routineFeedKey } from './challenges';
 import { wantsPings } from './comfort';
 import type { ComfortDoc } from './comfort';
-import { dailyAccepts, enterDaily, readDaily } from './daily';
+import { dailyAccepts, dailyCollections, enterDaily, readDaily, readDay } from './daily';
 import { clearDraft } from './drafts';
 import { bestGhostId, usableGhost, writeBestGhostOp } from './ghosts';
 import { C, background, id, json, loadLocal, readData, readDoc, updateIf, who } from './io';
@@ -34,7 +34,11 @@ export interface CoopRecordDoc { value: number; better: 'higher' | 'lower'; at: 
 
 export const bestId = (gameId: string, variantId: string, memberId: string): string => `${gameId}.${variantId}.${memberId}`;
 
-/** The partner's best as this phone may show it; useBests says the same from live documents. */
+/**
+ * The partner's best to measure my run against: the one before it while its dip is sealed. Once both sides are in it is
+ * the real one, also before I have opened the shells (useBests hides it until then), or a run could be announced to the
+ * partner as a raft best that they know it is not.
+ */
 export function readPartnerBest(gameId: string, variantId: string, partnerId: string): BestEntry | undefined {
   const doc = readData<BestDoc>(C.bests, bestId(gameId, variantId, partnerId));
   const target = holdTarget(doc?.hold ?? '');
@@ -78,20 +82,25 @@ export function submitRun(result: RunResult): Promise<RunOutcome> {
 }
 
 /** What the partner saw until my new best came along: the old best, or what was already standing in for it. */
-function priorFor(mine: BestDoc | undefined): PriorBest | null {
+function priorFor(mine: BestDoc | undefined, partnerId: string | undefined): PriorBest | null {
   if (typeof mine?.score !== 'number') return null;
   const target = holdTarget(mine.hold ?? '');
-  // My own side is readable to me at once, so "open" here means that both sides are in.
-  const quiet = !!mine.hold && stillSealed(target, openToBoth(mine.hold), {
-    today: day.today(), challengeOpen: target?.kind === 'challenge' && readHeader(target.id)?.data.status === 'open',
+  const quiet = !!mine.hold && heldBack(mine.hold, {
+    pair: fromTheirSide(mine.hold), reader: partnerId, today: day.today(), now: now(),
+    day: target?.kind === 'daily' ? readDay(target.raftDay) : undefined,
+    duel: target?.kind === 'challenge' ? readHeader(target.id)?.data : undefined,
   });
   const shown = quiet ? mine.prev : mine;
   return shown ? { score: shown.score, at: shown.at, comfort: shown.comfort } : null;
 }
 
-function openToBoth(scope: string): { open: boolean; theirsIn: boolean } {
+/** My own side is readable to me at once, so "open" here means that both are in. To the partner, "theirs" is my side. */
+function fromTheirSide(scope: string): PairView<unknown> {
   const pair = readPair(scope);
-  return { open: pair.open, theirsIn: pair.mineIn }; // seen from the partner's phone, "theirs" is my side
+  return {
+    mine: pair.theirs, theirs: pair.mine, open: pair.open,
+    mineIn: pair.theirsIn, mineVoid: pair.theirsVoid, theirsIn: pair.mineIn, theirsVoid: pair.mineVoid,
+  };
 }
 
 async function process(raw: RunResult): Promise<RunOutcome> {
@@ -111,7 +120,7 @@ async function process(raw: RunResult): Promise<RunOutcome> {
   const today = day.today();
   await loadLocal(
     C.bests, C.comfort, C.challenges, C.entries, C.sealed, C.ghosts,
-    dailyCollection(today), dailyCollection(shiftDay(today, -1)),
+    ...dailyCollections(today),
   );
 
   // ---- what this run counts as
@@ -144,7 +153,7 @@ async function process(raw: RunResult): Promise<RunOutcome> {
   const ops: BatchOp[] = [];
   if (personalBest) {
     const best = { score, at: entry.at, comfort: entry.comfort, seed: raw.seed, rulesVersion: raw.rulesVersion };
-    const prior = priorFor(mine);
+    const prior = priorFor(mine, partner?.id);
     // null takes a field away: a free best is nobody's secret for long.
     ops.push({
       op: 'merge', coll: C.bests, id: id(myId),

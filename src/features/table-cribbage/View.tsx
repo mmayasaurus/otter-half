@@ -214,7 +214,7 @@ export function View(p: Props): ReactElement {
   };
 
   return (
-    <div ref={root} className="crib-table relative flex min-h-0 w-full max-w-[480px] flex-1 flex-col" data-testid="crib-table" data-deal={view.dealNo} data-phase={view.phase}>
+    <div ref={root} className="crib-table relative isolate flex min-h-0 w-full max-w-[480px] flex-1 flex-col" data-testid="crib-table" data-deal={view.dealNo} data-phase={view.phase}>
       <div className={cx('flex min-h-0 flex-1 flex-col', dealing && 'crib-dealing')} inert={paneled} onClick={emptyTap}>
         <div className="flex shrink-0 justify-center px-4"><RaceTrack target={target} scores={table.scores} previous={scoresBefore(view.scores, p.playing ? null : p.lastEvents)} marks={marks} names={names} /></div>
         <div className="flex h-16 shrink-0 items-center gap-1 pr-3">

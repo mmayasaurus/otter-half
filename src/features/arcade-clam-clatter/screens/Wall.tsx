@@ -290,6 +290,7 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
     return ownLine !== null ? copy.wall.chalkLeft(partner.name) : turnLine(wall.core.seed, wall.moveNo, partner.name, spotOf(wall.core.launchX));
   };
   const words = [offline && flying === null ? copy.wall.offline : said ?? quiet(), toes > 0 && !chalking && !offline ? line('toes', core.seed, wall.moveNo) : ''].filter(Boolean).join(' ');
+  const stands = core !== before && (shown.turn === seat || covering) ? me : partner;
   const tail = myTurn ? copy.field.yours : copy.field.theirs(partner.name);
 
   return (
@@ -333,7 +334,7 @@ function Board({ view, wall, seat, me, partner, seen }: BoardProps) {
           )}
         </div>
         <Field
-          ref={field} core={core} launcher={otterColors(core === before ? partner : shown.turn === seat || covering ? me : partner)} guest={otterColors(partner)}
+          ref={field} core={core} launcher={otterColors(stands)} guest={otterColors(stands === me ? partner : me)}
           comfort={comfort} live={live} paused={paused} fire={chalking ? 'button' : fire} confirmLabel={chalking ? copy.wall.chalkLeave : undefined} autoFast={autoFast}
           chalk={idea !== null && showIdea ? { aim: idea, color: partner.color, initial: initialOf(partner) } : ownLine !== null ? { aim: ownLine, color: me.color, initial: initialOf(me) } : null}
           label={copy.field.label({ row: core.rows, clams: clamCount(core), edge: toes, pearls: core.pearls, tail })}

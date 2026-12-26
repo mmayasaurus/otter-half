@@ -104,7 +104,7 @@ export function MonthGrid(p: MonthGridProps): ReactElement {
       <div className="mb-1 flex min-h-11 items-center gap-1">
         <h2 className="min-w-0 flex-1 truncate pl-1 font-display text-xl" aria-live="polite">{monthTitle(month)}</h2>
         {away && !p.picker && (
-          <Chip size="sm" onClick={() => {
+          <Chip onClick={() => {
             setDirection(today > month ? 1 : -1);
             onSelect(today);
           }}>Today</Chip>

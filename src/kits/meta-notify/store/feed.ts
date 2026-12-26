@@ -137,7 +137,7 @@ export class FeedStore {
     const p = applyShare(given, level);
     if (!p) return;
     try {
-      validatePost(p, [me.name, this.p.partner()?.name ?? ''].filter((n) => n !== ''));
+      validatePost(p, [me.name, this.p.partner()?.name ?? ''].filter((n) => n !== ''), this.p.raftName());
     } catch (error) {
       if (this.deps.strict()) throw error;
       console.warn((error as Error).message);

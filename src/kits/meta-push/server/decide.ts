@@ -6,7 +6,7 @@ export interface Verdict { how: Delivery; at?: number; reason: PushReason }
 /** meta-notify's table with two rows in front: never about my own action, never about something settled. */
 export function decide(
   logic: Pick<NotifyLogic, 'route'>,
-  n: Pick<PushNotice, 'from' | 'to' | 'cls' | 'kind' | 'resolvedAt'>,
+  n: Pick<PushNotice, 'from' | 'to' | 'cls' | 'kind' | 'moduleId' | 'resolvedAt'>,
   r: RecipientState,
   nowMs: number,
 ): Verdict {

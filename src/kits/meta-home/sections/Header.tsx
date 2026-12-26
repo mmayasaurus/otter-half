@@ -40,7 +40,7 @@ export const Header = memo(function Header() {
         {bond.introduced && <span className="-mr-1.5 grid size-11 shrink-0 place-items-center"><BondRing size={28} /></span>}
         <button type="button" onClick={() => p.go(links.settings)} aria-label={t('header.raft', { raft })} className={`flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control pr-1 text-left active:opacity-70 ${bond.introduced ? '' : 'pl-1'}`}>
           {!bond.introduced && <RaftGlyph />}
-          <span className="min-w-0 truncate font-display text-[1.15rem] font-semibold text-ink">{raft}</span>
+          <span className="line-clamp-2 min-w-0 break-words font-display text-[1.15rem] font-semibold leading-[1.1] text-ink">{raft}</span>
         </button>
       </div>
       <div className="flex items-center gap-1">

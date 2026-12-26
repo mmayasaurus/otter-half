@@ -62,6 +62,9 @@ export function Pile(p: PileProps): JSX.Element {
   const canTap = !!p.onTap && !p.disabled;
   const spokenTop = p.faceDown ? undefined : top;
   const radius = w * 0.09;
+  // Someone on a keyboard has just tapped here and the pile is off for now. An element that goes away or is disabled drops
+  // the focus to the top of the page, so this one stays, spoken as unavailable, until they move on.
+  const [held, setHeld] = useState(false);
 
   const picture = (
     <>
@@ -141,8 +144,12 @@ export function Pile(p: PileProps): JSX.Element {
   };
   return (
     <StyleScope style={style}>
-      {p.onTap ? (
-        <button type="button" onClick={p.onTap} disabled={p.disabled} {...shared} className={cx(shared.className, canTap && 'cursor-pointer active:scale-[.97] transition-transform')}>
+      {p.onTap || held ? (
+        <button
+          type="button" onClick={canTap ? p.onTap : undefined} disabled={p.disabled && !held} aria-disabled={(held && !canTap) || undefined}
+          onFocus={(ev) => setHeld(ev.currentTarget.matches(':focus-visible'))} onBlur={() => setHeld(false)}
+          {...shared} className={cx(shared.className, canTap && 'cursor-pointer active:scale-[.97] transition-transform')}
+        >
           {picture}
         </button>
       ) : (

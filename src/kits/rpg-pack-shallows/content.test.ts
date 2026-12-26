@@ -10,14 +10,14 @@ import {
 } from '@/kits/rpg-engine';
 import { ART_IDS } from '@/kits/rpg-art';
 import { WORLD_ART_IDS, WORLD_ART_PLANNED } from '@/kits/rpg-art-world';
-import coreLockJson from '../rpg-content/ids.lock.json'; // the one sibling file a pack may read (rpg-content AUTHORING.md)
 import allowJson from './lint-allow.json';
 import lockJson from './ids.lock.json';
 import packs from './index';
 
 const core = await loadCore();
 const index = buildIndex(core, packs);
-const coreLock = coreLockJson as IdLock, lock = lockJson as IdLock, allow = allowJson as LintAllow;
+// The core guards its own ids with its own lock, so here its half is simply what it has today.
+const coreLock: IdLock = { v: 1, ids: collectIds(core, []) }, lock = lockJson as IdLock, allow = allowJson as LintAllow;
 const lockFile = new URL('./ids.lock.json', import.meta.url);
 
 const CALLINGS: readonly CallingId[] = ['breakwater', 'whipcord', 'weatherhand', 'kelpwright', 'lightkeeper', 'rigger'];
@@ -40,8 +40,8 @@ describe('content rules', () => {
     const mine = (path: string) => packs.some((p) => path.startsWith(`${p.id}.`)) || !path.startsWith('core');
     const issues = validateAll({
       core, chapters: packs, lock: mergeLocks(coreLock, lock), allow, artIds: [...ART_IDS, ...WORLD_ART_IDS],
-      // These two have no portrait yet: the art kit draws its neutral islander for an NPC's own id (spec 6.12).
-      plannedArtIds: [...WORLD_ART_PLANNED, 'ch0-fennel-bowline', 'ch1-the-wrasse'],
+      // The wrasse has no portrait yet: the art kit draws its neutral islander for an NPC's own id (spec 6.12).
+      plannedArtIds: [...WORLD_ART_PLANNED, 'ch1-the-wrasse'],
     });
     expect(issues.filter((i) => mine(i.path))).toEqual([]); // the core's own findings are the core's own test
   }, 60_000);

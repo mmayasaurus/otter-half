@@ -103,6 +103,9 @@ export interface Schedule {
   perDay?: number;
 }
 
+/** From the first quiet day up to, not including, the first day back. */
+export interface PauseSpan { from: LocalDay; until: LocalDay }
+
 export interface CareItem {
   id: string;
   owner: MemberId | 'raft';
@@ -119,11 +122,15 @@ export interface CareItem {
   share: ShareLevel;
   createdAt: ServerTime;
   pausedUntil?: LocalDay;
+  /** the first day of the pause `pausedUntil` ends. Written by the kit; what a caller passes is ignored */
+  pausedFrom?: LocalDay;
+  /** earlier pauses, oldest first, at most 10 (`until` is the first day back). Written by the kit */
+  pauses?: PauseSpan[];
   archivedAt?: ServerTime;
   /** raft-owned items: who has it on their list */
   acceptedBy?: MemberId[];
   /** parallel sizes, one per partner */
-  per?: Record<MemberId, { tiny?: string; perDay?: number; pausedUntil?: LocalDay; doneOn?: LocalDay }>;
+  per?: Record<MemberId, { tiny?: string; perDay?: number; pausedUntil?: LocalDay; pausedFrom?: LocalDay; pauses?: PauseSpan[]; doneOn?: LocalDay }>;
   /** ids this item had before a privacy change */
   prevIds?: string[];
   /** 'once' items: the day it was done (in 'parallel' mode: `per[member].doneOn`). Written by the kit, so it stays done after its history is out of reach */
@@ -221,11 +228,14 @@ export interface ShareDialProps {
   compact?: boolean;
   /** default all three */
   allow?: ShareLevel[];
+  /** do not offer "Make this my usual": for modules that share piece by piece. Default false */
+  hideUsual?: boolean;
 }
 
 export type Whereabouts =
   | { state: 'home' }
-  | { state: 'voyage'; until: ServerTime; label: string }
+  /** `link`: where `useMyReturn` should lead once I am back. It stays on my phone and is never part of what is read. */
+  | { state: 'voyage'; until: ServerTime; label: string; link?: DeepLink }
   | { state: 'resting' }
   | { state: 'asleep'; until?: ServerTime }
   | { state: 'sheltering' };
@@ -284,6 +294,18 @@ export interface ItemDoc extends CareItem {
   /** `away`: when this member put it away (not set when they only left). Away with nobody left means archived. */
   seats?: Record<MemberId, { in: boolean; away?: ServerTime }>;
 }
+/**
+ * cards/<item id>: all my partner's phone ever holds of a personal goal I show them. The goal itself (its tiny version,
+ * anchor, schedule, area, launch and pauses) is a private document at every share level.
+ */
+export interface ItemCard {
+  owner: MemberId;
+  title: string;
+  icon: string;
+  module: ModuleId;
+  archivedAt?: ServerTime;
+  prevIds?: string[];
+}
 /** care.<YYYY-MM>/<id> */
 export interface CareDoc extends CareEntry {
   /** Warmth banked, overflow, Shells paid. `k`: the id the reward was paid under, when the entry has a new one since. */
@@ -325,6 +347,8 @@ export interface MineState {
   tapToHold?: boolean;
   ripples?: { day: LocalDay; done: string[]; trio?: boolean };
   seen?: { raftNight?: LocalDay };
+  /** my latest voyage, until I have unpacked it */
+  back?: { until: ServerTime; label: string; link?: DeepLink };
   /** reward keys of undone entries whose Shells still have to go back */
   owes?: Record<string, true>;
 }

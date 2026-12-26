@@ -96,5 +96,8 @@ it('trackLayout keeps the markers on the track and the lanes apart', () => {
   expect(t.lanes[1].x).toBe(328 - 14 - 70);
   expect(t.lanes[0].y).not.toBe(t.lanes[1].y);
   expect(t.ticks.map((x) => x.label)).toEqual(['91']);
+  // "2,850 / 2,500" ends 2 px from the edge and needs some 8 px a character; a marker reaches 9 px past its place
+  const long = trackLayout(2500, [2850, 0], [], 328);
+  expect(328 - 2 - 8 * '2,850 / 2,500'.length - (long.lanes[0].x + 9)).toBeGreaterThanOrEqual(-1);
   expect(trackLayout(0, [0, Number.NaN], [], 0).lanes.map((l) => l.x)).toEqual([14, 14]);
 });

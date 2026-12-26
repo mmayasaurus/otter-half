@@ -1,6 +1,7 @@
-// "Warm" guesses and clue checks (spec 4.4, 4.9). Hits are play-kit's closeEnough. Pure.
-import { normalizeGuess } from '@/kits/party-play-kit';
+// Hits, "warm" guesses and clue checks (spec 4.4, 4.9). A hit is play-kit's closeEnough, minus other real words. Pure.
+import { closeEnough, normalizeGuess } from '@/kits/party-play-kit';
 import { CLUE_WORD_MAX } from '../config';
+import { LOOKALIKES } from './lookalikes';
 
 /** Optimal string alignment: insert, delete, substitute, swap two neighbours. */
 export function osaDistance(a: string, b: string): number {
@@ -22,7 +23,27 @@ export function osaDistance(a: string, b: string): number {
 const typos = (length: number): number => (length <= 3 ? 0 : length <= 6 ? 1 : length <= 11 ? 2 : 3);
 const size = (s: string): number => Array.from(s).length;
 
-/** Near, but not a hit. Call it only after closeEnough said no. */
+const samePlural = (a: string, b: string): boolean => a === b || a + 's' === b || b + 's' === a || a + 'es' === b || b + 'es' === a;
+
+/** A near guess that says something else: it holds an everyday word the answer does not have ("horse" for "house"). */
+function saysAnotherWord(guess: string, candidate: string): boolean {
+  const g = normalizeGuess(guess).split(' ');
+  const c = normalizeGuess(candidate).split(' ');
+  const tight = c.join('');
+  if (samePlural(g.join(''), tight)) return false;
+  return g.some((w) => {
+    if (!LOOKALIKES.has(w) && !(w.endsWith('s') && LOOKALIKES.has(w.slice(0, -1)))) return false;
+    if (g.length !== c.length && tight.includes(w)) return false; // "snow mann" for "snowman"
+    return !c.some((x) => samePlural(x, w));
+  });
+}
+
+/** Typos, plurals, articles and alternates are forgiven; a different everyday word is not. */
+export function isHit(guess: string, answer: string, alts: readonly string[]): boolean {
+  return [answer, ...alts].some((candidate) => closeEnough(guess, candidate) && !saysAnotherWord(guess, candidate));
+}
+
+/** Near, but not a hit. Call it only after isHit said no. */
 export function isWarm(guess: string, answer: string, alts: readonly string[]): boolean {
   const g = normalizeGuess(guess);
   const gTight = g.replaceAll(' ', '');

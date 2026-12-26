@@ -3,7 +3,7 @@ import { ALIASES, gearIds } from './gear-index';
 import { POSES } from './types';
 
 /** Bumped whenever ids are added or a drawn id changes meaning. */
-export const ART_V: number = 1;
+export const ART_V: number = 2;
 
 export const CALLINGS = ['breakwater', 'whipcord', 'weatherhand', 'kelpwright', 'lightkeeper', 'rigger'] as const;
 export const MARKS = ['soaked', 'warmed', 'snagged', 'dizzy', 'listening', 'lit'] as const;

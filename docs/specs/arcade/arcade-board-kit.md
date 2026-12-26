@@ -707,9 +707,12 @@ show a hairline seam. Bevel: 1.5 px top and left highlight (white at 28%), 1.5 p
 | `pearl` | `#F4EEE6` | `#C9BFD6` | not wood: a nacre disc (radial gradient cream → lilac → cream) with a thin ring; no bevel lines |
 
 Variants: `ghost` (landing preview, drag shadow, "would fit here") draws the base at 22% alpha with a 2 px
-border of `dark` at 70% and no grain or bevel. `wet` (cells below a water line) multiplies the base toward
+border of the tone's outline colour for the theme (`GHOST_EDGES`: dark by day, light by night, solid) and no grain or bevel; that
+outline reaches at least 3:1 on every well. `wet` (cells below a water line) multiplies the base toward
 `#2A6E96` by 28%, darkens the grain to 50% alpha and adds a 1 px pale ripple line 20% below the top edge.
-`ghost` and `wet` combine (wet tint under the ghost alpha). Plank colours are fixed in both themes.
+`ghost` and `wet` combine; `wet` tints the ghost's fill only. Plank faces are the same in both themes. A tone that would
+sink into what it stands on gets a thin rim (4.5% of `size`, `PLANK_RIMS`): `pale` `#7A5A24` and `pearl` `#6A5A84` by day,
+`tar` `#A3958D` and `russet` `#DD8A62` by night, at least 3:1 on the sand and deck wells and on both card surfaces.
 
 ### 4.9 Sand cells
 
@@ -734,7 +737,7 @@ the feature on top of an `open` cell. The three states differ by relief and by m
 t / 4000))`, with `A = min(4, rect.h · 0.15)`, sampled every 8 px. A second, paler crest line (white at 35%,
 1.5 px) uses wavelength 40 px and period −2800 ms (moving the other way). Three short glint dashes (white at
 25%) drift along the upper third at 12 px/s, wrapping. The band is clipped to `rect` (plus `2A` above the top
-edge for the crest). Under calm effects the function ignores `timeMs` and draws the `t = 0` frame.
+edge for the crest). The gradient is made once per context and theme, not once per call. Under calm effects the function ignores `timeMs` and draws the `t = 0` frame.
 `Math.sin` is allowed here because nothing in this function feeds game logic.
 
 ### 4.11 Board frame
@@ -1131,9 +1134,12 @@ Made in the review, after the kit was built. No signature changed and the kit's 
 
 - The index also exports the types `BoardTheme`, `PreviewSwatch`, `SeaTokenIconProps`, `ScorePopProps`,
   `PackedBoardPreviewProps`, `ShapeIconProps` and `BoardKitGalleryProps`. The names in section 3 are unchanged.
-- Drawing choices the build made, accepted: a lighter outline for ghost planks at night; a light rim on dark otter
+- Drawing choices the build made, accepted: a light rim on dark otter
   fur; `bat` drawn as a stretched `float`; `breath` rounded to six steps, to keep the sprite cache small; a tinted
   underlay for bubble tokens.
+- Ghost planks: the outline is solid and uses a colour per tone and theme (dark by day, light by night) that reaches
+  at least 3:1 on every well. The fill stays at 22%. `wet` tints the fill only.
+- Planks: a thin rim for `pale` and `pearl` by day and `tar` and `russet` by night (4.8). `drawWater` keeps its gradient.
 - `ShapeIcon` without a `tone` takes it from `SHAPE_TONE`, or honey for a custom shape.
 - **For features:** ask for `tokenSprite(…)` each time you draw. A canvas you keep may be emptied when the cache
   evicts it.

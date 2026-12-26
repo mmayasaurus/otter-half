@@ -66,7 +66,8 @@ useUsNumbers(): Record<UsNumber, number>                                 // for 
 
 ```ts
 useKeyDates(q?: { includeRemoved? }): KeyDate[]     // next first; past one-offs last; includes 'together-since'
-saveKeyDate(d: KeyDateInput): Promise<string>       // with an id it patches; '' when the day or title is unusable,
+saveKeyDate(d: KeyDateInput): Promise<string>       // with an id it patches what differs from the stored
+                                                    // date; '' when the day or title is unusable,
                                                     // or 'together-since' is before 1900
 removeKeyDate(id) / restoreKeyDate(id): Promise<void>
 nextOccurrence(d, today): Occurrence                // also exported as nextKeyDate
@@ -150,6 +151,8 @@ react(ref, emoji | null): Promise<void>              // the same emoji again cle
 ```ts
 giveThanks(t: ThanksInput): Promise<string>          // '' when unusable
 takeBackStamp(about) / openThanks(id): Promise<void>
+takeBackThanks(id): Promise<boolean>                 // a note of mine they have not opened. false: too late, not mine,
+                                                     // or no connection; then nothing has changed
 canOpenThanks(t, today): boolean
 useThanks(q?: ThanksQuery): ThanksView[]             // sealed: true hides the words from their reader; asking by
                                                      // `about` leaves sealed notes out for them
@@ -202,7 +205,7 @@ moment('date.done', { key: plan.id, about: ref });   // on each phone, when it s
 
 ```ts
 <TwoSkies compact? />                                // null unless you are apart or your clocks differ
-timeForBoth(at): TimeForBoth
+timeForBoth(at): TimeForBoth                         // show `theirs` only when `theirsKnown`: before that it is my time
 zoneClock(at, tz): ZoneClock
 skyPhase(hour): SkyPhase
 isQuietAt(at, place | undefined): boolean
@@ -250,28 +253,20 @@ Once a day, when online and caught up, `useUs()` seeds my place, keeps and annou
 Added:
 
 - `noFeed` on `MomentOpts`: pays and counts, posts nothing (asked for by `us-lists`, for a run on a private list).
+- `takeBackThanks` (asked for by `us-jar`). The only compare-and-set in the kit, so it needs a connection.
+- `theirsKnown` on `TimeForBoth`. `TwoSkies` keeps an empty panel for a partner whose zone is not stored yet.
 - `markSeenUpTo` on `useIncomingWaves`, and `pending` on what `useKeepsakes` returns.
 
 Changed:
 
-- Opening a thread removes the "wrote on" line from **my** inbox only. The spec says `notify.clear`, but that empties both
-  inboxes, so my open sheet would delete the line waiting for a partner who has not read my comment.
 - The feed line of a milestone links to `/f/us-almanac/milestone/<id>`, which has the screen. The keepsake's source, the
   reward keys and the marks stay under `us-common-kit`.
-- A changed "together since" is not acted on until the next local day, and at least six hours later. A slip that is put
-  right the same day therefore pays, posts and keeps nothing. A milestone that falls on the day the date is set is
-  noticed the next morning (the Almanac celebrates it at once by itself). The same check moves milestones kept earlier to
-  the days they now fall on, and deletes those that have not come yet unless somebody has written on them.
 - A milestone's reward and feed line stay keyed by its id alone, as the Almanac expects: once for the two of you, ever.
   If a wrong date stands overnight and pays for a milestone, the real one is still kept and celebrated, but not paid again.
 - A stamp pays and counts once per thing stamped, however often it is taken back and given again.
-- Taking a comment or a stamp back removes only the line I sent, never the partner's line waiting in my inbox.
 - Text is cut between whole characters, and a shortened title in the feed ends in "…".
 - Housekeeping waits until the phone is online and caught up, so that "no profile yet" is never a guess.
 - `list.packed` always asks for its Pearl. The Lists spec wants it only when both people packed; the kit cannot know.
-
-Asked for and not built: `takeBackThanks` (`docs/requests/us-jar--take-back-thanks.md`). It needs compare-and-set, which
-this kit does not use, and the Jar's own spec has it under "Later".
 
 Later, as the spec says: 20 more stickers, a fuller Two Skies, more handoffs, a shared date editor, typing and photos in
 threads, month echoes, bucketed comments.

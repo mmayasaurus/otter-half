@@ -634,7 +634,8 @@ when the mover is not the viewer, and null for the viewer's own moves.
   a 360 px phone, so that preset must preview every line: set `layout.cellPx` to 35 so core's policy confirms it.
 - **`edgeAt`**: the edge with the nearest midpoint; null within 10 units of a box centre or 8 of a dot (nobody can say which
   line was meant), and null outside the padding.
-- Buttons work as on `Board`: 100 × 100 units with a diamond `clip-path`, `data-tb-edge="<id>"`, roving `tabindex`. A tap on a
+- Buttons work as on `Board`: 100 × 100 units with a diamond `clip-path`, `data-tb-edge="<id>"`, roving `tabindex`. The focus shows as a ring around the line; the button has no outline, which the
+  `clip-path` would cut to pieces. A tap on a
   drawn edge is still reported, so the View can say "That line is already drawn."
 - **Drawing.** Open edges: a faint dotted guide. Drawn, dark tone: a solid 13-unit bar in `body` with an `edge` core. Light tone:
   the same bar with `edge` dots every 20 units. `neutral`: a 7-unit bar in `line`. `ghost`: the bar at 45 % with dashed outline.

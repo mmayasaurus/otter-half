@@ -109,6 +109,18 @@ export default async function ({ a, b, pair, baseUrl, shot, step, expect, goto, 
     await expect(b.getByTestId('waiting')).toHaveText('0 bottles waiting');
   });
 
+  await step('B passes on it quietly: for A it was never found, and nothing on the server names it', async () => {
+    const bottles = async () => (await stored('party-deck-kit.custom')).map((c) => ({ text: c.text, found: 'dealtAt' in c || 'dealtNo' in c }));
+    const named = async () => JSON.stringify([await stored('party-deck-kit.seen'), await stored('party-deck-kit.cycles')]).includes('btl_');
+    expect(await bottles()).toEqual([{ text: SECRET, found: true }]);
+    expect(await named()).toBe(true);
+    await b.getByRole('button', { name: 'Pass on the bottle quietly' }).click();
+    await expect.poll(bottles, { timeout: 30000 }).toEqual([{ text: SECRET, found: false }]);
+    await expect.poll(named, { timeout: 30000 }).toBe(false);
+    await expect(b.getByTestId('waiting')).toHaveText('1 bottle waiting');
+    await expect(a.getByTestId('waiting')).toHaveText('0 bottles waiting');
+  });
+
   await step('Warm waits for both, and rests again when either stops', async () => {
     const warm = (p) => p.getByRole('switch', { name: /^Warm/ }).last();
     const inPlay = (p) => p.getByText('Warm cards are in play.');

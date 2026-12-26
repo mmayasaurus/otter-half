@@ -31,7 +31,10 @@ export async function yearOfPlay(seed: string, nodes = 1000): Promise<Year> {
   const server = createFakeServer();
   const { a, b } = seedCampaign(server, { level: 1 });
   const y: Year = { server, a, b, nodes: 0 };
-  /** Every eighth fight is really played; the others end like the last one did, which keeps a year at a few seconds. */
+  /**
+   * Every eighth fight is really played; the others take over how that one stands and are settled, which keeps a year at a few seconds.
+   * The plan above only guards and always ends at the Kettle: repeating that too would keep them at their first stops all year.
+   */
   let ending: RunDoc['battle'];
   let fights = 0;
   const perDay = Math.ceil(nodes / 260);
@@ -57,7 +60,7 @@ export async function yearOfPlay(seed: string, nodes = 1000): Promise<Year> {
       const run = a.read.run(runId)!;
       await settle(20);
       const fight = ['untangle', 'knotty', 'snarl'].includes(run.kind);
-      if (fight && ending && fights++ % 8) server.put(COLLECTIONS.runs, runId, { ...run, battle: { ...ending, real: together ? ['m-a', 'm-b'] : ['m-a'] } });
+      if (fight && ending && fights++ % 8) server.put(COLLECTIONS.runs, runId, { ...run, battle: { ...ending, state: { ...ending.state, outcome: 'settled' }, real: together ? ['m-a', 'm-b'] : ['m-a'] } });
       else if (fight) await untangle(y, runId, together);
       if (fight) ending = a.read.run(runId)!.battle;
       const result = fight ? 'settled' : 'cleared';

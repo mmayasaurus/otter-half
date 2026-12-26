@@ -100,6 +100,7 @@ function Credit({ picks }: { picks: readonly Pick[] }): null {
   const { me, today } = useWorld();
   const { online } = useConnection();
   const { docs } = useCollection<SlipDoc>(SLIPS);
+  const { docs: kept } = useCollection<Pick>(PICKS);
   const [current, setCurrent] = useState(false);
   const given = useRef(new Set<string>());
   useUntilDone(!current && online ? async () => {
@@ -107,9 +108,10 @@ function Credit({ picks }: { picks: readonly Pick[] }): null {
     if (ok) setCurrent(true);
     return ok;
   } : null);
+  const unsure = useMemo(() => new Set(kept.filter((d) => d.pending).map((d) => d.id)), [kept]); // the server may still say no
   const next = useMemo(
-    () => (current ? planCredits(picks, new Map(docs.map((d) => [d.id, d.data])), me.id, today, now())[0] : undefined),
-    [current, picks, docs, me.id, today],
+    () => (current ? planCredits(picks.filter((p) => !unsure.has(p.id)), new Map(docs.map((d) => [d.id, d.data])), me.id, today, now())[0] : undefined),
+    [current, picks, unsure, docs, me.id, today],
   );
   useEffect(() => {
     if (!next || given.current.has(next.pick.id)) return;

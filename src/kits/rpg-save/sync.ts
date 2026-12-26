@@ -7,10 +7,12 @@ import { loadContent, theCampaign } from './ctx';
 import type { Ctx } from './ctx';
 import type { PlayedMarks } from './device';
 import type { Moments } from './moments';
-import type { ExpeditionDoc, HeroDoc, ReceiptDoc, RunDoc, SealDoc, TimerDoc } from './types';
+import type { ExpeditionDoc, HeroDoc, ReceiptDoc, RunDoc, SealDoc, TimerDoc, YarnDoc } from './types';
+import { YARN_COUNTED } from './yarnKinds';
 
 const MAX_DELETES = 60;
 const LEVEL_MARKS = [10, 20, 30];
+const COUNTED: ReadonlySet<string> = new Set(YARN_COUNTED.map((k) => k.kind));
 
 /** A receipt as it stays forever: enough to know that the key has been used. */
 export const slimReceipt = (r: ReceiptDoc): ReceiptDoc => ({ v: r.v, key: r.key, kind: r.kind, at: r.at, slim: true } as ReceiptDoc);
@@ -77,6 +79,8 @@ export function createSync(x: Ctx, moments: Moments, played: PlayedMarks) {
       // these two are safe without their note: the item is gone, and the economy pays a pair once by its id
       ...store.list<ReceiptDoc>('receipts').filter(({ data: r }) => older(r.at, 30) && (r.kind === 'break'
         || (r.kind === 'joint' && r.joint?.members.every((m) => r.joint?.claimed[m] !== undefined)))).map((r) => store.del('receipts', r.id)),
+      // a stall and a box are noted to be counted, and nobody counts back this far
+      ...store.list<YarnDoc>('yarn').filter(({ data: y }) => COUNTED.has(y.kind) && older(y.at, 30)).map((y) => store.del('yarn', y.id)),
     ].slice(0, MAX_DELETES);
     const compacts = store.list<ReceiptDoc>('receipts')
       .filter(({ data: r }) => r.receipt !== undefined && r.kind !== 'break' && older(r.at, 30)).slice(0, MAX_DELETES)

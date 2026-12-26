@@ -6,7 +6,7 @@ import { useConnection } from '@/core/sdk';
 import { cx, Fab, Screen, Stack } from '@/core/ui';
 import { SyncWave, useUs } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
-import { useIgnoreDoubleTap } from '../hooks';
+import { useJustShown } from '../hooks';
 import { useShareMyPresence } from '../presence';
 import { CelebrationCard, useCheers } from '../parts/CelebrationCard';
 import { CounterCard } from '../parts/CounterCard';
@@ -44,13 +44,13 @@ export function UsPage(): ReactElement {
   useEffect(() => () => clearTimeout(timer.current), []);
   useShareMyPresence();
   useCheers(cheer);
-  // Setup ends with a button in the same corner.
-  const once = useIgnoreDoubleTap();
+  // Setup ends with a button where the counter and the Fab are.
+  const justShown = useJustShown();
   const changeDate = (): void => setEditing(true);
 
   return (
     <Screen title={<TitleWithSync>{COPY.title}</TitleWithSync>}>
-      <Stack gap={8} className={cx(HOLDER, EVEN)}>
+      <Stack gap={8} className={cx(HOLDER, EVEN)} onClickCapture={(event) => justShown() && event.stopPropagation()}>
         <Stack gap={4}>
           <Header cheering={cheering} />
           {since ? <CelebrationCard since={since} onCheer={cheer} /> : null}
@@ -64,7 +64,7 @@ export function UsPage(): ReactElement {
         <PlacesCard />
         <TogetherSettings />
       </Stack>
-      <Fab label={COPY.addDate} icon={CalendarPlus} onClick={once(() => nav.go('/dates/new'))} />
+      <Fab label={COPY.addDate} icon={CalendarPlus} onClick={() => justShown() || nav.go('/dates/new')} />
       <SinceSheet open={editing} onClose={() => setEditing(false)} />
     </Screen>
   );

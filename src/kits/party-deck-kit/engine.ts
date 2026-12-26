@@ -10,7 +10,7 @@ import {
   currentCycle, dealtState, encodeSeen, guardFrom, seenAt, seenState, shownSeen, tideComplete, tideProgress, tideUniverse,
 } from './logic/seen';
 import { wildcardDeck } from './packs';
-import { allBottles, dealtOp } from './store/customStore';
+import { allBottles, dealtOp, undealtOp, type StoredBottle } from './store/customStore';
 import { memoOnList, whenCached, type Db } from './store/db';
 import { FENCE_COLLECTIONS, closedKinds, closedTopics } from './store/fenceStore';
 import { CUSTOM, CYCLES, MARKS, RAFT, SEEN } from './store/keys';
@@ -18,10 +18,11 @@ import { heartOp, oursOf, readMarks, retiredOp, savedOp } from './store/marksSto
 import {
   forgetFailed, loadPack, packCard, packCards, packStatus, packsVersion, subscribePacks,
 } from './store/packStore';
+import { passedOf, type PassedCards } from './store/passedStore';
 import { readFacts, readToggles, readTonight } from './store/raftStore';
 import { cadenceOf, readCycle, readSeen, seenOps, sweepOps, type CycleDoc } from './store/seenStore';
 import type {
-  AvoidableNeed, Card, CustomCard, DealContext, DealFilter, Dealt, Deck, DeckDef, Heat, MemberId, Mood, Need, PackDef, Wildcard,
+  AvoidableNeed, Card, DealContext, DealFilter, Dealt, Deck, DeckDef, Heat, MemberId, Mood, Need, PackDef, Wildcard,
 } from './types';
 
 export const DECK_COLLECTIONS: readonly string[] = [SEEN, CYCLES, MARKS, CUSTOM, RAFT, ...FENCE_COLLECTIONS];
@@ -76,8 +77,10 @@ export class DeckEngine<P> {
   private orderMemo: { sig: string; order: string[] } | null = null;
   private seenLists: unknown[] = [];
   private stamp = 0;
-  private readonly bottleCards = memoOnList<unknown, string, Map<string, { c: CustomCard; card: Card<P> }>>(() => {
-    const out = new Map<string, { c: CustomCard; card: Card<P> }>();
+  /** How this phone last dealt a card: from which pile, and whether it had already had its turn there. */
+  private readonly dealt = new Map<string, { key: string; again: boolean }>();
+  private readonly bottleCards = memoOnList<unknown, string, Map<string, { c: StoredBottle; card: Card<P> }>>(() => {
+    const out = new Map<string, { c: StoredBottle; card: Card<P> }>();
     for (const c of allBottles(this.host.db, this.def.id)) {
       const card = toCard(c, this.def);
       if (card) out.set(card.id, { c, card });
@@ -88,6 +91,7 @@ export class DeckEngine<P> {
   constructor(readonly host: EngineHost, deck: Deck<P>) { this.def = deck.def; }
 
   private get db(): Db { return this.host.db; }
+  private get passed(): PassedCards { return passedOf(this.db, this.host.me); }
   private get wild(): DeckEngine<Wildcard> {
     if (!this.wildEngine) {
       this.wildEngine = this.def.id === wildcardDeck.def.id
@@ -141,7 +145,7 @@ export class DeckEngine<P> {
       facts: readFacts(this.db), raftAgeDays: ctx.raftAgeDays };
   }
 
-  private bottles(): Map<string, { c: CustomCard; card: Card<P> }> {
+  private bottles(): Map<string, { c: StoredBottle; card: Card<P> }> {
     return this.def.custom ? this.bottleCards(this.db.list(CUSTOM), this.def.id) : new Map();
   }
 
@@ -185,7 +189,12 @@ export class DeckEngine<P> {
     const all = filter?.include?.ours ? this.marked(oursOf(readMarks(this.db, this.def.id), this.host.inputs().memberIds), ctx)
       : filter?.include?.saved ? this.marked(readMarks(this.db, this.def.id).saved, ctx)
         : this.deckCards(ctx, filter?.packs, filter?.include?.custom !== false);
-    return all.filter((c) => eligible(c, filter, ctx));
+    return all.filter((c) => eligible(c, filter, ctx) && !this.isOwnBottle(c.id, filter));
+  }
+
+  /** A bottle this member wrote, in a deal that asks for the partner's only. */
+  private isOwnBottle(id: string, filter: DealFilter | undefined): boolean {
+    return filter?.include?.custom === 'partner' && isBottleId(id) && this.bottles().get(id)?.c.authorId === this.host.me;
   }
 
   // ---- loading --------------------------------------------------------------------------------------------------
@@ -244,6 +253,7 @@ export class DeckEngine<P> {
       await whenCached(this.db, DECK_COLLECTIONS);
     }
     await this.host.inputsReady?.();
+    await this.passed.load();
     await Promise.all(this.packsNeeded(scope, this.host.inputs()).map((p) => loadPack(p)));
     if (wilds) for (const p of wildcardDeck.def.packs) await loadPack(p).catch(() => {}); // garnish, see status()
   }
@@ -268,9 +278,11 @@ export class DeckEngine<P> {
     const run = this.openRun(pool, ctx, ours);
     // Until the second partner has joined, what I wrote waits: it is meant for them, not for its author.
     const alone = this.host.inputs().memberIds.length < 2;
+    const putBack = this.passed.in(run.key, run.cycle); // this member has had it in hand this tide
     const waiting = !ours && filter?.include?.custom !== false
       ? [...this.bottles().values()].filter(({ c, card }) => c.dealtAt === undefined
-        && !(alone && c.authorId === this.host.me) && eligible(card, undefined, ctx))
+        && !(alone && c.authorId === this.host.me) && !putBack.has(card.id) && !this.isOwnBottle(card.id, filter)
+        && eligible(card, undefined, ctx))
       : [];
     const wildRun = wilds ? this.wild.openWildRun(filter) : null;
     const every = wilds ? spacingOf(this.def).wildcardEvery : undefined;
@@ -285,6 +297,7 @@ export class DeckEngine<P> {
       if (kind === 'wild') {
         const drawn = wildRun?.pick();
         if (drawn) {
+          this.dealt.set(drawn.card.id, { key: wildcardDeck.def.id, again: drawn.again });
           run.countOther(kind, hadBottle);
           out.push({ id: drawn.card.id, source: 'wildcard', card: drawn.card });
           continue;
@@ -294,14 +307,16 @@ export class DeckEngine<P> {
       if (kind === 'bottle') {
         const next = waiting.shift();
         if (next) {
-          run.record(next.card, 'bottle', hadBottle);
-          extraOps.push(dealtOp(next.c.id, this.host.now()));
+          this.dealt.set(next.card.id, { key: run.key, again: false });
+          const entry = run.record(next.card, 'bottle', hadBottle);
+          extraOps.push(dealtOp(next.c.id, this.host.now(), entry));
           out.push({ id: next.card.id, source: 'custom', card: next.card, authorId: next.c.authorId });
           continue;
         }
       }
       const got = run.pick(hadBottle);
       if (!got) break;
+      this.dealt.set(got.card.id, { key: run.key, again: got.again });
       out.push(this.asDealt(got.card, ours ? 'ours' : 'pack', got.again));
     }
 
@@ -326,6 +341,7 @@ export class DeckEngine<P> {
 
   private async dealSaved(cards: Card<P>[]): Promise<Dealt<P>[]> {
     await this.db.batch(cards.map((c) => savedOp(this.def.id, c.id, false, this.host.now())));
+    for (const c of cards) this.dealt.set(c.id, { key: this.def.id, again: true }); // in hand once already, when it was saved
     return cards.map((c) => this.asDealt(c, 'saved', false));
   }
 
@@ -339,6 +355,7 @@ export class DeckEngine<P> {
         .filter((c) => c.depth <= 3 && eligible(c, undefined, ctx)) : tideUniverse(all, ctx),
       ids: all.map((c) => c.id), spacing: spacingOf(this.def), preferMood: ctx.tonight?.mood,
       order: (ids, seed, cycle, guard) => this.orderOf(ids, seed, cycle, guard), find: (id) => this.find(id),
+      passed: (cycle) => this.passed.in(key, cycle),
     });
   }
 
@@ -462,20 +479,47 @@ export class DeckEngine<P> {
     return this.db.batch([retiredOp(this.ownerOf(cardId), cardId, on)]);
   }
 
-  async skip(cardId: string): Promise<void> {
+  async skip(cardId: string, opts?: { quiet?: boolean }): Promise<void> {
+    void this.loadDocs();
+    await whenCached(this.db, DECK_COLLECTIONS); // right after a cold start nothing would be found, and nothing put back
+    if (opts?.quiet) return inLine(this.db, () => this.putBack(cardId));
+    const { key, cycle, v, buckets } = this.placeOf(cardId);
+    if (v === undefined || seenState(v) !== 1) return;
+    await this.db.batch(seenOps(key, cycle, buckets, new Map([[cardId, encodeSeen(seenAt(v), 2)]])));
+  }
+
+  /** Undoes what dealing a card wrote about it, as far as it can be read: the counters move on, but they name no card.
+   *  What had its turn before stays as it was, and so does a card put back twice in a tide, or the tide could not end. */
+  private async putBack(cardId: string): Promise<void> {
+    await this.passed.load();
+    const { key, cycle, v, buckets } = this.placeOf(cardId);
+    const ops: BatchOp[] = [];
+    const last = readCycle(this.db, key).last ?? [];
+    if (last.includes(cardId)) ops.push({ op: 'merge', coll: CYCLES, id: key, patch: { last: last.filter((id) => id !== cardId) } });
+    if (v !== undefined && seenState(v) === 1 && !this.dealt.get(cardId)?.again && !this.passed.in(key, cycle).has(cardId)) {
+      ops.push(...seenOps(key, cycle, buckets, new Map([[cardId, null]])));
+      // Only the deal that found a bottle can be undone. One from the Ours pile or a later turn was found long before.
+      const bottle = this.bottles().get(cardId)?.c;
+      if (bottle && key === this.def.id && bottle.dealtNo === v) ops.push(undealtOp(bottle.id));
+    }
+    this.passed.add(key, cycle, cardId);
+    if (ops.length) await this.db.batch(ops);
+  }
+
+  /** Where a card was dealt: the pile, its running tide and the entry there. */
+  private placeOf(cardId: string): { key: string; cycle: number; v: number | undefined; buckets: number } {
     const deckId = this.ownerOf(cardId);
-    // The Ours pile keeps its own state. The card was dealt wherever it sits closest to the end of the trail.
+    // The Ours pile keeps its own state. A card another phone dealt, or this one before a restart, is taken to come from
+    // the pile where it sits closest to the end of the trail; at the same place from Ours, which it reached later.
     const keys = [deckId, oursKey(deckId)].map((key) => {
       const last = readCycle(this.db, key).last ?? [];
       const at = last.lastIndexOf(cardId);
       return { key, back: at < 0 ? Infinity : last.length - at };
     });
-    const { key } = keys[1].back < keys[0].back ? keys[1] : keys[0];
+    const { key } = this.dealt.get(cardId) ?? (keys[1].back < Infinity && keys[1].back <= keys[0].back ? keys[1] : keys[0]);
     const cycle = currentCycle(readCycle(this.db, key).done);
-    const v = readSeen(this.db, key, cycle).get(cardId);
-    if (v === undefined || seenState(v) !== 1) return;
-    const buckets = isWildId(cardId) ? bucketsOf(wildcardDeck.def) : bucketsOf(this.def);
-    await this.db.batch(seenOps(key, cycle, buckets, new Map([[cardId, encodeSeen(seenAt(v), 2)]])));
+    return { key, cycle, v: readSeen(this.db, key, cycle).get(cardId),
+      buckets: isWildId(cardId) ? bucketsOf(wildcardDeck.def) : bucketsOf(this.def) };
   }
 
   /** This member has seen the ceremony of the last finished tide. */
@@ -500,11 +544,14 @@ interface RunInit<P> {
   spacing: DeckDef<P>['spacing']; preferMood?: Mood;
   order(ids: string[], seed: string, cycle: number, guard: string[]): string[];
   find(id: string): Card<P> | undefined;
+  /** What this phone's member put back quietly in a tide. */
+  passed(cycle: number): ReadonlySet<string>;
 }
 
 /** A working copy of a deck's dealing state: read once, changed in memory, written back as one batch. */
 class Run<P> {
   readonly seed: string;
+  readonly key: string;
   cycle: number;
   cadence: Cadence;
   /** Tides finished during this deal: [tide number, how many cards it held]. */
@@ -528,6 +575,7 @@ class Run<P> {
   constructor(private readonly init: RunInit<P>) {
     const doc: CycleDoc = readCycle(init.db, init.key);
     this.seed = init.seed;
+    this.key = init.key;
     this.cycle = currentCycle(doc.done);
     this.cadence = cadenceOf(doc);
     this.n = doc.n ?? 0;
@@ -545,6 +593,8 @@ class Run<P> {
     this.seen = new Set();
     this.skipped = new Set();
     for (const [id, v] of this.entries) (seenState(v) === 2 ? this.skipped : this.seen).add(id);
+    // For the member who put it back such a card waits like a skipped one; for the other it is simply fresh.
+    for (const id of this.init.passed(this.cycle)) if (!this.entries.has(id)) this.skipped.add(id);
     this.prevSeen = this.cycle > 1 ? new Set(this.prev.keys()) : undefined;
     this.order = this.init.order(this.init.ids, this.seed, this.cycle, guardFrom(this.prev));
   }
@@ -570,8 +620,8 @@ class Run<P> {
     return new Set(recent.slice(Math.max(0, recent.length - (this.poolIds.size >> 1))));
   }
 
-  /** Records a card as dealt. `recycled` bottles count as ordinary cards for the cadence. */
-  record(card: Card<P>, kind: SlotKind, bottleWaiting: boolean, recycled = false): void {
+  /** Records a card as dealt and returns its entry. `recycled` bottles count as ordinary cards for the cadence. */
+  record(card: Card<P>, kind: SlotKind, bottleWaiting: boolean, recycled = false): number {
     const value = encodeSeen(this.n + this.count, dealtState(this.entries.get(card.id)));
     this.entries.set(card.id, value);
     this.seen.add(card.id);
@@ -584,6 +634,7 @@ class Run<P> {
     this.prevCard = card;
     this.count++;
     this.cadence = { ...advance(this.cadence, recycled ? 'card' : kind, bottleWaiting), tail: kind };
+    return value;
   }
 
   /** A wildcard took the slot: the cadence moves on, the deck's own cards do not. */

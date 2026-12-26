@@ -238,7 +238,7 @@ export interface TableSession<S, M, E> {
   history(): Promise<TurnRecord<M, E>[]>; stateAt(commitNo: number): Promise<S>;      // both already masked for me
   describe(e: E): string;                                                             // (added) game.describe with seat names bound
   partnerHere: boolean; ghost: M | null; sendGhost(m: M | null): void;
-  notice: { key: string; kind: 'retracted' | 'forced' | 'stale' | 'offline' | 'declined' | 'shelved'; text: string } | null;
+  notice: { key: string; kind: 'retracted' | 'forced' | 'stale' | 'offline' | 'declined' | 'granted' | 'shelved'; text: string } | null;
   dismissNotice(): void;                                                              // (added)
   fair: FairSeal;
   rematch(o?: Partial<NewMatchOptions<unknown>>): Promise<{ matchId: string }>;
@@ -547,7 +547,9 @@ state lives in the `table` payload (section 5.1).
   2. `matchId = newId()`, `seed = newSeed(matchId)`.
   3. `firstSeat`: a number is used as given; `'random'` is `nextInt({ seed: seed + '/first', n: 0 }, 2)`;
      `'loser-starts'` looks at the newest rewarded partner result of this game: the loser's seat starts; after
-     a draw, the seat that did **not** start last time; with no earlier result, as `'random'`.
+     a draw or a duet, the seat that did **not** start last time; with no earlier result, as `'random'`. A rematch
+     looks at the match that has just ended instead, rewarded or not, because that is what the result card announces;
+     only after a match that was put away does it look at the results.
   4. `state = game.setup(rules, { seed, n: 0 }, { firstSeat, headStart })`. A throw becomes `TableError('setup')`.
      `rules` must already contain whatever the chosen `HeadStartOption.apply` returned (the caller merges it;
      core stores the `headStart` marker and passes it to `setup`).
@@ -615,14 +617,19 @@ the view's local state; the game's move type carries the whole turn and `play` i
 `awaiting(doc)` is the list of members who can act: from the envelope `turn` (`0` → `[players[0]]`, `'both'` →
 both, `null` → none); empty while shelved or not active.
 
+What a write owes the inboxes is stored with it, in the index row (`IndexDoc.chores`, 5.2), and removed once done. If
+the app closes in between, or the answer to the write is lost, the next visit of the same phone does it.
+
 After every successful write by me (commit, undo, unshelve, create, grant of a take-back):
 
 - If my partner is in `awaiting(next)` and was not in `awaiting(prev)` (for a new match: is in
   `awaiting(next)`): `notify.partner({ feature: game.id, kind: 'turn', key: 'turn:' + matchId, link:
   matchLink(game.id, matchId), title, body })` with the copy in 6.4. Several commits by one seat in a row
   therefore notify once, when the seat finally flips.
-- If I am not in `awaiting(next)`: `notify.clear('turn:' + matchId)` (it removes the item from both inboxes, so
-  an undo that takes the turn back also withdraws the partner's notification before the new one is sent).
+- If somebody was in `awaiting(prev)` and is not in `awaiting(next)`: `notify.clear('turn:' + matchId)`, which
+  removes the item from both inboxes, before a new one is sent. An undo that takes the turn back therefore withdraws the
+  partner's item. If the partner could act before and still can (a `'both'` phase), only mine goes
+  (`{ who: 'me' }`): theirs stays as it is, read or unread. Requests and their answers never touch this item.
 - When the match ends: `notify.clear('turn:' + matchId)`, then one `kind: 'info'` item with key
   `'over:' + matchId` (6.4). Nothing is sent for shelving, reactions, postcards on their own, or quiet matches.
 
@@ -690,7 +697,8 @@ conflict. At most one `ask` is open at a time.
   otherwise. Any move also removes the offer.
 - **Oops request (later).** `askTakeback()` is allowed when `canUndo === 'ask'`: sets
   `ask = { kind: 'takeback', by, at, n: back.to }` and an inbox item. `answerTakeback(true)` performs the undo
-  batch if `commitNo === ask.n` still holds and increments `oops[asker]` (shown as a count, never a limit);
+  batch if `commitNo === ask.n` still holds and increments `oops[asker]` (shown as a count, never a limit); the asker's
+  phone shows `notice` `'granted'`;
   `false` removes the ask.
 - **Call it** (`resign()`). If every human in the match has reached the commit floor (4.18), the match
   finishes with the other seat winning, `reason: 'called'` (team mode: the Tide wins), and a result record
@@ -1002,7 +1010,10 @@ interface IndexDoc { game: ModuleId; mode: 'partner' | 'team'; players: [MemberI
                      status: 'active' | 'finished' | 'abandoned'; shelvedBy?: MemberId; scores?: [number, number];
                      outcome?: Outcome; rulesName?: string; presetId?: string; stake?: string; seriesId?: string;
                      tags?: Record<string, string>; startedAt: ServerTime; movedAt: ServerTime;
-                     finishedAt?: ServerTime; keptAt?: ServerTime }
+                     finishedAt?: ServerTime; keptAt?: ServerTime;
+                     // inbox work the writer still has to do (4.6); written in the same batch, gone once done
+                     chores?: { by: MemberId; n: number; at: ServerTime;
+                                do: ('drop-ask' | 'drop-turn' | 'turn' | 'over' | 'ask')[] } }
 // table-core-kit.rules/{game}          shared
 interface OurRulesDoc { rules: Record<string, unknown>; name?: string; presetId?: string; updatedBy: MemberId; updatedAt: ServerTime }
 // table-core-kit.comfort/{memberId}    shared (not private): Partial<Comfort>
@@ -1050,7 +1061,7 @@ each hidden game asserts it.
 | four-in-a-row | Four in a Row | board | skill | 3–8 | A | 1 | 3 | P S T 1 | no | — | `pop-out`† "Pop Out"; `five-wide`† "Five in a Row" |
 | reversi | Reversi | board | skill | 10–20 | A | 2 | 8 | P S T 1 | no | Small board† | `open-centre`† "Open centre" |
 | mancala | Mancala | board | skill | 5–10 | A | 1 | 5 | P S T 1 | no | Three pebbles | `six-seeds`† "Six seeds"; `empty-capture`† "Empty capture"; `swap-first`† "Swap after the first move" |
-| dots-boxes | Dots and Boxes | board | skill | 5–10 | A | 1 | 8 | P S T 1 | no | Small pool | `border`† "Border drawn"; `big`† "Big pool" |
+| dots-boxes | Dots and Boxes | board | skill | 5–10 | A | 1 | 8 | P S T 1 | no | Small pool (counts from 6 moves each) | `border`† "Border drawn"; `big`† "Big pool" |
 | checkers | Checkers | board | skill | 10–20 | A | 2 | 8 | P S T 1 | no | — | `relaxed`† "Relaxed jumps"; `giveaway`† "Giveaway" |
 | chess | Chess | board | skill | 20–60 | A | 3 | 8 | P S T 1 | no | — | — |
 | sea-battle | Sea Battle | board | mix | 10–15 | A | 2 | 4 | P S 1 | yes | — | `single-shots`† "Big chart, single shots"; `salvo`† "Salvo"; `no-touching`† "No touching" |

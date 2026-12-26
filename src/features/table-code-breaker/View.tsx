@@ -24,7 +24,8 @@ import type { TrayDesk } from './useTray';
 type Props = ViewProps<CbState, CbMove, CbEvent>;
 
 const NONE: readonly Row[] = [];
-const BOX = { height: 'var(--table-view-h, 100dvh)', maxHeight: 640 };
+/** Where there is room to spare, the shell's two-line captions get some of it at the bottom. */
+const BOX = { height: 'var(--table-view-h, 100dvh)', maxHeight: 660, paddingBottom: 'clamp(4px, calc(var(--table-view-h, 100dvh) - 450px), 22px)' };
 
 export function View(p: Props): ReactElement {
   const [letters] = useMySetting(LETTERS_KEY, false);
@@ -80,7 +81,7 @@ function Table(p: Props): ReactElement {
   })();
   const pane = over ? 'over' : shown !== null ? 'round' : anim?.kind === 'arrive' ? 'arrive' : body.type === After ? 'after' : now?.t === 'set' ? 'hide' : now?.t === 'guess' ? 'crack' : 'waiting';
   return (
-    <div className="flex w-full max-w-md flex-col gap-1.5 px-4 pb-1" style={BOX} data-pane={pane} data-live={p.interactive} data-partner={session.seats[other].name}>
+    <div className="flex w-full max-w-md flex-col gap-1.5 px-4" style={BOX} data-pane={pane} data-live={p.interactive} data-partner={session.seats[other].name}>
       {body}
     </div>
   );

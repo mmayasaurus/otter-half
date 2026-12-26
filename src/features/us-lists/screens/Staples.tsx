@@ -5,7 +5,7 @@ import { haptics, pulse, sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { Button, EmptyState, Screen, Section, Stack, cx, toast } from '@/core/ui';
 import { COPY, nice } from '../content/copy';
-import { useBuys, useLargeText, useList, useListItems, useListsApp } from '../hooks';
+import { useBuys, useList, useListItems, useListsApp } from '../hooks';
 import { isOpen } from '../logic/itemState';
 import { SECTION_META, isSectionId } from '../logic/sections';
 import { staples } from '../logic/suggest';
@@ -13,7 +13,7 @@ import { routes } from '../refs';
 import type { BuyDoc } from '../types';
 
 export function Staples({ listId }: { listId: string }) {
-  const { act, today } = useListsApp();
+  const { act, today, large } = useListsApp();
   const nav = useNav();
   const { list } = useList(listId);
   const { rows } = useListItems(listId);
@@ -22,7 +22,6 @@ export function Staples({ listId }: { listId: string }) {
   const open = useMemo(() => new Map(rows.filter(isOpen).map((r) => [r.data.norm, r])), [rows]);
   // Only what this visit switched on may be switched off again by a second tap.
   const [mine, setMine] = useState<ReadonlySet<string>>(new Set());
-  const large = useLargeText();
   const back = (): void => nav.go(routes.list(listId), { replace: true });
   if (!list) return <Screen title="Staples" back={back}><EmptyState icon="🌊" title="This list has drifted off" /></Screen>;
 

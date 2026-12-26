@@ -15,7 +15,7 @@ export const BOTTLE_SLOTS: BottleSlot[] = [
       { key: 'b', label: '…or this', required: true, maxLen: 60 },
     ],
   }),
-  // Id and fields as party-know-you defines and reads them; see docs/requests/party-deck-kit--know-you-bottle-id.md.
+  // Id and fields as party-know-you defines and reads them. Bottles are found by the id: it can no longer change.
   slot({
     deckId: 'party-know-you.questions', label: 'A question about you',
     hint: "Something you'd love them to guess about you.", placeholder: 'What would I order if nobody was watching?',
@@ -59,7 +59,8 @@ export const BOTTLE_SLOTS: BottleSlot[] = [
     placeholder: 'The ferry had never been late before.',
   }),
   slot({
-    deckId: 'party-same-wave.pairs', label: 'A spectrum', hint: 'Two ends of one scale.', placeholder: '', noText: true,
+    deckId: 'party-same-wave.pairs', label: 'A line', hint: 'Two ends that things can land between. Phrases beat single words.',
+    placeholder: '', noText: true,
     fields: [
       { key: 'left', label: 'Left end', required: true, maxLen: 30 },
       { key: 'right', label: 'Right end', required: true, maxLen: 30 },

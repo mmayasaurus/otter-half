@@ -101,6 +101,9 @@ export const wordsOf = (rows: LooseEndRow[], more: { looks: Record<Id, string>; 
   codexLines: { ...each(rows, (r) => r.codex), ...more.codexLines },
 });
 
+/** The words for a picture that is not simply its shape, next to the words of the Loose Ends. */
+export const withLooks = <T extends { looks: Record<Id, string> }>(words: T, looks: Record<Id, string>): T => ({ ...words, looks: { ...words.looks, ...looks } });
+
 /** A Snarl whose Knots take any mark. The lines `chN-p1` to `-p3`, `-stagger` and `-settled` belong to it. */
 export const snarl = (chapterId: Id, def: Omit<SnarlDef, 'chapterId' | 'phases' | 'staggerLineId' | 'settleLineId'>,
   phases: Omit<SnarlDef['phases'][number], 'sayLineId'>[]): SnarlDef => ({

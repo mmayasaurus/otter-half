@@ -38,16 +38,21 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     await a.getByRole('button', { name: `Hunt with ${pair.b.name}` }).tap();
     await expect(board(a)).toBeVisible();
     await expect.poll(() => num(a, 'open')).toBeGreaterThan(7);
-    await a.waitForTimeout(500);
-    const last = await spot(a, 119);
-    const bar = await a.getByTestId('uh-sonar').boundingBox();
-    expect(last.y + last.size / 2).toBeLessThanOrEqual(bar.y);
-    const path = new URL(a.url()).pathname;
-    await goto(b, path);
+    await goto(b, new URL(a.url()).pathname);
     await expect(board(b)).toBeVisible();
     await expect.poll(() => num(b, 'open')).toBeGreaterThan(7);
+    await expect(b.getByTestId('match-banner')).toContainText('Your dip.');
     await b.waitForTimeout(500);
+    const clear = async (page) => {
+      const last = await spot(page, 119);
+      return (await page.getByTestId('uh-sonar').boundingBox()).y - (last.y + last.size / 2);
+    };
+    expect(await clear(b)).toBeGreaterThanOrEqual(0);
     await shot('hunt-short');
+    // Whoever waits also has the match kit's wave button below the board: a scroll beside the board brings the last rows up.
+    await a.mouse.move(10, 400);
+    await a.mouse.wheel(0, 400);
+    await expect.poll(() => clear(a)).toBeGreaterThanOrEqual(0);
   });
 
   await step('three ouches: the tide comes in for both, kindly, and pays nothing', async () => {

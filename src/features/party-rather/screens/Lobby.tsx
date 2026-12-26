@@ -149,7 +149,7 @@ export function Lobby({ dealing }: { dealing: boolean }) {
         <Card padded={false}>
           {sessions.floating.length > 0 ? (
             <ListRow leading={<SealedBubble state="mine" size="sm" label="" />} chevron onClick={() => setPanel('floating')}
-              title={`${sessions.floating.length} ${sessions.floating.length === 1 ? 'stack' : 'stacks'} sealed and floating`} subtitle="Each one pops when you are both in" />
+              title={`${sessions.floating.length} ${sessions.floating.length === 1 ? 'stack' : 'stacks'} sealed and floating`} subtitle="Pops when you are both in" />
           ) : null}
           <ListRow leading="🍾" chevron clamp={false} onClick={() => nav.go('/bottles')} title={`Write a dilemma for ${nameOf(other)}`}
             subtitle={[`${bottles.length || 'None'} of yours adrift`, partnerWaiting > 0 ? `Some from ${other.name} are out there too` : null].filter(Boolean).join('. ')} />

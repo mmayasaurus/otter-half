@@ -72,7 +72,7 @@ const NO_HELD: ReadonlyMap<string, Held> = new Map();
 const NO_FRESH: ReadonlyMap<string, number> = new Map();
 
 function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
-  const { act, me, partner, today } = useListsApp();
+  const { act, me, partner, today, large } = useListsApp();
   const nav = useNav();
   const { rows, loading } = useListItems(list.id);
   const { active, landed, all: runs } = useRun(list);
@@ -398,7 +398,7 @@ function Body({ list, itemId }: { list: ListRowData; itemId?: string }) {
 
   return (
     <Screen
-      title={<span className="flex items-center gap-2"><span aria-hidden="true">{list.data.emoji}</span><span className="truncate">{list.data.title}</span></span>}
+      title={<span className="flex items-center gap-2">{!large && <span aria-hidden="true">{list.data.emoji}</span>}<span className="truncate">{list.data.title}</span></span>}
       subtitle={list.isPrivate ? '🔒 Just you' : undefined}
       bodyRef={body}
       actions={

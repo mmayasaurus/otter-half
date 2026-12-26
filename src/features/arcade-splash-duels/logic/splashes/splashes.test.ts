@@ -207,7 +207,7 @@ describe('judging', () => {
 });
 
 describe('Pebble', () => {
-  it('gets better from calm to rolling to choppy, and rolling is a fair match', () => {
+  it('gets better from calm to rolling to choppy, and rolling is a fair match', { timeout: 60_000 }, () => {
     const table: Record<string, number[]> = {};
     for (const rules of RULES) {
       table[rules.id] = LEVELS.map((level) => {

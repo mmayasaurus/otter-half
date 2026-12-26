@@ -119,6 +119,11 @@ export interface ProposeOptions {
   direct?: boolean;
   /** Postcard to attach (≤ 80 characters). */
   note?: string;
+  /**
+   * For `layout.multiStep`: proposing the same move again commits it, as a second tap does in every other game. Not when
+   * the move reveals something, nor when Comfort says "always ask".
+   */
+  repeat?: 'commit';
 }
 
 export interface ViewProps<S, M, E> {

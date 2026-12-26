@@ -12,7 +12,7 @@ export const YARN_KINDS: readonly { kind: Id; data: readonly string[] }[] = [
   { kind: 'run.scene', data: ['defId', 'result', 'runId', 'fray', 'band', 'pick'] },
   { kind: 'run.camp', data: ['defId', 'result', 'runId', 'fray', 'band', 'pick'] },
   { kind: 'run.tieup', data: ['defId', 'result', 'runId', 'fray', 'band', 'pick'] },
-  { kind: 'run.regroup', data: ['defId', 'runId', 'fray'] },
+  { kind: 'run.regroup', data: ['defId', 'runId', 'fray', 'rounds', 'closest'] },
   { kind: 'line.tied', data: ['chapterId'] },
   { kind: 'star.named', data: ['chapterId', 'name'] },
   { kind: 'gift.given', data: ['baseId', 'to'] },
@@ -32,8 +32,25 @@ export const YARN_KINDS: readonly { kind: Id; data: readonly string[] }[] = [
   { kind: 'errand.back', data: [] },
 ];
 
-/** Run kinds the Yarn keeps a line for. Traders and caches come and go without one. */
-export const YARN_RUN_KINDS: ReadonlySet<string> = new Set(['untangle', 'knotty', 'snarl', 'scene', 'camp', 'tieup']);
+/** Lines that are there to be counted, not told: the Slate asks who stopped at a stall or opened a box. A book may leave them out. */
+export const YARN_COUNTED: readonly { kind: Id; data: readonly string[] }[] = [
+  { kind: 'run.trader', data: ['defId', 'result', 'runId', 'bought', 'shell'] },
+  { kind: 'run.cache', data: ['defId', 'result', 'runId', 'pick'] },
+];
+
+/** Run kinds the Yarn keeps a line for. */
+export const YARN_RUN_KINDS: ReadonlySet<string> = new Set(['untangle', 'knotty', 'snarl', 'scene', 'camp', 'tieup', 'trader', 'cache']);
+
+/** What a finished run leaves in its line. A sit-down keeps only how far they got; a counted line says nothing of Fray. */
+export function runYarnData(
+  r: { kind: string; defId: Id; id: string }, o: { result: string; fray: boolean; rounds?: number; yarn?: Record<string, string | number> },
+): Record<string, string | number> {
+  const base: Record<string, string | number> = { defId: r.defId, runId: r.id, ...(r.kind === 'trader' || r.kind === 'cache' ? {} : { fray: o.fray ? 1 : 0 }) };
+  const rounds: Record<string, number> = o.rounds !== undefined ? { rounds: o.rounds } : {};
+  if (o.result !== 'regroup') return { ...base, result: o.result, ...rounds, ...o.yarn };
+  const far = Object.fromEntries(Object.entries(o.yarn ?? {}).filter(([key]) => key === 'rounds' || key === 'closest'));
+  return { ...base, ...rounds, ...far };
+}
 
 export const YARN_MAX_KEYS = 8;
 export const YARN_MAX_TEXT = 60;

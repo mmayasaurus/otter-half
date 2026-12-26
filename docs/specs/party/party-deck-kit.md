@@ -169,7 +169,8 @@ export interface DealFilter {
   minutesMax?: 1 | 3 | 10;
   categories?: string[];
   packs?: string[];
-  include?: { custom?: boolean; ours?: boolean; wildcards?: boolean; saved?: boolean /* + */ };
+  include?: { custom?: boolean | 'partner';           // + 'partner': only bottles the other member wrote
+    ours?: boolean; wildcards?: boolean; saved?: boolean /* + */ };
   have?: Need[];                     // + what this round can offer: 'both-online', 'voice', 'drawing', 'camera'
 }
 
@@ -197,7 +198,8 @@ export interface DeckHandle<P> {
   resolve(ids: string[]): Promise<Dealt<P>[]>;
   remaining(filter?: DealFilter): number;                 // fresh cards dealable now; logic only, never rendered
   available(filter?: DealFilter): number;                 // + fresh + repeatable; deal(n) returns min(n, available)
-  skip(cardId: string): Promise<void>;                    // + nobody engaged: comes back once at the back of the tide
+  /** + Nobody engaged: comes back once at the back of the tide. `quiet`: put back as if never dealt (4.7). */
+  skip(cardId: string, opts?: { quiet?: boolean }): Promise<void>;
   heart(cardId: string, on: boolean): Promise<void>;
   saveForLater(cardId: string, on: boolean): Promise<void>;
   retire(cardId: string): Promise<void>;                  // "not for us", unattributed
@@ -274,7 +276,11 @@ export function usePackToggles(deck: Deck<unknown>): {
   on: ReadonlySet<string>; toggle(packId: string, on: boolean): Promise<void> };
 export function useDeckTotals(): { decksCompleted: number; ours: number;   // + for the Sandbar hub
   bottlesWritten: number; bottlesForMe: number };
+export function useKnownDecks(): readonly Deck<unknown>[];   // + every deck defined so far in this page session
 ```
+
+`useKnownDecks` re-renders when a lazily loaded game defines its deck. A game nobody has opened since the page loaded is
+not in the list: finding out would mean loading its code.
 
 ### 3.6 Bottles (custom cards)
 
@@ -320,7 +326,8 @@ export function CardMenu(p: { deck: Deck<unknown>; cardId: string;
 export function ComfortPanel(): JSX.Element;
 export function PackShelf(p: { deck: Deck<unknown> }): JSX.Element;
 export function DeckProgress(p: { deck: Deck<unknown>; compact?: boolean }): JSX.Element;
-export function BottleEditor(p: { slot: BottleSlot; editId?: string /* + */; onSaved?: () => void }): JSX.Element;
+export function BottleEditor(p: { slot: BottleSlot; editId?: string /* + */; onSaved?: () => void;
+  onDraft?: (fields: Record<string, string>) => void /* + the slot's fields as they stand, for a preview */ }): JSX.Element;
 export function DeckCompleteCeremony(p: { deck: Deck<unknown>; onClose: () => void }): JSX.Element;
 ```
 
@@ -388,10 +395,12 @@ After saving: the form clears, toast "Corked. It will wash up when it's ready.",
 
 **`DeckCompleteCeremony`** — a full-screen `Dialog` shown by features when `justCompletedCycle` is true
 (section 4.8, section 8). Title "You finished the deck." Body "Every card in {deck title} has had its turn.
-The {tideName(cycle)} is in: reshuffled, with a few more bottles in the mix." Three small figures: cards hearted
-by both, bottles washed up, tides completed. Primary "Bring in the tide" (calls `onClose` after recording that
-this member has seen it). Secondary "Write a bottle for it" when the deck has a slot (opens `BottleEditor` in a
-sheet).
+The second tide is in: reshuffled, with a few more bottles in the mix." From the fourth tide on it says "Tide 4 is
+in". The words about bottles appear only when the deck has a slot and at least one bottle; otherwise it
+ends "reshuffled and ready." Small figures: cards hearted by both, tides completed and, for a deck with a slot, bottles
+washed up. Primary "Bring in the tide": the water runs out first (0.8 seconds, less with reduced motion), then the
+kit records that this member has seen it and calls `onClose`. Leaving the screen in between counts as seen.
+Secondary "Write a bottle for it" when the deck has a slot (opens `BottleEditor` in a sheet).
 
 ### 3.10 Usage examples
 
@@ -585,7 +594,8 @@ Runs on the dealer's phone only. Reads are from the local cache; all writes are 
      were made; dealing one clears its saved mark; nothing else is recorded; `source: 'saved'`.
    - otherwise the normal mode below.
 3. **Pool** = cards of active packs (restricted to `filter.packs` if given) plus, unless `include.custom` is
-   `false`, custom cards of this deck with `dealtAt` set; keep those passing `eligible(card, filter, ctx)`.
+   `false`, custom cards of this deck with `dealtAt` set; keep those passing `eligible(card, filter, ctx)`. With
+   `include.custom === 'partner'` the dealer's own bottles are left out here and in step 4.
 4. **Plan the slots.** For each of the `n` slots in turn, using the counters in the cycle document:
    - *Wildcard* if the deck has `wildcardEvery`, `include.wildcards !== false`, the previous slot was not a
      wildcard or bottle, and `sinceWild >= wildAt - 1`, where
@@ -659,6 +669,20 @@ been seen while deeper cards have not) the deal continues with the cards seen lo
   already come back (state "returned") ignores further skips until the next tide. A skip writes only that
   anonymous state: no counter, no member id, no stat, no reward change. A one-sided pass in a sealed pair is
   *not* a kit skip; the feature simply shows the other answer.
+- **Quiet skip.** `skip(cardId, { quiet: true })` is for a pass the partner must not be able to notice. It takes back
+  what dealing wrote: the card's entry leaves `seen`, its id leaves `last`, and a bottle dealt for the first time
+  loses `dealtAt`, so that its author reads it as adrift again. The dealing phone alone remembers the card (5.2):
+  there it waits like a skipped one, after everything fresh, and a bottle waits until the next tide. For the partner
+  it is an ordinary fresh card or waiting bottle. Limits:
+  - Once per card, member and tide. A card that had its turn before keeps it, and a second quiet skip leaves it as
+    dealt; otherwise two people who both pass could never finish the deck.
+  - A bottle goes back into the water only while its `dealtNo` equals its entry in the deck's running tide: the deal that
+    found it is then the only one so far. From the Ours pile, the saved pile or a later turn it stays found.
+  - The counters (`n`, the cadence) have moved. They name no card.
+  - Between the deal and the pass the id is in the shared documents, and a tide that this very deal finished keeps it.
+- **Which pile.** A skip changes the pile (the deck or its Ours pile) this phone last dealt the card from. If this phone did
+  not deal it, or has been restarted since, that is the pile where it sits closest to the end of `last`; at the same
+  distance, Ours. Right after a cold start a skip waits until the documents have been read.
 - **Save for later** sets the shared `saved` mark. The card does not return at the back of the tide; it waits in
   the saved pile until someone plays `include.saved` or unsaves it.
 - **Not for us** sets the shared `retired` mark. The card leaves every pool at once on both phones, resolves as
@@ -818,7 +842,8 @@ inside that file only. Record the choice in the README.
   `partnerWaiting` and `useDeckTotals().bottlesForMe`. (The document itself is shared so that either phone can
   deal it; this is the platform's honour-system pattern. The kit has no code path that returns its text before
   `dealtAt` is set.)
-- Either partner's deal can pick up a waiting bottle, including the author's own. Once dealt (`dealtAt` set) it
+- Either partner's deal can pick up a waiting bottle, including the author's own unless the game asks for
+  `include: { custom: 'partner' }`. Once dealt (`dealtAt` set) it
   appears in `shared` for the partner, joins the deck's normal pool from then on, and comes round again in later
   tides like any other card, still labelled with its author.
 - `update` and `remove` are available to the author at any time. Removing a dealt card makes old rounds show it
@@ -876,7 +901,7 @@ No write in this kit uses compare-and-set. No channel traffic.
 | `party-deck-kit.seen` | `<deckKey>.c<cycle>.b<bucket>` | shared | whoever deals or skips |
 | `party-deck-kit.cycles` | `<deckKey>` | shared | whoever deals; each member's ceremony key |
 | `party-deck-kit.marks` | `<deckId>.<cardId>` | shared | either |
-| `party-deck-kit.custom` | `newId()` | shared (honour-sealed) | author; `dealtAt` by the dealer |
+| `party-deck-kit.custom` | `newId()` | shared (honour-sealed) | author; `dealtAt`, `dealtNo` by the dealer |
 | `party-deck-kit.fences` | `<memberId>` | **private to its author** | that member |
 | `party-deck-kit.fenceUnion` | `u` | shared, read in one file only | each member their own mark |
 | `party-deck-kit.raft` | `tonight`, `facts`, `packs.<deckId>` | shared | either |
@@ -920,8 +945,10 @@ interface MarkDoc {
 interface CustomDoc {
   deckId: string; authorId: MemberId; text: string; extra?: Record<string, string>;
   sealed: boolean; createdAt: ServerTime; dealtAt?: ServerTime;
+  dealtNo?: number;                  // the seen entry written by the deal that found it (4.7, quiet skip)
   tags?: { depth?: Depth; setting?: Setting; topics?: Topic[] };
 }
+// A document without authorId is what is left when a bottle was removed while the other phone dealt it: ignore it.
 
 // fences/<memberId>            PRIVATE: every write passes { private: true }
 interface FenceDoc {
@@ -942,7 +969,9 @@ interface PackToggleDoc { on: Record<string /* packId */, boolean> }
 ```
 
 Device-local (not synced): `idb-keyval` key `party-deck-kit.flags` →
-`{ deckId: string; cardId: string; rev: number; why: 'wrong' | 'assumes' | 'dull'; at: number }[]`.
+`{ deckId: string; cardId: string; rev: number; why: 'wrong' | 'assumes' | 'dull'; at: number }[]`, and
+`party-deck-kit.passed` → `Record<'<memberId>|<deckKey>', { cycle: number; ids: string[] }>`, the cards this member put
+back quietly in the running tide (newest 200).
 
 ### 5.3 Concurrency notes
 
@@ -1041,7 +1070,7 @@ changed asks the kit owner through `docs/requests/`.
 | `deckId` | Label | Hint | Placeholder | Fields |
 |---|---|---|---|---|
 | `party-rather.dilemmas` | A dilemma | Two options, equally tempting or equally awful. | — | `noText`; `a` "This…" and `b` "…or this" (required, 60 each) |
-| `party-know-you.me` | A question about you | A question about you, with your own answers. | What would I order if nobody was watching? | `maxLen` 90; `o1`–`o4` "Answer 1"–"Answer 4" (first two required, 28 each); `area` "Reef area" (optional, `options`: food, comforts, childhood, habits, favourites, peeves, dreams, fears, play) |
+| `party-know-you.questions` | A question about you | Something you'd love them to guess about you. | What would I order if nobody was watching? | `o1`–`o4` "Option 1"–"Option 4" (first two required, 40 each) |
 | `party-deep-dive.cards` | A conversation card | One open question. It can be light. | What's a smell that takes you straight home? | — |
 | `party-dare-share.shares` | A share | A question for them to answer honestly. | What did you nearly tell me this week? | — |
 | `party-dare-share.dares` | A dare | Kind, doable, and fun to watch. | Narrate making a cup of tea like a sports final. | — |
@@ -1050,7 +1079,7 @@ changed asks the kit owner through `docs/requests/`.
 | `party-doodle.words` | A word to draw | One thing, drawable in a minute. | lighthouse keeper | `maxLen` 30 |
 | `party-emoji.phrases` | A phrase for Otterglyphs | Something you can spell out in emoji. | breakfast in bed | `maxLen` 40 |
 | `party-yarn.openers` | A story opener | One sentence that begs for a second. | The ferry had never been late before. | — |
-| `party-same-wave.pairs` | A spectrum | Two ends of one scale. | — | `noText`; `left` and `right` (required, 30 each) |
+| `party-same-wave.pairs` | A line | Two ends that things can land between. Phrases beat single words. | — | `noText`; `left` and `right` (required, 30 each) |
 | `party-date-night.challenges` | A tiny challenge | Something for an evening in, done in ten minutes. | Build the tallest tower you can from things on this table. | — |
 
 For `noText` slots the stored `text` is the fields joined with " / " so lists can show one line.
@@ -1064,8 +1093,7 @@ the rain that time?" and fields `answer`, `d1`, `d2` (required) and `d3` (40 eac
 **What a dealt bottle keeps from `fromCustom`** (section 4.3): payload fields only. `depth`, `setting` and `topics`
 come from the author's tags (`BottleEditor`'s "Add tags", or `add(..., { tags })`), and `category` is always
 `'bottle'`. So a game that needs a depth reads and writes `tags.depth`, never `extra.depth`; a game that needs its
-own grouping returns it under its own payload name (Know Your Otter: `area: c.extra?.area ?? 'favourites'`), not as
-`category`.
+own grouping returns it under a payload name of its own, not as `category`.
 
 ### 6.4 Labels (`constants.ts`)
 
@@ -1087,7 +1115,7 @@ The kit touches platform services in exactly one place: finishing a tide (sectio
 
 | Event | Call | Key |
 |---|---|---|
-| Tide finished (universe of 40+ cards, `ceremony !== false`) | `rewards.grant({ feature: <deck's module id>, reason: 'party.deck-complete', xp: 10, key })` | `party-deck-kit:done:<deckId>:<cycle>` |
+| Tide finished (universe of 40+ cards, `ceremony !== false`) | `rewards.grant({ feature: <deck's module id>, reason: 'Finished the ' + deck.title + ' deck', xp: 10, key })` | `party-deck-kit:done:<deckId>:<cycle>` |
 | Same event | `activity.post({ feature: <module id>, text: 'finished the ' + deck.title + ' deck', icon: '🌊', together: true, link: link(<module id>, '/'), key })` | same key |
 
 The deck's module id is the part of `deckId` before the first dot.
@@ -1354,9 +1382,16 @@ six components; the pure functions with tests.
 
 Corrections made in review. Items marked **code** need a change where the kit is already built.
 
-- **6.3 `BOTTLE_SLOTS`, code:** `party-know-you.questions` is now `party-know-you.me` with 28-character answers, a
-  `maxLen` of 90 and an optional `area` field. No deck was ever defined with the old id, so its bottles were never
-  dealt.
+- **6.3 `BOTTLE_SLOTS`:** the Know Your Otter row is `party-know-you.questions` with four 40-character options and no
+  area, as the game, its spec (5.6) and the kit have it. An earlier edit here had renamed it to `party-know-you.me`;
+  that is withdrawn. Bottles are found by this id, so it stays.
+- **3.8, 6.3:** `BottleEditor.onDraft`, and the words above the bottle form of Same Wave, as its own spec has them.
+- **3.3, 4.5, 4.13:** `include.custom` may be `'partner'`. **3.3, 4.7, 5.2:** `skip(id, { quiet: true })`. Both were asked for
+  by `party-dare-share`; what existed before behaves as before.
+- **4.7, 5.1:** `dealtNo`, and which pile a skip changes. A quiet skip had put bottles back that were found long before
+  (from Ours, the saved pile, or a repeat after a restart), and a skip of an Ours card could mark the deck instead.
+- **7:** the reward's `reason` is a sentence, because the app shows it to people.
+- **3.5:** `useKnownDecks`. **3.9:** the ceremony no longer promises bottles to a deck that has none. As built.
 - **6.3 `BOTTLE_SLOTS`, code:** `party-trivia.about-us` is reserved instead of registered, which leaves 12 rows (the
   test that counts 13 changes too).
 - **6.3:** spelled out what a dealt bottle keeps from `fromCustom`. The behaviour is as built.

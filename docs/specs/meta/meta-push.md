@@ -531,7 +531,7 @@ First matching row wins. Rows 3 to 15 are `meta-notify`'s `route` table, unchang
 | 2 | `n.resolvedAt` is set | `inbox-only` | `resolved` |
 | 3 | `r.present` | `toast` | `present` |
 | 4 | `!r.pushAvailable` | `inbox-only` | `no-push` |
-| 5 | `r.prefs.classes[n.cls] === false` | `inbox-only` | `class-off` |
+| 5 | `r.prefs.classes[n.cls] === false`, or a `muted` group that `n.moduleId` starts with holds `n.cls` | `inbox-only` | `class-off` |
 | 6 | `n.cls === 'app'` | `inbox-only` | `bottle` |
 | 7 | `n.kind` in `lowKeyKinds` | `inbox-only` | `low-key` |
 | 8 | `r.prefs.quietUntil > now` | `hold-until`, `at = quietUntil` | `quiet-tide` |
@@ -545,7 +545,9 @@ First matching row wins. Rows 3 to 15 are `meta-notify`'s `route` table, unchang
 
 Consequences worth stating: a member is never pushed about their own action (row 1, which also covers app news a
 phone writes to itself); class `app` never leaves this table as a push (it rides the daily bottle, 4.11); chat,
-notes and gifts are unlimited by count but still wait for quiet hours and quiet tide.
+notes and gifts wait for quiet hours and quiet tide, and have one ceiling (a decision of the lead, for features that
+send in a loop): after 20 different bottles from the partner within an hour (`PUSH_CONFIG.partnerLimit`), the next ones
+only go to the inbox (`hour-limit`). A bottle that is sent again counts once.
 
 **Building `RecipientState`** for member `M` at time `now`:
 
@@ -554,7 +556,7 @@ notes and gifts are unlimited by count but still wait for quiet hours and quiet 
 | `present` | `host.isForeground(M)` (overridden to false by the confirmation rule in 4.10) |
 | `pushAvailable` | at least one D1 row for `M` with `backoff_until` null or `<= now` |
 | `tz` | the `tz` of `M`'s most recently updated row; else the member record's zone; else `'UTC'` |
-| `prefs` | private document `meta-notify.prefs/{M}` laid over the defaults (classes true / true / false, `digestTime` null, quiet hours on 21:30 to 08:00, `quietUntil` null, `discreet` false). `discreet` also reads the alias `discreetPreviews`. |
+| `prefs` | `M`'s own private document, laid over the defaults (classes true / true / false, `digestTime` null, quiet hours on 21:30 to 08:00, `quietUntil` null, `discreet` false). `discreet` also reads the alias `discreetPreviews`. Own are the documents `meta-notify.prefs/{M}` and `/{M}.{random}` that `M` can read and nobody else aboard can; the newest `updatedAt` speaks. Anything the partner wrote there is ignored. |
 | `sentToday` | the `push_member` row when its `day === dayKeyAt(now, tz)`, else zeros |
 | `lastTurnPushAt` | the `push_member` row |
 
@@ -576,7 +578,7 @@ notes and gifts are unlimited by count but still wait for quiet hours and quiet 
    - otherwise store `push_seen[id] = at`, upsert `push_pending { notice_id: id, member_id: to, due_at: now + 2500,
      stage: 0 }` and request an alarm. A repeat write inside the window keeps the earlier `due_at`, so a burst of
      writes to one collapsed notice becomes one decision.
-   - `onDocChange('meta-notify.prefs', M, doc)` → recompute `next_digest_at` for `M` (4.11).
+   - `onDocChange('meta-notify.prefs', M or M.{random}, doc)` → recompute `next_digest_at` for `M` (4.11).
    - Other collections are ignored.
 2. **Alarm.** `onAlarm()` handles, in this order: retries that are due (4.13), pending rows that are due, held
    rows that are due (grouped by member), digest slots that are due. Then `requestAlarm(nextAlarmAt())`.
@@ -1285,4 +1287,8 @@ The spec now describes what `src/kits/meta-push` already does. "(code)" marks wh
 5. (code) **Headline kinds** in `server/payload.ts`: `raftday.today` replaces `recap.raft-day`, because the Almanac now
    sends the only Raft Day notice.
 6. The shell mounts the kit through `shell.ts`; nothing is passed into onboarding by the shell.
-7. 11.2 lists what `@/core/sdk` and `worker/` must add, including the alarm that today stops when no socket is open.
+7. Built since, and different from the text above on purpose: the 18 points under "Deviations from the spec" in
+   `src/kits/meta-push/README.md`. The ones that change behaviour: no row is deleted for `needs-install` (1), a retry looks
+   at the clock again (3), the wait for proof follows the newest send up to 45 s (11), 5xx never counts towards the eight
+   failures (12), registration is daily (13), a phone resting after a 429 still counts as reachable (14).
+8. 11.2 lists what `@/core/sdk` and `worker/` must add, including the alarm that today stops when no socket is open.

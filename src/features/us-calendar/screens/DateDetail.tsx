@@ -11,7 +11,7 @@ import { SealError, sealErrorMessage, useEnvelope, useEnvelopes } from '@/kits/u
 import { diffDays } from '@/kits/us-plan-kit';
 import { PREP_MAX, SLOTS, SLOT_TEXT_MAX, TITLE_MAX, dateRef, routes, type LocalDay, type PrepItem, type Row, type SlotBody, type SlotIndex } from '../model';
 import { NOTES, fill } from '../content/copy';
-import { dateEmoji, isDone, shelfCards, turningText, visibleItems, type DateCard } from '../logic/shelf';
+import { dateEmoji, isDone, myNoteFor, shelfCards, turningText, visibleItems, type DateCard } from '../logic/shelf';
 import { dayText } from '../logic/time';
 import { nameOf } from '../logic/face';
 import { background } from '../data/core';
@@ -40,10 +40,12 @@ export function DateDetail({ dateId }: { dateId: string }): ReactElement {
   const card: DateCard = coming[0] ?? passed[0] ?? { date, day: date.day, inDays: diffDays(date.day, c.today) };
   const target = dateRef({ ...date, emoji: dateEmoji(date) });
 
+  const tucked = myNoteFor(c.slots, date.id, c.me.id, card.day, c.today);
   const remove = (): void => {
     const since = date.fixed === 'together-since';
+    const body = since ? 'This clears the day you two started, and its milestones.' : 'Its countdown comes off the shelf.';
     void confirmDialog({
-      title: `Remove ${date.title}?`, body: since ? 'This clears the day you two started, and its milestones.' : 'Its countdown comes off the shelf.', confirmLabel: 'Remove', danger: true,
+      title: `Remove ${date.title}?`, body: !since && tucked && tucked.data.occ > c.today ? `${body} ${NOTES.waits}` : body, confirmLabel: 'Remove', danger: true,
     }).then((yes) => {
       if (!yes) return;
       background('removing a date', removeKeyDate(date.id));
@@ -145,7 +147,9 @@ function NoteSection({ card }: { card: DateCard }): ReactElement {
   const c = useCalendar();
   const { date, day } = card;
   const here = c.slots.filter((s) => s.data.dateId === date.id);
-  const mine = here.find((s) => s.data.by === c.me.id && s.data.occ === day);
+  const own = myNoteFor(here, date.id, c.me.id, day, c.today);
+  // A day that has gone offers no new note, but one that still waits stays mine to take back.
+  const mine = card.inDays >= 0 || (own && own.data.occ > c.today) ? own : undefined;
   const envelopes = useEnvelopes<SlotBody>(SLOTS);
   const readable = useMemo(() => new Map(envelopes.map((e) => [e.id, e])), [envelopes]);
   const waiting = here.filter((s) => s.data.by !== c.me.id && s.data.occ <= c.today && readable.get(s.data.env)?.state === 'openable');
@@ -162,7 +166,7 @@ function NoteSection({ card }: { card: DateCard }): ReactElement {
             </div>
           ))}
           {today && <NoteCard slot={today} size="row" />}
-          {card.inDays >= 0 && <MyNote key={mine?.id ?? 'new'} card={card} slot={mine} />}
+          {(card.inDays >= 0 || mine) && <MyNote key={mine?.data.env ?? 'new'} card={card} slot={mine} />}
           {past.filter((s) => s !== today).length > 0 && (
             <div>
               <p className="mb-2 text-sm font-bold text-ink-2">{NOTES.past}</p>
@@ -197,14 +201,15 @@ function MyNote({ card, slot }: { card: DateCard; slot: Row<SlotIndex> | undefin
     );
   }
   const opened = envelope?.state === 'opened';
+  const moving = card.inDays >= 0 && slot.data.occ !== card.day;
   return (
     <Card data-note="mine">
-      <p className="font-bold"><span aria-hidden="true">💌 </span>{opened ? `${name} opened your note` : fill(NOTES.tucked, { date: dayText(slot.data.occ, c.today) })}</p>
+      <p className="font-bold"><span aria-hidden="true">💌 </span>{opened ? `${name} opened your note` : moving ? (online ? NOTES.moving : NOTES.movingLater) : fill(NOTES.tucked, { date: dayText(slot.data.occ, c.today) })}</p>
       {envelope?.body && <div className="mt-2 rounded-control bg-surface-2 p-3"><NoteBody body={envelope.body} /></div>}
       {!opened && slot.data.occ > c.today && (
         <>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" disabled={!online || !envelope} onClick={() => setWriting(true)}>Edit</Button>
+            <Button size="sm" variant="secondary" disabled={!online || !envelope || moving} onClick={() => setWriting(true)}>Edit</Button>
             <Button size="sm" variant="ghost" onClick={() => {
               takeBackNote(slot).then(
                 (r) => toast(r === 'was-open' ? `${name} had already opened it.` : NOTES.took),
@@ -212,7 +217,7 @@ function MyNote({ card, slot }: { card: DateCard; slot: Row<SlotIndex> | undefin
               );
             }}>Take it back</Button>
           </div>
-          {!online && <p className="mt-1 text-sm text-ink-2">Editing a tucked-in note needs a connection.</p>}
+          {!online && !moving && <p className="mt-1 text-sm text-ink-2">Editing a tucked-in note needs a connection.</p>}
           <NoteSheet open={writing} onClose={() => setWriting(false)} title={`For ${card.date.title}`} action="Save" start={envelope?.body} onSave={(body) => editNote(slot, body)} />
         </>
       )}

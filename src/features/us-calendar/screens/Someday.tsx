@@ -1,7 +1,7 @@
 // The Someday tray: plans without a date, in the order you two like (spec 3.5, 4.5).
 import { useMemo, useState, type ReactElement } from 'react';
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { ArrowUpToLine, CalendarPlus, ChevronDown, GripVertical, Pencil, Trash2 } from 'lucide-react';
 import { Button, Chip, EmojiPicker, EmptyState, ListRow, Menu, Screen, Sheet, TextArea, TextField, cx, toast } from '@/core/ui';
 import { haptics, sfx } from '@/core/fx';
@@ -35,8 +35,7 @@ export function Someday(): ReactElement {
     const from = ids.indexOf(String(active.id));
     const to = over ? ids.indexOf(String(over.id)) : -1;
     if (from < 0 || to < 0 || from === to) return;
-    const next = arrayMove(c.ideas, from, to);
-    moveIdea(String(active.id), next[to - 1]?.data.pos ?? null, next[to + 1]?.data.pos ?? null);
+    moveIdea(c.ideas, String(active.id), to);
     sfx.play('pop', { volume: 0.5 });
     haptics.light();
   };

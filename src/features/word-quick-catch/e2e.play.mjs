@@ -113,7 +113,8 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto })
   });
 
   await step('B sees that A has played, and not one letter of it', async () => {
-    await button(b, 'Open').first().tap();
+    await b.getByRole('button', { name: /^Open: / }).first().tap(slow);
+    await closeRules(b); // a first visit, by invitation
     await expect(b.getByText('Round 1 is waiting for you')).toBeVisible(slow);
     await expect(b.getByText(`${nameA}'s net is sealed`)).toBeVisible(slow);
     expect(await b.locator('body').innerText()).not.toContain(`${L}ummock`);
@@ -179,7 +180,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto })
   await step('A undoes that, splits the lookalikes, and spends the appeal', async () => {
     await goto(a, '/inbox');
     await expect(a.getByText('A reveal is ready')).toHaveCount(1, slow);
-    await button(a, 'Open').first().tap();
+    await a.getByRole('button', { name: /^Open: / }).first().tap(slow);
     await curtain(a);
     await accept(a);
     await next(a);

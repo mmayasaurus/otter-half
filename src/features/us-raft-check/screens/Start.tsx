@@ -17,6 +17,7 @@ import { roomPath } from '../model';
 import { useRaft } from '../raft';
 import type { Mode, V1Length } from '../types';
 import { useFeel } from '../ui/Calm';
+import { RangeLine } from '../ui/bits';
 
 const MODES: { mode: Mode; title: string; line: string; art: string }[] = [
   { mode: 'room', title: 'Side by side', line: 'One phone between you. Pass it like a paddle.', art: '🛶' },
@@ -93,6 +94,7 @@ function Choices({ partner }: { partner: Member }): ReactElement {
             </svg>
           )}
         </div>
+        <RangeLine />
         <Section title="How?">
           <div role="radiogroup" aria-label="How?" className="flex flex-col gap-3">
             {MODES.map((m) => (

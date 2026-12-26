@@ -1,9 +1,9 @@
 // Setting out, choosing the way at a fork, and opening the next stop.
 import type { BatchOp } from '@/core/sdk';
 import { generateExpedition, pawsFor, rollInt, rollKey } from '@/kits/rpg-engine';
-import type { ContentIndex, Id, MemberId } from '@/kits/rpg-engine';
+import type { ConditionDef, ContentIndex, Id, MemberId, NodeKind } from '@/kits/rpg-engine';
 import { DOC_V, TOGETHER_WAIT_MS } from './constants';
-import { loadContent, myId, theCampaign, yarnOp } from './ctx';
+import { canAfford, cleanCost, loadContent, matOps, myId, theCampaign, yarnOp } from './ctx';
 import type { Ctx } from './ctx';
 import { RpgError } from './errors';
 import { isTogether } from './gate';
@@ -12,6 +12,7 @@ import type { RouteResult } from './route';
 import { sealCtx } from './sealCtx';
 import type { Seals } from './seals';
 import { stepCost } from './steps';
+import { checkKey } from './store';
 import type { Campaign, ExpeditionDoc, ExpeditionPatch, OpenNodeResult, RouteVote, RpgApi, RunDoc, StepsDoc } from './types';
 
 const clampInt = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.trunc(Number.isFinite(n) ? n : lo)));
@@ -31,6 +32,19 @@ export function patchedExpedition(e: ExpeditionDoc, p: ExpeditionPatch | null | 
   return next;
 }
 
+const SCOPES: Partial<Record<NodeKind, 'untangling' | 'check'>> =
+  { untangle: 'untangling', knotty: 'untangling', snarl: 'untangling', scene: 'check', tieup: 'check' };
+/**
+ * The buffs left after a run that advanced: each one with a single charge for this kind of stop has done its work. `had` are
+ * those aboard before the run, so one that the run itself handed out stays. A scene counts only when it rolled.
+ */
+export function withoutSpent(had: readonly Id[], now: readonly Id[], run: { kind: NodeKind; rolled: boolean }, c: ContentIndex): Id[] {
+  const scope = SCOPES[run.kind];
+  if (!scope || (scope === 'check' && !run.rolled)) return [...now];
+  const spent = had.filter((id) => { const d = c.get<ConditionDef>('condition', id); return d?.charges === 1 && d.scope === scope; });
+  return now.filter((id) => { const at = spent.indexOf(id); if (at < 0) return true; spent.splice(at, 1); return false; });
+}
+
 /** How many Paws an expedition can hold: 3, or 4 with the Knack or the item that says so. */
 export const pawsMax = (x: Pick<Ctx, 'read'>, camp?: Campaign): number => pawsFor(x.read.heroes(camp).map((h) => h.stats));
 
@@ -38,7 +52,7 @@ export const pawsMax = (x: Pick<Ctx, 'read'>, camp?: Campaign): number => pawsFo
 const playedScenes = (x: Ctx): Id[] => [...new Set(x.read.yarn({ limit: Infinity })
   .filter((e) => e.kind === 'run.scene').map((e) => String(e.data.defId ?? '')).filter(Boolean))];
 
-type Part = Pick<RpgApi, 'startExpedition' | 'voteRoute' | 'openNode' | 'patchExpedition' | 'leaveExpedition'>;
+type Part = Pick<RpgApi, 'startExpedition' | 'voteRoute' | 'openNode' | 'patchExpedition' | 'pack' | 'leaveExpedition'>;
 
 export function expeditionApi(x: Ctx, seals: Seals): Part {
   const { store, env, read } = x;
@@ -204,6 +218,28 @@ export function expeditionApi(x: Ctx, seals: Seals): Part {
           const patch = fn(e.data);
           const next = patchedExpedition(e.data, patch, pawsMax(x));
           return { ops: patch && JSON.stringify(next) !== JSON.stringify(e.data) ? [store.cas('expeditions', expeditionId, next, e)] : [], result: undefined };
+        },
+      });
+    },
+
+    async pack(expeditionId, counts) {
+      const me = myId(x);
+      const price = cleanCost(counts);
+      const key = checkKey(`pack.${expeditionId}.${me}`);
+      await loadContent(x);
+      return store.tx<boolean>({
+        key, hit: () => true,
+        derive: () => {
+          const e = theExpedition(expeditionId);
+          if (e.data.status !== 'active') throw new RpgError('stale', 'this expedition is over');
+          if (!Object.keys(price).length) return { ops: [], result: true };
+          if (!canAfford(x, me, price)) return { ops: [], result: false };
+          const aboard = (id: Id): number => e.data.supplies[id] ?? 0;
+          const supplies = { ...e.data.supplies, ...Object.fromEntries(Object.entries(price).map(([id, n]) => [id, aboard(id) + n])) };
+          const next = patchedExpedition(e.data, { supplies }, pawsMax(x));
+          // nothing may leave the Kitbag without arriving
+          if (Object.keys(supplies).some((id) => (next.supplies[id] ?? 0) !== supplies[id])) throw new RpgError('invalid', 'that is more than fits aboard');
+          return { ops: [store.cas('expeditions', expeditionId, next, e), store.receipt(key, 'spend'), ...matOps(x, me, price, -1)], result: true };
         },
       });
     },

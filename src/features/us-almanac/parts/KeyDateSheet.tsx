@@ -113,7 +113,7 @@ function Editor({ open, date, kind, dates, onDone }: Shown & { open: boolean; da
         <Switch label={T.yearly} value={draft.yearly} onChange={(yearly) => edit({ yearly })} />
         {canHideYear(draft) ? <Switch label={T.noYear} description={T.noYearHelper} value={draft.noYear} onChange={(noYear) => edit({ noYear })} /> : null}
         <Stack gap={1.5}>
-          <span aria-hidden="true" className="text-sm font-bold text-ink-2">{T.whose}</span>
+          <span aria-hidden="true" className="px-1 text-sm font-bold text-ink">{T.whose}</span>
           <WhoChips label={T.whose} value={draft.who} onChange={(who) => edit({ who })} />
         </Stack>
         {date ? (

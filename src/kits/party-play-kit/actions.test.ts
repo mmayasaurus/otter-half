@@ -47,7 +47,8 @@ describe('finishPlay', () => {
     expect(await finishPlayOn(A, game, coop)).toEqual(first);
     await settle();
     expect([...raft.grants.keys()].sort()).toEqual(['party:coop:2026-06-10', 'party:match1:aa', 'party:match1:bb', 'party:pair:2026-06-10']);
-    expect(raft.grants.get('party:match1:aa')).toMatchObject({ feature: 'party-trivia', reason: 'party.finish.standard' });
+    expect(raft.grants.get('party:match1:aa')).toMatchObject({ feature: 'party-trivia', reason: 'Trivia Tides' });
+    expect([...raft.grants.values()].map((g) => g.reason).sort()).toEqual(['Brilliant teamwork', 'First game together today', 'Trivia Tides', 'Trivia Tides']);
     expect(raft.plays).toHaveLength(2);
     expect(raft.plays[0]!.rec).toMatchObject({ result: 'done', score: 3, vs: 'partner', mode: 'climb' });
     expect(stats('party-trivia')).toEqual({ n: { aa: { rounds: 2, discoveries: 1 }, bb: { rounds: 2, discoveries: 1 } }, b: { aa: { top: 9 }, bb: { top: 9 } } });
@@ -95,6 +96,13 @@ describe('finishPlay', () => {
     await finishPlayOn(A, other, input({ stats: { rounds: 1 } }));
     expect(stats('party-trivia')?.n?.aa?.rounds).toBeUndefined();
     expect(raft.plays).toHaveLength(2);
+  });
+
+  it('does not name the game of a quiet round next to its reward', async () => {
+    await finishPlayOn(A, { ...game, quiet: true }, input());
+    expect(raft.grants.get('party:match1:aa')!.reason).toBe('A round on the Sandbar');
+    await finishPlayOn(A, { id: 'match2', moduleId: 'party-unlisted' }, input());
+    expect(raft.grants.get('party:match2:aa')!.reason).toBe('A round on the Sandbar');
   });
 
   it('shows what the platform cap really paid', async () => {

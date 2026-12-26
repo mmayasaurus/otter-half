@@ -38,7 +38,7 @@ private mute that the other person is never told about.
 | Notice (a bottle) | an inbox item in `core.inbox` (service `notify`) plus an extras document in `meta-notify.notices` | the sender's phone | the recipient's phone (and the sender's, for the delivery stamp) |
 | Self news (app class, to myself) | the same two documents, sent with `notify.me`. **Not private**: the service has no private items, so never put anything in self news that the partner may not know | my phone | only my screens show it |
 | Read, consumed and hidden marks | **private** document `meta-notify.state/{me}` | my phone | only my devices |
-| Prefs and quiet tide | **private** document `meta-notify.prefs/{me}` | my phone | only my devices (and the Raft Durable Object for `meta-push`) |
+| Prefs and quiet tide | **private** document `meta-notify.prefs/{me}` (or `{me}.{random}`, 5) | my phone | only my devices (and the Raft Durable Object for `meta-push`) |
 | Delivery marks | synced document `meta-notify.acks/{me}` | the recipient's phone | the sender's phone |
 | Feed moment | an item in `core.activity.<YYYY-MM>` (service `activity`) plus an extras document in `meta-notify.moments` | either phone | both phones |
 | Reaction | one key per member inside the extras document, written with merge | each phone writes only its own key | both |
@@ -88,6 +88,7 @@ export interface NoticeInput {
   titleMany?: string;           // (added) used when count > 1; must contain '{n}'
   body?: string;                // 0..120 chars
   bodyIsUserText?: boolean;     // (added) body is the partner's own words: skip lint, never shown when sealed
+  quoted?: readonly string[];   // (added) words the couple chose that the copy quotes: left out of the lint. At most 4
   link: DeepLink;               // starts with '/'
   tag?: string;                 // repeats with the same tag and recipient collapse into one item
   actionable?: boolean;         // sits in Waiting for you until resolved. Ignored for cls 'app'.
@@ -116,6 +117,7 @@ export interface NotifyPrefs {
   quietHours: { on: boolean; start: string; end: string };     // default on, '21:30' to '08:00'
   quietUntil: number | null;    // quiet tide end, server ms
   discreet: boolean;            // every toast and push for me is shown as sealed. Default false
+  muted?: Record<string, readonly NoticeClass[]>;  // (added) by the start of the module id: { 'rpg-': ['turn'] }
 }
 
 // ---- delivery ---------------------------------------------------------------
@@ -128,6 +130,7 @@ export interface FeedPost {
   kind: string; moduleId: string;
   line: string;                 // one sentence, past tense, 1..90 chars; may contain '{actors}'
   lineMany?: string;            // (added) used when merged count > 1; must contain '{n}'
+  quoted?: readonly string[];   // (added) as in NoticeInput. Not stored
   actors: MemberId[] | 'raft';
   icon?: IconSpec; link?: DeepLink;
   weight?: 1 | 2 | 3;           // default 1; 3 = milestone, pinned for the day
@@ -217,6 +220,8 @@ export function useInbox(): {
 };
 export function useQuietTide(): { until: number | null; set(hours: 1 | 4 | 24 | null): void };
 export function useNotifyPrefs(): [NotifyPrefs, (patch: Partial<NotifyPrefs>) => void];          // (added)
+export function useMutedClasses(prefix: string): [readonly NoticeClass[], (next: readonly NoticeClass[]) => Promise<void>]; // (added)
+export function useToastShowing(): boolean;                                                      // (added)
 export function useNoticeDelivery(noticeId: string): DeliveryState | null;                       // (added)
 export function useFeed(opts?: { days?: number; limit?: number }): FeedItem[];                   // default 2, 20
 export function useFeedDays(opts?: { days?: number }): {                                         // (added)
@@ -380,7 +385,8 @@ graph forbids importing `meta-rhythm`; the rule and test vectors must match its 
    `kind` fails `/^[a-z][a-z0-9-]*(\.[a-z0-9-]+){1,3}$/`; `moduleId` is empty; `title` is empty or over 60 chars;
    `body` over 120; `titleMany` lacks `{n}`; `link` does not start with `/`; `tag` over 120 chars; `cls` is
    `'partner'` and a recipient is me.
-3. Lint `title`, `titleMany`, and `body` (unless `bodyIsUserText`) with `lintCopy(..., { nudge: true })`. In dev and
+3. Lint `title`, `titleMany`, and `body` (unless `bodyIsUserText`) with `lintCopy(..., { nudge: true })`, leaving out
+   member names, the Raft's name and `quoted`. In dev and
    test builds an issue throws `NotifyCopyError` listing the rules hit. In production the notice is still sent, with
    the title replaced by the class fallback line (section 6) and the body dropped, and one `console.warn`.
 4. Defaults: `actionable = false`; `actionable` forced to `false` for class `app`; `sealed` per 4.4.
@@ -518,7 +524,7 @@ chime per 3 seconds; `navigator.vibrate(12)` where supported and the haptics pre
 |---|---|---|---|
 | 1 | `r.present` | `toast` | `present` |
 | 2 | `!r.pushAvailable` | `inbox-only` | `no-push` |
-| 3 | `r.prefs.classes[n.cls] === false` | `inbox-only` | `class-off` |
+| 3 | `r.prefs.classes[n.cls] === false`, or a `muted` group that `n.moduleId` starts with holds `n.cls` | `inbox-only` | `class-off` |
 | 4 | `n.cls === 'app'` | `inbox-only` | `bottle` (rides the daily digest) |
 | 5 | `n.kind` in `lowKeyKinds` | `inbox-only` | `low-key` |
 | 6 | `r.prefs.quietUntil > now` | `hold-until`, `at = quietUntil` | `quiet-tide` |
@@ -634,7 +640,7 @@ For documents that are not notices (chat messages), features pass `sending` whil
    write nothing. `summary` → use `summaryLine` as the line, drop `lineMany` and `link`; if there is no `summaryLine`,
    write nothing. `full` → as given.
 3. **Validate and lint.** `kind` as for notices; `line` 1..90 chars; `lineMany` contains `{n}`; `actors` non-empty;
-   `dedupeKey` at most 80 chars; `lintCopy` (ordinary mode) on `line`, `lineMany`. Dev and test: throw
+   `dedupeKey` at most 80 chars; `lintCopy` (ordinary mode) on `line`, `lineMany`, with the same words left out as in 4.3. Dev and test: throw
    `FeedInputError`. Production: drop the post with a warning.
 4. **Caps** (counted in the cache for the current Raft day, 4.12): if the day already holds **24** items, a
    weight-1 post that would create a new item is dropped; if this module already has **6** weight-1 items that day,
@@ -795,7 +801,10 @@ interface NotifyStateDoc {
   lastForegroundDay?: DayKey;    // written by this kit on every foreground; meta-push reads it into DigestState
 }
 
-// meta-notify.prefs/{memberId}   PRIVATE
+// meta-notify.prefs/{memberId}   PRIVATE, or {memberId}.{random}
+// Anybody aboard can write any id, and a private document the partner made under mine would shut me out of it. So mine
+// are the documents I created under either form; the newest `updatedAt` speaks (the smaller id on a tie). A first save
+// claims {memberId} with compare-and-set when online; when that is refused, or at sea, it goes to {memberId}.{random}.
 interface NotifyPrefsDoc extends NotifyPrefs { v: 1; updatedAt: number }
 
 // meta-notify.acks/{memberId}    shared; written only by that member
@@ -836,7 +845,7 @@ Device-local (via `@/core/prefs`, not synced): `notify.longToasts` (boolean), `n
 | react | `merge` `reactions.{me}` |
 | prune | `notify.sweep`, `activity.remove`, `del` on extras |
 
-Private documents: `state/*`, `prefs/*`. Compare-and-set: none. Ephemeral channel traffic:
+Private documents: `state/*`, `prefs/*`. Compare-and-set: the first save of the prefs. Ephemeral channel traffic:
 none. Presence: read only by `route` callers (the phone knows its own foreground state; the Durable Object knows
 the recipient's).
 

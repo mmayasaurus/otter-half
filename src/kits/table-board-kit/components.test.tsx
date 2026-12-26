@@ -689,6 +689,13 @@ describe('EdgeGrid', () => {
     await wait(17);
     expect(settled).toHaveBeenCalledTimes(1);
   });
+  it('shows the focus as a ring around the line, and as nothing else', () => {
+    draw({});
+    const hit = one('[data-tb-edge="h:0:1"]');
+    expect(hit.style.clipPath).not.toBe('');
+    expect(hit.className).toContain('focus-visible:outline-none');
+    expect(hit.className).not.toContain('shadow');
+  });
   it('labels and reports every line, drawn or not', () => {
     const onEdge = vi.fn();
     draw({ 'v:0:1': 1 }, [null, 0, null, null], { onEdge, last: ['v:0:1'] });

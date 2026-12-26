@@ -35,6 +35,13 @@ export const isOnTrial = (raft: RaftInfo): boolean =>
   raft.launched && raft.me !== raft.firstAboard && raft.confirmedMemberId !== raft.me;
 
 /**
+ * Set ashore: aboard on trial, and then the server did not know this phone any more. Whoever signs out themselves is
+ * not; a phone signed out by an app that did not note who did it (no `endedBy`) counts as set ashore.
+ */
+export const isAshore = (session: Session, trial: string | null): boolean =>
+  session.status === 'signed-out' && session.endedBy !== 'me' && Boolean(trial);
+
+/**
  * What to remember on this phone about being on trial: the Raft, nothing, or (undefined) whatever is there already.
  * A signing-out phone loses its documents a moment before its session, so a missing journey says nothing.
  */

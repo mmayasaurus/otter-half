@@ -118,6 +118,57 @@ describe('only what the recipient can read in the app', () => {
   });
 });
 
+describe('whose settings they are', () => {
+  const off = { v: 1, classes: { partner: false, turn: false, app: false } };
+  it('settings under a second id count when the partner holds the first one', async () => {
+    w.write(COLL.prefs, 'b', { v: 1, updatedAt: 1 }, 'a');
+    w.write(COLL.prefs, 'b.x1', { ...off, updatedAt: 2 }, 'b');
+    w.send('n1');
+    await w.pass(HOUR);
+    expect(w.verdicts()).toEqual(['note.new inbox-only class-off']);
+  });
+  it('a document both can read was not made by the app for me: it counts for nothing, however new', async () => {
+    w.write(COLL.prefs, 'b', { ...off, updatedAt: 9 });
+    w.write(COLL.prefs, 'b.x1', { ...off, updatedAt: 9 });
+    w.send('n1');
+    await w.pass(HOUR);
+    expect(w.titles()).toEqual(['Bottle n1']);
+  });
+  it('of two phones that saved at sea the newest speaks', async () => {
+    w.write(COLL.prefs, 'b.x1', { ...off, updatedAt: 5 }, 'b');
+    w.write(COLL.prefs, 'b.x2', { v: 1, updatedAt: 6 }, 'b');
+    w.send('n1');
+    await w.pass(HOUR);
+    expect(w.titles()).toEqual(['Bottle n1']);
+  });
+  it('the daily bottle is planned from the second id too', () => {
+    w.write(COLL.prefs, 'b.x1', { v: 1, updatedAt: 1, classes: { partner: true, turn: true, app: true }, digestTime: '18:30' }, 'b');
+    expect(w.store.member('b').nextDigestAt).toBe(at(23, 18, 30));
+  });
+});
+
+describe('a group of modules that is switched off', () => {
+  it('its turns do not ring, everybody else does', async () => {
+    w.prefs('b', { muted: { 'rpg-': ['turn'] } });
+    w.send('n1', { cls: 'turn', moduleId: 'rpg-battle' });
+    w.send('n2', { cls: 'partner', moduleId: 'rpg-battle' });
+    w.write(COLL.inbox, 't1', { v: 1, to: 'b', from: 'a', feature: 'rpg-save', kind: 'turn', title: 'Core turn', body: null, link: '/f/rpg-save', key: null, at: w.clock.now, readAt: null });
+    w.send('n3', { cls: 'turn', moduleId: 'word-dive' });
+    await w.pass(3_000);
+    expect(w.titles().sort()).toEqual(['Bottle n2', 'Bottle n3']);
+    expect(w.verdicts().filter((v) => v.includes('class-off'))).toHaveLength(2);
+  });
+  it('its news is no reason for the daily bottle', async () => {
+    w.prefs('b', { classes: { partner: true, turn: true, app: true }, digestTime: '18:30', muted: { 'rpg-': ['app'] } });
+    w.send('n1', { cls: 'app', moduleId: 'rpg-world' });
+    await w.until(at(23, 20));
+    expect(w.sent).toHaveLength(0);
+    w.send('n2', { cls: 'app', moduleId: 'meta-seasons' });
+    await w.until(at(24, 20));
+    expect(w.sent).toHaveLength(1);
+  });
+});
+
 describe('presence', () => {
   it('present with proof: the toast was enough', async () => {
     w.present.add('b');

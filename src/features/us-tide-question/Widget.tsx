@@ -1,18 +1,14 @@
 // Tide Question — the Home card. It only reads: opening the feature is what deals a day.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { go, link } from '@/core/nav';
-import { now, useCollection, useMe, usePartner } from '@/core/sdk';
+import { useCollection, useMe, usePartner } from '@/core/sdk';
 import { useMySetting, useToday } from '@/core/services';
 import { fill, normDay, widgetState } from './logic';
-import { DAYS, FEATURE, ROLLOVER_CHECK_MS, SET_DELIVER_AT, SET_INVITE, dayPath } from './model';
+import { DAYS, FEATURE, SET_DELIVER_AT, SET_INVITE, dayPath } from './model';
 import type { TideDay } from './model';
-
-const minutesNow = (): number => {
-  const d = new Date(now());
-  return d.getHours() * 60 + d.getMinutes();
-};
+import { useMinutes } from './useMinutes';
 
 export default function Widget(): ReactElement {
   const me = useMe();
@@ -21,11 +17,7 @@ export default function Widget(): ReactElement {
   const { docs } = useCollection<Partial<TideDay>>(DAYS);
   const [deliverAt] = useMySetting<string | null>(SET_DELIVER_AT, null);
   const [invite] = useMySetting<boolean>(SET_INVITE, true);
-  const [minutes, setMinutes] = useState(minutesNow);
-  useEffect(() => {
-    const timer = setInterval(() => setMinutes(minutesNow()), ROLLOVER_CHECK_MS);
-    return () => clearInterval(timer);
-  }, []);
+  const minutes = useMinutes();
   const partnerName = partner?.name ?? 'Your partner';
   const state = useMemo(() => widgetState({
     days: docs.filter((d) => d.data).map((d) => normDay(d.id, d.data)), me: me.id, partner: partner?.id ?? null, partnerName, today,

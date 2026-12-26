@@ -346,7 +346,7 @@ export const COMFORT = {
   private: 'Everything on this page is yours alone. Your partner has their own.',
   notifyHeading: 'Notifications from the Sandbar',
   notifyFooter:
-    "The Sandbar sends at most three a day, and never a reminder. Quiet hours and push live in the app's settings.",
+    "At most three of these a day, and never a reminder. Turn games tell you about your move themselves. Quiet hours and push live in the app's settings.",
   decksHeading: 'Decks and packs',
   decksBody: 'Switch themed packs on or off. Progress is the same on both phones.',
   shared: 'Shared',
@@ -366,8 +366,8 @@ export const NOTIFY_ROWS: readonly { key: 'turn' | 'waiting' | 'reveal' | 'invit
   { key: 'turn', label: 'Your move', help: "When it's your go in a turn game.", fallback: true },
   { key: 'waiting', label: 'Bubbles waiting', help: 'One heads-up a day that something has been left for you.', fallback: true },
   { key: 'reveal', label: 'Ready to pop', help: "When you've both answered and the reveal is ready.", fallback: true },
-  { key: 'invite', label: 'Evening invites', help: 'When your partner starts a Moonpath evening.', fallback: true },
-  { key: 'vague', label: 'Keep them vague', help: 'Notifications say only "Something is waiting on the Sandbar".', fallback: false },
+  { key: 'invite', label: 'Invites', help: 'When your partner opens a live round or a Moonpath evening.', fallback: true },
+  { key: 'vague', label: 'Keep them vague', help: 'The ones above say only "Something is waiting on the Sandbar".', fallback: false },
 ];
 
 // ---- Widget and feed ------------------------------------------------------------------------------

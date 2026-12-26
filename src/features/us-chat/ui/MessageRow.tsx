@@ -158,14 +158,14 @@ export const MessageRow = memo(function MessageRow({
   const quoted = reply ? <Quote r={reply} live={original} author={reply.by === me.id ? me : partner} onJump={() => actions.jump(reply)} /> : null;
 
   return (
-    <div className={cx('relative px-3', last ? 'pb-2.5' : 'pb-0.5')}>
+    <div className={cx('relative px-[12px]', last ? 'pb-2.5' : 'pb-0.5')}>
       {flash ? <span key={flash} aria-hidden="true" className="us-chat-flash pointer-events-none absolute inset-0" style={reduced ? { opacity: 0.8 } : undefined} /> : null}
       <span ref={glyph} aria-hidden="true" className="absolute left-3 top-1/2 grid size-9 place-items-center rounded-pill bg-primary text-primary-ink opacity-0" style={{ transform: 'translateY(-50%) scale(0.5)' }}>
         <CornerUpLeft className="size-5" strokeWidth={2.6} />
       </span>
       <div
         ref={slider} role="article" tabIndex={0} data-mine={mine} aria-label={ariaLabel(d, mine ? 'You' : author?.name ?? 'Your partner', clock, labels)}
-        className={cx('group relative flex touch-pan-y select-none items-end gap-1.5 rounded-card outline-offset-2 [-webkit-touch-callout:none]', mine && 'flex-row-reverse')}
+        className={cx('group relative flex touch-pan-y select-none items-end gap-[6px] rounded-card outline-offset-2 [-webkit-touch-callout:none]', mine && 'flex-row-reverse')}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onKeyDown={key}
         onContextMenu={(e) => {
           if ((e.target as Element).closest('a')) return;
@@ -179,7 +179,7 @@ export const MessageRow = memo(function MessageRow({
           e.stopPropagation();
         }}
       >
-        {mine ? null : <span className={cx('w-6 shrink-0', line && 'mb-6')}>{showAvatar ? <OtterAvatar look={partner?.otter} size={24} animated={false} /> : null}</span>}
+        {mine ? null : <span className={cx('w-[24px] shrink-0', line && 'mb-6')}>{showAvatar ? <OtterAvatar look={partner?.otter} size={24} animated={false} /> : null}</span>}
         <motion.div
           className={cx('flex min-w-0 max-w-[82%] flex-col', mine ? 'items-end' : 'items-start')}
           style={{ transformOrigin: mine ? '100% 100%' : '0% 100%' }}
@@ -202,7 +202,7 @@ export const MessageRow = memo(function MessageRow({
         <button
           type="button" aria-label="Message actions" aria-haspopup="dialog" onClick={() => actions.menu(msg)}
           className={cx(
-            'grid size-11 shrink-0 place-items-center self-center rounded-pill text-ink-2 transition-opacity active:bg-surface-2 focus-visible:opacity-100',
+            'grid size-[44px] shrink-0 place-items-center self-center rounded-pill text-ink-2 transition-opacity active:bg-surface-2 focus-visible:opacity-100',
             open ? 'opacity-100' : 'pointer-events-none opacity-0 group-focus-visible:opacity-100',
           )}
         >

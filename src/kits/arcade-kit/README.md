@@ -97,7 +97,7 @@ When a context can no longer be honoured the run counts as free and `outcome.cou
 ```ts
 createChallenge(input: ChallengeInput): Promise<ChallengeView>   // ChallengeError: not-paired | not-duel | too-many | not-found | not-allowed
 callChallenge(id)  withdrawChallenge(id): Promise<void>          // stop chasing early; take back an unanswered one
-markChallengeSeen(id)  markDailySeen(raftDay): void              // the reveal component does the first by itself
+markChallengeSeen(id)  markDailySeen(raftDay): void              // the kit's reveals do this; a reveal of your own must call it
 useChallenge(id), useOpenChallenges({ gameId? }): ChallengeView | ChallengeView[]
 challengeLink(view)  dailyLink(view): string                     // ready for nav.go() and notify links
 useDaily(raftDay?): DailyView | undefined        useShoreline(limit = 30): ShorelineDay[]
@@ -125,15 +125,17 @@ return <Resolve mine={plan.mine} theirs={plan.theirs} />;        // theirs is un
 
 ### Live rounds
 ```ts
-useVersusLink<E, V>({ gameId, variantId, bestOf?: 1 | 3 | 5, rulesVersion? }): VersusLink<E, V>
+useVersusLink<E, V>({ gameId, variantId, bestOf?: 1 | 3 | 5, rulesVersion?, soloRuns? }): VersusLink<E, V>
 ```
 
-Show `<LiveLobby link={link} />` while `status` is `idle`, `waiting` or `ended`; otherwise the board in an `ArcadeShell`
+Show `<LiveLobby link={link} subtitle="Swell Duel" />` (without `subtitle` it names the variant) while `status` is `idle`, `waiting` or `ended`; otherwise the board in an `ArcadeShell`
 with `link={link}`, which adds the countdown, the pause and "Holding your spot". `send` is exactly once and ordered inside
 a round, `publishView` is thinned to three a second, `finishRound` ends your half. The kit records the series result.
 
 When the partner goes after you have finished, there is no board to continue: the overlay offers "Count mine as a solo dip"
 instead of "Continue solo", keeps the score as a free run, moves the link to `ended`, and does not call `onContinueSolo`.
+Pass `soloRuns: false` when a round is not a whole run of `variantId`: then nothing played on the link is ever submitted
+as a run (a board finished after "Continue solo" included), and that button is not offered.
 
 ### Components
 `ArcadeLobby`, `ArcadeShell`, `Hud`, `ResultsScreen`, `ResultCard`, `ChallengeButton`, `ChallengeBanner`, `ChallengeReveal`,
@@ -165,7 +167,7 @@ All collections are written by the kit alone.
 | `arcade-kit.challenges` | `<id>` | the header: game, seed, style, note, status, winner, scores, payDay, pearl, payout, seen |
 | `arcade-kit.entries` | `<challenge>.<member>` | chase entries with their try count |
 | `arcade-kit.sealed` | `<scope key>.<member>` | `{ v, at }` or `{ void: true, at }`; the server hides it until both sides exist |
-| `arcade-kit.daily.<YYYY>` | `<raft day>` | the day's pick, then `both`, `pairScore`, `scores`, `kept` (comfort and lateness for a replay) |
+| `arcade-kit.daily.<YYYY>` | `<raft day>` | the day's pick, then `both`, `pairScore`, `scores`, `kept` (comfort and lateness for a replay), `seen` (who has opened it) |
 | `arcade-kit.weeks` | `<week>.<member or raft>` | `{ knots }` or `{ together }` |
 | `arcade-kit.rivalry` | `<game>.<member or raft>` | `{ wins }` or `{ ties, coop }` |
 | `arcade-kit.outcomes` | `<key>` | which contests have been counted; `pearl-<day>` names the duel that brought that day's Pearl |
@@ -176,7 +178,9 @@ All collections are written by the kit alone.
 
 A best set by a sealed run carries `hold` (`d.<day>` or `c.<id>`) and, when there was one, `prev`: the best before it.
 Until that pair opens, `useBests` gives the partner `prev` (or nothing) and `useGhost` gives no ghost of it. The next
-best in an open run drops both fields. Read bests through `useBests`; it already applies this.
+best in an open run drops both fields. Read bests through `useBests`; it already applies this. It
+also holds the best back until I have opened that reveal (`seen`), for at most three days; `DailyView.unopened` says the
+same of a day.
 
 A best from a free run may be put into a blind duel with the next tap, so it is not told to the partner while its player is
 on the results: the document carries `until` (at most ten minutes) and `before`, and `useBests` shows the partner `before`
@@ -189,10 +193,14 @@ server. The channel `arcade-kit.vs.<game>` carries live traffic.
 ## Differences from the spec
 
 **Additions.** `retryRun`, `markDailySeen`; `ArcadeShell` also takes `onRestart` (a "Dip again" row for free runs),
-`onContinueSolo`, `onSaveForLater` and `saved`; `VersusLink.solo`; `DailyView.split` and `mixedRules`.
+`onContinueSolo`, `onSaveForLater` and `saved`; `VersusLink.solo`; `DailyView.split`,
+`mixedRules` and `unopened`; `soloRuns` for a link; `LiveLobby` `subtitle`.
 
 **Boards that save themselves.** `<ArcadeShell saved>` leaves without a question (a live round still asks) and drops
 "Applies to your next dip." from the comfort row. Use it for a jigsaw or a sketchbook, not for a scored run.
+
+**Overlays.** `[data-testid="ak-shell"]` is in the page exactly while a game is on screen, and the HUD slot in it carries
+`data-keep-clear`: anything the app floats over a game should stay off it.
 
 **Lobby.** The Bests section is left out for a game without variants.
 

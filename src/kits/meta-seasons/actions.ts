@@ -17,9 +17,10 @@ import type { AlmanacSettings, NoticeInput, YourDay } from './types';
 export const ANSWER_MAX = 280;
 export const NOTE_MAX = 500;
 
-/** Notices never hold up what the person just did. */
+/** Notices never hold up what the person just did. Season news is dropped, not kept for later, while one of us is ashore. */
 export async function send(core: Core, n: Omit<NoticeInput, 'moduleId'>): Promise<void> {
   try {
+    if (n.cls === 'app' && core.ports().hold?.(n.kind)) return;
     await core.ports().notify?.({ ...n, moduleId: 'meta-seasons' });
   } catch (e) {
     console.warn('[almanac] a notice was not sent', e);

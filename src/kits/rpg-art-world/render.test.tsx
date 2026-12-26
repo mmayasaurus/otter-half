@@ -168,7 +168,7 @@ describe('SnarlFigure', () => {
   const knots: KnotView[] = [{ need: 'soaked', untied: false, by: 'a' }, { need: 'lit', untied: true, by: 'b' }, { need: 'any', untied: false, by: 'either' }];
 
   it('holds 12, 8 and 4 pieces, and lets the others drift off', () => {
-    for (const id of [...SNARL_IDS, 'misfile']) {
+    for (const id of [...SNARL_IDS, 'nothing']) {
       const at = (phase: number): SVGSVGElement => show(<SnarlFigure key={id} snarlId={id} phase={phase} knots={knots} windUpIn={3} />);
       const held = (svg: Element): number => svg.querySelectorAll('[data-outer="held"]').length;
       expect(held(at(0))).toBe(12);
@@ -239,7 +239,7 @@ describe('NpcPortrait', () => {
   it('gives each local their own look, the same on both phones', () => {
     const html = (id: string): string => show(<NpcPortrait key={id} npcId={id} decorative />).outerHTML;
     const locals = FOLK_IDS.flatMap((f) => TIERS.map((n) => html(`folk-${f}-${n}`)));
-    expect(new Set(locals).size).toBe(20);
+    expect(new Set(locals).size).toBe(FOLK_IDS.length * 4);
     expect(html('npc-fennel-bowline')).toBe(html('npc-fennel-bowline'));
   });
 
@@ -515,7 +515,7 @@ describe('every component', () => {
     const ends = (mood: LooseEndMood): ReactNode => ['ravels', 'squalls', 'dawdles', 'tin-things'].map((f) => <LooseEnd key={f + mood} defId={f} family={f} tier={2} mood={mood} marks={MARKS} />);
     for (const [name, figures] of [
       ['tangled', ends('tangled')], ['wary', ends('wary')], ['winding-up', ends('winding-up')], ['settled', ends('settled')],
-      ...[...SNARL_IDS, 'misfile'].flatMap((id) => [0, 3].flatMap((windUpIn) => [false, true].map((staggered) =>
+      ...[...SNARL_IDS, 'nothing'].flatMap((id) => [0, 3].flatMap((windUpIn) => [false, true].map((staggered) =>
         [`${id} ${windUpIn} ${staggered}`, <SnarlFigure key={id} snarlId={id} phase={0} knots={[]} windUpIn={windUpIn} staggered={staggered} />] as const))),
     ] as const) {
       for (const weather of WEATHER_IDS) {
@@ -584,7 +584,7 @@ describe('WorldArtGallery', () => {
     for (const level of [1, 2, 3, 4, 5]) open({ view: 'Ropewalk', level });
     for (const view of ['Mooring', 'Fray', 'Pair', 'Fields']) open({ view });
     expect(all('main')).toHaveLength(1);
-    // The one deliberate unknown family, drawn beside the others, is mentioned to developers.
-    expect(noise.filter((n) => !n.includes('ravels-of-old'))).toEqual([]);
+    // The deliberate unknowns, a family, a Snarl and a person, are mentioned to developers.
+    expect(noise.filter((n) => !/ravels-of-old|nobody/.test(n))).toEqual([]);
   });
 });

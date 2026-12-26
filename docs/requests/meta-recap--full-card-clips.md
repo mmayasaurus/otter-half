@@ -8,3 +8,8 @@ reactions. At 390 px the names under the reactions are cut off at the lower edge
 `node scripts/play.mjs meta-recap` and look at `.shots/meta-recap/06-the-page-in-the-logbook.png`.
 
 **Workaround in place:** none. Every line the report sends is within the documented limits.
+
+## Answer (meta-keepsakes owner)
+
+**Already there.** `KeepsakeCardView` at `size="full"` uses `overflow-clip` on a 4:5 box, so 4:5 is the smallest height and a
+page with much to say grows. Over 260 characters it is also set a little smaller. Read in `components.tsx`, not measured again.

@@ -11,20 +11,21 @@ const STILL_MS = 700;
 export const speedFactor = (speed: Speed): number => (speed === 'off' ? 1 : speed);
 
 /**
- * The commits a run is made of: the trailing records not made by me, from the run's first commit on. When core had to cut
- * the run (or gives no `from`) they are taken until their events add up, or as the whole block.
+ * The commits a run is made of: the trailing records not decided by me, from the run's first commit on. A move the table
+ * played for me (`auto`) counts as part of theirs: it travels in the same write, and I have not seen it either. When core
+ * had to cut the run (or gives no `from`) they are taken until their events add up, or as the whole block.
  */
-export function unseenRecords<T extends { n?: number; by: string; events: unknown[] }>(
+export function unseenRecords<T extends { n?: number; by: string; events: unknown[]; auto?: boolean }>(
   all: T[], me: string, run: { from?: number; events: unknown[]; truncated: boolean },
 ): T[] {
+  const mine = (r: T): boolean => r.by === me && r.auto !== true;
   const first = run.truncated ? undefined : run.from;
   if (first !== undefined) {
-    const mine = all.findLastIndex((r) => r.by === me);
-    return all.slice(mine + 1).filter((r) => (r.n ?? 0) >= first);
+    return all.slice(all.findLastIndex(mine) + 1).filter((r) => (r.n ?? 0) >= first);
   }
   let from = all.length;
   let events = 0;
-  while (from > 0 && all[from - 1]!.by !== me && (run.truncated || events < run.events.length)) {
+  while (from > 0 && !mine(all[from - 1]!) && (run.truncated || events < run.events.length)) {
     from -= 1;
     events += all[from]!.events.length;
   }

@@ -562,8 +562,8 @@ All additive; no sketched name changed meaning.
 
 ## 4. Rules and mechanics
 
-Throughout: `me` and `partner` are member ids; `S(m)` is the set `session.sealed[m] ?? []`; `W(m)` is
-`session.watched[m] ?? []`; `N = steps.length`; `ALL = {0 .. N-1}`.
+Throughout: `me` and `partner` are member ids; `S(m)` is the set of steps in `session.sealed[m]`, `W(m)` the one in
+`session.watched[m]` (empty when missing; stored as in 5.1); `N = steps.length`; `ALL = {0 .. N-1}`.
 
 ### 4.1 Session lifecycle and status
 
@@ -637,8 +637,9 @@ Counting untouched sessions I created stops a stack of empty sessions. Sort orde
    Reject `invalid` if `JSON.stringify(entry).length > MAX_ENTRY_BYTES`.
 4. One optimistic batch:
    - `set party-play-kit.entries/<sid>.<step>.<me>` = entry, `{ sealed: '<sid>.<step>' }`
-   - `merge party-play-kit.sessions/<sid>` = `{ sealed: { [me]: sortedUnique(S(me) ∪ {step}) } }`
-   Each member only ever writes its own key of `sealed`, so the two phones cannot overwrite each other.
+   - `merge party-play-kit.sessions/<sid>` = `{ sealed: { [me]: { '<step>': true } } }`.
+   Each member only ever writes its own key of `sealed`, and each step is a key of its own inside it. So neither the two
+   phones, nor two seals in one tick, nor two devices of one member can overwrite each other.
 5. Notify (4.12): `waiting` if, before this seal, `S(me) \ S(partner)` was empty and `step ∉ S(partner)`
    (the first thing of mine in this session the partner has not matched); `reveal` if, after this seal,
    `S(me) = S(partner) = ALL` (every step is now revealed and the partner sealed first).
@@ -680,22 +681,23 @@ Progress is private until I have answered everything.
 
 1. No entry: resolve. `partnerSealed`: reject `too-late`. Offline or `delivery === 'queued'`: reject
    `offline` (a queued write cannot be recalled safely; the game shows "Back online to change it").
-2. `db.del(entries, id, { ifRev: myDoc.rev })`. `ConflictError` (the reveal changed the document first)
-   rejects `too-late`; the reveal stands and plays.
-3. Guard against a server that reveals without bumping the revision: after a successful delete, if the
+2. One batch: `del entries/<id>` with `{ ifRev: myDoc.rev }` and `merge sessions/<sid>` =
+   `{ sealed: { [me]: { '<step>': null } } }`. `ConflictError` (the reveal changed the document first) rejects
+   `too-late`; the reveal stands and plays. `offline` can also mean that the server did it and the answer got lost;
+   the round stays playable either way.
+3. Guard against a server that reveals without bumping the revision: after a successful batch, if the
    partner's entry for this step is present and unlocked in the cache, immediately re-create my entry with
-   the same data and seal key and reject `too-late`.
-4. Otherwise `merge sessions/<sid>` = `{ sealed: { [me]: S(me) \ {step} } }`.
+   the same data and seal key, put the step back in `sealed`, and reject `too-late`.
 
 `per-session` before commit: `unseal()` just removes the step from my draft (works offline, always allowed).
-After commit it follows steps 1 to 4 on the pack; on success the pack's entries except this step are written
+After commit it follows steps 1 to 3 on the pack; in the same batch the pack's entries except this step are written
 back to the draft and `sealed[me]` becomes `[]`.
 
 Entries are never modified after a reveal.
 
 ### 4.6 Reveal and watched
 
-- `markWatched()` on a step: `merge sessions/<sid>` = `{ watched: { [me]: sortedUnique(W(me) ∪ {step}) } }`.
+- `markWatched()` on a step: `merge sessions/<sid>` = `{ watched: { [me]: { '<step>': true } } }`.
   It is a no-op unless the step is revealed. `useSession().markWatched()` with no argument marks every
   revealed step (used by per-session reveals and "skip to summary").
 - A game plays its reveal animation when `revealed && !watched` and calls `markWatched` from the reveal's
@@ -814,11 +816,13 @@ Test table (must pass exactly):
    key even if they finish on different days.
 5. **Shells and Bond XP.** For each member `p` to pay — `me` if `me ∈ participants`; every participant for a
    one-phone session — and `tier !== 'none'`:
-   `rewards.grant({ feature: moduleId, reason: 'party.finish.' + tier, shells, xp, key: 'party:' + T + ':' + p })`.
+   `rewards.grant({ feature: moduleId, reason: gameTitle(moduleId), shells, xp, key: 'party:' + T + ':' + p })`.
+   The `reason` is what people read in the toast and in the wallet. For a quiet target, or a module the catalog does
+   not know, it is `A round on the Sandbar`.
 6. **Pair Pearl.** If `participants.length === 2` and `tier !== 'none'`:
-   `rewards.grant({ feature: moduleId, reason: 'party.pair', pearls: 1, key: 'party:pair:' + day })`.
+   `rewards.grant({ feature: moduleId, reason: 'First game together today', pearls: 1, key: 'party:pair:' + day })`.
 7. **Co-op Pearl.** If `outcome.kind === 'coop'`, two participants, and `stars === 3 || best === true`:
-   `rewards.grant({ feature: moduleId, reason: 'party.coop', pearls: 1, key: 'party:coop:' + day })`.
+   `rewards.grant({ feature: moduleId, reason: 'Brilliant teamwork', pearls: 1, key: 'party:coop:' + day })`.
 8. **Receipt.** `merge finishes/T` = `{ moduleId, session: <true if a play-kit session>, day, at, pearls:
    { pair?: 1, coop?: 1 } (only keys actually granted now), members: { [me]: result } }` where `result =
    { shells, bondXp, capped }` from step 5 (`capped` = granted Shells or XP below requested). The receipt is
@@ -843,7 +847,8 @@ Test table (must pass exactly):
     `'party:' + T + ':feed'` (so two phones post once). If `input.feed === undefined`, post the automatic
     moments of 7.3. Always attempt the first-play line with key `'party:first:' + moduleId`.
 12. **Keepsake.** `saveKeepsake(input.keepsake, { id: 'k.' + T, quiet: target.quiet })` — a deterministic id,
-    so two phones save one keepsake.
+    so two phones save one keepsake. Then `merge finishes/T` = `{ kept: true }`; if that is already set, the step is
+    skipped, so a keepsake taken off the shelf before the partner finishes stays off.
 13. **Handoff.** If `target.launch`: `set party-play-kit.handoffs/<playlistId>.<stepIndex>` =
     `{ moduleId, summaryLine: input.summaryLine ?? 'Played ' + gameTitle(moduleId), outcome, at }`.
 14. **Session.** If `T` is a play-kit session and `finishedAt` is unset: merge `{ finishedAt: at, summary }`
@@ -885,6 +890,11 @@ lets a game override the two automatic texts. Text must be at most 100 character
 (`PartyError('copy')` otherwise). Games built on the Match kit do **not** call `notifyPartner('turn')`: the
 Match kit already sends and clears turn notices.
 
+**The recipient's switches come first.** The Sandbar keeps them in `party-sandbar.notifyPrefs/<recipientId>` (its spec,
+4.11). The kit loads that collection before every send. `false` under a kind (`turn`, `waiting`, `reveal`, `invite`) means
+the notice is not sent and costs no allowance; `vague: true` means it goes out as for a quiet target. Missing means on,
+and not vague. Turn notices of the Match kit do not pass through here.
+
 Every send goes through one pure decision, `budgetDecision(ledger, moduleId)`:
 
 - The ledger is my private document `party-play-kit.outbox/<day>.<me>` = `{ sent: { [moduleId]: { kind, at } } }`
@@ -925,7 +935,8 @@ calls `notify.clear('party:' + moduleId + ':' + me)` once per transition to empt
 - `pl` matches `^[A-Za-z0-9._-]{1,40}$`; `ps` is an integer 0–49;
 - `ret` is at most 200 characters, starts with a single `/` (not `//`), and matches `^[A-Za-z0-9._~/%-]+$`;
 - `f`, if present, keeps only: `depth` (two integers 1–4, low ≤ high), `moods`, `categories`, `packs`
-  (arrays of at most 20 strings of at most 40 characters), `minutesMax` (1, 3 or 10), `include` (booleans).
+  (arrays of at most 20 strings of at most 40 characters), `minutesMax` (1, 3 or 10), `include` (booleans, and
+  `'partner'` for `custom`).
 
 `launch` is set on the entry only when `pl`, `ps` and `ret` are all present and valid. `usePartyEntry()`
 matches `useNav().match('/go/:blob')`; `usePartyLaunch()` returns `usePartyEntry()?.launch ?? null`.
@@ -935,11 +946,15 @@ matches `useNav().match('/go/:blob')`; `usePartyLaunch()` returns `usePartyEntry
 `ensureHandoffSession(launch, make)`:
 
 1. `db.load` sessions. If the handoff session exists, return it (join).
-2. If my member id sorts before my partner's (plain string comparison), or there is no partner: I am the
+2. Offline: give the connection 2.5 seconds to open, or no time at all when the device reports no network, then reject
+   `offline`. The game offers to skip the stage. This comes before any dealing: `make()` would count the cards as seen
+   for a session that cannot be created.
+3. If my member id sorts before my partner's (plain string comparison), or there is no partner: I am the
    dealer. Call `make()`, then `createSession({ ...made, id, launch })`. On conflict, return the existing one.
-3. Otherwise wait up to 4 seconds for the document to appear (subscription, not polling). If it appears,
-   return it. If not, act as the dealer (step 2); the compare-and-set keeps a single winner.
-4. Offline: reject `offline`. The game offers to skip the stage.
+4. Otherwise wait up to 4 seconds for the document to appear (subscription, not polling). If it appears,
+   return it. If not, act as the dealer (step 3, after step 2 once more); the compare-and-set keeps a single winner.
+
+Calls for the same stage on one phone share one run, so an effect that runs twice deals once.
 
 ### 4.14 Catalog availability
 
@@ -956,7 +971,8 @@ starts with `/f/`. It writes `party-play-kit.keepsakes/<id>` with `id = opts.id 
 `createdAt = now()`; if a document with that id already exists it is returned unchanged (idempotent). Unless
 `opts.announce === false` or `opts.quiet`, it posts `added "{title}" to the shelf` with key
 `'party:keepfeed:' + moduleId + ':' + day.today()` — at most one shelf line per game per day. It increments
-`_party` `n.<me>.keepsakes`. `heartKeepsake` merges `{ hearts: { [me]: true | null } }`. `useKeepsakes`
+`_party` `n.<me>.keepsakes`. With `opts.id` the document is created with `ifRev: 0` while online, and only the phone that
+created it counts and announces it; offline it is a queued merge. `heartKeepsake` merges `{ hearts: { [me]: true | null } }`. `useKeepsakes`
 returns newest first, filtered, default limit 200.
 
 **Story queue.** `add`: text trimmed and cut to 120 characters, rejected `invalid` when empty; if an untold
@@ -988,8 +1004,10 @@ All functions are pure and deterministic in `seed`.
   5. If `guess === truth` and `next() >= 0.15`, move it by one unit of its rounding step in the direction of
      the sign of `u` (up when `u` is 0). So Barnacle is exactly right about 15% of the time at most.
 - `knows(seed, difficulty)`: `next() < [0.85, 0.60, 0.35][difficulty - 1]`.
-- `line(kind, seed)`: `pick(seed + ':' + kind, LINES[kind])` from the bundled lines (6.2). Games vary the seed
-  per step (`session.seed + ':' + step`) so consecutive lines differ.
+- `line(kind, seed)`: from the bundled lines (6.2). When the seed ends in a step number (`session.seed + ':' + step`,
+  as games should write it), the kind's lines are shuffled once per round from the part before the number and dealt in
+  order, so a round hears nothing twice until all have been used. Any other seed is a plain
+  `pick(seed + ':' + kind, LINES[kind])`.
 
 ### 4.17 Housekeeping
 
@@ -999,7 +1017,9 @@ operations:
 
 1. Sessions with status `finished` or `archived` whose `updatedAt` is more than `RETAIN_DAYS` old: delete.
 2. Entry, pack and draft documents **authored by me** whose session is missing or matches rule 1: delete.
-3. Finishes documents with `session: true` whose `at` is more than `RETAIN_DAYS` old: delete. Receipts for
+3. Finishes documents with `session: true`: delete together with their session (rule 1), or when the session is
+   missing and `at` is more than `RETAIN_DAYS` old. Never before the session: a round still listed can be reopened, and
+   without its receipt it would pay again. Receipts for
    Match kit and Live kit targets are kept forever (they are the only guard against re-finishing an old
    match opened from history).
 4. Handoff documents more than 14 days old: delete.
@@ -1041,8 +1061,10 @@ interface StoredSession<Cfg = unknown, Step = unknown, Sum = unknown> {
   setting: 'together' | 'apart';
   seed: string; config: Cfg; steps: Step[];           // immutable after creation
   quiet?: true; autoNotify?: false; launch?: PartyLaunch;
-  sealed: Record<string, number[]>;                    // each member writes only its own key
-  watched: Record<string, number[]>;                   // each member writes only its own key
+  // Each member writes only its own key, and inside it one key per step: { [member]: { "0": true } }.
+  // A list appears only where a whole set is written at once (a committed pack). PartySession has lists for both.
+  sealed: Record<string, number[] | Record<string, true>>;
+  watched: Record<string, number[] | Record<string, true>>;
   finishedAt?: number; summary?: Sum;                  // first finisher
   withdrawnAt?: number;                                // creator, compare-and-set
 }
@@ -1078,6 +1100,7 @@ interface FinishDoc {
   day: string; at: number;                             // anchor: first finisher's local day and time
   pearls?: { pair?: 1; coop?: 1 };                     // shared Pearls actually granted
   members: Record<string, { shells: number; bondXp: number; capped: boolean }>;
+  kept?: true;                                         // the keepsake has been saved once (4.11 step 12)
 }
 ```
 
@@ -1189,7 +1212,8 @@ Tone-setting examples (original; the builder writes the rest):
 
 Default notification titles and bodies (4.12), `matchLine` templates (4.9), `STAMP_LABELS`
 (`Funniest`, `Sweetest`, `Most unhinged`), feed templates (7.3), the handoff fallback line
-(`Played {title}`). All in one file so tone can be tuned in one place.
+(`Played {title}`) and what a reward is for (4.11: `First game together today`, `Brilliant teamwork`,
+`A round on the Sandbar`). All in one file so tone can be tuned in one place.
 
 ---
 
@@ -1214,7 +1238,7 @@ daily caps on top.
 | Co-op Pearl | 1 Pearl | co-op outcome with three stars or a new best, two participants; first of the anchor day | `party:coop:<day>` |
 
 Both players of a versus game earn the same tier. Skipping every card earns the same as answering every
-card. Reason codes are `party.finish.<tier>`, `party.pair`, `party.coop`. The 10 Bond XP for a finished deck are
+card. The `reason` of each grant is a phrase for people (4.11 steps 5 to 7), never a code. The 10 Bond XP for a finished deck are
 granted by `party-deck-kit`, not here (4.11).
 
 ### 7.2 Notifications
@@ -1490,4 +1514,10 @@ already built.
 - **3.12 items 6 and 7:** what a game does when a dealt card comes to rest, and what ending early means. The kit's
   behaviour is unchanged.
 - **3.11:** the examples no longer read `card` from a `resting` result, and use the mode `party-rather` really has.
+- **4.3, 4.5, 4.6, 5.1:** one key per step in `sealed` and `watched`. With lists, two seals in one tick or on two devices
+  of one member lost a step, and the round could never be finished. As built.
+- **4.11 step 12, 4.13, 4.15, 4.16, 4.17 rule 3, 5.3:** `kept`, no dealing without a connection, one announcement per
+  keepsake, host lines without repeats, and a receipt that never goes before its session. As built.
+- **4.12:** the recipient's switches from the Sandbar's Comfort screen. As built.
+- **4.11 steps 5 to 7, 6.3, 7.1:** the reasons of rewards are words. They used to be codes, and the app showed them.
 - **11.2, 11.4:** file names, the kit's own two-phone script, and the platform assumptions as they turned out.

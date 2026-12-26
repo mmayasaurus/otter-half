@@ -6,10 +6,11 @@ import { activity } from '@/core/services';
 import { isKnownFind, recordFind } from '@/kits/word-kit';
 import type { Dictionary } from '@/kits/word-kit';
 import { raftDayKey, wordMoment } from '@/kits/word-duo-kit';
-import { coopRating, finalScores, summarise } from '@/kits/word-tiles-kit';
+import { coopRating, finalScores } from '@/kits/word-tiles-kit';
 import type { CoopRating, ScoredMove, TileState } from '@/kits/word-tiles-kit';
 import { BIG_TURN, COLL, MODULE, RAFT_ROW, SOLO_LOG_ROWS } from '../config';
 import { copy } from '../data/copy';
+import { resultFrom, storyOf } from '../game/defs';
 import { soloLogRow, soloOutcome } from '../game/solo';
 import type { SoloDoc, SoloLogDoc } from '../game/solo';
 import type { GameView } from '../game/view';
@@ -93,25 +94,15 @@ export async function reportPartnerMove(o: {
   const { kind, id, scored, after, partnerName } = o;
   const main = scored.words[0]?.word.toUpperCase();
   if (o.before.moveAt !== null && raftDayKey(o.before.moveAt) === raftDayKey()) await quietly('the shared day', o.markToday);
-  if (after.phase === 'over') await quietly('the result', () => postResult(o));
+  // The Match kit tells the feed how a game ended, but it keeps quiet about a Build below par. That raft counts too.
+  if (kind === 'coop' && after.phase === 'over' && resultFrom(after, o.par)?.winner === 'nobody') {
+    await quietly('the result', () => activity.post({
+      feature: MODULE, text: storyOf(after, o.par, scored.seat, partnerName), icon: '🪵', link: gameLink(kind, id), key: resultKey(kind, id), together: true,
+    }));
+  }
   if (main && scored.score >= BIG_TURN) {
     await wordMoment(MODULE, {
       type: 'milestone', key: `big:${id}:${o.before.index}`, feedText: copy.feed.big(main, scored.score), link: gameLink(kind, id), icon: '🌊',
-    });
-  }
-
-  function postResult({ after: state, par }: typeof o): Promise<unknown> {
-    const final = finalScores(state);
-    const top = summarise(state).bestPlay;
-    const best = top ? copy.feed.best(top.word.toUpperCase(), top.score) : '';
-    const [mine, theirs] = scored.seat === 0 ? final.scores : [final.scores[1], final.scores[0]];
-    const { feed } = copy;
-    const text = kind === 'coop' ? feed.built(final.shared ?? 0, partnerName, par, best)
-      : final.winner === 'draw' ? feed.drew(mine, partnerName, best)
-        : final.winner === scored.seat ? feed.won(mine, theirs, partnerName, best) : feed.lost(theirs, mine, partnerName, best);
-    return activity.post({
-      feature: MODULE, text, icon: '🪵', link: gameLink(kind, id), key: resultKey(kind, id),
-      ...(kind === 'coop' || final.winner === 'draw' ? { together: true } : {}),
     });
   }
 }

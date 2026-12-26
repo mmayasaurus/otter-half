@@ -228,6 +228,7 @@ export interface StepCardProps {
   altOn?: boolean; onAltChange?(on: boolean): void;    // controlled by StepDeck; uncontrolled otherwise
   onNext(): void; onSkip?(): void; onBack?(): void;
   otterPose?: OtterPose; otterFace?: OtterFace;        // from pet-otter-kit; default 'sit' / 'calm'
+  otterMemberId?: MemberId;                // + whose otter; default whoever holds the phone
   step?: { index: number; total: number };             // progress dots and "2 of 7"
   autoStart?: boolean;                     // default true: the ring starts 800 ms after the card appears
   autoAdvance?: boolean;                   // default false: call onNext 800 ms after the ring ends
@@ -248,6 +249,7 @@ export function StepDeck(props: {
   steps: StepDef[];
   safety?: 'breath' | 'stretch' | 'general';           // shows a compact SafetyNote above the first card
   autoAdvance?: boolean; keepAwake?: boolean; countAfterSec?: number; resumeKey?: string;
+  otterMemberId?: MemberId;                // + handed to every card
   renderExtra?(step: StepDef, index: number): React.ReactNode;    // fills StepCard children
   onDone(summary: DeckSummary): void;      // exactly once: last step finished, or the deck was left
   onExit?(): void;                         // shows a "Finish here" control when present
@@ -600,7 +602,7 @@ Recipes (gain values are each layer's default; frequencies in Hz):
 
 ### 4.6 `StepCard` and `StepDeck`
 
-- A card shows, top to bottom: progress dots and "2 of 7" (when `step` is given), a small otter (size 96) in
+- A card shows, top to bottom: progress dots and "2 of 7" (when `step` is given), my own otter (size 96) in
   `otterPose`, the title, the body, the alternative toggle (a chip reading `alt.label`; when on, the body is
   `alt.body` and the chip reads "Standard version"), the timer ring (when timed), the `children` slot, and in
   the footer: Back (when `onBack`), Skip (ghost, when `onSkip`) and Next (primary).
@@ -1002,4 +1004,6 @@ happens through `pet-rituals`' own play script.
 
 Corrections made in review, for anyone who has already built from this file.
 
+- 4.6: the otter on a step card is the person's own (`otterMemberId` names another); before, it was a plain one.
+- The scene has its night colours on a `<Screen night>` in the day theme as well.
 - 4.3: names the exact otter-kit scene for two solid otters (`raft-up`, `me-first`). `breath/floaters.tsx` already does this.

@@ -39,6 +39,8 @@ silent while a fork is undecided, where it would give a pick away.
 - The Waymarks button floats over the chart instead of sitting in the header, where it squeezed the title at phone width.
 - A note that opens on arrival unfolds by itself for its reader; the author, who knows what it says, only sees the open tag. The phone that opened the
   stop waits with walking in until the note is put away.
+- The practice chart belongs to chapter 90. The paying side of `rpg-save` only loads chapters up to the campaign's own, so the practice cache
+  hands out what you picked and none of its loot table. Real chapters do load there; `data.test.ts` covers a cache with loot.
 - `/dev` has no Ashore switch and no clock: Ashore is a platform setting, and "Let the wait pass" moves the stored times instead.
 
 ## Known gaps

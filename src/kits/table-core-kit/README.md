@@ -176,7 +176,10 @@ you build one, ask for the mark to go.
 `personalBest(records, { game, member, presetId })` is the best score with one preset, the lowest one where the row says
 `best: 'low'` (Golf). `stablePlayers(me, partner)` gives the seat order a match will use.
 `useResults({ game?, tag?, limit? })` gives finished matches, newest first; `headToHead(records, members?)` adds them up.
-`REACTIONS`, `RULE_NAME_IDEAS`, `ERROR_TEXT` are the shared texts.
+`REACTIONS`, `RULE_NAME_IDEAS`, `ERROR_TEXT`, `MESSAGES` are the shared texts.
+
+Who starts: a rematch looks at the match that has just ended, whether or not it was long enough to count: the loser
+starts, or after a draw or a duet the other seat. A new match looks at the newest result that counted.
 
 ### Testing a game
 
@@ -242,11 +245,6 @@ the same port for two phones inside a test, with latency, conflicts, lost answer
 
 ## Differences from the spec
 
-- **"Your turn" items (4.6):** withdrawing an item empties both inboxes, so it is only done when the mover has nothing
-  left to do, and the partner's own item is sent again if they still may move. A draw offer or a take-back request never
-  withdraws it. The spec's step list would have.
-- **Upkeep and lost answers:** `IndexDoc.chores` and the check after a lost answer are additions to 4.4 and 4.6.
-- **Notice `'granted'`:** the one who asked is told that the move is back. The spec only has `'declined'`.
 - **`last:` lookup:** who starts next also looks at duets, so the first seat alternates there too.
 - **Riders:** `verify`, `ghost` and `oops` are built and on. A seen move therefore gives `canUndo: 'ask'`, not `'no'`.
 - **`lastRun.steps`** records how many events each commit has, so `catchUp` holds only what I have not watched. Its key

@@ -153,7 +153,7 @@ function Center({ art }: { art: SnarlArt }): JSX.Element {
 const artOf = (snarlId: Id): { key: string; art: SnarlArt } => {
   const s = resolveSnarl(snarlId);
   if (!s) warnUnknown(snarlId.startsWith('center-') ? 'center' : 'snarl', snarlId);
-  return { key: s ?? 'any', art: (s && SNARLS[s]) || ANY_SNARL };
+  return { key: s ?? 'any', art: s ? SNARLS[s] : ANY_SNARL };
 };
 
 export function SnarlFigure(p: SnarlFigureProps): JSX.Element {

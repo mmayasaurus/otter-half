@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { go, useNav } from '@/core/nav';
-import { Button, EmptyState } from '@/core/ui';
+import { Button } from '@/core/ui';
 import { NpcPortrait, RegionBackdrop } from '@/kits/rpg-art-world';
 import { RpgGate, rpgLinks, useCampaign } from '@/kits/rpg-save';
 import { RpgNotice, RpgScreen } from '@/kits/rpg-ui';
@@ -24,11 +24,13 @@ function NoCampaign(): ReactNode {
 function Closed(): ReactNode {
   return (
     <RpgScreen title={say(T.title)} regionId="pebble-harbor" tint={TINT} back={rpgLinks.hub()}>
-      <div className="relative -mx-4 -mt-4 overflow-hidden px-4 pt-10 pb-6">
-        <span className="absolute inset-x-0 top-0 h-52" aria-hidden="true"><RegionBackdrop regionId="pebble-harbor" variant="camp" /></span>
-        <div className="relative">
-          <EmptyState icon={<NpcPortrait npcId="marigold-bilge" expression="huffy" size={128} />} title={say(T.title)} body={say(T.closed)} action={<Button size="lg" onClick={toMap}>{say(T.toMap)}</Button>} />
-        </div>
+      <div className="relative -mx-4 -mt-4 flex h-64 items-end justify-center overflow-hidden">
+        <span className="absolute inset-0" aria-hidden="true"><RegionBackdrop regionId="pebble-harbor" variant="camp" /></span>
+        <span className="relative"><NpcPortrait npcId="marigold-bilge" expression="huffy" size={176} /></span>
+      </div>
+      <div className="relative -mt-3 flex flex-col gap-5 rounded-card bg-surface p-5 text-center shadow-card">
+        <p className="font-display text-xl leading-snug font-semibold">{say(T.closed)}</p>
+        <Button size="lg" block onClick={toMap}>{say(T.toMap)}</Button>
       </div>
     </RpgScreen>
   );

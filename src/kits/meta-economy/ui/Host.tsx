@@ -28,6 +28,8 @@ import { useMeOrNull, useSolo } from './who';
 import './economy.css';
 
 const isHome = (path: string): boolean => path === '/' || path === '/purse';
+/** Games keep the screen to themselves, as with isBusyPath() of meta-onboarding: a pill waits for the next page. */
+const GAMES = /^\/f\/(arcade|table|party|word|rpg)-/;
 
 const undoToasts = new Map<string, () => void>();
 /** Take away the toasts whose purchase can no longer be taken back: undone, sealed, or a pouch opened meanwhile. */
@@ -240,14 +242,15 @@ function Host({ memberId }: { memberId: string }): ReactElement | null {
   }, [open]);
 
   const muted = quietLevel.current >= paid && !home;
+  const pills = !calm && !open && !GAMES.test(path);
   return (
     <>
       <ChipLayer />
       {recovering && <Recovery onDone={recovered} />}
-      {!calm && !open && bondWaits && !muted && (
+      {pills && bondWaits && !muted && (
         <Pill text={pillText(paid)} place={path} onPress={() => setOpen('bond')} />
       )}
-      {!calm && !open && newsWait && (
+      {pills && newsWait && (
         <Pill text={t('pill.unlock')} place={path} onPress={() => setOpen('unlocks')} />
       )}
       {!calm && open === 'bond' && bondWaits && (

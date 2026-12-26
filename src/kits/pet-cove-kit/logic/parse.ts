@@ -1,6 +1,6 @@
 // Reading stored documents defensively: a half-written or older document must never break a screen. Pure.
 import type { Doc } from '@/core/sdk';
-import type { CareDoc, CareItem, DayMark, ItemDoc, MemberState, MineState, NightDoc, PearlDoc, RaftSettings, WeekDoc } from '../types';
+import type { CareDoc, CareItem, DayMark, ItemCard, ItemDoc, MemberId, MemberState, MineState, NightDoc, PearlDoc, RaftSettings, WeekDoc } from '../types';
 import { isLocalDay } from './dates';
 import { isCareKind, isShareLevel } from './share';
 
@@ -41,6 +41,32 @@ function seated(item: CareItem, seats: ItemDoc['seats']): Pick<CareItem, 'accept
   const away = own.flatMap(([, s]) => (!s.in && typeof s.away === 'number' ? [s.away] : []));
   const archivedAt = item.archivedAt ?? (acceptedBy.length === 0 && away.length > 0 ? Math.max(...away) : undefined);
   return { acceptedBy, ...(archivedAt === undefined ? {} : { archivedAt }) };
+}
+
+/** The card of a shown item (spec 4.9). */
+export function cardOf(item: ItemCard): ItemCard {
+  return {
+    owner: item.owner, title: item.title, icon: item.icon, module: item.module,
+    ...(item.archivedAt === undefined ? {} : { archivedAt: item.archivedAt }), ...(item.prevIds?.length ? { prevIds: item.prevIds } : {}),
+  };
+}
+/** My partner's shown item as my phone knows it: read only, and only what its card says. */
+const shownItem = (card: ItemCard, id: string, createdAt: number): CareItem =>
+  ({ ...cardOf(card), id, createdAt, mode: 'mine-flagged', kind: 'goal', schedule: { kind: 'anytime' }, share: 'full' });
+
+export function toCard(doc: Doc<ItemCard>): CareItem | null {
+  const d = dataOf(doc);
+  if (!d || typeof d.owner !== 'string' || typeof d.title !== 'string' || typeof d.module !== 'string') return null;
+  return shownItem({ ...d, icon: typeof d.icon === 'string' ? d.icon : '', prevIds: Array.isArray(d.prevIds) ? d.prevIds : undefined }, doc.id, doc.createdAt);
+}
+/**
+ * Everything I may see: my own and the raft's items whole, my partner's only as cards. Versions before the cards kept a
+ * shown goal as one shared document; until its owner's phone has tidied it (settle), no more is read from it than a card.
+ */
+export function visibleItems(items: readonly CareItem[], cards: readonly CareItem[], me: MemberId | undefined): CareItem[] {
+  const own = items.map((i) => (i.owner === 'raft' || i.owner === me ? i : shownItem(i, i.id, i.createdAt)));
+  const known = new Set(own.map((i) => i.id));
+  return [...own, ...cards.filter((c) => c.owner !== me && !known.has(c.id))];
 }
 
 export function toNight(doc: Doc<NightDoc>): NightDoc | null {

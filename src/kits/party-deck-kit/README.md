@@ -63,14 +63,14 @@ useKnownDecks(): readonly Deck<unknown>[]   // every deck defined so far in this
 | `deal(n, filter?)` | The next 1 to 30 cards, recorded as seen. Can return fewer than `n`, never a duplicate or a resting card |
 | `resolve(ids)` | The same length and order as `ids`; what may no longer be shown is `{ source: 'resting' }` |
 | `remaining(filter?)`, `available(filter?)` | Fresh, and fresh plus repeatable. **Logic only: never show them**, a change would give a fence away |
-| `skip(id)` | Neither engaged: it comes back once, after everything fresh |
+| `skip(id, { quiet? })` | Neither engaged: it comes back once, after everything fresh. `quiet: true` puts the card back as if it had not been dealt: its id leaves the shared documents, a bottle reads as not found yet for its author, and only this phone remembers not to deal it straight back. For a pass that must leave no trace |
 | `heart(id, on)`, `saveForLater(id, on)`, `retire(id)`, `flag(id, why)` | What `CardMenu` calls |
 | `hearts.mine`, `hearts.ours`, `saved` | Sets of card ids |
 | `total`, `seen`, `progress`, `cycle` | Position in the tide. Approximate on purpose, and blind to fences |
 | `justCompletedCycle` | True until this partner has closed the ceremony |
 
 `DealFilter`: `{ depth?: [min, max]; moods?; minutesMax?: 1 | 3 | 10; categories?; packs?; include?: { custom?, ours?, wildcards?,
-saved? }; have?: Need[] }`. `include.ours` or `include.saved` deals from that pile alone. `have` says what the round can offer
+saved? }; have?: Need[] }`. `include.custom: 'partner'` leaves out bottles the dealing member wrote. `include.ours` or `include.saved` deals from that pile alone. `have` says what the round can offer
 (`'both-online'`, `'voice'`, `'drawing'`, `'camera'`); cards that need it are left out otherwise. Dive cards count towards no tide.
 
 `add` and `update` reject with `RangeError('too-short' | 'too-long' | 'too-many')`.
@@ -82,7 +82,7 @@ CardMenu({ deck, cardId, authorId?, onRetired? })   // pass authorId for source 
 ComfortPanel()                                      // never on a pass-the-phone screen
 PackShelf({ deck })
 DeckProgress({ deck, compact? })
-BottleEditor({ slot, editId?, onSaved? })           // slot = bottleSlot(deckId)
+BottleEditor({ slot, editId?, onSaved?, onDraft? }) // slot = bottleSlot(deckId); onDraft(fields) on every change, for a preview
 DeckCompleteCeremony({ deck, onClose })             // render while deck.justCompletedCycle
 ```
 
@@ -132,7 +132,7 @@ All documents live in `party-deck-kit.*`; no feature should read them.
 | `fenceUnion` | `u` | the same topics and kinds for both, under marks that carry no name |
 | `raft` | `tonight`, `facts`, `packs.<deck>` | shared settings |
 
-"Something's off" notes stay in this phone's IndexedDB under `party-deck-kit.flags`. The Warm switch is the platform's mutual
+"Something's off" notes stay in this phone's IndexedDB under `party-deck-kit.flags`, quietly skipped cards under `party-deck-kit.passed`. The Warm switch is the platform's mutual
 opt-in. A finished tide of 40 or more cards grants 10 XP and posts one feed line; nothing else is rewarded, posted or notified.
 
 Privacy is a promise of the interface: `privacy.test.ts` keeps the union and the opt-in in one file each. The bottle text and
@@ -140,8 +140,6 @@ the union are ordinary shared documents, so someone who inspects the database ca
 
 ## Differences from the spec
 
-- **`useKnownDecks`** is an extra export, asked for by the Sandbar (`docs/requests/party-sandbar--deck-registry.md`). It lists the
-  shared decks and those of every game whose code has loaded; a game nobody has opened since the page loaded is not in it.
 - **Cycle documents** have two more fields: `tail` (what the last dealt slot held, so that a wildcard and a bottle never sit side
   by side across two deals) and `quiet` (this deck finishes without a ceremony, so `decksCompleted` leaves it out).
 - **The reshuffle guard** is read from the seen entries of the finished tide, not from `last`: `last` moves with every deal, and
@@ -149,10 +147,6 @@ the union are ordinary shared documents, so someone who inspects the database ca
 - **Small pools.** When a filter leaves 20 cards or fewer, all of them can be among the last 20 dealt. Then a card may come back
   after half of the pool has had another turn, so that a round still gets the number of cards it asked for.
 - **Before the partner joins** a bottle waits: `deal` never washes one up for its own author while the Raft has one member.
-- **The ceremony's sentence** names the tide ("The second tide is in", "Tide 4 is in") and mentions bottles only when the deck
-  takes them and has some. The spec has one fixed sentence that promises bottles to every deck.
-- **Closing the ceremony** first lets the water run out (0.8 seconds, less with reduced motion). Only then does
-  `justCompletedCycle` turn false and `onClose` run. If its screen is left in between, it counts as seen.
 - **Bottle text** loses characters nobody can see (zero-width spaces and the like). A text of nothing else is too short.
 - **Loading.** `useResolved().cards` is empty until its status is `ready`. A deck is `loading` until this phone knows its Warm
   switch. The very first deal waits up to 1.2 seconds for the server's documents, so that a new phone does not repeat cards.
@@ -164,9 +158,6 @@ the union are ordinary shared documents, so someone who inspects the database ca
 - **Undo** of "Not for us" exists only in `CardMenu`; `DeckHandle.retire` is one-way, as specified.
 - **`PackShelf`** lays its rows out itself instead of using `ListRow`, so that a switch keeps its whole row as the target and the
   other states can wrap under the title.
-- **The bottle slot of Know Your Otter** keeps the id `party-know-you.questions` with four 40-character options. The kit's spec
-  renamed it to `.me` with other fields, while the game and its newer spec use the first form. A bottle under an id that no
-  deck has would never be dealt. The two specs need to agree: `docs/requests/party-deck-kit--know-you-bottle-id.md`.
 - **Very large text** (about 140% and up): the ceremony drops its otters so that the words fit, and the tag rows of `BottleEditor`
   become chips that wrap.
 - **`BottleEditor`** also refuses a 301st bottle in one deck, with its own message.

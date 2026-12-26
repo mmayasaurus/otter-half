@@ -14,7 +14,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
     await db.load(c);
     return db.list(c).map((d) => ({ id: d.id, data: d.data }));
   }, coll);
-  const inbox = async (page, text) => (await docs(page, 'core.inbox')).filter((d) => JSON.stringify(d.data).includes(text));
+  const idOf = (page) => (page === a ? pair.a.memberId : pair.b.memberId);
+  /** What waits for whoever holds this phone. */
+  const inbox = async (page, text) => (await docs(page, 'core.inbox')).filter((d) => d.data.to === idOf(page) && !d.data.readAt && JSON.stringify(d.data).includes(text));
   const moves = (page) => tid(page, 'play-area').getAttribute('data-moves').then(Number);
   /** What stands on the raft, without who is looking. */
   const raft = (page) => page.locator('[data-testid="raft-board"] [data-cell]').evaluateAll((l) => l.map((c) => (/(letter \w|blank as \w)/.exec(c.getAttribute('aria-label')) ?? ['.'])[0]).join('|'));
@@ -137,10 +139,10 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
 
   await step('B vouches from the lobby and the same tiles become playable', async () => {
     const mine = await raft(a);
-    await see(b, /vouch/i);
-    const row = b.getByRole('button', { name: new RegExp(`^Vouch for ${word}$`, 'i') });
-    if ((await row.count()) === 0) await b.locator('.wpk-banner').first().click();
-    await row.click();
+    await press(a, 'Done');
+    await b.getByRole('button', { name: `${A} thinks this is a word` }).click({ timeout: 15000 });
+    await shot('vouch', { only: 'b' });
+    await b.getByRole('button', { name: `Vouch for ${word.toLowerCase()}`, exact: true }).click();
     await expect(tid(a, 'chip').first()).not.toHaveAttribute('data-unknown', 'true', { timeout: 30000 });
     expect(await raft(a)).toBe(mine);
     await expect(cell(a, 60)).toHaveAttribute('aria-label', /your tile/);
@@ -154,7 +156,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
     await tid(a, 'play').click();
     await expect(tid(a, 'waiting')).toBeVisible({ timeout: 20000 });
     await expect(b.getByTestId('your-turn').getByTestId('game-card')).toContainText(`${A} played ${word} for ${score}`, { timeout: 10000 });
-    const [note, ...more] = await inbox(b, 'Raft Tiles');
+    const [note, ...more] = await inbox(b, 'Your turn in Raft Tiles');
     expect(more).toHaveLength(0);
     expect(JSON.stringify(note.data)).toContain(`${word} for ${score}`);
     expect(JSON.stringify(note.data)).toContain('for your collection');
@@ -205,7 +207,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
     for (const p of [a, b]) await expect.poll(() => moves(p), { timeout: 20000 }).toBe(2);
     expect(await raft(b)).toBe(await raft(a));
     await expect.poll(async () => (await inbox(a, 'Your turn in Raft Tiles')).length).toBe(1);
-    await expect.poll(async () => (await inbox(b, 'Your turn in Raft Tiles')).filter((d) => !d.data.read && !d.data.readAt).length).toBe(0);
+    await expect.poll(async () => (await inbox(b, 'Your turn in Raft Tiles')).length).toBe(0);
   });
 
   await step('a swap costs the turn; a game called off early has no result', async () => {
@@ -224,11 +226,15 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
 
   await step('from six moves on, resigning gives the other the win', async () => {
     const game = await launch(a, '/new/versus/late');
+    await open(b, game);
+    // The kit counts the moves made in this match, not the ones the late start came with.
+    for (let n = 0; n < 6; n++) await turn(n % 2 === 0 ? a : b, [n % 2 === 0 ? b : a]);
+    await open(b, '/');
     await menu(a, 'Resign');
     await see(a, `${B} takes the win.`);
     await a.getByRole('dialog').getByRole('button', { name: 'Resign' }).or(a.getByRole('alertdialog').getByRole('button', { name: 'Resign' })).click();
     await expect(tid(a, 'result')).toBeVisible({ timeout: 15000 });
-    await expect.poll(async () => (await inbox(b, 'You won Raft Tiles')).length, { timeout: 15000 }).toBe(1);
+    await expect.poll(async () => (await inbox(b, `${A} bowed out`)).length, { timeout: 15000 }).toBe(1);
     await open(b, game);
     await expect(tid(b, 'headline')).toContainText(A, { timeout: 15000 });
   });
@@ -258,11 +264,17 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload })
 
   await step('one feed line, paid once, also after a reload', async () => {
     const id = late.split('/').pop();
-    const feed = (await docs(a, 'core.activity')).filter((d) => JSON.stringify(d).includes(id) && JSON.stringify(d).includes('result'));
-    expect(feed.length).toBeLessThanOrEqual(1);
+    const month = new Date().toISOString().slice(0, 7);
+    const lines = async () => (await docs(a, `core.activity.${month}`)).filter((d) => JSON.stringify(d).includes(id) && JSON.stringify(d).includes('result'));
+    await expect.poll(async () => (await lines()).map((d) => d.data.text)).toEqual([expect.stringMatching(/Raft Tiles .*\d+–\d+.* · best word \w+ for \d+$/)]);
+    const purse = async () => JSON.stringify((await docs(b, 'core.wallet')).map((d) => d.data));
+    const paid = await purse();
     await reload(b);
     await expect(tid(b, 'result')).toBeVisible({ timeout: 20000 });
     await expect(tid(b, 'headline')).toBeVisible();
+    await b.waitForTimeout(1500);
+    expect(await purse()).toBe(paid);
+    expect(await lines()).toHaveLength(1);
   });
 
   await step('the recap is worked out once and opens on both phones', async () => {

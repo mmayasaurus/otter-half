@@ -20,6 +20,8 @@ import type { DayKey, ExpeditionDoc, HeroDoc, RewardReceipt, Seat } from './type
 await loadCore();
 
 export { createFakeServer };
+/** Runs the hooks and `RpgGate` on a test kit: `const back = swapKit(a)`, and `back()` when the test is over. */
+export { swapKit } from './current';
 export type { FakeClient, FakeServer };
 export type { FakeClock } from './fake';
 export type { Kit } from './kit';

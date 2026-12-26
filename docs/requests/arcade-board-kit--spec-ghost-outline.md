@@ -13,3 +13,8 @@ holds it there. A wet ghost tints only its fill.
 
 > - Ghost planks: the outline is solid and uses a colour per tone and theme (dark by day, light by night) that reaches
 >   at least 3:1 on every well. The fill stays at 22%. `wet` tints the fill only.
+
+## Answer (arcade-board-kit owner)
+
+**Done.** The claim holds in the code (`GHOST_EDGES`, `paintPlank`, and the test in `palette.test.ts`). Section 12 has your
+lines in place of the old one, and 4.8 now describes the solid outline and the fill-only `wet`.

@@ -100,14 +100,17 @@ export function TidePlay({ title, subtitle, input, caps, seed, hint, flag, otter
         </p>
         <p className="sr-only" role="status">{line && `${line} ${tideText}.`}</p>
         <div className="sq-paper relative min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          {extra && <div className="mb-3">{extra}</div>}
-          <InkNote words={words} layout="tide" label={t('note')} calm={calm} />
-          {hint && <p className="mt-4 text-sm font-bold text-ink-2">{t('hintLine', { h: hint })}</p>}
-          {misses.length > 0 && (
-            <p className="mt-2 text-sm text-ink-2">
-              {t('notIn', { l: '' })}<s className="font-bold tracking-widest">{misses.map((ch) => ch.toUpperCase()).join(', ')}</s>
-            </p>
-          )}
+          {/* A short note sits in the middle of its paper, a long one scrolls. */}
+          <div className="flex min-h-full flex-col justify-center">
+            {extra && <div className="mb-3">{extra}</div>}
+            <InkNote words={words} layout="tide" label={t('note')} calm={calm} />
+            {hint && <p className="mt-4 text-sm font-bold text-ink-2">{t('hintLine', { h: hint })}</p>}
+            {misses.length > 0 && (
+              <p className="mt-2 text-sm text-ink-2">
+                {t('notIn', { l: '' })}<s className="font-bold tracking-widest">{misses.map((ch) => ch.toUpperCase()).join(', ')}</s>
+              </p>
+            )}
+          </div>
           {arriving && <span className="sq-blot pointer-events-none absolute inset-6 rounded-[45%_55%_60%_40%/55%_45%_55%_45%] bg-ink" aria-hidden="true" />}
           {status === 'solved' && <span className="sq-drain absolute inset-0 bg-gradient-to-b from-transparent to-pearl-soft" aria-hidden="true" />}
         </div>

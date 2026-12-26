@@ -1,6 +1,8 @@
 // This pack's own promises (spec 4, 5.2, 6 and 10), checked on the plain chapter data. The shared content rules and the
 // balance gates are in content.test.ts.
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ART_IDS } from '@/kits/rpg-art';
+import { WORLD_ART_IDS } from '@/kits/rpg-art-world';
 import { xpToNext } from '@/kits/rpg-engine';
 import type { Beat, FlagCond, Id, LooseEndDef, MoveDef, NodeKind, PullDef, SceneDef } from '@/kits/rpg-engine';
 import { loadCore } from '@/kits/rpg-content';
@@ -58,12 +60,23 @@ describe('art()', () => {
     expect(art('folk-walrus-1', 'x')).toBe('x');
   });
 
-  it('only three islanders are drawn from their own id, and nothing else is off the list', () => {
+  it('only the spoon and the figurehead are drawn from their own id, and nothing else is off the list', () => {
     const named = CHAPTERS.flatMap((ch) => [
       ch.region.art ?? 'no art', ...ch.npcs.map((n) => n.art), ...ch.looseEnds.map((l) => l.art), ...ch.items.map((i) => i.art),
       ...ch.snarls.flatMap((s) => [s.art, s.center]),
     ]);
-    expect(named.filter((id) => !LISTED_ART.has(id)).sort()).toEqual(['ch4-spoon', 'ch6-figurehead', 'ch6-gale']);
+    expect(named.filter((id) => !LISTED_ART.has(id)).sort()).toEqual(['ch4-spoon', 'ch6-figurehead']);
+  });
+
+  it('shows what the words say: slippers, a red and a green lamp, a page', () => {
+    const artOf = (id: string) => CHAPTERS.flatMap((ch) => [...ch.items, ...ch.looseEnds]).find((x) => x.id === id)?.art;
+    expect(['ch6-it-slippers', 'ch6-it-lantern-port', 'ch6-it-lantern-starboard', 'ch4-le-loose-leaf'].map(artOf))
+      .toEqual(['gear-slipper-coral', 'gear-lamp-red', 'gear-lamp-green', 'le-left-behinds-leaf']);
+  });
+
+  it('lists only ids the art kits really draw', () => {
+    const drawn = new Set<string>([...ART_IDS, ...WORLD_ART_IDS]);
+    expect([...LISTED_ART].filter((id) => !drawn.has(id))).toEqual([]);
   });
 });
 
@@ -99,7 +112,7 @@ const WEIGHT = { plain: 1, bruiser: 1.6, slippery: 0.6, knotty: 2.5 } as const;
 const TABLE: Record<string, [level: number, weight: number][]> = {
   ch4: [[14, 2.6], [14, 2.6], [14, 2.2], [14, 2.2], [14, 2.6], [15, 2.6], [15, 3.2], [15, 2.8], [14, 3.5], [14, 4.1], [15, 4.1]],
   ch5: [[15, 2.6], [15, 2.6], [15, 2.6], [16, 2.2], [16, 2.2], [16, 2.6], [16, 2.8], [16, 3.2], [15, 3.5], [16, 4.1], [16, 3.5]],
-  ch6: [[17, 2.6], [17, 2.6], [17, 2.6], [17, 2.2], [17, 2.6], [18, 2.2], [18, 2.8], [18, 2.8], [17, 3.5], [17, 3.5], [18, 3.7]],
+  ch6: [[17, 2.6], [17, 2.6], [17, 3], [17, 2.2], [17, 2.6], [18, 2.2], [18, 2.8], [18, 2.8], [17, 3.5], [17, 3.5], [18, 3.7]],
 };
 const SNARL_LEVEL: Record<string, number> = { ch4: 15, ch5: 17, ch6: 18 };
 

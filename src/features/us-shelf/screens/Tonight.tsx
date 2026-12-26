@@ -40,8 +40,8 @@ export function Tonight(): ReactElement {
   return night ? <Round key={night.id} night={night} partnerHere={partnerHere} onClose={close} /> : <SetUp putBack={putBack} />;
 }
 
-const frame = (body: ReactNode, footer?: ReactNode): ReactElement => (
-  <Screen title="Tonight?" subtitle="Only what you both fancy comes back" footer={footer}>
+const frame = (body: ReactNode, footer?: ReactNode, subtitle = 'Only what you both fancy comes back'): ReactElement => (
+  <Screen title="Tonight?" subtitle={subtitle} footer={footer}>
     <div className="flex flex-col gap-5 pb-6"><OfflineLine />{body}</div>
   </Screen>
 );
@@ -82,10 +82,10 @@ function SetUp({ putBack }: { putBack: boolean }): ReactElement {
     }
   };
   const footer = fits.length === 0
-    ? <div className="flex gap-2"><Button className="min-w-0 flex-1" size="lg" disabled>{partner ? 'Deal the cards' : 'Pick one for me'}</Button><Button className="min-w-0 flex-1" size="lg" variant="secondary" onClick={() => nav.go('/new')}>Put something up</Button></div>
+    ? <div className="flex flex-wrap gap-2"><Button className="min-w-0 flex-1 basis-36" size="lg" disabled>{partner ? 'Deal the cards' : 'Pick one for me'}</Button><Button className="min-w-0 flex-1 basis-36" size="lg" variant="secondary" onClick={() => nav.go('/new')}>Put something up</Button></div>
     : only ? <Button block size="lg" onClick={() => go(only)}><span className="line-clamp-2">Start {only.title}</span></Button>
       : partner ? <Button block size="lg" icon="🃏" onClick={dealNow}>Deal the cards</Button>
-        : <Button block size="lg" onClick={draw} disabled={drawn !== null}>Pick one for me</Button>;
+        : <Button block size="lg" onClick={draw}>Pick one for me</Button>;
   return frame(
     <>
       {putBack && <p role="status" className="rounded-control bg-tone-soft px-3 py-2 text-center font-semibold text-ink">The cards went back on the shelf.</p>}
@@ -96,7 +96,7 @@ function SetUp({ putBack }: { putBack: boolean }): ReactElement {
       <p role="status" aria-live="polite" className="text-center font-display text-lg font-semibold text-tone" data-fits={fits.length}>
         {fits.length > 1 ? `${fits.length} things fit` : only ? 'Just the one fits'
           : mood ? `Nothing ${MOODS[mood].label.toLowerCase()} on the shelf yet. Try any mood.`
-            : kind === 'any' ? 'Nothing for the two of you on the shelf yet.' : `No ${KINDS[kind].many} waiting. Try anything.`}
+            : kind === 'any' ? 'Nothing is waiting on the shelf yet.' : `No ${KINDS[kind].many} waiting. Try anything.`}
       </p>
       {fits.length > 1 && !drawn && (
         <div className="flex justify-center -space-x-6" aria-hidden="true">
@@ -105,7 +105,7 @@ function SetUp({ putBack }: { putBack: boolean }): ReactElement {
       )}
       {drawn && (
         <Card className="flex flex-col items-center gap-3 text-center" data-drawn={drawn.item.title}>
-          <span key={drawn.n} className="sh-left block"><Cover title={drawn.item.title} kind={drawn.item.kind} size={120} /></span>
+          <span key={drawn.n} className="sh-lift block"><Cover title={drawn.item.title} kind={drawn.item.kind} size={120} /></span>
           <p className="font-display text-xl font-bold break-words text-ink" role="status">{drawn.item.title}</p>
           <div className="flex flex-wrap justify-center gap-2">
             <Button onClick={() => go(drawn.item)}>Start it</Button>
@@ -115,7 +115,8 @@ function SetUp({ putBack }: { putBack: boolean }): ReactElement {
       )}
       <CarryOn kind={kind} />
     </>,
-    footer,
+    drawn ? undefined : footer,
+    partner ? undefined : 'Less scrolling, more sofa',
   );
 }
 

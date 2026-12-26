@@ -88,6 +88,8 @@ export type PlayAction<S, M, E> =
   | { t: 'replay'; run?: { base: Shown<S>; batches: Batch<S, E>[] } }
   | { t: 'known'; keys: string[]; unseen?: boolean }
   | { t: 'absorb'; key: string; view: S; n: number; events: E[] }
+  /** A line that came with a move nobody animates here. */
+  | { t: 'postcard'; key: string; text: string; by: MemberId | 'tide'; now: number }
   | { t: 'played'; key: string }
   | { t: 'tick'; now: number; timing: Timing }
   | { t: 'skip'; view: S; n: number }
@@ -232,6 +234,8 @@ export function playReducer<S, M, E>(s: PlayState<S, M, E>, a: PlayAction<S, M, 
         ...s, shown: { view: a.view, n: a.n }, lastQueuedN: Math.max(s.lastQueuedN, a.n), lastEvents: a.events.length ? a.events : s.lastEvents, unseen: true,
         doneKeys: withKeys(s.doneKeys, [a.key]), lastRun: null,
       };
+    case 'postcard':
+      return { ...s, postcard: { key: a.key, text: a.text, by: a.by, until: a.now + POSTCARD_LIFE_MS } };
     case 'played':
       return s.playing?.key === a.key && !s.landed ? { ...s, landed: true } : s;
     case 'tick':
@@ -254,7 +258,7 @@ export function playReducer<S, M, E>(s: PlayState<S, M, E>, a: PlayAction<S, M, 
     case 'seen':
       return s.unseen ? { ...s, unseen: false } : s;
     case 'marks':
-      return isIdle(s) && s.shown?.n === a.n && s.lastEvents === null ? { ...s, lastEvents: a.events, lastRun: s.lastRun ?? a.run } : s;
+      return isIdle(s) && s.shown?.n === a.n ? { ...s, lastEvents: s.lastEvents ?? a.events, lastRun: s.lastRun ?? a.run } : s;
     case 'propose':
       return {
         ...s, proposed: { move: a.move, key: a.key, at: a.now, reveals: a.reveals, ...(a.note ? { note: a.note } : {}) },

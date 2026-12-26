@@ -35,7 +35,7 @@ type PassDoc = MatchDoc<DuelState, Move, Record<string, never>>;
 
 const LINE_MS = 4000;
 /** Header, otters, banner, meters and strip: what the board shares the screen with. */
-const CHROME_PX = 348;
+const CHROME_PX = 374;
 /** The practice otter has no colour of its own; two members may have picked the same one. */
 const SPARE_COLORS = ['#9b7be0', '#1e9e94'] as const;
 
@@ -278,7 +278,7 @@ function Table({ match, doc }: { match: PassMatchState; doc: PassDoc }) {
         <div className="flex flex-col gap-1 px-4 pb-1">
           <TideMeters
             players={players!} mySeat={viewSeat} nameOf={nameOf} colours={colours} colors={colors} meters={view.meters} bump={bump} calm={calm}
-            winner={winner} cheer={cheer}
+            ended={over && rested} winner={winner} cheer={cheer}
           />
           <TurnStrip
             round={view.round} current={current} currentIn={view.board.currentIn} calm={calm}

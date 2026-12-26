@@ -93,7 +93,7 @@ function Share({ d }: { d: ChatMessage }): ReactElement | null {
   const { feature } = useFeature(d.share?.module);
   if (!d.share) return null;
   return (
-    <div className="flex min-w-40 max-w-full flex-col">
+    <div className="flex min-w-[160px] max-w-full flex-col">
       {feature ? <span className="px-1 pt-0.5 text-xs font-bold text-ink-2">From {feature.title}</span> : null}
       <RefChip target={d.share} />
     </div>

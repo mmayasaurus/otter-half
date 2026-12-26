@@ -33,7 +33,37 @@ const puffin = (extra: readonly Part[] = []): Pick<Person, 'torso' | 'head' | 'n
   neck: [32, 40], eyes: { x1: 23.5, x2: 40.5, y: 27.5 },
 });
 
-export const CAST: Partial<Record<CastId, Person>> = {
+const turtle = (): Pick<Person, 'torso' | 'head' | 'neck' | 'eyes'> => ({
+  torso: [
+    { d: 'M5 60C3 40 14 25 32 25C50 25 61 40 59 60Z', k: 'second', o: true },
+    { d: 'M9 47L18 45L22 32M55 47L46 45L42 32M18 45L15 59M46 45L49 59', k: 'ink', w: 1.4 },
+    { d: 'M16 60C16 48 23 43 32 43C41 43 48 48 48 60Z', k: 'body' },
+  ],
+  head: [
+    { d: 'M17 28C17 17 23 11 32 11C41 11 47 17 47 28C47 38 41 46 32 46C23 46 17 38 17 28Z', k: 'body' },
+    { d: 'M22 36.500C26 39.500 30 38.500 32 36C34 38.500 38 39.500 42 36.500', k: 'ink', w: 1.5 },
+  ],
+  neck: [32, 45], eyes: { x1: 24.5, x2: 39.5, y: 28 },
+});
+
+/** The old pair: two otters, gone pale round the muzzle. */
+const otter = (extra: readonly Part[]): Pick<Person, 'torso' | 'head' | 'neck' | 'eyes'> => ({
+  torso: [
+    { d: 'M13 60C8 60 8 53 11 49C16 43 22 41 32 41C42 41 48 43 53 49C56 53 56 60 51 60Z', k: 'body' },
+    { d: 'M22 60C22 53 26 50 32 50C38 50 42 53 42 60Z', k: 'second' },
+  ],
+  head: [
+    { d: `${dot(13.5, 19.5, 4.6)}${dot(50.5, 19.5, 4.6)}`, k: 'body' },
+    { d: 'M32 11C45 11 53 19 53 29.500C53 41 45 47 32 47C19 47 11 41 11 29.500C11 19 19 11 32 11Z', k: 'body' },
+    { d: 'M32 27.500C37 27.500 39 31 43.500 32.500C50 35 48 44 41 45C36 46 28 46 23 45C16 44 14 35 20.500 32.500C25 31 27 27.500 32 27.500Z', k: 'second' },
+    { d: 'M27.500 31C27.500 28.500 36.500 28.500 36.500 31C36.500 33.500 32 35 32 35C32 35 27.500 33.500 27.500 31Z', k: 'ink' },
+    { d: 'M26 38.500C28 41 31 40.500 32 38C33 40.500 36 41 38 38.500M18 37L8 35.500M18 40L9 42M46 37L56 35.500M46 40L55 42', k: 'ink', w: 1.3 },
+    ...extra,
+  ],
+  neck: [32, 47], eyes: { x1: 22.5, x2: 41.5, y: 25 },
+});
+
+export const CAST: Record<CastId, Person> = {
   // Runs the galley. Has never once followed a recipe.
   'marigold-bilge': {
     torso: [
@@ -157,6 +187,29 @@ export const CAST: Partial<Record<CastId, Person>> = {
       { d: 'M25 49H27M25 53H27M42.300 49.500L44.200 49M43.200 53L45.200 52.500M31 47.500V45.500M35 47.800V45.800M39 47V45', k: 'ink', w: 1.2 },
     ],
   },
+  // Tied the first line. Would do it the same way, only slower.
+  'hale-oarlock': {
+    ...otter([{ d: 'M18.500 19C20.500 16.500 24 16 27 17.500M37 17.500C40 16 43.500 16.500 45.500 19', k: 'second', w: 3 }]),
+    blush: 'prop',
+    prop: [
+      { d: 'M50 41C58 40 62 46.500 60 52C58 58 50 58 47 52.500C45 49 45 42 50 41Z', k: 'prop', w: 4, o: true },
+      { d: 'M45 43C53 42 57 48.500 55 54C53 60 45 60 42 54.500C40 51 40 44 45 43Z', k: 'prop', w: 4, o: true },
+    ],
+  },
+  // Kept the light. Says it was no trouble.
+  'hartley-splice': {
+    ...otter([
+      { d: 'M27 12.500C28 7 31 9 32 5.500C33.500 9 37 7.500 37 12.500Z', k: 'second', o: true },
+      { d: `${dot(22.5, 25, 5.8)}${dot(41.5, 25, 5.8)}M28.300 24Q32 21.500 35.700 24M16.700 24L12 22M47.300 24L52 22`, k: 'ink', w: 1.6 },
+    ]),
+    blush: 'second',
+    prop: [
+      { d: 'M46 42C46 35 58 35 58 42', k: 'ink', w: 1.8 },
+      { d: 'M45 45H59V57H45Z', k: 'prop' },
+      { d: 'M43.500 46.500L47 41.500H57L60.500 46.500ZM43.500 55.500H60.500V60H43.500Z', k: 'body' },
+      { d: 'M52 47.500V54.500', k: 'paper', w: 2.6 },
+    ],
+  },
 };
 
-export { puffin };
+export { puffin, turtle };

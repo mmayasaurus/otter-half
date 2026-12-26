@@ -118,7 +118,7 @@ export const CORE_IDS: {
   readonly recipes: readonly Id[];
   readonly lootTables: readonly LootTableId[];
   readonly errands: readonly Id[];              // 6
-  readonly oddJobs: readonly Id[];              // 40
+  readonly oddJobs: readonly Id[];              // 42
   readonly npcs: readonly NpcId[];              // 10 ids for the nine-member cast (Hale and Hartley are one member)
   readonly speakers: readonly ['narrator', 'hero-a', 'hero-b', 'both', 'kettle'];
   readonly banter: readonly Id[];               // 4 core banter sets
@@ -766,9 +766,9 @@ Rolls per hour fall (1.5, 1.25, 1.0), so short trips are worth making and one lo
 A send-off adds `max(1, floor(rolls * 20 / 100))` rolls and appends one `sendOffLines` entry to the docket.
 
 **Odd Jobs** (`OddJobDef`: id, `title`, `text`, `goal`, `n`, `pair`, `weight`, `minChapter`, reward fixed by the
-engine at 5 XP plus one `loot-odd-job` roll). Forty in core: 28 solo, 12 pair. Goal kinds: `settle` (optional
+engine at 5 XP plus one `loot-odd-job` roll). Forty-two in core: 30 solo, 12 pair. Goal kinds: `settle` (optional
 family), `cash` (optional `partners: true`), `untie`, `splice`, `node` (kind), `check` (optional band),
-`kettle`, `gift`, `waymark`, `errand`, `upgrade`, `craft`, `insync`, `fish`. A pair job counts each partner separately: it is
+`kettle`, `gift`, `waymark`, `errand`, `upgrade`, `craft`, `insync`, `fish`, `cook` (a finished pot). A pair job counts each partner separately: it is
 done when both have reached `n`, in any order, on any days. Jobs never expire and are never replaced unfinished; `rpg-quests`
 owns the drawing and counting.
 
@@ -1062,7 +1062,7 @@ interface CorePack {
   origins: OriginDef[];            // 6
   temperaments: TemperamentDef[];  // 8
   errands: ErrandDef[];            // 6
-  oddJobs: OddJobDef[];            // 40
+  oddJobs: OddJobDef[];            // 42
   npcs: NpcDef[];                  // 10: id, name, species, role, art (voice notes live in cast.md, not the bundle)
   banter: BanterSetDef[];          // 4
   lines: Record<Id, string>;       // battle lines for { t: 'say' } events: about 64
@@ -1144,7 +1144,7 @@ interface ErrandDef { id: Id; name: string; hours: 2 | 4 | 8; lootTableId: Id; r
 interface OddJobDef { id: Id; title: string; text: string; pair: boolean; weight: number; minChapter: number; n: number;
   goal: { k: 'settle'; family?: Id } | { k: 'cash'; partners?: true } | { k: 'untie' } | { k: 'splice' }
       | { k: 'node'; kind: NodeKind } | { k: 'check'; band?: CheckBand } | { k: 'kettle' } | { k: 'gift' }
-      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } }
+      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } | { k: 'fish' } | { k: 'cook' } }
 interface NpcDef { id: Id; name: string; species: string; role: string; art: Id }
 ```
 
@@ -1208,7 +1208,7 @@ original and may be used as written.
 | Core banter sets | 4 sets of 9 exchanges | 2 to 6 lines each | `banter-settled`, `banter-regroup`, `banter-level-up`, `banter-quiet-night` |
 | Battle lines | about 64 | at most 90 characters | 8 temperaments by 4 moments (cash-in, Rally, sitting down Frazzled, all settled), plus 32 settle lines |
 | Errand dockets | 6 errands by 5 notes + 3 send-off lines | 220 characters | written as short return notes |
-| Odd Jobs | 40 | title in form-number style, one line | 28 solo, 12 pair |
+| Odd Jobs | 42 | title in form-number style, one line | 30 solo, 12 pair |
 | Loading lines | 12 | 90 characters | eager |
 | Cast sheet | 9 members | `cast.md`: role, one exaggerated trait, voice rules, 3 sample lines, never-says | not bundled |
 | Fixture chapter `fx0` | 1 | see below | published first |
@@ -1409,7 +1409,7 @@ A data kit earns its delight through what it gives the screens to play with:
 1. `node scripts/check.mjs rpg-content` is clean: no type errors in the kit's files and every test passes.
 2. `loadCore()` resolves a `CorePack` whose counts match section 5.2 exactly (6 Callings, 72 skills, 12 Splice
    halves, 6 marks, 14 statuses, 4 weathers, 8 families, 32 Loose Ends, 19 moves, 28 materials, 17 buffs, 6 stations, 60 items, 26
-   traits, 8 Twins, 30 Knacks, 6 Origins, 8 Temperaments, 6 errands, 40 Odd Jobs, 10 NPC ids).
+   traits, 8 Twins, 30 Knacks, 6 Origins, 8 Temperaments, 6 errands, 42 Odd Jobs, 10 NPC ids).
 3. `validateAll({ core, chapters: [fixture], lock, allow })` returns `[]`, and a deliberately broken copy of
    the fixture trips each rule in 4.14 at least once (one negative test per rule, so no rule passes vacuously).
 4. `matrix.overview` and `skill.level-one-link` pass on the shipped skills: all 15 mixed pairs have a link using
@@ -1570,3 +1570,5 @@ Made after this file was first readable. Ids, names and skill numbers are untouc
 5. `offerKnacks` ignores argument order. `{a}` / `{b}` follow `campaign.seats`. `{hero}` and `{star}` are allowed where 4.11 says.
 6. `tw-bell-clapper` works once per untangling, as the engine counts it.
 7. `validateAll` takes `plannedArtIds`; those never fail a pack.
+8. `CONTENT_V` 2: Odd Job goal `cook` and two jobs that wait for chapter 3, when the Galley is open. A chapter may name
+   `unsaid: { later }` and `finale: { latePaw }`; both are checked as scenes.

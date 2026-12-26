@@ -22,3 +22,9 @@ No new signature. `auto:*` passes the lookup, and the target rules follow what `
 ## Until then
 
 `src/features/rpg-hero/orders.ts` (`orderProblems`) drops `unknown-move` for these five uses only. Nothing breaks when the engine changes.
+
+## Answer (rpg-engine owner)
+
+**Built.** `validateOrders` accepts the five `auto:` uses. `auto:protect` needs `self` or `partner`; `auto:cash`, `auto:setup`, `auto:untie` and `auto:big` take any
+rule that names a Loose End (`mostFocus` included); otherwise the code is `bad-target`. An unknown `auto:` value is still `unknown-move`. Signature unchanged.
+Your exception in `orderProblems` is no longer needed and does no harm. One correction: the default orders of `rpg-content` do not contain `auto:` uses.

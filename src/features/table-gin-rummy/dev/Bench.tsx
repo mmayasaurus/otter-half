@@ -1,5 +1,5 @@
 // The View without the shell, in positions that would take a while to reach by hand. For the demo page and the tests.
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { DEFAULT_COMFORT, type Seat, type TableSession } from '@/kits/table-core-kit';
 import type { ViewProps } from '@/kits/table-shell-kit';
 import { encode, game, type GinEvent, type GinMove, type GinState } from '../rules';
@@ -13,6 +13,7 @@ export function Bench({ state, me = 0, id = 'bench', over = {}, log = () => unde
   state: GinState; me?: Seat; id?: string; over?: Partial<Props>; log?(what: string, detail?: string): void;
 }): ReactElement {
   const [proposed, setProposed] = useState<GinMove | null>(null);
+  const at = useRef(0);
   const view = over.view ?? game.viewFor!(state, me);
   const interactive = over.interactive ?? game.toMove(view) === me;
   const seat = (n: Seat): object => ({ seat: n, who: `m${n}`, name: NAMES[n], color: n ? '#d0743c' : '#2f7f86', otter: null, isMe: n === me });
@@ -21,8 +22,11 @@ export function Bench({ state, me = 0, id = 'bench', over = {}, log = () => unde
     <View
       session={session} view={view} me={me} legal={[]} interactive={interactive} playing={null} onPlayed={() => log('played')}
       propose={(m, how) => {
-        log(how?.direct ? 'commit' : 'propose', encode(m));
-        if (interactive && !how?.direct) setProposed(m);
+        const again = how?.repeat === 'commit' && proposed !== null && encode(proposed) === encode(m) && over.comfort?.confirm !== 'always';
+        if (again && Date.now() - at.current < 350) return;
+        log(how?.direct || again ? 'commit' : 'propose', encode(m));
+        at.current = Date.now();
+        if (interactive && !how?.direct && !again) setProposed(m);
       }}
       proposed={proposed}
       cancel={() => {

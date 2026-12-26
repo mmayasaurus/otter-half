@@ -28,11 +28,11 @@ function lookOf(npcId: Id, regionId?: Id): Look | null {
     const c = CAST_COLORS[ref.id];
     // Barnaby's awning takes the colour of wherever he has turned up.
     const awning = ref.id === 'barnaby-crank' && regionId && resolveRegion(regionId) ? regionPalette(regionId).c : c.prop;
-    look = { who: CAST[ref.id]!, colors: { ...c, prop: awning }, extra: [] };
+    look = { who: CAST[ref.id], colors: { ...c, prop: awning }, extra: [] };
   } else {
-    const who = ref.kind === 'folk' ? FOLK[ref.species]! : ISLANDER;
+    const who = ref.kind === 'folk' ? FOLK[ref.species] : ISLANDER;
     const tint = ref.kind === 'folk' ? ref.n - 1 : ref.tint;
-    const set = ref.kind === 'folk' ? FOLK_TINTS[ref.species]! : ISLANDER_TINTS;
+    const set = ref.kind === 'folk' ? FOLK_TINTS[ref.species] : ISLANDER_TINTS;
     look = { who, colors: { body: set.bodies[tint]!, second: set.second, prop: set.props[tint]! }, extra: wearing(ref.n, who) };
   }
   FACED.set(key, look);

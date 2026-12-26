@@ -50,12 +50,14 @@ useEffect(() => notify.holdToasts('breathing'), []);               // hold toast
 | `toastsHeld(): boolean` | For a kit with its own banners. |
 
 `NoticeInput`: `to` (`'partner'`, `'both'` or a member id), `cls`, `kind` (`'match.turn'`), `moduleId`, `title` (60),
-`titleMany?` (with `{n}`), `body?` (120), `bodyIsUserText?`, `link`, `tag?`, `actionable?`, `sealed?`, `icon?`.
+`titleMany?` (with `{n}`), `body?` (120), `bodyIsUserText?`, `link`, `tag?`, `actionable?`, `sealed?`, `icon?`, `quoted?`.
 
 - **Three classes.** `partner`: a person did something for you. `turn`: something is ready for you. `app`: news, which
   goes into the daily bottle and never toasts or lights the bell. There is no class for "come back".
 - **Tag** anything that can repeat. Without one, sends of the same kind within two minutes still collapse.
 - **`actionable`** keeps it in "Waiting for you" until `resolve`. Always pair the two.
+- **The couple's own words.** `quoted: [name]` (four at most) keeps a name they gave something out of the copy lint, in
+  notices and in Wake posts. Member names and the Raft's name are left out by themselves.
 - **Errors.** A bad shape rejects with `NotifyInputError`. Copy that breaks the voice rejects with `NotifyCopyError` in dev
   and tests; in production a plain line is sent instead.
 
@@ -107,8 +109,10 @@ The kit mounts itself through `shell.ts`: `/inbox`, `/wake` (also `/activity`), 
 |---|---|
 | `useInbox()` | `{ items, waiting, bottle, unread, loading, markRead(id), markAllRead(), hide(id) }` |
 | `useNoticeDelivery(id)` | `DeliveryState \| null`: the only thing a sender can ask |
+| `useToastShowing()` | True while a Bottle Post toast is on screen, for a kit whose own banner sits in the same place. The other way round, `notify.holdToasts(reason)` keeps ours back |
 | `useQuietTide()` | `{ until, set(1 \| 4 \| 24 \| null) }`; `until` is `null` when it is off |
 | `useNotifyPrefs()` | `[prefs, patch]` |
+| `useMutedClasses(prefix)` | `[off, set(classes)]`: what I switched off for one group of modules, by the start of their ids: `useMutedClasses('rpg-')`. Such bottles still land in my inbox, but bring no toast and no push, on none of my phones |
 | `useFeed({ days?, limit? })`, `useFeedDays({ days? })` | items · `{ days, hasEarlier, loadEarlier(), loading }` |
 | `useWakeTotals()` | `{ moments, reactions }` for the Raft, all-time, never per person. `moments` counts weights 2 and 3; `reactions` counts each member once per moment. These are not stats, and the hook is the only way to read them |
 
@@ -129,7 +133,7 @@ goes to its link. Read bottles by joining `core.inbox` with `meta-notify.notices
 | `meta-notify.acks/{memberId}` | both | Which bottles reached a phone (never when), time zone |
 | `meta-notify.totals/{YYYY-MM}` | both | `moments`, `reactions`: one short hashed key for each thing counted, so both phones may count the same thing. `totals/raft` of earlier builds is still added in |
 | `meta-notify.state/{memberId}` | **only me** | Read, handled and tucked-away marks, the cork |
-| `meta-notify.prefs/{memberId}` | **only me** | Nudge settings, quiet tide |
+| `meta-notify.prefs/{memberId}`, `/{memberId}.{random}` | **only me** | Nudge settings, quiet tide, muted groups. The second form is used when the first id is taken or was not free to claim; only documents I made count, the newest of them |
 
 The exact shapes are in `types.ts`. On the device: `notify.longToasts`, `notify.lastPruneDay`, `notify.lateResolves`.
 Bottles live as long as the service keeps them: 7 days once read, 30 unread, 100 in all.
@@ -202,6 +206,9 @@ Wake lines:
 
 12. The three seconds that `/?n=` waits for its bottle start when the inbox has loaded (itself three seconds at most), not
     at launch: on a slow start the app would otherwise give up before it had looked.
+
+13. The settings can live under a second id. Anybody aboard can write any id, and a document the partner made under mine
+    could neither be read nor written by me. `logic/prefs.ts` has the rule, and `meta-push` follows it.
 
 **Bottles written at sea** keep the time they were written. One that lands after a newer one was looked at is marked as
 new by hand (`u` in `state.marks`), so it still gets its dot and its toast. The phone remembers only the 40

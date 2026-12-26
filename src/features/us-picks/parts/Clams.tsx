@@ -76,7 +76,7 @@ export function Clams({ pick, shuffle, onTap, busy, onReady, onDone }: {
           <button key={id} type="button" className="up-clam" disabled={stage !== 'ready' || busy || slot !== undefined} data-hint={stage === 'ready' && !busy ? '' : undefined}
             onClick={() => onTap(place)} style={{ width: `${100 / n}%`, transform: `translateX(${place * 100}%)`, order: place }}
             aria-label={`${NTH[place]} clam${named ? `: ${named.title}` : ''}`}>
-            <span style={{ animationDelay: `${place * -210}ms` }}><Clam color={COLOURS[i % COLOURS.length]!} state={named ? 'open' : 'ajar'} size={n > 4 ? 66 : n === 4 ? 80 : 98} label="" /></span>
+            <span style={{ animationDelay: `${place * -210}ms` }}><Clam color={COLOURS[i % COLOURS.length]!} state={named ? 'open' : 'sealed'} size={n > 4 ? 66 : n === 4 ? 80 : 98} label="" /></span>
             {named && <span className={mine ? 'up-pop' : undefined}><span className="block text-xl leading-none">{named.emoji}</span><span className="line-clamp-2 px-0.5 text-sm font-bold leading-tight [overflow-wrap:anywhere]">{named.title}</span></span>}
           </button>
         );

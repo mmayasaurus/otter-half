@@ -157,7 +157,7 @@ export const FLAG_LINES: readonly string[] = [
   'One look, one wave, home by supper.',
 ];
 export const REGION_FLAG_LINES: Readonly<Record<Id, string>> = {
-  'pebble-harbor': 'The harbor has a flag up. It may be about the ladder.',
+  'pebble-harbor': 'The harbor has a flag up. It has been straightened twice.',
   'greenhush': 'A flag over the kelp. It has been pruned to a point.',
   'the-mutterings': 'A flag in the marsh. Everybody is whispering about it.',
   'tin-whistle-cliffs': 'A flag on the cliffs, sent first class.',

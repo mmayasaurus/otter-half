@@ -9,7 +9,7 @@ vi.mock('@/core/services', async () => (await import('./testing/fake')).services
 
 const { useDeal } = await import('./use-deal');
 const { useCustomPrompts, useDepthDial, useDivePact, useRetired, useTopicSwitches } = await import('./hooks');
-const { allowedForMe, dealOne, markSeen, packAvailability, listPacks, retire, swap, unretire } = await import('./local');
+const { allowedForMe, dealOne, listPrompts, markSeen, packAvailability, listPacks, retire, swap, unretire } = await import('./local');
 const { loadPrompt, prepare } = await import('./store');
 const { baseId } = await import('./deals');
 
@@ -71,6 +71,49 @@ describe('useDeal', () => {
     expect(a.now.cards[0]!.swapsLeft).toBe(0);
     expect(a.now.swap(0)).toBe('none-left');
     expect(seen.map((id) => data('us-prompt-kit.seen', id).kind)).toEqual(['passed', 'passed', 'passed', 'shown']);
+  });
+
+  it('with markOnDeal: false only the cards somebody saw are used up, whichever phone says so', async () => {
+    const evening = { seed: 'eve', packs: ['deck-low-tide'], maxDepth: 2 as const, minutes: 10 as const, markOnDeal: false };
+    const seenIds = () => db.list('us-prompt-kit.seen').map((d) => [d.id, (d.data as Any).kind]);
+    const a = await open(ANN, evening);
+    const ids = a.now.cards.map((c) => c.prompt.id);
+    expect(ids).toHaveLength(5);
+    expect(seenIds()).toEqual([]);
+    await act(async () => a.now.markShown(0));
+    const first = db.get('us-prompt-kit.seen', ids[0]!);
+    const b = await open(BEN, null);                               // reads only, and knows it from the deal
+    tick();
+    await act(async () => { b.now.markShown(0); b.now.markShown(1); b.now.markShown(99); });
+    expect(db.get('us-prompt-kit.seen', ids[0]!)).toBe(first);
+    expect(seenIds().sort()).toEqual([[ids[0], 'shown'], [ids[1], 'shown']].sort());
+    tick();
+    await act(async () => void expect(b.now.swap(1)).toBe('swapped'));
+    expect(data('us-prompt-kit.seen', ids[1]!).kind).toBe('passed');
+    expect(db.list('us-prompt-kit.seen')).toHaveLength(2);
+  });
+
+  it('a written question that never came up in a session stays in the queue', async () => {
+    await prepare(['deck-low-tide']);
+    await db.set('us-prompt-kit.custom', 'q1', { text: 'What did you nearly tell me today?', by: 'ben', for: 'ann', depth: 2, topics: [], createdAt: 1 });
+    let deal: Awaited<ReturnType<typeof open>> | undefined;
+    let at = -1;
+    for (let i = 0; i < 30 && at < 0; i += 1) {
+      deal = await open(ANN, { seed: `s${i}`, packs: ['deck-low-tide'], maxDepth: 2, minutes: 10, mix: { custom: true }, markOnDeal: false }, { scope: `c${i}`, day: TODAY });
+      at = deal.now.cards.findIndex((c) => c.source === 'custom');
+    }
+    expect(at).toBeGreaterThan(0);
+    expect(data('us-prompt-kit.custom', 'q1').usedAt).toBeUndefined();
+    await act(async () => deal!.now.markShown(at));
+    expect(data('us-prompt-kit.custom', 'q1').usedSlot).toBe(deal!.now.slot);
+  });
+
+  it('lists the cards of a loaded pack', async () => {
+    await prepare(['checkin-close']);
+    const pack = listPacks().find((p) => p.id === 'checkin-close')!;
+    expect(listPrompts('checkin-close')).toHaveLength(pack.count);
+    expect(listPrompts('checkin-close').every((p) => p.pack === 'checkin-close')).toBe(true);
+    expect(listPrompts('no-such-pack')).toEqual([]);
   });
 
   it('a card held by the partner cannot be swapped, until it is released', async () => {

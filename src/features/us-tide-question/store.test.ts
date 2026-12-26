@@ -46,7 +46,7 @@ const h = vi.hoisted(() => {
     partner: vi.fn(async (_o: { title: string; body?: string; key?: string }) => null), clear: vi.fn(async (_k: string) => undefined),
     moment: vi.fn((_kind: string, _o: { key?: string; quiet?: boolean; text?: string }) => undefined),
     keep: vi.fn(async (_o: { sides: Record<string, string> }) => ({ ok: true })), unkeep: vi.fn(async () => undefined), sendWave: vi.fn(async () => 'sent'),
-    markSeen: vi.fn(), saveForLater: vi.fn(async () => undefined),
+    markSeen: vi.fn(), saveForLater: vi.fn(async () => undefined), removeTalkLater: vi.fn(async (_id: string) => undefined),
   };
 });
 
@@ -61,7 +61,7 @@ vi.mock('@/kits/us-prompt-kit', async () => {
     renderText: (t: string, n: { me: string; partner: string }) => t.replace('{me}', n.me).replace('{partner}', n.partner),
   };
 });
-vi.mock('@/kits/us-seal-kit', () => ({ SealError: h.SealError, saveForLater: h.saveForLater }));
+vi.mock('@/kits/us-seal-kit', () => ({ SealError: h.SealError, saveForLater: h.saveForLater, removeTalkLater: h.removeTalkLater }));
 
 const store = await import('./store');
 const { fixture } = await import('./fixtures');
@@ -220,6 +220,15 @@ describe('take back, send ahead, wave', () => {
     expect((draftDoc()?.data as unknown as TideDraft).value).toEqual(text('Us'));
     expect(h.clear).toHaveBeenCalledWith(`us-tide-question:in:${DAY}:mem-a`);
   });
+  it('taking back "in person" takes its reminder along, but not when the pair has already opened', async () => {
+    await deal();
+    await store.sealAnswer(ctxFor(A, B), null);
+    const late = pairOf({ unsend: vi.fn(async () => { throw new h.SealError('already-open'); }) });
+    await store.takeBack(ctxFor(A, B, late), undefined, false, ['talk-1']);
+    expect(h.removeTalkLater).not.toHaveBeenCalled();
+    await store.takeBack(ctxFor(A, B), undefined, false, ['talk-1']);
+    expect(h.removeTalkLater).toHaveBeenCalledWith('talk-1');
+  });
   it('a sent answer is taken back by removing it; a refusal changes nothing', async () => {
     await deal();
     await store.sealAnswer(ctxFor(A, B), text('Us'));
@@ -257,16 +266,39 @@ describe('pairing', () => {
   };
   it('is set once and announced once', async () => {
     await both();
-    expect(await store.pairDay(DAY)).toBe('done');
+    expect(await store.pairDay(DAY, A, B)).toBe('done');
     const at = dayDoc().pairedAt;
-    expect(await store.pairDay(DAY)).toBe('noop');
+    expect(await store.pairDay(DAY, A, B)).toBe('noop');
     await store.announcePair(DAY);
     expect(dayDoc().pairedAt).toBe(at);
     expect(h.moment.mock.calls.map(([k]) => k)).toEqual(['question.together', 'question.pair']);
   });
+  it('says "both are in" once: at sealing when I knew, at pairing when neither did', async () => {
+    const readies = () => h.partner.mock.calls.filter(([o]) => o.key === `us-tide-question:ready:${DAY}`).length;
+    await both();
+    await store.pairDay(DAY, A, B);
+    expect(readies()).toBe(1);
+    h.docs.clear();
+    h.partner.mockClear();
+    h.clear.mockClear();
+    await deal();
+    const [forA, forB] = [ctxFor(A, B), ctxFor(B, A)];                // each sealed before the other's mark arrived
+    await store.sealAnswer(forA, text('Us'));
+    await store.sealAnswer(forB, text('Them'));
+    expect(readies()).toBe(0);
+    await store.pairDay(DAY, A, B);
+    expect(readies()).toBe(1);
+    for (const who of ['mem-a', 'mem-b']) for (const kind of ['in', 'ahead']) expect(h.clear).toHaveBeenCalledWith(`us-tide-question:${kind}:${DAY}:${who}`);
+  });
+  it('opening clears every notice about the day', async () => {
+    await both();
+    h.clear.mockClear();
+    await store.markOpened(DAY, A, B);
+    expect(h.clear.mock.calls.map(([k]) => k).sort()).toEqual([`us-tide-question:ahead:${DAY}:mem-b`, `us-tide-question:in:${DAY}:mem-b`, `us-tide-question:ready:${DAY}`]);
+  });
   it('a Swim pair counts and pays nothing', async () => {
     await both('fx-010');
-    await store.pairDay(DAY);
+    await store.pairDay(DAY, A, B);
     expect(dayDoc().pearlDay).toBeNull();
     expect(h.moment.mock.calls.map(([k]) => k)).toEqual(['question.together']);
   });
@@ -276,14 +308,14 @@ describe('pairing', () => {
       await h.db.set(DAYS, id, { ...newDay(id, fixture('fx-001')), pairedAt: i } as unknown as Record<string, unknown>);
     }
     await both();
-    await store.pairDay(DAY);
+    await store.pairDay(DAY, A, B);
     expect(dayDoc().milestone).toBe(10);
     expect(h.moment).toHaveBeenLastCalledWith('milestone.reached', expect.objectContaining({ text: '10 questions answered together' }));
   });
   it('waits for the connection', async () => {
     await both();
     h.world.offline = true;
-    expect(await store.pairDay(DAY)).toBe('offline');
+    expect(await store.pairDay(DAY, A, B)).toBe('offline');
     expect(dayDoc().pairedAt).toBeUndefined();
   });
 });
@@ -301,6 +333,12 @@ describe('after the reveal', () => {
     await store.setStar(dayDoc(), B, A, bodies, false);
     expect(h.unkeep).toHaveBeenCalledTimes(1);
   });
+  it('writes names out in the scrapbook, each side as its author meant it', async () => {
+    await deal();
+    const boat: TideAnswer = { v: 1, promptId: 'fx-004', form: 'pick-one', value: { form: 'pick-one', pick: 3 }, label: 'After {partner}' };
+    await store.setStar(dayDoc(), A, B, { mine: boat, theirs: boat }, true);
+    expect(h.keep).toHaveBeenCalledWith(expect.objectContaining({ sides: { 'mem-a': 'After Sam', 'mem-b': 'After Robin' } }));
+  });
   it('Swim and in-person pairs are starred here but never sent to the scrapbook', async () => {
     await deal('fx-010');
     await store.setStar(dayDoc(), A, B, bodies, true);
@@ -314,7 +352,7 @@ describe('after the reveal', () => {
     await deal();
     await store.sealAnswer(ctxFor(A, B), text('Us'));
     await store.sealAnswer(ctxFor(B, A), text('Them'));
-    await store.pairDay(DAY);
+    await store.pairDay(DAY, A, B);
     await store.setStar(dayDoc(), A, B, bodies, true);
     const pair = pairOf();
     expect(await store.removeAnswer(ctxFor(A, B, pair))).toBe('done');
@@ -329,7 +367,7 @@ describe('after the reveal', () => {
     await deal();
     await store.sealAnswer(ctxFor(A, B), text('Mine'));
     await store.sealAnswer(ctxFor(B, A), text('Theirs'));
-    await store.pairDay(DAY);
+    await store.pairDay(DAY, A, B);
     const before = ctxFor(A, B, pairOf());
     await store.setStar(dayDoc(), B, A, { mine: body('Theirs'), theirs: body('Mine') }, true);
     const writes = vi.spyOn(h.db, 'merge');

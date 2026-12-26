@@ -99,6 +99,15 @@ export const GHOST_EDGES: Readonly<Record<BoardTheme, Readonly<Record<PlankTone,
   }),
 });
 
+/**
+ * Rim of a plank whose face matches what it stands on: pale wood and pearl by day, tar and russet by night. The other
+ * tones need none. palette.test.ts holds each rim to 3:1 on the sand and deck wells and on both panel surfaces.
+ */
+export const PLANK_RIMS: Readonly<Record<BoardTheme, Readonly<Partial<Record<PlankTone, string>>>>> = Object.freeze({
+  day: Object.freeze({ pale: '#7A5A24', pearl: '#6A5A84' }),
+  night: Object.freeze({ tar: '#A3958D', russet: '#DD8A62' }),
+});
+
 /** The colour wet wood is pulled toward. */
 export const WET_TINT = '#2A6E96';
 

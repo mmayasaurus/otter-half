@@ -51,12 +51,12 @@ export function DateCardFace({ card, ribbon, heading: Heading = 'h2', className 
   };
   return (
     <div className={cx('flex h-full min-h-full flex-col bg-surface text-ink', className)} data-card={card.id}>
-      <div className={cx('relative flex min-h-[34%] flex-none flex-col items-center justify-center px-4 pt-9 pb-6', TINT[card.cat])}>
+      <div data-part="sky" className={cx('relative flex min-h-[34%] flex-none flex-col items-center justify-center px-4 pt-9 pb-6', TINT[card.cat])}>
         <p className="absolute inset-x-4 top-2.5 flex items-center justify-between gap-2 text-sm font-bold text-ink">
           <span>{CATEGORY[card.cat].label}</span>
           <span aria-hidden="true">{CATEGORY[card.cat].glyph}</span>
         </p>
-        <span aria-hidden="true" className="text-[56px] leading-none drop-shadow-sm">{card.emoji}</span>
+        <span aria-hidden="true" data-part="emoji" className="text-[56px] leading-none drop-shadow-sm">{card.emoji}</span>
         <svg viewBox="0 0 340 18" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-x-0 -bottom-px h-[16px] w-full text-surface">
           <clipPath id={clip}><rect width="340" height="18" /></clipPath>
           <path clipPath={`url(#${clip})`} d="M0 9c28-12 57-12 85 0s57 12 85 0 57-12 85 0 57 12 85 0v10H0Z" fill="currentColor" />
@@ -66,7 +66,7 @@ export function DateCardFace({ card, ribbon, heading: Heading = 'h2', className 
           <span className="absolute -left-1 bottom-4 max-w-[80%] rounded-r-pill bg-together px-3 py-1 text-xs font-bold text-together-ink shadow-card">{ribbon}</span>
         )}
       </div>
-      <div className="flex flex-1 flex-col gap-2.5 px-4 pt-1.5 pb-4">
+      <div data-part="body" className="flex flex-1 flex-col gap-2.5 px-4 pt-1.5 pb-4">
         <Heading className="font-display text-2xl leading-tight font-semibold text-balance">{card.title}</Heading>
         <div className="flex-1 [perspective:700px]">
           <motion.div key={twisted ? 'twist' : 'how'} className="flex flex-col gap-1.5" style={{ transformOrigin: '50% 40%' }}

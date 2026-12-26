@@ -150,6 +150,7 @@ describe('one item', () => {
     expect(docs('items')).toHaveLength(0);
     expect(a.read.materials()).toEqual(x.mats);
     expect(docs<ReceiptDoc>('receipts')[0]!.data.item).toMatchObject({ baseId: 'fx-coat' });
+    expect(a.read.receipts({ kinds: ['break'] })).toMatchObject([{ key: 'break.i1', by: 'm-a', item: { baseId: 'fx-coat' } }]);
   });
 
   it('stays when it cannot become materials: a Storied find is never lost for nothing', async () => {

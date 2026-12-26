@@ -19,3 +19,7 @@ kit hides them."
 **Until then.** Memory Mosaic shows the empty section; nothing else depends on it.
 
 **Status: done.** The kit now leaves the section out for a game without variants.
+
+## Answer (arcade-kit owner)
+
+**Already there.** `ArcadeLobby` leaves the Bests section out when `getGame(id).variants` is empty. Nothing to do on your side.

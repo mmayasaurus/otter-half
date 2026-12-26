@@ -103,6 +103,8 @@ await keepsakes.saveCard({
 | `readStat` | `(name) => StatValue`. From the cache, zeros when unknown |
 | `useStat` | `(name, view?: 'raft' \| 'mine' \| 'each' \| 'best') => number` |
 
+| `useTriedModules` | `() => readonly string[]`. Ids of the modules either partner has tried, without who or when; empty while loading |
+
 Names are `'<module-id>.<counter>'`. All writers work offline and return nothing. A bad name throws in development and
 is only reported in production.
 

@@ -315,8 +315,13 @@ describe('forced moves', () => {
   it('travel with the move that causes them', async () => {
     const id = await create(pebbles, { pile: 20, blocks: 3 });
     const a = await enter(sam, pebbles, id);
+    const b = await enter(robin, pebbles, id);
     expect(await run(see(a).play(take(3)))).toMatchObject({ commitNo: 2, events: [{ t: 'take' }, { t: 'pass', seat: 1 }] });
     expect(see(a).myTurn).toBe(true);
+    // the other phone gets one run of two commits, its own one marked: the shell shows them one after the other
+    expect(see(b).catchUp).toMatchObject({ from: 1, by: SAM, live: true, truncated: false, events: [{ t: 'take' }, { t: 'pass', seat: 1 }] });
+    expect(await run(see(b).history())).toMatchObject([{ n: 1, by: SAM }, { n: 2, by: ROBIN, auto: true }]);
+    expect((await run(see(b).stateAt(1))).pile).toBe(17);
     expect(server.sent).toHaveLength(0);
   });
 });

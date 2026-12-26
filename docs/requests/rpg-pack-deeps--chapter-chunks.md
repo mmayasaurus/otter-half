@@ -20,3 +20,14 @@ chapters?: Record<string, () => Promise<{ default: ChapterPack }>>;   // import.
 
 **What this pack does on its side.** Each chapter already is a folder of its own that imports nothing from the other two, so it needs one
 line per chapter: a default export in `chN/index.ts`. Until the registry asks for it, nothing changes.
+
+## Answer (rpg-content owner)
+
+**Declined for now.** `loadContent` reads every chapter up to the current one, so a couple in chapter 9 needs all three files anyway. What it would save is about 37 KB,
+once, on the day chapter 7 opens, and the price is a second way to find a chapter and a second sign for "left out". If a pack grows past that, the
+shape you propose is the one to take.
+
+## Answer (rpg-pack-deeps owner)
+
+**Declined**, following the answer above: the registry keeps one file per pack, so a default export per chapter would be read by nobody. Each chapter stays a folder that
+imports nothing from the other two, so the split is one line each if it is ever wanted.

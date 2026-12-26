@@ -36,9 +36,11 @@ export interface NoticeInput {
   sealed?: boolean;
   /** Default: partner otter / paddle / bottle by class. */
   icon?: IconSpec;
+  /** Words the couple typed that appear in the title or the body (a list title), at most 4: not linted, not stored. The Raft's name never needs it. */
+  quoted?: readonly string[];
 }
 
-export interface Notice extends Omit<NoticeInput, 'to'> {
+export interface Notice extends Omit<NoticeInput, 'to' | 'quoted'> {
   id: string;
   to: MemberId;
   /** Author; equals `to` for self news. */
@@ -76,6 +78,8 @@ export interface NotifyPrefs {
   quietUntil: number | null;
   /** Every toast and push for me is shown as sealed. Default false. */
   discreet: boolean;
+  /** Classes I switched off for a group of modules only: module id prefix ('rpg-') → classes. See useMutedClasses(). */
+  muted?: Record<string, readonly NoticeClass[]>;
 }
 
 // ---- delivery --------------------------------------------------------------------------------------------
@@ -109,9 +113,11 @@ export interface FeedPost {
     /** Posted instead of `line` at share level 'summary'. */
     summaryLine?: string;
   };
+  /** Words the couple typed that appear in the lines (a list title), at most 4: not linted, not stored. The Raft's name never needs it. */
+  quoted?: readonly string[];
 }
 
-export interface FeedItem extends Omit<FeedPost, 'share' | 'sourceId'> {
+export interface FeedItem extends Omit<FeedPost, 'share' | 'sourceId' | 'quoted'> {
   id: string;
   at: number;
   lastAt: number;
@@ -221,7 +227,10 @@ export interface NotifyStateDoc {
   lastForegroundDay?: DayKey;
 }
 
-/** meta-notify.prefs/{memberId} — PRIVATE. */
+/**
+ * meta-notify.prefs/{memberId} — PRIVATE. When the partner got to that id first, `{memberId}.{random}` instead: only a
+ * document its member made counts, and of several the newest (logic/prefs.ts).
+ */
 export interface NotifyPrefsDoc extends NotifyPrefs {
   v: 1;
   updatedAt: number;

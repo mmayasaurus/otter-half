@@ -1,0 +1,55 @@
+/* The chest of drawers: two wood tones mixed from the theme's tokens, so both themes get their own driftwood. */
+.ty-chest {
+  --ty-wood: color-mix(in oklab, var(--color-shell-soft) 72%, var(--color-surface));
+  --ty-shade: color-mix(in oklab, var(--color-shell) 30%, var(--color-surface-2));
+  --ty-inside: color-mix(in oklab, var(--color-shell) 9%, var(--color-surface-2));
+  background: linear-gradient(var(--ty-shade), color-mix(in oklab, var(--color-shell) 42%, var(--color-surface-2)));
+  box-shadow: var(--shadow-card);
+}
+.ty-drawer {
+  background: linear-gradient(color-mix(in oklab, var(--ty-wood) 88%, var(--color-surface)), var(--ty-wood));
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-surface) 80%, transparent), inset 0 -2px 0 color-mix(in oklab, var(--color-shell) 26%, transparent), 0 1px 1px rgb(0 0 0 / 0.14);
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out;
+}
+.ty-drawer:active { transform: translateY(1px); }
+.ty-in {
+  background: var(--ty-inside);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.16), inset 0 0 0 1px color-mix(in oklab, var(--color-shell) 22%, transparent);
+}
+.ty-in:active { transform: none; }
+.ty-plain { background: color-mix(in oklab, var(--color-surface) 70%, var(--ty-inside)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-shell) 24%, transparent); }
+.ty-chosen { transform: translateY(-2px); box-shadow: 0 0 0 2.5px var(--color-accent), 0 5px 10px -3px rgb(0 0 0 / 0.34); }
+.ty-glow { box-shadow: 0 0 0 2.5px var(--color-shell), 0 0 12px 1px color-mix(in oklab, var(--color-shell) 60%, transparent); }
+.ty-knob { background: radial-gradient(circle at 35% 30%, var(--color-shell-soft), var(--color-shell) 75%); box-shadow: 0 1px 1px rgb(0 0 0 / 0.3); }
+
+/* One press lower than the kit's large button, so that the whole chest fits a 640 px phone. */
+.ty-roll button { height: 52px; min-height: 52px; }
+
+/* Two otters look over the ledge when a tall phone leaves room above the dice. */
+.ty-room { container-type: size; }
+.ty-watch { display: none; }
+@container (min-height: 92px) { .ty-watch { display: flex; } }
+.ty-ledge { background: linear-gradient(color-mix(in oklab, var(--color-shell) 34%, var(--color-surface-2)), color-mix(in oklab, var(--color-shell) 58%, var(--color-surface-2))); box-shadow: var(--shadow-card); }
+
+@keyframes ty-shut { 0% { transform: translateY(-7px) scale(1.04); } 62% { transform: translateY(1.5px); } 100% { transform: none; } }
+@keyframes ty-wiggle { 0%, 100% { transform: none; } 25% { transform: rotate(-1.6deg) translateY(-2px); } 65% { transform: rotate(1.4deg) translateY(-1px); } }
+@keyframes ty-yawn { 0% { transform: translateY(-9px); opacity: 0; } 45% { transform: none; opacity: 1; } 62%, 78% { transform: scaleY(1.22); } 100% { transform: none; } }
+@keyframes ty-drop { from { transform: translateY(-120%) rotate(-3deg); } 70% { transform: translateY(6%) rotate(1deg); } to { transform: none; } }
+@keyframes ty-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-7px); } }
+@keyframes ty-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.ty-shut { animation: ty-shut var(--ty-ms, 350ms) ease-out both; }
+.ty-wiggle { animation: ty-wiggle 300ms ease-in-out var(--ty-wait, 0ms) both; }
+.ty-yawn { animation: ty-yawn 1100ms ease-out both; transform-origin: 50% 100%; }
+.ty-drop { animation: ty-drop 520ms ease-out both; }
+.ty-hop { animation: ty-hop 380ms ease-out both; }
+.ty-enter { animation: ty-in 260ms ease-out both; }
+.ty-lean { transform: rotate(2deg); }
+.ty-tray { transition: transform 260ms ease-in-out; }
+
+.ty-still :is(.ty-shut, .ty-wiggle, .ty-yawn, .ty-drop, .ty-hop, .ty-enter) { animation: none; }
+.ty-still :is(.ty-drawer, .ty-tray) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ty-shut, .ty-wiggle, .ty-yawn, .ty-drop, .ty-hop, .ty-enter { animation: none; }
+  .ty-drawer, .ty-tray { transition: none; }
+}

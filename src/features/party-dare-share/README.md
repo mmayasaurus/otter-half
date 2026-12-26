@@ -23,9 +23,9 @@ All of the spec's v1 (section 11.6).
 | `screens/`, `parts/` | the screens and their pieces |
 | `testing/raft.ts` | two phones in memory, for `App.test.tsx` |
 
-**A pass is never shown, counted or sent.** The card in hand is one private document that is replaced in place, and this module
-writes nothing else until the card is played. Any new write on a pass breaks the promise of this game. The deck kit's own
-tally is the exception, see Known gaps.
+**Passing leaves no trace.** The card in hand is one private document that is replaced in place, and a card put back goes through
+`skip(id, { quiet: true })`, which takes it out of the deck kit's shared documents as well. Any new write on a pass breaks the
+promise of this game; the browser scenario and `App.test.tsx` check every document the partner can read.
 
 ## Browser scenarios
 
@@ -35,6 +35,7 @@ tally is the exception, see Known gaps.
 
 ## Deviations from the spec
 
+- **A pass is `skip(id, { quiet: true })`**, not the plain `skip` of section 4.4, which left the card's id where the partner can read it.
 - **`config.deal`** keeps a launch's moods and minutes with the game, so that both phones deal by them for all six cards.
 - **"Set up a game first"** is a small link under "Deal the first card" in the empty lobby; otherwise the first game could
   not have a Warm deck, a setting or another starter.
@@ -44,21 +45,16 @@ tally is the exception, see Known gaps.
 
 ## Kit requests
 
-- `docs/requests/party-dare-share--partner-bottles.md`: deal only my partner's bottles. Until then my own is skipped and
-  the deal repeated without bottles.
+- Both requests to the deck kit are built and used here: `include: { custom: 'partner' }` (never deal me my own bottle) and
+  `skip(id, { quiet: true })`.
 - The Match kit has no way for the otter who is not to move to end a game. "That's enough" is therefore a small signal
   document, and the next phone that may move closes the match. Lists go by `isWrapped`, not by the kit's status.
 
 ## Known gaps
 
-- **Acceptance item 19 is not met to the letter.** It wants no trace of a pass in any document the partner can read. Two shared
-  documents of the deck kit do hold the ids of passed cards: `party-deck-kit.seen` (every dealt card, and that a skipped one
-  waits to come back) and `party-deck-kit.cycles` (the last 20 dealt). That is how the couple never gets a card twice, spec
-  4.4 asks for `deck.skip`, and item 5 allows it. No screen shows it and the data names nobody, but somebody who reads the
-  synced data with developer tools could work it out. The tests hold everything else to "no trace". Asked for in
-  `docs/requests/party-dare-share--skip-trace.md`.
-- The reward toast at the end shows the play kit's own reason code ("party.finish.standard"). The kit writes it; already asked for
-  in `docs/requests/party-deep-dive--reward-reasons.md`.
+- A quiet pass has limits (`docs/requests/party-dare-share--skip-trace.md`): the deck's counters still move, though they name
+  no card; between the deal and the pass the id is in the shared documents; and a card that the same person passes twice in
+  one tide stays there as dealt, or the deck could never end.
 - The "is choosing" hint is best effort: it travels on a live channel and is gone after a while.
 - A photo needs a connection to be sent; offline the screen says so and the words-only way stays open.
 

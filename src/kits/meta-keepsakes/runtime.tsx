@@ -6,6 +6,7 @@ import { useAmbient } from './ambient';
 import { useLogbook } from './context';
 import { dev } from './dev.flags';
 import { bumpStat, logbook } from './instance';
+import { useTriedInWake } from './wakeFeed';
 
 let fixtures: Promise<void> | null = null;
 
@@ -39,6 +40,12 @@ function Feeder() {
   useEffect(() => {
     if (ambient.ready) book.core.load().then(() => book.noteBests(), () => undefined);
   }, [book, ambient.ready, ambient.core]);
+  const tried = useTriedInWake();
+  useEffect(() => {
+    if (!ambient.ready || tried.length === 0) return;
+    // Loaded first: a mark that is there already is not written again.
+    book.core.load().then(() => tried.forEach((id) => book.keepsakes.tried(id)), () => undefined);
+  }, [book, ambient.ready, tried]);
   return null;
 }
 

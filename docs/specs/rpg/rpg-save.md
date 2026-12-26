@@ -211,6 +211,8 @@ export function useReachable(expeditionId?: string): {
   resolvesAt?: number;                          // defined while my vote waits
   openRunId: string | null };
 export function useRun(runId: string): RunDoc | undefined;
+export function useOpenRuns(): RunDoc[];                                      // newest first
+export function useWaitingOnMe(): { runId: string; ctx: string }[];           // the partner's half is locked, mine is not
 export function useTogetherGate(runId: string): { state: 'open' | 'ready' | 'waiting' | 'released'; until?: number };
 export function useStations(): Record<StationId, { level: number; progress: Record<Id, number> }>;
         // level 1 and {} for every station that has no document
@@ -323,6 +325,7 @@ export const rpg: {
   openRun(i: { kind: NodeKind; defId: Id; origin: RunOrigin; returnTo: string; together?: boolean; key?: string }): Promise<string>;
   patchRun(runId: string, fn: (r: RunDoc) => Pick<RunDoc, 'scene'> | null): Promise<void>;    // scene progress only
   patchExpedition(expeditionId: string, fn: (e: ExpeditionDoc) => ExpeditionPatch | null): Promise<void>;
+  pack(expeditionId: string, counts: Record<Id, number>): Promise<boolean>;                   // my materials aboard, once; false = cannot afford
   finishRun(runId: string, outcome: { result: string; bundle: Bundle; took?: MemberId[];
     yarn?: Record<string, string | number>; expedition?: ExpeditionPatch }): Promise<GrantReceipt>;
   leaveExpedition(expeditionId: string): Promise<void>;                       // Far Lines only
@@ -594,8 +597,8 @@ accrue(doc, today, cap):
   waived; re-opening a node after a regroup is free.
 - **A node costs 0 Steps when** any of: the partner is here right now (`partnerHere` and they have a
   Tender); the node is a Together moment; the expedition's kind is `far`; the node is already in `paid`.
-  Otherwise it costs the opener 1 Step. With 0 banked the answer is `{ blocked: 'steps' }` and nothing is
-  written.
+  Otherwise it costs the opener 1 Step. With 0 banked the answer is `{ blocked: 'steps' }`: no Step, run or
+  expedition write. At a fork the pick is still sealed (4.6 rule 1).
 - `useSteps().freeNow` mirrors the first condition, so the map can show the free state before a tap.
 - Off-path runs never cost Steps. The opener's `offPathN` for today is counted on `steps/{me}`; an off-path
   run opened when `offPathN >= OFF_PATH_FULL_XP_RUNS` gets `xpPct: 50`, otherwise 100. Runs opened while the
@@ -623,6 +626,10 @@ the node at `expedition.at`. Votes are courtesy seals with context `sealCtx('rou
    `{ blocked: 'vote', until: forkSince + ROUTE_WAIT_MS }` and sends one `vote` notice for the expedition.
 6. The winning node is opened even when it is not the node that was tapped; the result's `nodeId` says which.
 7. Route seals are swept when the expedition ends.
+8. When both partners tap at once, their picks can cross and both calls answer `'vote'`. A mounted gate opens the way as soon as both picks are
+   in, if this phone's pick was a tap (`{ nodeId, go: true }`) and not a `voteRoute`.
+9. After a regroup both picks of that fork are deleted, and a node already in `paid` opens directly: no vote, `decidedBy: 'solo'`,
+   `lastRouteWonBy` unchanged.
 
 ### 4.7 The run contract
 
@@ -679,8 +686,14 @@ extended. Waiting spends no Steps because Together nodes are free.
 **`openRun`** creates an off-path run. `origin: { questId }`: at most one open run per quest; if
 `quests/{questId}.runId` names an open run, that id is returned. `origin: { free: true }`: pass `key` to
 make the call idempotent (`receipts/open.{key}` stores the run id). `xpPct` follows 4.5. `level` is the party
-level now. Together runs get `waitUntil` and the `together` notice exactly as in `openNode`. Chained stops
-(`rpg-expedition` 4.10) use `{ free: true }` with a key and need nothing more here.
+level now. Together runs get `waitUntil` and the `together` notice exactly as in `openNode`. `origin: { expeditionId, nodeId, then: true }`
+is the second half of a stop they have passed (`rpg-expedition` 4.10): `nodeId` must be in `path`, else `invalid`; an open run of the same stop and
+`defId` is returned; always `xpPct: 100`, never counted as off-path, and neither `at` nor `openRunId` moves. Without `then` an expedition origin is
+`invalid`.
+
+**`pack(expeditionId, counts)`** moves my materials into `supplies` in one batch: expedition (`ifRev`), receipt `pack.{expeditionId}.{me}` and the
+stock. A repeat is `true` and moves nothing; `false` = cannot afford, nothing written; empty counts write nothing; `stale` when the trip is over;
+`invalid` when `supplies` cannot hold it.
 
 **`patchRun`** lets a scene or camp screen store its progress (`run.scene`) with CAS so either phone can
 resume. The function receives the latest run and returns the new `scene` or null to leave it. `history`
@@ -700,19 +713,23 @@ is capped at 40 entries.
 6. Grant (4.8) of outcome.bundle to both real heroes, keyed rolls from run.id, foundBy = run.openedBy.
 7. Yarn entry: kind 'run.' + run.kind ('run.regroup' when result is 'regroup'), by = joint ? 'both' : took[0],
    chapterId = chapterOf(run), data = { defId, result, runId, fray: joint ? 0 : 1, ...outcome.yarn }.
+   A regroup has no result and keeps only `rounds` and `closest` of outcome.yarn. A trader or cache has no fray.
 8. Expedition origin:
      advances -> at = nodeId, path += nodeId, openRunId = openNodeId = null, forkSince = now,
                  apply outcome.expedition (a battle run also sets tether = battle.state.tether itself);
+                 take off the buffs this stop used up (below);
                  if nodeId == map.finale: status 'done', doneAt = now,
                  campaign.expeditionId (or farExpeditionId) = null, and for story/short kinds
                  campaign.expeditionsDone[chapterId] += 1
      otherwise -> openRunId = openNodeId = null, apply outcome.expedition (the node stays reachable and paid)
+     then: true -> outcome.expedition, Tether and used-up buffs only, and only while the expedition is active, at == nodeId and
+                 openRunId is null; nothing else moves
    Quest origin: quests/{questId}.runId = null.
 9. Kind 'tieup' and advances: apply tieLine(chapterOf(run)) in the same batch (4.12); a no-op when that line is
    already tied or that chapter is not the current one.
 10. Counters in the same batch: rpg.nodes +1 when advances; rpg.together +1 when joint; rpg.settled + the
     number of foe units with settled == true (battle runs).
-11. joint: also set receipts/joint.run.{runId} (ifRev 0) so each phone can claim its Pearl half (4.13).
+11. joint: also set receipts/joint.run.{runId} (ifRev 0), unless `jointAct` has already written it, so each phone can claim its Pearl half (4.13).
 12. batch: merge runs/{id} { status: 'done', doneAt, outcome: { result, bundleKey: 'run.' + id } } (ifRev)
            · set receipts/run.{id} (ifRev 0) · campaign merge (ifRev, only if pity, expedition, chapter or
            level-independent fields change) · inc campaign.partyXp · everything from steps 6 to 11
@@ -724,7 +741,10 @@ is capped at 40 entries.
 `chapterOf(run)` = the chapter of the run's expedition; without one, the chapter whose `tieupSceneId` is `run.defId`; else
 `campaign.chapterId`. A replayed or late tie-up can therefore never tie the wrong line.
 
-**What `finishRun` leaves alone.** Spent buff charges, supplies after a regroup and the +1 Tether for an In Sync vote are settled by
+**Used-up buffs.** When a run advances, each buff that was aboard before it goes if it has `charges: 1` and its scope fits: `untangling` for the
+three fights, `check` for a scene or tie-up whose `outcome.yarn` has a `band`. One that the run itself hands out stays; an unknown id is never taken.
+
+**What `finishRun` leaves alone.** Supplies after a regroup and the +1 Tether for an In Sync vote are settled by
 `rpg-expedition` (its 4.6 to 4.9), exactly once, through its own claims. Doing them here as well would pay or take them twice.
 
 `ExpeditionPatch` values are absolute and clamped: `tether` 0 to 5, `paws` 0 to `pawsFor(party stats)` (3 or 4), `grit` 0 to 3, `buffs`
@@ -860,6 +880,8 @@ Notes:
 - The engine never sees who is real. Fray "can finish a Splice but not start one" is the engine's
   `echoAction` rule; half a Splice arriving without its partner half is the engine's to degrade.
 - The driver does not finish the run. When `status` is `done` either phone's screen calls `finishRun`.
+- `status` is `'failed'` after three errors in a row that are neither a conflict nor the connection, such as an encounter this build does not
+  know. The screen offers the way back to `run.returnTo`; starting the driver again tries again.
 
 **Playing events.** Each phone remembers, per run, the highest round it has shown (`device.played`, a small
 `localStorage` map with an in-memory fallback, pruned when the run is gone). `eventsToPlay` is
@@ -936,7 +958,8 @@ one, only while Fray holds the owner's end, one per exchange.
   twice is a no-op, Sway included.
 - **`tieLine(chapterId)`**: if `linesTied` already has it, no-op. Otherwise CAS: append to `linesTied`;
   `next` = the chapter after it in `rpg-content`'s `manifest.chapters`; if `next` exists and is `available`:
-  `chapterId = next.id`, `phase = 'chapter'`; else `phase = 'tending'`; `expeditionId = null`; counter
+  `chapterId = next.id`, `phase = 'chapter'`; else `phase = 'tending'` (the background sync
+  moves on to `next` once a build brings it); `expeditionId = null`; counter
   `rpg.chapters` +1; Yarn `line.tied`. Then `onRpgMoment('line-tied')`.
 - **`nameStar(chapterId, name)`**: the chapter's line must be tied; `name` is trimmed, 1 to 24 characters;
   one star per chapter with id `star-{chapterId}`; the first name written stands (a different name later is
@@ -954,7 +977,8 @@ In this order, each step skipped while offline or `needs-update`:
    `receipts/claims.{me}.done`, request the reward key and merge the mark.
 4. **Sweep**, at most 60 deletes per session: done runs with `doneAt` older than 30 days; claimed timers
    older than 7 days, and `plot` timers whose receipt `grant.plot.{id}` exists; `left` or done Far Lines expeditions older than 30 days; seals untouched for 30
-   days. Run and grant receipts older than 30 days are compacted to `{ v, key, kind, at, slim: true }`, never deleted.
+   days. Run and grant receipts older than 30 days are compacted to `{ v, key, kind, at, slim: true }`, never deleted. `run.trader` and
+   `run.cache` lines go after 30 days.
 5. **Keep my hero current.** If `knownSkillsAt(c, calling, level, path)` differs from my stored `knownSkillIds`, write it (CAS). Loadout
    and orders are left to `rpg-hero`.
 6. Emit `partner-arrived` when `partnerHere` turns true.
@@ -994,7 +1018,7 @@ a scene, 20 for a first try, 50 / 100 / 50 for chapter, finale and level):
 | `usePartnerAshore` | `useAshore(partnerId).ashore` from `@/core/days` |
 | `useMutual(id)` | `useMutualSwitch(id).active` (`isSwitchActive(id)` outside React) from `@/core/consent`. **This kit registers the three switches** with `defineMutualSwitch` (`moduleId: 'rpg-save'`; `sealed: true` only for `custom.rpg.deep-coals`); `rpg-hub` draws their rows with the texts of its Settings table |
 | `notice` | `notify.send({ to: 'partner', cls, kind, moduleId, title, body, link, tag, actionable: cls === 'turn' })` from `@/core/notify`; title at most 60 characters, body 120 |
-| `resolveNotice` | `notify.resolve(tag, { for: 'me' })` |
+| `resolveNotice` | `notify.resolve(tag, { for: 'both' })`: the one who ends something is rarely the one who was asked |
 | `feed` | `feed.post({ kind, moduleId, line, actors, weight, dedupeKey, link })` from `@/core/feed`; `actors` is my id, both ids or `'raft'` |
 | `recordPlay` | `stats.record(moduleId, { result: 'done', vs, mode })` from `@/core/services` |
 
@@ -1054,10 +1078,10 @@ a default. Nothing here is private except strict seals and their drafts. Size ca
 | `rpg-save.heroes` | `{memberId}` | CAS, owner only (a gift may also unequip the giver's own hero) | 1 KB |
 | `rpg-save.orders` | `{memberId}` | plain, owner only | 600 B |
 | `rpg-save.assists` | `{memberId}` | CAS: owner banks, resolver removes a used token | 300 B |
-| `rpg-save.items` | `{uid}` | create in a guarded batch; later CAS by the owner | 300 B |
+| `rpg-save.items` | `{uid}` | create in a guarded batch; later CAS by the owner | 1 KB (a 140-character note may take 560 B) |
 | `rpg-save.mats` | `{memberId}.{materialId}` | `inc` inside a guarded batch | 120 B |
 | `rpg-save.steps` | `{memberId}` | CAS, owner only | 200 B |
-| `rpg-save.expeditions` | `x-{chapterId}-{index}` or `x-far-{n}` | CAS | 2 KB |
+| `rpg-save.expeditions` | `x-{chapterId}-{index}` or `x-far-{n}` | CAS | 3 KB |
 | `rpg-save.runs` | `{runId}` (time-sortable) | CAS | 8 KB (battle state at most 4 KB) |
 | `rpg-save.seals` | `{contextId}.{memberId}` (+ `.draft` when strict) | plain by the author; CAS for Fray's lock | 2.5 KB |
 | `rpg-save.flags` | `{chapterId}` | plain merge and `inc` | 2 KB |
@@ -1065,7 +1089,7 @@ a default. Nothing here is private except strict seals and their drafts. Size ca
 | `rpg-save.stations` | `{stationId}` | `inc` for progress; CAS for a level | 300 B |
 | `rpg-save.plaques` | `{callerKey}` | create once in a guarded batch | 250 B |
 | `rpg-save.timers` | `{timerId}` | create once; CAS for send-off, claim and pledge halves | 1 KB |
-| `rpg-save.yarn` | time-sortable id | append only | 400 B |
+| `rpg-save.yarn` | time-sortable id | append only; the sweep takes counted lines (6.2) | 400 B |
 | `rpg-save.codex` | `{kind}.{id}` and `stat.{counter}` | merge then `inc` | 150 B |
 | `rpg-save.receipts` | the transaction key; `joint.{pairId}`; `notice.{tag}`; `claims.{memberId}` | create with `ifRev: 0`; later plain merges of own marks | 700 B (60 B once slim) |
 
@@ -1100,7 +1124,7 @@ export interface ExpeditionDoc { v: number; id: string; kind: 'story' | 'far' | 
   status: 'active' | 'done' | 'left'; startedBy: MemberId; startedAt: number; doneAt?: number }
 export interface ExpeditionPatch { supplies?: Record<Id, number>; paws?: number; grit?: number; tether?: number; buffs?: Id[] }
 
-export type RunOrigin = { expeditionId: string; nodeId: string } | { questId: Id } | { free: true };
+export type RunOrigin = { expeditionId: string; nodeId: string; then?: true } | { questId: Id } | { free: true };
 export interface RunDoc { v: number; id: string; kind: NodeKind; defId: Id; level: number; seedKey: string;
   origin: RunOrigin; returnTo: string; status: 'open' | 'done'; together: boolean;
   openedBy: MemberId; openedAt: number; waitUntil?: number; xpPct: 50 | 100; doneAt?: number;
@@ -1184,7 +1208,7 @@ Examples (the builder writes the full set in this register):
 ### 6.2 Yarn kinds (the contract with `rpg-chronicle` and the engine's `recap`)
 
 `yarnKinds.ts` exports `YARN_KINDS`: about 25 entries of `{ kind: Id; data: string[] }` (the engine's `YARN_KINDS` is the plain
-list of the same ids; a test compares them) naming the data
+list of these and the two of `YARN_COUNTED`; a test compares them) naming the data
 keys each kind carries (values are short strings or integers; at most 8 keys, strings at most 60
 characters). The kit writes the kinds marked K itself; features write the rest through `rpg.say`. Dabble's
 sentences are templates in `rpg-content`, not here.
@@ -1195,7 +1219,8 @@ sentences are templates in `rpg-content`, not here.
 | `expedition.set-out` | K | `expeditionId`, `index` |
 | `run.untangle`, `run.knotty`, `run.snarl` | K | `defId`, `result`, `runId`, `fray`, `rounds`, plus what the battle screen adds (`splice`, `closest`) |
 | `run.scene`, `run.camp`, `run.tieup` | K | `defId`, `result`, `runId`, `fray`, plus the screen's own (`band`, `pick`) |
-| `run.regroup` | K | `defId`, `runId`, `fray` |
+| `run.regroup` | K | `defId`, `runId`, `fray`, `rounds`, `closest` |
+| `run.trader`, `run.cache` | K, exported apart as `YARN_COUNTED`: for counting, a book may leave them out | `defId`, `result`, `runId`, plus the screen's own (`bought`, `shell`; `pick`) |
 | `line.tied`, `star.named` | K | `chapterId`; `name` |
 | `gift.given`, `twokey.made` | K | `baseId`, `to`; `baseId` |
 | `level.up` | K | `to` |
@@ -1272,6 +1297,8 @@ The kit is almost headless; its job is to make the delight possible and exactly-
   screen can open on the new skill), `drops` (the reward summary), `line-tied` (the map lights the line),
   `round-resolved` (a light haptic on the phone that did not resolve), `partner-arrived` (the Steps chip
   flips to "free while you are both here" with a small wobble). Events fire once per phone per cause.
+  `drops`, `level-up` and `line-tied` reach the partner's phone only while that run is on its screen, or when it asks to finish the run
+  within a minute. A partner who comes later learns of it from the documents (`rpg-hub` 4.9).
 - Because loot for the away hero is real documents, their Kitbag has unopened parcels to find: items carry
   `foundBy`, so the card can say who picked it up for them.
 - The stored last exchange means the away partner still gets the shell-cracking reveal of the final round
@@ -1337,7 +1364,7 @@ The kit is almost headless; its job is to make the delight possible and exactly-
 11. Steps: `accrue` passes the table (banked 1, two days later, daily → 7; 8 → 9 next day; 9 on weekends
     pace after four days → 21; 15 banked after switching to daily stays 15). A node costs 1 alone, 0 when
     the partner is here, 0 for a Together node, 0 when re-opened; with 0 banked `openNode` returns
-    `{ blocked: 'steps' }` and writes nothing.
+    `{ blocked: 'steps' }` and writes no Step, run or expedition; at a fork only the pick.
 12. Route votes: all five outcomes (`only`, `agreed`, `turn`, `coin`, `solo`) and the waiting case are
     covered by `resolveRoute` tests, including a vote left ahead of time and the "partner is in the app,
     so wait until `forkSince + 2 h`" case.
@@ -1488,9 +1515,11 @@ Made after this file was first readable. No export was renamed or removed.
    the kit registers the three `custom.rpg.*` switches.
 3. `buy` and `contribute` use the wallet's keyed spend. The 30-second guess is gone. `contribute` accepts an empty part.
 4. `finishRun`: XP from the engine's `XP_REWARD`; a tie-up ties the run's own chapter (`chapterOf`); a battle's Tether goes back by itself.
-   Buff charges, supplies and In Sync stay with `rpg-expedition`.
+   Supplies and In Sync stay with `rpg-expedition`.
 5. The driver passes `level` and `conditionIds` to `startBattle`, a context to `echoAction`, and checks plans with `isLegal`.
 6. `deriveStats` gets the partner's gear (Twins and gifts). Paws start at and are clamped to `pawsFor` (3 or 4). Fray's loaned kit and a new
    hero's orders use `rpg-content`'s helpers at party level.
 7. Retrying a Snarl after a regroup does not start a second 24-hour Together window.
 8. Background sync keeps `knownSkillIds` current, sweeps orphaned `plot` timers and compacts old grant receipts too.
+9. Later additions: `pack`, the origin `then: true`, used-up buffs in `finishRun`, `useOpenRuns`, `useWaitingOnMe`, `YARN_COUNTED`,
+   `ReceiptRow.item`, the types `Pace`, `Tuning` and `WaitingOnMe`, and `swapKit` in `/testing`.

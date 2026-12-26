@@ -44,6 +44,9 @@ every change.
   added there. The games' matches must be reachable at the link the Match kit gives.
 - Comfort shows the decks of a game once its code has been loaded in this visit to the app; until then the game is listed
   under "More packs live inside their games".
+- Comfort has no "Your move" switch, and "Keep them vague" speaks only of the notices above it: turn games send theirs through
+  the Match kit, which reads no preferences (`TURN_HONOURED`, `docs/requests/party-sandbar--match-turn-prefs.md`). "Evening
+  invites" is called "Invites", because live rounds send them too.
 - The notification switches are obeyed by the partner's phone. A phone that has been offline since a change still sends by
   the old one.
 - The partner's phone learns only that I am on the Sandbar, never the screen. A cold start straight on a deep link can

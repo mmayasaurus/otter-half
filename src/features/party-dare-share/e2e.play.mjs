@@ -9,7 +9,7 @@ export const allowErrors = [/ERR_INTERNET_DISCONNECTED|WebSocket/];
 export const timeout = 600;
 
 export default async function (ctx) {
-  const { a, b, shot, step, expect, open, reload, pair } = ctx;
+  const { a, b, shot, step, expect, open, reload } = ctx;
   const { btn, chip, feed, cardId, gameId, hold, docs, wallet, fits, waiting, quickTurn } = tools(ctx);
   const passed = [];
   let first;
@@ -191,7 +191,7 @@ export default async function (ctx) {
     expect(await feed(b)).toHaveLength(1); // the first game of its kind is worth a line; a Warm one never is (warm.play.mjs)
   });
 
-  await step('no game, stamp, feed line or count that B can read has a trace of the two passes', async () => {
+  await step('nothing B can read has a trace of the two passes', async () => {
     const seen = await b.evaluate(async () => {
       const { db } = await import('/src/core/sdk/index.ts');
       const { game } = await import('/src/features/party-dare-share/game.ts');
@@ -203,14 +203,10 @@ export default async function (ctx) {
       return { all: out, turns: out[game.collection].length };
     });
     expect(seen.turns).toBe(2); // the check below does look at real games
-    // The one exception, by design of the deck kit: to never repeat a card it keeps, for the couple, which cards were
-    // dealt and which wait to come back (README, Known gaps). It must not say whose hand they were in.
-    const { 'party-deck-kit.seen': dealt, 'party-deck-kit.cycles': trail, ...rest } = seen.all;
-    for (const [name, value] of Object.entries(rest)) {
+    expect(seen.all['party-deck-kit.seen'].length).toBeGreaterThan(0); // and at the deck's shared documents
+    for (const [name, value] of Object.entries(seen.all)) {
       for (const id of passed) expect(JSON.stringify(value).includes(id), `${id} in ${name}`).toBe(false);
     }
-    expect(pair.a.memberId).toBeTruthy();
-    expect(JSON.stringify([...dealt, ...trail].map((d) => d.data))).not.toContain(pair.a.memberId);
     expect(await docs(a, 'party-dare-share.drafts')).toHaveLength(0); // and the card in hand left nothing behind on A either
     expect(await docs(b, 'party-dare-share.drafts')).toHaveLength(0);
   });

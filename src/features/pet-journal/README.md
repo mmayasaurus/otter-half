@@ -14,7 +14,7 @@ past weeks, Dip a paw), the reed bed as calendar and list, Settings, the Home ca
 |---|---|
 | `logic/` | Pure and unit-tested. `show.ts` plans every write a partner can see of a page (`buildShown` is a whitelist), `rounds.ts` decides rounds, seals and openings, `weeks.ts` ISO weeks, `pick.ts` the questions, `params.ts` the deep links, `reeds.ts` the drawing, `pages.ts` drafts and pages. |
 | `store.ts` | Hooks and actions over the SDK: runs the plans, replies, delete-all, and the tidying on open. |
-| `settle.ts` | Opens my sealed sets when they are due and pays the Pearl. Runs in the app and in the Home card. |
+| `settle.ts` `start.ts` | Opens my sealed sets when they are due and pays the Pearl. Runs in the module, in the Home card and once after sign-in. |
 | `care.ts` | One care entry per finished piece, always at `me`, and the note about it. |
 | `drafts.ts` | Unfinished writing: on this device only, for thirty days. |
 | `query.ts` `three.ts` `rows.ts` `today.ts` | The address and where "Done" goes; the three questions; documents read defensively; the Together row. |
@@ -37,14 +37,13 @@ Data: `pet-journal.pages.<YYYY-MM>` (private), `pet-journal.shown` (copies), `pe
 
 - **The dial is the core `SegmentedControl` with the kit's words.** `ShareDial` offers "Make this my usual" on a shown
   page, which this module never honours. Request: `docs/requests/pet-journal--share-dial.md`.
-- **A page's month travels in the link** (`?m=YYYY-MM`) because `idTime` is not exported by the SDK; an old page opened
-  from a bare link is found by walking back month by month. Request: `docs/requests/pet-journal--id-time.md`.
 - **A page I opened leaves "Left for you" by itself** (`openedLeft`), so the others stay in the tray; the spec only has
   the one marker `seenLeftAt`. `seenPawAt` keeps a gesture from playing twice.
 - **A set kept just for me can also be edited and taken out.** The spec names this only for sealed sets.
 - **"Start" opens the Good Tides screen**, whose first card asks for the day and leads to writing.
 - **"Delete all my pages" needs a connection**, so that nothing stays behind on the server unnoticed.
 - **An overdue set without a connection** says "These open as soon as this phone is online" instead of a time in the past.
+- **A due set also opens when the app starts on any other screen** (`atStart`), not only on Home or in this module.
 - **Below the tied bundles nothing is shown** until the reveal is over: replies or "Take mine back" would give it away.
 
 ## Known gaps

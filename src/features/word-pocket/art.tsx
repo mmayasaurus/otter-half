@@ -12,9 +12,9 @@ const STAR = 'M12 2.6 L14.9 8.7 L21.6 9.5 L16.6 14.1 L18 20.7 L12 17.4 L6 20.7 L
 export function StarMark({ mine, theirs }: { mine: boolean; theirs: boolean }) {
   if (mine && theirs) {
     return (
-      <svg viewBox="0 0 30 24" aria-hidden="true" strokeLinejoin="round">
-        <path d={STAR} transform="translate(10 -1) scale(0.86)" className="fill-accent stroke-surface" strokeWidth="1.8" />
-        <path d={STAR} transform="translate(-1 3) scale(0.9)" className="fill-shell stroke-surface" strokeWidth="1.8" />
+      <svg viewBox="0 0 34 27" className="wpo-twin" aria-hidden="true" strokeLinejoin="round">
+        <path d={STAR} transform="translate(11 -1.5)" className="fill-accent stroke-surface" strokeWidth="1.8" />
+        <path d={STAR} transform="translate(-1 5)" className="fill-shell stroke-surface" strokeWidth="1.8" />
       </svg>
     );
   }

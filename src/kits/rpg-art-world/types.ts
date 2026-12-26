@@ -8,7 +8,7 @@ export type SnarlArtId = 'harbor-knot' | 'overgrowth' | 'rumor' | 'return-to-sen
   | 'rut' | 'long-quiet' | 'unsaid';
 export type CastId = 'marigold-bilge' | 'dabble' | 'barnaby-crank' | 'oona-tack' | 'sorrel-quay'
   | 'postmaster-hawser' | 'bosun-thistle' | 'hale-oarlock' | 'hartley-splice';
-export type FolkSpecies = 'urchin' | 'frog' | 'puffin' | 'gull' | 'crab' | 'newt' | 'seal' | 'angler';
+export type FolkSpecies = 'urchin' | 'frog' | 'puffin' | 'gull' | 'crab' | 'newt' | 'seal' | 'angler' | 'turtle';
 export type MotifId = 'pebbles' | 'fronds' | 'reeds' | 'bunting' | 'shelves' | 'steam' | 'ripples' | 'floes' | 'lamps' | 'roots';
 export type WeatherId = 'fog' | 'drizzle' | 'gusts' | 'sunbreak' | 'flurry' | 'fireflies';
 export type StationArtId = 'workbench' | 'galley' | 'chart-table' | 'glasshouse' | 'bunkroom' | 'hearth';

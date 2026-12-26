@@ -27,7 +27,7 @@ export const FAMILY_MARGIN: Readonly<Record<Id, string>> = {
 export const ENDPAPER: Readonly<Record<Id, string>> = {
   ch0: 'End of the first part. Two Tenders and a ladder. I counted twice.',
   ch1: 'I pressed a leaf in this page. It has grown. Please close the book firmly.',
-  ch2: 'I have written down what was said, and next to it what was meant. They were neighbors all along.',
+  ch2: 'I have written down what was said, and next to it what was meant. The two were neighbors all along.',
   ch3: 'I sent this page to myself, to see. It came back with a stamp on it and a very kind note.',
   ch4: 'I filed this chapter under C, and under R for rope, and it is also on the kitchen table.',
   ch5: 'This page is best read with your feet in something warm. I used the soup.',

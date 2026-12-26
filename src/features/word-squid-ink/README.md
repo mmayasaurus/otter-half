@@ -31,9 +31,12 @@ salted letter hashes or the ciphertext, never the words, the key or a seed. `.pr
   It uses the kit's own key, so the kit still clears it when the note is opened.
 - **Taken keys speak.** Pressing a plain letter that is already settled elsewhere says so instead of doing nothing.
 - **Word ideas** also work when a letter was picked from the strip: they take the first word it is in that ideas can help with.
+  They come from the kit's `familiar` tier, not `common`: `common` has no three-letter words and no "with" or "have", so
+  the list said "no everyday word fits" for "the". The most frequent small words come first, because only six are shown.
 - **"Every blank is full, but it isn't reading yet"** stays for as long as it is true, not once.
 - **Extra fields:** `ProgressDoc.counted` (the Keystone counted this note), `SoloDoc.lost` and `done[].at` (which lines come round
   again), `DraftDoc.start` counts letters beyond the least the seal needs.
+- **A swap folds once it is answered.** Until there is a second note the first is a plain note with its result in the open.
 - **`word-squid-ink.seen`** (my setting) is when I last looked at a developed note of mine; the lobby announces later ones.
 - **Dates** use the app's `formatDate`.
 - **No "could not load" state** for notes: `useCollection` reports no error, it serves the cache and catches up. The

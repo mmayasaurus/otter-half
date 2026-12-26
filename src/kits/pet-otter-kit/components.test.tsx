@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StageBadge, TraitBars } from './badges';
 import { FloatBackdrop } from './FloatBackdrop';
 import { Otter } from './Otter';
-import { alike, OtterPairView } from './OtterPair';
+import { alike, holdPlace, OtterPairView, slotCentre } from './OtterPair';
 import { provisionalProfile } from './profile.logic';
 import { CORE_POSES, POSE_IDS } from './rig/poses';
 import { STAGES } from './stages';
@@ -118,6 +118,17 @@ describe('OtterPair', () => {
     expect(container.querySelector('.ok-fade-out, .ok-equip')).toBeNull();
     rerender(<OtterPairView scene="float" animate={false} left={a} right={b} />);
     expect(container.querySelector('.ok-fade-out, .ok-equip')).toBeNull();
+  });
+  it('gives a scene of its own the same places for two holding otters', () => {
+    const grown = holdPlace('left', 'raftmate');
+    expect(holdPlace('right', 'raftmate').x).toBeCloseTo(-grown.x, 6);
+    expect(grown.x * 150 + 200).toBeCloseTo(slotCentre('raft-up', 0, 'raftmate')[0], 6);
+    for (const { id } of STAGES) {
+      // a smaller otter has a shorter arm: nearer and higher by the same share, so its paw is where a grown one's is
+      const k = (holdPlace('left', id).x - 0.02) / (grown.x - 0.02);
+      expect(holdPlace('left', id).y / grown.y, id).toBeCloseTo(k, 6);
+    }
+    expect(holdPlace('left', 'fluff').y / grown.y).toBeCloseTo(0.72, 6);
   });
   it('tells which otter was tapped', () => {
     const onTap = vi.fn();

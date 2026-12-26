@@ -2,18 +2,19 @@
 // in the Worker and uses both functions unchanged.
 import { NOTIFY_CONFIG } from '../config';
 import type { Delivery, DigestContext, DigestState, Notice, RecipientState, RouteReason } from '../types';
+import { classOn } from './prefs';
 import { addDays, dayDiff, inQuietHours, nextTimeOfDay } from './time';
 
 export interface RouteResult { how: Delivery; at?: number; reason: RouteReason }
 
-type Routable = Pick<Notice, 'cls' | 'kind'>;
+type Routable = Pick<Notice, 'cls' | 'kind'> & { moduleId?: string };
 
 /** Decide how one notice reaches one recipient. First matching row of the table wins. */
 export function route(n: Routable, r: RecipientState, nowMs: number): RouteResult {
   const { budget, lowKeyKinds } = NOTIFY_CONFIG;
   if (r.present) return { how: 'toast', reason: 'present' };
   if (!r.pushAvailable) return { how: 'inbox-only', reason: 'no-push' };
-  if (r.prefs.classes[n.cls] === false) return { how: 'inbox-only', reason: 'class-off' };
+  if (!classOn(r.prefs, n)) return { how: 'inbox-only', reason: 'class-off' };
   if (n.cls === 'app') return { how: 'inbox-only', reason: 'bottle' };
   if (lowKeyKinds.includes(n.kind)) return { how: 'inbox-only', reason: 'low-key' };
   if (r.prefs.quietUntil !== null && r.prefs.quietUntil > nowMs) {

@@ -53,9 +53,9 @@ function RecentRow({ view, onPickUp }: { view: SeriesView; onPickUp: () => void 
   const partner = usePartner();
   const when = DAY_NAME.format(view.startedAt);
   const scores = { a: view.a, b: view.b };
-  if (view.status === 'open') return <ListRow title={fill(COPY.recent.open, scores)} subtitle={when} onClick={onPickUp} chevron data-testid="sd-recent-open" />;
+  if (view.status === 'open') return <div data-testid="sd-recent-open"><ListRow title={fill(COPY.recent.open, scores)} subtitle={when} onClick={onPickUp} chevron /></div>;
   if (view.status === 'unfinished') return <ListRow title={`${when} · ${fill(COPY.recent.unfinished, scores)}`} />;
-  return <ListRow title={`${when} · ${me.name} ${view.a}, ${partner?.name ?? ''} ${view.b}`} trailing={view.a === view.b ? <Badge>🪢</Badge> : undefined} data-testid="sd-recent" />;
+  return <div data-testid="sd-recent"><ListRow title={`${when} · ${me.name} ${view.a}, ${partner?.name ?? ''} ${view.b}`} trailing={view.a === view.b ? <Badge>🪢</Badge> : undefined} /></div>;
 }
 
 function SitOuts({ open, onClose, prefs }: { open: boolean; onClose: () => void; prefs: ReturnType<typeof usePrefs> }) {
@@ -103,7 +103,9 @@ export function Lobby() {
     tidySave(me.id);
   }, [loading, tidied, mine, me.id]);
   const { publish } = prefs;
-  useEffect(() => publish(), [publish]);
+  useEffect(() => {
+    publish();
+  }, [publish]);
 
   const away = !!partner && !online;
   const out = prefs.pool.length < SPLASH_IDS.length ? SPLASH_IDS.filter((id) => !prefs.pool.includes(id)).map((id) => CARDS[id].title).join(', ') : COPY.sitOut.none;
@@ -127,7 +129,7 @@ export function Lobby() {
                 </Card>
               </Section>
             )}
-            <Card padded={false}><ListRow leading={<Droplets size={20} />} title={COPY.sitOut.row} subtitle={out} onClick={() => setSheet('sit')} chevron data-testid="sd-sitout" /></Card>
+            <Card padded={false} data-testid="sd-sitout"><ListRow leading={<Droplets size={20} />} title={COPY.sitOut.row} subtitle={out} onClick={() => setSheet('sit')} chevron /></Card>
           </>
         )}
       />

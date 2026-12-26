@@ -66,7 +66,7 @@ export function PassportScreen(): ReactElement {
             <motion.li key={s.id} initial={{ opacity: 0, y: still ? 0 : 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, delay: Math.min(i, 12) * 0.04 }}>
               <button type="button" onClick={() => nav.go(`/done/${s.id}`)} className="flex w-full min-w-0 flex-col items-center gap-1 rounded-card py-1 transition-transform duration-150 active:scale-95">
                 <Stamp stamp={s} today={today} size={96} />
-                <span aria-hidden="true" className="w-full truncate px-1 text-center text-sm font-semibold">{s.title}</span>
+                <span aria-hidden="true" className="line-clamp-2 w-full px-1 text-center text-sm leading-tight font-semibold text-balance break-words">{s.title}</span>
                 <Paws stamp={s} people={people} size={16} />
               </button>
             </motion.li>

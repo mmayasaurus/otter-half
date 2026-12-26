@@ -99,6 +99,7 @@ the wind-up by 20. Never widen a band and never change who owns a Knot.
 | `ch5-enc-u7` | Not Now, Wind-Up Worry, Alarm Cluck | Half-Truth for Wind-Up Worry, weight 2.8 | safety |
 | `ch5-enc-u8` | Old Score, Hearsay, Half-Truth | Tall Tale for Old Score | median 7 |
 | `ch5-enc-k3` | Grudge, Lukewarm Front, Snooze | no Snooze, weight 3.5 | median 8 with a tail past the band |
+| `ch6-enc-u3` | Later, Wind-Up Worry, Broken Record | Encore for Broken Record, weight 3.0 | safety, once copied hits count |
 | `ch6-enc-u6` | Encore, Broken Record x2, Small Talk | one Broken Record, weight 2.2 | a pair with only the basic move could never settle it |
 | `ch6-enc-u7` | Not Now, Alarm Cluck, Encore | Small Talk for Encore, weight 2.8 | median 6; safety |
 | `ch6-enc-k2` | Comfort Zone, Same Old | Encore for Same Old, weight 3.5 | median 9 |
@@ -144,5 +145,6 @@ their foes halve whatever is repeated. That is what they are for, and mixed play
 
 **Tests**
 
-- The safety test counts each foe's strongest hit, not what a move does later through a status, nor a hit a foe copies.
+- The safety test counts each foe's strongest hit, not what a move does later through a status. A copied hit counts too:
+  "Repeat It Wrong" as 60 percent of the hero's own hardest equipped skill without bonuses, "Same Again" as the foe's hardest other move and a fifth more.
 - The Fray gates also require that no Calling pair falls under 40 percent on the long run. The spec asks only for the total.

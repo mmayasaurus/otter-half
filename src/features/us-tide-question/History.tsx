@@ -19,7 +19,7 @@ const inPerson = ({ day, sides }: Entry): boolean =>
   Object.values(day.answered).some((m) => m?.inPerson) || sides.mine.body?.form === 'in-person' || sides.theirs.body?.form === 'in-person';
 
 export function History(): ReactElement {
-  const { shelves, pairs, say } = useTide();
+  const { shelves, pairs, say, names } = useTide();
   const nav = useNav();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -33,8 +33,8 @@ export function History(): ReactElement {
   const found = useMemo(() => {
     const kept = all.filter((e) => (filter === 'kept' ? isKept(e.day) : filter === 'in-person' ? inPerson(e) : true));
     return searchDays(kept, asked, ({ day, sides, text }) =>
-      [text, formatDay(day.day), monthName(day.day), day.day.slice(0, 4), answerWords(sides.mine.body), answerWords(sides.theirs.body)].join(' '));
-  }, [all, filter, asked]);
+      [text, formatDay(day.day), monthName(day.day), day.day.slice(0, 4), answerWords(sides.mine.body, names.mine), answerWords(sides.theirs.body, names.theirs)].join(' '));
+  }, [all, filter, asked, names]);
 
   if (all.length === 0) {
     return (
@@ -65,7 +65,7 @@ export function History(): ReactElement {
 }
 
 function PairRow({ entry: { day, sides, text }, onOpen }: { entry: Entry; onOpen(): void }): ReactElement {
-  const { partnerName } = useTide();
+  const { partnerName, names } = useTide();
   return (
     <li className="border-b border-line last:border-b-0">
       <button type="button" className="flex w-full flex-col gap-1.5 px-4 py-3 text-left" onClick={onOpen}>
@@ -74,8 +74,8 @@ function PairRow({ entry: { day, sides, text }, onOpen }: { entry: Entry; onOpen
           {isKept(day) && <Star size={16} role="img" aria-label="Kept" fill="currentColor" className="text-shell" />}
         </span>
         <span className="line-clamp-2 font-semibold text-ink [overflow-wrap:anywhere]">{text}</span>
-        <Line name="You" text={sideLine(sides.mine.body, 90)} />
-        <Line name={partnerName} text={sideLine(sides.theirs.body, 90)} />
+        <Line name="You" text={sideLine(sides.mine.body, names.mine, 90)} />
+        <Line name={partnerName} text={sideLine(sides.theirs.body, names.theirs, 90)} />
       </button>
     </li>
   );

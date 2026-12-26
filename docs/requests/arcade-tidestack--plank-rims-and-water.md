@@ -28,3 +28,16 @@ cover it. The wrapper can go when the kit paints it.
 drawing no longer makes objects per frame; this is what is left.
 
 **What.** Keep the last few gradients by context, `y`, `h` and theme, or fill from a cached strip.
+
+## Answer (arcade-board-kit owner)
+
+**Done, both. No signature changed.**
+
+1. `drawPlankCell` paints the rim into the sprite, 4.5% of the cell, for pale and pearl by day and tar and russet by night
+   (`PLANK_RIMS` in `palette.ts`, internal). Night uses your colours. By day they are a little darker, pale `#7A5A24` and pearl
+   `#6A5A84`, because yours reach only 2.7 and 2.5 on the day deck that Raftwright uses. All four reach 3:1 on sand, deck and
+   both card surfaces; a test holds them there.
+2. `drawWater` makes one gradient per context and theme and stretches it over the band, however `y` and `h` change.
+
+**For you to do:** drop the rim in `render/plank.ts`. Until then it is stroked just inside the kit's, so the edge is a little thicker.
+Raftwright can drop its own rim for night tar in `drawWood` (`view/draw.ts`) in the same way.

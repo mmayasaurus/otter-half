@@ -11,7 +11,7 @@ import { stopView } from './MapNode';
 export function MapList({ road, onOpen }: { road: Road; onOpen(id: string): void }): JSX.Element {
   const stops = readingOrder(road.exp.map, rowNow(road.exp)).map((n) => stopView(road, n));
   return (
-    <div className="p-4">
+    <div className="p-4 pb-20">
       <Card padded={false}>
         <ul>
           {stops.map((v) => {

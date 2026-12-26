@@ -97,7 +97,8 @@ Exact types: `types.ts`. "me" is the signed-in member.
 | `useItems({ ownerId?, slot? }?)` · `useEquipped(id)` · `useMaterials(id?)` · `useOrders(id?)` | items newest first; what is worn; counts, never negative; Standing Orders |
 | `useSteps()` | `{ banked, cap, freeNow, nextDay, offPathToday }` |
 | `useExpedition(id?)` · `useReachable(id?)` | the active map; `{ nodes, myVote?, partnerVoted, resolvesAt?, openRunId }` |
-| `useRun(id)` · `useTogetherGate(id)` · `useReceipt(key)` · `useReceipts({ kinds, since?, by? })` | run; `open`, `ready`, `waiting`, `released`; ledger |
+| `useRun(id)` · `useOpenRuns()` · `useTogetherGate(id)` · `useReceipt(key)` · `useReceipts({ kinds, since?, by? })` | run; every open run, newest first; `open`, `ready`, `waiting`, `released`; ledger (a `break` row has its `item`) |
+| `useWaitingOnMe()` | `{ runId, ctx }[]`: open runs where my partner's own half is locked and mine is missing, for the current round of a fight |
 | `useStations()` · `usePlaques(id?)` · `useTimers(kind?)` · `useFlags(chapterId)` · `useQuest(id)` · `useQuests()` | the Lodge, timers, story state |
 | `useYarn({ chapterId?, limit?, since? }?)` · `useCodex(kind)` · `useCounters()` · `useAssists(id?)` | newest first (50); first finds; shared counts; Banked Assists |
 | `useSealedPair<T>(ctx, { open?, strict?, epoch?, runId? }?)` | `{ status, mine?, theirs?, theirsLocked, theirsByFray, bothLocked, canUnlock, draft, lock, unlock }` |
@@ -110,7 +111,7 @@ Exact types: `types.ts`. "me" is the signed-in member.
 | Group | Calls |
 | --- | --- |
 | Campaign | `createCampaign()` `createHero(build)` `updateHero(patch)` `setOrders(o)` `setSettings(p)` `pickKnack(level, id, { swayTo? }?)` `passSway(to)` `tieLine(chapterId)` `nameStar(chapterId, name)` |
-| Expeditions | `startExpedition({ chapterId, index, kind }): id` `voteRoute(id, fromNodeId, nodeId)` `openNode(id, nodeId)` `patchExpedition(id, fn)` `leaveExpedition(id)` (Far Lines only) |
+| Expeditions | `startExpedition({ chapterId, index, kind }): id` `voteRoute(id, fromNodeId, nodeId)` `openNode(id, nodeId)` `patchExpedition(id, fn)` `pack(id, counts): boolean` `leaveExpedition(id)` (Far Lines only) |
 | Runs | `openRun({ kind, defId, origin, returnTo, together?, key? }): runId` `patchRun(id, fn)` `finishRun(id, { result, bundle, took?, yarn?, expedition? }): GrantReceipt` |
 | Grants | `grant(bundle, key, { to?, yarn? }?)` `spendMaterials(cost, key): boolean` `exchange({ key, cost, bundle, to? }): GrantReceipt \| null` `buy({ key, shells, bundle, moduleId, itemRef }): GrantReceipt \| 'short' \| 'offline'` |
 | Gear | `equip(slot, uid \| null)` `gift(uid, note?)` `breakDown(uid): Bundle` `upgrade(uid): boolean` (to +3) `pledge(…): id` `addHalf(id): GrantReceipt \| null` `cancelPledge(id)` |
@@ -119,6 +120,19 @@ Exact types: `types.ts`. "me" is the signed-in member.
 
 A run with `result: 'regroup'` or `'withdrew'` does not move the party on, and a node that was paid for stays paid. For a fight
 the stored outcome counts, not the `result` you pass.
+
+**What finishing a stop settles.** In the same batch, a run of an expedition that advanced uses up the buffs it leaned on: those with
+`charges: 1` and scope `untangling` after a fight, or `check` after a scene or tie-up whose `yarn` carries a `band`. Do not take them off again.
+The line of a regroup keeps `rounds` and `closest` only. A trader or cache leaves `run.trader` / `run.cache` (`YARN_COUNTED`): they are there to
+be counted, a book may leave them out, and they are swept after 30 days.
+
+**Packing.** `pack(expeditionId, counts)` moves my materials into the supplies in one write, once per member and expedition (receipt
+`pack.{expeditionId}.{member}`): a repeat is `true` and moves nothing, `false` means I cannot afford it. Empty counts write nothing. A trip that is
+over is `stale`; more than the supplies hold (12 kinds) is `invalid`. How many of a kind may come along is your rule.
+
+**The second half of a stop.** `openRun({ …, origin: { expeditionId, nodeId, then: true } })` opens a follow-up at a stop they have passed. It pays
+full XP, is no side run, costs no Step and never moves the party. Asked again while it is open, it returns the same run. A fight in it starts with
+the expedition's Tether and buffs, and `finishRun` brings Tether, supplies and buffs back while they still stand at that stop with nothing else open.
 
 **Forks.** `openNode` leaves my pick there (`'vote'` and `'steps'` included) and may be tapped again with another way until the fork
 opens; `voteRoute` leaves a pick without asking to set off, for this fork or one further on. While a gate is mounted, a pick that was
@@ -137,14 +151,14 @@ that fork are gone, and tapping the stop you tried opens it again: no vote, no S
   invitation to a Together moment also goes when the partner enters it. `spendShells` rejects with `needs-update` like every write.
 - `onRpgMoment(cb)`: `level-up`, `drops`, `line-tied`, `partner-arrived`, `round-resolved`. The first three come once per phone: on the
   one that finished the run, and on the partner's if that run is on their screen or they asked to finish it within a minute.
-- `sealCtx(kind, ...parts)`, `isTogether(node)`, `togetherGate(run, facts)`, `migrate(collection, doc)`, `YARN_KINDS`, `DEFAULT_ORDERS`,
+- `sealCtx(kind, ...parts)`, `isTogether(node)`, `togetherGate(run, facts)`, `migrate(collection, doc)`, `YARN_KINDS`, `YARN_COUNTED`, `DEFAULT_ORDERS`,
   the constants of `constants.ts`, and all document types.
 
 ### `@/kits/rpg-save/testing`
 
 `createFakeServer()` (revisions, conflicts, all-or-nothing batches, an outbox, a clock), `seedCampaign(server, { level?, heroes?,
 expedition?, content? })` for two phones `{ a, b }`, `makeKit(client)`, `fakePort`, `testContent()`, `itemSeed(baseId)`,
-`heroBuild(name, calling)`, `settle()`. A kit's `port.of('notice')` lists what the platform was asked for.
+`heroBuild(name, calling)`, `settle()`, and `swapKit(kit)`, which runs the hooks and `RpgGate` on a test kit and returns the way back. A kit's `port.of('notice')` lists what the platform was asked for.
 
 ## Data
 
@@ -175,7 +189,7 @@ Changing a shape: an optional field needs nothing. A changed meaning needs a hop
    A level also writes its own `level.up` line to the Yarn.
 4. A sealed draft replaces the stored one instead of merging into it.
 5. Refusals the spec leaves open: locking a different answer after both are sealed, a different Knack at a level already used, and
-   tying a chapter that is not the current one are `stale`; `openRun` with an expedition as origin is `invalid`, and so is
+   tying a chapter that is not the current one are `stale`; `openRun` with an expedition as origin is `invalid` without `then: true`, and so is
    breaking down an item that yields nothing (Storied, `keep`, Twin halves).
 6. A pledge can raise an item: `payload: { what: 'upgrade', uid, toPlus }`. The spec keeps this for later.
 7. "Refresh" (`refresh.ts`) fetches the new version, lets it take over and reloads, after 4 seconds at the latest, because the shell
@@ -183,7 +197,7 @@ Changing a shape: an optional field needs nothing. A changed meaning needs a hop
 8. `items` may hold 1 KB, not 300 bytes: a gift note of 140 characters did not fit. A longest note is in the size test.
 9. The port also has `partnerAshore()`, `mutual(id)` and `useToday()`; `recordPlay` takes a `key`.
 10. Tests sit beside the code, and `fixtures/v1` was written by the real transactions and then completed by hand. In
-    `yearOfPlay` one fight in eight is played out; the others reuse the last ending, written straight to the fake server.
+    `yearOfPlay` one fight in eight is played out; the others are settled with the last one's state, written straight to the fake server.
 11. With no Step left at a fork the pick is still written (4.6 rule 1, and what `rpg-expedition` 4.5 expects); 4.5 and checklist item 11 say
     "nothing is written". No Step, run or expedition is. A route seal's payload is `{ nodeId, go? }`; `go` marks a tapped one.
 12. Notices are resolved for both partners, not with `for: 'me'` as in 4.14: the one who ends something is rarely the one who was asked.

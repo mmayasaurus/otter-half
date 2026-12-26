@@ -13,6 +13,7 @@ export const OverlayContext = createContext<HTMLElement | null>(null);
 
 const DEFAULT_MIN_VIEW = 328;
 const CHIP_ROW = 24;
+const CAPTION_ROW = 28;
 const CHIPS_SHOWN = 2;
 const LOG_SHOWN = 4;
 
@@ -44,7 +45,8 @@ export interface TableShellProps {
 export function TableShell(p: TableShellProps): ReactElement {
   const area = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
-  const [tight, setTight] = useState(false);
+  /** What has given way to the board so far. */
+  const [{ tight, float: floatCaption }, setGiven] = useState({ tight: false, float: false });
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const still = useStill();
   const least = p.minViewPx ?? DEFAULT_MIN_VIEW;
@@ -61,12 +63,16 @@ export function TableShell(p: TableShellProps): ReactElement {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // with the chip row away the view is CHIP_ROW taller: bring it back only when it would still fit
+  // with the chip row away or the caption floating the view is that much taller: bring them back only when they would still fit
   useLayoutEffect(() => {
-    if (height > 0) setTight((was) => (was ? height - CHIP_ROW < least : height < least));
+    if (height <= 0) return;
+    setGiven((was) => {
+      const beside = height - (was.float ? CAPTION_ROW : 0); // the view's height with the strip in its place
+      const next = { tight: beside - (was.tight ? CHIP_ROW : 0) < least, float: beside < least };
+      return next.tight === was.tight && next.float === was.float ? was : next;
+    });
   }, [height, least]);
 
-  const floatCaption = tight && height > 0 && height < least;
   const style = { '--table-view-h': height ? `${height}px` : '100%' } as CSSProperties;
   const menu = p.menu ?? [];
   const log = p.log ?? [];

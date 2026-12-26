@@ -226,6 +226,10 @@ export function FloatBackdrop(props: {
 
 export function OtterCreator(props: { value: OtterDraft; onChange(next: OtterDraft): void; compact?: boolean;
   mode?: 'create' | 'edit' /* added, default 'create' */; memberId?: MemberId /* added, default me: drives the bib preview */ }): JSX.Element;
+/** (added) An otter's centre from the point where two paws meet in the hold poses, as shares of `size`. */
+export function holdPlace(side: 'left' | 'right', stage: OtterStage): { x: number; y: number };
+/** (added) Resolves when the creator can be shown without a connection. Safe to call often; a failed call can be repeated. */
+export function loadCreator(): Promise<void>;
 export function OtterReaction(props: { memberId: MemberId; call: OtterCall; onDone?(): void;
   size?: number /* added, default 96 */; silent?: boolean /* added */ }): JSX.Element;
 export function StageBadge(props: { stage: OtterStage; size?: number; showName?: boolean /* added */ }): JSX.Element;
@@ -664,7 +668,8 @@ edge vignette that fades into the `bg` token.
 - Weather: `mist` three translucent bands drifting; `drizzle` up to 24 streaks; `snow` up to 20 flakes;
   `glimmer` up to 16 twinkling points in the water. Positions come from a seeded PRNG so both phones match.
 
-**`OtterCreator`** is controlled; it never saves. Layout, non-compact: a 200 px preview otter on a `day`
+**`OtterCreator`** is controlled; it never saves. It loads in a chunk of its own, on first show or through
+`loadCreator()`; when that fails it says so and offers "Try again" (a failed load is not remembered). Layout, non-compact: a 200 px preview otter on a `day`
 backdrop at the top, then four sections. Compact: a 120 px preview beside a single scrolling column, for the
 Looking Pool sheet.
 
@@ -892,6 +897,9 @@ live in `pet-goods-kit`, which references these ids.
 | back | `satchel-wrack` Wrack Satchel | `pack-scallop` Scallop Pack | `kite-leaf` Leaf Kite |
 | tail | `ring-rope` Rope Ring | `lantern-tail` Tail Lantern | `ribbon-weed` Weed Ribbon |
 | held | `pinwheel-shell` Shell Pinwheel | `lantern-bulb` Bulb Lantern | `flute-pebble` Pebble Flute |
+
+Two more came with the welcome gifts (`pet-goods-kit` 6.5b): `bow-kelp-ribbon` Kelp-Ribbon Bow (head) and `charm-raft-key`
+Raft Key Charm (neck), so v1 has 18 in all.
 
 Each wearable is 12 to 30 lines of SVG built from a small set of shared shapes (frond, bead, rope twist, shell
 fan, bulb, strap).

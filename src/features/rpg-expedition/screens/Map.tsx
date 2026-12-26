@@ -131,10 +131,12 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
   const { point, node: at } = markerAt(road);
   const target = useCallback((el: HTMLDivElement): number => el.scrollHeight - point.up - el.clientHeight * 0.65, [point.up]);
   const opened = useRef(false);
+  const gliding = useRef<{ until: number; to: (el: HTMLDivElement) => number }>({ until: 0, to: () => 0 });
   useLayoutEffect(() => {
     const el = area.current;
     if (!el || asList) return;
     el.scrollTo({ top: target(el), behavior: opened.current && !calm ? 'smooth' : 'instant' });
+    gliding.current = { until: Date.now() + 700, to: target };
     opened.current = true;
   }, [target, at, asList, calm]);
   // the dock changes height: keep the pair where it was
@@ -143,12 +145,14 @@ export function MapScreen({ road, other, unrolls }: { road: Road; other: string 
     if (!el || asList) return;
     let height = el.clientHeight;
     const watch = new ResizeObserver(() => {
-      el.scrollTop += (height - el.clientHeight) * 0.65;
+      // a jump would cut short the glide to where the pair is going: aim it again instead
+      if (Date.now() < gliding.current.until) el.scrollTo({ top: gliding.current.to(el), behavior: calm ? 'instant' : 'smooth' });
+      else el.scrollTop += (height - el.clientHeight) * 0.65;
       height = el.clientHeight;
     });
     watch.observe(el);
     return () => watch.disconnect();
-  }, [asList]);
+  }, [asList, calm]);
   const onScroll = (): void => {
     const el = area.current;
     if (!el || asList) return;

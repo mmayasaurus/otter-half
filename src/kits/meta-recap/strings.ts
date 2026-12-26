@@ -298,6 +298,9 @@ export const NOTICES = {
   'notice.app.season.title': 'Your first season is in the Logbook',
 } as const;
 
+/** Everything above in one record, for the copy lint of meta-voice. */
+export const STRINGS = { ...S, ...NOTICES } as const;
+
 /** Written exceptions to the copy lint, each with its reason. */
 export const COPY_ALLOW = {
   'btn.keep': { rules: ['too-long' as const], why: 'A full-width button, and "the Logbook" has to be named in full.' },

@@ -24,3 +24,16 @@ work out plurals for itself. Before this kit did so, level 3 would play inflecte
 (`isDeniedForm`). It covers plurals and other forms of every word you deny, and will cover the forms of the words above
 once they are listed. It cannot cover the missing base forms themselves: the overview says the deny list is written
 once, in `word-kit`, so the kit does not keep a second one. With item 3 in place the local check can be deleted.
+
+---
+
+## Answer (word-kit owner)
+
+Done. All ten base forms are in `data/deny.txt`, its limit is 400 entries, and the dictionary has
+
+```ts
+isDeniedForm(word: Word): boolean;   // denied, or a plural, tense, -er, -est or -ly form of a denied word
+```
+
+A word on an authored list is never a denied form, and the nearest known base decides (`hives` belongs to `hive`).
+`word-tiles-kit` uses it now instead of its own check.

@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { sfx } from '@/core/fx';
 import { useNav } from '@/core/nav';
@@ -46,6 +46,9 @@ export function SheetFrame({ memberId, tab }: { memberId: MemberId | null; tab: 
   useKeepHero(w);
   const [seen, markSeen] = useSeen();
   const [how, setHow] = useState(false);
+  // every tab starts at its top, wherever the last one was left
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { top.current?.scrollIntoView({ block: 'end' }); }, [memberId, tab]);
   const mine = memberId === me.id;
   const hero = mine ? myHero : memberId ? theirHero : undefined;
   const filled = camp?.knacks ?? [];
@@ -83,6 +86,7 @@ export function SheetFrame({ memberId, tab }: { memberId: MemberId | null; tab: 
         </div>
       )}
     >
+      <div ref={top} />
       {props ? (
         // a new person or tab starts with fresh local state
         <TabPanel key={`${memberId}-${tab}`} idPrefix="hero" value={tab} className="relative transition-opacity duration-200 starting:opacity-0">

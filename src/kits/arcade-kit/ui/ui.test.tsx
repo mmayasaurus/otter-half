@@ -8,12 +8,15 @@ import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Member } from '@/core/sdk';
 import { holdNews, tellNews } from '../store/quiet';
-import type { ChallengeView, RunOutcome, RunResult } from '../types';
+import type { ChallengeView, DailyView, RunOutcome, RunResult, VersusLink } from '../types';
 import { ChallengeReveal } from './Challenge';
 import { PeopleProvider } from './common';
 import { HoldingYourSpot } from './Holding';
+import { LiveLobby } from './Live';
+import { DipCard } from './Lobby';
 import { ResultsScreen } from './Results';
 import { ArcadeShell } from './Shell';
+import { withControls } from '../store/linkEngine';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // The test DOM rejects a cancelled browser animation, which no browser reports; jump to the end instead.
@@ -172,7 +175,43 @@ describe('HoldingYourSpot', () => {
     expect(labels()).toEqual(['Keep waiting', 'Continue solo', 'Save for later']);
     await hold({ finished: true });
     expect(labels()).toEqual(['Keep waiting', 'Count mine as a solo dip', 'Save for later']);
+    await hold({ finished: true, soloRuns: false });
+    expect(labels()).toEqual(['Keep waiting', 'Save for later']);
+    await hold({ soloRuns: false });
+    expect(labels()).toContain('Continue solo');
     await hold({ finished: true, awayReason: 'round-void' });
     expect(labels()).toEqual(['Back to the start line', 'Save for later']);
+  });
+});
+
+describe('LiveLobby', () => {
+  const nothing = () => {};
+  const link = (): VersusLink<unknown, unknown> => withControls({
+    status: 'idle', seed: 0, sharedNow: () => 0, setReady: nothing, send: nothing, onEvent: () => nothing, publishView: nothing,
+    finishRound: nothing, rounds: [], series: { myWins: 0, partnerWins: 0, need: 1 }, rematch: nothing, leave: nothing,
+  }, {
+    gameId: 'arcade-tidestack', variantId: 'endless', versionsDiffer: false, partnerReady: false,
+    freshSeries: nothing, backToLobby: nothing, continueSolo: nothing, saveForLater: nothing,
+  });
+  it('names the variant, or the live mode when the game has a name for it', async () => {
+    await show(<LiveLobby link={link()} />);
+    expect(box.textContent).toContain('Rising Tide');
+    await show(<LiveLobby link={link()} subtitle="Swell Duel" />);
+    expect(box.textContent).toContain('Swell Duel');
+    expect(box.textContent).not.toContain('Rising Tide');
+  });
+});
+
+describe('DipCard', () => {
+  const dip = { score: 5000, durationMs: 1, comfort: 'rolling', at: 1 } as const;
+  const day: DailyView = {
+    raftDay: '2026-12-25', gameId: 'arcade-tidestack', variantId: 'sprint', seed: 1, rulesVersion: 1, mine: dip, theirs: dip,
+    theirsIn: true, revealed: true, pairScore: 71, closed: false, canPlay: false,
+  };
+  it('does not tell the pair score before the shells have been opened', async () => {
+    await show(<DipCard view={{ ...day, unopened: true }} />);
+    expect(box.textContent).not.toContain('71');
+    await show(<DipCard view={day} />);
+    expect(box.textContent).toContain('Pair score 71');
   });
 });

@@ -6,7 +6,7 @@ import { farTables } from './far';
 export const items: ItemBaseDef[] = [
   late(22, ['knot-sense', 'clean-release'], { id: 'ch9-it-old-coil', name: 'Coil, Often Mended', slot: 'tool', stat: 'power', art: 'heaving-line-tarred',
     text: 'More mend than rope, and stronger for it.' }),
-  late(22, ['toasty', 'good-company'], { id: 'ch9-it-second-cup', name: 'The Second Cup', slot: 'charm', stat: 'poise', art: 'bell-copper',
+  late(22, ['toasty', 'good-company'], { id: 'ch9-it-second-cup', name: 'The Second Cup', slot: 'charm', stat: 'poise', art: 'cup-copper',
     text: 'Kept clean, on the off chance.' }),
   storied('bright-idea', { id: 'ch9-st-lantern', name: 'Lantern That Waits', slot: 'tool', stat: 'power', art: 'lantern-pole-brass',
     text: 'Stays on until everybody is in.' }),
@@ -17,6 +17,9 @@ export const items: ItemBaseDef[] = [
   storied('lends-a-paw', { id: 'ch9-st-strand', name: 'Strand of the First Line', slot: 'memento', stat: 'ward', art: 'jar-bright',
     text: 'Fray checked it over and approved.' }),
 ];
+
+/** What the pictures show, for whoever cannot see them. */
+export const itemLooks: Record<Id, string> = { 'ch9-it-second-cup': 'A copper cup, clean and dry, hanging by its handle.' };
 
 /** Two-key: each partner puts in the same, and it opens once the last chapter is tied up. */
 const recipe = (slug: string, each: Record<Id, number>): RecipeDef => ({ id: `ch9-rc-${slug}`, kind: 'craft', resultBaseId: `ch9-st-${slug}`, resultRarity: 3, each,

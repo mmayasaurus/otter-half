@@ -112,7 +112,9 @@ Durable Object (`server/store.ts`). `push_log` keeps 40 rows per member and neve
 **A push knows only what its reader may see.** The host answers `getDoc` and `listDocs` for a viewer, by the same rule as
 every other read, and the dispatcher always asks as the member whose phone would ring. A bottle that its author keeps
 private, or that is still sealed, does not ring and is not counted; a sealed one rings when it opens. Settings that the
-partner wrote in secret do not count.
+partner wrote do not count: a member's own are the private ones under their id (or `<id>.<random>`) that nobody else can
+read, the newest of them (`ownPrefsOf` in `server/notice.ts`). A class muted for a group of modules (`prefs.muted`,
+`useMutedClasses` of `meta-notify`) neither rings nor is counted in the daily bottle.
 
 ```ts
 decide(logic, notice, recipient, nowMs)   // → { how: 'push-now' | 'hold-until' | 'toast' | 'inbox-only', at?, reason }

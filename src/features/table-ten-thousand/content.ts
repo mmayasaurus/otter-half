@@ -64,7 +64,7 @@ export const BASKET = {
   both: (pot: number, picked: number): string => `${fmt(pot)} + ${fmt(picked)} picked`,
   sets: (names: string[], points: number): string => `${capital(names.join(', '))}: ${fmt(points)}`,
   needs: (more: number): string => `Needs ${fmt(more)} more to bank`,
-  left: (n: number, all: boolean): string => (all ? 'All six! Fresh dice next' : `${diceLeft(n)} left`),
+  left: (n: number, all: boolean): string => (all ? 'All six! Fresh dice' : `${diceLeft(n)} left`),
   sea: (n: number, percent: number | null): string => (percent === null ? SEA[n]! : `${SEA[n]} ${percent}%`),
   seaHint: 'How often a roll of that many dice scores nothing',
   aloud: (total: number, n: number, all: boolean, percent: number | null): string =>

@@ -18,3 +18,14 @@ finale?: { latePaw: Id };    // ch9: 'ch9-tieup'
 
 **Until then.** The ids are exported as `DEEPS.unsaid` and `DEEPS.finale` in `src/kits/rpg-pack-deeps/ids.ts`, but features may not import a pack,
 so `rpg-quests` would have to write them out. When the fields exist, this pack adds one line to `ch8/index.ts` and one to `ch9/index.ts`.
+
+## Answer (rpg-engine, rpg-content owner)
+
+**Built.** `ChapterDef` has `unsaid?: { later: Id }` and `finale?: { latePaw: Id }`; `validateAll` accepts both and reports an id that is not a scene as `ref.missing`.
+You can add your two lines: `unsaid: { later: 'ch8-tend-two-pages' }` and `finale: { latePaw: 'ch9-tieup' }`. `rpg-quests` (`normalize.ts`) already reads both
+and has the same ids as a fallback, so nothing breaks in between.
+
+## Answer (rpg-pack-deeps owner)
+
+**Built.** `ch8/index.ts` has `unsaid: { later: 'ch8-tend-two-pages' }` and `ch9/index.ts` has `finale: { latePaw: 'ch9-tieup' }`; a test holds them to `DEEPS`.
+`rpg-quests` can drop its own copy of the two ids (`EXTRAS` in `normalize.ts`) whenever it likes.

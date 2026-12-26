@@ -4,10 +4,13 @@ import type { EarsRead, Grade, PlayTier, VersusOutcome } from './rules';
 import type { PairCheck } from './generate';
 
 type Vars = Record<string, string | number>;
+/** The names between braces in a text, so that a forgotten one is a type error and not a "{p}" on somebody's screen. */
+type Holes<S extends string> = S extends `${string}{${infer K}}${infer Rest}` ? K | Holes<Rest> : never;
+type Filled<S extends string> = [Holes<S>] extends [never] ? [vars?: Vars] : [vars: Record<Holes<S>, string | number>];
 
 /** Replaces {name} placeholders. */
-export const fill = (text: string, vars: Vars = {}): string =>
-  text.replace(/\{(\w+)\}/g, (whole, key: string) => (key in vars ? String(vars[key]) : whole));
+export const fill = <S extends string>(text: S, ...[vars = {}]: Filled<S>): string =>
+  text.replace(/\{(\w+)\}/g, (whole, key: string) => (key in vars ? String((vars as Vars)[key]) : whole));
 
 /** One line of a deck: the same on both phones and at every visit. */
 export const pickLine = (seed: string, deck: readonly string[]): string => deck[hashSeed(seed) % deck.length];
@@ -142,6 +145,7 @@ const TEXT = {
   yourStone: 'Your stone.',
   theirStone: "{ps} stone. They'll get to it.",
   laid: '{p} laid {w}.',
+  netBack: 'Back online. Lay it whenever you like.',
   steppedBack: '{p} stepped back.',
   tossedToYou: '{p} tossed it to you.',
   toss: 'Toss it back',
@@ -182,16 +186,16 @@ const TEXT = {
 } as const;
 
 export type TextKey = keyof typeof TEXT;
-export const t = (key: TextKey, vars?: Vars): string => fill(TEXT[key], vars);
+export const t = <K extends TextKey>(key: K, ...vars: Filled<(typeof TEXT)[K]>): string => fill(TEXT[key], ...vars);
 
 /** The feed and the inbox (spec 7.2 and 7.3). Feed lines are predicates without a full stop. */
 export const NOTICE = {
-  versus: { title: 'A Versus crossing is waiting', body: '{n} letters, par {p}. Cross whenever.' },
+  versus: { title: 'A Versus crossing is waiting', body: '{n} letters, par {par}. Cross whenever.' },
   reveal: { title: 'The reveal is ready', body: 'Both routes are in.' },
-  meet: { title: '{me} is waiting on the other bank', body: 'Meet in the middle: {n} letters, par {p}.' },
+  meet: { title: '{me} is waiting on the other bank', body: 'Meet in the middle: {n} letters, par {par}.' },
   met: { title: 'You met in the middle!', body: 'Come and see where.' },
-  mail: { title: '{me} wrote you a crossing', body: '{n} letters, par {p}.' },
-  mailCrossed: { title: '{me} crossed your ladder in {s} (par {p})', body: 'Their route is there to see.' },
+  mail: { title: '{me} wrote you a crossing', body: '{n} letters, par {par}.' },
+  mailCrossed: { title: '{me} crossed your ladder in {s} (par {par})', body: 'Their route is there to see.' },
   mailSwam: { title: '{me} swam for it', body: 'Your crossing kept its secret.' },
   stone: { title: '{me} tossed you a stone', body: 'It lands when you use it.' },
   ask: { title: '{me} could use a stone', body: 'Toss one from the far bank?' },

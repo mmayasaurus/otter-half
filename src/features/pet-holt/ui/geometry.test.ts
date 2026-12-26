@@ -1,3 +1,4 @@
+import { nudgeInto } from './useOnScreen';
 import { describe, expect, it } from 'vitest';
 import { snap } from '../logic/fit';
 import { describeRoom, placeOf } from '../logic/describe';
@@ -45,5 +46,14 @@ describe('the den in words', () => {
       'Charm: on the wall, column 4 of 6, row 1', 'Kelp: on the wall, column 5 of 6, row 1',
       'Shell: on the shelf, spot 2 of 3', 'Stool: on the floor, column 3 of 6, in front',
     ]);
+  });
+});
+
+describe('bubbles near the edge', () => {
+  it('stay on the phone, and keep their start when they are too wide for it', () => {
+    expect(nudgeInto(40, 200, 360)).toBe(0);
+    expect(nudgeInto(-14, 180, 360)).toBe(22);
+    expect(nudgeInto(200, 380, 360)).toBe(-28);
+    expect(nudgeInto(20, 420, 360)).toBe(-12);
   });
 });

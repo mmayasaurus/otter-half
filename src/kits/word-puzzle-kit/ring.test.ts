@@ -6,7 +6,7 @@ import {
 } from './ring';
 import { RING_PACK } from './data/ringPack';
 import { maskOf } from './ringCore';
-import { RING_PACK_MIN } from './tuning';
+import { RING_PACK_MIN, RING_RULES } from './tuning';
 import { forgeRng } from './stream';
 import { fixtureDictionary, smallDictionary } from './testing/fixture';
 import type { RingPuzzle } from './types';
@@ -24,6 +24,11 @@ describe('solveRing', () => {
     expect(found.required).toEqual(fits.filter((w) => dict.isCommon(w)).sort());
     expect(found.fullBlooms).toEqual(fits.filter((w) => new Set(w).size === 7).sort());
     expect(found.maxScore).toBe(found.required.reduce((n, w) => n + RING_SCORE(w, new Set(w).size === 7), 0));
+  });
+  it('offers no form of a denied word as a bonus or a full bloom', () => {
+    const tiny = smallDictionary({ words: ['pained', 'painted', 'depaint', 'dint'], common: ['patted'], denied: ['paint'] });
+    const found = solveRing(tiny, ring('adeintp'));
+    expect(found).toMatchObject({ required: ['patted'], bonus: ['depaint', 'pained'], fullBlooms: ['depaint'] });
   });
   it('knows painter is a full bloom', () => {
     expect(solveRing(dict, ring('eainprt')).fullBlooms).toContain('painter');
@@ -109,8 +114,7 @@ describe('ringFromWord', () => {
   it('says when too little or too much grows from the letters', () => {
     expect(ringFromWord(smallDictionary({ words: ['holiday'], common: ['holiday'] }), 'holiday'))
       .toEqual({ ok: false, reason: 'too-few-answers' });
-    // every heart gets far more than sixty words
-    const jungle = withHeartCounts('aeinprt', { a: 80, e: 80, i: 80, n: 80, p: 80, r: 80, t: 80 });
+    const jungle = withHeartCounts('aeinprt', { a: 145, e: 145, i: 145, n: 145, p: 145, r: 145, t: 145 });
     expect(ringFromWord(jungle, 'painter')).toEqual({ ok: false, reason: 'too-many-answers' });
   });
   it('picks the heart closest to thirty, more words first, then the earlier letter', () => {
@@ -120,7 +124,7 @@ describe('ringFromWord', () => {
     const counts = [...'aeinprt'].map((heart) => {
       const text = heart + [...'aeinprt'].filter((c) => c !== heart).join('');
       return { heart, n: solveRing(dict, ring(text)).required.length };
-    }).filter(({ n }) => n >= 12 && n <= 60);
+    }).filter(({ n }) => n >= RING_RULES.customRequired[0] && n <= RING_RULES.customRequired[1]);
     counts.sort((a, b) => Math.abs(a.n - 30) - Math.abs(b.n - 30) || b.n - a.n || (a.heart < b.heart ? -1 : 1));
     expect({ heart: made.puzzle.heart, n: made.requiredCount }).toEqual(counts[0]);
     expect(made.puzzle.petals).toEqual([...'aeinprt'].filter((c) => c !== made.puzzle.heart));

@@ -6,11 +6,13 @@ import type { Member } from '@/core/sdk';
 import { AnswerView } from '@/kits/us-prompt-kit';
 import type { Prompt } from '@/kits/us-prompt-kit';
 import { LINES } from '../copy';
-import { answerText, fill } from '../logic';
+import { answerText, fill, labelText } from '../logic';
 import type { TideAnswer } from '../model';
+import { useTide } from '../tide';
 
 /** The answer alone, without a card: avatar, name and words. */
 export function AnswerBody({ body, prompt, by, mine }: { body: TideAnswer; prompt: Prompt; by: Member | null; mine: boolean }): ReactElement {
+  const { names } = useTide();
   const name = by?.name ?? 'Your partner';
   if (body.form === 'in-person' || !body.value) {
     return (
@@ -29,7 +31,7 @@ export function AnswerBody({ body, prompt, by, mine }: { body: TideAnswer; promp
     const note = answerText(v);
     return (
       <Signed by={by} name={mine ? 'You' : name}>
-        <p className="font-display text-xl text-ink">{body.label}</p>
+        <p className="font-display text-xl text-ink">{labelText(body.label, mine ? names.mine : names.theirs)}</p>
         {note && <p className="text-ink-2 [overflow-wrap:anywhere]">{note}</p>}
       </Signed>
     );

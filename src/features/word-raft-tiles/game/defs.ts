@@ -2,9 +2,10 @@
 import { defineGame, IllegalMove } from '@/core/match/game';
 import type { GameDef, MatchResult } from '@/core/match/game';
 import {
-  REASON_COPY, RULES_VERSION, checkStructure, coopRating, decodeMove, decodeMoves, finalScores, replay,
+  REASON_COPY, RULES_VERSION, checkStructure, coopRating, decodeMove, decodeMoves, finalScores, replay, summarise,
 } from '@/kits/word-tiles-kit';
 import type { CoopRating, FinalResult, HistoryEntry, Move, Seat, TileMode, TileState } from '@/kits/word-tiles-kit';
+import { copy } from '../data/copy';
 import { MIN_MOVES, MODULE, NOTE_MAX, PAR_MIN, STALE_DAYS } from '../config';
 import { lateStart } from './late-game';
 
@@ -88,6 +89,18 @@ export function summaryOf(s: RaftStored): string {
   return `${moveInWords(last)} · ${left}${note ? ` · “${note}”` : ''}`;
 }
 
+/** The feed's one line about a finished game; it follows the name of whoever's phone posts it. */
+export function storyOf(state: TileState, par: number | undefined, seat: Seat, opponentName: string): string {
+  const final = finalScores(state);
+  const top = summarise(state).bestPlay;
+  const best = top ? copy.feed.best(top.word.toUpperCase(), top.score) : '';
+  const [mine, theirs] = seat === 0 ? final.scores : [final.scores[1], final.scores[0]];
+  const { feed } = copy;
+  if (state.mode === 'coop') return feed.built(final.shared ?? 0, opponentName, par, best);
+  if (final.winner === 'draw') return feed.drew(mine, opponentName, best);
+  return final.winner === seat ? feed.won(mine, theirs, opponentName, best) : feed.lost(theirs, mine, opponentName, best);
+}
+
 function decode(code: unknown): Move {
   try {
     return decodeMove(String(code));
@@ -123,6 +136,7 @@ const shared: Omit<GameDef<RaftStored, RaftMove, RaftConfig>, 'id' | 'name'> = {
   },
   result: resultOf,
   summary: summaryOf,
+  feedText: (match, seat, opponentName) => storyOf(replayCached(match.state), match.state.par, seat, opponentName),
   icon: '🪵',
   historyLimit: 1,
   minMoves: MIN_MOVES,

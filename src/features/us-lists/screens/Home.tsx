@@ -162,7 +162,7 @@ function Movable({ id, children }: { id: string; children: ReactNode }) {
 function ListCard({ list, rows, first, last, onMove, onRemove }: {
   list: ListRowData; rows: Row[]; first: boolean; last: boolean; onMove(by: -1 | 1): void; onRemove(): void;
 }) {
-  const { me, partner } = useListsApp();
+  const { me, partner, large } = useListsApp();
   const nav = useNav();
   const { active } = useRun(list);
   const runRows = useRunRows(list.id, active);
@@ -176,13 +176,13 @@ function ListCard({ list, rows, first, last, onMove, onRemove }: {
     <Card padded={false} className="relative" tone={active ? 'cove' : undefined}>
       <div className="flex items-center">
         <button
-          type="button" className="flex min-h-[4.75rem] min-w-0 flex-1 items-center gap-3 py-3 pl-4 text-left" data-card={list.id}
+          type="button" className={cx('flex min-h-[4.75rem] min-w-0 flex-1 py-3 pl-4 text-left', large ? 'flex-col gap-1' : 'items-center gap-3')} data-card={list.id}
           onClick={() => nav.go(routes.list(list.id))}
         >
           <span aria-hidden="true" className="text-3xl leading-none">{data.emoji}</span>
-          <span className="min-w-0 flex-1">
+          <span className={cx('min-w-0', large ? 'w-full' : 'flex-1')}>
             <span className="flex items-center gap-1.5 font-display text-lg leading-tight font-semibold text-ink">
-              <span className="min-w-0 truncate">{data.title}</span>
+              <span className={cx('min-w-0', large ? 'break-words' : 'truncate')}>{data.title}</span>
               {list.isPrivate && <Lock role="img" aria-label="Just you" className="size-4 shrink-0 text-ink-2" />}
               {flared && <Flag role="img" aria-label="Has a flare" className="size-4 shrink-0 fill-accent text-accent" />}
             </span>

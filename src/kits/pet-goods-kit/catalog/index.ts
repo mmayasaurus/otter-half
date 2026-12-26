@@ -8,13 +8,14 @@ import { KEEPSTONES } from './keepstones';
 import { POSTCARDS } from './postcards';
 import { buildSets } from './sets';
 import { joinWearables } from './wearables';
+import { WELCOME } from './welcome';
 import { WRAPS } from './wraps';
 
 const byId = (a: ItemDef, b: ItemDef): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Every item except the wearables, whose rows depend on what the otter kit ships. */
 export const HOUSE_ITEMS: readonly ItemDef[] = [
-  ...DECOR, ...DUO_DECOR, ...KEEPSAKES, ...POSTCARDS, ...KEEPSTONES, ...WRAPS, ...BLANKETS,
+  ...DECOR, ...DUO_DECOR, ...KEEPSAKES, ...POSTCARDS, ...KEEPSTONES, ...WRAPS, ...BLANKETS, ...WELCOME,
 ];
 
 export function buildCatalog(items: readonly ItemDef[]): Readonly<Record<ItemId, ItemDef>> {

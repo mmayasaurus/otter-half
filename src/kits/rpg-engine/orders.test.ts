@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  describeOrder, evalCond, evalOrders, validateOrders, type BattleState, type Cond, type MarkId, type Order, type RuleCtx, type StandingOrders, type TargetRule,
+  describeOrder, evalCond, evalOrders, stanceRules, validateOrders, type BattleState, type Cond, type MarkId, type Order, type RuleCtx, type StandingOrders, type TargetRule,
 } from './index';
 import { fixtures } from './fixtures';
 import { at, fight, index, tweak } from './testkit';
@@ -129,12 +129,25 @@ describe('Standing Orders on paper', () => {
     expect(codes([rule({ k: 'foeHasMark', mark: 'sticky' as MarkId }, 'basic')])).toEqual(['rule-1:unknown-mark']);
     expect(codes([rule({ k: 'partnerSignal', signal: 'hum' as 'untying' }, 'basic')])).toEqual(['rule-1:unknown-signal']);
     expect(codes([rule({ k: 'hm' } as unknown as Cond, 'basic')])).toEqual(['rule-1:unknown-condition']);
-    expect(codes([rule(always, 'auto:big')])).toEqual(['rule-1:unknown-move']);
+    expect(codes([rule(always, 'auto:nap')])).toEqual(['rule-1:unknown-move']);
     expect(codes([rule(always, 'fx-douse')])).toEqual(['rule-1:not-known']);
     expect(validateOrders({ stance: 'bold', rules: [rule(always, 'fx-wring')] }, { ...hero, skillIds: ['fx-twirl'] }, 3, index)).toEqual(['rule-1:not-equipped']);
     expect(codes([rule(always, 'fx-wring', 'self')])).toEqual(['rule-1:bad-target']);
     expect(codes([rule({ k: 'partnerFrazzled' }, 'rally', 'self')])).toEqual(['rule-1:rally-needs-partner']);
     expect(codes([rule(always, 'basic'), rule(always, 'fx-wring')])).toEqual(['rule-2:after-always']);
+  });
+  it('accepts the five selectors that Fray can follow, each with a target it reads', () => {
+    for (const use of ['auto:cash', 'auto:setup', 'auto:untie', 'auto:big']) {
+      for (const target of ['mostTangled', 'leastTangled', 'threatening', 'markedForMe', 'sameAsPartner', 'mostFocus'] as const) expect(codes([rule(always, use, target)]), use).toEqual([]);
+      for (const target of ['self', 'partner'] as const) expect(codes([rule(always, use, target)]), use).toEqual(['rule-1:bad-target']);
+    }
+    for (const target of ['self', 'partner'] as const) expect(codes([rule(always, 'auto:protect', target)])).toEqual([]);
+    expect(codes([rule(always, 'auto:protect', 'mostTangled')])).toEqual(['rule-1:bad-target']);
+    // a selector may find nothing to do, so a rule below it still counts
+    expect(codes([rule(always, 'auto:cash', 'markedForMe'), rule(always, 'basic')])).toEqual([]);
+  });
+  it('has no complaint about the rules of the three stances', () => {
+    for (const stance of ['bold', 'steady', 'careful'] as const) expect(codes([...stanceRules(stance)], stance, 9), stance).toEqual([]);
   });
   it('reads them out', () => {
     expect(describeOrder(fixtures.orders.rules[0]!, index)).toBe('When a Loose End is Soaked: Wring on one with a mark I can use');

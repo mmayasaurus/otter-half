@@ -80,6 +80,15 @@ describe('cross-app counters', () => {
     expect(a.book.viewOf('meta.pillars', 'raft')).toBe(1);
     expect(a.book.viewOf('meta.shelves', 'raft')).toBe(3);
   });
+  it('lists the modules either has tried, without kits and whole domains', () => {
+    const raft = new FakeRaft();
+    const [a, b] = [raft.phone('ann', []), raft.phone('bob', [])];
+    a.book.keepsakes.tried('us-lists');
+    b.book.bumpStat('word-dive.plays');
+    b.book.bumpStat('meta-recap.kept');
+    b.book.bumpStat('rpg.nodes');
+    expect([...a.book.core.world()!.tried].sort()).toEqual(['us-lists', 'word-dive']);
+  });
   it('reads the platform record too, without counting anything twice', () => {
     const a = new FakeRaft().phone('ann', [], {
       core: {

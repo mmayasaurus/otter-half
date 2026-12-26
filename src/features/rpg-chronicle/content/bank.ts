@@ -25,13 +25,13 @@ export const BANK: Readonly<Record<Id, KindLines>> = {
     one: [
       v('ut1', '{who} settled {thing} in {rounds|one round|# rounds}. I had it down as {miscount}, but I was also counting the kettle.', { needs: ['rounds'] }),
       v('ut2', '{who} took one end of {thing} and Fray took the other. Fray has asked for a medal, or string.', { when: withFray }),
-      v('ut3', "{thing} is settled. I wrote 'easily', then looked at my notes, and crossed out 'easily'."),
+      v('ut3', "{thing}, all settled. I wrote 'easily', then looked at my notes, and crossed out 'easily'."),
       v('ut4', '{who} settled {thing}. I was going to help, but I had already sat down.'),
       v('ut5', '{thing} came loose in the end. I cheered too early, so I cheered twice.'),
       v('ut6', 'I drew {thing} before {who} settled it. The drawing is the wrong way up. The settling was not.'),
       v('ut7', '{who} settled {thing} with a {splice}. I spelled it three ways, and one of the three is right.', { needs: ['splice'] }),
       v('ut8', 'Four paws, one tangle, no arguments. That was {thing}. I counted five paws, but one was mine.', { when: both }),
-      v('ut9', "{who} asked {thing} nicely, and then firmly, and it is settled. I wrote 'nicely' twice."),
+      v('ut9', "{who} asked {thing} nicely, and then firmly, and that settled it. I wrote 'nicely' twice."),
       v('ut10', '{thing} took {rounds|one round|# rounds}. My tally says {miscount}. My tally was resting on a biscuit.', { needs: ['rounds'] }),
     ],
     many: [
@@ -59,7 +59,7 @@ export const BANK: Readonly<Record<Id, KindLines>> = {
       v('kn1', '{who} settled {thing}. I had packed sandwiches for a smaller one.'),
       v('kn2', "{thing} gave way with a sound like a relieved sofa. I wrote the sound down. It is spelled 'fwup'."),
       v('kn3', 'I stood well back from {thing}. Then {who} settled it, and I stood well forward.'),
-      v('kn4', '{thing} is now several ordinary ropes. I counted, lost count, and named one of the ropes Gerald.'),
+      v('kn4', 'What was {thing} is now several ordinary ropes. I counted, lost count, and named one of the ropes Gerald.'),
       v('kn5', '{who} took on {thing} and settled it. I held the lantern. It was a turnip, but I held it well.'),
       v('kn6', '{who} and Fray settled {thing} from both ends. Fray says it was mostly Fray. I measured. It was half.', { when: withFray }),
       v('kn7', '{who} settled {thing} in {rounds|one round|# rounds}. I wrote {miscount}, and then I spilled soup on the {miscount}.', { needs: ['rounds'] }),
@@ -127,9 +127,9 @@ export const BANK: Readonly<Record<Id, KindLines>> = {
   },
   'line.tied': {
     one: [
-      v('lt1', '{place} is snug on the line again. I cheered. A gull cheered. It may have been one cheer.'),
+      v('lt1', 'All snug at {place}, and on the line again. I cheered. A gull cheered. It may have been one cheer.'),
       v('lt2', 'The line holds at {place}. I leaned on it to make sure, and now I know where the water is.'),
-      v('lt3', '{place} is lit and tied. I counted the lamps with one eye, then the other, so I have twice as many.'),
+      v('lt3', 'The lamps are lit at {place}. I counted with one eye, and then the other, so I have twice as many.'),
       v('lt4', '{who} tied up {place}. I said I would not cry, and I did not, apart from the crying.'),
       v('lt5', 'You can get to {place} by rope now. I went there and back to check, and then there by mistake.'),
     ],
@@ -146,7 +146,7 @@ export const BANK: Readonly<Record<Id, KindLines>> = {
   'gift.given': {
     one: [
       v('gi1', '{who} gave {thing} away and looked pleased about it. The bow was my idea. There was no bow.'),
-      v('gi2', '{thing} has changed paws. {who} did the giving. I did the wrapping, so it took some unwrapping.'),
+      v('gi2', '{thing} changed paws. {who} did the giving. I did the wrapping, so it took some unwrapping.'),
       v('gi3', '{who} saw {thing} and thought of somebody else. I thought of lunch. Both were nice thoughts.'),
       v('gi4', '{who} handed over {thing} as if it were nothing. I wrote it down as something. It was something.'),
       v('gi5', "There was a present, and it was {thing}. I had guessed 'a goose'. I always guess that."),
@@ -154,10 +154,10 @@ export const BANK: Readonly<Record<Id, KindLines>> = {
   },
   'twokey.made': {
     one: [
-      v('tk1', '{thing} was made with four paws and two keys. I was trusted with the string.'),
+      v('tk1', 'Four paws, two keys, and out came {thing}. I was trusted with the string.'),
       v('tk2', 'It takes two to make {thing}, and two is how many there were. I counted three, but I was one of the three.'),
-      v('tk3', 'Half from {a}, half from {b}, and out came {thing}. I swept up. I swept up one of my own feathers.'),
-      v('tk4', '{thing} is finished, and it has two makers. I put both names on the tag. It is mostly tag now.'),
+      v('tk3', 'Half from {a}, half from {b}, and there it was: {thing}. I swept up. I swept up one of my own feathers.'),
+      v('tk4', '{thing}, finished, and with two makers. I put both names on the tag. It is mostly tag now.'),
       v('tk5', 'I was allowed to watch {thing} being made, through the window, for the sake of the glue.'),
     ],
   },
@@ -186,7 +186,7 @@ export const BANK: Readonly<Record<Id, KindLines>> = {
       v('sp3', "Two moves went in and one came out. I wrote 'magic', and then 'practice', and left both."),
       v('sp4', 'One Tender began it, the other finished it, and I gasped in the middle. The gasp is not part of it.'),
       v('sp5', 'There is a new page in the Splice Journal. I drew the paws first and ran out of room for the rope.'),
-      v('sp6', '{a} and {b} have a move of their own now. I tried it with a broom. The broom was not ready.'),
+      v('sp6', 'There is a move only {a} and {b} can do. I tried it with a broom. The broom was not ready.'),
     ],
   },
   'kettle.answered': {
@@ -254,16 +254,16 @@ export const BANK: Readonly<Record<Id, KindLines>> = {
   },
   'path.taken': {
     one: [
-      v('pt1', '{who} has picked a Path. I looked for it on the map. It is not that sort of path.'),
+      v('pt1', '{who} picked a Path. I looked for it on the map. It is not that sort of path.'),
       v('pt2', 'There were two ways to go on, and {who} took one. I tried both and met myself in the middle.'),
-      v('pt3', '{who} knows what sort of Tender to be now. I know what sort of duckling to be. It is this sort.'),
+      v('pt3', '{who} chose what sort of Tender to be. I chose what sort of duckling to be. It is this sort.'),
       v('pt4', 'A Path was chosen, with a firm nod. I nodded along, and my hat came off.'),
       v('pt5', '{who} went one way and did not look round. I looked round for everybody, twice, and got dizzy.'),
     ],
   },
   'knack.picked': {
     one: [
-      v('kk1', '{who} has the knack of something new. I asked to see it. I was looking at the wrong paw.'),
+      v('kk1', '{who} got the knack of something new. I asked to see it. I was looking at the wrong paw.'),
       v('kk2', 'The Tenders have a new habit: {thing}. I have one as well. Mine is biscuits.'),
       v('kk3', "I wrote '{thing}' on the list of clever things. The list is now two clever things and a sock."),
       v('kk4', '{thing} is a Knack, not a snack. I had it down as a snack, and brought a plate.'),

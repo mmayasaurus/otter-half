@@ -1,5 +1,5 @@
 // Development only; the app never loads it. Every face of the table below each other, without the shell.
-//   ?only=choose,place   some of them     ?play=14   plays that commit of the first script over and over     ?h=328   another height
+//   ?only=choose,place   some of them     ?play=14   plays that commit of the first script over and over     ?h=328   another height     ?text=200   large text
 import { StrictMode, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { UiRoot } from '@/core/ui';
@@ -13,6 +13,8 @@ import { Bench, match, type Props } from './Bench';
 const query = new URLSearchParams(location.search);
 const only = query.get('only')?.split(',');
 const height = Number(query.get('h') ?? 436);
+
+document.documentElement.style.fontSize = `${query.get('text') ?? 100}%`;
 
 const SCENES: Record<string, { state: GolfState; me?: Seat; over?: Partial<Props>; solo?: boolean }> = {
   turnup: { state: match('first', 0).state },

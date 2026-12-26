@@ -2,8 +2,8 @@
 import { useState } from 'react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { now } from '@/core/sdk';
-import { Badge, Button, Card, Screen, SegmentedControl, Switch, cx, toast } from '@/core/ui';
+import { now, useMe } from '@/core/sdk';
+import { Badge, Button, Card, OtterAvatar, Screen, SegmentedControl, Switch, cx, toast } from '@/core/ui';
 import { LetterTile, useCalmMode } from '@/kits/word-play-kit';
 import { t } from '../data/strings';
 import { tidy } from '../logic/answers';
@@ -81,6 +81,7 @@ function Marking({ def, answers, onAgain }: { def: RoundDef; answers: string[]; 
 }
 
 export function Practice() {
+  const me = useMe();
   const settings = usePackSettings();
   const [calm] = useCalmMode();
   const [best] = usePracticeBest();
@@ -132,6 +133,10 @@ export function Practice() {
         {calm ? <p className="text-center font-bold text-ink-2">{t('pre.calm')}</p> : (
           <SegmentedControl label="Clock" value={secs} onChange={setSecs} options={[{ value: 75, label: clockLabel(75) }, { value: 120, label: clockLabel(120) }]} />
         )}
+        <div className="mt-2 flex items-center gap-3">
+          <OtterAvatar look={me.otter} size={84} mood="happy" />
+          <p className="min-w-0 flex-1 text-balance text-ink-2">{t('practice.rules')}</p>
+        </div>
       </div>
     </Screen>
   );

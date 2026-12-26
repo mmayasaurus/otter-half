@@ -35,7 +35,7 @@ function EmptyDeck({ onDone }: Pick<StepDeckProps, 'onDone'>) {
   return null;
 }
 
-function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey, renderExtra, onDone, onExit }: StepDeckProps) {
+function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey, otterMemberId, renderExtra, onDone, onExit }: StepDeckProps) {
   const reduced = useReducedMotion();
   const [prefs, setPrefs] = useStepPrefs();
   const [deck, setDeck] = useState<DeckState>(() => deckInit(steps));
@@ -102,6 +102,7 @@ function Deck({ steps, safety, autoAdvance, keepAwake, countAfterSec, resumeKey,
         altOn={prefs.altOn}
         onAltChange={(altOn) => setPrefs({ altOn })}
         otterPose={step.otterPose}
+        otterMemberId={otterMemberId}
         step={{ index, total: steps.length }}
         autoAdvance={autoAdvance}
         cues={deck.passedLast ? SILENT : undefined}

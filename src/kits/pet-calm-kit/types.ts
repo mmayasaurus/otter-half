@@ -254,6 +254,8 @@ export interface StepCardProps {
   /** From `pet-otter-kit`; default `'sit'` / `'calm'`. */
   otterPose?: OtterPose;
   otterFace?: OtterFace;
+  /** Whose otter shows the step; default the person holding the phone. */
+  otterMemberId?: MemberId;
   /** Progress dots and "2 of 7". */
   step?: { index: number; total: number };
   /** Default true: the ring starts 800 ms after the card appears. */
@@ -295,6 +297,8 @@ export interface StepDeckProps {
   keepAwake?: boolean;
   countAfterSec?: number;
   resumeKey?: string;
+  /** Whose otter shows the steps; default the person holding the phone. */
+  otterMemberId?: MemberId;
   /** Fills the `StepCard` children slot. */
   renderExtra?(step: StepDef, index: number): ReactNode;
   /** Exactly once: last step finished, or the deck was left. */

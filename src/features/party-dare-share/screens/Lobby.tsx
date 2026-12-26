@@ -62,7 +62,7 @@ function Paired({ starting }: { starting: boolean }) {
   const broken = shares.status === 'error' || dares.status === 'error';
   const putBack = async () => {
     if (!unsent) return;
-    await (unsent.kind === 'share' ? shares : dares).skip(unsent.cardId).catch(() => undefined);
+    await (unsent.kind === 'share' ? shares : dares).skip(unsent.cardId, { quiet: true }).catch(() => undefined);
     await dropDraft(draftId('new', me.id));
   };
 

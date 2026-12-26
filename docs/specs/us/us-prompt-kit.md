@@ -123,6 +123,7 @@ export function renderText(text: string, vars: { me: string; partner: string; me
 export function packAvailability(pack: Pack): { open: boolean; reason?: 'topic' | 'depth'; playable: number };
 //   playable = prompts in the pack that pass eligibility right now (section 4.4), fresh or not
 export function isHeavy(p: Pick<Prompt, 'depth'>): boolean;   // depth >= 3: no rewards, feed, keepsakes or echoes
+export function listPrompts(packId: string): readonly Prompt[];       // every card of a pack; [] until it is loaded
 ```
 
 ### 3.3 Consent
@@ -161,7 +162,8 @@ export interface DealOptions {
   exclude?: string[];                            // prompt ids never to deal here
   vars?: { memory?: string };                    // unlocks prompts whose text uses {memory}
   avoidForm?: AnswerForm;                        // soft: prefer a different form (e.g. yesterday's)
-  mix?: { custom?: boolean; echoFrom?: EchoSource[] };   // daily lanes, section 4.6
+  mix?: { custom?: boolean; echoFrom?: EchoSource[] };   // daily lanes, section 4.6; `custom` in sessions, 4.7
+  markOnDeal?: boolean;                          // default true. false: a card counts as shown once markShown() says so
 }
 export interface SessionOptions extends DealOptions { minutes: 5 | 10 | 15 | 25; dive?: boolean }
 export interface EchoSource { promptId: string; day: LocalDay; prompt?: Prompt }
@@ -198,6 +200,7 @@ export interface Deal {
   isCurrent(index: number, promptId: string): boolean;   // false => my answer is an orphan (section 4.9)
   surfaceFrom(index: number): void;              // swap every later card deeper than Wade for a light one
   unveil(index: number): void;                   // this phone only: show a veiled card anyway
+  markShown(index: number): void;                // for deals with markOnDeal: false; safe to repeat, from either phone
 }
 export function useDeal(ref: DealRef | null, opts: DealOptions | SessionOptions | null): Deal;
 //   opts === null: read-only (never creates a deal). Non-null: creates the deal if the slot has none.
@@ -503,6 +506,11 @@ order, and these extra rules:
 - Avoid a third card in a row with the same form (soft: dropped only if others remain).
 - A position with no candidate at all is omitted; a session with fewer than 2 cards has status `'empty'`.
 
+**A written question.** With `mix.custom` (and `text` among the forms) about one session in three, decided by the
+seed, brings one. The oldest eligible question that fits takes the place of a `deeper` card, never the first or the
+last, where depth still rises by at most one tier and the topic limit holds; a card of its own depth makes way if
+there is one. It arrives as `source: 'custom'` with `askedBy` and `askedFor`.
+
 Roles: the leading run of depth-1 positions is `warm-up`, the last card `surfacing`, everything else `deeper`.
 Invariants (unit-tested): starts at 1; never rises by more than one tier between neighbours; the maximum equals
 the cap after clamps; ends on a closer of depth ≤ 2.
@@ -554,7 +562,7 @@ Member tag: `'a'` for the member with the earlier `joinedAt` (ties: smaller id),
 |---|---|---|
 | base | `${slot}.b.${tag}` | This phone finds no base for the slot and has options: it deals and proposes |
 | swap | `${slot}.s${index}.${gen}.${tag}` | This phone swaps the card at `index`; `gen` = current chain length + 1 |
-| hold | `${slot}.h${index}.${tag}` | I sealed or sent an answer to the current card (deleted by `release`) |
+| hold | `${slot}.h${index}.${tag}` | I sealed or sent an answer to the current card. `release` turns it into `{ k: 'released', was: [{ promptId, from, to }] }`, which keeps its time span on record |
 | pact | `${slot}.p.${tag}` | I opted into Dive for this slot (deleted by `clear`) |
 
 `resolveDeal`:
@@ -584,7 +592,8 @@ Consequences, all covered by tests:
   deletes anything the feature stored.
 
 Side effects `useDeal` performs after each resolution (idempotent, skipped when the cache already matches):
-mark current cards `shown` and passed ones `passed` in the seen log with the card's own `at`; set or clear
+mark current cards `shown` (with `markOnDeal: false` only those reported by `markShown`; the choice is stored in
+`madeWith.markLater`, so the phone that only reads follows it) and passed ones `passed` in the seen log with the card's own `at`; set or clear
 `usedAt` / `passedAt` on custom prompts; record an echo in the seen log as `echo.<promptId>`.
 
 Proposing: `useDeal` proposes a base only when the shard and the kit collections are loaded, the content for
@@ -1097,6 +1106,8 @@ seven answer forms with input, view and pair view, the settings panel.
 
 ### 11.8 Changes after the review
 
+- Asked for by `us-decks`: a written question in sessions (4.7), `markOnDeal` with `deal.markShown` (3.4, 4.9) and
+  `listPrompts` (3.2). All additions; deals made before them behave as they did.
 - Daily seeds are built from the Raft and the Raft's day, never `dailySeed()`, so partners in different time zones
   propose the same card (3.4, 3.8). Callers only; the dealer is unchanged.
 - `DealNotice` and `Deal.offline` (both already in the code) are now part of the public API (3.4, 3.7). The private-mutes risk is closed (11.5).

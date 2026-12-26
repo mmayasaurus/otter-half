@@ -31,7 +31,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
   const playScene = async (page, back) => {
     await expect(page).toHaveURL(/rpg-story/, long);
     for (let i = 0; i < 160 && !back.test(new URL(page.url()).pathname); i++) {
-      const target = page.locator('.rpgu-choice:not(:disabled):not([aria-disabled="true"])').or(button(page, /^(Next|Onward|On along the line|Lovely|Continue|Skip|Seal it|Roll|Seal my pick|Back to the .*)$/));
+      const target = page.locator('.rpgu-choice:not(:disabled):not([aria-disabled="true"])').or(button(page, /^(Next|Onward|Turn the page|I will try|On along the line|Lovely|Continue|Skip|Seal it|Roll|Seal my pick|Back to the .*)$/));
       if (await target.first().isVisible()) await target.first().click({ timeout: 1500 }).catch(() => undefined);
       await page.waitForTimeout(150);
     }
@@ -46,6 +46,13 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await goto(a, SLATE);
     await expect(a.getByText('Every line has two ends')).toBeVisible(long);
     await shot('none', { only: 'a' });
+  });
+
+  await step('before the harbor is untied Marigold is waiting for chalk', async () => {
+    await goto(a, `${SLATE}/dev/seed?tie=0`);
+    await expect(a.getByText('The Slate goes up once the harbor is untied. I have ordered chalk.')).toBeVisible(long);
+    await expect(button(a, 'Back to the map')).toBeVisible();
+    await shot('closed', { only: 'a' });
   });
 
   await step('both open the Slate, and each has three jobs of their own', async () => {
@@ -76,20 +83,25 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(ready.first()).toBeVisible(long);
     const before = await xp(b);
     const n = await jobs(a).count();
+    // the stamp is quick: longer timers on this page leave time for a picture
+    await a.evaluate(() => { const real = window.setTimeout; window.realTimeout = real; window.setTimeout = (run, ms, ...rest) => real(run, (ms ?? 0) * 12, ...rest); });
     await button(a, /^File: /).first().click();
     await expect(a.locator('.slate-stamp').first()).toBeVisible(long);
-    await a.waitForTimeout(60);
     await shot('stamp', { only: 'a' });
+    await a.evaluate(() => { window.setTimeout = window.realTimeout; });
     await expect(jobs(a)).toHaveCount(n - 1, long);
     await expect.poll(() => xp(b), long).toBe(before + 5);
   });
 
   await step('one form, two paws: A is in, then B, and B stamps it for both', async () => {
-    await expect(form(a).getByText('Your half is in.')).toBeVisible(long);
-    await expect(form(b).getByText("Fern's half is in. The other half is open, any time.")).toBeVisible(long);
-    await form(b).scrollIntoViewIfNeeded();
-    await form(a).scrollIntoViewIfNeeded();
-    await shot('pair-half');
+    // a form about the two of you at once (In Sync, a fish) has no halves: there both lines are filled together
+    await expect(form(a).getByText(/^(Your half is in\.|Both halves are in\.)$/)).toBeVisible(long);
+    if (await form(a).getAttribute('data-state') === 'open') {
+      await expect(form(b).getByText("Fern's half is in. The other half is open, any time.")).toBeVisible(long);
+      await form(b).scrollIntoViewIfNeeded();
+      await form(a).scrollIntoViewIfNeeded();
+      await shot('pair-half');
+    }
     await goto(b, `${SLATE}/dev/morning`);
     await expect(button(b, 'Stamp it for both')).toBeVisible(long);
     await button(b, 'Stamp it for both').click();
@@ -133,6 +145,8 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
   });
 
   await step('A says yes to an errand and does the first step', async () => {
+    // the newest island asks first; this one is an old friend
+    await button(a, /^\d+ more$/).click();
     await button(a, /Sole Mates/).click();
     await expect(speech(a)).toHaveText('An Odd Sock has settled down, and would like to know who with.');
     await shot('errand-new', { only: 'a' });

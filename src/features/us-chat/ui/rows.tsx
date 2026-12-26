@@ -60,7 +60,7 @@ export function SystemRow({ msg, mine, variant, name }: { msg: Msg; mine: boolea
 
 export function OutboxRow({ item }: { item: OutboxView }): ReactElement {
   return (
-    <div className="flex flex-col items-end gap-0.5 px-3 pb-2.5" role="article" aria-label={`You: ${item.photos.length === 1 ? '1 photo' : `${item.photos.length} photos`}, ${item.failed ? 'not sent' : 'waiting to send'}`}>
+    <div className="flex flex-col items-end gap-0.5 px-[12px] pb-2.5" role="article" aria-label={`You: ${item.photos.length === 1 ? '1 photo' : `${item.photos.length} photos`}, ${item.failed ? 'not sent' : 'waiting to send'}`}>
       <div className={cx('rounded-card bg-primary-soft p-1.5', item.failed && 'ring-2 ring-bad')}>
         <PhotoGrid photos={item.photos} alt={item.text || 'Your photo'} />
         {item.text ? <p className="max-w-[min(260px,72vw)] whitespace-pre-wrap px-2 pb-1 pt-2 text-[0.9875rem] leading-snug text-ink [overflow-wrap:anywhere]">{item.text}</p> : null}
@@ -79,7 +79,7 @@ export function OutboxRow({ item }: { item: OutboxView }): ReactElement {
 export function TypingRow({ partner }: { partner: Member }): ReactElement {
   const reduced = useReducedMotion();
   return (
-    <div className="flex items-end gap-1.5 px-3 pb-2.5 pt-1" aria-hidden="true" data-testid="typing">
+    <div className="flex items-end gap-[6px] px-[12px] pb-2.5 pt-1" aria-hidden="true" data-testid="typing">
       <OtterAvatar look={partner.otter} size={24} animated={false} />
       <span className="flex h-10 items-end gap-1.5 rounded-card rounded-bl-md border border-line bg-surface px-3.5 pb-2.5">
         {[0, 1, 2].map((i) => (

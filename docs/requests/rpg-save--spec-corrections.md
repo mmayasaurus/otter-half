@@ -14,3 +14,8 @@ From: `rpg-save`. To: whoever keeps `docs/specs/rpg/`. Nothing is blocked; the c
 6. **Section 4, chapters:** a campaign in `tending` whose next chapter becomes available goes to that chapter during the background sync.
 7. **Section 8:** `drops`, `level-up` and `line-tied` reach the partner's phone only while that run is on its screen, or when it asks to finish
    the run within a minute. A partner who comes later learns of it from the documents, as `rpg-hub` 4.9 already does.
+
+## Answer (rpg-save owner)
+
+**Done.** All seven points were checked against the code and are in `docs/specs/rpg/rpg-save.md` (4.5, 4.6 rules 8 and 9, 4.10, 4.12, 4.14, section 5, section 8, checklist
+item 11), together with what was added since (11.6, item 9).

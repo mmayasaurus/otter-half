@@ -6,7 +6,7 @@ import { useMe } from '@/core/sdk';
 import { Screen } from '@/core/ui';
 import { defaultLoadout, knownSkillsAt, useContent } from '@/kits/rpg-content';
 import type { ContentIndex, Id } from '@/kits/rpg-engine';
-import { rpg, useCampaign, useParty, useRun } from '@/kits/rpg-save';
+import { rpg, rpgMoments, useCampaign, useParty, useRun } from '@/kits/rpg-save';
 import { setDevState } from './devday';
 
 const SEATS = [
@@ -20,6 +20,8 @@ async function morning(me: string, defId: Id): Promise<void> {
   const kinds = ['run.untangle', 'run.untangle', 'run.untangle', 'run.knotty', 'run.snarl', 'run.camp', 'run.camp', 'run.scene', 'run.scene', 'run.scene', 'run.cache', 'run.trader',
     'gift.given', 'gift.given', 'errand.back', 'errand.back', 'waymark.left', 'waymark.left'];
   for (const kind of kinds) await rpg.say({ by: me, kind, chapterId: 'ch0', data });
+  rpgMoments.bump('rpg.fish', 2);
+  rpgMoments.bump('rpg.insync', 2);
 }
 
 function Seed(): ReactNode {

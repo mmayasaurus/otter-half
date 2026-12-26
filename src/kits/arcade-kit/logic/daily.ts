@@ -1,4 +1,5 @@
 // Daily rotation, pair score and bands (spec 4.5). Pure: takes the space id, day keys and the game list as arguments.
+import { unopened } from './bests';
 import { dayNumber, rng, seedFrom } from './seeds';
 import type { PairView } from './sealed';
 import type {
@@ -89,6 +90,8 @@ export interface DayDoc {
   scores?: Record<MemberId, number>;
   /** What else a replay needs once the sealed entries are pruned. */
   kept?: Record<MemberId, KeptDip>;
+  /** Who has opened the reveal. Days from before this existed have none. */
+  seen?: Record<MemberId, true>;
 }
 
 export interface KeptDip { comfort: ComfortLevel; at: number; onDay?: boolean; }
@@ -141,6 +144,7 @@ export function dailyView(f: DailyFacts): DailyView | undefined {
   const myEntry = toEntry(mine) ?? (bothKept ? kept(f.me) : undefined);
   const split = pin?.split ?? (both ? isSplit(mine, theirs) : undefined);
   const mixed = pin?.mixedRules ?? (both ? mine.rulesVersion !== theirs.rulesVersion : undefined);
+  const news = unopened({ kind: 'daily', raftDay: f.raftDay }, both || bothKept, { seen: !!pin?.seen?.[f.me], today: f.today, now: 0 });
   return {
     raftDay: f.raftDay, gameId: base.gameId as ArcadeGameId, variantId: base.variantId, seed: base.seed,
     rulesVersion: pin?.rulesVersion ?? mine?.rulesVersion ?? 0,
@@ -154,6 +158,7 @@ export function dailyView(f: DailyFacts): DailyView | undefined {
     canPlay: f.raftDay === f.today && !pair.mineIn && !myEntry && f.installed(base.gameId),
     ...(split ? { split: true } : {}),
     ...(mixed ? { mixedRules: true } : {}),
+    ...(news ? { unopened: true } : {}),
   };
 }
 

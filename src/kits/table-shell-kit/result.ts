@@ -99,12 +99,23 @@ export interface TrackLayout {
 
 export const TRACK_HEIGHT = 56;
 const TRACK_PAD = 14;
-/** Room for "121 / 121" at the end of a lane. */
+/** Least room at the end of a lane: "121 / 121". */
 const TRACK_NUMERALS = 70;
 
+const digits = new Intl.NumberFormat('en-US');
+/** "2,850" */
+export const trackNumber = (n: number): string => digits.format(n);
+/** Room for the text at the end of a lane, as wide as the longest number wants it: "2,850 / 2,500". */
+export function trackRoom(target: number, scores: readonly number[]): number {
+  const longest = Math.max(...[target, ...scores].map((n) => trackNumber(n).length));
+  return Math.max(TRACK_NUMERALS, 8 * (2 * longest + 3) - 2);
+}
+
 /** Where the two markers and the ticks sit, in pixels. Scores are kept inside the track. */
-export function trackLayout(target: number, scores: [number, number], marks: number[], widthPx: number): TrackLayout {
-  const span = Math.max(0, widthPx - TRACK_PAD * 2 - TRACK_NUMERALS);
+export function trackLayout(
+  target: number, scores: [number, number], marks: number[], widthPx: number, roomPx = trackRoom(target, scores),
+): TrackLayout {
+  const span = Math.max(0, widthPx - TRACK_PAD * 2 - roomPx);
   const goal = target > 0 ? target : 1;
   const at = (n: number): number => TRACK_PAD + (Math.min(goal, Math.max(0, Number.isFinite(n) ? n : 0)) / goal) * span;
   return {

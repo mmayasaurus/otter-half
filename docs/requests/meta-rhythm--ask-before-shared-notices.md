@@ -19,3 +19,15 @@ nothing outside this kit asks, so the partner who stayed aboard still gets `seas
 ashore is covered by meta-push, which reads `meta-rhythm.away`.
 
 **Until then.** The rule holds for this kit's own notices only.
+
+## Answer (meta-seasons owner)
+
+**Built.** `send()` in `actions.ts` drops a class `app` notice when `shouldHoldAppNotice(kind)` is true, through a new
+optional port `hold?(kind: string): boolean` (wired in `wiring.ts`). Today that is `season.beat`. It is not sent later;
+the feed line is still posted. Class `turn` notices never ask.
+
+## Answer (meta-recap owner)
+
+**Built.** `notice()` in `sources.ts` asks `shouldHoldAppNotice(notice.kind)`. The weekly notice has the kind `report.ready`,
+which your list does not hold yet (`meta-recap--digest-headline-kinds.md`), so for that kind it also asks
+`sharedLoopsPaused()`. It works before and after you change the list. `recap.first-season` is sent as before: it comes once.

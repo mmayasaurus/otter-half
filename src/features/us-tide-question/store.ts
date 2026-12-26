@@ -9,9 +9,9 @@ import { keep, moment, sendWave, unkeep } from '@/kits/us-common-kit';
 import type { WaveResult } from '@/kits/us-common-kit';
 import { getPrompt, markSeen, renderText } from '@/kits/us-prompt-kit';
 import type { AnswerValue, Prompt } from '@/kits/us-prompt-kit';
-import { SealError, saveForLater } from '@/kits/us-seal-kit';
+import { SealError, removeTalkLater, saveForLater } from '@/kits/us-seal-kit';
 import type { SealedPair } from '@/kits/us-seal-kit';
-import { effectiveMark, isKept, keepable, labelOf, milestoneFor, normDay, pairRank, sideLine, tidyAnswer, truncate } from './logic';
+import { effectiveMark, isKept, keepable, labelOf, marksFor, milestoneFor, normDay, pairRank, sideLine, tidyAnswer, truncate } from './logic';
 import {
   DAYS, DRAFTS, FEATURE, PAIR_MOMENT_WINDOW_MS, answerRef, dayPath, dayRef, dealFields, draftIdOf, milestoneRef, newDay,
   notifyKeys,
@@ -135,6 +135,7 @@ export async function sealAnswer(c: AnswerCtx, value: AnswerValue | null, o: { t
   const mark: Mark = {
     p: prompt.id, at: now(), on: days.today(),
     ...(tidy ? {} : { inPerson: true as const }), ...(o.again ? { early: true as const, redo: true as const } : {}),
+    ...(theirsIn ? { second: true as const } : {}),
   };
   await db.merge<TideDay>(DAYS, day.day, markPatch(me.id, mark));
   const paid = db.get<TideDraft>(DRAFTS, draftIdOf(day.day, me.id))?.data?.paid === true;
@@ -149,7 +150,7 @@ export async function sealAnswer(c: AnswerCtx, value: AnswerValue | null, o: { t
   if (!partner) return;
   clearNotice(notifyKeys.in(day.day, partner.id));
   clearNotice(notifyKeys.ahead(day.day, partner.id));
-  if (theirsIn) tell(c, { title: 'Both answers are in', body: 'Two clamshells ready to open.', key: notifyKeys.ready(day.day) });
+  if (theirsIn) tellReady(c);
   else if (o.again) tellAhead(c);
   else {
     const hint = o.teaser && day.depth < 3 ? `One-word hint: "${o.teaser}"` : 'Add yours whenever. They open together.';
@@ -157,6 +158,8 @@ export async function sealAnswer(c: AnswerCtx, value: AnswerValue | null, o: { t
   }
 }
 
+const tellReady = (c: Pick<AnswerCtx, 'day' | 'partner'>): void =>
+  tell(c, { title: 'Both answers are in', body: 'Two clamshells ready to open.', key: notifyKeys.ready(c.day.day) });
 const tellAhead = (c: Pick<AnswerCtx, 'day' | 'partner' | 'me'>): void =>
   tell(c, { title: `${c.me.name} sent their answer ahead`, body: 'Read it any time.', key: notifyKeys.ahead(c.day.day, c.me.id) });
 
@@ -177,14 +180,18 @@ async function guarded(work: () => Promise<void>): Promise<'done' | 'offline' | 
   }
 }
 
-/** Before the reveal: the answer comes back into my private draft and leaves the shared world. */
-export async function takeBack(c: AnswerCtx, mine: TideAnswer | undefined, sentAhead: boolean): Promise<'done' | 'offline' | 'open'> {
+/**
+ * Before the reveal: the answer comes back into my private draft and leaves the shared world. `talkLater` are the
+ * reminders my "save for in person" made; they were part of that answer, so they go with it.
+ */
+export async function takeBack(c: AnswerCtx, mine: TideAnswer | undefined, sentAhead: boolean, talkLater: readonly string[] = []): Promise<'done' | 'offline' | 'open'> {
   const out = await guarded(() => (sentAhead ? c.pair.removeMine() : c.pair.unsend()));
   if (out !== 'done') return out;
   await db.merge<TideDay>(DAYS, c.day.day, markPatch(c.me.id, null));
   await writeDraft(c.day.day, c.me.id, { promptId: c.prompt.id, value: mine?.value ?? null });
   clearNotice(notifyKeys.in(c.day.day, c.me.id));
   clearNotice(notifyKeys.ahead(c.day.day, c.me.id));
+  for (const id of talkLater) removeTalkLater(id).catch(report('removing a reminder'));
   return 'done';
 }
 
@@ -224,11 +231,27 @@ export async function setAside(dayId: LocalDay, me: Member, pair: Pair, mine: Ti
 const announced = new Set<string>();
 
 /** Once-only bookkeeping when both answers are in. Either phone may do it; the server lets one of them. */
-export async function pairDay(dayId: LocalDay): Promise<Outcome> {
+export async function pairDay(dayId: LocalDay, me: Member, partner: Member): Promise<Outcome> {
   const out = await changeDay(dayId, (cur) => pairUpdate(cur, dayId, allDays(), now()));
-  if (out === 'done') await announcePair(dayId);
+  if (out !== 'done') return out;
+  const day = allDays().find((d) => d.day === dayId);
+  // Two answers sealed without knowing of each other (one was offline): nobody has said yet that both are in.
+  if (day && !day.seen[partner.id] && !marksFor(day).some((m) => m.second)) tellReady({ day, partner });
+  clearAsks(dayId, [me.id, partner.id]);
+  await announcePair(dayId);
   return out;
 }
+
+/** "Add yours whenever" and "read it any time" have nothing left to ask once both answers are in. */
+function clearAsks(dayId: LocalDay, from: readonly string[]): void {
+  for (const id of from) {
+    clearNotice(notifyKeys.in(dayId, id));
+    clearNotice(notifyKeys.ahead(dayId, id));
+  }
+}
+
+/** Empty my own inbox of notices that have been overtaken (see staleNotices). */
+export const clearMine = (key: string): Promise<void> => notify.clear(key, { who: 'me' });
 
 /** Rewards, counters and milestones of a paired day. Keyed everywhere, so repeating it is harmless. */
 export async function announcePair(dayId: LocalDay): Promise<void> {
@@ -247,9 +270,10 @@ export async function announcePair(dayId: LocalDay): Promise<void> {
   moment('milestone.reached', { about: milestoneRef(n), text: `${n} questions answered together` });
 }
 
-export async function markOpened(dayId: LocalDay, me: Member): Promise<void> {
+export async function markOpened(dayId: LocalDay, me: Member, partner: Member | null): Promise<void> {
   if (!db.get<TideDay>(DAYS, dayId)?.data?.seen?.[me.id]) await db.merge<TideDay>(DAYS, dayId, { seen: { [me.id]: now() } });
   clearNotice(notifyKeys.ready(dayId));
+  if (partner) clearAsks(dayId, [partner.id]);
 }
 
 // ── after the reveal ───────────────────────────────────────────────────────────────────────────────────────
@@ -263,7 +287,11 @@ export async function setStar(day: TideDay, me: Member, partner: Member | null, 
   if (on && partner && keepable(day, bodies.mine, bodies.theirs)) {
     await keep({
       day: day.day, kind: 'answer', depth: day.depth, title: truncate(title, 80), by: 'both', source: dayRef(day.day, title),
-      sides: { [me.id]: sideLine(bodies.mine), [partner.id]: sideLine(bodies.theirs) },
+      // Both of us read the scrapbook, so names are written out, each side as its author meant it.
+      sides: {
+        [me.id]: sideLine(bodies.mine, { me: me.name, partner: partner.name }),
+        [partner.id]: sideLine(bodies.theirs, { me: partner.name, partner: me.name }),
+      },
     });
   }
   const theirStar = partner ? day.starred[partner.id] === true : false;

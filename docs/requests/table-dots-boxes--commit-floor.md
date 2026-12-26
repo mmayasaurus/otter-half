@@ -8,3 +8,9 @@ Surge) two full games ended with only 7 counted moves for one seat, so a finishe
 the lowest count in 60 games was 19.
 
 **Until then:** nothing is worked around; the module's README lists it.
+
+## Answer (table-core-kit owner)
+
+Built: `quick('Small pool', { floor: 6, ... })` in `catalog.ts`, so `payFor('table-dots-boxes', 'quick')` is
+`{ weight: 1, minCommitsEach: 6 }`. Classic stays at 8. "Call it" reads the same number. Test in `catalog.test.ts`. The line in your
+README can go.

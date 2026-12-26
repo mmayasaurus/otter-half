@@ -97,6 +97,22 @@ export default async function (kit) {
     await expect(button(p, /^Fire/)).toBeEnabled();
     await button(p, /^Fire/).click();
   };
+  /** Writes down every frame that differs: which chart, how many hits on it, and what the caption says. */
+  const record = (p) => p.evaluate(() => {
+    const seen = (window.__seen = []);
+    const told = (window.__told = []);
+    const note = () => {
+      const el = document.querySelector('[data-waters]');
+      const now = el ? `${el.dataset.waters}:${el.querySelectorAll('[data-tb-mark="hit"]').length}` : '';
+      if (now && seen.at(-1) !== now) seen.push(now);
+      const line = document.querySelector('[data-caption]')?.textContent ?? '';
+      if (line && told.at(-1) !== line) told.push(line);
+      requestAnimationFrame(note);
+    };
+    note();
+  });
+  const recorded = (p) => p.evaluate(() => ({ seen: window.__seen, told: window.__told }));
+  const hitsShown = (seen) => seen.filter((x) => x.startsWith('mine:')).map((x) => Number(x.slice(5)));
   /** What has landed on this phone's own waters, once the show is over and it is its go. */
   const landed = async (p, count) => {
     await expect(face(p, 'aim')).toBeVisible();
@@ -248,26 +264,14 @@ export default async function (kit) {
   });
 
   await step('later: the pebbles land one by one on My waters, then it is my go', async () => {
-    await two.evaluate(() => {
-      const seen = (window.__seen = []);
-      const told = (window.__told = []);
-      const note = () => {
-        const el = document.querySelector('[data-waters]');
-        const now = el ? `${el.dataset.waters}:${el.querySelectorAll('[data-tb-mark="hit"]').length}` : '';
-        if (now && seen.at(-1) !== now) seen.push(now);
-        const line = document.querySelector('[data-caption]')?.textContent ?? '';
-        if (line && told.at(-1) !== line) told.push(line);
-        requestAnimationFrame(note);
-      };
-      note();
-    });
+    await record(two);
     await row(two).click();
     await expect(chart(two, 'mine').or(face(two, 'aim'))).toBeVisible();
     await shot('incoming', two);
     await expect(face(two, 'aim')).toBeVisible();
-    const { seen, told } = await two.evaluate(() => ({ seen: window.__seen, told: window.__told }));
+    const { seen, told } = await recorded(two);
     log(seen.join('  '));
-    const steps = seen.filter((x) => x.startsWith('mine:')).map((x) => Number(x.slice(5)));
+    const steps = hitsShown(seen);
     if (steps.length) {
       expect(steps).toEqual([0, 1, 2, 3].slice(4 - steps.length)); // nothing skipped, nothing twice
       expect(steps.at(-1)).toBe(3);
@@ -281,8 +285,13 @@ export default async function (kit) {
   });
 
   await step('a volley appears on the other phone while both are here', async () => {
+    await record(one);
     await aim(two, plans.get(two)[0]);
     await fire(two);
+    await expect(face(one, 'aim')).toBeVisible();
+    const { seen } = await recorded(one);
+    log(seen.join('  '));
+    expect(hitsShown(seen)).toEqual([0, 1, 2, 3]); // live needs no history: always one pebble after the other
     await landed(one, 3);
     await expect(marks(one, 'theirs', 'hit')).toHaveCount(3);
   });
@@ -434,7 +443,7 @@ export default async function (kit) {
     await goto(a, '/f/table-sea-battle?new=1&mode=solo');
     await a.getByRole('radio', { name: /Ripple/ }).click();
     await shot('practice-new', a);
-    await tap(a, 'Start');
+    await tap(a, 'Start practice');
     await expect(face(a, 'anchor')).toBeVisible();
     await a.context().setOffline(true);
     await a.waitForTimeout(500);

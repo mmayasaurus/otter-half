@@ -12,6 +12,8 @@ const SLOT_RE = /^[A-Za-z0-9._-]{1,44}$/;
 export interface MadeWith {
   kind?: PackKind; packs?: string[]; minutes?: number; setting: Setting; dive?: boolean;
   forms?: AnswerForm[]; vars?: { memory?: string }; exclude?: string[];
+  /** Cards count as shown one by one, when a screen reports them. Stored, so that both phones keep to it. */
+  markLater?: true;
 }
 
 /** A hold that is over. It stays on record: a swap made while the card was held never counts, not even afterwards. */

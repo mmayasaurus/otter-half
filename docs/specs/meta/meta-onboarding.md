@@ -992,7 +992,8 @@ Structure: 2 to 4 words, no couple-status words, no gendered words. Examples: "T
 | `gift.tin-kettle` | Tiny tin kettle | "Holds exactly two cups." |
 | `gift.star-blanket` | Star-patch blanket | "Big enough for two, just about." |
 
-Each needs a 48 px SVG icon drawn in code. With no `grantItem` slot the gift is still shown in the opened basket
+Each needs a 48 px SVG icon drawn in code. The Goods Kit has an item for each and for the charm (source `'welcome'`), which
+`live/gifts.ts` grants. With no `grantItem` slot the gift is still shown in the opened basket
 and in the Day-one view; it simply is not placed in the Cove.
 
 ### 6.6 First questions (bank of 12) and note placeholders (bank of 6)

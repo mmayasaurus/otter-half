@@ -29,6 +29,7 @@ function Table({ meId }: { meId: string }) {
     const dealt = await deck.deal(n, { include: { wildcards: false } });
     await db.add<Round>(ROUNDS, { ids: dealt.map((d) => d.id), at: now() });
   };
+  const bottle = docs.flatMap((round) => round.data.ids).findLast((id) => id.startsWith('btl_'));
   // `data-left` is for the scenario, which has to know when the tide is about to turn. A game must never show it.
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 p-4 pb-16" data-testid="live" data-status={deck.status}
@@ -48,6 +49,7 @@ function Table({ meId }: { meId: string }) {
         </section>
       ))}
       <Section title="Bottles">
+        {bottle && <Button size="sm" variant="secondary" onClick={() => void deck.skip(bottle, { quiet: true })}>Pass on the bottle quietly</Button>}
         <p data-testid="waiting">{partnerWaiting === 1 ? '1 bottle' : `${partnerWaiting} bottles`} waiting</p>
         <p data-testid="readable">{[...mine, ...shared].map((c) => c.text).join(' | ')}</p>
         <Card><BottleEditor slot={slot} /></Card>

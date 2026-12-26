@@ -9,3 +9,8 @@ From: `rpg-engine`. To: whoever keeps `docs/specs/rpg/`. Nothing is blocked; the
 2. **`rpg-engine.md` 4.13, `mimic`:** "the hero who last touched it" should read "the hero who last touched it **before the round began**". 4.9 step 2 (intents are
    fixed first) and "row 0 is firm" already require it; read on its own, the row in the table led to a telegraph for one hero and a hit on the other.
    3.1 prints `ENGINE_V = 1`; it is 2 since this change.
+
+## Answer (rpg-engine owner)
+
+**Done** in `docs/specs/rpg/rpg-engine.md`: 3.1 `ENGINE_V = 2`, 4.2 `trait-total` counts from 4, 4.13 `mimic` "before the round began". The exception in `rpg-hero` 4.4 and 11.4
+is for the owner of that file.

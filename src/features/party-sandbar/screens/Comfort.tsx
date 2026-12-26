@@ -7,8 +7,8 @@ import { Button, Card, ListRow, Screen, Section, Switch, cx } from '@/core/ui';
 import { ComfortPanel, DeckProgress, PackShelf, useDeck, type Deck } from '@/kits/party-deck-kit';
 import { useAvailableGames } from '@/kits/party-play-kit';
 import { useSandbarDecks, type KnownDeck } from '../store/decks';
-import { PREFS_HONOURED, useMyPartyPrefs } from '../store/notifyPrefs';
-import { COMFORT, NOTIFY_ROWS } from '../strings';
+import { PREFS_HONOURED, SHOWN_ROWS, useMyPartyPrefs } from '../store/notifyPrefs';
+import { COMFORT } from '../strings';
 import { OfflineChip } from '../ui/common';
 
 export const WIDGET_COUNTS = 'party-sandbar.widgetCounts';
@@ -55,7 +55,7 @@ function NotifySection() {
   const [prefs, set] = useMyPartyPrefs();
   return (
     <Section className="mt-7" title={COMFORT.notifyHeading} data-section="notify">
-      <Card>{NOTIFY_ROWS.map((r) => <Switch key={r.key} label={r.label} description={r.help} value={prefs[r.key]} onChange={(on) => set(r.key, on)} />)}</Card>
+      <Card>{SHOWN_ROWS.map((r) => <Switch key={r.key} label={r.label} description={r.help} value={prefs[r.key]} onChange={(on) => set(r.key, on)} />)}</Card>
       <p className="mt-2 text-sm text-ink-2">{COMFORT.notifyFooter}</p>
     </Section>
   );

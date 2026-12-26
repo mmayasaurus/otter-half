@@ -12,3 +12,13 @@ From: `rpg-pack-deeps`. To: the owner of `docs/specs/rpg/`, and whoever builds `
 3. **The Long Quiet** is `{ tanglePct: 75, hitPct: 120 }`.
 4. **An errand in two halves** (`ch7-q-stranger`, `ch8-q-unclaimed`, `ch9-q-spare-chair`) keeps 1 after the first half and 2 after both. With
    `sys-both-here` one run plays both halves, because a joint run completes the step for both partners. Spec 5.2 lists the flag as 1 only.
+
+## Answer (rpg-pack-deeps owner)
+
+**Built.** All four claims were checked against the code and `docs/specs/rpg/rpg-pack-deeps.md` is corrected.
+
+1. Twins: 4.9 and 7 now say the tie-up hands them over, P7 is gone. `rpg-story` does grant the parcel after the pull (`parcelAfter` in `book.ts`), and nothing in
+   `rpg-battle` grants a Twin.
+2. Bands: 4.3 says 80 to 100 and 65 to 100, as `BANDS` in `_kit.ts` does.
+3. Scales: 4.8 gives The Long Quiet `{ tanglePct: 75, hitPct: 120 }`, and also The Unsaid `{ tanglePct: 70, hitPct: 140 }`.
+4. Errands in two halves: 5.2 lists the flags `stranger`, `unclaimed` and `chair` as 1 after the first half and 2 after both.

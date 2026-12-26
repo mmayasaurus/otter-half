@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAlmanacSettings, useRaftDay } from '@/core/almanac';
 import { useLocalDay, usePawHold, useTideChart } from '@/core/days';
-import { useStat } from '@/core/keepsakes';
+import { useStat, useTriedModules } from '@/core/keepsakes';
 import { SEALED } from '@/core/copy';
 import { useWakeTotals } from '@/core/feed';
 import { useInbox } from '@/core/notify';
@@ -77,6 +77,7 @@ function Host({ wiring }: { wiring: RecapWiring }) {
   const [almanac] = useAlmanacSettings();
   const wake = useWakeTotals();
   const played = useRecentlyPlayed(1000);
+  const tried = useTriedModules();
   const stats = {
     'meta.pairs.question': useStat('meta.pairs.question'),
     'meta.together': useStat('meta.together'),
@@ -104,7 +105,7 @@ function Host({ wiring }: { wiring: RecapWiring }) {
       stats,
       waiting: top ? { title: top.sealed ? SEALED.title : top.displayTitle, link: top.sealed ? '/inbox' : top.link } : null,
       features,
-      tried: played.map((x) => x.feature),
+      tried: [...new Set([...played.map((x) => x.feature), ...tried])],
       hiddenModules,
       suggestions: [...wiredSuggestions, ...Object.values(offers.suggestions).flat()],
       fresh: [...wiredFresh, ...Object.values(offers.fresh).flat()],

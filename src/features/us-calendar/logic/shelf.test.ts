@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyDate } from '@/kits/us-common-kit';
 import { eventRef, occRef, parseOccId, refRoute, routes, seatOf, slotId, type PrepDoc, type Row } from '../model';
-import { countWords, dayMarks, movedSlots, prepProgress, shelfCards, stripCards, turningText, visibleItems, visibleSlots } from './shelf';
+import { countWords, dayMarks, movedSlots, myNoteFor, prepProgress, shelfCards, stripCards, turningText, visibleItems, visibleSlots } from './shelf';
 import { ME, YOU, occ } from './testkit';
 
 const T = '2026-06-10';
@@ -65,14 +65,27 @@ describe('hidden notes', () => {
     expect(visibleSlots(docs, ME, T).map((s) => [s.data.by, s.data.occ])).toEqual([[ME, '2026-06-20'], [YOU, '2025-06-20']]);
     expect(visibleSlots(docs, ME, '2026-06-20')).toHaveLength(3);
   });
-  it('follow a date that moved and come back when it is removed', () => {
-    const moved = movedSlots(docs, [date('d', { day: '2026-06-25' })], ME, T);
-    expect(moved.map((m) => [m.slot.id, m.day])).toEqual([[slotId('d', '2026-06-20', 0), '2026-06-25']]);
-    expect(movedSlots(docs, [], ME, T)).toEqual([]);
-    expect(movedSlots(docs, [date('d', { day: '2026-06-20', deletedAt: 1 })], ME, T)[0].day).toBeNull();
-    expect(movedSlots([slot(ME, '2026-06-20', 'together-since')], [], ME, T)[0].day).toBeNull();
-    expect(movedSlots(docs, [date('d', { day: '2026-06-20' })], ME, T, () => true)).toMatchObject([{ day: '2026-06-20', title: 'd' }]);
-    expect(movedSlots(docs, [date('d', { day: '2026-06-20' })], ME, T)).toEqual([]);
+  it('follow a date that moved', () => {
+    const NOW = Date.UTC(2026, 5, 10, 12);
+    const move = (d: KeyDate[], stale = false) => movedSlots(docs, d, ME, T, NOW, () => stale);
+    expect(move([date('d', { day: '2026-06-25' })]).map((m) => [m.slot.id, m.day])).toEqual([[slotId('d', '2026-06-20', 0), '2026-06-25']]);
+    expect(move([date('d', { day: '2026-06-20' })], true)).toMatchObject([{ day: '2026-06-20', title: 'd' }]);
+    expect(move([date('d', { day: '2026-06-20' })])).toEqual([]);
+  });
+  it('wait for a removed date as long as it can be put back', () => {
+    const NOW = Date.UTC(2026, 5, 10, 12);
+    const gone = (daysAgo: number) => movedSlots(docs, [date('d', { day: '2026-06-20', deletedAt: NOW - daysAgo * 86_400_000 })], ME, T, NOW);
+    expect(gone(0)).toEqual([]);
+    expect(gone(29)).toEqual([]);
+    expect(gone(31)).toMatchObject([{ day: null }]);
+    expect(movedSlots(docs, [], ME, T, NOW)).toEqual([]);
+    expect(movedSlots([slot(ME, '2026-06-20', 'together-since')], [], ME, T, NOW)).toEqual([]);
+    expect(movedSlots(docs, [date('d', { day: '2026-06-01', yearly: false })], ME, T, NOW)).toEqual([]);
+  });
+  it('are still mine while they move to the new day', () => {
+    expect(myNoteFor(visibleSlots(docs, ME, T), 'd', ME, '2026-06-25', T)?.data.occ).toBe('2026-06-20');
+    expect(myNoteFor(visibleSlots(docs, ME, T), 'd', ME, '2026-06-20', T)?.data.occ).toBe('2026-06-20');
+    expect(myNoteFor(visibleSlots([slot(ME, '2025-06-20')], ME, T), 'd', ME, '2026-06-20', T)).toBeUndefined();
   });
 });
 
@@ -88,7 +101,7 @@ describe('ids, seats and refs', () => {
     expect(occRef(occ('a', { day: T, title: 'Film' }))).toEqual({ ...eventRef('a', 'Film'), emoji: '🗓️' });
   });
   it('knows where each ref opens', () => {
-    expect(refRoute('event', 'x')).toBe('/e/x');
+    expect(refRoute('event', 'x')).toBe('/e/x?first=1');
     expect(refRoute('occ', 'x.2026-06-13')).toBe('/e/x/2026-06-13');
     expect(refRoute('date', 'd')).toBe('/countdowns/d');
     expect(refRoute('idea', 'i')).toBe('/someday');

@@ -6,6 +6,14 @@ export const l = (p: PrimitiveId, v: number, x: number, y: number, s: number, mo
 export const art = (pal: PaletteId, layers: ArtLayer[], anim?: ArtRecipe['anim']): ArtRecipe => (anim ? { pal, layers, anim } : { pal, layers });
 
 const DECOR_ART: Record<string, ArtRecipe> = {
+  // welcome gifts
+  'decor-lantern-jar': art('lantern', [
+    l('rope', 5, 50, 19, 0.6, { c: 'd', c2: 'c' }), l('glass', 4, 50, 58, 1.42, { c: 'b', c2: 'c' }), l('bulb', 0, 50, 66, 0.72, { c: 'a', c2: 'c' }),
+  ], 'glow'),
+  'decor-tin-kettle': art('slate', [
+    l('rope', 5, 50, 36, 0.92, { c: 'c', c2: 'c' }), l('plank', 0, 84, 50, 0.5, { r: -48, c: 'a' }), l('cushion', 4, 48, 64, 1.2, { c: 'b', c2: 'a' }),
+    l('glass', 3, 48, 46, 0.34, { c: 'c' }),
+  ]),
   // first things
   'decor-reed-mat': art('reed', [l('rug', 1, 50, 52, 1.5, { pat: 'weave' })]),
   'decor-low-tide-rug': art('sand', [l('rug', 0, 50, 52, 1.55, { c2: 'c', pat: 'wave' })]),
@@ -232,6 +240,8 @@ const KEEPSAKE_ART: Record<string, ArtRecipe> = {
   'keep-notch-lantern': art('lantern', [l('shelf', 2, 50, 76, 0.95, { c: 'c' }), l('bulb', 0, 50, 42, 1.12, { c2: 'c' })], 'glow'),
   'keep-reed-couch-ring': art('reed', [l('rope', 5, 50, 50, 1.55, { c2: 'c' })]),
   'keep-juggling-stones': art('storm', [l('stone', 0, 27, 62, 0.72, { c: 'c' }), l('stone', 0, 73, 60, 0.72, { c: 'b' }), l('stone', 2, 50, 32, 0.76, { c: 'a' })]),
+  'keep-driftwood-heart': art('driftwood', [l('stone', 3, 50, 50, 1.6)]),
+  'keep-lucky-striped-pebble': art('foam', [l('stone', 4, 50, 50, 1.6, { c2: 'e' })]),
   'keep-kettle-cup': art('ember', [l('rope', 5, 82, 54, 0.5, { c: 'a' }), l('button', 3, 47, 56, 1.4, { c2: 'e' }), l('feather', 1, 47, 28, 0.52, { c: 'e' })]),
 };
 

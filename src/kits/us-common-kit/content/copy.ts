@@ -19,6 +19,7 @@ export const COPY = {
   capReached: "Today's three waves are out at sea",
   waveSent: 'Wave sent',
   waveTooSoon: 'Already waved about this. Give it an hour',
+  skyToCome: 'It goes up on their next visit',
   apartHelper: 'Shows both skies and favours ideas that work from afar',
 } as const;
 

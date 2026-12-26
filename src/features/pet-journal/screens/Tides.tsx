@@ -102,7 +102,7 @@ export default function Tides({ who }: { who: Who }): ReactNode {
                   const state = roundState(mine, theirs);
                   // Says what is here to read. When only one set is, it names that one and leaves it there.
                   const line = state === 'both-open' ? 'Both sets' : state === 'own' && !theirs?.open ? 'Only on your side' : state === 'mine-sealed' || state === 'settling' ? 'Tucked in'
-                    : state === 'theirs-sealed' ? 'Yours open both' : theirs?.open ? `${who.partner?.name ?? 'Your partner'}’s set` : 'Your set';
+                    : state === 'theirs-sealed' ? 'Yours open both' : theirs?.open ? `${who.partner?.name ?? 'Your partner'}’s set${mine ? ', and yours on your side' : ''}` : 'Your set';
                   return (
                     <ListRow key={round} title={weekRange(round)} subtitle={line} chevron onClick={() => nav.go(`/tides/${round}`)}
                       leading={<span className="flex -space-x-2">{mine && <OtterAvatar memberId={who.me.id} size={32} />}{theirs && who.partner && <OtterAvatar memberId={who.partner.id} size={32} />}</span>} />

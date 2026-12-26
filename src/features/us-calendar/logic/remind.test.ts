@@ -32,6 +32,15 @@ describe('dueReminders', () => {
     expect(later.filter((d) => d.member === ME).map((d) => d.offset)).toEqual([0, 1440]);
     expect(later.filter((d) => d.member === YOU).map((d) => d.offset)).toEqual([1440]);
   });
+  it('reminds again once the plan has moved, and only then', () => {
+    const ids = (o: typeof dinner) => dueReminders([o], ctx('2026-06-13T18:30Z')).filter((d) => d.member === ME && d.offset === 60).map((d) => d.id);
+    const at7 = ids(dinner);
+    expect(ids({ ...dinner, title: 'Supper', place: 'Luca' })).toEqual(at7);
+    expect(ids({ ...dinner, start: '19:15' })).toHaveLength(1);
+    expect(ids({ ...dinner, start: '19:15' })).not.toEqual(at7);
+    const all = (day: string) => dueReminders([occ('p', { day, remind: [1440] })], ctx('2026-06-13T10:00Z', { [ME]: 'Asia/Tokyo' }))[0].id;
+    expect(all('2026-06-13')).not.toBe(all('2026-06-14'));
+  });
   it('goes to the chosen person only', () => {
     expect(recipients(YOU, [ME, YOU])).toEqual([YOU]);
     expect(recipients('both', [ME])).toEqual([ME]);
@@ -67,8 +76,10 @@ describe('lines and ids', () => {
   });
   it('makes stable ids under 80 characters', () => {
     const id = newestId();
-    expect(ledgerId({ eventId: id, occDay: null }, 60, 1)).toBe(`r.${id}.0.60.1`);
-    const longest = [ledgerId({ eventId: id, occDay: '2026-06-13' }, 10080, 1), headsUpId(id, '2026-06-13', 30, 1), noteGiftId(slotId(id, '2026-06-13', 1))];
+    const start = at('2026-06-13T19:00Z');
+    expect(ledgerId({ eventId: id, occDay: null, allDay: false, day: '2026-06-13' }, start, 60, 1)).toBe(`r.${id}.0.${(start / 60_000).toString(36)}.60.1`);
+    expect(ledgerId({ eventId: id, occDay: null, allDay: true, day: '2026-06-13' }, start, 0, 1)).toBe(`r.${id}.0.2026-06-13.0.1`);
+    const longest = [ledgerId({ eventId: id, occDay: '2026-06-13', allDay: true, day: '2026-06-14' }, start, 10080, 1), headsUpId(id, '2026-06-13', 30, 1), noteGiftId(slotId(id, '2026-06-13', 1))];
     for (const x of longest) expect(x.length).toBeLessThanOrEqual(80);
   });
 });

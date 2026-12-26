@@ -264,7 +264,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     const gives = Number((await a.getByTestId('gives').innerText()).match(/(\d+) spare line/i)[1]);
     await button(a, /^Break down \d/).click();
     await shot('confirm', { only: 'a' });
-    await a.getByRole('dialog').getByRole('button', { name: 'Break down' }).click();
+    await a.getByRole('alertdialog').getByRole('button', { name: 'Break down' }).click();
     await expect(a.getByTestId('broken')).toBeVisible({ timeout: 60_000 });
     await a.waitForTimeout(900);
     await shot('broken', { only: 'a' });

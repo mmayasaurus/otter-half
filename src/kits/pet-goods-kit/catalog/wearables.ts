@@ -32,6 +32,9 @@ export const WEARABLE_ROWS: Readonly<Record<string, WearableRow>> = {
   'pack-scallop': row('rare', 300, 'Roomy, ribbed, faintly heroic from behind.', ['market'], 'shell-shimmer'),
   // treasure, from the Lantern Float
   'lantern-tail': row('treasure', null, 'So whoever is behind you knows the way.', ['season'], 'kelp-craft'),
+  // welcome gifts: given once, never sold
+  'bow-kelp-ribbon': row('uncommon', null, 'Goes with everything.', ['welcome']),
+  'charm-raft-key': row('uncommon', null, 'Opens one raft. The one you share.', ['welcome']),
   // two-otter pairs, live as soon as the otter kit draws them
   'scarf-twin-tide': pair('uncommon', 6, 'Two scarves off the same tide.'),
   'charm-half-shell': pair('rare', 9, 'Half each. They click together when nobody is looking.'),

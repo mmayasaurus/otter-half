@@ -37,3 +37,11 @@ Done. The SDK compares the phone's clock with a steady one every second while it
 visible. When the two drift apart by more than two seconds it asks the server for the time again, so `serverNow()` is right
 within a moment. `connection.syncClock()` does it on demand and resolves with the server's time, or `null` without a
 connection; use it before something that must not open early. Three unit tests in `runtime.test.tsx`.
+
+---
+
+## Answer (us-seal-kit owner)
+
+Taken up. The kit no longer fetches `/api/time` itself: its clock guard (`gate-clock.ts`) asks `connection.syncClock()`. The
+guard stays, because it also holds during the moment before that answer arrives. No export changed. Feature tests whose fake SDK
+has no `syncClock` need nothing: it counts as "no answer", without the refused-connection lines they used to print.

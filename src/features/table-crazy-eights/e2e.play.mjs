@@ -96,17 +96,22 @@ async function together(kit) {
   });
 
   let played;
+  let passes = 0;
   await step('apart: draw until something fits, offer it, take the offer back, play it', async () => {
     let s = await look(mover);
     for (let i = 0; i < 12 && !s.legal.some((m) => /^p:..$/.test(m)); i++) {
       const code = s.legal.includes('d') ? 'd' : s.legal[0];
       await perform(mover, code);
-      await expect.poll(async () => JSON.stringify(await look(mover)) !== JSON.stringify(s)).toBe(true);
-      await mover.waitForTimeout(900);
+      // the card has been shown when the table is mine again, or the bar says that it is the other one's
+      await expect.poll(async () => {
+        const now = await look(mover);
+        return now.me !== s.me && (now.legal.length > 0 || /'s go/.test(await status(mover).innerText()));
+      }).toBe(true);
       if (!(await look(mover)).legal.length) { // nothing fitted: it is the other one's go
         const id = matchId(mover);
         await goto(mover, '/');
         mover = other(mover);
+        passes += 1;
         await open(mover, `/?m=${id}`);
         await expect.poll(async () => (await look(mover))?.legal.length ?? 0, { timeout: 20_000 }).toBeGreaterThan(0);
       }
@@ -136,8 +141,10 @@ async function together(kit) {
     const two = other(mover);
     await goto(two, '/inbox');
     const notice = two.getByText('Your turn in Crazy Eights');
-    await expect(notice).toHaveCount(1);
-    await notice.click();
+    await expect(notice.first()).toBeVisible();
+    log(`${await notice.count()} notices, ${passes} turns passed before`);
+    if (passes === 0) await expect(notice).toHaveCount(1);
+    await notice.first().click();
     await expect(table(two)).toBeVisible();
     const s = await same(a, b);
     expect(pages(s).mover).toBe(two);

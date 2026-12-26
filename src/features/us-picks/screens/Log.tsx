@@ -6,6 +6,7 @@ import { deckMeta } from '../content/meta';
 import { removePick, unremovePick } from '../data';
 import { usePicks, useSets } from '../hooks';
 import { HOW_GLYPH, howLabel } from '../logic/lines';
+import { Face } from '../parts/Face';
 import type { Pick } from '../types';
 
 const PAGE = 60;
@@ -59,7 +60,7 @@ export function Log(): ReactElement {
                   const how = howLabel(p);
                   return (
                     <div key={p.id} className="flex items-center border-b border-line last:border-0 [content-visibility:auto] [contain-intrinsic-size:auto_76px]">
-                      <ListRow className="min-w-0 flex-1" clamp={false} chevron={false} leading={won?.emoji ?? p.emoji} title={won?.title ?? p.question} onClick={() => nav.go(`/pick/${p.id}`)}
+                      <ListRow className="min-w-0 flex-1" clamp={false} chevron={false} leading={<Face option={won} size="sm" />} title={won?.title ?? p.question} onClick={() => nav.go(`/pick/${p.id}`)}
                         subtitle={<><span className="block">{p.question}</span><span className="block text-sm"><span aria-hidden="true">{HOW_GLYPH[how]} </span>{how} · {formatDate(p.result!.at)}{(p.redoneBy || p.redoOf) && ' · asked again'}</span></>} />
                       <Menu label={`More for ${won?.title ?? p.question}`} items={[
                         { label: 'Ask again', onSelect: () => nav.go(`/new/again/${p.id}`) },

@@ -14,26 +14,6 @@ const commonThrees = new Set(COMMON_THREES);
 
 type Descent = Pick<TileLexicon, 'root' | 'extend' | 'isEmpty' | 'isComplete'>;
 
-/** What may follow a word to make another form of it: plural, tense, comparison, and the endings that name a person. */
-const ENDING = /^(?:e?s|e?d|ings?|e?rs?|e?st|l?y|ish|isms?|dom|sters?|m[ae]n)$/;
-
-/**
- * Is this another form of a word word-kit denies? Its deny list matches exactly and holds base forms only, so a
- * plural or a tense would slip through. This errs on the strict side (`hives` counts, because of `hiv`): a harmless
- * word that is never suggested costs nothing, and people can still play it.
- */
-function isDeniedForm(word: string, isDenied: (word: string) => boolean): boolean {
-  for (let cut = 3; cut < word.length; cut++) {
-    const ending = word.slice(cut);
-    if (!ENDING.test(ending)) continue;
-    const stem = word.slice(0, cut);
-    if (isDenied(stem) || (/^[eiy]/.test(ending) && isDenied(`${stem}e`))) return true;
-    if (stem.endsWith('i') && isDenied(`${stem.slice(0, -1)}y`)) return true;
-    if (stem.at(-1) === stem.at(-2) && isDenied(stem.slice(0, -1))) return true;
-  }
-  return false;
-}
-
 const isEmpty = (r: PrefixRange): boolean => r.lo >= r.hi;
 
 /** Prefix descent by binary search over one array sorted by code unit. */
@@ -118,8 +98,8 @@ function build(core: Dictionary, long: Dictionary | null): TileLexicon {
     },
     isCommon,
     isFamiliar,
-    // The authored lists were read by a person, so a look-alike there (`night`, `spicy`) is only what it seems.
-    isDenied: (word) => core.isDenied(word) || (!isFamiliar(word) && isDeniedForm(word, core.isDenied)),
+    // word-kit also knows the plurals, tenses and other forms of what it denies, and tells them from look-alikes.
+    isDenied: core.isDeniedForm,
     ...coreDescent(core),
   };
 }

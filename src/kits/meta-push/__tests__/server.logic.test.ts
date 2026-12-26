@@ -86,7 +86,7 @@ describe('toNotice', () => {
   const item = { v: 1, to: 'b', from: 'a', feature: 'm', kind: 'info', title: 'A note', body: 'Words', link: '/f/m', key: 'k', at: NOON, readAt: null };
   const extra = { v: 1, id: 'x', to: 'b', from: 'a', cls: 'partner', kind: 'note.new', moduleId: 'm', key: 'k', actionable: true, sealed: false, count: 1, at: NOON - 40, firstAt: NOON };
   it('joins the item with its extra', () => {
-    expect(toNotice('x', item, extra)).toEqual({ id: 'x', from: 'a', to: 'b', at: NOON, cls: 'partner', kind: 'note.new', displayTitle: 'A note', body: 'Words', actionable: true, sealed: false });
+    expect(toNotice('x', item, extra)).toEqual({ id: 'x', from: 'a', to: 'b', at: NOON, cls: 'partner', kind: 'note.new', moduleId: 'm', displayTitle: 'A note', body: 'Words', actionable: true, sealed: false });
     expect(toNotice('x', item, { ...extra, resolvedAt: 9 })).toMatchObject({ resolvedAt: 9 });
   });
   it('never carries what is inside a sealed bottle', () => {

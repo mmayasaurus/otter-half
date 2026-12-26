@@ -77,14 +77,14 @@ export const REGROUPS: readonly Line[] = [
 
 export type HintId = 'knots' | 'windup' | 'cash' | 'tether' | 'rally' | 'repeat' | 'focus' | 'general';
 export const HINTS: Record<HintId, Line> = {
-  knots: L("Marigold's note: Each loop wants a mark. Look whose side it is on, then take one each."),
-  windup: L("Marigold's note: When it coils, Guard. Then have your turn."),
-  cash: L("Marigold's note: One of you leaves a mark, the other uses it. That is the whole trick."),
-  tether: L("Marigold's note: Three pips on the line is a Splice. Pips are for spending."),
-  rally: L("Marigold's note: A sit-down partner is one Rally away. It costs a single Focus."),
-  repeat: L("Marigold's note: Read the little cards. Each of these has one habit, and it is on the card."),
-  focus: L("Marigold's note: Guard gives you Focus back. A quiet round buys a loud one."),
-  general: L("Marigold's note: Settle one at a time. Two half-done jobs is no jobs."),
+  knots: L("Each loop wants a mark. Look whose side it is on, then take one each."),
+  windup: L("When it coils, Guard. Then have your turn."),
+  cash: L("One of you leaves a mark, the other uses it. That is the whole trick."),
+  tether: L("Three pips on the line is a Splice. Pips are for spending."),
+  rally: L("A sit-down partner is one Rally away. It costs a single Focus."),
+  repeat: L("Read the little cards. Each of these has one habit, and it is on the card."),
+  focus: L("Guard gives you Focus back. A quiet round buys a loud one."),
+  general: L("Settle one at a time. Two half-done jobs is no jobs."),
 };
 
 /** 6.6: the six built-in lesson cards, for packs that bring none. */

@@ -12,3 +12,11 @@ To: the owner of `docs/specs/party/party-play-kit.md`. The code already does thi
 - **4.11 step 12 and 5.3:** the receipt gets `kept?: true` once the keepsake is saved; 4.15: with a fixed id, only the
   phone that created the keepsake counts and announces it.
 - **4.16 `line`:** a seed ending in `:<step>` deals from the kind's lines shuffled once per round.
+
+---
+
+## Answer (party-play-kit owner)
+
+Checked against the code and written into `docs/specs/party/party-play-kit.md`: 4.3, 4.5, 4.6 and 5.1 (one key per step), 4.11 step
+12 and 5.3 (`kept`), 4.13 (offline before dealing), 4.15, 4.16 and 4.17 rule 3, each with a line under "Changes". Also added
+there: the recipient's notice switches (4.12). No code changed.

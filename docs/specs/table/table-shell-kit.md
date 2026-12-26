@@ -178,6 +178,7 @@ export type PlayPhase = 'loading' | 'catchup' | 'play' | 'waiting' | 'over' | 's
 export interface ProposeOptions {
   direct?: boolean;                    // the call came from a labelled button whose only meaning is this move
   note?: string;                       // postcard to attach (≤ 80 chars)
+  repeat?: 'commit';                   // for multiStep: proposing the same move again commits it (4.6)
 }
 
 export interface ViewProps<S, M, E> {
@@ -646,7 +647,8 @@ At 360 × 640 this leaves **436 px** for the View area with the chip row and bot
 and several use all of it, so no row may grow in its normal state. The shell sets the CSS
 variable `--table-view-h` on the View area with its measured height so Views can size boards with
 `min(100%, var(--table-view-h))`. If the measured height is below `minViewPx`, the chip row is hidden
-first, then the caption strip overlays the bottom of the View area.
+first, then the caption strip overlays the bottom of the View area. Each comes back only when the View would still have
+`minViewPx` with it in place; otherwise the two would take turns for ever at some heights.
 
 With `comfort.leftHanded` the primary and secondary buttons swap sides. Nothing else mirrors.
 
@@ -671,6 +673,9 @@ With `comfort.leftHanded` the primary and secondary buttons swap sides. Nothing 
 | `instant-undo` | commit; the 3-second Undo chip shows while `session.canUndo === 'live'` (4.9) | — | Undo chip |
 | `preview` | set `proposed = m`; send the ghost (rule below) | commit, if at least 350 ms have passed since the first call and `comfort.confirm !== 'always'` | **Play** (or **End turn** for `multiStep`, or `layout.primaryLabel`) and **Undo** |
 | `explicit` | with `direct: true`: commit. Otherwise set `proposed = m`. | never commits (reveals are confirmed by the button only) | primary with the note "Can't be taken back" as a small second line inside the button |
+
+With `layout.multiStep` a repeated proposal only replaces the first one, because a View proposes the whole turn on every
+change. A View in which a second tap means "yes" passes `{ repeat: 'commit' }`, and the `preview` row above then applies.
 
 Proposing a different move replaces the proposal. `cancel()` and the bar's **Undo** clear it.
 `o.note` is kept with the proposal and passed to `session.play(m, { note })`.
@@ -775,8 +780,9 @@ The reducer (`playMachine.ts`) is pure; effects (session calls, timers, sound) l
 | a new `session.catchUp`, and exactly one commit is new (`commitNo === lastQueuedN + 1`, no earlier partner batch still unseen) | One batch from `catchUp.events`, `lines` and `note`. No history read: this is every ordinary live move. |
 | a new `session.catchUp` otherwise | `records = unseenRecords(await session.history(), me.id, catchUp)`, without those already queued (`n ≤ lastQueuedN` while mounted). One batch per record: `lines = events.map(session.describe)`, `after` from `session.stateAt(n)`, all asked for in parallel; the last one is `session.view`. |
 
-`unseenRecords` (pure): from the end of the history walk back over records whose `by` is not me, until their events add
-up to `catchUp.events.length`; the whole trailing block when `truncated`. Numbers may have gaps, because an undone
+`unseenRecords` (pure): from the end of the history walk back over records whose `by` is not me, or that the table played
+for me (`auto`: such a reply is stored in the same write as my partner's move, and I have not seen it either), down to
+`catchUp.from` when it is given, else until their events add up to `catchUp.events.length`; the whole trailing block when `truncated`. Numbers may have gaps, because an undone
 commit's number is never reused; nothing may assume `n - 1` exists, and `stateAt(n - 1)` is still correct (core returns
 the position after the latest commit at or before it).
 
@@ -830,7 +836,8 @@ session's position, call `markSeen()`, end the catch-up.
 
 **Postcard.** When a batch with a `note` finishes, a postcard bubble slides in above the caption strip
 with the mover's otter and the text. It stays until I tap it, propose a move, or 6 s pass. During a
-catch-up the loop waits 1.2 s on a postcard before the next step.
+catch-up the loop waits 1.2 s on a postcard before the next step. If the commit it came with is not played (its events are
+hidden from me, or it is too far back), it comes with the last one of theirs that is.
 
 **Replay.** After a catch-up (and whenever the newest commits were not mine) the status row shows a replay
 icon button, label "Watch that again". It replays `lastRun` (or, after a reload, the trailing block of
@@ -840,12 +847,15 @@ path without calling `markSeen`. It disappears when I commit.
 **Timeouts.** Every `history()` and `stateAt()` call in this section is raced against 1,200 ms. On timeout
 or rejection, or when the history is empty, the queue is dropped, `shown` jumps to the session's position, and
 `catchUp.lines` (at most three, then "+4 more") are shown as a short list in the caption
-area for 2.5 s ("While you were away: Sam rolls a six and a four · Sam moves two checkers"). The match stays playable.
+area for 2.5 s ("While you were away: Sam rolls a six and a four · Sam moves two checkers"). A `catchUp.note` appears as the
+postcard all the same, and Replay is offered once the history has arrived. The match stays playable.
 
 **Auto-played moves.** Core plays a compulsory move for me 600 ms after the table is quiet (comfort "Play forced
 moves for me"); it arrives as `justPlayed.by === 'auto'`, is animated like any other, and core's `forced` notice
 says "Only one move there, so the table played it for you." Core waits while `catchUp` is open, so a forced move
-never starts during a replay; it does not know about a proposal, so Views should not offer a preview of a lone move.
+never starts during a replay. When my partner's phone plays it for me in the same write as their move, it comes as the
+second batch of that run, and the shell says the same line. Core does not know
+about a proposal, so Views should not offer a preview of a lone move.
 
 **End of game.** When the queue empties, `session.phase === 'over'` and `session.busy` is false, wait 600 ms, then
 show the result card (4.12). Celebration effects run only if the final batch was played during this mount.

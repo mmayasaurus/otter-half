@@ -50,7 +50,7 @@ export function Stage(p: StageProps): JSX.Element {
   const small = foes.filter((u) => u !== snarl);
   const plate = 40;
   const size = snarl ? 56 : small.length <= 2 ? Math.min(p.shot === 'close' ? 104 : 84, height - plate - 26) : small.length === 3 ? Math.min(72, height / 2 - plate + 6) : Math.min(62, height / 2 - plate + 6);
-  const heroSize = Math.min(112, Math.round(height * 0.38));
+  const heroSize = Math.min(100, Math.round(height * 0.38));
   const weather = s.weather ? c.get<WeatherDef>('weather', s.weather) : undefined;
   const region = c.get<{ conditionId?: Id }>('region', p.regionId);
   const day = region?.conditionId ? c.get<ConditionDef>('condition', region.conditionId) : undefined;

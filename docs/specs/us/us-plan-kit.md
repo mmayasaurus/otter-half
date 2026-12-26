@@ -418,7 +418,8 @@ rule's anchor.
    A digit followed directly by a space is **not** a marker (`2 lemons` stays whole).
 3. If `commas` is true, split each line on `,` and `;` except where:
    - the comma has a digit immediately before and immediately after it (`1,5 kg`);
-   - it is inside parentheses (`lemons (unwaxed, big)`);
+   - it is inside parentheses (`lemons (unwaxed, big)`); a bracket that is not closed later on the line protects
+     nothing (`eggs :( , milk` → 2);
    - the word before it and the word after it are both weekday words (`every mon, wed & fri`).
    The word `and` never splits (`mac and cheese`).
 4. Trim each piece, drop empty ones, return at most the first 100.
@@ -510,7 +511,7 @@ clock12 := H [ (":" | ".") MM ] [space] ( "am" | "pm" | "a.m." | "p.m." )      H
 clock24 := H ":" MM                                                           H 0–23 (one or two digits)
 bareAt  := "at" H [ ":" MM ]
 word    := "noon" | "midday" | "midnight"        only as the last word, or directly after "at" / "by"
-range   := start ( "-" | "–" ) end               event mode only, no spaces; end is clock12 or clock24
+range   := start ( "-" | "–" ) end               event mode only; end is clock12 or clock24
 ```
 
 - `12am` → `00:00`, `12pm` → `12:00`, `noon` / `midday` → `12:00`, `midnight` → `00:00`.
@@ -519,7 +520,9 @@ range   := start ( "-" | "–" ) end               event mode only, no spaces; e
   (`07:30`) or an hour of 13 or more is taken literally.
 - A directly preceding `at`, `by` or `from` is absorbed into the token.
 - Range: the start may omit am/pm and then takes the end's; if that puts the start after the end the start
-  flips to the other half of the day (`11-1pm` → 11:00 to 13:00). `minutes = end − start`; if that is not
+  flips to the other half of the day (`11-1pm` → 11:00 to 13:00). When both ends are clear (am/pm, a leading
+  zero, or an hour above 12) and the end comes first, it belongs to the next day: `11pm-1am` and `11-1am` →
+  23:00, 120 minutes; `22:00-06:00` → 480. `minutes = end − start`; if that is not
   between 5 and 1 439 the range is dropped and only the start time is kept.
 - A time with no day chip sets `day = ctx.today`, or tomorrow when `ctx.nowTime` is given and the time is not
   later than it.
@@ -530,7 +533,9 @@ range   := start ( "-" | "–" ) end               event mode only, no spaces; e
 ```
 day := "today" | "tonight" | "tomorrow" | "tmrw" | "tmr"
      | [ "this" ] weekday | "next" weekday
-     | "next week" | "next month" | [ "this" ] "weekend"
+     | "next week" | "next month" | [ "this" | "the" | "next" ] "weekend"
+     | weekday [ "," ] writtenDate | monthDate [ "," ] weekday         writtenDate: monthDate [ year4 ] | isoDate
+     | weekday [ "the" ] ordinal                                      only when that date is that weekday
      | "in" ( N | "a" | "an" ) ( day(s) | week(s) | month(s) )        N 1–999
      | monthDate [ year4 ] | isoDate | "the" ordinal | "end of month"
 monthDate := D [ordinal suffix] month | month D [ordinal suffix]      D 1–31 and valid for that month
@@ -539,15 +544,23 @@ monthDate := D [ordinal suffix] month | month D [ordinal suffix]      D 1–31 a
 - `today`, `tonight` → `ctx.today`; `tomorrow` → `+1`.
 - A weekday (bare or with `this`) → the first such day **on or after** today. `next <weekday>` → that weekday
   inside the 7 days starting at `startOfWeek(today, weekStartsOn) + 7`.
+- **A weekday with its written date is one token, and the written date decides.** The weekday may be short or full
+  and may follow `on`, `by`, `due`, `this`, `next` or `until`: `party saturday 6 feb` → 02-06, `dentist fri 12 mar
+  3pm` → 03-12 15:00. A weekday *behind* the date joins the token only when the two agree (`6 feb sat`; in `6 feb
+  sunday` the weekday stays in the title). `sat 6th` and `sat the 6th` count when that date is a Saturday. A
+  weekday is no token when only a time separates it from a date (`dinner sat 7pm 6 feb` keeps `sat`).
+- `next weekend` → the Saturday after the coming or current weekend (01-23). `the weekend` = `weekend`.
 - `next week` → `startOfWeek(today) + 7`. `next month` → the 1st of next month. `weekend` → today if today is
   Saturday or Sunday, else the coming Saturday. `end of month` → the last day of this month.
 - `in N days` → `+N`; `in N weeks` → `+7N`; `in N months` → `addMonths`. `a` / `an` = 1.
 - A month date without a year → the next such date on or after today. With a 4-digit year or as `YYYY-MM-DD`
   it is taken as written, even if past. `the 31st` → `clampMonthDay` in this month if that is on or after
   today, else next month.
-- A directly preceding `on`, `by`, `due`, `due on` or `due by` is absorbed into the token.
+- A directly preceding `on`, `by`, `due`, `due on` or `due by` is absorbed into the token; before `weekend` also
+  `at` and `over`.
 - **Guards against false dates** (all tested):
   - Bare month names are never dates (`may need milk`, `march for science`).
+  - A weekday or `weekend` after `last`, `past` or `previous`, or before `after next`, is no token (`last friday`).
   - Short weekday forms (`mon tue tues wed weds thu thur thurs fri sat sun`) count only when they directly
     follow `on`, `by`, `due`, `this`, `next` or `every`, or are the first or last word of what is left of the
     line. Full names (`friday`) count anywhere.
@@ -728,7 +741,8 @@ Behaviour:
   the text and `toast("That didn't go in. It's still in the box.")`.
 - **Paste.** A paste containing a newline or tab is intercepted: the pasted text is run through the same
   split-and-add path directly (with the over-12 confirmation) instead of being inserted into the single-line
-  input. More than 100 pieces: add the first 100 and toast "That's a big haul. The first 100 are in."
+  input. Chips set by hand go with the block only when the box was empty; otherwise they stay with the line being
+  typed. More than 100 pieces: add the first 100 and toast "That's a big haul. The first 100 are in."
 - The bar is never disabled, including offline; it has no loading state. Empty state is the placeholder.
 - The bar holds only React state. A half-typed line is not persisted across navigation.
 
@@ -807,7 +821,9 @@ key for different rows.
 
 `normalizeName(s)`, in order:
 
-1. Unicode-normalise to NFKD, remove combining marks, lower-case.
+1. Unicode-normalise to NFKD, remove combining marks after Latin, Greek and Cyrillic letters only, lower-case,
+   recompose (NFC). Elsewhere a mark can change the word, so it stays. Hebrew points, Arabic short vowels and
+   invisible characters are always removed.
 2. Replace `ß → ss`, `æ → ae`, `œ → oe`, `ø → o`, `đ → d`, `ł → l`, `ð → d`, `þ → th`.
 3. Replace `&` with ` and `. Delete apostrophes (`'`, `’`, `` ` ``). Replace every character that is not a
    letter or digit (any script) with a space.
@@ -850,7 +866,8 @@ Required pairs (each line must normalise to the same string, given on the right)
 | `hummus` | `hummus` |
 
 And must stay different: `milk` / `oat milk`; `peas` / `pear`; `tea bags` / `teas bag` (only the last word is
-singularised, so `tea bag` and `tea bags` meet but `teas bag` does not).
+singularised, so `tea bag` and `tea bags` meet but `teas bag` does not); かき / かぎ; くり / ぐり; दाल / दिल;
+ข้าว / ขาว.
 
 `nameId(scope, name)`:
 
@@ -902,6 +919,10 @@ winner in the field and **both** members' texts in `edits`, and the loser can be
   edits: { [field]: { [by]: { text: value, base: typeof current?.[field] === 'string' ? current[field] : null, at } } },
   editsSeen: { [field]: null } }
 ```
+
+When the field still holds the writer's own latest words, `base` keeps the value it already had in their slot:
+touching up one's own text is still an answer to what was there before it, and must not look like a clash with the
+partner's older, long-read text.
 
 If `value` is longer than 2 000 characters the patch is `{ [field]: value, edits: { [field]: null },
 editsSeen: { [field]: null } }` (long text is not tracked). `patchKeepingPrev(coll, id, field, value, by)` is
@@ -978,9 +999,11 @@ display only). `sign: 'always'` uses `signDisplay: 'exceptZero'`; `'never'` form
 code, fall back to `'12.50 XYZ'`. `locale` undefined means the device locale.
 
 `parseMoney(input, currency)`: trim; a leading `-` → `null` (amounts are entered positive); remove currency
-symbols, letters and spaces. If both `.` and `,` occur, the last one is the decimal
+symbols, letters (a currency word takes its full stop with it: `kr. 50`), spaces and apostrophes that group
+thousands (`1'000`). Letters or symbols between digits, and `5k`, → `null`. If both `.` and `,` occur, the last one is the decimal
 separator and the others are removed. If only one kind occurs once: it is a thousands separator when followed
-by exactly 3 digits and the currency does not have 3 minor digits, otherwise the decimal separator. More
+by exactly 3 digits and the currency does not have 3 minor digits, otherwise the decimal separator. A thousands
+group needs 1–3 digits before it and no leading 0, so `0.125` and `1234,567` → `null`; `1,00,000` counts as grouped. More
 decimals than the currency has → `null`. Build the integer from digit strings (no float multiplication).
 `'12.50'` → 1250, `'12,5'` → 1250, `'1,000'` → 100000, `'1.234,56'` → 123456, `'12'` → 1200, `''` and `'abc'`
 → `null`, JPY `'1250'` → 1250.

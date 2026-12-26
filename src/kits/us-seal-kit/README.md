@@ -112,8 +112,8 @@ card. For a grid that turns into one column in large type use `grid-cols-[repeat
 with the phone's monotonic clock. Moving the phone's clock while the app is open opens nothing early. After sleep the reading
 may be behind for a moment, never ahead, until the server answers. Out of range the phone's own time counts, so that a
 letter which is due opens on a train; someone who goes offline and then moves the clock can therefore open early. That is
-the courtesy promise below, not a lock. A feature that calls `canOpen(e, now(), today)` itself uses the SDK's clock and does
-not get this; prefer `useCanOpen` or `envelope.state`.
+the courtesy promise below, not a lock. A feature that calls `canOpen(e, now(), today)` itself uses the SDK's clock,
+which puts itself right a moment after a jump, not at once; prefer `useCanOpen` or `envelope.state`.
 
 ## Blind match
 
@@ -191,8 +191,8 @@ unreleased `author` envelopes, noes, quiet open stamps): private documents that 
 6. The tray picks its lines with a small local generator rather than `rng` from `@/core/gamekit`.
 7. The otters are 46 px, not 28, and move down behind the rim once a clam is open. Clock times follow the phone's own style ("7:30 PM" or "19:30").
 8. `SwipeStack` calls `onVote` at once and `onEmpty` when the last card has left (220 ms), unless that vote is undone first.
-9. Time rules use the kit's own clock guard instead of `now()` alone (see "Whose clock?"), with one `GET /api/time` per app
-   start and after each jump or sleep. `docs/requests/us-seal-kit--clock-jump.md` asks the SDK to take this over.
+9. Time rules use the kit's own clock guard instead of `now()` alone (see "Whose clock?"). It asks `connection.syncClock()`
+   once per app start and after each jump or sleep.
 
 ## Tests
 

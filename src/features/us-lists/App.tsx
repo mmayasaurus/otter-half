@@ -5,7 +5,7 @@ import { Screen, Skeleton, Stack } from '@/core/ui';
 import { useHandoff, useUs } from '@/kits/us-common-kit';
 import { createActions, flushDigests, housekeeping, later, seedOnce, setLive } from './actions';
 import { COLL } from './constants';
-import { ListsContext, useHistory, useListsApp } from './hooks';
+import { ListsContext, useHistory, useLargeText, useListsApp } from './hooks';
 import { routes } from './refs';
 import { AddHandoff } from './screens/AddHandoff';
 import { Home } from './screens/Home';
@@ -21,9 +21,10 @@ import type { ItemDoc, RunDoc } from './types';
 export default function App() {
   const { me, partner, profile, today } = useUs();
   const presence = usePresence();
+  const large = useLargeText();
   const value = useMemo(
-    () => ({ me, partner, today, weekStartsOn: profile.weekStartsOn, act: createActions({ me, partner, today }) }),
-    [me, partner, today, profile.weekStartsOn],
+    () => ({ me, partner, today, weekStartsOn: profile.weekStartsOn, large, act: createActions({ me, partner, today }) }),
+    [me, partner, today, profile.weekStartsOn, large],
   );
   useEffect(() => setLive({ me, partner, today }, presence.at), [me, partner, today, presence.at]);
   useEffect(() => {

@@ -13,3 +13,7 @@ Bundled and minified, with the gear names it needs, it is still 5.1 KB. Comments
 that imports only `MarkIcon` and `NodeGlyph` still ships about 4.5 KB. The whole kit is 37 KB minified and gzipped.
 
 `budget.test.ts` already uses 7 for this one group and says why. If you prefer to keep 2 KB, tell us what to cut.
+
+## Answer (rpg-art owner)
+
+**Built.** Section 4.14 of `docs/specs/rpg/rpg-art.md` now says helpers 7 KB. The other limits and the 60 KB total are unchanged.

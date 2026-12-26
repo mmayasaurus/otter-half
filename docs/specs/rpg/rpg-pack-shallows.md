@@ -1466,8 +1466,9 @@ which returns the wanted id when it is listed and the fallback otherwise.
 | Mallow, Sedge (toad, frog) | `folk-frog-1`, `folk-frog-2` | none: in v1 |
 | Yarrow (puffin) | `folk-puffin-1` | none: in v1 |
 | The Gullible; Briar (gannet); Bramble (oystercatcher) | `folk-gull-1`; `folk-gull-2`; `folk-gull-3` | none: in v1; a named portrait is a wish for later |
-| Tansy (harbor seal) | `folk-seal-1` (planned) | the NPC id, which draws the neutral islander |
-| Fennel (sea turtle), the wrasse | `npc-fennel-bowline`, `npc-the-wrasse` (wishes) | the NPC id, which draws the neutral islander |
+| Tansy (harbor seal) | `folk-seal-1` | none: drawn |
+| Fennel (sea turtle) | `folk-turtle-1` | none: drawn |
+| The wrasse | `npc-the-wrasse` (a wish) | the NPC id, which draws the neutral islander |
 | Item icons | the item id without its `chN-` prefix | the slot's generic icon in `rpg-art` |
 
 ---

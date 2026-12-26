@@ -69,7 +69,7 @@ export function PiecesList({ room, open, editable, onClose }: { room: RoomKey; o
             {pieces.length === 0 && <EmptyState compact icon="🪺" title={S.list.empty} />}
             {pieces.map((piece) => (
               <ListRow
-                key={piece.id} leading={<Art piece={piece} />} title={piece.def.name} subtitle={`${placeOf(piece)} · ${ownerLine(den, piece)}`}
+                key={piece.id} leading={<Art piece={piece} />} title={piece.def.name} subtitle={`${ownerLine(den, piece)} · ${placeOf(piece)}`}
                 trailing={editable ? <Menu label={S.list.actions(piece.def.name)} items={menu(piece)} /> : undefined}
               />
             ))}

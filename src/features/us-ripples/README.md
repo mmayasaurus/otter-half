@@ -54,6 +54,8 @@ node scripts/play.mjs us-ripples
 - **An answer that comes after the ripple drifted** (the wave at the bundle) can be opened by its sender for a day, and
   the ripple is then kept for a week after the answer. Its notification leads to the Pond, which always shows the answer.
 - **Keeping a photo needs a connection**: only the Raft knows whether the sender has taken it back.
+- **The Home card rests for 4 seconds after an answer** before it offers the next ripple, so that a double tap cannot
+  answer that one too.
 - **What follows a hold (leave a print, the summary) sits in the footer**, so it is on screen on a short phone.
 - **Only new trophies on the newest plank drop in**; a longer absence does not set the whole shelf bouncing.
 - **A win's celebration replays once on the sharer's phone** using one extra private key, `wo:<winId>`.

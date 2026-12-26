@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createLedger } from './ledger';
 import { planMoment, wordMomentCore } from './moment';
 import { submitCore } from './sealed';
 import { FakePhone, pair, solo } from './testing/fake-io';
@@ -152,5 +153,58 @@ describe('wordMoment', () => {
     robin.platform.failing = true;
     expect(await wordMomentCore(robin, M, { type: 'finished', ref: 'r1', mode: 'coop', outcome: 'clear' })).toEqual({ shells: 0, pearls: 0, xp: 0 });
     expect(robin.db.get(`${M}.tally`, 'y2026')).toBeDefined();
+  });
+
+  describe('is remembered only once everything has gone through', () => {
+    const e: WordEvent = { type: 'finished', ref: 'r1', mode: 'versus', outcome: 'draw' };
+
+    it('so a moment cut off by closing the app is finished by the next call', async () => {
+      const { robin } = pair();
+      let stored: string[] = [];
+      const reload = () => { robin.ledger = createLedger({ read: () => stored, write: (keys) => { stored = keys; } }); };
+      reload();
+      const { recordStat } = robin.platform;
+      robin.platform.recordStat = () => new Promise<void>(() => undefined); // the app closes before the answer
+      void wordMomentCore(robin, M, e);
+      await new Promise((resolve) => setTimeout(resolve));
+      robin.platform.recordStat = recordStat;
+      reload();
+      // The amounts were paid the first time, so only the missing play is added.
+      expect(await wordMomentCore(robin, M, e)).toEqual({ shells: 0, pearls: 0, xp: 0 });
+      expect(robin.platform.grants).toHaveLength(3);
+      expect(robin.platform.stats).toHaveLength(1);
+      expect(await wordMomentCore(robin, M, e)).toMatchObject({ skipped: 'duplicate' });
+    });
+
+    it('and the day is counted with the Pearl, whatever the slower jobs are doing', async () => {
+      const { raft, robin } = pair();
+      const { recordStat } = robin.platform;
+      robin.platform.recordStat = () => new Promise<void>(() => undefined); // the app closes before the answer
+      void wordMomentCore(robin, M, e);
+      await new Promise((resolve) => setTimeout(resolve));
+      robin.platform.recordStat = recordStat;
+      raft.clock += 86_400_000;
+      robin.ledger = createLedger({ read: () => [], write: () => undefined }); // the next start, which remembers nothing
+      expect(await wordMomentCore(robin, M, e)).toEqual({ shells: 0, pearls: 0, xp: 0 });
+      expect(robin.db.get(`${M}.tally`, 'y2026')?.data).toEqual({ d: { '12-25': 1 } });
+    });
+
+    it('and one that failed is sent again, without counting a second day', async () => {
+      const { raft, robin } = pair();
+      robin.platform.failing = true;
+      await wordMomentCore(robin, M, e);
+      robin.platform.failing = false;
+      raft.clock += 86_400_000;
+      expect(await wordMomentCore(robin, M, e)).toEqual({ shells: 10, pearls: 1, xp: 14 });
+      expect(await wordMomentCore(robin, M, e)).toMatchObject({ skipped: 'duplicate' });
+      expect(robin.db.get(`${M}.tally`, 'y2026')?.data).toEqual({ d: { '12-25': 1 } });
+    });
+
+    it('while a call that is still busy turns a second one away', async () => {
+      const { robin } = pair();
+      const first = wordMomentCore(robin, M, e);
+      expect(await wordMomentCore(robin, M, e)).toEqual({ shells: 0, pearls: 0, xp: 0, skipped: 'duplicate' });
+      expect(await first).toMatchObject({ pearls: 1 });
+    });
   });
 });

@@ -7,10 +7,10 @@ const GAME = 'arcade-tidestack';
 type Ev = { crabs: number };
 
 let w: World;
-function link(which: 'a' | 'b', bestOf: 1 | 3 = 3, rulesVersion = 1) {
+function link(which: 'a' | 'b', bestOf: 1 | 3 = 3, rulesVersion = 1, soloRuns?: boolean) {
   const p = w[which];
   const engine = new p.LinkEngine<Ev, string>({
-    gameId: GAME, variantId: 'sprint', bestOf, rulesVersion, comfort: () => 'rolling',
+    gameId: GAME, variantId: 'sprint', bestOf, rulesVersion, soloRuns, comfort: () => 'rolling',
     me: which === 'a' ? 'memberA' : 'memberB', partner: which === 'a' ? 'memberB' : 'memberA',
   });
   engine.start();
@@ -26,8 +26,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function start(bestOf: 1 | 3 = 3) {
-  const [a, b] = [link('a', bestOf), link('b', bestOf)];
+async function start(bestOf: 1 | 3 = 3, soloRuns?: boolean) {
+  const [a, b] = [link('a', bestOf, 1, soloRuns), link('b', bestOf, 1, soloRuns)];
   await w.pass(500);
   a.get().setReady(true);
   await w.pass(500);
@@ -204,8 +204,8 @@ describe('when somebody goes', () => {
 
 describe('the partner goes after I have finished my round', () => {
   /** A has a result in, B's phone dies without a word. */
-  async function stranded(bestOf: 1 | 3 = 3) {
-    const { a, b } = await start(bestOf);
+  async function stranded(bestOf: 1 | 3 = 3, soloRuns?: boolean) {
+    const { a, b } = await start(bestOf, soloRuns);
     await w.pass(4000);
     a.get().finishRound({ score: 100, survived: true });
     await w.pass(300);
@@ -243,6 +243,32 @@ describe('the partner goes after I have finished my round', () => {
     expect(w.server.data('arcade-kit.bests', `${GAME}.sprint.memberA`)).toMatchObject({ score: 100, runs: 1 });
     expect(w.server.data('arcade-kit.links', `${GAME}.sprint`)).toMatchObject({ phase: 'lobby', rounds: [{ void: true }] });
     expect(counters()).toEqual([]);
+  });
+
+  it('leaves no run behind when the game wants none from its rounds', async () => {
+    const a = await stranded(3, false);
+    expect(w.a.controlsOf(a.get())).toMatchObject({ finished: true, soloRuns: false });
+    w.a.controlsOf(a.get())!.saveForLater();
+    await w.pass(3000);
+    expect(a.get().status).toBe('ended');
+    expect(w.a.controlsOf(a.get())!.kept).toBeUndefined();
+    expect(w.server.ids('arcade-kit.bests')).toEqual([]);
+    expect(w.server.data('arcade-kit.links', `${GAME}.sprint`)).toMatchObject({ phase: 'lobby', rounds: [{ void: true }] });
+  });
+
+  it('keeps no run of a board finished alone either, when the game wants none', async () => {
+    const { a } = await start(3, false);
+    await w.pass(4000);
+    w.b.phone.setOnline(false);
+    await w.pass(8000);
+    w.a.controlsOf(a.get())!.continueSolo();
+    await w.pass(500);
+    expect(a.get()).toMatchObject({ status: 'playing', solo: true });
+    a.get().finishRound({ score: 700, survived: true });
+    a.get().finishRound({ score: 700, survived: true });
+    await w.pass(3000);
+    expect(a.get().status).toBe('ended');
+    expect(w.server.ids('arcade-kit.bests')).toEqual([]);
   });
 
   it('can be saved for later and started again', async () => {

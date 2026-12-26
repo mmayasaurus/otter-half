@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PATTERNS } from './breath/patterns';
 import { BASIS_LABEL, CLOSING_LINES, SAFETY_TEXT, closingLine, phaseWords, stopAfterLabel, timeLeftLabel, type ClosingPool } from './copy';
@@ -40,5 +42,13 @@ describe('labels', () => {
       for (const phase of p.phases) expect(phaseWords(p, phase.kind).word.length).toBeGreaterThan(2);
     }
     for (const t of Object.values(SAFETY_TEXT)) expect(t.compact.length).toBeLessThan(t.full.length);
+  });
+});
+
+describe('the water', () => {
+  it('turns to its night colours on a night screen inside the day theme too', () => {
+    const css = readFileSync(new URL('./calm.css', import.meta.url), 'utf8');
+    const night = css.slice(css.indexOf(":root[data-theme='dark'] .pck,"));
+    expect(night).toMatch(/^:root\[data-theme='dark'\] \.pck,\s*\.oh-night \.pck \{\s*--pck-sky-top:/);
   });
 });

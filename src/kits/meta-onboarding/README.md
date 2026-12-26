@@ -81,8 +81,8 @@ nothing, so the Worker could use it.
 `useOnboardingHomeCards()`, `OnboardingHomeSlot`.
 
 `registerOnboardingSlots({ OtterCreator, OtterFigure, otterProblem, finishOtter, grantItem, push })` replaces how this
-kit draws otters, grants gifts and asks about nudges. `live/` already plugs in the pet kit. A module that can put the
-six `gift.*` items and the raft charm into the pet catalogue registers `grantItem(ref, memberId)`.
+kit draws otters, grants gifts and asks about nudges. `live/` plugs in the pet kit and, for the six `gift.*` items and the
+raft charm, the Goods Kit.
 
 ## Data
 
@@ -152,13 +152,13 @@ would only say "full".
   steps show. The shell keeping one event for everybody would be tidier:
   `docs/requests/meta-onboarding--install-prompt.md`.
 - **Moving into the iPhone app:** "Bring this Raft to the app" shows a ten-minute link code on the install screen, and the new app takes it under Come back aboard (`/aboard`, from `meta-settings`).
-- **Back ashore** says only that this phone is not on that Raft any more, and has the way to `/aboard` as well. The SDK
-  cannot tell being set ashore from signing out (`docs/requests/meta-onboarding--signout-reason.md`).
+- **Back ashore** says only that this phone is not on that Raft any more, and has the way to `/aboard` as well. It is
+  shown when the server ended a trial, not after signing out by hand (`isAshore` in `live/raft.ts`).
 - **Things kept back.** "Keep them" in the ceremony leaves the drafts in the basket, which gets "Hand it over" and "Let
   it go" for each, and a row in the Locker.
-- **Gifts and the charm** have no catalogue items yet, so the basket promises no place in the Cove. They are given as
-  soon as somebody registers `grantItem`, also to people who opened theirs before.
-- **The pairing line in the Wake** leaves the Raft's name out when the feed's copy lint would refuse it.
+- **Gifts and the charm** arrive in the Cove through the Goods Kit (`live/gifts.ts` has both names of each), also for people
+  who opened theirs before the items existed.
+- **The pairing line in the Wake** leaves the Raft's name out when the names are too long for a line.
 - **Opening the basket** is a compare-and-set online, as the spec has it. At sea the mark is a merge that waits in the
   queue, so the basket still opens. Taking something out again needs the network.
 - **Copy** changed to pass the lint: "{name} joined the Raft", "We tied the Raft. Aboard {raft}: {a} and {b}.", the

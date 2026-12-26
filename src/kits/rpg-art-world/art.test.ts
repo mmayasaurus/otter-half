@@ -9,8 +9,9 @@ import {
 import {
   MAIN_LINES, REGION_IDS, SAG_SLACK, SAG_SNUG, WORLD_LAYOUT, blobPath, formatPath, isRegion, knotStage, lerpPath, lineCurve, parsePath, pointOnCubic, scatter, starSlot,
 } from './geom';
+import { FAMILY_ART } from './families';
 import {
-  CAST_IDS, FAMILY_IDS, FOLK_IDS, SNARL_IDS, STATION_IDS, WEATHER_IDS, WORLD_ART_IDS, WORLD_ART_PLANNED, hasWorldArt, resolveFamily, resolveNpc, resolveRegion,
+  CAST_IDS, CENTER_OF, FAMILY_IDS, FOLK_IDS, SNARL_IDS, STATION_IDS, WEATHER_IDS, WORLD_ART_IDS, WORLD_ART_PLANNED, hasWorldArt, resolveFamily, resolveNpc, resolveRegion,
   resolveSnarl, resolveVariant, resolveWeather,
 } from './ids';
 import { AMBER, FAMILY_COLORS, INK, PAPER, REGION_PALETTES, islandFill, luma, mix, regionPalette, stageColor } from './palette';
@@ -168,12 +169,11 @@ describe('paths and places', () => {
 });
 
 describe('art ids', () => {
-  it('ships the 73 of the first release and five objects more, sorted, unique and kebab-case', () => {
-    expect(WORLD_ART_IDS).toHaveLength(78);
-    expect(new Set([...WORLD_ART_IDS, ...WORLD_ART_PLANNED]).size).toBe(78 + WORLD_ART_PLANNED.length);
+  it('ships 108 drawings, sorted, unique and kebab-case', () => {
+    expect(WORLD_ART_IDS).toHaveLength(108);
+    expect(new Set([...WORLD_ART_IDS, ...WORLD_ART_PLANNED]).size).toBe(108 + WORLD_ART_PLANNED.length);
     expect([...WORLD_ART_IDS].sort()).toEqual([...WORLD_ART_IDS]);
     for (const id of [...WORLD_ART_IDS, ...WORLD_ART_PLANNED]) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
-    expect(WORLD_ART_PLANNED).toHaveLength(5 + 5 + 2 + 12);
   });
 
   it('never drops or renames a shipped id', () => {
@@ -182,8 +182,12 @@ describe('art ids', () => {
     expect([...lock].sort()).toEqual([...WORLD_ART_IDS]);
   });
 
-  it('knows what is planned but not drawn', () => {
-    for (const id of WORLD_ART_PLANNED) expect(hasWorldArt(id), id).toBe(false);
+  it('has a drawing for every Snarl, centre, named person and species, and nothing left on the planned list', () => {
+    expect(WORLD_ART_PLANNED).toEqual([]);
+    expect(Object.keys(CENTER_OF).sort()).toEqual([...SNARL_IDS].sort());
+    for (const id of ['misfile', 'cold-shoulder', 'rut', 'long-quiet', 'unsaid']) expect([hasWorldArt(`snarl-${id}`), resolveSnarl(`snarl-${id}`)], id).toEqual([true, id]);
+    for (const id of ['hale-oarlock', 'hartley-splice']) expect(resolveNpc(`npc-${id}`)).toEqual({ kind: 'cast', id });
+    for (const species of ['newt', 'seal', 'angler', 'turtle']) expect(resolveNpc(`folk-${species}-4`)).toEqual({ kind: 'folk', species, n: 4 });
     expect(hasWorldArt('le-frays')).toBe(false);
   });
 
@@ -195,12 +199,17 @@ describe('art ids', () => {
     expect(resolveVariant('left-behinds', objects, 'le-left-behinds-umbrella', 'x')).toBeNull();
     expect(resolveVariant('left-behinds', objects, undefined, 'lone-mitten')).toBe('mitten');
     expect(['rumor', 'snarl-rumor', 'center-true-words'].map(resolveSnarl)).toEqual(['rumor', 'rumor', 'rumor']);
-    expect(['misfile', 'snarl-rut', 'center-two-mugs', ''].map(resolveSnarl)).toEqual([null, null, null, null]);
+    expect(['snarl-rut', 'center-two-mugs'].map(resolveSnarl)).toEqual(['rut', 'rut']);
+    expect(['snarl-somebody', 'center-nothing', ''].map(resolveSnarl)).toEqual([null, null, null]);
+    // Named in the packs without an `art` of their own shape: the definition says which object it is.
+    const things = Object.keys(FAMILY_ART['left-behinds'].variants);
+    expect(resolveVariant('left-behinds', things, 'le-left-behinds', 'ch4-le-loose-leaf')).toBe('leaf');
+    expect(resolveVariant('left-behinds', things, 'le-left-behinds', 'ch8-le-unclaimed-trunk')).toBe('trunk');
     expect(resolveNpc('dabble')).toEqual({ kind: 'cast', id: 'dabble' });
     expect(resolveNpc('npc-dabble')).toEqual({ kind: 'cast', id: 'dabble' });
     expect(resolveNpc('folk-frog-3')).toEqual({ kind: 'folk', species: 'frog', n: 3 });
     expect(resolveNpc('npc-fray')).toEqual({ kind: 'fray' });
-    for (const id of ['folk-frog-9', 'folk-seal-1', 'npc-hale-oarlock', 'nobody']) {
+    for (const id of ['folk-frog-9', 'folk-heron-1', 'npc-somebody', 'nobody']) {
       expect(resolveNpc(id).kind, id).toBe('islander');
       expect(resolveNpc(id)).toEqual(resolveNpc(id));
     }
@@ -244,11 +253,11 @@ describe('descriptions', () => {
     const moods: LooseEndMood[] = ['tangled', 'wary', 'winding-up', 'settling', 'settled'];
     const faces: NpcExpression[] = ['plain', 'pleased', 'huffy', 'moved'];
     const frays: FrayMood[] = ['bouncy', 'holding', 'tangled', 'proud', 'asleep'];
-    const people = [...CAST_IDS, 'hale-oarlock', 'fray', 'nobody', ...FOLK_IDS.flatMap((f) => [1, 2, 3, 4].map((n) => `folk-${f}-${n}`))];
+    const people = [...CAST_IDS, 'fray', 'nobody', ...FOLK_IDS.flatMap((f) => [1, 2, 3, 4].map((n) => `folk-${f}-${n}`))];
     const all = [
       // "Left-Behind" is a family's name; the word itself stays out of everything else.
       ...[...FAMILY_IDS, 'nothing'].flatMap((family) => moods.map((mood) => describeLooseEnd({ family, mood }).replace('Left-Behind', ''))),
-      ...[...SNARL_IDS, 'misfile'].flatMap((snarlId) => [
+      ...[...SNARL_IDS, 'nothing'].flatMap((snarlId) => [
         ...[true, false].flatMap((staggered) => [true, false].map((settled) => describeSnarl({ snarlId, staggered, settled, knots: [{ need: 'any', untied: true }] }))), describeSnarlCenter(snarlId)]),
       ...people.flatMap((npcId) => faces.map((expression) => describeNpc({ npcId, expression }))),
       ...[...REGION_IDS, 'nowhere'].flatMap((regionId) => [

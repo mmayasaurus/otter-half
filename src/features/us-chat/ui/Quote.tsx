@@ -34,7 +34,7 @@ export function Quote({ r, live, author, onJump }: { r: ReplyRef; live: Msg | un
   return (
     <button
       type="button" onClick={onJump} aria-label={`In reply to ${author?.name ?? 'your partner'}: ${quoteText(r, live).text}. Go to it`}
-      className="mb-1.5 flex min-h-11 w-full min-w-32 items-center gap-2 rounded-xl bg-bg/70 px-2 py-1.5 active:bg-surface-2"
+      className="mb-1.5 flex min-h-11 w-full min-w-[128px] items-center gap-2 rounded-xl bg-bg/70 px-2 py-1.5 active:bg-surface-2"
     >
       <Body r={r} live={live} author={author} />
     </button>

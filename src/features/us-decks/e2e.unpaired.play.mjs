@@ -4,6 +4,7 @@ export const unpaired = true;
 
 export default async function ({ a, pair, shot, step, expect, open }) {
   const btn = (name) => a.getByRole('button', { name, exact: true });
+  await a.setViewportSize({ width: 360, height: 780 });
   await step('the shelf opens for one', async () => {
     await expect(a.getByText('Fancy a question?')).toBeVisible();
     await expect(a.getByText('On your own tonight?')).toBeVisible();
@@ -20,6 +21,10 @@ export default async function ({ a, pair, shot, step, expect, open }) {
     await btn('Next card').click();
     await expect(a.getByText('2 of 3', { exact: true })).toBeVisible();
     await expect(a.locator('button.dk-flamerow')).toContainText(/your partner/i);
+    for (const name of ["We're talking", 'Next card']) {
+      const { height } = await btn(name).boundingBox();
+      expect(height).toBeLessThan(60); // on one line each, on the smallest phone
+    }
     await shot('unpaired-card');
     await btn('Next card').click();
     await btn('Blow out the lantern').click();

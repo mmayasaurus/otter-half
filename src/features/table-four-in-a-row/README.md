@@ -62,6 +62,9 @@ A driftwood rack, seven columns by six, and two piles of sea-glass discs. Drop o
 - Sound and haptics are wired through `@/core/fx` and tested as calls; nobody has listened to them on a phone yet.
 - The screen reader part is checked by role, name and keyboard, not with a real screen reader.
 - The Tide's time limit is 1.2 s at Surge. It was measured on a shared computer, not on a mid-range phone.
+- With both here, a disc took 1.4 to 2.1 s to be seen on the other phone (tap to drawn, on a busy machine); the spec hopes for about 1 s.
+- Not walked through in a browser here: the Oops request, calling a match off (the resting rack is unit tested), the Shell for a
+  finished practice game, and text at 200 %.
 
 ## Later
 

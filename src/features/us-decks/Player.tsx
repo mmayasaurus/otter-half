@@ -224,8 +224,8 @@ function Table({ s, deal, card, i, count, frame, prefs }: {
     <Screen {...frame} bodyRef={body} bodyClassName="overflow-x-clip" footer={(
       <div className="flex items-center gap-2">
         {back && <IconButton label="Back one card" icon={ArrowLeft} variant="soft" size="lg" onClick={back} />}
-        <Button variant="secondary" size="lg" className="min-w-0 flex-auto px-3" icon={<Lantern size={16} lit={false} />} onClick={() => openTalk(sid, i)}>{"We're talking"}</Button>
-        <Button size="lg" className="min-w-0 flex-auto px-3" onClick={last ? blowOut : next}>{last ? 'Blow out the lantern' : 'Next card'}</Button>
+        <Button variant="secondary" size="lg" className="min-w-0 flex-auto px-2" icon={<Lantern size={16} lit={false} />} onClick={() => openTalk(sid, i)}>{"We're talking"}</Button>
+        <Button size="lg" className="min-w-0 flex-auto px-2" onClick={last ? blowOut : next}>{last ? 'Blow out the lantern' : 'Next card'}</Button>
       </div>
     )}>
       <div className="flex min-h-full flex-col gap-4">

@@ -5,13 +5,14 @@ const T0 = 1_700_000_000_000;
 const HOUR = 3_600_000;
 
 /** A phone with a clock that can be set, sleep that stops the monotonic clock, and a server that knows the truth. */
-function phone(o: { wallError?: number; offline?: boolean } = {}) {
+function phone(o: { wallError?: number; offline?: boolean; trip?: number } = {}) {
   const p = { real: 0, asleep: 0, wallError: o.wallError ?? 0, offset: 0, offline: o.offline ?? false, asked: 0 };
   const wall = (): number => T0 + p.real + p.wallError;
   const clock = createGateClock({
     wall, mono: () => p.real - p.asleep, estimate: () => wall() + p.offset,
     ask: async () => {
       p.asked += 1;
+      p.real += o.trip ?? 0;
       return p.offline ? null : T0 + p.real;
     },
   });
@@ -30,6 +31,11 @@ describe('the gate clock', () => {
     await settle();
     expect(p.asked).toBe(1); // nothing changed, so nothing to ask
     expect(clock.version()).toBe(1);
+  });
+  it('takes the answer as the time of its arrival, however long the trip was', async () => {
+    const { settle, off } = phone({ wallError: HOUR, trip: 4_000 });
+    await settle();
+    expect(off()).toBe(0);
   });
   it('a clock moved forwards or back while the app is open changes nothing, before or after the server answers', async () => {
     for (const jump of [3 * HOUR, -3 * HOUR, 5 * 60_000]) {

@@ -743,7 +743,8 @@ clearing it, Shells, feed post). This kit only calls `useLexicon()` and draws th
   `art` up to 96 px tall above the text), an optional full `MarkLegend`, the optional `footer`, and a **Got
   it** button. A list, not a carousel: everything is readable by scrolling. 3 to 5 steps recommended.
 - `useHowTo(moduleId)`: `firstVisit` is true until the member closes the sheet once; on a first visit `open`
-  starts true 400 ms after mount. Stored with `useMySetting('word-play-kit.howto.' + moduleId, false)`.
+  turns true 400 ms after mount at the earliest, and never before this phone has read my settings; a sheet that opened
+  by itself closes again if "already seen" arrives late. Stored with `useMySetting('word-play-kit.howto.' + moduleId, false)`.
 
 ### 4.12 `wordFx` mapping (all volumes relative to the platform default)
 

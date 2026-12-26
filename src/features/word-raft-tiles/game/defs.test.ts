@@ -6,7 +6,7 @@ import { RULES_VERSION, applyMove, encodeMove, generateMoves, pickSwap } from '@
 import type { Seat } from '@/kits/word-tiles-kit';
 import { createTileLexicon } from '@/kits/word-tiles-kit';
 import { loadTestDictionary } from '@/kits/word-kit/testing';
-import { buildGame, cleanNote, moveInWords, replayCached, resultFrom, resultOf, summaryOf, versusGame } from './defs';
+import { buildGame, cleanNote, moveInWords, replayCached, resultFrom, resultOf, storyOf, summaryOf, versusGame } from './defs';
 import type { RaftConfig, RaftMove, RaftStored } from './defs';
 import { position, stored, twelveMoves, wholeGame } from './fixtures';
 import { LATE_GAME, lateStart } from './late-game';
@@ -104,6 +104,19 @@ describe('one-line summaries', () => {
     expect(summaryOf(stored('versus', [`s${pickSwap(rack).join('')}`]))).toMatch(/^swapped .*tiles? · /);
     expect(summaryOf(stored('versus'))).toBe('');
     expect(summaryOf(wholeGame())).toContain('the bag is empty');
+  });
+});
+
+describe('the line in the feed', () => {
+  const state = replayCached(wholeGame());
+  it('tells who won, by what, with the best word', () => {
+    expect(storyOf(state, undefined, 0, 'Robin')).toBe('won Raft Tiles 247–236 against Robin · best word QUAKE for 38');
+    expect(storyOf(state, undefined, 1, 'Sam')).toBe('finished Raft Tiles · Sam took it 247–236 · best word QUAKE for 38');
+    const even = position({}, { phase: 'over', scores: [205, 205], racks: [[], []] });
+    expect(storyOf(even, undefined, 1, 'Sam')).toBe('drew Raft Tiles with Sam at 205');
+  });
+  it('tells what two of us built', () => {
+    expect(storyOf(replayCached(wholeGame('coop')), 335, 0, 'Robin')).toBe('built a raft worth 483 with Robin (par 335) · best word QUAKE for 38');
   });
 });
 

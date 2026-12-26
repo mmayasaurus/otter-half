@@ -6,7 +6,7 @@ export interface Star { x: number; y: number; size: number; phase: number }
 /** In parts of the sky (0…1), clear of the water at the bottom. */
 export function starOf(id: string): Star {
   const r = rng(`star.${id}`);
-  return { x: r.range(0.05, 0.95), y: r.range(0.08, 0.66), size: r.range(0.8, 1.25), phase: r.next() };
+  return { x: r.range(0.09, 0.91), y: r.range(0.15, 0.66), size: r.range(0.8, 1.25), phase: r.next() };
 }
 
 export interface Point { x: number; y: number }

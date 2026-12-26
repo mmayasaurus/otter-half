@@ -41,6 +41,7 @@
 .wpo-star:focus-visible, .wpo-niche:focus-visible { outline: 3px solid var(--oh-focus); outline-offset: 1px; }
 .wpo-star[data-on='true'] { color: var(--oh-shell); }
 .wpo-star > svg { width: 28px; height: 28px; overflow: visible; }
+.wpo-star > .wpo-twin { width: 38px; height: 30px; }
 .wpo-star[data-pop] > svg { animation: wpo-pop 0.28s var(--ease-squish); }
 .wpo-star > .wpk-badge, .wpo-star__owner { position: absolute; right: 1px; bottom: 1px; line-height: 0; }
 @keyframes wpo-pop { 45% { transform: scale(1.25); } }

@@ -90,7 +90,7 @@ additions this spec makes (all optional fields, optional trailing arguments or n
 ### 3.1 Constants
 
 ```ts
-export const ENGINE_V = 1;                 // bump when a rule change alters any golden replay
+export const ENGINE_V = 2;                 // bump when a rule change alters any golden replay
 export const GEN_V = 1;                    // expedition generator version, stored in ExpeditionMap.genV
 export const ITEM_V = 1;
 export const LEVEL_CAP = 30;
@@ -544,7 +544,7 @@ export interface KettlePromptDef { id: Id; depth: 'sparks' | 'embers' | 'deep-co
 export interface OddJobDef { id: Id; title: string; text: string; pair: boolean; weight: number; minChapter: number; n: number;
   goal: { k: 'settle'; family?: Id } | { k: 'cash'; partners?: true } | { k: 'untie' } | { k: 'splice' }
       | { k: 'node'; kind: NodeKind } | { k: 'check'; band?: CheckBand } | { k: 'kettle' } | { k: 'gift' }
-      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } | { k: 'fish' } }
+      | { k: 'waymark' } | { k: 'errand' } | { k: 'upgrade' } | { k: 'craft' } | { k: 'insync' } | { k: 'fish' } | { k: 'cook' } }
 export interface QuestDef { id: Id; chapterId: Id; title: string; giver?: Id; blurb?: string; requires: FlagCond[]; give: Bundle;
   steps: { id: Id; text: string; onDone?: Bundle; by?: 'either' | 'each' | 'a' | 'b';
     goal: { k: 'run'; kind: NodeKind; defId: Id } | { k: 'flag'; cond: FlagCond } | { k: 'settle'; looseEndId: Id; n: number }
@@ -562,7 +562,8 @@ export interface RegionDef { id: Id; name: string; blurb: string; conditionId?: 
 export interface ChapterDef { id: Id; index: number; title: string; regionId: Id; levels: [number, number];
   expeditions: ExpeditionPlan[]; snarlId?: Id; tieupSceneId?: Id; festivalSceneId?: Id; prologueSceneId?: Id;
   tendingIds?: Id[]; unlocks?: Id[]; lessons?: Record<Id, Id[]>; regroup?: { lines: string[]; hints: Record<Id, string[]> };
-  together?: Record<string, string>; feed?: Record<string, string>; recap?: string[] }
+  together?: Record<string, string>; feed?: Record<string, string>; recap?: string[];
+  unsaid?: { later: Id }; finale?: { latePaw: Id } }  // scenes that stay open once the line is tied (rpg-quests 4.7, 4.8)
 
 export interface CorePack { contentV: number; callings: CallingDef[]; skills: SkillDef[]; statuses: StatusDef[];
   weathers: WeatherDef[]; marks: MarkDef[]; spliceHalves: SpliceHalfDef[]; families: FamilyDef[]; looseEnds: LooseEndDef[];
@@ -747,7 +748,7 @@ anybody else made: adding a new effect to one skill cannot shift another unit's 
 `capstone` is a reserved kind and never appears in v1. `unlocksBetween(9, 11)` returns path 10, trait 10, skill 11:
 within a level the order is skill, path, trait, knack.
 
-`validateBuild` codes: `bad-calling`, `bad-trait` (under 0, over 4 or not an integer), `trait-total` (sum is not 3 plus
+`validateBuild` codes: `bad-calling`, `bad-trait` (under 0, over 4 or not an integer), `trait-total` (sum is not 4 plus
 trait unlocks up to `level`), `too-many-equipped`, `equipped-unknown`, `duplicate-skill`, `skill-too-early`,
 `skill-wrong-calling`, `too-many-known`, `path-too-early`, `path-wrong-calling`, `skill-wrong-path`, `same-temperament`,
 `bad-name` (empty or over 24 characters). A total below the budget is reported as `trait-unspent`, which callers show
@@ -1103,7 +1104,7 @@ already held; Squeeze while holding nobody; Turn the Weather while its weather i
 |---|---|---|
 | `repeat-lock` | `mv-tie-in-a-loop` | leaves `in-a-loop` on one hero: next round that hero repeats this round's move, or Guards |
 | `flees-unless-cornered` | none, always on | Both heroes aim an action at it in one round (or the only standing hero does): `cornered`, it stays for good and takes +25 percent. Otherwise it wanders off at the end of round 3: `away`, no loot. It never wanders while it is the last one standing |
-| `mimic` | `mv-repeat-it-wrong` | Hits the hero who last touched it with 60 percent of the `hit` power of that move (all hits added up, clamped to 40..150). No marks or riders. Before anyone has touched it: `basic` |
+| `mimic` | `mv-repeat-it-wrong` | Hits the hero who last touched it before the round began with 60 percent of the `hit` power of that move (all hits added up, clamped to 40..150). No marks or riders. Before anyone has touched it: `basic` |
 | `weather` | `mv-turn-the-weather` | sets `params.weatherId` for as long as one of them stands |
 | `cling` | `mv-latch-on`, `mv-squeeze` | leaves `clung` for `FOREVER`; Squeeze always targets the hero it holds |
 | `dawdle` | `mv-put-it-off` | `delay` on one hero |
@@ -1203,8 +1204,9 @@ I can act → `finish` on the same target (`'splice'`) · Standing Orders (`'rul
 `validateOrders` codes, one entry each, prefixed `rule-<n>:` where it applies: `bad-stance`, `too-many-rules`,
 `unknown-condition`, `bad-number` (percent outside 5..95 in steps of 5; Focus outside 1..3; Tether 1..5; count 1..5),
 `unknown-mark`, `unknown-signal`, `unknown-move`, `not-known`, `not-equipped`, `bad-target` (the target rule does not fit the
-move), `rally-needs-partner`, `after-always` (a rule below an `always` that can always act). `auto:` values are refused in
-player orders.
+move), `rally-needs-partner`, `after-always` (a rule below an `always` that can always act). The five `auto:`
+selectors are legal in player orders: `auto:protect` needs the target `self` or `partner`, the others any rule that names a Loose End, else
+`bad-target`. An unknown `auto:` value is `unknown-move`.
 
 ### 4.17 Volleys
 
@@ -1404,10 +1406,11 @@ Loose End moves: 100 is an ordinary single hit, 150 a saved-up one; both heroes 
 `YARN_KINDS` matches `rpg-save` 6.2: `hero.sworn`, `expedition.set-out`, `run.untangle`, `run.knotty`, `run.snarl`, `run.scene`,
 `run.camp`, `run.tieup`, `run.regroup`, `line.tied`, `star.named`, `gift.given`, `twokey.made`, `level.up`, `fray.held`,
 `splice.first`, `kettle.answered`, `waymark.left`, `station.built`, `errand.back`, and five more that features write: `errand` (a
-side errand from the Slate), `fish.first`, `galley.page`, `path.taken`, `knack.picked`. Each has 2 or 3 `one` lines, the last without
+side errand from the Slate), `fish.first`, `galley.page`, `path.taken`, `knack.picked`; and two that are written to be counted and may be
+left out of a book, `run.trader` and `run.cache`. Each has 2 or 3 `one` lines, the last without
 any data key, and `many` lines where a crowd makes sense: about 75 lines in all, at most 120 characters. Weights: line tied
 100, Snarl 90, star 85, first Splice 80, gift 70, two-key 65, Kettle 60, level 55, regroup 50, knotty 45, scene 40, waymark 35,
-station 30, tie-up and sworn 30, Path and Knack 50, first fish 25, a side errand 20, a galley page 15, untangle 20, camp 15, errand 10, set-out 5, Fray 25.
+station 30, tie-up and sworn 30, Path and Knack 50, first fish 25, a side errand 20, a galley page 15, untangle 20, camp 15, errand 10, cache 6, set-out 5, trader 4, Fray 25.
 
 Voice: Dabble, the apprentice who spins the Yarn slightly wrong. Warm, precise about the wrong detail, never about who did more.
 
@@ -1657,3 +1660,5 @@ Made after this file was first readable. All are additions except the first.
 3. `OddJobDef.goal` gains `{ k: 'fish' }`.
 4. `CacheDef`, `ChapterPack.caches` and the content kind `cache` (the Shallows pack's shape).
 5. `YARN_KINDS` gains `errand`, `fish.first`, `galley.page`, `path.taken`, `knack.picked`.
+6. `OddJobDef.goal` gains `{ k: 'cook' }`; `ChapterDef` gains `unsaid?` and `finale?`; `YARN_KINDS` gains `run.trader` and `run.cache`.
+7. `validateOrders` accepts the five `auto:` selectors. `trait-total` counts from 4. A mimic goes by the state before the round (`ENGINE_V` 2).

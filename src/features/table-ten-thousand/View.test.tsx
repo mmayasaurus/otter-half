@@ -134,7 +134,7 @@ describe('picking', () => {
     show({ view: tray('2 2 3 3 4 4') });
     tap(button(/^Pick all/));
     expect(rollButton().textContent).toContain('Roll 6 fresh dice');
-    expect(text('[data-sea]')).toContain('All six! Fresh dice next');
+    expect(text('[data-sea]')).toContain('All six! Fresh dice');
     expect(text('[data-sea]')).toContain('Calm 2%');
   });
 
@@ -242,7 +242,7 @@ describe('rolling', () => {
   it('is closed without a signal, with a kind line, while practice does not care', () => {
     show({ view: tray('5 5 2 3 4 6'), online: false });
     expect(rollButton().disabled).toBe(true);
-    expect(text('[data-roll]')).toContain('No signal just now. The dice will wait right here.');
+    expect(text('[data-line]')).toBe('No signal just now. The dice will wait right here.');
     show({ mode: 'solo' });
     expect(rollButton().disabled).toBe(false);
   });

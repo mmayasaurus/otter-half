@@ -27,8 +27,8 @@ describe('dealFilter', () => {
     expect([1, 2, 3, 40].map((turnNo) => dealFilter('share', any, { ...ctx, turnNo }).depth)).toEqual([[1, 2], [1, 2], [1, 3], [1, 3]]);
     expect(dealFilter('dare', any, ctx)).not.toHaveProperty('depth');
   });
-  it('offers the camera unless the game is quiet, and bottles unless it is one phone', () => {
-    expect(dealFilter('dare', any, ctx)).toMatchObject({ have: ['camera'], include: { custom: true, ours: false, wildcards: false, saved: false } });
+  it('offers the camera unless the game is quiet, and only bottles of my partner, unless it is one phone', () => {
+    expect(dealFilter('dare', any, ctx)).toMatchObject({ have: ['camera'], include: { custom: 'partner', ours: false, wildcards: false, saved: false } });
     expect(dealFilter('dare', any, { ...ctx, quiet: true }).have).toEqual([]);
     expect(dealFilter('dare', any, { ...ctx, onePhone: true }).include?.custom).toBe(false);
   });
@@ -39,18 +39,16 @@ describe('drawCard', () => {
   const bottle = (id: string, authorId: string): Dealt<{ text: string }> => ({ id, source: 'custom', authorId, card: { id, depth: 1, heat: 0, text: id } });
   const hand = (answer: (f: DealFilter, call: number) => Dealt<{ text: string }> | undefined) => {
     const asked: DealFilter[] = [];
-    const skip = vi.fn(async () => {});
     const deal = vi.fn(async (_n: number, f: DealFilter = {}) => { asked.push(f); const d = answer(f, asked.length); return d ? [d] : []; });
-    return { deck: { deal, skip } as Hand, asked, skip };
+    return { deck: { deal } as Hand, asked };
   };
-  const me = { me: 'a', place: 'apart' as const };
+  const me = { place: 'apart' as const };
   const filter = dealFilter('share', { ...any, energy: 'cozy' }, ctx);
 
   it('takes the first card that fits', async () => {
     const h = hand(() => packCard('dss-0001'));
     expect(await drawCard(h.deck, 'share', filter, me)).toEqual({ kind: 'share', cardId: 'dss-0001', bottle: false, setting: 'apart' });
     expect(h.asked).toEqual([filter]);
-    expect(h.skip).not.toHaveBeenCalled();
   });
   it('lets go of the energy, then of the depth, then gives up', async () => {
     const h = hand((f) => (f.moods || f.depth ? undefined : packCard('dss-0002')));
@@ -61,11 +59,6 @@ describe('drawCard', () => {
   it('hands out a bottle from my partner, unsigned but with its author kept', async () => {
     const h = hand(() => bottle('btl_1', 'b'));
     expect(await drawCard(h.deck, 'dare', filter, me)).toEqual({ kind: 'dare', cardId: 'btl_1', bottle: true, authorId: 'b', setting: 'apart' });
-  });
-  it('puts my own bottle back and deals from the box', async () => {
-    const h = hand((f) => (f.include?.custom ? bottle('btl_9', 'a') : packCard('dss-0003')));
-    expect(await drawCard(h.deck, 'share', filter, me)).toMatchObject({ cardId: 'dss-0003', bottle: false });
-    expect(h.skip).toHaveBeenCalledExactlyOnceWith('btl_9');
   });
   it('tries again when the deck gives something that is not a card, or the card just passed', async () => {
     const h = hand((_f, call) => (call === 1 ? { id: 'x', source: 'resting' } : packCard('dss-0004')));

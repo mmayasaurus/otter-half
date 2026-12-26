@@ -218,8 +218,12 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await shot('10-taken-back');
     for (const words of ['Second thoughts', 'Third thoughts']) {
       await btn(b, 'Answer again').click();
+      // The first answer was already open, so this one is readable at once, and the screen says so.
+      await expect(b.getByText(`As soon as you send it, ${nameA} can read it.`)).toBeInViewport();
+      await expect(b.getByText('You took this one back.')).toHaveCount(0);
       await answer(b, words);
-      await btn(b, 'Tuck it in').click();
+      if (words === 'Second thoughts') await shot('10b-answer-again', b);
+      await btn(b, 'Send it').click();
       await expect(a.getByText(words)).toBeVisible({ timeout: 15_000 });
       if (words !== 'Third thoughts') {
         await btn(b, 'More for this pair').click();

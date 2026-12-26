@@ -124,14 +124,14 @@ export function world(start = NOON) {
       await this.until(clock.now + ms);
     },
     prefs(memberId: string, over: Partial<NotifyPrefs>): void {
-      write(COLL.prefs, memberId, { v: 1, updatedAt: clock.now, ...DEFAULT_PREFS, ...over });
+      write(COLL.prefs, memberId, { v: 1, updatedAt: clock.now, ...DEFAULT_PREFS, ...over }, memberId); // private, as the app writes it
     },
     /** What notify.send() leaves behind: the core inbox item and the kit's extra. */
-    send(id: string, over: { from?: string; to?: string; cls?: 'partner' | 'turn' | 'app'; kind?: string; title?: string; body?: string; actionable?: boolean; sealed?: boolean; resolvedAt?: number; at?: number } = {}): void {
-      const { from = 'a', to = 'b', cls = 'partner', kind = cls === 'turn' ? 'match.turn' : 'note.new', title = `Bottle ${id}`, body, sealed = false, at = clock.now, resolvedAt } = over;
-      const extra = { v: 1, id, to, from, cls, kind, moduleId: 'm', key: id, actionable: over.actionable ?? cls !== 'app', sealed, count: 1, at, firstAt: at, ...(resolvedAt ? { resolvedAt } : {}) };
+    send(id: string, over: { from?: string; to?: string; cls?: 'partner' | 'turn' | 'app'; kind?: string; title?: string; body?: string; actionable?: boolean; sealed?: boolean; resolvedAt?: number; at?: number; moduleId?: string } = {}): void {
+      const { from = 'a', to = 'b', cls = 'partner', kind = cls === 'turn' ? 'match.turn' : 'note.new', title = `Bottle ${id}`, body, sealed = false, at = clock.now, resolvedAt, moduleId = 'm' } = over;
+      const extra = { v: 1, id, to, from, cls, kind, moduleId, key: id, actionable: over.actionable ?? cls !== 'app', sealed, count: 1, at, firstAt: at, ...(resolvedAt ? { resolvedAt } : {}) };
       write(COLL.extras, id, extra);
-      write(COLL.inbox, id, { v: 1, to, from, feature: 'm', kind: cls === 'turn' ? 'turn' : 'info', title, body: body ?? null, link: '/f/m', key: id, at, readAt: null });
+      write(COLL.inbox, id, { v: 1, to, from, feature: moduleId, kind: cls === 'turn' ? 'turn' : 'info', title, body: body ?? null, link: '/f/m', key: id, at, readAt: null });
     },
     resolve(id: string): void {
       write(COLL.extras, id, { ...(docs.get(COLL.extras)!.get(id) as object), resolvedAt: clock.now });

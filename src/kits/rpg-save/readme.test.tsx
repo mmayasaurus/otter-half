@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { finishScene, openWay } from './dev/examples';
 import EXAMPLES from './dev/examples?raw';
 import * as kit from './index';
-import { swapKit } from './instance';
 import README from './README.md?raw';
-import { createFakeServer, itemSeed, seedCampaign } from './testing';
+import { createFakeServer, itemSeed, seedCampaign, swapKit } from './testing';
 import type { TestKit } from './testing';
 
 let a: TestKit;

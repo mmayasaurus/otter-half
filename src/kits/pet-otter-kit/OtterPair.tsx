@@ -53,6 +53,16 @@ export function slotCentre(scene: DrawnScene, side: 0 | 1, stage: OtterStage): [
   return [SCENES[scene].at[side], 150];
 }
 
+/**
+ * Where an otter lies while two hold paws (`hold-right` on the left, `hold-left` on the right): its centre, measured from
+ * the point where the paws meet, as shares of the `size` both are drawn at. For scenes that move the two by themselves.
+ */
+export function holdPlace(side: 'left' | 'right', stage: OtterStage): { x: number; y: number } {
+  const [x, y] = slotCentre('raft-up', side === 'left' ? 0 : 1, stage);
+  const drawn = 240 * PAIR_SCALE;
+  return { x: (x - PAIR_W / 2) / drawn, y: (y - CLASP.y) / drawn };
+}
+
 /** The scene that is drawn: the loom is built later and falls back to the log. */
 export const drawnScene = (scene: PairScene): DrawnScene => (scene === 'loom' ? 'side-by-side' : Object.prototype.hasOwnProperty.call(SCENES, scene) ? scene : 'float');
 

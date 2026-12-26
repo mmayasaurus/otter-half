@@ -23,7 +23,7 @@ export function dealFilter(kind: Kind, f: Filters, ctx: DealInput): DealFilter {
   const filter: DealFilter = {
     packs: ['core', ...(kind === 'dare' && !f.noProps ? ['props'] : []), ...(ctx.warmOn ? ['warm'] : [])],
     have: ctx.quiet ? [] : ['camera'],
-    include: { custom: !ctx.onePhone, ours: false, wildcards: false, saved: false },
+    include: { custom: ctx.onePhone ? false : 'partner', ours: false, wildcards: false, saved: false },
   };
   const moods = ctx.launchFilter?.moods?.length
     ? (ctx.launchFilter.moods as DealFilter['moods'])
@@ -34,7 +34,7 @@ export function dealFilter(kind: Kind, f: Filters, ctx: DealInput): DealFilter {
   return filter;
 }
 
-export type Hand = Pick<DeckHandle<ShareP> | DeckHandle<DareP>, 'deal' | 'skip'>;
+export type Hand = Pick<DeckHandle<ShareP> | DeckHandle<DareP>, 'deal'>;
 type Playable = Extract<Dealt<unknown>, { source: 'pack' | 'custom' | 'ours' | 'saved' | 'reask' }>;
 export interface Drawn { kind: Kind; cardId: string; bottle: boolean; authorId?: string; setting: Place }
 
@@ -57,14 +57,10 @@ async function ladder(deck: Hand, filter: DealFilter, notThis?: string): Promise
 
 /**
  * One card of a kind. When the filters leave nothing it lets go of the energy, then of the depth; null means the
- * corner of the deck is really dealt out. A bottle I wrote myself goes back for my partner, and I get a pack card.
+ * corner of the deck is really dealt out. My own bottles never come: the filter only lets my partner's in.
  */
-export async function drawCard(deck: Hand, kind: Kind, filter: DealFilter, ctx: { me: string; place: Place; notThis?: string }): Promise<Drawn | null> {
-  let d = await ladder(deck, filter, ctx.notThis);
-  if (d?.source === 'custom' && d.authorId === ctx.me) {
-    await deck.skip(d.id);
-    d = await ladder(deck, { ...filter, include: { ...filter.include, custom: false } }, ctx.notThis);
-  }
+export async function drawCard(deck: Hand, kind: Kind, filter: DealFilter, ctx: { place: Place; notThis?: string }): Promise<Drawn | null> {
+  const d = await ladder(deck, filter, ctx.notThis);
   if (!d) return null;
   const drawn: Drawn = { kind, cardId: d.id, bottle: d.source === 'custom', setting: ctx.place };
   if (d.source === 'custom' && d.authorId) drawn.authorId = d.authorId;

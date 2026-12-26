@@ -16,6 +16,13 @@ describe('the tap guard', () => {
     expect(guard.blocks(1000 + QUIET_MS)).toBe(false);
   });
 
+  test('a tap made in time is left out however late it is handled', () => {
+    const guard = createTapGuard();
+    guard.acted(1000);
+    guard.changed(2400); // the phone was busy: the strip was only drawn now
+    expect(guard.blocks(1200)).toBe(true);
+  });
+
   test('controls that only change once the server has answered start the quiet moment again', () => {
     const guard = createTapGuard();
     guard.acted(1000);

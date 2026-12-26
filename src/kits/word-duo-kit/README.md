@@ -183,8 +183,10 @@ planMoment(moduleId, event, { meId, hasPartner, title }): MomentPlan   // pure
 | `best` | 5 shells when a best is improved; the first value is only a baseline |
 | `milestone` | a feed line, no currency |
 
-`wordMoment` never throws and pays once per `ref` per member, so it is safe to call again after a reload. Give two
-different games on the same day different refs. Pass `score` with `finished` if you want it in the stats.
+`wordMoment` never throws and pays once per `ref` per member, so it is safe to call again after a reload. A moment that
+was cut off (the app closed, a job failed) is finished by the next call with the same event: this phone remembers it only
+once everything has gone through. `skipped: 'duplicate'` means done, or being sent right now. Give two different games on
+the same day different refs. Pass `score` with `finished` if you want it in the stats.
 
 **Which day the tally counts.** The day the round was completed. If `ref` is the id of your sealed round, the kit looks
 that up by itself. Otherwise pass `at` (server ms) with `finished` or `together` if the call may come later than the game

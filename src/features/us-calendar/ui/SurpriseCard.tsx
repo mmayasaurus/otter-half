@@ -9,7 +9,7 @@ import { STEPS_MAX, TITLE_MAX, type Occ } from '../model';
 import { SURPRISE, fill } from '../content/copy';
 import { useCalendar } from '../data/hooks';
 import { revealSurprise, writePlan } from '../data/surprise';
-import { dayText, whenText } from '../logic/time';
+import { dayText, daysText } from '../logic/time';
 import { nameOf } from '../logic/face';
 import { keepFree } from './OccRow';
 
@@ -34,7 +34,7 @@ export function PlaceholderFace({ occ, compact = false }: { occ: Pick<Occ, 'allD
       <Parcel size={compact ? 48 : 96} />
       <div className="min-w-0">
         <p className={cx('font-display', compact ? 'text-base' : 'text-2xl')}>{SURPRISE.title}</p>
-        <p className="text-sm text-ink-2">{dayText(occ.day, today)} · {keepFree(occ)}</p>
+        <p className="text-sm text-ink-2">{occ.allDay ? daysText(occ, today) : dayText(occ.day, today)} · {keepFree(occ)}</p>
         {s.dress && <p className="text-sm break-words text-ink-2">{fill(SURPRISE.dress, { dress: s.dress })}</p>}
         {s.hint && <p className="text-sm break-words text-ink-2">“{s.hint}”</p>}
         <p className="text-sm text-ink-2">{fill(SURPRISE.from, { name: nameOf(s.by, me, partner) })}</p>
@@ -82,9 +82,6 @@ export function PlannerCard({ occ }: { occ: Occ }): ReactElement | null {
   return (
     <Card>
       <Badge>🤫 {SURPRISE.secret}</Badge>
-      <p className="mt-2 text-sm text-ink-2">
-        Really: {whenText({ allDay: plan.allDay, day: plan.day, endDay: plan.endDay ?? plan.day, start: plan.start ?? undefined, end: plan.end ?? undefined }, c.today)}
-      </p>
       <p className="mt-3 text-sm font-bold">Getting it ready</p>
       {steps.map((s) => (
         <Checkbox key={s.id} label={s.text} value={s.done} strike onChange={(done) => {

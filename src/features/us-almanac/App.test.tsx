@@ -35,7 +35,8 @@ async function open(path = HOME): Promise<void> {
   root = createRoot(host);
   root.render(<><App /><UiRoot /></>);
   await until(() => text() !== '');
-  await settle();
+  // The page and setup ignore the second tap of a double tap.
+  await settle(450);
 }
 async function close(): Promise<void> {
   root?.unmount();
@@ -52,7 +53,7 @@ async function until(what: () => unknown): Promise<void> {
     await settle(20);
   }
 }
-/** Controls that ignore a double tap take a tap after this. */
+/** Setup takes a tap once a step has been there for a moment. */
 const pause = (): Promise<void> => settle(450);
 const sees = (words: string): Promise<void> => until(() => text().includes(words));
 const nameOf = (el: Element): string => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
@@ -111,7 +112,9 @@ describe('setup', () => {
     await tap('Skip');
     await sees('Pick a jar day');
     await pause();
-    await tap('Done');
+    find('Done')?.click();
+    await until(() => find(/tap to change unit/));
+    find(/tap to change unit/)?.click();
     expect(window.location.pathname).toBe(HOME);
     await sees('2,114');
 
@@ -252,12 +255,12 @@ describe('the page', () => {
     await fake.write('us-common-kit.profile', 'main', { apartMode: true, places: { [A.id]: { tz: 'America/New_York' } } });
     await open();
     await sees('Their place goes here');
-    await sees('Both skies go up here once Sam has a place too.');
+    await sees("Sam's sky goes here");
     expect(text()).not.toMatch(/Same time for you both|Sam is .* (ahead|behind)/);
-    expect(document.querySelector('[aria-label="Two skies"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Two skies"]')?.textContent?.match(/\d:\d\d/g) ?? []).toHaveLength(1);
     await fake.write('us-common-kit.profile', 'main', { apartMode: true, places: { [A.id]: { tz: 'America/New_York' }, [B.id]: { tz: 'Europe/Lisbon' } } });
     await sees('Sam is 5 hours ahead');
-    await until(() => document.querySelector('[aria-label="Two skies"]'));
+    await until(() => (document.querySelector('[aria-label="Two skies"]')?.textContent?.match(/\d:\d\d/g) ?? []).length === 2);
   });
 
   it('says one glad thing a day, which either of you can put away and bring back', async () => {

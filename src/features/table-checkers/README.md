@@ -46,6 +46,8 @@ people only ever see names like `c3`.
 - **After a compulsory reply played by the table, the other phone does not animate the partner's move, and Catch-up should be
   missing too.** The cause is in the shell (`unseenRecords`); see `docs/requests/table-checkers--auto-reply-caption.md`. Until
   that is fixed, `usePlayedForMe` in `View.tsx` at least says that the table played the reply.
+- **On a 360 x 640 phone that is offline with a move waiting,** two notices leave so little room that the "Add a postcard" strip
+  covers the row below the board. The board and the buttons stay in view.
 - **The Relaxed twist has no strength numbers.** That run never finished on the build machine.
 
 ### How strong the Tide is, as measured
@@ -62,3 +64,12 @@ Phones were not measured. Swell against Ripple (at least 9 of 10) is a test in `
 - Later, as in the spec: the Relaxed jumps and Giveaway presets, Head Start options, Us vs the Tide, one phone for two.
   To ship a twist: ask for its `later` mark in `src/kits/table-core-kit/catalog.ts` to go, add the preset, and **declare
   `capture` and `goal` in `ruleSpecs`** (see the first point above). `def.headStarts` needs only the two options.
+
+## Checks
+
+- `node scripts/check.mjs table-checkers`: types and unit tests, with move trees to depth 6, four endings and random games.
+- `node scripts/play.mjs table-checkers`: nine steps on two phones. Passed in light at 390 x 844, and in dark at 360 x 640 with
+  reduced motion. It covers a match apart, a fork, a whole game with replies played by the table, the card, a rematch, a move
+  made offline, and practice offline at Swell.
+- Not tried in the running app: speed Off, "Play forced moves for me" switched off, 200 % text, the other piece styles, Ripple
+  and Surge without a connection, and closing the app with an unsent move.

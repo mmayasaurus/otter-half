@@ -92,6 +92,21 @@ describe('surprises', () => {
     expect(withStart(f, '17:00', C, null).wrap).toMatchObject({ start: '17:00', end: '19:00' });
     expect(withStart({ ...f, wrap: { ...f.wrap!, end: '23:00' } }, '17:00', C, null).wrap).toMatchObject({ start: '19:00', end: '23:00' });
   });
+  it('keeps free what the plan takes, in whatever order it is filled in', () => {
+    const trip = (g: typeof F) => withEndDay(withKind(g, 'trip', C), '2026-06-15');
+    const face = (g: typeof F) => toFace(g);
+    expect(trip(withWrap(F, true)).wrap?.keep).toBe('day');
+    expect(withWrap(trip(F), true).wrap?.keep).toBe('day');
+    expect(face(trip(withWrap(F, true)))).toMatchObject({ keep: 'day', day: '2026-06-13', endDay: '2026-06-15' });
+    expect(face(trip(withWrap(F, true)))).toEqual(face(withWrap(trip(F), true)));
+    // Back to an evening it asks for the evening again, and what was picked by hand stays.
+    expect(withAllDay(withEndDay(trip(withWrap(F, true)), null), false, C).wrap?.keep).toBe('hours');
+    const picked = withWrap(F, true);
+    expect(trip({ ...picked, wrap: { ...picked.wrap!, keep: 'hours', chosen: true } }).wrap?.keep).toBe('hours');
+  });
+  it('keeps the evening of a plan that runs past midnight', () => {
+    expect(withEnd(withWrap(F, true), '01:00', C, null).wrap).toMatchObject({ keep: 'hours', start: '19:00', end: '23:55' });
+  });
   it('puts nothing real into the shared document', () => {
     const shared = JSON.stringify(publicDoc(toFace({ ...f, wrap: { ...f.wrap!, dress: 'cozy', hint: 'eat a light lunch' } }), ME));
     for (const secret of ['Dinner', 'pier', 'lanterns', '"date"']) expect(shared).not.toContain(secret);

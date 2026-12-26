@@ -715,7 +715,10 @@ Details:
   id, and different refs for different games on one day. `reason` is only a label; an id hidden in `reason`
   protects nothing.
 - **Once per device.** Before executing, the kit checks the ledger (4.8) for `onceKey`
-  (`M|<type>|<ref or key>|<me>`); if present it returns `{ shells: 0, pearls: 0, xp: 0, skipped: 'duplicate' }`.
+  (`M|<type>|<ref or key>|<me>`); if present, or while an earlier call with that key is still being sent, it returns
+  `{ shells: 0, pearls: 0, xp: 0, skipped: 'duplicate' }`. The key is written only when every job has gone through, so a
+  moment cut off by closing the app, or one with a failed job, is finished by the next call. A day without `at` is counted
+  straight after the Pearl is paid, before the slower jobs are done.
   Stats, rewards and feed posts are additionally protected across devices by their platform keys. `together` is safe to call from both phones.
 - **Call it from the event handler that ends the round**, not from a render effect.
 - `together` without a partner returns `skipped: 'no-partner'` and does nothing.

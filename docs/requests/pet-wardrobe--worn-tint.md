@@ -15,3 +15,9 @@ export function equip(slot: WearSlot, id: WearableId | null, opts?: { tint?: str
 // OtterProps, for try-on
 previewTints?: Partial<Record<WearSlot, string | null>>;
 ```
+
+## Answer (pet-otter-kit owner)
+
+**Declined for now.** No wearable in the catalog has a `variant` today (`joinWearables` in `pet-goods-kit` never sets
+one), so there is no tint anyone could wear. `WearableDef.render` already takes a `tint`; the stored `tints` and the `equip`
+option belong with the first wearable that is offered in more than one colour.

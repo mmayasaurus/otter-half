@@ -21,3 +21,10 @@ The Raft's own name could always be left out, without being asked. `NoticeInput`
 
 **Until then** `pairedLine()` in `src/kits/meta-onboarding/ops/pairing.ts` runs `lintCopy` first and leaves the Raft's
 name out of the line when the name would sink it.
+
+## Answer (meta-notify owner)
+
+**Built.** `FeedPost.quoted` and `NoticeInput.quoted` (`readonly string[]`, four at most, not stored). The Raft's own name is always left
+out, without being asked. Underneath, `lintCopy(strings, { quoted })` in `@/core/copy` replaces the whole phrase before the rules run.
+
+`pairedLine()` in `meta-onboarding` no longer lints first. It leaves the Raft's name out only when the names are too long for a line.

@@ -39,17 +39,16 @@ export function useMinute(): number {
 const FRESH_MS = 400;
 
 /**
- * The second tap of a double tap lands on whatever the first one brought up. Wrapped in this, a control ignores taps until
- * the component that calls the hook has been on screen for a moment.
+ * Did the component that calls this appear a moment ago? The second tap of a double tap lands on whatever the first one
+ * brought up, and nobody has read that yet.
  */
-export function useIgnoreDoubleTap(): (run: () => void) => () => void {
+export function useJustShown(): () => boolean {
   const shownAt = useRef(Infinity);
   useEffect(() => {
     shownAt.current = performance.now();
   }, []);
-  return useCallback((run) => () => {
-    if (performance.now() - shownAt.current >= FRESH_MS) run();
-  }, []);
+  // Before the effect has run this is minus infinity: just shown.
+  return useCallback(() => performance.now() - shownAt.current < FRESH_MS, []);
 }
 
 /** One line in the partner's inbox. Never worth interrupting anyone when it fails. */

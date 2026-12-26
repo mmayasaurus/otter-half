@@ -11,7 +11,7 @@ export const charms = itemsOf('charm', [
   ['indoor-compass', 'Compass for Indoors', 'poise', 21, 'compass-copper', 'clean-release early-riser bright-idea', 'Finds the kettle from any room in the house.', for_('rigger')],
   ['matched-pendant', 'Pendant, Twice Restrung', 'power', 9, 'pendant-copper', 'bright-idea', 'Strung once by each of you. The second knot is on top of the first.', storied('bright-idea')],
   ['flint', 'Flint, Looking for Work', 'power', 3, 'pendant-pewter', 'bright-idea toasty', 'Excellent references. No lantern of its own.', half('lantern-flint', 'b')],
-  ['cup', 'Cup', 'poise', 14, 'bell-copper', 'toasty sturdy-sitter', 'Leaves a ring on every table, looking for something.', half('cup-saucer', 'a')],
+  ['cup', 'Cup', 'poise', 14, 'cup-pewter', 'toasty sturdy-sitter', 'Leaves a ring on every table, looking for something.', half('cup-saucer', 'a')],
   ['saucer', 'Saucer', 'poise', 14, 'pin-pewter', 'steadying-hand sturdy-sitter', 'Holds biscuits in the meantime. Not the same, it says.', half('cup-saucer', 'b')],
   ['hook', 'Hook', 'ward', 10, 'pin-copper', 'good-barbs clean-release', 'Will hold on to anything. Would prefer it was one thing in particular.', half('hook-eye', 'a')],
   ['eye', 'Eye', 'ward', 10, 'pin-brass', 'good-barbs patient', 'A small brass loop with a space in the middle, kept free.', half('hook-eye', 'b')],

@@ -146,6 +146,8 @@ All words are in `strings.ts`: `STRINGS` is the flat table the copy lint reads, 
 - Wording that the copy lint does not allow was changed: an ask is announced as "{name} picked out …", mine reads "A yes
   from {name} brings it home.", and a thank-you says "For the parcel." in its second line.
 - Long grant keys are shortened with a hash, so two of them cannot collide in the document id.
+- The seven welcome gifts have the source `welcome` and no set: a member receives one of the six from the basket and could
+  never complete one. `meta-onboarding` grants them (`docs/requests/meta-onboarding--welcome-gifts.md`).
 - More than the spec lists: the source `build`, two extra shapes in the art set, `fit`, `wearSeed`, `giftRef`.
 - A held lantern and a hanging one are both called "Bulb Lantern": the first name is the otter kit's.
 

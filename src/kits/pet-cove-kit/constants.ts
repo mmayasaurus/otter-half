@@ -75,6 +75,8 @@ export const COVE = {
   titleMax: 60,
   noteMax: 80,
   perDayMax: 12,
+  /** Earlier pauses an item remembers. */
+  pausesKept: 10,
 
   /** Rhythm. */
   rhythmHalfLife: 13,
@@ -112,6 +114,7 @@ export type CoveConstants = typeof COVE;
 export const COLL = {
   care: (month: string) => `pet-cove-kit.care.${month}`,
   items: 'pet-cove-kit.items',
+  cards: 'pet-cove-kit.cards',
   days: 'pet-cove-kit.days',
   members: 'pet-cove-kit.members',
   mine: 'pet-cove-kit.mine',

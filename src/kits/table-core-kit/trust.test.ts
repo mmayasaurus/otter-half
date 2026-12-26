@@ -20,8 +20,13 @@ describe('the "your turn" item', () => {
     const id = await create(both, {});
     const a = await enter(sam, both, id);
     expect(titles(ROBIN)).toEqual(['turn']);
+    const { sent } = server;
+    const before = sent.length;
+    server.inbox.set(`${SAM}|turn:${id}`, { feature: both.id, kind: 'turn', key: `turn:${id}`, title: 'mine', to: SAM } as never);
     await run(see(a).play({ v: 2 }));
+    expect(titles(SAM)).toEqual([]);
     expect(titles(ROBIN)).toEqual(['turn']);
+    expect(sent).toHaveLength(before); // the item they have, read or unread, is not sent a second time
   });
   it('stays through a draw offer, a take-back request and their answers', async () => {
     const id = await create(pebbles, { pile: 40 });
@@ -294,6 +299,21 @@ describe('matches that are old, broken or gone', () => {
     const r2 = docOf(pebbles, `${id}-r2`);
     await run(sam.set('table-four-in-a-row.matches', `${id}-r2`, { ...r2, status: 'finished', turn: null, result: from.result } as TableMatchDoc));
     expect(await again()).toEqual({ matchId: `${id}-r3` });
+  });
+  it.each([
+    ['the loser', { winner: 1, reason: 'last pebble' }, 1, 0],
+    ['the other starter after a draw', { winner: 'draw', reason: 'level' }, 0, 1],
+  ] as const)('let %s of the match that has just ended start, however short it was', async (_who, result, firstSeat, starts) => {
+    // the newest counted result would say the opposite
+    await run(sam.set('table-core-kit.results', 'old', {
+      matchId: 'old', game: 'table-four-in-a-row', mode: 'partner', seats: [SAM, ROBIN], commits: 9, feats: [], tags: {}, rewarded: true, weight: 1, featsDone: true,
+      settled: { [SAM]: 1, [ROBIN]: 1 }, outcome: { kind: 'win', winner: starts, reason: 'last pebble' }, finishedAt: T0 - 5, firstSeat,
+    }));
+    const id = await create(pebbles, { pile: 9 }, firstSeat);
+    const doc = docOf(pebbles, id);
+    const ended = { ...doc, status: 'finished', turn: null, result, finishedAt: T0, table: { ...doc.table, toMove: null } } as TableMatchDoc;
+    const { matchId } = await run(rematchOn(sam, pebbles, id, ended), 200);
+    expect(docOf(pebbles, matchId).table.firstSeat).toBe(starts);
   });
 });
 

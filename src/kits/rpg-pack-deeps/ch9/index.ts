@@ -4,7 +4,7 @@ import { definePack } from '@/kits/rpg-content';
 import { farPools, layout, poolScenes } from '../_kit';
 import { encounters, pull } from './battles';
 import { conditions } from './far';
-import { items, lootTables, recipes } from './gear';
+import { itemLooks, items, lootTables, recipes } from './gear';
 import { story } from './scenes';
 import { camp, errandScenes, oddJobs, quests, tending, tendingScenes } from './side';
 import { banter, feed, prompts, recap, together } from './text';
@@ -38,8 +38,9 @@ const region: RegionDef = { id: 'the-first-mooring', name: 'The First Mooring', 
 export const ch9 = definePack({
   id: 'ch9',
   chapter: { id: 'ch9', index: 9, title: 'The Long Hold', regionId: 'the-first-mooring', levels: [22, 24], expeditions,
-    tieupSceneId: 'ch9-tieup', festivalSceneId: 'ch9-epilogue', tendingIds: tending.map((t) => t.id), together, feed, recap },
+    tieupSceneId: 'ch9-tieup', festivalSceneId: 'ch9-epilogue', tendingIds: tending.map((t) => t.id), together, feed, recap,
+    finale: { latePaw: 'ch9-tieup' } },
   region, encounters, pulls: [pull],
   scenes: [...story, ...errandScenes, ...tendingScenes], camps: [camp], banter: [banter], prompts, quests, oddJobs, tending,
-  lootTables, items, recipes, conditions,
+  lootTables, items, recipes, conditions, extras: { looks: itemLooks },
 });

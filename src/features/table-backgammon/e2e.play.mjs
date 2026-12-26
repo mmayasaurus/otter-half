@@ -190,8 +190,17 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
       expect(one).toContain(label);
       expect(two).toContain(label);
     }
+    // every row says the same on both phones, each with its own column first
+    const rows = (p) => text(p, 'result-body').locator('tr').evaluateAll((all) => all.map((tr) => [...tr.children].map((c) => c.textContent.trim())).filter((r) => r.length === 3));
+    const [mine, theirs] = [await rows(a), await rows(b)];
+    expect(mine.length).toBeGreaterThan(5);
+    expect(theirs.map(([label, x, y]) => [label, y, x])).toEqual(mine);
+    log(mine.map((r) => r.join(' | ')).join(' / '));
     await a.waitForTimeout(1500);
     await shot('result');
+    for (const p of both) await p.getByText('Turns with no move').scrollIntoViewIfNeeded();
+    await a.waitForTimeout(400);
+    await shot('luck');
   });
 
   await step('a Classic match apart: one notice, a take-back with the same dice, and Catch-up', async () => {
@@ -255,13 +264,15 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
       await target.focus();
       await a.keyboard.press('Enter');
     };
-    for (let turns = 0; turns < 3;) {
+    let asked = false;
+    for (let turns = 0; turns < 3 || (!asked && turns < 8); turns++) {
       await myGo(a);
       const { turn } = await stateOf(a);
       if (await rollButton(a).isVisible()) await key(rollButton(a));
       await a.waitForTimeout(1500);
       if ((await stateOf(a)).turn === turn && (await movable(a).count())) {
-        if (turns === 1) {
+        if (!asked) {
+          asked = true;
           await press(a, 'What would the Tide do?');
           await expect(text(a, 'caption')).toContainText('The Tide would play', { timeout: WAIT });
           await shot('hint', a);
@@ -273,8 +284,8 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
         }
         await key(button(a, 'End turn'));
       }
-      await expect(text(a, 'status')).not.toHaveText('Your go', { timeout: WAIT }).catch(() => undefined);
-      turns += 1;
+      // the Tide may answer before this looks
+      await expect(text(a, 'status')).not.toHaveText('Your go', { timeout: 3000 }).catch(() => undefined);
     }
     await myGo(a);
     await shot('solo', a);

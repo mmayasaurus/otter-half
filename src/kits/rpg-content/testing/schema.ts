@@ -290,7 +290,7 @@ const errand = def({ name: text('title'), hours: oneOf(2, 4, 8), lootTableId: id
 const oddJob = def({
   title: text('title'), text: text('desc'), pair: bool, weight: int(1, 100), minChapter: int(0, 9), n: int(1, 9), goal: union('k', {
     settle: { family: opt(id('family')) }, cash: { partners: opt(oneOf(true)) }, untie: {}, splice: {}, node: { kind: KIND },
-    check: { band: opt(oneOf('setback', 'mixed', 'clean', 'flourish')) }, kettle: {}, gift: {}, waymark: {}, errand: {}, upgrade: {}, craft: {}, insync: {}, fish: {},
+    check: { band: opt(oneOf('setback', 'mixed', 'clean', 'flourish')) }, kettle: {}, gift: {}, waymark: {}, errand: {}, upgrade: {}, craft: {}, insync: {}, fish: {}, cook: {},
   }),
 });
 const npc = def({ name: text('name'), species: opt(text('name')), role: text('desc'), regionId: opt(id('region')), art: art('npc') });
@@ -320,6 +320,7 @@ const chapter = def({
   expeditions: arr(obj({ index: int(0, 9), kind: oneOf('story', 'short'), title: text('title'), level: int(1, 30), rows: oneOf(5, 9), pins: arr(pin), pools: obj(pools), fixedMap: opt(id('map')) })),
   regroup: opt(obj({ lines: arr(text('line')), hints: rec(id('encounter'), arr(text('line'))) })), together: opt(rec(str, text('line'))),
   feed: opt(rec(str, text('line', 'star'))), recap: opt(arr(text('line'))),
+  unsaid: opt(obj({ later: id('scene') })), finale: opt(obj({ latePaw: id('scene') })),
 }, 'chapter');
 const perRow = tuple(oneOf(2, 3), oneOf(2, 3));
 const region = def({

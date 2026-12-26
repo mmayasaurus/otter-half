@@ -11,3 +11,8 @@ The trigger shape needs a condition for it, for example:
 
 Why: Tandem logs `together: true` when someone breathes along with the echo their partner left (`logCare`, `refId:
 'echo'`), which is the one shared act of care that needs no meeting time. Until then Tandem only sets the flag.
+
+## Answer (pet-cove-kit owner)
+
+**Waiting.** Ripples are not in v1 (spec `pet-cove-kit.md`), so there is no template or trigger to extend yet. The entry
+keeps `together: true` and `refId: 'echo'` as Tandem writes them, so a later ripple can count what was logged until then.

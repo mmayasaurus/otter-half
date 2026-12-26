@@ -48,10 +48,10 @@ export function useSonar(matchId: string): Sonar {
 const NOTE_DELAY_MS = 800;
 
 /** My private kelp notes. Shown at once, stored after a short pause. */
-export function useNotes(matchId: string): { marks: Uint8Array; toggle(cell: number): boolean } {
+export function useNotes(matchId: string): { loading: boolean; marks: Uint8Array; toggle(cell: number): boolean } {
   const me = useMe();
   const id = `${matchId}.${me.id}`;
-  const { data } = useDoc<NotesDoc>(NOTES, id);
+  const { data, loading } = useDoc<NotesDoc>(NOTES, id);
   const stored = useMemo(() => unpackBits(data?.marks, HUNT_CELLS), [data?.marks]);
   const [draft, setDraft] = useState<Uint8Array | null>(null);
   const marks = draft ?? stored;
@@ -80,7 +80,7 @@ export function useNotes(matchId: string): { marks: Uint8Array; toggle(cell: num
     wait.current.timer = setTimeout(flush, NOTE_DELAY_MS);
     return next[cell] === 1;
   }, [marks, flush]);
-  return { marks, toggle };
+  return { loading, marks, toggle };
 }
 
 /** One knot on the rope for a finished partner hunt. Safe from both phones: the key makes it count once. */

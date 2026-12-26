@@ -268,6 +268,7 @@ export interface Thanks {
 export type ThanksView = Thanks & { sealed: boolean };                // sealed: body withheld from the reader
 export function giveThanks(t: Omit<Thanks, 'id' | 'from' | 'at' | 'openDay' | 'openedAt'>): Promise<string>;
 export function takeBackStamp(about: UsRef): Promise<void>;
+export function takeBackThanks(id: string): Promise<boolean>;         // a note of mine nobody has opened yet
 export function openThanks(id: string): Promise<void>;                // reader only; no-op while sealed
 export function canOpenThanks(t: Thanks, today: LocalDay): boolean;
 export function useThanks(q?: { to?: MemberId; from?: MemberId; since?: number; kind?: Thanks['kind'];
@@ -349,6 +350,7 @@ export interface MomentOpts {
                       // back to refKey(about)
   about?: UsRef;      // link target for the feed line; supplies {title}
   text?: string;      // overrides {title} in the feed template (≤ 40 chars, never private content)
+  noFeed?: boolean;   // pays and counts, posts nothing in the feed
   quiet?: boolean;    // NO REWARD and no feed line; counters still count. For heavy or backdated content only.
                       // Never pass it just because a kind has no feed line: that cancels the payment
   n?: number;         // counter amount for bulk actions (default 1)
@@ -362,7 +364,8 @@ export const US_MOMENTS: Readonly<Record<string, MomentDef>>;          // the ta
 
 ```ts
 export function TwoSkies(p: { compact?: boolean }): JSX.Element | null;
-export function timeForBoth(at: number): { mine: string; theirs: string; sameDay: boolean; theirDayOffset: -1 | 0 | 1 };
+export function timeForBoth(at: number): { mine: string; theirs: string; sameDay: boolean; theirDayOffset: -1 | 0 | 1;
+  theirsKnown: boolean };                                             // false: no zone stored for the partner yet
 export function zoneClock(at: number, tz: string): { day: LocalDay; hour: number; minute: number; weekday: number };
 export type SkyPhase = 'dawn' | 'day' | 'dusk' | 'night';
 export function skyPhase(hour: number): SkyPhase;
@@ -375,7 +378,8 @@ sky gradient for its phase, a sun or moon on a shallow arc positioned by the loc
 night, the member's `OtterAvatar` (mood `sleepy` at night), the place label (or the member's name), the local
 time in `font-display`, and "tomorrow" / "yesterday" under the partner's time when their calendar day differs
 from mine. A `SkyBadge size="sm"` sits in each panel's top corner. Compact mode: one line, "14:05 here ·
-22:05 for {name}", with two 14 px phase dots. Updates on the minute. Tapping it opens `ProfileSheet` focused on
+22:05 for {name}", with two 14 px phase dots. While the partner's zone is not known, their panel has no clock, sun
+or sky and says "{name}'s sky goes here"; compact mode and the accessible name leave their half out. Updates on the minute. Tapping it opens `ProfileSheet` focused on
 places.
 
 ### 3.12 Art
@@ -482,7 +486,8 @@ if (!r.ok) toast('This one stays between you two');
 ### 4.3 Key dates, days together, milestones
 
 **Stored dates.** One document per date in `us-common-kit.dates`, id from `newId()`. `saveKeyDate` with an
-`id` patches that document; without one it creates it and returns the new id. `removeKeyDate` sets
+`id` patches that document with only the fields that differ from the stored ones, so that a save queued offline
+cannot undo what the partner changed meanwhile; without one it creates it and returns the new id. `removeKeyDate` sets
 `deletedAt = now()`; `useKeyDates` hides removed rows unless asked; rows removed more than 30 days ago are
 deleted for real by housekeeping (4.13).
 
@@ -538,6 +543,11 @@ fall on one day, only the highest-priority one fires a moment; all get keepsakes
 so it does not matter which phone gets there first or whether both do. Setting `togetherSince` for the first
 time to a date years back therefore rewards at most the milestones of the last week, not the whole past; the
 Almanac can still list every past milestone because `milestones()` is pure.
+
+A new or changed `togetherSince` is acted on from the next local day, and at least six hours after the change, so a
+slip that is put right the same day pays, posts and keeps nothing. The same check moves milestone keepsakes to the
+days they now fall on and deletes those that have not come yet, unless somebody has written on them. The reward
+stays keyed by the milestone's id: once for the two of you, ever.
 
 ### 4.4 Refs and handoffs
 
@@ -612,9 +622,9 @@ no placeholder and do not count. The kit keeps one in-memory index `key → comm
 the same thread (`usePresence().state.usThread !== key`), the kit calls `notify.partner({ feature:
 target.module, kind: 'info', title: "{me} wrote on {target.title}", link: refLink(target), key: 'us-thread:' +
 key })`. The key coalesces a burst into one inbox line per thread, and the line carries no comment text. While
-a `ThreadSheet` is open it sets `setPresence({ usThread: key })` (cleared on close) and calls
-`notify.clear('us-thread:' + key)` on open. `removeComment` also clears that key when the removed comment was
-my only one left in the thread, so an instant Undo does not leave "{me} wrote on …" pointing at nothing.
+a `ThreadSheet` is open it sets `setPresence({ usThread: key })` (cleared on close) and takes the line out of my own inbox on open, never the partner's, who may not have read my comment yet. When the
+removed comment was my only one left in the thread, `removeComment` also takes my line out of the partner's inbox,
+once the time for Undo is over. A line waiting for me stays.
 
 **"New" dot.** `ThreadSheet` records `now()` under the thread key in a per-member synced setting
 (`useMySetting('us-common-kit.threadSeen', {})`), keeping only the 200 most recent keys. The dot shows when
@@ -633,6 +643,10 @@ Threads and reactions are reward-silent: the kit fires no moment for either.
   `parts.meant` (each ≤ 280). `to` must be the partner.
 - **Stamps** have id `'s.' + refKey(about) + '.' + memberTag(from)`, so tapping twice, or from two devices,
   yields one stamp. A stamp needs `about`. `takeBackStamp(about)` deletes it.
+- `takeBackThanks(id)` deletes a note of mine while `openedAt` is unset, by compare-and-set on its revision, so it
+  cannot race `openThanks`. It resolves `false` and changes nothing when the note is open, not mine or gone, or
+  offline. The inbox line goes too, unless another unopened note of mine from that day remains. Rewards and
+  counters stay.
 - `current` is optional on both and can be patched onto a stamp later.
 - **Hold for jar day.** With `holdForJarDay: true` the kit sets `openDay` to the first local day on or after
   today whose weekday equals `profile.jarDay` (so a note written on jar day before the jar is tipped is in
@@ -868,7 +882,8 @@ milestone).
   08:00; in `Europe/Lisbon` → day `2026-12-25`, 19:00.
 - `timeForBoth(at)`: `mine` and `theirs` are `formatClock`-style strings in each member's profile zone (the
   viewer's locale decides 12- or 24-hour); `theirDayOffset` is the difference of the two local days (−1, 0,
-  +1); `sameDay = theirDayOffset === 0`. With no partner, `theirs = mine`.
+  +1); `sameDay = theirDayOffset === 0`. With no partner, or no zone stored for them, `theirs = mine` and
+  `theirsKnown` is false: callers then leave the partner's time out.
 - `skyPhase(hour)`: dawn 05–07, day 08–16, dusk 17–20, night 21–04. Fixed by the clock, because there is no
   location to compute a sunrise from.
 - `TwoSkies` re-renders on the minute using one timer aligned to the next minute boundary of `now()`.
@@ -890,7 +905,7 @@ Runs at most once per local day per device (guard: local storage key `us-common-
 kit's collections have loaded, and only writes documents the current member authored or that are shared-idempotent:
 
 1. Seed or refresh my place (`tz` per 4.2, `quiet` mirror).
-2. Milestone check (4.3).
+2. Milestone check (4.3), with its overnight wait after a change of date.
 3. Delete my expired sky document.
 4. Delete my waves older than 7 days.
 5. Delete my handoff drafts past `expiresAt`.

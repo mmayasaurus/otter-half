@@ -81,7 +81,7 @@ function LookPart(): ReactNode {
 function WearPart(): ReactNode {
   return (
     <>
-      <Grid title="Sixteen wearables">{Object.values(WEARABLES).map((w) => <Cell key={w.id} name={w.name}><Otter look={{ ...LOOK, coat: 'driftwood', worn: { [w.slot]: w.id } }} pose={w.slot === 'paws' || w.slot === 'held' ? 'wave' : 'sit'} size={90} /></Cell>)}</Grid>
+      <Grid title="Wearables">{Object.values(WEARABLES).map((w) => <Cell key={w.id} name={w.name}><Otter look={{ ...LOOK, coat: 'driftwood', worn: { [w.slot]: w.id } }} pose={w.slot === 'paws' || w.slot === 'held' ? 'wave' : 'sit'} size={90} /></Cell>)}</Grid>
       <Grid title="Dressed, in every core pose">{[0, 1].flatMap((n) => CORE_POSES.map((p) => <Otter key={`${n}${p}`} look={{ ...LOOK, coat: n ? 'midnight' : 'sand', worn: Object.fromEntries(['head', 'face', 'neck', 'body', 'paws', 'tail', 'held', ...(n ? [] : ['back'])].map((slot) => [slot, Object.values(WEARABLES).filter((w) => w.slot === slot)[n]!.id])) }} pose={p} size={90} />))}</Grid>
     </>
   );

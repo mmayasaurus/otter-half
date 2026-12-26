@@ -38,6 +38,14 @@ describe('lintCopy', () => {
     expect(lintCopy({ a: '{Partner}  forgot' })[0]?.rule).toBe('blame-partner');
   });
 
+  it('leaves out the words the couple typed, and only those', () => {
+    const line = (raft: string) => lintCopy({ line: `We tied the Raft. Aboard ${raft}: Wren and Juno.` }, { names: ['Wren', 'Juno'], quoted: [raft] });
+    for (const raft of ['OUR RAFT', 'LOVE BOAT', 'Last Chance Saloon', 'Husband and Wife', 'Mr and Mrs Otter', 'Us']) expect(line(raft)).toEqual([]);
+    expect(lintCopy({ line: 'Last chance to board LOVE BOAT' }, { quoted: ['LOVE BOAT'] })[0]?.rule).toBe('countdown');
+    expect(lintCopy({ line: 'You must hurry' }, { quoted: ['us'] })).not.toEqual([]); // a whole word, never a part of one
+    // calling a list after somebody is no way to point at them
+    expect(lintCopy({ line: 'Sam forgot' }, { names: ['Sam'], quoted: ['Sam'] })[0]?.rule).toBe('blame-partner');
+  });
   it('matches real names as whole words in exact case only', () => {
     const names = ['Will', 'Sam', 'Sam Lee', 'Zoë'];
     expect(lintCopy({ a: 'Will forgot' }, { names })[0]?.rule).toBe('blame-partner');

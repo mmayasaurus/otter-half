@@ -54,6 +54,16 @@ why `rules.ts` draws dice with core's `nextInts` and words its roll line itself;
 - While the other side's turn is played back, the pip counts and dice change at the end of the turn, not with each step. The shelves
   do fill one by one.
 
+- Checked by unit test only, not on two phones: calling a match off or putting it away in the middle of a turn, and the Tide's Ripple and
+  Surge levels (the scenario plays Swell). By keyboard the scenario plays three practice turns, not a whole match. Nobody has listened
+  to it with a real screen reader.
+
+## Tests
+
+`node scripts/check.mjs table-backgammon` (engine against a brute-force generator, 600 random whole games, the Tide's levels, taps on the
+real kits). `node scripts/play.mjs table-backgammon` plays a whole Hyper match on two phones, then a Classic one apart, the rules pages and
+practice offline; the dice are random, so it compares the phones with each other instead of expecting particular rolls.
+
 ## Later (spec 11.6)
 
 Match play to 3, 5 or 7 points; the doubling cube, scoring only; ghost rings of the partner's steps; "Bring them all off"; a second ply

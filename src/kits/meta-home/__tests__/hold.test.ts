@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STAGES } from '@/kits/pet-otter-kit';
 import { HOLD_REACH, holdShift } from '../art/hold';
@@ -12,7 +11,7 @@ const paw = (side: 'left' | 'right', stage: (typeof STAGES)[number]['id'], scale
 
 describe('holding paws with the otters of the Otter Kit', () => {
   // the kit does not export how large it draws a stage, so its source is the reference
-  const source = readFileSync('src/kits/pet-otter-kit/stages.ts', 'utf8');
+  const [source] = Object.values(import.meta.glob<string>('../../pet-otter-kit/stages.ts', { query: '?raw', import: 'default', eager: true }));
   it.each(STAGES.map((s) => s.id))('a %s reaches the same point as a grown otter', (stage) => {
     const scale = Number(new RegExp(`${stage}: \\{ scale: ([\\d.]+)`).exec(source)?.[1]);
     expect(scale).toBeGreaterThan(0);

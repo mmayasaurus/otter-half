@@ -1,14 +1,16 @@
 // The writing screen behind every kind of page: the fields differ, the tags, the draft and the button do not.
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { useMe } from '@/core/sdk';
+import { useToday } from '@/core/services';
 import { Button, Screen, Stack, TextArea, TextField, toast } from '@/core/ui';
-import { Otter } from '@/kits/pet-otter-kit';
 import type { DraftBox } from '../drafts';
 import { hasText } from '../logic/pages';
+import { monthOf } from '../logic/weeks';
 import type { Draft } from '../logic/pages';
+import { useMonthPages } from '../store';
 import { LIMITS } from '../types';
 import type { Prompt } from '../types';
+import { Couch } from './Couch';
 import { LineFields } from './LineFields';
 import { SORRY } from './ReplyTray';
 import { ShelfMark } from './ShelfGlyph';
@@ -22,7 +24,7 @@ export function Composer({ title, form, box, saveLabel, onSave, onAnother }: {
   onSave(draft: Draft): Promise<void>;
   onAnother?(): void;
 }): ReactNode {
-  const me = useMe();
+  const { pages } = useMonthPages(monthOf(useToday()));
   const d = box.value;
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
@@ -55,7 +57,7 @@ export function Composer({ title, form, box, saveLabel, onSave, onAnother }: {
             labels={d.lines.map((_, i) => ({ text: d.lines.length === 1 ? form.ask : `${form.ask} Line ${i + 1} of ${d.lines.length}`, hidden: true }))} />
         )}
         {form.kind === 'one' && (
-          <div className="flex justify-center rounded-card bg-cove-soft pt-2"><Otter memberId={me.id} pose="write" face="content" size={104} animate label="Your otter, pen in paw" /></div>
+          <Couch pages={pages} size={96} face="content" />
         )}
         {form.kind === 'one' && (
           <LineFields lines={d.lines} leads={['Small counts…', 'It mattered because…']} onChange={setLine} max={LIMITS.one} countFrom={120}

@@ -93,11 +93,11 @@ lookFromIdentity({ color: '#0F5F5C' }, memberId).palette   // { main: '#14625F',
 
 ## Art ids
 
-`ART_IDS` (sorted, 396), `ART_INDEX.gear | skill | material`, `ART_V`, `hasArt(id)`, `gearInfo(id)`.
+`ART_IDS` (sorted, 443), `ART_INDEX.gear | skill | material`, `ART_V`, `hasArt(id)`, `gearInfo(id)`.
 
 | Kind | Form | Notes |
 |---|---|---|
-| gear | `gear-<shape>-<tint>` | 98. `ItemBaseDef.art`; its slot must be the item's slot (`gearInfo(id).slot`) |
+| gear | `gear-<shape>-<tint>` | 145. `ItemBaseDef.art`; its slot must be the item's slot (`gearInfo(id).slot`). Gloves and mittens sit on the paws, slippers and boots on the feet |
 | skill | `sk-<glyph>` or `sk-<glyph>-<calling>` | 252. `SkillDef.icon`. 20 glyphs are drawn; the rest show the open paw |
 | other | `mat-` `mark-` `crest-` `node-` `fx-` `kin-` `pose-` | |
 
@@ -148,10 +148,9 @@ Drawing, decided on screenshots:
 
 Code:
 
-- **Budget.** Whole kit about 52 of 60 KB gzipped; figures, gear and icons are each under their limit. The "helpers 2 KB" line is
-  not met: `look.ts`, `color.ts`, `types.ts` and `index.ts` are 6.95 KB of source. The tables and wording the spec asks for
-  are 5 KB even minified. The test holds that group to 7 KB;
-  `docs/requests/rpg-art--helpers-budget.md` asks for the spec to say so.
+- **Budget.** Whole kit about 52 of 60 KB gzipped; figures, gear and icons are each under their limit. Helpers:
+  `look.ts`, `color.ts`, `types.ts` and `index.ts` are 6.95 KB of source. The tables and wording the spec asks for
+  are 5 KB even minified. The spec and the test hold that group to 7 KB.
 - **Bitmaps** that leave the cache are dropped, not `close()`d: a caller may still be drawing one.
 - **The still `Fx` frame** fades through `element.animate`, not the stylesheet. Under reduced motion the platform cuts every
   CSS animation to nothing, so the picture was gone after one frame.

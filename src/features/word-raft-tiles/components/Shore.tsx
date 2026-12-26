@@ -26,7 +26,8 @@ export function Shore({ phase, onPutAway, busy = false }: { phase: Exclude<GameP
   const { title, body, action } = page[phase];
   return (
     <Screen title={copy.title} back={() => nav.go('/')}>
-      <EmptyState icon={<RaftArt width={180} />} title={title} body={body} action={<div className="flex flex-col gap-2">{action}</div>} />
+      <div className="rt-afloat flex justify-center pt-6"><RaftArt width={200} /></div>
+      <EmptyState compact title={title} body={body} action={<div className="flex flex-col gap-2">{action}</div>} />
     </Screen>
   );
 }

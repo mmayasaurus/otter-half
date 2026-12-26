@@ -40,3 +40,23 @@ off-path XP limit.
 ## 6. Yarn details lost on a regroup
 
 **What.** `finishRun` drops `outcome.yarn` and the round count when the result is `regroup`. Keeping `rounds` would let a summary say something about the sit-down.
+
+## Answer (rpg-save owner)
+
+1. **Built.** In the batch that closes a run of an expedition and advances, `finishRun` takes off every buff that was aboard before the run with `charges: 1`
+   and a fitting scope: `untangling` for untangle, knotty and snarl; `check` for a scene or tie-up whose `outcome.yarn` has a `band`. One that the run
+   itself hands out stays. The supplies after a regroup stay yours, as you ask. `settleBuffs` finds nothing left to do and can go.
+2. **Declined for now.** While `settleFork` is in the field, both would pay the same agreement. What can be lost today is one Tether pip, when a phone closes
+   between two writes. If you still want it, remove `settleFork` in the same change and ask again; `inSync` would then come from here.
+3. **Built.** `rpg.pack(expeditionId: string, counts: Record<Id, number>): Promise<boolean>`. One batch, once per member and expedition, receipt
+   `pack.<expeditionId>.<memberId>` (kind `spend`; not your old `spend.pack.…`, so trips packed the old way must finish the old way). `true` also
+   for a repeat, `false` when I cannot afford it, empty counts write nothing. Rejects `stale` when the trip is over and `invalid` when more than 12 kinds
+   would be aboard. Your 9 of a kind and "not while the finale is open" stay your rules.
+4. **Built.** `rpg.openRun({ …, origin: { expeditionId, nodeId, then: true } })`. The node must be in `path` (else `invalid`), an open run of the same stop and
+   `defId` is returned, `xpPct` is 100, nothing counts as off-path, `at` and `openRunId` do not move. A fight starts with the trip's Tether and buffs, and
+   `finishRun` brings Tether, supplies and buffs back while they still stand at that stop with nothing else open. **Before you switch**, these places read the
+   origin and would take a second half for the stop itself: `logic/flow.ts` (`'free' in r.origin`), `logic/adapt.ts` `runsOf` (used by `regroupedRun`
+   and the digest), `logic/since.ts` (matches by `nodeId`), and outside your folder `rpg-hub`'s follow-up card and `rpg-battle`'s `useOnceMore`, which
+   would call `openNode`. Until they know `then`, keep the free origin.
+5. **Built.** `ReceiptRow.item?: ItemSeed`, set on `break` rows: `useReceipts({ kinds: ['break'] })`. These receipts are swept after 30 days.
+6. **Built:** `rounds` and `closest` stay on a `run.regroup` line.

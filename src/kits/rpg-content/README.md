@@ -102,7 +102,7 @@ is in AUTHORING.md.
 `loadCore()` gives a `FullCorePack`: the engine's `CorePack` plus `actions` (the words for basic, Guard and Rally) and `extras`.
 
 6 Callings, 72 skills, 12 Splice halves (36 names), 6 marks, 14 statuses, 4 weathers, 8 families, 32 Loose Ends, 19 moves, 8 keeps, 28 materials,
-17 buffs, 6 stations, 60 items, 26 traits, 8 Twins, 30 Knacks, 6 Origins, 8 Temperaments, 6 errands, 40 Odd Jobs, 10 cast ids, 4 banter sets.
+17 buffs, 6 stations, 60 items, 26 traits, 8 Twins, 30 Knacks, 6 Origins, 8 Temperaments, 6 errands, 42 Odd Jobs, 10 cast ids, 4 banter sets.
 Nothing the spec lists for v1 was cut.
 
 Words no engine type has room for are lines of the index as well, for core and packs alike:
@@ -136,8 +136,7 @@ Words no engine type has room for are lines of the index as well, for core and p
 - Knacks: Broad Shoulders covers 90, The Whole Harbor 70; Following Wind and The Deep Cupboard last 3 turns.
 - `pityRare` is 9, so the tenth is Rare. `loot-snarl` is three rolls over one list.
 
-**Names.** The statuses `off-balance` and `sidestep` are called "On the Back Foot" and "Light on Their Feet". "Boots With Opinions" is a hat, and the Twin
-gloves borrow the gansey picture, because there is no boot or glove shape (`docs/requests/rpg-content--art-ids.md`).
+**Names.** The statuses `off-balance` and `sidestep` are called "On the Back Foot" and "Light on Their Feet". "Boots With Opinions" is a hat.
 
 **Checks**
 - `est` of a scene is in seconds and may be 600. A pull puzzle's answers may be 60 characters. `withGuest` is a bunk option or an NPC. All three answer

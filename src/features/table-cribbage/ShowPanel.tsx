@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { Button, OtterAvatar, cx } from '@/core/ui';
 import type { Comfort, Seat, SeatInfo } from '@/kits/table-core-kit';
-import { PlayingCard, cardName, sortHand, type CardId } from '@/kits/table-cards-kit';
+import { PlayingCard, cardName, cardShort, sortHand, type CardId } from '@/kits/table-cards-kit';
 import { RaceTrack, TideMark } from '@/kits/table-shell-kit';
 import { SeatMark } from './art';
 import { SHOW, ZERO_LINES, fill, possessive } from './content';
@@ -53,8 +53,10 @@ export function scoresAfter(show: Show, rows: number, target: number): [number, 
 }
 
 export function speakCombo(c: Combo): string {
-  const names = sortHand(c.cards, 'rank').map(cardName);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!;
+  const sorted = sortHand(c.cards, 'rank');
+  const names = sorted.map(cardName);
+  // the caption has two lines: four cards or more go in by their short names
+  const list = names.length > 3 ? sorted.map(cardShort).join(' ') : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!;
   const text = fill(SHOW.speak[c.kind], { list, n: c.pts });
   return text[0]!.toUpperCase() + text.slice(1);
 }

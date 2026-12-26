@@ -1,6 +1,6 @@
 // Home card (spec 3.10): both skies, the newest ripple for me with one tap to answer it, three quick hellos.
 // It counts nothing.
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { haptics, sfx } from '@/core/fx';
 import { go, link } from '@/core/nav';
 import { Button, toast } from '@/core/ui';
@@ -12,6 +12,8 @@ import { useRows, useWaterClock } from './hooks';
 import { receivedLive } from './ripples';
 import type { AnswerKind, Ripple } from './types';
 
+/** How long the card says that an answer went out before it offers the next ripple. */
+const SENT_BACK_MS = 4000;
 const QUICK = ['thinking', 'miss', 'hug'] as const;
 /** The answer offered on the card. "Tell me more" leaves for Chat, so the card offers a wave instead. */
 const firstAnswer = (r: Ripple): { kind: AnswerKind; label: string } =>
@@ -25,7 +27,14 @@ export default function Widget(): ReactElement {
   const partnerSky = useSky(partner?.id ?? '');
   const [answered, setAnswered] = useState(false);
   const open = (sub: string): void => go(link(FEATURE, sub));
-  const newest = receivedLive(rows, me.id, at).find((r) => !r.data.answer);
+  // The next ripple stays back for a moment: its answer would otherwise slip under the finger that just gave this one.
+  const [resting, setResting] = useState(false);
+  useEffect(() => {
+    if (!resting) return;
+    const timer = setTimeout(() => setResting(false), SENT_BACK_MS);
+    return () => clearTimeout(timer);
+  }, [resting]);
+  const newest = resting ? undefined : receivedLive(rows, me.id, at).find((r) => !r.data.answer);
   const answer = newest ? firstAnswer(newest.data) : null;
 
   const quick = (kind: (typeof QUICK)[number]): void => {
@@ -50,9 +59,9 @@ export default function Widget(): ReactElement {
             <button type="button" onClick={() => open(`/ripple/${encodeURIComponent(newest.id)}`)} className="min-h-11 min-w-0 flex-1 pl-1 text-left active:opacity-70">
               <span className="line-clamp-2 font-bold leading-tight text-ink" aria-live="polite">{partner.name}: {newest.data.label.toLowerCase()} <span aria-hidden="true">{newest.data.emoji}</span></span>
             </button>
-            <Button size="sm" variant="secondary" onClick={() => { if (answerRipple(raft, newest, answer.kind)) { sfx.play('pop'); haptics.light(); setAnswered(true); } }}>{answer.label}</Button>
+            <Button size="sm" variant="secondary" onClick={() => { if (answerRipple(raft, newest, answer.kind)) { sfx.play('pop'); haptics.light(); setAnswered(true); setResting(true); } }}>{answer.label}</Button>
           </>
-        ) : <p className="min-w-0 flex-1 pl-1 text-ink-2">{answered ? 'Sent back across the water.' : 'Send a ripple'}</p>}
+        ) : <p role="status" className="min-w-0 flex-1 pl-1 text-ink-2">{answered ? 'Sent back across the water.' : 'Send a ripple'}</p>}
       </div>
       <div className="grid grid-cols-4 gap-2">
         {QUICK.map((kind) => (

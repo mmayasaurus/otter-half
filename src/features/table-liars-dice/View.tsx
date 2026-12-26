@@ -278,7 +278,7 @@ function Table(p: Props): ReactElement {
 
       <div className="flex w-full flex-col items-center gap-1">
         <BidBubble
-          bids={bids} seats={seats} line={prompt} empty={myGo ? TEXT.opening : TEXT.waitingOpen(seats[view.turn].name)} {...(quietShake ? { quiet: quietShake } : {})}
+          bids={bids} seats={seats} line={prompt} empty={myGo ? TEXT.opening : ''} {...(quietShake ? { quiet: quietShake } : {})}
           mood={verdict && reveal ? (reveal.right ? 'worried' : 'excited') : 'calm'}
         />
         <p className="text-xs leading-4 text-ink-2" data-table-line>{TEXT.onTable(onTable(view), view.wilds)}</p>

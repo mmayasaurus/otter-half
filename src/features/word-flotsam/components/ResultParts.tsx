@@ -52,9 +52,7 @@ export function SealedView({ roundRef, sealed, mine, note, entry, dict, seconds,
   };
   return (
     <div className="flex flex-col gap-5" data-testid="sealed">
-      <SealedWaiting round={sealed} moduleId={ID} mine={mine} actions={actions} />
-      <p className="text-center text-sm text-ink-2 text-balance">{note}</p>
-      <ChallengePanel ref={roundRef} />
+      <SealedWaiting round={sealed} moduleId={ID} mine={<>{mine}<p className="mt-3 text-sm text-ink-2">{note}</p><ChallengePanel ref={roundRef} /></>} actions={actions} />
       {isBankable(round, me.id, partner?.id ?? null, now()) && (
         <Button block variant="secondary" loading={busy} disabled={!online || !dict || seconds === null} onClick={() => void bank()}>Bank it as a solo run</Button>
       )}

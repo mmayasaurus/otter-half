@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { now } from '@/core/sdk';
+import { useInbox } from '@/core/services';
 import { getPrompt } from '@/kits/us-prompt-kit';
-import { effectiveMark, marksFor, resolveDay } from './logic';
+import { effectiveMark, marksFor, resolveDay, staleNotices } from './logic';
 import { FEATURE, PAIR_MOMENT_WINDOW_MS, attemptPairId } from './model';
 import type { TideDay } from './model';
 import { sidesOf } from './pairs';
-import { announcePair, pairDay, setAside, settleDay } from './store';
+import { announcePair, clearMine, pairDay, setAside, settleDay } from './store';
 import { useAnswerPair, useTide } from './tide';
 
 const report = (what: string) => (e: unknown): void => console.error(`[${FEATURE}] ${what} failed`, e);
@@ -24,7 +25,8 @@ function useJobs(): (key: string, job: () => Promise<unknown>) => void {
 }
 
 export function Caretaker(): ReactElement {
-  const { days, unsettled, me, partner, pairs, net, deck, loaded, syncing } = useTide();
+  const { days, byId, unsettled, me, partner, pairs, net, deck, loaded, syncing } = useTide();
+  const { items } = useInbox();
   const run = useJobs();
   const ready = net === 'online' && loaded && !syncing;
 
@@ -42,9 +44,14 @@ export function Caretaker(): ReactElement {
       }
       if (marksFor(d).length < 2 || !effectiveMark(d, partner.id)) continue;
       const sides = sidesOf(pairs, d.day, d.promptId);
-      if (sides.mine.live && sides.theirs.live) run(`pair:${d.day}`, () => pairDay(d.day));
+      if (sides.mine.live && sides.theirs.live) run(`pair:${d.day}`, () => pairDay(d.day, me, partner));
     }
-  }, [ready, days, pairs, partner, run]);
+  }, [ready, days, pairs, me, partner, run]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    for (const key of staleNotices(items.map((i) => i.key), byId, me.id)) run(`notice:${key}`, () => clearMine(key));
+  }, [loaded, items, byId, me.id, run]);
 
   const displaced = ready ? days.filter((d) => resolveDay(d).displaced.includes(me.id)) : [];
   return <>{displaced.map((d) => <SetAside key={`${d.day}:${d.answered[me.id]?.p}`} day={d} />)}</>;

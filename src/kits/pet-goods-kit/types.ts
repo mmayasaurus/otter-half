@@ -14,7 +14,7 @@ export type ItemId = string;
 export type ItemKind = 'wearable' | 'decor' | 'keepsake' | 'postcard' | 'keepstone' | 'blanket' | 'wrap';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'treasure';
 export type ItemSource = 'starter' | 'market' | 'pearl-shelf' | 'voyage' | 'tide-pool' | 'season' | 'wrack'
-  | 'loom' | 'build' | 'keystone';
+  | 'loom' | 'build' | 'keystone' | 'welcome';
 export type DecorZone = 'floor' | 'wall' | 'hang' | 'water' | 'rug' | 'shelf';
 /** exactly one of the two, or the item is not sold */
 export interface Price { shells?: number; pearls?: number }

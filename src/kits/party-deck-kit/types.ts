@@ -85,7 +85,8 @@ export interface DealFilter {
   minutesMax?: 1 | 3 | 10;
   categories?: string[];
   packs?: string[];
-  include?: { custom?: boolean; ours?: boolean; wildcards?: boolean; saved?: boolean };
+  /** `custom: 'partner'`: of the bottles, only those the other member wrote. */
+  include?: { custom?: boolean | 'partner'; ours?: boolean; wildcards?: boolean; saved?: boolean };
   /** What this round can offer: 'both-online', 'voice', 'drawing', 'camera'. */
   have?: Need[];
 }
@@ -123,8 +124,11 @@ export interface DeckHandle<P> {
   remaining(filter?: DealFilter): number;
   /** Fresh + repeatable; deal(n) returns min(n, available). Logic only, never rendered. */
   available(filter?: DealFilter): number;
-  /** Nobody engaged: the card comes back once at the back of the tide. */
-  skip(cardId: string): Promise<void>;
+  /** Nobody engaged: the card comes back once at the back of the tide.
+   *  `quiet`: put a card back as if it had not been dealt, for a pass the partner must not be able to notice. Its id
+   *  leaves the shared documents, and a bottle reads "not found yet" for its author again. Only this phone remembers
+   *  not to deal it straight back. */
+  skip(cardId: string, opts?: { quiet?: boolean }): Promise<void>;
   heart(cardId: string, on: boolean): Promise<void>;
   saveForLater(cardId: string, on: boolean): Promise<void>;
   /** "Not for us", unattributed. */

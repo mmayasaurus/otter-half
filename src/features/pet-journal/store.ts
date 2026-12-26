@@ -1,7 +1,7 @@
 // Hooks and actions over the document SDK. What a partner can see is decided by the planners in logic/show.ts and
 // logic/rounds.ts; this file only runs their plans.
 import { useEffect, useMemo, useState } from 'react';
-import { db, newId, now, session, useCollection, useDoc, useMe } from '@/core/sdk';
+import { db, idTime, newId, now, session, useCollection, useDoc, useMe } from '@/core/sdk';
 import type { BatchOp, Json, Member } from '@/core/sdk';
 import { day, notify, useMySetting, useToday } from '@/core/services';
 import type { InboxItem } from '@/core/services';
@@ -56,12 +56,14 @@ export function useMonthPages(month: string): { pages: PageRow[]; loading: boole
   const { docs, loading } = useCollection<Page>(pagesOf(month));
   return { pages: useMemo(() => byNewest(rowsOf(docs, toPage)), [docs]), loading };
 }
-/**
- * One page of mine. Links inside the module name its month; an old page opened from a bare link is found by walking
- * back month by month to the day I joined.
- */
+const DAY_MS = 86_400_000;
+/** The months a page may sit in, by when its id was made. A neighbour counts too: the shard follows the writer's own midnight. */
+const monthsOfId = (id: string): string[] => {
+  const t = idTime(id);
+  return Number.isNaN(t) ? [] : [...new Set([t, t - DAY_MS, t + DAY_MS].map((at) => monthOf(day.key(at))))];
+};
+/** One page of mine. Links inside the module name its month; for a bare link the id tells. */
 export function useMyPage(id: string, hint?: string | null): { page: PageRow | undefined; loading: boolean } {
-  const joined = monthOf(day.key(useMe().joinedAt));
   const today = useToday();
   const { pages, loading } = useRecentPages();
   const [found, setFound] = useState<string | null>(null);
@@ -73,19 +75,16 @@ export function useMyPage(id: string, hint?: string | null): { page: PageRow | u
     if (!lost || searched) return undefined;
     let alive = true;
     void (async () => {
-      for (let m = addMonths(monthOf(today), -3); m >= joined && alive; m = addMonths(m, -1)) {
-        await quiet(db.load(pagesOf(m)));
-        if (alive && db.get(pagesOf(m), id)) {
-          setFound(m);
-          break;
-        }
-      }
-      if (alive) setSearched(true);
+      const months = monthsOfId(id);
+      await Promise.all(months.map((m) => quiet(db.load(pagesOf(m)))));
+      if (!alive) return;
+      setFound(months.find((m) => db.get(pagesOf(m), id)) ?? null);
+      setSearched(true);
     })();
     return () => {
       alive = false;
     };
-  }, [lost, searched, id, joined, today]);
+  }, [lost, searched, id]);
   return { page, loading: !page && !searched };
 }
 

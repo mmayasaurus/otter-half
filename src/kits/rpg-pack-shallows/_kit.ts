@@ -32,7 +32,7 @@ export const LABEL_MAX = 18;
 /** `want` is drawn by the art kits today when `listed`; otherwise the kit's neutral islander is drawn for `fallback`. */
 const ART: Record<string, { want: Id; listed: boolean; fallback: Id }> = {
   'ch0-bramble-cleat': { want: 'folk-gull-3', listed: true, fallback: 'ch0-bramble-cleat' },
-  'ch0-fennel-bowline': { want: 'npc-fennel-bowline', listed: false, fallback: 'ch0-fennel-bowline' },
+  'ch0-fennel-bowline': { want: 'folk-turtle-1', listed: true, fallback: 'ch0-fennel-bowline' },
   'ch1-clover-thimble': { want: 'folk-urchin-1', listed: true, fallback: 'ch1-clover-thimble' },
   'ch1-burdock-shackle': { want: 'folk-urchin-2', listed: true, fallback: 'ch1-burdock-shackle' },
   'ch1-samphire-thole': { want: 'folk-urchin-3', listed: true, fallback: 'ch1-samphire-thole' },

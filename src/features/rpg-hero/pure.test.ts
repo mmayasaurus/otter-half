@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { firstLetters } from './screens/steps/NameStep';
 import { CORE_IDS, defaultLoadout, defaultOrders, knownSkillsAt, loadIndex, offerKnacks, spliceName } from '@/kits/rpg-content';
 import { deriveStats, TRAITS, validateBuild } from '@/kits/rpg-engine';
 import type { CallingId, HeroBuild, Id, StandingOrders, TraitId } from '@/kits/rpg-engine';
@@ -72,6 +73,12 @@ describe('the draft', () => {
     expect(toggleTemperament([], 'wry')).toEqual(['wry']);
     expect(toggleTemperament(['wry', 'sunny'], 'bold')).toEqual(['sunny', 'bold']);
     expect(toggleTemperament(['wry', 'sunny'], 'wry')).toEqual(['sunny']);
+  });
+
+  it('cuts a long name after twelve whole characters, without dots', () => {
+    expect(firstLetters('Pepperwort Longname')).toBe('Pepperwort L');
+    expect(firstLetters('Zoe\u0308 of the Long Pier')).toBe('Zoe\u0308 of the L');
+    expect(firstLetters('Mo')).toBe('Mo');
   });
 
   it('suggests names three at a time without repeating one within the list', () => {

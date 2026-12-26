@@ -11,6 +11,7 @@ import { hasHalf } from '../logic/moves';
 import { fullOrder } from '../logic/pick';
 import { RANKS, type OptId, type Pick } from '../types';
 import { useAct } from '../useAct';
+import { Face } from './Face';
 import { Counting, HalfClams } from './SwipeHalf';
 
 const ORDINAL = ['First', 'Second', 'Third'];
@@ -44,7 +45,7 @@ export function RunoffStage({ pick }: { pick: Pick }): ReactElement {
         <div className="grid justify-items-center gap-2 pt-4 text-center">
           <span className="flex -space-x-3" aria-hidden="true"><OtterAvatar look={me.otter} size={72} mood="happy" /><OtterAvatar look={partner?.otter} size={72} mood="happy" /></span>
           <p className="text-ink-2">No matching yeses, but you're both open to this one.</p>
-          <span className="pt-2 text-6xl" aria-hidden="true">{pick.options[only]?.emoji}</span>
+          <Face option={pick.options[only]} size="lg" />
           <h2 className="font-display text-3xl font-semibold text-balance">{title(only)}</h2>
           {pick.options[only]?.hint && <p className="text-ink-2">{pick.options[only].hint}</p>}
         </div>
@@ -117,7 +118,7 @@ export function RunoffStage({ pick }: { pick: Pick }): ReactElement {
             <li key={id} className={cx('flex items-stretch rounded-card border-2 bg-surface shadow-card transition-transform', on ? '-rotate-[0.4deg] border-primary' : 'border-line')}>
               <button type="button" aria-pressed={on} onClick={() => tap(id)} className="flex min-h-20 min-w-0 flex-1 items-center gap-3 rounded-card px-4 py-3 text-left"
                 aria-label={on ? `${capital(ORDINAL[at]!)}: ${title(id)}` : title(id)}>
-                <span className="text-4xl leading-none" aria-hidden="true">{pick.options[id]?.emoji ?? pick.emoji}</span>
+                <Face option={pick.options[id]} />
                 <span className="min-w-0 flex-1"><span className="block font-display text-xl font-semibold leading-tight [overflow-wrap:anywhere]">{title(id)}</span>
                   {pick.options[id]?.hint && <span className="block text-sm text-ink-2">{pick.options[id].hint}</span>}</span>
                 {on ? <span className="up-pop"><Stamp n={at + 1} /></span> : <span aria-hidden="true" className="size-9 shrink-0 rounded-pill border-2 border-dashed border-line-strong" />}

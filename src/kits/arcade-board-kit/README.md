@@ -177,6 +177,8 @@ const pose: OtterPose = won ? 'cheer' : 'ouch';
   (`GHOST_EDGES` in `palette.ts`): dark by day, light by night. The specified edge (the tone's `dark` at 70%) nearly
   vanished for pearl and pale planks on the sand, deck and water wells. A test holds every outline to 3:1 on every well.
   A wet ghost tints only its fill.
+- Pale and pearl planks by day, tar and russet planks by night, get a thin rim (`PLANK_RIMS` in `palette.ts`), because their
+  faces match the board there. A test holds each to 3:1 on sand, deck and cards. Do not stroke a second one in your game.
 - Very dark otter fur gets a light rim and paler eye patches, or the face disappears.
 - Otter proportions were adjusted by eye (flat wide head, small low ears, whiskers); `bat` is a stretched float with
   both arms past the head. The `breath` value is rounded to six steps so it cannot flood the sprite cache.

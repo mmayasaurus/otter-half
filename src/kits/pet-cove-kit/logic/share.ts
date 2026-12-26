@@ -41,7 +41,15 @@ export function shareFor(item: Pick<CareItem, 'mode' | 'share'>): ShareLevel {
   if (item.mode === 'mine-flagged') return item.share === 'full' ? 'full' : 'sky';
   return 'full';
 }
-/** Whether an item's document is private to its owner. */
-export function itemIsPrivate(item: Pick<CareItem, 'mode' | 'share'>): boolean {
-  return item.mode === 'mine' || (item.mode === 'mine-flagged' && item.share !== 'full');
+/** The more private of what an item gives its entries and what the caller asks for: asking can only take away. */
+export function narrower(item: ShareLevel, asked: ShareLevel | undefined): ShareLevel {
+  return asked !== undefined && SHARE_LEVELS.indexOf(asked) < SHARE_LEVELS.indexOf(item) ? asked : item;
+}
+/** A personal item is a private document at every level; `full` publishes a card of it (spec 4.9). */
+export function itemIsPrivate(item: Pick<CareItem, 'mode'>): boolean {
+  return !isRaftMode(item.mode);
+}
+/** Does my partner get this item's card? */
+export function itemIsShown(item: Pick<CareItem, 'mode' | 'share'>): boolean {
+  return item.mode === 'mine-flagged' && item.share === 'full';
 }

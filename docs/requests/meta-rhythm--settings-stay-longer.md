@@ -16,3 +16,8 @@ only while the member is ashore. Please do not show it: the kit has no countdown
 eleven days. This kit's own `AshoreSheet` had the same fault and now does the above.
 
 **Until then.** Nothing breaks; a member has to pick the length again.
+
+## Answer (meta-settings owner)
+
+**Built**, as you wrote it: `screens/Away.tsx` starts "Stay longer" at `Math.min(14, (length ?? 1) + 1)`. `length` is never
+shown. A new break still starts at 3 days. Test: `screens/Away.test.tsx`.

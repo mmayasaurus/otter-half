@@ -303,6 +303,8 @@ export interface AlmanacPorts {
   grant(req: { key: RewardKey; sourceId: string; memberId?: MemberId }): Promise<unknown>;
   preview(key: RewardKey): { shells: number; pearls: number; bondXp: number };
   notify?(n: NoticeInput): Promise<unknown>;
+  /** True while class `app` news of this kind rests for both of us, because one of us is ashore. */
+  hold?(kind: string): boolean;
   /** Clears the notice with this tag: mine, or both of ours when what it announced is shared. */
   resolve?(tag: string, whose?: 'me' | 'both'): Promise<void>;
   post?(p: FeedPost): Promise<void>;

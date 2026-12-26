@@ -288,6 +288,26 @@ export class BoardSaver {
   }
 }
 
+/**
+ * The saver of the board on screen. A phone may never come back from being put away, and a closed page unmounts
+ * nothing, so what is still waiting is written when the page is hidden as well as when the screen goes.
+ */
+export function useBoardSaver(id: string): BoardSaver {
+  const saver = useMemo(() => new BoardSaver(id), [id]);
+  useEffect(() => {
+    const flush = (): void => saver.flush();
+    const hide = (): void => { if (document.visibilityState === 'hidden') flush(); };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [saver]);
+  return saver;
+}
+
 /** Write a board now, whoever is showing it. */
 export function saveBoard(id: string, run: AttemptRun): void {
   background('save the board', db.set<AttemptDoc>(COLL.attempts, id, packAttempt(run), { private: true }));

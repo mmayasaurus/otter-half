@@ -7,14 +7,16 @@ import { say, WIZARD } from '../../content/copy';
 import { NAME_MAX } from '../../core';
 import { nameSuggestions } from '../../draft';
 
+/** The first twelve whole characters: an accent is never cut in half, and nobody ends up with three dots in a name. */
+export const firstLetters = (v: string): string => [...new Intl.Segmenter().segment(v)].slice(0, NAME_MAX).map((x) => x.segment).join('');
+
 /** Shared with the "Name" sheet of a finished Tender. */
 export function NameField({ value, seed, onChange, onSubmit, theirName }: {
   value: string; seed: string; onChange(v: string): void; onSubmit?(): void; theirName?: string | undefined;
 }): JSX.Element {
   const [page, setPage] = useState(0);
   const name = cleanName(value, NAME_MAX);
-  // whole characters, not code units, so an accent or a flag is never cut in half while typing
-  const type = (v: string): void => { onChange([...v].length > NAME_MAX ? cleanName(v, NAME_MAX) : v); };
+  const type = (v: string): void => onChange(firstLetters(v));
   return (
     <div className="flex flex-col gap-4">
       <TextField

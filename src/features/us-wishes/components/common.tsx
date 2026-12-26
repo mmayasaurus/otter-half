@@ -57,7 +57,7 @@ export const STAR = 'M12 1.6c.9 5.2 3.6 8.4 10 10.4-6.400 2-9.100 5.200-10 10.40
 export function StarShape({ size, color, lit, className }: { size: number; color: string; /** in the night sky: a cream rim, so every member colour shows */ lit?: boolean; className?: string }): ReactElement {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
-      <path d={STAR} fill={color} stroke={lit ? '#fff4d6' : 'var(--oh-ink)'} strokeOpacity={lit ? 1 : 0.35} strokeWidth={lit ? 1.4 : 0.8} strokeLinejoin="round" />
+      <path d={STAR} fill={color} stroke={lit ? '#fff4d6' : 'var(--oh-ink)'} strokeOpacity={lit ? 1 : 0.6} strokeWidth={lit ? 1.4 : 1} strokeLinejoin="round" />
     </svg>
   );
 }

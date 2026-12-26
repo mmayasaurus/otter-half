@@ -3,7 +3,7 @@
 // The notice is opened from meta-notify's inbox. Block rounds are in e2e.block.play.mjs.
 import { button, caption, card, chain, docsOf, hands, headline, look, matchId, raised, status, table } from './e2e.helpers.mjs';
 
-export const timeout = 600;
+export const timeout = 900;
 
 /** node scripts/play.mjs table-dominoes --unpaired */
 async function alone({ a, shot, step, expect }) {
@@ -25,6 +25,7 @@ export default async function (kit) {
     await alone(kit);
     return;
   }
+  allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to fetch/, /ERR_NETWORK/); // the parts without signal
   const seen = {};
   const { lay, draw, mover } = hands({ ...kit, seen });
   const side = (p) => ({ only: p === a ? 'a' : 'b' });
@@ -210,7 +211,8 @@ export default async function (kit) {
     await a.waitForTimeout(1500);
     await shot('result');
     const paid = async () => (await docsOf(a, pair.a.token, 'core.grants')).filter((d) => JSON.stringify(d).includes(id) && d.data.shells).map((d) => d.data.shells);
-    const lines = async () => (await docsOf(a, pair.a.token, 'core.feed')).filter((d) => JSON.stringify(d).includes('table-dominoes')).length;
+    const lines = async () => (await docsOf(a, pair.a.token, `core.activity.${new Date().toISOString().slice(0, 7)}`))
+      .filter((d) => /finished Dominoes|played Dominoes to a draw/.test(JSON.stringify(d))).length;
     if (Math.min(...commits.values()) >= 6) {
       await expect.poll(paid, { timeout: 15_000 }).toEqual([8, 8]);
       await expect.poll(lines).toBe(1);
@@ -241,7 +243,6 @@ export default async function (kit) {
       if (!tried && (await p.locator('[data-draw]').count())) {
         tried = true;
         const before = await look(p);
-        allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to fetch/, /ERR_NETWORK/);
         await p.context().setOffline(true);
         await p.waitForTimeout(500);
         await p.locator('[data-draw]').click();

@@ -494,7 +494,10 @@ envelope. `reader-choice` labels are stored without a leading "open when" (strip
 **Limits.** `label` 1–60 characters; `rule.label` 1–80; body ≤ 48 KB of JSON; `meta` ≤ 1 KB.
 
 **`canOpen(e, now, today, doneAt)`** is pure. `now` must be the SDK's server-synchronised `now()` and `today`
-must be `day.key(now())`, so changing the phone's clock opens nothing.
+must be `day.key(now())`. The kit itself judges by `gateNow()`: one answer of `connection.syncClock()`, counted on with
+the phone's monotonic clock, so moving the phone's clock while the app is open opens nothing early. After sleep the
+reading may be late until the server answers. Without a connection the phone's own time counts, so that a letter
+which is due still opens; going offline and then moving the clock can open one early (courtesy, not security).
 
 | Rule | Openable when |
 |---|---|
@@ -1032,7 +1035,7 @@ Component tests (happy-dom) for: the tray rendering nothing for my own disclosur
   passes. There is no server cron; features that want a notification at opening time raise it on next open.
 - `on-day` depends on the reader's device time zone; travelling can shift an opening by up to a day. Accepted.
 - Clock skew between two phones is covered by the 60-second guard band; a phone that has never reached the
-  server cannot open time-ruled content (it is not `synced`), except envelopes, which trust `now()`.
+  server cannot open time-ruled content (it is not `synced`), except envelopes, which then trust the phone's time.
 - Art is the main schedule risk. Draw `Clam` first (it is on the path of four priority-1 features), then the
   bottle, letter and capsule.
 

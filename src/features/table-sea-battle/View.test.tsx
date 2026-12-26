@@ -231,11 +231,16 @@ describe('what the screen gives away', () => {
   });
 });
 
+const listening = { addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => true, onchange: null };
+
 describe('watching', () => {
   const before = match([throwAt(5, 12, 13)]);
   const applied = game.apply(before, decode(throwAt(18, 27, 44)), 1);
 
-  it('shows the partner\'s volley on my waters, one pebble at a time, then theirs again', async () => {
+  it.each([false, true])('shows the partner\'s volley on my waters, one pebble at a time, then theirs again (reduced motion: %s)', async (still) => {
+    const real = window.matchMedia.bind(window);
+    vi.spyOn(window, 'matchMedia').mockImplementation((q) => (q.includes('prefers-reduced-motion') ? { ...listening, media: q, matches: still } : real(q)));
+    let flights = 0;
     let done = 0;
     const events = applied.events as SeaEvent[];
     show(before, 0, { playing: events, onPlayed: () => (done += 1), interactive: false, comfort: { ...DEFAULT_COMFORT, speed: 2 } });
@@ -243,10 +248,12 @@ describe('watching', () => {
     const seen = new Set<number>();
     for (let i = 0; i < 200 && !done; i++) {
       seen.add(marks('hit').length + marks('miss').length);
+      flights += host.querySelectorAll('[data-fx="flight"]').length;
       await rest(15);
     }
     expect(done).toBe(1);
     expect([...seen]).toEqual([0, 1, 2, 3]);
+    expect(flights > 0).toBe(!still);
     show(applied.state, 0);
     await rest(650);
     expect(host.querySelector('[data-waters]')!.getAttribute('data-waters')).toBe('theirs');

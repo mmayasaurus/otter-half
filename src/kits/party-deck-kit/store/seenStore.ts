@@ -35,9 +35,9 @@ export function cadenceOf(doc: CycleDoc): Cadence {
     bottles: doc.bottles ?? 0, tail: doc.tail ?? null };
 }
 
-/** One merge per touched bucket. */
-export function seenOps(deckKey: string, cycle: number, buckets: number, entries: ReadonlyMap<string, number>): BatchOp[] {
-  const byBucket = new Map<number, Record<string, number>>();
+/** One merge per touched bucket. `null` takes an entry out again. */
+export function seenOps(deckKey: string, cycle: number, buckets: number, entries: ReadonlyMap<string, number | null>): BatchOp[] {
+  const byBucket = new Map<number, Record<string, number | null>>();
   for (const [id, v] of entries) {
     const b = bucketOf(id, buckets);
     const ids = byBucket.get(b) ?? {};

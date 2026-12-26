@@ -3,13 +3,13 @@ import { COVE } from '../constants';
 import { RIPPLE_TEMPLATES } from '../content/ripples';
 import type { CareEntry, CareItem, CareKind, NightDoc, PearlDoc, Schedule } from '../types';
 import { addDays, addMonths, daysOfWeek, diffDays, isLocalDay, monthsBetween, partOfDay, prevWeek, timeOfDayAt, weekOf, weekStart, weekdayOf } from './dates';
-import { beadSummary, beadsFor, isDue, restDaySet, rhythm, rhythmLabel, targetOf } from './due';
+import { beadSummary, beadsFor, isDue, pauseNote, pausedDays, restDaySet, rhythm, rhythmLabel, targetOf } from './due';
 import { patchTo } from './parse';
 import { pearlStep, pearlWithdraw } from './pearlMath';
 import { poolFill, poolState, poolTiers } from './poolMath';
 import { inEveningWindow, lastHolder, nightKeyIn, raftHold, raftState } from './raftMath';
 import { generateRipples } from './ripplesGen';
-import { CARE_KINDS, categoryOf, itemIsPrivate, shareFor } from './share';
+import { CARE_KINDS, categoryOf, itemIsPrivate, itemIsShown, narrower, shareFor } from './share';
 import { bankWarmth, clampWarmth, computeWarmth, loftFor } from './warmthMath';
 import { deriveWhereabouts, inCoveNow, roundedTime, whereaboutsLine } from './whereLogic';
 
@@ -150,6 +150,43 @@ describe('rhythm', () => {
     expect(at({ kind: 'daily' }, ten, '2026-03-01', '2026-03-12')).toBeLessThan(base);
     expect(at({ kind: 'daily' }, ten, '2026-03-01', '2026-03-14', new Set(['2026-03-11', '2026-03-12', '2026-03-13']))).toBe(base);
   });
+  it('costs nothing to pause', () => {
+    const thirty = run('2026-03-01', 30);
+    const score = (day: string, over: Partial<CareItem> = {}, ctx = {}): number =>
+      rhythm(thirty, item({ kind: 'daily' }, over), day, undefined, { createdDay: '2026-03-01', ...ctx });
+    const before = score('2026-03-30');
+    expect(before).toBe(0.798);
+    // "Not today" on the last of thirty done days, seen that day and the next.
+    for (const from of [{ pausedFrom: '2026-03-30' }, {}]) {
+      expect(score('2026-03-30', { pausedUntil: '2026-03-31', ...from })).toBe(before);
+      expect(score('2026-03-31', { pausedUntil: '2026-03-31', ...from })).toBe(before);
+    }
+    // A pause of nine days does not count against, and neither does an earlier one the item remembers.
+    const long = { pausedFrom: '2026-03-31', pausedUntil: '2026-04-09' };
+    expect(score('2026-04-09', long)).toBe(before);
+    const over = item({ kind: 'daily' }, { pauses: [{ from: '2026-03-31', until: '2026-04-09' }] });
+    expect(score('2026-04-09', over)).toBeLessThan(before);
+    expect(score('2026-04-09', over, { paused: pausedDays(over, undefined, '2026-03-01', '2026-04-09') })).toBe(before);
+    // Something done on a quiet day still counts.
+    expect(rhythm([...thirty, entry('2026-04-02')], item({ kind: 'daily' }, long), '2026-04-05', undefined, { createdDay: '2026-03-01' })).toBeGreaterThan(before);
+  });
+  it('notes when a pause begins and keeps the ones that are over', () => {
+    const one = pauseNote({}, '2026-03-11', DAY);
+    expect(one).toEqual({ pausedFrom: DAY, pauses: undefined });
+    const running = { pausedUntil: '2026-03-20', pausedFrom: '2026-03-08' };
+    expect(pauseNote(running, '2026-04-01', DAY)).toEqual({ pausedFrom: '2026-03-08', pauses: undefined });
+    expect(pauseNote(running, undefined, DAY)).toEqual({ pausedFrom: undefined, pauses: [{ from: '2026-03-08', until: DAY }] });
+    // "Not today", three days running, is one pause.
+    expect(pauseNote({ pausedUntil: DAY, pausedFrom: '2026-03-09', pauses: [{ from: '2026-03-08', until: '2026-03-09' }] }, '2026-03-11', DAY))
+      .toEqual({ pausedFrom: DAY, pauses: [{ from: '2026-03-08', until: DAY }] });
+    // Put off and taken back on the same day: nothing happened.
+    expect(pauseNote({ pausedUntil: '2026-03-11', pausedFrom: DAY }, undefined, DAY)).toEqual({ pausedFrom: undefined, pauses: undefined });
+    // Saving an item whose pause is over changes nothing.
+    const done = { pausedUntil: '2026-03-05', pausedFrom: '2026-03-01' };
+    expect(pauseNote(done, '2026-03-05', DAY)).toEqual({ pausedFrom: '2026-03-01', pauses: undefined });
+    const many = Array.from({ length: 10 }, (_, i) => ({ from: `2026-02-${String(1 + 2 * i).padStart(2, '0')}`, until: `2026-02-${String(2 + 2 * i).padStart(2, '0')}` }));
+    expect(pauseNote({ ...done, pauses: many }, undefined, DAY).pauses).toEqual([...many.slice(1), { from: '2026-03-01', until: '2026-03-05' }]);
+  });
   it('judges weekly goals only when their week is over', () => {
     const s: Schedule = { kind: 'times-per-week', times: 3 };
     const one = [entry('2026-03-02')];
@@ -180,6 +217,10 @@ describe('beads', () => {
     expect(beads.map((b) => b.state)).toEqual(['open', 'tiny', 'done', 'rest', 'open']);
     expect(beads[4].day).toBe(DAY);
     expect(beadSummary(beads)).toBe('2 of the last 5 days, 1 resting');
+  });
+  it('rests on the days of a pause and nowhere before it', () => {
+    const paused = item({ kind: 'daily' }, { pausedFrom: '2026-03-09', pausedUntil: '2026-03-12' });
+    expect(beadsFor(paused, [entry('2026-03-07')], DAY, 5).map((b) => b.state)).toEqual(['open', 'done', 'open', 'rest', 'rest']);
   });
   it('collects Low Tide days', () => {
     const set = restDaySet({ lowTide: { on: true, since: '2026-03-09' }, rests: [{ from: '2026-02-26', to: '2026-03-01' }] }, '2026-03-01', DAY);
@@ -310,8 +351,14 @@ describe('sharing', () => {
     expect(shareFor({ mode: 'mine-flagged', share: 'sky' })).toBe('sky');
     expect(shareFor({ mode: 'mine-flagged', share: 'me' })).toBe('sky');
     expect(shareFor({ mode: 'parallel', share: 'me' })).toBe('full');
-    expect(itemIsPrivate({ mode: 'mine-flagged', share: 'sky' })).toBe(true);
-    expect(itemIsPrivate({ mode: 'mine-flagged', share: 'full' })).toBe(false);
+    expect((['mine', 'mine-flagged', 'parallel', 'either', 'side-by-side'] as const).filter((mode) => itemIsPrivate({ mode }))).toEqual(['mine', 'mine-flagged']);
+    expect(itemIsShown({ mode: 'mine-flagged', share: 'full' })).toBe(true);
+    expect(itemIsShown({ mode: 'mine-flagged', share: 'sky' })).toBe(false);
+  });
+  it('lets a caller ask for less than the item gives, never for more', () => {
+    expect(narrower('full', 'me')).toBe('me');
+    expect(narrower('full', undefined)).toBe('full');
+    expect(narrower('me', 'full')).toBe('me');
   });
 });
 

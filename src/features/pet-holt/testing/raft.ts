@@ -91,7 +91,7 @@ async function write(ops: readonly Op[]): Promise<void> {
 
 const docOf = (coll: string, id: string, r: Row) => ({ coll, id, data: r.data, rev: r.rev, createdBy: r.by, createdAt: 0, updatedAt: 0, private: r.private, pending: r.pending });
 const mine = (r: Row) => !r.private || r.by === idOf(raft.who);
-/* eslint-disable @typescript-eslint/no-explicit-any -- the callers bring their own document types */
+// The callers bring their own document types, as with the real SDK's generics.
 export const db = {
   get: (coll: string, id: string): any => once(`${coll}/${id}`, () => { const r = table(coll).get(id); return r && mine(r) ? docOf(coll, id, r) : undefined; }),
   list: (coll: string): any[] => once(coll, () => [...table(coll)].filter(([, r]) => mine(r)).map(([id, r]) => docOf(coll, id, r))),

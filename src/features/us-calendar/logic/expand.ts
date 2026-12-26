@@ -40,11 +40,15 @@ export function buildOcc(ev: Row<CalEvent>, occDay: LocalDay | null, exc?: Row<C
   const day = patch?.day ?? occDay ?? e.day;
   const endDay = patch?.endDay ?? addDays(day, span);
   const timed = !f.allDay && !!f.start;
+  const first = e.firstRef ?? null;
+  const own = occDay === null || (first !== null && occDay === e.day);
   const text = (v: string | null | undefined): string | undefined => (v ? v : undefined);
   return {
     key: occDay === null ? ev.id : exceptionId(ev.id, occDay),
     eventId: ev.id,
     occDay,
+    own,
+    refDay: !own ? occDay : first === 'event' ? null : first,
     changed: keys.length > 0,
     title: f.title,
     emoji: text(f.emoji),
@@ -64,7 +68,7 @@ export function buildOcc(ev: Row<CalEvent>, occDay: LocalDay | null, exc?: Row<C
     from: e.from ?? undefined,
     fromSomeday: text(e.fromSomeday),
     surprise: e.surprise ?? undefined,
-    state: stateOf(occDay === null ? e : (live?.data ?? {})),
+    state: stateOf(own ? e : (live?.data ?? {})),
     pending: ev.pending === true || live?.pending === true,
   };
 }
@@ -185,6 +189,13 @@ export function samePattern(a: Rule | null | undefined, b: Rule | null | undefin
   return shape(a) === shape(b);
 }
 
+/** The same series without its days before `from`. */
+function startingFrom(from: LocalDay, s: { day: LocalDay; endDay: LocalDay | null; repeat: Rule } | null): SeriesShape | null {
+  if (!s || s.day >= from) return s;
+  const day = firstOccurrence(s.repeat, from);
+  return day ? { day, endDay: s.endDay && addDays(day, diffDays(s.endDay, s.day)), repeat: { ...s.repeat, anchor: day } } : null;
+}
+
 export interface SeriesShape { day: LocalDay; endDay: LocalDay | null; repeat: Rule | null }
 export type PatternChange =
   /** the event itself takes the new shape; `resets` are the one-day changes that no longer fit */
@@ -201,7 +212,7 @@ export type PatternChange =
  * occurrence's day as edited; the series moves by the same number of days.
  */
 export function planPatternChange(
-  event: Row<Pick<CalEvent, 'day' | 'endDay' | 'repeat'>>, exceptions: readonly Row<CalException>[],
+  event: Row<Pick<CalEvent, 'day' | 'endDay' | 'repeat' | 'firstRef' | 'happenedAt' | 'keptAt'>>, exceptions: readonly Row<CalException>[],
   change: { occDay: LocalDay; day: LocalDay; endDay: LocalDay | null; repeat: Rule | null }, today: LocalDay,
 ): PatternChange {
   const e = event.data;
@@ -214,18 +225,23 @@ export function planPatternChange(
   if (change.repeat && same && delta === 0) {
     return { mode: 'place', day: e.day, endDay: end(e.day), repeat: withUntil(rule, change.repeat.until), resets: [] };
   }
-  const shape = (base: LocalDay, single: LocalDay): SeriesShape | null => (change.repeat
-    ? normalizeSeries(base, end(base), same ? withUntil(moved, change.repeat.until) : change.repeat)
-    : { day: single, endDay: end(single), repeat: null });
   const live = exceptions.filter((x) => x.data.eventId === event.id && x.data.deletedAt == null);
-  if (e.day >= today) {
+  // An evening that both of you already said yes to is the past, even when it was today's.
+  const kept = (o: Pick<OccState, 'happenedAt' | 'keptAt'>): boolean => !!(o.happenedAt || o.keptAt);
+  const settled = live.some((x) => x.data.occDay === today && kept(x.data)) || (e.day === today && !!e.firstRef && kept(e));
+  const from = settled ? addDays(today, 1) : today;
+  // Moving a rhythm to earlier days never plans something for a day that has gone.
+  const shape = (base: LocalDay, single: LocalDay): SeriesShape | null => (change.repeat
+    ? startingFrom(from, normalizeSeries(base, end(base), same ? withUntil(moved, change.repeat.until) : change.repeat))
+    : { day: single, endDay: end(single), repeat: null });
+  if (e.day >= from) {
     const next = shape(addDays(e.day, delta), change.day);
     return next ? { mode: 'place', ...next, resets: live.map((x) => x.id) } : { mode: 'empty' };
   }
-  const cut = firstOccurrence(rule, today);
+  const cut = firstOccurrence(rule, from);
   if (!cut) return { mode: 'finished' };
   const base = addDays(cut, delta);
-  const next = shape(base, change.day >= today ? change.day : base);
+  const next = shape(base, change.occDay >= cut ? change.day : base < from ? from : base);
   if (!next) return { mode: 'empty' };
   return {
     mode: 'split', until: addDays(cut, -1), ...next,

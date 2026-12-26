@@ -48,7 +48,8 @@ export interface TablePort {
   set(coll: string, id: string, data: unknown, opts?: { private?: boolean }): Promise<unknown>;
   merge(coll: string, id: string, patch: unknown, opts?: { private?: boolean }): Promise<unknown>;
   notifyPartner(n: PortNotice): Promise<unknown>;
-  clearNotice(key: string): Promise<unknown>;
+  /** Withdraws an item from both inboxes, or from mine only. */
+  clearNotice(key: string, who?: 'me'): Promise<unknown>;
   grant(p: Payout): Promise<unknown>;
   /** Resolves false when a play with this key had been counted before. */
   recordStats(s: StatLine): Promise<boolean>;
@@ -137,7 +138,7 @@ function createRealPort(): TablePort {
     set: (coll, id, data, opts) => db.set(coll, id, data as Json, opts),
     merge: (coll, id, patch, opts) => db.merge(coll, id, patch as Json, opts),
     notifyPartner: (n) => notify.partner(n),
-    clearNotice: (key) => notify.clear(key),
+    clearNotice: (key, who) => notify.clear(key, who ? { who } : {}),
     grant: (p) => rewards.grant(p),
     recordStats: ({ feature, ...rec }) => stats.record(feature, rec),
     post: (p) => activity.post({ ...p, together: true }),

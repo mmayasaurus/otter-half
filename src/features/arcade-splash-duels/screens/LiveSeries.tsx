@@ -131,7 +131,9 @@ function Board({ model, partner }: { model: LiveSeriesModel; partner: Member }) 
             <span className="flex w-full flex-wrap justify-center gap-2"><ComfortChip level={model.level} name={me.name} /><ComfortChip level={model.partnerLevel} name={partner.name} /></span>
           </>
         )}
-        onStage={(stage) => stage === 'play' && model.onStarted()}
+        onStage={(stage) => {
+          if (stage === 'play') model.onStarted();
+        }}
         onProgress={model.onProgress} onDone={(score) => model.onDone(score)}
       />
     );

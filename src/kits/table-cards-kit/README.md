@@ -80,9 +80,9 @@ const sel = useHandSelection({
 
 | Component | Props worth knowing |
 |---|---|
-| `Hand` | `overflow` `'rows'` (default) or `'scroll'`; `groups` are drawn first with a bracket and stay put; `multi` never plays on a tap; needs the full width of the screen, it brings its own 12 px padding |
+| `Hand` | `overflow` `'rows'` (default) or `'scroll'`; `groups` are drawn first with a bracket (above the cards in the back row of two) and stay put; `multi` never plays on a tap; needs the full width of the screen, it brings its own 12 px padding |
 | `OpponentHand` | `count` only, never ids; `revealed` at a showdown; `thinking`, `rotated` |
-| `Pile` | `faceDown` for a stock (the top is never named or drawn); pass `cards` (the pile, or its last few) instead of `top` whenever you have them, so the card beneath shows while the top one is taken; `fan` shows that many; `action` is the pill and part of the name; `glow` for a legal pile |
+| `Pile` | `faceDown` for a stock (the top is never named or drawn); pass `cards` (the pile, or its last few) instead of `top` whenever you have them, so the card beneath shows while the top one is taken; switched off by a keyboard tap, it keeps the focus until that moves on; `fan` shows that many; `action` is the pill and part of the name; `glow` for a legal pile |
 | `MeldRow` | `owner` 0 solid bar, 1 dotted; with `highlight`, only those melds can be tapped; `fresh`, `loose` |
 | `CardGrid` | row by row, `HIDDEN` cells flip when they become known; `selectable`, `selected`, `marks` |
 | `PlayingCard` | one card: `size` (`'sm' \| 'md' \| 'lg'` or px), `selected`, `dimmed`, `glow`, `mark`, `faceDown`, `flip`, `onTap` |

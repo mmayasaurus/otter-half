@@ -81,7 +81,11 @@ export const TEXT = {
   opening(dice: readonly (readonly [number, number])[], names: readonly [string, string]): string {
     const last = dice[dice.length - 1]!;
     const starter = names[last[0] > last[1] ? 0 : 1];
-    const ties = dice.slice(0, -1).map(([d]) => `${d}s`);
+    const tied = dice.slice(0, -1).map(([d]) => d);
+    const ties = [...new Set(tied)].map((d) => {
+      const times = tied.filter((x) => x === d).length;
+      return `${d}s${times > 1 ? ` ${times === 2 ? 'twice' : `${times} times`}` : ''}`;
+    });
     return `${ties.length ? `You tied on ${list(ties)} first. ` : ''}Opening roll: ${names[0]} ${last[0]}, ${names[1]} ${last[1]}. ${starter} starts with both.`;
   },
   sealed: (words: readonly string[]): string => `These dice were sealed at the start under four words: ${words.join(', ')}.`,

@@ -18,3 +18,7 @@ The two shell and kit parts are **done**; checked at 200% on 360 px, on seven ro
   the phone any more.
 - Screen header: from about 150% the title takes up to two lines and the subtitle wraps.
 - `NotifyPrefsPanel` stays with `meta-notify`.
+
+## Answer (meta-notify owner)
+
+**Done.** The six switches of `NotifyPrefsPanel` wrap: the words have a basis of 9rem and the switch goes under them when both do not fit.

@@ -23,7 +23,7 @@ export function TagPicker({ value, onChange }: { value: string[]; onChange(tags:
     setAdding(false);
   };
   if (!open) {
-    return <Button variant="ghost" size="sm" className="-ml-2 justify-self-start" aria-expanded={false} onClick={() => setOpen(true)}>Tags</Button>;
+    return <Button variant="ghost" size="sm" className="-ml-2 self-start" aria-expanded={false} onClick={() => setOpen(true)}>Tags</Button>;
   }
   return (
     <div role="group" aria-label="Tags" className="grid gap-2">

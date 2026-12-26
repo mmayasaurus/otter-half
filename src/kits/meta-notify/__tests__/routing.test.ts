@@ -19,6 +19,13 @@ describe('route, row by row', () => {
     const off = prefs({ classes: { partner: false, turn: true, app: true } });
     expect(route(n('partner'), who({ prefs: off }), NOON)).toEqual({ how: 'inbox-only', reason: 'class-off' });
   });
+  it('3 a class that is off for one group of modules only', () => {
+    const muted = who({ prefs: prefs({ muted: { 'rpg-': ['turn'], '': ['partner'] } }) });
+    expect(route({ ...n('turn'), moduleId: 'rpg-battle' }, muted, NOON)).toEqual({ how: 'inbox-only', reason: 'class-off' });
+    expect(route({ ...n('partner'), moduleId: 'rpg-battle' }, muted, NOON).how).toBe('push-now');
+    expect(route({ ...n('turn'), moduleId: 'word-dive' }, muted, NOON).how).toBe('push-now');
+    expect(route(n('turn'), muted, NOON).how).toBe('push-now');
+  });
   it('4 app news rides the bottle', () => expect(route(n('app'), who(), NOON)).toEqual({ how: 'inbox-only', reason: 'bottle' }));
   it('5 low-key kinds are never pushed', () => expect(route(n('partner', 'wake.react'), who(), NOON).reason).toBe('low-key'));
   it('6 quiet tide holds until it ends', () => {

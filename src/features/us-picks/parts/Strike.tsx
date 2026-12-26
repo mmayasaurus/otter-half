@@ -12,6 +12,7 @@ import { chosen, countOn, toOption, trimPool, type Chip } from '../logic/form';
 import { strikesAllowed, survivors } from '../logic/pick';
 import type { OptId, Pick } from '../types';
 import { useAct } from '../useAct';
+import { Face } from './Face';
 import { OptionField } from './OptionField';
 import { SeeSaw } from './SeeSaw';
 
@@ -72,7 +73,7 @@ export function StrikeStage({ pick }: { pick: Pick }): ReactElement {
           sfx.play('splash');
           haptics.medium();
         })}>
-        <ul className="grid gap-2" aria-label="Options">{pick.order.map((id) => <li key={id} className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 font-bold"><span aria-hidden="true">{pick.options[id]?.emoji ?? '•'}</span>{title(id)}</li>)}</ul>
+        <ul className="grid gap-2" aria-label="Options">{pick.order.map((id) => <li key={id} className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 font-bold"><Face option={pick.options[id]} size="sm" />{title(id)}</li>)}</ul>
       </Elsewhere>
     );
   }
@@ -99,7 +100,7 @@ export function StrikeStage({ pick }: { pick: Pick }): ReactElement {
           const off = cut.includes(id);
           return (
             <button key={id} type="button" className="up-buoy" aria-pressed={off} data-cut={off || undefined} onClick={() => toggle(id)} aria-label={`Strike ${title(id)}`}>
-              <span className="text-3xl leading-none" aria-hidden="true">{pick.options[id]?.emoji ?? '🛟'}</span>
+              <Face option={pick.options[id]} />
               <span className="min-w-0 flex-1">
                 <span className={cx('block font-display text-xl font-semibold leading-tight [overflow-wrap:anywhere]', off && 'line-through decoration-2')}>{title(id)}</span>
                 <span className="block text-sm text-ink-2">{off ? STRIKE.gone : pick.options[id]?.hint}</span>
@@ -110,7 +111,6 @@ export function StrikeStage({ pick }: { pick: Pick }): ReactElement {
         })}
       </div>
       <p className="sr-only" role="status">{cut.length ? `Struck out: ${cut.map(title).join(', ')}.` : 'Nothing struck out.'}</p>
-      <p className="text-center text-sm font-semibold text-ink-2">Up to {inWords(most)}</p>
       <Button block size="lg" loading={busy} onClick={() => void run({ type: 'strike', ids: cut }, { keep: () => saveSlip(pick.id, me.id, { held: cut }) }).then((o) => {
         if (o !== 'won') return;
         sfx.play('splash');
@@ -143,7 +143,7 @@ export function ChooseStage({ pick }: { pick: Pick }): ReactElement {
     return (
       <Elsewhere pick={pick} line={`Down to ${inWords(left.length)}. ${name} has the last word.`} way="Let the tide choose" busy={busy} onWay={() => void run({ type: 'tide-choose' })}>
         <div className="relative grid gap-3 overflow-hidden">
-          <ul className="grid gap-2" aria-label="Still in">{left.map((id) => <li key={id} className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 font-bold"><span aria-hidden="true">{pick.options[id]?.emoji ?? '•'}</span>{title(id)}</li>)}</ul>
+          <ul className="grid gap-2" aria-label="Still in">{left.map((id) => <li key={id} className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3 font-bold"><Face option={pick.options[id]} size="sm" />{title(id)}</li>)}</ul>
           {gone}{wash}
         </div>
       </Elsewhere>
@@ -158,7 +158,7 @@ export function ChooseStage({ pick }: { pick: Pick }): ReactElement {
           return (
             <button key={id} type="button" role="radio" aria-checked={on} onClick={() => { sfx.play('pop', { volume: 0.6 }); haptics.tap(); setPicked(id); }}
               className={cx('flex min-h-24 items-center gap-4 rounded-card border-2 px-4 py-4 text-left transition-transform duration-300 ease-squish', on ? '-translate-y-1 border-primary bg-primary-soft shadow-pop' : 'border-line bg-surface shadow-card')}>
-              <span className="text-5xl leading-none" aria-hidden="true">{pick.options[id]?.emoji ?? pick.emoji}</span>
+              <Face option={pick.options[id]} />
               <span className="min-w-0 flex-1"><span className="block font-display text-2xl font-semibold leading-tight [overflow-wrap:anywhere]">{title(id)}</span>{pick.options[id]?.hint && <span className="block text-ink-2">{pick.options[id].hint}</span>}</span>
               {on && <Check size={26} strokeWidth={3} aria-hidden="true" className="shrink-0 text-primary" />}
             </button>

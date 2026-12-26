@@ -12,3 +12,7 @@ const [plain, setPlain] = usePlainWords();   // this phone only, private, defaul
 ```
 
 It changes lines read through `say` / `useSay` and names read through `useTerm`. It never changes what the partner reads.
+
+## Answer (meta-settings owner)
+
+**Already there.** `/settings/feel` (`screens/Feel.tsx`) has the "Plain words" switch on `usePlainWords()`.

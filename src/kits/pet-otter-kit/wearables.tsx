@@ -1,4 +1,4 @@
-// The sixteen v1 wearables (two per slot), drawn from a small set of shared shapes. Each `render` draws in its
+// The wearables: two per slot, and the two welcome gifts (a bow for the head, a key for the neck), drawn from a small set of shared shapes. Each `render` draws in its
 // slot's local frame with the anchor at (0,0) — see SLOT_ANCHOR in rig/geometry.ts — and follows every pose
 // and stage for free because it is a child of the rig part it sits on.
 //
@@ -135,6 +135,27 @@ const LIST: WearableDef[] = [
     ),
   }),
 
+  def({
+    id: 'bow-kelp-ribbon', slot: 'head', name: 'Kelp-Ribbon Bow', bbox: [-16, -16, 32, 22],
+    // tint: the ribbon
+    render: ({ tint }) => {
+      const fill = tint ?? ART.kelpBlade;
+      const edge = { stroke: darken(fill, 0.38), strokeWidth: 1.2, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+      return (
+        <g>
+          <path d="M-2 -5 L-8 5 L-4.4 4.2 L-2.4 5.6 L0.4 -5 M2 -5 L8 5 L4.4 4.2 L2.4 5.6 L-0.4 -5" fill={darken(fill, 0.18)} {...edge} />
+          {[1, -1].map((s) => (
+            <g key={s} transform={`scale(${s} 1)`}>
+              <path d="M0 -6 Q6 -16 13 -14.6 Q16.6 -12 14.6 -5 Q12 1.6 0 -5Z" fill={fill} {...edge} />
+              <path d="M2.6 -6.4 Q7.4 -10.6 12 -10.4" stroke={ART.kelpStalk} strokeWidth={1} strokeLinecap="round" fill="none" />
+            </g>
+          ))}
+          <Bead x={0} y={-5.6} r={2.9} fill={darken(fill, 0.18)} />
+        </g>
+      );
+    },
+  }),
+
   // face (see-through only) --------------------------------------------------------------------------
   def({
     id: 'monocle-seaglass', slot: 'face', name: 'Sea-Glass Monocle', bbox: [5, -10, 26, 34], seeThrough: true,
@@ -200,6 +221,26 @@ const LIST: WearableDef[] = [
               <circle cx={x + 0.9} cy={y} r={0.55} fill={INK} />
             </g>
           ))}
+        </g>
+      );
+    },
+  }),
+
+  def({
+    id: 'charm-raft-key', slot: 'neck', name: 'Raft Key Charm', bbox: [-25, -6, 50, 14],
+    // tint: the key
+    render: ({ tint }) => {
+      const fill = tint ?? ART.lantern;
+      return (
+        <g>
+          <path d="M-24 -4.6 Q0 2.6 24 -4.6" stroke={darken(ART.kelpStalk, 0.35)} strokeWidth={2.6} fill="none" strokeLinecap="round" />
+          <path d="M-24 -4.6 Q0 2.6 24 -4.6" stroke={ART.kelpBlade} strokeWidth={1.4} fill="none" strokeLinecap="round" />
+          <g fill="none" strokeLinecap="round" transform="translate(-3.4 1.4) rotate(24)">
+            <path d="M3 0 H11.4 M8 0 V3 M11.2 0 V3.4" stroke={INK} strokeWidth={3.2} />
+            <circle r={2.6} stroke={INK} strokeWidth={3.2} />
+            <path d="M3 0 H11.4 M8 0 V3 M11.2 0 V3.4" stroke={fill} strokeWidth={1.7} />
+            <circle r={2.6} stroke={fill} strokeWidth={1.7} />
+          </g>
         </g>
       );
     },

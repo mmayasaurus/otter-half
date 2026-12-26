@@ -30,6 +30,11 @@ halves, pays, and tidies. `content/` holds the decks, `parts/` the stages, `scre
 - The spec's `useBlindMatch` also stores votes for picks that are later deleted. The kit has no call to remove another
   deck's documents, so those small documents stay.
 
+- A contested result (a match, a strike, a choice, a clam) is shown once the server has agreed to it, not at the first
+  tap, so that nobody watches an answer that is then taken back. Coin and wheel need no such wait.
+- A typed option has no emoji, so it shows its first letter.
+- A question too long for the header is repeated in full under it.
+
 ## Privacy, honestly
 
 - Your partner's screen never shows your noes, your maybes, how many cards you have done or your runoff order.

@@ -107,9 +107,10 @@ describe('letting go', () => {
     expect(said('commit')).toEqual(['x:QD']);
   });
 
-  it('lets the lifted card go on the pile', () => {
+  it('lets the lifted card go on the pile', async () => {
     show(shedding());
     tapCard('KC');
+    await rest(380);
     tapPile('discard');
     expect(said('commit')).toEqual(['x:KC']);
   });
@@ -120,7 +121,7 @@ describe('letting go', () => {
     await rest(380);
     tapCard('KC');
     expect(said('commit')).toEqual([]);
-    show(shedding({ stock: 2 }));
+    show(shedding({ stock: 2 }), 0, { policyFor: () => 'explicit' });
     tapPile('discard');
     expect(said('commit')).toEqual([]);
     expect(said('say')).toEqual([UI.endsHand]);

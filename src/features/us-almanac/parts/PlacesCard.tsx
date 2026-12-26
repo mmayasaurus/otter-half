@@ -43,12 +43,11 @@ export function PlacesCard(): ReactElement {
   const theirs = partner ? profile.places[partner.id] : undefined;
   const myZone = mine?.tz ?? deviceZone();
   // Their phone writes it down the first time they open one of these pages. Until then nothing is claimed about their clock.
-  const theirZone = theirs?.tz;
   const times = timeForBoth(at);
+  const theirZone = times.theirsKnown ? theirs?.tz : undefined;
   const ahead = theirZone ? minutesAhead(zoneClock(at, myZone), zoneClock(at, theirZone)) : null;
   const visit = nextVisit(dates, today);
-  // The kit's strip would show my own clock under their name.
-  const skies = (apart && (!partner || theirZone !== undefined)) || (ahead !== null && ahead !== 0);
+  const skies = apart || (ahead !== null && ahead !== 0);
   const clock = (text: string, note: string | null): ReactElement => (
     <span className="flex flex-col items-end leading-tight @max-[15rem]:items-start">
       <span className="nums whitespace-nowrap font-display text-lg font-semibold text-ink">{text}</span>
@@ -96,7 +95,6 @@ export function PlacesCard(): ReactElement {
               </motion.div>
             ) : null}
           </AnimatePresence>
-          {apart && partner && !theirZone ? <p className="text-sm text-ink-2">{T.oneSky(partner.name)}</p> : null}
           {apart ? (
             <div className="flex justify-start">
               {visit ? (

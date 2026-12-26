@@ -97,7 +97,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     await text(b, 'The shelf').tap();
     await closeRules(b);
     await type(b, 'etk');
-    await expect(text(b, 'Tide 1 of 7')).toBeVisible();
+    await expect(text(b, 'Tide 1 of 7', { exact: true })).toBeVisible();
     await expect(b.getByRole('button', { name: /^Q/ }).first()).toBeInViewport();
     await expect(text(a, `${sam} is on it.`, { exact: false })).toBeVisible();
     await expect(text(a, /tide 1/i)).toHaveCount(0);
@@ -105,7 +105,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
   });
 
   await step('Robin gifts an R, which arrives wrapped', async () => {
-    await button(a, /^R × 3/i, false).tap();
+    await button(a, /^R/, false).tap();
     await a.getByRole('textbox', { name: 'A line to go with it' }).fill('For reading, obviously.');
     await button(a, 'Send R').tap();
     await expect(text(a, '1 of 5 gifted.')).toBeVisible();
@@ -116,12 +116,12 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     await shot('gift-open', { only: 'b' });
     await b.keyboard.press('Escape');
     await expect(b.getByRole('dialog')).toHaveCount(0);
-    await expect(text(b, 'Tide 1 of 7')).toBeVisible();
+    await expect(text(b, 'Tide 1 of 7', { exact: true })).toBeVisible();
   });
 
   await step('Sam reloads and the board is exactly as it was', async () => {
     await reload(b);
-    await expect(text(b, 'Tide 1 of 7')).toBeVisible();
+    await expect(text(b, 'Tide 1 of 7', { exact: true })).toBeVisible();
     await expect(text(b, 'Not in the note', { exact: false })).toContainText('K');
   });
 
@@ -155,8 +155,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     await shot('writer-solved');
     const feed = await a.evaluate(async () => {
       const { db } = await import('/src/core/sdk/index.ts');
-      await db.load('core.activity');
-      return JSON.stringify(db.list('core.activity').map((d) => d.data));
+      const month = `core.activity.${new Date().toISOString().slice(0, 7)}`;
+      await db.load(month);
+      return JSON.stringify(db.list(month).map((d) => d.data));
     });
     expect(feed).toContain('The shelf');
     expect(feed).not.toContain('right about');
@@ -185,7 +186,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     await expect(button(a, 'Undo')).toBeDisabled();
     await button(a, 'Word ideas').tap();
     await expect(a.getByRole('dialog')).toBeVisible();
-    await a.waitForTimeout(1200);
+    await expect(a.getByRole('dialog').getByRole('button').nth(3)).toBeVisible({ timeout: 30_000 });
     await shot('ideas', { only: 'a' });
     await a.keyboard.press('Escape');
     await expect(a.getByRole('dialog')).toHaveCount(0);
@@ -228,11 +229,11 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     await open(b);
     await expect(text(b, 'Tonight')).toBeVisible();
     await text(b, 'Tonight').tap();
-    await expect(text(b, 'Tide 0 of 7')).toBeVisible();
+    await expect(text(b, 'Tide 0 of 7', { exact: true })).toBeVisible();
     await expect(text(a, `${sam} is on it.`, { exact: false })).toBeVisible();
     await b.context().setOffline(true);
     await type(b, 'eqt');
-    await expect(text(b, 'Tide 1 of 7')).toBeVisible();
+    await expect(text(b, 'Tide 1 of 7', { exact: true })).toBeVisible();
     await expect(text(b, 'Offline', { exact: true })).toBeVisible();
     await b.context().setOffline(false);
     await expect(text(b, 'Offline', { exact: true })).toBeHidden({ timeout: 30_000 });
@@ -240,7 +241,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     try {
       const second = await context.newPage();
       await second.goto(`${baseUrl}/f/word-squid-ink/note/${id}#devtoken=${pair.b.token}`);
-      await expect(text(second, 'Tide 1 of 7')).toBeVisible({ timeout: 45_000 });
+      await expect(text(second, 'Tide 1 of 7', { exact: true })).toBeVisible({ timeout: 45_000 });
       await expect(text(second, 'Not in the note', { exact: false })).toContainText('Q');
       await expect(text(second, 'Tonight').first()).toBeVisible();
     } finally {
@@ -249,10 +250,8 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
   });
 
   await step('the swap stays folded until both notes are done', async () => {
-    await type(b, 'mbykltan');
+    await type(b, 'mbyhklan');
     await expect(text(b, 'Meet me by the kettle at ten.')).toBeVisible({ timeout: 10_000 });
-    await expect(text(a, 'The numbers unfold once both notes are done.', { exact: false })).toBeVisible();
-    await expect(text(a, /1 of 7/)).toHaveCount(0);
     await button(b, 'Write one back').tap();
     await expect(b.getByRole('heading', { name: `One back for ${robin}` })).toBeVisible();
     await expect(b.getByRole('radio', { name: 'Cipher' })).toBeDisabled();
@@ -260,13 +259,15 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     await b.waitForTimeout(400);
     await shot('write-back', { only: 'b' });
     await send(b);
+    await expect(text(a, 'The numbers unfold once both notes are done.', { exact: false })).toBeVisible();
+    await expect(text(a, /1 of 7/)).toHaveCount(0);
     await open(a);
     await text(a, `A note from ${sam}`).first().tap();
     await closeRules(a);
     await type(a, 'xonlyifubrgthedcs');
     await expect(text(a, 'Only if you bring the good biscuits.')).toBeVisible({ timeout: 10_000 });
     await button(a, 'See the swap').tap();
-    await expect(text(a, /Dead level|level|tie|same/i).first()).toBeVisible();
+    await expect(text(a, /Dead level|by .* Rematch/).first()).toBeVisible();
     await expect(button(b, 'See the swap')).toBeVisible({ timeout: 15_000 });
     await button(b, 'See the swap').tap();
     await b.waitForTimeout(800);
@@ -305,6 +306,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, b
     await b.waitForTimeout(1200);
     await shot('solo-end', { only: 'b', fullPage: true });
     await open(b, '/solo/cipher/d01');
+    await closeRules(b);
     await type(b, 'e');
     await shot('solo-cipher', { only: 'b' });
   });

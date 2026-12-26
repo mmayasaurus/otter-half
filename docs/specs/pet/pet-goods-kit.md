@@ -48,7 +48,7 @@ export type ItemId = string;                    // kebab-case [a-z0-9-], at most
 export type ItemKind = 'wearable' | 'decor' | 'keepsake' | 'postcard' | 'keepstone' | 'blanket' | 'wrap';
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'treasure';
 export type ItemSource = 'starter' | 'market' | 'pearl-shelf' | 'voyage' | 'tide-pool' | 'season' | 'wrack'
-  | 'loom' | 'build' | 'keystone';
+  | 'loom' | 'build' | 'keystone' | 'welcome';
 export type DecorZone = 'floor' | 'wall' | 'hang' | 'water' | 'rug' | 'shelf';
 export interface Price { shells?: number; pearls?: number }       // exactly one of the two, or the item is not sold
 export interface Variant { id: string; name: string; tint: string }   // id at most 12 chars; tint = palette id (4.9)
@@ -811,6 +811,21 @@ a tie (`rope` knot, `plant` frond, `button` cork or `shell` lid).
 Blankets: `blanket-kelp-weave` Kelp-Weave Blanket (starter, Raft; "Heavy in the good way."), `blanket-fog-grey-throw`
 Fog-Grey Throw (uncommon, 100), `blanket-patch-and-patch` Patch-and-Patch Blanket (rare, 220), and `blanket-loom`
 Loom Blanket (`multi`, source `loom`, treasure, art from `meta`; shown as `meta.name` or "Blanket of {day}").
+
+### 6.5b Welcome gifts: 7
+
+One of the first six comes out of the welcome basket, and the charm comes on Raft key day. Granted by `meta-onboarding`
+with `via: 'welcome'`, once per member. Never sold, all uncommon, and in no set: nobody receives all of them.
+
+| id | Name | Kind | Line |
+|---|---|---|---|
+| `keep-driftwood-heart` | Driftwood Heart | keepsake | Found on the beach. It was already this shape. |
+| `keep-lucky-striped-pebble` | Lucky Striped Pebble | keepsake | For the pocket. Otters keep their favourites. |
+| `decor-lantern-jar` | Lantern Jar | decor, floor 1×1, glow | For reading under the blanket. |
+| `decor-tin-kettle` | Tiny Tin Kettle | decor, shelf 1×1 | Holds exactly two cups. |
+| `blanket-star-patch` | Star-Patch Blanket | blanket | Big enough for two, just about. |
+| `bow-kelp-ribbon` | Kelp-Ribbon Bow | wearable, head | Goes with everything. |
+| `charm-raft-key` | Raft Key Charm | wearable, neck | Opens one raft. The one you share. |
 
 ### 6.6 Wearable rows
 

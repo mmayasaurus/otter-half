@@ -309,8 +309,8 @@ scene depends on the lane it was found in.
 | Kind | Foes | Weight | `band.settledPct` | `band.rounds` |
 |---|---|---|---|---|
 | untangle | 2 or 3 | 2.0 to 3.2 | 90 to 100 | 3 to 5 |
-| knotty | one knotty archetype plus 1 or 2 | 3.5 to 4.7 | 80 to 98 | 6 to 8 |
-| Snarl | the Snarl plus one tier 1 | Snarl + 1.0 | 65 to 92 | 9 to 12 |
+| knotty | one knotty archetype plus 1 or 2 | 3.5 to 4.7 | 80 to 100 | 6 to 8 |
+| Snarl | the Snarl plus one tier 1 | Snarl + 1.0 | 65 to 100 | 9 to 12 |
 
 Composition rules, each a test: never two Clingers together (each needs the *other* hero to coax it off); at most one
 `fuse` that is not tier 1; at most one Squall; no encounter with two foes that both apply `delay`. Safety: at the
@@ -429,6 +429,7 @@ Path skill (cost 3) to come round two or three times.
    names the idea: "Save up once. The big one was made for this."
 4. *Length.* The engine's pacing runs put a Snarl with a tier 1 beside it at 12 to 15 rounds. Start both at
    `scale: { tanglePct: 80, hitPct: 100 }` and move it by 10 at a time to land in 9 to 12.
+   Where they landed: The Long Quiet `{ tanglePct: 75, hitPct: 120 }`, The Unsaid `{ tanglePct: 70, hitPct: 140 }`.
 5. *If a gate fails:* change Gutter or Change the Subject by up to 30 points first, then move `firstAt` by one round, then
    lower the encounter level by 1. Never change the pattern of lantern rounds.
 
@@ -562,8 +563,9 @@ halves and Storied. Traits are **core trait ids only** (`tr-…`), because pack 
 list of 25 bases is in 6.7.
 
 - **Twins.** `ch7-twin-knobs` (North Doorknob, South Doorknob) and `ch8-twin-labels` (Label Reading Lost, Label Reading
-  Found). One half to each hero, linked by `twinOf`, granted once with the key `twin.<chapterId>` when the Snarl is
-  first settled, including a hero Fray was holding for. Never in a loot table, `keep: true`. They are `TwinDef`s in the
+  Found). One half to each hero, linked by `twinOf`, handed over once by a `give` beat in `ch7-tieup` and
+  `ch8-tieup`, after the star. The beat holds both halves with one `twinKey` (`twin.ch7`, `twin.ch8`); `rpg-save` deals one to each hero and links
+  them. The scene comes after the pull, so `rpg-story` grants the parcel itself, and `rpg-battle` must not grant a Twin when the Snarl settles. Never in a loot table, `keep: true`. They are `TwinDef`s in the
   pack's `twins`: the doorknobs `mods: [{ k: 'startTether', n: 1 }]`; the labels `mods: [{ k: 'markTurns', mark: 'listening', plus: 1 }]`.
 - **Trader.** `chN-trader` has three rows: one regional item (`large`, limit 1), 3 tumbled glass and 3 weathered plank (`small`, limit
   2); `rpg-expedition` adds the fourth, whatever the party is shortest of. Shells: a lamp-oil can at Winterline ("Mind the wick. That is
@@ -637,7 +639,6 @@ Chapter 9 leaves out Snarl, regroup and trader lines.
 | P1, P2, P6 | `rpg-content` | `conditions`, `pulls`, `twins`, and also `tending` and `traders`, in `ChapterPackInput`. The engine's `ChapterPack` has them all, and `index.pull(id)` | Spread them onto the result: `{ ...definePack(input), conditions, pulls, twins, tending, traders }` |
 | P3, P4, P8, P10 | `rpg-engine` | **Granted:** Knot ownership by count; `sameRound`; `callings` as a hard filter on a tagged drop; `LooseEndDef.params.fuseMoveId` (Clonk; Flap About, `mv-flap`, for False Alarm) | — |
 | P5 | `rpg-story` | `unsaid` beat with the rules in 4.6 | v1: skipped, chapter complete |
-| P7 | `rpg-save` | Twin halves granted by key on first settling a Snarl, as the Midwaters pack asks | put one `twin` drop of weight 100 in the Snarl's loot table |
 | P9 | `rpg-quests` | Tending read from the `tending` list and `chapter.tendingIds`; Far Line loot by the ids in 3.1 | the ids are listed in `README.md`; a one-line table in that feature |
 | P11 | `rpg-art-world` | `center-two-lanterns`, `center-paper-boat`, landmarks for the three regions (all marked later there) | the art kit's own fallbacks; no content changes |
 
@@ -678,15 +679,19 @@ NPC ids are `ch7-rowan` and so on; examples in this document shorten them to the
 | 7 | `asked-sorrel` | 1 | `ch7-s-perfect-hitch` | `ch7-tieup`, `ch9-tieup` (as `ch7:asked-sorrel`) |
 | 7 | `count` | 1 | `ch7-s-roll-call` | `ch7-plan` |
 | 7 | `favor-oil` | 1 | `ch7-s-oil` mixed | makes `ch7-q-stranger` available |
-| 7 | `stranger` | 1 | `ch7-q-stranger` | `ch7-tend-lantern` |
+| 7 | `stranger` | 1 after the first half, 2 after both | `ch7-q-stranger` | `ch7-tend-lantern` |
 | 7 | `way` | 1 both lanterns at dusk, 2 a line of small ones | `ch7-plan` Crossroads | `ch7-tieup`, `ch7-tend-lantern` |
 | 8 | `form` | 1 filled in, 2 walked past | `ch8-settle` Crossroads | `ch8-s-forms`, `ch8-tieup` |
 | 8 | `spoon`, `ladder`, `boot` | 1 | `ch8-s-pigeonholes` | `ch8-tend-shelves`, `ch8-tieup` |
 | 8 | `dill` | 1 | `ch8-s-small-lamp` | `ch8-plan`, `ch8-tend-shelves` |
 | 8 | `favor-label` | 1 | `ch8-s-labels` mixed | makes `ch8-q-unclaimed` available |
+| 8 | `unclaimed` | 1 after the first half, 2 after both | `ch8-q-unclaimed` | which half to play |
 | 8 | `way` | 1 read it aloud, 2 let it hold them out | `ch8-plan` Crossroads | `ch8-tieup` |
+| 9 | `chair` | 1 after the first half, 2 after both | `ch9-q-spare-chair` | which half to play |
 | 9 | `hale-word`, `hartley-word` | 1, 2, 3 | the two Word Between scenes | `ch9-word-back`, `ch9-tieup` |
 | 9 | `way` | 1 heroes first, 2 the old pair first | `ch9-word-back` Crossroads | `ch9-tieup`, `ch9-tend-porch` |
+
+With `sys-both-here` one run plays both halves of an errand, because a joint run completes the step for both partners.
 
 ### 5.3 Versions
 
@@ -941,7 +946,7 @@ The pack supplies ids and text. Features grant and post; this pack never names a
 | Untangling, knotty, Snarl, scene, Kettle | engine XP (10, 20, 60, 8, 5; +25 percent when both took part) | `rpg.finishRun` |
 | Pool scene, clean or better | 2 materials or 1 ingredient in a `give` | scene bundle |
 | Side errand | 20 or 30 XP and one material bundle | quest `give` |
-| First settling of each Snarl | a Twin pair | 4.9, once |
+| Tie-up of chapters 7 and 8 | a Twin pair | `rpg-story`, once, from the `give` beat (4.9) |
 | Chapter 8, expedition 3 finale | each hero's found thing | `ch8-loot-found` |
 | Chapter tied | milestone `chapter.chN`; joint-act half per partner who pulled | `rpg-story` |
 | Finale | milestone `finale`; Tending, Far Lines and Storied recipes open | `rpg-save` phase change |
@@ -1013,7 +1018,8 @@ no fuss."; star named (weight 2). **Nothing about the unsaid pages is ever poste
 11. All 36 condition pairs pass the foul gate; each `desc` matches its data (checked by hand, one line each).
 12. No `give`, table, quest or recipe contains currency; every Storied recipe is two-key and only offered once chapter 9 is
     tied.
-13. Each chapter is at most 40 KB gzipped and loads as its own lazy chunk; chapter 7 plays offline after one visit.
+13. Each chapter is at most 40 KB gzipped and the three load together as one lazy chunk, because the registry reads one file per pack; chapter 7 plays offline
+    after one visit.
 14. **Human reading, done aloud by someone who did not write it:** no character states the theme; no line assumes marriage,
     children, a shared home, religion, alcohol, income or ability; Hale, Hartley and both heroes have no pronouns; chapter 7
     is tender rather than sad.
@@ -1100,3 +1106,6 @@ For anyone who built from an earlier version of this file. No id, name, foe list
 4. Regroup, invitations, feed, recap, Yarn and Tending moved from `lines` to their typed fields.
 5. The holder Snarl `ch9-old-knot` is gone; the pull is in `pulls`. Twins are `TwinDef`s.
 6. New: full text for the five Crossroads and three pulls (6.5). Later parts of section 6 moved down by one number.
+7. Corrected to what was built: the Twins come in the tie-up (4.9, 7; P7 is gone), the bands end at 100 percent (4.3), the final scale of both
+   Snarls (4.8), and an errand in two halves counts to 2 (5.2).
+8. `ch8` sets `chapter.unsaid.later` and `ch9` sets `chapter.finale.latePaw`, for the "Always open" row of `rpg-quests`.

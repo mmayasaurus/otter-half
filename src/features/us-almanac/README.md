@@ -40,11 +40,9 @@ happen once however many phones notice.
 ## Good to know
 
 - The date editor holds only what this person changed (`DateEdits`) and lays it over the live date, so two people can change
-  different fields of one date. The kit still sends every plain field, so an edit queued offline can put back a field the
-  partner changed meanwhile: `docs/requests/us-almanac--key-date-patch.md`.
-- Nothing is said about a partner's clock until their phone has stored its zone. `TwoSkies` would show this phone's time under
-  their name, so it stays away until then: `docs/requests/us-almanac--unknown-partner-zone.md`.
-- `useIgnoreDoubleTap` keeps the second tap of a double tap from answering the next setup step, or from opening the date editor
+  different fields of one date. The kit then sends only the fields that differ from what is stored.
+- Nothing is said about a partner's clock until their phone has stored its zone (`timeForBoth().theirsKnown`).
+- `useJustShown` keeps the second tap of a double tap from answering the next setup step, or from pressing something on the page
   after the last one.
 - A linked milestone is scrolled to once, after the celebration card has taken its room.
 - `parts/narrow.ts` holds the classes for text at 200%.

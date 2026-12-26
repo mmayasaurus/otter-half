@@ -109,6 +109,10 @@ describe('hints and warmth', () => {
     const tiny = smallDictionary({ words: ['bave'], common: ['bade', 'cave'], familiar: ['cade'] });
     expect(ladderHint(tiny, ladderDistances(tiny, 'cave'), 'bade')).toBe('cade');
   });
+  it('and for any plain word before a form of a denied one', () => {
+    const tiny = smallDictionary({ words: ['bags', 'zogs', 'zags'], common: ['bogs'], denied: ['bag'] });
+    expect(ladderHint(tiny, ladderDistances(tiny, 'bogs'), 'zags')).toBe('zogs');
+  });
   it('helps from a rung no dictionary lists', () => {
     expect(distances.has('hild')).toBe(false);
     const hint = ladderHint(dict, distances, 'hild')!;

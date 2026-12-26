@@ -62,7 +62,9 @@ export function SplashRunner({ id, seed, ease, zero, hold = false, introExtra, s
   useEffect(() => {
     calls.current = { onStage, onProgress, onDone };
   });
-  useEffect(() => calls.current.onStage?.(stage), [stage]);
+  useEffect(() => {
+    calls.current.onStage?.(stage);
+  }, [stage]);
 
   const begin = useCallback((at: number) => {
     run.current.zero = at;

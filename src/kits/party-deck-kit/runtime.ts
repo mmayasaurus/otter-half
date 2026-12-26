@@ -34,7 +34,7 @@ export const RuntimeContext = createContext<Runtime | null>(null);
 export function celebrateTide(def: { id: string; title: string }, cycle: number): void {
   const feature = moduleOf(def.id);
   const key = `party-deck-kit:done:${def.id}:${cycle}`;
-  void rewards.grant({ feature, reason: 'party.deck-complete', xp: 10, key });
+  void rewards.grant({ feature, reason: `Finished the ${def.title} deck`, xp: 10, key });
   void activity.post({ feature, text: `finished the ${def.title} deck`, icon: '🌊', together: true, link: link(feature, '/'), key });
 }
 

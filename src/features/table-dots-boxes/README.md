@@ -46,6 +46,11 @@ The module writes nothing itself. Saving, notices, rewards, the feed and the hea
 - **The reward floor.** A match pays when each side made 8 moves. The kit plays a forced last line by itself and does not
   count it, and a Scoop counts as one, so a full Small pool game can end with 7 for one side: 2 of 300 simulated games.
   Request: `docs/requests/table-dots-boxes--commit-floor.md`.
+- At 360 by 640 the shell's two offline bars together cover the lower edge of the Scoop row while a move is held.
+- `pools.css` hides the app's focus outline on the grid's hit buttons, which draw their own ring. It can go once the board
+  kit does that: `docs/requests/table-dots-boxes--edge-focus.md`.
+- Not tried on a real phone: thumbs on the 43 px diamonds, the sound of a long Scoop, Surge's thinking time (84 ms at most
+  per move in simulation on the build machine).
 
 ## Later, in this order
 

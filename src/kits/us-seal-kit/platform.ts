@@ -51,18 +51,10 @@ export function useSynced(collection: string): boolean {
   return useSyncExternalStore(watch, () => sync().isCurrent(collection));
 }
 
-/** GET /api/time, the server's clock. The SDK has no public call for it (docs/requests/us-seal-kit--clock-jump.md). */
-async function serverTime(): Promise<number | null> {
-  if (typeof window === 'undefined' || navigator.onLine === false) return null;
-  const base = String(import.meta.env?.VITE_API_URL ?? '').replace(/\/+$/, '');
-  const res = await fetch(`${base}/api/time`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) });
-  const at = res.ok ? ((await res.json()) as { now?: unknown }).now : null;
-  return typeof at === 'number' ? at : null;
-}
-
 let gateClock: GateClock | undefined;
 const gate = (): GateClock => (gateClock ??= createGateClock({
-  wall: () => Date.now(), mono: () => performance.now(), estimate: () => now(), ask: serverTime,
+  wall: () => Date.now(), mono: () => performance.now(), estimate: () => now(),
+  ask: async () => connection.syncClock(), // async, so that anything it throws counts as "no answer"
 }));
 
 /** Server time for judging "has the moment come?": unlike now(), it does not follow a phone clock that is moved. */

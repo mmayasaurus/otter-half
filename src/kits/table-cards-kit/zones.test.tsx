@@ -41,6 +41,27 @@ describe('hidden cards', () => {
 });
 
 describe('Pile', () => {
+  it.each([{ disabled: true }, { onTap: undefined }])('keeps the keyboard where it was when a tap switches it off (%o)', (off) => {
+    const onTap = vi.fn();
+    const props = { label: 'Stock', faceDown: true, count: 31, action: 'Draw', onTap };
+    const { host, render } = mount(<Pile {...props} />);
+    const el = host.querySelector('button')!;
+    const matches = el.matches.bind(el);
+    Object.assign(el, { matches: (q: string) => q === ':focus-visible' || matches(q) }); // no pointer here: a browser would say yes
+    act(() => el.focus());
+    render(<Pile {...props} {...off} />);
+    expect(document.activeElement).toBe(el);
+    expect(el.disabled).toBe(false);
+    expect(el.getAttribute('aria-disabled')).toBe('true');
+    click(el);
+    expect(onTap).not.toHaveBeenCalled();
+    render(<Pile {...props} />);
+    expect(document.activeElement).toBe(el);
+    expect(el.getAttribute('aria-disabled')).toBeNull();
+    render(<Pile {...props} {...off} />);
+    act(() => el.blur());
+    expect(host.querySelector('button:not([disabled])')).toBeNull();
+  });
   it('says what it holds and what a tap does', () => {
     const onTap = vi.fn();
     const { host, render } = mount(<Pile label="Stock" faceDown count={31} action="Draw" onTap={onTap} />);

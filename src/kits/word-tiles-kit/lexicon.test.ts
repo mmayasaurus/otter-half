@@ -99,6 +99,8 @@ describe('with the real dictionaries', () => {
     const plain = all.filter((w) => /[^s]s$/.test(w) && core.isDenied(w.slice(0, -1)) && !lex.isFamiliar!(w));
     expect(plain.length).toBeGreaterThan(20);
     expect(plain.filter((w) => !lex.isDenied!(w))).toEqual([]);
+    // A look-alike of a denied word is an ordinary word, and the otter may play it.
+    expect(['spices', 'spiced', 'hives', 'heroines'].filter((w) => !core.has(w) || lex.isDenied!(w))).toEqual([]);
     // Suggestions lose only a sliver of the dictionary, and `has` is untouched: people may play them all.
     expect(all.filter((w) => lex.isDenied!(w)).length).toBeLessThan(all.length / 100);
     expect(all.filter((w) => !lex.has(w))).toEqual([]);

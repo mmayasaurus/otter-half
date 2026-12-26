@@ -1,5 +1,5 @@
 // Adding and changing a plan (spec 3.5, 4.4, 4.8). The rules live in logic/form.ts; this is the form.
-import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Button, Card, Chip, PartnerGate, Screen, SegmentedControl, Skeleton, Switch, TextArea, TextField, confirmDialog, toast } from '@/core/ui';
 import { haptics, sfx } from '@/core/fx';
 import { now } from '@/core/sdk';
@@ -7,22 +7,24 @@ import { useNav } from '@/core/nav';
 import { RefChip, WhoChips } from '@/kits/us-common-kit';
 import { RepeatPicker } from '@/kits/us-plan-kit';
 import {
-  DRESS_MAX, HINT_MAX, NOTES_MAX, PLACE_MAX, REMIND_MAX, TITLE_MAX, isWrapped, parseOccId, routes,
+  DRESS_MAX, HINT_MAX, NOTES_MAX, PLACE_MAX, REMIND_MAX, TITLE_MAX, isWrapped, occRoute, parseOccId, routes,
   type EventFields, type EventKind, type LocalDay, type Occ, type Row, type CalEvent, type Rule, type Scope, type SurprisePlan, type UsRef,
 } from '../model';
-import { ADDED, OUTCOME, fill, pick, remindLabel } from '../content/copy';
+import { ADDED, EDITOR, OUTCOME, fill, pick, remindLabel } from '../content/copy';
 import { DRESS_CHIPS, HINT_EXAMPLES } from '../content/surprise';
 import { buildOcc, normalizeSeries } from '../logic/expand';
 import {
   ENDS_TOO_SOON, checkForm, formOf, formOfHandoff, formOfPlan, offsets, sameForm, toEvent, toFace, toFields, toPlan, toggleRemind, withAllDay, withDay, withEnd, withEndDay,
   withKind, withStart, withWrap, type Form, type FormCtx,
 } from '../logic/form';
+import { nameOf } from '../logic/face';
 import { apartLine, dayText, shortWhen, wallAt } from '../logic/time';
-import { addIdea, createEvent, previewSeries, removeEvent, saveOneOff, saveSeries, saveThisOne } from '../data/store';
+import { addIdea, createEvent, previewSeries, removeEvent, restoreEvent, restoreOcc, saveOneOff, saveSeries, saveThisOne } from '../data/store';
 import { createSurprise, removeSurprise, saveSurprise } from '../data/surprise';
 import { background } from '../data/core';
 import { useCalendar, useDefaultRemind, useOcc, type Calendar } from '../data/hooks';
 import { ClockField, DayField } from '../ui/fields';
+import { useLeave } from '../ui/leave';
 import { PlaceholderFace } from '../ui/SurpriseCard';
 import { Gone } from './EventDetail';
 
@@ -73,27 +75,43 @@ function startOf(c: Calendar, ctx: FormCtx, q: URLSearchParams, intake: Intake |
   return { form: q.get('surprise') === '1' && c.partner ? withWrap(form, true) : form, job: { type: 'create' } };
 }
 
+/** What became of the plan while its editor was open. */
+type Fate = 'here' | 'removed' | 'moved';
+
 export function EditEvent({ eventId, occDay, scope, onSaved }: { eventId: string; occDay: LocalDay | null; scope: Scope; onSaved(day: LocalDay): void }): ReactElement {
   const c = useCalendar();
   const ctx = useFormCtx();
   const found = useOcc(eventId, occDay);
-  const ev = c.events.find((e) => e.id === eventId);
+  // The editor keeps what it opened with. My partner may move or remove the plan meanwhile; my words stay on screen.
+  const opened = useRef<{ form: Form; job: Job; title: string } | null>(null);
+  if (!opened.current && found.status === 'found') opened.current = jobOf(c, ctx, found.occ, scope);
+  if (opened.current) {
+    const fate: Fate = found.status === 'removed' || found.status === 'missing' ? 'removed' : found.status === 'redirect' && opened.current.job.type !== 'one-off' ? 'moved' : 'here';
+    return <Editor title={opened.current.title} start={opened.current.form} job={opened.current.job} ctx={ctx} fate={fate} onSaved={onSaved} />;
+  }
   if (found.status === 'loading') return <Waiting title="Change plan" />;
   if (found.status === 'redirect') return <Forward to={`${found.path}/edit?scope=${scope}`} />;
-  if (found.status !== 'found' || !ev) return <Gone />;
-  const { occ } = found;
-  const go = (form: Form, job: Job, title = 'Change plan'): ReactElement => <Editor key={`${occ.key}.${scope}`} title={title} start={form} job={job} ctx={ctx} onSaved={onSaved} />;
+  // The plan's own page says that it is gone, and can bring it back.
+  if (found.status === 'removed') return <Forward to={routes.event(eventId, occDay)} />;
+  return <Gone />;
+}
+
+function jobOf(c: Calendar, ctx: FormCtx, occ: Occ, scope: Scope): { form: Form; job: Job; title: string } | null {
+  const ev = c.events.find((e) => e.id === occ.eventId);
+  if (!ev) return null;
   if (isWrapped(occ)) {
-    const plan = c.plans.get(eventId);
-    return plan && occ.surprise!.by === c.me.id ? go(formOfPlan(plan, occ, ctx), { type: 'surprise', occ, plan }, 'Change the surprise') : <Gone />;
+    const plan = c.plans.get(occ.eventId);
+    return plan && occ.surprise!.by === c.me.id ? { form: formOfPlan(plan, occ, ctx), job: { type: 'surprise', occ, plan }, title: 'Change the surprise' } : null;
   }
-  if (occ.occDay === null) return go(formOf(occ, null, ctx), { type: 'one-off', occ });
+  if (occ.occDay === null) return { form: formOf(occ, null, ctx), job: { type: 'one-off', occ }, title: 'Change plan' };
+  const base = buildOcc(ev, occ.occDay);
   if (scope === 'all') {
-    const base = buildOcc(ev, occ.occDay);
-    return go(formOf(base, ev.data.repeat ?? null, ctx), { type: 'series', ev, occDay: occ.occDay }, ev.data.day < c.today ? 'Change every one from now on' : 'Change every one');
+    return {
+      form: formOf(base, ev.data.repeat ?? null, ctx), job: { type: 'series', ev, occDay: occ.occDay },
+      title: ev.data.day < c.today ? 'Change every one from now on' : 'Change every one',
+    };
   }
-  const series = toFields(formOf(buildOcc(ev, occ.occDay), null, ctx));
-  return go(formOf(occ, null, ctx), { type: 'this-one', occ: occ as Occ & { occDay: LocalDay }, series }, `Just ${dayText(occ.day, c.today)}`);
+  return { form: formOf(occ, null, ctx), job: { type: 'this-one', occ: occ as Occ & { occDay: LocalDay }, series: toFields(formOf(base, null, ctx)) }, title: `Just ${dayText(occ.day, c.today)}` };
 }
 
 function Forward({ to }: { to: string }): ReactElement {
@@ -103,13 +121,18 @@ function Forward({ to }: { to: string }): ReactElement {
 }
 const Waiting = ({ title }: { title: string }): ReactElement => <Screen title={title}><Skeleton className="h-40 rounded-card" /></Screen>;
 
+/** What a save leaves to do: the day to show, a plan to open, a line to say. */
+interface Saved { day: LocalDay; open?: string; line?: string; undo?: () => void }
+
 const KINDS: { value: EventKind; label: string; icon?: string }[] = [
   { value: 'plain', label: 'Plain' }, { value: 'date', label: 'Date night', icon: '🌙' }, { value: 'trip', label: 'Trip', icon: '🧳' },
 ];
 
-function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; start: Form; job: Job; ctx: FormCtx; onSaved(day: LocalDay): void }): ReactElement {
+function Editor({ title, start: initial, job, ctx, fate = 'here', onSaved }: {
+  title: string; start: Form; job: Job; ctx: FormCtx; fate?: Fate; onSaved(day: LocalDay): void;
+}): ReactElement {
   const c = useCalendar();
-  const nav = useNav();
+  const go = useLeave();
   // What the form opened with: a change that arrives while I type must not count as mine.
   const [first] = useState(initial);
   const [opened] = useState(job);
@@ -127,31 +150,50 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
   const isNew = opened.type === 'create';
   const showEnd = ending || f.kind === 'trip';
 
+  const upTo = opened.type === 'create' ? routes.day((first.day || c.today) as LocalDay) : opened.type === 'series' ? routes.event(opened.ev.id, opened.occDay) : occRoute(opened.occ);
   const leave = (): void => {
-    if (untouched) return nav.back();
+    if (untouched) return go.back(upTo);
     void confirmDialog({ title: 'Leave without saving?', confirmLabel: 'Leave', cancelLabel: 'Keep editing' }).then((yes) => {
-      if (yes) nav.back();
+      if (yes) go.back(upTo);
     });
   };
 
+  // One tap, one plan. The ref answers a second tap before React has drawn the first one.
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
   const submit = async (): Promise<void> => {
-    if (problem) return;
-    const done = await write();
+    if (problem || saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    let done: Saved | null = null;
+    try {
+      done = await write();
+    } finally {
+      // Once it is saved this screen is on its way out, and stays closed for further taps.
+      if (!done) {
+        saving.current = false;
+        setBusy(false);
+      }
+    }
     if (!done) return;
     sfx.play('place');
     haptics.light();
     onSaved(done.day);
-    if (done.open) nav.go(done.open, { replace: true });
-    else nav.back();
+    if (done.open) go.backTo(done.open);
+    else go.back(routes.day(done.day));
     if (done.line) toast(done.line, { icon: '🗓️', key: 'us-calendar.added', duration: 6000, ...(done.undo ? { action: { label: 'Undo', onClick: done.undo } } : {}) });
   };
 
-  const write = async (): Promise<{ day: LocalDay; open?: string; line?: string; undo?: () => void } | null> => {
+  const write = async (): Promise<Saved | null> => {
     // A rhythm that does not include the chosen day starts on its first real day.
     const shaped = f.repeat && opened.type !== 'series' ? normalizeSeries(f.day as LocalDay, f.endDay, f.repeat) : null;
     const form: Form = shaped ? { ...f, day: shaped.day, endDay: shaped.endDay, repeat: shaped.repeat } : f;
     const before = toFields(first);
     const after = toFields(form);
+    if (fate !== 'here' && opened.type !== 'create') {
+      const back = bringBack(after, form);
+      if (back) return back;
+    }
     switch (opened.type) {
       case 'create': {
         const when = shortWhen({ allDay: after.allDay, day: after.day, endDay: after.endDay ?? after.day, start: after.start ?? undefined }, c.today);
@@ -166,16 +208,18 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
         return { day: after.day, line: fill(pick(ADDED.one, id), { when }), undo: () => void removeEvent(id, c) };
       }
       case 'one-off':
-        saveOneOff(opened.occ, before, after, form.repeat);
+        saveOneOff(opened.occ, before, after, form.repeat, c);
         return { day: after.day, ...(form.repeat ? { open: routes.event(opened.occ.eventId, after.day) } : {}) };
       case 'this-one':
-        saveThisOne(opened.occ, opened.series, before, after);
+        saveThisOne(opened.occ, opened.series, before, after, c);
         return { day: after.day };
       case 'surprise':
         saveSurprise(opened.occ, toPlan(form, opened.plan.from), toFace(form), c);
         return { day: after.day };
       case 'series': {
-        const { ev, occDay } = opened;
+        const { occDay } = opened;
+        // My partner may have changed the series since: what I did not touch stays theirs.
+        const ev = c.events.find((e) => e.id === opened.ev.id) ?? opened.ev;
         const { plan, drops } = previewSeries(ev, occDay, after, form.repeat, c.exceptions, c.today);
         if (plan.mode === 'empty') {
           toast(ENDS_TOO_SOON, { tone: 'warn' });
@@ -192,16 +236,39 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
     }
   };
 
+  /** Saving a plan that went away under the form. Null when it is simply back and the save can go on as usual. */
+  const bringBack = (after: EventFields, form: Form): Saved | null => {
+    const asNew = (): Saved => {
+      const id = createEvent(toEvent(form, { repeat: form.repeat }));
+      return { day: after.day, open: routes.event(id, form.repeat ? after.day : null) };
+    };
+    if (opened.type === 'create') return null;
+    if (opened.type === 'surprise') {
+      // Its secret half went with it, so it is wrapped up again from what is on screen.
+      background('wrapping it up again', createSurprise({ ...opened.plan, ...toPlan(form, opened.plan.from) }, toFace(form), c));
+      return { day: after.day };
+    }
+    const id = opened.type === 'series' ? opened.ev.id : opened.occ.eventId;
+    const ev = c.events.find((e) => e.id === id);
+    if (fate === 'moved' || !ev) return asNew();
+    if (ev.data.deletedAt != null) restoreEvent(id);
+    if (opened.type !== 'one-off') restoreOcc(id, opened.type === 'series' ? opened.occDay : opened.occ.occDay);
+    return null;
+  };
+
   const keepAsIdea = (): void => {
-    if (!f.title.trim()) return;
+    if (!f.title.trim() || saving.current) return;
+    saving.current = true;
     if (opened.type === 'create' && !opened.ideaId) {
       addIdea({ title: f.title.trim(), emoji: f.emoji, note: f.notes.trim().slice(0, 280), who: f.who === 'both' ? null : f.who, from: opened.from }, c);
     }
     sfx.play('pop');
-    nav.back();
+    go.back(routes.someday);
     toast(ADDED.idea, { icon: '🫙', key: 'us-calendar.idea' });
   };
 
+  const goneId = opened.type === 'create' ? '' : opened.type === 'series' ? opened.ev.id : opened.occ.eventId;
+  const goneBy = nameOf(c.events.find((e) => e.id === goneId)?.data.deletedBy ?? c.partner?.id ?? '', c.me, c.partner);
   const apart = f.day && !f.allDay ? apartLine({ allDay: false, day: f.day, start: f.start, tz: f.tz }, c.apart) : null;
   const placeOf = (id: string, tz: string): string => c.profile.places[id]?.label || tz.split('/').pop()!.replaceAll('_', ' ');
 
@@ -211,11 +278,19 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
       footer={(
         <div>
           {problem && <p className="pb-1.5 text-center text-sm text-ink-2">{problem.reason}</p>}
-          <Button block disabled={problem !== null} onClick={() => background('saving a plan', submit())}>{isNew ? (wrapped ? 'Wrap it up' : 'Add to calendar') : 'Save'}</Button>
+          <Button block loading={busy} disabled={problem !== null} onClick={() => background('saving a plan', submit())}>
+            {isNew ? (wrapped ? 'Wrap it up' : 'Add to calendar') : fate === 'removed' ? EDITOR.putBack : fate === 'moved' ? EDITOR.ownPlan : 'Save'}
+          </Button>
         </div>
       )}
     >
       <div className="space-y-5">
+        {!busy && fate !== 'here' && (
+          <Card className="bg-accent-soft" role="status">
+            <p className="font-bold">{fate === 'moved' ? EDITOR.moved : fill(EDITOR.gone, { name: goneBy })}</p>
+            <p className="text-sm">{fate === 'moved' ? EDITOR.movedBody : EDITOR.goneBody}</p>
+          </Card>
+        )}
         {isNew && first.day === '' && !f.day && (
           <Card className="bg-accent-soft">
             <p className="mb-2 font-bold">No day yet. That's fine.</p>
@@ -283,11 +358,11 @@ function Editor({ title, start: initial, job, ctx, onSaved }: { title: string; s
           <Label>Reminders</Label>
           <div role="group" aria-label="Reminders" className="flex flex-wrap gap-2">
             {[...new Set([...offsets(f), ...f.remind])].sort((a, b) => a - b).map((m) => (
-              <Chip key={m} size="sm" selected={f.remind.includes(m)} disabled={!f.remind.includes(m) && f.remind.length >= REMIND_MAX} onClick={() => set(toggleRemind(f, m))}>{remindLabel(m, f.allDay)}</Chip>
+              <Chip key={m} selected={f.remind.includes(m)} disabled={!f.remind.includes(m) && f.remind.length >= REMIND_MAX} onClick={() => set(toggleRemind(f, m))}>{remindLabel(m, f.allDay)}</Chip>
             ))}
           </div>
           {f.remind.length > 0 && c.partner && !wrapped && (
-            <div className="mt-3"><Label>Remind</Label><WhoChips label="Remind" size="sm" value={f.remindWho ?? f.who} onChange={(who) => set({ ...f, remindWho: who === f.who ? null : who })} /></div>
+            <div className="mt-3"><Label>Remind</Label><WhoChips label="Remind" value={f.remindWho ?? f.who} onChange={(who) => set({ ...f, remindWho: who === f.who ? null : who })} /></div>
           )}
         </div>
         <TextArea label="Notes" optional value={f.notes} onChange={(notes) => set({ ...f, notes })} maxLength={NOTES_MAX} minRows={3} />
@@ -315,7 +390,7 @@ function WrapFields({ f, set, error }: { f: Form; set(f: Form): void; error?: st
     <Card variant="outline" className="space-y-4">
       <h2 className="font-display text-xl">What {partner?.name ?? 'your partner'} sees</h2>
       <SegmentedControl<'hours' | 'day'>
-        label="Keep free" block size="sm" value={w.keep} onChange={(keep) => change({ keep })} options={[{ value: 'hours', label: 'These hours' }, { value: 'day', label: 'The whole day' }]}
+        label="Keep free" block size="sm" value={w.keep} onChange={(keep) => change({ keep, chosen: true })} options={[{ value: 'hours', label: 'These hours' }, { value: 'day', label: f.endDay && !f.overnight ? 'These days' : 'The whole day' }]}
       />
       {w.keep === 'hours' && (
         <div className="flex gap-3">
@@ -326,7 +401,7 @@ function WrapFields({ f, set, error }: { f: Form; set(f: Form): void; error?: st
       <div>
         <TextField label="Dress" optional value={w.dress} onChange={(dress) => change({ dress })} maxLength={DRESS_MAX} />
         <div className="scrollbar-none -mx-1 mt-2 flex gap-1.5 overflow-x-auto px-1 pb-1">
-          {DRESS_CHIPS.map((d) => <Chip key={d} size="sm" selected={w.dress === d} onClick={() => change({ dress: w.dress === d ? '' : d })}>{d}</Chip>)}
+          {DRESS_CHIPS.map((d) => <Chip key={d} selected={w.dress === d} onClick={() => change({ dress: w.dress === d ? '' : d })}>{d}</Chip>)}
         </div>
       </div>
       <TextField label="Hint" optional value={w.hint} onChange={(v) => change({ hint: v })} maxLength={HINT_MAX} placeholder={hint} />

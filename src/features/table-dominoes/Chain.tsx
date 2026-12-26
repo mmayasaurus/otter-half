@@ -73,26 +73,31 @@ export function Chain({ s, f, W, H, ghost, wanted, chosen, live, hintEnd, grey, 
   const e = ends(s);
   const marker = (end: End): ReactElement | null => {
     if (!f || !px || !e || ghost?.end === end) return null;
-    const at = markerAt(px(f.slots[end]), W, tall);
+    const slot = px(f.slots[end]);
+    const at = markerAt(slot, W, tall);
     const n = end === 'L' ? e[0] : e[1];
     const calls = wanted.includes(end);
-    const size = Math.max(22, Math.min(28, u + 4));
+    const size = Math.max(22, Math.min(28, u + 2));
+    // the tap box is moved inside a low table; the chip stays on the slot, off its neighbours
+    const chip = markerAt(slot, W, tall, size);
     return (
       <button
         key={end} type="button" data-end={end} aria-label={`${TEXT.end(end, n)}${calls ? TEXT.endFits : ''}`} onClick={() => onEnd(end)}
         className="absolute flex touch-manipulation items-center justify-center rounded-pill"
         style={{ width: MARKER, height: MARKER, left: at.x - MARKER / 2, top: at.y - MARKER / 2 }}
       >
-        {calls && <span aria-hidden="true" className={cx('absolute rounded-lg border-2 border-dashed border-primary bg-primary-soft', !still && 'animate-pulse')} style={{ inset: Math.max(0, (MARKER - size - 16) / 2) }} />}
-        <span
-          className={cx(
-            'nums relative flex items-center justify-center rounded-pill border-2 text-base leading-none font-extrabold transition-colors',
-            grey ? 'border-line-strong bg-surface-2 text-ink-2' : calls ? 'border-primary bg-primary text-primary-ink' : 'border-primary bg-surface text-ink',
-            hintEnd === end && 'ring-3 ring-pearl',
-          )}
-          style={{ width: size, height: size }}
-        >
-          {n}
+        <span className="relative flex items-center justify-center" style={{ transform: `translate(${chip.x - at.x}px, ${chip.y - at.y}px)` }}>
+          {calls && <span aria-hidden="true" className={cx('absolute rounded-lg border-2 border-dashed border-primary bg-primary-soft', !still && 'animate-pulse')} style={{ inset: -5 }} />}
+          <span
+            className={cx(
+              'nums relative flex items-center justify-center rounded-pill border-2 text-base leading-none font-extrabold transition-colors',
+              grey ? 'border-line-strong bg-surface-2 text-ink-2' : calls ? 'border-primary bg-primary text-primary-ink' : 'border-primary bg-surface text-ink',
+              hintEnd === end && 'ring-3 ring-pearl',
+            )}
+            style={{ width: size, height: size }}
+          >
+            {n}
+          </span>
         </span>
       </button>
     );

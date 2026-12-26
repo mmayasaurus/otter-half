@@ -104,7 +104,7 @@ function Tier({ level, ...p }: TabProps & { level: KnackLevel }): JSX.Element {
   const shell = (children: JSX.Element): JSX.Element => <section data-tier={tier} data-state={state}>{head}{children}</section>;
   if (state === 'no-pair' || !myHero || !theirHero || !camp || !partner) {
     return shell(chosen ? <KnackCard id={chosen} note={say(KNACKS.bothHave)} /> : (
-      <Card variant="outline"><p className="font-bold">{say(KNACKS.noPair)}</p><p className="mt-1 text-sm text-ink-2">{say(KNACKS.noPairBody)}</p></Card>
+      <Card variant="outline"><p className="font-bold">{say(KNACKS.noPair)}</p>{tier === 1 && <p className="mt-1 text-sm text-ink-2">{say(KNACKS.noPairBody)}</p>}</Card>
     ));
   }
   const offer = offerFor(c, { id: me.id, calling: myHero.calling }, { id: partner.id, calling: theirHero.calling }, tier, camp.seed);

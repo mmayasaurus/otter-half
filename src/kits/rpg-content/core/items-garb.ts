@@ -15,11 +15,11 @@ export const garb = itemsOf('garb', [
   ['fine-work-gansey', 'Gansey for Fine Work', 'poise', 20, 'gansey-trim', 'quick-hands light-touch second-wind', 'Tight at the cuffs. Nothing left hanging where a rope could find it.', for_('whipcord')],
   ['brim-for-two', 'Brim Wide Enough for Two', 'ward', 23, 'brim-hat-mustard', 'shared-umbrella good-company sturdy-sitter', 'Rain comes off the edge in a neat circle around you both.'],
   ['mended-apron', 'Apron, Mended by Both', 'poise', 5, 'apron-coral', 'shared-umbrella', 'You can tell who did which side. You are both proud of your side.', storied('shared-umbrella')],
-  ['left-glove', 'The Left Glove', 'ward', 5, 'gansey-kelp', 'light-touch well-padded', 'Warm, well made, and only ever half the job.', half('gloves', 'a')],
-  ['right-glove', 'The Right Glove', 'ward', 5, 'gansey-coral', 'strong-back well-padded', 'It waves in case the other one is watching.', half('gloves', 'b')],
+  ['left-glove', 'The Left Glove', 'ward', 5, 'glove-kelp', 'light-touch well-padded', 'Warm, well made, and only ever half the job.', half('gloves', 'a')],
+  ['right-glove', 'The Right Glove', 'ward', 5, 'glove-coral', 'strong-back well-padded', 'It waves in case the other one is watching.', half('gloves', 'b')],
 ]);
 
-/** `rpg-art` has no glove yet, so the picture is a gansey in the glove's color. The words already say glove. */
+/** One shape draws both gloves, so the words say which is which. */
 export const garbLooks: Record<Id, string> = {
   'it-left-glove': 'A green knitted left glove with a neatly mended thumb.',
   'it-right-glove': 'A coral knitted right glove, palm up, as if about to wave.',

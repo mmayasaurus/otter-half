@@ -117,9 +117,9 @@ export function toPx(f: Fitted, W: number, H: number): (p: { x: number; y: numbe
 }
 
 export const MARKER = 48;
-/** Centre of an end marker: on its slot, but wholly inside the area. */
-export function markerAt(p: { x: number; y: number }, W: number, H: number): { x: number; y: number } {
-  const clamp = (v: number, max: number): number => Math.min(Math.max(v, MARKER / 2), Math.max(MARKER / 2, max - MARKER / 2));
+/** Centre of an end marker (or of its chip, which is smaller): on its slot, but wholly inside the area. */
+export function markerAt(p: { x: number; y: number }, W: number, H: number, size: number = MARKER): { x: number; y: number } {
+  const clamp = (v: number, max: number): number => Math.min(Math.max(v, size / 2), Math.max(size / 2, max - size / 2));
   return { x: clamp(p.x, W), y: clamp(p.y, H) };
 }
 

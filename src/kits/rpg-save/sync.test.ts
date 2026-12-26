@@ -7,7 +7,7 @@ import { RpgError } from './errors';
 import { ALDER, createFakeServer, itemSeed, makeKit, seedCampaign, settle } from './testing';
 import type { FakeServer, TestKit } from './testing';
 import type { Campaign, ReceiptDoc, SealDoc, YarnDoc } from './types';
-import { YARN_KINDS } from './yarnKinds';
+import { YARN_COUNTED, YARN_KINDS } from './yarnKinds';
 
 let s: FakeServer;
 let a: TestKit;
@@ -198,6 +198,9 @@ describe('background sync', () => {
   it('clears what is old, keeps every key that still protects something', async () => {
     const run = await a.rpg.openRun({ kind: 'scene', defId: 'x', origin: { free: true }, returnTo: '/' });
     await a.rpg.finishRun(run, { result: 'ok', bundle: { xp: 5 }, took: ['m-a', 'm-b'] });
+    await a.rpg.finishRun(await a.rpg.openRun({ kind: 'cache', defId: 'x', origin: { free: true }, returnTo: '/' }), { result: 'ok', bundle: {} });
+    const told = (): string[] => docs<YarnDoc>('yarn').map((y) => y.data.kind).filter((k) => k.startsWith('run.'));
+    expect(told().sort()).toEqual(['run.cache', 'run.scene']);
     await a.rpg.grant({ items: [itemSeed('fx-coat')] }, 'coat', { to: 'm-a' });
     const { uid } = a.read.items({ ownerId: 'm-a' })[0]!;
     await a.rpg.breakDown(uid);
@@ -208,12 +211,14 @@ describe('background sync', () => {
     s.put(COLLECTIONS.timers, 't-old', { v: 1, id: 't-old', ownerId: 'm-a', kind: 'errand', startedAt: 1, durationMs: 1, seedKey: 'x', payload: {}, status: 'claimed', claimed: { by: 'm-a', at: s.clock.now(), receiptKey: 'timer.t-old' } });
     await settle();
     await session(a);
-    expect(docs('runs')).toHaveLength(1);
+    expect(docs('runs')).toHaveLength(2);
+    expect(told()).toHaveLength(2);
     s.clock.advance(31 * DAY_MS);
     // Birch is away, so the half that is still open for them has to stay
     b.client.setOnline(false);
     await session(a);
     expect([docs('runs'), docs('seals'), docs('timers')]).toEqual([[], [], []]);
+    expect(told()).toEqual(['run.scene']);
     const left = Object.fromEntries(docs<ReceiptDoc>('receipts').map((r) => [r.id, r.data]));
     expect(left[`run.${run}`]).toMatchObject({ slim: true });
     expect(left['grant.coat']).toMatchObject({ slim: true });
@@ -230,10 +235,10 @@ describe('background sync', () => {
 
 describe('the Yarn', () => {
   it('writes only the keys its table lists', async () => {
-    const table = new Map(YARN_KINDS.map((k) => [k.kind, k.data]));
-    for (const [kind, result] of [['scene', 'ok'], ['camp', 'rested'], ['scene', 'regroup'], ['tieup', 'ok']] as const) {
+    const table = new Map([...YARN_KINDS, ...YARN_COUNTED].map((k) => [k.kind, k.data]));
+    for (const [kind, result] of [['scene', 'ok'], ['camp', 'rested'], ['scene', 'regroup'], ['tieup', 'ok'], ['trader', 'left'], ['cache', 'ok']] as const) {
       const id = await a.rpg.openRun({ kind, defId: 'x', origin: { free: true }, returnTo: '/' });
-      await a.rpg.finishRun(id, { result, bundle: {}, yarn: { band: 'clean' } });
+      await a.rpg.finishRun(id, { result, bundle: {}, ...(kind === 'trader' || kind === 'cache' ? {} : { yarn: { band: 'clean' } }) });
     }
     await a.rpg.grant({ xp: 4000, items: [itemSeed('fx-coat')] }, 'g');
     await a.rpg.gift(a.read.items({ ownerId: 'm-a' })[0]!.uid);

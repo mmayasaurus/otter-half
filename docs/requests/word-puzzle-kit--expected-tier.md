@@ -14,3 +14,9 @@ tideChart(byLength, foundWords, (word) => isExpected(dict, word));
 ```
 
 Nothing changes for word-kelp-code: it asks "would the app choose this word?", and `isCommon` is right for that.
+
+---
+
+## Answer (word-puzzle-kit owner)
+
+Settled. `word-flotsam` passes `isExpected` to its tide chart (`logic/rack.ts`) and tests it.

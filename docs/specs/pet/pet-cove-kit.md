@@ -136,8 +136,9 @@ export interface CareItem {
   kind: CareKind; schedule: Schedule; areaId?: string;
   launch?: DeepLink;
   share: ShareLevel; createdAt: ServerTime; pausedUntil?: LocalDay; archivedAt?: ServerTime;
+  pausedFrom?: LocalDay; pauses?: { from: LocalDay; until: LocalDay }[];   // + kept by the kit (4.11); a caller's values are ignored
   acceptedBy?: MemberId[];                                    // + raft-owned items: who has it on their list
-  per?: Record<MemberId, { tiny?: string; perDay?: number; pausedUntil?: LocalDay }>;   // + parallel sizes
+  per?: Record<MemberId, { tiny?: string; perDay?: number; pausedUntil?: LocalDay; pausedFrom?; pauses? }>;   // + parallel sizes
   prevIds?: string[];                                         // + ids this item had before a privacy change
 }
 export function saveCareItem(item: Omit<CareItem, 'id' | 'createdAt'> & { id?: string }): Promise<CareItem>;
@@ -150,6 +151,7 @@ export function completeCareItem(itemId: string, opts?: { tiny?: boolean; minute
 export function rhythm(entries: CareEntry[], item: CareItem, day: LocalDay, restDays?: ReadonlySet<LocalDay>): number; // pure, 0..1
 export type Bead = { day: LocalDay; state: 'done' | 'tiny' | 'rest' | 'open' };
 export function beadsFor(item: CareItem, entries: CareEntry[], day: LocalDay, days: number, restDays?: ReadonlySet<LocalDay>): Bead[]; // + pure
+export function pausedDays(item: CareItem, viewer: MemberId | undefined, from: LocalDay, to: LocalDay): Set<LocalDay>; // + pure; pass it as ctx.paused
 export function rhythmBeads(itemId: string, days?: number): Bead[];       // reads the cache; days default 14
 export function useRhythm(itemId: string): { score: number; label: string; beads: Bead[] };   // + loads history lazily
 export function RhythmString(props: { itemId: string; days?: number; size?: 'sm' | 'md'; showLabel?: boolean }): JSX.Element; // +
@@ -214,14 +216,17 @@ export function useShareDefault(cat: ShareCategory): [ShareLevel, (l: ShareLevel
 export function ShareDial(props: {
   value: ShareLevel; onChange(l: ShareLevel): void; category: ShareCategory;
   compact?: boolean; allow?: ShareLevel[];                                        // + default all three
+  hideUsual?: boolean;                                                            // + no "Make this my usual"
 }): JSX.Element;
 export function setSky(icon: SkyIcon | null): Promise<void>;                      // + shown until my local midnight
 export function useSky(memberId: MemberId): SkyIcon | undefined;                  // +
 export type Whereabouts =
-  | { state: 'home' } | { state: 'voyage'; until: ServerTime; label: string }
+  | { state: 'home' } | { state: 'voyage'; until: ServerTime; label: string; link?: DeepLink }   // link: only for useMyReturn
   | { state: 'resting' } | { state: 'asleep'; until?: ServerTime } | { state: 'sheltering' };
 export function useWhereabouts(memberId: MemberId): Whereabouts;
 export function setWhereabouts(w: Whereabouts): Promise<void>;                    // accepts home | voyage | asleep
+export function useMyReturn(): { label: string; until: ServerTime; link?: DeepLink } | null;   // + my finished voyage, until unpacked
+export function clearMyReturn(until: ServerTime): Promise<void>;                  // +
 export function whereaboutsLine(w: Whereabouts, otterName: string, seed: string): string;   // + status sentence
 export function useCovePresence(): void;
 export function usePartnerInCove(): boolean;                                      // + true or false; never a "last seen"
@@ -341,7 +346,7 @@ finished by the reconciler (4.14). Steps, in order, with `me` the signed-in memb
 1. **Clock.** `t = now()`, `D = day.key(t)`, week `W = weekOf(D)`, month shard `M = D.slice(0, 7)`.
    Await `ensureCove()` (loads the kit's collections from the local cache; milliseconds after first run).
 2. **Resolve the item.** If `refId` matches one of my care items (id or `prevIds`), fill gaps from it:
-   `label ??= item.title`, `share = shareFor(item)` (4.9), and reject with `CoveError('done-for-today')` when the
+   `label ??= item.title`, `share` = the more private of `shareFor(item)` (4.9) and `input.share`, and reject with `CoveError('done-for-today')` when the
    item's count for `D` already equals its target (schedule `anytime` has no target). Otherwise
    `share = input.share ?? shareDefault(categoryOf(kind))`.
 3. **Today so far.** From the cache: my live entries with `day === D`. `nToday` = their count,
@@ -573,7 +578,8 @@ Defaults (privacy-protective, remembered per category in my private doc): `goals
 `calm` me, `rest` me, `rituals` full.
 
 `shareFor(item)`: `mine` → always `me`; `mine-flagged` → `item.share` (`sky` or `full`); raft-owned modes →
-always `full`.
+always `full`. That is the most an entry of the item gives. A caller that asks `logCare` for less gets less: an entry
+at `me` still ticks my own row and leaves no trace on a raft item (not even `doneOn`), so my partner's row does not know.
 
 `setCareShare(entryId, level, label?)` (my entries only):
 
@@ -592,7 +598,8 @@ always `full`.
 | `sky` | Sky | "<Partner> sees a little sky over your otter. No words." |
 | `full` | Shown | "<Partner> can see this one." |
 
-When the value differs from the category default a text button appears: "Make this my usual for <category>".
+When the value differs from the category default a text button appears: "Make this my usual for <category>" (not with
+`hideUsual`, for modules that share piece by piece).
 Before pairing, `sky` and `full` still work and the helper reads "…once your partner joins."
 
 ### 4.10 Care items, `isDue` and Today
@@ -602,7 +609,7 @@ Before pairing, `sky` and `full` still work and the helper reads "…once your p
 | Mode | Owner | Item document | Who completes | Entry share |
 |---|---|---|---|---|
 | `mine` | me | private | me | `me` |
-| `mine-flagged` | me | private while `share` is `sky`; shared (revealed) at `full` | me | `sky` or `full` |
+| `mine-flagged` | me | private; at `full` also a card (below) | me | `sky` or `full` |
 | `parallel` | `raft` | shared | each partner, separately, at their own size (`per[me]`) | `full` |
 | `either` | `raft` | shared | one tick by either partner finishes it for both that day | `full` |
 | `side-by-side` | `raft` | shared | either marks it (`together: true`); the other may add a paw | `full` |
@@ -614,8 +621,15 @@ Before pairing, `sky` and `full` still work and the helper reads "…once your p
   Ignoring it changes nothing and shows nothing.
 - `archiveCareItem` on a raft-owned item removes me from `acceptedBy`; it sets `archivedAt` only when nobody is
   left. Entries are never deleted by archiving.
-- Privacy changes: private → shared uses `db.reveal`. Shared → private (for example `mine-flagged` at `full`
-  back to `mine`) deletes the shared doc and creates a private one with a new id, carrying `prevIds`.
+- **Cards.** A personal item is a private document at every level. At `full` the same batch writes
+  `cards/<item id>` with its owner, title, icon and module (and `archivedAt`, `prevIds` when set); lowering the level
+  deletes the card. The id stays, and neither direction needs the server. The tiny version, anchor, schedule, area,
+  launch and pauses never reach the partner's phone. There `useCareItems()` makes a read-only item from the card: mode
+  `mine-flagged`, share `full`, kind `goal`, schedule `anytime`.
+- Personal → raft-owned uses `db.reveal` and removes the card. Raft-owned → personal deletes the shared doc and creates a
+  private one with a new id, carrying `prevIds`.
+- Versions before the cards kept a shown item as one shared document. The owner's reconciler (4.14) moves it to a private
+  one with a new id and a card; until then `useCareItems()` on the partner's phone passes on no more than a card would.
 - Limits: title 1–60 characters, `tiny` and `anchor` up to 80, `icon` one emoji, at most 40 unarchived items per
   member (the save rejects with `CoveError('invalid')` beyond that).
 
@@ -679,7 +693,7 @@ partner earns Warmth only by adding their paw. For `either`, two offline ticks o
 `rhythm(entries, item, day, restDays?)` is exponential smoothing over opportunities with a half-life of 13:
 `α = 0.5^(1/13)` (about 0.948). Walk `d` from `start = max(creation day, day − 119)` to `day`, with `s = 0`:
 
-1. `d` in `restDays`, or before `pausedUntil` → skip (frozen).
+1. `d` in `restDays`, or a paused day that is not a done day → skip (frozen).
 2. `d` is a done day → `s = s·α + (1 − α)`.
 3. Else if `d` was a *passed opportunity* → `s = s·α`.
 4. Else skip. Today is never a passed opportunity.
@@ -707,6 +721,12 @@ state for an undone scheduled day. `RhythmString` draws a cord with a full shell
 bare cord, and an accessible summary ("9 of the last 14 days, 2 resting").
 
 `restDays` for my items comes from my `lowTide` and `rests`; the hooks build it.
+
+**Pauses.** A pause covers `pausedFrom` up to, not including, `pausedUntil`. `saveCareItem` sets `pausedFrom` to today when
+`pausedUntil` moves from absent or past to a later day, keeps it while the pause is extended, and moves a pause that is over
+or ended early to `pauses` (the last 10; ones that touch become one). For an older item without `pausedFrom` nothing before
+today counts as paused. The pure functions apply the item's current pause themselves and earlier ones only when they get
+`ctx.paused = pausedDays(…)`, as `useRhythm` and `rhythmBeads` do. A pause therefore costs nothing.
 
 ### 4.12 Ripples (later; contract fixed now)
 
@@ -742,6 +762,8 @@ Idempotent, serialised, safe to call any time. Runs after `ensureCove()`, after 
 4. Grant unpaid Tide Pool tiers for the current and previous week.
 5. Run `settleNight` for the two most recent night docs that hold two paws and are not `paid`.
 6. Call `setGrowth` when my computed tide days exceed the otter profile.
+7. Make personal items that an older version shared whole private again (4.10), each in one batch with `ifRev`, so two
+   phones of mine cannot both do it.
 
 ### 4.15 Undo
 
@@ -778,6 +800,10 @@ Stored on my member doc: `where` (`home` or `voyage`, written through `setWherea
 A partner whose Low Tide is hidden reads `home`; their otter simply looks cosy. Expiries are derived from
 timestamps; no write is needed when a voyage or a night ends.
 
+**Back with something.** `setWhereabouts` also notes a voyage in my private doc (`mine.back`). `useMyReturn()` gives that
+note once `until` has passed, until the module that owns the voyage calls `clearMyReturn(until)`. Going `home` before
+`until` drops it; going `home` afterwards keeps it. The partner's phone never has it.
+
 `useCovePresence()` calls `setPresence({ cove: true })` while mounted and clears it on unmount.
 `usePartnerInCove()` is `presence.online && (presence.state.cove === true || presence.at?.startsWith('pet-'))`.
 No kit export or component reads `lastSeen` or shows a finer location. The kit's README asks the shell (via a
@@ -813,7 +839,8 @@ All collections are prefixed `pet-cove-kit.`. Only the kit writes them.
 | Collection | Doc id | Shared or private | Written by | Write style |
 |---|---|---|---|---|
 | `care.<YYYY-MM>` | `newId()` | private at `me`, shared otherwise | the entry's author | batch `set`; `del` on undo; `reveal` on share change |
-| `items` | `newId()` | private for `mine` and `mine-flagged` at `sky`; else shared | owner; either partner for raft-owned | `set` / `merge`; `reveal` |
+| `items` | `newId()` | private for personal items; raft-owned shared | owner; either partner for raft-owned | `set` / `merge`; `reveal` |
+| `cards` | the item's id | shared; exists while the item is shown at `full` | the item's owner | `set`, `del`, with the item in one batch |
 | `days` | `<LocalDay>_<memberId>` | shared | that member only | `merge` then `inc n` |
 | `members` | `<memberId>` | shared | that member only | `merge`, `inc warmth`; `db.update` (compare-and-set) for `spendWarmth` |
 | `mine` | `<memberId>` | **private** | that member only | `set` with `private: true` on first write, then `merge` |
@@ -840,6 +867,9 @@ collections; features use the exports.
 interface CareDoc extends CareEntry {
   g: { w: number; o: number; s: number };   // warmth banked, overflow, shells actually granted (for undo)
 }
+
+// cards/<item id>
+interface ItemCard { owner: MemberId; title: string; icon: string; module: ModuleId; archivedAt?: ServerTime; prevIds?: string[] }
 
 // days/<day>_<memberId>
 interface DayMark {
@@ -871,6 +901,7 @@ interface MineState {
   quietCalls?: boolean; eveningHour?: number; tapToHold?: boolean;
   ripples?: { day: LocalDay; done: string[]; trio?: boolean };
   seen?: { raftNight?: LocalDay };
+  back?: { until: ServerTime; label: string; link?: DeepLink };   // my latest voyage, until unpacked
 }
 
 // weeks/<weekKey>
@@ -1216,3 +1247,7 @@ Corrections made in review, for anyone who has already built from this file.
 - 4.17: a sheltering otter uses pose `breathe`; `peek` is a later pose that renders as a plain float.
 - 3.7: the example passes the calm kit's `minutes` instead of rounding down again, and logs nothing when the exercise did not count.
 - Section 10: items 20 to 22 are new; the old item 20 is now 23.
+- 4.1, 4.9: `logCare({ share })` with an item's `refId` may ask for less than the item gives; before, the wish was ignored.
+- 4.10, 4.14, 5: personal items are always private; `cards` is new and is all a partner's phone gets of a shown one.
+- 4.11: a pause has a first day (`pausedFrom`, `pauses`); before, it froze everything back to the beginning.
+- 3.4, 4.16: `useMyReturn`, `clearMyReturn` and `ShareDial`'s `hideUsual` are new.

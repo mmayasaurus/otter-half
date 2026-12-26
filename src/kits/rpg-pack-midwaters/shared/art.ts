@@ -7,15 +7,16 @@ const cross = (shapes: string, tints: string): Id[] =>
 
 const numbered = (species: string): Id[] => species.split(' ').flatMap((s) => [1, 2, 3, 4].map((n) => `folk-${s}-${n}`));
 
-/** Drawn in v1, or listed by the art kits as planned: a planned id already draws a neutral picture. */
+/** Everything here is drawn. An id that is not here falls back to the thing's own id, which draws a neutral picture. */
 export const LISTED_ART: ReadonlySet<Id> = new Set([
   ...cross('oar boathook barrel-lid ladle block-hook', 'plain tarred painted seaworn'),
   ...cross('heaving-line', 'hemp tarred dyed'),
-  ...cross('windsock scarf gansey slicker apron cork-vest cloak brim-hat', 'oat kelp coral ink mustard trim'),
+  ...cross('windsock scarf gansey slicker apron cork-vest cloak brim-hat slipper', 'oat kelp coral ink mustard trim'),
   ...cross('lantern-pole pendant pin bell compass', 'brass pewter copper'),
+  ...cross('lamp', 'red green'),
   ...cross('letter pebble ticket jar', 'plain faded bright'),
-  ...numbered('urchin frog puffin gull crab newt seal angler'),
-  'le-ravels', 'le-left-behinds', 'le-murmurs', 'le-squalls', 'le-clingers', 'le-dawdles', 'le-reruns', 'le-tin-things',
+  ...numbered('urchin frog puffin gull crab newt seal angler turtle'),
+  'le-ravels', 'le-left-behinds', 'le-murmurs', 'le-squalls', 'le-clingers', 'le-dawdles', 'le-reruns', 'le-tin-things', 'le-left-behinds-leaf',
   'snarl-misfile', 'snarl-cold-shoulder', 'snarl-rut',
   'center-two-gifts', 'center-shared-blanket', 'center-two-mugs',
   'region-ledger-shoals', 'region-emberglass-springs', 'region-the-becalm',

@@ -50,7 +50,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, open, g
     await spell(a, 'save', 'wave');
     await expect(a.getByText('Already a stone. Step back instead.').first()).toBeVisible();
     await spell(a, 'save', 'savq');
-    await expect(a.getByText(/not in our dictionary|dictionary shrugs/i).first()).toBeVisible();
+    await expect(a.getByText(/not in our dictionary|dictionary shrugs|no sign of that one/i).first()).toBeVisible();
     await steps(a, 'Step 1 · par 3');
     await button(a, "Otter's ears: warmer or colder").tap();
     await a.waitForTimeout(1200);

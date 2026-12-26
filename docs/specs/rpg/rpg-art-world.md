@@ -71,7 +71,7 @@ export type SnarlArtId = 'harbor-knot' | 'overgrowth' | 'rumor' | 'return-to-sen
   | 'rut' | 'long-quiet' | 'unsaid';
 export type CastId = 'marigold-bilge' | 'dabble' | 'barnaby-crank' | 'oona-tack' | 'sorrel-quay'
   | 'postmaster-hawser' | 'bosun-thistle' | 'hale-oarlock' | 'hartley-splice';
-export type FolkSpecies = 'urchin' | 'frog' | 'puffin' | 'gull' | 'crab' | 'newt' | 'seal' | 'angler';
+export type FolkSpecies = 'urchin' | 'frog' | 'puffin' | 'gull' | 'crab' | 'newt' | 'seal' | 'angler' | 'turtle';
 export type MotifId = 'pebbles' | 'fronds' | 'reeds' | 'bunting' | 'shelves' | 'steam' | 'ripples' | 'floes' | 'lamps' | 'roots';
 export type WeatherId = 'fog' | 'drizzle' | 'gusts' | 'sunbreak' | 'flurry' | 'fireflies';
 export type StationArtId = 'workbench' | 'galley' | 'chart-table' | 'glasshouse' | 'bunkroom' | 'hearth';
@@ -392,11 +392,11 @@ half-closed dashes looking up, and three loose curls drift above. It reads as "w
 | `overgrowth` | Clinger domes holding kelp fronds | a wall of fronds with one small lit window | `center-planting-notes`: a notebook with a pressed frond | yes |
 | `rumor` | Murmur bubbles | one house-sized bubble made of nine overlapping ones; its outline changes each phase (round, spiky, puffy) | `center-true-words`: one small plain bubble holding a flower | yes |
 | `return-to-sender` | Rerun rings | ring arcs with envelopes riding them like a slow whirl | `center-unposted-letter`: a sealed envelope with a worn corner | yes |
-| `misfile` | Tin Thing boxes | a wall of card drawers with labels askew | `center-two-gifts`: two small wrapped parcels | later |
-| `cold-shoulder` | Squall clouds | two rounded shoulders back to back with a frost line between | `center-shared-blanket`: a folded knitted blanket | later |
-| `rut` | Rerun rings | one perfect ring of current with small boats spaced evenly on it | `center-two-mugs`: two mugs on a tray | later |
-| `long-quiet` | Squall clouds | a fog bank between two small floes | `center-two-lanterns`: two lanterns facing each other | later |
-| `unsaid` | Murmur bubbles as folded notes | a tall figure made of folded paper notes | `center-paper-boat`: a paper boat | later |
+| `misfile` | Tin Thing boxes | a wall of card drawers with labels askew | `center-two-gifts`: two small wrapped parcels | added |
+| `cold-shoulder` | Squall clouds | two rounded shoulders back to back with a frost line between | `center-shared-blanket`: a folded knitted blanket | added |
+| `rut` | Rerun rings | one perfect ring of current with small boats spaced evenly on it | `center-two-mugs`: two mugs on a tray | added |
+| `long-quiet` | Squall clouds | a fog bank between two small floes | `center-two-lanterns`: two lanterns facing each other | added |
+| `unsaid` | Murmur bubbles as folded notes | a tall figure made of folded paper notes | `center-paper-boat`: a paper boat | added |
 
 ### 4.4 `NpcPortrait`
 
@@ -615,17 +615,18 @@ append-only and tested.
 | Pattern | Meaning | v1 (`WORLD_ART_IDS`) | `WORLD_ART_PLANNED` |
 |---|---|---|---|
 | `le-<family>` | family default | all 8 | — |
-| `le-<family>-<variant>` | object variant | `le-left-behinds-sock`, `le-left-behinds-mitten`, `le-tin-things-windup` | `-key`, `-umbrella`, `-alarm`, `-thinker`, `-kettle` |
-| `snarl-<id>` | Snarl figure | `harbor-knot`, `overgrowth`, `rumor`, `return-to-sender` | the other 5 |
-| `center-<id>` | Snarl centre object | the 4 that match | the other 5 |
-| `npc-<castId>` | cast portrait | `marigold-bilge`, `dabble`, `barnaby-crank`, `oona-tack`, `sorrel-quay`, `postmaster-hawser`, `bosun-thistle`, plus `npc-fray` | `hale-oarlock`, `hartley-splice` |
-| `folk-<species>-<n>` | local, n 1 to 4 | `urchin`, `frog`, `puffin`, `gull`, `crab` (20 ids) | `newt`, `seal`, `angler` (12 ids) |
+| `le-<family>-<variant>` | object variant | `le-left-behinds-sock`, `le-left-behinds-mitten`, `le-tin-things-windup`; `-key`, `-umbrella`, `-leaf`, `-trunk`, `-alarm`, `-thinker`, `-kettle` | — |
+| `snarl-<id>` | Snarl figure | `harbor-knot`, `overgrowth`, `rumor`, `return-to-sender`, and the other 5 | — |
+| `center-<id>` | Snarl centre object | all 9 | — |
+| `npc-<castId>` | cast portrait | `marigold-bilge`, `dabble`, `barnaby-crank`, `oona-tack`, `sorrel-quay`, `postmaster-hawser`, `bosun-thistle`, `hale-oarlock`, `hartley-splice`, plus `npc-fray` | — |
+| `folk-<species>-<n>` | local, n 1 to 4 | `urchin`, `frog`, `puffin`, `gull`, `crab`, `newt`, `seal`, `angler`, `turtle` (36 ids) | — |
 | `region-<regionId>` | backdrops and island | all 10 | — |
 | `weather-<id>` | weather overlay | all 6 | — |
 | `station-<id>` | Ropewalk bay | all 6 | — |
 | `fray`, `camp`, `world-map`, `mooring-knot` | singletons | all | — |
 
-Total in v1: 8 + 3 + 4 + 4 + 8 + 20 + 10 + 6 + 6 + 4 = 73 ids.
+Total: 8 + 10 + 9 + 9 + 10 + 36 + 10 + 6 + 6 + 4 = 108 ids. `WORLD_ART_PLANNED` stays exported and is empty: an id goes there first when
+a pack should name a picture before it is drawn.
 
 ### 4.12 Edge cases
 
@@ -657,7 +658,7 @@ In production builds the kit never throws for bad input and never logs.
   CSS animations.
 - Animations change only `transform` and `opacity`, are plain CSS keyframes in `world.css` (prefix `rw-`), and
   pause when the document is hidden.
-- The kit is at most 45 KB gzipped.
+- The kit is at most 50 KB gzipped, without the gallery (it was 45 before the second half of the story was drawn).
 
 ---
 
@@ -771,14 +772,16 @@ body colour is within 24 luma of `INK`.
 | `sorrel-quay` | Sorrel Quay | sea lion: sleek sloped head, whisker dots | a neat bow tie and a leaflet held up (the leaflet is `PAPER`) | `#7A6657` | `#B9A493` | `#3E9C98` | yes |
 | `postmaster-hawser` | Postmaster Hawser | puffin: upright, pale face patch, broad bill | a rubber stamp held ready | `#2E3440` | `#F6F1E7` | `#D2463C` | yes |
 | `bosun-thistle` | Bosun Thistle | sandpiper: slim, long straight bill | a measuring tape looped round the neck | `#C2A27A` | `#F3EBDD` | `#E8C860` | yes |
-| `hale-oarlock` | Hale Oarlock | sea turtle, old: heavy lids as a brow line, domed shell | a coil of the first line over one shoulder | `#6F946F` | `#D9C7A3` | `#D9B77E` | later |
-| `hartley-splice` | Hartley Splice | albatross, old: long folded wings, soft brow | a keeper's lantern (the only prop in `AMBER`) | `#F3EFE6` | `#5B6470` | `#F2A93B` | later |
+| `hale-oarlock` | Hale Oarlock | otter, old: wide gray muzzle, pale brows | a coil of the first line over one shoulder | `#8C6A52` | `#DDD8CE` | `#D9B77E` | added |
+| `hartley-splice` | Hartley Splice | otter, old: a pale tuft, round glasses | a keeper's lantern (the only prop in `AMBER`) | `#A98F78` | `#F3EFE6` | `#F2A93B` | added |
 
-Hale and Hartley's species are set here; packs that name them use these.
+Hale and Hartley are two old otters, because the story says so: whiskers, paws and round glasses (`rpg-pack-deeps` chapter 9, and the
+descriptions in `rpg-content`). An earlier version of this table had a sea turtle and an albatross.
 
 Locals: `urchin` (round body with eight short blunt spines, eyes low), `frog` (wide head, eyes on top), `puffin`
 (as Hawser, without the stamp), `gull` (sleek head, long wing shoulders), `crab` (wide shell, two claws),
-later `newt`, `seal`, `angler`. Four tints per species, chosen to sit inside that species' home region palette.
+`newt` (feathery gills, a wide smile), `seal` (round head, pale muzzle, whiskers), `angler` (a lamp on a stalk, two small teeth) and
+`turtle` (domed shell behind a long neck). Four tints per species, chosen to sit inside that species' home region palette.
 
 ### 6.4 Text descriptions
 
@@ -901,8 +904,8 @@ called by features on the callbacks above. There are no otter cameos: the Cove o
 2. Every id in `WORLD_ART_IDS` renders in `WorldArtGallery` in every state (5 moods by 4 tiers, 4 expressions,
    4 backdrop variants, 4 island states, 3 kettle states, 5 Fray moods, station levels 1 to 5) with no console
    output.
-3. `WORLD_ART_IDS` has exactly 73 unique kebab-case ids; `art-ids.lock.json` matches and the append-only test
-   passes; `hasWorldArt` is false for every id in `WORLD_ART_PLANNED`.
+3. `WORLD_ART_IDS` has exactly 108 unique kebab-case ids; `art-ids.lock.json` matches and the append-only test
+   passes; `hasWorldArt` is false for an unknown id and for every id in `WORLD_ART_PLANNED`.
 4. `REGION_PALETTES` has ten entries with the exact hex values of section 6.1; every `amber` equals `AMBER`;
    the ten motifs are all different.
 5. No rendered figure uses more than five distinct fill or stroke colours (overlays excluded); a test walks
@@ -928,7 +931,7 @@ called by features on the callbacks above. There are no otter cameos: the Cove o
 14. Unknown ids for family, Snarl, NPC, region, weather and station render the documented fallback without
     throwing; out-of-range numbers clamp.
 15. Two instances of every component on one page produce no duplicate element ids.
-16. Element counts stay within the budgets of section 4.13; the built kit chunk is at most 45 KB gzipped.
+16. Element counts stay within the budgets of section 4.13; the built kit chunk is at most 50 KB gzipped.
 17. Looked at in screenshots at 360 px and 430 px, light theme and Night Cove: every figure is readable on
     every region's battle backdrop, no label overlaps another on the full map with ten stars, nothing scrolls
     sideways.
@@ -1004,9 +1007,7 @@ level 3, weather motion.
 - `rpg-ui`'s `SceneFrame` should pass `NpcDef.art` (not the definition id) as `npcId`.
 - `rpg-save`'s station ids should be the six `StationArtId` values; other keys are ignored here.
 - The chapter 9 tie has no island-to-island line; the hub marks island 9 `tied`.
-- Midwaters and Deeps packs need the planned Snarls, landmarks, Hale and Hartley and the three later species
-  to look their best, not to pass: ids in `WORLD_ART_PLANNED` are accepted with a printed warning and draw the fallbacks of
-  4.12 meanwhile. The drawings are this kit's "later" list.
+- Landmarks for regions 4 to 9 are still this kit's "later" list; those backdrops show their horizon and motifs without one.
 
 **Risks**
 
@@ -1034,8 +1035,6 @@ level 3, weather motion.
 
 **Later**
 
-- Snarls 5 to 9 and their centre objects; the remaining object variants; Hale and Hartley; newt, seal and
-  angler locals.
 - Landmarks for regions 4 to 9; weather on scene and camp variants; a look per region for each weather.
 - Ropewalk level 4 and 5 art; a festival dressing of the Ropewalk and of tied islands (bunting, lanterns).
 - A family-specific flourish in the settling one-shot (a Squall clearing to a small sun, a Tin Thing's key
@@ -1051,3 +1050,6 @@ Made after this file was first readable.
 2. Seats `a` and `b` are `campaign.seats` from `rpg-save`, not the order of member ids.
 3. Planned art ids no longer block a pack's content test; they warn and draw the fallback.
 4. The dark-theme selectors, the dev page and the nesting of `rpg-art` SVGs are settled (risk table).
+5. Drawn since: Snarls 5 to 9 with their centres, all object variants plus a page (`leaf`) and a travel trunk (`trunk`), Hale and Hartley, newt, seal
+   and angler locals, and a new local species, `turtle`. 108 ids, none planned (4.3, 4.11, 6.3).
+6. Hale and Hartley are otters (6.3). The size limit is 50 KB (4.13).

@@ -236,6 +236,8 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
       await fits(p);
       expect(await box(p).evaluate((el) => el.clientWidth / innerWidth)).toBeGreaterThan(0.6);
       expect(await p.getByRole('log').evaluate((el) => el.clientHeight / innerHeight)).toBeGreaterThan(0.4);
+      // `fits` cannot see this: the thread cuts off what is too wide.
+      expect(await p.getByRole('article').evaluateAll((all) => Math.max(...all.flatMap((row) => [...row.querySelectorAll('.rounded-card')].map((el) => el.getBoundingClientRect().right))) - innerWidth)).toBeLessThanOrEqual(0);
     }
     await size('');
   });
@@ -251,7 +253,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await expect(row(a, 'Second from under water')).toBeVisible();
     await expect(box(a)).toBeEnabled();
     expect((await docs(a, MESSAGES)).filter((d) => d.pending).length).toBe(2);
-    await expect(a.getByText(/^Offline\b/)).toHaveCount(1);
+    await expect(a.getByText(/Offline\./)).toHaveCount(1);
     await shot('offline');
     await a.context().setOffline(false);
     await expect.poll(async () => (await docs(a, MESSAGES)).filter((d) => d.pending).length, { timeout: 40_000 }).toBe(0);

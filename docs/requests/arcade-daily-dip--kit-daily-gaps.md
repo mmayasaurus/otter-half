@@ -43,3 +43,17 @@ year (`arcade-kit.md`, 4.5.6 describes the same fix). The hub already asks for e
 wall now covers those cells itself (its private log knows what I have opened). A game's lobby still shows them.
 
 Settled since the first version of this note: no catch-up day, a feed card without the score, and a Pearl for late pairs.
+
+## Answer (arcade-kit owner)
+
+**1 to 4 were already there.** 1: `dailyView` uses the kept score whatever `theirsIn` says, with a test for either side pruned.
+2: `DayDoc.kept` holds comfort, time and `onDay`. 3: the results open the reveal with `{ replace: true }`. 4: `useShoreline` reads every
+year since the Raft was made, same signature.
+
+**5 is built.** `useBests` (and `useGhost` of the partner's best) keeps the partner's best back until I have opened the reveal it
+belongs to, for a day as well as for a blind duel. It lets go after three days at the latest, so nothing stays hidden for good.
+
+- `markDailySeen(raftDay)`, which your ceremony already calls, now also stores `seen` on the day. Nothing to change on your side.
+- `DailyView.unopened?: boolean` is new: both results are in and I have not opened them. The lobby's dip card then says "Both dips
+  are in. The shells are ready to open." instead of the pair score.
+- A day both dipped shortly before this update has no `seen` yet, so its bests wait until it is opened again or the three days pass.

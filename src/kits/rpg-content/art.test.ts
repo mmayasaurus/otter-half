@@ -17,6 +17,10 @@ describe('art ids', () => {
     const { GEAR_SHAPES } = await gear['../rpg-art/gear-index.ts']!();
     expect(Object.keys(GEAR_SHAPES).filter((s) => !itemShape(`gear-${s}-kelp`))).toEqual([]);
   });
+  it('shows the Twins that are a glove or a cup as one', () => {
+    const art = (id: string) => core.items.find((i) => i.id === id)?.art;
+    expect(['it-left-glove', 'it-right-glove', 'it-cup'].map(art)).toEqual(['gear-glove-kelp', 'gear-glove-coral', 'gear-cup-pewter']);
+  });
   it('sees each art kit that is there', () => {
     expect(Object.keys(kits).sort()).toEqual(['rpg-art', 'rpg-art-world'].filter(has).map((k) => `../${k}/ids.ts`).sort());
   });

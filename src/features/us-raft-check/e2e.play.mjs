@@ -165,11 +165,16 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
   });
 
   await step('B hears about it, and sees a closed clam and no content', async () => {
-    await goto(b, '/inbox');
-    await expect(b.getByText(/dropped sea glass in the jar/).first()).toBeVisible(SLOW);
-    const line = b.getByText(`${nameA} left their half of the Raft Check`).first();
-    await expect(line).toBeVisible();
-    await line.click();
+    const news = (await docs(b, 'core.inbox')).map((d) => JSON.stringify(d.data));
+    expect(news.filter((n) => n.includes('dropped sea glass in the jar'))).toHaveLength(1);
+    expect(news.filter((n) => n.includes('left their half of the Raft Check'))).toHaveLength(1);
+    expect(news.join()).not.toMatch(/toast|Pancakes|talk through|early night|evenings/);
+    // Gifts wait under wax, so neither bottle says which one it is.
+    for (let i = 0; i < 2 && !b.url().includes(`/check/${id}`); i++) {
+      await goto(b, '/inbox');
+      await b.getByRole('button', { name: /^Open: / }).first().click(SLOW);
+      await expect(b).toHaveURL(/us-jar|us-raft-check/, SLOW);
+    }
     await expect(heading(b, `${nameA} left their half.`)).toBeVisible(SLOW);
     for (const words of ['toast', 'Pancakes', 'bin bags', 'talk through', 'early night']) await expect(b.getByText(words)).toHaveCount(0);
     await b.waitForTimeout(500);
@@ -359,7 +364,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await b.waitForTimeout(500);
     await shot('25-gate', b);
     await btn(b, 'Go on').click();
-    await expect(b.getByText('Your job: listen.', { exact: false })).toBeVisible();
+    await expect(b.getByText(/^Your job: listen/)).toBeVisible();
     await expect(b.getByRole('textbox')).toHaveCount(0);
     await fits(b);
     await b.waitForTimeout(500);

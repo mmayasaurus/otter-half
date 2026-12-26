@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { useReducedMotion } from '@/core/fx';
-import { TRACK_HEIGHT, trackLayout } from '../result';
+import { TRACK_HEIGHT, trackLayout, trackNumber, trackRoom } from '../result';
 
 const WIDTH = 328;
 
@@ -19,10 +19,11 @@ export function RaceTrack(
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const layout = trackLayout(target, scores, marks, width);
-  const before = previous && trackLayout(target, previous, [], width);
-  const goal = trackLayout(target, [target, target], [], width).lanes[0].x;
-  const start = trackLayout(target, [0, 0], [], width).lanes[0].x;
+  const room = trackRoom(target, scores); // one for all, or the marks would not share a scale
+  const layout = trackLayout(target, scores, marks, width, room);
+  const before = previous && trackLayout(target, previous, [], width, room);
+  const goal = trackLayout(target, [target, target], [], width, room).lanes[0].x;
+  const start = trackLayout(target, [0, 0], [], width, room).lanes[0].x;
   const slide = { transition: still ? 'none' : 'transform 300ms var(--ease-glide)' };
   const label = `Race to ${target}: ${names?.[0] ?? 'one side'} ${scores[0]}, ${names?.[1] ?? 'the other side'} ${scores[1]}.`;
   return (
@@ -31,7 +32,7 @@ export function RaceTrack(
         {layout.ticks.map((t) => (
           <g key={t.label}>
             <line x1={t.x} x2={t.x} y1="4" y2="46" className="stroke-line-strong" strokeWidth="1.5" strokeDasharray="3 3" />
-            <text x={t.x} y="55" textAnchor="middle" className="fill-ink-2 text-[10px] font-semibold">{t.label}</text>
+            <text x={t.x} y="55" textAnchor="middle" className="fill-ink-2 text-[10px] font-semibold">{trackNumber(Number(t.label))}</text>
           </g>
         ))}
         {layout.lanes.map((lane, i) => {
@@ -56,7 +57,7 @@ export function RaceTrack(
                   </>
                 )}
               </g>
-              <text x={width - 2} y={lane.y + 4.5} textAnchor="end" className="nums fill-ink text-[13px] font-bold">{`${scores[i]} / ${target}`}</text>
+              <text x={width - 2} y={lane.y + 4.5} textAnchor="end" className="nums fill-ink text-[13px] font-bold">{`${trackNumber(scores[i]!)} / ${trackNumber(target)}`}</text>
             </g>
           );
         })}
