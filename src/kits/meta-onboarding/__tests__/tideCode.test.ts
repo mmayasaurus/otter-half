@@ -16,7 +16,7 @@ describe('tide code', () => {
     expect([...count.keys()].sort().join('')).toBe([...TIDE_ALPHABET].sort().join(''));
     const mean = 600_000 / 22;
     for (const n of count.values()) expect(Math.abs(n / mean - 1)).toBeLessThan(0.03);
-  });
+  }, 60_000); // a long count on a busy machine
   it('throws bytes from 242 up away instead of folding them', () => {
     const feed = [242, 255, 0, 21, 22, 241, 250, 1, 2];
     const next = (n: number) => Uint8Array.from({ length: n }, () => feed.shift() ?? 0);

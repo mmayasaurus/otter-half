@@ -11,11 +11,10 @@ export interface Draft {
   /** Invite code (joining a partner's Raft). */
   joinCode: string;
   /** Device-link code (my own Raft, on another device). */
-  linkCode: string;
 }
 
 const KEY = 'oh.onboarding';
-const EMPTY: Draft = { name: '', color: null, otter: null, raftName: '', joinCode: '', linkCode: '' };
+const EMPTY: Draft = { name: '', color: null, otter: null, raftName: '', joinCode: '' };
 
 let current: Draft | null = null;
 const listeners = new Set<() => void>();

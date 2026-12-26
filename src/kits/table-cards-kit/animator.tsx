@@ -9,7 +9,7 @@ import { heightOf, widthOf } from './geometry';
 import { riffle } from './sfx';
 import { RIFFLE_MS, planTimeline } from './timeline';
 import { HIDDEN, type CardAnim, type CardId, type Comfort } from './types';
-import { dealSpread, resolveZone, type Spot } from './zones';
+import { dealSpread, resolveZone, settleTransitions, type Spot } from './zones';
 
 interface Clone {
   key: number;
@@ -119,7 +119,7 @@ class Flight {
       return done;
     }
     const reduced = prefersReducedMotion();
-    const ready = this.resolve(steps);
+    const ready = this.resolve(steps, reduced);
     if (ready.length === 0) {
       nextTick();
       return done;
@@ -188,9 +188,10 @@ class Flight {
   };
 
   /** Looks every place up before anything moves; steps that lead nowhere drop out. */
-  private resolve(steps: CardAnim[]): { step: CardAnim; from: Spot; to: Spot }[] {
+  private resolve(steps: CardAnim[], reduced: boolean): { step: CardAnim; from: Spot; to: Spot }[] {
     const root = this.layer?.parentElement;
     if (!this.layer || !root) return [];
+    if (reduced) settleTransitions(root);
     const origin = this.layer.getBoundingClientRect();
     const out: { step: CardAnim; from: Spot; to: Spot }[] = [];
     for (const step of steps) {

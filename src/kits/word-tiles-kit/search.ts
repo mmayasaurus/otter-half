@@ -1,7 +1,9 @@
 // Finds every legal play. Anchor-based search over the dictionary's prefix descent: for each line and each empty
 // cell next to a tile, grow a left part from the rack (or take the run already there), then extend to the right.
-// The visiting order is fixed and the budget counts dictionary steps, never milliseconds, so the same position
-// gives the same answer on every phone, even when the search is cut short.
+// Anchors are visited in order of the most they could possibly score, so a search that runs out of budget has looked
+// in the best places first, and one that wants only the top few can stop early without missing any. That order depends
+// on the position alone and the budget counts dictionary steps, never milliseconds, so the same position gives the
+// same answer on every phone, even when the search is cut short.
 import { MAX_SEARCH_WORD } from './lexicon';
 import { MOORING_CELL, PREMIUM_INFO } from './rules';
 import { scorePlacement } from './score';
@@ -98,6 +100,13 @@ function crossChecks(state: TileState, step: 1 | 11, accepts: (word: string) => 
   return { masks, sums };
 }
 
+/** One place to search from: an anchor cell, as its position along a row (`step` 1) or a column (`step` 11). */
+interface Anchor {
+  step: 1 | 11;
+  line: number;
+  anchor: number;
+}
+
 /** Empty cells next to a tile; on an empty raft, only the mooring. */
 function findAnchors(state: TileState): Uint8Array {
   const { board, rules } = state;
@@ -150,6 +159,15 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
   const anchors = findAnchors(state);
   const crossOf = { 1: crossChecks(state, 11, accepts), 11: crossChecks(state, 1, accepts) };
 
+  const anchorList: Anchor[] = [];
+  for (const step of [1, 11] as const) {
+    for (let line = 0; line < size; line++) {
+      for (let anchor = 0; anchor < size; anchor++) {
+        if (anchors[step === 1 ? line * size + anchor : anchor * size + line]) anchorList.push({ step, line, anchor });
+      }
+    }
+  }
+
   const counts = new Array<number>(26).fill(0);
   let blanksInRack = 0;
   for (const ch of rack) {
@@ -174,149 +192,209 @@ export function searchMoves(state: TileState, lex: TileLexicon, opts: SearchOpti
   /** A dead range is dropped, except that it may still become a two-letter word (`qi`, `xu`). */
   const alive = (range: Range, depth: number): boolean => depth < 2 || !lex.isEmpty(range);
 
+  /** The scores of the best `keep` plays so far, best first. An anchor that cannot beat the last one can be skipped. */
+  const keep = limit === undefined ? Infinity : Math.max(0, limit);
+  const top: number[] = [];
+  const toBeat = (): number => (keep === 0 ? Infinity : top.length < keep ? -1 : top[keep - 1]!);
+  const noteScore = (score: number): void => {
+    if (keep === Infinity || score <= toBeat()) return;
+    let at = top.length;
+    while (at > 0 && top[at - 1]! < score) at -= 1;
+    top.splice(at, 0, score);
+    if (top.length > keep) top.pop();
+  };
+
+  const rackValues = rack.filter((ch) => ch !== '?').map((ch) => rules.values[ch] ?? 0).sort((x, y) => y - x);
+  const rackMask = counts.reduce((mask, n, letter) => (n > 0 ? mask | (1 << letter) : mask), 0);
+
+  /**
+   * The most any play through this anchor could score, words aside: for every span it may fill, the best tiles on the
+   * best cells. With `blanksAllowed` at least one of the tiles is a blank, because the first stage did the rest.
+   */
+  const ceiling = ({ step, line, anchor }: Anchor, blanksAllowed: number): number => {
+    const cross = crossOf[step];
+    const cellAt = (pos: number): number => (step === 1 ? line * size + pos : line + pos * step);
+    const usable = blanksAllowed > 0 ? ALL_LETTERS : rackMask;
+    const mostTiles = rackValues.length + blanksAllowed;
+    let first = anchor;
+    if (anchor > 0 && board[cellAt(anchor - 1)]) while (first > 0 && board[cellAt(first - 1)]) first -= 1;
+    else while (first > 0 && !board[cellAt(first - 1)] && !anchors[cellAt(first - 1)]) first -= 1;
+    const lastStart = board[cellAt(first)] ? first : anchor;
+
+    let most = -1;
+    for (let start = first; start <= lastStart; start++) {
+      let laid = 0;
+      let multiplier = 1;
+      let crossTotal = 0;
+      const own: number[] = []; // per placed tile: its letter premium, counted with the word's multiplier …
+      const crossing: number[] = []; // … and its letter premium times the crossing word's multiplier
+      for (let pos = start; pos < size && pos - start < MAX_SEARCH_WORD; pos++) {
+        const cell = cellAt(pos);
+        const there = board[cell];
+        if (there) laid += there.blank ? 0 : (rules.values[there.letter] ?? 0);
+        else {
+          if (own.length === mostTiles || !(cross.masks[cell]! & usable)) break;
+          multiplier *= wordBonus[cell]!;
+          own.push(letterBonus[cell]!);
+          crossing.push(cross.sums[cell]! >= 0 ? letterBonus[cell]! * wordBonus[cell]! : 0);
+          if (cross.sums[cell]! >= 0) crossTotal += cross.sums[cell]! * wordBonus[cell]!;
+        }
+        if (pos < anchor || (pos + 1 < size && board[cellAt(pos + 1)])) continue;
+        const weights = own.map((w, i) => w * multiplier + crossing[i]!).sort((x, y) => y - x);
+        if (blanksAllowed > 0) weights.pop();
+        const tiles = weights.reduce((sum, w, i) => sum + w * (rackValues[i] ?? 0), 0);
+        const bonus = own.length === rules.rackSize ? rules.fullRackBonus : 0;
+        most = Math.max(most, laid * multiplier + crossTotal + tiles + bonus);
+      }
+    }
+    return most;
+  };
+
   const run = (blanksAllowed: number): void => {
     let blanks = blanksAllowed;
-    let onRack = counts.reduce((a, b) => a + b, 0) + blanks;
+    let onRack = rackValues.length + blanks;
     // The word under construction, as packed letters (blank bit included), and how many of them come from the rack.
     const word: number[] = [];
 
-    for (const step of [1, 11] as const) {
+    const searchAnchor = ({ step, line, anchor }: Anchor): void => {
       const cross = crossOf[step];
+      const cellAt = (pos: number): number => (step === 1 ? line * size + pos : line + pos * step);
 
-      for (let line = 0; line < size; line++) {
-        const lineStart = step === 1 ? line * size : line;
-        const cellAt = (pos: number): number => lineStart + pos * step;
+      const record = (start: number, range: Range): void => {
+        const length = word.length;
+        if (length === 2) {
+          if (!(pairs[word[0]! & 31]! & (1 << (word[1]! & 31)))) return;
+        } else if (length < 2 || !lex.isComplete(range)) return;
 
-        const record = (start: number, range: Range): void => {
-          const length = word.length;
-          if (length === 2) {
-            if (!(pairs[word[0]! & 31]! & (1 << (word[1]! & 31)))) return;
-          } else if (length < 2 || !lex.isComplete(range)) return;
-
-          const tiles: number[] = [];
-          let laid = 0;
-          let blanksUsed = 0;
-          let text = '';
-          for (let i = 0; i < length; i++) {
-            const packed = word[i]!;
-            const cell = cellAt(start + i);
-            text += LETTER[packed & 31]!;
-            const there = board[cell];
-            if (there) laid += there.blank ? 0 : values[packed & 31]!;
-            else {
-              tiles.push((cell << 6) | packed);
-              if (packed & 32) blanksUsed += 1;
-            }
+        const tiles: number[] = [];
+        let laid = 0;
+        let blanksUsed = 0;
+        let text = '';
+        for (let i = 0; i < length; i++) {
+          const packed = word[i]!;
+          const cell = cellAt(start + i);
+          text += LETTER[packed & 31]!;
+          const there = board[cell];
+          if (there) laid += there.blank ? 0 : values[packed & 31]!;
+          else {
+            tiles.push((cell << 6) | packed);
+            if (packed & 32) blanksUsed += 1;
           }
-          // The blank-free stage has already reported plays without a blank.
-          if (blanksAllowed > 0 && blanksUsed === 0) return;
-          if (length > 2 && !allowed(text)) return;
-          if (blanksUsed === 0) report(tiles, laid);
-          else for (const variant of blankVariants(tiles)) report(variant, laid);
-        };
+        }
+        // The blank-free stage has already reported plays without a blank.
+        if (blanksAllowed > 0 && blanksUsed === 0) return;
+        if (length > 2 && !allowed(text)) return;
+        if (blanksUsed === 0) report(tiles, laid);
+        else for (const variant of blankVariants(tiles)) report(variant, laid);
+      };
 
-        /** `laid` is the face value of the tiles of the main word that were already on the raft. */
-        const report = (tiles: readonly number[], laid: number): void => {
-          const lone = tiles.length === 1 ? tiles[0]! : -1;
-          if (lone >= 0) {
-            if (loneSeen.has(lone)) return;
-            loneSeen.add(lone);
-          }
-          let base = laid;
-          let multiplier = 1;
-          let crossTotal = 0;
-          for (const tile of tiles) {
-            const cell = cellOfTile(tile);
-            const face = isBlankTile(tile) ? 0 : values[tile & 31]! * letterBonus[cell]!;
-            base += face;
-            multiplier *= wordBonus[cell]!;
-            if (cross.sums[cell]! >= 0) crossTotal += (cross.sums[cell]! + face) * wordBonus[cell]!;
-          }
-          const bonus = tiles.length === rules.rackSize ? rules.fullRackBonus : 0;
-          // A lone tile reads across whenever it forms an across word (same rule as the scorer).
-          const down = step !== 1 && (lone < 0 || cross.sums[cellOfTile(lone)]! < 0);
-          found.push({ score: base * multiplier + crossTotal + bonus, tiles, down });
-        };
+      /** `laid` is the face value of the tiles of the main word that were already on the raft. */
+      const report = (tiles: readonly number[], laid: number): void => {
+        const lone = tiles.length === 1 ? tiles[0]! : -1;
+        if (lone >= 0) {
+          if (loneSeen.has(lone)) return;
+          loneSeen.add(lone);
+        }
+        let base = laid;
+        let multiplier = 1;
+        let crossTotal = 0;
+        for (const tile of tiles) {
+          const cell = cellOfTile(tile);
+          const face = isBlankTile(tile) ? 0 : values[tile & 31]! * letterBonus[cell]!;
+          base += face;
+          multiplier *= wordBonus[cell]!;
+          if (cross.sums[cell]! >= 0) crossTotal += (cross.sums[cell]! + face) * wordBonus[cell]!;
+        }
+        const bonus = tiles.length === rules.rackSize ? rules.fullRackBonus : 0;
+        // A lone tile reads across whenever it forms an across word (same rule as the scorer).
+        const down = step !== 1 && (lone < 0 || cross.sums[cellOfTile(lone)]! < 0);
+        const score = base * multiplier + crossTotal + bonus;
+        noteScore(score);
+        found.push({ score, tiles, down });
+      };
 
-        /**
-         * Lay each letter the mask allows and carry on from there. A blank steps in only once the rack has run out of
-         * that letter, so every word is walked once; `blankVariants` then moves the blanks around within it.
-         */
-        const tryLetters = (mask: number, range: Range, next: (range: Range) => void): void => {
-          const depth = word.length + 1;
-          for (let letter = 0; letter < 26; letter++) {
-            if (!(mask & (1 << letter))) continue;
-            const real = counts[letter]! > 0;
-            if (!real && blanks === 0) continue;
-            const deeper = extend(range, letter);
-            if (!deeper) return;
-            if (!alive(deeper, depth) && !(depth === 2 && pairs[word[0]! & 31]! & (1 << letter))) continue;
-            onRack -= 1;
-            if (real) counts[letter]! -= 1;
-            else blanks -= 1;
-            word.push(real ? letter : letter | 32);
-            next(deeper);
-            word.pop();
-            if (real) counts[letter]! += 1;
-            else blanks += 1;
-            onRack += 1;
-            if (stopped) return;
-          }
-        };
-
-        for (let anchor = 0; anchor < size; anchor++) {
-          if (!anchors[cellAt(anchor)]) continue;
-
-          /** `word` covers start..pos−1; `pos` is the next cell along the line. */
-          const extendRight = (start: number, pos: number, range: Range): void => {
-            const tile = pos < size ? board[cellAt(pos)] : null;
-            if (tile) {
-              if (word.length >= MAX_SEARCH_WORD) return;
-              const letter = tile.letter.charCodeAt(0) - A;
-              const deeper = extend(range, letter);
-              if (!deeper) return;
-              const depth = word.length + 1;
-              if (!alive(deeper, depth) && !(depth === 2 && pairs[word[0]! & 31]! & (1 << letter))) return;
-              word.push(letter);
-              extendRight(start, pos + 1, deeper);
-              word.pop();
-              return;
-            }
-            if (pos > anchor) record(start, range);
-            if (pos >= size || onRack === 0 || word.length >= MAX_SEARCH_WORD) return;
-            if (!alive(range, word.length)) return;
-            tryLetters(cross.masks[cellAt(pos)]!, range, (deeper) => extendRight(start, pos + 1, deeper));
-          };
-
-          if (anchor > 0 && board[cellAt(anchor - 1)]) {
-            // The left part is the run already on the raft.
-            let start = anchor - 1;
-            while (start > 0 && board[cellAt(start - 1)]) start -= 1;
-            let range: Range | null = lex.root();
-            for (let pos = start; pos < anchor && range; pos++) {
-              const letter: number = board[cellAt(pos)]!.letter.charCodeAt(0) - A;
-              const depth: number = pos - start + 1;
-              range = depth > MAX_SEARCH_WORD ? null : extend(range, letter);
-              if (range && !alive(range, depth)) range = null;
-              word.push(letter);
-            }
-            if (range) extendRight(start, anchor, range);
-            word.length = 0;
-          } else {
-            // Grow the left part from the rack, over empty cells that touch nothing (so no cross-checks there).
-            let room = 0;
-            while (anchor - room > 0 && !board[cellAt(anchor - room - 1)] && !anchors[cellAt(anchor - room - 1)]) room += 1;
-            const growLeft = (range: Range): void => {
-              extendRight(anchor - word.length, anchor, range);
-              // One tile must stay on the rack to cover the anchor.
-              if (stopped || word.length >= room || onRack <= 1 || !alive(range, word.length)) return;
-              tryLetters(ALL_LETTERS, range, growLeft);
-            };
-            growLeft(lex.root());
-          }
+      /**
+       * Lay each letter the mask allows and carry on from there. A blank steps in only once the rack has run out of
+       * that letter, so every word is walked once; `blankVariants` then moves the blanks around within it.
+       */
+      const tryLetters = (mask: number, range: Range, next: (range: Range) => void): void => {
+        const depth = word.length + 1;
+        for (let letter = 0; letter < 26; letter++) {
+          if (!(mask & (1 << letter))) continue;
+          const real = counts[letter]! > 0;
+          if (!real && blanks === 0) continue;
+          const deeper = extend(range, letter);
+          if (!deeper) return;
+          if (!alive(deeper, depth) && !(depth === 2 && pairs[word[0]! & 31]! & (1 << letter))) continue;
+          onRack -= 1;
+          if (real) counts[letter]! -= 1;
+          else blanks -= 1;
+          word.push(real ? letter : letter | 32);
+          next(deeper);
+          word.pop();
+          if (real) counts[letter]! += 1;
+          else blanks += 1;
+          onRack += 1;
           if (stopped) return;
         }
+      };
+
+      /** `word` covers start..pos−1; `pos` is the next cell along the line. */
+      const extendRight = (start: number, pos: number, range: Range): void => {
+        const tile = pos < size ? board[cellAt(pos)] : null;
+        if (tile) {
+          if (word.length >= MAX_SEARCH_WORD) return;
+          const letter = tile.letter.charCodeAt(0) - A;
+          const deeper = extend(range, letter);
+          if (!deeper) return;
+          const depth = word.length + 1;
+          if (!alive(deeper, depth) && !(depth === 2 && pairs[word[0]! & 31]! & (1 << letter))) return;
+          word.push(letter);
+          extendRight(start, pos + 1, deeper);
+          word.pop();
+          return;
+        }
+        if (pos > anchor) record(start, range);
+        if (pos >= size || onRack === 0 || word.length >= MAX_SEARCH_WORD) return;
+        if (!alive(range, word.length)) return;
+        tryLetters(cross.masks[cellAt(pos)]!, range, (deeper) => extendRight(start, pos + 1, deeper));
+      };
+
+      if (anchor > 0 && board[cellAt(anchor - 1)]) {
+        // The left part is the run already on the raft.
+        let start = anchor - 1;
+        while (start > 0 && board[cellAt(start - 1)]) start -= 1;
+        let range: Range | null = lex.root();
+        for (let pos = start; pos < anchor && range; pos++) {
+          const letter: number = board[cellAt(pos)]!.letter.charCodeAt(0) - A;
+          const depth: number = pos - start + 1;
+          range = depth > MAX_SEARCH_WORD ? null : extend(range, letter);
+          if (range && !alive(range, depth)) range = null;
+          word.push(letter);
+        }
+        if (range) extendRight(start, anchor, range);
+        word.length = 0;
+      } else {
+        // Grow the left part from the rack, over empty cells that touch nothing (so no cross-checks there).
+        let room = 0;
+        while (anchor - room > 0 && !board[cellAt(anchor - room - 1)] && !anchors[cellAt(anchor - room - 1)]) room += 1;
+        const growLeft = (range: Range): void => {
+          extendRight(anchor - word.length, anchor, range);
+          // One tile must stay on the rack to cover the anchor.
+          if (stopped || word.length >= room || onRack <= 1 || !alive(range, word.length)) return;
+          tryLetters(ALL_LETTERS, range, growLeft);
+        };
+        growLeft(lex.root());
       }
+    };
+
+    const order = anchorList
+      .map((at) => ({ at, most: ceiling(at, blanksAllowed) }))
+      .filter(({ most }) => most >= 0)
+      .sort((x, y) => y.most - x.most); // stable: ties stay across first, then top to bottom, left to right
+    for (const { at, most } of order) {
+      if (stopped || most < toBeat()) return;
+      searchAnchor(at);
     }
   };
 

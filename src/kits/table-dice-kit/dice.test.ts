@@ -109,8 +109,8 @@ describe('fairness', () => {
 
   it('gives each cup its own stream', () => {
     const at = cur('cups', 9);
-    const mine = rollDice(fork(at, 'cup:1:0'), 5)[0];
-    const theirs = rollDice(fork(at, 'cup:1:1'), 5)[0];
+    const mine = rollDice(fork(at, 'cup-1-0'), 5)[0];
+    const theirs = rollDice(fork(at, 'cup-1-1'), 5)[0];
     expect(mine).not.toEqual(theirs);
   });
 });

@@ -4,7 +4,7 @@ import { changeTether } from './effects';
 import { intentsOf, moveDef, planFoes } from './foes';
 import { fitOf, flatEffects, moveFor, paySplice, reachable, speedOf, splicePrice } from './legal';
 import { declare, doHero, settleOn } from './round';
-import { behaves, foes, heroes, isReversed, makeCtx, speedIndex, standing, statusDef, unitOf, type Ctx } from './state';
+import { behaves, copyState, foes, heroes, isReversed, makeCtx, speedIndex, standing, statusDef, unitOf, type Ctx } from './state';
 
 /** Plays one hero's action on a copy, with nothing else going on. */
 function rehearse(s: BattleState, uid: string, a: Action, c: ContentIndex, variance: number, sturdy: boolean): Ctx {
@@ -35,7 +35,8 @@ function troubles(s: BattleState, u: Unit, c: ContentIndex): { intent: FoeIntent
  * What an action would do if nothing else happened first: the real executor, run at both ends of the variance.
  * For half a Splice the cost is Tether, shown in `tetherDelta`.
  */
-export function previewAction(s: BattleState, heroUid: string, a: Action, c: ContentIndex): ActionPreview {
+export function previewAction(state: BattleState, heroUid: string, a: Action, c: ContentIndex): ActionPreview {
+  const s = copyState(state);
   const hero = unitOf(s, heroUid);
   const nothing: ActionPreview = {
     use: String(a?.use ?? 'guard'), speed: 'steady', cost: 0, focusAfter: hero?.focus ?? 0,
@@ -44,7 +45,7 @@ export function previewAction(s: BattleState, heroUid: string, a: Action, c: Con
   if (!hero || hero.side !== 'hero' || !a) return nothing;
   const move = moveFor(c, hero, a);
   if (!move) return nothing;
-  const speed = speedOf(makeCtx(s, c, '').s, hero, move, c).speed;
+  const speed = speedOf(s, hero, move, c).speed;
   const out: ActionPreview = { ...nothing, speed, cost: move.cost };
   if (s.outcome || fitOf(s, heroUid, a, c) === 'no') return out;
   const chosen = settleOn(s, hero, { ...a, targets: arr(a.targets).slice() }, c, true);

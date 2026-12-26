@@ -69,3 +69,13 @@ export function codeProblemCopy(problem: CodeProblem, kind: CodeKind): { title: 
       return { title: 'That did not work', body: 'Nothing was changed. Try again in a moment.' };
   }
 }
+
+/** How long a code is still good, in the unit a person would use. Invites last days, device codes minutes. */
+export function timeLeft(ms: number): string {
+  if (ms <= 0) return 'This code has run out.';
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  const hours = Math.round(minutes / 60);
+  const days = Math.round(hours / 24);
+  const [n, unit] = minutes < 60 ? [minutes, 'minute'] : hours <= 48 ? [hours, 'hour'] : [days, 'day'];
+  return `Works once, for the next ${n} ${n === 1 ? unit : `${unit}s`}.`;
+}

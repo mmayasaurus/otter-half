@@ -239,7 +239,7 @@ const twoStalls = scene('ch2-t-two-stalls', 'Soup for Two Stalls', {
   ],
 });
 
-const gullNews = scene('ch2-t-gulls', 'What the Gulls Are Saying Now', {
+const gullNews = scene('ch2-t-gulls', 'What the Gulls Say Now', {
   est: 50, region,
   alt: 'Gulls on a railing, much closer together than before, all talking.',
   yarn: 'The gulls are still saying it. It has drifted. I corrected them, and now it is about me.',

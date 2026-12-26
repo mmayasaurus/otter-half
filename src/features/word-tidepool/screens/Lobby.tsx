@@ -14,6 +14,7 @@ import { extra } from '../hooks/boards';
 import { usePartnerPlace } from '../hooks/useHere';
 import { closePool, isExpired } from '../hooks/usePool';
 import { useRuns, useSets } from '../hooks/useSets';
+import { starsFor, starText } from '../logic/coop';
 import type { DipDoc, FoundDoc, PoolDoc, RecordsDoc, SetDoc } from '../logic/types';
 import { historyOf, lobbyCards, staleSets, type LobbyCard, type Row } from '../logic/views';
 
@@ -178,7 +179,7 @@ function Records({ sets }: { sets: Row<SetDoc>[] }) {
   const mine = docs.find((d) => d.id === me.id)?.data;
   const theirs = docs.find((d) => d.id === partner?.id)?.data;
   const best = (pick: (r: RecordsDoc) => number | undefined): number => Math.max(0, ...[mine, theirs].map((r) => (r ? (pick(r) ?? 0) : 0)));
-  const won = (id: string): number => sets.filter((s) => s.data.result?.winner === id).length;
+  const won = (id: string): number => sets.filter((s) => s.data.length === 3 && s.data.result?.winner === id).length;
   const rows: [string, string][] = [];
   if (partner && h2h.plays > 0) rows.push(['Pools won, you and ' + partner.name, `${h2h.me} – ${h2h.partner}${h2h.draws ? ` · ${h2h.draws} in sync` : ''}`]);
   if (partner && won(me.id) + won(partner.id) > 0) rows.push(['Sets won', `${won(me.id)} – ${won(partner.id)}`]);
@@ -189,7 +190,7 @@ function Records({ sets }: { sets: Row<SetDoc>[] }) {
   const joint = Math.max(best((r) => r.echoJoint?.pool), best((r) => r.echoJoint?.lagoon));
   if (joint) rows.push(['Best Echo total together', String(joint)]);
   const pct = Math.max(best((r) => r.coopPct?.pool), best((r) => r.coopPct?.lagoon));
-  if (pct) rows.push(['Best pool cleared together', `${pct}%`]);
+  if (pct) rows.push(['Best pool cleared together', `${pct}% ${starText(starsFor(pct, 100))}`]);
   if (mine?.words) rows.push(['Words you have netted', String(mine.words)]);
   if (rows.length === 0) return null;
   return (

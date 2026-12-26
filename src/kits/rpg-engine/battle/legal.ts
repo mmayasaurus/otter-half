@@ -2,9 +2,9 @@ import type {
   Action, ActionOption, BattleState, CallingDef, ContentIndex, Effect, Id, MarkId, SkillDef, Speed, SpliceHalfDef, Unit,
 } from '../types';
 import { MARKS, SPLICE_COST } from '../constants';
-import { arr, clamp, int } from '../util';
+import { arr, clamp, int, isObj } from '../util';
 import {
-  foes, heroes, leastTangled, modsOf, partnerOf, speedIndex, SPEEDS, spend, spent, standing, statusDef, unitOf, weatherRules, withSpecial,
+  copyState, foes, heroes, leastTangled, modsOf, partnerOf, speedIndex, SPEEDS, spend, spent, standing, statusDef, unitOf, weatherRules, withSpecial,
 } from './state';
 
 export type TargetKind = SkillDef['target'];
@@ -29,6 +29,7 @@ export function halfOf(c: ContentIndex, u: Unit, half: 'open' | 'finish'): Splic
 export function flatEffects(effects: readonly Effect[] | undefined): Effect[] {
   const out: Effect[] = [];
   for (const e of arr(effects)) {
+    if (!isObj(e)) continue;
     out.push(e);
     if (e.op === 'cash') out.push(...flatEffects(e.then));
     if (e.op === 'if') out.push(...flatEffects(e.then), ...flatEffects(e.else));
@@ -166,8 +167,8 @@ function optionFor(s: BattleState, u: Unit, use: Id, c: ContentIndex, splice?: '
   return out;
 }
 
-/** Everything a hero could do now, in tray order. What is not possible is listed with the reason. */
-export function legalActions(s: BattleState, heroUid: string, c: ContentIndex): ActionOption[] {
+/** The options on a state that is already a clean copy (see `copyState`). */
+export function optionsOf(s: BattleState, heroUid: string, c: ContentIndex): ActionOption[] {
   const u = unitOf(s, heroUid);
   if (!u || u.side !== 'hero') return [];
   const list = [
@@ -201,7 +202,7 @@ export function fitOf(s: BattleState, heroUid: string, a: Action | undefined, c:
   if (a.assistOf !== undefined) {
     if (skillDef(c, a.use)?.calling !== u.calling) return 'no';
     option = optionFor(s, u, a.use, c, undefined, a.assistOf);
-  } else option = legalActions(s, heroUid, c).find((o) => o.use === a.use && o.splice === a.splice);
+  } else option = optionsOf(s, heroUid, c).find((o) => o.use === a.use && o.splice === a.splice);
   if (!option || option.disabled) return 'no';
   if (option.targetKind !== 'foe') return 'ok';
   const targets = arr(a.targets);
@@ -213,10 +214,11 @@ export function fitOf(s: BattleState, heroUid: string, a: Action | undefined, c:
   return option.targetChoices.length === 1 && gone === undefined ? 'ok' : 'reaim';
 }
 
+/** Everything a hero could do now, in tray order. What is not possible is listed with the reason. */
+export const legalActions = (s: BattleState, heroUid: string, c: ContentIndex): ActionOption[] => optionsOf(copyState(s), heroUid, c);
+
 /** What a driver calls before it seals a plan: everything `legalActions` offers, and targets that have since settled. */
-export function isLegal(s: BattleState, heroUid: string, a: Action, c: ContentIndex): boolean {
-  return fitOf(s, heroUid, a, c) === 'ok';
-}
+export const isLegal = (s: BattleState, heroUid: string, a: Action, c: ContentIndex): boolean => fitOf(copyState(s), heroUid, a, c) === 'ok';
 
 /** The Loose End an action goes to: the chosen one, or the least tangled one the hero may touch. */
 export function aimAt(s: BattleState, u: Unit, targets: readonly string[] | undefined, c: ContentIndex): Unit | undefined {

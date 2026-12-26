@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "allow": [
+    { "path": "core.knacks.kn-1-one-wall.name", "rule": "tone.role", "why": "Two heroes standing at the same wall: a position, not a ranking." },
+    { "path": "fx0.encounters.fx0-granny", "rule": "encounter.tier-level", "why": "The fixture keeps every battle within a level 1 to 5 hero's reach, and still needs one knotty untangling." }
+  ]
+}

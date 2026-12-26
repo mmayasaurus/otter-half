@@ -258,7 +258,7 @@ export function createDriver(x: Ctx, seals: Seals, played: PlayedMarks, runId: s
     // the phone that sealed last goes first; the other one steps in if nothing has happened 700 ms later
     const last: Seat = (B.lockedAt ?? 0) >= (A.lockedAt ?? 0) ? 'b' : 'a';
     const lastWriter = byFray(last === 'a' ? A : B) ? memberOf(b, other(last)) : memberOf(b, last);
-    if (lastWriter !== read.me() && !waited) { later(RESOLVE_YIELD_MS, `round ${b.round}`); return; }
+    if (lastWriter !== read.me() && !waited && env.online()) { later(RESOLVE_YIELD_MS, `round ${b.round}`); return; }
     act('resolving', resolve);
   }
 

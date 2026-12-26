@@ -104,7 +104,8 @@ export default async function ({ a, b, step, shot, expect, allowErrors }) {
       for (const page of PAGES) {
         await a.goto(url(page, theme));
         await expect(a.getByRole('tab', { selected: true })).toBeVisible({ timeout: 30_000 });
-        await a.waitForTimeout(500);
+        await a.waitForTimeout(page === 'rewards' || page === 'dice' ? 3500 : 700);
+        await a.screenshot({ path: `.shots/rpg-ui/360-${page}-${theme}.png`, fullPage: true });
         problems.push(...await a.evaluate(([name]) => {
           const out = [];
           const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;

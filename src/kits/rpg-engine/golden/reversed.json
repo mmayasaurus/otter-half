@@ -1,0 +1,35 @@
+{
+"seedKey": "golden-reversed",
+"encId": "fx-mixed-bag",
+"conditions": [
+"fx-slack-water",
+"fx-good-company"
+],
+"party": {"level":6,"tether":0,"tuning":"standard","buffs":[],"heroes":[{"uid":"a","build":{"memberId":"m-a","name":"Alder","calling":"weatherhand","traits":{"brawn":0,"finesse":0,"wits":2,"heart":1},"skillIds":["fx-small-rain","fx-sunbeam","fx-breeze","fx-fog"],"knownSkillIds":["fx-small-rain","fx-sunbeam","fx-breeze","fx-fog"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":138,"power":31,"ward":19,"traits":{"brawn":0,"finesse":0,"wits":2,"heart":1}}},{"uid":"b","build":{"memberId":"m-b","name":"Birch","calling":"lightkeeper","traits":{"brawn":0,"finesse":1,"wits":0,"heart":2},"skillIds":["fx-lamp","fx-glare","fx-dry-off","fx-low-song"],"knownSkillIds":["fx-lamp","fx-glare","fx-dry-off","fx-low-song"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":146,"power":29,"ward":20,"traits":{"brawn":0,"finesse":1,"wits":0,"heart":2}}}]},
+"plans": [
+{"a":{"use":"fx-small-rain","targets":["f2"]},"b":{"use":"fx-lamp","targets":["f2"]}},
+{"a":{"use":"fx-small-rain","targets":["f2"]},"b":{"use":"fx-lamp","targets":["f2"]}},
+{"a":{"use":"fx-small-rain","targets":["f0"]},"b":{"use":"fx-glare","targets":["f0"]}},
+{"a":{"use":"fx-breeze","targets":["f0"]},"b":{"use":"fx-dry-off","targets":["f0"]}},
+{"a":{"use":"fx-small-rain","targets":["f1"]},"b":{"use":"fx-glare","targets":["f1"]}},
+{"a":{"use":"fx-breeze","targets":["f1"]},"b":{"use":"fx-dry-off","targets":["f1"]}}
+],
+"hashes": [
+"7b2c7d98",
+"af4661bf",
+"5bf3cfed",
+"3b8088c0",
+"eee3ee03",
+"61cabc90",
+"edbd12a6"
+],
+"changes": [
+{"round":1,"units.0.uid":"a","units.0.side":"hero","units.0.defId":"weatherhand","units.0.level":6,"units.0.hp":138,"units.0.maxHp":138,"units.0.cover":0,"units.0.focus":1,"units.0.marks":[],"units.0.statuses":[],"units.0.kind":"hero","units.0.power":31,"units.0.ward":19,"units.0.memberId":"m-a","units.0.calling":"weatherhand","units.0.skillIds.0":"fx-small-rain","units.0.skillIds.1":"fx-sunbeam","units.0.skillIds.2":"fx-breeze","units.0.skillIds.3":"fx-fog","units.0.mem":{},"units.1.uid":"b","units.1.side":"hero","units.1.defId":"lightkeeper","units.1.level":6,"units.1.hp":146,"units.1.maxHp":146,"units.1.cover":0,"units.1.focus":1,"units.1.marks":[],"units.1.statuses":[],"units.1.kind":"hero","units.1.power":29,"units.1.ward":20,"units.1.memberId":"m-b","units.1.calling":"lightkeeper","units.1.skillIds.0":"fx-lamp","units.1.skillIds.1":"fx-glare","units.1.skillIds.2":"fx-dry-off","units.1.skillIds.3":"fx-low-song","units.1.mem":{},"units.2.uid":"f0","units.2.side":"foe","units.2.defId":"fx-loop","units.2.level":6,"units.2.hp":80,"units.2.maxHp":80,"units.2.cover":0,"units.2.focus":1,"units.2.marks":[],"units.2.statuses":[],"units.2.kind":"looseEnd","units.2.power":26,"units.2.ward":20,"units.2.mem":{},"units.3.uid":"f1","units.3.side":"foe","units.3.defId":"fx-later","units.3.level":6,"units.3.hp":80,"units.3.maxHp":80,"units.3.cover":0,"units.3.focus":1,"units.3.marks":[],"units.3.statuses":[],"units.3.kind":"looseEnd","units.3.power":26,"units.3.ward":20,"units.3.mem":{},"units.4.uid":"f2","units.4.side":"foe","units.4.defId":"fx-ticker","units.4.level":6,"units.4.hp":80,"units.4.maxHp":80,"units.4.cover":0,"units.4.focus":1,"units.4.marks":[],"units.4.statuses":[],"units.4.kind":"looseEnd","units.4.power":26,"units.4.ward":20,"units.4.mem.fuse":3,"tether":0,"knots.0.id":"f2k0","knots.0.need":"any","knots.0.by":"either","knots.0.untied":false,"knots.0.src":"f2","flags":[],"encId":"fx-mixed-bag","tuning":"standard","softCap":10,"rules.0.k":"reverseOrderEvery","rules.0.n":2,"rules.1.k":"onPartnerCash","rules.1.who":"both","rules.1.focus":1,"rules.1.once":"round"},
+{"round":2,"units.0.hp":117,"units.0.mem.lastUse":"fx-small-rain","units.1.hp":125,"units.1.mem.lastUse":"fx-lamp","units.2.focus":2,"units.2.mem.lastUse":"mv-fuss","units.3.focus":2,"units.3.mem.lastUse":"mv-fuss","units.4.hp":37,"units.4.focus":2,"units.4.marks.0.id":"soaked","units.4.marks.0.turns":1,"units.4.marks.0.by":"a","units.4.marks.1.id":"lit","units.4.marks.1.turns":1,"units.4.marks.1.by":"b","units.4.mem.echoBy":"b","units.4.mem.echoPower":90,"units.4.mem.echoUse":"fx-lamp","units.4.mem.lost.a":22,"units.4.mem.lost.b":21,"tether":1,"-":["units.0.mem","units.1.mem","units.2.mem","units.3.mem","units.4.marks"]},
+{"round":3,"units.1.hp":105,"units.2.focus":3,"units.3.focus":1,"units.3.mem.lastUse":"mv-put-it-off","units.4.hp":0,"units.4.marks":[],"units.4.mem.echoBy":"a","units.4.mem.echoUse":"fx-small-rain","units.4.settled":true,"tether":2,"knots":[],"-":["units.4.marks.0.id","units.4.marks.0.turns","units.4.marks.0.by","units.4.marks.1.id","units.4.marks.1.turns","units.4.marks.1.by","units.4.mem.lost.a","units.4.mem.lost.b","knots.0.id","knots.0.need","knots.0.by","knots.0.untied","knots.0.src"]},
+{"round":4,"units.0.hp":95,"units.1.hp":86,"units.1.mem.lastUse":"fx-glare","units.2.hp":45,"units.2.marks.0.id":"dizzy","units.2.marks.0.turns":1,"units.2.marks.0.by":"b","units.2.marks.1.id":"soaked","units.2.marks.1.turns":1,"units.2.marks.1.by":"a","units.2.mem.echoBy":"a","units.2.mem.echoPower":90,"units.2.mem.echoUse":"fx-small-rain","units.2.mem.lost.b":13,"units.2.mem.lost.a":22,"units.3.focus":2,"units.3.mem.lastUse":"mv-fuss","-":["units.2.marks"]},
+{"round":5,"units.0.focus":2,"units.0.mem.lastUse":"fx-breeze","units.0.mem.spent.pc-both-round":4,"units.1.focus":2,"units.1.mem.lastUse":"fx-dry-off","units.2.hp":0,"units.2.marks":[],"units.2.mem.echoPower":120,"units.2.mem.echoUse":"fx-breeze","units.2.settled":true,"units.3.focus":1,"units.3.mem.lastUse":"mv-put-it-off","tether":4,"-":["units.2.marks.0.id","units.2.marks.0.turns","units.2.marks.0.by","units.2.marks.1.id","units.2.marks.1.turns","units.2.marks.1.by","units.2.mem.lost.b","units.2.mem.lost.a"]},
+{"round":6,"units.0.mem.lastUse":"fx-small-rain","units.1.hp":65,"units.1.mem.lastUse":"fx-glare","units.3.hp":46,"units.3.focus":2,"units.3.marks.0.id":"dizzy","units.3.marks.0.turns":1,"units.3.marks.0.by":"b","units.3.marks.1.id":"soaked","units.3.marks.1.turns":1,"units.3.marks.1.by":"a","units.3.mem.lastUse":"mv-fuss","units.3.mem.echoBy":"a","units.3.mem.echoPower":90,"units.3.mem.echoUse":"fx-small-rain","units.3.mem.lost.b":13,"units.3.mem.lost.a":21,"-":["units.3.marks"]},
+{"units.0.mem.lastUse":"fx-breeze","units.0.mem.spent.pc-both-round":6,"units.1.mem.lastUse":"fx-dry-off","units.3.hp":0,"units.3.marks":[],"units.3.mem.echoPower":120,"units.3.mem.echoUse":"fx-breeze","units.3.settled":true,"tether":5,"outcome":"settled","-":["units.3.marks.0.id","units.3.marks.0.turns","units.3.marks.0.by","units.3.marks.1.id","units.3.marks.1.turns","units.3.marks.1.by"]}
+]
+}

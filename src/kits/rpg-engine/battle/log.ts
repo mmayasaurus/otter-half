@@ -49,7 +49,7 @@ export function logLine(e: BattleEvent, s: BattleState, c: ContentIndex, names: 
       if (e.use === 'splice') return line('{src} takes one half of it.', { src });
       const def = isHero(e.uid) ? c.get<{ name: string }>('skill', e.use) : c.get<{ name: string }>('move', e.use);
       const use = def?.name ?? OWN_USES[e.use] ?? 'something new';
-      if (e.assist) return line('{src} left a paw behind for this: {use}.', { src, use });
+      if (e.assist) return line('{src} left a paw for this: {use}.', { src, use });
       if (e.held) return line('{src} gets to it now: {use}.', { src, use });
       if (e.was !== undefined) return line('{src} changes the plan: {use}.', { src, use });
       return line('{src}: {use}.', { src, use });
@@ -59,7 +59,10 @@ export function logLine(e: BattleEvent, s: BattleState, c: ContentIndex, names: 
       if (e.src === 'field') return line('it has been a long one: {dst} loosens by {n} without help.', data);
       if (e.note === 'slipped' || e.note === 'decoyed') return line(NOTES[e.note]!, data);
       if (isHero(e.dst)) {
-        if (e.covered) return line('{dst} is rattled by {n}. Cover took {m}.', data);
+        if (e.covered) {
+          const past = e.amount - e.covered;
+          return past > 0 ? line('{dst} is rattled by {n}. Cover took {m}.', { ...data, n: past }) : line('cover takes all {m} of it for {dst}.', data);
+        }
         if (e.redirected) return line('{dst} steps in and is rattled by {n}.', data);
         if (e.note === 'guarded') return line('{dst} is rattled by {n}, half of what it was.', data);
         if (e.note === 'misted') return line(NOTES.misted!, data);

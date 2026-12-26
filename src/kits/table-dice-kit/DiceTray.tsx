@@ -28,11 +28,11 @@ export interface DiceTrayProps {
   ghostHeld?: boolean[];
   /** True: tumble the free dice to `dice`, then call `onSettled`. */
   rolling?: boolean;
-  /** Identity of the roll being shown; use the commit number. */
+  /** Identity of the roll being shown: the match's roll count, the same on both phones. Not the commit number. */
   rollId?: string | number;
   /**
    * The roll's commit is in flight: wobble and show no new values. Until this ends or `rolling` starts, the tray
-   * keeps the faces it had, whatever `dice` says, because a session's view already includes my unconfirmed move.
+   * keeps the faces it had, whatever `dice` says: a value must never be seen and then change.
    */
   shaking?: boolean;
   /** Tap on a free, selectable die. */

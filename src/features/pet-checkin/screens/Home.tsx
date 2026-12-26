@@ -54,7 +54,7 @@ function FromPartner({ who }: { who: Who & { partner: NonNullable<Who['partner']
       <Stack gap={3}>
         {sky && (
           <div className={cx('relative flex items-center gap-3 overflow-hidden rounded-card px-3 py-1', STATES[sky.state].soft)}>
-            <Waves height={36} className={STATES[sky.state].text} />
+            <Waves height={36} />
             <Otter className="relative" memberId={partner.id} size={92} pose="float" sky={sky.state} animate label={`${partner.name}'s otter, ${STATES[sky.state].name} sky`} />
             {alone
               ? <button type="button" className="relative min-h-11 min-w-0 flex-1 text-left font-bold text-ink" onClick={() => setOpen(true)}>{line}</button>
@@ -104,13 +104,13 @@ export default function Home({ who }: { who: Who }): ReactNode {
   const withPartner = who.partner ? { me: who.me, partner: who.partner } : null;
 
   return (
-    <Screen title="Fluff-Up" subtitle="A 20-second check on your waters"
+    <Screen title="Fluff-Up" subtitle="Twenty seconds, tops"
       actions={<><IconButton label="Calendar" icon={<CalendarDays size={22} strokeWidth={2.4} />} onClick={() => nav.go('/calendar')} /><IconButton label="Settings" icon={<Settings2 size={22} strokeWidth={2.4} />} onClick={() => nav.go('/settings')} /></>}
       footer={full ? <p className="py-2 text-center font-semibold text-ink-2">{PLENTY}</p> : <Button block size="lg" onClick={() => nav.go(`/new${query}`)}>Fluff up</Button>}>
       <Stack gap={6}>
         <div className="flex flex-col items-center gap-2 text-center">
           <div className={cx('relative flex w-full justify-center overflow-hidden rounded-card pb-3 pt-3', mySky ? STATES[mySky.state].soft : 'bg-cove-soft')}>
-            <Waves className={mySky ? STATES[mySky.state].text : 'text-cove'} />
+            <Waves />
             <Otter className="relative" memberId={who.me.id} size={132} pose="float" sky={mySky?.state} animate label={mySky ? `Your otter, ${STATES[mySky.state].name} sky` : 'Your otter'} />
           </div>
           {mySky && (

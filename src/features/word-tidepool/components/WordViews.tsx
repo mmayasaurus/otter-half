@@ -14,9 +14,8 @@ import type { BoardPayload } from '../logic/types';
 
 const STEP_MS = 170;
 
-/** Draws a word letter by letter with a rising tone, once it is on screen. `beside` puts the word to the right of a smaller board. */
+/** Draws a word letter by letter with a rising tone, once it is on screen. A word without an `owner` was found by nobody: a dotted trail. `beside` puts the word to the right of a smaller board. */
 function MiniTrace({ board, word, owner, beside = false }: { board: BoardPayload; word: string; owner?: string; beside?: boolean }) {
-  const me = useMe();
   const still = useReducedMotion();
   const path = useMemo(() => findPath(board, word), [board, word]);
   const [shown, setShown] = useState(still ? 99 : 1);
@@ -46,7 +45,7 @@ function MiniTrace({ board, word, owner, beside = false }: { board: BoardPayload
       <div className={beside ? 'w-36 shrink-0' : undefined}>
         <TraceGrid
           size={board.size} cells={board.cells} mode="adjacent" disabled preview={false} onCommit={() => undefined}
-          label={`${word} on the board`} highlights={path ? [{ path: path.slice(0, shown), owner: owner ?? me.id, tone: 'found' }] : []}
+          label={`${word} on the board`} highlights={path ? [{ path: path.slice(0, shown), owner: owner ?? '', tone: owner ? 'found' : 'hint' }] : []}
         />
       </div>
       <p className={cx('min-w-0 font-display text-lg leading-tight font-bold wrap-anywhere', !beside && 'mt-1 text-center')} aria-live="polite">

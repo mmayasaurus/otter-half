@@ -1,0 +1,32 @@
+{
+"seedKey": "golden-gloom",
+"encId": "gx-gloom",
+"conditions": [],
+"party": {"level":8,"tether":0,"tuning":"standard","buffs":[],"heroes":[{"uid":"a","build":{"memberId":"m-a","name":"Alder","calling":"breakwater","traits":{"brawn":2,"finesse":0,"wits":0,"heart":1},"skillIds":["fx-douse","fx-lean-in","fx-big-heave","fx-in-between"],"knownSkillIds":["fx-douse","fx-lean-in","fx-big-heave","fx-in-between"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":200,"power":31,"ward":27,"traits":{"brawn":2,"finesse":0,"wits":0,"heart":1}}},{"uid":"b","build":{"memberId":"m-b","name":"Birch","calling":"lightkeeper","traits":{"brawn":0,"finesse":1,"wits":0,"heart":2},"skillIds":["fx-lamp","fx-glare","fx-dry-off","fx-low-song"],"knownSkillIds":["fx-lamp","fx-glare","fx-dry-off","fx-low-song"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":175,"power":35,"ward":24,"traits":{"brawn":0,"finesse":1,"wits":0,"heart":2}}}]},
+"plans": [
+{"a":{"use":"guard","targets":["a"]},"b":{"use":"basic","targets":["f1"]}},
+{"a":{"use":"guard","targets":["a"]},"b":{"use":"guard","targets":["b"]}},
+{"a":{"use":"fx-douse","targets":["f0"]},"b":{"use":"fx-glare","targets":["f0"]}},
+{"a":{"use":"fx-big-heave","targets":["f0"]},"b":{"use":"fx-dry-off","targets":["f0"]}},
+{"a":{"use":"fx-douse","targets":["f1"]},"b":{"use":"fx-glare","targets":["f1"]}},
+{"a":{"use":"fx-big-heave","targets":["f1"]},"b":{"use":"fx-dry-off","targets":["f1"]}}
+],
+"hashes": [
+"fd38a097",
+"b21cb05b",
+"f4b02cac",
+"0643ec8f",
+"4862ec17",
+"7fec8571",
+"4e513a6c"
+],
+"changes": [
+{"round":1,"units.0.uid":"a","units.0.side":"hero","units.0.defId":"breakwater","units.0.level":8,"units.0.hp":200,"units.0.maxHp":200,"units.0.cover":0,"units.0.focus":1,"units.0.marks":[],"units.0.statuses":[],"units.0.kind":"hero","units.0.power":31,"units.0.ward":27,"units.0.memberId":"m-a","units.0.calling":"breakwater","units.0.skillIds.0":"fx-douse","units.0.skillIds.1":"fx-lean-in","units.0.skillIds.2":"fx-big-heave","units.0.skillIds.3":"fx-in-between","units.0.mem":{},"units.1.uid":"b","units.1.side":"hero","units.1.defId":"lightkeeper","units.1.level":8,"units.1.hp":175,"units.1.maxHp":175,"units.1.cover":0,"units.1.focus":1,"units.1.marks":[],"units.1.statuses":[],"units.1.kind":"hero","units.1.power":35,"units.1.ward":24,"units.1.memberId":"m-b","units.1.calling":"lightkeeper","units.1.skillIds.0":"fx-lamp","units.1.skillIds.1":"fx-glare","units.1.skillIds.2":"fx-dry-off","units.1.skillIds.3":"fx-low-song","units.1.mem":{},"units.2.uid":"f0","units.2.side":"foe","units.2.defId":"fx-gloom","units.2.level":8,"units.2.hp":94,"units.2.maxHp":94,"units.2.cover":0,"units.2.focus":1,"units.2.marks":[],"units.2.statuses":[],"units.2.kind":"looseEnd","units.2.power":32,"units.2.ward":24,"units.2.mem":{},"units.3.uid":"f1","units.3.side":"foe","units.3.defId":"fx-heap","units.3.level":8,"units.3.hp":150,"units.3.maxHp":150,"units.3.cover":0,"units.3.focus":1,"units.3.marks":[],"units.3.statuses":[],"units.3.kind":"looseEnd","units.3.power":25,"units.3.ward":24,"units.3.mem":{},"tether":0,"knots":[],"flags":[],"encId":"gx-gloom","tuning":"standard","softCap":10},
+{"round":2,"units.0.hp":191,"units.0.focus":3,"units.0.mem.lastUse":"guard","units.0.mem.rested":true,"units.1.focus":2,"units.1.mem.lastUse":"basic","units.2.focus":2,"units.2.mem.lastUse":"mv-turn-the-weather","units.3.hp":121,"units.3.focus":2,"units.3.mem.echoBy":"b","units.3.mem.echoPower":100,"units.3.mem.echoUse":"basic","units.3.mem.lastUse":"mv-fuss","units.3.mem.lost.b":29,"flags.0":"weather-by-behavior","weather":"drizzle","weatherTurns":99,"-":["units.0.mem","units.1.mem","units.2.mem","units.3.mem","flags"]},
+{"round":3,"units.0.hp":179,"units.1.hp":160,"units.1.focus":3,"units.1.mem.lastUse":"guard","units.1.mem.rested":true,"units.2.focus":3,"units.2.mem.lastUse":"mv-fuss","units.3.focus":1,"units.3.mem.lastUse":"mv-pull-tight","-":["units.3.mem.lost.b"]},
+{"round":4,"units.0.hp":139,"units.0.mem.lastUse":"fx-douse","units.1.mem.lastUse":"fx-glare","units.2.hp":58,"units.2.marks.0.id":"dizzy","units.2.marks.0.turns":1,"units.2.marks.0.by":"b","units.2.marks.1.id":"soaked","units.2.marks.1.turns":2,"units.2.marks.1.by":"a","units.2.mem.echoBy":"a","units.2.mem.echoPower":90,"units.2.mem.echoUse":"fx-douse","units.2.mem.lost.b":15,"units.2.mem.lost.a":21,"units.3.focus":2,"units.3.mem.lastUse":"mv-fuss","-":["units.0.mem.rested","units.1.mem.rested","units.2.marks"]},
+{"round":5,"units.0.hp":110,"units.0.mem.lastUse":"fx-big-heave","units.1.mem.lastUse":"fx-dry-off","units.2.hp":0,"units.2.marks":[],"units.2.mem.echoPower":120,"units.2.mem.echoUse":"fx-big-heave","units.2.settled":true,"units.3.focus":1,"units.3.mem.lastUse":"mv-pull-tight","tether":2,"flags":[],"-":["units.2.marks.0.id","units.2.marks.0.turns","units.2.marks.0.by","units.2.marks.1.id","units.2.marks.1.turns","units.2.marks.1.by","units.2.mem.lost.b","units.2.mem.lost.a","flags.0","weather","weatherTurns"]},
+{"round":6,"units.0.mem.lastUse":"fx-douse","units.1.hp":138,"units.1.mem.lastUse":"fx-glare","units.3.hp":84,"units.3.focus":2,"units.3.marks.0.id":"dizzy","units.3.marks.0.turns":1,"units.3.marks.0.by":"b","units.3.marks.1.id":"soaked","units.3.marks.1.turns":1,"units.3.marks.1.by":"a","units.3.mem.echoBy":"a","units.3.mem.echoPower":90,"units.3.mem.echoUse":"fx-douse","units.3.mem.lastUse":"mv-fuss","units.3.mem.lost.b":15,"units.3.mem.lost.a":22,"-":["units.3.marks"]},
+{"units.0.focus":2,"units.0.mem.lastUse":"fx-big-heave","units.1.focus":2,"units.1.mem.lastUse":"fx-dry-off","units.3.hp":0,"units.3.marks":[],"units.3.mem.echoPower":120,"units.3.mem.echoUse":"fx-big-heave","units.3.settled":true,"tether":4,"outcome":"settled","-":["units.3.marks.0.id","units.3.marks.0.turns","units.3.marks.0.by","units.3.marks.1.id","units.3.marks.1.turns","units.3.marks.1.by"]}
+]
+}

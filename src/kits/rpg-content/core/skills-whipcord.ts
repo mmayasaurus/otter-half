@@ -6,7 +6,7 @@ const { hit, mark, cash, status, focus, tether, untie } = fx;
 export const whipcordSkills = skillsOf('whipcord', [
   ['wc-crack-the-line', 'Crack the Line', 1, 1, 'swift', 'foe', 'rope-crack', 'A loud noise in an interesting direction.', [hit(60), mark('dizzy')]],
   ['wc-a-quiet-word', 'A Quiet Word', 1, 1, 'steady', 'foe', 'listen', 'Four syllables, well chosen. Then a pause.', [hit(90), mark('listening')]],
-  ['wc-wring-out', 'Wring Out', 1, 1, 'steady', 'foe', 'loop', 'Twist, squeeze, hang up to dry.', [cash('soaked'), cash('lit'), hit(120)]],
+  ['wc-wring-out', 'Wring Out', 1, 1, 'steady', 'foe', 'loop', 'Twist, squeeze, hang up to dry.', [cash('soaked'), cash('lit'), hit(100)]],
   ['wc-sidestep', 'Sidestep', 3, 1, 'swift', 'self', 'sidestep', 'Was there. Is now slightly to the left.', [status('sidestep', 1), focus(2)]],
   ['wc-trim-the-wick', 'Trim the Wick', 5, 2, 'steady', 'foe', 'flick', 'One snip and the whole thing burns straighter.', [cash('lit', [focus(1, 'self')]), cash('soaked', [focus(1, 'self')]), hit(170)]],
   ['wc-figure-eight', 'Figure Eight', 7, 2, 'swift', 'allFoes', 'loop', 'Round, across, round again. Nobody can follow it, including the rope.', [hit(50), mark('dizzy')]],

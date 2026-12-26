@@ -34,11 +34,11 @@ export const encounters = [
   enc('ch4-enc-u3', 14, ['le-alarm-cluck', 'le-wind-up-worry', 'le-wind-up-worry']),
   enc('ch4-enc-u4', 14, ['ch4-le-loose-leaf', 'ch4-le-loose-leaf', 'le-hearsay']),
   enc('ch4-enc-u5', 14, ['le-overthinker', 'le-wind-up-worry']),
-  enc('ch4-enc-u6', 15, ['le-odd-sock', 'le-lone-mitten', 'ch4-le-loose-leaf', 'le-kink']),
+  enc('ch4-enc-u6', 15, ['le-odd-sock', 'le-lone-mitten', 'ch4-le-loose-leaf', 'le-wind-up-worry']),
   enc('ch4-enc-u7', 15, ['le-overthinker', 'le-wind-up-worry', 'le-alarm-cluck']),
   enc('ch4-enc-u8', 15, ['ch4-le-red-tape', 'ch4-le-loose-leaf', 'le-half-truth']),
   enc('ch4-enc-k1', 14, ['le-kettle-left-on', 'le-wind-up-worry'], K),
   enc('ch4-enc-k2', 14, ['le-granny-knot', 'ch4-le-red-tape'], K),
-  enc('ch4-enc-k3', 15, ['le-umbrella-in-june', 'le-overthinker'], K),
+  enc('ch4-enc-k3', 15, ['le-umbrella-in-june', 'le-plot-twist'], K),
   enc('ch4-enc-snarl', 15, [], { snarl: 'ch4-misfile', lootTableId: 'ch4-loot-snarl' }),
 ];

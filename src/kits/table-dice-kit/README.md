@@ -11,10 +11,9 @@ nothing. Look at all of it at `http://127.0.0.1:5173/src/kits/table-dice-kit/dev
 
 1. Create values only in `apply` or `setup`, with `rollDice` / `rerollUnheld` and the cursor from game state.
    **Store the returned cursor in the next state.** One roll is one commit.
-2. Show committed values only. **The table session does not do this for you:** `session.view` and `playing` include
-   my own roll from the moment I tap, before the server has accepted it. While `session.busy`, pass `shaking` and
-   not `rolling`: the tray then keeps its old faces whatever `dice` says. Write no die value anywhere else on the
-   screen (a total, a caption, a glow) while `session.busy`.
+2. Show committed values only. The table shell keeps `view` at the old position while `session.busy`; pass `shaking`
+   for that time and the tray keeps its old faces too, whatever `dice` says. Never read a die value from
+   `session.view` yourself, and write none elsewhere on the screen (a total, a caption) while a roll is in flight.
 3. A roll is never undoable: `reveals(state, move)` returns true for it.
 4. Nothing looks at scores or seats when making or showing a value. The Tide rolls through the same functions.
 5. Emit every roll as a `rollEvent`, so the roll list and the luck report are complete.
@@ -36,16 +35,17 @@ Nothing to roll returns the same cursor. Fresh values fill free slots left to ri
 import { rerollUnheld, rollDice, rollEvent } from '@/kits/table-dice-kit';
 
 function applyRoll(s: State, held: boolean[], seat: Seat): Applied<State, DiceRollEvent> {
+  const rollNo = s.rollNo + 1; // rolls of the whole match: the tray's rollId
   if (s.rollsLeft === 3) {
     const [dice, cur] = rollDice(s.cur, 5);
-    return { state: { ...s, cur, dice, rollsLeft: 2 }, events: [rollEvent(seat, dice)] };
+    return { state: { ...s, cur, dice, rollNo, rollsLeft: 2 }, events: [rollEvent(seat, dice)] };
   }
   const r = rerollUnheld(s.cur, s.dice, held);
-  return { state: { ...s, cur: r.cur, dice: r.dice, rollsLeft: s.rollsLeft - 1 }, events: [rollEvent(seat, r.dice, r.kept)] };
+  return { state: { ...s, cur: r.cur, dice: r.dice, rollNo, rollsLeft: s.rollsLeft - 1 }, events: [rollEvent(seat, r.dice, r.kept)] };
 }
 ```
 
-Hidden dice: give each seat its own stream, `rollDice(fork(cur, `cup:${round}:${seat}`), 5)`, and return
+Hidden dice: give each seat its own stream, `rollDice(fork(cur, `cup-${round}-${seat}`), 5)`, and return
 `HIDDEN` for the partner's dice from `viewFor`.
 
 Values: `1..sides`, `BLANK` (0, an empty slot) and `HIDDEN` (-1, face down).
@@ -85,29 +85,34 @@ Use `describeRoll` in the game's `describe`: the shell's move log announces it, 
 <DiceSkinPicker />
 ```
 
-A tray with holds, in a table game's View:
+A tray with holds, in a table game's View (`view`, `playing`, `onPlayed`, `propose`, `ghost` and `interactive` are the
+shell's `ViewProps`):
 
 ```tsx
 const roll = playing?.find((e): e is DiceRollEvent => e.t === 'roll') ?? null;
-const waiting = session.busy;                      // my move is on its way and may still be refused
-const rolling = roll !== null && !waiting;
+useEffect(() => setHeld(view.held), [view]);                                             // a new position, or one taken back
+useEffect(() => { if (playing && !roll) onPlayed(); }, [playing, roll, onPlayed]);       // a batch without a roll
+
 <DiceTray
   dice={roll ? roll.dice : view.dice}
-  held={rolling ? roll.kept : held}
-  rolling={rolling} rollId={session.commitNo} shaking={waiting}
-  selectable={view.dice.map(() => canHold)}
+  held={roll ? roll.kept : held}
+  rolling={roll !== null} rollId={view.rollNo + (roll ? 1 : 0)} shaking={session.busy && !roll}
+  selectable={view.dice.map(() => canHold)} ghostHeld={ghost?.held}
   onToggle={(i) => setHeld(held.map((h, k) => (k === i ? !h : h)))}
   onSettled={onPlayed}
 />
-<RollButton left={view.rollsLeft} busy={waiting} disabled={!interactive} onRoll={() => propose({ t: 'roll', held }, { direct: true })} />
+<RollButton
+  left={view.rollsLeft} busy={session.busy} disabled={!interactive}
+  onRoll={() => propose({ t: 'roll', held }, { direct: true })}
+/>
 ```
 
-A refused roll needs no code: `playing` goes back to null, `busy` to false, and the tray rests as it was. Other
-moves of mine make `busy` true as well; if a wobble then looks wrong, remember that the move in flight is a roll and
-pass `shaking` only for that.
+A refused or offline roll needs no code: the shell says it, `busy` clears, and the tray rests as it was.
 
-- **`rollId` is the commit number.** A tumble starts when `rolling` turns true or `rollId` changes, and never
-  restarts on a re-render. The same `rollId` also gives both phones the same resting tilt.
+- **`rollId` is the match's roll count**, kept in the game's state, plus one while a roll plays (`view` is still the
+  position before it). It is the same on both phones, and so is the resting tilt made from it. Do not use
+  `session.commitNo`: it runs ahead when another move arrives during a tumble and would restart it.
+- A tumble starts when `rolling` turns true or `rollId` changes, and never restarts on a re-render.
 - **`onSettled`** is called once per tumble, also when it is skipped (`rolling` → false), when nothing can move,
   and with animation off. It is not called when a newer roll replaces the tumble or the tray unmounts.
 - `held` is controlled by you; the tray keeps no selection. `locked` is for dice set aside for good this turn.
@@ -188,9 +193,6 @@ Both belong to the viewer: a partner's dice never change.
   counts are the spec's; the gain is that a short second row is centred.
 - The numeral disc hangs over the die's bottom-right corner so it never covers a pip. In the 22 px dice of
   `RollHistory` the numeral replaces the pips, since both would not be readable.
-- While `shaking`, the tray ignores new `dice` instead of trusting the game not to pass them. The spec assumed a
-  session's view holds only committed rolls, but it includes my own move before the server answers.
-- A busy `RollButton` shows the UI kit's three loading dots in place of its text. The accessible name keeps the text.
 - `sound={false}` also silences the hold clicks and the flip.
 - Empty slots wobble too while `shaking`, so the first roll of a turn has the same feedback as the others.
 - The rings sit just outside the body and behind it, so they never cross the numeral disc. Numerals are left off

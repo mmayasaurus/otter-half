@@ -66,16 +66,21 @@ function useHousekeeping(): void {
 /** One toast for every screen: a session that ends on the way out is still celebrated on the next one. */
 function ResultToast() {
   const result = useShownResult();
+  const { online } = useConnection();
   if (!result) return null;
+  // The offline strip of the app pushes every footer up; the toast, fixed to the screen, has to move with it.
+  // `transform` makes this box, and not the screen, the thing the toast is fixed to.
   return (
-    <CareToast
-      key={result.entry.id}
-      result={result}
-      onDone={() => hideToast(result)}
-      onUndo={(ok) => {
-        if (ok) forgetResult(result.entry.id);
-      }}
-    />
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-55" style={{ bottom: online ? 0 : '3.5rem', transform: 'translateZ(0)' }}>
+      <CareToast
+        key={result.entry.id}
+        result={result}
+        onDone={() => hideToast(result)}
+        onUndo={(ok) => {
+          if (ok) forgetResult(result.entry.id);
+        }}
+      />
+    </div>
   );
 }
 

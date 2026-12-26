@@ -2,8 +2,8 @@ import { fx, move } from '@/kits/rpg-content';
 import { always, enc, pull, puzzle, saved, snarl } from '../_kit';
 
 export const moves = [
-  { ...move('ch3-mv-flurry', 'Flurry', 'swift', 'hero', [fx.hit(55, 2)], 'Two envelopes. Neither is for you.'), cost: 1 as const },
-  move('ch3-mv-gust', 'Gust', 'steady', 'heroes', [fx.hit(80)], 'Blows the way you came.'),
+  { ...move('ch3-mv-flurry', 'Flurry', 'swift', 'hero', [fx.hit(45, 2)], 'Two envelopes. Neither is for you.'), cost: 1 as const },
+  move('ch3-mv-gust', 'Gust', 'steady', 'heroes', [fx.hit(70)], 'Blows the way you came.'),
   move('ch3-mv-second', 'Second Delivery', 'slow', 'heroes', [fx.hit(200)], 'Everything comes back at once.'),
 ];
 
@@ -40,7 +40,7 @@ export const thePull = pull('ch3-pull', 'To the Door', {
 
 export const returnToSender = snarl('ch3-return-to-sender', 'Return to Sender', 'ch3', {
   center: 'center-unposted-letter', art: 'snarl-return-to-sender', payload: 'ch3-mv-second', pull: thePull,
-  scale: { tanglePct: 80, hitPct: 100 },
+  scale: { tanglePct: 70, hitPct: 80 },
   phases: [
     { below: 100, ai: [saved(1, 'ch3-mv-flurry', 'leastTangled'), always('ch3-mv-gust', 'mostTangled')], firstAt: 2, every: 3, rounds: 2, knots: ['a', 'b'],
       line: 'Envelopes, going round. Every one of them has been here before.' },
@@ -59,10 +59,10 @@ export const encounters = [
   enc('ch3-enc-returned-mail', 12, ['lone-mitten', 'lone-mitten', 'sulk']),
   enc('ch3-enc-cross-winds', 12, ['cold-snap', 'sulk']),
   enc('ch3-enc-gossip-column', 13, ['hearsay', 'hearsay', 'huff']),
-  enc('ch3-enc-held-post', 13, ['hanger-on', 'sulk']),
+  enc('ch3-enc-held-post', 13, ['hanger-on', 'lone-mitten']),
   enc('ch3-enc-ledge-traffic', 13, ['key-to-nothing', 'key-to-nothing', 'lone-mitten', 'sulk']),
   enc('ch3-enc-two-huffs', 14, ['huff', 'huff', 'cold-snap']),
-  enc('ch3-enc-undeliverable', 14, ['hanger-on', 'key-to-nothing', 'sulk']),
+  enc('ch3-enc-undeliverable', 14, ['key-to-nothing', 'huff', 'sulk']),
   enc('ch3-enc-tantrum', 13, ['tantrum', 'sulk']),
   enc('ch3-enc-umbrella-stand', 13, ['umbrella-in-june', 'key-to-nothing', 'key-to-nothing']),
   enc('ch3-enc-back-room', 14, ['tantrum', 'cold-snap', 'sulk']),

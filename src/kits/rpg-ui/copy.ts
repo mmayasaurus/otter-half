@@ -168,7 +168,7 @@ export const COPY = {
   // hero, skill, item cards
   level: L('Lv {n}', 'n'), levelLong: L('level {n}', 'n'), levelWord: L('Level {n}', 'n'), heldByFray: L('held by Fray'),
   poisePower: L('{label} {n}', 'label', 'n'),
-  free: L('free'), needsFocus: L('needs Focus'), sets: L('sets'), cashes: L('cashes'), cashesNow: L('cashes now'), selected: L('selected'),
+  free: L('free'), costs: L('costs {n} Focus', 'n'), needsFocus: L('needs Focus'), sets: L('sets'), cashes: L('cashes'), cashesNow: L('cashes now'), selected: L('selected'),
   targetFoe: L('one Loose End'), targetAllFoes: L('all Loose Ends'), targetPartner: L('your partner'), targetSelf: L('yourself'), targetParty: L('both Tenders'),
   itemLevel: L('item level {n}', 'n'), twin: L('Twin'),
   thisOne: L('This one'), wearingNow: L('Wearing now'),

@@ -43,6 +43,7 @@ const BACK_TURNED = [atFocus(2, 'ch5-mv-ice-over', 'self'), always('ch5-mv-draft
 export const snarl: SnarlDef = {
   id: 'ch5-cold-shoulder', name: 'The Cold Shoulder', chapterId: 'ch5', art: 'snarl-cold-shoulder', center: 'center-shared-blanket', pull,
   staggerLineId: 'ch5-say-shoulder-stagger', settleLineId: 'ch5-say-shoulder-settle', twist: { k: 'even', crackMoveId: 'ch5-mv-draft' },
+  scale: { tanglePct: 90, hitPct: 100 },
   phases: [
     { belowPct: 100, ai: BACK_TURNED, sayLineId: 'ch5-say-shoulder-1',
       knots: { firstAt: 2, every: 3, rounds: 2, effectId: 'ch5-mv-cold-front', knots: knots('a:east', 'b:west') } },

@@ -39,7 +39,7 @@ export const thePull = pull('ch1-pull', 'Tall Ones First', {
 
 export const overgrowth = snarl('ch1-overgrowth', 'The Overgrowth', 'ch1', {
   center: 'center-planting-notes', art: 'snarl-overgrowth', payload: 'ch1-mv-close-over', pull: thePull,
-  scale: { tanglePct: 80, hitPct: 100 },
+  scale: { tanglePct: 60, hitPct: 80 },
   phases: [
     { below: 100, ai: [saved(2, 'ch1-mv-thicken', 'self'), always('mv-fuss', 'mostTangled')], firstAt: 2, every: 4, rounds: 3, knots: ['a', 'b'],
       line: 'The kelp leans in. It is not unfriendly. It is just a great deal.' },
@@ -54,16 +54,16 @@ export const overgrowth = snarl('ch1-overgrowth', 'The Overgrowth', 'ch1', {
 });
 
 export const encounters = [
-  enc('ch1-enc-stray-shoots', 4, ['stray-thread', 'stray-thread', 'limpet']),
+  enc('ch1-enc-stray-shoots', 4, ['stray-thread', 'limpet']),
   enc('ch1-enc-lost-and-leafy', 4, ['odd-sock', 'odd-sock', 'kink']),
-  enc('ch1-enc-stuck-fast', 5, ['limpet', 'odd-sock', 'kink']),
+  enc('ch1-enc-stuck-fast', 5, ['limpet', 'kink']),
   enc('ch1-enc-splice-school', 5, ['stray-thread', 'stray-thread', 'stray-thread']),
   enc('ch1-enc-mitten-weather', 6, ['lone-mitten', 'lone-mitten', 'plot-twist']),
   enc('ch1-enc-undergrowth', 6, ['old-habit', 'kink', 'kink']),
   enc('ch1-enc-deep-shade', 7, ['limpet', 'lone-mitten', 'lone-mitten']),
-  enc('ch1-enc-thicket', 7, ['plot-twist', 'kink', 'limpet']),
+  enc('ch1-enc-thicket', 7, ['plot-twist', 'limpet']),
   enc('ch1-enc-granny-knot', 5, ['granny-knot', 'limpet']),
-  enc('ch1-enc-grudge', 6, ['grudge', 'stray-thread', 'stray-thread']),
-  enc('ch1-enc-shed-door', 7, ['granny-knot', 'old-habit', 'stray-thread']),
+  enc('ch1-enc-grudge', 6, ['grudge', 'stray-thread']),
+  enc('ch1-enc-shed-door', 7, ['granny-knot', 'old-habit']),
   enc('ch1-enc-overgrowth', 8, ['limpet'], { snarl: 'ch1-overgrowth', lootTableId: 'ch1-loot-snarl' }),
 ];

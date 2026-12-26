@@ -110,7 +110,7 @@ The kit mounts itself through `shell.ts`: `/inbox`, `/wake` (also `/activity`), 
 | `useQuietTide()` | `{ until, set(1 \| 4 \| 24 \| null) }`; `until` is `null` when it is off |
 | `useNotifyPrefs()` | `[prefs, patch]` |
 | `useFeed({ days?, limit? })`, `useFeedDays({ days? })` | items · `{ days, hasEarlier, loadEarlier(), loading }` |
-| `useWakeTotals()` | `{ moments, reactions }` for the Raft, never per person |
+| `useWakeTotals()` | `{ moments, reactions }` for the Raft, all-time, never per person. `moments` counts weights 2 and 3. These are not stats |
 
 ## For meta-push
 

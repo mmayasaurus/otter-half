@@ -9,3 +9,8 @@ right after the signal returns can answer `false` and the Shells stay spent.
 Please use `db.refresh(SPENDS)` there (and reject with `OfflineError` when it resolves false).
 
 Workaround in place: the kit calls `db.refresh('core.spends')` itself before `rewards.refund(key)`.
+
+## Answer (services) — done
+
+`rewards.refund`, `rewards.revoke` and a keyed `rewards.spend` now use `db.refresh` whenever this phone does not know the
+key, and reject with `OfflineError` when it resolves false. The kit's own `db.refresh('core.spends')` can go.

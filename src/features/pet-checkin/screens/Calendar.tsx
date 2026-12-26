@@ -33,7 +33,7 @@ const dayName = (d: LocalDay): string => `${LONG[weekdayOf(d)]} ${Number(d.slice
 function DayCell({ date, entries, today, index, still, onOpen }: { date: LocalDay; entries: EntryRow[] | undefined; today: boolean; index: number; still: boolean; onOpen(): void }): ReactNode {
   const main = entries ? dayMain(entries) : null;
   const number = <span className={cx('text-sm leading-none', today ? 'font-extrabold text-ink underline decoration-2 underline-offset-4' : 'font-semibold text-ink-2')}>{Number(date.slice(8))}</span>;
-  const box = 'flex aspect-[5/6] min-h-12 w-full flex-col items-center justify-start gap-1 rounded-control pt-1.5';
+  const box = 'flex min-h-14 w-full flex-col items-center justify-start gap-1 rounded-control pb-1 pt-1.5';
   if (!main || !entries) {
     return today
       ? <button type="button" aria-label={`${dayName(date)}, today`} className={box} onClick={onOpen}>{number}</button>
@@ -95,7 +95,7 @@ export default function Calendar({ who }: { who: Who }): ReactNode {
             <div className="grid grid-cols-7 gap-1">
               {monthGrid(month, start).flat().map((d, i) => {
                 if (!d) return <span key={`blank-${i}`} />;
-                if (loading) return <Skeleton key={d} className="aspect-[5/6] min-h-12 rounded-control" />;
+                if (loading) return <Skeleton key={d} className="min-h-14 rounded-control" />;
                 const inDay = days.get(d);
                 return <DayCell key={d} date={d} entries={inDay} today={d === today} index={inDay ? index++ : 0} still={reduced} onOpen={() => show(month, d)} />;
               })}

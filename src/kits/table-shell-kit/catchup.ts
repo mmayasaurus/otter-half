@@ -23,8 +23,12 @@ export function unseenRecords<T extends { by: string; events: unknown[] }>(
   return all.slice(from);
 }
 
-/** Keeps the last 8 commits or the last 24 events, whichever is fewer commits; the newest one always plays. */
-export function planCatchUp<T extends { events: unknown[] }>(turns: T[]): { play: T[]; earlier: number } {
+/**
+ * Keeps the last 8 commits or the last 24 events, whichever is fewer commits; the newest one always plays.
+ * A commit whose every event is hidden from me makes no step: counting it would tell me something was done.
+ */
+export function planCatchUp<T extends { events: unknown[] }>(all: T[]): { play: T[]; earlier: number } {
+  const turns = all.filter((t) => t.events.length > 0);
   let from = turns.length;
   let events = 0;
   while (from > 0 && turns.length - from < PLAY_COMMITS) {

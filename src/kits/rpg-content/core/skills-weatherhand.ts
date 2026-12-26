@@ -6,7 +6,7 @@ const { hit, steady, mark, cash, status, cleanse, untie } = fx;
 export const weatherhandSkills = skillsOf('weatherhand', [
   ['wh-passing-shower', 'Passing Shower', 1, 1, 'steady', 'foe', 'cloud', 'Brief, local, and entirely on purpose.', [hit(90), mark('soaked')]],
   ['wh-patch-of-sun', 'Patch of Sun', 1, 1, 'swift', 'foe', 'sunbreak', 'About the size of a rug. Very hard to stay cross in.', [hit(60), mark('warmed')]],
-  ['wh-gust', 'Gust', 1, 1, 'steady', 'foe', 'gust', 'Finds the loose corner of anything.', [cash('dizzy'), cash('snagged'), hit(120)]],
+  ['wh-gust', 'Gust', 1, 1, 'steady', 'foe', 'gust', 'Finds the loose corner of anything.', [cash('dizzy'), cash('snagged'), hit(100)]],
   ['wh-sea-mist', 'Sea Mist', 3, 1, 'swift', 'party', 'mist', 'You are both still here. You are just harder to point at.', [status('misted', 2)]],
   ['wh-shake-loose', 'Shake Loose', 5, 2, 'slow', 'foe', 'gust', 'Shakes the branch until the kite comes down.', [cash('snagged', [untie(1)]), cash('dizzy', [untie(1)]), hit(190)]],
   ['wh-sun-shower', 'Sun Shower', 7, 2, 'steady', 'allFoes', 'drizzle', 'Both at once. The forecast declined to comment.', [hit(50), mark('soaked'), mark('warmed')]],

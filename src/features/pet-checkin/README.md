@@ -6,16 +6,17 @@ shapes what my partner can send back. Spec: `docs/specs/pet/pet-checkin.md`.
 
 ## What is built
 
-All of v1 (spec 11.5), plus the Insights screen from stage 2.
+All of v1 (spec 11.5) and all of stage 2: Insights, the weekly card on Home, the couple card on `/shared`, and the
+"One thing for today?" intentions.
 
 | Where | What |
 |---|---|
-| `pad.ts` `sky.ts` `share.ts` `tray.ts` `calendar.ts` `insights.ts` `days.ts` `parseFrom.ts` | Pure logic, unit-tested. Every partner-visible write is planned in `share.ts`; `buildShared` is a whitelist. |
+| `pad.ts` `sky.ts` `share.ts` `tray.ts` `calendar.ts` `insights.ts` `couple.ts` `days.ts` `parseFrom.ts` | Pure logic, unit-tested. Every partner-visible write is planned in `share.ts`; `buildShared` is a whitelist. |
 | `store.ts` | Hooks over the SDK and the executor of the plans: save, share, withdraw, reactions, care retry, open-time jobs, delete-all. |
 | `bridge.ts` | Seams with the Cove kit (care log, gentle day, sky) and the goods kit (rainy-day parcels, loaded on demand). |
 | `draft.ts` | The unfinished check-in, on this device, for two hours. |
 | `useLaunch.ts` | `?from=` and `?item=`, carried through the flow. |
-| `content/` | States, 60 words, 24 tags, wishes, reactions, saved lines, insight copy. |
+| `content/` | States, 60 words, 24 tags, 12 intentions, wishes, reactions, saved lines, insight copy. |
 | `ui/` `screens/` `Widget.tsx` | Pad, cards, tray, screens, the Home card. |
 
 Data: `pet-checkin.entries.<YYYY-MM>` (private), `pet-checkin.shared`, `pet-checkin.sky`, `pet-checkin.reactions`.
@@ -40,6 +41,7 @@ Other modules may read `pet-checkin.sky` only, and only while `now() < until`.
 - **"Delete all" needs a connection**, so that nothing stays behind on the server.
 - **An old entry opened from a bare link** (older than three months, no `?m=`) shows the neutral state while earlier
   months are searched.
+- **An intention can be set only while saving**: the edit sheet shows it on the shared preview but does not change it.
 - **Editing does not move an entry in time**, and the pad in the edit sheet is only there for the first ten minutes.
 
 ## Known gaps
@@ -50,4 +52,5 @@ Other modules may read `pet-checkin.sky` only, and only while `now() < until`.
 
 ## Later
 
-Stage 2 still open: the weekly card on Home, the couple card on `/shared`, intention icons. Beyond that, spec 11.5.
+Spec 11.5, "Later": the day recap card, a matching-intention moment, notes for past days, custom tags, search, the
+opt-in "rougher water" view, a year view, a photo on an entry, export.

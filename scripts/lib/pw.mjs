@@ -202,7 +202,7 @@ function isLocalUrl(url) {
  *
  * → { name, context, page, logs: [], problems: [], idle(quietMs?, maxMs?) }
  */
-export async function openPhone(browser, { name, width = PHONE.width, height = PHONE.height, hd = false, theme = null, reducedMotion = false, prefs = {} } = {}) {
+export async function openPhone(browser, { name, width = PHONE.width, height = PHONE.height, hd = false, theme = null, reducedMotion = false, endlessAnimations = process.env.OH_ANIMATE === '1', prefs = {} } = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
     screen: { width, height },
@@ -217,6 +217,22 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
   });
   context.setDefaultTimeout(10_000 * patience());
   context.setDefaultNavigationTimeout(30_000 * patience());
+  // Endless decoration (bobbing otters, drifting clouds) keeps a software-rendered browser drawing for the whole
+  // run, about half of what an idle phone costs here. Loops are paused shortly after they start; animations that
+  // end, and canvas games, are untouched. OH_ANIMATE=1 or endlessAnimations: true leaves them running.
+  if (!endlessAnimations) {
+    await context.addInitScript(() => {
+      setInterval(() => {
+        for (const animation of document.getAnimations()) {
+          try {
+            if (animation.playState === 'running' && animation.effect?.getTiming().iterations === Infinity) animation.pause();
+          } catch {
+            /* the animation ended meanwhile */
+          }
+        }
+      }, 800);
+    });
+  }
   // Device preferences (src/core/prefs.ts); the theme there wins over the system colour scheme.
   const devicePrefs = { ...prefs, ...(theme ? { theme } : {}) };
   if (Object.keys(devicePrefs).length) {

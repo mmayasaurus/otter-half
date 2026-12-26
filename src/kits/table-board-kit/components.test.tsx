@@ -290,6 +290,17 @@ describe('the animator', () => {
     expect(sounds().filter((s) => s === 'tick')).toHaveLength(13);
   });
 
+  it('does not rebuild the buttons while pieces are moving', async () => {
+    const describeCell = vi.fn((id: number) => `cell ${id}`);
+    show(<Stage describeCell={describeCell} />);
+    run([{ t: 'move', token: 'a', to: 3 }, { t: 'flip', cell: 5 }, { t: 'place', cell: 8, side: 1 }], { paw: 'tide' });
+    describeCell.mockClear();
+    await wait(700); // through all three steps, not yet to the end
+    expect(drawn()).toContain('tb-new-8');
+    expect(describeCell).not.toHaveBeenCalled();
+    await wait(400);
+  });
+
   it('never draws a piece twice during a capture', async () => {
     show(<Stage />);
     run([{ t: 'move', token: 'a', to: 5 }, { t: 'remove', cell: 5, token: 'b', with: true, delay: 100 }]);

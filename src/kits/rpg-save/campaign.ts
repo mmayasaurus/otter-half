@@ -67,7 +67,7 @@ export function campaignApi(x: Ctx): Part {
     if (id !== null && id !== read.me() && id !== read.partner()) throw new RpgError('invalid', 'not a member');
   }
 
-  const createCampaign: Part['createCampaign'] = () => {
+  const createCampaign: Part['createCampaign'] = async () => {
     const me = myId(x);
     return store.tx<void>({
       derive: () => (store.read('campaign', 'main')
@@ -116,7 +116,7 @@ export function campaignApi(x: Ctx): Part {
         },
       });
     },
-    updateHero(patch) {
+    async updateHero(patch) {
       const me = myId(x);
       if (patch.skillIds && patch.skillIds.length > 4) throw new RpgError('invalid', 'four skills at most');
       if (patch.name !== undefined && !patch.name.trim()) throw new RpgError('invalid', 'a name');
@@ -139,7 +139,7 @@ export function campaignApi(x: Ctx): Part {
       if (!Array.isArray(o?.rules)) throw new RpgError('invalid', 'orders');
       await store.plain([store.set('orders', me, { v: DOC_V.orders, memberId: me, orders: o, updatedAt: env.now() } satisfies OrdersDoc)]);
     },
-    setSettings(p) {
+    async setSettings(p) {
       const me = myId(x);
       return editCampaign((camp) => {
         const s = { ...camp.settings };
@@ -171,7 +171,7 @@ export function campaignApi(x: Ctx): Part {
       checkMember(to);
       await editCampaign((camp) => ({ ...camp, swayHeldBy: to }));
     },
-    tieLine(chapterId) {
+    async tieLine(chapterId) {
       const me = myId(x);
       return editCampaign((camp) => {
         if (camp.linesTied.includes(chapterId)) return null;

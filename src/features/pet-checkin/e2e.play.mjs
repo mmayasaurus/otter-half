@@ -49,6 +49,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await a.getByRole('button', { name: /^Add tags or a line/ }).tap();
     await a.getByRole('group', { name: 'Doing' }).getByRole('button').first().tap();
     await a.getByRole('textbox', { name: 'One line (optional)' }).fill('Finished the thing I kept putting off');
+    await a.getByRole('group', { name: 'One thing for today' }).getByRole('button', { name: /Go gently/ }).tap();
     await shot('flow-tags', { only: 'a' });
     const dial = a.getByRole('region', { name: 'Who sees this' });
     await dial.getByText('Shown', { exact: true }).tap();
@@ -84,6 +85,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     await shot('partner-home', { only: 'b' });
     await b.getByText('Sparkling, proud').tap();
     await expect(b.getByRole('article', { name: `${A}'s Fluff-Up` })).toContainText('Finished the thing I kept putting off');
+    await expect(b.getByRole('article', { name: `${A}'s Fluff-Up` })).toContainText('Go gently');
     await expect(b.getByRole('button', { name: 'Edit' })).toHaveCount(0);
     await shot('partner-view', { only: 'b' });
   });
@@ -136,7 +138,7 @@ export default async function ({ a, b, pair, shot, step, expect, goto, reload, a
     expect(await entriesOf(b)).toEqual([]);
     const shared = await docs(b, 'pet-checkin.shared');
     expect(shared).toHaveLength(1);
-    expect(Object.keys(shared[0].data).sort()).toEqual(['at', 'by', 'day', 'note', 'state', 'tags', 'v', 'wish', 'word']);
+    expect(Object.keys(shared[0].data).sort()).toEqual(['at', 'by', 'day', 'intent', 'note', 'state', 'tags', 'v', 'wish', 'word']);
     expect((await docs(b, 'pet-checkin.sky')).map((d) => d.data.state)).toEqual(['sparkling']);
     await goto(b, '/f/pet-checkin');
     await expect(b.getByText(`Sparkling water over ${A}'s otter.`)).toBeVisible();

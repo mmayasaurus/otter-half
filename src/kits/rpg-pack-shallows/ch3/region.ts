@@ -26,7 +26,7 @@ export const chapter: ShallowsChapter = {
       'ch3-s-hawser-inkwell', 'ch3-s-barnaby-mailbox'],
     pinnedScene: 'ch3-s-yarrow-tuesday', snarlEnc: 'ch3-enc-return-to-sender',
   }),
-  lessons: { 'ch3-enc-light-airs': ['speed-order'] },
+  lessons: { 'ch3-enc-light-airs': ['ch3-speed-order'] },
   regroup: {
     lines: [
       'You regroup at the Kettle. It whistles in a way that might be sympathy.',

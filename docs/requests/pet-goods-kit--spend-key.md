@@ -21,3 +21,8 @@ next start cannot tell whether the Shells were taken. With a key it could simply
 
 A marker on the phone (`intent` before paying, `spent` after). On the next start `spent` is finished and `intent` is
 undone, so in that one instant the Shells are spent and the thing is gone. Everything else is recovered.
+
+## Answer (services) — done
+
+`rewards.spend({ …, key })` and `rewards.refund(key)` exist as proposed (`docs/api/services.md`, "Giving back and taking
+back"). After a refund the key stays used: `spend` with it resolves `false`, and a new purchase needs a new key.

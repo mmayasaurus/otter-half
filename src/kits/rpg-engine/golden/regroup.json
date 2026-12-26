@@ -1,0 +1,20 @@
+{
+"seedKey": "golden-regroup",
+"encId": "gx-steep",
+"conditions": [],
+"party": {"level":4,"tether":0,"tuning":"knottier","buffs":[],"heroes":[{"uid":"a","build":{"memberId":"m-a","name":"Alder","calling":"breakwater","traits":{"brawn":2,"finesse":0,"wits":0,"heart":1},"skillIds":["fx-douse","fx-lean-in","fx-big-heave","fx-in-between"],"knownSkillIds":["fx-douse","fx-lean-in","fx-big-heave","fx-in-between"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":135,"power":19,"ward":18,"traits":{"brawn":2,"finesse":0,"wits":0,"heart":1}}},{"uid":"b","build":{"memberId":"m-b","name":"Birch","calling":"breakwater","traits":{"brawn":2,"finesse":0,"wits":0,"heart":1},"skillIds":["fx-douse","fx-lean-in","fx-big-heave","fx-in-between"],"knownSkillIds":["fx-douse","fx-lean-in","fx-big-heave","fx-in-between"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":135,"power":19,"ward":18,"traits":{"brawn":2,"finesse":0,"wits":0,"heart":1}}}]},
+"plans": [
+{"a":{"use":"fx-douse","targets":["f1"]},"b":{"use":"fx-douse","targets":["f1"]}},
+{"a":{"use":"rally","targets":["b"]},"b":{"use":"guard","targets":["b"]}}
+],
+"hashes": [
+"2a8ef053",
+"c6a795c5",
+"eb165473"
+],
+"changes": [
+{"round":1,"units.0.uid":"a","units.0.side":"hero","units.0.defId":"breakwater","units.0.level":4,"units.0.hp":135,"units.0.maxHp":135,"units.0.cover":0,"units.0.focus":1,"units.0.marks":[],"units.0.statuses":[],"units.0.kind":"hero","units.0.power":19,"units.0.ward":18,"units.0.memberId":"m-a","units.0.calling":"breakwater","units.0.skillIds.0":"fx-douse","units.0.skillIds.1":"fx-lean-in","units.0.skillIds.2":"fx-big-heave","units.0.skillIds.3":"fx-in-between","units.0.mem":{},"units.1.uid":"b","units.1.side":"hero","units.1.defId":"breakwater","units.1.level":4,"units.1.hp":135,"units.1.maxHp":135,"units.1.cover":0,"units.1.focus":1,"units.1.marks":[],"units.1.statuses":[],"units.1.kind":"hero","units.1.power":19,"units.1.ward":18,"units.1.memberId":"m-b","units.1.calling":"breakwater","units.1.skillIds.0":"fx-douse","units.1.skillIds.1":"fx-lean-in","units.1.skillIds.2":"fx-big-heave","units.1.skillIds.3":"fx-in-between","units.1.mem":{},"units.2.uid":"f0","units.2.side":"foe","units.2.defId":"fx-grudge","units.2.level":16,"units.2.hp":392,"units.2.maxHp":392,"units.2.cover":0,"units.2.focus":1,"units.2.marks":[],"units.2.statuses":[],"units.2.kind":"looseEnd","units.2.power":77,"units.2.ward":40,"units.2.mem":{},"units.3.uid":"f1","units.3.side":"foe","units.3.defId":"fx-wisp","units.3.level":16,"units.3.hp":93,"units.3.maxHp":93,"units.3.cover":0,"units.3.focus":1,"units.3.marks":[],"units.3.statuses":[],"units.3.kind":"looseEnd","units.3.power":89,"units.3.ward":40,"units.3.mem":{},"units.4.uid":"f2","units.4.side":"foe","units.4.defId":"fx-wisp","units.4.level":16,"units.4.hp":93,"units.4.maxHp":93,"units.4.cover":0,"units.4.focus":1,"units.4.marks":[],"units.4.statuses":[],"units.4.kind":"looseEnd","units.4.power":89,"units.4.ward":40,"units.4.mem":{},"tether":0,"knots":[],"flags":[],"encId":"gx-steep","tuning":"knottier","softCap":14},
+{"round":2,"units.0.hp":57,"units.0.mem.lastUse":"fx-douse","units.1.hp":0,"units.1.focus":0,"units.1.mem.lastUse":"fx-douse","units.1.frazzled":true,"units.2.focus":2,"units.2.mem.lastUse":"mv-fuss","units.3.hp":71,"units.3.focus":2,"units.3.marks.0.id":"soaked","units.3.marks.0.turns":1,"units.3.marks.0.by":"b","units.3.mem.echoBy":"b","units.3.mem.echoPower":90,"units.3.mem.echoUse":"fx-douse","units.3.mem.lastUse":"mv-fuss","units.3.mem.lost.a":11,"units.3.mem.lost.b":11,"units.4.focus":2,"units.4.mem.lastUse":"mv-fuss","-":["units.0.mem","units.1.mem","units.2.mem","units.3.marks","units.3.mem","units.4.mem"]},
+{"units.0.hp":0,"units.0.focus":0,"units.0.mem.lastUse":"rally","units.0.frazzled":true,"outcome":"regroup"}
+]
+}

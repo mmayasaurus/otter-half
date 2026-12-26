@@ -194,7 +194,7 @@ export function SeaPad({ value, onChange }: { value: PadPoint; onChange(next: Pa
               tabIndex={on || (!state && s === STATE_ORDER[0]) ? 0 : -1} onKeyDown={(e) => onRadioKey(e, s)}
               // Taps are handled with the drag above; this catches Enter, Space and screen-reader activation.
               onClick={() => { if (performance.now() - tapped.current > 400) pick(s); }}
-              className={cx('absolute flex min-h-14 min-w-24 flex-col justify-center', CORNER[s], STATES[s].text)}>
+              className={cx('absolute flex min-h-14 min-w-24 justify-center', s === 'foggy' || s === 'still' ? 'flex-col-reverse' : 'flex-col', CORNER[s], STATES[s].text)}>
               <span className={cx('flex items-center gap-1.5 text-base font-extrabold', (s === 'sparkling' || s === 'still') && 'flex-row-reverse')}>
                 <SeaGlyph state={s} size={22} />{STATES[s].name}
               </span>

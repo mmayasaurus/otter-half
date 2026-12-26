@@ -30,7 +30,12 @@ export function createHereTracker(env: Env) {
     } else if (here && !cancelGrace) {
       // moving between two features remounts the gate: 20 seconds hide the gap
       graceUntil = env.now() + PRESENCE_GRACE_MS;
-      cancelGrace = env.after(PRESENCE_GRACE_MS, () => { cancelGrace = null; graceUntil = 0; settle(); });
+      cancelGrace = env.after(PRESENCE_GRACE_MS, () => {
+        cancelGrace = null;
+        graceUntil = 0;
+        here = false; // the grace is spent: without this it would begin again
+        settle();
+      });
     }
     const next = now || cancelGrace !== null;
     const arrived = next && !here;

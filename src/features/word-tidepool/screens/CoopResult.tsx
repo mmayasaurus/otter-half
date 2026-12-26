@@ -115,7 +115,7 @@ function Haul({ poolId, pool, view, dict, board }: { poolId: string; pool: PoolD
       )}
       <DeepFinds dict={dict} found={final.words.map(([word, who]) => ({ word, by: [final.members[who]] }))} picked={picked} onPress={setPicked} />
       <VouchInbox />
-      {picked && <WordPeek board={board} word={picked} owner={netted.theirs.includes(picked) ? partner?.id : me.id} onClose={() => setPicked(null)} />}
+      {picked && <WordPeek board={board} word={picked} owner={netted.theirs.includes(picked) ? partner?.id : netted.mine.includes(picked) ? me.id : undefined} onClose={() => setPicked(null)} />}
     </div>
   );
 }

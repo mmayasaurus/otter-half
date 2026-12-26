@@ -6,6 +6,7 @@ import { Otter, OtterPair, playOtterCall } from '@/kits/pet-otter-kit';
 import { GESTURES } from '../content/reactions';
 import type { GestureId } from '../content/reactions';
 import type { MemberId } from '../types';
+import { Waves } from './Waves';
 import './fluff.css';
 
 export const isGesture = (id: string | undefined): id is GestureId => id !== undefined && Object.prototype.hasOwnProperty.call(GESTURES, id);
@@ -56,9 +57,12 @@ export function GestureStage({ gesture, from, name, onDone }: { gesture: Gesture
     };
   }, [g, from]);
   return (
-    <div ref={box} role="status" className="fu-pop flex flex-col items-center rounded-card bg-cove-soft px-4 pb-3 pt-2">
-      {g.pair ? <OtterPair scene="hug" size={230} label={`${name}: ${g.label}`} /> : <GesturePicture gesture={gesture} from={from} size={148} animate label={`${name}: ${g.label}`} />}
-      <p className="font-display text-xl font-semibold text-ink">{g.label}</p>
+    <div ref={box} role="status" className="fu-pop relative flex flex-col items-center overflow-hidden rounded-card bg-cove-soft px-4 pb-3 pt-2">
+      <Waves height={64} />
+      <div className="relative">
+        {g.pair ? <OtterPair scene="hug" size={230} label={`${name}: ${g.label}`} /> : <GesturePicture gesture={gesture} from={from} size={148} animate label={`${name}: ${g.label}`} />}
+      </div>
+      <p className="relative font-display text-xl font-semibold text-ink">{g.label}</p>
     </div>
   );
 }

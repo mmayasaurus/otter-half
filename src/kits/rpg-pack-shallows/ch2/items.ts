@@ -31,6 +31,6 @@ export const pickLists: PickListDef[] = [{ id: 'ch2-bunk', title: 'The spare bun
 ] }];
 
 export const lessons: LessonDef[] = [
-  { id: 'signals', by: 'dabble', trigger: 'plan-open', title: 'Signals',
+  { id: 'ch2-signals', by: 'dabble', trigger: 'plan-open', title: 'Signals',
     body: 'You can pin a Signal to a sealed plan. It is a hint, not a plan. In the fog you may pin two, because nobody hears anything the first time.' },
 ];

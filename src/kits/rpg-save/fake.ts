@@ -186,6 +186,10 @@ export function createFakeServer(o: { autoDeliver?: boolean } = {}): FakeServer 
   function client(member: Person): FakeClient {
     const confirmed = new Map<string, Map<string, Doc<unknown>>>();
     const shown = new Map<string, Doc<unknown>[]>();
+    /** Every id ever seen in a collection, sorted. */
+    const order = new Map<string, { known: Set<string>; sorted: string[] }>();
+    /** What `get` answered since the last change of a collection. */
+    const seen = new Map<string, Map<string, { doc: Doc<unknown> | undefined }>>();
     const subs = new Map<string, Set<() => void>>();
     const outbox: Pending[] = [];
     const onlineSubs = new Set<() => void>();
@@ -196,9 +200,13 @@ export function createFakeServer(o: { autoDeliver?: boolean } = {}): FakeServer 
     let pinned: PartnerPresence | null = null;
     let sending = false;
 
-    const touch = (names: Iterable<string>): void => {
-      const all = new Set(names);
+    const touch = (changed: readonly { coll: string; id: string }[]): void => {
+      const all = new Set(changed.map((d) => d.coll));
       for (const name of all) shown.delete(name);
+      for (const { coll: name, id } of changed) {
+        seen.get(name)?.delete(id);
+        if (!order.get(name)?.known.has(id)) order.delete(name);
+      }
       for (const name of all) for (const cb of [...(subs.get(name) ?? [])]) cb();
     };
     const mine = (name: string): Map<string, Doc<unknown>> => {
@@ -210,7 +218,7 @@ export function createFakeServer(o: { autoDeliver?: boolean } = {}): FakeServer 
     const self: (typeof clients)[number] = {
       member, state: {}, isOnline: () => online,
       receive(docs) {
-        const names = new Set<string>();
+        const changed: Stored[] = [];
         for (const d of docs) {
           // the second half of a sealed pair opens the first one
           const group = d.sealed === undefined ? [d] : [...coll(d.coll).values()].filter((x) => x.sealed === d.sealed);
@@ -218,34 +226,46 @@ export function createFakeServer(o: { autoDeliver?: boolean } = {}): FakeServer 
             const view = seenBy(g, member.id);
             if (view) mine(g.coll).set(g.id, view);
             else mine(g.coll).delete(g.id);
-            names.add(g.coll);
+            changed.push(g);
           }
         }
-        touch(names);
+        touch(changed);
       },
       resend: () => { void send(); },
       crewChanged: () => { for (const cb of [...crewSubs]) cb(); },
       presenceChanged: () => { for (const cb of [...presenceSubs]) cb(); },
     };
 
-    /** The cache with the outbox on top, ordered by id; kept until something changes. */
+    /** One document with the outbox on top; undefined when it is not there. */
+    function get(name: string, id: string): Doc<unknown> | undefined {
+      const known = seen.get(name)?.get(id);
+      if (known) return known.doc;
+      let doc = mine(name).get(id);
+      for (const { ops } of outbox) {
+        for (const op of ops) {
+          if (op.coll !== name || op.id !== id) continue;
+          const data = applyOp(doc?.data as Json | undefined, op);
+          doc = data === undefined ? undefined : {
+            coll: name, id, data, rev: doc?.rev ?? 0, createdAt: doc?.createdAt ?? time, createdBy: doc?.createdBy ?? member.id,
+            updatedAt: time, updatedBy: member.id, private: doc?.private ?? false, locked: false, pending: true,
+          };
+        }
+      }
+      if (!seen.has(name)) seen.set(name, new Map());
+      seen.get(name)!.set(id, { doc });
+      return doc;
+    }
+    /** The whole collection, ordered by id; the array is kept until something changes. */
     function list(name: string): Doc<unknown>[] {
       const known = shown.get(name);
       if (known) return known;
-      const view = new Map(mine(name));
-      for (const { ops } of outbox) {
-        for (const op of ops) {
-          if (op.coll !== name) continue;
-          const was = view.get(op.id);
-          const data = applyOp(was?.data as Json | undefined, op);
-          if (data === undefined) { view.delete(op.id); continue; }
-          view.set(op.id, {
-            coll: name, id: op.id, data, rev: was?.rev ?? 0, createdAt: was?.createdAt ?? time, createdBy: was?.createdBy ?? member.id,
-            updatedAt: time, updatedBy: member.id, private: was?.private ?? false, locked: false, pending: true,
-          });
-        }
+      let ids = order.get(name);
+      if (!ids) {
+        const all = new Set(mine(name).keys());
+        for (const { ops } of outbox) for (const op of ops) if (op.coll === name) all.add(op.id);
+        order.set(name, (ids = { known: all, sorted: [...all].sort() }));
       }
-      const docs = [...view.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+      const docs = ids.sorted.map((id) => get(name, id)).filter((d): d is Doc<unknown> => d !== undefined);
       shown.set(name, docs);
       return docs;
     }
@@ -263,7 +283,7 @@ export function createFakeServer(o: { autoDeliver?: boolean } = {}): FakeServer 
           failure = err as Error;
         }
         outbox.shift();
-        touch(job.ops.map((op) => op.coll));
+        touch(job.ops);
         if (failure) job.fail(failure);
         else job.done();
         await Promise.resolve();
@@ -287,14 +307,14 @@ export function createFakeServer(o: { autoDeliver?: boolean } = {}): FakeServer 
           done: () => { if (guarded) resolve(); },
           fail: (err) => { if (guarded) reject(err); else console.error('[fake server] refused a queued write', err); },
         });
-        touch(ops.map((op) => op.coll));
+        touch(ops);
         if (!guarded) resolve(); // a plain write counts as done once it is queued
         void send();
       });
     }
 
     const db: DbLike = {
-      get: <T>(name: string, id: string) => list(name).find((d) => d.id === id) as Doc<T> | undefined,
+      get: <T>(name: string, id: string) => get(name, id) as Doc<T> | undefined,
       list: <T>(name: string) => list(name) as Doc<T>[],
       isLoading: () => false,
       load: () => Promise.resolve(),

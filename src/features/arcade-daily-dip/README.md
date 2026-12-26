@@ -45,5 +45,5 @@ Everything else is read from `arcade-kit`.
 
 ## Later (not built, by design)
 
-Catch-up on yesterday's pool · winner picks tomorrow's game · weekend double dip · monthly shoreline postcards · captain's call · self-calibrating par
-bands · pair score on each shell · last week's rope numbers · sharing a reveal in chat.
+Catch-up on yesterday's pool · winner picks tomorrow's game · weekend double dip · monthly shoreline postcards · captain's
+call · self-calibrating par bands · pair score on each shell · last week's rope numbers · sharing a reveal in chat.

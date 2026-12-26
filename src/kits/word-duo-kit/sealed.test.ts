@@ -132,6 +132,17 @@ describe('casual rounds', () => {
     expect(round(sam).phase).toBe('ready');
   });
 
+  it('gives both the reveal when neither submit saw the other, so features report the pair from onDone too', async () => {
+    const { robin, sam } = pair();
+    robin.online(false);
+    sam.online(false);
+    expect(await submitCore(robin, M, R, { guesses: 1 })).toEqual({ completedPair: false });
+    expect(await submitCore(sam, M, R, { guesses: 2 })).toEqual({ completedPair: false });
+    robin.online(true);
+    sam.online(true);
+    expect([round(robin).phase, round(sam).phase]).toEqual(['ready', 'ready']);
+  });
+
   it('ignores unreadable documents and says so in development', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { robin, sam } = pair();

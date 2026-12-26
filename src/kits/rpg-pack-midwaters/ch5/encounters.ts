@@ -36,7 +36,7 @@ export const encounters = [
   enc('ch5-enc-u5', 16, ['le-not-now', 'le-huff']),
   enc('ch5-enc-u6', 16, ['le-snooze', 'ch5-le-lukewarm-front', 'le-stray-thread']),
   enc('ch5-enc-u7', 16, ['le-not-now', 'le-wind-up-worry', 'le-alarm-cluck']),
-  enc('ch5-enc-u8', 16, ['ch5-le-old-score', 'le-hearsay', 'le-half-truth']),
+  enc('ch5-enc-u8', 16, ['le-tall-tale', 'le-hearsay', 'le-half-truth']),
   enc('ch5-enc-k1', 15, ['le-tantrum', 'le-later'], K),
   enc('ch5-enc-k2', 16, ['le-someday', 'ch5-le-old-score'], K),
   enc('ch5-enc-k3', 16, ['le-grudge', 'ch5-le-lukewarm-front', 'le-snooze'], K),

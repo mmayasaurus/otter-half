@@ -1,4 +1,4 @@
-// An in-memory stand-in for '@/core/sdk', used only by this folder's unit tests:
+// An in-memory stand-in for '@/core/sdk' for this folder's unit tests (test code only; see docs/api/services.md):
 //   vi.mock('@/core/sdk', async () => (await import('./testkit')).sdk);
 // It models what the services rely on — revisions, compare-and-set, all-or-nothing batches, JSON merge patch,
 // atomic increments, name limits, "needs the server" while offline — plus documents that exist on the server

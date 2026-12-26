@@ -9,7 +9,7 @@ import { rewards, useInbox, useWallet, type RewardEvent } from '@/core/services'
 import { getFeature, useShellRoute } from '@/core/registry';
 import { go } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
-import { gainText, walletGain, type WalletLike } from '../logic/home';
+import { gainText, grantNews, walletGain, type WalletLike } from '../logic/home';
 import { isShowing, safeLink } from '../logic/inbox';
 import { WAVE_CHANNEL } from '../home/wave';
 import { UNSEEN, placeToShare, presenceAt } from '../logic/places';
@@ -105,7 +105,7 @@ function useSyncErrorToasts(): void {
 /**
  * Reward feedback.
  * - Something earned on this phone (rewards.onGranted): a toast with the amounts, a coin or pearl sound, and a
- *   burst for Pearls and level-ups.
+ *   burst for Pearls and level-ups. A quiet grant is shown by its feature: only a new level is told here.
  * - The wallet growing for any other reason (the partner earned something): a quiet toast, no fanfare.
  * With an economy kit on board (it claims /purse) level-ups, keyed payouts and the partner's earnings have their
  * own ceremony there; only plain grants, which the kit never sees, still get their toast from here.
@@ -120,9 +120,10 @@ function useRewardFeedback(kitEconomy: boolean): void {
   useEffect(() => {
     return rewards.onGranted((event: RewardEvent) => {
       ownUntil.current = Date.now() + 5000;
-      if (kitEconomy && event.key?.startsWith('meta-economy:')) return;
-      const text = gainText({ shells: event.shells, pearls: event.pearls, xp: event.xp, levelUp: null });
-      if (event.levelUp && !kitEconomy) {
+      const news = grantNews(event, kitEconomy);
+      if (news === 'none') return;
+      const text = event.quiet ? '' : gainText({ shells: event.shells, pearls: event.pearls, xp: event.xp, levelUp: null });
+      if (news === 'level' && event.levelUp) {
         celebrate('stars');
         sfx.play('levelup');
         haptics.success();

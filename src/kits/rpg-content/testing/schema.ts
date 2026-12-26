@@ -213,8 +213,9 @@ const skill = def({
   name: text('name'), desc: text('desc'), icon: art('skill'), calling: id('calling'), unlock: int(1, 30), path: opt(str), cost: int(0, 3), speed: SPEED,
   target: oneOf('foe', 'allFoes', 'partner', 'self', 'party'), effects, lineIds: opt(arr(id('line'))),
 });
+// The engine itself carries out some signature moves, so a move may list no effects of its own.
 const moveDef = def({
-  name: text('name'), speed: SPEED, target: oneOf('hero', 'heroes', 'self', 'kin'), effects, card: text('card'), cost: opt(int(0, 3)), drivenBy: opt(str),
+  name: text('name'), speed: SPEED, target: oneOf('hero', 'heroes', 'self', 'kin'), effects: arr(effect, 0, 6), card: text('card'), cost: opt(int(0, 3)), drivenBy: opt(str),
 });
 const status = def({
   name: text('name'), desc: text('desc'), tag: oneOf('boon', 'bother'), maxStacks: int(1, 1), charges: opt(int(1, 9)), icon: art('status'),
@@ -239,7 +240,7 @@ const pull = def({
   prompt: opt(text('line')), ends: tuple(text('title'), text('title')), beats: int(1, 6), title: opt(text('title')), intro: opt(text('line')),
   done: opt(text('line')), fray: opt(text('line')), helpers: opt(arr(id('npc'))), besides: opt(tuple(id('npc'), id('npc'))),
   steps: opt(arr(obj({ heave: text('line'), puzzles: opt(arr(obj({
-    clueTo: oneOf(0, 1), clue: text('line'), askedOf: oneOf(0, 1), prompt: text('line'), options: arr(obj({ id: str, label: text('title') }), 2, 4),
+    clueTo: oneOf(0, 1), clue: text('line'), askedOf: oneOf(0, 1), prompt: text('line'), options: arr(obj({ id: str, label: text('card') }), 2, 4),
     right: str, wrong: rec(str, text('line')),
   }))) }), 1)),
 }, 'pull');
@@ -294,7 +295,7 @@ const beat = union('k', {
   name: { what: oneOf('star', 'legend', 'guest-room') }, pick: { listId: id('pickList') }, unsaid: {}, give: { bundle }, goto: { to: str },
 }, { id: opt(str), if: ifs });
 const scene = def({
-  title: text('title'), regionId: id('region'), kind: str, together: opt(bool), tags: opt(arr(str)), alt: opt(text('line')), est: opt(int(1, 60)), yarn: opt(text('line')),
+  title: text('title'), regionId: id('region'), kind: str, together: opt(bool), tags: opt(arr(str)), alt: opt(text('line')), est: opt(int(1, 600)), yarn: opt(text('line')),
   sections: arr(obj({ id: str, beats: arr(beat) })),
 }, 'scene');
 const pin = obj({ row: int(0, 8), lanes: opt(arr(oneOf(0, 1, 2), 1, 3)), kind: KIND, defId: str, together: opt(bool), then: opt(obj({ kind: KIND, defId: str })) });
@@ -316,9 +317,10 @@ const region = def({
     fightsPerRoute: opt(tuple(int(0, 9), int(0, 9))), laneTags: opt(tuple(str, str, str)), fallbacks: opt(arr(arr(str, 5, 9))), far: opt(obj({ ...pools, campId: opt(id('camp')) })),
   }),
 });
+// `withGuest` names a lodge guest; those ids belong to rpg-lodge.
 const camp = def({
   regionId: id('region'), banterSetId: opt(id('banter')), promptIds: opt(arr(id('prompt'))), actionIds: opt(arr(id('campAction'))), sceneId: opt(id('scene')),
-  vignettes: arr(obj({ id: str, text: text('line'), if: ifs, withGuest: opt(id('npc')) })),
+  vignettes: arr(obj({ id: str, text: text('line'), if: ifs, withGuest: opt(str) })),
 }, 'camp');
 const quest = def({
   chapterId: id('chapter'), title: text('title'), giver: opt(id('npc')), blurb: opt(text('line')), requires: arr(flagCond), give: bundle, steps: arr(obj({

@@ -56,7 +56,7 @@ export function HeroCard({ build, stats, level, compact, onPress, me, poise, foc
       <span className="flex items-center gap-3">
         {portrait(56)}
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="flex items-center gap-2">
             <span className="min-w-0 font-display text-xl leading-tight font-semibold wrap-anywhere">{name}</span>{tags}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-sm font-bold text-ink-2"><CallingCrest calling={build.calling} size={22} />{calling}</span>

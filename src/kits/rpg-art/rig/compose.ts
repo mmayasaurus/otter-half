@@ -49,7 +49,7 @@ export const MOTE_STARTS: readonly [number, number][] = [[0, -6.6], [-8.8, -0.4]
 
 function auraMotes(aura: Aura, animate: boolean): SvgNode[] {
   const mote = (inner: SvgNode[], i: number): SvgNode => (animate
-    ? n('g', { class: 'rpga-anim-orbit', style: `animation-delay:${-i * 933}ms` }, inner)
+    ? n('g', { class: 'rpga-anim-orbit', style: `animation-delay:${-i * 933}ms;transform:translate(${MOTE_STARTS[i]![0]}px,${MOTE_STARTS[i]![1]}px)` }, inner)
     : g(at(MOTE_STARTS[i]!), inner));
   if (aura === 'tether') {
     const bead = () => [n('circle', { 'cx': 0, 'cy': 0, 'r': 2, 'fill': '#F2B84B', 'stroke': '#7A4E12', 'stroke-width': 0.9 })];

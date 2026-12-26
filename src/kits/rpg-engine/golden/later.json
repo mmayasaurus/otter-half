@@ -1,0 +1,32 @@
+{
+"seedKey": "golden-later",
+"encId": "gx-later",
+"conditions": [],
+"party": {"level":8,"tether":0,"tuning":"standard","buffs":[],"heroes":[{"uid":"a","build":{"memberId":"m-a","name":"Alder","calling":"kelpwright","traits":{"brawn":0,"finesse":0,"wits":1,"heart":2},"skillIds":["fx-wrap","fx-compress","fx-advice","fx-brew"],"knownSkillIds":["fx-wrap","fx-compress","fx-advice","fx-brew"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":183,"power":33,"ward":25,"traits":{"brawn":0,"finesse":0,"wits":1,"heart":2}}},{"uid":"b","build":{"memberId":"m-b","name":"Birch","calling":"rigger","traits":{"brawn":0,"finesse":1,"wits":2,"heart":0},"skillIds":["fx-trip","fx-tin-lamp","fx-spring","fx-decoy"],"knownSkillIds":["fx-trip","fx-tin-lamp","fx-spring","fx-decoy"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":166,"power":36,"ward":24,"traits":{"brawn":0,"finesse":1,"wits":2,"heart":0}}}]},
+"plans": [
+{"a":{"use":"fx-compress","targets":["f0"]},"b":{"use":"fx-tin-lamp","targets":["f0"]}},
+{"a":{"use":"fx-advice","targets":["f0"]},"b":{"use":"fx-spring","targets":["f0"]}},
+{"a":{"use":"fx-compress","targets":["f0"]},"b":{"use":"fx-tin-lamp","targets":["f0"]}},
+{"a":{"use":"fx-advice","targets":["f1"]},"b":{"use":"fx-spring","targets":["f1"]}},
+{"a":{"use":"fx-compress","targets":["f1"]},"b":{"use":"fx-tin-lamp","targets":["f1"]}},
+{"a":{"use":"fx-advice","targets":["f1"]},"b":{"use":"fx-spring","targets":["f1"]}}
+],
+"hashes": [
+"f889cc15",
+"716e58cf",
+"d4ac2519",
+"7d026f80",
+"999c3eef",
+"15adad16",
+"148c33e6"
+],
+"changes": [
+{"round":1,"units.0.uid":"a","units.0.side":"hero","units.0.defId":"kelpwright","units.0.level":8,"units.0.hp":183,"units.0.maxHp":183,"units.0.cover":0,"units.0.focus":1,"units.0.marks":[],"units.0.statuses":[],"units.0.kind":"hero","units.0.power":33,"units.0.ward":25,"units.0.memberId":"m-a","units.0.calling":"kelpwright","units.0.skillIds.0":"fx-wrap","units.0.skillIds.1":"fx-compress","units.0.skillIds.2":"fx-advice","units.0.skillIds.3":"fx-brew","units.0.mem":{},"units.1.uid":"b","units.1.side":"hero","units.1.defId":"rigger","units.1.level":8,"units.1.hp":166,"units.1.maxHp":166,"units.1.cover":0,"units.1.focus":1,"units.1.marks":[],"units.1.statuses":[],"units.1.kind":"hero","units.1.power":36,"units.1.ward":24,"units.1.memberId":"m-b","units.1.calling":"rigger","units.1.skillIds.0":"fx-trip","units.1.skillIds.1":"fx-tin-lamp","units.1.skillIds.2":"fx-spring","units.1.skillIds.3":"fx-decoy","units.1.mem":{},"units.2.uid":"f0","units.2.side":"foe","units.2.defId":"fx-later","units.2.level":8,"units.2.hp":94,"units.2.maxHp":94,"units.2.cover":0,"units.2.focus":1,"units.2.marks":[],"units.2.statuses":[],"units.2.kind":"looseEnd","units.2.power":32,"units.2.ward":24,"units.2.mem":{},"units.3.uid":"f1","units.3.side":"foe","units.3.defId":"fx-heap","units.3.level":8,"units.3.hp":150,"units.3.maxHp":150,"units.3.cover":0,"units.3.focus":1,"units.3.marks":[],"units.3.statuses":[],"units.3.kind":"looseEnd","units.3.power":25,"units.3.ward":24,"units.3.mem":{},"tether":0,"knots":[],"flags":[],"encId":"gx-later","tuning":"standard","softCap":10},
+{"round":2,"units.0.hp":162,"units.0.mem.lastUse":"fx-compress","units.1.hp":142,"units.1.mem.lastUse":"fx-tin-lamp","units.2.hp":65,"units.2.focus":2,"units.2.marks.0.id":"warmed","units.2.marks.0.turns":1,"units.2.marks.0.by":"a","units.2.marks.1.id":"lit","units.2.marks.1.turns":1,"units.2.marks.1.by":"b","units.2.mem.echoBy":"b","units.2.mem.echoPower":60,"units.2.mem.echoUse":"fx-tin-lamp","units.2.mem.lastUse":"mv-fuss","units.2.mem.lost.a":15,"units.2.mem.lost.b":14,"units.3.focus":2,"units.3.mem.lastUse":"mv-fuss","-":["units.0.mem","units.1.mem","units.2.marks","units.2.mem","units.3.mem"]},
+{"round":3,"units.0.mem.lastUse":"fx-advice","units.1.hp":111,"units.1.mem.lastUse":"fx-spring","units.2.hp":22,"units.2.focus":1,"units.2.marks":[],"units.2.mem.echoBy":"a","units.2.mem.echoPower":120,"units.2.mem.echoUse":"fx-advice","units.2.mem.lastUse":"mv-put-it-off","units.2.mem.lost.a":43,"units.3.focus":1,"units.3.mem.lastUse":"mv-pull-tight","tether":1,"held.0.uid":"b","held.0.action.use":"fx-spring","held.0.action.targets.0":"f0","held.0.from":2,"-":["units.2.marks.0.id","units.2.marks.0.turns","units.2.marks.0.by","units.2.marks.1.id","units.2.marks.1.turns","units.2.marks.1.by","units.2.mem.lost.b"]},
+{"round":4,"units.0.hp":143,"units.0.mem.lastUse":"fx-compress","units.1.mem.lastUse":"fx-tin-lamp","units.2.hp":0,"units.2.settled":true,"units.3.hp":121,"units.3.focus":2,"units.3.marks.0.id":"warmed","units.3.marks.0.turns":1,"units.3.marks.0.by":"a","units.3.marks.1.id":"lit","units.3.marks.1.turns":1,"units.3.marks.1.by":"b","units.3.mem.lastUse":"mv-fuss","units.3.mem.echoBy":"b","units.3.mem.echoPower":60,"units.3.mem.echoUse":"fx-tin-lamp","units.3.mem.lost.a":14,"units.3.mem.lost.b":15,"-":["units.2.mem.lost.a","units.3.marks","held.0.uid","held.0.action.use","held.0.action.targets.0","held.0.from"]},
+{"round":5,"units.0.mem.lastUse":"fx-advice","units.1.hp":84,"units.1.mem.lastUse":"fx-spring","units.3.hp":31,"units.3.focus":1,"units.3.marks":[],"units.3.mem.lastUse":"mv-pull-tight","units.3.mem.echoPower":120,"units.3.mem.echoUse":"fx-spring","units.3.mem.lost.a":45,"units.3.mem.lost.b":45,"tether":3,"-":["units.3.marks.0.id","units.3.marks.0.turns","units.3.marks.0.by","units.3.marks.1.id","units.3.marks.1.turns","units.3.marks.1.by"]},
+{"round":6,"units.0.hp":125,"units.0.mem.lastUse":"fx-compress","units.1.mem.lastUse":"fx-tin-lamp","units.3.hp":3,"units.3.focus":2,"units.3.marks.0.id":"warmed","units.3.marks.0.turns":1,"units.3.marks.0.by":"a","units.3.marks.1.id":"lit","units.3.marks.1.turns":1,"units.3.marks.1.by":"b","units.3.mem.lastUse":"mv-fuss","units.3.mem.echoPower":60,"units.3.mem.echoUse":"fx-tin-lamp","units.3.mem.lost.a":13,"units.3.mem.lost.b":15,"-":["units.3.marks"]},
+{"units.0.focus":0,"units.0.mem.lastUse":"fx-advice","units.1.focus":0,"units.1.mem.lastUse":"fx-spring","units.3.hp":0,"units.3.marks":[],"units.3.settled":true,"tether":4,"outcome":"settled","-":["units.3.marks.0.id","units.3.marks.0.turns","units.3.marks.0.by","units.3.marks.1.id","units.3.marks.1.turns","units.3.marks.1.by"]}
+]
+}

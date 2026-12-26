@@ -6,7 +6,7 @@ const { hit, steady, cover, mark, cash, status, focus, tether, untie } = fx;
 export const lightkeeperSkills = skillsOf('lightkeeper', [
   ['lk-shine-a-light', 'Shine a Light', 1, 1, 'steady', 'foe', 'beam', 'Most things are smaller once you can see all of them.', [hit(90), mark('lit')]],
   ['lk-dazzle', 'Dazzle', 1, 1, 'swift', 'foe', 'dazzle', 'A quick flash, then an apology.', [hit(60), mark('dizzy')]],
-  ['lk-dry-spell', 'Dry Spell', 1, 1, 'steady', 'foe', 'beam', 'A steady lamp and a little patience will dry anything.', [cash('soaked'), cash('snagged'), hit(120)]],
+  ['lk-dry-spell', 'Dry Spell', 1, 1, 'steady', 'foe', 'beam', 'A steady lamp and a little patience will dry anything.', [cash('soaked'), cash('snagged'), hit(100)]],
   ['lk-steadying-song', 'Steadying Song', 3, 2, 'steady', 'party', 'song', 'Two verses, no chorus, exactly long enough.', [steady(110), tether(1)]],
   ['lk-unhook', 'Unhook', 5, 2, 'steady', 'foe', 'tug', 'Hold the lamp there. No, there. Got it.', [cash('snagged', [untie(1)]), cash('soaked', [untie(1)]), hit(170)]],
   ['lk-lighthouse-sweep', 'Lighthouse Sweep', 7, 2, 'slow', 'allFoes', 'beam', 'Once round, unhurried. Nothing is left out.', [hit(100), mark('lit')]],

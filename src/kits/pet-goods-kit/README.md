@@ -120,6 +120,7 @@ way after ten minutes, from any of my devices.
   one for myself.
 - **`BuySheet` after 8 seconds** can be closed and says it is still on its way. It does not show "Nothing was spent",
   because at that moment nobody knows.
+- With three choices the `BuySheet` says "For {partner}" instead of "A gift for {partner}", which was cut off on a phone.
 - An ask for something that is already being asked about returns the existing ask, whoever sent it.
 - Long grant keys are shortened with a hash, so two of them cannot collide in the document id.
 - More than the spec lists: the source `build`, two extra shapes in the art set, `fit`, `wearSeed`, `giftRef`.

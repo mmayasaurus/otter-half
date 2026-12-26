@@ -2,7 +2,7 @@ import type { JSX } from 'react';
 import { cx } from '@/core/ui';
 import { SkillIcon } from '@/kits/rpg-art';
 import type { MarkId, SkillDef } from '@/kits/rpg-engine';
-import { FocusPips } from './bars';
+import { CostPips } from './bars';
 import { MarkFace, SpeedTag, Tag } from './chips';
 import { COPY, MARK_INFO, say } from './copy';
 import { CheckGlyph, LockGlyph, SparkGlyph } from './glyphs';
@@ -17,7 +17,7 @@ const TARGET: Record<SkillDef['target'], string> = {
 
 function Cost({ cost, short }: { cost: number; short: boolean }): JSX.Element {
   if (cost === 0) return <span className="text-xs font-bold text-ink-2">{say(COPY.free)}</span>;
-  return <span className={cx('inline-flex', short && 'rounded-pill bg-warn-soft px-1 py-0.5')}><FocusPips value={cost} max={cost} size="sm" /></span>;
+  return <CostPips cost={cost} short={short} />;
 }
 
 function Marks({ word, marks, hot, dense }: { word: string; marks: MarkId[]; hot?: boolean; dense?: boolean }): JSX.Element | null {

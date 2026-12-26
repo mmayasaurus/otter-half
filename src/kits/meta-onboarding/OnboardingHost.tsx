@@ -89,7 +89,7 @@ function BondCard(): ReactElement | null {
   return (
     <div className="fixed inset-x-3 z-[var(--oh-z-float)] mx-auto max-w-[26rem]" style={{ bottom: 'calc(5.75rem + env(safe-area-inset-bottom))' }}>
       <div className="flex items-center gap-3 rounded-card bg-surface p-3 pl-5 shadow-pop" data-bond-card>
-        <div className="min-w-0 flex-1 text-left">
+        <div className="min-w-0 flex-1 text-left [&_p]:text-left">
           <p className="font-display text-lg text-ink">{t('concept.bond.title', { n: level })}</p>
           <ConceptLine concept="bond" />
         </div>

@@ -48,7 +48,7 @@ export function TurnBar(p: TurnBarProps): ReactElement {
   const note = p.primaryNote;
   return (
     <div className="border-t border-line bg-surface">
-      <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_minmax(0,1.55fr)_minmax(0,1fr)] items-center gap-1 px-3 py-0.5">
+      <div className="grid min-h-11 grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)] items-center gap-1 px-3 py-0.5">
         <Side session={session} seat={me} active={turnOf(me)} score={scores?.[me]} />
         <div className="flex min-w-0 items-center justify-center gap-0.5">
           {p.intro && <StartShell />}
@@ -96,8 +96,8 @@ function Side({ session, seat, active, score, end }: { session: TurnBarProps['se
   const here = partner && session.partnerHere;
   const mood = session.phase === 'over' ? 'happy' : active ? 'calm' : 'happy';
   const face = (
-    <span className={cx('block rounded-pill', active && 'ring-2 ring-tone ring-offset-2 ring-offset-surface')}>
-      <span className={cx('block transition-transform', !active && session.ghost !== null && info.isMe && 'ts-lean')}>
+    <span className={cx('flex rounded-pill', active && 'ring-2 ring-tone ring-offset-2 ring-offset-surface')}>
+      <span className={cx('flex transition-transform', !active && session.ghost !== null && info.isMe && 'ts-lean')}>
         <SideFace seat={info} size={32} mood={mood} here={here} thinking={active && info.who === 'tide'} level={session.botLevel} />
       </span>
     </span>
@@ -116,7 +116,7 @@ function Side({ session, seat, active, score, end }: { session: TurnBarProps['se
           {active && <PawPrint size={12} strokeWidth={2.6} aria-label="To move" className="ts-hop shrink-0 text-tone" />}
           <span className="truncate">{clip(info.name, NAME_MAX)}</span>
         </span>
-        {score !== undefined && <span className="nums block truncate font-display text-lg leading-tight font-bold" data-score>{score}</span>}
+        {score !== undefined && <span className={cx('nums block truncate font-display leading-tight font-bold', String(score).length > 5 ? 'text-sm' : 'text-lg')} data-score>{score}</span>}
       </span>
       {tag && (
         <span role="status" className={cx('ts-fade absolute -top-9 z-10 rounded-pill bg-ink px-3 py-1 text-xs font-semibold whitespace-nowrap text-bg', end ? 'right-0' : 'left-0')}>

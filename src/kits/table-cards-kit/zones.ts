@@ -29,6 +29,16 @@ function cardWidth(el: HTMLElement, fallback: number): number {
   return el.offsetWidth > 0 ? el.offsetWidth : fallback;
 }
 
+/**
+ * Under reduced motion the app's stylesheet shortens every transition to 0.01 ms, which also gives one to elements
+ * that never had any (transition-property is `all` by default). Whatever was just drawn then still measures at its
+ * old place. This jumps those transitions to their end, so the next measurement is the true one.
+ */
+export function settleTransitions(root: Element): void {
+  if (typeof CSSTransition === 'undefined' || !root.getAnimations) return;
+  for (const a of root.getAnimations({ subtree: true })) if (a instanceof CSSTransition) a.finish();
+}
+
 /** `root` must contain every zone; `origin` is the layer's box. Null when the reference leads nowhere. */
 export function resolveZone(root: Element, origin: DOMRect, ref: ZoneRef, fallbackWidth: number): Spot | null {
   const { zone, slot, card } = typeof ref === 'string' ? { zone: ref, slot: undefined, card: undefined } : ref;

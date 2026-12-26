@@ -12,6 +12,27 @@ const settled = async (page, expect) => {
   await expect(page.locator('[data-tc-away]')).toHaveCount(0);
 };
 
+/** Notes every card in flight, frame by frame, that is not fully on the screen. */
+const watchFlights = (page) => page.evaluate(() => {
+  const seen = { flights: 0, astray: [] };
+  window.cardFlights = seen;
+  const look = () => {
+    if (window.cardFlights !== seen) return;
+    for (const el of document.querySelectorAll('[data-tc-clone]')) {
+      const r = el.getBoundingClientRect();
+      seen.flights++;
+      if (r.left < -1 || r.right > innerWidth + 1) seen.astray.push(Math.round(r.left));
+    }
+    requestAnimationFrame(look);
+  };
+  look();
+});
+const flightsStayed = async (page, expect) => {
+  const { flights, astray } = await page.evaluate(() => window.cardFlights);
+  expect(flights).toBeGreaterThan(0);
+  expect(astray).toEqual([]);
+};
+
 export default async function ({ a, b, shot, step, expect, goto }) {
   const secretsKept = async () => {
     const [mine, theirs, onA, onB] = [await hand(a), await hand(b), await everyId(a), await everyId(b)];
@@ -109,6 +130,7 @@ export default async function ({ a, b, shot, step, expect, goto }) {
   });
 
   await step('a new deal flies in, and leaves nothing behind', async () => {
+    for (const p of [a, b]) await watchFlights(p);
     await b.getByRole('button', { name: 'Deal again' }).click();
     await expect(b.locator('[data-tc-clone]').first()).toBeVisible();
     await b.waitForTimeout(500);
@@ -116,6 +138,7 @@ export default async function ({ a, b, shot, step, expect, goto }) {
     for (const p of [a, b]) {
       await expect.poll(async () => (await hand(p)).length).toBe(7);
       await settled(p, expect);
+      await flightsStayed(p, expect);
     }
     await secretsKept();
   });

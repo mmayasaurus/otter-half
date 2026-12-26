@@ -31,6 +31,7 @@ const scenes: SceneDef[] = [
     sections: [
       { id: 'start', beats: [
         say('A goose stands across the plank. It has a hat, so it is official.'),
+        { k: 'line', who: 'narrator', text: 'It recognizes you, and salutes with one wing.', if: [{ flag: 'toll-settled', op: 'set' }] },
         line('hero-a', 'Do we pay it?'),
         line('hero-b', 'I think it pays us, if we stand here long enough.'),
         { k: 'spotlight', trait: 'wits', atLeast: 2, text: '{hero} notices the hat says PROPERTY OF A DIFFERENT GOOSE.' },
@@ -144,6 +145,7 @@ export default definePack({
   ],
   snarls: [{
     id: 'fx0-the-muddle', name: 'The Muddle', chapterId: 'fx0', art: 'snarl-harbor-knot', center: 'center-borrowed-ladder',
+    scale: { tanglePct: 85, hitPct: 135 },
     phases: [
       {
         belowPct: 100, sayLineId: 'fx0-muddle-wakes',
@@ -175,6 +177,7 @@ export default definePack({
     id: 'fx0-camp', regionId: region, banterSetId: 'fx0-banter', promptIds: ['fx0-ask-sparks', 'fx0-ask-embers', 'fx0-ask-coals'],
     vignettes: [
       { id: 'fx0-camp-bench', text: 'The bench seats two and a kettle. The kettle has the good end.' },
+      { id: 'fx0-camp-sign', text: 'From here you can read the sign the right way round.', if: [{ flag: 'arrived', op: 'gte', n: 1 }] },
       { id: 'fx0-camp-goose', text: 'The goose has followed you. It has brought its own mug.', if: [{ flag: 'goose-fed', op: 'set' }] },
     ],
   }],

@@ -10,7 +10,6 @@ import type { ExpeditionDoc, HeroDoc, ReceiptDoc, RunDoc, SealDoc, TimerDoc } fr
 
 const MAX_DELETES = 60;
 const LEVEL_MARKS = [10, 20, 30];
-const COMPACT = new Set<ReceiptDoc['kind']>(['run', 'grant']);
 
 /** A receipt as it stays forever: enough to know that the key has been used. */
 export const slimReceipt = (r: ReceiptDoc): ReceiptDoc => ({ v: r.v, key: r.key, kind: r.kind, at: r.at, slim: true } as ReceiptDoc);
@@ -72,9 +71,12 @@ export function createSync(x: Ctx, moments: Moments, played: PlayedMarks) {
       ...store.list<ExpeditionDoc>('expeditions').filter(({ id, data: e }) => e.kind === 'far' && e.status !== 'active' && !active.has(id) && older(e.doneAt, 30))
         .map((e) => store.del('expeditions', e.id)),
       ...store.list<SealDoc>('seals').filter((s) => older(s.data.touchedAt, 30)).map((s) => store.del('seals', s.id)),
+      // these two are safe without their note: the item is gone, and the economy pays a pair once by its id
+      ...store.list<ReceiptDoc>('receipts').filter(({ data: r }) => older(r.at, 30) && (r.kind === 'break'
+        || (r.kind === 'joint' && r.joint?.members.every((m) => r.joint?.claimed[m] !== undefined)))).map((r) => store.del('receipts', r.id)),
     ].slice(0, MAX_DELETES);
     const compacts = store.list<ReceiptDoc>('receipts')
-      .filter(({ data: r }) => COMPACT.has(r.kind) && !r.slim && older(r.at, 30)).slice(0, MAX_DELETES)
+      .filter(({ data: r }) => r.receipt !== undefined && r.kind !== 'break' && older(r.at, 30)).slice(0, MAX_DELETES)
       .map((r) => store.set('receipts', r.id, slimReceipt(r.data)));
     return { deletes, compacts };
   }

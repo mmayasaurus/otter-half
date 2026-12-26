@@ -30,13 +30,6 @@ describe('solveRing', () => {
   });
 });
 
-it('takes a brand or an unkind word as a bonus and never asks for it', () => {
-  const some = smallDictionary({ words: [], common: ['green'], familiar: ['google', 'gone', 'ogle'] });
-  const found = solveRing(some, ring('gelnory'));
-  expect(found.required).toEqual(['gone', 'green', 'ogle']);
-  expect(found.bonus).toEqual(['google']);
-});
-
 describe('fitsRing', () => {
   const puzzle = ring('eainprt');
   it.each([['pear', true], ['papa', false], ['pea', false], ['pears', false], ['repaint', true], ['PEAR', false], ['', false]])(

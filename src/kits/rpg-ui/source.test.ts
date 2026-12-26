@@ -1,12 +1,14 @@
-import fs from 'node:fs';
-import path from 'node:path';
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const files = (fs.readdirSync(HERE, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$|^testkit/.test(f)).map((f) => f.replaceAll('\\', '/'));
+const css = readFileSync(fileURLToPath(new URL('./rpg-ui.css', import.meta.url)), 'utf8'); // Vitest empties CSS imports
+
+const raw = import.meta.glob<string>('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
+const files = Object.keys(raw).map((f) => f.slice(2)).filter((f) => !/\.test\.tsx?$|^testkit/.test(f)).sort();
 /** Code without comments, so a comment may name what the code may not use. */
-const code = (f: string): string => fs.readFileSync(path.join(HERE, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+const code = (f: string): string => raw[`./${f}`].replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 const find = (list: string[], re: RegExp): string[] => list.filter((f) => re.test(code(f)));
 const kit = files.filter((f) => !/^(gallery|dev)\//.test(f));
 
@@ -26,8 +28,7 @@ it('never rolls, reads the clock, injects markup or tells how long ago', () => {
   expect(find(files, /Math\.random|Date\.now|new Date|dangerouslySetInnerHTML|TimeAgo|formatRelative/)).toEqual([]);
 });
 it('gates everything that moves behind the rpgu-a- prefix', () => {
-  const css = fs.readFileSync(path.join(HERE, 'rpg-ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const moving = [...css.split('@keyframes')[0].matchAll(/([^{}]+)\{[^{}]*\b(?:animation|transition)\s*:/g)].map((m) => m[1].trim());
+  const moving = [...css.replace(/\/\*[\s\S]*?\*\//g, '').split('@keyframes')[0].matchAll(/([^{}]+)\{[^{}]*\b(?:animation|transition)\s*:/g)].map((m) => m[1].trim());
   expect(moving.length).toBeGreaterThan(15);
   expect(moving.filter((sel) => !sel.startsWith('.rpgu-a-') && sel !== '.rpgu-fade')).toEqual([]);
 });

@@ -212,7 +212,7 @@ function Page({ dict, board, setId, n, set, mine, theirWords, cmp, missed, onRep
   const crown = margin === 0 ? 'In sync' : margin > 0 ? 'You take this pool' : `${partner.name} takes this pool`;
   const next = set.status !== 'banked' ? nextBoard(set, me.id) : null;
   const decided = set.length === 3 ? standingOf(set, [me.id, partner.id]).decidedAfter : null;
-  const owner = picked && theirWords.includes(picked) && !myWords.includes(picked) ? partner.id : me.id;
+  const owner = !picked ? undefined : myWords.includes(picked) ? me.id : theirWords.includes(picked) ? partner.id : undefined;
   const found = [...new Set([...myWords, ...theirWords])].map((word) => ({ word, by: [...(myWords.includes(word) ? [me.id] : []), ...(theirWords.includes(word) ? [partner.id] : [])] }));
 
   const rematch = async (): Promise<void> => {

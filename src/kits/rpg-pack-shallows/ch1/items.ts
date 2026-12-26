@@ -30,12 +30,12 @@ export const pickLists: PickListDef[] = [{ id: 'ch1-bunk', title: 'The spare bun
 ] }];
 
 export const lessons: LessonDef[] = [
-  { id: 'cash-in', by: 'bosun-thistle', trigger: 'battle-start', title: 'Cash-in',
+  { id: 'ch1-cash-in', by: 'bosun-thistle', trigger: 'battle-start', title: 'Cash-in',
     body: 'Mark applied: one. Cashed by the other party: plus fifty in the hundred. Cashed by the same party: nil.' },
-  { id: 'tether', by: 'bosun-thistle', trigger: 'round-2', title: 'Tether',
+  { id: 'ch1-tether', by: 'bosun-thistle', trigger: 'round-2', title: 'Tether',
     body: 'Tether: five pips, maximum. One pip each time you cash your partner\'s mark. Stowage: shared.' },
-  { id: 'splice', by: 'bosun-thistle', trigger: 'tether-3', title: 'Splice',
+  { id: 'ch1-splice', by: 'bosun-thistle', trigger: 'tether-3', title: 'Splice',
     body: 'Tether at three. One of you opens, one finishes, same round. Cost: three pips and both moves. Yield: considerable.' },
-  { id: 'knots', by: 'dabble', trigger: 'knots-show', title: 'Loops',
+  { id: 'ch1-knots', by: 'dabble', trigger: 'knots-show', title: 'Loops',
     body: 'Each loop wants one mark, any mark. The portrait tells you whose loop it is. Untie them all and it loses a round. I drew a diagram. It is not to scale.' },
 ];

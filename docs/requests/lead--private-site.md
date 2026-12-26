@@ -28,3 +28,10 @@ and `verify-all.mjs` build once and share the copy (`OTTER_BASE_URL`).
   still learns which files were unfinished.
 - `verify-all.mjs` opens no browser, so it has nothing to share. It keeps its own production build for the bundle report.
 - The copy of a long `play-all` is no longer removed by the 45-minute clean-up of other runs.
+
+## Also new (26 December): endless animations are paused on test phones
+
+`openPhone` in `scripts/lib/pw.mjs` pauses animations with infinite iterations about a second after they start, because
+they were half of the cost of every browser on this machine. `OH_ANIMATE=1` (or `endlessAnimations: true`) leaves
+them running, for a check or a screenshot of the animation itself. Tooling owner: please add this to
+`docs/api/tooling.md` and pass `endlessAnimations` through from a scenario's options if that is easy.

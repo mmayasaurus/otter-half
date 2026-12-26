@@ -173,7 +173,7 @@ function BuySheetBody({ itemId, variant, open, onClose, onDone, allowFor, ctx }:
           {def.price && <span ref={tag} className="text-lg"><PriceTag price={def.price} affordable={affordable(def.price, wallet)} /></span>}
           {offered.length > 1 && phase.is !== 'done' && (
             <SegmentedControl<BuyFor> label={S.buy.forLabel} value={target} onChange={setPicked}
-              options={offered.map((t) => ({ value: t, label: t === 'me' ? S.buy.forMe : t === 'raft' ? S.buy.forRaft : S.buy.forGift(who), disabled: busy }))} />
+              options={offered.map((t) => ({ value: t, label: t === 'me' ? S.buy.forMe : t === 'raft' ? S.buy.forRaft : offered.length > 2 ? S.buy.forGiftShort(who) : S.buy.forGift(who), disabled: busy }))} />
           )}
           {have && !oneEach && phase.is === 'ready' && line(target === 'gift' ? S.buy.partnerHas(who) : S.buy.haveOne)}
           {!partner && offered.length === 0 && targets.length > 0

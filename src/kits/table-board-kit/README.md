@@ -228,3 +228,14 @@ Handles for tests and scenarios: `[data-tb-board]`, `button[data-tb-cell="12"]`,
 - **Files:** `looks.tsx` is `board-looks.tsx`, `drag.ts` and the loupe's pointer code share `riders/press.ts`. The bench's two tabs are two
   linked pages, and it uses no request note for commit sounds because `layout.ownSounds` already covers them.
 - **Not supported:** server rendering.
+
+## Later
+
+Dimmed zones and thick block lines, pinch zoom for boards of 15×15 and more, more looks (and looks as Cove goods), letters on chess
+pieces, a time-lapse of a finished match, territory shading.
+
+## How it is checked
+
+`node scripts/check.mjs table-board-kit` runs the unit and DOM tests; `node scripts/play.mjs table-board-kit` plays the shared bench on
+two phones (a move with the other otter's paw, a reload, two moves at once, an offline move, personal looks). Both ran in Chromium only:
+nobody has looked at the kit on an iPhone yet.

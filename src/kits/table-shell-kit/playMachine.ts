@@ -228,7 +228,7 @@ export function playReducer<S, M, E>(s: PlayState<S, M, E>, a: PlayAction<S, M, 
       return { ...s, doneKeys: withKeys(s.doneKeys, a.keys), unseen: s.unseen || a.unseen === true };
     case 'absorb':
       return {
-        ...s, shown: { view: a.view, n: a.n }, lastQueuedN: Math.max(s.lastQueuedN, a.n), lastEvents: a.events, unseen: true,
+        ...s, shown: { view: a.view, n: a.n }, lastQueuedN: Math.max(s.lastQueuedN, a.n), lastEvents: a.events.length ? a.events : s.lastEvents, unseen: true,
         doneKeys: withKeys(s.doneKeys, [a.key]), lastRun: null,
       };
     case 'played':

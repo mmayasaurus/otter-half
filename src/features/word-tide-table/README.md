@@ -42,6 +42,8 @@ Data: `word-tide-table.daily` (tables, by the duo kit), `.sealed` (by the duo ki
 - Letter marks wash in with the kit's timing (110 ms a tile).
 - A tease is written by the kit's `setTease`: a merge after a check, not a compare-and-set. Two devices of the same
   person sending at the same instant would keep the later one.
+- `useGuide` in `Sheets.tsx` wraps the kit's `useHowTo`, which reopens the sheet when settings load slowly (request filed:
+  `docs/requests/word-tide-table--howto-reopens-on-slow-start.md`).
 - A late result stored in the day record loses its `null` bites (merge patches drop null keys). `storedResult` puts them
   back on reading; always go through it.
 

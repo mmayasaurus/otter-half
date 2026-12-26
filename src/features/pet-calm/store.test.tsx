@@ -4,9 +4,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPref, setPref } from '@/core/prefs';
-import type { CareEntryInput, CareResult } from '@/kits/pet-cove-kit';
+import type { CareResult } from '@/kits/pet-cove-kit';
+import type { CareInput } from './types';
 
-const logCare = vi.fn<(input: CareEntryInput) => Promise<CareResult>>();
+const logCare = vi.fn<(input: CareInput) => Promise<CareResult>>();
 const items = vi.hoisted(() => ({ list: [] as unknown[] }));
 const share = vi.hoisted(() => ({ level: 'full' }));
 vi.mock('@/kits/pet-cove-kit', () => {
@@ -17,7 +18,7 @@ vi.mock('@/kits/pet-cove-kit', () => {
       this.code = code;
     }
   }
-  return { CoveError, logCare: (input: CareEntryInput) => logCare(input), useCareItems: () => items.list, useShareDefault: () => [share.level, vi.fn()] };
+  return { CoveError, logCare: (input: CareInput) => logCare(input), useCareItems: () => items.list, useShareDefault: () => [share.level, vi.fn()] };
 });
 vi.mock('@/core/sdk', async (original) => ({
   ...(await original<object>()),
@@ -33,7 +34,7 @@ const OUTBOX = 'pet-calm.outbox';
 const outbox = () => getPref<{ tryId: string; input: { refId: string } }[]>(OUTBOX, []);
 const failure = (code: string) => new (CoveError as unknown as new (code: string) => Error)(code);
 let ids = 0;
-const accept = (input: CareEntryInput) => Promise.resolve({ entry: { id: `e${++ids}`, ...input }, undoUntil: 0 } as unknown as CareResult);
+const accept = (input: CareInput) => Promise.resolve({ entry: { id: `e${++ids}`, ...input }, undoUntil: 0 } as unknown as CareResult);
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 function mountRunner(query: Record<string, string> = {}): Runner {

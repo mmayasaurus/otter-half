@@ -12,6 +12,8 @@ export interface SnarlArt {
   /** Elements repeat this list; with `byPhase` the whole Snarl changes shape as it loosens. */
   elements: readonly Element[];
   byPhase?: boolean;
+  /** The outer ring rides on top of the inner one. */
+  outerOnTop?: boolean;
   /** Pokes out behind the tangle for as long as there is one. */
   back?: readonly Part[];
   center: { colors: Colors; parts: readonly Part[] };
@@ -26,10 +28,10 @@ const coil: Element = {
   ],
 };
 const loop: Element = {
-  turns: true, eyes: [-2, -8],
+  turns: true, eyes: [-1, -15.5],
   parts: [
-    { d: 'M-22 14C-24 -14 14 -18 16 -2C17 10 -4 12 -4 1C-4 -8 14 -8 24 10', k: 'prop', w: 11, o: true },
-    { d: 'M-23 3L-15 3M-13 -11L-8 -4M5 -14L6 -6', k: 'shade', w: 2 },
+    { d: 'M-26 14C-30 -18 20 -26 20 -4C20 12 -12 12 -10 -3C-8 -14 18 -10 27 13', k: 'prop', w: 9, o: true },
+    { d: 'M-27 1L-21 3M-15 -14L-11 -8M4 -20L4 -13M14 4L18 9', k: 'shade', w: 2 },
   ],
 };
 
@@ -38,7 +40,7 @@ const bubble = (d: string): Element => ({
   parts: [{ d, k: 'body' }, { d: `${dot(-6, 8, 1.7)}${dot(0, 8, 1.7)}${dot(6, 8, 1.7)}`, k: 'detail' }],
 });
 const envelope: Element = {
-  turns: false, eyes: [0, 4],
+  turns: false, eyes: [0, 6.5],
   parts: [
     { d: 'M-16 -11H16V11H-16Z', k: 'prop' },
     { d: 'M-16 -11L0 2L16 -11M-16 11L-5 -1M16 11L5 -1', k: 'ink', w: 1.6 },
@@ -48,8 +50,8 @@ const envelope: Element = {
 const arc: Element = {
   turns: true, eyes: [0, -4],
   parts: [
-    { d: 'M-28 14C-20 -12 20 -12 28 14', k: 'body', w: 10, o: true },
-    { d: 'M-22 5C-15 -8 15 -8 22 5', k: 'detail', w: 2 },
+    { d: 'M-34 10C-22 -20 22 -20 34 10', k: 'body', w: 7, o: true },
+    { d: 'M-26 -1C-16 -14 16 -14 26 -1', k: 'detail', w: 1.8 },
   ],
 };
 
@@ -109,8 +111,8 @@ export const SNARLS: Partial<Record<SnarlArtId, SnarlArt>> = {
       },
     ],
     back: [
-      { d: 'M36 60V26L52 12L68 26V60Z', k: 'ink' },
-      { d: 'M38 60V28H66V60Z', k: 'shade' },
+      { d: 'M36 128V26L52 12L68 26V128Z', k: 'ink' },
+      { d: 'M38 126V28H66V126Z', k: 'shade' },
       { d: 'M45 30H59V43H45Z', k: 'amber' },
       { d: 'M52 30V43M45 36.500H59', k: 'ink', w: 1.8 },
     ],
@@ -151,7 +153,7 @@ export const SNARLS: Partial<Record<SnarlArtId, SnarlArt>> = {
   // Round and round goes the post.
   'return-to-sender': {
     colors: colors('#72C4BA', '#EAF7F2', '#F4ECD8'),
-    elements: [arc, envelope],
+    elements: [arc, envelope], outerOnTop: true,
     center: {
       colors: colors('#F7EFDC', '#B5533C', mix('#F7EFDC', INK, 14)),
       parts: [

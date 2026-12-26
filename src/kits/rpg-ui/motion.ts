@@ -93,20 +93,20 @@ const BUSY_MS = 4000;
  */
 export function useBusy(signature: string): { busy: string | null; press(id: string): boolean } {
   const [state, setState] = useState<{ id: string; signature: string } | null>(null);
-  const now = useRef<{ id: string; signature: string } | null>(null);
-  if (now.current && now.current.signature !== signature) now.current = null;
+  const held = useRef<{ id: string; signature: string } | null>(null);
+  if (held.current && held.current.signature !== signature) held.current = null;
   useEffect(() => {
     if (!state) return undefined;
     const timer = setTimeout(() => {
-      now.current = null;
+      held.current = null;
       setState(null);
     }, BUSY_MS);
     return () => clearTimeout(timer);
   }, [state]);
   const press = (id: string): boolean => {
-    if (now.current) return false;
-    now.current = { id, signature };
-    setState(now.current);
+    if (held.current) return false;
+    held.current = { id, signature };
+    setState(held.current);
     return true;
   };
   return { busy: state && state.signature === signature ? state.id : null, press };

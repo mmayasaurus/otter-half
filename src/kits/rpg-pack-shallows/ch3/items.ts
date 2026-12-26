@@ -30,6 +30,6 @@ export const pickLists: PickListDef[] = [{ id: 'ch3-bunk', title: 'The spare bun
 ] }];
 
 export const lessons: LessonDef[] = [
-  { id: 'speed-order', by: 'postmaster-hawser', trigger: 'battle-start', title: 'Order of dispatch',
+  { id: 'ch3-speed-order', by: 'postmaster-hawser', trigger: 'battle-start', title: 'Order of dispatch',
     body: 'Swift, then Steady, then Slow. In each class, Tenders before Loose Ends. A mark sent Slow will not arrive for a cash-in sent Swift. Kindly plan accordingly.' },
 ];

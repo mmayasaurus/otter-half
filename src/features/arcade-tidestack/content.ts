@@ -217,6 +217,7 @@ export const COPY = {
     away: 'Swell Duel needs you both here.',
     awayBody: (name: string): string => `${name} is off swimming. There is plenty to do meanwhile.`,
     race: 'Race their echo instead',
+    challenge: 'Send a sprint challenge',
     solo: 'Play Rising Tide',
     theyPaused: (name: string): string => `${name} paused`,
     waitPaused: 'Both wells are holding still.',

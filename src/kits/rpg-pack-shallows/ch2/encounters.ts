@@ -34,7 +34,7 @@ export const thePull = pull('ch2-pull', 'The Same Sentence', {
 
 export const rumor = snarl('ch2-rumor', 'The Rumor', 'ch2', {
   center: 'center-true-words', art: 'snarl-rumor', payload: 'ch2-mv-go-round', pull: thePull,
-  scale: { tanglePct: 80, hitPct: 100 },
+  scale: { tanglePct: 70, hitPct: 105 },
   phases: [
     { below: 100, ai: [always('mv-fuss', 'threatening')], firstAt: 2, every: 3, rounds: 2, knots: ['a', 'b'],
       line: 'It is the size of a house and the shape of something somebody said.' },
@@ -53,10 +53,10 @@ export const encounters = [
   enc('ch2-enc-reed-rustle', 9, ['hearsay', 'hearsay', 'kink']),
   enc('ch2-enc-market-quarrel', 9, ['tall-tale', 'half-truth', 'half-truth']),
   enc('ch2-enc-lost-in-fog', 10, ['lone-mitten', 'lone-mitten', 'limpet']),
-  enc('ch2-enc-second-hand', 10, ['hanger-on', 'hearsay']),
+  enc('ch2-enc-second-hand', 10, ['old-habit', 'hearsay']),
   enc('ch2-enc-stall-and-stall', 10, ['plot-twist', 'tall-tale']),
-  enc('ch2-enc-whisper-row', 11, ['hearsay', 'hearsay', 'half-truth', 'half-truth']),
-  enc('ch2-enc-thick-of-it', 11, ['tall-tale', 'hanger-on']),
+  enc('ch2-enc-whisper-row', 11, ['hearsay', 'half-truth', 'half-truth']),
+  enc('ch2-enc-thick-of-it', 11, ['tall-tale', 'hearsay', 'half-truth']),
   enc('ch2-enc-fish-story', 10, ['fish-story', 'hearsay']),
   enc('ch2-enc-grudge-in-fog', 10, ['grudge', 'hearsay', 'half-truth']),
   enc('ch2-enc-whole-story', 11, ['fish-story', 'tall-tale', 'half-truth']),

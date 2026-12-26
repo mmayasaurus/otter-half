@@ -41,7 +41,26 @@ const once = (id: Id, name: string, desc: string, rest: Partial<ConditionDef>): 
   ({ id, name, desc, kind: 'buff', scope: 'untangling', charges: 1, ...rest });
 const meal = (id: Id, name: string, desc: string, perks: HeroPerks): ConditionDef => ({ id, name, desc, kind: 'buff', scope: 'untangling', perks });
 
-export const buffs: ConditionDef[] = [
+const ICONS: Record<string, string> = {
+  'straight-story': 'listen',
+  'fair-weather': 'sunbreak',
+  'patched': 'shield-plank',
+  'stamped-now': 'spring',
+  'warm-supper': 'steam',
+  'scouted': 'beam',
+  'meal-hearty': 'soothe',
+  'meal-steady': 'poultice',
+  'meal-cheerful': 'song',
+  'meal-bright': 'flare',
+  'meal-sharp': 'hitch',
+  'meal-ready': 'step-in',
+  'snack-crackers': 'guard',
+  'snack-toffee': 'loop',
+  'brew-calm': 'brew',
+  'brew-fizz': 'splice',
+  'brew-second-wind': 'rally',
+};
+export const buffs: ConditionDef[] = ([
   once('straight-story', 'The Straight Story', 'The next check gets +1, whoever attempts it.', { scope: 'check', mods: [{ k: 'checkPlus', trait: 'any', n: 1 }] }),
   once('fair-weather', 'Fair Weather', 'Next untangling: no weather, and you both start with 1 more Focus.', { mods: [{ k: 'noWeather' }, { k: 'startFocus', n: 1 }] }),
   once('patched', 'Patched', 'Next untangling: you both start with a bit of cover.', { mods: [{ k: 'startCover', power: 60 }] }),
@@ -59,4 +78,4 @@ export const buffs: ConditionDef[] = [
   once('brew-calm', 'Calm Tea', 'Next untangling: Poise comes back much easier.', { perks: { steadyPct: 35 } }),
   once('brew-fizz', 'Loud Fizz', 'Next untangling: marks cash in for a lot more.', { perks: { cashBonusPct: 25 } }),
   once('brew-second-wind', 'Second-Wind Broth', 'Next untangling: a Rally brings back much more.', { perks: { rallyPct: 40 } }),
-];
+] satisfies ConditionDef[]).map((b) => ({ ...b, icon: `sk-${ICONS[b.id]!}` }));

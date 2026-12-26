@@ -6,7 +6,7 @@ import { MARKS, SIGNALS, STANCES } from '../constants';
 import { arr, int } from '../util';
 import { mayTouch, mirrorMark } from './effects';
 import { foeIntents, foeMoveOption } from './foes';
-import { callingOf, cashOps, flatEffects, hasOp, hitPower, legalActions, marksLeft, reachable, skillDef } from './legal';
+import { callingOf, cashOps, flatEffects, hasOp, hitPower, optionsOf, marksLeft, reachable, skillDef } from './legal';
 import {
   best, foes, heroes, leastTangled, makeCtx, mostTangled, partnerOf, roll, standing, statusDef, unitOf, withSpecial, type Ctx,
 } from './state';
@@ -193,7 +193,7 @@ function autoPick(ctx: Ctx, u: Unit, use: AutoUse, rule: TargetRule, options: re
 
 /** Walks the rules top to bottom: the first whose condition holds and whose action is possible now. */
 export function evalRules(ctx: Ctx, u: Unit, rules: readonly Order[], rctx?: RuleCtx): (Found & { ruleIndex: number }) | null {
-  const options = u.side === 'hero' ? legalActions(ctx.s, u.uid, ctx.c) : [];
+  const options = u.side === 'hero' ? optionsOf(ctx.s, u.uid, ctx.c) : [];
   for (let i = 0; i < arr(rules).length; i++) {
     const rule = rules[i]!;
     if (!rule || !evalCond(ctx.s, u.uid, rule.when, rctx)) continue;
@@ -250,7 +250,7 @@ export function echoAction(
   const x = makeCtx(s, c, seedKey);
   const u = unitOf(x.s, heroUid);
   if (!u || u.side !== 'hero' || !standing(u)) return guard();
-  const options = legalActions(x.s, heroUid, c);
+  const options = optionsOf(x.s, heroUid, c);
 
   const theirs = ctx?.partnerAction;
   if (theirs?.use === 'splice' && theirs.splice === 'open') {
@@ -334,7 +334,7 @@ const SIGNAL_WORDS: Record<string, string> = {
 };
 const AT_WORDS: Record<TargetRule, string> = {
   mostTangled: 'the most tangled one', leastTangled: 'the least tangled one', threatening: 'whatever is winding up',
-  markedForMe: 'one that carries a mark I can use', self: 'me', partner: 'my partner', sameAsPartner: "my partner's target",
+  markedForMe: 'one with a mark I can use', self: 'me', partner: 'my partner', sameAsPartner: "my partner's target",
   mostFocus: 'the one saving up the most',
 };
 const AUTO_WORDS: Record<AutoUse, string> = {

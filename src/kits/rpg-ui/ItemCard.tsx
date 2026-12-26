@@ -67,7 +67,7 @@ export function ItemCard(p: ItemCardProps): JSX.Element {
       <span className="flex flex-col gap-2.5 p-3">
         <span className="grid grid-cols-2 gap-2">
           <Side head={say(COPY.thisOne)} item={item} art={base.art} name={name} value={statValue} trait={trait} />
-          <Side head={say(COPY.wearingNow)} item={compareTo} art={compareBase?.art} name={compareBase?.name} value={compareStatValue} trait={worn} />
+          <Side head={say(COPY.wearingNow)} item={compareTo} art={compareBase?.art ?? names?.itemArt?.(compareTo.baseId)} name={compareBase?.name ?? names?.item?.(compareTo.baseId)} value={compareStatValue} trait={worn} />
         </span>
         <span className="flex flex-col gap-0.5 px-1 text-sm font-bold" data-testid="verdict">
           <span className={cx('flex items-center gap-2 text-base', c.dir === 'up' ? 'text-good' : c.dir === 'down' ? 'text-ink-3' : 'text-ink')}>

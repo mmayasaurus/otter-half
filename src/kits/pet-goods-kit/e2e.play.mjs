@@ -50,7 +50,7 @@ export default async function ({ a, b, shot, step, expect, reload }) {
 
   await step('A buys it as a gift and sends it: B finds a parcel, not an answer', async () => {
     await shelfCard(a, 'Anemone Cushion').click();
-    await sheet(a).getByRole('radio', { name: /^A gift for/ }).click();
+    await sheet(a).getByRole('radio', { name: /^For / }).click();
     await sheet(a).getByRole('button', { name: 'Wrap it up' }).click();
     await expect(sheet(a).getByText(/^A parcel for/)).toBeVisible(slow);
     await expect(sheet(a).getByRole('button', { name: /Anemone Cushion/, pressed: true })).toBeVisible();

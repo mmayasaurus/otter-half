@@ -1,7 +1,8 @@
 // The settings and how-to sheets, opened from Today and from every bite.
+import { useState } from 'react';
 import type { ReactElement } from 'react';
 import { Sheet, Switch } from '@/core/ui';
-import { HowToSheet, WordPrefsSection } from '@/kits/word-play-kit';
+import { HowToSheet, useHowTo, WordPrefsSection } from '@/kits/word-play-kit';
 import { DuoSettings } from '@/kits/word-duo-kit';
 import { HowToArt } from './art';
 import { HOW_TO } from './content';
@@ -23,6 +24,26 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
       </div>
     </Sheet>
   );
+}
+
+/**
+ * The kit's `useHowTo`, for slow phones: it opens the sheet after 400 ms, which can be before the phone has read that
+ * the player saw it long ago. When that news arrives, a sheet nobody asked for leaves again.
+ */
+export function useGuide(id: string): { open: boolean; show: () => void; hide: () => void } {
+  const { open, show, hide, firstVisit } = useHowTo(id);
+  const [asked, setAsked] = useState(false);
+  return {
+    open: open && (asked || firstVisit),
+    show: () => {
+      setAsked(true);
+      show();
+    },
+    hide: () => {
+      setAsked(false);
+      hide();
+    },
+  };
 }
 
 export function HowTo({ topic, open, onClose }: { topic: 'table' | Bite; open: boolean; onClose: () => void }): ReactElement {

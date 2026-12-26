@@ -14,11 +14,7 @@ From: table-dice-kit
 
 `sfx.play('dice', { duration })`. Workaround today: the kit builds a rattle from `sfx.tone` clicks.
 
-## 4. Table engine: do not show a revealing move before it is committed. Open, worked around
+## 4. Table engine: a roll must not be in `session.view` before the server has it. Specified, to be built
 
-`session.view` and `justPlayed` include my own move from the tap on, also when `game.reveals(state, move)` is true. A
-roll could then be seen and still be refused, and a player who sees it can change their holds with knowledge of the
-next dice. Wanted, in `TableSession.play`: when the plan reveals something, set `busy` but leave the overlay and
-`justPlayed` out until the batch has been accepted. `table-yacht` (A1) and `table-deciders` (A1) ask for the same.
-Workaround today: `DiceTray` keeps its old faces while `shaking`, and the kit's README tells games to pass
-`shaking={session.busy}` and to start `rolling` only after it. Draws and shots in other games are not covered by that.
+`docs/specs/table/table-core-kit.md` 4.5 step 8 now says so. Until the code follows, the shell's gate and the tray's
+`shaking` rule give the same picture for dice.

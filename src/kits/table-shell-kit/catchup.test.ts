@@ -36,8 +36,10 @@ describe('planCatchUp', () => {
     expect(play.map((t) => t.n)).toEqual([5, 6, 7, 8, 9, 10, 11, 12]);
     expect(earlier).toBe(4);
   });
-  it('keeps at most 24 events, but always the newest commit', () => {
+  it('keeps at most 24 events, but always the newest commit, and never counts a hidden one', () => {
     expect(planCatchUp([rec(1, 'a', 10), rec(2, 'a', 10), rec(3, 'a', 10)]).play.map((t) => t.n)).toEqual([2, 3]);
+    expect(planCatchUp([rec(1, 'a', 0), rec(2, 'a'), rec(3, 'a', 0)])).toMatchObject({ earlier: 0, play: [{ n: 2 }] });
+    expect(planCatchUp([rec(1, 'a', 0)])).toEqual({ play: [], earlier: 0 });
     expect(planCatchUp([rec(1, 'a'), rec(2, 'a', 40)])).toMatchObject({ earlier: 1, play: [{ n: 2 }] });
   });
 });

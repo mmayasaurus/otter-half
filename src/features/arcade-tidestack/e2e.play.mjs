@@ -11,9 +11,20 @@ const status = (page, key) => id(page, 'ts-status').getAttribute(`data-${key}`);
 const playing = (page) => page.waitForFunction(
   () => ['entry', 'falling', 'clearing'].includes(document.querySelector('[data-testid="ts-status"]')?.dataset.phase ?? ''), null, { timeout: WAIT },
 );
-const inPhase = (page, want, ms = WAIT) => page.waitForFunction(
-  (p) => document.querySelector('[data-testid="ts-status"]')?.dataset.phase === p, want, { timeout: ms },
-);
+/** Resolves when the falling piece has settled. The next one follows within a few frames, so this listens instead of polling. */
+const locks = (page, ms) => page.evaluate((limit) => new Promise((resolve, reject) => {
+  const el = document.querySelector('[data-testid="ts-status"]');
+  const watch = new MutationObserver((list) => {
+    if (list.some((m) => m.oldValue === 'falling')) done(resolve);
+  });
+  const timer = setTimeout(() => done(() => reject(new Error(`no piece settled within ${limit} ms`))), limit);
+  function done(then) {
+    clearTimeout(timer);
+    watch.disconnect();
+    then();
+  }
+  watch.observe(el, { attributes: true, attributeFilter: ['data-phase'], attributeOldValue: true });
+}), ms);
 /** A live round is really running: the count and the last round's card are gone and the board is not held. */
 const roundOn = (page) => page.waitForFunction(
   () => !document.querySelector('[data-testid="ts-round"]') && !document.querySelector('[data-testid="ak-count"]')
@@ -66,11 +77,11 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
     }
     await id(a, 'ts-pads').scrollIntoViewIfNeeded();
     // The try-out well keeps no score, so watch the piece instead: a drop lands it long before it would fall by itself.
-    await inPhase(a, 'entry');
-    await inPhase(a, 'falling');
-    await a.waitForTimeout(250);
+    await locks(a, WAIT);
+    await a.waitForTimeout(300);
+    const landed = locks(a, 2000);
     await press(a, 'Drop');
-    await inPhase(a, 'entry', 2000);
+    await landed;
     await shot('controls');
   });
 
@@ -116,7 +127,7 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
 
   await step('A sends it over as a chase; B finds it and answers', async () => {
     await id(a, 'ak-challenge').tap();
-    await id(a, 'ak-chase').tap();
+    await id(a, 'ak-style-chase').tap();
     await id(a, 'ak-send').tap();
     await see(b, 'ak-challenges');
     await shot('challenge-waiting');

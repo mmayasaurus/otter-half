@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "allow": [
+    { "path": "ch1.encounters.ch1-enc-granny-knot", "rule": "encounter.tier-level", "why": "a finale, alone at its tier, inside its band" },
+    { "path": "ch1.encounters.ch1-enc-grudge", "rule": "encounter.tier-level", "why": "a finale, alone at its tier, inside its band" },
+    { "path": "ch1.encounters.ch1-enc-shed-door", "rule": "encounter.tier-level", "why": "a finale, alone at its tier, inside its band" },
+    { "path": "ch1.scenes.ch1-tieup.sections.start.beats.1.text", "rule": "tone.pronoun", "why": "Samphire Thole, a cast member who has retired; the line turns on not saying her name" },
+    { "path": "ch1.scenes.ch1-tieup.sections.start.beats.2.text", "rule": "tone.pronoun", "why": "Samphire Thole again, answering the line before it" }
+  ]
+}

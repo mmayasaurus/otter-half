@@ -28,9 +28,9 @@ export const chapter: ShallowsChapter = {
     pools: { scene: ['ch0-chandlery', 'ch0-ferry-queue'] },
   }],
   lessons: {
-    'ch0-enc-loose-threads': ['basic', 'sealed-plans', 'marks', 'fray-holds'],
-    'ch0-enc-sock-drawer': ['fray-holds'],
-    'ch0-enc-harbor-knot': ['guard', 'rally', 'fray-holds'],
+    'ch0-enc-loose-threads': ['ch0-basic', 'ch0-sealed-plans', 'ch0-marks', 'ch0-fray-holds'],
+    'ch0-enc-sock-drawer': ['ch0-fray-holds'],
+    'ch0-enc-harbor-knot': ['ch0-guard', 'ch0-rally', 'ch0-fray-holds'],
   },
   regroup: {
     lines: [

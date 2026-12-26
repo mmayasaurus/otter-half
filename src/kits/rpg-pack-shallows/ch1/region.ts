@@ -26,10 +26,10 @@ export const chapter: ShallowsChapter = {
     pinnedScene: 'ch1-s-night-shears', secondPin: u4, snarlEnc: 'ch1-enc-overgrowth',
   }),
   lessons: {
-    [u1]: ['cash-in', 'tether'],
+    [u1]: ['ch1-cash-in', 'ch1-tether'],
     // The Splice lesson waits for the third pip of Tether, whichever untangling that turns up in.
-    ...Object.fromEntries([u4, u5, u6, u7, u8, 'ch1-enc-grudge', 'ch1-enc-shed-door'].map((id) => [id, ['splice']])),
-    'ch1-enc-overgrowth': ['knots', 'splice'],
+    ...Object.fromEntries([u4, u5, u6, u7, u8, 'ch1-enc-grudge', 'ch1-enc-shed-door'].map((id) => [id, ['ch1-splice']])),
+    'ch1-enc-overgrowth': ['ch1-knots', 'ch1-splice'],
   },
   regroup: {
     lines: [
@@ -41,7 +41,7 @@ export const chapter: ShallowsChapter = {
     hints: {
       'ch1-enc-granny-knot': ['Leave a mark for your partner to cash. It holds on, but it does not hold on to both of you.'],
       'ch1-enc-grudge': ['A Grudge remembers one of you. Let the other one do the talking for a round.'],
-      'ch1-enc-shed-door': ['Settle the small ones first. The big one is only the door.'],
+      'ch1-enc-shed-door': ['Settle the small one first. The big one is only the door.'],
       'ch1-enc-overgrowth': ['Each loop has an owner. You take yours, they take theirs. If Fray has the other end, give its Standing Orders a rule for when Knots are showing.'],
     },
   },

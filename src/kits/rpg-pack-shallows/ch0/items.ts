@@ -32,16 +32,16 @@ export const pickLists: PickListDef[] = [{ id: 'ch0-bunk', title: 'The spare bun
 ] }];
 
 export const lessons: LessonDef[] = [
-  { id: 'basic', by: 'marigold-bilge', trigger: 'battle-start', title: 'Pick a move',
+  { id: 'ch0-basic', by: 'marigold-bilge', trigger: 'battle-start', title: 'Pick a move',
     body: 'Your basic move costs nothing. Skills cost Focus. You get one Focus a round. Do not hoard it. Do not waste it.' },
-  { id: 'sealed-plans', by: 'marigold-bilge', trigger: 'plan-open', title: 'Seal it',
+  { id: 'ch0-sealed-plans', by: 'marigold-bilge', trigger: 'plan-open', title: 'Seal it',
     body: 'Seal your plan. Your partner seals theirs. Then both open at once. That is most of the job.' },
-  { id: 'marks', by: 'marigold-bilge', trigger: 'round-2', title: 'Leave a mark',
+  { id: 'ch0-marks', by: 'marigold-bilge', trigger: 'round-2', title: 'Leave a mark',
     body: 'Some moves leave a mark: Soaked, Snagged, Lit and so on. A mark does nothing yet. It is a favor left for your partner.' },
-  { id: 'guard', by: 'marigold-bilge', trigger: 'wind-up', title: 'It is winding up',
+  { id: 'ch0-guard', by: 'marigold-bilge', trigger: 'wind-up', title: 'It is winding up',
     body: 'Guard halves what lands and gives you a Focus. Nobody ever regretted a Guard.' },
-  { id: 'rally', by: 'marigold-bilge', trigger: 'frazzle', title: 'Sit down a minute',
-    body: '{partner} is Frazzled and sitting down with a biscuit. Rally is Swift, costs one Focus and gets them up again. Where the biscuit came from is not your concern.' },
-  { id: 'fray-holds', by: 'fray', trigger: 'solo', title: 'Fray has the other end',
-    body: 'Fray is holding {partner}\'s end and following the Standing Orders {partner} wrote. It is doing its best. Its best is quite good.' },
+  { id: 'ch0-rally', by: 'marigold-bilge', trigger: 'frazzle', title: 'Sit down a minute',
+    body: 'Your partner is Frazzled and sitting down with a biscuit. Rally is Swift, costs one Focus and gets them up again. Where the biscuit came from is not your concern.' },
+  { id: 'ch0-fray-holds', by: 'fray', trigger: 'solo', title: 'Fray has the other end',
+    body: 'Fray is holding your partner\'s end, by the Standing Orders your partner wrote. It is doing its best. Its best is quite good.' },
 ];

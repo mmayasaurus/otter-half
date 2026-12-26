@@ -164,7 +164,7 @@ export function HeroStrip({ me, partner }: { me: Member | null; partner: Member 
         <path d="M0 62 Q30 55 60 62 T120 62 T180 62 T240 62 T300 62 T360 62 V160 H0 Z" fill={`url(#${id}w)`} />
         <path d="M20 84 h22 M306 92 h26 M58 142 h20 M270 146 h30 M330 120 h16" stroke="#fff" strokeOpacity="0.45" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
-      <motion.div className="absolute left-1/2 top-3 -ml-[74px]" {...bob(0)}>
+      <motion.div className="absolute left-1/2 top-5 -ml-[74px]" {...bob(0)}>
         <MiniDeck cell={19} grid={['.......', '...p...', 'hh.p.rr', 'hhhp.rr', 'dddp.mm', 'dddppmm']}>
           <path d="M66.5 20 V-16" stroke="#7A4F16" strokeWidth="4" strokeLinecap="round" />
           <path d="M66.5 -16 L88 -10 L66.5 -4 Z" fill="#E94554" stroke="#A50A2A" strokeWidth="1.5" strokeLinejoin="round" />

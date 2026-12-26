@@ -1,6 +1,6 @@
 // The board: sizing, layers, buttons and keyboard (spec 4.5 to 4.8). It draws what it is given and knows no rules.
 import {
-  useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactElement,
+  memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactElement,
 } from 'react';
 import { cx } from '@/core/ui';
 import { useReducedMotion } from '@/core/fx';
@@ -26,6 +26,8 @@ const COORD_MIN_PX = 9;
 const LIFT_PX = 44;
 const DRAG_SCALE = 1.35;
 const ARROW: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+const NO_CELLS: readonly CellId[] = [];
+const NO_TOKENS: readonly Token[] = [];
 const NO_SCENE = (): Scene | null => null;
 const NO_SUBSCRIPTION = () => () => {};
 
@@ -156,11 +158,16 @@ export function Board(p: BoardProps): ReactElement {
   };
 
   // ---- marks ----
+  // Only what the marks need of the scene, so that a passing frame does not rebuild them and every button.
+  const held = scene !== null;
+  const flash = scene?.flash.length ? scene.flash : NO_CELLS;
+  const dragOver = drag?.over ?? null;
+  const stacked = useMemo(() => g.cells.some((c) => c.shape === 'triangle'), [g]) ? drawn : NO_TOKENS;
   const placed = useMemo((): PlacedMark[] => {
     const seen = new Set<string>();
     const out: PlacedMark[] = [];
     const heights = new Map<CellId, number>();
-    for (const t of drawn) if (t.stack !== undefined) heights.set(t.cell, (heights.get(t.cell) ?? 0) + 1);
+    for (const t of stacked) if (t.stack !== undefined) heights.set(t.cell, (heights.get(t.cell) ?? 0) + 1);
     const add = (kind: MarkKind, id: CellId, side?: 0 | 1, token?: Partial<Token>): void => {
       const cell = cellOf(g, id);
       if (!cell) return warn(`a "${kind}" mark is on cell ${id}, which this board does not have`);
@@ -182,11 +189,11 @@ export function Board(p: BoardProps): ReactElement {
       }
       out.push({ kind, cell, side, ghost, ...(cell.shape === 'triangle' ? { shift: markSpot(kind, cell, heights.get(id) ?? 0, flipPoint(g, cell.x, cell.y, flip)[1] > g.height / 2) } : {}) });
     };
-    for (const m of p.marks ?? []) if (!scene || !HIDDEN_WHILE_HELD.includes(m.kind)) add(m.kind, m.cell, m.side, m.token);
-    for (const id of scene?.flash ?? []) add('last-to', id);
-    if (drag && drag.over !== null) add('selected', drag.over);
+    for (const m of p.marks ?? []) if (!held || !HIDDEN_WHILE_HELD.includes(m.kind)) add(m.kind, m.cell, m.side, m.token);
+    for (const id of flash) add('last-to', id);
+    if (dragOver !== null) add('selected', dragOver);
     return out.sort((a, b) => MARK_ORDER.indexOf(a.kind) - MARK_ORDER.indexOf(b.kind));
-  }, [g, flip, drawn, p.marks, p.renderToken, scene, drag, scale, fallback, style, tone0, tone1]);
+  }, [g, flip, stacked, p.marks, p.renderToken, held, flash, dragOver, scale, fallback, style, tone0, tone1]);
 
   const uid = useId().replace(/\W/g, '');
   const layerIds = [`tb${uid}-low`, `tb${uid}-high`] as const;
@@ -308,7 +315,7 @@ function useFadeIns(svg: { current: SVGSVGElement | null }, drawn: readonly Toke
   }, [svg, drawn, g, flip, kind, running]);
 }
 
-function CellButtons({ g, flip, tabStop, onFocusCell, marks, tokens, tones, fallback, describe }: {
+const CellButtons = memo(function CellButtons({ g, flip, tabStop, onFocusCell, marks, tokens, tones, fallback, describe }: {
   g: Geometry; flip: boolean; tabStop: CellId; onFocusCell(id: CellId): void; marks: readonly PlacedMark[];
   tokens: readonly Token[]; tones: readonly [Tone, Tone]; fallback: string; describe?: (id: CellId) => string;
 }): ReactElement {
@@ -334,4 +341,4 @@ function CellButtons({ g, flip, tabStop, onFocusCell, marks, tokens, tones, fall
       })}
     </>
   );
-}
+});

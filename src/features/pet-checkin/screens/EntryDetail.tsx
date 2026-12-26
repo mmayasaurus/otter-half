@@ -70,7 +70,7 @@ function OwnerView({ who, entry, reactions }: { who: Who; entry: EntryRow; react
           </Section>
         )}
         {entry.kept && <KeptList kept={entry.kept} />}
-        <Button variant="ghost" className="mx-auto text-danger" onClick={() => void remove()}>Delete this entry</Button>
+        <Button variant="ghost" className="mx-auto text-bad" onClick={() => void remove()}>Delete this entry</Button>
       </Stack>
       <EditSheet open={editing} onClose={() => setEditing(false)} who={who} entry={entry} entries={entries} />
     </Screen>

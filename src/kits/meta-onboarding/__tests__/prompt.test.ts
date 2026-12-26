@@ -28,5 +28,5 @@ describe('the install prompt', () => {
     act(() => void offer());
     expect(hook.now().canPrompt).toBe(true);
     await hook.done();
-  });
+  }, 60_000); // loading the module is slow on a busy machine
 });

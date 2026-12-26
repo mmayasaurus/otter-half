@@ -76,7 +76,8 @@ export function ItemIcon(p: { baseId: Id; art?: Id; rarity?: Rarity; plus?: numb
     const art = GEAR_ART[found.shape]!;
     const [scale, turn, dx, dy] = art.icon;
     const vars = { ...gearVars(found.id, PLAIN_TRIM), '--rpg-trim': PLAIN_TRIM };
-    const torso = gearInfo(found.id)!.slot === 'garb' && !art.hat;
+    // A scarf is drawn larger than the frame could hold a torso.
+    const torso = gearInfo(found.id)!.slot === 'garb' && !art.hat && scale <= 1;
     picture = (
       <g transform={`translate(16 ${plus ? 15 : 16}) rotate(${turn}) scale(${scale}) translate(${dx} ${dy})`}>
         {art.back && <Art list={art.back} vars={vars} />}
@@ -93,14 +94,14 @@ export function ItemIcon(p: { baseId: Id; art?: Id; rarity?: Rarity; plus?: numb
       <Frame rarity={rarity} uid={uid} still={still} />
       {picture}
       {Array.from({ length: plus }, (_, i) => {
-        const x = 16 + (i - (plus - 1) / 2) * 3.6;
+        const x = 16 + (i - (plus - 1) / 2) * 3;
         const look = { fill: 'var(--oh-shell)', stroke: 'var(--oh-surface)', strokeWidth: 1.4, paintOrder: 'stroke' };
         return i < 3
-          ? <circle key={i} data-pip="disc" cx={x} cy={27.6} r={1.2} {...look} />
-          : <path key={i} data-pip="diamond" d={`M${x} 25.7 ${x + 1.8} 27.6 ${x} 29.5 ${x - 1.8} 27.6Z`} {...look} />;
+          ? <circle key={i} data-pip="disc" cx={x} cy={27.6} r={1.1} {...look} />
+          : <path key={i} data-pip="diamond" d={`M${x} 25.8 ${x + 1.5} 27.6 ${x} 29.4 ${x - 1.5} 27.6Z`} {...look} />;
       })}
       {p.twin && (
-        <g data-twin="" fill="none" transform="translate(6.4 25.6)">
+        <g data-twin="" fill="none" transform="translate(6 21.8)">
           {['var(--oh-surface)', 'var(--oh-accent)'].map((stroke, i) => (
             <g key={stroke} stroke={stroke} strokeWidth={i ? 1.4 : 3.6}><circle cx={-1.5} cy={0} r={2.5} /><circle cx={1.9} cy={0} r={2.5} /></g>
           ))}

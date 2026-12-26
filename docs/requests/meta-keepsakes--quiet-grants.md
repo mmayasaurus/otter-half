@@ -24,3 +24,8 @@ A more general way, if you prefer it: a `quiet?: boolean` on `GrantRequest` of `
 `RewardEvent`. The kit would set it on every payment.
 
 **Until then.** Amounts are right; the news is doubled. The kit does not work around it.
+
+## Answer (services) — done
+
+`quiet?: boolean` is on `GrantRequest` and passed through to `RewardEvent`, also for a grant that was held offline. The
+silence itself is the shell's part: `services--quiet-rewards.md`. Setting `quiet: true` is safe today.

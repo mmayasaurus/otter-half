@@ -26,7 +26,7 @@ export const chapter: ShallowsChapter = {
       'ch2-s-barnaby-lantern'],
     pinnedScene: 'ch2-s-lantern-boat', snarlEnc: 'ch2-enc-rumor',
   }),
-  lessons: { 'ch2-enc-heard-it-here': ['signals'] },
+  lessons: { 'ch2-enc-heard-it-here': ['ch2-signals'] },
   regroup: {
     lines: [
       'You regroup at the Kettle. It whistles in a way that might be sympathy.',

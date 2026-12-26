@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { gzipSync } from 'node:zlib';
 import { BUILTIN_STATUSES } from '@/kits/rpg-engine';
 import type { ChapterPack, CorePack, Id } from '@/kits/rpg-engine';

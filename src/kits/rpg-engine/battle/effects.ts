@@ -1,7 +1,7 @@
 import type { Effect, Id, Knot, MarkId, Speed, To, Unit } from '../types';
 import { FOCUS_MAX, FOREVER, MARKS, RULES, TETHER_MAX } from '../constants';
 import { arr, clamp, int, pct } from '../util';
-import { cashOps, restUpPct } from './legal';
+import { cashOps, marksLeft, restUpPct, skillDef } from './legal';
 import { evalCond } from './orders';
 import {
   behaves, dropFlag, flagValue, foes, hasStatus, heroes, modsOf, mostTangled, partnerOf, pastSoftCap, roll, seatOf, setFlag,
@@ -186,23 +186,11 @@ function frazzle(ctx: Ctx, u: Unit): void {
 /** Marks a hero's equipped skills can leave, cheapest skill first, then loadout order. */
 export function leavable(ctx: Pick<Ctx, 'c'>, u: Unit): MarkId[] {
   const skills = arr(u.skillIds).flatMap((id, i) => {
-    const d = ctx.c.get<{ cost: number; target: 'foe'; effects: Effect[] }>('skill', id);
+    const d = skillDef(ctx.c, id);
     return d ? [{ d, i }] : [];
   });
   skills.sort((x, y) => x.d.cost - y.d.cost || x.i - y.i);
-  const out: MarkId[] = [];
-  for (const { d } of skills) {
-    if (d.target !== 'foe' && (d.target as string) !== 'allFoes') continue;
-    const visit = (effects: readonly Effect[] | undefined): void => {
-      for (const e of arr(effects)) {
-        if (e.op === 'mark' && MARKS.includes(e.mark) && !out.includes(e.mark)) out.push(e.mark);
-        if (e.op === 'cash' || e.op === 'if') visit(e.then);
-        if (e.op === 'if') visit(e.else);
-      }
-    };
-    visit(d.effects);
-  }
-  return out;
+  return [...new Set(skills.flatMap(({ d }) => marksLeft(d)))];
 }
 
 export function standUp(ctx: Ctx, u: Unit, base: number): void {

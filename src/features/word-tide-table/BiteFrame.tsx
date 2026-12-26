@@ -11,7 +11,7 @@ import { useHowTo } from '@/kits/word-play-kit';
 import { BITE_NAME, fill, RESULT_LINES, SPECIAL_LINES } from './content';
 import { DropGlyphs } from './Paths';
 import { MODULE, STONE_CAP } from './rules';
-import { HowTo, SettingsSheet } from './Sheets';
+import { HowTo, SettingsSheet, useGuide } from './Sheets';
 import type { Bite, BiteProgress, Drops, OpenTable } from './types';
 
 export interface WayOn {
@@ -71,7 +71,7 @@ interface FrameProps<B extends Bite> {
 export function BiteFrame<B extends Bite>({ bite, room, drops, readOnly, onGiveUp, input, children }: FrameProps<B>): ReactElement {
   const still = useReducedMotion();
   const me = useMe();
-  const howTo = useHowTo(`${MODULE}.${bite}`);
+  const howTo = useGuide(`${MODULE}.${bite}`);
   const [settings, setSettings] = useState(false);
   const over = room.run?.endedAt !== undefined;
   const { table } = room;

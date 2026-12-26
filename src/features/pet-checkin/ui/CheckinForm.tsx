@@ -92,7 +92,8 @@ export function ShareCard({ draft, set, state, share, who }: { draft: Draft; set
   return (
     <Card className="fu-rise" as="section" aria-label="Who sees this">
       <h2 className="mb-2 font-display text-lg font-semibold text-ink">Who sees this</h2>
-      <ShareDial value={share} category="checkin" onChange={(v) => set({ share: v, dialTouched: true })} />
+      {/* The narrowest phones need the card's margin back, or the three words are cut short. */}
+      <div className="max-[379px]:-mx-2.5"><ShareDial value={share} category="checkin" onChange={(v) => set({ share: v, dialTouched: true })} /></div>
       {share === 'sky' && <p className="mt-2 text-sm font-semibold text-ink">{name} sees a {STATES[state].name} icon over your otter for 12 hours. Nothing else.</p>}
       {share === 'full' && (
         <div className="mt-4 grid gap-4">

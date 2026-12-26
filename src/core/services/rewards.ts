@@ -538,7 +538,7 @@ async function spend(req: SpendRequest): Promise<boolean> {
 /** Give back what the spend with this key took: once, outside the daily caps, without XP. */
 async function refund(key: string): Promise<boolean> {
   const member = who.me();
-  const id = safeId(key);
+  const id = safeId(key.trim());
   return oneAtATime(`spend ${id}`, async () => {
     if (!(await findRecord(SPENDS, id))) return false;
     return untilSettled(async () => {
@@ -562,7 +562,7 @@ async function refund(key: string): Promise<boolean> {
  */
 async function revoke(key: string): Promise<boolean> {
   const member = who.me();
-  const id = safeId(key);
+  const id = safeId(key.trim());
   loadHeld();
   if (held.some((h) => h.req.key === key.trim())) {
     held = held.filter((h) => h.req.key !== key.trim()); // never reached the server: just forget it

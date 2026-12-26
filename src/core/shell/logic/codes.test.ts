@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyCodeError, codeLink, codeProblemCopy, extractCode, formatCode, looksLikeCode, normalizeCode } from './codes';
+import { classifyCodeError, codeLink, codeProblemCopy, extractCode, formatCode, looksLikeCode, normalizeCode, timeLeft } from './codes';
 
 describe('codes', () => {
   it('normalizes typed codes', () => {
@@ -50,5 +50,17 @@ describe('codes', () => {
       }
     }
     expect(codeProblemCopy('expired', 'link').body).toContain('other device');
+  });
+});
+
+describe('timeLeft', () => {
+  const MIN = 60_000;
+  it('speaks in minutes, hours or days', () => {
+    expect(timeLeft(10 * MIN)).toBe('Works once, for the next 10 minutes.');
+    expect(timeLeft(20_000)).toBe('Works once, for the next 1 minute.');
+    expect(timeLeft(60 * MIN)).toBe('Works once, for the next 1 hour.');
+    expect(timeLeft(48 * 60 * MIN)).toBe('Works once, for the next 48 hours.');
+    expect(timeLeft(7 * 24 * 60 * MIN - 5_000)).toBe('Works once, for the next 7 days.');
+    expect(timeLeft(0)).toBe('This code has run out.');
   });
 });

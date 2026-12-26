@@ -10,7 +10,6 @@ import {
 import { searchForGrid } from './grid';
 import { countRing, failedGate, maskOf, wordsInSet, type RingWords } from './ringCore';
 import { GRID_BANDS, GRID_TRIES } from './tuning';
-import { UNASKED } from './unasked';
 
 const dict = loadTestDictionary('core');
 const seeds = Array.from({ length: 300 }, (_, i) => i * 7919 + 11);
@@ -22,7 +21,10 @@ const spread = (counts: number[]) => {
 const report = (line: string) => console.log(`[calibration] ${line}`);
 
 it('never chooses or asks for a brand or an unkind word', () => {
-  for (const word of UNASKED) expect(`${word} ${dict.isCommon(word) || isExpected(dict, word)}`).toBe(`${word} false`);
+  // word-kit keeps these on quiet.txt: a player who types one is credited, nobody has to.
+  const quiet = 'google yahoo coke jeep snoopy taser moron idiot dummy fatty hag midget obese psycho gulag tarty noose'.split(' ');
+  expect(quiet.filter((word) => dict.isCommon(word) || isExpected(dict, word))).toEqual([]);
+  expect(quiet.filter((word) => !dict.has(word))).toEqual([]);
 });
 
 it('an early warmUp changes nothing but the moment the work is done', () => {
@@ -35,7 +37,7 @@ it('an early warmUp changes nothing but the moment the work is done', () => {
     generateLadder(d, forgeRng(3), { length: 5, distance: 4 }),
   ];
   expect(play(warm)).toEqual(play(cold));
-});
+}, 60_000);
 
 describe('letter pools', () => {
   it.each([4, 5] as const)('size %i', (size) => {

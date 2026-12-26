@@ -150,6 +150,15 @@ function Pip({ look, px, hatchId }: { look: PipLook; px: number; hatchId: string
   );
 }
 
+/** What a move costs, as full pips; dashed in the warning colour when there is not enough. */
+export function CostPips({ cost, short }: { cost: number; short: boolean }): JSX.Element {
+  return (
+    <span role="img" aria-label={say(COPY.costs, { n: cost })} className="inline-flex items-center gap-1" data-short={short || undefined}>
+      {Array.from({ length: cost }, (_, i) => <Pip key={i} look={short ? 'short' : 'full'} px={12} hatchId="" />)}
+    </span>
+  );
+}
+
 export function FocusPips({ value, preview = 0, max = 3, size = 'md' }: FocusPipsProps): JSX.Element {
   const top = whole(max, 0, 20);
   const v = whole(value, 0, top);

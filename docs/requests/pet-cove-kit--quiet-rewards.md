@@ -22,3 +22,8 @@ Today list is said twice. A first entry of the day can bring three grants, so fo
 ## Workaround in place
 
 None. The amounts are right and the reasons are written for people ("Tended in the Cove").
+
+## Answer (services) — done
+
+`quiet?: boolean` is on `GrantRequest` and passed through to `RewardEvent`, also for a grant that was held offline. The
+silence itself is the shell's part: `services--quiet-rewards.md`. Setting `quiet: true` is safe today.

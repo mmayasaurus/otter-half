@@ -40,6 +40,7 @@ const DRAWER = [atFocus(1, 'ch4-mv-see-also', 'threatening'), always('mv-fuss', 
 export const snarl: SnarlDef = {
   id: 'ch4-misfile', name: 'The Misfile', chapterId: 'ch4', art: 'snarl-misfile', center: 'center-two-gifts', pull,
   staggerLineId: 'ch4-say-misfile-stagger', settleLineId: 'ch4-say-misfile-settle', twist: { k: 'keep-use' },
+  scale: { tanglePct: 80, hitPct: 100 },
   phases: [
     { belowPct: 100, ai: DRAWER, sayLineId: 'ch4-say-misfile-1',
       knots: { firstAt: 2, every: 4, rounds: 3, effectId: 'ch4-mv-refile', knots: knots('a:keep', 'b:use') } },

@@ -67,7 +67,7 @@ function FluffingOtter({ entry, who }: { entry: EntryRow; who: Who }): ReactNode
   return (
     <div className="flex flex-col items-center">
       <div className={cx('relative grid size-56 place-items-center rounded-pill', s.soft)}>
-        <span aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-pill"><Waves height={78} className={s.text} /></span>
+        <span aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-pill"><Waves height={78} /></span>
         <div className={cx('relative', grooming && 'fu-fluff')}>
           <Otter memberId={who.me.id} size={212} pose={grooming ? 'groom' : 'float'} face={grooming ? 'content' : mood.face} loft={grooming ? 0.7 : 1} animate label="Your otter, fluffing up" />
         </div>

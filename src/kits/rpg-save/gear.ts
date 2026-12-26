@@ -82,7 +82,7 @@ export function gearApi(x: Ctx): Part {
           : { ops: [], result: false }),
       });
     },
-    exchange: ({ key, cost, bundle, to = 'me' }) =>
+    exchange: async ({ key, cost, bundle, to = 'me' }) =>
       give({ key: checkKey(`x.${key}`), kind: 'exchange', bundle, cost: cleanCost(cost), to: to === 'me' ? myId(x) : 'each' }),
 
     async equip(slot: Slot, uid) {

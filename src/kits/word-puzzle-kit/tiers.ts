@@ -2,11 +2,10 @@
 // (`answerPool`). It EXPECTS players to find familiar words: common ones plus the plain speech beside them
 // ("went", "their", "yeah"). Everything counted "of N" is counted with `isExpected`.
 import type { Dictionary, Word } from '@/kits/word-kit';
-import { UNASKED } from './unasked';
 
-/** Counted in every `common` and `required` list this kit returns: familiar, never denied, never unkind or a brand. */
+/** Counted in every `common` and `required` list this kit returns: familiar and never denied. */
 export function isExpected(dict: Dictionary, word: Word): boolean {
-  return dict.isFamiliar(word) && !dict.isDenied(word) && !UNASKED.has(word);
+  return dict.isFamiliar(word) && !dict.isDenied(word);
 }
 
 const VOWEL = /^[aeiou]$/;

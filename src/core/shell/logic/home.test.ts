@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeFeature, type Feature } from '@/core/registry';
-import { confirmsDelete, exportFileName, gainText, mergeRecents, pickWidgets, pushRecent, resolveRecents, walletGain, RECENTS_MAX, WIDGETS_AUTO, WIDGETS_MAX } from './home';
+import { confirmsDelete, exportFileName, gainText, grantNews, mergeRecents, pickWidgets, pushRecent, resolveRecents, walletGain, RECENTS_MAX, WIDGETS_AUTO, WIDGETS_MAX } from './home';
 
 const load = () => Promise.resolve({ default: () => null });
 const mk = (id: string, extra: Partial<Parameters<typeof normalizeFeature>[0]> = {}): Feature =>
@@ -86,5 +86,23 @@ describe('mergeRecents', () => {
       { id: 'c', at: 2 },
     ]);
     expect(mergeRecents([], [])).toEqual([]);
+  });
+});
+
+describe('grantNews', () => {
+  const level = { from: 1, to: 2 };
+  it('announces a plain grant and a new level', () => {
+    expect(grantNews({ levelUp: null }, false)).toBe('amounts');
+    expect(grantNews({ levelUp: level }, false)).toBe('level');
+  });
+  it('leaves a quiet grant to its feature, but still tells a new level', () => {
+    expect(grantNews({ quiet: true, levelUp: null }, false)).toBe('none');
+    expect(grantNews({ quiet: true, levelUp: null }, true)).toBe('none');
+    expect(grantNews({ quiet: true, levelUp: level }, false)).toBe('level');
+  });
+  it('leaves levels and its own payouts to the economy kit', () => {
+    expect(grantNews({ levelUp: level }, true)).toBe('amounts');
+    expect(grantNews({ key: 'meta-economy:x', levelUp: level }, true)).toBe('none');
+    expect(grantNews({ key: 'meta-economy:x', levelUp: null }, false)).toBe('amounts');
   });
 });

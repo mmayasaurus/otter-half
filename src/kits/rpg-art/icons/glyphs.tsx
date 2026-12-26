@@ -113,8 +113,8 @@ export function NodeGlyph(p: { kind: NodeKind; state: NodeState; size?: number; 
           </g>
         )}
       </g>
-      {state === 'here' && [12.4, 19.6].map((x, i) => (
-        <g key={x} transform={`translate(${x} 30)`}>
+      {state === 'here' && [11.6, 20.4].map((x, i) => (
+        <g key={x} transform={`translate(${x} 30.6) scale(1.4)`}>
           <g className={reduced ? undefined : 'rpga-anim-pip'} style={reduced ? undefined : { animationDelay: `${i * 220}ms` }}>
             <path d={PAW_PIP} fill="var(--oh-ink)" stroke="none" /><path d={PAW_TOES} stroke="var(--oh-ink)" strokeWidth={1.1} />
           </g>

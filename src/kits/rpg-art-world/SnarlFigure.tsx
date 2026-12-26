@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { JSX } from 'react';
 import { MarkIcon } from '@/kits/rpg-art';
+import { stream } from '@/kits/rpg-engine';
 import type { Id } from '@/kits/rpg-engine';
 import { describeSnarl, describeSnarlCenter } from './describe';
 import { clampInt, formatPath, parsePath, r1 } from './geom';
 import { resolveSnarl, warnUnknown } from './ids';
-import { stream } from '@/kits/rpg-engine';
 import { AMBER, INK, PAPER } from './palette';
 import { Art, Parts, Rim, inkOf, safeSize, useBeats, useLive, useMorph, vars } from './rig';
 import type { Vars } from './rig';
@@ -111,6 +111,7 @@ function Knot({ k, x, live }: { k: KnotView; x: number; live: boolean }): JSX.El
         <path data-morph="" d={first} stroke={INK} strokeWidth="2.500" />
       </g>
       <g opacity={k.untied ? 0.4 : undefined}>
+        {k.untied && <circle cy="0.5" r="6.500" fill={PAPER} />}
         {k.need === 'any' ? <circle cy="0.5" r="3.600" fill="none" stroke={INK} strokeWidth="1.800" data-any="" />
           : <g transform="translate(-6 -5.500)" data-mark={k.need}><MarkIcon mark={k.need} size={12} /></g>}
       </g>
@@ -179,23 +180,29 @@ export function SnarlFigure(p: SnarlFigureProps): JSX.Element {
       </Art>
     );
   }
+  const ring = (odd: 0 | 1): JSX.Element[] => places.filter((at) => at.i % 2 === odd).map((at) => (
+    <Outer key={at.i} at={at} el={shape(at)} shown={at.rank < count} live={live} tight={tight} eyes={LOOKERS.has(at.rank)} slack={slack} />
+  ));
   return (
     <Art {...root} live={live}>
       <ellipse cx={CX} cy="131" rx={settled ? 26 : 66 - phase * 10} ry="4" fill={INK} opacity="0.18" />
       <g transform={slack ? `rotate(6 ${CX} 128)` : undefined} data-tilt={slack ? 6 : 0}>
         <g className={beads === 0 && !settled ? 'rw-ground rw-coil-big' : undefined}>
           {art.back && !settled && <g className={live ? 'rw-face' : undefined} data-back=""><Rim parts={art.back.map((s) => ({ ...s, o: true }))} w={4} /><Parts parts={art.back} /></g>}
-          {!settled && <ellipse cx={CX} cy={CY} rx="40" ry="32" fill={INK} data-hollow="" />}
-          {places.filter((at) => at.i % 2 === 1).map((at) => <Outer key={at.i} at={at} el={shape(at)} shown={at.rank < count} live={live} tight={tight} eyes={LOOKERS.has(at.rank)} slack={slack} />)}
+          {!settled && <ellipse cx={CX} cy={CY} rx="40" ry="32" fill={INK} opacity={[0.92, 0.6, 0.28][phase]} data-hollow="" />}
+          {ring(art.outerOnTop ? 0 : 1)}
           <g className="rw-pull" data-center="" transform={settled ? 'translate(73 76) scale(1.125)' : 'translate(77 49) scale(0.9583)'}>
             <g className={settled && !live ? 'rw-fade' : settled ? 'rw-rest' : undefined}><Center art={art} /></g>
           </g>
-          {places.filter((at) => at.i % 2 === 0).map((at) => <Outer key={at.i} at={at} el={shape(at)} shown={at.rank < count} live={live} tight={tight} eyes={LOOKERS.has(at.rank)} slack={slack} />)}
+          {ring(art.outerOnTop ? 1 : 0)}
         </g>
       </g>
       {settled && <path className="rw-twinkle" data-glint="" d="M134 74L136.500 82.500L145 85L136.500 87.500L134 96L131.500 87.500L123 85L131.500 82.500Z" fill={AMBER} />}
       {slack && ['M66 12C60 4 72 -2 74 6', 'M96 6C90 -4 104 -8 105 1', 'M128 10C124 1 137 -2 138 6'].map((d, i) => (
-        <path key={i} className="rw-drift" style={vars({ '--rw-d': `${-i * 900}ms` })} d={d} fill="none" stroke={INK} strokeWidth="2.200" strokeLinecap="round" data-curl="" />
+        <g key={i} className="rw-drift" style={vars({ '--rw-d': `${-i * 900}ms` })} fill="none" strokeLinecap="round" data-curl="">
+          <path d={d} stroke={PAPER} strokeWidth="5.400" />
+          <path d={d} stroke={INK} strokeWidth="2.200" />
+        </g>
       ))}
       {beads === 0 && !settled && [PAPER, INK].map((c, i) => <path key={c} data-ticks="" d="M72 6L68 -3M100 2V-8M128 6L132 -3" fill="none" stroke={c} strokeWidth={i ? 2.4 : 6} strokeLinecap="round" />)}
       {beads !== null && beads > 0 && !settled && (

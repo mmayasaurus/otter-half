@@ -112,6 +112,7 @@ interface GrantRequest {
   xp?: number;           // Bond XP; default shells + 10 × pearls of what was actually granted
   key?: string;          // idempotency: the same key pays out once per Raft, ever
   uncapped?: boolean;    // one-off milestone: skip the daily caps. Only honoured together with a key.
+  quiet?: boolean;       // the feature shows this reward itself; passed on to the event, changes nothing else
 }
 interface GrantReceipt {
   shells: number; pearls: number; xp: number;   // actually granted, after caps (all 0 for a duplicate)
@@ -146,6 +147,8 @@ Behaviour:
 - A key is used up by its first grant even if the caps left nothing to pay.
 - `uncapped: true` (with a key) is for genuine one-offs such as a Bond level bonus. It neither is limited by
   nor counts towards the daily caps.
+- `quiet: true` is for a screen that tells the news itself (a homecoming card, a care toast with Undo). The payout is
+  the same; `RewardEvent.quiet` asks whoever announces rewards app-wide to say nothing about the amounts.
 - XP given explicitly shrinks in step with capped Shells (a capped-out activity cannot be farmed for XP).
 
 ### `rewards.spend(request): Promise<boolean>`
@@ -179,6 +182,8 @@ async function buy(item: { id: string; name: string; price: number }): Promise<v
   `true`, the other `false`.
 - Needs the server: rejects with `OfflineError` when offline (and with `ConflictError` in the practically
   impossible case that five attempts in a row collided).
+- With a `key`, a price whose confirmation got lost on the way is recognised: when this phone does not know the key it
+  asks the server first, so asking again resolves `true` even when the purse no longer holds the price.
 - Spending never touches XP. A zero price resolves `true` without writing.
 
 ### Other `rewards` members
@@ -224,7 +229,8 @@ up, a level-up ceremony on both phones) watch `useWallet()` and compare with the
 document is shared and live. `levelUp` in a receipt or event is computed from this phone's view of the XP, so
 when both phones earn XP in the same second the level change may show up only in `useWallet().level`.
 
-**Giving back and taking back.** Both need the server (they reject with `OfflineError` without it), both work once
+**Giving back and taking back.** Both ask the server when this
+phone does not know the key (they reject with `OfflineError` without a connection), both work once
 per key and from either phone, and both resolve `false` when there was nothing (left) to undo.
 
 - `rewards.refund(key)` returns the Shells and Pearls of a keyed spend: outside the daily caps, without XP, without
@@ -377,6 +383,12 @@ await notify.clear(`table-four-in-a-row:${matchId}`);
 - **Collapse keys.** An item with a `key` lives at a fixed id per recipient and key, so a new item with the same
   key *replaces* the old one (and is unread again, with the new time). Ten moves in one match are one item.
 - Works offline.
+- **Link to the exact screen.** Bottle Post (`meta-notify`, the app's toasts and inbox) marks an item read without a
+  toast when the recipient is already on the screen it links to. An item that links to your feature's root (the default)
+  is therefore read at once for a partner who is sitting on that root. That is right for "your list changed", and
+  wrong for a wave or a gift: give those a path of their own.
+- There is no way to send an item at a later time: only an open app can write one. Show time-based things on the
+  feature's own screen, widget or `todayItem`.
 
 ### `notify.clear(key): Promise<void>`
 
@@ -801,7 +813,7 @@ Features never touch these directly; they are listed so that exports, debugging 
 | --- | --- | --- | --- |
 | `core.wallet` / `wallet` | `{ shells, pearls, xp, spentAt? }` | both | only atomic increments; spends are guarded by compare-and-set on the revision |
 | `core.caps` / `<memberId>` | `{ day, total, f: { <feature>: shells } }` | that member | one document per member, restarted each local day |
-| `core.grants` / `<key>` | `{ key, by, feature, reason, at, shells, pearls, xp, day, counted, undoneAt?, undoneBy? }` | whoever claims first | created with `ifRev: 0` in the same batch as the payout; loaded only by `rewards.revoke` for a key this phone does not know |
+| `core.grants` / `<key>` | `{ key, by, feature, reason, at, shells, pearls, xp, day, counted, undoneAt?, undoneBy? }` | whoever claims first | created with `ifRev: 0` in the same batch as the payout; read back only by `rewards.revoke` for a key this phone does not know |
 | `core.spends` / `<key>` | the same without `day` and `counted` | whoever pays first | one per keyed spend, created with `ifRev: 0` in the same batch as the payment |
 | `core.ledger.<YYYY-MM>` (UTC) / `<memberId>.<day·feature·reason>` or `newId()` | `LedgerData` | both | grants summed per line, one line per spend |
 | `core.inbox` / `<recipientId>.<key>` or `newId()` | `InboxData` (`v: 1`) | sender (create), recipient (read, delete) | ≤ 100 per member, auto-expiring |
@@ -825,7 +837,7 @@ Every name and call shape in section 11 works as written. Additions and clarific
    levelUp }`) — the "amounts actually granted" plus why they may be lower.
 2. A keyed `rewards.grant` needs the server (that is what makes it race-safe). Offline it is held and paid later
    (`queued: true`). `rewards.spend` rejects with `OfflineError` offline; `false` strictly means "cannot afford".
-3. `rewards.grant` accepts `uncapped` (keyed one-off milestones).
+3. `rewards.grant` accepts `uncapped` (keyed one-off milestones) and `quiet` (the feature announces it).
 4. `notify.partner` resolves `null` when nothing was sent (no partner yet, throttled nudge). Nudges are throttled
    inside the service, not only by the helper. `notify.me` exists as well.
 5. `useInbox()` also returns `unreadByFeature`, `dismiss` and `loading`.
@@ -839,8 +851,8 @@ Every name and call shape in section 11 works as written. Additions and clarific
 10. Setting setters return a promise; `useMutualOptIn` also returns `loading`. `useMySetting` values are private
     to the member (hidden from the partner).
 11. Extra exports: `useRewardGranted`, `useDailyRoom`, `useLedger`, `levelFor`, `levelInfo`, `xpForLevel`,
-    `xpForNext`, `rewards.busy`, `rewards.refund`, `rewards.revoke`, `SpendRequest.key`, `canNudge`, `useNudge`, `useFeatureBadge`, `useUnreadCount`, `describeActivity`,
-    `useRecentlyPlayed`, `useToday`, `createDay`, `deviceZone`, `useTogetherStreak`, `settings`.
+    `xpForNext`, `rewards.busy`, `rewards.refund`, `rewards.revoke`, `SpendRequest.key`, `canNudge`, `useNudge`,
+    `useFeatureBadge`, `useUnreadCount`, `describeActivity`, `useRecentlyPlayed`, `useToday`, `createDay`, `deviceZone`, `useTogetherStreak`, `settings`.
 
 ---
 
@@ -848,6 +860,10 @@ Every name and call shape in section 11 works as written. Additions and clarific
 
 - Pure logic: pass time and day keys in. `createDay({ now, zone })` gives you the day helpers for any clock.
 - Unit tests that call services: mock them (`vi.mock('@/core/services', () => ({ rewards: { grant: vi.fn(async () => ({ shells: 5, pearls: 0, xp: 5, duplicate: false, capped: false, queued: false, levelUp: null })) }, … }))`).
+- To run the **real** services in a feature's test, `src/core/services/testkit.ts` is an in-memory `@/core/sdk`
+  (`vi.mock('@/core/sdk', async () => (await import('@/core/services/testkit')).sdk)`; `fake.signIn('B')`,
+  `fake.setNow(…)`, `fake.setOnline(false)`). A fake of your own needs `db.get / list / load / refresh / set / merge /
+  del / batch / subscribe / isLoading / flush`, and `session.get / subscribe`.
 - Two-phone behaviour: `src/features/meta-services-demo` (`/f/meta-services-demo`, hidden) exercises every
   service; its `e2e.play.mjs` is a working example of asserting wallet, inbox, feed, stats, streaks and opt-ins
   across two phones.

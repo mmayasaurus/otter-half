@@ -147,6 +147,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
           const records = unseenRecords(await s.history(), myId, run).filter((r) => r.n > seen);
           if (!records.length) return first ? null : { t: 'known', keys, unseen: true };
           const { play, earlier } = planCatchUp(records);
+          if (!play.length) return null; // everything in it is hidden from me: simply show where things stand
           const needBase = first || earlier > 0;
           const [base, ...after] = await Promise.all([
             needBase ? s.stateAt(play[0]!.n - 1) : null, ...play.map((r, i) => (i === play.length - 1 ? s.view : s.stateAt(r.n))),
@@ -241,7 +242,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
         io_.epoch += 1;
         io_.fetching = null;
         dispatch({ t: 'known', keys: [newRun.key], unseen: true });
-      } else if (bothOpen) {
+      } else if (bothOpen || (idle && newRun.events.length === 0)) {
         dispatch({ t: 'absorb', key: newRun.key, view: s.view, n: s.commitNo, events: newRun.events });
         sayLines(newRun.lines);
       } else if (s.commitNo === st.lastQueuedN + 1 && !st.unseen && !newRun.truncated) {
@@ -523,8 +524,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
         return;
       }
       const policy = policyFor(move);
-      const held = q.proposed?.key === key ? q.proposed.note : undefined;
-      const note = opts.note ?? held;
+      const note = opts.note ?? q.proposed?.note; // a written postcard survives a change of mind
       if (opts.direct || policy === 'instant' || policy === 'instant-undo') {
         s.sendGhost(null);
         void commit(move, { note, policy });
@@ -572,6 +572,7 @@ export function useTablePlay<S, M, E extends TableEvent, O>(
       }
       return;
     }
+    if (!session.online) io_.online = false;
     if (!returned || !interactive || !p) return;
     io_.online = true;
     void commit(p.move, { note: p.note, policy: 'instant', held: true });

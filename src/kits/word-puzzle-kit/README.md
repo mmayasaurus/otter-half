@@ -23,12 +23,11 @@ Two word lists are at work, both from `word-kit`:
 | | Tier | Used for |
 | --- | --- | --- |
 | **Chosen by the app** | `common`, never denied | answers, rack words, planted words, ring full blooms, both ends of a ladder |
-| **Expected of a player** | `familiar` (common plus plain speech), never denied, never a brand or an unkind word | every `common` and `required` list, "of N" totals, bands, the rungs of `commonPath` |
+| **Expected of a player** | `familiar` (common plus plain speech), never denied | every `common` and `required` list, "of N" totals, bands, the rungs of `commonPath` |
 
 To count a found word toward an "of N", ask **`isExpected(dict, word)`** or look it up in the solution list.
-`dict.isCommon(word)` is the narrower list and would undercount, and `dict.isFamiliar(word)` would count words this kit
-never asks for: `unasked.ts` lists product names and put-downs (`google`, `moron`) that are on word-kit's list. They are
-bonus words here. word-kit has a request to drop them (`docs/requests/word-puzzle-kit--familiar-names.md`).
+`dict.isCommon(word)` is the narrower list and would undercount. Brands and put-downs (`google`, `moron`) are on neither: word-kit
+keeps them on `quiet.txt`, so typing one is a bonus and nobody has to.
 
 ## API
 
@@ -205,8 +204,8 @@ warmUp(dict, ...kinds: ('pool' | 'ring' | 'ladder4' | 'ladder5')[]): void
 ```
 
 Indexes are built once per dictionary, the first time something needs them. In Chromium slowed down four times, on a busy
-machine, the first call took: 5-letter ladder 694 ms, 4×4 pool 254 ms, ring 245 ms (each before the pool index got twice as
-fast to build). Later calls take a few milliseconds. Reopening a stored puzzle pays this too, because it solves the
+machine, the first call took: 5-letter ladder 694 ms, 4×4 pool 254 ms, ring 245 ms. (The pool index
+has since become about twice as fast to build; the others have not changed.) Later calls take a few milliseconds. Reopening a stored puzzle pays this too, because it solves the
 puzzle. So call `warmUp` in an effect while the loading state is still up, then render:
 
 ```ts
@@ -261,7 +260,7 @@ bands, so nothing had to be lowered. Counts read lowest / median / highest.
 
 `ringFromWord` accepts 844 of the 882 answers that have seven different letters; the rest hide too many or too few words.
 Pools took 21 ms (4×4) and 26 to 46 ms (5×5) each on a heavily loaded development machine, against a budget of 40 ms.
-No phone has been timed. The numbers print with `./node_modules/.bin/vitest run --reporter=verbose
+No real phone has been timed. The numbers print with `./node_modules/.bin/vitest run --reporter=verbose
 src/kits/word-puzzle-kit/real.test.ts`.
 
 ## Ring pack
@@ -278,6 +277,11 @@ set may appear with several hearts. The limits are written into the pack file, a
 `generateRing` uses them too. No heart letter leads more than 15% of the pack. Every full bloom in the pack was read once and
 six were vetoed; the sample answers were only spot-checked.
 
+## Two phones
+
+`node scripts/play.mjs word-puzzle-kit` checks two browsers with the real dictionary: same seed, same puzzle from every
+generator; one stored puzzle when both open it, one after the other or at the same moment; solving and hints offline.
+
 ## Changing a generator
 
 `GEN_VERSION` is 2: version 1 went out with the first live release, and the pack, its order of days and the list of expected
@@ -293,8 +297,6 @@ need no bump. Payloads only ever grow by optional fields.
   (its spec, 4.3 and 11.4). With `common` alone, 92% of 5×5 pools fell back to planting and 64% missed the band (100
   seeds), so the floors would have had to drop, and "of N" would leave out words like `went`. Answers still come from
   `common`. `isExpected` is exported so that features count the same way.
-- **Brands and unkind words are not expected** (`unasked.ts`), although word-kit lists them as familiar. The spec has no
-  such rule; BRIEF section 2 and "nobody is handed a grim word" do.
 - **Additions:** `ringIndexAt`, `warmUp` and `CipherGate.unhidden`. The spec's daily ring example uses `seededIndex` over the
   pack, which repeats letter sets.
 - **More folding than the spec's NFD** in ciphers and word searches (`ß`, `æ`, `ø`, `ł` …), and accents are dropped from Latin

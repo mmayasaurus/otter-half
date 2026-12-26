@@ -6,7 +6,7 @@ const { hit, steady, mark, cash, status, cleanse } = fx;
 export const kelpwrightSkills = skillsOf('kelpwright', [
   ['kw-kelp-wrap', 'Kelp Wrap', 1, 1, 'steady', 'foe', 'kelp-wrap', 'Firm, green, and good for the complexion.', [hit(90), mark('snagged')]],
   ['kw-hot-compress', 'Hot Compress', 1, 1, 'swift', 'foe', 'poultice', 'A warm cloth. It is surprising how few things survive a warm cloth.', [hit(60), mark('warmed')]],
-  ['kw-good-advice', 'Good Advice', 1, 1, 'steady', 'foe', 'soothe', 'It was listening, so tell it something worth hearing.', [cash('listening'), cash('lit'), hit(120)]],
+  ['kw-good-advice', 'Good Advice', 1, 1, 'steady', 'foe', 'soothe', 'It was listening, so tell it something worth hearing.', [cash('listening'), cash('lit'), hit(100)]],
   ['kw-slow-brew', 'Slow Brew', 3, 1, 'swift', 'party', 'brew', 'Two mugs. Do not rush the mugs.', [status('sipping', 3)]],
   ['kw-bottle-the-light', 'Bottle the Light', 5, 2, 'steady', 'foe', 'brew', 'Corked, labeled, and kept for a gloomy Wednesday.', [cash('lit', [steady(80, 'self')]), cash('listening', [steady(80, 'self')]), hit(170)]],
   ['kw-mulled-kelp', 'Mulled Kelp', 7, 2, 'steady', 'allFoes', 'steam', 'Smells of cloves and low tide. Oddly hard to walk away from.', [hit(50), mark('snagged'), mark('warmed')]],

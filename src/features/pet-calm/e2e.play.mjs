@@ -179,7 +179,6 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     await shot('tide-written', { only: 'a' });
     await press(a, 'Let it go');
     await expect(field).toHaveValue('');
-    await a.waitForTimeout(500);
     await shot('tide-going', { only: 'a', settle: 0 });
     await field.fill(`${VENT} again`);
     await celebrates(a, () => press(a, 'Back to the Lee'));
@@ -301,6 +300,15 @@ export default async function play({ a, b, open, goto, reload, shot, step, expec
     await expect(a.locator('[data-done="counted"]')).toBeVisible(slow);
     await expect(a.getByText('Just you can see this.')).toHaveCount(0);
     await expect(a.getByText('One more small thing?')).toHaveCount(0);
+    // The strip that says "offline" lifts the footer; the toast must not end up on top of the buttons.
+    await a.getByText(/^Offline\./).waitFor(slow);
+    await expect
+      .poll(async () => {
+        const toast = await a.getByRole('status', { name: 'Care logged' }).boundingBox();
+        const button = await a.getByRole('button', { name: 'Back to the Lee', exact: true }).boundingBox();
+        return toast && button ? toast.y + toast.height <= button.y + 1 : 'toast or button missing';
+      }, { timeout: 4000 })
+      .toBe(true);
     await shot('lee-done-offline', { only: 'a' });
     const before = logged(sent.a).length;
     await a.context().setOffline(false);

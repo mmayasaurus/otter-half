@@ -6,7 +6,7 @@ const { hit, cover, mark, cash, status, untie, decoy, delay } = fx;
 export const riggerSkills = skillsOf('rigger', [
   ['rg-tripline', 'Tripline', 1, 1, 'steady', 'foe', 'snare', 'Ankle height, clearly labeled, somehow still effective.', [hit(90), mark('snagged')]],
   ['rg-tin-lantern', 'Tin Lantern', 1, 1, 'swift', 'foe', 'flare', 'Clips on to anything. Squeaks a little.', [hit(60), mark('lit')]],
-  ['rg-spring-the-trap', 'Spring the Trap', 1, 1, 'steady', 'foe', 'spring', 'It has been waiting all day for this and would like to be thanked.', [cash('listening'), cash('warmed'), hit(120)]],
+  ['rg-spring-the-trap', 'Spring the Trap', 1, 1, 'steady', 'foe', 'spring', 'It has been waiting all day for this and would like to be thanked.', [cash('listening'), cash('warmed'), hit(100)]],
   ['rg-decoy-duck', 'Decoy Duck', 3, 1, 'swift', 'self', 'decoy', 'Painted in a hurry. Convincing from most angles.', [decoy()]],
   ['rg-pressure-valve', 'Pressure Valve', 5, 2, 'steady', 'foe', 'steam', 'A quarter turn, a long hiss, a great deal of relief.', [cash('warmed', [cover(60, 1, 'self')]), cash('listening', [cover(60, 1, 'self')]), hit(170)]],
   ['rg-net-launcher', 'Net Launcher', 7, 2, 'slow', 'allFoes', 'snare', 'One lever, eleven nets. Ten was too few.', [hit(100), mark('snagged')]],

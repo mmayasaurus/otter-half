@@ -24,7 +24,7 @@ export const S = {
   buy: {
     title: 'A closer look',
     forLabel: 'For',
-    forMe: 'Me', forRaft: 'The Raft', forGift: (partner: string) => `A gift for ${partner}`,
+    forMe: 'Me', forRaft: 'The Raft', forGift: (partner: string) => `A gift for ${partner}`, forGiftShort: (partner: string) => `For ${partner}`,
     primary: 'Bring it home', gift: 'Wrap it up', another: 'Get another', already: 'Already yours',
     haveOne: 'You have one.', partnerHas: (partner: string) => `${partner} already has this one.`,
     giftOne: (partner: string) => `Gift one to ${partner}`,

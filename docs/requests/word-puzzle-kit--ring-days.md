@@ -12,7 +12,7 @@ export function ringIndexForDay(spaceId: string, dayKey: DayKey, skip = 0): numb
 
 **Why.** The pack has 1,567 rings on 427 sets of seven letters. A full bloom uses all seven, so every heart of a set has
 the same full blooms. With `seededIndex` over rings, about 124 days a year reuse letters already seen that year, six of
-them within a week (measured over 200 simulated Rafts). `ringIndexAt` walks the letter sets instead: the same seven letters are always 427 days apart, from
+them within a week (simulated). `ringIndexAt` walks the letter sets instead: the same seven letters are always 427 days apart, from
 any starting day, and come back with another heart when the pack holds one.
 
 **What changes for you.**

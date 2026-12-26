@@ -114,3 +114,15 @@ export function confirmsDelete(typed: string, spaceName: string): boolean {
   const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   return norm(typed).length > 0 && norm(typed) === norm(spaceName);
 }
+
+export type GrantNews = 'none' | 'level' | 'amounts';
+
+/**
+ * What to say about a reward earned on this phone. A quiet grant is shown by the feature that made it, so only a new
+ * Bond level is news. With the economy kit on board, levels and the kit's own payouts have their moment there.
+ */
+export function grantNews(event: { key?: string; quiet?: boolean; levelUp: unknown }, kitEconomy: boolean): GrantNews {
+  if (kitEconomy && event.key?.startsWith('meta-economy:')) return 'none';
+  if (event.levelUp && !kitEconomy) return 'level';
+  return event.quiet ? 'none' : 'amounts';
+}

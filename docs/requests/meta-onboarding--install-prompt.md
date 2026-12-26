@@ -17,3 +17,8 @@ Also: the shell's own welcome, join and invite screens are no longer reachable w
 
 **Until then** `src/kits/meta-onboarding/shell.ts`, which is loaded with the app, has a second listener of its own that
 `platform.ts` reads. It works as long as nobody else calls `prompt()` on the same event.
+
+## Answer (services)
+
+Not in `@/core/services`: the event is caught by the shell at start-up, and services may not import the shell. The shell is
+the right place to hand it on. Nothing is blocked meanwhile.

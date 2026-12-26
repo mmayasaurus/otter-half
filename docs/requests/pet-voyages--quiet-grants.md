@@ -15,3 +15,8 @@ unpacked. This is the general form of `meta-keepsakes--quiet-grants.md`.
 
 **Until then.** The phone that did the paying hears no second coin and sees no second Pearl burst on the satchel card
 (`parts/LootList.tsx`); the amounts still float up there. The other phone gets the whole moment.
+
+## Answer (services) — done
+
+`quiet?: boolean` is on `GrantRequest` and passed through to `RewardEvent`, also for a grant that was held offline. The
+silence itself is the shell's part: `services--quiet-rewards.md`. Setting `quiet: true` is safe today.

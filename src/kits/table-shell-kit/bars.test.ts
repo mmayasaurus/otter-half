@@ -19,7 +19,7 @@ describe('status, one test per row', () => {
     ['both', { toMove: 'both' }, "Your go. Sam's setting up too."],
     ["both, the game's words", { toMove: 'both', layout: { bothStatus: 'Pick six. {name} is picking too.' } }, 'Pick six. Sam is picking too.'],
     ['my go', {}, 'Your go'],
-    ["the Tide, the game's words", { ...waiting, tideSeat: 1, botLevel: 'surge', lines: { thinking: { ripple: ['a'], swell: ['b'], surge: ['c', 'd'] } } }, 'c'],
+    ["the Tide, the game's words", { ...waiting, tideSeat: 1, botLevel: 'surge', lines: { thinking: { ripple: ['a'], swell: ['b'], surge: ['c', 'd'] }, hint: [] } }, 'c'],
     ['mine is in', { ...waiting, mineIn: true }, "Yours is in. Sam's is still to come."],
     ['team', { ...waiting, mode: 'team' }, "Sam's go for the two of you"],
     ['partner here', { ...waiting, partnerHere: true }, "Sam's go · Sam's here"],

@@ -29,7 +29,7 @@ export function timersApi(x: Ctx): Pick<RpgApi, 'startTimer' | 'sendOff' | 'clai
   };
 
   return {
-    startTimer(t) {
+    async startTimer(t) {
       const me = myId(x);
       if (t.kind === TWO_KEY) throw new RpgError('invalid', 'a two-key craft starts with pledge');
       if (!Number.isFinite(t.durationMs) || t.durationMs < 0) throw new RpgError('invalid', 'a duration');
@@ -45,7 +45,7 @@ export function timersApi(x: Ctx): Pick<RpgApi, 'startTimer' | 'sendOff' | 'clai
         },
       });
     },
-    sendOff(timerId) {
+    async sendOff(timerId) {
       const me = myId(x);
       return store.tx<void>({
         derive: () => {

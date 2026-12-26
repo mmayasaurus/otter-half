@@ -12,7 +12,6 @@ import {
   bitCount, candidateSets, compareWords, countRing, failedGate, lettersOf, maskOf, ringString, wordsInSet,
 } from '../ringCore.ts';
 import { fnv1a } from '../stream.ts';
-import { UNASKED } from '../unasked.ts';
 
 const TARGET = 1500;
 const HEARTS_PER_SET = 3;
@@ -40,7 +39,7 @@ const denied = new Set(read(wordKit('deny.txt')));
 const answers = new Set([4, 5, 6, 7, 8].flatMap((n) => read(wordKit(`common-${n}.txt`)))
   .filter((w) => base.has(w) && !denied.has(w)));
 const expected = new Set([...answers, ...read(wordKit('familiar.txt'))]
-  .filter((w) => base.has(w) && !denied.has(w) && !UNASKED.has(w)));
+  .filter((w) => base.has(w) && !denied.has(w)));
 const veto = read(here('ring-veto.txt'));
 const isRingString = (text) => /^[a-z]{7}$/.test(text) && !base.has(text) && ringString(maskOf(text), text[0]) === text;
 const vetoRings = new Set(veto.filter(isRingString));

@@ -1,0 +1,32 @@
+{
+"seedKey": "golden-sock",
+"encId": "gx-sock",
+"conditions": [],
+"party": {"level":8,"tether":0,"tuning":"standard","buffs":[],"heroes":[{"uid":"a","build":{"memberId":"m-a","name":"Alder","calling":"weatherhand","traits":{"brawn":0,"finesse":0,"wits":2,"heart":1},"skillIds":["fx-small-rain","fx-sunbeam","fx-breeze","fx-fog"],"knownSkillIds":["fx-small-rain","fx-sunbeam","fx-breeze","fx-fog"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":166,"power":38,"ward":22,"traits":{"brawn":0,"finesse":0,"wits":2,"heart":1}}},{"uid":"b","build":{"memberId":"m-b","name":"Birch","calling":"kelpwright","traits":{"brawn":0,"finesse":0,"wits":1,"heart":2},"skillIds":["fx-wrap","fx-compress","fx-advice","fx-brew"],"knownSkillIds":["fx-wrap","fx-compress","fx-advice","fx-brew"],"temperaments":["dry","warm"],"origin":"or-fx","look":{"kin":"otter","fur":"plain","face":"plain","ears":"round","tail":"plain","palette":{"main":"brown","accent":"cream","trim":"teal"}},"equip":{}},"stats":{"maxPoise":183,"power":33,"ward":25,"traits":{"brawn":0,"finesse":0,"wits":1,"heart":2}}}]},
+"plans": [
+{"a":{"use":"guard","targets":["a"]},"b":{"use":"basic","targets":["f1"]}},
+{"a":{"use":"guard","targets":["a"]},"b":{"use":"guard","targets":["b"]}},
+{"a":{"use":"guard","targets":["a"]},"b":{"use":"guard","targets":["b"]}},
+{"a":{"use":"guard","targets":["a"]},"b":{"use":"guard","targets":["b"]}},
+{"a":{"use":"fx-breeze","targets":["f1"]},"b":{"use":"fx-wrap","targets":["f1"]}},
+{"a":{"use":"fx-breeze","targets":["f1"]},"b":{"use":"fx-wrap","targets":["f1"]}}
+],
+"hashes": [
+"74e9ad77",
+"aacf0ac6",
+"43cd942f",
+"0c45a25c",
+"fdc415bc",
+"29265ee5",
+"113d0917"
+],
+"changes": [
+{"round":1,"units.0.uid":"a","units.0.side":"hero","units.0.defId":"weatherhand","units.0.level":8,"units.0.hp":166,"units.0.maxHp":166,"units.0.cover":0,"units.0.focus":1,"units.0.marks":[],"units.0.statuses":[],"units.0.kind":"hero","units.0.power":38,"units.0.ward":22,"units.0.memberId":"m-a","units.0.calling":"weatherhand","units.0.skillIds.0":"fx-small-rain","units.0.skillIds.1":"fx-sunbeam","units.0.skillIds.2":"fx-breeze","units.0.skillIds.3":"fx-fog","units.0.mem":{},"units.1.uid":"b","units.1.side":"hero","units.1.defId":"kelpwright","units.1.level":8,"units.1.hp":183,"units.1.maxHp":183,"units.1.cover":0,"units.1.focus":1,"units.1.marks":[],"units.1.statuses":[],"units.1.kind":"hero","units.1.power":33,"units.1.ward":25,"units.1.memberId":"m-b","units.1.calling":"kelpwright","units.1.skillIds.0":"fx-wrap","units.1.skillIds.1":"fx-compress","units.1.skillIds.2":"fx-advice","units.1.skillIds.3":"fx-brew","units.1.mem":{},"units.2.uid":"f0","units.2.side":"foe","units.2.defId":"fx-sock","units.2.level":8,"units.2.hp":94,"units.2.maxHp":94,"units.2.cover":0,"units.2.focus":1,"units.2.marks":[],"units.2.statuses":[],"units.2.kind":"looseEnd","units.2.power":32,"units.2.ward":24,"units.2.mem":{},"units.3.uid":"f1","units.3.side":"foe","units.3.defId":"fx-heap","units.3.level":8,"units.3.hp":150,"units.3.maxHp":150,"units.3.cover":0,"units.3.focus":1,"units.3.marks":[],"units.3.statuses":[],"units.3.kind":"looseEnd","units.3.power":25,"units.3.ward":24,"units.3.mem":{},"tether":0,"knots":[],"flags":[],"encId":"gx-sock","tuning":"standard","softCap":10},
+{"round":2,"units.0.focus":3,"units.0.mem.lastUse":"guard","units.0.mem.rested":true,"units.1.hp":137,"units.1.focus":2,"units.1.mem.lastUse":"basic","units.2.focus":2,"units.2.mem.lastUse":"mv-fuss","units.3.hp":124,"units.3.focus":2,"units.3.mem.echoBy":"b","units.3.mem.echoPower":100,"units.3.mem.echoUse":"basic","units.3.mem.lastUse":"mv-fuss","units.3.mem.lost.b":26,"-":["units.0.mem","units.1.mem","units.2.mem","units.3.mem"]},
+{"round":3,"units.0.hp":154,"units.1.hp":123,"units.1.focus":3,"units.1.mem.lastUse":"guard","units.1.mem.rested":true,"units.2.focus":3,"units.3.focus":1,"units.3.mem.lastUse":"mv-pull-tight","-":["units.3.mem.lost.b"]},
+{"round":4,"units.0.hp":134,"units.2.away":true,"units.3.focus":2,"units.3.mem.lastUse":"mv-fuss"},
+{"round":5,"units.1.hp":108,"units.3.focus":1,"units.3.mem.lastUse":"mv-pull-tight"},
+{"round":6,"units.0.hp":113,"units.0.mem.lastUse":"fx-breeze","units.1.mem.lastUse":"fx-wrap","units.3.hp":45,"units.3.focus":2,"units.3.mem.echoBy":"a","units.3.mem.echoPower":120,"units.3.mem.echoUse":"fx-breeze","units.3.mem.lastUse":"mv-fuss","units.3.mem.lost.b":22,"units.3.mem.lost.a":57,"tether":1,"-":["units.0.mem.rested","units.1.mem.rested"]},
+{"units.0.focus":2,"units.1.focus":2,"units.3.hp":0,"units.3.mem.echoBy":"b","units.3.mem.echoPower":90,"units.3.mem.echoUse":"fx-wrap","units.3.settled":true,"tether":2,"outcome":"settled"}
+]
+}

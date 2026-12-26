@@ -1,6 +1,10 @@
 /* The last ten seconds: the water comes up over the letters. */
 @keyframes tidepool-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
-.tidepool-rise { animation: tidepool-rise 10s linear both; border-top: 3px solid var(--oh-cove); }
+.tidepool-rise { animation: tidepool-rise 10s linear both; }
+.tidepool-rise::before {
+  content: ''; position: absolute; inset: auto 0 100%; height: 9px;
+  background: radial-gradient(ellipse 15px 9px at 50% 100%, var(--oh-cove) 97%, transparent) 0 0 / 30px 9px repeat-x;
+}
 @keyframes tidepool-burst { 60% { transform: scale(1.25); opacity: 0.6; } to { transform: scale(1.7); opacity: 0; } }
 .tidepool-burst { animation: tidepool-burst 0.35s ease-out 0.25s both; }
 /* The winner's otter: one slow barrel roll. */

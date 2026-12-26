@@ -7,7 +7,7 @@ import { go, link } from '@/core/nav';
 import { now, useConnection, useMe, usePartner } from '@/core/sdk';
 import { Avatar, Button, Card, Chip, cx, EmptyState, IconButton, ListRow, OtterAvatar, Screen, Section, Skeleton, TextField, toast } from '@/core/ui';
 import { SealedWaiting, TeaseBanner, useBothPlayedTally, useRaftDay } from '@/kits/word-duo-kit';
-import { ResultGlyphs, useCalmMode, useHowTo, useVouchCount, VouchInbox } from '@/kits/word-play-kit';
+import { ResultGlyphs, useCalmMode, useVouchCount, VouchInbox } from '@/kits/word-play-kit';
 import { BiteMotif, WaxSeal } from './art';
 import { BITE_NAME, fill, LINES, TEASES, tideOf } from './content';
 import { useHub } from './hub';
@@ -17,7 +17,7 @@ import {
   allEnded, biteState, BITES, cleanTease, clock, codeGuesses, codeResult, dayTitle, MODULE, nextBite, previousDay,
   stonesResult, tangleResult, TEASE_MAX,
 } from './rules';
-import { HowTo, SettingsSheet } from './Sheets';
+import { HowTo, SettingsSheet, useGuide } from './Sheets';
 import { keep, saveProgress, teaseIdeas, useDayRecords, usePastTables, useProgress, useStoredTable, useTable, type TableHandle } from './store';
 import type { Bite, DayProgress, Drops, OpenTable } from './types';
 import { useNeighbours, usePracticeLink, useWaitingWays } from './ways';
@@ -286,7 +286,7 @@ export function Today(): ReactElement {
   useHub('/');
   const { dayKey, ready } = useRaftDay();
   const partner = usePartner();
-  const howTo = useHowTo(MODULE);
+  const howTo = useGuide(MODULE);
   const [settings, setSettings] = useState(false);
   const yesterday = previousDay(dayKey);
   const { stored } = useStoredTable(yesterday);

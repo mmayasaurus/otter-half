@@ -3,7 +3,6 @@ import { sfx } from '@/core/fx';
 import { Button, cx } from '@/core/ui';
 import { useRpgUi } from './context';
 import { COPY, SEAL_COPY, say, type Line } from './copy';
-import { cleanName } from './fmt';
 import { LockGlyph, RopeEnd } from './glyphs';
 import { useBusy, useMotionMode, useTimeline, type Beat } from './motion';
 import { RevealStage, SealArt } from './reveal-art';
@@ -124,7 +123,7 @@ export function SealedPairPanel(p: SealedPairPanelProps): JSX.Element {
   );
 
   return (
-    <section className="flex flex-col gap-3" aria-label={say(copy.both)} data-state={state} data-partner={cleanName(partnerName) || undefined}>
+    <section className="flex flex-col gap-3" aria-label={say(copy.both)} data-state={state}>
       {both && <h2 ref={heading} tabIndex={-1} className="rpgu-focus font-display text-lg leading-tight font-semibold" style={hidden ? { opacity: 0 } : undefined}>{say(copy.both)}</h2>}
       <div className="relative" onClick={staged ? line.skip : undefined}>
         <div className={layout === 'split' ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col gap-2.5'}>{mySlot}{theirSlot}</div>

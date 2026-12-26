@@ -3,7 +3,7 @@
 import { StrictMode, act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MatchSummary, PlayResult, TableSession } from '@/kits/table-core-kit';
+import type { MatchSummary, PlayResult, SoloSession, TableSession } from '@/kits/table-core-kit';
 
 const env = vi.hoisted(() => ({
   comfort: { confirm: 'auto', speed: 1, leftHanded: false, ghost: 'on' } as Record<string, unknown>, hints: false, session: null as unknown, solo: null as unknown,
@@ -13,7 +13,7 @@ const env = vi.hoisted(() => ({
 
 vi.mock('@/core/fx', async (original) => ({
   ...(await original<object>()), sfx: { play: vi.fn(), tone: vi.fn() }, haptics: { tap: vi.fn(), light: vi.fn(), medium: vi.fn(), success: vi.fn(), heavy: vi.fn() }, useReducedMotion: () => false,
-  confetti: vi.fn(), fireworks: vi.fn(),
+  celebrate: vi.fn(),
 }));
 vi.mock('@/core/services', () => ({ useMySetting: (key: string, fallback: unknown) => [fallback, (v: unknown) => { env.settings.push([key, v]); return Promise.resolve(); }] }));
 vi.mock('@/core/sdk', async (original) => {
@@ -52,7 +52,7 @@ vi.mock('@/kits/table-core-kit', async (original) => {
   };
 });
 
-import { confetti, sfx } from '@/core/fx';
+import { celebrate, sfx } from '@/core/fx';
 import { TableError } from '@/kits/table-core-kit';
 import { pebbles } from './bench/pebbles';
 import type { Pile, Take, Took } from './bench/pebbles';
@@ -79,12 +79,12 @@ function Probe(p: ViewProps<Pile, Take, Took>): ReactElement {
   return <output data-pile={p.view.pile}>{p.view.pile}</output>;
 }
 const def: AnyTableDef = { ...pebbles, View: Probe, bot: undefined };
-const solo = (over: Partial<TableSession<any, any, any>> = {}): Fake =>
-  fakeSession(pebbles.game, pile(14), { mode: 'solo', seats: [seat(0), seat(1, TIDE_SEAT)], empty: true, ...over });
+const solo = (over: Partial<SoloSession<any, any, any>> = {}): SoloSession<any, any, any> =>
+  ({ ...fakeSession(pebbles.game, pile(14), { mode: 'solo', seats: [seat(0), seat(1, TIDE_SEAT)] }), empty: true, restart: vi.fn(), ...over });
 
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 async function open(session: unknown, d: AnyTableDef = def, url = 'm=match-1'): Promise<void> {
-  env.session = session;
+  env.session = session ?? fakeSession(pebbles.game, pile(14));
   env.url = url;
   act(() => root.render(<StrictMode><TableGameScreen def={d} /></StrictMode>));
   await settle();
@@ -126,7 +126,7 @@ afterEach(() => {
 
 describe('proposing', () => {
   it('away: preview, a second tap commits, and nothing is written before', async () => {
-    const s = fakeSession(pebbles.game, pile(14), { play: vi.fn(() => new Promise<PlayResult>(() => {})) });
+    const s = fakeSession(pebbles.game, pile(14), { play: vi.fn(() => new Promise<PlayResult<any>>(() => {})) });
     await open(s);
     expect(text('[data-status]')).toBe('Your go');
     act(() => props.propose({ take: 2 }));
@@ -145,7 +145,7 @@ describe('proposing', () => {
 
   it('"always ask" commits with the button only', async () => {
     env.comfort = { ...env.comfort, confirm: 'always' };
-    const s = fakeSession(pebbles.game, pile(14), { partnerHere: true, play: vi.fn(() => new Promise<PlayResult>(() => {})) });
+    const s = fakeSession(pebbles.game, pile(14), { partnerHere: true, play: vi.fn(() => new Promise<PlayResult<any>>(() => {})) });
     await open(s);
     act(() => props.propose({ take: 2 }));
     await settle(400);
@@ -153,6 +153,15 @@ describe('proposing', () => {
     expect(s.play).not.toHaveBeenCalled();
     await press('Play');
     expect(s.play).toHaveBeenCalledWith({ take: 2 }, undefined);
+  });
+
+  it('a written postcard survives a change of mind', async () => {
+    const s = fakeSession(pebbles.game, pile(14), { play: vi.fn(() => new Promise<PlayResult<any>>(() => {})) });
+    await open(s);
+    act(() => props.propose({ take: 2 }, { note: 'Your go, sleepyhead' }));
+    act(() => props.propose({ take: 3 }));
+    await press('Play');
+    expect(s.play).toHaveBeenCalledWith({ take: 3 }, { note: 'Your go, sleepyhead' });
   });
 
   it('explains what is not on, and whose go it is', async () => {
@@ -167,7 +176,7 @@ describe('proposing', () => {
   });
 
   it('offline: the move waits as a proposal and goes out exactly once', async () => {
-    const play = vi.fn(() => Promise.resolve<PlayResult>({ ok: false, reason: 'offline', message: 'No connection.' }));
+    const play = vi.fn(() => Promise.resolve<PlayResult<any>>({ ok: false, reason: 'offline', message: 'No connection.' }));
     const s = fakeSession(pebbles.game, pile(14), { play });
     await open(s);
     act(() => props.propose({ take: 2 }));
@@ -184,7 +193,7 @@ describe('proposing', () => {
   });
 
   it('a held move is dropped when the match has moved on', async () => {
-    const play = vi.fn(() => Promise.resolve<PlayResult>({ ok: false, reason: 'offline', message: 'No connection.' }));
+    const play = vi.fn(() => Promise.resolve<PlayResult<any>>({ ok: false, reason: 'offline', message: 'No connection.' }));
     const s = fakeSession(pebbles.game, pile(14), { play });
     await open(s);
     act(() => props.propose({ take: 3 }));
@@ -198,7 +207,7 @@ describe('proposing', () => {
   });
 
   it('a refused move clears itself and says why', async () => {
-    const s = fakeSession(pebbles.game, pile(14), { play: () => Promise.resolve<PlayResult>({ ok: false, reason: 'stale', message: 'The table changed.' }) });
+    const s = fakeSession(pebbles.game, pile(14), { play: () => Promise.resolve<PlayResult<any>>({ ok: false, reason: 'stale', message: 'The table changed.' }) });
     await open(s);
     act(() => props.propose({ take: 2 }));
     await press('Play');
@@ -260,9 +269,23 @@ describe('Catch-up', () => {
   it('a View that never answers does not hold up the match', async () => {
     answers = false;
     await open(missed());
-    await settle(3 * 6100);
+    for (let i = 0; i < 40; i++) await settle(3 * 150);
     expect(shown()).toBe('9');
     expect(props.interactive).toBe(true);
+  });
+
+  it('moves that are hidden from me make no steps', async () => {
+    const hidden = { ...took(3, 1, 1, 11), events: [] };
+    const s = missed(1);
+    await open({ ...s, history: () => Promise.resolve([turns[0], hidden, turns[3]]), catchUp: { ...s.catchUp!, events: turns[3]!.events, truncated: true } });
+    expect(host.querySelector('[data-catchup]')?.getAttribute('data-catchup')).toBe('1/1');
+    await settle(2000);
+    await settle(10);
+    expect(shown()).toBe('9');
+    await become({ ...s, view: pile(8), commitNo: 5, catchUp: { ...s.catchUp!, key: 'run-9', events: [], lines: [] } });
+    await settle(10);
+    expect(host.querySelector('[data-catchup]')).toBeNull();
+    expect(shown()).toBe('8');
   });
 
   it('a live move needs no history and shows the old position first', async () => {
@@ -292,16 +315,16 @@ describe('robustness and privacy', () => {
     await open(fakeSession(pebbles.game, pile(14)), { ...def, View: Fragile });
     expect(host.textContent).toContain("Nothing's gone.");
     broken = false;
-    await press(/again|back|reload/i);
+    await press('Reload the board');
     expect(shown()).toBe('14');
     noise.mockRestore();
   });
 
   it('a revealing move is held back until the server has it', async () => {
-    const start = shells.game.setup({}, 'seed', { firstSeat: 0 } as never);
+    const start = shells.game.setup({}, { seed: 'seed', n: 0 }, { firstSeat: 0 } as never);
     const masked = shells.game.viewFor!(start, 0);
-    let landed: (r: PlayResult) => void = () => {};
-    const play = vi.fn(() => new Promise<PlayResult>((resolve) => { landed = resolve; }));
+    let landed: (r: PlayResult<any>) => void = () => {};
+    const play = vi.fn(() => new Promise<PlayResult<any>>((resolve) => { landed = resolve; }));
     const s = fakeSession(shells.game, masked, { game: shells.game.id, play });
     const d: AnyTableDef = { ...shells, bot: undefined };
     await open(s, d);
@@ -310,11 +333,11 @@ describe('robustness and privacy', () => {
     await press(/^Play/);
     const done = shells.game.apply(start, { t: 'draw' }, 0);
     const after = shells.game.viewFor!(done.state, 0);
-    const secret = String(done.state.hands[0][0]);
+    const secret = `data-shell="${done.state.hands[0][0]}"`;
     await become({ ...s, busy: true, myTurn: false, toMove: 1, legal: [], commitNo: 1, view: after, justPlayed: { key: 'j1', by: 'me', events: done.events } } as never, d);
     await settle(3000);
     expect(host.innerHTML).not.toContain(secret);
-    landed({ ok: true, commitNo: 1 } as PlayResult);
+    landed({ ok: true, commitNo: 1 } as PlayResult<any>);
     await become({ ...s, myTurn: false, toMove: 1, legal: [], commitNo: 1, view: after, justPlayed: { key: 'j1', by: 'me', events: done.events } } as never, d);
     await settle(1000);
     expect(host.innerHTML).toContain(secret);
@@ -336,7 +359,7 @@ describe('the end', () => {
     await settle(700);
     expect(text('[data-headline]')).toContain('Sam');
     expect(host.textContent).toContain('Pebbles taken');
-    expect(confetti).not.toHaveBeenCalled();
+    expect(celebrate).not.toHaveBeenCalled();
     expect(find('Rematch')).toBeDefined();
   });
 
@@ -348,7 +371,7 @@ describe('the end', () => {
     await settle(200);
     await settle(700);
     expect(host.querySelector('[data-result]')).not.toBeNull();
-    expect(confetti).toHaveBeenCalled();
+    expect(celebrate).toHaveBeenCalledWith('confetti');
   });
 
   it('Rematch goes to the new match', async () => {
@@ -395,7 +418,7 @@ describe('lobby and new match', () => {
   });
 
   it("shows core's own sentence when a match cannot be made", async () => {
-    env.create = Promise.reject(new TableError('full', 'Six games are open already.'));
+    env.create = Promise.reject(new TableError('unavailable', 'Six games are open already.'));
     (env.create as Promise<unknown>).catch(() => {});
     await open(null, def, 'new=1');
     await press('Set the table');
@@ -418,7 +441,7 @@ describe('lobby and new match', () => {
   });
 
   it('practice starts from the lobby without leaving the phone', async () => {
-    const s = solo({ restart: vi.fn() });
+    const s = solo();
     env.solo = s;
     await open(null, { ...def, bot: pebbles.bot }, '');
     await press('Start');
@@ -429,7 +452,7 @@ describe('lobby and new match', () => {
 });
 
 it('makes no sound of its own for a game that has its own', async () => {
-  const s = fakeSession(pebbles.game, pile(14), { partnerHere: true, play: () => Promise.resolve({ ok: true, commitNo: 1 } as PlayResult) });
+  const s = fakeSession(pebbles.game, pile(14), { partnerHere: true, play: () => Promise.resolve({ ok: true, commitNo: 1 } as PlayResult<any>) });
   await open(s, { ...def, layout: { ...def.layout, ownSounds: true } });
   act(() => props.propose({ take: 2 }));
   await settle(10);

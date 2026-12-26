@@ -30,7 +30,7 @@ const NAMES = [
   'zelda', 'hyrule', 'pokemon', 'pikachu', 'mario', 'luigi', 'nintendo', 'zork', 'dungeons and dragons', 'beholder', 'mind flayer', 'hobbit', 'gandalf', 'mordor',
   'hogwarts', 'jedi', 'chocobo', 'moogle', 'final fantasy', 'dragon quest', 'stardew', 'animal crossing', 'tom nook', 'minecraft', 'creeper', 'skyrim', 'witcher',
   'darkest dungeon', 'slay the spire', 'undertale', 'deltarune', 'moomin', 'paddington', 'spongebob', 'nemo', 'dory', 'moana', 'maui', 'ariel', 'redwall',
-  'wind in the willows', 'toad hall', 'tarka', 'mumbles', 'hearthstone', 'azeroth', 'octopath', 'celeste', 'spiritfarer', 'wingspan', 'gloomhaven',
+  'wind in the willows', 'toad hall', 'tarka', 'hearthstone', 'azeroth', 'octopath', 'celeste', 'spiritfarer', 'wingspan', 'gloomhaven',
 ];
 const SPELLING = `colour colours coloured favourite favourites favour harbour harbours honour neighbour neighbours neighbourhood centre centres theatre
 metre metres litre litres organise organised realise realised recognise recognised apologise apologised practise practised travelling travelled traveller cancelled jewellery
@@ -75,7 +75,9 @@ export function lintText(s: string, kind: TextKind = 'line', allow: readonly str
   const form = s === '' || s !== s.trim() || /\s{2,}/.test(s) || RE_SPELLING.test(s)
     || (NAME_KINDS.has(kind) && (/['’]/.test(s) || /\p{Extended_Pictographic}/u.test(s)));
   if (form) out.push('text.form');
-  for (const [rule, re] of TONE) if (re.test(s)) out.push(rule);
+  // One of the Left-Behinds, the family, is a name and says nothing about anybody's place.
+  const plain = s.replace(/Left-Behinds?/g, 'Loose End');
+  for (const [rule, re] of TONE) if (re.test(plain)) out.push(rule);
   if (kind === 'prompt' && RE_ASSUME.test(s)) out.push('tone.assume');
   return out;
 }

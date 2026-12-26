@@ -160,7 +160,7 @@ function PracticeResult({ dict, run, onAgain, onSent }: { dict: Dictionary; run:
       )}
       <GotAway board={run.board} words={missed} picked={picked} onPress={setPicked} />
       <DeepFinds dict={dict} found={mine.map((word) => ({ word, by: [me.id] }))} picked={picked} onPress={setPicked} />
-      {picked && <WordPeek board={run.board} word={picked} onClose={() => setPicked(null)} />}
+      {picked && <WordPeek board={run.board} word={picked} owner={mine.includes(picked) ? me.id : undefined} onClose={() => setPicked(null)} />}
     </div>
   );
 }

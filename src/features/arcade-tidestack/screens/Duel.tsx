@@ -86,7 +86,7 @@ function Away({ name }: { name: string }) {
         action={(
           <div className="flex w-full flex-col gap-3">
             <Button block onClick={() => nav.go('/play/sprint/echo/partner', { replace: true })}>{COPY.duel.race}</Button>
-            <ChallengeButton gameId={GAME_ID} variantId="sprint" rulesVersion={RULES_VERSION} />
+            <ChallengeButton gameId={GAME_ID} variantId="sprint" rulesVersion={RULES_VERSION} label={COPY.duel.challenge} />
             <Button block variant="ghost" onClick={() => nav.go('/play/endless', { replace: true })}>{COPY.duel.solo}</Button>
           </div>
         )}

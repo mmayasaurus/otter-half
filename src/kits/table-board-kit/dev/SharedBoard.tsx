@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { ConflictError, OfflineError, db, useConnection, useDoc, useMe, useSession, useSpace } from '@/core/sdk';
 import { Button, Screen, toast } from '@/core/ui';
-import { BOARD_LOOKS, Board, squareGrid, useBoardAnimator, useSelectMove, type BoardAnim, type Mark, type Token } from '..';
+import { BOARD_LOOKS, Board, squareGrid, useBoardAnimator, useBoardLook, useSelectMove, type BoardAnim, type Mark, type Token } from '..';
 import { useComfort } from '@/kits/table-core-kit';
 
 const BENCH = 'table-board-kit.bench';
@@ -27,6 +27,7 @@ function Bench({ id }: { id: string }): ReactElement {
   const { members } = useSpace();
   const seat = members[0]?.id === me.id ? 0 : 1;
   const [comfort, setComfort] = useComfort();
+  const { theme, style } = useBoardLook();
   const { doc, data, loading } = useDoc<BenchDoc>(BENCH, id);
   const [shown, setShown] = useState<BenchDoc | null>(null);
   const [trying, setTrying] = useState<{ n: number; token: string; from: number; to: number } | null>(null);
@@ -129,7 +130,7 @@ function Bench({ id }: { id: string }): ReactElement {
           <div key={l.key} className="flex items-center gap-2" role="group" aria-label={l.label}>
             <span className="w-14 text-sm font-bold">{l.label}</span>
             {l.options.map((o) => (
-              <button key={o.id} type="button" aria-label={o.label} aria-pressed={comfort[l.key] === o.id} className="rounded-control border-2 border-line p-1 aria-pressed:border-primary" onClick={() => setComfort({ [l.key]: o.id })}>
+              <button key={o.id} type="button" aria-label={o.label} aria-pressed={(l.key === 'boardTheme' ? theme : style).id === o.id} className="rounded-control border-2 border-line p-1 aria-pressed:border-primary" onClick={() => setComfort({ [l.key]: o.id })}>
                 {o.swatch()}
               </button>
             ))}

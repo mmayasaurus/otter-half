@@ -5,19 +5,11 @@ import { Button, OtterAvatar, Screen, Skeleton, toast } from '@/core/ui';
 import { celebrate, haptics } from '@/core/fx';
 import { now, session, useMe, usePartner, useSpace, type CodeTicket } from '@/core/sdk';
 import { go } from '@/core/nav';
-import { classifyCodeError, codeLink, formatCode, type CodeKind, type CodeProblem } from '../logic/codes';
+import { classifyCodeError, codeLink, formatCode, timeLeft, type CodeKind, type CodeProblem } from '../logic/codes';
 import { QrCode } from '../parts/QrCode';
 import { copyText, shareLink } from '../parts/share';
 import { getLanding, setLanding } from '../boot/landing';
 import { useNow } from '../hooks';
-
-function timeLeft(ms: number): string {
-  if (ms <= 0) return 'This code has run out.';
-  const minutes = Math.max(1, Math.round(ms / 60_000));
-  if (minutes < 60) return `Works once, for the next ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
-  const hours = Math.round(minutes / 60);
-  return `Works once, for the next ${hours} ${hours === 1 ? 'hour' : 'hours'}.`;
-}
 
 // Kept for the life of the page, so leaving and coming back shows the same code instead of burning a new one.
 const tickets = new Map<string, CodeTicket>();

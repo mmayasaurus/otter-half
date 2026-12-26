@@ -39,7 +39,7 @@ export function DiscoveryCard({ voyage, otters }: { voyage: VoyageDoc; otters: O
           const who = { memberId: id, ...otters.named(id) };
           return (
             <li key={id} className="flex items-center gap-3 rounded-card bg-surface-2 p-2 pr-3" data-testid={`opinion-${id}`}>
-              <span className="shrink-0"><OtterAvatar memberId={id} size={52} face={FACE[opinionOf(found.id, id, pack)]} /></span>
+              <span className="shrink-0"><OtterAvatar memberId={id} size={56} face={FACE[opinionOf(found.id, id, pack)]} /></span>
               <p className="min-w-0 text-sm text-ink">{opinionLine(found.id, who, pack)}</p>
             </li>
           );

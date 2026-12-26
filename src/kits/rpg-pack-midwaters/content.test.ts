@@ -1,13 +1,14 @@
+/// <reference types="node" />
 // The shared content rules and the balance gates (spec 4.4, 4.5 and 10). Everything here is seeded, so a red line is a
 // real change and never bad luck. RPG_GATE_FULL=1 runs the long version a chapter has to pass before it ships.
 import { beforeAll, describe, expect, it, test } from 'vitest';
-import { buildIndex, echoAction, resolveRound, resolveVolley, startBattle } from '@/kits/rpg-engine';
+import { buildIndex, echoAction, legalActions, resolveRound, resolveVolley, startBattle } from '@/kits/rpg-engine';
 import type {
   Action, BattleEvent, BattleState, CallingId, ContentIndex, CorePack, EncounterDef, Id, MoveDef, PartySnapshot, SkillDef,
 } from '@/kits/rpg-engine';
 import { CORE_IDS, defaultLoadout, defaultOrders, loadCore } from '@/kits/rpg-content';
 import { balanceGate, baselinePlans, gateParty, mapGate, mergeLocks, validateAll, type IdLock, type LintAllow } from '@/kits/rpg-content/testing';
-import coreLock from '../rpg-content/ids.lock.json';
+import coreLock from '@/kits/rpg-content/ids.lock.json';
 import lock from './ids.lock.json';
 import allow from './lint-allow.json';
 import packs from './index';
@@ -100,6 +101,9 @@ function withFray(s: BattleState, seat: 'a' | 'b', calling: CallingId, seedKey: 
   const uid = uidOf(s, seat);
   const plans = baselinePlans(s, index, seedKey);
   const me = uidOf(s, seat === 'a' ? 'b' : 'a');
+  // Fray can finish a Splice but never starts one, so the hero who is here always opens it.
+  const open = plans[me]?.use === 'splice' ? legalActions(s, me, index).find((o) => o.splice === 'open' && !o.disabled) : undefined;
+  if (open) plans[me] = { use: 'splice', splice: 'open', targets: open.targetChoices[0]! };
   return { [me]: plans[me]!, [uid]: echoAction(s, uid, defaultOrders(index, calling, s.units[0]!.level), index, seedKey, { partnerAction: plans[me]! }).action };
 }
 
@@ -118,25 +122,27 @@ const relayPlays = (seat: 'a' | 'b') => (i: number): Round => {
   };
 };
 
-describe.each(packs.map((p) => [p.snarls[0]!.name, p] as const))('%s', (_name, pack) => {
+describe.each(packs.map((p) => [p.snarls![0]!.name, p] as const))('%s', (_name, pack) => {
   const def = () => index.encounter(`${pack.id}-enc-snarl`);
   const party = (i: number) => gateParty(index, def().level, ...PAIRS[i % 21]!);
   const seeds = FULL ? 300 : 63;
 
-  it.each([['round by round', frayPlays], ['three rounds at a time', relayPlays]] as const)('goes as well with Fray in either seat, %s', (_how, with_) => {
+  it.each([['round by round', frayPlays], ['three rounds at a time', relayPlays]] as const)('goes as well with Fray in either seat, %s', async (_how, with_) => {
     const a = play(def(), seeds, party, with_('a'));
     const b = play(def(), seeds, party, with_('b'));
+    process.env.RPG_GATE_LOG && (await import('node:fs')).appendFileSync(process.env.RPG_GATE_LOG, `${_name} ${_how}: a ${a.settled.toFixed(0)}% in ${a.median}, b ${b.settled.toFixed(0)}% in ${b.median}\n`);
     expect(Math.min(a.settled, b.settled), `Fray as a ${a.settled}, as b ${b.settled}`).toBeGreaterThanOrEqual(55);
     // Ten points on 300 fights; on the short run the same gap may be noise of a few fights more.
     expect(Math.abs(a.settled - b.settled)).toBeLessThanOrEqual(FULL ? 10 : 16);
   }, LONG);
 
   it('shows every phase both ways: Knots all untied in time, and a wind-up that lands', () => {
-    // Played by two planned heroes, and by a pair that never looks at a Knot, so both endings turn up in every phase.
-    const patterns = pack.snarls[0]!.phases.map((p) => p.knots);
+    // Played by two planned heroes, and by a pair that puts its skills away whenever Knots show, so both endings turn up.
+    const patterns = pack.snarls![0]!.phases.map((p) => p.knots);
     const careless: Round = (s, seedKey) => {
-      const blind = { ...s, knots: [] };
-      return resolveRound(s, baselinePlans(blind, index, seedKey), index, seedKey);
+      const plans = baselinePlans(s, index, seedKey);
+      if (s.windUp) for (const uid of Object.keys(plans)) plans[uid] = { use: 'basic', targets: ['s0'] };
+      return resolveRound(s, plans, index, seedKey);
     };
     const untied = new Set<number>();
     const landed = new Set<number>();
