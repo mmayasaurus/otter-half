@@ -89,7 +89,7 @@ export function StarCard({ scene, f, slot = null, what = 'star' }: { scene: Scen
   );
   return (
     <section className="flex flex-col gap-3 rounded-card bg-surface p-4 shadow-card" data-testid="star-card" data-turn={turn}>
-      <h2 className="font-display text-xl leading-tight font-semibold">{TITLES[what]}</h2>
+      <h2 className="font-display text-xl leading-tight font-semibold">{isStar && turn === 'settled' ? STRINGS.starSettled : TITLES[what]}</h2>
       {isStar && <Sky scene={scene} name={name} offered={last?.name} />}
       {turn === 'settled' && <p dir="auto" className="text-center font-display text-lg leading-snug font-semibold wrap-anywhere" data-testid="star-name">{isStar ? t(STRINGS.starDone, { star: name! }) : name}</p>}
       {turn === 'open' && (

@@ -36,7 +36,7 @@ export function IslandSheet({ regionId, state, hub, onClose }: { regionId: Regio
       {...(state === 'current' && entry ? { description: entry.title } : {})}
     >
       <div className="flex flex-col gap-3 pb-2" data-testid="hub-island" data-state={state}>
-        {state !== 'far' && <div className="relative h-28 overflow-hidden rounded-card"><RegionBackdrop regionId={regionId} variant="scene" decorative /></div>}
+        {state !== 'far' && <div className="relative h-40 overflow-hidden rounded-card"><RegionBackdrop regionId={regionId} variant="scene" decorative /></div>}
         {lines.map((line) => <p key={line} className="leading-relaxed">{line}</p>)}
       </div>
     </Sheet>

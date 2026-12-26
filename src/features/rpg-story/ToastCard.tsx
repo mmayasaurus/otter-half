@@ -77,7 +77,7 @@ export function ToastCard({ scene, f }: { scene: Scene; f: FestivalDoc | undefin
 
   return (
     <section className="flex flex-col gap-3 rounded-card bg-surface p-4 shadow-card" data-testid="toast-card" data-stage={stage}>
-      <h2 className="flex items-center gap-3 font-display text-xl leading-tight font-semibold"><Cup />{t(STRINGS.toastTo, { hero: other.name })}</h2>
+      <h2 className="flex items-center gap-3 font-display text-xl leading-tight font-semibold"><Cup />{stage === 'both' ? STRINGS.toastBoth : t(STRINGS.toastTo, { hero: other.name })}</h2>
       {(stage === 'mine-open' || (editing && canEditToast(f, cast, me))) && (
         <>
           {theirsIn && <p className="text-sm leading-snug font-semibold text-ink-2" data-testid="theirs-in">{t(STRINGS.toastTheirs, { partner: scene.partnerName })}</p>}

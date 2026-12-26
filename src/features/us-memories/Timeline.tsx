@@ -158,7 +158,7 @@ function Month({ group, since, body, onJump }: { group: MonthGroup; since: numbe
     const el = top.current;
     if (!el) return;
     const watch = new IntersectionObserver(([entry]) => {
-      if (entry) setStuck(!entry.isIntersecting && entry.boundingClientRect.height > 0 && entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0));
+      if (entry) setStuck(!entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0));
       // Everything below counts as inside, or a jump from below to above would cross nothing and go unnoticed.
     }, { root: body.current, rootMargin: '-54px 0px 1000000px 0px' });
     watch.observe(el);
@@ -166,24 +166,27 @@ function Month({ group, since, body, onJump }: { group: MonthGroup; since: numbe
   }, [body]);
   const label = monthLabel(group.month);
   return (
-    <section aria-label={label} className="dw-month -mx-4 scroll-mt-12 px-4 pb-2" data-month={group.month}>
+    <>
+      {/* Outside the section: what is inside one that was never drawn has no place to watch. */}
       <div ref={top} className="h-px" />
-      <h2 className={cx('sticky top-13 z-5 py-1.5', stuck && 'dw-stuck -mx-4 bg-bg/95 px-4')}>
-        <button type="button" onClick={onJump} aria-label={`${label}. Jump to another month`} className="relative flex min-h-11 w-full items-center justify-center gap-1.5 px-9 font-display text-lg font-semibold text-ink active:scale-[0.99]">
-          <PlankArt />
-          <span className="relative">{label}</span>
-          <ChevronDown className="relative size-4 text-ink-2" strokeWidth={2.6} aria-hidden="true" />
-        </button>
-      </h2>
-      <div className="flex flex-col gap-3">
-        {group.items.map((k, i) => (
-          <div key={k.id}>
-            {group.items[i - 1]?.day !== k.day ? <p className="mb-1.5 mt-2 pl-1 text-sm font-bold text-ink-2">{shortDay(k.day)}</p> : null}
-            <KeepsakeCard k={k} arriving={k.at > since} />
-          </div>
-        ))}
-      </div>
-    </section>
+      <section aria-label={label} className="dw-month -mx-4 scroll-mt-12 px-4 pb-2" data-month={group.month}>
+        <h2 className={cx('sticky top-13 z-5 py-1.5', stuck && 'dw-stuck -mx-4 bg-bg/95 px-4')}>
+          <button type="button" onClick={onJump} aria-label={`${label}. Jump to another month`} className="relative flex min-h-11 w-full items-center justify-center gap-1.5 px-9 font-display text-lg font-semibold text-ink active:scale-[0.99]">
+            <PlankArt />
+            <span className="relative">{label}</span>
+            <ChevronDown className="relative size-4 text-ink-2" strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        </h2>
+        <div className="flex flex-col gap-3">
+          {group.items.map((k, i) => (
+            <div key={k.id}>
+              {group.items[i - 1]?.day !== k.day ? <p className="mb-1.5 mt-2 pl-1 text-sm font-bold text-ink-2">{shortDay(k.day)}</p> : null}
+              <KeepsakeCard k={k} arriving={k.at > since} />
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }
 

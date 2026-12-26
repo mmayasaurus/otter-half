@@ -189,6 +189,8 @@ export function Player({ scene, onOver }: { scene: Scene; onOver(): void }): JSX
     if (press.current) clearTimeout(press.current.timer);
     press.current = null;
     setHeld(false);
+    // the line that was held may be gone by now, and then no click follows that could be swallowed
+    if (swallow.current) setTimeout(() => { swallow.current = false; }, 80);
   };
   useEffect(() => () => { if (press.current) clearTimeout(press.current.timer); }, []);
   const onPointerDown = (e: ReactPointerEvent): void => {
@@ -301,7 +303,7 @@ export function Player({ scene, onOver }: { scene: Scene; onOver(): void }): JSX
           <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1.5">
             <PartnerChip scene={scene} deciding={theirs} />
             <PipsRow scene={scene} />
-            {knot && !ending && <Button className="ml-auto" size="sm" variant="ghost" onClick={leave}>{STRINGS.leave}</Button>}
+            {knot && !ending && <Button size="sm" variant="ghost" onClick={leave}>{STRINGS.leave}</Button>}
           </div>
         )}
         {dim.length > 0 && (

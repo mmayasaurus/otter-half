@@ -65,7 +65,7 @@ describe('content quantities', () => {
 });
 
 describe('pickCaption', () => {
-  it('prefers the most specific matching line', () => {
+  it('knows a line for a very particular moment', () => {
     expect(pickCaption({ timeOfDay: 'night', weather: 'snow', tide: 'mid' }, '2026-01-01', 22)).toBe('Snow at night. The Float is the only dark thing in a pale world.');
     expect(pickCaption({ timeOfDay: 'dawn', weather: 'clear', tide: 'low' }, '2026-01-01', 6)).toBe('Dawn and a low tide. The rock pools get the sunrise first.');
   });
@@ -84,6 +84,33 @@ describe('pickCaption', () => {
         }
       }
     }
+  });
+  it('says nothing the sky or the clock would contradict', () => {
+    const seen = new Set<string>();
+    const hours = { dawn: [5, 6, 7], day: [8, 9, 10, 11, 12, 13, 14, 15, 16], dusk: [17, 18, 19], night: [20, 21, 22, 23, 0, 1, 2, 3, 4] } as const;
+    for (const timeOfDay of ['dawn', 'day', 'dusk', 'night'] as const) {
+      for (const weather of ['clear', 'mist', 'drizzle', 'snow', ...(timeOfDay === 'night' ? ['glimmer' as const] : [])] as const) {
+        for (const tide of ['low', 'mid', 'high'] as const) {
+          for (const hour of hours[timeOfDay]) {
+            const said = new Set(Array.from({ length: 80 }, (_, d) => pickCaption({ timeOfDay, weather, tide }, `day-${d}`, hour)));
+            for (const text of said) {
+              seen.add(text);
+              if (/midday/i.test(text)) expect(Math.abs(hour - 12)).toBeLessThanOrEqual(1);
+              if (/afternoon/i.test(text)) expect(hour).toBeGreaterThanOrEqual(12);
+              if (/^late/i.test(text)) expect(hour >= 22 || hour <= 4).toBe(true);
+              if (/new day/i.test(text)) expect(hour).toBeLessThan(12);
+              if (/full sun|sunrise|moon path|stars are out|gold and sideways/i.test(text)) expect(['mist', 'drizzle', 'snow']).not.toContain(weather);
+            }
+          }
+        }
+      }
+    }
+    expect(SCENE_CAPTIONS.map((c) => c.text).filter((t) => !seen.has(t))).toEqual([]); // every line has its hour
+  });
+  it('mostly picks a line written for exactly this moment', () => {
+    let close = 0;
+    for (let d = 0; d < 200; d++) if (/^Rain in the dark/.test(pickCaption({ timeOfDay: 'night', weather: 'drizzle', tide: 'mid' }, `d${d}`, 21))) close++;
+    expect(close).toBeGreaterThan(80);
   });
   it('holds for the hour and varies across hours and days', () => {
     const now = { timeOfDay: 'day', weather: 'clear', tide: 'mid' } as const;
@@ -112,6 +139,7 @@ describe('stories and small formatters', () => {
     expect(withArticle('Smooth Pebble')).toBe('a Smooth Pebble');
     expect(withArticle('Echo Shell')).toBe('an Echo Shell');
     expect(withArticle('The Long Feather')).toBe('the Long Feather');
+    expect(withArticle('Half a Clamshell')).toBe('half a Clamshell');
   });
   it('words a countdown', () => {
     expect(countdownText(30_000)).toBe('in a minute');

@@ -1,5 +1,5 @@
 // Two phones on the page about the two of them: setup, the 1,000th day, a cheer, a countdown, apart mode.
-export const timeout = 420;
+export const timeout = 600;
 
 const HOME = '/f/us-almanac';
 
@@ -25,6 +25,14 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     }, coll);
   const inbox = async (page, text) => (await docs(page, 'core.inbox')).filter((d) => JSON.stringify(d.data).includes(text));
 
+  const SMALL = { width: 360, height: 740 };
+  /** Setup ignores the second tap of a double tap, so a step is answered once it has been looked at. */
+  const answer = async (page, title, name) => {
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await page.waitForTimeout(500);
+    await button(page, name).click();
+  };
+
   await step('both phones are met by setup', async () => {
     await Promise.all([a, b].map((page) => open(page, HOME)));
     await Promise.all([a, b].map((page) => expect(page.getByRole('heading', { name: 'When did you two begin?' })).toBeVisible()));
@@ -38,23 +46,27 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await expect(a.getByText('That one is ahead of you')).toBeVisible();
     await expect(button(a, "That's the day")).toBeDisabled();
     await a.getByLabel('The day you two began').fill(since);
-    await button(a, "That's the day").click();
+    await button(a, "That's the day").dblclick();
+    await a.waitForTimeout(500);
     await expect(a.getByRole('heading', { name: 'Where are you these days?' })).toBeVisible();
     await shot('setup-places', a);
-    await button(a, 'Skip').click();
+    await answer(a, 'Where are you these days?', 'Skip');
+    await expect(a.getByRole('heading', { name: 'Pick a jar day' })).toBeVisible();
     await a.getByRole('radio', { name: 'Friday' }).click();
     await shot('setup-jar', a);
-    await button(a, 'Done').click();
+    await button(a, 'Done').dblclick();
+    await a.waitForTimeout(500);
+    await expect(a.getByRole('dialog')).toHaveCount(0);
     await expect(counter(a)).toContainText('1,000');
   });
 
   await step('B is told what A said, agrees, and skips the rest', async () => {
     await expect(b.getByRole('heading', { name: `${nameA} says you two began on` })).toBeVisible();
     await shot('setup-second', b);
-    await button(b, 'Looks right').click();
-    await button(b, 'Skip').click();
+    await answer(b, `${nameA} says you two began on`, 'Looks right');
+    await answer(b, 'Where are you these days?', 'Skip');
     await expect(b.getByRole('radio', { name: 'Friday' })).toHaveAttribute('aria-checked', 'true');
-    await button(b, 'Skip').click();
+    await answer(b, 'Pick a jar day', 'Skip');
     await expect(counter(b)).toContainText('1,000');
   });
 
@@ -115,6 +127,21 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await expect(button(b, /Lisbon/)).toContainText('12 days');
   });
 
+  await step('two people change different things about one date, and both changes stay', async () => {
+    const [{ id }] = await docs(a, 'us-common-kit.dates');
+    await Promise.all([a, b].map((page) => goto(page, `${HOME}/date/${id}`)));
+    const title = (page) => page.getByLabel('Title');
+    await expect(title(b)).toHaveValue('Lisbon');
+    await b.getByLabel('Date', { exact: true }).fill(await dayFrom(b, 20));
+    await title(a).fill('Lisbon, big suitcase');
+    await button(a, 'Save').click();
+    // B's open editor hears of it, and keeps B's own change.
+    await expect(title(b)).toHaveValue('Lisbon, big suitcase');
+    await button(b, 'Save').click();
+    for (const page of [a, b]) await expect(button(page, /^.*Lisbon, big suitcase.*20 days/)).toBeVisible();
+    await goto(b, HOME);
+  });
+
   await step('a date added offline is there at once and reaches B later', async () => {
     allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket connection/);
     await goto(a, `${HOME}/dates`);
@@ -161,8 +188,22 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await shot('milestones', a);
     await goto(a, `${HOME}/milestone/days-1000`);
     await expect(a.getByRole('tab', { name: 'Behind us' })).toHaveAttribute('aria-selected', 'true');
-    await expect(a.getByText('1,000 days together').first()).toBeInViewport();
     await shot('behind', a);
+    // The date moves by three days, so a card is due and takes the top of a small phone. The linked row is in view all the same.
+    await a.setViewportSize(SMALL);
+    await a.evaluate(async (to) => {
+      const { db } = await import('/src/core/sdk/index.ts');
+      await db.merge('us-common-kit.profile', 'main', { togetherSince: to });
+    }, await dayFrom(a, -1003));
+    for (const id of ['days-900', 'days-1000', 'days-1500']) {
+      await goto(a, `${HOME}/milestone/${id}`);
+      await expect(card(a)).toBeAttached();
+      await expect(a.locator('[data-focus]')).toBeInViewport({ ratio: 1 });
+      await a.waitForTimeout(600);
+      await expect(a.locator('[data-focus]')).toBeInViewport({ ratio: 1 });
+      await shot(`linked-${id}`, a);
+    }
+    await a.setViewportSize({ width: 390, height: 844 });
   });
 
   await step('B turns on apart mode and A sees both skies', async () => {
@@ -198,6 +239,30 @@ export default async function ({ a, b, shot, step, expect, open, goto, reload, a
     await button(card(a), 'Celebrate').click();
     await expect.poll(async () => (await inbox(b, 'is celebrating 400 days together')).length).toBe(1);
     await expect(card(a)).toHaveCount(0);
+  });
+
+  await step('a fun fact is the same on both phones, and put away for both', async () => {
+    await goto(b, HOME);
+    const fact = (page) => page.getByTestId('fun-fact').locator('p');
+    await expect(fact(a)).toHaveCount(1);
+    const words = await fact(a).textContent();
+    await expect(fact(b)).toHaveText(words);
+    await button(a, 'Fact options').click();
+    await a.getByRole('menuitem', { name: 'Not this one' }).click();
+    await expect(fact(b)).not.toHaveText(words);
+    await expect(fact(a)).toHaveText(await fact(b).textContent());
+    await fact(a).scrollIntoViewIfNeeded();
+    await shot('fun-fact');
+  });
+
+  await step('jar day and week start are shared', async () => {
+    await a.getByRole('radio', { name: 'Tuesday' }).click();
+    await expect(b.getByRole('radio', { name: 'Tuesday' })).toHaveAttribute('aria-checked', 'true');
+    await a.getByRole('radio', { name: 'Monday' }).last().click();
+    await expect(b.getByRole('radio', { name: 'Monday' }).last()).toHaveAttribute('aria-checked', 'true');
+    await button(b, 'Waves').click();
+    await expect(b.getByText('You have 3 of 3 left today.')).toBeVisible();
+    await shot('settings');
   });
 
   await step('our numbers have their page', async () => {

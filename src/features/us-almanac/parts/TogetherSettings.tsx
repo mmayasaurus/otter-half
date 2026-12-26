@@ -5,6 +5,7 @@ import { go, useNav } from '@/core/nav';
 import { Card, ChipGroup, cx, ListRow, Section, SegmentedControl } from '@/core/ui';
 import { ProfileSheet, useTogetherProfile, useWavesLeftToday, WAVE_CAP, type TogetherProfile } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
+import { ROW } from './narrow';
 import { APP_SETTINGS, useInstalled } from '../platform';
 import { longWeekday, shortWeekday } from '../words';
 
@@ -38,8 +39,8 @@ export function TogetherSettings(): ReactElement {
       <Card padded={false}>
         {installed.has('us-tide-question') ? (
           <>
-            <ListRow clamp={false} leading="🐚" title={T.depth} subtitle={T.depthSub} onClick={() => nav.open('us-tide-question', '/settings')} />
-            <ListRow clamp={false} leading="💌" title={T.daily} subtitle={T.dailySub} onClick={() => nav.open('us-tide-question', '/settings')} />
+            <ListRow className={ROW} clamp={false} leading="🐚" title={T.depth} subtitle={T.depthSub} onClick={() => nav.open('us-tide-question', '/settings')} />
+            <ListRow className={ROW} clamp={false} leading="💌" title={T.daily} subtitle={T.dailySub} onClick={() => nav.open('us-tide-question', '/settings')} />
           </>
         ) : null}
         <div className="border-t border-line p-4 first:border-t-0">
@@ -55,11 +56,11 @@ export function TogetherSettings(): ReactElement {
           />
         </div>
         <div className="border-t border-line">
-          {installed.has('us-chat') ? <ListRow clamp={false} leading="💬" title={T.seen} subtitle={T.seenSub} onClick={() => nav.open('us-chat', '/settings')} /> : null}
+          {installed.has('us-chat') ? <ListRow className={ROW} clamp={false} leading="💬" title={T.seen} subtitle={T.seenSub} onClick={() => nav.open('us-chat', '/settings')} /> : null}
           <Waves />
-          <ListRow clamp={false} leading="🧭" title={T.zone} onClick={() => setZone(true)} />
-          <ListRow clamp={false} leading="🔔" title={T.notifications} onClick={() => go(APP_SETTINGS)} />
-          <ListRow clamp={false} leading="🪄" title={T.setup} onClick={() => nav.go('/setup')} />
+          <ListRow className={ROW} clamp={false} leading="🧭" title={T.zone} onClick={() => setZone(true)} />
+          <ListRow className={ROW} clamp={false} leading="🔔" title={T.notifications} onClick={() => go(APP_SETTINGS)} />
+          <ListRow className={ROW} clamp={false} leading="🪄" title={T.setup} onClick={() => nav.go('/setup')} />
         </div>
       </Card>
       <ListRow className="text-ink-2" clamp={false} title={<span className="font-normal">{T.bigger}</span>} onClick={() => nav.go('/bigger-than-an-app')} />

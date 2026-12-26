@@ -8,7 +8,7 @@ import { BOARD_LABEL, COUNTDOWN_FROM, STATUS, openLabel, pieceLabel, takenLabel,
 import { GRID, tokensOf, tonesOf } from './pieces';
 import { chainGap, stepsOf } from './playback';
 import {
-  LINES, QUIET_LIMIT, capturesOf, cellOf, crowns, encode, extendPath, game, hasJump, movers, nameOf, nextLandings, pieceAt, squareOf, whyNot,
+  LINES, QUIET_LIMIT, capturesOf, cellOf, crowns, extendPath, game, hasJump, movers, nameOf, nextLandings, pieceAt, squareOf, whyNot,
   type CkEvent, type CkMove, type CkState, type Sq,
 } from './rules';
 
@@ -33,6 +33,7 @@ export function View(p: Props): ReactElement {
   const reduced = useReducedMotion();
   const still = reduced || comfort.speed === 'off';
   usePlayEvents(playing, p.onPlayed, usePlayback(p, anim));
+  usePlayedForMe(p);
 
   // ---- choosing a move ----
   const route = useRoute(p);
@@ -205,10 +206,8 @@ function useRoute(p: Props): { chain: Sq[]; go(prefix: Sq[], to: Sq): void; rese
 
 /** Plays one commit: the slide or the hops, the crown, and a breath before the result. */
 function usePlayback(p: Props, anim: ReturnType<typeof useBoardAnimator>): (events: CkEvent[]) => Promise<void> {
-  const { session, comfort, names, say, view, me } = p;
+  const { session, comfort, names, say } = p;
   return async (events) => {
-    // My only reply can arrive as a part of my partner's commit, and then nothing else says why my piece moved.
-    const only = events[0]?.seat === me && session.mode === 'partner' && p.phase !== 'catchup' ? game.forced?.(view, me) : null;
     const info = events[0] && session.seats[events[0].seat];
     const look = info && !info.isMe ? info.otter : null;
     const paw = info?.who === 'tide' ? 'tide' as const : look ? { fur: look.fur, belly: look.belly } : null;
@@ -224,13 +223,32 @@ function usePlayback(p: Props, anim: ReturnType<typeof useBoardAnimator>): (even
         say(game.describe(e, names));
       }
     }
-    if (only) {
-      session.history().then((turns) => {
-        const last = turns.findLast((turn) => turn.seat === me);
-        if (last?.auto && encode(last.move) === encode(only)) say(STATUS.playedForYou);
-      }, () => undefined); // only a courtesy: without the history the move speaks for itself
-    }
   };
+}
+
+/**
+ * My only reply travels in my partner's commit, and the shell then shows where things stand without playing either move
+ * (docs/requests/table-checkers--auto-reply-caption.md). Something has to say why my piece is somewhere else.
+ */
+function usePlayedForMe({ session, view, playing, say, me }: Props): void {
+  const { ply } = view;
+  const latest = useRef({ session, say });
+  latest.current = { session, say };
+  const before = useRef(ply);
+  useEffect(() => {
+    if (playing) return;
+    const skipped = ply - before.current > 1;
+    before.current = ply;
+    if (!skipped || latest.current.session.mode !== 'partner') return;
+    let here = true;
+    latest.current.session.history().then((turns) => {
+      const last = turns[turns.length - 1];
+      if (here && last?.n === ply && last.auto && last.seat === me) latest.current.say(STATUS.playedForYou);
+    }, () => undefined); // only a courtesy: without the history the board still shows the move
+    return () => {
+      here = false;
+    };
+  }, [ply, playing, me]);
 }
 
 /** What a side has taken so far, men and crowned pieces counted apart. */

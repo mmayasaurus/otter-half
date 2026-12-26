@@ -29,6 +29,8 @@ export function useSceneBox(): { ref: (el: HTMLDivElement | null) => void; width
 
 export interface Backdrop { timeOfDay: TimeOfDay; weather: Weather; tide: Tide3; kelp: number }
 
+/** The pair's picture against one otter's: at this width each of the two is a little larger than an otter alone. */
+const PAIR_WIDTH = 3;
 const BLEED_X = 0.05;
 const BLEED_TOP = 0.08;
 
@@ -133,6 +135,7 @@ export function Scene({ model, backdrop, members, sky = {}, flavour, ready, onMe
   };
 
   const { me, partner, spare, plank, pair } = model;
+  const pairWidth = Math.min(width, Math.round(size * PAIR_WIDTH));
   return (
     <div ref={ref} role="group" aria-label={ready ? model.description : S.title} className="relative w-full overflow-hidden" style={{ height }}>
       <Water backdrop={backdrop} width={width} height={height} />
@@ -140,8 +143,9 @@ export function Scene({ model, backdrop, members, sky = {}, flavour, ready, onMe
         <div className={cx('absolute inset-0', !reduced && 'pc-fade')}>
           {pair && members.partner
             ? (
-              <div className="absolute" style={at(pair.x, pair.y)} data-slot="pair">
-                <OtterPair scene="raft-up" size={Math.round(size * 2.6)} label="" />
+              // The box needs its width said out loud: placed at 50%, it would shrink to half the scene, and the otters with it.
+              <div className="absolute" style={{ ...at(pair.x, pair.y), width: pairWidth }} data-slot="pair">
+                <OtterPair scene="raft-up" size={pairWidth} label="" />
                 <button type="button" className="absolute inset-y-[18%] left-0 w-1/2 rounded-full" aria-label={me.label} onClick={onMe} />
                 <button type="button" className="absolute inset-y-[18%] right-0 w-1/2 rounded-full" aria-label={partner?.label} onClick={onPartner} />
               </div>

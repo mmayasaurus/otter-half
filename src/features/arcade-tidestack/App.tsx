@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNav } from '@/core/nav';
 import { LaunchNotice, useArcadeLaunch } from '@/kits/arcade-kit';
 import { isVariant } from './plan';
+import { pageLoad, reloadedPath } from './reload';
 import { GAME_ID, RULES_VERSION } from './rules';
 import { Controls } from './screens/Controls';
 import { Duel } from './screens/Duel';
@@ -13,11 +14,8 @@ const MODE_PATHS: Readonly<Record<string, string>> = {
   endless: '/play/endless', sprint: '/play/sprint', duel: '/duel', well: '/well',
 };
 
-/** The page was reloaded on this address. Read once: later in-app navigation is not a reload. */
-const reloadedOn: string | null = (() => {
-  const entry = typeof performance === 'undefined' ? undefined : performance.getEntriesByType?.('navigation')[0];
-  return entry && 'type' in entry && entry.type === 'reload' ? window.location.pathname : null;
-})();
+/** The page was reloaded on this address. Counts once: later in-app navigation is not a reload. */
+const reloadedOn = reloadedPath(pageLoad());
 let reloadSpent = false;
 
 /** Lobby, or whatever a deep link asks for. The query is translated once and leaves the address. */

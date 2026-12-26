@@ -129,8 +129,8 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await expect(a.getByTestId('fork-reveal')).toHaveAttribute('data-outcome', 'split', long);
     const line = a.getByTestId('reveal-line');
     await expect(line).toHaveText(/^The coin says (Wren|Tansy)\. The next split goes to (Wren|Tansy)\.$/, long);
+    const told = await line.textContent(); // before the picture: the reveal is over after a breath
     await shot('reveal-split', { only: 'a' });
-    const told = await line.textContent();
     await map(b);
     await expect(b.getByTestId('fork-line').or(b.getByTestId('reveal-line'))).toHaveText(told, long);
   });

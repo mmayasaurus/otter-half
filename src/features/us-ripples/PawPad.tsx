@@ -1,5 +1,5 @@
 // The big round pad (spec 3.9): press and hold with a finger or with Space / Enter, or tap to hold.
-import { useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
+import { useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement } from 'react';
 import { motion } from 'motion/react';
 import { useReducedMotion } from '@/core/fx';
 import { WARM_MS } from './constants';
@@ -32,6 +32,12 @@ export function PawPad({ color, holding, view, tapMode, describedBy, onPress, on
     pointer.current = null;
     onRelease();
   };
+  // Assistive technology clicks without a pointer. Clicks that follow a real press (detail 1 and up) were handled above.
+  const click = (e: MouseEvent<HTMLButtonElement>): void => {
+    if (e.detail !== 0) return;
+    if (holding) onRelease();
+    else onPress();
+  };
   const isKey = (e: KeyboardEvent): boolean => e.key === ' ' || e.key === 'Enter';
   const keyDown = (e: KeyboardEvent): void => {
     if (!isKey(e)) return;
@@ -56,7 +62,7 @@ export function PawPad({ color, holding, view, tapMode, describedBy, onPress, on
       className="relative grid size-52 place-items-center rounded-pill border-4 shadow-pop"
       style={style}
       onPointerDown={down} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
-      onKeyDown={keyDown} onKeyUp={keyUp} onBlur={() => { if (holding && !tapMode) onRelease(); }}
+      onClick={click} onKeyDown={keyDown} onKeyUp={keyUp} onBlur={() => { if (holding && !tapMode) onRelease(); }}
       onContextMenu={(e) => e.preventDefault()}
       animate={reduced ? { scale: 1 } : holding ? { scale: 0.95 } : { scale: [1, 1.025, 1] }}
       transition={reduced || holding ? { duration: 0.18 } : { duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}

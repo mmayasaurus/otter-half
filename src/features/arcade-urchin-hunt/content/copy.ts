@@ -108,10 +108,14 @@ export const HUNT_SAFE_ZERO_LINES = [
 /** The end of a hunt. {a} is the winner's count, {b} the other's. */
 export const HUNT_RESULT_LINES = [
   '{winner} fills the bucket, {a} to {b}. Same Shells for you both.',
-  '{a} to {b}. A close tide, well hunted.',
   '{a} to {b}, and {other} read those numbers beautifully too.',
   'The bucket goes to {winner}, {a} to {b}. Every urchin slept through it.',
   '{a} to {b}. Two sharp noses, one full bucket.',
+] as const;
+
+/** Said as well when the buckets were nearly level. */
+export const HUNT_CLOSE_LINES = [
+  '{a} to {b}. A close tide, well hunted.',
   '{winner} reaches fifteen first, {a} to {b}. {other} was hot on the trail.',
 ] as const;
 

@@ -195,7 +195,7 @@ export default async function ({ a, b, shot, step, expect, reload, allowErrors, 
     await expect(card.getByText('Call across the water')).toBeVisible(slow);
     await shot('widget', { only: 'a' });
     await card.getByRole('group', { name: 'Quick calls' }).getByRole('button').first().click();
-    await said(b, ': hello');
+    await said(b, ": soup's ready"); // A's latest call comes first
     await card.getByRole('button', { name: 'Call across the water' }).click();
     await expect(a).toHaveURL(new RegExp(`${base}$`));
     await expect(call(a, 'hum')).toBeVisible(slow);

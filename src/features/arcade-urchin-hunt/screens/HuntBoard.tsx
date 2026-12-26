@@ -7,7 +7,7 @@ import { useMe } from '@/core/sdk';
 import { MatchShell, aiLook, useMatch, type MatchPlayer, type TurnBanner } from '@/core/match';
 import { Button, Card, ListRow, Sheet, Stack, cx, toast } from '@/core/ui';
 import { ComfortPicker, useShellOtter } from '@/kits/arcade-kit';
-import { HUNT_FOUND_LINES, HUNT_RESULT_LINES, HUNT_SAFE_LINES, HUNT_SAFE_ZERO_LINES, TEXT } from '../content/copy';
+import { HUNT_CLOSE_LINES, HUNT_FOUND_LINES, HUNT_RESULT_LINES, HUNT_SAFE_LINES, HUNT_SAFE_ZERO_LINES, TEXT } from '../content/copy';
 import { HUNT_HOW_TO, describeComfort } from '../content/howto';
 import { GAME } from '../data/docs';
 import { noteChain, settleHunt, useHunts, useNotes, useSonar } from '../data/useHunts';
@@ -27,6 +27,11 @@ const RECAP_PREF = 'arcade-urchin-hunt.recap';
 /** The recap's sentence stays at least this long before the second splash takes its place. */
 const READ_MS = 1500;
 const FOUND = 'Found one! Dip again.';
+/**
+ * The board takes every touch, so nobody can scroll by dragging on it: all twelve rows must fit between the banner and
+ * the toolbar. 19.5rem is what those need; a short phone gets smaller cells instead of hidden rows.
+ */
+const BOARD_W = 'min(100vw, 28rem, max(15rem, (100dvh - 19.5rem) / 1.2))';
 const EMPTY = new Uint8Array(HUNT_SPEC.cols * HUNT_SPEC.rows);
 
 function Bucket({ count, color, mirrored }: { count: number; color: string; mirrored: boolean }) {
@@ -251,10 +256,13 @@ export function HuntBoard({ matchId }: { matchId: string }) {
     if (over && state.phase === 'over' && (winner === 0 || winner === 1) && players) {
       const w = players[winner];
       const l = players[winner === 0 ? 1 : 0];
+      const [most, least] = [Math.max(...state.scores), Math.min(...state.scores)];
+      // The otter earns no Shells, so the line about them stays out of its hunts.
+      const lines = [...HUNT_RESULT_LINES.slice(bot ? 1 : 0), ...(most - least <= 4 ? HUNT_CLOSE_LINES : [])];
       const nameOf = (p: MatchPlayer): string => (p.kind === 'me' ? me.name : p.name);
       return {
-        ...standard, tone: outcome === 'win' ? 'good' : 'neutral', title: outcome === 'win' ? 'Your bucket is full!' : `${nameOf(w)} fills the bucket.`,
-        detail: fillLine(pickLine(bot ? HUNT_RESULT_LINES.slice(1) : HUNT_RESULT_LINES, state.seed, 'end'), { winner: nameOf(w), other: nameOf(l), a: Math.max(...state.scores), b: Math.min(...state.scores) }),
+        ...standard, tone: outcome === 'win' ? 'good' : 'neutral', title: outcome === 'win' ? 'Your bucket is full!' : 'That was a good hunt.',
+        detail: fillLine(pickLine(lines, state.seed, 'end'), { winner: nameOf(w), other: nameOf(l), a: most, b: least }),
       };
     }
     return null;
@@ -289,7 +297,7 @@ export function HuntBoard({ matchId }: { matchId: string }) {
       >
         {view && state && (
           <div className="flex w-full flex-1 flex-col" data-testid="uh-hunt" data-starter={state.starter === seat ? 'me' : 'them'} data-passes={state.passes} data-phase={state.phase}>
-            <div ref={frame} className="relative mx-auto w-full max-w-md flex-none" style={{ height: 'calc(min(100vw, 28rem) * 1.2 + 8px)' }}>
+            <div ref={frame} className="relative mx-auto flex-none" style={{ width: BOARD_W, height: `calc(${BOARD_W} * 1.2 + 8px)` }}>
               <PoolBoard
                 ref={board} view={view} boardKey={matchId} people={people} label={label} enabled={active && mySeat !== null && !busy} sounds="hunt"
                 holdMs={touch.holdMs} slopPx={touch.slopPx} guides={touch.guides} mode={touch.carefulHunt || placing ? undefined : mode}

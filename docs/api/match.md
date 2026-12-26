@@ -141,6 +141,7 @@ Import the pure entries in rules and tests: they are quick to load and need no D
 | `keepFinished?` | 40 | finished matches kept before the oldest are deleted; `Infinity` keeps all (stats are kept either way). One the partner has not recorded yet stays up to 60 days |
 | `rewards?` | below | partial override, or `false` when the feature pays by itself |
 | `feed?` | `true` | `false`: the kit posts nothing to the activity feed |
+| `feedText?(match, seat, opponentName)` | the kit's words | the text of that item for a match played to its end: "won Pebbles 12–9 against Blake" |
 | `stats?` | `true` | `false`: the kit does not call `stats.record` |
 | `notice?(ctx)` | the kit's words | word the kit's inbox items yourself, or send none (section 11) |
 

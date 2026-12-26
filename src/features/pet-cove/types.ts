@@ -51,6 +51,8 @@ export interface MyCoveDoc {
   morningSeenNight?: LocalDay;
   dockDismissedNight?: LocalDay;
   lastWaveAt?: ServerTime;
+  /** `until` of the last voyage whose homecoming I have looked at */
+  voyageSeen?: ServerTime;
   seenPlaces?: Record<string, LocalDay>;
   dismissed?: { giftPrompt?: boolean; meetPrompt?: boolean };
   // Reserved for the later mechanics (spec 4.8, 4.10, 4.11); never written in v1.

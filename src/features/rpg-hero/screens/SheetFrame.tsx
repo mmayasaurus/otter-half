@@ -85,7 +85,7 @@ export function SheetFrame({ memberId, tab }: { memberId: MemberId | null; tab: 
     >
       {props ? (
         // a new person or tab starts with fresh local state
-        <TabPanel key={`${memberId}-${tab}`} idPrefix="hero" value={tab} className="transition-opacity duration-200 starting:opacity-0">
+        <TabPanel key={`${memberId}-${tab}`} idPrefix="hero" value={tab} className="relative transition-opacity duration-200 starting:opacity-0">
           {tab === 'sheet' && <SheetTab {...props} />}
           {tab === 'skills' && <SkillsTab {...props} />}
           {tab === 'growth' && <GrowthTab {...props} />}

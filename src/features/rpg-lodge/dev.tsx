@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNav } from '@/core/nav';
-import { now, useMe } from '@/core/sdk';
+import { now, useConnection, useMe } from '@/core/sdk';
 import { rewards } from '@/core/services';
 import { Button, Screen } from '@/core/ui';
 import { defaultLoadout, knownSkillsAt, useContent } from '@/kits/rpg-content';
@@ -75,6 +75,7 @@ function Quick(): ReactNode {
   const me = useMe();
   const { index } = useContent();
   const { me: hero, level } = useParty();
+  const { online, syncing } = useConnection();
   const timers = useTimers('errand');
   const { bunkroom } = useStations();
   const seconds = Number(nav.query.get('s') ?? 6);
@@ -85,7 +86,7 @@ function Quick(): ReactNode {
     sendErrand(rpg, { me: me.id, slot: 1, errand, timers, level, bunkroom: bunkroom.level, at: now(), durationMs: seconds * 1000 })
       .then(() => nav.go('/', { replace: true }), (err: unknown) => setNote(`Sending stopped: ${String(err)}`));
   };
-  return <><p role="status">{note}</p><Button disabled={!index || !hero} onClick={send}>Send a quick errand</Button></>;
+  return <><p role="status">{note}</p><Button disabled={!index || !hero || !online || syncing} onClick={send}>Send a quick errand</Button></>;
 }
 
 export default function Dev(): ReactNode {

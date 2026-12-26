@@ -43,7 +43,7 @@ const Header = memo(function Header({ axis, index, clue, line, layout, hiddenAxi
           {marks.lineDone && (
             <Check
               aria-hidden="true" size={11} strokeWidth={3.5}
-              className={cx('absolute text-good', row ? (labels ? 'left-[-1px]' : 'left-[-7px]') : labels ? 'top-[-1px]' : 'top-[-9px]')}
+              className={cx('absolute text-good', row ? (labels ? 'left-[-1px]' : 'left-[-9px]') : labels ? 'top-[-1px]' : 'top-[-9px]')}
             />
           )}
           <span className={cx('flex', row ? 'flex-row' : 'flex-col', off && 'underline decoration-primary decoration-wavy decoration-2 underline-offset-2')}>

@@ -212,6 +212,13 @@ export default async function ({ a, b, step, expect, shot }) {
     await expect(a.getByText('Viewport: 360x700 touch:true dpr:2')).toBeVisible();
     await expect(a.locator('body')).toHaveClass(/dark/);
   });
+  await step('the theme is a starting value: what the page chooses later stays', async () => {
+    const theme = () => a.evaluate(() => localStorage.getItem('oh.pref.theme'));
+    expect(await theme()).toBe('"dark"');
+    await a.evaluate(() => localStorage.setItem('oh.pref.theme', '"light"'));
+    await a.reload();
+    expect(await theme()).toBe('"light"');
+  });
   await shot('solo');
 }`), ['--unpaired', '--w', '360', '--h', '700', '--theme', 'dark', '--hd']);
   assert.equal(res.code, 0, res.out);

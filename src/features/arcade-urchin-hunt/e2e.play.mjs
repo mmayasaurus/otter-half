@@ -404,7 +404,10 @@ export default async function ({ a, b, pair, shot, step, expect, goto, open, rel
 
   await step('calm comfort offers a hint; the otter bot plays a hunt', async () => {
     await open(a, '/');
-    await a.getByTestId('ak-comfort-calm').first().tap();
+    await a.getByTestId('ak-comfort-row').getByRole('button').tap();
+    await a.getByTestId('ak-comfort-calm').tap();
+    await expect(a.getByTestId('ak-comfort-calm')).toHaveAttribute('aria-checked', 'true');
+    await shot('comfort', { only: 'a' });
     await open(a, '/solo/s');
     await tap(a, 35);
     await expect.poll(() => num(a, 'open')).toBeGreaterThan(3);

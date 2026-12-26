@@ -3,15 +3,9 @@ import { usePartner } from '@/core/sdk';
 import { day, rewards, streaks, useStreak, useToday, useTogetherStreak } from '@/core/services';
 import { Button, Card, Section, Stack } from '@/core/ui';
 import { FEATURE } from './ids';
+import { ritualLine } from './words';
 
 const RITUAL = `${FEATURE}:tide-check`;
-
-function status(mine: boolean, theirs: boolean, name: string): string {
-  if (mine && theirs) return 'You have both looked at the tide today';
-  if (mine) return `You looked. ${name} can look any time today`;
-  if (theirs) return `${name} has already looked today`;
-  return 'Nobody has looked at the tide yet today';
-}
 
 export function DaySection() {
   const today = useToday();
@@ -33,7 +27,7 @@ export function DaySection() {
           <p data-testid="streak" className="font-display text-xl">
             {mine.count} {mine.count === 1 ? 'day' : 'days'} for you, {both.count} together
           </p>
-          <p data-testid="ritual" className="text-ink-2">{status(both.mine, both.theirs, partner?.name ?? 'Your partner')}</p>
+          <p data-testid="ritual" className="text-ink-2">{ritualLine(both.mine, both.theirs, partner?.name ?? 'Your partner')}</p>
           <Button size="sm" disabled={mine.doneToday} onClick={() => void streaks.mark(RITUAL)}>
             {mine.doneToday ? 'Tide checked' : 'Check the tide'}
           </Button>

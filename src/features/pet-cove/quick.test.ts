@@ -6,13 +6,17 @@ import type { FirstRun } from './types';
 const NOW = 1_800_000_000_000;
 const paddle = (backAt: number, openedAt?: number) => ({ leftAt: NOW - 1000, backAt, storyId: 0, findItemId: 'keep-x', ...(openedAt ? { openedAt } : {}) });
 const base: VoyageChipInput = {
-  firstRun: { state: 'done' }, where: { state: 'home' }, nowMs: NOW, warmthNow: 0, otterName: 'Mossy', voyagesInstalled: true,
+  firstRun: { state: 'done' }, where: { state: 'home' }, nowMs: NOW, returned: false, warmthNow: 0, otterName: 'Mossy', voyagesInstalled: true,
 };
 
 describe('voyageChip — the seven states', () => {
   it('1 First Paddle out: counts minutes and only pulses', () => {
     const fr: FirstRun = { state: 'paddling', paddle: paddle(NOW + 170_000) };
     expect(voyageChip({ ...base, firstRun: fr })).toEqual({ kind: 'first-out', label: 'First paddle · back in 3 min', tone: 'plain', tap: 'none' });
+  });
+  it('never says six minutes, however late the clock on screen is', () => {
+    const fr: FirstRun = { state: 'paddling', paddle: paddle(NOW + 319_000) };
+    expect(voyageChip({ ...base, firstRun: fr })?.label).toBe('First paddle · back in 5 min');
   });
   it('2 First Paddle back, not opened', () => {
     for (const fr of [{ state: 'paddling', paddle: paddle(NOW) }, { state: 'returned', paddle: paddle(NOW - 9) }] as FirstRun[]) {
@@ -24,8 +28,13 @@ describe('voyageChip — the seven states', () => {
     expect(c).toEqual({ kind: 'out', label: 'Out · back in 1 h 30 min', tone: 'plain', tap: 'voyages' });
   });
   it('4 voyage back', () => {
-    const c = voyageChip({ ...base, where: { state: 'voyage', until: NOW, label: 'x' } });
-    expect(c).toMatchObject({ kind: 'back', tone: 'accent', tap: 'voyages' });
+    const back = { kind: 'back', label: 'Back with something for you', tone: 'accent', tap: 'homecoming' };
+    expect(voyageChip({ ...base, returned: true, warmthNow: 50 })).toEqual(back);
+    expect(voyageChip({ ...base, returned: true, where: { state: 'asleep' } })).toEqual(back);
+    expect(voyageChip({ ...base, returned: true, where: { state: 'voyage', until: NOW + 60_000, label: 'x' } })?.kind).toBe('out');
+    expect(voyageChip({ ...base, returned: true, voyagesInstalled: false })).toBeNull();
+    // once it has been looked at, a voyage that is over is simply over
+    expect(voyageChip({ ...base, where: { state: 'voyage', until: NOW, label: 'x' } })?.kind).toBe('warming');
   });
   it('5 resting, asleep, in the lee', () => {
     expect(voyageChip({ ...base, where: { state: 'resting' } })).toMatchObject({ label: 'Resting', tap: 'me' });

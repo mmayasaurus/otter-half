@@ -31,13 +31,13 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
     await expect(status(p)).toHaveText('Your go', { timeout: 20_000 });
     await expect(table(p)).toHaveAttribute('data-go', 'true', { timeout: 20_000 });
   };
-  const token = (p) => (p === a ? pair.a.token : pair.b.token);
+  const owner = (p) => (p === a ? pair.a : pair.b);
   /** The "your turn" notes about this match that wait for the owner of phone `p`. */
-  const notes = (p, id) => p.evaluate(async ([bearer, match]) => {
+  const notes = (p, id) => p.evaluate(async ([bearer, me, match]) => {
     const answer = await fetch('/api/docs?coll=core.inbox', { headers: { authorization: `Bearer ${bearer}` } });
     const { docs } = await answer.json();
-    return docs.filter((d) => d.data && d.data.kind === 'turn' && d.data.readAt === null && JSON.stringify(d.data).includes(match) && d.data.to !== undefined).length;
-  }, [token(p), id]);
+    return docs.filter((d) => d.data && d.data.to === me && d.data.kind === 'turn' && d.data.readAt === null && d.data.link.endsWith(`m=${match}`)).length;
+  }, [owner(p).token, owner(p).memberId, id]);
   /** Taps a house as people count it, and presses Play if this phone asks for it. */
   const sow = async (p, house, after) => {
     await myGo(p);
@@ -236,7 +236,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
 
   await step('practice: the Tide answers, also without a connection', async () => {
     await goto(a, '/f/table-mancala?new=1&mode=solo');
-    await a.getByRole('radio', { name: /Ripple/ }).click();
+    await a.getByRole('dialog').getByRole('radio', { name: /Ripple/ }).click();
     await tap(a, 'Start practice');
     await myGo(a);
     const seat = await seatOf(a);
@@ -257,7 +257,7 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, a
     await tap(a, 'What would the Tide do?');
     await expect(a.locator('[data-tb-cell][aria-label*="suggested"]')).toHaveCount(1);
     await shot('hint', a);
-    await tap(a, 'Take it back');
+    await a.getByRole('button', { name: /^(Take it back|Undo)$/ }).click();
     await ply(a, now);
     await expect(score(a, 'me')).toBeVisible();
     await a.context().setOffline(false);

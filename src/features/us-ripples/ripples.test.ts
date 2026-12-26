@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY, DRIFT_KEEP_MS, HOUR, KIND_COOLDOWN_MS, RIPPLE_LIFE_MS, SEEN_KEEP_MS, SQUEEZE_KEEP_MS } from './constants';
+import { ANSWER_VIEW_MS, DAY, DRIFT_KEEP_MS, HOUR, KIND_COOLDOWN_MS, RIPPLE_LIFE_MS, SEEN_KEEP_MS, SQUEEZE_KEEP_MS } from './constants';
 import {
   arrivals, canAnswer, canTakeBack, coolingDown, driftedBundle, effectiveAt, forYouRows, laneOf, newestNoted, phaseOf,
   pinnedSeenKeys, pruneList, receivedLive, seenKey, seenPatch, sentOnWater, staleRippleLinks, visibleTo,
@@ -74,6 +74,57 @@ describe('lifecycle', () => {
     expect(canAnswer(answered, B, T0 + 6)).toBe(false);
     expect(canTakeBack(answered, A, T0 + 6)).toBe(false);
     expect(canTakeBack(r, B, T0 + 1)).toBe(false);
+  });
+});
+
+describe('an answer after the ripple drifted', () => {
+  const wavedAt = T0 + 3 * DAY;
+  const r = ripple('r', { answer: { kind: 'wave', at: wavedAt } });
+  it('can be opened by the sender for a day, and by nobody after that', () => {
+    expect(visibleTo(r.data, A, wavedAt)).toBe(true);
+    expect(visibleTo(r.data, A, wavedAt + ANSWER_VIEW_MS - 1)).toBe(true);
+    expect(visibleTo(r.data, A, wavedAt + ANSWER_VIEW_MS)).toBe(false);
+    expect(visibleTo(r.data, B, wavedAt)).toBe(false);
+    expect(sentOnWater([r], A, wavedAt)).toEqual([]);
+    expect(staleRippleLinks([{ key: 'k', link: '/f/us-ripples/ripple/r' }], [r], A, wavedAt)).toEqual([]);
+  });
+  it('is kept for a week after the answer', () => {
+    const late = ripple('late', { answer: { kind: 'wave', at: T0 + 8 * DAY - 1 } });
+    const prune = (now: number): string[] => pruneList({ ripples: [late], squeezes: [], prints: [] }, now).ripples;
+    expect(prune(T0 + 8 * DAY)).toEqual([]);
+    expect(prune(T0 + 8 * DAY - 1 + DRIFT_KEEP_MS)).toEqual(['late']);
+  });
+});
+
+describe('a ripple that was taken back', () => {
+  const at = T0 + 5;
+  const gone = ripple('gone', { takenBack: at, answer: { kind: 'wave', at: T0 + 9 } });
+  const open = ripple('open', { takenBack: at });
+  it('is gone everywhere, also when an offline answer reaches it later', () => {
+    const now = T0 + 10;
+    for (const r of [gone, open]) {
+      expect(visibleTo(r.data, A, now)).toBe(false);
+      expect(visibleTo(r.data, B, now)).toBe(false);
+      expect(canAnswer(r.data, B, now)).toBe(false);
+      expect(canTakeBack(r.data, A, now)).toBe(false);
+    }
+    expect(sentOnWater([gone, open], A, now)).toEqual([]);
+    expect(receivedLive([gone, open], B, now)).toEqual([]);
+    expect(newestNoted([gone, open], A)).toBeNull();
+    expect(coolingDown([gone, open], A, 'thinking', now)).toBe(false);
+    expect(driftedBundle([gone, open], B, T0 + 2 * DAY, {})).toEqual([]);
+    for (const me of [A, B]) {
+      const state = { me, ripples: [gone, open], wins: [], prints: [], seen: {} };
+      expect(arrivals(state, now)).toEqual([]);
+      expect(forYouRows(state, now)).toEqual([]);
+    }
+  });
+  it('is pruned a week later with its photo, and so is a document that never was a ripple', () => {
+    const photo = ripple('photo', { kind: 'look', photo: { id: 'blob', w: 1, h: 1 }, takenBack: at });
+    const junk = { id: 'junk', data: { answer: { kind: 'wave', at: T0 } } as unknown as Ripple };
+    const prune = (now: number) => pruneList({ ripples: [photo, junk], squeezes: [], prints: [] }, now);
+    expect(prune(at + DRIFT_KEEP_MS - 1)).toMatchObject({ ripples: ['junk'], blobs: [] });
+    expect(prune(at + DRIFT_KEEP_MS)).toMatchObject({ ripples: ['junk', 'photo'], blobs: ['blob'] });
   });
 });
 
@@ -170,9 +221,27 @@ describe('arrivals', () => {
     expect(arrivals({ ...base, me: B, wins: [w] }, T0 + 30).map((a) => a.type)).toEqual(['win', 'win-more']);
   });
   it('ignores removed wins, and anything older than the landed map remembers', () => {
-    const old = win('old', { at: T0 - SEEN_KEEP_MS });
+    const reply = { by: B, at: T0 - SEEN_KEEP_MS, cheer: 'tail-drum' as const, asks: [] };
+    const cheered = win('cheered', { at: T0 - SEEN_KEEP_MS, reply });
+    const opened = win('opened', { at: T0 - SEEN_KEEP_MS });
     const gone = win('gone', { deletedAt: T0 + 1 });
-    expect(arrivals({ ...base, wins: [old, gone] }, T0 + 5)).toEqual([]);
+    const seen = { [seenKey.winOpened('opened')]: T0 - DAY };
+    expect(arrivals({ ...base, seen, wins: [cheered, opened, gone] }, T0 + 5)).toEqual([]);
+  });
+  it('still lands wins nobody opened, however late, and lands the late ones together', () => {
+    const state = { ...base, wins: [win('w1', { at: T0 - 20 * DAY }), win('w2', { at: T0 - 16 * DAY }), win('w3', { at: T0 - DAY })] };
+    const got = arrivals(state, T0);
+    expect(got).toEqual([
+      { type: 'win', id: 'w2', at: T0 - 16 * DAY, keys: ['w:w1', 'w:w2'] },
+      { type: 'win', id: 'w3', at: T0 - DAY, keys: ['w:w3'] },
+    ]);
+    // Three weeks on, another arrival sweeps the map: the wins stay where they are.
+    const seen = Object.fromEntries(got.flatMap((a) => a.keys).map((k) => [k, T0]));
+    const later = T0 + 21 * DAY;
+    const patch = seenPatch(seen, ['r:new'], later, pinnedSeenKeys(state.wins, B));
+    expect(patch).toEqual({ ids: { 'r:new': later } });
+    expect(arrivals({ ...state, seen }, later)).toEqual([]);
+    expect(forYouRows({ ...state, seen }, later).map((r) => r.id)).toEqual(['w3', 'w2', 'w1']);
   });
 });
 
@@ -229,7 +298,7 @@ describe('the landed map', () => {
       win('mine', { by: B }),
       win('gone', { deletedAt: T0 }),
     ];
-    expect([...pinnedSeenKeys(wins, B)]).toEqual(['wo:theirs']);
+    expect([...pinnedSeenKeys(wins, B)]).toEqual(['w:theirs', 'wo:theirs']);
   });
 });
 
@@ -260,12 +329,15 @@ describe('prune', () => {
           print('pressed-old', { pressedAt: T0 - 7 * DAY, pressedBy: B }),
           print('pressed-new', { pressedAt: T0 - DAY, pressedBy: B }),
           print('ancient-unpressed', { leftAt: T0 - 400 * DAY }),
+          print('washed-old', { takenBack: T0 - 7 * DAY }),
+          print('washed-new', { takenBack: T0 - DAY }),
+          { id: 'broken', data: { pressedAt: T0, pressedBy: B } as unknown as PawPrint },
         ],
       },
       T0,
     );
     expect(got.squeezes).toEqual(['sq-1']);
-    expect(got.prints).toEqual(['pressed-old']);
+    expect(got.prints).toEqual(['pressed-old', 'washed-old', 'broken']);
   });
   it('takes at most 50 documents per pass, oldest first', () => {
     const many = Array.from({ length: 70 }, (_, i) => ripple(`r${String(i).padStart(2, '0')}`, { at: T0 - 30 * DAY + i }));
@@ -284,6 +356,6 @@ describe('inbox tidy', () => {
       { key: 'k-win', link: '/f/us-ripples/win/w1' },
     ];
     const all = [ripple('live', { at: T0 }), ripple('old', { at: T0 - 2 * DAY })];
-    expect(staleRippleLinks(items, all, T0 + 5)).toEqual(['k-drifted', 'k-missing']);
+    expect(staleRippleLinks(items, all, B, T0 + 5)).toEqual(['k-drifted', 'k-missing']);
   });
 });

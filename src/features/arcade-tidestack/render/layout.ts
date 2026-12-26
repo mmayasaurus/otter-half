@@ -33,7 +33,8 @@ export interface Scene {
   board: BoardLayout;
   side: Box;
   pane: Box | null;
-  next: Box;
+  /** Null when nothing is shown (a replay). */
+  next: Box | null;
   /** Height of one preview slot. */
   slot: number;
   pocket: Box;
@@ -83,8 +84,11 @@ export function layoutScene(width: number, height: number, want: SceneWants): Sc
   }
   const pocketH = Math.max(POCKET_MIN, Math.min(72, sideW * 0.8)) + label;
   const slot = Math.max(24, Math.min(slotWant, (bottom - y - pocketH - GAP - label - 6) / Math.max(1, want.previews)));
-  const next: Box = { x: side.x, y, w: sideW, h: label + slot * want.previews + 6 };
-  y += next.h + GAP;
+  let next: Box | null = null;
+  if (want.previews > 0) {
+    next = { x: side.x, y, w: sideW, h: label + slot * want.previews + 6 };
+    y += next.h + GAP;
+  }
   const pocket: Box = { x: side.x, y, w: sideW, h: pocketH };
   y += pocketH + GAP;
 

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Button, ChipGroup, Sheet, Stack, Switch, toast } from '@/core/ui';
 import { WISH_CHIPS, setLowTide, squeeze, useCareToday, useLowTide } from '@/kits/pet-cove-kit';
 import type { LowTideOpts, WishChip } from '@/kits/pet-cove-kit';
+import { dateLabel } from '@/core/copy';
 import { day } from '@/core/services';
 import { addDays } from './night';
 import { useCove } from './state';
@@ -16,6 +17,12 @@ type Span = 'open' | 'today' | 'three' | 'week';
 /** The last day of rest. The kit counts that day in, so "just today" ends today. */
 export function spanUntil(span: Span, today: string): string | undefined {
   return span === 'open' ? undefined : addDays(today, span === 'today' ? 0 : span === 'three' ? 2 : 6);
+}
+
+/** The chip that stands for a stored end of rest; null for a day none of them would pick, some days into the rest. */
+export function spanOf(until: string | undefined, today: string): Span | null {
+  if (!until) return 'open';
+  return (['today', 'three', 'week'] as const).find((s) => spanUntil(s, today) === until) ?? null;
 }
 
 export function LowTideSheet({ open, onClose }: { open: boolean; onClose(): void }): ReactNode {
@@ -31,13 +38,13 @@ function LowTideBody({ onClose }: { onClose(): void }): ReactNode {
   const [busy, setBusy] = useState(false);
   const squeezed = care.some((e) => e.refId === SQUEEZE);
   const partnerWord = partner?.name ?? S.yourPartner;
-  const span: Span = picked ?? (['today', 'three', 'week'] as const).find((s) => spanUntil(s, today) === view.until) ?? 'open';
+  const span = picked ?? spanOf(view.until, today);
 
   const save = (patch: Partial<LowTideOpts> & { on: boolean }): void => {
     const next: LowTideOpts = { on: patch.on };
     if (patch.on) {
       next.visibleToPartner = patch.visibleToPartner ?? view.visibleToPartner;
-      const until = 'until' in patch ? patch.until : view.until ?? spanUntil(span, today);
+      const until = 'until' in patch ? patch.until : view.until ?? (span ? spanUntil(span, today) : undefined);
       if (until) next.until = until;
       const wish = 'wish' in patch ? patch.wish : view.wish;
       if (wish && next.visibleToPartner) next.wish = wish;
@@ -64,7 +71,7 @@ function LowTideBody({ onClose }: { onClose(): void }): ReactNode {
   return (
     <Stack gap={5}>
       <Switch label={S.ltSwitch} value={view.on} onChange={(on) => save({ on })} />
-      <ChipGroup<Span> label={S.ltHowLong} value={span}
+      <ChipGroup<Span> label={S.ltHowLong} value={span} hint={span === null && view.until ? S.ltUntil(dateLabel(view.until, 'long')) : undefined}
         options={[{ value: 'open', label: S.ltUntilISay }, { value: 'today', label: S.ltToday }, { value: 'three', label: S.lt3 }, { value: 'week', label: S.ltWeek }]}
         onChange={(s) => { setPicked(s); if (view.on) save({ on: true, until: spanUntil(s, today) }); }} />
       {view.on && (

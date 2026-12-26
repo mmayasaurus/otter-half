@@ -97,7 +97,7 @@ export const S = {
     quietOptions: { off: 'Off', hour: 'An hour', tomorrow: 'Until tomorrow', open: 'Until I say' },
     quietUntil: (time: string) => `Quiet until ${time}.`,
     mute: 'Otters keep their chirps to themselves', muteBody: 'Calls still show, without the sound.',
-    meanings: 'Call meanings', meaningsSub: 'What each one says between you two',
+    meanings: 'Call meanings', meaningsSub: 'What each call says',
     drawer: 'Kept drawer', empty: 'Empty my Kept drawer', emptyBody: 'Every note, coupon and kind word in it goes. Nothing in the pocket or the jar changes.',
     emptyTitle: 'Empty the whole drawer?', emptyYes: 'Empty it', emptied: 'The drawer is empty.',
   },

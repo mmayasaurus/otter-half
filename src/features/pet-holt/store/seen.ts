@@ -1,5 +1,6 @@
 // When I was last in the den, in a private document, and the stretches I was away for (spec 4.8).
 import { useEffect, useState } from 'react';
+import { getPref, setPref } from '@/core/prefs';
 import { connection, db, now } from '@/core/sdk';
 import { entryGap, type Away } from '../logic/flags';
 import type { MeDoc, MemberId } from '../types';
@@ -9,7 +10,10 @@ const MINE = 'pet-holt.me';
 /** A visit survives a quick unmount and remount (React's development double mount, a crash screen retry). */
 let visit: { of: MemberId; gaps: Away[]; ending: ReturnType<typeof setTimeout> | null } | null = null;
 
+/** A page that is being closed may not get its last write out, so this phone keeps the time as well. */
+const seenHere = (me: MemberId) => `pet-holt.seen.${me}`;
 const remember = (me: MemberId) => {
+  setPref(seenHere(me), now());
   void db.merge(MINE, me, { seenAt: now() }, { private: true }).catch((error: unknown) => console.warn('[pet-holt] the visit was not noted', error));
 };
 
@@ -19,9 +23,11 @@ const remember = (me: MemberId) => {
  */
 async function lastSeen(me: MemberId): Promise<number | null> {
   await db.load(MINE);
+  const here = getPref(seenHere(me), 0);
   const read = () => db.get<MeDoc>(MINE, me)?.data?.seenAt;
   const seen = read();
-  if (seen !== undefined) return seen;
+  if (seen !== undefined) return Math.max(seen, here);
+  if (here) return here;
   return await db.refresh(MINE) ? read() ?? 0 : null;
 }
 

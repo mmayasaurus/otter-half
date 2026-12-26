@@ -27,6 +27,10 @@ export function Tray({ options, c, chosen, hot, basicName, partnerHero, partnerD
     hold.current = null;
   };
   useEffect(() => drop, []);
+  // on a small phone the words about a move would cover the move
+  const root = useRef<HTMLDivElement>(null);
+  const use = chosen?.use;
+  useEffect(() => { if (use) root.current?.querySelector('[aria-pressed=true]')?.scrollIntoView?.({ block: 'nearest' }); }, [use]);
   const press = (e: PointerEvent<HTMLElement>): void => {
     drop();
     held.current = false;
@@ -45,7 +49,7 @@ export function Tray({ options, c, chosen, hot, basicName, partnerHero, partnerD
     : ['Rally', partnerDown ? (reasonOf(o) ?? say(T.rallyNote, { hero: partnerHero })) : say(T.rallyIdle)]);
   return (
     <div
-      className="flex flex-col gap-2 select-none" data-testid="tray" role="group" aria-label={say(T.moves)}
+      ref={root} className="flex flex-col gap-2 select-none" data-testid="tray" role="group" aria-label={say(T.moves)}
       onPointerDown={press} onPointerMove={slip} onPointerUp={drop} onPointerCancel={drop} onPointerLeave={drop} onContextMenu={(e) => e.preventDefault()}
       onClickCapture={(e) => { if (held.current) { held.current = false; e.stopPropagation(); } }}
     >

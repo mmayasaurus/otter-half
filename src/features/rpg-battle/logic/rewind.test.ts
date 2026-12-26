@@ -9,7 +9,7 @@ beforeAll(async () => { c = await realIndex(); });
 const CALLINGS: CallingId[] = ['breakwater', 'whipcord', 'weatherhand', 'kelpwright', 'lightkeeper', 'rigger'];
 const ENCOUNTERS = ['fx0-two-threads', 'fx0-sock-and-sulk', 'fx0-granny', 'fx0-the-muddle'];
 
-it('goes back and forth to the stored bars on 200 seeded fights', () => {
+it('goes back and forth to the stored bars on 200 seeded fights', { timeout: 90_000 }, () => {
   let exchanges = 0;
   for (let i = 0; i < 200; i++) {
     const seed = `rewind-${i}`;

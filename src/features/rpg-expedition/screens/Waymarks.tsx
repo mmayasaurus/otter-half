@@ -22,18 +22,21 @@ import { ALL_STAMPS, FIRST_STAMPS, Stamp, isStamp } from './stamps';
 const MORE_STAMPS = 'ch3';
 const draftKey = (road: Pick<Road, 'exp' | 'me'>, nodeId: string): string => `rpg-expedition.draft.${road.exp.id}.${nodeId}`;
 
-/** One note as a paper tag. Text of a folded one is never rendered, not even hidden. */
-export function MarkTag({ road, mark, where, children }: { road: Road; mark: WaymarkDoc; where?: string; children?: ReactNode }): JSX.Element {
+/**
+ * One note as a paper tag. Text of a folded one is never rendered, not even hidden. `shown`: its sheet is open. A sheet that
+ * slides away still draws what is in it, and a note that opens just then has been seen by nobody.
+ */
+export function MarkTag({ road, mark, shown, where, children }: { road: Road; mark: WaymarkDoc; shown: boolean; where?: string; children?: ReactNode }): JSX.Element {
   const { me, deps, exp } = road;
   const mine = mark.from === me;
   const open = isOpen(mark, me, reachedRow(exp));
   // looked at once: it unfolds here and the flag on the chart calms down
   const fresh = useRef(isUnread(mark, me));
   useEffect(() => {
-    if (!open || !isUnread(mark, me)) return;
+    if (!shown || !open || !isUnread(mark, me)) return;
     sfx.play('slide');
     readWaymark(deps, mark).catch(tellError);
-  }, [open, mark, me, deps]);
+  }, [shown, open, mark, me, deps]);
   const look = road.lookOf(mark.from);
   const who = mine ? say('mark.by.me') : say('mark.by', { name: road.nameOf(mark.from) });
   return (
@@ -110,7 +113,7 @@ export function MarkDesk({ road, node, onDone }: { road: Road; node: MapNode; on
 }
 
 /** The notes on one stop, each with what its reader may do. */
-export function MarksAt({ road, nodeId, onWrite }: { road: Road; nodeId: string; onWrite(): void }): JSX.Element | null {
+export function MarksAt({ road, nodeId, shown, onWrite }: { road: Road; nodeId: string; shown: boolean; onWrite(): void }): JSX.Element | null {
   const { me, deps } = road;
   const here = road.marks.filter((m) => m.nodeId === nodeId).sort((a, b) => a.at - b.at);
   if (!here.length) return null;
@@ -118,7 +121,7 @@ export function MarksAt({ road, nodeId, onWrite }: { road: Road; nodeId: string;
   return (
     <div className="flex flex-col gap-3">
       {here.map((m) => (
-        <MarkTag key={m.id} road={road} mark={m}>
+        <MarkTag key={m.id} road={road} mark={m} shown={shown}>
           <div className="flex flex-wrap gap-2">
             {m.from === me ? (
               <>
@@ -147,7 +150,7 @@ export function MarkList({ road, open, onClose, onNode }: { road: Road; open: bo
       {marks.length === 0 ? <EmptyState compact icon={<span className="text-adventure"><FlagIcon size={40} /></span>} title={say('mark.none.title')} body={say('mark.none.body')} /> : (
         <div className="flex flex-col gap-3 pb-2">
           {marks.map(({ m }) => (
-            <MarkTag key={m.id} road={road} mark={m} where={placeOf(road, m.nodeId)}>
+            <MarkTag key={m.id} road={road} mark={m} shown={open} where={placeOf(road, m.nodeId)}>
               {onNode && <div><Button size="sm" variant="ghost" onClick={() => onNode(m.nodeId)}>{say(m.from === road.me ? 'mark.change' : 'mark.reply')}</Button></div>}
             </MarkTag>
           ))}

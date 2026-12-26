@@ -1,7 +1,9 @@
-// Two phones: controls, a Rising Tide run sent over as a chase, the reveal, the shared well there and back with an undo
-// and a reload, and a Swell Duel round. Uses the thumb pads, which are real buttons.
+// Two phones: controls, a Rising Tide run sent over as a chase, the reveal, the shared well there and back with an undo,
+// a reload and a turn passed offline, and a Swell Duel round. Uses the thumb pads, which are real buttons.
 
-export const timeout = 420;
+export const timeout = 540;
+/** One step pulls the plug on purpose. */
+export const allowErrors = [/ERR_INTERNET_DISCONNECTED|WebSocket|Failed to load resource/];
 
 const WAIT = 20_000;
 const id = (page, name) => page.getByTestId(name);
@@ -61,11 +63,13 @@ async function placeOne(page, moves = []) {
   );
   await page.waitForTimeout(450);
 }
+/** A link followed inside the app: no page load. */
+const inApp = (page, path) => page.evaluate((to) => window.history.pushState(null, '', to), path);
 const myTurn = (page) => page.waitForFunction(
   () => document.querySelector('[data-testid="ts-turn"]')?.dataset.watching === 'false', null, { timeout: WAIT },
 );
 
-export default async function ({ a, b, shot, step, expect, open, reload }) {
+export default async function ({ a, b, shot, step, expect, open, goto, reload }) {
   const phones = b ? [a, b] : [a];
 
   await step('both switch to thumb pads and feel them at once', async () => {
@@ -83,6 +87,17 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
     await press(a, 'Drop');
     await landed;
     await shot('controls');
+  });
+
+  await step('Home reloaded, then straight into a run; the run reloaded, then the lobby', async () => {
+    await goto(a, '/');
+    await reload(a);
+    await inApp(a, '/f/arcade-tidestack/play/endless');
+    await playing(a);
+    await reload(a);
+    await see(a, 'ak-mode-endless');
+    await id(a, 'ak-mode-endless').tap();
+    await playing(a);
   });
 
   await step('the lobby', async () => {
@@ -202,6 +217,23 @@ export default async function ({ a, b, shot, step, expect, open, reload }) {
     await myTurn(a);
     expect(await phase(a)).toBe('falling');
     await shot('well-back');
+  });
+
+  await step('A passes with no connection and walks off; the turn sails from Home', async () => {
+    await a.context().setOffline(true);
+    await placeOne(a, ['Move left', 'Move left']);
+    await placeOne(a, ['Move right', 'Move right']);
+    await placeOne(a);
+    await see(a, 'ts-pass');
+    await a.waitForTimeout(700);
+    await id(a, 'ts-pass').tap();
+    await expect(id(a, 'ts-turn')).toContainText('Saved on this phone');
+    await shot('well-offline');
+    await inApp(a, '/');
+    await expect(id(a, 'ts-turn')).toHaveCount(0);
+    await a.context().setOffline(false);
+    await see(b, 'ts-turn', 40_000);
+    await shot('well-sailed');
   });
 
   await step('Swell Duel: both ready up, same start, one side washes over', async () => {

@@ -1,12 +1,13 @@
 // The side column: NEXT, the pocket, the bag tray, the tide gauge, the incoming rail and the echo well.
 
-import { drawPlankCell, drawWater } from '@/kits/arcade-board-kit';
+import { drawWater } from '@/kits/arcade-board-kit';
 import { COPY } from '../content';
 import { BAG_KINDS, TONES, footprint, toneOf, type PieceKind } from '../pieces';
 import { COLS } from '../rules';
 import type { SwellEntry } from '../swell';
 import { screenRowY, type Box, type Scene } from './layout';
 import { MINI_ROWS, drawMini } from './mini';
+import { drawPlank } from './plank';
 import type { Colors, Look, Picture } from './well';
 
 const FEET = new Map<PieceKind, { cells: Array<[number, number]>; w: number; h: number }>();
@@ -33,7 +34,7 @@ export function drawKind(ctx: CanvasRenderingContext2D, kind: PieceKind, cx: num
   const y0 = cy + (f.h * cell) / 2;
   const tone = TONES[toneOf(kind)] || 'pale';
   for (let i = 0; i < f.cells.length; i++) {
-    drawPlankCell(ctx, x0 + f.cells[i][0] * cell, y0 - (f.cells[i][1] + 1) * cell, cell, tone, alpha < 1 ? { alpha } : undefined);
+    drawPlank(ctx, x0 + f.cells[i][0] * cell, y0 - (f.cells[i][1] + 1) * cell, cell, tone, false, alpha);
   }
 }
 
@@ -80,6 +81,11 @@ function drawBag(ctx: CanvasRenderingContext2D, box: Box, pic: Picture, c: Color
   }
 }
 
+// Boxes for one frame's arithmetic, filled again each time.
+const tube: Box = { x: 0, y: 0, w: 0, h: 0 };
+const water: Box = { x: 0, y: 0, w: 0, h: 0 };
+const hole: Box = { x: 0, y: 0, w: 0, h: 0 };
+
 function drawGauge(ctx: CanvasRenderingContext2D, box: Box, pic: Picture, c: Colors, look: Look, timeMs: number): void {
   ctx.fillStyle = c.surface;
   ctx.strokeStyle = c.line;
@@ -89,7 +95,10 @@ function drawGauge(ctx: CanvasRenderingContext2D, box: Box, pic: Picture, c: Col
   ctx.fill();
   ctx.stroke();
   const wobble = pic.gaugeWarn && !look.calm ? Math.sin(timeMs / 70) * 1.2 : 0;
-  const tube: Box = { x: box.x + box.w * 0.18 + wobble, y: box.y + 7, w: 14, h: box.h - 14 };
+  tube.x = box.x + box.w * 0.18 + wobble;
+  tube.y = box.y + 7;
+  tube.w = 14;
+  tube.h = box.h - 14;
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(tube.x, tube.y, tube.w, tube.h, 7);
@@ -98,7 +107,11 @@ function drawGauge(ctx: CanvasRenderingContext2D, box: Box, pic: Picture, c: Col
   ctx.save();
   ctx.clip();
   const fill = Math.max(3, tube.h * pic.gauge);
-  drawWater(ctx, { x: tube.x, y: tube.y + tube.h - fill, w: tube.w, h: fill }, timeMs);
+  water.x = tube.x;
+  water.y = tube.y + tube.h - fill;
+  water.w = tube.w;
+  water.h = fill;
+  drawWater(ctx, water, timeMs);
   ctx.restore();
   // The water has drawn paths of its own by now.
   ctx.beginPath();
@@ -158,21 +171,20 @@ export function drawRail(
   }
 }
 
-export function drawSide(ctx: CanvasRenderingContext2D, scene: Scene, pic: Picture, c: Colors, look: Look, timeMs: number): void {
-  // NEXT
-  const nextTop = panel(ctx, scene.next, c, COPY.next, look);
-  const cx = scene.next.x + scene.next.w / 2;
+function drawNext(ctx: CanvasRenderingContext2D, box: Box, slot: number, pic: Picture, c: Colors, look: Look): void {
+  const nextTop = panel(ctx, box, c, COPY.next, look);
+  const cx = box.x + box.w / 2;
   for (let i = 0; i < pic.nextCount; i++) {
     const kind = pic.next[i];
     if (!kind) break;
     const owner = pic.nextOwners?.[i];
     const dot = owner ? 9 : 0; // room for whose piece it is
-    const cell = Math.min((scene.next.w - 14 - dot) / 4, (scene.slot - 8) / 2) * (i === 0 ? 1 : 0.88);
-    const cy = nextTop + scene.slot * (i + 0.5);
+    const cell = Math.min((box.w - 14 - dot) / 4, (slot - 8) / 2) * (i === 0 ? 1 : 0.88);
+    const cy = nextTop + slot * (i + 0.5);
     drawKind(ctx, kind, cx + dot / 2, cy, cell, i === 0 ? 1 : 0.9);
     if (owner) {
       ctx.beginPath();
-      ctx.arc(scene.next.x + 8, cy, 4, 0, Math.PI * 2);
+      ctx.arc(box.x + 8, cy, 4, 0, Math.PI * 2);
       ctx.fillStyle = owner;
       ctx.fill();
       ctx.lineWidth = 1.5;
@@ -180,10 +192,18 @@ export function drawSide(ctx: CanvasRenderingContext2D, scene: Scene, pic: Pictu
       ctx.stroke();
     }
   }
+}
+
+export function drawSide(ctx: CanvasRenderingContext2D, scene: Scene, pic: Picture, c: Colors, look: Look, timeMs: number): void {
+  if (scene.next) drawNext(ctx, scene.next, scene.slot, pic, c, look);
 
   // Pocket
   const pocketTop = panel(ctx, scene.pocket, c, COPY.pocket, look);
-  const box = { x: scene.pocket.x + 6, y: pocketTop + 1, w: scene.pocket.w - 12, h: scene.pocket.y + scene.pocket.h - pocketTop - 7 };
+  const box = hole;
+  box.x = scene.pocket.x + 6;
+  box.y = pocketTop + 1;
+  box.w = scene.pocket.w - 12;
+  box.h = scene.pocket.y + scene.pocket.h - pocketTop - 7;
   ctx.beginPath();
   ctx.roundRect(box.x, box.y, box.w, box.h, 9);
   ctx.fillStyle = c['surface-2'];

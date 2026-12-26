@@ -19,7 +19,7 @@ the other end, the shared settings and the four ceremonies. Spec: `docs/specs/rp
 | `strings.ts` | every word, linted by `strings.test.ts` |
 | `Home.tsx` and the blocks, `FirstRun.tsx`, `Ceremonies.tsx`, `SettingsBlock.tsx`, `Widget.tsx` (+ lazy `WidgetBody.tsx`) | screens |
 | `keepsakes.ts` | Keystones and number lines, data only |
-| `dev.tsx` | dev builds only: `/kit`, `/art`, `/dev/seed` (a ready-made Tender), `/dev/walk` (plays stops without their screens) |
+| `dev.tsx` | dev builds only: `/kit`, `/art`, `/dev/seed` (a ready-made Tender), `/dev/walk` (plays stops without their screens), `/dev/home` (the home card and today line) |
 
 ## Shared contract
 
@@ -51,6 +51,11 @@ missing document counts as `false` and `'embers'`. The Kettle goes as deep as th
 - Dabble's third aside says "inside a barrel" and the open-table line says "as drafts": the lint bans "behind" and "them".
 - `recapView` takes `label(id)` for any content id, not only `skillName`.
 - Two Keystones of spec 6.7 (fish, meals) wait for the features that count them.
+
+## Checks
+
+`node scripts/check.mjs rpg-hub` (unit tests) and `node scripts/play.mjs rpg-hub` (two phones; add `--theme dark --w 360`). The scenario goes
+through the real doors of `rpg-story` and `rpg-expedition`; the stops themselves are played on `/dev/walk`.
 
 ## Known gaps
 

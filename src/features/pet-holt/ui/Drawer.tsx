@@ -1,5 +1,5 @@
 // The inventory drawer: what is not on show, ready to be dragged or tapped into the room (spec 3.3).
-import { useMemo, useState, type PointerEvent } from 'react';
+import { memo, useMemo, useState, type PointerEvent } from 'react';
 import { Chip, Tabs } from '@/core/ui';
 import { ItemArt } from '@/kits/pet-goods-kit';
 import { S, ZONE_HOME } from '../content/strings';
@@ -39,7 +39,8 @@ function stacks(pieces: readonly DenPiece[]): Stack[] {
   return [...out.values()];
 }
 
-export function Drawer({ room, tab, chip, onTab, onChip, onPick, onGrab, onHint, picked, dragging }: DrawerProps) {
+/** Memoised: a drag asks the room to draw at every new cell, and the drawer has nothing to add to that. */
+export const Drawer = memo(function Drawer({ room, tab, chip, onTab, onChip, onPick, onGrab, onHint, picked, dragging }: DrawerProps) {
   const den = useDen();
   const mine = useMemo(() => drawerPieces(den.state, 'mine', den.me.id), [den.state, den.me.id]);
   const chest = useMemo(() => drawerPieces(den.state, 'chest', den.me.id), [den.state, den.me.id]);
@@ -96,5 +97,4 @@ export function Drawer({ room, tab, chip, onTab, onChip, onPick, onGrab, onHint,
       )}
     </>
   );
-}
-
+});

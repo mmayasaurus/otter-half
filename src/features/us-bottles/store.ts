@@ -61,10 +61,14 @@ export async function send(o: { title: string; body: string; path: string; key: 
 }
 
 const busyNotices = new Set<string>();
-/** Runs `work` once ever per slot, across my devices. The inbox forgets an item as soon as the reader clears it. */
+/** Runs `work` once ever per slot, across my devices. The inbox forgets an item as soon as the reader clears it.
+ *  My id is part of the mark's: a day or a capsule is the same slot for both of us, and the server refuses a private
+ *  document whose id my partner has already used. */
 export async function noticeOnce(slot: string, work: () => Promise<void>): Promise<boolean> {
-  const id = `n.${slot}`;
-  if (busyNotices.has(id) || !session.get().partner) return false;
+  const { me, partner } = session.get();
+  if (!me || !partner) return false;
+  const id = `n.${slot}.${me.id}`;
+  if (busyNotices.has(id)) return false;
   busyNotices.add(id);
   try {
     await db.load(MARKS);

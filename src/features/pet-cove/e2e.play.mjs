@@ -1,6 +1,6 @@
 // Two phones, one Cove (spec 10.19): A founds it, does first run and leaves a keepsake; B arrives later, opens it,
 // breathes and paddles off; both see two rings and two Pearls; a paddle comes home; evening, morning, a reload.
-export const timeout = 840;
+export const timeout = 900;
 
 const SLOW = { timeout: 30_000 };
 const NOTE = 'Saved you the warm side of the kelp.';
@@ -19,6 +19,7 @@ const careToday = (page) => page.evaluate(async () => {
 const byButton = (page, name) => page.getByRole('button', { name }).first();
 
 const nameField = (page) => page.getByRole('textbox', { name: 'Name' });
+const careToast = (page) => page.locator('.ck-fluff');
 const tucked = (page) => page.locator('[data-tucked]');
 
 /** Five minutes is a long wait for a test: this paddle is due home in a few seconds instead. */
@@ -42,6 +43,8 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await byButton(a, 'Hello, Mossy').click();
     await expect(a.locator('[data-tiny-card="sip"]')).toBeVisible(SLOW);
     await shot('02-tiny');
+    await open(a, '/'); // closed half-way: the Cove takes up the thread where it was left
+    await expect(a.locator('[data-tiny-card="sip"]')).toBeVisible(SLOW);
   });
 
   await step('A has a sip of something and sees the paddle-off', async () => {
@@ -51,6 +54,7 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await away;
     await shot('03-paddle-off');
     await expect(a.locator('[data-beat="gone"]')).toBeVisible(SLOW);
+    await expect(careToast(a)).toHaveCount(0); // it would cover the two buttons; the Float shows it
     await shot('04-ring-stays');
     const care = await careToday(a);
     expect(care).toHaveLength(1);
@@ -66,7 +70,8 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await shot('05-keepsake');
     await byButton(a, 'Leave it').click();
     await expect(slot(a, 'me')).toHaveAttribute('data-state', 'out', SLOW);
-    await expect(a.getByText(/First paddle · back in/)).toBeVisible(SLOW);
+    await expect(a.getByText(/First paddle · back in [1-5] min/)).toBeVisible(SLOW);
+    await expect(careToast(a)).toBeVisible(SLOW);
     await shot('06-float-a');
   });
 
@@ -131,6 +136,8 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await reload(b);
     await byButton(b, 'See what came home').click();
     await expect(b.locator('[data-sheet="back"]')).toBeVisible(SLOW);
+    await reload(b); // the sheet is a route: a cold open on it waits for the story instead of saying there is none
+    await expect(byButton(b, 'Keep it')).toBeVisible(SLOW);
     await b.waitForTimeout(500);
     await shot('13-back-sheet');
     await byButton(b, 'Keep it').click();
@@ -143,6 +150,24 @@ export default async function play({ a, b, pair, shot, step, expect, open, reloa
     await expect(a.locator('[data-sheet="back"]')).toBeHidden(SLOW);
     await a.waitForTimeout(600); // the sheet's own steps back are over before the next cold open
     await expect(slot(a, 'me')).toHaveAttribute('data-state', 'home', SLOW);
+  });
+
+  await step('A real voyage comes home: news for its owner, plain home for the other phone', async () => {
+    await b.evaluate(async () => {
+      const { now } = await import('/src/core/sdk/index.ts');
+      const { setWhereabouts } = await import('/src/kits/pet-cove-kit/index.ts');
+      await setWhereabouts({ state: 'voyage', until: now() + 9000, label: 'Mussel Steps' });
+    });
+    await expect(slot(a, 'partner')).toHaveAttribute('data-state', 'out', SLOW);
+    await expect(slot(b, 'me')).toHaveAttribute('data-state', 'back', SLOW);
+    await expect(slot(a, 'partner')).toHaveAttribute('data-state', 'home', SLOW);
+    expect(await a.locator('body').innerText()).not.toMatch(/something for you/i);
+    await b.waitForTimeout(1500);
+    await shot('13b-voyage-back');
+    await slot(b, 'me').click();
+    await expect.poll(() => new URL(b.url()).pathname, SLOW).toMatch(/^\/f\/pet-voyages/);
+    await open(b, '/');
+    await expect(slot(b, 'me')).toHaveAttribute('data-state', 'home', SLOW);
   });
 
   await step('Evening: A holds a paw alone and is wrapped in kelp', async () => {

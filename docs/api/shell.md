@@ -108,6 +108,8 @@ All three are optional manifest fields, rendered by the built-in screens (types 
 
 - `showsConnection: true` in the manifest: your screens say themselves when the phone is offline, and the shell's strip
   stays away while the feature is open.
+- `atStart()` runs once, a few seconds after sign-in, wherever the app opened: for work left over from a time without signal.
+  `atStart: () => import('./outbox').then((m) => m.send())` keeps the first download small.
 - `todayItem()` is a **hook**, called once per render in a component of its own. Return
   `{ label, icon, link, state, order }` or `null`. States: `open`, `done`, `saved-for-partner`. Lower `order` first.
 - `quickActions`: pills on Home ("Add to a list"). At most two per feature and six in all, most recently used first.

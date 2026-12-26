@@ -13,7 +13,7 @@ left open, no history of skies: please keep it that way.
 | Squeeze: live holds, paw prints, tap-to-hold, keyboard | `Squeeze`, `PawPad`, `useHold` |
 | Good Tide: share, self-celebration, curious reply, the rest of the story, shelf | `WinNew`, `WinDetail`, `Shelf`, `Trophy` |
 | Home card | `Widget` |
-| Rules, all pure and tested | `delivery`, `ripples`, `squeeze`, `sky`, `wins`, `catalog`, `anims` |
+| Rules, all pure and tested | `delivery`, `ripples`, `squeeze`, `sky`, `wins`, `text`, `catalog`, `anims` |
 | Every write | `actions` |
 
 Routes: `/`, `/ripple/:id`, `/look`, `/custom/:slot`, `/sky`, `/settings`, `/squeeze`, `/print/:id`, `/win/new`,
@@ -22,6 +22,10 @@ Pond stays mounted beneath them.
 
 Data: exactly the collections of spec section 5. `us-ripples.squeezes` is the only compare-and-set write.
 `seen.<memberId>` is a private document: the other phone never receives it.
+
+**Never delete a ripple or a print somebody may still answer.** `merge` creates a missing document, so an answer from a
+phone that was offline would come back as a document with nothing but the answer in it. Taking back therefore sets
+`takenBack`; every selector skips such documents and the weekly prune removes them, along with any broken ones.
 
 ## Checks
 
@@ -44,6 +48,14 @@ node scripts/play.mjs us-ripples
 - **The Home card does not mark a ripple as landed.** It still plays its arrival on the next visit to the Pond.
 - **The Home card's quick answer is "Squeeze" for a hug, a miss-you or a proud-of-you, and "Wave back" for the rest.**
   Kinds whose first answer is "Tell me more" would leave Home for Chat; the full row of answers is one tap away.
+- **"Take back" marks the document instead of deleting it** (`takenBack`, see Data above). The words are cleared and
+  the photo is removed at once. The same goes for paw prints taken back or washed out. A print that was pressed offline
+  before the news arrived still says so to its owner.
+- **An answer that comes after the ripple drifted** (the wave at the bundle) can be opened by its sender for a day, and
+  the ripple is then kept for a week after the answer. Its notification leads to the Pond, which always shows the answer.
+- **Keeping a photo needs a connection**: only the Raft knows whether the sender has taken it back.
+- **What follows a hold (leave a print, the summary) sits in the footer**, so it is on screen on a short phone.
+- **Only new trophies on the newest plank drop in**; a longer absence does not set the whole shelf bouncing.
 - **A win's celebration replays once on the sharer's phone** using one extra private key, `wo:<winId>`.
 
 ## Known gaps

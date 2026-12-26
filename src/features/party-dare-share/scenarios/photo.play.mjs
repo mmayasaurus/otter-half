@@ -45,7 +45,7 @@ export default async function (ctx) {
     await expect(btn(b, 'Save to my phone')).toBeVisible();
     await shot('photo-open', { only: 'b' });
     await btn(b, 'Remove photo').first().click();
-    await btn(b.getByRole('dialog').last(), 'Remove photo').click();
+    await btn(b.getByRole('alertdialog'), 'Remove photo').click();
     for (const p of [a, b]) await expect(p.getByText('Photo removed.')).toBeVisible();
   });
 

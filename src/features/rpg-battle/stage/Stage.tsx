@@ -20,6 +20,8 @@ export interface StageProps {
   preview: Record<string, { min: number; max: number }>;
   look: { uid: string; name: string } | null;
   beat: Beat | null;
+  /** `close` while a round is played, `far` when it is over and the page is about something else. */
+  shot: 'close' | 'wide' | 'far';
   entering: boolean; cheering: boolean; waving: boolean;
   onFoe(uid: string, at: HTMLElement): void; onHero(seat: Seat): void; onSky(): void;
   labels: Record<string, string>;
@@ -27,27 +29,28 @@ export interface StageProps {
 }
 
 const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, n));
-/** The height of the stage follows the phone; the figures follow the stage. */
-function useStageHeight(): number {
-  const read = (): number => clamp(Math.round(window.innerHeight * 0.3), 168, 260);
-  const [h, setH] = useState(read);
+/** The height of the stage follows the phone, and the figures follow the stage. It steps closer while a round is played. */
+function useStageHeight(shot: StageProps['shot']): number {
+  const [phone, setPhone] = useState(() => window.innerHeight);
   useEffect(() => {
-    const on = (): void => setH(read());
+    const on = (): void => setPhone(window.innerHeight);
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
-  return h;
+  if (shot === 'close') return clamp(Math.round(phone * 0.42), 200, 360);
+  if (shot === 'far') return clamp(Math.round(phone * 0.2), 132, 180);
+  return clamp(Math.round(phone * 0.3), 168, 260);
 }
 
 export function Stage(p: StageProps): JSX.Element {
   const { state: s, c, beat, names } = p;
-  const height = useStageHeight();
+  const height = useStageHeight(p.shot);
   const foes = foesOf(s);
   const snarl = foes.find((u) => u.kind === 'snarl');
   const small = foes.filter((u) => u !== snarl);
   const plate = 40;
-  const size = snarl ? 56 : small.length <= 2 ? Math.min(84, height - plate - 26) : small.length === 3 ? Math.min(72, height / 2 - plate + 6) : Math.min(62, height / 2 - plate + 6);
-  const heroSize = Math.min(96, Math.round(height * 0.42));
+  const size = snarl ? 56 : small.length <= 2 ? Math.min(p.shot === 'close' ? 104 : 84, height - plate - 26) : small.length === 3 ? Math.min(72, height / 2 - plate + 6) : Math.min(62, height / 2 - plate + 6);
+  const heroSize = Math.min(112, Math.round(height * 0.38));
   const weather = s.weather ? c.get<WeatherDef>('weather', s.weather) : undefined;
   const region = c.get<{ conditionId?: Id }>('region', p.regionId);
   const day = region?.conditionId ? c.get<ConditionDef>('condition', region.conditionId) : undefined;
@@ -114,7 +117,7 @@ export function Stage(p: StageProps): JSX.Element {
       )}
       <div className="rpgb-heroes">{hero('b')}{hero('a')}</div>
       <div className={cx('rpgb-foes', small.length > 2 && !snarl && 'rpgb-foes--grid')} data-n={small.length}>
-        {snarl && spot(snarl, 0, Math.min(220, Math.round((height - 34) * 1.3333)))}
+        {snarl && spot(snarl, 0, Math.min(p.shot === 'close' ? 260 : 220, Math.round((height - 78) * 1.3333)))}
         {small.map((u, i) => spot(u, i, size))}
       </div>
       {beat?.round !== undefined && <span key={beat.round} className="rpgb-round" aria-hidden="true">{say(T.round, { n: beat.round })}</span>}

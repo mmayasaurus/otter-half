@@ -191,8 +191,8 @@ export const STRINGS = {
   // the festival
   festival: 'Mooring Festival', festivalAt: 'The party at {region}', leave: 'Leave the party', toastTo: 'To {hero}', toastLabel: 'Your toast', toastHint: 'One line. Oona reads it out.',
   justCup: 'Just raise a cup', toastSend: 'Hand it to Oona', toastIn: 'Oona has it, and is clearing a throat for it.', toastEdit: 'Change it', toastTheirs: '{partner} has written one. Oona is keeping it folded.',
-  toastRead: 'Hear the toasts', toastFrom: 'From {hero}', cupOnly: 'A cup, raised.', hearAgain: 'Hear it again',
-  starTitle: 'Name a star', starIntro: 'There is a new star over {region}. It would like a name.', starLabel: 'A name for it', starSuggest: 'Suggest something', starOffer: 'Offer it',
+  toastRead: 'Hear the toasts', toastBoth: 'Two toasts', toastFrom: 'From {hero}', cupOnly: 'A cup, raised.', hearAgain: 'Hear it again',
+  starTitle: 'Name a star', starSettled: 'A new star', starIntro: 'There is a new star over {region}. It would like a name.', starLabel: 'A name for it', starSuggest: 'Suggest something', starOffer: 'Offer it',
   starMine: 'Offered. {partner} can say yes, or counter.', starTheirs: '{partner} offers', starYes: 'That is the one', starCounter: 'Counter', starHat: 'Both in the hat',
   starShine: 'Let it shine', starDone: 'It is called {star}.', starChange: 'Change it', starBad: 'A name needs a letter or a number in it.', legendTitle: 'Name a legend', bunkTitle: 'Name the spare bunk',
   kettleStay: 'Stay for the Kettle', kettleSub: 'It is on, and there are two cups out.', stillOpen: 'Still open at the party', partyDone: 'Every cup is raised and the star has a name.',

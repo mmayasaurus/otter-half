@@ -19,7 +19,8 @@ export function Arrive(): ReactNode {
   const scene = useScene();
   const [open, setOpen] = useState(false);
   const wrapped = welcomeWaiting(cove, me.id);
-  const next = (): void => nav.go(firstRun.state === 'new' || firstRun.state === 'skipped' ? '/first/meet' : firstRoute(firstRun, role));
+  const met = firstRun.state !== 'new' && firstRun.state !== 'skipped'; // they said hello before the Cove was founded
+  const next = (): void => nav.go(met ? firstRoute(firstRun, role) : '/first/meet?arrived=1');
   const untie = (): void => { haptics.tap(); setOpen(true); };
   return (
     <>
@@ -33,7 +34,7 @@ export function Arrive(): ReactNode {
         <h2 className="m-0 text-2xl leading-snug">{S.arriveLine(partnerName)}</h2>
         <p role="status" className="m-0 text-ink-2">{wrapped ? S.arriveParcel : S.arriveOpened}</p>
         {wrapped && <Button block variant="secondary" icon="🎁" onClick={untie}>{S.untieHint}</Button>}
-        <Button block size="lg" onClick={next}>{S.meetCta}</Button>
+        <Button block size="lg" onClick={next}>{met ? S.tinyOn : S.meetCta}</Button>
       </Stack>
       <PocketSheet giftId={open ? 'welcome' : ''} open={open} onClose={() => setOpen(false)} />
     </>

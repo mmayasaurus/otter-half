@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NEW_FIRST_RUN, canLeaveWelcome, claimWelcome, firstRoute, firstRunPatch, firstRunReducer, leaveWelcome,
+  NEW_FIRST_RUN, canLeaveWelcome, claimWelcome, firstRoute, firstRunPatch, firstRunReducer, helloRoute, leaveWelcome,
   needsFirstRun, roleOf, welcomeCandidates, welcomeWaiting,
 } from './firstRun';
 import type { FirstEvent } from './firstRun';
@@ -78,10 +78,18 @@ describe('firstRunReducer', () => {
 });
 
 describe('routes', () => {
-  it('sends only a brand-new person into first run', () => {
+  it('keeps a person in first run until their otter has paddled off, or they skip', () => {
     expect(needsFirstRun(undefined)).toBe(true);
-    expect(needsFirstRun({ state: 'new' })).toBe(true);
-    for (const state of ['met', 'tiny-done', 'paddling', 'returned', 'done', 'skipped'] as const) expect(needsFirstRun({ state })).toBe(false);
+    for (const state of ['new', 'met', 'tiny-done'] as const) expect(needsFirstRun({ state })).toBe(true);
+    for (const state of ['paddling', 'returned', 'done', 'skipped'] as const) expect(needsFirstRun({ state })).toBe(false);
+  });
+  it('shows the arrival once to someone whose partner founded the Cove a moment before', () => {
+    const met: FirstRun = { state: 'met' };
+    const theirs = { theirs: true, parcelWaiting: true, arrived: false };
+    expect(helloRoute(met, theirs)).toBe('/first/arrive');
+    expect(helloRoute(met, { ...theirs, arrived: true })).toBe('/first/tiny');
+    expect(helloRoute(met, { ...theirs, parcelWaiting: false })).toBe('/first/tiny');
+    expect(helloRoute(met, { theirs: false, parcelWaiting: false, arrived: false })).toBe('/first/tiny');
   });
   it('maps a state to its step', () => {
     expect(firstRoute(undefined, 'founder')).toBe('/first/meet');

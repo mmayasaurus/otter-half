@@ -116,7 +116,7 @@ export function View(p: ViewProps<DotsState, DotsMove, DotsEvent>): ReactElement
 
   return (
     <div className="flex w-full flex-col items-center" data-still={still || undefined} style={{ ['--db-pace' as string]: pace }}>
-      <div className="relative" style={{ width: `min(calc(100% - 32px), calc(var(--table-view-h, 100dvh) - ${RESERVE}px))` }} data-dots={shown.boxes.map((b) => b ?? '-').join('')}>
+      <div className="relative" style={{ width: `min(calc(100% - 32px), calc(var(--table-view-h, 100dvh) - ${RESERVE}px))` }} data-go={p.interactive} data-dots={shown.boxes.map((b) => b ?? '-').join('')}>
         <EdgeGrid
           rows={n} cols={n} edges={shown.edges} boxes={shown.boxes} last={shown.last} names={p.names} label={TEXT.grid(n)} reserve={RESERVE}
           ghost={idea?.t === 'line' ? idea.line : null} ghostSide={thinker} onSettled={runs.settled} speed={speed}

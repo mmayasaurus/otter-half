@@ -9,6 +9,7 @@ import { useOurNumbers } from '../hooks';
 import { labelFor, pickTiles, type NumberKey, type NumberRow } from '../numbers';
 import { CONTRACTS, NUMBER_SOURCES, useInstalled, useLoaded } from '../platform';
 import { figure } from '../words';
+import { FunFact } from './FunFact';
 import { useCountUp } from './useCountUp';
 
 /** Counts the questions both have answered, once the page has painted. Renders nothing. */
@@ -47,6 +48,7 @@ export function NumbersGrid(): ReactElement | null {
       action={tiles.length > 0 ? <Button size="sm" variant="ghost" onClick={() => nav.go('/numbers')}>{COPY.numbers.all}</Button> : undefined}
     >
       {probe}
+      {ready ? <FunFact values={values} /> : null}
       {tiles.length === 0 ? (
         <Card variant="flat" tone="together" className="flex flex-col items-start gap-3">
           <p className="text-ink-2">{COPY.numbers.empty}</p>

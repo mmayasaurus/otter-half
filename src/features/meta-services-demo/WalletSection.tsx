@@ -1,18 +1,11 @@
 import { useState } from 'react';
 import { OfflineError, newId, useMe, usePartner } from '@/core/sdk';
 import { rewards, useDailyRoom, useLedger, useRewardGranted, useWallet } from '@/core/services';
-import type { GrantReceipt } from '@/core/services';
 import { Button, Card, Currency, ListRow, ProgressBar, Row, Section, Stack } from '@/core/ui';
 import { FEATURE } from './ids';
+import { grantLine } from './words';
 
 const BOTTLE = `${FEATURE}:bottle`;
-
-function describe(receipt: GrantReceipt): string {
-  if (receipt.duplicate) return 'Already collected, once is enough';
-  if (receipt.queued) return 'Saved for when you are back online';
-  if (receipt.capped && receipt.shells === 0 && receipt.pearls === 0) return 'Your shells are resting until morning';
-  return `Collected ${receipt.shells} Shells and ${receipt.pearls} ${receipt.pearls === 1 ? 'Pearl' : 'Pearls'}`;
-}
 
 export function WalletSection() {
   const wallet = useWallet();
@@ -32,7 +25,7 @@ export function WalletSection() {
   });
 
   const grant = async (request: { reason: string; shells?: number; pearls?: number; key?: string }): Promise<void> => {
-    setLast(describe(await rewards.grant({ feature: FEATURE, ...request })));
+    setLast(grantLine(await rewards.grant({ feature: FEATURE, ...request })));
   };
   /** Spending and undoing need the server; say so kindly when it is out of reach. */
   const online = async (run: () => Promise<string>): Promise<void> => {

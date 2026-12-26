@@ -11,7 +11,7 @@ import { fittingSpots, snap } from '../logic/fit';
 import { columnOf, isPlaced, piecesIn, type DrawerTab } from '../logic/pieces';
 import { ROOMS, fixtureOfSlot, hasZone, isLane } from '../logic/rooms';
 import { roomIsFull, useDen } from '../store/den';
-import type { RoomKey, SpotReason } from '../types';
+import type { DenPiece, RoomKey, SpotReason } from '../types';
 import { Drawer, type ZoneChip } from '../ui/Drawer';
 import { Earth } from '../ui/RoomArt';
 import { landHere } from '../store/gestures';
@@ -162,6 +162,18 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
   });
   const { view, grab } = drag;
   const grabInRoom = useCallback((id: string, event: PointerEvent<HTMLElement>) => grab(id, 'room', event), [grab]);
+  const grabInDrawer = useCallback((id: string, event: PointerEvent<HTMLElement>) => grab(id, 'drawer', event), [grab]);
+  const pick = (piece: DenPiece) => {
+    if (drag.justDragged()) return;
+    const full = isLane(piece.def.zone) && roomIsFull(den.state, room);
+    const reason = !hasZone(ROOMS[room], piece.def.zone) ? 'zone-not-here' : den.canLift(piece.id, room) ?? (full ? 'room-full' : null);
+    if (reason && !(reason === 'not-yours' || reason === 'room-full')) { setHint(den.hintFor(reason, piece, room)); return; }
+    if (reason) setHint(den.hintFor(reason, piece, room));
+    if (reason !== 'room-full') setPaw(piece.id);
+  };
+  const pickRef = useRef(pick);
+  useLayoutEffect(() => { pickRef.current = pick; });
+  const onPick = useCallback((piece: DenPiece) => pickRef.current(piece), []);
   const dragged = view ? den.state.pieces.get(view.id) : undefined;
   const complaint: SpotReason | undefined = view?.snap && !view.snap.ok ? view.snap.reason : undefined;
 
@@ -204,8 +216,8 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
       footer={edit ? undefined : arrangeable ? (
         <div className="flex gap-2">
           <Button block icon={PencilRuler} onClick={() => arrange()}>{S.footer.arrange}</Button>
-          <Button variant="secondary" icon={BookMarked} onClick={() => nav.go(`/plans/${which}`)}>{S.footer.plans}</Button>
-          <Button variant="ghost" icon={List} onClick={() => nav.go(`${here}?list=1`, { replace: true })}>{S.footer.list}</Button>
+          <Button variant="secondary" className="shrink-0 whitespace-nowrap" icon={BookMarked} onClick={() => nav.go(`/plans/${which}`)}>{S.footer.plans}</Button>
+          <Button variant="ghost" className="shrink-0 whitespace-nowrap px-3" icon={List} onClick={() => nav.go(`${here}?list=1`, { replace: true })}>{S.footer.list}</Button>
         </div>
       ) : <p className="py-2 text-center text-ink-2">{partner ? S.theirsToArrange(den.otterName(partner.id)) : S.spareNook}</p>}
     >
@@ -273,15 +285,8 @@ export function RoomScreen({ which, scene }: { which: Which; scene: Scene }) {
                 : (
                   <Drawer
                     room={room} tab={tab} chip={chip} onTab={setTab} onChip={setChip} onHint={setHint} picked={pawId} dragging={view?.id ?? null}
-                    onGrab={(id, event) => grab(id, 'drawer', event)}
-                    onPick={(piece) => {
-                      if (drag.justDragged()) return;
-                      const full = isLane(piece.def.zone) && roomIsFull(den.state, room);
-                      const reason = !hasZone(ROOMS[room], piece.def.zone) ? 'zone-not-here' : den.canLift(piece.id, room) ?? (full ? 'room-full' : null);
-                      if (reason && !(reason === 'not-yours' || reason === 'room-full')) { setHint(den.hintFor(reason, piece, room)); return; }
-                      if (reason) setHint(den.hintFor(reason, piece, room));
-                      if (reason !== 'room-full') setPaw(piece.id);
-                    }}
+                    onGrab={grabInDrawer}
+                    onPick={onPick}
                   />
                 )}
           </div>

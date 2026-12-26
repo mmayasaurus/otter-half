@@ -58,6 +58,11 @@ export interface FeatureManifest {
   quickActions?: QuickAction[];
   /** A React hook returning this feature's one line for "today" on the home screen, or null. Keep its imports tiny. */
   todayItem?: () => TodayItem | null;
+  /**
+   * Small housekeeping a few seconds after sign-in, wherever the app opened (send what could not be sent while
+   * offline). Once per start. Load the work lazily: everything the manifest imports is in the first download.
+   */
+  atStart?: () => void | Promise<void>;
   /** Optional settings block for this feature, rendered inside Settings. */
   settings?: Loader;
 }

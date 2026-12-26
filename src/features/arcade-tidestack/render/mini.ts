@@ -1,8 +1,9 @@
 // A small well: the echo beside a sprint, the partner's well in a duel, the shared well on the lobby.
 
-import { drawPlankCell, drawWater } from '@/kits/arcade-board-kit';
+import { drawWater } from '@/kits/arcade-board-kit';
 import { TONES, cellsOf, toneOf, type Piece } from '../pieces';
 import { CELL_COUNT, COLS, VISIBLE_ROWS } from '../rules';
+import { drawPlank } from './plank';
 import type { Colors } from './well';
 
 /** Mini wells show the 14 visible rows and one row of water bed. */
@@ -13,6 +14,8 @@ export interface MiniPicture {
   tide: number;
   piece: Piece | null;
 }
+
+const water = { x: 0, y: 0, w: 0, h: 0 };
 
 /** Draws at (x, y) with whole-pixel-friendly cells; the frame reaches 2 px outside. */
 export function drawMini(
@@ -31,18 +34,22 @@ export function drawMini(
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  const top = (row: number): number => y + (VISIBLE_ROWS - 1 - row - pic.tide) * cell;
+  const row0 = y + (VISIBLE_ROWS - 1 - pic.tide) * cell;
   const waterY = y + (VISIBLE_ROWS - pic.tide) * cell;
-  drawWater(ctx, { x, y: waterY, w, h: y + h - waterY }, timeMs);
+  water.x = x;
+  water.y = waterY;
+  water.w = w;
+  water.h = y + h - waterY;
+  drawWater(ctx, water, timeMs);
   for (let i = 0; i < CELL_COUNT; i++) {
     const tone = pic.cells[i];
-    if (tone) drawPlankCell(ctx, x + (i % COLS) * cell, top(Math.floor(i / COLS)), cell, TONES[tone] || 'pale');
+    if (tone) drawPlank(ctx, x + (i % COLS) * cell, row0 - Math.floor(i / COLS) * cell, cell, TONES[tone] || 'pale');
   }
   if (pic.piece) {
     const flat = cellsOf(pic.piece.kind, pic.piece.rot);
     const tone = TONES[toneOf(pic.piece.kind)] || 'pale';
     for (let i = 0; i < flat.length; i += 2) {
-      drawPlankCell(ctx, x + (pic.piece.x + flat[i]) * cell, top(pic.piece.y + flat[i + 1]), cell, tone);
+      drawPlank(ctx, x + (pic.piece.x + flat[i]) * cell, row0 - (pic.piece.y + flat[i + 1]) * cell, cell, tone);
     }
   }
   ctx.restore();

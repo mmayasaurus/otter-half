@@ -152,7 +152,7 @@ function Frame({ tab, profile, partner, partnerOtter, pieces, ready, matching, g
           </Card>
         )}
         {tab === 'about' && scene}
-        <div className={cx('wd-top', tab === 'coat' && 'wd-top-free')}>{tab !== 'about' && scene}{tabs}</div>
+        <div className={cx('wd-top', tab === 'coat' && 'wd-top-free', tab === 'about' && 'wd-top-under')}>{tab !== 'about' && scene}{tabs}</div>
         <TabPanel idPrefix={TAB_IDS} value={tab}>
           {tab === 'dress' && <DressTab profile={profile} pieces={pieces} ready={ready} slot={slot} partner={partner} partnerOtter={partnerOtter} />}
           {tab === 'coat' && <CoatTab profile={profile} focusName={focus === 'name'} />}

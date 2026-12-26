@@ -1,0 +1,126 @@
+/* Squid Ink's own look and motion. Everything is prefixed sq-. Sizes are in rem so the paper grows with the text. */
+
+.sq-paper { background-color: var(--oh-surface); }
+/* Written lines: a rule just under every baseline. Made for text-2xl. */
+.sq-ruled {
+  line-height: 2.6rem;
+  background-image: linear-gradient(var(--oh-line) 1px, transparent 1px);
+  background-size: 100% 2.6rem;
+  background-position: 0 2.1rem;
+}
+.sq-words { display: flex; flex-wrap: wrap; column-gap: 0.96rem; row-gap: 0.5rem; align-items: flex-end; }
+.sq-word { display: inline-flex; align-items: flex-end; }
+.sq-cell {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 1.375rem;
+  height: 2.125rem;
+  padding: 0 1px;
+}
+.sq-cell[data-layout='cipher'] { width: 1.5rem; height: 3rem; }
+.sq-cell[data-mark='true'] { width: auto; min-width: 0.5rem; }
+.sq-cell[data-layout='cipher'][data-mark='true'] { padding-bottom: 1.05rem; }
+.sq-glyph { font-family: var(--font-display); font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; }
+.sq-blank { width: calc(100% - 3px); height: 2.5px; border-radius: 2px; background: var(--oh-ink-3); flex: none; }
+.sq-cell[data-open='true'] .sq-blank { opacity: 0.25; }
+.sq-under { font-size: 0.8125rem; line-height: 1rem; font-weight: 700; color: var(--oh-ink-2); }
+.sq-cell[data-selected='true'] { border-radius: 0.375rem; background: var(--oh-select); outline: 2px solid var(--oh-select-ink); outline-offset: -1px; }
+.sq-cell[data-selected='true'] .sq-glyph,
+.sq-cell[data-selected='true'] .sq-under { color: var(--oh-select-ink); }
+.sq-cell[data-conflict='true']:not([data-selected='true']) { border-radius: 0.375rem; outline: 2px dashed var(--oh-warn); outline-offset: -2px; }
+.sq-dot { position: absolute; top: 0.125rem; right: 0.125rem; width: 0.3125rem; height: 0.3125rem; border-radius: 50%; background: currentColor; }
+.sq-break { font-size: 1rem; line-height: 1.75rem; color: var(--oh-ink-3); width: 1.25rem; text-align: center; }
+
+/* Ink wicks up inside a blank. */
+.sq-wick { animation: sq-wick 0.34s var(--ease-squish) both; animation-delay: calc(var(--sq-i, 0) * 1ms); }
+@keyframes sq-wick {
+  from { transform: translateY(65%) scaleY(0.3); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sq-drop { animation: sq-drop 0.22s ease-out both; animation-delay: calc(var(--sq-i, 0) * 1ms); }
+@keyframes sq-drop {
+  from { transform: translateY(-45%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sq-settle { animation: sq-settle 0.32s ease-out 1; }
+@keyframes sq-settle {
+  40% { transform: translateY(2px); }
+}
+
+/* The beach. */
+.sq-water { transition: transform 0.9s cubic-bezier(0.34, 1.4, 0.5, 1); }
+.sq-swell { animation: sq-swell 5s ease-in-out infinite alternate; }
+@keyframes sq-swell {
+  from { transform: translateX(-24px); }
+  to { transform: translateX(0); }
+}
+.sq-castle { transition: transform 0.7s ease-in 0.15s, opacity 0.7s ease-in; transform-box: fill-box; transform-origin: 50% 100%; }
+.sq-flag { animation: sq-flag 2.6s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 0 50%; }
+@keyframes sq-flag {
+  from { transform: skewY(-5deg) scaleX(1); }
+  to { transform: skewY(6deg) scaleX(0.93); }
+}
+.sq-rise { animation: sq-rise 0.55s var(--ease-squish) both; }
+@keyframes sq-rise {
+  from { transform: translateY(70%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+/* The squid. */
+.sq-bob { animation: sq-bob 4.5s ease-in-out infinite alternate; }
+@keyframes sq-bob {
+  from { transform: translateY(-2px); }
+  to { transform: translateY(3px); }
+}
+.sq-eyes { transition: transform 0.18s ease-out; }
+.sq-mood { animation: sq-mood 0.5s var(--ease-squish) 1; transform-box: fill-box; transform-origin: 50% 60%; }
+@keyframes sq-mood {
+  35% { transform: scale(1.12, 0.9); }
+}
+
+/* Ink over everything while a note leaves, or arrives, or clears. */
+.sq-flood { animation: sq-flood 0.55s ease-in both; transform-origin: 50% 100%; }
+@keyframes sq-flood {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+.sq-roll { animation: sq-roll 0.36s ease-in 0.5s both; }
+@keyframes sq-roll {
+  from { transform: none; opacity: 1; }
+  to { transform: translateY(-120%) rotate(-4deg); opacity: 0; }
+}
+.sq-blot { animation: sq-blot 0.6s ease-out both; pointer-events: none; }
+@keyframes sq-blot {
+  from { transform: scale(0.35); opacity: 0.95; }
+  50% { transform: scale(1.1); opacity: 0.8; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+.sq-drain { animation: sq-drain 0.9s ease-in both; pointer-events: none; }
+@keyframes sq-drain {
+  from { transform: none; opacity: 0.85; }
+  to { transform: translateY(105%); opacity: 0.6; }
+}
+.sq-develop { animation: sq-develop 0.6s ease-out both; }
+@keyframes sq-develop {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.sq-clam { animation: sq-clam 2.8s ease-in-out infinite; }
+@keyframes sq-clam {
+  0%, 70%, 100% { transform: rotate(0); }
+  76%, 88% { transform: rotate(-5deg); }
+  82%, 94% { transform: rotate(5deg); }
+}
+
+/* A note the tide kept has a wavy bottom edge until it has been read out. */
+.sq-wavy {
+  mask-image: linear-gradient(#000 0 0), var(--oh-wave);
+  mask-size: 100% calc(100% - 8px), 40px 8px;
+  mask-position: 0 0, 0 100%;
+  mask-repeat: no-repeat, repeat-x;
+}
+
+/* Reduced motion: the theme jumps every animation to its last frame and drops transitions, so nothing here needs a rule. */

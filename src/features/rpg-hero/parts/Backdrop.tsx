@@ -6,8 +6,8 @@ export function Backdrop({ children, className }: { children: ReactNode; classNa
   return (
     <div className={cx('relative isolate overflow-hidden bg-cove-soft', className)}>
       <svg aria-hidden className="absolute inset-0 -z-10 size-full" viewBox="0 0 400 168" preserveAspectRatio="xMidYMax slice">
-        <circle cx="318" cy="40" r="19" fill="var(--oh-shell-soft)" />
-        <g fill="var(--oh-surface)" opacity=".65">
+        <circle cx="318" cy="40" r="19" className="fill-shell-soft dark:fill-shell dark:opacity-70" />
+        <g className="fill-surface opacity-65 dark:fill-ink dark:opacity-15">
           <path d="M48 38c4-11 19-12 24-3 9-4 17 2 16 9H40c-3 0-2-6 8-6Z" />
           <path d="M214 24c3-7 13-8 17-2 6-2 11 1 11 6h-34c-2 0-2-4 6-4Z" />
         </g>

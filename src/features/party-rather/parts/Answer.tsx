@@ -2,9 +2,8 @@
 import { Check, Sparkles } from 'lucide-react';
 import { cx } from '@/core/ui';
 
-const SHORT = 34;
-/** A label short enough for a chip or a table row. */
-export function clip(text: string, max = SHORT): string {
+/** A label short enough for a table row. The options themselves are never cut. */
+export function clip(text: string, max: number): string {
   const chars = Array.from(text);
   return chars.length <= max ? text : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
 }
@@ -21,7 +20,7 @@ export function GuessChip(p: { about: string; guess: string; called: boolean }) 
   const Icon = p.called ? Check : Sparkles;
   return (
     <div className={cx('mt-3 rounded-[0.875rem] px-3 py-2 text-[0.8125rem] leading-snug text-ink', p.called ? 'bg-good-soft' : 'bg-pearl-soft')}>
-      <p className="[overflow-wrap:anywhere]">Guessed {p.about} would pick: <span className="font-bold">{clip(p.guess)}</span></p>
+      <p className="[overflow-wrap:anywhere]">Guessed {p.about} would pick: <span className="font-bold">{p.guess}</span></p>
       <p className="mt-1 flex items-center gap-1.5 font-extrabold">
         <Icon size={14} strokeWidth={3} aria-hidden="true" className={p.called ? 'text-good' : 'text-pearl'} />
         {p.called ? 'called it' : 'new discovery'}

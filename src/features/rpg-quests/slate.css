@@ -1,0 +1,53 @@
+/* Chalk, a wooden frame and one paper form. Colours are tokens; `oh-night` on the panel makes them the night ones in both themes. */
+.slate-frame {
+  position: relative; border-radius: 1.1rem; padding: 0.45rem;
+  background: linear-gradient(170deg, color-mix(in oklab, var(--oh-warn) 46%, var(--oh-surface-2)), color-mix(in oklab, var(--oh-warn) 30%, var(--oh-surface-2)));
+  box-shadow: 0 2px 0 color-mix(in oklab, var(--oh-warn) 22%, var(--oh-bg)), 0 8px 18px rgb(var(--oh-shadow-rgb) / 0.22);
+}
+.slate-board {
+  position: relative; border-radius: 0.75rem; color: var(--oh-ink);
+  background:
+    radial-gradient(60% 34% at 22% 18%, color-mix(in oklab, var(--oh-ink) 5%, transparent), transparent),
+    radial-gradient(48% 30% at 80% 74%, color-mix(in oklab, var(--oh-ink) 4%, transparent), transparent),
+    var(--oh-speckle), color-mix(in oklab, var(--oh-surface) 62%, var(--oh-bg));
+  box-shadow: inset 0 2px 7px rgb(var(--oh-shadow-rgb) / 0.55);
+}
+.slate-rule { border-top: 1.5px dashed color-mix(in oklab, var(--oh-ink) 20%, transparent); }
+.slate-tick { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.slate-tick[data-draw] { animation: slate-line 180ms ease-out var(--wait, 0ms) 1 both; }
+.slate-draw { stroke-dasharray: 1; animation: slate-line 420ms ease-out calc(var(--i) * 180ms) 1 both; }
+.slate-chalk { animation: slate-write 240ms linear var(--wait, 0ms) 1 both; }
+.slate-smudge {
+  position: absolute; width: 4.5rem; height: 2.2rem; translate: -50% -50%; pointer-events: none; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--oh-ink) 26%, transparent), transparent); animation: slate-smudge 2s ease-out 1 both;
+}
+.slate-squash { animation: slate-squash 180ms ease-out 1; }
+.slate-stamp {
+  display: inline-block; rotate: var(--tilt, -4deg); border: 3px solid currentColor; border-radius: 0.5rem; padding: 0.05rem 0.6rem;
+  font-family: var(--font-display); font-weight: 700; letter-spacing: 0.12em; animation: slate-drop 140ms cubic-bezier(0.5, 0, 0.9, 0.5) 1 both;
+}
+.slate-speck { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0; animation: slate-speck 380ms ease-in 120ms 1; }
+.slate-hop { animation: slate-hop 380ms cubic-bezier(0.3, 0.1, 0.4, 1) 100ms 1 both; }
+.slate-pennant { transform-origin: 12% 8%; animation: slate-sway 3s ease-in-out infinite alternate; }
+.slate-tight { transform-origin: 16px 11px; animation: slate-tight 320ms ease-out 1; }
+.slate-paper {
+  position: relative; border-radius: 0.35rem 0.35rem 0.9rem 0.35rem; rotate: -0.6deg;
+  background: repeating-linear-gradient(transparent 0 1.55rem, color-mix(in oklab, var(--oh-line) 60%, transparent) 1.55rem calc(1.55rem + 1px)) 0 2.6rem no-repeat, var(--oh-surface);
+  box-shadow: 0 1px 0 var(--oh-line), 0 7px 16px rgb(var(--oh-shadow-rgb) / 0.16);
+}
+.slate-pin { position: absolute; top: -0.4rem; left: 50%; width: 0.95rem; height: 0.95rem; border-radius: 50%; background: var(--oh-accent); box-shadow: inset -2px -2px 0 rgb(var(--oh-shadow-rgb) / 0.2), 0 2px 3px rgb(var(--oh-shadow-rgb) / 0.35); }
+
+@keyframes slate-tight { 0% { transform: scale(1.5); } 60% { transform: scale(0.86); } 100% { transform: none; } }
+@keyframes slate-line { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes slate-write { from { clip-path: inset(-6px 100% -6px 0); } to { clip-path: inset(-6px -6px -6px 0); } }
+@keyframes slate-smudge { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes slate-squash { 0%, 100% { transform: scaleY(1); } 35% { transform: scaleY(0.96); } }
+@keyframes slate-drop { from { transform: translate(26px, -44px) scale(1.3); opacity: 0; } 35% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes slate-speck { from { transform: none; opacity: 0.9; } to { transform: translate(var(--dx), 30px); opacity: 0; } }
+@keyframes slate-hop { 0% { transform: translateY(8px) scale(0.7); opacity: 0; } 30% { transform: none; opacity: 1; } 65% { transform: none; opacity: 1; } 100% { transform: translateY(-46px); opacity: 0; } }
+@keyframes slate-sway { from { transform: rotate(-1.5deg); } to { transform: rotate(1.5deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .slate-chalk, .slate-tick[data-draw], .slate-draw, .slate-squash, .slate-stamp, .slate-hop, .slate-pennant, .slate-smudge { animation: none; }
+  .slate-speck { display: none; }
+}

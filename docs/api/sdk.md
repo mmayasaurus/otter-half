@@ -46,7 +46,7 @@ export function Items() {
 
 | Kind | Names |
 | --- | --- |
-| Documents | `db`, `newId`, `now`, `onSyncError`, `LIMITS` |
+| Documents | `db`, `newId`, `idTime`, `now`, `onSyncError`, `LIMITS` |
 | Hooks | `useCollection`, `useDoc`, `useSession`, `useMe`, `usePartner`, `useMembers`, `useSpace`, `useConnection`, `usePresence`, `useChannel` |
 | Realtime | `channel`, `setPresence`, `setPresenceRoute`, `setPresenceArea`, `setForeground` and `request` (for `meta-push` only: a feature never calls the API itself), `presence`, `connection` |
 | Images | `blobs` |
@@ -78,6 +78,7 @@ db.batch(ops): Promise<void>
 db.subscribe(coll, cb): () => void                 // local change listener. Does not load: call db.load too
 db.flush(): Promise<void>                          // every queued write confirmed. Offline it waits: never block UI on it
 newId(): string                                    // 18 chars, sortable by time, same order on both phones
+idTime(id): number                                 // when newId() made it (ms); NaN for any other id
 now(): number                                      // server-synchronised epoch ms
 ```
 

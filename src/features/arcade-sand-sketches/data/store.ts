@@ -1,5 +1,5 @@
 // Every read and write of the module, apart from once-only settling (settle.ts) and live extras (live.ts).
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { link } from '@/core/nav';
 import { ConflictError, OfflineError, db, newId, now, useCollection, useDoc, useMe, usePartner, useSpace, type Doc, type Member } from '@/core/sdk';
 import { notify, stats } from '@/core/services';
@@ -15,6 +15,7 @@ import {
   C, LEDGER_ID, boardDone, boardId, boardLabel, boardNoteKey, boardSize, giftNoteKey, giftPuzzle, solveId, workId,
   type BoardDoc, type BoardMode, type BoardSource, type DraftDoc, type GiftDoc, type LedgerDoc, type SolveDoc, type WorkDoc, type WorkKey,
 } from './model';
+import { noteSave, readStash, whileClosing } from './stash';
 
 export class Unchanged extends Error {}
 
@@ -69,16 +70,19 @@ export function useWorkLoading(): boolean {
 }
 
 export function saveWork(memberId: string, doc: WorkDoc): void {
-  later(db.set<WorkDoc>(C.work, workId(memberId, doc.key), doc, { private: true }));
+  const id = workId(memberId, doc.key);
+  noteSave({ coll: C.work, id, data: doc });
+  later(db.set<WorkDoc>(C.work, id, doc, { private: true }));
 }
 export function dropWork(memberId: string, key: WorkKey): void {
   const id = workId(memberId, key);
+  noteSave(null);
   if (db.get(C.work, id)) later(db.del(C.work, id));
 }
 
 /**
  * Saves the first change at once and then at most every two seconds, and whatever is left when the screen closes or
- * the app is put away: a write that only starts while the page is being torn down may never reach the phone's storage.
+ * the app is put away.
  * `save(null)` forgets anything that is still waiting.
  */
 export function useDebouncedSave<T>(write: (value: T) => void): { save: (value: T | null) => void; flush: () => void } {
@@ -101,18 +105,31 @@ export function useDebouncedSave<T>(write: (value: T) => void): { save: (value: 
     turn();
   }, [flush]);
   useEffect(() => {
-    const hidden = (): void => { if (document.visibilityState === 'hidden') flush(); };
+    const leave = (): void => whileClosing(flush);
+    const hidden = (): void => { if (document.visibilityState === 'hidden') leave(); };
     document.addEventListener('visibilitychange', hidden);
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', leave);
     return () => {
       document.removeEventListener('visibilitychange', hidden);
-      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pagehide', leave);
       if (pause.current) clearTimeout(pause.current);
       pause.current = null;
       flush();
     };
   }, [flush]);
   return { save, flush };
+}
+
+/** True once strokes left behind by a page that was closed in a hurry are back in place. Screens wait for it. */
+export function useRescue(memberId: string): boolean {
+  const [ready, setReady] = useState(() => !readStash(memberId));
+  useEffect(() => {
+    const left = ready ? null : readStash(memberId);
+    if (left) later(db.set(left.coll, left.id, left.data, { private: true }));
+    noteSave(null);
+    setReady(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return ready;
 }
 
 // ---------------------------------------------------------------- solves
@@ -247,9 +264,12 @@ export function useDraft(): { draft: DraftDoc | undefined; loading: boolean } {
 }
 export function saveDraft(memberId: string, draft: DraftDoc): void {
   const { prompt, ...rest } = draft;
-  later(db.set<DraftDoc>(C.drafts, memberId, { ...rest, ...(prompt ? { prompt } : {}), updatedAt: now() }, { private: true }));
+  const data: DraftDoc = { ...rest, ...(prompt ? { prompt } : {}), updatedAt: now() };
+  noteSave({ coll: C.drafts, id: memberId, data });
+  later(db.set<DraftDoc>(C.drafts, memberId, data, { private: true }));
 }
 export function dropDraft(memberId: string): void {
+  noteSave(null);
   if (db.get(C.drafts, memberId)) later(db.del(C.drafts, memberId));
 }
 

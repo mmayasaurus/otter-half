@@ -16,8 +16,8 @@ export function IntentTag({ intent, target, tight }: { intent: FoeIntent; target
   const word = intent.tell === 'windup' ? say(T.windingUp) : intent.name;
   return (
     <span className="rpgb-tag" data-tell={intent.tell} data-firm={intent.firm || undefined} data-tight={tight || undefined}>
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{GLYPH[intent.tell]}</svg>
-      <span className="truncate">{word}</span>
+      <svg width="12" height="12" className="flex-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">{GLYPH[intent.tell]}</svg>
+      <span className="max-w-full truncate">{word}</span>
       {target && <span className="flex-none">→ {target}</span>}
       {!intent.firm && <span className="flex-none font-semibold">{say(T.likely)}</span>}
     </span>

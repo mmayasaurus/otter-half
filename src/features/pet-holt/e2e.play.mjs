@@ -164,8 +164,14 @@ export default async function ({ a, b, shot, step, expect, reload, goto, allowEr
     const [prize] = shared;
     const before = await placement(a, prize.id);
     const on = (page) => room(page, 'commons').locator(`[data-piece="${prize.id}"]`);
-    const x = before.x > 5 ? before.x - 2 : before.x + 2;
-    await carry(a, on(a), 'commons', prize, x, before.y ?? 0);
+    // the crate decides what kind of piece this is, so the den's own rules pick another spot for it
+    const next = await a.evaluate(async ({ def, from }) => {
+      const { fittingSpots } = await import('/src/features/pet-holt/logic/fit.ts');
+      const { ROOMS } = await import('/src/features/pet-holt/logic/rooms.ts');
+      return fittingSpots(ROOMS.commons, { def }, []).filter((s) => s.x !== from.x && s.x >= 3 && s.x <= 6).sort((p, q) => Math.abs((p.y ?? 0) - (from.y ?? 0)) - Math.abs((q.y ?? 0) - (from.y ?? 0)))[0];
+    }, { def: prize, from: before });
+    const { x } = next;
+    await carry(a, on(a), 'commons', prize, x, next.y ?? 0);
     await expect(a.getByTestId('fits')).toBeVisible(slow);
     await expect(on(b)).toHaveAttribute('data-held', '', slow);
     await shot('partner-hold');

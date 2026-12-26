@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Clock3, MessageCircle } from 'lucide-react';
 import { useNav } from '@/core/nav';
-import { blobs, now } from '@/core/sdk';
+import { blobs, now, useConnection } from '@/core/sdk';
 import { Button, Card, OtterAvatar, Sheet, cx, promptDialog, toast } from '@/core/ui';
 import { SyncWave, useIsKept } from '@/kits/us-common-kit';
 import { answerRipple, canChat, keepPhoto, openChat, setNote, takeBack } from './actions';
@@ -35,17 +35,29 @@ export function statusLine(r: Ripple, partnerName: string, at: number): string {
   return COPY.statusLive;
 }
 
-export async function askForWords(id: string, current?: string): Promise<void> {
+export async function askForWords(me: string, id: string, current?: string): Promise<void> {
   const words = await promptDialog({ title: COPY.addWords, label: 'Your words', initialValue: current ?? '', maxLength: NOTE_MAX, confirmLabel: 'Add', required: false });
-  if (words !== null && words !== undefined) setNote(id, words);
+  if (words !== null && words !== undefined && !setNote(me, id, words)) toast(COPY.wordsLate, { key: 'us-ripples.pace' });
 }
 
 export function Photo({ r, name }: { r: Ripple; name: string }): ReactElement | null {
   const [open, setOpen] = useState(false);
   const [lost, setLost] = useState(false);
+  const { online } = useConnection();
+  // A photo that failed without a signal gets another go by itself as soon as there is one.
+  useEffect(() => {
+    if (online) setLost(false);
+  }, [online]);
   if (!r.photo) return null;
   const alt = r.note ?? `Photo from ${name}`;
-  if (lost) return <p className="rounded-control bg-surface-2 p-4 text-center text-sm text-ink-2">This photo needs a connection to load.</p>;
+  if (lost) {
+    return (
+      <div className="flex flex-col items-center gap-1 rounded-control bg-surface-2 p-4 text-center text-sm text-ink-2">
+        <p>{online ? COPY.photoLost : COPY.photoOffline}</p>
+        <Button size="sm" variant="ghost" onClick={() => setLost(false)}>Try again</Button>
+      </div>
+    );
+  }
   return (
     <>
       <button type="button" aria-label={`Open photo: ${alt}`} className="block w-full overflow-hidden rounded-control bg-surface-2" onClick={() => setOpen(true)}>
@@ -148,7 +160,7 @@ function SenderActions({ row }: { row: Row<Ripple> }): ReactElement {
   const { me } = useRaft();
   return (
     <div className="flex flex-wrap gap-2">
-      <Button size="sm" variant="secondary" onClick={() => void askForWords(row.id, row.data.note)}>{row.data.note ? 'Change the words' : COPY.addWords}</Button>
+      <Button size="sm" variant="secondary" onClick={() => void askForWords(me.id, row.id, row.data.note)}>{row.data.note ? 'Change the words' : COPY.addWords}</Button>
       <Button size="sm" variant="ghost" onClick={() => { if (takeBack(row, me)) toast(COPY.tookBack); }}>{COPY.takeBack}</Button>
     </div>
   );
@@ -158,7 +170,8 @@ function KeepPhoto({ row }: { row: Row<Ripple> }): ReactElement {
   const kept = useIsKept(rippleRef(row.id, row.data)) || row.data.kept === true;
   if (kept) return <p className="text-sm font-bold text-ink-2">🪵 {COPY.keptPhoto}</p>;
   const onKeep = async (): Promise<void> => {
-    if (!(await keepPhoto(row))) toast('That photo could not be kept just now.', { tone: 'warn' });
+    const result = await keepPhoto(row);
+    if (result !== 'kept') toast(result === 'offline' ? COPY.keepOffline : COPY.keepFailed, { tone: 'warn', key: 'us-ripples.keep' });
   };
   return <div><Button size="sm" variant="ghost" icon="🪵" onClick={() => void onKeep()}>{COPY.keepPhoto}</Button></div>;
 }

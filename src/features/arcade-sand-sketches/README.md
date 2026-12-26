@@ -22,7 +22,8 @@ Also a home-screen `Widget`, and `?mode=`, `?daily=` and `?challenge=` links.
 - `data/settle.ts` finishes boards, gifts and pages exactly once, from whichever phone gets there, also after a lost
   connection. `App.tsx` mounts its sweeper.
 - `data/store.ts` holds every other read and write. `useDebouncedSave` writes the first change at once and then at
-  most every two seconds, because a write that starts while the page is being closed can be lost.
+  most every two seconds. A save made while the page is closing is also noted in `localStorage` (`data/stash.ts`),
+  because the browser may drop the real write; `useRescue` puts it back at the next start.
 - `board/SketchBoard.tsx` draws the grains on a canvas; clue numbers and controls are ordinary elements.
 - In development `window.__ss` offers `fill`, `peek` and `draw` for the two-phone scenario. Production has none of it.
 
@@ -36,11 +37,6 @@ Changing the order of random draws in `logic/pattern.ts` changes every seed: rai
 - Leaving a free Tide Pattern after ten seconds asks the kit's question about an unsaved score, although the attempt
   is kept. The kit's `saved` prop would also drop the line saying a comfort change counts from the next dip, which is true here.
 - Files are grouped a little differently from the suggestion in 11.2 (`ui/`, `editor/`, `screens/`).
-
-## Known gaps
-
-- A page that is killed outright (a hard reload, not the back button or switching apps) can lose the last two seconds of
-  solo strokes: the browser drops a write that starts while the page is closing.
 
 ## Later
 

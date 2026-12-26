@@ -7,13 +7,14 @@ import { toast } from '@/core/ui';
 import { celebrate, haptics, sfx } from '@/core/fx';
 import { rewards, useInbox, useWallet, type RewardEvent } from '@/core/services';
 import { useLiveNow } from '@/core/live/now';
-import { getFeature, useShellRoute } from '@/core/registry';
+import { getFeature, useFeatures, useShellRoute } from '@/core/registry';
 import { go } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
 import { gainText, grantNews, walletGain, type WalletLike } from '../logic/home';
 import { isShowing, safeLink } from '../logic/inbox';
 import { WAVE_CHANNEL } from '../home/wave';
 import { UNSEEN, levelKnown, placeToShare, presenceAt } from '../logic/places';
+import { START_DELAY_MS, runStarters } from '../logic/start';
 import { sentence } from '../parts/common';
 
 /**
@@ -217,6 +218,21 @@ function useWaves(): void {
   });
 }
 
+/** `atStart` of every feature, once for each person signing in. */
+function useStarters(): void {
+  const me = useMe().id;
+  const { features, loading } = useFeatures();
+  const ranFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (loading || ranFor.current === me) return;
+    const timer = setTimeout(() => {
+      ranFor.current = me;
+      void runStarters(features);
+    }, START_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [me, features, loading]);
+}
+
 export function Watchers(): null {
   // A kit that owns the inbox or the purse also owns their ambient toasts (docs/api/shell.md).
   const kitInbox = useShellRoute('/inbox').match !== null;
@@ -227,5 +243,6 @@ export function Watchers(): null {
   useRewardFeedback(kitEconomy);
   usePartnerArrival();
   useWaves();
+  useStarters();
   return null;
 }

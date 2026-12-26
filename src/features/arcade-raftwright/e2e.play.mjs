@@ -242,27 +242,38 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await lay(a);
   });
 
-  await step('A plays Deck of 20: three bundles with taps, one with a drag', async () => {
+  await step('A plays Deck of 20: two bundles with taps, one with a mouse, one with a thumb', async () => {
     await open(a, '/play/deck20');
     await board(a);
-    for (let i = 0; i < 3; i++) await lay(a);
-    const move = await best(a);
-    const from = await tid(a, `rw-slot-${move.slot}`).boundingBox();
-    const [x, y] = await cell(a, move.col, move.row);
-    const { w, h, size } = await a.evaluate(async ([file, code]) => {
-      const { bundle } = await import(file);
-      const p = window.__raftwright.cellPoint(0, 0);
-      const q = window.__raftwright.cellPoint(1, 0);
-      return { w: bundle(code).w, h: bundle(code).h, size: q.x - p.x };
-    }, [BUNDLES, move.code]);
-    // A mouse carries the bundle right on the pointer: bottom edge at the pointer, centred.
-    const to = [x + ((w - 1) * size) / 2, y + (h - 0.5) * size];
-    await a.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    for (let i = 0; i < 2; i++) await lay(a);
+    /** Where to pick the best move up, and where to let it go: its bottom edge sits `lift` px above the pointer. */
+    const route = async (lift) => {
+      const move = await best(a);
+      const box = await tid(a, `rw-slot-${move.slot}`).boundingBox();
+      const [x, y] = await cell(a, move.col, move.row);
+      const { w, h, size } = await a.evaluate(async ([file, code]) => {
+        const { bundle } = await import(file);
+        return { w: bundle(code).w, h: bundle(code).h, size: window.__raftwright.cellPoint(1, 0).x - window.__raftwright.cellPoint(0, 0).x };
+      }, [BUNDLES, move.code]);
+      return { from: [box.x + box.width / 2, box.y + box.height / 2], to: [x + ((w - 1) * size) / 2, y + (h - 0.5) * size + lift] };
+    };
+    const mouse = await route(0);
+    await a.mouse.move(...mouse.from);
     await a.mouse.down();
-    await a.mouse.move(from.x + from.width / 2, from.y - 30, { steps: 4 });
-    await a.mouse.move(...to, { steps: 8 });
+    await a.mouse.move(...mouse.to, { steps: 8 });
     await shot('drag', { only: 'a' });
     await a.mouse.up();
+    await expect.poll(async () => (await state(a)).placed).toBe(3);
+    // A thumb hides what is under it, so the bundle floats 48 px above.
+    const thumb = await route(48);
+    const cdp = await a.context().newCDPSession(a);
+    const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at[0], y: at[1] }] : [] });
+    await touch('touchStart', thumb.from);
+    for (let i = 1; i <= 8; i++) await touch('touchMove', thumb.from.map((from, k) => from + ((thumb.to[k] - from) * i) / 8));
+    await a.waitForTimeout(150);
+    await shot('drag-thumb', { only: 'a' });
+    await touch('touchEnd');
+    await cdp.detach();
     await expect.poll(async () => (await state(a)).placed).toBe(4);
     await expect(tid(a, 'rw-count')).toHaveText('4 / 20');
   });
@@ -392,8 +403,16 @@ export default async function ({ a, b, pair, shot, step, expect, open, reload, a
     await open(b, '/');
     await tid(b, 'ak-mode-endless').click();
     await board(b);
-    await leave(b);
+    await tid(b, 'ak-pause').click();
+    const button = b.getByRole('button', { name: 'Leave', exact: true });
+    await expect(button).toBeVisible();
+    await b.waitForTimeout(500); // the sheet has come to rest
+    const box = await button.boundingBox();
+    // A double tap is still one step back.
+    for (let i = 0; i < 2; i++) await b.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
     await expect(tid(b, 'ak-lobby')).toBeVisible();
+    await b.waitForTimeout(800);
+    expect(path(b)).toBe('/');
     expect(await b.evaluate(() => window.history.state?.ohDepth ?? 0)).toBe(0);
     // A cold link has nothing to step back to: the lobby takes the game's place.
     await open(b, '/fleet');

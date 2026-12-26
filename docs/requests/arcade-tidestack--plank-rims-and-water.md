@@ -1,0 +1,30 @@
+# Planks that sink into the board, and a gradient per frame
+
+To: owner of `arcade-board-kit`. From: `arcade-tidestack`. No API change needed for either.
+
+## 1. Rims for the tones that match the ground
+
+**Why.** Plank faces have the same colours in both themes. Measured contrast of the face against what it stands on:
+
+| Tone | Ground | Contrast |
+|---|---|---|
+| tar | night sand / night surface | 1.2 / 1.3 |
+| russet | night sand | 2.8 |
+| pale | day sand | 1.2 |
+| pearl | day sand | 1.1 |
+
+Tar pieces in NEXT and tar rows in the well were close to invisible at night.
+
+**What.** `drawPlankCell` could paint a thin rim (about 5% of the cell) for these four, by theme, as `GHOST_EDGES`
+already does for the landing preview. Colours that reach 3:1 on sand and on both surfaces: night tar `#A3958D`, night
+russet `#DD8A62`, day pale `#8C6D34`, day pearl `#7F6F98`.
+
+**Until then** Tidestack strokes that rim itself after each cell (`render/plank.ts`), so the kit's sprite cache does not
+cover it. The wrapper can go when the kit paints it.
+
+## 2. `drawWater` makes a gradient on every call
+
+**Why.** A well, its tide gauge and an echo well are three calls, so three new gradients in every frame. Tidestack's own
+drawing no longer makes objects per frame; this is what is left.
+
+**What.** Keep the last few gradients by context, `y`, `h` and theme, or fill from a cached strip.

@@ -20,6 +20,37 @@ const RECORD_SIZE = new Uint8Array([0, 0, 0x10, 0]);
 // ---- VAPID -----------------------------------------------------------------------------------------------
 
 const jwts = new Map<string, { value: string; exp: number }>();
+const SIGN = { name: 'ECDSA', hash: 'SHA-256' } as const;
+
+function signingKey({ kty, crv, d, x, y }: VapidKeys['privateJwk']): Promise<CryptoKey> {
+  return crypto.subtle.importKey('jwk', { kty: kty ?? 'EC', crv: crv ?? 'P-256', d, x, y } as JsonWebKey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+}
+
+const pairs = new Map<string, Promise<boolean>>();
+
+/**
+ * Whether what the private half signs is what the public half verifies. The two are entered in separate steps, and every
+ * push service would refuse a mixed-up pair. Looked at once: settings do not change while a Worker runs.
+ */
+export function isPair(keys: VapidKeys): Promise<boolean> {
+  const name = `${keys.publicKey}|${JSON.stringify(keys.privateJwk)}`;
+  let answer = pairs.get(name);
+  if (!answer) {
+    answer = (async () => {
+      const probe = utf8('otter-half');
+      const signature = await crypto.subtle.sign(SIGN, await signingKey(keys.privateJwk), probe);
+      const point = fromB64u(keys.publicKey);
+      return point !== null && crypto.subtle.verify(SIGN, await crypto.subtle.importKey('raw', point, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), signature, probe);
+    })()
+      .catch(() => false)
+      .then((ok) => {
+        if (!ok) console.error(JSON.stringify({ level: 'error', where: 'push', message: 'VAPID_PUBLIC_KEY and VAPID_PRIVATE_JWK are not a pair: push stays off' }));
+        return ok;
+      });
+    pairs.set(name, answer);
+  }
+  return answer;
+}
 
 /** The Authorization header for one push service. The same token is reused until an hour before it expires. */
 export async function vapidAuthorization(endpoint: string, keys: VapidKeys, nowSec: number): Promise<string> {
@@ -31,10 +62,8 @@ export async function vapidAuthorization(endpoint: string, keys: VapidKeys, nowS
   const exp = Math.floor(nowSec) + PUSH_CONFIG.jwt.lifeSec;
   const part = (value: unknown): string => toB64u(utf8(JSON.stringify(value)));
   const unsigned = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({ aud, exp, sub: keys.subject })}`;
-  const { kty, crv, d, x, y } = keys.privateJwk;
-  const key = await crypto.subtle.importKey('jwk', { kty: kty ?? 'EC', crv: crv ?? 'P-256', d, x, y } as JsonWebKey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   // WebCrypto signs as raw r || s, which is exactly what a JWT carries.
-  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, utf8(unsigned));
+  const signature = await crypto.subtle.sign(SIGN, await signingKey(keys.privateJwk), utf8(unsigned));
   const value = `vapid t=${unsigned}.${toB64u(new Uint8Array(signature))}, k=${keys.publicKey}`;
   jwts.set(cacheKey, { value, exp });
   return value;
@@ -120,11 +149,12 @@ export async function sendPushDetailed(
     return { status: UNUSABLE_KEYS, retryAfterMs: null };
   }
   const send: Fetcher = env.fetcher ?? ((url, init) => fetch(url, init));
+  const signal = AbortSignal.timeout(PUSH_CONFIG.fetchTimeoutMs);
   try {
     // Never follow a redirect: the endpoint was checked against the list of real push services, its target was not.
-    const res = await send(sub.endpoint, { method: 'POST', headers, body, redirect: 'manual', signal: AbortSignal.timeout(PUSH_CONFIG.fetchTimeoutMs) });
+    const res = await send(sub.endpoint, { method: 'POST', headers, body, redirect: 'manual', signal });
     return { status: res.status, retryAfterMs: retryAfterMs(res.headers.get('Retry-After'), env.nowMs) };
   } catch {
-    return { status: 0, retryAfterMs: null };
+    return { status: 0, retryAfterMs: null, ...(signal.aborted ? { timedOut: true } : {}) };
   }
 }

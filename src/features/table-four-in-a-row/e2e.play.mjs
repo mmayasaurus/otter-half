@@ -152,7 +152,9 @@ async function together(kit) {
     const seen = await two.evaluate(() => window.__seen);
     log('catch-up frames', JSON.stringify(seen));
     expect(seen.join()).not.toContain('6.0'); // the disc that was taken back is nobody's business
-    if (seen[0].startsWith('|')) expect(seen).toContain('|0'); // hovered over column 1 before it fell
+    const still = await two.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (still) expect(seen).not.toContain('|0'); // it is simply there
+    else if (seen[0].startsWith('|')) expect(seen).toContain('|0'); // hovered over column 1 before it fell
     await shot('caught-up', only(two));
   });
 

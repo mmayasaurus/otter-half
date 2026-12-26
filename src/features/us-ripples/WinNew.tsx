@@ -72,13 +72,14 @@ function Celebration({ id, win, partnerName }: { id: string; win: Win; partnerNa
         </div>
       )}
     >
-      <Water className="grid h-52 place-items-end justify-center pb-4"><Performer member={me} side="left" size={132} playing={playing} mood="excited" /></Water>
-      <div className="flex flex-col items-center gap-4 px-6 pb-8 pt-6 text-center">
+      <Water className="grid h-[clamp(11rem,30dvh,18rem)] place-items-end justify-center pb-4"><Performer member={me} side="left" size={148} playing={playing} mood="excited" /></Water>
+      <div className="flex flex-1 flex-col items-center gap-4 px-6 pb-8 pt-6 text-center">
         <h2 className="font-display text-2xl font-semibold leading-tight text-ink" role="status">{selfLine(win.size, id, rng)}</h2>
         <motion.div initial={reduced ? { opacity: 0 } : { y: -60, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={reduced ? { duration: 0.2 } : { type: 'spring', stiffness: 260, damping: 14, delay: 0.35 }}>
-          <Trophy size={win.size} variant={win.trophy} px={104} />
+          <Trophy size={win.size} variant={win.trophy} px={132} />
         </motion.div>
-        <p className="font-display text-lg text-ink [overflow-wrap:anywhere]">“{win.text}”</p>
+        <div aria-hidden="true" className="-mt-4 h-2.5 w-44 rounded-pill bg-line-strong/60 shadow-card" />
+        <p className="font-display text-xl leading-snug text-ink [overflow-wrap:anywhere]">“{win.text}”</p>
         <p className="text-ink-2">{fill(COPY.onTheShelf, { name: partnerName })}</p>
       </div>
     </Screen>

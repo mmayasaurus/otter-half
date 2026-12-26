@@ -1,0 +1,36 @@
+// Film night: moods and kinds, never a title, a person or a series.
+// Ids are permanent: hidden cards and past picks point at them. Retire a card with `retired: true`, never renumber.
+import type { DeckCard } from '../types';
+
+export const FILM: DeckCard[] = [
+  { id: 'film-001', title: "Heist, please", emoji: '💎', hint: "A plan, a crew, a problem." },
+  { id: 'film-002', title: "Cry on purpose", emoji: '😭', hint: "Tissues within reach." },
+  { id: 'film-003', title: "Old and black-and-white", emoji: '🎞️', hint: "Everyone talks fast and wears hats." },
+  { id: 'film-004', title: "Animals are fine throughout", emoji: '🐕', hint: "Nothing happens to the dog." },
+  { id: 'film-005', title: "Subtitles tonight", emoji: '💬', hint: "Phones down. You have to look." },
+  { id: 'film-006', title: "So bad it's good", emoji: '🍿', hint: "Commentary encouraged." },
+  { id: 'film-007', title: "Under ninety minutes", emoji: '⏱️', hint: "In bed by a sensible hour." },
+  { id: 'film-008', title: "Rewatch an old friend", emoji: '🧸', hint: "You both know every line." },
+  { id: 'film-009', title: "Space, but quiet", emoji: '🪐', hint: "Long corridors, big windows, one odd noise." },
+  { id: 'film-010', title: "Two people talking", emoji: '☕', hint: "One long walk and a lot of feelings." },
+  { id: 'film-011', title: "A mystery with suspects", emoji: '🔍', hint: "Accuse someone in the first ten minutes." },
+  { id: 'film-012', title: "Properly scary", emoji: '👻', hint: "Lights off, one blanket, no solo kitchen trips." },
+  { id: 'film-013', title: "Scary, but daytime rules", emoji: '🔦', hint: "Lights on. Pausing is allowed." },
+  { id: 'film-014', title: "Cartoons for grown-ups", emoji: '🎨', hint: "Hand-drawn, gorgeous, sneaks up on you." },
+  { id: 'film-015', title: "Nature with a calm voice", emoji: '🐧', hint: "Ice, whales, somebody whispering about moss." },
+  { id: 'film-016', title: "Real story, true people", emoji: '📹', hint: "You'll be looking things up until midnight." },
+  { id: 'film-017', title: "Songs in the middle of it", emoji: '🎶', hint: "They burst into song and we let them." },
+  { id: 'film-018', title: "Falling in love, slowly", emoji: '💌', hint: "One look across a room, forty minutes later." },
+  { id: 'film-019', title: "Swords and long cloaks", emoji: '🗡️', hint: "At least one tavern. Ideally a map." },
+  { id: 'film-020', title: "Giant thing versus city", emoji: '🦖', hint: "Plot optional. Popcorn mandatory." },
+  { id: 'film-021', title: "Food you'll wish you had", emoji: '🍜', hint: "Eat first. This is a safety notice." },
+  { id: 'film-022', title: "Courtroom shouting", emoji: '⚖️', hint: "One surprise witness, minimum." },
+  { id: 'film-023', title: "From before we were born", emoji: '📼', hint: "Check what the future used to look like." },
+  { id: 'film-024', title: "From somewhere new to us", emoji: '🌍', hint: "Pick a country neither of us has watched." },
+  { id: 'film-025', title: "Time gets weird", emoji: '🌀', hint: "Draw a diagram afterwards." },
+  { id: 'film-026', title: "Underdogs and a big match", emoji: '🏆', hint: "You don't need to know the rules to yell." },
+  { id: 'film-027', title: "Family of lovable disasters", emoji: '🏠', hint: "One dinner scene goes very wrong." },
+  { id: 'film-028', title: "Rainy city, long coat", emoji: '🌧️', hint: "Everybody's lying and the lamps look great." },
+  { id: 'film-029', title: "Road trip gone sideways", emoji: '🚐', hint: "They set off for one place. They don't get there." },
+  { id: 'film-030', title: "Three short films", emoji: '🎥', hint: "Hate one? The next starts in twelve minutes." },
+];

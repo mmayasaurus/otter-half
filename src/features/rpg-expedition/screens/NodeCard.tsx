@@ -76,7 +76,7 @@ export function NodeCard({ road, opening, sheet, setSheet }: { road: Road; openi
             </div>
           </div>
           <FoeRow foes={foesAt(road, node)} />
-          <MarksAt road={road} nodeId={node.id} onWrite={() => setSheet({ id: node.id, write: true })} />
+          <MarksAt road={road} nodeId={node.id} shown={sheet !== null} onWrite={() => setSheet({ id: node.id, write: true })} />
           <Action road={road} opening={opening} b={road.buttonAt(node.id)} v={v} onClose={close} />
           {!mine && <Button block variant="ghost" onClick={() => setSheet({ id: node.id, write: true })}>{say('node.leave')}</Button>}
         </div>

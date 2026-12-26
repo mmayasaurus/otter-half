@@ -500,7 +500,7 @@ app.post('/api/devices/claim', async (c) => {
 /** Signs out the devices beyond the limit, sockets included. */
 async function dropOldDevices(c: Ctx, spaceId: string, memberId: string): Promise<void> {
   const { results } = await trimDevices(c.env.DB, memberId).run<{ token_hash: string }>();
-  await dropPush(c.env.DB, 'device_id', ...results.map((r) => r.token_hash));
+  await dropPush(c.env.DB, 'device_id', results.map((r) => r.token_hash));
   for (const { token_hash } of results) c.executionCtx.waitUntil(raft(c, spaceId).dropDevice(token_hash));
 }
 
@@ -554,8 +554,8 @@ app.post('/api/recovery/redeem', async (c) => {
 /** Sign this device out: its token stops working and its sockets are closed. */
 app.delete('/api/devices/current', async (c) => {
   const a = await auth(c);
-  await dropPush(c.env.DB, 'device_id', a.device); // first: a phone that is signed out must never ring again
-  await c.env.DB.prepare('DELETE FROM devices WHERE token_hash = ?').bind(a.device).run();
+  // together: a phone that is signed out must never ring again
+  await dropPush(c.env.DB, 'device_id', [a.device], [c.env.DB.prepare('DELETE FROM devices WHERE token_hash = ?').bind(a.device)]);
   c.executionCtx.waitUntil(raft(c, a.spaceId).dropDevice(a.device));
   return json({ ok: true });
 });
@@ -616,8 +616,7 @@ app.delete('/api/space', async (c) => {
   // an explicit confirmation guards against a stray call; it is the caller's own space id
   if (c.req.query('confirm') !== a.spaceId) fail('invalid', 'Deleting a Raft needs ?confirm=<space id>');
   await raft(c, a.spaceId).destroy();
-  await dropPush(c.env.DB, 'space_id', a.spaceId);
-  await c.env.DB.batch([
+  await dropPush(c.env.DB, 'space_id', [a.spaceId], [
     c.env.DB.prepare('DELETE FROM blobs WHERE space_id = ?').bind(a.spaceId),
     c.env.DB.prepare('DELETE FROM codes WHERE space_id = ?').bind(a.spaceId),
     c.env.DB.prepare('DELETE FROM recovery_keys WHERE space_id = ?').bind(a.spaceId),

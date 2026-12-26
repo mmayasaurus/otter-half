@@ -1,5 +1,5 @@
 // Hooks shared by the screens: the clock, the since date with its note, seen milestones and the numbers.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { link } from '@/core/nav';
 import { db, now, useCollection, useDoc, useSpace } from '@/core/sdk';
 import { notify, stats, useSpaceSetting, useStats, type NotifyOptions } from '@/core/services';
@@ -34,6 +34,22 @@ export function useMinute(): number {
     };
   }, []);
   return at;
+}
+
+const FRESH_MS = 400;
+
+/**
+ * The second tap of a double tap lands on whatever the first one brought up. Wrapped in this, a control ignores taps until
+ * the component that calls the hook has been on screen for a moment.
+ */
+export function useIgnoreDoubleTap(): (run: () => void) => () => void {
+  const shownAt = useRef(Infinity);
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, []);
+  return useCallback((run) => () => {
+    if (performance.now() - shownAt.current >= FRESH_MS) run();
+  }, []);
 }
 
 /** One line in the partner's inbox. Never worth interrupting anyone when it fails. */

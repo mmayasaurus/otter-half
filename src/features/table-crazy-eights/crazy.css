@@ -1,0 +1,43 @@
+/* The few movements the cards kit does not bring along. Reduced motion switches them off app-wide. */
+.ce-hand [data-hand-index] {
+  transition: translate 150ms var(--ease-glide, ease-out);
+}
+.ce-bob [data-selected] {
+  animation: ce-bob 1.3s ease-in-out infinite;
+}
+.ce-drop {
+  animation: ce-drop 320ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.ce-peek {
+  animation: ce-peek 620ms ease-in-out both;
+}
+.ce-turn {
+  animation: ce-turn 180ms ease-out both;
+}
+@keyframes ce-bob {
+  0%, 100% { margin-top: 0; }
+  50% { margin-top: -4px; }
+}
+@keyframes ce-drop {
+  from { transform: translateY(-14px); opacity: 0; }
+}
+@keyframes ce-peek {
+  0% { transform: translateY(18px); opacity: 0; }
+  25% { transform: translateY(-22px); opacity: 1; }
+  40% { transform: translateY(-22px) rotate(-9deg); }
+  55% { transform: translateY(-22px) rotate(9deg); }
+  70% { transform: translateY(-22px); opacity: 1; }
+  100% { transform: translateY(24px); opacity: 0; }
+}
+@keyframes ce-turn {
+  from { transform: rotateY(80deg); opacity: 0.4; }
+}
+.ce-bloom {
+  margin-left: -22px;
+  animation: ce-bloom 450ms cubic-bezier(0.3, 0.8, 0.4, 1) both;
+}
+@keyframes ce-bloom {
+  0% { transform: translateX(-104px) scale(0.2) rotate(-180deg); opacity: 0; }
+  45% { transform: translateX(-88px) scale(2.1) rotate(0deg); opacity: 1; }
+  100% { transform: translateX(0) scale(0.8); opacity: 1; }
+}

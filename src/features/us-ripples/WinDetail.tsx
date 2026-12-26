@@ -47,10 +47,19 @@ function Detail({ row, wins }: { row: Row<Win>; wins: Row<Win>[] }): ReactElemen
   const { reply, more } = win;
   const mine = win.by === me.id;
   const [editing, setEditing] = useState(false);
+  const [edits, setEdits] = useState(0); // a fresh form each time, which stays put while the sheet slides out
   const [asks, setAsks] = useState<string[]>([]);
   const [ask, setAsk] = useState('');
   const [words, setWords] = useState('');
   const [cheer, setCheer] = useState<CheerKind>(defaultCheer(win.size));
+  // A reply that lands while the edit sheet is open closes it: they celebrated the words they read.
+  const settled = editing && !canEditWin(win, me.id);
+  const partnerName = partner?.name ?? 'Your partner';
+  useEffect(() => {
+    if (!settled) return;
+    setEditing(false);
+    toast(fill(COPY.editLate, { name: partnerName }), { key: 'us-ripples.edit' });
+  }, [settled, partnerName]);
 
   useInboxSweep([noteKey.win(row.id), noteKey.winReply(row.id), noteKey.winMore(row.id)]);
 
@@ -103,7 +112,7 @@ function Detail({ row, wins }: { row: Row<Win>; wins: Row<Win>[] }): ReactElemen
     <Screen
       title="A win" padded={false}
       actions={mine && !win.deletedAt ? (
-        <Menu label="More" items={[canEditWin(win, me.id) && { label: 'Edit', onSelect: () => setEditing(true) }, { label: 'Remove from shelf', onSelect: () => void remove(), danger: true }]} />
+        <Menu label="More" items={[canEditWin(win, me.id) && { label: 'Edit', onSelect: () => { setEdits((n) => n + 1); setEditing(true); } }, { label: 'Remove from shelf', onSelect: () => void remove(), danger: true }]} />
       ) : undefined}
       footer={answering ? <Button block variant="accent" icon={CHEER_BY_ID[cheer].emoji} onClick={celebrateIt}>{asking ? 'Celebrate and ask' : 'Celebrate'}</Button> : undefined}
     >
@@ -157,7 +166,7 @@ function Detail({ row, wins }: { row: Row<Win>; wins: Row<Win>[] }): ReactElemen
 
         <div className="flex justify-end"><ThreadButton target={winRef(row.id, win.text)} /></div>
       </div>
-      <EditSheet key={String(editing)} open={editing} win={win} onClose={() => setEditing(false)} onSave={(text, size) => { editWin(row, text, size); setEditing(false); }} />
+      <EditSheet key={edits} open={editing} win={win} onClose={() => setEditing(false)} onSave={(text, size) => { if (editWin(me.id, row, text, size)) setEditing(false); }} />
     </Screen>
   );
 }

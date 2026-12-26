@@ -23,7 +23,11 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, o
   const which = (p) => ({ only: p === a ? 'a' : 'b' });
   const pools = (p, text) => expect(dots(p)).toHaveAttribute('data-dots', text);
   const left = (p, n) => expect(p.locator('[data-lines-left]')).toHaveAttribute('data-lines-left', String(n));
-  const myGo = (p) => expect(status(p)).toContainText('Your go');
+  /** My go, and the last line has been drawn to its end: until then the shell lets taps go by. */
+  const myGo = async (p) => {
+    await expect(status(p)).toContainText('Your go');
+    await expect(dots(p)).toHaveAttribute('data-go', 'true');
+  };
   const agree = () => expect.poll(async () => (await board(a)) === (await board(b))).toBe(true);
   const play = async (p) => {
     if (await button(p, 'Play').isVisible()) await button(p, 'Play').click();
@@ -142,7 +146,9 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, o
     await myGo(two);
     await left(two, 9);
     await agree();
-    const steps = ['12', '11', '10', '9'];
+    // with reduced motion a Scoop appears whole
+    const reduced = await two.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const steps = reduced ? ['12', '10', '9'] : ['12', '11', '10', '9'];
     const seen = await two.evaluate(() => window.__left);
     console.log(`        lines left, as they came in: ${seen.join(' ')}`);
     // on a crowded machine the moves can arrive too late for Catch-up; then the shell says it in words instead
@@ -199,9 +205,11 @@ export default async function ({ a, b, pair, shot, step, expect, reload, goto, o
     expect(words).toContain(nameOf(two));
     await expect(headline(b)).toHaveText(words);
     await agree();
+    const seat = await one.locator(`[data-tb-line="${OPENING[0]}"]`).getAttribute('data-tb-side'); // either seat may start
     for (const p of [a, b]) {
       await expect(p.locator('[data-feats]')).toContainText('Won by a single pool.');
-      expect((await dots(p).getAttribute('data-dots')).split('').sort().join('')).toBe('000011111');
+      expect((await dots(p).getAttribute('data-dots')).split('').map((owner) => (owner === seat ? 'one' : 'two')).filter((x) => x === 'one')).toHaveLength(4);
+      await expect(p.locator('[data-lines-left]')).toHaveText('All drawn.');
     }
     await a.waitForTimeout(1500);
     await shot('result');

@@ -7,7 +7,12 @@ import { COPY } from './catalog';
 import { NOTE_MAX } from './constants';
 import { useRouteSheet } from './hooks';
 
-export function LookSheet({ online, onSend }: { online: boolean; onSend: (photo: { id: string; w: number; h: number }, words: string) => boolean }): ReactElement {
+export function LookSheet({ online, ready, onSend }: {
+  online: boolean;
+  /** may a photo go out now? Asked before anything is uploaded; the Pond explains a no */
+  ready: () => boolean;
+  onSend: (photo: { id: string; w: number; h: number }, words: string) => boolean;
+}): ReactElement {
   const { open, close } = useRouteSheet();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -30,6 +35,7 @@ export function LookSheet({ online, onSend }: { online: boolean; onSend: (photo:
     if (!file || busy) return;
     if (!online) return setQueued(true);
     setQueued(false);
+    if (!ready()) return;
     setBusy(true);
     try {
       const info = await blobs.upload(file, { maxEdge: 1600 });

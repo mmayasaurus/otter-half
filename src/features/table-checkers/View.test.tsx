@@ -196,14 +196,17 @@ describe('what it says', () => {
     expect(done).toHaveBeenCalledTimes(1);
   });
   it.each([[true, 1], [undefined, 0]] as const)('says so when the table played my only reply (auto: %s)', async (auto, times) => {
-    const start = game.apply(game.apply(newState(CLASSIC, 0), decode('11-15'), 0).state, decode('22-18'), 1).state;
-    const move = decode('15x22');
-    const { events } = game.apply(start, move, 0);
+    const mine = game.apply(newState(CLASSIC, 0), decode('10-14'), 0).state;
+    const theirs = game.apply(mine, decode('23-18'), 1);
+    const reply = game.apply(theirs.state, decode('14x23'), 0);
+    history = [
+      { n: 2, seat: 1, by: 'm1', move: decode('23-18'), events: theirs.events, at: 0 },
+      { n: 3, seat: 0, by: 'm0', move: decode('14x23'), events: reply.events, at: 0, ...(auto ? { auto } : {}) },
+    ] as TurnRecord<CkMove, CkEvent>[];
     const say = vi.fn();
-    history = [{ n: 3, seat: 0, by: 'm0', move, events, at: 0, ...(auto ? { auto } : {}) }] as TurnRecord<CkMove, CkEvent>[];
-    show(start, 0, { say });
-    act(() => update({ playing: events, interactive: false }));
-    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 60)));
+    show(mine, 0, { say });
+    // both moves came in one commit, and the shell only shows the position after them
+    await act(async () => update({ view: reply.state }));
     expect(say).toHaveBeenCalledTimes(times);
   });
   it.each([1, 'off'] as const)('a chain of four at speed %s plays to its end and is announced', async (speed) => {

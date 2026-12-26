@@ -72,6 +72,8 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
   const [justSealed, setJustSealed] = useState<number[]>([]);
   const [kept, setKept] = useState<number[]>([]);
   const [peek, setPeek] = useState<number | null>(null);
+  /** The step I took my answer back from: its old entry may linger for a moment. */
+  const [reopened, setReopened] = useState<number | null>(null);
   /** Reveals I am done with but have not reported yet, because they were the last ones (see `next` below). */
   const [passed, setPassed] = useState<number[]>([]);
   const [lift, setLift] = useState(0);
@@ -92,7 +94,9 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
   latest.current = input;
 
   useEffect(() => {
-    if (!loaded || !(shown === null || due || shown.kind === 'waiting')) return;
+    // After a reload my newest answers can arrive a moment after the first ones: never stay on a card that is sealed.
+    const stale = shown?.kind === 'answer' && peek === null && reopened !== shown.step && answerOf(all.mine, shown.step) !== undefined;
+    if (!loaded || !(shown === null || due || stale || shown.kind === 'waiting')) return;
     const next = nextView(latest.current);
     if (due) setDue(false);
     if (!shown || !sameView(shown, next)) setShown(next);
@@ -162,9 +166,10 @@ export function DilemmaSessionView({ session }: { session: DilemmaSession }) {
         ready={all.revealedSteps.some((i) => !input.watched.includes(i)) && session.reveal === 'per-step'}
         onBack={place > 0 ? () => setPeek(visible[place - 1]!) : undefined}
         onForward={peek !== null ? () => setPeek(visible[place + 1] === shown.step ? null : visible[place + 1] ?? null) : undefined}
-        onUnsealed={() => { setJustSealed((l) => l.filter((i) => i !== index)); setShown({ kind: 'answer', step: index }); setPeek(null); }}
+        onUnsealed={() => { setReopened(index); setJustSealed((l) => l.filter((i) => i !== index)); setShown({ kind: 'answer', step: index }); setPeek(null); }}
         onSealed={(skipped) => {
           setJustSealed((l) => [...l, index]);
+          setReopened(null);
           setSkipLine(skipped ? barnacle.line('skip', `${session.id}:${index}`) : null);
           if (skipped) setKept((l) => [...l, index]);
           else setLift((k) => k + 1);

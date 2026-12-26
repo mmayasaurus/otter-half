@@ -118,14 +118,23 @@ export function useArrivals(water: Water, at: number, onLand: (a: Arrival) => vo
 /** Clears the inbox items this screen answers simply by being open. `ripples` also sweeps items whose ripple is gone. */
 export function useInboxSweep(keys: readonly string[], ripples: Row<Ripple>[] | null = null): void {
   const { items, dismiss } = useInbox();
-  const ids = inboxDone(items, keys, ripples).join(' ');
+  const { me } = useRaft();
+  const ids = inboxDone(items, keys, ripples, me.id).join(' ');
   useEffect(() => {
     if (!ids) return;
     for (const id of ids.split(' ')) dismiss(id).catch((error: unknown) => console.warn('us-ripples: clearing the inbox failed', error));
   }, [ids, dismiss]);
 }
 
-/** Open state of a sheet that lives at its own route: it slides out first, then the route goes back. */
+/** The sheet's slide-out, and the longest this waits for the sheet's own history entry to go. */
+const SHEET_EXIT_MS = 230;
+const SHEET_ENTRY_MS = 1500;
+
+/**
+ * Open state of a sheet that lives at its own route: it slides out first, then the route goes back. An open sheet owns
+ * a history entry on top of the route's, which the browser removes a moment after it closes. Opened from a link there is
+ * nothing to go back to, so `nav.back()` replaces the current entry: that has to be the route's, not the sheet's.
+ */
 export function useRouteSheet(): { open: boolean; close: () => void } {
   const nav = useNav();
   const [open, setOpen] = useState(true);
@@ -137,7 +146,13 @@ export function useRouteSheet(): { open: boolean; close: () => void } {
   const close = useCallback(() => {
     if (timer.current) return;
     setOpen(false);
-    timer.current = setTimeout(() => back.current(), 230);
+    const since = performance.now();
+    const leave = (): void => {
+      const state = window.history.state as { ohOverlay?: number } | null;
+      if (state?.ohOverlay && performance.now() - since < SHEET_ENTRY_MS) timer.current = setTimeout(leave, 40);
+      else back.current();
+    };
+    timer.current = setTimeout(leave, SHEET_EXIT_MS);
   }, []);
   return { open, close };
 }

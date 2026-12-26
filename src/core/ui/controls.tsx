@@ -276,14 +276,25 @@ export interface SegmentedControlProps<T extends string | number> {
   className?: string;
 }
 
+// The widths in rem below which a row of longer options is stacked; components.css has a container query for each.
+const ROOMS = [12, 15, 18, 21, 24, 28] as const;
+
+/** The step for these words, or undefined when the short-word limits of the stylesheet are enough. */
+export function roomFor(opts: readonly ChoiceOption<string | number>[], size: 'sm' | 'md' = 'md'): number | undefined {
+  // All options are as wide as the longest one needs: about half a letter height per letter, an icon counts as three.
+  const longest = Math.max(0, ...opts.map((o) => (typeof o.label === 'string' ? o.label.length : 0) + (noIcon(o.icon) ? 0 : 3)));
+  const need = opts.length * (size === 'sm' ? longest * 0.44 + 1 : longest * 0.47 + 1.5);
+  const short = opts.length === 2 ? 7.5 : opts.length === 3 ? 11 : 13;
+  return need <= short ? undefined : (ROOMS.find((r) => r >= need) ?? ROOMS[ROOMS.length - 1]);
+}
+
 /** Pick one of a few short options; the change applies at once. */
 export function SegmentedControl<T extends string | number>({ label, options, value, onChange, size = 'md', block = true, className }: SegmentedControlProps<T>) {
   const opts = options.map((o) => toOption<T>(o));
   const index = opts.findIndex((o) => o.value === value);
   const root = useRef<HTMLDivElement>(null);
   const tabStop = index >= 0 && !opts[index].disabled ? index : opts.findIndex((o) => !o.disabled);
-  // How long the words are decides how early two options go one above the other; an icon counts as three letters.
-  const longest = Math.max(0, ...opts.map((o) => (typeof o.label === 'string' ? o.label.length : 0) + (noIcon(o.icon) ? 0 : 3)));
+  const room = roomFor(opts, size);
   const onKeyDown = (event: KeyboardEvent) => {
     const next = rovingIndex(event.key, index, opts.map((o) => o.disabled === true));
     if (next === null) return;
@@ -303,7 +314,7 @@ export function SegmentedControl<T extends string | number>({ label, options, va
       onKeyDown={onKeyDown}
     >
       {/* Laid out in two columns by a container query when the text is large or the box narrow (components.css). */}
-      <div className="oh-seg__row" data-count={Math.min(5, opts.length)} data-words={longest > 9 ? 'long' : longest > 5 ? 'mid' : undefined} role="presentation">
+      <div className="oh-seg__row" data-count={Math.min(5, opts.length)} data-room={room} role="presentation">
         <span className="oh-seg__thumb" data-hidden={index < 0 ? 'true' : undefined} aria-hidden="true" />
         {opts.map((o, i) => (
           <button

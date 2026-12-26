@@ -4,7 +4,7 @@
 export const timeout = 900;
 export const endlessAnimations = true;
 
-export default async function ({ a, b, step, shot, expect, open, goto, reload, allowErrors, log }) {
+export default async function ({ a, b, step, shot, expect, open, goto, reload, allowErrors }) {
   allowErrors(/ERR_INTERNET_DISCONNECTED|ERR_FAILED|WebSocket/);
   const both = [a, b];
   const id = (page, name) => page.getByTestId(name);
@@ -235,21 +235,30 @@ export default async function ({ a, b, step, shot, expect, open, goto, reload, a
     await button(a, 'Adventure settings').click();
     await expect(a.getByText(/These need a connection/)).toBeVisible();
     await expect(setting(a, /Gentler untanglings/)).toBeDisabled();
+    await a.getByRole('radio', { name: 'Sparks' }).click(); // the hub's own notes are kept and sent later
+    await expect(a.getByText('Right now the Kettle asks at: Sparks.')).toBeVisible();
     await a.goBack();
     await go(a).click();
     await expect(a.getByText('The lines need a connection for this one.', { exact: false }).first()).toBeVisible();
     await expect(go(a)).toBeEnabled();
     await shot('offline');
     await a.context().setOffline(false);
+    await button(b, 'Adventure settings').click();
+    await b.getByRole('radio', { name: 'Embers' }).click();
+    await expect(b.getByRole('radio', { name: 'Embers' })).toBeChecked();
+    await expect(b.getByText('Right now the Kettle asks at: Sparks.')).toBeVisible();
   });
 
-  await step("the app's own home: a card and a line for today", async () => {
+  await step("the card and the today line of the app's home", async () => {
     await open(b, '/');
     await expect(go(b)).toBeVisible();
-    await b.waitForTimeout(1600); // the hint for today is written a second after things settle
-    await goto(b, '/');
-    await expect(b.getByText(/Chapter 1/).first()).toBeVisible();
-    await shot('app-home');
+    await b.waitForTimeout(2500); // the hint for today is written a second after things settle
+    await open(b, '/dev/home'); // the app's home picks a few cards by itself, so the card is looked at on the bench
+    await expect(id(b, 'home-card')).toContainText('Chapter 1');
+    await expect(id(b, 'home-card').getByRole('button')).toHaveText(/Set out: /);
+    await expect(id(b, 'home-today')).toHaveText(/Lines tended today \(done\)|Steps? ready \(open\)/);
+    await shot('home-card', { only: 'b' });
+    await id(b, 'home-card').getByRole('button').click();
+    await expect(go(b)).toBeVisible();
   });
-  log('done');
 }

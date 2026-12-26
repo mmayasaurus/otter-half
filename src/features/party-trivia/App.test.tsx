@@ -151,6 +151,10 @@ describe('played apart (acceptance 14)', () => {
     await sees('Between you, you knew 5 of 6.');
     await sees('Only you knew 2.');
     await sees('Only Ann knew 3.');
+    // Leaving at once: the payout may still be on its way, but the result is not offered again.
+    await tap('Back to the tides');
+    await sees('A Duel leg is waiting for you');
+    expect(document.querySelectorAll('[data-row=pop]')).toHaveLength(0);
     await open(BEN, leg);
     await play(8, (s, i) => (s.num ? s.num.value + 1 : i > 2 && i < 7 && i !== 6 ? right(s) : i === 2 ? right(s) : wrong(s)));
     await sees('Level at 400. The tide-breaker goes to you.');

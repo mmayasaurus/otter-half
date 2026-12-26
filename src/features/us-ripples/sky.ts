@@ -1,6 +1,7 @@
 // Sky rules this module adds on top of the kit's store (spec 4.3, 4.8). Pure.
 import { HOUR, SKY_NOTIFY_COOLDOWN_MS, SKY_RESET_MINUTES } from './constants';
 import { clockLabel, nextLocalTime } from './delivery';
+import { cut } from './text';
 import type { HelpTag, RippleKind } from './types';
 
 /** The part of a kit Sky these rules read. */
@@ -98,6 +99,6 @@ export function awayLine(away: { label: string; backAt?: number }, backMinutes: 
 
 /** Trim a free-text field; empty becomes undefined so it is not stored. */
 export function tidy(text: string | undefined | null, max: number): string | undefined {
-  const t = (text ?? '').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+  const t = cut((text ?? '').replace(/\s+/g, ' '), max);
   return t.length > 0 ? t : undefined;
 }

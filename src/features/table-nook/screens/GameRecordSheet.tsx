@@ -38,7 +38,7 @@ export function GameRecordSheet({ game, onClose }: { game: string; onClose(): vo
       title={title}
       footer={<Button block onClick={() => nav.open(game, lobbyLink())}>Open {title}</Button>}
     >
-      <div className="flex flex-col gap-5" data-testid="game-record">
+      <div className="flex flex-col gap-5 [&>.oh-section]:mt-0" data-testid="game-record">
         <div className="flex items-center justify-center gap-4">
           {pair.map((m, i) => (
             <div key={m.id} className="flex min-w-0 flex-1 flex-col items-center gap-1.5" style={{ order: i * 2 }}>
@@ -65,7 +65,7 @@ export function GameRecordSheet({ game, onClose }: { game: string; onClose(): vo
               const other = pair[i === 0 ? 1 : 0];
               return s && s.played > 0 ? (
                 <Line key={m.id} label={`When ${m.name} starts`}>
-                  {joined([`${m.name} ${s.starter}`, `${other.name} ${s.other}`, s.draws > 0 && `${s.draws} drawn`])}
+                  {joined([`${m.name}\u00a0${s.starter}`, `${other.name}\u00a0${s.other}`, s.draws > 0 && `${s.draws}\u00a0drawn`])}
                 </Line>
               ) : null;
             })}

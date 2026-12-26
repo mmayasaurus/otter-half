@@ -6,7 +6,7 @@ Co-op battles of the Adventure. Two Tenders plan in secret, seal, and both plans
 |---|---|
 | `/f/rpg-battle/r/{runId}` | the fight, every phase on one route |
 | `/f/rpg-battle` | goes to the open fight of the expedition, else "No untangling open" |
-| `/f/rpg-battle/bench` | development builds only: sign two Tenders on, open real fights, an expedition with three Tether |
+| `/f/rpg-battle/bench` | development builds only: sign two Tenders on, open real fights, an expedition with three Tether; `/bench/regroup` shows the regroup scene |
 
 Not a hub tile. Other modules open it with `rpgLinks.run(run)`; it goes back to `run.returnTo`.
 
@@ -45,6 +45,17 @@ On this phone only: `rpg-battle.speed`, `rpg-battle.introSeen` (last 20 runs), `
   half it was.
 - The weather and the day sit at the top left of the stage: the heroes stand at the bottom left.
 
+- A lesson card stands under the moves, not over them: on a small phone it pushed the moves off the screen.
+- The stage grows while a round is played and shrinks on the summary, so that each phase has the room it needs.
+
+## Known gaps
+
+- Three of the small delights of section 8 are not there: the hum of an idle Snarl (the kits have no sound that loops), a settled Limpet that stays
+  on its hero until the summary closes, and Loose Ends that look unsure when the one they are after Guards.
+- "Once more" on a Snarl for two shows the Together card again with a new wait (same request, point 3). "Don't wait for me" releases it.
+- `/bench/regroup` is the regroup scene with made-up words, for looking at. The real way there is covered by `App.test.tsx`.
+
 ## Later (out of scope in version 1)
 
-See the "later" items of the spec. Nothing on screen mentions them.
+Quick emotes on the stage, more playback speeds and going on by itself, a finished fight as a replay, a "what if" button, a Splice card to share,
+withdrawing as a choice of its own, a photo pose after a Snarl, a spoken log. Nothing on screen mentions them.

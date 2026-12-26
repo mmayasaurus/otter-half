@@ -16,7 +16,12 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
   const move = (page, name) => page.getByTestId('tray').getByRole('button', { name });
   const usable = (page) => page.getByTestId('tray').locator('[data-use]:not([data-off])').first();
   const seal = (page) => button(page, /^Seal/).click();
-  const noSideways = async (page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const noSideways = async (page) => {
+    await inFrame(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  };
+  /** The page itself never scrolls: the header is where it was. */
+  const inFrame = async (page) => expect(await page.evaluate(() => { const at = document.querySelector('header').getBoundingClientRect(); return at.top >= 0 && at.top < 40; })).toBe(true);
   const strip = (page) => page.locator('.rpgb-pair').getByRole('button').evaluateAll((all) => all.map((x) => x.getAttribute('aria-label')).sort());
   const bench = async (page) => {
     await goto(page, '/f/rpg-battle/bench');
@@ -117,7 +122,7 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
       for (const page of both) await seal(page);
       for (const page of both) await watch(page);
     }
-    for (const page of both) await expect(page.getByText('All settled').first()).toBeVisible({ timeout: 20_000 });
+    for (const page of both) await expect(page.getByRole('heading', { name: 'All settled' })).toBeVisible({ timeout: 20_000 });
     await expect(a.getByText('Bramble').first()).toBeVisible();
     await shot('settled', { settle: 2500 });
     await shot('settled-full', { fullPage: true });
@@ -146,6 +151,7 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
     await shot('splice-reach');
     await seal(a);
     await button(b, 'Take the other end').click();
+    await noSideways(b);
     await shot('splice-offer', { only: 'b' });
     await seal(b);
     await expect(a.getByText('New Splice')).toBeVisible({ timeout: 30_000 });
@@ -239,5 +245,19 @@ export default async function ({ a, b, step, shot, expect, goto, reload, allowEr
     for (const page of both) await choose(page);
     await shot('snarl-plan');
     for (const page of both) await noSideways(page);
+  });
+
+  await step('large text keeps every control in reach, and losing is a kettle', async () => {
+    const big = (page, size) => page.evaluate((v) => { document.documentElement.style.fontSize = v; }, size);
+    for (const page of both) await big(page, '130%');
+    await noSideways(a);
+    await expect(go(a)).toBeInViewport({ ratio: 1 });
+    await shot('large-text');
+    await goto(a, '/f/rpg-battle/bench/regroup');
+    await goto(b, '/f/rpg-battle/bench/regroup');
+    await big(b, '130%');
+    for (const page of both) await expect(button(page, 'Once more')).toBeInViewport({ ratio: 1 });
+    await noSideways(b);
+    await shot('regroup');
   });
 }

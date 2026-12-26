@@ -2,10 +2,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useReducedMotion } from '@/core/fx';
+import { go, link } from '@/core/nav';
 import { useFeatures } from '@/core/registry';
 import { db, now, useDoc, useMe, usePartner, useSpace } from '@/core/sdk';
 import type { Json, Member, Space } from '@/core/sdk';
-import { day } from '@/core/services';
+import { day, useActivity, useInbox } from '@/core/services';
 import { useCareToast, useCoveSettings } from '@/kits/pet-cove-kit';
 import type { CareResult, CoveSettings } from '@/kits/pet-cove-kit';
 import { playOtterCall, useMyOtter, usePartnerOtter } from '@/kits/pet-otter-kit';
@@ -13,7 +14,12 @@ import type { OtterCall, OtterProfile } from '@/kits/pet-otter-kit';
 import { shownTime } from './devClock';
 import { NEW_FIRST_RUN, firstRunPatch, firstRunReducer, roleOf } from './first/firstRun';
 import type { FirstEvent, Role } from './first/firstRun';
+import { homecoming, settledVoyage } from './homecoming';
+import type { Homecoming, HomecomingInput, StoredWhere } from './homecoming';
+import { links } from './links';
 import type { Installed } from './links';
+import { paddlePhase } from './quick';
+import { S } from './strings';
 import { COVE_COLL, COVE_ID, ME_COLL } from './types';
 import type { CoveDoc, FirstRun, MyCoveDoc } from './types';
 
@@ -36,8 +42,8 @@ function clockAt(at: number): Clock {
   return { at, shown, day: day.key(shown.getTime()), hour: shown.getHours() };
 }
 
-/** Ticks on every `stepMs` boundary and exactly at `wakeAt`; stands still while the page is hidden. */
-export function useClock(stepMs: number, wakeAt?: number): Clock {
+/** Ticks on every `stepMs` boundary and exactly at each wake time; stands still while the page is hidden. */
+export function useClock(stepMs: number, wakeA?: number, wakeB?: number): Clock {
   const [clock, setClock] = useState(() => clockAt(now()));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,8 +52,8 @@ export function useClock(stepMs: number, wakeAt?: number): Clock {
       if (document.visibilityState === 'hidden') return;
       const at = now();
       const next = stepMs - (at % stepMs);
-      const wake = wakeAt !== undefined && wakeAt > at ? wakeAt - at : Infinity;
-      timer = setTimeout(tick, Math.min(next, wake) + 15);
+      const wakes = [wakeA, wakeB].map((w) => (w !== undefined && w > at ? w - at : Infinity));
+      timer = setTimeout(tick, Math.min(next, ...wakes) + 15);
     };
     const tick = (): void => {
       setClock(clockAt(now()));
@@ -60,7 +66,7 @@ export function useClock(stepMs: number, wakeAt?: number): Clock {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', seen);
     };
-  }, [stepMs, wakeAt]);
+  }, [stepMs, wakeA, wakeB]);
   return clock;
 }
 
@@ -113,9 +119,21 @@ export interface CoveState {
   step(ev: FirstEvent): FirstRun;
   /** shows the kit's toast, wherever the person goes next, and lets my otter cheer */
   showCare(result: CareResult): void;
+  /** keeps a toast for the Float: first run has its own words, and its buttons sit where the toast would */
+  holdCare(result: CareResult): void;
+  releaseCare(): void;
+  /** my otter is out, back with something, or neither; the First Paddle comes before a real voyage */
+  trip: Trip;
+  /** look at what a real voyage brought home */
+  openVoyage(): void;
   cheering: boolean;
   call(call: OtterCall): void;
 }
+
+export type Trip = 'first-out' | 'first-back' | 'out' | 'back' | 'none';
+
+/** Where pet-cove-kit keeps the shared part of a member. Read only, and only my own (spec 5). */
+const MEMBERS = 'pet-cove-kit.members';
 
 const CoveContext = createContext<CoveState | null>(null);
 
@@ -146,7 +164,9 @@ export function CoveProvider({ children }: { children: ReactNode }): ReactNode {
   useEffect(() => () => clearTimeout(cheer.current), []);
 
   const firstRun = my?.firstRun ?? NEW_FIRST_RUN;
-  const clock = useClock(reduced ? 60_000 : 20_000, firstRun.paddle?.backAt);
+  const { data: member } = useDoc<{ where?: StoredWhere }>(MEMBERS, me.id);
+  const where = member?.where;
+  const clock = useClock(reduced ? 60_000 : 20_000, firstRun.paddle?.backAt, where?.until ?? undefined);
 
   const installed = useMemo(() => new Set(features.filter((f) => f.status !== 'hidden').map((f) => f.id)), [features]);
   const has = useCallback((id: string) => installed.has(id), [installed]);
@@ -158,6 +178,36 @@ export function CoveProvider({ children }: { children: ReactNode }): ReactNode {
     clearTimeout(cheer.current);
     cheer.current = setTimeout(() => setCheering(false), 2000);
   }, [show]);
+  const held = useRef<CareResult | null>(null);
+  const holdCare = useCallback((r: CareResult) => { held.current = r; }, []);
+  const releaseCare = useCallback(() => {
+    if (held.current) showCare(held.current);
+    held.current = null;
+  }, [showCare]);
+
+  const inbox = useInbox();
+  const feed = useActivity(60);
+  const sails = has('pet-voyages');
+  const paddle = paddlePhase(firstRun, clock.at);
+  const answered = mineAnswered || my !== undefined;
+  const news: HomecomingInput = {
+    meId: me.id, nowMs: clock.at, where, paddleLabel: S.firstPaddleLabel, seenUntil: my?.voyageSeen,
+    inbox: inbox.loading ? undefined : inbox.items, feed: feed.loading ? undefined : feed.items,
+  };
+  const home: Homecoming | null = sails && answered ? homecoming(news) : null;
+  const homeLink = home?.link;
+  const homeUntil = home?.until;
+  const over = sails && answered ? settledVoyage(news) : null;
+  useEffect(() => { if (over !== null) patchMe({ voyageSeen: over }); }, [over, patchMe]);
+  const openVoyage = useCallback(() => {
+    if (homeUntil) patchMe({ voyageSeen: homeUntil });
+    const door = links.voyages(has);
+    if (homeLink) go(homeLink);
+    else if (door) go(link(door.feature, door.sub));
+  }, [homeLink, homeUntil, has, patchMe]);
+  const out = where?.state === 'voyage' && (where.until ?? 0) > clock.at;
+  const trip: Trip = paddle !== 'none' ? `first-${paddle}` : out ? 'out' : home ? 'back' : 'none';
+
   const quiet = settings.quietCalls;
   const call = useCallback((c: OtterCall) => { if (!quiet) playOtterCall(c, { memberId: me.id }); }, [quiet, me.id]);
 
@@ -168,8 +218,8 @@ export function CoveProvider({ children }: { children: ReactNode }): ReactNode {
     cove, my, firstRun,
     role: roleOf(cove, me.id),
     ready: (cove !== undefined || coveAnswered) && (my !== undefined || mineAnswered),
-    clock, settings, saveSettings, has, patchMe, step, showCare, cheering, call,
-  }), [me, partner, space, myOtter, partnerOtter, cove, my, firstRun, coveAnswered, mineAnswered, clock, settings, saveSettings, has, patchMe, step, showCare, cheering, call]);
+    clock, settings, saveSettings, has, patchMe, step, showCare, holdCare, releaseCare, trip, openVoyage, cheering, call,
+  }), [me, partner, space, myOtter, partnerOtter, cove, my, firstRun, coveAnswered, mineAnswered, clock, settings, saveSettings, has, patchMe, step, showCare, holdCare, releaseCare, trip, openVoyage, cheering, call]);
 
   return <CoveContext.Provider value={value}>{children}{toastNode}</CoveContext.Provider>;
 }

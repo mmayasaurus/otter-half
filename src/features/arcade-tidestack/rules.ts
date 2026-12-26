@@ -71,6 +71,8 @@ export const ENTRY_STEPS = 4;
 export const CLEARING_STEPS = 18;
 /** Drop inputs are swallowed by the input layer for this many steps after a spawn. */
 export const DROP_GUARD_STEPS = 6;
+/** The shared well has no clock to hurry anyone, so there a double tap (a quarter of a second) drops one piece only. */
+export const COOP_DROP_GUARD_STEPS = 15;
 /** At most this many inputs reach one simulation step. */
 export const MAX_INPUTS_PER_STEP = 8;
 

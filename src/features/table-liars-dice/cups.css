@@ -1,0 +1,41 @@
+/* Motion of the cups and the talking. Prefix ld-. Everything rests under [data-still] on the table. */
+.ld-cup { transform-origin: 50% 92%; transition: transform 300ms var(--ease-glide), opacity 300ms ease-out; }
+.ld-cup[data-pose='up'] { transform: translateY(-26px) rotate(-8deg); opacity: 0; }
+.ld-cup[data-pose='tipped'] { transform: translate(-10px, -4px) rotate(102deg); animation: ld-tip 300ms var(--ease-squish); }
+.ld-cup[data-pose='rocking'] { animation: ld-rock 480ms ease-in-out both; }
+.ld-tremble { animation: ld-tremble 160ms linear infinite; }
+.ld-pop { transform-origin: 12% 60%; animation: ld-pop 220ms var(--ease-squish); }
+.ld-pop[data-side='me'] { transform-origin: 88% 60%; }
+.ld-water { animation: ld-pop 220ms var(--ease-squish), ld-water 2.6s 220ms ease-in-out infinite; }
+.ld-roll { animation: ld-roll 120ms var(--ease-glide); }
+.ld-in { animation: ld-in 240ms var(--ease-glide) both; }
+.ld-count { animation: ld-count 160ms var(--ease-squish); }
+.ld-feather { animation: ld-feather 1.5s ease-in-out both; }
+
+@keyframes ld-tip { from { transform: none; } }
+@keyframes ld-rock {
+  0%, 100% { transform: none; }
+  16%, 50%, 83% { transform: translateX(-9px) rotate(-11deg); }
+  33%, 66% { transform: translateX(9px) rotate(11deg); }
+}
+@keyframes ld-tremble { 0%, 100% { transform: translateX(-1px); } 50% { transform: translateX(1px) rotate(0.6deg); } }
+@keyframes ld-pop { from { opacity: 0; transform: scale(0.72); } }
+@keyframes ld-water {
+  0%, 100% { border-radius: 1.375rem 1.375rem 1.375rem 1.375rem / 1.375rem 1.375rem 1.375rem 1.375rem; }
+  33% { border-radius: 1.75rem 1.1rem 1.6rem 1.2rem / 1.2rem 1.7rem 1.1rem 1.6rem; }
+  66% { border-radius: 1.1rem 1.7rem 1.2rem 1.6rem / 1.6rem 1.1rem 1.7rem 1.2rem; }
+}
+@keyframes ld-roll { from { opacity: 0; transform: translateY(10px); } }
+@keyframes ld-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ld-count { from { transform: scale(1.35); } }
+@keyframes ld-feather {
+  0% { opacity: 0; transform: translate(-30px, -34px) rotate(-30deg); }
+  30% { opacity: 1; transform: translate(18px, -16px) rotate(18deg); }
+  65% { transform: translate(-14px, 2px) rotate(-16deg); }
+  100% { opacity: 1; transform: translate(0, 10px) rotate(8deg); }
+}
+
+[data-ld-still] :is(.ld-cup, .ld-tremble, .ld-pop, .ld-water, .ld-roll, .ld-in, .ld-count, .ld-feather) { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ld-cup, .ld-tremble, .ld-pop, .ld-water, .ld-roll, .ld-in, .ld-count, .ld-feather { animation: none; transition: none; }
+}

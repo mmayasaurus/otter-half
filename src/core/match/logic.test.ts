@@ -353,6 +353,10 @@ describe('results → outcome, stats, rewards, feed', () => {
     expect(activityPost(pebbles, 'm1', finished([3, 3, 1], ['ana', 'ai'], 'medium'), 0, 'the otter')).toBeNull();
     expect(activityPost(pebbles, 'm1', finished([3, 3, 1], ['ana', 'ai'], 'hard'), 0, 'the otter')!.text).toBe('beat the otter at Pebbles on hard');
     expect(activityPost(pebbles, 'm1', finished([1]), 0, 'Bo')).toBeNull();
+    const worded = { ...pebbles, feedText: (match: { moveCount: number }, seat: number, name: string) => `seat ${seat} beat ${name} in ${match.moveCount}` };
+    expect(activityPost(worded, 'm1', m, 0, 'Bo')).toEqual({ ...activityPost(pebbles, 'm1', m, 0, 'Bo'), text: `seat 0 beat Bo in ${m.moveCount}` });
+    expect(activityPost(worded, 'm1', resigned, 1, 'Ana')!.text).toBe('bowed out of Pebbles — this one goes to Ana');
+    expect(activityPost({ ...pebbles, feedText: () => ' ' }, 'm1', m, 1, 'Ana')!.text).toBe('played Pebbles — Ana took this one');
   });
 });
 

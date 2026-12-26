@@ -1,4 +1,5 @@
 // Time-zone math and "their morning / their evening" delivery (spec 4.7). Pure: time is always a parameter.
+import { deviceZone } from '@/core/zone';
 import { AM_RANGE, DEFAULT_HOURS, HOURS_STEP, PM_RANGE } from './constants';
 import type { Hours } from './types';
 
@@ -47,13 +48,7 @@ export function safeTz(tz: unknown, fallback: string): string {
   return isValidTz(fallback) ? fallback : 'UTC';
 }
 
-export function deviceTz(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
+export const deviceTz = deviceZone;
 
 /** Wall-clock parts of an instant in a zone. */
 export function localParts(ts: number, tz: string): LocalParts {

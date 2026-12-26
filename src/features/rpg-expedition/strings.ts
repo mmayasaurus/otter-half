@@ -292,10 +292,10 @@ export const SETS = {
   ],
   split: [
     'The rope leans {winner\'s} way.',
-    '{winner} calls it. {other} has the next one.',
+    '{winner} calls it. The rope agrees.',
     'Two good ideas. {winner\'s} goes first.',
     'The knot slides over to {winner}.',
-    '{winner\'s} way, then. {other} is already planning the next one.',
+    '{winner\'s} way, then. The other one keeps its charm.',
     'A polite tug, and {winner} has it.',
   ],
   regroup: [

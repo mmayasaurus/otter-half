@@ -174,7 +174,8 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
     await btn(a, 'Edit goal').click();
     await a.getByRole('radio', { name: /Shown/ }).click();
     await expect(a.getByText(/sees the title and icon, and a mark when you finish/)).toBeVisible(slow);
-    await a.waitForTimeout(400);
+    await a.waitForTimeout(900);
+    await expect(a.getByText(/sees the title and icon, and a mark when you finish/)).toBeInViewport(slow);
     await shot('sharing', { only: 'a', fullPage: true });
     await btn(a, 'Save').click();
     await expect(heading(a, 'Goal')).toBeVisible(slow);
@@ -264,17 +265,20 @@ export default async function play({ a, b, open, goto, reload, ready, shot, step
       window.pgTaps = [];
       window.addEventListener('click', (e) => window.pgTaps.push(e.timeStamp), true);
     });
-    // On a crowded machine the second tap can come so late that it is a tap of its own. Only a real double tap counts,
-    // so its gap is measured in the page; a slow one is put away and the next goal gets its turn.
+    // Waiting for the page after each touch makes the second tap over a second late on a crowded machine, so all four
+    // touches are sent without waiting. The gap is still measured in the page: if it was too long for a double tap, the
+    // menu it rightly opened is put away and the next goal gets its turn.
+    const cdp = await a.context().newCDPSession(a);
+    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     let gap = Infinity;
     for (const t of chores) {
       await row(a, t, 'not done').scrollIntoViewIfNeeded();
       const box = await row(a, t, 'not done').boundingBox();
       const [x, y] = [box.x + 90, box.y + box.height / 2];
       await a.evaluate(() => { window.pgTaps.length = 0; });
-      await a.touchscreen.tap(x, y);
-      await a.waitForTimeout(120);
-      await a.touchscreen.tap(x, y);
+      const down = [touch('touchStart', [{ x, y }]), touch('touchEnd', [])];
+      await new Promise((done) => { setTimeout(done, 120); });
+      await Promise.all([...down, touch('touchStart', [{ x, y }]), touch('touchEnd', [])]);
       await expect(row(a, t, 'done')).toBeVisible(slow);
       await a.waitForTimeout(2600); // the finished row has sunk by now
       gap = await a.evaluate(() => (window.pgTaps.length === 2 ? window.pgTaps[1] - window.pgTaps[0] : Infinity));

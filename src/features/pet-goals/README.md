@@ -43,7 +43,8 @@ Links other modules can use: `/`, `/?item=<goal>`, `/?returned=<goal>`, `/new?ti
   Forage notes when a pause began. A pause never costs rhythm, and a dive during one counts. See
   `docs/requests/pet-goals--pause-start.md`.
 - **A ticked row stays put for a breath** (1.5 s after the last tick) before it sinks below the open ones, and for 600 ms
-  after rows did move, taps are ignored. The quiet time after a tick is per goal, so ticking down a list is as fast as
+  after rows did move, taps are ignored. Both go by when the finger came down (`event.timeStamp`), not by when a busy
+  phone got round to the tap. The quiet time after a tick is per goal, so ticking down a list is as fast as
   you like while a double tap is still one dive.
 - **A finished "just once" goal** is tucked away on a later day and offers "Plant again" (a fresh copy): the kit
   remembers the day it was done, so clearing the archive date alone would hide it again.

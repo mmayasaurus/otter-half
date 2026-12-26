@@ -29,6 +29,9 @@ export async function countGame(gameId: string, row: HistoryRow, me: string): Pr
 
 const running = new Map<string, Promise<void>>();
 
+/** I have seen this result and its payout is still on its way: the lobby need not offer it again. */
+export const isFinishing = (gameId: string, memberId: string): boolean => running.has(viewId(gameId, memberId));
+
 async function finishOnce(plan: FinishPlan, me: string, launch: PartyLaunch | undefined): Promise<void> {
   await loadAll();
   const prevBest = await countGame(plan.id, plan.row, me);

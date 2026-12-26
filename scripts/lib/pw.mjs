@@ -250,11 +250,14 @@ export async function openPhone(browser, { name, width = PHONE.width, height = P
     console.timeStamp = undefined;
     console.createTask = undefined;
   });
-  // Device preferences (src/core/prefs.ts); the theme there wins over the system colour scheme.
+  // Device preferences (src/core/prefs.ts); the theme there wins over the system colour scheme. Written once: a scenario
+  // that changes one of them in Settings finds its own choice again after a reload.
   const devicePrefs = { ...prefs, ...(theme ? { theme } : {}) };
   if (Object.keys(devicePrefs).length) {
     await context.addInitScript((values) => {
       try {
+        if (window.localStorage.getItem('play.seeded')) return;
+        window.localStorage.setItem('play.seeded', '1');
         for (const [key, value] of Object.entries(values)) window.localStorage.setItem(`oh.pref.${key}`, JSON.stringify(value));
       } catch {
         /* storage not available on this page */

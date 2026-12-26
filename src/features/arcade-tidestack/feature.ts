@@ -1,5 +1,6 @@
 import { link } from '@/core/nav';
 import { defineFeature } from '@/core/registry';
+import { useWellToday } from './today';
 
 export default defineFeature({
   id: 'arcade-tidestack',
@@ -17,6 +18,7 @@ export default defineFeature({
   tags: ['action', 'ghost', 'live-duel', 'co-op'],
   description:
     'Driftwood drifts down, water comes up. Fill rows to wash them away and push the tide back under your raft. Play on alone, race each other’s echoes, send swells in a live duel, or sail one shared well three pieces at a time.',
+  todayItem: useWellToday,
   quickActions: [
     { id: 'endless', label: 'Rising Tide', icon: '🌊', link: link('arcade-tidestack', '/play/endless') },
     { id: 'well', label: 'Shared well', icon: '🪵', link: link('arcade-tidestack', '/well') },

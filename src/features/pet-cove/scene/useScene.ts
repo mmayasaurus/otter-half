@@ -7,7 +7,6 @@ import type { RaftUpView, Whereabouts } from '@/kits/pet-cove-kit';
 import { backdropTide, coveClock, timeOfDayForHour } from '@/kits/pet-world-kit';
 import { pickCaption } from '../content';
 import { NIGHT_END_HOUR } from '../night';
-import { paddlePhase } from '../quick';
 import { useCove } from '../state';
 import { kelpHeight, sceneModel, weatherFor } from './sceneModel';
 import type { SceneModel } from './sceneModel';
@@ -26,7 +25,7 @@ export interface LiveScene {
 const HOME: Whereabouts = { state: 'home' };
 
 export function useScene(own: { pocketCount?: number; waving?: boolean; surfacing?: boolean } = {}): LiveScene {
-  const { me, partner, space, myName, partnerName, firstRun, clock, settings, cheering } = useCove();
+  const { me, partner, space, myName, partnerName, trip, clock, settings, cheering } = useCove();
   const reducedMotion = useReducedMotion();
   const mine = useWhereabouts(me.id);
   const theirs = useWhereabouts(partner?.id ?? '');
@@ -57,10 +56,11 @@ export function useScene(own: { pocketCount?: number; waving?: boolean; surfacin
     dawnFirstHour: clock.hour === 5,
     raftState: raft.state,
     pocketCount, pearlWaiting: waiting,
-    myReturnWaiting: paddlePhase(firstRun, clock.at) === 'back',
+    // The First Paddle is news at any hour. A real voyage lets a sleeping otter sleep: it is told in the morning.
+    myReturnWaiting: trip === 'first-back' || (trip === 'back' && mine.state !== 'asleep'),
     reducedMotion, cheering, waving, surfacing,
     clock: formatTime,
-  }), [me.id, myName, mine, partner, partnerName, theirs, clock, backdrop, raft.state, pocketCount, waiting, firstRun, reducedMotion, cheering, waving, surfacing]);
+  }), [me.id, myName, mine, partner, partnerName, theirs, clock, backdrop, raft.state, pocketCount, waiting, trip, reducedMotion, cheering, waving, surfacing]);
 
   const flavour = pickCaption(backdrop, clock.day, clock.hour);
   const sky = useMemo(() => ({ [me.id]: mySky, ...(partner ? { [partner.id]: theirSky } : {}) }), [me.id, mySky, partner, theirSky]);

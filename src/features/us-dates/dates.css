@@ -1,0 +1,23 @@
+/* The Date Jar's own movements (spec 8). With reduced motion none of these classes are used. */
+.dates-shake { animation: dates-shake 600ms ease-in-out; transform-origin: 50% 92%; }
+@keyframes dates-shake {
+  0%, 100% { transform: rotate(0); }
+  16%, 50%, 84% { transform: rotate(-10deg); }
+  33%, 67% { transform: rotate(10deg); }
+}
+.dates-slips { animation: dates-slips 200ms linear 3; }
+@keyframes dates-slips {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(3px, -7px) rotate(2deg); }
+  75% { transform: translate(-3px, -3px) rotate(-2deg); }
+}
+.dates-shrug { animation: dates-shrug 300ms ease-out 250ms 2; }
+@keyframes dates-shrug {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.dates-wash { animation: dates-wash 900ms ease-in-out both; }
+@keyframes dates-wash {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(110%); }
+}

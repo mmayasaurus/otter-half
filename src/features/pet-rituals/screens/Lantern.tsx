@@ -45,7 +45,7 @@ function Scene({ stage, ticks, dim = 0, night, pose = 'float', face = 'sleepy' }
   const out = stage === 'out';
   const level = stage === 'low' || stage === 'ember' ? stage : out ? 'ember' : 'lit';
   return (
-    <NightStage className="relative h-60" timeOfDay={night ? 'night' : 'dusk'} kelp={kelp} shade={LANTERN.maxSkyDim * dim} label={fill(LANTERN_SCENES[stage], { my, n: ticks.filter(Boolean).length })}
+    <NightStage className="relative h-[240px]" timeOfDay={night ? 'night' : 'dusk'} kelp={kelp} shade={LANTERN.maxSkyDim * dim} label={fill(LANTERN_SCENES[stage], { my, n: ticks.filter(Boolean).length })}
       garland={{ count: 3, lit: out ? [true, true, true] : ticks, level, glow: 1 - LANTERN.glowShrink * dim, stagger: out && !reduced ? 260 : 0 }}>
       {(frame) => {
         const size = frame.width * 0.56;

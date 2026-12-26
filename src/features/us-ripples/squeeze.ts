@@ -100,15 +100,17 @@ export function pipsFilled(view: Pick<SqueezeView, 'phase' | 'beat'>): number {
 }
 
 // ── paw prints ───────────────────────────────────────────────────────────────────────────────────────────
+const isOpen = (p: Row<PawPrint>): boolean => Boolean(p.data) && p.data.pressedAt == null && p.data.takenBack == null;
+
 export function myOpenPrints(prints: Row<PawPrint>[], me: MemberId): Row<PawPrint>[] {
   return prints
-    .filter((p) => p.data && p.data.from === me && p.data.pressedAt == null)
+    .filter((p) => isOpen(p) && p.data.from === me)
     .sort((a, b) => a.data.leftAt - b.data.leftAt || (a.id < b.id ? -1 : 1));
 }
 
 export function printsForMe(prints: Row<PawPrint>[], me: MemberId): Row<PawPrint>[] {
   return prints
-    .filter((p) => p.data && p.data.to === me && p.data.pressedAt == null)
+    .filter((p) => isOpen(p) && p.data.to === me)
     .sort((a, b) => b.data.leftAt - a.data.leftAt || (a.id < b.id ? 1 : -1));
 }
 

@@ -34,6 +34,7 @@ export function Off(): ReactNode {
     launchPaddle(me.id, where, step).catch((error: unknown) => {
       console.warn('[pet-cove] the first paddle did not leave', error);
       toast(S.kitError);
+      step({ type: 'skip' }); // the Float then offers the rest of first run on a card
       nav.go('/', { replace: true });
     });
   }, [arrivedBefore, me.id, where, step, nav]);
@@ -51,6 +52,7 @@ export function Off(): ReactNode {
     nav.go('/first/gift');
   };
   const gone = beat === 'gone';
+  const leaving = firstRun.state === 'tiny-done'; // for a moment, until the launch is on record
   const travel = { '--pc-off': `${Math.round(box.width * 1.2)}px` } as CSSProperties;
   return (
     <>
@@ -72,12 +74,12 @@ export function Off(): ReactNode {
           </div>
         )}
       </div>
-      <Stack gap={4} className="relative z-10 -mt-5 rounded-t-[1.75rem] bg-bg px-5 pt-7 pb-24 text-center">
+      <Stack gap={4} className="relative z-10 -mt-5 rounded-t-[1.75rem] bg-bg px-5 pt-7 pb-10 text-center">
         <h2 className="m-0 text-2xl leading-snug">{busyOut ? S.offBusy(myName) : S.offLead(myName)}</h2>
         {!busyOut && <p role="status" className="m-0 text-balance text-ink-2">{S.offLine}</p>}
-        <Button block size="lg" onClick={() => nav.go('/', { replace: true })}>{S.offLook}</Button>
+        <Button block size="lg" disabled={leaving} onClick={() => nav.go('/', { replace: true })}>{S.offLook}</Button>
         {canLeaveWelcome(cove, me.id) && !cove?.welcome && (
-          <Button block variant="secondary" icon="🌿" onClick={toGift}>{S.cardGift}</Button>
+          <Button block variant="secondary" icon="🌿" disabled={leaving} onClick={toGift}>{S.cardGift}</Button>
         )}
       </Stack>
     </>

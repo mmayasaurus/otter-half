@@ -258,7 +258,7 @@ export default async function ({ a, b, pair, baseUrl, shot, step, expect, reload
     await move(caller, 'e2e4');
     await tap(caller, 'Game menu');
     await caller.getByRole('menuitem', { name: 'Call it' }).click();
-    await caller.getByRole('dialog').getByRole('button', { name: 'Call it', exact: true }).click();
+    await caller.getByRole('alertdialog').getByRole('button', { name: 'Call it', exact: true }).click();
     for (const p of [caller, other]) {
       await expect(p.locator('[data-reason]')).toHaveText('Put away early. Nobody takes this one.', { timeout: 20_000 });
       await holds(p, 'e4', 'light pawn');
@@ -268,9 +268,8 @@ export default async function ({ a, b, pair, baseUrl, shot, step, expect, reload
   });
 
   await step('practice without a connection: the Tide answers', async () => {
-    await goto(a, `${ROUTE}?m=practice`);
-    const start = a.getByRole('button', { name: 'Start', exact: true });
-    await start.click();
+    await goto(a, `${ROUTE}?new=1&mode=solo`);
+    await tap(a, 'Start practice');
     await myGo(a);
     await a.waitForTimeout(1500); // the worker is loaded by now
     allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to fetch/, /ERR_NETWORK/);

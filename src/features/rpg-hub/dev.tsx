@@ -1,14 +1,16 @@
-// Dev builds only (spec 11.6): the two galleries, a ready-made Tender, and a walk along the path without the screens that play it.
+// Dev builds only (spec 11.6): the two galleries, a ready-made Tender, the home card, and a walk along the path without the screens that play it.
 import { useEffect, useRef, useState } from 'react';
 import { useNav } from '@/core/nav';
 import { db, newId, useMe } from '@/core/sdk';
-import { Button, Screen } from '@/core/ui';
+import { Button, Card, Screen } from '@/core/ui';
 import { WorldArtGallery } from '@/kits/rpg-art-world';
 import { defaultLoadout, knownSkillsAt, loadIndex } from '@/kits/rpg-content';
 import type { CallingId, HeroBuild } from '@/kits/rpg-engine';
 import { COLLECTIONS, rpg, useCampaign, useExpedition, useParty, useReachable } from '@/kits/rpg-save';
 import type { RunDoc } from '@/kits/rpg-save';
 import { RpgUiGallery } from '@/kits/rpg-ui';
+import { useTodayItem } from './today';
+import Widget from './Widget';
 
 const PAIR: { name: string; calling: CallingId; main: HeroBuild['look']['palette']['main'] }[] = [
   { name: 'Mo', calling: 'whipcord', main: '#7A5236' }, { name: 'Pip', calling: 'kelpwright', main: '#8A8D93' },
@@ -93,8 +95,22 @@ function Walk() {
   );
 }
 
+/** What the app's home screen gets from this feature: the card and the line for today. */
+function AppHome() {
+  const item = useTodayItem();
+  return (
+    <Screen title="On the app's home">
+      <div className="flex flex-col gap-4">
+        <Card data-testid="home-card"><Widget /></Card>
+        <p data-testid="home-today">{item ? `${item.icon} ${item.label} (${item.state})` : 'nothing'}</p>
+      </div>
+    </Screen>
+  );
+}
+
 export default function Dev({ path }: { path: string }) {
   if (path === '/kit') return <RpgUiGallery />;
   if (path === '/art') return <WorldArtGallery />;
+  if (path === '/dev/home') return <AppHome />;
   return path === '/dev/walk' ? <Walk /> : <Seed />;
 }

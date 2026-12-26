@@ -15,7 +15,7 @@ export function DepthScene({ caption = 'Go deeper only together. Always come up 
         <Wave className="top-[5.25rem] text-play-soft" still={still} flip />
         <Wave className={cx('top-28', DEEP_WAVE)} still={still} />
       </div>
-      {caption ? <p className={cx('px-3 pb-3 pt-0.5 text-center text-sm font-bold leading-tight', DEEP_FLAT)}>{caption}</p> : null}
+      {caption ? <p className={cx('text-balance px-3 pb-3 pt-0.5 text-center text-sm font-bold leading-tight', DEEP_FLAT)}>{caption}</p> : null}
     </div>
   );
 }

@@ -57,7 +57,19 @@ export function tinyThing(id: TinyId): TinyThing {
 export type CapTime = 'dawn' | 'day' | 'dusk' | 'night';
 export type CapWeather = 'clear' | 'mist' | 'drizzle' | 'snow' | 'glimmer';
 export type CapTide = 'low' | 'mid' | 'high';
-export interface SceneCaption { text: string; timeOfDay?: CapTime; weather?: CapWeather; tide?: CapTide }
+export interface SceneCaption {
+  text: string;
+  timeOfDay?: CapTime;
+  weather?: CapWeather;
+  tide?: CapTide;
+  /** weathers this line would contradict */
+  not?: readonly CapWeather[];
+  /** first and last hour it is true in; the pair may run past midnight */
+  hours?: readonly [number, number];
+}
+
+/** No sun, moon or stars to be seen. */
+const DULL: readonly CapWeather[] = ['mist', 'drizzle', 'snow'];
 
 export const SCENE_CAPTIONS: readonly SceneCaption[] = [
   // dawn
@@ -66,21 +78,21 @@ export const SCENE_CAPTIONS: readonly SceneCaption[] = [
   { timeOfDay: 'dawn', text: 'Early. Even the gulls are whispering.' },
   { timeOfDay: 'dawn', weather: 'clear', text: 'Pink sky, flat water. A very good hour for floating.' },
   { timeOfDay: 'dawn', weather: 'mist', text: 'Morning mist. The far rocks have gone for a lie-in.' },
-  { timeOfDay: 'dawn', tide: 'low', text: 'Dawn and a low tide. The rock pools get the sunrise first.' },
+  { timeOfDay: 'dawn', tide: 'low', not: DULL, text: 'Dawn and a low tide. The rock pools get the sunrise first.' },
   { timeOfDay: 'dawn', tide: 'high', text: 'Dawn on a full tide. The kelp tops are just peeking through.' },
   // day
-  { timeOfDay: 'day', weather: 'clear', text: 'Midday. Paws up, sun on the pads.' },
-  { timeOfDay: 'day', text: 'Broad daylight. Nothing to do and all day to do it in.' },
-  { timeOfDay: 'day', text: "Bright water. The Float is drifting about a paw's width an hour." },
-  { timeOfDay: 'day', text: 'Afternoon. The kelp is throwing small green shadows.' },
+  { timeOfDay: 'day', weather: 'clear', hours: [11, 13], text: 'Midday. Paws up, sun on the pads.' },
+  { timeOfDay: 'day', not: DULL, text: 'Broad daylight. Nothing to do and all day to do it in.' },
+  { timeOfDay: 'day', not: DULL, text: "Bright water. The Float is drifting about a paw's width an hour." },
+  { timeOfDay: 'day', hours: [12, 16], not: DULL, text: 'Afternoon. The kelp is throwing small green shadows.' },
   { timeOfDay: 'day', weather: 'mist', text: 'Daytime mist. The sun is a pale coin somewhere up there.' },
   { timeOfDay: 'day', weather: 'drizzle', text: 'A soft daytime drizzle. The whole Float smells of rain.' },
-  { timeOfDay: 'day', tide: 'low', text: 'Low water at midday. A good time to count the sea stars.' },
-  { timeOfDay: 'day', tide: 'high', text: 'High tide in full sun. The Float rides up near the sky.' },
+  { timeOfDay: 'day', tide: 'low', hours: [11, 13], text: 'Low water at midday. A good time to count the sea stars.' },
+  { timeOfDay: 'day', tide: 'high', not: DULL, text: 'High tide in full sun. The Float rides up near the sky.' },
   // dusk
   { timeOfDay: 'dusk', text: 'Lantern-coloured water. Nobody is in a hurry.' },
   { timeOfDay: 'dusk', text: 'Dusk. The day is putting itself away, one colour at a time.' },
-  { timeOfDay: 'dusk', text: 'The light has gone gold and sideways.' },
+  { timeOfDay: 'dusk', not: DULL, text: 'The light has gone gold and sideways.' },
   { timeOfDay: 'dusk', weather: 'clear', text: 'Clear dusk. The first star is early and pleased about it.' },
   { timeOfDay: 'dusk', weather: 'mist', text: 'Evening mist. The lanterns have little halos.' },
   { timeOfDay: 'dusk', weather: 'drizzle', text: 'Drizzle at dusk. Every drop lands with its own tiny ring.' },
@@ -88,11 +100,11 @@ export const SCENE_CAPTIONS: readonly SceneCaption[] = [
   // night
   { timeOfDay: 'night', text: 'Night on the Float. The kelp keeps hold of everything.' },
   { timeOfDay: 'night', text: 'Dark water, slow swell. The Float rocks like a held breath.' },
-  { timeOfDay: 'night', text: 'Late. The stars are out and so, briefly, is a crab.' },
+  { timeOfDay: 'night', hours: [22, 4], not: DULL, text: 'Late. The stars are out and so, briefly, is a crab.' },
   { timeOfDay: 'night', weather: 'clear', text: 'A clear night. More stars than anyone has names for.' },
   { timeOfDay: 'night', weather: 'mist', text: "Night mist. The world ends about three kelp fronds away, and that's fine." },
-  { timeOfDay: 'night', weather: 'drizzle', text: 'Rain in the dark. It sounds like someone gently shuffling shells.' },
-  { timeOfDay: 'night', tide: 'high', text: 'High tide by night. The moon path runs right up to the Float.' },
+  { timeOfDay: 'night', weather: 'drizzle', text: 'Rain in the dark. It sounds like someone gently shuffling pebbles.' },
+  { timeOfDay: 'night', tide: 'high', not: DULL, text: 'High tide by night. The moon path runs right up to the Float.' },
   { timeOfDay: 'night', weather: 'snow', text: 'Snow at night. The Float is the only dark thing in a pale world.' },
   // weather on its own
   { weather: 'glimmer', text: 'The water sparkles when stirred, so the otters keep stirring it.' },
@@ -106,12 +118,25 @@ export const SCENE_CAPTIONS: readonly SceneCaption[] = [
   { tide: 'high', text: 'High water. Everything floats a little taller.' },
   { tide: 'mid', text: "The tide is halfway to somewhere. It isn't saying where." },
   // anything
-  { text: 'The Float. Same kelp, new day.' },
+  { hours: [5, 11], text: 'The Float. Same kelp, new day.' },
 ];
 
+/** How much likelier a line written for exactly this moment is than a more general one that is true as well. */
+const CLOSEST = 6;
+
+function isTrue(c: SceneCaption, now: { timeOfDay: CapTime; weather: CapWeather; tide: CapTide }, hour: number): boolean {
+  if (c.timeOfDay && c.timeOfDay !== now.timeOfDay) return false;
+  if (c.weather && c.weather !== now.weather) return false;
+  if (c.tide && c.tide !== now.tide) return false;
+  if (c.not?.includes(now.weather)) return false;
+  if (!c.hours) return true;
+  const [from, to] = c.hours;
+  return from <= to ? hour >= from && hour <= to : hour >= from || hour <= to;
+}
+
 /**
- * The caption for the scene right now: the most specific line whose keys all match wins; ties are broken by
- * hash32(day + hour), so the line holds for an hour and both phones agree.
+ * The caption for the scene right now: a line whose keys all match, most often one of the most specific. The choice is
+ * made by hash32(day + hour), so the line holds for an hour and both phones agree.
  */
 export function pickCaption(
   now: { timeOfDay: CapTime; weather: CapWeather; tide: CapTide },
@@ -119,22 +144,15 @@ export function pickCaption(
   hour: number,
   captions: readonly SceneCaption[] = SCENE_CAPTIONS,
 ): string {
-  let best = -1;
-  let pool: SceneCaption[] = [];
-  for (const c of captions) {
-    if (c.timeOfDay && c.timeOfDay !== now.timeOfDay) continue;
-    if (c.weather && c.weather !== now.weather) continue;
-    if (c.tide && c.tide !== now.tide) continue;
-    // Specificity counts the remarkable keys: plain 'clear' weather and a 'mid' tide are the everyday defaults,
-    // so a line written for them competes with the general lines for that hour instead of always winning.
-    const score = (c.timeOfDay ? 1 : 0) + (c.weather && c.weather !== 'clear' ? 1 : 0) + (c.tide && c.tide !== 'mid' ? 1 : 0);
-    if (score > best) {
-      best = score;
-      pool = [c];
-    } else if (score === best) pool.push(c);
-  }
-  if (pool.length === 0) return '';
-  return pool[hash32(dayKey + hour) % pool.length].text;
+  // Specificity counts the remarkable keys: plain 'clear' weather and a 'mid' tide are the everyday defaults,
+  // so a line written for them competes with the general lines for that hour instead of always winning.
+  const score = (c: SceneCaption): number =>
+    (c.timeOfDay ? 1 : 0) + (c.weather && c.weather !== 'clear' ? 1 : 0) + (c.tide && c.tide !== 'mid' ? 1 : 0);
+  const fits = captions.filter((c) => isTrue(c, now, hour));
+  if (fits.length === 0) return '';
+  const best = Math.max(...fits.map(score));
+  const pool = fits.flatMap((c) => Array.from({ length: score(c) === best ? CLOSEST : 1 }, () => c));
+  return pool[hash32(dayKey + ':' + hour) % pool.length].text;
 }
 
 // ---- 6.4 First Paddle micro stories -----------------------------------------------------------------------

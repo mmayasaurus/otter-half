@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { COVE_PLACES } from '@/kits/pet-cove-kit';
 import { STARTER_KIT, getItem } from '@/kits/pet-goods-kit';
 import { BREATH_TOTAL_MS, breathStep } from './breath';
-import { spanUntil } from './LowTideSheet';
+import { spanOf, spanUntil } from './LowTideSheet';
 import { whereLine } from './OtterSheets';
 import { DRAWN_PLACES, PlaceArt } from './placeArt';
 import { candidates, keepsakePool } from './paddle';
-import { S } from './strings';
+import { S, withArticle } from './strings';
 import { waveBucket } from './Wave';
 
 describe('place pictures', () => {
@@ -25,6 +25,15 @@ describe('low tide spans', () => {
     expect(spanUntil('today', '2026-02-27')).toBe('2026-02-27');
     expect(spanUntil('three', '2026-02-27')).toBe('2026-03-01');
     expect(spanUntil('week', '2026-02-27')).toBe('2026-03-05');
+  });
+});
+
+describe('how long I rest', () => {
+  it('names the chip only while it is still true', () => {
+    expect(spanOf(undefined, '2026-02-27')).toBe('open');
+    expect(spanOf('2026-02-27', '2026-02-27')).toBe('today');
+    expect(spanOf('2026-03-01', '2026-02-27')).toBe('three');
+    expect(spanOf('2026-03-01', '2026-02-28')).toBeNull(); // the second of three days
   });
 });
 
@@ -54,6 +63,13 @@ describe('first keepsakes', () => {
     for (const id of pool) {
       expect(getItem(id)?.rarity).toBe('common');
       expect(STARTER_KIT.member).not.toContain(id);
+    }
+  });
+  it('read well in the middle of a sentence, every one of them', () => {
+    for (const id of keepsakePool()) {
+      const phrase = withArticle(getItem(id)?.name ?? '');
+      expect(phrase).toMatch(/^(a|an|the|some|half a) [A-Z]/);
+      expect(phrase).not.toMatch(/^an? (a|an|the|some|half) /i);
     }
   });
   it('offers the same three on both phones', () => {

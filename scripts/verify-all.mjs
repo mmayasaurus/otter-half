@@ -157,8 +157,9 @@ function rulesAndAudit() {
   for (const file of walk(path.join(ROOT, 'src'), (f) => /\.(ts|tsx|css|mjs)$/.test(f))) {
     const lines = fs.readFileSync(file, 'utf8').split('\n');
     lines.forEach((line, i) => {
-      // Only real markers: upper-case TODO / FIXME / XXX inside a comment, lorem ipsum, and TypeScript escape hatches.
-      if (/(\/\/|\/\*|^\s*\*).*\b(TODO|FIXME|XXX)\b/.test(line) || /lorem ipsum/i.test(line) || /@ts-(ignore|nocheck)\b/.test(line)) {
+      // Only real markers: upper-case TODO / FIXME / XXX inside a comment (not a shape such as `XXX-XXX`), lorem ipsum,
+      // and TypeScript escape hatches.
+      if (/(\/\/|\/\*|^\s*\*).*(\b(TODO|FIXME)\b|(?<![`\w-]|XXX )XXX(?![`\w-]| XXX))/.test(line) || /lorem ipsum/i.test(line) || /@ts-(ignore|nocheck)\b/.test(line)) {
         (placeholders[ownerOf(file, ROOT)] ??= []).push(`${toPosix(path.relative(ROOT, file))}:${i + 1}  ${line.trim().slice(0, 120)}`);
       }
     });

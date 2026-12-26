@@ -6,13 +6,15 @@ import { useConnection } from '@/core/sdk';
 import { cx, Fab, Screen, Stack } from '@/core/ui';
 import { SyncWave, useUs } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
+import { useIgnoreDoubleTap } from '../hooks';
 import { useShareMyPresence } from '../presence';
 import { CelebrationCard, useCheers } from '../parts/CelebrationCard';
 import { CounterCard } from '../parts/CounterCard';
+import { Firsts } from '../parts/Firsts';
 import { Header } from '../parts/Header';
 import { KeyDateStrip } from '../parts/KeyDateStrip';
 import { MilestoneStrip } from '../parts/MilestoneStrip';
-import { HOLDER } from '../parts/narrow';
+import { EVEN, HOLDER } from '../parts/narrow';
 import { NumbersGrid } from '../parts/NumbersGrid';
 import { OnThisDay } from '../parts/OnThisDay';
 import { PlacesCard } from '../parts/PlacesCard';
@@ -42,13 +44,15 @@ export function UsPage(): ReactElement {
   useEffect(() => () => clearTimeout(timer.current), []);
   useShareMyPresence();
   useCheers(cheer);
+  // Setup ends with a button in the same corner.
+  const once = useIgnoreDoubleTap();
   const changeDate = (): void => setEditing(true);
 
   return (
     <Screen title={<TitleWithSync>{COPY.title}</TitleWithSync>}>
-      <Stack gap={6} className={cx(HOLDER, 'pb-24')}>
-        <Header cheering={cheering} />
+      <Stack gap={8} className={cx(HOLDER, EVEN)}>
         <Stack gap={4}>
+          <Header cheering={cheering} />
           {since ? <CelebrationCard since={since} onCheer={cheer} /> : null}
           <CounterCard onChangeDate={changeDate} />
         </Stack>
@@ -56,10 +60,11 @@ export function UsPage(): ReactElement {
         <KeyDateStrip onSince={changeDate} />
         <NumbersGrid />
         <OnThisDay />
+        <Firsts />
         <PlacesCard />
         <TogetherSettings />
       </Stack>
-      <Fab label={COPY.addDate} icon={CalendarPlus} onClick={() => nav.go('/dates/new')} />
+      <Fab label={COPY.addDate} icon={CalendarPlus} onClick={once(() => nav.go('/dates/new'))} />
       <SinceSheet open={editing} onClose={() => setEditing(false)} />
     </Screen>
   );

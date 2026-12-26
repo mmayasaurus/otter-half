@@ -29,9 +29,9 @@ const TONE = {
 function Action({ icon, label, sub, done, tone = 'plain', pulse, onClick }: ActionProps): ReactNode {
   return (
     <button type="button" onClick={onClick}
-      className={cx('relative flex min-h-[5.5rem] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-card border px-2 py-2.5 text-center shadow-card transition-transform duration-[120ms] ease-squish active:scale-95 focus-visible:outline-3 focus-visible:outline-tone', TONE[tone], pulse && 'scale-[1.03]')}>
+      className={cx('relative flex min-h-[5.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-card border px-2 py-2.5 text-center shadow-card transition-transform duration-[120ms] ease-squish active:scale-95 focus-visible:outline-3 focus-visible:outline-tone', TONE[tone], pulse && 'scale-[1.03]')}>
       <span className="text-2xl leading-none" aria-hidden="true">{icon}</span>
-      <span className="text-sm leading-tight font-bold [overflow-wrap:anywhere]">{label}</span>
+      <span className="text-sm leading-tight font-bold text-balance">{label}</span>
       {(sub || done) && (
         <span className={cx('text-xs leading-tight', tone === 'plain' ? 'text-ink-2' : 'opacity-90')}>
           {done && <span className="text-good" aria-hidden="true">✓ </span>}
@@ -49,7 +49,7 @@ const VOYAGE_ICON: Record<string, string> = {
 
 export function QuickActions(): ReactNode {
   const nav = useNav();
-  const { me, myName, firstRun, clock, has } = useCove();
+  const { me, myName, firstRun, clock, has, trip, openVoyage } = useCove();
   const today = useCareToday();
   const warmth = useWarmth();
   const where = useWhereabouts(me.id);
@@ -59,12 +59,13 @@ export function QuickActions(): ReactNode {
   const breath = links.breath(has);
   const fluffed = today.some((e) => e.kind === 'checkin');
   const breathed = today.some((e) => e.kind === 'breath');
-  const chip = voyageChip({ firstRun, where, nowMs: clock.at, warmthNow: warmth.now, otterName: myName, voyagesInstalled: has('pet-voyages') });
+  const chip = voyageChip({ firstRun, where, returned: trip === 'back', nowMs: clock.at, warmthNow: warmth.now, otterName: myName, voyagesInstalled: has('pet-voyages') });
 
   const tapVoyage = (): void => {
     if (!chip) return;
     if (chip.tap === 'back') nav.go('/back');
     else if (chip.tap === 'me') nav.go('/me');
+    else if (chip.tap === 'homecoming') openVoyage();
     else if (chip.tap === 'voyages') {
       const to = links.voyages(has);
       if (to) nav.open(to.feature, to.sub);
@@ -76,7 +77,7 @@ export function QuickActions(): ReactNode {
   };
 
   return (
-    <div className="flex justify-center gap-2.5">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-2.5">
       {fluff && <Action icon="🫧" label={S.qaFluff} sub={fluffed ? S.qaAgain : S.qaFluffSub} done={fluffed} onClick={() => nav.open(fluff.feature, fluff.sub)} />}
       <Action icon="💨" label={S.qaBreath} sub={breathed ? S.qaAgain : breath ? S.qaBreathSub : S.qaBreathSubBuiltIn} done={breathed}
         onClick={() => (breath ? nav.open(breath.feature, breath.sub) : nav.go('/breathe'))} />

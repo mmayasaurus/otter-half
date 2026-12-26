@@ -5,9 +5,9 @@ and the server pipeline that decides whether a bottle may ring. A feature never 
 `notify.send()` from `@/core/notify`; everything here follows from that.
 
 - **Client half:** `src/kits/meta-push/` (this folder's `index.ts`). Safe to call on any phone, with or without push.
-- **Worker half:** `server/`. Never part of the app bundle. It is complete and tested, and **not mounted yet**: the
-  exact changes are in [docs/requests/meta-push--worker-endpoint.md](../../../docs/requests/meta-push--worker-endpoint.md).
-  Until they land, `pushState()` is `unsupported` (or `needs-install` in a phone's browser tab) and nothing is offered.
+- **Worker half:** `server/`. Never part of the app bundle. `worker/src/push.ts` and `worker/src/raft.ts` mount it
+  (`worker/README.md`, "Web push"). While the server has no VAPID keys, as the shared local Worker, `pushState()` is
+  `unsupported` (or `needs-install` in a phone's browser tab) and nothing is offered.
 
 Demo with every state, no session needed: <http://127.0.0.1:5173/src/kits/meta-push/dev/demo.html>
 (`?theme=dark`, `?text=200` for large text, `?open=yes|no|paired|solo|settings|almost|offline|install|unsupported|chip`).
@@ -109,6 +109,11 @@ Durable Object (`server/store.ts`). `push_log` keeps 40 rows per member and neve
 `encryptPayload` and `vapidAuthorization` (the wire), `PushStore` and `d1Subs` (storage) and the route functions.
 `node src/kits/meta-push/server/keygen.mjs` prints a key pair; its second line is a secret.
 
+**A push knows only what its reader may see.** The host answers `getDoc` and `listDocs` for a viewer, by the same rule as
+every other read, and the dispatcher always asks as the member whose phone would ring. A bottle that its author keeps
+private, or that is still sealed, does not ring and is not counted; a sealed one rings when it opens. Settings that the
+partner wrote in secret do not count.
+
 ```ts
 decide(logic, notice, recipient, nowMs)   // → { how: 'push-now' | 'hold-until' | 'toast' | 'inbox-only', at?, reason }
 ```
@@ -120,9 +125,15 @@ How it behaves when things go wrong:
 | The recipient seems to be looking, but their phone does not confirm the bottle | Waits 12 s after the newest send. A phone that confirms anything is awake; a silent one rings after 45 s at the latest. |
 | D1 cannot be read | The row stays in its queue and comes back after 1, 2, 4, 8, then every 15 minutes. The alarm never asks for less than a second. The daily bottle gives its slot up after half an hour. |
 | Push service down (no answer, 5xx) | One more try after a minute. It does not count against the phone. |
+| Push service lets a request run into its 10 s limit | Nothing more is sent to that host for a minute. What was meant for it waits, and that wait is not a try. The two members are served side by side, and one alarm starts nothing new after 20 s, so nobody else waits. |
 | 429 | The phone rests as long as it was told. Bottles that arrive meanwhile wait for it and ring afterwards, unless they are settled or the app is opened. |
 | 404, 410 | The row goes. |
-| 400, 401, 403 and keys that do not work | Counted; eight in a row delete the row. The member's other phones ring as usual. |
+| 400 and keys that do not work | Counted; eight in a row delete the row. The member's other phones ring as usual. |
+| 401, 403 | The push service refuses the server's own key. In the Worker's log as `push.rejected`, never counted against a phone. |
+| The two VAPID keys are not a pair | The same as no keys: 503, nothing is stored or sent, and one line in the log. |
+| The phone signs out while it registers | Nothing is kept. A row counts only while its device is signed in. |
+| The Raft is deleted during a send | `stop()`: the request that is out cannot be called back, and nothing follows it. |
+| More than 20 different bottles from the partner rang within an hour | The next ones only go to the inbox (`hour-limit`). A bottle that is sent again, as a chat does, counts once. |
 | A bundle or daily bottle has to be tried again | Its words are made again from what is still unopened. One left is pushed as itself, none left is silence. |
 
 ## Testing
@@ -138,6 +149,7 @@ await store.ask(); // 'denied'
 
 - `./node_modules/.bin/vitest run src/kits/meta-push`: unit tests. The dispatcher runs its real SQL on Node's SQLite.
 - `node scripts/play.mjs meta-push`: the demo on two phones, light and dark.
+- `worker/test/raft.push.test.ts` runs the real `RaftRoom` with this code; `worker/test/push.test.ts` the routes.
 - The mounting patch was also run in a scratch copy of the Worker under `wrangler dev` (last on 2026-12-26, against
   that day's Worker), against a local stand-in for the push service that checked the signature and decrypted the
   message: a bottle rang 2.6 s after it was written; a member in the app with proof was not rung; one that only looked
@@ -145,6 +157,9 @@ await store.ask(); // 'denied'
   that is no key was refused; a phone pushed out by the device limit lost its row; four quick edits of one bottle rang
   once; nothing rang after switching off, signing out, or deleting the Raft. A held turn sent again as a note was last
   checked there with the patch before this one; the unit tests cover it.
+- Repeated there after a review (2026-12-26), with that review's cases: private and sealed items, settings written by the
+  partner, a registration overtaken by its sign-out, a push service that hangs or refuses, a loop of 25 bottles, a Raft
+  deleted during a send, and two keys that are not a pair.
 - **Not tested:** a real push service, a real phone, and the system's own handling of the payload on iOS.
 
 ## Deviations from the spec
@@ -161,7 +176,7 @@ the injected `NotifyLogic`, the tables and `sendPushDetailed` as built. What sti
    shell.
 5. The sheet's rows have a short title and a text; with no partner aboard the lines do not name one.
 6. `recentSignals()` is an addition, for the diagnostics screen. `meta-settings` does not show it yet.
-7. The mounting patch builds `sealedLine` from `meta-notify/nudgeStrings.ts` and `pick` of `meta-voice/text.ts`
+7. `worker/src/push.ts` builds `sealedLine` from `meta-notify/nudgeStrings.ts` and `pick` of `meta-voice/text.ts`
    instead of `logic/notice.ts`, so the Worker build needs no `@/` alias.
 8. **The Locker card is drawn here** (`meta-settings` 4.8 asks for it; this kit's spec section 9 says it owns none).
 9. **A server without push has its own line** ("not part of this Raft yet") in the sheet and the card. The spec's line
@@ -174,10 +189,13 @@ the injected `NotifyLogic`, the tables and `sendPushDetailed` as built. What sti
     deleted the subscription while the phone still said "On".
 13. **Re-registration is daily**, not weekly.
 14. **A member whose phones all rest after a 429 still counts as reachable**: the bottle waits instead of falling silent.
-15. **The tables** `push_pending` and `push_retry` have other columns than the spec lists, and `push_stall` is new. They
-    are not deployed anywhere, so nothing has to be migrated.
+15. **The tables** `push_pending` and `push_retry` have other columns than the spec lists; `push_stall` and `push_rung` are
+    new. A new table appears by itself in Rafts that exist; a new column would need an `ALTER TABLE`.
 16. **The two buttons of the sheet stand side by side** and wrap when large text needs the width; "Turn on" is then on
     top. On short phones the picture is smaller, and with text at about one and a half times the size it steps aside.
+17. **Bottles of the partner have a limit after all**: 20 different ones per hour and member (`PUSH_CONFIG.partnerLimit`).
+    The spec leaves them unlimited, and real use stays far below; it stops a feature that sends in a loop.
+18. **`getDoc` and `listDocs` take the viewer.** The spec says "private documents included"; meant are the member's own.
 
 Not built: everything in the spec's "Later" list (11.6). The dot on the tab bar belongs to the shell; its number is
 `useBadgeCount()`.

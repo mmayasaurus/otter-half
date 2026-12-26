@@ -1,0 +1,86 @@
+/* Stepping Stones' own shapes and motion. Everything is prefixed ss-. Classes that move are only set when motion is welcome. */
+
+.ss-stone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0.18em 0.7em;
+  border: 2px solid var(--oh-line-strong);
+  background: var(--oh-surface);
+  color: var(--oh-ink);
+  box-shadow: 0 2px 0 var(--oh-line-strong);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.ss-stone[data-size='fill'] { width: 100%; padding: 0.16em 0.2em; font-size: clamp(0.95rem, 4.6vw, 1.2rem); }
+.ss-stone[data-bank='true'] { border-color: transparent; border-radius: 0.7em; background: var(--oh-surface-2); box-shadow: none; font-weight: 700; }
+.ss-stone[data-target='true'] { border-color: var(--oh-good); background: var(--oh-good-soft); box-shadow: 0 2px 0 var(--oh-good); }
+.ss-ch { min-width: 1.05em; text-align: center; font-weight: 500; border-bottom: 3px solid transparent; }
+.ss-stone[data-bank='true'] .ss-ch { font-weight: 700; }
+.ss-ch[data-changed='true'] { font-weight: 800; border-bottom-color: currentColor; color: var(--oh-tone, var(--oh-primary)); }
+
+/* The water: two waves over a flat fill. */
+.ss-water { position: relative; background: var(--oh-primary-soft); overflow: hidden; }
+.ss-wave { position: absolute; top: 0; left: -40px; width: calc(100% + 80px); height: 8px; color: var(--oh-primary); opacity: 0.35; }
+.ss-drift { animation: ss-drift 5s ease-in-out infinite alternate; }
+@keyframes ss-drift { from { transform: translateX(-14px); } to { transform: translateX(14px); } }
+.ss-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 90px;
+  height: 26px;
+  margin: -13px 0 0 -45px;
+  border: 2px solid var(--oh-primary);
+  border-radius: 50%;
+  opacity: 0;
+  animation: ss-ring 0.9s ease-out 1;
+}
+.ss-ring + .ss-ring { animation-delay: 0.18s; }
+@keyframes ss-ring { 0% { transform: scale(0.2); opacity: 0.7; } 100% { transform: scale(1.9); opacity: 0; } }
+
+/* Three bubbles where a stone went under. */
+.ss-bubble { position: absolute; bottom: 0; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--oh-primary); opacity: 0; animation: ss-bubble 0.9s ease-out 1; }
+@keyframes ss-bubble { 0% { transform: translateY(8px) scale(0.6); opacity: 0; } 30% { opacity: 0.9; } 100% { transform: translateY(-20px) scale(1.2); opacity: 0; } }
+
+/* The ears. */
+.ss-ear { transition: transform 0.28s var(--ease-squish); transform-box: fill-box; }
+.ss-ear[data-side='l'] { transform-origin: 90% 90%; }
+.ss-ear[data-side='r'] { transform-origin: 10% 90%; }
+.ss-ears[data-read='warmer'] .ss-ear { transform: translateY(-4px) scaleY(1.35); }
+.ss-ears[data-read='colder'] .ss-ear[data-side='l'] { transform: translate(-3px, 5px) rotate(-62deg) scaleY(0.8); }
+.ss-ears[data-read='colder'] .ss-ear[data-side='r'] { transform: translate(3px, 5px) rotate(62deg) scaleY(0.8); }
+.ss-ears[data-read='lost'] { transform: rotate(-14deg); }
+.ss-ears { transition: transform 0.28s var(--ease-squish); }
+
+.ss-flip { animation: ss-flip 0.22s ease-out 1; }
+@keyframes ss-flip { 0% { transform: rotateX(80deg); } 100% { transform: rotateX(0); } }
+
+/*
+ * Stones laid one by one. The reveal card keeps its columns `inert` until the curtain parts, so an animation that is
+ * switched off inside `inert` starts at that moment, in step on both sides.
+ */
+.ss-in { animation: ss-in 0.3s var(--ease-squish) both; animation-delay: calc(var(--ss-i) * 80ms); }
+[inert] .ss-in { animation: none; opacity: 0; }
+@keyframes ss-in { from { transform: translateY(-10px) scale(0.86); opacity: 0; } }
+.ss-twin { animation: ss-twin 0.7s ease-in-out 2; animation-delay: calc(700ms + var(--ss-i) * 80ms); }
+[inert] .ss-twin { animation: none; }
+@keyframes ss-twin { 50% { transform: scale(1.07); } }
+.ss-shake { animation: ss-shake 0.4s ease-in-out 1; }
+@keyframes ss-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+
+/* Swimmers bob, everybody else shakes off the water. */
+.ss-bob { animation: ss-bob 2.4s ease-in-out infinite alternate; }
+@keyframes ss-bob { from { transform: translateY(0) rotate(-2deg); } to { transform: translateY(6px) rotate(2deg); } }
+.ss-hop { animation: ss-hop 0.5s var(--ease-squish) 3; }
+@keyframes ss-hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-14px); } }
+
+.ss-note { animation: ss-note 0.5s var(--ease-squish) 0.9s both; }
+@keyframes ss-note { from { transform: translateY(-18px) scaleY(0.4); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-ears, .ss-ear { transition: none; }
+}

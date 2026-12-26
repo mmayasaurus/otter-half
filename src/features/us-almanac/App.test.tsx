@@ -52,6 +52,8 @@ async function until(what: () => unknown): Promise<void> {
     await settle(20);
   }
 }
+/** Controls that ignore a double tap take a tap after this. */
+const pause = (): Promise<void> => settle(450);
 const sees = (words: string): Promise<void> => until(() => text().includes(words));
 const nameOf = (el: Element): string => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
 const find = (name: string | RegExp): HTMLButtonElement | undefined =>
@@ -99,8 +101,16 @@ describe('setup', () => {
     await open();
     await until(() => window.location.pathname === `${HOME}/setup`);
     await type('input[type=date]', '2021-03-12');
-    await tap("That's the day");
+    await pause();
+    find("That's the day")?.click();
+    // The second tap of a double tap lands on the next step's button.
+    await until(() => find('Next'));
+    find('Next')?.click();
+    await sees('Where are you these days?');
+    await pause();
     await tap('Skip');
+    await sees('Pick a jar day');
+    await pause();
     await tap('Done');
     expect(window.location.pathname).toBe(HOME);
     await sees('2,114');
@@ -237,6 +247,44 @@ describe('the page', () => {
     await sees('You have 3 of 3 left today.');
   });
 
+  it('claims nothing about a partner whose zone is not known', async () => {
+    await seeSetup(A);
+    await fake.write('us-common-kit.profile', 'main', { apartMode: true, places: { [A.id]: { tz: 'America/New_York' } } });
+    await open();
+    await sees('Their place goes here');
+    await sees('Both skies go up here once Sam has a place too.');
+    expect(text()).not.toMatch(/Same time for you both|Sam is .* (ahead|behind)/);
+    expect(document.querySelector('[aria-label="Two skies"]')).toBeNull();
+    await fake.write('us-common-kit.profile', 'main', { apartMode: true, places: { [A.id]: { tz: 'America/New_York' }, [B.id]: { tz: 'Europe/Lisbon' } } });
+    await sees('Sam is 5 hours ahead');
+    await until(() => document.querySelector('[aria-label="Two skies"]'));
+  });
+
+  it('says one glad thing a day, which either of you can put away and bring back', async () => {
+    await seeSetup(A);
+    await since('2021-03-12');
+    await open();
+    const line = (): string => document.querySelector('[data-testid=fun-fact] p')?.textContent ?? '';
+    await until(line);
+    const first = line();
+    await tap('Fact options');
+    await tapItem('Not this one');
+    await until(() => line() && line() !== first);
+    expect(fake.all('us-almanac.facts')).toHaveLength(1);
+    fake.hold(B);
+    await open(`${HOME}/numbers`);
+    await tap('Bring back 1 hidden fun fact');
+    expect(fake.all('us-almanac.facts')).toHaveLength(0);
+  });
+
+  it('remembers the first of each thing', async () => {
+    await seeSetup(A);
+    await fake.write('us-common-kit.keepsakes', 'k1', { kind: 'laugh', day: '2026-03-04', at: 1, title: 'The soup incident', by: 'both', source: { module: 'us-memories', kind: 'memory', id: 'k1', title: 'The soup incident', emoji: '😂' } });
+    await open();
+    await sees('First laugh saved');
+    await sees('The soup incident');
+  });
+
   it('counts years apart for partners in different zones', async () => {
     await seeSetup(A);
     await fake.write('us-common-kit.profile', 'main', { places: { [A.id]: { tz: 'Asia/Kolkata' }, [B.id]: { tz: 'UTC' } } });
@@ -263,6 +311,17 @@ describe('key dates', () => {
     expect(fake.all('us-common-kit.dates')[0].data).not.toHaveProperty('deletedAt');
   });
 
+  it('keeps what my partner changes while my editor is open', async () => {
+    await fake.write('us-common-kit.dates', 'd1', { kind: 'countdown', title: 'Lisbon', day: addDays(TODAY, 12), yearly: false, who: 'both', emoji: '🧳', createdBy: A.id });
+    await open(`${HOME}/date/d1`);
+    await type('[role=dialog] input[type=date]', addDays(TODAY, 20));
+    const stored = (): Record<string, unknown> => fake.all('us-common-kit.dates')[0].data as Record<string, unknown>;
+    await fake.write('us-common-kit.dates', 'd1', { ...stored() as object, title: 'Lisbon, big suitcase' } as never);
+    await until(() => document.querySelector<HTMLInputElement>('[role=dialog] input[type=text]')?.value === 'Lisbon, big suitcase');
+    await tap('Save');
+    expect(stored()).toMatchObject({ title: 'Lisbon, big suitcase', day: addDays(TODAY, 20) });
+  });
+
   it('gives the together-since row its own sheet, and forgets a date that is gone', async () => {
     await since('2021-03-12');
     await open(`${HOME}/date/together-since`);
@@ -274,6 +333,24 @@ describe('key dates', () => {
 });
 
 describe('milestones', () => {
+  it('scrolls to a linked one once, after the celebration card has taken its room', async () => {
+    const seenAt: { card: boolean; focus: boolean; block: unknown }[] = [];
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true, writable: true,
+      value(this: Element, o?: { block?: unknown }) {
+        seenAt.push({ card: document.querySelector('[data-testid=celebration]') !== null, focus: this.hasAttribute('data-focus'), block: o?.block });
+      },
+    });
+    await since(addDays(TODAY, -1000));
+    await open(`${HOME}/milestone/days-900`);
+    await until(() => seenAt.length > 0);
+    await settle(200);
+    expect(seenAt).toEqual([{ card: true, focus: true, block: 'center' }]);
+    await open(`${HOME}/milestone/days-1000`);
+    await until(() => seenAt.length > 1);
+    expect(seenAt[1]).toEqual({ card: true, focus: true, block: 'nearest' });
+  });
+
   it('opens at a linked one, and explains itself without a date', async () => {
     await open(`${HOME}/milestones`);
     await sees('Milestones start with a date');

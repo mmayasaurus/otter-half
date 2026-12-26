@@ -184,15 +184,15 @@ function Recording({ onFinish, onBreathed }: RecordingProps): ReactNode {
           <Button block variant="ghost" onClick={() => void letGo(() => undefined)}>{BREATH_COPY.letGo}</Button>
         </div>
       )}>
-      <div className="flex min-h-full flex-col gap-3" data-recording={started ? 'on' : 'waiting'}>
+      <div className="@container flex min-h-full flex-col gap-3" data-recording={started ? 'on' : 'waiting'}>
         <EchoSwell className="flex-1" sample={sample} left={{ memberId: me.id }} label={fill(BREATH_SCENES.recording, { my })} rings={breaths}
           bar={{ label: BREATH_COPY.progress, notch: ECHO.minRecordMs / ECHO.maxRecordMs }} />
-        <div className="text-center">
+        {/* With large text the words go below the pad: what the thumb needs has to be in view. */}
+        <div className="text-center @max-[16rem]:order-last">
           <p role="status" className="text-ink-2">{!started ? BREATH_COPY.start : enough ? BREATH_COPY.after : BREATH_COPY.before}</p>
           <p className="nums min-h-7 font-display text-lg text-ink" data-breaths={breaths}>{breaths > 0 ? breathCount(breaths) : ''}</p>
         </div>
-        {/* On a short phone, or with large text, the words scroll and the pad stays under the thumb. */}
-        <div className="sticky bottom-0 z-10 flex justify-center pb-1"><ThumbPad mode={input} onIn={onIn} onOut={onOut} /></div>
+        <div className="flex justify-center pb-1"><ThumbPad mode={input} onIn={onIn} onOut={onOut} /></div>
       </div>
     </Screen>
   );

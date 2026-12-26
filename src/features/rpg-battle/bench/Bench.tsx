@@ -1,10 +1,15 @@
 // Development only: two people, one fight. Both phones press the same button and land in the same run.
-import { useState, type JSX } from 'react';
+import { lazy, Suspense, useState, type JSX } from 'react';
 import { link, useNav } from '@/core/nav';
 import { Button, Card, Screen, Section, Stack, TextField, toast } from '@/core/ui';
 import { defaultLoadout, knownSkillsAt, useContent } from '@/kits/rpg-content';
 import type { CallingId, HeroBuild, Id, NodeKind } from '@/kits/rpg-engine';
+import { RpgScreen, RpgUiProvider } from '@/kits/rpg-ui';
 import { rpg, RpgError, RpgGate, useExpedition, useParty, useReachable } from '@/kits/rpg-save';
+import { FooterSlot } from '../phases/frame';
+import { pickLine, HINTS, REGROUPS, say } from '../strings';
+
+const Regroup = lazy(() => import('../phases/Regroup'));
 
 const FIGHTS: readonly { label: string; kind: NodeKind; defId: Id; together?: true }[] = [
   { label: 'Loose threads', kind: 'untangle', defId: 'ch0-enc-loose-threads' },
@@ -65,6 +70,7 @@ function Launcher(): JSX.Element {
   };
   return (
     <Stack gap={4}>
+      <Button variant="ghost" onClick={() => nav.go('/bench/regroup')}>Look at a regroup</Button>
       <Card><p data-testid="party">{[party.me, party.partner].map((h) => h?.name ?? 'Fray').join(' and ')}</p></Card>
       <TextField label="Key" value={key} onChange={setKey} />
       <Section title="A fight">
@@ -86,6 +92,34 @@ function Launcher(): JSX.Element {
   );
 }
 
+/** Losing takes twenty rounds of trying; the scene for it can be looked at here. */
+function RegroupLook(): JSX.Element {
+  const nav = useNav();
+  const party = useParty();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const back = (): void => nav.go('/bench');
+  return (
+    <RpgScreen title="The Harbor Knot" subtitle="Round 9" scroll={false} padded={false} onBack={back}>
+      <FooterSlot value={slot}>
+        <div className="rpgb-fight">
+          <div className="rpgb-area">
+            <Suspense fallback={null}>
+              <Regroup
+                regionId="pebble-harbor" looks={{ ...(party.me && { a: party.me.look }), ...(party.partner && { b: party.partner.look }) }} names={{ a: party.me?.name ?? '', b: party.partner?.name ?? '' }} me="a" held={null}
+                lines={[say(pickLine(REGROUPS, 1))]} banter={[{ who: 'a', text: 'You went in before I said ready.' }, { who: 'b', text: 'You had the look of someone about to say ready.' }]} hint={say(Object.values(HINTS)[0]!)}
+                nearly gentler instant joining={false} partnerName="Blake" busy={false} onAgain={back} onLater={back} onGentler={back}
+              />
+            </Suspense>
+          </div>
+          <div className="rpgb-footer px-4 pb-4" ref={setSlot} />
+        </div>
+      </FooterSlot>
+    </RpgScreen>
+  );
+}
+
 export default function Bench(): JSX.Element {
+  const nav = useNav();
+  if (nav.match('/bench/regroup')) return <RpgUiProvider><RpgGate whenNone={<HeroMaker />}><RegroupLook /></RpgGate></RpgUiProvider>;
   return <Screen title="Untangling bench"><RpgGate whenNone={<HeroMaker />}><Launcher /></RpgGate></Screen>;
 }

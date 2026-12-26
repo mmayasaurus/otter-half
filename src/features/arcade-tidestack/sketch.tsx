@@ -3,9 +3,10 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { GameCanvas, useThemeColors, type Surface } from '@/core/gamekit';
 import { useMembers } from '@/core/sdk';
-import { drawArcadeOtter, drawPlankCell, drawWater, isCalmEffects, otterColors, otterFrame, type OtterColors } from '@/kits/arcade-board-kit';
+import { drawArcadeOtter, drawWater, isCalmEffects, otterColors, otterFrame, type OtterColors, type PlankTone } from '@/kits/arcade-board-kit';
 import type { HowToStep } from '@/kits/arcade-kit';
 import { HOW_TO } from './content';
+import { drawPlank } from './render/plank';
 import { drawKind } from './render/side';
 import { COLOR_NAMES, type Colors } from './render/well';
 
@@ -30,8 +31,8 @@ export function Sketch({ width, height, draw }: { width: number; height: number;
 }
 
 const CELL = 14;
-const plank = (ctx: CanvasRenderingContext2D, col: number, y: number, tone: Parameters<typeof drawPlankCell>[4], alpha = 1): void =>
-  drawPlankCell(ctx, col * CELL, y, CELL, tone, { alpha });
+const plank = (ctx: CanvasRenderingContext2D, col: number, y: number, tone: PlankTone, alpha = 1): void =>
+  drawPlank(ctx, col * CELL, y, CELL, tone, false, alpha);
 const arrow = (ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, color: string): void => {
   const a = Math.atan2(y1 - y0, x1 - x0);
   ctx.strokeStyle = color;
@@ -121,7 +122,7 @@ export function Hero() {
     const y = surface + bob(3) * 0.6;
     drawKind(ctx, 'cleat', x0 + cell * 2.5, 22 + bob(5), cell * 0.9);
     ([['honey', 0], ['honey', 1], ['moss', 2], ['drift', 4], ['drift', 5], ['pearl', 6], ['russet', 7]] as const)
-      .forEach(([tone, col]) => drawPlankCell(ctx, x0 + col * cell, y - cell, cell, tone, { wet: true }));
+      .forEach(([tone, col]) => drawPlank(ctx, x0 + col * cell, y - cell, cell, tone, true));
     drawWater(ctx, { x: 0, y: surface, w, h: h - surface }, t, { alpha: 0.86 });
   };
   return (

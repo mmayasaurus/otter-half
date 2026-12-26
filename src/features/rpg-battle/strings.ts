@@ -130,7 +130,7 @@ export const DISABLED = {
 export const T = {
   // frame
   titleUntangle: L('An untangling'), titleKnotty: L('A knotty one'), round: L('Round {n}', 'n'),
-  live: L('Live'), relay: L('Relay'), echo: L('With Fray'),
+  fray: L('Fray'), live: L('Live'), relay: L('Relay'), echo: L('With Fray'),
   liveHint: L('Both of you are here. One round at a time.'), relayHint: L('Plan up to three rounds ahead. The other half opens all of it.'),
   echoHint: L('Fray holds the other end, so every round opens at once.'),
   more: L('More'), menuLog: L('What happened'), menuWho: L('Who is here'), menuHow: L('How it works'), menuSettings: L('Battle sounds and motion'),
@@ -185,7 +185,7 @@ export const T = {
   cashes: L('Cashes {mark}.', 'mark'), cashesPip: L('Cashes {mark}, +1 Tether.', 'mark'), halfBonus: L('Half bonus: same Calling.'),
   steadies: L('Steadies {hero} by {n}.', 'hero', 'n'), covers: L('{hero} gets cover worth {n}.', 'hero', 'n'), unties: L('Undoes {n|a Knot|# Knots}.', 'n'),
   guards: L('Halves what lands on you, +1 Focus.'), rallies: L('{hero} gets up again.', 'hero'), helps: L('A quiet sort of help.'),
-  perhaps: L('About: {line}', 'line'), mayFrazzle: L('That could Frazzle you. Guard halves it.'),
+  perhaps: L('Likely: {line}', 'line'), mayFrazzle: L('That could Frazzle you. Guard halves it.'),
 
   // order
   order: L('Who goes when'), slotSplice: L('Splice'), sealedToken: L('{partner}, sealed', 'partner'), unknownToken: L('{partner} can go anywhere', 'partner'),

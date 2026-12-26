@@ -36,10 +36,10 @@ export function ScoreLine({ pair, wins, size = 12 }: { pair: Pair; wins: Record<
   );
 }
 
-/** "Sam 4 · Robin 2 · 1 drawn" */
+/** "Sam 4 · Robin 2 · 1 drawn"; a line may break between the parts, never inside one. */
 export function winsText(pair: Pair, wins: Record<string, number>, draws: number): string {
-  const parts = pair.map((m) => `${m.name} ${wins[m.id] ?? 0}`);
-  if (draws > 0) parts.push(`${draws} drawn`);
+  const parts = pair.map((m) => `${m.name}\u00a0${wins[m.id] ?? 0}`);
+  if (draws > 0) parts.push(`${draws}\u00a0drawn`);
   return parts.join(' · ');
 }
 

@@ -24,10 +24,15 @@ export const memorySql = (): SqlLike => {
   const db = memoryDb();
   return { exec: (q, ...v) => { const rows = query(db, q, v); return { toArray: () => rows }; } };
 };
-export const memoryD1 = (): D1Like => {
+/** The directory: the subscriptions, and the Worker's own table of signed-in devices, of which push reads one column. */
+export const memoryD1 = (): D1Like & { signOut(device: string): void } => {
   const db = memoryDb();
   db.exec(migration);
-  return { prepare: (q) => ({ bind: (...v) => ({ all: async () => ({ results: query(db, q, v) }), run: async () => query(db, q, v) }) }) };
+  db.exec("CREATE TABLE devices (token_hash TEXT PRIMARY KEY); INSERT INTO devices VALUES ('d'), ('d1'), ('d2'), ('d3'), ('d4'), ('d9')");
+  return {
+    prepare: (q) => ({ bind: (...v) => ({ all: async () => ({ results: query(db, q, v) }), run: async () => query(db, q, v) }) }),
+    signOut: (device) => void query(db, 'DELETE FROM devices WHERE token_hash = ?', [device]),
+  };
 };
 
 export const logic: NotifyLogic = {
@@ -47,32 +52,43 @@ export const subRow = (over: Partial<PushSubRow> = {}): PushSubRow => ({
   platform: 'ios', tz: 'Europe/Lisbon', created_at: NOON, updated_at: NOON, last_ok_at: null, fail_count: 0, backoff_until: null, ...over,
 });
 
+type Answer = Partial<SendResult> & { status: number; /** how long the push service takes */ takes?: number };
 export interface Sent { sub: string; payload: PushPayload; opts: SendOpts; at: number }
 
 export function world(start = NOON) {
   const docs = new Map<string, Map<string, unknown>>();
+  /** Private or still sealed: 'coll/id' and the one member who can read it. */
+  const hidden = new Map<string, string>();
+  const readable = (coll: string, id: string, viewer: string) => (hidden.get(`${coll}/${id}`) ?? viewer) === viewer;
   const sent: Sent[] = [];
   const present = new Set<string>();
-  const answers: (Partial<SendResult> & { status: number })[] = [];
+  const answers: Answer[] = [];
+  /** `during` runs while a push is on its way; `answer` speaks for one phone before the queue of answers does. */
+  const service: { during?: () => void | Promise<void>; answer?: (sub: string) => Answer | undefined } = {};
   const clock = { now: start };
   let alarm: number | null = null;
   let ids = 0;
-  const store = new PushStore(memorySql());
-  const subs = d1Subs(memoryD1());
+  const sql = memorySql();
+  const store = new PushStore(sql);
+  const d1 = memoryD1();
+  const subs = d1Subs(d1);
   const vapid = { on: true };
 
   const host = {
     spaceId: 'raft', origin: ORIGIN, store, subs,
     now: () => clock.now,
     members: () => [{ id: 'a', name: 'Alexandra Long' }, { id: 'b', name: 'Bo' }],
-    getDoc: (coll: string, id: string) => docs.get(coll)?.get(id) ?? null,
-    listDocs: (coll: string) => [...(docs.get(coll) ?? [])].map(([id, data]) => ({ id, data })),
+    getDoc: (coll: string, id: string, viewer: string) => (readable(coll, id, viewer) ? docs.get(coll)?.get(id) ?? null : null),
+    listDocs: (coll: string, viewer: string) => [...(docs.get(coll) ?? [])].filter(([id]) => readable(coll, id, viewer)).map(([id, data]) => ({ id, data })),
     isForeground: (m: string) => present.has(m),
     get send() {
       return vapid.on
         ? async (sub: PushSubRow, payload: PushPayload, opts: SendOpts): Promise<SendResult> => {
             sent.push({ sub: sub.id, payload, opts, at: clock.now });
-            return { retryAfterMs: null, status: 201, ...answers.shift() };
+            const { takes = 0, ...answer }: Answer = service.answer?.(sub.id) ?? answers.shift() ?? { status: 201 };
+            await service.during?.();
+            clock.now += takes;
+            return { retryAfterMs: null, ...answer };
           }
         : null;
     },
@@ -83,14 +99,16 @@ export function world(start = NOON) {
   };
   const push = new PushDispatcher(host, logic);
 
-  const write = (coll: string, id: string, data: unknown): void => {
+  const write = (coll: string, id: string, data: unknown, onlyFor?: string): void => {
+    if (onlyFor) hidden.set(`${coll}/${id}`, onlyFor);
+    else hidden.delete(`${coll}/${id}`);
     if (!docs.has(coll)) docs.set(coll, new Map());
     if (data === null) docs.get(coll)!.delete(id);
     else docs.get(coll)!.set(id, data);
-    push.onDocChange(coll, id, data);
+    push.onDocChange(coll, id);
   };
   return {
-    docs, sent, present, answers, clock, store, subs, push, vapid, write,
+    docs, sent, present, answers, service, clock, sql, store, subs, signOut: d1.signOut, push, vapid, write,
     alarmAt: () => alarm,
     /** Let time pass, firing the one alarm whenever it is due. */
     async until(at: number): Promise<void> {

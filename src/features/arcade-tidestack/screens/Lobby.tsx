@@ -1,8 +1,8 @@
 // The lobby: the kit draws the frame; Tidestack adds the strip, its four ways to play, controls and the voyage card.
 
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Gamepad2, Shell, Users, Waves } from 'lucide-react';
-import { Button, Card, ListRow, ProgressBar, Sheet, toast } from '@/core/ui';
+import { Button, Card, ListRow, ProgressBar, Sheet } from '@/core/ui';
 import { useMe, usePartner } from '@/core/sdk';
 import { PackedBoardPreview, packCells, type PreviewSwatch } from '@/kits/arcade-board-kit';
 import { ArcadeLobby, ChallengeButton, formatScore, getVariant, useBests, useGhost, type ModeCard } from '@/kits/arcade-kit';
@@ -12,7 +12,8 @@ import { useControls, useLeftHanded } from '../input/prefs';
 import { COLS, GAME_ID, NEED, ROWS, RULES_VERSION, describeComfort } from '../rules';
 import { HOW_TO_STEPS, Hero } from '../sketch';
 import { useOpen } from '../useExit';
-import { outcomeLine, useDeparture, useVoyage, wellBadge, type PassOutcome } from '../voyage';
+import { useVoyage } from '../useVoyage';
+import { wellBadge } from '../voyage';
 import { TONES } from '../pieces';
 
 const PALETTE: readonly PreviewSwatch[] = TONES.map((plank) => (plank === '' ? null : { plank }));
@@ -27,12 +28,6 @@ export function Lobby() {
   const { mine: bestSprint } = useBests(GAME_ID, 'sprint');
   const [sprint, setSprint] = useState(false);
   const voyage = useVoyage(me, partner?.id ?? '');
-  // A turn passed while offline sails from here too, not only from the well.
-  const name = partner?.name ?? '';
-  useDeparture(voyage, useCallback((outcome: PassOutcome) => {
-    const line = outcome.kind === 'offline' ? undefined : outcomeLine(outcome, name);
-    if (line) toast(line);
-  }, [name]));
   const badge = wellBadge(voyage.doc?.data, voyage.state, voyage.draft, me.id);
 
   const modes: ModeCard[] = [

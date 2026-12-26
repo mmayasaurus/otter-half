@@ -16,11 +16,16 @@ export const PUSH_CONFIG = {
   ttl: { partner: 86_400, turn: 43_200, bundle: 21_600, digest: 14_400, farewell: 86_400 },
   jwt: { lifeSec: 43_200, reuseMarginSec: 3_600 },
   payload: { softMaxBytes: 3_000, maxTrimRetries: 2, bodyCut: 80, titleCut: 40 },
+  /** `serverErrorMs`: also how long a push service that did not answer in time is left alone. */
   retry: { serverErrorMs: 60_000, defaultBackoffMs: 900_000, minBackoffMs: 60_000, maxBackoffMs: 21_600_000, maxTries: 2 },
   /** Work that failed on this side (the database was away) comes back after a minute, then two, up to a quarter of an hour. */
   stall: { firstMs: 60_000, maxMs: 900_000, digestTries: 6 },
   /** The alarm never asks to be woken sooner than this. */
   minAlarmGapMs: 1_000,
+  /** One alarm starts nothing new after this long; the next one goes on. The host's own alarm work must not wait for more. */
+  sweepMs: 20_000,
+  /** A stop for a feature that sends in a loop, far above real use: from then on new bottles of the partner only go to the inbox. */
+  partnerLimit: { bottles: 20, windowMs: 3_600_000 },
   /** Refusals in a row, not outages. */
   maxFails: 8,
   maxSubsPerMember: 3,

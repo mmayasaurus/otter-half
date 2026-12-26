@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
-import { useConnection } from '@/core/sdk';
+import { db, useConnection } from '@/core/sdk';
 import { Button, ChipGroup, IconButton, Sheet, Stack, TextField, toast } from '@/core/ui';
 import { Otter, OtterCreator, OtterWriteError, PRONOUN_PRESETS, cleanName, createOtter, defaultDraft, validateDraft } from '@/kits/pet-otter-kit';
 import type { OtterDraft, OtterPose } from '@/kits/pet-otter-kit';
@@ -13,7 +13,9 @@ import { useScene } from '../scene/useScene';
 import { Water, useSceneBox } from '../scene/Scene';
 import { named, useCove } from '../state';
 import { S } from '../strings';
-import { firstRoute } from './firstRun';
+import { COVE_COLL, COVE_ID } from '../types';
+import type { CoveDoc } from '../types';
+import { helloRoute, welcomeWaiting } from './firstRun';
 
 type Pick = 'they' | 'she' | 'he' | 'custom';
 const CHIPS: { value: Pick; label: string }[] = [
@@ -36,7 +38,7 @@ function useHello(): OtterPose {
 
 export function Meet(): ReactNode {
   const nav = useNav();
-  const { me, myOtter, myName, cove, step, call } = useCove();
+  const { me, myOtter, myName, step, call } = useCove();
   const { online } = useConnection();
   const { backdrop } = useScene();
   const box = useSceneBox();
@@ -73,16 +75,18 @@ export function Meet(): ReactNode {
     setBusy(true);
     try {
       if (!has) await createOtter({ ...draft, name: cleanName(draft.name) ?? draft.name });
-      let founding: 'mine' | 'theirs' | 'pending' = 'mine';
-      if (!cove) {
-        founding = online ? await found(me.id) : 'pending';
+      // Both may be saying hello at the same moment, so who founded it is read from the document as it is now.
+      if (!db.get<CoveDoc>(COVE_COLL, COVE_ID)?.data) {
+        const founding = online ? await found(me.id) : 'pending';
         if (founding === 'pending') step({ type: 'found-pending', value: true });
       }
+      const cove = db.get<CoveDoc>(COVE_COLL, COVE_ID)?.data;
       call('chirp');
       haptics.success();
       step({ type: 'resume' });
       const next = step({ type: 'meet' });
-      nav.go(founding === 'theirs' ? '/first/arrive' : firstRoute(next, 'settled'), { replace: true });
+      const theirs = cove !== undefined && cove.foundedBy !== me.id;
+      nav.go(helloRoute(next, { theirs, parcelWaiting: welcomeWaiting(cove, me.id), arrived: nav.query.get('arrived') === '1' }), { replace: true });
     } catch (e) {
       if (e instanceof OtterWriteError && e.code === 'bad-name') setError({ field: 'name', message: S.nameBad });
       else {

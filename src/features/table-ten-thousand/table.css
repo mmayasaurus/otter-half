@@ -1,0 +1,16 @@
+/* Motion of the basket. The View adds these classes only when motion is wanted; the media query is the second lock. */
+@keyframes tt-wave { from { transform: translateX(-100%); opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+@keyframes tt-plate { 0% { opacity: 0; transform: translateY(8px) scale(0.86); } 14% { opacity: 1; transform: none; } 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+@keyframes tt-fade { 0% { opacity: 0; } 14% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes tt-unroll { from { clip-path: inset(0 50% 0 50% round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
+
+.tt-wave { animation: tt-wave var(--tt-ms, 600ms) ease-in-out both; }
+.tt-plate { animation: tt-plate 1400ms ease-out both; }
+.tt-unroll { animation: tt-unroll 400ms ease-out both; }
+.tt-still .tt-plate { animation-name: tt-fade; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tt-wave { display: none; }
+  .tt-plate { animation-name: tt-fade; }
+  .tt-unroll { animation: none; }
+}

@@ -12,7 +12,7 @@ One generic Cloudflare Worker behind the app. It has no per-feature code: featur
 | `src/util.ts` | codes, tokens, validation, image sniffing, allowed origins |
 | `migrations/` | D1 schema: spaces, members, devices, codes, Raft keys, blobs, rate limits, push subscriptions |
 | `../src/core/sdk/protocol.ts` | wire types and document logic, shared with the phone |
-| `test/` | `util.test.ts` (pure), `push.test.ts` (the routes in Node, on its SQLite, with keys made for the run), `api.test.ts` (against the local Worker) |
+| `test/` | `util.test.ts` (pure), `push.test.ts` and `raft.push.test.ts` (the push routes and the real `RaftRoom` in Node, on its SQLite, with keys made for the run), `api.test.ts` (against the local Worker) |
 
 ## Local development
 
@@ -47,11 +47,12 @@ A second copy of the table would drift, so `src/push.ts` imports `src/kits/meta-
 | `VAPID_PUBLIC_KEY` | variable | first line of `node src/kits/meta-push/server/keygen.mjs` |
 | `VAPID_PRIVATE_JWK` | **secret** | second line of the same run; never in a file |
 
-- **Off is the normal state.** With any VAPID setting missing, `GET /api/push/key` and `PUT /api/push/sub` answer 503,
+- **Off is the normal state.** With any VAPID setting missing, or with two keys that are not a pair (the log says so), `GET /api/push/key` and `PUT /api/push/sub` answer 503,
   nothing is stored or sent, and everything else works as before. The shared local Worker runs like this. With the
   settings in place it still sends nothing to a phone whose owner has not switched it on there.
 - Subscriptions are rows of `push_subscriptions` in D1. They are deleted with the device (sign-out, or pushed out by the
-  device limit), with the Raft, and when the push service says that the phone is gone. The queue and the budgets are
+  device limit), with the Raft, and when the push service says that the phone is gone. A row whose device is not in `devices`
+  never rings. Code that deletes devices calls `dropPush`, best with that deletion in the same batch. The queue and the budgets are
   `push_*` tables inside the Durable Object.
 - **Careful when you save those kit files.** `wrangler dev` rebuilds for them too: a save restarts the shared local Worker,
   and while one of them has a syntax error every request to the API hangs until it is mended. Type errors do no harm.
@@ -112,7 +113,8 @@ Change the schema only by adding `migrations/0004_….sql` and so on, never by e
 - A Raft has at most two members: `UNIQUE (space_id, slot)` with `slot IN (0, 1)`.
 - Image ids are read capabilities (32 random characters), because `<img>` cannot send a header. The type comes from the
   file's magic bytes, SVG is refused, and responses carry `nosniff` and a sandbox policy.
-- Private documents never leave the server for the other member, not even as a tombstone or in the export.
+- Private documents never leave the server for the other member, not even as a tombstone, in the export or in a push: the
+  dispatcher reads every document as the member whose phone would ring (`viewRow`).
 - A push subscription is accepted only for the known push services, over https, and belongs to the device that sent it. Who
   is looking at the app (`fg`) is kept on that phone's socket and never told to the partner.
 

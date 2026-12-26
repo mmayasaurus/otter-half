@@ -1,0 +1,85 @@
+/* What Tailwind cannot say: the evening sky, the stars in it, the chest and the parcel. Everything that loops is off
+   with reduced motion, and the chest closes without any animation at all because that may be urgent. */
+.usw-theme {
+  --usw-top: color-mix(in oklab, var(--oh-pearl) 58%, var(--oh-ink));
+  --usw-mid: color-mix(in oklab, color-mix(in oklab, var(--oh-pearl) 72%, var(--oh-ink-3)) 88%, var(--oh-surface));
+  --usw-low: color-mix(in oklab, color-mix(in oklab, var(--oh-together) 45%, var(--oh-pearl)) 72%, var(--oh-shell-soft));
+  --usw-sea: color-mix(in oklab, var(--oh-cove) 62%, var(--oh-ink));
+}
+:root[data-theme='dark'] .usw-theme,
+.oh-night .usw-theme {
+  --usw-top: color-mix(in oklab, var(--oh-bg) 72%, black);
+  --usw-mid: var(--oh-bg);
+  --usw-low: color-mix(in oklab, var(--oh-pearl-soft) 80%, var(--oh-together-soft));
+  --usw-sea: color-mix(in oklab, var(--oh-cove-soft) 70%, black);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .usw-theme {
+    --usw-top: color-mix(in oklab, var(--oh-bg) 72%, black);
+    --usw-mid: var(--oh-bg);
+    --usw-low: color-mix(in oklab, var(--oh-pearl-soft) 80%, var(--oh-together-soft));
+    --usw-sea: color-mix(in oklab, var(--oh-cove-soft) 70%, black);
+  }
+}
+.usw-sky { position: relative; overflow: hidden; background: linear-gradient(var(--usw-top), var(--usw-mid) 55%, var(--usw-low) 88%); }
+.usw-water { position: absolute; inset: auto 0 0; height: 30px; background: linear-gradient(var(--usw-sea), color-mix(in oklab, var(--usw-sea) 80%, black)); }
+.usw-water::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: linear-gradient(90deg, transparent, var(--oh-shell), transparent); opacity: 0.5; }
+.usw-dim { filter: brightness(0.6) saturate(0.8); }
+
+.usw-star { position: absolute; width: 0; height: 0; animation: usw-drift 9s ease-in-out infinite alternate; animation-delay: calc(var(--phase) * -9s); }
+.usw-star > span { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); }
+.usw-glow { width: calc(var(--size) * 2.6px); height: calc(var(--size) * 2.6px); border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--tint) 62%, #fff4d6), color-mix(in oklab, var(--tint-2) 75%, transparent) 38%, transparent 70%); opacity: 0.8; }
+.usw-spark { display: flex; animation: usw-twinkle 3.6s ease-in-out infinite; animation-delay: calc(var(--phase) * -3.6s); }
+.usw-orbit { width: calc(var(--size) * 1.25px); height: calc(var(--size) * 1.25px); animation: usw-orbit 14s linear infinite; animation-delay: calc(var(--phase) * -14s); }
+.usw-orbit > svg { position: absolute; }
+.usw-orbit > svg:first-child { left: 0; top: 50%; translate: -35% -50%; }
+.usw-orbit > svg:last-child { right: 0; top: 50%; translate: 35% -50%; }
+.usw-star[data-coming='true'] { visibility: hidden; }
+.usw-star[data-fall='true'] { animation: usw-fall 700ms cubic-bezier(0.2, 0.7, 0.3, 1) both; animation-delay: var(--fall); }
+.usw-ring { width: 10px; height: 10px; border: 2px solid var(--oh-shell); border-radius: 50%; animation: usw-ring 620ms ease-out both; }
+.usw-flight { position: fixed; left: 0; top: 0; z-index: 60; max-width: 240px; padding: 8px 16px; border-radius: 999px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; font-weight: 800; color: var(--oh-shell-ink); background: var(--oh-shell); box-shadow: 0 0 34px 8px var(--oh-select); }
+
+.usw-second { animation: usw-swing 420ms cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.usw-wobble { animation: usw-wobble 620ms ease-in-out 350ms both; }
+.usw-look { animation: usw-look 700ms ease-in-out both; }
+.usw-clap { animation: usw-clap 520ms ease-in-out both; }
+.usw-bob { animation: usw-bob 5s ease-in-out infinite alternate; }
+.usw-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: usw-draw 900ms ease-in-out 350ms forwards; }
+.usw-born { animation: usw-born 700ms cubic-bezier(0.2, 1.5, 0.4, 1) 150ms both; transform-box: fill-box; transform-origin: center; }
+.usw-written { animation: usw-written 700ms ease-out 1200ms both; }
+.usw-rise { animation: usw-rise 1.6s ease-out both; }
+.usw-bubble { animation: usw-bubble 3.8s ease-in infinite; }
+.usw-lid { transform-box: fill-box; transform-origin: 50% 100%; animation: usw-lid 460ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.usw-line { animation: usw-written 420ms ease-out both; animation-delay: var(--at); }
+.usw-flap { transition: transform 500ms cubic-bezier(0.5, 0, 0.3, 1), opacity 500ms ease-in; }
+.usw-flap[data-open='true'][data-side='left'] { transform: perspective(700px) rotateY(-105deg); opacity: 0; }
+.usw-flap[data-open='true'][data-side='right'] { transform: perspective(700px) rotateY(105deg); opacity: 0; }
+.usw-paper { background-image: radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--oh-shell) 26%, transparent) 0 3px, transparent 4px); background-size: 28px 28px; }
+
+@keyframes usw-drift { from { transform: translate(-1px, 0.5px); } to { transform: translate(1px, -1px); } }
+@keyframes usw-twinkle { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: 0.62; scale: 0.86; } }
+@keyframes usw-orbit { from { rotate: 0deg; } to { rotate: 360deg; } }
+@keyframes usw-fall { from { transform: translate(46px, -190px); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes usw-ring { from { opacity: 1; scale: 0.4; } to { opacity: 0; scale: 6; } }
+@keyframes usw-swing { from { transform: rotate(-150deg) translateX(-14px) scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes usw-wobble { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-1.3deg); } 50% { transform: rotate(1.1deg); } 80% { transform: rotate(-0.6deg); } }
+@keyframes usw-look { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 65% { transform: translateX(3px); } }
+@keyframes usw-clap { 0%, 100% { transform: translateY(0) rotate(0); } 25%, 65% { transform: translateY(-5px) rotate(-4deg); } 45% { transform: translateY(0) rotate(3deg); } }
+@keyframes usw-bob { from { transform: translateY(-1px) rotate(-0.8deg); } to { transform: translateY(2px) rotate(0.8deg); } }
+@keyframes usw-draw { to { stroke-dashoffset: 0; } }
+@keyframes usw-born { from { opacity: 0; scale: 0; } to { opacity: 1; scale: 1; } }
+@keyframes usw-written { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes usw-rise { from { opacity: 0; transform: translateY(0) scale(0.5); } 30% { opacity: 0.9; } to { opacity: 0; transform: translateY(-58px) scale(1.1); } }
+@keyframes usw-bubble { 0% { opacity: 0; transform: translateY(0) scale(0.6); } 25% { opacity: 0.8; } 100% { opacity: 0; transform: translateY(-62px) scale(1.1); } }
+@keyframes usw-lid { from { transform: translateY(24px) scaleY(1.05) rotate(0deg); } to { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.usw-star, .usw-spark, .usw-orbit, .usw-second, .usw-wobble, .usw-look, .usw-clap, .usw-bob, .usw-born, .usw-written, .usw-lid, .usw-line) { animation: none !important; }
+  .usw-draw { animation: none; stroke-dashoffset: 0; }
+  .usw-ring, .usw-rise, .usw-bubble { display: none; }
+  .usw-flap { transition: opacity 150ms linear; transform: none !important; }
+}
+html[data-reduced-motion='true'] :is(.usw-star, .usw-spark, .usw-orbit, .usw-second, .usw-wobble, .usw-look, .usw-clap, .usw-bob, .usw-born, .usw-written, .usw-lid, .usw-line) { animation: none !important; }
+html[data-reduced-motion='true'] .usw-draw { animation: none; stroke-dashoffset: 0; }
+html[data-reduced-motion='true'] :is(.usw-ring, .usw-rise, .usw-bubble) { display: none; }
+html[data-reduced-motion='true'] .usw-flap { transition: opacity 150ms linear; transform: none !important; }

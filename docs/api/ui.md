@@ -71,7 +71,7 @@ night one. For a whole screen use `<Screen night>`.
 
 **Large text** (up to 200%): sizes are in rem, so everything grows with the phone's setting. In little room the kit rearranges
 by itself: a `Screen` title takes two lines, a `ListRow`'s `trailing` and a `Section`'s `action` move under the text, a
-`SegmentedControl` stacks (two options with long words sooner than two short ones), header buttons stop at 48 px. For rows of your own use `flex-wrap` with a minimum width in rem on the text, never a fixed width.
+`SegmentedControl` stacks (the longer its words, the sooner), header buttons stop at 48 px. For rows of your own use `flex-wrap` with a minimum width in rem on the text, never a fixed width.
 
 **Reduced motion** (the phone's setting or ours) switches every CSS transition off, so **`transitionend` never fires**:
 do not wait for it without a timer. CSS animations jump to their last frame and still fire `animationend`.

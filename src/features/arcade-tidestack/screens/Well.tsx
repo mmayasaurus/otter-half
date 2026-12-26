@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { motion } from 'motion/react';
-import { ArrowUpToLine, History, PawPrint, Undo2, Waves } from 'lucide-react';
+import { Anchor, ArrowUpToLine, History, PawPrint, Undo2, Waves } from 'lucide-react';
 import { celebrate, haptics } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { getPref, setPref } from '@/core/prefs';
@@ -12,19 +12,19 @@ import { Button, Card, EmptyState, IconButton, OtterAvatar, PartnerGate, Progres
 import { otterColors, useCalmEffects } from '@/kits/arcade-board-kit';
 import { useCoopRecord } from '@/kits/arcade-kit';
 import { COPY, SAY, WAITING_LINES, pick, stageArrival, stageName } from '../content';
-import { beforeLast, piecesToRise, placements, type CoopState, type WellDoc } from '../coop';
-import { replayDriver, stillDriver, turnDriver } from '../coopDriver';
-import type { Driver } from '../driver';
+import { piecesToRise, placements, type CoopState, type WellDoc } from '../coop';
+import { stillDriver, turnDriver } from '../coopDriver';
 import { useControls } from '../input/prefs';
-import { GAME_ID, NEED, PIECES_PER_TURN, STAGE_COUNT } from '../rules';
+import { GAME_ID, NEED, PIECES_PER_TURN, RULES_VERSION, STAGE_COUNT } from '../rules';
 import { PlaySurface } from '../surface';
-import { TURN_KEY, outcomeLine, stagesOfLast, useDeparture, useVoyage, type PassOutcome, type Voyage } from '../voyage';
+import { SEEN_PREF, turnId, useReplay, wasSeen } from '../useReplay';
+import { useVoyage, type Voyage } from '../useVoyage';
+import { TURN_KEY, outcomeLine, stagesOfLast, type PassOutcome } from '../voyage';
 
 const BANNER_MS = 2400;
 const SHORT_SCREEN = 720;
 /** Pass and Undo appear where the Drop pad was: the tap that placed the third piece must not press them too. */
 const PASS_GUARD_MS = 600;
-const SEEN_PREF = `${GAME_ID}.seen`;
 
 const onResize = (cb: () => void): (() => void) => {
   window.addEventListener('resize', cb);
@@ -36,10 +36,6 @@ function useTight(): boolean {
   const short = useSyncExternalStore(onResize, () => window.innerHeight < SHORT_SCREEN, () => false);
   return short && scheme === 'pads';
 }
-
-/** The last turn this phone has watched, so a replay starts by itself only once. */
-const turnId = (doc: Doc<WellDoc>): string => `${doc.id}/${doc.data.turnNo}`;
-const wasSeen = (doc: Doc<WellDoc>): boolean => getPref<string>(SEEN_PREF, '') === turnId(doc);
 
 export function Well() {
   const partner = usePartner();
@@ -57,9 +53,6 @@ function WellRoom({ partner }: { partner: Member }) {
     const line = outcomeLine(outcome, partner.name);
     if (line) toast(line);
   }, [partner.name]);
-  useDeparture(voyage, useCallback((outcome: PassOutcome) => {
-    if (outcome.kind !== 'offline') report(outcome);
-  }, [report]));
 
   const setSail = (): void => {
     setBusy(true);
@@ -80,6 +73,17 @@ function WellRoom({ partner }: { partner: Member }) {
         <EmptyState
           icon={<Pair me={me} partner={partner} />} title={COPY.well.empty} body={COPY.well.emptyBody}
           action={<Button block size="lg" loading={busy} onClick={setSail}>{COPY.well.setSail}</Button>}
+        />
+      </Screen>
+    );
+  }
+  if (!state && doc.data.rulesVersion > RULES_VERSION) {
+    // The partner's phone already has a newer game. The voyage is fine; it is this page that has to catch up.
+    return (
+      <Screen title={COPY.well.title} tone="play">
+        <EmptyState
+          icon={<Pair me={me} partner={partner} />} title={COPY.well.newRules} body={COPY.well.newRulesBody}
+          action={<Button block onClick={() => window.location.reload()}>{COPY.well.refresh}</Button>}
         />
       </Screen>
     );
@@ -113,21 +117,37 @@ function Pair({ me, partner }: { me: Member; partner: Member }) {
 
 // ---------------------------------------------------------------- the strip over the well
 
-function Strip({ state, placed, color }: { state: CoopState; placed?: number; color: string }) {
+function Strip({ state, placed, color, tight = false }: { state: CoopState; placed?: number; color: string; tight?: boolean }) {
   const need = NEED[state.stage];
+  // The voyage is over but not passed yet: the last stage is full, and there is no next tide.
+  const home = state.status === 'arrived';
+  // On a tight phone it is all one line: the height goes to the well.
+  const line = tight && !home;
+  const done = home ? need : state.stageRows;
+  const rows = COPY.well.rows(done, need);
+  const left = piecesToRise(state);
+  const progress = <ProgressBar className={line ? 'min-w-0 flex-1' : undefined} value={Math.min(done, need)} max={need} size="sm" label={rows} showValue={rows} />;
+  const tide = (
+    <span className="inline-flex items-center gap-1.5" data-testid="ts-rise">
+      {home ? <Anchor size={16} aria-hidden="true" /> : <Waves size={16} aria-hidden="true" />}
+      {line && <span aria-hidden="true">{COPY.well.riseShort(left)}</span>}
+      <span className={line ? 'sr-only' : undefined}>{home ? COPY.well.docked : COPY.well.rise(left)}</span>
+    </span>
+  );
+  const paws = placed !== undefined && (
+    <span className="inline-flex gap-1" role="img" aria-label={COPY.well.pieces(placed)}>
+      {Array.from({ length: PIECES_PER_TURN }, (_, i) => (
+        <PawPrint key={i} size={18} strokeWidth={2.4} aria-hidden="true" className={i < placed ? undefined : 'text-ink-3'} color={i < placed ? color : undefined} fill={i < placed ? color : 'none'} />
+      ))}
+    </span>
+  );
   return (
-    <div className="flex flex-col gap-1.5 px-1 pb-1" data-testid="ts-strip" data-stage={state.stage} data-rows={state.stageRows}>
-      <ProgressBar value={Math.min(state.stageRows, need)} max={need} size="sm" label={COPY.well.rows(state.stageRows, need)} showValue={COPY.well.rows(state.stageRows, need)} />
-      <div className="flex items-center justify-between gap-2 text-sm font-bold text-ink-2">
-        <span className="inline-flex items-center gap-1.5" data-testid="ts-rise"><Waves size={16} aria-hidden="true" />{COPY.well.rise(piecesToRise(state))}</span>
-        {placed !== undefined && (
-          <span className="inline-flex gap-1" role="img" aria-label={COPY.well.pieces(placed)}>
-            {Array.from({ length: PIECES_PER_TURN }, (_, i) => (
-              <PawPrint key={i} size={18} strokeWidth={2.4} aria-hidden="true" className={i < placed ? undefined : 'text-ink-3'} color={i < placed ? color : undefined} fill={i < placed ? color : 'none'} />
-            ))}
-          </span>
-        )}
-      </div>
+    <div
+      className={cx('flex px-1', line ? 'items-center gap-3 text-sm font-bold text-ink-2' : 'flex-col gap-1.5 pb-1')}
+      data-testid="ts-strip" data-stage={state.stage} data-rows={done}
+    >
+      {progress}
+      {line ? <>{tide}{paws}</> : <div className="flex items-center justify-between gap-2 text-sm font-bold text-ink-2">{tide}{paws}</div>}
     </div>
   );
 }
@@ -172,13 +192,13 @@ function useBanner(): [number, (stage: number) => void] {
   return [stage, show];
 }
 
-function Room({ state, placed, me, actions, stage, children }: {
-  state: CoopState; placed?: number; me: Member; actions?: ReactNode; stage: number; children: ReactNode;
+function Room({ state, placed, me, actions, stage, tight, children }: {
+  state: CoopState; placed?: number; me: Member; tight?: boolean; actions?: ReactNode; stage: number; children: ReactNode;
 }) {
   return (
     <Screen
       title={stageName(state.stage)} subtitle={COPY.well.stage(state.stage)} tone="play" scroll={false} padded={false} actions={actions}
-      headerExtra={<Strip state={state} placed={placed} color={me.color} />}
+      headerExtra={<Strip state={state} placed={placed} color={me.color} tight={tight} />}
     >
       <div className="relative flex h-full min-h-0 flex-col">
         {children}
@@ -186,28 +206,6 @@ function Room({ state, placed, me, actions, stage, children }: {
       </div>
     </Screen>
   );
-}
-
-/** The replay of the last turn, or null when there is nothing to watch. */
-function useReplay(doc: Doc<WellDoc>, auto: boolean): { driver: Driver | null; watch: () => void; stop: () => void; onEnd: (cb: () => void) => void } {
-  const before = useMemo(() => beforeLast(doc.data), [doc.data]);
-  const ended = useRef<() => void>(() => undefined);
-  const make = useCallback((): Driver | null => {
-    if (!before || !doc.data.last) return null;
-    return replayDriver(before, doc.data.last.actions, () => {
-      setDriver(null);
-      ended.current();
-    });
-  }, [before, doc.data.last]);
-  const [driver, setDriver] = useState<Driver | null>(() => (auto ? make() : null));
-  const seen = turnId(doc);
-  useEffect(() => setPref(SEEN_PREF, seen), [seen]);
-  return {
-    driver, watch: () => setDriver(make()), stop: () => setDriver(null),
-    onEnd: useCallback((cb: () => void) => {
-      ended.current = cb;
-    }, []),
-  };
 }
 
 // ---------------------------------------------------------------- my turn
@@ -254,7 +252,8 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
   const watching = replay.driver !== null;
   const placed = placements(turn.actions);
   const placing = !watching && !turn.done;
-  const inHeader = useTight() && placing;
+  const tight = useTight();
+  const inHeader = tight && placing;
   const canUndo = turn.actions.length > 0 && !passing;
   const { done } = turn;
   const doneAt = useRef(0);
@@ -271,7 +270,7 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
   );
   return (
     <Room
-      state={watching ? start : turn.state} placed={watching ? undefined : placed} me={me} stage={stage}
+      state={replay.state ?? turn.state} placed={watching ? undefined : placed} me={me} stage={stage} tight={tight}
       actions={watching ? undefined : (
         <>
           {doc.data.last && <IconButton icon={History} label={COPY.well.watch} onClick={replay.watch} />}
@@ -288,7 +287,7 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
           overlay={bailed && !watching ? <p className="text-balance rounded-card bg-surface p-3 font-bold shadow-pop" data-testid="ts-bail">{COPY.well.bail}</p> : undefined}
         />
       </div>
-      <div onClickCapture={guard} className={cx('flex flex-col gap-2 px-4', inHeader ? 'min-h-2 pb-safe' : 'pb-safe-4 pt-2')} data-testid="ts-turn" data-placed={placed} data-watching={watching}>
+      <div onClickCapture={guard} className={cx('flex flex-col gap-2 px-4', inHeader ? 'min-h-px pb-safe' : 'pb-safe-4 pt-2')} data-testid="ts-turn" data-placed={placed} data-watching={watching}>
         {watching ? (
           <>
             <p className="text-center font-bold">{COPY.well.watching(partner.name)}</p>
@@ -299,7 +298,9 @@ function MyTurn({ doc, start, voyage, me, partner, onOutcome }: {
             {voyage.leaving && <p className="text-balance text-center text-sm font-bold text-ink-2" role="status">{COPY.well.offline}</p>}
             <div className="flex gap-2">
               {undo}
-              <Button className="min-w-0 flex-1" loading={passing} disabled={voyage.leaving} onClick={pass} data-testid="ts-pass">{COPY.well.pass(partner.name)}</Button>
+              <Button className="min-w-0 flex-1" loading={passing} disabled={voyage.leaving} onClick={pass} data-testid="ts-pass">
+                {turn.state.status === 'arrived' ? COPY.well.bringHome : COPY.well.pass(partner.name)}
+              </Button>
             </div>
           </>
         ) : inHeader ? null : (
@@ -325,7 +326,7 @@ function TheirTurn({ doc, state, me, partner }: { doc: Doc<WellDoc>; state: Coop
   const by = doc.data.last?.by === partner.id ? COPY.well.watching(partner.name) : COPY.well.watchingMine;
   return (
     <Room
-      state={state} me={me} stage={0}
+      state={replay.state ?? state} me={me} stage={0}
       actions={doc.data.last && !watching ? <IconButton icon={History} label={COPY.well.watch} onClick={replay.watch} /> : undefined}
     >
       <div className="min-h-0 flex-1">

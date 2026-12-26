@@ -48,6 +48,7 @@ The corrections to the spec's own rules are in `docs/requests/us-lists--spec-cor
   sheet does it. To-dos are reordered only inside Whenever; the other groups are ordered by date.
 - **Swiping between packing panes** works on the trip line and the tabs. On a row, a swipe means Remove.
 - **"I've got this" on a to-do row** is hidden when the to-do is already mine. The row sheet still offers it.
+- **Great-minds lines** are shorter than section 6.5 has them. The long ones covered the name of the thing itself.
 - **Renaming a private grocery** keeps a private history id with the owner's tag (section 11.5).
 
 ## Known gaps

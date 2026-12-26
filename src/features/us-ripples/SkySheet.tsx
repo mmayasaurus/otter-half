@@ -118,7 +118,7 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
           {away ? (
             <>
               <div className="flex flex-wrap gap-2" role="group" aria-label="What you're up to">
-                {AWAY_PRESETS.map((p) => <Chip key={p} size="sm" selected={label === p} onClick={touch(() => setLabel(label === p ? '' : p))}>{p}</Chip>)}
+                {AWAY_PRESETS.map((p) => <Chip key={p} selected={label === p} onClick={touch(() => setLabel(label === p ? '' : p))}>{p}</Chip>)}
               </div>
               <TextField label="Or in your words" optional value={label} onChange={touch(setLabel)} maxLength={AWAY_LABEL_MAX} />
               <div className="flex flex-col gap-2">
@@ -126,7 +126,7 @@ export function SkySheet({ current }: { current: Sky | null }): ReactElement {
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Back around">
                   {options.map((o) => (
                     <Chip
-                      key={o.id} size="sm" selected={back.id === o.id}
+                      key={o.id} selected={back.id === o.id}
                       onClick={touch(() => setBack(o.id === 'pick' ? { id: 'pick', at: picked ? pickedBackAt(at, tz, parseClock(picked) ?? -1) ?? undefined : undefined } : { id: o.id, at: o.at }))}
                     >
                       {o.label}

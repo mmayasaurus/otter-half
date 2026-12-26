@@ -430,7 +430,7 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
             )}
             {(phase === 'sealed' || phase === 'opening') && (
               <Sealed
-                rows={rowsOfPlan(plan.mine?.payload.actions ?? d.draft.slots, round, me, isDown(state, me), c, words)} c={c} names={names} partnerName={partnerName} line={say(pickLine(SEALED, hash32(`${run.id}|${round}`)), { partner: partnerName })}
+                rows={rowsOfPlan(plan.mine?.payload.actions ?? d.draft.slots, round, me, isDown(state, me), c, words)} c={c} names={names} partnerName={echo ? say(T.fray) : partnerName} line={say(pickLine(SEALED, hash32(`${run.id}|${round}`)), { partner: partnerName })}
                 opening={phase === 'opening' || (echo && !driver.waitingOffline)} live={tempo === 'live'} offline={!online || driver.waitingOffline} canUnseal={plan.canUnlock} onUnseal={unseal}
                 mayAddTwo={tempo === 'relay' && (plan.mine?.payload.actions.length ?? 3) < 2} canFray={canFray} onFray={playWithFray} canAssist={mayLeaveAssist} onAssist={() => { setLeaving(false); setSheet({ k: 'assist' }); }}
                 together={together} onLeave={leave}
@@ -481,7 +481,7 @@ function Arena({ driver, run, battle, world, c }: ArenaProps): JSX.Element {
             <div className="rpgb-top">
               <Stage
                 state={showing} c={c} regionId={regionId} names={names} me={me} heroes={{ a: { ...(looks.a && { look: looks.a }), gear: gear.a }, b: { ...(looks.b && { look: looks.b }), gear: gear.b } }} held={held}
-                intents={calmIntents} aim={planning ? view.aim : null} preview={planning ? view.bars : {}} look={lookAt} beat={x ? show.beat : null} entering={phase === 'intro'} cheering={settled || (player.done && x?.end.outcome === 'settled')} waving={false}
+                intents={calmIntents} aim={planning ? view.aim : null} preview={planning ? view.bars : {}} look={lookAt} beat={x ? show.beat : null} shot={phase === 'playback' ? 'close' : phase === 'outcome' ? 'far' : 'wide'} entering={phase === 'intro'} cheering={settled || (player.done && x?.end.outcome === 'settled')} waving={false}
                 labels={labels} onFoe={onFoe} onHero={(seat) => setSheet({ k: 'hero', seat })} onSky={() => setSheet({ k: 'sky' })}
                 overlay={spliceBeat && <SplicePlate key={spliceBeat.key} name={spliceWord('open', spliceBeat.opener === 'b' ? 'b' : 'a')} isNew={firstPlate !== null} />}
               />

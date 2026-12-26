@@ -143,7 +143,7 @@ Optional hub metadata — fill in what applies, the hub derives defaults for the
 'care' | 'calm' | 'adventure'`), `models` (any of `'coop' | 'versus' | 'async-turns' | 'realtime' |
 'shared-state' | 'same-room'`), `minutes: [shortest, longest]`, `soloPlay` (`'full' | 'stand-in' | 'prepare'`),
 `offlineSolo`, `tags`, `description` (≤ 280 chars), `contentTier: 'spicy'` (visible only while both partners
-have the spicier tier on), `featurable: false` (utilities), `showsConnection: true` (says itself when offline), `quickActions` (≤ 3 `{ id, label, icon, link }`),
+have the spicier tier on), `featurable: false` (utilities), `showsConnection: true` (says itself when offline), `atStart` (small work after sign-in), `quickActions` (≤ 3 `{ id, label, icon, link }`),
 `todayItem` (a tiny React hook returning `{ id, label, icon, state, link, order } | null` for the home screen)
 and `settings: () => import('./Settings')`. Where a spec describes a different manifest shape (`manifest.ts`,
 `pillar`, an icon object, `index.tsx`), this section wins: one `feature.ts`, emoji icon, `load`.

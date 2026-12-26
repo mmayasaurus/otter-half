@@ -13,7 +13,7 @@ import { roomActive, roomChores, roomOver, type RoomDoc } from '../logic/rooms';
 import { summaryOfRoom } from '../logic/score';
 import type { ClimbMove, ClimbState, DailySummary, DuelSummary, RoomState, StepItem, TriviaAnswer, ViewDoc } from '../logic/types';
 import { later } from './quiet';
-import { useCountRetry, viewId } from './useFinish';
+import { isFinishing, useCountRetry, viewId } from './useFinish';
 
 export type TriviaSession = PartySession<{ day?: string }, StepItem, DailySummary | DuelSummary>;
 export type ClimbMatch = MatchView<ClimbState, ClimbMove, ClimbConfig>;
@@ -80,7 +80,7 @@ export function useTriviaSessions(): Trivia {
     [...lists.forMe, ...lists.mineWaiting, ...lists.toReveal, ...lists.resumable, ...lists.recent].map((s) => [s.id, s as TriviaSession]),
   ).values()], [lists]);
   const seen = useMemo(() => new Set(viewDocs.filter((d) => d.data?.finishedAt).map((d) => d.id)), [viewDocs]);
-  const isSeen = (id: string): boolean => seen.has(viewId(id, me.id));
+  const isSeen = (id: string): boolean => seen.has(viewId(id, me.id)) || isFinishing(id, me.id);
 
   const count = (s: TriviaSession, member: string | undefined): number => (member ? s.sealed[member]?.length ?? 0 : 0);
   const open = useMemo(() => sessions.filter((s) => s.status === 'collecting' && count(s, me.id) < s.steps.length)
@@ -94,7 +94,7 @@ export function useTriviaSessions(): Trivia {
       mineDone: count(s, me.id) === s.steps.length, partnerDone: count(s, partner?.id) === s.steps.length,
       finished: s.status === 'finished',
     })),
-    unseen: new Set(sessions.filter((s) => !seen.has(viewId(s.id, me.id))).map((s) => s.id)),
+    unseen: new Set(sessions.filter((s) => !seen.has(viewId(s.id, me.id)) && !isFinishing(s.id, me.id)).map((s) => s.id)),
     touched: new Set(sessions.filter((s) => count(s, me.id) > 0 || (progress.get(s.id) ?? 0) > 0).map((s) => s.id)),
     diff: (a, b) => day.diff(a, b),
   }), [sessions, seen, progress, today, me.id, partner?.id]);

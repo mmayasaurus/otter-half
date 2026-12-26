@@ -45,12 +45,16 @@ minute lasts a second.
 - "Finish here" stays disabled until the first breath, and Begin, Pause and Resume of an echo ignore a second tap within
   half a second: all of them share one spot on the screen.
 - The breath menu's cards show an otter each; the spec has them as text only.
+- With large text the recording screen puts its words below the pad, and the small picture on a Lantern Hour row goes, so
+  that nothing the thumb needs is out of view at 360 px and 200%.
 - When a soundscape is playing, the "out" state of Lantern Hour keeps its bar, so it can be stopped there.
 
 ## Known gaps
 
 - Sound, vibration, the wake lock and the dimmed night light have not been tried on a real phone.
 - Waiting out the real 30 and 90 minutes of a lantern is covered by unit tests and by the `fast=1` clock, not by hand.
+- Chips are the UI kit's and cut a long label short with an ellipsis at 200% text (the lantern items in the setup sheet; the
+  list under them shows the chosen three in full).
 
 ## Later
 

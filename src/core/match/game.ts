@@ -168,6 +168,11 @@ export interface GameDef<S, M, C = Record<string, never>> {
   rewards?: Partial<RewardRules> | false;
   /** false = the kit posts no activity-feed item when a match ends (the feature tells the story itself). Default true. */
   feed?: boolean;
+  /**
+   * Your own words for that one item, from the view of `seat`, for a match played to its end. It follows the name of
+   * whoever's phone posts it: "won Pebbles 12–9 against Blake". Resigned matches keep the kit's line.
+   */
+  feedText?(match: MatchDoc<S, M, C>, seat: Seat, opponentName: string): string;
   /** false = the kit does not call `stats.record` (the feature records its own plays). Default true. */
   stats?: boolean;
   /**

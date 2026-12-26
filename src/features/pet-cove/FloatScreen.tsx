@@ -1,5 +1,5 @@
 // The Float (spec 3.1): the living scene, the evening dock, the panel, and the sheets that open over them.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
@@ -15,11 +15,11 @@ import type { MorningKind } from './night';
 import { MeSheet, PartnerSheet } from './OtterSheets';
 import { found, landPaddle, settleFirsts } from './paddle';
 import { PocketSheet, useWaiting } from './PocketTray';
-import { paddlePhase } from './quick';
 import { PawButton, RaftDock } from './RaftDock';
 import { Scene } from './scene/Scene';
 import { useScene } from './scene/useScene';
 import { aside, useCove } from './state';
+import type { Trip } from './state';
 import { S } from './strings';
 import { TodayPanel } from './TodayPanel';
 
@@ -59,21 +59,24 @@ function usePearlJoin(): boolean {
   return joining;
 }
 
-/** True for a moment when my paddle comes home while I am looking. */
-function useSurfacing(phase: 'out' | 'back' | 'none', onHome: () => void): boolean {
-  const before = useRef(phase);
+const isOut = (trip: Trip): boolean => trip === 'first-out' || trip === 'out';
+const isBack = (trip: Trip): boolean => trip === 'first-back' || trip === 'back';
+
+/** True for a moment when my otter comes home while I am looking. */
+function useSurfacing(trip: Trip, onHome: () => void): boolean {
+  const before = useRef(trip);
   const home = useRef(onHome);
   home.current = onHome;
   const [surfacing, setSurfacing] = useState(false);
   useEffect(() => {
     const was = before.current;
-    before.current = phase;
-    if (was !== 'out' || phase !== 'back') return;
+    before.current = trip;
+    if (!isOut(was) || !isBack(trip)) return;
     home.current();
     setSurfacing(true);
     const t = setTimeout(() => setSurfacing(false), 1400);
     return () => clearTimeout(t);
-  }, [phase]);
+  }, [trip]);
   return surfacing;
 }
 
@@ -97,37 +100,40 @@ function useArrivals(otters: readonly { name: string; where: Whereabouts }[], at
 
 let settled = false; // once a session is enough
 
-/** Last night's card, held still once it has appeared, and noted as seen so it comes up only once. */
-function useMorning(): [MorningKind | null, () => void] {
+/**
+ * Last night's card, held still once it has appeared. It is noted as seen by the card itself, so a morning on which
+ * something else comes first does not use it up.
+ */
+function useMorning(): [MorningKind | null, (kind: MorningKind) => void, () => void] {
   const { clock, my, ready, patchMe } = useCove();
   const night = lastNight(clock.day, clock.hour);
   const last = useRaftUp(night);
-  const [held, setHeld] = useState<{ night: string; kind: MorningKind } | null>(null);
+  const [held, setHeld] = useState<{ night: string; kind: MorningKind | null } | null>(null);
   const kind = ready ? morningCard({ hour: clock.hour, lastNightKey: night, seenNight: my?.morningSeenNight, state: last.state, mine: last.mine }) : null;
-  useEffect(() => {
-    if (!kind) return;
-    setHeld({ night, kind });
+  const seen = useCallback((shown: MorningKind) => {
+    setHeld({ night, kind: shown });
     patchMe({ morningSeenNight: night });
-  }, [kind, night, patchMe]);
-  return [held?.night === night ? held.kind : null, () => setHeld(null)];
+  }, [night, patchMe]);
+  return [held?.night === night ? held.kind : kind, seen, () => setHeld({ night, kind: null })];
 }
 
 export function FloatScreen({ sheet }: { sheet: FloatSheet }): ReactNode {
   const nav = useNav();
   const reduced = useReducedMotion();
   const c = useCove();
-  const { me, partner, my, myName, partnerName, cove, firstRun, clock, settings, ready, step, patchMe } = c;
+  const { me, partner, my, myName, partnerName, cove, firstRun, clock, settings, ready, step, patchMe, trip, releaseCare } = c;
   const waiting = useWaiting();
-  const phase = paddlePhase(firstRun, clock.at);
-  const surfacing = useSurfacing(phase, () => { sfx.play('splash'); c.call('chuckle'); });
+  const surfacing = useSurfacing(trip, () => { sfx.play('splash'); c.call('chuckle'); });
   const scene = useScene({ pocketCount: waiting.length, waving: useBothHere(), surfacing });
   const joining = usePearlJoin();
-  const [morning, morningDone] = useMorning();
+  const [morning, morningSeen, morningDone] = useMorning();
   const [forced, setForced] = useState(false);
 
   // A First Paddle that is due comes home, whichever screen it left from.
   const { mine, raft } = scene;
-  useEffect(() => { if (ready && phase === 'back') landPaddle(firstRun, mine, step); }, [ready, phase, firstRun, mine, step]);
+  useEffect(() => { if (ready && trip === 'first-back') landPaddle(firstRun, mine, step); }, [ready, trip, firstRun, mine, step]);
+  // What first run earned is told here, where the toast covers no step's buttons.
+  useEffect(() => releaseCare(), [releaseCare]);
   // Founding that had no signal the first time is asked again on every visit.
   const pending = ready && firstRun.foundPending === true;
   useEffect(() => {
@@ -179,19 +185,19 @@ export function FloatScreen({ sheet }: { sheet: FloatSheet }): ReactNode {
       </>
     )}>
       <Scene model={scene.model} backdrop={scene.backdrop} members={{ me, partner }} sky={scene.sky} flavour={scene.flavour} ready={ready}
-        onMe={tapMe} onReturn={() => nav.go(phase === 'back' ? '/back' : '/me')} onPartner={() => { haptics.tap(); nav.go('/partner'); }} onSpare={() => nav.go('/partner')}
+        onMe={tapMe} onReturn={() => { haptics.tap(); if (trip === 'back') c.openVoyage(); else nav.go('/back'); }} onPartner={() => { haptics.tap(); nav.go('/partner'); }} onSpare={() => nav.go('/partner')}
         joining={joining} corner={dock === 'collapsed' ? <PawButton onOpen={() => setForced(true)} /> : undefined} />
       <p role="status" className="sr-only">{arrival}</p>
       {dock === 'open' && (
         <RaftDock onRafted={onRafted} onNotYet={() => { setForced(false); patchMe({ dockDismissedNight: raft.night }); }} />
       )}
       {ready
-        ? <TodayPanel waiting={waiting} morning={morning} onMorningDone={morningDone} tucked={tucked} />
+        ? <TodayPanel waiting={waiting} morning={morning} onMorningSeen={morningSeen} onMorningDone={morningDone} tucked={tucked} />
         : <Stack gap={3} className="relative z-10 -mt-5 rounded-t-[1.75rem] bg-bg px-4 pt-6 pb-10" aria-hidden="true"><Skeleton height={88} /><Skeleton height={140} /></Stack>}
       <MeSheet open={sheet.kind === 'me'} onClose={closeSheet} onRaftUp={() => { setForced(true); closeSheet(); }} />
       <PartnerSheet open={sheet.kind === 'partner'} onClose={closeSheet} />
       <LowTideSheet open={sheet.kind === 'low-tide'} onClose={closeSheet} />
-      <BackSheet open={sheet.kind === 'back'} onClose={closeSheet} />
+      <BackSheet open={sheet.kind === 'back' && ready} onClose={closeSheet} />
       <PocketSheet open={sheet.kind === 'pocket' && ready} giftId={ready ? giftId.current : ''} onClose={closeSheet} />
     </Screen>
   );

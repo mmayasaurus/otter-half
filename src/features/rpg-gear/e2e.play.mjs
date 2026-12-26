@@ -31,6 +31,8 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
   /** Reads "You 12" for one material. */
   const have = async (page, id) => Number((await page.locator(`[data-material="${id}"]`).innerText()).match(/You (\d+)/)?.[1]);
   const stores = async (page) => { await page.getByRole('radio', { name: 'Stores' }).click(); await expect(page.locator('[data-material="spare-line"]')).toBeVisible(long); };
+  /** A dialog is gone, and so is the step in the history that let the back gesture close it. */
+  const closed = async (page) => { await expect(page.getByRole('dialog')).toHaveCount(0, long); await page.waitForTimeout(400); };
   const tray = (page) => page.getByTestId('tray');
 
   await step('without a campaign the bag points to the Adventure', async () => {
@@ -237,6 +239,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     for (const page of [a, b]) {
       await button(page, 'Onward').click();
       await expect(page.getByTestId('twin')).toContainText('Awake');
+      await closed(page);
       await reload(page);
       await expect(page.getByTestId('twin')).toContainText('Awake', long);
       await expect(page.getByTestId('twin-ceremony')).toHaveCount(0);
@@ -250,9 +253,11 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     // the bailer, the heaving line, the needle and these twelve
     await expect(a.getByRole('button', { name: /^All/ }).or(a.getByRole('radio', { name: /^All/ })).first()).toContainText('15', long);
     await shot('full-bag', { only: 'a' });
+    // looked at for a second, then on to another screen: the dots are out, and what is not new can be spare
     await a.waitForTimeout(1000);
-    await goto(a, `${BAG}/stores`);
+    await stores(a);
     await expect.poll(() => have(a, 'spare-line'), long).toBe(6);
+    await a.waitForTimeout(800);
     await goto(a, `${BAG}/tidy`);
     await expect(a.getByTestId('suggested').getByRole('button').first()).toBeVisible(long);
     await shot('tidy', { only: 'a' });
@@ -264,6 +269,7 @@ export default async function ({ a, b, goto, step, shot, expect, reload, allowEr
     await a.waitForTimeout(900);
     await shot('broken', { only: 'a' });
     await button(a, 'Lovely').click();
+    await closed(a);
     await goto(a, `${BAG}/stores`);
     await expect.poll(() => have(a, 'spare-line'), long).toBe(6 + gives);
   });

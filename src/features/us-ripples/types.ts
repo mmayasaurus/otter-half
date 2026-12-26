@@ -34,6 +34,11 @@ export interface Ripple {
   answer?: { kind: AnswerKind; at: number };
   /** the photo was saved as a keepsake: never remove the blob */
   kept?: boolean;
+  /**
+   * The sender took it back. The document stays for a week so that an answer still on its way from an offline phone
+   * lands on it, instead of creating a new document that holds nothing but the answer.
+   */
+  takenBack?: number;
 }
 
 export interface CustomRipple {
@@ -75,6 +80,8 @@ export interface PawPrint {
   day: string;
   pressedAt?: number;
   pressedBy?: MemberId;
+  /** taken back, or washed out to make room; kept for a week for the same reason as `Ripple.takenBack` */
+  takenBack?: number;
 }
 
 /** id 'sq-' + linkAt */

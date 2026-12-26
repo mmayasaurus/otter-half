@@ -111,6 +111,25 @@ describe('alone', () => {
     expect(text()).toContain('0 of 120');
   });
 
+  it('rescues strokes whose last save never reached the database', async () => {
+    await open('/play/kelp-02');
+    await fill(9);
+    const [saved] = fake.all(`${ID}.work`);
+    const early = structuredClone(saved!.data);
+    await fill(3);
+    const full = byId('ss-progress')!.textContent;
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    const note = window.localStorage.getItem(`${ID}.stash`);
+    expect(note).toBeTruthy();
+    await close();
+    await sdk.db.set(`${ID}.work`, saved!.id, early, { private: true }); // what the phone had before
+    window.localStorage.setItem(`${ID}.stash`, note!);
+    await open('/play/kelp-02');
+    await until(() => byId('ss-progress'));
+    expect(byId('ss-progress')!.textContent).toBe(full);
+    expect(window.localStorage.getItem(`${ID}.stash`)).toBeNull();
+  });
+
   it('undoes and redoes, and smooths over on request', async () => {
     await open('/play/kelp-02');
     await fill(5);

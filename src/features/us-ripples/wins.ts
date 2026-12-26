@@ -1,6 +1,7 @@
 // Good Tide rules: validation, curiosity chips, cheers, excerpts (spec 4.10). Pure: randomness is injected.
 import { CHIPS, SELF_LINES, type ChipFamily, type CuriosityChip } from './catalog';
 import { ASK_MAX, MORE_MAX, WIN_MAX } from './constants';
+import { clip, cut } from './text';
 import type { CheerKind, MemberId, Row, Win, WinReply, WinSize } from './types';
 
 /** The slice of a seeded generator these rules need (`rng(seed)` from '@/core/gamekit' fits). */
@@ -13,23 +14,23 @@ export type DiceFactory = (seed: string) => Dice;
 export function firstLine(text: string, max: number): string {
   const line = (text ?? '').split(/\r?\n/).map((s) => s.trim()).find((s) => s.length > 0) ?? '';
   if (line.length <= max) return line;
-  return `${line.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
+  return `${clip(line, Math.max(1, max - 1)).trimEnd()}…`;
 }
 
 export const excerpt = (text: string): string => firstLine(text, 24);
 
 export function cleanWinText(text: string): string {
-  return (text ?? '').replace(/\s+\n/g, '\n').trim().slice(0, WIN_MAX).trim();
+  return cut((text ?? '').replace(/\s+\n/g, '\n'), WIN_MAX);
 }
 export function validWinText(text: string): boolean {
   const t = (text ?? '').trim();
   return t.length >= 1 && t.length <= WIN_MAX;
 }
 export function cleanMore(text: string): string {
-  return (text ?? '').trim().slice(0, MORE_MAX).trim();
+  return cut(text ?? '', MORE_MAX);
 }
 export function cleanAsk(text: string): string {
-  return (text ?? '').replace(/\s+/g, ' ').trim().slice(0, ASK_MAX).trim();
+  return cut((text ?? '').replace(/\s+/g, ' '), ASK_MAX);
 }
 
 export const DEFAULT_CHEER: Record<WinSize, CheerKind> = {
@@ -95,7 +96,7 @@ export function replyPatch(
 ): Partial<WinReply> {
   const asks = Array.from(new Set(input.asks)).slice(0, 2);
   const ask = input.ask ? cleanAsk(input.ask) : '';
-  const text = input.text ? input.text.trim().slice(0, WIN_MAX) : '';
+  const text = input.text ? cut(input.text, WIN_MAX) : '';
   if (!existing) {
     return { by, at, cheer: input.cheer, asks, ...(ask ? { ask } : {}), ...(text ? { text } : {}) };
   }

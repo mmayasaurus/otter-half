@@ -41,6 +41,22 @@ people only ever see names like `c3`.
 - The why-not lines and the move log live in `rules.ts`, not `content.ts`: the engine throws them, also in the worker.
 - `playback.ts`, `pieces.ts` and `Demos.tsx` are split from `View.tsx`, because the rules pages share them.
 
+## Known gaps
+
+- **After a compulsory reply played by the table, the other phone does not animate the partner's move, and Catch-up should be
+  missing too.** The cause is in the shell (`unseenRecords`); see `docs/requests/table-checkers--auto-reply-caption.md`. Until
+  that is fixed, `usePlayedForMe` in `View.tsx` at least says that the table played the reply.
+- **The Relaxed twist has no strength numbers.** That run never finished on the build machine.
+
+### How strong the Tide is, as measured
+
+| Classic | Games | Won | Drawn | Lost |
+| --- | --- | --- | --- | --- |
+| Surge against Swell, 900 ms a move | 12 | 7 | 4 | 1 |
+
+The run was meant to have 20 games and was stopped after 12. The machine was busy: Surge mostly ran out of time at depth 5 to 8.
+Phones were not measured. Swell against Ripple (at least 9 of 10) is a test in `bot.test.ts`.
+
 ## Not built
 
 - Later, as in the spec: the Relaxed jumps and Giveaway presets, Head Start options, Us vs the Tide, one phone for two.

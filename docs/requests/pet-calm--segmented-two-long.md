@@ -21,6 +21,6 @@ leaving the subtitle out below about 12.5rem, gives the title its room back. Sti
 ## Answer (integration lead)
 
 **Done**, without a prop. `SegmentedControl` counts the letters of its longest option (an icon counts as three): two options
-stack below 7.5, 11.5 or 15.5 rem for up to 5, up to 9 and more letters. At normal text size on a phone nothing changes. The
+stack below 7.5 to 15 rem and more, depending on their words. At normal text size on a phone nothing changes for them. The
 header: Back and the actions stop at 48 px, and the subtitle keeps at most two lines in little room. `.pcl-two`,
 `.pcl-head-key` and `.pcl-subtitle` can go whenever it suits you.

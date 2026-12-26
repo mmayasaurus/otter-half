@@ -6,6 +6,7 @@ import { useKeyDates, useUs } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
 import { countdownLabel, dateSubline, stripDates } from '../keyDateView';
 import { useInstalled } from '../platform';
+import { ROW } from './narrow';
 import { DateEmoji, DateTitle } from './rows';
 
 export function KeyDateStrip({ onSince }: { onSince(): void }): ReactElement {
@@ -26,6 +27,7 @@ export function KeyDateStrip({ onSince }: { onSince(): void }): ReactElement {
           rows.map(({ date, occ }) => (
             <ListRow
               key={date.id}
+              className={ROW}
               clamp={false}
               chevron={false}
               leading={<DateEmoji emoji={date.emoji} today={occ.inDays === 0} />}

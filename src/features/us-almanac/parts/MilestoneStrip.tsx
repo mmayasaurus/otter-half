@@ -9,7 +9,7 @@ import { aheadList, milestoneNote } from '../milestoneView';
 import { figure, noonOf, plural, weekdayDate, weekdayName } from '../words';
 import { MilestoneRow } from './rows';
 
-export function AheadRow({ m, since, today, dates, highlight, onClick }: { m: Milestone; since: LocalDay; today: LocalDay; dates: readonly KeyDate[]; highlight?: boolean; onClick?(): void }): ReactElement {
+export function AheadRow({ m, since, today, dates, onClick }: { m: Milestone; since: LocalDay; today: LocalDay; dates: readonly KeyDate[]; onClick?(): void }): ReactElement {
   const days = diff(today, m.day);
   const note = milestoneNote(m, { since, today, dates });
   // Most notes name the weekday, so the date beside them need not.
@@ -19,7 +19,6 @@ export function AheadRow({ m, since, today, dates, highlight, onClick }: { m: Mi
       m={m}
       subtitle={`${date} · ${note}`}
       countdown={`in ${figure(days)} ${plural(days, 'day')}`}
-      highlight={highlight}
       onClick={onClick}
     />
   );
@@ -31,14 +30,11 @@ export function MilestoneStrip({ since }: { since: LocalDay }): ReactElement | n
   const dates = useKeyDates();
   const next = useMemo(() => aheadList(since, today).slice(0, 3), [since, today]);
   if (next.length === 0) return null;
-  // Beside the heading, or after the rows when the text is so large that it would squeeze the heading to single letters.
-  const all = <Button size="sm" variant="ghost" onClick={() => nav.go('/milestones')}>{COPY.milestones.all}</Button>;
   return (
-    <Section title={COPY.milestones.section} action={<span className="hidden @min-[15rem]:inline">{all}</span>}>
+    <Section title={COPY.milestones.section} action={<Button size="sm" variant="ghost" onClick={() => nav.go('/milestones')}>{COPY.milestones.all}</Button>}>
       <Card padded={false}>
         {next.map((m) => <AheadRow key={m.id} m={m} since={since} today={today} dates={dates} onClick={() => nav.go(`/milestone/${m.id}`)} />)}
       </Card>
-      <div className="flex justify-center @min-[15rem]:hidden">{all}</div>
     </Section>
   );
 }

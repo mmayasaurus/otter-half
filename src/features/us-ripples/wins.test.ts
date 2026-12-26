@@ -47,6 +47,14 @@ describe('text rules', () => {
     expect(firstLine('', 5)).toBe('');
     expect(excerpt('x'.repeat(60))).toHaveLength(24);
   });
+  it('never cuts an emoji in half', () => {
+    const family = '👩‍👩‍👧';
+    expect(firstLine(`${'a'.repeat(22)}🎉🎉`, 24)).toBe(`${'a'.repeat(22)}…`);
+    expect(cleanAsk(`${'a'.repeat(ASK_MAX - 1)}${family}`)).toBe('a'.repeat(ASK_MAX - 1));
+    const long = cleanWinText(family.repeat(60));
+    expect(long.length).toBeLessThanOrEqual(WIN_MAX);
+    expect(long.length % family.length).toBe(0);
+  });
 });
 
 describe('who may do what', () => {

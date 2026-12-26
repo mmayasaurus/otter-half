@@ -25,6 +25,9 @@ export interface DenOtterProps {
   lean?: number;
 }
 
+/** An otter that only leans does not have to be drawn again. */
+const StillOtter = memo(Otter);
+
 export const DenOtter = memo(function DenOtter({ spot, cell, cols, label, mine, quiet, still, watching, cheer, lean = 0 }: DenOtterProps) {
   const [reacting, setReacting] = useState(false);
   const [line, setLine] = useState<string | null>(null);
@@ -55,7 +58,7 @@ export const DenOtter = memo(function DenOtter({ spot, cell, cols, label, mine, 
         {reacting && !still
           ? <OtterReaction memberId={spot.memberId} call={mine ? 'chirp' : 'coo'} size={size} silent={quiet} onDone={() => setReacting(false)} />
           : (
-            <Otter
+            <StillOtter
               memberId={spot.memberId} size={size} facing={spot.facing} animate={!still}
               pose={cheer ? 'cheer' : watching && !napping ? 'sit' : spot.pose} face={watching && !napping ? 'curious' : spot.face}
             />

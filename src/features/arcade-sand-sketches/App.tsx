@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useNav } from '@/core/nav';
 import { useSettle } from './data/settle';
-import { usePeople } from './data/store';
+import { usePeople, useRescue } from './data/store';
 import { BoardScreen } from './screens/BoardScreen';
 import { DrawScreen } from './screens/DrawScreen';
 import { GalleryItemScreen, GalleryScreen } from './screens/GalleryScreen';
@@ -19,9 +19,10 @@ export default function App() {
   const nav = useNav();
   const people = usePeople();
   useSettle(people);
+  const ready = useRescue(people.me.id);
   const redirect = nav.path === '/' ? redirectOf(nav.query) : null;
   useEffect(() => { if (redirect) nav.go(redirect, { replace: true }); }, [redirect, nav]);
-  if (redirect) return <Blank />;
+  if (redirect || !ready) return <Blank />;
 
   const play = nav.match('/play/:id');
   if (play) return <PlayScreen key={play.id} puzzleId={play.id!} />;

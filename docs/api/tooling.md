@@ -120,7 +120,7 @@ PASS  meta-harness-demo  5 steps, 41.3s
 | Option | Effect |
 | --- | --- |
 | `--file <path>` | run this scenario instead of the module's own. A file under `.tmp/review-<x>/` saves to `.shots/review-<x>/` |
-| `--theme light\|dark` | force the theme |
+| `--theme light\|dark` | start in that theme; what the scenario picks in Settings later stays |
 | `--w <px>` `--h <px>` | phone size |
 | `--unpaired` | only partner A exists and `b` is `null`: the not-yet-paired state |
 | `--reduced-motion` | emulate the system setting |

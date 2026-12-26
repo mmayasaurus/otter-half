@@ -1,80 +1,27 @@
 // The push routes and every place that deletes subscriptions, against the real migrations on Node's SQLite. Here the
 // Worker has keys, made for each run: the shared local Worker has none (api.test.ts covers it in that state). What the
-// Durable Object then does with a subscription is tested in src/kits/meta-push/__tests__.
-import { readFileSync, readdirSync } from 'node:fs';
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+// Durable Object then does with a subscription is tested in raft.push.test.ts and in src/kits/meta-push/__tests__.
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AppEnv } from '../src/env';
 import app from '../src/index';
+import { b64u, d1, directory, newPhone, newVapid, type VapidEnv } from './standins';
 
-type Row = Record<string, unknown>;
-const MIGRATIONS = fileURLToPath(new URL('../migrations/', import.meta.url).href);
-const SQL = readdirSync(MIGRATIONS).sort().map((name) => readFileSync(MIGRATIONS + name, 'utf8'));
-const PUSH_TABLE = /push_subscriptions/;
-
-/** As much of D1 as the Worker uses, errors included. */
-function d1(db: DatabaseSync) {
-  const statement = (query: string, values: SQLInputValue[] = []) => {
-    const exec = (): { results: Row[]; meta: { changes: number } } => {
-      try {
-        const s = db.prepare(query);
-        // Node does not count ?1, ?2 as positions
-        const args = /\?\d/.test(query) ? [Object.fromEntries(values.map((v, i) => [`?${i + 1}`, v]))] : values;
-        if (s.columns().length > 0) return { results: s.all(...(args as SQLInputValue[])) as Row[], meta: { changes: 0 } };
-        return { results: [], meta: { changes: Number(s.run(...(args as SQLInputValue[])).changes) } };
-      } catch (err) {
-        throw new Error(`D1_ERROR: ${(err as Error).message}: SQLITE_ERROR`);
-      }
-    };
-    return {
-      exec,
-      bind: (...next: SQLInputValue[]) => statement(query, next),
-      run: async () => exec(),
-      all: async () => exec(),
-      first: async () => exec().results[0] ?? null,
-    };
-  };
-  return {
-    prepare: (query: string) => statement(query),
-    async batch(list: { exec(): unknown }[]) {
-      db.exec('BEGIN');
-      try {
-        const out = list.map((s) => s.exec());
-        db.exec('COMMIT');
-        return out;
-      } catch (err) {
-        db.exec('ROLLBACK');
-        throw err;
-      }
-    },
-  };
-}
-
-const b64u = (bytes: unknown) => Buffer.from(bytes as Uint8Array).toString('base64url');
-let vapid: Pick<AppEnv, 'VAPID_PUBLIC_KEY' | 'VAPID_PRIVATE_JWK' | 'VAPID_SUBJECT'>;
-let phoneKey: string;
+let vapid: VapidEnv;
+let phoneKeys: { p256dh: string; auth: string };
 beforeAll(async () => {
-  const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
-  vapid = {
-    VAPID_PUBLIC_KEY: b64u(await crypto.subtle.exportKey('raw', pair.publicKey)),
-    VAPID_PRIVATE_JWK: JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey)),
-    VAPID_SUBJECT: 'https://raft.example',
-  };
-  const phone = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair;
-  phoneKey = b64u(await crypto.subtle.exportKey('raw', phone.publicKey));
+  vapid = await newVapid();
+  phoneKeys = (await newPhone()).keys;
 });
 
 let phones = 0;
 const phone = (over: object = {}) => ({
-  endpoint: `https://web.push.apple.com/${++phones}`, keys: { p256dh: phoneKey, auth: b64u(new Uint8Array(16)) }, platform: 'ios', tz: 'Europe/Lisbon', ...over,
+  endpoint: `https://web.push.apple.com/${++phones}`, keys: phoneKeys, platform: 'ios', tz: 'Europe/Lisbon', ...over,
 });
 
 interface Party { token: string; member: { id: string; name: string } }
 
-function server(o: { keys?: boolean; table?: boolean } = {}) {
-  const db = new DatabaseSync(':memory:');
-  for (const text of SQL) if (o.table !== false || !PUSH_TABLE.test(text)) db.exec(text);
+function server(o: { keys?: boolean | VapidEnv; table?: boolean } = {}) {
+  const db = directory({ push: o.table });
   /** What the Raft's Durable Object was told. */
   const told: unknown[][] = [];
   const tell = (what: string) => async (...args: unknown[]) => void told.push([what, ...args]);
@@ -84,12 +31,15 @@ function server(o: { keys?: boolean; table?: boolean } = {}) {
   };
   const env = {
     DB: d1(db), RAFT: { idFromName: (id: string) => id, get: () => raft }, DEV: '1',
-    ALLOWED_ORIGINS: 'https://raft.example', APP_ORIGIN: 'https://raft.example', ...(o.keys === false ? {} : vapid),
+    ALLOWED_ORIGINS: 'https://raft.example', APP_ORIGIN: 'https://raft.example', ...(o.keys === false ? {} : typeof o.keys === 'object' ? o.keys : vapid),
   } as unknown as AppEnv;
   const call = async (method: string, path: string, token?: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await app.request(
       path,
-      { method, headers: { ...headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+      {
+        method, headers: { ...headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        ...(body instanceof ReadableStream ? { body, duplex: 'half' } : body === undefined ? {} : { body: JSON.stringify(body) }),
+      } as RequestInit,
       env,
       { waitUntil: () => undefined, passThroughOnException: () => undefined } as unknown as ExecutionContext,
     );
@@ -97,7 +47,7 @@ function server(o: { keys?: boolean; table?: boolean } = {}) {
     return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
   };
   return {
-    db, told, call,
+    db, env, told, call,
     pair: async (): Promise<{ spaceId: string; a: Party; b: Party }> => (await call('POST', '/api/dev/pair', undefined, {})).body,
     subscribe: async (who: Party, over?: object) => call('PUT', '/api/push/sub', who.token, phone(over)),
     /** The members whose phones may ring, one entry per phone. */
@@ -200,6 +150,32 @@ describe('subscriptions go with the phone and with the Raft', () => {
     expect(s.ringing()).toEqual([other.a.member.id]);
   });
 
+  it.each([
+    ['signs out', async (s: Server, who: Party) => void (await s.call('DELETE', '/api/devices/current', who.token))],
+    ['is pushed out by the device limit', crowdOut],
+  ])('a registration that is still on its way when the phone %s leaves nothing behind', async (_, leave) => {
+    const s = server();
+    const { b } = await s.pair();
+    let arrive = (_body: string): void => undefined;
+    const slow = new ReadableStream({
+      start(c) {
+        arrive = (body) => {
+          c.enqueue(new TextEncoder().encode(body));
+          c.close();
+        };
+      },
+    });
+    // the sign-in was checked, then the connection stalls: the rest of the request comes after the phone has left
+    const signedInOnce = vi.spyOn(s.env.DB, 'prepare');
+    const late = s.call('PUT', '/api/push/sub', b.token, slow);
+    await vi.waitFor(() => expect(signedInOnce).toHaveBeenCalled());
+    await leave(s, b);
+    s.told.length = 0;
+    arrive(JSON.stringify(phone()));
+    expect(await late).toMatchObject({ status: 401, body: { error: { code: 'unauthorized' } } });
+    expect([s.ringing(), s.told]).toEqual([[], []]);
+  });
+
   it('a phone stays signed in when its subscription could not be dropped', async () => {
     const s = server();
     const { b } = await s.pair();
@@ -208,6 +184,18 @@ describe('subscriptions go with the phone and with the Raft', () => {
     expect((await s.call('DELETE', '/api/devices/current', b.token)).status).toBe(500);
     expect((await s.call('GET', '/api/me', b.token)).status).toBe(200); // so it can be tried again
   });
+});
+
+it('two keys that do not belong together count as no keys, and the log says so', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const s = server({ keys: { ...vapid, VAPID_PRIVATE_JWK: (await newVapid()).VAPID_PRIVATE_JWK } });
+  const { b } = await s.pair();
+  const refusal = { status: 503, body: { error: { code: 'push-not-configured' } } };
+  expect(await s.call('GET', '/api/push/key')).toMatchObject(refusal);
+  expect(await s.subscribe(b)).toMatchObject(refusal);
+  expect([s.ringing(), s.told]).toEqual([[], []]);
+  expect(String(error.mock.calls[0])).toContain('not a pair');
+  error.mockRestore();
 });
 
 describe.each([

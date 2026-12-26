@@ -1,5 +1,5 @@
 // Squeeze: two paws, two phones, one beat (spec 3.9, 4.11, 4.12).
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { celebrate, haptics, sfx, useReducedMotion } from '@/core/fx';
 import { getPref, setPref } from '@/core/prefs';
@@ -23,11 +23,8 @@ import { useHold } from './useHold';
 
 export function Squeeze({ printId }: { printId?: string }): ReactElement {
   const { partner } = useRaft();
-  return (
-    <Screen title="Squeeze" padded={false}>
-      {partner ? <Pads key={printId ?? 'live'} partner={partner} printId={printId} /> : <div className="p-4"><PartnerGate>{null}</PartnerGate></div>}
-    </Screen>
-  );
+  if (!partner) return <Screen title="Squeeze"><PartnerGate>{null}</PartnerGate></Screen>;
+  return <Pads key={printId ?? 'live'} partner={partner} printId={printId} />;
 }
 
 interface Finished { sid: string; linkAt: number; onPrint: boolean; result: Promise<{ won: boolean; first: boolean }> }
@@ -159,9 +156,40 @@ function Pads({ partner, printId }: { partner: Member; printId?: string }): Reac
   const ours = whoColor('both');
   const together = view.phase === 'complete';
 
+  // What comes after a hold sits in the thumb zone, so that it is never below the fold of a short phone.
+  const next = offer ? (
+    <Next key="offer">
+      <p className="font-display text-lg font-semibold leading-snug text-ink">{fill(COPY.leavePrintAsk, { name })}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          className="flex-1" icon="🐾"
+          onClick={() => {
+            setOffer(false);
+            sfx.play('place');
+            haptics.medium();
+            toast(leavePrint(raft, dayInTz(now(), zone)) ? COPY.printWashed : fill(COPY.printLeft, { name }), { key: 'us-ripples.print' });
+          }}
+        >
+          {COPY.leavePrint}
+        </Button>
+        <Button variant="ghost" onClick={() => setOffer(false)}>{COPY.notNow}</Button>
+      </div>
+    </Next>
+  ) : summary ? (
+    <Next key="summary">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-lg font-semibold leading-snug text-ink">{summary.onPrint ? fill(COPY.heldPrint, { name }) : fill(COPY.heldTogether, { secs: Math.max(LINK_MS / 1000, summary.secs) })}</p>
+          {totals?.squeezes ? <p className="text-sm text-ink-2">{totals.squeezes === 1 ? COPY.squeezeCountOne : fill(COPY.squeezeCount, { n: totals.squeezes })}</p> : null}
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => setSummary(null)}>Again</Button>
+      </div>
+    </Next>
+  ) : null;
+
   return (
-    <div className="flex min-h-full flex-col">
-      <Water className="h-[clamp(9rem,28dvh,16rem)] w-full shrink-0" glow={linked ? ours : undefined}>
+    <Screen title="Squeeze" padded={false} footer={next}>
+      <Water className="h-[clamp(7.25rem,21dvh,15rem)] w-full shrink-0" glow={linked ? ours : undefined}>
         <div className="absolute inset-0 flex items-end justify-center gap-8 pb-3">
           <motion.div animate={{ x: together && !reduced ? 20 : 0, rotate: together && !reduced ? 6 : 0 }} transition={{ type: 'spring', stiffness: 120, damping: 14 }}>
             <Performer member={me} side="left" size={108} playing={null} mood={linked ? 'love' : hold.mine ? 'happy' : 'calm'} />
@@ -175,7 +203,7 @@ function Pads({ partner, printId }: { partner: Member; printId?: string }): Reac
         </AnimatePresence>
       </Water>
 
-      <div className="flex flex-1 flex-col items-center gap-3 px-4 pb-7 pt-5">
+      <div className="flex flex-1 flex-col items-center gap-3 px-4 pb-7 pt-4">
         <div className="relative flex h-[17.5rem] w-full max-w-80 items-end justify-center">
           <div role="img" className="absolute left-0 top-3 flex items-center gap-2" aria-label={`${pips} of 3 beats`}>
             {[0, 1, 2].map((i) => (
@@ -199,32 +227,6 @@ function Pads({ partner, printId }: { partner: Member; printId?: string }): Reac
         </div>
         <p id="us-ripples-status" role="status" aria-live="polite" className="min-h-12 max-w-80 text-center font-bold leading-snug text-ink">{status}</p>
 
-        {offer ? (
-          <Card tone="together" className="flex w-full flex-col gap-3">
-            <p className="font-display text-lg font-semibold text-ink">{fill(COPY.leavePrintAsk, { name })}</p>
-            <div className="flex gap-2">
-              <Button
-                className="flex-1" icon="🐾"
-                onClick={() => {
-                  setOffer(false);
-                  sfx.play('place');
-                  haptics.medium();
-                  toast(leavePrint(raft, dayInTz(now(), zone)) ? COPY.printWashed : fill(COPY.printLeft, { name }), { key: 'us-ripples.print' });
-                }}
-              >
-                {COPY.leavePrint}
-              </Button>
-              <Button variant="ghost" onClick={() => setOffer(false)}>{COPY.notNow}</Button>
-            </div>
-          </Card>
-        ) : null}
-        {summary ? (
-          <Card tone="together" className="flex w-full flex-col items-center gap-1 text-center">
-            <p className="font-display text-xl font-semibold text-ink">{summary.onPrint ? fill(COPY.heldPrint, { name }) : fill(COPY.heldTogether, { secs: Math.max(LINK_MS / 1000, summary.secs) })}</p>
-            {totals?.squeezes ? <p className="text-ink-2">{totals.squeezes === 1 ? COPY.squeezeCountOne : fill(COPY.squeezeCount, { n: totals.squeezes })}</p> : null}
-            <Button className="mt-2" size="sm" variant="secondary" onClick={() => setSummary(null)}>Again</Button>
-          </Card>
-        ) : null}
         {washed ? <p className="text-center text-sm text-ink-2">That paw print has washed out. A live squeeze still works.</p> : null}
 
         {forMe.length > 0 ? (
@@ -265,7 +267,16 @@ function Pads({ partner, printId }: { partner: Member; printId?: string }): Reac
           style={{ boxShadow: `inset 0 0 5rem ${ours}` }} initial={{ opacity: 0.75 }} animate={{ opacity: 0.12 }} transition={{ duration: 0.8 }}
         />
       ) : null}
-    </div>
+    </Screen>
+  );
+}
+
+function Next({ children }: { children: ReactNode }): ReactElement {
+  const reduced = useReducedMotion();
+  return (
+    <motion.div initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
+      <Card tone="together" padded="sm">{children}</Card>
+    </motion.div>
   );
 }
 

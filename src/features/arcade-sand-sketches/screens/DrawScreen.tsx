@@ -122,7 +122,7 @@ function Editor({ saved }: { saved: DraftDoc }) {
               {checked.kind === 'stuck' && <Droplets size={16} className="mr-1 inline" aria-hidden="true" />}{words}
             </span>
           )}
-          {checked.kind === 'stuck' && <Button size="sm" variant="secondary" onClick={() => setFixing(true)}>See fixes</Button>}
+          {checked.kind === 'stuck' && <Button className="flex-none whitespace-nowrap" size="sm" variant="secondary" onClick={() => setFixing(true)}>See fixes</Button>}
         </div>
         <div className="grid grid-cols-7 gap-1.5" role="radiogroup" aria-label="Ink">
           {INKS.map((id, k) => (

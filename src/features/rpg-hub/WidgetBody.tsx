@@ -17,10 +17,10 @@ export default function WidgetBody() {
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <Badge tone="shell"><span className="nums whitespace-nowrap">{say('home.level', { n: hub.party.level })}</span></Badge>
-        <span className="min-w-0 flex-1 truncate font-semibold">{hub.chapter.subtitle}</span>
+        <span className="line-clamp-2 min-w-0 flex-1 leading-tight font-semibold">{hub.chapter.subtitle}</span>
       </div>
       {view?.lines[0] && <p className="line-clamp-2 text-sm leading-snug text-ink-2">{view.lines[0]}</p>}
-      <Button block variant="secondary" onClick={() => go(link('rpg-hub'))}><span className="truncate">{hub.resolved.primary.label}</span></Button>
+      <Button block variant="secondary" onClick={() => go(link('rpg-hub'))}><span className="line-clamp-2 leading-tight text-balance whitespace-normal">{hub.resolved.primary.label}</span></Button>
     </div>
   );
 }

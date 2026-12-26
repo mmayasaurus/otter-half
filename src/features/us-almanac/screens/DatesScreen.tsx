@@ -8,7 +8,7 @@ import { canHandoff, handoff, restoreKeyDate, ThreadButton, useKeyDates, useUs, 
 import { COPY } from '../content/copy';
 import { countdownLabel, dateRef, dateSubline, groupDates, type DateRow } from '../keyDateView';
 import { KeyDateSheet, removeWithUndo } from '../parts/KeyDateSheet';
-import { BESIDE, BESIDE_ROW, HOLDER } from '../parts/narrow';
+import { BESIDE, BESIDE_ROW, EVEN, HOLDER } from '../parts/narrow';
 import { DateEmoji, DateTitle } from '../parts/rows';
 import { SinceSheet } from '../parts/SinceSheet';
 import { useInstalled, useLoaded } from '../platform';
@@ -54,7 +54,7 @@ export function DatesScreen({ route }: { route: DatesRoute }): ReactElement {
 
   return (
     <Screen title={<TitleWithSync>{T.title}</TitleWithSync>} footer={<Button block onClick={() => nav.go('/dates/new')}>{COPY.addDate}</Button>}>
-      <Stack gap={6} className={cx(HOLDER, 'pb-4')}>
+      <Stack gap={6} className={cx(HOLDER, EVEN, 'pb-4')}>
         {active === 0 && loaded ? <EmptyState icon="📌" title={T.emptyTitle} body={T.emptyBody} action={<Button variant="secondary" onClick={() => nav.go('/dates/new')}>{COPY.addDate}</Button>} /> : null}
         {list(T.soon, groups.soon)}
         {list(T.later, groups.later)}

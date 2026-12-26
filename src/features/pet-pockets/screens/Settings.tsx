@@ -40,7 +40,7 @@ export function SettingsScreen(): ReactNode {
     <Screen title={S.settings.title}>
       <Section title={S.settings.quiet} description={S.settings.quietBody(partner?.name ?? S.aPartner)}>
         <Card padded="sm">
-          <SegmentedControl label={S.settings.quiet} size="sm" options={options} value={value} onChange={choose} />
+          <SegmentedControl label={S.settings.quiet} size="sm" className="pk-quiet" options={options} value={value} onChange={choose} />
           {(value === 'hour' || value === 'tomorrow') && until !== null && <p className="mt-2 text-sm text-ink-2">{S.settings.quietUntil(formatTime(until))}</p>}
         </Card>
       </Section>

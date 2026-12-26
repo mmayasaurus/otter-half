@@ -108,6 +108,13 @@ describe('paw prints', () => {
     expect(printsToEvict(rows, 'a')).toEqual(['p1']);
     expect(printsToEvict(rows, 'b')).toEqual([]);
   });
+  it('skips prints that were taken back or washed out', () => {
+    const gone = { ...print('gone', 'a', 5) };
+    gone.data = { ...gone.data, takenBack: 6 };
+    expect(myOpenPrints([gone, ...rows], 'a').map((r) => r.id)).toEqual(['p1', 'p2', 'p3']);
+    expect(printsForMe([gone], 'b')).toEqual([]);
+    expect(printsToEvict([gone, ...rows], 'a')).toEqual(['p1']);
+  });
   it('counts a same-day press as together', () => {
     expect(pressMoment('2027-01-15', '2027-01-15')).toBe('together');
     expect(pressMoment('2027-01-14', '2027-01-15')).toBe('answered');

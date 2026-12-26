@@ -1,6 +1,6 @@
 // The whole pipeline on a manual clock: B is the recipient, in Lisbon, with the default quiet hours.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { COLL, UNUSABLE_KEYS, isFreshForeground } from '../server';
+import { COLL, PUSH_CONFIG, UNUSABLE_KEYS, isFreshForeground } from '../server';
 import { HOUR, NOON, ORIGIN, subRow, world } from './serverWorld';
 
 const at = (day: number, h: number, m = 0) => Date.UTC(2026, 11, day, h, m);
@@ -73,6 +73,48 @@ describe('one bottle', () => {
     await w.pass(3_000);
     expect(w.titles()).toEqual(['A sealed bottle 2', 'A sealed bottle 2']);
     expect(w.sent.every((s) => s.payload.notification.body === undefined)).toBe(true);
+  });
+});
+
+describe('only what the recipient can read in the app', () => {
+  const item = (over: object = {}) => ({ v: 1, to: 'b', from: 'a', feature: 'm', kind: 'info', title: 'SECRET', body: 'SECRET', link: '/f/m', key: null, at: w.clock.now, readAt: null, ...over });
+
+  it('a bottle the partner keeps private or sealed does not ring and is not counted; once it is open it does', async () => {
+    w.write(COLL.inbox, 'n1', item(), 'a');
+    await w.pass(HOUR);
+    expect(w.sent).toHaveLength(0);
+    expect(w.verdicts()).toEqual([]);
+    w.write(COLL.inbox, 'n2', item({ kind: 'turn' }), 'a'); // a turn would raise the badge
+    w.send('open');
+    await w.pass(HOUR);
+    expect(w.sent.map((s) => [s.payload.notification.title, s.payload.app_badge])).toEqual([['Bottle open', 1]]);
+    w.write(COLL.inbox, 'n1', w.docs.get(COLL.inbox)!.get('n1'));
+    await w.pass(HOUR);
+    expect(w.titles()).toEqual(['Bottle open', 'SECRET']);
+  });
+  it('one that is hidden while it waits is forgotten', async () => {
+    w.send('n1');
+    w.write(COLL.inbox, 'n1', null);
+    w.write(COLL.inbox, 'n1', item(), 'a');
+    await w.pass(HOUR);
+    expect(w.sent).toHaveLength(0);
+  });
+  it('news the partner hides is not in my daily bottle', async () => {
+    w.prefs('b', { classes: { partner: true, turn: true, app: true }, digestTime: '18:30' });
+    w.write(COLL.inbox, 'x', item({ from: 'b' }), 'a');
+    await w.until(at(23, 20));
+    expect(w.verdicts()).toEqual(['digest inbox-only plan']);
+  });
+  it('settings the partner wrote behind my back do not count, mine do although they are private', async () => {
+    const off = { v: 1, classes: { partner: false, turn: false, app: false } };
+    w.write(COLL.prefs, 'b', off, 'a');
+    w.send('n1');
+    await w.pass(HOUR);
+    expect(w.titles()).toEqual(['Bottle n1']);
+    w.write(COLL.prefs, 'b', off, 'b');
+    w.send('n2');
+    await w.pass(HOUR);
+    expect(w.verdicts()).toEqual(['note.new push-now ok 201', 'note.new inbox-only class-off']);
   });
 });
 
@@ -211,6 +253,38 @@ describe('budgets', () => {
   });
 });
 
+describe('a feature that sends in a loop', () => {
+  const { bottles } = PUSH_CONFIG.partnerLimit;
+  it('rings for a good while, then its bottles only go to the inbox; an hour later the next one rings', async () => {
+    for (let i = 0; i < bottles + 5; i++) w.send(`n${i}`);
+    await w.pass(5_000);
+    expect(w.sent).toHaveLength(bottles);
+    expect(w.verdicts().slice(-5)).toEqual(Array.from({ length: 5 }, () => 'note.new inbox-only hour-limit'));
+    w.send('turn', { cls: 'turn' }); // has its own budget
+    await w.pass(5_000);
+    expect(w.titles().at(-1)).toBe('Bottle turn');
+    await w.pass(HOUR);
+    w.send('later');
+    await w.pass(5_000);
+    expect(w.titles().at(-1)).toBe('Bottle later');
+  });
+  it('a lively chat is one bottle, however many messages it has', async () => {
+    for (let i = 0; i < 3 * bottles; i++) {
+      w.send('chat', { title: `Message ${i}` });
+      await w.pass(10_000);
+    }
+    expect(w.sent).toHaveLength(3 * bottles);
+  });
+  it('what an outage held back is limited as well', async () => {
+    w.answers.push(...Array.from({ length: bottles + 5 }, () => ({ status: 503 })));
+    for (let i = 0; i < bottles + 5; i++) w.send(`n${i}`);
+    await w.pass(5_000);
+    w.sent.length = 0;
+    await w.pass(HOUR / 2);
+    expect(w.sent).toHaveLength(bottles);
+  });
+});
+
 describe('a bottle sent again while its first send still waits', () => {
   it('held as a turn, then sent as a note: rings now and not a second time', async () => {
     w.send('t1', { cls: 'turn' });
@@ -314,16 +388,28 @@ describe('the push services', () => {
     await w.until(at(24, 9));
     expect(w.sent.map((s) => s.at)).toEqual([at(23, 21, 20) + 2_500, at(24, 8)]);
   });
-  it('a refused token is not retried; eight in a row delete the row', async () => {
+  it('a refused push is not tried again; eight in a row delete the row', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     for (let i = 0; i < 8; i++) {
-      w.answers.push({ status: 403 });
+      w.answers.push({ status: 400 });
       w.send(`n${i}`);
       await w.pass(5 * 60_000);
     }
     expect(w.sent).toHaveLength(8);
     expect(await w.subs.of('raft', 'b')).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(8);
+    warn.mockRestore();
+  });
+  it.each([401, 403])('%i is about the server\'s key, not about the phone: said in the log, and the row stays', async (status) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (let i = 0; i < 10; i++) {
+      w.answers.push({ status });
+      w.send(`n${i}`);
+      await w.pass(5 * 60_000);
+    }
+    expect(w.sent).toHaveLength(10);
+    expect(await w.subs.of('raft', 'b')).toMatchObject([{ id: 's1', fail_count: 0 }]);
+    expect(warn).toHaveBeenCalledTimes(10);
     warn.mockRestore();
   });
   it.each([0, 500, 503])('%i for twenty minutes says nothing about the phone: the row stays', async (status) => {
@@ -396,6 +482,137 @@ describe('the push services', () => {
     await w.pass(HOUR);
     expect(w.sent).toHaveLength(0);
     expect(w.verdicts()).toEqual(['note.new inbox-only no-push']);
+  });
+});
+
+describe('a push service that does not answer', () => {
+  const silence = { status: 0, timedOut: true, takes: 10_000 };
+  const both = async () => {
+    await w.subs.put(subRow({ id: 's2', member_id: 'a', device_id: 'd2', endpoint: 'https://fcm.googleapis.com/two' }));
+    await w.push.onSubscriptionsChanged('a');
+  };
+  const arrivals = () => w.sent.map((s) => [s.sub, s.payload.notification.title, s.at - NOON]);
+
+  it('costs one time limit, not one for every bottle; the others ring when it is back', async () => {
+    w.answers.push(silence);
+    for (let i = 0; i < 4; i++) w.send(`n${i}`);
+    await w.pass(13_000);
+    expect(arrivals()).toEqual([['s1', 'Bottle n0', 2_500]]);
+    await w.pass(HOUR);
+    expect(w.titles().slice(1).sort()).toEqual(['Bottle n0', 'Bottle n1', 'Bottle n2', 'Bottle n3']);
+    expect(w.sent[1]!.at - NOON).toBeLessThanOrEqual(74_000);
+    expect(w.sent[1]!.at).toBeGreaterThanOrEqual(w.sent[0]!.at + 60_000);
+  });
+  it('stays away for longer: a bottle that was never tried is not given up', async () => {
+    w.answers.push(silence, silence, silence);
+    w.send('n0');
+    w.send('n1');
+    await w.pass(HOUR);
+    // n0 had its two tries. n1 was tried once in vain and once with luck; waiting in between was no try.
+    expect(w.titles()).toEqual(['Bottle n0', 'Bottle n0', 'Bottle n1', 'Bottle n1']);
+    expect(w.verdicts().at(-1)).toBe('note.new push-now retry 201');
+  });
+  it('is no reason to leave out the phone at another service, nor the partner', async () => {
+    await both();
+    await w.subs.put(subRow({ id: 's3', device_id: 'd3', endpoint: 'https://fcm.googleapis.com/three', updated_at: NOON - 1 }));
+    w.service.answer = (sub) => (sub === 's1' ? silence : undefined);
+    w.send('n0');
+    w.send('n1');
+    w.send('back', { from: 'b', to: 'a' });
+    await w.pass(20_000);
+    expect(w.sent.filter((s) => s.sub === 's1')).toHaveLength(1);
+    expect(w.sent.filter((s) => s.sub === 's3')).toHaveLength(2);
+    expect(w.sent.filter((s) => s.sub === 's2')).toHaveLength(1);
+  });
+  it.each([['b', 's1', 'a'], ['a', 's2', 'b']])('while the bottle for %s hangs, the partner gets theirs', async (slow, phone, other) => {
+    await both();
+    let release = (): void => undefined;
+    const answered = new Promise<void>((r) => { release = r; });
+    w.service.during = () => (w.sent.at(-1)!.sub === phone ? answered : undefined);
+    w.send('hangs', { from: other, to: slow });
+    w.send('arrives', { from: slow, to: other });
+    w.clock.now += 2_500;
+    const alarm = w.push.onAlarm();
+    await vi.waitFor(() => expect(w.verdicts(other)).toEqual(['note.new push-now ok 201']));
+    expect(w.verdicts(slow)).toEqual([]);
+    release();
+    await alarm;
+    expect(w.verdicts(slow)).toEqual(['note.new push-now ok 201']);
+  });
+  it('also when it is written while the other one hangs', async () => {
+    await both();
+    let release = (): void => undefined;
+    const answered = new Promise<void>((r) => { release = r; });
+    w.service.during = () => (w.sent.at(-1)!.sub === 's1' ? answered : undefined);
+    w.send('hangs');
+    w.clock.now += 2_500;
+    const alarm = w.push.onAlarm();
+    await vi.waitFor(() => expect(w.titles()).toEqual(['Bottle hangs']));
+    w.send('arrives', { from: 'b', to: 'a' });
+    w.clock.now += 2_500;
+    await vi.waitFor(() => expect(w.verdicts('a')).toEqual(['note.new push-now ok 201']), 5_000);
+    expect(w.verdicts('b')).toEqual([]);
+    release();
+    await alarm;
+    expect(w.verdicts('b')).toEqual(['note.new push-now ok 201']);
+  });
+  it('one that is merely slow: an alarm ends after twenty seconds, the next one goes on, nothing is lost', async () => {
+    w.answers.push(...Array.from({ length: 8 }, () => ({ status: 201, takes: 9_000 })));
+    for (let i = 0; i < 8; i++) w.send(`n${i}`);
+    w.clock.now += 2_500;
+    const began = w.clock.now;
+    await w.push.onAlarm();
+    expect(w.sent).toHaveLength(3);
+    expect(w.clock.now - began).toBeLessThan(PUSH_CONFIG.sweepMs + PUSH_CONFIG.fetchTimeoutMs);
+    await w.pass(HOUR);
+    expect(new Set(w.titles())).toHaveLength(8);
+    expect(w.sent).toHaveLength(8);
+  });
+});
+
+describe('the Raft is deleted in the middle of a send', () => {
+  it('ends there: nothing more is sent, written or planned, and nothing throws', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (let i = 0; i < 3; i++) w.send(`n${i}`);
+    const tables = () => (w.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'push_%'").toArray() as { name: string }[]).map((r) => r.name);
+    w.service.during = () => {
+      w.push.stop();
+      for (const name of tables()) w.sql.exec(`DROP TABLE ${name}`);
+    };
+    await w.pass(2_500);
+    await w.push.onAlarm(); // one that was already on its way
+    expect(w.sent).toHaveLength(1);
+    expect(tables()).toEqual([]);
+    expect(w.alarmAt()).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+  it('the same while a phone registers', async () => {
+    const of = w.subs.of;
+    w.subs.of = async (...args) => {
+      w.push.stop();
+      return of(...args);
+    };
+    await expect(w.push.onSubscriptionsChanged('b')).resolves.toBeUndefined();
+  });
+  it('a damaged table is reported, and asked again only after a minute', async () => {
+    w.send('n1');
+    w.sql.exec('ALTER TABLE push_retry RENAME COLUMN member_id TO gone');
+    await expect(w.pass(2_500)).rejects.toThrow('member_id');
+    expect(w.alarmAt()).toBe(NOON + 62_500);
+  });
+});
+
+describe('signing out', () => {
+  it('a phone that is signed out does not ring, whatever became of its row; a second try finds it gone as well', async () => {
+    w.answers.push({ status: 503 });
+    w.send('n1');
+    await w.pass(5_000);
+    w.signOut('d1');
+    w.send('n2');
+    await w.pass(HOUR);
+    expect(w.titles()).toEqual(['Bottle n1']);
+    expect(w.verdicts()).toEqual(['note.new push-now ok 503', 'note.new inbox-only no-push']);
   });
 });
 

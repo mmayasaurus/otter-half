@@ -52,7 +52,7 @@ export function Matches({ buckets }: { buckets: Record<Bucket, MatchRow[]> }) {
 
   return (
     <LayoutGroup>
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-6 [&>.oh-section]:mt-0">
         <Unread />
         <QuietCard />
         {mine.length > 0 && (

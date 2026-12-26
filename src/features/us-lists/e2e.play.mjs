@@ -55,7 +55,7 @@ export default async function play({ a, b, open, reload, shot, step, expect }) {
   await step('half a kilo and a kilo, and a note on something already there', async () => {
     await add(a, '500 g flour');
     await expect(row(b, 'flour')).toContainText('500 g', slow);
-    await add(b, '1 kg flour // the strong one');
+    await add(b, '1 kg flour (the strong one)');
     for (const page of [a, b]) {
       await expect(row(page, 'flour')).toContainText('1.5 kg', slow);
       await expect(row(page, 'flour')).toContainText('the strong one');

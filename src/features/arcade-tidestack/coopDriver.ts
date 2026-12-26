@@ -5,7 +5,7 @@ import { applyCoop, placements, playCoop, turnComplete, voyageStream, type CoopA
 import type { Driver, DriverStatus } from './driver';
 import { dropY, spawnPiece, tryRotate, tryShift, tryStepDown, type Piece, type PieceKind } from './pieces';
 import type { Picture } from './render/well';
-import { CLEARING_STEPS, ENTRY_STEPS, IN, PIECES_PER_TURN } from './rules';
+import { CLEARING_STEPS, COOP_DROP_GUARD_STEPS, ENTRY_STEPS, IN, PIECES_PER_TURN } from './rules';
 import type { SimEvent } from './sim';
 
 const NEVER: readonly SimEvent[] = Object.freeze([]) as readonly SimEvent[];
@@ -65,6 +65,7 @@ export function turnDriver({ start, actions: before = [], mine, theirs, onChange
   let state = playCoop(start, actions).state;
   let piece: Piece | null = null;
   let hold = 0;
+  let age = Number.POSITIVE_INFINITY;
   const next: PieceKind[] = [];
   const owners: string[] = [];
   const status: DriverStatus = { phase: 'falling', score: 0, tide: 0, rows: 0 };
@@ -113,6 +114,7 @@ export function turnDriver({ start, actions: before = [], mine, theirs, onChange
       actions = actions.slice(0, -1);
       state = playCoop(start, actions).state;
       hold = 0;
+      age = Number.POSITIVE_INFINITY;
       deal();
       refresh();
       onChange?.(actions, null);
@@ -122,12 +124,15 @@ export function turnDriver({ start, actions: before = [], mine, theirs, onChange
         hold -= 1;
         if (hold > 0) return NEVER;
         deal();
+        age = 0;
         return piece ? [{ t: 'spawn', kind: piece.kind }] : NEVER;
       }
+      age += 1;
       let out: SimEvent[] | null = null;
       const say = (e: SimEvent): void => void (out ??= []).push(e);
       for (let i = 0; i < inputs.length && piece && hold === 0; i++) {
         const code = inputs[i];
+        if (code === IN.DROP && age <= COOP_DROP_GUARD_STEPS) continue;
         if (code === IN.LEFT || code === IN.RIGHT) {
           if (tryShift(state.cells, piece, code === IN.LEFT ? -1 : 1)) say({ t: 'move' });
         } else if (code === IN.CW || code === IN.CCW) {
@@ -173,8 +178,15 @@ export interface ReplayDriver extends Driver {
 
 const REPLAY = { start: 24, fall: 26, rest: 16 } as const;
 
-/** Plays a turn back: each piece drops into place in about half a second. `onDone` fires once at the end. */
-export function replayDriver(start: CoopState, actions: readonly CoopAction[], onDone?: () => void): ReplayDriver {
+export interface ReplayOptions {
+  /** After each action, with the well as it is then. */
+  onChange?: (state: CoopState) => void;
+  /** Once, at the end. */
+  onDone?: () => void;
+}
+
+/** Plays a turn back: each piece drops into place in about half a second. */
+export function replayDriver(start: CoopState, actions: readonly CoopAction[], { onChange, onDone }: ReplayOptions = {}): ReplayDriver {
   let state = start;
   let at = 0;
   let clock: number = REPLAY.start;
@@ -221,6 +233,7 @@ export function replayDriver(start: CoopState, actions: readonly CoopAction[], o
       try {
         const step = applyCoop(state, action);
         state = step.state;
+        onChange?.(state);
         return eventsOf(step.outcome, action, action.t === 'place' ? fromY - action.y : 0);
       } catch (error) {
         // A turn that no longer fits its well: show the well as it is instead of a wrong picture.

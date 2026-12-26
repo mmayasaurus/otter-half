@@ -52,12 +52,13 @@ export function Chart({ road, onOpen, unroll, peek }: { road: Road; onOpen(id: s
   const nodes = useMemo(() => readingOrder(exp.map, rowNow(exp)), [exp]);
   const seenBefore = useRef(road.upTo);
   useEffect(() => { seenBefore.current = road.upTo; }, [road.upTo]);
+  const { node: at } = markerAt(road);
   const camp = road.regrouped ? nodeOf(exp.map, markerNode(exp, true))?.row ?? -1 : undefined;
   return (
     <div className="flex min-h-full flex-col justify-end">
       <div className={`exp-chart ${unroll ? 'exp-unroll' : ''}`} style={{ height: chartHeight(rows) }}>
         <Ropes exp={exp} {...(camp === undefined ? {} : { crumbsFrom: camp })} />
-        {nodes.map((n) => <MapNode key={n.id} v={stopView(road, n)} onOpen={onOpen} late={Math.max(0, n.row - seenBefore.current - 1)} peeked={peek === n.id} />)}
+        {nodes.map((n) => <MapNode key={n.id} v={stopView(road, n)} onOpen={onOpen} late={Math.max(0, n.row - seenBefore.current - 1)} peeked={peek === n.id} pairHere={n.id === at} />)}
         <Marker road={road} />
       </div>
     </div>

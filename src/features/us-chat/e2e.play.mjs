@@ -182,8 +182,9 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
     await say(b, 'Yes please');
     await expect(row(a, 'Yes please')).toBeVisible();
     await unsend(a, 'Dinner at seven');
-    await expect(a.getByText('You unsent a message')).toBeVisible();
-    await expect(b.getByText(`${nameA} unsent a message`)).toBeVisible();
+    // the second one: the first was taken back while Seen was off
+    await expect(a.getByText('You unsent a message')).toHaveCount(2);
+    await expect(b.getByText(`${nameA} unsent a message`)).toHaveCount(2);
     for (const p of [a, b]) await expect(row(p, 'Yes please').getByText('Unsent message')).toBeVisible();
     await expect.poll(async () => JSON.stringify(await docs(b, MESSAGES))).not.toContain('Dinner at');
   });
@@ -211,8 +212,14 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto, rel
   });
 
   await step('words past the limit are kept, and it says how many are too many', async () => {
-    await box(a).fill('long words '.repeat(400)); // a draft or a starter can put this much here; typing cannot
-    await expect(a.getByText(/^Too long for one message by 399\./)).toBeVisible();
+    // The box itself stops at the limit; a draft handed over goes below what is already there.
+    await box(a).fill('long words '.repeat(400));
+    expect((await box(a).inputValue()).length).toBe(4000);
+    await a.evaluate(async ([kit]) => {
+      const { handoff } = await import(kit);
+      handoff({ to: 'us-chat', action: 'compose', draft: { text: 'and nine more' } });
+    }, [KIT]);
+    await expect(a.getByText(/^Too long for one message by \d+\./)).toBeVisible();
     await expect(btn(a, 'Send')).toBeDisabled();
     await box(a).fill('');
   });

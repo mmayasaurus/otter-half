@@ -148,7 +148,7 @@ export function Raft(): ReactNode {
   return (
     <Screen night title={RAFT_COPY.title} back padded={false} className={cx(asleep && 'rt-asleep')}>
       <div className="flex min-h-full flex-col" data-raft={view} data-moment={moment}>
-        <div ref={water} className="relative min-h-64 flex-1">
+        <div ref={water} className="relative min-h-[256px] flex-1">
           <NightStage className="absolute inset-0" timeOfDay="night" weather="glimmer" kelp={kelp} label={scene ? fill(scene, names) : undefined}
             garland={{ count: 5, lit: Array.from({ length: 5 }, (_, i) => i < lights), level: view === 'mine' || moment === 'loosen' ? 'low' : 'lit', sway: leaning && !reduced, stagger: reduced ? 0 : view === 'mine' ? 120 : 100 }}>
             {(frame) => <RaftScene view={view} moment={moment} frame={frame} me={me.id} partner={partner?.id ?? null} meLeft={space?.members[0]?.id === me.id} from={from} leaning={leaning} breath={breath} />}

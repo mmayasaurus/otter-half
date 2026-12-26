@@ -25,7 +25,7 @@ const FILTER_LABEL: Record<Filter, string> = { trait: COPY.filterTrait, twin: CO
 /** Shorter than this and I have not really looked: the dots stay. */
 const LOOKED_MS = 900;
 
-/** The dots of things I was there for go out when I leave the screen that showed them. */
+/** The dots of things I was there for go out when I leave the screen that showed them, for another one or for the pocket. */
 function useLookedAt(shown: ItemInstance[], active: boolean): void {
   const g = useGear();
   const latest = useRef({ shown, g });
@@ -33,12 +33,15 @@ function useLookedAt(shown: ItemInstance[], active: boolean): void {
   useEffect(() => {
     if (!active) return;
     const since = Date.now();
-    return () => {
+    const looked = (): void => {
       // the newest values are wanted here: this runs when the screen goes, not when it came
       const { shown: last, g: now } = latest.current;
       if (Date.now() - since < LOOKED_MS) return;
       now.markSeen(last.filter((i) => isNew(i, now.seen, now.mine.wornSet) && kindOf(i, now.me) === 'plain').map((i) => i.uid));
     };
+    const away = (): void => { if (document.visibilityState === 'hidden') looked(); };
+    document.addEventListener('visibilitychange', away);
+    return () => { document.removeEventListener('visibilitychange', away); looked(); };
   }, [active]);
 }
 

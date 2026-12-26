@@ -1,17 +1,14 @@
-# Blind challenges from a finished run: the score is already on show
+# Blind challenges from a finished run: the sealed score can still be read
 
-To: owner of `arcade-kit`. From: `arcade-tidestack`.
+To: owner of `arcade-kit`. From: `arcade-tidestack`. Low priority: nothing on screen gives it away any more.
 
-**Why.** "Challenge" on a results screen offers a blind challenge with that very run. The run was a free one, so if it
-was a best, its score is already in the bests: the lobby shows the partner "Avery's dip is in and sealed" and, in the
-mode card and the bests list below, "Avery 46", which is the sealed number. The "just passed your best" note can say
-it as well.
+**Done, thank you.** When a blind challenge is made from a run that was also my best, the kit now holds that best back
+(`sealBestOps`), so the partner's lobby shows the one before it until the pair opens.
 
-**What.** Either of these, inside the kit; no API change for the games:
+**What is left.** The number itself is still in documents the partner's phone receives: `score` in
+`arcade-kit.bests/<game>.<variant>.<me>` (only marked with `hold`) and, for variants with an echo, `score` and the input
+log in `arcade-kit.ghosts`. Nobody sees it in the app; somebody who looks into the stored data does.
 
-1. while a blind challenge made from a run is open and the partner has not dipped, `useBests(...).partner` (and `raft`)
-   leave out a best with the same seed; or
-2. `ChallengeButton` with `fromRun` offers only "chase" when the run is my best, and blind asks for a fresh dip.
-
-**Until then** nothing is worked around in the game; a blind challenge made from the sprint sheet (a fresh dip) keeps its
-secret, because a dip in a challenge context is stored sealed.
+**What.** While `hold` is set, keep the held score and its ghost in a document sealed with the pair's key (as
+`arcade-kit.sealed` already does for the entry) and write the public best only when the pair opens. No API change for
+the games.

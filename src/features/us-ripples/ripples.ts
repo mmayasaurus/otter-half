@@ -1,8 +1,9 @@
 // Ripple lifecycle, selectors, the private "landed" map, arrivals and pruning (spec 4.1–4.5). Pure.
 import {
-  BUNDLE_MAX, DRIFT_KEEP_MS, KIND_COOLDOWN_MS, PRESSED_KEEP_MS, PRUNE_BATCH, RIPPLE_LIFE_MS, SEEN_KEEP_MS,
+  ANSWER_VIEW_MS, BUNDLE_MAX, DRIFT_KEEP_MS, KIND_COOLDOWN_MS, PRESSED_KEEP_MS, PRUNE_BATCH, RIPPLE_LIFE_MS, SEEN_KEEP_MS,
   SQUEEZE_KEEP_MS,
 } from './constants';
+import { printsForMe } from './squeeze';
 import type { MemberId, PawPrint, Ripple, Row, SeenMap, SqueezeRecord, Win } from './types';
 
 export type RipplePhase = 'pending' | 'live' | 'drifted';
@@ -16,8 +17,10 @@ export function phaseOf(r: Pick<Ripple, 'at' | 'deliverAt'>, now: number): Rippl
   return 'drifted';
 }
 
-const isRipple = (row: Row<Ripple>): boolean =>
+const isWhole = (row: Row<Ripple>): boolean =>
   Boolean(row.data) && typeof row.data.from === 'string' && typeof row.data.to === 'string' && typeof row.data.at === 'number';
+/** A ripple that is still out there: every selector skips the ones that were taken back. */
+const isRipple = (row: Row<Ripple>): boolean => isWhole(row) && row.data.takenBack == null;
 
 const newestFirst = (a: Row<Ripple>, b: Row<Ripple>): number =>
   effectiveAt(b.data) - effectiveAt(a.data) || (a.id < b.id ? 1 : -1);
@@ -34,20 +37,24 @@ export function receivedLive(ripples: Row<Ripple>[], me: MemberId, now: number):
   return ripples.filter((r) => isRipple(r) && r.data.to === me && phaseOf(r.data, now) === 'live').sort(newestFirst);
 }
 
-/** Can this person open this ripple right now? Senders: until it drifts. Receivers: only while live. */
+/**
+ * Can this person open this ripple right now? Receivers: only while live. Senders: until it drifts, and for a day
+ * after an answer that came later than that (a wave at the drifted bundle).
+ */
 export function visibleTo(r: Ripple, me: MemberId, now: number): boolean {
+  if (r.takenBack != null) return false;
   const phase = phaseOf(r, now);
-  if (r.from === me) return phase !== 'drifted';
+  if (r.from === me) return phase !== 'drifted' || (r.answer != null && now < r.answer.at + ANSWER_VIEW_MS);
   if (r.to === me) return phase === 'live';
   return false;
 }
 
 export function canAnswer(r: Ripple, me: MemberId, now: number): boolean {
-  return r.to === me && !r.answer && phaseOf(r, now) === 'live';
+  return r.to === me && !r.answer && r.takenBack == null && phaseOf(r, now) === 'live';
 }
 
 export function canTakeBack(r: Ripple, me: MemberId, now: number): boolean {
-  return r.from === me && !r.answer && phaseOf(r, now) !== 'drifted';
+  return r.from === me && !r.answer && r.takenBack == null && phaseOf(r, now) !== 'drifted';
 }
 
 /** One cooldown lane per tile: built-ins by kind, custom ripples by slot, care replies by help tag. */
@@ -110,11 +117,18 @@ export function seenPatch(
   return { ids };
 }
 
-/** "Opened" markers that must outlive the 14-day sweep: partner wins I looked at and have not cheered yet. */
+/**
+ * Keys that must outlive the 14-day sweep: "landed" and "opened" for every partner win I have not cheered yet. Such a
+ * win has no expiry in "For you", so forgetting that it landed would hide it, and forgetting that I opened it would
+ * bring it back.
+ */
 export function pinnedSeenKeys(wins: Row<Win>[], me: MemberId): Set<string> {
   const out = new Set<string>();
   for (const w of wins) {
-    if (w.data && !w.data.deletedAt && w.data.by !== me && !w.data.reply) out.add(seenKey.winOpened(w.id));
+    if (w.data && !w.data.deletedAt && w.data.by !== me && !w.data.reply) {
+      out.add(seenKey.win(w.id));
+      out.add(seenKey.winOpened(w.id));
+    }
   }
   return out;
 }
@@ -162,7 +176,8 @@ const ARRIVAL_RANK: Record<Arrival['type'], number> = {
  * Everything that should animate in on the Pond, oldest first: unseen live ripples for me, the drifted
  * bundle, answers to my ripples, the partner's wins, replies and "rest of the story" additions, and presses
  * of my paw prints. Anything in the landed map never returns; neither does anything older than SEEN_KEEP_MS
- * (its key may have been swept).
+ * (its key may have been swept). The exception is a partner win I have never opened: it lands however late I come,
+ * and several such late ones land together as one arrival.
  */
 export function arrivals(state: ArrivalState, now: number): Arrival[] {
   const { me, seen } = state;
@@ -195,12 +210,14 @@ export function arrivals(state: ArrivalState, now: number): Arrival[] {
     if (unseen(key) && recent(r.data.answer.at)) out.push({ type: 'answer', id: r.id, at: r.data.answer.at, keys: [key] });
   }
 
+  const late: Row<Win>[] = [];
   for (const w of state.wins) {
     const win = w.data;
     if (!win || win.deletedAt) continue;
     if (win.by !== me) {
       const key = seenKey.win(w.id);
       if (unseen(key) && recent(win.at)) out.push({ type: 'win', id: w.id, at: win.at, keys: [key] });
+      else if (unseen(key) && !win.reply && unseen(seenKey.winOpened(w.id))) late.push(w);
       const moreKey = seenKey.winMore(w.id);
       if (win.more && unseen(moreKey) && recent(win.more.at)) {
         out.push({ type: 'win-more', id: w.id, at: win.more.at, keys: [moreKey] });
@@ -209,6 +226,11 @@ export function arrivals(state: ArrivalState, now: number): Arrival[] {
       const key = seenKey.winReply(w.id);
       if (unseen(key) && recent(win.reply.at)) out.push({ type: 'win-reply', id: w.id, at: win.reply.at, keys: [key] });
     }
+  }
+
+  if (late.length > 0) {
+    const newest = late.reduce((a, b) => (b.data.at > a.data.at ? b : a));
+    out.push({ type: 'win', id: newest.id, at: newest.data.at, keys: late.map((w) => seenKey.win(w.id)) });
   }
 
   for (const p of state.prints) {
@@ -237,10 +259,7 @@ export function forYouRows(state: ArrivalState, now: number): ForYouRow[] {
   const { me, seen } = state;
   const rows: ForYouRow[] = [];
 
-  const prints = state.prints
-    .filter((p) => p.data && p.data.to === me && p.data.pressedAt == null)
-    .sort((a, b) => b.data.leftAt - a.data.leftAt);
-  for (const p of prints) rows.push({ type: 'print', id: p.id, key: null });
+  for (const p of printsForMe(state.prints, me)) rows.push({ type: 'print', id: p.id, key: null });
 
   const live = receivedLive(state.ripples, me, now);
   for (const r of live) if (!r.data.answer) rows.push({ type: 'ripple', id: r.id, key: seenKey.ripple(r.id), answered: false });
@@ -275,6 +294,13 @@ export interface PruneList {
   prints: string[];
 }
 
+/** When a ripple is over: taken back, or drifted, or answered after it drifted. Broken documents always were. */
+function rippleEnds(row: Row<Ripple>): number {
+  if (!isWhole(row)) return -Infinity;
+  const r = row.data;
+  return r.takenBack ?? Math.max(effectiveAt(r) + RIPPLE_LIFE_MS, r.answer?.at ?? 0);
+}
+
 /** What a prune pass deletes (at most PRUNE_BATCH documents), oldest first. Either phone may run it. */
 export function pruneList(
   input: { ripples: Row<Ripple>[]; squeezes: Row<SqueezeRecord>[]; prints: Row<PawPrint>[] },
@@ -283,9 +309,9 @@ export function pruneList(
   const out: PruneList = { ripples: [], blobs: [], squeezes: [], prints: [] };
   let room = PRUNE_BATCH;
 
-  const oldRipples = input.ripples
-    .filter((r) => isRipple(r) && now >= effectiveAt(r.data) + RIPPLE_LIFE_MS + DRIFT_KEEP_MS)
-    .sort((a, b) => effectiveAt(a.data) - effectiveAt(b.data));
+  // Not a ripple at all: an answer that once landed on nothing.
+  const age = (r: Row<Ripple>): number => (isWhole(r) ? effectiveAt(r.data) : 0);
+  const oldRipples = input.ripples.filter((r) => r.data && now >= rippleEnds(r) + DRIFT_KEEP_MS).sort((a, b) => age(a) - age(b));
   for (const r of oldRipples) {
     if (room <= 0) break;
     out.ripples.push(r.id);
@@ -303,7 +329,9 @@ export function pruneList(
 
   for (const p of input.prints) {
     if (room <= 0) break;
-    if (p.data && p.data.pressedAt != null && now >= p.data.pressedAt + PRESSED_KEEP_MS) {
+    if (!p.data) continue;
+    const over = typeof p.data.from !== 'string' ? 0 : (p.data.pressedAt ?? p.data.takenBack);
+    if (over != null && now >= over + PRESSED_KEEP_MS) {
       out.prints.push(p.id);
       room--;
     }
@@ -311,13 +339,14 @@ export function pruneList(
   return out;
 }
 
-/** Inbox items of this feature that point at a ripple which no longer exists or has drifted. */
+/** My inbox items of this feature that point at a ripple I can no longer open. */
 export function staleRippleLinks(
   items: { key?: string | null; link?: string | null }[],
   ripples: Row<Ripple>[],
+  me: MemberId,
   now: number,
 ): string[] {
-  const alive = new Set(ripples.filter((r) => isRipple(r) && phaseOf(r.data, now) !== 'drifted').map((r) => r.id));
+  const alive = new Set(ripples.filter((r) => isRipple(r) && visibleTo(r.data, me, now)).map((r) => r.id));
   const keys: string[] = [];
   for (const item of items) {
     const m = item.link ? /\/ripple\/([^/?#]+)/.exec(item.link) : null;

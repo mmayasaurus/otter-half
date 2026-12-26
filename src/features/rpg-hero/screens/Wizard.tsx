@@ -186,7 +186,7 @@ export function Wizard({ asked, onSigning }: { asked: string | undefined; onSign
       )}
     >
       <div ref={top} />
-      <div key={step} className="transition-[opacity,translate] duration-200 starting:translate-y-1.5 starting:opacity-0">
+      <div key={step} className="relative transition-[opacity,translate] duration-200 starting:translate-y-1.5 starting:opacity-0">
         {step === 'look' && <LookStep {...props} />}
         {step === 'name' && <NameField value={draft.name} seed={draft.seed} onChange={(name) => change({ name })} onSubmit={next} theirName={theirHero?.name ?? peek?.name} />}
         {step === 'origin' && <OriginStep {...props} />}

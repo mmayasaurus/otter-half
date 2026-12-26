@@ -1,5 +1,5 @@
 // Routes of the Cove (spec 3). Sheets are routes over the Float, so a reload lands on the same sheet.
-import { Suspense, lazy, useEffect } from 'react';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useNav } from '@/core/nav';
 import { now } from '@/core/sdk';
@@ -8,12 +8,14 @@ import { readDevClock } from './devClock';
 import { FloatScreen } from './FloatScreen';
 import type { FloatSheet } from './FloatScreen';
 import { needsFirstRun } from './first/firstRun';
+import { Part, warmParts } from './Part';
 import { CoveProvider, useCove } from './state';
 
-const FirstRun = lazy(() => import('./first/FirstRun'));
-const MapScreen = lazy(() => import('./MapScreen'));
-const SettingsScreen = lazy(() => import('./SettingsScreen'));
-const BreatheScreen = lazy(() => import('./Breathe'));
+const firstRunPart = () => import('./first/FirstRun');
+const mapPart = () => import('./MapScreen');
+const settingsPart = () => import('./SettingsScreen');
+const breathePart = () => import('./Breathe');
+const NONE = {};
 
 function Redirect({ to }: { to: string }): ReactNode {
   const nav = useNav();
@@ -35,10 +37,11 @@ function Routes(): ReactNode {
   const nav = useNav();
   const { ready, firstRun } = useCove();
   useCovePresence();
-  if (nav.match('/map')) return <MapScreen />;
-  if (nav.match('/settings')) return <SettingsScreen />;
-  if (nav.match('/breathe')) return <BreatheScreen />;
-  if (nav.match('/first') || nav.match('/first/:step')) return <FirstRun step={nav.match('/first/:step')?.step ?? ''} />;
+  useEffect(() => (ready ? warmParts([mapPart, settingsPart, breathePart, firstRunPart]) : undefined), [ready]);
+  if (nav.match('/map')) return <Part load={mapPart} props={NONE} />;
+  if (nav.match('/settings')) return <Part load={settingsPart} props={NONE} />;
+  if (nav.match('/breathe')) return <Part load={breathePart} props={NONE} />;
+  if (nav.match('/first') || nav.match('/first/:step')) return <Part load={firstRunPart} props={{ step: nav.match('/first/:step')?.step ?? '' }} />;
   const sheet = floatSheet(nav);
   if (!sheet) return <Redirect to="/" />;
   if (sheet.kind === 'none' && ready && needsFirstRun(firstRun)) return <Redirect to="/first" />;
@@ -49,7 +52,7 @@ export default function App(): ReactNode {
   readDevClock(window.location.search, now());
   return (
     <CoveProvider>
-      <Suspense fallback={null}><Routes /></Suspense>
+      <Routes />
     </CoveProvider>
   );
 }

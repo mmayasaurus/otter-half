@@ -83,7 +83,7 @@ export function DilemmaSummaryView(p: {
       {summary.answered === 0 ? null : sharp && summary.sharpest !== undefined ? (
         <div>
           <p className="mb-2 px-1 text-[0.8125rem] font-bold leading-snug text-ink-2">
-            On “{clip(session.steps[summary.sharpest]!.a)}” or “{clip(session.steps[summary.sharpest]!.b)}”
+            On “{session.steps[summary.sharpest]!.a}” or “{session.steps[summary.sharpest]!.b}”
           </p>
           <FollowUp text={sharp.text} onTellMeLater={sharp.onTellMeLater} laterDone={sharp.done} onTalking={() => setTalking(true)} />
         </div>
@@ -119,7 +119,7 @@ function EveryCard(p: { a: string; b: string; lead?: string; row: MyRow; me: str
       <p className="text-[0.8125rem] font-bold text-ink-2">{who}</p>
       <p className="font-semibold leading-snug">{text[pick]}</p>
       {note ? <p className="mt-0.5 text-[0.9375rem] leading-snug text-ink-2">because {note}</p> : null}
-      {guess ? <p className="mt-0.5 text-[0.8125rem] leading-snug text-ink-2">Guessed {about}: {clip(text[guess])} ({right ? 'called it' : 'new discovery'})</p> : null}
+      {guess ? <p className="mt-0.5 text-[0.8125rem] leading-snug text-ink-2">Guessed {about}: {text[guess]} ({right ? 'called it' : 'new discovery'})</p> : null}
     </div>
   );
   const { mine, theirs } = p.row;

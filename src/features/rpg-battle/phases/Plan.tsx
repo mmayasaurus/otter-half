@@ -67,7 +67,6 @@ export function Plan(p: PlanProps): JSX.Element {
         </div>
       )}
       {p.offer && !down && <SpliceOffer offer={p.offer} partnerName={partnerName} taken={answered(p.offer, draft.slots)} canTake={!answered(p.offer, draft.slots)} onTake={p.onTakeEnd} />}
-      {p.lesson && <LessonCard lesson={p.lesson} onDone={p.onLesson} />}
 
       {max === 3 && (
         <div className="flex gap-1.5" role="group" aria-label={say(T.rounds)}>
@@ -128,6 +127,8 @@ export function Plan(p: PlanProps): JSX.Element {
         </>
       )}
 
+      {/* under the moves: a lesson never stands between a thumb and the thing it teaches */}
+      {p.lesson && <LessonCard lesson={p.lesson} onDone={p.onLesson} />}
       {slot && !biscuit && p.preview && (
         <div className="rpgb-preview" data-testid="preview">
           <p className="text-[0.9375rem] leading-snug font-semibold">{p.preview.main}</p>

@@ -29,7 +29,7 @@ export function ChapterCard({ hub }: { hub: Hub }) {
           <h2 className="font-display text-xl leading-tight font-semibold">{chapter.title}</h2>
           <p className="text-sm font-semibold text-ink-2">{chapter.regionName}</p>
         </div>
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(4.6rem,1fr))] gap-1.5">
+        <ul className="grid grid-cols-2 gap-1.5 min-[23.5rem]:grid-cols-4">
           {BEATS.map((beat, k) => {
             const state = progress.beats[k]!;
             return (

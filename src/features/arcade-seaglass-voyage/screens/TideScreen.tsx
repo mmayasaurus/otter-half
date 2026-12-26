@@ -163,7 +163,7 @@ function TideTable({ id, initial, context, onNext }: { id: string; initial: Atte
       settings={(
         <div className="-mx-4 -my-2 flex flex-col">
           <div className="px-4 py-1"><Switch label="Idle hint" description="A gentle nudge when you have been looking for a while." leading={<Lightbulb size={20} />} value={hint} onChange={setHint} /></div>
-          <p className="px-4 pb-2 text-sm text-ink-2">{copy.comfortTide}</p>
+          {context.kind === 'free' && <p className="px-4 pb-2 text-sm text-ink-2">{copy.comfortTide}</p>}
           {context.kind === 'free' && <ListRow leading={<RotateCcw size={20} />} title="Start over" subtitle="A new board and fifteen fresh moves" onClick={() => void startOver()} />}
           <ListRow leading={<Sailboat size={20} />} title="Save for later" subtitle="Your board will keep." onClick={exit} />
         </div>

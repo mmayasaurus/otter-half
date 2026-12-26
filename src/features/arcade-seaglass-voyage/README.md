@@ -20,7 +20,7 @@ Spec: `docs/specs/arcade/arcade-seaglass-voyage.md`.
 - `logic/` — pure rules with unit tests: levels, Open Sea charting, stars, chart and ledger, attempts, rescues, Tide 15.
 - `content/` — islands, tips and every line of copy, with length and wording tests.
 - `data/store.ts` — the only file that touches the document SDK or the reward, inbox, feed and stat services.
-- `screens/` — the interface. `useBoard.ts` runs a board on screen; `level/`, `map/` and `rescue/` hold the parts.
+- `screens/` — the interface. `useBoard.ts` runs a board on screen and says what its HUD may show; `level/`, `map/` and `rescue/` hold the parts.
 - `Widget.tsx` — home card: the next level and whether a board is waiting.
 
 ## Data
@@ -51,16 +51,27 @@ What is open is always derived from the progress documents, so an offline clear 
   level screen says "Charting…" while it does, and the chart and the outro start on the next level early.
 - **Open Sea numbering:** the kit counts places from 0, so level `n` is `generateLevel(n - 1, sgSeed('sgv-open-sea', n))`.
 - **Moves pill:** the kit's own wording says "swaps". The rest of the game says "moves", so the pill does too.
-- **`saved` on the shell:** a voyage board saves itself, so leaving asks nothing. Tide 15 keeps the shell's question on
-  "Leave", because it is a scored run; its own "Save for later" row leaves without asking.
+- **`saved` on the shell:** voyage boards and free Tide 15 boards save themselves, so leaving asks nothing. Daily and
+  challenge dips keep the shell's question, which says that the dip will be waiting.
 - **Tide 15 `detail`** uses the keys `Best move` and `Longest chain`: the arcade kit prints the keys as labels.
-- **Taking a returned board** asks first whenever another begun board would be replaced, also one of the same level.
+- **Taking a returned board** asks first when another begun board would be replaced, and also when the board that went out
+  has been sailed on since it came back: even one newer move counts (`takeBackLoses`).
+- **Goals, score and stars wait for the glass.** The rules resolve a move at once, so the numbers are fed from the last board
+  at rest (`Board.hud`, `logic/hud.ts`); only the move count and the current's countdown change right away.
+- **A returned board leads the level's intro:** "Watch what they did" is the main button, "Resume" stands beside "Start fresh".
+- **Boards waiting** sit in the lobby's `hero`, right under "Sail on", when they want something from me. My own board that is
+  still out stays in `extras`.
+- **A new dip over a begun free one** (from results, a finished link or "Start over") asks by the same three-move rule as the
+  levels, and its address becomes `/tide`, so a reload lands on that board and not on the finished link.
+- **Finishing an island** puts its card straight under the stars and leaves out the outro's otter and line, so the card fits
+  a 360 x 740 screen.
 - The kit's catalog calls the variant "Fifteen-move tide" on its own screens; this module calls the mode "Tide 15".
 
 ## Known gaps
 
 - The otters share a rope when both boats are at one level; they do not hold paws.
-- The chapter card shows both otters side by side without a high-five pose. The shared otter has no such pose.
+- On the chapter card the otters hold paws across the water instead of a high-five. The shared otter has no such pose.
+- If sending a finished free dip fails for a reason other than being offline, starting another dip gives that score up.
 
 ## Later
 
@@ -76,7 +87,7 @@ node scripts/play.mjs arcade-seaglass-voyage --keep --file src/features/arcade-s
 ```
 
 The second scenario covers clearing offline, taking a lent board back early, passing a level, replacing a begun board,
-the Open Sea and a Tide 15 challenge.
+the Open Sea, the free dip after a finished link, a Tide 15 challenge, and a returned board that was sailed on since.
 
 In development builds the board screens expose `window.__sgv` (`autoplay`, `nudge`, `peek`) for the scenario. Production builds
 do not contain it.

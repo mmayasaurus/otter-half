@@ -36,6 +36,8 @@ describe('the Sway table', () => {
   it('never overrules the same partner at two splits running, in 10,000 sequences', () => {
     let seed = 99;
     const next = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+    const wrong: string[] = []; // a hundred thousand expects would take most of the time
+    const must = (ok: boolean, what: string): void => { if (!ok) wrong.push(what); };
     for (let i = 0; i < 10_000; i++) {
       let holder: string | null = null;
       let last: string | null = null;
@@ -44,7 +46,7 @@ describe('the Sway table', () => {
           const who = next(2) ? A : B;
           const other = who === A ? B : A;
           holder = holderAfter(holder, settleAlone({ mine: 'x', partner: other, together: true }));
-          expect(holder).toBe(other);
+          must(holder === other, `${i}.${j} the one who had no vote holds it`);
           last = null; // one vote is not a split, and it leaves the Sway with the one who had none
           continue;
         }
@@ -52,13 +54,14 @@ describe('the Sway table', () => {
         const r = settle(one, two, holder, next(2) as 0 | 1, true)!;
         if (r.how !== 'in-sync') {
           const overruled = r.plays === one ? B : A;
-          expect(overruled).not.toBe(last);
-          expect(r.swayTo).toBe(overruled);
+          must(overruled !== last, `${i}.${j} twice running`);
+          must(r.swayTo === overruled, `${i}.${j} the Sway goes to the overruled one`);
           last = overruled;
         }
         holder = holderAfter(holder, r);
       }
     }
+    expect(wrong).toEqual([]);
   });
 });
 

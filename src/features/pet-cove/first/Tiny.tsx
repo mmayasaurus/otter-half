@@ -15,7 +15,7 @@ import type { TinyId } from '../types';
 
 export function Tiny(): ReactNode {
   const nav = useNav();
-  const { me, step, showCare } = useCove();
+  const { me, step, holdCare } = useCove();
   const today = useCareToday();
   const tides = useTides();
   const [running, setRunning] = useState<TinyId | null>(null);
@@ -28,8 +28,8 @@ export function Tiny(): ReactNode {
     try {
       const result = await logCare({ kind: thing.kind, source: 'pet-cove', tiny: true, share: 'me' });
       step({ type: 'tiny', tiny: thing.id });
+      holdCare(result);
       nav.go('/first/off', { replace: true });
-      showCare(result);
     } catch (error) {
       console.warn('[pet-cove] the tiny thing was not saved', error);
       toast(S.kitError);

@@ -114,7 +114,7 @@ function MiniWell({ view, partner }: { view: DuelView | undefined; partner: Memb
     drawMini(ctx, x, y, cell, pic, c, partner.color, now);
     drawArcadeOtter(ctx, x + cell * 4, y + cell * (MINI_ROWS - 0.6), Math.max(16, cell * 3), 'float', otter, { frame: otterFrame(now) });
   };
-  return <GameCanvas fit="none" render={render} label={`${partner.name}: ${COPY.tide(pic.tide)}`} />;
+  return <GameCanvas fit="none" render={render} label={`${partner.name}: ${formatScore(getVariant(GAME_ID, 'endless').score, pic.score)}. ${COPY.tide(pic.tide)}.`} />;
 }
 
 // ---------------------------------------------------------------- one round after another
@@ -264,7 +264,7 @@ function DuelRound({ link, partner, last, onRound, onStood, onQuit }: {
         paneHeight={link.solo ? 0 : PANE_HEIGHT}
         pane={link.solo ? undefined : (
           <div className="h-full [&>div]:h-full">
-            <PartnerPane status={status} label={formatScore(spec, pictureOf(theirs).score)}>
+            <PartnerPane status={status} label={formatScore(spec, pictureOf(theirs).score, { compact: true })}>
               <MiniWell view={theirs} partner={partner} />
             </PartnerPane>
           </div>

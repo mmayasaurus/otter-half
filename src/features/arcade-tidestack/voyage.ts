@@ -1,16 +1,14 @@
-// The shared well's documents: which voyage is current, my draft, the pass, and the once-only effects of a pass.
+// The shared well's documents without any React: which voyage is current, what a draft is worth, the once-only effects of
+// a pass, and the words for it. `departure.ts` sends turns; `useVoyage.ts` is the hook.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { link } from '@/core/nav';
-import { ConflictError, OfflineError, db, useCollection, useConnection, useDoc, type Doc } from '@/core/sdk';
 import { activity, notify, stats } from '@/core/services';
-import { newSeed, recordOutcome, rewardMoment, submitCoopRecord } from '@/kits/arcade-kit';
+import { recordOutcome, rewardMoment, submitCoopRecord } from '@/kits/arcade-kit';
 import { COPY } from './content';
 import {
-  DRAFTS, IllegalPlacement, WELLS, firstDoc, passDoc, playCoop, readWell, turnComplete,
-  type CoopAction, type CoopOutcome, type CoopState, type DraftDoc, type WellDoc,
+  IllegalPlacement, playCoop, turnComplete, type CoopAction, type CoopOutcome, type CoopState, type DraftDoc, type WellDoc,
 } from './coop';
-import { GAME_ID, RULES_VERSION, STAGE_COUNT } from './rules';
+import { GAME_ID, STAGE_COUNT } from './rules';
 
 export const TURN_KEY = `${GAME_ID}:well-turn`;
 const HALFWAY = 5;
@@ -42,7 +40,7 @@ export interface PassEffects {
   rows: number;
 }
 
-export function effectsOf(before: WellDoc, after: CoopState, outcomes: readonly CoopOutcome[]): PassEffects {
+export function effectsOf(before: Pick<WellDoc, 'stage'>, after: CoopState, outcomes: readonly CoopOutcome[]): PassEffects {
   return {
     stages: outcomes.filter((o) => o.stageDone > 0).map((o) => o.stageDone),
     arrived: after.status === 'arrived',
@@ -63,7 +61,7 @@ export function stagesOfLast(doc: Pick<WellDoc, 'status' | 'stage' | 'last'>): n
   return out;
 }
 
-const quiet = (what: string) => (error: unknown): void => console.warn(`Tidestack: ${what} did not go through`, error);
+export const quiet = (what: string) => (error: unknown): void => console.warn(`Tidestack: ${what} did not go through`, error);
 
 /** Claims already made by this tab; the keys in the ledger are what really makes a claim count once. */
 const claimed = new Set<string>();
@@ -85,7 +83,7 @@ export async function claimStages(wellId: string, doc: WellDoc): Promise<void> {
 }
 
 /** Records, news and the partner's notice. Called only by the phone whose pass went through, right after it did. */
-async function afterPass(wellId: string, after: CoopState, fx: PassEffects, myName: string): Promise<void> {
+export async function afterPass(wellId: string, after: CoopState, fx: PassEffects, myName: string): Promise<void> {
   const well = link(GAME_ID, '/well');
   const jobs: Array<Promise<unknown>> = [submitCoopRecord(GAME_ID, 'well-stage', after.stage, 'higher')];
   if (fx.halfway) {
@@ -116,129 +114,15 @@ async function afterPass(wellId: string, after: CoopState, fx: PassEffects, myNa
 
 export type PassOutcome = { kind: 'passed'; effects: PassEffects } | { kind: 'conflict' } | { kind: 'offline' } | { kind: 'busy' };
 
-export interface Voyage {
-  loading: boolean;
-  doc: Doc<WellDoc> | undefined;
-  /** Null when the document is from other rules or cannot be read. */
-  state: CoopState | null;
-  /** My saved actions for this very turn. */
-  draft: readonly CoopAction[];
-  /** The turn was passed while offline and waits for a connection. */
-  leaving: boolean;
-  setSail(): Promise<void>;
-  save(actions: readonly CoopAction[], leaving?: boolean): void;
-  pass(actions: readonly CoopAction[]): Promise<PassOutcome>;
-}
+/** A draft as stored. `leaving`: the turn was passed without a connection and sails as soon as there is one. */
+export interface StoredDraft extends DraftDoc { leaving?: boolean }
 
-interface StoredDraft extends DraftDoc { leaving?: boolean }
+export const draftIdOf = (memberId: string): string => `draft.${memberId}`;
 
 /** Newest first. */
 export function newestVoyages<T extends { id: string }>(docs: readonly T[], count: number): T[] {
   return docs.filter((d) => voyageNumber(d.id) > 0).sort((a, b) => voyageNumber(b.id) - voyageNumber(a.id)).slice(0, count);
 }
-
-export function useVoyage(me: { id: string; name: string }, partnerId: string): Voyage {
-  const { docs, loading } = useCollection<WellDoc>(WELLS);
-  const recent = useMemo(() => newestVoyages(docs, 2), [docs]);
-  const doc = recent.length > 0 ? recent[0] : undefined;
-  useEffect(() => {
-    // A pass that is still on its way may yet be refused; only a confirmed one is worth Shells.
-    for (const d of recent) if (!d.pending && d.data.rulesVersion === RULES_VERSION) void claimStages(d.id, d.data);
-  }, [recent]);
-  const draftId = `draft.${me.id}`;
-  const { data: stored, loading: draftLoading } = useDoc<StoredDraft>(DRAFTS, draftId);
-  const state = useMemo(() => readWell(doc?.data), [doc?.data]);
-  const mine = doc?.data.status === 'sailing' && doc.data.turn === me.id;
-
-  const kept = useMemo(
-    () => (doc && state && mine ? draftFor(stored, doc.id, doc.rev, state) : null), [doc, state, mine, stored],
-  );
-  // A draft for another turn has nothing to give back.
-  const stale = !!stored && !!doc && !loading && !draftLoading && mine && state !== null && kept === null && !doc.pending;
-  useEffect(() => {
-    if (stale) void db.del(DRAFTS, draftId).catch(quiet('clearing an old draft'));
-  }, [stale, draftId]);
-
-  const setSail = useCallback(async () => {
-    const n = voyageNumber(doc?.id ?? '') + 1;
-    try {
-      await db.set<WellDoc>(WELLS, `voyage-${n}`, firstDoc(newSeed(), me.id), { ifRev: 0 });
-    } catch (error) {
-      // The partner set sail at the same moment: theirs is the voyage, and it is already on its way here.
-      if (!(error instanceof ConflictError)) throw error;
-    }
-  }, [doc?.id, me.id]);
-
-  const save = useCallback((actions: readonly CoopAction[], leaving = false) => {
-    if (!doc) return;
-    const draft: StoredDraft = { wellId: doc.id, baseRev: doc.rev, actions: [...actions], ...(leaving ? { leaving: true } : {}) };
-    void db.set<StoredDraft>(DRAFTS, draftId, draft, { private: true })
-      .catch(quiet('saving the draft'));
-  }, [doc, draftId]);
-
-  const leaving = kept !== null && stored?.leaving === true;
-  const { online } = useConnection();
-  const busy = useRef(false);
-  const pass = useCallback(async (actions: readonly CoopAction[]): Promise<PassOutcome> => {
-    if (!doc || busy.current) return { kind: 'busy' };
-    const wait = (): PassOutcome => {
-      if (!leaving) save(actions, true);
-      return { kind: 'offline' };
-    };
-    if (!online) return wait();
-    busy.current = true;
-    const dropDraft = (): Promise<unknown> => db.del(DRAFTS, draftId).catch(quiet('clearing the draft'));
-    try {
-      const { next, state: after, outcomes } = passDoc(doc.data, actions, me.id, partnerId);
-      await db.set<WellDoc>(WELLS, doc.id, next, { ifRev: doc.rev });
-      void dropDraft();
-      const effects = effectsOf(doc.data, after, outcomes);
-      void afterPass(doc.id, after, effects, me.name);
-      return { kind: 'passed', effects };
-    } catch (error) {
-      if (error instanceof OfflineError) return wait();
-      if (error instanceof ConflictError || error instanceof IllegalPlacement) {
-        await dropDraft();
-        return { kind: 'conflict' };
-      }
-      throw error;
-    } finally {
-      busy.current = false;
-    }
-  }, [doc, draftId, me.id, me.name, partnerId, save, leaving, online]);
-
-  return {
-    loading: loading || (mine && draftLoading), doc, state, draft: kept ?? NONE, leaving, setSail, save, pass,
-  };
-}
-const NONE: readonly CoopAction[] = [];
-
-/** Sends a turn that was passed offline, as soon as there is a connection. */
-export function useDeparture(voyage: Voyage, onOutcome: (outcome: PassOutcome) => void): boolean {
-  const { online } = useConnection();
-  const [trying, setTrying] = useState(false);
-  const { leaving, draft, pass, state } = voyage;
-  const report = useRef(onOutcome);
-  report.current = onOutcome;
-  useEffect(() => {
-    if (!online || !leaving || !state) return undefined;
-    let live = true;
-    const go = (): void => {
-      setTrying(true);
-      pass(draft).then((outcome) => live && report.current(outcome), quiet('sending the turn'))
-        .finally(() => live && setTrying(false));
-    };
-    go();
-    // A connection that was only just back may still drop the first try.
-    const timer = setInterval(go, 8000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [online, leaving, draft, pass, state]);
-  return trying;
-}
-
 
 /** What a pass deserves to be told about, if anything: Home Cove has a screen of its own. */
 export function outcomeLine(outcome: PassOutcome, partner: string): string | undefined {

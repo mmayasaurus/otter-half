@@ -8,7 +8,7 @@ import { SealedPairPanel, sealStateOf } from '@/kits/rpg-ui';
 import { rpgLinks, rpgMoments, sealCtx, useSealedPair } from '@/kits/rpg-save';
 import { canHandoff, handoff, useUs } from '@/kits/us-common-kit';
 import { tagOf } from './ChoicePanel';
-import { HeroFace, LineFrame, Note, SwayChip, Vane, pickLine, t, useCalm, useStages } from './parts';
+import { HeroFace, LineFrame, Note, SwayChip, Vane, pickLine, t, useCalm, useIntoView, useStages } from './parts';
 import type { LineLike } from './parts';
 import { useSeen } from './local';
 import { alike, crossMark, currentToss, nodsMissing, settleAlone, settleVotes, swayNow } from './rules/vote';
@@ -45,6 +45,8 @@ function Result({ scene, mark, k, sameWay, fresh, onDone }: { scene: Scene; mark
   const ms = mark.how === 'coin' ? COIN_MS : mark.how === 'sway' ? SWAY_MS : NONE_MS;
   const { stage, skip } = useStages(ms, true, calm || !fresh);
   const over = stage >= ms.length;
+  const starts = useIntoView<HTMLDivElement>(fresh);
+  const ends = useIntoView<HTMLParagraphElement>(fresh && over);
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => { if (over) done.current(); }, [over]);
@@ -68,7 +70,7 @@ function Result({ scene, mark, k, sameWay, fresh, onDone }: { scene: Scene; mark
     return h ? <HeroFace scene={scene} hero={h} size={44} /> : null;
   };
   return (
-    <div className="story-rise flex flex-col items-center gap-3 rounded-card bg-surface p-4 text-center shadow-card" onClick={over ? undefined : skip} data-testid="result" data-how={mark.how} aria-live="polite">
+    <div ref={starts} className="story-rise flex scroll-mb-4 flex-col items-center gap-3 rounded-card bg-surface p-4 text-center shadow-card" onClick={over ? undefined : skip} data-testid="result" data-how={mark.how} aria-live="polite">
       {mark.how === 'in-sync' && (
         <>
           <p className="font-display text-2xl font-semibold">{STRINGS.inSync}</p>
@@ -90,7 +92,7 @@ function Result({ scene, mark, k, sameWay, fresh, onDone }: { scene: Scene; mark
         </>
       )}
       {mark.how === 'alone' && <p className="leading-snug">{t(STRINGS.frayVote, { partner: names.other || scene.partnerName })}</p>}
-      {over && <p className="story-rise font-display text-lg leading-snug font-semibold wrap-anywhere" data-testid="plays">{t(STRINGS.playing, { label })}</p>}
+      {over && <p ref={ends} className="story-rise scroll-mb-32 font-display text-lg leading-snug font-semibold wrap-anywhere" data-testid="plays">{t(STRINGS.playing, { label })}</p>}
     </div>
   );
 }
@@ -184,6 +186,7 @@ export function CrossroadsPanel({ scene, line, gate, step, onNext }: {
   const reopened = gateOpen && vote.round > 0 && !sealed;
   const current: Picks | null = split ? sealed : reopened && vote.before && partner && vote.before[partner] && vote.before[me] ? vote.before : null;
   const currentRound = split ? vote.round : vote.round - 1;
+  const splitAt = useIntoView<HTMLDivElement>(split && opened);
   const missing = nodsMissing(scene.inRun, vote.nods);
   const flowing = current !== null && (vote.nods?.length ?? 0) > 0 && missing.length === 0;
   const flowKey = flowing ? `${revealKey}/current` : null;
@@ -275,7 +278,7 @@ export function CrossroadsPanel({ scene, line, gate, step, onNext }: {
           onUnseal={() => act.go('unseal', () => seal.unlock())}
           {...(split && opened ? {
             footer: (
-              <div className="story-rise flex flex-col gap-3" data-testid="split">
+              <div ref={splitAt} className="story-rise flex scroll-mb-6 flex-col gap-3" data-testid="split">
                 <p className="text-center font-display text-lg font-semibold">{STRINGS.split}</p>
                 <p className="text-center leading-snug text-ink-2">{pickLine(SPLIT, revealKey)}</p>
                 {twoButtons}

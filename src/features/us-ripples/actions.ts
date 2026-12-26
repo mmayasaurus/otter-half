@@ -1,5 +1,5 @@
 // Every write this module makes (spec section 4). Plain optimistic writes everywhere, except the squeeze record.
-import { ConflictError, OfflineError, blobs, db, newId, now, type BatchOp, type Json, type Member } from '@/core/sdk';
+import { ConflictError, OfflineError, blobs, connection, db, newId, now, type BatchOp, type Json, type Member } from '@/core/sdk';
 import { day, notify, type InboxItem } from '@/core/services';
 import { getPref, setPref } from '@/core/prefs';
 import { link } from '@/core/nav';
@@ -8,14 +8,14 @@ import { canHandoff, clearSky, handoff, hasMoment, keep, moment, refKey, setSky,
 import { ANSWERS, CARE, RIPPLES, fill, ordinal } from './catalog';
 import { COLL, FEATURE, NOTE_MAX, PREF_SKY_NOTIFIED } from './constants';
 import { cleanHours, deviceTz, minutesOfDay, planDelivery, safeTz, scheduledId } from './delivery';
-import { canAnswer, canTakeBack, coolingDown, laneOf, newestNoted, pruneList, seenKey, seenPatch, staleRippleLinks } from './ripples';
+import { canAnswer, canTakeBack, coolingDown, laneOf, newestNoted, phaseOf, pruneList, seenKey, seenPatch, staleRippleLinks } from './ripples';
 import { printRef, rippleRef, squeezeDayRef, squeezeMilestoneRef, winRef } from './refs';
 import { canNotifySky, hoursUntilReset, isQuietSend, tidy } from './sky';
 import { milestonesCrossed, myOpenPrints, pressMoment, printsToEvict } from './squeeze';
 import type {
   AnimId, AnswerKind, BuiltinKind, CheerKind, CustomRipple, HelpTag, MemberId, PawPrint, Ripple, Row, SeenDoc, SqueezeRecord, Totals, Win, WinSize,
 } from './types';
-import { cleanMore, cleanWinText, firstLine, firstQuestion, replyPatch, trophyVariant } from './wins';
+import { canEditWin, cleanMore, cleanWinText, firstLine, firstQuestion, replyPatch, trophyVariant } from './wins';
 
 export interface Pair {
   me: Member;
@@ -87,7 +87,8 @@ export function sendRipple({ me, partner }: Pair, what: SendWhat, ctx: { partner
   if (what.kind === 'morning' || what.kind === 'night') {
     const plan = planDelivery(what.kind, at, safeTz(ctx.partnerTz, deviceTz()), cleanHours(ctx.partnerHours));
     id = scheduledId(what.kind, me.id, plan.day);
-    if (db.get(COLL.ripples, id)) return { ok: false, reason: 'already', kind: what.kind };
+    const already = db.get<Ripple>(COLL.ripples, id)?.data;
+    if (already && already.takenBack == null) return { ok: false, reason: 'already', kind: what.kind };
     if (plan.deliverAt != null) ripple.deliverAt = plan.deliverAt;
   }
   if (what.kind === 'look') {
@@ -107,18 +108,28 @@ export function sendRipple({ me, partner }: Pair, what: SendWhat, ctx: { partner
   return { ok: true, id, ripple };
 }
 
+/** May this ripple go out now? Asked before a photo is uploaded, so that nothing is sent up only to be thrown away. */
+export const canSend = (me: Member, what: Pick<Ripple, 'kind' | 'slot' | 'care'>): boolean =>
+  !coolingDown(rowsOf<Ripple>(COLL.ripples), me.id, laneOf(what), now());
+
+/** Hides the ripple on both phones. The document itself goes a week later: see `Ripple.takenBack`. */
 export function takeBack(row: Row<Ripple>, me: Member): boolean {
   const ripple = db.get<Ripple>(COLL.ripples, row.id)?.data;
-  if (!ripple || !canTakeBack(ripple, me.id, now())) return false;
+  const at = now();
+  if (!ripple || !canTakeBack(ripple, me.id, at)) return false;
   const noted = newestNoted(rowsOf<Ripple>(COLL.ripples), me.id) === row.id;
-  background('taking a ripple back', db.del(COLL.ripples, row.id));
+  background('taking a ripple back', db.merge(COLL.ripples, row.id, { takenBack: at, note: null }));
   if (ripple.photo && !ripple.kept) background('removing its photo', blobs.remove(ripple.photo.id));
   if (noted) background('clearing its note', notify.clear(noteKey.ripple(me.id)));
   return true;
 }
 
-export function setNote(id: string, note: string): void {
+/** False when the ripple was answered, taken back or drifted off while the words were being typed. */
+export function setNote(me: MemberId, id: string, note: string): boolean {
+  const ripple = db.get<Ripple>(COLL.ripples, id)?.data;
+  if (!ripple || !canTakeBack(ripple, me, now())) return false;
   background('adding a few words', db.merge(COLL.ripples, id, { note: tidy(note, NOTE_MAX) ?? null }));
+  return true;
 }
 
 export function answerRipple({ me, partner }: Pair, row: Row<Ripple>, kind: AnswerKind): boolean {
@@ -135,12 +146,28 @@ function writeAnswer(me: Member, id: string, ripple: Ripple, kind: AnswerKind, a
   count('answers');
   moment('ripple.answered', { about: rippleRef(id, ripple) });
   markSeen(me.id, [seenKey.ripple(id)]);
-  tell(noteKey.answer(me.id), fill(ANSWERS[kind].sender, { name: me.name }), `/ripple/${id}`);
+  // The Pond shows the answer too, and never runs dry: an answer to a drifted ripple can only be opened for a day, and
+  // one given without a signal may find that the ripple was taken back in the meantime.
+  const online = connection.get().online;
+  const key = noteKey.answer(me.id);
+  tell(key, fill(ANSWERS[kind].sender, { name: me.name }), online && phaseOf(ripple, at) === 'live' ? `/ripple/${id}` : '/');
+  if (!online) background('checking an answer', dropNoteIfTakenBack(id, key));
+}
+
+async function dropNoteIfTakenBack(id: string, key: string): Promise<void> {
+  await db.flush();
+  await db.refresh(COLL.ripples);
+  if (db.get<Ripple>(COLL.ripples, id)?.data?.takenBack != null) await notify.clear(key);
 }
 
 /** "Wave back" on the drifted bundle: one wave, on its newest ripple only. */
-export function waveAtBundle({ me }: Pair, newest: Row<Ripple>): void {
-  if (!newest.data.answer) writeAnswer(me, newest.id, newest.data, 'wave', now());
+export function waveAtBundle({ me }: Pair, bundle: Row<Ripple>[]): void {
+  for (const { id } of bundle) {
+    const ripple = db.get<Ripple>(COLL.ripples, id)?.data;
+    if (!ripple?.from || ripple.takenBack != null) continue;
+    if (!ripple.answer) writeAnswer(me, id, ripple, 'wave', now());
+    return;
+  }
 }
 
 export const canChat = (): boolean => canHandoff('us-chat');
@@ -148,12 +175,15 @@ export function openChat(id: string, ripple: Ripple): void {
   handoff({ to: 'us-chat', action: 'compose', draft: { share: rippleRef(id, ripple) } });
 }
 
-export async function keepPhoto(row: Row<Ripple>): Promise<boolean> {
-  const { photo, at, from, note } = row.data;
-  if (!photo) return false;
+/** Needs a connection: only the Raft knows whether the photo is still there to be kept. */
+export async function keepPhoto(row: Row<Ripple>): Promise<'kept' | 'offline' | 'failed'> {
+  if (!connection.get().online || !(await db.refresh(COLL.ripples))) return 'offline';
+  const ripple = db.get<Ripple>(COLL.ripples, row.id)?.data;
+  if (!ripple?.photo || ripple.takenBack != null) return 'failed';
+  const { photo, at, from, note } = ripple;
   const kept = await keep({ day: day.key(at), kind: 'memory', title: note ?? 'Look at this', photos: [photo.id], by: from, source: rippleRef(row.id, row.data) });
   if (kept.ok) background('marking the photo as kept', db.merge(COLL.ripples, row.id, { kept: true }));
-  return kept.ok;
+  return kept.ok ? 'kept' : 'failed';
 }
 
 // ── custom slots ─────────────────────────────────────────────────────────────────────────────────────────
@@ -193,9 +223,9 @@ async function prune(): Promise<void> {
 }
 
 /** My inbox items that this screen answers by being open. A key ending in '*' matches by its beginning. */
-export function inboxDone(items: readonly InboxItem[], keys: readonly string[], ripples: Row<Ripple>[] | null): string[] {
+export function inboxDone(items: readonly InboxItem[], keys: readonly string[], ripples: Row<Ripple>[] | null, me: MemberId): string[] {
   const mine = items.filter((i) => i.feature === FEATURE);
-  const done = [...keys, ...(ripples ? staleRippleLinks(mine, ripples, now()) : [])];
+  const done = [...keys, ...(ripples ? staleRippleLinks(mine, ripples, me, now()) : [])];
   const hit = (key: string): boolean => done.some((d) => (d.endsWith('*') ? key.startsWith(d.slice(0, -1)) : key === d));
   return mine.filter((i) => i.key && hit(i.key)).map((i) => i.id);
 }
@@ -229,10 +259,14 @@ export function shareWin({ me, partner }: Pair, text: string, size: WinSize): { 
   return { id, win };
 }
 
-export function editWin(row: Row<Win>, text: string, size: WinSize): void {
+/** False when a reply arrived first: from then on the win stays as it was celebrated. */
+export function editWin(me: MemberId, row: Row<Win>, text: string, size: WinSize): boolean {
+  const win = db.get<Win>(COLL.wins, row.id)?.data;
+  if (!win || !canEditWin(win, me)) return false;
   const next = { text: cleanWinText(text), size };
   background('editing a win', db.merge(COLL.wins, row.id, next));
-  keepWin(row.id, { ...row.data, ...next });
+  keepWin(row.id, { ...win, ...next });
+  return true;
 }
 export function removeWin(row: Row<Win>): void {
   background('removing a win', db.merge(COLL.wins, row.id, { deletedAt: now() }));
@@ -309,7 +343,7 @@ export function leavePrint({ me, partner }: Pair, dayKey: string): boolean {
   const id = newId();
   const print: PawPrint = { from: me.id, to: partner.id, leftAt: now(), day: dayKey };
   background('leaving a paw print', db.batch([
-    ...evict.map((old): BatchOp => ({ op: 'del', coll: COLL.prints, id: old })),
+    ...evict.map((old): BatchOp => ({ op: 'merge', coll: COLL.prints, id: old, patch: { takenBack: now() } })),
     { op: 'set', coll: COLL.prints, id, data: json(print) },
   ]));
   count('prints');
@@ -321,7 +355,7 @@ export function leavePrint({ me, partner }: Pair, dayKey: string): boolean {
 /** Completes a hold against a print the partner left. True when it was the day's first squeeze. */
 export function pressPrint({ me }: Pair, id: string, today: string): boolean {
   const print = db.get<PawPrint>(COLL.prints, id)?.data;
-  if (!print || print.pressedAt != null) return false;
+  if (!print?.from || print.pressedAt != null || print.takenBack != null) return false;
   background('pressing a paw print', db.merge(COLL.prints, id, { pressedAt: now(), pressedBy: me.id }));
   let first = false;
   if (pressMoment(print.day, today) === 'together') first = countTogether(print.day);
@@ -334,7 +368,7 @@ export function pressPrint({ me }: Pair, id: string, today: string): boolean {
 }
 export function takeBackPrint(me: Member, id: string): void {
   const noted = myOpenPrints(rowsOf<PawPrint>(COLL.prints), me.id).at(-1)?.id === id;
-  background('taking a print back', db.del(COLL.prints, id));
+  background('taking a print back', db.merge(COLL.prints, id, { takenBack: now() }));
   if (noted) background('clearing its note', notify.clear(noteKey.print(me.id)));
 }
 

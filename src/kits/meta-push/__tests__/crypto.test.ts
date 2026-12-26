@@ -1,6 +1,6 @@
 // The published example of RFC 8291 (section 5 and Appendix A), VAPID, and the subscription checks.
 import { describe, expect, it, vi } from 'vitest';
-import { UNUSABLE_KEYS, checkSubscription, deleteSubscription, d1Subs, encryptPayload, isPushEndpoint, keyAnswer, putSubscription, readVapid, retryAfterMs, sendPushDetailed, vapidAuthorization } from '../server';
+import { PUSH_CONFIG, UNUSABLE_KEYS, checkSubscription, deleteSubscription, d1Subs, encryptPayload, isPushEndpoint, keyAnswer, putSubscription, readVapid, retryAfterMs, sendPushDetailed, vapidAuthorization } from '../server';
 import type { PushPayload, VapidKeys } from '../server';
 import { fromB64u, toB64u, utf8 } from '../server/b64';
 import { deriveKeys } from '../server/crypto';
@@ -112,6 +112,18 @@ describe('sending', () => {
     const fetcher = async () => { throw new TypeError('network'); };
     expect(await sendPushDetailed(to, payload, { ttl: 60 }, { keys, nowMs: NOON, fetcher })).toEqual({ status: 0, retryAfterMs: null });
   });
+  it('says so when the time was up, which is not the same as being refused', async () => {
+    const over = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(over.signal);
+    const fetcher = (_url: string, init: { signal: AbortSignal }) =>
+      new Promise<never>((_, reject) => {
+        init.signal.addEventListener('abort', () => reject(new DOMException('timed out', 'TimeoutError')));
+        over.abort();
+      });
+    expect(await sendPushDetailed(to, payload, { ttl: 60 }, { keys, nowMs: NOON, fetcher })).toEqual({ status: 0, retryAfterMs: null, timedOut: true });
+    expect(timeout).toHaveBeenCalledWith(PUSH_CONFIG.fetchTimeoutMs);
+    timeout.mockRestore();
+  });
   it('a key that is not on the curve: nothing is posted, and the answer says whose fault it is', async () => {
     const fetcher = vi.fn();
     expect(await sendPushDetailed({ ...to, p256dh: OFF_CURVE }, payload, { ttl: 60 }, { keys, nowMs: NOON, fetcher })).toEqual({ status: UNUSABLE_KEYS, retryAfterMs: null });
@@ -129,13 +141,25 @@ describe('the routes', () => {
   const env = { VAPID_PUBLIC_KEY: V.asPublic, VAPID_PRIVATE_JWK: JSON.stringify(jwkOf(V.asPublic, V.asPrivate)), VAPID_SUBJECT: 'https://raft.example' };
   const body = { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: V.uaPublic, auth: V.auth }, platform: 'ios', tz: 'Europe/Lisbon' };
 
-  it('without complete settings there is no push', () => {
-    expect(readVapid(env)).toEqual({ ...keys });
-    for (const key of Object.keys(env)) expect(readVapid({ ...env, [key]: undefined })).toBeNull();
-    expect(readVapid({ ...env, VAPID_PRIVATE_JWK: '{' })).toBeNull();
-    expect(readVapid({ ...env, VAPID_PUBLIC_KEY: V.auth })).toBeNull();
+  it('without complete settings there is no push', async () => {
+    expect(await readVapid(env)).toEqual({ ...keys });
+    for (const key of Object.keys(env)) expect(await readVapid({ ...env, [key]: undefined })).toBeNull();
+    expect(await readVapid({ ...env, VAPID_PRIVATE_JWK: '{' })).toBeNull();
+    expect(await readVapid({ ...env, VAPID_PUBLIC_KEY: V.auth })).toBeNull();
     expect(keyAnswer(null).status).toBe(503);
     expect(keyAnswer(keys)).toEqual({ status: 200, body: { key: V.asPublic }, headers: { 'Cache-Control': 'max-age=86400' } });
+  });
+  it('two keys that do not belong together are no push either, and the log says so once', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const other = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+    const otherJwk = JSON.stringify(await crypto.subtle.exportKey('jwk', other.privateKey));
+    for (let i = 0; i < 3; i++) expect(await readVapid({ ...env, VAPID_PRIVATE_JWK: otherJwk })).toBeNull();
+    expect(error).toHaveBeenCalledOnce();
+    expect(String(error.mock.calls[0])).toMatch(/not a pair/);
+    expect(String(error.mock.calls[0])).not.toContain((JSON.parse(otherJwk) as { d: string }).d);
+    expect(await readVapid({ ...env, VAPID_PRIVATE_JWK: JSON.stringify({ ...jwkOf(V.asPublic), d: 'AAAA' }) })).toBeNull(); // no key at all
+    expect(await readVapid(env)).not.toBeNull();
+    error.mockRestore();
   });
   it('takes only real push services', () => {
     for (const good of ['https://fcm.googleapis.com/fcm/send/x', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://web.push.apple.com/x', 'https://db5p.notify.windows.com/w/?token=x']) expect(isPushEndpoint(good), good).toBe(true);
@@ -172,6 +196,18 @@ describe('the routes', () => {
     await subs.dropSpace('raft');
     expect(await subs.of('raft', 'a')).toEqual([]);
     expect((await putSubscription({ spaceId: 'raft', memberId: 'b', deviceId: 'd' }, { ...body, endpoint: 'https://10.0.0.1/' }, { subs, now: 1, newId: () => 'x' })).status).toBe(400);
+  });
+  it('a phone that was signed out has no subscription: none is kept, taken over or found', async () => {
+    const d1 = memoryD1();
+    const subs = d1Subs(d1);
+    const put = (deviceId: string, id: string) => putSubscription({ spaceId: 'raft', memberId: 'b', deviceId }, body, { subs, now: 1, newId: () => id });
+    await put('d1', 'one');
+    d1.signOut('d1'); // the row is still there, as after a clean-up that failed
+    expect([await subs.of('raft', 'b'), await subs.byId('one')]).toEqual([[], null]);
+    await put('d2', 'two'); // the same browser, signed in again
+    d1.signOut('d3');
+    expect(await put('d3', 'three')).toMatchObject({ status: 401, body: { error: { code: 'unauthorized' } } });
+    expect((await subs.of('raft', 'b')).map((r) => r.id)).toEqual(['two']);
   });
   it('a success clears the failures; eight in a row delete the row', async () => {
     const subs = d1Subs(memoryD1());

@@ -337,6 +337,23 @@ export function activityPost<S, M, C>(
   seat: Seat | null,
   opponentName: string,
 ): ActivityPost | null {
+  const post = kitPost(game, matchId, match, seat, opponentName);
+  if (!post || seat === null || !game.feedText || match.result?.reason === 'resign') return post;
+  try {
+    return { ...post, text: game.feedText(match, seat, opponentName).trim() || post.text };
+  } catch (err) {
+    console.warn(`[match] feedText of ${game.id} failed`, err);
+    return post;
+  }
+}
+
+function kitPost<S, M, C>(
+  game: Game<S, M, C>,
+  matchId: string,
+  match: MatchDoc<S, M, C>,
+  seat: Seat | null,
+  opponentName: string,
+): ActivityPost | null {
   const outcome = match.status === 'finished' ? outcomeFor(match.result, seat) : null;
   if (!outcome || seat === null || !game.feed || match.moveCount < game.minMoves) return null;
   const base = { feature: game.feature, icon: game.icon, key: `${game.id}:match:${matchId}:result` };

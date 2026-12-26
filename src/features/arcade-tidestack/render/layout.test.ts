@@ -45,6 +45,12 @@ describe('the play layout', () => {
     expect(layoutScene(390, 700, { ...want, mirrored: true }).side.x).toBeLessThan(layoutScene(390, 700, { ...want, mirrored: true }).board.x);
   });
 
+  it('leaves the NEXT card out when there is nothing to show', () => {
+    const s = layoutScene(360, 420, { ...want, previews: 0, bag: false, gauge: false });
+    expect(s.next).toBeNull();
+    expect(s.pocket.y).toBe(s.side.y);
+  });
+
   it('hides the bag tray before the echo well', () => {
     const tight = layoutScene(360, 412, { ...want, echo: true, previews: 1 });
     expect(tight.echo).not.toBeNull();

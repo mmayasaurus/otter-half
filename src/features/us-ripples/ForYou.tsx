@@ -109,7 +109,7 @@ export function ForYou({ partner, rows, ripples, wins, notes, bundle, landed, on
                 <p className="font-display text-lg font-semibold leading-snug text-ink">{fill(COPY.bundleTitle, { name: partner.name })}</p>
                 <ul className="flex flex-wrap gap-2">
                   {bundle.rows.map((r) => (
-                    <li key={r.id} className="rounded-pill bg-surface-2 px-3 py-1.5 text-sm font-bold text-ink"><span aria-hidden="true">{r.data.emoji} </span>{r.data.label}</li>
+                    <li key={r.id} className="max-w-full rounded-card bg-surface-2 px-3 py-1.5 text-sm font-bold text-ink [overflow-wrap:anywhere]"><span aria-hidden="true">{r.data.emoji} </span>{r.data.label}</li>
                   ))}
                 </ul>
                 {bundle.rows.filter((r) => r.data.photo).map((r) => <Photo key={r.id} r={r.data} name={partner.name} />)}

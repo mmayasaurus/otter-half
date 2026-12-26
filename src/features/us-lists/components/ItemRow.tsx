@@ -28,7 +28,7 @@ export interface ItemRowProps {
   /** paw prints of the fresh adders (shared lists with a partner) */
   paws?: boolean;
   tag?: string;
-  /** a one-off bubble over the row */
+  /** a one-off bubble, coming out of the paw prints */
   bubble?: string;
 }
 
@@ -129,26 +129,30 @@ export function ItemRow({ row, checked, onToggle, onMore, onRemove, meta, paws =
           </button>
           <span className="flex shrink-0 items-center gap-1.5">
             {data.flare && !checked && <Flag role="img" aria-label="Flared" className="size-5 fill-accent text-accent" />}
-            {paws && partner && !checked && <PawDots ids={view.paws} stamp={bubble !== undefined} />}
+            {paws && partner && !checked && (
+              <span className="relative inline-flex">
+                <PawDots ids={view.paws} stamp={bubble !== undefined} />
+                <AnimatePresence>
+                  {bubble !== undefined && (
+                    <motion.span
+                      role="status"
+                      initial={reduced ? { opacity: 0 } : { opacity: 0, x: 10, scale: 0.8 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                      exit={{ opacity: 0 }}
+                      className="pointer-events-none absolute top-1/2 right-full z-10 mr-1.5 -mt-4 origin-right rounded-pill bg-together px-3 py-1.5 text-sm leading-5 font-extrabold whitespace-nowrap text-together-ink shadow-pop"
+                    >
+                      {bubble}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </span>
+            )}
             <AnimatePresence initial={false}>{holder && !checked && <Holder key={holder} id={holder} />}</AnimatePresence>
             <SyncWave pending={row.pending} />
             <IconButton label={`More about ${title}`} icon={<EllipsisVertical />} onClick={onMore} />
           </span>
         </div>
         {meta && <div className={cx('-mt-1.5 flex flex-wrap items-center gap-x-2 pb-2.5 pl-14', checked && 'opacity-60')}>{meta}</div>}
-        <AnimatePresence>
-          {bubble !== undefined && (
-            <motion.span
-              role="status"
-              initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.8 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="pointer-events-none absolute top-1/2 right-24 -translate-y-1/2 rounded-pill bg-together px-3 py-1.5 text-sm font-extrabold text-together-ink shadow-pop"
-            >
-              {bubble}
-            </motion.span>
-          )}
-        </AnimatePresence>
       </motion.div>
     </div>
   );

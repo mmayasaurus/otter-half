@@ -34,7 +34,7 @@ export function Records() {
 
   const untouched = entries.length - rows.length;
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 [&>.oh-section]:mt-0">
       <Unread />
       <Card data-overall={total.played}>
         <ul className="flex items-start justify-around gap-2" aria-label="Who is who">

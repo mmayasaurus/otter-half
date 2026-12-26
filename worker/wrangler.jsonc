@@ -30,6 +30,8 @@
     // (https://<anything>--otter-half.netlify.app) are always allowed; localhost only when DEV is "1".
     "ALLOWED_ORIGINS": "https://otter-half.netlify.app",
     "APP_ORIGIN": "https://otter-half.netlify.app",
-    "VAPID_SUBJECT": "https://otter-half.netlify.app"
+    "VAPID_SUBJECT": "https://otter-half.netlify.app",
+    // The public half of the key pair (safe to publish). Its private half is the Worker secret VAPID_PRIVATE_JWK.
+    "VAPID_PUBLIC_KEY": "BEABWfoWbAPi9fhPO2lI3sRezUjS_upEq-fRZLTiiGy_7K0zkw0358u2hkWNltspXpaVzGGIWGu5gsQct6Q16Jk"
   }
 }

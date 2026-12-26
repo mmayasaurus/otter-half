@@ -31,6 +31,8 @@ with everybody's names in it. Reached from the hub (`listed: false`). Spec: `doc
   so an opened docket reads the same on both phones and without a signal.
 - **Who tells.** Only the phone whose claim landed writes the Yarn line and the digest notice. The feed line of a new
   level belongs to `rpg-save`.
+- **A ceremony follows the seen document.** After a reload that document can show an older self until the waiting write is
+  back on top of it, so a ceremony that turns out to be watched takes itself down.
 - **The first visit** starts from what is there. Nothing old is celebrated; an errand nobody opened is on the door.
 
 ## Deviations from the spec
@@ -48,7 +50,8 @@ with everybody's names in it. Reached from the hub (`listed: false`). Spec: `doc
 
 - "Use it" buttons appear as soon as the other feature is registered. The stove and the plots also need chapter 2 tied.
 - The effect of a station level is up to the feature named in section 4.2 of the spec. Here it is only a sentence.
-- Loading and error states come from `RpgNotice`; they have no scenario of their own.
+- Loading and error states come from `RpgNotice`. `shed.test.tsx` renders the shed without content and without plans; the
+  loading notice has no test of its own.
 
 ## Later
 

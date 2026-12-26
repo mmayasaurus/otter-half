@@ -82,9 +82,17 @@ export function roleOf(cove: CoveDoc | undefined, me: MemberId): Role {
   return cove.welcome?.claimedBy ? 'settled' : 'arriving';
 }
 
-/** Does `/` hand over to first run? Only for someone who has never started it (4.7, entry rule in 3). */
+/**
+ * Does `/` hand over to first run? For someone who has not started it, and for someone who left half-way, by closing
+ * the app after naming their otter for example. "Skip for now" is the way out at every step.
+ */
 export function needsFirstRun(fr: FirstRun | undefined): boolean {
-  return !fr || fr.state === 'new';
+  return firstRoute(fr, 'settled') !== '/';
+}
+
+/** Where "Hello" leads: on with first run, or first to the Cove my partner turned out to have founded meanwhile. */
+export function helloRoute(fr: FirstRun, i: { theirs: boolean; parcelWaiting: boolean; arrived: boolean }): string {
+  return i.theirs && i.parcelWaiting && !i.arrived ? '/first/arrive' : firstRoute(fr, 'settled');
 }
 
 /** The first-run step a person belongs on, as a route inside the feature. '/' = first run is not in the way. */

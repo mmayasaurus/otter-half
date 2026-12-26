@@ -34,7 +34,7 @@ Reads and changes items, materials and heroes only through `@/kits/rpg-save`. It
 - **An unopened parcel is not in the grid.** The spec does not say. Showing it there would give the surprise away, so the
   slot counts leave it out too, and Tidy and the bench picker skip it.
 - **The partner's bag filters slots in place**, without an address of its own; the spec gives it only `/partner`.
-- **"New" dots go out** when the Bag is left after at least 0.9 seconds, so a quick pass through does not clear them.
+- **"New" dots go out** when the Bag is left, or the app is put away, after at least 0.9 seconds, so a quick pass through does not clear them.
 - **The offline banner waits 2.5 seconds** while the phone still believes it has a network, so a socket that is merely
   opening does not flash it. A change tried in that window is refused by the kit and nothing is queued.
 - **Unknown items** use the compact card, because the full card would have to name a slot nobody knows.
@@ -48,8 +48,7 @@ Reads and changes items, materials and heroes only through `@/kits/rpg-save`. It
   `ItemCard` in `rpg-ui`; nothing is cut off, but long names break inside words.
 - The 60 frames a second with 80 items has not been measured on a real phone. Cells are memoised and use
   `content-visibility`; there is no windowing.
-- Not covered by an automated test: the extra line at Workbench 5 as it is really paid, and the helper line during a
-  battle.
+- The helper line during a battle has no automated test.
 
 No requests to other modules were needed.
 

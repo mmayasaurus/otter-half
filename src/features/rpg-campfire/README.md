@@ -49,10 +49,20 @@ settling the jobs, `lidAt` (which counts `rpg.kettle` and writes the Yarn line) 
 - **"Pass the kettle"** folds the question away and leaves "Bank the fire" as the main button, instead of finishing the
   run itself: passing must write nothing.
 - **With the keyboard open**, "Seal it" is repeated in the footer beside "Bank the fire", so it is never covered.
+- **Settling for an absent partner** waits until they have been away from this fire for 2.5 seconds, so a reload does not
+  hand their job to their usual one.
+- **A stop off the path** has no supplies to change; it gives "Good company" and the usual XP.
+- **"Bank the fire" turns primary at the Kettle**; before that it is a quiet button.
+- **After the fire is banked** the picture shows the partner if they took part or answered, and Fray otherwise.
 - **Lodgers:** nobody can say yet who lives at the Ropewalk, so vignettes for lodgers stay out of the pool (spec 11.4).
 - **Burning** sends sparks up from the buttons; the answer cards themselves belong to the kit's panel and do not curl.
 - **A finished camp without a night** (banked before one could be written) still gets one when somebody opens it, so the
   Kettle can ask. Its jobs are not settled afterwards.
+
+## Known gaps
+
+- Not tried on a real phone: the layout with the on-screen keyboard open, text at 200 percent, a screen reader.
+- The hub's Kettle row reads this module's answers; the two have not been run together in one scenario.
 
 ## Later
 

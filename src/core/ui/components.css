@@ -1018,24 +1018,6 @@
       grid-template-columns: var(--seg-columns);
     }
   }
-  @container oh-seg (max-width: 11.5rem) {
-    .oh-seg__row[data-count='2'][data-words='mid'] {
-      --seg-wrapped: var(--oh-key);
-      --seg-wrapped-shadow: var(--seg-key-shadow);
-      --seg-thumb: none;
-      grid-auto-flow: row;
-      grid-template-columns: var(--seg-columns);
-    }
-  }
-  @container oh-seg (max-width: 15.5rem) {
-    .oh-seg__row[data-count='2'][data-words='long'] {
-      --seg-wrapped: var(--oh-key);
-      --seg-wrapped-shadow: var(--seg-key-shadow);
-      --seg-thumb: none;
-      grid-auto-flow: row;
-      grid-template-columns: var(--seg-columns);
-    }
-  }
   @container oh-seg (max-width: 11rem) {
     .oh-seg__row[data-count='3'] {
       --seg-wrapped: var(--oh-key);
@@ -1047,6 +1029,61 @@
   }
   @container oh-seg (max-width: 13rem) {
     .oh-seg__row:is([data-count='4'], [data-count='5']) {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  /* Longer words need more room: SegmentedControl works out how much and names the next step up. */
+  @container oh-seg (max-width: 12rem) {
+    .oh-seg__row[data-room='12'] {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  @container oh-seg (max-width: 15rem) {
+    .oh-seg__row[data-room='15'] {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  @container oh-seg (max-width: 18rem) {
+    .oh-seg__row[data-room='18'] {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  @container oh-seg (max-width: 21rem) {
+    .oh-seg__row[data-room='21'] {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  @container oh-seg (max-width: 24rem) {
+    .oh-seg__row[data-room='24'] {
+      --seg-wrapped: var(--oh-key);
+      --seg-wrapped-shadow: var(--seg-key-shadow);
+      --seg-thumb: none;
+      grid-auto-flow: row;
+      grid-template-columns: var(--seg-columns);
+    }
+  }
+  @container oh-seg (max-width: 28rem) {
+    .oh-seg__row[data-room='28'] {
       --seg-wrapped: var(--oh-key);
       --seg-wrapped-shadow: var(--seg-key-shadow);
       --seg-thumb: none;

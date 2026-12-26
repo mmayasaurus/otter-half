@@ -1,7 +1,7 @@
 // Four quick questions about tonight. One row that scrolls inside itself; the page never moves sideways.
 import { Heart } from 'lucide-react';
 import { sfx } from '@/core/fx';
-import { Button, Chip } from '@/core/ui';
+import { Button, Chip, cx } from '@/core/ui';
 import { SHELF_TIME_CHIPS } from '../config';
 import { isFiltered } from '../logic/shelf';
 import type { FlavourChip, ShelfFilter } from '../logic/shelf';
@@ -15,7 +15,14 @@ export function FilterBar({ filter, onChange, onClear }: { filter: ShelfFilter; 
   };
   return (
     <div className="sticky -top-5 z-20 -mx-4 flex items-center bg-bg/95 py-0.5 backdrop-blur-sm">
-      <div role="group" aria-label="Filter the shelf" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain px-4 py-1.5 [scrollbar-width:none]">
+      <div
+        role="group"
+        aria-label="Filter the shelf"
+        className={cx(
+          'flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain px-4 py-1.5 [scrollbar-width:none]',
+          isFiltered(filter) && '[mask-image:linear-gradient(to_left,transparent,#000_1rem)]',
+        )}
+      >
         {SHELF_TIME_CHIPS.map((t) => (
           <Chip key={t} selected={filter.time === t} onClick={set({ time: filter.time === t ? null : t })} className="shrink-0">
             <span aria-hidden="true">{t} min</span>

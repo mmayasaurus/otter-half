@@ -50,17 +50,18 @@ export const foesAt = (road: Road, node: StopNode): ReturnType<typeof foesOf> =>
   (isClose(node, road.exp) && visible(node, road.exp, road.upTo) ? foesOf(road.index, node.defId, node.kind) : []);
 export const shortFoes = (road: Road, node: StopNode): string => foeLine(foesAt(road, node));
 
-export function MapNode({ v, onOpen, late, peeked }: { v: StopView; onOpen(id: string): void; late: number; peeked: boolean }): JSX.Element {
+export function MapNode({ v, onOpen, late, peeked, pairHere }: { v: StopView; onOpen(id: string): void; late: number; peeked: boolean; pairHere: boolean }): JSX.Element {
   const { node } = v;
   const { x, up } = pointOf(node);
   // a disc that was fogged when first drawn turns over when it can be read
   const fogged = useRef(!v.seen);
   const flips = fogged.current && v.seen;
   const passed = v.state === 'done';
+  // a name straight above the pair is drawn over them, so that it stays readable
   const named = v.reachable || v.running;
   return (
     <button
-      type="button" className="exp-node" style={{ left: `${x}%`, bottom: up }} aria-label={v.label} data-node={node.id} data-state={v.state}
+      type="button" className="exp-node" style={{ left: `${x}%`, bottom: up, ...(named && !pairHere ? { zIndex: 2 } : {}) }} aria-label={v.label} data-node={node.id} data-state={v.state}
       onClick={() => onOpen(node.id)}
     >
       <span className="exp-disc" />

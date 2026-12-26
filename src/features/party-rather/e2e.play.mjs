@@ -183,7 +183,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, pair })
     await shot('together-waiting');
     await answer(b, 0, 1);
     await Promise.all([a, b].map((p) => expect(revealed(p)).toBeVisible()));
-    await expect(a.getByText('Twin Tide. And you called it.')).toBeVisible();
+    await expect(a.getByText('Twin Tide. And you called it.', { exact: true })).toBeVisible();
     await expect(b.getByText('new discovery').first()).toBeVisible();
   });
   await shot('together-twin', { settle: 700 });

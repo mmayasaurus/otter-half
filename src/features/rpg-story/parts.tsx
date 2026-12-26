@@ -1,6 +1,6 @@
 // Small pieces every screen of a scene is made of.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { JSX, ReactNode } from 'react';
+import type { JSX, ReactNode, RefObject } from 'react';
 import { haptics, sfx, useReducedMotion } from '@/core/fx';
 import { cx } from '@/core/ui';
 import { HeroPortrait } from '@/kits/rpg-art';
@@ -228,6 +228,19 @@ export const endName = (scene: Scene, pull: PullState, end: 0 | 1): string => {
   return it.by === FRAY ? 'Fray' : it.by === scene.me ? STRINGS.yourEnd : t(STRINGS.theirEnd, { partner: scene.nameOf(it.by) });
 };
 export { otherEnd };
+
+/** What just happened comes into view by itself on a small phone, as far as it has to. */
+export function useIntoView<T extends HTMLElement>(when: boolean): RefObject<T | null> {
+  const ref = useRef<T>(null);
+  const { calm } = useCalm();
+  useEffect(() => {
+    if (!when) return undefined;
+    // a moment later, when the button that comes with it is there as well
+    const timer = setTimeout(() => ref.current?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }), 80);
+    return () => clearTimeout(timer);
+  }, [when, calm]);
+  return ref;
+}
 
 export const settleHonk = (): void => {
   // a slow slide and one polite honk

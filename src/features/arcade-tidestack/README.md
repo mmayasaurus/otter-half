@@ -22,9 +22,13 @@ Spec: `docs/specs/arcade/arcade-tidestack.md`.
 - `record.ts` stores a sprint as an input log and plays it back; `coop.ts` is the reducer of the shared well.
 - `driver.ts` (simulation) and `coopDriver.ts` (my turn, a replay, a waiting well) speak one event language.
 - `surface.tsx` is the one play surface: canvas, input, counts, sounds, words and the `ts-status` element.
-- `plan.ts` decides what a run is and what "Dip again" means. `voyage.ts` holds everything that touches the
-  well's documents. `duelView.ts` is what two duelling phones tell each other.
-- `render/` draws; `input/` recognises. Neither knows the modes.
+- `plan.ts` decides what a run is and what "Dip again" means. `duelView.ts` is what two duelling phones tell each other.
+- The well's documents: `voyage.ts` has the plain helpers and the once-only effects of a pass, `departure.ts` sends a turn
+  (and keeps trying for one that was passed offline, on whatever screen the app is), `useVoyage.ts` is the hook on top.
+  `today.ts` is the line on Home; it also wakes the departure after a restart. It loads with the manifest, so it must
+  not import any of the others directly.
+- `render/` draws; `input/` recognises. Neither knows the modes. `render/plank.ts` adds the rims that keep every tone at
+  3:1 against the board in both themes.
 
 Data: `arcade-tidestack.wells/voyage-<n>` (compare-and-set only) and `arcade-tidestack.drafts/draft.<memberId>`
 (private). Everything else (bests, challenges, dailies, series) belongs to the arcade kit.
@@ -47,13 +51,25 @@ Data: `arcade-tidestack.wells/voyage-<n>` (compare-and-set only) and `arcade-tid
   moment both results are in. The side still standing answers a splash with its score (`stood`) for that card.
 - **Short phones with thumb pads** (under 720 px high): Lift and Undo move into the header of the shared well, so the
   board keeps its size (22 px cells on 360 × 640; the timed modes stay at 24 px or more).
+- **A turn passed offline** leaves as soon as the app has a connection, also outside the game, and a line says so. If the
+  server took a turn but its answer got lost, the phone recognises its own turn in the well and still tells the partner.
+- **Home** shows a line while it is my turn in the shared well.
+- **Drop waits 250 ms** after a new piece in the shared well (100 ms in the timed modes), so a double tap places one piece.
+- **A voyage from a newer version** offers a refresh; only one from an older version offers a new voyage.
 - **Pass and Undo wait 600 ms** after the third piece: they appear where the Drop pad was, and on a short phone the tap
   that placed the piece would otherwise pass the well at once.
 
 ## Known gaps
 
-- A blind challenge made from a finished free run does not hide that run's score if it was a best: the kit's lobby shows
-  it. Asked for in `docs/requests/arcade-tidestack--blind-challenge-score.md`; a fresh blind dip stays sealed.
+- A turn passed offline waits for the next visit to Home (or to the game) if the app is closed meanwhile and then opened
+  straight on another feature: `docs/requests/arcade-tidestack--start-hook.md`.
+- The live lobby and the results screen say "Endless" where the game says Swell Duel and Rising Tide. Both words come
+  from the kit: `docs/requests/arcade-tidestack--duel-lobby-title.md`.
+- The sealed score of a blind challenge is hidden on every screen but still readable in the stored best:
+  `docs/requests/arcade-tidestack--blind-challenge-score.md`.
+- Drawing makes no objects per frame of its own; the kit's water still makes a gradient per call:
+  `docs/requests/arcade-tidestack--plank-rims-and-water.md`.
+- The shared well with thumb pads on 360 × 640 has 22 px cells, under the 24 px of the timed modes.
 - Touch feel has been tried with emulated touches only; the drag numbers (one constants block in `input/drag.ts`)
   deserve an evening on two real phones.
 - Frame rate has not been measured on a real mid-range phone.

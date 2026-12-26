@@ -27,7 +27,9 @@
 @keyframes wd-rise { from { transform: translateY(10px); opacity: 0; } }
 
 /* Scene and tabs stay in view on Dress and Looks; elsewhere only the tabs do. */
-.wd-top { position: sticky; top: 0; z-index: 5; margin-inline: -1rem; padding-inline: 1rem; background: var(--color-bg); }
+/* A pinned box stops at the scroller's padding, so it reaches back over that padding: nothing shows through above it. */
+.wd-top { position: sticky; top: -1.25rem; z-index: 2; margin: -1.25rem -1rem 0; padding: 1.25rem 1rem 0; background: var(--color-bg); }
+.wd-top-under { margin-top: 0; padding-top: 0.75rem; }
 
 /* The slot row scrolls sideways inside its own box, with faded edges as the hint that there is more. */
 .wd-slots { position: relative; display: flex; scroll-behavior: smooth; gap: 0.375rem; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: -1rem; padding: 0.25rem 1rem;

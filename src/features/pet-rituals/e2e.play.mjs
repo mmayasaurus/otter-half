@@ -19,15 +19,17 @@ export default async function play({ a, b, pair, baseUrl, shot, step, expect, go
   const press = (page, name) => button(page, name).first().click(slow);
   async function alone() {
     /** Nothing may stick out sideways; with large text the page only grows downwards. */
-    const fits = async (name) => {
-      const wide = await a.evaluate(() => [...document.querySelectorAll('body, main, [role="dialog"]')].map((el) => el.scrollWidth - el.clientWidth));
-      expect(Math.max(...wide), `${name} fits the width`).toBeLessThanOrEqual(1);
+    const sideways = () => a.evaluate(() => Math.max(...[...document.querySelectorAll('body, .oh-screen__body, [role="dialog"], .oh-sheet__body')].map((el) => el.scrollWidth - el.clientWidth)));
+    const fits = async (name, seen) => {
+      expect(await sideways(), `${name} fits the width`).toBeLessThanOrEqual(1);
       await a.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
       await a.waitForTimeout(300);
-      const cut = await a.evaluate(() => [...document.querySelectorAll('body, main, [role="dialog"]')].map((el) => el.scrollWidth - el.clientWidth));
+      const wide = await sideways();
+      if (seen?.scroll) await a.locator(seen.scroll).scrollIntoViewIfNeeded();
+      if (seen?.now) await expect(a.locator(seen.now), `${name}: ${seen.now} is in view in large text`).toBeInViewport({ ratio: 0.95 });
       await shot(`${name}-large`);
       await a.evaluate(() => { document.documentElement.style.fontSize = ''; });
-      expect(Math.max(...cut), `${name} fits the width in large text`).toBeLessThanOrEqual(1);
+      expect(wide, `${name} fits the width in large text`).toBeLessThanOrEqual(1);
     };
     await step('home, with nobody else on the raft', async () => {
       await expect(a.locator('[data-ritual]')).toHaveCount(3, slow);
@@ -51,7 +53,7 @@ export default async function play({ a, b, pair, baseUrl, shot, step, expect, go
         await a.waitForTimeout(i % 2 ? 3300 : 2700);
       }
       await shot('alone-recording');
-      await fits('alone-recording');
+      await fits('alone-recording', { now: '[data-pad]' });
       await press(a, 'Finish and keep');
       await expect(a.locator('[data-review]')).toBeVisible(slow);
       await fits('alone-review');
@@ -64,7 +66,23 @@ export default async function play({ a, b, pair, baseUrl, shot, step, expect, go
       await fits('alone-echo');
       await press(a, 'Begin');
       await view(a, 'echo-view', 'breathe');
-      await fits('alone-following');
+      await fits('alone-following', { now: '[data-words]' });
+    });
+    await step('one too short is let go gently, and one let go on purpose without a word', async () => {
+      const kept = async () => (await readable('a')).filter((d) => d.coll === 'pet-rituals.echoes').length;
+      await expect.poll(kept, slow).toBe(1);
+      await goto(a, '/f/pet-rituals/breath/record?fast=1');
+      await press(a, 'Begin');
+      await a.locator('[data-pad]').click(slow);
+      await press(a, 'Finish here');
+      await expect(button(a, 'Try again')).toBeVisible(slow);
+      await shot('alone-sigh');
+      await press(a, 'Try again');
+      await press(a, 'Begin');
+      await a.locator('[data-pad]').click(slow);
+      await press(a, 'Let it go');
+      await expect(button(a, 'Begin')).toBeVisible(slow);
+      expect(await kept()).toBe(1);
     });
     await step('breathing alone', async () => {
       await goto(a, '/f/pet-rituals/breath/solo');
@@ -78,6 +96,7 @@ export default async function play({ a, b, pair, baseUrl, shot, step, expect, go
       await goto(a, '/f/pet-rituals/lantern?fast=1');
       await expect(a.getByRole('dialog')).toBeVisible(slow);
       await fits('alone-setup');
+      await fits('alone-setup-order', { scroll: '[role="dialog"] ol' });
       await a.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click(slow);
       await press(a, 'Light the lantern');
       await view(a, 'lantern', 'lit');
@@ -85,8 +104,8 @@ export default async function play({ a, b, pair, baseUrl, shot, step, expect, go
       await a.getByLabel('For tomorrow-you').fill('Ring the plumber');
       await press(a, 'Park it');
       await expect(a.getByText('Parked for tomorrow: Ring the plumber')).toBeVisible(slow);
-      await a.locator('[data-parked]').scrollIntoViewIfNeeded();
       await fits('alone-lantern');
+      await fits('alone-lantern-rows', { scroll: '[data-row="tomorrow-line"]' });
       await press(a, 'Lullaby Count');
       await expect(a.locator('.rt-lullaby')).toBeVisible(slow);
       await a.waitForTimeout(1500);
@@ -96,9 +115,10 @@ export default async function play({ a, b, pair, baseUrl, shot, step, expect, go
     await step('a raft of one', async () => {
       await goto(a, '/f/pet-rituals/raft?fast=1');
       await view(a, 'raft', 'open');
-      await fits('alone-raft');
+      await fits('alone-raft', { scroll: '.ck-pad' });
       await press(a, 'Use a tap instead');
       await button(a, 'Hold paws').click(slow);
+      await press(a, 'Raft up');
       await view(a, 'raft', 'mine');
       await shot('alone-wrapped');
       await expect(a.getByText(/left a paw out|for the two of you/)).toHaveCount(0);

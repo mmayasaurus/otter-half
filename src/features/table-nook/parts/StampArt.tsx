@@ -32,15 +32,17 @@ export function portLines(port: string): string[] {
 
 export function StampArt({ art, className }: { art: Art; className?: string }) {
   const lines = portLines(art.port);
+  // A shield narrows towards its point, so its picture and words sit higher and the words are a little smaller.
+  const { rise, size } = art.shape === 'shield' ? { rise: 6, size: 9.6 } : { rise: 0, size: 10.5 };
   return (
     <svg viewBox="0 0 120 120" className={`${INK[art.ink]} ${className ?? ''}`} fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
       <path d={SHAPES[art.shape]} fill="currentColor" fillOpacity="0.08" strokeWidth="3" />
       <path d={SHAPES[art.shape]} strokeWidth="1.3" strokeDasharray="0.1 4" transform="translate(60 60) scale(0.9) translate(-60 -60)" />
-      <path d={MOTIFS[art.game] ?? PLAIN_MOTIF} strokeWidth="1.9" transform="translate(37.5 25) scale(1.12)" />
+      <path d={MOTIFS[art.game] ?? PLAIN_MOTIF} strokeWidth="1.9" transform={`translate(37.5 ${25 - rise}) scale(1.12)`} />
       {/* the canceller's wave, a little too far to the side as always */}
       <path d="M17 60c3-3 6-3 9 0M94 60c3-3 6-3 9 0M19 66c2-2 5-2 7 0M94 66c2-2 5-2 7 0" strokeWidth="1.4" opacity="0.65" />
-      <g fill="currentColor" stroke="none" textAnchor="middle" fontSize="10.5" fontWeight="800" className="font-body">
-        {lines.map((line, i) => <text key={line} x="60" y={(lines.length === 1 ? 88 : 83) + i * 11.5}>{line}</text>)}
+      <g fill="currentColor" stroke="none" textAnchor="middle" fontSize={size} fontWeight="800" className="font-body">
+        {lines.map((line, i) => <text key={line} x="60" y={(lines.length === 1 ? 88 : 83) - rise + i * (size + 1)}>{line}</text>)}
       </g>
     </svg>
   );

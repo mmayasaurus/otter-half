@@ -1,9 +1,10 @@
 // Rows used on the page and on its own screens: a milestone, a key date.
 import type { ReactElement } from 'react';
-import { ListRow } from '@/core/ui';
+import { cx, ListRow } from '@/core/ui';
 import { WhoDot, type KeyDate, type Milestone } from '@/kits/us-common-kit';
 import { COPY } from '../content/copy';
 import { useReducedMotion } from '@/core/fx';
+import { ROW } from './narrow';
 
 // Drawn, not typed: phones disagree about how the characters ◷ ◐ ★ ✦ look, and some lack them.
 const GLYPHS: Record<Milestone['kind'], ReactElement> = {
@@ -13,13 +14,12 @@ const GLYPHS: Record<Milestone['kind'], ReactElement> = {
   fun: <path d="M12 3.5c.9 5 3.5 7.6 8.5 8.5-5 .9-7.6 3.5-8.5 8.5-.9-5-3.5-7.6-8.5-8.5 5-.9 7.6-3.5 8.5-8.5z" />,
 };
 
-export function MilestoneRow({ m, subtitle, countdown, onClick, highlight, className }: {
-  m: Milestone; subtitle: string; countdown?: string; onClick?(): void; highlight?: boolean; className?: string;
+export function MilestoneRow({ m, subtitle, countdown, onClick, className }: {
+  m: Milestone; subtitle: string; countdown?: string; onClick?(): void; className?: string;
 }): ReactElement {
   return (
     <ListRow
       clamp={false}
-      selected={highlight}
       chevron={false}
       leading={
         <span role="img" aria-label={COPY.milestones.kinds[m.kind]} className="grid size-10 place-items-center rounded-control bg-tone-soft text-tone">
@@ -29,7 +29,7 @@ export function MilestoneRow({ m, subtitle, countdown, onClick, highlight, class
       title={m.label}
       subtitle={subtitle}
       trailing={countdown ? <span className="nums whitespace-nowrap">{countdown}</span> : undefined}
-      className={className}
+      className={cx(ROW, className)}
       onClick={onClick}
     />
   );
@@ -48,9 +48,9 @@ export function DateEmoji({ emoji, today }: { emoji: string | undefined; today: 
 
 export function DateTitle({ date }: { date: KeyDate }): ReactElement {
   return (
-    <span className="inline-flex max-w-full items-center gap-2">
-      <span className="min-w-0 break-words">{date.title}</span>
-      <WhoDot who={date.who} />
-    </span>
+    <>
+      {date.title}
+      <span className="ml-2"><WhoDot who={date.who} /></span>
+    </>
   );
 }

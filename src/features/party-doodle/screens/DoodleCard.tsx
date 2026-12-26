@@ -119,7 +119,7 @@ export function DoodleCard({ round, row: settled, onRemoved, extra }: {
   return (
     <article className="flex flex-col gap-4" data-testid="doodle-card" data-outcome={row.outcome}>
       <Word text={word} flip={first && solved} />
-      <div className="relative mx-auto w-full max-w-sm">
+      <div className={`relative mx-auto w-full ${row.kind === 'clue' ? 'max-w-sm' : 'max-w-[clamp(13rem,40dvh,24rem)]'}`}>
         {page}
         {row.stamp && (
           <motion.span initial={first ? false : { scale: 1.8, rotate: -20, opacity: 0 }} animate={{ scale: 1, rotate: -8, opacity: 1 }}

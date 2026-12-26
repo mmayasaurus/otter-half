@@ -1,0 +1,39 @@
+/* The last ten seconds: the water comes up behind the rack. */
+@keyframes flotsam-rise { from { transform: translateY(100%); } to { transform: translateY(12%); } }
+.flotsam-rise { animation: flotsam-rise 10s linear both; }
+.flotsam-rise::before {
+  content: ''; position: absolute; inset: auto 0 100%; height: 9px;
+  background: radial-gradient(ellipse 15px 9px at 50% 100%, var(--oh-cove-soft) 97%, transparent) 0 0 / 30px 9px repeat-x;
+}
+/* Letters turn over from left to right when the clock starts, and wash out the same way when it stops. */
+@keyframes flotsam-turn { from { transform: rotateY(90deg); } to { transform: none; } }
+.flotsam-turn .wpk-rackrow > * { animation: flotsam-turn 0.24s ease-out both; }
+@keyframes flotsam-wash { to { transform: translate(60px, 90px) rotate(35deg); opacity: 0; } }
+.flotsam-wash .wpk-rackrow > * { animation: flotsam-wash 0.5s ease-in both; }
+.flotsam-turn .wpk-rackrow > :nth-child(2), .flotsam-wash .wpk-rackrow > :nth-child(2) { animation-delay: 40ms; }
+.flotsam-turn .wpk-rackrow > :nth-child(3), .flotsam-wash .wpk-rackrow > :nth-child(3) { animation-delay: 80ms; }
+.flotsam-turn .wpk-rackrow > :nth-child(4), .flotsam-wash .wpk-rackrow > :nth-child(4) { animation-delay: 120ms; }
+.flotsam-turn .wpk-rackrow + .wpk-rackrow > *, .flotsam-wash .wpk-rackrow + .wpk-rackrow > * { animation-delay: 180ms; }
+/* Things that float. */
+@keyframes flotsam-bob { 50% { transform: translateY(-5px) rotate(2deg); } }
+.flotsam-bob { animation: flotsam-bob 2.6s ease-in-out infinite; }
+/* A float that is lost goes under once, with one bubble. */
+@keyframes flotsam-sink { from { transform: translateY(-14px); } 40% { transform: translateY(-16px) rotate(12deg); } to { transform: none; } }
+.flotsam-sink { animation: flotsam-sink 0.9s ease-in both; }
+@keyframes flotsam-bubble { from { transform: translateY(0); opacity: 0.9; } to { transform: translateY(-34px); opacity: 0; } }
+.flotsam-bubble { animation: flotsam-bubble 1s ease-out 0.7s both; }
+@keyframes flotsam-burst { 60% { transform: scale(1.25); opacity: 0.6; } to { transform: scale(1.7); opacity: 0; } }
+.flotsam-burst { animation: flotsam-burst 0.35s ease-out 0.25s both; }
+/* The winner's otter: one slow barrel roll. */
+@keyframes flotsam-roll { to { transform: rotate(360deg); } }
+.flotsam-roll { animation: flotsam-roll 1.6s ease-in-out 0.5s both; }
+/* A knot that comes loose snaps straight. */
+@keyframes flotsam-snap { 0% { transform: scaleX(0.7) skewX(-14deg); } 55% { transform: scaleX(1.08); } to { transform: none; } }
+.flotsam-snap { animation: flotsam-snap 0.32s ease-out both; }
+@keyframes flotsam-pop { 40% { transform: scale(1.14); } to { transform: none; } }
+.flotsam-pop { animation: flotsam-pop 0.3s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .flotsam-rise { animation: none; transform: translateY(55%); }
+  .flotsam-turn .wpk-rackrow > *, .flotsam-wash .wpk-rackrow > *, .flotsam-bob, .flotsam-sink, .flotsam-burst, .flotsam-roll, .flotsam-snap, .flotsam-pop { animation: none; }
+  .flotsam-bubble { display: none; }
+}

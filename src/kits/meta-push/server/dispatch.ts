@@ -15,9 +15,13 @@ export interface PushHost {
   spaceId: string;
   now(): number;
   members(): { id: string; name: string }[];
-  /** A document's data, private documents included. Null when missing or deleted. */
-  getDoc(coll: string, id: string): unknown;
-  listDocs(coll: string): { id: string; data: unknown }[];
+  /**
+   * A document's data by the Raft's own privacy rule: only what `viewer` can read in the app. Null when it is missing,
+   * deleted, or the partner's and private or still sealed. A push never knows more than the member it is for.
+   */
+  getDoc(coll: string, id: string, viewer: string): unknown;
+  /** The same for a whole collection; what the viewer cannot read is left out. */
+  listDocs(coll: string, viewer: string): { id: string; data: unknown }[];
   isForeground(memberId: string): boolean;
   store: PushStore;
   subs: SubStore;
@@ -50,8 +54,8 @@ function countOf(item: PushItem): PushCount {
 const noticesOf = (item: PushItem): readonly PushNotice[] =>
   item.type === 'notice' ? [item.notice] : item.type === 'bundle' ? item.notices : [];
 
-/** `retryAt` is set when it is worth one more try. */
-interface Delivered { status: number; retryAt: number | null }
+/** `retryAt` is set when it is worth one more try. `tried` is false when nothing was sent because the service is silent. */
+interface Delivered { status: number; retryAt: number | null; tried: boolean }
 
 interface Phones {
   /** Rows that can take a push right now. */
@@ -63,16 +67,30 @@ interface Phones {
 
 const ok = (status: number): boolean => status === 200 || status === 201 || status === 202;
 
+/** Whichever comes first: one of them is done, or the time is up. */
+async function firstOf(work: Promise<void>[], ms: number): Promise<void> {
+  let cancel = (): void => undefined;
+  const time = new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    cancel = () => clearTimeout(timer);
+  });
+  await Promise.race([...work, time]);
+  cancel();
+}
+
 export class PushDispatcher {
   private running: Promise<void> | null = null;
+  private stopped = false;
+  /** Push services that let a request run into its time limit, and until when they are left alone. */
+  private readonly silent = new Map<string, number>();
 
   constructor(private readonly host: PushHost, private readonly logic: NotifyLogic) {}
 
   // ---- hooks -----------------------------------------------------------------------------------------------
 
-  /** After every committed write. `doc` is the document's data, or null when it was deleted. */
-  onDocChange(coll: string, id: string, doc: unknown): void {
-    if (coll === COLL.inbox || coll === COLL.extras) this.intake(id, coll === COLL.inbox && doc === null);
+  /** After every committed write. What the document says is read when it is needed, as its reader may see it. */
+  onDocChange(coll: string, id: string): void {
+    if (coll === COLL.inbox || coll === COLL.extras) this.intake(id);
     else if (coll === COLL.prefs) this.planDigest(id);
   }
 
@@ -90,6 +108,7 @@ export class PushDispatcher {
   /** A phone registered, changed zone or left: the next daily slot depends on it. */
   async onSubscriptionsChanged(memberId: string): Promise<void> {
     const newest = (await this.host.subs.of(this.host.spaceId, memberId))[0];
+    if (this.stopped) return;
     this.host.store.saveMember({ ...this.host.store.member(memberId), tz: newest?.tz ?? null });
     this.planDigest(memberId);
   }
@@ -109,20 +128,42 @@ export class PushDispatcher {
   }
 
   onAlarm(): Promise<void> {
+    if (this.stopped) return Promise.resolve();
     // Sending yields to other events; a second alarm must not walk the same rows meanwhile.
-    this.running ??= this.sweep().finally(() => {
+    this.running ??= this.sweep().then(
+      () => this.rest(PUSH_CONFIG.minAlarmGapMs),
+      (err: unknown) => {
+        this.rest(PUSH_CONFIG.stall.firstMs);
+        throw err;
+      },
+    ).finally(() => {
       this.running = null;
-      const next = this.nextAlarmAt();
-      // Never a time that has passed: whatever keeps failing must not spin.
-      if (next !== null) this.host.requestAlarm(Math.max(next, this.host.now() + PUSH_CONFIG.minAlarmGapMs));
     });
     return this.running;
   }
 
+  /** Never asks for a time that has passed: whatever keeps failing must not spin. */
+  private rest(atLeastMs: number): void {
+    if (this.stopped) return;
+    const next = this.nextAlarmAt();
+    if (next !== null) this.host.requestAlarm(Math.max(next, this.host.now() + atLeastMs));
+  }
+
+  /**
+   * The Raft is being deleted, perhaps in the middle of a sweep. A request that is on its way cannot be called back;
+   * after it nothing is sent, read, written or asked for any more. There is no way back: a new Raft gets a new one.
+   */
+  stop(): void {
+    this.stopped = true;
+    this.host.store.close();
+  }
+
   // ---- intake ----------------------------------------------------------------------------------------------
 
-  private notice(id: string): PushNotice | null {
-    return toNotice(id, this.host.getDoc(COLL.inbox, id), this.host.getDoc(COLL.extras, id));
+  /** The bottle as its recipient can read it. Null when it is not for this member, or hidden from them. */
+  private notice(id: string, memberId: string): PushNotice | null {
+    const n = toNotice(id, this.host.getDoc(COLL.inbox, id, memberId), this.host.getDoc(COLL.extras, id, memberId));
+    return n?.to === memberId ? n : null;
   }
 
   /** Gone, settled or already opened: nothing left to ring about. */
@@ -130,9 +171,9 @@ export class PushDispatcher {
     return n !== null && n.resolvedAt === undefined && n.readAt === undefined;
   }
 
-  private intake(id: string, deleted: boolean): void {
+  private intake(id: string): void {
     const { store } = this.host;
-    const n = deleted ? null : this.notice(id);
+    const n = this.host.members().map((m) => this.notice(id, m.id)).find((x) => x !== null) ?? null;
     if (!PushDispatcher.open(n)) {
       store.dropPending(id);
       store.dropHeld(id);
@@ -150,32 +191,72 @@ export class PushDispatcher {
 
   // ---- the alarm -------------------------------------------------------------------------------------------
 
+  /**
+   * The members side by side: a push service that keeps one of them waiting is no reason for the other to wait. The
+   * host has one alarm at a time, so while a lane is busy this one also looks after what falls due for the others.
+   */
   private async sweep(): Promise<void> {
     const { store } = this.host;
+    const began = this.host.now();
+    const until = began + PUSH_CONFIG.sweepMs;
+    const lanes = new Map<string, Promise<void>>();
+    /** Served in this sweep, and from when on again: rows that stay due must not spin. */
+    const again = new Map<string, number>();
+    const problems: unknown[] = [];
+    const serve = (): void => {
+      const now = this.host.now();
+      if (this.stopped || problems.length > 0 || now >= until) return;
+      try {
+        for (const m of store.dueMembers(now)) {
+          if (lanes.has(m) || now < (again.get(m) ?? 0)) continue;
+          lanes.set(m, this.sweepOf(m, until).catch((err: unknown) => void problems.push(err)).then(() => {
+            lanes.delete(m);
+            again.set(m, this.host.now() + PUSH_CONFIG.minAlarmGapMs);
+          }));
+        }
+      } catch (err) {
+        problems.push(err);
+      }
+    };
+    for (serve(); lanes.size > 0; serve()) await firstOf([...lanes.values()], PUSH_CONFIG.minAlarmGapMs);
+    if (this.stopped) return;
+    if (problems.length > 0) throw problems[0];
+    store.forgetSeenBefore(began - PUSH_CONFIG.maxIntakeAgeMs);
+  }
+
+  private async sweepOf(memberId: string, until: number): Promise<void> {
+    const { store } = this.host;
     const now = this.host.now();
-    await this.each(store.dueRetries(now), (r) => `retry:${r.id}`, (r) => this.retry(r), (r, at) => store.postponeRetry(r.id, at));
-    await this.each(store.duePending(now), (p) => `pending:${p.noticeId}`, (p) => this.settle(p), (p, at) => store.postponePending(p.noticeId, at));
-    await this.each(store.dueHeldMembers(now), (m) => `held:${m}`, (m) => this.release(m), (m, at) => store.postponeHeld(m, now, at));
-    await this.each(store.dueDigests(now), (m) => `digest:${m}`, (m) => this.digest(m), (m, at, fails) => {
+    const each = <T>(rows: readonly T[], name: (row: T) => string, work: (row: T) => Promise<void>, postpone: (row: T, at: number, fails: number) => void) =>
+      this.each(until, rows, name, work, postpone);
+    await each(store.dueRetries(memberId, now), (r) => `retry:${r.id}`, (r) => this.retry(r), (r, at) => store.postponeRetry(r.id, at));
+    if (this.stopped) return;
+    await each(store.duePending(memberId, now), (p) => `pending:${p.noticeId}`, (p) => this.settle(p), (p, at) => store.postponePending(p.noticeId, at));
+    if (this.stopped) return;
+    const me = [memberId];
+    await each(store.dueHeld(memberId, now).length > 0 ? me : [], (m) => `held:${m}`, (m) => this.release(m), (m, at) => store.postponeHeld(m, now, at));
+    if (this.stopped) return;
+    await each((store.member(memberId).nextDigestAt ?? Infinity) <= now ? me : [], (m) => `digest:${m}`, (m) => this.digest(m), (m, at, fails) => {
       // A bottle for half past six is no bottle for ten: after half an hour the slot is given up.
       if (fails >= PUSH_CONFIG.stall.digestTries) this.planDigest(m);
       else store.saveMember({ ...store.member(m), nextDigestAt: at });
     });
-    store.forgetSeenBefore(now - PUSH_CONFIG.maxIntakeAgeMs);
   }
 
   /**
    * One bad row must never stop the others. Work leaves its queue only after everything that can fail on this side has
-   * been read, so a failure finds the row still there and gives it a later time.
+   * been read, so a failure finds the row still there and gives it a later time. Rows not reached by `until` stay due.
    */
-  private async each<T>(rows: readonly T[], name: (row: T) => string, work: (row: T) => Promise<void>, postpone: (row: T, at: number, fails: number) => void): Promise<void> {
+  private async each<T>(until: number, rows: readonly T[], name: (row: T) => string, work: (row: T) => Promise<void>, postpone: (row: T, at: number, fails: number) => void): Promise<void> {
     const { store } = this.host;
     const { firstMs, maxMs } = PUSH_CONFIG.stall;
     for (const row of rows) {
+      if (this.stopped || this.host.now() >= until) return;
       try {
         await work(row);
         store.unstall(name(row));
       } catch (err) {
+        if (this.stopped) return; // the Raft went away under this row
         console.warn('push.sweep', err instanceof Error ? err.message : err);
         const now = this.host.now();
         const fails = store.stall(name(row), now);
@@ -197,7 +278,7 @@ export class PushDispatcher {
   }
 
   private prefs(memberId: string): NotifyPrefs {
-    return prefsOver(this.logic.defaultPrefs, this.host.getDoc(COLL.prefs, memberId));
+    return prefsOver(this.logic.defaultPrefs, this.host.getDoc(COLL.prefs, memberId, memberId));
   }
 
   /** Counters belong to the recipient's day; a new day starts them at zero. */
@@ -221,7 +302,7 @@ export class PushDispatcher {
 
   /** The send of this bottle that the recipient's phone last said it has. */
   private ackedAt(n: PushNotice): number | undefined {
-    return num(rec(rec(this.host.getDoc(COLL.acks, n.to))?.got)?.[n.id]);
+    return num(rec(rec(this.host.getDoc(COLL.acks, n.to, n.to))?.got)?.[n.id]);
   }
 
   /**
@@ -240,6 +321,12 @@ export class PushDispatcher {
     return true;
   }
 
+  /** So many other bottles of the partner rang in the last hour that this one is only kept. */
+  private overLimit(n: PushNotice): boolean {
+    const { bottles, windowMs } = PUSH_CONFIG.partnerLimit;
+    return n.cls === 'partner' && this.host.store.rungSince(n.to, n.id, this.host.now() - windowMs) >= bottles;
+  }
+
   private log(memberId: string, kind: string, how: string, reason: string, statuses: number[] | null = null): void {
     this.host.store.log({ at: this.host.now(), memberId, kind, how, reason, statuses: statuses?.length ? statuses.join(',') : null });
   }
@@ -249,7 +336,7 @@ export class PushDispatcher {
     const phones = await this.phonesOf(memberId);
     const row = store.pending(id); // as it is now: the bottle may have been settled or sent again meanwhile
     if (!row) return;
-    const n = this.notice(id);
+    const n = this.notice(id, memberId);
     const now = this.host.now();
     if (!PushDispatcher.open(n) || (row.stage === 2 && now - row.since > PUSH_CONFIG.maxHoldMs)) {
       store.dropPending(id);
@@ -268,6 +355,7 @@ export class PushDispatcher {
       return;
     }
     store.dropPending(id);
+    if (v.how === 'push-now' && this.overLimit(n)) v = { how: 'inbox-only', reason: 'hour-limit' };
     if (v.how === 'hold-until') {
       store.hold({ noticeId: id, memberId, releaseAt: v.at ?? now, reason: v.reason, heldAt: now });
       this.log(memberId, n.kind, v.how, v.reason);
@@ -294,7 +382,7 @@ export class PushDispatcher {
     const batch: PushNotice[] = [];
     const reasons = new Set<string>();
     for (const row of store.dueHeld(memberId, now)) {
-      const n = this.notice(row.noticeId);
+      const n = this.notice(row.noticeId, memberId);
       // Sent again a moment ago: the pending row decides about the new words.
       if (!PushDispatcher.open(n) || now - row.heldAt > PUSH_CONFIG.maxHoldMs || store.pending(row.noticeId)) {
         store.dropHeld(row.noticeId);
@@ -337,16 +425,16 @@ export class PushDispatcher {
     store.saveMember(m);
     this.planDigest(memberId); // first, so nothing below can leave the slot due for ever
     const today = this.logic.dayKeyAt(now, phones.tz);
-    const stateDoc = this.host.getDoc(COLL.state, memberId);
+    const stateDoc = this.host.getDoc(COLL.state, memberId, memberId);
     const appDay = rec(stateDoc)?.lastForegroundDay;
     const fgDays = [m.lastFgAt === null ? null : this.logic.dayKeyAt(m.lastFgAt, phones.tz), typeof appDay === 'string' ? appDay : null];
     const lastForegroundDay = fgDays.filter((d): d is string => d !== null).sort().pop() ?? null;
-    const bottle = bottleOf(this.notices(), memberId, stateDoc, now);
+    const bottle = bottleOf(this.notices(memberId), memberId, stateDoc, now);
     const plan = decideDigest(this.logic, { ...(m.digest ?? NEW_DIGEST), lastForegroundDay }, {
       pushAvailable: phones.usable.length > 0,
       present: this.host.isForeground(memberId),
-      awayUntilMs: num(rec(this.host.getDoc(COLL.away, memberId))?.untilMs) ?? null,
-      tuckedIn: rec(rec(this.host.getDoc(COLL.days, today))?.tucked)?.[memberId] === true,
+      awayUntilMs: num(rec(this.host.getDoc(COLL.away, memberId, memberId))?.untilMs) ?? null,
+      tuckedIn: rec(rec(this.host.getDoc(COLL.days, today, memberId))?.tucked)?.[memberId] === true,
       nowMs: now,
       today,
       week: weekOf(today),
@@ -364,16 +452,17 @@ export class PushDispatcher {
 
   // ---- sending ---------------------------------------------------------------------------------------------
 
-  private notices(): PushNotice[] {
-    const extras = new Map(this.host.listDocs(COLL.extras).map((d) => [d.id, d.data]));
-    return this.host.listDocs(COLL.inbox).flatMap((d) => toNotice(d.id, d.data, extras.get(d.id)) ?? []);
+  /** Every bottle this member can read. */
+  private notices(memberId: string): PushNotice[] {
+    const extras = new Map(this.host.listDocs(COLL.extras, memberId).map((d) => [d.id, d.data]));
+    return this.host.listDocs(COLL.inbox, memberId).flatMap((d) => toNotice(d.id, d.data, extras.get(d.id)) ?? []);
   }
 
   /** The words and the headers, as they are at this moment. */
   private async compose(item: PushItem, memberId: string): Promise<{ payload: PushPayload; opts: SendOpts }> {
     const { payload, ttl, tag, urgency }: BuiltPush = buildPush(item, {
       origin: this.host.origin,
-      badge: badgeCount(this.notices(), memberId),
+      badge: badgeCount(this.notices(memberId), memberId),
       discreet: this.prefs(memberId).discreet,
       partnerName: this.host.members().find((m) => m.id !== memberId)?.name ?? '',
       sealedLine: this.logic.sealedLine,
@@ -387,7 +476,7 @@ export class PushDispatcher {
     const pushId = this.host.newId();
     const answers = await Promise.all(subs.map(async (sub) => ({ sub, ...(await this.deliver(sub, payload, opts)) })));
     const rang = answers.some((a) => ok(a.status));
-    if (rang) this.count(memberId, countOf(item));
+    if (rang) this.count(memberId, item);
     const about = {
       type: item.type, ...(item.type === 'bundle' ? { why: item.why } : {}),
       notices: noticesOf(item).map(({ id, at }) => ({ id, at })),
@@ -396,13 +485,15 @@ export class PushDispatcher {
       if (a.retryAt === null) continue;
       this.host.store.addRetry({
         id: `${pushId}.${a.sub.id}`, pushId, subId: a.sub.id, memberId, about, at: now, counted: rang,
-        notBefore: a.retryAt, tries: 1, expiresAt: now + opts.ttl * 1000,
+        notBefore: a.retryAt, tries: a.tried ? 1 : 0, expiresAt: now + opts.ttl * 1000,
       });
     }
     this.log(memberId, kindOf(item), 'push-now', reason, answers.map((a) => a.status));
   }
 
-  private count(memberId: string, c: PushCount): void {
+  private count(memberId: string, item: PushItem): void {
+    if (item.type === 'notice' && item.notice.cls === 'partner') this.host.store.rung(memberId, item.notice.id, this.host.now(), PUSH_CONFIG.partnerLimit.windowMs);
+    const c = countOf(item);
     if (c.touch + c.turn + c.system === 0) return;
     const stored = this.host.store.member(memberId);
     const m = this.memberToday(memberId, stored.tz ?? 'UTC');
@@ -420,9 +511,15 @@ export class PushDispatcher {
     try {
       return await this.post(sub, payload, opts);
     } catch (err) {
-      console.warn('push.send', err instanceof Error ? err.message : err);
-      return { status: 0, retryAt: null };
+      if (!this.stopped) console.warn('push.send', err instanceof Error ? err.message : err);
+      return { status: 0, retryAt: null, tried: true };
     }
+  }
+
+  /** Until when the push service behind this endpoint is left alone; null when it may be asked. */
+  private silentUntil(endpoint: string): number | null {
+    const until = this.silent.get(new URL(endpoint).host);
+    return until !== undefined && until > this.host.now() ? until : null;
   }
 
   private async noted(write: Promise<void>): Promise<void> {
@@ -432,10 +529,12 @@ export class PushDispatcher {
   /** The status table of 4.13. */
   private async post(sub: PushSubRow, payload: PushPayload, opts: SendOpts): Promise<Delivered> {
     const { subs, send } = this.host;
-    if (!send) return { status: 0, retryAt: null };
+    if (!send || this.stopped) return { status: 0, retryAt: null, tried: false };
+    const silentUntil = this.silentUntil(sub.endpoint);
+    if (silentUntil !== null) return { status: 0, retryAt: silentUntil, tried: false };
     let step = firstFit(payload);
     let res = await send(sub, fitPayload(payload, step), opts);
-    for (let i = 0; res.status === 413 && i < PUSH_CONFIG.payload.maxTrimRetries; i++) {
+    for (let i = 0; res.status === 413 && !this.stopped && i < PUSH_CONFIG.payload.maxTrimRetries; i++) {
       const next = nextTrim(payload, step);
       if (next === null) break;
       step = next;
@@ -446,48 +545,61 @@ export class PushDispatcher {
     const { retry } = PUSH_CONFIG;
     if (ok(status)) {
       await this.noted(subs.sent(sub.id, now));
-      return { status, retryAt: null };
+      return { status, retryAt: null, tried: true };
     }
     if (status === 404 || status === 410) {
       await this.noted(subs.drop(sub.id)); // the phone registers again on its next health check if it still wants to
-      return { status, retryAt: null };
+      return { status, retryAt: null, tried: true };
     }
     if (status === 429) {
       const wait = Math.min(Math.max(res.retryAfterMs ?? retry.defaultBackoffMs, retry.minBackoffMs), retry.maxBackoffMs);
       await this.noted(subs.backOff(sub.id, now + wait));
-      return { status, retryAt: now + wait };
+      return { status, retryAt: now + wait, tried: true };
     }
+    // One request that ran into its time limit is enough: the next ones to that service would only hold up the rest.
+    if (res.timedOut) this.silent.set(new URL(sub.endpoint).host, now + retry.serverErrorMs);
     // An outage says nothing about this phone, and neither does a push that is too big.
-    if (status === 0 || status >= 500) return { status, retryAt: now + retry.serverErrorMs };
-    if (status === 413) return { status, retryAt: null };
-    await this.noted(subs.failed(sub.id));
+    if (status === 0 || status >= 500) return { status, retryAt: now + retry.serverErrorMs, tried: true };
+    if (status === 413) return { status, retryAt: null, tried: true };
     if (status === UNUSABLE_KEYS || status === 400 || status === 401 || status === 403) console.warn('push.rejected', status);
-    return { status, retryAt: null };
+    // 401 and 403 are about the server's own key. Deleting phones over them would lose everyone to one wrong setting.
+    if (status !== 401 && status !== 403) await this.noted(subs.failed(sub.id));
+    return { status, retryAt: null, tried: true };
   }
 
-  private async retry({ id }: RetryRow): Promise<void> {
+  private async retry({ id, memberId }: RetryRow): Promise<void> {
     const { store, subs } = this.host;
     const now = this.host.now();
-    const due = store.dueRetries(now).find((r) => r.id === id);
+    const due = store.dueRetries(memberId, now).find((r) => r.id === id);
     if (!due) return;
     if (due.tries >= PUSH_CONFIG.retry.maxTries || now >= due.expiresAt || this.host.isForeground(due.memberId)) {
       store.takeRetry(id);
       return;
     }
     const sub = await subs.byId(due.subId);
+    const silentUntil = sub ? this.silentUntil(sub.endpoint) : null;
+    if (silentUntil !== null) {
+      store.postponeRetry(id, silentUntil); // not a try: nothing was sent
+      return;
+    }
     const r = store.takeRetry(id);
     if (!r || !sub || sub.member_id !== r.memberId) return;
     const item = this.stillWorth(r, sub.tz);
     if (!item) return;
+    if (item.type === 'notice' && this.overLimit(item.notice)) {
+      this.log(r.memberId, kindOf(item), 'inbox-only', 'hour-limit');
+      return;
+    }
     const { payload, opts } = await this.compose(item, r.memberId);
     const left = Math.max(1, Math.ceil((r.expiresAt - now) / 1000));
     const a = await this.deliver(sub, payload, { ...opts, ttl: Math.min(opts.ttl, left) });
     if (ok(a.status)) {
       for (const n of noticesOf(item)) store.dropHeld(n.id);
-      if (!r.counted) this.count(r.memberId, countOf(item));
+      if (!r.counted) this.count(r.memberId, item);
       store.countedPush(r.pushId);
-    } else if (a.retryAt !== null && r.tries + 1 < PUSH_CONFIG.retry.maxTries) {
-      store.addRetry({ ...r, notBefore: a.retryAt, tries: r.tries + 1 });
+    } else if (a.retryAt !== null) {
+      const tries = r.tries + (a.tried ? 1 : 0);
+      if (tries < PUSH_CONFIG.retry.maxTries) store.addRetry({ ...r, notBefore: a.retryAt, tries });
     }
     this.log(r.memberId, kindOf(item), 'push-now', 'retry', [a.status]);
   }
@@ -504,13 +616,13 @@ export class PushDispatcher {
       if (!prefs.classes.app || prefs.digestTime === null || (prefs.quietUntil ?? 0) > now) return null;
       if (hushed(now) && !hushed(r.at)) return null; // a time inside quiet hours is fine only when the member chose it
       if (about.type === 'farewell') return { type: 'farewell' };
-      const bottle = bottleOf(this.notices(), memberId, this.host.getDoc(COLL.state, memberId), now);
+      const bottle = bottleOf(this.notices(memberId), memberId, this.host.getDoc(COLL.state, memberId, memberId), now);
       return bottle.length > 0 ? { type: 'digest', bottle } : null;
     }
 
     const ready: PushNotice[] = [];
     for (const { id, at } of about.notices) {
-      const n = this.notice(id);
+      const n = this.notice(id, memberId);
       if (!PushDispatcher.open(n) || n.at !== at) continue; // settled, or sent again: the newer send has its own verdict
       const v = this.logic.route(n, calm, now);
       if (v.how === 'push-now') ready.push(n);

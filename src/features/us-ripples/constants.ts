@@ -29,6 +29,8 @@ export const PRUNE_BATCH = 50;
 export const FOR_YOU_ROWS = 6;
 export const ARRIVAL_GAP_MS = 600;
 export const SEEN_KEEP_MS = 14 * DAY;
+/** How long an answer to a drifted ripple can still be opened by the person who sent it. */
+export const ANSWER_VIEW_MS = DAY;
 export const POKE_MIN_GAP_MS = 250;
 
 // Good Tide

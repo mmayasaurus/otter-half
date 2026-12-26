@@ -17,9 +17,10 @@ import { PROLOGUE, S, say } from './strings';
 const LAST = PROLOGUE.length - 1;
 const SWIPE = 48;
 
-function Stage({ children }: { children?: ReactNode }) {
+/** `low` leaves room for the form below it. */
+function Stage({ low, children }: { low?: boolean; children?: ReactNode }) {
   return (
-    <div className="relative h-[clamp(14rem,40dvh,24rem)] overflow-hidden rounded-card shadow-card">
+    <div className={cx('relative overflow-hidden rounded-card shadow-card', low ? 'h-[clamp(11rem,24dvh,24rem)]' : 'h-[clamp(14rem,40dvh,24rem)]')}>
       <RegionBackdrop regionId="pebble-harbor" variant="scene" decorative />
       <div className="absolute inset-0 flex items-end justify-center gap-6 pb-5">{children}</div>
     </div>
@@ -100,7 +101,7 @@ function Prologue({ seen }: { seen: SeenApi }) {
         onPointerCancel={() => { touch.current = null; }}
         style={{ touchAction: 'pan-y' }}
       >
-        <Stage><div key={card} className="hub-rise flex items-end gap-6">{ART[card]}</div></Stage>
+        <Stage low={card === LAST}><div key={card} className="hub-rise flex items-end gap-6">{ART[card]}</div></Stage>
         <p key={card} aria-live="polite" className="hub-rise text-lg leading-relaxed">{PROLOGUE[card]}</p>
         {card === LAST && (
           <div className="hub-rise flex flex-col gap-4 rounded-card border border-dashed border-line-strong bg-surface p-4">
@@ -108,10 +109,13 @@ function Prologue({ seen }: { seen: SeenApi }) {
             {!campaign && (
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-bold text-ink-2">{S['roster.pace']}</p>
-                <SegmentedControl
-                  block label={S['roster.pace']} value={pace} onChange={setPace}
-                  options={(['daily', 'weekends'] as const).map((value) => ({ value, label: paceLabel(value) }))}
-                />
+                {/* wider than the text around it: both answers fit in full at 360 px */}
+                <div className="-mx-3">
+                  <SegmentedControl
+                    block label={S['roster.pace']} value={pace} onChange={setPace}
+                    options={(['daily', 'weekends'] as const).map((value) => ({ value, label: paceLabel(value) }))}
+                  />
+                </div>
                 <p className="text-sm leading-snug text-ink-2">{S['roster.pace.help']}</p>
               </div>
             )}

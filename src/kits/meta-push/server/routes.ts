@@ -5,22 +5,23 @@ import { PUSH_CONFIG } from './config';
 import { rec } from './notice';
 import type { SubStore } from './store';
 import type { PushSubRow } from './types';
-import { isUsableKey } from './crypto';
+import { isPair, isUsableKey } from './crypto';
 import type { VapidKeys } from './crypto';
 
-export interface Answer { status: 200 | 204 | 400 | 503; body?: Record<string, unknown>; headers?: Record<string, string> }
+export interface Answer { status: 200 | 204 | 400 | 401 | 503; body?: Record<string, unknown>; headers?: Record<string, string> }
 /** Who is asking, as the Worker's own auth() found out. */
 export interface PushCaller { spaceId: string; memberId: string; deviceId: string }
 
-/** The three VAPID settings, or null when any is missing or malformed: then there is simply no push. */
-export function readVapid(env: { VAPID_PUBLIC_KEY?: string; VAPID_PRIVATE_JWK?: string; VAPID_SUBJECT?: string }): VapidKeys | null {
+/** The three VAPID settings, or null when any is missing or malformed or the two keys are no pair: then there is simply no push. */
+export async function readVapid(env: { VAPID_PUBLIC_KEY?: string; VAPID_PRIVATE_JWK?: string; VAPID_SUBJECT?: string }): Promise<VapidKeys | null> {
   const point = fromB64u(env.VAPID_PUBLIC_KEY ?? '');
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_JWK || !env.VAPID_SUBJECT) return null;
   if (!point || point.length !== 65 || point[0] !== 4) return null;
   try {
     const jwk = rec(JSON.parse(env.VAPID_PRIVATE_JWK));
     if (typeof jwk?.d !== 'string' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string') return null;
-    return { publicKey: env.VAPID_PUBLIC_KEY, privateJwk: { kty: 'EC', crv: 'P-256', d: jwk.d, x: jwk.x, y: jwk.y }, subject: env.VAPID_SUBJECT };
+    const keys: VapidKeys = { publicKey: env.VAPID_PUBLIC_KEY, privateJwk: { kty: 'EC', crv: 'P-256', d: jwk.d, x: jwk.x, y: jwk.y }, subject: env.VAPID_SUBJECT };
+    return (await isPair(keys)) ? keys : null;
   } catch {
     return null;
   }
@@ -70,15 +71,16 @@ export function checkSubscription(input: unknown): Pick<PushSubRow, 'endpoint' |
   return { endpoint: b.endpoint, p256dh: keys.p256dh as string, auth: keys.auth as string, platform: b.platform, tz: zoneOr(b.tz) };
 }
 
-/** PUT /api/push/sub — then tell the member's Durable Object (onSubscriptionsChanged). */
+/** PUT /api/push/sub — after a 200 tell the member's Durable Object (onSubscriptionsChanged). */
 export async function putSubscription(caller: PushCaller, input: unknown, d: { subs: SubStore; now: number; newId(): string }): Promise<Answer> {
   const checked = checkSubscription(input);
   if (typeof checked === 'string') return bad(checked);
   if (!(await isUsableKey(checked.p256dh))) return bad('The p256dh key is not usable');
-  await d.subs.put({
+  const kept = await d.subs.put({
     ...checked, id: d.newId(), space_id: caller.spaceId, member_id: caller.memberId, device_id: caller.deviceId,
     created_at: d.now, updated_at: d.now, last_ok_at: null, fail_count: 0, backoff_until: null,
   });
+  if (!kept) return { status: 401, body: { error: { code: 'unauthorized', message: 'Sign in to continue' } } }; // signed out while this was on its way
   return { status: 200, body: { ok: true } };
 }
 

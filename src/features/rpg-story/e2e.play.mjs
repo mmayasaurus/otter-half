@@ -1,6 +1,6 @@
 // Scenes on two phones (spec section 10, item 20 a to f, and what a browser can show of 3, 4, 5, 15, 17 and 19).
 //   node scripts/play.mjs rpg-story     --theme dark --w 360 | --unpaired | --reduced-motion
-export const timeout = 900;
+export const timeout = 1200;
 
 const KIT = '/src/kits/rpg-save/index.ts';
 const SDK = '/src/core/sdk/index.ts';
@@ -283,6 +283,7 @@ export default async function ({ a, b, shot, step, expect, open, reload, log }) 
 
   // ----- d. the tie-up on two different days -------------------------------------------------------------------------
   let tieId;
+  let lateId;
   await step('d. A ties one end alone, and it is held', async () => {
     await bench(b);
     await bench(a);
@@ -396,5 +397,67 @@ export default async function ({ a, b, shot, step, expect, open, reload, log }) 
     await btn(b, 'Take this end: The lantern end').click();
     await both((p) => pullThrough(p, p.getByTestId('lit')));
     await both((p) => expect(p.getByTestId('tied')).toBeVisible({ timeout: 15_000 }));
+  });
+
+  // ----- a chapter that is on the chart, with something to work out at each end -----------------------------------------
+  await step('Fray takes the other end once the wait is over, and the chart lights', async () => {
+    await bench(b);
+    await bench(a);
+    await a.getByLabel('Any scene').fill('ch1-tieup');
+    await btn(a, 'Open it').click();
+    await expect(stage(a)).toBeVisible({ timeout: 15_000 });
+    lateId = runOf(a);
+    await readTo(a, a.getByTestId('tieup'));
+    await btn(a, 'Take this end: The shears').click();
+    await expect(a.getByTestId('ask')).toContainText('Take the tall ones first'); // nobody is there to call it across
+    await shot('ask', { only: 'a' });
+    await btn(a, /The small pale one/).click();
+    await expect(a.getByTestId('ask')).toBeVisible(); // a wrong one costs nothing
+    await btn(a, /The tall one touching/).click();
+    await pullThrough(a, a.getByTestId('ask'));
+    await btn(a, /The wide one shading/).click();
+    await pullThrough(a, a.getByTestId('held'));
+    await expect(btn(a, 'Fray takes the other end')).toHaveCount(0);
+    await btn(b, 'Let the wait pass').click();
+    await btn(a, 'Fray takes the other end').click({ timeout: 90_000 });
+    await expect(a.getByTestId('lit')).toBeVisible({ timeout: 15_000 });
+    await shot('chart-lighting', { only: 'a', settle: 2300 });
+    await expect(a.getByTestId('tied')).toBeVisible({ timeout: 15_000 });
+    await shot('chart-lit', { only: 'a', settle: 1500 });
+    await readTo(a, a.getByTestId('toast-card'));
+    await onward(a);
+  });
+  await step('B adds a late paw to it', async () => {
+    await open(b, `/r/${lateId}/again`);
+    const late = b.getByTestId('late');
+    await expect(late).toBeVisible({ timeout: 15_000 });
+    await fits(b);
+    await btn(b, 'Add your paw').click();
+    await pullThrough(b, b.getByTestId('ask'));
+    await shot('late', { only: 'b' });
+    await btn(b, /Put the shears down/).click();
+    await pullThrough(b, b.getByText('Your paw is on the rope now.'));
+    await expect(b.getByTestId('page-pull')).toContainText('Tansy held the notebook');
+  });
+  await step('a vote for two waits for B, and then goes on with Fray; B holds the Sway afterwards', async () => {
+    await bench(a);
+    await btn(a, 'Open fx0-vote').click();
+    await readTo(a, a.getByRole('radio', { name: 'Take the low rope' }));
+    await vote(a, 'Take the low rope');
+    const fray = btn(a, /with Fray/);
+    await expect(a.getByText(/Tansy/).last()).toBeVisible();
+    await a.waitForTimeout(1500);
+    await expect(fray).toHaveCount(0);
+    await shot('waiting', { only: 'a' });
+    await bench(b);
+    await btn(b, 'Let the wait pass').click();
+    await fray.click({ timeout: 90_000 });
+    await expect(a.getByTestId('result')).toHaveAttribute('data-how', 'alone');
+    await shot('alone', { only: 'a' });
+    await readTo(a, btn(a, 'I will try'));
+    await btn(a, 'I will try').click();
+    await btn(a, 'Roll').click();
+    await onward(a);
+    await expect(facts(b)).toContainText('Sway: mine', { timeout: 15_000 });
   });
 }

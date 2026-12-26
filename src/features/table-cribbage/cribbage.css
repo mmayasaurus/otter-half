@@ -1,0 +1,24 @@
+/* Small motions of the cribbage table. The app switches animations off under reduced motion. */
+@keyframes crib-roll { from { opacity: 0; transform: translateY(45%) scale(0.9); } }
+@keyframes crib-ebb { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes crib-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes crib-pop { from { opacity: 0; transform: scale(0.6); } 70% { transform: scale(1.06); } }
+@keyframes crib-wave { 40% { transform: translateY(-7px); } }
+@keyframes crib-away { 25%, 60% { transform: rotate(var(--crib-turn)) translateX(calc(var(--crib-turn) / 6deg * 2px)); } }
+@keyframes crib-bubble { from { opacity: 0; transform: translateY(6px) rotate(-8deg) scale(0.7); } 60% { transform: translateY(0) rotate(4deg) scale(1.06); } }
+
+.crib-roll { animation: crib-roll 220ms var(--ease-glide); }
+.crib-ebb { animation: crib-ebb 420ms ease-out both; }
+.crib-in { animation: crib-in 260ms var(--ease-glide) both; }
+.crib-pop { animation: crib-pop 260ms var(--ease-glide) both; }
+.crib-wave { animation: crib-wave 420ms ease-in-out both; }
+.crib-away { animation: crib-away 900ms ease-in-out both; }
+.crib-bubble { animation: crib-bubble 300ms var(--ease-glide) both; }
+
+/* the kit's "No cards" would peek out from under the cards of a new deal */
+.crib-dealing [data-tc-zone='opp'] span { visibility: hidden; }
+
+/* driftwood grain on the felt, in the colours of the theme */
+.crib-table {
+  background-image: repeating-linear-gradient(176deg, transparent 0 13px, color-mix(in oklab, var(--color-line) 45%, transparent) 13px 14px);
+}

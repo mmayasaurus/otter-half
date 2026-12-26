@@ -3,6 +3,7 @@
 export const timeout = 420;
 
 const SIZE = 8;
+const MARKED = ':is([data-tb-mark="hit"], [data-tb-mark="miss"])';
 const button = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' });
 const tap = (p, name) => button(p, name).click();
 const lobby = (p) => p.locator('[data-lobby]');
@@ -31,17 +32,40 @@ async function touch(p, cell) {
 }
 
 /** node scripts/play.mjs table-sea-battle --unpaired */
-async function alone({ a, shot, step, expect }) {
-  await step('alone: the game says what it needs, and practice works', async () => {
-    await expect(lobby(a)).toBeVisible();
+async function alone({ a, shot, step, expect, allowErrors, log }) {
+  allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to fetch/, /ERR_NETWORK/);
+  const thrown = chart(a, 'theirs').locator(MARKED);
+  await step('alone: practice is there, and the partner part says what it needs', async () => {
+    await expect(a.getByRole('radio', { name: 'Surge' })).toBeVisible();
     await shot('alone');
-    await a.getByRole('radio', { name: 'Surge' }).click();
-    await tap(a, 'Start');
-    await expect(face(a, 'anchor')).toBeVisible();
-    await tap(a, 'Drop anchor');
-    await expect(face(a, 'aim')).toBeVisible();
-    await shot('alone-practice');
   });
+  for (const level of ['Ripple', 'Swell', 'Surge']) {
+    await step(`alone, in flight mode: ${level} answers two volleys`, async () => {
+      if (await button(a, 'Start fresh').isVisible()) {
+        await tap(a, 'Start fresh');
+        await a.getByRole('dialog').getByRole('button', { name: 'Start fresh' }).click();
+      }
+      await a.getByRole('radio', { name: level }).click();
+      await tap(a, 'Start');
+      await expect(face(a, 'anchor')).toBeVisible();
+      await a.context().setOffline(true);
+      await tap(a, 'Drop anchor');
+      await expect(face(a, 'aim')).toBeVisible();
+      for (const [i, cells] of [[18, 28, 38], [9, 27, 45]].entries()) {
+        await a.waitForTimeout(260);
+        for (const cell of cells) await touch(a, cell);
+        const t = Date.now();
+        await button(a, /^Fire/).click();
+        await expect(thrown).toHaveCount(3 * (i + 1));
+        await expect(face(a, 'aim')).toBeVisible();
+        log(`${level}: my go again after ${Date.now() - t} ms`);
+      }
+      await shot(level.toLowerCase());
+      await a.context().setOffline(false);
+      await tap(a, 'Back');
+      await expect(button(a, 'Carry on')).toBeVisible();
+    });
+  }
 }
 
 export default async function (kit) {
@@ -72,6 +96,14 @@ export default async function (kit) {
   const fire = async (p) => {
     await expect(button(p, /^Fire/)).toBeEnabled();
     await button(p, /^Fire/).click();
+  };
+  /** What has landed on this phone's own waters, once the show is over and it is its go. */
+  const landed = async (p, count) => {
+    await expect(face(p, 'aim')).toBeVisible();
+    await p.getByRole('radio', { name: 'My waters' }).click();
+    await expect(chart(p, 'mine').locator(MARKED)).toHaveCount(count);
+    await p.getByRole('radio', { name: /waters/ }).first().click();
+    await expect(face(p, 'aim')).toBeVisible();
   };
   const settled = (p) => expect(p.locator('[data-fx]')).toHaveCount(0);
 
@@ -218,31 +250,40 @@ export default async function (kit) {
   await step('later: the pebbles land one by one on My waters, then it is my go', async () => {
     await two.evaluate(() => {
       const seen = (window.__seen = []);
+      const told = (window.__told = []);
       const note = () => {
         const el = document.querySelector('[data-waters]');
         const now = el ? `${el.dataset.waters}:${el.querySelectorAll('[data-tb-mark="hit"]').length}` : '';
         if (now && seen.at(-1) !== now) seen.push(now);
+        const line = document.querySelector('[data-caption]')?.textContent ?? '';
+        if (line && told.at(-1) !== line) told.push(line);
         requestAnimationFrame(note);
       };
       note();
     });
     await row(two).click();
-    await expect(marks(two, 'mine', 'hit').first()).toBeVisible();
+    await expect(chart(two, 'mine').or(face(two, 'aim'))).toBeVisible();
     await shot('incoming', two);
     await expect(face(two, 'aim')).toBeVisible();
-    const seen = await two.evaluate(() => window.__seen);
+    const { seen, told } = await two.evaluate(() => ({ seen: window.__seen, told: window.__told }));
     log(seen.join('  '));
     const steps = seen.filter((x) => x.startsWith('mine:')).map((x) => Number(x.slice(5)));
-    expect(steps.at(-1)).toBe(3);
-    expect(steps).toEqual([...steps].sort((x, y) => x - y));
+    if (steps.length) {
+      expect(steps).toEqual([0, 1, 2, 3].slice(4 - steps.length)); // nothing skipped, nothing twice
+      expect(steps.at(-1)).toBe(3);
+    } else {
+      // the shell waits a little over a second for the history, then tells the volley in words instead of showing it
+      log('NOT SHOWN: the history was too slow, so the shell told it in words');
+      expect(told.join(' ')).toContain('While you were away');
+    }
     expect(seen.at(-1)).toBe('theirs:0');
+    await landed(two, 3);
   });
 
   await step('a volley appears on the other phone while both are here', async () => {
     await aim(two, plans.get(two)[0]);
     await fire(two);
-    await expect(marks(one, 'mine', 'hit')).toHaveCount(3);
-    await expect(face(one, 'aim')).toBeVisible();
+    await landed(one, 3);
     await expect(marks(one, 'theirs', 'hit')).toHaveCount(3);
   });
 
@@ -355,7 +396,7 @@ export default async function (kit) {
     await shot('offline', now);
     await now.context().setOffline(false);
     await expect(now.locator('[data-waters="theirs"] :is([data-tb-mark="hit"], [data-tb-mark="miss"])')).toHaveCount(3);
-    await expect(rest.locator('[data-waters="mine"] :is([data-tb-mark="hit"], [data-tb-mark="miss"])')).toHaveCount(3);
+    await landed(rest, 3);
   });
 
   await step('Call it: both charts can be opened, boats and names and all', async () => {
@@ -403,21 +444,18 @@ export default async function (kit) {
     await expect(marks(a, 'theirs', 'hint')).toHaveCount(3);
     await aim(a, [18, 28, 38]);
     await shot('practice', a);
-    const incoming = a.locator('[data-waters="mine"] :is([data-tb-mark="hit"], [data-tb-mark="miss"])');
-    const had = await a.evaluate(() => 0).then(async () => {
-      await a.getByRole('radio', { name: 'My waters' }).click();
-      const n = await incoming.count();
-      await a.getByRole('radio', { name: /waters/ }).first().click();
-      return n;
-    });
+    // the Tide may have started
+    await a.getByRole('radio', { name: 'My waters' }).click();
+    const had = await chart(a, 'mine').locator(MARKED).count();
+    await a.getByRole('radio', { name: /waters/ }).first().click();
     await expect(marks(a, 'theirs', 'ghost')).toHaveCount(3);
     await fire(a);
-    await expect(incoming).toHaveCount(had + 3);
-    await expect(face(a, 'aim')).toBeVisible();
+    await expect(chart(a, 'theirs').locator(MARKED)).toHaveCount(3);
+    await landed(a, had + 3);
     await a.context().setOffline(false);
     await a.waitForTimeout(2500);
     await reload(a);
     await expect(face(a, 'aim')).toBeVisible();
-    await expect(a.locator('[data-waters="theirs"] :is([data-tb-mark="hit"], [data-tb-mark="miss"])')).toHaveCount(3);
+    await expect(chart(a, 'theirs').locator(MARKED)).toHaveCount(3);
   });
 }

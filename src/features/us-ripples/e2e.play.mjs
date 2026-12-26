@@ -64,6 +64,22 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await expect(forYou(b).getByText(`${nameA} misses you.`)).toHaveCount(0);
   });
 
+  await step('an answer from an offline phone to a ripple taken back meanwhile changes nothing', async () => {
+    allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket connection/, /Failed to load resource/);
+    await tile(a, 'Proud of you').click();
+    await expect(forYou(b).getByText(`${nameA} is proud of you.`)).toBeVisible();
+    await b.context().setOffline(true);
+    await button(a, 'Take back').click();
+    await expect(outThere(a).getByRole('button', { name: /^Proud of you/ })).toHaveCount(0);
+    await button(forYou(b).getByRole('listitem').filter({ hasText: 'is proud of you' }), 'Wave back').click();
+    await b.context().setOffline(false);
+    const proud = async () => (await ripples(a)).find((r) => r.data.kind === 'proud')?.data;
+    await expect.poll(async () => (await proud())?.answer?.kind, { timeout: 45_000 }).toBe('wave');
+    expect(await proud()).toMatchObject({ from: pair.a.memberId, to: pair.b.memberId, takenBack: expect.any(Number) });
+    await expect(outThere(a).getByRole('button', { name: /^Proud of you/ })).toHaveCount(0);
+    await expect(forYou(b).getByText(`${nameA} is proud of you.`)).toHaveCount(0);
+  });
+
   await step('B puts up a sky with everything on it; A sees all three', async () => {
     await tile(b, 'My sky').click();
     await button(b, /Drizzly/).click();
@@ -182,7 +198,6 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
   });
 
   await step('a win is celebrated at once, even with no signal', async () => {
-    allowErrors(/ERR_INTERNET_DISCONNECTED/, /WebSocket connection/, /Failed to load resource/);
     await goto(a, `${HOME}/win/new`);
     await a.getByLabel('What went right?').fill('I finally sent the letter.');
     await a.getByRole('radio', { name: /Dolphin/ }).click();
@@ -234,6 +249,8 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await shot('drifted', { only: 'b', settle: 900 });
     await button(forYou(b), 'Wave back').last().click();
     await expect.poll(async () => (await ripples(a)).find((r) => r.id === 'drift-2')?.data.answer?.kind).toBe('wave');
+    await goto(a, `${HOME}/ripple/drift-2`);
+    await expect(a.getByText(`${nameB} waved back.`)).toBeVisible();
     await reload(b);
     await expect(palette(b)).toBeVisible();
     await expect(b.getByText('While you were away', { exact: false })).toHaveCount(0);
@@ -251,6 +268,10 @@ export default async function ({ a, b, shot, step, expect, goto, reload, allowEr
     await expect(pad(a)).toHaveAttribute('aria-pressed', 'true');
     await pad(a).tap({ force: true });
     await expect(pad(a)).toHaveAttribute('aria-pressed', 'false');
+    for (const held of ['true', 'false']) {
+      await pad(a).evaluate((el) => el.click()); // what a screen reader does
+      await expect(pad(a)).toHaveAttribute('aria-pressed', held);
+    }
     await goto(a, `${HOME}/ripple/nothing-here`);
     await expect(a.getByText('This ripple has drifted off')).toBeVisible();
     await shot('drifted-off', { only: 'a' });

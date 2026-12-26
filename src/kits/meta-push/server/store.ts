@@ -72,6 +72,7 @@ const TABLES = [
      system INTEGER NOT NULL DEFAULT 0, last_turn_push_at INTEGER, last_fg_at INTEGER, digest_json TEXT, next_digest_at INTEGER, tz TEXT)`,
   `CREATE TABLE IF NOT EXISTS push_retry (id TEXT PRIMARY KEY, push_id TEXT NOT NULL, sub_id TEXT NOT NULL, member_id TEXT NOT NULL,
      about_json TEXT NOT NULL, at INTEGER NOT NULL, counted INTEGER NOT NULL, not_before INTEGER NOT NULL, tries INTEGER NOT NULL, expires_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS push_rung (member_id TEXT NOT NULL, notice_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (member_id, notice_id))`,
   `CREATE TABLE IF NOT EXISTS push_stall (work TEXT PRIMARY KEY, fails INTEGER NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS push_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, member_id TEXT NOT NULL, kind TEXT NOT NULL,
      how TEXT NOT NULL, reason TEXT NOT NULL, statuses TEXT)`,
@@ -84,8 +85,17 @@ const sn = (v: unknown): string | null => (v === null || v === undefined ? null 
 
 /** The Durable Object's own tables. Every method is synchronous, like the storage underneath. */
 export class PushStore {
-  constructor(private readonly sql: SqlLike) {
+  constructor(private sql: SqlLike) {
     for (const table of TABLES) sql.exec(table);
+  }
+
+  /** The Raft is being deleted: whoever still holds this store can neither read nor write any more. */
+  close(): void {
+    this.sql = {
+      exec() {
+        throw new Error('push has stopped');
+      },
+    };
   }
 
   private rows(query: string, ...b: SqlValue[]): Record<string, unknown>[] {
@@ -107,7 +117,7 @@ export class PushStore {
   addPending(noticeId: string, memberId: string, at: number, now: number): void {
     this.sql.exec(
       `INSERT INTO push_pending (notice_id, member_id, due_at, stage, since, sent_at, first_at) VALUES (?, ?, ?, 0, ?, ?, ?)
-       ON CONFLICT (notice_id) DO UPDATE SET sent_at = excluded.sent_at`,
+       ON CONFLICT (notice_id) DO UPDATE SET sent_at = excluded.sent_at, member_id = excluded.member_id`,
       noticeId, memberId, now + PUSH_CONFIG.settleMs, now, now, at,
     );
   }
@@ -126,8 +136,8 @@ export class PushStore {
       since: n(r.since), sentAt: n(r.sent_at), firstAt: n(r.first_at),
     };
   }
-  duePending(now: number): PendingRow[] {
-    return this.rows('SELECT * FROM push_pending WHERE due_at <= ? ORDER BY due_at, notice_id LIMIT 200', now).map(PushStore.pendingRow);
+  duePending(memberId: string, now: number): PendingRow[] {
+    return this.rows('SELECT * FROM push_pending WHERE member_id = ? AND due_at <= ? ORDER BY due_at, notice_id LIMIT 200', memberId, now).map(PushStore.pendingRow);
   }
   pending(noticeId: string): PendingRow | null {
     const r = this.rows('SELECT * FROM push_pending WHERE notice_id = ?', noticeId)[0];
@@ -144,9 +154,6 @@ export class PushStore {
        ON CONFLICT (notice_id) DO UPDATE SET release_at = excluded.release_at, reason = excluded.reason`,
       row.noticeId, row.memberId, row.releaseAt, row.reason, row.heldAt,
     );
-  }
-  dueHeldMembers(now: number): string[] {
-    return this.rows('SELECT DISTINCT member_id FROM push_held WHERE release_at <= ? ORDER BY member_id', now).map((r) => s(r.member_id));
   }
   dueHeld(memberId: string, now: number): HeldRow[] {
     return this.rows('SELECT * FROM push_held WHERE member_id = ? AND release_at <= ? ORDER BY held_at, notice_id', memberId, now).map((r) => ({
@@ -185,8 +192,22 @@ export class PushStore {
       m.memberId, m.day, m.touch, m.turn, m.system, m.lastTurnPushAt, m.lastFgAt, m.digest ? JSON.stringify(m.digest) : null, m.nextDigestAt, m.tz,
     );
   }
-  dueDigests(now: number): string[] {
-    return this.rows('SELECT member_id FROM push_member WHERE next_digest_at <= ? ORDER BY member_id', now).map((r) => s(r.member_id));
+  /** Everyone with something to do by now. */
+  dueMembers(now: number): string[] {
+    return this.rows(
+      `SELECT member_id FROM push_retry WHERE not_before <= ? UNION SELECT member_id FROM push_pending WHERE due_at <= ?
+       UNION SELECT member_id FROM push_held WHERE release_at <= ? UNION SELECT member_id FROM push_member WHERE next_digest_at <= ?`,
+      now, now, now, now,
+    ).map((r) => s(r.member_id));
+  }
+  /** A bottle of the partner rang. Remembered for as long as the limit looks back. */
+  rung(memberId: string, noticeId: string, now: number, windowMs: number): void {
+    this.sql.exec('INSERT OR REPLACE INTO push_rung (member_id, notice_id, at) VALUES (?, ?, ?)', memberId, noticeId, now);
+    this.sql.exec('DELETE FROM push_rung WHERE at <= ?', now - windowMs);
+  }
+  /** How many other bottles rang since then. One that is sent again and again, as a chat does, counts once. */
+  rungSince(memberId: string, noticeId: string, since: number): number {
+    return n(this.rows('SELECT COUNT(*) AS n FROM push_rung WHERE member_id = ? AND notice_id <> ? AND at > ?', memberId, noticeId, since)[0]?.n);
   }
 
   // ---- retries
@@ -203,8 +224,8 @@ export class PushStore {
       at: n(r.at), counted: n(r.counted) === 1, notBefore: n(r.not_before), tries: n(r.tries), expiresAt: n(r.expires_at),
     };
   }
-  dueRetries(now: number): RetryRow[] {
-    return this.rows('SELECT * FROM push_retry WHERE not_before <= ? ORDER BY not_before, id LIMIT 100', now).map(PushStore.retryRow);
+  dueRetries(memberId: string, now: number): RetryRow[] {
+    return this.rows('SELECT * FROM push_retry WHERE member_id = ? AND not_before <= ? ORDER BY not_before, id LIMIT 100', memberId, now).map(PushStore.retryRow);
   }
   /** Take a retry off its queue. Null when it went away meanwhile. */
   takeRetry(id: string): RetryRow | null {
@@ -251,7 +272,7 @@ export class PushStore {
     return nn(r?.at);
   }
   forgetMember(memberId: string): void {
-    for (const t of ['push_pending', 'push_held', 'push_member', 'push_retry', 'push_log']) this.sql.exec(`DELETE FROM ${t} WHERE member_id = ?`, memberId);
+    for (const t of ['push_pending', 'push_held', 'push_member', 'push_retry', 'push_rung', 'push_log']) this.sql.exec(`DELETE FROM ${t} WHERE member_id = ?`, memberId);
   }
 }
 
@@ -263,11 +284,12 @@ export interface D1Like {
 }
 
 export interface SubStore {
-  /** Every row of a member, newest first. */
+  /** Every phone of a member that is signed in, newest first. */
   of(spaceId: string, memberId: string): Promise<PushSubRow[]>;
+  /** Null as well when that phone was signed out. */
   byId(id: string): Promise<PushSubRow | null>;
-  /** Upsert by device; at most `maxSubsPerMember` rows survive per member. */
-  put(row: PushSubRow): Promise<void>;
+  /** Upsert by device; at most `maxSubsPerMember` rows survive per member. False, and nothing kept, when the device is signed out by now. */
+  put(row: PushSubRow): Promise<boolean>;
   sent(id: string, now: number): Promise<void>;
   /** The push service refused this row; it goes after `maxFails` refusals in a row. */
   failed(id: string): Promise<void>;
@@ -278,6 +300,9 @@ export interface SubStore {
   dropSpace(spaceId: string): Promise<void>;
 }
 
+/** A subscription is worth what its sign-in is worth: the Worker's own `devices` table decides, whatever else went wrong. */
+const SIGNED_IN = 'EXISTS (SELECT 1 FROM devices WHERE devices.token_hash = push_subscriptions.device_id)';
+
 /** The table is server/push_subscriptions.sql, applied as a D1 migration. */
 export function d1Subs(db: D1Like): SubStore {
   const run = async (q: string, ...v: SqlValue[]): Promise<void> => {
@@ -285,22 +310,27 @@ export function d1Subs(db: D1Like): SubStore {
   };
   const all = async (q: string, ...v: SqlValue[]): Promise<PushSubRow[]> => (await db.prepare(q).bind(...v).all()).results as PushSubRow[];
   const of: SubStore['of'] = (spaceId, memberId) =>
-    all('SELECT * FROM push_subscriptions WHERE space_id = ? AND member_id = ? ORDER BY updated_at DESC, id', spaceId, memberId);
+    all(`SELECT * FROM push_subscriptions WHERE space_id = ? AND member_id = ? AND ${SIGNED_IN} ORDER BY updated_at DESC, id`, spaceId, memberId);
   const drop: SubStore['drop'] = (id) => run('DELETE FROM push_subscriptions WHERE id = ?', id);
   return {
     of,
-    byId: async (id) => (await all('SELECT * FROM push_subscriptions WHERE id = ?', id))[0] ?? null,
+    byId: async (id) => (await all(`SELECT * FROM push_subscriptions WHERE id = ? AND ${SIGNED_IN}`, id))[0] ?? null,
     async put(r) {
-      await run('DELETE FROM push_subscriptions WHERE endpoint = ? AND device_id <> ?', r.endpoint, r.device_id);
-      await run(
+      // Each statement asks again whether the device is signed in: a sign-out may have overtaken this request.
+      const signedIn = 'EXISTS (SELECT 1 FROM devices WHERE token_hash = ?)';
+      await run(`DELETE FROM push_subscriptions WHERE endpoint = ? AND device_id <> ? AND ${signedIn}`, r.endpoint, r.device_id, r.device_id);
+      const kept = await all(
         `INSERT INTO push_subscriptions (id, space_id, member_id, device_id, endpoint, p256dh, auth, platform, tz, created_at, updated_at, last_ok_at, fail_count, backoff_until)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, NULL WHERE ${signedIn}
          ON CONFLICT (device_id) DO UPDATE SET space_id = excluded.space_id, member_id = excluded.member_id, endpoint = excluded.endpoint,
            p256dh = excluded.p256dh, auth = excluded.auth, platform = excluded.platform, tz = excluded.tz, updated_at = excluded.updated_at,
-           fail_count = 0, backoff_until = NULL`,
-        r.id, r.space_id, r.member_id, r.device_id, r.endpoint, r.p256dh, r.auth, r.platform, r.tz, r.created_at, r.updated_at,
+           fail_count = 0, backoff_until = NULL
+         RETURNING *`,
+        r.id, r.space_id, r.member_id, r.device_id, r.endpoint, r.p256dh, r.auth, r.platform, r.tz, r.created_at, r.updated_at, r.device_id,
       );
+      if (kept.length === 0) return false;
       for (const old of (await of(r.space_id, r.member_id)).slice(PUSH_CONFIG.maxSubsPerMember)) await drop(old.id);
+      return true;
     },
     sent: (id, now) => run('UPDATE push_subscriptions SET last_ok_at = ?, fail_count = 0, backoff_until = NULL WHERE id = ?', now, id),
     async failed(id) {

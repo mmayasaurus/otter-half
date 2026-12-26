@@ -9,7 +9,7 @@ import { useSeenMilestones } from '../hooks';
 import { aheadList, behindList, dueList } from '../milestoneView';
 import { CelebrationCard } from '../parts/CelebrationCard';
 import { AheadRow } from '../parts/MilestoneStrip';
-import { BESIDE, BESIDE_ROW, HOLDER } from '../parts/narrow';
+import { BESIDE, BESIDE_ROW, EVEN, HOLDER } from '../parts/narrow';
 import { MilestoneRow } from '../parts/rows';
 import { SinceSheet } from '../parts/SinceSheet';
 import { figure, plural, weekdayDate } from '../words';
@@ -46,28 +46,41 @@ function Lists({ since, focus }: { since: LocalDay; focus?: string }): ReactElem
   const [side, setSide] = useState<Side>(() => (focus && behind.some((m) => m.id === focus) ? 'behind' : 'ahead'));
   const top = useRef<HTMLDivElement>(null);
   const focused = useRef<HTMLDivElement>(null);
+  // Once, and only when the celebration card above (it needs the private seen marks) has taken its room. A milestone that
+  // is being celebrated scrolls just far enough to share the screen with its card.
+  const arrived = useRef(false);
+  const near = focus !== undefined && due.has(focus);
   useEffect(() => {
-    focused.current?.scrollIntoView({ block: 'center' });
-  }, []);
+    if (!seen.ready || arrived.current) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        arrived.current = true;
+        focused.current?.scrollIntoView({ block: near ? 'nearest' : 'center' });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [seen.ready, near]);
 
   const years = [...new Set(ahead.map((m) => m.day.slice(0, 4)))];
   const first = ahead[0];
-  const wrap = (id: string, row: ReactElement): ReactElement => <div key={id} ref={id === focus ? focused : undefined}>{row}</div>;
+  const wrap = (id: string, row: ReactElement): ReactElement => (
+    <div key={id} ref={id === focus ? focused : undefined} data-focus={id === focus || undefined} className={cx('scroll-my-6', id === focus && 'bg-tone-soft')}>{row}</div>
+  );
 
   return (
     <Screen
       title={T.title}
       headerExtra={<Tabs<Side> fit label={T.title} idPrefix="us-milestones" value={side} onChange={setSide} tabs={[{ value: 'ahead', label: T.ahead }, { value: 'behind', label: T.behind }]} />}
     >
-      <Stack gap={4} className={cx(HOLDER, 'pb-6')}>
+      <Stack gap={4} className={cx(HOLDER, EVEN, 'pb-6')}>
         <div ref={top}><CelebrationCard since={since} onCheer={() => undefined} /></div>
         {side === 'ahead' ? (
           <TabPanel idPrefix="us-milestones" value="ahead">
-            <Stack gap={5}>
+            <Stack gap={5} className={EVEN}>
               {years.map((year) => (
                 <Section key={year} title={<span className="nums text-base">{year}</span>}>
                   <Card padded={false} className="divide-y divide-line">
-                    {ahead.filter((m) => m.day.startsWith(year)).map((m) => wrap(m.id, <AheadRow m={m} since={since} today={today} dates={dates} highlight={m.id === focus} />))}
+                    {ahead.filter((m) => m.day.startsWith(year)).map((m) => wrap(m.id, <AheadRow m={m} since={since} today={today} dates={dates} />))}
                   </Card>
                 </Section>
               ))}
@@ -87,7 +100,6 @@ function Lists({ since, focus }: { since: LocalDay; focus?: string }): ReactElem
                       <MilestoneRow
                         className={BESIDE_ROW}
                         m={m}
-                        highlight={m.id === focus}
                         subtitle={`${weekdayDate(m.day, today)} · ${ago === 0 ? 'today' : `${figure(ago)} ${plural(ago, 'day')} ago`}`}
                       />
                       {toCelebrate ? <span className="pb-2 pr-4 @min-[15rem]:pb-0"><Chip size="sm" onClick={() => top.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })}>{COPY.card.celebrate}</Chip></span> : null}

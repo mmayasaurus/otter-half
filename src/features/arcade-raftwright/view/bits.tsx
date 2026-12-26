@@ -1,5 +1,5 @@
 // Pieces both boards share: the settings block, the info pills and the offline hint.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useConnection } from '@/core/sdk';
 import { useMySetting } from '@/core/services';
@@ -35,6 +35,7 @@ export function Pill({ tone = 'plain', children, testId }: { tone?: 'plain' | 'l
 
 /** How long to wait for a closing sheet to give its place in the history back. */
 const SHEET_GONE_MS = 600;
+const ONE_STEP_MS = 1500;
 
 /**
  * Back to wherever this screen was opened from; after a cold deep link, to the lobby. An open sheet (the pause sheet's
@@ -42,7 +43,11 @@ const SHEET_GONE_MS = 600;
  */
 export function useLeave(close?: () => void): () => void {
   const nav = useNav();
+  const last = useRef(-Infinity);
   return useCallback(() => {
+    // A double tap on "Leave" is one step back, not two.
+    if (performance.now() - last.current < ONE_STEP_MS) return;
+    last.current = performance.now();
     close?.();
     const until = performance.now() + SHEET_GONE_MS;
     const step = (): void => {

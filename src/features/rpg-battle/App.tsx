@@ -30,7 +30,7 @@ function Routes(): JSX.Element {
 
 export default function App(): JSX.Element {
   const nav = useNav();
-  if (Bench && nav.match('/bench')) return <Suspense fallback={<Screen title="Bench"><RpgNotice kind="loading" /></Screen>}><Bench /></Suspense>;
+  if (Bench && (nav.match('/bench') || nav.match('/bench/:look'))) return <Suspense fallback={<Screen title="Bench"><RpgNotice kind="loading" /></Screen>}><Bench /></Suspense>;
   return (
     <RpgUiProvider>
       <RpgGate whenNone={<RpgScreen title={say(T.titleUntangle)}><BackToHub /></RpgScreen>}><Routes /></RpgGate>

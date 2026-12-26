@@ -16,7 +16,7 @@ describe('content', () => {
     expect(copy.WASH_LINES).toHaveLength(8);
     expect(copy.HUNT_FOUND_LINES).toHaveLength(10);
     expect(copy.HUNT_SAFE_LINES).toHaveLength(8);
-    expect(copy.HUNT_RESULT_LINES).toHaveLength(6);
+    expect([...copy.HUNT_RESULT_LINES, ...copy.HUNT_CLOSE_LINES]).toHaveLength(6);
     expect(POOL_HOW_TO).toHaveLength(5);
     expect(HUNT_HOW_TO).toHaveLength(5);
   });

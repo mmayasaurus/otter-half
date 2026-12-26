@@ -70,6 +70,7 @@ export default async function ({ a, b, pair, shot, step, expect, open, goto }) {
     const empty = sets.find((s) => s.card === 0);
     await open(a, empty.route);
     expect(await fish(a)).toBe(0);
+    // A loads the page again within moments of the last seal: it must not get stuck on a card that is sealed.
     for (const p of [a, b]) {
       await open(p, empty.route);
       await expect(title(p)).toHaveText('All skipped. Plenty more in the sea.');

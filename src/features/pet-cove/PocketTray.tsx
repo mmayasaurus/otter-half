@@ -12,7 +12,7 @@ import { OtterAvatar } from '@/kits/pet-otter-kit';
 import { welcomeWaiting } from './first/firstRun';
 import { openWelcome } from './paddle';
 import { useCove } from './state';
-import { S } from './strings';
+import { S, withArticle } from './strings';
 import './scene/cove-scene.css';
 
 export interface Waiting { id: string; wrap: string; label: string }
@@ -132,7 +132,7 @@ function Parcel({ giftId, onClose }: { giftId: string; onClose(): void }): React
     setThanked(true);
     call('chirp');
     haptics.light();
-    notify.partner({ feature: 'pet-cove', kind: 'info', title: S.thanksTitle(myName, firstName), key: `pet-cove:thanks:${giftId}` })
+    notify.partner({ feature: 'pet-cove', kind: 'info', title: S.thanksTitle(myName), body: S.thanksBody(withArticle(firstName)), key: `pet-cove:thanks:${giftId}` })
       .then(() => toast(S.chirpSent, { tone: 'good' }), (error: unknown) => {
         console.warn('[pet-cove] the thank-you did not go through', error);
         setThanked(false);

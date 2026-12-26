@@ -54,8 +54,7 @@ export function kindDefaults(kind: KeyDateKind, people: People): KindDefaults {
 
 // ── The editor's draft ───────────────────────────────────────────────────────────────────────────────────
 
-export interface DateDraft {
-  id?: string;
+interface DateFields {
   kind: KeyDateKind;
   title: string;
   day: string;
@@ -63,41 +62,32 @@ export interface DateDraft {
   noYear: boolean;
   who: Who;
   emoji: string;
-  /** Fields set by hand in this sheet: choosing a kind leaves them alone. */
-  touched: ReadonlySet<'yearly' | 'who' | 'emoji'>;
+}
+export interface DateDraft extends DateFields {
+  id?: string;
 }
 
-export function newDraft(kind: KeyDateKind, people: People): DateDraft {
-  const { yearly, who, emoji } = kindDefaults(kind, people);
-  return { kind, title: '', day: '', yearly, noYear: false, who, emoji, touched: new Set() };
-}
+/**
+ * The fields set by hand in this editor, and nothing else. Everything the person did not touch is read from the date as
+ * it is now, so two people can change different things about one date at the same time.
+ */
+export type DateEdits = Partial<DateFields>;
 
-export function draftOf(d: KeyDate, people: People): DateDraft {
+/** What the editor shows: a new date with the defaults of its kind, or a stored one, with my edits on top. */
+export function draftOf(date: KeyDate | null, edits: DateEdits, people: People, startKind: KeyDateKind): DateDraft {
+  if (!date) {
+    const kind = edits.kind ?? startKind;
+    const { yearly, who, emoji } = kindDefaults(kind, people);
+    return { kind, title: '', day: '', yearly, noYear: false, who, emoji, ...edits };
+  }
   return {
-    id: d.id, kind: d.kind, title: d.title, day: d.day, yearly: d.yearly, noYear: d.noYear === true, who: d.who,
-    emoji: d.emoji ?? kindDefaults(d.kind, people).emoji,
-    // Everything on a saved date was chosen once already.
-    touched: new Set(['yearly', 'who', 'emoji']),
+    id: date.id, kind: date.kind, title: date.title, day: date.day, yearly: date.yearly, noYear: date.noYear === true, who: date.who,
+    emoji: date.emoji ?? kindDefaults(date.kind, people).emoji,
+    ...edits,
   };
-}
-
-export function touch(draft: DateDraft, patch: Partial<Pick<DateDraft, 'yearly' | 'who' | 'emoji'>>): DateDraft {
-  return { ...draft, ...patch, touched: new Set([...draft.touched, ...(Object.keys(patch) as ('yearly' | 'who' | 'emoji')[])]) };
 }
 
 export const canHideYear = (d: Pick<DateDraft, 'kind' | 'yearly'>): boolean => d.yearly && (d.kind === 'birthday' || d.kind === 'anniversary');
-
-export function withKind(draft: DateDraft, kind: KeyDateKind, people: People): DateDraft {
-  const d = kindDefaults(kind, people);
-  const keep = draft.touched;
-  return {
-    ...draft,
-    kind,
-    yearly: keep.has('yearly') ? draft.yearly : d.yearly,
-    who: keep.has('who') ? draft.who : d.who,
-    emoji: keep.has('emoji') ? draft.emoji : d.emoji,
-  };
-}
 
 /** Countdowns and visits look forward, when they are made. */
 export const looksForward = (d: Pick<DateDraft, 'id' | 'kind'>): boolean => !d.id && (d.kind === 'countdown' || d.kind === 'visit');
@@ -110,12 +100,24 @@ export function dayProblem(d: DateDraft, today: LocalDay): 'empty' | 'unreal' | 
 
 export const canSave = (d: DateDraft, today: LocalDay): boolean => d.title.trim().length > 0 && dayProblem(d, today) === null;
 
-export function inputOf(d: DateDraft): KeyDateInput {
-  return {
-    ...(d.id ? { id: d.id } : {}),
-    kind: d.kind, title: d.title.trim().slice(0, TITLE_MAX), day: d.day, yearly: d.yearly, who: d.who, emoji: d.emoji,
-    noYear: canHideYear(d) && d.noYear,
+/**
+ * What to hand to the kit, or null when a stored date would stay as it is. The kit wants every plain field; the ones I did
+ * not touch carry what is stored at this moment. The optional ones are left out unless something I did decides them.
+ */
+export function inputOf(d: DateDraft, date: KeyDate | null, edits: DateEdits): KeyDateInput | null {
+  const title = d.title.trim().slice(0, TITLE_MAX);
+  const noYear = canHideYear(d) && d.noYear;
+  const plain = { kind: d.kind, title, day: d.day, yearly: d.yearly, who: d.who };
+  if (!date) return { ...plain, emoji: d.emoji, noYear };
+  const input: KeyDateInput = {
+    id: date.id, ...plain,
+    ...(edits.emoji !== undefined && edits.emoji !== date.emoji ? { emoji: d.emoji } : {}),
+    ...(noYear !== (date.noYear === true) ? { noYear } : {}),
   };
+  const same = 'emoji' in input || 'noYear' in input
+    ? false
+    : title === date.title && d.kind === date.kind && d.day === date.day && d.yearly === date.yearly && d.who === date.who;
+  return same ? null : input;
 }
 
 /** A date of the same kind already on that month and day. */

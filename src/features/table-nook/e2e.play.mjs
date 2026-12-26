@@ -134,7 +134,7 @@ export default async function (kit) {
     await chips.getByRole('button', { name: /10 minutes/ }).click();
     await expect(tile(a, 'table-reversi')).toHaveCount(0);
     await expect(tile(a, FOUR)).toBeVisible();
-    await chips.getByRole('button', { name: 'Bluff' }).click();
+    await chips.getByRole('button', { name: 'Favourites' }).click(); // our only one, Reversi, takes longer
     await expect(a.getByText('Nothing on the shelf fits that')).toBeVisible();
     await shot('no-fit', { only: 'a' });
     await reload(a);
@@ -305,6 +305,7 @@ export default async function (kit) {
   });
 
   await step('a couple with history', async () => {
+    await open(b, '/'); // away from the passport, so the new stamps are news when it opens
     await a.evaluate(async ([m, partner, day]) => {
       const { db } = await import('/src/core/sdk/index.ts');
       const coll = 'table-core-kit.results';

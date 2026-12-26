@@ -128,7 +128,7 @@ export function FeatureTile({ id, size = 'md', onPress, badges: show = 'auto' }:
           {icon}
           {/* At large text the words of the wide tile move under the icon instead of breaking into syllables. */}
           <span className={cx(big ? 'min-w-[min(100%,8rem)] flex-1' : 'min-w-0', small && 'w-full')}>
-            <span className={cx('block leading-tight text-ink [overflow-wrap:anywhere]', small ? 'line-clamp-2 text-[0.8rem] font-bold' : 'font-display font-semibold', big ? 'pr-9 text-[1.2rem]' : !small && 'text-[1.02rem]')}>
+            <span className={cx('block leading-tight text-ink [overflow-wrap:anywhere]', small ? 'line-clamp-2 text-[0.8rem] font-bold' : 'font-display font-semibold', big ? 'pr-[min(2.25rem,36px)] text-[1.2rem]' : !small && 'text-[1.02rem]')}>
               {feature.title}
             </span>
             {!small && <span className={cx('mt-0.5 line-clamp-2 leading-snug text-ink-2', big ? 'text-[0.92rem]' : 'text-[0.82rem]')}>{feature.tagline}</span>}

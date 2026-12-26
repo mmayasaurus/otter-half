@@ -34,6 +34,8 @@ kind words. Spec: `docs/specs/pet/pet-pockets.md`.
 - A released rainy-day gift opens by itself once per device. After "Keep it for later" it waits in the tray.
 - Inbox notices are cleared when they turn up in the inbox, not once per id and mount: a notice travels behind the thing
   it announces, and a single early clear would leave it standing (`ui/useClearNotices.ts`, `ui/useReel.ts`).
+- Quiet water's four choices stand in two columns on a phone (`.pk-quiet`): the core control would cut their words
+  (`docs/requests/pet-pockets--segmented-four-long.md`).
 - The palette falls below five calls a row when large text needs the room.
 - `GiftReveal` gets `onUse` only when every item in the gift has an installed place to go.
 

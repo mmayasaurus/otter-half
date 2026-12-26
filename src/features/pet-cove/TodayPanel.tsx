@@ -14,7 +14,6 @@ import type { MorningKind } from './night';
 import { Tray } from './PocketTray';
 import type { Waiting } from './PocketTray';
 import { QuickActions } from './QuickActions';
-import { paddlePhase } from './quick';
 import { useCove } from './state';
 import { S } from './strings';
 
@@ -31,24 +30,24 @@ function Prompt({ icon, title, body, cta, onGo, onDismiss }: {
         </div>
       </div>
       <Row gap={2} className="mt-3 flex-wrap justify-end">
-        {onDismiss && <Button size="sm" variant="ghost" onClick={onDismiss}>{S.dismiss}</Button>}
-        <Button size="sm" onClick={onGo}>{cta}</Button>
+        {onDismiss && <Button variant="ghost" onClick={onDismiss}>{S.dismiss}</Button>}
+        <Button onClick={onGo}>{cta}</Button>
       </Row>
     </Card>
   );
 }
 
 /** At most one card, by priority. */
-function CardSlot({ morning, onMorningDone }: { morning: MorningKind | null; onMorningDone(): void }): ReactNode {
+function CardSlot({ morning, onMorningSeen, onMorningDone }: Pick<TodayPanelProps, 'morning' | 'onMorningSeen' | 'onMorningDone'>): ReactNode {
   const nav = useNav();
-  const { me, partner, cove, my, firstRun, clock, myName, patchMe } = useCove();
-  if (paddlePhase(firstRun, clock.at) === 'back') {
+  const { me, partner, cove, my, firstRun, trip, myName, patchMe } = useCove();
+  if (trip === 'first-back') {
     return <Prompt icon="🎁" title={S.cardBack} body={S.cardBackBody(myName)} cta={S.cardBackCta} onGo={() => nav.go('/back')} />;
   }
-  if (morning) return <MorningCard kind={morning} onDismiss={onMorningDone} />;
+  if (morning) return <MorningCard kind={morning} onSeen={onMorningSeen} onDismiss={onMorningDone} />;
   // Only until they arrive: afterwards the parcel is either found or a surprise of its own.
   if (firstRun.state !== 'skipped' && canLeaveWelcome(cove, me.id) && !cove?.welcome && !my?.dismissed?.giftPrompt) {
-    return <Prompt icon="🌿" title={S.cardGift} body={partner ? S.giftLead : S.cardGiftBody} cta={S.cardGiftCta} onGo={() => nav.go('/first/gift')}
+    return <Prompt icon="🌿" title={S.cardGift} body={partner ? S.cardGiftBodyTwo : S.cardGiftBody} cta={S.cardGiftCta} onGo={() => nav.go('/first/gift')}
       onDismiss={() => patchMe({ dismissed: { ...my?.dismissed, giftPrompt: true } })} />;
   }
   if (firstRun.state === 'skipped' && !my?.dismissed?.meetPrompt) {
@@ -82,7 +81,7 @@ function TodayBlock(): ReactNode {
         ? (
           <Card variant="flat" className="flex flex-wrap items-center justify-between gap-2 bg-surface-2">
             <p className="m-0 text-ink-2">{S.todayEmpty}</p>
-            {add && <Button size="sm" variant="ghost" onClick={() => nav.open(add.feature, add.sub)}>{S.todayAdd}</Button>}
+            {add && <Button size="sm" variant="ghost" className="-mx-3.5" onClick={() => nav.open(add.feature, add.sub)}>{S.todayAdd}</Button>}
           </Card>
         )
         : <TodayList compact max={5} showLanes onOpen={openItem} onResult={showCare} />}
@@ -135,17 +134,18 @@ function TogetherBlock(): ReactNode {
 export interface TodayPanelProps {
   waiting: Waiting[];
   morning: MorningKind | null;
+  onMorningSeen(kind: MorningKind): void;
   onMorningDone(): void;
   /** my otter has turned in for tonight */
   tucked: boolean;
 }
 
-export function TodayPanel({ waiting, morning, onMorningDone, tucked }: TodayPanelProps): ReactNode {
+export function TodayPanel({ waiting, morning, onMorningSeen, onMorningDone, tucked }: TodayPanelProps): ReactNode {
   const raft = useRaftUp();
   const [stillUp, setStillUp] = useState(false);
   return (
-    <div className="relative z-10 -mt-5 flex min-h-[40dvh] flex-col gap-6 rounded-t-[1.75rem] bg-bg px-4 pt-6 pb-10">
-      <CardSlot morning={morning} onMorningDone={onMorningDone} />
+    <div className="relative z-10 -mt-5 flex min-h-[40dvh] flex-col gap-6 [&>.oh-section]:mt-2 rounded-t-[1.75rem] bg-bg px-4 pt-6 pb-10">
+      <CardSlot morning={morning} onMorningSeen={onMorningSeen} onMorningDone={onMorningDone} />
       {tucked && (
         <div className="flex flex-col items-center gap-2 py-4 text-center" data-tucked="true">
           <p role="status" className="m-0 font-display text-xl text-balance text-ink">{raft.state === 'rafted' ? S.rafted : S.kelpWrapped}</p>

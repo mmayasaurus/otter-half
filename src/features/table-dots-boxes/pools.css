@@ -7,3 +7,7 @@
 .db-ring { opacity: 0; animation: db-ring calc(300ms * var(--db-pace, 1)) calc(180ms * var(--db-pace, 1)) ease-out backwards; }
 [data-still] .db-pop { animation: db-fade 150ms ease-out; }
 [data-still] .db-ring { animation: none; }
+
+/* The grid draws its own ring around a focused line. The app's outline would sit on the button, whose diamond clip
+   leaves only crumbs of it (docs/requests/table-dots-boxes--edge-focus.md). */
+[data-dots] button[data-tb-edge]:focus-visible { outline: none; }

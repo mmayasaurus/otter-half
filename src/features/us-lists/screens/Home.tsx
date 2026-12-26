@@ -187,11 +187,11 @@ function ListCard({ list, rows, first, last, onMove, onRemove }: {
               {flared && <Flag role="img" aria-label="Has a flare" className="size-4 shrink-0 fill-accent text-accent" />}
             </span>
             <span className="nums block text-sm font-bold text-ink-2">
-              {shopper && progress ? `${shopper.id === me.id ? 'You are' : `${shopper.name} is`} on a run · ${progress.got} of ${progress.total}` : tally(list, rows)}
+              {shopper && progress ? <>{shopper.id === me.id ? 'You are' : `${shopper.name} is`} on a run · <span className="whitespace-nowrap">{progress.got} of {progress.total}</span></> : tally(list, rows)}
             </span>
           </span>
           <SyncWave pending={list.pending || rows.some((r) => r.pending)} />
-          <PawDots ids={paws} />
+          {!active && <PawDots ids={paws} />}
         </button>
         <Menu
           label={`Options for ${data.title}`} icon={<EllipsisVertical />}

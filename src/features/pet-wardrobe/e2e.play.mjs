@@ -284,6 +284,14 @@ export default async function play({ a, b, shot, step, expect, open, reload, all
     await a.waitForTimeout(900);
     await expect.poll(() => at(a)).toBe('/f/pet-wardrobe/about');
     await shot('about', { only: 'a' });
+    await a.getByRole('heading', { name: 'Character', exact: true }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+    await a.waitForTimeout(400);
+    // the pinned tabs reach up to the header, so nothing shows through between them
+    expect(await a.evaluate(() => {
+      const top = document.querySelector('.wd-top');
+      const main = top.closest('main');
+      return Math.round(top.getBoundingClientRect().top - main.getBoundingClientRect().top);
+    })).toBeLessThanOrEqual(0);
     await down(a, 'about', ['Growing up', 'Character', 'The two of you', 'Bib']);
     await press(a, 'Choose a keepstone');
     await quietly(a);

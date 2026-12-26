@@ -60,6 +60,11 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await db.load(c);
     return db.list(c).map((d) => JSON.stringify({ id: d.id, data: d.data }));
   }, coll);
+  /** Rather Otter notes that a round was watched once it has settled everything else, a moment after the summary. */
+  const noted = (page, sid, memberId) => expect.poll(async () => {
+    const doc = (await docs(page, 'party-play-kit.sessions')).map((t) => JSON.parse(t)).find((d) => d.id === sid);
+    return Boolean(doc?.data.finishedAt && doc.data.watched?.[memberId]);
+  }, slow).toBe(true);
   const pathOf = (page) => new URL(page.url()).pathname;
 
   /** One dilemma, played on the screens of the game: which one I pick, which one I think you will pick, sealed. */
@@ -218,7 +223,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
   });
 
   await part('rounds A banks while B is away make one stack for B, and nothing for A', async () => {
-    await goto(b, '/');
+    await at(b);
     await b.context().setOffline(true);
     const rounds = [await bankDilemma(a), await bankDilemma(a)];
     const other = await bankKnowYou(a);
@@ -243,7 +248,8 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await expect(b.locator('[data-stage="RevealStage"][data-phase="settled"]')).toBeVisible(slow);
     await shot('stack-opens-the-round', { only: 'b' });
     await button(b, 'See the summary').click(); // finishes the round for both; A still has a reveal to watch
-    await expect(b.locator('[data-rewards]').first()).toBeVisible(slow); // the round is over
+    await expect(b.locator('[data-stage="SummaryCard"]')).toBeVisible(slow);
+    await noted(b, rounds[0], pair.b.memberId);
     await b.goBack(); // no reload: the stack has to notice by itself
     await expect(headline(b)).toHaveText('Two bubbles are waiting for you.', slow);
     await expect(headline(a)).toHaveText('One bubble is waiting for you.', slow);
@@ -252,7 +258,7 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await bubble(a, RATHER).click();
     await expect(a.locator('[data-stage="RevealStage"][data-phase="settled"]')).toBeVisible(slow);
     await button(a, 'See the summary').click();
-    await expect(a.locator('[data-rewards]').first()).toBeVisible(slow);
+    await noted(a, rounds[0], pair.a.memberId);
     await a.goBack();
     await expect(headline(a)).toHaveText(nothing, slow);
     for (const sid of [rounds[1], other]) {
@@ -353,8 +359,10 @@ export default async function ({ a, b, shot, step, expect, reload, open, goto, p
     await shot('keepsake-from-a-link', { only: 'b', settle: 600 });
     await b.keyboard.press('Escape');
     await expect(b).toHaveURL(/\/shelf$/, slow);
-    await open(b, '/shelf/i/nobody-knows');
-    await expect(b.getByText('That keepsake has drifted off.')).toBeVisible(slow);
+    await Promise.all([ // the toast may have come and gone by the time the page counts as settled
+      expect(b.getByText('That keepsake has drifted off.')).toBeVisible({ timeout: 60_000 }),
+      open(b, '/shelf/i/nobody-knows'),
+    ]);
     await expect(b).toHaveURL(/\/shelf$/, slow);
   });
 

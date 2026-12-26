@@ -154,7 +154,7 @@ export function Passport() {
 
   const count = Object.keys(stamps).length;
   return (
-    <div className="flex flex-col gap-6" ref={root}>
+    <div className="flex flex-col gap-6 [&>.oh-section]:mt-0" ref={root}>
       <Unread />
       <Cover count={count} of={hub.entries.length} />
       {count === 0 && reads === 'ready' && <p className="text-center font-display text-lg text-ink-2">{EMPTY.blankPassport}</p>}

@@ -1,4 +1,6 @@
 // Every piece of fixed interface copy for the Float (spec 6.7). Plain data and tiny formatters, no React.
+import type { CopyAllow } from '@/core/copy';
+import { FIRST_PADDLE_STORIES, NEIGHBOUR_WELCOME_NOTES, SCENE_CAPTIONS, TINY_THINGS } from './content';
 
 export const S = {
   title: 'The Float',
@@ -27,6 +29,7 @@ export const S = {
   cardBackCta: 'See what came home',
   cardGift: 'Leave something for your partner',
   cardGiftBody: 'A keepsake by the kelp, waiting for the day they arrive.',
+  cardGiftBodyTwo: 'A small keepsake and a note, tucked in by the kelp.',
   cardGiftCta: 'Pick a keepsake',
   cardMeet: (name: string) => `Meet ${name} properly`,
   cardMeetBody: 'About a minute. One tiny thing, one first paddle.',
@@ -110,7 +113,8 @@ export const S = {
   chirpSent: 'Chirp sent',
   giftOffline: 'This one needs a signal to untie. It keeps.',
   giftGone: 'Nothing waiting under that ribbon just now.',
-  thanksTitle: (otter: string, item: string) => `${otter} sent a happy chirp about the ${item}`,
+  thanksTitle: (otter: string) => `A happy chirp from ${otter}`,
+  thanksBody: (find: string) => `All about ${find}.`,
   welcomeTitle: 'A welcome parcel',
 
   // ---- evening and morning (3.6) -------------------------------------------------------------------------
@@ -134,6 +138,9 @@ export const S = {
   mapEmptyBody: 'More of the Cove is on its way down the tide.',
   mapNew: 'new',
   mapBackToFloat: 'Back to the Float',
+  partTitle: 'This part needs a signal the first time',
+  partBody: 'The Float itself is all here. This will open once the phone is back in range.',
+  partAgain: 'Try again',
 
   // ---- settings (3.8) ------------------------------------------------------------------------------------
   setTitle: 'Cove settings',
@@ -178,6 +185,7 @@ export const S = {
   ltSwitch: 'Low Tide',
   ltHowLong: 'How long',
   ltUntilISay: 'Until I say',
+  ltUntil: (day: string) => `Resting until the end of ${day}.`,
   ltToday: 'Just today',
   lt3: '3 days',
   ltWeek: 'A week',
@@ -264,7 +272,7 @@ export const S = {
 /** "a Smooth Pebble" / "an Echo Shell" — how a find reads in the middle of a sentence. */
 export function withArticle(name: string): string {
   const n = name.trim();
-  if (/^(the|a|an|some)\s/i.test(n)) return n.charAt(0).toLowerCase() + n.slice(1);
+  if (/^(the|a|an|some|half)\s/i.test(n)) return n.charAt(0).toLowerCase() + n.slice(1);
   return `${/^[aeiou]/i.test(n) ? 'an' : 'a'} ${n}`;
 }
 
@@ -283,3 +291,36 @@ export const BANNED_WORDS = [
   'streak', 'missed', 'failed', 'lapsed', 'forgot', 'overdue', 'lonely', 'sad otter', 'come back', 'should',
   'must', 'pet',
 ];
+
+/** Read in the feed or in an inbox, where stricter rules hold than on a screen: `feed.*` and `notice.*` below. */
+const KEYS: Record<string, string> = {
+  feedFounded: 'feed.founded', feedArrived: 'feed.arrived', feedPaddle: 'feed.paddle',
+  waveTitle: 'notice.wave.title', thanksTitle: 'notice.thanks.title', pearlModeTitle: 'notice.pearlMode.title',
+};
+
+function flat(key: string, value: unknown): [string, string][] {
+  if (typeof value === 'string') return [[key, value]];
+  if (typeof value === 'function') return flat(key, (value as (...names: string[]) => unknown)('{name}', '{other}'));
+  return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => flat(`${key}.${k}`, v));
+}
+
+/** All copy and written content as one flat record. Only the repository's copy lint reads it (src/kits/meta-voice). */
+export const STRINGS: Record<string, string> = /* @__PURE__ */ (() => Object.fromEntries([
+  ...Object.entries(S).flatMap(([k, v]) => flat(KEYS[k] ?? `ui.${k}`, v)),
+  ...flat('tiny', TINY_THINGS.map((t) => ({ title: t.title, instruction: t.instruction, note: t.note ?? '' }))),
+  ...flat('scene', SCENE_CAPTIONS.map((c) => c.text)),
+  ...flat('neighbour', NEIGHBOUR_WELCOME_NOTES),
+  // {they} is a token of the otter kit's pronounFill, which also sees to the verbs; the lint knows only {name}.
+  ...flat('story', FIRST_PADDLE_STORIES.map((beats) => beats.map((b) => b.replaceAll('{they}', '{name}')))),
+]))();
+
+const PLANKS = 'The raft here is the wooden one the otters lie on (spec 6.7), not the shared space.';
+export const COPY_ALLOW: CopyAllow = {
+  'scene.15': { rules: ['countdown'], why: 'It says that nobody is in a hurry.' },
+  'ui.rowWhere': { rules: ['surveillance'], why: "Where the otter is in its own story, as its owner's phone shares it; never the person." },
+  'ui.capSpare': { rules: ['glossary'], why: PLANKS },
+  'ui.mornRafted': { rules: ['glossary'], why: PLANKS },
+  'ui.plankLabel': { rules: ['glossary'], why: PLANKS },
+  'ui.plankMine': { rules: ['glossary'], why: PLANKS },
+  'ui.plankTheirs': { rules: ['glossary'], why: PLANKS },
+};

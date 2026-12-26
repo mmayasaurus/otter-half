@@ -3,10 +3,11 @@
 // starting over a saved board, the Open Sea, a Tide 15 challenge and the free dip after it, and a board that came back late.
 import { clearLevel, docsOf, peek } from './e2e.play.mjs';
 
-export const timeout = 600;
+export const timeout = 880;
 export const allowErrors = [/ERR_INTERNET_DISCONNECTED/, /WebSocket/, /Failed to load resource/];
 
 const ID = 'arcade-seaglass-voyage';
+const FUN = 'Dip again, just for fun';
 const path = (page) => new URL(page.url()).pathname.replace(`/f/${ID}`, '') || '/';
 
 export default async function more({ a, b, pair, shot, step, expect, open }) {
@@ -106,7 +107,8 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await shot('open-sea');
   });
 
-  await step('a Tide 15 challenge gives B the same board, survives a reload, and counts once', async () => {
+  let challenge;
+  await step('a finished dip offers one more just for fun, on a board and at an address of its own', async () => {
     await open(a, '/tide');
     await expect(a.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
     await a.evaluate(() => window.__sgv.autoplay());
@@ -114,7 +116,46 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await a.getByTestId('ak-challenge').click();
     await a.getByTestId('ak-send').click();
     await expect.poll(async () => (await docsOf(b, pair.b.token, 'arcade-kit.challenges')).length).toBe(1);
-    const [challenge] = await docsOf(b, pair.b.token, 'arcade-kit.challenges');
+    [challenge] = await docsOf(b, pair.b.token, 'arcade-kit.challenges');
+    await open(a, `/?challenge=${challenge.id}`);
+    await expect(a.getByTestId('ak-notice')).toBeVisible({ timeout: 20_000 });
+    await expect(a.getByRole('button', { name: 'Back', exact: true })).toHaveCount(1);
+    await shot('challenge-sent', { only: 'a' });
+    await a.getByRole('button', { name: FUN }).click();
+    await expect(a.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(path(a)).toBe('/tide');
+    expect(await peek(a)).toMatchObject({ movesLeft: 15, score: 0 });
+  });
+
+  await step('a free dip is kept without a warning, and a new one asks before replacing it', async () => {
+    for (let i = 0; i < 4; i++) await a.evaluate(() => window.__sgv.nudge());
+    const kept = await peek(a);
+    expect(kept.movesLeft).toBe(11);
+    await a.waitForTimeout(10_000);                       // past the shell's "too short to ask about"
+    await a.getByTestId('ak-pause').click();
+    await a.getByText('Leave', { exact: true }).click();
+    await expect(a.getByTestId('ak-lobby')).toBeVisible();
+    await open(a, '/tide');
+    await expect(a.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(await peek(a)).toEqual(kept);
+
+    const again = async () => {
+      await open(a, `/?challenge=${challenge.id}`);
+      await a.getByRole('button', { name: FUN }).click({ timeout: 20_000 });
+      await expect(a.getByText('A new board replaces the Tide 15 you left with 11 moves to go.')).toBeVisible();
+    };
+    await again();
+    await shot('tide-replace', { only: 'a' });
+    await a.getByRole('button', { name: 'Back to that one' }).click();
+    await expect(a.getByTestId('sgv-tide')).toBeVisible();
+    expect(await peek(a)).toEqual(kept);
+    await again();
+    await a.getByRole('button', { name: 'New board' }).click();
+    await expect(a.getByTestId('sgv-tide')).toBeVisible();
+    expect(await peek(a)).toMatchObject({ movesLeft: 15, score: 0 });
+  });
+
+  await step('a Tide 15 challenge gives B the same board, survives a reload, and counts once', async () => {
     await open(b, `/?challenge=${challenge.id}`);
     await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
     await expect(b.getByText('Same board for you both')).toBeVisible();
@@ -130,45 +171,14 @@ export default async function more({ a, b, pair, shot, step, expect, open }) {
     await b.evaluate(() => window.__sgv.autoplay());
     await expect(b.getByTestId('ak-results')).toBeVisible({ timeout: 20_000 });
     await shot('challenge-results', { only: 'b', settle: 1500 });
-    // The finished challenge says so, under one header, and a free board opens from there at an address of its own.
+    await b.getByTestId('ak-retry').click();
+    await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
+    expect(path(b)).toBe('/tide');
+    expect(new URL(b.url()).search).toBe('');
+    expect(await peek(b)).toMatchObject({ movesLeft: 15, score: 0 });
     await open(b, `/?challenge=${challenge.id}`);
     await expect(b.getByTestId('ak-notice')).toBeVisible({ timeout: 20_000 });
     await expect(b.getByTestId('sgv-tide')).toBeHidden();
-    await expect(b.getByRole('button', { name: 'Back', exact: true })).toHaveCount(1);
-    await shot('challenge-done', { only: 'b' });
-    await b.getByRole('button', { name: 'Dip again, just for fun' }).click();
-    await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
-    expect(path(b)).toBe('/tide');
-    expect(await peek(b)).toMatchObject({ movesLeft: 15, score: 0 });
-  });
-
-  await step('a free dip is kept without a warning, and a new one asks before replacing it', async () => {
-    for (let i = 0; i < 4; i++) await b.evaluate(() => window.__sgv.nudge());
-    const kept = await peek(b);
-    expect(kept.movesLeft).toBe(11);
-    await b.waitForTimeout(10_000);                       // past the shell's "too short to ask about"
-    await b.getByTestId('ak-pause').click();
-    await b.getByText('Leave', { exact: true }).click();
-    await expect(b.getByTestId('ak-lobby')).toBeVisible();
-    await open(b, '/tide');
-    await expect(b.getByTestId('sgv-tide')).toBeVisible({ timeout: 20_000 });
-    expect(await peek(b)).toEqual(kept);
-
-    const [challenge] = await docsOf(b, pair.b.token, 'arcade-kit.challenges');
-    const again = async () => {
-      await open(b, `/?challenge=${challenge.id}`);
-      await b.getByRole('button', { name: 'Dip again, just for fun' }).click({ timeout: 20_000 });
-      await expect(b.getByText('A new board replaces the Tide 15 you left with 11 moves to go.')).toBeVisible();
-    };
-    await again();
-    await shot('tide-replace', { only: 'b' });
-    await b.getByRole('button', { name: 'Back to that one' }).click();
-    await expect(b.getByTestId('sgv-tide')).toBeVisible();
-    expect(await peek(b)).toEqual(kept);
-    await again();
-    await b.getByRole('button', { name: 'New board' }).click();
-    await expect(b.getByTestId('sgv-tide')).toBeVisible();
-    expect(await peek(b)).toMatchObject({ movesLeft: 15, score: 0 });
   });
 
   await step('a board that came back never overwrites newer moves without asking, and the goals wait for the glass', async () => {

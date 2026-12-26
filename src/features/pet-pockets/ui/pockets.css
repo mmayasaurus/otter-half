@@ -27,6 +27,19 @@
 /* Five calls to a row, fewer once large text needs the room. */
 .pk-calls { grid-template-columns: repeat(auto-fit, minmax(max(3.4rem, calc((100% - 1.5rem) / 5 - 0.5px)), 1fr)); }
 
+/* Four choices with long words: two columns on a phone, or "Until tomorrow" and "Until I say" lose their ends. The core
+   control wraps four options only below 13rem (docs/requests/pet-pockets--segmented-four-long.md). */
+@container oh-seg (max-width: 28rem) {
+  .pk-quiet .oh-seg__row {
+    --seg-wrapped: var(--oh-key);
+    --seg-wrapped-shadow: var(--seg-key-shadow);
+    --seg-thumb: none;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 0.5rem;
+  }
+}
+
 /* A torn ticket: notches punched into both short sides, and a perforation. */
 .pk-ticket {
   --notch: 9px;

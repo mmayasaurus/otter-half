@@ -5,11 +5,11 @@ import { Clock3, Settings2, Trophy } from 'lucide-react';
 import { haptics, pulse, sfx, shake, useReducedMotion } from '@/core/fx';
 import { useNav } from '@/core/nav';
 import { getPref, usePref } from '@/core/prefs';
-import { useChannel, useConnection, usePresence } from '@/core/sdk';
+import { now, useChannel, useConnection, usePresence } from '@/core/sdk';
 import { useSpaceSetting } from '@/core/services';
 import { Button, IconButton, PartnerGate, Screen, Sheet, Skeleton, toast } from '@/core/ui';
 import { SkyGlyph, SyncWave, useSky } from '@/kits/us-common-kit';
-import { noteKey, pruneOnce, sendRipple, takeBack, waveAtBundle, type SendWhat } from './actions';
+import { canSend, noteKey, pruneOnce, sendRipple, takeBack, waveAtBundle, type SendWhat } from './actions';
 import { answerScene, cheerScene, pokeScene, sendScene, soloScene, type Scene } from './anims';
 import { ANSWERS, COPY, RIPPLES, fill } from './catalog';
 import { COLL, LIVE_CHANNEL, POKE_MIN_GAP_MS, PREF_ARRIVAL_SOUND, PREF_VISITED, TAKE_BACK_TOAST_MS, hoursSettingKey } from './constants';
@@ -21,7 +21,7 @@ import { Palette } from './Palette';
 import { PartnerSky } from './PartnerSky';
 import { PondStrip } from './PondStrip';
 import { askForWords, statusLine } from './RippleCard';
-import { canTakeBack, forYouRows, phaseOf, sentOnWater, type Arrival } from './ripples';
+import { canTakeBack, forYouRows, phaseOf, sentOnWater, visibleTo, type Arrival } from './ripples';
 import { SettingsSheet } from './SettingsSheet';
 import { asksForQuiet, awayActive } from './sky';
 import { SkySheet } from './SkySheet';
@@ -87,10 +87,11 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
         return perform(soloScene('wave', 'right'), volume);
       }
       case 'answer': {
-        const answer = ripples.get(a.id)?.data.answer;
+        const r = ripples.get(a.id)?.data;
+        const answer = r?.answer;
         if (!answer) return;
         const text = fill(ANSWERS[answer.kind].sender, { name });
-        note({ id: a.id, text, link: `/ripple/${encodeURIComponent(a.id)}` });
+        note({ id: a.id, text, ...(visibleTo(r, me.id, now()) ? { link: `/ripple/${encodeURIComponent(a.id)}` } : {}) });
         announce(text);
         return perform(answerScene(answer.kind, 'right'), volume);
       }
@@ -152,6 +153,12 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
     sentTimer.current = setTimeout(() => setSent(null), TAKE_BACK_TOAST_MS);
   }, []);
 
+  /** Says that this tile is resting. */
+  const rest = (el?: HTMLElement): void => {
+    haptics.tap();
+    pulse(el);
+    toast(COPY.cooldown, { key: 'us-ripples.pace' });
+  };
   const release = (what: SendWhat, el?: HTMLElement): boolean => {
     const result = sendRipple(raft, what, { partnerSky, partnerTz: partner ? profile.places[partner.id]?.tz : undefined, partnerHours });
     if (!result.ok) {
@@ -159,14 +166,11 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
         setGate(true);
         return false;
       }
-      haptics.tap();
       if ('kind' in result) {
+        haptics.tap();
         shake(el, { intensity: 3 });
         toast(result.kind === 'morning' ? COPY.morningDup : COPY.nightDup, { key: 'us-ripples.pace' });
-      } else {
-        pulse(el);
-        toast(COPY.cooldown, { key: 'us-ripples.pace' });
-      }
+      } else rest(el);
       return false;
     }
     const { ripple, id } = result;
@@ -213,12 +217,14 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
             onWords={() => {
               if (!sentRow) return;
               setSent(null);
-              void askForWords(sentRow.id, sentRow.data.note);
+              void askForWords(me.id, sentRow.id, sentRow.data.note);
             }}
           />
-          <div className="grid grid-cols-[1fr_1.25fr] gap-2">
-            <Button icon="🐾" onClick={() => nav.go('/squeeze')}>Squeeze</Button>
-            <Button variant="accent" icon="🏆" onClick={() => nav.go('/win/new')}>Share a win</Button>
+          <div className="@container">
+            <div className="grid gap-2 @min-[17rem]:grid-cols-[1fr_1.25fr]">
+              <Button icon="🐾" onClick={() => nav.go('/squeeze')}>Squeeze</Button>
+              <Button variant="accent" icon="🏆" onClick={() => nav.go('/win/new')}>Share a win</Button>
+            </div>
           </div>
         </div>
       )}
@@ -249,7 +255,7 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
             onDropNote={(id) => setNotes((prev) => prev.filter((n) => n.id !== id))}
             onWaveBundle={() => {
               if (!bundle?.rows[0]) return;
-              waveAtBundle(raft, bundle.rows[0]);
+              waveAtBundle(raft, bundle.rows);
               setBundle({ ...bundle, waved: true });
               perform(answerScene('wave', 'left'));
             }}
@@ -275,7 +281,7 @@ export function Pond({ sheet }: { sheet: PondSheet }): ReactElement {
       <p className="sr-only" aria-live="polite">{said}</p>
       <Sheet open={gate} onClose={() => setGate(false)} label="Invite your partner"><PartnerGate>{null}</PartnerGate></Sheet>
       {sheet?.name === 'look' && !partner ? <LookGate /> : null}
-      {sheet?.name === 'look' && partner ? <LookSheet onSend={(photo, words) => release({ kind: 'look', photo, note: words })} online={online} /> : null}
+      {sheet?.name === 'look' && partner ? <LookSheet ready={() => canSend(me, { kind: 'look' }) || (rest(), false)} onSend={(photo, words) => release({ kind: 'look', photo, note: words })} online={online} /> : null}
       {sheet?.name === 'sky' ? <SkySheet current={mySky} /> : null}
       {sheet?.name === 'settings' ? <SettingsSheet custom={custom} /> : null}
       {sheet?.name === 'custom' ? <CustomSheet key={sheet.slot} slot={sheet.slot} current={custom[sheet.slot]} loading={customRows.loading} /> : null}

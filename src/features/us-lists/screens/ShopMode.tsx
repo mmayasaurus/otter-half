@@ -276,7 +276,7 @@ function Tile({ row, onToggle, call, fresh, paws }: { row: ItemRow; onToggle(): 
       )}
       <span className={cx('block transition-opacity', data.done && 'opacity-45')}>
         <span className={cx('line-clamp-3 font-display text-lg leading-tight font-semibold break-words text-ink', data.done && 'line-through')}>{nice(data.title)}</span>
-        {data.note && <span className="block truncate text-sm font-semibold text-ink-2">{data.note}</span>}
+        {data.note && <span className="line-clamp-2 text-sm break-words font-semibold text-ink-2">{data.note}</span>}
       </span>
       <span className={cx('mt-2 flex items-center gap-1.5 transition-opacity', data.done && 'opacity-45')}>
         {qty && <span className="nums rounded-pill bg-surface-2 px-2 py-0.5 text-sm font-extrabold text-ink">{qty}</span>}

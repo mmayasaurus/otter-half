@@ -1,27 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import type { KeyDate } from '@/kits/us-common-kit';
+import type { KeyDate, KeyDateKind } from '@/kits/us-common-kit';
 import {
-  activeCount, canSave, countdownLabel, dateSubline, dayProblem, draftOf, groupDates, inputOf, kindOrder, newDraft, nextVisit, stripDates, touch, twinOf, withKind,
+  activeCount, canSave, countdownLabel, dateSubline, dayProblem, draftOf, groupDates, inputOf, kindOrder, nextVisit, stripDates, twinOf, type DateEdits, type People,
 } from './keyDateView';
 
 const TODAY = '2026-12-25';
 const people = { me: 'a', partner: 'b', partnerName: 'Sam' };
 const date = (id: string, day: string, patch: Partial<KeyDate> = {}): KeyDate => ({ id, kind: 'countdown', title: id, day, yearly: false, who: 'both', createdBy: 'a', ...patch });
 
+const fresh = (kind: KeyDateKind, edits: DateEdits = {}, who = people as People) => draftOf(null, edits, who, kind);
+
 describe('choosing a kind', () => {
   it('applies the defaults of each', () => {
-    expect(newDraft('anniversary', people)).toMatchObject({ yearly: true, who: 'both', emoji: '💞' });
-    expect(newDraft('birthday', people)).toMatchObject({ yearly: true, who: 'b', emoji: '🎂' });
-    expect(newDraft('birthday', { me: 'a', partner: null, partnerName: null })).toMatchObject({ who: 'a' });
-    expect(newDraft('countdown', people)).toMatchObject({ yearly: false, who: 'both', emoji: '⏳' });
-    expect(newDraft('visit', people)).toMatchObject({ yearly: false, emoji: '🧳' });
-    expect(newDraft('custom', people)).toMatchObject({ yearly: false, emoji: '⭐' });
+    expect(fresh('anniversary')).toMatchObject({ yearly: true, who: 'both', emoji: '💞' });
+    expect(fresh('birthday')).toMatchObject({ yearly: true, who: 'b', emoji: '🎂' });
+    expect(fresh('birthday', {}, { me: 'a', partner: null, partnerName: null })).toMatchObject({ who: 'a' });
+    expect(fresh('countdown')).toMatchObject({ yearly: false, who: 'both', emoji: '⏳' });
+    expect(fresh('visit')).toMatchObject({ yearly: false, emoji: '🧳' });
+    expect(fresh('custom')).toMatchObject({ yearly: false, emoji: '⭐' });
   });
   it('leaves what I set by hand alone', () => {
-    const d = withKind(touch(newDraft('countdown', people), { emoji: '🎸' }), 'birthday', people);
-    expect(d).toMatchObject({ kind: 'birthday', yearly: true, who: 'b', emoji: '🎸' });
-    const saved = withKind(draftOf(date('x', TODAY, { emoji: '🚂' }), people), 'birthday', people);
-    expect(saved).toMatchObject({ kind: 'birthday', yearly: false, who: 'both', emoji: '🚂' });
+    expect(fresh('countdown', { emoji: '🎸', kind: 'birthday' })).toMatchObject({ kind: 'birthday', yearly: true, who: 'b', emoji: '🎸' });
+    const stored = date('x', TODAY, { emoji: '🚂' });
+    expect(draftOf(stored, { kind: 'birthday' }, people, 'custom')).toMatchObject({ kind: 'birthday', yearly: false, who: 'both', emoji: '🚂' });
   });
   it('puts visits first while apart', () => {
     expect(kindOrder(true)[0]).toBe('visit');
@@ -31,7 +32,7 @@ describe('choosing a kind', () => {
 });
 
 describe('the draft', () => {
-  const base = { ...newDraft('countdown', people), title: ' Lisbon ', day: TODAY };
+  const base = { ...fresh('countdown'), title: ' Lisbon ', day: TODAY };
   it('needs a title and a day; new countdowns look forward', () => {
     expect(canSave(base, TODAY)).toBe(true);
     expect(canSave({ ...base, title: '  ' }, TODAY)).toBe(false);
@@ -42,8 +43,8 @@ describe('the draft', () => {
     expect(dayProblem({ ...base, kind: 'custom', day: '2026-12-24' }, TODAY)).toBeNull();
   });
   it('trims the title, and keeps noYear for yearly birthdays and anniversaries', () => {
-    expect(inputOf({ ...base, noYear: true })).toMatchObject({ title: 'Lisbon', noYear: false });
-    expect(inputOf({ ...newDraft('birthday', people), title: 'S', day: '1990-04-12', noYear: true })).toMatchObject({ noYear: true });
+    expect(inputOf({ ...base, noYear: true }, null, {})).toMatchObject({ title: 'Lisbon', noYear: false });
+    expect(inputOf({ ...fresh('birthday'), title: 'S', day: '1990-04-12', noYear: true }, null, {})).toMatchObject({ noYear: true });
   });
   it('spots a twin by kind, month and day', () => {
     const dates = [date('one', '1990-04-12', { kind: 'birthday' }), date('gone', '2020-05-01', { kind: 'birthday', deletedAt: 1 })];
@@ -52,6 +53,33 @@ describe('the draft', () => {
     expect(twinOf({ kind: 'visit', day: '1991-04-12' }, dates)).toBeNull();
     expect(twinOf({ kind: 'birthday', day: '2020-05-01' }, dates)).toBeNull();
     expect(twinOf({ kind: 'birthday', day: '' }, dates)).toBeNull();
+  });
+});
+
+describe('two people changing one date', () => {
+  const stored = date('lisbon', '2027-01-06', { title: 'Lisbon', emoji: '🧳' });
+  const save = (now: KeyDate, edits: DateEdits) => inputOf(draftOf(now, edits, people, 'custom'), now, edits);
+
+  it('carries what the other one changed while the editor was open', () => {
+    const renamed = { ...stored, title: 'Lisbon with the big suitcase', emoji: '🛳️', who: 'b' };
+    const edits = { day: '2027-01-14' };
+    expect(draftOf(renamed, edits, people, 'custom')).toMatchObject({ title: 'Lisbon with the big suitcase', day: '2027-01-14' });
+    const input = save(renamed, edits);
+    expect(input).toMatchObject({ id: 'lisbon', title: 'Lisbon with the big suitcase', day: '2027-01-14', who: 'b' });
+    // The optional fields I left alone are not sent at all.
+    expect(input).not.toHaveProperty('emoji');
+    expect(input).not.toHaveProperty('noYear');
+  });
+  it('has nothing to save when nothing is different', () => {
+    expect(save(stored, {})).toBeNull();
+    expect(save(stored, { title: ' Lisbon ', emoji: '🧳' })).toBeNull();
+    expect(save(stored, { emoji: '🌞' })).toMatchObject({ emoji: '🌞' });
+  });
+  it('drops "no year" when the kind can no longer hide it', () => {
+    const cake = date('cake', '1990-04-12', { kind: 'birthday', yearly: true, noYear: true });
+    expect(save(cake, { title: 'Cake' })).not.toHaveProperty('noYear');
+    expect(save(cake, { yearly: false })).toMatchObject({ yearly: false, noYear: false });
+    expect(save(cake, { noYear: false })).toMatchObject({ noYear: false });
   });
 });
 

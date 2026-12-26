@@ -23,10 +23,8 @@ export const EMPTY: Record<ListKind, { icon: string; title: string; body: string
   packing: { icon: '🧳', title: 'Nothing packed yet', body: 'Add things below. Mine, theirs and ours each have a pane.' },
 };
 
-export const GREAT_MINDS: readonly string[] = [
-  'Great minds!', 'Same wavelength 🌊', 'Two otters, one thought', 'Snap!', 'You both wanted this one', 'Jinx',
-  'One list, one mind',
-];
+/** Short on purpose: the bubble sits between the name and the two paw prints and must cover neither. */
+export const GREAT_MINDS: readonly string[] = ['Great minds!', 'Same wave 🌊', 'Twin otters', 'Snap!', 'Same thought', 'Two paws up', 'Jinx!'];
 
 export const landedLines = (got: number, total: number): readonly string[] => [
   `Landed! ${got} of ${total} in the basket.`, `Back on dry land. ${got} of ${total}.`, `Haul secured: ${got} of ${total}.`,

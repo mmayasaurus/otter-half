@@ -159,7 +159,7 @@ function Aisle({ id, first, last, onMove }: { id: SectionId; first: boolean; las
     >
       {/* The two buttons do the same for keyboards and screen readers. */}
       <span ref={setActivatorNodeRef} {...listeners} aria-hidden="true" className="grid size-12 shrink-0 cursor-grab touch-none place-items-center text-ink-2"><GripVertical className="size-5" /></span>
-      <span className="min-w-0 flex-1 truncate font-bold text-ink"><span aria-hidden="true">{emoji} </span>{label}</span>
+      <span className="min-w-0 flex-1 py-1 leading-snug font-bold text-ink"><span aria-hidden="true">{emoji} </span>{label}</span>
       <IconButton label={`Move ${label} up`} icon={<ArrowUp />} disabled={first} onClick={() => onMove(-1)} />
       <IconButton label={`Move ${label} down`} icon={<ArrowDown />} disabled={last} onClick={() => onMove(1)} />
     </div>

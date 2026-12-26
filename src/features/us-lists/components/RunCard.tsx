@@ -22,6 +22,14 @@ import type { RunMsg } from '../types';
 
 const WAVE = 'M0 14 Q10 6 20 14 T40 14 T60 14 T80 14 T100 14 T120 14 T140 14 T160 14 T180 14 T200 14';
 
+function Wave({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-x-0 bottom-0 h-5 w-full overflow-visible" fill="none" strokeWidth="3" strokeLinecap="round">
+      <path d={WAVE} className={className} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
 /** The otter's place along the wave is the share of the basket. A static bar under reduced motion. */
 export function WaveTrack({ progress, shopper, size = 44 }: { progress: RunProgress; shopper: Member; size?: number }) {
   const reduced = useReducedMotion();
@@ -35,10 +43,11 @@ export function WaveTrack({ progress, shopper, size = 44 }: { progress: RunProgr
   }
   return (
     <div role="progressbar" aria-label="In the basket" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.got} className="relative" style={{ height: size + 6 }}>
-      <svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-x-0 bottom-0 h-5 w-full overflow-visible" fill="none" strokeWidth="3" strokeLinecap="round">
-        <path d={WAVE} className="stroke-line-strong" vectorEffect="non-scaling-stroke" />
-        <motion.path d={WAVE} className="stroke-cove" vectorEffect="non-scaling-stroke" initial={false} animate={{ pathLength: progress.fraction }} transition={{ duration: 0.5 }} />
-      </svg>
+      <Wave className="stroke-line-strong" />
+      {/* Uncovered up to the otter. Dashes would not do: with a non-scaling stroke they ignore the stretched width. */}
+      <motion.div className="absolute inset-0" initial={false} animate={{ clipPath: `inset(-6px calc((100% - ${size}px) * ${1 - progress.fraction} + ${progress.fraction < 1 ? size / 2 : 0}px) -6px 0px)` }} transition={{ duration: 0.5 }}>
+        <Wave className="stroke-cove" />
+      </motion.div>
       <motion.div
         className="absolute bottom-1.5"
         style={{ width: size, marginLeft: -size / 2 }}

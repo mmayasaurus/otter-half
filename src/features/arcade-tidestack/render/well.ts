@@ -3,7 +3,7 @@
 
 import { createParticles } from '@/core/gamekit';
 import {
-  drawArcadeOtter, drawBoardFrame, drawPlankCell, drawWater, isCalmEffects, otterFrame, particleBudget, shakeOffset, shakeSpec,
+  drawArcadeOtter, drawBoardFrame, drawWater, isCalmEffects, otterFrame, particleBudget, shakeOffset, shakeSpec,
   type OtterColors, type OtterPose,
 } from '@/kits/arcade-board-kit';
 import { TONES, cellsOf, toneOf, type Piece, type PieceKind } from '../pieces';
@@ -12,6 +12,7 @@ import type { SimEvent } from '../sim';
 import type { SwellEntry } from '../swell';
 import { LAYOUT_ROWS, screenRowY, type Scene } from './layout';
 import type { MiniPicture } from './mini';
+import { drawPlank } from './plank';
 import { drawSide } from './side';
 
 export const COLOR_NAMES = [
@@ -33,7 +34,7 @@ export interface EchoPicture extends MiniPicture {
   color: string;
 }
 
-/** What to draw. One mutable object per screen, refilled each frame, so a frame allocates nothing. */
+/** What to draw. One mutable object per screen, refilled each frame. */
 export interface Picture {
   cells: Uint8Array;
   tide: number;
@@ -100,6 +101,9 @@ export function createPainter(): Painter {
   let glideX = 0;
   let glideY = 0;
   let glideKind: PieceKind | null = null;
+  // Filled again each frame instead of made anew.
+  const water = { x: 0, y: 0, w: 0, h: 0 };
+  const swim: { frame: 0 | 1; flip: boolean; rotation: number } = { frame: 0, flip: false, rotation: 0 };
   let streak: { x0: number; x1: number; row: number; len: number; at: number } | null = null;
 
   const tideShown = (now: number): number => {
@@ -227,7 +231,7 @@ export function createPainter(): Painter {
         const o = shakeOffset(spec, now - shakeAt);
         ctx.translate(o.dx * 0.5, Math.abs(o.dy) * 0.7);
       }
-      drawBoardFrame(ctx, board, { well: 'sand' });
+      drawBoardFrame(ctx, board, SAND);
 
       ctx.save();
       ctx.beginPath();
@@ -242,7 +246,11 @@ export function createPainter(): Painter {
 
       // Water, then otters, then planks in front of them.
       const waterY = board.y + (LAYOUT_ROWS - 1 - tide) * cell;
-      drawWater(ctx, { x: board.x, y: waterY, w: board.w, h: board.y + board.h - waterY }, now);
+      water.x = board.x;
+      water.y = waterY;
+      water.w = board.w;
+      water.h = board.y + board.h - waterY;
+      drawWater(ctx, water, now);
       const pose = now < poseUntil ? otterPose : 'float';
       let danger = false;
       for (let i = Math.max(0, (11 - pic.tide) * COLS); i < CELL_COUNT; i++) if (shown[i]) danger = true;
@@ -251,10 +259,10 @@ export function createPainter(): Painter {
         const bob = calm ? 0 : Math.sin(now / 620 + i * 2) * cell * 0.07;
         const x = board.x + board.w * (otters.length > 1 ? 0.28 + i * 0.44 : 0.5) + (calm ? 0 : Math.sin(now / 2600 + i * 3) * board.w * (otters.length > 1 ? 0.1 : 0.28));
         const y = Math.min(board.y + board.h - size * 0.36, waterY + size * 0.62) + bob;
-        drawArcadeOtter(ctx, x, y, size, pose, otters[i], {
-          frame: otterFrame(now), flip: i === 1 || (!calm && Math.cos(now / 2600) < 0 && otters.length === 1),
-          rotation: danger && !calm && pose === 'float' ? Math.sin(now / 60) * 0.06 : 0,
-        });
+        swim.frame = otterFrame(now);
+        swim.flip = i === 1 || (!calm && Math.cos(now / 2600) < 0 && otters.length === 1);
+        swim.rotation = danger && !calm && pose === 'float' ? Math.sin(now / 60) * 0.06 : 0;
+        drawArcadeOtter(ctx, x, y, size, pose, otters[i], swim);
       }
 
       // The stack.
@@ -267,7 +275,7 @@ export function createPainter(): Painter {
         if (y + cell < board.y) break;
         for (let col = 0; col < COLS; col++) {
           const tone = shown[row * COLS + col];
-          if (tone) drawPlankCell(ctx, board.x + col * cell, y, cell, TONES[tone] || 'pale', row === 0 ? WET : undefined);
+          if (tone) drawPlank(ctx, board.x + col * cell, y, cell, TONES[tone] || 'pale', row === 0);
         }
         if (flashing && flashRow[row]) {
           ctx.globalAlpha = bright * 0.92;
@@ -306,7 +314,7 @@ export function createPainter(): Painter {
         for (let i = 0; i < flat.length; i += 2) {
           const x = board.x + (glideX + flat[i]) * cell;
           const y = screenRowY(board, glideY + flat[i + 1]);
-          drawPlankCell(ctx, x, y, cell, tone);
+          drawPlank(ctx, x, y, cell, tone);
           ctx.globalAlpha = 0.16;
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(x + 2, y + 2, cell - 4, cell - 4);
@@ -334,7 +342,7 @@ export function createPainter(): Painter {
     },
   };
 }
-const WET = { wet: true } as const;
+const SAND = { well: 'sand' } as const;
 
 /** The top line: a rope with two buoys. It sways and turns coral when the stack is close. */
 function drawRope(ctx: CanvasRenderingContext2D, scene: Scene, c: Colors, danger: boolean, now: number, calm: boolean): void {
@@ -372,6 +380,17 @@ const inPiece = (flat: readonly number[], x: number, y: number): boolean => {
   return false;
 };
 
+/** One side of the outline: a small wave from corner to corner. */
+function edge(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, cell: number, wave: number): void {
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2;
+  const nx = ((y1 - y0) / cell) * wave;
+  const ny = ((x0 - x1) / cell) * wave;
+  ctx.moveTo(x0, y0);
+  ctx.quadraticCurveTo((x0 + mx) / 2 + nx * 2, (y0 + my) / 2 + ny * 2, mx, my);
+  ctx.quadraticCurveTo((mx + x1) / 2 - nx * 2, (my + y1) / 2 - ny * 2, x1, y1);
+}
+
 /** Where a drop would land: a wavy dashed outline, no fill. */
 function drawOutline(ctx: CanvasRenderingContext2D, scene: Scene, p: Piece, screenY: number, c: Colors, now: number, calm: boolean): void {
   const { board } = scene;
@@ -384,19 +403,10 @@ function drawOutline(ctx: CanvasRenderingContext2D, scene: Scene, p: Piece, scre
     const fy = flat[i + 1];
     const x = board.x + (p.x + fx) * cell;
     const y = screenRowY(board, screenY + fy);
-    const edge = (x0: number, y0: number, x1: number, y1: number): void => {
-      const mx = (x0 + x1) / 2;
-      const my = (y0 + y1) / 2;
-      const nx = ((y1 - y0) / cell) * wave;
-      const ny = ((x0 - x1) / cell) * wave;
-      ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo((x0 + mx) / 2 + nx * 2, (y0 + my) / 2 + ny * 2, mx, my);
-      ctx.quadraticCurveTo((mx + x1) / 2 - nx * 2, (my + y1) / 2 - ny * 2, x1, y1);
-    };
-    if (!inPiece(flat, fx, fy + 1)) edge(x, y + 1, x + cell, y + 1);
-    if (!inPiece(flat, fx, fy - 1)) edge(x, y + cell - 1, x + cell, y + cell - 1);
-    if (!inPiece(flat, fx - 1, fy)) edge(x + 1, y, x + 1, y + cell);
-    if (!inPiece(flat, fx + 1, fy)) edge(x + cell - 1, y, x + cell - 1, y + cell);
+    if (!inPiece(flat, fx, fy + 1)) edge(ctx, x, y + 1, x + cell, y + 1, cell, wave);
+    if (!inPiece(flat, fx, fy - 1)) edge(ctx, x, y + cell - 1, x + cell, y + cell - 1, cell, wave);
+    if (!inPiece(flat, fx - 1, fy)) edge(ctx, x + 1, y, x + 1, y + cell, cell, wave);
+    if (!inPiece(flat, fx + 1, fy)) edge(ctx, x + cell - 1, y, x + cell - 1, y + cell, cell, wave);
   }
   ctx.lineCap = 'round';
   ctx.setLineDash(DASH);

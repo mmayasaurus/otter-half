@@ -66,14 +66,15 @@ function Row({ scene, step, before, f }: { scene: Scene; step: Step; before: Ste
 function PullRow({ scene, step }: { scene: Scene; step: StepOf<'pull'> }): JSX.Element {
   const [watch, setWatch] = useState(false);
   const model = useMemo(() => resolvePull(scene.index, step.pullId), [scene.index, step.pullId]);
+  const named = (i: number): string => model.ends[i as 0 | 1].label.replace(/^(The|A|An) /, (w) => w.toLowerCase()); // in the middle of a sentence
   return (
     <div className="flex flex-col gap-3 rounded-card bg-primary-soft p-4" data-testid="page-pull">
       <p className="font-display text-lg leading-snug font-semibold">{t(STRINGS.lit, { region: scene.regionName })}</p>
       {step.pull.ends.map((e, i) => (
         <p key={i} className="text-sm leading-snug">
-          {e.late && e.late.step >= model.steps.length ? t(STRINGS.endOf, { name: scene.nameOf(e.late.by), end: model.ends[i as 0 | 1].label })
-            : e.by === FRAY || e.helped === 'fray' ? t(STRINGS.heldByFray, { end: model.ends[i as 0 | 1].label })
-              : t(STRINGS.endOf, { name: scene.nameOf(e.by ?? ''), end: model.ends[i as 0 | 1].label })}
+          {e.late && e.late.step >= model.steps.length ? t(STRINGS.endOf, { name: scene.nameOf(e.late.by), end: named(i) })
+            : e.by === FRAY || e.helped === 'fray' ? t(STRINGS.heldByFray, { end: named(i) })
+              : t(STRINGS.endOf, { name: scene.nameOf(e.by ?? ''), end: named(i) })}
         </p>
       ))}
       <Button variant="secondary" onClick={() => setWatch(true)}>{STRINGS.watchAgain}</Button>
